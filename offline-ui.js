@@ -2,10 +2,20 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id), state = window.PCG_OFFLINE_STATE.create();
-  let bundle = null, preparing = null, snapshot = null, frame = null, job = null, attempted = -1;
-  let origin = '', staleTimer = null, bootTimer = null, prepareError = '', resultMeta = '', preparingId = 0, preparation = null;
+  let bundle = null, preparing = null, snapshot = null, job = null, attempted = -1;
+  let origin = '', prepareError = '', resultMeta = '', preparingId = 0, preparation = null;
+  const frames = new Map();
   const text = message => { $('status').textContent = message; };
-  function destroy() { frame?.remove(); frame = null; job = null; $('fast').disabled = false; clearTimeout(staleTimer); clearTimeout(bootTimer); }
+  function removeWorker(worker) {
+    clearTimeout(worker.bootTimer);
+    clearTimeout(worker.staleTimer);
+    worker.frame.remove();
+    frames.delete(worker.token);
+  }
+  function destroy() {
+    for (const worker of [...frames.values()]) removeWorker(worker);
+    job = null; $('fast').disabled = false;
+  }
   function invalidate() {
     destroy(); resultMeta = ''; $('results').replaceChildren();
     text('快照已变化，旧结果失效，等待重新稳定后计算');
@@ -36,26 +46,29 @@
   function start() {
     if (!snapshot?.ready || !state.valid(snapshot.generation) || !bundle || job || attempted === snapshot.generation) return;
     attempted = snapshot.generation;
-    job = { token: '', generation: snapshot.generation, results: [], fast: $('fast').checked };
+    job = { generation: snapshot.generation, results: [null, null], progress: [0, 0], fast: $('fast').checked };
     $('fast').disabled = true;
-    launch();
+    launch(0);
+    launch(1);
   }
-  function launch() {
+  function launch(index) {
     if (!job || !state.valid(job.generation)) return;
-    const token = String(job.generation) + ':' + crypto.randomUUID(); job.token = token;
-    frame = document.createElement('iframe');
+    const token = String(job.generation) + ':' + index + ':' + crypto.randomUUID();
+    const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.src = 'sandbox/offline.html';
-    frame.title = '禁止联网的离线模拟副本';
+    frame.title = '禁止联网的离线模拟副本 ' + (index + 1);
+    const worker = { index, token, frame, bootTimer: 0, staleTimer: 0 };
+    frames.set(token, worker);
     frame.addEventListener('load', () => {
-      if (!job || job.token !== token) return;
+      if (!job || !frames.has(token)) return;
       frame.contentWindow.postMessage({ type: 'pcg-sim-start', token, bundle, save: snapshot.save,
         anchor: snapshot.anchor, duration: snapshot.context.duration, dayRaw: snapshot.context.dayRaw, fast: job.fast }, '*');
     });
     $('sandbox-host').appendChild(frame);
-    bootTimer = setTimeout(() => { destroy(); text('预测已停止：隔离沙盒未能启动，请重新加载扩展后再试'); }, 8000);
-    text('已隔离真实存档与网络，正在装载计算副本…');
-    staleTimer = setTimeout(() => { destroy(); text('模拟超时，已销毁副本；请重新计算'); }, 600000);
+    worker.bootTimer = setTimeout(() => { destroy(); text('预测已停止：隔离沙盒未能启动，请重新加载扩展后再试'); }, 8000);
+    worker.staleTimer = setTimeout(() => { destroy(); text('模拟超时，已销毁副本；请重新计算'); }, 600000);
+    text('已隔离真实存档与网络，正在并行装载 2 份计算副本…');
   }
   window.addEventListener('message', event => {
     if (event.source === window.parent && event.data?.type === 'pcg-offline-snapshot') {
@@ -93,15 +106,19 @@
           : next.phase === 'stopped' ? '已停止预测，点击重新计算可恢复' : '游戏标签已关闭，等待本机快照连续稳定 15 秒…');
       start(); return;
     }
-    if (!frame || event.source !== frame.contentWindow || event.origin !== 'null' || !job || event.data?.token !== job.token || !state.valid(job.generation)) return;
     const data = event.data;
-    if (data.type === 'pcg-sim-ready') clearTimeout(bootTimer);
-    if (data.type === 'pcg-sim-progress') text(`第 ${job.results.length + 1}/2 份副本计算中 · ${Math.floor(Number(data.progress) * 100)}%`);
+    const worker = frames.get(data?.token);
+    if (!worker || event.source !== worker.frame.contentWindow || event.origin !== 'null' || !job || !state.valid(job.generation)) return;
+    if (data.type === 'pcg-sim-ready') clearTimeout(worker.bootTimer);
+    if (data.type === 'pcg-sim-progress') {
+      job.progress[worker.index] = Math.floor(Number(data.progress) * 100);
+      text('2 份副本并行计算中 · 样本 1 ' + job.progress[0] + '% · 样本 2 ' + job.progress[1] + '%');
+    }
     if (data.type === 'pcg-sim-error') { destroy(); text('预测已停止：' + String(data.message).slice(0, 200)); }
     if (data.type === 'pcg-sim-result') {
-      job.results.push(data.result);
-      frame.remove(); frame = null; clearTimeout(staleTimer); clearTimeout(bootTimer);
-      if (job.results.length < 2) { launch(); return; }
+      job.results[worker.index] = data.result;
+      removeWorker(worker);
+      if (job.results.some(result => !result)) return;
       try { showResult(window.PCG_OFFLINE_ESTIMATES.merge(job.results)); destroy(); }
       catch { destroy(); text('模拟数据无法核对，已停止本次预测'); }
     }

@@ -5,7 +5,9 @@ const os = require('node:os');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
-const root = path.resolve(__dirname, '..');
+const rootOption = process.argv.find(arg => arg.startsWith('--root='));
+const root = rootOption ? path.resolve(rootOption.slice(7))
+  : process.env.PCG_EXTENSION_ROOT ? path.resolve(process.env.PCG_EXTENSION_ROOT) : path.resolve(__dirname, '..');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function main() {
   if (typeof WebSocket !== 'function') throw new Error('请使用 node --experimental-websocket scripts/browser-smoke.cjs');
@@ -63,8 +65,12 @@ async function main() {
   fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
+    const releaseName = '火箭队-9.0.0.zip';
     const fakeRelease = { body: '<img src=x> 新版本日志', tag_name: 'v9.0.0', html_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0',
-      assets: [{ name: 'rocket-radar-9.0.0.zip', size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/rocket-radar-9.0.0.zip' }] };
+      assets: [{ name: releaseName, size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
+    const bundleName = '火箭队-9.0.0.json';
+    fakeRelease.assets.push({ name: bundleName, size: 100, digest: 'sha256:' + 'a'.repeat(64),
+      browser_download_url: fakeRelease.assets[0].browser_download_url.replace('.zip', '.json') });
     fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200});\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
   }
   const statePath = path.join(extension, 'offline-state.js');
@@ -136,15 +142,41 @@ async function main() {
       })()`);
       assert.equal(trial, true);
       await call('Target.closeTarget', { targetId: installer.targetId });
-      await evaluate(session, 'chrome.storage.local.remove("pcg.updates.v1")');
-      await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.querySelector(".pc-update").open=true;document.getElementById("pc-update-check").click();true');
-      await delay(400);
-      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open && document.querySelector("#pc-release-text").textContent.length > 0 && document.querySelector("#pc-release-go").hidden'), true);
-      const reopen = 'document.querySelector("#pc-release").close();document.querySelector("#pc-close").click();document.querySelector("#pc-launcher").click();true';
-      await evaluate(sourceSession, reopen); await delay(400);
-      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open && !document.querySelector("#pc-release img") && document.querySelector("#pc-release-text").textContent.includes("<img")'), true);
-      await evaluate(sourceSession, reopen); await delay(400);
-      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open'), false);
+      const game = expression => evaluate(sourceSession, expression);
+      const click = id => game('document.getElementById("pc-' + id + '").click();true');
+      assert.equal(await evaluate(session, 'chrome.alarms.get("pcg-release-check").then(a=>a.periodInMinutes)'), 5);
+      await click('launcher'); await delay(300);
+      assert.equal(await game('document.querySelector("#pc-release-title").textContent.startsWith("更新日志")'), true);
+      assert.equal(await game('document.querySelector("dialog:modal") === null'), true);
+      await click('update-next'); await delay(250);
+      assert.equal(await game('document.querySelector("#pc-release-title").textContent'), '插件有新版本');
+      await click('update-later'); await delay(100);
+      await click('close'); await delay(100);
+      await click('launcher'); await delay(200);
+      assert.equal(await game('document.querySelector("#pc-release").hidden'), true);
+      await click('update-open'); await click('update-check');
+      assert.equal(await game('document.querySelector("#pc-update-check").textContent'), '检查中…');
+      await delay(550);
+      assert.equal(await game('document.querySelector("#pc-update-check").textContent'), '已检查 ✓');
+      assert.match(await game('document.querySelector("#pc-update-status").textContent'), /^检查完成/);
+      assert.match(await game('document.querySelector(".pc-free-notice").textContent'), /完全免费.*NaviS1mple0126/);
+      assert.equal(await game('!document.querySelector("#pc-release img") && document.querySelector("#pc-release-text").textContent.includes("<img")'), true);
+      assert.equal(await game('document.querySelector("#pc-release-go").disabled'), false);
+      for (const [width, height] of [[1280, 820], [360, 540], [768, 350]]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
+        await delay(150);
+        const layout = await game(`(() => {
+          const rect = s => document.querySelector(s).getBoundingClientRect();
+          const p = rect('#pc-panel'), d = rect('.pc-update-card');
+          return { width: p.width, contained: d.left >= p.left && d.right <= p.right && d.top >= p.top && d.bottom <= p.bottom,
+            fits: p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.bottom <= innerHeight &&
+              [...document.querySelectorAll('.pc-update-card,.pc-update-scroll,.pc-update-head')].every(el=>el.clientWidth >= el.scrollWidth) };
+        })()`);
+        assert.deepEqual(layout, { width: Math.min(560, width - 24), contained: true, fits: true });
+      }
+      await game('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
+      assert.equal(await game('document.querySelector("#pc-release").hidden && !document.querySelector("#pc-panel").hidden'), true);
+      await click('update-open');
       let status = '';
       for (let i = 0; i < 100; i++) { status = await evaluate(sourceSession, 'document.getElementById("pc-update-status").textContent'); if (status.includes('9.0.0')) break; await delay(100); }
       assert.match(status, /发现新版 9.0.0/);
@@ -228,8 +260,10 @@ async function main() {
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
     if (popupTarget) await call('Target.activateTarget', { targetId: popupTarget.targetId });
     await call('Target.closeTarget', { targetId: source });
+    let parallel = false;
     for (let i = 0; i < 1800; i++) {
       status = await evaluate(ui, 'document.getElementById("status")?.textContent');
+      parallel ||= await evaluate(ui, 'document.querySelectorAll("#sandbox-host iframe").length === 2');
       if (/完成|已停止|超时/.test(status)) break;
       if (i % 100 === 0) console.log('PROGRESS', status);
       await delay(100);
@@ -255,6 +289,7 @@ async function main() {
     if (popupTarget) { const popup = await attach(popupTarget.targetId); assert.equal(await evaluate(popup, 'localStorage.getItem("gachamon-save-v1")'), fixture); }
     console.log('ERRORS', errors.slice(0, 8)); console.log('REQUESTS', requests.filter(r => r !== '/favicon.ico'));
     assert.match(status, /估算完成/);
+    if (!process.argv.includes('--allow-sequential')) assert.equal(parallel, true, '两份离线样本应同时运行');
     assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), /· [1-9]\d*～[1-9]\d* 场战斗/);
     const first = await evaluate(ui, '__probe.findLast(p=>p.type==="pcg-sim-result")?.result');
     assert.ok(first.steps > 0 && first.battles > 0);

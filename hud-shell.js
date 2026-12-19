@@ -24,7 +24,7 @@
     function toggle(open) {
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));
-      launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队闪光雷达');
+      launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队');
       if (open) { placePanel(); close.focus?.({ preventScroll: true }); }
       else launcher.focus?.({ preventScroll: true });
     }
@@ -62,7 +62,7 @@
     root.addEventListener('pointerup', finish);
     root.addEventListener('pointercancel', finish);
     root.addEventListener('resize', place);
-    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !host.querySelector?.('#pc-release[open]')) toggle(false); });
+    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !host.querySelector?.('#pc-release:not([hidden])')) toggle(false); });
     doc.addEventListener?.('pointerdown', e => { if (!panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
     panel.hidden = true; place();

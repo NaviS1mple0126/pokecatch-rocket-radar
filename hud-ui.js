@@ -11,12 +11,17 @@
     trade: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h13l-3-3m4 11H4l3 3"/></svg>'
   };
   const markup = `
-    <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队闪光雷达" aria-expanded="false" aria-controls="pc-panel" title="火箭队 · 闪光雷达｜点击展开，拖动贴边">${emblem}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
-    <section class="pc-widget" id="pc-panel" aria-label="火箭队闪光雷达" hidden>
+    <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
+    <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
         <span class="pc-brand-icon">${emblem}</span>
-        <div class="pc-brand"><strong>火箭队 · 闪光雷达</strong><span class="pc-brand-caption">火箭队行动组 · 锁定闪光</span></div>
+        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 NaviS1mple0126 · 锁定闪光</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
+        <button type="button" id="pc-update-open" aria-controls="pc-release" aria-expanded="false" aria-label="插件更新" title="插件更新">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10a9 9 0 0 1 15-5l3 3m0-5v5h-5M21 14a9 9 0 0 1-15 5l-3-3m0 5v-5h5"/>
+          </svg>
+        </button>
         <button type="button" class="pc-close" id="pc-close" aria-label="收起到侧边" title="收起到侧边">×</button>
       </header>
       <nav class="pc-nav" role="tablist" aria-label="助手功能">
@@ -25,20 +30,42 @@
         <button type="button" id="pc-tab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}<span>交换方案</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel">${navIcons.road}<span>离线神兽</span></button>
       </nav>
+      <div id="pc-release" hidden>
+        <section class="pc-update-card" role="dialog" aria-labelledby="pc-release-title">
+          <div class="pc-update-head">
+            <strong id="pc-release-title">插件更新</strong>
+            <button type="button" id="pc-release-close" aria-label="关闭更新窗口">×</button>
+          </div>
+          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 NaviS1mple0126 制作并免费发布。</span></div>
+          <div class="pc-update-scroll">
+            <div id="pc-update-info">
+              <div class="pc-update-versions">
+                <div>当前版本<strong id="pc-update-current"></strong></div><span aria-hidden="true">→</span>
+                <div>最新版本<strong id="pc-update-latest">待检查</strong></div>
+              </div>
+              <div id="pc-update-status" role="status"></div>
+              <div id="pc-update-time"></div>
+              <div class="pc-update-actions">
+                <button id="pc-update-check" type="button">检查更新</button>
+                <button id="pc-release-go" type="button" class="pc-primary" disabled>一键安装</button>
+              </div>
+              <p id="pc-update-tip" hidden>请先结束离线预测。首次使用需选择插件文件夹，授权有效时将直接安装。</p>
+            </div>
+            <div id="pc-update-reminder" hidden></div>
+            <div id="pc-update-notes">
+              <strong id="pc-notes-heading">本版更新内容</strong>
+              <div id="pc-release-text"></div>
+            </div>
+          </div>
+          <div class="pc-update-actions pc-update-foot">
+            <a id="pc-update-download" target="_blank" rel="noopener noreferrer">发布页下载</a>
+            <button type="button" id="pc-update-log">本版日志</button>
+            <button type="button" id="pc-update-later" hidden>稍后提醒</button>
+            <button type="button" id="pc-update-next" class="pc-primary">知道了</button>
+          </div>
+        </section>
+      </div>
       <div class="pc-body" id="pc-body">
-        <details class="pc-update">
-          <summary id="pc-update-summary">版本与更新</summary>
-          <p id="pc-update-status" role="status">每 6 小时检查一次新版</p>
-          <button id="pc-update-check" type="button">检查更新</button>
-          <button id="pc-update-log" type="button">本版日志</button>
-          <button id="pc-update-preview" type="button" hidden>查看新版</button>
-          <a id="pc-update-download" target="_blank" rel="noopener noreferrer" hidden>发布页下载</a>
-        </details>
-        <dialog id="pc-release" aria-labelledby="pc-release-title">
-          <strong id="pc-release-title"></strong><div id="pc-release-text"></div>
-          <footer><button id="pc-release-close" type="button">知道了</button>
-          <button id="pc-release-go" type="button" hidden>打开更新器</button></footer>
-        </dialog>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road">
           <div class="pc-status-box" id="pc-status">正在读取预测…</div>
           <div id="pc-track" aria-live="polite"></div>

@@ -9,9 +9,10 @@ const policy = require('../update-policy.js'), core = require('../updater/core.c
 const { pack } = require('../scripts/package.cjs');
 const project = path.resolve(__dirname, '..');
 function release(version = '1.3.4') {
-  const base = policy.RELEASES + '/download/v' + version + '/rocket-radar-' + version + '.zip';
+  const name = '火箭队-' + version + '.zip';
+  const base = policy.RELEASES + '/download/v' + version + '/' + encodeURIComponent(name);
   return { tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version, draft: false, prerelease: false,
-    assets: [{ name: 'rocket-radar-' + version + '.zip', size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
+    assets: [{ name, size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
 }
 function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-test-')); }
 
@@ -84,13 +85,13 @@ test('系统ZIP解压阻止路径穿越和重复文件，不写出临时目录',
 function stageFixture() {
   const stage = temp();
   const files = {
-    'manifest.json': JSON.stringify({ name: '火箭队 · 闪光雷达', manifest_version: 3, version: '1.3.4', content_scripts: [] }),
+    'manifest.json': JSON.stringify({ name: '火箭队', manifest_version: 3, version: '1.3.4', content_scripts: [] }),
     'update-policy.js': 'new policy', 'update.cmd': 'new cmd', 'updater/core.cjs': 'new core', 'updater/update.cjs': 'new updater'
   };
   for (const [name, text] of Object.entries(files)) { const dest = path.join(stage, name); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, text); }
   fs.writeFileSync(path.join(stage, 'runtime-files.json'), JSON.stringify({ version: '1.3.4', files: Object.entries(files).map(([name, text]) => ({ path: name, sha256: core.sha256(Buffer.from(text)) })) }));
   const parent = temp(), root = path.join(parent, 'fixed-folder'); fs.mkdirSync(root);
-  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ name: '火箭队 · 闪光雷达', manifest_version: 3, version: '1.3.3' }));
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ name: '火箭队', manifest_version: 3, version: '1.3.3' }));
   fs.writeFileSync(path.join(root, 'update-policy.js'), 'old policy'); fs.writeFileSync(path.join(root, 'my-notes.txt'), 'keep');
   return { stage, root };
 }
@@ -108,4 +109,45 @@ test('校验成功才原地替换，额外文件保留、原文件备份；中�
   const corrupt = stageFixture(); fs.appendFileSync(path.join(corrupt.stage, 'update-policy.js'), 'tampered');
   assert.throws(() => core.apply(corrupt.stage, corrupt.root, '1.3.4'), /校验失败/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(corrupt.root, 'manifest.json'))).version, '1.3.3');
+});
+
+test('每五分钟检查，合并手动请求，遇限流保留可信版本且尊重重试时间', async () => {
+  const listeners = {}, requests = [], key = 'pcg.updates.v1';
+  let now = 1800000000000, value, timer;
+  const ctx = { URL, AbortSignal, Date: { now: () => now }, chrome: {
+    runtime: { id: 'radar', getManifest: () => ({ version: '1.3.3' }),
+      onInstalled: { addListener: fn => { listeners.start = fn; } }, onStartup: { addListener() {} },
+      onMessage: { addListener: fn => { listeners.message = fn; } } },
+    storage: { local: { get: async () => ({ [key]: value }), set: async record => { value = record[key]; } } },
+    alarms: { create: async (name, options) => { timer = { name, ...options }; },
+      onAlarm: { addListener: fn => { listeners.alarm = fn; } } }
+  }, fetch: async (_url, options) => {
+    requests.push(options);
+    if (requests.length === 2) return new Response(null, { status: 429, headers: { 'Retry-After': '480' } });
+    if (requests.length === 3) return new Response(null, { status: 304 });
+    return new Response(JSON.stringify(release()), { headers: { etag: 'tag1' } });
+  } };
+  vm.createContext(ctx);
+  ctx.importScripts = file => vm.runInContext(fs.readFileSync(path.join(project, file), 'utf8'), ctx);
+  ctx.importScripts('update-background.js');
+  const tick = async () => { listeners.alarm(timer); await new Promise(resolve => setImmediate(resolve)); };
+  listeners.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(timer.periodInMinutes, 5);
+  assert.equal(timer.delayInMinutes, 5);
+  assert.equal(value.version, '1.3.4');
+  now += 300000;
+  await tick();
+  assert.equal(requests[1].headers['If-None-Match'], 'tag1');
+  assert.match(value.message, /限流/);
+  assert.equal(value.available, true);
+  now += 300000;
+  await tick();
+  assert.equal(requests.length, 2);
+  now += 300000;
+  await tick();
+  assert.equal(requests.length, 3);
+  assert.equal(value.message, '');
+  assert.equal(value.verifiedAt, now);
+  assert.equal(value.version, '1.3.4');
 });

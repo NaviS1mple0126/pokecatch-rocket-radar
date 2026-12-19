@@ -16,8 +16,12 @@
     return 0;
   }
   function assetUrl(value, version, name) {
-    const expected = RELEASES + '/download/v' + version + '/' + name;
-    if (value !== expected) throw new Error('发布资源地址不属于指定仓库');
+    const expected = RELEASES + '/download/v' + version + '/' + encodeURIComponent(name);
+    let actual;
+    try { actual = new URL(value); } catch { throw new Error('发布资源地址不合法'); }
+    const target = new URL(expected);
+    if (actual.origin !== target.origin || actual.pathname !== target.pathname || actual.search || actual.hash ||
+      actual.username || actual.password || actual.port) throw new Error('发布资源地址不属于指定仓库');
     return expected;
   }
   function release(data, current) {
@@ -26,7 +30,7 @@
     const version = data.tag_name.slice(1); parts(version);
     const page = RELEASES + '/tag/v' + version;
     if (data.html_url !== page) throw new Error('发布页不属于指定仓库');
-    const name = 'rocket-radar-' + version + '.zip';
+    const name = '火箭队-' + version + '.zip';
     const assets = (Array.isArray(data.assets) ? data.assets : []).filter(a => a.name === name);
     if (assets.length !== 1 || !(assets[0].size > 0 && assets[0].size <= 40 * 1024 * 1024)) throw new Error('正式安装包缺失或大小异常');
     const zip = assets[0];

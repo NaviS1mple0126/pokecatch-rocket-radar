@@ -21,7 +21,7 @@ function localFile(root, name) {
 }
 function validate(stage, version) {
   const manifest = JSON.parse(fs.readFileSync(path.join(stage, 'manifest.json'), 'utf8'));
-  if (manifest.name !== '火箭队 · 闪光雷达' || manifest.manifest_version !== 3 || manifest.version !== version) throw new Error('安装包版本或身份不匹配');
+  if (manifest.name !== '火箭队' || manifest.manifest_version !== 3 || manifest.version !== version) throw new Error('安装包版本或身份不匹配');
   const index = JSON.parse(fs.readFileSync(path.join(stage, 'runtime-files.json'), 'utf8'));
   if (index.version !== version || !Array.isArray(index.files) || index.files.length > 500) throw new Error('运行文件清单异常');
   const names = new Set(); let total = 0;
@@ -42,7 +42,7 @@ function apply(stage, root, version, options = {}) {
   if (fs.realpathSync(root) !== path.resolve(root)) throw new Error('安装目录不能是链接或非规范路径');
   const files = validate(stage, version);
   const original = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  if (original.name !== '火箭队 · 闪光雷达' || policy.compare(version, original.version) <= 0) throw new Error('目标不是火箭队安装目录或不需要升级');
+  if (original.name !== '火箭队' || policy.compare(version, original.version) <= 0) throw new Error('目标不是火箭队安装目录或不需要升级');
   for (const file of files) localFile(root, file);
   const backupRoot = path.join(path.dirname(root), '.rocket-radar-backups');
   if (fs.existsSync(backupRoot) && fs.lstatSync(backupRoot).isSymbolicLink()) throw new Error('备份目录不能是链接');

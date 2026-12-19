@@ -49,5 +49,5 @@ jobs:
           $latest = gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($latest -and [version]$latest.TrimStart('v') -ge [version]$releaseVersion) { throw 'Increase manifest.version first.' }
-          gh release create $releaseTag "dist/rocket-radar-$releaseVersion.zip" "dist/rocket-radar-$releaseVersion.zip.sha256" "dist/rocket-radar-$releaseVersion.json" --target $env:GITHUB_SHA --title "火箭队 · 闪光雷达 $releaseVersion" --notes-file RELEASE_NOTES.md --latest
+          gh release create $releaseTag "dist/火箭队-$releaseVersion.zip" "dist/火箭队-$releaseVersion.zip.sha256" "dist/火箭队-$releaseVersion.json" --target $env:GITHUB_SHA --title "火箭队 $releaseVersion" --notes-file RELEASE_NOTES.md --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

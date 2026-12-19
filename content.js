@@ -211,7 +211,7 @@
       if (track && state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
       $('pc-launcher-dot').dataset.state = track ? state : 'idle';
-      $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || '追踪进行中') : '火箭队 · 闪光雷达｜点击展开，拖动贴边';
+      $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || '追踪进行中') : '火箭队｜点击展开，拖动贴边';
 
       const chNameOf = (chId) => chapterName(chId);
       const list = $('pc-list');

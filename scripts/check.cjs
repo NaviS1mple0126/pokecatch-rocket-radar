@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), manifest.background.service_worker, 'update-policy.js', 'folder-update.js', 'installer.js', 'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'sandbox/offline-compat.js'])];
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
-const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -24,7 +24,7 @@ formatted.push('tracking-controller.js', 'tracking-runner.js', 'offline-state.js
   'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'offline.html', 'offline.css', 'sandbox/offline.html',
   'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles);
 formatted.push('sandbox/offline-compat.js', 'folder-update.js', 'installer.js', 'installer.css', 'installer.html',
-  'scripts/publish.cjs', 'scripts/prepare-upload.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
+  'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
 require('../update-policy.js').parts(manifest.version);
 const notes = fs.readFileSync(path.join(root, 'RELEASE_NOTES.md'), 'utf8');
 assert.equal(notes.split(/\r?\n/)[0], manifest.name + ' ' + manifest.version, '更新日志首行应为插件名称和新版本号');

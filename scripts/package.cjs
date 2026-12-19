@@ -34,7 +34,7 @@ function pack(root = path.resolve(__dirname, '..'), output = path.join(root, 'di
   require(path.join(root, 'update-policy.js')).parts(manifest.version);
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-release-'));
   fs.mkdirSync(output, { recursive: true });
-  const name = 'rocket-radar-' + manifest.version + '.zip', zip = path.resolve(output, name);
+  const name = '火箭队-' + manifest.version + '.zip', zip = path.resolve(output, name);
   if (fs.existsSync(zip)) throw new Error('发布包已存在，请先确认版本或选择新的输出目录：' + zip);
   try {
     const entries = files(root).map(file => {

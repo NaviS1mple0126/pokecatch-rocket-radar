@@ -20,7 +20,7 @@ test('向临时仓库上传，保留未管理文件，拒绝重复版本及远�
     git(tmp, 'init', '-q', '--bare', remote);
     git(tmp, 'init', '-q', base);
     git(base, 'symbolic-ref', 'HEAD', 'refs/heads/main');
-    fs.writeFileSync(path.join(base, 'manifest.json'), JSON.stringify({ name: '火箭队 · 闪光雷达', version: '1.0.0' }));
+    fs.writeFileSync(path.join(base, 'manifest.json'), JSON.stringify({ name: '火箭队', version: '1.0.0' }));
     fs.writeFileSync(path.join(base, 'keep.txt'), 'keep');
     git(base, 'add', 'manifest.json', 'keep.txt');
     git(base, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial');

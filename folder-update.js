@@ -16,7 +16,7 @@
       !/(?:^|\/)(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
   }
   function identity(manifest, version) {
-    if (manifest.name !== '火箭队 · 闪光雷达' || manifest.manifest_version !== 3 || manifest.version !== version ||
+    if (manifest.name !== '火箭队' || manifest.manifest_version !== 3 || manifest.version !== version ||
       manifest.background?.service_worker !== 'update-background.js') throw new Error('请确认所选目录为当前版本的火箭队插件');
   }
   async function decode(bytes, state, current) {
@@ -49,7 +49,7 @@
   async function download(state, current) {
     const bundle = state.bundle;
     if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
-    policy.assetUrl(bundle.url, state.version, 'rocket-radar-' + state.version + '.json');
+    policy.assetUrl(bundle.url, state.version, '火箭队-' + state.version + '.json');
     const response = await fetch(bundle.url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
     const url = new URL(response.url);
     if (!response.ok || url.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com',

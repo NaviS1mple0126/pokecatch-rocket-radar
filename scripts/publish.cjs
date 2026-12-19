@@ -21,7 +21,8 @@ function upload(dir, url, expected, dryRun) {
   git(dir, 'fetch', '-q', '--no-tags', '--depth=1', url, 'refs/heads/main');
   const parent = git(dir, 'rev-parse', 'FETCH_HEAD');
   const previous = JSON.parse(git(dir, 'show', parent + ':manifest.json'));
-  if (previous.name !== name || policy.compare(version, previous.version) <= 0) throw new Error('请核对仓库并将 manifest.json 的版本号提高到 ' + previous.version + ' 以上');
+  const identity = name === '火箭队' && ['火箭队', '火箭队 · 闪光雷达'].includes(previous.name);
+  if (!identity || policy.compare(version, previous.version) <= 0) throw new Error('请核对仓库并将 manifest.json 的版本号提高到 ' + previous.version + ' 以上');
   if (parent !== expected) throw new Error('远端有其他提交，请先核对并合并。当前 main 为 ' + parent);
   git(dir, 'update-ref', 'refs/heads/main', parent);
   git(dir, 'read-tree', parent);

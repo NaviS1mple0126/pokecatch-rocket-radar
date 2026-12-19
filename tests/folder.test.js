@@ -10,8 +10,8 @@ const policy = require('../update-policy.js');
 function info(version, bytes) {
   const base = policy.RELEASES + '/download/v' + version + '/';
   const assets = ['.zip', '.json'].map(ext => {
-    const name = 'rocket-radar-' + version + ext;
-    return { name, browser_download_url: base + name, size: bytes.length, digest: 'sha256:' + hash(bytes) };
+    const name = '火箭队-' + version + ext;
+    return { name, browser_download_url: base + encodeURIComponent(name), size: bytes.length, digest: 'sha256:' + hash(bytes) };
   });
   return policy.release({ assets, tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version }, '1.0.0');
 }
@@ -39,7 +39,7 @@ test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写�
   }
 });
 
-const manifest = version => Buffer.from(JSON.stringify({ version, name: '火箭队 · 闪光雷达', manifest_version: 3,
+const manifest = version => Buffer.from(JSON.stringify({ version, name: '火箭队', manifest_version: 3,
   background: { service_worker: 'update-background.js' } }));
 function mock(fail) {
   const entries = new Map([['manifest.json', manifest('1.0.0')], ['hud.css', Buffer.from('old')], ['keep', Buffer.from('user')]]);

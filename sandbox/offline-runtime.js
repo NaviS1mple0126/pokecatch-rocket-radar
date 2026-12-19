@@ -149,7 +149,7 @@
       }
       from = to;
       if (data.fast && events.some(e => e.legend)) break;
-      if ((loops & 255) === 0) { send('pcg-sim-progress', { progress: coveredProgress }); await sleep(0); }
+      if ((loops & 511) === 0) { send('pcg-sim-progress', { progress: coveredProgress }); await sleep(0); }
     }
     if (simulation.failed) throw new Error('离线引擎报告失败，未生成有效结果');
     send('pcg-sim-result', { result: { events, duration, done: !!simulation.done && coveredProgress >= 1, elapsed: Math.round(duration * coveredProgress),

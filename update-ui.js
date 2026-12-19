@@ -1,74 +1,158 @@
-// 面板展开后才呈现日志，记录保存在扩展内，不打断后台游戏。
+// 日志、提醒、版本详情共用面板内窗口。不改变游戏页焦点和遮罩。
 (function (root) {
   'use strict';
   function bind(host) {
     const runtime = root.chrome?.runtime, storage = root.chrome?.storage;
     if (!runtime?.sendMessage || !runtime.getManifest || !host.querySelector) return;
     const get = id => host.querySelector('#pc-' + id);
-    const panel = get('panel'), dialog = get('release'), go = get('release-go');
-    if (!panel || !dialog?.showModal) return;
-    const check = get('update-check'), status = get('update-status'), link = get('update-download');
-    const preview = get('update-preview'), version = runtime.getManifest().version;
-    let latest = null, localNotes = '', busy = false;
-    const send = type => runtime.sendMessage({ type });
-    const key = candidate => 'pcg.notes.' + (candidate ? 'preview.' + candidate.version : 'installed.' + version);
-
-    async function show(candidate, manual = false) {
-      if (busy || dialog.open || panel.hidden || document.hidden) return;
-      busy = true;
-      try {
-        const seen = key(candidate);
-        if (!manual && (await storage.local.get(seen))[seen]) return;
-        if (!candidate && !localNotes) localNotes = await send('pcg-update-notes');
-        if (panel.hidden || document.hidden || dialog.open || (candidate && candidate !== latest)) return;
-        const notes = candidate ? candidate.notes : localNotes;
-        if (!notes && !manual) return;
-        get('release-title').textContent = candidate ? '发现新版 · ' + candidate.version : '更新日志 · ' + version;
-        get('release-text').textContent = String(notes || '暂无更新说明').replace(/^火箭队 · 闪光雷达 [\d.]+\s*/, '').trim();
-        go.hidden = !candidate;
-        dialog.showModal();
-        get('release-text').scrollTop = 0;
-        await storage.local.set({ [seen]: true });
-      } catch { status.textContent = '暂时无法读取日志，请刷新游戏页'; }
-      finally { busy = false; }
+    const panel = get('panel'), dialog = get('release'), open = get('update-open');
+    if (!panel || !dialog || !open) return;
+    const version = runtime.getManifest().version;
+    const installed = 'pcg.notes.installed.' + version;
+    const releases = 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases';
+    const send = (type, extra) => runtime.sendMessage({ type, ...extra });
+    const check = get('update-check'), install = get('release-go'), link = get('update-download');
+    const next = get('update-next'), status = get('update-status');
+    const snooze = () => 'pcg.notes.remind.' + state.version;
+    let state = {}, notes = '', mode = '', checking = false, pending = false, focus;
+    let feedback = '', feedbackTimer = 0;
+    const clean = text => String(text || '暂无更新说明').replace(/^火箭队(?: · 闪光雷达)? [\d.]+\s*/, '').trim();
+    function draw() {
+      const available = state.available, details = mode === 'details', notice = mode === 'notice';
+      const badge = available ? 'true' : 'false';
+      open.dataset.upgrade = get('launcher').dataset.upgrade = badge;
+      open.title = available ? '发现新版 ' + state.version : '插件更新';
+      open.setAttribute('aria-label', open.title);
+      get('update-current').textContent = 'v' + version;
+      get('update-latest').textContent = state.version ? 'v' + state.version : '待检查';
+      status.textContent = checking ? '正在检查更新…' : feedback || state.message || (available ? '发现新版 ' + state.version
+        : state.version === version ? '当前已是最新正式版' : state.version ? '本地版本高于正式版' : '正在读取版本…');
+      const time = state.verifiedAt ? new Date(state.verifiedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '';
+      get('update-time').textContent = (time ? '上次成功检查 ' + time + ' · ' : '') + '每 5 分钟自动检查';
+      check.disabled = checking;
+      check.textContent = checking ? '检查中…' : feedback ? '已检查 ✓' : '检查更新';
+      install.disabled = checking || !available || !state.bundle || !!state.message;
+      install.textContent = available && state.bundle ? '一键安装 v' + state.version : '一键安装';
+      get('update-tip').hidden = install.disabled;
+      link.href = state.version ? releases + '/tag/v' + state.version : releases + '/latest';
+      if (!mode) return;
+      get('release-title').textContent = details ? '插件更新' : notice ? '插件有新版本' : '更新日志 · v' + version;
+      get('update-reminder').textContent = '当前 v' + version + '，可更新至 v' + state.version + '。稍后提醒将延后 30 分钟。';
+      get('update-reminder').hidden = !notice;
+      get('update-info').hidden = !details;
+      get('update-notes').hidden = notice;
+      get('notes-heading').textContent = details && available ? '新版更新内容' : '本版更新内容';
+      get('release-text').textContent = clean(details && available ? state.notes : notes);
+      get('update-log').hidden = link.hidden = !details;
+      get('update-later').hidden = !notice;
+      next.textContent = notice ? '查看更新' : details ? '关闭' : '知道了';
+    }
+    function show(type) {
+      if (!mode) focus = document.activeElement;
+      mode = type;
+      dialog.hidden = false;
+      open.setAttribute('aria-expanded', 'true');
+      get('body').inert = host.querySelector('.pc-nav').inert = true;
+      draw();
+      host.querySelector('.pc-update-scroll').scrollTop = 0;
+      (type === 'details' ? check : next).focus({ preventScroll: true });
+    }
+    function dismiss() {
+      if (!mode) return;
+      const follow = mode === 'log';
+      mode = '';
+      dialog.hidden = true;
+      open.setAttribute('aria-expanded', 'false');
+      get('body').inert = host.querySelector('.pc-nav').inert = false;
+      if (!panel.hidden) (focus || open).focus?.({ preventScroll: true });
+      if (follow) notify();
     }
     async function notify() {
-      await show(null);
-      if (latest && !dialog.open) await show(latest);
+      if (panel.hidden) { dismiss(); return; }
+      if (document.hidden || pending || mode) return;
+      pending = true;
+      try {
+        const seen = await storage.local.get(installed);
+        if (!notes) notes = await send('pcg-update-notes');
+        if (mode || panel.hidden || document.hidden) return;
+        if (!seen[installed] && notes) {
+          show('log');
+          await storage.local.set({ [installed]: true });
+        } else if (state.available) {
+          const key = snooze(), reminder = (await storage.local.get(key))[key];
+          if (mode || panel.hidden || document.hidden || !state.available || key !== snooze() || reminder > Date.now()) return;
+          show('notice');
+          await storage.local.set({ [key]: Date.now() + 1800000 });
+        }
+      } catch { status.textContent = '读取日志失败，请刷新游戏页'; }
+      finally { pending = false; }
     }
-    get('release-close').onclick = () => dialog.close();
-    go.onclick = async e => {
-      if (!e.isTrusted) return;
-      dialog.close();
-      if (!await send('pcg-update-install').catch(() => false)) status.textContent = '请从发布页手动下载';
+    function render(value) {
+      if (!value || value.current && value.current !== version) return;
+      state = value;
+      if (mode === 'notice' && !state.available) dismiss();
+      draw();
+      notify();
+    }
+    function checked(value) {
+      root.clearTimeout(feedbackTimer);
+      feedback = value?.message ? '' : value?.available ? '检查完成，发现新版 ' + value.version
+        : value?.version === version ? '检查完成，当前已是最新正式版'
+          : value?.version ? '检查完成，本地版本高于正式版 ' + value.version : '检查完成';
+      if (feedback) feedbackTimer = root.setTimeout(() => { feedback = ''; draw(); }, 4000);
+    }
+    async function request(manual) {
+      if (checking) return;
+      const started = Date.now();
+      checking = true;
+      draw();
+      try {
+        const response = await new Promise((resolve, reject) => {
+          const timer = root.setTimeout(() => reject(new Error('timeout')), 22000);
+          send(manual ? 'pcg-update-check' : 'pcg-update-state').then(value => {
+            root.clearTimeout(timer); resolve(value);
+          }, error => { root.clearTimeout(timer); reject(error); });
+        });
+        if (manual && Date.now() - started < 450) {
+          await new Promise(resolve => root.setTimeout(resolve, 450 - (Date.now() - started)));
+        }
+        render(response);
+        if (manual) checked(response);
+      } catch {
+        feedback = '';
+        state.message = '更新检查超时，请检查网络后重试';
+      }
+      finally { checking = false; draw(); }
+    }
+    open.onclick = () => show('details');
+    get('release-close').onclick = dismiss;
+    dialog.onclick = event => { if (event.target === dialog) dismiss(); };
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && mode) dismiss();
+    });
+    get('update-later').onclick = () => {
+      storage.local.set({ [snooze()]: Date.now() + 1800000 }).catch(() => {});
+      dismiss();
     };
-    get('update-log').onclick = () => show(null, true);
-    preview.onclick = () => { if (latest) show(latest, true); };
+    next.onclick = () => mode === 'notice' ? show('details') : dismiss();
+    get('update-log').onclick = async () => {
+      if (!notes) notes = await send('pcg-update-notes').catch(() => '');
+      if (mode === 'details') show('log');
+    };
+    check.onclick = () => request(true);
+    install.onclick = async event => {
+      if (!event.isTrusted || install.disabled || mode !== 'details') return;
+      install.disabled = true;
+      const ok = await send('pcg-update-install', { version: state.version }).catch(() => false);
+      draw();
+      status.textContent = ok ? '已打开安装页，请查看更新进度' : '请重新检查版本或从发布页下载';
+    };
     new MutationObserver(notify).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
     document.addEventListener('visibilitychange', notify);
-    function render(state) {
-      latest = state?.status === 'ready' && state.available ? state : null;
-      preview.hidden = link.hidden = !latest;
-      get('update-summary').textContent = latest ? '版本与更新 · 新版 ' + latest.version : '版本与更新';
-      if (latest) {
-        status.textContent = '发现新版 ' + latest.version + '，当前版本 ' + version;
-        link.href = 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v' + latest.version;
-        notify();
-      } else if (state?.status === 'ready') {
-        status.textContent = state.version === version ? '已是最新正式版' : '本地版本高于正式版 ' + state.version;
-      } else status.textContent = state?.message || '每 6 小时检查一次新版';
-    }
-    async function request(type) {
-      check.disabled = true;
-      try { render(await send(type)); }
-      catch { status.textContent = '检查暂不可用，请重新加载扩展'; }
-      finally { check.disabled = false; }
-    }
-    check.onclick = () => request('pcg-update-check');
     storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes['pcg.updates.v1']) render(changes['pcg.updates.v1'].newValue);
     });
-    request('pcg-update-state');
+    request(false);
   }
   root.PCG_UPDATE_UI = { bind };
 })(typeof window !== 'undefined' ? window : globalThis);

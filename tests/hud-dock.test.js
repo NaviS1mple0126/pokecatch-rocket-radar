@@ -176,7 +176,8 @@ test('先排除实际加成不足的章节再择优，保留其他地区同精�
 test('安装信息使用火箭队品牌与规范版本，四种R图标资源尺寸正确', () => {
   const fs = require('node:fs'), path = require('node:path'), { root } = require('./helpers.cjs');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  assert.doesNotThrow(() => require('../update-policy.js').parts(manifest.version)); assert.match(manifest.name, /火箭队/);
+  assert.doesNotThrow(() => require('../update-policy.js').parts(manifest.version));
+  assert.equal(manifest.name, '火箭队'); assert.equal(manifest.author, 'NaviS1mple0126');
   for (const [size, file] of Object.entries(manifest.icons)) {
     const bytes = fs.readFileSync(path.join(root, file));
     assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
