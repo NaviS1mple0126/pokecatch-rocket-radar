@@ -174,7 +174,8 @@ test('离线窗仅在初始空白页未挂载时使用备用文档，重复打�
     let count = 0;
     const popup = { closed: false, focus() {}, document: { body: { style: {} }, getElementById: () => mode === '已挂载' },
       location: { href: 'about:blank', replace: url => navigations.push(url) } };
-    const ctx = load({ Blob, URL: { createObjectURL: () => 'blob:local', revokeObjectURL() {} },
+    const chrome = { runtime: { getURL: file => 'chrome-extension://' + 'a'.repeat(32) + '/' + file } };
+    const ctx = load({ Blob, chrome, URL: { createObjectURL: () => 'blob:local', revokeObjectURL() {} },
       setTimeout: fn => timers.push(fn), open(url, name) { count++; popup.name = name; return popup; } });
     assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
     assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
@@ -183,5 +184,65 @@ test('离线窗仅在初始空白页未挂载时使用备用文档，重复打�
     if (mode === '已跳转') popup.location.href = 'https://example.org/';
     timers.shift()();
     assert.deepEqual(navigations, mode === '未挂载' ? ['blob:local'] : []);
+  }
+});
+
+test('备用页超过十秒未挂载时明确报错，已挂载或离开时不覆盖内容', () => {
+  for (const mode of ['未挂载', '已挂载', '已离开']) {
+    const timers = new Map(), body = { style: {} };
+    const popup = { focus() {}, document: { body, getElementById: () => popup.mounted },
+      location: { href: 'about:blank', replace(url) { this.href = url; } } };
+    const chrome = { runtime: { getURL: file => 'chrome-extension://' + 'b'.repeat(32) + '/' + file } };
+    const ctx = load({ Blob, chrome, URL: { createObjectURL: () => 'blob:owned', revokeObjectURL() {} },
+      setTimeout: (fn, delay) => timers.set(delay, fn), open(url, name) { popup.name = name; return popup; } });
+    ctx.PCG_OFFLINE_LAUNCHER.open();
+    timers.get(1500)();
+    assert.equal(popup.location.href, 'blob:owned');
+    if (mode === '已离开') popup.location.href = 'blob:other';
+    popup.mounted = mode === '已挂载';
+    body.textContent = mode;
+    timers.get(10000)();
+    if (mode === '未挂载') assert.match(body.textContent, /启动失败.*重新加载/);
+    else assert.equal(body.textContent, mode);
+  }
+});
+
+test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只启动一份观察器', () => {
+  const source = fs.readFileSync(path.join(root, 'offline-observer.js'), 'utf8');
+  const origin = 'https://pokecatch-online.app', target = 'chrome-extension://' + 'a'.repeat(32);
+  for (const mode of ['合法', '错误来源', '不同源', '其他脚本', '无开启者', '其他窗口']) {
+    const frames = [], timers = [], sent = [];
+    const document = {
+      currentScript: { src: (mode === '其他脚本' ? origin : target) + '/offline-observer.js' },
+      body: { style: {}, replaceChildren() {}, appendChild(el) { if (el.contentWindow) frames.push(el); } },
+      createElement(tag) {
+        const el = { style: {}, addEventListener() {}, remove() {} };
+        if (tag === 'iframe') el.contentWindow = { postMessage: (...args) => sent.push(args) };
+        return el;
+      },
+      getElementById: id => frames.find(el => el.id === id)
+    };
+    const ctx = vm.createContext({ document, name: mode === '其他窗口' ? '' : 'pcg_offline_rocket_test',
+      location: { protocol: 'blob:', origin: mode === '不同源' ? 'https://example.org' : origin },
+      opener: mode === '无开启者' ? null : { location: { origin: mode === '错误来源' ? 'https://example.org' : origin } },
+      PCG_OFFLINE_STATE: { ORIGINS: [origin] }, PCG_SAVE: { raw: () => 'sample', publicDayRaw: () => 'day' },
+      addEventListener(type, fn) { ctx.ready = fn; }, removeEventListener() {},
+      setTimeout() {}, clearTimeout() {}, setInterval(fn) { timers.push(fn); } });
+    ctx.window = ctx.top = ctx;
+    vm.runInContext(source, ctx);
+    vm.runInContext(source, ctx);
+    assert.equal(timers.length, mode === '合法' ? 1 : 0);
+    assert.equal(frames.length, timers.length);
+    if (mode !== '合法') continue;
+    const frame = frames[0], data = { type: 'pcg-offline-mounted' };
+    assert.equal(frame.src, target + '/offline.html');
+    ctx.ready({ origin, source: frame.contentWindow, data });
+    ctx.ready({ origin: target, source: {}, data });
+    assert.equal(frame.hidden, true);
+    ctx.ready({ origin: target, source: frame.contentWindow, data });
+    assert.equal(frame.hidden, false);
+    ctx.opener.closed = true;
+    timers[0]();
+    assert.deepEqual(sent.map(([msg, to]) => [msg.open, to]), [[true, target], [false, target]]);
   }
 });

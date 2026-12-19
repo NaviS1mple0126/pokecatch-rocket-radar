@@ -5,9 +5,13 @@
   if (!window.name.startsWith('pcg_offline_rocket_')) return;
   let origin = '';
   try { origin = window.opener.location.origin; } catch { /* 无法确认来源时关闭，不回退到其他存档。 */ }
-  if (!window.PCG_OFFLINE_STATE.ORIGINS.includes(origin) ||
+  if (!window.PCG_SAVE || !window.PCG_OFFLINE_STATE?.ORIGINS.includes(origin) ||
     (location.protocol === 'blob:' && location.origin !== origin)) return;
-  const url = chrome.runtime.getURL('offline.html'), target = 'chrome-extension://' + chrome.runtime.id;
+  // 内容脚本使用运行时地址。备用页只接受本地观察脚本自身的扩展来源。
+  const src = window.chrome?.runtime?.getURL?.('offline-observer.js') || document.currentScript?.src;
+  const match = /^(chrome-extension:\/\/[a-p]{32})\/offline-observer\.js$/.exec(src);
+  if (!match) return;
+  const target = match[1], url = target + '/offline.html';
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
     if (document.getElementById('pcg-offline-frame')) return;

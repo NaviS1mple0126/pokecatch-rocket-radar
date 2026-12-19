@@ -243,3 +243,31 @@ test('果子卡片分开呈现库存、效果和真实剩余时间，开关可�
   assert.match(unknown, /disabled aria-label/);
   assert.match(unknown, /&lt;script&gt;/);
 });
+
+test('刷新时读取授权短暂失败会重新加载，手动全部暂停后不再恢复旧授权', async () => {
+  const key = ctx.PCG_BERRY_AUTO.STORAGE_KEY;
+  for (const stop of [false, true]) {
+    let reads = 0;
+    const h = harness({ storage: {
+      get: async () => {
+        if (++reads === 1) throw new Error('暂时不可用');
+        return { [key]: { [rules.scope(h.read())]: ['starf-berry'] } };
+      },
+      set: async () => {}
+    } });
+    await h.manager.sync(h.read());
+    assert.equal(h.manager.state().enabled, 0);
+    if (stop) h.manager.clear();
+    h.advance(3001);
+    await h.manager.sync(h.read());
+    await h.manager.tick();
+    assert.deepEqual(h.calls, stop ? [] : ['starf-berry']);
+    assert.equal(reads, stop ? 1 : 2);
+  }
+});
+
+test('离线结算后的空加成槽不影响已授权树果显示和到期检查', () => {
+  const s = freeze(save({ items: { 'starf-berry': 2 }, buffs: { shiny: null } }));
+  assert.equal(rules.inventory(s, ['starf-berry'])[0].selected, true);
+  assert.deepEqual(plain(rules.due(s, ['starf-berry'])), ['starf-berry']);
+});

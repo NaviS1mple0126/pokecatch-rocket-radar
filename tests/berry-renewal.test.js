@@ -56,7 +56,7 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
   return { ctx, document, modals, elements, clicks, popup, listeners, read: () => snapshot,
     ready: async () => { await drain(); timers[0](); await drain(); },
-    expire: () => { time += 101; }, tick: async () => { timers[0](); await drain(); },
+    advance: ms => { time += ms; }, expire: () => { time += 101; }, tick: async () => { timers[0](); await drain(); },
     visible: async () => { document.hidden = false; listeners.get('visibilitychange')?.(); await drain(); } };
 }
 
@@ -143,4 +143,23 @@ test('重新回到前台时立即检查到期，不必等下一次后台定时�
   const h = boot({ background: true }); await h.ready(); h.expire();
   await h.visible(); assert.deepEqual(h.clicks, ['berry']);
   await h.tick(); assert.equal(h.read().items['starf-berry'], 1);
+});
+
+test('离线返回时已过期，结算关闭后背包迟到，按钮就绪后无需重勾即可续一颗', async () => {
+  const h = boot({ visibleModal: true });
+  const lookup = h.document.querySelector;
+  let mounted = false;
+  h.document.querySelector = selector => !mounted && selector.includes('.bag-cell') ? null : lookup(selector);
+  h.expire();
+  await h.ready();
+  assert.deepEqual(h.clicks, []);
+  h.modals[0].visible = false;
+  await h.tick();
+  assert.deepEqual(h.clicks, []);
+  mounted = true;
+  h.advance(1200);
+  await h.tick();
+  await h.tick();
+  assert.deepEqual(h.clicks, ['berry']);
+  assert.equal(h.read().items['starf-berry'], 1);
 });

@@ -6,8 +6,8 @@
   const failure = '预测窗启动失败。请关闭此窗，在扩展管理页重新加载火箭队，刷新游戏后再试。';
   function watch(win, name) {
     // 空白文档在部分 Edge 环境中不会触发内容脚本，改用一次独立的同源文档导航。
-    function pending() {
-      return !win.closed && win.location.href === 'about:blank' && win.name === name &&
+    function pending(url = 'about:blank') {
+      return !win.closed && win.location.href === url && win.name === name &&
         !win.document.getElementById('pcg-offline-frame');
     }
     function notice(message) {
@@ -21,12 +21,20 @@
     root.setTimeout(() => {
       try {
         if (!pending()) return;
+        // 备用页自行装载随插件发布的只读脚本，即使浏览器没有注入内容脚本也能独立运行。
+        const scripts = ['save-store.js', 'offline-state.js', 'offline-observer.js']
+          .map(file => '<script defer src="' + root.chrome.runtime.getURL(file) + '"></script>').join('');
         const html = '<!doctype html><meta charset="utf-8"><title>火箭队 · 离线神兽预测</title>' +
           '<body style="background:#171217;color:#fff0df;margin:32px;font:17px/1.7 system-ui">' +
-          loading + '<p>若持续停在此处，请关闭此窗，重新加载扩展并刷新游戏后重试。</p>';
+          loading + scripts;
         const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
         root.setTimeout(() => URL.revokeObjectURL(url), 30000);
         win.location.replace(url);
+        root.setTimeout(() => {
+          try {
+            if (pending(url) || pending()) notice(failure);
+          } catch { /* 用户已离开观察窗。 */ }
+        }, 10000);
       } catch {
         try { if (pending()) notice(failure); } catch { /* 用户已离开观察窗。 */ }
       }

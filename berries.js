@@ -39,7 +39,7 @@
   function inventory(save, selected = [], now = Date.now()) {
     const picked = new Set(normalize(selected));
     const keys = new Set([...Object.keys(save?.items || {}), ...Object.keys(save?.link?.stash?.items || {}),
-      ...picked, ...Object.values(save?.buffs || {}).map(b => b.key)]);
+      ...picked, ...Object.values(save?.buffs || {}).map(b => b?.key)]);
     return [...keys].filter(key => typeof key === 'string' && !catalog[key]?.nursery && (catalog[key] || /berry|^berry-/.test(key))).map(key => {
       const row = catalog[key] || { key, name: key, effect: '本版本尚未核对效果，不自动使用', automatic: false, family: null };
       const amount = count(save, key), other = Math.max(0, Number(save?.link?.stash?.items?.[key]) || 0);

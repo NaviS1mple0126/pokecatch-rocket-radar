@@ -62,3 +62,18 @@ test('专用培育屋树果不会误走野外吃果流程，冻结快照不会�
   assert.equal(result.ok, false); assert.deepEqual(h.clicks, []);
   assert.equal(JSON.stringify(h.read()), before);
 });
+
+test('窄屏隐藏侧栏时使用游戏可见的冒险入口，只有真正点到果子才进入确认', async () => {
+  const h = setup({ onAdventure: false });
+  const doc = h.ctx.document, lookup = doc.querySelector;
+  doc.querySelector = selector => {
+    if (selector === '#side [data-screen="adventure"]') return { getClientRects: () => [] };
+    if (selector === '#tabs [data-screen="adventure"]') return lookup('#side [data-screen="adventure"]');
+    return lookup(selector);
+  };
+  const result = await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry');
+  assert.equal(result.ok, true);
+  assert.deepEqual(h.clicks, ['adventure', 'berry']);
+  const missing = setup({ missing: true });
+  assert.equal((await missing.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).clicked, false);
+});

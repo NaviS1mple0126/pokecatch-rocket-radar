@@ -31,12 +31,13 @@ async function main() {
   const dayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(JSON.parse(fixture).lastTick).map(p => [p.type, p.value]));
   const dayFixture = JSON.stringify({ v: 1, day: `${dayParts.year}-${dayParts.month}-${dayParts.day}`, raids: {} });
   const berryFixture = { ...JSON.parse(fixture), items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: Date.now() + 3600000 } } };
+  let returningFromOffline = false;
   const berryPage = '<!doctype html><html><body><h1>树果合成库存验证</h1>' +
     '<section id="screen-adventure" class="active"><div id="bag-panel"><button class="bag-cell berry" data-k="starf-berry" id="native-berry">模拟原树果按钮</button></div></section>' +
     '<div id="native-modal" class="modal" hidden style="position:fixed;inset:0;z-index:2147483647;background:#0008">模拟游戏弹窗</div>' +
     '<script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(JSON.stringify(berryFixture)) + ');window.__berryClicks=0;' +
     'document.getElementById("native-berry").onclick=()=>{const s=JSON.parse(localStorage.getItem("gachamon-save-v1"));' +
-    'if(s.items["starf-berry"]<=0||s.buffs.shiny.until>Date.now())return;s.items["starf-berry"]--;' +
+    'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
     's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
   const tradeSave = { ...JSON.parse(fixture), worldReset1912: 1, money: 2000000, team: [],
     mons: [{ uid: 'spare', id: 10, level: 50, shiny: true }], dex: { 13: { n: 1 } }, worldOuts: [
@@ -48,7 +49,15 @@ async function main() {
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
-    if (berriesOnly && req.url === '/') { res.end(berryPage); return; }
+    if (berriesOnly && req.url === '/') {
+      // 离线返回时快照已经过期，模拟先结算、再挂载背包按钮。
+      const lateBag = '<script>const m=document.getElementById("native-modal"),button=document.getElementById("native-berry");' +
+        'm.hidden=false;button.remove();setTimeout(()=>m.hidden=true,1300);' +
+        'setTimeout(()=>document.getElementById("bag-panel").appendChild(button),3400);</script>';
+      res.end(returningFromOffline ? berryPage.replace(JSON.stringify(JSON.stringify(berryFixture)),
+        JSON.stringify(JSON.stringify({ ...berryFixture, buffs: { shiny: null } }))).replace('</body>', lateBag + '</body>') : berryPage);
+      return;
+    }
     if (tradesOnly && req.url === '/') { res.end('<!doctype html><html><body><h1>交换合成快照</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(tradeRaw) + ')</script></body></html>'); return; }
     if (req.url === '/') res.end('<!doctype html><html><body><h1>合成存档验证</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ');localStorage.setItem("pokecatch.dayfile",' + JSON.stringify(dayFixture) + ')</script></body></html>');
     else if (req.url === '/boot.js') res.end(boot.replaceAll(publicOrigin, origin));
@@ -61,6 +70,9 @@ async function main() {
   for (const entry of manifest.content_scripts) entry.matches.push(origin + '/*');
   manifest.host_permissions.push(origin + '/*'); manifest.web_accessible_resources[0].matches.push(origin + '/*');
   if (!updatesOnly) manifest.background = { service_worker: 'smoke-background.js' };
+  const fallback = process.argv.includes('--edge-fallback');
+  // 仅在临时扩展中模拟 Edge 对空白页和 Blob 都未执行自动注入。
+  if (fallback) manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js.includes('offline-observer.js'));
   fs.writeFileSync(manifestPath, JSON.stringify(manifest), 'utf8');
   fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
   if (updatesOnly) {
@@ -73,12 +85,6 @@ async function main() {
       label: '火箭队-9.0.0.json',
       browser_download_url: fakeRelease.assets[0].browser_download_url.replace('.zip', '.json') });
     fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):url===PCG_UPDATE_POLICY.SOURCES[0]?new Response(null,{status:429}):url===PCG_UPDATE_POLICY.SOURCES[1]?new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200}):Promise.reject(Error("意外的更新地址"));\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
-  }
-  const fallback = process.argv.includes('--edge-fallback');
-  if (fallback) {
-    // 只在测试副本跳过空白页注入，验证备用导航不依赖旧窗口中的脚本。
-    const observer = path.join(extension, 'offline-observer.js');
-    fs.writeFileSync(observer, "if (location.href !== 'about:blank') {\n" + fs.readFileSync(observer, 'utf8') + "\n}\n");
   }
   const statePath = path.join(extension, 'offline-state.js');
   fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('const ORIGINS = [', 'const ORIGINS = [' + JSON.stringify(origin) + ', '), 'utf8');
@@ -293,8 +299,10 @@ async function main() {
         assert.ok(popup, '独立预测窗已打开');
         return popup.targetId;
       };
-      const expire = 'const saved=JSON.parse(localStorage.getItem("gachamon-save-v1"));saved.buffs.shiny.until=0;localStorage.setItem("gachamon-save-v1",JSON.stringify(saved));true';
+      const expire = 'const saved=JSON.parse(localStorage.getItem("gachamon-save-v1"));saved.buffs.shiny={key:"starf-berry",until:0};localStorage.setItem("gachamon-save-v1",JSON.stringify(saved));true';
       // 从全新页面开始，避免上一场景刚点击后的防重复冷却影响本场景。
+      returningFromOffline = true;
+      returningFromOffline = true;
       await call('Page.reload', { ignoreCache: true }, sourceSession);
       await delay(650);
       await until('window.__berryClicks===0 && !!document.querySelector("input[data-berry=starf-berry]:checked")');
@@ -308,7 +316,9 @@ async function main() {
       await call('Page.reload', { ignoreCache: true }, sourceSession);
       await delay(650);
       await until('window.__berryClicks===0 && !!document.querySelector("input[data-berry=starf-berry]:checked")');
-      await evaluate(sourceSession, expire);
+      await delay(1700);
+      assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
+      assert.match(await evaluate(sourceSession, 'document.getElementById("pc-berry-message").textContent'), /等待.*按钮/);
       await until('__berryClicks===1');
       await call('Target.closeTarget', { targetId: second }); await delay(1200);
       assert.equal(await evaluate(sourceSession, '__berryClicks'), 1);
@@ -338,6 +348,9 @@ async function main() {
     }
     console.log('PREPARED', status); assert.match(status, /规则已准备/);
     const observed = await attach(popupTarget.targetId);
+    await evaluate(sourceSession, 'document.getElementById("pc-offline-open").click();true');
+    assert.equal((await call('Target.getTargets')).targetInfos.filter(t => t.type === 'page' && t.openerId === source).length, 1);
+    assert.equal(await evaluate(observed, 'document.querySelectorAll("#pcg-offline-frame").length'), 1);
     assert.equal(await evaluate(observed, 'document.querySelector("#pcg-offline-frame")?.getBoundingClientRect().height > 0'), true);
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
     if (popupTarget) await call('Target.activateTarget', { targetId: popupTarget.targetId });
