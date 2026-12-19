@@ -49,7 +49,7 @@
   async function download(state, current) {
     const bundle = state.bundle;
     if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
-    policy.assetUrl(bundle.url, state.version, '火箭队-' + state.version + '.json');
+    policy.assetUrl(bundle.url, state.version, 'rocket-team-' + state.version + '.json');
     const response = await fetch(bundle.url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
     const url = new URL(response.url);
     if (!response.ok || url.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com',

@@ -12,9 +12,10 @@ function sha256(file) {
 function verify(download, local = path.resolve(__dirname, '..', 'dist')) {
   const version = require('../manifest.json').version;
   const name = '火箭队-' + version;
-  const zip = path.join(download, name + '.zip');
-  const checksum = path.join(download, name + '.zip.sha256');
-  const bundle = path.join(download, name + '.json');
+  const remote = 'rocket-team-' + version;
+  const zip = path.join(download, remote + '.zip');
+  const checksum = path.join(download, remote + '.zip.sha256');
+  const bundle = path.join(download, remote + '.json');
   const expected = fs.readFileSync(checksum, 'utf8').trim().split(/\s+/)[0].toLowerCase();
   const actual = sha256(zip);
   if (!/^[a-f0-9]{64}$/.test(expected) || actual !== expected) throw new Error('正式 ZIP 校验失败');

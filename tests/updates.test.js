@@ -9,10 +9,10 @@ const policy = require('../update-policy.js'), core = require('../updater/core.c
 const { pack } = require('../scripts/package.cjs');
 const project = path.resolve(__dirname, '..');
 function release(version = '1.3.4') {
-  const name = '火箭队-' + version + '.zip';
+  const name = 'rocket-team-' + version + '.zip';
   const base = policy.RELEASES + '/download/v' + version + '/' + encodeURIComponent(name);
   return { tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version, draft: false, prerelease: false,
-    assets: [{ name, size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
+    assets: [{ name, label: '火箭队-' + version + '.zip', size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
 }
 function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-test-')); }
 

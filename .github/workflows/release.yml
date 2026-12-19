@@ -49,5 +49,10 @@ jobs:
           $latest = gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($latest -and [version]$latest.TrimStart('v') -ge [version]$releaseVersion) { throw 'Increase manifest.version first.' }
-          gh release create $releaseTag "dist/火箭队-$releaseVersion.zip" "dist/火箭队-$releaseVersion.zip.sha256" "dist/火箭队-$releaseVersion.json" --target $env:GITHUB_SHA --title "火箭队 $releaseVersion" --notes-file RELEASE_NOTES.md --latest
+          $remoteName = "rocket-team-$releaseVersion"
+          Copy-Item -LiteralPath "dist/火箭队-$releaseVersion.zip" -Destination "dist/$remoteName.zip"
+          Copy-Item -LiteralPath "dist/火箭队-$releaseVersion.json" -Destination "dist/$remoteName.json"
+          $hash = (Get-FileHash -LiteralPath "dist/$remoteName.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD "dist/$remoteName.zip.sha256"), "$hash  $remoteName.zip" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+          gh release create $releaseTag "dist/$remoteName.zip#火箭队-$releaseVersion.zip" "dist/$remoteName.zip.sha256#火箭队-$releaseVersion.zip.sha256" "dist/$remoteName.json#火箭队-$releaseVersion.json" --target $env:GITHUB_SHA --title "火箭队 $releaseVersion" --notes-file RELEASE_NOTES.md --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

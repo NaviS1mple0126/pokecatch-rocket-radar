@@ -30,14 +30,16 @@
     const version = data.tag_name.slice(1); parts(version);
     const page = RELEASES + '/tag/v' + version;
     if (data.html_url !== page) throw new Error('发布页不属于指定仓库');
-    const name = '火箭队-' + version + '.zip';
+    const display = '火箭队-' + version;
+    const name = 'rocket-team-' + version + '.zip';
     const assets = (Array.isArray(data.assets) ? data.assets : []).filter(a => a.name === name);
-    if (assets.length !== 1 || !(assets[0].size > 0 && assets[0].size <= 40 * 1024 * 1024)) throw new Error('正式安装包缺失或大小异常');
+    if (assets.length !== 1 || assets[0].label !== display + '.zip' ||
+      !(assets[0].size > 0 && assets[0].size <= 40 * 1024 * 1024)) throw new Error('正式安装包缺失或大小异常');
     const zip = assets[0];
     const checksum = (data.assets || []).find(a => a.name === name + '.sha256');
     const bundleName = name.replace(/\.zip$/, '.json');
     const item = data.assets.find(a => a.name === bundleName);
-    const bundle = item && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= 40 * 1024 * 1024 &&
+    const bundle = item && item.label === display + '.json' && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= 40 * 1024 * 1024 &&
       /^sha256:[a-f0-9]{64}$/i.test(item.digest || '') ? {
         url: assetUrl(item.browser_download_url, version, bundleName), size: item.size, hash: item.digest.slice(7).toLowerCase()
       } : null;

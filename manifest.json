@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "NaviS1mple0126",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "路闪连续追踪、NPC 交换方案与独立离线神兽预测；自动操作仅点击游戏原有进图与树果按钮，真实存档只读。",
   "permissions": ["storage", "alarms"],
   "background": { "service_worker": "update-background.js" },

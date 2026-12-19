@@ -10,8 +10,9 @@ const policy = require('../update-policy.js');
 function info(version, bytes) {
   const base = policy.RELEASES + '/download/v' + version + '/';
   const assets = ['.zip', '.json'].map(ext => {
-    const name = '火箭队-' + version + ext;
-    return { name, browser_download_url: base + encodeURIComponent(name), size: bytes.length, digest: 'sha256:' + hash(bytes) };
+    const name = 'rocket-team-' + version + ext;
+    return { name, label: '火箭队-' + version + ext, browser_download_url: base + encodeURIComponent(name),
+      size: bytes.length, digest: 'sha256:' + hash(bytes) };
   });
   return policy.release({ assets, tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version }, '1.0.0');
 }

@@ -65,11 +65,12 @@ async function main() {
   fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
-    const releaseName = '火箭队-9.0.0.zip';
+    const releaseName = 'rocket-team-9.0.0.zip';
     const fakeRelease = { body: '<img src=x> 新版本日志', tag_name: 'v9.0.0', html_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0',
-      assets: [{ name: releaseName, size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
-    const bundleName = '火箭队-9.0.0.json';
+      assets: [{ name: releaseName, label: '火箭队-9.0.0.zip', size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
+    const bundleName = 'rocket-team-9.0.0.json';
     fakeRelease.assets.push({ name: bundleName, size: 100, digest: 'sha256:' + 'a'.repeat(64),
+      label: '火箭队-9.0.0.json',
       browser_download_url: fakeRelease.assets[0].browser_download_url.replace('.zip', '.json') });
     fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200});\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
   }
