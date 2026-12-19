@@ -125,5 +125,7 @@
   });
   $('retry').onclick = () => { destroy(); preparingId++; preparation?.abort(); preparing = null; state.resume(); attempted = -1; bundle = null; prepareError = ''; resultMeta = ''; $('results').replaceChildren(); text('等待下一次只读快照，重新自动核对公开规则…'); };
   $('stop').onclick = () => { state.stop(); preparingId++; preparation?.abort(); preparing = null; destroy(); text('已停止预测，计算副本已销毁'); };
+  // 只通知父窗界面已初始化，快照和计算结果不随通知传送。
+  window.parent.postMessage({ type: 'pcg-offline-mounted' }, '*');
   window.addEventListener('pagehide', () => { preparation?.abort(); destroy(); });
 })();

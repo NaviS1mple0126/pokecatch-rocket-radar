@@ -167,3 +167,21 @@ test('独立副本差异汇总为观测区间，缺失事件不伪造成100%捕�
   assert.equal(god.hits, 2); assert.equal(god.from, 1000); assert.equal(god.to, 5000); assert.equal(shiny.hits, 1);
   assert.equal(result.captures.min, 1); assert.equal(result.captures.max, 2); assert.equal(JSON.stringify([first, second]), before);
 });
+
+test('离线窗仅在初始空白页未挂载时使用备用文档，重复打开、关闭或导航均不干扰', () => {
+  for (const mode of ['未挂载', '已挂载', '已跳转', '关闭']) {
+    const timers = [], navigations = [];
+    let count = 0;
+    const popup = { closed: false, focus() {}, document: { body: { style: {} }, getElementById: () => mode === '已挂载' },
+      location: { href: 'about:blank', replace: url => navigations.push(url) } };
+    const ctx = load({ Blob, URL: { createObjectURL: () => 'blob:local', revokeObjectURL() {} },
+      setTimeout: fn => timers.push(fn), open(url, name) { count++; popup.name = name; return popup; } });
+    assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
+    assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
+    assert.equal(count, 1);
+    if (mode === '关闭') popup.closed = true;
+    if (mode === '已跳转') popup.location.href = 'https://example.org/';
+    timers.shift()();
+    assert.deepEqual(navigations, mode === '未挂载' ? ['blob:local'] : []);
+  }
+});

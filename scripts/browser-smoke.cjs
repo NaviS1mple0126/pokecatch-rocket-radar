@@ -74,6 +74,12 @@ async function main() {
       browser_download_url: fakeRelease.assets[0].browser_download_url.replace('.zip', '.json') });
     fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):url===PCG_UPDATE_POLICY.SOURCES[0]?new Response(null,{status:429}):url===PCG_UPDATE_POLICY.SOURCES[1]?new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200}):Promise.reject(Error("意外的更新地址"));\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
   }
+  const fallback = process.argv.includes('--edge-fallback');
+  if (fallback) {
+    // 只在测试副本跳过空白页注入，验证备用导航不依赖旧窗口中的脚本。
+    const observer = path.join(extension, 'offline-observer.js');
+    fs.writeFileSync(observer, "if (location.href !== 'about:blank') {\n" + fs.readFileSync(observer, 'utf8') + "\n}\n");
+  }
   const statePath = path.join(extension, 'offline-state.js');
   fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('const ORIGINS = [', 'const ORIGINS = [' + JSON.stringify(origin) + ', '), 'utf8');
   if (process.argv.includes('--fast-start')) fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('>= 15000', '>= 100'), 'utf8');
@@ -307,16 +313,18 @@ async function main() {
       await call('Browser.close'); console.log('预测窗关闭、保留预测窗刷新游戏、树果续吃验证通过，未使用真实账号或库存。'); return;
     }
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
-    await evaluate(sourceSession, 'window.open("about:blank","pcg_offline_rocket_smoke","width=520,height=760");true');
+    await evaluate(sourceSession, 'document.getElementById("pc-offline-open").click();true');
     let uiTarget, popupTarget;
     for (let i = 0; i < 100; i++) {
       const targets = (await call('Target.getTargets')).targetInfos;
       uiTarget = targets.find(t => /chrome-extension:.*\/offline.html$/.test(t.url));
-      popupTarget = targets.find(t => t.type === 'page' && t.openerId === source && t.url === 'about:blank');
+      popupTarget = targets.find(t => t.type === 'page' && t.openerId === source && (t.url === 'about:blank' || t.url.startsWith('blob:')));
       if (uiTarget) break;
       await delay(100);
     }
     if (!uiTarget) { console.log('TARGETS', (await call('Target.getTargets')).targetInfos.map(t => ({ type: t.type, url: t.url }))); throw new Error('独立观察窗或扩展界面未装载'); }
+    assert.ok(popupTarget, '观察窗必须独立于游戏页');
+    if (fallback) assert.ok(popupTarget.url.startsWith('blob:' + origin + '/'), '应切换到同源备用文档');
     const ui = await attach(uiTarget.targetId); await call('Runtime.enable', {}, ui); await call('Log.enable', {}, ui);
     await evaluate(ui, 'window.__probe=[];addEventListener("message",e=>__probe.push({type:e.data?.type,origin:e.origin,detail:e.data?.detail,diagnostic:e.data?.diagnostic,result:e.data?.result}));true');
     let status = '';
@@ -327,6 +335,8 @@ async function main() {
       await delay(100);
     }
     console.log('PREPARED', status); assert.match(status, /规则已准备/);
+    const observed = await attach(popupTarget.targetId);
+    assert.equal(await evaluate(observed, 'document.querySelector("#pcg-offline-frame")?.getBoundingClientRect().height > 0'), true);
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
     if (popupTarget) await call('Target.activateTarget', { targetId: popupTarget.targetId });
     await call('Target.closeTarget', { targetId: source });
