@@ -1,4 +1,4 @@
-// NPC 挂单只读分析：无接取到期退回不计次，额度归发布日，不预测真实玩家行为。
+// NPC 挂单只读分析：无接取到期退回不计次，额度归发布日。
 (function (root) {
   'use strict';
   const data = root.PC_TRADE_DATA, config = data.world;
@@ -167,9 +167,9 @@
       : '已到预计匹配时间，请在游戏中确认结算；当前记录尚不能作为已成交凭证。' };
     if (!row.withdrawWindowOpen) return { ...row, action: 'review', guidance: '请在游戏中确认报价状态，等待数据完整后再判断。' };
     if (row.state === 'returning') {
-      return { ...row, action: 'return', guidance: '建议等待到期退回，不扣次数并退还已记录的发布费。手动撤回可腾出挂单槽，但不退费。' };
+      return { ...row, action: 'return', guidance: '等待到期退回，可收回发布费。' };
     }
-    if (row.state === 'accepted') return { ...row, action: 'wait', guidance: '建议保留并等待匹配；预计能被接取，实际成交以游戏结算为准。' };
+    if (row.state === 'accepted') return { ...row, action: 'wait', guidance: '建议保留，等待游戏结算。' };
     return { ...row, action: 'review', guidance: row.state === 'quota'
       ? '请核对发布日的实际额度；撤回只释放占位，不返还已结算次数。'
       : '目标尚未确认，请先在游戏中核对。' };
@@ -180,7 +180,7 @@
     const row = { id: offer.id || offer.mon?.uid || '', give: offer.mon?.id, want: offer.want === 0 ? offer.anyId : offer.want,
       mystery: offer.want === 0, shiny: !!offer.mon?.shiny, ready: timestamp(offer.ready), expires: timestamp(offer.expires),
       state: 'unknown', verdict: 'unknown', phase: 'unknown', result: '无法判断',
-      detail: '仅支持 NPC 本地报价，玩家交换由对方决定。', quotaRisk: false,
+      detail: '未识别到有效的 NPC 挂单，请在游戏中核对。', quotaRisk: false,
       postedDay: postingDay(offer, now), legacyDay: !offer.day, currentDay: postingDay(offer, now) === dayKey(now),
       withdrawUntil: 0, withdrawWindowOpen: false, urgent: false };
     if (!offer.world) return offerGuidance(row);
@@ -212,7 +212,7 @@
     if (unmatched) row.verdict = 'unmatched';
     else if (row.want && species[row.want] && canMatch) row.verdict = 'accepted';
     if (!canMatch) return offerGuidance({ ...row, state: row.phase === 'due' ? 'expired' : 'returning', result: '预计到期退回，不计次',
-      detail: unmatched ? '按本笔挂单记录预计无人接取，跨整点后仍按原匹配时刻计算。'
+      detail: unmatched ? '跨整点仍按原匹配时刻判定。'
         : '未保存到期前的有效匹配时间，预计等待到期退回；未成交不计次。' });
     if (row.verdict === 'unknown') return offerGuidance({ ...row, detail: '目标物种无法确认，以游戏结算为准。' });
     if (row.shiny && !row.postedDay) return offerGuidance({ ...row, result: '发布日待核对', detail: '报价日期字段异常，无法核对每日额度；请以游戏状态为准。' });
@@ -224,7 +224,7 @@
     return offerGuidance({ ...row, state: 'accepted', result: '预计可匹配，尚未成交',
       detail: row.quotaRisk ? '同档待结算数超过剩余次数，实际结算顺序可能导致次数不足退回。'
         : row.shiny && !row.currentDay ? '属于此前发布日的挂单，不占今天额度；仍需在游戏中确认实际成交。'
-          : '预计通过本地接取判定，仍需满足发布日额度与存档同步条件。' });
+          : '成交以游戏结算为准。' });
   }
   function onCurrentSide(save, mon) {
     if (!save.link) return true;

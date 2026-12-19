@@ -118,3 +118,14 @@ test('跨入火爆时段，预报与方案刷新，已挂单仍按匹配时刻�
   assert.match(render(at), /市场火爆 · 黄金时段/);
   assert.match(render(at), /23:00–00:00/);
 });
+
+test('NPC 精简视图区分次日时段并在异常挂单时保留核对提示', () => {
+  const c = load(), at = Date.parse('2026-12-19T23:45:00+08:00');
+  const s = freeze(save({ worldReset1912: 1, worldOuts: [{ id: 'partial', mon: { id: 10, shiny: true }, want: 13 }] }));
+  const render = time => c.PCG_TRADE_UI.render(c.PCG_TRADES.state(s, time));
+  const html = render(at);
+  assert.match(html, /次日 00:00 <b>冷清/);
+  assert.match(html, /未识别到有效的 NPC 挂单/);
+  assert.doesNotMatch(html, /玩家|由对方决定|挂单建议|<ol>/);
+  assert.doesNotMatch(render(at + 900000), /次日 0[1-6]:00/);
+});

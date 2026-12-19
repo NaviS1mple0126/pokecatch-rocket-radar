@@ -196,3 +196,14 @@ test('全部分析与展示对冻结存档只读，不随机、不发请求、�
   assert.match(html, /预计到期退回，不计次/); assert.doesNotMatch(html, /onclick|data-action|<button|已判定拒绝|成功、拒绝都计次/);
   assert.equal(JSON.stringify(s), before);
 });
+
+test('北京时间跨日时预报向前移动，匹配热度跟随 UTC 整点，巴黎额度不提前重置', () => {
+  const midnight = Date.parse('2026-12-20T00:00:00+08:00'), s = freeze(snapshot());
+  const before = api.state(s, midnight - 1), after = api.state(s, midnight);
+  assert.equal(before.current.golden, true);
+  assert.equal(before.forecast[0].start, midnight);
+  assert.equal(after.current.level, 0);
+  assert.equal(after.current.start, before.forecast[0].start);
+  assert.equal(after.day, before.day);
+  assert.deepEqual(Array.from(after.forecast, h => h.start), Array.from({ length: 6 }, (_, i) => midnight + (i + 1) * 3600000));
+});

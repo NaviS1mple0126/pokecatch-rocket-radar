@@ -242,7 +242,7 @@ async function main() {
       assert.match(html, /未来六小时 · 北京时间/);
       assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".pc-market-grid span").length'), 9); assert.match(html, /预计可匹配，尚未成交/);
       assert.match(html, /今日挂单占位 1/); assert.match(html, /不占今天额度/);
-      assert.doesNotMatch(html, /已判定拒绝|成功、拒绝都计次|实际结算日期为准/);
+      assert.doesNotMatch(html, /已判定拒绝|成功、拒绝都计次|实际结算日期为准|玩家|由对方决定/);
       for (const [width, height] of [[1280, 800], [390, 700], [600, 450]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
         assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-trade-content").scrollWidth<=document.getElementById("pc-trade-content").clientWidth+1'), true);

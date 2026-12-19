@@ -8,9 +8,9 @@
 #pc-hud .pc-trade-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 #pc-hud .pc-trade-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: #f2edef; font-size: 14px; }
 #pc-hud .pc-trade-filter select { min-width: 115px; padding: 6px 8px; border: 1px solid #77707a; border-radius: 7px; background: #202129; color: #faf5f7; font: inherit; }
-#pc-hud .pc-trade-intro, #pc-hud .pc-trade-advice { padding: 12px; border: 1px solid #93606b; border-radius: 10px; background: #281d23; }
-#pc-hud .pc-trade-intro > strong, #pc-hud .pc-trade-advice > strong { color: #fff5f6; font-size: 16px; line-height: 1.6; }
-#pc-hud .pc-trade-intro p, #pc-hud .pc-trade-advice p { margin: 7px 0 0; color: #e8e3eb; font-size: 14px; line-height: 1.75; }
+#pc-hud .pc-trade-intro { padding: 12px; border: 1px solid #93606b; border-radius: 10px; background: #281d23; }
+#pc-hud .pc-trade-intro > strong { color: #fff5f6; font-size: 16px; line-height: 1.6; }
+#pc-hud .pc-trade-intro p { margin: 7px 0 0; color: #e8e3eb; font-size: 14px; line-height: 1.75; }
 #pc-hud .pc-trade-section { margin-top: 16px; }
 #pc-hud .pc-trade-section h3 { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 0 0 9px; color: #fff7f8; font-size: 17px; line-height: 1.6; }
 #pc-hud .pc-trade-section h3 span { color: #dcd4dc; font-size: 13.5px; font-weight: 500; }
@@ -20,7 +20,7 @@
 #pc-hud .pc-trade-quotas span, #pc-hud .pc-trade-quotas small { color: #e3dce6; font-size: 13.5px; line-height: 1.5; }
 #pc-hud .pc-trade-quotas b { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; color: #cdf1dc; font-size: 26px; font-variant-numeric: tabular-nums; }
 #pc-hud .pc-trade-muted { margin: 8px 0; color: #ddd7e0; font-size: 14px; line-height: 1.75; }
-#pc-hud .pc-trade-offer, #pc-hud .pc-trade-plan { margin-top: 10px; padding: 13px; border: 1px solid #6e646f; border-radius: 11px; background: #1d2028; }
+#pc-hud .pc-trade-offer, #pc-hud .pc-trade-plan { margin-top: 10px; padding: 11px; border: 1px solid #6e646f; border-radius: 11px; background: #1d2028; }
 #pc-hud .pc-trade-offer[data-result="returning"], #pc-hud .pc-trade-offer[data-result="expired"] { border-color: #9b7b5c; box-shadow: inset 3px 0 #9b7b5c; }
 #pc-hud .pc-trade-offer[data-result="accepted"] { border-color: #587b69; }
 #pc-hud .pc-trade-pair { display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -30,13 +30,9 @@
 #pc-hud .pc-trade-offer[data-result="returning"] .pc-trade-result, #pc-hud .pc-trade-offer[data-result="expired"] .pc-trade-result { color: #fff1df; background: #443329; border-color: #a68a68; }
 #pc-hud .pc-trade-offer[data-result="quota"] .pc-trade-result { color: #ffdde3; background: #53222c; border-color: #b26577; }
 #pc-hud .pc-trade-offer p, #pc-hud .pc-trade-plan p { margin: 8px 0 0; color: #e2dce6; font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
-#pc-hud .pc-trade-decision { margin-top: 10px; padding: 10px; border-radius: 7px; background: #292b35; }
-#pc-hud .pc-trade-decision > strong { color: #fff5f7; font-size: 15px; line-height: 1.6; }
-#pc-hud .pc-trade-decision p { margin-top: 4px; color: #f0e8ef; }
 #pc-hud .pc-trade-window { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 11px; padding: 9px 10px; border: 1px solid #916574; border-radius: 7px; color: #f7eaf0; background: #342630; font-size: 13.5px; }
 #pc-hud .pc-trade-window b { color: #fff5f7; font-size: 23px; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #pc-hud .pc-trade-window[data-urgent="true"] { border-color: #e16b80; background: #4b202b; }
-#pc-hud .pc-trade-time, #pc-hud .pc-trade-deadline { margin-top: 9px; color: #e5d9e0; font-size: 13.5px; line-height: 1.65; }
 #pc-hud .pc-trade-rate { display: flex; flex-direction: column; color: #d5f3df; font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums; }
 #pc-hud .pc-trade-rate small { color: #dce6df; font-size: 13px; font-weight: 500; }
 #pc-hud .pc-trade-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
@@ -46,8 +42,6 @@
 #pc-hud .pc-trade-fees { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 7px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #67616d; color: #e8e1e9; font-size: 14px; }
 #pc-hud .pc-trade-fees strong { color: #fff1dc; font-size: 16px; font-variant-numeric: tabular-nums; }
 #pc-hud .pc-trade-empty { padding: 13px; border: 1px dashed #817482; border-radius: 9px; color: #e5dde6; background: #202129; font-size: 14px; line-height: 1.75; }
-#pc-hud .pc-trade-advice { margin-top: 16px; }
-#pc-hud .pc-trade-advice ol { padding-left: 22px; margin: 8px 0 0; color: #ece4eb; font-size: 14px; line-height: 1.8; }
 #pc-hud .pc-market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 #pc-hud .pc-market-grid span { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 7px; padding: 8px 2px; background: #19161c; color: #f5e5de; border-radius: 7px; font: 600 14px/1.5 system-ui; font-variant-numeric: tabular-nums; }
 #pc-hud .pc-market-grid b, #pc-hud .pc-trade-plan .pc-market-tip { color: #ffe0a2; font-weight: 700; }
