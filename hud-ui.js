@@ -49,7 +49,7 @@
                 <button id="pc-update-check" type="button">检查更新</button>
                 <button id="pc-release-go" type="button" class="pc-primary" disabled>一键安装</button>
               </div>
-              <p id="pc-update-tip" hidden>请先结束离线预测。首次使用需选择插件文件夹，授权有效时将直接安装。</p>
+              <p id="pc-update-tip" hidden>请先结束离线预测。首次需选择插件目录，授权有效时直接安装。成功后会自动重载扩展并刷新本页。</p>
             </div>
             <div id="pc-update-reminder" hidden></div>
             <div id="pc-update-notes">

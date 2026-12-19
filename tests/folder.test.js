@@ -24,6 +24,20 @@ test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写�
     const { version, bundle } = pack(path.resolve(__dirname, '..'), dir);
     const bytes = fs.readFileSync(bundle), state = info(version, bytes);
     assert.ok((await folder.decode(bytes, state, '1.0.0')).has('installer.html'));
+    const progress = [], original = global.fetch;
+    try {
+      global.fetch = async () => ({ ok: true, url: state.bundle.url, body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 100));
+          controller.enqueue(bytes.subarray(100));
+          controller.close();
+        }
+      }) });
+      const files = await folder.download(state, '1.0.0', (...row) => progress.push(row));
+      assert.deepEqual(progress[1], ['download', 100, bytes.length]);
+      assert.deepEqual(progress[2], ['download', bytes.length, bytes.length]);
+      assert.deepEqual(progress.at(-1), ['verify', files.size - 1, files.size - 1]);
+    } finally { global.fetch = original; }
     await assert.rejects(folder.decode(bytes, state, version), /版本/);
     await assert.rejects(folder.decode(bytes.subarray(1), state, '1.0.0'), /摘要/);
     const rows = JSON.parse(bytes);
@@ -73,12 +87,16 @@ test('仅更新授权安装目录，先备份最后替换 manifest，写入失�
   const data = new Map([['manifest.json', manifest('1.1.0')], ['hud.css', Buffer.from('new')], ['new.js', Buffer.from('added')]]);
   const { root, entries, order } = mock(false);
   await assert.rejects(folder.verify(root, '2.0.0'), /目录/);
-  const backup = await folder.install(root, data, '1.0.0');
+  const events = [], report = (...row) => events.push(row);
+  const backup = await folder.install(root, data, '1.0.0', report);
+  assert.deepEqual(events[3], ['backup', 3, 3]);
+  assert.deepEqual(events.at(-1), ['write', 3, 3]);
   assert.equal(order.at(-1), 'manifest.json');
   assert.equal(entries.get(backup + '/hud.css').toString(), 'old');
   assert.equal(entries.get('keep').toString(), 'user');
   const bad = mock(true);
-  await assert.rejects(folder.install(bad.root, data, '1.0.0'), /已撤销/);
+  await assert.rejects(folder.install(bad.root, data, '1.0.0', report), /已撤销/);
+  assert.deepEqual(events.at(-1), ['rollback', 3, 3]);
   assert.equal(bad.entries.get('hud.css').toString(), 'old');
   assert.equal(bad.entries.has('new.js'), false);
   entries.set('publish.cmd', Buffer.from(''));

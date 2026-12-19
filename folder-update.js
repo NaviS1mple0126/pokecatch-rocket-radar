@@ -19,8 +19,9 @@
     if (manifest.name !== '火箭队' || manifest.manifest_version !== 3 || manifest.version !== version ||
       manifest.background?.service_worker !== 'update-background.js') throw new Error('请确认所选目录为当前版本的火箭队插件');
   }
-  async function decode(bytes, state, current) {
+  async function decode(bytes, state, current, progress) {
     const { bundle, version } = state;
+    progress?.('verify', 0, 0);
     if (!bundle || policy.compare(version, current) <= 0 || bytes.length !== bundle.size || bytes.length > limit ||
       await digest(bytes) !== bundle.hash) throw new Error('安装包版本或摘要校验失败');
     const rows = json(bytes), data = new Map(), seen = new Set();
@@ -37,6 +38,7 @@
     remaining.delete(indexFile);
     for (const file of index.files) {
       if (!remaining.delete(file.path) || await digest(data.get(file.path)) !== file.sha256) throw new Error('文件校验失败');
+      progress?.('verify', index.files.length - remaining.size, index.files.length);
     }
     for (const file of ['update-background.js', 'installer.html', 'installer.js', 'installer.css', 'folder-update.js',
       'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js', 'offline.css',
@@ -46,10 +48,11 @@
     }
     return data;
   }
-  async function download(state, current) {
+  async function download(state, current, progress) {
     const bundle = state.bundle;
     if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
     policy.assetUrl(bundle.url, state.version, 'rocket-team-' + state.version + '.json');
+    progress?.('download', 0, bundle.size);
     const response = await fetch(bundle.url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
     const url = new URL(response.url);
     if (!response.ok || url.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com',
@@ -62,8 +65,9 @@
       if (offset + value.length > bytes.length) { await reader.cancel(); throw new Error('下载超出声明大小'); }
       bytes.set(value, offset);
       offset += value.length;
+      progress?.('download', offset, bundle.size);
     }
-    return decode(bytes.subarray(0, offset), state, current);
+    return decode(bytes.subarray(0, offset), state, current, progress);
   }
   async function parent(dir, file, create) {
     const parts = file.split('/'), leaf = parts.pop();
@@ -96,30 +100,38 @@
     identity(json(raw), current);
     if (await read(dir, 'publish.cmd')) throw new Error('这是作者源码目录。请使用单独解压的安装目录');
   }
-  async function install(dir, data, current) {
+  async function install(dir, data, current, progress) {
     await verify(dir, current);
+    let scanned = 0;
+    progress?.('backup', 0, data.size);
     const backupName = 'rocket-backup-' + current + '-' + crypto.randomUUID();
     const backup = await dir.getDirectoryHandle(backupName, { create: true });
     const old = new Map(), changed = [];
     for (const file of [...data.keys()].filter(f => f !== 'manifest.json').concat('manifest.json')) {
       if (!allowed(file)) throw new Error('安装路径异常');
       const original = await read(dir, file);
-      if (original && await digest(original) === await digest(data.get(file))) continue;
-      if (original) await write(backup, file, original);
-      old.set(file, original);
+      if (!original || await digest(original) !== await digest(data.get(file))) {
+        if (original) await write(backup, file, original);
+        old.set(file, original);
+      }
+      progress?.('backup', ++scanned, data.size);
     }
     try {
       await verify(dir, current);
+      progress?.('write', 0, old.size);
       for (const file of old.keys()) {
         changed.push(file);
         await write(dir, file, data.get(file));
+        progress?.('write', changed.length, old.size);
       }
       return backupName;
     } catch (error) {
-      let failed = false;
+      let failed = false, restored = 0;
+      progress?.('rollback', 0, changed.length);
       for (const file of changed.reverse()) {
         try { await write(dir, file, old.get(file)); }
         catch { failed = true; }
+        progress?.('rollback', ++restored, changed.length);
       }
       throw new Error((failed ? '恢复不完整，请使用备份目录 ' + backupName : '更新已撤销') + '。' + error.message);
     }

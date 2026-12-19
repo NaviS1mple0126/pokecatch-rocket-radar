@@ -197,3 +197,38 @@ test('正式版本静态文件可供两个更新器使用，拒绝错误版本�
   assert.throws(() => policy.metadata(text.replace('/download/', '/other/'), '1.3.3'), /指定仓库/);
   assert.throws(() => policy.metadata(' '.repeat(131073), '1.3.3'), /大小/);
 });
+
+test('新版只刷新一次原游戏页，过期、非更新启动、版本错误和标签变更均跳过', async () => {
+  const url = 'https://pokecatch-online.app/', key = 'pcg.reload.v1', refreshed = [];
+  let installed, job, tab;
+  const chrome = {
+    runtime: { getManifest: () => require('../manifest.json'), getURL: name => 'chrome-extension://test/' + name,
+      onInstalled: { addListener: fn => { installed = fn; } }, onStartup: { addListener() {} }, onMessage: { addListener() {} } },
+    storage: { local: { get: async name => name === key ? { [key]: job } : {},
+      remove: async name => { if (name === key) job = undefined; } } },
+    tabs: { get: async id => { if (id !== 20 || !tab) throw Error('标签不存在'); return tab; },
+      reload: async id => refreshed.push(id) },
+    alarms: { onAlarm: { addListener() {} }, create: async () => { throw Error('跳过联网'); } }
+  };
+  const ctx = vm.createContext({ chrome, PCG_UPDATE_POLICY: policy, importScripts() {} });
+  vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), ctx);
+  async function run(changes = {}, target = { url }, reason = 'update') {
+    job = { tabId: 20, url, version: require('../manifest.json').version, at: Date.now(), ...changes };
+    tab = target;
+    installed({ reason });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(job, undefined);
+  }
+  await run({ at: Date.now() - 121000 });
+  await run({ version: '0.1.0' });
+  await run({}, { url }, 'install');
+  await run({}, null);
+  await run({}, { url: url + 'elsewhere' });
+  await run({}, { url, pendingUrl: 'https://example.org/' });
+  await run({ url: 'https://example.org/' }, { url: 'https://example.org/' });
+  assert.deepEqual(refreshed, []);
+  await run();
+  installed({ reason: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(refreshed, [20]);
+});

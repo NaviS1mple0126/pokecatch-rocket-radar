@@ -63,21 +63,56 @@ importScripts('update-policy.js');
     if (!running) running = refresh(force, alarm).finally(() => { running = null; });
     return running;
   }
+  function gameUrl(url) {
+    return typeof url === 'string' && chrome.runtime.getManifest().content_scripts[0].matches
+      .some(pattern => pattern.endsWith('/*') && url.startsWith(pattern.slice(0, -1)));
+  }
+  async function openInstaller(sender, version) {
+    const state = await check();
+    if (!state.available || !state.bundle || state.version !== version || state.message ||
+      sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) || !gameUrl(sender.url)) return false;
+    const ticket = 'pcg.install.' + crypto.randomUUID();
+    await chrome.storage.session.set({ [ticket]: { tabId: sender.tab.id, url: sender.url, version, at: Date.now() } });
+    try {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('installer.html') + '#' + ticket,
+        windowId: sender.tab.windowId, openerTabId: sender.tab.id });
+    } catch (error) {
+      await chrome.storage.session.remove(ticket);
+      throw error;
+    }
+    return true;
+  }
+  // 扩展重载会清空会话存储。新版只消费安装成功后写下的一次性记录。
+  async function finishUpdate(details) {
+    const key = 'pcg.reload.v1', job = (await chrome.storage.local.get(key))[key];
+    if (!job) return;
+    await chrome.storage.local.remove(key);
+    const age = Date.now() - job.at;
+    if (details?.reason !== 'update' || job.version !== chrome.runtime.getManifest().version ||
+      !(age >= 0 && age < 120000) || !Number.isInteger(job.tabId) || !gameUrl(job.url)) return;
+    const tab = await chrome.tabs.get(job.tabId);
+    if (tab.url !== job.url || tab.pendingUrl || tab.status === 'loading' || tab.discarded) return;
+    await chrome.tabs.reload(job.tabId);
+    const page = await chrome.tabs.get(job.installerId);
+    if (page.url === chrome.runtime.getURL('installer.html') && !page.pendingUrl) {
+      if (page.active && page.windowId === tab.windowId) await chrome.tabs.update(tab.id, { active: true });
+      await chrome.tabs.remove(page.id);
+    }
+  }
   async function setup() {
     await chrome.alarms.create(ALARM, { periodInMinutes: 5, delayInMinutes: 5 });
     await check();
   }
-  chrome.runtime.onInstalled.addListener(() => { setup().catch(() => {}); });
+  chrome.runtime.onInstalled.addListener(details => {
+    finishUpdate(details).catch(() => {});
+    setup().catch(() => {});
+  });
   chrome.runtime.onStartup.addListener(() => { setup().catch(() => {}); });
   chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === ALARM) check(false, true).catch(() => {}); });
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message?.type === 'pcg-update-install') {
-      check().then(state => {
-        if (!state.available || !state.bundle || state.version !== message.version || state.message) return reply(false);
-        const url = chrome.runtime.getURL('installer.html') + '#install=' + state.version;
-        return chrome.tabs.create({ url }).then(() => reply(true));
-      }).catch(() => reply(false));
+      openInstaller(sender, message.version).then(reply, () => reply(false));
       return true;
     }
     if (message?.type === 'pcg-update-notes') {

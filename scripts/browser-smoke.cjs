@@ -184,7 +184,50 @@ async function main() {
       assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-update-download").href'), 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0');
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
-      await call('Browser.close'); console.log('更新后台、界面新版提醒、固定发布页与游戏数据只读浏览器验证通过。'); return;
+      // 通过真实点击传递来源标签。只在浏览器临时目录内替换测试版本。
+      await call('Emulation.clearDeviceMetricsOverride', {}, sourceSession);
+      await call('Target.activateTarget', { targetId: source });
+      await delay(350);
+      const point = await game(`(() => {
+        const button = document.getElementById('pc-release-go');
+        button.scrollIntoView({ block: 'center' });
+        const r = button.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await call('Input.dispatchMouseEvent', { ...point, type, button: 'left', clickCount: 1 }, sourceSession);
+      }
+      await delay(900);
+      const installPage = (await call('Target.getTargets')).targetInfos.find(t => t.url.endsWith('/installer.html'));
+      assert.ok(installPage, '未从更新面板进入安装页');
+      const page = await attach(installPage.targetId);
+      const setup = await evaluate(page, `(async () => {
+        const directory = await navigator.storage.getDirectory();
+        const writer = await (await directory.getFileHandle('manifest.json')).createWritable();
+        await writer.write(JSON.stringify(chrome.runtime.getManifest()));
+        await writer.close();
+        selected(directory);
+        folder.download = async (release, version, report) => {
+          report('download', 50, 100);
+          return new Map([['manifest.json', new TextEncoder().encode(JSON.stringify({
+            ...chrome.runtime.getManifest(), version: release.version
+          }))]]);
+        };
+        return [source?.version, location.hash];
+      })()`);
+      assert.deepEqual(setup, ['9.0.0', '']);
+      const loads = requests.filter(url => url === '/').length;
+      fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, version: '9.0.0' }), 'utf8');
+      await evaluate(page, 'void install(false)');
+      await delay(350);
+      assert.deepEqual(await evaluate(page, '[byId("progress").value,byId("stage").textContent]'), [100, '安装完成']);
+      for (let i = 0; i < 100 && requests.filter(url => url === '/').length === loads; i++) await delay(100);
+      await delay(800);
+      assert.equal(requests.filter(url => url === '/').length, loads + 1, '更新后应只刷新一次游戏页');
+      assert.equal(await game('performance.getEntriesByType("navigation")[0].type'), 'reload');
+      assert.equal(await game('!!document.getElementById("pc-launcher")'), true);
+      assert.equal(await game('localStorage.getItem("gachamon-save-v1")'), fixture);
+      await call('Browser.close'); console.log('更新提醒、安装进度、扩展重载、游戏页单次刷新与合成存档验证通过。'); return;
     }
     if (tradesOnly) {
       await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-trade").click();true');
