@@ -67,12 +67,12 @@ async function main() {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
     const fakeRelease = { body: '<img src=x> 新版本日志', tag_name: 'v9.0.0', html_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0',
-      assets: [{ name: releaseName, label: '火箭队-9.0.0.zip', size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
+      assets: [{ name: releaseName, label: '火箭队-9.0.0.zip', digest: 'sha256:' + 'b'.repeat(64), size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
     const bundleName = 'rocket-team-9.0.0.json';
     fakeRelease.assets.push({ name: bundleName, size: 100, digest: 'sha256:' + 'a'.repeat(64),
       label: '火箭队-9.0.0.json',
       browser_download_url: fakeRelease.assets[0].browser_download_url.replace('.zip', '.json') });
-    fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200});\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
+    fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):url===PCG_UPDATE_POLICY.SOURCES[0]?new Response(null,{status:429}):url===PCG_UPDATE_POLICY.SOURCES[1]?new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200}):Promise.reject(Error("意外的更新地址"));\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
   }
   const statePath = path.join(extension, 'offline-state.js');
   fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('const ORIGINS = [', 'const ORIGINS = [' + JSON.stringify(origin) + ', '), 'utf8');
@@ -160,7 +160,7 @@ async function main() {
       await delay(550);
       assert.equal(await game('document.querySelector("#pc-update-check").textContent'), '已检查 ✓');
       assert.match(await game('document.querySelector("#pc-update-status").textContent'), /^检查完成/);
-      assert.match(await game('document.querySelector(".pc-free-notice").textContent'), /完全免费.*NaviS1mple0126/);
+      assert.match(await game('document.querySelector(".pc-free-notice").textContent'), /完全免费.*清明/);
       assert.equal(await game('!document.querySelector("#pc-release img") && document.querySelector("#pc-release-text").textContent.includes("<img")'), true);
       assert.equal(await game('document.querySelector("#pc-release-go").disabled'), false);
       for (const [width, height] of [[1280, 820], [360, 540], [768, 350]]) {
@@ -235,7 +235,33 @@ async function main() {
         console.log('BERRY', scene, '只经模拟原按钮使用1颗');
       }
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
-      await call('Browser.close'); console.log('树果续吃浏览器验证通过；未使用真实账号或库存。'); return;
+      const openPrediction = async () => {
+        await evaluate(sourceSession, 'document.getElementById("pc-offline-open").click();true');
+        await until('document.getElementById("pc-berry-message").textContent.includes("离线")');
+        const popup = (await call('Target.getTargets')).targetInfos.find(t => t.type === 'page' && t.openerId === source);
+        assert.ok(popup, '独立预测窗已打开');
+        return popup.targetId;
+      };
+      const expire = 'const saved=JSON.parse(localStorage.getItem("gachamon-save-v1"));saved.buffs.shiny.until=0;localStorage.setItem("gachamon-save-v1",JSON.stringify(saved));true';
+      // 从全新页面开始，避免上一场景刚点击后的防重复冷却影响本场景。
+      await call('Page.reload', { ignoreCache: true }, sourceSession);
+      await delay(650);
+      await until('window.__berryClicks===0 && !!document.querySelector("input[data-berry=starf-berry]:checked")');
+      const first = await openPrediction();
+      await evaluate(sourceSession, expire);
+      await delay(1200);
+      assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
+      await call('Target.closeTarget', { targetId: first });
+      await until('__berryClicks===1');
+      const second = await openPrediction();
+      await call('Page.reload', { ignoreCache: true }, sourceSession);
+      await delay(650);
+      await until('window.__berryClicks===0 && !!document.querySelector("input[data-berry=starf-berry]:checked")');
+      await evaluate(sourceSession, expire);
+      await until('__berryClicks===1');
+      await call('Target.closeTarget', { targetId: second }); await delay(1200);
+      assert.equal(await evaluate(sourceSession, '__berryClicks'), 1);
+      await call('Browser.close'); console.log('预测窗关闭、保留预测窗刷新游戏、树果续吃验证通过，未使用真实账号或库存。'); return;
     }
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
     await evaluate(sourceSession, 'window.open("about:blank","pcg_offline_rocket_smoke","width=520,height=760");true');

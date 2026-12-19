@@ -93,9 +93,13 @@ async function download(url, limit, fetcher = fetch) {
   for (let redirects = 0; redirects <= 5; redirects++) {
     const u = new URL(current);
     if (u.protocol !== 'https:' || u.username || u.password || u.port ||
-      !['github.com', 'api.github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(u.hostname)) throw new Error('拒绝未知更新下载主机');
-    const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { Accept: 'application/vnd.github+json' } });
-    if ([301, 302, 303, 307, 308].includes(response.status)) { current = new URL(response.headers.get('location'), current).href; continue; }
+      (!policy.SOURCES.includes(current) && !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(u.hostname))) throw new Error('拒绝未知更新下载主机');
+    const metadata = policy.SOURCES.includes(current);
+    const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { Accept: metadata ? 'application/json' : 'application/octet-stream' } });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (metadata) throw new Error('拒绝版本文件重定向');
+      current = new URL(response.headers.get('location'), current).href; continue;
+    }
     if (!response.ok) throw new Error('下载失败：HTTP ' + response.status);
     const reader = response.body.getReader(), chunks = []; let bytes = 0;
     while (true) {

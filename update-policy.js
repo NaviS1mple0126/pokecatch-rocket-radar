@@ -2,7 +2,10 @@
 (function (root) {
   'use strict';
   const REPO = 'NaviS1mple0126/pokecatch-rocket-radar';
-  const API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
+  const SOURCES = Object.freeze([
+    'https://navis1mple0126.github.io/pokecatch-rocket-radar/latest.json',
+    'https://raw.githubusercontent.com/' + REPO + '/gh-pages/latest.json'
+  ]);
   const RELEASES = 'https://github.com/' + REPO + '/releases';
   function parts(value) {
     if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) throw new Error('版本号必须为三段数字');
@@ -49,7 +52,13 @@
       checksum: checksum ? assetUrl(checksum.browser_download_url, version, name + '.sha256') : '',
       notes: String(data.body || '').slice(0, 12000) };
   }
-  const api = { REPO, API, RELEASES, parts, compare, assetUrl, release };
+  function metadata(text, current) {
+    if (text.length > 128 * 1024) throw new Error('发布信息大小异常');
+    const result = release(JSON.parse(text), current);
+    if (!result.digest || !result.bundle || !Number.isSafeInteger(result.bytes)) throw new Error('发布信息缺少有效的安装包摘要');
+    return result;
+  }
+  const api = { REPO, SOURCES, RELEASES, parts, compare, assetUrl, release, metadata };
   root.PCG_UPDATE_POLICY = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

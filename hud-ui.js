@@ -15,7 +15,7 @@
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
         <span class="pc-brand-icon">${emblem}</span>
-        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 NaviS1mple0126 · 锁定闪光</span></div>
+        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明 · 锁定闪光</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
         <button type="button" id="pc-update-open" aria-controls="pc-release" aria-expanded="false" aria-label="插件更新" title="插件更新">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -36,7 +36,7 @@
             <strong id="pc-release-title">插件更新</strong>
             <button type="button" id="pc-release-close" aria-label="关闭更新窗口">×</button>
           </div>
-          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 NaviS1mple0126 制作并免费发布。</span></div>
+          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明 制作并免费发布。</span></div>
           <div class="pc-update-scroll">
             <div id="pc-update-info">
               <div class="pc-update-versions">
@@ -92,7 +92,7 @@
           <p class="pc-offline-note">等待期间不要在其他标签或设备推进同一存档。查看结果后，手动重进游戏，由游戏正常结算。</p>
           <button type="button" id="pc-offline-open">打开独立预测窗</button>
           <button type="button" id="pc-offline-resume">恢复本页在线操作</button>
-          <p id="pc-offline-message" class="pc-offline-note" role="status">打开后暂停本插件进图与续吃；不会暂停游戏，也不会断开浏览器网络。</p>
+          <p id="pc-offline-message" class="pc-offline-note" role="status">打开后暂停进图和续吃。关闭预测窗或刷新游戏页后，按原设置自动恢复。</p>
         </section>
       </div>
     </section>`;

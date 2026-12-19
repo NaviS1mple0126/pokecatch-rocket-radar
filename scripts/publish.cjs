@@ -30,8 +30,8 @@ function upload(dir, url, expected, dryRun) {
   const changes = git(dir, 'diff', '--cached', '--name-only').split('\n');
   if (!changes.includes('manifest.json') || changes.some(n => !names.includes(n))) throw new Error('上传清单异常');
   console.log('即将上传 ' + changes.length + ' 个变更文件，版本 ' + version);
-  git(dir, '-c', 'user.name=NaviS1mple0126', '-c', 'user.email=NaviS1mple0126@users.noreply.github.com',
-    'commit', '-q', '-m', '发布火箭队闪光雷达 v' + version);
+  git(dir, '-c', 'user.name=清明', '-c', 'user.email=NaviS1mple0126@users.noreply.github.com',
+    'commit', '-q', '-m', '发布火箭队 v' + version);
   const commit = git(dir, 'rev-parse', 'HEAD');
   if (!dryRun) git(dir, 'push', url, 'HEAD:refs/heads/main');
   return commit;

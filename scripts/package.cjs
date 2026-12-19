@@ -68,4 +68,14 @@ if (require.main === module) {
   try { console.log(JSON.stringify(pack(), null, 2)); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { files, pack, hash };
+// 只发布正式版本的公开字段，两个更新器共用同一校验规则。
+function metadata(release, version) {
+  const { tag_name, html_url, body, draft, prerelease } = release;
+  const assets = release.assets.map(({ name, label, size, digest, browser_download_url }) =>
+    ({ name, label, size, digest, browser_download_url }));
+  const text = JSON.stringify({ tag_name, html_url, body, draft, prerelease, assets }) + '\n';
+  const info = require('../update-policy.js').metadata(text, version);
+  if (info.version !== version) throw new Error('正式版与打包版本不一致');
+  return text;
+}
+module.exports = { files, pack, hash, metadata };

@@ -3,6 +3,7 @@
   'use strict';
   let popup = null;
   root.PCG_OFFLINE_LAUNCHER = {
+    get closed() { return popup?.closed === true; },
     open() {
       if (popup && !popup.closed) { popup.focus(); return true; }
       const name = 'pcg_offline_rocket_' + (root.crypto?.randomUUID?.() || Date.now().toString(36));

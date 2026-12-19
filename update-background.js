@@ -13,32 +13,48 @@ importScripts('update-policy.js');
     const cached = prior?.status === 'ready' ? prior : null;
     // 定时器可能提前几毫秒唤醒。仅在刚检查过时合并定时请求。
     if (prior && now - prior.checkedAt < (force || alarm ? 60000 : interval)) return prior;
-    let result, retryAt = prior?.retryAt || 0;
-    try {
-      if (retryAt > now) throw new Error('GitHub 暂时限流');
-      const headers = { Accept: 'application/vnd.github+json' };
-      if (cached?.etag) headers['If-None-Match'] = cached.etag;
-      const response = await fetch(policy.API, { credentials: 'omit', cache: 'no-store', redirect: 'error',
-        headers, signal: AbortSignal.timeout(20000) });
-      if (response.status === 304 && cached) result = { ...cached, message: '' };
-      else if (response.status === 404) result = { status: 'unpublished', current, message: '尚未发布正式安装包' };
-      else {
-        if (response.status === 403 || response.status === 429) {
-          const wait = Number(response.headers?.get('retry-after')) * 1000;
-          const reset = Number(response.headers?.get('x-ratelimit-reset')) * 1000;
-          retryAt = Math.min(now + 3600000, Math.max(now + 60000, now + (wait || 0), reset || 0));
-          throw new Error('GitHub 暂时限流');
+    const backoff = { ...prior?.backoff };
+    let result, missing = 0;
+    for (const url of policy.SOURCES) {
+      if (backoff[url] > now) continue;
+      const headers = { Accept: 'application/json' };
+      const sameSource = cached?.source === url;
+      if (sameSource && cached.etag) headers['If-None-Match'] = cached.etag;
+      try {
+        const response = await fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error',
+          headers, signal: AbortSignal.timeout(9000) });
+        if (response.status === 304 && sameSource && cached.etag) {
+          result = { ...cached, message: '' };
+        } else {
+          if (response.status === 404) {
+            missing++;
+            backoff[url] = now + 30 * 60000;
+            continue;
+          }
+          if (response.status === 403 || response.status === 429) {
+            const wait = Number(response.headers?.get('retry-after')) * 1000;
+            backoff[url] = now + Math.max(interval, wait || 0);
+            continue;
+          }
+          if (!response.ok) throw new Error('版本文件读取失败');
+          const release = policy.metadata(await response.text(), current);
+          if (cached && policy.compare(release.version, cached.version) < 0) throw new Error('静态版本尚未同步');
+          result = { ...release, status: 'ready', source: url, etag: response.headers?.get('etag') || '', message: '' };
         }
-        if (!response.ok) throw new Error('检查失败，HTTP ' + response.status);
-        const text = await response.text();
-        if (text.length > 1024 * 1024) throw new Error('发布信息大小异常');
-        result = { ...policy.release(JSON.parse(text), current), status: 'ready', etag: response.headers?.get('etag') || '' };
+        delete backoff[url];
+        result.verifiedAt = now;
+        break;
+      } catch {
+        backoff[url] = now + 60000;
       }
-      result.verifiedAt = now;
-    } catch (error) {
-      const warning = retryAt > now ? 'GitHub 暂时限流，将自动重试' : '暂时无法检查更新，请稍后重试';
-      result = { ...(cached || { status: 'error', current }), retryAt, message: warning + (cached ? '。显示上次结果' : '') };
     }
+    if (!result) {
+      const message = missing === policy.SOURCES.length ? '版本文件尚未发布'
+        : '更新源暂时不可用或限流，将自动重试';
+      result = { ...(cached || { status: missing === policy.SOURCES.length ? 'unpublished' : 'error', current }),
+        message: message + (cached ? '。显示上次结果' : '') };
+    }
+    result.backoff = backoff;
     result.checkedAt = now;
     await chrome.storage.local.set({ [KEY]: result });
     return result;

@@ -6,14 +6,16 @@ const os = require('node:os');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const policy = require('../update-policy.js'), core = require('../updater/core.cjs');
-const { pack } = require('../scripts/package.cjs');
+const { pack, metadata } = require('../scripts/package.cjs');
 const { verify } = require('../scripts/verify-release.cjs');
 const project = path.resolve(__dirname, '..');
 function release(version = '1.3.4') {
   const name = 'rocket-team-' + version + '.zip';
   const base = policy.RELEASES + '/download/v' + version + '/' + encodeURIComponent(name);
   return { tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version, draft: false, prerelease: false,
-    assets: [{ name, label: '火箭队-' + version + '.zip', size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
+    assets: [{ name, label: '火箭队-' + version + '.zip', size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) },
+      { name: name.replace('.zip', '.json'), label: '火箭队-' + version + '.json', size: 123, digest: 'sha256:' + 'b'.repeat(64),
+        browser_download_url: base.replace('.zip', '.json') }], body: '更新说明' };
 }
 function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-test-')); }
 
@@ -40,16 +42,16 @@ test('后端检查合并并发并缓存，404说明尚未发布，不读取游�
   vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), ctx);
   const send = () => new Promise(resolve => handlers.message({ type: 'pcg-update-check' }, { id: 'this-extension' }, resolve));
   const result = await Promise.all([send(), send()]);
-  assert.equal(result[0].status, 'unpublished'); assert.equal(requests.length, 1); assert.equal(writes.length, 1);
-  await send(); assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, policy.API); assert.equal(requests[0].options.credentials, 'omit');
+  assert.equal(result[0].status, 'unpublished'); assert.equal(requests.length, 2); assert.equal(writes.length, 1);
+  await send(); assert.equal(requests.length, 2);
+  assert.deepEqual(requests.map(r => r.url), policy.SOURCES); assert.equal(requests[0].options.credentials, 'omit');
   assert.equal(handlers.message({ type: 'pcg-update-check' }, { id: 'other' }, () => assert.fail()), undefined);
 });
 
 test('未知下载主机、超大响应和未知重定向在更新前失败', async () => {
   await assert.rejects(core.download('https://evil.example/x', 100), /未知/);
-  await assert.rejects(core.download(policy.API, 5, async () => new Response('too-large-response')), /大小限制/);
-  await assert.rejects(core.download(policy.API, 100, async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } })), /未知/);
+  await assert.rejects(core.download(policy.SOURCES[0], 5, async () => new Response('too-large-response')), /大小限制/);
+  await assert.rejects(core.download(policy.SOURCES[0], 100, async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } })), /重定向/);
 });
 
 test('路径穿越、Windows设备名、重复路径与符号链接不能进入更新目标', () => {
@@ -141,10 +143,10 @@ test('每五分钟检查，合并手动请求，遇限流保留可信版本且�
     storage: { local: { get: async () => ({ [key]: value }), set: async record => { value = record[key]; } } },
     alarms: { create: async (name, options) => { timer = { name, ...options }; },
       onAlarm: { addListener: fn => { listeners.alarm = fn; } } }
-  }, fetch: async (_url, options) => {
-    requests.push(options);
-    if (requests.length === 2) return new Response(null, { status: 429, headers: { 'Retry-After': '480' } });
-    if (requests.length === 3) return new Response(null, { status: 304 });
+  }, fetch: async (url, options) => {
+    requests.push({ url, ...options });
+    if (requests.length === 2 || requests.length === 3) return new Response(null, { status: 429, headers: { 'Retry-After': '480' } });
+    if (requests.length === 4) return new Response(null, { status: 304 });
     return new Response(JSON.stringify(release()), { headers: { etag: 'tag1' } });
   } };
   vm.createContext(ctx);
@@ -163,11 +165,35 @@ test('每五分钟检查，合并手动请求，遇限流保留可信版本且�
   assert.equal(value.available, true);
   now += 300000;
   await tick();
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].url, policy.SOURCES[1]);
+  assert.equal(requests[2].headers['If-None-Match'], undefined);
   now += 300000;
   await tick();
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
   assert.equal(value.message, '');
   assert.equal(value.verifiedAt, now);
   assert.equal(value.version, '1.3.4');
+});
+
+test('正式版本静态文件可供两个更新器使用，拒绝错误版本、缺失摘要与外部资源', async () => {
+  const { latest } = require('../updater/update.cjs');
+  const text = metadata({ ...release(), privateValue: 'omit' }, '1.3.4');
+  assert.equal(text.includes('omit'), false);
+  const info = policy.metadata(text, '1.3.3');
+  assert.equal(info.notes, '更新说明');
+  assert.equal(info.bundle.hash, 'b'.repeat(64));
+  const urls = [];
+  assert.deepEqual(await latest('1.3.3', async url => {
+    urls.push(url);
+    if (urls.length === 1) throw new Error('不可用');
+    return Buffer.from(text);
+  }), info);
+  assert.deepEqual(urls, policy.SOURCES);
+  assert.throws(() => metadata(release(), '1.3.5'), /不一致/);
+  const broken = release();
+  broken.assets[0].digest = '';
+  assert.throws(() => metadata(broken, '1.3.4'), /摘要/);
+  assert.throws(() => policy.metadata(text.replace('/download/', '/other/'), '1.3.3'), /指定仓库/);
+  assert.throws(() => policy.metadata(' '.repeat(131073), '1.3.3'), /大小/);
 });

@@ -11,7 +11,7 @@ function modal(visible = false) {
     getClientRects() { return this.visible ? [{}] : []; } };
 }
 
-function boot({ background = false, hiddenModal = false, visibleModal = false } = {}) {
+function boot({ selected = true, background = false, hiddenModal = false, visibleModal = false } = {}) {
   let time = new Date(2026, 11, 19, 12).getTime(), ctx;
   let snapshot = freeze(save({ items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: time + 100 } } }));
   const elements = new Map(), timers = [], listeners = new Map(), clicks = [];
@@ -47,14 +47,14 @@ function boot({ background = false, hiddenModal = false, visibleModal = false } 
       return null;
     } };
   const blocked = () => { throw new Error('不得直接写游戏数据或请求网络'); };
-  ctx = load({ document, Date: Clock, addEventListener() {}, setInterval: callback => timers.push(callback), setTimeout: fn => fn(),
+  const popup = { closed: false, focus() {} };
+  ctx = load({ document, Date: Clock, open: () => popup, addEventListener: (name, fn) => listeners.set(name, fn), setInterval: callback => timers.push(callback), setTimeout: fn => fn(),
     localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked }, fetch: blocked,
-    chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: ['starf-berry'] } }), set: async () => {} } } } });
+    chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: selected ? ['starf-berry'] : [] } }), set: async () => {} } } } });
   ctx.PCG_SAVE.read = () => snapshot;
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: false });
-  ctx.PCG_OFFLINE_LAUNCHER.open = () => true;
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
-  return { ctx, document, modals, elements, clicks, read: () => snapshot,
+  return { ctx, document, modals, elements, clicks, popup, listeners, read: () => snapshot,
     ready: async () => { await drain(); timers[0](); await drain(); },
     expire: () => { time += 101; }, tick: async () => { timers[0](); await drain(); },
     visible: async () => { document.hidden = false; listeners.get('visibilitychange')?.(); await drain(); } };
@@ -105,6 +105,38 @@ test('离线准备仍暂停续吃，并在果子页显示恢复方式', async ()
   assert.deepEqual(h.clicks, []); assert.match(h.elements.get('pc-berry-message').textContent, /离线/);
   h.elements.get('pc-offline-resume').onclick(); await drain();
   assert.deepEqual(h.clicks, ['berry']);
+});
+
+test('预测窗关闭后解除暂停，等待真实弹窗消失，连续触发也只补吃一次', async () => {
+  const h = boot({ visibleModal: true }); await h.ready();
+  h.elements.get('pc-offline-open').onclick(); h.expire();
+  h.listeners.get('pageshow')({ persisted: false });
+  await h.visible(); await h.tick();
+  assert.match(h.elements.get('pc-berry-message').textContent, /离线/);
+  h.popup.closed = true; await h.tick();
+  assert.deepEqual(h.clicks, []);
+  assert.match(h.elements.get('pc-berry-message').textContent, /弹窗/);
+  h.modals[0].visible = false; await h.tick(); await h.tick();
+  assert.deepEqual(h.clicks, ['berry']);
+});
+
+test('恢复浏览器缓存页时保留手动关闭的追踪与树果授权', async () => {
+  for (const selected of [false, true]) {
+    const h = boot({ selected }); await h.ready();
+    const track = h.elements.get('pc-auto-track');
+    track.checked = false; track.onchange({ target: track });
+    h.elements.get('pc-offline-open').onclick(); h.expire();
+    h.listeners.get('pagehide')({ persisted: true });
+    h.listeners.get('pageshow')({ persisted: true }); await drain();
+    assert.equal(track.checked, false);
+    assert.deepEqual(h.clicks, selected ? ['berry'] : []);
+  }
+});
+
+test('刷新后读取已保存授权完成就检查到期，无需再次操作界面', async () => {
+  const h = boot(); h.expire(); await drain();
+  assert.deepEqual(h.clicks, ['berry']);
+  await h.tick(); assert.deepEqual(h.clicks, ['berry']);
 });
 
 test('重新回到前台时立即检查到期，不必等下一次后台定时器', async () => {

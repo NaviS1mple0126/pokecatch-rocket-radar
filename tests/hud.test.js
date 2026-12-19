@@ -42,5 +42,5 @@ test('面板保留两项默认开关，移除手动概率估算并使用侧边�
   assert.match(ui.markup, /id="pc-launcher"/);
   assert.match(ui.markup, /火箭队/);
   assert.match(ui.markup, /本插件完全免费 · 请勿花钱购买/);
-  assert.match(ui.markup, /NaviS1mple0126/);
+  assert.match(ui.markup, /作者 清明/);
 });

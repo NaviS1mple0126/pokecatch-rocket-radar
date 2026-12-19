@@ -8,6 +8,16 @@ function browserRunning() {
   const result = spawnSync('tasklist.exe', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
   return result.status !== 0 || /"(?:chrome|msedge)\.exe"/i.test(result.stdout);
 }
+async function latest(version, download = core.download) {
+  for (const url of policy.SOURCES) {
+    try {
+      const body = await download(url, 128 * 1024);
+      return policy.metadata(body.toString('utf8'), version);
+    } catch (error) {
+      if (url === policy.SOURCES.at(-1)) throw error;
+    }
+  }
+}
 async function main() {
   const root = path.resolve(__dirname, '..');
   if (process.platform !== 'win32') throw new Error('文件夹更新器目前支持Windows');
@@ -22,8 +32,7 @@ async function main() {
     if (r.status !== 0) throw new Error('无法安装当前用户定时任务，可继续手动运行update.cmd：' + r.stderr);
     console.log('已创建每6小时检查的任务：' + name + '。浏览器未关闭时会跳过替换。'); return;
   }
-  const response = await core.download(policy.API, 1024 * 1024);
-  const release = policy.release(JSON.parse(response.toString('utf8')), manifest.version);
+  const release = await latest(manifest.version);
   if (!release.available) { console.log('当前已是最新发布版：' + manifest.version); return; }
   console.log('发现新版 ' + release.version + '，当前 ' + manifest.version);
   if (!process.argv.includes('--apply')) { console.log('运行 node updater/update.cjs --apply 执行更新'); return; }
@@ -54,4 +63,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { main };
+module.exports = { main, latest };

@@ -47,13 +47,22 @@
     }
   });
 
+  let pendingSettings = null;
   function updateBerries(save) {
-    berryAuto.sync(save);
+    const loading = berryAuto.sync(save);
     const state = berryAuto.state(save);
+    if (!state.loaded && loading !== pendingSettings) {
+      pendingSettings = loading;
+      loading.then(() => {
+        if (loading !== pendingSettings) return;
+        pendingSettings = null;
+        updateUI();
+      });
+    }
     $('pc-berry-count').textContent = state.enabled ? '已选 ' + state.enabled + ' 种' : '未选择';
     const due = state.loaded ? window.PCG_BERRIES.due(save, state.selected) : [];
     const deferred = runner?.critical && due.length && due.every(key => ['xp', 'money'].includes(window.PCG_BERRIES.catalog[key]?.family));
-    const pauseReason = state.enabled && !state.busy ? offlineHold ? '离线准备已暂停续吃，请到离线神兽页恢复本页在线操作'
+    const pauseReason = state.enabled && !state.busy ? offlineHold ? '离线预测期间暂停续吃，关闭预测窗或刷新游戏页后自动恢复'
       : isActing ? '正在完成进图操作，完成后自动续吃'
         : window.PCG_MAP_ACTIONS.hasModal?.() ? '游戏弹窗未关闭，关闭后自动补续'
           : deferred ? '正在等待进图窗口，经验和金钱果稍后续吃' : '' : '';
@@ -114,9 +123,16 @@
     if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
     offlineHold = true; runner?.cancel();
-    $('pc-offline-message').textContent = '已暂停本插件进图与续吃。等预测窗提示规则准备完成，再手动关闭游戏标签。';
+    $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
-  $('pc-offline-resume').onclick = () => { offlineHold = false; runner?.cancel(); $('pc-offline-message').textContent = '已恢复在线操作；仍打开的游戏会使正式离线预测等待或失效'; updateUI(); };
+  function resumeOnline() {
+    if (!offlineHold) return;
+    offlineHold = false;
+    runner?.cancel();
+    routingCache = null;
+    $('pc-offline-message').textContent = '已恢复在线操作。游戏弹窗关闭后，按当前账号和背包的设置继续。';
+  }
+  $('pc-offline-resume').onclick = () => { resumeOnline(); updateUI(); };
   $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
 
   function chooseTarget(s, targetK, contextKey, tier, save, base) {
@@ -153,6 +169,7 @@
 
   // ---------- 主循环 ----------
   function updateUI() {
+    if (offlineHold && window.PCG_OFFLINE_LAUNCHER.closed) resumeOnline();
     updateTrades();
     try {
       const save = window.PCG_SAVE && window.PCG_SAVE.read(true);
@@ -275,4 +292,11 @@
   // 后台计时器可能被浏览器限速，回到前台时立即补查，不等待下一次定时刷新。
   document.addEventListener?.('visibilitychange', () => { if (!document.hidden) updateUI(); });
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
+  // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
+  window.addEventListener?.('pagehide', () => runner.cancel());
+  window.addEventListener?.('pageshow', event => {
+    if (!event.persisted) return;
+    resumeOnline();
+    updateUI();
+  });
 })();
