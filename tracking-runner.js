@@ -77,7 +77,6 @@
       const track = options.getTrack();
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
-      if (blocked()) { cancel('等待游戏弹窗关闭'); return; }
       const save = root.PCG_SAVE.read(true);
       if (!save) { cancel('等待最新存档'); return; }
       const base = baseOf(save), now = clock();
@@ -99,7 +98,8 @@
       if (base !== previousBase) { previousBase = base; previousAt = now; }
       const next = track.entries.find(k => k >= base);
       const lead = Math.max(4, Math.ceil((navigationMs + 1500) / interval));
-      if (!attempt && next - base > lead) return;
+      if (!attempt && next - base > lead) { message = ''; return; }
+      if (blocked()) { cancel('请先处理当前弹窗，关闭后自动复核进图时机'); return; }
       if (now < retryAt) return;
       if (track.origin) {
         track.origin.base = base;

@@ -261,6 +261,27 @@ async function main() {
       await call('Browser.close'); console.log('交换状态、跨日额度、三种视口与存档只读浏览器验证通过。'); return;
     }
     if (berriesOnly) {
+      // 在合成页面用真实布局核对普通浮窗、原生弹窗和浏览器模态框的区别。
+      await call('Target.activateTarget', { targetId: source });
+      await evaluate(sourceSession, fs.readFileSync(path.join(extension, 'map-actions.js'), 'utf8') + '\ntrue');
+      const blocking = await evaluate(sourceSession, `(() => {
+        const host = document.createElement('section');
+        host.innerHTML = '<div id="modal-root">模拟确认框</div><aside class="modal">常驻浮窗</aside><dialog>对话框</dialog>';
+        document.body.append(host);
+        const panel = host.firstElementChild, dialog = host.lastElementChild;
+        const states = [PCG_MAP_ACTIONS.isBlocked(), PCG_MAP_ACTIONS.hasModal()];
+        panel.classList.add('open');
+        states.push(PCG_MAP_ACTIONS.isBlocked());
+        panel.classList.remove('open');
+        states.push(PCG_MAP_ACTIONS.isBlocked());
+        dialog.showModal();
+        states.push(PCG_MAP_ACTIONS.isBlocked());
+        dialog.close();
+        states.push(PCG_MAP_ACTIONS.isBlocked());
+        host.remove();
+        return states;
+      })()`);
+      assert.deepEqual(blocking, [false, true, true, false, true, false]);
       const until = async expression => {
         for (let i = 0; i < 100; i++) { if (await evaluate(sourceSession, expression)) return; await delay(100); }
         throw new Error('树果浏览器验证超时：' + expression);

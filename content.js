@@ -309,6 +309,11 @@
   setInterval(updateUI, 1000);
   // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
   setInterval(() => runner.pulse(), 75);
+  // 原生确认框关闭后尽快复核，不操作弹窗，也不等待下一次轮询。
+  const modalRoot = document.getElementById('modal-root');
+  if (modalRoot && window.MutationObserver) {
+    new window.MutationObserver(() => runner.pulse()).observe(modalRoot, { attributes: true, attributeFilter: ['class'] });
+  }
   // 后台计时器可能被浏览器限速，回到前台时立即补查，不等待下一次定时刷新。
   document.addEventListener?.('visibilitychange', () => {
     if (document.hidden) runner.cancel('游戏在后台，回到前台后自动复核');

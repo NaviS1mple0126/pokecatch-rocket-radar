@@ -240,3 +240,36 @@ test('点击后首格已经遇敌时据实校准，只接受与提交序号吻�
     } else assert.match(track.failure, /落点未通过/);
   }
 });
+
+test('真弹窗关闭后，远离窗口时也清除等待提示，不提前导航', () => {
+  const h = harness();
+  let open = true;
+  h.doc.querySelector = s => open && s === '#modal-root.open' ? {} : null;
+  Object.assign(h.track, { K: 220, entries: [210, 211], entryK: 210 });
+  h.runner.pulse();
+  open = false;
+  h.runner.pulse();
+  assert.equal(h.runner.message, '');
+  assert.equal(h.runner.critical, false);
+  assert.deepEqual(h.clicks, []);
+});
+
+test('普通浮窗不阻塞地图，原生弹窗在首点阻塞，关闭后只在剩余合法点提交', async () => {
+  const h = harness(), container = {}, floating = {};
+  let open = true;
+  h.doc.getElementById = id => id === 'modal-root' ? container : null;
+  h.doc.querySelectorAll = selector => [
+    ...(open && selector.includes('#modal-root.open') ? [container] : []),
+    ...(selector.split(',').some(part => part.trim() === '.modal') ? [floating] : [])
+  ];
+  h.runner.pulse();
+  assert.match(h.runner.message, /弹窗/);
+  assert.equal(h.runner.critical, false);
+  open = false;
+  h.set({ ...h.get(), wildN: 101 });
+  h.runner.pulse();
+  assert.equal(h.runner.critical, true);
+  await h.ready(); h.runner.pulse();
+  assert.deepEqual(h.clicks, [0]);
+  assert.equal(h.track.entryK, 101);
+});

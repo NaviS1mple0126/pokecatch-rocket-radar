@@ -14,15 +14,19 @@
       (rect.right <= 0 || rect.bottom <= 0 || rect.left >= root.innerWidth || rect.top >= root.innerHeight)) return false;
     return true;
   }
-  function hasModal() {
+  function hasModal(forMap = false) {
     const doc = root.document;
     if (!doc) return false;
-    const elements = doc.querySelectorAll ? Array.from(doc.querySelectorAll('#modal-root.open, .modal'))
-      : [doc.querySelector?.('#modal-root.open'), doc.querySelector?.('.modal')];
+    // 原生弹窗由根节点的 open 标识。地图另有按钮命中检查，普通浮窗不必全局拦截。
+    // 没有原生容器时保留旧版判断，树果按钮始终按原规则保护。
+    const selectors = ['#modal-root.open', ':is(dialog:modal)', '[aria-modal="true"]'];
+    if (!forMap || !doc.getElementById?.('modal-root')) selectors.push('.modal');
+    const elements = doc.querySelectorAll ? Array.from(doc.querySelectorAll(selectors.join(', ')))
+      : selectors.map(selector => doc.querySelector?.(selector));
     return elements.some(visibleModal);
   }
   // 后台限制只用于临界换图；续吃单独使用可见弹窗判断。
-  const isBlocked = () => !!root.document?.hidden || hasModal();
+  const isBlocked = () => !!root.document?.hidden || hasModal(true);
   function obstruction(button, collapse) {
     if (!button || button.disabled || button.hidden || button.isConnected === false) return '按钮尚未就绪';
     if (!button.getBoundingClientRect || !root.document.elementFromPoint) return '';
