@@ -238,7 +238,9 @@ async function main() {
     if (tradesOnly) {
       await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-trade").click();true');
       let html = await evaluate(sourceSession, 'document.getElementById("pc-trade-content").innerHTML');
-      assert.match(html, /预计到期退回，不计次/); assert.match(html, /预计可匹配，尚未成交/);
+      assert.match(html, /预计到期退回，不计次/);
+      assert.match(html, /未来六小时 · 北京时间/);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".pc-market-grid span").length'), 9); assert.match(html, /预计可匹配，尚未成交/);
       assert.match(html, /今日挂单占位 1/); assert.match(html, /不占今天额度/);
       assert.doesNotMatch(html, /已判定拒绝|成功、拒绝都计次|实际结算日期为准/);
       for (const [width, height] of [[1280, 800], [390, 700], [600, 450]]) {

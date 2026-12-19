@@ -101,3 +101,20 @@ test('待退回与可匹配报价区分展示，未知提示文本保持转义',
   assert.doesNotMatch(text, /<img>|<script>|<iframe>/);
   assert.match(text, /&lt;iframe&gt;/);
 });
+
+test('跨入火爆时段，预报与方案刷新，已挂单仍按匹配时刻核对', () => {
+  const c = load(), at = Date.parse('2026-12-19T15:00:00Z');
+  const s = freeze(save({ worldReset1912: 1, worldOuts: [{ id: 't', world: true, mon: { id: 10, shiny: true },
+    want: 13, ask: 0.4, roll: 0.9, ready: at + 1000, expires: at + 7200000 }] }));
+  const render = now => c.PCG_TRADE_UI.render(c.PCG_TRADES.state(s, now));
+  assert.match(render(at - 1), /市场平稳/);
+  for (const now of [at - 1, at]) {
+    const html = render(now);
+    assert.match(html, /接取阈值 95%/);
+    assert.match(html, /预计可匹配/);
+    assert.match(html, /手动撤回不退费/);
+    assert.doesNotMatch(html, /发布手续费不退|单次接取|100%/);
+  }
+  assert.match(render(at), /市场火爆 · 黄金时段/);
+  assert.match(render(at), /23:00–00:00/);
+});

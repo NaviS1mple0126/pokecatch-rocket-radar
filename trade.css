@@ -48,3 +48,8 @@
 #pc-hud .pc-trade-empty { padding: 13px; border: 1px dashed #817482; border-radius: 9px; color: #e5dde6; background: #202129; font-size: 14px; line-height: 1.75; }
 #pc-hud .pc-trade-advice { margin-top: 16px; }
 #pc-hud .pc-trade-advice ol { padding-left: 22px; margin: 8px 0 0; color: #ece4eb; font-size: 14px; line-height: 1.8; }
+#pc-hud .pc-market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+#pc-hud .pc-market-grid span { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 7px; padding: 8px 2px; background: #19161c; color: #f5e5de; border-radius: 7px; font: 600 14px/1.5 system-ui; font-variant-numeric: tabular-nums; }
+#pc-hud .pc-market-grid b, #pc-hud .pc-trade-plan .pc-market-tip { color: #ffe0a2; font-weight: 700; }
+#pc-hud .pc-market-grid [data-level="3"], #pc-hud .pc-trade-intro[data-level="3"] { background: #571824; box-shadow: inset 0 0 0 1px #d39b56; }
+#pc-hud .pc-market-grid [data-level="2"] b { color: #8deaca; }

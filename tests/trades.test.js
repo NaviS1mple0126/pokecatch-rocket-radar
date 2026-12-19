@@ -9,44 +9,41 @@ const allRegions = data.regions.map(r => r.key);
 const snapshot = extra => save({ worldReset1912: 1, mons: [], money: 20000000, team: [], travel: { to: allRegions }, ...extra });
 const offer = extra => ({ id: 'world-123', world: true, mon: { uid: 'given', id: 10, shiny: true, level: 50 }, want: 13,
   ready: now + 1200000, expires: now + 10800000, ...extra });
-function oracle(s) {
-  const a = { CONFIG: { WORLD_TRADE: { ...data.world, SHINY_ASK: [0.6, 0.25] } }, EVOLUTIONS: data.evolutions, HABITATS: basis.habitats,
+function oracle() {
+  const a = { CONFIG: { WORLD_TRADE: data.world }, EVOLUTIONS: data.evolutions, HABITATS: basis.habitats,
     FORMS: { baseOf: n => data.species[n]?.base ?? n }, Game: { DEX: Object.fromEntries(Object.entries(data.species).map(([id, row]) => [id, { ...row, stats: basis.stats[id] }])) } };
-  const accept = Function('a', 'ha', 'E', 'D', 'R', 'ie', 'l', 'return (' + upstream.acceptance.toString() + ')')(
-    a, a.CONFIG, { DEX: a.Game.DEX, tierIndex: api.tier, shinyGot: n => api.shinyGot(s, n) }, () => Array.from(api.openRegions(s)),
-    n => data.species[n].region, n => data.species[n].legend, n => !api.questAllowed(s, n) || data.species[n].mega || data.species[n].unique);
-  return { ...upstream.createScore(a), accept };
+  return upstream.createScore(a);
 }
 
-test('接取概率对照上游覆盖率公式，端点60%与25%，中点42.5%', () => {
-  for (const fraction of [0, 0.25, 0.5, 1]) {
-    const ids = Object.keys(data.species).map(Number).filter(id => id < 10000 && data.species[id].base === id);
-    const dex = Object.fromEntries(ids.slice(0, Math.floor(ids.length * fraction)).map(id => [id, { shiny: true, n: 1 }]));
-    const s = snapshot({ dex }), ref = oracle(s);
-    for (const id of [10, 12, 1, 25, 374, 55001, 59201]) assert.ok(Math.abs(api.acceptance(s, id).probability - ref.accept({ id, shiny: true })) < 1e-12);
-    const odds = api.acceptance(s, 10);
-    assert.ok(Math.abs(odds.probability - (0.6 - 0.35 * odds.coverage)) < 1e-12);
-    if (!fraction) assert.equal(odds.probability, 0.6);
-    if (fraction === 1) assert.equal(odds.probability, 0.25);
+const golden = Date.parse('2026-12-19T15:00:00Z');
+test('整点热度对照公开规则，黄金活动按 UTC 日期限定，三格也有 95% 上限', () => {
+  for (const [hour, level] of upstream.moods.entries()) {
+    const at = Date.UTC(2026, 11, 19, hour);
+    assert.equal(api.market(at).level, level);
+    assert.equal(api.market(at + 3599999).level, level);
   }
-  assert.equal(0.6 - 0.35 * 0.5, 0.425);
+  assert.equal(api.market(golden + 86400000).golden, false);
+  assert.equal(api.market(golden).golden, true);
+  assert.deepEqual(Array.from(api.market(golden).rates, p => Math.round(100 * p)), [0, 45, 95, 95]);
+  assert.deepEqual(Array.from(api.market(golden + 3600000).rates, p => Math.round(1000 * p)), [0, 45, 120, 210]);
+});
+test('形态仍计入已收录，图鉴覆盖率不改变同一闪光挂单的接取率', () => {
+  assert.ok(api.shinyGot(snapshot({ dex: { 55001: { shiny: true } } }), 550));
+  const s = snapshot({ mons: [{ id: 10, shiny: true, uid: 'a', level: 50 }], dex: { 13: { n: 1 } } });
+  const r = api.plan(s, golden).rows.find(x => x.want === 13);
+  const changed = api.plan({ ...s, dex: { ...s.dex, 25: { shiny: true } } }, golden);
+  assert.equal(changed.rows.find(x => x.want === 13).probability, r.probability);
 });
 
-test('形态闪图、任务和地区资格影响覆盖率分母', () => {
-  assert.equal(api.acceptance(snapshot({ dex: { 55001: { shiny: true } } }), 550).have, api.acceptance(snapshot(), 550).have + 1);
-  assert.ok(api.acceptance(snapshot({ travel: { to: [] }, adv: { chapter: 0, unlocked: 0, gifts: {} } }), 1).total < api.acceptance(snapshot(), 1).total);
-  assert.ok(api.acceptance(snapshot({ adv: { gifts: { spiritomb: 1, 'axew-nest': 1 } } }), 1).total > api.acceptance(snapshot(), 1).total);
-});
-
-test('需求、IV与等待保持上游分值公式，闪光乘三且至少20分钟', () => {
-  const ref = oracle(snapshot());
+test('需求、IV与等待保持上游分值公式，按基础等待划分需求格并计算发布速度', () => {
+  const ref = oracle();
   for (const give of [10, 12, 25, 130, 374, 55001]) for (const want of [13, 17, 26, 131, 612]) for (const level of [1, 50, 100]) {
-    const mon = { id: give, level, shiny: true, ivs: { hp: 20, atk: 31 } }, result = api.timing(mon, want), base = ref.delayMin(mon, want);
+    const mon = { id: give, level, shiny: true, ivs: { hp: 20, atk: 31 } }, result = api.timing(mon, want, golden), base = ref.delayMin(mon, want);
     assert.ok(Math.abs(api.monScore(mon) - ref.monScore(mon)) < 1e-12);
     if (base == null) assert.equal(result.possible, false);
-    else { assert.equal(result.possible, true); assert.ok(Math.abs(result.minutes - Math.max(20, base * 3)) < 1e-10); }
+    else { assert.equal(result.possible, true); assert.ok(Math.abs(result.minutes - Math.max(3, base * 3) / 2.5) < 1e-10); }
   }
-  assert.equal(api.timing({ id: 10, level: 50, shiny: true }, 10).minutes, 24);
+  assert.equal(api.timing({ id: 10, level: 50, shiny: true }, 10, golden).minutes, 9.6);
 });
 
 test('无接取挂单忽略ready，一直等到expires才退回且不计次', () => {
@@ -140,9 +137,9 @@ test('方案按新概率计收益及费用，不把每天额度当成重复发�
   const mons = [{ id: 10, uid: 'a', level: 50, shiny: true }, { id: 10, uid: 'b', level: 50, shiny: true }];
   const s = snapshot({ money: 750017, mons, dex: { 10: { shiny: true, n: 1 }, 13: { n: 1 }, 25: { n: 1 }, 1: { n: 1 } } });
   const p = api.plan(s, now), r = p.rows.find(r => r.want === 13);
-  assert.ok(r); assert.equal(r.onlyCopy, false); assert.ok(r.probability <= 0.6);
-  assert.equal(r.expectedGain, r.gain * r.probability); assert.equal(r.averagePosts, 1 / r.probability);
-  assert.equal(r.averageFee, r.fee / r.probability); assert.equal(r.maxPaidPosts, Math.floor(s.money / r.fee));
+  assert.ok(r); assert.equal(r.onlyCopy, false); assert.ok(r.probability <= 0.95);
+  assert.equal(r.expectedGain, r.gain * r.probability);
+  assert.equal(r.maxPaidPosts, Math.floor(s.money / r.fee));
   assert.ok(r.maxPaidPosts > api.quota(s, now)[r.tier].available);
   assert.equal(api.plan({ ...s, money: 0 }, now).rows.find(r => r.want === 13).affordable, false);
   assert.equal(api.giveCandidates({ ...s, mons: [{ ...mons[0], fav: true }] }).length, 0);
@@ -152,8 +149,36 @@ test('方案按新概率计收益及费用，不把每天额度当成重复发�
   assert.equal(api.tradableSpecies(s, 17201), false);
 });
 
-test('等待抖动过期仍降低成交概率，结算时刻不受30秒缓存影响', () => {
-  assert.ok(Object.keys(data.species).some(id => { const r = api.timing({ id: 10, shiny: true, level: 50 }, Number(id)); return r?.possible && r.landingProbability < 1; }));
+test('跨整点按抖动区间分配概率，最迟第175分钟匹配', () => {
+  const mon = { id: 10, shiny: true, level: 50 };
+  const split = api.timing(mon, 10, golden + 3600000 - 9.6 * 60000);
+  assert.equal(split.bars, 2);
+  assert.ok(Math.abs(split.probability - (0.95 + 0.12) / 2) < 1e-10);
+  const late = Object.keys(data.species).map(id => api.timing(mon, id, golden + 3600000))
+    .find(r => r.possible && r.minMinutes === 175);
+  assert.ok(late); assert.equal(late.maxMinutes, 175);
+  assert.ok(Math.abs(late.probability - 0.3) < 1e-10);
+  const at = golden - 3600000;
+  const best = api.recommendation(api.timing(mon, 10, at), at, api.nextDay(at));
+  assert.ok(best.at > at && best.at <= golden);
+  const refreshed = api.recommendation(split, golden + 3600000 - 9 * 60000, api.nextDay(golden));
+  assert.ok(refreshed.current < split.probability);
+  assert.ok(Math.abs(best.probability - 0.95) < 1e-10);
+});
+
+test('发布后的随机值严格小于匹配时段的阈值才通过，已保存结果优先', () => {
+  const s = snapshot(), start = golden - 60000;
+  const inspect = fields => api.inspectOffer(s, freeze(offer({ ask: 0.4, roll: 0.94, dem: 2,
+    ready: golden, expires: golden + 9000000, ...fields })), start);
+  assert.equal(inspect({}).state, 'accepted');
+  assert.equal(inspect({ roll: 0.95 }).state, 'returning');
+  assert.equal(inspect({ ready: golden - 1 }).state, 'returning');
+  assert.equal(inspect({ no: true }).state, 'returning');
+  assert.equal(inspect({ no: false, roll: 0.99 }).state, 'accepted');
+  assert.equal(inspect({ roll: undefined }).state, 'unknown');
+  assert.equal(inspect({ world: false }).state, 'unknown');
+});
+test('结算时刻不受30秒缓存影响', () => {
   const o = offer({ no: true, ready: now + 500, expires: now + 1000 }), s = snapshot({ worldOuts: [o] });
   const a = api.state(s, now), b = api.state(s, now + 1000);
   assert.equal(a.rows, b.rows); assert.equal(a.pending[0].phase, 'pending'); assert.equal(b.pending[0].phase, 'due');
