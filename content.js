@@ -224,8 +224,24 @@
         const first = avail.find(s => window.PCG_ROUTING.selectRoute(s, base + 2, true)) || avail[0];
         chooseTarget(first, K, contextKey, next.tier, save, base);
       }
-      const checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds), state = checked.state;
-      if (track && state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
+      let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
+      if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
+      // 原窗口失效或已被战斗覆盖时，复用本轮新鲜候选，只改同一物种的安全路线。
+      if (autoTrack && track?.safe && !track.failure && !track.restarted && track.K === K &&
+        next?.tier === track.tier && ['paused', 'missed'].includes(checked.state)) {
+        const row = routing.species.find(s => s.id === track.id);
+        const route = row && window.PCG_ROUTING.selectRoute(row, base, true);
+        if (route && route.probability >= track.probability) {
+          const alternative = { ...track, ...route, routes: row.routes, entryPool: route.entries, contextKey };
+          if (window.PCG_TRACKING.landing(alternative, save, route.entryK, engine)) {
+            runner?.cancel();
+            track = alternative;
+            checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
+          }
+        }
+      }
+      const state = checked.state;
+      if (checked.plan) Object.assign(track, checked.plan);
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
       const progress = autoTrack && ['pending', 'ready'].includes(state)
         ? offlineHold ? '离线预测期间暂停进图' : runner?.message : '';

@@ -169,3 +169,74 @@ test('只收起自身遮挡面板，遮挡仍存在或奖励待领时禁止点�
   assert.equal(commit().ok, true);
   assert.equal(clicks, 1);
 });
+
+test('战斗间隙短于常规定时器时逐帧复核，旧回调不能抢点', async () => {
+  for (const stop of [false, true]) {
+    const h = harness(), frames = [];
+    h.ctx.requestAnimationFrame = fn => frames.push(fn);
+    h.set({ ...h.get(), adv: { ...h.get().adv, battle: { kind: 'wild', wk: 99 } } });
+    h.runner.pulse(); await h.ready(); h.runner.pulse();
+    assert.equal(frames.length, 1);
+    assert.deepEqual(h.clicks, []);
+    if (stop) h.stop();
+    h.set({ ...h.get(), adv: { ...h.get().adv, battle: null } });
+    frames.shift()();
+    assert.deepEqual(h.clicks, stop ? [] : [0]);
+  }
+});
+
+test('同章跑完一圈时节点可归零，场次没增加或真实回退仍停止', async () => {
+  for (const [runs, wildN, ok] of [[6, 101, true], [5, 101, false], [6, 99, false]]) {
+    const h = harness();
+    h.set({ ...h.get(), adv: { ...h.get().adv, node: 12, runs: 5, battle: { wk: 99 } } });
+    h.runner.pulse(); await h.ready();
+    h.set({ ...h.get(), wildN, adv: { ...h.get().adv, node: 0, runs, battle: null } });
+    h.runner.pulse();
+    assert.deepEqual(h.clicks, ok ? [0] : []);
+    if (!ok) assert.match(h.track.failure, /进度/);
+  }
+});
+
+test('环境变化后逐点核对剩余窗口，不用已失效的点，也不漏掉稍后的合法点', () => {
+  const ctx = load(), s = freeze(save()), track = freeze({ id: 25, chId: 0, K: 110, j: 10, entryK: 100,
+    entries: [100, 101, 103], scope: ctx.PCG_BERRIES.scope(s), safe: true, lastBase: 99, contextKey: 'old', probability: 1, tier: 0 });
+  const engine = { cacheKey: () => 'new', nodes: () => Array.from({ length: 11 }, (_, j) => j + 1),
+    predict: n => ({ candidates: [{ id: n === 10 ? 25 : 1, probability: 1 }] }) };
+  const result = ctx.PCG_TRACKING.evaluate(track, s, 100, engine);
+  assert.equal(result.state, 'pending');
+  assert.deepEqual(Array.from(result.plan.entries), [101]);
+  assert.equal(result.plan.j, 9);
+  assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 101, engine).state, 'ready');
+  assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 102, engine).state, 'paused');
+  assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 104, engine).state, 'missed');
+});
+
+test('点击后首格已经遇敌时据实校准，只接受与提交序号吻合的首场普通野怪', async () => {
+  for (const scene of ['普通', '序号不同', '计数不同', '训练师', '奖励', '节点不同']) {
+    const clicks = [];
+    let current = freeze(save({ adv: { chapter: 1, node: 8, unlocked: 2 } }));
+    const button = { click() {
+      clicks.push(0);
+      const battle = { kind: scene === '训练师' ? 'trainer' : 'wild', wk: scene === '序号不同' ? 99 : 100 };
+      current = freeze({ ...current, wildN: scene === '计数不同' ? 102 : 101,
+        adv: { ...current.adv, chapter: 0, node: scene === '节点不同' ? 1 : 0, battle, reward: scene === '奖励' } });
+    } };
+    const ctx = load({ document: { querySelector: sel => sel === '#screen-map.active' ? {} :
+      sel.includes('.mp-row') ? { classList: { contains: c => c === 'sel' } } : sel.includes('.mp-go') ? button : null } });
+    ctx.PCG_SAVE.read = () => current;
+    ctx.PCG_ENCOUNTERS.create = () => ({ cacheKey: () => 'clear', nodes: () => Array(11).fill({}),
+      predict: () => ({ candidates: [{ id: 25, probability: 1 }] }) });
+    const track = { id: 25, K: 110, j: 10, chId: 0, tier: 0, entries: [100, 101], entryK: 100, safe: true,
+      lastBase: 100, scope: ctx.PCG_BERRIES.scope(current), probability: 1, contextKey: 'clear' };
+    const runner = ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => true, busy: () => false, lock() {} });
+    runner.pulse();
+    await new Promise(resolve => setImmediate(resolve));
+    runner.pulse();
+    assert.deepEqual(clicks, [0]);
+    if (scene === '普通') {
+      assert.equal(track.restarted, true);
+      assert.equal(track.entryK, 100);
+      assert.equal(track.j, 10);
+    } else assert.match(track.failure, /落点未通过/);
+  }
+});

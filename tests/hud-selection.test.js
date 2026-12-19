@@ -38,7 +38,7 @@ function boot({ empty = false } = {}) {
     const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
   };
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
-  return { document, elements, actions, snapshot: () => current, tick: () => { timers[0](); timers[1](); },
+  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
     ready: () => { ready = true; }, unavailable: () => { targetPresent = false; }, setSave: s => { current = freeze(s); },
     selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
 }
@@ -150,4 +150,49 @@ test('后台跨过整段入图窗口，前台不补点，目标结算后按新�
   h.tick();
   assert.deepEqual(h.selected(), ['25']);
   assert.deepEqual(h.actions, []);
+});
+
+test('手选目标的原章节因天气失效，只改到同一序号同一物种的安全路线', async () => {
+  for (const mode of ['备用', '单点', '其他精灵', '阶段概率降低', '账户变化']) {
+    const h = boot(), c = h.ctx;
+    h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+    const id = mode === '其他精灵' ? 25 : 1, probability = mode === '阶段概率降低' ? 0.3 : 1;
+    const base = 196;
+    const routes = (mode === '单点' ? [base] : [base, base + 1]).map(entryK =>
+      ({ id, probability, chId: 1, j: 200 - entryK, entryK }));
+    c.PCG_ROUTING.build = () => [{ ...routes[0], name: '备用', rate: 45, routes }];
+    c.PCG_ENCOUNTERS.create = () => ({ cacheKey: () => 'rain', nodes: () => Array(5).fill({}),
+      predict: (node, ch) => ({ candidates: [{ id: ch === 1 ? id : 99, probability }] }) });
+    const before = h.snapshot();
+    h.setSave({ ...before, wildN: base, trainer: mode === '账户变化' ? { id: 7, since: 1 } : before.trainer });
+    h.tick();
+    await new Promise(resolve => setImmediate(resolve));
+    h.tick();
+    assert.deepEqual(h.actions, mode === '备用' ? [1] : [], mode);
+    assert.deepEqual(h.selected(), ['1']);
+  }
+});
+
+test('连续草丛覆盖原窗口后走同物种后续窗口，战斗中不重开', async () => {
+  const h = boot(), c = h.ctx, s = h.snapshot();
+  const routes = [193, 194].map(entryK => ({ id: 10, probability: 1, chId: 0, j: 200 - entryK, entryK }));
+  c.PCG_ROUTING.build = () => [{ ...routes[0], name: '绿毛虫', rate: 255, routes }];
+  const original = c.PCG_ENCOUNTERS.create;
+  c.PCG_ENCOUNTERS.create = snapshot => ({ ...original(snapshot), nodes: () => Array(8).fill({}) });
+  h.setSave({ ...s, wildN: 190 });
+  h.tick();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '10').onclick();
+  for (const wildN of [193, 194, 195]) {
+    h.setSave({ ...s, wildN, adv: { ...s.adv, battle: { kind: 'wild', wk: wildN - 1 } } });
+    if (wildN === 195) {
+      const later = [195, 196].map(entryK => ({ id: 10, probability: 1, chId: 1, j: 200 - entryK, entryK }));
+      c.PCG_ROUTING.build = () => [{ ...later[0], name: '绿毛虫', rate: 255, routes: later }];
+    }
+    h.pulse(); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.actions, []);
+  }
+  h.setSave({ ...s, wildN: 196 });
+  h.pulse(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.actions, [1]);
+  assert.deepEqual(h.selected(), ['10']);
 });

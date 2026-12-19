@@ -78,7 +78,7 @@
     if (!doc.querySelector('#screen-map.active')) return blocked('请返回地图页继续进图');
     const save = root.PCG_SAVE.read(true);
     if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return blocked('目标章节尚未解锁');
-    if (!save || save.adv?.battle || save.adv?.event || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.reward) {
+    if (!save || save.adv?.battle || settling(save.adv)) {
       return blocked('等待战斗、事件或奖励结算');
     }
     if (!validate(save)) return blocked('当前落点未通过路线复核，等待下一个合法落点');
@@ -90,9 +90,16 @@
     if (reason) return blocked('进图' + reason);
     button.click();
     const current = root.PCG_SAVE.read(true), adv = current?.adv;
-    if (!adv || adv.chapter !== chId || adv.node !== 0 || adv.battle || adv.event || adv.zone || adv.league) return { clicked: true, ok: false };
-    const plan = confirm(current);
+    if (!adv || adv.chapter !== chId || adv.node !== 0 || settling(adv)) return { clicked: true, ok: false };
+    // 点击前必须无战斗。点击后首格可能已开战，只认本次入图序号对应的普通野怪。
+    const battle = adv.battle;
+    if (battle && (battle.kind !== 'wild' || !Number.isInteger(battle.wk) ||
+      battle.wk !== save.wildN || current.wildN !== battle.wk + 1)) return { clicked: true, ok: false };
+    const plan = confirm(current, battle?.wk);
     return { clicked: true, ok: !!plan, plan };
+  }
+  function settling(adv) {
+    return adv?.event || adv?.pending || adv?.zone || adv?.league || adv?.tower || adv?.reward;
   }
   async function restart(chId, stillValid = () => true) {
     try {

@@ -13,9 +13,13 @@
       retryAt = 0;
     }
     function sameSource(track, save, base) {
-      return root.PCG_BERRIES.scope(save) === track.scope && base >= track.lastBase &&
-        (!track.origin || (save.adv?.chapter === track.origin.chapter &&
-          (save.adv?.node ?? 0) >= track.origin.node && base >= track.origin.base));
+      const origin = track.origin, adv = save.adv || {};
+      if (root.PCG_BERRIES.scope(save) !== track.scope || !(base >= track.lastBase)) return false;
+      if (!origin) return true;
+      if (adv.chapter !== origin.chapter || base < origin.base) return false;
+      // 原生同章循环结束会增加 runs 并重置节点，野外序号仍须单调推进。
+      const completed = Number.isInteger(origin.runs) && adv.runs === origin.runs + 1;
+      return (adv.node ?? 0) >= origin.node || completed;
     }
     function valid(task, save) {
       if (!save || attempt !== task || !options.enabled() || options.getTrack() !== task.track ||
@@ -58,6 +62,17 @@
         catch { track.failure = '进图复核异常，已停止旧计划，请重新选择目标'; cancel(); }
       }
     }
+    // 只在可入图的战斗期间补查下一帧，快照未变化时不跑路线计算。
+    function watchBattle(task, snapshot) {
+      if (task.watching || !root.requestAnimationFrame) return;
+      task.watching = true;
+      root.requestAnimationFrame(() => {
+        task.watching = false;
+        if (attempt !== task) return;
+        if (root.PCG_SAVE.read(true) === snapshot && !root.document?.hidden) watchBattle(task, snapshot);
+        else pulse();
+      });
+    }
     function pulse() {
       const track = options.getTrack();
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
@@ -66,9 +81,17 @@
       const save = root.PCG_SAVE.read(true);
       if (!save) { cancel('等待最新存档'); return; }
       const base = baseOf(save), now = clock();
-      if (base > Math.max(...track.entries)) { cancel(); return; }
+      if (base > Math.max(...track.entries)) {
+        // 连续草丛跨过整个窗口时立即查找同目标的备用路线，不再多等一轮界面刷新。
+        const missed = attempt?.track === track;
+        cancel();
+        if (missed && base <= track.K) options.refresh?.();
+        return;
+      }
       if (!sameSource(track, save, base)) {
-        track.failure = '账号、章节或进度已变化，请重新选择目标';
+        track.failure = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或地区背包已切换，请重新选择目标'
+          : track.origin && save.adv?.chapter !== track.origin.chapter ? '已切换来源章节，请重新选择目标'
+            : '进度回退或节点重置，请重新选择目标';
         cancel();
         return;
       }
@@ -81,25 +104,31 @@
       if (track.origin) {
         track.origin.base = base;
         track.origin.node = save.adv?.node ?? 0;
+        track.origin.runs = save.adv?.runs;
       }
       if (busy) return;
       if (options.busy()) { message = '等待树果续吃确认'; return; }
       if (!attempt) {
         const check = root.PCG_TRACKING.evaluate(track, save, base, root.PCG_ENCOUNTERS.create(save));
         if (!['pending', 'ready'].includes(check.state)) { cancel(check.reason); return; }
-        track.origin ||= { chapter: save.adv?.chapter, node: save.adv?.node ?? 0, base };
+        track.origin ||= { chapter: save.adv?.chapter, node: save.adv?.node ?? 0, runs: save.adv?.runs, base };
         void navigate(track);
         return;
       }
       const task = attempt;
       if (!task.prepared || !valid(task, save)) { cancel(); return; }
       if (base !== next) { message = '地图已就绪，等待入图 k=' + next; return; }
-      if (save.adv?.battle) { message = '等待当前战斗结束，最晚入图 k=' + Math.max(...track.entries); return; }
+      if (save.adv?.battle) {
+        message = '等待战斗结算，最晚入图 k=' + Math.max(...track.entries);
+        watchBattle(task, save);
+        return;
+      }
       const validate = fresh => valid(task, fresh) &&
         root.PCG_TRACKING.evaluate(track, fresh, baseOf(fresh), root.PCG_ENCOUNTERS.create(fresh)).state === 'ready' &&
         !!root.PCG_TRACKING.landing(track, fresh, baseOf(fresh));
       const result = root.PCG_MAP_ACTIONS.commit(task.prepared, validate,
-        fresh => root.PCG_BERRIES.scope(fresh) === track.scope && root.PCG_TRACKING.landing(track, fresh, baseOf(fresh)),
+        (fresh, firstWild) => root.PCG_BERRIES.scope(fresh) === track.scope &&
+          root.PCG_TRACKING.landing(track, fresh, firstWild ?? baseOf(fresh)),
         options.collapse);
       if (!result.clicked) { message = result.reason || '等待进图条件满足'; return; }
       if (result.ok) Object.assign(track, result.plan, { restarted: true, lastBase: result.plan.entryK });
