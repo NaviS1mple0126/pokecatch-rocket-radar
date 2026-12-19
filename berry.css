@@ -1,0 +1,39 @@
+/* 深色卡片与浅色大字；红色只强调边框和续吃开关。 */
+#pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) { overflow: hidden; }
+#pc-hud #pc-berry-panel { min-height: 0; flex: 1 1 auto; gap: 12px; }
+#pc-hud #pc-berry-panel .pc-page-heading { flex: 0 0 auto; }
+#pc-hud #pc-berry-panel .pc-page-heading strong { color: #fff7f8; font-size: 18px; font-weight: 700; }
+#pc-hud #pc-berry-panel .pc-page-heading p { margin-top: 4px; color: #e0e3eb; font-size: 14px; }
+#pc-hud #pc-berry-count { padding: 3px 8px; color: #fff4f5; font-size: 14px; }
+#pc-hud #pc-berry-panel .pc-berry-note { flex: 0 0 auto; margin: 0; padding: 10px 12px; border: 1px solid #53545e; border-radius: 9px; color: #f0edf2; background: #24252e; font-size: 14px; font-weight: 400; line-height: 1.65; }
+#pc-hud .pc-berry-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 10px; max-height: none; padding: 2px 6px 6px 2px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8b6b76 #181a22; }
+#pc-hud .pc-berry-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 38px; column-gap: 12px; flex: 0 0 auto; padding: 14px; border: 1px solid #62616e; border-radius: 11px; color: #f7f5fa; background: #1d2028; cursor: pointer; }
+#pc-hud .pc-berry-row:hover { border-color: #d28b96; background: #252630; }
+#pc-hud .pc-berry-row.selected { border-color: #d6495c; background: #24232b; box-shadow: inset 3px 0 #ca3248; }
+#pc-hud .pc-berry-switch { appearance: none; position: relative; grid-column: 2; grid-row: 1; width: 38px; height: 22px; margin: 2px 0 0; padding: 0; border: 1px solid #9896a4; border-radius: 14px; background: #52525f; cursor: pointer; }
+#pc-hud .pc-berry-switch::after { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0006; content: ""; }
+#pc-hud .pc-berry-switch:checked { border-color: #fa6b7c; background: #b52335; }
+#pc-hud .pc-berry-switch:checked::after { transform: translateX(16px); }
+#pc-hud .pc-berry-switch:disabled { border-color: #777986; background: #454751; cursor: default; }
+#pc-hud .pc-berry-switch:focus-visible { outline: 2px solid #ffb3bc; outline-offset: 3px; }
+#pc-hud .pc-berry-info { display: flex; grid-column: 1; grid-row: 1; min-width: 0; flex-direction: column; gap: 8px; }
+#pc-hud .pc-berry-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; min-width: 0; }
+#pc-hud .pc-berry-heading strong { min-width: 0; color: #fff9fa; font-size: 17px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+#pc-hud .pc-berry-stock { padding: 1px 7px; border: 1px solid #737686; border-radius: 6px; color: #fff5f6; background: #303440; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#pc-hud .pc-berry-effect { color: #f0f2f7; font-size: 14.5px; font-weight: 500; line-height: 1.65; overflow-wrap: anywhere; }
+#pc-hud .pc-berry-other { color: #d7dde7; font-size: 13.5px; line-height: 1.5; }
+#pc-hud .pc-berry-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+#pc-hud .pc-berry-state { color: #dfe5ef; font-size: 13.5px; line-height: 1.6; }
+#pc-hud .pc-berry-state[data-active="true"] { color: #cdf1dc; }
+#pc-hud .pc-berry-timer { padding: 2px 6px; border: 1px solid #5b7b64; border-radius: 5px; color: #f1fff5; background: #26342e; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#pc-hud .pc-berry-duration { color: #dfe5ef; font-size: 13.5px; white-space: nowrap; }
+#pc-hud .pc-berry-empty { padding: 18px 14px; border: 1px dashed #737382; border-radius: 10px; color: #e9e5ee; background: #1d2028; font-size: 14px; line-height: 1.7; }
+#pc-hud .pc-berry-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; flex: 0 0 auto; gap: 10px; padding: 11px 0 0; border-top: 1px solid #66606a; background: #111115; }
+#pc-hud .pc-berry-footer > span { flex: 1; min-width: 100px; color: #f0e8ee; font-size: 14px; line-height: 1.6; }
+#pc-hud .pc-berry-footer button { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; border: 1px solid #de6877; border-radius: 7px; color: #fff5f6; background: #79242f; font-size: 14px; font-weight: 600; }
+#pc-hud .pc-berry-footer button:hover { background: #982c3a; }
+@media (max-width: 380px) {
+  #pc-hud .pc-berry-row { padding: 12px; column-gap: 9px; }
+  #pc-hud .pc-berry-info { gap: 7px; }
+  #pc-hud .pc-berry-meta { gap: 6px; }
+}

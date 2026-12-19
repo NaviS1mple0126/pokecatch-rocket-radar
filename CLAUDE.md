@@ -1,0 +1,32 @@
+# 开发与验证约定
+
+## JavaScript
+
+- 代码保持与现有原生 JavaScript 风格一致，不引入构建步骤或第三方运行时依赖。
+- 数据分析只能只读访问游戏数据，不得直接写入游戏存档、Web Storage 或调用内部状态修改接口。用户授权的自动进图与自动续吃只能点击游戏原有 DOM 按钮；选项记忆仅使用扩展自身 `chrome.storage.local`。
+- 修改 JavaScript 后执行本地语法、格式、长度及只读边界检查：
+
+```cmd
+node scripts\check.cjs
+```
+
+- 新增或修改功能后运行 Node.js 内置测试：
+
+```cmd
+node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\offline.test.js tests\berry-renewal.test.js
+```
+
+- 修改 `manifest.json` 后需在 Chrome 扩展管理页重新加载插件，并在游戏页刷新后做一次手工冒烟验证。
+- Windows 下传入明确测试路径，不依赖 shell 展开通配符。
+- 交换规则变更运行 `node --experimental-websocket scripts\browser-smoke.cjs --trades`，只用本地合成挂单核对到期退回、发布日占位、视口与只读边界。
+- 自动续吃变更另运行 `node --experimental-websocket scripts\browser-smoke.cjs --berries`，用独立临时浏览器及本地模拟原按钮验证隐藏弹窗、真弹窗关闭后补续、后台续吃和防重复消费；不访问真实账号、不消耗真实库存。
+- 涉及独立预测窗、沙盒或 manifest 时，执行 `node --experimental-websocket scripts\browser-smoke.cjs`，使用独立临时浏览器配置与合成存档核对关原标签后继续运行、完整模拟以及真实存档键不变；不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器，不引入第三方测试框架。`--fast-start` 仅缩短临时副本稳定等待用于调试，正式验收不用此选项。
+- 离线沙盒必须先验证不透明源和内存存储；CSP 禁止联网，任何隔离失败均不得启动规则代码。独立观察器只读真实存档；消息验证父窗/沙盒来源与任务编号，快照任何字段变化都使旧结果失效。
+- 离线构建不绑定固定hash文件名或压缩入口变量：由 `sandbox/offline-compat.js` 双重核对结构，再运行合成沙盒自检。自检通过才接收真实快照副本，失败/取消/超时销毁且不回退到真实游戏。自动兼容不等于保证全部未来规则正确。
+- 遭遇规则回归使用 `tests/fixtures/encounter-oracle.cjs` 中的上游纯计算片段，覆盖 336 条路线的天气、昼夜、季节及每日轮换；生产环境不得加载或执行该测试片段。
+- 自动进图保留，通过游戏原有 DOM 按钮完成；操作前重读存档，只在目标序号相等且条件仍有效时点击，验证成功后才能标记已重开。不得直接调用游戏内部方法。
+- 交换计算对照 `tests/fixtures/trade-oracle.cjs`；新挂单概率60%～25%，无接取标记表示到期退回不计次，额度按发布日计算。补偿迁移仅只读游戏保存结果，不写计数。不得自动挂单、撤回、刷新报价或回写存档。
+- 自动续吃的独立模块约定见 `.agentdocs/frontend/berries.md`。概率已移除手动估算开关，只按实际生效果子和对应地区图鉴计算；续吃仍必须用户独立勾选授权；必须覆盖到期、同类有效、缺货、取消、账号切换、延迟存储及与进图互斥，不在真实账号上消耗物品做自动验证。
+- 火箭队 R 入口和追踪状态约定见 `.agentdocs/frontend/hud.md`；缓存变化不得直接清空目标，必须重校验所选节点。实际加成不足只暂停，只有入图序号恰好相等且重新校验通过才可点击。
+- 深色主题统一维护 `hud.css`、`trade.css` 和 `berry.css`；离线验证可见文字对比度至少 4.5:1。培育屋四种果子必须在库存合并入口过滤，不能修改游戏库存或仅隐藏某一种来源。
+- 交换指引变更验证ready前/到ready/expires边界、no挂单跨ready继续等到期、额度用完、发布日跨午夜、旧day兼容、补偿未保存、发送中/真实玩家/未知及撤回释放占位。每日额度不是重发次数上限，手续费每次收取。

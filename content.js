@@ -1,0 +1,277 @@
+(function() {
+  if (document.getElementById('pc-hud')) return;
+
+  const zhChapterMap = {
+      "Badge Coléoptère": "虫虫徽章", "Grotte Cyclopéenne": "巨人洞窟", "Mont Mémoria": "送神山", "Tour Dragospire": "龙螺旋之塔", "Badge Végétal": "植物徽章", "Maître de la Ligue": "联盟冠军",
+      "Badge Roche": "灰色徽章", "Badge Cascade": "蓝色徽章", "Badge Foudre": "橙色徽章", "Badge Prisme": "彩虹徽章", "Badge Âme": "粉红徽章", "Badge Marais": "金色徽章", "Badge Volcan": "深红徽章", "Badge Terre": "绿色徽章",
+      "Badge Zéphyr": "飞翼徽章", "Badge Essaim": "昆虫徽章", "Badge Plaine": "平原徽章", "Badge Brume": "雾徽章", "Badge Choc": "冲击徽章", "Badge Minéral": "钢铁徽章", "Badge Glacier": "冰河徽章", "Badge Lever": "升龙徽章",
+      "Badge Roche (Hoenn)": "原石徽章", "Badge Poing": "拳头徽章", "Badge Dynamo": "发电徽章", "Badge Chaleur": "热量徽章", "Badge Balance": "平衡徽章", "Badge Plume": "羽毛徽章", "Badge Esprit": "心灵徽章", "Badge Pluie": "雨滴徽章",
+      "Badge Charbon": "煤炭徽章", "Badge Forêt": "森林徽章", "Badge Fantôme": "遗迹徽章", "Badge Pavé": "铺石徽章", "Badge Palustre": "湿地徽章", "Badge Mine": "矿山徽章", "Badge Glaçon": "冰河徽章", "Badge Phare": "灯塔徽章",
+      "Badge Triple": "三重徽章", "Badge Basique": "基础徽章", "Badge Élytre": "甲虫徽章", "Badge Volt": "伏特徽章", "Badge Sismique": "震动徽章", "Badge Jet": "喷射徽章", "Badge Stalactite": "冰柱徽章", "Badge Mythe": "传说徽章",
+      "Route Victoire": "冠军之路", "Conseil 4 : Olga": "四天王：科拿", "Conseil 4 : Aldo": "四天王：希巴", "Conseil 4 : Agatha": "四天王：菊子", "Conseil 4 : Peter": "四天王：阿渡",
+      "Lac Colère": "愤怒之湖", "Tour Radio": "广播塔", "Mont Argenté": "白银山", "Mont Chimnée": "烟囱山", "La crise": "危机", "QG Galaxie": "银河队基地", "Monde Distorsion": "毁坏的世界",
+      "Château Enfoui": "古代城", "Illumis": "密阿雷市", "Palais Chaydeuvre": "巴尔法姆香薰", "Team Flare": "闪焰队", "Après la Ligue": "打败联盟后"
+  };
+
+  // 展示层与预测逻辑分开，样式由 manifest 限定加载到游戏页。
+  const UI = window.PCG_HUD_UI;
+  const host = document.createElement('div');
+  host.id = 'pc-hud';
+  host.innerHTML = UI.markup;
+  document.body.appendChild(host);
+
+  const $ = (id) => document.getElementById(id);
+  const shell = window.PCG_HUD_SHELL.bind(host);
+  let autoTrack = UI.defaults.autoTrack;
+  let filterDex = UI.defaults.filterDex;
+
+  // 追踪状态
+  let track = null;          // { id, name, chId, j, entryK, K }
+  let hasChosenTarget = false;
+  let routingCache = null;   // { cacheKey, K, species: [...] }
+  let isActing = false, runner = null, offlineHold = false;
+  let tradeVisible = false, tradeTier = 'all';
+  let activeTab = 'road';
+  const tabScroll = { road: 0, berry: 0, trade: 0, offline: 0 };
+  const canUseBerry = () => !isActing && !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.();
+  const berryAuto = window.PCG_BERRY_AUTO.create({
+    canRun: canUseBerry,
+    allowKey: key => !runner?.critical || !['xp', 'money'].includes(window.PCG_BERRIES.catalog[key]?.family),
+    use: async (key, valid) => {
+      if (isActing || offlineHold) return { ok: false, reason: '进图或离线准备期间暂停续吃' };
+      runner?.cancel();
+      isActing = true;
+      try { return await window.PCG_BERRY_ACTIONS.eat(key, () => !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.() && valid()); }
+      finally { isActing = false; }
+    }
+  });
+
+  function updateBerries(save) {
+    berryAuto.sync(save);
+    const state = berryAuto.state(save);
+    $('pc-berry-count').textContent = state.enabled ? '已选 ' + state.enabled + ' 种' : '未选择';
+    const due = state.loaded ? window.PCG_BERRIES.due(save, state.selected) : [];
+    const deferred = runner?.critical && due.length && due.every(key => ['xp', 'money'].includes(window.PCG_BERRIES.catalog[key]?.family));
+    const pauseReason = state.enabled && !state.busy ? offlineHold ? '离线准备已暂停续吃，请到离线神兽页恢复本页在线操作'
+      : isActing ? '正在完成进图操作，完成后自动续吃'
+        : window.PCG_MAP_ACTIONS.hasModal?.() ? '游戏弹窗未关闭，关闭后自动补续'
+          : deferred ? '正在等待进图窗口，经验和金钱果稍后续吃' : '' : '';
+    $('pc-berry-message').textContent = pauseReason || state.message || (state.loaded ? state.enabled ? '到期自动续吃，缺货时等待补货' : '勾选需要自动使用的持续加成果' : '正在读取选项…');
+    const list = $('pc-berry-list'), html = window.PCG_BERRY_UI.render(state);
+    if (list.innerHTML !== html) {
+      const scrollTop = list.scrollTop;
+      const focused = document.activeElement?.dataset?.berry;
+      list.innerHTML = html; list.scrollTop = scrollTop;
+      if (focused && window.PCG_BERRIES.catalog[focused]) list.querySelector(`input[data-berry="${focused}"]`)?.focus({ preventScroll: true });
+    }
+    // 续吃确认期间不沿用临时失效的遭遇池，也不与自动进图同时点击。
+    if (berryAuto.busy) return true;
+    if (canUseBerry() && berryAuto.shouldHold(save)) {
+      berryAuto.tick().then(() => updateUI(), () => {});
+      return true;
+    }
+    return false;
+  }
+  $('pc-berry-list').onchange = e => {
+    const key = e.target.dataset?.berry;
+    if (key && berryAuto.select(key, e.target.checked)) updateUI();
+  };
+  $('pc-berry-stop').onclick = () => { berryAuto.clear(); updateUI(); };
+
+  function updateTrades() {
+    if (!tradeVisible) return;
+    try {
+      const save = window.PCG_SAVE.read();
+      const html = window.PCG_TRADE_UI.render(window.PCG_TRADES.state(save), tradeTier);
+      if ($('pc-trade-content').innerHTML !== html) {
+        const scrollTop = $('pc-body').scrollTop || 0;
+        $('pc-trade-content').innerHTML = html;
+        $('pc-body').scrollTop = scrollTop;
+      }
+    } catch {
+      $('pc-trade-content').innerText = '暂时无法分析交换数据，请刷新游戏页面后重试。';
+    }
+  }
+  function selectTab(tab) {
+    const body = $('pc-body');
+    tabScroll[activeTab] = body.scrollTop || 0;
+    activeTab = tab;
+    tradeVisible = tab === 'trade';
+    for (const name of ['road', 'berry', 'trade', 'offline']) {
+      $('pc-' + name + '-panel').hidden = name !== tab;
+      $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab));
+    }
+    updateTrades();
+    body.scrollTop = tabScroll[tab];
+    shell.placePanel();
+  }
+  $('pc-tab-road').onclick = () => selectTab('road');
+  $('pc-tab-berry').onclick = () => selectTab('berry');
+  $('pc-tab-trade').onclick = () => selectTab('trade');
+  $('pc-tab-offline').onclick = () => selectTab('offline');
+  $('pc-offline-open').onclick = () => {
+    if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
+    if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
+    offlineHold = true; runner?.cancel();
+    $('pc-offline-message').textContent = '已暂停本插件进图与续吃。等预测窗提示规则准备完成，再手动关闭游戏标签。';
+  };
+  $('pc-offline-resume').onclick = () => { offlineHold = false; runner?.cancel(); $('pc-offline-message').textContent = '已恢复在线操作；仍打开的游戏会使正式离线预测等待或失效'; updateUI(); };
+  $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
+
+  function chooseTarget(s, targetK, contextKey, tier, save, base) {
+    runner?.cancel();
+    const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
+    track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
+      scope: window.PCG_BERRIES.scope(save), lastBase: base };
+    if (!track.safe) { track.riskPaused = true; track.failure = '此路线只有单点或余量不足，自动换图已暂停；可改选有安全窗口的候选'; }
+    hasChosenTarget = true;
+  }
+
+  $('pc-auto-track').checked = autoTrack;
+  $('pc-filter-dex').checked = filterDex;
+
+  $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); updateUI(); };
+  $('pc-filter-dex').onchange = (e) => {
+    filterDex = e.target.checked;
+    updateUI();
+  };
+
+  // 路由只读计算，自动进图交给使用原有按钮的独立模块。
+  function buildRouting(save, base, K, engine, odds, tier) {
+    const eligibility = window.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
+    const key = engine.cacheKey() + '|' + K + '|' + base + '|' + tier + '|' + eligibility;
+    if (routingCache?.cacheKey === key) return routingCache;
+    routingCache = { cacheKey: key, K, species: window.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
+    return routingCache;
+  }
+
+  function chapterName(chId) {
+    const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
+    return zhChapterMap[raw] || raw;
+  }
+
+  // ---------- 主循环 ----------
+  function updateUI() {
+    updateTrades();
+    try {
+      const save = window.PCG_SAVE && window.PCG_SAVE.read(true);
+      if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
+      if (updateBerries(save)) return;
+      const RS = window.PCG_ROAD_SHINY;
+      const engine = window.PCG_ENCOUNTERS.create(save);
+      const scan = RS.scan(save, 100);
+      if (!scan || !scan.ready) { $('pc-status').innerText = '等待存档数据...'; return; }
+
+      const base = scan.base;
+
+      const odds = window.PCG_ACTUAL_ODDS.create(save);
+      const next = odds.next(scan);
+      const nextGap = next?.gap ?? 0, K = base + nextGap;
+
+      // 路由清单（按 K 缓存）
+      const routing = next ? buildRouting(save, base, K, engine, odds, next.tier) : { species: [] };
+      const shinyDex = window.PCG_SAVE.shinyDexIds(save);
+      let avail = routing.species.filter(s => s.j <= nextGap && odds.eligible(s.chId, next.tier));
+      const enrich = s => {
+        const actual = odds.at(s.chId);
+        const captureChance = odds.captureChance(s.id, s.rate);
+        const shinyGain = RS.shinyDexGain(s.id, shinyDex);
+        return Object.assign({}, s, {
+          denominator: actual.denominator, captureLabel: actual.captureLabel,
+          captureChance: captureChance,
+          shinyGain: shinyGain,
+          shinyPriority: shinyGain * captureChance * s.probability
+        });
+      };
+      avail = avail.map(enrich);
+      if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
+      avail.sort((a, b) =>
+        b.shinyPriority - a.shinyPriority ||
+        b.shinyGain - a.shinyGain ||
+        b.captureChance - a.captureChance ||
+        a.entryK - b.entryK ||
+        a.id - b.id
+      );
+      $('pc-count').innerText = `${avail.length} 种`;
+      if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
+        actual: odds.at(avail[0]?.chId ?? save.adv?.chapter ?? 0) });
+      else $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
+
+      // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
+      const contextKey = engine.cacheKey();
+      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && (!track.failure || track.riskPaused || track.retryNextRound) &&
+        window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
+      if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
+      if (!hasChosenTarget && avail.length) {
+        const first = avail.find(s => window.PCG_ROUTING.selectRoute(s, base + 2, true)) || avail[0];
+        chooseTarget(first, K, contextKey, next.tier, save, base);
+      }
+      const checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds), state = checked.state;
+      if (track && state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
+      if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
+      $('pc-launcher-dot').dataset.state = track ? state : 'idle';
+      $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || '追踪进行中') : '火箭队 · 闪光雷达｜点击展开，拖动贴边';
+
+      const chNameOf = (chId) => chapterName(chId);
+      const list = $('pc-list');
+      const sameTarget = s => !!track && track.K === K && track.id === s.id;
+      const visible = avail.slice(0, 60);
+      const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling'].includes(state));
+      const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id), chapter: chNameOf(track.chId),
+        need: track.entryK - base, active: true, pinned: true, state }) : '';
+      const html = selectedHtml + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
+        hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
+        active: sameTarget(s)
+      })).join('') || '<div class="pc-empty">暂无符合条件的闪光候选</div>';
+      if (list.innerHTML !== html) {
+        const scrollTop = list.scrollTop;
+        const focusedId = document.activeElement?.closest?.('#pc-hud .pc-row')?.dataset.id;
+        list.innerHTML = html;
+        list.scrollTop = scrollTop;
+        if (focusedId) list.querySelector(`.pc-row[data-id="${Number(focusedId)}"]`)?.focus({ preventScroll: true });
+      }
+
+      $('pc-list').querySelectorAll('.pc-row').forEach(el => {
+        el.onclick = () => {
+          const fresh = window.PCG_SAVE.read(true);
+          if (window.PCG_BERRIES.scope(fresh) !== window.PCG_BERRIES.scope(save) || window.PCG_ROAD_SHINY.wildBase(fresh).base !== base) { updateUI(); return; }
+          const id = Number(el.dataset.id);
+          const s = avail.find(x => x.id === id);
+          if (s) {
+            chooseTarget(s, K, contextKey, next.tier, save, base);
+            updateUI();
+          }
+        };
+      });
+
+      // 条件变化后停止旧目标；只在入图序号恰好相等时自动操作。
+      if (!track) {
+        $('pc-track').innerHTML = UI.tracking(null);
+      } else {
+        const need = track.entryK - base;
+        const message = checked.reason || (state === 'waiting'
+          ? '已确认重新开始，距目标还剩 ' + (track.K - base) + ' 场'
+          : state === 'missed'
+            ? '已错过入图序号，停止自动进图，请重新选择目标'
+            : state === 'pending'
+              ? '再遇 ' + need + ' 场，在 k=' + track.entryK + ' 时' + (autoTrack ? '自动' : '手动') + '重新开始 ' + chNameOf(track.chId)
+              : '已到入图序号，' + (autoTrack ? '等待战斗结束后自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
+        $('pc-track').innerHTML = UI.tracking({ name: track.name, message, state });
+        runner?.pulse();
+      }
+    } catch (err) {
+      $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold,
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
+    lock: value => { isActing = value; }, refresh: () => updateUI() });
+  updateUI();
+  setInterval(updateUI, 1000);
+  // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
+  setInterval(() => runner.pulse(), 75);
+  // 后台计时器可能被浏览器限速，回到前台时立即补查，不等待下一次定时刷新。
+  document.addEventListener?.('visibilitychange', () => { if (!document.hidden) updateUI(); });
+  window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
+})();

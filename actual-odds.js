@@ -1,0 +1,36 @@
+// 概率仅取真实生效树果和地区图鉴；不改变游戏状态或底层扫描算法。
+(function (root) {
+  'use strict';
+  function create(save, now = Date.now()) {
+    const rules = root.PCG_BERRIES, data = root.PC_ENCOUNTER_DATA, regions = new Map();
+    const labels = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
+    const capture = rules.active(save, 'capture', now), shiny = rules.active(save, 'shiny', now);
+    const captureMult = data.buffBerries[capture?.key]?.mult || 1;
+    const shinyMult = data.buffBerries[shiny?.key]?.mult || 1;
+    const captureLabel = capture ? rules.catalog[capture.key].name + ' ×' + captureMult + '（生效中）' : '未使用捕获树果';
+    function at(ch) {
+      const key = data.chapters[ch]?.region;
+      if (!regions.has(key)) regions.set(key, root.PCG_ROAD_SHINY.regionBonus(save, key));
+      const dex = regions.get(key), dexMult = dex?.mult || 1;
+      return { captureMult, captureLabel, shinyMult, dexMult, mult: shinyMult * dexMult,
+        denominator: 2048 / (shinyMult * dexMult), region: key,
+        regionLabel: labels[key] || dex?.label || key || '当前地区',
+        shinyLabel: shiny ? rules.catalog[shiny.key].name + ' ×' + shinyMult : '未使用闪率树果' };
+    }
+    function eligible(ch, tier) { return at(ch).mult >= 2 ** (tier || 0); }
+    function captureChance(id, rate) {
+      // 普通路线的传说/幻兽使用游戏独立基础率，不能套普通物种的图鉴捕获值。
+      const base = root.PCG_ENCOUNTERS.baseOf(id);
+      return root.PC_CATCH.leg.includes(base) ? Math.min(1, 3 / 255 * captureMult)
+        : root.PCG_ROAD_SHINY.captureChance(rate, captureMult);
+    }
+    function next(scan) {
+      const unlocked = Math.min(data.chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);
+      const keys = new Set(data.chapters.slice(0, unlocked + 1).map(c => c.region));
+      const max = Math.max(1, ...[...keys].map(key => at(data.chapters.findIndex(c => c.region === key)).mult));
+      return scan.merged?.find(hit => hit.gap >= 0 && 2 ** (hit.tier || 0) <= max) || null;
+    }
+    return { at, eligible, next, captureChance };
+  }
+  root.PCG_ACTUAL_ODDS = { create };
+})(typeof window !== 'undefined' ? window : globalThis);

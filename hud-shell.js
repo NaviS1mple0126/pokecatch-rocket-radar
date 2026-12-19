@@ -1,0 +1,77 @@
+// 侧边入口只记忆插件位置；收起面板不停止已授权的追踪和续吃。
+(function (root) {
+  'use strict';
+  const STORAGE_KEY = 'pcg.dock.v1';
+  function bind(host) {
+    const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
+    const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    let position = { edge: 'right', y: 0.38 }, drag = null, suppressClick = false, moved = false;
+    const rect = el => el.getBoundingClientRect?.() || { left: 0, top: 0, width: 56, height: 56 };
+    const clamp = (n, min, max) => Math.max(min, Math.min(Math.max(min, max), n));
+    function placePanel() {
+      if (panel.hidden) return;
+      const a = rect(host), b = rect(panel), width = root.innerWidth || 1024, height = root.innerHeight || 768;
+      const x = position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
+      panel.style.left = clamp(x, 12, width - b.width - 12) + 'px';
+      panel.style.top = clamp(a.top - 56, 12, height - b.height - 12) + 'px';
+    }
+    function place() {
+      const width = root.innerWidth || 1024, height = root.innerHeight || 768;
+      host.style.left = (position.edge === 'right' ? Math.max(8, width - 64) : 8) + 'px';
+      host.style.top = clamp(position.y * height, 8, height - 64) + 'px';
+      placePanel();
+    }
+    function toggle(open) {
+      panel.hidden = !open;
+      launcher.setAttribute('aria-expanded', String(open));
+      launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队闪光雷达');
+      if (open) { placePanel(); close.focus?.({ preventScroll: true }); }
+      else launcher.focus?.({ preventScroll: true });
+    }
+    launcher.onclick = () => {
+      if (suppressClick) { suppressClick = false; return; }
+      toggle(panel.hidden);
+    };
+    close.onclick = () => toggle(false);
+    launcher.onpointerdown = e => {
+      if (e.button != null && e.button !== 0) return;
+      const r = rect(host);
+      drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, changed: false };
+      suppressClick = false; launcher.setPointerCapture?.(e.pointerId);
+    };
+    root.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.changed && Math.hypot(dx, dy) < 5) return;
+      drag.changed = true;
+      host.style.left = clamp(drag.left + dx, 8, (root.innerWidth || 1024) - 64) + 'px';
+      host.style.top = clamp(drag.top + dy, 8, (root.innerHeight || 768) - 64) + 'px';
+      placePanel();
+    });
+    function finish() {
+      if (!drag) return;
+      if (drag.changed) {
+        const r = rect(host), width = root.innerWidth || 1024, height = root.innerHeight || 768;
+        position = { edge: r.left + r.width / 2 < width / 2 ? 'left' : 'right', y: clamp(r.top / height, 0, 1) };
+        moved = true; suppressClick = true;
+        try { storage?.set?.({ [STORAGE_KEY]: position })?.catch?.(() => {}); } catch {}
+        place();
+      }
+      drag = null;
+    }
+    root.addEventListener('pointerup', finish);
+    root.addEventListener('pointercancel', finish);
+    root.addEventListener('resize', place);
+    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
+    doc.addEventListener?.('pointerdown', e => { if (!panel.hidden && !host.contains?.(e.target)) toggle(false); });
+    if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
+    panel.hidden = true; place();
+    Promise.resolve().then(() => storage?.get?.(STORAGE_KEY)).then(data => {
+      const saved = data?.[STORAGE_KEY];
+      if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
+      position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
+    }).catch(() => {});
+    return { placePanel, toggle };
+  }
+  root.PCG_HUD_SHELL = { bind, STORAGE_KEY };
+})(typeof window !== 'undefined' ? window : globalThis);

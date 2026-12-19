@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "火箭队 · 闪光雷达",
+  "version": "1.3.2",
+  "description": "路闪连续追踪、NPC 交换方案与独立离线神兽预测；自动操作仅点击游戏原有进图与树果按钮，真实存档只读。",
+  "permissions": ["storage"],
+  "host_permissions": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"],
+  "sandbox": { "pages": ["sandbox/offline.html"] },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'",
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+  },
+  "web_accessible_resources": [{ "resources": ["offline.html", "sandbox/offline.html", "sandbox/offline-compat.js", "sandbox/offline-runtime.js"], "matches": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"] }],
+  "icons": {
+    "16": "icons/rocket-16.png",
+    "32": "icons/rocket-32.png",
+    "48": "icons/rocket-48.png",
+    "128": "icons/rocket-128.png"
+  },
+  "action": {
+    "default_icon": { "16": "icons/rocket-16.png", "32": "icons/rocket-32.png" },
+    "default_title": "火箭队 · 闪光雷达（点击游戏页侧边 R 按钮）"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "css": ["hud.css", "trade.css", "berry.css"],
+      "js": [
+        "data.js",
+        "catch-data.js",
+        "prevoLevel.js",
+        "habitats.js",
+        "encounter-data.js",
+        "form-display.js",
+        "save-store.js",
+        "road-shiny.js",
+        "encounters.js",
+        "routing.js",
+        "map-actions.js",
+        "hud-ui.js",
+        "trade-data.js",
+        "trades.js",
+        "trade-ui.js",
+        "berries.js",
+        "berry-actions.js",
+        "berry-auto.js",
+        "berry-ui.js",
+        "actual-odds.js",
+        "tracking.js",
+        "tracking-controller.js",
+        "tracking-runner.js",
+        "hud-shell.js",
+        "offline-launcher.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"],
+      "js": ["save-store.js", "offline-state.js", "offline-observer.js"],
+      "run_at": "document_start",
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}
