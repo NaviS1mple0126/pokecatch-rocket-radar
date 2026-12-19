@@ -159,3 +159,17 @@
 #pc-hud .pc-operation-banner { display: flex; align-items: center; gap: 4px; color: #e7dde0; font-size: 14px; font-weight: 600; }
 #pc-hud .pc-offline-note { color: #e6dce0; font-size: 15px; line-height: 1.7; }
 #pc-hud #pc-offline-open, #pc-hud #pc-offline-resume { width: 100%; margin: 8px 0; padding: 12px; border: 1px solid #d05563; border-radius: 10px; background: #8c1728; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+#pc-hud .pc-update { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #69555d; border-radius: 9px; color: #eee5e9; background: #211b22; font-size: 14px; line-height: 1.65; }
+#pc-hud .pc-update summary { cursor: pointer; font-weight: 700; }
+#pc-hud .pc-update p { margin: 8px 0; }
+#pc-hud .pc-update button, #pc-hud .pc-update a { display: inline-block; padding: 7px 10px; margin-right: 8px; border: 1px solid #b16c79; border-radius: 7px; background: #682031; color: #fff; font: inherit; cursor: pointer; }
+#pc-hud .pc-update [hidden] { display: none; }
+#pc-hud .pc-update :is(button, a) { margin-block: 3px; }
+#pc-hud #pc-release { margin: auto; padding: 0; width: min(424px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); color: #fff6ee; border: 1px solid #93424b; border-radius: 16px; background: #19171c; box-shadow: 0 16px 60px #0009; font: inherit; }
+#pc-hud #pc-release:not([open]) { display: none; }
+#pc-hud #pc-release::backdrop { background: #09050999; }
+#pc-hud #pc-release-title { display: block; padding: 18px 20px; background: linear-gradient(100deg, #8e1222, #40151e); font-size: 19px; }
+#pc-hud #pc-release-text { padding: 18px 20px; max-height: 48dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.85; }
+#pc-hud #pc-release footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 0 18px 16px; }
+#pc-hud #pc-release button { padding: 9px 16px; font-size: 15px; font-weight: 700; color: white; background: #482b33; border: 1px solid #a96872; border-radius: 9px; cursor: pointer; }
+#pc-hud #pc-release #pc-release-go { background: #ac1527; }

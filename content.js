@@ -22,6 +22,7 @@
 
   const $ = (id) => document.getElementById(id);
   const shell = window.PCG_HUD_SHELL.bind(host);
+  window.PCG_UPDATE_UI.bind(host);
   let autoTrack = UI.defaults.autoTrack;
   let filterDex = UI.defaults.filterDex;
 

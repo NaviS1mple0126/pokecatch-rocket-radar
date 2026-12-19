@@ -1,0 +1,7 @@
+.agentdocs/
+.git/
+dist/
+*.log
+node_modules/
+.DS_Store
+.rocket-main

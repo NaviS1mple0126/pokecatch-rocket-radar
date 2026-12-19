@@ -1,0 +1,245 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+const now = Date.now();
+const ctx = load(), rules = ctx.PCG_BERRIES;
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('路闪树果列出名称、数量和效果，培育屋相关树果不进入列表', () => {
+  const items = Object.fromEntries(Object.keys(rules.catalog).map((key, i) => [key, i + 1]));
+  const rows = rules.inventory(freeze(save({ items })), [], now);
+  assert.equal(rows.length, 11);
+  assert.equal(rows.filter(r => r.automatic).length, 11);
+  assert.equal(rows.find(r => r.key === 'golden-razz-berry').effect, '捕获概率 ×1.5');
+  assert.equal(rows.find(r => r.key === 'starf-berry').effect, '闪光概率 ×2');
+  assert.ok(rows.every(r => !r.nursery));
+  assert.ok(!rows.some(r => /berry-oran|berry-pecha|berry-sitrus|belue-berry/.test(r.key)));
+  assert.equal(rows.filter(r => r.automatic).every(r => r.minutes === 60), true);
+});
+
+test('培育屋果子即使只在另一背包或旧选择中存在也隐藏，未知树果仍保守展示', () => {
+  const nursery = ['berry-oran', 'berry-pecha', 'berry-sitrus', 'belue-berry'];
+  const snapshot = freeze(save({ items: { 'new-berry': 2 }, link: { from: 'kanto', to: 'johto', side: 'to',
+    stash: { items: Object.fromEntries(nursery.map(key => [key, 99])) } } }));
+  const before = JSON.stringify(snapshot), rows = rules.inventory(snapshot, nursery, now);
+  assert.deepEqual(plain(rows.map(r => r.key)), ['new-berry']);
+  assert.equal(rows[0].automatic, false);
+  assert.deepEqual(plain(rules.due(snapshot, nursery, now)), []);
+  assert.equal(JSON.stringify(snapshot), before);
+  const onlyNursery = save({ items: Object.fromEntries(nursery.map(key => [key, 1])) });
+  const html = ctx.PCG_BERRY_UI.render({ rows: rules.inventory(onlyNursery, [], now), loaded: true, scope: 'x' });
+  assert.match(html, /暂无可用于路闪/);
+  assert.doesNotMatch(html, /<input|橙橙果|桃桃果|文柚果|靛莓果/);
+});
+
+test('读数同时区分当前背包和另一侧背包，未知树果可显示但不可自动使用', () => {
+  const s = save({ items: { 'starf-berry': 2, 'new-berry': 3 }, link: { from: 'kanto', to: 'johto', side: 'to', stash: { items: { 'golden-razz-berry': 5 } } } });
+  const rows = rules.inventory(s, [], now);
+  assert.equal(rows.find(r => r.key === 'starf-berry').amount, 2);
+  assert.equal(rows.find(r => r.key === 'golden-razz-berry').amount, 0);
+  assert.equal(rows.find(r => r.key === 'golden-razz-berry').other, 5);
+  assert.equal(rows.find(r => r.key === 'new-berry').automatic, false);
+});
+
+test('同类一次只选一种，专用与未知树果不会进入自动任务', () => {
+  assert.deepEqual(plain(rules.normalize(['razz-berry', 'golden-razz-berry', 'starf-berry', 'belue-berry', 'unknown'])), ['golden-razz-berry', 'starf-berry']);
+  assert.deepEqual(plain(rules.normalize(['cheri-berry', 'bluk-berry', 'nanab-berry'])), ['nanab-berry']);
+});
+
+test('在效果失效时才续吃：包括同类其他果子、到期边界和库存不足', () => {
+  const s = save({ items: { 'golden-razz-berry': 2, 'starf-berry': 1 }, buffs: { capture: { key: 'razz-berry', until: now + 1 } } });
+  assert.deepEqual(plain(rules.due(s, ['golden-razz-berry'], now)), []);
+  assert.deepEqual(plain(rules.due(s, ['golden-razz-berry'], now + 1)), ['golden-razz-berry']);
+  assert.deepEqual(plain(rules.due({ ...s, items: {} }, ['golden-razz-berry'], now + 1)), []);
+  const rows = rules.inventory({ ...s, items: {} }, ['golden-razz-berry'], now + 1);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].status, /缺货/);
+});
+
+test('地区侧的加成有效性与游戏一致，选项以账号和背包分隔', () => {
+  const s = save({ buffs: { shiny: { key: 'starf-berry', until: now + 1000, side: 'from' } }, link: { from: 'kanto', to: 'johto', side: 'to' } });
+  assert.equal(rules.active(s, 'shiny', now), null);
+  const other = { ...s, link: { ...s.link, side: 'from' } };
+  assert.ok(rules.active(other, 'shiny', now));
+  assert.notEqual(rules.scope(s), rules.scope(other));
+  assert.notEqual(rules.scope(s), rules.scope({ ...s, trainer: { ...s.trainer, id: 99 } }));
+});
+
+function harness(options = {}) {
+  let current = freeze(save({ items: { 'golden-razz-berry': 3, 'razz-berry': 2, 'starf-berry': 2 } })), time = now;
+  const calls = [], writes = [];
+  let stored = options.stored || {};
+  const read = () => current;
+  const manager = ctx.PCG_BERRY_AUTO.create({ read, clock: () => time,
+    storage: options.storage || { get: async () => ({ [ctx.PCG_BERRY_AUTO.STORAGE_KEY]: stored }), set: async value => { writes.push(value); stored = value[ctx.PCG_BERRY_AUTO.STORAGE_KEY]; } },
+    canRun: options.canRun || (() => true),
+    use: options.use || (async (key, valid) => {
+      if (!valid()) return { ok: false };
+      calls.push(key);
+      const family = rules.catalog[key].family;
+      current = freeze({ ...current, items: { ...current.items, [key]: current.items[key] - 1 }, buffs: { ...current.buffs, [family]: { key, until: time + 3600000 } } });
+      return { ok: true };
+    })
+  });
+  return { manager, calls, writes, read, setSave: s => { current = freeze(s); }, advance: ms => { time += ms; } };
+}
+
+test('新功能不默认选中任何果子，明确勾选后只吃一颗，到期才再吃', async () => {
+  const h = harness(); await h.manager.sync(h.read()); await h.manager.tick();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.manager.select('golden-razz-berry', true), true);
+  await h.manager.tick();
+  assert.deepEqual(h.calls, ['golden-razz-berry']);
+  await h.manager.tick();
+  h.advance(3599999); await h.manager.tick();
+  assert.equal(h.calls.length, 1);
+  h.advance(1); await h.manager.tick();
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.read().items['golden-razz-berry'], 1);
+});
+
+test('更换同类选择不覆盖有效加成，取消或全部暂停后不再消耗', async () => {
+  const h = harness(); await h.manager.sync(h.read());
+  h.manager.select('razz-berry', true); await h.manager.tick();
+  h.manager.select('golden-razz-berry', true);
+  assert.deepEqual(plain(h.manager.state().selected), ['golden-razz-berry']);
+  await h.manager.tick(); assert.equal(h.calls.length, 1);
+  h.advance(3600000); h.manager.select('golden-razz-berry', false); await h.manager.tick();
+  assert.equal(h.calls.length, 1);
+  h.manager.select('starf-berry', true); h.manager.clear(); await h.manager.tick();
+  assert.equal(h.calls.length, 1);
+});
+
+test('持久化仅写扩展命名键，刷新后恢复当前账号和背包的选择', async () => {
+  const h = harness(); await h.manager.sync(h.read());
+  h.manager.select('starf-berry', true); await h.manager.saved();
+  assert.deepEqual(Object.keys(h.writes[0]), ['pcg.autoBerries.v1']);
+  const settings = h.writes[0]['pcg.autoBerries.v1'];
+  const second = harness({ stored: settings }); await second.manager.sync(second.read());
+  assert.deepEqual(plain(second.manager.state().selected), ['starf-berry']);
+  second.setSave({ ...second.read(), trainer: { id: 99, since: 999 } });
+  await second.manager.sync(second.read());
+  assert.deepEqual(plain(second.manager.state().selected), []);
+});
+
+test('缺货后继续等待补货，操作失败有冷却，正在进图时不启动吃果', async () => {
+  let attempts = 0;
+  const failed = harness({ use: async () => { attempts++; return { ok: false, reason: '按钮不存在' }; } });
+  await failed.manager.sync(failed.read()); failed.manager.select('starf-berry', true);
+  await failed.manager.tick(); await failed.manager.tick(); assert.equal(attempts, 1);
+  failed.advance(30000); await failed.manager.tick(); assert.equal(attempts, 2);
+  const busy = harness({ canRun: () => false }); await busy.manager.sync(busy.read()); busy.manager.select('starf-berry', true);
+  await busy.manager.tick(); assert.equal(busy.calls.length, 0);
+  const h = harness(); await h.manager.sync(h.read()); h.manager.select('starf-berry', true);
+  h.setSave({ ...h.read(), items: {} }); await h.manager.tick(); assert.equal(h.calls.length, 0);
+  h.setSave({ ...h.read(), items: { 'starf-berry': 1 } }); await h.manager.tick(); assert.equal(h.calls.length, 1);
+});
+
+test('异步操作中取消选择会使点击校验失效，不并发消费', async () => {
+  let finish, valid;
+  const h = harness({ use: (key, check) => { valid = check; return new Promise(resolve => { finish = resolve; }); } });
+  await h.manager.sync(h.read()); h.manager.select('starf-berry', true);
+  const task = h.manager.tick(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.manager.busy, true);
+  assert.equal(await h.manager.tick(), false);
+  h.manager.select('starf-berry', false);
+  assert.equal(valid(), false); finish({ ok: false }); await task;
+  assert.equal(h.manager.busy, false);
+});
+
+test('渲染果子列表不会使用物品，数量为零的已选项仍可取消', () => {
+  const s = freeze(save({ items: { 'berry-oran': 2, 'belue-berry': 1, 'starf-berry': 0 } }));
+  const before = JSON.stringify(s);
+  const html = ctx.PCG_BERRY_UI.render({ rows: rules.inventory(s, ['starf-berry'], now), loaded: true, scope: 'x' });
+  assert.match(html, /星桃果/); assert.match(html, /缺货/); assert.doesNotMatch(html, /靛莓果|橙橙果/);
+  assert.doesNotMatch(html, /data-berry="belue-berry"/);
+  assert.match(html, /data-berry="starf-berry" checked aria-label/);
+  assert.equal(JSON.stringify(s), before);
+});
+
+test('续吃同一种果仅更新时间，不改变预测缓存；真正过期或更换权重果仍失效', () => {
+  const s = save({ buffs: { rare: { key: 'nanab-berry', until: now + 10000 } } });
+  const key = ctx.PCG_ENCOUNTERS.create(s, now).cacheKey();
+  const renewed = { ...s, buffs: { rare: { key: 'nanab-berry', until: now + 3610000 } } };
+  assert.equal(ctx.PCG_ENCOUNTERS.create(renewed, now).cacheKey(), key);
+  assert.notEqual(ctx.PCG_ENCOUNTERS.create(s, now + 10001).cacheKey(), key);
+});
+test('切换账号等待待写选项，两个账号的选择不会被过早读取覆盖', async () => {
+  const key = ctx.PCG_BERRY_AUTO.STORAGE_KEY;
+  let stored = {}, finishWrite, reads = 0;
+  const h = harness({ storage: {
+    get: async () => { reads++; return { [key]: stored }; },
+    set: value => new Promise(resolve => { finishWrite = () => { stored = value[key]; resolve(); }; })
+  } });
+  await h.manager.sync(h.read());
+  const first = h.read(), firstScope = rules.scope(first);
+  h.manager.select('starf-berry', true);
+  await new Promise(resolve => setImmediate(resolve));
+  h.setSave({ ...first, trainer: { id: 99, since: 999 } });
+  const switching = h.manager.sync(h.read());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  assert.equal(h.manager.state().loaded, false);
+  finishWrite(); await switching;
+  assert.deepEqual(plain(h.manager.state().selected), []);
+  h.manager.select('golden-razz-berry', true);
+  await new Promise(resolve => setImmediate(resolve));
+  finishWrite(); await h.manager.saved();
+  assert.deepEqual(plain(stored[firstScope]), ['starf-berry']);
+  assert.deepEqual(plain(stored[rules.scope(h.read())]), ['golden-razz-berry']);
+  h.setSave(first); await h.manager.sync(first);
+  assert.deepEqual(plain(h.manager.state().selected), ['starf-berry']);
+});
+
+test('旧账号迟到的选项读取不会替换新账号选择或授权消费', async () => {
+  const key = ctx.PCG_BERRY_AUTO.STORAGE_KEY, reads = [];
+  const h = harness({ storage: { get: () => new Promise(resolve => reads.push(resolve)), set: async () => {} } });
+  const firstScope = rules.scope(h.read()), firstLoad = h.manager.sync(h.read());
+  await new Promise(resolve => setImmediate(resolve));
+  h.setSave({ ...h.read(), trainer: { id: 99, since: 999 } });
+  const secondScope = rules.scope(h.read()), secondLoad = h.manager.sync(h.read());
+  await new Promise(resolve => setImmediate(resolve));
+  reads[1]({ [key]: { [secondScope]: ['golden-razz-berry'] } }); await secondLoad;
+  reads[0]({ [key]: { [firstScope]: ['starf-berry'] } }); await firstLoad;
+  assert.deepEqual(plain(h.manager.state().selected), ['golden-razz-berry']);
+  await h.manager.tick(); assert.deepEqual(h.calls, ['golden-razz-berry']);
+});
+
+test('扩展存储不可用时仍可手动选择，账号切换保留本页记忆且不崩溃', async () => {
+  const h = harness({ storage: {
+    get: async () => { throw new Error('读取失败'); },
+    set: async () => { throw new Error('写入失败'); }
+  } });
+  const first = h.read();
+  await h.manager.sync(first);
+  assert.equal(h.manager.state().loaded, true);
+  assert.equal(h.manager.state().persistent, false);
+  h.manager.select('starf-berry', true); await h.manager.saved();
+  assert.match(h.manager.state().message, /未能保存/);
+  h.setSave({ ...first, trainer: { id: 99, since: 999 } });
+  await h.manager.sync(h.read());
+  assert.deepEqual(plain(h.manager.state().selected), []);
+  h.setSave(first); await h.manager.sync(first);
+  assert.deepEqual(plain(h.manager.state().selected), ['starf-berry']);
+  await h.manager.tick(); assert.deepEqual(h.calls, ['starf-berry']);
+});
+
+test('果子卡片分开呈现库存、效果和真实剩余时间，开关可访问且渲染不消费', () => {
+  const s = freeze(save({ items: { 'golden-razz-berry': 467, 'starf-berry': 321 },
+    buffs: { capture: { key: 'golden-razz-berry', until: now + 3902000 } },
+    link: { from: 'kanto', to: 'johto', side: 'from', stash: { items: { 'golden-razz-berry': 1000 } } } }));
+  const before = JSON.stringify(s);
+  const html = ctx.PCG_BERRY_UI.render({ rows: rules.inventory(s, ['golden-razz-berry'], now), loaded: true, scope: 'x' });
+  assert.match(html, /role="switch"/);
+  assert.match(html, /当前背包库存">×467/);
+  assert.match(html, /另一背包 ×1,000/);
+  assert.match(html, /pc-berry-effect">捕获概率 ×1.5<\/span>/);
+  assert.match(html, /pc-berry-timer">剩余 1:05:02/);
+  assert.match(html, /pc-berry-duration">每颗 60 分钟/);
+  assert.equal(JSON.stringify(s), before);
+  const unknown = ctx.PCG_BERRY_UI.render({ rows: [{ key: '<unknown>', name: '<img src=x>', amount: 1,
+    effect: '<script>bad</script>', status: '未核对', automatic: false }], loaded: true, scope: 'x' });
+  assert.doesNotMatch(unknown, /<img|<script>/);
+  assert.match(unknown, /disabled aria-label/);
+  assert.match(unknown, /&lt;script&gt;/);
+});

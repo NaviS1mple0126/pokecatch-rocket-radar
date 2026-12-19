@@ -1,0 +1,49 @@
+// 发布元数据共用规则；浏览器和 Windows 更新器均限定正式发布源。
+(function (root) {
+  'use strict';
+  const REPO = 'NaviS1mple0126/pokecatch-rocket-radar';
+  const API = 'https://api.github.com/repos/' + REPO + '/releases/latest';
+  const RELEASES = 'https://github.com/' + REPO + '/releases';
+  function parts(value) {
+    if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) throw new Error('版本号必须为三段数字');
+    const p = value.split('.').map(Number);
+    if (p.some(n => n > 65535)) throw new Error('版本号超出Chrome范围');
+    return p;
+  }
+  function compare(a, b) {
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return Math.sign(x[i] - y[i]);
+    return 0;
+  }
+  function assetUrl(value, version, name) {
+    const expected = RELEASES + '/download/v' + version + '/' + name;
+    if (value !== expected) throw new Error('发布资源地址不属于指定仓库');
+    return expected;
+  }
+  function release(data, current) {
+    parts(current);
+    if (!data || data.draft || data.prerelease || typeof data.tag_name !== 'string' || !data.tag_name.startsWith('v')) throw new Error('仅支持已发布的稳定版本');
+    const version = data.tag_name.slice(1); parts(version);
+    const page = RELEASES + '/tag/v' + version;
+    if (data.html_url !== page) throw new Error('发布页不属于指定仓库');
+    const name = 'rocket-radar-' + version + '.zip';
+    const assets = (Array.isArray(data.assets) ? data.assets : []).filter(a => a.name === name);
+    if (assets.length !== 1 || !(assets[0].size > 0 && assets[0].size <= 40 * 1024 * 1024)) throw new Error('正式安装包缺失或大小异常');
+    const zip = assets[0];
+    const checksum = (data.assets || []).find(a => a.name === name + '.sha256');
+    const bundleName = name.replace(/\.zip$/, '.json');
+    const item = data.assets.find(a => a.name === bundleName);
+    const bundle = item && Number.isSafeInteger(item.size) && item.size > 0 && item.size <= 40 * 1024 * 1024 &&
+      /^sha256:[a-f0-9]{64}$/i.test(item.digest || '') ? {
+        url: assetUrl(item.browser_download_url, version, bundleName), size: item.size, hash: item.digest.slice(7).toLowerCase()
+      } : null;
+    return { bundle, version, current, available: compare(version, current) > 0, page,
+      download: assetUrl(zip.browser_download_url, version, name), asset: name, bytes: zip.size,
+      digest: /^sha256:[a-f0-9]{64}$/i.test(zip.digest || '') ? zip.digest.slice(7).toLowerCase() : '',
+      checksum: checksum ? assetUrl(checksum.browser_download_url, version, name + '.sha256') : '',
+      notes: String(data.body || '').slice(0, 12000) };
+  }
+  const api = { REPO, API, RELEASES, parts, compare, assetUrl, release };
+  root.PCG_UPDATE_POLICY = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,103 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, save, freeze, root } = require('./helpers.cjs');
+
+test('切换交换页显示待退回与新方案，切回路闪保留追踪选择', () => {
+  const nodes = new Map(), timers = [], forbidden = () => { throw new Error('不得操作交换或写入游戏数据'); };
+  function element(id) {
+    const attrs = {};
+    const el = { id, style: {}, dataset: {}, rows: [], scrollTop: 0, classList: { contains: () => false, toggle() {} },
+      setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k], querySelectorAll: () => el.rows,
+      get innerHTML() { return el.html || ''; },
+      set innerHTML(value) {
+        el.html = value;
+        if (id === 'pc-list') el.rows = Array.from(value.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+        else for (const m of value.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], element(m[1]));
+      }
+    };
+    return el;
+  }
+  const document = { getElementById: id => nodes.get(id), createElement: () => element('host'), body: { appendChild: el => nodes.set(el.id, el) } };
+  const ctx = load({ document, addEventListener() {}, setInterval: cb => timers.push(cb), localStorage: { setItem: forbidden }, sessionStorage: { setItem: forbidden }, fetch: forbidden });
+  const now = Date.now();
+  const s = freeze(save({ worldReset1912: 1, mons: [{ uid: 'available', id: 19, shiny: true, level: 50 }], money: 2000000,
+    team: [], dex: { 13: { n: 1 } },
+    worldOuts: [{ id: 'world-test', world: true, no: true, mon: { id: 1, uid: 'pending', shiny: true }, want: 4, ready: now + 60000, expires: now + 10800000 }] }));
+  ctx.PCG_SAVE.read = () => s;
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 100, merged: [{ gap: 100, tier: 0 }] });
+  ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1, chId: 0, j: 0, entryK: 200 }];
+  ctx.PCG_MAP_ACTIONS.restart = forbidden;
+  const before = JSON.stringify(s);
+  vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
+  const selected = nodes.get('pc-list').rows.find(r => r.active).dataset.id;
+  nodes.get('pc-tab-trade').onclick();
+  assert.equal(nodes.get('pc-road-panel').hidden, true);
+  assert.equal(nodes.get('pc-trade-panel').hidden, false);
+  assert.equal(nodes.get('pc-tab-trade').getAttribute('aria-selected'), 'true');
+  assert.match(nodes.get('pc-trade-content').innerHTML, /预计到期退回，不计次/);
+  assert.match(nodes.get('pc-trade-content').innerHTML, /小拉达/);
+  assert.match(nodes.get('pc-trade-content').innerHTML, /独角虫/);
+  nodes.get('pc-trade-tier').onchange({ target: { value: '2' } });
+  assert.match(nodes.get('pc-trade-content').innerHTML, /暂无合适方案/);
+  timers[0]();
+  nodes.get('pc-tab-road').onclick();
+  assert.equal(nodes.get('pc-road-panel').hidden, false);
+  assert.equal(nodes.get('pc-trade-panel').hidden, true);
+  assert.equal(nodes.get('pc-list').rows.find(r => r.active).dataset.id, selected);
+  assert.equal(JSON.stringify(s), before);
+});
+
+test('没有存档的交换页明确等待，不影响路闪错误展示', () => {
+  const html = load().PCG_TRADE_UI.render({ ready: false });
+  assert.match(html, /尚未读取到存档/);
+});
+
+test('未知报价文字转义且不附加交换操作入口', () => {
+  const c = load();
+  const html = c.PCG_TRADE_UI.pending({ state: 'unknown', give: 10, want: 13, result: '<img src=x>', detail: '<script>test</script>', ready: 0, expires: 0 }, Date.now());
+  assert.ok(html.includes('&lt;img'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('onclick'));
+});
+
+test('交换面板反映手动撤回、重新发布及到时结算，所有分析与展示保持只读', () => {
+  const deny = () => { throw new Error('不得自动交换、联网或修改存档'); };
+  const c = load({ fetch: deny, localStorage: { setItem: deny }, Math: Object.assign(Object.create(Math), { random: deny }) });
+  const time = Date.parse('2026-12-19T04:00:00Z');
+  const old = { id: 'world-old', world: true, no: true, mon: { id: 10, uid: 'busy', shiny: true, level: 50 },
+    want: 13, ready: time + 45000, expires: time + 10800000 };
+  const s = freeze(save({ worldReset1912: 1, mons: [{ id: 10, uid: 'spare', shiny: true, level: 50 }], money: 900000,
+    dex: { 13: { n: 1 } }, worldDay: { d: c.PCG_TRADES.dayKey(time), ns: [1, 0, 0] }, worldOuts: [old] }));
+  const original = JSON.stringify(s);
+  let state = c.PCG_TRADES.state(s, time), html = c.PCG_TRADE_UI.render(state);
+  assert.match(html, /等待到期退回/); assert.match(html, /03:00:00/);
+  assert.match(html, /已结算 1 \/ 2/); assert.match(html, /今日挂单占位 1/);
+  const withdrawn = freeze({ ...s, worldOuts: [] });
+  state = c.PCG_TRADES.state(withdrawn, time + 1000); html = c.PCG_TRADE_UI.render(state);
+  assert.equal(state.quotas[0].used, 1); assert.equal(state.quotas[0].available, 1);
+  assert.match(html, /暂无已挂报价/); assert.match(html, /每次发布手续费/);
+  assert.match(html, /当前余额最多支付/); assert.doesNotMatch(html, /至少成功一次|同概率尝试/);
+  const fresh = freeze({ ...withdrawn, worldOuts: [{ ...old, id: 'world-new', no: false }] });
+  state = c.PCG_TRADES.state(fresh, time + 2000); html = c.PCG_TRADE_UI.render(state);
+  assert.match(html, /预计可匹配，尚未成交/); assert.match(html, /建议保留/);
+  html = c.PCG_TRADE_UI.render(c.PCG_TRADES.state(fresh, old.ready));
+  assert.match(html, /时间已到，先确认结算/);
+  assert.doesNotMatch(html, /建议手动撤回|撤回时间窗口剩余|onclick|data-action|<button/);
+  assert.equal(JSON.stringify(s), original);
+});
+
+test('待退回与可匹配报价区分展示，未知提示文本保持转义', () => {
+  const c = load(), time = Date.parse('2026-12-19T04:00:00Z');
+  const base = { world: true, mon: { id: 10, uid: 'x', shiny: true, level: 50 }, want: 13,
+    ready: time + 60000, expires: time + 10800000 };
+  const s = freeze(save({ worldReset1912: 1, worldOuts: [{ ...base, id: 'accepted' }, { ...base, id: 'returning', no: true }] }));
+  const html = c.PCG_TRADE_UI.render(c.PCG_TRADES.state(s, time));
+  assert.ok(html.indexOf('data-result="returning"') < html.indexOf('data-result="accepted"'));
+  const text = c.PCG_TRADE_UI.pending({ give: 10, want: 13, state: 'unknown', result: '<img>', detail: '<script>',
+    guidance: '<iframe>', action: 'review' }, time);
+  assert.doesNotMatch(text, /<img>|<script>|<iframe>/);
+  assert.match(text, /&lt;iframe&gt;/);
+});

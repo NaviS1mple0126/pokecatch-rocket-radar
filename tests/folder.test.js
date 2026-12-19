@@ -1,0 +1,85 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pack, hash } = require('../scripts/package.cjs');
+const folder = require('../folder-update.js');
+const policy = require('../update-policy.js');
+
+function info(version, bytes) {
+  const base = policy.RELEASES + '/download/v' + version + '/';
+  const assets = ['.zip', '.json'].map(ext => {
+    const name = 'rocket-radar-' + version + ext;
+    return { name, browser_download_url: base + name, size: bytes.length, digest: 'sha256:' + hash(bytes) };
+  });
+  return policy.release({ assets, tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version }, '1.0.0');
+}
+
+test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写重复、回退和篡改', async () => {
+  for (const name of ['../file.js', 'updater/other.exe', 'publish.cmd', 'icons/../file', 'AUX.js', '.git/config']) assert.ok(!folder.allowed(name));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-folder-test-'));
+  try {
+    const { version, bundle } = pack(path.resolve(__dirname, '..'), dir);
+    const bytes = fs.readFileSync(bundle), state = info(version, bytes);
+    assert.ok((await folder.decode(bytes, state, '1.0.0')).has('installer.html'));
+    await assert.rejects(folder.decode(bytes, state, version), /版本/);
+    await assert.rejects(folder.decode(bytes.subarray(1), state, '1.0.0'), /摘要/);
+    const rows = JSON.parse(bytes);
+    rows.find(([file]) => file === 'hud.css')[1] = 'YWJj';
+    const bad = Buffer.from(JSON.stringify(rows));
+    await assert.rejects(folder.decode(bad, info(version, bad), '1.0.0'), /文件校验/);
+    rows.push(['HUD.css', '']);
+    const duplicate = Buffer.from(JSON.stringify(rows));
+    await assert.rejects(folder.decode(duplicate, info(version, duplicate), '1.0.0'), /重复/);
+  } finally {
+    if (path.dirname(dir) === path.resolve(os.tmpdir()) && path.basename(dir).startsWith('rocket-folder-test-')) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+const manifest = version => Buffer.from(JSON.stringify({ version, name: '火箭队 · 闪光雷达', manifest_version: 3,
+  background: { service_worker: 'update-background.js' } }));
+function mock(fail) {
+  const entries = new Map([['manifest.json', manifest('1.0.0')], ['hud.css', Buffer.from('old')], ['keep', Buffer.from('user')]]);
+  const order = [];
+  function directory(prefix) {
+    return {
+      getDirectoryHandle: async name => directory(prefix + name + '/'),
+      removeEntry: async name => entries.delete(prefix + name),
+      getFileHandle: async name => {
+        const file = prefix + name;
+        return {
+          async getFile() {
+            if (!entries.has(file)) throw new DOMException('missing', 'NotFoundError');
+            return new Blob([entries.get(file)]);
+          },
+          async createWritable() {
+            return { async write(bytes) {
+              if (fail && file === 'manifest.json') { fail = false; throw new Error('disk'); }
+              entries.set(file, Buffer.from(bytes));
+              order.push(file);
+            }, async close() {}, async abort() {} };
+          }
+        };
+      }
+    };
+  }
+  return { root: directory(''), entries, order };
+}
+test('仅更新授权安装目录，先备份最后替换 manifest，写入失败时回滚', async () => {
+  const data = new Map([['manifest.json', manifest('1.1.0')], ['hud.css', Buffer.from('new')], ['new.js', Buffer.from('added')]]);
+  const { root, entries, order } = mock(false);
+  await assert.rejects(folder.verify(root, '2.0.0'), /目录/);
+  const backup = await folder.install(root, data, '1.0.0');
+  assert.equal(order.at(-1), 'manifest.json');
+  assert.equal(entries.get(backup + '/hud.css').toString(), 'old');
+  assert.equal(entries.get('keep').toString(), 'user');
+  const bad = mock(true);
+  await assert.rejects(folder.install(bad.root, data, '1.0.0'), /已撤销/);
+  assert.equal(bad.entries.get('hud.css').toString(), 'old');
+  assert.equal(bad.entries.has('new.js'), false);
+  entries.set('publish.cmd', Buffer.from(''));
+  await assert.rejects(folder.verify(root, '1.1.0'), /源码/);
+});

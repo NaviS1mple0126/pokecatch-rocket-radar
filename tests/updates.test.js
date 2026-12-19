@@ -1,0 +1,111 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const vm = require('node:vm');
+const { spawnSync } = require('node:child_process');
+const policy = require('../update-policy.js'), core = require('../updater/core.cjs');
+const { pack } = require('../scripts/package.cjs');
+const project = path.resolve(__dirname, '..');
+function release(version = '1.3.4') {
+  const base = policy.RELEASES + '/download/v' + version + '/rocket-radar-' + version + '.zip';
+  return { tag_name: 'v' + version, html_url: policy.RELEASES + '/tag/v' + version, draft: false, prerelease: false,
+    assets: [{ name: 'rocket-radar-' + version + '.zip', size: 100, browser_download_url: base, digest: 'sha256:' + 'a'.repeat(64) }], body: '更新说明' };
+}
+function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-test-')); }
+
+test('版本比较按数字，预发布、未知仓库、缺失ZIP和回退不会自动安装', () => {
+  assert.equal(policy.compare('1.10.0', '1.9.9'), 1);
+  assert.equal(policy.release(release(), '1.3.3').available, true);
+  assert.equal(policy.release(release('1.3.2'), '1.3.3').available, false);
+  for (const value of ['1.3', '1.3.4-beta', '01.3.4', '65536.1.1', '../evil']) assert.throws(() => policy.parts(value));
+  for (const r of [{ ...release(), prerelease: true }, { ...release(), draft: true }, { ...release(), html_url: 'https://evil.example' },
+    { ...release(), assets: [] }, { ...release(), assets: [{ ...release().assets[0], browser_download_url: 'https://evil.example/a.zip' }] }]) assert.throws(() => policy.release(r, '1.3.3'));
+});
+
+test('后端检查合并并发并缓存，404说明尚未发布，不读取游戏信息', async () => {
+  const handlers = {}, writes = [], requests = []; let value;
+  const ctx = { URL, AbortSignal, Date, console, fetch: async (url, options) => {
+    requests.push({ url, options }); return { status: 404, ok: false };
+  }, chrome: { runtime: { id: 'this-extension', getManifest: () => ({ version: '1.3.3' }),
+    onInstalled: { addListener: fn => { handlers.install = fn; } }, onStartup: { addListener() {} },
+    onMessage: { addListener: fn => { handlers.message = fn; } } },
+  storage: { local: { get: async () => ({ 'pcg.updates.v1': value }), set: async record => { writes.push(record); value = record['pcg.updates.v1']; } } },
+  alarms: { create: async () => {}, onAlarm: { addListener: fn => { handlers.alarm = fn; } } } } };
+  vm.createContext(ctx);
+  ctx.importScripts = file => vm.runInContext(fs.readFileSync(path.join(project, file), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), ctx);
+  const send = () => new Promise(resolve => handlers.message({ type: 'pcg-update-check' }, { id: 'this-extension' }, resolve));
+  const result = await Promise.all([send(), send()]);
+  assert.equal(result[0].status, 'unpublished'); assert.equal(requests.length, 1); assert.equal(writes.length, 1);
+  await send(); assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, policy.API); assert.equal(requests[0].options.credentials, 'omit');
+  assert.equal(handlers.message({ type: 'pcg-update-check' }, { id: 'other' }, () => assert.fail()), undefined);
+});
+
+test('未知下载主机、超大响应和未知重定向在更新前失败', async () => {
+  await assert.rejects(core.download('https://evil.example/x', 100), /未知/);
+  await assert.rejects(core.download(policy.API, 5, async () => new Response('too-large-response')), /大小限制/);
+  await assert.rejects(core.download(policy.API, 100, async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } })), /未知/);
+});
+
+test('路径穿越、Windows设备名、重复路径与符号链接不能进入更新目标', () => {
+  const root = temp();
+  for (const name of ['../x.js', '/a.js', 'C:/a.js', 'sandbox/../../x.js', 'icons/NUL.png', 'sandbox/file. ', 'updater\\x.cjs', '.agentdocs/a.md']) {
+    assert.throws(() => core.localFile(root, name), /路径|更新该文件/);
+  }
+  const target = temp(); fs.symlinkSync(target, path.join(root, 'sandbox'), 'junction');
+  assert.throws(() => core.localFile(root, 'sandbox/offline.html'), /链接/);
+});
+
+test('本地发布包根目录含manifest与完整运行清单，不包含代理文档和测试', { timeout: 30000 }, () => {
+  const result = pack(project, temp()), stage = temp();
+  core.extract(result.zip, stage);
+  const files = core.validate(stage, result.version);
+  assert.ok(files.includes('manifest.json')); assert.ok(files.includes('update-background.js')); assert.ok(files.includes('updater/update.cjs'));
+  assert.ok(!files.some(f => /agentdocs|^tests\//.test(f)));
+  assert.equal(fs.readFileSync(result.checksum, 'utf8').split(' ')[0], core.sha256(fs.readFileSync(result.zip)));
+});
+
+test('系统ZIP解压阻止路径穿越和重复文件，不写出临时目录', () => {
+  for (const names of [['../escape.js'], ['manifest.json', 'MANIFEST.JSON']]) {
+    const dir = temp(), zip = path.join(dir, 'malicious.zip'), stage = path.join(dir, 'stage'); fs.mkdirSync(stage);
+    const code = '$ErrorActionPreference="Stop";Add-Type -AssemblyName System.IO.Compression;Add-Type -AssemblyName System.IO.Compression.FileSystem;' +
+      '$z=[IO.Compression.ZipFile]::Open($env:PCG_TEST_ARCHIVE,[IO.Compression.ZipArchiveMode]::Create);try{foreach($n in ($env:PCG_TEST_NAMES|ConvertFrom-Json)){$z.CreateEntry($n)|Out-Null}}finally{$z.Dispose()}';
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
+      env: { ...process.env, PCG_TEST_ARCHIVE: zip, PCG_TEST_NAMES: JSON.stringify(names) }, windowsHide: true, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.throws(() => core.extract(zip, stage), /解压校验失败/);
+    assert.equal(fs.existsSync(path.join(dir, 'escape.js')), false);
+  }
+});
+
+function stageFixture() {
+  const stage = temp();
+  const files = {
+    'manifest.json': JSON.stringify({ name: '火箭队 · 闪光雷达', manifest_version: 3, version: '1.3.4', content_scripts: [] }),
+    'update-policy.js': 'new policy', 'update.cmd': 'new cmd', 'updater/core.cjs': 'new core', 'updater/update.cjs': 'new updater'
+  };
+  for (const [name, text] of Object.entries(files)) { const dest = path.join(stage, name); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, text); }
+  fs.writeFileSync(path.join(stage, 'runtime-files.json'), JSON.stringify({ version: '1.3.4', files: Object.entries(files).map(([name, text]) => ({ path: name, sha256: core.sha256(Buffer.from(text)) })) }));
+  const parent = temp(), root = path.join(parent, 'fixed-folder'); fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ name: '火箭队 · 闪光雷达', manifest_version: 3, version: '1.3.3' }));
+  fs.writeFileSync(path.join(root, 'update-policy.js'), 'old policy'); fs.writeFileSync(path.join(root, 'my-notes.txt'), 'keep');
+  return { stage, root };
+}
+
+test('校验成功才原地替换，额外文件保留、原文件备份；中途失败恢复原版', () => {
+  const good = stageFixture(), result = core.apply(good.stage, good.root, '1.3.4');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(good.root, 'manifest.json'))).version, '1.3.4');
+  assert.equal(fs.readFileSync(path.join(good.root, 'my-notes.txt'), 'utf8'), 'keep');
+  assert.equal(fs.readFileSync(path.join(result.backup, 'update-policy.js'), 'utf8'), 'old policy');
+  const failed = stageFixture();
+  assert.throws(() => core.apply(failed.stage, failed.root, '1.3.4', { beforeCopy: f => { if (f === 'manifest.json') throw new Error('模拟写入失败'); } }), /已恢复/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(failed.root, 'manifest.json'))).version, '1.3.3');
+  assert.equal(fs.readFileSync(path.join(failed.root, 'update-policy.js'), 'utf8'), 'old policy');
+  assert.equal(fs.existsSync(path.join(failed.root, 'updater/update.cjs')), false);
+  const corrupt = stageFixture(); fs.appendFileSync(path.join(corrupt.stage, 'update-policy.js'), 'tampered');
+  assert.throws(() => core.apply(corrupt.stage, corrupt.root, '1.3.4'), /校验失败/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(corrupt.root, 'manifest.json'))).version, '1.3.3');
+});

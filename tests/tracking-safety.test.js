@@ -1,0 +1,111 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+
+test('合法入图窗口保留空洞，相同物种优先较早的安全路线', () => {
+  const ctx = load();
+  const rows = ctx.PCG_ROUTING.build(save({ adv: { chapter: 0, unlocked: 0 } }), 90, 100, {
+    nodes: () => Array.from({ length: 7 }, (_, j) => ({ j })),
+    predict: n => ({ candidates: [{ id: [2, 3, 5, 6].includes(n.j) ? 25 : 1, probability: 1 }] })
+  });
+  const row = rows.find(r => r.id === 25);
+  assert.deepEqual(Array.from(row.entries), [94, 95, 97, 98]);
+  assert.equal(row.entryK, 94);
+  assert.equal(row.safe, true);
+  assert.equal(ctx.PCG_ROUTING.trackState({ ...row, K: 100, contextKey: 'a' }, 96, 'a'), 'pending');
+  assert.equal(ctx.PCG_ROUTING.trackState({ ...row, K: 100, contextKey: 'a' }, 97, 'a'), 'ready');
+});
+
+test('野怪出现不等于捕获结算，未知战斗与奖励保持等待', () => {
+  const ctx = load(), round = ctx.PCG_TRACKING_CONTROLLER.round, track = { K: 100 };
+  for (const adv of [{ battle: { wk: 100 } }, { battle: {} }, { event: {} }, { reward: {} }]) {
+    assert.equal(round(track, freeze(save({ wildN: 101, adv })), 101), 'settling');
+  }
+  assert.equal(round(track, save({ adv: { battle: { wk: 101 } } }), 102), 'ended');
+  assert.equal(round(track, save({ adv: {} }), 101), 'ended');
+  assert.equal(round(track, save({ adv: { capture: { on: true, target: 'new', shiny: true } } }), 101), 'ended');
+});
+
+function harness() {
+  let current = freeze(save()), enabled = true, locked = false, resolvePrepare;
+  const clicks = [], doc = { hidden: false, querySelector: () => null };
+  const ctx = load({ document: doc });
+  let track = { id: 25, K: 110, chId: 0, j: 10, entryK: 100, entries: [100, 101], probability: 1, safe: true,
+    scope: ctx.PCG_BERRIES.scope(current), lastBase: 100, tier: 0 };
+  ctx.PCG_SAVE.read = () => current;
+  ctx.PCG_MAP_ACTIONS.prepare = () => new Promise(resolve => { resolvePrepare = resolve; });
+  ctx.PCG_MAP_ACTIONS.commit = (p, valid, confirm) => {
+    if (!valid(current)) return { clicked: false };
+    clicks.push(p.chId);
+    current = freeze({ ...current, adv: { chapter: 0, unlocked: 101, node: 0 }, wildN: 101 });
+    const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
+  };
+  ctx.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
+  ctx.PCG_TRACKING.landing = (t, s, base) => t.entries.includes(base) ? { j: t.K - base, entryK: base } : null;
+  const runner = ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => enabled,
+    busy: () => locked, lock: value => { locked = value; } });
+  return { ctx, runner, doc, clicks, track, set: s => { current = freeze(s); }, get: () => current,
+    stop: () => { enabled = false; runner.cancel(); }, replace: () => { track = { ...track }; runner.cancel(); },
+    ready: async () => { resolvePrepare({ chId: 0 }); await new Promise(resolve => setImmediate(resolve)); } };
+}
+
+test('导航期间推进到同物种另一合法落点，点击后只校准插件计划', async () => {
+  const h = harness(); h.runner.pulse();
+  h.set({ ...h.get(), wildN: 101 }); await h.ready(); h.runner.pulse();
+  assert.deepEqual(h.clicks, [0]);
+  assert.equal(h.track.restarted, true); assert.equal(h.track.j, 9);
+  assert.equal(h.get().wildN, 101);
+});
+
+test('导航迟到、停止、换目标、后台、账号及外部章节变化都取消旧回调', async () => {
+  for (const action of [h => h.set({ ...h.get(), wildN: 102 }), h => h.stop(), h => h.replace(),
+    h => { h.doc.hidden = true; }, h => h.set({ ...h.get(), trainer: { id: 99, since: 1 } }),
+    h => h.set({ ...h.get(), adv: { chapter: 1, unlocked: 101 } })]) {
+    const h = harness(); h.runner.pulse(); action(h); await h.ready(); h.runner.pulse();
+    assert.deepEqual(h.clicks, []);
+  }
+});
+
+test('当前战斗未结束时不提交，点击后落点不符不反复补点', async () => {
+  const h = harness(); h.runner.pulse(); await h.ready();
+  h.set({ ...h.get(), adv: { ...h.get().adv, battle: { wk: 99 } } }); h.runner.pulse();
+  assert.deepEqual(h.clicks, []);
+  h.set({ ...h.get(), adv: { ...h.get().adv, battle: null } });
+  h.ctx.PCG_MAP_ACTIONS.commit = () => { h.clicks.push(0); return { clicked: true, ok: false }; };
+  h.runner.pulse(); h.runner.pulse();
+  assert.deepEqual(h.clicks, [0]); assert.match(h.track.failure, /落点未通过/);
+});
+
+test('同步提交读取原按钮实际回收后的序号，弹窗和遮挡时不点击', () => {
+  let snapshot = freeze(save({ wildN: 100, adv: { chapter: 0, unlocked: 3, node: 8 } })), modal = false;
+  const clicks = [], button = { click() { clicks.push(0); snapshot = freeze({ ...snapshot, wildN: 99, adv: { ...snapshot.adv, node: 0 } }); } };
+  const doc = { hidden: false, querySelector: selector => {
+    if (selector === '#modal-root.open') return modal ? {} : null;
+    if (selector === '#screen-map.active') return {};
+    if (selector === '.mp-row[data-ch="0"]') return { classList: { contains: c => c === 'sel' } };
+    if (selector === '#screen-map .mp-restart[data-restart="0"]') return button;
+    return null;
+  } };
+  const ctx = load({ document: doc }); ctx.PCG_SAVE.read = () => snapshot;
+  const result = ctx.PCG_MAP_ACTIONS.commit({ chId: 0 }, s => s.wildN === 100, s => ({ entryK: s.wildN, j: 110 - s.wildN }));
+  assert.equal(result.ok, true); assert.equal(result.plan.entryK, 99); assert.equal(result.plan.j, 11);
+  modal = true; assert.equal(ctx.PCG_MAP_ACTIONS.commit({ chId: 0 }, () => true, () => true).clicked, false);
+  modal = false; button.getBoundingClientRect = () => ({ left: 0, top: 0, width: 40, height: 20 });
+  doc.elementFromPoint = () => ({}); button.contains = () => false;
+  assert.equal(ctx.PCG_MAP_ACTIONS.commit({ chId: 0 }, () => true, () => true).clicked, false);
+  assert.deepEqual(clicks, [0]);
+});
+
+test('临界期延后经验果，闪率果优先，退出临界期后再续非关键果', async () => {
+  const ctx = load(), catalog = ctx.PCG_BERRIES.catalog;
+  const xp = Object.keys(catalog).find(k => catalog[k].family === 'xp' && catalog[k].automatic);
+  const shiny = Object.keys(catalog).find(k => catalog[k].family === 'shiny' && catalog[k].automatic);
+  const snapshot = freeze(save({ items: { [xp]: 2, [shiny]: 2 } }));
+  let critical = true; const used = [];
+  const auto = ctx.PCG_BERRY_AUTO.create({ read: () => snapshot, clock: () => 1000,
+    allowKey: key => !critical || catalog[key].family !== 'xp', use: async key => { used.push(key); return { ok: true }; } });
+  await auto.sync(snapshot); auto.select(xp, true); auto.select(shiny, true);
+  await auto.tick(); assert.deepEqual(used, [shiny]);
+  assert.equal(auto.shouldHold(snapshot), false);
+  critical = false; await auto.tick(); assert.deepEqual(used, [shiny, xp]);
+});

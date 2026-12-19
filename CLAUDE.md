@@ -13,11 +13,13 @@ node scripts\check.cjs
 - 新增或修改功能后运行 Node.js 内置测试：
 
 ```cmd
-node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\offline.test.js tests\berry-renewal.test.js
+node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\offline.test.js tests\berry-renewal.test.js tests\updates.test.js tests\publish.test.js tests\folder.test.js
 ```
 
 - 修改 `manifest.json` 后需在 Chrome 扩展管理页重新加载插件，并在游戏页刷新后做一次手工冒烟验证。
 - Windows 下传入明确测试路径，不依赖 shell 展开通配符。
+- 发布前用 `node scripts/publish.cjs --dry-run` 演练，自动化测试仅向本地临时仓库推送。新增文件同步维护 `scripts/package.cjs` 和 `scripts/prepare-upload.cjs` 白名单。发布与更新模块修改前必读 `.agentdocs/frontend/updates.md`。运行 `node --experimental-websocket scripts\browser-smoke.cjs --updates` 检查真实后台与合成GitHub响应，更新器测试仅操作临时安装目录，不在本机注册任务或覆盖真实安装。
+- `node scripts\package.cjs` 生成仅含运行文件的ZIP与SHA-256校验；`node scripts\prepare-upload.cjs` 生成不含代理文档的版本化上传目录。Windows更新器及ZIP调用系统.NET，GitHub工作流使用windows-latest。所有下载限制固定仓库，完整性校验必须通过后才能替换，失败要恢复备份；不能自动关闭用户浏览器。
 - 交换规则变更运行 `node --experimental-websocket scripts\browser-smoke.cjs --trades`，只用本地合成挂单核对到期退回、发布日占位、视口与只读边界。
 - 自动续吃变更另运行 `node --experimental-websocket scripts\browser-smoke.cjs --berries`，用独立临时浏览器及本地模拟原按钮验证隐藏弹窗、真弹窗关闭后补续、后台续吃和防重复消费；不访问真实账号、不消耗真实库存。
 - 涉及独立预测窗、沙盒或 manifest 时，执行 `node --experimental-websocket scripts\browser-smoke.cjs`，使用独立临时浏览器配置与合成存档核对关原标签后继续运行、完整模拟以及真实存档键不变；不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器，不引入第三方测试框架。`--fast-start` 仅缩短临时副本稳定等待用于调试，正式验收不用此选项。

@@ -1,0 +1,44 @@
+name: Build and publish release
+on:
+  push:
+    branches: [main]
+    paths: ['manifest.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: rocket-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate code
+        run: node scripts/check.cjs
+      - name: Run tests
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          & node --test @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package runtime files
+        run: node scripts/package.cjs
+      - name: Publish immutable version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $releaseVersion = (Get-Content -LiteralPath manifest.json -Raw -Encoding utf8 | ConvertFrom-Json).version
+          $releaseTag = "v$releaseVersion"
+          gh release view $releaseTag *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'This version is already published. Increase manifest.version first.' }
+          $latest = gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($latest -and [version]$latest.TrimStart('v') -ge [version]$releaseVersion) { throw 'Increase manifest.version first.' }
+          gh release create $releaseTag "dist/rocket-radar-$releaseVersion.zip" "dist/rocket-radar-$releaseVersion.zip.sha256" "dist/rocket-radar-$releaseVersion.json" --target $env:GITHUB_SHA --title "火箭队 · 闪光雷达 $releaseVersion" --notes-file RELEASE_NOTES.md --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

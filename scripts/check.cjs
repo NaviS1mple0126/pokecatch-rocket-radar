@@ -1,0 +1,38 @@
+// 使用 Node 内置能力检查语法、文本格式和生产脚本只读边界，不引入工具依赖。
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const assert = require('node:assert/strict');
+const root = path.join(__dirname, '..');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), manifest.background.service_worker, 'update-policy.js', 'folder-update.js', 'installer.js', 'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'sandbox/offline-compat.js'])];
+const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
+for (const file of files) {
+  const bytes = fs.readFileSync(path.join(root, file));
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  assert.ok(text.split('\n').length <= 1000, file + ' 超过 1000 行');
+  const syntax = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8', windowsHide: true });
+  assert.equal(syntax.status, 0, file + '\n' + syntax.stderr);
+  if (production.includes(file)) {
+    assert.ok(!/\b(?:localStorage|sessionStorage)\s*(?:\.\s*(?:setItem|removeItem|clear)\s*\(|\[[^\]]+\]\s*=)/.test(text), file + ' 包含存储写入');
+    assert.ok(!/\b(?:unsafeWindow|wrappedJSObject)\b|\bGame\s*\.\s*(?:S|save|setChapter)\b/.test(text), file + ' 越过只读边界');
+  }
+}
+const formatted = ['actual-odds.js', 'tracking.js', 'hud-shell.js', 'content.js', 'encounters.js', 'routing.js', 'map-actions.js', 'form-display.js', 'hud-ui.js', 'hud.css', 'trades.js', 'trade-ui.js', 'trade.css', 'berries.js', 'berry-actions.js', 'berry-auto.js', 'berry-ui.js', 'berry.css', ...testFiles.filter(f => /encounters|integration|hud|trades|berries/.test(f)), 'tests/helpers.cjs', 'scripts/check.cjs'];
+formatted.push('tracking-controller.js', 'tracking-runner.js', 'offline-state.js', 'offline-launcher.js', 'offline-observer.js',
+  'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'offline.html', 'offline.css', 'sandbox/offline.html',
+  'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles);
+formatted.push('sandbox/offline-compat.js', 'folder-update.js', 'installer.js', 'installer.css', 'installer.html',
+  'scripts/publish.cjs', 'scripts/prepare-upload.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
+require('../update-policy.js').parts(manifest.version);
+const notes = fs.readFileSync(path.join(root, 'RELEASE_NOTES.md'), 'utf8');
+assert.equal(notes.split(/\r?\n/)[0], manifest.name + ' ' + manifest.version, '更新日志首行应为插件名称和新版本号');
+assert.ok(/^- \S/m.test(notes) && notes.length <= 12000, '请填写本版更新内容，最多12000字');
+formatted.push('update-policy.js', 'update-background.js', 'update-ui.js', 'scripts/package.cjs', 'updater/core.cjs', 'updater/update.cjs');
+for (const file of formatted) {
+  const text = fs.readFileSync(path.join(root, file), 'utf8');
+  assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');
+  assert.ok(text.endsWith('\n'), file + ' 缺少文件末尾换行');
+}
+console.log('语法、UTF-8、格式、文件长度与只读边界检查通过（' + files.length + ' 个脚本）。');

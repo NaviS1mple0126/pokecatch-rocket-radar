@@ -1,0 +1,71 @@
+// 使用系统ZIP实现生成仅含运行文件的发布包，不包含存档、代理文档或测试夹具。
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const hash = data => crypto.createHash('sha256').update(data).digest('hex');
+// 固定清单同时用于打包和上传，避免带入本地临时脚本。
+function files() {
+  return [
+    'README.md', 'RELEASE_NOTES.md', 'actual-odds.js',
+    'berries.js', 'berry-actions.js', 'berry-auto.js',
+    'berry-ui.js', 'berry.css', 'catch-data.js',
+    'content.js', 'data.js', 'encounter-data.js',
+    'encounters.js', 'folder-update.js', 'form-display.js',
+    'habitats.js', 'hud-shell.js', 'hud-ui.js',
+    'hud.css', 'icons/rocket-128.png', 'icons/rocket-16.png',
+    'icons/rocket-32.png', 'icons/rocket-48.png', 'install-auto-update.cmd',
+    'installer.css', 'installer.html', 'installer.js',
+    'manifest.json', 'map-actions.js', 'offline-engine.js',
+    'offline-estimates.js', 'offline-launcher.js', 'offline-observer.js',
+    'offline-state.js', 'offline-ui.js', 'offline.css',
+    'offline.html', 'prevoLevel.js', 'road-shiny.js',
+    'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
+    'sandbox/offline.html', 'save-store.js', 'tracking-controller.js',
+    'tracking-runner.js', 'tracking.js', 'trade-data.js',
+    'trade-ui.js', 'trade.css', 'trades.js',
+    'update-background.js', 'update-policy.js', 'update-ui.js',
+    'update.cmd', 'updater/core.cjs', 'updater/update.cjs'
+  ];
+}
+function pack(root = path.resolve(__dirname, '..'), output = path.join(root, 'dist')) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  require(path.join(root, 'update-policy.js')).parts(manifest.version);
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-release-'));
+  fs.mkdirSync(output, { recursive: true });
+  const name = 'rocket-radar-' + manifest.version + '.zip', zip = path.resolve(output, name);
+  if (fs.existsSync(zip)) throw new Error('发布包已存在，请先确认版本或选择新的输出目录：' + zip);
+  try {
+    const entries = files(root).map(file => {
+      const from = path.join(root, file), to = path.join(stage, file);
+      if (!fs.lstatSync(from).isFile() || fs.realpathSync(from) !== from) throw new Error('运行文件异常：' + file);
+      fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to);
+      return { path: file, sha256: hash(fs.readFileSync(from)) };
+    });
+    fs.writeFileSync(path.join(stage, 'runtime-files.json'), JSON.stringify({ version: manifest.version, files: entries }, null, 2) + '\n', 'utf8');
+    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::Open($env:PCG_RELEASE_ZIP,[IO.Compression.ZipArchiveMode]::Create); try {' +
+      'foreach($f in [IO.Directory]::EnumerateFiles($env:PCG_RELEASE_STAGE,"*",[IO.SearchOption]::AllDirectories)){' +
+      '$n=$f.Substring($env:PCG_RELEASE_STAGE.Length+1).Replace([char]92,[char]47); [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,$f,$n) | Out-Null }} finally {$z.Dispose()}'],
+    { env: { ...process.env, PCG_RELEASE_STAGE: stage, PCG_RELEASE_ZIP: zip }, encoding: 'utf8', windowsHide: true });
+    if (result.status !== 0) throw new Error(result.stderr || 'ZIP打包失败');
+    fs.writeFileSync(zip + '.sha256', hash(fs.readFileSync(zip)) + '  ' + name + '\n', 'utf8');
+    // 供浏览器目录授权升级使用，直接验证 GitHub 提供的资源摘要，无需第三方解压库。
+    const bundle = zip.replace(/\.zip$/, '.json');
+    const data = [...entries.map(e => e.path), 'runtime-files.json'].map(file =>
+      [file, fs.readFileSync(path.join(stage, file)).toString('base64')]);
+    fs.writeFileSync(bundle, JSON.stringify(data), { flag: 'wx' });
+    return { version: manifest.version, zip, bundle, checksum: zip + '.sha256', count: entries.length };
+  } finally {
+    // 删除前确认只处理刚创建的临时目录，不对安装目录做递归删除。
+    const resolved = path.resolve(stage), temp = path.resolve(os.tmpdir()) + path.sep;
+    if (!resolved.startsWith(temp) || !path.basename(resolved).startsWith('rocket-release-')) throw new Error('临时路径校验失败');
+    fs.rmSync(resolved, { recursive: true, force: true });
+  }
+}
+if (require.main === module) {
+  try { console.log(JSON.stringify(pack(), null, 2)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+module.exports = { files, pack, hash };

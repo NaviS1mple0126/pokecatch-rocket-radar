@@ -1,0 +1,288 @@
+// 仅使用独立浏览器配置与合成存档；不连接真实账号，不安装测试框架。
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function main() {
+  if (typeof WebSocket !== 'function') throw new Error('请使用 node --experimental-websocket scripts/browser-smoke.cjs');
+  const berriesOnly = process.argv.includes('--berries');
+  const tradesOnly = process.argv.includes('--trades');
+  const updatesOnly = process.argv.includes('--updates');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
+  fs.cpSync(root, extension, { recursive: true, filter: source => !['.agentdocs', 'tests', '.git', 'dist'].includes(path.basename(source)) });
+  const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
+  const boot = berriesOnly || tradesOnly || updatesOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
+  for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
+    if (!resources.has(new URL(m[0]).pathname)) resources.set(new URL(m[0]).pathname,
+      await (await fetch(m[0], { credentials: 'omit', redirect: 'error' })).text());
+  }
+  const fixture = JSON.stringify({ trainer: { id: 42, since: 1700000000, name: '测试' }, lastTick: Date.now() - 60000, wildN: 100,
+    money: 100, items: {}, dex: {}, seen: {}, buffs: {}, stats: { battles: 100 },
+    mons: [{ uid: 'test0001', id: 6, level: 100, xp: 0, shiny: false, reg: 'kanto',
+      iv: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, hp: 999 }], team: ['test0001'], road: ['test0001'],
+    adv: { chapter: 0, unlocked: 0, node: 0, nodes: [], gifts: { starter: true }, badges: [], speed: 1, paused: false,
+      capture: { on: true, target: 'new', shiny: true }, loops: [], runs: 0, kept: {}, layout: 6 } });
+  const dayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(JSON.parse(fixture).lastTick).map(p => [p.type, p.value]));
+  const dayFixture = JSON.stringify({ v: 1, day: `${dayParts.year}-${dayParts.month}-${dayParts.day}`, raids: {} });
+  const berryFixture = { ...JSON.parse(fixture), items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: Date.now() + 3600000 } } };
+  const berryPage = '<!doctype html><html><body><h1>树果合成库存验证</h1>' +
+    '<section id="screen-adventure" class="active"><div id="bag-panel"><button class="bag-cell berry" data-k="starf-berry" id="native-berry">模拟原树果按钮</button></div></section>' +
+    '<div id="native-modal" class="modal" hidden style="position:fixed;inset:0;z-index:2147483647;background:#0008">模拟游戏弹窗</div>' +
+    '<script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(JSON.stringify(berryFixture)) + ');window.__berryClicks=0;' +
+    'document.getElementById("native-berry").onclick=()=>{const s=JSON.parse(localStorage.getItem("gachamon-save-v1"));' +
+    'if(s.items["starf-berry"]<=0||s.buffs.shiny.until>Date.now())return;s.items["starf-berry"]--;' +
+    's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
+  const tradeSave = { ...JSON.parse(fixture), worldReset1912: 1, money: 2000000, team: [],
+    mons: [{ uid: 'spare', id: 10, level: 50, shiny: true }], dex: { 13: { n: 1 } }, worldOuts: [
+      { id: 'world-return', world: true, no: true, day: dayFixture && JSON.parse(dayFixture).day,
+        mon: { uid: 'posted', id: 10, shiny: true }, want: 13, ready: Date.now() - 1000, expires: Date.now() + 3600000 },
+      { id: 'world-previous', world: true, day: '2020-01-01', mon: { uid: 'old', id: 10, shiny: true }, want: 13,
+        ready: Date.now() + 600000, expires: Date.now() + 10800000 } ] };
+  const tradeRaw = JSON.stringify(tradeSave);
+  const server = http.createServer((req, res) => {
+    requests.push(req.url);
+    res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
+    if (berriesOnly && req.url === '/') { res.end(berryPage); return; }
+    if (tradesOnly && req.url === '/') { res.end('<!doctype html><html><body><h1>交换合成快照</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(tradeRaw) + ')</script></body></html>'); return; }
+    if (req.url === '/') res.end('<!doctype html><html><body><h1>合成存档验证</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ');localStorage.setItem("pokecatch.dayfile",' + JSON.stringify(dayFixture) + ')</script></body></html>');
+    else if (req.url === '/boot.js') res.end(boot.replaceAll(publicOrigin, origin));
+    else if (resources.has(req.url)) res.end(resources.get(req.url));
+    else { res.statusCode = 404; res.end(''); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const manifestPath = path.join(extension, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  for (const entry of manifest.content_scripts) entry.matches.push(origin + '/*');
+  manifest.host_permissions.push(origin + '/*'); manifest.web_accessible_resources[0].matches.push(origin + '/*');
+  if (!updatesOnly) manifest.background = { service_worker: 'smoke-background.js' };
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest), 'utf8');
+  fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
+  if (updatesOnly) {
+    const workerPath = path.join(extension, 'update-background.js');
+    const fakeRelease = { body: '<img src=x> 新版本日志', tag_name: 'v9.0.0', html_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0',
+      assets: [{ name: 'rocket-radar-9.0.0.zip', size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/rocket-radar-9.0.0.zip' }] };
+    fs.writeFileSync(workerPath, 'const nativeFetch=globalThis.fetch;globalThis.fetch=async url=>url.startsWith("chrome-extension:")?nativeFetch(url):new Response(' + JSON.stringify(JSON.stringify(fakeRelease)) + ',{status:200});\n' + fs.readFileSync(workerPath, 'utf8'), 'utf8');
+  }
+  const statePath = path.join(extension, 'offline-state.js');
+  fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('const ORIGINS = [', 'const ORIGINS = [' + JSON.stringify(origin) + ', '), 'utf8');
+  if (process.argv.includes('--fast-start')) fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('>= 15000', '>= 100'), 'utf8');
+  const enginePath = path.join(extension, 'offline-engine.js');
+  fs.writeFileSync(enginePath, fs.readFileSync(enginePath, 'utf8').replace('https:\\/\\/', 'https?:\\/\\/'), 'utf8');
+  const runtimePath = path.join(extension, 'sandbox/offline-runtime.js');
+  fs.writeFileSync(runtimePath, fs.readFileSync(runtimePath, 'utf8').replace("send('pcg-sim-result',", "send('pcg-smoke-diagnostic', { diagnostic: { steps: simulation.sum.steps, adv: JSON.stringify(game.S.adv).slice(0, 3000), team: game.teamMons().slice(0, 1), keys: Object.keys(game).filter(k => /stat|hp|mon|make/i.test(k)) } }); send('pcg-sim-result',"), 'utf8');
+  const executable = process.env.PCG_BROWSER_EXE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+  const browser = spawn(executable, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    '--disable-popup-blocking', '--remote-debugging-port=0', '--user-data-dir=' + path.join(temp, 'profile'),
+    '--load-extension=' + extension, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  let socket;
+  try {
+    const portFile = path.join(temp, 'profile', 'DevToolsActivePort');
+    for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await delay(100);
+    assert.ok(fs.existsSync(portFile), '浏览器调试端口未启动');
+    const [port, endpoint] = fs.readFileSync(portFile, 'utf8').trim().split(/\r?\n/);
+    socket = new WebSocket('ws://127.0.0.1:' + port + endpoint);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    let serial = 0;
+    const pending = new Map(), errors = [];
+    socket.onmessage = event => {
+      const message = JSON.parse(event.data), task = pending.get(message.id);
+      if (task) { pending.delete(message.id); message.error ? task.reject(new Error(message.error.message)) : task.resolve(message.result); }
+      if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+      if (message.method === 'Log.entryAdded') errors.push(message.params.entry.source + ':' + message.params.entry.text);
+    };
+    const call = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+      const id = ++serial; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+    const attach = async targetId => (await call('Target.attachToTarget', { targetId, flatten: true })).sessionId;
+    const evaluate = async (session, expression) => {
+      const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, session);
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+      return r.result.value;
+    };
+    const source = (await call('Target.createTarget', { url: origin + '/' })).targetId, sourceSession = await attach(source);
+    await call('Runtime.enable', {}, sourceSession); await delay(1500);
+    if (updatesOnly) {
+      let worker;
+      for (let i = 0; i < 100; i++) {
+        worker = (await call('Target.getTargets')).targetInfos.find(t => t.url.endsWith('/update-background.js'));
+        if (worker) break; await delay(100);
+      }
+      assert.ok(worker, '更新后台未装载');
+      const session = await attach(worker.targetId);
+      const installer = await call('Target.createTarget', { url: new URL('installer.html', worker.url).href });
+      const installerSession = await attach(installer.targetId);
+      await delay(600);
+      assert.equal(await evaluate(installerSession, 'document.getElementById("heading").textContent.includes("9.0.0")'), true);
+      const trial = await evaluate(installerSession, `(async () => {
+        const dir = await navigator.storage.getDirectory();
+        const handle = await dir.getFileHandle('manifest.json', { create: true });
+        const writer = await handle.createWritable();
+        const manifest = chrome.runtime.getManifest();
+        await writer.write(JSON.stringify(manifest));
+        await writer.close();
+        const bytes = data => new TextEncoder().encode(data);
+        const data = new Map([['manifest.json', bytes(JSON.stringify({ ...manifest, version: '9.0.0' }))],
+          ['icons/rocket-16.png', bytes('sample')]]);
+        const backup = await PCG_FOLDER.install(dir, data, manifest.version);
+        const original = await dir.getDirectoryHandle(backup);
+        await PCG_FOLDER.verify(original, manifest.version);
+        await PCG_FOLDER.verify(dir, '9.0.0');
+        return true;
+      })()`);
+      assert.equal(trial, true);
+      await call('Target.closeTarget', { targetId: installer.targetId });
+      await evaluate(session, 'chrome.storage.local.remove("pcg.updates.v1")');
+      await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.querySelector(".pc-update").open=true;document.getElementById("pc-update-check").click();true');
+      await delay(400);
+      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open && document.querySelector("#pc-release-text").textContent.length > 0 && document.querySelector("#pc-release-go").hidden'), true);
+      const reopen = 'document.querySelector("#pc-release").close();document.querySelector("#pc-close").click();document.querySelector("#pc-launcher").click();true';
+      await evaluate(sourceSession, reopen); await delay(400);
+      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open && !document.querySelector("#pc-release img") && document.querySelector("#pc-release-text").textContent.includes("<img")'), true);
+      await evaluate(sourceSession, reopen); await delay(400);
+      assert.equal(await evaluate(sourceSession, 'document.querySelector("#pc-release").open'), false);
+      let status = '';
+      for (let i = 0; i < 100; i++) { status = await evaluate(sourceSession, 'document.getElementById("pc-update-status").textContent'); if (status.includes('9.0.0')) break; await delay(100); }
+      assert.match(status, /发现新版 9.0.0/);
+      assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-update-download").href'), 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0');
+      assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+      await call('Browser.close'); console.log('更新后台、界面新版提醒、固定发布页与游戏数据只读浏览器验证通过。'); return;
+    }
+    if (tradesOnly) {
+      await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-trade").click();true');
+      let html = await evaluate(sourceSession, 'document.getElementById("pc-trade-content").innerHTML');
+      assert.match(html, /预计到期退回，不计次/); assert.match(html, /预计可匹配，尚未成交/);
+      assert.match(html, /今日挂单占位 1/); assert.match(html, /不占今天额度/);
+      assert.doesNotMatch(html, /已判定拒绝|成功、拒绝都计次|实际结算日期为准/);
+      for (const [width, height] of [[1280, 800], [390, 700], [600, 450]]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
+        assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-trade-content").scrollWidth<=document.getElementById("pc-trade-content").clientWidth+1'), true);
+        assert.equal(await evaluate(sourceSession, 'getComputedStyle(document.querySelector(".pc-trade-pair strong")).fontSize'), '17px');
+      }
+      const png = await call('Page.captureScreenshot', { format: 'png' }, sourceSession);
+      fs.writeFileSync(path.join(temp, 'trades-short.png'), Buffer.from(png.data, 'base64'));
+      assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), tradeRaw);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+      await call('Browser.close'); console.log('交换状态、跨日额度、三种视口与存档只读浏览器验证通过。'); return;
+    }
+    if (berriesOnly) {
+      const until = async expression => {
+        for (let i = 0; i < 100; i++) { if (await evaluate(sourceSession, expression)) return; await delay(100); }
+        throw new Error('树果浏览器验证超时：' + expression);
+      };
+      for (const scene of ['hidden-modal', 'transparent-modal', 'visible-modal', 'background']) {
+        if (scene !== 'hidden-modal') { await call('Page.navigate', { url: origin + '/' }, sourceSession); await delay(500); }
+        await call('Target.activateTarget', { targetId: source });
+        await until('!!document.querySelector("input[data-berry=starf-berry]:not(:disabled)")');
+        await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-berry").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
+        assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
+        if (scene === 'transparent-modal') await evaluate(sourceSession, 'const m=document.getElementById("native-modal");m.hidden=false;m.style.opacity="0";m.style.pointerEvents="none";true');
+        if (scene === 'visible-modal') await evaluate(sourceSession, 'document.getElementById("native-modal").hidden=false;true');
+        let other;
+        if (scene === 'background') {
+          other = (await call('Target.createTarget', { url: 'about:blank' })).targetId;
+          await call('Target.activateTarget', { targetId: other }); await until('document.hidden');
+        }
+        await evaluate(sourceSession, 'const s=JSON.parse(localStorage.getItem("gachamon-save-v1"));s.buffs.shiny.until=Date.now()-1;localStorage.setItem("gachamon-save-v1",JSON.stringify(s));true');
+        if (scene === 'visible-modal') {
+          await delay(1500); assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
+          assert.match(await evaluate(sourceSession, 'document.getElementById("pc-berry-message").textContent'), /弹窗/);
+          await evaluate(sourceSession, 'document.getElementById("native-modal").hidden=true;true');
+        }
+        await until('__berryClicks===1'); await delay(1100);
+        const after = await evaluate(sourceSession, 'JSON.parse(localStorage.getItem("gachamon-save-v1"))');
+        assert.equal(after.items['starf-berry'], 1); assert.ok(after.buffs.shiny.until > Date.now());
+        assert.equal(await evaluate(sourceSession, '__berryClicks'), 1);
+        if (other) { await call('Target.closeTarget', { targetId: other }); await call('Target.activateTarget', { targetId: source }); }
+        console.log('BERRY', scene, '只经模拟原按钮使用1颗');
+      }
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+      await call('Browser.close'); console.log('树果续吃浏览器验证通过；未使用真实账号或库存。'); return;
+    }
+    assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
+    await evaluate(sourceSession, 'window.open("about:blank","pcg_offline_rocket_smoke","width=520,height=760");true');
+    let uiTarget, popupTarget;
+    for (let i = 0; i < 100; i++) {
+      const targets = (await call('Target.getTargets')).targetInfos;
+      uiTarget = targets.find(t => /chrome-extension:.*\/offline.html$/.test(t.url));
+      popupTarget = targets.find(t => t.type === 'page' && t.openerId === source && t.url === 'about:blank');
+      if (uiTarget) break;
+      await delay(100);
+    }
+    if (!uiTarget) { console.log('TARGETS', (await call('Target.getTargets')).targetInfos.map(t => ({ type: t.type, url: t.url }))); throw new Error('独立观察窗或扩展界面未装载'); }
+    const ui = await attach(uiTarget.targetId); await call('Runtime.enable', {}, ui); await call('Log.enable', {}, ui);
+    await evaluate(ui, 'window.__probe=[];addEventListener("message",e=>__probe.push({type:e.data?.type,origin:e.origin,detail:e.data?.detail,diagnostic:e.data?.diagnostic,result:e.data?.result}));true');
+    let status = '';
+    for (let i = 0; i < 120; i++) {
+      status = await evaluate(ui, 'document.getElementById("status")?.textContent');
+      if (/规则已准备/.test(status)) break;
+      if (/失败|已变化|拒绝/.test(status)) throw new Error(status);
+      await delay(100);
+    }
+    console.log('PREPARED', status); assert.match(status, /规则已准备/);
+    assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
+    if (popupTarget) await call('Target.activateTarget', { targetId: popupTarget.targetId });
+    await call('Target.closeTarget', { targetId: source });
+    for (let i = 0; i < 1800; i++) {
+      status = await evaluate(ui, 'document.getElementById("status")?.textContent');
+      if (/完成|已停止|超时/.test(status)) break;
+      if (i % 100 === 0) console.log('PROGRESS', status);
+      await delay(100);
+    }
+    console.log('RESULT', status, await evaluate(ui, 'document.getElementById("meta").textContent'));
+    if (!/估算完成/.test(status)) console.log('DIAGNOSTIC', await evaluate(ui, '__probe.find(p=>p.type==="pcg-smoke-diagnostic")?.diagnostic'));
+    if (!/估算完成/.test(status)) {
+      console.log('PROBE', await evaluate(ui, '__probe.slice(-5)'));
+      console.log('HOST', await evaluate(ui, 'document.getElementById("sandbox-host").innerHTML'));
+      const tree = await call('Page.getFrameTree', {}, ui); console.log('TREE', JSON.stringify(tree));
+      for (const child of tree.frameTree.childFrames || []) {
+        const world = await call('Page.createIsolatedWorld', { frameId: child.frame.id, worldName: 'smoke-read' }, ui);
+        console.log('LOCALFRAME', await call('Runtime.evaluate', { contextId: world.executionContextId,
+          expression: '[location.href,document.readyState,document.body.innerHTML.slice(0,200),performance.getEntriesByType("resource").map(e=>e.name)]', returnByValue: true }, ui));
+      }
+      const targets = (await call('Target.getTargets')).targetInfos;
+      console.log('CHILDREN', targets.map(t => ({ id: t.targetId, type: t.type, url: t.url })));
+      for (const target of targets.filter(t => /sandbox\/offline.html/.test(t.url))) {
+        const session = await attach(target.targetId); await call('Log.enable', {}, session); await call('Runtime.enable', {}, session);
+        console.log('SANDBOX', await evaluate(session, '[location.href,document.readyState,typeof chrome,document.body.innerHTML.slice(0,200),performance.getEntriesByType("resource").map(e=>e.name)]'));
+      }
+    }
+    if (popupTarget) { const popup = await attach(popupTarget.targetId); assert.equal(await evaluate(popup, 'localStorage.getItem("gachamon-save-v1")'), fixture); }
+    console.log('ERRORS', errors.slice(0, 8)); console.log('REQUESTS', requests.filter(r => r !== '/favicon.ico'));
+    assert.match(status, /估算完成/);
+    assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), /· [1-9]\d*～[1-9]\d* 场战斗/);
+    const first = await evaluate(ui, '__probe.findLast(p=>p.type==="pcg-sim-result")?.result');
+    assert.ok(first.steps > 0 && first.battles > 0);
+    const beforeRetry = await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").length');
+    await evaluate(ui, 'document.getElementById("fast").checked=false;document.getElementById("retry").click();true');
+    for (let i = 0; i < 1800; i++) {
+      if (await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").length') >= beforeRetry + 2) break;
+      await delay(100);
+    }
+    const second = await evaluate(ui, '__probe.findLast(p=>p.type==="pcg-sim-result")?.result');
+    assert.ok(second.done);
+    const allSamples = await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").map(p=>p.result)');
+    assert.equal(allSamples.length, beforeRetry + 2);
+    assert.ok(allSamples.every(s => s.steps > 0 && s.battles > 0 && s.elapsed > 0 && s.elapsed <= s.duration));
+    console.log('SAMPLES', allSamples.map(s => ({ steps: s.steps, battles: s.battles, captures: s.captures })));
+    if (popupTarget) {
+      const popup = await attach(popupTarget.targetId);
+      for (const [width, height] of [[520, 760], [360, 640], [520, 400]]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, popup);
+        assert.equal(await evaluate(ui, 'document.documentElement.scrollWidth<=innerWidth'), true, '独立窗横向溢出');
+      }
+      const png = await call('Page.captureScreenshot', { format: 'png' }, popup);
+      fs.writeFileSync(path.join(temp, 'offline-short.png'), Buffer.from(png.data, 'base64'));
+      assert.equal(await evaluate(popup, 'localStorage.getItem("gachamon-save-v1")'), fixture);
+    }
+    assert.deepEqual(requests.filter(r => r !== '/' && r !== '/boot.js' && r !== '/favicon.ico' && !resources.has(r)), [], '模拟器发出了额外请求');
+    await call('Browser.close');
+    console.log('独立窗关原标签后存活、真实键不变与沙盒模拟冒烟通过。');
+  } finally { socket?.close(); browser.kill(); server.close(); console.log('隔离测试目录：' + temp); }
+}
+main().catch(error => { console.error(error.stack); process.exitCode = 1; });

@@ -1,0 +1,166 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, save, freeze, root } = require('./helpers.cjs');
+function offline(extra = {}) {
+  const ctx = load({ URL, ...extra });
+  for (const file of ['offline-state.js', 'sandbox/offline-compat.js', 'offline-engine.js', 'offline-estimates.js']) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), ctx);
+  return ctx;
+}
+
+test('关闭游戏且本地完整快照稳定15秒才可预测，任何字段变化失效', () => {
+  const ctx = offline(), state = ctx.PCG_OFFLINE_STATE.create(), now = 1800000000000;
+  const raw = JSON.stringify(save({ lastTick: now - 60000 }));
+  assert.equal(state.observe(raw, true, now).ready, false);
+  assert.equal(state.observe(raw, false, now + 14999).ready, false);
+  const ready = state.observe(raw, false, now + 15000);
+  assert.equal(ready.ready, true);
+  const next = state.observe(raw.replace('"wildN":100', '"wildN":101'), false, now + 16000);
+  assert.equal(next.ready, false); assert.equal(state.valid(ready.generation), false);
+  state.stop(); assert.equal(state.observe(next.raw, false, now + 60000).ready, false);
+  state.resume(); assert.equal(state.observe(next.raw, false, now + 60001).ready, true);
+});
+
+test('副本剔除令牌且输入冻结不变，未知/未来锚点不能执行', () => {
+  const ctx = offline(), snapshot = freeze(save({ lastTick: 1000, cloud: { token: 'secret' }, nested: { access_token: 'x', hp: 4 },
+    items: { 'raid-token': 3, token: 2 }, stats: { session: 4 } }));
+  const before = JSON.stringify(snapshot), result = ctx.PCG_OFFLINE_STATE.sanitize(snapshot);
+  assert.equal(result.cloud, undefined); assert.equal(result.nested.access_token, undefined); assert.equal(result.nested.hp, 4);
+  assert.equal(result.items['raid-token'], 3); assert.equal(result.items.token, 2); assert.equal(result.stats.session, 4);
+  assert.equal(JSON.stringify(snapshot), before);
+  const state = ctx.PCG_OFFLINE_STATE.create();
+  assert.equal(state.observe('{}', false, 1000).ready, false);
+  assert.equal(state.observe(JSON.stringify({ lastTick: 9999999 }), false, 1000).save, null);
+});
+
+const sourceStub = '(function(){function ro(u){const seed=g.awayDice(u);g.setAway();g.setClock();g.setDice();const captures=[];return seed}' +
+  'a.Game={get S(){return s}};const x={captures:[],OFFLINE_MAX_MS:1000,get progress(){return 1},run(){}};' +
+  'a.Adventure={ensure:e,offline:ro}}(),a.App={refresh:r,get current(){return x}},at()}()})();';
+
+test('自动发现不同构建号，只匿名下载限定静态资源；接口变化才停止', async () => {
+  const ctx = offline(), calls = [];
+  const boot = 'window.BUILD="x";const n={vendor:["https://pokecatch-online.app/bundle/vendor-supabase.123abc.js"],js:"https://pokecatch-online.app/bundle/app.2c1dc664ea.js"},d=`<div id="app"></div>`;';
+  const fetcher = async (url, options) => { calls.push({ url, options }); return { ok: true, text: async () => url.endsWith('boot.js') ? boot : sourceStub }; };
+  const result = await ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', fetcher);
+  assert.equal(result.version, 'app.2c1dc664ea.js'); assert.equal(calls.length, 3);
+  assert.ok(calls.every(c => c.options.credentials === 'omit' && c.options.redirect === 'error'));
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://evil.example', fetcher), /来源/);
+  const changed = await ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async url => ({ ok: true,
+    text: async () => url.endsWith('boot.js') ? boot.replace('2c1dc664ea', '9876543210').replace(',d=`', ',renamed=`') : sourceStub }));
+  assert.equal(changed.version, 'app.9876543210.js'); assert.equal(changed.compatibility.protocol, 1);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async url => ({ ok: true,
+    text: async () => url.endsWith('boot.js') ? boot : sourceStub.replace('offline:ro', 'offlineV2:ro') })), /离线接口结构不兼容/);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async () => ({ ok: true,
+    text: async () => boot.replace('vendor-supabase.123abc.js', '../../private.js') })), /资源清单/);
+});
+
+test('沙盒入口缺少隔离就立即失败，不能执行传入的游戏代码', async () => {
+  const handlers = [], messages = []; let evaluated = false;
+  const ctx = { Date, location: { protocol: 'https:' }, setTimeout, clearTimeout,
+    addEventListener: (type, fn) => handlers.push(fn), parent: { document: {}, postMessage: m => messages.push(m) },
+    eval: () => { evaluated = true; } };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'sandbox/offline-compat.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'sandbox/offline-runtime.js'), 'utf8'), ctx);
+  handlers[0]({ source: ctx.parent, data: { type: 'pcg-sim-start', token: 'job', anchor: 1000, duration: 28800000,
+    bundle: { version: 'app.2c1dc664ea.js', compatibility: { protocol: 1 }, scripts: ['bad', sourceStub] }, save: {} } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(evaluated, false);
+  assert.match(messages.find(m => m.type === 'pcg-sim-error').message, /沙盒/);
+});
+
+test('自动结构核对允许入口改名，只移除在线启动调用，缺少关键接口即停止', () => {
+  const api = offline().PCG_OFFLINE_COMPAT;
+  const changed = sourceStub.replace('function ro(', 'function newOffline(').replace('offline:ro', 'offline:newOffline').replace(',at()', ',bootGame()');
+  assert.equal(api.inspect(changed).offline, 'newOffline');
+  assert.equal(api.inspect(changed).bootstrap, 'bootGame');
+  const isolated = api.sourceWithoutStartup(changed);
+  assert.ok(isolated.includes('offline:newOffline')); assert.ok(!isolated.includes(',bootGame()'));
+  for (const broken of [sourceStub.replace('.setDice(', '.other('), sourceStub.replace('offline:ro', 'online:ro'),
+    sourceStub.replace('.App={refresh:', '.Other={refresh:'), sourceStub + 'extra()']) {
+    assert.throws(() => api.inspect(broken), /不兼容/);
+  }
+});
+
+function probeHarness() {
+  const listeners = new Map(), timers = new Map(); let sent, removed = false, nextTimer = 0;
+  const frame = { contentWindow: { postMessage: message => { sent = message; } }, setAttribute() {},
+    addEventListener: (name, fn) => listeners.set('frame-' + name, fn), remove() { removed = true; } };
+  const document = { createElement: () => frame, body: { appendChild: () => listeners.get('frame-load')() } };
+  const ctx = offline({ document, crypto: { randomUUID: () => 'probe-unique' },
+    addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name),
+    setTimeout: fn => { const id = ++nextTimer; timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id) });
+  const bundle = { version: 'app.123abc.js' };
+  const receive = (changes = {}) => listeners.get('message')?.({ source: frame.contentWindow, origin: 'null',
+    data: { type: 'pcg-sim-probe-ok', token: sent.token, version: bundle.version }, ...changes });
+  return { ctx, bundle, receive, frame, timers, sent: () => sent, removed: () => removed };
+}
+
+test('合成沙盒自检严格校验来源、任务和版本，返回后销毁且不传真实存档', async () => {
+  const h = probeHarness(), job = h.ctx.PCG_OFFLINE_ENGINE.probe(h.bundle);
+  assert.equal(h.sent().type, 'pcg-sim-probe'); assert.equal(h.sent().save, undefined);
+  h.receive({ source: {} }); h.receive({ origin: 'https://evil.example' });
+  h.receive({ data: { type: 'pcg-sim-probe-ok', token: 'old', version: h.bundle.version } });
+  assert.equal(h.removed(), false);
+  h.receive(); const result = await job;
+  assert.equal(result.checked, true); assert.equal(h.removed(), true); assert.equal(h.timers.size, 0);
+});
+
+test('自检失败、超时、版本不符与取消均销毁沙盒，不回退到真实游戏', async () => {
+  for (const cause of ['error', 'timeout', 'version', 'abort']) {
+    const h = probeHarness(), controller = new AbortController(), job = h.ctx.PCG_OFFLINE_ENGINE.probe(h.bundle, { signal: controller.signal });
+    const rejected = assert.rejects(job, /不兼容|超时|不匹配|取消/);
+    if (cause === 'abort') controller.abort();
+    if (cause === 'timeout') Array.from(h.timers.values())[0]();
+    if (cause === 'version') h.receive({ data: { type: 'pcg-sim-probe-ok', token: h.sent().token, version: 'app.bad.js' } });
+    if (cause === 'error') h.receive({ data: { type: 'pcg-sim-error', token: h.sent().token, message: '接口不兼容' } });
+    await rejected; assert.equal(h.removed(), true); assert.equal(h.timers.size, 0);
+  }
+});
+
+test('扩展只增加三个游戏源静态读取权限，沙盒不能联网、同源或导航', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.permissions, ['storage', 'alarms']);
+  assert.equal(manifest.host_permissions.length, 4);
+  assert.ok(manifest.host_permissions.includes('https://api.github.com/*'));
+  assert.match(manifest.content_security_policy.sandbox, /connect-src 'none'/);
+  assert.ok(!/allow-same-origin|allow-forms|allow-top-navigation|https:/.test(manifest.content_security_policy.sandbox));
+  assert.equal(manifest.content_scripts[1].match_origin_as_fallback, true);
+  assert.ok(fs.readFileSync(path.join(root, 'offline-ui.js'), 'utf8').includes("setAttribute('sandbox', 'allow-scripts')"));
+});
+
+test('每日规则必须匹配存档日期，跨日只读失效且保留3分钟日界余量', () => {
+  const ctx = offline(), rules = ctx.PCG_OFFLINE_STATE, anchor = Date.parse('2026-12-19T21:00:00Z');
+  const day = JSON.stringify({ v: 1, day: rules.dayKey(anchor), raids: {} });
+  assert.equal(rules.context('', anchor, anchor).ready, false);
+  const context = rules.context(day, anchor, anchor);
+  assert.equal(context.ready, true); assert.equal(context.duration, 117 * 60000);
+  assert.equal(rules.context(day, anchor, context.validUntil).ready, false);
+  assert.equal(rules.context(JSON.stringify({ v: 1, day: '2026-12-18' }), anchor, anchor).ready, false);
+  const state = rules.create(), raw = JSON.stringify(save({ lastTick: anchor }));
+  const before = state.observe(raw, false, anchor, day);
+  state.observe(raw, false, anchor + 1000, day + ' ');
+  assert.equal(state.valid(before.generation), false);
+});
+
+test('巴黎夏令时日界分别支持23小时和25小时，不假设固定24小时', () => {
+  const rules = offline().PCG_OFFLINE_STATE;
+  for (const [start, hours] of [['2026-03-28T23:00:00Z', 23], ['2026-10-24T22:00:00Z', 25]]) {
+    const anchor = Date.parse(start), result = rules.context(JSON.stringify({ v: 1, day: rules.dayKey(anchor) }), anchor, anchor);
+    assert.equal(result.validUntil - anchor, hours * 3600000);
+  }
+});
+
+test('独立副本差异汇总为观测区间，缺失事件不伪造成100%捕获率', () => {
+  const ctx = offline(), first = freeze({ duration: 10000, elapsed: 10000, done: true, steps: 10, battles: 3, captures: 2,
+    events: [{ id: 150, legend: true, shiny: false, from: 1000, to: 2000 }, { id: 25, legend: false, shiny: true, from: 3000, to: 4000 }] });
+  const second = freeze({ duration: 10000, elapsed: 9000, done: false, steps: 9, battles: 2, captures: 1,
+    events: [{ id: 150, legend: true, shiny: false, from: 2000, to: 5000 }] });
+  const before = JSON.stringify([first, second]), result = ctx.PCG_OFFLINE_ESTIMATES.merge([first, second]);
+  assert.equal(result.samples, 2); assert.equal(result.uncertain, true); assert.equal(result.done, false);
+  const god = result.events.find(e => e.id === 150), shiny = result.events.find(e => e.id === 25);
+  assert.equal(god.hits, 2); assert.equal(god.from, 1000); assert.equal(god.to, 5000); assert.equal(shiny.hits, 1);
+  assert.equal(result.captures.min, 1); assert.equal(result.captures.max, 2); assert.equal(JSON.stringify([first, second]), before);
+});

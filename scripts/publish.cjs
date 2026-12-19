@@ -1,0 +1,64 @@
+// 从作者目录生成干净快照。以远端 main 为父提交，保留未受管理的远端文件。
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { names, prepare } = require('./prepare-upload.cjs');
+const policy = require('../update-policy.js');
+const root = path.resolve(__dirname, '..');
+const remote = 'https://github.com/' + policy.REPO + '.git';
+const initial = 'fca19a9516e7e6038573cfffc4ad52a8821d4e20';
+
+function git(cwd, ...args) {
+  return execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
+    cwd, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'], windowsHide: true
+  }).trim();
+}
+function upload(dir, url, expected, dryRun) {
+  const { version, name } = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  git(dir, 'init', '-q');
+  git(dir, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+  git(dir, 'fetch', '-q', '--no-tags', '--depth=1', url, 'refs/heads/main');
+  const parent = git(dir, 'rev-parse', 'FETCH_HEAD');
+  const previous = JSON.parse(git(dir, 'show', parent + ':manifest.json'));
+  if (previous.name !== name || policy.compare(version, previous.version) <= 0) throw new Error('请核对仓库并将 manifest.json 的版本号提高到 ' + previous.version + ' 以上');
+  if (parent !== expected) throw new Error('远端有其他提交，请先核对并合并。当前 main 为 ' + parent);
+  git(dir, 'update-ref', 'refs/heads/main', parent);
+  git(dir, 'read-tree', parent);
+  git(dir, 'add', '--', ...names);
+  const changes = git(dir, 'diff', '--cached', '--name-only').split('\n');
+  if (!changes.includes('manifest.json') || changes.some(n => !names.includes(n))) throw new Error('上传清单异常');
+  console.log('即将上传 ' + changes.length + ' 个变更文件，版本 ' + version);
+  git(dir, '-c', 'user.name=NaviS1mple0126', '-c', 'user.email=NaviS1mple0126@users.noreply.github.com',
+    'commit', '-q', '-m', '发布火箭队闪光雷达 v' + version);
+  const commit = git(dir, 'rev-parse', 'HEAD');
+  if (!dryRun) git(dir, 'push', url, 'HEAD:refs/heads/main');
+  return commit;
+}
+
+function publish(dryRun) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-publish-'));
+  const marker = path.join(root, '.rocket-main');
+  try {
+    const dir = prepare(path.join(tmp, 'source'));
+    const run = args => execFileSync(process.execPath, args, { cwd: dir, stdio: 'inherit' });
+    run(['scripts/check.cjs']);
+    run(['--test', ...names.filter(n => n.endsWith('.test.js'))]);
+    const expected = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : initial;
+    const commit = upload(dir, remote, expected, dryRun);
+    if (dryRun) return console.log('演练通过，未推送。');
+    fs.writeFileSync(marker, commit + '\n', 'utf8');
+    console.log('源码已上传。发布结果请查看 https://github.com/' + policy.REPO + '/actions');
+  } finally {
+    if (path.dirname(tmp) === path.resolve(os.tmpdir()) && path.basename(tmp).startsWith('rocket-publish-')) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+}
+if (require.main === module) {
+  try {
+    if (process.argv.slice(2).some(arg => arg !== '--dry-run')) throw new Error('参数仅支持 --dry-run');
+    publish(process.argv.includes('--dry-run'));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+module.exports = { git, upload };

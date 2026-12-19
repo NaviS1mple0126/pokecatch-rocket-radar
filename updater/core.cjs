@@ -1,0 +1,111 @@
+// 更新器只处理插件自身运行文件；原始游戏数据始终位于浏览器，不能由此读写。
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const policy = require('../update-policy.js');
+const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+function localFile(root, name) {
+  if (typeof name !== 'string' || !name || name.includes('\\') || name.includes(':') || name.startsWith('/') || name.length > 200) throw new Error('压缩路径不合法');
+  const segments = name.split('/');
+  if (segments.some(s => !s || s === '.' || s === '..' || /[. ]$|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) throw new Error('压缩路径不合法');
+  if (!/^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|(?:icons|sandbox|updater)\/[a-zA-Z0-9_./-]+)$/.test(name)) throw new Error('不允许更新该文件：' + name);
+  const absolute = path.resolve(root, name), prefix = path.resolve(root) + path.sep;
+  if (!absolute.startsWith(prefix)) throw new Error('文件超出更新目录');
+  let current = path.resolve(root);
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('更新路径不允许链接');
+  }
+  return absolute;
+}
+function validate(stage, version) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(stage, 'manifest.json'), 'utf8'));
+  if (manifest.name !== '火箭队 · 闪光雷达' || manifest.manifest_version !== 3 || manifest.version !== version) throw new Error('安装包版本或身份不匹配');
+  const index = JSON.parse(fs.readFileSync(path.join(stage, 'runtime-files.json'), 'utf8'));
+  if (index.version !== version || !Array.isArray(index.files) || index.files.length > 500) throw new Error('运行文件清单异常');
+  const names = new Set(); let total = 0;
+  for (const file of index.files) {
+    const lower = String(file.path).toLowerCase();
+    if (names.has(lower) || !/^[a-f0-9]{64}$/.test(file.sha256 || '')) throw new Error('运行文件重复或校验异常');
+    names.add(lower);
+    const bytes = fs.readFileSync(localFile(stage, file.path)); total += bytes.length;
+    if (total > 80 * 1024 * 1024 || sha256(bytes) !== file.sha256) throw new Error('运行文件校验失败：' + file.path);
+  }
+  const required = ['manifest.json', manifest.background?.service_worker, 'update-policy.js', 'update.cmd', 'updater/update.cjs', 'updater/core.cjs',
+    ...Object.values(manifest.icons || {}), ...(manifest.content_scripts || []).flatMap(s => [...s.js, ...(s.css || [])]),
+    ...(manifest.sandbox?.pages || []), ...(manifest.web_accessible_resources || []).flatMap(r => r.resources)].filter(Boolean);
+  for (const file of required) if (!names.has(file.toLowerCase())) throw new Error('发布包缺少运行资源：' + file);
+  return [...index.files.map(f => f.path), 'runtime-files.json'];
+}
+function apply(stage, root, version, options = {}) {
+  if (fs.realpathSync(root) !== path.resolve(root)) throw new Error('安装目录不能是链接或非规范路径');
+  const files = validate(stage, version);
+  const original = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  if (original.name !== '火箭队 · 闪光雷达' || policy.compare(version, original.version) <= 0) throw new Error('目标不是火箭队安装目录或不需要升级');
+  for (const file of files) localFile(root, file);
+  const backupRoot = path.join(path.dirname(root), '.rocket-radar-backups');
+  if (fs.existsSync(backupRoot) && fs.lstatSync(backupRoot).isSymbolicLink()) throw new Error('备份目录不能是链接');
+  fs.mkdirSync(backupRoot, { recursive: true });
+  const backup = fs.mkdtempSync(path.join(backupRoot, original.version + '-'));
+  const changed = [];
+  try {
+    // 先完整备份，再替换；清单外的用户文件不删除。
+    for (const file of files) {
+      const target = localFile(root, file), present = fs.existsSync(target);
+      if (present) {
+        const dest = localFile(backup, file); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(target, dest);
+      }
+      changed.push({ file, present });
+    }
+    const order = files.filter(f => f !== 'manifest.json').concat('manifest.json');
+    for (const file of order) {
+      const target = localFile(root, file); fs.mkdirSync(path.dirname(target), { recursive: true });
+      options.beforeCopy?.(file); fs.copyFileSync(localFile(stage, file), target);
+    }
+    validate(root, version);
+    return { backup, version };
+  } catch (error) {
+    for (const { file, present } of changed) {
+      const target = localFile(root, file), previous = localFile(backup, file);
+      if (present && fs.existsSync(previous)) fs.copyFileSync(previous, target);
+      else if (!present && fs.existsSync(target)) fs.unlinkSync(target);
+    }
+    throw new Error('更新失败，已恢复原文件；备份：' + backup + '。原因：' + error.message);
+  }
+}
+function extract(zip, stage) {
+  // 调用系统.NET ZIP库。路径通过环境变量传递，不拼接进PowerShell代码。
+  const code = '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:PCG_UPDATE_ZIP); try {' +
+    '$total=0L; $seen=New-Object "System.Collections.Generic.HashSet[string]" ([StringComparer]::OrdinalIgnoreCase); ' +
+    'if($z.Entries.Count -gt 500){throw "Too many entries"}; ' +
+    'foreach($e in $z.Entries){$n=$e.FullName; if($n.Contains([string][char]92) -or $n.StartsWith("/") -or $n.Contains(":") -or ($n.Split("/") -contains "..") -or ((($e.ExternalAttributes -shr 16) -band 61440) -eq 40960)){throw "Unsafe ZIP path"}; ' +
+    'if($n.EndsWith("/")){continue}; if(!$seen.Add($n)){throw "Duplicate ZIP path"}; $total+=$e.Length; if($total -gt 83886080 -or $e.Length -gt 41943040){throw "ZIP too large"}; ' +
+    '$p=[IO.Path]::GetFullPath([IO.Path]::Combine($env:PCG_UPDATE_STAGE,$n)); if(!$p.StartsWith($env:PCG_UPDATE_STAGE+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw "Path escaped"}; ' +
+    '[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p)) | Out-Null; [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$p,$false) }} finally {$z.Dispose()}';
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
+    env: { ...process.env, PCG_UPDATE_ZIP: path.resolve(zip), PCG_UPDATE_STAGE: path.resolve(stage) }, windowsHide: true, encoding: 'utf8', timeout: 60000
+  });
+  if (result.status !== 0) throw new Error('解压校验失败：' + (result.stderr || 'ZIP格式错误').slice(0, 300));
+}
+async function download(url, limit, fetcher = fetch) {
+  let current = url;
+  for (let redirects = 0; redirects <= 5; redirects++) {
+    const u = new URL(current);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port ||
+      !['github.com', 'api.github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(u.hostname)) throw new Error('拒绝未知更新下载主机');
+    const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { Accept: 'application/vnd.github+json' } });
+    if ([301, 302, 303, 307, 308].includes(response.status)) { current = new URL(response.headers.get('location'), current).href; continue; }
+    if (!response.ok) throw new Error('下载失败：HTTP ' + response.status);
+    const reader = response.body.getReader(), chunks = []; let bytes = 0;
+    while (true) {
+      const part = await reader.read(); if (part.done) break;
+      bytes += part.value.length;
+      if (bytes > limit) { await reader.cancel(); throw new Error('更新资源超过大小限制'); }
+      chunks.push(Buffer.from(part.value));
+    }
+    return Buffer.concat(chunks);
+  }
+  throw new Error('更新资源重定向次数过多');
+}
+module.exports = { sha256, localFile, validate, apply, extract, download };

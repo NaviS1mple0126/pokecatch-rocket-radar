@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>扩展更新 · 火箭队闪光雷达</title>
+  <link rel="stylesheet" href="installer.css">
+  <script defer src="update-policy.js"></script>
+  <script defer src="folder-update.js"></script>
+  <script defer src="installer.js"></script>
+</head>
+<body>
+  <main>
+    <header><img src="icons/rocket-128.png" alt="" width="56"><div>火箭队 · 闪光雷达<h1 id="heading">正在检查更新</h1></div></header>
+    <section><h2>本次更新</h2><div id="notes"></div></section>
+    <section>
+      <h2>选择安装位置</h2>
+      <p>请选择浏览器加载的插件文件夹，里面应有 manifest.json。更新前请结束离线预测，保留此页并关闭游戏标签。</p>
+      <button id="choose" disabled>选择插件文件夹</button> <span id="location">未选择</span>
+    </section>
+    <footer>
+      <p id="status" role="status">正在读取正式发布信息…</p>
+      <button id="apply" disabled>授权并更新</button>
+      <button id="reload" hidden>重新加载扩展</button>
+      <a id="fallback" target="_blank" rel="noopener noreferrer">手动下载 ZIP</a>
+    </footer>
+  </main>
+</body>
+</html>

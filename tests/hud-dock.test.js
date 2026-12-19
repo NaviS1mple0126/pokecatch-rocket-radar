@@ -1,0 +1,185 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+const plain = value => JSON.parse(JSON.stringify(value));
+const now = new Date(2026, 11, 19, 12).getTime();
+
+test('实际捕获概率仅随已生效捕获果变化，库存、已选续吃和异色收录不提供虚构加成', () => {
+  const c = load(), rules = c.PCG_ACTUAL_ODDS;
+  const s = freeze(save({ items: { 'golden-razz-berry': 99 }, dex: { 25: { shiny: true } } }));
+  let odds = rules.create(s, now).at(0);
+  assert.equal(odds.captureMult, 1);
+  assert.equal(c.PCG_ROAD_SHINY.captureChance(255, odds.captureMult), 0.6);
+  for (const [key, mult, chance] of [['razz-berry', 1.25, 0.75], ['golden-razz-berry', 1.5, 0.9]]) {
+    const active = { ...s, buffs: { capture: { key, until: now + 1 } } };
+    odds = rules.create(active, now).at(0);
+    assert.equal(odds.captureMult, mult);
+    assert.ok(Math.abs(c.PCG_ROAD_SHINY.captureChance(255, odds.captureMult) - chance) < 1e-12);
+    assert.equal(rules.create(active, now + 1).at(0).captureMult, 1);
+  }
+});
+test('传说和幻兽使用上游3/255基础捕获率，形态继承且真实捕获果照常相乘', () => {
+  const c = load();
+  for (const mult of [1, 1.25, 1.5]) {
+    const key = mult === 1.25 ? 'razz-berry' : 'golden-razz-berry';
+    const buffs = mult === 1 ? {} : { capture: { key, until: now + 1000 } };
+    const odds = c.PCG_ACTUAL_ODDS.create(save({ buffs }), now);
+    for (const id of [144, 150, 151, 251]) {
+      assert.ok(Math.abs(odds.captureChance(id, c.PC_DATA[id].r) - 3 / 255 * mult) < 1e-12);
+    }
+    const form = c.PC_ENCOUNTER_DATA.forms.find(f => c.PC_CATCH.leg.includes(f.base));
+    assert.ok(form);
+    assert.ok(Math.abs(odds.captureChance(form.id, 45) - 3 / 255 * mult) < 1e-12);
+    assert.ok(Math.abs(odds.captureChance(25, 190) - 190 * 0.6 / 255 * mult) < 1e-12);
+  }
+});
+
+test('闪率仅使用实际星桃果和对应地区集齐状态，无加成路线不能混入双加成候选', () => {
+  const c = load(), rules = c.PCG_ACTUAL_ODDS;
+  const dex = Object.fromEntries(Array.from({ length: 151 }, (_, i) => [i + 1, {}]));
+  const s = freeze(save({ dex, buffs: { shiny: { key: 'starf-berry', until: now + 1000 } } }));
+  const kanto = c.PC_ENCOUNTER_DATA.chapters.findIndex(ch => ch.region === 'kanto');
+  const johto = c.PC_ENCOUNTER_DATA.chapters.findIndex(ch => ch.region === 'johto');
+  const odds = rules.create(s, now);
+  assert.equal(odds.at(kanto).denominator, 512);
+  assert.equal(odds.at(johto).denominator, 1024);
+  assert.equal(odds.eligible(johto, 2), false);
+  assert.equal(odds.eligible(kanto, 2), true);
+  assert.equal(rules.create(s, now + 1000).at(johto).denominator, 2048);
+  assert.equal(odds.at(kanto).captureMult, 1);
+  const hits = { merged: [{ gap: 10, tier: 2 }, { gap: 20, tier: 1 }, { gap: 30, tier: 0 }] };
+  assert.equal(rules.create(save(), now).next(hits).gap, 30);
+  assert.equal(rules.create(save({ buffs: s.buffs }), now).next(hits).gap, 20);
+  assert.equal(odds.next(hits).gap, 10);
+});
+
+test('跨地区背包不生效的树果不计入概率，未知生效数据保守处理', () => {
+  const c = load(), s = save({ link: { from: 'kanto', to: 'johto', side: 'to' },
+    buffs: { capture: { key: 'golden-razz-berry', until: now + 1000, side: 'from' },
+      shiny: { key: 'starf-berry', until: now + 1000, side: 'from' } } });
+  const odds = c.PCG_ACTUAL_ODDS.create(s, now).at(0);
+  assert.equal(odds.captureMult, 1); assert.equal(odds.shinyMult, 1);
+});
+
+function tracking() {
+  const c = load(), s = freeze(save({ adv: { chapter: 0, unlocked: 101 } }));
+  const t = { id: 25, chId: 0, j: 2, K: 200, entryK: 198, lastBase: 100,
+    tier: 0, contextKey: 'old', scope: c.PCG_BERRIES.scope(s), restarted: false };
+  let id = 25, checks = 0;
+  const engine = { cacheKey: () => 'new', nodes: () => [{}, {}, {}],
+    predict: () => { checks++; return { candidates: [{ id, probability: 0.5 }] }; } };
+  const odds = { eligible: () => true };
+  return { c, s, t, engine, odds, evaluate: (track = t, snapshot = s, base = 101) => c.PCG_TRACKING.evaluate(track, snapshot, base, engine, odds),
+    change: next => { id = next; }, checks: () => checks };
+}
+
+test('无关缓存变化重查单一路线，保留精灵、章节与入图序号', () => {
+  const h = tracking(), before = JSON.stringify(h.t);
+  const result = h.evaluate();
+  assert.equal(result.state, 'pending');
+  assert.equal(result.contextKey, 'new');
+  assert.equal(h.checks(), 1);
+  assert.equal(JSON.stringify(h.t), before);
+  assert.equal(h.evaluate(h.t, { ...h.s, dex: { 7: { n: 1 } }, money: 99999 }).state, 'pending');
+});
+
+test('真实物种或闪率条件变化暂停并说明原因，原目标不清空、不换成其他精灵', () => {
+  const h = tracking();
+  h.change(10);
+  let result = h.evaluate();
+  assert.equal(result.state, 'paused'); assert.match(result.reason, /遭遇条件已变化/);
+  assert.equal(h.t.id, 25);
+  result = h.c.PCG_TRACKING.evaluate(h.t, h.s, 198, h.engine, { eligible: () => false });
+  assert.equal(result.state, 'paused'); assert.match(result.reason, /加成不足/);
+  h.change(25); assert.equal(h.evaluate().state, 'pending');
+});
+
+test('追踪校验覆盖账号、解锁、回退、错过、已进图与完成，只有恰好到点可进图', () => {
+  const h = tracking();
+  assert.equal(h.evaluate(h.t, h.s, 198).state, 'ready');
+  assert.equal(h.evaluate(h.t, h.s, 199).state, 'missed');
+  assert.equal(h.evaluate(h.t, h.s, 201).state, 'completed');
+  assert.match(h.evaluate(h.t, h.s, 99).reason, /回退/);
+  assert.match(h.evaluate(h.t, { ...h.s, trainer: { id: 99 } }).reason, /账号/);
+  assert.match(h.evaluate({ ...h.t, chId: 5 }, { ...h.s, adv: { unlocked: 4 } }).reason, /尚未解锁/);
+  assert.equal(h.evaluate({ ...h.t, restarted: true }, h.s, 199).state, 'waiting');
+  assert.match(h.evaluate({ ...h.t, restarted: true }, { ...h.s, adv: { ...h.s.adv, chapter: 1 } }, 199).reason, /离开目标/);
+});
+
+function dock(options = {}) {
+  const events = {}, docEvents = {}, nodes = new Map(), writes = [];
+  function el(id) {
+    const attrs = {};
+    const e = { id, hidden: false, style: {}, dataset: {}, focus() {}, contains: target => target === e,
+      setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k],
+      getBoundingClientRect: () => ({ left: parseFloat(e.style.left) || 0, top: parseFloat(e.style.top) || 0,
+        width: id === 'pc-panel' ? 460 : 56, height: id === 'pc-panel' ? 780 : 56 }) };
+    nodes.set(id, e); return e;
+  }
+  const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close');
+  host.contains = target => nodes.has(target?.id);
+  const c = load({ innerWidth: 1200, innerHeight: 900,
+    document: { getElementById: id => nodes.get(id), addEventListener: (name, fn) => { docEvents[name] = fn; } },
+    addEventListener: (name, fn) => { events[name] = fn; },
+    chrome: { storage: { local: { get: options.get || (async () => ({})),
+      set: async value => { writes.push(plain(value)); } } } } });
+  const shell = c.PCG_HUD_SHELL.bind(host);
+  return { c, host, launcher, panel, close, events, docEvents, writes, shell };
+}
+
+test('侧边入口默认收起，点击展开、关闭/Escape/外部点击收起，位置在视口内', () => {
+  const h = dock();
+  assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); assert.equal(h.panel.hidden, false);
+  assert.equal(h.launcher.getAttribute('aria-expanded'), 'true');
+  assert.ok(parseFloat(h.panel.style.left) >= 0);
+  assert.ok(parseFloat(h.panel.style.top) + 780 <= 900);
+  h.docEvents.keydown({ key: 'Escape' }); assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); h.docEvents.pointerdown({ target: {} }); assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); h.close.onclick(); assert.equal(h.panel.hidden, true);
+  assert.deepEqual(h.writes, []);
+});
+
+test('拖动入口吸附左侧且仅写插件存储；迟到的位置读取不覆盖本次拖动', async () => {
+  let finish;
+  const h = dock({ get: () => new Promise(resolve => { finish = resolve; }) });
+  await new Promise(resolve => setImmediate(resolve));
+  h.launcher.onpointerdown({ button: 0, clientX: 1150, clientY: 350, pointerId: 1 });
+  h.events.pointermove({ clientX: 24, clientY: 230 });
+  h.events.pointerup();
+  assert.equal(h.host.style.left, '8px');
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0]['pcg.dock.v1'].edge, 'left');
+  finish({ 'pcg.dock.v1': { edge: 'right', y: 0.9 } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.host.style.left, '8px');
+  h.launcher.onclick(); assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); assert.equal(h.panel.hidden, false);
+  h.c.innerWidth = 360; h.c.innerHeight = 600; h.events.resize();
+  assert.ok(parseFloat(h.host.style.left) >= 0 && parseFloat(h.host.style.top) < 600);
+});
+
+test('插件位置可恢复，选项存储不可用不影响展开面板', async () => {
+  const h = dock({ get: async () => ({ 'pcg.dock.v1': { edge: 'left', y: 0.2 } }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.host.style.left, '8px'); assert.equal(h.host.style.top, '180px');
+  const failed = dock({ get: async () => { throw new Error('不可用'); } });
+  await new Promise(resolve => setImmediate(resolve));
+  failed.launcher.onclick(); assert.equal(failed.panel.hidden, false);
+});
+test('先排除实际加成不足的章节再择优，保留其他地区同精灵的可用路线', () => {
+  const c = load(), s = save({ adv: { chapter: 0, unlocked: 1 } });
+  const engine = { nodes: () => [{}], predict: () => ({ level: 10, candidates: [{ id: 25, probability: 1 }] }) };
+  assert.equal(c.PCG_ROUTING.build(s, 100, 200, engine)[0].chId, 0);
+  assert.equal(c.PCG_ROUTING.build(s, 100, 200, engine, ch => ch === 1)[0].chId, 1);
+});
+test('安装信息使用火箭队品牌与规范版本，四种R图标资源尺寸正确', () => {
+  const fs = require('node:fs'), path = require('node:path'), { root } = require('./helpers.cjs');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.doesNotThrow(() => require('../update-policy.js').parts(manifest.version)); assert.match(manifest.name, /火箭队/);
+  for (const [size, file] of Object.entries(manifest.icons)) {
+    const bytes = fs.readFileSync(path.join(root, file));
+    assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
+    assert.equal(bytes.readUInt32BE(16), +size); assert.equal(bytes.readUInt32BE(20), +size);
+  }
+});

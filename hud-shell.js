@@ -62,7 +62,7 @@
     root.addEventListener('pointerup', finish);
     root.addEventListener('pointercancel', finish);
     root.addEventListener('resize', place);
-    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
+    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !host.querySelector?.('#pc-release[open]')) toggle(false); });
     doc.addEventListener?.('pointerdown', e => { if (!panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
     panel.hidden = true; place();

@@ -1,0 +1,33 @@
+// 向空目录导出经过审核的文件，不扫描个人文件夹。
+const fs = require('node:fs');
+const path = require('node:path');
+const { files } = require('./package.cjs');
+const root = path.resolve(__dirname, '..');
+const names = [...files(),
+  '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
+  'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs',
+  'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/check.cjs',
+  'tests/berries-hud.test.js', 'tests/berries-integration.test.js', 'tests/berries.test.js',
+  'tests/berry-renewal.test.js', 'tests/encounters.test.js', 'tests/helpers.cjs',
+  'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud.test.js',
+  'tests/integration.test.js', 'tests/offline.test.js', 'tests/road-shiny.test.js',
+  'tests/save-store.test.js', 'tests/tracking-safety.test.js', 'tests/trade-integration.test.js',
+  'tests/trades.test.js', 'tests/updates.test.js', 'tests/fixtures/trade-basis.json',
+  'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
+  'tests/folder.test.js'
+];
+function prepare(target, from = root) {
+  if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);
+  for (const name of names) {
+    const file = path.join(from, name), to = path.join(target, name);
+    if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) throw new Error('源码路径异常：' + name);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(file, to, fs.constants.COPYFILE_EXCL);
+  }
+  return target;
+}
+if (require.main === module) {
+  const version = require('../manifest.json').version;
+  console.log('可上传源码：' + prepare(path.join(root, 'dist', 'github-upload-' + version)));
+}
+module.exports = { prepare, names };

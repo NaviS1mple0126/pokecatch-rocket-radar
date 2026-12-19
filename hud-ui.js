@@ -16,7 +16,7 @@
       <header class="pc-header" id="pc-header">
         <span class="pc-brand-icon">${emblem}</span>
         <div class="pc-brand"><strong>火箭队 · 闪光雷达</strong><span class="pc-brand-caption">火箭队行动组 · 锁定闪光</span></div>
-        <span class="pc-version">1.3.2</span>
+        <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
         <button type="button" class="pc-close" id="pc-close" aria-label="收起到侧边" title="收起到侧边">×</button>
       </header>
       <nav class="pc-nav" role="tablist" aria-label="助手功能">
@@ -26,6 +26,19 @@
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel">${navIcons.road}<span>离线神兽</span></button>
       </nav>
       <div class="pc-body" id="pc-body">
+        <details class="pc-update">
+          <summary id="pc-update-summary">版本与更新</summary>
+          <p id="pc-update-status" role="status">每 6 小时检查一次新版</p>
+          <button id="pc-update-check" type="button">检查更新</button>
+          <button id="pc-update-log" type="button">本版日志</button>
+          <button id="pc-update-preview" type="button" hidden>查看新版</button>
+          <a id="pc-update-download" target="_blank" rel="noopener noreferrer" hidden>发布页下载</a>
+        </details>
+        <dialog id="pc-release" aria-labelledby="pc-release-title">
+          <strong id="pc-release-title"></strong><div id="pc-release-text"></div>
+          <footer><button id="pc-release-close" type="button">知道了</button>
+          <button id="pc-release-go" type="button" hidden>打开更新器</button></footer>
+        </dialog>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road">
           <div class="pc-status-box" id="pc-status">正在读取预测…</div>
           <div id="pc-track" aria-live="polite"></div>

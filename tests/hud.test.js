@@ -1,0 +1,44 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./helpers.cjs');
+const ui = load().PCG_HUD_UI;
+
+test('长精灵名和章节名完整保留在独立元素，特殊字符不能注入界面', () => {
+  const name = '南瓜精（特大尺寸）<script>"测试"</script>';
+  const html = ui.candidate({ id: 71003, name, captureChance: 0.71, shinyGain: 2, probability: 0.737 }, {
+    hasShiny: false, chapter: 'Badge "Lutte" <试验>', need: 1044, active: true
+  });
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('南瓜精（特大尺寸）&lt;script&gt;&quot;测试&quot;'));
+  assert.ok(html.includes('Badge &quot;Lutte&quot; &lt;试验&gt;'));
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /再遇 1,044 场/);
+  assert.match(html, /候选 73\.7%/);
+});
+
+test('概要明确区分当前序号、目标序号与实际生效加成', () => {
+  const html = ui.status({ base: 101515, gap: 1044, targetK: 102559, phase: 'day', tier: 2, actual: { regionLabel: '关都', denominator: 512, dexMult: 2, shinyLabel: '星桃果 ×2', captureLabel: '金色蔓莓果 ×1.5（生效中）' } });
+  assert.match(html, /\+1,044/);
+  assert.match(html, /当前 k <b>101,515/);
+  assert.match(html, /目标 k <b>102,559/);
+  assert.match(html, /当前闪率 1\/512/);
+  assert.match(html, /地区图鉴 ×2/);
+  assert.match(html, /金色蔓莓果 ×1.5（生效中）/);
+  assert.match(html, /白天/);
+});
+
+test('面板保留两项默认开关，移除手动概率估算并使用侧边入口', () => {
+  const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
+  assert.equal(checked.length, 2);
+  assert.match(checked[0], /id="pc-auto-track"/);
+  assert.match(checked[1], /id="pc-filter-dex"/);
+  assert.equal(ui.defaults.autoTrack, true);
+  assert.equal(ui.defaults.filterDex, true);
+  assert.equal(ui.defaults.goldenRazz, undefined);
+  assert.ok(!ui.markup.includes('pc-debug-btn'));
+  assert.ok(!ui.markup.includes('调试'));
+  assert.ok(!ui.markup.includes('pc-golden-razz'));
+  assert.match(ui.markup, /id="pc-panel"[^>]*hidden/);
+  assert.match(ui.markup, /id="pc-launcher"/);
+  assert.match(ui.markup, /火箭队/);
+});

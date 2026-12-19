@@ -1,0 +1,129 @@
+// 浏览器仅在扩展自己的更新页操作用户选定的目录。
+(function (root) {
+  'use strict';
+  const policy = root.PCG_UPDATE_POLICY || require('./update-policy.js');
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const json = bytes => JSON.parse(decoder.decode(bytes));
+  const limit = 40 * 1024 * 1024;
+  const indexFile = 'runtime-files.json';
+  async function digest(bytes) {
+    const value = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(value), n => n.toString(16).padStart(2, '0')).join('');
+  }
+  function allowed(name) {
+    return typeof name === 'string' && name.length < 180 &&
+      /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|updater\/(?:core|update)\.cjs)$/.test(name) &&
+      !/(?:^|\/)(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
+  }
+  function identity(manifest, version) {
+    if (manifest.name !== '火箭队 · 闪光雷达' || manifest.manifest_version !== 3 || manifest.version !== version ||
+      manifest.background?.service_worker !== 'update-background.js') throw new Error('请确认所选目录为当前版本的火箭队插件');
+  }
+  async function decode(bytes, state, current) {
+    const { bundle, version } = state;
+    if (!bundle || policy.compare(version, current) <= 0 || bytes.length !== bundle.size || bytes.length > limit ||
+      await digest(bytes) !== bundle.hash) throw new Error('安装包版本或摘要校验失败');
+    const rows = json(bytes), data = new Map(), seen = new Set();
+    if (!Array.isArray(rows) || rows.length > 500) throw new Error('文件数量异常');
+    for (const [name, encoded] of rows) {
+      if (!allowed(name) || seen.has(name.toLowerCase())) throw new Error('文件路径异常或重复');
+      seen.add(name.toLowerCase());
+      data.set(name, Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+    }
+    const manifest = json(data.get('manifest.json')), index = json(data.get(indexFile));
+    identity(manifest, version);
+    if (index.version !== version || !Array.isArray(index.files) || index.files.length !== data.size - 1) throw new Error('安装清单不完整');
+    const remaining = new Set(data.keys());
+    remaining.delete(indexFile);
+    for (const file of index.files) {
+      if (!remaining.delete(file.path) || await digest(data.get(file.path)) !== file.sha256) throw new Error('文件校验失败');
+    }
+    for (const file of ['update-background.js', 'installer.html', 'installer.js', 'installer.css', 'folder-update.js',
+      'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js', 'offline.css',
+      ...manifest.content_scripts.flatMap(s => [...s.js, ...s.css || []]), ...Object.values(manifest.icons),
+      ...manifest.sandbox.pages, ...manifest.web_accessible_resources.flatMap(r => r.resources)]) {
+      if (!data.has(file)) throw new Error('缺少运行文件 ' + file);
+    }
+    return data;
+  }
+  async function download(state, current) {
+    const bundle = state.bundle;
+    if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
+    policy.assetUrl(bundle.url, state.version, 'rocket-radar-' + state.version + '.json');
+    const response = await fetch(bundle.url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
+    const url = new URL(response.url);
+    if (!response.ok || url.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com',
+      'objects.githubusercontent.com'].includes(url.hostname)) throw new Error('下载失败，请检查 GitHub 连接');
+    const bytes = new Uint8Array(bundle.size), reader = response.body.getReader();
+    let offset = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (offset + value.length > bytes.length) { await reader.cancel(); throw new Error('下载超出声明大小'); }
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+    return decode(bytes.subarray(0, offset), state, current);
+  }
+  async function parent(dir, file, create) {
+    const parts = file.split('/'), leaf = parts.pop();
+    for (const name of parts) dir = await dir.getDirectoryHandle(name, { create });
+    return [dir, leaf];
+  }
+  async function read(dir, file) {
+    try {
+      const [folder, leaf] = await parent(dir, file, false);
+      const entry = await (await folder.getFileHandle(leaf)).getFile();
+      if (entry.size > limit) throw new Error('本地文件过大');
+      return new Uint8Array(await entry.arrayBuffer());
+    } catch (error) {
+      if (error.name === 'NotFoundError') return null;
+      throw error;
+    }
+  }
+  async function write(dir, file, bytes) {
+    const [folder, leaf] = await parent(dir, file, true);
+    if (!bytes) return folder.removeEntry(leaf);
+    const handle = await folder.getFileHandle(leaf, { create: true });
+    const writer = await handle.createWritable();
+    try { await writer.write(bytes); await writer.close(); }
+    catch (error) { await writer.abort().catch(() => {}); throw error; }
+    if (await digest(await read(dir, file)) !== await digest(bytes)) throw new Error('写入校验失败 ' + file);
+  }
+  async function verify(dir, current) {
+    const raw = await read(dir, 'manifest.json');
+    if (!raw) throw new Error('请选中直接包含 manifest.json 的插件文件夹');
+    identity(json(raw), current);
+    if (await read(dir, 'publish.cmd')) throw new Error('这是作者源码目录。请使用单独解压的安装目录');
+  }
+  async function install(dir, data, current) {
+    await verify(dir, current);
+    const backupName = 'rocket-backup-' + current + '-' + crypto.randomUUID();
+    const backup = await dir.getDirectoryHandle(backupName, { create: true });
+    const old = new Map(), changed = [];
+    for (const file of [...data.keys()].filter(f => f !== 'manifest.json').concat('manifest.json')) {
+      if (!allowed(file)) throw new Error('安装路径异常');
+      const original = await read(dir, file);
+      if (original && await digest(original) === await digest(data.get(file))) continue;
+      if (original) await write(backup, file, original);
+      old.set(file, original);
+    }
+    try {
+      await verify(dir, current);
+      for (const file of old.keys()) {
+        changed.push(file);
+        await write(dir, file, data.get(file));
+      }
+      return backupName;
+    } catch (error) {
+      let failed = false;
+      for (const file of changed.reverse()) {
+        try { await write(dir, file, old.get(file)); }
+        catch { failed = true; }
+      }
+      throw new Error((failed ? '恢复不完整，请使用备份目录 ' + backupName : '更新已撤销') + '。' + error.message);
+    }
+  }
+  root.PCG_FOLDER = { allowed, decode, download, install, verify };
+  if (typeof module !== 'undefined') module.exports = root.PCG_FOLDER;
+})(globalThis);
