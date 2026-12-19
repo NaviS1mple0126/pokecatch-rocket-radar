@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const policy = require('../update-policy.js'), core = require('../updater/core.cjs');
 const { pack } = require('../scripts/package.cjs');
+const { verify } = require('../scripts/verify-release.cjs');
 const project = path.resolve(__dirname, '..');
 function release(version = '1.3.4') {
   const name = 'rocket-team-' + version + '.zip';
@@ -67,6 +68,25 @@ test('本地发布包根目录含manifest与完整运行清单，不包含代理
   assert.ok(files.includes('manifest.json')); assert.ok(files.includes('update-background.js')); assert.ok(files.includes('updater/update.cjs'));
   assert.ok(!files.some(f => /agentdocs|^tests\//.test(f)));
   assert.equal(fs.readFileSync(result.checksum, 'utf8').split(' ')[0], core.sha256(fs.readFileSync(result.zip)));
+});
+
+test('正式资源按逐文件内容核验，不受 ZIP 注释等压缩元数据影响', { timeout: 30000 }, () => {
+  const local = temp(), remote = temp(), result = pack(project, local);
+  const base = 'rocket-team-' + result.version;
+  const source = fs.readFileSync(result.zip), marker = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
+  const end = source.lastIndexOf(marker), comment = Buffer.from('github-actions');
+  assert.ok(end >= 0);
+  const changed = Buffer.from(source);
+  changed.writeUInt16LE(comment.length, end + 20);
+  const remoteZip = path.join(remote, base + '.zip');
+  fs.writeFileSync(remoteZip, Buffer.concat([changed, comment]));
+  fs.writeFileSync(path.join(remote, base + '.zip.sha256'), core.sha256(fs.readFileSync(remoteZip)) + '  ' + base + '.zip\n');
+  fs.copyFileSync(result.bundle, path.join(remote, base + '.json'));
+  assert.equal(verify(remote, local).files > 50, true);
+  const rows = JSON.parse(fs.readFileSync(path.join(remote, base + '.json'), 'utf8'));
+  rows[0][1] = Buffer.from('tampered').toString('base64');
+  fs.writeFileSync(path.join(remote, base + '.json'), JSON.stringify(rows));
+  assert.throws(() => verify(remote, local), /正式运行文件/);
 });
 
 test('系统ZIP解压阻止路径穿越和重复文件，不写出临时目录', () => {
