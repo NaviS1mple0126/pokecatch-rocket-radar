@@ -39,7 +39,7 @@ function boot({ empty = false } = {}) {
   };
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
-    ready: () => { ready = true; }, unavailable: () => { targetPresent = false; }, setSave: s => { current = freeze(s); },
+    ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
     selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
 }
 
@@ -85,7 +85,7 @@ test('所选路线真实变化时保留目标与暂停原因，不继续进图',
   h.setSave({ ...s, wildN: 198, dex: { 25: { n: 1 } } });
   h.tick();
   assert.deepEqual(h.selected(), ['10']);
-  assert.match(h.elements.get('pc-track').innerHTML, /已暂停|暂不可遇见/);
+  assert.match(h.elements.get('pc-track').innerHTML, /目标暂存|已暂停|暂不可遇见/);
   assert.deepEqual(h.actions, []);
 });
 

@@ -140,6 +140,7 @@
     const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
       scope: window.PCG_BERRIES.scope(save), lastBase: base };
+    track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
     if (!track.safe) { track.riskPaused = true; track.failure = '此路线只有单点或余量不足，自动换图已暂停；可改选有安全窗口的候选'; }
     hasChosenTarget = true;
   }
@@ -224,10 +225,16 @@
         const first = avail.find(s => window.PCG_ROUTING.selectRoute(s, base + 2, true)) || avail[0];
         chooseTarget(first, K, contextKey, next.tier, save, base);
       }
+      if (track?.deferred && track.K === K && track.scope === window.PCG_BERRIES.scope(save) &&
+        !track.failure && !track.restarted && next?.tier === track.tier) {
+        const row = routing.species.find(s => s.id === track.id);
+        const resolved = window.PCG_TRACKING.resolveDeferred(track, row, base, runner?.lead || 5, contextKey);
+        if (resolved) { runner?.cancel(); track = resolved; }
+      }
       let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
       if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
       // 原窗口失效或已被战斗覆盖时，复用本轮新鲜候选，只改同一物种的安全路线。
-      if (autoTrack && track?.safe && !track.failure && !track.restarted && track.K === K &&
+      if (track?.safe && !track.failure && !track.restarted && track.K === K &&
         next?.tier === track.tier && ['paused', 'missed'].includes(checked.state)) {
         const row = routing.species.find(s => s.id === track.id);
         const route = row && window.PCG_ROUTING.selectRoute(row, base, true);
@@ -238,6 +245,12 @@
             track = alternative;
             checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
           }
+        }
+        if (checked.state === 'paused' && /天气|时段|遭遇条件|节点已变化/.test(checked.reason || '') &&
+          !track.restarted) {
+          runner?.cancel();
+          track.deferred = true;
+          checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }
       const state = checked.state;
@@ -252,9 +265,11 @@
       const list = $('pc-list');
       const sameTarget = s => !!track && track.K === K && track.id === s.id;
       const visible = avail.slice(0, 60);
-      const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling'].includes(state));
-      const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id), chapter: chNameOf(track.chId),
-        need: track.entryK - base, active: true, pinned: true, state }) : '';
+      const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
+      const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id),
+        chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
+        need: state === 'deferred' ? track.K - base : track.entryK - base,
+        active: true, pinned: true, state }) : '';
       const html = selectedHtml + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
         hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
         active: sameTarget(s)

@@ -75,6 +75,7 @@
     }
     function pulse() {
       const track = options.getTrack();
+      if (track?.deferred) { cancel(); return; }
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
       const save = root.PCG_SAVE.read(true);
@@ -136,7 +137,8 @@
       cancel();
       options.refresh?.();
     }
-    return { pulse, cancel, get busy() { return busy; }, get critical() { return !!attempt; }, get message() { return message; } };
+    return { pulse, cancel, get busy() { return busy; }, get critical() { return !!attempt; },
+      get lead() { return Math.max(4, Math.ceil((navigationMs + 1500) / interval)); }, get message() { return message; } };
   }
   root.PCG_TRACKING_RUNNER = { create };
 })(typeof window !== 'undefined' ? window : globalThis);

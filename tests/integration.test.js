@@ -165,7 +165,7 @@ test('按 manifest 加载的界面显示候选和捕获百分比，开关不写�
   elements.get('pc-filter-dex').onchange({ target: { checked: false } });
   elements.get('pc-auto-track').onchange({ target: { checked: false } });
   elements.get('pc-list').rows[0].onclick(); callbacks[0]();
-  assert.match(elements.get('pc-track').innerHTML, /手动|错过|剩/);
+  assert.match(elements.get('pc-track').innerHTML, /目标暂存|手动|错过|剩/);
   assert.equal(JSON.stringify({ ...snapshot, buffs: {} }), before);
 });
 

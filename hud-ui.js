@@ -110,9 +110,10 @@
     const gain = s.shinyGain > 1 || hasShiny && s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="沿最佳进化路径最多新增 ${s.shinyGain} 项闪光图鉴">可补 ${s.shinyGain}</span>` : '';
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
     const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">闪率 1/${number(s.denominator)}</span>` : '';
-    const windowLabel = s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
+    const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
+      : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
-    const time = pinned ? ({ paused: '追踪已暂停', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || '本次已选') : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
+    const time = pinned ? ({ paused: '追踪已暂停', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，捕获概率 ${Math.round(s.captureChance * 100)}%，${dexLabel}">
       <span class="pc-rate ${rateClass}" title="${escape(s.captureLabel || '按当前生效捕获加成计算')}"><strong>${Math.round(s.captureChance * 100)}<small>%</small></strong><span>捕获率</span></span>
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
@@ -122,7 +123,7 @@
   }
   function tracking(target) {
     if (!target) return '<div class="pc-track-idle"><span class="pc-track-symbol" aria-hidden="true">◎</span><div><strong>选择一只精灵，开始追踪</strong><span>点击下方候选，规划本次闪光</span></div></div>';
-    const states = { pending: '追踪中', ready: '准备进图', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
+    const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div><p>${escape(target.message)}</p></div>`;
   }
   root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking };

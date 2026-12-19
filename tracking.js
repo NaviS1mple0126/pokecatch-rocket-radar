@@ -10,6 +10,9 @@
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }
       : { state: 'completed', reason: '本轮已结束，按最新图鉴与实际加成选择下一轮' };
+    if (track.deferred) return { state: 'deferred', reason: '目标暂存，约再遇 ' +
+      Math.max(0, track.K - base - (root.PCG_TRACKING_RUNNER?.lead || 5)) +
+      ' 场后重新核对时段、天气和路线' };
     if (track.restarted && save.adv?.chapter !== track.chId) return paused('已离开目标章节，本次自动进图已停止');
     const entries = track.entryPool || track.entries || [track.entryK];
     if (!track.restarted && base > Math.max(...entries)) return { state: 'missed' };
@@ -48,11 +51,25 @@
     const candidate = candidateFor(track, engine, node);
     return candidate && candidate.probability >= track.probability ? candidate : null;
   }
+  function resolveDeferred(track, row, base, lead, contextKey) {
+    if (!track?.deferred || !row || !Number.isFinite(base) || !Number.isFinite(lead)) return null;
+    const horizon = base + lead + 1;
+    const routes = (row.routes || [row]).filter(item => item.entryK >= base &&
+      item.entryK <= horizon && item.probability >= track.probability);
+    const current = { ...row, routes };
+    const safeRoute = root.PCG_ROUTING.selectRoute(current, base, true);
+    const route = safeRoute || root.PCG_ROUTING.selectRoute(current, base);
+    if (!route || route.probability < track.probability || route.entryK - base > lead ||
+      !route.entries?.includes(route.entryK)) return null;
+    if (!safeRoute && !(track.entryPool || track.entries || []).includes(route.entryK)) return null;
+    return { ...track, ...route, routes: row.routes, entries: route.entries,
+      entryPool: route.entries, contextKey, safe: track.safe || route.safe, deferred: false };
+  }
   function landing(track, save, base, engine = root.PCG_ENCOUNTERS.create(save)) {
     if (!(track.entries || [track.entryK]).includes(base)) return null;
     const candidate = candidateAt(track, base, engine);
     if (!candidate || !root.PCG_ACTUAL_ODDS.create(save).eligible(track.chId, track.tier)) return null;
     return { j: track.K - base, entryK: base, probability: candidate.probability, contextKey: engine.cacheKey() };
   }
-  root.PCG_TRACKING = { evaluate, landing };
+  root.PCG_TRACKING = { evaluate, landing, resolveDeferred };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -185,6 +185,18 @@ test('战斗间隙短于常规定时器时逐帧复核，旧回调不能抢点',
   }
 });
 
+test('远期追踪只暂存目标，进入准备窗口后才启动地图导航', async () => {
+  const h = harness();
+  h.track.deferred = true;
+  h.runner.pulse();
+  assert.equal(h.runner.critical, false);
+  assert.equal(h.runner.message, '');
+  h.track.deferred = false;
+  h.runner.pulse();
+  assert.equal(h.runner.critical, true);
+  await h.ready();
+});
+
 test('同章跑完一圈时节点可归零，场次没增加或真实回退仍停止', async () => {
   for (const [runs, wildN, ok] of [[6, 101, true], [5, 101, false], [6, 99, false]]) {
     const h = harness();
@@ -209,6 +221,50 @@ test('环境变化后逐点核对剩余窗口，不用已失效的点，也不�
   assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 101, engine).state, 'ready');
   assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 102, engine).state, 'paused');
   assert.equal(ctx.PCG_TRACKING.evaluate(track, s, 104, engine).state, 'missed');
+});
+
+test('远期 K 暂存精灵，重算到导航窗口且命中已核验点才绑定路线', () => {
+  const ctx = load(), saveData = freeze(save()), scope = ctx.PCG_BERRIES.scope(saveData);
+  const track = { id: 25, name: '皮卡丘', K: 800, chId: 0, entryK: 790, entries: [790, 791],
+    entryPool: [790, 791], probability: 0.5, safe: true, deferred: true, tier: 0,
+    contextKey: 'old', scope, lastBase: 100 };
+  let predictions = 0;
+  const engine = { cacheKey: () => 'new', nodes: () => [{}], predict: () => { predictions++; return null; } };
+  const pending = ctx.PCG_TRACKING.evaluate(track, saveData, 100, engine);
+  assert.equal(pending.state, 'deferred');
+  assert.equal(predictions, 0);
+  const row = { id: 25, probability: 0.5, routes: [
+    { id: 25, probability: 0.5, chId: 1, j: 10, entryK: 790 },
+    { id: 25, probability: 0.5, chId: 1, j: 9, entryK: 791 }
+  ] };
+  assert.equal(ctx.PCG_TRACKING.resolveDeferred(track, null, 786, 5, 'new'), null);
+  assert.equal(ctx.PCG_TRACKING.resolveDeferred(track, row, 786, 3, 'new'), null);
+  const resolved = ctx.PCG_TRACKING.resolveDeferred(track, row, 786, 5, 'new');
+  assert.equal(resolved.deferred, false);
+  assert.equal(resolved.chId, 1);
+  assert.deepEqual(Array.from(resolved.entries), [790, 791]);
+});
+
+test('远期目标条件暂时消失时保留目标，候选恢复后允许重新确认', () => {
+  const ctx = load(), saveData = freeze(save()), scope = ctx.PCG_BERRIES.scope(saveData);
+  const track = { id: 25, K: 800, entryK: 790, entries: [790, 791], entryPool: [790, 791],
+    probability: 0.5, safe: true, deferred: true, tier: 0, contextKey: 'a', scope, lastBase: 100 };
+  assert.equal(ctx.PCG_TRACKING.evaluate(track, saveData, 500, { cacheKey: () => 'b' }).state, 'deferred');
+  assert.equal(track.id, 25);
+});
+
+test('远期目标进入窗口时选择当前可用路线，不被更远的高概率路线占用', () => {
+  const ctx = load(), s = freeze(save()), track = { id: 25, K: 800, entryK: 790,
+    entries: [790, 791], entryPool: [790, 791], probability: 0.5, safe: true,
+    deferred: true, scope: ctx.PCG_BERRIES.scope(s) };
+  const row = { id: 25, routes: [
+    { id: 25, probability: 0.9, chId: 2, j: 40, entryK: 760 },
+    { id: 25, probability: 0.6, chId: 1, j: 10, entryK: 790 },
+    { id: 25, probability: 0.6, chId: 1, j: 9, entryK: 791 }
+  ] };
+  const result = ctx.PCG_TRACKING.resolveDeferred(track, row, 786, 5, 'fresh');
+  assert.equal(result.chId, 1);
+  assert.equal(result.entryK, 790);
 });
 
 test('点击后首格已经遇敌时据实校准，只接受与提交序号吻合的首场普通野怪', async () => {
