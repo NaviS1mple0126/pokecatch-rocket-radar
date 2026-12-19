@@ -2,7 +2,7 @@ name: Build and publish release
 on:
   push:
     branches: [main]
-    paths: ['manifest.json']
+    paths: ['manifest.json', '.github/workflows/release.yml', 'tests/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -24,7 +26,14 @@ jobs:
         shell: pwsh
         run: |
           $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
-          & node --test @cases
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases | ForEach-Object {
+            Write-Output $_
+            if ($_ -match '^not ok |^    (error|code|expected|actual|location):') {
+              Write-Output ("::error::" + $_.Trim().Substring(0, [Math]::Min(240, $_.Trim().Length)))
+            }
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package runtime files
         run: node scripts/package.cjs
