@@ -67,8 +67,10 @@ test('导航迟到、停止、换目标、后台、账号及外部章节变化�
 });
 
 test('当前战斗未结束时不提交，点击后落点不符不反复补点', async () => {
-  const h = harness(); h.runner.pulse(); await h.ready();
-  h.set({ ...h.get(), adv: { ...h.get().adv, battle: { wk: 99 } } }); h.runner.pulse();
+  const h = harness(); h.runner.pulse();
+  h.set({ ...h.get(), adv: { ...h.get().adv, battle: { wk: 99 } } });
+  await h.ready(); h.runner.pulse();
+  assert.match(h.runner.message, /战斗/);
   assert.deepEqual(h.clicks, []);
   h.set({ ...h.get(), adv: { ...h.get().adv, battle: null } });
   h.ctx.PCG_MAP_ACTIONS.commit = () => { h.clicks.push(0); return { clicked: true, ok: false }; };
@@ -108,4 +110,62 @@ test('临界期延后经验果，闪率果优先，退出临界期后再续非�
   await auto.tick(); assert.deepEqual(used, [shiny]);
   assert.equal(auto.shouldHold(snapshot), false);
   critical = false; await auto.tick(); assert.deepEqual(used, [shiny, xp]);
+});
+
+test('后台取消迟到导航，回前台仅在剩余合法点重新准备并提交一次', async () => {
+  for (const scene of ['恢复', '换章', '跳过', '回退']) {
+    const h = harness();
+    h.runner.pulse();
+    h.doc.hidden = true; h.runner.pulse(); await h.ready();
+    assert.deepEqual(h.clicks, []);
+    assert.equal(h.track.failure, undefined);
+    h.doc.hidden = false;
+    h.set({ ...h.get(), wildN: scene === '回退' ? 99 : scene === '跳过' ? 102 : 101,
+      adv: { ...h.get().adv, chapter: scene === '换章' ? 1 : h.get().adv.chapter } });
+    h.runner.pulse();
+    if (scene === '恢复') {
+      await h.ready();
+      assert.deepEqual(h.clicks, [0]);
+      h.runner.pulse();
+      assert.deepEqual(h.clicks, [0]);
+    } else {
+      assert.deepEqual(h.clicks, []);
+      if (scene === '跳过') assert.equal(h.track.failure, undefined);
+      else assert.match(h.track.failure, /重新选择/);
+    }
+  }
+});
+
+test('战斗覆盖首个入图点，第二个入图点结束战斗后才提交', async () => {
+  const h = harness();
+  h.set({ ...h.get(), adv: { ...h.get().adv, battle: { wk: 99 } } });
+  h.runner.pulse(); await h.ready();
+  assert.deepEqual(h.clicks, []);
+  h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, battle: null } });
+  h.runner.pulse(); h.runner.pulse();
+  assert.deepEqual(h.clicks, [0]);
+});
+
+test('只收起自身遮挡面板，遮挡仍存在或奖励待领时禁止点击', () => {
+  let layer = 'panel', collapsed = 0, clicks = 0, current = freeze(save({ adv: { chapter: 0, unlocked: 5, node: 0 } }));
+  const button = { click: () => { clicks++; }, contains: () => false,
+    getBoundingClientRect: () => ({ width: 50, height: 25, top: 20, left: 10 }) };
+  const ctx = load({ document: {
+    querySelector: s => s === '#screen-map.active' ? {} : s.includes('.mp-row') ?
+      { classList: { contains: value => value === 'sel' } } : s.includes('.mp-restart') ? button : null,
+    elementFromPoint: () => layer === 'clear' ? button : { closest: selector => layer === 'panel' && selector === '#pc-hud #pc-panel' }
+  } });
+  ctx.PCG_SAVE.read = () => current;
+  const commit = () => ctx.PCG_MAP_ACTIONS.commit({ chId: 0 }, () => true, () => true, () => { collapsed++; layer = 'other'; });
+  assert.match(commit().reason, /遮挡/);
+  assert.equal(commit().clicked, false);
+  assert.equal(collapsed, 1);
+  assert.equal(clicks, 0);
+  layer = 'clear';
+  const before = current;
+  current = freeze({ ...before, adv: { ...before.adv, reward: {} } });
+  assert.equal(commit().clicked, false);
+  current = before;
+  assert.equal(commit().ok, true);
+  assert.equal(clicks, 1);
 });

@@ -23,47 +23,71 @@
   }
   // 后台限制只用于临界换图；续吃单独使用可见弹窗判断。
   const isBlocked = () => !!root.document?.hidden || hasModal();
-  function unobstructed(button) {
-    if (!button?.getBoundingClientRect || !root.document.elementFromPoint) return true;
+  function obstruction(button, collapse) {
+    if (!button || button.disabled || button.hidden || button.isConnected === false) return '按钮尚未就绪';
+    if (!button.getBoundingClientRect || !root.document.elementFromPoint) return '';
     const rect = button.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (rect.width <= 0 || rect.height <= 0) return '按钮尚未显示';
     const hit = root.document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    return hit === button || !!button.contains(hit);
-  }
-  async function prepare(chId, valid = () => true) {
-    const doc = root.document;
-    const click = async (el, ms) => {
-      if (!valid() || !el || el.disabled || el.isConnected === false || isBlocked()) return false;
-      const rect = el.getBoundingClientRect?.();
-      if (rect?.width > 0 && rect.height > 0 && !unobstructed(el)) return false;
-      el.click(); await wait(ms); return valid();
-    };
-    if (!valid() || isBlocked()) return null;
-    if (!doc.querySelector('#screen-map.active') && !await click(doc.querySelector('#side [data-screen="map"]'), 1000)) return null;
-    let row = doc.querySelector(`.mp-row[data-ch="${chId}"]`);
-    if (!row) {
-      const region = root.PC_ENCOUNTER_DATA.chapters[chId]?.region;
-      if (!region || !await click(doc.querySelector(`.rg[data-rg="${region}"]`), 1000)) return null;
-      row = doc.querySelector(`.mp-row[data-ch="${chId}"]`);
+    if (hit === button || button.contains(hit)) return '';
+    if (collapse && hit?.closest?.('#pc-hud #pc-panel')) {
+      collapse();
+      return obstruction(button);
     }
-    if (!row || row.classList.contains('locked')) return null;
-    if (!row.classList.contains('sel') && !await click(row, 600)) return null;
-    const tab = doc.querySelector('#screen-map [data-ch-tab="chapter"]');
-    if (tab && !tab.classList.contains('on') && !await click(tab, 300)) return null;
-    return valid() ? { chId } : null;
+    return hit ? '按钮被遮挡，请移开浮窗' : '按钮在屏幕外，请滚动到目标位置';
+  }
+  async function prepare(chId, valid = () => true, collapse, report = () => {}) {
+    const find = selector => root.document.querySelector(selector);
+    const active = () => find('#screen-map.active');
+    const row = () => find('.mp-row[data-ch="' + chId + '"]');
+    const tab = () => find('#screen-map [data-ch-tab="chapter"]');
+    const allowed = () => valid() && !isBlocked();
+    // 同步渲染时直接继续。异步渲染只等到下一步可用，等待期间随时取消。
+    async function step(label, element, ready, limit) {
+      if (!allowed()) return false;
+      const reason = obstruction(element, collapse);
+      if (reason) { report(label + ' · ' + reason); return false; }
+      report('正在' + label);
+      element.click();
+      for (let elapsed = 0; allowed(); elapsed += 40) {
+        if (ready()) return true;
+        if (elapsed >= limit) break;
+        await wait(40);
+      }
+      if (allowed()) report(label + '超时，等待页面就绪');
+      return false;
+    }
+    if (!allowed()) return null;
+    if (!active() && !await step('打开地图', find('#side [data-screen="map"]'), active, 1000)) return null;
+    if (!row()) {
+      const region = root.PC_ENCOUNTER_DATA.chapters[chId]?.region;
+      if (!region || !await step('切换地区', find('.rg[data-rg="' + region + '"]'), row, 1000)) return null;
+    }
+    if (!row() || row().classList.contains('locked')) { report('目标章节尚未开放'); return null; }
+    if (!row().classList.contains('sel') && !await step('选择章节', row(),
+      () => row()?.classList.contains('sel'), 600)) return null;
+    if (tab() && !tab().classList.contains('on') && !await step('切回章节', tab(),
+      () => !tab() || tab().classList.contains('on') || find('#screen-map .mp-go[data-go="' + chId + '"]:not([disabled])'), 320)) return null;
+    return allowed() ? { chId } : null;
   }
   // 最后重读、校验、点击和确认在同一同步任务中完成，中途不让出执行权。
-  function commit(prepared, validate, confirm) {
+  function commit(prepared, validate, confirm, collapse) {
+    const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
-    if (isBlocked() || !doc.querySelector('#screen-map.active')) return { clicked: false };
+    if (isBlocked()) return blocked('游戏在后台或有弹窗，等待恢复');
+    if (!doc.querySelector('#screen-map.active')) return blocked('请返回地图页继续进图');
     const save = root.PCG_SAVE.read(true);
-    if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return { clicked: false };
-    if (!save || save.adv?.battle || save.adv?.event || save.adv?.pending || save.adv?.zone || save.adv?.league || !validate(save)) return { clicked: false };
+    if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return blocked('目标章节尚未解锁');
+    if (!save || save.adv?.battle || save.adv?.event || save.adv?.pending || save.adv?.zone || save.adv?.league || save.adv?.reward) {
+      return blocked('等待战斗、事件或奖励结算');
+    }
+    if (!validate(save)) return blocked('当前落点未通过路线复核，等待下一个合法落点');
     const row = doc.querySelector(`.mp-row[data-ch="${chId}"]`);
-    if (!row || !row.classList.contains('sel') || row.classList.contains('locked')) return { clicked: false };
+    if (!row || !row.classList.contains('sel') || row.classList.contains('locked')) return blocked('目标章节未选中，请检查地图');
     const button = (save.adv?.chapter === chId && doc.querySelector(`#screen-map .mp-restart[data-restart="${chId}"]`)) ||
       doc.querySelector(`#screen-map .mp-go[data-go="${chId}"]:not([disabled])`);
-    if (!button || button.disabled || button.isConnected === false || button.hidden || !unobstructed(button)) return { clicked: false };
+    const reason = obstruction(button, collapse);
+    if (reason) return blocked('进图' + reason);
     button.click();
     const current = root.PCG_SAVE.read(true), adv = current?.adv;
     if (!adv || adv.chapter !== chId || adv.node !== 0 || adv.battle || adv.event || adv.zone || adv.league) return { clicked: true, ok: false };

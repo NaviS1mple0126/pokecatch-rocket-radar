@@ -217,7 +217,7 @@
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
-      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && (!track.failure || track.riskPaused || track.retryNextRound) &&
+      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && (!track.failure || track.riskPaused) &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
@@ -227,8 +227,10 @@
       const checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds), state = checked.state;
       if (track && state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
+      const progress = autoTrack && ['pending', 'ready'].includes(state)
+        ? offlineHold ? '离线预测期间暂停进图' : runner?.message : '';
       $('pc-launcher-dot').dataset.state = track ? state : 'idle';
-      $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || '追踪进行中') : '火箭队｜点击展开，拖动贴边';
+      $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || progress || '追踪进行中') : '火箭队｜点击展开，拖动贴边';
 
       const chNameOf = (chId) => chapterName(chId);
       const list = $('pc-list');
@@ -266,14 +268,15 @@
       if (!track) {
         $('pc-track').innerHTML = UI.tracking(null);
       } else {
-        const need = track.entryK - base;
-        const message = checked.reason || (state === 'waiting'
+        const nextEntry = track.entries.find(k => k >= base) ?? track.entryK;
+        const need = nextEntry - base;
+        const message = checked.reason || progress || (state === 'waiting'
           ? '已确认重新开始，距目标还剩 ' + (track.K - base) + ' 场'
           : state === 'missed'
-            ? '已错过入图序号，停止自动进图，请重新选择目标'
+            ? (autoTrack ? '已错过全部入图点，本轮结算后自动续追' : '已错过入图序号，请重新选择目标')
             : state === 'pending'
-              ? '再遇 ' + need + ' 场，在 k=' + track.entryK + ' 时' + (autoTrack ? '自动' : '手动') + '重新开始 ' + chNameOf(track.chId)
-              : '已到入图序号，' + (autoTrack ? '等待战斗结束后自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
+              ? '再遇 ' + need + ' 场，在 k=' + nextEntry + ' 时' + (autoTrack ? '自动' : '手动') + '重新开始 ' + chNameOf(track.chId)
+              : '已到入图序号，' + (autoTrack ? '正在核对条件，准备自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
         $('pc-track').innerHTML = UI.tracking({ name: track.name, message, state });
         runner?.pulse();
       }
@@ -284,13 +287,17 @@
 
   runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold,
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
+    collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
   updateUI();
   setInterval(updateUI, 1000);
   // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
   setInterval(() => runner.pulse(), 75);
   // 后台计时器可能被浏览器限速，回到前台时立即补查，不等待下一次定时刷新。
-  document.addEventListener?.('visibilitychange', () => { if (!document.hidden) updateUI(); });
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.hidden) runner.cancel('游戏在后台，回到前台后自动复核');
+    else { runner.pulse(); updateUI(); }
+  });
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
   // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
   window.addEventListener?.('pagehide', () => runner.cancel());

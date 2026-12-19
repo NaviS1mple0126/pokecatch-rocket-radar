@@ -168,3 +168,19 @@ test('按 manifest 加载的界面显示候选和捕获百分比，开关不写�
   assert.match(elements.get('pc-track').innerHTML, /手动|错过|剩/);
   assert.equal(JSON.stringify({ ...snapshot, buffs: {} }), before);
 });
+
+test('同步渲染的地图导航无需固定等待，面板挡住章节时自动收起再核对', async () => {
+  let active = false, selected = false, overlay = true, timerCount = 0;
+  const clicks = [];
+  const map = { click() { clicks.push('地图'); active = true; } };
+  const row = { click() { clicks.push('章节'); selected = true; }, classList: { contains: c => c === 'sel' && selected },
+    getBoundingClientRect: () => ({ width: 60, height: 25, left: 10, top: 10 }), contains: () => false };
+  const doc = { querySelector: s => s === '#screen-map.active' ? active : s.startsWith('#side ') ? map :
+    s.startsWith('.mp-row') && active ? row : null,
+    elementFromPoint: () => overlay ? { closest: s => s === '#pc-hud #pc-panel' } : row };
+  const ctx = load({ document: doc, setTimeout(fn) { timerCount++; fn(); } });
+  const prepared = await ctx.PCG_MAP_ACTIONS.prepare(1, () => true, () => { clicks.push('收起'); overlay = false; });
+  assert.equal(prepared.chId, 1);
+  assert.deepEqual(clicks, ['地图', '收起', '章节']);
+  assert.equal(timerCount, 0);
+});

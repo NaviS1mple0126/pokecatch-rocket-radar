@@ -38,7 +38,7 @@ function boot({ empty = false } = {}) {
     const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
   };
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
-  return { elements, actions, snapshot: () => current, tick: () => { timers[0](); timers[1](); },
+  return { document, elements, actions, snapshot: () => current, tick: () => { timers[0](); timers[1](); },
     ready: () => { ready = true; }, unavailable: () => { targetPresent = false; }, setSave: s => { current = freeze(s); },
     selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
 }
@@ -129,4 +129,25 @@ test('关闭自动追踪后，下一轮不会被定时器重新授权', () => {
   h.setSave({ ...h.snapshot(), wildN: 201 }); h.tick(); h.tick();
   assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, []);
   assert.match(h.elements.get('pc-track').innerHTML, /已结束/);
+});
+
+test('后台跨过整段入图窗口，前台不补点，目标结算后按新图鉴续追', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), wildN: 196 });
+  h.tick();
+  h.document.hidden = true;
+  h.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  h.setSave({ ...h.snapshot(), wildN: 199 });
+  h.document.hidden = false;
+  h.tick();
+  assert.match(h.elements.get('pc-track').innerHTML, /已错过全部入图点/);
+  h.setSave({ ...h.snapshot(), wildN: 201, dex: { 10: { shiny: true }, 11: { shiny: true }, 12: { shiny: true } },
+    adv: { ...h.snapshot().adv, battle: { wk: 200 } } });
+  h.tick();
+  assert.deepEqual(h.selected(), ['10']);
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } });
+  h.tick();
+  assert.deepEqual(h.selected(), ['25']);
+  assert.deepEqual(h.actions, []);
 });
