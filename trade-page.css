@@ -1,5 +1,5 @@
 /* 仅作用于新追加的说明节点，保留原游戏布局、按钮和事件。 */
-#screen-trade .pcg-trade-notice { box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0; margin: 10px 0 0; padding: 12px 14px; border: 1px solid #ac3d4b; border-left: 4px solid #e94b59; border-radius: 9px; background: #26191e; color: #fff1f2; font: 14px/1.65 system-ui, sans-serif; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#screen-trade .pcg-trade-notice { box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 0; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #ac3d4b; border-left: 4px solid #e94b59; border-radius: 9px; background: #26191e; color: #fff1f2; font: 14px/1.65 system-ui, sans-serif; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 #screen-trade .pcg-trade-notice > strong { display: block; color: #fff5f2; font: 700 15px/1.6 system-ui, sans-serif; }
 #screen-trade .pcg-trade-notice > span { display: block; color: #f0e0e5; font: 400 14px/1.65 system-ui, sans-serif; }
 #screen-trade .pcg-trade-notice[data-result="predicted"], #screen-trade .pcg-trade-notice[data-result="success"] { border-color: #56856a; border-left-color: #7fdaa3; background: #182b23; }

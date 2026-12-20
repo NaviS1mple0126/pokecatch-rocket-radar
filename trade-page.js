@@ -51,8 +51,11 @@
         // 同一卡片存在多个身份标记时不贴错报价。
         if (new Set(ids).size !== 1) continue;
         const id = ids[0];
-        let note = Array.from(card.children).find(node => node.classList.contains('pcg-trade-notice'));
-        if (!note) { note = doc.createElement('div'); note.className = 'pcg-trade-notice'; card.append(note); }
+        let note = card.nextElementSibling;
+        // 原生 mini 卡在窄屏使用 nowrap；独立相邻节点保证说明始终位于整条报价下方。
+        if (!note?.classList.contains('pcg-trade-notice')) {
+          note = doc.createElement('div'); note.className = 'pcg-trade-notice'; card.after(note);
+        }
         note.dataset.offer = id;
         fill(note, root.PCG_TRADE_UI.notice(rows.get(id)));
         live.add(note);

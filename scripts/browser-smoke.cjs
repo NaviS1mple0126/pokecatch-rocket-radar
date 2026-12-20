@@ -78,10 +78,10 @@ async function main() {
       return;
     }
     if (tradesOnly && req.url === '/') {
-      const cards = tradeSave.worldOuts.map(offer => '<div class="ot-link on"><div class="ot-link-row">模拟原交换条</div>' +
+      const cards = tradeSave.worldOuts.map(offer => '<div class="ot-link on mini"><div class="ot-link-row">模拟原交换条</div>' +
         '<div class="ot-link-act"><button data-wd="' + offer.id + '">撤回</button></div></div>').join('');
       res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
-        '<style>body{margin:12px;background:#121318;color:white;font-family:system-ui}#screen-trade{max-width:720px}.ot-link{padding:12px;margin:12px 0;background:#252831;border:1px solid #555;border-radius:12px}</style>' +
+        '<style>body{margin:12px;background:#121318;color:white;font-family:system-ui}#screen-trade{max-width:720px}.ot-link{display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;padding:12px;margin:12px 0;background:#252831;border:1px solid #555;border-radius:12px}.ot-link-row{flex:0 1 540px}.ot-link-act{flex:0 0 220px}@media(max-width:700px){.ot-link.mini{flex-wrap:nowrap;gap:8px}.ot-link.mini .ot-link-row{flex:0 0 auto}.ot-link.mini .ot-link-act{flex:0 1 auto}}</style>' +
         '</head><body><h1>交换合成快照</h1><section id="screen-trade" class="active"><div class="ot-linkbox ot-mine">' + cards +
         '<div class="ot-link" id="unknown-native"><button data-wd="not-my-id">未知报价</button></div></div>' +
         '<div class="ot-tile" data-oid="world-return"><button data-wd="world-return">公开报价</button></div></section>' +
@@ -507,15 +507,14 @@ async function main() {
       await call('Browser.close'); console.log('手机 ZIP 实际下载、窄屏、更新提醒、目录安装、扩展重载与游戏页单次刷新验证通过。'); return;
     }
     if (tradesOnly) {
-      const nativeText = id => evaluate(sourceSession, 'document.querySelector(' + JSON.stringify('[data-wd="' + id + '"]') + ')?.closest(".ot-link")?.querySelector(".pcg-trade-notice")?.textContent');
+      const nativeText = id => evaluate(sourceSession, 'document.querySelector(' + JSON.stringify('[data-wd="' + id + '"]') + ')?.closest(".ot-link")?.nextElementSibling?.textContent');
       assert.match(await nativeText('world-return'), /预计到期退回/);
       assert.match(await nativeText('world-previous'), /本次交换预计成功/);
       assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 2);
       assert.equal(await evaluate(sourceSession, '!!document.querySelector(".ot-tile .pcg-trade-notice,#unknown-native .pcg-trade-notice")'), false);
       await evaluate(sourceSession, `(() => {
         const box=document.querySelector('.ot-linkbox');window.__originalNative=box.innerHTML;
-        const cards=[...box.children].reverse();
-        for(const card of cards)card.querySelectorAll('.pcg-trade-notice').forEach(n=>n.remove());
+        const cards=[...box.children].filter(c=>c.classList.contains('ot-link')).reverse();
         box.replaceChildren(...cards.map(c=>c.cloneNode(true)));return true;
       })()`);
       await delay(150);
@@ -535,6 +534,11 @@ async function main() {
         assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-trade-content").scrollWidth<=document.getElementById("pc-trade-content").clientWidth+1'), true);
         assert.equal(await evaluate(sourceSession, 'getComputedStyle(document.querySelector(".pc-trade-pair strong")).fontSize'), '17px');
         assert.equal(await evaluate(sourceSession, '[...document.querySelectorAll("#screen-trade .pcg-trade-notice")].every(n=>n.scrollWidth<=n.clientWidth && n.getBoundingClientRect().right<=innerWidth)'), true);
+        assert.equal(await evaluate(sourceSession, `[...document.querySelectorAll('.ot-linkbox > .pcg-trade-notice')].every(n=>{
+          const card=n.previousElementSibling,r=card.getBoundingClientRect(),note=n.getBoundingClientRect();
+          return card.classList.contains('ot-link')&&note.top>=r.bottom&&note.left>=r.left&&note.right<=r.right;
+        })`), true, '说明必须在完整的原生紧凑卡片下方');
+        assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".ot-link .pcg-trade-notice").length'), 0);
       }
       const png = await call('Page.captureScreenshot', { format: 'png' }, sourceSession);
       fs.writeFileSync(path.join(temp, 'trades-short.png'), Buffer.from(png.data, 'base64'));
@@ -554,7 +558,7 @@ async function main() {
       await evaluate(sourceSession, 'document.querySelector(".ot-linkbox").innerHTML=__originalNative;true');
       await delay(150);
       assert.match(await evaluate(sourceSession, 'document.querySelector(".pcg-trade-history")?.textContent'), /本次交换成功/);
-      assert.equal(await evaluate(sourceSession, '!!document.querySelector("[data-wd=world-previous]").closest(".ot-link").querySelector(".pcg-trade-notice")'), false);
+      assert.equal(await evaluate(sourceSession, 'document.querySelector("[data-wd=world-previous]").closest(".ot-link").nextElementSibling?.classList.contains("pcg-trade-notice")||false'), false);
       assert.equal(await evaluate(sourceSession, '__withdrawClicks'), 0);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")===__expectedTradeSave'), true);
       await evaluate(sourceSession, `(() => {
