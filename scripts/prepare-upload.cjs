@@ -14,7 +14,8 @@ const names = [...files(),
   'tests/save-store.test.js', 'tests/tracking-safety.test.js', 'tests/trade-integration.test.js',
   'tests/trades.test.js', 'tests/updates.test.js', 'tests/fixtures/trade-basis.json',
   'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
-  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js'
+  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
+  'tests/offline-window.test.js'
 ];
 function prepare(target, from = root) {
   if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);

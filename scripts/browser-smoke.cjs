@@ -115,7 +115,7 @@ async function main() {
     fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [',
       'const origins = [' + JSON.stringify(origin) + ', '), 'utf8');
   }
-  fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
+  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js');\n", 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
@@ -700,6 +700,10 @@ async function main() {
       await delay(100);
     }
     console.log('PREPARED', status); assert.match(status, /规则已准备/);
+    const windowNote = await evaluate(ui, 'document.getElementById("window-note").textContent');
+    assert.match(windowNote, /自动恢复并前置一次/);
+    const windowRecord = await evaluate(ui, 'chrome.storage.session.get(null).then(data=>Object.entries(data).find(([key])=>key.startsWith("pcg.offlineWindow.v1."))?.[1])');
+    assert.ok(windowRecord, '必须登记浏览器提供的观察窗与来源关系');
     if (targetScenario) {
       assert.match(await evaluate(ui, 'document.getElementById("target").textContent'), /焰白酋雷姆/);
       assert.match(await evaluate(ui, 'document.getElementById("target").textContent'), targetScenario === 'capture' ? /异色捕获阶段/ : /异色挑战阶段/);
@@ -710,8 +714,23 @@ async function main() {
     assert.equal(await evaluate(observed, 'document.querySelectorAll("#pcg-offline-frame").length'), 1);
     assert.equal(await evaluate(observed, 'document.querySelector("#pcg-offline-frame")?.getBoundingClientRect().height > 0'), true);
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
-    if (popupTarget) await call('Target.activateTarget', { targetId: popupTarget.targetId });
+    await evaluate(ui, 'chrome.windows.update(' + windowRecord.windowId + ',{state:"minimized"})');
+    await call('Target.activateTarget', { targetId: source });
     await call('Target.closeTarget', { targetId: source });
+    let restored;
+    for (let i = 0; i < 50; i++) {
+      restored = await evaluate(ui, 'chrome.windows.get(' + windowRecord.windowId + ')');
+      if (restored.state === 'normal' && restored.focused) break;
+      await delay(100);
+    }
+    assert.equal(restored.state, 'normal', '来源关闭后应恢复最小化预测窗');
+    assert.equal(restored.focused, true, '来源关闭后应前置预测窗');
+    assert.equal(await evaluate(ui, 'chrome.storage.session.get(null).then(data=>Object.keys(data).some(key=>key.startsWith("pcg.offlineWindow.v1.")))'), false);
+    await evaluate(ui, 'chrome.windows.update(' + windowRecord.windowId + ',{state:"minimized"})');
+    await delay(1200);
+    assert.equal(await evaluate(ui, 'chrome.windows.get(' + windowRecord.windowId + ').then(win=>win.state)'), 'minimized', '恢复一次后用户主动最小化不应被抢回');
+    await evaluate(ui, 'chrome.windows.update(' + windowRecord.windowId + ',{state:"normal",focused:true})');
+    console.log('WINDOW 最小化后关来源恢复、前置一次及主动最小化保留通过。');
     let parallel = false;
     for (let i = 0; i < 1800; i++) {
       status = await evaluate(ui, 'document.getElementById("status")?.textContent');

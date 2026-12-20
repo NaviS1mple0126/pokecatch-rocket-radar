@@ -1,5 +1,5 @@
-// 后台只读取GitHub稳定版元数据，不下载或执行远程代码，不接触游戏数据。
-importScripts('update-policy.js');
+// 后台管理更新元数据与独立预测窗显示，不执行远程代码，不接触游戏数据。
+importScripts('update-policy.js', 'offline-window-background.js');
 (function (root) {
   'use strict';
   const policy = root.PCG_UPDATE_POLICY, KEY = 'pcg.updates.v1', ALARM = 'pcg-release-check';

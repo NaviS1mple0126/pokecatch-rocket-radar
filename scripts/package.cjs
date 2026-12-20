@@ -19,7 +19,7 @@ function files() {
     'installer.css', 'installer.html', 'installer.js',
     'manifest.json', 'map-actions.js', 'offline-engine.js',
     'offline-estimates.js', 'offline-target.js', 'offline-launcher.js', 'offline-observer.js',
-    'offline-state.js', 'offline-ui.js', 'offline.css',
+    'offline-state.js', 'offline-ui.js', 'offline-window.js', 'offline-window-background.js', 'offline.css',
     'offline.html', 'prevoLevel.js', 'road-shiny.js',
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
     'sandbox/offline.html', 'save-store.js', 'tracking-controller.js',
