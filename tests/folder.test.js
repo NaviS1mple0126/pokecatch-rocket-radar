@@ -21,7 +21,7 @@ test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写�
   for (const name of ['../file.js', 'updater/other.exe', 'publish.cmd', 'icons/../file', 'AUX.js', '.git/config']) assert.ok(!folder.allowed(name));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-folder-test-'));
   try {
-    const { version, bundle } = pack(path.resolve(__dirname, '..'), dir);
+    const { version, bundle, zip: archive } = pack(path.resolve(__dirname, '..'), dir);
     const bytes = fs.readFileSync(bundle), state = info(version, bytes);
     assert.ok((await folder.decode(bytes, state, '1.0.0')).has('installer.html'));
     const progress = [], original = global.fetch;
@@ -37,6 +37,11 @@ test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写�
       assert.deepEqual(progress[1], ['download', 100, bytes.length]);
       assert.deepEqual(progress[2], ['download', bytes.length, bytes.length]);
       assert.deepEqual(progress.at(-1), ['verify', files.size - 1, files.size - 1]);
+      const zipBytes = fs.readFileSync(archive), zipState = info(version, zipBytes), zipProgress = [];
+      global.fetch = async () => ({ ok: true, url: 'https://release-assets.githubusercontent.com/test.zip',
+        body: new Blob([zipBytes]).stream() });
+      assert.deepEqual(Buffer.from(await folder.downloadZip(zipState, '1.0.0', (...row) => zipProgress.push(row))), zipBytes);
+      assert.deepEqual(zipProgress.at(-1), ['verify', 1, 1]);
     } finally { global.fetch = original; }
     await assert.rejects(folder.decode(bytes, state, version), /版本/);
     await assert.rejects(folder.decode(bytes.subarray(1), state, '1.0.0'), /摘要/);

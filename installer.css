@@ -1,4 +1,6 @@
 body { margin: 0; padding: 5vh 16px; background: #100f13; color: #fcf5ed; font: 16px/1.7 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
 main { max-width: 640px; margin: auto; border: 1px solid #66404a; background: #201d22; border-radius: 20px; overflow: hidden; }
 header, section, footer { padding: 22px clamp(16px, 5vw, 32px); }
 header { background: linear-gradient(110deg, #8d1121, #3c161f); display: flex; align-items: center; gap: 16px; }
@@ -25,4 +27,19 @@ progress { display: block; appearance: none; width: 100%; height: 12px; margin: 
 progress::-webkit-progress-bar { background: #49373f; border-radius: 8px; overflow: hidden; }
 progress::-webkit-progress-value { background: linear-gradient(90deg, #b5172c, #ff6673); border-radius: 8px; }
 #meter[data-phase="done"] progress::-webkit-progress-value { background: #79deb0; }
+#meter[data-phase="saved"] progress::-webkit-progress-value { background: #79deb0; }
 #meter[data-phase="rollback"] progress::-webkit-progress-value { background: #ffcb75; }
+.mobile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mobile-actions button { min-height: 44px; margin: 0; }
+#extensions { background: #352733; border-color: #997283; }
+.mobile-steps { padding-left: 23px; color: #ede0e5; }
+.mobile-steps li { margin: 9px 0; }
+.compatibility { margin-bottom: 0; color: #dccbd3; font-size: 14px; }
+@media (max-width: 480px) {
+  body { padding: 12px 10px; }
+  header, section, footer { padding: 16px; }
+  header { gap: 10px; }
+  h1 { font-size: 20px; overflow-wrap: anywhere; }
+  .mobile-actions { flex-direction: column; }
+  .mobile-actions button { width: 100%; }
+}

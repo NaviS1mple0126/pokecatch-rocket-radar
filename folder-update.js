@@ -52,12 +52,18 @@
     const bundle = state.bundle;
     if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
     policy.assetUrl(bundle.url, state.version, 'rocket-team-' + state.version + '.json');
-    progress?.('download', 0, bundle.size);
-    const response = await fetch(bundle.url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
+    const bytes = await downloadBytes(bundle.url, bundle.size, progress);
+    return decode(bytes, state, current, progress);
+  }
+  // 目录安装与手机 ZIP 保存共用下载边界；ZIP 不在页面中执行或解压。
+  async function downloadBytes(source, size, progress) {
+    if (!Number.isSafeInteger(size) || size < 1 || size > limit) throw new Error('下载文件大小异常');
+    progress?.('download', 0, size);
+    const response = await fetch(source, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
     const url = new URL(response.url);
-    if (!response.ok || url.protocol !== 'https:' || !['github.com', 'release-assets.githubusercontent.com',
+    if (!response.ok || url.protocol !== 'https:' || url.username || url.password || url.port || !['github.com', 'release-assets.githubusercontent.com',
       'objects.githubusercontent.com'].includes(url.hostname)) throw new Error('下载失败，请检查 GitHub 连接');
-    const bytes = new Uint8Array(bundle.size), reader = response.body.getReader();
+    const bytes = new Uint8Array(size), reader = response.body.getReader();
     let offset = 0;
     while (true) {
       const { value, done } = await reader.read();
@@ -65,9 +71,23 @@
       if (offset + value.length > bytes.length) { await reader.cancel(); throw new Error('下载超出声明大小'); }
       bytes.set(value, offset);
       offset += value.length;
-      progress?.('download', offset, bundle.size);
+      progress?.('download', offset, size);
     }
-    return decode(bytes.subarray(0, offset), state, current, progress);
+    if (offset !== size) throw new Error('下载文件不完整');
+    return bytes;
+  }
+  async function downloadZip(state, current, progress) {
+    if (!state?.available || policy.compare(state.version, current) <= 0 || !/^[a-f0-9]{64}$/i.test(state.digest || '')) {
+      throw new Error('新版 ZIP 信息或摘要不完整，请重新检查更新');
+    }
+    const url = policy.assetUrl(state.download, state.version, 'rocket-team-' + state.version + '.zip');
+    const bytes = await downloadBytes(url, state.bytes, progress);
+    progress?.('verify', 0, 1);
+    if (await digest(bytes) !== state.digest.toLowerCase() || bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) {
+      throw new Error('ZIP 摘要或格式校验失败，请重新下载');
+    }
+    progress?.('verify', 1, 1);
+    return bytes;
   }
   async function parent(dir, file, create) {
     const parts = file.split('/'), leaf = parts.pop();
@@ -136,6 +156,6 @@
       throw new Error((failed ? '恢复不完整，请使用备份目录 ' + backupName : '更新已撤销') + '。' + error.message);
     }
   }
-  root.PCG_FOLDER = { allowed, decode, download, install, verify };
+  root.PCG_FOLDER = { allowed, decode, download, downloadZip, install, verify };
   if (typeof module !== 'undefined') module.exports = root.PCG_FOLDER;
 })(globalThis);

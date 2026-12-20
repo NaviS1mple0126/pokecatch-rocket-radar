@@ -4,8 +4,18 @@ const byId = id => document.getElementById(id);
 const folder = globalThis.PCG_FOLDER, policy = globalThis.PCG_UPDATE_POLICY;
 const current = chrome.runtime.getManifest().version;
 const apply = byId('apply'), choose = byId('choose'), statusLine = byId('status');
+const zipButton = byId('download-zip');
+const canWriteDirectory = typeof window.showDirectoryPicker === 'function';
 let dir, state, source, writing = false;
 byId('fallback').href = policy.RELEASES + '/latest';
+byId('directory-update').hidden = apply.hidden = !canWriteDirectory;
+
+function busy(value) {
+  writing = value;
+  choose.disabled = value || !canWriteDirectory;
+  apply.disabled = value || !dir;
+  zipButton.disabled = value || !state?.available;
+}
 
 function remember(handle) {
   return new Promise((resolve, reject) => {
@@ -28,20 +38,27 @@ function selected(handle) {
   statusLine.textContent = '请确认这是已加载的插件目录。更新前会在此目录内备份变更文件。';
 }
 choose.onclick = async () => {
+  if (writing || !canWriteDirectory) return;
+  busy(true);
   try {
     const handle = await showDirectoryPicker({ mode: 'readwrite', id: 'rocket-folder' });
     await folder.verify(handle, current);
     selected(handle);
     await remember(handle).catch(() => {});
   } catch (err) {
-    if (err.name !== 'AbortError') { apply.disabled = true; statusLine.textContent = err.message; }
-  }
+    if (err.name !== 'AbortError') {
+      dir = null;
+      byId('location').textContent = '未选择';
+      statusLine.textContent = err.message;
+    }
+  } finally { busy(false); }
 };
 // 总进度按阶段分配，阶段内使用实际接收字节或已处理文件数。
 const phases = {
   download: ['下载更新包', 0, 45], verify: ['校验安装文件', 45, 60],
   backup: ['比对并备份文件', 60, 80], write: ['写入并复核文件', 80, 99],
-  rollback: ['恢复原文件', 0, 100], done: ['安装完成', 100, 100]
+  rollback: ['恢复原文件', 0, 100], done: ['安装完成', 100, 100],
+  saved: ['安装包已校验', 100, 100]
 };
 function progress(phase, completed, total) {
   const [title, start, end] = phases[phase];
@@ -54,6 +71,7 @@ function progress(phase, completed, total) {
   byId('percent').textContent = percent + '%';
   const size = n => (n / 1048576).toFixed(2);
   byId('count').textContent = phase === 'done' ? '正在重新加载扩展，请稍候…'
+    : phase === 'saved' ? '火箭队-' + state.version + '.zip · 请在下载记录中确认文件'
     : phase === 'download' ? size(completed) + ' / ' + size(total) + ' MB'
     : total ? completed + ' / ' + total + ' 个文件' : '正在核对更新包摘要…';
 }
@@ -72,7 +90,7 @@ async function update(lock) {
 }
 async function install(requestAccess) {
   if (writing || !dir) return;
-  writing = choose.disabled = apply.disabled = true;
+  busy(true);
   try {
     if (requestAccess) {
       const origins = chrome.runtime.getManifest().optional_host_permissions;
@@ -84,10 +102,39 @@ async function install(requestAccess) {
   catch (err) {
     if (!byId('meter').hidden) byId('stage').textContent = '更新未完成';
     statusLine.textContent = '更新未完成。' + err.message;
-    choose.disabled = apply.disabled = false;
-  } finally { writing = false; }
+  } finally { busy(false); }
 }
 apply.onclick = () => install(true);
+zipButton.onclick = async () => {
+  if (writing || zipButton.disabled) return;
+  busy(true);
+  try {
+    const origins = chrome.runtime.getManifest().optional_host_permissions;
+    if (!await chrome.permissions.request({ origins })) throw new Error('需要允许从 GitHub 下载，请重试或前往发布页');
+    statusLine.textContent = '正在下载并校验 ZIP，请保持此页打开…';
+    const bytes = await folder.downloadZip(state, current, progress);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '火箭队-' + state.version + '.zip';
+    document.body.append(link);
+    try { link.click(); }
+    finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+    progress('saved');
+    statusLine.textContent = '校验通过，已请求浏览器保存。请在下载记录确认文件，再到扩展管理中手动导入；导入完成后确认版本并刷新游戏。';
+  } catch (err) {
+    if (!byId('meter').hidden) byId('stage').textContent = '下载未完成';
+    statusLine.textContent = '下载未完成。' + err.message;
+  } finally { busy(false); }
+};
+byId('extensions').onclick = async () => {
+  try {
+    const url = /Edg(?:A|iOS)?\//.test(navigator.userAgent) ? 'edge://extensions/' : 'chrome://extensions/';
+    await chrome.tabs.create({ url });
+  } catch {
+    statusLine.textContent = '浏览器不允许直接打开管理页，请从浏览器菜单进入“扩展程序”，找到火箭队后导入新版。';
+  }
+};
 window.addEventListener('beforeunload', event => {
   if (writing) { event.preventDefault(); event.returnValue = true; }
 });
@@ -117,12 +164,21 @@ async function init() {
   byId('heading').textContent = state?.available ? current + ' → ' + state.version : '当前版本 ' + current;
   byId('notes').textContent = state?.notes || '暂无说明';
   if (state?.message) throw new Error(state.message);
-  if (!state?.available) throw new Error(state?.message || '当前没有可安装的新版');
-  if (!state.bundle || !window.showDirectoryPicker) throw new Error('请使用手动下载或 Windows 更新器');
+  if (!state?.available || policy.compare(state.version, current) <= 0) throw new Error('当前没有可安装的新版');
+  policy.assetUrl(state.download, state.version, 'rocket-team-' + state.version + '.zip');
+  if (!/^[a-f0-9]{64}$/i.test(state.digest || '') || !Number.isSafeInteger(state.bytes) ||
+    state.bytes < 1 || state.bytes > 40 * 1024 * 1024) throw new Error('新版 ZIP 信息不完整，请重新检查更新');
   if (/^pcg\.install\.[a-f0-9-]{36}$/.test(ticket)) {
     const job = (await chrome.storage.session.get(ticket))[ticket];
     await chrome.storage.session.remove(ticket);
     if (job?.version === state.version && Date.now() - job.at < 120000) source = job;
+  }
+  zipButton.disabled = false;
+  zipButton.textContent = '下载 v' + state.version + ' ZIP';
+  if (!canWriteDirectory || !state.bundle) {
+    byId('directory-update').hidden = apply.hidden = true;
+    statusLine.textContent = '请下载并校验新版 ZIP，然后在浏览器扩展管理中手动导入。';
+    return;
   }
   const previous = await remember().catch(() => null);
   choose.disabled = false;

@@ -14,6 +14,7 @@ async function main() {
   const berriesOnly = process.argv.includes('--berries');
   const tradesOnly = process.argv.includes('--trades');
   const updatesOnly = process.argv.includes('--updates');
+  const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = process.argv.includes('--navigation');
   const hudOnly = process.argv.includes('--hud');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -102,7 +103,8 @@ async function main() {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
     const fakeRelease = { body: '<img src=x> 新版本日志', tag_name: 'v9.0.0', html_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/tag/v9.0.0',
-      assets: [{ name: releaseName, label: '火箭队-9.0.0.zip', digest: 'sha256:' + 'b'.repeat(64), size: 100, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
+      assets: [{ name: releaseName, label: '火箭队-9.0.0.zip', digest: 'sha256:' + require('node:crypto').createHash('sha256').update(updateZip).digest('hex'),
+        size: updateZip.length, browser_download_url: 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/' + encodeURIComponent(releaseName) }] };
     const bundleName = 'rocket-team-9.0.0.json';
     fakeRelease.assets.push({ name: bundleName, size: 100, digest: 'sha256:' + 'a'.repeat(64),
       label: '火箭队-9.0.0.json',
@@ -267,6 +269,52 @@ async function main() {
       }
       assert.ok(worker, '更新后台未装载');
       const session = await attach(worker.targetId);
+      // 手机分支使用真实 Blob 下载到临时目录，不请求实际 GitHub 资源或触碰已安装目录。
+      const mobile = await call('Target.createTarget', { url: 'about:blank' });
+      const mobileSession = await attach(mobile.targetId);
+      await call('Page.enable', {}, mobileSession);
+      await call('Page.addScriptToEvaluateOnNewDocument', { source: `
+        Object.defineProperty(window, 'showDirectoryPicker', {value:undefined});
+        indexedDB.open = () => { throw Error('手机路径不应读取目录句柄'); };
+        chrome.permissions.request = async () => true;
+        globalThis.fetch = async url => {
+          if (url !== 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases/download/v9.0.0/rocket-team-9.0.0.zip')
+            throw Error('意外的资源地址');
+          const response = new Response(new Uint8Array(${JSON.stringify([...updateZip])}));
+          Object.defineProperty(response, 'url', {value:url});
+          return response;
+        };
+      ` }, mobileSession);
+      const downloadPath = path.join(temp, 'downloads');
+      fs.mkdirSync(downloadPath);
+      await call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath });
+      await call('Page.navigate', { url: new URL('installer.html', worker.url).href }, mobileSession);
+      for (let i = 0; i < 100; i++) {
+        if (await evaluate(mobileSession, 'document.getElementById("download-zip")?.disabled===false')) break;
+        await delay(100);
+      }
+      assert.equal(await evaluate(mobileSession, 'document.getElementById("download-zip").disabled'), false);
+      assert.equal(await evaluate(mobileSession, 'document.getElementById("directory-update").hidden && document.getElementById("apply").hidden'), true);
+      for (const width of [320, 360, 768]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: true }, mobileSession);
+        const layout = await evaluate(mobileSession, `(() => {
+          const buttons = [...document.querySelectorAll('.mobile-actions button')];
+          return {fits:document.documentElement.scrollWidth<=innerWidth,
+            buttons:buttons.every(b=>{const r=b.getBoundingClientRect();return r.height>=44 && r.left>=0 && r.right<=innerWidth;})};
+        })()`);
+        assert.deepEqual(layout, { fits: true, buttons: true }, '手机更新页按钮溢出 ' + width);
+      }
+      await evaluate(mobileSession, 'document.getElementById("download-zip").click();true');
+      const saved = path.join(downloadPath, '火箭队-9.0.0.zip');
+      for (let i = 0; i < 100 && !fs.existsSync(saved); i++) await delay(100);
+      assert.deepEqual(fs.readFileSync(saved), updateZip);
+      assert.deepEqual(await evaluate(mobileSession, '[document.getElementById("progress").value,document.getElementById("stage").textContent]'), [100, '安装包已校验']);
+      assert.match(await evaluate(mobileSession, 'document.getElementById("status").textContent'), /手动导入/);
+      assert.equal(await evaluate(mobileSession, 'chrome.storage.local.get("pcg.reload.v1").then(s=>!!s["pcg.reload.v1"])'), false);
+      await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true }, mobileSession);
+      const mobileShot = await call('Page.captureScreenshot', { format: 'png' }, mobileSession);
+      fs.writeFileSync(path.join(temp, 'mobile-update.png'), Buffer.from(mobileShot.data, 'base64'));
+      await call('Target.closeTarget', { targetId: mobile.targetId });
       const installer = await call('Target.createTarget', { url: new URL('installer.html', worker.url).href });
       const installerSession = await attach(installer.targetId);
       await delay(600);
@@ -373,7 +421,7 @@ async function main() {
       assert.equal(await game('performance.getEntriesByType("navigation")[0].type'), 'reload');
       assert.equal(await game('!!document.getElementById("pc-launcher")'), true);
       assert.equal(await game('localStorage.getItem("gachamon-save-v1")'), fixture);
-      await call('Browser.close'); console.log('更新提醒、安装进度、扩展重载、游戏页单次刷新与合成存档验证通过。'); return;
+      await call('Browser.close'); console.log('手机 ZIP 实际下载、窄屏、更新提醒、目录安装、扩展重载与游戏页单次刷新验证通过。'); return;
     }
     if (tradesOnly) {
       await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-trade").click();true');

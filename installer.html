@@ -18,7 +18,14 @@
       <progress id="progress" max="100" value="0" aria-labelledby="stage"></progress>
       <div id="count"></div>
     </section>
-    <section>
+    <section id="mobile-update">
+      <h2>下载 ZIP，手动导入更新</h2>
+      <p id="mobile-tip">适合手机浏览器或无法选择插件文件夹的设备。下载和校验后，需要在浏览器中手动导入；保存文件不代表已安装。</p>
+      <div class="mobile-actions"><button id="download-zip" type="button" disabled>下载新版 ZIP</button><button id="extensions" type="button">打开扩展管理</button></div>
+      <ol class="mobile-steps"><li>结束离线预测，等游戏正常保存后下载新版 ZIP，确认文件出现在浏览器下载记录中。</li><li>打开浏览器的扩展管理，找到火箭队的“更新”或“从文件导入”。支持 ZIP 导入时选择刚下载的 ZIP；只支持目录时，先解压再选择包含 manifest.json 的文件夹。</li><li>优先更新现有火箭队，保留原设置；若新增了第二份，请停用旧版，避免同时运行。确认版本变化后，回游戏刷新一次。</li></ol>
+      <p class="compatibility">入口因浏览器而异；若管理页无法自动打开，请从浏览器菜单进入“扩展程序”。是否支持本地 ZIP 或目录导入，以当前浏览器实际提供的选项为准。</p>
+    </section>
+    <section id="directory-update">
       <h2>选择安装位置</h2>
       <p>请选择浏览器加载的插件文件夹，里面应有 manifest.json。更新前请结束离线预测，请保留此页和游戏标签。安装成功后会自动重新加载扩展并刷新原游戏页。</p>
       <button id="choose" disabled>选择插件文件夹</button> <span id="location">未选择</span>

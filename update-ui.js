@@ -8,6 +8,7 @@
     const panel = get('panel'), dialog = get('release'), open = get('update-open');
     if (!panel || !dialog || !open) return;
     const version = runtime.getManifest().version;
+    const directoryUpdate = typeof root.showDirectoryPicker === 'function';
     const installed = 'pcg.notes.installed.' + version;
     const releases = 'https://github.com/NaviS1mple0126/pokecatch-rocket-radar/releases';
     const send = (type, extra) => runtime.sendMessage({ type, ...extra });
@@ -32,8 +33,12 @@
       check.disabled = checking;
       check.textContent = checking ? '检查中…' : feedback ? '已检查 ✓' : '检查更新';
       install.disabled = checking || !available || !state.bundle || !!state.message;
-      install.textContent = available && state.bundle ? '一键安装 v' + state.version : '一键安装';
+      const action = directoryUpdate ? '一键安装' : '下载更新';
+      install.textContent = available && state.bundle ? action + ' v' + state.version : action;
       get('update-tip').hidden = install.disabled;
+      get('update-tip').textContent = directoryUpdate
+        ? '请先结束离线预测。首次需选择插件目录，授权有效时直接安装。成功后会自动重载扩展并刷新本页。'
+        : '请先结束离线预测。打开更新页下载校验后的 ZIP，再到浏览器扩展管理中手动导入，确认版本后刷新游戏。';
       link.href = state.version ? releases + '/tag/v' + state.version : releases + '/latest';
       if (!mode) return;
       get('release-title').textContent = details ? '插件更新' : notice ? '插件有新版本' : '更新日志 · v' + version;
@@ -145,7 +150,8 @@
       install.disabled = true;
       const ok = await send('pcg-update-install', { version: state.version }).catch(() => false);
       draw();
-      status.textContent = ok ? '已打开安装页，请查看更新进度' : '请重新检查版本或从发布页下载';
+      status.textContent = ok ? (directoryUpdate ? '已打开安装页，请查看更新进度' : '已打开更新页，请下载 ZIP 并按步骤导入')
+        : '请重新检查版本或从发布页下载';
     };
     new MutationObserver(notify).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
     document.addEventListener('visibilitychange', notify);

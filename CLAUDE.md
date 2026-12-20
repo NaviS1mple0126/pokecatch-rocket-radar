@@ -20,6 +20,7 @@ node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js
 - 原生导航变更执行 `node --test tests/native-navigation.test.js tests/tracking-safety.test.js` 与 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。使用隔离配置和合成游戏对象验证 MAIN 捕获、实时序号、同章重开/跨章前往、队伍与游戏键不变，不对真实账号试进图。
 - 浮动入口、页头锁定和图标变更执行 `node --test tests/hud-dock.test.js tests/hud.test.js` 与 `node --experimental-websocket scripts/browser-smoke.cjs --hud`，检查默认锁定、解锁后的外部点击收起、偏好恢复、窄屏按钮及 SVG 渐变 ID 不重复。
 - Windows 下传入明确测试路径，不依赖 shell 展开通配符。
+- 手机更新分支修改后运行 `node --test tests/mobile-updates.test.js tests/folder.test.js` 及 `node --experimental-websocket scripts/browser-smoke.cjs --updates`。用无目录 API 的隔离页面验证实际 Blob 保存、固定来源/摘要/大小、权限拒绝/重试、320px 布局，并回归电脑目录安装和单次刷新；不安装真实手机扩展，不把 ZIP 保存当成安装成功。
 - 发布前用 `node scripts/publish.cjs --dry-run` 演练，自动化测试仅向本地临时仓库推送。新增文件同步维护 `scripts/package.cjs` 和 `scripts/prepare-upload.cjs` 白名单。发布与更新模块修改前必读 `.agentdocs/frontend/updates.md`。运行 `node --experimental-websocket scripts\browser-smoke.cjs --updates` 检查真实后台与合成GitHub响应，更新器测试仅操作临时安装目录，不在本机注册任务或覆盖真实安装。
 - `node scripts\package.cjs` 生成仅含运行文件的ZIP与SHA-256校验；`node scripts\prepare-upload.cjs` 生成不含代理文档的版本化上传目录。Windows更新器及ZIP调用系统.NET，GitHub工作流使用windows-latest。所有下载限制固定仓库，完整性校验必须通过后才能替换，失败要恢复备份；不能自动关闭用户浏览器。
 - 交换规则变更运行 `node --experimental-websocket scripts\browser-smoke.cjs --trades`，只用本地合成挂单核对到期退回、发布日占位、视口与只读边界。
