@@ -33,6 +33,7 @@
   let isActing = false, runner = null, offlineHold = false;
   let tradeVisible = false, tradeTier = 'all';
   const tradeOutcomeMonitor = window.PCG_TRADES.createOutcomeMonitor();
+  const tradePage = window.PCG_TRADE_PAGE?.create();
   let activeTab = 'road';
   const tabScroll = { road: 0, berry: 0, trade: 0, offline: 0 };
   const canUseBerry = () => !isActing && !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.();
@@ -107,15 +108,11 @@
     const stack = $('pc-trade-toast-stack');
     for (const event of events) {
       const toast = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('span');
-      const give = (event.shiny ? '闪光' : '') + window.PCG_TRADES.name(event.give);
-      const want = event.want ? (event.shiny ? '闪光' : '') + window.PCG_TRADES.name(event.want) : '未知精灵';
+      const message = window.PCG_TRADE_UI.outcomeNotice(event);
       toast.className = 'pc-trade-toast';
       toast.dataset.outcome = event.outcome;
-      title.textContent = event.outcome === 'success' ? '火箭队提醒您，本次交换成功'
-        : event.outcome === 'restored' ? '火箭队提醒您，精灵已退回或撤回' : '火箭队提醒您，交换结果待确认';
-      detail.textContent = event.outcome === 'success' ? give + ' → ' + want
-        : event.outcome === 'restored' ? give + ' 已回到背包，请在游戏中核对原因'
-          : '尚未读到完整结算数据，请查看游戏中的交换结果';
+      title.textContent = message.title;
+      detail.textContent = message.detail;
       toast.append(title, detail);
       stack.appendChild(toast);
       while (stack.children.length > 3) stack.firstElementChild.remove();
@@ -194,8 +191,10 @@
     try {
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
       const save = window.PCG_NATIVE_NAVIGATION?.read() || saved;
+      const outcomes = tradeOutcomeMonitor.observe(saved || save);
+      tradePage?.update(saved || save, outcomes);
       if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
-      showTradeOutcomes(tradeOutcomeMonitor.observe(save));
+      showTradeOutcomes(outcomes);
       if (updateBerries(saved || save)) return;
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);

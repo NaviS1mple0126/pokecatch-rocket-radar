@@ -146,3 +146,32 @@ test('NPC 精简视图区分次日时段并在异常挂单时保留核对提示'
   assert.doesNotMatch(html, /玩家|由对方决定|挂单建议|<ol>/);
   assert.doesNotMatch(render(at + 900000), /次日 0[1-6]:00/);
 });
+
+test('原生交换条措辞明确区分预计成交、到期退回、发布中和真实结果', () => {
+  const { PCG_TRADE_UI: ui } = load();
+  const predicted = ui.notice({ state: 'accepted', detail: '仍需核对额度。' });
+  assert.match(predicted.title, /火箭队提醒您，本次交换预计成功/);
+  assert.match(predicted.detail, /等待游戏实际结算.*核对额度/);
+  assert.doesNotMatch(predicted.title, /本次交换成功/);
+  for (const state of ['returning', 'expired']) {
+    const message = ui.notice({ state });
+    assert.match(message.title, /预计到期退回/);
+    assert.match(message.detail, /不计入每日次数/);
+  }
+  assert.match(ui.notice({ state: 'accepted', phase: 'sending', detail: '等待保存' }).title, /正在发布/);
+  assert.match(ui.notice({ state: 'quota' }).title, /次数不足/);
+  assert.match(ui.notice({ state: 'unknown', detail: '缺少参数' }).detail, /缺少参数/);
+  assert.match(ui.outcomeNotice({ outcome: 'success', give: 10, want: 13, shiny: true }).title, /本次交换成功/);
+  assert.match(ui.outcomeNotice({ outcome: 'restored', give: 10 }).title, /退回或撤回/);
+  assert.match(ui.outcomeNotice({ outcome: 'unknown', give: 10 }).title, /结果待确认/);
+});
+
+test('原生交换条在页面尚未创建时可更新，数据与浏览器存储保持只读', () => {
+  const deny = () => { throw Error('不能写游戏数据或请求交易接口'); };
+  const c = load({ document: { getElementById: () => null }, fetch: deny, localStorage: { setItem: deny }, sessionStorage: { setItem: deny } });
+  const snapshot = freeze(save({ worldReset1912: 1, worldOuts: [] })), before = JSON.stringify(snapshot);
+  const notices = c.PCG_TRADE_PAGE.create();
+  notices.update(snapshot);
+  notices.update(null);
+  assert.equal(JSON.stringify(snapshot), before);
+});

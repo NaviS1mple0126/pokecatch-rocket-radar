@@ -30,9 +30,14 @@
   function obstruction(button, collapse) {
     if (!button || button.disabled || button.hidden || button.isConnected === false) return '按钮尚未就绪';
     if (!button.getBoundingClientRect || !root.document.elementFromPoint) return '';
-    const rect = button.getBoundingClientRect();
+    let rect = button.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return '按钮尚未显示';
-    const hit = root.document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    let hit = root.document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (hit !== button && !button.contains(hit) && button.scrollIntoView) {
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      rect = button.getBoundingClientRect();
+      hit = root.document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
     if (hit === button || button.contains(hit)) return '';
     if (collapse && hit?.closest?.('#pc-hud #pc-panel')) {
       collapse();
@@ -40,8 +45,8 @@
     }
     return hit ? '按钮被遮挡，请移开浮窗' : '按钮在屏幕外，请滚动到目标位置';
   }
-  async function prepare(chId, valid = () => true, collapse, report = () => {}) {
-    if (valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return { chId, native: true };
+  async function prepare(chId, valid = () => true, collapse, report = () => {}, useNative = true) {
+    if (useNative && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return { chId, native: true };
     const find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');
@@ -52,6 +57,7 @@
       if (!allowed()) return false;
       const reason = obstruction(element, collapse);
       if (reason) { report(label + ' · ' + reason); return false; }
+      if (!allowed()) return false;
       report('正在' + label);
       element.click();
       for (let elapsed = 0; allowed(); elapsed += 40) {
@@ -83,9 +89,9 @@
     if (prepared.native) {
       const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm);
       if (native && !native.unavailable) return native;
-      return blocked('原生入口未识别，请重新准备地图');
+      return { ...blocked('原生通道未就绪，改用地图按钮'), unavailable: true };
     }
-    if (!doc.querySelector('#screen-map.active')) return blocked('请返回地图页继续进图');
+    if (!doc.querySelector('#screen-map.active')) return { ...blocked('地图页已变化，重新准备进图'), reprepare: true };
     const save = root.PCG_SAVE.read(true);
     if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return blocked('目标章节尚未解锁');
     if (!save || save.adv?.battle || settling(save.adv)) {
@@ -93,7 +99,8 @@
     }
     if (!validate(save)) return blocked('当前落点未通过路线复核，等待下一个合法落点');
     const row = doc.querySelector(`.mp-row[data-ch="${chId}"]`);
-    if (!row || !row.classList.contains('sel') || row.classList.contains('locked')) return blocked('目标章节未选中，请检查地图');
+    if (!row || !row.classList.contains('sel')) return { ...blocked('目标章节已重绘，重新准备进图'), reprepare: true };
+    if (row.classList.contains('locked')) return blocked('目标章节尚未开放');
     const button = (save.adv?.chapter === chId && doc.querySelector(`#screen-map .mp-restart[data-restart="${chId}"]`)) ||
       doc.querySelector(`#screen-map .mp-go[data-go="${chId}"]:not([disabled])`);
     const reason = obstruction(button, collapse);

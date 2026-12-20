@@ -24,7 +24,7 @@ function files() {
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
     'sandbox/offline.html', 'save-store.js', 'tracking-controller.js',
     'tracking-runner.js', 'tracking.js', 'navigation-main.js', 'navigation-bridge.js', 'trade-data.js',
-    'trade-ui.js', 'trade.css', 'trades.js',
+    'trade-ui.js', 'trade-page.js', 'trade-page.css', 'trade.css', 'trades.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
     'update.cmd', 'updater/core.cjs', 'updater/update.cjs'
   ];

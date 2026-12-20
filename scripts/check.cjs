@@ -31,6 +31,7 @@ assert.equal(notes.split(/\r?\n/)[0], manifest.name + ' ' + manifest.version, '�
 assert.ok(/^- \S/m.test(notes) && notes.length <= 12000, '请填写本版更新内容，最多12000字');
 formatted.push('update-policy.js', 'update-background.js', 'update-ui.js', 'scripts/package.cjs', 'updater/core.cjs', 'updater/update.cjs');
 formatted.push('navigation-main.js', 'navigation-bridge.js');
+formatted.push('trade-page.js', 'trade-page.css');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

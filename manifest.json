@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "路闪连续追踪、NPC 交换方案与独立离线神兽预测；进章使用游戏原生入口或原按钮，树果使用原按钮，不直接回写游戏数据。",
   "permissions": ["storage", "alarms"],
   "background": { "service_worker": "update-background.js" },
@@ -32,7 +32,7 @@
         "https://pokecatch-online.netlify.app/*",
         "https://pokecatch-online.pages.dev/*"
       ],
-      "css": ["hud.css", "trade.css", "berry.css"],
+      "css": ["hud.css", "trade.css", "trade-page.css", "berry.css"],
       "js": [
         "data.js",
         "catch-data.js",
@@ -50,6 +50,7 @@
         "trade-data.js",
         "trades.js",
         "trade-ui.js",
+        "trade-page.js",
         "berries.js",
         "berry-actions.js",
         "berry-auto.js",

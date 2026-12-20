@@ -78,5 +78,25 @@
       ${rows.slice(0, 8).map(row => planCard(row, state)).join('') || '<div class="pc-trade-empty">暂无合适方案，请检查额度、可换闪光和普通图鉴。</div>'}</section>
       <p class="pc-trade-muted">NPC 挂单到期未成交，退费且不计次。手动撤回不退费。请在游戏内操作。</p>`;
   }
-  root.PCG_TRADE_UI = { render, pending, pct, minutes, countdown };
+  // 原生报价条与结算浮层共用措辞，预测不能冒充已经成交。
+  function notice(row) {
+    if (row.phase === 'sending') return { kind: 'waiting', title: '火箭队提醒您，交换正在发布', detail: row.detail };
+    if (row.state === 'accepted') return { kind: 'predicted', title: '火箭队提醒您，本次交换预计成功',
+      detail: '预计可匹配，等待游戏实际结算。' + (row.detail || '') };
+    if (['returning', 'expired'].includes(row.state)) return { kind: 'returning', title: '火箭队提醒您，本次交换预计到期退回',
+      detail: '未成交不计入每日次数。' + (row.detail || '') };
+    return { kind: 'waiting', title: row.state === 'quota' ? '火箭队提醒您，发布日交换次数不足' : '火箭队提醒您，本次交换结果待确认',
+      detail: row.detail || '请以游戏实际结算为准。' };
+  }
+  function outcomeNotice(event) {
+    const give = (event.shiny ? '闪光' : '') + root.PCG_TRADES.name(event.give);
+    const want = event.want ? (event.shiny ? '闪光' : '') + root.PCG_TRADES.name(event.want) : '未知精灵';
+    return { kind: event.outcome,
+      title: event.outcome === 'success' ? '火箭队提醒您，本次交换成功'
+        : event.outcome === 'restored' ? '火箭队提醒您，精灵已退回或撤回' : '火箭队提醒您，交换结果待确认',
+      detail: event.outcome === 'success' ? give + ' → ' + want
+        : event.outcome === 'restored' ? give + ' 已回到背包，请在游戏中核对原因'
+          : give + ' → ' + want + '：尚未读到完整结算数据，请查看游戏中的交换结果' };
+  }
+  root.PCG_TRADE_UI = { render, pending, pct, minutes, countdown, notice, outcomeNotice };
 })(typeof window !== 'undefined' ? window : globalThis);

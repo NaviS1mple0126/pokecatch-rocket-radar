@@ -77,7 +77,18 @@ async function main() {
         JSON.stringify(JSON.stringify({ ...berryFixture, buffs: { shiny: null } }))).replace('</body>', lateBag + '</body>') : berryPage);
       return;
     }
-    if (tradesOnly && req.url === '/') { res.end('<!doctype html><html><body><h1>交换合成快照</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(tradeRaw) + ')</script></body></html>'); return; }
+    if (tradesOnly && req.url === '/') {
+      const cards = tradeSave.worldOuts.map(offer => '<div class="ot-link on"><div class="ot-link-row">模拟原交换条</div>' +
+        '<div class="ot-link-act"><button data-wd="' + offer.id + '">撤回</button></div></div>').join('');
+      res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<style>body{margin:12px;background:#121318;color:white;font-family:system-ui}#screen-trade{max-width:720px}.ot-link{padding:12px;margin:12px 0;background:#252831;border:1px solid #555;border-radius:12px}</style>' +
+        '</head><body><h1>交换合成快照</h1><section id="screen-trade" class="active"><div class="ot-linkbox ot-mine">' + cards +
+        '<div class="ot-link" id="unknown-native"><button data-wd="not-my-id">未知报价</button></div></div>' +
+        '<div class="ot-tile" data-oid="world-return"><button data-wd="world-return">公开报价</button></div></section>' +
+        '<script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(tradeRaw) + ');window.__withdrawClicks=0;' +
+        'document.querySelectorAll("[data-wd]").forEach(b=>b.onclick=()=>__withdrawClicks++);</script></body></html>');
+      return;
+    }
     if (req.url === '/') res.end('<!doctype html><html><body><h1>合成存档验证</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ');localStorage.setItem("pokecatch.dayfile",' + JSON.stringify(dayFixture) + ')</script></body></html>');
     else if (req.url === '/boot.js') res.end(boot.replaceAll(publicOrigin, origin));
     else if (resources.has(req.url)) res.end(resources.get(req.url));
@@ -255,11 +266,83 @@ async function main() {
       assert.equal((await inspect(enter)).ok, true);
       assert.equal((await inspect(enter)).ok, true);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.calls'), [['go', 0], ['restart', 0]]);
+      // 模拟其他插件保留的隐藏对话框，以及普通非模态 dialog；主世界不能误拦截。
+      for (const scene of ['hidden', 'display-none', 'ancestor-hidden', 'offscreen', 'nonmodal']) {
+        await evaluate(sourceSession, `(() => {
+          const host=document.createElement('section');host.id='foreign-overlay';
+          const item=document.createElement(${JSON.stringify(scene === 'nonmodal' ? 'dialog' : 'aside')});
+          item.textContent='模拟其他插件浮窗';
+          if (${JSON.stringify(scene)}!=='nonmodal') item.setAttribute('aria-modal','true');
+          if (${JSON.stringify(scene)}==='hidden') item.hidden=true;
+          if (${JSON.stringify(scene)}==='display-none') item.style.display='none';
+          if (${JSON.stringify(scene)}==='ancestor-hidden') host.style.display='none';
+          if (${JSON.stringify(scene)}==='offscreen') item.style.cssText='position:fixed;left:-500px;top:0;width:100px;height:100px';
+          host.append(item);document.body.append(host);
+          if (${JSON.stringify(scene)}==='nonmodal') item.show();
+          return true;
+        })()`);
+        assert.equal((await inspect(enter)).ok, true, '隐藏/非模态浮窗误拦截 ' + scene);
+        await evaluate(sourceSession, 'document.getElementById("foreign-overlay").remove();true');
+      }
+      await evaluate(sourceSession, `(() => {
+        const dialog=document.createElement('dialog');dialog.id='real-confirm';dialog.textContent='真实模态框';
+        document.body.append(dialog);dialog.showModal();return true;
+      })()`);
+      assert.equal((await inspect(enter)).clicked, false);
+      await evaluate(sourceSession, 'document.getElementById("real-confirm").remove();true');
+      const unlocked = await inspect(`(async () => {
+        const original=PCG_MAP_ACTIONS.prepare,pending=[],locks=[];
+        const s=PCG_NATIVE_NAVIGATION.read(),base=s.wildN;
+        const target={id:25,K:base+10,chId:0,entryK:base,entries:[base,base+1],safe:true,
+          scope:PCG_BERRIES.scope(s),lastBase:base,tier:0};
+        const evaluate=PCG_TRACKING.evaluate;
+        PCG_TRACKING.evaluate=()=>({state:'ready'});
+        PCG_MAP_ACTIONS.prepare=(id,valid)=>new Promise(resolve=>pending.push({resolve,valid}));
+        let clock=0;
+        const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,
+          busy:()=>locks.at(-1),lock:v=>locks.push(v),clock:()=>clock});
+        try {
+          runner.pulse();clock=6000;runner.pulse();
+          const timedOut=!runner.busy&&!locks.at(-1)&&runner.message.includes('超时')&&!pending[0].valid();
+          clock=7500;runner.pulse();pending[0].resolve({chId:0});
+          await Promise.resolve();await Promise.resolve();
+          const oldIgnored=runner.busy&&locks.at(-1)&&pending.length===2;
+          runner.cancel();pending[1].resolve({chId:0});await Promise.resolve();
+          return timedOut&&oldIgnored&&!runner.busy&&!locks.at(-1);
+        } finally {runner.cancel();PCG_MAP_ACTIONS.prepare=original;PCG_TRACKING.evaluate=evaluate;}
+      })()`);
+      assert.equal(unlocked, true, 'Edge 取消/超时后操作锁未正确释放');
+      const fallbackResult = await inspect(`(async () => {
+        const read=PCG_SAVE.read,available=PCG_NATIVE_NAVIGATION.available,prepare=PCG_MAP_ACTIONS.prepare;
+        const evaluate=PCG_TRACKING.evaluate,landing=PCG_TRACKING.landing;
+        const saved=PCG_NATIVE_NAVIGATION.read(true),base=saved.wildN;
+        const map=document.createElement('section');map.id='screen-map';map.className='active';
+        map.innerHTML='<div class="mp-row sel" data-ch="0">目标章节</div><div style="height:1600px"></div><button class="mp-restart" data-restart="0">重新开始</button>';
+        document.body.append(map);
+        let prepared=0,clicks=0;
+        const row=map.querySelector('.mp-row'),button=map.querySelector('button');
+        row.onclick=()=>row.classList.add('sel');button.onclick=()=>clicks++;
+        const target={id:25,K:base+10,chId:0,entryK:base,entries:[base,base+1],safe:true,
+          scope:PCG_BERRIES.scope(saved),lastBase:base,tier:0};
+        const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,busy:()=>false,lock(){}});
+        try {
+          PCG_SAVE.read=()=>saved;PCG_NATIVE_NAVIGATION.available=()=>false;
+          PCG_TRACKING.evaluate=()=>({state:'ready'});PCG_TRACKING.landing=()=>({entryK:base});
+          PCG_MAP_ACTIONS.prepare=async (...args)=>{const result=await prepare(...args);if(++prepared===1)row.classList.remove('sel');return result;};
+          runner.pulse();await new Promise(r=>setTimeout(r,20));runner.pulse();await new Promise(r=>setTimeout(r,20));
+          return {prepared,clicks,restarted:!!target.restarted};
+        } finally {
+          runner.cancel();map.remove();PCG_SAVE.read=read;PCG_NATIVE_NAVIGATION.available=available;
+          PCG_MAP_ACTIONS.prepare=prepare;PCG_TRACKING.evaluate=evaluate;PCG_TRACKING.landing=landing;
+        }
+      })()`);
+      assert.deepEqual(fallbackResult, { prepared: 2, clicks: 1, restarted: true }, '前台重绘/屏外按钮未正确恢复');
+      assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 7);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);
       assert.deepEqual(errors, []);
-      await call('Browser.close'); console.log('原生桥接、实时场次、战斗拦截、进章与重开及存档不变浏览器验证通过。'); return;
+      await call('Browser.close'); console.log('Edge 原生进章、隐藏/真实模态框、准备超时、取消与迟到回调隔离及存档不变验证通过。'); return;
     }
     if (updatesOnly) {
       let worker;
@@ -424,6 +507,21 @@ async function main() {
       await call('Browser.close'); console.log('手机 ZIP 实际下载、窄屏、更新提醒、目录安装、扩展重载与游戏页单次刷新验证通过。'); return;
     }
     if (tradesOnly) {
+      const nativeText = id => evaluate(sourceSession, 'document.querySelector(' + JSON.stringify('[data-wd="' + id + '"]') + ')?.closest(".ot-link")?.querySelector(".pcg-trade-notice")?.textContent');
+      assert.match(await nativeText('world-return'), /预计到期退回/);
+      assert.match(await nativeText('world-previous'), /本次交换预计成功/);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 2);
+      assert.equal(await evaluate(sourceSession, '!!document.querySelector(".ot-tile .pcg-trade-notice,#unknown-native .pcg-trade-notice")'), false);
+      await evaluate(sourceSession, `(() => {
+        const box=document.querySelector('.ot-linkbox');window.__originalNative=box.innerHTML;
+        const cards=[...box.children].reverse();
+        for(const card of cards)card.querySelectorAll('.pcg-trade-notice').forEach(n=>n.remove());
+        box.replaceChildren(...cards.map(c=>c.cloneNode(true)));return true;
+      })()`);
+      await delay(150);
+      assert.match(await nativeText('world-return'), /预计到期退回/);
+      assert.match(await nativeText('world-previous'), /本次交换预计成功/);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 2);
       await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-trade").click();true');
       let html = await evaluate(sourceSession, 'document.getElementById("pc-trade-content").innerHTML');
       assert.match(html, /预计到期退回，不计次/);
@@ -431,16 +529,43 @@ async function main() {
       assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".pc-market-grid span").length'), 9); assert.match(html, /预计可匹配，尚未成交/);
       assert.match(html, /今日挂单占位 1/); assert.match(html, /不占今天额度/);
       assert.doesNotMatch(html, /已判定拒绝|成功、拒绝都计次|实际结算日期为准|玩家|由对方决定/);
-      for (const [width, height] of [[1280, 800], [390, 700], [600, 450]]) {
+      await evaluate(sourceSession, 'document.getElementById("pc-close").click();true');
+      for (const [width, height] of [[1280, 800], [390, 700], [320, 640], [600, 450]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
         assert.equal(await evaluate(sourceSession, 'document.getElementById("pc-trade-content").scrollWidth<=document.getElementById("pc-trade-content").clientWidth+1'), true);
         assert.equal(await evaluate(sourceSession, 'getComputedStyle(document.querySelector(".pc-trade-pair strong")).fontSize'), '17px');
+        assert.equal(await evaluate(sourceSession, '[...document.querySelectorAll("#screen-trade .pcg-trade-notice")].every(n=>n.scrollWidth<=n.clientWidth && n.getBoundingClientRect().right<=innerWidth)'), true);
       }
       const png = await call('Page.captureScreenshot', { format: 'png' }, sourceSession);
       fs.writeFileSync(path.join(temp, 'trades-short.png'), Buffer.from(png.data, 'base64'));
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), tradeRaw);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
-      await call('Browser.close'); console.log('交换状态、跨日额度、三种视口与存档只读浏览器验证通过。'); return;
+      await evaluate(sourceSession, 'const next=JSON.parse(localStorage.getItem("gachamon-save-v1"));next.worldOuts[1].ready=Date.now()-1000;localStorage.setItem("gachamon-save-v1",JSON.stringify(next));true');
+      await delay(1100);
+      await evaluate(sourceSession, `(() => {
+        const next=JSON.parse(localStorage.getItem('gachamon-save-v1'));
+        next.worldOuts=next.worldOuts.filter(o=>o.id!=='world-previous');next.mons.push({uid:'new-trade-result',id:13,shiny:true});
+        window.__expectedTradeSave=JSON.stringify(next);localStorage.setItem('gachamon-save-v1',__expectedTradeSave);
+        document.querySelector('[data-wd="world-previous"]').closest('.ot-link').remove();return true;
+      })()`);
+      await delay(1200);
+      assert.match(await evaluate(sourceSession, 'document.querySelector(".pcg-trade-history")?.textContent'), /本次交换成功.*独角虫/);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".pcg-trade-history .pcg-trade-notice").length'), 1);
+      await evaluate(sourceSession, 'document.querySelector(".ot-linkbox").innerHTML=__originalNative;true');
+      await delay(150);
+      assert.match(await evaluate(sourceSession, 'document.querySelector(".pcg-trade-history")?.textContent'), /本次交换成功/);
+      assert.equal(await evaluate(sourceSession, '!!document.querySelector("[data-wd=world-previous]").closest(".ot-link").querySelector(".pcg-trade-notice")'), false);
+      assert.equal(await evaluate(sourceSession, '__withdrawClicks'), 0);
+      assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")===__expectedTradeSave'), true);
+      await evaluate(sourceSession, `(() => {
+        const next=JSON.parse(__expectedTradeSave);next.trainer.id=99;next.worldOuts=[];
+        window.__expectedTradeSave=JSON.stringify(next);localStorage.setItem('gachamon-save-v1',__expectedTradeSave);return true;
+      })()`);
+      await delay(1100);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 0);
+      assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")===__expectedTradeSave'), true);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+      await call('Browser.close'); console.log('原生逐笔交换提示、重绘/乱序、真实结果留存、换号清理、窄屏及存档只读验证通过。'); return;
     }
     if (berriesOnly) {
       // 在合成页面用真实布局核对普通浮窗、原生弹窗和浏览器模态框的区别。

@@ -191,3 +191,54 @@ test('原生逐帧回调遇停止、换目标、后台、换号、果子互斥�
     assert.equal(h.calls.length, 0, scene);
   }
 });
+
+test('原生进章仅阻塞可见模态框，隐藏的第三方对话框与非模态 dialog 不误拦截', () => {
+  for (const scene of ['hidden', 'display-none', 'offscreen', 'zero-size', 'nonmodal', 'visible']) {
+    const h = harness();
+    const element = { hidden: scene === 'hidden',
+      getClientRects: () => scene === 'display-none' ? [] : [{}],
+      getBoundingClientRect: () => ({ left: scene === 'offscreen' ? -100 : 0,
+        top: 0, right: scene === 'offscreen' ? -50 : 100, bottom: 100, width: scene === 'zero-size' ? 0 : 100, height: 100 }) };
+    h.native.innerWidth = 1280; h.native.innerHeight = 800;
+    h.native.getComputedStyle = () => ({ display: scene === 'display-none' ? 'none' : 'block', visibility: 'visible', opacity: '1' });
+    h.document.querySelector = () => element;
+    h.document.querySelectorAll = selector => scene === 'nonmodal' && !selector.includes('dialog[open]') ? [] : [element];
+    const result = h.bridge.commit(0, () => true, () => ({ entryK: 100 }));
+    assert.equal(result.clicked, scene !== 'visible', scene);
+    assert.equal(h.calls.length, scene === 'visible' ? 0 : 1, scene);
+  }
+});
+
+test('双世界快照通道故障回退真实地图适配层，进章回复丢失则停止且不补点', async () => {
+  for (const broken of ['snapshot', 'enter']) {
+    const h = harness(), dispatch = h.document.dispatchEvent.bind(h.document), dropped = new Set();
+    let clicks = 0;
+    h.isolated.PCG_SAVE.read = h.get;
+    h.document.dispatchEvent = event => {
+      if (event.type.includes('request')) {
+        const request = JSON.parse(event.detail);
+        if (request.command === broken) dropped.add(request.id);
+      }
+      if (event.type.includes('reply') && dropped.has(JSON.parse(event.detail).id)) return true;
+      return dispatch(event);
+    };
+    const button = { click() { clicks++; h.set({ ...h.get(), adv: { ...h.get().adv, chapter: 0, node: 0 } }); } };
+    const row = { classList: { contains: value => value === 'sel' } };
+    h.document.querySelectorAll = () => [];
+    h.document.querySelector = selector => selector === '#screen-map.active' ? {} :
+      selector.includes('.mp-row') ? row : selector.includes('.mp-go') ? button : null;
+    const track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 100, entryK: 100,
+      entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(h.get()) };
+    h.isolated.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
+    h.isolated.PCG_TRACKING.landing = (target, s, base) => ({ entryK: base });
+    const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track,
+      enabled: () => true, busy: () => false, lock() {} });
+    runner.pulse(); await new Promise(resolve => setImmediate(resolve));
+    runner.pulse(); await new Promise(resolve => setImmediate(resolve));
+    runner.pulse();
+    assert.equal(clicks, broken === 'snapshot' ? 1 : 0, broken);
+    assert.equal(h.calls.length, broken === 'enter' ? 1 : 0, broken);
+    assert.equal(!!track.restarted, broken === 'snapshot', broken);
+    if (broken === 'enter') assert.match(track.failure, /落点未通过/);
+  }
+});

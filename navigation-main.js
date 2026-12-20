@@ -37,6 +37,23 @@
       (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
   const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
+  // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
+  function hasModal() {
+    const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';
+    const elements = root.document.querySelectorAll ? Array.from(root.document.querySelectorAll(selectors))
+      : [root.document.querySelector(selectors)];
+    return elements.some(element => {
+      if (!element || element.hidden || element.isConnected === false) return false;
+      const style = root.getComputedStyle?.(element);
+      if (style && (style.display === 'none' || ['hidden', 'collapse'].includes(style.visibility) ||
+        Number(style.opacity) === 0 && style.pointerEvents === 'none')) return false;
+      if (element.getClientRects && !element.getClientRects().length) return false;
+      const rect = element.getBoundingClientRect?.();
+      if (rect && (rect.width <= 0 || rect.height <= 0)) return false;
+      return !(rect && root.innerWidth > 0 && root.innerHeight > 0 &&
+        (rect.right <= 0 || rect.bottom <= 0 || rect.left >= root.innerWidth || rect.top >= root.innerHeight));
+    });
+  }
   function probe(c) {
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
@@ -62,11 +79,13 @@
     const chapter = story?.CHAPTERS?.[ch];
     if (!Number.isSafeInteger(ch) || ch < 0 || !chapter || chapter.league ||
       !Number.isSafeInteger(c.adv.unlocked) || ch > c.adv.unlocked || !story.regionOf?.(ch)?.open) return { available: true, called: false, reason: '目标章节未开放' };
+    if (root.document.hidden) return { available: true, called: false, reason: '游戏在后台，回到前台后自动复核' };
+    if (hasModal()) return { available: true, called: false, reason: '等待可见的游戏弹窗关闭后复核进图' };
+    if (state.lost) return { available: true, called: false, reason: '本页已失去游戏活动权，请回到当前使用的游戏标签页' };
     if (!Number.isSafeInteger(request.action) || request.action <= usedCommit ||
       !Number.isFinite(request.deadline) || Date.now() > request.deadline || request.deadline - Date.now() > 1000 ||
       request.minute !== Math.floor(Date.now() / 60000) ||
-      root.document.hidden || root.document.querySelector('#modal-root.open, dialog[open], [aria-modal="true"]') ||
-      state.lost || state.scope !== request.scope || state.chapter !== request.fromChapter ||
+      state.scope !== request.scope || state.chapter !== request.fromChapter ||
       state.wildN !== request.entryK || state.blocked) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
     // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
     if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };

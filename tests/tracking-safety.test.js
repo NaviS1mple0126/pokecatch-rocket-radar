@@ -329,3 +329,98 @@ test('普通浮窗不阻塞地图，原生弹窗在首点阻塞，关闭后只�
   assert.deepEqual(h.clicks, [0]);
   assert.equal(h.track.entryK, 101);
 });
+
+test('取消未完成的地图准备立即释放动作锁，旧回调不能解除新任务的锁或点击', async () => {
+  const h = harness(), pending = [];
+  h.ctx.PCG_MAP_ACTIONS.prepare = (id, valid) => new Promise(resolve => pending.push({ resolve, valid }));
+  h.runner.pulse();
+  assert.equal(h.runner.busy, true);
+  h.runner.cancel();
+  assert.equal(h.runner.busy, false);
+  assert.equal(pending[0].valid(), false);
+  h.runner.pulse();
+  assert.equal(pending.length, 2);
+  pending[0].resolve({ chId: 0 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.runner.busy, true);
+  assert.deepEqual(h.clicks, []);
+  pending[1].resolve({ chId: 0 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.runner.busy, false);
+  assert.deepEqual(h.clicks, [0]);
+});
+
+test('地图准备不返回时有超时与重试，迟到准备不可点击或阻塞后续动作', async () => {
+  const h = harness(), pending = [], locks = [];
+  let now = 0;
+  h.ctx.PCG_MAP_ACTIONS.prepare = (id, valid) => new Promise(resolve => pending.push({ resolve, valid }));
+  const runner = h.ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => h.track, enabled: () => true,
+    busy: () => locks.at(-1), lock: value => locks.push(value), clock: () => now });
+  runner.pulse();
+  now = 6000; runner.pulse();
+  assert.equal(runner.busy, false);
+  assert.equal(locks.at(-1), false);
+  assert.match(runner.message, /超时/);
+  assert.equal(pending[0].valid(), false);
+  now = 7500; runner.pulse();
+  assert.equal(pending.length, 2);
+  pending[0].resolve({ chId: 0 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(runner.busy, true);
+  assert.deepEqual(h.clicks, []);
+  runner.cancel();
+  pending[1].resolve({ chId: 0 });
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test('原生探针仍在线但快照不可用时只在尚未调用的前提下回退地图按钮', async () => {
+  const h = harness(), modes = [];
+  h.ctx.PCG_NATIVE_NAVIGATION.available = () => true;
+  h.ctx.PCG_MAP_ACTIONS.prepare = async (id, valid, collapse, report, useNative) => {
+    modes.push(useNative); return { chId: id, native: useNative };
+  };
+  const originalCommit = h.ctx.PCG_MAP_ACTIONS.commit;
+  h.ctx.PCG_MAP_ACTIONS.commit = (prepared, ...args) => prepared.native
+    ? { clicked: false, unavailable: true, reason: '原生快照不可用' } : originalCommit(prepared, ...args);
+  h.runner.pulse();
+  await new Promise(resolve => setImmediate(resolve));
+  h.runner.pulse();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(modes, [true, false]);
+  assert.deepEqual(h.clicks, [0]);
+  assert.equal(h.track.restarted, true);
+});
+
+test('前台地图准备后被游戏重绘切走，仍在合法窗口时重新准备而非一直等待', async () => {
+  const h = harness();
+  let count = 0;
+  h.ctx.PCG_MAP_ACTIONS.prepare = async id => { count++; return { chId: id }; };
+  const commit = h.ctx.PCG_MAP_ACTIONS.commit;
+  h.ctx.PCG_MAP_ACTIONS.commit = (...args) => count === 1
+    ? { clicked: false, reprepare: true, reason: '地图页已重绘' } : commit(...args);
+  h.runner.pulse(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(count, 1);
+  h.runner.pulse(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(count, 2);
+  assert.deepEqual(h.clicks, [0]);
+});
+
+test('地图目标按钮在屏幕外时先滚动再命中检查，第三方遮挡仍不能点击', () => {
+  for (const overlay of [false, true]) {
+    let scrolled = false, clicks = 0;
+    const current = freeze(save({ adv: { chapter: 0, unlocked: 3, node: 0 } }));
+    const button = { disabled: false, contains: () => false, scrollIntoView() { scrolled = true; },
+      getBoundingClientRect: () => ({ width: 80, height: 30, top: scrolled ? 100 : 1500, left: 10 }),
+      click() { clicks++; } };
+    const ctx = load({ innerWidth: 1280, innerHeight: 800, document: {
+      querySelector: selector => selector === '#screen-map.active' ? {} : selector.includes('.mp-row')
+        ? { classList: { contains: key => key === 'sel' } } : selector.includes('.mp-restart') ? button : null,
+      elementFromPoint: () => scrolled && !overlay ? button : null
+    } });
+    ctx.PCG_SAVE.read = () => current;
+    const result = ctx.PCG_MAP_ACTIONS.commit({ chId: 0 }, () => true, () => true);
+    assert.equal(scrolled, true);
+    assert.equal(result.clicked, !overlay);
+    assert.equal(clicks, overlay ? 0 : 1);
+  }
+});

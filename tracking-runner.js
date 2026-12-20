@@ -2,14 +2,21 @@
 (function (root) {
   'use strict';
   function create(options) {
-    let attempt = null, busy = false, message = '', retryAt = 0;
+    let attempt = null, preparing = null, buttonFallback = null, message = '', retryAt = 0;
     let previousBase = null, previousAt = 0, interval = 1000, navigationMs = 3500;
     const clock = options.clock || Date.now;
     const read = () => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true);
     const baseOf = save => root.PCG_ROAD_SHINY.wildBase(save).base;
     const blocked = () => !!root.document?.hidden || !!root.PCG_MAP_ACTIONS.isBlocked?.();
+    // 操作锁属于准备任务；取消后旧 Promise 即使迟到，也不能释放新任务的锁。
+    function release(task) {
+      if (preparing !== task) return;
+      preparing = null;
+      options.lock(false);
+    }
     function cancel(reason = '') {
       attempt = null;
+      if (preparing) release(preparing);
       message = reason;
       retryAt = 0;
     }
@@ -29,16 +36,16 @@
       return sameSource(task.track, save, base) && base <= Math.max(...task.track.entries);
     }
     async function navigate(track) {
-      const task = { track, prepared: null };
+      const task = { track, prepared: null, started: clock() };
       attempt = task;
-      busy = true;
+      preparing = task;
       options.lock(true);
       const started = clock();
       message = '正在准备地图';
       const report = value => { if (attempt === task) message = value; };
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(track.chId,
-          () => valid(task, read()), options.collapse, report);
+          () => valid(task, read()), options.collapse, report, buttonFallback !== track);
         if (attempt !== task) return;
         if (!prepared) {
           cancel(message || '等待地图就绪');
@@ -54,8 +61,7 @@
           retryAt = clock() + 1000;
         }
       } finally {
-        busy = false;
-        options.lock(false);
+        release(task);
       }
       // 地图就绪后直接复核，减少错过短暂战斗间隙的机会。
       if (attempt === task) {
@@ -79,9 +85,15 @@
       if (track?.deferred) { cancel(); return; }
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
+      const now = clock();
+      if (preparing && now - preparing.started >= 5000) {
+        cancel('地图准备超时，稍后重新核对；请保持游戏在前台');
+        retryAt = now + 400;
+        return;
+      }
       const save = read();
       if (!save) { cancel('等待最新存档'); return; }
-      const base = baseOf(save), now = clock();
+      const base = baseOf(save);
       if (base > Math.max(...track.entries)) {
         // 连续草丛跨过整个窗口时立即查找同目标的备用路线，不再多等一轮界面刷新。
         const missed = attempt?.track === track;
@@ -108,7 +120,7 @@
         track.origin.node = save.adv?.node ?? 0;
         track.origin.runs = save.adv?.runs;
       }
-      if (busy) return;
+      if (preparing) return;
       if (options.busy()) { message = '等待树果续吃确认'; return; }
       if (!attempt) {
         const check = root.PCG_TRACKING.evaluate(track, save, base, root.PCG_ENCOUNTERS.create(save));
@@ -138,7 +150,13 @@
           root.PCG_TRACKING.landing(track, fresh, firstWild ?? baseOf(fresh)),
         options.collapse);
       if (!result.clicked) {
-        if (task.prepared.native && !root.PCG_NATIVE_NAVIGATION?.available()) cancel(result.reason);
+        if (result.reprepare) cancel(result.reason);
+        else if (task.prepared.native && result.unavailable) {
+          // 仅明确尚未调用的能力失败可回退，调用结果未知时绝不补点。
+          buttonFallback = track;
+          cancel('原生通道未就绪，改用地图按钮');
+        }
+        else if (task.prepared.native && !root.PCG_NATIVE_NAVIGATION?.available()) cancel(result.reason);
         else {
           message = result.reason || '等待进图条件满足';
           if (task.prepared.native) watchBattle(task, save);
@@ -150,7 +168,7 @@
       cancel();
       options.refresh?.();
     }
-    return { pulse, cancel, get busy() { return busy; }, get critical() { return !!attempt; },
+    return { pulse, cancel, get busy() { return !!preparing; }, get critical() { return !!attempt; },
       get lead() { return Math.max(4, Math.ceil((navigationMs + 1500) / interval)); }, get message() { return message; } };
   }
   root.PCG_TRACKING_RUNNER = { create };
