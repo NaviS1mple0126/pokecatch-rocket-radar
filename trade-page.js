@@ -2,6 +2,13 @@
 (function (root) {
   'use strict';
   const own = '.pcg-trade-notice, .pcg-trade-history';
+  function remember(recent, event, now) {
+    if (!event?.id) return;
+    const id = String(event.id);
+    recent.delete(id);
+    // 已退回/撤回不是仍待关注的交换记录；仅保留原有短暂浮层提示。
+    if (event.outcome !== 'restored') recent.set(id, { ...event, at: now });
+  }
   function create() {
     const doc = root.document;
     let screen = null, observer = null, scheduled = false, scope = '', rows = new Map(), legacyId = '';
@@ -98,10 +105,7 @@
         for (const [id, row] of rows) if (!row) rows.delete(id);
         if (save.tradeOut?.world && save.tradeOut.id) legacyId = String(save.tradeOut.id);
         for (const event of events) {
-          if (!event.id) continue;
-          const id = String(event.id);
-          recent.delete(id);
-          recent.set(id, { ...event, at: now });
+          remember(recent, event, now);
         }
       }
       for (const [id, event] of recent) if (now - event.at > 600000) recent.delete(id);
@@ -110,5 +114,5 @@
     }
     return { update };
   }
-  root.PCG_TRADE_PAGE = { create };
+  root.PCG_TRADE_PAGE = { create, remember };
 })(typeof window !== 'undefined' ? window : globalThis);

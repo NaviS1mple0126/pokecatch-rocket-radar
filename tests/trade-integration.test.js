@@ -175,3 +175,15 @@ test('原生交换条在页面尚未创建时可更新，数据与浏览器存�
   notices.update(null);
   assert.equal(JSON.stringify(snapshot), before);
 });
+
+test('撤回/退回结果立即移出持续交换清单，实际成功记录继续保留', () => {
+  const { PCG_TRADE_PAGE: page } = load(), recent = new Map();
+  page.remember(recent, { id: 'withdrawn', outcome: 'restored' }, 1000);
+  assert.equal(recent.size, 0);
+  page.remember(recent, { id: 'accepted', outcome: 'success', give: 10, want: 13 }, 2000);
+  assert.equal(recent.size, 1);
+  page.remember(recent, { id: 'accepted', outcome: 'restored' }, 3000);
+  assert.equal(recent.size, 0, '同一 ID 后续被识别为退回时移除已有持续记录');
+  page.remember(recent, { id: 'pending', outcome: 'unknown' }, 4000);
+  assert.equal(recent.get('pending').at, 4000);
+});

@@ -562,10 +562,20 @@ async function main() {
       assert.equal(await evaluate(sourceSession, '__withdrawClicks'), 0);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")===__expectedTradeSave'), true);
       await evaluate(sourceSession, `(() => {
+        const next=JSON.parse(__expectedTradeSave),offer=next.worldOuts.find(o=>o.id==='world-return');
+        next.worldOuts=next.worldOuts.filter(o=>o.id!=='world-return');next.mons.push(offer.mon);
+        window.__expectedTradeSave=JSON.stringify(next);localStorage.setItem('gachamon-save-v1',__expectedTradeSave);
+        document.querySelector('[data-wd="world-return"]').closest('.ot-link').remove();return true;
+      })()`);
+      await delay(1200);
+      assert.equal(await evaluate(sourceSession, 'document.querySelectorAll(".pcg-trade-history .pcg-trade-notice").length'), 1);
+      assert.match(await evaluate(sourceSession, 'document.querySelector(".pcg-trade-history")?.textContent'), /本次交换成功/);
+      assert.doesNotMatch(await evaluate(sourceSession, 'document.querySelector(".pcg-trade-history")?.textContent'), /退回或撤回/);
+      await evaluate(sourceSession, `(() => {
         const next=JSON.parse(__expectedTradeSave);next.trainer.id=99;next.worldOuts=[];
         window.__expectedTradeSave=JSON.stringify(next);localStorage.setItem('gachamon-save-v1',__expectedTradeSave);return true;
       })()`);
-      await delay(1100);
+      await delay(1200);
       assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 0);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")===__expectedTradeSave'), true);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
