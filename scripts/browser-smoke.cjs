@@ -192,9 +192,46 @@ async function main() {
       await game(outside); assert.equal(await game('document.getElementById("pc-panel").hidden'), false);
       await game('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
       assert.equal(await game('document.getElementById("pc-panel").hidden'), true);
+      await open();
+      await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-guide-open").focus();document.getElementById("pc-offline-guide-open").click();true');
+      assert.equal(await game('document.activeElement.id'), 'pc-offline-guide-close');
+      assert.equal(await game('document.getElementById("pc-offline-guide").hidden'), false);
+      assert.equal(await game('document.getElementById("pc-body").inert && document.getElementById("pc-nav").inert'), true);
+      assert.match(await game('document.getElementById("pc-offline-guide").textContent'), /不需要禁用网络/);
+      await game('document.getElementById("pc-offline-guide-done").focus();document.dispatchEvent(new KeyboardEvent("keydown",{key:"Tab",bubbles:true,cancelable:true}));true');
+      assert.equal(await game('document.activeElement.id'), 'pc-offline-guide-close');
+      await game('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Tab",shiftKey:true,bubbles:true,cancelable:true}));true');
+      assert.equal(await game('document.activeElement.id'), 'pc-offline-guide-done');
+      for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
+        await delay(120);
+        const layout = await game(`(() => {
+          const panel=document.getElementById('pc-panel').getBoundingClientRect();
+          const card=document.querySelector('.pc-guide-card'), rect=card.getBoundingClientRect();
+          const scroll=document.getElementById('pc-offline-guide-scroll');
+          const done=document.getElementById('pc-offline-guide-done').getBoundingClientRect();
+          return {contained:rect.left>=panel.left && rect.right<=panel.right && rect.top>=panel.top && rect.bottom<=panel.bottom,
+            noOverflow:card.scrollWidth<=card.clientWidth && scroll.scrollWidth<=scroll.clientWidth,
+            readable:scroll.clientHeight>40 && parseFloat(getComputedStyle(scroll).fontSize)>=14,
+            closeVisible:done.bottom<=rect.bottom && done.top>=rect.top};
+        })()`);
+        assert.deepEqual(layout, { contained: true, noOverflow: true, readable: true, closeVisible: true }, '手册溢出 ' + width);
+        if (width === 1280 || width === 360) {
+          const png = await call('Page.captureScreenshot', { format: 'png' }, sourceSession);
+          fs.writeFileSync(path.join(temp, 'offline-guide-' + width + '.png'), Buffer.from(png.data, 'base64'));
+        }
+      }
+      await game('document.getElementById("pc-offline-guide-done").click();true');
+      assert.equal(await game('document.activeElement.id'), 'pc-offline-guide-open');
+      assert.equal(await game('document.getElementById("pc-body").inert'), false);
+      await game('document.getElementById("pc-offline-guide-open").click();document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
+      assert.equal(await game('document.getElementById("pc-offline-guide").hidden'), true);
+      assert.equal(await game('document.getElementById("pc-panel").hidden'), false);
+      assert.equal((await call('Target.getTargets')).targetInfos.some(target => target.openerId === source), false,
+        '阅读手册不能打开预测窗');
       assert.equal(await game('localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
-      await call('Browser.close'); console.log('默认锁定、外部点击、解锁、偏好恢复、窄屏按钮和徽章浏览器验证通过。'); return;
+      await call('Browser.close'); console.log('默认锁定、手册开关与焦点、偏好恢复、窄屏/矮屏滚动及存档不变浏览器验证通过。'); return;
     }
     if (navigationOnly) {
       const isolated = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);

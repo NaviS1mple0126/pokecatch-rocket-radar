@@ -40,7 +40,7 @@
         </button>
         <button type="button" class="pc-close" id="pc-close" aria-label="收起到侧边" title="收起到侧边">×</button>
       </header>
-      <nav class="pc-nav" role="tablist" aria-label="助手功能">
+      <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-road" role="tab" aria-selected="true" aria-controls="pc-road-panel">${navIcons.road}<span>路闪追踪</span></button>
         <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel">${navIcons.berry}<span>果子管理</span></button>
         <button type="button" id="pc-tab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}<span>交换方案</span></button>
@@ -81,6 +81,30 @@
           </div>
         </section>
       </div>
+      <div id="pc-offline-guide" class="pc-guide-overlay" hidden>
+        <section class="pc-guide-card" role="dialog" aria-labelledby="pc-offline-guide-title" aria-describedby="pc-offline-guide-summary">
+          <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">离线神兽怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
+          <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
+            <p class="pc-guide-summary" id="pc-offline-guide-summary">先准备，再关游戏；保留预测窗，最后手动回来结算。</p>
+            <ol class="pc-guide-steps">
+              <li><strong>联网准备好游戏</strong><p>在游戏里进入要刷的神兽区域，配好队伍和捕获设置，确认所需树果已实际生效。处理礼物、奖励和其他待选弹窗，确认游戏可以正常推进。</p></li>
+              <li><strong>打开独立预测窗，等规则准备好</strong><p>点击“打开独立预测窗”。暂时保留游戏标签，直到预测窗提示“规则已准备，请关闭游戏标签并保留本窗”。浏览器若拦截弹窗，请允许本网站弹出窗口。</p></li>
+              <li><strong>关闭游戏标签，保留预测窗</strong><p>手动关闭正在推进这份存档的游戏标签，其他同存档游戏标签也要关闭。不要关闭预测窗或退出浏览器；不需要禁用网络。等待期间不要在其他标签或设备继续玩同一存档。</p></li>
+              <li><strong>等待计算，读懂结果</strong><p>游戏关闭后，快照连续稳定 15 秒才开始计算。插件运行两份本地副本，展示首次捕获的离线时间区间；这个区间不是计算需要等待的时长。</p><p>两份都记录到时，可参考卡片给出的日期时间，在该时刻之后手动重进。只有一份记录到时，暂不给出重进时刻。<b>2/2 是样本记录，不代表 100% 捕获成功。</b></p></li>
+              <li><strong>到参考时间后，手动重进游戏</strong><p>用浏览器重新打开游戏官网，等待游戏正常完成离线结算，再查看实际捕获与图鉴。预测结果不会写回真实存档；实际结算可能与副本不同。</p></li>
+            </ol>
+            <section class="pc-guide-details" aria-label="结果与常见问题">
+              <h3>常见问题</h3>
+              <details><summary>“首次成功捕获神兽后停止”是什么？</summary><p>只让计算副本在首次成功捕获神兽后结束。取消勾选会继续模拟可用范围；它不会暂停或替你操作真实游戏。</p></details>
+              <details><summary>为什么没有结果，或提示没有战斗？</summary><p>未记录捕获不等于没有遭遇。请检查区域、队伍、捕获设置，以及游戏是否暂停或卡在待选奖励。需要改变配置时，先回游戏调整，再重新准备预测。</p></details>
+              <details><summary>白屏、规则未准备或兼容核对失败怎么办？</summary><p>不要先关游戏标签。确认已允许弹窗；若仍白屏，关闭预测窗，重新加载扩展并刷新游戏后再打开。规则核对失败时按提示处理，旧结果不能继续作为依据。</p></details>
+              <details><summary>为什么预测不到完整 8 小时？</summary><p>范围最多 8 小时，同时受游戏离线上限和已缓存的巴黎日期限制。接近日界会缩短范围；跨日或快照已变化时，需要重新准备并计算。</p></details>
+              <details><summary>“重新计算”“停止预测”和“恢复本页在线操作”有什么区别？</summary><p>“重新计算”重新核对规则并运行副本；“停止预测”停止计算副本。游戏页的“恢复本页在线操作”仅解除本插件在该页的进图、续吃暂停，不负责联网，也不会代替游戏结算。仍在离线预测时请继续保留独立预测窗，避免推进真实存档。</p></details>
+            </section>
+          </div>
+          <footer class="pc-guide-foot"><span>以游戏实际结算为准</span><button type="button" id="pc-offline-guide-done">我知道了</button></footer>
+        </section>
+      </div>
       <div class="pc-body" id="pc-body">
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road">
           <div class="pc-status-box" id="pc-status">正在读取预测…</div>
@@ -103,7 +127,7 @@
         </section>
         <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">较稀有</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
-          <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>独立窗口 · 本地隔离副本</p></div></div>
+          <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>独立窗口 · 本地隔离副本</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <p class="pc-offline-note">先正常联网准备队伍和路线，打开预测窗并等待规则准备完成，再手动关闭游戏标签，保留预测窗。</p>
           <p class="pc-offline-note">等待期间不要在其他标签或设备推进同一存档。查看结果后，手动重进游戏，由游戏正常结算。</p>
           <button type="button" id="pc-offline-open">打开独立预测窗</button>

@@ -49,3 +49,13 @@ test('面板保留两项默认开关，移除手动概率估算并使用侧边�
   const ids = Array.from(ui.markup.matchAll(/\bid="([^"]+)"/g), m => m[1]);
   assert.equal(ids.length, new Set(ids).size, '徽章渐变与页面元素 ID 必须唯一');
 });
+
+test('离线操作手册解释真实准备与结算流程，明确样本不是捕获率', () => {
+  assert.match(ui.markup, /id="pc-offline-guide-open"[^>]*aria-haspopup="dialog"/);
+  assert.match(ui.markup, /id="pc-offline-guide"[^>]*hidden/);
+  assert.match(ui.markup, /aria-labelledby="pc-offline-guide-title"/);
+  for (const text of ['规则已准备', '手动关闭', '保留预测窗', '不需要禁用网络', '稳定 15 秒',
+    '2/2 是样本记录', '不代表 100%', '手动重进游戏', '最多 8 小时', '巴黎日期', '恢复本页在线操作']) {
+    assert.ok(ui.markup.includes(text), text);
+  }
+});

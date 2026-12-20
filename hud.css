@@ -169,6 +169,31 @@
 #pc-hud .pc-operation-badge { display: inline-flex; align-items: center; padding: 1px 6px; margin-right: 6px; border: 1px solid #79313d; border-radius: 4px; color: #ffd9dc; background: #301319; font-size: 12.5px; font-weight: 700; }
 #pc-hud .pc-operation-banner { display: flex; align-items: center; gap: 4px; color: #e7dde0; font-size: 14px; font-weight: 600; }
 #pc-hud .pc-offline-note { color: #e6dce0; font-size: 15px; line-height: 1.7; }
+#pc-hud #pc-offline-guide-open { flex-shrink: 0; padding: 7px 10px; border: 1px solid #b78757; border-radius: 8px; color: #ffe1ad; background: #3a241f; font-size: 14px; font-weight: 650; }
+#pc-hud .pc-guide-overlay { position: absolute; inset: 0; z-index: 12; display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); padding: 12px; background: #08070bd9; touch-action: auto; }
+#pc-hud .pc-guide-card { display: flex; flex-direction: column; width: 100%; min-width: 0; max-height: 100%; overflow: hidden; border: 1px solid #aa5d65; border-radius: 13px; background: #1b171c; color: #f5edf0; box-shadow: 0 12px 34px #0009; }
+#pc-hud .pc-guide-head { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; gap: 12px; padding: 13px 16px; background: linear-gradient(115deg, #811425, #35151e); border-bottom: 1px solid #9d4c58; }
+#pc-hud .pc-guide-head span { color: #f5d6bd; font-size: 12.5px; }
+#pc-hud .pc-guide-head h2 { margin: 3px 0 0; font-size: 18px; line-height: 1.5; color: #fff4ef; }
+#pc-hud #pc-offline-guide-close { flex: 0 0 32px; width: 32px; height: 32px; padding: 0; border: 1px solid #b3848b; border-radius: 8px; color: #fff4ef; background: #2b171e; font-size: 24px; line-height: 1; }
+#pc-hud .pc-guide-scroll { min-height: 0; padding: 14px 16px; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #79505b #1b171c; font-size: 14.5px; line-height: 1.8; }
+#pc-hud .pc-guide-summary { margin: 0 0 16px; padding: 10px 12px; border: 1px solid #906d48; border-radius: 8px; color: #ffe3b5; background: #32251f; }
+#pc-hud .pc-guide-steps { margin: 0; padding-left: 25px; }
+#pc-hud .pc-guide-steps li { margin-bottom: 16px; padding-left: 3px; }
+#pc-hud .pc-guide-steps li::marker { color: #ffb4b6; font-weight: 750; }
+#pc-hud .pc-guide-steps strong { color: #fff0ef; font-size: 15px; }
+#pc-hud .pc-guide-steps p, #pc-hud .pc-guide-details p { margin: 5px 0 0; color: #e8dee4; }
+#pc-hud .pc-guide-steps b { color: #ffe1b2; }
+#pc-hud .pc-guide-details h3 { margin: 14px 0 8px; font-size: 16px; color: #fff0ef; }
+#pc-hud .pc-guide-details details { padding: 9px 0; border-top: 1px solid #533a44; }
+#pc-hud .pc-guide-details summary { color: #f4d7d8; cursor: pointer; font-weight: 600; }
+#pc-hud .pc-guide-foot { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-top: 1px solid #57333e; background: #251a20; }
+#pc-hud .pc-guide-foot span { color: #dcced5; font-size: 12.5px; }
+#pc-hud #pc-offline-guide-done { padding: 8px 14px; border: 1px solid #e16e7b; border-radius: 8px; background: #961b30; color: #fff4f3; font-size: 14px; font-weight: 700; }
+@media (max-width: 365px), (max-height: 480px) {
+  #pc-hud .pc-guide-overlay { padding: 7px; }
+  #pc-hud .pc-guide-head, #pc-hud .pc-guide-scroll, #pc-hud .pc-guide-foot { padding: 10px; }
+}
 #pc-hud #pc-offline-open, #pc-hud #pc-offline-resume { width: 100%; margin: 8px 0; padding: 12px; border: 1px solid #d05563; border-radius: 10px; background: #8c1728; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 #pc-hud #pc-update-open { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #ffe7e6; background: #42191f; border: 1px solid #934049; }
 #pc-hud #pc-update-open:is(:hover,[aria-expanded=true]) { background: #a21626; border-color: #ff7c83; }

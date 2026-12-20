@@ -7,6 +7,33 @@
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
     const lock = doc.getElementById('pc-panel-lock');
+    const guide = doc.getElementById('pc-offline-guide'), guideOpen = doc.getElementById('pc-offline-guide-open');
+    const guideClose = doc.getElementById('pc-offline-guide-close'), guideDone = doc.getElementById('pc-offline-guide-done');
+    const background = ['pc-header', 'pc-nav', 'pc-body'].map(id => doc.getElementById(id)).filter(Boolean);
+    let guideFocus = null, previousInert = [];
+    function closeGuide(restoreFocus = true) {
+      if (!guide || guide.hidden) return;
+      guide.hidden = true;
+      guideOpen?.setAttribute('aria-expanded', 'false');
+      background.forEach((element, i) => { element.inert = previousInert[i]; });
+      if (restoreFocus && !panel.hidden) (guideFocus || guideOpen)?.focus?.({ preventScroll: true });
+    }
+    if (guideOpen && guide) {
+      guideOpen.onclick = () => {
+        if (!guide.hidden || panel.hidden) return;
+        guideFocus = doc.activeElement || guideOpen;
+        previousInert = background.map(element => !!element.inert);
+        background.forEach(element => { element.inert = true; });
+        guide.hidden = false;
+        guideOpen.setAttribute('aria-expanded', 'true');
+        const scroll = doc.getElementById('pc-offline-guide-scroll');
+        if (scroll) scroll.scrollTop = 0;
+        guideClose?.focus?.({ preventScroll: true });
+      };
+      if (guideClose) guideClose.onclick = () => closeGuide();
+      if (guideDone) guideDone.onclick = () => closeGuide();
+      guide.onclick = event => { if (event.target === guide) closeGuide(); };
+    }
     let position = { edge: 'right', y: 0.38 }, drag = null, suppressClick = false, moved = false;
     let locked = true, lockChanged = false;
     function setLocked(value) {
@@ -35,6 +62,7 @@
       placePanel();
     }
     function toggle(open) {
+      if (!open) closeGuide(false);
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));
       launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队');
@@ -75,7 +103,22 @@
     root.addEventListener('pointerup', finish);
     root.addEventListener('pointercancel', finish);
     root.addEventListener('resize', place);
-    doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !host.querySelector?.('#pc-release:not([hidden])')) toggle(false); });
+    doc.addEventListener?.('keydown', e => {
+      if (panel.hidden) return;
+      if (guide && !guide.hidden) {
+        if (e.key === 'Escape') { e.preventDefault?.(); e.stopImmediatePropagation?.(); closeGuide(); }
+        if (e.key === 'Tab') {
+          const buttons = Array.from(guide.querySelectorAll('button, summary')).filter(element => !element.disabled);
+          const first = buttons[0], last = buttons[buttons.length - 1];
+          if (first && (e.shiftKey ? doc.activeElement === first || !guide.contains(doc.activeElement)
+            : doc.activeElement === last || !guide.contains(doc.activeElement))) {
+            e.preventDefault?.(); (e.shiftKey ? last : first).focus?.();
+          }
+        }
+        return;
+      }
+      if (e.key === 'Escape' && !host.querySelector?.('#pc-release:not([hidden])')) toggle(false);
+    });
     doc.addEventListener?.('pointerdown', e => { if (!locked && !panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
     panel.hidden = true; setLocked(true); place();

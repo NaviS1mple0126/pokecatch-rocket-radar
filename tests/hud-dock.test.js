@@ -108,24 +108,79 @@ test('追踪校验覆盖账号、解锁、回退、错过、已进图与完成�
 
 function dock(options = {}) {
   const events = {}, docEvents = {}, nodes = new Map(), writes = [];
+  let focused = null;
   function el(id) {
     const attrs = {};
-    const e = { id, hidden: false, style: {}, dataset: {}, focus() {}, contains: target => target === e,
+    const e = { id, hidden: false, style: {}, dataset: {}, focus() { focused = e; }, contains: target => target === e,
       setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k],
       getBoundingClientRect: () => ({ left: parseFloat(e.style.left) || 0, top: parseFloat(e.style.top) || 0,
         width: id === 'pc-panel' ? 460 : 56, height: id === 'pc-panel' ? 780 : 56 }) };
     nodes.set(id, e); return e;
   }
   const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close'), lock = el('pc-panel-lock');
+  const guide = el('pc-offline-guide'), guideOpen = el('pc-offline-guide-open');
+  const guideClose = el('pc-offline-guide-close'), guideDone = el('pc-offline-guide-done');
+  const header = el('pc-header'), nav = el('pc-nav'), body = el('pc-body'), scroll = el('pc-offline-guide-scroll');
+  guide.hidden = true;
+  guide.querySelectorAll = () => [guideClose, guideDone];
+  guide.contains = target => [guide, guideClose, guideDone, scroll].includes(target);
   host.contains = target => nodes.has(target?.id);
   const c = load({ innerWidth: 1200, innerHeight: 900,
-    document: { getElementById: id => nodes.get(id), addEventListener: (name, fn) => { docEvents[name] = fn; } },
+    document: { get activeElement() { return focused; }, getElementById: id => nodes.get(id), addEventListener: (name, fn) => { docEvents[name] = fn; } },
     addEventListener: (name, fn) => { events[name] = fn; },
     chrome: { storage: { local: { get: options.get || (async () => ({})),
       set: async value => { writes.push(plain(value)); } } } } });
   const shell = c.PCG_HUD_SHELL.bind(host);
-  return { c, host, launcher, panel, close, lock, events, docEvents, writes, shell };
+  return { c, host, launcher, panel, close, lock, guide, guideOpen, guideClose, guideDone,
+    header, nav, body, scroll, events, docEvents, writes, shell };
 }
+
+test('离线手册按需打开，限制背景焦点并还原原状态，不写存储或打开预测窗', () => {
+  const h = dock();
+  assert.equal(h.guide.hidden, true);
+  h.launcher.onclick(); h.guideOpen.focus();
+  h.nav.inert = true;
+  h.scroll.scrollTop = 200;
+  h.guideOpen.onclick();
+  assert.equal(h.guide.hidden, false);
+  assert.equal(h.guideOpen.getAttribute('aria-expanded'), 'true');
+  assert.equal(h.c.document.activeElement, h.guideClose);
+  assert.equal(h.scroll.scrollTop, 0);
+  assert.ok(h.header.inert && h.nav.inert && h.body.inert);
+  h.guide.onclick({ target: h.scroll });
+  assert.equal(h.guide.hidden, false);
+  h.guide.onclick({ target: h.guide });
+  assert.equal(h.guide.hidden, true);
+  assert.equal(h.guideOpen.getAttribute('aria-expanded'), 'false');
+  assert.equal(h.c.document.activeElement, h.guideOpen);
+  assert.equal(h.header.inert, false); assert.equal(h.nav.inert, true); assert.equal(h.body.inert, false);
+  assert.deepEqual(h.writes, []);
+});
+
+test('手册优先响应Escape，Tab与Shift+Tab在弹窗内循环', () => {
+  const h = dock(); h.launcher.onclick(); h.guideOpen.onclick();
+  let prevented = 0, stopped = 0;
+  h.docEvents.keydown({ key: 'Tab', shiftKey: true, preventDefault: () => { prevented++; } });
+  assert.equal(h.c.document.activeElement, h.guideDone);
+  h.docEvents.keydown({ key: 'Tab', preventDefault: () => { prevented++; } });
+  assert.equal(h.c.document.activeElement, h.guideClose);
+  assert.equal(prevented, 2);
+  h.docEvents.keydown({ key: 'Escape', stopImmediatePropagation: () => { stopped++; } });
+  assert.equal(stopped, 1);
+  assert.equal(h.guide.hidden, true);
+  assert.equal(h.panel.hidden, false);
+  h.docEvents.keydown({ key: 'Escape' });
+  assert.equal(h.panel.hidden, true);
+});
+
+test('手册关闭按钮、知道了和面板主动收起都清理弹窗及背景限制', () => {
+  const h = dock();
+  for (const dismiss of [() => h.guideClose.onclick(), () => h.guideDone.onclick(), () => h.shell.toggle(false)]) {
+    h.shell.toggle(true); h.guideOpen.onclick(); dismiss();
+    assert.equal(h.guide.hidden, true);
+    assert.equal(h.header.inert, false); assert.equal(h.nav.inert, false); assert.equal(h.body.inert, false);
+  }
+});
 
 test('侧边入口默认收起且锁定，外部点击保持展开，手动关闭与Escape仍可收起', () => {
   const h = dock();
