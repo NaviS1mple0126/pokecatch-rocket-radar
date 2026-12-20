@@ -40,7 +40,12 @@ test('全部特殊形态有名称、捕获率，形态进化可参与补图鉴�
   for (const f of ctx.PC_ENCOUNTER_DATA.forms) {
     assert.ok(ctx.PC_DATA[f.id]?.n, `缺少形态 ${f.id}`);
     assert.ok(ctx.PC_DATA[f.id].r > 0);
+    assert.equal(ctx.PC_DATA[f.id].b, f.base, `形态 ${f.id} 的基础物种 ID 错误`);
+    assert.equal(ctx.PC_FORM_DATA[f.id]?.base, f.base, `形态 ${f.id} 的展示映射错误`);
   }
+  assert.equal(ctx.PC_DATA[720].n, '胡帕');
+  assert.equal(ctx.PC_DATA[721].n, '波尔凯尼恩');
+  assert.equal(ctx.PC_DATA[72001].n, '胡帕（解放形态）');
   assert.equal(ctx.PCG_ROAD_SHINY.shinyDexGain(59201, new Set()), 2);
   assert.equal(ctx.PC_DATA[66603].n, '彩粉蝶（高雅花纹）');
 });

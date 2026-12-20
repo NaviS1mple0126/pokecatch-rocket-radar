@@ -58,6 +58,74 @@ test('无接取挂单忽略ready，一直等到expires才退回且不计次', ()
   }
 });
 
+test('新版ready为空时按原生动态重试参数预测匹配，不误判到期退回', () => {
+  const o = offer({ ready: 0, no: undefined, at: now, tx: 8, t0: 3, tp: 1, tf: 1,
+    tr: 0.82, tt: 90, ta: 0.25, sure: false, dem: 2 });
+  const row = api.inspectOffer(snapshot(), o, now);
+  assert.equal(row.state, 'accepted');
+  assert.equal(row.dynamicRetry, true);
+  assert.ok(row.ready > now && row.ready < o.expires);
+  assert.equal(row.withdrawUntil, row.ready);
+  assert.match(row.result, /动态重试预计可匹配/);
+  assert.match(row.detail, /最终结果仍以游戏结算为准/);
+});
+
+test('新版sure参数在目标时刻触发确定匹配，零阈值的重试序列到期退回', () => {
+  const base = { ready: 0, no: undefined, at: now, tx: 20, t0: 1, tp: 0, tf: 0,
+    tr: 0.82, tt: 30, ta: 0.25, dem: 1 };
+  const certain = api.inspectOffer(snapshot(), offer({ ...base, sure: true }), now);
+  assert.equal(certain.state, 'accepted');
+  assert.equal(certain.ready, now + 30 * 60000);
+  const unmatched = api.inspectOffer(snapshot(), offer({ ...base, sure: false, tt: 0 }), now);
+  assert.equal(unmatched.state, 'returning');
+  assert.match(unmatched.detail, /动态重试参数/);
+});
+
+test('动态字段缺失时显示待核对，不把空ready断言成退回', () => {
+  const row = api.inspectOffer(snapshot(), offer({ ready: 0, no: undefined, tx: 8 }), now);
+  assert.equal(row.action, 'review');
+  assert.match(row.detail, /动态重试参数不完整/);
+});
+
+test('结果监视器仅对本次观察中的挂单播报成功、到期退回和撤回', () => {
+  const monitor = api.createOutcomeMonitor(), o = offer({ id: 'world-watch', mon: { uid: 'posted', id: 10, shiny: true } });
+  const initial = snapshot({ worldOuts: [o] });
+  assert.equal(monitor.observe(initial, now).length, 0);
+  const success = freeze({ ...initial, worldOuts: [], mons: [{ uid: 'received', id: 13, shiny: true }] });
+  assert.equal(monitor.observe(success, o.ready)[0].outcome, 'success');
+  assert.equal(monitor.observe(success, o.ready + 1).length, 0);
+
+  const returnedMonitor = api.createOutcomeMonitor();
+  returnedMonitor.observe(initial, now);
+  const returned = freeze({ ...initial, worldOuts: [], mons: [{ uid: 'posted', id: 10, shiny: true }] });
+  assert.equal(returnedMonitor.observe(returned, o.expires)[0].outcome, 'restored');
+
+  const withdrawnMonitor = api.createOutcomeMonitor();
+  withdrawnMonitor.observe(initial, now);
+  assert.equal(withdrawnMonitor.observe({ ...returned, mons: [{ uid: 'posted', id: 10, shiny: true }] }, now + 60000)[0].outcome, 'restored');
+});
+
+test('结算监视器等待完整快照，不将挂单消失或错误异色目标当作成功', () => {
+  const monitor = api.createOutcomeMonitor(), o = offer();
+  monitor.observe(freeze(snapshot({ worldOuts: [o] })), now);
+  assert.equal(monitor.observe(freeze(snapshot({ worldOuts: [] })), o.ready).length, 0);
+  assert.equal(monitor.observe(freeze(snapshot({ mons: [{ uid: 'normal', id: 13, shiny: false }] })), o.ready + 1000).length, 0);
+  const received = freeze(snapshot({ mons: [{ uid: 'received', id: 13, shiny: true }] }));
+  const before = JSON.stringify(received);
+  assert.equal(monitor.observe(received, o.ready + 2000)[0].outcome, 'success');
+  assert.equal(JSON.stringify(received), before);
+});
+
+test('长期缺证据只提示待确认，多笔同目标不共用一个入包证据', () => {
+  const monitor = api.createOutcomeMonitor(), o = offer();
+  const another = offer({ id: 'world-456', mon: { uid: 'other', id: 10, shiny: true } });
+  monitor.observe(freeze(snapshot({ worldOuts: [o, another] })), now);
+  const received = freeze(snapshot({ mons: [{ uid: 'received', id: 13, shiny: true }] }));
+  assert.equal(monitor.observe(received, o.ready).length, 0);
+  assert.deepEqual(Array.from(monitor.observe(received, o.ready + 15000), row => row.outcome), ['unknown', 'unknown']);
+  assert.equal(monitor.observe(received, o.ready + 15001).length, 0);
+});
+
 test('可匹配判定不等于成交，正常与未知目标分别处理', () => {
   const s = snapshot(), o = offer();
   assert.equal(api.inspectOffer(s, o, now).state, 'accepted');

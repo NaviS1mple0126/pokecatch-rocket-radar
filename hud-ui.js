@@ -12,6 +12,7 @@
   };
   const markup = `
     <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
+    <div id="pc-trade-toast-stack" class="pc-trade-toast-stack" role="status" aria-live="polite" aria-atomic="false"></div>
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
         <span class="pc-brand-icon">${emblem}</span>

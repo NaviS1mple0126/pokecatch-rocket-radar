@@ -9,8 +9,11 @@ test('切换交换页显示待退回与新方案，切回路闪保留追踪选�
   const nodes = new Map(), timers = [], forbidden = () => { throw new Error('不得操作交换或写入游戏数据'); };
   function element(id) {
     const attrs = {};
-    const el = { id, style: {}, dataset: {}, rows: [], scrollTop: 0, classList: { contains: () => false, toggle() {} },
+    const el = { id, style: {}, dataset: {}, rows: [], children: [], scrollTop: 0, classList: { contains: () => false, toggle() {} },
       setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k], querySelectorAll: () => el.rows,
+      appendChild(child) { el.children.push(child); child.remove = () => { el.children = el.children.filter(row => row !== child); }; return child; },
+      append(...children) { children.forEach(child => el.appendChild(child)); },
+      get firstElementChild() { return el.children[0]; },
       get innerHTML() { return el.html || ''; },
       set innerHTML(value) {
         el.html = value;
@@ -25,8 +28,9 @@ test('切换交换页显示待退回与新方案，切回路闪保留追踪选�
   const now = Date.now();
   const s = freeze(save({ worldReset1912: 1, mons: [{ uid: 'available', id: 19, shiny: true, level: 50 }], money: 2000000,
     team: [], dex: { 13: { n: 1 } },
-    worldOuts: [{ id: 'world-test', world: true, no: true, mon: { id: 1, uid: 'pending', shiny: true }, want: 4, ready: now + 60000, expires: now + 10800000 }] }));
-  ctx.PCG_SAVE.read = () => s;
+    worldOuts: [{ id: 'world-test', world: true, no: true, mon: { id: 1, uid: 'pending', shiny: true }, want: 4, ready: now - 60000, expires: now + 10800000 }] }));
+  let current = s;
+  ctx.PCG_SAVE.read = () => current;
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 100, merged: [{ gap: 100, tier: 0 }] });
   ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1, chId: 0, j: 0, entryK: 200 }];
   ctx.PCG_MAP_ACTIONS.restart = forbidden;
@@ -47,6 +51,19 @@ test('切换交换页显示待退回与新方案，切回路闪保留追踪选�
   assert.equal(nodes.get('pc-road-panel').hidden, false);
   assert.equal(nodes.get('pc-trade-panel').hidden, true);
   assert.equal(nodes.get('pc-list').rows.find(r => r.active).dataset.id, selected);
+  current = freeze({ ...s, worldOuts: [] });
+  timers.forEach(timer => timer());
+  assert.equal(nodes.get('pc-trade-toast-stack').children.length, 0, '缺少入包证据时不得报成功');
+  current = freeze({ ...s, worldOuts: [], mons: [...s.mons, { uid: 'received', id: 4, shiny: true }] });
+  timers.forEach(timer => timer());
+  const toastStack = nodes.get('pc-trade-toast-stack');
+  assert.ok(toastStack, '结果提醒容器未挂载');
+  assert.equal(toastStack.children.length, 1, '成功结算后应显示一次提醒');
+  const toast = toastStack.children[0];
+  assert.equal(toast.dataset.outcome, 'success');
+  assert.match(toast.children.map(child => child.textContent).join(' '), /火箭队提醒您，本次交换成功/);
+  timers.forEach(timer => timer());
+  assert.equal(toastStack.children.length, 1, '同一次成功不重复提醒');
   assert.equal(JSON.stringify(s), before);
 });
 

@@ -1,4 +1,9 @@
 /* 样式仅作用于插件面板，火箭队黑红主题与高对比大字。 */
+#pc-hud .pc-trade-toast-stack { position: fixed; z-index: 1000000; top: 16px; right: 16px; display: flex; width: min(380px, calc(100vw - 32px)); flex-direction: column; gap: 8px; pointer-events: none; }
+#pc-hud .pc-trade-toast { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid #b82c39; border-left: 4px solid #f04b55; border-radius: 10px; color: #f2edef; background: #211419f2; box-shadow: 0 8px 28px #0009; animation: pc-hud-trade-toast-life 8s ease forwards; }
+#pc-hud .pc-trade-toast strong { color: #fff1f1; font-size: 15px; }
+#pc-hud .pc-trade-toast span { color: #e1d5d8; font-size: 13px; overflow-wrap: anywhere; }
+@keyframes pc-hud-trade-toast-life { 0%, 82% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-6px); } }
 #pc-hud {
   --pc-bg: #111115;
   --pc-surface: #19191f;

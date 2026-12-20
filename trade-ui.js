@@ -16,7 +16,7 @@
     const open = !!row.withdrawWindowOpen && deadline > now;
     const returning = ['returning', 'expired'].includes(row.state);
     const guidance = due ? returning ? '已到期，请确认退回' : '时间已到，先确认结算' : row.guidance;
-    const detail = row.quotaRisk || row.action === 'review' || !row.action ||
+    const detail = row.dynamicRetry || row.quotaRisk || row.action === 'review' || !row.action ||
       (row.shiny && !row.currentDay) || row.phase === 'sending' ? row.detail : '';
     const posted = row.shiny && row.postedDay ? '巴黎发布日 ' + escape(row.postedDay) +
       (row.legacyDay ? '（按当日估算）' : '') : '';
