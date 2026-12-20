@@ -43,4 +43,9 @@ test('面板保留两项默认开关，移除手动概率估算并使用侧边�
   assert.match(ui.markup, /火箭队/);
   assert.match(ui.markup, /本插件完全免费 · 请勿花钱购买/);
   assert.match(ui.markup, /作者 清明/);
+  assert.match(ui.markup, /id="pc-panel-lock"[^>]*aria-pressed="true"/);
+  assert.match(ui.markup, /pc-badge-gold-launcher/);
+  assert.match(ui.markup, /pc-badge-red-header/);
+  const ids = Array.from(ui.markup.matchAll(/\bid="([^"]+)"/g), m => m[1]);
+  assert.equal(ids.length, new Set(ids).size, '徽章渐变与页面元素 ID 必须唯一');
 });

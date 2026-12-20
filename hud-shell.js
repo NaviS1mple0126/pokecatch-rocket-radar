@@ -2,10 +2,23 @@
 (function (root) {
   'use strict';
   const STORAGE_KEY = 'pcg.dock.v1';
+  const LOCK_KEY = 'pcg.panelLock.v1';
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    const lock = doc.getElementById('pc-panel-lock');
     let position = { edge: 'right', y: 0.38 }, drag = null, suppressClick = false, moved = false;
+    let locked = true, lockChanged = false;
+    function setLocked(value) {
+      locked = value;
+      lock?.setAttribute('aria-pressed', String(locked));
+      if (lock) lock.title = locked ? '已锁定：点击外部保持展开，点击解锁' : '已解锁：点击外部自动收起，点击锁定';
+    }
+    if (lock) lock.onclick = () => {
+      lockChanged = true;
+      setLocked(!locked);
+      try { storage?.set?.({ [LOCK_KEY]: locked })?.catch?.(() => {}); } catch {}
+    };
     const rect = el => el.getBoundingClientRect?.() || { left: 0, top: 0, width: 56, height: 56 };
     const clamp = (n, min, max) => Math.max(min, Math.min(Math.max(min, max), n));
     function placePanel() {
@@ -63,15 +76,16 @@
     root.addEventListener('pointercancel', finish);
     root.addEventListener('resize', place);
     doc.addEventListener?.('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !host.querySelector?.('#pc-release:not([hidden])')) toggle(false); });
-    doc.addEventListener?.('pointerdown', e => { if (!panel.hidden && !host.contains?.(e.target)) toggle(false); });
+    doc.addEventListener?.('pointerdown', e => { if (!locked && !panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
-    panel.hidden = true; place();
-    Promise.resolve().then(() => storage?.get?.(STORAGE_KEY)).then(data => {
+    panel.hidden = true; setLocked(true); place();
+    Promise.resolve().then(() => storage?.get?.([STORAGE_KEY, LOCK_KEY])).then(data => {
+      if (!lockChanged && typeof data?.[LOCK_KEY] === 'boolean') setLocked(data[LOCK_KEY]);
       const saved = data?.[STORAGE_KEY];
       if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
       position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
     }).catch(() => {});
-    return { placePanel, toggle };
+    return { placePanel, toggle, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, STORAGE_KEY };
+  root.PCG_HUD_SHELL = { bind, STORAGE_KEY, LOCK_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

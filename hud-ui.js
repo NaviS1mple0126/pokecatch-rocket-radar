@@ -4,20 +4,35 @@
   const defaults = Object.freeze({ autoTrack: true, filterDex: true });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
-  const emblem = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\" fill=\"none\" aria-hidden=\"true\"><circle cx=\"64\" cy=\"64\" r=\"61\" fill=\"#100F13\" stroke=\"#B82633\" stroke-width=\"3\"/><circle cx=\"64\" cy=\"64\" r=\"53\" stroke=\"#481921\" stroke-width=\"2\"/><path fill=\"#EB3642\" d=\"M38 27h29c19 0 29 9 29 25 0 12-6 20-17 24l23 28H78L58 78v26H38V27Zm20 18v16h10c6 0 9-3 9-8s-3-8-9-8H58Z\"/><path d=\"m19 92 7 8m76-72 7 8\" stroke=\"#9B2934\" stroke-width=\"3\" stroke-linecap=\"round\"/></svg>";
+  const emblem = suffix => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false">
+    <defs>
+      <radialGradient id="pc-badge-bg-${suffix}" cx=".75" cy=".15" r="1"><stop stop-color="#8e1520"/><stop offset=".52" stop-color="#230a10"/><stop offset="1" stop-color="#0d0b0d"/></radialGradient>
+      <linearGradient id="pc-badge-gold-${suffix}" x1="20" y1="12" x2="105" y2="118" gradientUnits="userSpaceOnUse"><stop stop-color="#fff0c5"/><stop offset=".24" stop-color="#d39b59"/><stop offset=".48" stop-color="#fff1c9"/><stop offset=".72" stop-color="#8f4925"/><stop offset="1" stop-color="#e0b476"/></linearGradient>
+      <linearGradient id="pc-badge-red-${suffix}" x1="28" y1="20" x2="95" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#ff6643"/><stop offset=".3" stop-color="#f72a1f"/><stop offset=".52" stop-color="#d60018"/><stop offset=".55" stop-color="#fa3827"/><stop offset="1" stop-color="#a90019"/></linearGradient>
+    </defs>
+    <rect x="3" y="3" width="122" height="122" rx="29" fill="url(#pc-badge-bg-${suffix})" stroke="url(#pc-badge-gold-${suffix})" stroke-width="2"/>
+    <path d="M9 91 91 9h21L9 112Z" fill="#fc3440" opacity=".07"/>
+    <path d="M35 24h35c22 0 34 11 34 29 0 13-7 22-19 26l22 31H81L61 82h-4v28H35V24Zm22 20v20h12c9 0 13-3 13-10s-4-10-13-10H57Z" fill="#080608" transform="translate(0 4)" stroke="#080608" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M32 20h35c22 0 34 11 34 29 0 13-7 22-19 26l22 31H78L58 78h-4v28H32V20Zm22 20v20h12c9 0 13-3 13-10s-4-10-13-10H54Z" fill="url(#pc-badge-red-${suffix})" fill-rule="evenodd" stroke="url(#pc-badge-gold-${suffix})" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M35 23h30c13 0 21 3 26 10M35 25v77" stroke="#ffddd0" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="m30 12 2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" fill="#fff3d6"/>
+  </svg>`;
   const navIcons = {
     road: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/><circle cx="10" cy="10" r="1.5"/></svg>',
     berry: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>',
     trade: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h13l-3-3m4 11H4l3 3"/></svg>'
   };
   const markup = `
-    <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
+    <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem('launcher')}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
     <div id="pc-trade-toast-stack" class="pc-trade-toast-stack" role="status" aria-live="polite" aria-atomic="false"></div>
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
-        <span class="pc-brand-icon">${emblem}</span>
+        <span class="pc-brand-icon">${emblem('header')}</span>
         <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明 · 锁定闪光</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
+        <button type="button" class="pc-panel-lock" id="pc-panel-lock" aria-pressed="true" aria-label="锁定面板" title="已锁定：点击外部保持展开，点击解锁">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pc-lock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/><path class="pc-unlock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 8.7-1.6"/><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M12 14.5v2.5"/></svg>
+        </button>
         <button type="button" id="pc-update-open" aria-controls="pc-release" aria-expanded="false" aria-label="插件更新" title="插件更新">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 10a9 9 0 0 1 15-5l3 3m0-5v5h-5M21 14a9 9 0 0 1-15 5l-3-3m0 5v-5h5"/>

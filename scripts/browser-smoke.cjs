@@ -15,10 +15,11 @@ async function main() {
   const tradesOnly = process.argv.includes('--trades');
   const updatesOnly = process.argv.includes('--updates');
   const navigationOnly = process.argv.includes('--navigation');
+  const hudOnly = process.argv.includes('--hud');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
   fs.cpSync(root, extension, { recursive: true, filter: source => !['.agentdocs', 'tests', '.git', 'dist'].includes(path.basename(source)) });
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
-  const boot = berriesOnly || tradesOnly || updatesOnly || navigationOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
+  const boot = berriesOnly || tradesOnly || updatesOnly || navigationOnly || hudOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
     if (!resources.has(new URL(m[0]).pathname)) resources.set(new URL(m[0]).pathname,
       await (await fetch(m[0], { credentials: 'omit', redirect: 'error' })).text());
@@ -148,6 +149,53 @@ async function main() {
     };
     const source = (await call('Target.createTarget', { url: origin + '/' })).targetId, sourceSession = await attach(source);
     await call('Runtime.enable', {}, sourceSession); await delay(1500);
+    if (hudOnly) {
+      const game = expression => evaluate(sourceSession, expression);
+      const outside = 'document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));true';
+      const open = async () => {
+        await game('document.getElementById("pc-launcher").click();document.getElementById("pc-release-close").click();true');
+      };
+      const launcher = await game(`(() => { const r=document.getElementById('pc-launcher').getBoundingClientRect();
+        return {x:r.x-5,y:r.y-5,width:r.width+10,height:r.height+10,scale:3}; })()`);
+      const badge = await call('Page.captureScreenshot', { format: 'png', clip: launcher }, sourceSession);
+      fs.writeFileSync(path.join(temp, 'rocket-badge.png'), Buffer.from(badge.data, 'base64'));
+      await open();
+      assert.equal(await game('document.getElementById("pc-panel-lock").getAttribute("aria-pressed")'), 'true');
+      await game(outside);
+      assert.equal(await game('document.getElementById("pc-panel").hidden'), false);
+      await game('document.getElementById("pc-panel-lock").click();true');
+      await game(outside);
+      assert.equal(await game('document.getElementById("pc-panel").hidden'), true);
+      await open();
+      await game('document.getElementById("pc-panel-lock").click();true');
+      for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
+        await delay(120);
+        const fits = await game(`(() => {
+          const panel=document.getElementById('pc-panel'), header=document.getElementById('pc-header');
+          const buttons=[...header.querySelectorAll('button')];
+          const r=panel.getBoundingClientRect();
+          return {viewport:r.left>=0 && r.top>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1,
+            header:header.scrollWidth<=header.clientWidth,
+            buttons:buttons.every(b=>{const a=b.getBoundingClientRect();return a.width>=30 && a.left>=r.left && a.right<=r.right;})};
+        })()`);
+        assert.deepEqual(fits, { viewport: true, header: true, buttons: true }, '页头与锁定按钮溢出 ' + width);
+        if (width === 360) {
+          const png = await call('Page.captureScreenshot', { format: 'png' }, sourceSession);
+          fs.writeFileSync(path.join(temp, 'hud-narrow.png'), Buffer.from(png.data, 'base64'));
+        }
+      }
+      await call('Emulation.clearDeviceMetricsOverride', {}, sourceSession);
+      await call('Page.reload', { ignoreCache: true }, sourceSession); await delay(800);
+      await open();
+      assert.equal(await game('document.getElementById("pc-panel-lock").getAttribute("aria-pressed")'), 'true');
+      await game(outside); assert.equal(await game('document.getElementById("pc-panel").hidden'), false);
+      await game('document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"}));true');
+      assert.equal(await game('document.getElementById("pc-panel").hidden'), true);
+      assert.equal(await game('localStorage.getItem("gachamon-save-v1")'), fixture);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+      await call('Browser.close'); console.log('默认锁定、外部点击、解锁、偏好恢复、窄屏按钮和徽章浏览器验证通过。'); return;
+    }
     if (navigationOnly) {
       const isolated = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
       assert.ok(isolated, '扩展隔离世界未装载');
@@ -335,12 +383,14 @@ async function main() {
         for (let i = 0; i < 100; i++) { if (await evaluate(sourceSession, expression)) return; await delay(100); }
         throw new Error('树果浏览器验证超时：' + expression);
       };
-      for (const scene of ['hidden-modal', 'transparent-modal', 'visible-modal', 'background']) {
+      for (const scene of ['hidden-modal', 'hidden-bag', 'transparent-modal', 'visible-modal', 'background']) {
         if (scene !== 'hidden-modal') { await call('Page.navigate', { url: origin + '/' }, sourceSession); await delay(500); }
         await call('Target.activateTarget', { targetId: source });
         await until('!!document.querySelector("input[data-berry=starf-berry]:not(:disabled)")');
         await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-berry").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
         assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
+        if (scene === 'hidden-bag') await evaluate(sourceSession,
+          'const adventure=document.getElementById("screen-adventure");adventure.classList.remove("active");adventure.hidden=true;true');
         if (scene === 'transparent-modal') await evaluate(sourceSession, 'const m=document.getElementById("native-modal");m.hidden=false;m.style.opacity="0";m.style.pointerEvents="none";true');
         if (scene === 'visible-modal') await evaluate(sourceSession, 'document.getElementById("native-modal").hidden=false;true');
         let other;
@@ -358,6 +408,9 @@ async function main() {
         const after = await evaluate(sourceSession, 'JSON.parse(localStorage.getItem("gachamon-save-v1"))');
         assert.equal(after.items['starf-berry'], 1); assert.ok(after.buffs.shiny.until > Date.now());
         assert.equal(await evaluate(sourceSession, '__berryClicks'), 1);
+        if (scene === 'hidden-bag') assert.equal(await evaluate(sourceSession,
+          'document.getElementById("screen-adventure").hidden && !document.getElementById("screen-adventure").classList.contains("active")'), true,
+        '隐藏背包续吃不应切换或展开页面');
         if (other) { await call('Target.closeTarget', { targetId: other }); await call('Target.activateTarget', { targetId: source }); }
         console.log('BERRY', scene, '只经模拟原按钮使用1颗');
       }

@@ -116,7 +116,7 @@ function dock(options = {}) {
         width: id === 'pc-panel' ? 460 : 56, height: id === 'pc-panel' ? 780 : 56 }) };
     nodes.set(id, e); return e;
   }
-  const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close');
+  const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close'), lock = el('pc-panel-lock');
   host.contains = target => nodes.has(target?.id);
   const c = load({ innerWidth: 1200, innerHeight: 900,
     document: { getElementById: id => nodes.get(id), addEventListener: (name, fn) => { docEvents[name] = fn; } },
@@ -124,10 +124,10 @@ function dock(options = {}) {
     chrome: { storage: { local: { get: options.get || (async () => ({})),
       set: async value => { writes.push(plain(value)); } } } } });
   const shell = c.PCG_HUD_SHELL.bind(host);
-  return { c, host, launcher, panel, close, events, docEvents, writes, shell };
+  return { c, host, launcher, panel, close, lock, events, docEvents, writes, shell };
 }
 
-test('侧边入口默认收起，点击展开、关闭/Escape/外部点击收起，位置在视口内', () => {
+test('侧边入口默认收起且锁定，外部点击保持展开，手动关闭与Escape仍可收起', () => {
   const h = dock();
   assert.equal(h.panel.hidden, true);
   h.launcher.onclick(); assert.equal(h.panel.hidden, false);
@@ -135,9 +135,38 @@ test('侧边入口默认收起，点击展开、关闭/Escape/外部点击收起
   assert.ok(parseFloat(h.panel.style.left) >= 0);
   assert.ok(parseFloat(h.panel.style.top) + 780 <= 900);
   h.docEvents.keydown({ key: 'Escape' }); assert.equal(h.panel.hidden, true);
-  h.launcher.onclick(); h.docEvents.pointerdown({ target: {} }); assert.equal(h.panel.hidden, true);
-  h.launcher.onclick(); h.close.onclick(); assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); h.docEvents.pointerdown({ target: {} }); assert.equal(h.panel.hidden, false);
+  assert.equal(h.lock.getAttribute('aria-pressed'), 'true');
+  h.close.onclick(); assert.equal(h.panel.hidden, true);
   assert.deepEqual(h.writes, []);
+});
+
+test('解锁后点击外部自动收起，内部点击不收起，重新锁定恢复固定面板', () => {
+  const h = dock();
+  h.launcher.onclick(); h.lock.onclick();
+  assert.equal(h.lock.getAttribute('aria-pressed'), 'false');
+  assert.equal(h.shell.locked, false);
+  h.docEvents.pointerdown({ target: h.lock }); assert.equal(h.panel.hidden, false);
+  h.docEvents.pointerdown({ target: {} }); assert.equal(h.panel.hidden, true);
+  h.launcher.onclick(); h.lock.onclick();
+  h.docEvents.pointerdown({ target: {} }); assert.equal(h.panel.hidden, false);
+  assert.deepEqual(h.writes, [{ 'pcg.panelLock.v1': false }, { 'pcg.panelLock.v1': true }]);
+});
+
+test('锁定偏好可以恢复，迟到的存储读取不能覆盖手动切换', async () => {
+  const saved = dock({ get: async () => ({ 'pcg.panelLock.v1': false }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(saved.shell.locked, false);
+  saved.launcher.onclick(); saved.docEvents.pointerdown({ target: {} });
+  assert.equal(saved.panel.hidden, true);
+  let finish;
+  const h = dock({ get: () => new Promise(resolve => { finish = resolve; }) });
+  await new Promise(resolve => setImmediate(resolve));
+  h.lock.onclick(); h.lock.onclick();
+  finish({ 'pcg.panelLock.v1': false });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.shell.locked, true);
+  assert.equal(h.lock.getAttribute('aria-pressed'), 'true');
 });
 
 test('拖动入口吸附左侧且仅写插件存储；迟到的位置读取不覆盖本次拖动', async () => {
