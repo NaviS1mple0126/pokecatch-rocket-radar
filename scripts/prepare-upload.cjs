@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 const names = [...files(),
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
-  'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/check.cjs',
+  'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
   'tests/berries-hud.test.js', 'tests/berries-integration.test.js', 'tests/berries.test.js',
   'tests/berry-renewal.test.js', 'tests/encounters.test.js', 'tests/helpers.cjs',
   'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud.test.js',

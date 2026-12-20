@@ -18,8 +18,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Preserve repository line endings
-        run: git -c core.autocrlf=false checkout-index --force --all
+      - name: Restore exact Git blob bytes before validation and packaging
+        run: node scripts/restore-source-bytes.cjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { prepare, names } = require('../scripts/prepare-upload.cjs');
 const { git, upload } = require('../scripts/publish.cjs');
+const { restore } = require('../scripts/restore-source-bytes.cjs');
 
 test('白名单不包含凭据、个人文档、旧安装包或临时脚本', () => {
   assert.ok(names.includes('.github/workflows/release.yml'));
@@ -37,6 +38,23 @@ test('向临时仓库上传，保留未管理文件，拒绝重复版本及远�
     assert.throws(() => upload(snapshot('repeat'), remote, head, false), /提高/);
   } finally {
     if (path.dirname(tmp) === path.resolve(os.tmpdir()) && path.basename(tmp).startsWith('rocket-git-test-')) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+});
+
+test('Windows 打包前恢复 Git blob 原始字节，LF 不受检出行尾转换影响', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-blob-bytes-'));
+  try {
+    git(tmp, 'init', '-q');
+    git(tmp, 'config', 'user.name', 'Test'); git(tmp, 'config', 'user.email', 'test@example.com');
+    fs.writeFileSync(path.join(tmp, 'asset.js'), 'const value = 1;\n');
+    git(tmp, 'add', 'asset.js'); git(tmp, 'commit', '-qm', 'LF source');
+    fs.writeFileSync(path.join(tmp, 'asset.js'), 'const value = 1;\r\n');
+    assert.equal(restore(tmp, 'HEAD', ['asset.js']), 1);
+    assert.equal(fs.readFileSync(path.join(tmp, 'asset.js'), 'utf8'), 'const value = 1;\n');
+  } finally {
+    if (path.dirname(tmp) === path.resolve(os.tmpdir()) && path.basename(tmp).startsWith('rocket-blob-bytes-')) {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
