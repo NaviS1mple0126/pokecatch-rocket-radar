@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id), state = window.PCG_OFFLINE_STATE.create();
   let bundle = null, preparing = null, snapshot = null, job = null, attempted = -1;
   let origin = '', prepareError = '', resultMeta = '', preparingId = 0, preparation = null;
+  let resultTargets = null;
   const frames = new Map();
   const text = message => { $('status').textContent = message; };
   function removeWorker(worker) {
@@ -17,11 +18,46 @@
     job = null; $('fast').disabled = false;
   }
   function invalidate() {
-    destroy(); resultMeta = ''; $('results').replaceChildren();
+    destroy(); resultMeta = ''; resultTargets = null; $('results').replaceChildren();
     text('快照已变化，旧结果失效，等待重新稳定后计算');
+  }
+  function drawTarget() {
+    const host = $('target'), api = window.PCG_OFFLINE_TARGET;
+    host.replaceChildren();
+    host.hidden = !snapshot?.save;
+    if (host.hidden) return;
+    const target = api.describe(snapshot.save), title = document.createElement('h2'), phase = document.createElement('p');
+    host.dataset.state = resultTargets?.length && resultTargets.every(row => row?.status === 'captured') ? 'captured' : 'waiting';
+    title.textContent = target ? '快照目标 · ' + (window.PC_DATA[target.id]?.n || '#' + target.id) : '快照目标 · 普通野外路线';
+    phase.textContent = target ? '当前阶段：' + api.stages[target.stage] + (target.shiny === true ? ' · 异色目标' : '')
+      : '保存的快照中没有特殊区域目标。若你正在抓神兽，请回游戏确认进入对应区域，并等待保存后重新准备。';
+    host.append(title, phase);
+    if (target && api.challenge(target)) {
+      const warning = document.createElement('p');
+      warning.textContent = '当前是挑战或特殊活动阶段，胜利不等于捕获。原生离线规则可能退出该区域；要预测捕获，请先在游戏中确认进入捕获阶段。';
+      host.append(warning);
+    }
+    if (resultTargets) {
+      const list = document.createElement('ul');
+      resultTargets.forEach((row, index) => {
+        const line = document.createElement('li');
+        line.textContent = '副本 ' + (index + 1) + '：' + api.statusText(row);
+        if (row?.exit) line.textContent += ' 目标/区域变化观测于离线 ' + Math.floor(row.exit.from / 60000) + '～' + Math.ceil(row.exit.to / 60000) + ' 分钟。';
+        list.appendChild(line);
+      });
+      host.append(list);
+    } else if (target) {
+      const note = document.createElement('p');
+      note.textContent = '目标以已保存快照为准。若与游戏画面不一致，请回游戏等待保存后重新准备；结果会逐份说明是否仍在尝试或已退出区域。';
+      host.append(note);
+    }
   }
   function showResult(result) {
     $('results').replaceChildren();
+    resultTargets = result.targets;
+    drawTarget();
+    const target = window.PCG_OFFLINE_TARGET.describe(snapshot.save);
+    const reliable = resultTargets.length === result.samples && resultTargets.every(row => row?.matches);
     for (const event of result.events || []) {
       const card = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('p');
       card.className = 'result';
@@ -29,18 +65,30 @@
       title.textContent = label + ' · ' + (window.PC_DATA[event.id]?.n || '#' + event.id);
       const low = Math.floor(event.from / 60000), high = Math.ceil(event.to / 60000);
       const clock = new Date(snapshot.anchor + event.to + 180000).toLocaleString('zh-CN');
+      const targetMatches = !target || event.id === target.id && (target.shiny !== true || event.shiny === true) &&
+        resultTargets.every(row => row?.status === 'captured') && !window.PCG_OFFLINE_TARGET.challenge(target);
       detail.textContent = `${event.hits}/${result.samples} 次副本记录到，观测区间为离线 ${low}～${high} 分钟。` +
-        (event.hits === result.samples ? `可参考 ${clock} 之后手动重进（经验缓冲，不保证捕获）。` : '样本结果不一致，暂不给出重进时刻。');
+        (!reliable ? '副本目标或阶段未通过核对，暂不给出重进时刻。'
+          : !targetMatches ? '本条记录未通过当前目标捕获核对，暂不给出目标重进时刻。'
+            : event.hits === result.samples ? `可参考 ${clock} 之后手动重进（经验缓冲，不保证捕获）。` : '样本结果不一致，暂不给出重进时刻。');
       card.append(title, detail); $('results').appendChild(card);
+    }
+    if (!(result.events || []).some(event => event.legend)) {
+      const note = document.createElement('p'); note.className = 'note';
+      note.textContent = '两份副本均未记录到神兽成功捕获。上方目标状态说明了是否仍在尝试、等待选择或已退出区域；普通异色记录不代表神兽已捕获。';
+      $('results').prepend(note);
     }
     if (!result.events?.length) {
       const p = document.createElement('p');
       p.textContent = `本次${result.done ? '完整' : '部分'}模拟未记录到神兽或异色成功捕获；不代表没有遭遇。`;
       $('results').appendChild(p);
     }
-    text(!result.battles.max ? '模拟未记录到战斗，请检查礼物选择、暂停状态、队伍和当前路线'
-      : result.done ? `完整估算完成 · ${result.uncertain ? '样本存在原生随机差异' : '两次副本记录一致'}` : '部分估算完成 · 尚未覆盖游戏允许的完整范围');
-    resultMeta = ` · 各样本至少模拟 ${Math.floor(result.elapsed / 60000)} 分钟 · ${result.battles.min}～${result.battles.max} 场战斗 · 样本捕获 ${result.captures.min}～${result.captures.max} 只`;
+    text(!result.battles.max ? target ? '目标估算完成 · 未记录到胜利，请查看目标状态及当前队伍'
+      : '模拟未记录到战斗，请检查礼物选择、暂停状态、队伍和当前路线'
+      : result.stoppedOnCapture ? '目标捕获估算完成 · 两份副本均按首次成功捕获停止'
+        : result.done ? `完整估算完成 · ${result.uncertain ? '样本存在原生随机差异' : '两次副本记录一致'}` : '部分估算完成 · 尚未覆盖游戏允许的完整范围');
+    resultMeta = ` · 各样本至少模拟 ${Math.floor(result.elapsed / 60000)} 分钟 · ${result.battles.min}～${result.battles.max} 场${target ? '胜利' : '战斗'}` +
+      (target ? ` · 样本战败 ${result.defeats.min}～${result.defeats.max} 次` : '') + ` · 样本捕获 ${result.captures.min}～${result.captures.max} 只`;
     $('meta').textContent += resultMeta;
   }
   function start() {
@@ -82,6 +130,7 @@
       next.ready = next.ready && next.context.ready;
       if (next.changed) invalidate();
       snapshot = next;
+      drawTarget();
       $('meta').textContent = `锚点：${new Date(next.anchor).toLocaleString('zh-CN')} · ${bundle ? '兼容自检通过 · ' + bundle.version : '正在自动核对公开规则'}` + resultMeta;
       if (prepareError) { text(prepareError); return; }
       if (next.phase === 'stopped') { text('已停止预测，点击重新计算可恢复'); return; }
@@ -123,7 +172,7 @@
       catch { destroy(); text('模拟数据无法核对，已停止本次预测'); }
     }
   });
-  $('retry').onclick = () => { destroy(); preparingId++; preparation?.abort(); preparing = null; state.resume(); attempted = -1; bundle = null; prepareError = ''; resultMeta = ''; $('results').replaceChildren(); text('等待下一次只读快照，重新自动核对公开规则…'); };
+  $('retry').onclick = () => { destroy(); preparingId++; preparation?.abort(); preparing = null; state.resume(); attempted = -1; bundle = null; prepareError = ''; resultMeta = ''; resultTargets = null; drawTarget(); $('results').replaceChildren(); text('等待下一次只读快照，重新自动核对公开规则…'); };
   $('stop').onclick = () => { state.stop(); preparingId++; preparation?.abort(); preparing = null; destroy(); text('已停止预测，计算副本已销毁'); };
   // 只通知父窗界面已初始化，快照和计算结果不随通知传送。
   window.parent.postMessage({ type: 'pcg-offline-mounted' }, '*');

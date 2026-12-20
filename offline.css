@@ -20,4 +20,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .result { margin: 14px 0; padding: 16px; border: 1px solid #74515a; border-radius: 12px; background: #211d24; }
 .result strong { display: block; font-size: 18px; }
 .result p { margin: 7px 0 0; color: #e6dde1; }
+.target { margin: 16px 0; padding: 16px; border: 1px solid #bd4454; border-left: 4px solid #f3616e; border-radius: 12px; background: #2b1b22; overflow-wrap: anywhere; }
+.target h2 { margin: 0 0 6px; color: #fff1de; font-size: 19px; }
+.target p { margin: 8px 0 0; color: #f3e5e7; font-size: 15px; }
+.target ul { padding-left: 21px; margin: 12px 0 0; }
+.target li { margin: 8px 0; color: #f0dce2; }
+.target[data-state="captured"] { background: #192c25; border-color: #6ac898; }
 @media (max-width: 380px) { body { padding: 12px; } h1 { font-size: 21px; } }

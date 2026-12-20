@@ -18,7 +18,7 @@ function files() {
     'icons/rocket-32.png', 'icons/rocket-48.png', 'install-auto-update.cmd',
     'installer.css', 'installer.html', 'installer.js',
     'manifest.json', 'map-actions.js', 'offline-engine.js',
-    'offline-estimates.js', 'offline-launcher.js', 'offline-observer.js',
+    'offline-estimates.js', 'offline-target.js', 'offline-launcher.js', 'offline-observer.js',
     'offline-state.js', 'offline-ui.js', 'offline.css',
     'offline.html', 'prevoLevel.js', 'road-shiny.js',
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',

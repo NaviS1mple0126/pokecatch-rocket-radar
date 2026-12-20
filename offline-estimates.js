@@ -19,9 +19,10 @@
       }
     }
     const range = key => ({ min: Math.min(...samples.map(s => s[key] || 0)), max: Math.max(...samples.map(s => s[key] || 0)) });
-    const fingerprint = s => JSON.stringify([s.elapsed, s.steps, s.battles, s.captures, s.events]);
+    const fingerprint = s => JSON.stringify([s.elapsed, s.steps, s.battles, s.captures, s.events, s.target]);
     return { events: [...events.values()].sort((a, b) => a.to - b.to), samples: samples.length,
-      uncertain: samples.some(s => fingerprint(s) !== fingerprint(samples[0])),
+      uncertain: samples.some(s => fingerprint(s) !== fingerprint(samples[0])), targets: samples.map(s => s.target || null),
+      stoppedOnCapture: samples.every(s => s.stopReason === 'captured'), defeats: range('defeats'),
       done: samples.every(s => s.done), elapsed: Math.min(...samples.map(s => s.elapsed)), duration: Math.min(...samples.map(s => s.duration)),
       battles: range('battles'), captures: range('captures'), steps: range('steps') };
   }

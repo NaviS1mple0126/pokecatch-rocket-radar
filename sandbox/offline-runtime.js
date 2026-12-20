@@ -124,14 +124,9 @@
     clock.now = () => data.anchor + duration;
     game.setClock(null);
     if (game.time() !== data.anchor + duration) throw new Error('副本游戏时钟未通过校验');
-    const simulation = adventure.offline(duration), events = [], seenLegend = new Set();
-    let count = 0, previous = 0, from = 0, loops = 0, coveredProgress = 0;
-    const record = (capture, to) => {
-      const legend = !!game.isLegend(Number(capture.id));
-      if (legend || capture.shiny || /raid|mega/i.test(capture.where || '')) events.push({
-        id: Number(capture.id), shiny: typeof capture.shiny === 'boolean' ? capture.shiny : null, legend, from, to
-      });
-    };
+    const observations = window.PCG_OFFLINE_TARGET.create(data.save, game.S, id => game.isLegend(id));
+    const simulation = adventure.offline(duration), events = observations.events;
+    let from = 0, loops = 0, coveredProgress = 0, stopReason = '';
     while (!simulation.done && loops++ < 80000) {
       stage = '运行离线步骤';
       const before = simulation.progress;
@@ -139,21 +134,19 @@
       // 原生 done 后 progress 会强制变1；保留最后一次真实进度，防止把提前停止说成完整模拟。
       simulation.run(-Infinity);
       coveredProgress = simulation.done ? before : simulation.progress;
-      const to = Math.round(duration * coveredProgress), captures = simulation.sum.captures || [];
-      for (let i = previous; i < captures.length; i++) { record(captures[i], to); count++; }
-      previous = captures.length;
-      const legend = simulation.sum.legend;
-      if (legend?.caught && !seenLegend.has(legend.id)) {
-        seenLegend.add(legend.id);
-        if (!events.some(e => e.id === Number(legend.id) && e.to === to)) { record(legend, to); count++; }
-      }
+      const to = Math.min(duration, Math.round(duration * coveredProgress));
+      observations.collect(simulation.sum, game.S, from, to);
       from = to;
-      if (data.fast && events.some(e => e.legend)) break;
+      const targetState = observations.report();
+      if (data.fast && targetState.matches && !window.PCG_OFFLINE_TARGET.challenge(targetState.target) &&
+        events.some(event => event.legend && (!targetState.target || event.id === targetState.target.id &&
+          (targetState.target.shiny !== true || event.shiny === true)))) { stopReason = 'captured'; break; }
       if ((loops & 511) === 0) { send('pcg-sim-progress', { progress: coveredProgress }); await sleep(0); }
     }
     if (simulation.failed) throw new Error('离线引擎报告失败，未生成有效结果');
     send('pcg-sim-result', { result: { events, duration, done: !!simulation.done && coveredProgress >= 1, elapsed: Math.round(duration * coveredProgress),
-      steps: simulation.sum.steps || 0, battles: simulation.sum.battles || 0, captures: count, partial: !simulation.done } });
+      steps: simulation.sum.steps || 0, battles: simulation.sum.battles || 0, captures: observations.captures,
+      defeats: simulation.sum.defeats || 0, target: observations.report(), stopReason, partial: !simulation.done } });
   }
   window.addEventListener('message', event => {
     const data = event.data;

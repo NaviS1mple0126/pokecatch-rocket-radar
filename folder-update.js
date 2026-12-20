@@ -41,7 +41,7 @@
       progress?.('verify', index.files.length - remaining.size, index.files.length);
     }
     for (const file of ['update-background.js', 'installer.html', 'installer.js', 'installer.css', 'folder-update.js',
-      'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js', 'offline.css',
+      'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js', 'offline-target.js', 'offline.css',
       ...manifest.content_scripts.flatMap(s => [...s.js, ...s.css || []]), ...Object.values(manifest.icons),
       ...manifest.sandbox.pages, ...manifest.web_accessible_resources.flatMap(r => r.resources)]) {
       if (!data.has(file)) throw new Error('缺少运行文件 ' + file);

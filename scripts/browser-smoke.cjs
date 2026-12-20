@@ -17,6 +17,8 @@ async function main() {
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = process.argv.includes('--navigation');
   const hudOnly = process.argv.includes('--hud');
+  const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
+  if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
   fs.cpSync(root, extension, { recursive: true, filter: source => !['.agentdocs', 'tests', '.git', 'dist'].includes(path.basename(source)) });
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
@@ -30,7 +32,11 @@ async function main() {
     mons: [{ uid: 'test0001', id: 6, level: 100, xp: 0, shiny: false, reg: 'kanto',
       iv: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, hp: 999 }], team: ['test0001'], road: ['test0001'],
     adv: { chapter: 0, unlocked: 0, node: 0, nodes: [], gifts: { starter: true }, badges: [], speed: 1, paused: false,
-      capture: { on: true, target: 'new', shiny: true }, loops: [], runs: 0, kept: {}, layout: 6 } });
+      capture: { on: true, target: 'new', shiny: true }, loops: [], runs: 0, kept: {}, layout: 6,
+      ...(targetScenario ? { zone: { id: 64602, foe: 64602, elite: 5, chroma: targetScenario === 'capture' ? 2 : 1,
+        level: 100, back: 0 }, nodes: [{ type: 'static', id: 64602, level: 100, zone: 64602, elite: 5,
+        chroma: targetScenario === 'capture' ? 2 : 1, shiny: true, bg: 'cave', ch: 0, name: 'Grotte Cyclopéenne' }] } : {}) },
+    ...(targetScenario ? { elite: { 64602: { t: 5, cx: { won: 1699999999000 } } } } : {}) });
   const dayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(JSON.parse(fixture).lastTick).map(p => [p.type, p.value]));
   const dayFixture = JSON.stringify({ v: 1, day: `${dayParts.year}-${dayParts.month}-${dayParts.day}`, raids: {} });
   const berryFixture = { ...JSON.parse(fixture), items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: Date.now() + 3600000 } } };
@@ -694,6 +700,10 @@ async function main() {
       await delay(100);
     }
     console.log('PREPARED', status); assert.match(status, /规则已准备/);
+    if (targetScenario) {
+      assert.match(await evaluate(ui, 'document.getElementById("target").textContent'), /焰白酋雷姆/);
+      assert.match(await evaluate(ui, 'document.getElementById("target").textContent'), targetScenario === 'capture' ? /异色捕获阶段/ : /异色挑战阶段/);
+    }
     const observed = await attach(popupTarget.targetId);
     await evaluate(sourceSession, 'document.getElementById("pc-offline-open").click();true');
     assert.equal((await call('Target.getTargets')).targetInfos.filter(t => t.type === 'page' && t.openerId === source).length, 1);
@@ -732,9 +742,32 @@ async function main() {
     console.log('ERRORS', errors.slice(0, 8)); console.log('REQUESTS', requests.filter(r => r !== '/favicon.ico'));
     assert.match(status, /估算完成/);
     if (!process.argv.includes('--allow-sequential')) assert.equal(parallel, true, '两份离线样本应同时运行');
-    assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), /· [1-9]\d*～[1-9]\d* 场战斗/);
+    assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), targetScenario === 'capture'
+      ? /· \d+～\d+ 场胜利/ : targetScenario ? /· [1-9]\d*～[1-9]\d* 场胜利/ : /· [1-9]\d*～[1-9]\d* 场战斗/);
     const first = await evaluate(ui, '__probe.findLast(p=>p.type==="pcg-sim-result")?.result');
-    assert.ok(first.steps > 0 && first.battles > 0);
+    assert.ok(first.steps > 0 && (first.battles > 0 || targetScenario === 'capture'));
+    if (targetScenario) {
+      const samples = await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").map(p=>p.result)');
+      assert.equal(samples.length, 2);
+      for (const sample of samples) {
+        assert.equal(sample.target.target.id, 64602);
+        assert.equal(sample.target.matches, true);
+        assert.ok(targetScenario === 'challenge' ? sample.target.status === 'left'
+          : ['active', 'captured'].includes(sample.target.status), JSON.stringify(sample.target));
+      }
+      assert.equal(await evaluate(ui, 'document.querySelectorAll("#target li").length'), 2);
+      const targetText = await evaluate(ui, 'document.getElementById("target").textContent');
+      assert.match(targetText, targetScenario === 'challenge' ? /退出挑战区域/ : /仍在目标区域|目标捕获成功/);
+      if (targetScenario === 'challenge') assert.equal(await evaluate(ui,
+        'document.getElementById("results").textContent.includes("之后手动重进")'), false);
+      await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: false }, observed);
+      assert.equal(await evaluate(ui, 'document.documentElement.scrollWidth<=innerWidth'), true);
+      const image = await call('Page.captureScreenshot', { format: 'png' }, observed);
+      fs.writeFileSync(path.join(temp, 'target-' + targetScenario + '.png'), Buffer.from(image.data, 'base64'));
+      assert.deepEqual(requests.filter(r => !['/', '/boot.js', '/favicon.ico'].includes(r) && !resources.has(r)), []);
+      await call('Browser.close');
+      console.log('异色焰白原生离线阶段与目标状态验证通过：' + targetScenario); return;
+    }
     const beforeRetry = await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").length');
     await evaluate(ui, 'document.getElementById("fast").checked=false;document.getElementById("retry").click();true');
     for (let i = 0; i < 1800; i++) {

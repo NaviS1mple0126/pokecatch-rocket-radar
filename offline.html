@@ -12,8 +12,10 @@
     <p id="status" role="status">正在连接本地只读观察器…</p>
     <p class="note">联网准备规则 → 关闭游戏标签、保留本窗 → 查看结果 → 手动重进游戏结算。等待期间不要在其他标签或设备推进同一存档。</p>
     <label><input type="checkbox" id="fast" checked>首次成功捕获神兽后停止</label>
+    <p class="note">已识别神兽目标时，只在记录到该目标捕获成功后提前停止；异色目标要求异色捕获。普通野外则以首次神兽捕获为准。</p>
     <div class="actions"><button id="retry" type="button">重新计算</button><button id="stop" type="button">停止预测</button></div>
     <p id="meta"></p>
+    <section id="target" class="target" aria-live="polite" hidden></section>
     <section id="results" aria-live="polite"></section>
     <p class="note">结果为本地副本模拟，按批次给出时间区间，不保证真实结算必定捕获。特殊区域会单独标明；快照变化必须重算。打开本窗不会暂停游戏。</p>
     <p class="note">预测范围最多 8 小时，且限于游戏已缓存的巴黎日期内；接近日界时会缩短范围，跨日后需要重新准备。</p>
@@ -32,6 +34,7 @@
   <script src="sandbox/offline-compat.js"></script>
   <script src="offline-engine.js"></script>
   <script src="offline-estimates.js"></script>
+  <script src="offline-target.js"></script>
   <script src="offline-ui.js"></script>
 </body>
 </html>

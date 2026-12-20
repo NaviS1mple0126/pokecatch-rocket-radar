@@ -28,6 +28,7 @@ node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js
 - 涉及独立预测窗、沙盒或 manifest 时，执行 `node --experimental-websocket scripts\browser-smoke.cjs`，使用独立临时浏览器配置与合成存档核对关原标签后继续运行、完整模拟以及真实存档键不变；不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器，不引入第三方测试框架。`--fast-start` 仅缩短临时副本稳定等待用于调试，正式验收不用此选项。
 - 离线沙盒必须先验证不透明源和内存存储；CSP 禁止联网，任何隔离失败均不得启动规则代码。独立观察器只读真实存档；消息验证父窗/沙盒来源与任务编号，快照任何字段变化都使旧结果失效。
 - 离线构建不绑定固定hash文件名或压缩入口变量：由 `sandbox/offline-compat.js` 双重核对结构，再运行合成沙盒自检。自检通过才接收真实快照副本，失败/取消/超时销毁且不回退到真实游戏。自动兼容不等于保证全部未来规则正确。
+- 离线目标与结果变更运行 `node --test tests/offline-target.test.js tests/offline.test.js`，以及完整浏览器冒烟和 `--offline-target=challenge`、`--offline-target=capture`。使用合成异色焰白快照与公开原生离线函数验证挑战阶段退出、捕获阶段继续尝试、特殊形态名、未捕获状态、窄屏和真实键不变；不得通过改写真实 zone/chroma 修复预测。
 - 遭遇规则回归使用 `tests/fixtures/encounter-oracle.cjs` 中的上游纯计算片段，覆盖 336 条路线的天气、昼夜、季节及每日轮换；生产环境不得加载或执行该测试片段。
 - 自动进图保留，通过游戏原有 DOM 按钮完成；操作前重读存档，只在目标序号相等且条件仍有效时点击，验证成功后才能标记已重开。不得直接调用游戏内部方法。
 - 交换计算对照 `tests/fixtures/trade-oracle.cjs`；新挂单按发布热度算等待，按匹配时热度与需求格算概率，上限95%，覆盖整点、封顶和已保存判定。无接取到期退费不计次，额度按发布日计算。补偿迁移仅只读游戏保存结果，不写计数。不得自动挂单、撤回、刷新报价或回写存档。
