@@ -1,0 +1,64 @@
+// 隔离世界同步桥：只传有限动作与只读投影，未识别接口时由原按钮流程接管。
+(function (root) {
+  'use strict';
+  const doc = root.document;
+  let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null;
+  const frames = new Map();
+  doc?.addEventListener?.('pcg-native-navigation-reply-v1', event => {
+    try { if (typeof event.detail === 'string' && event.detail.length <= 2097152) response = JSON.parse(event.detail); }
+    catch { response = null; }
+  });
+  function request(command, fields = {}) {
+    if (!doc?.dispatchEvent || !root.CustomEvent) return null;
+    const id = ++sequence;
+    response = null;
+    doc.dispatchEvent(new root.CustomEvent('pcg-native-navigation-request-v1', {
+      detail: JSON.stringify({ ...fields, command, id })
+    }));
+    return response?.id === id ? response.result : null;
+  }
+  function read(force = false) {
+    const status = request('probe'), nextBucket = Math.floor(Date.now() / 1000);
+    if (!status?.available || status.state?.lost) { cached = null; signature = ''; return root.PCG_SAVE.read(true); }
+    const key = JSON.stringify(status.state);
+    if (force || !cached || key !== signature || bucket !== nextBucket) {
+      saved = root.PCG_SAVE.read(true);
+      const result = request('snapshot');
+      if (!result?.available || !result.save) return saved;
+      cached = result.save;
+      signature = key;
+      bucket = nextBucket;
+      frames.clear();
+    }
+    // 大快照最多随轻量状态或每秒刷新；每帧不解包整份游戏存档。
+    if (!frames.has(saved)) {
+      frames.clear();
+      frames.set(saved, { ...saved, ...cached, adv: { ...saved?.adv, ...cached.adv } });
+    }
+    return frames.get(saved);
+  }
+  function available() { return !!request('probe')?.available; }
+  function commit(chId, validate, confirm) {
+    const checkedMinute = Math.floor(Date.now() / 60000);
+    const result = request('snapshot');
+    if (!result?.available || !result.save) return { unavailable: true, clicked: false };
+    const fresh = result.save;
+    if (!validate(fresh)) return { clicked: false, reason: '实时落点未通过路线复核' };
+    const entered = request('enter', { chapter: chId, fromChapter: fresh.adv.chapter, entryK: fresh.wildN,
+      scope: fresh.trainer.since + ':' + fresh.trainer.id + '|' + (fresh.link ?
+        fresh.link.from + '>' + fresh.link.to + ':' + fresh.link.side : 'all'),
+      proof: JSON.stringify(fresh), minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
+    if (!entered) return { clicked: true, ok: false };
+    if (entered.called !== true && entered.called !== false) return { clicked: true, ok: false };
+    if (!entered.called) return { clicked: false, reason: entered.reason || '原生入口尚未就绪' };
+    cached = null;
+    const current = entered.save, adv = current?.adv, battle = adv?.battle;
+    if (!adv || adv.chapter !== chId || adv.node !== 0 || root.PCG_MAP_ACTIONS.settling(adv) ||
+      root.PCG_BERRIES.scope(current) !== root.PCG_BERRIES.scope(fresh)) return { clicked: true, ok: false };
+    if (battle && (battle.kind !== 'wild' || !Number.isInteger(battle.wk) ||
+      battle.wk !== fresh.wildN || current.wildN !== battle.wk + 1)) return { clicked: true, ok: false };
+    const plan = confirm(current, battle?.wk);
+    return { clicked: true, ok: !!plan, plan };
+  }
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit };
+})(typeof window !== 'undefined' ? window : globalThis);

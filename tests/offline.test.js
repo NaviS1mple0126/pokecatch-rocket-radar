@@ -130,7 +130,9 @@ test('扩展只增加三个游戏源静态读取权限，沙盒不能联网、�
   }
   assert.match(manifest.content_security_policy.sandbox, /connect-src 'none'/);
   assert.ok(!/allow-same-origin|allow-forms|allow-top-navigation|https:/.test(manifest.content_security_policy.sandbox));
-  assert.equal(manifest.content_scripts[1].match_origin_as_fallback, true);
+  const observer = manifest.content_scripts.find(entry => entry.js.includes('offline-observer.js'));
+  assert.equal(observer.match_origin_as_fallback, true);
+  assert.equal(observer.match_about_blank, true);
   assert.ok(fs.readFileSync(path.join(root, 'offline-ui.js'), 'utf8').includes("setAttribute('sandbox', 'allow-scripts')"));
 });
 

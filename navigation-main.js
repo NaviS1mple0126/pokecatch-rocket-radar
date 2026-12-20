@@ -1,0 +1,96 @@
+// 主世界仅捕获原生命名空间、读取轻量状态和调用两种进章入口，不改写游戏字段。
+(function (root) {
+  'use strict';
+  const requestEvent = 'pcg-native-navigation-request-v1', replyEvent = 'pcg-native-navigation-reply-v1';
+  const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
+  if (root.top !== root || !origins.includes(root.location.origin)) return;
+  let namespace = null, usedCommit = 0;
+  const OriginalProxy = root.Proxy;
+  const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
+  const capture = new OriginalProxy(OriginalProxy, {
+    construct(target, args) {
+      const value = Reflect.construct(target, args);
+      const [object, handler] = args;
+      const source = root.document.currentScript?.src;
+      if (!namespace && object && Object.getPrototypeOf(object) === null && handler && source &&
+        origins.includes(new URL(source).origin) && /^\/bundle\/app\.[a-f0-9]+\.js$/.test(new URL(source).pathname) &&
+        ['get', 'set', 'has', 'deleteProperty'].every(key => typeof handler[key] === 'function')) {
+        namespace = value;
+        restore();
+      }
+      return value;
+    }
+  });
+  root.Proxy = capture;
+  root.setTimeout(restore, 90000);
+  root.addEventListener('pagehide', restore, { once: true });
+  function context() {
+    const game = namespace?.Game, save = game?.S, adv = save?.adv, screen = namespace?.Screens?.adventure;
+    if (!save?.trainer || save.trainer.id == null || save.trainer.since == null || !adv ||
+      !Number.isSafeInteger(save.wildN) || save.wildN < 0 ||
+      typeof screen?.goChapter !== 'function' || typeof screen?.restartChapter !== 'function') return null;
+    return { save, adv, screen };
+  }
+  function scope(save) {
+    const link = save.link;
+    return save.trainer.since + ':' + save.trainer.id + '|' +
+      (link ? link.from + '>' + link.to + ':' + link.side : 'all');
+  }
+  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
+  function probe(c) {
+    const { save, adv } = c;
+    return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
+      battle: adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null, blocked: blocked(adv),
+      lost: !!namespace.TabLock?.lost };
+  }
+  function snapshot(c) {
+    const { save, adv } = c;
+    const selected = {};
+    for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture']) selected[key] = adv[key];
+    for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
+    selected.battle = adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null;
+    const link = save.link ? { from: save.link.from, to: save.link.to, side: save.link.side } : null;
+    const dex = Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
+      { n: row.n, shiny: !!row.shiny, regs: row.regs }]));
+    // 固定字段白名单，不传认证信息、队伍或交易记录。
+    return { trainer: { id: save.trainer.id, since: save.trainer.since }, wildN: save.wildN,
+      adv: selected, link, dex, buffs: save.buffs || {}, items: save.items || {},
+      roam: { at: save.roam?.at || {} }, vivz: save.vivz, mega: { s: save.mega?.s || {} } };
+  }
+  function enter(request, c) {
+    const ch = request.chapter, state = probe(c), story = namespace.STORY;
+    const chapter = story?.CHAPTERS?.[ch];
+    if (!Number.isSafeInteger(ch) || ch < 0 || !chapter || chapter.league ||
+      !Number.isSafeInteger(c.adv.unlocked) || ch > c.adv.unlocked || !story.regionOf?.(ch)?.open) return { available: true, called: false, reason: '目标章节未开放' };
+    if (!Number.isSafeInteger(request.action) || request.action <= usedCommit ||
+      !Number.isFinite(request.deadline) || Date.now() > request.deadline || request.deadline - Date.now() > 1000 ||
+      request.minute !== Math.floor(Date.now() / 60000) ||
+      root.document.hidden || root.document.querySelector('#modal-root.open, dialog[open], [aria-modal="true"]') ||
+      state.lost || state.scope !== request.scope || state.chapter !== request.fromChapter ||
+      state.wildN !== request.entryK || state.blocked) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
+    // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
+    if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };
+    usedCommit = request.action;
+    const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';
+    try {
+      c.screen[method](ch);
+      const after = context();
+      return { available: true, called: true, save: after ? snapshot(after) : null };
+    } catch {
+      return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
+    }
+  }
+  root.document.addEventListener(requestEvent, event => {
+    let request, result;
+    try {
+      if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
+      request = JSON.parse(event.detail);
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter'].includes(request.command)) return;
+      const c = context();
+      result = !c ? { available: false } : request.command === 'enter' ? enter(request, c)
+        : request.command === 'probe' ? { available: true, state: probe(c) }
+          : { available: true, save: snapshot(c) };
+    } catch { result = { available: false }; }
+    root.document.dispatchEvent(new root.CustomEvent(replyEvent, { detail: JSON.stringify({ id: request?.id, result }) }));
+  });
+})(window);

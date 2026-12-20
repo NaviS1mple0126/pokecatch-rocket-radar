@@ -192,10 +192,11 @@
     if (offlineHold && window.PCG_OFFLINE_LAUNCHER.closed) resumeOnline();
     updateTrades();
     try {
-      const save = window.PCG_SAVE && window.PCG_SAVE.read(true);
+      const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
+      const save = window.PCG_NATIVE_NAVIGATION?.read() || saved;
       if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
       showTradeOutcomes(tradeOutcomeMonitor.observe(save));
-      if (updateBerries(save)) return;
+      if (updateBerries(saved || save)) return;
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
       const scan = RS.scan(save, 100);

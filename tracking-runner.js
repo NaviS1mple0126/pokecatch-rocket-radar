@@ -5,6 +5,7 @@
     let attempt = null, busy = false, message = '', retryAt = 0;
     let previousBase = null, previousAt = 0, interval = 1000, navigationMs = 3500;
     const clock = options.clock || Date.now;
+    const read = () => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true);
     const baseOf = save => root.PCG_ROAD_SHINY.wildBase(save).base;
     const blocked = () => !!root.document?.hidden || !!root.PCG_MAP_ACTIONS.isBlocked?.();
     function cancel(reason = '') {
@@ -37,7 +38,7 @@
       const report = value => { if (attempt === task) message = value; };
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(track.chId,
-          () => valid(task, root.PCG_SAVE.read(true)), options.collapse, report);
+          () => valid(task, read()), options.collapse, report);
         if (attempt !== task) return;
         if (!prepared) {
           cancel(message || '等待地图就绪');
@@ -69,7 +70,7 @@
       root.requestAnimationFrame(() => {
         task.watching = false;
         if (attempt !== task) return;
-        if (root.PCG_SAVE.read(true) === snapshot && !root.document?.hidden) watchBattle(task, snapshot);
+        if (read() === snapshot && !root.document?.hidden) watchBattle(task, snapshot);
         else pulse();
       });
     }
@@ -78,7 +79,7 @@
       if (track?.deferred) { cancel(); return; }
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
-      const save = root.PCG_SAVE.read(true);
+      const save = read();
       if (!save) { cancel('等待最新存档'); return; }
       const base = baseOf(save), now = clock();
       if (base > Math.max(...track.entries)) {
@@ -118,7 +119,12 @@
       }
       const task = attempt;
       if (!task.prepared || !valid(task, save)) { cancel(); return; }
-      if (base !== next) { message = '地图已就绪，等待入图 k=' + next; return; }
+      if (base !== next) {
+        message = '地图已就绪，等待入图 k=' + next;
+        // 原生通道准备后便逐帧观察，避免第一次到点仍等常规定时器。
+        if (task.prepared.native) watchBattle(task, save);
+        return;
+      }
       if (save.adv?.battle) {
         message = '等待战斗结算，最晚入图 k=' + Math.max(...track.entries);
         watchBattle(task, save);
@@ -131,7 +137,14 @@
         (fresh, firstWild) => root.PCG_BERRIES.scope(fresh) === track.scope &&
           root.PCG_TRACKING.landing(track, fresh, firstWild ?? baseOf(fresh)),
         options.collapse);
-      if (!result.clicked) { message = result.reason || '等待进图条件满足'; return; }
+      if (!result.clicked) {
+        if (task.prepared.native && !root.PCG_NATIVE_NAVIGATION?.available()) cancel(result.reason);
+        else {
+          message = result.reason || '等待进图条件满足';
+          if (task.prepared.native) watchBattle(task, save);
+        }
+        return;
+      }
       if (result.ok) Object.assign(track, result.plan, { restarted: true, lastBase: result.plan.entryK });
       else track.failure = '原生进图后落点未通过核对，已停止旧计划；未修改游戏计数';
       cancel();

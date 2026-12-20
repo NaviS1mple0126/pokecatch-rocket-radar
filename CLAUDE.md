@@ -3,7 +3,7 @@
 ## JavaScript
 
 - 代码保持与现有原生 JavaScript 风格一致，不引入构建步骤或第三方运行时依赖。
-- 数据分析只能只读访问游戏数据，不得直接写入游戏存档、Web Storage 或调用内部状态修改接口。用户授权的自动进图与自动续吃只能点击游戏原有 DOM 按钮；选项记忆仅使用扩展自身 `chrome.storage.local`。
+- 数据分析只能只读访问游戏数据，不得直接写入游戏存档或 Web Storage。用户已授权原生进章快路径：`navigation-main.js` 只允许调用 `Screens.adventure.goChapter/restartChapter`，正常游戏行为由游戏执行，禁止直接更改队伍、计数、果子或调用保存/读档接口。接口未识别时回退原 DOM 按钮；自动续吃仍只点击原按钮；选项仅写扩展自身 `chrome.storage.local`。
 - 修改 JavaScript 后执行本地语法、格式、长度及只读边界检查：
 
 ```cmd
@@ -17,6 +17,7 @@ node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js
 ```
 
 - 修改 `manifest.json` 后需在 Chrome 扩展管理页重新加载插件，并在游戏页刷新后做一次手工冒烟验证。
+- 原生导航变更执行 `node --test tests/native-navigation.test.js tests/tracking-safety.test.js` 与 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。使用隔离配置和合成游戏对象验证 MAIN 捕获、实时序号、同章重开/跨章前往、队伍与游戏键不变，不对真实账号试进图。
 - Windows 下传入明确测试路径，不依赖 shell 展开通配符。
 - 发布前用 `node scripts/publish.cjs --dry-run` 演练，自动化测试仅向本地临时仓库推送。新增文件同步维护 `scripts/package.cjs` 和 `scripts/prepare-upload.cjs` 白名单。发布与更新模块修改前必读 `.agentdocs/frontend/updates.md`。运行 `node --experimental-websocket scripts\browser-smoke.cjs --updates` 检查真实后台与合成GitHub响应，更新器测试仅操作临时安装目录，不在本机注册任务或覆盖真实安装。
 - `node scripts\package.cjs` 生成仅含运行文件的ZIP与SHA-256校验；`node scripts\prepare-upload.cjs` 生成不含代理文档的版本化上传目录。Windows更新器及ZIP调用系统.NET，GitHub工作流使用windows-latest。所有下载限制固定仓库，完整性校验必须通过后才能替换，失败要恢复备份；不能自动关闭用户浏览器。

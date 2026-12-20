@@ -14,10 +14,11 @@ async function main() {
   const berriesOnly = process.argv.includes('--berries');
   const tradesOnly = process.argv.includes('--trades');
   const updatesOnly = process.argv.includes('--updates');
+  const navigationOnly = process.argv.includes('--navigation');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
   fs.cpSync(root, extension, { recursive: true, filter: source => !['.agentdocs', 'tests', '.git', 'dist'].includes(path.basename(source)) });
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
-  const boot = berriesOnly || tradesOnly || updatesOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
+  const boot = berriesOnly || tradesOnly || updatesOnly || navigationOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
     if (!resources.has(new URL(m[0]).pathname)) resources.set(new URL(m[0]).pathname,
       await (await fetch(m[0], { credentials: 'omit', redirect: 'error' })).text());
@@ -49,6 +50,22 @@ async function main() {
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
+    if (navigationOnly && req.url === '/') {
+      res.end('<!doctype html><html><body><h1>原生进章合成验证</h1><div id="modal-root"></div><script>' +
+        'localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ')</script>' +
+        '<script src="/bundle/app.123abc.js"></script></body></html>');
+      return;
+    }
+    if (navigationOnly && req.url === '/bundle/app.123abc.js') {
+      res.end('window.__navigationTest={calls:[],save:' + fixture + '};' +
+        'const fixture=window.__navigationTest;fixture.save.adv.unlocked=2;fixture.save.adv.chapter=1;fixture.save.adv.node=8;' +
+        'const screen={goChapter(ch){fixture.calls.push(["go",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0},' +
+        'restartChapter(ch){fixture.calls.push(["restart",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0}};' +
+        'const source={Game:{get S(){return fixture.save}},STORY:{CHAPTERS:[{},{},{}],regionOf:()=>({open:true})},' +
+        'Screens:{adventure:screen},TabLock:{lost:false}};' +
+        'new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});');
+      return;
+    }
     if (berriesOnly && req.url === '/') {
       // 离线返回时快照已经过期，模拟先结算、再挂载背包按钮。
       const lateBag = '<script>const m=document.getElementById("native-modal"),button=document.getElementById("native-berry");' +
@@ -74,6 +91,11 @@ async function main() {
   // 仅在临时扩展中模拟 Edge 对空白页和 Blob 都未执行自动注入。
   if (fallback) manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js.includes('offline-observer.js'));
   fs.writeFileSync(manifestPath, JSON.stringify(manifest), 'utf8');
+  if (navigationOnly) {
+    const nativePath = path.join(extension, 'navigation-main.js');
+    fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [',
+      'const origins = [' + JSON.stringify(origin) + ', '), 'utf8');
+  }
   fs.writeFileSync(path.join(extension, 'smoke-background.js'), 'chrome.runtime.onInstalled.addListener(() => {});\n', 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
@@ -107,12 +129,13 @@ async function main() {
     socket = new WebSocket('ws://127.0.0.1:' + port + endpoint);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let serial = 0;
-    const pending = new Map(), errors = [];
+    const pending = new Map(), errors = [], contexts = [];
     socket.onmessage = event => {
       const message = JSON.parse(event.data), task = pending.get(message.id);
       if (task) { pending.delete(message.id); message.error ? task.reject(new Error(message.error.message)) : task.resolve(message.result); }
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
       if (message.method === 'Log.entryAdded') errors.push(message.params.entry.source + ':' + message.params.entry.text);
+      if (message.method === 'Runtime.executionContextCreated') contexts.push({ sessionId: message.sessionId, ...message.params.context });
     };
     const call = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
       const id = ++serial; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params, sessionId }));
@@ -125,6 +148,32 @@ async function main() {
     };
     const source = (await call('Target.createTarget', { url: origin + '/' })).targetId, sourceSession = await attach(source);
     await call('Runtime.enable', {}, sourceSession); await delay(1500);
+    if (navigationOnly) {
+      const isolated = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
+      assert.ok(isolated, '扩展隔离世界未装载');
+      const inspect = async expression => {
+        const result = await call('Runtime.evaluate', { expression, contextId: isolated.id, returnByValue: true, awaitPromise: true }, sourceSession);
+        if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+        return result.result.value;
+      };
+      await inspect('document.getElementById("pc-auto-track").checked=false;document.getElementById("pc-auto-track").dispatchEvent(new Event("change"));true');
+      assert.equal(await inspect('PCG_NATIVE_NAVIGATION.available()'), true);
+      await evaluate(sourceSession, '__navigationTest.save.wildN=102;true');
+      assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read().wildN'), 102);
+      assert.equal(await evaluate(sourceSession, 'JSON.parse(localStorage.getItem("gachamon-save-v1")).wildN'), 100);
+      const enter = 'PCG_NATIVE_NAVIGATION.commit(0,s=>s.wildN===102,s=>({entryK:s.wildN}))';
+      await evaluate(sourceSession, '__navigationTest.save.adv.battle={kind:"wild",wk:101};true');
+      assert.equal((await inspect(enter)).clicked, false);
+      await evaluate(sourceSession, '__navigationTest.save.adv.battle=null;true');
+      assert.equal((await inspect(enter)).ok, true);
+      assert.equal((await inspect(enter)).ok, true);
+      assert.deepEqual(await evaluate(sourceSession, '__navigationTest.calls'), [['go', 0], ['restart', 0]]);
+      assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
+      assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);
+      assert.deepEqual(errors, []);
+      await call('Browser.close'); console.log('原生桥接、实时场次、战斗拦截、进章与重开及存档不变浏览器验证通过。'); return;
+    }
     if (updatesOnly) {
       let worker;
       for (let i = 0; i < 100; i++) {

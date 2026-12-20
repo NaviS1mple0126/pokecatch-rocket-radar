@@ -41,6 +41,7 @@
     return hit ? '按钮被遮挡，请移开浮窗' : '按钮在屏幕外，请滚动到目标位置';
   }
   async function prepare(chId, valid = () => true, collapse, report = () => {}) {
+    if (valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return { chId, native: true };
     const find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');
@@ -79,6 +80,11 @@
     const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
     if (isBlocked()) return blocked('游戏在后台或有弹窗，等待恢复');
+    if (prepared.native) {
+      const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm);
+      if (native && !native.unavailable) return native;
+      return blocked('原生入口未识别，请重新准备地图');
+    }
     if (!doc.querySelector('#screen-map.active')) return blocked('请返回地图页继续进图');
     const save = root.PCG_SAVE.read(true);
     if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return blocked('目标章节尚未解锁');
@@ -113,5 +119,5 @@
       return false;
     }
   }
-  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked };
+  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked, settling };
 })(typeof window !== 'undefined' ? window : globalThis);

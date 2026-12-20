@@ -1,0 +1,193 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, save, freeze, root } = require('./helpers.cjs');
+
+function harness({ capture = true } = {}) {
+  const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
+  let current = save({ adv: { chapter: 1, node: 8, runs: 2, unlocked: 2, nodes: [] } });
+  const persisted = freeze(JSON.parse(JSON.stringify(current)));
+  let modal = false, lost = false, enter = () => {
+    current = { ...current, adv: { ...current.adv, chapter: 0, node: 0 } };
+  };
+  class Event { constructor(type, options = {}) { this.type = type; this.detail = options.detail; } }
+  const document = {
+    hidden: false, currentScript: { src: 'https://pokecatch-online.app/bundle/app.123abc.js' },
+    querySelector: () => modal ? {} : null,
+    addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
+    dispatchEvent(event) {
+      if (event.type.includes('request')) requests.push(JSON.parse(event.detail));
+      if (event.type.includes('reply')) replies.push(JSON.parse(event.detail));
+      for (const fn of listeners.get(event.type) || []) fn(event);
+      return true;
+    }
+  };
+  const deny = () => { throw new Error('禁止回写存储、保存或请求网络'); };
+  const native = { document, URL, Date, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
+    addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
+    sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
+  native.window = native; native.top = native;
+  vm.createContext(native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
+  const game = { get S() { return current; }, save: deny };
+  const namespace = { Game: game, TabLock: { get lost() { return lost; } },
+    STORY: { CHAPTERS: [{}, {}, {}], regionOf: () => ({ open: true }) },
+    Screens: { adventure: {
+      goChapter(ch) { calls.push(['go', ch]); enter(ch); },
+      restartChapter(ch) { calls.push(['restart', ch]); enter(ch); }
+    } }
+  };
+  if (capture) {
+    native.namespaceFixture = namespace;
+    vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
+  }
+  const isolated = load({ document, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
+  isolated.PCG_SAVE.read = () => persisted;
+  const bridge = isolated.PCG_NATIVE_NAVIGATION;
+  return { native, isolated, bridge, document, frames, timers, calls, requests, replies, persisted, namespace,
+    get: () => current, set: value => { current = value; }, modal: value => { modal = value; },
+    lost: value => { lost = value; }, enter: fn => { enter = fn; } };
+}
+
+test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴露游戏对象', () => {
+  const h = harness();
+  assert.equal(vm.runInContext('Proxy === globalThis.Proxy && typeof Proxy.revocable === "function"', h.native), true);
+  assert.equal(vm.runInContext('Proxy.toString()', h.native), 'function Proxy() { [native code] }');
+  assert.equal(h.native.__SPIDER_ROAD_GAME__, undefined);
+  assert.equal(h.bridge.available(), true);
+  const snapshot = h.bridge.read(true);
+  assert.equal(snapshot.wildN, 100);
+  snapshot.trainer.id = -1;
+  assert.equal(h.get().trainer.id, 42);
+});
+
+test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量探针', () => {
+  const h = harness(), initial = h.bridge.read();
+  const snapshots = h.requests.filter(r => r.command === 'snapshot').length;
+  for (let i = 0; i < 20; i++) assert.equal(h.bridge.read(), initial);
+  assert.equal(h.requests.filter(r => r.command === 'snapshot').length, snapshots);
+  h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, battle: { kind: 'wild', wk: 100 } } });
+  assert.equal(h.bridge.read().wildN, 101);
+  assert.equal(h.bridge.read().adv.battle.wk, 100);
+  assert.equal(h.persisted.wildN, 100);
+});
+
+test('同步复核通过后只调用一次原生进章，目标同章使用重开入口', () => {
+  for (const sameChapter of [false, true]) {
+    const h = harness();
+    if (sameChapter) h.set({ ...h.get(), adv: { ...h.get().adv, chapter: 0 } });
+    const team = ['member'];
+    h.set({ ...h.get(), team, teamSets: { on: 1, list: [team] }, token: 'secret', email: 'private', mons: [] });
+    const result = h.bridge.commit(0, s => s.wildN === 100, s => ({ entryK: s.wildN }));
+    assert.equal(result.ok, true);
+    assert.deepEqual(h.calls, [[sameChapter ? 'restart' : 'go', 0]]);
+    assert.equal(h.get().team, team);
+    assert.equal(h.get().teamSets.on, 1);
+    assert.ok(h.replies.every(row => !JSON.stringify(row).includes('secret') && !JSON.stringify(row).includes('private')));
+  }
+});
+
+test('调用前战斗、后台、弹窗、解锁、标签锁或路线条件变化均拒绝', () => {
+  const cases = [h => h.set({ ...h.get(), adv: { ...h.get().adv, battle: {} } }),
+    h => { h.document.hidden = true; }, h => h.modal(true), h => h.lost(true),
+    h => { h.namespace.STORY.regionOf = () => ({ open: false }); },
+    h => { h.namespace.STORY.CHAPTERS[0].league = true; }];
+  for (const change of cases) {
+    const h = harness(); change(h);
+    assert.equal(h.bridge.commit(0, () => true, () => true).clicked, false);
+    assert.equal(h.calls.length, 0);
+  }
+  const h = harness();
+  assert.equal(h.bridge.commit(0, () => {
+    h.set({ ...h.get(), buffs: { shiny: { key: 'starf-berry', until: Date.now() + 60000 } } });
+    return true;
+  }, () => true).clicked, false);
+  assert.equal(h.calls.length, 0);
+});
+
+test('提交请求重复、过期、账号或入口序号改变不能调用原生函数', () => {
+  for (const scenario of ['重复', '过期', '账号', '入口']) {
+    const h = harness();
+    h.bridge.commit(0, () => true, () => true);
+    const request = { ...h.requests.find(r => r.command === 'enter') };
+    if (scenario === '过期') { request.action += 1; request.deadline = Date.now() - 1; }
+    if (scenario === '账号') { request.action += 1; request.scope = 'other'; }
+    if (scenario === '入口') { request.action += 1; request.entryK = 99; }
+    h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1', { detail: JSON.stringify(request) }));
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('原生调用报错或落点错误不回退按钮再次进章，首格野怪按真实序号核验', () => {
+  for (const scenario of ['报错', '错误落点', '普通首格', '训练家首格']) {
+    const h = harness();
+    h.enter(() => {
+      if (scenario === '报错') throw new Error('模拟原生失败');
+      h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, chapter: 0,
+        node: scenario === '错误落点' ? 3 : 0,
+        battle: { kind: scenario === '训练家首格' ? 'trainer' : 'wild', wk: 100 } } });
+    });
+    const result = h.bridge.commit(0, () => true, (s, wk) => ({ entryK: wk ?? s.wildN }));
+    assert.equal(result.clicked, true);
+    assert.equal(result.ok, scenario === '普通首格');
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('未识别原生接口时无副作用回退现有存档与按钮准备流程', async () => {
+  const h = harness({ capture: false });
+  assert.equal(h.bridge.available(), false);
+  assert.equal(h.bridge.read(), h.persisted);
+  assert.equal(h.bridge.commit(0, () => true, () => true).unavailable, true);
+  assert.equal(h.calls.length, 0);
+});
+
+test('追踪器使用实时序号与逐帧观察完成进章，存档未更新也不漏掉合法窗口', async () => {
+  const h = harness();
+  h.set({ ...h.get(), wildN: 98 });
+  const s = h.bridge.read();
+  const track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 98, entryK: 100,
+    entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(s) };
+  h.isolated.PCG_TRACKING.evaluate = (t, state, base) => ({ state: t.entries.includes(base) ? 'ready' : 'pending' });
+  h.isolated.PCG_TRACKING.landing = (t, state, base) => ({ entryK: base, j: t.K - base });
+  const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => true, busy: () => false, lock() {} });
+  runner.pulse();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.frames.length, 1);
+  h.set({ ...h.get(), wildN: 100, adv: { ...h.get().adv, battle: { kind: 'wild', wk: 99 } } });
+  h.frames.shift()();
+  assert.equal(h.calls.length, 0);
+  h.set({ ...h.get(), adv: { ...h.get().adv, battle: null } });
+  h.frames.shift()();
+  assert.equal(h.calls.length, 1);
+  assert.equal(track.restarted, true);
+  assert.equal(track.entryK, 100);
+  assert.equal(h.persisted.wildN, 100);
+});
+
+test('原生逐帧回调遇停止、换目标、后台、换号、果子互斥或越过窗口不进章', async () => {
+  for (const scene of ['停止', '改选', '后台', '换号', '续果', '越窗']) {
+    const h = harness();
+    h.set({ ...h.get(), wildN: 98 });
+    let enabled = true, busy = false;
+    let track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 98, entryK: 100,
+      entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(h.bridge.read()) };
+    h.isolated.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
+    h.isolated.PCG_TRACKING.landing = (t, s, base) => ({ entryK: base });
+    const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track,
+      enabled: () => enabled, busy: () => busy, lock() {} });
+    runner.pulse(); await new Promise(resolve => setImmediate(resolve));
+    h.set({ ...h.get(), wildN: 100 });
+    if (scene === '停止') { enabled = false; runner.cancel(); }
+    if (scene === '改选') { track = { ...track }; runner.cancel(); }
+    if (scene === '后台') h.document.hidden = true;
+    if (scene === '换号') h.set({ ...h.get(), trainer: { since: 2, id: 88 } });
+    if (scene === '续果') busy = true;
+    if (scene === '越窗') h.set({ ...h.get(), wildN: 102 });
+    h.frames.shift()();
+    assert.equal(h.calls.length, 0, scene);
+  }
+});
