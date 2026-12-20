@@ -1,0 +1,47 @@
+// 在隔离浏览器现有内容脚本上验证替代计划，不调用真实游戏进章。
+module.exports = async function verify(inspect) {
+  return inspect(`(async () => {
+    const originals = { scan:PCG_ROAD_SHINY.scan, build:PCG_ROUTING.build,
+      create:PCG_ENCOUNTERS.create, read:PCG_SAVE.read, nativeRead:PCG_NATIVE_NAVIGATION.read,
+      prepare:PCG_MAP_ACTIONS.prepare, commit:PCG_MAP_ACTIONS.commit };
+    let mode='initial', snapshot=JSON.parse(localStorage.getItem('gachamon-save-v1')), clicks=[];
+    snapshot.adv={...snapshot.adv,chapter:0,unlocked:2,node:0};snapshot.wildN=190;
+    const update=enabled=>{const box=document.getElementById('pc-auto-track');box.checked=enabled;box.dispatchEvent(new Event('change'));};
+    const specs=()=>mode==='initial'?[{id:572,chId:0,probability:1}]
+      :mode==='same'?[{id:572,chId:1,probability:0.3},{id:10,chId:2,probability:1}]
+        :mode==='none'?[{id:25,chId:1,probability:1}]
+          :[{id:25,chId:1,probability:1},{id:10,chId:2,probability:1}];
+    try {
+      update(false);
+      PCG_SAVE.read=PCG_NATIVE_NAVIGATION.read=()=>snapshot;
+      PCG_ROAD_SHINY.scan=()=>({ready:true,base:snapshot.wildN,merged:[{gap:200-snapshot.wildN,k:200,tier:0}]});
+      PCG_ROUTING.build=()=>specs().map(s=>{
+        const entries=mode==='initial'?[197,198]:mode==='none'?[196]:[196,197];
+        const routes=entries.map(entryK=>({...s,entryK,j:200-entryK}));
+        return {...routes[0],name:PC_DATA[s.id].n,rate:PC_DATA[s.id].r,routes};
+      });
+      PCG_ENCOUNTERS.create=()=>({cacheKey:()=>mode,phase:'day',nodes:()=>Array(12).fill({}),
+        predict:(node,ch)=>({candidates:specs().filter(s=>s.chId===ch)})});
+      PCG_MAP_ACTIONS.prepare=async ch=>({chId:ch});
+      PCG_MAP_ACTIONS.commit=(prepared,valid,confirm)=>{
+        if(!valid(snapshot))return {clicked:false};
+        clicks.push(prepared.chId);snapshot={...snapshot,adv:{...snapshot.adv,chapter:prepared.chId,node:0}};
+        const plan=confirm(snapshot);return {clicked:true,ok:!!plan,plan};
+      };
+      const results=[];
+      for(const scenario of ['same','fallback','none','off']) {
+        update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
+        update(false);document.querySelector('.pc-row[data-id="572"]').click();
+        update(scenario!=='off');mode=scenario==='off'?'fallback':scenario;snapshot={...snapshot,wildN:196};
+        update(scenario!=='off');await new Promise(r=>setTimeout(r,30));update(scenario!=='off');
+        results.push({scenario,selected:document.querySelector('.pc-row.active')?.dataset.id,
+          text:document.getElementById('pc-track').textContent,clicks:[...clicks],list:document.getElementById('pc-list').textContent});
+      }
+      return results;
+    } finally {
+      update(false);PCG_ROAD_SHINY.scan=originals.scan;PCG_ROUTING.build=originals.build;
+      PCG_ENCOUNTERS.create=originals.create;PCG_SAVE.read=originals.read;PCG_NATIVE_NAVIGATION.read=originals.nativeRead;
+      PCG_MAP_ACTIONS.prepare=originals.prepare;PCG_MAP_ACTIONS.commit=originals.commit;
+    }
+  })()`);
+};

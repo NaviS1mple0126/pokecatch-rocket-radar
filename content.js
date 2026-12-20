@@ -223,6 +223,7 @@
         });
       };
       avail = avail.map(enrich);
+      const recoveryRows = avail;
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
       avail.sort((a, b) =>
         b.shinyPriority - a.shinyPriority ||
@@ -252,24 +253,22 @@
         if (resolved) { runner?.cancel(); track = resolved; }
       }
       let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
-      if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节/.test(checked.reason || '')) track.failure = checked.reason;
-      // 原窗口失效或已被战斗覆盖时，复用本轮新鲜候选，只改同一物种的安全路线。
-      if (track?.safe && !track.failure && !track.restarted && track.K === K &&
-        next?.tier === track.tier && ['paused', 'missed'].includes(checked.state)) {
-        const row = routing.species.find(s => s.id === track.id);
-        const route = row && window.PCG_ROUTING.selectRoute(row, base, true);
-        if (route && route.probability >= track.probability) {
-          const alternative = { ...track, ...route, routes: row.routes, entryPool: route.entries, contextKey };
-          if (window.PCG_TRACKING.landing(alternative, save, route.entryK, engine)) {
-            runner?.cancel();
-            track = alternative;
-            checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
-          }
-        }
-        if (checked.state === 'paused' && /天气|时段|遭遇条件|节点已变化/.test(checked.reason || '') &&
-          !track.restarted) {
+      if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节|已切换来源章节/.test(checked.reason || '')) track.failure = checked.reason;
+      // 临近复核失败先保留物种换图；确无安全路线时再按实际补图鉴收益换目标。
+      if (autoTrack && !offlineHold && next) {
+        const recovered = window.PCG_TRACKING_RECOVERY.choose({ track, checked, rows: recoveryRows,
+          save, base, K, tier: next.tier, engine, odds, lead: runner?.lead || 5 });
+        if (recovered) {
+          runner?.cancel();
+          track = recovered.track;
+          track.recoveryNote = recovered.kind === 'route'
+            ? '复核后已重新规划' + track.name + '的可用路线：' + chapterName(track.chId)
+            : recovered.previousName + '暂无可执行路线，已按补图鉴收益自动改追' + track.name;
+          checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
+        } else if (track?.safe && !track.failure && !track.restarted && checked.recoverable) {
           runner?.cancel();
           track.deferred = true;
+          track.recoveryNote = '复核后暂无同目标或可补图鉴的安全路线，保留目标并等待重新计算';
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }
@@ -284,7 +283,7 @@
       const chNameOf = (chId) => chapterName(chId);
       const list = $('pc-list');
       const sameTarget = s => !!track && track.K === K && track.id === s.id;
-      const visible = avail.slice(0, 60);
+      const visible = avail.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
       const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
       const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
@@ -328,7 +327,9 @@
             : state === 'pending'
               ? '再遇 ' + need + ' 场，在 k=' + nextEntry + ' 时' + (autoTrack ? '自动' : '手动') + '重新开始 ' + chNameOf(track.chId)
               : '已到入图序号，' + (autoTrack ? '正在核对条件，准备自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
-        $('pc-track').innerHTML = UI.tracking({ name: track.name, message, state });
+        const recoveryNote = track.recoveryNote && !['paused', 'completed', 'settling'].includes(state)
+          ? track.recoveryNote + '。' : '';
+        $('pc-track').innerHTML = UI.tracking({ name: track.name, message: recoveryNote + message, state });
         runner?.pulse();
       }
     } catch (err) {

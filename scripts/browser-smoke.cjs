@@ -343,6 +343,14 @@ async function main() {
         }
       })()`);
       assert.deepEqual(fallbackResult, { prepared: 2, clicks: 1, restarted: true }, '前台重绘/屏外按钮未正确恢复');
+      const recovered = await require('./tracking-recovery-smoke.cjs')(inspect);
+      for (const result of recovered) {
+        const expected = result.scenario === 'same' ? ['572', [1]] : result.scenario === 'fallback' ? ['10', [2]] : ['572', []];
+        assert.deepEqual([result.selected, result.clicks], expected, '临近路线恢复 ' + result.scenario);
+        if (result.scenario === 'same') { assert.match(result.text, /重新规划泡沫栗鼠/); assert.match(result.list, /30.0%/); }
+        if (result.scenario === 'fallback') assert.match(result.text, /补图鉴收益自动改追绿毛虫/);
+      }
+      console.log('RECOVERY 同物种换图、收益回退、无安全路线等待、手动停止与列表实际概率通过。');
       assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 7);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);

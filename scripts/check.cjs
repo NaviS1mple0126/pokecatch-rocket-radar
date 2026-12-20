@@ -8,7 +8,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'u
 const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), manifest.background.service_worker, 'update-policy.js', 'folder-update.js', 'installer.js', 'offline-engine.js', 'offline-estimates.js', 'offline-target.js', 'offline-ui.js', 'sandbox/offline-compat.js'])];
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('offline-window.js', 'offline-window-background.js');
-const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -36,6 +36,8 @@ formatted.push('trade-page.js', 'trade-page.css');
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');
 formatted.push('offline-window.js', 'offline-window-background.js');
+formatted.push('tracking-recovery.js');
+formatted.push('scripts/tracking-recovery-smoke.cjs');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

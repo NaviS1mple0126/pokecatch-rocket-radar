@@ -2,11 +2,17 @@
 (function (root) {
   'use strict';
   function evaluate(track, save, base, engine, odds = root.PCG_ACTUAL_ODDS.create(save)) {
-    const paused = reason => ({ state: 'paused', reason });
+    const paused = (reason, recoverable = false) => ({ state: 'paused', reason, recoverable });
     if (!track) return { state: 'idle' };
     if (track.scope !== root.PCG_BERRIES.scope(save)) return paused('账号或地区背包已切换，请重新选择目标');
     if (base < track.lastBase) return paused('存档进度回退，请重新选择目标');
     if (track.failure) return paused(track.failure);
+    if (!track.restarted && track.origin) {
+      const adv = save.adv || {}, origin = track.origin;
+      if (adv.chapter !== origin.chapter) return paused('已切换来源章节，请重新选择目标');
+      if (base < origin.base || (adv.node ?? 0) < origin.node &&
+        !(Number.isInteger(origin.runs) && adv.runs === origin.runs + 1)) return paused('进度回退或节点重置，请重新选择目标');
+    }
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }
       : { state: 'completed', reason: '本轮已结束，按最新图鉴与实际加成选择下一轮' };
@@ -17,7 +23,7 @@
     const entries = track.entryPool || track.entries || [track.entryK];
     if (!track.restarted && base > Math.max(...entries)) return { state: 'missed' };
     if (track.chId > (save.adv?.unlocked ?? save.adv?.chapter ?? 0)) return paused('目标章节尚未解锁');
-    if (!odds.eligible(track.chId, track.tier)) return paused('当前闪率加成不足，等待果子生效或重新选择目标');
+    if (!odds.eligible(track.chId, track.tier)) return paused('当前闪率加成不足，等待果子生效或重新选择目标', true);
     const key = engine.cacheKey();
     let probability = track.probability;
     if (key !== track.contextKey) {
@@ -25,16 +31,16 @@
       if (track.safe && !track.restarted) {
         const nodes = engine.nodes(track.chId);
         const valid = entries.filter(k => k >= base && candidateAt(track, k, engine, nodes));
-        if (!valid.length) return paused('遭遇条件已变化，剩余入图点暂不可用，等待重算');
+        if (!valid.length) return paused('遭遇条件已变化，剩余入图点暂不可用，等待重算', true);
         const plan = { entries: valid, entryPool: entries, entryK: valid[0], j: track.K - valid[0] };
         return { state: valid[0] === base ? 'ready' : 'pending', plan, contextKey: key, probability };
       }
       const j = !track.restarted && entries.includes(base) ? track.K - base : track.j;
       const node = engine.nodes(track.chId)[j];
-      if (!node) return paused('所选路线节点已变化，请重新选择目标');
+      if (!node) return paused('所选路线节点已变化，请重新选择目标', true);
       const candidate = candidateFor(track, engine, node);
       if (!candidate) {
-        return paused('天气、时段或遭遇条件已变化，原目标暂不可遇见');
+        return paused('天气、时段或遭遇条件已变化，原目标暂不可遇见', true);
       }
       probability = candidate.probability;
     }

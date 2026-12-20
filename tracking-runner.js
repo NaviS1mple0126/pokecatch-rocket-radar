@@ -4,10 +4,17 @@
   function create(options) {
     let attempt = null, preparing = null, buttonFallback = null, message = '', retryAt = 0;
     let previousBase = null, previousAt = 0, interval = 1000, navigationMs = 3500;
+    let refreshPending = false;
     const clock = options.clock || Date.now;
     const read = () => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true);
     const baseOf = save => root.PCG_ROAD_SHINY.wildBase(save).base;
     const blocked = () => !!root.document?.hidden || !!root.PCG_MAP_ACTIONS.isBlocked?.();
+    function refreshSoon() {
+      if (refreshPending || !options.refresh) return;
+      refreshPending = true;
+      // 合并临界期复核，离开当前提交栈后重算，避免同步刷新递归或沿用旧导航。
+      Promise.resolve().then(() => { refreshPending = false; options.refresh(); }).catch(() => {});
+    }
     // 操作锁属于准备任务；取消后旧 Promise 即使迟到，也不能释放新任务的锁。
     function release(task) {
       if (preparing !== task) return;
@@ -98,7 +105,7 @@
         // 连续草丛跨过整个窗口时立即查找同目标的备用路线，不再多等一轮界面刷新。
         const missed = attempt?.track === track;
         cancel();
-        if (missed && base <= track.K) options.refresh?.();
+        if (missed && base <= track.K) refreshSoon();
         return;
       }
       if (!sameSource(track, save, base)) {
@@ -124,7 +131,11 @@
       if (options.busy()) { message = '等待树果续吃确认'; return; }
       if (!attempt) {
         const check = root.PCG_TRACKING.evaluate(track, save, base, root.PCG_ENCOUNTERS.create(save));
-        if (!['pending', 'ready'].includes(check.state)) { cancel(check.reason); return; }
+        if (!['pending', 'ready'].includes(check.state)) {
+          cancel(check.reason);
+          if (check.recoverable) refreshSoon();
+          return;
+        }
         track.origin ||= { chapter: save.adv?.chapter, node: save.adv?.node ?? 0, runs: save.adv?.runs, base };
         void navigate(track);
         return;
@@ -158,6 +169,9 @@
         }
         else if (task.prepared.native && !root.PCG_NATIVE_NAVIGATION?.available()) cancel(result.reason);
         else {
+          const fresh = read();
+          const check = fresh && root.PCG_TRACKING.evaluate(track, fresh, baseOf(fresh), root.PCG_ENCOUNTERS.create(fresh));
+          if (check?.recoverable) { cancel(check.reason); refreshSoon(); return; }
           message = result.reason || '等待进图条件满足';
           if (task.prepared.native) watchBattle(task, save);
         }

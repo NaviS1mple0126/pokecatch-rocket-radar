@@ -2,6 +2,7 @@
 
 ## JavaScript
 
+- 追踪复核与自动替代方案变更执行 `node --test tests/tracking-recovery.test.js tests/hud-selection.test.js tests/tracking-safety.test.js` 及 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。浏览器中使用 `scripts/tracking-recovery-smoke.cjs` 合成泡沫栗鼠候选，验证同物种优先、期望收益回退、阶段概率、无安全路线等待、手动停止和旧导航取消；游戏键和真实原生调用数保持不变。
 - 独立窗显示管理变更运行 `node --test tests/offline-window.test.js tests/offline.test.js`，以及正常浏览器冒烟与 `--edge-fallback`。临时扩展保留真实窗口管理模块，先最小化预测窗，再关闭合成来源标签，核对恢复 normal、前置及一次消费；用户再次最小化后不得抢回。不增加 tabs 权限，不以持续 focus 冒充始终置顶。
 - 代码保持与现有原生 JavaScript 风格一致，不引入构建步骤或第三方运行时依赖。
 - 数据分析只能只读访问游戏数据，不得直接写入游戏存档或 Web Storage。用户已授权原生进章快路径：`navigation-main.js` 只允许调用 `Screens.adventure.goChapter/restartChapter`，正常游戏行为由游戏执行，禁止直接更改队伍、计数、果子或调用保存/读档接口。接口未识别时回退原 DOM 按钮；自动续吃仍只点击原按钮；选项仅写扩展自身 `chrome.storage.local`。

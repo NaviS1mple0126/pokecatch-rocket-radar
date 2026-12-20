@@ -29,6 +29,7 @@ test('野怪出现不等于捕获结算，未知战斗与奖励保持等待', ()
 function harness() {
   let current = freeze(save()), enabled = true, locked = false, resolvePrepare;
   const clicks = [], doc = { hidden: false, querySelector: () => null };
+  let refreshes = 0;
   const ctx = load({ document: doc });
   let track = { id: 25, K: 110, chId: 0, j: 10, entryK: 100, entries: [100, 101], probability: 1, safe: true,
     scope: ctx.PCG_BERRIES.scope(current), lastBase: 100, tier: 0 };
@@ -43,9 +44,10 @@ function harness() {
   ctx.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
   ctx.PCG_TRACKING.landing = (t, s, base) => t.entries.includes(base) ? { j: t.K - base, entryK: base } : null;
   const runner = ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => enabled,
-    busy: () => locked, lock: value => { locked = value; } });
+    busy: () => locked, lock: value => { locked = value; }, refresh: () => { refreshes++; } });
   return { ctx, runner, doc, clicks, track, set: s => { current = freeze(s); }, get: () => current,
     stop: () => { enabled = false; runner.cancel(); }, replace: () => { track = { ...track }; runner.cancel(); },
+    refreshes: () => refreshes,
     ready: async () => { resolvePrepare({ chId: 0 }); await new Promise(resolve => setImmediate(resolve)); } };
 }
 
@@ -55,6 +57,24 @@ test('导航期间推进到同物种另一合法落点，点击后只校准插�
   assert.deepEqual(h.clicks, [0]);
   assert.equal(h.track.restarted, true); assert.equal(h.track.j, 9);
   assert.equal(h.get().wildN, 101);
+});
+
+test('临界期导航前或提交前条件失效立即合并重算，不等下次界面定时器', async () => {
+  for (const phase of ['before', 'commit']) {
+    const h = harness();
+    if (phase === 'commit') {
+      h.ctx.PCG_MAP_ACTIONS.commit = () => ({ clicked: false, reason: '条件变化' });
+      h.runner.pulse();
+      h.ctx.PCG_TRACKING.evaluate = () => ({ state: 'paused', recoverable: true, reason: '天气变化' });
+      await h.ready();
+    } else {
+      h.ctx.PCG_TRACKING.evaluate = () => ({ state: 'paused', recoverable: true, reason: '天气变化' });
+      h.runner.pulse(); h.runner.pulse();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.refreshes(), 1, phase);
+    assert.equal(h.runner.critical, false); assert.deepEqual(h.clicks, []);
+  }
 });
 
 test('导航迟到、停止、换目标、后台、账号及外部章节变化都取消旧回调', async () => {

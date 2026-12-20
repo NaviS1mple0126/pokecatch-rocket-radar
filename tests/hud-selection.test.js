@@ -152,7 +152,7 @@ test('后台跨过整段入图窗口，前台不补点，目标结算后按新�
   assert.deepEqual(h.actions, []);
 });
 
-test('手选目标的原章节因天气失效，只改到同一序号同一物种的安全路线', async () => {
+test('手选目标的原章节失效后先换同物种路线，否则追踪可补图鉴的安全候选', async () => {
   for (const mode of ['备用', '单点', '其他精灵', '阶段概率降低', '账户变化']) {
     const h = boot(), c = h.ctx;
     h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
@@ -168,8 +168,9 @@ test('手选目标的原章节因天气失效，只改到同一序号同一物�
     h.tick();
     await new Promise(resolve => setImmediate(resolve));
     h.tick();
-    assert.deepEqual(h.actions, mode === '备用' ? [1] : [], mode);
-    assert.deepEqual(h.selected(), ['1']);
+    assert.deepEqual(h.actions, ['备用', '其他精灵', '阶段概率降低'].includes(mode) ? [1] : [], mode);
+    assert.deepEqual(h.selected(), [mode === '其他精灵' ? '25' : '1']);
+    if (mode === '其他精灵') assert.match(h.elements.get('pc-track').innerHTML, /补图鉴收益自动改追/);
   }
 });
 
@@ -195,4 +196,87 @@ test('连续草丛覆盖原窗口后走同物种后续窗口，战斗中不重�
   h.pulse(); await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.actions, [1]);
   assert.deepEqual(h.selected(), ['10']);
+});
+
+function replaceCandidates(h, specs) {
+  h.ctx.PCG_ROUTING.build = () => specs.map(({ id, chId, probability = 1, entries = [196, 197] }) => {
+    const routes = entries.map(entryK => ({ id, chId, probability, j: 200 - entryK, entryK }));
+    return { ...routes[0], name: h.ctx.PC_DATA[id].n, rate: h.ctx.PC_DATA[id].r, routes };
+  });
+  h.ctx.PCG_ENCOUNTERS.create = () => ({ cacheKey: () => 'changed', nodes: () => Array(8).fill({}),
+    predict: (node, ch) => ({ candidates: specs.filter(s => s.chId === ch).map(s => ({ id: s.id, probability: s.probability ?? 1 })) }) });
+}
+
+test('临近暂存目标消失时不等到错过K，自动改追补图鉴收益最高的安全候选', async () => {
+  const h = boot();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  replaceCandidates(h, [{ id: 25, chId: 1 }, { id: 10, chId: 2 }]);
+  const before = h.snapshot(); h.setSave({ ...before, wildN: 196 });
+  h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, [2]);
+  assert.match(h.elements.get('pc-track').innerHTML, /妙蛙种子暂无可执行路线.*改追绿毛虫/);
+});
+
+test('同一精灵有安全路线时优先保留，列表按实际选中路线显示阶段概率和地图', async () => {
+  const h = boot();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  replaceCandidates(h, [{ id: 1, chId: 1, probability: 0.3 }, { id: 10, chId: 2 }]);
+  h.setSave({ ...h.snapshot(), wildN: 196, adv: { ...h.snapshot().adv, battle: { wk: 195 } } });
+  h.tick(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
+  assert.match(h.elements.get('pc-list').innerHTML, /候选 30.0%/);
+  assert.match(h.elements.get('pc-track').innerHTML, /重新规划妙蛙种子.*可用路线/);
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } });
+  h.pulse(); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.actions, [1]);
+});
+
+test('自动追踪关闭、离线准备、外部换章、回退或换号时不自动换目标', async () => {
+  for (const mode of ['off', 'offline', 'chapter', 'rollback', 'account']) {
+    const h = boot();
+    h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+    if (mode === 'off') h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+    if (mode === 'offline') {
+      h.ctx.PCG_OFFLINE_LAUNCHER.open = () => true;
+      h.elements.get('pc-offline-open').onclick();
+    }
+    // 先在临近范围形成来源计划，再改变外部条件，避免把初始地点当作外部换章。
+    if (mode === 'chapter') {
+      h.ctx.PCG_MAP_ACTIONS.prepare = () => new Promise(() => {});
+      h.setSave({ ...h.snapshot(), wildN: 195 }); h.tick();
+    }
+    replaceCandidates(h, [{ id: 10, chId: 2 }]);
+    h.setSave({ ...h.snapshot(), wildN: mode === 'rollback' ? 99 : 196,
+      adv: { ...h.snapshot().adv, chapter: mode === 'chapter' ? 2 : h.snapshot().adv.chapter },
+      trainer: mode === 'account' ? { id: 99, since: 1 } : h.snapshot().trainer });
+    h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
+    assert.deepEqual(h.selected(), ['1'], mode); assert.deepEqual(h.actions, [], mode);
+  }
+});
+
+test('目标切换取消旧地图准备，旧Promise迟到不点击，新目标只提交一次', async () => {
+  const h = boot(), preparing = [];
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  h.ctx.PCG_MAP_ACTIONS.prepare = ch => new Promise(resolve => preparing.push({ ch, resolve }));
+  h.setSave({ ...h.snapshot(), wildN: 195 }); h.tick();
+  assert.equal(preparing[0].ch, 0);
+  replaceCandidates(h, [{ id: 10, chId: 2 }]);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  assert.deepEqual(h.selected(), ['10']); assert.equal(preparing[1].ch, 2);
+  preparing[0].resolve({ chId: 0 }); await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.actions, []);
+  preparing[1].resolve({ chId: 2 }); await new Promise(resolve => setImmediate(resolve));
+  h.tick(); assert.deepEqual(h.actions, [2]);
+});
+
+test('没有可执行候选时保留目标等待，后续出现安全候选才切换', async () => {
+  const h = boot();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  replaceCandidates(h, [{ id: 25, chId: 1, entries: [196] }]);
+  h.setSave({ ...h.snapshot(), wildN: 195 }); h.tick();
+  assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
+  replaceCandidates(h, [{ id: 10, chId: 2 }]);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, [2]);
 });

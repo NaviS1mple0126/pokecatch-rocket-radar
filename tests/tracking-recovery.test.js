@@ -1,0 +1,113 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+function fixture() {
+  const ctx = load(), snapshot = freeze(save({ wildN: 196, adv: { chapter: 0, unlocked: 10, node: 5, runs: 2 } }));
+  const track = { id: 572, name: '泡沫栗鼠', K: 200, chId: 0, j: 3, entryK: 197,
+    entries: [197, 198], entryPool: [197, 198], probability: 1, safe: true, deferred: true,
+    scope: ctx.PCG_BERRIES.scope(snapshot), lastBase: 190, tier: 0,
+    origin: { chapter: 0, node: 4, runs: 2, base: 190 } };
+  const pools = new Map(), odds = ctx.PCG_ACTUAL_ODDS.create(snapshot);
+  function row(id, chId, { probability = 1, gain = 1, capture = 0.6, entries = [196, 197] } = {}) {
+    const routes = entries.map(entryK => ({ id, chId, entryK, j: 200 - entryK, probability }));
+    pools.set(chId, { id, probability });
+    return { ...routes[0], name: ctx.PC_DATA[id]?.n || '#' + id, routes,
+      shinyGain: gain, captureChance: capture, shinyPriority: gain * capture * probability };
+  }
+  const engine = { cacheKey: () => 'fresh', nodes: () => Array.from({ length: 10 }, (_, j) => ({ j })),
+    predict: (node, ch) => ({ candidates: pools.has(ch) ? [pools.get(ch)] : [] }) };
+  const args = { track, checked: { state: 'deferred' }, rows: [], save: snapshot, base: 196, K: 200, tier: 0, engine, odds, lead: 5 };
+  return { ctx, args, pools, row, choose: () => ctx.PCG_TRACKING_RECOVERY.choose(args) };
+}
+
+test('泡沫栗鼠临近复核优先换到同物种有效地图，允许如实显示更低阶段概率', () => {
+  const h = fixture();
+  h.args.rows = [h.row(10, 2, { gain: 3 }), h.row(572, 1, { probability: 0.3 })];
+  const before = JSON.stringify(h.args);
+  freeze(h.args.track); freeze(h.args.rows);
+  const result = h.choose();
+  assert.equal(result.kind, 'route'); assert.equal(result.track.id, 572); assert.equal(result.track.chId, 1);
+  assert.equal(result.track.probability, 0.3); assert.equal(result.track.deferred, false);
+  assert.equal(result.track.lastBase, 196); assert.notEqual(result.track.origin, h.args.track.origin);
+  assert.equal(JSON.stringify(h.args), before);
+});
+
+test('无同物种安全路线时选择实际补图鉴期望收益最高的可执行候选', () => {
+  const h = fixture();
+  h.args.rows = [h.row(572, 1, { entries: [196] }), h.row(10, 2, { gain: 3, capture: 0.2 }),
+    h.row(25, 3, { gain: 2, capture: 0.5 }), h.row(1, 4, { gain: 3, capture: 0.6, entries: [197] }),
+    h.row(13, 5, { gain: 0, capture: 1 })];
+  const result = h.choose();
+  assert.equal(result.kind, 'target'); assert.equal(result.track.id, 25); assert.equal(result.track.shinyPriority, 1);
+  assert.deepEqual(Array.from(result.track.entries), [196, 197]);
+});
+
+test('阶段概率按最终安全路线重算收益，不用物种行的旧最高概率排序', () => {
+  const h = fixture(), row = h.row(10, 1, { gain: 3, probability: 0.2 });
+  row.probability = 1; row.shinyPriority = 100;
+  h.args.rows = [row, h.row(25, 2, { gain: 1, probability: 1 })];
+  assert.equal(h.choose().track.id, 25);
+});
+
+test('远期目标暂时不可遇见仍保留，临近原准备窗口才允许换目标', () => {
+  const h = fixture(); h.args.rows = [h.row(25, 2)]; h.args.base = 100;
+  h.args.track.lastBase = 100; h.args.track.origin = undefined;
+  assert.equal(h.choose(), null);
+  h.args.base = 192; assert.equal(h.choose().track.id, 25);
+});
+
+test('没有补图鉴收益或只有单点、空洞、过期窗口时保留旧目标', () => {
+  for (const options of [{ gain: 0 }, { entries: [196] }, { entries: [196, 198] }, { entries: [194, 195] }, { entries: [198, 199] }]) {
+    const h = fixture(); h.args.rows = [h.row(25, 1, options)];
+    assert.equal(h.choose(), null, JSON.stringify(options));
+  }
+});
+
+test('新候选重新核对物种、任务遮蔽、节点、阶段概率、解锁与闪率资格', () => {
+  for (const mode of ['species', 'veiled', 'node', 'probability', 'locked', 'odds', 'K', 'identity']) {
+    const h = fixture(); h.args.rows = [h.row(25, 1)];
+    if (mode === 'species') h.pools.set(1, { id: 99, probability: 1 });
+    if (mode === 'veiled') h.pools.set(1, { id: 25, probability: 1, veiled: true });
+    if (mode === 'node') h.args.engine.nodes = () => [];
+    if (mode === 'probability') h.pools.set(1, { id: 25, probability: 0.3 });
+    if (mode === 'locked') h.args.rows = [h.row(25, 11)];
+    if (mode === 'odds') h.args.odds = { eligible: () => false };
+    if (mode === 'K') h.args.K = 201;
+    if (mode === 'identity') h.args.rows[0].routes.forEach(r => { r.id = 1; });
+    assert.equal(h.choose(), null, mode);
+  }
+});
+
+test('账号变化、回退、外部换章、已进图与结算不会被替代方案掩盖', () => {
+  for (const mode of ['scope', 'rollback', 'chapter', 'node', 'failure', 'restarted', 'settling', 'completed', 'hard-pause', 'passed', 'risk']) {
+    const h = fixture(); h.args.rows = [h.row(25, 1)];
+    if (mode === 'scope') h.args.track.scope = 'other';
+    if (mode === 'rollback') h.args.track.lastBase = 197;
+    if (mode === 'chapter') h.args.track.origin.chapter = 3;
+    if (mode === 'node') h.args.track.origin.node = 6;
+    if (mode === 'failure') h.args.track.failure = '落点未通过';
+    if (mode === 'restarted') h.args.track.restarted = true;
+    if (mode === 'settling' || mode === 'completed') h.args.checked.state = mode;
+    if (mode === 'hard-pause') h.args.checked = { state: 'paused', recoverable: false };
+    if (mode === 'passed') h.args.base = 201;
+    if (mode === 'risk') h.args.track.safe = false;
+    assert.equal(h.choose(), null, mode);
+  }
+});
+
+test('原窗口错过或条件暂停均可恢复，同章正常循环不误判回退', () => {
+  for (const checked of [{ state: 'missed' }, { state: 'paused', recoverable: true }]) {
+    const h = fixture(); h.args.rows = [h.row(25, 1)]; h.args.checked = checked;
+    h.args.track.origin.node = 12; h.args.track.origin.runs = 1;
+    assert.equal(h.choose().track.id, 25);
+  }
+});
+
+test('状态标记只允许环境/路线/实际加成失败恢复，硬停止在暂存前校验来源', () => {
+  const h = fixture(), track = { ...h.args.track, deferred: false, contextKey: 'old' };
+  const evaluate = (t = track, odds = h.args.odds) => h.ctx.PCG_TRACKING.evaluate(t, h.args.save, 196, h.args.engine, odds);
+  assert.equal(evaluate().recoverable, true);
+  assert.equal(evaluate(track, { eligible: () => false }).recoverable, true);
+  assert.equal(evaluate({ ...track, deferred: true, origin: { ...track.origin, chapter: 2 } }).recoverable, false);
+  assert.equal(evaluate({ ...track, failure: '落点未通过' }).recoverable, false);
+});

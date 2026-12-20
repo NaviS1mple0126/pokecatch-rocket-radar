@@ -1,0 +1,42 @@
+// 只从本次新鲜候选生成替代计划，不修改真实进度或绕过进图复核。
+(function (root) {
+  'use strict';
+  function choose({ track, checked, rows, save, base, K, tier, engine, odds, lead = 5 }) {
+    if (!track?.safe || track.failure || track.restarted || !Number.isInteger(K) ||
+      track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
+    const origin = track.origin, adv = save.adv || {};
+    if (origin && (adv.chapter !== origin.chapter || base < origin.base ||
+      (adv.node ?? 0) < origin.node && !(Number.isInteger(origin.runs) && adv.runs === origin.runs + 1))) return null;
+    const near = base + lead >= Math.min(...(track.entryPool || track.entries || [track.entryK]));
+    if (checked.state === 'deferred' ? !near
+      : checked.state !== 'missed' && !(checked.state === 'paused' && checked.recoverable)) return null;
+    const nodes = new Map(), contextKey = engine.cacheKey();
+    function planFor(row) {
+      const routes = (row.routes || [row]).filter(route => {
+        if (route.id !== row.id || route.entryK < base || route.j < 2 || route.entryK + route.j !== K ||
+          route.chId > (adv.unlocked ?? adv.chapter ?? 0) || !odds.eligible(route.chId, tier)) return false;
+        if (!nodes.has(route.chId)) nodes.set(route.chId, engine.nodes(route.chId));
+        const node = nodes.get(route.chId)[route.j];
+        if (!node) return false;
+        const prediction = engine.predict(node, route.chId, K);
+        const candidates = prediction?.candidates || (prediction ? [{ id: prediction.id, probability: 1 }] : []);
+        return candidates.some(c => c.id === row.id && !c.veiled && c.probability > 0 && c.probability >= route.probability);
+      });
+      const route = root.PCG_ROUTING.selectRoute({ ...row, routes }, base, true);
+      if (!route) return null;
+      return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
+        scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
+        deferred: route.entryK - base > lead,
+        shinyPriority: row.shinyGain * row.captureChance * route.probability };
+    }
+    // 同物种优先，即使新鲜候选的随机进化阶段概率比旧计划低，也按真实值展示。
+    const same = rows.find(row => row.id === track.id);
+    const kept = same && planFor(same);
+    if (kept) return { track: kept, kind: 'route', previousName: track.name };
+    const plans = rows.filter(row => row.id !== track.id && row.shinyGain > 0).map(planFor).filter(Boolean);
+    plans.sort((a, b) => b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
+      b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
+    return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
+  }
+  root.PCG_TRACKING_RECOVERY = { choose };
+})(typeof window !== 'undefined' ? window : globalThis);
