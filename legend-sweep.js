@@ -79,46 +79,65 @@
   let sweepList = [];
   let sweepIndex = 0;
 
-  async function sweep(onProgress) {
+  async function sweep(onProgress, winRate = 0) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;
     try {
-      let done = 0;
+      let done = 0, skipped = 0;
       for (let i = 0; i < sweepList.length; i++) {
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
-        onProgress?.({ index: i, total: sweepList.length, label, status: '进图中' });
-        // 进图
+        // 1. 先模拟配队胜率（Worker 引擎）
+        onProgress?.({ index: i, total: sweepList.length, label, status: '模拟胜率中' });
+        const raw0 = root.localStorage.getItem('gachamon-save-v1');
+        if (!raw0) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档' }); skipped++; continue; }
+        let wr = 0;
+        try {
+          const [lane] = await root.PCG_RAID_POOL.pool(raw0, true);
+          const sim = await lane.task('sweepSim', { zone: item.id, tier: 0, runs: 20 }, raw0);
+          root.PCG_RAID_POOL.disposePool();
+          wr = Math.round((sim.winRate || 0) * 100);
+        } catch (e) {
+          root.PCG_RAID_POOL && root.PCG_RAID_POOL.disposePool();
+          onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
+          skipped++;
+          continue;
+        }
+        if (wr < winRate) {
+          onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
+          skipped++;
+          continue;
+        }
+        // 2. 胜率够，进图
+        onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，进图中' });
         const r = await enterZone(item.id);
         if (!r.ok) {
           onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + r.reason });
+          skipped++;
           continue;
         }
-        // 进图成功，等自动版 v2 离线抓取（检测到捕获战后自动处理）
+        // 3. 进图成功，等自动版 v2 离线抓取
         onProgress?.({ index: i, total: sweepList.length, label, status: '已进图，等待离线抓取' });
-        // 等待图鉴更新（抓到）或超时
         const start = Date.now();
         const beforeDex = JSON.stringify(readSave()?.dex || {});
         while (Date.now() - start < 10 * 60000) {
           await sleep(3000);
           const s = readSave();
           const nowDex = JSON.stringify(s?.dex || {});
-          // 图鉴变化 = 抓到了
           if (nowDex !== beforeDex) {
             onProgress?.({ index: i, total: sweepList.length, label, status: '已捕获' });
             done++;
             break;
           }
-          // 已不在捕获战 = 可能抓完或失败，进入下一只
           if (s && !(s.adv && s.adv.zone)) {
             onProgress?.({ index: i, total: sweepList.length, label, status: '已离开区域' });
             break;
           }
         }
       }
-      return { ok: true, done, total: sweepList.length };
+      return { ok: true, done, skipped, total: sweepList.length };
     } finally {
       sweeping = false;
       sweepIndex = 0;

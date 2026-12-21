@@ -206,7 +206,8 @@
   const offlineAutoCfg = () => {
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
     const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 50)));
-    return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit };
+    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 0));
+    return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate };
   };
   const saveOfflineAutoCfg = async () => {
     const c = offlineAutoCfg();
@@ -250,18 +251,20 @@
     $('pc-offline-auto-v2').checked = true;
     await saveOfflineAutoCfg();
     api.setSweepList(catchableItems);
+    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 0));
     $('pc-offline-sweep').disabled = true;
     try {
       const r = await api.sweep(prog => {
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
-      });
-      $('pc-offline-message').textContent = r.ok ? ('扫荡结束，捕获 ' + r.done + '/' + r.total) : ('扫荡失败：' + r.reason);
+      }, winRate);
+      $('pc-offline-message').textContent = r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason);
     } finally {
       $('pc-offline-sweep').disabled = false;
     }
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
+  $('pc-offline-winrate').onchange = () => { saveOfflineAutoCfg(); };
   (async () => {
     try {
       const m = (await chrome.storage.local.get('pcg.offlineMode.v1'))['pcg.offlineMode.v1'];
@@ -273,6 +276,7 @@
         $('pc-offline-auto-v2').checked = !!cfg.on;
         if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
         if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
+        if (Number.isFinite(cfg.winRate)) $('pc-offline-winrate').value = cfg.winRate;
       }
     } catch {}
   })();

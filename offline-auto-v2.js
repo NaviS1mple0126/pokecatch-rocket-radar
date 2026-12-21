@@ -166,7 +166,7 @@
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
     v.setSub(j.name);
     v.setError(null);
-    v.showStop(true, async () => { cancel(); await clearJob(); setHold(false); v.close(); });
+    v.showStop(true, async () => { cancel(); stopped = true; await clearJob(); setHold(false); v.close(); });
     try {
       const run = async lock => {
         if (!lock) throw Error('其他页面正在抓取');
@@ -277,6 +277,7 @@
     await loadCfg();
     await loadJob();
     if (!cfg.on) { if (job) await clearJob(); if (view) view.close(); setHold(false); return; }
+    if (stopped) { if (view) view.close(); return; }
     if (busy) return;
     const s = parse(read());
     if (!s || !s.trainer) return;
@@ -307,7 +308,7 @@
   root.PCG_OFFLINE_AUTO_V2_API = {
     tick,
     get cfg() { return cfg; },
-    async setOn(value) { cfg.on = !!value; try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {} }
+    async setOn(value) { const was = cfg.on; cfg.on = !!value; if (cfg.on && !was) stopped = false; try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {} }
   };
   root.setInterval(tick, 1000);
 })(typeof window !== 'undefined' ? window : globalThis);

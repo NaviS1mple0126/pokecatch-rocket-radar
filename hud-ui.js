@@ -193,6 +193,7 @@
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
+                <label>胜率阈值 <input type="number" id="pc-offline-winrate" min="0" max="100" step="1" value="0"> %</label>
               </div>
             </div>
             <div class="pc-offline-catchable">

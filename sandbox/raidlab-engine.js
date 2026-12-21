@@ -85,6 +85,7 @@ function dispatch({name,args,source,save}){
     case 'rcEliteList':return rcEliteList()
     case 'catchableList':return catchableList()
     case 'legendZonesInfo':return legendZonesInfo()
+    case 'sweepSim':return sweepSim(args)
     case 'counterTeam':return candidates(args)
     case 'zone':return simulate(args,runtime,currentSave)
     default:throw Error('未知模拟任务')
@@ -103,6 +104,17 @@ self.onmessage=async ({data})=>{
   }
 }
 
+function sweepSim(args){
+  // 一键扫荡的配队模拟：先选队，再模拟胜率。普通神兽捕获战 tier=0。
+  try{
+    const zone=Number(args.zone)
+    const tier=Number(args.tier||0)
+    const cand=candidates({zone,tier,mode:'box',size:6,level:Number(args.level)||100})
+    if(!cand||!Array.isArray(cand.team)||!cand.team.length)return {winRate:0,team:[],reason:'没有可用队伍'}
+    const sim=simulate({id:zone,team:cand.team.slice(0,6),tier,mega:false,runs:Number(args.runs||20),mode:'box',summary:true,preflight:true,capture:true})
+    return {winRate:sim.winRate,team:cand.team.slice(0,6),attempts:sim.attempts,reason:''}
+  }catch(e){return {winRate:0,team:[],reason:String(e&&e.message||e)}}
+}
 function legendZonesInfo(){
   // 返回神兽区域列表的浅拷贝字段，供进图导航使用
   const LZ=T.LegendZones
