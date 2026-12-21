@@ -133,14 +133,14 @@
           // 配队 + 进图：把 WASM 推荐队伍映射到存档真实 uid，写进游戏编队窗
           onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，配队进图中' });
           console.log('[sweep] 开始配队进图');
-          if (wasmTeam && wasmTeam.length && root.PCG_LEGEND_TEAM_API) {
+          if (item.chroma && wasmTeam && wasmTeam.length && root.PCG_LEGEND_TEAM_API) {
             const teamNames = wasmTeam.map(t => {
               const src = t.boxIndex != null && Number.isInteger(t.boxIndex) ? mons[t.boxIndex] : null;
               return { uid: src?.uid, name: t.name || (root.PC_DATA?.[t.id]?.n || ('#' + t.id)), id: t.id };
             }).filter(t => t.uid);
             const wantUids = teamNames.map(t => t.uid);
             if (wantUids.length) {
-              const rr = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, teamNames, wantUids);
+              const rr = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, teamNames, wantUids, { chroma: !!item.chroma });
               if (!rr.ok) {
                 onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason });
                 skipped++; continue;

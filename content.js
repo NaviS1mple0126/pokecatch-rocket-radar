@@ -256,7 +256,7 @@
           return {
             id: f.zoneId, foe: foeId,
             normal: st ? !!st.normal : !d,
-            chroma: st ? !!st.chroma : (!!d && !!f.hasChroma && !d.shiny),
+            chroma: st ? !!st.chroma : false,
             chromaStage: st ? st.chromaStage : null,
             name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
           };

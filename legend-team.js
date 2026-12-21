@@ -113,12 +113,13 @@
     return row;
   }
 
-  async function openEditor(zoneId) {
+  async function openEditor(zoneId, opts) {
     const row = await ensureZoneRow(zoneId);
     if (!row) return false;
     const view = root.document.querySelector('#map-root [data-lz-view="zone"]');
     if (view && !view.classList.contains('on') && visible(view)) { await click(view); await sleep(300); }
-    const btnSel = 'button.lz-mons[data-lz-team="' + zoneId + '"]:not([data-lz-tier])';
+    const tierSel = opts?.chroma ? '[data-lz-chroma="1"]' : ':not([data-lz-tier])';
+    const btnSel = 'button.lz-mons[data-lz-team="' + zoneId + '"]' + tierSel;
     let opener = await waitFor(() => { const b = root.document.querySelector(btnSel); return visible(b) ? b : null; }, 3000);
     if (!opener) {
       await click(row, { slow: true, point: 'left' }); await sleep(400);
@@ -210,8 +211,8 @@
   }
 
   // 配队并出发：teamNames=[{uid,name,id}]，wantUids=[uid]，zoneId 神兽区域 id
-  async function applyAndEnter(zoneId, teamNames, wantUids) {
-    if (!(await openEditor(zoneId))) return { ok: false, reason: '打不开编队窗' };
+  async function applyAndEnter(zoneId, teamNames, wantUids, opts) {
+    if (!(await openEditor(zoneId, opts))) return { ok: false, reason: '打不开编队窗' };
     const placed = await placeTeam(teamNames, wantUids);
     if (!placed.ok) {
       await closePicker();

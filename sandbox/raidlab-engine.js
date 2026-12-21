@@ -145,7 +145,7 @@ function catchableList(){
     let chromaStage=0;try{chromaStage=LZ.chromaStage?LZ.chromaStage(id):0}catch(e){}
     // 异色可抓：推进到异色捕获阶段（chromaStage===2），1 是闪光挑战前置、3 是已捕获
     const chroma=chromaStage===2
-    if(normal||chroma)list.push({id,foe,normal:!!normal,chroma:!!chroma,state,chromaStage})
+    list.push({id,foe,normal:!!normal,chroma:!!chroma,state,chromaStage})
   }
   return list
 }
