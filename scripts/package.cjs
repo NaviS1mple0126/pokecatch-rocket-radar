@@ -23,17 +23,16 @@ function files() {
     'offline-state.js', 'offline-ui.js', 'offline-window.js', 'offline-window-background.js', 'offline.css',
     'offline.html', 'prevoLevel.js', 'road-shiny.js',
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
-    'sandbox/offline.html', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
+    'sandbox/offline.html',
+    'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js',
+    'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js',
+    'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',
+    'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js', 'trade-data.js',
     'trade-ui.js', 'trade-page.js', 'trade-page.css', 'trade.css', 'trades.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
-    'update.cmd', 'updater/core.cjs', 'updater/update.cjs',
-    'elite-engine/wasm/pokecatch_engine.wasm', 'elite-engine/wasm/pokecatch_engine.js',
-    'elite-engine/js/custom_box.js', 'elite-engine/js/custom_engine.js', 'elite-engine/js/modes.js',
-    'elite-engine/js/time_env.js', 'elite-engine/js/utils.js', 'elite-engine/js/worker.js', 'elite-engine/js/worker_pool.js',
-    'elite-engine/data/game_data.json', 'elite-engine/data/reachability_battles.json'
-  ];
+    'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
 }
 function pack(root = path.resolve(__dirname, '..'), output = path.join(root, 'dist')) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));

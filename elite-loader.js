@@ -5,21 +5,18 @@
   if (root.__PCG_WASM_ENGINE__) return;
   root.__PCG_WASM_ENGINE__ = true;
 
-  const site = new URL(chrome.runtime.getURL('elite-engine/'));
+  const site = new URL(chrome.runtime.getURL('sandbox/'));
   let assets = null;
   let loading = false;
 
   async function load() {
-    const module = file => import(new URL('js/' + file, site).href);
-    async function json(file) {
-      const res = await fetch(new URL('data/' + file, site));
-      if (!res.ok) throw Error('引擎数据加载失败 ' + res.status);
-      return res.json();
-    }
-    const [utils, modes, box, engine, worker, raw, reach] = await Promise.all([
-      module('utils.js'), module('modes.js'), module('custom_box.js'), module('custom_engine.js'), module('worker_pool.js'),
-      json('game_data.json'), json('reachability_battles.json')
+    const module = file => import(new URL(file, site).href);
+    const [utils, modes, box, engine, worker, rawMod, reachMod] = await Promise.all([
+      module('elite-utils.js'), module('elite-modes.js'), module('elite-custom-box.js'), module('elite-custom-engine.js'), module('elite-worker-pool.js'),
+      module('elite-data.js'), module('elite-reach.js')
     ]);
+    const raw = rawMod.default;
+    const reach = reachMod.default;
     const gameData = utils.indexGameData(raw);
     const legendFights = (reach.legend_fights || []).filter(f => f.elite_template || (f.zone_id >= 64901 && f.zone_id <= 64904));
     const workerPool = new worker.EngineWorkerPool(1, { gameDataBytes: worker.buildSlimEngineDataBytes(raw) });
