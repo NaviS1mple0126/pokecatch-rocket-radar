@@ -217,6 +217,40 @@ test('远期追踪只暂存目标，进入准备窗口后才启动地图导航',
   await h.ready();
 });
 
+test('已绑定路线但尚未导航时持续记录来源末尾，正常自然跨章不误停', () => {
+  const h = harness();
+  Object.assign(h.track, { K: 180, entryK: 170, entries: [170, 171], deferred: false });
+  h.set({ ...h.get(), adv: { chapter: 0, unlocked: 3, node: 1, runs: 0,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], loops: [0, 1] } });
+  h.track.origin = h.ctx.PCG_TRACKING_CONTROLLER.anchor(h.get());
+  h.runner.pulse();
+  h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, node: 2 } }); h.runner.pulse();
+  assert.equal(h.track.origin.node, 2);
+  assert.equal(h.track.lastBase, 101);
+  h.set({ ...h.get(), adv: { ...h.get().adv, chapter: 1, node: 0, runs: 1 } }); h.runner.pulse();
+  assert.equal(h.track.failure, undefined);
+  assert.equal(h.track.origin.chapter, 1);
+  assert.deepEqual(h.clicks, []);
+});
+
+test('交接暂无候选和窄窗口等待仍观察来源，正常跨章后等待，不执行旧入口', () => {
+  for (const flags of [{ handoffPending: true }, { safe: false, riskPaused: true }]) {
+    const h = harness(); Object.assign(h.track, flags);
+    h.set({ ...h.get(), adv: { chapter: 0, unlocked: 3, node: 1, runs: 0,
+      nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], loops: [0, 1] } });
+    h.track.origin = h.ctx.PCG_TRACKING_CONTROLLER.anchor(h.get());
+    h.runner.pulse();
+    h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, node: 2 } }); h.runner.pulse();
+    h.set({ ...h.get(), adv: { ...h.get().adv, chapter: 1, node: 0, runs: 1 } }); h.runner.pulse();
+    assert.equal(h.track.failure, undefined);
+    assert.equal(h.track.origin.chapter, 1);
+    assert.equal(h.runner.critical, false);
+    assert.deepEqual(h.clicks, []);
+    h.set({ ...h.get(), wildN: 99 }); h.runner.pulse();
+    assert.match(h.track.failure, /回退/);
+  }
+});
+
 test('同章跑完一圈时节点可归零，场次没增加或真实回退仍停止', async () => {
   for (const [runs, wildN, ok] of [[6, 101, true], [5, 101, false], [6, 99, false]]) {
     const h = harness();

@@ -164,6 +164,7 @@
 #pc-hud .pc-launcher-dot { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border: 2px solid #19191f; border-radius: 50%; background: #9d9196; pointer-events: none; }
 #pc-hud .pc-launcher-dot[data-state="pending"], #pc-hud .pc-launcher-dot[data-state="ready"], #pc-hud .pc-launcher-dot[data-state="waiting"] { background: #68c28e; }
 #pc-hud .pc-launcher-dot[data-state="paused"], #pc-hud .pc-launcher-dot[data-state="missed"] { background: #e2b16c; }
+#pc-hud .pc-launcher-dot[data-state="holding"] { background: #e2b16c; }
 #pc-hud .pc-version { padding: 2px 6px; border: 1px solid #484047; border-radius: 5px; color: #cfc6ca; font-size: 12.5px; }
 #pc-hud .pc-body > [role="tabpanel"] { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 #pc-hud .pc-shiny-odds { color: #ade0cb; font-size: 12.5px; font-weight: 600; white-space: nowrap; }

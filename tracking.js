@@ -15,6 +15,7 @@
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }
       : { state: 'completed', reason: '本轮已结束，按最新图鉴与实际加成选择下一轮' };
+    if (track.riskPaused) return paused('当前路线只有单点或余量不足，等待安全路线后自动重新规划', true);
     if (!track.restarted && !track.manual && track.captureOutcome &&
       root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
       return paused('当前实际加成下本 K 会脱球，重新选择可捕获路线', true);
@@ -25,7 +26,7 @@
     if (track.restarted && save.adv?.chapter !== track.chId) return paused('已离开目标章节，本次自动进图已停止');
     const entries = track.entryPool || track.entries || [track.entryK];
     if (!track.restarted && base > Math.max(...entries)) return { state: 'missed' };
-    if (track.chId > (save.adv?.unlocked ?? save.adv?.chapter ?? 0)) return paused('目标章节尚未解锁');
+    if (track.chId > (save.adv?.unlocked ?? save.adv?.chapter ?? 0)) return paused('目标章节尚未解锁，等待可执行路线', true);
     if (!odds.eligible(track.chId, track.tier)) return paused('当前闪率加成不足，等待果子生效或重新选择目标', true);
     const key = engine.cacheKey();
     let probability = track.probability;

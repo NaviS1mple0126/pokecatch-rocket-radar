@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const names = ['普通', '较稀有', '稀有'];
+  const names = ['普通', '少见', '稀有'];
   const pct = n => (n * 100).toFixed(1).replace(/\.0$/, '') + '%';
   const money = n => Math.ceil(Number(n) || 0).toLocaleString('en-US');
   const minutes = n => n >= 60 ? Math.floor(n / 60) + '小时' + (Math.round(n % 60) ? Math.round(n % 60) + '分' : '') : Math.max(1, Math.round(n)) + '分钟';

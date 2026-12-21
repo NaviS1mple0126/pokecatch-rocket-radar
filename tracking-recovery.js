@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   function choose({ track, checked, rows, save, base, K, tier, engine, odds, lead = 5 }) {
-    if (!track?.safe || track.failure || track.restarted || !Number.isInteger(K) ||
+    if (!track || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
       track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
     const origin = track.origin, adv = save.adv || {};
     if (origin && !root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return null;
@@ -27,6 +27,7 @@
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
         manual: row.id === track.id && !!track.manual,
+        riskPaused: false,
         handoffPending: false,
         paddingHandedOff: !!track.paddingHandedOff,
         deferred: route.entryK - base > lead,

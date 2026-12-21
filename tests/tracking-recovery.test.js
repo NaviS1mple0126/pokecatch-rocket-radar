@@ -124,3 +124,18 @@ test('垫步交接在提前退出范围重规划，硬暂停和外部来源异�
     h.args.checked = { state }; h.args.track.origin.chapter = 2; assert.equal(h.choose(), null);
   }
 });
+
+test('仅窄窗口的风险等待可转安全路线，真实失败不得借风险标记自动清除', () => {
+  const h = fixture();
+  Object.assign(h.args.track, { safe: false, riskPaused: true, deferred: false });
+  h.args.checked = { state: 'paused', recoverable: true };
+  h.args.rows = [h.row(572, 1, { probability: 0.3 })];
+  const recovered = h.choose();
+  assert.equal(recovered.track.safe, true);
+  assert.equal(recovered.track.riskPaused, false);
+  assert.equal(recovered.track.id, 572);
+  for (const failure of ['进度回退', '落点未通过']) {
+    h.args.track.failure = failure;
+    assert.equal(h.choose(), null);
+  }
+});

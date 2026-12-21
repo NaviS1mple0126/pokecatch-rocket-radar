@@ -147,7 +147,7 @@
             </div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
-          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>单次结论按账号、目标 K、该物种和当前实际生效加成核对标准投球，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段仍以候选概率显示，未来果子失效会重新核对。地区图鉴 ×2 仅影响闪率。自动垫步默认关闭，策略默认收益优先保持当前图；速度优先正常测量最多三图，指定地图可保留道具房，进章均等战斗与奖励结算。临近目标提前退出；实测速度、净收入和到达时间仅供参考。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
+          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。换号、真实回退、外部换图或节点重置、进图结果不明需重新选择目标。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
         </div>
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
@@ -155,7 +155,7 @@
           <div class="pc-berry-list" id="pc-berry-list"></div>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
         </section>
-        <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">较稀有</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
+        <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">少见</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>独立窗口 · 本地隔离副本</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <p class="pc-offline-note">先正常联网准备队伍和路线，打开预测窗并等待规则准备完成，再手动关闭游戏标签，保留预测窗。</p>
@@ -166,11 +166,12 @@
         </section>
       </div>
     </section>`;
-  function status({ base, gap, targetK, phase, tier, actual }) {
+  function status({ base, gap, targetK, phase, tier, actual, nearestGap = gap }) {
     const phaseLabel = { morning: '早晨', day: '白天', night: '夜晚' }[phase] || '';
     const bonus = actual ? `<span>${escape(actual.regionLabel)} · 当前闪率 1/${number(actual.denominator)}</span><span>${escape(actual.shinyLabel)} · 地区图鉴 ×${actual.dexMult}</span><span>捕获：${escape(actual.captureLabel)}</span>` : '';
-    return `<div class="pc-summary-top"><div class="pc-next"><span>下次闪光</span><strong>+${number(gap)}</strong><span>场</span></div><span class="pc-phase"><i></i>${phaseLabel}</span></div>
-      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span>目标 k <b>${number(targetK)}</b></span></div>
+    const nearest = Number.isFinite(nearestGap) ? `<strong>+${number(nearestGap)}</strong><span>场</span>` : '<span>暂无可核对闪点</span>';
+    return `<div class="pc-summary-top"><div class="pc-next" title="普通野怪K全地图共用；此处按当前地区图鉴和实际树果加成显示最近普通野外闪点，与候选目标分别计算"><span>最近闪点（当前加成）</span>${nearest}</div><span class="pc-phase"><i></i>${phaseLabel}</span></div>
+      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span title="下方候选列表对应的目标，可能跳过途中其他闪光">候选目标 k <b>${number(targetK)}</b>（+${number(gap)} 场）</span></div>
       <div class="pc-tier" aria-label="当前实际加成">${bonus}</div>`;
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
@@ -187,7 +188,7 @@
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
       : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
-    const time = pinned ? ({ paused: '追踪已暂停', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
+    const time = pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
       <span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>本次预计</span></span>
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
@@ -197,7 +198,7 @@
   }
   function tracking(target) {
     if (!target) return '<div class="pc-track-idle"><span class="pc-track-symbol" aria-hidden="true">◎</span><div><strong>选择一只精灵，开始追踪</strong><span>点击下方候选，规划本次闪光</span></div></div>';
-    const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
+    const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div><p>${escape(target.message)}</p></div>`;
   }
   root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking, rarity, filterCandidates };

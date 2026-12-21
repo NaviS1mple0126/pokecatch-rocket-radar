@@ -45,6 +45,13 @@ test('切换交换页显示待退回与新方案，切回路闪保留追踪选�
   assert.match(nodes.get('pc-trade-content').innerHTML, /预计到期退回，不计次/);
   assert.match(nodes.get('pc-trade-content').innerHTML, /小拉达/);
   assert.match(nodes.get('pc-trade-content').innerHTML, /独角虫/);
+  const quotaLabels = Array.from(nodes.get('pc-trade-content').innerHTML
+    .matchAll(/<div><strong>(普通|少见|稀有)<\/strong><b>/g), match => match[1]);
+  assert.deepEqual(quotaLabels, ['普通', '少见', '稀有']);
+  assert.doesNotMatch(nodes.get('pc-trade-content').innerHTML, /较稀有/);
+  const tradeSelect = ctx.PCG_HUD_UI.markup.match(/<select id="pc-trade-tier"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(tradeSelect.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g),
+    match => [match[1], match[2]]), [['all', '全部'], ['0', '普通'], ['1', '少见'], ['2', '稀有']]);
   nodes.get('pc-trade-tier').onchange({ target: { value: '2' } });
   assert.match(nodes.get('pc-trade-content').innerHTML, /暂无合适方案/);
   timers[0]();

@@ -164,7 +164,7 @@
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
       scope: window.PCG_BERRIES.scope(save), lastBase: base, manual };
     track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
-    if (!track.safe) { track.riskPaused = true; track.failure = '此路线只有单点或余量不足，自动换图已暂停；可改选有安全窗口的候选'; }
+    if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
     hasChosenTarget = true;
   }
 
@@ -173,7 +173,8 @@
 
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset(); updateUI(); };
   $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked;
-    if (fastPadding) padding?.resetSettings(); else padding?.cancel();
+    // 关闭垫步先交接来源，再重算界面；不能等到updateUI尾部才通知精准追踪。
+    if (fastPadding) padding?.resetSettings(); else padding?.pulse();
     runner?.cancel(); updateUI(); };
   $('pc-filter-dex').onchange = (e) => {
     filterDex = e.target.checked;
@@ -288,13 +289,16 @@
       );
       const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier });
       $('pc-count').innerText = `${filtered.length} / ${avail.length} 种`;
+      // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
+      const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
+        : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
       if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
-        actual: odds.at(avail[0]?.chId ?? save.adv?.chapter ?? 0) });
+        nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
       else $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
-      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && (!track.failure || track.riskPaused) &&
+      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
@@ -321,14 +325,14 @@
             ? '复核后已重新规划' + track.name + '的可用路线：' + chapterName(track.chId)
             : recovered.previousName + '暂无可执行路线，已按补图鉴收益自动改追' + track.name;
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
-        } else if (track?.safe && !track.failure && !track.restarted && checked.recoverable) {
+        } else if (track && !track.failure && !track.restarted && checked.recoverable) {
           runner?.cancel();
-          track.deferred = true;
+          if (track.safe) track.deferred = true;
           track.recoveryNote = '复核后暂无同目标或可补图鉴的安全路线，保留目标并等待重新计算';
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }
-      const state = checked.state;
+      const state = checked.state === 'paused' && checked.recoverable ? 'holding' : checked.state;
       if (checked.plan) Object.assign(track, checked.plan);
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
       const progress = autoTrack && ['pending', 'ready'].includes(state)
@@ -340,7 +344,7 @@
       const list = $('pc-list');
       const sameTarget = s => !!track && track.K === K && track.id === s.id;
       const visible = filtered.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
-      const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
+      const pin = track && (!visible.some(sameTarget) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
       const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,

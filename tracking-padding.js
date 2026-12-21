@@ -98,7 +98,11 @@
       if (!options.enabled() || !track?.safe || track.failure || track.restarted || track.riskPaused) {
         if (track && track === tracked && engaged && !handedOff && !track.failure && !track.restarted) {
           const save = read();
-          if (root.PCG_TRACKING_CONTROLLER.source(track, save, save?.wildN)) handoff(track);
+          if (root.PCG_TRACKING_CONTROLLER.source(track, save, save?.wildN)) {
+            track.origin = anchor(save, save.wildN);
+            track.lastBase = save.wildN;
+            handoff(track);
+          }
         }
         cancel(); return false;
       }
@@ -232,7 +236,8 @@
         const track = options.getTrack();
         if (!options.enabled()) return options.disabledReason?.() || '自动垫步未启用，所选策略将在启用后执行';
         if (!track?.safe) return '等待可自动追踪的安全目标';
-        if (track.failure || track.riskPaused) return '追踪已暂停：' + (track.failure || '目标路线风险待处理');
+        if (track.failure) return '追踪已暂停：' + track.failure;
+        if (track.riskPaused) return '等待安全路线后自动恢复精确追踪';
         if (track.restarted) return '目标已进图，等待本轮结算';
         if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         const s = read();

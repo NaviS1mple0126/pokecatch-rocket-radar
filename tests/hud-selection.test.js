@@ -343,6 +343,38 @@ test('手动关闭垫步后自动交接，节点正常推进不误暂停，外�
   assert.deepEqual(h.actions, []);
 });
 
+test('窄窗口目标等待期间出现同物种安全路线后自动恢复，不要求重新点列表', async () => {
+  const h = boot();
+  replaceCandidates(h, [{ id: 1, chId: 1, entries: [196] }]);
+  h.setSave({ ...h.snapshot(), wildN: 190 }); h.tick();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  assert.deepEqual(h.actions, []);
+  replaceCandidates(h, [{ id: 1, chId: 2, probability: 0.3 }]);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.selected(), ['1']);
+  assert.deepEqual(h.actions, [2]);
+  assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
+});
+
+test('关闭垫步在重新规划之前完成来源交接，后续自动进图且不重新开启垫步', async () => {
+  const h = boot();
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  await new Promise(resolve => setImmediate(resolve));
+  replaceCandidates(h, [{ id: 10, chId: 2, probability: 0.3 }]);
+  h.setSave({ ...h.snapshot(), wildN: 180, adv: { ...h.snapshot().adv, node: 1 } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: false } });
+  assert.match(h.elements.get('pc-track').innerHTML, /重新规划绿毛虫/);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停/);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [1, 2]);
+});
+
 test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K而不是旧闪点', () => {
   const h = boot({ realCapture: true }), ctx = h.ctx;
   let good = 240;
@@ -355,6 +387,44 @@ test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K�
   assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
   h.setSave({ ...h.snapshot(), wildN: 198 }); h.tick();
   assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
+  assert.deepEqual(h.actions, []);
+});
+
+test('顶部当前图最近闪点与远期候选目标分别展示，不能把2000场目标冒充下次闪光', () => {
+  const h = boot(), ctx = h.ctx;
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: h.snapshot().wildN,
+    merged: [{ gap: 5, tier: 0 }, { gap: 2100, tier: 0 }] });
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = (snapshot, row, K) => ({ state: K === 105 ? 'flee' : 'catch',
+    label: K === 105 ? '会脱球' : '可捕获', weight: K === 105 ? 0 : 1 });
+  ctx.PCG_ROUTING.build = (snapshot, base, K) => {
+    const routes = [K - 3, K - 2].map(entryK => ({ id: 10, chId: 0, probability: 1, entryK, j: K - entryK }));
+    return [{ ...routes[0], name: '绿毛虫', rate: 255, routes }];
+  };
+  h.tick();
+  const status = h.elements.get('pc-status').innerHTML;
+  assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
+  assert.match(status, /候选目标 k <b>2,200<\/b>（\+2,100 场）/);
+  assert.equal(h.snapshot().wildN, 100);
+  assert.deepEqual(h.actions, []);
+});
+
+test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部仍显示更早闪点', () => {
+  const h = boot(), ctx = h.ctx;
+  h.setSave({ ...h.snapshot(), dex: { 191: { shiny: true }, 192: { shiny: true } } });
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 100,
+    merged: [{ gap: 5, tier: 0 }, { gap: 2100, tier: 0 }] });
+  ctx.PCG_ROUTING.build = (snapshot, base, K) => {
+    const id = K === 105 ? 191 : 682;
+    const routes = [K - 3, K - 2].map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK }));
+    return [{ ...routes[0], name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, routes }];
+  };
+  h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
+  h.tick();
+  const status = h.elements.get('pc-status').innerHTML;
+  assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
+  assert.match(status, /候选目标 k <b>2,200/);
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id: 191 }, 105).state, 'catch');
+  assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.actions, []);
 });
 

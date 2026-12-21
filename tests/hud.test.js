@@ -30,6 +30,16 @@ test('概要明确区分当前序号、目标序号与实际生效加成', () =>
   assert.match(html, /星桃果 ×2/);
 });
 
+test('当前图最近闪点单独展示，缺少当前图结果时不拿候选目标填充', () => {
+  const html = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: 5 });
+  assert.match(html, /最近闪点（当前加成）<\/span><strong>\+5/);
+  assert.match(html, /K全地图共用/);
+  assert.match(html, /候选目标 k <b>2,200/);
+  const missing = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: null });
+  assert.match(missing, /暂无可核对闪点/);
+  assert.doesNotMatch(missing, /<strong>\+2,100/);
+});
+
 test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立状态入口', () => {
   for (const id of ['pc-auto-track', 'pc-filter-dex', 'pc-fast-padding', 'pc-pace', 'pc-padding-status']) {
     assert.ok(ui.markup.includes('id="' + id + '"'));
