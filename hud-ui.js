@@ -113,12 +113,14 @@
           <div class="pc-controls" aria-label="追踪选项">
             <label class="pc-label"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span><span class="pc-control-note">结算后续追</span></label>
             <label class="pc-label"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补闪光图鉴</span><span class="pc-control-note">收益优先</span></label>
+            <label class="pc-label"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">快速垫步</span><span class="pc-control-note">草段结算后重开</span></label>
           </div>
+          <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span>按补图鉴收益排序</span></div><span class="pc-count" id="pc-count">—</span></div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
-          <footer class="pc-footer"><details class="pc-help"><summary>概率与追踪说明 <span aria-hidden="true">⌄</span></summary><p>概率仅根据实际生效树果和目标地区图鉴计算。地区图鉴集齐 ×2 影响闪率，不增加捕获率。条件刷新时重新核对已选路线，暂停原因会保留显示；特殊事件和随机进化阶段仍可能改变结果。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
+          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>单次结论按账号、目标 K、该物种和当前实际生效加成核对标准投球，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段仍以候选概率显示，未来果子失效会重新核对。地区图鉴 ×2 仅影响闪率。快速垫步默认关闭，开启后通过正常地图入口刷完整草段再重开，临近目标提前退出；实测速度与到达时间仅供参考。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
         </div>
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
@@ -146,7 +148,8 @@
       <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span>目标 k <b>${number(targetK)}</b></span></div>`;
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
-    const rateClass = s.captureChance >= 0.5 ? 'hi' : s.captureChance >= 0.2 ? 'mid' : 'lo';
+    const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
+    const rateClass = outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 1 || hasShiny && s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="沿最佳进化路径最多新增 ${s.shinyGain} 项闪光图鉴">可补 ${s.shinyGain}</span>` : '';
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
@@ -155,8 +158,8 @@
       : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
     const time = pinned ? ({ paused: '追踪已暂停', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
-    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，捕获概率 ${Math.round(s.captureChance * 100)}%，${dexLabel}">
-      <span class="pc-rate ${rateClass}" title="${escape(s.captureLabel || '按当前生效捕获加成计算')}"><strong>${Math.round(s.captureChance * 100)}<small>%</small></strong><span>捕获率</span></span>
+    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}">
+      <span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>本次预计</span></span>
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
       <span class="pc-row-badges">${gain}${probability}${shiny}${windowLabel}</span>
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span></span></span>

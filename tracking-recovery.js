@@ -26,14 +26,15 @@
       if (!route) return null;
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
+        manual: row.id === track.id && !!track.manual,
         deferred: route.entryK - base > lead,
-        shinyPriority: row.shinyGain * row.captureChance * route.probability };
+        shinyPriority: row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * route.probability };
     }
     // 同物种优先，即使新鲜候选的随机进化阶段概率比旧计划低，也按真实值展示。
     const same = rows.find(row => row.id === track.id);
-    const kept = same && planFor(same);
+    const kept = same && same.captureOutcome?.state !== 'flee' && planFor(same);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
-    const plans = rows.filter(row => row.id !== track.id && row.shinyGain > 0).map(planFor).filter(Boolean);
+    const plans = rows.filter(row => row.id !== track.id && row.shinyGain > 0 && row.captureOutcome?.state !== 'flee').map(planFor).filter(Boolean);
     plans.sort((a, b) => b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;

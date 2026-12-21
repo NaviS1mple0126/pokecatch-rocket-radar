@@ -2,6 +2,7 @@
 
 ## JavaScript
 
+- 捕获结论、速度和快速垫步变更运行 `node --test tests/capture-padding.test.js tests/hud-selection.test.js tests/native-navigation.test.js` 及 `scripts/browser-smoke.cjs --navigation`、`--hud`、`--berries`。对照 `tests/fixtures/capture-oracle.cjs` 的公开标准投球片段，使用合成账号，不在真实游戏试抓。垫步仍复用原入口提交/确认，来源仅在确认后受控交接；不得写真实计数或打断战斗。原生路线投影只包含节点类型和特殊标记，不暴露真实对象。交换提示样式变更另运行 `--trades`。
 - 追踪复核与自动替代方案变更执行 `node --test tests/tracking-recovery.test.js tests/hud-selection.test.js tests/tracking-safety.test.js` 及 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。浏览器中使用 `scripts/tracking-recovery-smoke.cjs` 合成泡沫栗鼠候选，验证同物种优先、期望收益回退、阶段概率、无安全路线等待、手动停止和旧导航取消；游戏键和真实原生调用数保持不变。
 - 独立窗显示管理变更运行 `node --test tests/offline-window.test.js tests/offline.test.js`，以及正常浏览器冒烟与 `--edge-fallback`。临时扩展保留真实窗口管理模块，先最小化预测窗，再关闭合成来源标签，核对恢复 normal、前置及一次消费；用户再次最小化后不得抢回。不增加 tabs 权限，不以持续 focus 冒充始终置顶。
 - 代码保持与现有原生 JavaScript 风格一致，不引入构建步骤或第三方运行时依赖。

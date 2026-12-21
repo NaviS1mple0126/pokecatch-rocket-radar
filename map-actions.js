@@ -118,6 +118,14 @@
   function settling(adv) {
     return adv?.event || adv?.pending || adv?.zone || adv?.league || adv?.tower || adv?.reward;
   }
+  function showProgress(collapse) {
+    if (isBlocked()) return false;
+    if (root.document?.querySelector?.('#screen-map.active')) return true;
+    const button = root.document?.querySelector?.('#side [data-screen="map"]');
+    if (obstruction(button, collapse)) return false;
+    button.click();
+    return !!root.document?.querySelector?.('#screen-map.active');
+  }
   async function restart(chId, stillValid = () => true) {
     try {
       const prepared = await prepare(chId, stillValid);
@@ -126,5 +134,5 @@
       return false;
     }
   }
-  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked, settling };
+  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked, settling, showProgress };
 })(typeof window !== 'undefined' ? window : globalThis);

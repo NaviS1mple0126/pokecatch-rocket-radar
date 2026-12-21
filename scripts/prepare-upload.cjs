@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 const names = [...files(),
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
-  'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
+  'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
   'tests/berries-hud.test.js', 'tests/berries-integration.test.js', 'tests/berries.test.js',
   'tests/berry-renewal.test.js', 'tests/encounters.test.js', 'tests/helpers.cjs',
   'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud.test.js',
@@ -15,7 +15,8 @@ const names = [...files(),
   'tests/trades.test.js', 'tests/updates.test.js', 'tests/fixtures/trade-basis.json',
   'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
-  'tests/offline-window.test.js', 'tests/tracking-recovery.test.js'
+  'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
+  'tests/fixtures/capture-oracle.cjs'
 ];
 function prepare(target, from = root) {
   if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);

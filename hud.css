@@ -89,6 +89,8 @@
 #pc-hud .pc-rate { display: flex; min-width: 0; min-height: 57px; flex-direction: column; align-items: center; justify-content: center; border: 1px solid #487561; border-radius: 8px; background: #1b302b; color: #a8e2c3; }
 #pc-hud .pc-rate strong { font-size: 26px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #pc-hud .pc-rate small { margin-left: 1px; font-size: 14px; }
+#pc-hud .pc-capture-result strong { font-size: 15px; line-height: 1.6; white-space: nowrap; }
+#pc-hud .pc-road-progress { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid #55434a; border-radius: 8px; background: #211a20; color: #eadfe4; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 #pc-hud .pc-rate > span { margin-top: 1px; color: #c2ddce; font-size: 12.5px; font-weight: 600; }
 #pc-hud .pc-rate.mid { border-color: #7d6c4d; background: #382e23; color: #f4d9a2; }
 #pc-hud .pc-rate.lo { border-color: #7b454b; background: #2d1b1f; color: #ffc5c8; }

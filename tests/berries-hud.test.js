@@ -30,6 +30,7 @@ test('星桃果到期续吃期间暂停进图，生效确认后保留追踪并�
   ctx = load({ document, Date: Clock, addEventListener() {}, setInterval: cb => timers.push(cb), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked },
     chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: ['starf-berry'] } }), set: async () => {} } } } });
   ctx.PCG_SAVE.read = () => snapshot;
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', weight: 1 });
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: snapshot.wildN, merged: [{ gap: 200 - snapshot.wildN, tier: 1 }] });
   ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1, chId: 0, j: 2, entryK: 198,
     routes: [197, 198].map(entryK => ({ id: 10, probability: 1, chId: 0, j: 200 - entryK, entryK })) }];

@@ -351,7 +351,15 @@ async function main() {
         if (result.scenario === 'fallback') assert.match(result.text, /补图鉴收益自动改追绿毛虫/);
       }
       console.log('RECOVERY 同物种换图、收益回退、无安全路线等待、手动停止与列表实际概率通过。');
-      assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 7);
+      const padded = await require('./capture-padding-smoke.cjs')(inspect, expression => evaluate(sourceSession, expression));
+      assert.equal(padded.created.capture, 'flee');
+      assert.deepEqual(padded.created.nodes, ['wild', 'wild', 'trainer', 'gym']);
+      assert.deepEqual(padded.first, [['go', 0], 100, 0]);
+      assert.equal(padded.during, 8);
+      assert.deepEqual(padded.second, [['restart', 0], 102, 9]);
+      assert.equal(padded.handed, false);
+      console.log('PADDING 原生只读路线投影、跨章垫步、战斗保护、草段重开与临近交接通过。');
+      assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 9);
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);
@@ -524,6 +532,8 @@ async function main() {
       const nativeText = id => evaluate(sourceSession, 'document.querySelector(' + JSON.stringify('[data-wd="' + id + '"]') + ')?.closest(".ot-link")?.nextElementSibling?.textContent');
       assert.match(await nativeText('world-return'), /预计到期退回/);
       assert.match(await nativeText('world-previous'), /本次交换预计成功/);
+      assert.match(await nativeText('world-previous'), /预计成交时间：.*北京时间/);
+      assert.doesNotMatch(await nativeText('world-previous'), /重试|实际结算|公开版本|额度/);
       assert.equal(await evaluate(sourceSession, 'document.querySelectorAll("#screen-trade .pcg-trade-notice").length'), 2);
       assert.equal(await evaluate(sourceSession, '!!document.querySelector(".ot-tile .pcg-trade-notice,#unknown-native .pcg-trade-notice")'), false);
       await evaluate(sourceSession, `(() => {

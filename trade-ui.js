@@ -80,13 +80,16 @@
   }
   // 原生报价条与结算浮层共用措辞，预测不能冒充已经成交。
   function notice(row) {
-    if (row.phase === 'sending') return { kind: 'waiting', title: '火箭队提醒您，交换正在发布', detail: row.detail };
+    const time = at => Number.isFinite(at) && at > 0 ? new Date(at).toLocaleString('zh-CN', {
+      timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    }) + '（北京时间）' : '待核对';
+    if (row.phase === 'sending') return { kind: 'waiting', title: '火箭队提醒您，交换正在发布', detail: '' };
     if (row.state === 'accepted') return { kind: 'predicted', title: '火箭队提醒您，本次交换预计成功',
-      detail: '预计可匹配，等待游戏实际结算。' + (row.detail || '') };
+      detail: '预计成交时间：' + time(row.ready) };
     if (['returning', 'expired'].includes(row.state)) return { kind: 'returning', title: '火箭队提醒您，本次交换预计到期退回',
-      detail: '未成交不计入每日次数。' + (row.detail || '') };
+      detail: '预计退回时间：' + time(row.expires) };
     return { kind: 'waiting', title: row.state === 'quota' ? '火箭队提醒您，发布日交换次数不足' : '火箭队提醒您，本次交换结果待确认',
-      detail: row.detail || '请以游戏实际结算为准。' };
+      detail: '' };
   }
   function outcomeNotice(event) {
     const give = (event.shiny ? '闪光' : '') + root.PCG_TRADES.name(event.give);

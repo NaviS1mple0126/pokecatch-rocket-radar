@@ -1,0 +1,145 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+const oracle = require('./fixtures/capture-oracle.cjs');
+
+test('单次结果对照原生四次摇球规则，90%失败判定重复仍失败，果子改变结果立即重算', () => {
+  const ctx = load(), snapshot = freeze(save());
+  for (const [id, rate, legendary] of [[572, 255, false], [573, 60, false], [150, 3, true]]) {
+    for (const [key, mult] of [[null, 1], ['razz-berry', 1.25], ['golden-razz-berry', 1.5]]) {
+      const current = freeze({ ...snapshot, buffs: key ? { capture: { key, until: Date.now() + 600000 } } : {} });
+      for (let K = 0; K < 300; K++) {
+        const result = ctx.PCG_CAPTURE_OUTCOME.evaluate(current, { id, rate, probability: 1 }, K);
+        assert.equal(result.state === 'catch', oracle.capture(current.trainer, K, rate, mult, legendary));
+      }
+    }
+  }
+  const gold = freeze({ ...snapshot, buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 600000 } } });
+  for (let i = 0; i < 20; i++) assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(gold, { id: 572, rate: 255 }, 4).state, 'flee');
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(snapshot, { id: 572, rate: 255 }, 2).state, 'flee');
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(gold, { id: 572, rate: 255 }, 2).state, 'catch');
+});
+
+test('未知条件和特殊捕获不冒充确定结果，阶段概率只条件性展示，不修改冻结存档', () => {
+  const ctx = load(), snapshot = freeze(save()), before = JSON.stringify(snapshot);
+  for (const row of [{ id: 572, rate: 255, roam: true }, { id: 572, rate: 255, override: true },
+    { id: 572, rate: 255, special: true }, { id: 572 }, { id: 572, rate: 255, veiled: true }]) {
+    assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(snapshot, row, 0).state, 'unknown');
+  }
+  for (const K of [-1, NaN, 0.1]) assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(snapshot, { id: 572, rate: 255 }, K).state, 'unknown');
+  assert.match(ctx.PCG_CAPTURE_OUTCOME.evaluate(snapshot, { id: 572, rate: 255, probability: 0.3 }, 0).reason, /仅在刷出本阶段/);
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
+test('列表以结论替代捕获率，保持预计、阶段与条件说明，未知文案转义', () => {
+  const ctx = load();
+  for (const state of ['catch', 'flee', 'unknown']) {
+    const label = { catch: '可捕获', flee: '会脱球', unknown: '待核对' }[state];
+    const html = ctx.PCG_HUD_UI.candidate({ id: 572, name: '泡沫栗鼠', probability: 0.3, captureChance: 0.9,
+      captureOutcome: { state, label, reason: '先战胜<script>' } }, { chapter: '测试', need: 1 });
+    assert.match(html, new RegExp(label)); assert.match(html, /本次预计/); assert.match(html, /候选 30.0%/);
+    assert.doesNotMatch(html, /90|捕获率|<script>/); assert.match(html, /&lt;script&gt;/);
+  }
+});
+
+test('实测速度只计K推进，估算时间区间；停滞、暂停、回退和长间隔重置', () => {
+  const ctx = load(); let now = 0;
+  const pace = ctx.PCG_TRACKING_PACE.create(() => now);
+  const sample = (base, time, active = true) => { now = time; pace.observe(save({ wildN: base }), active); };
+  sample(100, 0); sample(101, 1000); sample(102, 2000); sample(103, 3000);
+  assert.equal(pace.state(60).perMinute, 60); assert.deepEqual(Array.from(pace.state(60).eta), [48000, 84000]);
+  assert.match(pace.describe(60), /实测 60.0 遭遇/);
+  sample(103, 14000); sample(103, 24000); assert.equal(pace.state().stalled, true);
+  assert.match(pace.describe(10), /没有遭遇推进/);
+  sample(104, 25000, false); assert.equal(pace.state().ready, false);
+  sample(100, 26000); sample(101, 27000); sample(99, 28000); assert.equal(pace.state().ready, false);
+  sample(130, 29000); assert.equal(pace.state().ready, false);
+  sample(131, 60000); assert.equal(pace.state().ready, false);
+});
+
+function paddingHarness() {
+  const ctx = load({ document: { hidden: false } });
+  let now = 1000, enabled = true, locked = false, externalBusy = false, blocked = false;
+  let current = freeze(save({ wildN: 100, adv: { chapter: 1, unlocked: 2, node: 1, runs: 0,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'trainer' }, { type: 'gym' }] } }));
+  let target = { id: 572, K: 300, chId: 2, j: 6, entryK: 294, entries: [294, 295], safe: true,
+    deferred: true, scope: ctx.PCG_BERRIES.scope(current), lastBase: 100 };
+  const actions = [], pending = [];
+  let delayed = false, fail = false, immediate = false, updates = 0;
+  ctx.PCG_ENCOUNTERS.create = () => ({ nodes: () => [{}, {}] });
+  ctx.PCG_MAP_ACTIONS.isBlocked = () => blocked;
+  ctx.PCG_MAP_ACTIONS.prepare = (chId, valid) => delayed ? new Promise(resolve => pending.push({ resolve, valid, chId })) : Promise.resolve({ chId });
+  ctx.PCG_MAP_ACTIONS.commit = (prepared, valid, confirm) => {
+    if (!valid(current)) return { clicked: false };
+    actions.push(prepared.chId);
+    const base = current.wildN;
+    current = freeze({ ...current, wildN: immediate ? base + 1 : base, adv: { ...current.adv, chapter: prepared.chId,
+      node: fail ? 3 : 0, battle: immediate ? { kind: 'wild', wk: base } : null } });
+    if (fail) return { clicked: true, ok: false };
+    const plan = confirm(current, immediate ? base : undefined);
+    return { clicked: true, ok: !!plan, plan };
+  };
+  const runner = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => enabled,
+    read: () => current, busy: () => locked || externalBusy, lock: on => { locked = on; },
+    clock: () => now, lead: () => 5, changed: () => { updates++; }, progressPage: () => true });
+  return { ctx, runner, actions, pending, get: () => current, track: () => target,
+    set: change => { current = freeze({ ...current, ...change }); }, now: value => { now = value; },
+    delayed: () => { delayed = true; }, fail: () => { fail = true; }, immediate: () => { immediate = true; },
+    busy: on => { externalBusy = on; }, block: on => { blocked = on; }, lock: () => locked,
+    stop: () => { enabled = false; runner.cancel(); }, replace: () => { target = { ...target }; runner.cancel(); },
+    updates: () => updates };
+}
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('垫步只走正常地图提交，同章刷完草段后重开；计数不因重开而人为增长', async () => {
+  const h = paddingHarness(), before = JSON.stringify(h.get());
+  h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [0]); assert.equal(h.get().wildN, 100); assert.equal(h.track().restarted, undefined);
+  assert.equal(h.track().origin.chapter, 0); assert.equal(h.updates(), 1);
+  h.now(1700); h.runner.pulse(); await tick(); assert.equal(h.actions.length, 1);
+  h.set({ wildN: 102, adv: { ...h.get().adv, node: 2 } });
+  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [0, 0]); assert.equal(h.get().wildN, 102);
+  assert.equal(JSON.parse(before).wildN, 100);
+});
+
+test('当前战斗、奖励、弹窗、树果互斥或后台不重开，解除后复核', async () => {
+  for (const mode of ['battle', 'pending', 'zone', 'reward', 'blocked', 'berry']) {
+    const h = paddingHarness();
+    if (['battle', 'pending', 'zone', 'reward'].includes(mode)) h.set({ adv: { ...h.get().adv, [mode]: {} } });
+    if (mode === 'blocked') h.block(true);
+    if (mode === 'berry') h.busy(true);
+    h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [], mode);
+    h.set({ adv: { ...h.get().adv, battle: null, pending: null, zone: null, reward: null } }); h.block(false); h.busy(false);
+    h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [0], mode);
+  }
+});
+
+test('临近目标提前退出，已进图与失败目标不垫步，首格战斗按原K确认', async () => {
+  const h = paddingHarness();
+  h.set({ wildN: 280 }); assert.equal(h.runner.pulse(), false); await tick(); assert.deepEqual(h.actions, []);
+  const first = paddingHarness(); first.immediate(); first.runner.pulse(); await tick();
+  assert.deepEqual(first.actions, [0]); assert.equal(first.get().wildN, 101); assert.equal(first.track().origin.base, 101);
+  first.track().restarted = true; assert.equal(first.runner.pulse(), false);
+});
+
+test('垫步停止、改选、来源变化、账号变化或回退取消旧准备，不接受迟到回调', async () => {
+  for (const mode of ['stop', 'replace', 'chapter', 'account', 'rollback', 'approach']) {
+    const h = paddingHarness(); h.delayed(); h.runner.pulse(); assert.equal(h.lock(), true);
+    if (mode === 'stop') h.stop();
+    if (mode === 'replace') h.replace();
+    if (mode === 'chapter') h.set({ adv: { ...h.get().adv, chapter: 2 } });
+    if (mode === 'account') h.set({ trainer: { id: 99, since: 1 } });
+    if (mode === 'rollback') h.set({ wildN: 99 });
+    if (mode === 'approach') h.set({ wildN: 280 });
+    h.runner.pulse(); h.pending[0].resolve({ chId: 0 }); await tick();
+    assert.deepEqual(h.actions, [], mode); assert.equal(h.lock(), mode === 'replace', mode);
+    h.stop();
+  }
+});
+
+test('垫步落点未知后硬停止不补点，准备超时释放锁', async () => {
+  const h = paddingHarness(); h.fail(); h.runner.pulse(); await tick(); h.runner.pulse();
+  assert.deepEqual(h.actions, [0]); assert.match(h.track().failure, /落点未通过/);
+  const slow = paddingHarness(); slow.delayed(); slow.runner.pulse(); slow.now(7001); slow.runner.pulse();
+  assert.equal(slow.lock(), false); slow.pending[0].resolve({ chId: 0 }); await tick(); assert.deepEqual(slow.actions, []);
+});

@@ -30,7 +30,8 @@
   let track = null;          // { id, name, chId, j, entryK, K }
   let hasChosenTarget = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
-  let isActing = false, runner = null, offlineHold = false;
+  let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
+  const pace = window.PCG_TRACKING_PACE.create();
   let tradeVisible = false, tradeTier = 'all';
   const tradeOutcomeMonitor = window.PCG_TRADES.createOutcomeMonitor();
   const tradePage = window.PCG_TRADE_PAGE?.create();
@@ -43,6 +44,7 @@
     use: async (key, valid) => {
       if (isActing || offlineHold) return { ok: false, reason: '进图或离线准备期间暂停续吃' };
       runner?.cancel();
+      padding?.cancel();
       isActing = true;
       try { return await window.PCG_BERRY_ACTIONS.eat(key, () => !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.() && valid()); }
       finally { isActing = false; }
@@ -138,24 +140,26 @@
   $('pc-offline-open').onclick = () => {
     if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
-    offlineHold = true; runner?.cancel();
+    offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
   function resumeOnline() {
     if (!offlineHold) return;
     offlineHold = false;
     runner?.cancel();
+    padding?.cancel();
     routingCache = null;
     $('pc-offline-message').textContent = '已恢复在线操作。游戏弹窗关闭后，按当前账号和背包的设置继续。';
   }
   $('pc-offline-resume').onclick = () => { resumeOnline(); updateUI(); };
   $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
 
-  function chooseTarget(s, targetK, contextKey, tier, save, base) {
+  function chooseTarget(s, targetK, contextKey, tier, save, base, manual = false) {
     runner?.cancel();
+    padding?.cancel();
     const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
-      scope: window.PCG_BERRIES.scope(save), lastBase: base };
+      scope: window.PCG_BERRIES.scope(save), lastBase: base, manual };
     track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
     if (!track.safe) { track.riskPaused = true; track.failure = '此路线只有单点或余量不足，自动换图已暂停；可改选有安全窗口的候选'; }
     hasChosenTarget = true;
@@ -164,7 +168,8 @@
   $('pc-auto-track').checked = autoTrack;
   $('pc-filter-dex').checked = filterDex;
 
-  $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); updateUI(); };
+  $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset(); updateUI(); };
+  $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked; padding?.cancel(); runner?.cancel(); updateUI(); };
   $('pc-filter-dex').onchange = (e) => {
     filterDex = e.target.checked;
     updateUI();
@@ -174,9 +179,34 @@
   function buildRouting(save, base, K, engine, odds, tier) {
     const eligibility = window.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
     const key = engine.cacheKey() + '|' + K + '|' + base + '|' + tier + '|' + eligibility;
-    if (routingCache?.cacheKey === key) return routingCache;
-    routingCache = { cacheKey: key, K, species: window.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
-    return routingCache;
+    routingCache ||= new Map();
+    if (routingCache.has(key)) return routingCache.get(key);
+    const result = { cacheKey: key, K, species: window.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
+    routingCache.set(key, result);
+    if (routingCache.size > 16) routingCache.delete(routingCache.keys().next().value);
+    return result;
+  }
+  function planNext(save, base, scan, engine, odds) {
+    const first = odds.next(scan);
+    if (!first) return { next: null, routing: { species: [] } };
+    const routingFor = hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier);
+    const keepCurrent = track && (track.restarted || track.manual || !track.captureOutcome ||
+      window.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state !== 'flee');
+    const preferred = keepCurrent && base <= track.K && scan.merged.find(hit => base + hit.gap === track.K &&
+      odds.next({ ...scan, merged: [hit] }));
+    if (preferred) return { next: preferred, routing: routingFor(preferred) };
+    // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
+    for (const hit of (scan.merged || []).slice(0, 12)) {
+      if (!odds.next({ ...scan, merged: [hit] }) || window.PCG_CAPTURE_OUTCOME.evaluate(save,
+        { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
+      const routing = routingFor(hit), dex = window.PCG_SAVE.shinyDexIds(save);
+      if (routing.species.some(row => window.PCG_ROUTING.selectRoute(row, base, true) &&
+        (!filterDex || window.PCG_ROAD_SHINY.shinyDexGain(row.id, dex) > 0) &&
+        window.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
+        return { next: hit, routing };
+      }
+    }
+    return { next: first, routing: routingFor(first) };
   }
 
   function chapterName(chId) {
@@ -202,13 +232,15 @@
       if (!scan || !scan.ready) { $('pc-status').innerText = '等待存档数据...'; return; }
 
       const base = scan.base;
+      pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
 
       const odds = window.PCG_ACTUAL_ODDS.create(save);
-      const next = odds.next(scan);
+      const planned = planNext(save, base, scan, engine, odds), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
+      $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : pace.describe(track ? Math.max(0, track.K - base) : nextGap);
 
       // 路由清单（按 K 缓存）
-      const routing = next ? buildRouting(save, base, K, engine, odds, next.tier) : { species: [] };
+      const routing = planned.routing;
       const shinyDex = window.PCG_SAVE.shinyDexIds(save);
       let avail = routing.species.filter(s => s.j <= nextGap && odds.eligible(s.chId, next.tier));
       const enrich = s => {
@@ -219,10 +251,12 @@
           denominator: actual.denominator, captureLabel: actual.captureLabel,
           captureChance: captureChance,
           shinyGain: shinyGain,
+          captureOutcome: window.PCG_CAPTURE_OUTCOME.evaluate(save, s, s.K ?? K, odds),
           shinyPriority: shinyGain * captureChance * s.probability
         });
       };
       avail = avail.map(enrich);
+      avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
       const recoveryRows = avail;
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
       avail.sort((a, b) =>
@@ -243,8 +277,9 @@
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
-        const first = avail.find(s => window.PCG_ROUTING.selectRoute(s, base + 2, true)) || avail[0];
-        chooseTarget(first, K, contextKey, next.tier, save, base);
+        const first = avail.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base + 2, true)) ||
+          avail.find(s => s.captureOutcome.state === 'catch');
+        if (first) chooseTarget(first, K, contextKey, next.tier, save, base);
       }
       if (track?.deferred && track.K === K && track.scope === window.PCG_BERRIES.scope(save) &&
         !track.failure && !track.restarted && next?.tier === track.tier) {
@@ -259,7 +294,7 @@
         const recovered = window.PCG_TRACKING_RECOVERY.choose({ track, checked, rows: recoveryRows,
           save, base, K, tier: next.tier, engine, odds, lead: runner?.lead || 5 });
         if (recovered) {
-          runner?.cancel();
+          runner?.cancel(); padding?.cancel();
           track = recovered.track;
           track.recoveryNote = recovered.kind === 'route'
             ? '复核后已重新规划' + track.name + '的可用路线：' + chapterName(track.chId)
@@ -308,7 +343,7 @@
           const id = Number(el.dataset.id);
           const s = avail.find(x => x.id === id);
           if (s) {
-            chooseTarget(s, K, contextKey, next.tier, save, base);
+            chooseTarget(s, K, contextKey, next.tier, save, base, true);
             updateUI();
           }
         };
@@ -317,6 +352,10 @@
       // 条件变化后停止旧目标；只在入图序号恰好相等时自动操作。
       if (!track) {
         $('pc-track').innerHTML = UI.tracking(null);
+        if (avail.length && avail.every(s => s.captureOutcome.state === 'flee')) {
+          $('pc-track').innerHTML = UI.tracking({ name: '等待可捕获候选', state: 'paused',
+            message: '本 K 候选按当前加成均会脱球，等待实际加成变化或下一闪点；仍可手动选择。' });
+        }
       } else {
         const nextEntry = track.entries.find(k => k >= base) ?? track.entryK;
         const need = nextEntry - base;
@@ -330,34 +369,45 @@
         const recoveryNote = track.recoveryNote && !['paused', 'completed', 'settling'].includes(state)
           ? track.recoveryNote + '。' : '';
         $('pc-track').innerHTML = UI.tracking({ name: track.name, message: recoveryNote + message, state });
-        runner?.pulse();
+        pulseRoad();
       }
+      $('pc-padding-status').textContent = fastPadding ? padding?.message || '临近目标时优先精准追踪' : '未开启快速垫步';
     } catch (err) {
       $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
     }
   }
 
-  runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold,
+  runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold && !padding?.active,
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
+  padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => track,
+    enabled: () => fastPadding && autoTrack && !offlineHold,
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
+    lock: value => { isActing = value; }, lead: () => runner.lead, pace,
+    collapse: () => shell.toggle(false), progressPage: () => window.PCG_MAP_ACTIONS.showProgress(() => shell.toggle(false)),
+    changed: () => { routingCache = null; runner.cancel(); } });
+  function pulseRoad() {
+    const held = padding?.pulse();
+    if (!held) runner?.pulse();
+  }
   updateUI();
   setInterval(updateUI, 1000);
   // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
-  setInterval(() => runner.pulse(), 75);
+  setInterval(pulseRoad, 75);
   // 原生确认框关闭后尽快复核，不操作弹窗，也不等待下一次轮询。
   const modalRoot = document.getElementById('modal-root');
   if (modalRoot && window.MutationObserver) {
-    new window.MutationObserver(() => runner.pulse()).observe(modalRoot, { attributes: true, attributeFilter: ['class'] });
+    new window.MutationObserver(pulseRoad).observe(modalRoot, { attributes: true, attributeFilter: ['class'] });
   }
   // 后台计时器可能被浏览器限速，回到前台时立即补查，不等待下一次定时刷新。
   document.addEventListener?.('visibilitychange', () => {
-    if (document.hidden) runner.cancel('游戏在后台，回到前台后自动复核');
-    else { runner.pulse(); updateUI(); }
+    if (document.hidden) { runner.cancel('游戏在后台，回到前台后自动复核'); padding.cancel(); pace.reset(); }
+    else { pulseRoad(); updateUI(); }
   });
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
   // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
-  window.addEventListener?.('pagehide', () => runner.cancel());
+  window.addEventListener?.('pagehide', () => { runner.cancel(); padding.cancel(); pace.reset(); });
   window.addEventListener?.('pageshow', event => {
     if (!event.persisted) return;
     resumeOnline();

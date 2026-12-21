@@ -31,6 +31,7 @@ test('切换交换页显示待退回与新方案，切回路闪保留追踪选�
     worldOuts: [{ id: 'world-test', world: true, no: true, mon: { id: 1, uid: 'pending', shiny: true }, want: 4, ready: now - 60000, expires: now + 10800000 }] }));
   let current = s;
   ctx.PCG_SAVE.read = () => current;
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', weight: 1 });
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 100, merged: [{ gap: 100, tier: 0 }] });
   ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1, chId: 0, j: 0, entryK: 200 }];
   ctx.PCG_MAP_ACTIONS.restart = forbidden;
@@ -149,18 +150,20 @@ test('NPC 精简视图区分次日时段并在异常挂单时保留核对提示'
 
 test('原生交换条措辞明确区分预计成交、到期退回、发布中和真实结果', () => {
   const { PCG_TRADE_UI: ui } = load();
-  const predicted = ui.notice({ state: 'accepted', detail: '仍需核对额度。' });
+  const ready = Date.parse('2026-12-19T23:15:00Z');
+  const predicted = ui.notice({ state: 'accepted', ready, detail: '不应展示的调试说明' });
   assert.match(predicted.title, /火箭队提醒您，本次交换预计成功/);
-  assert.match(predicted.detail, /等待游戏实际结算.*核对额度/);
+  assert.match(predicted.detail, /预计成交时间：.*12\/20.*07:15.*北京时间/);
+  assert.doesNotMatch(predicted.detail, /调试|额度|实际结算/);
   assert.doesNotMatch(predicted.title, /本次交换成功/);
   for (const state of ['returning', 'expired']) {
     const message = ui.notice({ state });
     assert.match(message.title, /预计到期退回/);
-    assert.match(message.detail, /不计入每日次数/);
+    assert.match(message.detail, /预计退回时间：待核对/);
   }
   assert.match(ui.notice({ state: 'accepted', phase: 'sending', detail: '等待保存' }).title, /正在发布/);
   assert.match(ui.notice({ state: 'quota' }).title, /次数不足/);
-  assert.match(ui.notice({ state: 'unknown', detail: '缺少参数' }).detail, /缺少参数/);
+  assert.equal(ui.notice({ state: 'unknown', detail: '缺少参数' }).detail, '');
   assert.match(ui.outcomeNotice({ outcome: 'success', give: 10, want: 13, shiny: true }).title, /本次交换成功/);
   assert.match(ui.outcomeNotice({ outcome: 'restored', give: 10 }).title, /退回或撤回/);
   assert.match(ui.outcomeNotice({ outcome: 'unknown', give: 10 }).title, /结果待确认/);

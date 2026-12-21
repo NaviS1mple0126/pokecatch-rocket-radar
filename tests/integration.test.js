@@ -124,7 +124,7 @@ test('按钮无效或操作未完成时不误报已重开，条件在等待期�
   assert.equal(await task, null);
 });
 
-test('按 manifest 加载的界面显示候选和捕获百分比，开关不写存档、不自动吃果', () => {
+test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开关不写存档、不自动吃果', () => {
   const elements = new Map(), callbacks = [];
   function element(id) {
     const el = { id, style: {}, innerText: '', dataset: {}, classList: { contains: () => false, toggle() {} }, rows: [], scrollTop: 0,
@@ -159,6 +159,8 @@ test('按 manifest 加载的界面显示候选和捕获百分比，开关不写�
   callbacks[0]();
   assert.ok(!elements.get('pc-status').innerText.includes('异常'), elements.get('pc-status').innerText);
   assert.match(elements.get('pc-list').innerHTML, /%/);
+  assert.match(elements.get('pc-list').innerHTML, /本次预计/);
+  assert.doesNotMatch(elements.get('pc-list').innerHTML, /<small>%<\/small>/);
   assert.match(elements.get('pc-list').innerHTML, /候选/);
   assert.match(elements.get('pc-list').innerHTML, /未使用捕获树果/);
   const original = elements.get('pc-list').innerHTML;

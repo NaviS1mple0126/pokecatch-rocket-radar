@@ -9,5 +9,12 @@
     if (battle && (!Number.isInteger(battle.wk) || battle.wk <= track.K)) return 'settling';
     return 'ended';
   }
-  root.PCG_TRACKING_CONTROLLER = { round };
+  function source(track, save, base) {
+    if (!track || !save || root.PCG_BERRIES.scope(save) !== track.scope || base < track.lastBase) return false;
+    const origin = track.origin, adv = save.adv || {};
+    if (!origin) return true;
+    return adv.chapter === origin.chapter && base >= origin.base &&
+      ((adv.node ?? 0) >= origin.node || Number.isInteger(origin.runs) && adv.runs === origin.runs + 1);
+  }
+  root.PCG_TRACKING_CONTROLLER = { round, source };
 })(typeof window !== 'undefined' ? window : globalThis);

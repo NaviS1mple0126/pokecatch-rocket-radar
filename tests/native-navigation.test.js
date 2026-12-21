@@ -74,6 +74,17 @@ test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量�
   assert.equal(h.persisted.wildN, 100);
 });
 
+test('垫步路线投影只包含节点类型和特殊标记，不暴露真实节点引用或附带字段', () => {
+  const h = harness();
+  const node = { type: 'wild', phenom: 'rustle', enemies: [{ uid: 'private-enemy' }], token: 'node-private' };
+  h.set({ ...h.get(), adv: { ...h.get().adv, nodes: [node] } });
+  const projected = h.bridge.read(true).adv.nodes[0];
+  assert.equal(projected.type, 'wild'); assert.equal(projected.phenom, true);
+  assert.equal(projected.token, undefined); assert.equal(projected.enemies, undefined);
+  projected.type = 'gym'; assert.equal(node.type, 'wild');
+  assert.ok(h.replies.every(row => !JSON.stringify(row).includes('node-private')));
+});
+
 test('同步复核通过后只调用一次原生进章，目标同章使用重开入口', () => {
   for (const sameChapter of [false, true]) {
     const h = harness();

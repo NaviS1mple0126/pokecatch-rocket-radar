@@ -16,6 +16,10 @@
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }
       : { state: 'completed', reason: '本轮已结束，按最新图鉴与实际加成选择下一轮' };
+    if (!track.restarted && !track.manual && track.captureOutcome &&
+      root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
+      return paused('当前实际加成下本 K 会脱球，重新选择可捕获路线', true);
+    }
     if (track.deferred) return { state: 'deferred', reason: '目标暂存，约再遇 ' +
       Math.max(0, track.K - base - (root.PCG_TRACKING_RUNNER?.lead || 5)) +
       ' 场后重新核对时段、天气和路线' };

@@ -28,13 +28,7 @@
       retryAt = 0;
     }
     function sameSource(track, save, base) {
-      const origin = track.origin, adv = save.adv || {};
-      if (root.PCG_BERRIES.scope(save) !== track.scope || !(base >= track.lastBase)) return false;
-      if (!origin) return true;
-      if (adv.chapter !== origin.chapter || base < origin.base) return false;
-      // 原生同章循环结束会增加 runs 并重置节点，野外序号仍须单调推进。
-      const completed = Number.isInteger(origin.runs) && adv.runs === origin.runs + 1;
-      return (adv.node ?? 0) >= origin.node || completed;
+      return root.PCG_TRACKING_CONTROLLER.source(track, save, base);
     }
     function valid(task, save) {
       if (!save || attempt !== task || !options.enabled() || options.getTrack() !== task.track ||

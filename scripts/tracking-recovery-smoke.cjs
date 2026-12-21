@@ -3,7 +3,7 @@ module.exports = async function verify(inspect) {
   return inspect(`(async () => {
     const originals = { scan:PCG_ROAD_SHINY.scan, build:PCG_ROUTING.build,
       create:PCG_ENCOUNTERS.create, read:PCG_SAVE.read, nativeRead:PCG_NATIVE_NAVIGATION.read,
-      prepare:PCG_MAP_ACTIONS.prepare, commit:PCG_MAP_ACTIONS.commit };
+      prepare:PCG_MAP_ACTIONS.prepare, commit:PCG_MAP_ACTIONS.commit, capture:PCG_CAPTURE_OUTCOME.evaluate };
     let mode='initial', snapshot=JSON.parse(localStorage.getItem('gachamon-save-v1')), clicks=[];
     snapshot.adv={...snapshot.adv,chapter:0,unlocked:2,node:0};snapshot.wildN=190;
     const update=enabled=>{const box=document.getElementById('pc-auto-track');box.checked=enabled;box.dispatchEvent(new Event('change'));};
@@ -13,6 +13,7 @@ module.exports = async function verify(inspect) {
           :[{id:25,chId:1,probability:1},{id:10,chId:2,probability:1}];
     try {
       update(false);
+      PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',label:'可捕获',weight:1});
       PCG_SAVE.read=PCG_NATIVE_NAVIGATION.read=()=>snapshot;
       PCG_ROAD_SHINY.scan=()=>({ready:true,base:snapshot.wildN,merged:[{gap:200-snapshot.wildN,k:200,tier:0}]});
       PCG_ROUTING.build=()=>specs().map(s=>{
@@ -42,6 +43,7 @@ module.exports = async function verify(inspect) {
       update(false);PCG_ROAD_SHINY.scan=originals.scan;PCG_ROUTING.build=originals.build;
       PCG_ENCOUNTERS.create=originals.create;PCG_SAVE.read=originals.read;PCG_NATIVE_NAVIGATION.read=originals.nativeRead;
       PCG_MAP_ACTIONS.prepare=originals.prepare;PCG_MAP_ACTIONS.commit=originals.commit;
+      PCG_CAPTURE_OUTCOME.evaluate=originals.capture;
     }
   })()`);
 };

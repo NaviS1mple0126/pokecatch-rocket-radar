@@ -66,6 +66,10 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture']) selected[key] = adv[key];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
     selected.battle = adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null;
+    // 垫步只需要路线类型和特殊节点标志，不传队伍、敌方属性或其他对象。
+    selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type,
+      phenom: !!node.phenom, event: !!node.event, way: !!node.way, special: !!node.special,
+      megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null;
     const link = save.link ? { from: save.link.from, to: save.link.to, side: save.link.side } : null;
     const dex = Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
       { n: row.n, shiny: !!row.shiny, regs: row.regs }]));

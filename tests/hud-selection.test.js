@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false } = {}) {
+function boot({ empty = false, realCapture = false } = {}) {
   const elements = new Map(), timers = [], actions = [];
   let current = freeze(save()), ready = !empty, targetPresent = true;
   function element(id) {
@@ -24,6 +24,7 @@ function boot({ empty = false } = {}) {
   const blocked = () => { throw new Error('禁止写游戏数据'); };
   const ctx = load({ document, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
   ctx.PCG_SAVE.read = () => current;
+  if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: current.wildN, merged: [{ gap: nextK() - current.wildN, k: nextK(), tier: 0 }] });
   ctx.PCG_ROUTING.build = () => ready ? [1, 10, 25].map(id => ({ id, name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, probability: 1, chId: 0, j: 2, entryK: nextK() - 2,
@@ -118,7 +119,7 @@ test('目标战斗未结算时保持本轮，结算后重读图鉴自动选择�
   assert.deepEqual(h.selected(), ['10']);
   assert.match(h.elements.get('pc-track').innerHTML, /等待.*结算/);
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
-  assert.deepEqual(h.selected(), ['25']);
+  assert.deepEqual(h.selected(), ['1']);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /等待.*结算/);
   assert.deepEqual(h.actions, []);
 });
@@ -148,7 +149,7 @@ test('后台跨过整段入图窗口，前台不补点，目标结算后按新�
   assert.deepEqual(h.selected(), ['10']);
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } });
   h.tick();
-  assert.deepEqual(h.selected(), ['25']);
+  assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.actions, []);
 });
 
@@ -279,4 +280,74 @@ test('没有可执行候选时保留目标等待，后续出现安全候选才�
   h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();
   assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, [2]);
+});
+
+test('真实K捕获失败时不默认追踪失败候选，实际加成变化后重新选可捕获项', () => {
+  const h = boot({ realCapture: true });
+  assert.deepEqual(h.selected(), []);
+  assert.match(h.elements.get('pc-track').innerHTML, /均会脱球/);
+  h.setSave({ ...h.snapshot(), buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 3600000 } } });
+  h.tick();
+  const id = Number(h.selected()[0]); assert.ok(id);
+  assert.equal(h.ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id, rate: h.ctx.PC_DATA[id].r }, 200).state, 'catch');
+  assert.doesNotMatch(h.elements.get('pc-list').innerHTML, /<small>%<\/small>/);
+});
+
+test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫步', async () => {
+  const h = boot();
+  assert.notEqual(h.elements.get('pc-fast-padding').checked, true);
+  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.tick(); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(h.actions, []);
+});
+
+test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K而不是旧闪点', () => {
+  const h = boot({ realCapture: true }), ctx = h.ctx;
+  let good = 240;
+  while (ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id: 10, rate: 255 }, good).state !== 'catch') good++;
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: h.snapshot().wildN,
+    merged: [200, good].map(k => ({ gap: k - h.snapshot().wildN, k, tier: 0 })) });
+  ctx.PCG_ROUTING.build = (s, base, K) => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1,
+    chId: 0, entryK: K - 3, j: 3, routes: [K - 3, K - 2].map(entryK => ({ id: 10, chId: 0, probability: 1, entryK, j: K - entryK })) }];
+  h.tick(); assert.deepEqual(h.selected(), ['10']);
+  assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
+  h.setSave({ ...h.snapshot(), wildN: 198 }); h.tick();
+  assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
+  assert.deepEqual(h.actions, []);
+});
+
+test('实际内容编排的受控垫步换章不丢目标，临近后准确交回精准追踪', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [0]); assert.equal(h.snapshot().wildN, 100);
+  assert.deepEqual(h.selected(), ['10']);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /来源已变化|进度回退/);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.actions, [0]);
+  h.setSave({ ...h.snapshot(), wildN: 197 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [0, 0]);
+  assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
+});
+
+test('自动目标捕获果失效后转向后续可捕获K，手动选择的目标不因捕获排序被抢回', () => {
+  for (const manual of [false, true]) {
+    const h = boot({ realCapture: true }), ctx = h.ctx;
+    h.setSave({ ...h.snapshot(), buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 3600000 } } });
+    h.tick();
+    if (manual) h.elements.get('pc-list').rows.find(row => row.pressed).onclick();
+    let good = 240;
+    while (ctx.PCG_CAPTURE_OUTCOME.evaluate(save(), { id: 10, rate: 255 }, good).state !== 'catch') good++;
+    ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: h.snapshot().wildN,
+      merged: [200, good].map(k => ({ gap: k - h.snapshot().wildN, k, tier: 0 })) });
+    ctx.PCG_ROUTING.build = (s, base, K) => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1,
+      chId: 0, entryK: K - 3, j: 3, routes: [K - 3, K - 2].map(entryK => ({ id: 10, chId: 0, probability: 1, entryK, j: K - entryK })) }];
+    h.setSave({ ...h.snapshot(), buffs: {} }); h.tick();
+    assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + (manual ? 200 : good)));
+    assert.deepEqual(h.actions, []);
+  }
 });
