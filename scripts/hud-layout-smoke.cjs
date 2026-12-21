@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 module.exports = async ({ call, game, session, temp, delay }) => {
+  assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
+    ['全部', '普通', '少见', '稀有'], '稀有度菜单只保留四项');
   for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);

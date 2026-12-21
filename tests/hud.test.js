@@ -71,6 +71,10 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
   assert.equal(ui.filterCandidates(rows, { name: '<script>' }).length, 0);
   assert.equal(ui.filterCandidates(rows, { name: '蚁', tier: 'rare' }).length, 0);
   assert.equal(ui.filterCandidates(rows).length, 4);
+  const select = ui.markup.match(/<select id="pc-road-rarity"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual(Array.from(select.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g), m => [m[1], m[2]]),
+    [['all', '全部'], ['common', '普通'], ['uncommon', '少见'], ['rare', '稀有']]);
+  assert.match(ui.candidate({ id: 329, name: '超音波幼虫' }, {}), />少见<\/span>/);
 });
 
 test('面板保留两项默认开关，移除手动概率估算并使用侧边入口', () => {

@@ -4,7 +4,7 @@
   const defaults = Object.freeze({ autoTrack: true, filterDex: true });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
-  const rarityLabels = { common: '普通', uncommon: '较稀有', rare: '稀有', legendary: '传说／幻兽', unknown: '未分类' };
+  const rarityLabels = { common: '普通', uncommon: '少见', rare: '稀有', legendary: '传说／幻兽', unknown: '未分类' };
   function rarity(id) {
     const tiers = root.PC_ENCOUNTER_DATA?.tiers || {};
     const key = tiers[id] || tiers[root.PCG_ENCOUNTERS?.baseOf(id)];
@@ -130,7 +130,7 @@
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span>按补图鉴收益排序</span></div><span class="pc-count" id="pc-count">—</span></div>
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
-              <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部稀有度</option><option value="common">普通</option><option value="uncommon">较稀有</option><option value="rare">稀有</option><option value="legendary">传说／幻兽</option><option value="unknown">未分类</option></select>
+              <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">普通</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
               <input id="pc-road-search" type="search" maxlength="80" placeholder="搜索精灵名称" aria-label="按精灵名称筛选" autocomplete="off">
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
             </div>
