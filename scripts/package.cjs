@@ -18,6 +18,7 @@ function files() {
     'icons/rocket-32.png', 'icons/rocket-48.png', 'install-auto-update.cmd',
     'installer.css', 'installer.html', 'installer.js',
     'manifest.json', 'map-actions.js', 'offline-auto-v2.js', 'legend-sweep.js', 'legend-team.js', 'elite-loader.js',
+    'elite-engine.html', 'elite-engine-host.js',
     'offline-engine.js',
     'offline-estimates.js', 'offline-target.js', 'offline-launcher.js', 'offline-observer.js', 'raid-pool.js',
     'offline-state.js', 'offline-ui.js', 'offline-window.js', 'offline-window-background.js', 'offline.css',

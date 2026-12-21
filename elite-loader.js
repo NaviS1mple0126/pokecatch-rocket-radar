@@ -1,87 +1,72 @@
-// 蛛插件（Ranni 配队站）WASM 引擎加载器：动态 import ES module，初始化 wasm + game_data，
-// 提供 legend_capture 配队胜率接口。移植自蛛插件 elite-site.js。
+// 火箭队·配队引擎客户端：在游戏页注入隐藏 iframe，把配队请求转发给扩展页面
+// elite-engine.html 中运行的 WASM 引擎（在自己的源内创建 Worker）。
+// 对外暴露 window.PCG_WASM_ENGINE，接口与旧版保持一致。
 (function (root) {
   'use strict';
   if (root.__PCG_WASM_ENGINE__) return;
   root.__PCG_WASM_ENGINE__ = true;
 
-  const site = new URL(chrome.runtime.getURL('sandbox/'));
-  let assets = null;
-  let loading = false;
+  let frame = null;
+  let ready = false;
+  let readyWaiters = [];
+  const pending = new Map();
+  let nextId = 1;
 
-  async function load() {
-    const module = file => import(new URL(file, site).href);
-    const [utils, modes, box, engine, worker, rawMod, reachMod] = await Promise.all([
-      module('elite-utils.js'), module('elite-modes.js'), module('elite-custom-box.js'), module('elite-custom-engine.js'), module('elite-worker-pool.js'),
-      module('elite-data.js'), module('elite-reach.js')
-    ]);
-    const raw = rawMod.default;
-    const reach = reachMod.default;
-    const gameData = utils.indexGameData(raw);
-    const legendFights = (reach.legend_fights || []).filter(f => f.elite_template || (f.zone_id >= 64901 && f.zone_id <= 64904));
-    const workerPool = new worker.EngineWorkerPool(1, { gameDataBytes: worker.buildSlimEngineDataBytes(raw) });
-    return { modes, box, engine, gameData, legendFights, reach, workerPool };
+  function ensureFrame() {
+    if (frame && frame.isConnected) return frame;
+    const url = root.chrome.runtime.getURL('elite-engine.html');
+    frame = document.createElement('iframe');
+    frame.src = url;
+    frame.title = '火箭队配队引擎';
+    frame.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;border:0;visibility:hidden;';
+    (document.documentElement || document.body).appendChild(frame);
+    return frame;
+  }
+
+  root.addEventListener('message', (ev) => {
+    if (!frame || ev.source !== frame.contentWindow) return;
+    const msg = ev.data;
+    if (!msg || msg.__pcg_engine !== true) return;
+    if (msg.type === 'ready') {
+      ready = true;
+      const ws = readyWaiters; readyWaiters = [];
+      ws.forEach(fn => fn());
+      return;
+    }
+    const entry = pending.get(msg.id);
+    if (!entry) return;
+    if (msg.type === 'progress') {
+      if (typeof entry.onProgress === 'function') {
+        try { entry.onProgress(msg.progress); } catch { /* 忽略回调异常 */ }
+      }
+    } else if (msg.type === 'result') {
+      pending.delete(msg.id);
+      entry.resolve(msg.result);
+    } else if (msg.type === 'error') {
+      pending.delete(msg.id);
+      entry.reject(new Error(msg.error));
+    }
+  });
+
+  function waitReady() {
+    if (ready) return Promise.resolve();
+    return new Promise(res => readyWaiters.push(res));
   }
 
   async function call(op, options, onProgress) {
-    if (loading) throw Error('引擎正在加载');
-    if (!assets) {
-      loading = true;
-      try { assets = await load(); } finally { loading = false; }
-    }
-    const { modes, box, engine, gameData, legendFights, reach, workerPool } = assets;
-    const progress = msg => { if (typeof onProgress === 'function' && typeof msg === 'string') onProgress(msg); };
-    const key = f => f.zone_id + ':' + f.foe_id;
-
-    if (op === 'list') {
-      return legendFights.map(f => ({
-        key: key(f), zoneId: f.zone_id, foeId: f.foe_id, name: f.desc, region: f.region,
-        isRoam: !!f.is_roam, hasChroma: !!f.has_chroma, when: f.when, moon: f.moon
-      }));
-    }
-
-    if (op === 'run') {
-      const mode = options?.mode || 'legend_capture';
-      const baseCfg = modes.getDefaultModeConfig(gameData);
-      const runs = Number(options?.runs) || 300;
-      const fight = legendFights.find(f => key(f) === options?.boss);
-      if (!fight) throw Error('找不到目标传说首领数据');
-      const cfgSnapshot = { ...baseCfg, legendKey: key(fight) };
-      const modeCtx = modes.resolveModeContext('legend_capture', cfgSnapshot, gameData, reach);
-      const importedBox = (options?.mons || []).map((mon, index) => ({
-        id: mon.id, uid: 'box-' + index, level: mon.level, rank: mon.rank, shiny: mon.shiny, taste: mon.taste
-      }));
-      const customState = box.normalizeCustomState({
-        importedBox, allyShinyBonus: 0, allyShinyBonusByRegion: options?.bonus,
-        simRuns: runs, explicitEmpty: true, autoTeamAllowUnequipMega: false
-      }, gameData);
-      if (!customState.importedBox.length) throw Error('引擎没有识别到仓库中的宝可梦');
-
-      const search = await engine.autoBuildTeamFromBox({
-        customState, modeCtx, cfgSnapshot, gameData, workerPool, onProgress: progress
-      });
-      let sim = search.bundle?.sim || null;
-      progress('已找到推荐阵容，正在复测结果…');
-      const result = await engine.runCustomSimulation({
-        customState: { ...customState, roster: search.roster }, modeCtx, cfgSnapshot, gameData, workerPool, skipBanCheck: true
-      });
-      sim = result.sim || sim;
-      if (!sim) throw Error('模拟引擎没有返回有效结果');
-      if (typeof sim.win_rate !== 'number' || sim.win_rate < 0 || sim.win_rate > 1) throw Error('模拟引擎没有返回有效胜率');
-
-      return {
-        mode, winRate: sim.win_rate, avgSurvivors: sim.avg_survivors, avgRounds: sim.avg_rounds,
-        team: (search.roster || []).map(m => ({
-          boxIndex: /^box-\d+$/.test(m.boxUid) ? Number(m.boxUid.slice(4)) : null,
-          id: m.id, name: gameData.pokemonById.get(m.id)?.name_zh || ('#' + m.id),
-          ban: Array.isArray(m.ban) ? m.ban.map(mv => gameData.moves?.[mv]?.name_zh || mv) : []
-        })),
-        title: modeCtx.title
-      };
-    }
-
-    throw Error('暂不支持的操作：' + op);
+    const f = ensureFrame();
+    await waitReady();
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject, onProgress });
+      try {
+        f.contentWindow.postMessage({ __pcg_engine: true, id, type: 'call', op, options }, '*');
+      } catch (err) {
+        pending.delete(id);
+        reject(err);
+      }
+    });
   }
 
-  root.PCG_WASM_ENGINE = { call, get ready() { return !!assets; } };
+  root.PCG_WASM_ENGINE = { call, get ready() { return ready; } };
 })(typeof window !== 'undefined' ? window : globalThis);
