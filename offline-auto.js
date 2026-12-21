@@ -37,27 +37,41 @@
     return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
 
+  function fmtMin(ms) {
+    return Math.max(0, Math.round(ms / 60000));
+  }
+
+  // 火箭队黑红主题进度卡，与插件面板视觉统一
   function ensureView() {
     if (view && view.host.isConnected) return view;
     const host = root.document.createElement('div');
     host.id = 'pc-offline-auto-overlay';
-    host.style.cssText = 'position:fixed;z-index:2147483647;top:12px;right:12px;max-width:min(360px,calc(100vw - 24px))';
+    host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(340px,calc(100vw - 36px))';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
       ':host{all:initial}' +
-      'article{width:100%;box-sizing:border-box;background:#101727;border:1px solid #394660;border-radius:14px;box-shadow:0 12px 44px #05091666;color:#eff3ff;font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
-      'header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
-      'strong{color:#86e8db;font-size:14px}' +
-      'header span{color:#b9c8df;font-size:12px}' +
-      '.info{color:#ffda91;margin:0;font-size:12.5px}' +
-      '.status{color:#b9c8df;margin:0;font-size:12px;white-space:pre-line}' +
-      'time{display:block;font:bold 30px/1.2 system-ui;font-variant-numeric:tabular-nums;color:#fff}' +
-      'progress{display:block;width:100%;height:5px;accent-color:#86e8db}' +
+      'article{width:100%;box-sizing:border-box;border:1px solid #612029;border-radius:14px;background:#111115;box-shadow:0 12px 40px rgba(0,0,0,.55),0 2px 6px rgba(164,26,38,.16);color:#f2edef;font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
+      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #612029;background:#1c1316}' +
+      'strong{color:#f2edef;font-size:15px;font-weight:700}' +
+      'header span{color:#ff8990;font-size:13px;font-weight:600}' +
+      'section{padding:12px 14px;display:flex;flex-direction:column;gap:8px}' +
+      '.info{color:#ffda91;margin:0;font-size:13px}' +
+      '.status{color:#cfc6ca;margin:0;font-size:13.5px;white-space:pre-line}' +
+      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#f2edef;letter-spacing:.5px}' +
+      'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b82c39}' +
+      '.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #612029;border-radius:6px;background:#19191f;color:#ff8990;font-size:12px;font-weight:600}' +
+      '.row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}' +
+      '.label{color:#cfc6ca;font-size:12.5px}' +
+      '.value{color:#f2edef;font-size:13px;font-weight:600}' +
+      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #d05563;border-radius:9px;background:#8c1728;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
+      '.stop-btn:hover{background:#a31d2f;border-color:#f04b55}' +
       '[hidden]{display:none!important}' +
       '</style>' +
       '<article><header><strong>离线神兽全自动</strong><span id="sub"></span></header>' +
-      '<p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
-      '<p class="status" id="status">等待中…</p></article>';
+      '<section><p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
+      '<p class="status" id="status">等待中…</p>' +
+      '<div class="row" id="meta" hidden><span class="label" id="meta-label"></span><span class="value" id="meta-value"></span></div>' +
+      '<button class="stop-btn" id="stop" hidden>停止全自动</button></section></article>';
     root.document.documentElement.appendChild(host);
     const q = sel => shadow.querySelector(sel);
     view = {
@@ -65,12 +79,18 @@
       setSub: t => { q('#sub').textContent = t; },
       setInfo: t => { const e = q('#info'); e.hidden = !t; e.textContent = t || ''; },
       setStatus: t => { q('#status').textContent = t; },
+      setMeta: (label, value) => { const r = q('#meta'); r.hidden = !label; q('#meta-label').textContent = label || ''; q('#meta-value').textContent = value || ''; },
       countdown: (left, total, text) => {
         q('#time').hidden = false; q('#bar').hidden = false;
         q('#time').textContent = fmtClock(left);
         q('#bar').max = Math.max(1, total);
         q('#bar').value = Math.max(0, total - left);
         q('#status').textContent = text;
+      },
+      showStop: (visible, handler) => {
+        const btn = q('#stop');
+        btn.hidden = !visible;
+        btn.onclick = handler || null;
       },
       close: () => { try { host.remove(); } catch {} view = null; }
     };
@@ -166,13 +186,34 @@
 
   async function away(save, btn) {
     if (acting) return;
-    if (!job || !save || ownerOf(save) !== job.owner) return;
+    if (!save) return;
     acting = true;
     setHold(true);
     const v = ensureView();
+    const existingRoll = job ? job.roll : 0;
+    const existingLimit = job ? job.limit : cfg.limit;
+    const existingCutMs = job ? job.cutMs : cfg.cutMs;
+    const existingOwner = job ? job.owner : ownerOf(save);
+    const existingTarget = job ? job.target : capturableTarget(save);
+    const existingId = job ? job.id : existingTarget?.id;
+    if (!job) {
+      // job 丢失恢复：重建 job 并继续模拟
+      job = { owner: existingOwner, target: existingTarget, id: existingId, at: Date.now(), tick: Number(save?.lastTick), roll: existingRoll, limit: existingLimit, cutMs: existingCutMs, phase: 'away' };
+      await saveJob();
+      try { console.log('[offline-auto] job 丢失，已从当前存档恢复'); } catch {}
+    }
     v.setSub(job.roll > 0 ? ('重抽 ' + job.roll + '/' + job.limit) : '');
+    v.showStop(true, async () => {
+      stopCountdown();
+      await clearJob();
+      setHold(false);
+      v.close();
+      acting = false;
+    });
     try {
+      if (ownerOf(save) !== job.owner) throw new Error('存档账号与任务不匹配');
       v.setStatus('正在用离线副本模拟，请保留此标签页…');
+      v.setMeta('重抽阈值', fmtMin(job.cutMs) + ' 分钟 · 上限 ' + job.limit + ' 次');
       const { sample, anchor } = await simulate(save);
       const ev = targetEvent(sample, job.target);
       if (!ev) throw new Error('模拟未记录到目标捕获，请手动继续游戏');
@@ -180,7 +221,7 @@
       if (tooSlow) {
         job.roll += 1; job.phase = 'retry';
         await saveJob();
-        v.setInfo('预测约 ' + Math.round(ev.to / 60000) + ' 分钟，超过阈值，自动重抽');
+        v.setInfo('预测约 ' + fmtMin(ev.to) + ' 分钟，超过阈值，自动重抽');
         v.setStatus('即将重抽（' + job.roll + '/' + job.limit + '）…');
         btn.click();
         return;
@@ -188,7 +229,9 @@
       const due = anchor + ev.to + MARGIN;
       job.phase = 'return';
       await saveJob();
-      v.setInfo('预计捕获约 ' + Math.round(ev.to / 60000) + ' 分钟后');
+      v.setInfo('预计捕获约 ' + fmtMin(ev.to) + ' 分钟后');
+      v.setMeta('结算时间', new Date(due).toLocaleTimeString());
+      v.showStop(false);
       const total = Math.max(1000, due - Date.now());
       stopCountdown();
       const click = async () => {
@@ -208,6 +251,7 @@
       }, 500);
     } catch (e) {
       v.setStatus('全自动停止：' + (e && e.message ? e.message : e));
+      v.showStop(false);
       failedAt = Date.now() + FAIL_COOLDOWN;
       await clearJob();
       setHold(false);
@@ -219,24 +263,43 @@
     await loadJob();
     const save = readSave();
     try { console.log('[offline-auto] on=', cfg.on, 'job=', !!job, 'btn=', !!continueButton(), 'target=', !!capturableTarget(save)); } catch {}
-    if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); return; }
-    ensureView();
+    if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); if (view) view.close(); return; }
+    const v = ensureView();
+    v.showStop(job && job.phase !== 'return', async () => {
+      stopCountdown();
+      await clearJob();
+      setHold(false);
+      v.close();
+      acting = false;
+    });
 
     const btn = continueButton();
     const target = capturableTarget(save);
 
     if (btn) {
+      // 有「继续」按钮：要么恢复续跑 job，要么 job 丢失但 target 仍存在→重建并模拟
       if (job && job.phase !== 'return') await away(save, btn);
-      else if (job) ensureView().setStatus('到点自动继续中…');
-      else ensureView().setStatus('全自动已开启，正在等待检测到神兽捕获战…');
+      else if (job) v.setStatus('到点自动继续中…');
+      else if (target) await away(save, btn); // job 丢失但目标仍存在，重建并模拟
+      else v.setStatus('全自动已开启，但未检测到可捕获神兽');
       return;
     }
 
-    if (Date.now() < failedAt) { ensureView().setStatus('全自动已停止，请手动处理或刷新后重试'); return; }
+    if (Date.now() < failedAt) { v.setStatus('全自动已停止，请手动处理或刷新后重试'); v.showStop(false); return; }
 
-    if (job && !btn) ensureView().setStatus('正在等待游戏加载与「继续」按钮…');
+    if (job && !btn) v.setStatus('正在等待游戏加载与「继续」按钮…');
     if (job && job.phase === 'retry' && target) { await leave(save, target, true); return; }
     if (!job && target) { await leave(save, target, false); return; }
+    if (!job && !target) {
+      v.setStatus('全自动已开启，进入神兽捕获战后自动开始');
+      v.setMeta(null, null);
+      v.showStop(true, async () => {
+        cfg.on = false;
+        try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
+        setHold(false);
+        v.close();
+      });
+    }
     if (hold && !job) setHold(false);
   }
 
