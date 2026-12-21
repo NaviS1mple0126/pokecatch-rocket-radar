@@ -193,7 +193,7 @@
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
-                <label title="仅异色团战需要配队胜率模拟，普通神兽捕获战直接进图"><span>胜率阈值</span> <input type="number" id="pc-offline-winrate" min="0" max="100" step="1" value="0"> <span>%</span></label>
+                <label title="WASM 模拟胜率低于此阈值时跳过该神兽"><span>胜率阈值</span> <input type="number" id="pc-offline-winrate" min="0" max="100" step="1" value="75"> <span>%</span></label>
               </div>
             </div>
             <div class="pc-offline-catchable">

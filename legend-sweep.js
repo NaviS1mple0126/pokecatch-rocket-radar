@@ -84,7 +84,7 @@
   let sweepList = [];
   let sweepIndex = 0;
 
-  async function sweep(onProgress, winRate = 0) {
+  async function sweep(onProgress, winRate = 75) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;

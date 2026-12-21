@@ -206,7 +206,7 @@
   const offlineAutoCfg = () => {
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
     const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 50)));
-    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 0));
+    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 75));
     return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate };
   };
   const saveOfflineAutoCfg = async () => {
