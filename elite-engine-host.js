@@ -46,8 +46,16 @@
       const runs = Number(options?.runs) || 300;
       const fight = legendFights.find(f => key(f) === options?.boss);
       if (!fight) throw Error('找不到目标传说首领数据');
-      const cfgSnapshot = { ...baseCfg, legendKey: key(fight) };
-      const modeCtx = modes.resolveModeContext('legend_capture', cfgSnapshot, gameData, reach);
+      const bossKey = key(fight);
+      // 异色(传说精英)模式需要 elite_template；无模板的（如盖诺赛克特卡带）回退普通捕获
+      const ctxMode = mode === 'legend_elite' && !fight.elite_template ? 'legend_capture' : mode;
+      const cfgSnapshot = {
+        ...baseCfg,
+        legendKey: bossKey,
+        legendEliteKey: bossKey,
+        legendEliteTier: Number(options?.legendEliteTier) || 6
+      };
+      const modeCtx = modes.resolveModeContext(ctxMode, cfgSnapshot, gameData, reach);
       const importedBox = (options?.mons || []).map((mon, index) => ({
         id: mon.id, uid: 'box-' + index, level: mon.level, rank: mon.rank, shiny: mon.shiny, taste: mon.taste
       }));

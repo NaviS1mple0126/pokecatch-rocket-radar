@@ -115,7 +115,7 @@
             const boss = item.id + ':' + item.foe;
             console.log('[sweep] WASM run 开始 boss=', boss, 'mons=', mons.length);
             const res = await root.PCG_WASM_ENGINE.call('run', {
-              mode: 'legend_capture', boss, mons, runs: 100, bonus: {}
+              mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: 6, boss, mons, runs: 100, bonus: {}
             }, msg => onProgress?.({ index: i, total: sweepList.length, label, status: msg }));
             wr = Math.round((res.winRate || 0) * 100);
             wasmTeam = res.team || null;
