@@ -10,6 +10,7 @@
   const JOB_KEY = 'pcg.offlineAutoJob.v1';
   const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 50 });
   const MARGIN = 6000;
+  const FAIL_COOLDOWN = 30000;
 
   const storage = root.chrome?.storage?.local;
   const session = root.chrome?.storage?.session;
@@ -18,6 +19,7 @@
   let job = null;
   let acting = false;
   let hold = false;
+  let failedAt = 0;
 
   const readSave = () => { try { return JSON.parse(root.localStorage.getItem(SAVE_KEY)); } catch { return null; } };
   const dayRaw = () => { try { return root.localStorage.getItem(DAY_KEY) || ''; } catch { return ''; } };
@@ -28,9 +30,19 @@
     hold = value;
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
+
+  let overlay = null;
   function show(text) {
-    try { const el = root.document.getElementById('pc-offline-message'); if (el) el.textContent = text; } catch {}
+    try {
+      if (!overlay || !overlay.isConnected) {
+        overlay = root.document.createElement('div');
+        overlay.style.cssText = 'position:fixed;z-index:2147483647;top:12px;right:12px;max-width:min(360px,calc(100vw - 24px));background:#101727;border:1px solid #394660;border-radius:12px;box-shadow:0 12px 44px #05091666;color:#eff3ff;font:13px/1.7 system-ui,"Microsoft YaHei",sans-serif;padding:10px 14px;white-space:pre-line';
+        root.document.documentElement.appendChild(overlay);
+      }
+      overlay.textContent = text;
+    } catch {}
   }
+  function clearOverlay() { try { overlay?.remove(); overlay = null; } catch {} }
 
   async function loadCfg() {
     try {
@@ -41,9 +53,7 @@
   async function loadJob() {
     try { job = session?.get ? (await session.get(JOB_KEY))[JOB_KEY] || null : null; } catch { job = null; }
   }
-  async function saveJob() {
-    try { if (session?.set) await session.set({ [JOB_KEY]: job || null }); } catch {}
-  }
+  async function saveJob() { try { if (session?.set) await session.set({ [JOB_KEY]: job || null }); } catch {} }
   async function clearJob() { job = null; await saveJob(); }
 
   function capturableTarget(save) {
@@ -54,9 +64,17 @@
   }
 
   function continueButton() {
-    const list = [...root.document.querySelectorAll('.title-fx .ti-menu .ti-go')];
-    return list.find(b => b && !b.disabled && b.getClientRects().length &&
-      /^(继续|繼續|Continuer|Continue)$/i.test((b.textContent || '').trim())) || null;
+    const text = /^(继续|繼續|Continuer|Continue|继续游戏|继续冒险)$/i;
+    const pools = [
+      [...root.document.querySelectorAll('.title-fx .ti-menu .ti-go')],
+      [...root.document.querySelectorAll('.title-fx button')],
+      [...root.document.querySelectorAll('button')]
+    ];
+    for (const list of pools) {
+      const hit = list.find(b => b && !b.disabled && b.getClientRects().length && text.test((b.textContent || '').trim()));
+      if (hit) return hit;
+    }
+    return null;
   }
 
   function runSample(bundle, save, anchor, duration, raw) {
@@ -122,6 +140,7 @@
     acting = true;
     setHold(true);
     try {
+      show('正在用离线副本模拟，请保留此标签页…');
       const { sample, anchor } = await simulate(save);
       const ev = targetEvent(sample, job.target);
       if (!ev) throw new Error('模拟未记录到目标捕获，请手动继续游戏');
@@ -146,10 +165,12 @@
         } finally {
           await clearJob();
           setHold(false);
+          clearOverlay();
         }
       }, wait);
     } catch (e) {
       show('全自动停止：' + (e && e.message ? e.message : e));
+      failedAt = Date.now() + FAIL_COOLDOWN;
       await clearJob();
       setHold(false);
     } finally {
@@ -162,11 +183,22 @@
     await loadJob();
     const save = readSave();
     if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); return; }
+
     const btn = continueButton();
     const target = capturableTarget(save);
-    if (job && btn && job.phase !== 'return') { await away(save, btn); return; }
-    if (job && job.phase === 'retry' && target && save) { await leave(save, target, true); return; }
-    if (!job && target && save) { await leave(save, target, false); return; }
+
+    // 标题页（有「继续」按钮）：只处理任务，绝不重新离开
+    if (btn) {
+      if (job && job.phase !== 'return') await away(save, btn);
+      else if (job) show('到点自动继续中…');
+      return;
+    }
+
+    // 游戏页：失败冷却内不再触发离开，避免刷新循环
+    if (Date.now() < failedAt) { show('全自动已停止，请手动处理或刷新后重试'); return; }
+
+    if (job && job.phase === 'retry' && target) { await leave(save, target, true); return; }
+    if (!job && target) { await leave(save, target, false); return; }
     if (hold && !job) setHold(false);
   }
 

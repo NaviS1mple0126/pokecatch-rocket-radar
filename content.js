@@ -190,15 +190,23 @@
     offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
-  $('pc-offline-auto').onchange = e => {
-    const value = { on: e.target.checked, cutMs: 8 * 60000, limit: 50 };
-    try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': value }); } catch {}
-    updateUI();
+  const offlineAutoCfg = () => {
+    const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
+    const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 50)));
+    return { on: $('pc-offline-auto').checked, cutMs: cut * 60000, limit };
   };
+  const saveOfflineAutoCfg = () => { try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': offlineAutoCfg() }); } catch {} };
+  $('pc-offline-auto').onchange = () => { saveOfflineAutoCfg(); updateUI(); };
+  $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
+  $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
   (async () => {
     try {
       const cfg = (await chrome.storage.local.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
-      if (cfg && cfg.on) { $('pc-offline-auto').checked = true; }
+      if (cfg) {
+        $('pc-offline-auto').checked = !!cfg.on;
+        if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
+        if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
+      }
     } catch {}
   })();
   function resumeOnline() {

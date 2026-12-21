@@ -211,6 +211,11 @@
   #pc-hud .pc-guide-head, #pc-hud .pc-guide-scroll, #pc-hud .pc-guide-foot { padding: 10px; }
 }
 #pc-hud #pc-offline-open, #pc-hud #pc-offline-resume { width: 100%; margin: 8px 0; padding: 12px; border: 1px solid #d05563; border-radius: 10px; background: #8c1728; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  #pc-hud .pc-offline-mode { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+  #pc-hud .pc-offline-auto-fields { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; color: #e6dce0; font-size: 13px; }
+  #pc-hud .pc-offline-auto-fields label { display: flex; align-items: center; gap: 6px; }
+  #pc-hud .pc-offline-auto-fields input { width: 64px; padding: 5px 7px; border: 1px solid #75646e; border-radius: 7px; background: #211c22; color: #f2edef; font: inherit; }
+  #pc-hud .pc-offline-actions { display: flex; flex-direction: column; }
 #pc-hud #pc-update-open { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 9px; color: #ffe7e6; background: #42191f; border: 1px solid #934049; }
 #pc-hud #pc-update-open:is(:hover,[aria-expanded=true]) { background: #a21626; border-color: #ff7c83; }
 #pc-hud [data-upgrade=true]::after { content: ""; position: absolute; right: -2px; top: -2px; width: 10px; height: 10px; border: 2px solid #1b1216; border-radius: 50%; background: #ffbf61; }

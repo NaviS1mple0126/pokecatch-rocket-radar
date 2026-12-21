@@ -113,7 +113,7 @@
         <section class="pc-guide-card" role="dialog" aria-labelledby="pc-offline-guide-title" aria-describedby="pc-offline-guide-summary">
           <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">离线神兽怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
           <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
-            <p class="pc-guide-summary" id="pc-offline-guide-summary">先准备，再关游戏；保留预测窗，最后手动回来结算。</p>
+            <p class="pc-guide-summary" id="pc-offline-guide-summary">先准备，再选手动预测或全自动：手动保留预测窗并手动结算；全自动自动离开、离线模拟、到点自动继续（可重抽）。</p>
             <ol class="pc-guide-steps">
               <li><strong>联网准备好游戏</strong><p>在游戏里进入要刷的神兽区域，配好队伍和捕获设置，确认所需树果已实际生效。处理礼物、奖励和其他待选弹窗，确认游戏可以正常推进。</p></li>
               <li><strong>打开独立预测窗，等规则准备好</strong><p>点击“打开独立预测窗”。暂时保留游戏标签，直到预测窗提示“规则已准备，请关闭游戏标签并保留本窗”。浏览器若拦截弹窗，请允许本网站弹出窗口。</p></li>
@@ -124,11 +124,12 @@
             <section class="pc-guide-details" aria-label="结果与常见问题">
               <h3>常见问题</h3>
               <details><summary>“首次成功捕获神兽后停止”是什么？</summary><p>只让计算副本在首次成功捕获神兽后结束。取消勾选会继续模拟可用范围；它不会暂停或替你操作真实游戏。</p></details>
+              <details><summary>“离线神兽全自动”是什么？</summary><p>检测到神兽捕获战后，自动离开游戏并离线模拟，到点自动点击原生“继续”结算；预测超过阈值自动重抽，超过上限后按当前结果结算。阈值和上限可在离线神兽页设置。全自动期间与路闪进图/垫步/续吃互斥，页面右上角会显示当前阶段与倒计时。</p></details>
               <details><summary>为什么没有结果，或提示没有战斗？</summary><p>未记录捕获不等于没有遭遇。请检查区域、队伍、捕获设置，以及游戏是否暂停或卡在待选奖励。需要改变配置时，先回游戏调整，再重新准备预测。</p></details>
               <details><summary>在抓异色神兽，为什么只列出普通闪光？</summary><p>先看预测窗的“快照目标”和阶段。异色挑战与异色捕获是两个阶段，挑战胜利不等于捕获；原生离线可能退出挑战区域、回普通章节。结果会分别说明两份副本是否仍在目标区域、已退出、等待选择或捕获成功。目标或阶段与游戏画面不一致时，回游戏确认进入捕获阶段并等待保存，再重新准备预测。</p></details>
               <details><summary>白屏、规则未准备或兼容核对失败怎么办？</summary><p>不要先关游戏标签。确认已允许弹窗；若仍白屏，关闭预测窗，重新加载扩展并刷新游戏后再打开。规则核对失败时按提示处理，旧结果不能继续作为依据。</p></details>
               <details><summary>为什么预测不到完整 8 小时？</summary><p>范围最多 8 小时，同时受游戏离线上限和已缓存的巴黎日期限制。接近日界会缩短范围；跨日或快照已变化时，需要重新准备并计算。</p></details>
-              <details><summary>“重新计算”“停止预测”和“恢复本页在线操作”有什么区别？</summary><p>“重新计算”重新核对规则并运行副本；“停止预测”停止计算副本。游戏页的“恢复本页在线操作”仅解除本插件在该页的进图、续吃暂停，不负责联网，也不会代替游戏结算。仍在离线预测时请继续保留独立预测窗，避免推进真实存档。</p></details>
+              <details><summary>“重新计算”“停止预测”和“恢复本页在线操作”有什么区别？</summary><p>“重新计算”重新核对规则并运行副本；“停止预测”停止计算副本。游戏页的“恢复在线操作”仅解除本插件在该页的进图、续吃暂停，不负责联网，也不会代替游戏结算。仍在离线预测时请继续保留独立预测窗，避免推进真实存档。</p></details>
             </section>
           </div>
           <footer class="pc-guide-foot"><span>以游戏实际结算为准</span><button type="button" id="pc-offline-guide-done">我知道了</button></footer>
@@ -176,13 +177,17 @@
         </section>
         <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">少见</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
-          <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>独立窗口 · 本地隔离副本</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
-          <p class="pc-offline-note">先正常联网准备队伍和路线，打开预测窗并等待规则准备完成，再手动关闭游戏标签，保留预测窗。</p>
-          <p class="pc-offline-note">等待期间不要在其他标签或设备推进同一存档。查看结果后，手动重进游戏，由游戏正常结算。</p>
-          <button type="button" id="pc-offline-open">打开独立预测窗</button>
-          <button type="button" id="pc-offline-resume">恢复本页在线操作</button>
-          <label class="pc-label" title="检测到神兽捕获战后自动离开、离线模拟、到点自动继续；预测超过 8 分钟自动重抽（上限 50 次）"><input type="checkbox" id="pc-offline-auto"><span class="pc-control-name">离线神兽全自动</span></label>
-          <p id="pc-offline-message" class="pc-offline-note" role="status">打开后暂停进图和续吃。关闭预测窗或刷新游戏页后，按原设置自动恢复。</p>
+          <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>本地隔离副本 · 只读预测</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
+          <div class="pc-offline-mode">
+            <label class="pc-label" title="检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto"><span class="pc-control-name">离线神兽全自动</span></label>
+            <div class="pc-offline-auto-fields">
+              <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
+              <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
+            </div>
+          </div>
+          <p class="pc-offline-note">手动预测：打开独立预测窗，等规则准备好后关闭游戏标签、保留预测窗，到点后手动重进结算。</p>
+          <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
+          <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
         </section>
       </div>
     </section>`;
