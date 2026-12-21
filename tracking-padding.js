@@ -1,16 +1,16 @@
-// 远期刷完整草段后正常重开；所有动作复用地图提交保护，不回写游戏字段。
+// 按实际草段边界正常重开；所有动作复用地图提交保护，不回写游戏字段。
 (function (root) {
   'use strict';
-  const ordinary = node => node?.type === 'wild' && !node.phenom && !node.event && !node.way &&
-    !node.special && !node.megaRaid && !node.static && !node.roam;
+  const ordinary = root.PCG_PADDING_STRATEGY.ordinary;
   function create(options) {
     const clock = options.clock || Date.now;
     const read = options.read || (() => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true));
     let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
-    let settingKey = '', incomeChapter = null, previous = null, lastPageAt = 0, metrics = null, metricSecond = -1;
+    let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
-    let applyPending = false, decision = null;
+    let applyPending = false, decision = null, speedPolicy = 'opening';
+    let watching = null;
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
     const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
@@ -34,10 +34,21 @@
     }
     function cancel(reason = '') {
       const previous = task;
-      task = null; owner = false; message = reason;
+      task = null; watching = null; owner = false; message = reason;
       if (previous?.locked) { previous.locked = false; options.lock(false); }
     }
     function fail(track, reason) { track.failure = reason; cancel(reason); }
+    function watchBoundary(track, snapshot) {
+      if (watching || !root.requestAnimationFrame) return;
+      const token = { track }; watching = token;
+      root.requestAnimationFrame(() => {
+        if (watching !== token) return;
+        watching = null;
+        if (options.getTrack() !== track || !options.enabled() || track.failure || track.restarted || root.document?.hidden) return;
+        if (read() === snapshot) watchBoundary(track, snapshot);
+        else pulse();
+      });
+    }
     function handoff(track) {
       cancel('已退出快速垫步，正在重新规划目标路线');
       if (!engaged || handedOff || track.failure || track.restarted) return;
@@ -104,11 +115,12 @@
       }
       const config = settings(), nextSettingKey = JSON.stringify(config);
       if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null;
-        applyPending = true; decision = null; settingKey = nextSettingKey; }
+        applyPending = true; decision = null; speedPolicy = 'opening'; settingKey = nextSettingKey; }
       incomeChapter ??= adv.chapter;
-      const policy = config.mode === 'income' ? 'income' : config.cutoff;
+      const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
       const observation = measured(save);
       meter.sync(observation);
+      if (config.mode === 'speed' && adv.nodes?.length) meter.observeLayout(adv.chapter, adv.nodes);
       if (previous && adv.runs === previous.adv.runs + 1) {
         const oldBase = adv.battle?.kind === 'wild' && Number.isInteger(adv.battle.wk) ? adv.battle.wk : base;
         meter.finish({ ...observation, wildN: oldBase, adv: { ...previous.adv, battle: null } }, policy);
@@ -127,13 +139,14 @@
       if (task && clock() - task.started > 5000 && !task.prepared) {
         cancel('垫步地图准备超时，稍后复核'); retryAt = clock() + 1200; return true;
       }
-      if (!options.busy() && clock() >= lastPageAt) {
-        lastPageAt = clock() + 700;
-        options.progressPage?.();
-      }
       if (!meter.cycling && adv.node === 0) { meter.begin(observation, policy); applyPending = false; }
-      // 仅切换展示页不打断战斗；任何进章提交仍必须等结算。
-      if (adv.battle) { message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算'; return true; }
+      // 最后一草逐帧只读观察结算间隙；原生重开仍不打断活动战斗，也不强制切页面。
+      if (adv.battle) {
+        message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算';
+        if (config.mode === 'speed' && policy === 'opening' && ordinary(adv.nodes[adv.node]) &&
+          adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes).end) watchBoundary(track, save);
+        return true;
+      }
       if (options.busy()) { message = names[config.mode] + ' · 等待当前操作或树果续吃完成'; return true; }
       if (clock() < retryAt || clock() < cooldown) return true;
       if (config.mode === 'income' && adv.chapter === incomeChapter) {
@@ -144,24 +157,23 @@
       if (routeSave !== save) {
         routeSave = save;
         const engine = root.PCG_ENCOUNTERS.create(save);
-        decision = config.mode === 'speed' ? meter.decide(save, engine, excluded, remaining, lead(track, save), policy) : null;
+        decision = config.mode === 'speed' ? meter.decide(save, engine, excluded, remaining, lead(track, save), config.cutoff, speedPolicy) : null;
         routeCh = config.mode === 'income' ? incomeChapter : config.mode === 'custom'
           ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded) ? config.chapter : null
           : decision.chapter;
       }
       const chId = routeCh;
       if (chId == null) { owner = true; message = '所选垫步地图暂不可用，保持当前图等待；临近仍会交接'; return true; }
-      const grass = adv.nodes.map((node, i) => ordinary(node) ? i : -1).filter(i => i >= 0);
-      const itemEnd = config.cutoff === 'items' ? adv.nodes.reduce((end, n, i) =>
-        ['item', 'loot', 'chest'].includes(n.type) ? Math.max(end, i) : end, grass.at(-1) ?? -1) : grass.at(-1);
-      const finished = !grass.length || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > itemEnd;
+      const segment = root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy);
+      const finished = !segment.count || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > segment.end;
       // 策略切换后的首轮从正常重开开始计时，不把原策略已经走过的半圈当完整样本。
       const startSample = applyPending && decision?.measuring && !meter.cycling && adv.node > 0;
+      const routePolicy = config.mode === 'speed' ? decision.policy : policy;
       if (adv.chapter === chId && !finished && !startSample) {
         if (task) cancel();
         owner = true;
         message = config.mode === 'speed' ? decision.measuring
-          ? '速度优先已生效 · 正在测量 ' + chapterName(chId) + `，已完成${meter.stats(chId, policy).rounds}轮`
+          ? '速度优先已生效 · 正在测量 ' + chapterName(chId) + (policy === 'opening' ? '开头连续草段' : '完整草段') + `，已完成${meter.stats(chId, policy).rounds}轮`
           : decision.reason === 'distance' ? '速度优先已生效 · 剩余距离不足以测图，保持当前图垫步'
             : '速度优先已生效 · 当前图符合实测选择条件，继续垫步'
           : config.cutoff === 'items' ? '指定地图已生效 · 草段与道具房结算后重开'
@@ -201,11 +213,12 @@
         fail(track, '垫步进图状态未能确认，已停止；请重新选择目标'); return false;
       }
       if (meter.cycling) meter.finish(observation, policy);
-      meter.begin(measured(fresh), policy);
+      speedPolicy = routePolicy;
+      meter.begin(measured(fresh), routePolicy);
       applyPending = false; routeSave = null;
       track.origin = anchor(fresh, fresh.wildN);
       track.lastBase = fresh.wildN;
-      cancel(); owner = true; cooldown = clock() + 600;
+      cancel(); owner = true; cooldown = clock() + (job.prepared.native ? 75 : 600);
       message = names[config.mode] + '已生效 · 已进入 ' + chapterName(chId) + '，按真实遭遇计数继续推进';
       options.changed?.();
       return true;
@@ -224,9 +237,11 @@
         if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         const s = read();
         return s ? (message || '策略已切换，正在核对实时进度') + '。' +
-          meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().cutoff) : '等待实时数据';
+          meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().mode === 'speed' ? speedPolicy : settings().cutoff) : '等待实时数据';
       },
-      comparison() { const s = read(); return s ? meter.comparison(s.adv.chapter, Math.max(0, (options.getTrack()?.K ?? s.wildN) - s.wildN), settings().mode === 'income' ? 'income' : settings().cutoff) : []; } };
+      comparison() { const s = read(), config = settings(); return s ? meter.comparison(s.adv.chapter,
+        Math.max(0, (options.getTrack()?.K ?? s.wildN) - s.wildN), config.mode === 'income' ? 'income'
+          : config.mode === 'speed' ? speedPolicy : config.cutoff, config.mode === 'speed' && config.cutoff === 'compare') : []; } };
   }
   root.PCG_TRACKING_PADDING = { create, ordinary };
 })(typeof window !== 'undefined' ? window : globalThis);

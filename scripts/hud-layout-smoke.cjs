@@ -58,6 +58,15 @@ module.exports = async ({ call, game, session, temp, delay }) => {
   assert.equal(await game('document.getElementById("pc-padding-options").open'), true);
   assert.equal(await game('document.getElementById("pc-padding-chapter").value'), selectedChapter);
   assert.equal(await game('document.getElementById("pc-list").clientHeight'), listHeight);
+  await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='speed';
+    mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  assert.equal(await game('document.getElementById("pc-padding-cutoff").value'), 'opening');
+  assert.deepEqual(await game('[...document.getElementById("pc-padding-cutoff").options].map(o=>o.value)'), ['opening', 'compare']);
+  await game(`(() => {const cutoff=document.getElementById('pc-padding-cutoff');cutoff.value='compare';
+    cutoff.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await delay(1200);
+  assert.equal(await game('document.getElementById("pc-padding-cutoff").value'), 'compare');
+  assert.match(await game('document.getElementById("pc-padding-tip").textContent'), /不强制停留进度地图/);
   for (const width of [320, 560]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);

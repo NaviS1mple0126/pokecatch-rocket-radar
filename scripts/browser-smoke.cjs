@@ -363,6 +363,8 @@ async function main() {
       assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 9);
       await require('./capture-padding-smoke.cjs').verifySwitch(inspect, expression => evaluate(sourceSession, expression));
       console.log('PADDING 策略中途变更、战斗等待、结算后重开采样和再切指定地图通过。');
+      await require('./capture-padding-smoke.cjs').verifyOpening(inspect, expression => evaluate(sourceSession, expression));
+      console.log('PADDING 开头连续草段逐帧结算重开、跳过中段训练家、不强制进度页且K不回退通过。');
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);

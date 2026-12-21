@@ -410,7 +410,7 @@
     enabled: () => fastPadding && autoTrack && !offlineHold,
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
-    collapse: () => shell.toggle(false), progressPage: () => window.PCG_MAP_ACTIONS.showProgress(() => shell.toggle(false)),
+    collapse: () => shell.toggle(false),
     changed: () => { routingCache = null; runner.cancel(); },
     handoff: current => {
       if (!autoTrack || offlineHold || current !== track) return;

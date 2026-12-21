@@ -133,7 +133,7 @@
               <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
               <p id="pc-padding-tip">收益优先保持当前图正常挂机；临近闪点自动切换。开启上方“自动垫步”后执行。</p>
               <p id="pc-padding-measure">等待读取自动垫步执行状态</p>
-              <p id="pc-padding-compare">速度优先最多测量三图，各至少两轮且累计观测15秒；距离不足不再测图。</p>
+              <p id="pc-padding-compare">速度优先默认刷开头连续草段，可比较完整草段；至少两轮、六次有效遭遇及15秒后比较。</p>
             </div>
           </details>
           </div>

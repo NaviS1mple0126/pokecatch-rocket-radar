@@ -38,6 +38,40 @@ module.exports = async function verify(inspect, game) {
   }
 };
 
+module.exports.verifyOpening = async function verifyOpening(inspect, game) {
+  const assert = require('node:assert/strict');
+  await game(`globalThis.__openingBefore=__navigationTest.save;
+    __navigationTest.save={...__openingBefore,wildN:100,adv:{...__openingBefore.adv,chapter:1,node:0,runs:0,battle:null,
+      nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'wild'},{type:'gym'}]}};true`);
+  const start = await game('__navigationTest.calls.length');
+  try {
+    await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true);let locked=false;
+      const target={K:600,j:6,entryK:594,entries:[594,595],safe:true,deferred:true,
+        scope:PCG_BERRIES.scope(state),lastBase:100};
+      window.__openingPad={target,pageSwitches:0};
+      __openingPad.pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+        settings:()=>({mode:'speed'}),busy:()=>locked,lock:on=>locked=on,
+        progressPage:()=>{__openingPad.pageSwitches++}});
+      __openingPad.pad.pulse();return true})()`);
+    assert.equal(await game('__navigationTest.calls.length'), start);
+    await game(`__navigationTest.save={...__navigationTest.save,wildN:102,
+      adv:{...__navigationTest.save.adv,node:1,battle:{kind:'wild',wk:101}}};true`);
+    await inspect('__openingPad.pad.pulse();true');
+    assert.equal(await game('__navigationTest.calls.length'), start);
+    // 等不到训练家后的第三草：模拟前两场完成，逐帧观察应在下一次75ms心跳前提交。
+    await game('__navigationTest.save.adv.battle=null;__navigationTest.save.adv.node=2;true');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['restart', 1]);
+    assert.equal(await game('__navigationTest.calls.length'), start + 1);
+    assert.equal(await game('__navigationTest.save.wildN'), 102);
+    assert.equal(await inspect('__openingPad.pageSwitches'), 0);
+    assert.equal(await inspect('__openingPad.target.failure||null'), null);
+  } finally {
+    await inspect('__openingPad.pad.cancel();delete window.__openingPad;true');
+    await game('__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');
+  }
+};
+
 // 同一原生桥接会话中切换策略，验证等待结算后的真实调用与状态反馈。
 module.exports.verifySwitch = async function verifySwitch(inspect, game) {
   const assert = require('node:assert/strict');

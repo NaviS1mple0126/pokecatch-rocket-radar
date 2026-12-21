@@ -65,7 +65,7 @@ function paddingHarness(config = { mode: 'speed' }) {
   let target = { id: 572, K: 300, chId: 2, j: 6, entryK: 294, entries: [294, 295], safe: true,
     deferred: true, scope: ctx.PCG_BERRIES.scope(current), lastBase: 100 };
   const actions = [], pending = [];
-  let delayed = false, fail = false, immediate = false, updates = 0, handoffs = 0, unavailable = null;
+  let delayed = false, fail = false, immediate = false, updates = 0, handoffs = 0, unavailable = null, pageSwitches = 0;
   ctx.PCG_ENCOUNTERS.create = () => ({ nodes: () => [{}, {}] });
   ctx.PCG_MAP_ACTIONS.isBlocked = () => blocked;
   ctx.PCG_MAP_ACTIONS.prepare = (chId, valid) => delayed ? new Promise(resolve => pending.push({ resolve, valid, chId })) : Promise.resolve({ chId });
@@ -84,14 +84,15 @@ function paddingHarness(config = { mode: 'speed' }) {
     settings: () => config,
     read: () => current, busy: () => locked || externalBusy, lock: on => { locked = on; },
     clock: () => now, lead: () => 5, changed: () => { updates++; },
-    handoff: () => { handoffs++; }, progressPage: () => true });
+    handoff: () => { handoffs++; }, progressPage: () => { pageSwitches++; return true; } });
   return { ctx, runner, actions, pending, get: () => current, track: () => target,
     settings: next => { config = next; runner.resetSettings(); },
     set: change => { current = freeze({ ...current, ...change }); }, now: value => { now = value; },
     delayed: () => { delayed = true; }, fail: () => { fail = true; }, immediate: () => { immediate = true; },
     busy: on => { externalBusy = on; }, block: on => { blocked = on; }, lock: () => locked,
     stop: () => { enabled = false; runner.cancel(); }, replace: () => { target = { ...target }; runner.cancel(); },
-    updates: () => updates, handoffs: () => handoffs, unavailable: ch => { unavailable = ch; } };
+    updates: () => updates, handoffs: () => handoffs, pageSwitches: () => pageSwitches,
+    unavailable: ch => { unavailable = ch; } };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -248,4 +249,49 @@ test('切速度策略但剩余不足测图时不强制重开，明确说明原�
   h.set({ wildN: 265, adv: { ...h.get().adv, chapter: 1, node: 1 } });
   h.runner.pulse(); h.settings({ mode: 'speed' }); h.runner.pulse(); await tick();
   assert.deepEqual(h.actions, []); assert.match(h.runner.describe(), /剩余距离不足以测图/);
+});
+
+test('开头两草结算后立即重开，不等训练家后面的野怪，不强制切进度页', async () => {
+  const h = paddingHarness({ mode: 'speed' });
+  const nodes = [{ type: 'wild' }, { type: 'wild' }, { type: 'trainer' }, { type: 'wild' }, { type: 'gym' }];
+  h.set({ adv: { ...h.get().adv, chapter: 1, node: 0, nodes } }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []);
+  h.now(7000);
+  h.set({ wildN: 102, adv: { ...h.get().adv, node: 1, battle: { kind: 'wild', wk: 101 } } });
+  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, []);
+  h.set({ adv: { ...h.get().adv, node: 2, battle: null } }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [1]); assert.equal(h.get().wildN, 102);
+  assert.equal(h.runner.meter.stats(1, 'opening').rounds, 1);
+  assert.equal(h.runner.meter.stats(1, 'grass').rounds, 0);
+  assert.equal(h.pageSwitches(), 0);
+});
+
+test('指定完整草段仍可经过中段训练家；开头训练家图不会原地反复重开', async () => {
+  const h = paddingHarness({ mode: 'custom', chapter: 1, cutoff: 'grass' });
+  const nodes = [{ type: 'wild' }, { type: 'wild' }, { type: 'trainer' }, { type: 'wild' }, { type: 'gym' }];
+  h.set({ adv: { ...h.get().adv, chapter: 1, node: 2, nodes } }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []);
+  h.set({ adv: { ...h.get().adv, node: 4 } }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [1]);
+  const blocked = paddingHarness({ mode: 'speed' });
+  blocked.set({ adv: { ...blocked.get().adv, chapter: 1, node: 0,
+    nodes: [{ type: 'trainer' }, { type: 'wild' }], battle: { kind: 'trainer' } } });
+  blocked.runner.pulse(); await tick(); assert.deepEqual(blocked.actions, []);
+  blocked.set({ adv: { ...blocked.get().adv, battle: null } }); blocked.runner.pulse(); await tick();
+  assert.deepEqual(blocked.actions, [2]); assert.equal(blocked.get().wildN, 100);
+});
+
+test('最后一草的逐帧观察遇停止、后台或来源回退不能重开或补点', async () => {
+  for (const mode of ['stop', 'hidden', 'rollback']) {
+    const h = paddingHarness({ mode: 'speed' }), frames = [];
+    h.ctx.requestAnimationFrame = fn => frames.push(fn);
+    h.set({ adv: { ...h.get().adv, chapter: 1, node: 0,
+      nodes: [{ type: 'wild' }, { type: 'trainer' }, { type: 'wild' }], battle: { kind: 'wild', wk: 99 } } });
+    h.runner.pulse(); assert.equal(frames.length, 1);
+    if (mode === 'stop') h.stop();
+    if (mode === 'hidden') h.ctx.document.hidden = true;
+    h.set({ wildN: mode === 'rollback' ? 99 : 100, adv: { ...h.get().adv, node: 1, battle: null } });
+    frames.shift()(); await tick(); assert.deepEqual(h.actions, [], mode);
+    if (mode === 'rollback') assert.match(h.track().failure, /回退/);
+  }
 });
