@@ -137,26 +137,42 @@
     return view;
   }
 
+  const storageGet = key => {
+    if (!storage?.get) return Promise.resolve(null);
+    return Promise.race([storage.get(key).catch(() => null), sleep(2500).then(() => null)]);
+  };
+  const storageSet = obj => {
+    if (!storage?.set) return Promise.resolve();
+    return Promise.race([storage.set(obj).catch(() => {}), sleep(2500).then(() => {})]);
+  };
   async function loadCfg() {
     try {
-      const v = storage?.get ? (await storage.get(CFG_KEY))[CFG_KEY] : null;
+      const v = (await storageGet(CFG_KEY))[CFG_KEY];
       cfg = v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULTS, ...v } : { ...DEFAULTS };
     } catch { cfg = { ...DEFAULTS }; }
   }
-  async function loadJob() { try { job = storage?.get ? (await storage.get(JOB_KEY))[JOB_KEY] || null : null; } catch { job = null; } }
-  async function saveJob() { try { if (storage?.set) await storage.set({ [JOB_KEY]: job || null }); } catch {} }
+  async function loadJob() { try { job = (await storageGet(JOB_KEY))[JOB_KEY] || null; } catch { job = null; } }
+  async function saveJob() { try { await storageSet({ [JOB_KEY]: job || null }); } catch {} }
   async function clearJob() { job = null; await saveJob(); }
 
   function setHold(value) {
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
 
+  function reloadPage() {
+    const href = root.location.href;
+    try { root.location.reload(); } catch {}
+    // iOS Safari 兜底：reload 不生效时强制重新导航
+    root.setTimeout(() => {
+      try { if (root.location.href === href) root.location.replace(href); } catch {}
+    }, 1500);
+  }
   async function leave(j) {
     job = { ...j, phase: 'away', at: Date.now() };
     await saveJob();
     setHold(true);
     ensureView().setStatus('已自动离开游戏，准备离线模拟…');
-    root.location.reload();
+    reloadPage();
     await new Promise(() => {});
   }
 
