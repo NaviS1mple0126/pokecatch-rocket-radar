@@ -89,29 +89,34 @@
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
-        // 1. 先模拟配队胜率（Worker 引擎）
-        onProgress?.({ index: i, total: sweepList.length, label, status: '模拟胜率中' });
-        const raw0 = root.localStorage.getItem('gachamon-save-v1');
-        if (!raw0) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档' }); skipped++; continue; }
-        let wr = 0;
-        try {
-          const [lane] = await root.PCG_RAID_POOL.pool(raw0, true);
-          const sim = await lane.task('sweepSim', { zone: item.id, tier: 0, runs: 20 }, raw0);
-          root.PCG_RAID_POOL.disposePool();
-          wr = Math.round((sim.winRate || 0) * 100);
-        } catch (e) {
-          root.PCG_RAID_POOL && root.PCG_RAID_POOL.disposePool();
-          onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
-          skipped++;
-          continue;
+        // 普通神兽捕获战直接进图（队伍保持自身等级，离线预测），不做配队胜率模拟；
+        // 异色团战才需要配队胜率（好女孩引擎只支持 tier 6 异色模拟）。
+        if (item.chroma && winRate > 0) {
+          onProgress?.({ index: i, total: sweepList.length, label, status: '异色模拟胜率中' });
+          const raw0 = root.localStorage.getItem('gachamon-save-v1');
+          if (!raw0) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档' }); skipped++; continue; }
+          let wr = 0;
+          try {
+            const [lane] = await root.PCG_RAID_POOL.pool(raw0, true);
+            const sim = await lane.task('sweepSim', { zone: item.id, tier: 6, runs: 20 }, raw0);
+            root.PCG_RAID_POOL.disposePool();
+            wr = Math.round((sim.winRate || 0) * 100);
+          } catch (e) {
+            root.PCG_RAID_POOL && root.PCG_RAID_POOL.disposePool();
+            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：异色模拟失败 ' + (e && e.message || e) });
+            skipped++;
+            continue;
+          }
+          if (wr < winRate) {
+            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：异色胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
+            skipped++;
+            continue;
+          }
+          onProgress?.({ index: i, total: sweepList.length, label, status: '异色胜率 ' + wr + '%，进图中' });
+        } else {
+          // 普通神兽：直接进图
+          onProgress?.({ index: i, total: sweepList.length, label, status: '进图中' });
         }
-        if (wr < winRate) {
-          onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
-          skipped++;
-          continue;
-        }
-        // 2. 胜率够，进图
-        onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，进图中' });
         const r = await enterZone(item.id);
         if (!r.ok) {
           onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + r.reason });
