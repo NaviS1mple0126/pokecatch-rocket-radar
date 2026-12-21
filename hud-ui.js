@@ -124,7 +124,18 @@
           <div class="pc-controls" aria-label="追踪选项">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
             <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
-            <label class="pc-label" title="刷完普通草段并结算后重开，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">快速垫步</span></label>
+            <label class="pc-label" title="按所选策略垫步，默认保留当前收益图，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
+          <details class="pc-padding-options" id="pc-padding-options">
+            <summary>策略<span id="pc-padding-mode-label">收益优先 · 保持当前图</span></summary>
+            <div class="pc-padding-fields">
+              <label>策略<select id="pc-padding-mode"><option value="income">收益优先 · 保持当前图</option><option value="speed">速度优先 · 实测比较</option><option value="custom">指定地图循环</option></select></label>
+              <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
+              <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
+              <p id="pc-padding-tip">收益优先保持当前图正常挂机；临近闪点自动切换。开启上方“自动垫步”后执行。</p>
+              <p id="pc-padding-measure">完整循环测量中，暂无可比较样本</p>
+              <p id="pc-padding-compare">速度优先会正常进入最多三张候选图，各测两轮；距离不足不再测图。</p>
+            </div>
+          </details>
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
           <section class="pc-candidates" aria-label="下次闪光候选">
@@ -136,7 +147,7 @@
             </div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
-          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>单次结论按账号、目标 K、该物种和当前实际生效加成核对标准投球，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段仍以候选概率显示，未来果子失效会重新核对。地区图鉴 ×2 仅影响闪率。快速垫步默认关闭，开启后通过正常地图入口刷完整草段再重开，临近目标提前退出；实测速度与到达时间仅供参考。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
+          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>单次结论按账号、目标 K、该物种和当前实际生效加成核对标准投球，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段仍以候选概率显示，未来果子失效会重新核对。地区图鉴 ×2 仅影响闪率。自动垫步默认关闭，策略默认收益优先保持当前图；速度优先正常测量最多三图，指定地图可保留道具房，进章均等战斗与奖励结算。临近目标提前退出；实测速度、净收入和到达时间仅供参考。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
         </div>
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>

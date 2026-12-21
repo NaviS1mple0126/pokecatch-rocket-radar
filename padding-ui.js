@@ -1,0 +1,49 @@
+// 策略设置独立于候选列表；重绘只更新文本，保留折叠状态与键盘焦点。
+(function (root) {
+  'use strict';
+  function bind({ get, changed, name, document = root.document }) {
+    const $ = id => document.getElementById(id);
+    let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
+    const modes = { income: '收益优先 · 保持当前图', speed: '速度优先 · 实测比较', custom: '指定地图循环' };
+    function render(save) {
+      $('pc-padding-mode').value = config.mode;
+      $('pc-padding-cutoff').value = config.cutoff;
+      $('pc-padding-mode-label').textContent = modes[config.mode];
+      $('pc-padding-options').title = modes[config.mode];
+      $('pc-padding-chapter-field').hidden = config.mode !== 'custom';
+      $('pc-padding-cutoff-field').hidden = config.mode === 'income';
+      $('pc-padding-tip').textContent = config.mode === 'income'
+        ? '保持启用时的收益图自然挂机，临近目标交回精确追踪。'
+        : config.mode === 'speed' ? '距离充足时正常测量最多三图，各测两轮；只有明显更快且值得换图才切换。'
+          : '仅循环所选的已解锁普通地图，战斗、捕获与奖励结算后才重开。';
+      if (!save) return;
+      const engine = root.PCG_ENCOUNTERS.create(save), strategy = root.PCG_PADDING_STRATEGY;
+      const chapters = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => ch).filter(ch => strategy.available(save, engine, ch));
+      const next = chapters.join(',');
+      if (next !== mapKey) {
+        mapKey = next;
+        const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        $('pc-padding-chapter').innerHTML = '<option value="-1">请选择已解锁地图</option>' +
+          chapters.map(ch => `<option value="${ch}">${escape(name(ch))}</option>`).join('') +
+          (config.chapter >= 0 && !chapters.includes(config.chapter)
+            ? `<option value="${config.chapter}" disabled>${escape(name(config.chapter))}（暂不可用）</option>` : '');
+      }
+      $('pc-padding-chapter').value = String(config.chapter);
+      const controller = get();
+      $('pc-padding-measure').textContent = controller?.describe() || '开启自动垫步后，按完整循环采样';
+      const comparisons = controller?.comparison() || [];
+      $('pc-padding-compare').textContent = comparisons.length ? comparisons.map(s =>
+        `${name(s.chapter)} ${s.perMinute.toFixed(1)} 遭遇/分` + (s.savedSeconds == null ? '' :
+          s.savedSeconds > 0 ? `，剩余预计省 ${Math.round(s.savedSeconds)} 秒` : '，当前图更快或相当')).join('；')
+        : '等待同设置下的两轮完整样本；不会用预设速度作比较。';
+    }
+    for (const [id, field] of [['pc-padding-mode', 'mode'], ['pc-padding-chapter', 'chapter'], ['pc-padding-cutoff', 'cutoff']]) {
+      $(id).onchange = event => {
+        config = root.PCG_PADDING_STRATEGY.normalize({ ...config, [field]: field === 'chapter' ? Number(event.target.value) : event.target.value });
+        mapKey = null; changed();
+      };
+    }
+    return { render, settings: () => ({ ...config }) };
+  }
+  root.PCG_PADDING_UI = { bind };
+})(typeof window !== 'undefined' ? window : globalThis);

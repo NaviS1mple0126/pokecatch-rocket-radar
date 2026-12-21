@@ -57,7 +57,7 @@ test('实测速度只计K推进，估算时间区间；停滞、暂停、回退�
   sample(131, 60000); assert.equal(pace.state().ready, false);
 });
 
-function paddingHarness() {
+function paddingHarness(config = { mode: 'speed' }) {
   const ctx = load({ document: { hidden: false } });
   let now = 1000, enabled = true, locked = false, externalBusy = false, blocked = false;
   let current = freeze(save({ wildN: 100, adv: { chapter: 0, unlocked: 2, node: 1, runs: 0,
@@ -81,6 +81,7 @@ function paddingHarness() {
     return { clicked: true, ok: !!plan, plan };
   };
   const runner = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => enabled,
+    settings: () => config,
     read: () => current, busy: () => locked || externalBusy, lock: on => { locked = on; },
     clock: () => now, lead: () => 5, changed: () => { updates++; },
     handoff: () => { handoffs++; }, progressPage: () => true });
@@ -153,16 +154,66 @@ test('垫步临近交接只通知一次，正常战斗不误清来源，外部�
   h.runner.pulse(); assert.equal(h.handoffs(), 1); assert.equal(h.track().failure, undefined);
   assert.deepEqual(h.actions, [1]);
   h.set({ adv: { ...h.get().adv, chapter: 2 } }); h.runner.pulse();
-  assert.match(h.track().failure, /来源已变化/); assert.equal(h.handoffs(), 1);
+  assert.equal(h.track().failure, undefined); assert.equal(h.handoffs(), 1);
+  assert.equal(h.ctx.PCG_TRACKING_CONTROLLER.source(h.track(), h.get(), h.get().wildN), false);
 });
 
 test('Mega 临时入口章节不作为垫步首选，未调用时入口拒绝可换备用草图', async () => {
   const h = paddingHarness(); h.unavailable(1);
-  assert.equal(h.ctx.PCG_TRACKING_PADDING.chapter(h.get(), { nodes: () => [{}] }), 1);
+  assert.equal(h.ctx.PCG_PADDING_STRATEGY.candidates(h.get(), { nodes: () => [{}] }, new Set())[0], 1);
   h.runner.pulse(); await tick(); assert.deepEqual(h.actions, []);
   assert.match(h.runner.message, /改选/);
   h.now(1500); h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [2]);
   assert.equal(h.get().wildN, 100); assert.equal(h.track().failure, undefined);
   const noRoute = new Set([1, 2]);
-  assert.equal(h.ctx.PCG_TRACKING_PADDING.chapter(h.get(), { nodes: () => [{}] }, noRoute), null);
+  assert.equal(h.ctx.PCG_PADDING_STRATEGY.candidates(h.get(), { nodes: () => [{}] }, noRoute).length, 0);
+});
+
+test('收益优先默认保留当前图，战斗期间只切展示页，临近交接不再持有来源', async () => {
+  const h = paddingHarness({ mode: 'income' });
+  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, []);
+  assert.match(h.runner.message, /保持当前收益图/);
+  h.set({ wildN: 280 }); h.runner.pulse();
+  assert.equal(h.handoffs(), 1); assert.equal(h.track().paddingHandedOff, true);
+  const anchor = JSON.stringify(h.track().origin);
+  h.set({ adv: { ...h.get().adv, chapter: 2, node: 0 } });
+  h.runner.pulse(); assert.equal(JSON.stringify(h.track().origin), anchor);
+  assert.equal(h.track().failure, undefined); assert.equal(h.runner.active, false);
+});
+
+test('指定地图可保留道具房，草段模式提前重开；不因为等待而打断战斗', async () => {
+  for (const cutoff of ['grass', 'items']) {
+    const h = paddingHarness({ mode: 'custom', chapter: 1, cutoff });
+    const nodes = [{ type: 'wild' }, { type: 'wild' }, { type: 'item' }, { type: 'gym' }];
+    h.set({ adv: { ...h.get().adv, chapter: 1, node: 2, nodes } });
+    h.runner.pulse(); await tick();
+    assert.deepEqual(h.actions, cutoff === 'grass' ? [1] : []);
+    if (cutoff === 'items') {
+      h.set({ adv: { ...h.get().adv, node: 3 } }); h.runner.pulse(); await tick();
+      assert.deepEqual(h.actions, [1]);
+    }
+  }
+});
+
+test('自然循环末尾进入下一章后收益模式可正常返回原图，真实外部换图仍停', async () => {
+  const h = paddingHarness({ mode: 'income' });
+  h.set({ adv: { ...h.get().adv, chapter: 1, node: 3, loops: [1, 2] } });
+  h.runner.pulse();
+  h.set({ wildN: 110, adv: { ...h.get().adv, chapter: 2, node: 0, runs: 1 } });
+  h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [1]); assert.equal(h.track().failure, undefined);
+  h.set({ adv: { ...h.get().adv, chapter: 2, node: 0 } });
+  h.runner.pulse(); assert.match(h.track().failure, /章节变化/);
+});
+
+test('交接生成新目标后可重新启用垫步，设置重置不清除真实失败', async () => {
+  const h = paddingHarness({ mode: 'income' });
+  h.runner.pulse(); h.set({ wildN: 280 }); h.runner.pulse();
+  assert.equal(h.track().paddingHandedOff, true);
+  h.replace(); h.runner.resetSettings();
+  assert.equal(h.track().paddingHandedOff, false);
+  Object.assign(h.track(), { K: 600, entryK: 594, entries: [594, 595] });
+  assert.equal(h.runner.pulse(), true);
+  h.track().failure = '外部换图'; h.runner.resetSettings();
+  assert.equal(h.track().failure, '外部换图');
 });

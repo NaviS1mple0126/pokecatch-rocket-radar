@@ -9,9 +9,8 @@
     if (track.failure) return paused(track.failure);
     if (!track.restarted && track.origin) {
       const adv = save.adv || {}, origin = track.origin;
-      if (adv.chapter !== origin.chapter) return paused('已切换来源章节，请重新选择目标');
-      if (base < origin.base || (adv.node ?? 0) < origin.node &&
-        !(Number.isInteger(origin.runs) && adv.runs === origin.runs + 1)) return paused('进度回退或节点重置，请重新选择目标');
+      if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return paused(adv.chapter !== origin.chapter
+        ? '已切换来源章节，请重新选择目标' : '进度回退或节点重置，请重新选择目标');
     }
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }

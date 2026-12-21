@@ -33,6 +33,8 @@
   let routingCache = null;   // { cacheKey, K, species: [...] }
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
   const pace = window.PCG_TRACKING_PACE.create();
+  const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),
+    changed: () => { padding?.resetSettings(); runner?.cancel(); updateUI(); } });
   let tradeVisible = false, tradeTier = 'all';
   const tradeOutcomeMonitor = window.PCG_TRADES.createOutcomeMonitor();
   const tradePage = window.PCG_TRADE_PAGE?.create();
@@ -170,7 +172,9 @@
   $('pc-filter-dex').checked = filterDex;
 
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset(); updateUI(); };
-  $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked; padding?.cancel(); runner?.cancel(); updateUI(); };
+  $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked;
+    if (fastPadding) padding?.resetSettings(); else padding?.cancel();
+    runner?.cancel(); updateUI(); };
   $('pc-filter-dex').onchange = (e) => {
     filterDex = e.target.checked;
     updateUI();
@@ -232,6 +236,7 @@
       const outcomes = tradeOutcomeMonitor.observe(saved || save);
       tradePage?.update(saved || save, outcomes);
       if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
+      paddingUI.render(save);
       showTradeOutcomes(outcomes);
       if (updateBerries(saved || save)) return;
       const RS = window.PCG_ROAD_SHINY;
@@ -399,6 +404,7 @@
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
   padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => track,
+    settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
     enabled: () => fastPadding && autoTrack && !offlineHold,
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,

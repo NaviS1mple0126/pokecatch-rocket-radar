@@ -44,6 +44,29 @@ module.exports = async ({ call, game, session, temp, delay }) => {
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'income');
+  assert.equal(await game('document.getElementById("pc-fast-padding").checked'), false);
+  const listHeight = await game('document.getElementById("pc-list").clientHeight');
+  await game('document.querySelector("#pc-padding-options summary").click();true');
+  await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='custom';
+    mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  assert.equal(await game('document.getElementById("pc-padding-chapter-field").hidden'), false);
+  const selectedChapter = await game(`(() => {const select=document.getElementById('pc-padding-chapter');
+    const option=[...select.options].find(o=>Number(o.value)>=0&&!o.disabled);select.value=option.value;
+    select.dispatchEvent(new Event('change',{bubbles:true}));return option.value})()`);
+  await delay(1200);
+  assert.equal(await game('document.getElementById("pc-padding-options").open'), true);
+  assert.equal(await game('document.getElementById("pc-padding-chapter").value'), selectedChapter);
+  assert.equal(await game('document.getElementById("pc-list").clientHeight'), listHeight);
+  for (const width of [320, 560]) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false }, session);
+    await game('document.getElementById("pc-padding-options").scrollIntoView({block:"center"});true');
+    assert.equal(await game(`(() => {const fields=document.querySelector('.pc-padding-fields'),r=fields.getBoundingClientRect();
+      return r.width>200&&r.left>=0&&r.right<=innerWidth&&fields.scrollWidth<=fields.clientWidth+1})()`), true);
+  }
+  await game('document.querySelector("#pc-padding-options summary").click();document.getElementById("pc-body").scrollTop=0;true');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  console.log('默认收益策略、关闭垫步授权、地图选择、刷新保留与策略弹层不挤压候选验证通过。');
   const selected = await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id');
   await game(`(() => {const input=document.getElementById('pc-road-search');input.focus();input.value='波波';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   assert.equal(await game('document.activeElement.id'), 'pc-road-search');

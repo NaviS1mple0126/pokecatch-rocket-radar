@@ -11,7 +11,7 @@ function files() {
     'README.md', 'RELEASE_NOTES.md', 'actual-odds.js',
     'berries.js', 'berry-actions.js', 'berry-auto.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
-    'content.js', 'capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
+    'content.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
     'habitats.js', 'hud-shell.js', 'hud-ui.js',
     'hud.css', 'icons/rocket-128.png', 'icons/rocket-16.png',

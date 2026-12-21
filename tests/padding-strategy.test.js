@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { load, save, freeze } = require('./helpers.cjs');
+
+function harness() {
+  const ctx = load(); let now = 0;
+  const meter = ctx.PCG_PADDING_STRATEGY.create(() => now);
+  const base = save({ money: 1000, team: ['one'], mons: [{ uid: 'one', id: 10, level: 20, xp: 10 }],
+    adv: { chapter: 1, unlocked: 100, node: 0, runs: 0, speed: 3, capture: { shiny: true } } });
+  function row(ch = 1, overrides = {}) { return freeze({ ...base, adv: { ...base.adv, chapter: ch }, ...overrides }); }
+  function cycle(ch, elapsed, count = 10, policy = 'grass', overrides = {}) {
+    meter.begin(row(ch), policy); now += elapsed;
+    return meter.finish(row(ch, { wildN: 100 + count, money: 1100,
+      mons: [{ ...base.mons[0], xp: 210 }], ...overrides }), policy);
+  }
+  return { ctx, meter, base, row, cycle, time: n => { now = n; }, now: () => now };
+}
+
+test('默认收益策略，非法配置收敛，候选限三张已解锁同侧普通图并避开Mega', () => {
+  const h = harness(), strategy = h.ctx.PCG_PADDING_STRATEGY;
+  assert.equal(strategy.normalize().mode, 'income');
+  assert.equal(strategy.normalize({ mode: 'bad', cutoff: 'bad' }).cutoff, 'grass');
+  const engine = { nodes: () => [{ type: 'wild' }] };
+  const choices = Array.from(strategy.candidates(h.row(), engine, new Set()));
+  assert.equal(choices.length, 3); assert.equal(new Set(choices).size, 3); assert.equal(choices[0], 1);
+  for (const ch of choices) assert.equal(strategy.available(h.row(), engine, ch), true);
+  assert.equal(strategy.available(h.row(), engine, 0), false);
+  assert.equal(strategy.available(h.row(), engine, 101), false);
+  assert.equal(strategy.available(h.row(), h.ctx.PCG_ENCOUNTERS.create(h.row()), 1), true);
+  assert.equal(strategy.available(h.row(), { nodes: () => [{ type: 'trainer' }] }, 1), false);
+  assert.equal(strategy.available(h.row(), { nodes: () => [{ type: 'wild', megaRaid: true }] }, 1), false);
+  const linked = h.row(1, { link: { from: 'kanto', to: 'hoenn', side: 'to' } });
+  assert.equal(strategy.available(linked, engine, 1), false);
+  assert.equal(strategy.available(linked, engine, 31), true);
+});
+
+test('完整循环按真实计数和墙钟采样，两轮才可比较，净钱与经验不能冒充预设值', () => {
+  const h = harness();
+  assert.equal(h.meter.stats(1).perMinute, null);
+  assert.equal(h.cycle(1, 60000), true); assert.equal(h.meter.stats(1).ready, false);
+  h.cycle(1, 60000);
+  const s = h.meter.stats(1);
+  assert.equal(s.ready, true); assert.equal(s.perMinute, 10); assert.equal(s.money, 100); assert.equal(s.xp, 200);
+  assert.match(h.meter.describe(1, 'grass'), /2轮实测 10.0/);
+  assert.equal(h.meter.stats(1, 'items').rounds, 0);
+  h.time(h.now() + 600001); assert.equal(h.meter.stats(1).rounds, 0);
+});
+
+test('首格未结算使用wk作起点，未完成战斗、回退、短循环和特殊结算不得采样', () => {
+  const h = harness();
+  h.meter.begin(h.row(1, { wildN: 101, adv: { ...h.base.adv, battle: { kind: 'wild', wk: 100 } } }), 'grass');
+  h.time(60000); h.meter.finish(h.row(1, { wildN: 110 }), 'grass');
+  assert.equal(h.meter.stats(1).perMinute, 10);
+  for (const adv of [{ battle: { kind: 'wild', wk: 109 } }, { pending: {} }, { reward: {} }]) {
+    assert.equal(h.cycle(1, 60000, 10, 'grass', { adv: { ...h.base.adv, ...adv } }), false);
+  }
+  assert.equal(h.cycle(1, 1000), false); assert.equal(h.cycle(1, 60000, -1), false);
+  assert.equal(h.cycle(1, 600001), false);
+});
+
+test('设置、账号、倍速、队伍或有效加成变化清样本，升级仍可测速度但经验待核对', () => {
+  for (const change of [{ trainer: { id: 99, since: 1 } }, { adv: { chapter: 1, speed: 2 } },
+    { team: ['two'] }, { buffs: { xp: { key: 'lucky', until: 999999 } } }]) {
+    const h = harness(); h.cycle(1, 60000); h.meter.sync(h.row(1, change));
+    assert.equal(h.meter.stats(1).rounds, 0);
+  }
+  const h = harness();
+  h.cycle(1, 60000, 10, 'grass', { money: 900, mons: [{ ...h.base.mons[0], level: 21, xp: 5 }] });
+  assert.equal(h.meter.stats(1).xp, null); assert.equal(h.meter.stats(1).money, null);
+  assert.equal(h.meter.stats(1).perMinute, 10);
+  h.meter.begin(h.row(), 'grass'); h.meter.reset(); h.time(h.now() + 60000);
+  assert.equal(h.meter.finish(h.row(1, { wildN: 120 }), 'grass'), false);
+});
+
+test('速度策略需距离充足才测图，候选池固定，实测明显提速且省十秒才切', () => {
+  const h = harness(), engine = { nodes: () => [{ type: 'wild' }, { type: 'wild' }, { type: 'wild' }] };
+  assert.equal(h.meter.choose(h.row(), engine, new Set(), 30, 20), 1);
+  h.cycle(1, 60000); h.cycle(1, 60000);
+  assert.equal(h.meter.choose(h.row(), engine, new Set(), 500, 20), 31);
+  h.cycle(31, 30000); h.cycle(31, 30000); h.cycle(48, 60000); h.cycle(48, 60000);
+  assert.equal(h.meter.choose(h.row(), engine, new Set(), 100, 20), 31);
+  assert.equal(h.meter.choose(h.row(), engine, new Set(), 2, 20), 1);
+  const comparison = h.meter.comparison(1, 100, 'grass').find(s => s.chapter === 31);
+  assert.equal(comparison.savedSeconds, 300);
+  assert.equal(h.meter.choose(h.row(14), engine, new Set(), 500, 20), 31);
+});
+
+test('自然结束跨章必须有末尾节点、runs加一、正确循环及同地区证据', () => {
+  const h = harness(), controller = h.ctx.PCG_TRACKING_CONTROLLER;
+  const old = h.row(1, { adv: { ...h.base.adv, chapter: 1, node: 3, nodes: [{}, {}, {}, {}], loops: [1, 2] } });
+  const track = { scope: h.ctx.PCG_BERRIES.scope(old), lastBase: 100, origin: controller.anchor(old) };
+  const next = h.row(2, { wildN: 110, adv: { ...h.base.adv, chapter: 2, node: 0, runs: 1 } });
+  assert.equal(controller.source(track, next, 110), true);
+  for (const change of [{ node: 2 }, { runs: 0 }, { runs: 2 }, { chapter: 3 }, { zone: {} }]) {
+    assert.equal(controller.source(track, { ...next, adv: { ...next.adv, ...change } }, 110), false);
+  }
+  track.origin.node = 1; assert.equal(controller.source(track, next, 110), false);
+  assert.equal(controller.source(track, next, 99), false);
+});

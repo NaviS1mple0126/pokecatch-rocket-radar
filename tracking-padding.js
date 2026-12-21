@@ -3,27 +3,27 @@
   'use strict';
   const ordinary = node => node?.type === 'wild' && !node.phenom && !node.event && !node.way &&
     !node.special && !node.megaRaid && !node.static && !node.roam;
-  function chapter(save, engine, excluded = new Set()) {
-    const data = root.PC_ENCOUNTER_DATA;
-    const unlocked = Math.min(data.chapters.length - 1, save.adv?.unlocked ?? -1);
-    for (let ch = 0; ch <= unlocked; ch++) {
-      const def = data.chapters[ch], region = def.region;
-      // 垫步无需特定物种，避开可能切成 Mega 临时入口的章节，优先选稳定普通草图。
-      if (def.league || excluded.has(ch) || data.megaRules.some(rule => rule.ch === ch)) continue;
-      if (save.link?.to && region !== (save.link.side === 'to' ? save.link.to : save.link.from)) continue;
-      const nodes = engine.nodes(ch);
-      if (!nodes.length || nodes.some(node => node.megaRaid || node.special || node.event || node.static || node.roam)) continue;
-      // 章节耗时随进度增长，优先最早可进入的普通草图，不把后地区的低显示等级当作更快。
-      return ch;
-    }
-    return null;
-  }
   function create(options) {
     const clock = options.clock || Date.now;
     const read = options.read || (() => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true));
     let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
+    let settingKey = '', incomeChapter = null, previous = null, lastPageAt = 0, metrics = null, metricSecond = -1;
+    let metricSource = null, observation = null;
+    const meter = root.PCG_PADDING_STRATEGY.create(clock);
+    const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
+    const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
     const excluded = new Map();
+    function measured(save) {
+      const second = Math.floor(clock() / 1000);
+      if (second !== metricSecond) { metrics = options.metricsSave?.() || save; metricSecond = second; observation = null; }
+      if (metricSource !== save || !observation) {
+        metricSource = save;
+        observation = { ...metrics, wildN: save.wildN, adv: save.adv, trainer: save.trainer,
+          link: save.link, buffs: save.buffs };
+      }
+      return observation;
+    }
     function skipChapter(chId) {
       excluded.set(chId, clock() + 60000); routeSave = null;
       cancel('垫步入口暂不可用，正在改选其他普通草图');
@@ -39,6 +39,8 @@
       cancel('已退出快速垫步，正在重新规划目标路线');
       if (!engaged || handedOff || track.failure || track.restarted) return;
       handedOff = true;
+      track.paddingHandedOff = true;
+      meter.reset();
       options.handoff?.(track);
     }
     function lead(track, save) {
@@ -79,49 +81,86 @@
     function pulse() {
       const track = options.getTrack();
       if (!options.enabled() || !track?.safe || track.failure || track.restarted || track.riskPaused) {
-        if (track === tracked && engaged && !handedOff && !track.failure && !track.restarted) {
+        if (track && track === tracked && engaged && !handedOff && !track.failure && !track.restarted) {
           const save = read();
           if (root.PCG_TRACKING_CONTROLLER.source(track, save, save?.wildN)) handoff(track);
         }
         cancel(); return false;
       }
-      if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); }
+      if (track?.paddingHandedOff) { cancel(); return false; }
+      if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(); previous = null; incomeChapter = null; }
       const save = read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
-        fail(track, '垫步来源已变化或进度回退，已停止；请重新选择目标'); return false;
+        const why = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或背包变化'
+          : base < track.lastBase ? `计数回退 ${track.lastBase}→${base}`
+            : adv.chapter !== track.origin?.chapter ? `章节变化 ${track.origin?.chapter}→${adv.chapter}`
+              : `节点重置 ${track.origin?.node}→${adv.node}，轮次 ${track.origin?.runs}→${adv.runs}`;
+        fail(track, '垫步来源核对未通过（' + why + '），已停止；请重新选择目标'); return false;
+      }
+      const config = settings(), nextSettingKey = JSON.stringify(config);
+      if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null; settingKey = nextSettingKey; }
+      incomeChapter ??= adv.chapter;
+      const policy = config.mode === 'income' ? 'income' : config.cutoff;
+      const observation = measured(save);
+      meter.sync(observation);
+      if (previous && adv.runs === previous.adv.runs + 1) {
+        const oldBase = adv.battle?.kind === 'wild' && Number.isInteger(adv.battle.wk) ? adv.battle.wk : base;
+        meter.finish({ ...observation, wildN: oldBase, adv: { ...previous.adv, battle: null } }, policy);
       }
       track.lastBase = base;
-      track.origin = { chapter: adv.chapter, node: adv.node ?? 0, runs: adv.runs, base };
+      track.origin = anchor(save, base);
+      previous = save;
       const remaining = track.K - base;
       if (remaining <= lead(track, save)) { handoff(track); return false; }
       handedOff = false; engaged = true;
       owner = true;
       if (root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv)) {
-        cancel('垫步等待游戏回前台、弹窗或事件结算'); return true;
+        meter.reset(); cancel('垫步等待游戏回前台、弹窗或事件结算'); return true;
       }
       if (!Array.isArray(adv.nodes) || !adv.nodes.length) { cancel('未读到当前路线，等待原生路线载入'); return true; }
       if (task && clock() - task.started > 5000 && !task.prepared) {
         cancel('垫步地图准备超时，稍后复核'); retryAt = clock() + 1200; return true;
       }
-      // 当前含异色的战斗必须结算；投球和奖励不能因重开被取消。
+      if (!options.busy() && clock() >= lastPageAt) {
+        lastPageAt = clock() + 700;
+        options.progressPage?.();
+      }
+      if (!meter.cycling && adv.node === 0) meter.begin(observation, policy);
+      // 仅切换展示页不打断战斗；任何进章提交仍必须等结算。
       if (adv.battle) { message = '快速垫步中 · 等待当前战斗及捕获结算'; return true; }
       if (options.busy() || clock() < retryAt || clock() < cooldown) return true;
+      if (config.mode === 'income' && adv.chapter === incomeChapter) {
+        owner = true; message = '收益优先 · 保持当前收益图，临近目标自动切换';
+        return true;
+      }
       for (const [ch, until] of excluded) if (clock() >= until) { excluded.delete(ch); routeSave = null; }
-      if (routeSave !== save) { routeSave = save; routeCh = chapter(save, root.PCG_ENCOUNTERS.create(save), excluded); }
+      if (routeSave !== save) {
+        routeSave = save;
+        const engine = root.PCG_ENCOUNTERS.create(save);
+        routeCh = config.mode === 'income' ? incomeChapter : config.mode === 'custom'
+          ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded) ? config.chapter : null
+          : meter.choose(save, engine, excluded, remaining, lead(track, save), policy);
+      }
       const chId = routeCh;
-      if (chId == null) { cancel('没有可用垫步章节，按当前路线推进'); return false; }
+      if (chId == null) { owner = true; message = '所选垫步地图暂不可用，保持当前图等待；临近仍会交接'; return true; }
       const grass = adv.nodes.map((node, i) => ordinary(node) ? i : -1).filter(i => i >= 0);
-      const finished = !grass.length || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > grass.at(-1);
+      const itemEnd = config.cutoff === 'items' ? adv.nodes.reduce((end, n, i) =>
+        ['item', 'loot', 'chest'].includes(n.type) ? Math.max(end, i) : end, grass.at(-1) ?? -1) : grass.at(-1);
+      const finished = !grass.length || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > itemEnd;
       if (adv.chapter === chId && !finished) {
         if (task) cancel();
         owner = true;
-        message = '快速垫步中 · 刷完本段草丛后重开，跳过路线尾段';
-        if (options.progressPage && !options.progressPage()) message += ' · 保持当前页面';
+        message = config.cutoff === 'items' ? '自动垫步中 · 草段与道具房结算后重开'
+          : '自动垫步中 · 草段结算后重开，跳过路线尾段';
         return true;
       }
+      // 已有完整循环未结束时不为比较切图，避免把半圈样本计作整圈。
+      if (adv.chapter !== chId && meter.cycling && !finished && config.mode === 'speed') {
+        owner = true; message = '速度优先 · 完成本圈后比较候选图'; return true;
+      }
       // 只接受当前任务已观察的来源；确认动作前才保存来源锚点。
-      track.origin ||= { chapter: adv.chapter, node: adv.node ?? 0, runs: adv.runs, base };
+      track.origin ||= anchor(save, base);
       if (!task) { void prepare(track, chId); return true; }
       const job = task;
       if (!job.prepared) return true;
@@ -148,14 +187,22 @@
         root.PCG_BERRIES.scope(fresh) !== track.scope) {
         fail(track, '垫步进图状态未能确认，已停止；请重新选择目标'); return false;
       }
-      track.origin = { chapter: fresh.adv.chapter, node: fresh.adv.node, runs: fresh.adv.runs, base: fresh.wildN };
+      if (meter.cycling) meter.finish(observation, policy);
+      meter.begin(measured(fresh), policy);
+      track.origin = anchor(fresh, fresh.wildN);
       track.lastBase = fresh.wildN;
       cancel(); owner = true; cooldown = clock() + 600;
       message = '垫步路线已重开，按真实遭遇计数继续推进';
       options.changed?.();
       return true;
     }
-    return { pulse, cancel, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; } };
+    return { pulse, cancel, meter, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
+      resetSettings() { cancel(); settingKey = '';
+        const current = options.getTrack();
+        if (current && !current.failure && !current.restarted) current.paddingHandedOff = false;
+        handedOff = false; },
+      describe() { const s = read(); return s ? meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().cutoff) : '等待实时数据'; },
+      comparison() { const s = read(); return s ? meter.comparison(s.adv.chapter, Math.max(0, (options.getTrack()?.K ?? s.wildN) - s.wildN), settings().mode === 'income' ? 'income' : settings().cutoff) : []; } };
   }
-  root.PCG_TRACKING_PADDING = { create, chapter, ordinary };
+  root.PCG_TRACKING_PADDING = { create, ordinary };
 })(typeof window !== 'undefined' ? window : globalThis);

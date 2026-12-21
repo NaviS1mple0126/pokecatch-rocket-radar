@@ -83,7 +83,7 @@
     }
     function pulse() {
       const track = options.getTrack();
-      if (track?.deferred || track?.handoffPending) { cancel(); return; }
+      if (track?.handoffPending) { cancel(); return; }
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
       const now = clock();
@@ -95,6 +95,15 @@
       const save = read();
       if (!save) { cancel('等待最新存档'); return; }
       const base = baseOf(save);
+      if (track.deferred) {
+        if (!sameSource(track, save, base)) {
+          track.failure = '来源章节变化或进度回退，请重新选择目标';
+        } else {
+          track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
+          track.lastBase = base;
+        }
+        cancel(); return;
+      }
       if (base > Math.max(...track.entries)) {
         // 连续草丛跨过整个窗口时立即查找同目标的备用路线，不再多等一轮界面刷新。
         const missed = attempt?.track === track;
@@ -116,11 +125,7 @@
       if (!attempt && next - base > lead) { message = ''; return; }
       if (blocked()) { cancel('请先处理当前弹窗，关闭后自动复核进图时机'); return; }
       if (now < retryAt) return;
-      if (track.origin) {
-        track.origin.base = base;
-        track.origin.node = save.adv?.node ?? 0;
-        track.origin.runs = save.adv?.runs;
-      }
+      if (track.origin) track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
       if (preparing) return;
       if (options.busy()) { message = '等待树果续吃确认'; return; }
       if (!attempt) {
@@ -130,7 +135,7 @@
           if (check.recoverable) refreshSoon();
           return;
         }
-        track.origin ||= { chapter: save.adv?.chapter, node: save.adv?.node ?? 0, runs: save.adv?.runs, base };
+        track.origin ||= root.PCG_TRACKING_CONTROLLER.anchor(save, base);
         void navigate(track);
         return;
       }

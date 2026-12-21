@@ -12,6 +12,7 @@ module.exports = async function verify(inspect, game) {
         scope:PCG_BERRIES.scope(state),lastBase:100};
       let locked=false, handoffs=0;
       const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+        settings:()=>({mode:'custom',chapter:1,cutoff:'grass'}),
         busy:()=>locked,lock:on=>locked=on,lead:()=>5,handoff:()=>handoffs++});
       window.__padSmoke={pad,target,handoffs:()=>handoffs};pad.pulse();
       return {capture:capture.state,nodes:state.adv.nodes.map(n=>n.type)};

@@ -39,7 +39,7 @@ formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');
 formatted.push('offline-window.js', 'offline-window-background.js');
 formatted.push('tracking-recovery.js');
-formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js');
+formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
 for (const file of formatted) {

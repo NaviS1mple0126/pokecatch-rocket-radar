@@ -301,6 +301,30 @@ test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫�
   h.tick(); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(h.actions, []);
 });
 
+test('默认收益模式不强制离开当前挂机图，策略改变和定时刷新不修改游戏快照', () => {
+  const h = boot(), before = JSON.stringify(h.snapshot());
+  assert.equal(h.elements.get('pc-padding-mode').value, 'income');
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } }); h.tick();
+  assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } }); h.tick();
+  assert.equal(h.elements.get('pc-padding-chapter-field').hidden, false);
+  assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
+});
+
+test('手动关闭垫步后自动交接，节点正常推进不误暂停，外部换章仍停止', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: false } });
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  h.setSave({ ...h.snapshot(), wildN: 110, adv: { ...h.snapshot().adv, node: 2 } }); h.tick();
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停|来源.*变化|进度回退/);
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 2 } }); h.tick();
+  assert.match(h.elements.get('pc-track').innerHTML, /已暂停|来源.*变化|已切换来源章节/);
+  assert.deepEqual(h.actions, []);
+});
+
 test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K而不是旧闪点', () => {
   const h = boot({ realCapture: true }), ctx = h.ctx;
   let good = 240;
@@ -318,6 +342,8 @@ test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K�
 
 test('实际内容编排的受控垫步换章不丢目标，临近后准确交回精准追踪', async () => {
   const h = boot();
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
   h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
@@ -370,6 +396,8 @@ test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重�
 
 test('垫步提前交接重查较低概率同物种路线，不需手动重选也能到点进图', async () => {
   const h = boot();
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });

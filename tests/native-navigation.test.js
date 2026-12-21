@@ -85,6 +85,15 @@ test('垫步路线投影只包含节点类型和特殊标记，不暴露真实�
   assert.ok(h.replies.every(row => !JSON.stringify(row).includes('node-private')));
 });
 
+test('倍速和数字循环章只读投影，不携带队伍或循环对象内的私有信息', () => {
+  const h = harness();
+  h.set({ ...h.get(), team: ['private-team'], adv: { ...h.get().adv, speed: 3, loops: [1, 2, { token: 'private-loop' }] } });
+  const s = h.bridge.read(true);
+  assert.equal(s.adv.speed, 3); assert.deepEqual(Array.from(s.adv.loops), [1, 2]);
+  s.adv.loops.push(0); assert.equal(h.get().adv.loops.length, 3);
+  assert.ok(h.replies.every(row => !JSON.stringify(row).includes('private-')));
+});
+
 test('同步复核通过后只调用一次原生进章，目标同章使用重开入口', () => {
   for (const sameChapter of [false, true]) {
     const h = harness();

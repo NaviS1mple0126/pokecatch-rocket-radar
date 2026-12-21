@@ -31,7 +31,7 @@ async function main() {
     money: 100, items: {}, dex: {}, seen: {}, buffs: {}, stats: { battles: 100 },
     mons: [{ uid: 'test0001', id: 6, level: 100, xp: 0, shiny: false, reg: 'kanto',
       iv: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, hp: 999 }], team: ['test0001'], road: ['test0001'],
-    adv: { chapter: 0, unlocked: 0, node: 0, nodes: [], gifts: { starter: true }, badges: [], speed: 1, paused: false,
+    adv: { chapter: 0, unlocked: hudOnly ? 2 : 0, node: 0, nodes: [], gifts: { starter: true }, badges: [], speed: 1, paused: false,
       capture: { on: true, target: 'new', shiny: true }, loops: [], runs: 0, kept: {}, layout: 6,
       ...(targetScenario ? { zone: { id: 64602, foe: 64602, elite: 5, chroma: targetScenario === 'capture' ? 2 : 1,
         level: 100, back: 0 }, nodes: [{ type: 'static', id: 64602, level: 100, zone: 64602, elite: 5,

@@ -5,8 +5,7 @@
     if (!track?.safe || track.failure || track.restarted || !Number.isInteger(K) ||
       track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
     const origin = track.origin, adv = save.adv || {};
-    if (origin && (adv.chapter !== origin.chapter || base < origin.base ||
-      (adv.node ?? 0) < origin.node && !(Number.isInteger(origin.runs) && adv.runs === origin.runs + 1))) return null;
+    if (origin && !root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return null;
     const near = base + lead >= Math.min(...(track.entryPool || track.entries || [track.entryK]));
     const handoff = track.handoffPending && ['deferred', 'pending', 'ready'].includes(checked.state);
     const recoverable = checked.state === 'missed' || checked.state === 'paused' && checked.recoverable;
@@ -29,6 +28,7 @@
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
         manual: row.id === track.id && !!track.manual,
         handoffPending: false,
+        paddingHandedOff: !!track.paddingHandedOff,
         deferred: route.entryK - base > lead,
         shinyPriority: row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * route.probability };
     }

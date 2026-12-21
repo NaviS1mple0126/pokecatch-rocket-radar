@@ -13,8 +13,24 @@
     if (!track || !save || root.PCG_BERRIES.scope(save) !== track.scope || base < track.lastBase) return false;
     const origin = track.origin, adv = save.adv || {};
     if (!origin) return true;
-    return adv.chapter === origin.chapter && base >= origin.base &&
-      ((adv.node ?? 0) >= origin.node || Number.isInteger(origin.runs) && adv.runs === origin.runs + 1);
+    if (base < origin.base) return false;
+    if (adv.chapter === origin.chapter) return (adv.node ?? 0) >= origin.node ||
+      Number.isInteger(origin.runs) && adv.runs === origin.runs + 1;
+    // 自然章节结束可按已记录的原生循环进入下一章；没有完整末尾证据不放行。
+    if (!Number.isInteger(origin.runs) || adv.runs !== origin.runs + 1 ||
+      !Number.isInteger(origin.length) || origin.length < 1 || origin.node < origin.length - 1 ||
+      (adv.node ?? 0) > 1 || adv.event || adv.zone || adv.league || adv.tower) return false;
+    const data = root.PC_ENCOUNTER_DATA, old = data.chapters[origin.chapter];
+    if (!old || old.league) return false;
+    const loops = (origin.loops || []).filter(ch => Number.isInteger(ch) && ch >= 0 && ch <= (adv.unlocked ?? -1)).sort((a, b) => a - b);
+    const next = loops.length ? loops.find(ch => ch > origin.chapter) ?? loops[0]
+      : origin.chapter + 1 <= (adv.unlocked ?? -1) ? origin.chapter + 1 : origin.chapter;
+    return adv.chapter === next && data.chapters[next]?.region === old.region;
   }
-  root.PCG_TRACKING_CONTROLLER = { round, source };
+  function anchor(save, base = save.wildN) {
+    const a = save.adv || {};
+    return { chapter: a.chapter, node: a.node ?? 0, runs: a.runs, base,
+      length: a.nodes?.length, loops: Array.isArray(a.loops) ? [...a.loops] : [] };
+  }
+  root.PCG_TRACKING_CONTROLLER = { round, source, anchor };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,7 +63,8 @@
   function snapshot(c) {
     const { save, adv } = c;
     const selected = {};
-    for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture']) selected[key] = adv[key];
+    for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
+    selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
     selected.battle = adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null;
     // 垫步只需要路线类型和特殊节点标志，不传队伍、敌方属性或其他对象。
