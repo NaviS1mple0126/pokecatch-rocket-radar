@@ -28,7 +28,12 @@ function files() {
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js', 'trade-data.js',
     'trade-ui.js', 'trade-page.js', 'trade-page.css', 'trade.css', 'trades.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
-    'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
+    'update.cmd', 'updater/core.cjs', 'updater/update.cjs',
+    'elite-engine/wasm/pokecatch_engine.wasm', 'elite-engine/wasm/pokecatch_engine.js',
+    'elite-engine/js/custom_box.js', 'elite-engine/js/custom_engine.js', 'elite-engine/js/modes.js',
+    'elite-engine/js/time_env.js', 'elite-engine/js/utils.js', 'elite-engine/js/worker.js', 'elite-engine/js/worker_pool.js',
+    'elite-engine/data/game_data.json', 'elite-engine/data/reachability_battles.json'
+  ];
 }
 function pack(root = path.resolve(__dirname, '..'), output = path.join(root, 'dist')) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
