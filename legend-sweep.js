@@ -121,6 +121,7 @@
             wasmTeam = res.team || null;
             console.log('[sweep] WASM run 返回 winRate=', wr, 'team=', wasmTeam && wasmTeam.length);
           } catch (e) {
+            console.error('[sweep] WASM run 报错:', e && e.message, e && e.stack && e.stack.substring(0, 300));
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
             skipped++; continue;
           }
