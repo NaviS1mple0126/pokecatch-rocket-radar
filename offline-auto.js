@@ -13,7 +13,6 @@
   const FAIL_COOLDOWN = 30000;
 
   const storage = root.chrome?.storage?.local;
-  const session = root.chrome?.storage?.session;
 
   let cfg = { ...DEFAULTS };
   let job = null;
@@ -85,9 +84,9 @@
     } catch { cfg = { ...DEFAULTS }; }
   }
   async function loadJob() {
-    try { job = session?.get ? (await session.get(JOB_KEY))[JOB_KEY] || null : null; } catch { job = null; }
+    try { job = storage?.get ? (await storage.get(JOB_KEY))[JOB_KEY] || null : null; } catch { job = null; }
   }
-  async function saveJob() { try { if (session?.set) await session.set({ [JOB_KEY]: job || null }); } catch {} }
+  async function saveJob() { try { if (storage?.set) await storage.set({ [JOB_KEY]: job || null }); } catch {} }
   async function clearJob() { job = null; await saveJob(); }
 
   function capturableTarget(save) {
@@ -219,7 +218,9 @@
     await loadCfg();
     await loadJob();
     const save = readSave();
+    try { console.log('[offline-auto] on=', cfg.on, 'job=', !!job, 'btn=', !!continueButton(), 'target=', !!capturableTarget(save)); } catch {}
     if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); return; }
+    ensureView();
 
     const btn = continueButton();
     const target = capturableTarget(save);
@@ -227,6 +228,7 @@
     if (btn) {
       if (job && job.phase !== 'return') await away(save, btn);
       else if (job) ensureView().setStatus('到点自动继续中…');
+      else ensureView().setStatus('全自动已开启，正在等待检测到神兽捕获战…');
       return;
     }
 
