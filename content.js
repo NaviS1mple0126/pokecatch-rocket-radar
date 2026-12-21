@@ -33,6 +33,7 @@
   let hasChosenTarget = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
+  let trackBerry = false, trackBerryLastAt = 0;
   const pace = window.PCG_TRACKING_PACE.create();
   const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),
     changed: () => { padding?.resetSettings(); runner?.cancel(); updateUI(); } });
@@ -54,6 +55,43 @@
       finally { isActing = false; }
     }
   });
+
+  const TRACK_BERRY_LEAD = 10, TRACK_BERRY_COOLDOWN = 30000, TRACK_BERRY_MAX_MS = 50 * 60000;
+  function targetBerryWanted(save, key) {
+    if (!trackBerry || !track || !autoTrack || offlineHold) return false;
+    if (window.PCG_BERRIES.targetKey(track, save, candidateSort) !== key) return false;
+    const base = window.PCG_ROAD_SHINY.wildBase(save).base;
+    const remaining = track.K - base;
+    return Number.isFinite(remaining) && remaining > 0 && remaining <= TRACK_BERRY_LEAD;
+  }
+  function targetBerryPending(save, now = Date.now()) {
+    if (!trackBerry || !track || !autoTrack || offlineHold) return null;
+    const key = window.PCG_BERRIES.targetKey(track, save, candidateSort);
+    if (!key) return null;
+    const base = window.PCG_ROAD_SHINY.wildBase(save).base;
+    const remaining = track.K - base;
+    if (!Number.isFinite(remaining) || remaining <= 0 || remaining > TRACK_BERRY_LEAD) return null;
+    const rules = window.PCG_BERRIES;
+    const family = rules.catalog[key]?.family;
+    if (!family || rules.active(save, family, now)) return null;
+    if (rules.count(save, key) <= 0) return null;
+    if (now < trackBerryLastAt + TRACK_BERRY_COOLDOWN) return null;
+    const ps = pace.state(remaining);
+    if (ps.ready && ps.eta && ps.eta[1] > TRACK_BERRY_MAX_MS) return null;
+    return key;
+  }
+  async function trackBerryEat(key) {
+    if (isActing || offlineHold || window.PCG_MAP_ACTIONS.hasModal?.()) return;
+    runner?.cancel(); padding?.cancel();
+    isActing = true;
+    try {
+      await window.PCG_BERRY_ACTIONS.eat(key, () => targetBerryWanted(window.PCG_SAVE.read(true), key));
+    } finally {
+      trackBerryLastAt = Date.now();
+      isActing = false;
+      updateUI();
+    }
+  }
 
   let pendingSettings = null;
   function updateBerries(save) {
@@ -84,6 +122,11 @@
     }
     // 续吃确认期间不沿用临时失效的遭遇池，也不与自动进图同时点击。
     if (berryAuto.busy) return true;
+    const pendingBerry = targetBerryPending(save);
+    if (pendingBerry) {
+      if (canUseBerry()) trackBerryEat(pendingBerry);
+      return true;
+    }
     if (canUseBerry() && berryAuto.shouldHold(save)) {
       berryAuto.tick().then(() => updateUI(), () => {});
       return true;
@@ -147,6 +190,17 @@
     offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
+  $('pc-offline-auto').onchange = e => {
+    const value = { on: e.target.checked, cutMs: 8 * 60000, limit: 50 };
+    try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': value }); } catch {}
+    updateUI();
+  };
+  (async () => {
+    try {
+      const cfg = (await chrome.storage.local.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
+      if (cfg && cfg.on) { $('pc-offline-auto').checked = true; }
+    } catch {}
+  })();
   function resumeOnline() {
     if (!offlineHold) return;
     offlineHold = false;
@@ -181,6 +235,7 @@
     filterDex = e.target.checked;
     updateUI();
   };
+  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; updateUI(); };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
@@ -419,7 +474,7 @@
   }
 
   runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold && !padding?.active,
-    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(window.PCG_SAVE.read(true)),
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
   padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => track,
@@ -427,7 +482,7 @@
       : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
     settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
     enabled: () => fastPadding && autoTrack && !offlineHold,
-    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(window.PCG_SAVE.read(true)),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
     collapse: () => shell.toggle(false),
     changed: () => { routingCache = null; runner.cancel(); },
@@ -458,6 +513,7 @@
     else { pulseRoad(); updateUI(); }
   });
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
+  window.addEventListener?.('pcg-offline-auto-hold', e => { offlineHold = !!e.detail; if (offlineHold) { runner?.cancel(); padding?.cancel(); } updateUI(); });
   // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
   window.addEventListener?.('pagehide', () => { runner.cancel(); padding.cancel(); pace.reset(); });
   window.addEventListener?.('pageshow', event => {

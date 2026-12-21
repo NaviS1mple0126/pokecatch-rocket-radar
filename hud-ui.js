@@ -142,6 +142,7 @@
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
             <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
             <label class="pc-label" title="按所选策略垫步，默认保留当前收益图，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
+            <label class="pc-label" title="临近目标 K 时自动吃与该目标稀有度（或补图鉴）对应的果子，默认关闭"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
           <details class="pc-padding-options" id="pc-padding-options">
             <summary>策略<span id="pc-padding-mode-label">收益优先 · 保持当前图</span></summary>
             <div class="pc-padding-fields">
@@ -180,6 +181,7 @@
           <p class="pc-offline-note">等待期间不要在其他标签或设备推进同一存档。查看结果后，手动重进游戏，由游戏正常结算。</p>
           <button type="button" id="pc-offline-open">打开独立预测窗</button>
           <button type="button" id="pc-offline-resume">恢复本页在线操作</button>
+          <label class="pc-label" title="检测到神兽捕获战后自动离开、离线模拟、到点自动继续；预测超过 8 分钟自动重抽（上限 50 次）"><input type="checkbox" id="pc-offline-auto"><span class="pc-control-name">离线神兽全自动</span></label>
           <p id="pc-offline-message" class="pc-offline-note" role="status">打开后暂停进图和续吃。关闭预测窗或刷新游戏页后，按原设置自动恢复。</p>
         </section>
       </div>

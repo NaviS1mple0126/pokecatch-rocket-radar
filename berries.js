@@ -56,5 +56,17 @@
     return normalize(keys).filter(key => count(save, key) > 0 && !active(save, catalog[key].family, now))
       .sort((a, b) => Number(catalog[b].family === 'shiny') - Number(catalog[a].family === 'shiny'));
   }
-  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due };
+  function targetKey(track, save, mode = 'rarity') {
+    if (!track || !Number.isSafeInteger(track.id)) return null;
+    const tiers = root.PC_ENCOUNTER_DATA?.tiers || {};
+    const baseOf = root.PCG_ENCOUNTERS?.baseOf;
+    const tier = tiers[track.id] || (baseOf ? tiers[baseOf(track.id)] : null);
+    const rarityBerry = { rare: 'nanab-berry', uncommon: 'bluk-berry', common: 'cheri-berry' }[tier];
+    if (mode === 'rarity' || !rarityBerry) return rarityBerry || null;
+    const chapter = root.PC_ENCOUNTER_DATA?.chapters?.[track.chId];
+    const home = chapter?.region;
+    const caught = home ? !!save?.dex?.[track.id]?.regs?.[home] : true;
+    return caught ? rarityBerry : 'enigma-berry';
+  }
+  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey };
 })(typeof window !== 'undefined' ? window : globalThis);

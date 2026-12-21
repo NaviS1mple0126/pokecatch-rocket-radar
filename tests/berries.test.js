@@ -271,3 +271,14 @@ test('离线结算后的空加成槽不影响已授权树果显示和到期检�
   assert.equal(rules.inventory(s, ['starf-berry'])[0].selected, true);
   assert.deepEqual(plain(rules.due(s, ['starf-berry'])), ['starf-berry']);
 });
+
+test('按追踪目标选择对应稀有度或补图鉴果子', () => {
+  const track = (id, chId = 0) => ({ id, chId });
+  assert.equal(rules.targetKey(track(580), save(), 'rarity'), 'nanab-berry');
+  assert.equal(rules.targetKey(track(55), save(), 'rarity'), 'bluk-berry');
+  assert.equal(rules.targetKey(track(54), save(), 'rarity'), 'cheri-berry');
+  assert.equal(rules.targetKey(track(150), save(), 'rarity'), null);
+  assert.equal(rules.targetKey(null, save(), 'rarity'), null);
+  assert.equal(rules.targetKey(track(580), save(), 'dex'), 'enigma-berry');
+  assert.equal(rules.targetKey(track(580), save({ dex: { 580: { regs: { kanto: 1 } } } }), 'dex'), 'nanab-berry');
+});

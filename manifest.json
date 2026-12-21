@@ -3,18 +3,54 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明",
-  "version": "2.2.7",
+  "version": "3.0.1",
   "description": "路闪连续追踪、NPC 交换方案与独立离线神兽预测；进章使用游戏原生入口或原按钮，树果使用原按钮，不直接回写游戏数据。",
-  "permissions": ["storage", "alarms"],
-  "background": { "service_worker": "update-background.js" },
-  "optional_host_permissions": ["https://github.com/*", "https://release-assets.githubusercontent.com/*", "https://objects.githubusercontent.com/*"],
-  "host_permissions": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*", "https://navis1mple0126.github.io/*", "https://raw.githubusercontent.com/*"],
-  "sandbox": { "pages": ["sandbox/offline.html"] },
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "update-background.js"
+  },
+  "optional_host_permissions": [
+    "https://github.com/*",
+    "https://release-assets.githubusercontent.com/*",
+    "https://objects.githubusercontent.com/*"
+  ],
+  "host_permissions": [
+    "https://pokecatch-online.app/*",
+    "https://pokecatch-online.netlify.app/*",
+    "https://pokecatch-online.pages.dev/*",
+    "https://navis1mple0126.github.io/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "sandbox": {
+    "pages": [
+      "sandbox/offline.html"
+    ]
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'",
     "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
   },
-  "web_accessible_resources": [{ "resources": ["offline.html", "save-store.js", "offline-state.js", "offline-observer.js", "sandbox/offline.html", "sandbox/offline-compat.js", "sandbox/offline-runtime.js"], "matches": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"] }],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "offline.html",
+        "save-store.js",
+        "offline-state.js",
+        "offline-observer.js",
+        "sandbox/offline.html",
+        "sandbox/offline-compat.js",
+        "sandbox/offline-runtime.js"
+      ],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ]
+    }
+  ],
   "icons": {
     "16": "icons/rocket-16.png",
     "32": "icons/rocket-32.png",
@@ -22,7 +58,10 @@
     "128": "icons/rocket-128.png"
   },
   "action": {
-    "default_icon": { "16": "icons/rocket-16.png", "32": "icons/rocket-32.png" },
+    "default_icon": {
+      "16": "icons/rocket-16.png",
+      "32": "icons/rocket-32.png"
+    },
     "default_title": "火箭队（点击游戏页侧边 R 按钮）"
   },
   "content_scripts": [
@@ -32,7 +71,12 @@
         "https://pokecatch-online.netlify.app/*",
         "https://pokecatch-online.pages.dev/*"
       ],
-      "css": ["hud.css", "trade.css", "trade-page.css", "berry.css"],
+      "css": [
+        "hud.css",
+        "trade.css",
+        "trade-page.css",
+        "berry.css"
+      ],
       "js": [
         "data.js",
         "catch-data.js",
@@ -73,17 +117,46 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"],
-      "js": ["navigation-main.js"],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "navigation-main.js"
+      ],
       "world": "MAIN",
       "run_at": "document_start"
     },
     {
-      "matches": ["https://pokecatch-online.app/*", "https://pokecatch-online.netlify.app/*", "https://pokecatch-online.pages.dev/*"],
-      "js": ["save-store.js", "offline-state.js", "offline-observer.js"],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "save-store.js",
+        "offline-state.js",
+        "offline-observer.js"
+      ],
       "run_at": "document_start",
       "match_about_blank": true,
       "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "offline-target.js",
+        "sandbox/offline-compat.js",
+        "offline-engine.js",
+        "offline-estimates.js",
+        "offline-auto.js"
+      ],
+      "run_at": "document_idle"
     }
   ]
 }
