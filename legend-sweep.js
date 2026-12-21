@@ -97,6 +97,7 @@
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
+        console.log('[sweep] 神兽', i, '/', sweepList.length, label);
         // 用蛛插件 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
         if (root.PCG_WASM_ENGINE) {
           onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
@@ -112,11 +113,13 @@
           try {
             mons = buildMons(save0);
             const boss = item.id + ':' + item.foe;
+            console.log('[sweep] WASM run 开始 boss=', boss, 'mons=', mons.length);
             const res = await root.PCG_WASM_ENGINE.call('run', {
               mode: 'legend_capture', boss, mons, runs: 100, bonus: {}
             }, msg => onProgress?.({ index: i, total: sweepList.length, label, status: msg }));
             wr = Math.round((res.winRate || 0) * 100);
             wasmTeam = res.team || null;
+            console.log('[sweep] WASM run 返回 winRate=', wr, 'team=', wasmTeam && wasmTeam.length);
           } catch (e) {
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
             skipped++; continue;
@@ -128,6 +131,7 @@
           }
           // 配队 + 进图：把 WASM 推荐队伍映射到存档真实 uid，写进游戏编队窗
           onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，配队进图中' });
+          console.log('[sweep] 开始配队进图');
           if (wasmTeam && wasmTeam.length && root.PCG_LEGEND_TEAM_API) {
             const teamNames = wasmTeam.map(t => {
               const src = t.boxIndex != null && Number.isInteger(t.boxIndex) ? mons[t.boxIndex] : null;
@@ -151,6 +155,7 @@
           }
           // 已进图（配队版已进图，直接进入等待离线抓取阶段）
           onProgress?.({ index: i, total: sweepList.length, label, status: '已进图，等待离线抓取' });
+          console.log('[sweep] 已进图，等待离线抓取');
           const start = Date.now();
           const beforeDex = JSON.stringify(readSave()?.dex || {});
           while (Date.now() - start < 10 * 60000 && !stopRequested) {
