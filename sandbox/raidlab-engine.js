@@ -83,6 +83,7 @@ function dispatch({name,args,source,save}){
     case 'statusOptions':prepareLab(args);return statusOptions(args.team)
     case 'catalog':return Object.keys(T.Game.DEX).map(Number).filter(id=>id>0&&T.Game.DEX[id])
     case 'rcEliteList':return rcEliteList()
+    case 'catchableList':return catchableList()
     case 'counterTeam':return candidates(args)
     case 'zone':return simulate(args,runtime,currentSave)
     default:throw Error('未知模拟任务')
@@ -101,6 +102,23 @@ self.onmessage=async ({data})=>{
   }
 }
 
+function catchableList(){
+  // 列出当前账号可抓的普通神兽 + 可抓异色的神兽区域
+  const G=T.Game,S=G.S,LZ=T.LegendZones
+  if(!LZ)return []
+  const dex=S.dex||{},list=[]
+  for(const z of [...(typeof raidZones==='function'?raidZones(LZ):[]),...(LZ.MEGA_ZONES||[])]){
+    const id=+(z&&z.id);if(!id)continue
+    const foe=+(z.foe||id)
+    let state=null;try{state=LZ.state?LZ.state(z):null}catch(e){}
+    const haveNormal=!!(dex[foe]||dex[String(foe)]||dex[id]||dex[String(id)])
+    const normal=!haveNormal&&state!=='done'
+    let chromaStage=0;try{chromaStage=LZ.chromaStage?LZ.chromaStage(id):0}catch(e){}
+    const chroma=chromaStage!==3
+    if(normal||chroma)list.push({id,foe,normal:!!normal,chroma:!!chroma,state})
+  }
+  return list
+}
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
  if(t.kind==='world')return T.Game.S.wb?.caught===t.edition

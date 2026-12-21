@@ -23,6 +23,12 @@
   const parse = t => { try { return JSON.parse(t); } catch { return null; } };
   const owner = s => JSON.stringify([s?.trainer?.id, s?.trainer?.since]);
   const nm = id => { const d = root.PC_DATA?.[id]; return (d && d.n) || ('#' + id); };
+  const targetLabel = (t, foe) => {
+    const base = nm(foe || t.id);
+    if (t.chroma || t.kind === 'raid') return '异色' + base;
+    if (t.kind === 'world') return base + '·世界Boss';
+    return base;
+  };
 
   function fmtClock(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000));
@@ -158,7 +164,7 @@
     const v = ensureView();
     let cancelled = false;
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
-    v.setSub('重抽 ' + (j.roll || 0) + '/' + j.limit);
+    v.setSub(j.name);
     v.setError(null);
     v.showStop(true, async () => { cancel(); await clearJob(); setHold(false); v.close(); });
     try {
@@ -292,7 +298,7 @@
       const z = s.adv?.zone;
       const capId = t.kind === 'raid' ? ((z && +z.id) || +t.id) : +(z && z.id);
       const foe = +(t.foe || (z && z.foe) || t.id);
-      const j = { id: capId, name: nm(foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, foe: foe };
+      const j = { id: capId, name: targetLabel(t, foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, foe: foe };
       busy = true;
       try { await leave(j); } finally { busy = false; }
     }

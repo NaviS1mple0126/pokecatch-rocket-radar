@@ -187,12 +187,21 @@
             <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
           </div>
           <div id="pc-offline-auto-view" hidden>
+            <p class="pc-offline-risk">⚠ 自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p>
             <div class="pc-offline-mode">
               <label class="pc-label" title="自动版使用好女孩同款 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
               </div>
+            </div>
+            <div class="pc-offline-catchable">
+              <div class="pc-offline-catchable-head">
+                <strong>可抓神兽</strong>
+                <button type="button" id="pc-offline-list-refresh">刷新列表</button>
+                <button type="button" id="pc-offline-sweep" class="primary">一键扫荡</button>
+              </div>
+              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">点击「刷新列表」查看当前可抓的神兽与异色。</div>
             </div>
           </div>
           <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>

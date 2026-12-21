@@ -215,6 +215,39 @@
     updateUI();
   };
   $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
+  // 可抓神兽列表 + 一键扫荡
+  let catchableItems = [];
+  const refreshCatchable = async () => {
+    const list = $('pc-offline-catchable-list');
+    list.textContent = '正在读取可抓神兽…';
+    try {
+      const raw = localStorage.getItem('gachamon-save-v1');
+      if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
+      const pool = window.PCG_RAID_POOL;
+      if (!pool) { list.textContent = '自动版引擎未加载'; return; }
+      const [lane] = await pool.pool(raw, true);
+      catchableItems = await lane.task('catchableList', {}, raw) || [];
+      pool.disposePool();
+      if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽或异色'; return; }
+      list.innerHTML = catchableItems.map(it => {
+        const name = (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
+        const label = it.chroma ? '异色' + name : name;
+        return '<span class="pc-catch-item' + (it.chroma ? ' chroma' : '') + '" title="' + (it.chroma ? '可抓异色' : '图鉴未收录') + '">' + label + '</span>';
+      }).join('');
+    } catch (e) {
+      list.textContent = '读取失败：' + (e && e.message ? e.message : e);
+    }
+  };
+  $('pc-offline-list-refresh').onclick = () => refreshCatchable();
+  $('pc-offline-sweep').onclick = () => {
+    if (!window.PCG_OFFLINE_AUTO_V2_API) { $('pc-offline-message').textContent = '自动版引擎未加载'; return; }
+    const raw = localStorage.getItem('gachamon-save-v1');
+    if (!raw) { $('pc-offline-message').textContent = '未读取到存档'; return; }
+    // 一键扫荡：开启自动版，检测到当前神兽捕获战后自动抓取；进图导航后续版本完善
+    $('pc-offline-auto-v2').checked = true;
+    saveOfflineAutoCfg();
+    $('pc-offline-message').textContent = '扫荡已开启：自动版会抓取当前进入的神兽捕获战，抓完可继续进入下一只。';
+  };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
   (async () => {
