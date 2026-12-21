@@ -322,15 +322,15 @@ test('实际内容编排的受控垫步换章不丢目标，临近后准确交�
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
   h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
   await new Promise(resolve => setImmediate(resolve)); h.tick();
-  assert.deepEqual(h.actions, [0]); assert.equal(h.snapshot().wildN, 100);
+  assert.deepEqual(h.actions, [1]); assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.selected(), ['10']);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /来源已变化|进度回退/);
   h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(h.actions, [0]);
+  assert.deepEqual(h.actions, [1]);
   h.setSave({ ...h.snapshot(), wildN: 197 }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();
-  assert.deepEqual(h.actions, [0, 0]);
+  assert.deepEqual(h.actions, [1, 0]);
   assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
 });
 
@@ -350,4 +350,39 @@ test('自动目标捕获果失效后转向后续可捕获K，手动选择的目�
     assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + (manual ? 200 : good)));
     assert.deepEqual(h.actions, []);
   }
+});
+
+test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重置恢复且不写游戏', () => {
+  const h = boot(), before = JSON.stringify(h.snapshot());
+  const input = h.elements.get('pc-road-search'), tier = h.elements.get('pc-road-rarity');
+  input.oninput({ target: { value: '皮卡' } });
+  assert.deepEqual(h.selected(), ['10']);
+  assert.deepEqual(h.elements.get('pc-list').rows.map(row => row.dataset.id), ['10', '25']);
+  tier.onchange({ target: { value: 'rare' } });
+  assert.deepEqual(h.elements.get('pc-list').rows.map(row => row.dataset.id), ['10']);
+  assert.match(h.elements.get('pc-count').innerText, /0 \/ 3/);
+  h.tick(); assert.deepEqual(h.selected(), ['10']);
+  h.elements.get('pc-road-filter-clear').onclick();
+  assert.equal(input.value, ''); assert.equal(tier.value, 'all');
+  assert.equal(h.elements.get('pc-list').rows.length, 3);
+  assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
+});
+
+test('垫步提前交接重查较低概率同物种路线，不需手动重选也能到点进图', async () => {
+  const h = boot();
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.actions, [1]);
+  replaceCandidates(h, [{ id: 1, chId: 2, probability: 0.3 }, { id: 10, chId: 1 }]);
+  h.setSave({ ...h.snapshot(), wildN: 180 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.selected(), ['1']); assert.match(h.elements.get('pc-list').innerHTML, /候选 30.0%/);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /追踪已暂停|已暂停|来源已变化/);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [1, 2]);
+  assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
 });

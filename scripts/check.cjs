@@ -9,6 +9,7 @@ const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), 
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('offline-window.js', 'offline-window-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
+testFiles.push('scripts/hud-layout-smoke.cjs');
 const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));

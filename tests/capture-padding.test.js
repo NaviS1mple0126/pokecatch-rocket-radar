@@ -60,17 +60,18 @@ test('实测速度只计K推进，估算时间区间；停滞、暂停、回退�
 function paddingHarness() {
   const ctx = load({ document: { hidden: false } });
   let now = 1000, enabled = true, locked = false, externalBusy = false, blocked = false;
-  let current = freeze(save({ wildN: 100, adv: { chapter: 1, unlocked: 2, node: 1, runs: 0,
+  let current = freeze(save({ wildN: 100, adv: { chapter: 0, unlocked: 2, node: 1, runs: 0,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'trainer' }, { type: 'gym' }] } }));
   let target = { id: 572, K: 300, chId: 2, j: 6, entryK: 294, entries: [294, 295], safe: true,
     deferred: true, scope: ctx.PCG_BERRIES.scope(current), lastBase: 100 };
   const actions = [], pending = [];
-  let delayed = false, fail = false, immediate = false, updates = 0;
+  let delayed = false, fail = false, immediate = false, updates = 0, handoffs = 0, unavailable = null;
   ctx.PCG_ENCOUNTERS.create = () => ({ nodes: () => [{}, {}] });
   ctx.PCG_MAP_ACTIONS.isBlocked = () => blocked;
   ctx.PCG_MAP_ACTIONS.prepare = (chId, valid) => delayed ? new Promise(resolve => pending.push({ resolve, valid, chId })) : Promise.resolve({ chId });
   ctx.PCG_MAP_ACTIONS.commit = (prepared, valid, confirm) => {
     if (!valid(current)) return { clicked: false };
+    if (unavailable === prepared.chId) return { clicked: false, reason: '目标章节未开放' };
     actions.push(prepared.chId);
     const base = current.wildN;
     current = freeze({ ...current, wildN: immediate ? base + 1 : base, adv: { ...current.adv, chapter: prepared.chId,
@@ -81,24 +82,25 @@ function paddingHarness() {
   };
   const runner = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => enabled,
     read: () => current, busy: () => locked || externalBusy, lock: on => { locked = on; },
-    clock: () => now, lead: () => 5, changed: () => { updates++; }, progressPage: () => true });
+    clock: () => now, lead: () => 5, changed: () => { updates++; },
+    handoff: () => { handoffs++; }, progressPage: () => true });
   return { ctx, runner, actions, pending, get: () => current, track: () => target,
     set: change => { current = freeze({ ...current, ...change }); }, now: value => { now = value; },
     delayed: () => { delayed = true; }, fail: () => { fail = true; }, immediate: () => { immediate = true; },
     busy: on => { externalBusy = on; }, block: on => { blocked = on; }, lock: () => locked,
     stop: () => { enabled = false; runner.cancel(); }, replace: () => { target = { ...target }; runner.cancel(); },
-    updates: () => updates };
+    updates: () => updates, handoffs: () => handoffs, unavailable: ch => { unavailable = ch; } };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 test('垫步只走正常地图提交，同章刷完草段后重开；计数不因重开而人为增长', async () => {
   const h = paddingHarness(), before = JSON.stringify(h.get());
   h.runner.pulse(); await tick();
-  assert.deepEqual(h.actions, [0]); assert.equal(h.get().wildN, 100); assert.equal(h.track().restarted, undefined);
-  assert.equal(h.track().origin.chapter, 0); assert.equal(h.updates(), 1);
+  assert.deepEqual(h.actions, [1]); assert.equal(h.get().wildN, 100); assert.equal(h.track().restarted, undefined);
+  assert.equal(h.track().origin.chapter, 1); assert.equal(h.updates(), 1);
   h.now(1700); h.runner.pulse(); await tick(); assert.equal(h.actions.length, 1);
   h.set({ wildN: 102, adv: { ...h.get().adv, node: 2 } });
-  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [0, 0]); assert.equal(h.get().wildN, 102);
+  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [1, 1]); assert.equal(h.get().wildN, 102);
   assert.equal(JSON.parse(before).wildN, 100);
 });
 
@@ -110,7 +112,7 @@ test('当前战斗、奖励、弹窗、树果互斥或后台不重开，解除�
     if (mode === 'berry') h.busy(true);
     h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [], mode);
     h.set({ adv: { ...h.get().adv, battle: null, pending: null, zone: null, reward: null } }); h.block(false); h.busy(false);
-    h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [0], mode);
+    h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [1], mode);
   }
 });
 
@@ -118,7 +120,7 @@ test('临近目标提前退出，已进图与失败目标不垫步，首格战�
   const h = paddingHarness();
   h.set({ wildN: 280 }); assert.equal(h.runner.pulse(), false); await tick(); assert.deepEqual(h.actions, []);
   const first = paddingHarness(); first.immediate(); first.runner.pulse(); await tick();
-  assert.deepEqual(first.actions, [0]); assert.equal(first.get().wildN, 101); assert.equal(first.track().origin.base, 101);
+  assert.deepEqual(first.actions, [1]); assert.equal(first.get().wildN, 101); assert.equal(first.track().origin.base, 101);
   first.track().restarted = true; assert.equal(first.runner.pulse(), false);
 });
 
@@ -131,7 +133,7 @@ test('垫步停止、改选、来源变化、账号变化或回退取消旧准�
     if (mode === 'account') h.set({ trainer: { id: 99, since: 1 } });
     if (mode === 'rollback') h.set({ wildN: 99 });
     if (mode === 'approach') h.set({ wildN: 280 });
-    h.runner.pulse(); h.pending[0].resolve({ chId: 0 }); await tick();
+    h.runner.pulse(); h.pending[0].resolve({ chId: 1 }); await tick();
     assert.deepEqual(h.actions, [], mode); assert.equal(h.lock(), mode === 'replace', mode);
     h.stop();
   }
@@ -139,7 +141,28 @@ test('垫步停止、改选、来源变化、账号变化或回退取消旧准�
 
 test('垫步落点未知后硬停止不补点，准备超时释放锁', async () => {
   const h = paddingHarness(); h.fail(); h.runner.pulse(); await tick(); h.runner.pulse();
-  assert.deepEqual(h.actions, [0]); assert.match(h.track().failure, /落点未通过/);
+  assert.deepEqual(h.actions, [1]); assert.match(h.track().failure, /落点未通过/);
   const slow = paddingHarness(); slow.delayed(); slow.runner.pulse(); slow.now(7001); slow.runner.pulse();
-  assert.equal(slow.lock(), false); slow.pending[0].resolve({ chId: 0 }); await tick(); assert.deepEqual(slow.actions, []);
+  assert.equal(slow.lock(), false); slow.pending[0].resolve({ chId: 1 }); await tick(); assert.deepEqual(slow.actions, []);
+});
+
+test('垫步临近交接只通知一次，正常战斗不误清来源，外部换章仍停止', async () => {
+  const h = paddingHarness(); h.runner.pulse(); await tick();
+  h.set({ wildN: 280, adv: { ...h.get().adv, node: 1, battle: { wk: 279 } } });
+  assert.equal(h.runner.pulse(), false); assert.equal(h.handoffs(), 1);
+  h.runner.pulse(); assert.equal(h.handoffs(), 1); assert.equal(h.track().failure, undefined);
+  assert.deepEqual(h.actions, [1]);
+  h.set({ adv: { ...h.get().adv, chapter: 2 } }); h.runner.pulse();
+  assert.match(h.track().failure, /来源已变化/); assert.equal(h.handoffs(), 1);
+});
+
+test('Mega 临时入口章节不作为垫步首选，未调用时入口拒绝可换备用草图', async () => {
+  const h = paddingHarness(); h.unavailable(1);
+  assert.equal(h.ctx.PCG_TRACKING_PADDING.chapter(h.get(), { nodes: () => [{}] }), 1);
+  h.runner.pulse(); await tick(); assert.deepEqual(h.actions, []);
+  assert.match(h.runner.message, /改选/);
+  h.now(1500); h.runner.pulse(); await tick(); assert.deepEqual(h.actions, [2]);
+  assert.equal(h.get().wildN, 100); assert.equal(h.track().failure, undefined);
+  const noRoute = new Set([1, 2]);
+  assert.equal(h.ctx.PCG_TRACKING_PADDING.chapter(h.get(), { nodes: () => [{}] }, noRoute), null);
 });

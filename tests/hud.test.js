@@ -25,6 +25,52 @@ test('概要明确区分当前序号、目标序号与实际生效加成', () =>
   assert.match(html, /地区图鉴 ×2/);
   assert.match(html, /金色蔓莓果 ×1.5（生效中）/);
   assert.match(html, /白天/);
+  assert.match(html, /aria-label="当前实际加成"/);
+  assert.ok(!html.includes('pc-live-pill'), '移除重复的实际加成徽章');
+  assert.match(html, /星桃果 ×2/);
+});
+
+test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立状态入口', () => {
+  for (const id of ['pc-auto-track', 'pc-filter-dex', 'pc-fast-padding', 'pc-pace', 'pc-padding-status']) {
+    assert.ok(ui.markup.includes('id="' + id + '"'));
+  }
+  assert.match(ui.markup, /title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"/);
+  assert.match(ui.markup, /title="刷完普通草段并结算后重开，临近目标交回精准追踪"/);
+  assert.ok(!ui.markup.includes('pc-control-note'));
+  const text = '暂停：天气条件变化 <请复核>'.repeat(20);
+  const html = ui.tracking({ name: '泡沫栗鼠', state: 'paused', message: text });
+  assert.ok(html.includes(text.replaceAll('<', '&lt;').replaceAll('>', '&gt;')), '暂停说明不能截断或注入');
+});
+
+test('家族说明只展示该路线的真实阶段候选及概率，不把进化链当必然结果', () => {
+  const row = { id: 328, name: '大颚蚁', probability: 0.7, stageCandidates: [
+    { id: 328, probability: 0.7 }, { id: 329, probability: 0.25 }, { id: 330, probability: 0.05 }
+  ] };
+  const html = ui.candidate(row, { hasShiny: false, chapter: '沙漠', need: 5 });
+  for (const text of ['家族候选', '大颚蚁 70.0%', '超音波幼虫 25.0%', '沙漠蜻蜓 5.0%', '进化阶段随机']) assert.ok(html.includes(text), text);
+  assert.ok(!ui.candidate({ ...row, stageCandidates: [{ id: 328, probability: 1 }] }, {}).includes('pc-row-family'));
+  const hidden = ui.candidate({ ...row, stageCandidates: [...row.stageCandidates, { id: 25, probability: 0 },
+    { id: 1, probability: 0.1, veiled: true }] }, {});
+  assert.ok(!hidden.includes('皮卡丘'));
+  assert.match(hidden, /妙蛙种子 10.0%（暂不可捕获）/);
+});
+
+test('名称与真实稀有度组合筛选支持空白和全角，不能修改原候选或混淆闪率档位', () => {
+  const rows = Object.freeze([
+    Object.freeze({ id: 328, name: '大颚蚁', tier: 2 }),
+    Object.freeze({ id: 329, name: '超音波幼虫', tier: 0 }),
+    Object.freeze({ id: 150, name: '超梦', tier: 0 }),
+    Object.freeze({ id: 25, name: '皮卡丘（Test）', tier: 2 })
+  ]);
+  assert.equal(ui.rarity(328), 'common');
+  assert.equal(ui.rarity(329), 'uncommon');
+  assert.equal(ui.rarity(150), 'legendary');
+  assert.equal(ui.rarity(999999), 'unknown');
+  assert.deepEqual(Array.from(ui.filterCandidates(rows, { name: ' 超 ', tier: 'uncommon' }), row => row.id), [329]);
+  assert.deepEqual(Array.from(ui.filterCandidates(rows, { name: 'ＴＥＳＴ' }), row => row.id), [25]);
+  assert.equal(ui.filterCandidates(rows, { name: '<script>' }).length, 0);
+  assert.equal(ui.filterCandidates(rows, { name: '蚁', tier: 'rare' }).length, 0);
+  assert.equal(ui.filterCandidates(rows).length, 4);
 });
 
 test('面板保留两项默认开关，移除手动概率估算并使用侧边入口', () => {

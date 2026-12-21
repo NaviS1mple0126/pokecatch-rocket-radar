@@ -25,6 +25,7 @@
   window.PCG_UPDATE_UI.bind(host);
   let autoTrack = UI.defaults.autoTrack;
   let filterDex = UI.defaults.filterDex;
+  let candidateName = '', candidateTier = 'all';
 
   // 追踪状态
   let track = null;          // { id, name, chId, j, entryK, K }
@@ -174,6 +175,13 @@
     filterDex = e.target.checked;
     updateUI();
   };
+  $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  $('pc-road-filter-clear').onclick = () => {
+    candidateName = ''; candidateTier = 'all';
+    $('pc-road-search').value = ''; $('pc-road-rarity').value = 'all';
+    $('pc-list').scrollTop = 0; updateUI();
+  };
 
   // 路由只读计算，自动进图交给使用原有按钮的独立模块。
   function buildRouting(save, base, K, engine, odds, tier) {
@@ -243,11 +251,19 @@
       const routing = planned.routing;
       const shinyDex = window.PCG_SAVE.shinyDexIds(save);
       let avail = routing.species.filter(s => s.j <= nextGap && odds.eligible(s.chId, next.tier));
+      // 家族说明按该行实际路线复用预测结果；同一路线只读取一次，不影响候选或排序。
+      const stageCache = new Map();
       const enrich = s => {
         const actual = odds.at(s.chId);
         const captureChance = odds.captureChance(s.id, s.rate);
         const shinyGain = RS.shinyDexGain(s.id, shinyDex);
+        const stageKey = [s.chId, s.j, s.K ?? K].join(':');
+        if (!stageCache.has(stageKey)) {
+          const node = engine.nodes(s.chId)[s.j];
+          stageCache.set(stageKey, node ? engine.predict(node, s.chId, s.K ?? K)?.candidates || [] : []);
+        }
         return Object.assign({}, s, {
+          stageCandidates: stageCache.get(stageKey),
           denominator: actual.denominator, captureLabel: actual.captureLabel,
           captureChance: captureChance,
           shinyGain: shinyGain,
@@ -266,7 +282,8 @@
         a.entryK - b.entryK ||
         a.id - b.id
       );
-      $('pc-count').innerText = `${avail.length} 种`;
+      const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier });
+      $('pc-count').innerText = `${filtered.length} / ${avail.length} 种`;
       if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
         actual: odds.at(avail[0]?.chId ?? save.adv?.chapter ?? 0) });
       else $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
@@ -318,7 +335,7 @@
       const chNameOf = (chId) => chapterName(chId);
       const list = $('pc-list');
       const sameTarget = s => !!track && track.K === K && track.id === s.id;
-      const visible = avail.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
+      const visible = filtered.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
       const pin = track && (!visible.some(sameTarget) || ['paused', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
       const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
@@ -327,7 +344,7 @@
       const html = selectedHtml + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
         hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
         active: sameTarget(s)
-      })).join('') || '<div class="pc-empty">暂无符合条件的闪光候选</div>';
+      })).join('') || '<div class="pc-empty">暂无符合条件的闪光候选，可调整名称或稀有度筛选</div>';
       if (list.innerHTML !== html) {
         const scrollTop = list.scrollTop;
         const focusedId = document.activeElement?.closest?.('#pc-hud .pc-row')?.dataset.id;
@@ -386,7 +403,15 @@
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
     collapse: () => shell.toggle(false), progressPage: () => window.PCG_MAP_ACTIONS.showProgress(() => shell.toggle(false)),
-    changed: () => { routingCache = null; runner.cancel(); } });
+    changed: () => { routingCache = null; runner.cancel(); },
+    handoff: current => {
+      if (!autoTrack || offlineHold || current !== track) return;
+      current.handoffPending = true;
+      routingCache = null;
+      runner.cancel();
+      // 退出提交栈后立即重新规划，不能等到最后几步才复核旧窗口。
+      Promise.resolve().then(() => { if (track === current) updateUI(); });
+    } });
   function pulseRoad() {
     const held = padding?.pulse();
     if (!held) runner?.pulse();

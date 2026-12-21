@@ -187,6 +187,7 @@ async function main() {
       assert.equal(await game('document.getElementById("pc-panel").hidden'), true);
       await open();
       await game('document.getElementById("pc-panel-lock").click();true');
+      await require('./hud-layout-smoke.cjs')({ call, game, session: sourceSession, temp, delay });
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
         await delay(120);
@@ -354,9 +355,9 @@ async function main() {
       const padded = await require('./capture-padding-smoke.cjs')(inspect, expression => evaluate(sourceSession, expression));
       assert.equal(padded.created.capture, 'flee');
       assert.deepEqual(padded.created.nodes, ['wild', 'wild', 'trainer', 'gym']);
-      assert.deepEqual(padded.first, [['go', 0], 100, 0]);
+      assert.deepEqual(padded.first, [['go', 1], 100, 1]);
       assert.equal(padded.during, 8);
-      assert.deepEqual(padded.second, [['restart', 0], 102, 9]);
+      assert.deepEqual(padded.second, [['restart', 1], 102, 9]);
       assert.equal(padded.handed, false);
       console.log('PADDING 原生只读路线投影、跨章垫步、战斗保护、草段重开与临近交接通过。');
       assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 9);

@@ -69,6 +69,23 @@ test('未解锁章节、已错过的入图节点及无法捕获的任务遮蔽�
   assert.equal(result.candidates[0].veiled, true);
 });
 
+test('大颚蚁路线展示真实家族阶段，低等级不能提示尚不可能出现的进化', () => {
+  const ctx = load(), snapshot = freeze(save()), before = JSON.stringify(snapshot);
+  const engine = ctx.PCG_ENCOUNTERS.create(snapshot, noon);
+  const chapter = ctx.PC_ENCOUNTER_DATA.chapters.findIndex(c => c.region === 'hoenn');
+  for (const [level, ids] of [[20, [328]], [37, [328, 329]], [50, [328, 329, 330]]]) {
+    const result = engine.predict({ species: [328], lv: [level, level], indoor: true, areas: [] }, chapter, 100);
+    assert.deepEqual(Array.from(result.candidates, p => p.id), ids);
+    const row = { id: 328, name: '大颚蚁', probability: result.candidates[0].probability, stageCandidates: result.candidates };
+    const html = ctx.PCG_HUD_UI.candidate(row, { chapter: '测试沙漠', need: 5 });
+    assert.equal(html.includes('家族候选'), level >= 35);
+    assert.equal(html.includes('超音波幼虫'), level >= 35);
+    assert.equal(html.includes('沙漠蜻蜓'), level >= 45);
+    if (level === 37) assert.match(html, /超音波幼虫 26.3%/);
+  }
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
 test('自动追踪只有在入图序号恰好相等时就绪，条件变化立即失效', () => {
   const { trackState } = load().PCG_ROUTING;
   const t = { K: 110, entryK: 105, contextKey: 'a', restarted: false };

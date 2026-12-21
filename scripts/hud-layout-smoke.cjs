@@ -1,0 +1,66 @@
+// 在隔离浏览器验证真实候选列表尺寸，不推进合成存档。
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+module.exports = async ({ call, game, session, temp, delay }) => {
+  for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
+    await delay(150);
+    const layout = await game(`(() => {
+      const body=document.getElementById('pc-body'), road=document.getElementById('pc-road-panel');
+      const list=document.getElementById('pc-list'), rows=[...list.querySelectorAll('.pc-row')];
+      const r=list.getBoundingClientRect(), b=body.getBoundingClientRect();
+      const first=rows[0]?.getBoundingClientRect();
+      return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
+        row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
+        name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
+        controls:[...road.querySelectorAll('.pc-label')].every(e=>e.getBoundingClientRect().height>=32),
+        bodyScroll:body.scrollHeight>body.clientHeight+1,
+        navRows:new Set([...document.querySelectorAll('#pc-nav button')].map(e=>e.offsetTop)).size};
+    })()`);
+    console.log('HUD空间', width, height, JSON.stringify(layout));
+    assert.ok(layout.count > 3, '需要实际渲染多条候选');
+    assert.equal(layout.overflow, false, '路闪页横向溢出');
+    assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
+    assert.equal(layout.navRows, width > 500 ? 1 : 2);
+    if (width > 500 && height > 700) {
+      assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
+      assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');
+    } else {
+      assert.ok(layout.bodyScroll && layout.height >= 200, '矮屏应能滚动正文访问完整列表');
+      await game('document.querySelector(".pc-candidates").scrollIntoView({block:"start"});true');
+      const visible = await game(`(() => {const a=document.getElementById('pc-list').getBoundingClientRect(),
+        b=document.getElementById('pc-body').getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)})()`);
+      assert.ok(visible > 90, '矮屏列表不可达');
+    }
+    await game('document.getElementById("pc-list").scrollTop=120;true');
+    const scroll = await game('document.getElementById("pc-list").scrollTop');
+    await delay(1200);
+    assert.equal(await game('document.getElementById("pc-list").scrollTop'), scroll, '每秒重绘不能重置候选滚动');
+    await game('document.getElementById("pc-list").scrollTop=0;document.getElementById("pc-body").scrollTop=0;true');
+    const png = await call('Page.captureScreenshot', { format: 'png' }, session);
+    fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
+  }
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  const selected = await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id');
+  await game(`(() => {const input=document.getElementById('pc-road-search');input.focus();input.value='波波';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  assert.equal(await game('document.activeElement.id'), 'pc-road-search');
+  assert.deepEqual(await game('[...document.querySelectorAll("#pc-list .pc-row:not(.active)")].map(e=>e.dataset.id)'), ['16']);
+  await game(`(() => {const select=document.getElementById('pc-road-rarity');select.value='rare';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  assert.equal(await game('document.querySelectorAll("#pc-list .pc-row:not(.active)").length'), 0);
+  assert.equal(await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id'), selected);
+  await delay(1200);
+  assert.equal(await game('document.getElementById("pc-road-search").value'), '波波');
+  await game('document.getElementById("pc-road-filter-clear").click();true');
+  assert.equal(await game('document.getElementById("pc-road-search").value'), '');
+  assert.equal(await game('document.getElementById("pc-road-rarity").value'), 'all');
+  assert.ok(await game('document.querySelectorAll("#pc-list .pc-row").length > 3'));
+  console.log('名称搜索、稀有度组合、定时刷新保留筛选、固定追踪及一键重置验证通过。');
+  // 只改变合成 DOM 中的说明，确保长暂停原因可读且不会撑走候选列表。
+  await game(`(() => {const p=document.querySelector('.pc-track-card p');p.textContent='暂停原因：路线条件已变化，请确认天气、时段和实际加成。'.repeat(20);
+    p.scrollTop=p.scrollHeight;return true})()`);
+  const paused = await game(`(() => {const p=document.querySelector('.pc-track-card p'), list=document.getElementById('pc-list');
+    return {scroll:p.scrollTop>0,bounded:p.clientHeight<=68,list:list.clientHeight}})()`);
+  assert.ok(paused.scroll && paused.bounded && paused.list > 230, '长暂停说明需可滚动且保留列表空间');
+  console.log('候选扩容、字号、开关点击区域、重绘保留滚动与长暂停说明验证通过。');
+};

@@ -1,7 +1,7 @@
 // 通过真实扩展桥接操作合成 namespace，不访问真实账号或存档。
 module.exports = async function verify(inspect, game) {
   await game(`globalThis.__padBefore=__navigationTest.save;
-    __navigationTest.save={...__padBefore,wildN:100,adv:{...__padBefore.adv,chapter:1,node:1,
+    __navigationTest.save={...__padBefore,wildN:100,adv:{...__padBefore.adv,chapter:0,node:1,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}]}};true`);
   try {
     const created = await inspect(`(() => {
@@ -10,10 +10,10 @@ module.exports = async function verify(inspect, game) {
         {id:572,rate:255},4);
       const target={id:572,K:300,chId:2,j:6,entryK:294,entries:[294,295],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:100};
-      let locked=false;
+      let locked=false, handoffs=0;
       const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
-        busy:()=>locked,lock:on=>locked=on,lead:()=>5});
-      window.__padSmoke={pad,target};pad.pulse();
+        busy:()=>locked,lock:on=>locked=on,lead:()=>5,handoff:()=>handoffs++});
+      window.__padSmoke={pad,target,handoffs:()=>handoffs};pad.pulse();
       return {capture:capture.state,nodes:state.adv.nodes.map(n=>n.type)};
     })()`);
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -29,6 +29,7 @@ module.exports = async function verify(inspect, game) {
     const second = await game('[__navigationTest.calls.at(-1),__navigationTest.save.wildN,__navigationTest.calls.length]');
     await game('__navigationTest.save.wildN=280;true');
     const handed = await inspect('__padSmoke.pad.pulse()');
+    require('node:assert/strict').equal(await inspect('__padSmoke.handoffs()'), 1);
     return { created, first, during, second, handed };
   } finally {
     await inspect('__padSmoke.pad.cancel();delete window.__padSmoke;true');

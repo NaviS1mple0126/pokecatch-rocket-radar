@@ -83,7 +83,7 @@
     }
     function pulse() {
       const track = options.getTrack();
-      if (track?.deferred) { cancel(); return; }
+      if (track?.deferred || track?.handoffPending) { cancel(); return; }
       if (!track || !options.enabled() || track.restarted || track.failure || !track.safe) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
       const now = clock();

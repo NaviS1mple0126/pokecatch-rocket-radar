@@ -111,3 +111,16 @@ test('状态标记只允许环境/路线/实际加成失败恢复，硬停止在
   assert.equal(evaluate({ ...track, deferred: true, origin: { ...track.origin, chapter: 2 } }).recoverable, false);
   assert.equal(evaluate({ ...track, failure: '落点未通过' }).recoverable, false);
 });
+
+test('垫步交接在提前退出范围重规划，硬暂停和外部来源异常不能由交接覆盖', () => {
+  for (const state of ['deferred', 'pending', 'ready']) {
+    const h = fixture(); h.args.base = 180; h.args.track.lastBase = 180; h.args.track.origin.base = 180;
+    h.args.track.handoffPending = true; h.args.checked = { state };
+    h.args.rows = [h.row(572, 1, { probability: 0.3 })];
+    const result = h.choose();
+    assert.equal(result.track.id, 572); assert.equal(result.track.probability, 0.3);
+    assert.equal(result.track.handoffPending, false); assert.equal(result.track.deferred, true);
+    h.args.checked = { state: 'paused', recoverable: false }; assert.equal(h.choose(), null);
+    h.args.checked = { state }; h.args.track.origin.chapter = 2; assert.equal(h.choose(), null);
+  }
+});

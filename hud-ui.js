@@ -4,6 +4,17 @@
   const defaults = Object.freeze({ autoTrack: true, filterDex: true });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
+  const rarityLabels = { common: '普通', uncommon: '较稀有', rare: '稀有', legendary: '传说／幻兽', unknown: '未分类' };
+  function rarity(id) {
+    const tiers = root.PC_ENCOUNTER_DATA?.tiers || {};
+    const key = tiers[id] || tiers[root.PCG_ENCOUNTERS?.baseOf(id)];
+    return rarityLabels[key] ? key : 'unknown';
+  }
+  function filterCandidates(rows, { name = '', tier = 'all' } = {}) {
+    const query = String(name).normalize('NFKC').trim().toLocaleLowerCase();
+    return rows.filter(row => (tier === 'all' || rarity(row.id) === tier) &&
+      (!query || String(row.name || '').normalize('NFKC').toLocaleLowerCase().includes(query)));
+  }
   const emblem = suffix => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false">
     <defs>
       <radialGradient id="pc-badge-bg-${suffix}" cx=".75" cy=".15" r="1"><stop stop-color="#8e1520"/><stop offset=".52" stop-color="#230a10"/><stop offset="1" stop-color="#0d0b0d"/></radialGradient>
@@ -111,13 +122,18 @@
           <div class="pc-status-box" id="pc-status">正在读取预测…</div>
           <div id="pc-track" aria-live="polite"></div>
           <div class="pc-controls" aria-label="追踪选项">
-            <label class="pc-label"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span><span class="pc-control-note">结算后续追</span></label>
-            <label class="pc-label"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补闪光图鉴</span><span class="pc-control-note">收益优先</span></label>
-            <label class="pc-label"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">快速垫步</span><span class="pc-control-note">草段结算后重开</span></label>
+            <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
+            <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
+            <label class="pc-label" title="刷完普通草段并结算后重开，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">快速垫步</span></label>
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span>按补图鉴收益排序</span></div><span class="pc-count" id="pc-count">—</span></div>
+            <div class="pc-candidate-filters" aria-label="候选列表筛选">
+              <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部稀有度</option><option value="common">普通</option><option value="uncommon">较稀有</option><option value="rare">稀有</option><option value="legendary">传说／幻兽</option><option value="unknown">未分类</option></select>
+              <input id="pc-road-search" type="search" maxlength="80" placeholder="搜索精灵名称" aria-label="按精灵名称筛选" autocomplete="off">
+              <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
+            </div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
           <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>单次结论按账号、目标 K、该物种和当前实际生效加成核对标准投球，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段仍以候选概率显示，未来果子失效会重新核对。地区图鉴 ×2 仅影响闪率。快速垫步默认关闭，开启后通过正常地图入口刷完整草段再重开，临近目标提前退出；实测速度与到达时间仅供参考。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
@@ -141,11 +157,10 @@
     </section>`;
   function status({ base, gap, targetK, phase, tier, actual }) {
     const phaseLabel = { morning: '早晨', day: '白天', night: '夜晚' }[phase] || '';
-    const bonus = actual ? `${escape(actual.regionLabel)} · 当前闪率 1/${number(actual.denominator)}<span class="pc-actual-detail">${escape(actual.shinyLabel)} · 地区图鉴 ×${actual.dexMult}</span><span class="pc-actual-detail">捕获：${escape(actual.captureLabel)}</span>` : '';
-    return `<div class="pc-summary-top"><span>下次可用闪光</span><span class="pc-phase"><i></i>${phaseLabel}</span></div>
-      <div class="pc-next"><strong>+${number(gap)}</strong><span>场遭遇</span><span class="pc-live-pill">实际加成</span></div>
-      <div class="pc-tier">${bonus}</div>
-      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span>目标 k <b>${number(targetK)}</b></span></div>`;
+    const bonus = actual ? `<span>${escape(actual.regionLabel)} · 当前闪率 1/${number(actual.denominator)}</span><span>${escape(actual.shinyLabel)} · 地区图鉴 ×${actual.dexMult}</span><span>捕获：${escape(actual.captureLabel)}</span>` : '';
+    return `<div class="pc-summary-top"><div class="pc-next"><span>下次闪光</span><strong>+${number(gap)}</strong><span>场</span></div><span class="pc-phase"><i></i>${phaseLabel}</span></div>
+      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span>目标 k <b>${number(targetK)}</b></span></div>
+      <div class="pc-tier" aria-label="当前实际加成">${bonus}</div>`;
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
@@ -153,15 +168,19 @@
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 1 || hasShiny && s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="沿最佳进化路径最多新增 ${s.shinyGain} 项闪光图鉴">可补 ${s.shinyGain}</span>` : '';
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
+    const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
+    const familyText = stages.length > 1 ? stages.map(p => `${root.PC_DATA[p.id]?.n || '#' + p.id} ${(p.probability * 100).toFixed(1)}%${p.veiled ? '（暂不可捕获）' : ''}`).join(' / ') : '';
+    const family = familyText ? `<span class="pc-row-family" title="当前路线家族候选：${escape(familyText)}。进化阶段随机，捕获结论仅对实际出现的阶段适用。">${s.deferred ? '当前家族候选（临近复核）' : '家族候选'}：${escape(familyText)}</span>` : '';
     const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">闪率 1/${number(s.denominator)}</span>` : '';
+    const rarityBadge = `<span class="pc-probability">${rarityLabels[rarity(s.id)]}</span>`;
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
       : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
     const time = pinned ? ({ paused: '追踪已暂停', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
-    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}">
+    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
       <span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>本次预计</span></span>
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
-      <span class="pc-row-badges">${gain}${probability}${shiny}${windowLabel}</span>
+      <span class="pc-row-badges">${gain}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }
@@ -170,5 +189,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div><p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking };
+  root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking, rarity, filterCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

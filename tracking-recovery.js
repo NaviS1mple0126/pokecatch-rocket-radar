@@ -8,8 +8,9 @@
     if (origin && (adv.chapter !== origin.chapter || base < origin.base ||
       (adv.node ?? 0) < origin.node && !(Number.isInteger(origin.runs) && adv.runs === origin.runs + 1))) return null;
     const near = base + lead >= Math.min(...(track.entryPool || track.entries || [track.entryK]));
-    if (checked.state === 'deferred' ? !near
-      : checked.state !== 'missed' && !(checked.state === 'paused' && checked.recoverable)) return null;
+    const handoff = track.handoffPending && ['deferred', 'pending', 'ready'].includes(checked.state);
+    const recoverable = checked.state === 'missed' || checked.state === 'paused' && checked.recoverable;
+    if (!handoff && !(checked.state === 'deferred' && near) && !recoverable) return null;
     const nodes = new Map(), contextKey = engine.cacheKey();
     function planFor(row) {
       const routes = (row.routes || [row]).filter(route => {
@@ -27,6 +28,7 @@
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
         manual: row.id === track.id && !!track.manual,
+        handoffPending: false,
         deferred: route.entryK - base > lead,
         shinyPriority: row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * route.probability };
     }

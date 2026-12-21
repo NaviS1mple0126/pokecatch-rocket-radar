@@ -16,7 +16,7 @@ const names = [...files(),
   'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
-  'tests/fixtures/capture-oracle.cjs'
+  'tests/fixtures/capture-oracle.cjs', 'scripts/hud-layout-smoke.cjs'
 ];
 function prepare(target, from = root) {
   if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);
