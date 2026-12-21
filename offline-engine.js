@@ -40,7 +40,8 @@
     return new Promise((resolve, reject) => {
       if (options.signal?.aborted) { reject(new Error('已取消自动核对')); return; }
       const frame = doc.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts');
-      frame.src = 'sandbox/offline.html'; frame.title = '离线兼容自检';
+      // 必须用扩展绝对地址；游戏页面里相对路径会解析到游戏域名导致 404
+      frame.src = root.chrome?.runtime?.getURL?.('sandbox/offline.html') || 'sandbox/offline.html'; frame.title = '离线兼容自检';
       const clean = () => { root.clearTimeout(timeout); root.removeEventListener('message', receive); options.signal?.removeEventListener('abort', abort); frame.remove(); };
       const abort = () => { clean(); reject(new Error('已取消自动核对')); };
       const receive = event => {
