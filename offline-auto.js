@@ -11,6 +11,7 @@
   const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 50 });
   const MARGIN = 6000;
   const FAIL_COOLDOWN = 30000;
+  const MAX_CONSECUTIVE_FAILS = 3;
 
   const storage = root.chrome?.storage?.local;
 
@@ -21,6 +22,9 @@
   let failedAt = 0;
   let view = null;
   let countdownTimer = null;
+  let lastPredMs = 0;
+  let consecutiveFails = 0;
+  let lastFailReason = '';
 
   const readSave = () => { try { return JSON.parse(root.localStorage.getItem(SAVE_KEY)); } catch { return null; } };
   const dayRaw = () => { try { return root.localStorage.getItem(DAY_KEY) || ''; } catch { return ''; } };
@@ -38,15 +42,22 @@
   }
 
   function fmtMin(ms) {
-    return Math.max(0, Math.round(ms / 60000));
+    const m = Math.max(0, Math.round(ms / 60000));
+    return m < 1 ? '<1' : String(m);
   }
 
-  // 火箭队黑红主题进度卡，与插件面板视觉统一
+  function fmtElapsed(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    if (sec < 60) return sec + ' 秒';
+    return Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒';
+  }
+
+  // 火箭队黑红主题进度卡
   function ensureView() {
     if (view && view.host.isConnected) return view;
     const host = root.document.createElement('div');
     host.id = 'pc-offline-auto-overlay';
-    host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(340px,calc(100vw - 36px))';
+    host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
       ':host{all:initial}' +
@@ -54,23 +65,23 @@
       'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #612029;background:#1c1316}' +
       'strong{color:#f2edef;font-size:15px;font-weight:700}' +
       'header span{color:#ff8990;font-size:13px;font-weight:600}' +
-      'section{padding:12px 14px;display:flex;flex-direction:column;gap:8px}' +
+      'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
       '.info{color:#ffda91;margin:0;font-size:13px}' +
+      '.error{color:#ff6b6b;margin:0;font-size:13px}' +
       '.status{color:#cfc6ca;margin:0;font-size:13.5px;white-space:pre-line}' +
       'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#f2edef;letter-spacing:.5px}' +
       'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b82c39}' +
-      '.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #612029;border-radius:6px;background:#19191f;color:#ff8990;font-size:12px;font-weight:600}' +
-      '.row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}' +
-      '.label{color:#cfc6ca;font-size:12.5px}' +
-      '.value{color:#f2edef;font-size:13px;font-weight:600}' +
+      'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}' +
+      'dt{color:#cfc6ca;font-size:12.5px;white-space:nowrap}' +
+      'dd{color:#f2edef;font-size:13px;font-weight:600;margin:0;text-align:right}' +
       '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #d05563;border-radius:9px;background:#8c1728;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
       '.stop-btn:hover{background:#a31d2f;border-color:#f04b55}' +
       '[hidden]{display:none!important}' +
       '</style>' +
       '<article><header><strong>离线神兽全自动</strong><span id="sub"></span></header>' +
-      '<section><p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
+      '<section><p class="error" id="error" hidden></p><p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
       '<p class="status" id="status">等待中…</p>' +
-      '<div class="row" id="meta" hidden><span class="label" id="meta-label"></span><span class="value" id="meta-value"></span></div>' +
+      '<dl id="detail" hidden></dl>' +
       '<button class="stop-btn" id="stop" hidden>停止全自动</button></section></article>';
     root.document.documentElement.appendChild(host);
     const q = sel => shadow.querySelector(sel);
@@ -78,8 +89,14 @@
       host,
       setSub: t => { q('#sub').textContent = t; },
       setInfo: t => { const e = q('#info'); e.hidden = !t; e.textContent = t || ''; },
+      setError: t => { const e = q('#error'); e.hidden = !t; e.textContent = t || ''; },
       setStatus: t => { q('#status').textContent = t; },
-      setMeta: (label, value) => { const r = q('#meta'); r.hidden = !label; q('#meta-label').textContent = label || ''; q('#meta-value').textContent = value || ''; },
+      setDetail: pairs => {
+        const dl = q('#detail');
+        if (!pairs || !pairs.length) { dl.hidden = true; return; }
+        dl.hidden = false;
+        dl.innerHTML = pairs.map(([dt, dd]) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>').join('');
+      },
       countdown: (left, total, text) => {
         q('#time').hidden = false; q('#bar').hidden = false;
         q('#time').textContent = fmtClock(left);
@@ -155,18 +172,25 @@
     });
   }
 
-  async function simulate(save) {
+  // 模拟时优先使用 job 中缓存的 dayfile（离开游戏前的快照），避免重载后 dayfile 日期不匹配
+  async function simulate(save, cachedDayRaw) {
     const anchor = Number(save?.lastTick);
-    const ctx = root.PCG_OFFLINE_STATE.context(dayRaw(), anchor, Date.now());
+    const raw = cachedDayRaw || dayRaw();
+    const ctx = root.PCG_OFFLINE_STATE.context(raw, anchor, Date.now());
     if (!ctx.ready) throw new Error(ctx.reason);
     const bundle = await root.PCG_OFFLINE_ENGINE.prepare(root.location.origin, root.fetch.bind(root));
     await root.PCG_OFFLINE_ENGINE.probe(bundle, { host: root.document.body });
-    const sample = await runSample(bundle, root.PCG_OFFLINE_STATE.sanitize(save), anchor, ctx.duration, dayRaw());
+    const sample = await runSample(bundle, root.PCG_OFFLINE_STATE.sanitize(save), anchor, ctx.duration, raw);
     return { sample, anchor };
   }
 
   function targetEvent(sample, target) {
     return (sample.events || []).find(e => e.legend && e.id === target.id && (target.shiny !== true || e.shiny === true)) || null;
+  }
+
+  function targetName(target) {
+    if (!target) return '';
+    return target.name || root.PC_DATA?.[target.id]?.n || ('#' + target.id);
   }
 
   async function leave(save, target, keepRoll) {
@@ -175,14 +199,33 @@
     setHold(true);
     try {
       const roll = keepRoll && job ? job.roll : 0;
-      job = { owner: ownerOf(save), target, id: target.id, at: Date.now(), tick: Number(save?.lastTick), roll, limit: cfg.limit, cutMs: cfg.cutMs, phase: 'away' };
+      // 离开前缓存当前 dayfile，重载后可能日期已变导致 context() 不匹配
+      const cachedDay = dayRaw();
+      job = { owner: ownerOf(save), target, id: target.id, at: Date.now(), tick: Number(save?.lastTick), roll, limit: cfg.limit, cutMs: cfg.cutMs, phase: 'away', dayRaw: cachedDay };
       await saveJob();
-      ensureView().setStatus('已自动离开游戏，准备离线模拟…');
+      const v = ensureView();
+      v.setSub('');
+      v.setStatus('已自动离开游戏，准备离线模拟…');
+      v.setError(null);
+      v.setDetail([
+        ['追踪目标', targetName(target)],
+        ['重抽进度', '0/' + job.limit],
+        ['重抽阈值', fmtMin(job.cutMs) + ' 分钟'],
+      ]);
+      v.showStop(true, async () => {
+        stopCountdown();
+        await clearJob();
+        setHold(false);
+        v.close();
+        acting = false;
+      });
       root.location.reload();
     } finally { acting = false; }
   }
 
   function stopCountdown() { if (countdownTimer) { root.clearInterval(countdownTimer); countdownTimer = null; } }
+
+  function resetFails() { consecutiveFails = 0; lastFailReason = ''; }
 
   async function away(save, btn) {
     if (acting) return;
@@ -196,13 +239,14 @@
     const existingOwner = job ? job.owner : ownerOf(save);
     const existingTarget = job ? job.target : capturableTarget(save);
     const existingId = job ? job.id : existingTarget?.id;
+    const existingDayRaw = job ? job.dayRaw : dayRaw();
     if (!job) {
-      // job 丢失恢复：重建 job 并继续模拟
-      job = { owner: existingOwner, target: existingTarget, id: existingId, at: Date.now(), tick: Number(save?.lastTick), roll: existingRoll, limit: existingLimit, cutMs: existingCutMs, phase: 'away' };
+      job = { owner: existingOwner, target: existingTarget, id: existingId, at: Date.now(), tick: Number(save?.lastTick), roll: existingRoll, limit: existingLimit, cutMs: existingCutMs, phase: 'away', dayRaw: existingDayRaw };
       await saveJob();
       try { console.log('[offline-auto] job 丢失，已从当前存档恢复'); } catch {}
     }
     v.setSub(job.roll > 0 ? ('重抽 ' + job.roll + '/' + job.limit) : '');
+    v.setError(null);
     v.showStop(true, async () => {
       stopCountdown();
       await clearJob();
@@ -210,11 +254,17 @@
       v.close();
       acting = false;
     });
+    const simStart = Date.now();
     try {
       if (ownerOf(save) !== job.owner) throw new Error('存档账号与任务不匹配');
       v.setStatus('正在用离线副本模拟，请保留此标签页…');
-      v.setMeta('重抽阈值', fmtMin(job.cutMs) + ' 分钟 · 上限 ' + job.limit + ' 次');
-      const { sample, anchor } = await simulate(save);
+      v.setDetail([
+        ['追踪目标', targetName(job.target)],
+        ['重抽进度', job.roll + '/' + job.limit],
+        ['重抽阈值', fmtMin(job.cutMs) + ' 分钟'],
+      ]);
+      const { sample, anchor } = await simulate(save, job.dayRaw);
+      lastPredMs = Date.now() - simStart;
       const ev = targetEvent(sample, job.target);
       if (!ev) throw new Error('模拟未记录到目标捕获，请手动继续游戏');
       const tooSlow = ev.to > job.cutMs && job.roll < job.limit;
@@ -223,6 +273,14 @@
         await saveJob();
         v.setInfo('预测约 ' + fmtMin(ev.to) + ' 分钟，超过阈值，自动重抽');
         v.setStatus('即将重抽（' + job.roll + '/' + job.limit + '）…');
+        v.setDetail([
+          ['追踪目标', targetName(job.target)],
+          ['重抽进度', job.roll + '/' + job.limit],
+          ['重抽阈值', fmtMin(job.cutMs) + ' 分钟'],
+          ['本次预测', fmtMin(ev.to) + ' 分钟（超阈值）'],
+          ['模拟耗时', fmtElapsed(lastPredMs)],
+        ]);
+        resetFails();
         btn.click();
         return;
       }
@@ -230,8 +288,15 @@
       job.phase = 'return';
       await saveJob();
       v.setInfo('预计捕获约 ' + fmtMin(ev.to) + ' 分钟后');
-      v.setMeta('结算时间', new Date(due).toLocaleTimeString());
+      v.setDetail([
+        ['追踪目标', targetName(job.target)],
+        ['重抽进度', job.roll + '/' + job.limit],
+        ['本次预测', fmtMin(ev.to) + ' 分钟'],
+        ['结算时间', new Date(due).toLocaleTimeString()],
+        ['模拟耗时', fmtElapsed(lastPredMs)],
+      ]);
       v.showStop(false);
+      resetFails();
       const total = Math.max(1000, due - Date.now());
       stopCountdown();
       const click = async () => {
@@ -250,11 +315,21 @@
         v.countdown(left, total, '到点自动点击「继续」结算');
       }, 500);
     } catch (e) {
-      v.setStatus('全自动停止：' + (e && e.message ? e.message : e));
+      consecutiveFails++;
+      lastFailReason = e && e.message ? e.message : String(e);
+      const failInfo = '（' + consecutiveFails + '/' + MAX_CONSECUTIVE_FAILS + '）';
+      v.setError('模拟失败' + failInfo + '：' + lastFailReason);
+      v.setStatus(consecutiveFails >= MAX_CONSECUTIVE_FAILS ? '连续失败过多，已停止重试' : '即将重试…');
       v.showStop(false);
-      failedAt = Date.now() + FAIL_COOLDOWN;
-      await clearJob();
-      setHold(false);
+      if (consecutiveFails >= MAX_CONSECUTIVE_FAILS) {
+        failedAt = Date.now() + FAIL_COOLDOWN;
+        await clearJob();
+        setHold(false);
+      } else {
+        // 不清除 job，等下一 tick 重新尝试 away()
+        acting = false;
+        return;
+      }
     } finally { acting = false; }
   }
 
@@ -262,8 +337,8 @@
     await loadCfg();
     await loadJob();
     const save = readSave();
-    try { console.log('[offline-auto] on=', cfg.on, 'job=', !!job, 'btn=', !!continueButton(), 'target=', !!capturableTarget(save)); } catch {}
-    if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); if (view) view.close(); return; }
+    try { console.log('[offline-auto] on=', cfg.on, 'job=', !!job, 'btn=', !!continueButton(), 'target=', !!capturableTarget(save), 'fails=', consecutiveFails); } catch {}
+    if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); if (view) view.close(); resetFails(); return; }
     const v = ensureView();
     v.showStop(job && job.phase !== 'return', async () => {
       stopCountdown();
@@ -277,22 +352,30 @@
     const target = capturableTarget(save);
 
     if (btn) {
-      // 有「继续」按钮：要么恢复续跑 job，要么 job 丢失但 target 仍存在→重建并模拟
       if (job && job.phase !== 'return') await away(save, btn);
       else if (job) v.setStatus('到点自动继续中…');
-      else if (target) await away(save, btn); // job 丢失但目标仍存在，重建并模拟
+      else if (target) await away(save, btn);
       else v.setStatus('全自动已开启，但未检测到可捕获神兽');
       return;
     }
 
-    if (Date.now() < failedAt) { v.setStatus('全自动已停止，请手动处理或刷新后重试'); v.showStop(false); return; }
+    if (Date.now() < failedAt) {
+      v.setStatus('全自动已停止，请手动处理或刷新后重试');
+      v.setError(lastFailReason);
+      v.showStop(false);
+      return;
+    }
 
     if (job && !btn) v.setStatus('正在等待游戏加载与「继续」按钮…');
     if (job && job.phase === 'retry' && target) { await leave(save, target, true); return; }
     if (!job && target) { await leave(save, target, false); return; }
     if (!job && !target) {
       v.setStatus('全自动已开启，进入神兽捕获战后自动开始');
-      v.setMeta(null, null);
+      v.setError(null);
+      v.setDetail([
+        ['重抽阈值', fmtMin(cfg.cutMs) + ' 分钟'],
+        ['重抽上限', cfg.limit + ' 次'],
+      ]);
       v.showStop(true, async () => {
         cfg.on = false;
         try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
