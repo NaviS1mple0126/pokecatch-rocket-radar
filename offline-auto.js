@@ -25,6 +25,7 @@
   let lastPredMs = 0;
   let consecutiveFails = 0;
   let lastFailReason = '';
+  let stopRequested = false;
 
   const readSave = () => { try { return JSON.parse(root.localStorage.getItem(SAVE_KEY)); } catch { return null; } };
   const dayRaw = () => { try { return root.localStorage.getItem(DAY_KEY) || ''; } catch { return ''; } };
@@ -66,8 +67,8 @@
       'strong{color:#f2edef;font-size:15px;font-weight:700}' +
       'header span{color:#ff8990;font-size:13px;font-weight:600}' +
       'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
-      '.info{color:#ffda91;margin:0;font-size:13px}' +
       '.error{color:#ff6b6b;margin:0;font-size:13px}' +
+      '.info{color:#ffda91;margin:0;font-size:13px}' +
       '.status{color:#cfc6ca;margin:0;font-size:13.5px;white-space:pre-line}' +
       'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#f2edef;letter-spacing:.5px}' +
       'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b82c39}' +
@@ -96,6 +97,14 @@
         if (!pairs || !pairs.length) { dl.hidden = true; return; }
         dl.hidden = false;
         dl.innerHTML = pairs.map(([dt, dd]) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>').join('');
+      },
+      // 模拟进度：time 显示百分比，bar 显示进度
+      simProgress: (pct, text) => {
+        q('#time').hidden = false; q('#bar').hidden = false;
+        q('#time').textContent = Math.round(pct * 100) + '%';
+        q('#bar').max = 1;
+        q('#bar').value = Math.max(0, Math.min(1, pct));
+        if (text) q('#status').textContent = text;
       },
       countdown: (left, total, text) => {
         q('#time').hidden = false; q('#bar').hidden = false;
@@ -147,7 +156,7 @@
     return null;
   }
 
-  function runSample(bundle, save, anchor, duration, raw) {
+  function runSample(bundle, save, anchor, duration, raw, onProgress, shouldAbort) {
     return new Promise((resolve, reject) => {
       const host = root.document.createElement('div');
       host.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:0;overflow:hidden';
@@ -157,13 +166,18 @@
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.src = root.chrome?.runtime?.getURL?.('sandbox/offline.html') || 'sandbox/offline.html';
       let done = false;
-      const timer = root.setTimeout(() => { if (!done) { done = true; cleanup(); reject(new Error('离线模拟超时')); } }, 120000);
+      const finish = (fn, val) => { if (!done) { done = true; cleanup(); fn(val); } };
+      const abortTimer = root.setInterval(() => {
+        if (shouldAbort && shouldAbort()) finish(reject, new Error('已停止全自动'));
+      }, 400);
+      const timer = root.setTimeout(() => finish(reject, new Error('离线模拟超时')), 120000);
       const receive = event => {
         if (event.source !== frame.contentWindow || event.origin !== 'null' || event.data?.token !== token) return;
-        if (event.data.type === 'pcg-sim-error') { done = true; cleanup(); reject(new Error(String(event.data.message).slice(0, 200))); }
-        else if (event.data.type === 'pcg-sim-result') { done = true; cleanup(); resolve(event.data.result); }
+        if (event.data.type === 'pcg-sim-error') finish(reject, new Error(String(event.data.message).slice(0, 200)));
+        else if (event.data.type === 'pcg-sim-progress' && onProgress) { try { onProgress(Number(event.data.progress) || 0); } catch {} }
+        else if (event.data.type === 'pcg-sim-result') finish(resolve, event.data.result);
       };
-      const cleanup = () => { root.clearTimeout(timer); root.removeEventListener('message', receive); frame.remove(); host.remove(); };
+      const cleanup = () => { root.clearTimeout(timer); root.clearInterval(abortTimer); root.removeEventListener('message', receive); frame.remove(); host.remove(); };
       root.addEventListener('message', receive);
       frame.addEventListener('load', () => {
         frame.contentWindow.postMessage({ type: 'pcg-sim-start', token, bundle, save, anchor, duration, dayRaw: raw, fast: true }, '*');
@@ -173,14 +187,19 @@
   }
 
   // 模拟时优先使用 job 中缓存的 dayfile（离开游戏前的快照），避免重载后 dayfile 日期不匹配
-  async function simulate(save, cachedDayRaw) {
+  async function simulate(save, cachedDayRaw, onStage, onProgress, shouldAbort) {
     const anchor = Number(save?.lastTick);
     const raw = cachedDayRaw || dayRaw();
+    const stage = (name) => { try { console.log('[offline-auto] 阶段：' + name); } catch {} if (onStage) onStage(name); };
+    stage('检查每日规则');
     const ctx = root.PCG_OFFLINE_STATE.context(raw, anchor, Date.now());
     if (!ctx.ready) throw new Error(ctx.reason);
+    stage('下载公开规则');
     const bundle = await root.PCG_OFFLINE_ENGINE.prepare(root.location.origin, root.fetch.bind(root));
+    stage('自检离线引擎');
     await root.PCG_OFFLINE_ENGINE.probe(bundle, { host: root.document.body });
-    const sample = await runSample(bundle, root.PCG_OFFLINE_STATE.sanitize(save), anchor, ctx.duration, raw);
+    stage('运行离线模拟');
+    const sample = await runSample(bundle, root.PCG_OFFLINE_STATE.sanitize(save), anchor, ctx.duration, raw, onProgress, shouldAbort);
     return { sample, anchor };
   }
 
@@ -199,7 +218,6 @@
     setHold(true);
     try {
       const roll = keepRoll && job ? job.roll : 0;
-      // 离开前缓存当前 dayfile，重载后可能日期已变导致 context() 不匹配
       const cachedDay = dayRaw();
       job = { owner: ownerOf(save), target, id: target.id, at: Date.now(), tick: Number(save?.lastTick), roll, limit: cfg.limit, cutMs: cfg.cutMs, phase: 'away', dayRaw: cachedDay };
       await saveJob();
@@ -212,13 +230,7 @@
         ['重抽进度', '0/' + job.limit],
         ['重抽阈值', fmtMin(job.cutMs) + ' 分钟'],
       ]);
-      v.showStop(true, async () => {
-        stopCountdown();
-        await clearJob();
-        setHold(false);
-        v.close();
-        acting = false;
-      });
+      v.showStop(true, async () => { stopRequested = true; stopCountdown(); await clearJob(); setHold(false); v.close(); });
       root.location.reload();
     } finally { acting = false; }
   }
@@ -232,6 +244,7 @@
     if (!save) return;
     acting = true;
     setHold(true);
+    stopRequested = false;
     const v = ensureView();
     const existingRoll = job ? job.roll : 0;
     const existingLimit = job ? job.limit : cfg.limit;
@@ -247,13 +260,7 @@
     }
     v.setSub(job.roll > 0 ? ('重抽 ' + job.roll + '/' + job.limit) : '');
     v.setError(null);
-    v.showStop(true, async () => {
-      stopCountdown();
-      await clearJob();
-      setHold(false);
-      v.close();
-      acting = false;
-    });
+    v.showStop(true, async () => { stopRequested = true; stopCountdown(); await clearJob(); setHold(false); v.close(); });
     const simStart = Date.now();
     try {
       if (ownerOf(save) !== job.owner) throw new Error('存档账号与任务不匹配');
@@ -263,7 +270,11 @@
         ['重抽进度', job.roll + '/' + job.limit],
         ['重抽阈值', fmtMin(job.cutMs) + ' 分钟'],
       ]);
-      const { sample, anchor } = await simulate(save, job.dayRaw);
+      const { sample, anchor } = await simulate(save, job.dayRaw,
+        name => { if (view) { view.simProgress(0, '正在' + name + '…'); view.setStatus('正在' + name + '，请保留此标签页…'); } },
+        pct => { if (view) view.simProgress(pct); },
+        () => stopRequested);
+      if (stopRequested) { v.setStatus('已停止全自动'); await clearJob(); setHold(false); v.close(); return; }
       lastPredMs = Date.now() - simStart;
       const ev = targetEvent(sample, job.target);
       if (!ev) throw new Error('模拟未记录到目标捕获，请手动继续游戏');
@@ -315,8 +326,15 @@
         v.countdown(left, total, '到点自动点击「继续」结算');
       }, 500);
     } catch (e) {
+      if (stopRequested) {
+        v.setStatus('已停止全自动');
+        v.setError(null);
+        await clearJob(); setHold(false); v.close();
+        return;
+      }
       consecutiveFails++;
       lastFailReason = e && e.message ? e.message : String(e);
+      try { console.error('[offline-auto] 模拟失败：' + lastFailReason); } catch {}
       const failInfo = '（' + consecutiveFails + '/' + MAX_CONSECUTIVE_FAILS + '）';
       v.setError('模拟失败' + failInfo + '：' + lastFailReason);
       v.setStatus(consecutiveFails >= MAX_CONSECUTIVE_FAILS ? '连续失败过多，已停止重试' : '即将重试…');
@@ -325,11 +343,8 @@
         failedAt = Date.now() + FAIL_COOLDOWN;
         await clearJob();
         setHold(false);
-      } else {
-        // 不清除 job，等下一 tick 重新尝试 away()
-        acting = false;
-        return;
       }
+      // 未达上限则保留 job，等下一 tick 重新尝试 away()
     } finally { acting = false; }
   }
 
@@ -340,13 +355,7 @@
     try { console.log('[offline-auto] on=', cfg.on, 'job=', !!job, 'btn=', !!continueButton(), 'target=', !!capturableTarget(save), 'fails=', consecutiveFails); } catch {}
     if (!cfg.on) { if (hold) setHold(false); if (job) await clearJob(); if (view) view.close(); resetFails(); return; }
     const v = ensureView();
-    v.showStop(job && job.phase !== 'return', async () => {
-      stopCountdown();
-      await clearJob();
-      setHold(false);
-      v.close();
-      acting = false;
-    });
+    v.showStop(job && job.phase !== 'return', async () => { stopRequested = true; stopCountdown(); await clearJob(); setHold(false); v.close(); });
 
     const btn = continueButton();
     const target = capturableTarget(save);
