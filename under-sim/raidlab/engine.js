@@ -1,0 +1,137 @@
+// A lane accepts one command at a time. Snapshot reuse is local to this worker.
+let runtime,currentSave,loaded
+function dispatch({name,args,source,save}){
+  if(name==='init'){
+    loaded=null
+    runtime=boot(source,save)
+    currentSave=save
+    return true
+  }
+  if(!runtime)throw Error('模拟线程尚未就绪')
+  if(save!==undefined)currentSave=save
+  runtime.clock.raidTime=null
+  // Load once per identical batch context. Rewind the full save before
+  // constructing a new team, never the trimmed previous fight. An independent
+  // load is mandatory for live preflight, account changes and all read tasks.
+  const reusable=name==='zone'&&!args.preflight&&runtime.clock.knownStats
+  const context=reusable&&JSON.stringify([args.id,args.mode,args.mega,args.tier,args.capture,Math.floor(Date.now()/60000)])
+  if(reusable&&loaded?.reset&&loaded.context===context&&loaded.save===currentSave&&loaded.state===T.Game.S){
+    loaded.reset()
+    T.Game.setClock?.(null)
+    T.Game.isMine?.({uid:'raid:reload'})
+  }else{
+    loaded=null
+    runtime.restore(currentSave)
+    if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
+  }
+  if(name==='verifyAway')return captured(args.target)
+  if(name==='away'){
+    let t=args.target||{kind:'zone',id:Number(args.id)}
+    /* v4.5.3：自动任务未带 target 时按当前存档推断——无 elite / 无 chroma 的传说区域战斗
+     * 就是普通神兽捕获战（普通模式，每次击倒扔精灵球）。 */
+    if(t.kind==='zone'&&!t.normal&&!t.chroma){const zz=T.Game.S?.adv?.zone;if(zz&&!zz.elite&&!zz.chroma)t={kind:'zone',id:+zz.id,normal:true,foe:+zz.foe||+zz.id}}
+    const s=T.Game.S,tick=s.lastTick
+    const {end,label}=windowOf(t,s)
+    const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity)
+    if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
+    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
+    const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
+    const initial=s.stats?.throws||0
+    let attempts=0,first=0,last=0
+    function forecast(ms){
+      // Exclude the possibly partial first battle from the repeat interval.
+      const interval=attempts>1?(last-first)/(attempts-1):first
+      const mean=n=>interval&&prob>0?first+interval*(n-1):null
+      return {ms,span,end,label,prob,attempts,baseline:mean(1/prob),
+        adjusted:pity?mean((1-(1-prob)**pity)/prob):null,pity}
+    }
+    runtime.clock.raidTime=tick+span-(T.Clock?.skew||0)
+    try{
+      const sim=T.Adventure.offline(span)
+      for(let i=0;i<210000;i++){
+        sim.run(0)
+        if(sim.failed)throw Error('离线模拟失败')
+        const ms=Math.ceil(span*sim.progress)
+        const n=(s.stats?.throws||0)-initial
+        if(n>attempts){if(!attempts)first=ms;last=ms;attempts=n}
+        const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
+        if(done&&captured(t))return forecast(ms)
+        if(sim.done||args.cut&&ms>args.cut)return forecast(null)
+        if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('战斗已退出，未核实捕获')
+      }
+      throw Error('模拟步数超限')
+    }finally{runtime.clock.raidTime=null}
+  }
+  if(name==='teamBonuses')return Object.fromEntries(T.Game.S.mons.filter(m=>m.shiny).map(m=>[m.uid,T.Game.shinyStat(m)]))
+  if(name==='catchStage'){
+    /* v4.5.3：普通神兽捕获战 → 3=已捕获（图鉴已有 / 区域已完成），2=尚未捕获 */
+    if(args&&args.normal)return captured({kind:'zone',id:Number(args.id),normal:true,foe:Number(args.foe)||Number(args.id)})?3:2
+    return T.LegendZones.chromaStage(Number(args.id))
+  }
+  if(args?.mega&&!args.preflight){
+    const key=Number(args.zone??args.id)
+    if(!T.LegendZones.MEGA_ZONES?.some(z=>+z.id===key))throw Error('当前版本没有这个传说 Mega 关卡')
+    // Start the virtual calendar only after loading the unmodified snapshot.
+    const date=new Date()
+    date.setUTCHours(11,0,0,0)
+    date.setUTCDate(date.getUTCDate()+(9-date.getUTCDay())%7)
+    runtime.clock.raidTime=date.getTime()
+    T.Game.setClock?.(runtime.clock.raidTime)
+  }
+  switch(name){
+    case 'tasteOptions':return tasteOptions(args)
+    case 'statusOptions':prepareLab(args);return statusOptions(args.team)
+    case 'catalog':return Object.keys(T.Game.DEX).map(Number).filter(id=>id>0&&T.Game.DEX[id])
+    case 'rcEliteList':return rcEliteList()
+    case 'counterTeam':return candidates(args)
+    case 'zone':return simulate(args,runtime,currentSave)
+    default:throw Error('未知模拟任务')
+  }
+}
+self.onmessage=async ({data})=>{
+  try{self.postMessage({result:await dispatch(data)})}
+  catch(e){
+    const stage={init:'加载引擎',catalog:'读取图鉴',rcEliteList:'加载关卡',counterTeam:'组建候选队',tasteOptions:'口味试算',statusOptions:'变化技核对',zone:'战斗模拟'}[data.name]||'本地模拟'
+    const id=Number(data.args?.zone??data.args?.id)
+    const mode={box:'当前 BOX',train:'培养',dex:'全图鉴'}[data.args?.mode]
+    // Expose code locations only. Never include save data or full stack URLs.
+    const points=Array.from(String(e?.stack||'').matchAll(/:(\d+):(\d+)\)?\s*$/gm),m=>m[1]+':'+m[2]).slice(0,5)
+    const context=[stage,id?'#'+id:'',mode,points.join(' / ')].filter(Boolean).join(' · ')
+    self.postMessage({error:context+' · '+(e?.message||String(e))})
+  }
+}
+
+function captured(t){
+ if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
+ if(t.kind==='world')return T.Game.S.wb?.caught===t.edition
+ /* v4.5.3：普通神兽捕获战（普通模式）——图鉴已获得该只（或区域状态 done）即捕获成功；
+  * 异色捕获阶段仍看 chromaStage===3。 */
+ if(t.normal||(!t.chroma&&!t.elite)){
+   const S=T.Game.S||{},dex=S.dex||{},foe=+(t.foe||t.id),id=+t.id
+   if(dex[foe]||dex[String(foe)]||dex[id]||dex[String(id)])return true
+   try{const LZ=T.LegendZones;if(LZ&&LZ.get&&LZ.state&&LZ.state(LZ.get(id))==='done')return true}catch(e){}
+   return false
+ }
+ return T.LegendZones.chromaStage(t.id)===3
+}
+function windowOf(t,s){
+ const tick=s.lastTick,z=s.adv?.zone,r=s.adv?.event
+ if(t.kind==='raid'){
+   if(!r?.raid||r.fete||+r.id!==t.id||r.reg!==t.reg||r.date!==t.date||T.Raids.dateKey(tick)!==t.date)throw Error('每日团体战已变化或跨日')
+   return {end:T.Raids.nextDay(tick),label:'每日异色团体战 · '+t.reg}
+ }
+ if(+z?.id!==t.id)throw Error('关卡已变化')
+ if(t.kind==='world'){
+   const f=s.wb?.fight,w=T.WorldBoss.state(tick)
+   if(t.id!==493||f?.n!==t.edition||f.fallAt!==t.fall||w.phase!=='capture'||w.n!==t.edition||!w.captureEnd)throw Error('未确认阿尔宙斯捕获窗口')
+   return {end:w.captureEnd,label:'阿尔宙斯 · 第 '+t.edition+' 期'}
+ }
+ /* v4.5.3：普通神兽捕获战（无 elite / 无 chroma）——每次击倒扔精灵球，次数不限，只捕获一次 */
+ if(t.normal||(!z.elite&&!z.chroma))return {end:null,label:'传说神兽捕获'}
+ if(+z.chroma!==2)throw Error('未进入异色捕获阶段')
+ if(T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)){
+   if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
+   return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 异色'}
+ }
+ return {end:null,label:'异色神兽'}
+}

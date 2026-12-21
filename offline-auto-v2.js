@@ -1,0 +1,307 @@
+// 离线神兽自动版 v2（移植自好女孩 RaidAway）：Worker 引擎 + 缓存游戏脚本，
+// 重抽可靠。只点原生「继续」按钮，不写存档、不调游戏接口。
+(function (root) {
+  'use strict';
+  if (root.__PCG_OFFLINE_AUTO_V2__) return;
+  root.__PCG_OFFLINE_AUTO_V2__ = true;
+
+  const SAVE_KEY = 'gachamon-save-v1';
+  const CFG_KEY = 'pcg.offlineAutoCfg.v1';
+  const JOB_KEY = 'pcg.offlineAutoJob.v2';
+  const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 50 });
+  const LOCK = 'pcg.offline.catch';
+  const storage = root.chrome?.storage?.local;
+
+  let cfg = { ...DEFAULTS };
+  let job = null;
+  let busy = false;
+  let stopped = false;
+  let view = null;
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
+  const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+  const owner = s => JSON.stringify([s?.trainer?.id, s?.trainer?.since]);
+  const nm = id => { const d = root.PC_DATA?.[id]; return (d && d.n) || ('#' + id); };
+
+  function fmtClock(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
+  }
+  const minutes = n => ((n || 0) / 60000).toFixed(1) + ' 分钟';
+
+  // 目标识别（移植好女孩，按游戏真实字段区分可捕获战斗）
+  function target(s) {
+    const a = s?.adv, z = a?.zone, r = a?.event;
+    if (r?.raid && !r.fete && r.reg && r.date && r.id) return { kind: 'raid', id: +r.id, reg: r.reg, date: r.date };
+    if (+z?.id === 493 && !z.elite && !z.riddle) {
+      const f = s.wb?.fight;
+      if (f?.fallAt > 0 && f.n > 0 && s.wb.caught !== f.n) return { kind: 'world', id: 493, edition: f.n, fall: f.fallAt };
+      return null;
+    }
+    if (z && +z.chroma === 2 && !z.won) return { kind: 'zone', id: +z.id, chroma: true };
+    if (z && !z.elite && !z.chroma && !z.riddle && !z.mch && !z.mcap && !z.won && !z.mega) {
+      const foe = +z.foe || +z.id, dex = s.dex || {};
+      if (!(dex[foe] || dex[String(foe)] || dex[+z.id] || dex[String(+z.id)])) return { kind: 'zone', id: +z.id, normal: true, foe: foe };
+    }
+    return null;
+  }
+
+  function same(j, s) {
+    if (!(s?.trainer?.id && owner(s) === j.owner)) return false;
+    const z = s.adv?.zone;
+    if (!z || +z.id !== j.id) return false;
+    if (j.normal) return !z.elite && !z.chroma;
+    return +z.chroma === 2;
+  }
+
+  function button() {
+    const text = /继续|繼續|Continuer|Continue/i;
+    const pools = [
+      [...root.document.querySelectorAll('button.ti-go')],
+      [...root.document.querySelectorAll('.ti-go')],
+      [...root.document.querySelectorAll('button')]
+    ];
+    for (const list of pools) {
+      const hit = list.find(b => b && !b.disabled && b.getClientRects().length && text.test((b.textContent || '').trim()));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  // 火箭队黑红主题进度卡
+  function ensureView() {
+    if (view && view.host.isConnected) return view;
+    const host = root.document.createElement('div');
+    host.id = 'pc-offline-auto-v2-overlay';
+    host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' +
+      ':host{all:initial}' +
+      'article{width:100%;box-sizing:border-box;border:1px solid #612029;border-radius:14px;background:#111115;box-shadow:0 12px 40px rgba(0,0,0,.55),0 2px 6px rgba(164,26,38,.16);color:#f2edef;font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
+      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #612029;background:#1c1316}' +
+      'strong{color:#f2edef;font-size:15px;font-weight:700}' +
+      'header span{color:#ff8990;font-size:13px;font-weight:600}' +
+      'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
+      '.error{color:#ff6b6b;margin:0;font-size:13px}' +
+      '.info{color:#ffda91;margin:0;font-size:13px}' +
+      '.status{color:#cfc6ca;margin:0;font-size:13.5px;white-space:pre-line}' +
+      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#f2edef;letter-spacing:.5px}' +
+      'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b82c39}' +
+      'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}' +
+      'dt{color:#cfc6ca;font-size:12.5px;white-space:nowrap}' +
+      'dd{color:#f2edef;font-size:13px;font-weight:600;margin:0;text-align:right}' +
+      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #d05563;border-radius:9px;background:#8c1728;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
+      '.stop-btn:hover{background:#a31d2f;border-color:#f04b55}' +
+      '[hidden]{display:none!important}' +
+      '</style>' +
+      '<article><header><strong>离线神兽自动版</strong><span id="sub"></span></header>' +
+      '<section><p class="error" id="error" hidden></p><p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
+      '<p class="status" id="status">等待中…</p>' +
+      '<dl id="detail" hidden></dl>' +
+      '<button class="stop-btn" id="stop" hidden>停止全自动</button></section></article>';
+    root.document.documentElement.appendChild(host);
+    const q = sel => shadow.querySelector(sel);
+    view = {
+      host,
+      setSub: t => { q('#sub').textContent = t; },
+      setInfo: t => { const e = q('#info'); e.hidden = !t; e.textContent = t || ''; },
+      setError: t => { const e = q('#error'); e.hidden = !t; e.textContent = t || ''; },
+      setStatus: t => { q('#status').textContent = t; },
+      setDetail: pairs => {
+        const dl = q('#detail');
+        if (!pairs || !pairs.length) { dl.hidden = true; return; }
+        dl.hidden = false;
+        dl.innerHTML = pairs.map(([dt, dd]) => '<dt>' + dt + '</dt><dd>' + dd + '</dd>').join('');
+      },
+      countdown: (left, total, text) => {
+        q('#time').hidden = false; q('#bar').hidden = false;
+        q('#time').textContent = fmtClock(left);
+        q('#bar').max = Math.max(1, total);
+        q('#bar').value = Math.max(0, total - left);
+        q('#status').textContent = text;
+      },
+      showStop: (visible, handler) => {
+        const btn = q('#stop');
+        btn.hidden = !visible;
+        btn.onclick = handler || null;
+      },
+      close: () => { try { host.remove(); } catch {} view = null; }
+    };
+    return view;
+  }
+
+  async function loadCfg() {
+    try {
+      const v = storage?.get ? (await storage.get(CFG_KEY))[CFG_KEY] : null;
+      cfg = v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULTS, ...v } : { ...DEFAULTS };
+    } catch { cfg = { ...DEFAULTS }; }
+  }
+  async function loadJob() { try { job = storage?.get ? (await storage.get(JOB_KEY))[JOB_KEY] || null : null; } catch { job = null; } }
+  async function saveJob() { try { if (storage?.set) await storage.set({ [JOB_KEY]: job || null }); } catch {} }
+  async function clearJob() { job = null; await saveJob(); }
+
+  function setHold(value) {
+    try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
+  }
+
+  async function leave(j) {
+    job = { ...j, phase: 'away', at: Date.now() };
+    await saveJob();
+    setHold(true);
+    ensureView().setStatus('已自动离开游戏，准备离线模拟…');
+    root.location.reload();
+    await new Promise(() => {});
+  }
+
+  async function wait(j) {
+    const v = ensureView();
+    let cancelled = false;
+    const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
+    v.setSub('重抽 ' + (j.roll || 0) + '/' + j.limit);
+    v.setError(null);
+    v.showStop(true, async () => { cancel(); await clearJob(); setHold(false); v.close(); });
+    try {
+      const run = async lock => {
+        if (!lock) throw Error('其他页面正在抓取');
+        if (root.document.querySelector('.cl-modal')) throw Error('检测到存档冲突');
+        for (let i = 0; i < 200 && !cancelled && !button(); i++) await sleep(200);
+        if (cancelled) return null;
+        const go = button();
+        if (!go) throw Error('找不到继续按钮，未自动进入游戏');
+        await sleep(750);
+        if (cancelled) return null;
+        const raw = read(), s = parse(raw), tick = s?.lastTick;
+        if (!same(j, s) || !Number.isFinite(tick)) throw Error('关卡或账号已变化');
+        if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
+        const start = Math.min(Date.now(), j.at || Date.now());
+        v.setStatus('正在用离线存档模拟，请保留此标签页');
+        v.setDetail([
+          ['追踪目标', j.name],
+          ['重抽进度', (j.roll || 0) + '/' + j.limit],
+          ['重抽阈值', minutes(j.cutMs)],
+        ]);
+        const [lane] = await root.PCG_RAID_POOL.pool(raw, true);
+        const r = await lane.task('away', { id: j.id, target: j.target, cut: (j.roll || 0) < j.limit ? j.cutMs : null }, raw);
+        root.PCG_RAID_POOL.disposePool();
+        if (cancelled) return null;
+        const ms = r && r.ms;
+        if (r && r.label) v.setInfo(r.label);
+        const retry = (j.roll || 0) < j.limit && (!ms || ms > j.cutMs);
+        const due = retry ? Date.now() + 2500 : start + Math.max(20000, (ms || r.span || 0) + 6000);
+        const result = ms ? ('预计捕获 ' + minutes(ms)) : retry ? '超过重抽线，自动重抽' : '预测窗口内未捕获，分段结算';
+        v.setDetail([
+          ['追踪目标', j.name],
+          ['重抽进度', (j.roll || 0) + '/' + j.limit],
+          ['本次预测', ms ? minutes(ms) : '未捕获'],
+          ['重抽阈值', minutes(j.cutMs)],
+        ]);
+        v.showStop(false);
+        while (!cancelled && button() === go) {
+          const left = Math.ceil((due - Date.now()) / 1000);
+          if (left <= 0) {
+            if (read() !== raw) break;
+            v.close();
+            go.click();
+            return { ...j, phase: retry ? 'retry' : 'return', roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
+          }
+          v.countdown(left, Math.max(1, due - start), result + ' · ' + new Date(due).toLocaleTimeString() + (retry ? ' 自动重抽' : ' 自动继续'));
+          await sleep(1000);
+        }
+        if (!cancelled) throw Error('标题画面、存档或弹窗发生变化');
+        return null;
+      };
+      return await root.navigator.locks.request(LOCK, { ifAvailable: true }, run);
+    } catch (e) {
+      if (cancelled) return null;
+      v.setStatus('队列已停止 · ' + (e && e.message ? e.message : e) + '。请手动继续游戏。');
+      v.showStop(false);
+      return null;
+    }
+  }
+
+  async function settle(j) {
+    const v = ensureView();
+    v.setStatus('正在核实捕获结果…');
+    try {
+      let settled = false;
+      for (let i = 0; i < 180; i++) {
+        await sleep(500);
+        const s = parse(read());
+        if (!s || !s.trainer || owner(s) !== j.owner) throw Error('存档账号变化');
+        const ok = root.document.querySelector('.oc-modal .modal-actions button:only-child');
+        if (ok && ok.getClientRects().length && !ok.disabled) { ok.click(); continue; }
+        if (s.lastTick > j.tick && !root.document.querySelector('.title-fx') &&
+          root.document.querySelector('button[data-screen].active,#screen-adventure.active') &&
+          ![].slice.call(root.document.querySelectorAll('.sleep-fx,.modal')).some(e => e.getClientRects().length)) {
+          settled = true; break;
+        }
+      }
+      if (!settled) throw Error('未确认游戏已加载或有其他弹窗，请手动核对');
+      const raw = read();
+      const [lane] = await root.PCG_RAID_POOL.pool(raw, true);
+      const stage = await lane.task('catchStage', { id: j.id, normal: !!j.normal, foe: j.foe || 0 }, raw);
+      root.PCG_RAID_POOL.disposePool();
+      const s = parse(read());
+      if (stage === 2 && same(j, s) && !(s.adv && s.adv.zone && s.adv.zone.won)) {
+        if (j.phase === 'return') j.roll = (j.roll || 0) + 1;
+        if ((j.roll || 0) >= j.limit) throw Error('已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止');
+        v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');
+        await sleep(1400);
+        await leave(j);
+        return;
+      }
+      if (stage !== 3) throw Error('未确认捕获，不切换关卡');
+      v.setStatus(j.name + ' · 已成功捕获！');
+      v.setDetail([['追踪目标', j.name], ['重抽次数', String(j.roll || 0)], ['结果', '已捕获']]);
+      await clearJob();
+      setHold(false);
+      await sleep(3000);
+      v.close();
+    } catch (e) {
+      v.setStatus('全自动停止：' + (e && e.message ? e.message : e));
+      v.setError(e && e.message ? e.message : String(e));
+      v.showStop(false);
+      await clearJob();
+      setHold(false);
+    }
+  }
+
+  async function tick() {
+    await loadCfg();
+    await loadJob();
+    if (!cfg.on) { if (job) await clearJob(); if (view) view.close(); setHold(false); return; }
+    if (busy) return;
+    const s = parse(read());
+    if (!s || !s.trainer) return;
+    if (root.document.querySelector('.cl-modal')) return;
+
+    if (job && job.phase !== 'return') {
+      busy = true;
+      stopped = false;
+      try {
+        const r = await wait(job);
+        if (r) await settle(r);
+      } finally { busy = false; }
+      return;
+    }
+
+    if (!job) {
+      const t = target(s);
+      if (!t) { if (view) view.close(); return; }
+      const z = s.adv?.zone;
+      const capId = t.kind === 'raid' ? ((z && +z.id) || +t.id) : +(z && z.id);
+      const foe = +(t.foe || (z && z.foe) || t.id);
+      const j = { id: capId, name: nm(foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, foe: foe };
+      busy = true;
+      try { await leave(j); } finally { busy = false; }
+    }
+  }
+
+  root.PCG_OFFLINE_AUTO_V2_API = {
+    tick,
+    get cfg() { return cfg; },
+    async setOn(value) { cfg.on = !!value; try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {} }
+  };
+  root.setInterval(tick, 1000);
+})(typeof window !== 'undefined' ? window : globalThis);

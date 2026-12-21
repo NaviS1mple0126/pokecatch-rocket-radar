@@ -190,20 +190,42 @@
     offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
+  // 手动/自动模式切换
+  const selectOfflineMode = mode => {
+    const manual = mode !== 'auto';
+    $('pc-offline-tab-manual').classList.toggle('on', manual);
+    $('pc-offline-tab-auto').classList.toggle('on', !manual);
+    $('pc-offline-tab-manual').setAttribute('aria-selected', String(manual));
+    $('pc-offline-tab-auto').setAttribute('aria-selected', String(!manual));
+    $('pc-offline-manual-view').hidden = !manual;
+    $('pc-offline-auto-view').hidden = manual;
+    try { chrome.storage.local.set({ 'pcg.offlineMode.v1': mode }); } catch {}
+  };
+  $('pc-offline-tab-manual').onclick = () => selectOfflineMode('manual');
+  $('pc-offline-tab-auto').onclick = () => selectOfflineMode('auto');
   const offlineAutoCfg = () => {
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
     const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 50)));
-    return { on: $('pc-offline-auto').checked, cutMs: cut * 60000, limit };
+    return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit };
   };
-  const saveOfflineAutoCfg = () => { try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': offlineAutoCfg() }); } catch {} };
-  $('pc-offline-auto').onchange = () => { saveOfflineAutoCfg(); updateUI(); };
+  const saveOfflineAutoCfg = async () => {
+    const c = offlineAutoCfg();
+    try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); } catch {}
+    try { await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch {}
+    updateUI();
+  };
+  $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
   (async () => {
     try {
+      const m = (await chrome.storage.local.get('pcg.offlineMode.v1'))['pcg.offlineMode.v1'];
+      selectOfflineMode(m === 'auto' ? 'auto' : 'manual');
+    } catch {}
+    try {
       const cfg = (await chrome.storage.local.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
       if (cfg) {
-        $('pc-offline-auto').checked = !!cfg.on;
+        $('pc-offline-auto-v2').checked = !!cfg.on;
         if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
         if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
       }

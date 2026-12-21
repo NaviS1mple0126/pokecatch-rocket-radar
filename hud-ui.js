@@ -178,15 +178,23 @@
         <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">少见</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>本地隔离副本 · 只读预测</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
-          <div class="pc-offline-mode">
-            <label class="pc-label" title="检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto"><span class="pc-control-name">离线神兽全自动</span></label>
-            <div class="pc-offline-auto-fields">
-              <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
-              <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
+          <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
+            <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
+            <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
+          </div>
+          <div id="pc-offline-manual-view">
+            <p class="pc-offline-note">手动预测：打开独立预测窗，等规则准备好后关闭游戏标签、保留预测窗，到点后手动重进结算。</p>
+            <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
+          </div>
+          <div id="pc-offline-auto-view" hidden>
+            <div class="pc-offline-mode">
+              <label class="pc-label" title="自动版使用好女孩同款 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
+              <div class="pc-offline-auto-fields">
+                <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
+                <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
+              </div>
             </div>
           </div>
-          <p class="pc-offline-note">手动预测：打开独立预测窗，等规则准备好后关闭游戏标签、保留预测窗，到点后手动重进结算。</p>
-          <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
           <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
         </section>
       </div>

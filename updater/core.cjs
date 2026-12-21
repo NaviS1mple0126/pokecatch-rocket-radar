@@ -9,7 +9,7 @@ function localFile(root, name) {
   if (typeof name !== 'string' || !name || name.includes('\\') || name.includes(':') || name.startsWith('/') || name.length > 200) throw new Error('压缩路径不合法');
   const segments = name.split('/');
   if (segments.some(s => !s || s === '.' || s === '..' || /[. ]$|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) throw new Error('压缩路径不合法');
-  if (!/^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|(?:icons|sandbox|updater)\/[a-zA-Z0-9_./-]+)$/.test(name)) throw new Error('不允许更新该文件：' + name);
+  if (!/^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|(?:icons|sandbox|under-sim|updater)\/[a-zA-Z0-9_./-]+)$/.test(name)) throw new Error('不允许更新该文件：' + name);
   const absolute = path.resolve(root, name), prefix = path.resolve(root) + path.sep;
   if (!absolute.startsWith(prefix)) throw new Error('文件超出更新目录');
   let current = path.resolve(root);

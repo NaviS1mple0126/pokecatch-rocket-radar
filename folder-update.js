@@ -12,7 +12,7 @@
   }
   function allowed(name) {
     return typeof name === 'string' && name.length < 180 &&
-      /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|updater\/(?:core|update)\.cjs)$/.test(name) &&
+      /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|under-sim\/raidlab\/[\w-]+\.js|updater\/(?:core|update)\.cjs)$/.test(name) &&
       !/(?:^|\/)(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
   }
   function identity(manifest, version) {
