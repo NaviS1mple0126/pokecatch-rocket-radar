@@ -38,7 +38,7 @@
   }
 
   // 读取存档（只读）
-  const readSave = () => { try { return JSON.parse(root.localStorage.getItem('gachamon-save-v1')); } catch { return null; } };
+  const readSave = () => { try { const raw = root.localStorage.getItem('gachamon-save-v1'); return root.PCG_SAVE ? root.PCG_SAVE.parse(raw) : JSON.parse(raw); } catch { return null; } };
   // 从存档提取 WASM 引擎需要的宝可梦列表
   const buildMons = save => (save?.mons || []).map(m => ({
     uid: m.uid, id: Number(m.id), level: Number(m.level) || 1, rank: Number(m.rank) || 0,

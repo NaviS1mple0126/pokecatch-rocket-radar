@@ -225,7 +225,7 @@
     try {
       const raw = localStorage.getItem('gachamon-save-v1');
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
-      const save = JSON.parse(raw);
+      const save = window.PCG_SAVE ? window.PCG_SAVE.parse(raw) : JSON.parse(raw);
       const dex = save.dex || {};
       const dexOf = id => dex[id] || dex[String(id)];
       // 1. raidlab 引擎算运行时状态（chromaStage===2 才是异色捕获阶段）
