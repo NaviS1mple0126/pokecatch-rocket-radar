@@ -8,7 +8,7 @@
   const SAVE_KEY = 'gachamon-save-v1';
   const CFG_KEY = 'pcg.offlineAutoCfg.v1';
   const JOB_KEY = 'pcg.offlineAutoJob.v2';
-  const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 50 });
+  const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100 });
   const LOCK = 'pcg.offline.catch';
   const storage = root.chrome?.storage?.local;
 
@@ -204,12 +204,12 @@
           ['重抽阈值', minutes(j.cutMs)],
         ]);
         const [lane] = await root.PCG_RAID_POOL.pool(raw, true);
-        const r = await lane.task('away', { id: j.id, target: j.target, cut: (j.roll || 0) < j.limit ? j.cutMs : null }, raw);
+        const r = await lane.task('away', { id: j.id, target: j.target, cut: j.cutMs }, raw);
         root.PCG_RAID_POOL.disposePool();
         if (cancelled) return null;
         const ms = r && r.ms;
         if (r && r.label) v.setInfo(r.label);
-        const retry = (j.roll || 0) < j.limit && (!ms || ms > j.cutMs);
+        const retry = !ms || ms > j.cutMs;
         const due = retry ? Date.now() + 2500 : start + Math.max(20000, (ms || r.span || 0) + 6000);
         const result = ms ? ('预计捕获 ' + minutes(ms)) : retry ? '超过重抽线，自动重抽' : '预测窗口内未捕获，分段结算';
         v.setDetail([

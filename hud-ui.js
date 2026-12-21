@@ -192,7 +192,7 @@
               <label class="pc-label" title="自动版使用好女孩同款 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
-                <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="50"> 次</label>
+                <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</label>
                 <label title="WASM 模拟胜率低于此阈值时跳过该神兽"><span>胜率阈值</span> <input type="number" id="pc-offline-winrate" min="0" max="100" step="1" value="75"> <span>%</span></label>
               </div>
             </div>
