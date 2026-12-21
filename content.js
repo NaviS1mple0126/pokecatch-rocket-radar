@@ -219,6 +219,7 @@
   // 可抓神兽列表 + 一键扫荡
   let catchableItems = [];
   const refreshCatchable = async () => {
+    console.log('[sweep] refreshCatchable 开始');
     const list = $('pc-offline-catchable-list');
     list.textContent = '正在加载蛛引擎并读取神兽列表…';
     try {
@@ -232,16 +233,21 @@
       const pool = window.PCG_RAID_POOL;
       if (pool) {
         try {
-          const [lane] = await pool.pool(raw, true);
-          states = await lane.task('catchableList', {}, raw) || [];
+          const [lane] = await Promise.race([pool.pool(raw, true), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 20000))]);
+          console.log('[sweep] raidlab pool 就绪');
+          states = await Promise.race([lane.task('catchableList', {}, raw), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 15000))]) || [];
+          console.log('[sweep] raidlab states=', states.length);
           pool.disposePool();
-        } catch { try { pool.disposePool(); } catch {} }
+        } catch (e) { console.log('[sweep] raidlab 失败:', e && e.message); try { pool.disposePool(); } catch {} }
       }
       const stateByFoe = {};
       for (const st of states) stateByFoe[st.foe] = st;
       // 2. WASM 引擎提供神兽名称/地区/时段（蛛插件 legend_fights）
       const engine = window.PCG_WASM_ENGINE;
-      const fights = engine ? await engine.call('list') : [];
+      console.log('[sweep] WASM engine=', !!engine);
+      let fights = [];
+      if (engine) { try { fights = await Promise.race([engine.call('list'), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 30000))]) || []; } catch (e) { console.log('[sweep] WASM list 失败:', e && e.message); } }
+      console.log('[sweep] WASM fights=', fights.length);
       if (fights.length) {
         catchableItems = fights.map(f => {
           const foeId = f.foeId || f.zoneId;
@@ -274,7 +280,9 @@
   };
   $('pc-offline-list-refresh').onclick = () => refreshCatchable();
   $('pc-offline-sweep').onclick = async () => {
+    console.log('[sweep] 点击扫荡按钮');
     const api = window.PCG_LEGEND_SWEEP_API;
+    console.log('[sweep] api=', !!api, 'sweeping=', api && api.sweeping, 'catchable=', catchableItems.length);
     if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
     // 扫荡中 → 停止
     if (api.sweeping) {
