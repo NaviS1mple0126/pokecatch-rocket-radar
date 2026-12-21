@@ -94,8 +94,8 @@
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
-        // 用蛛插件 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）
-        if (winRate > 0 && root.PCG_WASM_ENGINE) {
+        // 用蛛插件 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
+        if (root.PCG_WASM_ENGINE) {
           onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
           const save0 = readSave();
           if (!save0 || !(save0.mons || []).length) {
