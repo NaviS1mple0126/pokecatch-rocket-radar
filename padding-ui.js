@@ -14,7 +14,7 @@
       $('pc-padding-cutoff-field').hidden = config.mode === 'income';
       $('pc-padding-tip').textContent = config.mode === 'income'
         ? '保持启用时的收益图自然挂机，临近目标交回精确追踪。'
-        : config.mode === 'speed' ? '距离充足时正常测量最多三图，各测两轮；只有明显更快且值得换图才切换。'
+        : config.mode === 'speed' ? '当前战斗结算后接管；距离充足时测量最多三图，各至少两轮，再按实测选择。'
           : '仅循环所选的已解锁普通地图，战斗、捕获与奖励结算后才重开。';
       if (!save) return;
       const engine = root.PCG_ENCOUNTERS.create(save), strategy = root.PCG_PADDING_STRATEGY;
@@ -35,7 +35,7 @@
       $('pc-padding-compare').textContent = comparisons.length ? comparisons.map(s =>
         `${name(s.chapter)} ${s.perMinute.toFixed(1)} 遭遇/分` + (s.savedSeconds == null ? '' :
           s.savedSeconds > 0 ? `，剩余预计省 ${Math.round(s.savedSeconds)} 秒` : '，当前图更快或相当')).join('；')
-        : '等待同设置下的两轮完整样本；不会用预设速度作比较。';
+        : '至少两轮且累计观测15秒后比较；短循环会累计，不用预设速度。';
     }
     for (const [id, field] of [['pc-padding-mode', 'mode'], ['pc-padding-chapter', 'chapter'], ['pc-padding-cutoff', 'cutoff']]) {
       $(id).onchange = event => {

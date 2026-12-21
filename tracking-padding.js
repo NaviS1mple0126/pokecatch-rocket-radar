@@ -10,10 +10,13 @@
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
     let settingKey = '', incomeChapter = null, previous = null, lastPageAt = 0, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
+    let applyPending = false, decision = null;
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
     const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
     const excluded = new Map();
+    const names = { income: '收益优先', speed: '速度优先', custom: '指定地图' };
+    const chapterName = ch => options.chapterName?.(ch) || root.PC_ENCOUNTER_DATA.chapters[ch]?.name || `第${ch + 1}章`;
     function measured(save) {
       const second = Math.floor(clock() / 1000);
       if (second !== metricSecond) { metrics = options.metricsSave?.() || save; metricSecond = second; observation = null; }
@@ -60,6 +63,7 @@
     async function prepare(track, chId) {
       const job = { track, chId, started: clock(), locked: true };
       task = job; options.lock(true);
+      message = names[settings().mode] + ' · 正在准备 ' + chapterName(chId);
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(chId, () => allowed(job, read()),
           options.collapse, value => { if (task === job) message = value; }, buttonFallback !== track);
@@ -99,7 +103,8 @@
         fail(track, '垫步来源核对未通过（' + why + '），已停止；请重新选择目标'); return false;
       }
       const config = settings(), nextSettingKey = JSON.stringify(config);
-      if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null; settingKey = nextSettingKey; }
+      if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null;
+        applyPending = true; decision = null; settingKey = nextSettingKey; }
       incomeChapter ??= adv.chapter;
       const policy = config.mode === 'income' ? 'income' : config.cutoff;
       const observation = measured(save);
@@ -126,10 +131,11 @@
         lastPageAt = clock() + 700;
         options.progressPage?.();
       }
-      if (!meter.cycling && adv.node === 0) meter.begin(observation, policy);
+      if (!meter.cycling && adv.node === 0) { meter.begin(observation, policy); applyPending = false; }
       // 仅切换展示页不打断战斗；任何进章提交仍必须等结算。
-      if (adv.battle) { message = '快速垫步中 · 等待当前战斗及捕获结算'; return true; }
-      if (options.busy() || clock() < retryAt || clock() < cooldown) return true;
+      if (adv.battle) { message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算'; return true; }
+      if (options.busy()) { message = names[config.mode] + ' · 等待当前操作或树果续吃完成'; return true; }
+      if (clock() < retryAt || clock() < cooldown) return true;
       if (config.mode === 'income' && adv.chapter === incomeChapter) {
         owner = true; message = '收益优先 · 保持当前收益图，临近目标自动切换';
         return true;
@@ -138,9 +144,10 @@
       if (routeSave !== save) {
         routeSave = save;
         const engine = root.PCG_ENCOUNTERS.create(save);
+        decision = config.mode === 'speed' ? meter.decide(save, engine, excluded, remaining, lead(track, save), policy) : null;
         routeCh = config.mode === 'income' ? incomeChapter : config.mode === 'custom'
           ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded) ? config.chapter : null
-          : meter.choose(save, engine, excluded, remaining, lead(track, save), policy);
+          : decision.chapter;
       }
       const chId = routeCh;
       if (chId == null) { owner = true; message = '所选垫步地图暂不可用，保持当前图等待；临近仍会交接'; return true; }
@@ -148,11 +155,17 @@
       const itemEnd = config.cutoff === 'items' ? adv.nodes.reduce((end, n, i) =>
         ['item', 'loot', 'chest'].includes(n.type) ? Math.max(end, i) : end, grass.at(-1) ?? -1) : grass.at(-1);
       const finished = !grass.length || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > itemEnd;
-      if (adv.chapter === chId && !finished) {
+      // 策略切换后的首轮从正常重开开始计时，不把原策略已经走过的半圈当完整样本。
+      const startSample = applyPending && decision?.measuring && !meter.cycling && adv.node > 0;
+      if (adv.chapter === chId && !finished && !startSample) {
         if (task) cancel();
         owner = true;
-        message = config.cutoff === 'items' ? '自动垫步中 · 草段与道具房结算后重开'
-          : '自动垫步中 · 草段结算后重开，跳过路线尾段';
+        message = config.mode === 'speed' ? decision.measuring
+          ? '速度优先已生效 · 正在测量 ' + chapterName(chId) + `，已完成${meter.stats(chId, policy).rounds}轮`
+          : decision.reason === 'distance' ? '速度优先已生效 · 剩余距离不足以测图，保持当前图垫步'
+            : '速度优先已生效 · 当前图符合实测选择条件，继续垫步'
+          : config.cutoff === 'items' ? '指定地图已生效 · 草段与道具房结算后重开'
+            : '指定地图已生效 · 草段结算后重开，跳过路线尾段';
         return true;
       }
       // 已有完整循环未结束时不为比较切图，避免把半圈样本计作整圈。
@@ -189,19 +202,30 @@
       }
       if (meter.cycling) meter.finish(observation, policy);
       meter.begin(measured(fresh), policy);
+      applyPending = false; routeSave = null;
       track.origin = anchor(fresh, fresh.wildN);
       track.lastBase = fresh.wildN;
       cancel(); owner = true; cooldown = clock() + 600;
-      message = '垫步路线已重开，按真实遭遇计数继续推进';
+      message = names[config.mode] + '已生效 · 已进入 ' + chapterName(chId) + '，按真实遭遇计数继续推进';
       options.changed?.();
       return true;
     }
     return { pulse, cancel, meter, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
-      resetSettings() { cancel(); settingKey = '';
+      resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
         if (current && !current.failure && !current.restarted) current.paddingHandedOff = false;
         handedOff = false; },
-      describe() { const s = read(); return s ? meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().cutoff) : '等待实时数据'; },
+      describe() {
+        const track = options.getTrack();
+        if (!options.enabled()) return options.disabledReason?.() || '自动垫步未启用，所选策略将在启用后执行';
+        if (!track?.safe) return '等待可自动追踪的安全目标';
+        if (track.failure || track.riskPaused) return '追踪已暂停：' + (track.failure || '目标路线风险待处理');
+        if (track.restarted) return '目标已进图，等待本轮结算';
+        if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
+        const s = read();
+        return s ? (message || '策略已切换，正在核对实时进度') + '。' +
+          meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().cutoff) : '等待实时数据';
+      },
       comparison() { const s = read(); return s ? meter.comparison(s.adv.chapter, Math.max(0, (options.getTrack()?.K ?? s.wildN) - s.wildN), settings().mode === 'income' ? 'income' : settings().cutoff) : []; } };
   }
   root.PCG_TRACKING_PADDING = { create, ordinary };

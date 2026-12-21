@@ -41,7 +41,7 @@ test('完整循环按真实计数和墙钟采样，两轮才可比较，净钱�
   h.cycle(1, 60000);
   const s = h.meter.stats(1);
   assert.equal(s.ready, true); assert.equal(s.perMinute, 10); assert.equal(s.money, 100); assert.equal(s.xp, 200);
-  assert.match(h.meter.describe(1, 'grass'), /2轮实测 10.0/);
+  assert.match(h.meter.describe(1, 'grass'), /2轮实测（可比较） 10.0/);
   assert.equal(h.meter.stats(1, 'items').rounds, 0);
   h.time(h.now() + 600001); assert.equal(h.meter.stats(1).rounds, 0);
 });
@@ -54,7 +54,7 @@ test('首格未结算使用wk作起点，未完成战斗、回退、短循环和
   for (const adv of [{ battle: { kind: 'wild', wk: 109 } }, { pending: {} }, { reward: {} }]) {
     assert.equal(h.cycle(1, 60000, 10, 'grass', { adv: { ...h.base.adv, ...adv } }), false);
   }
-  assert.equal(h.cycle(1, 1000), false); assert.equal(h.cycle(1, 60000, -1), false);
+  assert.equal(h.cycle(1, 500), false); assert.equal(h.cycle(1, 60000, -1), false);
   assert.equal(h.cycle(1, 600001), false);
 });
 
@@ -96,4 +96,16 @@ test('自然结束跨章必须有末尾节点、runs加一、正确循环及同�
   }
   track.origin.node = 1; assert.equal(controller.source(track, next, 110), false);
   assert.equal(controller.source(track, next, 99), false);
+});
+
+test('快图完整循环不足15秒也累计，达到两轮和足够观测时长才能比较', () => {
+  const h = harness();
+  assert.equal(h.cycle(1, 8000), true);
+  assert.equal(h.meter.stats(1).ready, false);
+  assert.equal(h.cycle(1, 8000), true);
+  assert.equal(h.meter.stats(1).ready, true);
+  assert.equal(h.meter.stats(1).perMinute, 75);
+  const fast = harness();
+  for (let i = 0; i < 5; i++) fast.cycle(1, 3000);
+  assert.equal(fast.meter.stats(1).ready, true);
 });

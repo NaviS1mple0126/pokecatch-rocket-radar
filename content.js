@@ -236,7 +236,6 @@
       const outcomes = tradeOutcomeMonitor.observe(saved || save);
       tradePage?.update(saved || save, outcomes);
       if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
-      paddingUI.render(save);
       showTradeOutcomes(outcomes);
       if (updateBerries(saved || save)) return;
       const RS = window.PCG_ROAD_SHINY;
@@ -394,6 +393,7 @@
         pulseRoad();
       }
       $('pc-padding-status').textContent = fastPadding ? padding?.message || '临近目标时优先精准追踪' : '未开启快速垫步';
+      paddingUI.render(save);
     } catch (err) {
       $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
     }
@@ -404,6 +404,8 @@
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
   padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => track,
+    chapterName, disabledReason: () => offlineHold ? '离线预测期间暂停垫步，所选策略已保留'
+      : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
     settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
     enabled: () => fastPadding && autoTrack && !offlineHold,
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)),

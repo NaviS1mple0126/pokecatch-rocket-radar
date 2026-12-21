@@ -361,6 +361,8 @@ async function main() {
       assert.equal(padded.handed, false);
       console.log('PADDING 原生只读路线投影、跨章垫步、战斗保护、草段重开与临近交接通过。');
       assert.equal(await evaluate(sourceSession, '__navigationTest.calls.length'), 9);
+      await require('./capture-padding-smoke.cjs').verifySwitch(inspect, expression => evaluate(sourceSession, expression));
+      console.log('PADDING 策略中途变更、战斗等待、结算后重开采样和再切指定地图通过。');
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);

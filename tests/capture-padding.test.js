@@ -86,6 +86,7 @@ function paddingHarness(config = { mode: 'speed' }) {
     clock: () => now, lead: () => 5, changed: () => { updates++; },
     handoff: () => { handoffs++; }, progressPage: () => true });
   return { ctx, runner, actions, pending, get: () => current, track: () => target,
+    settings: next => { config = next; runner.resetSettings(); },
     set: change => { current = freeze({ ...current, ...change }); }, now: value => { now = value; },
     delayed: () => { delayed = true; }, fail: () => { fail = true; }, immediate: () => { immediate = true; },
     busy: on => { externalBusy = on; }, block: on => { blocked = on; }, lock: () => locked,
@@ -216,4 +217,35 @@ test('交接生成新目标后可重新启用垫步，设置重置不清除真�
   assert.equal(h.runner.pulse(), true);
   h.track().failure = '外部换图'; h.runner.resetSettings();
   assert.equal(h.track().failure, '外部换图');
+});
+
+test('收益模式中途切速度模式，在当前战斗结算后立即从头开始完整采样', async () => {
+  const h = paddingHarness({ mode: 'income' });
+  h.set({ adv: { ...h.get().adv, chapter: 1, node: 1, battle: { kind: 'wild', wk: 99 } } });
+  h.runner.pulse();
+  h.settings({ mode: 'speed' }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []);
+  assert.match(h.runner.describe(), /策略已切换|等待.*结算/);
+  h.set({ adv: { ...h.get().adv, battle: null } });
+  h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [1]);
+  assert.equal(h.get().wildN, 100); assert.equal(h.runner.meter.cycling, true);
+});
+
+test('已有地图准备时改策略，迟到的旧准备不得执行，只提交最新地图', async () => {
+  const h = paddingHarness({ mode: 'custom', chapter: 1 });
+  h.delayed(); h.runner.pulse(); assert.equal(h.pending.length, 1);
+  h.settings({ mode: 'custom', chapter: 2 }); h.runner.pulse();
+  assert.equal(h.pending.length, 2);
+  h.pending[0].resolve({ chId: 1 }); await tick(); assert.deepEqual(h.actions, []);
+  assert.equal(h.lock(), true);
+  h.pending[1].resolve({ chId: 2 }); await tick(); assert.deepEqual(h.actions, [2]);
+  assert.equal(h.lock(), false);
+});
+
+test('切速度策略但剩余不足测图时不强制重开，明确说明原因', async () => {
+  const h = paddingHarness({ mode: 'income' });
+  h.set({ wildN: 265, adv: { ...h.get().adv, chapter: 1, node: 1 } });
+  h.runner.pulse(); h.settings({ mode: 'speed' }); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []); assert.match(h.runner.describe(), /剩余距离不足以测图/);
 });

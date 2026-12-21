@@ -60,9 +60,12 @@ module.exports = async ({ call, game, session, temp, delay }) => {
   assert.equal(await game('document.getElementById("pc-list").clientHeight'), listHeight);
   for (const width of [320, 560]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false }, session);
+    await delay(150);
     await game('document.getElementById("pc-padding-options").scrollIntoView({block:"center"});true');
-    assert.equal(await game(`(() => {const fields=document.querySelector('.pc-padding-fields'),r=fields.getBoundingClientRect();
-      return r.width>200&&r.left>=0&&r.right<=innerWidth&&fields.scrollWidth<=fields.clientWidth+1})()`), true);
+    const fields = await game(`(() => {const fields=document.querySelector('.pc-padding-fields'),r=fields.getBoundingClientRect();
+      return {width:r.width,left:r.left,right:r.right,viewport:innerWidth,scroll:fields.scrollWidth,client:fields.clientWidth}})()`);
+    assert.ok(fields.width > 200 && fields.left >= 0 && fields.right <= fields.viewport && fields.scroll <= fields.client + 1,
+      '策略弹层不应横向溢出：' + JSON.stringify(fields));
   }
   await game('document.querySelector("#pc-padding-options summary").click();document.getElementById("pc-body").scrollTop=0;true');
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);

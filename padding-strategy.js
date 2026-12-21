@@ -59,7 +59,7 @@
       sync(save);
       const current = cycle; cycle = null;
       if (!current || current.chapter !== chapter || current.policy !== policy ||
-        save.adv?.battle || root.PCG_MAP_ACTIONS.settling(save.adv) || clock() - current.at < 15000 ||
+        save.adv?.battle || root.PCG_MAP_ACTIONS.settling(save.adv) || clock() - current.at < 1000 ||
         save.wildN - current.base < 3 || clock() - current.at > 600000) return false;
       const elapsed = clock() - current.at;
       const count = save.wildN - current.base, experience = xp(save);
@@ -68,7 +68,7 @@
         money: Number.isFinite(save.money) && Number.isFinite(current.money) && save.money >= current.money ? save.money - current.money : null,
         xp: levels === current.levels && experience != null && current.xp != null && experience >= current.xp ? experience - current.xp : null };
       const id = current.chapter + ':' + policy;
-      samples.set(id, [...(samples.get(id) || []), row].slice(-3));
+      samples.set(id, [...(samples.get(id) || []), row].slice(-20));
       if (samples.size > 24) samples.delete(samples.keys().next().value);
       return true;
     }
@@ -77,32 +77,36 @@
       const elapsed = rows.reduce((n, s) => n + s.elapsed, 0), count = rows.reduce((n, s) => n + s.count, 0);
       const rate = metric => rows.length && rows.every(s => s[metric] != null)
         ? rows.reduce((n, s) => n + s[metric], 0) * 60000 / elapsed : null;
-      return { chapter: ch, rounds: rows.length, ready: rows.length >= 2 && count >= 6,
+      return { chapter: ch, rounds: rows.length, elapsed, ready: rows.length >= 2 && count >= 6 && elapsed >= 15000,
         perMinute: elapsed > 0 ? count * 60000 / elapsed : null, money: rate('money'), xp: rate('xp') };
     }
-    function choose(save, engine, excluded, remaining, margin, policy = 'grass') {
+    function decide(save, engine, excluded, remaining, margin, policy = 'grass') {
       pool ||= candidates(save, engine, excluded);
       let choices = pool.filter(ch => available(save, engine, ch, excluded));
       if (!choices.length) { pool = candidates(save, engine, excluded); choices = pool; }
       const current = save.adv.chapter;
-      if (!choices.length) return null;
+      if (!choices.length) return { chapter: null, measuring: false, reason: 'unavailable' };
       const atBoundary = !save.adv.battle;
       const best = choices.map(ch => stats(ch, policy)).filter(s => s.ready).sort((a, b) => b.perMinute - a.perMinute)[0];
       const live = stats(current, policy);
       // 明确选择速度优先才正常进入候选图采样，距离不足不再探图。
       const canMeasure = remaining > margin + choices.reduce((n, ch) => n + engine.nodes(ch).length * 2, 0) + 20;
       const unmeasured = choices.find(ch => !stats(ch, policy).ready);
-      if (canMeasure && unmeasured != null && atBoundary) return unmeasured;
-      if (!choices.includes(current)) return best?.chapter ?? choices[0];
+      if (canMeasure && unmeasured != null && atBoundary) return { chapter: unmeasured, measuring: true, reason: 'measure' };
+      if (!choices.includes(current)) return { chapter: best?.chapter ?? choices[0], measuring: false, reason: 'fallback' };
       if (best && live.ready && best.perMinute >= live.perMinute * 1.2 &&
-        remaining * (1 / live.perMinute - 1 / best.perMinute) * 60000 > 10000) return best.chapter;
-      return current;
+        remaining * (1 / live.perMinute - 1 / best.perMinute) * 60000 > 10000) {
+        return { chapter: best.chapter, measuring: false, reason: 'faster' };
+      }
+      return { chapter: current, measuring: false, reason: canMeasure ? 'keep' : 'distance' };
     }
+    const choose = (...args) => decide(...args).chapter;
     function describe(ch, policy) {
       const s = stats(ch, policy);
       if (!s.rounds) return '完整循环测量中，暂无可比较样本';
       const fmt = n => n == null ? '待核对' : n.toFixed(1);
-      return `${s.rounds}轮实测 ${fmt(s.perMinute)} 遭遇/分钟 · 经验 ${fmt(s.xp)}/分钟 · 金钱净增 ${fmt(s.money)}/分钟`;
+      const progress = s.ready ? '可比较' : `至少2轮、观测${Math.floor(s.elapsed / 1000)}/15秒`;
+      return `${s.rounds}轮实测（${progress}） ${fmt(s.perMinute)} 遭遇/分钟 · 经验 ${fmt(s.xp)}/分钟 · 金钱净增 ${fmt(s.money)}/分钟`;
     }
     function comparison(ch, remaining, policy) {
       const current = stats(ch, policy);
@@ -110,7 +114,7 @@
         .map(id => stats(id, policy)).filter(s => s.ready && s.chapter !== ch).map(s => ({ ...s,
           savedSeconds: current.ready ? remaining * 60 * (1 / current.perMinute - 1 / s.perMinute) : null }));
     }
-    return { sync, begin, finish, stats, choose, describe, comparison, reset: () => { cycle = null; pool = null; },
+    return { sync, begin, finish, stats, decide, choose, describe, comparison, reset: () => { cycle = null; pool = null; },
       get cycling() { return !!cycle; } };
   }
   root.PCG_PADDING_STRATEGY = { defaults, normalize, available, candidates, create };

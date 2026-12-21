@@ -37,3 +37,38 @@ module.exports = async function verify(inspect, game) {
     await game('__navigationTest.save=__padBefore;delete globalThis.__padBefore;true');
   }
 };
+
+// 同一原生桥接会话中切换策略，验证等待结算后的真实调用与状态反馈。
+module.exports.verifySwitch = async function verifySwitch(inspect, game) {
+  const assert = require('node:assert/strict');
+  await game(`globalThis.__switchBefore=__navigationTest.save;
+    __navigationTest.save={...__switchBefore,wildN:100,adv:{...__switchBefore.adv,chapter:1,node:1,runs:0,
+      nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}],battle:{kind:'wild',wk:99}}};true`);
+  const start = await game('__navigationTest.calls.length');
+  try {
+    await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true);let locked=false,config={mode:'income'};
+      const target={K:600,j:6,entryK:594,entries:[594,595],safe:true,deferred:true,
+        scope:PCG_BERRIES.scope(state),lastBase:100};
+      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>config,
+        busy:()=>locked,lock:on=>locked=on,chapterName:ch=>'地图'+ch});
+      window.__switchPad={pad,target,change:next=>{config=next;pad.resetSettings();pad.pulse()}};
+      pad.pulse();__switchPad.change({mode:'speed'});return true})()`);
+    assert.equal(await game('__navigationTest.calls.length'), start);
+    assert.match(await inspect('__switchPad.pad.describe()'), /速度优先策略已切换.*等待当前战斗/);
+    await game('__navigationTest.save.adv.battle=null;true');
+    await inspect('__switchPad.pad.pulse();true');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['restart', 1]);
+    assert.equal(await game('__navigationTest.calls.length'), start + 1);
+    assert.match(await inspect('__switchPad.pad.describe()'), /速度优先已生效/);
+    await inspect('__switchPad.change({mode:"custom",chapter:2});true');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['go', 2]);
+    assert.equal(await game('__navigationTest.calls.length'), start + 2);
+    assert.equal(await game('__navigationTest.save.wildN'), 100);
+    assert.equal(await inspect('__switchPad.target.failure||null'), null);
+  } finally {
+    await inspect('__switchPad.pad.cancel();delete window.__switchPad;true');
+    await game('__navigationTest.save=__switchBefore;delete globalThis.__switchBefore;true');
+  }
+};

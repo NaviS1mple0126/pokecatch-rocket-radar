@@ -311,6 +311,24 @@ test('默认收益模式不强制离开当前挂机图，策略改变和定时�
   assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
 });
 
+test('界面中途切换速度策略后按新策略执行，显示真实等待和运行状态', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], battle: { kind: 'wild', wk: 99 } } });
+  h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
+  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
+  assert.match(h.elements.get('pc-padding-measure').textContent, /速度优先策略已切换.*等待当前战斗/);
+  assert.deepEqual(h.actions, []);
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [1]);
+  assert.match(h.elements.get('pc-padding-measure').textContent, /速度优先已生效/);
+  assert.equal(h.snapshot().wildN, 100);
+  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+  assert.match(h.elements.get('pc-padding-measure').textContent, /自动追踪已关闭/);
+});
+
 test('手动关闭垫步后自动交接，节点正常推进不误暂停，外部换章仍停止', async () => {
   const h = boot();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
