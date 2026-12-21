@@ -5,12 +5,12 @@
   if (window.__PCG_RAID_POOL__) return;
   window.__PCG_RAID_POOL__ = true;
 
-  const SANDBOX = 'under-sim/raidlab/';
+  const SANDBOX = 'sandbox/';
   const touch = matchMedia('(pointer: coarse)').matches;
   const cores = navigator.hardwareConcurrency || 2;
   const limit = touch ? 2 : (navigator.deviceMemory || 8) < 8 ? 4 : cores >= 12 ? 8 : cores >= 8 ? 6 : 4;
   const count = Math.max(1, Math.min(limit, cores - 1));
-  const files = ['runtime', 'roster', 'snapshot', 'battle', 'engine'];
+  const files = ['raidlab-runtime', 'raidlab-roster', 'raidlab-snapshot', 'raidlab-battle', 'raidlab-engine'];
   const pattern = /^\/bundle\/app\.[a-z0-9]+\.js$/i;
 
   async function read(url, signal) {
