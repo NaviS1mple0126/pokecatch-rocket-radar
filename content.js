@@ -226,21 +226,41 @@
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
       const save = JSON.parse(raw);
       const dex = save.dex || {};
-      const engine = window.PCG_WASM_ENGINE;
-      if (!engine) { list.textContent = 'WASM 引擎未加载'; return; }
-      const fights = await engine.call('list');
-      if (!fights || !fights.length) { list.textContent = '引擎没有返回神兽列表'; return; }
       const dexOf = id => dex[id] || dex[String(id)];
-      catchableItems = fights.map(f => {
-        const foeId = f.foeId || f.zoneId;
-        const d = dexOf(foeId);
-        return {
-          id: f.zoneId, foe: foeId,
-          normal: !d,
-          chroma: !!f.hasChroma && !(d && d.shiny),
-          name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
-        };
-      }).filter(it => it.normal || it.chroma);
+      // 1. raidlab 引擎算运行时状态（chromaStage===2 才是异色捕获阶段）
+      let states = [];
+      const pool = window.PCG_RAID_POOL;
+      if (pool) {
+        try {
+          const [lane] = await pool.pool(raw, true);
+          states = await lane.task('catchableList', {}, raw) || [];
+          pool.disposePool();
+        } catch { try { pool.disposePool(); } catch {} }
+      }
+      const stateByFoe = {};
+      for (const st of states) stateByFoe[st.foe] = st;
+      // 2. WASM 引擎提供神兽名称/地区/时段（蛛插件 legend_fights）
+      const engine = window.PCG_WASM_ENGINE;
+      const fights = engine ? await engine.call('list') : [];
+      if (fights.length) {
+        catchableItems = fights.map(f => {
+          const foeId = f.foeId || f.zoneId;
+          const st = stateByFoe[foeId];
+          const d = dexOf(foeId);
+          return {
+            id: f.zoneId, foe: foeId,
+            normal: st ? !!st.normal : !d,
+            chroma: st ? !!st.chroma : (!!d && !!f.hasChroma && !d.shiny),
+            chromaStage: st ? st.chromaStage : null,
+            name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
+          };
+        }).filter(it => it.normal || it.chroma);
+      } else {
+        catchableItems = states.map(st => ({
+          id: st.id, foe: st.foe, normal: !!st.normal, chroma: !!st.chroma, chromaStage: st.chromaStage,
+          name: (window.PC_DATA && window.PC_DATA[st.foe] && window.PC_DATA[st.foe].n) || ('#' + st.foe)
+        })).filter(it => it.normal || it.chroma);
+      }
       if (!catchableItems.length) { list.textContent = '所有神兽均已捕获'; return; }
       try { window.PCG_LEGEND_SWEEP_API && window.PCG_LEGEND_SWEEP_API.setSweepList(catchableItems); } catch {}
       list.innerHTML = catchableItems.map(it => {
