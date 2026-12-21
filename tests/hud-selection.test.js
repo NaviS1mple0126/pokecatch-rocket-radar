@@ -502,3 +502,56 @@ test('垫步提前交接重查较低概率同物种路线，不需手动重选�
   assert.deepEqual(h.actions, [1, 2]);
   assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
 });
+
+test('补图鉴候选全脱球时自动回退到已有图鉴的可捕获候选', () => {
+  const h = boot({ empty: true });
+  h.ctx.PCG_CAPTURE_OUTCOME.evaluate = (save, row) => ({ state: row.id === 10 ? 'catch' : 'flee', label: row.id === 10 ? '可捕获' : '会脱球', reason: 'test', weight: row.id === 10 ? 1 : 0 });
+  h.ready();
+  h.setSave({ ...h.snapshot(), dex: { 10: { shiny: true }, 11: { shiny: true }, 12: { shiny: true } } });
+  h.tick();
+  assert.deepEqual(h.selected(), ['10']);
+  assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.deepEqual(h.actions, []);
+});
+
+test('排序方式切换：补图鉴收益优先与高稀有度可捕获优先', () => {
+  const h = boot();
+  const rows = [
+    { id: 1, shinyPriority: 3, shinyGain: 3, captureChance: 0.106, entryK: 198, captureOutcome: { state: 'catch', weight: 1 } },
+    { id: 10, shinyPriority: 3, shinyGain: 3, captureChance: 0.6, entryK: 198, captureOutcome: { state: 'catch', weight: 1 } },
+    { id: 25, shinyPriority: 2, shinyGain: 2, captureChance: 0.447, entryK: 198, captureOutcome: { state: 'catch', weight: 1 } }
+  ];
+  const ids = arr => Array.from(arr, r => r.id);
+  assert.deepEqual(ids(h.ctx.PCG_HUD_UI.sortCandidates(rows, 'dex')), [10, 1, 25]);
+  assert.deepEqual(ids(h.ctx.PCG_HUD_UI.sortCandidates(rows, 'rarity')), [1, 25, 10]);
+});
+
+test('高稀有度可捕获优先时首次自动选中稀有候选', () => {
+  const h = boot({ empty: true });
+  h.elements.get('pc-road-sort').onchange({ target: { value: 'rarity' } });
+  h.ready();
+  h.setSave({ ...h.snapshot(), wildN: 101 });
+  h.tick();
+  assert.deepEqual(h.selected(), ['1']);
+  assert.equal(h.elements.get('pc-list').rows[0].dataset.id, '1');
+});
+
+test('追踪目标因天气或时段离开候选且无补图鉴安全替代时，自动改追已有图鉴可捕获候选', () => {
+  const h = boot();
+  assert.deepEqual(h.selected(), ['10']);
+  // 先推进到临近入口，解除初始远期暂存，模拟“接近闪”的在线追踪状态
+  h.setSave({ ...h.snapshot(), wildN: 196 });
+  h.tick();
+  const baseCreate = h.ctx.PCG_ENCOUNTERS.create;
+  h.ctx.PCG_ENCOUNTERS.create = snapshot => {
+    const engine = baseCreate(snapshot);
+    return { ...engine, cacheKey: () => 'gone-' + (snapshot.wildN || 0), predict: () => ({ candidates: [1, 25].map(id => ({ id, probability: 1 })) }) };
+  };
+  h.ctx.PCG_ROUTING.build = () => [1, 25].map(id => ({ id, name: h.ctx.PC_DATA[id].n, rate: h.ctx.PC_DATA[id].r, probability: 1, chId: 0, j: 2, entryK: 198,
+    routes: [197, 198].map(entryK => ({ id, probability: 1, chId: 0, j: 200 - entryK, entryK })) }));
+  h.setSave({ ...h.snapshot(), wildN: 196, dex: { 1: { shiny: true }, 2: { shiny: true }, 3: { shiny: true }, 25: { shiny: true }, 26: { shiny: true } } });
+  h.tick();
+  assert.deepEqual(h.selected(), ['25']);
+  assert.match(h.elements.get('pc-track').innerHTML, /皮卡丘/);
+  assert.match(h.elements.get('pc-track').innerHTML, /自动改追/);
+});

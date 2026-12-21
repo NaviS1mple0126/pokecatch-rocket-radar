@@ -5,6 +5,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
   const rarityLabels = { common: '普通', uncommon: '少见', rare: '稀有', legendary: '传说／幻兽', unknown: '未分类' };
+  const rarityRank = { legendary: 4, rare: 3, uncommon: 2, common: 1 };
   function rarity(id) {
     const tiers = root.PC_ENCOUNTER_DATA?.tiers || {};
     const key = tiers[id] || tiers[root.PCG_ENCOUNTERS?.baseOf(id)];
@@ -14,6 +15,22 @@
     const query = String(name).normalize('NFKC').trim().toLocaleLowerCase();
     return rows.filter(row => (tier === 'all' || rarity(row.id) === tier) &&
       (!query || String(row.name || '').normalize('NFKC').toLocaleLowerCase().includes(query)));
+  }
+  function sortCandidates(rows, mode = 'dex') {
+    const byDex = (a, b) =>
+      b.shinyPriority - a.shinyPriority ||
+      b.shinyGain - a.shinyGain ||
+      b.captureChance - a.captureChance ||
+      a.entryK - b.entryK ||
+      a.id - b.id;
+    const rank = row => rarityRank[rarity(row.id)] || 0;
+    const byRarity = (a, b) =>
+      rank(b) - rank(a) ||
+      (b.captureOutcome?.weight || 0) - (a.captureOutcome?.weight || 0) ||
+      a.captureChance - b.captureChance ||
+      a.entryK - b.entryK ||
+      a.id - b.id;
+    return [...rows].sort(mode === 'rarity' ? byRarity : byDex);
   }
   const emblem = suffix => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false">
     <defs>
@@ -139,8 +156,9 @@
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
           <section class="pc-candidates" aria-label="下次闪光候选">
-            <div class="pc-list-title"><div><strong>候选精灵</strong><span>按补图鉴收益排序</span></div><span class="pc-count" id="pc-count">—</span></div>
+            <div class="pc-list-title"><div><strong>候选精灵</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
+              <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴收益优先</option><option value="rarity">高稀有度可捕获优先</option></select>
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">普通</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
               <input id="pc-road-search" type="search" maxlength="80" placeholder="搜索精灵名称" aria-label="按精灵名称筛选" autocomplete="off">
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
@@ -201,5 +219,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div><p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking, rarity, filterCandidates };
+  root.PCG_HUD_UI = { defaults, emblem, markup, status, candidate, tracking, rarity, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

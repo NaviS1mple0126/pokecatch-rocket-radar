@@ -26,6 +26,7 @@
   let autoTrack = UI.defaults.autoTrack;
   let filterDex = UI.defaults.filterDex;
   let candidateName = '', candidateTier = 'all';
+  let candidateSort = 'dex';
 
   // 追踪状态
   let track = null;          // { id, name, chId, j, entryK, K }
@@ -182,6 +183,7 @@
   };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-filter-clear').onclick = () => {
     candidateName = ''; candidateTier = 'all';
     $('pc-road-search').value = ''; $('pc-road-rarity').value = 'all';
@@ -278,17 +280,17 @@
       };
       avail = avail.map(enrich);
       avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
+      avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
       const recoveryRows = avail;
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
-      avail.sort((a, b) =>
-        b.shinyPriority - a.shinyPriority ||
-        b.shinyGain - a.shinyGain ||
-        b.captureChance - a.captureChance ||
-        a.entryK - b.entryK ||
-        a.id - b.id
-      );
       const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier });
+      const pickCapturable = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base + 2, true)) ||
+        rows.find(s => s.captureOutcome.state === 'catch');
+      const autoPick = () => pickCapturable(avail) || (filterDex ? pickCapturable(recoveryRows) : null);
+      const pickSafe = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base, true));
+      const autoPickSafe = () => pickSafe(avail) || (filterDex ? pickSafe(recoveryRows) : null);
       $('pc-count').innerText = `${filtered.length} / ${avail.length} 种`;
+      $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '按高稀有度可捕获优先' : '按补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
@@ -302,8 +304,7 @@
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
-        const first = avail.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base + 2, true)) ||
-          avail.find(s => s.captureOutcome.state === 'catch');
+        const first = autoPick();
         if (first) chooseTarget(first, K, contextKey, next.tier, save, base);
       }
       if (track?.deferred && track.K === K && track.scope === window.PCG_BERRIES.scope(save) &&
@@ -326,9 +327,19 @@
             : recovered.previousName + '暂无可执行路线，已按补图鉴收益自动改追' + track.name;
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         } else if (track && !track.failure && !track.restarted && checked.recoverable) {
-          runner?.cancel();
-          if (track.safe) track.deferred = true;
-          track.recoveryNote = '复核后暂无同目标或可补图鉴的安全路线，保留目标并等待重新计算';
+          const gone = ['所选路线节点已变化，请重新选择目标',
+            '天气、时段或遭遇条件已变化，原目标暂不可遇见',
+            '遭遇条件已变化，剩余入图点暂不可用，等待重算'].includes(checked.reason);
+          const fallback = gone ? autoPickSafe() : null;
+          if (fallback && fallback.id !== track.id) {
+            const previousName = track.name;
+            chooseTarget(fallback, K, contextKey, next.tier, save, base);
+            track.recoveryNote = previousName + '已无可用路线，已按当前排序自动改追' + track.name;
+          } else {
+            runner?.cancel();
+            if (track.safe) track.deferred = true;
+            track.recoveryNote = '复核后暂无同目标或可补图鉴的安全路线，保留目标并等待重新计算';
+          }
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }

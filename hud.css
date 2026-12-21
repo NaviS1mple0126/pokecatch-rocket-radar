@@ -93,6 +93,7 @@
 #pc-hud .pc-candidate-filters { display: flex; flex: 0 0 auto; gap: 6px; margin-bottom: 7px; min-width: 0; }
 #pc-hud .pc-candidate-filters :is(input, select, button) { min-width: 0; height: 34px; padding: 4px 7px; border: 1px solid #75646e; border-radius: 7px; background: #211c22; color: #f2edef; font: inherit; font-size: 13px; }
 #pc-hud .pc-candidate-filters select { flex: 0 1 122px; }
+  #pc-hud #pc-road-sort { flex: 0 1 160px; }
 #pc-hud .pc-candidate-filters input { width: 0; flex: 1 1 80px; }
 #pc-hud .pc-candidate-filters input::placeholder { color: #cfc6ca; opacity: 1; }
 #pc-hud .pc-candidate-filters button { flex-shrink: 0; }
