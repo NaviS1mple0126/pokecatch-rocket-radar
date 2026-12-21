@@ -20,6 +20,8 @@
   let acting = false;
   let hold = false;
   let failedAt = 0;
+  let view = null;
+  let countdownTimer = null;
 
   const readSave = () => { try { return JSON.parse(root.localStorage.getItem(SAVE_KEY)); } catch { return null; } };
   const dayRaw = () => { try { return root.localStorage.getItem(DAY_KEY) || ''; } catch { return ''; } };
@@ -31,18 +33,50 @@
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
 
-  let overlay = null;
-  function show(text) {
-    try {
-      if (!overlay || !overlay.isConnected) {
-        overlay = root.document.createElement('div');
-        overlay.style.cssText = 'position:fixed;z-index:2147483647;top:12px;right:12px;max-width:min(360px,calc(100vw - 24px));background:#101727;border:1px solid #394660;border-radius:12px;box-shadow:0 12px 44px #05091666;color:#eff3ff;font:13px/1.7 system-ui,"Microsoft YaHei",sans-serif;padding:10px 14px;white-space:pre-line';
-        root.document.documentElement.appendChild(overlay);
-      }
-      overlay.textContent = text;
-    } catch {}
+  function fmtClock(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
-  function clearOverlay() { try { overlay?.remove(); overlay = null; } catch {} }
+
+  function ensureView() {
+    if (view && view.host.isConnected) return view;
+    const host = root.document.createElement('div');
+    host.id = 'pc-offline-auto-overlay';
+    host.style.cssText = 'position:fixed;z-index:2147483647;top:12px;right:12px;max-width:min(360px,calc(100vw - 24px))';
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' +
+      ':host{all:initial}' +
+      'article{width:100%;box-sizing:border-box;background:#101727;border:1px solid #394660;border-radius:14px;box-shadow:0 12px 44px #05091666;color:#eff3ff;font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
+      'header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
+      'strong{color:#86e8db;font-size:14px}' +
+      'header span{color:#b9c8df;font-size:12px}' +
+      '.info{color:#ffda91;margin:0;font-size:12.5px}' +
+      '.status{color:#b9c8df;margin:0;font-size:12px;white-space:pre-line}' +
+      'time{display:block;font:bold 30px/1.2 system-ui;font-variant-numeric:tabular-nums;color:#fff}' +
+      'progress{display:block;width:100%;height:5px;accent-color:#86e8db}' +
+      '[hidden]{display:none!important}' +
+      '</style>' +
+      '<article><header><strong>离线神兽全自动</strong><span id="sub"></span></header>' +
+      '<p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
+      '<p class="status" id="status">等待中…</p></article>';
+    root.document.documentElement.appendChild(host);
+    const q = sel => shadow.querySelector(sel);
+    view = {
+      host,
+      setSub: t => { q('#sub').textContent = t; },
+      setInfo: t => { const e = q('#info'); e.hidden = !t; e.textContent = t || ''; },
+      setStatus: t => { q('#status').textContent = t; },
+      countdown: (left, total, text) => {
+        q('#time').hidden = false; q('#bar').hidden = false;
+        q('#time').textContent = fmtClock(left);
+        q('#bar').max = Math.max(1, total);
+        q('#bar').value = Math.max(0, total - left);
+        q('#status').textContent = text;
+      },
+      close: () => { try { host.remove(); } catch {} view = null; }
+    };
+    return view;
+  }
 
   async function loadCfg() {
     try {
@@ -64,10 +98,10 @@
   }
 
   function continueButton() {
-    const text = /^(继续|繼續|Continuer|Continue|继续游戏|继续冒险)$/i;
+    const text = /继续|繼續|Continuer|Continue/i;
     const pools = [
-      [...root.document.querySelectorAll('.title-fx .ti-menu .ti-go')],
-      [...root.document.querySelectorAll('.title-fx button')],
+      [...root.document.querySelectorAll('button.ti-go')],
+      [...root.document.querySelectorAll('.ti-go')],
       [...root.document.querySelectorAll('button')]
     ];
     for (const list of pools) {
@@ -96,8 +130,7 @@
       const cleanup = () => { root.clearTimeout(timer); root.removeEventListener('message', receive); frame.remove(); host.remove(); };
       root.addEventListener('message', receive);
       frame.addEventListener('load', () => {
-        frame.contentWindow.postMessage({ type: 'pcg-sim-start', token, bundle, save,
-          anchor, duration, dayRaw: raw, fast: true }, '*');
+        frame.contentWindow.postMessage({ type: 'pcg-sim-start', token, bundle, save, anchor, duration, dayRaw: raw, fast: true }, '*');
       });
       host.appendChild(frame);
     });
@@ -114,8 +147,7 @@
   }
 
   function targetEvent(sample, target) {
-    return (sample.events || []).find(e => e.legend && e.id === target.id &&
-      (target.shiny !== true || e.shiny === true)) || null;
+    return (sample.events || []).find(e => e.legend && e.id === target.id && (target.shiny !== true || e.shiny === true)) || null;
   }
 
   async function leave(save, target, keepRoll) {
@@ -124,23 +156,24 @@
     setHold(true);
     try {
       const roll = keepRoll && job ? job.roll : 0;
-      job = { owner: ownerOf(save), target, id: target.id, at: Date.now(), tick: Number(save?.lastTick),
-        roll, limit: cfg.limit, cutMs: cfg.cutMs, phase: 'away' };
+      job = { owner: ownerOf(save), target, id: target.id, at: Date.now(), tick: Number(save?.lastTick), roll, limit: cfg.limit, cutMs: cfg.cutMs, phase: 'away' };
       await saveJob();
-      show('已自动离开游戏，准备离线模拟…');
+      ensureView().setStatus('已自动离开游戏，准备离线模拟…');
       root.location.reload();
-    } finally {
-      acting = false;
-    }
+    } finally { acting = false; }
   }
+
+  function stopCountdown() { if (countdownTimer) { root.clearInterval(countdownTimer); countdownTimer = null; } }
 
   async function away(save, btn) {
     if (acting) return;
     if (!job || !save || ownerOf(save) !== job.owner) return;
     acting = true;
     setHold(true);
+    const v = ensureView();
+    v.setSub(job.roll > 0 ? ('重抽 ' + job.roll + '/' + job.limit) : '');
     try {
-      show('正在用离线副本模拟，请保留此标签页…');
+      v.setStatus('正在用离线副本模拟，请保留此标签页…');
       const { sample, anchor } = await simulate(save);
       const ev = targetEvent(sample, job.target);
       if (!ev) throw new Error('模拟未记录到目标捕获，请手动继续游戏');
@@ -148,34 +181,38 @@
       if (tooSlow) {
         job.roll += 1; job.phase = 'retry';
         await saveJob();
-        show('预测超过 ' + Math.round(job.cutMs / 60000) + ' 分钟，自动重抽（' + job.roll + '/' + job.limit + '）…');
+        v.setInfo('预测约 ' + Math.round(ev.to / 60000) + ' 分钟，超过阈值，自动重抽');
+        v.setStatus('即将重抽（' + job.roll + '/' + job.limit + '）…');
         btn.click();
         return;
       }
       const due = anchor + ev.to + MARGIN;
       job.phase = 'return';
       await saveJob();
-      show('预计捕获约 ' + Math.round(ev.to / 60000) + ' 分钟后，到点自动继续…');
-      const wait = Math.max(1000, due - Date.now());
-      root.setTimeout(async () => {
+      v.setInfo('预计捕获约 ' + Math.round(ev.to / 60000) + ' 分钟后');
+      const total = Math.max(1000, due - Date.now());
+      stopCountdown();
+      const click = async () => {
+        stopCountdown();
         try {
           const fresh = readSave();
           const go = continueButton();
-          if (go && fresh && ownerOf(fresh) === job?.owner) { go.click(); }
+          if (go && fresh && ownerOf(fresh) === job?.owner) go.click();
         } finally {
-          await clearJob();
-          setHold(false);
-          clearOverlay();
+          await clearJob(); setHold(false); v.close();
         }
-      }, wait);
+      };
+      countdownTimer = root.setInterval(() => {
+        const left = due - Date.now();
+        if (left <= 0) { click(); return; }
+        v.countdown(left, total, '到点自动点击「继续」结算');
+      }, 500);
     } catch (e) {
-      show('全自动停止：' + (e && e.message ? e.message : e));
+      v.setStatus('全自动停止：' + (e && e.message ? e.message : e));
       failedAt = Date.now() + FAIL_COOLDOWN;
       await clearJob();
       setHold(false);
-    } finally {
-      acting = false;
-    }
+    } finally { acting = false; }
   }
 
   async function tick() {
@@ -187,16 +224,15 @@
     const btn = continueButton();
     const target = capturableTarget(save);
 
-    // 标题页（有「继续」按钮）：只处理任务，绝不重新离开
     if (btn) {
       if (job && job.phase !== 'return') await away(save, btn);
-      else if (job) show('到点自动继续中…');
+      else if (job) ensureView().setStatus('到点自动继续中…');
       return;
     }
 
-    // 游戏页：失败冷却内不再触发离开，避免刷新循环
-    if (Date.now() < failedAt) { show('全自动已停止，请手动处理或刷新后重试'); return; }
+    if (Date.now() < failedAt) { ensureView().setStatus('全自动已停止，请手动处理或刷新后重试'); return; }
 
+    if (job && !btn) ensureView().setStatus('正在等待游戏加载与「继续」按钮…');
     if (job && job.phase === 'retry' && target) { await leave(save, target, true); return; }
     if (!job && target) { await leave(save, target, false); return; }
     if (hold && !job) setHold(false);
