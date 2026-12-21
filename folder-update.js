@@ -12,7 +12,7 @@
   }
   function allowed(name) {
     return typeof name === 'string' && name.length < 180 &&
-      /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|updater\/(?:core|update)\.cjs)$/.test(name) &&
+      /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|elite-engine\/[\w./-]+\.(?:js|json|wasm)|updater\/(?:core|update)\.cjs)$/.test(name) &&
       !/(?:^|\/)(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
   }
   function identity(manifest, version) {
@@ -43,7 +43,7 @@
     for (const file of ['update-background.js', 'installer.html', 'installer.js', 'installer.css', 'folder-update.js',
       'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js', 'offline-target.js', 'offline.css',
       ...manifest.content_scripts.flatMap(s => [...s.js, ...s.css || []]), ...Object.values(manifest.icons),
-      ...manifest.sandbox.pages, ...manifest.web_accessible_resources.flatMap(r => r.resources)]) {
+      ...manifest.sandbox.pages, ...manifest.web_accessible_resources.flatMap(r => r.resources).filter(r => !String(r).includes('*'))]) {
       if (!data.has(file)) throw new Error('缺少运行文件 ' + file);
     }
     return data;

@@ -9,7 +9,7 @@ function localFile(root, name) {
   if (typeof name !== 'string' || !name || name.includes('\\') || name.includes(':') || name.startsWith('/') || name.length > 200) throw new Error('压缩路径不合法');
   const segments = name.split('/');
   if (segments.some(s => !s || s === '.' || s === '..' || /[. ]$|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s))) throw new Error('压缩路径不合法');
-  if (!/^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|(?:icons|sandbox|updater)\/[a-zA-Z0-9_./-]+)$/.test(name)) throw new Error('不允许更新该文件：' + name);
+  if (!/^(?:[a-zA-Z0-9_-]+\.(?:js|css|html|json|wasm)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|(?:icons|sandbox|updater|elite-engine)\/[a-zA-Z0-9_./-]+)$/.test(name)) throw new Error('不允许更新该文件：' + name);
   const absolute = path.resolve(root, name), prefix = path.resolve(root) + path.sep;
   if (!absolute.startsWith(prefix)) throw new Error('文件超出更新目录');
   let current = path.resolve(root);
@@ -34,7 +34,7 @@ function validate(stage, version) {
   }
   const required = ['manifest.json', manifest.background?.service_worker, 'update-policy.js', 'update.cmd', 'updater/update.cjs', 'updater/core.cjs',
     ...Object.values(manifest.icons || {}), ...(manifest.content_scripts || []).flatMap(s => [...s.js, ...(s.css || [])]),
-    ...(manifest.sandbox?.pages || []), ...(manifest.web_accessible_resources || []).flatMap(r => r.resources)].filter(Boolean);
+    ...(manifest.sandbox?.pages || []), ...(manifest.web_accessible_resources || []).flatMap(r => r.resources).filter(r => !String(r).includes('*'))].filter(Boolean);
   for (const file of required) if (!names.has(file.toLowerCase())) throw new Error('发布包缺少运行资源：' + file);
   return [...index.files.map(f => f.path), 'runtime-files.json'];
 }

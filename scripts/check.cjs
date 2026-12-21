@@ -10,11 +10,11 @@ const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWit
 production.push('offline-window.js', 'offline-window-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/hud-layout-smoke.cjs');
-const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'elite-engine/js/custom_box.js', 'elite-engine/js/custom_engine.js', 'elite-engine/js/modes.js', 'elite-engine/js/time_env.js', 'elite-engine/js/utils.js', 'elite-engine/js/worker.js', 'elite-engine/js/worker_pool.js', 'elite-engine/wasm/pokecatch_engine.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  assert.ok(text.split('\n').length <= 1000, file + ' 超过 1000 行');
+  if (!file.startsWith('elite-engine/')) assert.ok(text.split('\n').length <= 1000, file + ' 超过 1000 行');
   const syntax = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8', windowsHide: true });
   assert.equal(syntax.status, 0, file + '\n' + syntax.stderr);
   if (production.includes(file)) {

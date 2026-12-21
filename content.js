@@ -220,21 +220,33 @@
   let catchableItems = [];
   const refreshCatchable = async () => {
     const list = $('pc-offline-catchable-list');
-    list.textContent = '正在读取可抓神兽…';
+    list.textContent = '正在加载蛛引擎并读取神兽列表…';
     try {
       const raw = localStorage.getItem('gachamon-save-v1');
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
-      const pool = window.PCG_RAID_POOL;
-      if (!pool) { list.textContent = '自动版引擎未加载'; return; }
-      const [lane] = await pool.pool(raw, true);
-      catchableItems = await lane.task('catchableList', {}, raw) || [];
-      pool.disposePool();
-      if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽或异色'; return; }
+      const save = JSON.parse(raw);
+      const dex = save.dex || {};
+      const engine = window.PCG_WASM_ENGINE;
+      if (!engine) { list.textContent = 'WASM 引擎未加载'; return; }
+      const fights = await engine.call('list');
+      if (!fights || !fights.length) { list.textContent = '引擎没有返回神兽列表'; return; }
+      const dexOf = id => dex[id] || dex[String(id)];
+      catchableItems = fights.map(f => {
+        const foeId = f.foeId || f.zoneId;
+        const d = dexOf(foeId);
+        return {
+          id: f.zoneId, foe: foeId,
+          normal: !d,
+          chroma: !!f.hasChroma && !(d && d.shiny),
+          name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
+        };
+      }).filter(it => it.normal || it.chroma);
+      if (!catchableItems.length) { list.textContent = '所有神兽均已捕获'; return; }
       try { window.PCG_LEGEND_SWEEP_API && window.PCG_LEGEND_SWEEP_API.setSweepList(catchableItems); } catch {}
       list.innerHTML = catchableItems.map(it => {
-        const name = (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
-        const label = it.chroma ? '异色' + name : name;
-        return '<span class="pc-catch-item' + (it.chroma ? ' chroma' : '') + '" title="' + (it.chroma ? '可抓异色' : '图鉴未收录') + '">' + label + '</span>';
+        const nm = it.name || (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
+        const label = (it.chroma ? '异色' : '') + nm;
+        return '<span class="pc-catch-item' + (it.chroma ? ' chroma' : '') + '" title="' + nm + (it.region ? ' · ' + it.region : '') + '">' + label + '</span>';
       }).join('');
     } catch (e) {
       list.textContent = '读取失败：' + (e && e.message ? e.message : e);

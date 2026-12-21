@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明",
-  "version": "3.2.3",
+  "version": "3.3.0",
   "description": "路闪连续追踪、NPC 交换方案与独立离线神兽预测；进章使用游戏原生入口或原按钮，树果使用原按钮，不直接回写游戏数据。",
   "permissions": [
     "storage",
@@ -47,7 +47,8 @@
         "sandbox/raidlab-roster.js",
         "sandbox/raidlab-snapshot.js",
         "sandbox/raidlab-battle.js",
-        "sandbox/raidlab-engine.js"
+        "sandbox/raidlab-engine.js",
+        "elite-engine/*"
       ],
       "matches": [
         "https://pokecatch-online.app/*",
@@ -161,7 +162,9 @@
         "offline-estimates.js",
         "raid-pool.js",
         "offline-auto-v2.js",
-        "legend-sweep.js"
+        "legend-sweep.js",
+        "legend-team.js",
+        "elite-loader.js"
       ],
       "run_at": "document_idle"
     }

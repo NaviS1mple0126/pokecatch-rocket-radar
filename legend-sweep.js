@@ -39,6 +39,11 @@
 
   // 读取存档（只读）
   const readSave = () => { try { return JSON.parse(root.localStorage.getItem('gachamon-save-v1')); } catch { return null; } };
+  // 从存档提取 WASM 引擎需要的宝可梦列表
+  const buildMons = save => (save?.mons || []).map(m => ({
+    uid: m.uid, id: Number(m.id), level: Number(m.level) || 1, rank: Number(m.rank) || 0,
+    shiny: !!m.shiny, taste: m.taste || null
+  })).filter(m => Number.isFinite(m.id) && m.id > 0);
 
   // 进入指定神兽区域（普通神兽捕获战）
   async function enterZone(zoneId) {
@@ -88,33 +93,77 @@
       for (let i = 0; i < sweepList.length; i++) {
         const item = sweepList[i];
         sweepIndex = i;
-        const label = (item.chroma ? '异色' : '') + (root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
-        // 普通神兽捕获战直接进图（队伍保持自身等级，离线预测），不做配队胜率模拟；
-        // 异色团战才需要配队胜率（好女孩引擎只支持 tier 6 异色模拟）。
-        if (item.chroma && winRate > 0) {
-          onProgress?.({ index: i, total: sweepList.length, label, status: '异色模拟胜率中' });
-          const raw0 = root.localStorage.getItem('gachamon-save-v1');
-          if (!raw0) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档' }); skipped++; continue; }
+        const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
+        // 用蛛插件 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）
+        if (winRate > 0 && root.PCG_WASM_ENGINE) {
+          onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
+          const save0 = readSave();
+          if (!save0 || !(save0.mons || []).length) {
+            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档或队伍' });
+            skipped++; continue;
+          }
           let wr = 0;
+          let wasmTeam = null;
+          let mons = [];
           try {
-            const [lane] = await root.PCG_RAID_POOL.pool(raw0, true);
-            const sim = await lane.task('sweepSim', { zone: item.id, tier: 6, runs: 20 }, raw0);
-            root.PCG_RAID_POOL.disposePool();
-            wr = Math.round((sim.winRate || 0) * 100);
+            mons = buildMons(save0);
+            const boss = item.id + ':' + item.foe;
+            const res = await root.PCG_WASM_ENGINE.call('run', {
+              mode: 'legend_capture', boss, mons, runs: 100, bonus: {}
+            }, msg => onProgress?.({ index: i, total: sweepList.length, label, status: msg }));
+            wr = Math.round((res.winRate || 0) * 100);
+            wasmTeam = res.team || null;
           } catch (e) {
-            root.PCG_RAID_POOL && root.PCG_RAID_POOL.disposePool();
-            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：异色模拟失败 ' + (e && e.message || e) });
-            skipped++;
-            continue;
+            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
+            skipped++; continue;
           }
           if (wr < winRate) {
-            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：异色胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
-            skipped++;
-            continue;
+            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
+            skipped++; continue;
           }
-          onProgress?.({ index: i, total: sweepList.length, label, status: '异色胜率 ' + wr + '%，进图中' });
+          // 配队 + 进图：把 WASM 推荐队伍映射到存档真实 uid，写进游戏编队窗
+          onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，配队进图中' });
+          if (wasmTeam && wasmTeam.length && root.PCG_LEGEND_TEAM_API) {
+            const teamNames = wasmTeam.map(t => {
+              const src = t.boxIndex != null && Number.isInteger(t.boxIndex) ? mons[t.boxIndex] : null;
+              return { uid: src?.uid, name: t.name || (root.PC_DATA?.[t.id]?.n || ('#' + t.id)), id: t.id };
+            }).filter(t => t.uid);
+            const wantUids = teamNames.map(t => t.uid);
+            if (wantUids.length) {
+              const rr = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, teamNames, wantUids);
+              if (!rr.ok) {
+                onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason });
+                skipped++; continue;
+              }
+              // 配队进图成功
+            } else {
+              const rr = await enterZone(item.id);
+              if (!rr.ok) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason }); skipped++; continue; }
+            }
+          } else {
+            const rr = await enterZone(item.id);
+            if (!rr.ok) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason }); skipped++; continue; }
+          }
+          // 已进图（配队版已进图，直接进入等待离线抓取阶段）
+          onProgress?.({ index: i, total: sweepList.length, label, status: '已进图，等待离线抓取' });
+          const start = Date.now();
+          const beforeDex = JSON.stringify(readSave()?.dex || {});
+          while (Date.now() - start < 10 * 60000) {
+            await sleep(3000);
+            const s = readSave();
+            const nowDex = JSON.stringify(s?.dex || {});
+            if (nowDex !== beforeDex) {
+              onProgress?.({ index: i, total: sweepList.length, label, status: '已捕获' });
+              done++;
+              break;
+            }
+            if (s && !(s.adv && s.adv.zone)) {
+              onProgress?.({ index: i, total: sweepList.length, label, status: '已离开区域' });
+              break;
+            }
+          }
+          continue;
         } else {
-          // 普通神兽：直接进图
           onProgress?.({ index: i, total: sweepList.length, label, status: '进图中' });
         }
         const r = await enterZone(item.id);
