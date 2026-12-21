@@ -6,7 +6,7 @@
     let previousBase = null, previousAt = 0, interval = 1000, navigationMs = 3500;
     let refreshPending = false;
     const clock = options.clock || Date.now;
-    const read = () => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true);
+    const read = () => root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE.read(true);
     const baseOf = save => root.PCG_ROAD_SHINY.wildBase(save).base;
     const blocked = () => !!root.document?.hidden || !!root.PCG_MAP_ACTIONS.isBlocked?.();
     function refreshSoon() {
@@ -93,11 +93,15 @@
         return;
       }
       const save = read();
-      if (!save) { cancel('等待最新存档'); return; }
+      if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
       const base = baseOf(save);
       if (track.deferred) {
         if (!sameSource(track, save, base)) {
-          track.failure = '来源章节变化或进度回退，请重新选择目标';
+          const origin = track.origin;
+          track.failure = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或地区背包已切换，请重新选择目标'
+            : base < track.lastBase ? `进度回退（K ${track.lastBase}→${base}），请重新选择目标`
+              : origin && save.adv?.chapter !== origin.chapter ? `已切换来源章节（${origin.chapter + 1}→${save.adv.chapter + 1}），请重新选择目标`
+                : `进度回退或节点重置（节点 ${origin?.node}→${save.adv?.node}，轮次 ${origin?.runs}→${save.adv?.runs}），请重新选择目标`;
         } else {
           track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
           track.lastBase = base;

@@ -127,6 +127,24 @@ test('临近目标提前退出，已进图与失败目标不垫步，首格战�
   first.track().restarted = true; assert.equal(first.runner.pulse(), false);
 });
 
+test('指定地图末草已刷完但进入交接范围时不再重开，迟到准备不能抢精准进图', async () => {
+  for (const delayed of [false, true]) {
+    const h = paddingHarness({ mode: 'custom', chapter: 1, cutoff: 'grass' });
+    h.set({ adv: { ...h.get().adv, chapter: 1, node: 2 } });
+    if (delayed) { h.delayed(); h.runner.pulse(); assert.equal(h.lock(), true); }
+    h.set({ wildN: 280 });
+    assert.equal(h.runner.pulse(), false);
+    if (delayed) h.pending[0].resolve({ chId: 1, native: true });
+    await tick();
+    assert.deepEqual(h.actions, []);
+    assert.equal(h.lock(), false);
+    assert.equal(h.track().failure, undefined);
+    if (delayed) assert.equal(h.track().paddingHandedOff, true);
+    for (let i = 0; i < 20; i++) h.runner.pulse();
+    assert.deepEqual(h.actions, []);
+  }
+});
+
 test('垫步停止、改选、来源变化、账号变化或回退取消旧准备，不接受迟到回调', async () => {
   for (const mode of ['stop', 'replace', 'chapter', 'account', 'rollback', 'approach']) {
     const h = paddingHarness(); h.delayed(); h.runner.pulse(); assert.equal(h.lock(), true);

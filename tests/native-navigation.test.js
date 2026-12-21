@@ -74,6 +74,80 @@ test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量�
   assert.equal(h.persisted.wildN, 100);
 });
 
+test('交接后快照暂缺不能降级旧存档误报回退；通道恢复后继续检查真实来源', () => {
+  const h = harness(), ctx = h.isolated, dispatch = h.document.dispatchEvent.bind(h.document);
+  let drop = false;
+  const dropped = new Set();
+  h.document.dispatchEvent = event => {
+    if (event.type.includes('request')) {
+      const request = JSON.parse(event.detail);
+      if (drop && request.command === 'snapshot') dropped.add(request.id);
+    }
+    if (event.type.includes('reply') && dropped.has(JSON.parse(event.detail).id)) return true;
+    return dispatch(event);
+  };
+  h.set({ ...h.get(), wildN: 280, adv: { ...h.get().adv, node: 1 } });
+  const state = h.bridge.read(true), track = { K: 300, safe: true, deferred: true, paddingHandedOff: true,
+    scope: ctx.PCG_BERRIES.scope(state), lastBase: 280, origin: ctx.PCG_TRACKING_CONTROLLER.anchor(state) };
+  const runner = ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => true,
+    busy: () => false, lock() {} });
+  drop = true;
+  h.set({ ...h.get(), wildN: 281, adv: { ...h.get().adv, node: 2 } });
+  runner.pulse();
+  assert.equal(track.failure, undefined, '不能把旧落盘K当成真实回退而永久暂停');
+  assert.equal(h.bridge.read(), null, '实时探针已推进，旧存档不能作为来源证据');
+  assert.equal(track.lastBase, 280);
+  const waiting = h.bridge.commit(0, () => true, () => ({}));
+  assert.equal(waiting.clicked, false);
+  assert.equal(waiting.unavailable, undefined, '已经使用实时来源时不降级旧保存按钮通道');
+  drop = false;
+  runner.pulse();
+  assert.equal(track.lastBase, 281);
+  assert.equal(track.origin.node, 2);
+  h.set({ ...h.get(), wildN: 279 });
+  runner.pulse();
+  assert.match(track.failure, /回退/);
+  assert.equal(h.calls.length, 0);
+});
+
+test('垫步已接通实时来源后短暂断流保持目标；来源恢复则继续，真实节点重置仍停', async () => {
+  const h = harness(), ctx = h.isolated, dispatch = h.document.dispatchEvent.bind(h.document);
+  h.set({ ...h.get(), adv: { ...h.get().adv, node: 0, nodes: [{ type: 'wild' }, { type: 'gym' }] } });
+  const state = h.bridge.read(true), target = { K: 300, j: 6, entryK: 294, entries: [294, 295], safe: true,
+    scope: ctx.PCG_BERRIES.scope(state), lastBase: state.wildN };
+  const pad = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => true,
+    settings: () => ({ mode: 'income' }), busy: () => false, lock() {} });
+  pad.pulse();
+  h.document.dispatchEvent = event => event.type.includes('request') &&
+    JSON.parse(event.detail).command === 'probe' ? true : dispatch(event);
+  h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, node: 1 } });
+  pad.pulse(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(target.failure, undefined);
+  assert.equal(target.lastBase, 100);
+  assert.equal(h.calls.length, 0);
+  h.document.dispatchEvent = dispatch;
+  pad.pulse();
+  assert.equal(target.lastBase, 101);
+  assert.equal(target.origin.node, 1);
+  h.set({ ...h.get(), adv: { ...h.get().adv, node: 0 } });
+  pad.pulse();
+  assert.match(target.failure, /节点重置/);
+  assert.equal(h.calls.length, 0);
+});
+
+test('已接通的实时探针暂缺或失去活动权时等待，不回用旧存档或缓存', () => {
+  for (const broken of ['probe', 'lost']) {
+    const h = harness(), dispatch = h.document.dispatchEvent.bind(h.document);
+    const before = h.bridge.read(true);
+    if (broken === 'lost') h.lost(true);
+    else h.document.dispatchEvent = event => event.type.includes('request') &&
+      JSON.parse(event.detail).command === 'probe' ? true : dispatch(event);
+    assert.equal(h.bridge.read(), null, broken);
+    h.document.dispatchEvent = dispatch; h.lost(false);
+    assert.equal(h.bridge.read().wildN, before.wildN);
+  }
+});
+
 test('垫步路线投影只包含节点类型和特殊标记，不暴露真实节点引用或附带字段', () => {
   const h = harness();
   const node = { type: 'wild', phenom: 'rustle', enemies: [{ uid: 'private-enemy' }], token: 'node-private' };

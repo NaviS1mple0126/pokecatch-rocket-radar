@@ -4,7 +4,7 @@
   const ordinary = root.PCG_PADDING_STRATEGY.ordinary;
   function create(options) {
     const clock = options.clock || Date.now;
-    const read = options.read || (() => root.PCG_NATIVE_NAVIGATION?.read() || root.PCG_SAVE.read(true));
+    const read = options.read || (() => root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE.read(true));
     let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;

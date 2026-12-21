@@ -72,6 +72,56 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
   }
 };
 
+// 使用真实双世界通道复现旧保存落后：交接后缺少快照时等待，恢复后只在合法点进章。
+module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
+  const assert = require('node:assert/strict');
+  await game(`globalThis.__freshBefore=__navigationTest.save;
+    __navigationTest.save={...__freshBefore,wildN:100,adv:{...__freshBefore.adv,chapter:1,node:2,runs:0,battle:null,
+      nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}]}};true`);
+  const start = await game('__navigationTest.calls.length');
+  try {
+    await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true);let locked=false;
+      const target={K:140,chId:2,j:6,entryK:134,entries:[134,135],safe:true,deferred:true,
+        scope:PCG_BERRIES.scope(state),lastBase:100};
+      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+        settings:()=>({mode:'custom',chapter:1,cutoff:'grass'}),busy:()=>locked,lock:on=>locked=on,
+        handoff:()=>{target.handoffPending=false}});
+      const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,busy:()=>locked,lock:on=>locked=on});
+      window.__freshPad={pad,runner,target,dispatch:document.dispatchEvent,
+        evaluate:PCG_TRACKING.evaluate,landing:PCG_TRACKING.landing};
+      pad.pulse();return true})()`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await game('__navigationTest.calls.length'), start + 1);
+    await game('__navigationTest.save.wildN=120;__navigationTest.save.adv.node=1;true');
+    assert.equal(await inspect('__freshPad.pad.pulse()'), false);
+    assert.equal(await inspect('__freshPad.target.paddingHandedOff'), true);
+    await inspect(`document.dispatchEvent=function(event){
+      if(event.type==='pcg-native-navigation-request-v1'&&JSON.parse(event.detail).command==='snapshot')return true;
+      return __freshPad.dispatch.call(this,event)};true`);
+    await game('__navigationTest.save.wildN=121;__navigationTest.save.adv.node=2;true');
+    await inspect('__freshPad.runner.pulse();true');
+    assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read()'), null);
+    assert.equal(await inspect('__freshPad.target.failure||null'), null);
+    assert.equal(await inspect('__freshPad.target.lastBase'), 120);
+    assert.equal(await game('__navigationTest.calls.length'), start + 1);
+    await inspect('document.dispatchEvent=__freshPad.dispatch;__freshPad.runner.pulse();true');
+    assert.equal(await inspect('__freshPad.target.lastBase'), 121);
+    await inspect(`__freshPad.target.deferred=false;PCG_TRACKING.evaluate=()=>({state:'ready'});
+      PCG_TRACKING.landing=(track,save,base)=>track.entries.includes(base)?{entryK:base}:null;true`);
+    await game('__navigationTest.save.wildN=134;__navigationTest.save.adv.node=3;true');
+    await inspect('__freshPad.runner.pulse();true');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['go', 2]);
+    assert.equal(await game('__navigationTest.calls.length'), start + 2);
+    assert.equal(await inspect('__freshPad.target.restarted'), true);
+    assert.equal(await inspect('__freshPad.target.failure||null'), null);
+  } finally {
+    await inspect(`__freshPad.pad.cancel();__freshPad.runner.cancel();document.dispatchEvent=__freshPad.dispatch;
+      PCG_TRACKING.evaluate=__freshPad.evaluate;PCG_TRACKING.landing=__freshPad.landing;delete window.__freshPad;true`);
+    await game('__navigationTest.save=__freshBefore;delete globalThis.__freshBefore;true');
+  }
+};
+
 // 同一原生桥接会话中切换策略，验证等待结算后的真实调用与状态反馈。
 module.exports.verifySwitch = async function verifySwitch(inspect, game) {
   const assert = require('node:assert/strict');

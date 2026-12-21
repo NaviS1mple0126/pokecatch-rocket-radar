@@ -3,6 +3,7 @@
   'use strict';
   const doc = root.document;
   let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null;
+  let connected = false;
   const frames = new Map();
   doc?.addEventListener?.('pcg-native-navigation-reply-v1', event => {
     try { if (typeof event.detail === 'string' && event.detail.length <= 2097152) response = JSON.parse(event.detail); }
@@ -19,12 +20,17 @@
   }
   function read(force = false) {
     const status = request('probe'), nextBucket = Math.floor(Date.now() / 1000);
-    if (!status?.available || status.state?.lost) { cached = null; signature = ''; return root.PCG_SAVE.read(true); }
+    if (!status?.available || status.state?.lost) {
+      cached = null; signature = ''; frames.clear();
+      return connected || status?.state?.lost ? null : root.PCG_SAVE.read(true);
+    }
     const key = JSON.stringify(status.state);
     if (force || !cached || key !== signature || bucket !== nextBucket) {
       saved = root.PCG_SAVE.read(true);
       const result = request('snapshot');
-      if (!result?.available || !result.save) return saved;
+      // 接通过实时来源后，暂缺快照只能等待；旧落盘数据不能证明进度发生了回退。
+      if (!result?.available || !result.save) { cached = null; frames.clear(); return connected ? null : saved; }
+      connected = true;
       cached = result.save;
       signature = key;
       bucket = nextBucket;
@@ -41,7 +47,8 @@
   function commit(chId, validate, confirm) {
     const checkedMinute = Math.floor(Date.now() / 60000);
     const result = request('snapshot');
-    if (!result?.available || !result.save) return { unavailable: true, clicked: false };
+    if (!result?.available || !result.save) return connected
+      ? { clicked: false, reason: '等待实时进度恢复，暂不切图' } : { unavailable: true, clicked: false };
     const fresh = result.save;
     if (!validate(fresh)) return { clicked: false, reason: '实时落点未通过路线复核' };
     const entered = request('enter', { chapter: chId, fromChapter: fresh.adv.chapter, entryK: fresh.wildN,
@@ -51,6 +58,7 @@
     if (!entered) return { clicked: true, ok: false };
     if (entered.called !== true && entered.called !== false) return { clicked: true, ok: false };
     if (!entered.called) return { clicked: false, reason: entered.reason || '原生入口尚未就绪' };
+    connected = true;
     cached = null;
     const current = entered.save, adv = current?.adv, battle = adv?.battle;
     if (!adv || adv.chapter !== chId || adv.node !== 0 || root.PCG_MAP_ACTIONS.settling(adv) ||

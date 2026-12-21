@@ -232,10 +232,10 @@
     updateTrades();
     try {
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
-      const save = window.PCG_NATIVE_NAVIGATION?.read() || saved;
+      const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
       const outcomes = tradeOutcomeMonitor.observe(saved || save);
       tradePage?.update(saved || save, outcomes);
-      if (!save) { $('pc-status').innerText = '未读到存档，刷新游戏页'; return; }
+      if (!save) { $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       showTradeOutcomes(outcomes);
       if (updateBerries(saved || save)) return;
       const RS = window.PCG_ROAD_SHINY;
