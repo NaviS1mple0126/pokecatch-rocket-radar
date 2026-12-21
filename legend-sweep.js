@@ -83,14 +83,17 @@
   let sweeping = false;
   let sweepList = [];
   let sweepIndex = 0;
+  let stopRequested = false;
 
   async function sweep(onProgress, winRate = 75) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;
+    stopRequested = false;
     try {
-      let done = 0, skipped = 0;
+      let done = 0, skipped = 0, stopped = false;
       for (let i = 0; i < sweepList.length; i++) {
+        if (stopRequested) { stopped = true; break; }
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
@@ -98,6 +101,7 @@
         if (root.PCG_WASM_ENGINE) {
           onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
           const save0 = readSave();
+          if (stopRequested) { stopped = true; break; }
           if (!save0 || !(save0.mons || []).length) {
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档或队伍' });
             skipped++; continue;
@@ -117,6 +121,7 @@
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
             skipped++; continue;
           }
+          if (stopRequested) { stopped = true; break; }
           if (wr < winRate) {
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
             skipped++; continue;
@@ -148,8 +153,9 @@
           onProgress?.({ index: i, total: sweepList.length, label, status: '已进图，等待离线抓取' });
           const start = Date.now();
           const beforeDex = JSON.stringify(readSave()?.dex || {});
-          while (Date.now() - start < 10 * 60000) {
+          while (Date.now() - start < 10 * 60000 && !stopRequested) {
             await sleep(3000);
+            if (stopRequested) break;
             const s = readSave();
             const nowDex = JSON.stringify(s?.dex || {});
             if (nowDex !== beforeDex) {
@@ -176,8 +182,9 @@
         onProgress?.({ index: i, total: sweepList.length, label, status: '已进图，等待离线抓取' });
         const start = Date.now();
         const beforeDex = JSON.stringify(readSave()?.dex || {});
-        while (Date.now() - start < 10 * 60000) {
+        while (Date.now() - start < 10 * 60000 && !stopRequested) {
           await sleep(3000);
+          if (stopRequested) break;
           const s = readSave();
           const nowDex = JSON.stringify(s?.dex || {});
           if (nowDex !== beforeDex) {
@@ -191,14 +198,17 @@
           }
         }
       }
-      return { ok: true, done, skipped, total: sweepList.length };
+      if (stopRequested) stopped = true;
+      return { ok: true, done, skipped, total: sweepList.length, stopped };
     } finally {
       sweeping = false;
+      stopRequested = false;
       sweepIndex = 0;
     }
   }
 
   function setSweepList(list) { sweepList = Array.isArray(list) ? list : []; }
+  function stop() { stopRequested = true; }
 
-  root.PCG_LEGEND_SWEEP_API = { enterZone, sweep, setSweepList, get sweeping() { return sweeping; } };
+  root.PCG_LEGEND_SWEEP_API = { enterZone, sweep, stop, setSweepList, get sweeping() { return sweeping; } };
 })(typeof window !== 'undefined' ? window : globalThis);

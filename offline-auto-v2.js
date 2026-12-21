@@ -182,7 +182,7 @@
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
     v.setSub(j.name);
     v.setError(null);
-    v.showStop(true, async () => { cancel(); stopped = true; await clearJob(); setHold(false); v.close(); });
+    v.showStop(true, async () => { cancel(); stopped = true; try { root.PCG_LEGEND_SWEEP_API?.stop(); } catch {} await clearJob(); setHold(false); v.close(); });
     try {
       const run = async lock => {
         if (!lock) throw Error('其他页面正在抓取');

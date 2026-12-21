@@ -276,6 +276,12 @@
   $('pc-offline-sweep').onclick = async () => {
     const api = window.PCG_LEGEND_SWEEP_API;
     if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
+    // 扫荡中 → 停止
+    if (api.sweeping) {
+      api.stop();
+      $('pc-offline-message').textContent = '已请求停止扫荡，等待当前步骤结束…';
+      return;
+    }
     if (!catchableItems.length) { await refreshCatchable(); }
     if (!catchableItems.length) { $('pc-offline-message').textContent = '没有可抓的神兽'; return; }
     if (!window.PCG_OFFLINE_AUTO_V2_API) { $('pc-offline-message').textContent = '自动版引擎未加载'; return; }
@@ -283,14 +289,17 @@
     $('pc-offline-auto-v2').checked = true;
     await saveOfflineAutoCfg();
     api.setSweepList(catchableItems);
-    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 0));
-    $('pc-offline-sweep').disabled = true;
+    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 75));
+    $('pc-offline-sweep').textContent = '停止扫荡';
+    $('pc-offline-sweep').classList.add('stop');
     try {
       const r = await api.sweep(prog => {
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
       }, winRate);
-      $('pc-offline-message').textContent = r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason);
+      $('pc-offline-message').textContent = r.stopped ? '扫荡已停止（已捕获 ' + r.done + '，跳过 ' + (r.skipped || 0) + '）' : (r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason));
     } finally {
+      $('pc-offline-sweep').textContent = '一键扫荡';
+      $('pc-offline-sweep').classList.remove('stop');
       $('pc-offline-sweep').disabled = false;
     }
   };

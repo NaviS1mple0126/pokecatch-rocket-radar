@@ -221,6 +221,7 @@
 #pc-hud .pc-offline-catchable-head strong { flex: 1; color: #f2edef; font-size: 14px; }
 #pc-hud .pc-offline-catchable-head button { padding: 6px 10px; border: 1px solid #612029; border-radius: 7px; background: #19191f; color: #f2edef; font: inherit; font-size: 12.5px; cursor: pointer; }
 #pc-hud .pc-offline-catchable-head button.primary { background: #8c1728; border-color: #d05563; }
+#pc-hud .pc-offline-catchable-head button.stop { background: #b31629; border-color: #ff5b62; color: #fff; font-weight: 700; }
 #pc-hud .pc-offline-catchable-head button:hover { border-color: #f04b55; }
 #pc-hud .pc-offline-catchable-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; padding: 4px; border: 1px solid #484047; border-radius: 8px; background: #19191f; color: #cfc6ca; font-size: 12.5px; }
 #pc-hud .pc-offline-catchable-list .pc-catch-item { padding: 4px 8px; border: 1px solid #612029; border-radius: 6px; background: #211c22; color: #f2edef; font-size: 12.5px; }
