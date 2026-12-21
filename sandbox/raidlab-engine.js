@@ -84,6 +84,7 @@ function dispatch({name,args,source,save}){
     case 'catalog':return Object.keys(T.Game.DEX).map(Number).filter(id=>id>0&&T.Game.DEX[id])
     case 'rcEliteList':return rcEliteList()
     case 'catchableList':return catchableList()
+    case 'legendZonesInfo':return legendZonesInfo()
     case 'counterTeam':return candidates(args)
     case 'zone':return simulate(args,runtime,currentSave)
     default:throw Error('未知模拟任务')
@@ -102,6 +103,22 @@ self.onmessage=async ({data})=>{
   }
 }
 
+function legendZonesInfo(){
+  // 返回神兽区域列表的浅拷贝字段，供进图导航使用
+  const LZ=T.LegendZones
+  if(!LZ)return []
+  const out=[]
+  for(const z of [...(typeof raidZones==='function'?raidZones(LZ):[]),...(LZ.MEGA_ZONES||[])]){
+    const id=+(z&&z.id);if(!id)continue
+    const info={id,foe:+(z.foe||id)}
+    for(const k of ['name','region','group','when','moon','tier']){
+      const v=z[k]
+      if(typeof v==='string'||typeof v==='number')info[k]=v
+    }
+    out.push(info)
+  }
+  return out
+}
 function catchableList(){
   // 列出当前账号可抓的普通神兽 + 可抓异色的神兽区域
   const G=T.Game,S=G.S,LZ=T.LegendZones

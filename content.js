@@ -229,6 +229,7 @@
       catchableItems = await lane.task('catchableList', {}, raw) || [];
       pool.disposePool();
       if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽或异色'; return; }
+      try { window.PCG_LEGEND_SWEEP_API && window.PCG_LEGEND_SWEEP_API.setSweepList(catchableItems); } catch {}
       list.innerHTML = catchableItems.map(it => {
         const name = (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
         const label = it.chroma ? '异色' + name : name;
@@ -239,14 +240,25 @@
     }
   };
   $('pc-offline-list-refresh').onclick = () => refreshCatchable();
-  $('pc-offline-sweep').onclick = () => {
+  $('pc-offline-sweep').onclick = async () => {
+    const api = window.PCG_LEGEND_SWEEP_API;
+    if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
+    if (!catchableItems.length) { await refreshCatchable(); }
+    if (!catchableItems.length) { $('pc-offline-message').textContent = '没有可抓的神兽'; return; }
     if (!window.PCG_OFFLINE_AUTO_V2_API) { $('pc-offline-message').textContent = '自动版引擎未加载'; return; }
-    const raw = localStorage.getItem('gachamon-save-v1');
-    if (!raw) { $('pc-offline-message').textContent = '未读取到存档'; return; }
-    // 一键扫荡：开启自动版，检测到当前神兽捕获战后自动抓取；进图导航后续版本完善
+    // 开启自动版 + 扫荡
     $('pc-offline-auto-v2').checked = true;
-    saveOfflineAutoCfg();
-    $('pc-offline-message').textContent = '扫荡已开启：自动版会抓取当前进入的神兽捕获战，抓完可继续进入下一只。';
+    await saveOfflineAutoCfg();
+    api.setSweepList(catchableItems);
+    $('pc-offline-sweep').disabled = true;
+    try {
+      const r = await api.sweep(prog => {
+        $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
+      });
+      $('pc-offline-message').textContent = r.ok ? ('扫荡结束，捕获 ' + r.done + '/' + r.total) : ('扫荡失败：' + r.reason);
+    } finally {
+      $('pc-offline-sweep').disabled = false;
+    }
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
