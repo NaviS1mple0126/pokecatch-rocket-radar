@@ -12,9 +12,17 @@
       signal?.addEventListener('abort', abort, { once: true });
       const timer = controller && root.setTimeout ? root.setTimeout(abort, 30000) : null;
       try {
-        const response = await fetcher(url.href, { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
-        if (!response.ok) throw new Error('公开规则下载失败：' + response.status);
-        const text = await response.text();
+        // 好女孩式稳定性：游戏页面已加载这些脚本，优先从浏览器缓存读，失败再回退网络下载
+        let text = null;
+        try {
+          const cached = await fetcher(url.href, { credentials: 'omit', cache: 'only-if-cached', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
+          if (cached.ok) text = await cached.text();
+        } catch { /* 缓存未命中，走网络下载 */ }
+        if (text == null) {
+          const response = await fetcher(url.href, { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
+          if (!response.ok) throw new Error('公开规则下载失败：' + response.status);
+          text = await response.text();
+        }
         if (text.length > 12000000) throw new Error('规则资源大小异常');
         return text;
       } finally {
