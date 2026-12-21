@@ -125,6 +125,24 @@ test('垫步交接在提前退出范围重规划，硬暂停和外部来源异�
   }
 });
 
+test('交接后已有合法窗口立即释放等待标记，进入精准 runner 导航范围时解除暂存', () => {
+  const h = fixture();
+  Object.assign(h.args.track, { handoffPending: true, deferred: false, entries: [196, 197], entryPool: [196, 197] });
+  assert.equal(h.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(h.args.track, { state: 'ready' }, 196, 5), true);
+  assert.equal(h.args.track.handoffPending, false);
+
+  const near = fixture();
+  Object.assign(near.args.track, { handoffPending: true, deferred: true, entries: [200, 201], entryPool: [200, 201] });
+  assert.equal(near.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(near.args.track, { state: 'deferred' }, 196, 5), true);
+  assert.equal(near.args.track.handoffPending, false);
+  assert.equal(near.args.track.deferred, false);
+
+  const far = fixture();
+  Object.assign(far.args.track, { handoffPending: true, deferred: true, entries: [210, 211], entryPool: [210, 211] });
+  assert.equal(far.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(far.args.track, { state: 'deferred' }, 196, 5), false);
+  assert.equal(far.args.track.handoffPending, true);
+});
+
 test('仅窄窗口的风险等待可转安全路线，真实失败不得借风险标记自动清除', () => {
   const h = fixture();
   Object.assign(h.args.track, { safe: false, riskPaused: true, deferred: false });

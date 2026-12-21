@@ -332,6 +332,10 @@
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }
+      // 恢复器没有替换路线但当前窗口已合法时，释放交接标记让精准 runner 继续准备进图。
+      if (track && window.PCG_TRACKING_RECOVERY.releaseHandoff?.(track, checked, base, runner?.lead || 5)) {
+        checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
+      }
       const state = checked.state === 'paused' && checked.recoverable ? 'holding' : checked.state;
       if (checked.plan) Object.assign(track, checked.plan);
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }

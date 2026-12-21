@@ -1,6 +1,17 @@
 // 只从本次新鲜候选生成替代计划，不修改真实进度或绕过进图复核。
 (function (root) {
   'use strict';
+  function releaseHandoff(track, checked, base, lead = 5) {
+    if (!track?.handoffPending || track.failure || track.restarted || !Number.isFinite(base)) return false;
+    const entries = track.entryPool || track.entries || [track.entryK];
+    const next = entries.find(k => Number.isFinite(k) && k >= base);
+    const inNavigationWindow = Number.isFinite(next) && next - base <= Math.max(0, lead);
+    const ready = ['pending', 'ready'].includes(checked?.state) || checked?.state === 'deferred' && inNavigationWindow;
+    if (!ready) return false;
+    track.handoffPending = false;
+    if (checked.state === 'deferred' && inNavigationWindow) track.deferred = false;
+    return true;
+  }
   function choose({ track, checked, rows, save, base, K, tier, engine, odds, lead = 5 }) {
     if (!track || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
       track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
@@ -42,5 +53,5 @@
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
   }
-  root.PCG_TRACKING_RECOVERY = { choose };
+  root.PCG_TRACKING_RECOVERY = { choose, releaseHandoff };
 })(typeof window !== 'undefined' ? window : globalThis);

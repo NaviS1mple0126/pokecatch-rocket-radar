@@ -231,8 +231,10 @@ test('交接生成新目标后可重新启用垫步，设置重置不清除真�
   h.runner.pulse(); h.set({ wildN: 280 }); h.runner.pulse();
   assert.equal(h.track().paddingHandedOff, true);
   h.replace(); h.runner.resetSettings();
-  assert.equal(h.track().paddingHandedOff, false);
+  assert.equal(h.track().paddingHandedOff, true);
   Object.assign(h.track(), { K: 600, entryK: 594, entries: [594, 595] });
+  h.runner.resetSettings();
+  assert.equal(h.track().paddingHandedOff, false);
   assert.equal(h.runner.pulse(), true);
   h.track().failure = '外部换图'; h.runner.resetSettings();
   assert.equal(h.track().failure, '外部换图');
@@ -312,4 +314,31 @@ test('最后一草的逐帧观察遇停止、后台或来源回退不能重开�
     frames.shift()(); await tick(); assert.deepEqual(h.actions, [], mode);
     if (mode === 'rollback') assert.match(h.track().failure, /回退/);
   }
+});
+
+test('临近目标交接后，已排入的末草观察帧不能再次重开', async () => {
+  const h = paddingHarness({ mode: 'speed' }), frames = [];
+  h.ctx.requestAnimationFrame = fn => frames.push(fn);
+  h.set({ wildN: 200, adv: { ...h.get().adv, chapter: 1, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'trainer' }], battle: { kind: 'wild', wk: 199 } } });
+  h.runner.pulse();
+  assert.equal(frames.length, 1);
+  h.set({ wildN: 296, adv: { ...h.get().adv, node: 2, battle: null } });
+  h.runner.pulse();
+  assert.equal(h.track().paddingHandedOff, true);
+  assert.equal(h.handoffs(), 1);
+  frames.shift()();
+  await tick();
+  assert.deepEqual(h.actions, []);
+});
+
+test('交接后修改垫步策略不会在临近目标时恢复自动重开', async () => {
+  const h = paddingHarness({ mode: 'speed' });
+  h.set({ wildN: 296 });
+  assert.equal(h.runner.pulse(), false);
+  assert.equal(h.track().paddingHandedOff, true);
+  h.settings({ mode: 'income' });
+  assert.equal(h.track().paddingHandedOff, true);
+  h.runner.pulse();
+  assert.deepEqual(h.actions, []);
 });

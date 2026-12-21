@@ -44,14 +44,15 @@
       root.requestAnimationFrame(() => {
         if (watching !== token) return;
         watching = null;
-        if (options.getTrack() !== track || !options.enabled() || track.failure || track.restarted || root.document?.hidden) return;
+        if (options.getTrack() !== track || !options.enabled() || track.failure || track.restarted ||
+          track.paddingHandedOff || track.handoffPending || root.document?.hidden) return;
         if (read() === snapshot) watchBoundary(track, snapshot);
         else pulse();
       });
     }
     function handoff(track) {
       cancel('已退出快速垫步，正在重新规划目标路线');
-      if (!engaged || handedOff || track.failure || track.restarted) return;
+      if (handedOff || track.failure || track.restarted) return;
       handedOff = true;
       track.paddingHandedOff = true;
       meter.reset();
@@ -230,7 +231,9 @@
     return { pulse, cancel, meter, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
-        if (current && !current.failure && !current.restarted) current.paddingHandedOff = false;
+        const save = read(), base = save?.wildN;
+        if (current && !current.failure && !current.restarted &&
+          (!Number.isSafeInteger(base) || current.K - base > lead(current, save))) current.paddingHandedOff = false;
         handedOff = false; },
       describe() {
         const track = options.getTrack();
