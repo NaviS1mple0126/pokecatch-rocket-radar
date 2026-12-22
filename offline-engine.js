@@ -12,7 +12,7 @@
       signal?.addEventListener('abort', abort, { once: true });
       const timer = controller && root.setTimeout ? root.setTimeout(abort, 30000) : null;
       try {
-        // 好女孩式稳定性：游戏页面已加载这些脚本，优先从浏览器缓存读，失败再回退网络下载
+        // 游戏页面已加载这些脚本，优先从浏览器缓存读，失败再回退网络下载
         let text = null;
         try {
           const cached = await fetcher(url.href, { credentials: 'omit', cache: 'only-if-cached', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });

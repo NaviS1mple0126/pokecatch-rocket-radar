@@ -142,12 +142,12 @@
           <div class="pc-controls" aria-label="追踪选项">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
             <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
-            <label class="pc-label" title="按所选策略垫步，默认保留当前收益图，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
+            <label class="pc-label" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
             <label class="pc-label" title="临近目标 K 时自动吃与该目标稀有度（或补图鉴）对应的果子，默认关闭"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
           <details class="pc-padding-options" id="pc-padding-options">
-            <summary>策略<span id="pc-padding-mode-label">收益优先 · 保持当前图</span></summary>
+            <summary>策略<span id="pc-padding-mode-label">速度优先 · 实测比较</span></summary>
             <div class="pc-padding-fields">
-              <label>策略<select id="pc-padding-mode"><option value="income">收益优先 · 保持当前图</option><option value="speed">速度优先 · 实测比较</option><option value="custom">指定地图循环</option></select></label>
+              <label>策略<select id="pc-padding-mode"><option value="speed">速度优先 · 实测比较</option><option value="income">收益优先 · 保持当前图</option><option value="custom">指定地图循环</option></select></label>
               <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
               <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
               <p id="pc-padding-tip">收益优先保持当前图正常挂机；临近闪点自动切换。开启上方“自动垫步”后执行。</p>
@@ -189,7 +189,7 @@
           <div id="pc-offline-auto-view" hidden>
             <p class="pc-offline-risk">⚠ 自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p>
             <div class="pc-offline-mode">
-              <label class="pc-label" title="自动版使用好女孩同款 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
+              <label class=”pc-label” title=”自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生”继续”结算；预测过慢自动重抽”><input type=”checkbox” id=”pc-offline-auto-v2”><span class=”pc-control-name”>离线神兽全自动（自动版）</span></label>
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</label>

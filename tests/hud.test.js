@@ -45,7 +45,7 @@ test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立�
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
   assert.match(ui.markup, /title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"/);
-  assert.match(ui.markup, /title="按所选策略垫步，默认保留当前收益图，临近目标交回精准追踪"/);
+  assert.match(ui.markup, /title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
   const html = ui.tracking({ name: '泡沫栗鼠', state: 'paused', message: text });

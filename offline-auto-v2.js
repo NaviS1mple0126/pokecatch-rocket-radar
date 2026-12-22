@@ -1,4 +1,4 @@
-// 离线神兽自动版 v2（移植自好女孩 RaidAway）：Worker 引擎 + 缓存游戏脚本，
+// 离线神兽自动版 v2：Worker 引擎 + 缓存游戏脚本，
 // 重抽可靠。只点原生「继续」按钮，不写存档、不调游戏接口。
 (function (root) {
   'use strict';
@@ -53,7 +53,7 @@
   }
   const minutes = n => ((n || 0) / 60000).toFixed(1) + ' 分钟';
 
-  // 目标识别（移植好女孩，按游戏真实字段区分可捕获战斗）
+  // 目标识别（按游戏真实字段区分可捕获战斗）
   function target(s) {
     const a = s?.adv, z = a?.zone, r = a?.event;
     if (r?.raid && !r.fete && r.reg && r.date && r.id) return { kind: 'raid', id: +r.id, reg: r.reg, date: r.date };

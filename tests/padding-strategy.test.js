@@ -16,10 +16,10 @@ function harness() {
   return { ctx, meter, base, row, cycle, time: n => { now = n; }, now: () => now };
 }
 
-test('默认收益策略，非法配置收敛，候选限三张已解锁同侧普通图并避开Mega', () => {
+test('默认速度策略，非法配置收敛，候选限三张已解锁同侧普通图并避开Mega', () => {
   const h = harness(), strategy = h.ctx.PCG_PADDING_STRATEGY;
-  assert.equal(strategy.normalize().mode, 'income');
-  assert.equal(strategy.normalize({ mode: 'bad', cutoff: 'bad' }).cutoff, 'grass');
+  assert.equal(strategy.normalize().mode, 'speed');
+  assert.equal(strategy.normalize({ mode: 'bad', cutoff: 'bad' }).cutoff, 'opening');
   const engine = { nodes: () => [{ type: 'wild' }] };
   const choices = Array.from(strategy.candidates(h.row(), engine, new Set()));
   assert.equal(choices.length, 3); assert.equal(new Set(choices).size, 3); assert.equal(choices[0], 1);

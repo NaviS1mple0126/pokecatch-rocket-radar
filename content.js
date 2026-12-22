@@ -215,7 +215,7 @@
     try { await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch {}
     updateUI();
   };
-  $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
+  if ($('pc-offline-auto-v2')) $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
 
   // 地区中文名映射
   const REGIONS = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
@@ -266,7 +266,7 @@
   const refreshCatchable = async () => {
     console.log('[sweep] refreshCatchable 开始');
     const list = $('pc-offline-catchable-list');
-    list.textContent = '正在加载蛛引擎并读取神兽列表…';
+    list.textContent = '正在加载配队引擎并读取神兽列表…';
     try {
       const raw = localStorage.getItem('gachamon-save-v1');
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
@@ -287,7 +287,7 @@
       }
       const stateByFoe = {};
       for (const st of states) stateByFoe[st.foe] = st;
-      // 2. WASM 引擎提供神兽名称/地区/时段（蛛插件 legend_fights）
+      // 2. WASM 引擎提供神兽名称/地区/时段
       const engine = window.PCG_WASM_ENGINE;
       console.log('[sweep] WASM engine=', !!engine);
       let fights = [];
@@ -401,16 +401,16 @@
     updateSweepStartLabel();
   }
 
-  $('pc-offline-list-refresh').onclick = () => refreshCatchable();
+  if ($('pc-offline-list-refresh')) $('pc-offline-list-refresh').onclick = () => refreshCatchable();
   // 全选/清空按钮
-  $('pc-offline-sweep-all').onclick = () => {
+  if ($('pc-offline-sweep-all')) $('pc-offline-sweep-all').onclick = () => {
     for (const it of catchableItems) sweepSelectedLegends.add(String(it.id));
     saveSweepSelection();
     const list = $('pc-offline-catchable-list');
     if (catchableItems.length) renderSweepList(list);
     updateSweepStartLabel();
   };
-  $('pc-offline-sweep-clear').onclick = () => {
+  if ($('pc-offline-sweep-clear')) $('pc-offline-sweep-clear').onclick = () => {
     sweepSelectedLegends.clear();
     saveSweepSelection();
     const list = $('pc-offline-catchable-list');

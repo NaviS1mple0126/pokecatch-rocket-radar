@@ -1,4 +1,4 @@
-// 神兽配队应用：把 WASM 推荐队伍写进游戏编队窗（移植自好女孩 zaPlaceTeam 流程）。
+// 神兽配队应用：把 WASM 推荐队伍写进游戏编队窗（移植自原 zaPlaceTeam 流程）。
 // 只点击游戏原生编队窗按钮，不写存档、不调游戏接口。
 (function (root) {
   'use strict';

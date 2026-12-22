@@ -98,7 +98,7 @@
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
         console.log('[sweep] 神兽', i, '/', sweepList.length, label);
-        // 用蛛插件 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
+        // 用 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
         if (root.PCG_WASM_ENGINE) {
           onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
           const save0 = readSave();

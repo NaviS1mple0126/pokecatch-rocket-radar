@@ -82,7 +82,7 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 - `legend-sweep.js`：自动进图到神兽区域并触发捕获战，只点击游戏地图原生按钮。
 - `legend-team.js`：把 WASM 推荐队伍写入游戏编队窗，只点击原生编队窗按钮。
 - `raid-pool.js`：团战池数据与筛选逻辑。
-- 重型 WASM 配队引擎（蛛插件）在 `elite-engine.html` 内以隐藏 iframe 运行，`elite-loader.js` 负责加载和消息桥接。
+- 重型 WASM 配队引擎在 `elite-engine.html` 内以隐藏 iframe 运行，`elite-loader.js` 负责加载和消息桥接。
 - 离线观察窗由 `offline-window.js`（前景页）和 `offline-window-background.js`（后台服务）管理，关闭来源游戏标签后恢复前置一次。
 
 ### 沙盒隔离

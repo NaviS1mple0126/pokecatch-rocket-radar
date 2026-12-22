@@ -301,9 +301,10 @@ test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫�
   h.tick(); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(h.actions, []);
 });
 
-test('默认收益模式不强制离开当前挂机图，策略改变和定时刷新不修改游戏快照', () => {
+test('默认速度模式实测比较，收益模式不强制离开当前挂机图，策略改变和定时刷新不修改游戏快照', () => {
   const h = boot(), before = JSON.stringify(h.snapshot());
-  assert.equal(h.elements.get('pc-padding-mode').value, 'income');
+  assert.equal(h.elements.get('pc-padding-mode').value, 'speed');
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'income' } }); h.tick();
   h.elements.get('pc-fast-padding').onchange({ target: { checked: true } }); h.tick();
   assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } }); h.tick();

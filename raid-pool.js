@@ -1,4 +1,4 @@
-// 离线神兽自动版 Worker 池（移植自好女孩 RaidPool）：Blob Worker 加载 raidlab 引擎，
+// 离线神兽自动版 Worker 池：Blob Worker 加载 raidlab 引擎，
 // 游戏脚本只从浏览器缓存读（cache:'only-if-cached'），不联网。
 (function () {
   'use strict';

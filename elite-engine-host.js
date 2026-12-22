@@ -1,5 +1,5 @@
 // 火箭队·配队引擎宿主：运行在扩展自身页面 elite-engine.html 中，
-// 在自己的 chrome-extension:// 源内加载蛛插件 WASM 引擎并创建 Worker，
+// 在自己的 chrome-extension:// 源内加载 WASM 配队引擎并创建 Worker，
 // 避免从游戏页跨源创建 Worker 被浏览器拦截（SecurityError）。
 // 通过 postMessage 与注入游戏页的 elite-loader.js（客户端）通信。
 (function () {

@@ -1,7 +1,7 @@
 // 策略与测速只消费只读快照，样本保存在插件内存，不试进图或恢复游戏存档。
 (function (root) {
   'use strict';
-  const defaults = Object.freeze({ mode: 'income', chapter: -1, cutoff: 'grass' });
+  const defaults = Object.freeze({ mode: 'speed', chapter: -1, cutoff: 'opening' });
   const ordinary = node => node?.type === 'wild' && !node.phenom && !node.event && !node.way &&
     !node.special && !node.megaRaid && !node.static && !node.roam;
   function segment(nodes = [], policy = 'opening') {
@@ -16,7 +16,7 @@
     return { end, count };
   }
   function normalize(value = {}) {
-    const mode = ['income', 'speed', 'custom'].includes(value.mode) ? value.mode : 'income';
+    const mode = ['income', 'speed', 'custom'].includes(value.mode) ? value.mode : 'speed';
     return { mode,
       chapter: Number.isInteger(value.chapter) ? value.chapter : -1,
       cutoff: mode === 'speed' ? value.cutoff === 'compare' ? 'compare' : 'opening'
