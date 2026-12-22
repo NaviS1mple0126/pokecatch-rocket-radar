@@ -34,7 +34,7 @@ function dispatch({name,args,source,save}){
     const {end,label}=windowOf(t,s)
     const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity)
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
-    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
+    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:(t.normal||t.mega)?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
     const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
@@ -178,6 +178,11 @@ function windowOf(t,s){
  }
  /* v4.5.3：普通神兽捕获战（无 elite / 无 chroma）——每次击倒扔精灵球，次数不限，只捕获一次 */
  if(t.normal||(!z.elite&&!z.chroma))return {end:null,label:'传说神兽捕获'}
+ if(t.mega||z.mcap){
+   if(!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id))throw Error('不是传说超级团体战')
+   if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
+   return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 普通'}
+ }
  if(+z.chroma!==2)throw Error('未进入异色捕获阶段')
  if(T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)){
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')

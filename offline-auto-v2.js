@@ -22,11 +22,22 @@
   const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
   const parse = t => { try { return JSON.parse(t); } catch { return null; } };
   const owner = s => JSON.stringify([s?.trainer?.id, s?.trainer?.since]);
-  const nm = id => { const d = root.PC_DATA?.[id]; return (d && d.n) || ('#' + id); };
+  const nm = id => {
+    const d = root.PC_DATA?.[id];
+    if (d && d.n) return d.n;
+    // 超级团体战形态（7xxxx = 70000 + base*10 + form）回退到基础形态名
+    const nid = Number(id);
+    if (nid >= 70000 && nid < 80000) {
+      const base = Math.floor((nid - 70000) / 10);
+      const bd = root.PC_DATA?.[base];
+      if (bd && bd.n) return bd.n;
+    }
+    return '#' + id;
+  };
   const targetLabel = (t, foe) => {
     const base = nm(foe || t.id);
     if (t.chroma || t.kind === 'raid') return '异色' + base;
-    if (t.mega) return '超级' + base;
+    if (t.mega) return (Number(foe) === 73821 || Number(foe) === 73831 ? '原始' : '超级') + base;
     if (t.kind === 'world') return base + '·世界Boss';
     return base;
   };
