@@ -3,7 +3,7 @@
   'use strict';
   const PREFIX = 'pcg.roadJournal.v1.', LIMIT = 200;
   const number = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
-  const labels = { selected: '选择目标', route: '路线变更', source: '来源过章', landing: '进图核对',
+  const labels = { navigation: '进图等待', conditions: '投球条件', selected: '选择目标', route: '路线变更', source: '来源过章', landing: '进图核对',
     encounter: '实遇异色', state: '追踪状态', berry: '树果操作', result: '本轮结果', control: '操作开关', data: '实时数据' };
   function facts(track, save, now) {
     const a = save?.adv || {};
@@ -26,14 +26,14 @@
   function create(options = {}) {
     const storage = options.storage || root.chrome?.storage?.local, clock = options.clock || Date.now;
     const scopes = new Map();
-    let scope = '', previous = null, chain = Promise.resolve(), serial = 0;
+    let scope = '', previous = null, navigationKey = '', chain = Promise.resolve(), serial = 0;
     function bucket(key = scope) {
       if (!scopes.has(key)) scopes.set(key, { rows: [], loaded: false, dirty: false, revision: 0 });
       return scopes.get(key);
     }
     function sync(save) {
       const key = root.PCG_BERRIES.scope(save);
-      if (key !== scope) { scope = key; previous = null; }
+      if (key !== scope) { scope = key; previous = null; navigationKey = ''; }
       if (!key) return;
       const b = bucket();
       if (b.loading || b.loaded) return b.loading;
@@ -61,21 +61,35 @@
       const key = track.id + ':' + track.K, a = save.adv || {};
       const current = { key, chapter: a.chapter, targetChapter: track.chId, restarted: !!track.restarted,
         failure: track.failure || '', state: state?.state, reason: state?.reason || '' };
-      if (!previous || previous.key !== key) record('selected', track.manual ? '手动选择目标' : '自动选择目标', track, save);
+      if (!previous || previous.key !== key) record('selected', (track.manual ? '手动选择目标：' : '自动选择目标：') + (root.PC_DATA[track.id]?.n || '#' + track.id), track, save);
       else {
         if (previous.targetChapter !== current.targetChapter) record('route', '目标路线重新规划', track, save);
-        if (previous.chapter !== current.chapter) record('source', '观察到来源章节变化，是否可继续以追踪复核为准', track, save);
+        if (previous.chapter !== current.chapter) record(current.restarted ? 'route' : 'source',
+          current.restarted ? '已确认进入目标章节，不再自动重开本轮' : '观察到来源章节变化，是否可继续以追踪复核为准', track, save);
         if (!previous.restarted && current.restarted) record('landing', '原生进图落点已通过核对', track, save);
         if (current.failure && previous.failure !== current.failure) record('state', current.failure, track, save);
         if (state && (previous.state !== current.state || previous.reason !== current.reason))
           record('state', current.reason || root.PCG_ROAD_JOURNAL.stateName(current.state), track, save);
       }
+      const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K);
+      current.capture = [capture.state, capture.note, capture.liveRate, capture.berryUntil].join('|');
+      if (current.capture !== previous?.capture) record('conditions', (root.PC_DATA[track.id]?.n || '#' + track.id) +
+        '：' + capture.label + ' · ' + (capture.note || capture.reason || '') +
+        (capture.liveRate != null ? ' · 已按实际战斗捕获规则复核' : ''), track, save);
       // 高频观察不覆盖上一次低频状态，避免同一状态被每帧重复记录。
       if (!state && previous?.key === key) { current.state = previous.state; current.reason = previous.reason; }
       previous = current;
       const b = a.battle, enemy = b?.enemies?.find(e => e?.shiny);
       if (enemy && (b.wk === track.K || enemy.wk === track.K))
         record('encounter', enemy.id === track.id ? '实遇目标异色；等待结算入包证据' : '实遇异色与所选物种不一致，保留实际阶段记录', track, save, { enemy: enemy.id });
+    }
+    function navigation(track, save, text) {
+      if (!track || !save || !text || track.restarted) return;
+      sync(save);
+      if (track.scope !== scope) return;
+      const key = [scope, track.id, track.K, text].join('|');
+      if (key === navigationKey) return;
+      navigationKey = key; record('navigation', text, track, save);
     }
     function flush() {
       chain = chain.catch(() => {}).then(async () => {
@@ -95,7 +109,7 @@
       const b = bucket(); b.revision++; b.rows = []; b.dirty = true; serial++;
       void flush();
     }
-    return { sync, record, observe, flush, list, clear,
+    return { sync, record, observe, navigation, flush, list, clear,
       exportText: () => JSON.stringify({ format: 1, version: root.chrome?.runtime?.getManifest?.().version || '', events: list() }, null, 2),
       get serial() { return serial; } };
   }

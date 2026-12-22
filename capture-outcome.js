@@ -8,10 +8,18 @@
       return unknown('未读到完整账号、遭遇序号或物种规则');
     }
     if (row.special || row.roam || row.override) return unknown('特殊捕获流程，不能套用普通路闪判定');
-    const probability = odds.captureChance(row.id, row.rate);
+    const battle = save.adv?.battle;
+    const enemy = battle?.enemies?.find(mon => mon?.id === row.id && (mon.wk === K || battle.wk === K));
+    const liveRate = enemy && battle.rate != null ? battle.rate : null;
+    if (liveRate != null && (!Number.isFinite(liveRate) || liveRate < 0)) return unknown('实际战斗捕获规则无法核对');
+    const actualProbability = mult => liveRate == null ? odds.captureChance(row.id, row.rate, mult)
+      : Math.min(0.6 * mult, liveRate / 255 * mult);
+    const mult = odds.at?.(row.chId)?.captureMult ?? (root.PCG_BERRIES.active(save, 'capture')
+      ? root.PC_ENCOUNTER_DATA.buffBerries[root.PCG_BERRIES.active(save, 'capture').key]?.mult || 1 : 1);
+    const probability = actualProbability(mult);
     if (!(probability >= 0 && probability <= 1)) return unknown('当前捕获加成无法核对');
     const threshold = Math.pow(probability, 0.25);
-    const plainProbability = odds.captureChance(row.id, row.rate, 1);
+    const plainProbability = actualProbability(1);
     let caught = true, withoutBerry = true;
     for (let sub = 0; sub < 4; sub++) {
       const roll = root.PCG_ROAD_SHINY.fixedRoll(save, 'wildcatch', K, sub);
@@ -28,7 +36,7 @@
     if (enabled && save.adv?.capture?.shiny === false) note += ' · 未开启异色优先，请核对捕获偏好';
     return { state: !enabled ? 'unknown' : caught ? 'catch' : 'flee',
       label: !enabled ? '捕获已关闭' : caught ? '预计投球通过' : '预计会脱球', weight: enabled && caught ? 1 : 0,
-      dependency, withoutBerry, berryUntil: dependency ? berry?.until : null, note,
+      probability, liveRate, dependency, withoutBerry, berryUntil: dependency ? berry?.until : null, note,
       reason: (odds.at?.(row.chId)?.captureLabel || '当前实际生效加成') + '。' + conditional +
         note + '。按本 K 核对标准投球，不代表已入包；须开启相应捕获偏好且有容量，转糖与特殊捕获另算。' };
   }
@@ -36,16 +44,18 @@
     return row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * row.probability;
   }
   function snapshot(save, row) {
-    return { id: row.id, K: row.K, uids: (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).map(m => m.uid) };
+    return { id: row.id, K: row.K, scope: root.PCG_BERRIES.scope(save), uids: (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).map(m => m.uid) };
   }
-  function settlement(before, save) {
+  function settlement(before, save, evidence) {
     if (!before) return '结果待确认';
-    const caught = confirmed(before, save);
+    const caught = confirmed(before, save, evidence);
     return caught ? '已核实异色入包' : '结果待确认：未发现对应新精灵，可能脱球、未投球或已转糖';
   }
-  function confirmed(before, save) {
+  function confirmed(before, save, evidence) {
     if (!before || !Array.isArray(before.uids)) return null;
-    return (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).find(m => m.uid &&
+    const proven = evidence?.scope === before.scope && evidence.id === before.id && evidence.K === before.K
+      ? evidence.caught || [] : [];
+    return [...(root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []), ...proven].find(m => m.uid &&
       m.id === before.id && m.shiny && m.wk === before.K && !before.uids.includes(m.uid)) || null;
   }
   root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement, confirmed };

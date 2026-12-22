@@ -610,3 +610,32 @@ test('上轮结束后补图鉴全空仍续选可捕获目标，全部脱球或�
   empty.ready(); empty.tick();
   assert.deepEqual(empty.selected(), []); assert.deepEqual(empty.actions, []);
 });
+
+test('进图后重复点当前或其他候选不能清掉已进图状态，原目标结算后才续追', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), wildN: 197 }); h.tick();
+  await new Promise(r => setImmediate(r)); h.tick();
+  assert.deepEqual(h.actions, [0]);
+  for (const id of ['10', '1', '10']) {
+    h.elements.get('pc-list').rows.find(r => r.dataset.id === id)?.onclick();
+    await new Promise(r => setImmediate(r)); h.tick();
+  }
+  assert.deepEqual(h.actions, [0]); assert.deepEqual(h.selected(), ['10']);
+  h.setSave({ ...h.snapshot(), wildN: 201, adv: { ...h.snapshot().adv, battle: { kind: 'wild', wk: 200 } } });
+  h.tick(); h.elements.get('pc-list').rows.find(r => r.dataset.id === '1')?.onclick(); h.tick();
+  assert.deepEqual(h.actions, [0]); assert.deepEqual(h.selected(), ['10']);
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
+  assert.match(h.elements.get('pc-track').innerHTML, /目标暂存|追踪中/);
+});
+
+test('进图后环境键变化不再按新图重算已发生落点，果效变化提示但不重开', async () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), wildN: 197 }); h.tick(); await new Promise(r => setImmediate(r)); h.tick();
+  const original = h.ctx.PCG_ENCOUNTERS.create;
+  h.ctx.PCG_ENCOUNTERS.create = s => ({ ...original(s), cacheKey: () => 'new-environment', nodes: () => [], predict: () => null });
+  h.setSave({ ...h.snapshot(), wildN: 198 }); h.tick();
+  assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认进图/);
+  h.ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'flee', label: '预计会脱球', note: '按当前加成', weight: 0 });
+  h.tick(); assert.match(h.elements.get('pc-track').innerHTML, /预计会脱球/);
+  assert.deepEqual(h.actions, [0]);
+});

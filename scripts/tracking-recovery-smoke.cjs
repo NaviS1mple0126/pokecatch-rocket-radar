@@ -31,6 +31,7 @@ module.exports = async function verify(inspect) {
       };
       const results=[];
       for(const scenario of ['same','fallback','none','off']) {
+        snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
         update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
         update(false);document.querySelector('.pc-row[data-id="572"]').click();
         update(scenario!=='off');mode=scenario==='off'?'fallback':scenario;snapshot={...snapshot,wildN:196};
@@ -38,6 +39,7 @@ module.exports = async function verify(inspect) {
         results.push({scenario,selected:document.querySelector('.pc-row.active')?.dataset.id,
           text:document.getElementById('pc-track').textContent,clicks:[...clicks],list:document.getElementById('pc-list').textContent});
       }
+      snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
       update(false);mode='risk-initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
       update(false);document.querySelector('.pc-row[data-id="572"]').click();update(true);
       if(!document.getElementById('pc-track').textContent.includes('等待恢复')||clicks.length)

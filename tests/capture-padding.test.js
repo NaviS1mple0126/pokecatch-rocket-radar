@@ -360,3 +360,30 @@ test('交接后修改垫步策略不会在临近目标时恢复自动重开', as
   h.runner.pulse();
   assert.deepEqual(h.actions, []);
 });
+
+test('燃烧虫按当前构建投球规则对照，果效失效和同目标实际战斗rate重算', () => {
+  const ctx = load(), row = { id: 636, rate: 45, probability: 1, chId: 0 };
+  const plain = save(), gold = { ...plain, buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 600000 } } };
+  let depends = null;
+  for (let K = 124000; K < 125000; K++) {
+    const a = ctx.PCG_CAPTURE_OUTCOME.evaluate(plain, row, K), b = ctx.PCG_CAPTURE_OUTCOME.evaluate(gold, row, K);
+    assert.equal(a.state === 'catch', oracle.capture(plain.trainer, K, 45, 1));
+    assert.equal(b.state === 'catch', oracle.capture(gold.trainer, K, 45, 1.5));
+    if (b.state === 'catch' && a.state === 'flee') depends = K;
+  }
+  assert.ok(depends);
+  const expired = { ...gold, buffs: { capture: { key: 'golden-razz-berry', until: Date.now() - 1 } } };
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(expired, row, depends).state, 'flee');
+  const actual = { ...gold, adv: { ...gold.adv, battle: { kind: 'wild', wk: depends, rate: 0, enemies: [{ id: 636, shiny: true }] } } };
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(actual, row, depends).state, 'flee');
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(actual, row, depends + 1).liveRate, null);
+});
+test('实时同账号目标捕获证明可弥补落盘延迟，旧UID、错K、错物种及错账号不算入包', () => {
+  const ctx = load(), s = save({ mons: [{ uid: 'old', id: 636, wk: 124122, shiny: true }] });
+  const before = ctx.PCG_CAPTURE_OUTCOME.snapshot(s, { id: 636, K: 124122 });
+  const good = { scope: ctx.PCG_BERRIES.scope(s), id: 636, K: 124122, caught: [{ uid: 'new', id: 636, wk: 124122, shiny: true }] };
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.settlement(before, s, good), '已核实异色入包');
+  for (const bad of [{ ...good, scope: 'other' }, { ...good, K: 124121 }, { ...good, id: 637 },
+    { ...good, caught: [{ ...good.caught[0], uid: 'old' }] }, { ...good, caught: [{ ...good.caught[0], shiny: false }] }])
+    assert.match(ctx.PCG_CAPTURE_OUTCOME.settlement(before, s, bad), /待确认/);
+});

@@ -54,10 +54,26 @@
         (rect.right <= 0 || rect.bottom <= 0 || rect.left >= root.innerWidth || rect.top >= root.innerHeight));
     });
   }
+  function battleView(battle) {
+    if (!battle) return null;
+    return { kind: battle.kind, wk: battle.wk, rate: battle.rate,
+      enemies: (Array.isArray(battle.enemies) ? battle.enemies : []).slice(0, 6)
+        .map(mon => ({ id: mon.id, wk: mon.wk, shiny: !!mon.shiny })) };
+  }
+  function evidence(request, c) {
+    const { target, K } = request;
+    if (request.scope !== scope(c.save) || !Number.isSafeInteger(target) || target < 1 ||
+      !Number.isSafeInteger(K) || K < 0) return { available: true, evidence: null };
+    // 只核对请求的物种和序号，不传完整背包、队伍或认证字段。
+    const caught = (Array.isArray(c.save.mons) ? c.save.mons : []).filter(mon =>
+      mon.id === target && mon.wk === K && mon.shiny && mon.uid).slice(0, 4)
+      .map(mon => ({ uid: mon.uid, id: mon.id, wk: mon.wk, shiny: true }));
+    return { available: true, evidence: { id: target, K, scope: request.scope, caught } };
+  }
   function probe(c) {
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
-      battle: adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null, blocked: blocked(adv),
+      battle: battleView(adv.battle), blocked: blocked(adv),
       lost: !!namespace.TabLock?.lost };
   }
   function snapshot(c) {
@@ -66,8 +82,8 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
-    selected.battle = adv.battle ? { kind: adv.battle.kind, wk: adv.battle.wk } : null;
-    // 垫步只需要路线类型和特殊节点标志，不传队伍、敌方属性或其他对象。
+    selected.battle = battleView(adv.battle);
+    // 路线只传类型与特殊标记；战斗另传有限物种/序号，不传属性或队伍。
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type,
       phenom: !!node.phenom, event: !!node.event, way: !!node.way, special: !!node.special,
       megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null;
@@ -109,9 +125,9 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence'].includes(request.command)) return;
       const c = context();
-      result = !c ? { available: false } : request.command === 'enter' ? enter(request, c)
+      result = !c ? { available: false } : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
         : request.command === 'probe' ? { available: true, state: probe(c) }
           : { available: true, save: snapshot(c) };
     } catch { result = { available: false }; }

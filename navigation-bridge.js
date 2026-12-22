@@ -68,5 +68,15 @@
     const plan = confirm(current, battle?.wk);
     return { clicked: true, ok: !!plan, plan };
   }
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit };
+  function evidence(track) {
+    if (!track) return null;
+    const current = request('snapshot')?.save;
+    if (!current || root.PCG_BERRIES.scope(current) !== track.scope) return null;
+    const scope = current.trainer.since + ':' + current.trainer.id + '|' + (current.link
+      ? current.link.from + '>' + current.link.to + ':' + current.link.side : 'all');
+    const proof = request('evidence', { target: track.id, K: track.K, scope })?.evidence;
+    return proof?.id === track.id && proof.K === track.K && proof.scope === scope
+      ? { ...proof, scope: track.scope } : null;
+  }
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence };
 })(typeof window !== 'undefined' ? window : globalThis);

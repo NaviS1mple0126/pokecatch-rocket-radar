@@ -336,3 +336,21 @@ test('双世界快照通道故障回退真实地图适配层，进章回复丢�
     if (broken === 'enter') assert.match(track.failure, /落点未通过/);
   }
 });
+
+test('实时战斗仅携带投球必要敌方字段，捕获证明按账号物种K核对且不读旧落盘', () => {
+  const h = harness();
+  h.set({ ...h.get(), wildN: 124123, mons: [{ uid: 'live-caught', id: 636, shiny: true, wk: 124122, secret: '不应返回' }],
+    adv: { ...h.get().adv, battle: { kind: 'wild', wk: 124122, rate: 3, enemies: [{ id: 636, wk: 124122, shiny: true, hp: 321, uid: 'enemy-secret' }] } } });
+  const live = h.bridge.read(true);
+  assert.equal(live.adv.battle.enemies[0].id, 636);
+  assert.equal(live.adv.battle.rate, 3);
+  assert.equal(live.adv.battle.enemies[0].uid, undefined);
+  assert.equal(live.adv.battle.enemies[0].hp, undefined);
+  const t = { id: 636, K: 124122, scope: h.isolated.PCG_BERRIES.scope(live) };
+  const proof = h.bridge.evidence(t);
+  assert.ok(proof, JSON.stringify(h.replies.slice(-3))); assert.equal(proof.caught[0].uid, 'live-caught'); assert.equal(proof.caught[0].secret, undefined);
+  assert.equal(h.bridge.evidence({ ...t, scope: 'other' }), null);
+  assert.equal(h.bridge.evidence({ ...t, K: 124121 }).caught.length, 0);
+  assert.equal(h.bridge.evidence({ ...t, id: 637 }).caught.length, 0);
+  assert.equal(h.get().mons.length, 1);
+});

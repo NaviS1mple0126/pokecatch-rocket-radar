@@ -299,6 +299,12 @@ async function main() {
       assert.equal((await inspect(enter)).ok, true);
       assert.equal((await inspect(enter)).ok, true);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.calls'), [['go', 0], ['restart', 0]]);
+      await evaluate(sourceSession, '__navigationTest.save.mons.push({uid:"proof-only",id:636,wk:124122,shiny:true});__navigationTest.save.adv.battle={kind:"wild",wk:124122,enemies:[{id:636,wk:124122,shiny:true,uid:"hidden",hp:99}]};true');
+      const evidence = await inspect('(()=>{const s=PCG_NATIVE_NAVIGATION.read(true),t={id:636,K:124122,scope:PCG_BERRIES.scope(s)};return {enemy:s.adv.battle.enemies[0],proof:PCG_NATIVE_NAVIGATION.evidence(t)}})()');
+      assert.equal(evidence.enemy.id,636);assert.equal(evidence.enemy.uid,undefined);
+      assert.equal(evidence.proof.caught[0].uid,'proof-only');
+      await evaluate(sourceSession, '__navigationTest.save.mons.pop();__navigationTest.save.adv.battle=null;true');
+      console.log('实时目标物种与K的有限入包证据、敌方白名单Chrome双世界验证通过。');
       // 模拟其他插件保留的隐藏对话框，以及普通非模态 dialog；主世界不能误拦截。
       for (const scene of ['hidden', 'display-none', 'ancestor-hidden', 'offscreen', 'nonmodal']) {
         await evaluate(sourceSession, `(() => {

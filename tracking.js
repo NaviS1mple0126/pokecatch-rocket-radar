@@ -20,6 +20,14 @@
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }
       : { state: 'completed', reason: '本轮已结束，按最新图鉴与实际加成选择下一轮' };
+    if (track.restarted) {
+      if (save.adv?.chapter !== track.chId) return paused('已离开目标章节，本次自动进图已停止');
+      const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds);
+      return { state: 'waiting', reason: capture.state === 'flee'
+        ? '已进图；当前实际捕获条件下预计会脱球，保留本轮等待结算，不重复重开'
+        : capture.label === '捕获已关闭' ? '已进图，但游戏捕获开关已关闭，请核对游戏设置；不重复重开'
+          : '已确认进图，距目标还剩 ' + (track.K - base) + ' 场；等待实际遭遇和投球结算' };
+    }
     if (track.riskPaused) return paused('当前路线只有单点或余量不足，等待安全路线后自动重新规划', true);
     if (!track.restarted && !track.manual && track.captureOutcome &&
       root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
@@ -28,7 +36,6 @@
     if (track.deferred) return { state: 'deferred', reason: '目标暂存，约再遇 ' +
       Math.max(0, track.K - base - (root.PCG_TRACKING_RUNNER?.lead || 5)) +
       ' 场后重新核对时段、天气和路线' };
-    if (track.restarted && save.adv?.chapter !== track.chId) return paused('已离开目标章节，本次自动进图已停止');
     const entries = track.entryPool || track.entries || [track.entryK];
     if (!track.restarted && base > Math.max(...entries)) return { state: 'missed' };
     if (track.chId > (save.adv?.unlocked ?? save.adv?.chapter ?? 0)) return paused('目标章节尚未解锁，等待可执行路线', true);

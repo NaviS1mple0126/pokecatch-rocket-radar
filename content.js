@@ -565,6 +565,12 @@
   $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
 
   function chooseTarget(s, targetK, contextKey, tier, save, base, manual = false) {
+    // 已确认进图的本轮只能等待结算，手选不能撤销落点事实。
+    if (manual && track?.restarted && track.scope === window.PCG_BERRIES.scope(save) &&
+      window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') {
+      journal.record('control', '已进图，本轮结算前不重新选择或重开章节', track, save);
+      return;
+    }
     runner?.cancel();
     padding?.cancel();
     berryOpportunity = null;
@@ -746,7 +752,7 @@
       const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (roundEnded) {
-        const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save);
+        const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save, window.PCG_NATIVE_NAVIGATION?.evidence?.(track));
         $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
         journal.record('result', result, track, save);
       }
@@ -900,7 +906,9 @@
     journal.observe(track, observed);
     const held = padding?.pulse();
     if (!held) runner?.pulse();
-    journal.observe(track, readTargetBerry());
+    const fresh = readTargetBerry();
+    journal.observe(track, fresh);
+    journal.navigation(track, fresh, runner?.message || padding?.message || '');
   }
   updateUI();
   setInterval(updateUI, 1000);

@@ -120,3 +120,16 @@ test('手机可视区域缩放偏移与软键盘事件合并，旧浏览器有�
   assert.equal(vars['--pc-view-height'], '260px'); assert.equal(paints, 2);
   c.visualViewport = null; assert.equal(c.PCG_HUD_VIEWPORT.read().width, 400);
 });
+
+test('进图等待与投球条件变更去重并记录，导出不包含实时个体标识', () => {
+  const c = load(), s = save(), t = target(c, s), journal = c.PCG_ROAD_JOURNAL.create({ clock: () => now });
+  for (let i = 0; i < 20; i++) journal.navigation(t, s, '等待战斗结算，最晚入图 k=198');
+  assert.equal(journal.list().filter(r => r.type === 'navigation').length, 1);
+  journal.observe(t, s, { state: 'pending' });
+  journal.observe(t, s);
+  assert.equal(journal.list().filter(r => r.type === 'conditions').length, 1);
+  const changed = { ...s, buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 60000 } } };
+  journal.observe(t, changed);
+  assert.equal(journal.list().filter(r => r.type === 'conditions').length, 2);
+  assert.doesNotMatch(journal.exportText(), /trainer|uid|scope/);
+});
