@@ -1,42 +1,165 @@
-# 开发与验证约定
+# CLAUDE.md
 
-## JavaScript
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-- 2.1.1 路闪布局/筛选与垫步交接变更执行完整 Node 测试、`scripts/check.cjs` 及浏览器 `--hud`、`--navigation`、`--berries`。`scripts/hud-layout-smoke.cjs` 验证六组尺寸、候选可用高度、滚动/焦点、组合筛选与目标保留；名称17px、开关15px不缩小。垫步测试覆盖 Mega 章节排除、未调用入口失败回退、交接一次通知、较低概率同物种重规划及外部来源仍停止；不得把已调用但未知结果改成自动重试。
-- 捕获结论、速度和快速垫步变更运行 `node --test tests/capture-padding.test.js tests/hud-selection.test.js tests/native-navigation.test.js` 及 `scripts/browser-smoke.cjs --navigation`、`--hud`、`--berries`。对照 `tests/fixtures/capture-oracle.cjs` 的公开标准投球片段，使用合成账号，不在真实游戏试抓。垫步仍复用原入口提交/确认，来源仅在确认后受控交接；不得写真实计数或打断战斗。原生路线投影只包含节点类型和特殊标记，不暴露真实对象。交换提示样式变更另运行 `--trades`。
-- 追踪复核与自动替代方案变更执行 `node --test tests/tracking-recovery.test.js tests/hud-selection.test.js tests/tracking-safety.test.js` 及 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。浏览器中使用 `scripts/tracking-recovery-smoke.cjs` 合成泡沫栗鼠候选，验证同物种优先、期望收益回退、阶段概率、无安全路线等待、手动停止和旧导航取消；游戏键和真实原生调用数保持不变。
-- 独立窗显示管理变更运行 `node --test tests/offline-window.test.js tests/offline.test.js`，以及正常浏览器冒烟与 `--edge-fallback`。临时扩展保留真实窗口管理模块，先最小化预测窗，再关闭合成来源标签，核对恢复 normal、前置及一次消费；用户再次最小化后不得抢回。不增加 tabs 权限，不以持续 focus 冒充始终置顶。
-- 代码保持与现有原生 JavaScript 风格一致，不引入构建步骤或第三方运行时依赖。
-- 数据分析只能只读访问游戏数据，不得直接写入游戏存档或 Web Storage。用户已授权原生进章快路径：`navigation-main.js` 只允许调用 `Screens.adventure.goChapter/restartChapter`，正常游戏行为由游戏执行，禁止直接更改队伍、计数、果子或调用保存/读档接口。接口未识别时回退原 DOM 按钮；自动续吃仍只点击原按钮；选项仅写扩展自身 `chrome.storage.local`。
-- 修改 JavaScript 后执行本地语法、格式、长度及只读边界检查：
+## 项目概述
 
+火箭队 — Chrome/Edge 的 PokéCatch 辅助扩展（Manifest V3 内容脚本）。提供路闪追踪、树果续吃、交换只读分析、隔离离线神兽预测及全自动离线捕获。纯原生 JavaScript，无构建步骤、无第三方运行时依赖。
+
+## 常用命令
+
+### 检查
 ```cmd
 node scripts\check.cjs
 ```
+语法、UTF-8、格式、文件长度及只读边界检查，修改 JS 后必须通过。
 
-- 新增或修改功能后运行 Node.js 内置测试：
-
+### 测试
+按模块选择测试文件，Windows 下传入明确路径，不依赖 shell 通配符：
 ```cmd
-node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\offline.test.js tests\berry-renewal.test.js tests\updates.test.js tests\publish.test.js tests\folder.test.js
+node --test tests\offline-target.test.js tests\offline.test.js
+```
+完整测试集：
+```cmd
+node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\tracking-recovery.test.js tests\offline.test.js tests\offline-target.test.js tests\offline-window.test.js tests\berry-renewal.test.js tests\updates.test.js tests\mobile-updates.test.js tests\publish.test.js tests\folder.test.js tests\native-navigation.test.js tests\padding-strategy.test.js tests\capture-padding.test.js
 ```
 
-- 修改 `manifest.json` 后需在 Chrome 扩展管理页重新加载插件，并在游戏页刷新后做一次手工冒烟验证。
-- 原生导航变更执行 `node --test tests/native-navigation.test.js tests/tracking-safety.test.js` 与 `node --experimental-websocket scripts/browser-smoke.cjs --navigation`。使用隔离配置和合成游戏对象验证 MAIN 捕获、实时序号、同章重开/跨章前往、队伍与游戏键不变，不对真实账号试进图。
-- 浮动入口、页头锁定和图标变更执行 `node --test tests/hud-dock.test.js tests/hud.test.js` 与 `node --experimental-websocket scripts/browser-smoke.cjs --hud`，检查默认锁定、解锁后的外部点击收起、偏好恢复、窄屏按钮及 SVG 渐变 ID 不重复。
-- Windows 下传入明确测试路径，不依赖 shell 展开通配符。
-- 手机更新分支修改后运行 `node --test tests/mobile-updates.test.js tests/folder.test.js` 及 `node --experimental-websocket scripts/browser-smoke.cjs --updates`。用无目录 API 的隔离页面验证实际 Blob 保存、固定来源/摘要/大小、权限拒绝/重试、320px 布局，并回归电脑目录安装和单次刷新；不安装真实手机扩展，不把 ZIP 保存当成安装成功。
-- 发布前用 `node scripts/publish.cjs --dry-run` 演练，自动化测试仅向本地临时仓库推送。新增文件同步维护 `scripts/package.cjs` 和 `scripts/prepare-upload.cjs` 白名单。发布与更新模块修改前必读 `.agentdocs/frontend/updates.md`。运行 `node --experimental-websocket scripts\browser-smoke.cjs --updates` 检查真实后台与合成GitHub响应，更新器测试仅操作临时安装目录，不在本机注册任务或覆盖真实安装。
-- `node scripts\package.cjs` 生成仅含运行文件的ZIP与SHA-256校验；`node scripts\prepare-upload.cjs` 生成不含代理文档的版本化上传目录。Windows更新器及ZIP调用系统.NET，GitHub工作流使用windows-latest。所有下载限制固定仓库，完整性校验必须通过后才能替换，失败要恢复备份；不能自动关闭用户浏览器。
-- 交换规则变更运行 `node --experimental-websocket scripts\browser-smoke.cjs --trades`，只用本地合成挂单核对到期退回、发布日占位、视口与只读边界。
-- 自动续吃变更另运行 `node --experimental-websocket scripts\browser-smoke.cjs --berries`，用独立临时浏览器及本地模拟原按钮验证隐藏弹窗、真弹窗关闭后补续、后台续吃和防重复消费；不访问真实账号、不消耗真实库存。
-- 涉及独立预测窗、沙盒或 manifest 时，执行 `node --experimental-websocket scripts\browser-smoke.cjs`，使用独立临时浏览器配置与合成存档核对关原标签后继续运行、完整模拟以及真实存档键不变；不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器，不引入第三方测试框架。`--fast-start` 仅缩短临时副本稳定等待用于调试，正式验收不用此选项。
-- 离线沙盒必须先验证不透明源和内存存储；CSP 禁止联网，任何隔离失败均不得启动规则代码。独立观察器只读真实存档；消息验证父窗/沙盒来源与任务编号，快照任何字段变化都使旧结果失效。
-- 离线构建不绑定固定hash文件名或压缩入口变量：由 `sandbox/offline-compat.js` 双重核对结构，再运行合成沙盒自检。自检通过才接收真实快照副本，失败/取消/超时销毁且不回退到真实游戏。自动兼容不等于保证全部未来规则正确。
-- 离线目标与结果变更运行 `node --test tests/offline-target.test.js tests/offline.test.js`，以及完整浏览器冒烟和 `--offline-target=challenge`、`--offline-target=capture`。使用合成异色焰白快照与公开原生离线函数验证挑战阶段退出、捕获阶段继续尝试、特殊形态名、未捕获状态、窄屏和真实键不变；不得通过改写真实 zone/chroma 修复预测。
-- 遭遇规则回归使用 `tests/fixtures/encounter-oracle.cjs` 中的上游纯计算片段，覆盖 336 条路线的天气、昼夜、季节及每日轮换；生产环境不得加载或执行该测试片段。
-- 自动进图保留，通过游戏原有 DOM 按钮完成；操作前重读存档，只在目标序号相等且条件仍有效时点击，验证成功后才能标记已重开。不得直接调用游戏内部方法。
-- 交换计算对照 `tests/fixtures/trade-oracle.cjs`；新挂单按发布热度算等待，按匹配时热度与需求格算概率，上限95%，覆盖整点、封顶和已保存判定。无接取到期退费不计次，额度按发布日计算。补偿迁移仅只读游戏保存结果，不写计数。不得自动挂单、撤回、刷新报价或回写存档。
-- 自动续吃的独立模块约定见 `.agentdocs/frontend/berries.md`。概率已移除手动估算开关，只按实际生效果子和对应地区图鉴计算；续吃仍必须用户独立勾选授权；必须覆盖到期、同类有效、缺货、取消、账号切换、延迟存储及与进图互斥，不在真实账号上消耗物品做自动验证。
-- 火箭队 R 入口和追踪状态约定见 `.agentdocs/frontend/hud.md`；缓存变化不得直接清空目标，必须重校验所选节点。实际加成不足只暂停，只有入图序号恰好相等且重新校验通过才可点击。
-- 深色主题统一维护 `hud.css`、`trade.css` 和 `berry.css`；离线验证可见文字对比度至少 4.5:1。培育屋四种果子必须在库存合并入口过滤，不能修改游戏库存或仅隐藏某一种来源。
-- 交换指引变更验证ready前/到ready/expires边界、no挂单跨ready继续等到期、额度用完、发布日跨午夜、旧day兼容、补偿未保存、发送中/非 NPC 记录/未知及撤回释放占位。每日额度不是重发次数上限，手续费每次收取。
+### 浏览器冒烟
+```cmd
+node --experimental-websocket scripts\browser-smoke.cjs
+node --experimental-websocket scripts\browser-smoke.cjs --navigation
+node --experimental-websocket scripts\browser-smoke.cjs --hud
+node --experimental-websocket scripts\browser-smoke.cjs --berries
+node --experimental-websocket scripts\browser-smoke.cjs --offline-target=capture
+```
+专用冒烟脚本：
+```cmd
+node scripts\hud-layout-smoke.cjs
+node scripts\capture-padding-smoke.cjs
+node scripts\tracking-recovery-smoke.cjs
+```
+使用独立临时浏览器和合成存档，不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器。
+
+### 发布
+```cmd
+node scripts\publish.cjs --dry-run   :: 演练
+node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main）
+```
+发布前提高 `manifest.json` 的 `version`，更新 `RELEASE_NOTES.md`（首行格式：`火箭队 版本号`）。新增文件需同步维护 `scripts/package.cjs` 和 `scripts/prepare-upload.cjs` 白名单。
+
+## 架构
+
+### 入口与脚本加载顺序
+
+`manifest.json` 定义四组内容脚本，加载顺序至关重要：
+
+1. **MAIN world**（`document_start`）：`navigation-main.js` — 唯一允许调用游戏内部 `Screens.adventure.goChapter/restartChapter` 的脚本，通过 `CustomEvent` 桥接到 content script。
+2. **观察器**（`document_start`，`match_about_blank`）：`save-store.js` + `offline-state.js` + `offline-observer.js` — 在 about:blank 离线窗中也可运行，只读真实存档。
+3. **主 content script**（`document_idle`）：`data.js → save-store.js → road-shiny.js → encounters.js → ... → content.js` — 业务脚本链，`content.js` 是 UI 编排主入口。
+4. **离线与引擎**（`document_idle`）：`offline-target.js → sandbox/offline-compat.js → offline-engine.js → offline-estimates.js → raid-pool.js → offline-auto-v2.js → legend-sweep.js → legend-team.js → elite-loader.js` — 离线目标识别、预测引擎、全自动离线捕获和神兽配队。
+5. **扩展自有页面**：`offline.html`（离线观察窗，加载 `offline-window.js` + 业务脚本链）和 `elite-engine.html`（配队引擎，加载 `elite-engine-host.js`）不在 manifest content_scripts 中，脚本直接在各自 HTML 中引用。
+
+### 核心数据流
+
+- **存档**：统一通过 `save-store.js` 的 `PCG_SAVE` 只读访问 `localStorage`，业务代码不直接解析。
+- **路闪预测**：统一通过 `road-shiny.js` 的 `PCG_ROAD_SHINY` 访问。
+- **遭遇计算**：纯计算在 `encounters.js`，UI 在 `content.js`，加成在 `actual-odds.js`，追踪重校验在 `tracking.js`。
+- **特殊形态**：`data.js` 的 `PC_FORM_DATA` 统一维护。普通形态 ID 编码为 `base*100 + form`（如 `38601`），由 `form-display.js` 自动填充到 `PC_DATA` 并可按 ID 直接查找名字。
+- **Mega 团体战形态**：使用 7xxxx 编码（`70000 + base*10 + form`，如 `73801`），名字不在 `PC_DATA` 中，需通过 `Math.floor((nid - 70000) / 10)` 回退查找基础形态名。此回退逻辑在各使用文件（`offline-ui.js`、`offline-auto-v2.js`）中以局部 `nm()` 函数实现，非全局函数。
+
+### 自动化功能互斥
+
+路闪进图、垫步、续吃和离线全自动之间互斥：
+- 离线预测期间暂停进图与续吃（`pcg-offline-auto-hold` 事件）。
+- 续吃与进图互斥，有弹窗或战斗时暂停续吃。
+- 全自动离线期间使用 `navigator.locks` 排他（`pcg.offline.catch`），同一账号不可并发。
+- 关闭预测窗后自动恢复进图与续吃。
+
+### 离线全自动与神兽配队
+
+离线捕获 v2（`offline-auto-v2.js`）和神兽扫荡（`legend-sweep.js`）+ 配队（`legend-team.js`）构成完整的离线全自动链路：
+- `offline-auto-v2.js`：管理离线全自动任务（重抽配置、排他锁、Worker 引擎调度），只点击原生「继续」按钮，不写存档。
+- `legend-sweep.js`：自动进图到神兽区域并触发捕获战，只点击游戏地图原生按钮。
+- `legend-team.js`：把 WASM 推荐队伍写入游戏编队窗，只点击原生编队窗按钮。
+- `raid-pool.js`：团战池数据与筛选逻辑。
+- 重型 WASM 配队引擎（蛛插件）在 `elite-engine.html` 内以隐藏 iframe 运行，`elite-loader.js` 负责加载和消息桥接。
+- 离线观察窗由 `offline-window.js`（前景页）和 `offline-window-background.js`（后台服务）管理，关闭来源游戏标签后恢复前置一次。
+
+### 沙盒隔离
+
+离线预测在不透明源沙盒（`sandbox/offline.html`）中运行，CSP 禁止联网：
+- `offline-engine.js` 自动发现游戏构建并双重核对结构。
+- `sandbox/offline-compat.js` 验证沙盒隔离完整性。
+- 两份独立副本给出观测区间，样本次数不是真实捕获概率。
+- WASM 引擎运行环境：`sandbox/raidlab-*.js`（团战计算）和 `sandbox/elite-*.js`（配队引擎）在沙盒内执行；`elite-engine.html` 需要 `'wasm-unsafe-eval'` CSP。
+
+### 原生导航桥
+
+`navigation-bridge.js` 在 content script 侧桥接 MAIN world 的 `navigation-main.js`：
+- 通过 `CustomEvent`（`pcg-native-navigation-request/reply-v1`）同步请求/响应。
+- 接通实时来源后，`probe`/`snapshot` 暂缺返回 `null` 等待恢复，不降级到旧落盘数据。
+- 未识别接口或连接丢失时回退到原 DOM 按钮流程。
+
+### 更新系统
+
+- `update-background.js`（service worker）每 5 分钟读取 `latest.json`。
+- `updater/core.cjs` 提供校验、解压、替换和回滚；`localFile` 验证路径安全（穿越、设备名、链接）。
+- Windows 外部更新器（`update.cmd`）在浏览器关闭后替换文件。
+- 手机通过 ZIP 下载+手动导入。
+- GitHub Actions 在 main 分支变更时发布正式版。
+
+### 测试体系
+
+- **单元测试**：Node.js 内置 `node:test`，不引入第三方框架。
+- **Oracle 夹具**：`tests/fixtures/encounter-oracle.cjs`（336 条路线遭遇规则）、`tests/fixtures/trade-oracle.cjs`（交换计算）、`tests/fixtures/capture-oracle.cjs`（投球片段）。生产环境不得加载 oracle 文件。
+- **冒烟测试**：`scripts/browser-smoke.cjs` 使用 Puppeteer 启动临时浏览器，合成存档验证完整流程。另有 `scripts/hud-layout-smoke.cjs`、`scripts/capture-padding-smoke.cjs`、`scripts/tracking-recovery-smoke.cjs` 专项冒烟。
+
+## 只读边界（红线）
+
+- 禁止直接写入或篡改游戏的 `localStorage`、`sessionStorage`、存档对象及内部状态。
+- `navigation-main.js` 只允许调用 `Screens.adventure.goChapter/restartChapter`；接口未识别时回退原 DOM 按钮。
+- 自动续吃只点击原按钮，不直接消费游戏库存。
+- 离线全自动只点击原生「继续」按钮，神兽扫荡只点击地图原生按钮，配队只点击编队窗原生按钮。
+- 所有选项仅写扩展自身 `chrome.storage.local`。
+- 闪光图鉴以 `save.dex[id].shiny` 真值为准，不自行判定。
+- 离线沙盒禁止联网，副本不运行真实 Game 内部方法。
+- 不自动挂单、撤回、刷新报价或回写存档。
+
+## 代码风格
+
+- 原生 JavaScript，与现有风格一致，不引入构建步骤或第三方依赖。
+- 单文件不超过 1000 行（`sandbox/elite-*.js` 例外，WASM 胶水代码允许超出）。
+- 7xxxx Mega 团体战形态 ID 名字查找需通过 `Math.floor((nid - 70000) / 10)` 回退到基础形态名（`PC_DATA[base]`），此逻辑在各文件中以局部 `nm()` 函数实现，非全局函数。
+- 全局对象导出模式：每个模块用 IIFE 封装并通过 `window.PCG_*` 或 `window.PC_*` 挂载，后续脚本通过全局变量访问。新增模块遵循同一模式。
+
+## 修改验证矩阵
+
+| 变更范围 | 必须执行 |
+|---|---|
+| 任何 JS | `node scripts\check.cjs` |
+| 新增/修改功能 | Node 测试 + 对应冒烟 |
+| 路闪布局/筛选/垫步 | `--hud --navigation --berries` + `scripts/hud-layout-smoke.cjs` + 垫步测试 |
+| 捕获结论/速度/垫步 | `capture-padding.test.js` `padding-strategy.test.js` `hud-selection.test.js` `native-navigation.test.js` + `--navigation --hud --berries` + `scripts/capture-padding-smoke.cjs` |
+| 追踪复核/替代方案 | `tracking-recovery.test.js` `hud-selection.test.js` `tracking-safety.test.js` + `--navigation` + `scripts/tracking-recovery-smoke.cjs` |
+| 离线目标/结果 | `offline-target.test.js` `offline.test.js` + 完整冒烟 + `--offline-target=challenge/capture` |
+| 离线全自动/配队/扫荡 | `offline-window.test.js` `offline-target.test.js` `offline.test.js` + 完整冒烟 + `--offline-target=capture` |
+| 原生导航 | `native-navigation.test.js` `tracking-safety.test.js` + `--navigation` |
+| 浮动入口/页头/图标 | `hud-dock.test.js` `hud.test.js` + `--hud` + `scripts/hud-layout-smoke.cjs` |
+| 自动续吃 | `--berries` |
+| 交换规则 | `--trades` |
+| 沙盒/manifest/预测窗 | 完整冒烟 |
+| 更新模块 | `updates.test.js` + `--updates` + 必读 `.agentdocs/frontend/updates.md` |
+| 手机更新 | `mobile-updates.test.js` `folder.test.js` + `--updates` |
+| manifest.json | 重新加载插件 + 游戏页刷新 + 手工冒烟 |
+
+## 文档
+
+`.agentdocs/index.md` 为索引，记录所有代理文档的位置与用途。修改功能前查阅对应文档：
+- `frontend/capture-padding.md` — 捕获结论、垫步与交接
+- `frontend/encounters.md` — 遭遇预测与自动进图
+- `frontend/hud.md` — 面板展示层与样式约定
+- `frontend/berries.md` — 续吃授权与互斥
+- `frontend/trades.md` — 交换计算
+- `frontend/offline-prediction.md` — 离线沙盒与双样本估算
+- `frontend/tracking-safety-plan.md` — 连续续追与防抢跑
+- `frontend/updates.md` — 更新系统

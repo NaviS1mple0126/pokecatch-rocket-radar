@@ -85,7 +85,7 @@
   let sweepIndex = 0;
   let stopRequested = false;
 
-  async function sweep(onProgress, winRate = 75) {
+  async function sweep(onProgress, winRate = 75, cutMs = 8 * 60000) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;
@@ -159,7 +159,7 @@
           console.log('[sweep] 已进图，等待离线抓取');
           const start = Date.now();
           const beforeDex = JSON.stringify(readSave()?.dex || {});
-          while (Date.now() - start < 10 * 60000 && !stopRequested) {
+          while (Date.now() - start < cutMs + 2 * 60000 && !stopRequested) {
             await sleep(3000);
             if (stopRequested) break;
             const s = readSave();

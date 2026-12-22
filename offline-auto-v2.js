@@ -8,7 +8,7 @@
   const SAVE_KEY = 'gachamon-save-v1';
   const CFG_KEY = 'pcg.offlineAutoCfg.v1';
   const JOB_KEY = 'pcg.offlineAutoJob.v2';
-  const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100 });
+  const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100, winRate: 75 });
   const LOCK = 'pcg.offline.catch';
   const storage = root.chrome?.storage?.local;
 
@@ -345,7 +345,14 @@
   root.PCG_OFFLINE_AUTO_V2_API = {
     tick,
     get cfg() { return cfg; },
-    async setOn(value) { const was = cfg.on; cfg.on = !!value; if (cfg.on && !was) stopped = false; try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {} }
+    async setOn(value) {
+      // 先从 storage 读取最新配置，避免内存中旧 cfg 覆盖 UI 刚写入的新值
+      await loadCfg();
+      const was = cfg.on;
+      cfg.on = !!value;
+      if (cfg.on && !was) stopped = false;
+      try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
+    }
   };
   root.setInterval(tick, 1000);
 })(typeof window !== 'undefined' ? window : globalThis);

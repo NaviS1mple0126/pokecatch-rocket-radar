@@ -206,17 +206,62 @@
   const offlineAutoCfg = () => {
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
     const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 100)));
-    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 75));
+    const winRate = currentWinRate;
     return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate };
   };
   const saveOfflineAutoCfg = async () => {
     const c = offlineAutoCfg();
-    try { chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); } catch {}
+    try { await chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); } catch {}
     try { await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch {}
     updateUI();
   };
   $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
-  // 可抓神兽列表 + 一键扫荡
+
+  // 地区中文名映射
+  const REGIONS = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
+  const REG_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
+  // 胜率阈值：按钮组替代数字输入
+  let currentWinRate = 75;
+  const getWinrateBtns = () => {
+    const g = $('pc-offline-winrate-group');
+    return g ? [...g.querySelectorAll('.pc-winrate-btn')] : [];
+  };
+  const bindWinrateBtns = () => {
+    for (const btn of getWinrateBtns()) {
+      btn.onclick = () => {
+        if (window.PCG_LEGEND_SWEEP_API?.sweeping) return;
+        currentWinRate = Number(btn.dataset.winrate) || 75;
+        for (const b of getWinrateBtns()) b.setAttribute('aria-pressed', String(b === btn));
+        saveOfflineAutoCfg();
+        updateSweepStartLabel();
+      };
+    }
+  };
+  bindWinrateBtns();
+
+  // 勾选集合 + 持久化
+  const SWEEP_SEL_KEY = 'pcg.sweepLegends.v1';
+  const sweepSelectedLegends = new Set();
+  const saveSweepSelection = () => {
+    try { chrome.storage.local.set({ [SWEEP_SEL_KEY]: [...sweepSelectedLegends] }); } catch {}
+  };
+  const loadSweepSelection = async () => {
+    try {
+      const arr = (await chrome.storage.local.get(SWEEP_SEL_KEY))[SWEEP_SEL_KEY];
+      if (Array.isArray(arr)) { sweepSelectedLegends.clear(); for (const k of arr) if (typeof k === 'string') sweepSelectedLegends.add(k); }
+    } catch {}
+  };
+
+  // 扫荡按钮动态文本
+  function updateSweepStartLabel() {
+    const btn = $('pc-offline-sweep');
+    if (!btn || window.PCG_LEGEND_SWEEP_API?.sweeping) return;
+    const total = sweepSelectedLegends.size;
+    btn.textContent = total ? `一键扫荡（已选 ${total} · 胜率 ≥ ${currentWinRate}%）` : '请先勾选扫荡目标';
+    btn.disabled = !total;
+  }
+
+  // 可抓神兽列表 + 按地区分组渲染
   let catchableItems = [];
   const refreshCatchable = async () => {
     console.log('[sweep] refreshCatchable 开始');
@@ -258,31 +303,125 @@
             normal: st ? !!st.normal : !d,
             chroma: st ? !!st.chroma : false,
             chromaStage: st ? st.chromaStage : null,
+            state: st ? st.state : null,
             name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
           };
         }).filter(it => it.normal || it.chroma);
       } else {
         catchableItems = states.map(st => ({
           id: st.id, foe: st.foe, normal: !!st.normal, chroma: !!st.chroma, chromaStage: st.chromaStage,
+          state: st.state,
           name: (window.PC_DATA && window.PC_DATA[st.foe] && window.PC_DATA[st.foe].n) || ('#' + st.foe)
         })).filter(it => it.normal || it.chroma);
       }
-      if (!catchableItems.length) { list.textContent = '所有神兽均已捕获'; return; }
-      try { window.PCG_LEGEND_SWEEP_API && window.PCG_LEGEND_SWEEP_API.setSweepList(catchableItems); } catch {}
-      list.innerHTML = catchableItems.map(it => {
-        const nm = it.name || (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
-        const label = (it.chroma ? '异色' : '') + nm;
-        return '<span class="pc-catch-item' + (it.chroma ? ' chroma' : '') + '" title="' + nm + (it.region ? ' · ' + it.region : '') + '">' + label + '</span>';
-      }).join('');
+      if (!catchableItems.length) { list.textContent = '所有神兽均已捕获'; updateSweepStartLabel(); return; }
+      // 按地区分组渲染
+      renderSweepList(list);
     } catch (e) {
       list.textContent = '读取失败：' + (e && e.message ? e.message : e);
     }
   };
+
+  // 阶段状态 badge
+  function stageBadge(it) {
+    if (it.chroma) return '异色团战';
+    if (it.chromaStage === 1) return '闪光挑战';
+    if (it.normal) return '普通';
+    if (it.state && it.state !== 'open' && it.state !== 'done') return '暂不可打';
+    return '精英挑战';
+  }
+
+  function renderSweepList(list) {
+    const byReg = new Map();
+    for (const it of catchableItems) {
+      const r = it.region || '_unknown';
+      if (!byReg.has(r)) byReg.set(r, []);
+      byReg.get(r).push(it);
+    }
+    // 按地区排序
+    const sortedRegs = [...byReg.keys()].sort((a, b) => {
+      const ia = REG_ORDER.indexOf(a), ib = REG_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    const frag = document.createDocumentFragment();
+    for (const regKey of sortedRegs) {
+      const items = byReg.get(regKey);
+      const regName = REGIONS[regKey] || (regKey === '_unknown' ? '其他' : regKey);
+      const box = document.createElement('div');
+      box.className = 'pc-sweep-reg-box';
+      // 地区标题行
+      const head = document.createElement('div');
+      head.className = 'pc-sweep-reg-head';
+      const allChecked = items.every(it => sweepSelectedLegends.has(String(it.id)));
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.textContent = allChecked ? '取消本区' : '全选本区';
+      toggleBtn.onclick = () => {
+        for (const it of items) {
+          const key = String(it.id);
+          if (allChecked) sweepSelectedLegends.delete(key);
+          else sweepSelectedLegends.add(key);
+        }
+        saveSweepSelection();
+        renderSweepList(list);
+      };
+      head.append(Object.assign(document.createElement('span'), { textContent: regName + '（' + items.length + '）' }), toggleBtn);
+      box.append(head);
+      // chip 容器
+      const chips = document.createElement('div');
+      chips.className = 'pc-sweep-chips';
+      for (const it of items) {
+        const key = String(it.id);
+        const checked = sweepSelectedLegends.has(key);
+        const locked = it.state && it.state !== 'open' && it.state !== 'done' && !it.normal && !it.chroma;
+        const label = document.createElement('label');
+        label.className = 'pc-sweep-chip' + (checked ? ' is-checked' : '') + (locked ? ' is-locked' : '');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checked;
+        cb.onchange = () => {
+          if (cb.checked) sweepSelectedLegends.add(key);
+          else sweepSelectedLegends.delete(key);
+          saveSweepSelection();
+          updateSweepStartLabel();
+          // 只更新当前 chip 的样式，不重建整个列表
+          label.classList.toggle('is-checked', cb.checked);
+        };
+        const nm = it.name || (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
+        const shortName = nm.replace(/\s*\(Lv\.\d+\).*$/, '').trim();
+        const badge = stageBadge(it);
+        label.append(cb, Object.assign(document.createElement('span'), { textContent: shortName }), Object.assign(document.createElement('small'), { textContent: badge }));
+        chips.append(label);
+      }
+      box.append(chips);
+      frag.append(box);
+    }
+    if (!catchableItems.length) frag.append(Object.assign(document.createElement('span'), { textContent: '所有神兽均已捕获异色', className: 'pc-sweep-hint' }));
+    list.replaceChildren(frag);
+    updateSweepStartLabel();
+  }
+
   $('pc-offline-list-refresh').onclick = () => refreshCatchable();
+  // 全选/清空按钮
+  $('pc-offline-sweep-all').onclick = () => {
+    for (const it of catchableItems) sweepSelectedLegends.add(String(it.id));
+    saveSweepSelection();
+    const list = $('pc-offline-catchable-list');
+    if (catchableItems.length) renderSweepList(list);
+    updateSweepStartLabel();
+  };
+  $('pc-offline-sweep-clear').onclick = () => {
+    sweepSelectedLegends.clear();
+    saveSweepSelection();
+    const list = $('pc-offline-catchable-list');
+    if (catchableItems.length) renderSweepList(list);
+    updateSweepStartLabel();
+  };
+
   $('pc-offline-sweep').onclick = async () => {
     console.log('[sweep] 点击扫荡按钮');
     const api = window.PCG_LEGEND_SWEEP_API;
-    console.log('[sweep] api=', !!api, 'sweeping=', api && api.sweeping, 'catchable=', catchableItems.length);
+    console.log('[sweep] api=', !!api, 'sweeping=', api && api.sweeping, 'selected=', sweepSelectedLegends.size);
     if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
     // 扫荡中 → 停止
     if (api.sweeping) {
@@ -290,30 +429,35 @@
       $('pc-offline-message').textContent = '已请求停止扫荡，等待当前步骤结束…';
       return;
     }
-    if (!catchableItems.length) { await refreshCatchable(); }
-    if (!catchableItems.length) { $('pc-offline-message').textContent = '没有可抓的神兽'; return; }
+    // 只扫勾选的
+    const selectedItems = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id)));
+    if (!selectedItems.length) {
+      if (!catchableItems.length) await refreshCatchable();
+      if (!catchableItems.length) { $('pc-offline-message').textContent = '没有可抓的神兽'; return; }
+      $('pc-offline-message').textContent = '请先勾选至少一个扫荡目标'; return;
+    }
     if (!window.PCG_OFFLINE_AUTO_V2_API) { $('pc-offline-message').textContent = '自动版引擎未加载'; return; }
     // 开启自动版 + 扫荡
     $('pc-offline-auto-v2').checked = true;
     await saveOfflineAutoCfg();
-    api.setSweepList(catchableItems);
-    const winRate = Math.max(0, Math.min(100, Number($('pc-offline-winrate').value) || 75));
+    api.setSweepList(selectedItems);
+    const winRate = currentWinRate;
+    const cutMs = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8)) * 60000;
     $('pc-offline-sweep').textContent = '停止扫荡';
     $('pc-offline-sweep').classList.add('stop');
+    $('pc-offline-sweep').disabled = false;
     try {
       const r = await api.sweep(prog => {
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
-      }, winRate);
+      }, winRate, cutMs);
       $('pc-offline-message').textContent = r.stopped ? '扫荡已停止（已捕获 ' + r.done + '，跳过 ' + (r.skipped || 0) + '）' : (r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason));
     } finally {
-      $('pc-offline-sweep').textContent = '一键扫荡';
       $('pc-offline-sweep').classList.remove('stop');
-      $('pc-offline-sweep').disabled = false;
+      updateSweepStartLabel();
     }
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
-  $('pc-offline-winrate').onchange = () => { saveOfflineAutoCfg(); };
   (async () => {
     try {
       const m = (await chrome.storage.local.get('pcg.offlineMode.v1'))['pcg.offlineMode.v1'];
@@ -325,9 +469,16 @@
         $('pc-offline-auto-v2').checked = !!cfg.on;
         if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
         if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
-        if (Number.isFinite(cfg.winRate)) $('pc-offline-winrate').value = cfg.winRate;
+        // 恢复胜率按钮组状态
+        if ([50, 75, 90].includes(Number(cfg.winRate))) {
+          currentWinRate = Number(cfg.winRate);
+          for (const b of getWinrateBtns()) b.setAttribute('aria-pressed', String(Number(b.dataset.winrate) === currentWinRate));
+        }
       }
     } catch {}
+    // 恢复勾选状态
+    await loadSweepSelection();
+    updateSweepStartLabel();
   })();
   function resumeOnline() {
     if (!offlineHold) return;

@@ -193,14 +193,21 @@
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</label>
-                <label title="WASM 模拟胜率低于此阈值时跳过该神兽"><span>胜率阈值</span> <input type="number" id="pc-offline-winrate" min="0" max="100" step="1" value="75"> <span>%</span></label>
+              </div>
+              <div class="pc-offline-winrate-row" id="pc-offline-winrate-group" role="radiogroup" aria-label="最低胜率阈值">
+                <span class="pc-offline-winrate-label">胜率阈值</span>
+                <button type="button" class="pc-winrate-btn" data-winrate="50" aria-pressed="false">≥ 50%</button>
+                <button type="button" class="pc-winrate-btn" data-winrate="75" aria-pressed="true">≥ 75%</button>
+                <button type="button" class="pc-winrate-btn" data-winrate="90" aria-pressed="false">≥ 90%</button>
               </div>
             </div>
             <div class="pc-offline-catchable">
               <div class="pc-offline-catchable-head">
                 <strong>可抓神兽</strong>
+                <button type="button" id="pc-offline-sweep-all">全选</button>
+                <button type="button" id="pc-offline-sweep-clear">清空</button>
                 <button type="button" id="pc-offline-list-refresh">刷新列表</button>
-                <button type="button" id="pc-offline-sweep" class="primary">一键扫荡</button>
+                <button type="button" id="pc-offline-sweep" class="primary" disabled>请先勾选扫荡目标</button>
               </div>
               <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">点击「刷新列表」查看当前可抓的神兽与异色。</div>
             </div>
