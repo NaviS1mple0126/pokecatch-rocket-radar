@@ -157,6 +157,7 @@
           </details>
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
+          <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
@@ -177,7 +178,7 @@
         </section>
         <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">少见</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
-          <div class="pc-page-heading"><div><strong>离线神兽预测</strong><p>本地隔离副本 · 只读预测</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
+          <div class="pc-page-heading"><div><strong>离线神兽</strong><p>独立预测 · 自动抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
             <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
             <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
@@ -188,29 +189,34 @@
           </div>
           <div id="pc-offline-auto-view" hidden>
             <p class="pc-offline-risk">⚠ 自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p>
-            <div class="pc-offline-mode">
-              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
+            <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
+              <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
+              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、重抽并继续结算。</p>
+              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
               <div class="pc-offline-auto-fields">
-                <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
-                <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</label>
+                <label><span>重抽阈值</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
+                <label><span>重抽上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
               </div>
+              <p class="pc-auto-help">预计耗时超过阈值时重抽；达到次数上限后停止。</p>
+            </section>
+            <section class="pc-auto-card pc-offline-catchable" aria-label="批量扫荡">
+              <div class="pc-auto-heading"><strong>批量扫荡</strong><span id="pc-sweep-count" class="pc-auto-state">未选择目标</span></div>
+              <p class="pc-auto-copy">选择当前可抓的神兽，按顺序配队、进图并自动抓取。</p>
               <div class="pc-offline-winrate-row" id="pc-offline-winrate-group" role="radiogroup" aria-label="最低胜率阈值">
-                <span class="pc-offline-winrate-label">胜率阈值</span>
+                <span class="pc-offline-winrate-label">配队最低胜率</span>
                 <button type="button" class="pc-winrate-btn" data-winrate="50" aria-pressed="false">≥ 50%</button>
                 <button type="button" class="pc-winrate-btn" data-winrate="75" aria-pressed="true">≥ 75%</button>
                 <button type="button" class="pc-winrate-btn" data-winrate="90" aria-pressed="false">≥ 90%</button>
               </div>
-            </div>
-            <div class="pc-offline-catchable">
               <div class="pc-offline-catchable-head">
-                <strong>可抓神兽</strong>
+                <strong>扫荡目标</strong>
                 <button type="button" id="pc-offline-sweep-all">全选</button>
                 <button type="button" id="pc-offline-sweep-clear">清空</button>
                 <button type="button" id="pc-offline-list-refresh">刷新列表</button>
-                <button type="button" id="pc-offline-sweep" class="primary" disabled>请先勾选扫荡目标</button>
               </div>
-              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">点击「刷新列表」查看当前可抓的神兽与异色。</div>
-            </div>
+              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">先刷新列表，再选择当前可抓的目标。</div>
+              <div class="pc-auto-action"><button type="button" id="pc-offline-sweep" class="primary" disabled>请先勾选扫荡目标</button></div>
+            </section>
           </div>
           <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
         </section>
@@ -226,7 +232,8 @@
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
-    const rateClass = outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
+    const provisional = pinned && state === 'deferred';
+    const rateClass = provisional ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 1 || hasShiny && s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="沿最佳进化路径最多新增 ${s.shinyGain} 项闪光图鉴">可补 ${s.shinyGain}</span>` : '';
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
@@ -240,9 +247,10 @@
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
     const time = pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
-      <span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>本次预计</span></span>
+      <span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>${provisional ? '临近复核' : '本次预计'}</span></span>
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
       <span class="pc-row-badges">${gain}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
+      ${outcome.note ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }

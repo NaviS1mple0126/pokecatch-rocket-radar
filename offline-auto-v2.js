@@ -17,6 +17,7 @@
   let busy = false;
   let stopped = false;
   let view = null;
+  let cancelCurrent = null;
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
@@ -199,6 +200,7 @@
     const v = ensureView();
     let cancelled = false;
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
+    cancelCurrent = cancel;
     v.setSub(j.name);
     v.setError(null);
     v.showStop(true, async () => { cancel(); stopped = true; try { root.PCG_LEGEND_SWEEP_API?.stop(); } catch {} await clearJob(); setHold(false); v.close(); });
@@ -260,6 +262,8 @@
       setHold(false);
       await clearJob();
       return null;
+    } finally {
+      if (cancelCurrent === cancel) cancelCurrent = null;
     }
   }
 
@@ -270,6 +274,7 @@
       let settled = false;
       for (let i = 0; i < 180; i++) {
         await sleep(500);
+        if (!cfg.on) return;
         const s = parse(read());
         if (!s || !s.trainer || owner(s) !== j.owner) throw Error('存档账号变化');
         const ok = root.document.querySelector('.oc-modal .modal-actions button:only-child');
@@ -291,6 +296,7 @@
         if ((j.roll || 0) >= j.limit) throw Error('已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止');
         v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');
         await sleep(1400);
+        if (!cfg.on) return;
         await leave(j);
         return;
       }
@@ -313,7 +319,13 @@
   async function tick() {
     await loadCfg();
     await loadJob();
-    if (!cfg.on) { if (job) await clearJob(); if (view) view.close(); setHold(false); return; }
+    if (!cfg.on) {
+      const owned = !!job || !!view;
+      if (job) await clearJob();
+      if (view) view.close();
+      if (owned) setHold(false);
+      return;
+    }
     if (stopped) { if (view) view.close(); return; }
     if (busy) return;
     const s = parse(read());
@@ -348,9 +360,15 @@
     async setOn(value) {
       // 先从 storage 读取最新配置，避免内存中旧 cfg 覆盖 UI 刚写入的新值
       await loadCfg();
-      const was = cfg.on;
       cfg.on = !!value;
-      if (cfg.on && !was) stopped = false;
+      if (cfg.on) stopped = false;
+      if (!cfg.on) {
+        cancelCurrent?.();
+        root.PCG_LEGEND_SWEEP_API?.stop();
+        await clearJob();
+        setHold(false);
+        view?.close();
+      }
       try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
     }
   };

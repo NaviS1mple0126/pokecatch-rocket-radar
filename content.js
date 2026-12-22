@@ -211,6 +211,9 @@
   };
   const saveOfflineAutoCfg = async () => {
     const c = offlineAutoCfg();
+    $('pc-auto-state').textContent = c.on ? '已启用' : '未启用';
+    $('pc-auto-state').dataset.on = String(c.on);
+    $('pc-offline-auto-v2').nextElementSibling.textContent = c.on ? '停止自动抓取' : '启用自动抓取';
     try { await chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); } catch {}
     try { await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch {}
     updateUI();
@@ -257,6 +260,7 @@
     const btn = $('pc-offline-sweep');
     if (!btn || window.PCG_LEGEND_SWEEP_API?.sweeping) return;
     const total = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id))).length;
+    $('pc-sweep-count').textContent = '已选 ' + total + ' / ' + catchableItems.length;
     btn.textContent = total ? `一键扫荡（已选 ${total} · 胜率 ≥ ${currentWinRate}%）` : '请先勾选扫荡目标';
     btn.disabled = !total;
   }
@@ -474,6 +478,9 @@
       const cfg = (await chrome.storage.local.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
       if (cfg) {
         $('pc-offline-auto-v2').checked = !!cfg.on;
+        $('pc-auto-state').textContent = cfg.on ? '已启用' : '未启用';
+        $('pc-auto-state').dataset.on = String(!!cfg.on);
+        $('pc-offline-auto-v2').nextElementSibling.textContent = cfg.on ? '停止自动抓取' : '启用自动抓取';
         if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
         if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
         // 恢复胜率按钮组状态
@@ -505,6 +512,7 @@
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
       scope: window.PCG_BERRIES.scope(save), lastBase: base, manual };
     track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
+    track.captureBefore = window.PCG_CAPTURE_OUTCOME.snapshot(save, track);
     if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
     hasChosenTarget = true;
   }
@@ -605,6 +613,12 @@
         const actual = odds.at(s.chId);
         const captureChance = odds.captureChance(s.id, s.rate);
         const shinyGain = RS.shinyDexGain(s.id, shinyDex);
+        const captureOutcome = window.PCG_CAPTURE_OUTCOME.evaluate(save, s, s.K ?? K, odds);
+        const eta = pace.state(Math.max(0, (s.K ?? K) - base)).eta;
+        if (captureOutcome.dependency && captureOutcome.berryUntil && eta &&
+          captureOutcome.berryUntil <= Date.now() + eta[1] + 60000) {
+          captureOutcome.note += ' · 可能在投球前到期';
+        }
         const stageKey = [s.chId, s.j, s.K ?? K].join(':');
         if (!stageCache.has(stageKey)) {
           const node = engine.nodes(s.chId)[s.j];
@@ -615,7 +629,7 @@
           denominator: actual.denominator, captureLabel: actual.captureLabel,
           captureChance: captureChance,
           shinyGain: shinyGain,
-          captureOutcome: window.PCG_CAPTURE_OUTCOME.evaluate(save, s, s.K ?? K, odds),
+          captureOutcome,
           shinyPriority: shinyGain * captureChance * s.probability
         });
       };
@@ -643,6 +657,10 @@
       const contextKey = engine.cacheKey();
       const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
+      if (roundEnded) {
+        const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save);
+        $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
+      }
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
         const first = autoPick();

@@ -20,6 +20,8 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     document.getElementById('pc-offline-auto-v2').closest('label').click();true`);
   await delay(100);
   assert.equal(await game('document.getElementById("pc-offline-auto-v2").checked'), true);
+  assert.equal(await game('document.getElementById("pc-auto-state").textContent'), '已启用');
+  assert.equal(await game('document.getElementById("pc-offline-auto-v2").nextElementSibling.textContent'), '停止自动抓取');
   assert.deepEqual(await controls('window.__autoCalls'), [true]);
   await game('document.getElementById("pc-offline-auto-v2").closest("label").click();true');
   await delay(100);
@@ -39,6 +41,22 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     document.getElementById('pc-offline-list-refresh').click();true`);
   await delay(150);
   assert.deepEqual(await game('[...document.querySelectorAll(".pc-sweep-chip")].map(e=>e.textContent)'), ['测试神兽1普通']);
+  for (const width of [560, 360, 320]) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);
+    await delay(150);
+    const fits = await game(`(() => {
+      const view=document.getElementById('pc-offline-auto-view');
+      const fields=[...view.querySelectorAll('input[type=number]')];
+      const buttons=[...view.querySelectorAll('.pc-offline-catchable-head button,.pc-winrate-btn,.pc-auto-action button')];
+      return {fits:view.scrollWidth<=view.clientWidth+1,inputs:fields.every(e=>e.getBoundingClientRect().height>=38),
+        taps:buttons.every(e=>e.getBoundingClientRect().height>=36)};
+    })()`);
+    assert.ok(fits.fits && fits.inputs && fits.taps, '自动版窄屏布局与触摸区域：' + JSON.stringify(fits));
+    await game('document.getElementById("pc-body").scrollTop=0;true');
+    const screenshot = await call('Page.captureScreenshot', { format: 'png' }, session);
+    fs.writeFileSync(path.join(temp, 'offline-redesign-' + width + '.png'), Buffer.from(screenshot.data, 'base64'));
+  }
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   await game('document.getElementById("pc-offline-sweep-all").click();true');
   assert.match(await game('document.getElementById("pc-offline-sweep").textContent'), /已选 1/);
   await controls(`window.__sweepStates[0].normal=false;window.__sweepStates[0].state='closed';

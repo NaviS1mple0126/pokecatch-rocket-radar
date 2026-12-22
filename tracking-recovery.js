@@ -38,6 +38,7 @@
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
         manual: row.id === track.id && !!track.manual,
+        captureBefore: row.id === track.id ? track.captureBefore : root.PCG_CAPTURE_OUTCOME.snapshot(save, { id: row.id, K }),
         riskPaused: false,
         handoffPending: false,
         paddingHandedOff: !!track.paddingHandedOff,

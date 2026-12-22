@@ -1,5 +1,5 @@
 // 离线神兽自动版 Worker 池：Blob Worker 加载 raidlab 引擎，
-// 游戏脚本只从浏览器缓存读（cache:'only-if-cached'），不联网。
+// 优先读取缓存，缓存缺失时匿名读取页面当前版本的同源公开脚本。
 (function () {
   'use strict';
   if (window.__PCG_RAID_POOL__) return;
@@ -36,14 +36,29 @@
     if (cachedGame?.url === url) return cachedGame.source;
     let source;
     try {
-      const res = await fetch(url, { signal, mode: 'same-origin', cache: 'only-if-cached', redirect: 'error' });
+      const res = await fetch(url, { signal, credentials: 'omit', mode: 'same-origin', cache: 'only-if-cached', redirect: 'error' });
       if (!res.ok) throw Error();
       source = await res.text();
     } catch (e) {
       signal.throwIfAborted();
-      throw Error('本地缓存中没有可用的当前游戏脚本，已停止模拟。请检查浏览器是否禁用了缓存');
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      const timer = setTimeout(abort, 30000);
+      try {
+        const res = await fetch(url, { signal: controller.signal, credentials: 'omit', mode: 'same-origin', cache: 'default', redirect: 'error', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw Error('HTTP ' + res.status);
+        source = await res.text();
+      } catch (error) {
+        signal.throwIfAborted();
+        throw Error('当前版本公开脚本读取失败，请检查网络后重试：' + (error.message || error));
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+      }
     }
-    if (!source.includes('new Proxy(Object.create(null)')) throw Error('缓存的游戏脚本格式不兼容');
+    signal.throwIfAborted();
+    if (source.length > 12000000 || !source.includes('new Proxy(Object.create(null)')) throw Error('当前游戏脚本大小异常或格式不兼容');
     cachedGame = { url, source };
     return source;
   }

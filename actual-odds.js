@@ -18,11 +18,11 @@
         shinyLabel: shiny ? rules.catalog[shiny.key].name + ' ×' + shinyMult : '未使用闪率树果' };
     }
     function eligible(ch, tier) { return at(ch).mult >= 2 ** (tier || 0); }
-    function captureChance(id, rate) {
+    function captureChance(id, rate, mult = captureMult) {
       // 普通路线的传说/幻兽使用游戏独立基础率，不能套普通物种的图鉴捕获值。
       const base = root.PCG_ENCOUNTERS.baseOf(id);
-      return root.PC_CATCH.leg.includes(base) ? Math.min(1, 3 / 255 * captureMult)
-        : root.PCG_ROAD_SHINY.captureChance(rate, captureMult);
+      return root.PC_CATCH.leg.includes(base) ? Math.min(1, 3 / 255 * mult)
+        : root.PCG_ROAD_SHINY.captureChance(rate, mult);
     }
     function next(scan) {
       const unlocked = Math.min(data.chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);

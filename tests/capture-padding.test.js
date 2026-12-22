@@ -3,6 +3,24 @@ const assert = require('node:assert/strict');
 const { load, save, freeze } = require('./helpers.cjs');
 const oracle = require('./fixtures/capture-oracle.cjs');
 
+test('投球预判标明捕获果依赖、捕获开关与远期复核，不把结论当入包', () => {
+  const ctx = load(), current = save({ buffs: { capture: { key: 'golden-razz-berry', until: Date.now() + 60000 } } });
+  const row = { id: 572, rate: 255, probability: 1 };
+  const result = ctx.PCG_CAPTURE_OUTCOME.evaluate(current, row, 2);
+  assert.equal(result.label, '预计投球通过');
+  assert.equal(result.dependency, true);
+  assert.match(result.note, /依赖/);
+  const html = ctx.PCG_HUD_UI.candidate({ ...row, captureOutcome: result }, { pinned: true, state: 'deferred', need: 520 });
+  assert.match(html, /pc-capture-result mid/);
+  assert.match(html, /按当前加成/);
+  assert.match(html, /临近复核/);
+  current.adv.capture = { on: false };
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(current, row, 2).state, 'unknown');
+  const before = ctx.PCG_CAPTURE_OUTCOME.snapshot({ mons: [] }, { id: 572, K: 2 });
+  assert.match(ctx.PCG_CAPTURE_OUTCOME.settlement(before, { mons: [] }), /待确认/);
+  assert.equal(ctx.PCG_CAPTURE_OUTCOME.settlement(before, { mons: [{ id: 572, wk: 2, uid: 'new', shiny: true }] }), '已核实异色入包');
+});
+
 test('单次结果对照原生四次摇球规则，90%失败判定重复仍失败，果子改变结果立即重算', () => {
   const ctx = load(), snapshot = freeze(save());
   for (const [id, rate, legendary] of [[572, 255, false], [573, 60, false], [150, 3, true]]) {

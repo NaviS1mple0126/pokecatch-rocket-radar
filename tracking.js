@@ -7,6 +7,11 @@
     if (track.scope !== root.PCG_BERRIES.scope(save)) return paused('账号或地区背包已切换，请重新选择目标');
     if (base < track.lastBase) return paused('存档进度回退，请重新选择目标');
     if (track.failure) return paused(track.failure);
+    if (!track.restarted && track.captureOutcome) {
+      const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds);
+      if (capture.label === '捕获已关闭') return paused('游戏捕获开关已关闭，开启后重新复核', true);
+      if (track.manual && capture.state === 'flee') return paused('当前加成下预计会脱球，手选目标保留，等待捕获条件恢复', true);
+    }
     if (!track.restarted && track.origin) {
       const adv = save.adv || {}, origin = track.origin;
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return paused(adv.chapter !== origin.chapter

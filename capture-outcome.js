@@ -11,19 +11,38 @@
     const probability = odds.captureChance(row.id, row.rate);
     if (!(probability >= 0 && probability <= 1)) return unknown('当前捕获加成无法核对');
     const threshold = Math.pow(probability, 0.25);
-    let caught = true;
+    const plainProbability = odds.captureChance(row.id, row.rate, 1);
+    let caught = true, withoutBerry = true;
     for (let sub = 0; sub < 4; sub++) {
       const roll = root.PCG_ROAD_SHINY.fixedRoll(save, 'wildcatch', K, sub);
       if (!Number.isFinite(roll) || roll < 0 || roll >= 1) return unknown('捕获判定无法核对');
       if (roll >= threshold) caught = false;
+      if (roll >= Math.pow(plainProbability, 0.25)) withoutBerry = false;
     }
     const conditional = row.probability < 1 ? '仅在刷出本阶段时适用；' : '';
-    return { state: caught ? 'catch' : 'flee', label: caught ? '可捕获' : '会脱球', weight: caught ? 1 : 0,
+    const berry = root.PCG_BERRIES.active(save, 'capture');
+    const dependency = caught && !withoutBerry;
+    const berryName = berry ? root.PCG_BERRIES.catalog[berry.key]?.name || '捕获果' : '';
+    const enabled = save.adv?.capture?.on !== false;
+    let note = !enabled ? '游戏捕获开关已关闭' : dependency ? '依赖' + berryName : caught ? '无需捕获果' : '按当前加成';
+    if (enabled && save.adv?.capture?.shiny === false) note += ' · 未开启异色优先，请核对捕获偏好';
+    return { state: !enabled ? 'unknown' : caught ? 'catch' : 'flee',
+      label: !enabled ? '捕获已关闭' : caught ? '预计投球通过' : '预计会脱球', weight: enabled && caught ? 1 : 0,
+      dependency, withoutBerry, berryUntil: dependency ? berry?.until : null, note,
       reason: (odds.at?.(row.chId)?.captureLabel || '当前实际生效加成') + '。' + conditional +
-        '按本 K 核对标准投球。须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。' };
+        note + '。按本 K 核对标准投球，不代表已入包；须开启相应捕获偏好且有容量，转糖与特殊捕获另算。' };
   }
   function priority(row) {
     return row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * row.probability;
   }
-  root.PCG_CAPTURE_OUTCOME = { evaluate, priority };
+  function snapshot(save, row) {
+    return { id: row.id, K: row.K, uids: (save.mons || []).map(m => m.uid) };
+  }
+  function settlement(before, save) {
+    if (!before) return '结果待确认';
+    const caught = (save.mons || []).find(m => m.id === before.id && m.shiny &&
+      m.wk === before.K && !before.uids.includes(m.uid));
+    return caught ? '已核实异色入包' : '结果待确认：未发现对应新精灵，可能脱球、未投球或已转糖';
+  }
+  root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement };
 })(typeof window !== 'undefined' ? window : globalThis);
