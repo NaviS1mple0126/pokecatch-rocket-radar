@@ -4,7 +4,10 @@ test('目标吃果在更早入图前触发，实时来源异常和同类效果�
   const current = save({ wildN: 180, items: { 'nanab-berry': 2 }, adv: { chapter: 0, unlocked: 1, node: 2 } });
   const track = { id: 580, chId: 0, K: 200, entryK: 185, entries: [185, 186], lastBase: 180,
     scope: rules.scope(current), origin: ctx.PCG_TRACKING_CONTROLLER.anchor(current) };
-  const opts = { enabled: true, autoTrack: true, mode: 'rarity', now: Date.now(), lead: 5 };
+  // 此例只验证时机与来源保护，树果收益比较由独立真实预测集成测试覆盖。
+  const planner = { choose: (t, s) => ({ key: s.items?.['nanab-berry'] && !rules.active(s, 'rare') ? 'nanab-berry' : null,
+    reason: rules.active(s, 'rare') ? '同类果效生效中，不覆盖' : '缺货或已无改善' }) };
+  const opts = { enabled: true, autoTrack: true, mode: 'rarity', now: Date.now(), lead: 5, planner };
   assert.equal(rules.targetPlan(track, current, opts).ready, true, '距目标20场但即将进图，应提前吃果');
   assert.equal(rules.targetPlan(track, null, opts).ready, false);
   assert.equal(rules.targetPlan({ ...track, failure: '来源异常' }, current, opts).ready, false);
@@ -56,6 +59,18 @@ test('读数同时区分当前背包和另一侧背包，未知树果可显示�
   assert.equal(rows.find(r => r.key === 'golden-razz-berry').amount, 0);
   assert.equal(rows.find(r => r.key === 'golden-razz-berry').other, 5);
   assert.equal(rows.find(r => r.key === 'new-berry').automatic, false);
+});
+
+test('目标吃果与果子管理共享冷却，结果未确认也不能跨控制器重复消费', async () => {
+  let time = now, used = 0;
+  const c = load(), s = save({ items: { 'nanab-berry': 2 } });
+  const manager = c.PCG_BERRY_AUTO.create({ read: () => s, clock: () => time,
+    storage: { get: async () => ({}), set: async () => {} }, use: async () => { used++; return { ok: false, clicked: true }; } });
+  await manager.sync(s); manager.select('nanab-berry', true);
+  manager.defer('nanab-berry', time + 30000);
+  await manager.tick(); assert.equal(used, 0);
+  time += 30001; await manager.tick(); assert.equal(used, 1);
+  assert.ok(manager.availableAt('nanab-berry') > time);
 });
 
 test('同类一次只选一种，专用与未知树果不会进入自动任务', () => {

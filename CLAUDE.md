@@ -38,7 +38,7 @@ node scripts\hud-layout-smoke.cjs
 node scripts\capture-padding-smoke.cjs
 node scripts\tracking-recovery-smoke.cjs
 ```
-使用独立临时浏览器和合成存档，不在真实账号验证。可通过 `PCG_BROWSER_EXE` 指定浏览器。
+使用独立临时 Chrome 和合成存档，不在真实账号验证。用户已明确禁止 Edge 自动化，回归脚本自动寻找 Chrome，或通过 `PCG_BROWSER_EXE` 指定 Chrome 路径，并显式拒绝 Edge；专用冒烟同样遵守。
 
 ### 发布
 ```cmd
@@ -155,6 +155,7 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 ## 文档
 
 `.agentdocs/index.md` 为索引，记录所有代理文档的位置与用途。修改功能前查阅对应文档：
+- `frontend/reference-road-review.md` — 路闪对照与4.1.0演进依据
 - `frontend/capture-padding.md` — 捕获结论、垫步与交接
 - `frontend/encounters.md` — 遭遇预测与自动进图
 - `frontend/hud.md` — 面板展示层与样式约定

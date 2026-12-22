@@ -32,7 +32,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
       probability: 1, entryK: 185, routes: [185, 186].map(entryK => ({ id: 10, chId: 0, probability: 1, j: 200 - entryK, entryK })) }];
     const original = ctx.PCG_ENCOUNTERS.create;
     ctx.PCG_ENCOUNTERS.create = s => ({ ...original(s), nodes: () => Array.from({ length: 21 }, () => ({})),
-      predict: () => ({ candidates: [{ id: 10, probability: 1 }] }) });
+      predict: () => ({ candidates: [{ id: 10, probability: s.buffs?.dex?.key === 'enigma-berry' ? 1 : 0.5 }] }) });
     ctx.PCG_MAP_ACTIONS.prepare = async () => ({ chId: 0 });
     ctx.PCG_MAP_ACTIONS.commit = () => { clicks++; return { clicked: false }; };
     ctx.PCG_BERRY_ACTIONS.eat = (key, valid) => new Promise(resolve => {
@@ -59,6 +59,64 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     timers[0]();
     assert.equal(attempts.length, 1, '同类生效或取消后不重复消费');
     if (!cancel) assert.match(nodes.get('pc-target-berry-status').textContent, /已生效/);
+  }
+});
+
+test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取消，生效后才选目标', async () => {
+  for (const mode of ['normal', 'stop', 'managed']) {
+    const nodes = new Map(), timers = [], attempts = [];
+    let current = save({ wildN: 190, items: { 'nanab-berry': 2, 'bluk-berry': 2 },
+      dex: { 16: { shiny: true }, 17: { shiny: true }, 18: { shiny: true } },
+      adv: { chapter: 0, unlocked: 0, node: 0 } });
+    const el = id => {
+      const e = { id, style: {}, dataset: {}, rows: [], scrollTop: 0,
+        classList: { contains: () => false, toggle() {} }, setAttribute() {}, querySelectorAll: () => e.rows,
+        get innerHTML() { return e.html || ''; }, set innerHTML(html) {
+          e.html = html;
+          if (id === 'pc-list') e.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)].map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+          else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], el(m[1]));
+        } };
+      return e;
+    };
+    const doc = { getElementById: id => nodes.get(id), createElement: () => el('host'), body: { appendChild: e => nodes.set(e.id, e) } };
+    const ctx = load({ document: doc, setInterval: fn => timers.push(fn), addEventListener() {},
+      chrome: { storage: { local: { get: async () => ({}), set: async () => {} } } } });
+    ctx.PCG_SAVE.read = ctx.PCG_NATIVE_NAVIGATION.read = () => current;
+    ctx.PCG_ROAD_SHINY.scan = s => ({ ready: true, base: s.wildN, merged: [{ gap: 200 - s.wildN, tier: 0 }] });
+    ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 10 || row.id === 132 ? 'catch' : 'flee', weight: 1 });
+    ctx.PCG_ROUTING.build = s => {
+      const id = s.buffs?.rare?.key === 'nanab-berry' ? 132 : 16;
+      const routes = [197, 198].map(entryK => ({ id, chId: 0, probability: 1, j: 200 - entryK, entryK }));
+      return [{ ...routes[0], routes, rate: 255, name: id === 132 ? '百变怪' : '波波' }];
+    };
+    const create = ctx.PCG_ENCOUNTERS.create;
+    ctx.PCG_ENCOUNTERS.create = (s, at) => ({ ...create(s, at), nodes: () => Array(8).fill({}),
+      predict: () => ({ candidates: [{ id: s.buffs?.rare?.key === 'nanab-berry' ? 132 : 16, probability: 1 }] }) });
+    let finish;
+    ctx.PCG_BERRY_ACTIONS.eat = (key, valid) => new Promise(resolve => {
+      attempts.push(key);
+      finish = () => {
+        const ok = valid();
+        if (ok) current = { ...current, items: { ...current.items, [key]: 1 }, buffs: { rare: { key, until: Date.now() + 3600000 } } };
+        resolve({ ok, clicked: ok });
+      };
+    });
+    ctx.PCG_MAP_ACTIONS.prepare = async () => null;
+    vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
+    await new Promise(resolve => setImmediate(resolve)); timers[0]();
+    if (mode === 'managed') nodes.get('pc-berry-list').onchange({ target: { dataset: { berry: 'bluk-berry' }, checked: true } });
+    nodes.get('pc-track-berry').onchange({ target: { checked: true } });
+    assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'));
+    timers[0]();
+    if (mode === 'managed') {
+      assert.ok(!attempts.includes('nanab-berry'));
+      if (finish) finish();
+    } else {
+      assert.deepEqual(attempts, ['nanab-berry']);
+      if (mode === 'stop') nodes.get('pc-track-berry').onchange({ target: { checked: false } });
+      finish(); await new Promise(resolve => setImmediate(resolve)); timers[0]();
+      assert.equal(nodes.get('pc-list').rows.some(row => row.dataset.id === '132' && row.active), mode === 'normal');
+    }
   }
 });
 

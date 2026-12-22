@@ -137,7 +137,7 @@
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
             <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
             <label class="pc-label" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
-            <label class="pc-label" title="临近目标 K 时自动吃与该目标稀有度（或补图鉴）对应的果子，默认关闭"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
+            <label class="pc-label" title="临近进图时按固定K比较遭遇果，只有改善方案才逐颗使用；不覆盖已有同类效果"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
           <details class="pc-padding-options" id="pc-padding-options">
             <summary>策略<span id="pc-padding-mode-label">速度优先 · 实测比较</span></summary>
             <div class="pc-padding-fields">
@@ -152,6 +152,7 @@
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
           <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
+          <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
           <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
@@ -163,7 +164,7 @@
             </div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
-          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。换号、真实回退、外部换图或节点重置、进图结果不明需重新选择目标。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></details><span class="pc-readonly"><i></i>正常按钮操作</span></footer>
+          <footer class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。换号、真实回退、外部换图或节点重置、进图结果不明需重新选择目标。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></details><div class="pc-road-tools"><details class="pc-target-options"><summary>吃果范围</summary><p>当前无可执行补图鉴目标时，也会试算遭遇果能否拓展新目标。优先尊重果子管理同类选择，不覆盖生效效果。以下两类需另行勾选。</p><label><input type="checkbox" id="pc-target-capture">允许使用捕获果（蔓莓果／金色蔓莓果）</label><label><input type="checkbox" id="pc-target-shiny">允许使用星桃果</label></details><details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details></div></footer>
         </div>
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>

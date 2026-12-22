@@ -27,7 +27,7 @@
 #pc-hud, #pc-hud * { box-sizing: border-box; }
 #pc-hud button, #pc-hud input { font: inherit; }
 #pc-hud button { min-width: 0; margin: 0; cursor: pointer; text-transform: none; letter-spacing: normal; box-shadow: none; }
-#pc-hud .pc-widget { position: fixed; display: flex; width: min(560px, calc(100vw - 24px)); flex-direction: column; max-height: min(860px, calc(100dvh - 24px)); touch-action: auto; overflow: hidden; border: 1px solid #484047; border-radius: 15px; background: var(--pc-bg); box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 2px 6px rgba(164, 26, 38, .16); }
+#pc-hud .pc-widget { position: fixed; display: flex; width: min(560px, calc(var(--pc-view-width, 100vw) - 24px)); flex-direction: column; max-height: min(860px, calc(var(--pc-view-height, 100dvh) - 24px)); touch-action: auto; overflow: hidden; border: 1px solid #484047; border-radius: 15px; background: var(--pc-bg); box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 2px 6px rgba(164, 26, 38, .16); }
 #pc-hud .pc-header { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #612029; background: #1c1316; user-select: none; }
 #pc-hud .pc-brand-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px; background: #111115; }
 #pc-hud .pc-brand-icon svg { display: block; width: 38px; height: 38px; }
@@ -43,7 +43,7 @@
 #pc-hud .pc-panel-lock[aria-pressed="false"] .pc-unlock-shackle { display: block; }
 #pc-hud .pc-panel-lock:focus-visible, #pc-hud .pc-launcher:focus-visible { outline: 2px solid #ffe1ae; outline-offset: 4px; }
 #pc-hud .pc-body { display: flex; min-height: 0; flex-direction: column; gap: 12px; padding: 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #484047 #19191f; }
-#pc-hud .pc-widget:has(#pc-road-panel:not([hidden])) { height: min(860px, calc(100dvh - 24px)); }
+#pc-hud .pc-widget:has(#pc-road-panel:not([hidden])) { height: min(860px, calc(var(--pc-view-height, 100dvh) - 24px)); }
 #pc-hud .pc-body:has(> #pc-road-panel:not([hidden])) { flex: 1; overflow: hidden; padding: 10px 14px; }
 #pc-hud .pc-controls { position: relative; display: flex; flex-wrap: wrap; flex: 0 0 auto; gap: 0 10px; padding: 2px 10px; border: 1px solid var(--pc-border); border-radius: 9px; background: #19191f; }
 #pc-hud .pc-label { display: flex; align-items: center; gap: 7px; min-height: 36px; cursor: pointer; }
@@ -137,7 +137,7 @@
 #pc-hud .pc-readonly { display: flex; align-items: center; flex-shrink: 0; gap: 6px; color: #aad9bd; font-size: 12.5px; white-space: nowrap; }
 #pc-hud button:focus-visible, #pc-hud input:focus-visible, #pc-hud summary:focus-visible { outline: 2px solid #ff9297; outline-offset: 3px; }
 @media (max-width: 500px) {
-  #pc-hud .pc-widget { max-height: calc(100dvh - 24px); }
+  #pc-hud .pc-widget { max-height: calc(var(--pc-view-height, 100dvh) - 24px); }
   #pc-hud .pc-body { padding: 12px; gap: 10px; }
   #pc-hud .pc-header { padding: 9px 12px; }
   #pc-hud .pc-body:has(> #pc-road-panel:not([hidden])) { padding: 9px 10px; }
@@ -324,3 +324,30 @@
   #pc-hud .pc-brand-icon { display: none; }
   #pc-hud .pc-update-versions strong { font-size: 18px; }
 }
+
+#pc-hud .pc-road-journal, #pc-hud .pc-target-options { position: relative; flex: 0 0 auto; font-size: 12.5px; color: var(--pc-muted); }
+#pc-hud .pc-road-journal summary, #pc-hud .pc-target-options summary { cursor: pointer; padding: 3px 0; }
+#pc-hud .pc-journal-body, #pc-hud .pc-target-options[open] { padding: 8px; border: 1px solid var(--pc-border); border-radius: 8px; background: #19191f; }
+#pc-hud .pc-journal-body { position: absolute; z-index: 5; inset: 100% 0 auto; max-height: min(320px, calc(var(--pc-view-height, 100dvh) - 100px)); overflow-y: auto; }
+#pc-hud .pc-journal-body p, #pc-hud .pc-target-options p { margin: 0 0 6px; }
+#pc-hud .pc-journal-body ol { margin: 8px 0 0; padding-left: 22px; }
+#pc-hud .pc-journal-body li { padding: 5px 0; overflow-wrap: anywhere; border-bottom: 1px solid var(--pc-border); }
+#pc-hud .pc-journal-body button { min-height: 34px; padding: 4px 8px; margin-right: 6px; border: 1px solid #75646e; border-radius: 6px; color: var(--pc-text); background: #29232b; }
+#pc-hud .pc-target-options label { display: flex; align-items: center; min-height: 34px; gap: 6px; }
+#pc-hud #pc-arrival-risk[data-level="risk"] { color: #ffcf91; }
+#pc-hud[data-short-viewport="true"] .pc-body:has(> #pc-road-panel:not([hidden])) { overflow-y: auto; }
+#pc-hud[data-short-viewport="true"] .pc-candidates { min-height: 180px; flex-shrink: 0; }
+#pc-hud .pc-guide-overlay { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+
+
+#pc-hud .pc-road-tools { position: relative; display: flex; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
+#pc-hud .pc-road-tools .pc-target-options { position: static; }
+#pc-hud .pc-road-tools .pc-target-options[open] { position: absolute; z-index: 6; inset: 0 0 auto; max-height: min(280px, 45dvh); overflow-y: auto; }
+#pc-hud .pc-capture-last:empty { margin: 0; }
+
+#pc-hud .pc-road-tools summary { padding: 1px 0; }
+
+#pc-hud .pc-footer .pc-road-tools { position: static; font-size: 12.5px; flex-shrink: 0; }
+#pc-hud .pc-footer .pc-road-journal { position: static; }
+#pc-hud .pc-footer .pc-journal-body { inset: auto 0 100%; }
+#pc-hud .pc-footer .pc-target-options[open] { inset: auto 0 0; }

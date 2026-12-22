@@ -82,18 +82,17 @@
     if (track.restarted && save.adv?.chapter !== track.chId) return state('已离开目标章节，目标吃果暂停');
     const remaining = track.K - base;
     if (!(remaining > 0)) return state('目标已出现，不再为本轮吃果');
-    const key = targetKey(track, save, options.mode);
-    if (!key) return state('当前目标没有适用的自动遭遇果');
-    const name = catalog[key].name;
     const entry = (track.entries || [track.entryK]).find(k => Number.isFinite(k) && k >= base);
     const lead = Math.max(10, (options.lead || 5) + 2);
-    if (remaining > 10 && (track.restarted || !Number.isFinite(entry) || entry - base > lead)) return state('等待临近进图后使用' + name, key);
-    const now = options.now ?? Date.now(), effect = active(save, catalog[key].family, now);
-    if (effect) return state(effect.key === key ? name + '已生效' : '同类' + (catalog[effect.key]?.name || '效果') + '生效中，不覆盖', key);
-    if (count(save, key) <= 0) return state(name + '缺货，不阻塞进图', key);
-    if (options.retryAt > now) return state('等待' + name + '操作冷却，不阻塞进图', key);
-    if (options.eta?.[1] > 50 * 60000) return state('距目标过久，暂缓使用' + name, key);
-    return state('准备使用' + name + '，生效后重新核对路线', key, true);
+    if (remaining > 10 && (track.restarted || !Number.isFinite(entry) || entry - base > lead)) return state('等待临近进图后比较目标树果');
+    if (options.eta?.[1] > 50 * 60000) return state('距目标过久，暂缓使用目标树果');
+    if (track.special || track.roam || track.override || track.veiled) return state('特殊目标不自动使用遭遇果');
+    const now = options.now ?? Date.now();
+    const plan = (options.planner || root.PCG_TARGET_BERRIES).choose(track, save, options);
+    if (!plan.key) return state(plan.reason);
+    if ((typeof options.retryAt === 'object' ? options.retryAt?.[plan.key] || 0 : options.retryAt || 0) > now) return state('等待' + catalog[plan.key].name + '操作冷却，不阻塞进图', plan.key);
+    return { ...plan, ready: true };
+
   }
   root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey, targetPlan };
 })(typeof window !== 'undefined' ? window : globalThis);

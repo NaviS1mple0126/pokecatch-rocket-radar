@@ -50,15 +50,15 @@
     const clamp = (n, min, max) => Math.max(min, Math.min(Math.max(min, max), n));
     function placePanel() {
       if (panel.hidden) return;
-      const a = rect(host), b = rect(panel), width = root.innerWidth || 1024, height = root.innerHeight || 768;
+      const a = rect(host), b = rect(panel), v = root.PCG_HUD_VIEWPORT.read();
       const x = position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
-      panel.style.left = clamp(x, 12, width - b.width - 12) + 'px';
-      panel.style.top = clamp(a.top - 56, 12, height - b.height - 12) + 'px';
+      panel.style.left = clamp(x, v.left + 12, v.right - b.width - 12) + 'px';
+      panel.style.top = clamp(a.top - 56, v.top + 12, v.bottom - b.height - 12) + 'px';
     }
     function place() {
-      const width = root.innerWidth || 1024, height = root.innerHeight || 768;
-      host.style.left = (position.edge === 'right' ? Math.max(8, width - 64) : 8) + 'px';
-      host.style.top = clamp(position.y * height, 8, height - 64) + 'px';
+      const v = root.PCG_HUD_VIEWPORT.read();
+      host.style.left = (position.edge === 'right' ? Math.max(v.left + 8, v.right - 64) : v.left + 8) + 'px';
+      host.style.top = clamp(v.top + position.y * v.height, v.top + 8, v.bottom - 64) + 'px';
       placePanel();
     }
     function toggle(open) {
@@ -85,15 +85,16 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.changed && Math.hypot(dx, dy) < 5) return;
       drag.changed = true;
-      host.style.left = clamp(drag.left + dx, 8, (root.innerWidth || 1024) - 64) + 'px';
-      host.style.top = clamp(drag.top + dy, 8, (root.innerHeight || 768) - 64) + 'px';
+      const v = root.PCG_HUD_VIEWPORT.read();
+      host.style.left = clamp(drag.left + dx, v.left + 8, v.right - 64) + 'px';
+      host.style.top = clamp(drag.top + dy, v.top + 8, v.bottom - 64) + 'px';
       placePanel();
     });
     function finish() {
       if (!drag) return;
       if (drag.changed) {
-        const r = rect(host), width = root.innerWidth || 1024, height = root.innerHeight || 768;
-        position = { edge: r.left + r.width / 2 < width / 2 ? 'left' : 'right', y: clamp(r.top / height, 0, 1) };
+        const r = rect(host), v = root.PCG_HUD_VIEWPORT.read();
+        position = { edge: r.left + r.width / 2 < v.left + v.width / 2 ? 'left' : 'right', y: clamp((r.top - v.top) / v.height, 0, 1) };
         moved = true; suppressClick = true;
         try { storage?.set?.({ [STORAGE_KEY]: position })?.catch?.(() => {}); } catch {}
         place();
@@ -102,7 +103,7 @@
     }
     root.addEventListener('pointerup', finish);
     root.addEventListener('pointercancel', finish);
-    root.addEventListener('resize', place);
+    root.PCG_HUD_VIEWPORT.bind(host, place);
     doc.addEventListener?.('keydown', e => {
       if (panel.hidden) return;
       if (guide && !guide.hidden) {

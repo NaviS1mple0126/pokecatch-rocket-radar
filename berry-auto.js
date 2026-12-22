@@ -112,7 +112,10 @@
       return { rows: rules.inventory(save, keys, now), selected: keys.slice(), loaded: same && loaded, busy,
         message, persistent, enabled: keys.length, scope: rules.scope(save) };
     }
-    return { sync, select, clear, tick, state, shouldHold, get busy() { return busy; }, saved: () => writeQueue };
+    function defer(key, until) {
+      if (rules.catalog[key]?.automatic && Number.isFinite(until)) retryAt.set(key, Math.max(retryAt.get(key) || 0, until));
+    }
+    return { sync, select, clear, tick, state, shouldHold, defer, availableAt: key => retryAt.get(key) || 0, get busy() { return busy; }, saved: () => writeQueue };
   }
   root.PCG_BERRY_AUTO = { create, STORAGE_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

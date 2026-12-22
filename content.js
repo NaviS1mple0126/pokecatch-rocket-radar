@@ -33,8 +33,11 @@
   let hasChosenTarget = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
-  let trackBerry = false, trackBerryLastAt = 0;
+  let trackBerry = false, trackBerryLastAt = {};
   const pace = window.PCG_TRACKING_PACE.create();
+  const journal = window.PCG_ROAD_JOURNAL.create();
+  const arrivalRisk = window.PCG_ARRIVAL_RISK.create();
+  const journalUI = window.PCG_ROAD_JOURNAL.bind(host, journal);
   const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),
     changed: () => { padding?.resetSettings(); runner?.cancel(); updateUI(); } });
   let tradeVisible = false, tradeTier = 'all';
@@ -57,13 +60,24 @@
   });
 
   let targetBerryBusy = false, targetBerryFeedback = '';
+  let targetCapture = false, targetShiny = false, berryOpportunity = null, opportunityScanKey = '';
+  const berryRetryTimes = () => Object.fromEntries(Object.keys(window.PCG_BERRIES.catalog).map(key =>
+    [key, Math.max(trackBerryLastAt[key] || 0, berryAuto.availableAt(key))]));
+  const opportunityOptions = () => ({ now: Date.now(), selected: berryAuto.state(readTargetBerry()).selected,
+    retryAt: berryRetryTimes(), lead: runner?.lead || 5, etaFor: gap => pace.state(gap).eta });
+  const targetBerryPlanner = window.PCG_TARGET_BERRIES.create();
   const readTargetBerry = () => window.PCG_NATIVE_NAVIGATION
     ? window.PCG_NATIVE_NAVIGATION.read() : window.PCG_SAVE.read(true);
   function targetBerryPlan(save = readTargetBerry(), now = Date.now()) {
+    if (trackBerry && autoTrack && !offlineHold && !track?.manual && !track?.failure && berryOpportunity) {
+      return window.PCG_TARGET_BERRIES.opportunityPlan(berryOpportunity, save, opportunityOptions());
+    }
+    if (trackBerry && !berryAuto.state(save).loaded) return { ready: false, reason: '等待读取果子管理选项后比较目标树果' };
     const remaining = track && save ? track.K - window.PCG_ROAD_SHINY.wildBase(save).base : 0;
     return window.PCG_BERRIES.targetPlan(track, save, { enabled: trackBerry, autoTrack,
-      offlineHold, mode: candidateSort, now, retryAt: trackBerryLastAt,
-      lead: runner?.lead || 5, eta: pace.state(remaining).eta });
+      offlineHold, mode: candidateSort, now, retryAt: berryRetryTimes(),
+      lead: runner?.lead || 5, eta: pace.state(remaining).eta, planner: targetBerryPlanner,
+      allowCapture: targetCapture, allowShiny: targetShiny, selected: berryAuto.state(save).selected });
   }
   function targetBerryPending() {
     const plan = targetBerryPlan();
@@ -71,8 +85,9 @@
   }
   async function trackBerryEat(key) {
     if (isActing || targetBerryBusy || offlineHold || window.PCG_MAP_ACTIONS.hasModal?.()) return;
-    const expected = track, expectedMode = candidateSort;
-    const valid = () => track === expected && candidateSort === expectedMode &&
+    const expected = track, expectedOpportunity = berryOpportunity, expectedMode = candidateSort, expectedCapture = targetCapture, expectedShiny = targetShiny;
+    const valid = () => track === expected && berryOpportunity === expectedOpportunity && candidateSort === expectedMode &&
+      targetCapture === expectedCapture && targetShiny === expectedShiny &&
       targetBerryPlan().ready && targetBerryPlan().key === key;
     if (!valid()) return;
     runner?.cancel(); padding?.cancel();
@@ -85,11 +100,23 @@
       targetBerryFeedback = result.ok ? window.PCG_BERRIES.catalog[key].name + '已确认生效，正在重新核对路线'
         : result.reason || '目标吃果尚未完成';
       if (result.clicked || result.ok) { routingCache = null; runner?.cancel(); }
+      if (result.ok && expectedOpportunity && berryOpportunity === expectedOpportunity) {
+        const fresh = readTargetBerry(), confirmed = window.PCG_TARGET_BERRIES.opportunityPlan(expectedOpportunity, fresh, opportunityOptions());
+        if (confirmed.confirmed) {
+          const p = expectedOpportunity.track, base = window.PCG_ROAD_SHINY.wildBase(fresh).base;
+          const engine = window.PCG_ENCOUNTERS.create(fresh), odds = window.PCG_ACTUAL_ODDS.create(fresh);
+          const actual = window.PCG_ROUTING.build(fresh, base, p.K, engine, ch => odds.eligible(ch, p.tier)).find(row => row.id === p.id);
+          if (actual && window.PCG_ROUTING.selectRoute(actual, base, true)) chooseTarget(actual, p.K, engine.cacheKey(), p.tier, fresh, base);
+          berryOpportunity = null; opportunityScanKey = '';
+        }
+      }
     } catch {
       result = { clicked: true };
       targetBerryFeedback = '目标吃果结果待确认，暂缓重复操作';
     } finally {
-      trackBerryLastAt = Date.now() + (result?.clicked || result?.ok ? 30000 : 1000);
+      trackBerryLastAt[key] = Date.now() + (result?.clicked || result?.ok ? 30000 : 1000);
+      berryAuto.defer(key, trackBerryLastAt[key]);
+      if (track === expected || expectedOpportunity) journal.record('berry', targetBerryFeedback, expectedOpportunity?.track || expected, readTargetBerry());
       isActing = false; targetBerryBusy = false;
       updateUI();
     }
@@ -540,6 +567,7 @@
   function chooseTarget(s, targetK, contextKey, tier, save, base, manual = false) {
     runner?.cancel();
     padding?.cancel();
+    berryOpportunity = null;
     const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
       scope: window.PCG_BERRIES.scope(save), lastBase: base, manual };
@@ -552,7 +580,8 @@
   $('pc-auto-track').checked = autoTrack;
   $('pc-filter-dex').checked = filterDex;
 
-  $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset(); updateUI(); };
+  $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset();
+    journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
   $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked;
     // 关闭垫步先交接来源，再重算界面；不能等到updateUI尾部才通知精准追踪。
     if (fastPadding) padding?.resetSettings(); else padding?.pulse();
@@ -561,7 +590,9 @@
     filterDex = e.target.checked;
     updateUI();
   };
-  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; targetBerryFeedback = ''; updateUI(); };
+  $('pc-target-capture').onchange = e => { targetCapture = e.target.checked; targetBerryFeedback = ''; updateUI(); };
+  $('pc-target-shiny').onchange = e => { targetShiny = e.target.checked; targetBerryFeedback = ''; updateUI(); };
+  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; berryOpportunity = null; opportunityScanKey = ''; targetBerryFeedback = ''; updateUI(); };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
@@ -617,6 +648,8 @@
     try {
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
+      journal.sync(save);
+      journalUI.render();
       const outcomes = tradeOutcomeMonitor.observe(saved || save);
       tradePage?.update(saved || save, outcomes);
       if (!save) { $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
@@ -669,13 +702,34 @@
       avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
       avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
       const recoveryRows = avail;
+      const hasDexTarget = avail.some(row => row.shinyGain > 0 && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
+      const allowDiscovery = trackBerry && autoTrack && !offlineHold && !track?.manual && !track?.failure &&
+        !track?.restarted && !hasDexTarget && berryAuto.state(save).loaded;
+      if (!allowDiscovery) { berryOpportunity = null; opportunityScanKey = ''; }
+      else {
+        const proposalKey = engine.cacheKey() + '|' + Math.floor(Date.now() / 5000) + '|' +
+          (scan.merged || []).slice(0, 3).map(h => base + h.gap).join(',') + '|' + JSON.stringify(save.items) + '|' +
+          berryAuto.state(save).selected.join(',');
+        if (proposalKey !== opportunityScanKey) {
+          opportunityScanKey = proposalKey;
+          berryOpportunity = window.PCG_TARGET_BERRIES.discover(save, scan, opportunityOptions());
+        }
+      }
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
       const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier });
+      // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
+      const arrivalChecked = rows => {
+        const head = rows.slice(0, 8).map(s => ({ row: s, risk: arrivalRisk.assess(
+          { ...s, K: s.K ?? K, scope: window.PCG_BERRIES.scope(save) }, save,
+          pace.state(Math.max(0, (s.K ?? K) - base)).eta) }));
+        head.sort((a, b) => a.risk.rank - b.risk.rank);
+        return [...head.map(x => x.row), ...rows.slice(8)];
+      };
       const pickCapturable = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base + 2, true)) ||
         rows.find(s => s.captureOutcome.state === 'catch');
-      const autoPick = () => pickCapturable(avail) || (filterDex ? pickCapturable(recoveryRows) : null);
+      const autoPick = () => pickCapturable(arrivalChecked(avail)) || (filterDex ? pickCapturable(arrivalChecked(recoveryRows)) : null);
       const pickSafe = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base, true));
-      const autoPickSafe = () => pickSafe(avail) || (filterDex ? pickSafe(recoveryRows) : null);
+      const autoPickSafe = () => pickSafe(arrivalChecked(avail)) || (filterDex ? pickSafe(arrivalChecked(recoveryRows)) : null);
       $('pc-count').innerText = `${filtered.length} / ${avail.length} 种`;
       $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '按高稀有度可捕获优先' : '按补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
@@ -692,6 +746,7 @@
       if (roundEnded) {
         const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save);
         $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
+        journal.record('result', result, track, save);
       }
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!hasChosenTarget && avail.length) {
@@ -738,11 +793,16 @@
       if (track && window.PCG_TRACKING_RECOVERY.releaseHandoff?.(track, checked, base, runner?.lead || 5)) {
         checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
       }
+      journal.observe(track, save, checked);
       const state = checked.state === 'paused' && checked.recoverable ? 'holding' : checked.state;
       if (checked.plan) Object.assign(track, checked.plan);
       if (track && checked.contextKey) { track.contextKey = checked.contextKey; track.lastBase = base; track.probability = checked.probability; }
       const progress = autoTrack && ['pending', 'ready'].includes(state)
         ? offlineHold ? '离线预测期间暂停进图' : runner?.message : '';
+      const arrival = arrivalRisk.assess(track, save, pace.state(track ? Math.max(0, track.K - base) : 0).eta);
+      $('pc-arrival-risk').textContent = track && ['risk', 'future'].includes(arrival.level) ? arrival.text : '';
+      $('pc-pace').title = track ? arrival.text : '';
+      $('pc-arrival-risk').dataset.level = arrival.level;
       $('pc-launcher-dot').dataset.state = track ? state : 'idle';
       $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || progress || '追踪进行中') : '火箭队｜点击展开，拖动贴边';
 
@@ -831,13 +891,17 @@
       Promise.resolve().then(() => { if (track === current) updateUI(); });
     } });
   function pulseRoad() {
+    const observed = readTargetBerry();
+    journal.observe(track, observed);
     const held = padding?.pulse();
     if (!held) runner?.pulse();
+    journal.observe(track, readTargetBerry());
   }
   updateUI();
   setInterval(updateUI, 1000);
   // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
   setInterval(pulseRoad, 75);
+  setInterval(() => journal.flush(), 2000);
   // 原生确认框关闭后尽快复核，不操作弹窗，也不等待下一次轮询。
   const modalRoot = document.getElementById('modal-root');
   if (modalRoot && window.MutationObserver) {
@@ -851,7 +915,7 @@
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
   window.addEventListener?.('pcg-offline-auto-hold', e => { offlineHold = !!e.detail; if (offlineHold) { runner?.cancel(); padding?.cancel(); } updateUI(); });
   // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
-  window.addEventListener?.('pagehide', () => { runner.cancel(); padding.cancel(); pace.reset(); });
+  window.addEventListener?.('pagehide', () => { runner.cancel(); padding.cancel(); pace.reset(); void journal.flush(); });
   window.addEventListener?.('pageshow', event => {
     if (!event.persisted) return;
     resumeOnline();

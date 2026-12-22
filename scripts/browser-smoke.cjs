@@ -20,7 +20,11 @@ async function main() {
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
-  fs.cpSync(root, extension, { recursive: true, filter: source => !['.agentdocs', 'tests', '.git', 'dist'].includes(path.basename(source)) });
+  // 只装载正式运行清单，排除工作目录的临时脚本和代理文件。
+  for (const file of require('./package.cjs').files(root)) {
+    const to = path.join(extension, file);
+    fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, file), to);
+  }
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
   const boot = berriesOnly || tradesOnly || updatesOnly || navigationOnly || hudOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
@@ -135,8 +139,13 @@ async function main() {
   fs.writeFileSync(enginePath, fs.readFileSync(enginePath, 'utf8').replace('https:\\/\\/', 'https?:\\/\\/'), 'utf8');
   const runtimePath = path.join(extension, 'sandbox/offline-runtime.js');
   fs.writeFileSync(runtimePath, fs.readFileSync(runtimePath, 'utf8').replace("send('pcg-sim-result',", "send('pcg-smoke-diagnostic', { diagnostic: { steps: simulation.sum.steps, adv: JSON.stringify(game.S.adv).slice(0, 3000), team: game.teamMons().slice(0, 1), keys: Object.keys(game).filter(k => /stat|hp|mon|make/i.test(k)) } }); send('pcg-sim-result',"), 'utf8');
-  const executable = process.env.PCG_BROWSER_EXE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-  const browser = spawn(executable, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  const executable = process.env.PCG_BROWSER_EXE || [
+    path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'),
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
+  ].find(file => fs.existsSync(file));
+  if (!executable || /msedge/i.test(executable)) throw Error('浏览器回归仅允许 Chrome，请设置 PCG_BROWSER_EXE');
+  const browser = spawn(executable, ['--headless=new', '--enable-unsafe-extension-debugging', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     '--disable-popup-blocking', '--remote-debugging-port=0', '--user-data-dir=' + path.join(temp, 'profile'),
     '--load-extension=' + extension, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
@@ -166,8 +175,18 @@ async function main() {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     };
+    // 新版 Chrome 不再支持普通发行版的 --load-extension，使用显式测试调试入口。
+    const targetsBefore = (await call('Target.getTargets')).targetInfos;
+    if (!targetsBefore.some(t => t.type === 'service_worker' && /\/(smoke-background|update-background)\.js$/.test(t.url))) {
+      await call('Extensions.loadUnpacked', { path: extension });
+    }
     const source = (await call('Target.createTarget', { url: origin + '/' })).targetId, sourceSession = await attach(source);
     await call('Runtime.enable', {}, sourceSession); await delay(1500);
+    if (!(await evaluate(sourceSession, '!!document.getElementById("pc-hud")'))) {
+      throw Error('扩展面板未装载：' + JSON.stringify({ errors, contexts: contexts.map(c=>[c.name,c.auxData]),
+        targets: (await call('Target.getTargets')).targetInfos.map(t=>[t.type,t.url]),
+        page: await evaluate(sourceSession, 'document.body.innerHTML.slice(0,300)') }));
+    }
     if (hudOnly) {
       const game = expression => evaluate(sourceSession, expression);
       const outside = 'document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));true';
@@ -378,7 +397,7 @@ async function main() {
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);
       assert.deepEqual(errors, []);
-      await call('Browser.close'); console.log('Edge 原生进章、隐藏/真实模态框、准备超时、取消与迟到回调隔离及存档不变验证通过。'); return;
+      await call('Browser.close'); console.log('Chrome 原生进章、隐藏/真实模态框、准备超时、取消与迟到回调隔离及存档不变验证通过。'); return;
     }
     if (updatesOnly) {
       let worker;

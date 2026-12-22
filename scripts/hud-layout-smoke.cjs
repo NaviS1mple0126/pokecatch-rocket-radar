@@ -109,6 +109,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  await delay(180); // 等待可视区域resize的rAF完成，不能读到上一矮屏的中间布局。
   assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'speed');
   assert.equal(await game('document.getElementById("pc-fast-padding").checked'), false);
   const listHeight = await game('document.getElementById("pc-list").clientHeight');
@@ -165,4 +166,23 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     return {scroll:p.scrollTop>0,bounded:p.clientHeight<=68,list:list.clientHeight}})()`);
   assert.ok(paused.scroll && paused.bounded && paused.list > 230, '长暂停说明需可滚动且保留列表空间');
   console.log('候选扩容、字号、开关点击区域、重绘保留滚动与长暂停说明验证通过。');
+  await game('document.getElementById("pc-road-journal").open=true;true');
+  await delay(1200);
+  const journal = await game('({count:document.querySelectorAll("#pc-road-journal li").length,export:!!document.querySelector("[data-journal=export]"),capture:document.getElementById("pc-target-capture").checked,shiny:document.getElementById("pc-target-shiny").checked})');
+  assert.ok(journal.count > 0 && journal.export && !journal.capture && !journal.shiny, '日志记录与独立果子授权默认关闭');
+  await game('document.getElementById("pc-road-journal").open=false;true');
+  await controls(`(() => {
+    window.__viewportDescriptor=Object.getOwnPropertyDescriptor(window,'visualViewport');
+    const listeners={};window.__testViewport={width:240,height:310,offsetLeft:30,offsetTop:180,addEventListener:(event,fn)=>listeners[event]=fn};
+    Object.defineProperty(window,'visualViewport',{configurable:true,value:window.__testViewport});
+    window.dispatchEvent(new Event('resize'));return true;
+  })()`);
+  await delay(120);
+  const mobileView = await game(`(() => {const p=document.getElementById('pc-panel').getBoundingClientRect();
+    return {left:p.left,top:p.top,right:p.right,bottom:p.bottom,short:document.getElementById('pc-hud').dataset.shortViewport};})()`);
+  assert.ok(mobileView.left>=30 && mobileView.top>=180 && mobileView.right<=271 && mobileView.bottom<=491, '可视区域偏移与软键盘：'+JSON.stringify(mobileView));
+  assert.equal(mobileView.short,'true');
+  await controls(`if(window.__viewportDescriptor)Object.defineProperty(window,'visualViewport',window.__viewportDescriptor);else delete window.visualViewport;
+    delete window.__testViewport;delete window.__viewportDescriptor;window.dispatchEvent(new Event('resize'));true`);
+  console.log('本地追踪记录、独立树果授权及软键盘/缩放偏移可视区域验证通过。');
 };
