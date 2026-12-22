@@ -187,7 +187,14 @@ async function main() {
       assert.equal(await game('document.getElementById("pc-panel").hidden'), true);
       await open();
       await game('document.getElementById("pc-panel-lock").click();true');
-      await require('./hud-layout-smoke.cjs')({ call, game, session: sourceSession, temp, delay });
+      const hudContext = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
+      assert.ok(hudContext, '需要扩展内容脚本环境验证开关事件');
+      const controls = async expression => {
+        const result = await call('Runtime.evaluate', { contextId: hudContext.id, expression, returnByValue: true, awaitPromise: true }, sourceSession);
+        if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+        return result.result.value;
+      };
+      await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay });
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
         await delay(120);

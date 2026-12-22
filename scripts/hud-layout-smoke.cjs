@@ -2,7 +2,32 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-module.exports = async ({ call, game, session, temp, delay }) => {
+module.exports = async ({ call, game, controls, session, temp, delay }) => {
+  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');
+  const autoControl = await controls(`(() => {
+    const box=document.getElementById('pc-offline-auto-v2'), label=box?.closest('label');
+    const r=box?.getBoundingClientRect();
+    return {type:box?.type, checked:box?.checked, bound:typeof box?.onchange==='function',
+      styled:label?.classList.contains('pc-label'), width:r?.width, height:r?.height};
+  })()`);
+  assert.equal(autoControl.type, 'checkbox');
+  assert.equal(autoControl.checked, false);
+  assert.ok(autoControl.bound && autoControl.styled && autoControl.width > 0 && autoControl.width <= 32 && autoControl.height > 0,
+    '全自动开关必须显示为已绑定事件的紧凑复选框：' + JSON.stringify(autoControl));
+  // 只替换隔离副本的自动操作入口，验证标签点击与配置传递，不触发游戏操作。
+  await controls(`window.__autoCalls=[];window.__originalAutoApi=window.PCG_OFFLINE_AUTO_V2_API;
+    window.PCG_OFFLINE_AUTO_V2_API={setOn:async value=>window.__autoCalls.push(value)};
+    document.getElementById('pc-offline-auto-v2').closest('label').click();true`);
+  await delay(100);
+  assert.equal(await game('document.getElementById("pc-offline-auto-v2").checked'), true);
+  assert.deepEqual(await controls('window.__autoCalls'), [true]);
+  await game('document.getElementById("pc-offline-auto-v2").closest("label").click();true');
+  await delay(100);
+  assert.deepEqual(await controls('window.__autoCalls'), [true, false]);
+  await controls(`window.PCG_OFFLINE_AUTO_V2_API=window.__originalAutoApi;
+    delete window.__originalAutoApi;delete window.__autoCalls;
+    document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
+  console.log('离线全自动复选框类型、尺寸、默认关闭及标签点击启停验证通过。');
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
     ['全部', '普通', '少见', '稀有'], '稀有度菜单只保留四项');
   for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {
@@ -44,7 +69,7 @@ module.exports = async ({ call, game, session, temp, delay }) => {
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
-  assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'income');
+  assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'speed');
   assert.equal(await game('document.getElementById("pc-fast-padding").checked'), false);
   const listHeight = await game('document.getElementById("pc-list").clientHeight');
   await game('document.querySelector("#pc-padding-options summary").click();true');
@@ -78,7 +103,7 @@ module.exports = async ({ call, game, session, temp, delay }) => {
   }
   await game('document.querySelector("#pc-padding-options summary").click();document.getElementById("pc-body").scrollTop=0;true');
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
-  console.log('默认收益策略、关闭垫步授权、地图选择、刷新保留与策略弹层不挤压候选验证通过。');
+  console.log('默认速度策略、关闭垫步授权、地图选择、刷新保留与策略弹层不挤压候选验证通过。');
   const selected = await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id');
   await game(`(() => {const input=document.getElementById('pc-road-search');input.focus();input.value='波波';input.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   assert.equal(await game('document.activeElement.id'), 'pc-road-search');

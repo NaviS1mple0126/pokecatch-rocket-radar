@@ -189,7 +189,7 @@
           <div id="pc-offline-auto-view" hidden>
             <p class="pc-offline-risk">⚠ 自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p>
             <div class="pc-offline-mode">
-              <label class=”pc-label” title=”自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生”继续”结算；预测过慢自动重抽”><input type=”checkbox” id=”pc-offline-auto-v2”><span class=”pc-control-name”>离线神兽全自动（自动版）</span></label>
+              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">离线神兽全自动（自动版）</span></label>
               <div class="pc-offline-auto-fields">
                 <label>重抽阈值 <input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</label>
                 <label>重抽上限 <input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</label>

@@ -3,6 +3,13 @@ const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 const ui = load().PCG_HUD_UI;
 
+test('离线全自动开关使用有效 HTML 属性，默认关闭并复用面板开关样式', () => {
+  const label = ui.markup.match(/<label class="pc-label"[^>]*><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">([^<]+)<\/span><\/label>/);
+  assert.ok(label, '开关类型、ID 和样式类必须能被浏览器正确解析');
+  assert.equal(label[1], '离线神兽全自动（自动版）');
+  assert.doesNotMatch(ui.markup, /(?:class|title|type|id)\s*=\s*[“”]/);
+});
+
 test('长精灵名和章节名完整保留在独立元素，特殊字符不能注入界面', () => {
   const name = '南瓜精（特大尺寸）<script>"测试"</script>';
   const html = ui.candidate({ id: 71003, name, captureChance: 0.71, shinyGain: 2, probability: 0.737 }, {

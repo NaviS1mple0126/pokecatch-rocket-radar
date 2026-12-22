@@ -298,11 +298,14 @@
           const foeId = f.foeId || f.zoneId;
           const st = stateByFoe[foeId];
           const d = dexOf(foeId);
+          const hasShiny = !!(d && d.shiny);
+          const normal = st ? !!st.normal : !d;
+          // 异色可抓：优先用 raidlab 的 chromaStage，缺失时用图鉴 shiny 字段判断
+          const chroma = st ? !!st.chroma : (f.hasChroma && !hasShiny);
+          const chromaStage = st ? st.chromaStage : (chroma ? 2 : (f.hasChroma ? 1 : 0));
           return {
             id: f.zoneId, foe: foeId,
-            normal: st ? !!st.normal : !d,
-            chroma: st ? !!st.chroma : false,
-            chromaStage: st ? st.chromaStage : null,
+            normal, chroma, chromaStage,
             state: st ? st.state : null,
             name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
           };
