@@ -386,3 +386,6 @@
 #pc-hud .pc-settings-body .pc-padding-fields { width: 100%; box-sizing: border-box; min-width: 0; }
 #pc-hud .pc-settings-body .pc-padding-options { flex-basis: 100%; margin-left: 0; }
 #pc-hud .pc-settings-body .pc-candidate-filters { flex-wrap: wrap; }
+
+#pc-hud .pc-road-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
+#pc-hud .pc-road-toolbar > .pc-road-settings { flex-shrink: 0; }

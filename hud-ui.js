@@ -134,11 +134,13 @@
           <div class="pc-status-box" id="pc-status">正在读取预测…</div>
           <div id="pc-track" aria-live="polite"></div>
           <div class="pc-road-toolbar">
+            <div class="pc-road-switches">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
+            <label class="pc-label" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
+            </div>
 <details id="pc-road-settings" class="pc-road-settings"><summary>设置与记录</summary><div class="pc-settings-body">
           <div class="pc-controls" aria-label="追踪选项">
             <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
-            <label class="pc-label" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
             <label class="pc-label" title="临近进图时按固定K比较遭遇果，只有改善方案才逐颗使用；不覆盖已有同类效果"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
           <details class="pc-padding-options" id="pc-padding-options">
             <summary>策略<span id="pc-padding-mode-label">速度优先 · 实测比较</span></summary>

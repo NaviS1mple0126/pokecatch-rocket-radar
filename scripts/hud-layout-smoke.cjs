@@ -78,7 +78,9 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const list=document.getElementById('pc-list'), rows=[...list.querySelectorAll('.pc-row')];
       const r=list.getBoundingClientRect(), b=body.getBoundingClientRect();
       const first=rows[0]?.getBoundingClientRect();
+      const padding=document.getElementById('pc-fast-padding'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
+        paddingVisible:pr.height>=32&&!padding.closest('#pc-road-settings'),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
@@ -88,6 +90,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     console.log('HUD空间', width, height, JSON.stringify(layout));
     assert.ok(layout.count > 3, '需要实际渲染多条候选');
     assert.equal(layout.overflow, false, '路闪页横向溢出');
+    assert.equal(layout.paddingVisible, true, '自动垫步须在关闭设置时仍可操作');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
     assert.equal(layout.navRows, width > 500 ? 1 : 2);
     if (width > 500 && height > 700) {

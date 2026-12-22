@@ -189,12 +189,17 @@
     } catch { job = null; }
   }
   async function saveJob() { await storageSet({ [JOB_KEY]: job || null }); }
+  // 扩展存储不保证对象键序，递归归一化后核对全部JSON字段和值。
+  const storageJSON = value => JSON.stringify(value, (key, item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]]));
+  });
   async function persistBeforeAction() {
     if (!storage?.set || !storage?.get) throw Error('扩展任务存储不可用，未刷新或点击继续');
-    const value = job, expected = JSON.stringify(value);
+    const value = job, expected = storageJSON(value);
     await storageSet({ [JOB_KEY]: value });
     const saved = await storageGet(JOB_KEY);
-    if (JSON.stringify(saved?.[JOB_KEY]) !== expected) throw Error('任务保存未确认，未刷新或点击继续');
+    if (storageJSON(saved?.[JOB_KEY]) !== expected) throw Error('任务保存未确认，未刷新或点击继续');
   }
   async function clearJob() { job = null; await saveJob(); }
   async function failJob(j, reason) {

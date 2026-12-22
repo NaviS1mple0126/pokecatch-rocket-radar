@@ -145,3 +145,11 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
   assert.match(ui.markup, /id="pc-show-all">/);
   assert.match(ui.markup, /id="pc-road-settings"/);
 });
+
+test('自动垫步开关位于主界面，与自动追踪并排且默认关闭，策略留在设置', () => {
+  const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-road-settings"'));
+  assert.match(toolbar, /id="pc-auto-track"/);
+  assert.match(toolbar, /id="pc-fast-padding">/);
+  assert.equal((ui.markup.match(/id="pc-fast-padding"/g) || []).length, 1);
+  assert.ok(ui.markup.indexOf('id="pc-padding-options"') > ui.markup.indexOf('id="pc-road-settings"'));
+});

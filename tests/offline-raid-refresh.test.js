@@ -147,3 +147,28 @@ test('每日团战残留已获胜zone不阻止重抽，关闭授权后倒计时�
   assert.equal(stopped.stats().clicks, 0); assert.equal(stopped.stats().reloads, 0);
   assert.equal(stopped.data[JOB], null);
 });
+
+function reordered(value) {
+  if (Array.isArray(value)) return value.map(reordered);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().reverse().map(k => [k, reordered(value[k])]));
+  return value;
+}
+test('存储回读改变顶层及目标字段键序时，已保存任务仍能继续', async () => {
+  const h = harness();
+  h.c.chrome.storage.local.set = async values => Object.assign(h.data, reordered(JSON.parse(JSON.stringify(values))));
+  const r = await h.runTick(); assert.equal(r.done, true); await r.promise;
+  assert.equal(h.stats().clicks, 1); assert.equal(h.data[JOB], null);
+});
+test('任务回读真实值改变或字段丢失必须停止，不能只核对少量身份字段', async () => {
+  for (const change of [j => { j.target.date = '2026-12-23'; }, j => { delete j.returnPhase; }, j => { j.roll++; }]) {
+    const h = harness();
+    h.c.chrome.storage.local.set = async values => {
+      const copy = JSON.parse(JSON.stringify(values));
+      if (copy[JOB]?.phase === 'settle') change(copy[JOB]);
+      Object.assign(h.data, copy);
+    };
+    await h.runTick();
+    assert.equal(h.stats().clicks, 0); assert.equal(h.data[JOB].phase, 'failed');
+    assert.match(h.get('#error').textContent, /保存未确认/);
+  }
+});
