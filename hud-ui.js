@@ -151,6 +151,7 @@
           </details>
           </div>
           <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span><span id="pc-padding-status">未开启快速垫步</span></div>
+          <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
           <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>候选精灵</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>

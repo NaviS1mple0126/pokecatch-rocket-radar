@@ -85,16 +85,17 @@ test('速度策略需距离充足才测图，候选池固定，实测明显提�
   assert.equal(h.meter.choose(h.row(14), engine, new Set(), 500, 20), 31);
 });
 
-test('自然结束跨章必须有末尾节点、runs加一、正确循环及同地区证据', () => {
+test('自然结束跨章需runs加一、有效节点、未变循环及同地区证据，不依赖命中章末', () => {
   const h = harness(), controller = h.ctx.PCG_TRACKING_CONTROLLER;
   const old = h.row(1, { adv: { ...h.base.adv, chapter: 1, node: 3, nodes: [{}, {}, {}, {}], loops: [1, 2] } });
   const track = { scope: h.ctx.PCG_BERRIES.scope(old), lastBase: 100, origin: controller.anchor(old) };
-  const next = h.row(2, { wildN: 110, adv: { ...h.base.adv, chapter: 2, node: 0, runs: 1 } });
+  const next = h.row(2, { wildN: 110, adv: { ...h.base.adv, chapter: 2, node: 0, runs: 1,
+    nodes: [{}, {}, {}, {}], loops: [1, 2] } });
   assert.equal(controller.source(track, next, 110), true);
-  for (const change of [{ node: 2 }, { runs: 0 }, { runs: 2 }, { chapter: 3 }, { zone: {} }]) {
+  for (const change of [{ node: 4 }, { runs: 0 }, { runs: 2 }, { chapter: 3 }, { zone: {} }, { loops: [2] }]) {
     assert.equal(controller.source(track, { ...next, adv: { ...next.adv, ...change } }, 110), false);
   }
-  track.origin.node = 1; assert.equal(controller.source(track, next, 110), false);
+  track.origin.node = 1; assert.equal(controller.source(track, next, 110), true);
   assert.equal(controller.source(track, next, 99), false);
 });
 

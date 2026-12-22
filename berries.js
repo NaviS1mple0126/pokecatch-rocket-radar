@@ -68,5 +68,32 @@
     const caught = home ? !!save?.dex?.[track.id]?.regs?.[home] : true;
     return caught ? rarityBerry : 'enigma-berry';
   }
-  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey };
+  function targetPlan(track, save, options = {}) {
+    const state = (reason, key = null, ready = false) => ({ key, ready, reason });
+    if (!options.enabled) return state('目标吃果未开启');
+    if (!options.autoTrack) return state('等待开启自动追踪');
+    if (options.offlineHold) return state('离线预测期间暂停目标吃果');
+    if (!track) return state('等待选择追踪目标');
+    if (!save) return state('等待实时进度恢复');
+    if (track.scope !== scope(save) || track.failure) return state('追踪来源已停止，目标吃果暂停');
+    const base = root.PCG_ROAD_SHINY.wildBase(save).base;
+    if (!Number.isFinite(base) || base < track.lastBase) return state('等待有效追踪进度');
+    if (!track.restarted && track.origin && !root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return state('追踪来源变化，目标吃果暂停');
+    if (track.restarted && save.adv?.chapter !== track.chId) return state('已离开目标章节，目标吃果暂停');
+    const remaining = track.K - base;
+    if (!(remaining > 0)) return state('目标已出现，不再为本轮吃果');
+    const key = targetKey(track, save, options.mode);
+    if (!key) return state('当前目标没有适用的自动遭遇果');
+    const name = catalog[key].name;
+    const entry = (track.entries || [track.entryK]).find(k => Number.isFinite(k) && k >= base);
+    const lead = Math.max(10, (options.lead || 5) + 2);
+    if (remaining > 10 && (track.restarted || !Number.isFinite(entry) || entry - base > lead)) return state('等待临近进图后使用' + name, key);
+    const now = options.now ?? Date.now(), effect = active(save, catalog[key].family, now);
+    if (effect) return state(effect.key === key ? name + '已生效' : '同类' + (catalog[effect.key]?.name || '效果') + '生效中，不覆盖', key);
+    if (count(save, key) <= 0) return state(name + '缺货，不阻塞进图', key);
+    if (options.retryAt > now) return state('等待' + name + '操作冷却，不阻塞进图', key);
+    if (options.eta?.[1] > 50 * 60000) return state('距目标过久，暂缓使用' + name, key);
+    return state('准备使用' + name + '，生效后重新核对路线', key, true);
+  }
+  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey, targetPlan };
 })(typeof window !== 'undefined' ? window : globalThis);

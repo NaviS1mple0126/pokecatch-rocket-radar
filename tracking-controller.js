@@ -16,13 +16,17 @@
     if (base < origin.base) return false;
     if (adv.chapter === origin.chapter) return (adv.node ?? 0) >= origin.node ||
       Number.isInteger(origin.runs) && adv.runs === origin.runs + 1;
-    // 自然章节结束可按已记录的原生循环进入下一章；没有完整末尾证据不放行。
+    // 原生完成章会增加 runs，手动 setChapter 不增加；不能要求轮询恰好命中最后节点。
     if (!Number.isInteger(origin.runs) || adv.runs !== origin.runs + 1 ||
-      !Number.isInteger(origin.length) || origin.length < 1 || origin.node < origin.length - 1 ||
-      (adv.node ?? 0) > 1 || adv.event || adv.zone || adv.league || adv.tower) return false;
+      !Number.isInteger(origin.length) || origin.length < 1 || origin.special ||
+      !Number.isInteger(origin.node) || origin.node < 0 || origin.node >= origin.length ||
+      !Array.isArray(adv.nodes) || !Number.isInteger(adv.node) || adv.node < 0 || adv.node >= adv.nodes.length ||
+      adv.event || adv.zone || adv.league || adv.tower) return false;
     const data = root.PC_ENCOUNTER_DATA, old = data.chapters[origin.chapter];
     if (!old || old.league) return false;
     const loops = (origin.loops || []).filter(ch => Number.isInteger(ch) && ch >= 0 && ch <= (adv.unlocked ?? -1)).sort((a, b) => a - b);
+    const currentLoops = (adv.loops || []).filter(ch => Number.isInteger(ch) && ch >= 0 && ch <= (adv.unlocked ?? -1)).sort((a, b) => a - b);
+    if (JSON.stringify(loops) !== JSON.stringify(currentLoops)) return false;
     const next = loops.length ? loops.find(ch => ch > origin.chapter) ?? loops[0]
       : origin.chapter + 1 <= (adv.unlocked ?? -1) ? origin.chapter + 1 : origin.chapter;
     return adv.chapter === next && data.chapters[next]?.region === old.region;
@@ -30,7 +34,8 @@
   function anchor(save, base = save.wildN) {
     const a = save.adv || {};
     return { chapter: a.chapter, node: a.node ?? 0, runs: a.runs, base,
-      length: a.nodes?.length, loops: Array.isArray(a.loops) ? [...a.loops] : [] };
+      length: a.nodes?.length, loops: Array.isArray(a.loops) ? [...a.loops] : [],
+      special: !!(a.event || a.zone || a.league || a.tower) };
   }
   root.PCG_TRACKING_CONTROLLER = { round, source, anchor };
 })(typeof window !== 'undefined' ? window : globalThis);

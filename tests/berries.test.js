@@ -1,4 +1,21 @@
 const test = require('node:test');
+test('目标吃果在更早入图前触发，实时来源异常和同类效果不放行', () => {
+  const ctx = load(), rules = ctx.PCG_BERRIES;
+  const current = save({ wildN: 180, items: { 'nanab-berry': 2 }, adv: { chapter: 0, unlocked: 1, node: 2 } });
+  const track = { id: 580, chId: 0, K: 200, entryK: 185, entries: [185, 186], lastBase: 180,
+    scope: rules.scope(current), origin: ctx.PCG_TRACKING_CONTROLLER.anchor(current) };
+  const opts = { enabled: true, autoTrack: true, mode: 'rarity', now: Date.now(), lead: 5 };
+  assert.equal(rules.targetPlan(track, current, opts).ready, true, '距目标20场但即将进图，应提前吃果');
+  assert.equal(rules.targetPlan(track, null, opts).ready, false);
+  assert.equal(rules.targetPlan({ ...track, failure: '来源异常' }, current, opts).ready, false);
+  assert.equal(rules.targetPlan(track, { ...current, wildN: 179 }, opts).ready, false);
+  assert.equal(rules.targetPlan(track, current, { ...opts, retryAt: opts.now + 1000 }).ready, false);
+  assert.equal(rules.targetPlan(track, current, { ...opts, eta: [3000000, 3100000] }).ready, false);
+  const other = { ...current, buffs: { rare: { key: 'bluk-berry', until: opts.now + 50000 } } };
+  assert.match(rules.targetPlan(track, other, opts).reason, /同类.*不覆盖/);
+  assert.equal(rules.targetPlan(track, { ...current, wildN: 200 }, opts).ready, false);
+  assert.match(rules.targetPlan(track, { ...current, items: {} }, opts).reason, /缺货/);
+});
 const assert = require('node:assert/strict');
 const { load, save, freeze } = require('./helpers.cjs');
 const now = Date.now();

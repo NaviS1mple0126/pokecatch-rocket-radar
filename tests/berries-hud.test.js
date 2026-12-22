@@ -5,6 +5,63 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
+test('目标吃果采用实时进图窗口，确认前不进图，换目标取消迟到消费', async () => {
+  for (const cancel of [false, true]) {
+    const nodes = new Map(), timers = [], attempts = [];
+    let current = save({ wildN: 180, items: { 'enigma-berry': 2 }, adv: { chapter: 0, unlocked: 0, node: 0 } });
+    let finish, clicks = 0;
+    const element = id => {
+      const el = { id, style: {}, dataset: {}, rows: [], scrollTop: 0,
+        classList: { contains: () => false, toggle() {} }, setAttribute() {}, querySelectorAll: () => el.rows,
+        get innerHTML() { return el.html || ''; }, set innerHTML(html) {
+          el.html = html;
+          if (id === 'pc-list') el.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)]
+            .map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+          else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], element(m[1]));
+        } };
+      return el;
+    };
+    const doc = { getElementById: id => nodes.get(id), createElement: () => element('host'),
+      body: { appendChild: el => nodes.set(el.id, el) } };
+    const ctx = load({ document: doc, setInterval: fn => timers.push(fn), addEventListener() {} });
+    ctx.PCG_SAVE.read = () => ({ ...current, wildN: 100 });
+    ctx.PCG_NATIVE_NAVIGATION.read = () => current;
+    ctx.PCG_ROAD_SHINY.scan = s => ({ ready: true, base: s.wildN, merged: [{ gap: 200 - s.wildN, tier: 0 }] });
+    ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', weight: 1, label: '预计投球通过' });
+    ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, chId: 0, j: 15,
+      probability: 1, entryK: 185, routes: [185, 186].map(entryK => ({ id: 10, chId: 0, probability: 1, j: 200 - entryK, entryK })) }];
+    const original = ctx.PCG_ENCOUNTERS.create;
+    ctx.PCG_ENCOUNTERS.create = s => ({ ...original(s), nodes: () => Array.from({ length: 21 }, () => ({})),
+      predict: () => ({ candidates: [{ id: 10, probability: 1 }] }) });
+    ctx.PCG_MAP_ACTIONS.prepare = async () => ({ chId: 0 });
+    ctx.PCG_MAP_ACTIONS.commit = () => { clicks++; return { clicked: false }; };
+    ctx.PCG_BERRY_ACTIONS.eat = (key, valid) => new Promise(resolve => {
+      attempts.push(key);
+      finish = () => {
+        const allowed = valid();
+        if (allowed) current = { ...current, items: { 'enigma-berry': 1 },
+          buffs: { dex: { key, until: Date.now() + 3600000 } } };
+        resolve({ ok: allowed, clicked: allowed, reason: allowed ? '' : '目标已取消' });
+      };
+    });
+    vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
+    await new Promise(resolve => setImmediate(resolve));
+    timers[0]();
+    const checkbox = nodes.get('pc-track-berry');
+    checkbox.onchange({ target: { checked: true } });
+    assert.deepEqual(attempts, ['enigma-berry'], nodes.get('pc-target-berry-status').textContent + '；' + nodes.get('pc-status').innerText);
+    timers[0](); timers[1]();
+    assert.equal(clicks, 0, '吃果确认期间不进图');
+    if (cancel) checkbox.onchange({ target: { checked: false } });
+    finish();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(!!current.buffs.dex, !cancel);
+    timers[0]();
+    assert.equal(attempts.length, 1, '同类生效或取消后不重复消费');
+    if (!cancel) assert.match(nodes.get('pc-target-berry-status').textContent, /已生效/);
+  }
+});
+
 test('星桃果到期续吃期间暂停进图，生效确认后保留追踪并恢复进图', async () => {
   let time = new Date(2026, 11, 19, 12).getTime(), snapshot, ctx, finish;
   const nodes = new Map(), timers = [], consumed = [], mapActions = [];

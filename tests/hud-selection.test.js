@@ -44,6 +44,23 @@ function boot({ empty = false, realCapture = false } = {}) {
     selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
 }
 
+test('临近进图漏采章末仍自动接续自然来源章节，无需手动重选列表', async () => {
+  const h = boot({ empty: true });
+  h.setSave({ ...h.snapshot(), wildN: 180, adv: { chapter: 0, unlocked: 3, node: 1, runs: 5,
+    nodes: [{}, {}, {}, {}, {}], loops: [0, 1] } });
+  h.ready(); h.tick();
+  h.setSave({ ...h.snapshot(), wildN: 190, adv: { ...h.snapshot().adv, chapter: 1, node: 3, runs: 6 } });
+  h.tick();
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已切换来源章节|追踪已暂停/);
+  assert.deepEqual(h.selected(), ['10']);
+  h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  h.setSave({ ...h.snapshot(), wildN: 197 }); h.tick();
+  await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.actions, [0]);
+  assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
+});
+
 test('首次打开自动选中按收益排序的第一候选，而不是数据原始第一项', () => {
   const h = boot();
   assert.equal(h.elements.get('pc-list').rows[0].dataset.id, '10');

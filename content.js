@@ -56,39 +56,41 @@
     }
   });
 
-  const TRACK_BERRY_LEAD = 10, TRACK_BERRY_COOLDOWN = 30000, TRACK_BERRY_MAX_MS = 50 * 60000;
-  function targetBerryWanted(save, key) {
-    if (!trackBerry || !track || !autoTrack || offlineHold) return false;
-    if (window.PCG_BERRIES.targetKey(track, save, candidateSort) !== key) return false;
-    const base = window.PCG_ROAD_SHINY.wildBase(save).base;
-    const remaining = track.K - base;
-    return Number.isFinite(remaining) && remaining > 0 && remaining <= TRACK_BERRY_LEAD;
+  let targetBerryBusy = false, targetBerryFeedback = '';
+  const readTargetBerry = () => window.PCG_NATIVE_NAVIGATION
+    ? window.PCG_NATIVE_NAVIGATION.read() : window.PCG_SAVE.read(true);
+  function targetBerryPlan(save = readTargetBerry(), now = Date.now()) {
+    const remaining = track && save ? track.K - window.PCG_ROAD_SHINY.wildBase(save).base : 0;
+    return window.PCG_BERRIES.targetPlan(track, save, { enabled: trackBerry, autoTrack,
+      offlineHold, mode: candidateSort, now, retryAt: trackBerryLastAt,
+      lead: runner?.lead || 5, eta: pace.state(remaining).eta });
   }
-  function targetBerryPending(save, now = Date.now()) {
-    if (!trackBerry || !track || !autoTrack || offlineHold) return null;
-    const key = window.PCG_BERRIES.targetKey(track, save, candidateSort);
-    if (!key) return null;
-    const base = window.PCG_ROAD_SHINY.wildBase(save).base;
-    const remaining = track.K - base;
-    if (!Number.isFinite(remaining) || remaining <= 0 || remaining > TRACK_BERRY_LEAD) return null;
-    const rules = window.PCG_BERRIES;
-    const family = rules.catalog[key]?.family;
-    if (!family || rules.active(save, family, now)) return null;
-    if (rules.count(save, key) <= 0) return null;
-    if (now < trackBerryLastAt + TRACK_BERRY_COOLDOWN) return null;
-    const ps = pace.state(remaining);
-    if (ps.ready && ps.eta && ps.eta[1] > TRACK_BERRY_MAX_MS) return null;
-    return key;
+  function targetBerryPending() {
+    const plan = targetBerryPlan();
+    return plan.ready ? plan.key : null;
   }
   async function trackBerryEat(key) {
-    if (isActing || offlineHold || window.PCG_MAP_ACTIONS.hasModal?.()) return;
+    if (isActing || targetBerryBusy || offlineHold || window.PCG_MAP_ACTIONS.hasModal?.()) return;
+    const expected = track, expectedMode = candidateSort;
+    const valid = () => track === expected && candidateSort === expectedMode &&
+      targetBerryPlan().ready && targetBerryPlan().key === key;
+    if (!valid()) return;
     runner?.cancel(); padding?.cancel();
-    isActing = true;
+    isActing = true; targetBerryBusy = true;
+    targetBerryFeedback = '正在使用' + window.PCG_BERRIES.catalog[key].name + '，等待实际生效';
+    $('pc-target-berry-status').textContent = targetBerryFeedback;
+    let result;
     try {
-      await window.PCG_BERRY_ACTIONS.eat(key, () => targetBerryWanted(window.PCG_SAVE.read(true), key));
+      result = await window.PCG_BERRY_ACTIONS.eat(key, valid);
+      targetBerryFeedback = result.ok ? window.PCG_BERRIES.catalog[key].name + '已确认生效，正在重新核对路线'
+        : result.reason || '目标吃果尚未完成';
+      if (result.clicked || result.ok) { routingCache = null; runner?.cancel(); }
+    } catch {
+      result = { clicked: true };
+      targetBerryFeedback = '目标吃果结果待确认，暂缓重复操作';
     } finally {
-      trackBerryLastAt = Date.now();
-      isActing = false;
+      trackBerryLastAt = Date.now() + (result?.clicked || result?.ok ? 30000 : 1000);
+      isActing = false; targetBerryBusy = false;
       updateUI();
     }
   }
@@ -121,9 +123,12 @@
       if (focused && window.PCG_BERRIES.catalog[focused]) list.querySelector(`input[data-berry="${focused}"]`)?.focus({ preventScroll: true });
     }
     // 续吃确认期间不沿用临时失效的遭遇池，也不与自动进图同时点击。
-    if (berryAuto.busy) return true;
-    const pendingBerry = targetBerryPending(save);
-    if (pendingBerry) {
+    if (berryAuto.busy || targetBerryBusy) return true;
+    const targetPlan = targetBerryPlan();
+    $('pc-target-berry-status').textContent = trackBerry ? (targetPlan.ready ? targetPlan.reason :
+      targetPlan.reason + (targetBerryFeedback && !targetPlan.reason.includes('已生效') ? ' · ' + targetBerryFeedback : '')) : '';
+    const pendingBerry = targetPlan.ready ? targetPlan.key : null;
+    if (pendingBerry && !isActing) {
       if (canUseBerry()) trackBerryEat(pendingBerry);
       return true;
     }
@@ -556,7 +561,7 @@
     filterDex = e.target.checked;
     updateUI();
   };
-  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; updateUI(); };
+  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; targetBerryFeedback = ''; updateUI(); };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
@@ -805,7 +810,7 @@
   }
 
   runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold && !padding?.active,
-    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(window.PCG_SAVE.read(true)),
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(),
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; }, refresh: () => updateUI() });
   padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => track,
@@ -813,7 +818,7 @@
       : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
     settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
     enabled: () => fastPadding && autoTrack && !offlineHold,
-    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(window.PCG_SAVE.read(true)),
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_SAVE.read(true)) || !!targetBerryPending(),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
     collapse: () => shell.toggle(false),
     changed: () => { routingCache = null; runner.cancel(); },

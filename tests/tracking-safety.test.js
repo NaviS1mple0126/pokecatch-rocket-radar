@@ -2,6 +2,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, save, freeze } = require('./helpers.cjs');
 
+test('漏采章节末尾和新章前两格时，原生runs及循环证据仍可确认自然过章', () => {
+  const ctx = load();
+  const before = save({ wildN: 180, adv: { chapter: 0, unlocked: 3, node: 1, runs: 5,
+    nodes: [{}, {}, {}, {}, {}], loops: [0, 1] } });
+  const track = { scope: ctx.PCG_BERRIES.scope(before), lastBase: 180,
+    origin: ctx.PCG_TRACKING_CONTROLLER.anchor(before) };
+  const after = { ...before, wildN: 183, adv: { ...before.adv, chapter: 1, node: 3, runs: 6 } };
+  assert.equal(ctx.PCG_TRACKING_CONTROLLER.source(track, after, 183), true);
+  for (const adv of [{ ...after.adv, runs: 5 }, { ...after.adv, runs: 7 },
+    { ...after.adv, chapter: 2 }, { ...after.adv, loops: [1] }, { ...after.adv, zone: {} }]) {
+    assert.equal(ctx.PCG_TRACKING_CONTROLLER.source(track, { ...after, adv }, 183), false);
+  }
+  assert.equal(ctx.PCG_TRACKING_CONTROLLER.source(track, after, 179), false);
+});
+
 test('合法入图窗口保留空洞，相同物种优先较早的安全路线', () => {
   const ctx = load();
   const rows = ctx.PCG_ROUTING.build(save({ adv: { chapter: 0, unlocked: 0 } }), 90, 100, {
