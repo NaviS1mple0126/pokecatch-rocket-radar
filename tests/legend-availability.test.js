@@ -28,8 +28,14 @@ test('神兽列表资格遵循原生开放状态与异色入口，不能仅凭�
 });
 
 function sweepHarness() {
-  const context = { console, setTimeout, Date, localStorage: { getItem: () => JSON.stringify({ mons: [{ id: 1 }] }) }, document: {
-    querySelector: () => { throw Error('未开放时禁止寻找或点击进图按钮'); }
+  const data = {};
+  const context = { console, setTimeout, Date, crypto: require('node:crypto').webcrypto,
+    location: { origin: 'https://pokecatch-online.app', pathname: '/' },
+    navigator: { locks: { request: async (_, options, run) => run({}) } },
+    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async value => Object.assign(data, structuredClone(value)) } } },
+    localStorage: { getItem: () => JSON.stringify({ mons: [{ id: 1 }] }) }, document: {
+    querySelector: selector => { if (selector.startsWith('#map-root')) throw Error('未开放时禁止寻找或点击进图按钮'); return null; },
+    querySelectorAll: () => []
   } };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../legend-sweep.js'), 'utf8'), context);

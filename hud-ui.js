@@ -113,23 +113,17 @@
         <section class="pc-guide-card" role="dialog" aria-labelledby="pc-offline-guide-title" aria-describedby="pc-offline-guide-summary">
           <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">离线神兽怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
           <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
-            <p class="pc-guide-summary" id="pc-offline-guide-summary">先准备，再选手动预测或全自动：手动保留预测窗并手动结算；全自动自动离开、离线模拟、到点自动继续（可重抽）。</p>
+            <p class="pc-guide-summary" id="pc-offline-guide-summary">先进入神兽捕获战、准备好队伍和捕获设置，再选择一种方式。</p>
             <ol class="pc-guide-steps">
-              <li><strong>联网准备好游戏</strong><p>在游戏里进入要刷的神兽区域，配好队伍和捕获设置，确认所需树果已实际生效。处理礼物、奖励和其他待选弹窗，确认游戏可以正常推进。</p></li>
-              <li><strong>打开独立预测窗，等规则准备好</strong><p>点击“打开独立预测窗”。暂时保留游戏标签，直到预测窗提示“规则已准备，请关闭游戏标签并保留本窗”。浏览器若拦截弹窗，请允许本网站弹出窗口。</p></li>
-              <li><strong>关闭游戏标签，保留预测窗</strong><p>手动关闭正在推进这份存档的游戏标签，其他同存档游戏标签也要关闭。不要关闭预测窗或退出浏览器；不需要禁用网络。等待期间不要在其他标签或设备继续玩同一存档。</p></li>
-              <li><strong>等待计算，读懂结果</strong><p>游戏关闭后，快照连续稳定 15 秒才开始计算。插件运行两份本地副本，展示首次捕获的离线时间区间；这个区间不是计算需要等待的时长。</p><p>两份都记录到时，可参考卡片给出的日期时间，在该时刻之后手动重进。只有一份记录到时，暂不给出重进时刻。<b>2/2 是样本记录，不代表 100% 捕获成功。</b></p></li>
-              <li><strong>到参考时间后，手动重进游戏</strong><p>用浏览器重新打开游戏官网，等待游戏正常完成离线结算，再查看实际捕获与图鉴。预测结果不会写回真实存档；实际结算可能与副本不同。</p></li>
+              <li><strong>自动抓取：抓当前这一只</strong><p>进入“自动抓取”，设置重抽阈值和上限，开启“启用自动抓取”。保持这个游戏标签打开，插件会自动刷新、预测、重抽并继续游戏。到达上限或报错会停止。</p></li>
+              <li><strong>批量扫荡：按列表依次抓</strong><p>点击“刷新列表” → 勾选目标 → 设置最低配队胜率 → 点击扫荡。只列当前可抓的目标，第一只确认捕获后自动继续下一只，刷新后保留队列。无需重复点击开始。</p></li>
+              <li><strong>手动预测：自己决定重进时间</strong><p>打开独立预测窗，等提示“规则已准备”，再手动关闭游戏标签、保留预测窗。快照稳定 15 秒后计算，到建议时间后手动重进游戏结算。不需要禁用网络，也不要在其他设备玩同一存档。</p></li>
             </ol>
-            <section class="pc-guide-details" aria-label="结果与常见问题">
-              <h3>常见问题</h3>
-              <details><summary>“首次成功捕获神兽后停止”是什么？</summary><p>只让计算副本在首次成功捕获神兽后结束。取消勾选会继续模拟可用范围；它不会暂停或替你操作真实游戏。</p></details>
-              <details><summary>“离线神兽全自动”是什么？</summary><p>检测到神兽捕获战后，自动离开游戏并离线模拟，到点自动点击原生“继续”结算；预测超过阈值自动重抽，超过上限后按当前结果结算。阈值和上限可在离线神兽页设置。全自动期间与路闪进图/垫步/续吃互斥，页面右上角会显示当前阶段与倒计时。</p></details>
-              <details><summary>为什么没有结果，或提示没有战斗？</summary><p>未记录捕获不等于没有遭遇。请检查区域、队伍、捕获设置，以及游戏是否暂停或卡在待选奖励。需要改变配置时，先回游戏调整，再重新准备预测。</p></details>
-              <details><summary>在抓异色神兽，为什么只列出普通闪光？</summary><p>先看预测窗的“快照目标”和阶段。异色挑战与异色捕获是两个阶段，挑战胜利不等于捕获；原生离线可能退出挑战区域、回普通章节。结果会分别说明两份副本是否仍在目标区域、已退出、等待选择或捕获成功。目标或阶段与游戏画面不一致时，回游戏确认进入捕获阶段并等待保存，再重新准备预测。</p></details>
-              <details><summary>白屏、规则未准备或兼容核对失败怎么办？</summary><p>不要先关游戏标签。确认已允许弹窗；若仍白屏，关闭预测窗，重新加载扩展并刷新游戏后再打开。规则核对失败时按提示处理，旧结果不能继续作为依据。</p></details>
-              <details><summary>为什么预测不到完整 8 小时？</summary><p>范围最多 8 小时，同时受游戏离线上限和已缓存的巴黎日期限制。接近日界会缩短范围；跨日或快照已变化时，需要重新准备并计算。</p></details>
-              <details><summary>“重新计算”“停止预测”和“恢复本页在线操作”有什么区别？</summary><p>“重新计算”重新核对规则并运行副本；“停止预测”停止计算副本。游戏页的“恢复在线操作”仅解除本插件在该页的进图、续吃暂停，不负责联网，也不会代替游戏结算。仍在离线预测时请继续保留独立预测窗，避免推进真实存档。</p></details>
+            <section class="pc-guide-details" aria-label="停止与常见问题">
+              <h3>停止与排错</h3>
+              <details><summary>怎么停止、恢复正常挂机？</summary><p>“停止扫荡”取消后续队列；关闭“启用自动抓取”同时停止队列和当前自动任务。已经点击的游戏按钮无法撤回。手动模式可关闭预测窗，或点击“恢复在线操作”；仍需保留预测窗时不要恢复真实游戏推进。“停止预测”只停止副本，“重新计算”会重新核对规则。</p></details>
+              <details><summary>报错、白屏或没有捕获怎么办？</summary><p>按提示手动继续游戏，先检查队伍、捕获开关、容量、奖励弹窗与网络。异色挑战与异色捕获不同，须进入捕获阶段。白屏时允许弹窗，重新加载扩展、刷新游戏后重试；未提示“规则已准备”前不要关闭游戏。</p></details>
+              <details><summary>预测时间和“2/2”是什么意思？</summary><p>时间是建议离线等待的时长，不是计算耗时。2/2 是样本记录，不代表 100% 成功；以游戏实际结算为准。预测最多 8 小时，受活动结束和已缓存的巴黎日期限制，跨日或存档变化后需重新计算。</p></details>
             </section>
           </div>
           <footer class="pc-guide-foot"><span>以游戏实际结算为准</span><button type="button" id="pc-offline-guide-done">我知道了</button></footer>
@@ -188,7 +182,7 @@
             <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
           </div>
           <div id="pc-offline-auto-view" hidden>
-            <p class="pc-offline-risk">⚠ 自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p>
+            <div class="pc-offline-risk" role="note" aria-label="自动抓取风险提示"><span class="pc-risk-icon" aria-hidden="true">⚠</span><div><strong>自动抓取风险提示</strong><p>自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p></div></div>
             <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
               <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
               <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、重抽并继续结算。</p>

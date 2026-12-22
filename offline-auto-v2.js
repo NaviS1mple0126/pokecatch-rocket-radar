@@ -188,6 +188,7 @@
     }, 1500);
   }
   async function leave(j) {
+    if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
     job = { ...j, phase: 'away', at: Date.now() };
     await saveJob();
     setHold(true);
@@ -203,7 +204,7 @@
     cancelCurrent = cancel;
     v.setSub(j.name);
     v.setError(null);
-    v.showStop(true, async () => { cancel(); stopped = true; try { root.PCG_LEGEND_SWEEP_API?.stop(); } catch {} await clearJob(); setHold(false); v.close(); });
+    v.showStop(true, async () => { cancel(); stopped = true; await root.PCG_LEGEND_SWEEP_API?.stop(); await clearJob(); setHold(false); v.close(); });
     try {
       const run = async lock => {
         if (!lock) throw Error('其他页面正在抓取');
@@ -244,9 +245,13 @@
           const left = Math.ceil((due - Date.now()) / 1000);
           if (left <= 0) {
             if (read() !== raw) break;
+            job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return',
+              roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
+            await saveJob();
+            if (cancelled || !cfg.on || read() !== raw || button() !== go) return null;
             v.close();
             go.click();
-            return { ...j, phase: retry ? 'retry' : 'return', roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
+            return job;
           }
           v.countdown(left, Math.max(1, due - start), result + ' · ' + new Date(due).toLocaleTimeString() + (retry ? ' 自动重抽' : ' 自动继续'));
           await sleep(1000);
@@ -261,6 +266,7 @@
       v.showStop(false);
       setHold(false);
       await clearJob();
+      await root.PCG_LEGEND_SWEEP_API?.stop();
       return null;
     } finally {
       if (cancelCurrent === cancel) cancelCurrent = null;
@@ -292,7 +298,7 @@
       root.PCG_RAID_POOL.disposePool();
       const s = parse(read());
       if (stage === 2 && same(j, s) && !(s.adv && s.adv.zone && s.adv.zone.won)) {
-        if (j.phase === 'return') j.roll = (j.roll || 0) + 1;
+        if ((j.returnPhase || j.phase) === 'return') j.roll = (j.roll || 0) + 1;
         if ((j.roll || 0) >= j.limit) throw Error('已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止');
         v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');
         await sleep(1400);
@@ -303,6 +309,7 @@
       if (stage !== 3) throw Error('未确认捕获，不切换关卡');
       v.setStatus(j.name + ' · 已成功捕获！');
       v.setDetail([['追踪目标', j.name], ['重抽次数', String(j.roll || 0)], ['结果', '已捕获']]);
+      await root.PCG_LEGEND_SWEEP_API?.captured(j);
       await clearJob();
       setHold(false);
       await sleep(3000);
@@ -312,11 +319,13 @@
       v.setError(e && e.message ? e.message : String(e));
       v.showStop(false);
       await clearJob();
+      await root.PCG_LEGEND_SWEEP_API?.stop();
       setHold(false);
     }
   }
 
   async function tick() {
+    if (busy) return;
     await loadCfg();
     await loadJob();
     if (!cfg.on) {
@@ -327,17 +336,23 @@
       return;
     }
     if (stopped) { if (view) view.close(); return; }
-    if (busy) return;
+    if (root.PCG_LEGEND_SWEEP_API?.preparing) return;
     const s = parse(read());
     if (!s || !s.trainer) return;
     if (root.document.querySelector('.cl-modal')) return;
 
-    if (job && job.phase !== 'return') {
+    if (job) {
       busy = true;
       stopped = false;
       try {
-        const r = await wait(job);
-        if (r) await settle(r);
+        if (job.phase === 'settle' || job.phase === 'return') {
+          const go = button();
+          if (go) go.click();
+          await settle(job);
+        } else {
+          const r = await wait(job);
+          if (r) await settle(r);
+        }
       } finally { busy = false; }
       return;
     }
@@ -356,6 +371,7 @@
 
   root.PCG_OFFLINE_AUTO_V2_API = {
     tick,
+    get busy() { return busy; },
     get cfg() { return cfg; },
     async setOn(value) {
       // 先从 storage 读取最新配置，避免内存中旧 cfg 覆盖 UI 刚写入的新值
@@ -364,7 +380,7 @@
       if (cfg.on) stopped = false;
       if (!cfg.on) {
         cancelCurrent?.();
-        root.PCG_LEGEND_SWEEP_API?.stop();
+        await root.PCG_LEGEND_SWEEP_API?.stop();
         await clearJob();
         setHold(false);
         view?.close();

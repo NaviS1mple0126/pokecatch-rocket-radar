@@ -432,7 +432,7 @@
     if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
     // 扫荡中 → 停止
     if (api.sweeping) {
-      api.stop();
+      await api.stop();
       $('pc-offline-message').textContent = '已请求停止扫荡，等待当前步骤结束…';
       return;
     }
@@ -469,6 +469,33 @@
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
+  let sweepRestorePending = false;
+  // 自动版先完成原生结算，再恢复持久化队列；不依赖用户重新打开面板。
+  const restoreSweep = async () => {
+    const api = window.PCG_LEGEND_SWEEP_API;
+    if (sweepRestorePending || !api?.resume || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
+    const save = window.PCG_SAVE.read(true);
+    if (!save?.trainer?.id || !document.querySelector('#screen-adventure.active,button[data-screen].active') ||
+      [...document.querySelectorAll('.title-fx,.sleep-fx,.modal')].some(el => el.getClientRects().length)) return;
+    sweepRestorePending = true;
+    try {
+      const r = await api.resume(prog => {
+        $('pc-offline-sweep').textContent = '停止扫荡';
+        $('pc-offline-sweep').classList.add('stop');
+        $('pc-offline-sweep').disabled = false;
+        $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
+      }, async item => {
+        await refreshCatchable();
+        return catchableItems.some(it => it.id === item.id && it.foe === item.foe && it.chroma === item.chroma);
+      });
+      if (r?.ok) $('pc-offline-message').textContent = '扫荡' + (r.stopped ? '已停止' : '结束') + '，捕获 ' + r.done + '，跳过 ' + r.skipped;
+    } catch (error) {
+      $('pc-offline-message').textContent = '扫荡已停止：' + (error.message || error);
+    } finally {
+      sweepRestorePending = false;
+      if (!api.sweeping) { $('pc-offline-sweep').classList.remove('stop'); updateSweepStartLabel(); }
+    }
+  };
   (async () => {
     try {
       const m = (await chrome.storage.local.get('pcg.offlineMode.v1'))['pcg.offlineMode.v1'];
@@ -825,4 +852,5 @@
     resumeOnline();
     updateUI();
   });
+  window.setInterval(restoreSweep, 1000);
 })();
