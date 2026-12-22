@@ -15,7 +15,7 @@ function localFile(root, name) {
   let current = path.resolve(root);
   for (const segment of segments) {
     current = path.join(current, segment);
-    if (fs.existsSync(current) && fs.lstatSync(current).isSymbolicLink()) throw new Error('更新路径不允许链接');
+    try { if (fs.lstatSync(current).isSymbolicLink()) throw new Error('更新路径不允许链接'); } catch (e) { if (e.message === '更新路径不允许链接') throw e; }
   }
   return absolute;
 }

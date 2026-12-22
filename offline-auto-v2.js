@@ -36,8 +36,13 @@
   };
   const targetLabel = (t, foe) => {
     const base = nm(foe || t.id);
-    if (t.chroma || t.kind === 'raid') return '异色' + base;
-    if (t.mega) return (Number(foe) === 73821 || Number(foe) === 73831 ? '原始' : '超级') + base;
+    const nid = Number(foe || t.id);
+    // Mega 团体战形态 ID（7xxxx）需区分前缀
+    const megaPrefix = nid >= 70000 && nid < 80000
+      ? (nid === 73821 || nid === 73831 ? '原始' : '超级') : '';
+    if (t.chroma) return megaPrefix ? megaPrefix + base + '·异色' : '异色' + base;
+    if (t.kind === 'raid') return '异色' + base;
+    if (t.mega) return (megaPrefix || (Number(foe) === 73821 || Number(foe) === 73831 ? '原始' : '超级')) + base;
     if (t.kind === 'world') return base + '·世界Boss';
     return base;
   };

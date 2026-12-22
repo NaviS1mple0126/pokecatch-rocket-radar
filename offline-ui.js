@@ -6,6 +6,17 @@
   let origin = '', prepareError = '', resultMeta = '', preparingId = 0, preparation = null;
   let resultTargets = null;
   const frames = new Map();
+  const nm = id => {
+    const d = window.PC_DATA?.[id];
+    if (d && d.n) return d.n;
+    const nid = Number(id);
+    if (nid >= 70000 && nid < 80000) {
+      const base = Math.floor((nid - 70000) / 10);
+      const bd = window.PC_DATA?.[base];
+      if (bd && bd.n) return bd.n;
+    }
+    return '#' + id;
+  };
   const text = message => { $('status').textContent = message; };
   function removeWorker(worker) {
     clearTimeout(worker.bootTimer);
@@ -28,7 +39,7 @@
     if (host.hidden) return;
     const target = api.describe(snapshot.save), title = document.createElement('h2'), phase = document.createElement('p');
     host.dataset.state = resultTargets?.length && resultTargets.every(row => row?.status === 'captured') ? 'captured' : 'waiting';
-    title.textContent = target ? '快照目标 · ' + (window.PC_DATA[target.id]?.n || '#' + target.id) : '快照目标 · 普通野外路线';
+    title.textContent = target ? '快照目标 · ' + nm(target.id) : '快照目标 · 普通野外路线';
     phase.textContent = target ? '当前阶段：' + api.stages[target.stage] + (target.shiny === true ? ' · 异色目标' : '')
       : '保存的快照中没有特殊区域目标。若你正在抓神兽，请回游戏确认进入对应区域，并等待保存后重新准备。';
     host.append(title, phase);
@@ -62,7 +73,7 @@
       const card = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('p');
       card.className = 'result';
       const label = event.legend ? event.shiny === null ? '神兽（异色未确认）' : event.shiny ? '异色神兽' : '普通神兽' : event.shiny ? '普通异色' : '团战 / Mega';
-      title.textContent = label + ' · ' + (window.PC_DATA[event.id]?.n || '#' + event.id);
+      title.textContent = label + ' · ' + nm(event.id);
       const low = Math.floor(event.from / 60000), high = Math.ceil(event.to / 60000);
       const clock = new Date(snapshot.anchor + event.to + 180000).toLocaleString('zh-CN');
       const targetMatches = !target || event.id === target.id && (target.shiny !== true || event.shiny === true) &&
