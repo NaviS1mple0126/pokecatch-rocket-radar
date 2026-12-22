@@ -65,6 +65,7 @@ function dispatch({name,args,source,save}){
   if(name==='teamBonuses')return Object.fromEntries(T.Game.S.mons.filter(m=>m.shiny).map(m=>[m.uid,T.Game.shinyStat(m)]))
   if(name==='catchStage'){
     /* v4.5.3：普通神兽捕获战 → 3=已捕获（图鉴已有 / 区域已完成），2=尚未捕获 */
+    if(args&&args.mega)return captured({kind:'zone',id:Number(args.id),mega:true,foe:Number(args.foe)||Number(args.id)})?3:2
     if(args&&args.normal)return captured({kind:'zone',id:Number(args.id),normal:true,foe:Number(args.foe)||Number(args.id)})?3:2
     return T.LegendZones.chromaStage(Number(args.id))
   }
@@ -152,6 +153,7 @@ function catchableList(){
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
  if(t.kind==='world')return T.Game.S.wb?.caught===t.edition
+ if(t.mega){const L=T.Game.S?.elite?.[t.id];return !!(L?.mc?.caught||L?.got?.[1]==="capture")}
  /* v4.5.3：普通神兽捕获战（普通模式）——图鉴已获得该只（或区域状态 done）即捕获成功；
   * 异色捕获阶段仍看 chromaStage===3。 */
  if(t.normal||(!t.chroma&&!t.elite)){

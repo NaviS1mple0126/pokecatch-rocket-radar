@@ -26,6 +26,7 @@
   const targetLabel = (t, foe) => {
     const base = nm(foe || t.id);
     if (t.chroma || t.kind === 'raid') return '异色' + base;
+    if (t.mega) return '超级' + base;
     if (t.kind === 'world') return base + '·世界Boss';
     return base;
   };
@@ -46,6 +47,7 @@
       return null;
     }
     if (z && +z.chroma === 2 && !z.won) return { kind: 'zone', id: +z.id, chroma: true };
+    if (z && (z.mcap || z.mega) && !z.won) return { kind: 'zone', id: +z.id, mega: true, foe: +(z.foe || z.id) };
     if (z && !z.elite && !z.chroma && !z.riddle && !z.mch && !z.mcap && !z.won && !z.mega) {
       const foe = +z.foe || +z.id, dex = s.dex || {};
       if (!(dex[foe] || dex[String(foe)] || dex[+z.id] || dex[String(+z.id)])) return { kind: 'zone', id: +z.id, normal: true, foe: foe };
@@ -58,6 +60,7 @@
     const z = s.adv?.zone;
     if (!z || +z.id !== j.id) return false;
     if (j.normal) return !z.elite && !z.chroma;
+    if (j.mega) return !!z.mcap || !!z.mega;
     return +z.chroma === 2;
   }
 
@@ -262,7 +265,7 @@
       if (!settled) throw Error('未确认游戏已加载或有其他弹窗，请手动核对');
       const raw = read();
       const [lane] = await root.PCG_RAID_POOL.pool(raw, true);
-      const stage = await lane.task('catchStage', { id: j.id, normal: !!j.normal, foe: j.foe || 0 }, raw);
+      const stage = await lane.task('catchStage', { id: j.id, normal: !!j.normal, mega: !!j.mega, foe: j.foe || 0 }, raw);
       root.PCG_RAID_POOL.disposePool();
       const s = parse(read());
       if (stage === 2 && same(j, s) && !(s.adv && s.adv.zone && s.adv.zone.won)) {
@@ -315,7 +318,7 @@
       const z = s.adv?.zone;
       const capId = t.kind === 'raid' ? ((z && +z.id) || +t.id) : +(z && z.id);
       const foe = +(t.foe || (z && z.foe) || t.id);
-      const j = { id: capId, name: targetLabel(t, foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, foe: foe };
+      const j = { id: capId, name: targetLabel(t, foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, mega: !!t.mega, foe: foe };
       busy = true;
       try { await leave(j); } finally { busy = false; }
     }
