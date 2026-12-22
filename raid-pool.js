@@ -117,7 +117,8 @@
         added.push(lane);
         pool.lanes.push(lane);
       }
-      await Promise.all(added.map(l => l.request({ name: 'init', source: pool.source, save })));
+      const dayfile = window.PCG_SAVE?.publicDayRaw?.() || null;
+      await Promise.all(added.map(l => l.request({ name: 'init', source: pool.source, save, dayfile })));
     } catch (e) {
       for (const lane of added) lane.dispose();
       pool.lanes.splice(original);

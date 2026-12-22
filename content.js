@@ -256,7 +256,7 @@
   function updateSweepStartLabel() {
     const btn = $('pc-offline-sweep');
     if (!btn || window.PCG_LEGEND_SWEEP_API?.sweeping) return;
-    const total = sweepSelectedLegends.size;
+    const total = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id))).length;
     btn.textContent = total ? `一键扫荡（已选 ${total} · 胜率 ≥ ${currentWinRate}%）` : '请先勾选扫荡目标';
     btn.disabled = !total;
   }
@@ -266,13 +266,12 @@
   const refreshCatchable = async () => {
     console.log('[sweep] refreshCatchable 开始');
     const list = $('pc-offline-catchable-list');
+    catchableItems = [];
+    updateSweepStartLabel();
     list.textContent = '正在加载配队引擎并读取神兽列表…';
     try {
       const raw = localStorage.getItem('gachamon-save-v1');
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
-      const save = window.PCG_SAVE ? window.PCG_SAVE.parse(raw) : JSON.parse(raw);
-      const dex = save.dex || {};
-      const dexOf = id => dex[id] || dex[String(id)];
       // 1. raidlab 引擎算运行时状态（chromaStage===2 才是异色捕获阶段）
       let states = [];
       const pool = window.PCG_RAID_POOL;
@@ -285,8 +284,7 @@
           pool.disposePool();
         } catch (e) { console.log('[sweep] raidlab 失败:', e && e.message); try { pool.disposePool(); } catch {} }
       }
-      const stateByFoe = {};
-      for (const st of states) stateByFoe[st.foe] = st;
+      const stateByZone = new Map(states.map(st => [Number(st.id), st]));
       // 2. WASM 引擎提供神兽名称/地区/时段
       const engine = window.PCG_WASM_ENGINE;
       console.log('[sweep] WASM engine=', !!engine);
@@ -295,14 +293,12 @@
       console.log('[sweep] WASM fights=', fights.length);
       if (fights.length) {
         catchableItems = fights.map(f => {
-          const foeId = f.foeId || f.zoneId;
-          const st = stateByFoe[foeId];
-          const d = dexOf(foeId);
-          const hasShiny = !!(d && d.shiny);
-          const normal = st ? !!st.normal : !d;
-          // 异色可抓：优先用 raidlab 的 chromaStage，缺失时用图鉴 shiny 字段判断
-          const chroma = st ? !!st.chroma : (f.hasChroma && !hasShiny);
-          const chromaStage = st ? st.chromaStage : (chroma ? 2 : (f.hasChroma ? 1 : 0));
+          const st = stateByZone.get(Number(f.zoneId));
+          const foeId = st?.foe || f.foeId || f.zoneId;
+          // 目录只提供名称等展示信息，可选资格必须来自当前游戏运行时。
+          const normal = !!st?.normal;
+          const chroma = !!st?.chroma;
+          const chromaStage = st?.chromaStage || 0;
           return {
             id: f.zoneId, foe: foeId,
             normal, chroma, chromaStage,
@@ -317,7 +313,11 @@
           name: (window.PC_DATA && window.PC_DATA[st.foe] && window.PC_DATA[st.foe].n) || ('#' + st.foe)
         })).filter(it => it.normal || it.chroma);
       }
-      if (!catchableItems.length) { list.textContent = '所有神兽均已捕获'; updateSweepStartLabel(); return; }
+      for (const key of sweepSelectedLegends) {
+        if (!catchableItems.some(it => String(it.id) === key)) sweepSelectedLegends.delete(key);
+      }
+      saveSweepSelection();
+      if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽，可能尚未开放或已捕获'; updateSweepStartLabel(); return; }
       // 按地区分组渲染
       renderSweepList(list);
     } catch (e) {
@@ -433,6 +433,7 @@
       return;
     }
     // 只扫勾选的
+    await refreshCatchable();
     const selectedItems = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id)));
     if (!selectedItems.length) {
       if (!catchableItems.length) await refreshCatchable();
@@ -452,7 +453,10 @@
     try {
       const r = await api.sweep(prog => {
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
-      }, winRate, cutMs);
+      }, winRate, cutMs, async item => {
+        await refreshCatchable();
+        return catchableItems.some(it => it.id === item.id && it.foe === item.foe && it.chroma === item.chroma);
+      });
       $('pc-offline-message').textContent = r.stopped ? '扫荡已停止（已捕获 ' + r.done + '，跳过 ' + (r.skipped || 0) + '）' : (r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason));
     } finally {
       $('pc-offline-sweep').classList.remove('stop');

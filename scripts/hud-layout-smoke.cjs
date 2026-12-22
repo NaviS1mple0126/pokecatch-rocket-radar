@@ -28,6 +28,28 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     delete window.__originalAutoApi;delete window.__autoCalls;
     document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
   console.log('离线全自动复选框类型、尺寸、默认关闭及标签点击启停验证通过。');
+  // 模拟已由原生规则判定的资格，验证目录不能补回未开放与未知项目。
+  await controls(`window.__sweepOriginals={pool:window.PCG_RAID_POOL,engine:window.PCG_WASM_ENGINE};
+    window.__sweepStates=[{id:1,foe:1,normal:true,chroma:false,state:'open'},
+      {id:2,foe:2,normal:false,chroma:false,state:'closed'},
+      {id:3,foe:3,normal:false,chroma:false,state:'wait'}];
+    window.PCG_RAID_POOL={pool:async()=>[{task:async()=>window.__sweepStates}],disposePool(){}};
+    window.PCG_WASM_ENGINE={call:async()=>[1,2,3,4].map(id=>({zoneId:id,foeId:id,name:'测试神兽'+id,region:'hoenn',hasChroma:true}))};
+    document.getElementById('pc-tab-offline').click();document.getElementById('pc-offline-tab-auto').click();
+    document.getElementById('pc-offline-list-refresh').click();true`);
+  await delay(150);
+  assert.deepEqual(await game('[...document.querySelectorAll(".pc-sweep-chip")].map(e=>e.textContent)'), ['测试神兽1普通']);
+  await game('document.getElementById("pc-offline-sweep-all").click();true');
+  assert.match(await game('document.getElementById("pc-offline-sweep").textContent'), /已选 1/);
+  await controls(`window.__sweepStates[0].normal=false;window.__sweepStates[0].state='closed';
+    document.getElementById('pc-offline-list-refresh').click();true`);
+  await delay(150);
+  assert.equal(await game('document.querySelectorAll(".pc-sweep-chip").length'), 0);
+  assert.equal(await game('document.getElementById("pc-offline-sweep").disabled'), true);
+  await controls(`window.PCG_RAID_POOL=window.__sweepOriginals.pool;window.PCG_WASM_ENGINE=window.__sweepOriginals.engine;
+    delete window.__sweepOriginals;delete window.__sweepStates;
+    document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
+  console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
     ['全部', '普通', '少见', '稀有'], '稀有度菜单只保留四项');
   for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {

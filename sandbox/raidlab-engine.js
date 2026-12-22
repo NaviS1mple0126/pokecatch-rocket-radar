@@ -1,9 +1,9 @@
 // A lane accepts one command at a time. Snapshot reuse is local to this worker.
 let runtime,currentSave,loaded
-function dispatch({name,args,source,save}){
+async function dispatch({name,args,source,save,dayfile}){
   if(name==='init'){
     loaded=null
-    runtime=boot(source,save)
+    runtime=boot(source,save,dayfile)
     currentSave=save
     return true
   }
@@ -24,6 +24,8 @@ function dispatch({name,args,source,save}){
     runtime.restore(currentSave)
     if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
   }
+  // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
+  if(name==='away'||name==='catchableList'||name==='catchStage')await T.MegaRaid?.loadWeek?.()
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
     let t=args.target||{kind:'zone',id:Number(args.id)}
@@ -32,7 +34,8 @@ function dispatch({name,args,source,save}){
     if(t.kind==='zone'&&!t.normal&&!t.chroma){const zz=T.Game.S?.adv?.zone;if(zz&&!zz.elite&&!zz.chroma)t={kind:'zone',id:+zz.id,normal:true,foe:+zz.foe||+zz.id}}
     const s=T.Game.S,tick=s.lastTick
     const {end,label}=windowOf(t,s)
-    const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity)
+    const dayEnd=T.DayFile?.on?.()?nextParisDay(tick):Infinity
+    const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity,dayEnd-tick-1000)
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
     const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
@@ -57,7 +60,7 @@ function dispatch({name,args,source,save}){
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
         if(done&&captured(t))return forecast(ms)
         if(sim.done||args.cut&&ms>args.cut)return forecast(null)
-        if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('战斗已退出，未核实捕获')
+        if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('离线副本已退出目标战斗，未确认捕获；请核对活动开放时间与当前捕获阶段')
       }
       throw Error('模拟步数超限')
     }finally{runtime.clock.raidTime=null}
@@ -91,6 +94,13 @@ function dispatch({name,args,source,save}){
     case 'zone':return simulate(args,runtime,currentSave)
     default:throw Error('未知模拟任务')
   }
+}
+function nextParisDay(tick){
+  const format=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'})
+  const day=format.format(tick)
+  let lo=tick,hi=tick+27*3600000
+  while(hi-lo>1){const mid=Math.floor((lo+hi)/2);if(format.format(mid)===day)lo=mid;else hi=mid}
+  return hi
 }
 self.onmessage=async ({data})=>{
   try{self.postMessage({result:await dispatch(data)})}
@@ -139,13 +149,15 @@ function catchableList(){
   const dex=S.dex||{},list=[]
   for(const z of [...(typeof raidZones==='function'?raidZones(LZ):[]),...(LZ.MEGA_ZONES||[])]){
     const id=+(z&&z.id);if(!id)continue
-    const foe=+(z.foe||id)
+    let foe=+(z.foe||id)
+    try{foe=+(LZ.foe?.(z)||foe)}catch(e){}
     let state=null;try{state=LZ.state?LZ.state(z):null}catch(e){}
     const haveNormal=!!(dex[foe]||dex[String(foe)]||dex[id]||dex[String(id)])
-    const normal=!haveNormal&&state!=='done'
+    const normal=!haveNormal&&state==='open'
     let chromaStage=0;try{chromaStage=LZ.chromaStage?LZ.chromaStage(id):0}catch(e){}
     // 异色可抓：推进到异色捕获阶段（chromaStage===2），1 是闪光挑战前置、3 是已捕获
-    const chroma=chromaStage===2
+    let chroma=false
+    try{chroma=chromaStage===2&&(z.chromaOf?state==='done':LZ.eliteOpen?.(z)===true)}catch(e){}
     list.push({id,foe,normal:!!normal,chroma:!!chroma,state,chromaStage})
   }
   return list
@@ -181,11 +193,13 @@ function windowOf(t,s){
  if(t.mega||z.mcap){
    if(!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id))throw Error('不是传说超级团体战')
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
+   if(T.MegaRaid.boss?.()!==t.id)throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
    return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 普通'}
  }
  if(+z.chroma!==2)throw Error('未进入异色捕获阶段')
  if(T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)){
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
+   if(T.MegaRaid.boss?.()!==t.id)throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
    return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 异色'}
  }
  return {end:null,label:'异色神兽'}

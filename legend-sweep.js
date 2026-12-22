@@ -85,7 +85,7 @@
   let sweepIndex = 0;
   let stopRequested = false;
 
-  async function sweep(onProgress, winRate = 75, cutMs = 8 * 60000) {
+  async function sweep(onProgress, winRate = 75, cutMs = 8 * 60000, isAvailable) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;
@@ -97,6 +97,13 @@
         const item = sweepList[i];
         sweepIndex = i;
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
+        const available = async () => {
+          const open = typeof isAvailable === 'function' && await isAvailable(item);
+          if (!open) onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：当前未开放或捕获阶段已变化' });
+          return open;
+        };
+        if (!await available()) { skipped++; continue; }
+        if (stopRequested) { stopped = true; break; }
         console.log('[sweep] 神兽', i, '/', sweepList.length, label);
         // 用 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
         if (root.PCG_WASM_ENGINE) {
@@ -130,6 +137,8 @@
             onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
             skipped++; continue;
           }
+          if (!await available()) { skipped++; continue; }
+          if (stopRequested) { stopped = true; break; }
           // 配队 + 进图：把 WASM 推荐队伍映射到存档真实 uid，写进游戏编队窗
           onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，配队进图中' });
           console.log('[sweep] 开始配队进图');

@@ -164,7 +164,7 @@ function eggIndex(){
   }
 }
 
-function boot(source,save){
+function boot(source,save,dayfile){
   const marker=/([\w$]+\s*=\s*)(?=new Proxy\(Object\.create\(null\),\s*\{get:)/
   if(!marker.test(source))throw Error('游戏代码格式已变化，无法定位模拟接口')
   // Bind the property test once outside the simulated global proxy.
@@ -183,6 +183,11 @@ function boot(source,save){
   let reason
   for(const script of variants){
     const data=new Map([['gachamon-save-v1',save]]),clock={time:0}
+    // 每日公共规则与存档一起进入隔离副本，不联网补充或读取认证信息。
+    if(typeof dayfile==='string'&&dayfile.length<=1048576){
+      try{const day=JSON.parse(dayfile);if(day?.v===1&&typeof day.day==='string')data.set('pokecatch.dayfile',dayfile)}catch{}
+    }
+    try{const tick=JSON.parse(save)?.lastTick;if(Number.isFinite(tick))clock.raidTime=tick}catch{}
     clock.knownStats=script.includes('const __adv=')&&script.includes('t.UNDERGROUND.RANK_STAT**(Se?Tt(g):Ws(g))')
     const scope=environment(data,clock)
     try{
@@ -205,6 +210,7 @@ function boot(source,save){
         data.clear()
         defaults.forEach((v,k)=>data.set(k,v))
         data.set(key,text)
+        try{const tick=JSON.parse(text)?.lastTick;if(Number.isFinite(tick))clock.raidTime=tick}catch{}
         api.Game.load()
         api.Game.setClock?.(null)
       }}
