@@ -242,7 +242,7 @@
         ]);
         v.showStop(false);
         while (!cancelled && button() === go) {
-          const left = Math.ceil((due - Date.now()) / 1000);
+          const left = Math.max(0, due - Date.now());
           if (left <= 0) {
             if (read() !== raw) break;
             job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return',

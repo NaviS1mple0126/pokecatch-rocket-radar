@@ -4,6 +4,53 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续时刻一致', async () => {
+  let now = 100000, serial = 0, clickedAt = null, title = true;
+  const timers = new Map(), elements = new Map(), samples = [];
+  class Clock extends Date { static now() { return now; } }
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, { hidden: true, textContent: '', innerHTML: '' });
+    return elements.get(id);
+  };
+  const save = { trainer: { id: 42, since: 17 }, lastTick: now - 1000, adv: { zone: { id: 145, chroma: 2 } } };
+  const data = { 'pcg.offlineAutoCfg.v1': { on: true, cutMs: 600000 },
+    'pcg.offlineAutoJob.v2': { id: 145, name: '异色雷鸟', owner: JSON.stringify([42, 17]),
+      at: now, phase: 'away', target: { kind: 'zone', id: 145, chroma: true }, cutMs: 600000, limit: 50 } };
+  const button = { disabled: false, textContent: '继续', getClientRects: () => [1], click() {
+    clickedAt = now; title = false; save.lastTick = now;
+  } };
+  const context = { Date: Clock, setInterval() {},
+    setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; },
+    clearTimeout: id => timers.delete(id),
+    localStorage: { getItem: () => JSON.stringify(save) },
+    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async value => Object.assign(data, value) } } },
+    navigator: { locks: { request: async (_, options, run) => run({}) } },
+    PCG_RAID_POOL: { pool: async () => [{ task: async name => name === 'away' ? { ms: 42000, span: 3600000 } : 3 }], disposePool() {} },
+    document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true,
+      remove() {}, attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
+      querySelectorAll: selector => selector === 'button.ti-go' && title ? [button] : [],
+      querySelector: selector => !title && selector.includes('button[data-screen]') ? {} : null }
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'utf8'), context);
+  let done = false;
+  const run = context.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
+  for (let n = 0; n < 150 && !done; n++) {
+    await new Promise(resolve => setImmediate(resolve));
+    if (get('#time').textContent && clickedAt === null) samples.push({ time: get('#time').textContent,
+      value: get('#bar').value, max: get('#bar').max });
+    const next = [...timers.entries()].sort((a, b) => a[1].due - b[1].due)[0];
+    if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); }
+  }
+  assert.equal(done, true);
+  await run;
+  assert.equal(samples[0].time, '00:00:48', '42秒预测加6秒缓冲，显示真实剩余时间');
+  assert.ok(samples.some(s => s.time === '00:00:47'));
+  assert.ok(samples[0].value < 1000 && samples[0].max === 48000, '开始时进度不能接近走满');
+  assert.ok(clickedAt >= 148000 && clickedAt < 149000, '到点后下一次每秒检查才继续，不能提前点击');
+});
+
 test('自动版关闭且未持有任务时，不解除手动预测的暂停', async () => {
   const events = [];
   const context = { setInterval() {}, setTimeout, clearTimeout,
