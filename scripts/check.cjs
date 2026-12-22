@@ -9,7 +9,7 @@ const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), 
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('offline-window.js', 'offline-window-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
-testFiles.push('scripts/hud-layout-smoke.cjs');
+testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/road-collection-smoke.cjs');
 const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'scripts/check.cjs'])];
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));
@@ -39,6 +39,7 @@ formatted.push('trade-page.js', 'trade-page.css');
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');
 formatted.push('offline-window.js', 'offline-window-background.js');
+formatted.push('shiny-inventory.js', 'road-queue.js', 'road-resume.js', 'road-collection.js');
 formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js');
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');

@@ -30,7 +30,7 @@ function files() {
     'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',
     'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
-    'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
+    'shiny-inventory.js', 'road-queue.js', 'road-resume.js', 'road-collection.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js', 'trade-data.js',
     'trade-ui.js', 'trade-page.js', 'trade-page.css', 'trade.css', 'trades.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',

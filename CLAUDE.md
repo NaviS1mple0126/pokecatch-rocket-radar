@@ -138,6 +138,7 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 |---|---|
 | 任何 JS | `node scripts\check.cjs` |
 | 新增/修改功能 | Node 测试 + 对应冒烟 |
+| 库存补分支/指定队列/刷新恢复 | `road-collection.test.js` `road-collection-integration.test.js` + Chrome `--hud --navigation --berries` |
 | 路闪布局/筛选/垫步 | `--hud --navigation --berries` + `scripts/hud-layout-smoke.cjs` + 垫步测试 |
 | 捕获结论/速度/垫步 | `capture-padding.test.js` `padding-strategy.test.js` `hud-selection.test.js` `native-navigation.test.js` + `--navigation --hud --berries` + `scripts/capture-padding-smoke.cjs` |
 | 追踪复核/替代方案 | `tracking-recovery.test.js` `hud-selection.test.js` `tracking-safety.test.js` + `--navigation` + `scripts/tracking-recovery-smoke.cjs` |

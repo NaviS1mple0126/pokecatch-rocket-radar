@@ -36,13 +36,17 @@
     return row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * row.probability;
   }
   function snapshot(save, row) {
-    return { id: row.id, K: row.K, uids: (save.mons || []).map(m => m.uid) };
+    return { id: row.id, K: row.K, uids: (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).map(m => m.uid) };
   }
   function settlement(before, save) {
     if (!before) return '结果待确认';
-    const caught = (save.mons || []).find(m => m.id === before.id && m.shiny &&
-      m.wk === before.K && !before.uids.includes(m.uid));
+    const caught = confirmed(before, save);
     return caught ? '已核实异色入包' : '结果待确认：未发现对应新精灵，可能脱球、未投球或已转糖';
   }
-  root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement };
+  function confirmed(before, save) {
+    if (!before || !Array.isArray(before.uids)) return null;
+    return (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).find(m => m.uid &&
+      m.id === before.id && m.shiny && m.wk === before.K && !before.uids.includes(m.uid)) || null;
+  }
+  root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement, confirmed };
 })(typeof window !== 'undefined' ? window : globalThis);

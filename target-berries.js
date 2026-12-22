@@ -13,7 +13,7 @@
     if (!odds.eligible(track.chId, track.tier)) return { score: 0, probability: 0, catchable: false };
     const nodes = engine.nodes(track.chId), base = root.PCG_ROAD_SHINY.wildBase(save).base;
     const entries = track.restarted ? [track.entryK] : (track.entryPool || track.entries || [track.entryK]).filter(k => k >= base);
-    const dex = root.PCG_SAVE.shinyDexIds(save), gain = Math.max(1, root.PCG_ROAD_SHINY.shinyDexGain(track.id, dex));
+    const dex = root.PCG_SAVE.shinyDexIds(save), gain = Math.max(1, root.PCG_SHINY_INVENTORY ? root.PCG_SHINY_INVENTORY.create(save).gain(track.id) : root.PCG_ROAD_SHINY.shinyDexGain(track.id, dex));
     let best = { score: 0, probability: 0, catchable: false };
     for (const entry of entries.slice(0, 24)) {
       const node = nodes[track.K - entry];
@@ -109,7 +109,7 @@
         const projected = project(save, keys, now), engine = root.PCG_ENCOUNTERS.create(projected, now);
         const rows = root.PCG_ROUTING.build(projected, base, K, engine, ch => actualOdds.eligible(ch, hit.tier));
         for (const row of rows) {
-          const gain = root.PCG_ROAD_SHINY.shinyDexGain(row.id, dex);
+          const gain = root.PCG_SHINY_INVENTORY.create(save).gain(row.id);
           if (!(gain > 0)) continue;
           const route = root.PCG_ROUTING.selectRoute(row, base, true);
           if (!route) continue;

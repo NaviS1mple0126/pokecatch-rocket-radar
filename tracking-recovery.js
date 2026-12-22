@@ -37,7 +37,7 @@
       if (!route) return null;
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
-        manual: row.id === track.id && !!track.manual,
+        manual: row.id === track.id && !!track.manual, queueTarget: !!track.queueTarget,
         captureBefore: row.id === track.id ? track.captureBefore : root.PCG_CAPTURE_OUTCOME.snapshot(save, { id: row.id, K }),
         riskPaused: false,
         handoffPending: false,

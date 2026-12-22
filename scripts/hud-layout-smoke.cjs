@@ -185,4 +185,5 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await controls(`if(window.__viewportDescriptor)Object.defineProperty(window,'visualViewport',window.__viewportDescriptor);else delete window.visualViewport;
     delete window.__testViewport;delete window.__viewportDescriptor;window.dispatchEvent(new Event('resize'));true`);
   console.log('本地追踪记录、独立树果授权及软键盘/缩放偏移可视区域验证通过。');
+  await require('./road-collection-smoke.cjs')({ controls, game, call, session, delay });
 };
