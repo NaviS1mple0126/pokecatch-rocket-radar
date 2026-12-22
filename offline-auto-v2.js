@@ -135,6 +135,7 @@
       '<section><p class="error" id="error" hidden></p><p class="info" id="info" hidden></p><time id="time" hidden></time><progress id="bar" max="1" value="0" hidden></progress>' +
       '<p class="status" id="status">等待中…</p>' +
       '<dl id="detail" hidden></dl>' +
+      '<button class="stop-btn" id="resume" hidden>重新核对并继续</button>' +
       '<button class="stop-btn" id="stop" hidden>停止全自动</button></section></article>';
     root.document.documentElement.appendChild(host);
     const q = sel => shadow.querySelector(sel);
@@ -162,6 +163,7 @@
         btn.hidden = !visible;
         btn.onclick = handler || null;
       },
+      showResume: handler => { q('#resume').hidden = !handler; q('#resume').onclick = handler || null; },
       close: () => { try { host.remove(); } catch {} view = null; }
     };
     return view;
@@ -215,6 +217,27 @@
     v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
   }
 
+  const online = () => !button() && !root.document.querySelector('.title-fx,.sleep-fx') &&
+    !!root.document.querySelector('button[data-screen].active,#screen-adventure.active');
+  async function pauseJob(j, reason) {
+    job = { ...j, phase: 'recheck', error: reason };
+    await saveJob();
+    setHold(true);
+    const v = ensureView(); v.setSub(j.name); v.setError(reason);
+    v.setStatus('任务与扫荡进度已保留，核对页面后可继续；不会自动重复刷新。');
+    v.showResume(async () => {
+      if (busy || !cfg.on) return;
+      job = { ...job, phase: 'away', rechecks: 0, error: null };
+      await persistBeforeAction(); v.showResume(null);
+    });
+    v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
+  }
+  async function enterSettlement(j, tick, retry) {
+    job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return',
+      roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
+    await persistBeforeAction();
+    return job;
+  }
   function setHold(value) {
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
@@ -251,16 +274,24 @@
       const run = async lock => {
         if (!lock) throw Error('其他页面正在抓取');
         if (root.document.querySelector('.cl-modal')) throw Error('检测到存档冲突');
-        for (let i = 0; i < 200 && !cancelled && !button(); i++) await sleep(200);
+        for (let i = 0; i < 200 && !cancelled && !button(); i++) {
+          if (online()) {
+            const loaded = parse(read());
+            if (owner(loaded) !== j.owner || !Number.isFinite(loaded?.lastTick)) throw Error('存档账号变化或时间无法核对');
+            return enterSettlement(j, Math.min(j.tick ?? j.at ?? loaded.lastTick, loaded.lastTick - 1), false);
+          }
+          await sleep(200);
+        }
         if (cancelled) return null;
         const go = button();
-        if (!go) throw Error('找不到继续按钮，未自动进入游戏');
+        if (!go) { await pauseJob(j, '未找到可见的标题继续按钮，请核对页面后重试'); return null; }
         await sleep(750);
         if (cancelled || !cfg.on) return null;
         const raw = read(), s = parse(raw), tick = s?.lastTick;
         if (!same(j, s) || !Number.isFinite(tick)) throw Error('关卡或账号已变化');
         if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
-        const start = Math.min(Date.now(), j.at || Date.now());
+        const start = Math.min(Date.now(), Math.max(tick, j.at || tick));
+        const fingerprint = storageJSON(s);
         v.setStatus('正在用离线存档模拟，请保留此标签页');
         v.setDetail([
           ['追踪目标', j.name],
@@ -282,22 +313,46 @@
           ['本次预测', ms ? minutes(ms) : '未捕获'],
           ['重抽阈值', minutes(j.cutMs)],
         ]);
-        while (!cancelled && button() === go) {
+        let missingAt = null;
+        while (!cancelled && cfg.on) {
+          if (root.document.querySelector('.cl-modal')) throw Error('检测到存档冲突');
+          const current = parse(read());
+          if (!current || owner(current) !== j.owner) throw Error('存档账号变化或无法读取');
+          if (online()) return enterSettlement(j, tick, retry);
+          if (!same(j, current)) throw Error('目标关卡或活动日期已变化，未点击继续');
+          if (storageJSON(current) !== fingerprint) {
+            const rechecks = (j.rechecks || 0) + 1;
+            if (rechecks > 3) await pauseJob(j, '存档持续变化，已保留扫荡；请稳定页面后重新核对');
+            else {
+              job = { ...j, phase: 'away', rechecks }; await saveJob();
+              v.setStatus('存档内容已更新，正在重新预测；保留当前扫荡目标');
+            }
+            return null;
+          }
+          const currentGo = button();
+          if (!currentGo) {
+            missingAt ??= Date.now();
+            if (Date.now() - missingAt >= 40000) {
+              await pauseJob(j, '标题继续按钮暂不可用，扫荡已保留，请重新核对'); return null;
+            }
+            v.setStatus('等待标题继续按钮恢复，保留当前预测与扫荡');
+            await sleep(250); continue;
+          }
+          missingAt = null;
           const left = Math.max(0, due - Date.now());
           if (left <= 0) {
-            if (read() !== raw) break;
-            job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return',
-              roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
-            await persistBeforeAction();
-            if (cancelled || !cfg.on || read() !== raw || button() !== go) return null;
+            await enterSettlement(j, tick, retry);
+            if (cancelled || !cfg.on) return null;
+            if (storageJSON(parse(read())) !== fingerprint || !button() || root.document.querySelector('.cl-modal')) {
+              job = { ...j, phase: 'away' }; await saveJob(); return null;
+            }
             v.close();
-            go.click();
+            button().click();
             return job;
           }
           v.countdown(left, Math.max(1, due - start), result + ' · ' + new Date(due).toLocaleTimeString() + (retry ? ' 自动重抽' : ' 自动继续'));
           await sleep(1000);
         }
-        if (!cancelled) throw Error('标题画面、存档或弹窗发生变化');
         return null;
       };
       return await root.navigator.locks.request(LOCK, { ifAvailable: true }, run);
@@ -367,6 +422,15 @@
       if (owned) setHold(false);
       return;
     }
+    if (job?.phase === 'recheck') {
+      const loaded = parse(read());
+      if (online() && owner(loaded) === job.owner) {
+        busy = true;
+        try { await settle(await enterSettlement(job, Math.min(job.at || loaded.lastTick, loaded.lastTick - 1), false)); }
+        finally { busy = false; }
+      } else await pauseJob(job, job.error);
+      return;
+    }
     if (job?.phase === 'failed') {
       stopped = true;
       const v = ensureView(); v.setSub(job.name); v.setError(job.error);
@@ -385,8 +449,15 @@
       stopped = false;
       try {
         if (job.phase === 'settle' || job.phase === 'return') {
+          const current = parse(read());
+          if (owner(current) !== job.owner) { await failJob(job, '存档账号变化，未点击继续'); return; }
           const go = button();
-          if (go) go.click();
+          if (go) {
+            if (!same(job, current)) { await failJob(job, '目标关卡已变化，未点击继续'); return; }
+            await persistBeforeAction();
+            if (!cfg.on || stopped || root.document.querySelector('.cl-modal')) return;
+            button()?.click();
+          }
           await settle(job);
         } else {
           const r = await wait(job);

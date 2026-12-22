@@ -47,7 +47,7 @@ function harness(options = {}) {
     for (let i = 0; i < 400 && !done; i++) {
       await flush();
       const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
-      if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); }
+      if (next) { now = next[1].due; timers.delete(next[0]); options.onTimer?.(now, c, save); next[1].fn(); }
     }
     return { done, promise };
   }
@@ -171,4 +171,49 @@ test('任务回读真实值改变或字段丢失必须停止，不能只核对�
     assert.equal(h.stats().clicks, 0); assert.equal(h.data[JOB].phase, 'failed');
     assert.match(h.get('#error').textContent, /保存未确认/);
   }
+});
+
+test('标题继续按钮每次重绘为新对象也仅点击一次并交接扫荡', async () => {
+  const h = harness(), original = h.c.document.querySelectorAll; let captured = 0, stopped = 0;
+  h.c.document.querySelectorAll = selector => original(selector).map(b => ({ ...b }));
+  h.c.PCG_LEGEND_SWEEP_API = { captured: async () => captured++, stop: async () => stopped++ };
+  await h.runTick();
+  assert.equal(h.stats().clicks, 1); assert.equal(captured, 1); assert.equal(stopped, 0);
+});
+test('标题存档仅序列化键序变化不重算，内容变化重算且保留队列', async () => {
+  for (const changed of [false, true]) {
+    let done = false;
+    const h = harness({ onTimer: (now,c,s) => { if (now < 103000 || done) return; done = true;
+      if (changed) s.money = 500;
+      else c.localStorage.getItem = () => JSON.stringify(reordered(s), null, 2);
+    } });
+    await h.runTick();
+    if (changed) { assert.equal(h.stats().clicks, 0); assert.equal(h.data[JOB].phase, 'away'); await h.runTick(); }
+    assert.equal(h.stats().clicks, 1);
+    assert.equal(h.tasks.filter(t => t.name === 'away').length, changed ? 2 : 1);
+  }
+});
+test('继续按钮短暂消失后恢复，不停止扫荡；长期缺失保留重核入口', async () => {
+  const h = harness(); let reads = 0; const original = h.c.document.querySelectorAll;
+  h.c.document.querySelectorAll = selector => { reads++; return reads > 12 && reads < 30 ? [] : original(selector); };
+  await h.runTick(); assert.equal(h.stats().clicks, 1);
+  const paused = harness(); const initial = paused.c.document.querySelectorAll; let n = 0;
+  paused.c.document.querySelectorAll = selector => ++n < 10 ? initial(selector) : [];
+  await paused.runTick(); assert.equal(paused.data[JOB].phase, 'recheck'); assert.equal(paused.stats().clicks, 0);
+  paused.c.document.querySelectorAll = initial; await paused.get('#resume').onclick();
+  await paused.runTick(); assert.equal(paused.stats().clicks, 1);
+});
+test('倒计时期间手动继续，核实捕获后推进扫荡，不再补点', async () => {
+  let entered = false, captured = 0, stopped = 0;
+  const h = harness({ onTimer: (now,c,s) => { if(now<104000||entered)return; entered=true;h.setTitle(false);s.lastTick=now; } });
+  h.c.PCG_LEGEND_SWEEP_API = { captured: async () => captured++, stop: async () => stopped++ };
+  await h.runTick(); assert.equal(captured,1);assert.equal(stopped,0);assert.equal(h.stats().clicks,0);
+});
+
+test('持续存档变动有限次重算后保留任务，账号或目标变化仍停止且不点击', async () => {
+  let h; h = harness({ onTimer: (now,c,s) => { if(now>=103000)s.money=(s.money||0)+1; } });
+  for(let n=0;n<4;n++)await h.runTick();
+  assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
+  for(const mode of ['account','target']){let changed=false;const x=harness({onTimer:(now,c,s)=>{if(now<103000||changed)return;changed=true;if(mode==='account')s.trainer.id=77;else s.adv.event.date='2026-12-23';}});
+    await x.runTick();assert.equal(x.data[JOB].phase,'failed');assert.equal(x.stats().clicks,0);}
 });
