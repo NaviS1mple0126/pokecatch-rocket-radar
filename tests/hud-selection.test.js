@@ -587,3 +587,26 @@ test('默认隐藏脱球和未知，显示全部只改展示，失效手选目�
   assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.actions, []);
 });
+
+function allLit(h) {
+  return Object.fromEntries(Object.keys(h.ctx.PC_DATA).map(id => [id, { shiny: true }]));
+}
+test('首次补图鉴为空仍选择已有图鉴可捕获目标，筛选不阻止兜底', () => {
+  const h = boot({ empty: true });
+  h.setSave({ ...h.snapshot(), wildN: 101, dex: allLit(h) });
+  h.elements.get('pc-road-search').oninput({ target: { value: '不存在的名字' } });
+  h.ready(); h.setSave({ ...h.snapshot(), wildN: 102 }); h.tick();
+  assert.deepEqual(h.selected(), ['10']);
+  assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.deepEqual(h.actions, []);
+});
+test('上轮结束后补图鉴全空仍续选可捕获目标，全部脱球或未知不乱选', () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), wildN: 201, dex: allLit(h) }); h.tick();
+  assert.deepEqual(h.selected(), ['10']);
+  const empty = boot({ empty: true });
+  empty.setSave({ ...empty.snapshot(), dex: allLit(empty) });
+  empty.ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, r) => ({ state: r.id === 25 ? 'unknown' : 'flee', label: '不可捕获', weight: 0 });
+  empty.ready(); empty.tick();
+  assert.deepEqual(empty.selected(), []); assert.deepEqual(empty.actions, []);
+});

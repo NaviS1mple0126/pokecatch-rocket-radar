@@ -156,6 +156,14 @@
           </div>
             <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
             <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
+            <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
+            <p id="pc-padding-status" role="status">未开启快速垫步</p>
+            <div class="pc-footer"><div class="pc-road-tools"><details class="pc-target-options"><summary>吃果范围</summary><p>当前无可执行补图鉴目标时，也会试算遭遇果能否拓展新目标。优先尊重果子管理同类选择，不覆盖生效效果。以下两类需另行勾选。</p><label><input type="checkbox" id="pc-target-capture">允许使用捕获果（蔓莓果／金色蔓莓果）</label><label><input type="checkbox" id="pc-target-shiny">允许使用星桃果</label></details><details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details></div></div>
+</div></details></div>
+          <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span></div>
+          <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
+          <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
+          <div class="pc-road-overview">
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
               <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴收益优先</option><option value="rarity">高稀有度可捕获优先</option></select>
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">普通</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
@@ -163,13 +171,8 @@
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
             </div>
             <div id="pc-status-details"></div>
-            <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
-            <p id="pc-padding-status" role="status">未开启快速垫步</p>
-            <div class="pc-footer"><details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。换号、真实回退、外部换图或节点重置、进图结果不明需重新选择目标。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></details><div class="pc-road-tools"><details id="pc-collection-tools" class="pc-collection-tools"><summary>收集任务</summary><div class="pc-collection-body"><p id="pc-collection-status" role="status">读取收集任务</p><div class="pc-queue-add"><input id="pc-queue-species" type="text" maxlength="40" placeholder="精灵名称或编号" aria-label="指定目标精灵"><input id="pc-queue-amount" type="number" min="1" max="99" value="1" aria-label="新增抓取数量"><button id="pc-queue-add" type="button">加入</button></div><label><input id="pc-queue-on" type="checkbox">启用指定队列</label><ol id="pc-queue-list"></ol><label><input id="pc-resume-road" type="checkbox">刷新后恢复路闪任务</label><p>仅核实本任务新增异色入包才扣数量；失败继续寻找下一机会。恢复默认关闭，开启后保留追踪目标与排序；垫步及目标吃果需重新开启。</p></div></details><details class="pc-target-options"><summary>吃果范围</summary><p>当前无可执行补图鉴目标时，也会试算遭遇果能否拓展新目标。优先尊重果子管理同类选择，不覆盖生效效果。以下两类需另行勾选。</p><label><input type="checkbox" id="pc-target-capture">允许使用捕获果（蔓莓果／金色蔓莓果）</label><label><input type="checkbox" id="pc-target-shiny">允许使用星桃果</label></details><details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details></div></div>
-</div></details></div>
-          <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span></div>
-          <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
-          <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
+            <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。换号、真实回退、外部换图或节点重置、进图结果不明需重新选择目标。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></div></details>
+          </div>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
             <div class="pc-list" id="pc-list">正在计算…</div>
@@ -259,7 +262,7 @@
       <span class="pc-row-main"><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
       <span class="pc-row-badges">${gain}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
-      ${outcome.note ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
+      ${outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }

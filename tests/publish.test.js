@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { prepare, names } = require('../scripts/prepare-upload.cjs');
+const { prepare, names, retired } = require('../scripts/prepare-upload.cjs');
 const { git, upload } = require('../scripts/publish.cjs');
 const { restore } = require('../scripts/restore-source-bytes.cjs');
 
@@ -23,7 +23,8 @@ test('向临时仓库上传，保留未管理文件，拒绝重复版本及远�
     git(base, 'symbolic-ref', 'HEAD', 'refs/heads/main');
     fs.writeFileSync(path.join(base, 'manifest.json'), JSON.stringify({ name: '火箭队', version: '1.0.0' }));
     fs.writeFileSync(path.join(base, 'keep.txt'), 'keep');
-    git(base, 'add', 'manifest.json', 'keep.txt');
+    for (const name of retired) { const file = path.join(base, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, 'retired'); }
+    git(base, 'add', 'manifest.json', 'keep.txt', ...retired);
     git(base, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial');
     git(base, 'push', '-q', remote, 'main');
     const parent = git(base, 'rev-parse', 'HEAD');
@@ -34,6 +35,8 @@ test('向临时仓库上传，保留未管理文件，拒绝重复版本及远�
     const head = upload(snapshot('publish'), remote, parent, false);
     assert.equal(git(remote, 'rev-parse', 'main'), head);
     assert.equal(git(remote, 'show', 'main:keep.txt'), 'keep');
+    const tree = git(remote, 'ls-tree', '-r', '--name-only', 'main').split('\n');
+    assert.ok(retired.every(name => !tree.includes(name)), '明确退役的运行模块与旧测试不能留在远端');
     assert.equal(git(remote, 'ls-tree', '-r', '--name-only', 'main').split('\n').length, names.length + 1);
     assert.throws(() => upload(snapshot('repeat'), remote, head, false), /提高/);
   } finally {

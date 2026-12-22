@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { names, prepare } = require('./prepare-upload.cjs');
+const { names, prepare, retired } = require('./prepare-upload.cjs');
 const policy = require('../update-policy.js');
 const root = path.resolve(__dirname, '..');
 const remote = 'https://github.com/' + policy.REPO + '.git';
@@ -27,8 +27,9 @@ function upload(dir, url, expected, dryRun) {
   git(dir, 'update-ref', 'refs/heads/main', parent);
   git(dir, 'read-tree', parent);
   git(dir, 'add', '--', ...names);
+  git(dir, 'rm', '--cached', '--ignore-unmatch', '--', ...retired);
   const changes = git(dir, 'diff', '--cached', '--name-only').split('\n');
-  if (!changes.includes('manifest.json') || changes.some(n => !names.includes(n))) throw new Error('上传清单异常');
+  if (!changes.includes('manifest.json') || changes.some(n => !names.includes(n) && !retired.includes(n))) throw new Error('上传清单异常');
   console.log('即将上传 ' + changes.length + ' 个变更文件，版本 ' + version);
   git(dir, '-c', 'user.name=清明', '-c', 'user.email=NaviS1mple0126@users.noreply.github.com',
     'commit', '-q', '-m', '发布火箭队 v' + version);

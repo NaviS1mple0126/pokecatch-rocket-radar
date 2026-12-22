@@ -153,3 +153,15 @@ test('自动垫步开关位于主界面，与自动追踪并排且默认关闭�
   assert.equal((ui.markup.match(/id="pc-fast-padding"/g) || []).length, 1);
   assert.ok(ui.markup.indexOf('id="pc-padding-options"') > ui.markup.indexOf('id="pc-road-settings"'));
 });
+
+test('常用筛选和加成概览在设置外，帮助保留原折叠入口', () => {
+  const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<section class="pc-candidates"/)[1];
+  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-status-details']) assert.ok(main.includes('id="' + id + '"'), id);
+  assert.match(main, /<details class="pc-help">/);
+  const settings = ui.markup.slice(ui.markup.indexOf('id="pc-road-settings"'), ui.markup.indexOf('class="pc-road-overview"'));
+  assert.doesNotMatch(settings, /id="pc-status-details"|class="pc-candidate-filters"|class="pc-help"/);
+});
+
+test('收集任务及指定队列、刷新恢复入口彻底移除', () => {
+  assert.doesNotMatch(ui.markup, /pc-collection-tools|pc-queue-|pc-resume-road|收集任务/);
+});
