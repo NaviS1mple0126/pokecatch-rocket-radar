@@ -16,8 +16,8 @@ const names = [...files(),
   'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
-  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/road-collection-smoke.cjs',
-  'tests/road-collection-integration.test.js', 'tests/road-collection.test.js', 'tests/berry-discovery.test.js', 'tests/road-reliability.test.js', 'tests/legend-availability.test.js', 'tests/raidlab-away.test.js', 'tests/mobile-raid-pool.test.js', 'tests/sweep-resume.test.js'
+  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/road-collection-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
+  'tests/road-collection-integration.test.js', 'tests/road-collection.test.js', 'tests/berry-discovery.test.js', 'tests/road-reliability.test.js', 'tests/legend-availability.test.js', 'tests/raidlab-away.test.js', 'tests/offline-raid-refresh.test.js', 'tests/mobile-raid-pool.test.js', 'tests/sweep-resume.test.js'
 ];
 function prepare(target, from = root) {
   if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);

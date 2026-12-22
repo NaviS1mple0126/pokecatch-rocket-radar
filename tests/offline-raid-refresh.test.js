@@ -1,0 +1,149 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const JOB = 'pcg.offlineAutoJob.v2', CFG = 'pcg.offlineAutoCfg.v1';
+const script = fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'utf8');
+const flush = () => new Promise(r => setImmediate(r));
+function harness(options = {}) {
+  let now = 100000, title = options.title ?? true, serial = 0, reloads = 0, replacements = 0, clicks = 0;
+  const timers = new Map(), elements = new Map(), tasks = [], events = {};
+  let save = { trainer: { id: 42, since: 17 }, lastTick: 99000, adv: {
+    event: { raid: true, id: 132, reg: 'kanto', date: '2026-12-22' }, ...(options.adv || {}) } };
+  const job = { id: 132, name: '异色百变怪', owner: '[42,17]', at: now, phase: 'away',
+    target: { kind: 'raid', id: 132, reg: 'kanto', date: '2026-12-22' }, cutMs: 600000, limit: 4, ...options.job };
+  const data = options.data || { [CFG]: { on: true }, [JOB]: options.noJob ? null : job };
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, { textContent: '', hidden: true, innerHTML: '' });
+    return elements.get(id);
+  };
+  const button = { textContent: '继续', disabled: false, getClientRects: () => [1], click() {
+    clicks++; title = false; save.lastTick = now;
+    if (options.afterClick) save = options.afterClick(save);
+  } };
+  class Clock extends Date { static now() { return now; } }
+  const c = { Date: Clock, setInterval() {},
+    setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; }, clearTimeout: id => timers.delete(id),
+    addEventListener: (name, fn) => { events[name] = fn; },
+    location: { href: 'https://pokecatch-online.app/', reload() { reloads++; }, replace() { replacements++; } },
+    localStorage: { getItem: () => JSON.stringify(save) },
+    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async values => Object.assign(data, values) } } },
+    navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
+    PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
+      tasks.push({ name, args }); if (options.error) throw Error(options.error);
+      return name === 'away' ? { ms: options.ms ?? 1000, span: 3600000 } : options.stage ?? 3;
+    } }], disposePool() {} },
+    document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true, remove() {},
+      attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
+      querySelectorAll: selector => selector === 'button.ti-go' && title ? [button] : [],
+      querySelector: selector => selector === '.title-fx,.sleep-fx' ? title ? {} : null :
+        !title && selector.includes('button[data-screen]') ? {} : null }
+  };
+  c.window = c; vm.createContext(c); vm.runInContext(script, c);
+  async function runTick() {
+    let done = false;
+    const promise = c.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
+    for (let i = 0; i < 400 && !done; i++) {
+      await flush();
+      const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
+      if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); }
+    }
+    return { done, promise };
+  }
+  return { c, data, tasks, elements, events, runTick, get, job,
+    advance: async () => { await flush(); const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
+      if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); } },
+    setTitle: value => { title = value; }, setSave: value => { save = value; }, save: () => save,
+    stats: () => ({ reloads, replacements, clicks }) };
+}
+test('每日异色团战没有zone也能预测并单次继续，结算携带raid身份而非调用zone阶段', async () => {
+  const h = harness(); const run = await h.runTick(); assert.equal(run.done, true); await run.promise;
+  assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 1 });
+  assert.equal(h.tasks[0].name, 'away'); assert.equal(h.tasks[0].args.target.kind, 'raid');
+  assert.equal(h.tasks[1].name, 'catchStage'); assert.equal(h.tasks[1].args.target.reg, 'kanto');
+  assert.equal(h.data[JOB], null);
+});
+test('raid身份改变、模拟失败、锁占用都持久化失败，不在标题页再次刷新或重试', async () => {
+  for (const mode of ['identity', 'engine', 'lock']) {
+    const h = harness(mode === 'engine' ? { error: '规则缺失' } : mode === 'lock' ? { noLock: true } : {});
+    if (mode === 'identity') h.setSave({ ...h.save(), adv: { event: { ...h.save().adv.event, date: '2026-12-23' } } });
+    const r = await h.runTick(); assert.equal(r.done, true); await r.promise;
+    assert.equal(h.data[JOB].phase, 'failed');
+    for (let i = 0; i < 5; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+    assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 0 });
+    const next = harness({ data: h.data }); await next.runTick();
+    assert.equal(next.data[JOB].phase, 'failed'); assert.equal(next.stats().reloads, 0);
+  }
+});
+test('无任务停在继续页时即使存档仍带捕获战也不自动离开刷新', async () => {
+  const h = harness({ noJob: true });
+  for (let i = 0; i < 5; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  assert.equal(h.data[JOB], null); assert.equal(h.tasks.length, 0);
+  assert.equal(h.stats().reloads, 0);
+});
+test('并发tick在读取配置前即互斥，初次离开只刷新一次，保存raid自身id', async () => {
+  const h = harness({ noJob: true, title: false, adv: { zone: { id: 999, chroma: 2 } } });
+  h.c.PCG_OFFLINE_AUTO_V2_API.tick(); h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  for (let i = 0; i < 8; i++) await flush();
+  assert.equal(h.stats().reloads, 1); assert.equal(h.data[JOB].id, 132);
+  assert.equal(h.data[JOB].target.kind, 'raid'); h.events.pagehide();
+});
+test('旧每日团战任务id错误时用原事件目标迁移，不依赖残留zone', async () => {
+  const h = harness({ job: { id: 999 }, adv: { zone: { id: 999, chroma: 2 } } });
+  await h.runTick(); assert.equal(h.stats().clicks, 1);
+  assert.equal(h.tasks[0].args.id, 132);
+});
+
+test('任务存储写入失败不刷新、不点击继续，保持错误提示', async () => {
+  const h = harness({ noJob: true, title: false });
+  h.c.chrome.storage.local.set = async () => { throw Error('存储写入失败'); };
+  const r = await h.runTick(); assert.equal(r.done, true);
+  assert.equal(h.stats().reloads, 0); assert.equal(h.stats().clicks, 0);
+  assert.match(h.get('#error').textContent, /保存未确认/);
+});
+
+test('失败标记只有明确重新启用才清除，清除后标题页仍不得再刷新', async () => {
+  const h = harness({ error: '模拟失败' }); await h.runTick();
+  await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);
+  assert.equal(h.data[JOB], null);
+  await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  assert.equal(h.stats().reloads, 0);
+});
+test('已继续但未核实捕获时保存失败，不能下一秒根据残留战斗重开任务', async () => {
+  const h = harness({ stage: 0 }); await h.runTick();
+  assert.equal(h.stats().clicks, 1); assert.equal(h.data[JOB].phase, 'failed');
+  for (let i = 0; i < 3; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  assert.equal(h.stats().reloads, 0);
+});
+test('Worker每日团战捕获阶段按相同日期/地区/目标处理，完成后3且不读LegendZones', async () => {
+  const state = { adv: { event: { raid: true, id: 132, reg: 'kanto', date: '2026-12-22' } } };
+  let captured = false;
+  const c = { self: {}, T: { Game: { S: state }, Raids: { done: () => captured },
+    LegendZones: { chromaStage: () => { throw Error('不得走神兽区域阶段'); } } },
+    boot: () => ({ clock: {}, restore() {} }) };
+  vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '../sandbox/raidlab-engine.js'), 'utf8'), c);
+  await vm.runInContext('dispatch({name:"init"})', c);
+  c.args = { target: { kind: 'raid', id: 132, reg: 'kanto', date: '2026-12-22' } };
+  const stage = () => vm.runInContext('dispatch({name:"catchStage",args})', c);
+  assert.equal(await stage(), 2);
+  state.adv.event.date = '2026-12-23'; assert.equal(await stage(), 0);
+  captured = true; state.adv.event = null; assert.equal(await stage(), 3);
+});
+
+test('每日团战残留已获胜zone不阻止重抽，关闭授权后倒计时不继续', async () => {
+  const h = harness({ stage: 2, adv: { zone: { id: 999, won: true } } });
+  const r = await h.runTick();
+  assert.equal(h.stats().clicks, 1); assert.equal(h.stats().reloads, 1);
+  assert.equal(h.data[JOB].phase, 'away'); assert.equal(h.data[JOB].id, 132);
+  h.events.pagehide();
+  const stopped = harness({ ms: 400000 });
+  const pending = stopped.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  for (let n = 0; n < 8; n++) await flush();
+  await stopped.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+  // 重新推进虚拟时钟，让已取消的等待退出，而不是留下未完成承诺。
+  for (let n = 0; n < 8; n++) await stopped.advance();
+  await pending;
+  assert.equal(stopped.stats().clicks, 0); assert.equal(stopped.stats().reloads, 0);
+  assert.equal(stopped.data[JOB], null);
+});

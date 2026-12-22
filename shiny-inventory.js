@@ -96,7 +96,7 @@
         : !count ? '已点亮·未持有' : '已持有 ' + count + ' 只';
       const result = { id, registered, held: count, otherHeld: other.get(id) || 0, familyNeed: f.need,
         gain, label, coveredByStock: !registered && f.covered.has(id),
-        note: label + ' · 本背包家族还需补抓 ' + f.need + ' 只' +
+        note: label + ' · 本背包家族需抓 ' + f.need + ' 只（数量已扣除可进化的已有闪光，图鉴项数不等于抓取只数）' +
           (!registered && f.covered.has(id) ? '（该项可用已有个体进化补齐）' : '') +
           (other.has(id) ? ' · 另一背包持有 ' + other.get(id) + ' 只，未抵扣本背包' : '') };
       memo.set(id, result); return result;

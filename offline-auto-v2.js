@@ -17,11 +17,12 @@
   let busy = false;
   let stopped = false;
   let view = null;
-  let cancelCurrent = null;
+  let cancelCurrent = null, ticking = false, reloadTimer = null, pageLeaving = false;
+  root.addEventListener?.('pagehide', () => { pageLeaving = true; if (reloadTimer !== null) root.clearTimeout(reloadTimer); });
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
-  const parse = t => { try { return JSON.parse(t); } catch { return null; } };
+  const parse = t => { try { return root.PCG_SAVE?.parse ? root.PCG_SAVE.parse(t) : JSON.parse(t); } catch { return null; } };
   const owner = s => JSON.stringify([s?.trainer?.id, s?.trainer?.since]);
   const nm = id => {
     const d = root.PC_DATA?.[id];
@@ -74,8 +75,17 @@
 
   function same(j, s) {
     if (!(s?.trainer?.id && owner(s) === j.owner)) return false;
+    const t = j.target;
+    if (t?.kind === 'raid') {
+      const r = s.adv?.event;
+      return !!(r?.raid && !r.fete && +r.id === +t.id && r.reg === t.reg && r.date === t.date);
+    }
     const z = s.adv?.zone;
-    if (!z || +z.id !== j.id) return false;
+    if (!z || +z.id !== +j.id) return false;
+    if (t?.kind === 'world') {
+      const f = s.wb?.fight;
+      return !!(f && f.n === t.edition && f.fallAt === t.fall && s.wb.caught !== t.edition);
+    }
     if (j.normal) return !z.elite && !z.chroma;
     if (j.mega) return !!z.mcap || !!z.mega;
     return +z.chroma === 2;
@@ -171,9 +181,34 @@
       cfg = v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULTS, ...v } : { ...DEFAULTS };
     } catch { cfg = { ...DEFAULTS }; }
   }
-  async function loadJob() { try { job = (await storageGet(JOB_KEY))[JOB_KEY] || null; } catch { job = null; } }
-  async function saveJob() { try { await storageSet({ [JOB_KEY]: job || null }); } catch {} }
+  async function loadJob() {
+    try {
+      job = (await storageGet(JOB_KEY))[JOB_KEY] || null;
+      // 兼容旧每日团战任务曾误从残留zone取id，真实身份以原raid目标为准。
+      if (job?.target?.kind === 'raid') job.id = +job.target.id;
+    } catch { job = null; }
+  }
+  async function saveJob() { await storageSet({ [JOB_KEY]: job || null }); }
+  async function persistBeforeAction() {
+    if (!storage?.set || !storage?.get) throw Error('扩展任务存储不可用，未刷新或点击继续');
+    const value = job, expected = JSON.stringify(value);
+    await storageSet({ [JOB_KEY]: value });
+    const saved = await storageGet(JOB_KEY);
+    if (JSON.stringify(saved?.[JOB_KEY]) !== expected) throw Error('任务保存未确认，未刷新或点击继续');
+  }
   async function clearJob() { job = null; await saveJob(); }
+  async function failJob(j, reason) {
+    stopped = true;
+    if (reloadTimer !== null) { root.clearTimeout(reloadTimer); reloadTimer = null; }
+    job = { ...j, phase: 'failed', error: String(reason).slice(0, 300), at: Date.now() };
+    await saveJob();
+    setHold(false);
+    await root.PCG_LEGEND_SWEEP_API?.stop();
+    const v = ensureView();
+    v.setSub(j.name); v.setStatus('全自动已停止，请手动继续游戏。重新启用前请核对提示。');
+    v.setError(job.error);
+    v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
+  }
 
   function setHold(value) {
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
@@ -183,14 +218,16 @@
     const href = root.location.href;
     try { root.location.reload(); } catch {}
     // iOS Safari 兜底：reload 不生效时强制重新导航
-    root.setTimeout(() => {
-      try { if (root.location.href === href) root.location.replace(href); } catch {}
+    reloadTimer = root.setTimeout(() => {
+      reloadTimer = null;
+      try { if (!pageLeaving && root.location.href === href && !button()) root.location.replace(href); } catch {}
     }, 1500);
   }
   async function leave(j) {
     if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
     job = { ...j, phase: 'away', at: Date.now() };
-    await saveJob();
+    await persistBeforeAction();
+    if (!cfg.on || stopped) return;
     setHold(true);
     ensureView().setStatus('已自动离开游戏，准备离线模拟…');
     reloadPage();
@@ -214,7 +251,7 @@
         const go = button();
         if (!go) throw Error('找不到继续按钮，未自动进入游戏');
         await sleep(750);
-        if (cancelled) return null;
+        if (cancelled || !cfg.on) return null;
         const raw = read(), s = parse(raw), tick = s?.lastTick;
         if (!same(j, s) || !Number.isFinite(tick)) throw Error('关卡或账号已变化');
         if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
@@ -240,14 +277,13 @@
           ['本次预测', ms ? minutes(ms) : '未捕获'],
           ['重抽阈值', minutes(j.cutMs)],
         ]);
-        v.showStop(false);
         while (!cancelled && button() === go) {
           const left = Math.max(0, due - Date.now());
           if (left <= 0) {
             if (read() !== raw) break;
             job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return',
               roll: (j.roll || 0) + Number(retry), tick, at: Date.now() };
-            await saveJob();
+            await persistBeforeAction();
             if (cancelled || !cfg.on || read() !== raw || button() !== go) return null;
             v.close();
             go.click();
@@ -262,11 +298,7 @@
       return await root.navigator.locks.request(LOCK, { ifAvailable: true }, run);
     } catch (e) {
       if (cancelled) return null;
-      v.setStatus('队列已停止 · ' + (e && e.message ? e.message : e) + '。请手动继续游戏。');
-      v.showStop(false);
-      setHold(false);
-      await clearJob();
-      await root.PCG_LEGEND_SWEEP_API?.stop();
+      await failJob(j, e && e.message ? e.message : e);
       return null;
     } finally {
       if (cancelCurrent === cancel) cancelCurrent = null;
@@ -294,10 +326,10 @@
       if (!settled) throw Error('未确认游戏已加载或有其他弹窗，请手动核对');
       const raw = read();
       const [lane] = await root.PCG_RAID_POOL.pool(raw, true);
-      const stage = await lane.task('catchStage', { id: j.id, normal: !!j.normal, mega: !!j.mega, foe: j.foe || 0 }, raw);
+      const stage = await lane.task('catchStage', { id: j.id, target: j.target, normal: !!j.normal, mega: !!j.mega, foe: j.foe || 0 }, raw);
       root.PCG_RAID_POOL.disposePool();
       const s = parse(read());
-      if (stage === 2 && same(j, s) && !(s.adv && s.adv.zone && s.adv.zone.won)) {
+      if (stage === 2 && same(j, s) && (j.target?.kind !== 'zone' || !s.adv?.zone?.won)) {
         if ((j.returnPhase || j.phase) === 'return') j.roll = (j.roll || 0) + 1;
         if ((j.roll || 0) >= j.limit) throw Error('已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止');
         v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');
@@ -315,12 +347,7 @@
       await sleep(3000);
       v.close();
     } catch (e) {
-      v.setStatus('全自动停止：' + (e && e.message ? e.message : e));
-      v.setError(e && e.message ? e.message : String(e));
-      v.showStop(false);
-      await clearJob();
-      await root.PCG_LEGEND_SWEEP_API?.stop();
-      setHold(false);
+      await failJob(j, e && e.message ? e.message : e);
     }
   }
 
@@ -335,7 +362,14 @@
       if (owned) setHold(false);
       return;
     }
-    if (stopped) { if (view) view.close(); return; }
+    if (job?.phase === 'failed') {
+      stopped = true;
+      const v = ensureView(); v.setSub(job.name); v.setError(job.error);
+      v.setStatus('全自动已停止，请手动继续游戏；关闭后重新开启可重试。');
+      v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
+      return;
+    }
+    if (stopped) return;
     if (root.PCG_LEGEND_SWEEP_API?.preparing) return;
     const s = parse(read());
     if (!s || !s.trainer) return;
@@ -358,26 +392,35 @@
     }
 
     if (!job) {
+      // 标题存档仍保留战斗，只能恢复已有任务，不能据它再次离开刷新。
+      if (button() || root.document.querySelector('.title-fx,.sleep-fx') ||
+        !root.document.querySelector('button[data-screen].active,#screen-adventure.active')) return;
       const t = target(s);
       if (!t) { if (view) view.close(); return; }
       const z = s.adv?.zone;
-      const capId = t.kind === 'raid' ? ((z && +z.id) || +t.id) : +(z && z.id);
+      const capId = t.kind === 'raid' ? +t.id : +(z && z.id);
       const foe = +(t.foe || (z && z.foe) || t.id);
       const j = { id: capId, name: targetLabel(t, foe), owner: owner(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, mega: !!t.mega, foe: foe };
       busy = true;
-      try { await leave(j); } finally { busy = false; }
+      try { await leave(j); }
+      catch (e) { await failJob(j, e && e.message ? e.message : e); }
+      finally { busy = false; }
     }
   }
 
   root.PCG_OFFLINE_AUTO_V2_API = {
-    tick,
+    tick: async () => {
+      if (ticking || pageLeaving) return;
+      ticking = true;
+      try { await tick(); } finally { ticking = false; }
+    },
     get busy() { return busy; },
     get cfg() { return cfg; },
     async setOn(value) {
       // 先从 storage 读取最新配置，避免内存中旧 cfg 覆盖 UI 刚写入的新值
       await loadCfg();
       cfg.on = !!value;
-      if (cfg.on) stopped = false;
+      if (cfg.on) { stopped = false; await loadJob(); if (job?.phase === 'failed') await clearJob(); }
       if (!cfg.on) {
         cancelCurrent?.();
         await root.PCG_LEGEND_SWEEP_API?.stop();
@@ -388,5 +431,5 @@
       try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
     }
   };
-  root.setInterval(tick, 1000);
+  root.setInterval(() => root.PCG_OFFLINE_AUTO_V2_API.tick(), 1000);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -81,7 +81,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
-        controls:[...road.querySelectorAll('.pc-label')].every(e=>e.getBoundingClientRect().height>=32),
+        controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
         bodyScroll:body.scrollHeight>body.clientHeight+1,
         navRows:new Set([...document.querySelectorAll('#pc-nav button')].map(e=>e.offsetTop)).size};
     })()`);
@@ -113,7 +113,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'speed');
   assert.equal(await game('document.getElementById("pc-fast-padding").checked'), false);
   const listHeight = await game('document.getElementById("pc-list").clientHeight');
-  await game('document.querySelector("#pc-padding-options summary").click();true');
+  await game('document.getElementById("pc-road-settings").open=true;document.querySelector("#pc-padding-options summary").click();true');
   await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='custom';
     mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   assert.equal(await game('document.getElementById("pc-padding-chapter-field").hidden'), false);
@@ -170,7 +170,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await delay(1200);
   const journal = await game('({count:document.querySelectorAll("#pc-road-journal li").length,export:!!document.querySelector("[data-journal=export]"),capture:document.getElementById("pc-target-capture").checked,shiny:document.getElementById("pc-target-shiny").checked})');
   assert.ok(journal.count > 0 && journal.export && !journal.capture && !journal.shiny, '日志记录与独立果子授权默认关闭');
-  await game('document.getElementById("pc-road-journal").open=false;true');
+  await game('document.getElementById("pc-road-journal").open=false;document.getElementById("pc-road-settings").open=false;true');
   await controls(`(() => {
     window.__viewportDescriptor=Object.getOwnPropertyDescriptor(window,'visualViewport');
     const listeners={};window.__testViewport={width:240,height:310,offsetLeft:30,offsetTop:180,addEventListener:(event,fn)=>listeners[event]=fn};
@@ -186,4 +186,5 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     delete window.__testViewport;delete window.__viewportDescriptor;window.dispatchEvent(new Event('resize'));true`);
   console.log('本地追踪记录、独立树果授权及软键盘/缩放偏移可视区域验证通过。');
   await require('./road-collection-smoke.cjs')({ controls, game, call, session, delay });
+  await require('./offline-auto-raid-smoke.cjs')(controls);
 };

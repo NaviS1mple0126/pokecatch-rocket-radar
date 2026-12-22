@@ -24,7 +24,8 @@ test('长精灵名和章节名完整保留在独立元素，特殊字符不能�
 });
 
 test('概要明确区分当前序号、目标序号与实际生效加成', () => {
-  const html = ui.status({ base: 101515, gap: 1044, targetK: 102559, phase: 'day', tier: 2, actual: { regionLabel: '关都', denominator: 512, dexMult: 2, shinyLabel: '星桃果 ×2', captureLabel: '金色蔓莓果 ×1.5（生效中）' } });
+  const data = { base: 101515, gap: 1044, targetK: 102559, phase: 'day', tier: 2, actual: { regionLabel: '关都', denominator: 512, dexMult: 2, shinyLabel: '星桃果 ×2', captureLabel: '金色蔓莓果 ×1.5（生效中）' } };
+  const html = ui.status(data) + ui.statusDetails(data);
   assert.match(html, /\+1,044/);
   assert.match(html, /当前 k <b>101,515/);
   assert.match(html, /目标 k <b>102,559/);
@@ -41,7 +42,7 @@ test('当前图最近闪点单独展示，缺少当前图结果时不拿候选�
   const html = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: 5 });
   assert.match(html, /最近闪点（当前加成）<\/span><strong>\+5/);
   assert.match(html, /K全地图共用/);
-  assert.match(html, /候选目标 k <b>2,200/);
+  assert.match(ui.statusDetails({ base: 100, gap: 2100, targetK: 2200 }), /候选目标 k <b>2,200/);
   const missing = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: null });
   assert.match(missing, /暂无可核对闪点/);
   assert.doesNotMatch(missing, /<strong>\+2,100/);
@@ -125,4 +126,22 @@ test('离线操作手册解释真实准备与结算流程，明确样本不是�
     '2/2 是样本记录', '不代表 100%', '手动重进游戏', '最多 8 小时', '巴黎日期', '恢复在线操作']) {
     assert.ok(ui.markup.includes(text), text);
   }
+});
+
+test('图鉴项数与抓取只数明确区分，一只初阶可以补两个图鉴', () => {
+  const c = load(), s = { dex: {}, mons: [] };
+  c.PC_CATCH.prevo = { 528: 527 }; c.PC_FORM_DATA = {};
+  const inv = c.PCG_SHINY_INVENTORY.create(s);
+  assert.equal(inv.gain(527), 2); assert.equal(inv.inspect(527).familyNeed, 1);
+  const html = c.PCG_HUD_UI.candidate({ id: 527, name: '滚滚蝙蝠', shinyGain: inv.gain(527), collection: inv.inspect(527) }, {});
+  assert.match(html, /可补图鉴 2 项/); assert.match(html, /家族需抓 1 只/);
+  assert.match(html, /图鉴项数不等于抓取只数/);
+});
+test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清单不变', () => {
+  const rows = Object.freeze(['catch', 'flee', 'unknown'].map((state, id) => Object.freeze({ id, name: '测试', captureOutcome: { state } })));
+  assert.deepEqual(Array.from(ui.filterCandidates(rows, { capturableOnly: true }), r => r.id), [0]);
+  assert.equal(ui.filterCandidates(rows, { capturableOnly: false }).length, 3);
+  assert.equal(rows.length, 3);
+  assert.match(ui.markup, /id="pc-show-all">/);
+  assert.match(ui.markup, /id="pc-road-settings"/);
 });

@@ -26,7 +26,7 @@
   let autoTrack = UI.defaults.autoTrack;
   let filterDex = UI.defaults.filterDex;
   let candidateName = '', candidateTier = 'all';
-  let candidateSort = 'dex';
+  let candidateSort = 'dex', showAll = false;
 
   // 追踪状态
   let track = null;          // { id, name, chId, j, entryK, K }
@@ -606,6 +606,7 @@
   $('pc-target-capture').onchange = e => { targetCapture = e.target.checked; targetBerryFeedback = ''; updateUI(); };
   $('pc-target-shiny').onchange = e => { targetShiny = e.target.checked; targetBerryFeedback = ''; updateUI(); };
   $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; berryOpportunity = null; opportunityScanKey = ''; targetBerryFeedback = ''; updateUI(); };
+  $('pc-show-all').onchange = e => { showAll = e.target.checked; updateUI(); };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
@@ -737,7 +738,7 @@
         }
       }
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0 || planned.queueRow?.id === s.id || track?.queueTarget && track.id === s.id);
-      const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier });
+      const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
       // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
       const arrivalChecked = rows => {
         const head = rows.slice(0, 8).map(s => ({ row: s, risk: arrivalRisk.assess(
@@ -758,7 +759,8 @@
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
       if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
-      else $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
+      $('pc-status-details').innerHTML = UI.statusDetails({ base, gap: nextGap, targetK: K, actual: odds.at(save.adv?.chapter ?? 0) });
+      if (!next) $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
@@ -844,7 +846,7 @@
       const html = selectedHtml + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
         hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
         active: sameTarget(s)
-      })).join('') || '<div class="pc-empty">暂无符合条件的闪光候选，可调整名称或稀有度筛选</div>';
+      })).join('') || '<div class="pc-empty">暂无符合条件的可捕获候选，可在设置中调整筛选或显示全部判定</div>';
       if (list.innerHTML !== html) {
         const scrollTop = list.scrollTop;
         const focusedId = document.activeElement?.closest?.('#pc-hud .pc-row')?.dataset.id;

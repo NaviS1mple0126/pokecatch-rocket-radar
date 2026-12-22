@@ -365,3 +365,24 @@
 #pc-hud #pc-queue-list { margin: 6px 0; padding-left: 20px; }
 #pc-hud #pc-queue-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 5px 0; }
 #pc-hud .pc-footer .pc-road-tools { gap: 8px; }
+
+/* 路闪主界面保留执行状态；其余选项在稳定的设置层中，不随秒级更新重建。 */
+#pc-hud #pc-road-panel { position: relative; }
+#pc-hud .pc-road-toolbar { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 10px; }
+#pc-hud .pc-road-settings > summary { cursor: pointer; display: flex; align-items: center; min-height: 36px; padding: 0 10px; border: 1px solid var(--pc-border); border-radius: 7px; font-size: 14px; }
+#pc-hud .pc-settings-body { position: absolute; z-index: 8; inset: 0 0 auto; max-height: min(540px, calc(var(--pc-view-height, 100dvh) - 190px)); overflow-y: auto; padding: 12px; border: 1px solid #a45f70; border-radius: 10px; background: #19191f; box-shadow: 0 8px 24px #000b; }
+#pc-hud .pc-road-settings[open] > summary { position: relative; z-index: 9; background: #41212b; }
+#pc-hud .pc-settings-body .pc-controls { margin-top: 36px; }
+#pc-hud .pc-settings-body .pc-padding-fields, #pc-hud .pc-settings-body .pc-collection-body, #pc-hud .pc-settings-body .pc-journal-body, #pc-hud .pc-settings-body .pc-target-options[open], #pc-hud .pc-settings-body .pc-help p { position: static; max-height: none; }
+#pc-hud .pc-settings-body .pc-footer, #pc-hud .pc-settings-body .pc-road-tools { display: flex; flex-direction: column; align-items: stretch; }
+#pc-hud .pc-settings-body .pc-candidate-filters { margin: 8px 0; }
+#pc-hud .pc-settings-body #pc-padding-status { font-size: 13px; overflow-wrap: anywhere; }
+#pc-hud .pc-row { min-height: 76px; padding: 9px 10px; }
+#pc-hud .pc-row-family, #pc-hud .pc-row-badges .pc-shiny-odds, #pc-hud .pc-row-badges .pc-probability[title*="落点"], #pc-hud .pc-row-badges .pc-probability[title*="余量"] { display: none; }
+#pc-hud:has(#pc-show-details:checked) .pc-row-family, #pc-hud:has(#pc-show-details:checked) .pc-row-badges .pc-shiny-odds, #pc-hud:has(#pc-show-details:checked) .pc-row-badges .pc-probability { display: initial; }
+#pc-hud .pc-row-badges { gap: 4px; }
+
+#pc-hud .pc-settings-body { min-width: 0; box-sizing: border-box; }
+#pc-hud .pc-settings-body .pc-padding-fields { width: 100%; box-sizing: border-box; min-width: 0; }
+#pc-hud .pc-settings-body .pc-padding-options { flex-basis: 100%; margin-left: 0; }
+#pc-hud .pc-settings-body .pc-candidate-filters { flex-wrap: wrap; }

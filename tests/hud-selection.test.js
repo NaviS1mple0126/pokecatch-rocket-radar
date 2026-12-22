@@ -402,9 +402,9 @@ test('最近K全部脱球时规划后续可捕获K，持续刷新仍绑定该K�
   ctx.PCG_ROUTING.build = (s, base, K) => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1,
     chId: 0, entryK: K - 3, j: 3, routes: [K - 3, K - 2].map(entryK => ({ id: 10, chId: 0, probability: 1, entryK, j: K - entryK })) }];
   h.tick(); assert.deepEqual(h.selected(), ['10']);
-  assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
+  assert.match(h.elements.get('pc-status-details').innerHTML, new RegExp('目标 k <b>' + good));
   h.setSave({ ...h.snapshot(), wildN: 198 }); h.tick();
-  assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + good));
+  assert.match(h.elements.get('pc-status-details').innerHTML, new RegExp('目标 k <b>' + good));
   assert.deepEqual(h.actions, []);
 });
 
@@ -421,7 +421,7 @@ test('顶部当前图最近闪点与远期候选目标分别展示，不能把20
   h.tick();
   const status = h.elements.get('pc-status').innerHTML;
   assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
-  assert.match(status, /候选目标 k <b>2,200<\/b>（\+2,100 场）/);
+  assert.match(h.elements.get('pc-status-details').innerHTML, /候选目标 k <b>2,200<\/b>（\+2,100 场）/);
   assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.actions, []);
 });
@@ -440,7 +440,7 @@ test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部�
   h.tick();
   const status = h.elements.get('pc-status').innerHTML;
   assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
-  assert.match(status, /候选目标 k <b>2,200/);
+  assert.match(h.elements.get('pc-status-details').innerHTML, /候选目标 k <b>2,200/);
   assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id: 191 }, 105).state, 'catch');
   assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.actions, []);
@@ -479,7 +479,7 @@ test('自动目标捕获果失效后转向后续可捕获K，手动选择的目�
     ctx.PCG_ROUTING.build = (s, base, K) => [{ id: 10, name: '绿毛虫', rate: 255, probability: 1,
       chId: 0, entryK: K - 3, j: 3, routes: [K - 3, K - 2].map(entryK => ({ id: 10, chId: 0, probability: 1, entryK, j: K - entryK })) }];
     h.setSave({ ...h.snapshot(), buffs: {} }); h.tick();
-    assert.match(h.elements.get('pc-status').innerHTML, new RegExp('目标 k <b>' + (manual ? 200 : good)));
+    assert.match(h.elements.get('pc-status-details').innerHTML, new RegExp('目标 k <b>' + (manual ? 200 : good)));
     assert.deepEqual(h.actions, []);
   }
 });
@@ -572,4 +572,18 @@ test('追踪目标因天气或时段离开候选且无补图鉴安全替代时�
   assert.deepEqual(h.selected(), ['25']);
   assert.match(h.elements.get('pc-track').innerHTML, /皮卡丘/);
   assert.match(h.elements.get('pc-track').innerHTML, /自动改追/);
+});
+
+test('默认隐藏脱球和未知，显示全部只改展示，失效手选目标仍固定', () => {
+  const h = boot(), ctx = h.ctx;
+  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 1 ? 'flee' : row.id === 25 ? 'unknown' : 'catch', label: row.id === 1 ? '会脱球' : row.id === 25 ? '待核对' : '可捕获', weight: row.id === 10 ? 1 : 0 });
+  h.tick();
+  assert.deepEqual(h.selected(), ['1']);
+  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10']);
+  h.elements.get('pc-show-all').onchange({ target: { checked: true } });
+  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10', '25']);
+  assert.deepEqual(h.selected(), ['1']);
+  assert.deepEqual(h.actions, []);
 });

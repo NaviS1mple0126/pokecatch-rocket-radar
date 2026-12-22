@@ -176,7 +176,8 @@ test('自动版恢复结算阶段时，先交接队列再清单目标任务，�
     const run = p.context.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
     await p.pumpUntil(() => done);
     await run;
-    assert.equal(s.data[jobKey], null);
+    if (stage === 3) assert.equal(s.data[jobKey], null);
+    else { assert.equal(s.data[jobKey].phase, 'failed'); assert.match(s.data[jobKey].error, /未确认捕获/); }
     if (stage === 3) {
       assert.deepEqual(calls.slice(0, 2), ['captured', 'clear']);
       assert.equal(s.data[queueKey].index, 1);

@@ -67,6 +67,17 @@ async function dispatch({name,args,source,save,dayfile}){
   }
   if(name==='teamBonuses')return Object.fromEntries(T.Game.S.mons.filter(m=>m.shiny).map(m=>[m.uid,T.Game.shinyStat(m)]))
   if(name==='catchStage'){
+    const target=args?.target
+    if(target?.kind==='raid'){
+      if(captured(target))return 3
+      const r=T.Game.S.adv?.event
+      return r?.raid&&!r.fete&&+r.id===+target.id&&r.reg===target.reg&&r.date===target.date?2:0
+    }
+    if(target?.kind==='world'){
+      if(captured(target))return 3
+      const f=T.Game.S.wb?.fight,z=T.Game.S.adv?.zone
+      return +z?.id===493&&f?.n===target.edition&&f?.fallAt===target.fall?2:0
+    }
     /* v4.5.3：普通神兽捕获战 → 3=已捕获（图鉴已有 / 区域已完成），2=尚未捕获 */
     if(args&&args.mega)return captured({kind:'zone',id:Number(args.id),mega:true,foe:Number(args.foe)||Number(args.id)})?3:2
     if(args&&args.normal)return captured({kind:'zone',id:Number(args.id),normal:true,foe:Number(args.foe)||Number(args.id)})?3:2
