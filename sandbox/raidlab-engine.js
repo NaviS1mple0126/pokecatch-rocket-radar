@@ -34,7 +34,7 @@ function dispatch({name,args,source,save}){
     const {end,label}=windowOf(t,s)
     const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity)
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
-    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:(t.normal||t.mega)?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
+    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
     const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
