@@ -252,6 +252,8 @@
       if (cancelled) return null;
       v.setStatus('队列已停止 · ' + (e && e.message ? e.message : e) + '。请手动继续游戏。');
       v.showStop(false);
+      setHold(false);
+      await clearJob();
       return null;
     }
   }
