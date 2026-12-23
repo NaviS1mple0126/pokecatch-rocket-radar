@@ -1,29 +1,48 @@
-:root { color-scheme: dark; font: 16px/1.65 system-ui, "Microsoft YaHei", sans-serif; color: #f5f2f3; background: #100f13; }
+:root {
+  --pc-bg: #f5f2eb;
+  --pc-surface: #fffdf7;
+  --pc-subtle: #eee9df;
+  --pc-border: #c8c1b5;
+  --pc-text: #222220;
+  --pc-muted: #605c54;
+  --pc-accent: #b92132;
+  --pc-ink: #191919;
+  --pc-paper: #fffdf7;
+  --pc-red: #b92132;
+  --pc-red-soft: #f9e9e6;
+  --pc-success: #246347;
+  --pc-success-bg: #e7f1e9;
+  --pc-warning: #785017;
+  --pc-warning-bg: #fff1d2;
+  --pc-gold: #ffe275;
+  color-scheme: light;
+}
+:root { color-scheme: light; font: 16px/1.65 system-ui, "Microsoft YaHei", sans-serif; color: var(--pc-text); background: var(--pc-bg); }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 20px; }
 main { max-width: 620px; margin: 0 auto; }
-header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #ad1d2d; padding-bottom: 16px; }
+header { display: flex; align-items: center; gap: 16px; border-bottom: 3px solid var(--pc-red); padding-bottom: 16px; background: var(--pc-ink); color: var(--pc-paper); }
 h1 { margin: 0; font-size: 24px; }
-header p { margin: 0; color: #d9ced1; }
+header p { margin: 0; color: #d5cfc3; }
 .rocket { font: 900 46px/1 system-ui; color: #ff5963; }
-#status { padding: 16px; background: #302027; border: 1px solid #a13a48; border-radius: 12px; font-weight: 700; }
-.note, #meta { color: #dbd3d6; font-size: 14px; overflow-wrap: anywhere; }
+#status { padding: 16px; background: var(--pc-red-soft); border: 1px solid var(--pc-red); border-radius: 12px; font-weight: 700; }
+.note, #meta { color: var(--pc-muted); font-size: 14px; overflow-wrap: anywhere; }
 label { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
 input { width: 19px; height: 19px; accent-color: #dd3543; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
-button { background: #9b1425; color: #fff; border: 1px solid #dc5260; border-radius: 9px; padding: 11px 18px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; }
+button { background: var(--pc-red); color: var(--pc-text); border: 1px solid var(--pc-red); border-radius: 9px; padding: 11px 18px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; }
 button:disabled { opacity: 0.65; cursor: wait; }
-button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#stop { background: #29262c; border-color: #8f8188; }
+button:focus-visible { outline: 3px solid var(--pc-red); outline-offset: 3px; }
+#stop { background: var(--pc-ink); border-color: var(--pc-border); color: var(--pc-paper); }
 #sandbox-host { position: fixed; left: -10000px; top: 0; width: 900px; height: 500px; overflow: hidden; opacity: 0; pointer-events: none; }
 #sandbox-host iframe { width: 900px; height: 500px; border: 0; }
-.result { margin: 14px 0; padding: 16px; border: 1px solid #74515a; border-radius: 12px; background: #211d24; }
+.result { margin: 14px 0; padding: 16px; border: 1px solid var(--pc-red); border-radius: 12px; background: var(--pc-surface); }
 .result strong { display: block; font-size: 18px; }
-.result p { margin: 7px 0 0; color: #e6dde1; }
-.target { margin: 16px 0; padding: 16px; border: 1px solid #bd4454; border-left: 4px solid #f3616e; border-radius: 12px; background: #2b1b22; overflow-wrap: anywhere; }
-.target h2 { margin: 0 0 6px; color: #fff1de; font-size: 19px; }
-.target p { margin: 8px 0 0; color: #f3e5e7; font-size: 15px; }
+.result p { margin: 7px 0 0; color: var(--pc-text); }
+.target { margin: 16px 0; padding: 16px; border: 1px solid var(--pc-red); border-left: 4px solid var(--pc-red); border-radius: 12px; background: var(--pc-red-soft); overflow-wrap: anywhere; }
+.target h2 { margin: 0 0 6px; color: var(--pc-warning); font-size: 19px; }
+.target p { margin: 8px 0 0; color: var(--pc-text); font-size: 15px; }
 .target ul { padding-left: 21px; margin: 12px 0 0; }
-.target li { margin: 8px 0; color: #f0dce2; }
-.target[data-state="captured"] { background: #192c25; border-color: #6ac898; }
+.target li { margin: 8px 0; color: var(--pc-text); }
+.target[data-state="captured"] { background: var(--pc-success-bg); border-color: var(--pc-border); }
 @media (max-width: 380px) { body { padding: 12px; } h1 { font-size: 21px; } }

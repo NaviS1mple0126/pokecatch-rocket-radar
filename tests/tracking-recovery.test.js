@@ -157,3 +157,66 @@ test('仅窄窗口的风险等待可转安全路线，真实失败不得借风�
     assert.equal(h.choose(), null);
   }
 });
+
+function reselectFixture() {
+  const ctx = load(); let now = 0;
+  const snapshot = save({ wildN: 150, adv: { chapter: 0, unlocked: 2, node: 5, runs: 5889, nodes: Array(40).fill({}) } });
+  const track = { id: 25, K: 200, lastBase: 140, scope: ctx.PCG_BERRIES.scope(snapshot),
+    origin: { chapter: 0, node: 36, runs: 5889, base: 140 }, failure: '节点重置', failureCode: 'source-reset' };
+  const args = { enabled: true, track, save: snapshot, base: 150, checked: { state: 'paused' }, blocked: false };
+  const guard = ctx.PCG_TRACKING_RECOVERY.createReselect(() => now);
+  return { ctx, args, guard, at: n => { now = n; return guard.observe(args); } };
+}
+
+test('同轮次36到5的节点重置需明确开启并等待30秒，输入存档不变', () => {
+  const h = reselectFixture(), before = JSON.stringify(h.args);
+  freeze(h.args.track); freeze(h.args.save);
+  h.args.enabled = false; assert.equal(h.at(0).ready, false);
+  h.args.enabled = true; assert.equal(h.at(0).ready, false);
+  assert.equal(h.at(29999).ready, false); assert.equal(h.at(30000).ready, true);
+  assert.equal(JSON.stringify(h.args), before);
+});
+
+test('来源刚变化须连续观察稳定，战斗/后台/离线阻塞重置等待，不累计后台时长', () => {
+  const h = reselectFixture(); h.at(0);
+  h.args.blocked = true; h.at(29000);
+  h.args.blocked = false; assert.equal(h.at(60000).ready, false);
+  assert.equal(h.at(90000).ready, true);
+  h.args.save.adv.node = 1; assert.equal(h.at(91000).ready, false);
+  assert.equal(h.at(92000).ready, true);
+  h.args.enabled = false; h.at(93000); h.args.enabled = true;
+  assert.equal(h.at(100000).ready, false);
+});
+
+test('观察到真实计数回退或换号后，即使计数追平与账号切回也不自动恢复', () => {
+  for (const mode of ['rollback', 'account']) {
+    const h = reselectFixture(); h.at(0);
+    if (mode === 'rollback') h.args.base = 149;
+    else h.args.save.trainer.id = 99;
+    assert.equal(h.at(1000).ready, false);
+    h.args.base = 151; h.args.save.trainer.id = 42;
+    assert.equal(h.at(100000).ready, false, mode);
+  }
+});
+
+test('已进图、未知落点和普通远期目标不得因超时被重选，实时暂缺必须重新等待', () => {
+  for (const values of [{ restarted: true }, { failureCode: 'source-unsafe' }, { failure: undefined, deferred: true }]) {
+    const h = reselectFixture(); Object.assign(h.args.track, values); h.at(0);
+    assert.equal(h.at(100000).ready, false);
+  }
+  const h = reselectFixture(); h.at(0); h.guard.pause();
+  assert.equal(h.at(100000).ready, false); assert.equal(h.at(130000).ready, true);
+});
+
+test('来源异常使用结构化类型，不把真实回退或已进图归入可恢复中断', () => {
+  const h = reselectFixture(), classify = h.ctx.PCG_TRACKING_RECOVERY.sourceFailure;
+  assert.equal(classify(h.args.track, h.args.save, 150), 'source-reset');
+  assert.equal(classify(h.args.track, h.args.save, 139), 'source-unsafe');
+  assert.equal(classify({ ...h.args.track, restarted: true }, h.args.save, 150), 'source-unsafe');
+});
+
+test('已经中断后等待战斗结束再重选，连续战斗不会反复重置中断计时', () => {
+  const h = reselectFixture(); h.args.settling = true;
+  h.at(0); assert.equal(h.at(30000).ready, false);
+  h.args.settling = false; assert.equal(h.at(30001).ready, true);
+});

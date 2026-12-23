@@ -14,8 +14,9 @@
     }
     if (!track.restarted && track.origin) {
       const adv = save.adv || {}, origin = track.origin;
-      if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return paused(adv.chapter !== origin.chapter
-        ? '已切换来源章节，请重新选择目标' : '进度回退或节点重置，请重新选择目标');
+      if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return { ...paused(adv.chapter !== origin.chapter
+        ? '已切换来源章节，请重新选择目标' : '进度回退或节点重置，请重新选择目标'),
+        failureCode: root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base) };
     }
     if (base > track.K) return root.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'settling'
       ? { state: 'settling', reason: '目标序号已出现，等待战斗与捕获奖励结算；暂不换图' }

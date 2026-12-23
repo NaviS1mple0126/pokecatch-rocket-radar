@@ -26,7 +26,8 @@
   let autoTrack = UI.defaults.autoTrack;
   let filterDex = UI.defaults.filterDex;
   let candidateName = '', candidateTier = 'all';
-  let candidateSort = 'dex', showAll = false;
+  let candidateSort = 'dex', showAll = false, autoReselect = false;
+  const reselect = window.PCG_TRACKING_RECOVERY.createReselect();
 
   // 追踪状态
   let track = null;          // { id, name, chId, j, entryK, K }
@@ -573,6 +574,8 @@
     }
     runner?.cancel();
     padding?.cancel();
+    reselect.reset();
+    routingCache = null;
     berryOpportunity = null;
     const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
@@ -588,6 +591,8 @@
 
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset();
     journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
+  $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; reselect.reset(); updateUI(); };
+  $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); reselect.reset(); updateUI(); };
   $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked;
     // 关闭垫步先交接来源，再重算界面；不能等到updateUI尾部才通知精准追踪。
     if (fastPadding) padding?.resetSettings(); else padding?.pulse();
@@ -620,11 +625,11 @@
     if (routingCache.size > 16) routingCache.delete(routingCache.keys().next().value);
     return result;
   }
-  function planNext(save, base, scan, engine, odds) {
+  function planNext(save, base, scan, engine, odds, ignoreCurrent = false) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const routingFor = hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier);
-    const keepCurrent = track && (track.restarted || track.manual || !track.captureOutcome ||
+    const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
       window.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state !== 'flee');
     const preferred = keepCurrent && base <= track.K && scan.merged.find(hit => base + hit.gap === track.K &&
       odds.next({ ...scan, merged: [hit] }));
@@ -659,19 +664,25 @@
       journalUI.render();
       const outcomes = tradeOutcomeMonitor.observe(saved || save);
       tradePage?.update(saved || save, outcomes);
-      if (!save) { $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
+      if (!save) { reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       showTradeOutcomes(outcomes);
-      if (updateBerries(saved || save)) return;
+      if (updateBerries(saved || save)) { reselect.pause(); return; }
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
       const scan = RS.scan(save, 100);
-      if (!scan || !scan.ready) { $('pc-status').innerText = '等待存档数据...'; return; }
+      if (!scan || !scan.ready) { reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
 
       const base = scan.base;
       pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
 
       const odds = window.PCG_ACTUAL_ODDS.create(save);
-      const planned = planNext(save, base, scan, engine, odds), next = planned.next;
+      const retry = reselect.observe({ enabled: autoReselect && autoTrack && !offlineHold, track, save, base,
+        checked: window.PCG_TRACKING.evaluate(track, save, base, engine, odds),
+        blocked: document.hidden || isActing || berryAuto.busy || window.PCG_MAP_ACTIONS.isBlocked(),
+        settling: window.PCG_MAP_ACTIONS.settling(save.adv),
+        seconds: Number($('pc-reselect-seconds').value) });
+      if (retry.ready) routingCache = null;
+      const planned = planNext(save, base, scan, engine, odds, retry.ready), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
       $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : pace.describe(track ? Math.max(0, track.K - base) : nextGap);
 
@@ -749,6 +760,17 @@
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
+      if (retry.ready && next) {
+        const first = pickSafe(filtered);
+        if (first) {
+          const previousName = track.name;
+          chooseTarget(first, K, contextKey, next.tier, save, base);
+          track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base);
+          track.recoveryNote = previousName + '中断后已重新探测，按当前筛选与排序改追' + track.name;
+          journal.record('control', track.recoveryNote, track, save);
+          retry.message = '';
+        }
+      }
       const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (roundEnded) {
@@ -771,7 +793,9 @@
         if (resolved) { runner?.cancel(); track = resolved; }
       }
       let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
-      if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节|已切换来源章节/.test(checked.reason || '')) track.failure = checked.reason;
+      if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节|已切换来源章节/.test(checked.reason || '')) {
+        track.failure = checked.reason; track.failureCode ||= checked.failureCode || 'source-unsafe';
+      }
       // 临近复核失败先保留物种换图；确无安全路线时再按实际补图鉴收益换目标。
       if (autoTrack && !offlineHold && next) {
         const recovered = window.PCG_TRACKING_RECOVERY.choose({ track, checked, rows: recoveryRows,
@@ -870,7 +894,7 @@
               : '已到入图序号，' + (autoTrack ? '正在核对条件，准备自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
         const recoveryNote = track.recoveryNote && !['paused', 'completed', 'settling'].includes(state)
           ? track.recoveryNote + '。' : '';
-        $('pc-track').innerHTML = UI.tracking({ name: track.name, message: recoveryNote + message, state });
+        $('pc-track').innerHTML = UI.tracking({ name: track.name, message: recoveryNote + message + (retry.message ? '。' + retry.message : ''), state, remaining: track.K - base, K: track.K });
         pulseRoad();
       }
       $('pc-padding-status').textContent = fastPadding ? padding?.message || '临近目标时优先精准追踪' : '未开启快速垫步';

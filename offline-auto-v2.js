@@ -113,22 +113,22 @@
     host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
-      ':host{all:initial}' +
-      'article{width:100%;box-sizing:border-box;border:1px solid #612029;border-radius:14px;background:#111115;box-shadow:0 12px 40px rgba(0,0,0,.55),0 2px 6px rgba(164,26,38,.16);color:#f2edef;font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
-      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #612029;background:#1c1316}' +
-      'strong{color:#f2edef;font-size:15px;font-weight:700}' +
-      'header span{color:#ff8990;font-size:13px;font-weight:600}' +
+      ':host{all:initial;color-scheme:light}' +
+      'article{width:100%;box-sizing:border-box;border:1px solid #c8c1b5;border-radius:14px;background:#fffdf7;box-shadow:0 12px 40px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);color:#222220;font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
+      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #c8c1b5;background:#191919}' +
+      'header strong{color:#fffdf7;font-size:15px;font-weight:700}' +
+      'header span{color:#ffe275;font-size:13px;font-weight:600}' +
       'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
-      '.error{color:#ff6b6b;margin:0;font-size:13px}' +
-      '.info{color:#ffda91;margin:0;font-size:13px}' +
-      '.status{color:#cfc6ca;margin:0;font-size:13.5px;white-space:pre-line}' +
-      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#f2edef;letter-spacing:.5px}' +
-      'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b82c39}' +
+      '.error{color:#b92132;margin:0;font-size:13px}' +
+      '.info{color:#785017;margin:0;font-size:13px}' +
+      '.status{color:#605c54;margin:0;font-size:13.5px;white-space:pre-line}' +
+      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#222220;letter-spacing:.5px}' +
+      'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b92132}' +
       'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}' +
-      'dt{color:#cfc6ca;font-size:12.5px;white-space:nowrap}' +
-      'dd{color:#f2edef;font-size:13px;font-weight:600;margin:0;text-align:right}' +
-      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #d05563;border-radius:9px;background:#8c1728;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
-      '.stop-btn:hover{background:#a31d2f;border-color:#f04b55}' +
+      'dt{color:#605c54;font-size:12.5px;white-space:nowrap}' +
+      'dd{color:#222220;font-size:13px;font-weight:600;margin:0;text-align:right}' +
+      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #b92132;border-radius:9px;background:#b92132;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
+      '.stop-btn:hover{background:#9d1b2a;border-color:#9d1b2a}' +
       '[hidden]{display:none!important}' +
       '</style>' +
       '<article><header><strong>离线神兽自动版</strong><span id="sub"></span></header>' +

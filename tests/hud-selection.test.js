@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false } = {}) {
+function boot({ empty = false, realCapture = false, clock = false } = {}) {
+  let now = Date.now();
   const elements = new Map(), timers = [], actions = [];
   let current = freeze(save()), ready = !empty, targetPresent = true;
   function element(id) {
@@ -22,7 +23,7 @@ function boot({ empty = false, realCapture = false } = {}) {
   }
   const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
   const blocked = () => { throw new Error('禁止写游戏数据'); };
-  const ctx = load({ document, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
+  const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
   ctx.PCG_SAVE.read = () => current;
   if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;
@@ -40,7 +41,7 @@ function boot({ empty = false, realCapture = false } = {}) {
   };
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
-    ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
+    advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
     selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
 }
 
@@ -638,4 +639,44 @@ test('进图后环境键变化不再按新图重算已发生落点，果效变�
   h.ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'flee', label: '预计会脱球', note: '按当前加成', weight: 0 });
   h.tick(); assert.match(h.elements.get('pc-track').innerHTML, /预计会脱球/);
   assert.deepEqual(h.actions, [0]);
+});
+
+function interruptedBoot({ enable = true } = {}) {
+  const h = boot({ clock: true });
+  h.setSave({ ...h.snapshot(), wildN: 110, adv: { chapter: 0, unlocked: 2, node: 36, runs: 5889, nodes: Array(40).fill({}), capture: { on: true } } });
+  h.tick(); h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick(); h.tick();
+  if (enable) h.elements.get('pc-auto-reselect').onchange({ target: { checked: true } });
+  h.elements.get('pc-road-search').oninput({ target: { value: '皮卡丘' } });
+  h.setSave({ ...h.snapshot(), wildN: 120, adv: { ...h.snapshot().adv, node: 5 } }); h.tick();
+  return h;
+}
+
+test('中断自动重选默认关闭；开启后按当前筛选首个安全候选重建来源，不直接进图', () => {
+  const off = interruptedBoot({ enable: false }); off.advance(60000); off.tick();
+  assert.deepEqual(off.selected(), ['1']); assert.match(off.elements.get('pc-track').innerHTML, /已暂停/);
+  const h = interruptedBoot(); const before = JSON.stringify(h.snapshot());
+  h.advance(29000); h.tick(); assert.deepEqual(h.selected(), ['1']);
+  h.advance(1000); h.tick(); assert.deepEqual(h.selected(), ['25']);
+  assert.match(h.elements.get('pc-track').innerHTML, /中断后已重新探测/);
+  assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
+});
+
+test('中断重选忽略旧手选K并重新扫描，最近50场与旧目标80场分别重新计算', () => {
+  const h = interruptedBoot(); let builds = [];
+  h.ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 120, merged: [{ gap: 50, tier: 0 }, { gap: 80, tier: 0 }] });
+  h.ctx.PCG_ROUTING.build = (save, base, K) => { builds.push(K); return [25].map(id => ({ id, name: '皮卡丘', rate: 190, probability: 1, chId: 0,
+    j: 2, entryK: K - 2, routes: [K - 3, K - 2].map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK })) })); };
+  h.advance(30000); h.tick(); assert.deepEqual(h.selected(), ['25']);
+  assert.match(h.elements.get('pc-track').innerHTML, /目标 K 170/);
+  assert.ok(builds.includes(170)); assert.deepEqual(h.actions, []);
+});
+
+test('无符合筛选的目标保持停止，关闭自动追踪或重选开关取消倒计时', () => {
+  const h = interruptedBoot(); h.elements.get('pc-road-search').oninput({ target: { value: '不存在' } });
+  h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
+  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+  h.elements.get('pc-road-filter-clear').onclick(); h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
+  h.elements.get('pc-auto-track').onchange({ target: { checked: true } });
+  h.elements.get('pc-auto-reselect').onchange({ target: { checked: false } });
+  h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
 });

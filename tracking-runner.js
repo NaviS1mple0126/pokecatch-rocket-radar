@@ -96,6 +96,7 @@
       const base = baseOf(save);
       if (!sameSource(track, save, base)) {
         const origin = track.origin;
+        track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);
         track.failure = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或地区背包已切换，请重新选择目标'
           : base < track.lastBase ? `进度回退（K ${track.lastBase}→${base}），请重新选择目标`
             : origin && save.adv?.chapter !== origin.chapter ? `已切换来源章节（${origin.chapter + 1}→${save.adv.chapter + 1}），请重新选择目标`

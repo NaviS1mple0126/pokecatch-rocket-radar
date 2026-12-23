@@ -1,6 +1,45 @@
 // 只从本次新鲜候选生成替代计划，不修改真实进度或绕过进图复核。
 (function (root) {
   'use strict';
+  function sourceFailure(track, save, base) {
+    return track && !track.restarted && Number.isSafeInteger(base) &&
+      root.PCG_BERRIES.scope(save) === track.scope && base >= track.lastBase &&
+      base >= (track.origin?.base ?? track.lastBase) ? 'source-reset' : 'source-unsafe';
+  }
+  function createReselect(clock = Date.now) {
+    let current = null, since = null, previous = null, stableAt = 0, unsafe = false, highest = null;
+    function reset() { current = null; since = null; previous = null; unsafe = false; highest = null; }
+    function pause() { since = null; previous = null; }
+    function observe({ enabled, track, save, base, checked, blocked, settling = false, seconds = 30 }) {
+      if (!enabled || !track) { reset(); return { ready: false, message: '' }; }
+      if (current !== track) { reset(); current = track; }
+      if (!save || !Number.isSafeInteger(base)) { pause(); return { ready: false, message: '等待实时进度' }; }
+      const now = clock();
+      if (sourceFailure(track, save, base) !== 'source-reset' || highest !== null && base < highest) unsafe = true;
+      highest = Math.max(highest ?? base, base);
+      const code = track.failure ? track.failureCode : checked?.failureCode;
+      const interrupted = code === 'source-reset' || !track.failure &&
+        (checked?.state === 'missed' || track.riskPaused || track.handoffPending && !track.deferred);
+      if (unsafe || track.restarted || track.failure && code !== 'source-reset' || !interrupted) {
+        since = null; previous = null; return { ready: false, message: '' };
+      }
+      const adv = save?.adv;
+      if (blocked || !adv || adv.event || adv.zone || adv.league || adv.tower ||
+        !Number.isInteger(adv.chapter) || !Number.isInteger(adv.node) || !Array.isArray(adv.nodes) ||
+        adv.node < 0 || adv.node >= adv.nodes.length) {
+        since = null; previous = null; return { ready: false, message: '中断重选等待游戏就绪' };
+      }
+      since ??= now;
+      if (!previous || !root.PCG_TRACKING_CONTROLLER.source({ ...track,
+        lastBase: previous.base, origin: previous.anchor }, save, base)) stableAt = now;
+      previous = { base, anchor: root.PCG_TRACKING_CONTROLLER.anchor(save, base) };
+      const wait = Math.max(0, Math.max(since + Math.max(5, Math.min(300, seconds || 30)) * 1000, stableAt + 1000) - now);
+      return { ready: wait === 0 && !settling, message: wait ? `中断重选：${Math.ceil(wait / 1000)} 秒后重新探测`
+        : settling ? '中断重选等待当前战斗及奖励结算'
+          : '正在重新探测；无符合当前筛选的安全候选时继续等待' };
+    }
+    return { observe, reset, pause };
+  }
   function releaseHandoff(track, checked, base, lead = 5) {
     if (!track?.handoffPending || track.failure || track.restarted || !Number.isFinite(base)) return false;
     const entries = track.entryPool || track.entries || [track.entryK];
@@ -54,5 +93,5 @@
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
   }
-  root.PCG_TRACKING_RECOVERY = { choose, releaseHandoff };
+  root.PCG_TRACKING_RECOVERY = { choose, releaseHandoff, sourceFailure, createReselect };
 })(typeof window !== 'undefined' ? window : globalThis);

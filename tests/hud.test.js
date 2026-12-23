@@ -165,3 +165,33 @@ test('常用筛选和加成概览在设置外，帮助保留原折叠入口', ()
 test('收集任务及指定队列、刷新恢复入口彻底移除', () => {
   assert.doesNotMatch(ui.markup, /pc-collection-tools|pc-queue-|pc-resume-road|收集任务/);
 });
+
+test('任务卡区分目标距离与最近闪点，异常文本转义且不添加恢复动作', () => {
+  const html = ui.tracking({ name: '测试<目标>', state: 'paused', message: '<来源变化>', remaining: 50, K: 150 });
+  assert.match(html, /距目标 <strong>50<\/strong>/);
+  assert.match(html, /目标 K 150/);
+  assert.match(html, /测试&lt;目标&gt;/);
+  assert.match(html, /&lt;来源变化&gt;/);
+  assert.doesNotMatch(html, /<button/);
+  assert.doesNotMatch(ui.tracking({ name: '等待', state: 'paused', message: '等待' }), /pc-mission-distance/);
+  assert.match(ui.tracking({ name: '完成', state: 'completed', remaining: -2, K: 150 }), /距目标 <strong>0<\/strong>/);
+});
+
+test('候选捕获状态独立标记，临近复核不能冒充确定通过，风险说明保留', () => {
+  for (const state of ['catch', 'flee', 'unknown']) {
+    const html = ui.candidate({ id: 25, name: '皮卡丘', captureOutcome: { state, label: '测试', reason: '说明', note: '捕获果可能到期' } }, {});
+    assert.ok(html.includes('data-outcome="' + state + '"'));
+    assert.match(html, /捕获果可能到期/);
+    assert.match(html, /pc-capture-result/);
+  }
+  const html = ui.candidate({ id: 25, name: '皮卡丘', captureOutcome: { state: 'catch', label: '预计投球通过' } }, { pinned: true, state: 'deferred' });
+  assert.match(html, /data-outcome="unknown"/);
+  assert.match(html, /临近复核/);
+});
+
+test('中断重选默认关闭，等待秒数可调整且开关只出现一次', () => {
+  assert.match(ui.markup, /<input type="checkbox" id="pc-auto-reselect">/);
+  assert.equal((ui.markup.match(/id="pc-auto-reselect"/g) || []).length, 1);
+  assert.match(ui.markup, /id="pc-reselect-seconds" min="5" max="300" step="1" value="30"/);
+  assert.match(ui.markup, /中断后自动重新选目标/);
+});

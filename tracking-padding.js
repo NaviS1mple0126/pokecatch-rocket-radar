@@ -112,6 +112,7 @@
       const save = read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
+        track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);
         const why = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或背包变化'
           : base < track.lastBase ? `计数回退 ${track.lastBase}→${base}`
             : adv.chapter !== track.origin?.chapter ? `章节变化 ${track.origin?.chapter}→${adv.chapter}`
