@@ -16,6 +16,7 @@ async function main() {
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = process.argv.includes('--navigation');
   const hudOnly = process.argv.includes('--hud');
+  const eliteOnly = process.argv.includes('--elite');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -25,7 +26,7 @@ async function main() {
     fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, file), to);
   }
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
-  const boot = berriesOnly || updatesOnly || navigationOnly || hudOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
+  const boot = berriesOnly || updatesOnly || navigationOnly || hudOnly || eliteOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
     if (!resources.has(new URL(m[0]).pathname)) resources.set(new URL(m[0]).pathname,
       await (await fetch(m[0], { credentials: 'omit', redirect: 'error' })).text());
@@ -155,6 +156,17 @@ async function main() {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     };
+    if (updatesOnly) {
+      // 临时 Chrome 首次调试加载能成功，但重载本地扩展仍需在该临时配置中开启开发者模式。
+      const { targetId } = await call('Target.createTarget', { url: 'chrome://extensions/' });
+      const manager = await attach(targetId);
+      const toggle = 'document.querySelector("extensions-manager")?.shadowRoot.querySelector("extensions-toolbar")?.shadowRoot.querySelector("#devMode")';
+      for (let i = 0; i < 50 && !await evaluate(manager, '!!' + toggle); i++) await delay(100);
+      await evaluate(manager, 'if (!' + toggle + '.checked) ' + toggle + '.click()');
+      for (let i = 0; i < 50 && !await evaluate(manager, toggle + '.checked'); i++) await delay(100);
+      assert.equal(await evaluate(manager, toggle + '.checked'), true, '临时 Chrome 未开启开发者模式');
+      await call('Target.closeTarget', { targetId });
+    }
     // 新版 Chrome 不再支持普通发行版的 --load-extension，使用显式测试调试入口。
     const targetsBefore = (await call('Target.getTargets')).targetInfos;
     if (!targetsBefore.some(t => t.type === 'service_worker' && /\/(smoke-background|update-background)\.js$/.test(t.url))) {
@@ -166,6 +178,37 @@ async function main() {
       throw Error('扩展面板未装载：' + JSON.stringify({ errors, contexts: contexts.map(c=>[c.name,c.auxData]),
         targets: (await call('Target.getTargets')).targetInfos.map(t=>[t.type,t.url]),
         page: await evaluate(sourceSession, 'document.body.innerHTML.slice(0,300)') }));
+    }
+    if (eliteOnly) {
+      const context = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
+      assert.ok(context, '需要扩展内容脚本环境验证配队');
+      const simulate = async () => {
+        const engine = window.PCG_WASM_ENGINE;
+        const run = (op, options) => Promise.race([engine.call(op, options),
+          new Promise((_, reject) => setTimeout(() => reject(Error((options?.mode || op) + ' 超时')), 30000))]);
+        const fights = await run('list');
+        const boss = fights.find(f => f.zoneId === 145).key;
+        const mons = [6, 9, 25, 65, 94, 149].map(id => ({ id, level: 100, rank: 1, shiny: false }));
+        const results = [];
+        for (const mode of ['legend_capture', 'legend_elite']) {
+          const result = await run('run', { mode, boss, mons, runs: 10 });
+          results.push({ mode: result.mode, winRate: result.winRate, team: result.team.map(m => m.id) });
+        }
+        return { count: fights.length, results };
+      };
+      const result = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
+        expression: '(' + simulate + ')()' }, sourceSession);
+      if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      const { count, results } = result.result.value;
+      assert.equal(count, 67);
+      assert.deepEqual(results.map(r => r.mode), ['legend_capture', 'legend_elite']);
+      for (const r of results) {
+        assert.ok(r.team.length > 0 && r.team.every(id => [6, 9, 25, 65, 94, 149].includes(id)));
+        assert.ok(Number.isFinite(r.winRate) && r.winRate >= 0 && r.winRate <= 1);
+      }
+      await call('Browser.close');
+      console.log('Chrome 配队验证通过', { count, results });
+      return;
     }
     if (hudOnly) {
       const game = expression => evaluate(sourceSession, expression);

@@ -28,7 +28,7 @@ function files() {
     'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js',
     'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js',
     'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',
-    'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
+    'sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
     'shiny-inventory.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js',

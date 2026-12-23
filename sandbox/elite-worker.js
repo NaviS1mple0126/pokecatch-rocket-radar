@@ -3,18 +3,11 @@
  */
 
 import initPokecatchEngine from "./elite-engine-glue.js";
-import WASM_B64 from "./elite-wasm.js";
-import GAME_DATA from "./elite-data.js";
+import loadWasm from "./elite-wasm.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function decodeWasmBase64() {
-  const bin = atob(WASM_B64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
 let wasmReadyPromise = null;
 let wasmInstance = null;
 let preloadedWasmModule = null;
@@ -60,8 +53,8 @@ async function ensureInitialized() {
           },
         };
       } else {
-        // 内联 wasm：解码 base64 → 编译 → 传给胶水 instantiateWasm
-        const wasmModule = await WebAssembly.compile(decodeWasmBase64());
+        // 先注册消息监听，再异步解压，确保首条初始化消息不会丢失。
+        const wasmModule = await WebAssembly.compile(await loadWasm());
         modOpt = {
           instantiateWasm(imports, successCallback) {
             WebAssembly.instantiate(wasmModule, imports)
@@ -74,7 +67,9 @@ async function ensureInitialized() {
       const wasm = await Promise.race([initPokecatchEngine(modOpt), instantiationErrorPromise]);
       let rawBytes = preloadedGameDataBytes;
       if (!(rawBytes instanceof Uint8Array) || rawBytes.byteLength === 0) {
-        rawBytes = encoder.encode(JSON.stringify(GAME_DATA));
+        // 宿主通常已传入精简数据，仅在独立初始化时解压完整数据。
+        const { default: gameData } = await import("./elite-data.js");
+        rawBytes = encoder.encode(JSON.stringify(gameData));
       }
       preloadedGameDataBytes = null;
       const bufPtr = wasm._malloc(rawBytes.length);

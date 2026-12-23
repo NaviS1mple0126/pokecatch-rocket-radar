@@ -7,6 +7,21 @@ const { pack, hash } = require('../scripts/package.cjs');
 const folder = require('../folder-update.js');
 const policy = require('../update-policy.js');
 
+test('配队资源无损还原 4.7.0 数据及 WASM，损坏的压缩数据不能静默通过', async () => {
+  const { unpackBytes } = await import('../sandbox/elite-assets.js');
+  await assert.rejects(unpackBytes('H4sI'));
+  const expected = {
+    reach: '062f148da5055b7f2bbd982cc88833df37f2ea437cef2082f8a64cd6899ffe0a',
+    data: '897e092352c568eb8beffe6cb2a2f4d2178ad60819060ee14fa0c042348e7ae8',
+    wasm: '884a995a05ef4842af9bc13733dc86ded606774ad9e4ef0c9408f2438681dc67'
+  };
+  for (const [name, digest] of Object.entries(expected)) {
+    const { default: asset } = await import('../sandbox/elite-' + name + '.js');
+    const bytes = name === 'wasm' ? await asset() : Buffer.from(JSON.stringify(asset));
+    assert.equal(hash(bytes), digest, name);
+  }
+});
+
 function info(version, bytes) {
   const base = policy.RELEASES + '/download/v' + version + '/';
   const assets = ['.zip', '.json'].map(ext => {
@@ -23,7 +38,12 @@ test('校验浏览器安装包及逐项摘要，拒绝畸形路径、大小写�
   try {
     const { version, bundle, zip: archive } = pack(path.resolve(__dirname, '..'), dir);
     const bytes = fs.readFileSync(bundle), state = info(version, bytes);
-    assert.ok((await folder.decode(bytes, state, '1.0.0')).has('installer.html'));
+    const decoded = await folder.decode(bytes, state, '1.0.0');
+    assert.ok(decoded.has('installer.html'));
+    for (const name of ['assets', 'reach', 'data', 'wasm']) {
+      const file = 'sandbox/elite-' + name + '.js';
+      assert.deepEqual(Buffer.from(decoded.get(file)), fs.readFileSync(path.resolve(__dirname, '..', file)));
+    }
     const progress = [], original = global.fetch;
     try {
       global.fetch = async () => ({ ok: true, url: state.bundle.url, body: new ReadableStream({

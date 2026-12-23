@@ -11,6 +11,8 @@ production.push('offline-window.js', 'offline-window-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs');
 const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
+const assets = ['sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'sandbox/elite-wasm.js'];
+files.push(...assets);
 for (const file of files) {
   const bytes = fs.readFileSync(path.join(root, file));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -26,7 +28,7 @@ const formatted = ['actual-odds.js', 'tracking.js', 'hud-shell.js', 'content.js'
 formatted.push('tracking-controller.js', 'tracking-runner.js', 'offline-state.js', 'offline-launcher.js', 'offline-observer.js',
   'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'offline.html', 'offline.css', 'sandbox/offline.html',
   'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles);
-formatted.push('elite-engine.html', 'elite-engine-host.js');
+formatted.push('elite-engine.html', 'elite-engine-host.js', ...assets);
 formatted.push('sandbox/offline-compat.js', 'folder-update.js', 'installer.js', 'installer.css', 'installer.html',
   'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
 require('../update-policy.js').parts(manifest.version);
