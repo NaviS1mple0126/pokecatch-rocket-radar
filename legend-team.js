@@ -35,6 +35,7 @@
       await sleep(40);
     }
     await sleep(opts.slow ? 140 : 70);
+    if (opts.valid && (!opts.valid() || !visible(el) || el.disabled)) return false;
     pointer(el, 'pointerdown', x, y);
     mouse(el, 'mousedown', x, y, 1);
     await sleep(60);
@@ -69,10 +70,11 @@
     return find();
   }
 
-  async function navToMap() {
-    if (root.document.querySelector('#screen-map.active')) return true;
+  async function navTo(screen) {
+    const active = '#screen-' + screen + '.active';
+    if (root.document.querySelector(active)) return true;
     let tab = null;
-    const btns = [...root.document.querySelectorAll('button[data-screen="map"]')];
+    const btns = [...root.document.querySelectorAll('button[data-screen="' + screen + '"]')];
     for (const b of btns) { if (visible(b)) { tab = b; break; } }
     if (!tab) {
       const groups = [];
@@ -88,13 +90,13 @@
     if (!tab) return false;
     await click(tab, { slow: true });
     await sleep(320);
-    return !!(await waitFor(() => root.document.querySelector('#screen-map.active'), 4000));
+    return !!(await waitFor(() => root.document.querySelector(active), 4000));
   }
 
   async function ensureZoneRow(id) {
     let row = rowOf(id); if (!visible(row)) row = null;
     if (!row) {
-      if (!(await navToMap())) return null;
+      if (!(await navTo('map'))) return null;
       row = await waitFor(() => { const n = rowOf(id); return visible(n) ? n : null; }, 3000);
       if (!row) {
         const keys = regionCards().map(r => r.getAttribute('data-rg'));
@@ -136,8 +138,8 @@
     return { uids, count: uids.length };
   }
   function slotCount() { return teamState().count; }
-  function setSearch(value) {
-    const inp = root.document.querySelector('#evt-pick #evt-search, #evt-search');
+  function setSearch(value, selector = '#evt-pick #evt-search, #evt-search') {
+    const inp = root.document.querySelector(selector);
     if (!inp) return false;
     try {
       const desc = Object.getOwnPropertyDescriptor(root.HTMLInputElement.prototype, 'value');
@@ -146,58 +148,61 @@
     } catch { inp.value = value; }
     return true;
   }
-  function pcCells() {
-    return [...root.document.querySelectorAll('#evt-pc .pc-cell')].filter(c => { const r = c.getBoundingClientRect(); return r && r.width > 0; });
+  async function selectSource(borrowed) {
+    const tab = root.document.querySelector('#evt-seg [data-tab="' + (borrowed ? 'lend' : 'pc') + '"]');
+    if (!visible(tab)) return !borrowed;
+    if (!tab.classList.contains('on')) await click(tab);
+    return true;
   }
-  async function searchCell(name, dexNum, uid, timeout) {
-    const tries = [];
-    if (name) tries.push(String(name));
-    if (dexNum != null && String(dexNum) !== '' && !tries.includes(String(dexNum))) tries.push(String(dexNum));
-    for (const t of tries) {
-      if (!setSearch(t)) return null;
-      const hit = await waitFor(() => {
-        const list = pcCells();
-        if (!list.length) return null;
-        if (uid != null) {
-          const mine = list.filter(c => c.getAttribute('data-uid') === String(uid));
-          if (mine.length) return mine[0];
-        }
-        return list[0];
-      }, timeout || 3000);
-      if (hit) return hit;
-    }
+  async function searchCell(mon) {
+    const selector = (mon.borrowed ? '#evt-lend' : '#evt-pc') + ' .pc-cell';
+    const find = () => [...root.document.querySelectorAll(selector)].find(cell =>
+      cell.getAttribute('data-uid') === String(mon.uid) && !cell.classList.contains('evt-lock') && visible(cell));
     setSearch('');
+    if (!await selectSource(mon.borrowed)) return null;
+    if (mon.borrowed) return waitFor(find, 1200);
+    const hit = find();
+    if (hit) return hit;
+    for (const query of [mon.name, String(mon.id)]) {
+      if (!query || !setSearch(query)) continue;
+      const cell = await waitFor(find, 800);
+      if (cell) return cell;
+    }
     return null;
   }
 
-  async function placeTeam(teamNames, wantUids) {
-    const want = (wantUids || []).filter(Boolean).slice(0, 6);
-    if (!want.length) return { ok: false, final: [], missing: [] };
-    const metaOf = uid => { for (const m of (teamNames || [])) if (String(m.uid) === String(uid)) return m; return {}; };
-    const st0 = teamState();
-    if (st0.uids.length === want.length && want.every((u, i) => String(st0.uids[i]) === String(u))) {
-      return { ok: true, final: st0.uids.slice(), missing: [] };
+  async function placeTeam(teamNames, wantUids, valid = () => true) {
+    const want = wantUids.map(String);
+    const matches = uids => want.length === uids.length && want.every((uid, i) => uid === uids[i]);
+    const failed = reason => ({ ok: false, reason, final: teamState().uids });
+    if (!want.length || want.length > 6 || new Set(want).size !== want.length ||
+        teamNames.filter(t => t.borrowed).length > 1 || teamNames.length !== want.length ||
+        teamNames.some((m, i) => String(m.uid) !== want[i] || !!m.borrowed !== want[i].startsWith('f:'))) {
+      return failed('推荐队伍身份不匹配');
     }
-    for (let g = 0; g < 8 && slotCount() > 0; g++) {
-      const slot = root.document.querySelector('#evt-team .slot.filled');
-      if (!slot) break;
-      await click(slot); await sleep(120);
+    const current = teamState().uids;
+    if (matches(current)) return { ok: true, final: current };
+    const friend = teamNames.find(m => m.borrowed);
+    if (friend && !current.includes(String(friend.uid)) && !await searchCell(friend)) return failed('好友助战已不可用');
+    // 保留已匹配的前缀，只通过原生槽位调整其余队员。
+    let keep = 0;
+    while (keep < current.length && current[keep] === want[keep]) keep++;
+    for (let n = current.length; n > keep; n--) {
+      const slots = root.document.querySelectorAll('#evt-team .slot.filled');
+      if (!valid() || slots.length !== n || !visible(slots[n - 1])) return failed('编队状态已变化');
+      await click(slots[n - 1]);
+      if (slotCount() !== n - 1) return failed('无法调整队伍');
     }
-    const missing = [];
-    for (let i = 0; i < want.length; i++) {
-      const m = metaOf(want[i]);
-      const dex = m.id != null ? (Number(m.id) >= 10000 ? Math.floor(Number(m.id) / 100) : Number(m.id)) : null;
-      const cell = await searchCell(m.name, dex, want[i], 2500);
-      if (!cell) { missing.push(m.name || want[i]); continue; }
-      const before = slotCount();
+    for (let i = keep; i < want.length; i++) {
+      if (!valid()) return failed('扫荡已停止或页面已变化');
+      const cell = await searchCell(teamNames[i]);
+      if (!cell || !valid()) return failed('找不到可上阵的' + teamNames[i].name);
       await click(cell);
-      const added = await waitFor(() => slotCount() > before, 1500);
-      if (!added) missing.push(m.name || want[i]);
-      await sleep(120);
+      if (!await waitFor(() => teamState().uids[i] === want[i], 1200)) return failed('上阵身份核对失败');
     }
     setSearch('');
-    const fin = teamState();
-    return { ok: fin.count === want.length && missing.length === 0, final: fin.uids.slice(), missing };
+    const final = teamState().uids;
+    return matches(final) ? { ok: true, final } : failed('实际阵容与推荐队伍不一致');
   }
 
   async function closePicker() {
@@ -210,28 +215,91 @@
     return !root.document.querySelector('#evt-pick.open');
   }
 
+  // 通过自有精灵详情的招式按钮切换，逐次比对落盘结果。恢复时仅撤销本轮新增的禁招。
+  async function syncMoves(changes, restore, valid) {
+    const find = selector => root.document.querySelector(selector);
+    const read = entry => {
+      if (!valid()) throw Error('账号或操作状态变化，暂缓调整招式');
+      const mon = root.PCG_SAVE.read(true)?.mons?.find(m => m.uid === entry.uid);
+      if (!mon || mon.id !== entry.id || mon.lent || String(mon.uid).startsWith('f:')) throw Error('禁招队员身份变化');
+      return mon.ban || [];
+    };
+    const pending = changes.filter(entry => entry.keys.some(key => read(entry).includes(key) === restore));
+    if (!pending.length) return;
+    if (find('#modal-root.open, .mvd-root:not(.out), #evt-pick.open') || !await navTo('team')) throw Error('无法进入队伍页调整招式');
+    const search = find('#pc-search');
+    const previous = search?.value || '';
+    try {
+      for (const entry of pending) {
+        const cell = () => [...root.document.querySelectorAll('#team-slots .slot.filled, #team-mini .slot.filled, #pc-grid .pc-cell')]
+          .find(el => visible(el) && el.getAttribute('data-uid') === String(entry.uid));
+        if (!cell()) setSearch(entry.name, '#pc-search');
+        const tile = await waitFor(cell, 1200);
+        if (!tile || !valid() || find('#modal-root.open')) throw Error('未找到禁招队员 ' + entry.name);
+        tile.click();
+        const moves = await waitFor(() => find('#modal-root.open .dc-move.tap'), 1200);
+        if (!moves) throw Error('无法查看 ' + entry.name + ' 的招式');
+        const detail = moves.closest('.modal');
+        let drawer;
+        try {
+          moves.click();
+          drawer = await waitFor(() => find('.mvd-root:not(.out) .mvd.own'), 900);
+          if (!drawer) throw Error('招式面板未就绪');
+          for (const key of entry.keys) {
+            const before = read(entry);
+            if (before.includes(key) !== restore) continue;
+            const row = [...drawer.querySelectorAll('.mvd-row.done.fx')].find(r => r.dataset.k === key);
+            if (!row || row.classList.contains('ban') !== restore) throw Error('变化技状态不一致');
+            row.querySelector('.mvd-mv').click();
+            if (!await waitFor(() => read(entry).includes(key) !== restore, 1400)) throw Error('未确认招式变更');
+          }
+        } finally {
+          drawer?.querySelector('.dc-x')?.click();
+          detail?.querySelector('.dc-x')?.click();
+          await sleep(240);
+        }
+      }
+    } finally {
+      if (search && search.value !== previous) setSearch(previous, '#pc-search');
+    }
+  }
+
   // 配队并出发：teamNames=[{uid,name,id}]，wantUids=[uid]，zoneId 神兽区域 id
   async function applyAndEnter(zoneId, teamNames, wantUids, opts) {
+    const valid = opts?.valid || (() => true);
+    if (!valid()) return { ok: false, reason: '扫荡已停止或页面已变化' };
     if (!(await openEditor(zoneId, opts))) return { ok: false, reason: '打不开编队窗' };
-    const placed = await placeTeam(teamNames, wantUids);
-    if (!placed.ok) {
-      await closePicker();
-      return { ok: false, reason: '配队不全：' + (placed.missing.join('、') || '未知') };
-    }
-    await closePicker();
+    const placed = await placeTeam(teamNames, wantUids, valid);
+    if (!await closePicker()) return { ok: false, reason: '编队窗未关闭' };
+    if (!placed.ok) return placed;
     await sleep(300);
     // 点出发按钮
     const go = await waitFor(() => {
-      const b = root.document.querySelector('#map-root .mp-go[data-zone="' + zoneId + '"]:not([disabled])');
+      const tier = opts?.chroma ? '[data-tier="6"]' : ':not([data-tier])';
+      const b = root.document.querySelector('#map-root .mp-go[data-zone="' + zoneId + '"]' + tier + ':not([disabled])');
       return visible(b) ? b : null;
     }, 2500);
     if (!go) return { ok: false, reason: '找不到出发按钮' };
-    await click(go, { slow: true });
+    const saved = root.PCG_SAVE.read(true);
+    const team = saved?.eventTeams?.['zone:' + zoneId];
+    const loan = teamNames.find(m => m.borrowed);
+    if (!valid() || !Array.isArray(team) || team.length !== wantUids.length ||
+        team.some((uid, i) => uid !== wantUids[i])) return { ok: false, reason: '编队尚未保存或已变化' };
+    if (loan && saved.fl?.copies?.[loan.uid]?.id !== loan.id) return { ok: false, reason: '助战尚未保存，无法离线使用' };
+    for (const member of teamNames) {
+      const mon = member.borrowed ? saved.fl.copies[member.uid] : saved.mons.find(m => m.uid === member.uid);
+      if (!mon || mon.id !== member.id || (member.level != null && (mon.level !== member.level ||
+          (mon.rank || 0) !== member.rank || !!mon.shiny !== member.shiny ||
+          JSON.stringify(mon.ban || []) !== JSON.stringify(member.ban)))) {
+        return { ok: false, reason: '出发前队员或招式已变化' };
+      }
+    }
+    if (!await click(go, { slow: true, valid })) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
     await sleep(600);
-    const s = JSON.parse(root.localStorage.getItem('gachamon-save-v1') || 'null');
+    const s = root.PCG_SAVE.read(true);
     const inZone = s && s.adv && s.adv.zone && Number(s.adv.zone.id) === Number(zoneId);
     return { ok: inZone, reason: inZone ? '' : '未确认进入捕获战' };
   }
 
-  root.PCG_LEGEND_TEAM_API = { applyAndEnter, placeTeam, openEditor, closePicker, get teamState() { return teamState(); } };
+  root.PCG_LEGEND_TEAM_API = { applyAndEnter, placeTeam, syncMoves, openEditor, closePicker, get teamState() { return teamState(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

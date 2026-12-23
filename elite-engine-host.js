@@ -63,26 +63,53 @@
         importedBox, allyShinyBonus: 0, allyShinyBonusByRegion: options?.bonus,
         simRuns: runs, explicitEmpty: true, autoTeamAllowUnequipMega: false
       }, gameData);
+      // 每轮至多追加一只助战，其闪光属性由游戏副本独立计算。
+      if (Number.isFinite(options?.friendBonus)) {
+        customState.loan = { uid: 'box-' + (importedBox.length - 1), bonus: options.friendBonus };
+      }
       if (!customState.importedBox.length) throw Error('引擎没有识别到仓库中的宝可梦');
 
       const search = await engine.autoBuildTeamFromBox({
         customState, modeCtx, cfgSnapshot, gameData, workerPool, onProgress: progress
       });
-      let sim = search.bundle?.sim || null;
-      progress('已找到推荐阵容，正在复测结果…');
-      const result = await engine.runCustomSimulation({
-        customState: { ...customState, roster: search.roster }, modeCtx, cfgSnapshot, gameData, workerPool, skipBanCheck: true
+      const indexOf = m => /^box-\d+$/.test(m.boxUid) ? Number(m.boxUid.slice(4)) : null;
+      const baseline = search.roster.map(m => {
+        const src = options.mons[indexOf(m)];
+        if (!src || src.id !== m.id) throw Error('推荐队员与输入不一致');
+        return { ...m, ban: [...(src.ban || [])] };
       });
-      sim = result.sim || sim;
-      if (!sim) throw Error('模拟引擎没有返回有效结果');
-      if (typeof sim.win_rate !== 'number' || sim.win_rate < 0 || sim.win_rate > 1) throw Error('模拟引擎没有返回有效胜率');
+      const proposed = baseline.map((m, i) => {
+        const recommended = search.roster[i].ban;
+        if (!options.autoBan || customState.loan?.uid === m.boxUid || !recommended?.length) return m;
+        const species = gameData.pokemonById.get(m.id);
+        const status = box.getLearnableStatusMoves(species, m.level, gameData);
+        const extra = status.map(move => move.key).filter(key => recommended.includes(key) && !m.ban.includes(key));
+        const ban = [...m.ban, ...extra];
+        return extra.length && box.hasEffectiveDamagingMove(species, m.level, ban, gameData) ? { ...m, ban } : m;
+      });
+      const retest = async roster => {
+        const { sim } = await engine.runCustomSimulation({
+          customState: { ...customState, roster }, modeCtx, cfgSnapshot, gameData, workerPool, skipBanCheck: true
+        });
+        if (!Number.isFinite(sim?.win_rate) || sim.win_rate < 0 || sim.win_rate > 1) throw Error('模拟引擎没有返回有效胜率');
+        return sim;
+      };
+      progress('按现有招式复测 ' + runs + ' 场');
+      const base = await retest(baseline);
+      let sim = base, roster = baseline;
+      if (proposed.some((m, i) => m !== baseline[i])) {
+        progress('对比临时禁用变化技后的胜率');
+        const trial = await retest(proposed);
+        if (trial.win_rate > base.win_rate) { sim = trial; roster = proposed; }
+      }
 
       return {
         mode, winRate: sim.win_rate, avgSurvivors: sim.avg_survivors, avgRounds: sim.avg_rounds,
-        team: (search.roster || []).map(m => ({
-          boxIndex: /^box-\d+$/.test(m.boxUid) ? Number(m.boxUid.slice(4)) : null,
+        baseRate: base.win_rate,
+        team: roster.map((m, i) => ({
+          boxIndex: indexOf(m),
           id: m.id, name: gameData.pokemonById.get(m.id)?.name_zh || ('#' + m.id),
-          ban: Array.isArray(m.ban) ? m.ban.map(mv => gameData.moves?.[mv]?.name_zh || mv) : []
+          extraBan: m.ban.filter(key => !baseline[i].ban.includes(key))
         })),
         title: modeCtx.title
       };

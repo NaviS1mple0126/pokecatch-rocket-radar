@@ -70,6 +70,22 @@
       .map(mon => ({ uid: mon.uid, id: mon.id, wk: mon.wk, shiny: true }));
     return { available: true, evidence: { id: target, K, scope: request.scope, caught } };
   }
+  // 只投影游戏已加载的出借条目。原生 offers() 会改写副本和每日记录，不能在真实存档上调用。
+  function friendOffers(request, c) {
+    const cloud = namespace.Cloud;
+    if (request.scope !== scope(c.save) || namespace.TabLock?.lost || !cloud?.user ||
+        !cloud.friends?.loaded || !Array.isArray(cloud.friends.list)) return { available: false };
+    const offers = [];
+    for (const friend of cloud.friends.list) {
+      if (friend?.status !== 'accepted' || !friend.uid || !Array.isArray(friend.lend)) continue;
+      for (const m of friend.lend) {
+        if (!m?.u || !Number.isSafeInteger(m.id) || !Number.isInteger(m.level)) continue;
+        offers.push({ uid: 'f:' + friend.uid + ':' + m.u, id: m.id, level: m.level,
+          rank: m.rank || 0, shiny: !!m.shiny, taste: m.taste ? { h: m.taste.h, up: m.taste.up, n: m.taste.n } : null });
+      }
+    }
+    return { available: true, offers };
+  }
   function probe(c) {
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
@@ -125,9 +141,10 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers'].includes(request.command)) return;
       const c = context();
-      result = !c ? { available: false } : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
+      result = !c ? { available: false } : request.command === 'friendOffers' ? friendOffers(request, c)
+        : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
         : request.command === 'probe' ? { available: true, state: probe(c) }
           : { available: true, save: snapshot(c) };
     } catch { result = { available: false }; }

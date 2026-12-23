@@ -78,5 +78,13 @@
     return proof?.id === track.id && proof.K === track.K && proof.scope === scope
       ? { ...proof, scope: track.scope } : null;
   }
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence };
+  function friendOffers(save) {
+    const state = request('probe')?.state;
+    if (!state || state.lost || !save?.trainer) return null;
+    const scope = save.trainer.since + ':' + save.trainer.id + '|' + (save.link
+      ? save.link.from + '>' + save.link.to + ':' + save.link.side : 'all');
+    if (state.scope !== scope) return null;
+    return request('friendOffers', { scope })?.offers ?? null;
+  }
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers };
 })(typeof window !== 'undefined' ? window : globalThis);

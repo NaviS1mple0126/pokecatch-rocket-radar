@@ -254,13 +254,16 @@
             </section>
             <section class="pc-auto-card pc-offline-catchable" aria-label="批量扫荡">
               <div class="pc-auto-heading"><strong>批量扫荡</strong><span id="pc-sweep-count" class="pc-auto-state">未选择目标</span></div>
-              <p class="pc-auto-copy">选择当前可抓的神兽，按顺序配队、进图并自动抓取。</p>
+              <p class="pc-auto-copy">先用自有队伍复测 300 场，达到最低胜率再进图。</p>
               <div class="pc-offline-winrate-row" id="pc-offline-winrate-group" role="radiogroup" aria-label="最低胜率阈值">
                 <span class="pc-offline-winrate-label">配队最低胜率</span>
                 <button type="button" class="pc-winrate-btn" data-winrate="50" aria-pressed="false">≥ 50%</button>
                 <button type="button" class="pc-winrate-btn" data-winrate="75" aria-pressed="true">≥ 75%</button>
                 <button type="button" class="pc-winrate-btn" data-winrate="90" aria-pressed="false">≥ 90%</button>
               </div>
+              <label class="pc-label"><input type="checkbox" id="pc-sweep-ban" checked><span class="pc-control-name">胜率提高时临时禁用变化技</span></label>
+              <label class="pc-label"><input type="checkbox" id="pc-sweep-borrow" checked><span class="pc-control-name">胜率不足时借用 1 只好友精灵</span></label>
+              <p class="pc-auto-help">结算或停止后恢复临时禁招。助战获得友情点后，当天不能再借。</p>
               <div class="pc-offline-catchable-head">
                 <strong>扫荡目标</strong>
                 <button type="button" id="pc-offline-sweep-all">全选</button>

@@ -337,6 +337,20 @@ test('双世界快照通道故障回退真实地图适配层，进章回复丢�
   }
 });
 
+test('助战只读已加载且已接受好友的出借字段，不调用会更新存档的 offers', () => {
+  const h = harness(), save = h.get();
+  const friend = { uid: 'friend', name: '隐私字段', status: 'accepted', lend: [{ u: 'a', id: 409, level: 100, rank: 5, secret: '隐私字段' }] };
+  h.namespace.Cloud = { user: {}, friends: { loaded: true, list: [friend, { ...friend, status: 'pending' }] } };
+  h.namespace.FriendLend = { offers() { throw Error('不能触发真实存档修改'); } };
+  const list = h.bridge.friendOffers(save);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].uid, 'f:friend:a');
+  assert.equal(JSON.stringify(list).includes('隐私字段'), false);
+  assert.equal(h.bridge.friendOffers({ ...save, trainer: { id: 999, since: 11 } }), null);
+  h.namespace.Cloud.friends.loaded = false;
+  assert.equal(h.bridge.friendOffers(save), null);
+});
+
 test('实时战斗仅携带投球必要敌方字段，捕获证明按账号物种K核对且不读旧落盘', () => {
   const h = harness();
   h.set({ ...h.get(), wildN: 124123, mons: [{ uid: 'live-caught', id: 636, shiny: true, wk: 124122, secret: '不应返回' }],

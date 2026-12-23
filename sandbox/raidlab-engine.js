@@ -25,7 +25,7 @@ async function dispatch({name,args,source,save,dayfile}){
     if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
   }
   // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
-  if(name==='away'||name==='catchableList'||name==='catchStage')await T.MegaRaid?.loadWeek?.()
+  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox')await T.MegaRaid?.loadWeek?.()
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
     let t=args.target||{kind:'zone',id:Number(args.id)}
@@ -99,6 +99,7 @@ async function dispatch({name,args,source,save,dayfile}){
     case 'catalog':return Object.keys(T.Game.DEX).map(Number).filter(id=>id>0&&T.Game.DEX[id])
     case 'rcEliteList':return rcEliteList()
     case 'catchableList':return catchableList()
+    case 'sweepBox':return sweepBox(args)
     case 'legendZonesInfo':return legendZonesInfo()
     case 'sweepSim':return sweepSim(args)
     case 'counterTeam':return candidates(args)
@@ -172,6 +173,39 @@ function catchableList(){
     list.push({id,foe,normal:!!normal,chroma:!!chroma,state,chromaStage})
   }
   return list
+}
+// 以同一份游戏副本核对开放阶段、上阵限制和属性加成，不在真实账号上调用游戏方法。
+function sweepBox({target,offers}){
+  const row=catchableList().find(z=>z.id===target.id&&z.foe===target.foe)
+  if(!row||!(target.chroma?row.chroma:row.normal))return null
+  const g=T.Game,s=g.S,zone=T.LegendZones.get(row.id)
+  const bonus=Object.fromEntries(['kanto','johto','hoenn','sinnoh','unova','kalos'].map(key=>{
+    const value=g.shinyDex(key)?.bonus
+    if(!Number.isFinite(value))throw Error('无法核对地区闪光加成')
+    return [key,value]
+  }))
+  const used=new Set((s.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(m=>m?.uid)))
+  for(const m of s.candy?.run?.mons||[])used.add(m?.src)
+  const mons=[],friends=[]
+  function add(mon,list){
+    if(!mon?.uid||used.has(mon.uid)||!g.DEX[mon.id]||g.can(mon,'zone',row.id))return
+    used.add(mon.uid)
+    list.push({uid:mon.uid,id:mon.id,level:mon.level,rank:g.rankOf(mon),shiny:!!mon.shiny,
+      ban:Array.isArray(mon.ban)?[...mon.ban]:[],...(mon.lent?{shinyBonus:g.shinyStat(mon)}:{}),
+      taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null})
+  }
+  for(const m of s.mons)if(m&&!m.lent&&!String(m.uid).startsWith('f:'))add(m,mons)
+  const lend=T.FriendLend
+  if(offers?.length&&zone?.region&&!zone.wb&&lend&&!lend.hereLock(zone.region)){
+    for(const offer of offers){
+      const parts=offer.uid.split(':')
+      if(parts.length!==3||parts[0]!=='f'||!parts[1]||!parts[2]||!g.DEX[offer.id]||g.isLegend(offer.id))continue
+      const m={...offer,level:Math.max(1,Math.min(T.CONFIG.MAX_LEVEL,offer.level)),lent:{from:parts[1],u:parts[2]}}
+      if(!m.taste||!T.TASTES?.valid?.(m.taste))m.taste=null
+      if(!lend.lock(m))add(m,friends)
+    }
+  }
+  return {mons,bonus,friends}
 }
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)

@@ -95,11 +95,10 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
   assert.match(ui.candidate({ id: 329, name: '超音波幼虫' }, {}), />少见<\/span>/);
 });
 
-test('面板保留两项默认开关，移除手动概率估算并使用侧边入口', () => {
+test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认勾选，自动抓取仍关闭', () => {
   const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
-  assert.equal(checked.length, 2);
-  assert.match(checked[0], /id="pc-auto-track"/);
-  assert.match(checked[1], /id="pc-filter-dex"/);
+  assert.deepEqual(checked.map(tag => tag.match(/id="([^"]+)"/)[1]).sort(),
+    ['pc-auto-track', 'pc-filter-dex', 'pc-sweep-ban', 'pc-sweep-borrow']);
   assert.equal(ui.defaults.autoTrack, true);
   assert.equal(ui.defaults.filterDex, true);
   assert.equal(ui.defaults.goldenRazz, undefined);

@@ -230,7 +230,8 @@
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
     const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 100)));
     const winRate = currentWinRate;
-    return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate };
+    return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate,
+      borrow: $('pc-sweep-borrow').checked, autoBan: $('pc-sweep-ban').checked };
   };
   const saveOfflineAutoCfg = async () => {
     const c = offlineAutoCfg();
@@ -280,6 +281,7 @@
 
   // 扫荡按钮动态文本
   function updateSweepStartLabel() {
+    $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = !!window.PCG_LEGEND_SWEEP_API?.sweeping;
     const btn = $('pc-offline-sweep');
     if (!btn || window.PCG_LEGEND_SWEEP_API?.sweeping) return;
     const total = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id))).length;
@@ -291,13 +293,12 @@
   // 可抓神兽列表 + 按地区分组渲染
   let catchableItems = [];
   const refreshCatchable = async () => {
-    console.log('[sweep] refreshCatchable 开始');
     const list = $('pc-offline-catchable-list');
     catchableItems = [];
     updateSweepStartLabel();
     list.textContent = '正在加载配队引擎并读取神兽列表…';
     try {
-      const raw = localStorage.getItem('gachamon-save-v1');
+      const raw = window.PCG_SAVE.raw(true);
       if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
       // 1. raidlab 引擎算运行时状态（chromaStage===2 才是异色捕获阶段）
       let states = [];
@@ -305,19 +306,15 @@
       if (pool) {
         try {
           const [lane] = await Promise.race([pool.pool(raw, true), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 20000))]);
-          console.log('[sweep] raidlab pool 就绪');
           states = await Promise.race([lane.task('catchableList', {}, raw), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 15000))]) || [];
-          console.log('[sweep] raidlab states=', states.length);
           pool.disposePool();
         } catch (e) { console.log('[sweep] raidlab 失败:', e && e.message); try { pool.disposePool(); } catch {} }
       }
       const stateByZone = new Map(states.map(st => [Number(st.id), st]));
       // 2. WASM 引擎提供神兽名称/地区/时段
       const engine = window.PCG_WASM_ENGINE;
-      console.log('[sweep] WASM engine=', !!engine);
       let fights = [];
       if (engine) { try { fights = await Promise.race([engine.call('list'), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 30000))]) || []; } catch (e) { console.log('[sweep] WASM list 失败:', e && e.message); } }
-      console.log('[sweep] WASM fights=', fights.length);
       if (fights.length) {
         catchableItems = fights.map(f => {
           const st = stateByZone.get(Number(f.zoneId));
@@ -449,9 +446,7 @@
   };
 
   $('pc-offline-sweep').onclick = async () => {
-    console.log('[sweep] 点击扫荡按钮');
     const api = window.PCG_LEGEND_SWEEP_API;
-    console.log('[sweep] api=', !!api, 'sweeping=', api && api.sweeping, 'selected=', sweepSelectedLegends.size);
     if (!api) { $('pc-offline-message').textContent = '扫荡引擎未加载'; return; }
     // 扫荡中 → 停止
     if (api.sweeping) {
@@ -474,17 +469,17 @@
     api.setSweepList(selectedItems);
     const winRate = currentWinRate;
     const cutMs = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8)) * 60000;
+    $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = true;
     $('pc-offline-sweep').textContent = '停止扫荡';
     $('pc-offline-sweep').classList.add('stop');
     $('pc-offline-sweep').disabled = false;
     try {
       const r = await api.sweep(prog => {
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
-      }, winRate, cutMs, async item => {
-        await refreshCatchable();
-        return catchableItems.some(it => it.id === item.id && it.foe === item.foe && it.chroma === item.chroma);
-      });
-      $('pc-offline-message').textContent = r.stopped ? '扫荡已停止（已捕获 ' + r.done + '，跳过 ' + (r.skipped || 0) + '）' : (r.ok ? ('扫荡结束，捕获 ' + r.done + '，跳过 ' + (r.skipped || 0)) : ('扫荡失败：' + r.reason));
+      }, winRate, cutMs, offlineAutoCfg());
+      $('pc-offline-message').textContent = sweepResult(r);
+    } catch (error) {
+      $('pc-offline-message').textContent = '扫荡已停止：' + (error.message || error);
     } finally {
       $('pc-offline-sweep').classList.remove('stop');
       updateSweepStartLabel();
@@ -492,6 +487,11 @@
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
   $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
+  $('pc-sweep-ban').onchange = $('pc-sweep-borrow').onchange = () => chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': offlineAutoCfg() });
+  function sweepResult(r) {
+    if (!r.ok) return '扫荡失败：' + r.reason;
+    return '扫荡' + (r.stopped ? '已停止' : '结束') + '，捕获 ' + r.done + '，跳过 ' + r.skipped + (r.lastSkip ? ' · ' + r.lastSkip : '');
+  }
   let sweepRestorePending = false;
   // 自动版先完成原生结算，再恢复持久化队列；不依赖用户重新打开面板。
   const restoreSweep = async () => {
@@ -503,15 +503,13 @@
     sweepRestorePending = true;
     try {
       const r = await api.resume(prog => {
+        $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = true;
         $('pc-offline-sweep').textContent = '停止扫荡';
         $('pc-offline-sweep').classList.add('stop');
         $('pc-offline-sweep').disabled = false;
         $('pc-offline-message').textContent = '扫荡 [' + (prog.index + 1) + '/' + prog.total + '] ' + prog.label + '：' + prog.status;
-      }, async item => {
-        await refreshCatchable();
-        return catchableItems.some(it => it.id === item.id && it.foe === item.foe && it.chroma === item.chroma);
       });
-      if (r?.ok) $('pc-offline-message').textContent = '扫荡' + (r.stopped ? '已停止' : '结束') + '，捕获 ' + r.done + '，跳过 ' + r.skipped;
+      if (r?.ok) $('pc-offline-message').textContent = sweepResult(r);
     } catch (error) {
       $('pc-offline-message').textContent = '扫荡已停止：' + (error.message || error);
     } finally {
@@ -533,6 +531,8 @@
         $('pc-offline-auto-v2').nextElementSibling.textContent = cfg.on ? '停止自动抓取' : '启用自动抓取';
         if (Number.isFinite(cfg.cutMs)) $('pc-offline-auto-cut').value = Math.round(cfg.cutMs / 60000);
         if (Number.isFinite(cfg.limit)) $('pc-offline-auto-limit').value = cfg.limit;
+        $('pc-sweep-borrow').checked = cfg.borrow !== false;
+        $('pc-sweep-ban').checked = cfg.autoBan !== false;
         // 恢复胜率按钮组状态
         if ([50, 75, 90].includes(Number(cfg.winRate))) {
           currentWinRate = Number(cfg.winRate);

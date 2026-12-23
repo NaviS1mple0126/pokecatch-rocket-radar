@@ -137,6 +137,8 @@ export function getSpeciesShinyDexRegion(monOrId, gameData) {
 }
 
 export function resolveMonShinyBonus(mon, customState, gameData) {
+  const loan = customState?.loan;
+  if (loan && (mon.boxUid || mon.uid) === loan.uid) return loan.bonus;
   const fallback = clampShinyBonus(customState?.allyShinyBonus ?? 0.2, 0.2);
   const byReg = customState?.allyShinyBonusByRegion;
   if (!byReg || typeof byReg !== "object") return fallback;

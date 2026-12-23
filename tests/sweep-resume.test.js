@@ -24,7 +24,13 @@ function page(shared) {
   };
   const context = { console: { log() {}, error() {} }, Date, crypto: webcrypto,
     setTimeout: fn => { timers.set(++serial, fn); return serial; }, clearTimeout: id => timers.delete(id),
-    PointerEvent: class {}, location: { origin: 'https://pokecatch-online.app', pathname: '/' },
+    location: { origin: 'https://pokecatch-online.app', pathname: '/' },
+    PCG_SAVE: { raw: () => JSON.stringify(shared.save), read: () => shared.save },
+    PCG_RAID_POOL: { pool: async () => [{ task: async () => ({ mons: shared.save.mons, bonus: {}, friends: [] }) }], disposePool() {} },
+    PCG_WASM_ENGINE: { call: async () => ({ winRate: 1, team: [{ id: 1, boxIndex: 0 }] }) },
+    PCG_LEGEND_TEAM_API: { applyAndEnter: async id => {
+      shared.entered.push(id); shared.save.adv.zone = { id }; return { ok: true };
+    } },
     localStorage: { getItem: () => JSON.stringify(shared.save) }, chrome: { storage: { local: storage } },
     PCG_OFFLINE_AUTO_V2_API: { busy: false, cfg: { on: true } },
     navigator: { locks: { request: async (name, options, run) => {
@@ -32,12 +38,7 @@ function page(shared) {
       const lock = shared.lock = { name };
       try { return await run(lock); } finally { if (shared.lock === lock) shared.lock = null; }
     } } },
-    document: { querySelectorAll: () => [], querySelector: selector => {
-      const id = Number(/data-zone="(\d+)"/.exec(selector)?.[1]);
-      if (!id) return null;
-      return { disabled: false, getBoundingClientRect: () => ({ width: 50, height: 40, left: 0, top: 0 }),
-        dispatchEvent() {}, click() { shared.entered.push(id); shared.save.adv.zone = { id }; } };
-    } }
+    document: { querySelectorAll: () => [] }
   };
   vm.createContext(context);
   vm.runInContext(script, context);
@@ -61,7 +62,7 @@ function job(item, token) {
 async function first(shared) {
   const p = page(shared);
   p.api.setSweepList(items);
-  p.api.sweep(null, 75, 60000, async () => true).catch(() => {});
+  p.api.sweep(null, 75, 60000).catch(() => {});
   await p.pumpUntil(() => shared.entered.length === 1);
   const firstJob = job(items[0]);
   firstJob.sweepToken = await p.api.bindJob(firstJob);
@@ -75,7 +76,7 @@ test('两个目标跨页面恢复：第一只核实后仅进入第二只，重�
   old.close();
   const next = page(s);
   let finished = null;
-  const run = next.api.resume(null, async () => true).then(result => { finished = result; });
+  const run = next.api.resume(null).then(result => { finished = result; });
   await next.pumpUntil(() => next.api.sweeping);
   s.save.dex = { unrelated: { shiny: true } };
   await next.pumpUntil(() => s.data[queueKey].phase === 'waiting');
@@ -95,8 +96,56 @@ test('两个目标跨页面恢复：第一只核实后仅进入第二只，重�
   await run;
   assert.equal(finished.done, 2);
   assert.equal(s.data[queueKey].phase, 'completed');
-  assert.equal(await next.api.resume(null, async () => true), null);
+  assert.equal(await next.api.resume(null), null);
   next.close();
+});
+
+test('临时禁招只在提高胜率时执行，跨刷新保留到结算，停止也能恢复且不会误动其他账号', async () => {
+  for (const mode of ['caught', 'stop', 'equal', 'failed', 'other']) {
+    const s = shared(), events = [];
+    const open = () => {
+      const p = page(s);
+      p.context.PCG_WASM_ENGINE.call = async () => ({ winRate: 0.8, baseRate: mode === 'equal' ? 0.8 : 0.6,
+        team: [{ id: 1, boxIndex: 0, extraBan: ['sleep-powder'] }] });
+      p.context.PCG_LEGEND_TEAM_API.syncMoves = async (changes, restoring) => {
+        events.push([restoring, changes[0].keys[0]]);
+        if (!restoring && mode === 'failed') throw Error('原生面板未确认');
+      };
+      return p;
+    };
+    const old = open();
+    old.api.setSweepList([items[0]]);
+    const run = old.api.sweep(null, 75, 60000, { autoBan: true });
+    if (mode === 'failed') {
+      assert.equal((await run).skipped, 1);
+      assert.equal(s.entered.length, 0);
+    } else {
+      await old.pumpUntil(() => s.entered.length === 1);
+      const active = job(items[0]);
+      active.sweepToken = await old.api.bindJob(active);
+      assert.equal(events.length, mode === 'equal' ? 0 : 1);
+      if (mode === 'stop' || mode === 'equal') {
+        await old.api.stop();
+        await old.pumpUntil(() => !old.api.sweeping);
+        await run;
+      } else {
+        old.close();
+        const next = open();
+        assert.equal(events.length, 1);
+        if (mode === 'other') {
+          s.save.trainer.id++;
+          assert.equal(await next.api.resume(null), null);
+          assert.equal(events.length, 1);
+          continue;
+        }
+        assert.equal(await next.api.captured(active), true);
+        s.save.adv.zone = null;
+        assert.equal((await next.api.resume(null)).done, 1);
+      }
+    }
+    assert.deepEqual(events, mode === 'equal' ? [] : [[false, 'sleep-powder'], [true, 'sleep-powder']]);
+    assert.equal(s.data[queueKey].bans, undefined);
+  }
 });
 
 test('重抽刷新只恢复当前目标，停止后刷新不再恢复旧队列', async () => {
@@ -104,7 +153,7 @@ test('重抽刷新只恢复当前目标，停止后刷新不再恢复旧队列',
   const { p: old } = await first(s);
   old.close();
   const retry = page(s);
-  retry.api.resume(null, async () => true).catch(() => {});
+  retry.api.resume(null).catch(() => {});
   await retry.pumpUntil(() => retry.api.sweeping);
   assert.equal(s.data[queueKey].index, 0);
   assert.deepEqual(s.entered, [380]);
@@ -112,7 +161,7 @@ test('重抽刷新只恢复当前目标，停止后刷新不再恢复旧队列',
   await retry.pumpUntil(() => !retry.api.sweeping);
   retry.close();
   const afterStop = page(s);
-  assert.equal(await afterStop.api.resume(null, async () => true), null);
+  assert.equal(await afterStop.api.resume(null), null);
   assert.deepEqual(s.entered, [380]);
   afterStop.close();
 });
@@ -125,7 +174,7 @@ test('账号切换或关闭自动抓取后，旧队列不能恢复', async () =>
     if (mode === 'account') s.save.trainer.id++;
     else s.data[cfgKey].on = false;
     const next = page(s);
-    assert.equal(await next.api.resume(null, async () => true), null);
+    assert.equal(await next.api.resume(null), null);
     assert.equal(s.data[queueKey].phase, 'stopped');
     assert.deepEqual(s.entered, [380]);
     next.close();
@@ -136,7 +185,7 @@ test('同一队列多页面互斥，副页面不能另起一轮', async () => {
   const s = shared();
   const { p } = await first(s);
   const other = page(s);
-  const result = await other.api.resume(null, async () => true);
+  const result = await other.api.resume(null);
   assert.equal(result.ok, false);
   assert.match(result.reason, /其他页面/);
   assert.deepEqual(s.entered, [380]);

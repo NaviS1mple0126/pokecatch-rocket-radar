@@ -174,6 +174,7 @@ async function main() {
     }
     const source = (await call('Target.createTarget', { url: origin + '/' })).targetId, sourceSession = await attach(source);
     await call('Runtime.enable', {}, sourceSession); await delay(1500);
+    for (let i = 0; i < 50 && !await evaluate(sourceSession, '!!document.getElementById("pc-hud")'); i++) await delay(100);
     if (!(await evaluate(sourceSession, '!!document.getElementById("pc-hud")'))) {
       throw Error('扩展面板未装载：' + JSON.stringify({ errors, contexts: contexts.map(c=>[c.name,c.auxData]),
         targets: (await call('Target.getTargets')).targetInfos.map(t=>[t.type,t.url]),
@@ -194,13 +195,92 @@ async function main() {
           const result = await run('run', { mode, boss, mons, runs: 10 });
           results.push({ mode: result.mode, winRate: result.winRate, team: result.team.map(m => m.id) });
         }
-        return { count: fights.length, results };
+        const bossKey = fights.find(f => f.zoneId === 250).key;
+        const hooh = (last, bonus, autoBan, friendBonus) => run('run', {
+          mode: 'legend_elite', boss: bossKey, legendEliteTier: 6, runs: 300, autoBan, friendBonus,
+          bonus: Object.fromEntries(['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'].map(key => [key, bonus])),
+          mons: [248, 464, 142, 76, 306, last].map(id => ({ id, level: 100, rank: 5, shiny: true }))
+        });
+        const without = await hooh(409, 0, false), withBonus = await hooh(409, 0.2, true);
+        const original = await hooh(131, 0.2, false), improved = await hooh(131, 0.2, true);
+        const friend = await hooh(131, 0.2, true, 0.1);
+        return { count: fights.length, results, without, withBonus, original, improved, friend };
       };
       const result = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
         expression: '(' + simulate + ')()' }, sourceSession);
       if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-      const { count, results } = result.result.value;
+      const { count, results, without, withBonus, original, improved, friend } = result.result.value;
+      assert.ok(without.winRate < 0.75 && withBonus.winRate >= 0.75);
+      assert.equal(original.winRate, improved.baseRate);
+      assert.ok(improved.winRate > original.winRate);
+      assert.ok(improved.team.some(m => m.id === 131 && m.extraBan.includes('confuse-ray')));
+      assert.equal(friend.team.find(m => m.id === 131).extraBan.length, 0);
+      assert.notEqual(friend.baseRate, original.winRate);
+      console.log('凤王第六阶 300 场', [without.winRate, withBonus.winRate, original.winRate, improved.winRate, friend.baseRate]);
       assert.equal(count, 67);
+      // 在隔离页模拟原生编队与招式按钮，不访问玩家账号。
+      const teamFlow = async () => {
+        const api = window.PCG_LEGEND_TEAM_API;
+        const save = { mons: [{ uid: 'a', id: 131, ban: ['existing'] }], eventTeams: { 'zone:250': [] },
+          fl: { copies: { 'f:x:b': { id: 409 } } }, adv: {} };
+        const read = PCG_SAVE.read;
+        PCG_SAVE.read = () => save;
+        const el = document.createElement('div');
+        document.body.prepend(el);
+        el.innerHTML = '<div id="screen-team" class="active"></div><div id="pc-grid"><button class="pc-cell" data-uid="a">队员</button></div>' +
+          '<div id="modal-root"></div><div id="map-root"><button class="sel" data-ch="Z250">凤王</button>' +
+          '<button class="lz-mons" data-lz-team="250" data-lz-chroma="1">配置</button>' +
+          '<button class="mp-go" data-zone="250">普通</button><button class="mp-go" data-zone="250" data-tier="6">异色</button></div>' +
+          '<div id="evt-pick"><button data-evt-close>关闭</button><div id="evt-team"></div><input id="evt-search">' +
+          '<div id="evt-seg"><button data-tab="pc" class="on">PC</button><button data-tab="lend">助战</button></div>' +
+          '<div id="evt-pc"><button class="pc-cell" data-uid="other">同名</button><button class="pc-cell" data-uid="a">队员</button></div>' +
+          '<div id="evt-lend" hidden><button class="pc-cell" data-uid="f:x:b">助战</button></div></div>';
+        const get = sel => el.querySelector(sel);
+        const modal = get('#modal-root');
+        get('#pc-grid button').onclick = () => {
+          modal.className = 'open';
+          modal.innerHTML = '<div class="modal"><button class="dc-move tap">招式</button><button class="dc-x">关闭</button></div>';
+          get('.dc-x').onclick = () => { modal.innerHTML = ''; modal.className = ''; };
+          get('.dc-move').onclick = () => {
+            const drawer = document.createElement('div'), ban = save.mons[0].ban;
+            drawer.className = 'mvd-root';
+            drawer.innerHTML = '<div class="mvd own"><button class="dc-x">关闭</button><div class="mvd-row done fx" data-k="confuse-ray"><button class="mvd-mv">奇异之光</button></div></div>';
+            el.appendChild(drawer);
+            get('.mvd-row').classList.toggle('ban', ban.includes('confuse-ray'));
+            get('.mvd-mv').onclick = () => ban.includes('confuse-ray') ? ban.pop() : ban.push('confuse-ray');
+            get('.mvd .dc-x').onclick = () => drawer.remove();
+          };
+        };
+        get('.lz-mons').onclick = () => get('#evt-pick').classList.add('open');
+        get('[data-evt-close]').onclick = () => get('#evt-pick').classList.remove('open');
+        for (const tab of el.querySelectorAll('[data-tab]')) tab.onclick = () => {
+          for (const t of el.querySelectorAll('[data-tab]')) {
+            t.classList.toggle('on', t === tab);
+            get('#evt-' + t.dataset.tab).hidden = t !== tab;
+          }
+        };
+        for (const tile of el.querySelectorAll('#evt-pick .pc-cell')) tile.onclick = () => {
+          save.eventTeams['zone:250'].push(tile.dataset.uid);
+          const slot = tile.cloneNode(true);
+          slot.className = 'slot filled';
+          get('#evt-team').appendChild(slot);
+        };
+        get('[data-tier]').onclick = () => { save.adv.zone = { id: 250, chroma: 2 }; };
+        const changes = [{ uid: 'a', id: 131, keys: ['confuse-ray'] }];
+        try {
+          await api.syncMoves(changes, false, () => true);
+          const applied = save.mons[0].ban.slice();
+          const enter = await api.applyAndEnter(250, [{ uid: 'a', id: 131 }, { uid: 'f:x:b', id: 409, borrowed: true }],
+            ['a', 'f:x:b'], { chroma: true });
+          if (!enter.ok) throw Error(enter.reason);
+          await api.syncMoves(changes, true, () => true);
+          return { applied, enter: enter.ok, team: save.eventTeams['zone:250'], restored: save.mons[0].ban };
+        } finally { PCG_SAVE.read = read; el.remove(); }
+      };
+      const flow = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
+        expression: '(' + teamFlow + ')()' }, sourceSession);
+      if (flow.exceptionDetails) throw Error(flow.exceptionDetails.exception?.description || flow.exceptionDetails.text);
+      assert.deepEqual(flow.result.value, { applied: ['existing', 'confuse-ray'], enter: true, team: ['a', 'f:x:b'], restored: ['existing'] });
       assert.deepEqual(results.map(r => r.mode), ['legend_capture', 'legend_elite']);
       for (const r of results) {
         assert.ok(r.team.length > 0 && r.team.every(id => [6, 9, 25, 65, 94, 149].includes(id)));

@@ -1,5 +1,5 @@
 // 离线神兽一键扫荡：自动进图到神兽区域 + 触发捕获战，配合自动版 v2 离线抓取。
-// 只点击游戏地图原生按钮，不写存档、不调游戏接口。
+// 只通过原生编队、招式和地图按钮执行，不写游戏存档。
 (function (root) {
   'use strict';
   if (root.__PCG_LEGEND_SWEEP__) return;
@@ -7,82 +7,82 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  function visible(el) {
-    if (!el || el.hidden || el.isConnected === false) return false;
-    if (el.disabled) return false;
-    const r = el.getBoundingClientRect?.();
-    return !!r && r.width > 0 && r.height > 0;
-  }
+  const readSave = () => root.PCG_SAVE.read(true);
+  const percent = rate => Number((rate * 100).toFixed(1)) + '%';
 
-  async function waitFor(fn, timeout) {
-    const end = Date.now() + timeout;
-    while (Date.now() < end) {
-      const v = fn();
-      if (v) return v;
-      await sleep(200);
-    }
-    return null;
-  }
-
-  async function click(el, opts = {}) {
-    if (!el) return false;
+  // 好友候选和仓库只在本次计算中使用，不写入续接队列。
+  async function inspect(item, borrow) {
+    const raw = root.PCG_SAVE.raw(true);
+    if (!raw || scope(readSave()) !== queue.owner) throw Error('存档或账号已变化');
+    const offers = borrow ? root.PCG_NATIVE_NAVIGATION?.friendOffers?.(readSave()) : [];
+    const pool = root.PCG_RAID_POOL;
     try {
-      if (opts.slow) {
-        const r = el.getBoundingClientRect();
-        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
-        await sleep(120);
-      }
-      el.click();
-      return true;
-    } catch { return false; }
+      const [lane] = await pool.pool(raw, true);
+      const box = await lane.task('sweepBox', { target: item, offers }, raw);
+      if (!box) throw Error('当前未开放或捕获阶段已变化');
+      if (!box.mons.length) throw Error('没有可上阵的自有精灵');
+      return { ...box, offersLoaded: Array.isArray(offers) };
+    } finally { pool.disposePool(); }
   }
 
-  // 读取存档（只读）
-  const readSave = () => { try { const raw = root.localStorage.getItem('gachamon-save-v1'); return root.PCG_SAVE ? root.PCG_SAVE.parse(raw) : JSON.parse(raw); } catch { return null; } };
-  // 从存档提取 WASM 引擎需要的宝可梦列表
-  const buildMons = save => (save?.mons || []).map(m => ({
-    uid: m.uid, id: Number(m.id), level: Number(m.level) || 1, rank: Number(m.rank) || 0,
-    shiny: !!m.shiny, taste: m.taste || null
-  })).filter(m => Number.isFinite(m.id) && m.id > 0);
+  async function simulate(item, box, friend, report) {
+    const roster = friend ? [...box.mons, friend] : box.mons;
+    // 真实 UID 留在当前内容脚本中，引擎按输入索引返回结果。
+    const mons = roster.map(({ id, level, rank, shiny, taste, ban }) => ({ id, level, rank, shiny, taste, ban }));
+    const result = await root.PCG_WASM_ENGINE.call('run', {
+      mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: 6,
+      boss: item.id + ':' + item.foe, mons, runs: 300, bonus: box.bonus, friendBonus: friend?.shinyBonus, autoBan: queue.autoBan
+    }, report);
+    const rate = result.winRate;
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw Error('配队引擎未返回有效胜率');
+    const team = (result.team || []).map(t => {
+      const mon = Number.isInteger(t.boxIndex) && roster[t.boxIndex];
+      if (!mon?.uid || mon.id !== t.id) throw Error('推荐阵容无法匹配仓库');
+      const extra = queue.autoBan && mon !== friend && rate > result.baseRate ? t.extraBan || [] : [];
+      return { mon, name: t.name || root.PC_DATA?.[t.id]?.n || '#' + t.id, borrowed: mon === friend, extra };
+    });
+    if (!team.length || team.length > 6 || new Set(team.map(t => t.mon.uid)).size !== team.length) throw Error('推荐阵容不完整');
+    return { rate, team, bonus: box.bonus, baseRate: result.baseRate ?? rate };
+  }
 
-  // 进入指定神兽区域（普通神兽捕获战）
-  async function enterZone(zoneId) {
-    // 1. 切到神兽区域视图
-    const view = root.document.querySelector('#map-root [data-lz-view="zone"]');
-    if (view && !view.classList.contains('on') && visible(view)) {
-      await click(view);
-      await sleep(300);
+  async function planTeam(item, report) {
+    const threshold = queue.winRate / 100;
+    const ownBox = await inspect(item, false);
+    if (stopRequested) return null;
+    const own = await simulate(item, ownBox, null, report);
+    if (stopRequested || own.rate >= threshold) return own;
+    const reason = '自有队 ' + percent(own.rate) + ' 低于 ' + queue.winRate + '%';
+    if (!queue.borrow) throw Error(reason);
+    report(reason + '，核对好友助战');
+    const box = await inspect(item, true);
+    if (!box.offersLoaded) throw Error(reason + '，好友列表尚未就绪');
+    if (!box.friends.length) throw Error(reason + '，没有可借用的好友精灵');
+    let best = null;
+    for (const [i, friend] of box.friends.entries()) {
+      if (stopRequested || scope(readSave()) !== queue.owner) return null;
+      const prefix = '好友助战 ' + (i + 1) + '/' + box.friends.length + ' · ';
+      const trial = await simulate(item, box, friend, msg => report(prefix + msg));
+      if (!trial.team.some(m => m.borrowed)) continue;
+      best = Math.max(best, trial.rate);
+      if (trial.rate >= threshold) return trial;
     }
-    // 2. 找出发按钮
-    let go = await waitFor(() => {
-      const b = root.document.querySelector('#map-root .mp-go[data-zone="' + zoneId + '"]:not([disabled])');
-      return visible(b) ? b : null;
-    }, 2500);
-    if (!go) {
-      // 点区域行展开详情
-      const row = root.document.querySelector('#map-root .mp-row[data-ch="Z' + zoneId + '"]');
-      if (row && visible(row)) {
-        await click(row);
-        await sleep(400);
-        go = await waitFor(() => {
-          const b = root.document.querySelector('#map-root .mp-go[data-zone="' + zoneId + '"]:not([disabled])');
-          return visible(b) ? b : null;
-        }, 2500);
-      }
+    throw Error(reason + (best === null ? '，未选出助战' : '，助战最高 ' + percent(best)));
+  }
+
+  async function confirmTeam(item, plan) {
+    const loan = plan.team.find(m => m.borrowed);
+    const current = await inspect(item, !!loan);
+    const available = new Map([...current.mons, ...current.friends].map(m => [m.uid, m]));
+    if (JSON.stringify(current.bonus) !== JSON.stringify(plan.bonus) ||
+        plan.team.some(({ mon }) => JSON.stringify(available.get(mon.uid)) !== JSON.stringify(mon))) {
+      throw Error('上阵资格、助战或加成已变化');
     }
-    if (!go) return { ok: false, reason: '找不到出发按钮' };
-    await click(go, { slow: true });
-    await sleep(600);
-    // 确认进入捕获战（存档 adv.zone.id 匹配）
-    const s = readSave();
-    const inZone = s && s.adv && s.adv.zone && Number(s.adv.zone.id) === Number(zoneId);
-    return { ok: inZone, reason: inZone ? '' : '未确认进入捕获战' };
+    return loan;
   }
 
   // 扫荡：遍历可抓神兽，逐个进图 + 等离线抓取完成
   let sweeping = false;
   let sweepList = [];
-  let sweepIndex = 0;
   let stopRequested = false;
   const QUEUE_KEY = 'pcg.legendSweepQueue.v1';
   const storage = root.chrome?.storage?.local;
@@ -104,6 +104,31 @@
     const value = (await storage.get(QUEUE_KEY))[QUEUE_KEY];
     return value?.v === 1 && Array.isArray(value.list) && Number.isInteger(value.index) &&
       value.index >= 0 && value.index <= value.list.length && value.list.every(item => Number.isFinite(item.id) && Number.isFinite(item.foe)) ? value : null;
+  }
+  const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
+  const canAct = () => sameOwner() && !root.document.hidden && !stopRequested;
+  async function restoreMoves() {
+    if (!queue?.bans?.length) return;
+    if (!sameOwner() || blocked()) throw Error('等待原账号回到游戏后恢复临时禁招');
+    await root.PCG_LEGEND_TEAM_API.syncMoves(queue.bans, true, sameOwner);
+    delete queue.bans;
+    await persist();
+  }
+  async function applyMoves(plan, report) {
+    const changes = plan.team.filter(t => t.extra.length).map(t =>
+      ({ uid: t.mon.uid, id: t.mon.id, name: t.name, keys: t.extra }));
+    if (!changes.length) return;
+    report('临时禁招 ' + percent(plan.baseRate) + ' → ' + percent(plan.rate));
+    queue.bans = changes;
+    await persist();
+    try {
+      await root.PCG_LEGEND_TEAM_API.syncMoves(changes, false, canAct);
+    } catch (e) {
+      await restoreMoves();
+      if (plan.baseRate < queue.winRate / 100) throw e;
+      plan.rate = plan.baseRate;
+      report('禁招未生效，按原招式胜率 ' + percent(plan.rate) + ' 出发');
+    }
   }
   async function advance(caught) {
     if (stopRequested || queue.phase === 'stopped') return;
@@ -155,32 +180,48 @@
       await sleep(1000);
     }
   }
-  async function sweep(onProgress, winRate, cutMs, isAvailable, restored = null) {
+  async function sweep(onProgress, winRate, cutMs, options = {}, restored = null) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
-    const run = () => runSweep(onProgress, winRate, cutMs, isAvailable, restored);
+    const run = async () => {
+      const saved = restored || await loadQueue();
+      if (saved?.bans?.length && (!restored || !['entering', 'waiting'].includes(saved.phase))) {
+        queue = saved;
+        await restoreMoves();
+      }
+      return runSweep(onProgress, winRate, cutMs, options, restored);
+    };
     if (!root.navigator?.locks?.request) throw Error('浏览器不支持任务互斥，未开始扫荡');
     return root.navigator.locks.request('pcg.legend.sweep', { ifAvailable: true }, lock =>
       lock ? run() : { ok: false, reason: '其他页面正在扫荡' });
   }
-  async function resume(onProgress, isAvailable) {
+  async function resume(onProgress) {
     const saved = await loadQueue();
-    if (!saved || !['ready', 'preparing', 'entering', 'waiting'].includes(saved.phase) || saved.url !== page()) return null;
+    if (!saved || saved.url !== page()) return null;
+    if (saved.phase === 'stopped' && saved.bans?.length && saved.owner === scope(readSave()) && !blocked()) {
+      await root.navigator.locks.request('pcg.legend.sweep', { ifAvailable: true }, async lock => {
+        if (lock) { queue = saved; await restoreMoves(); }
+      });
+    }
+    if (!['ready', 'preparing', 'entering', 'waiting'].includes(saved.phase)) return null;
     if (!readSave()?.trainer?.id) return null;
     if (saved.owner !== scope(readSave())) { queue = saved; await stop(); return null; }
     const config = (await storage.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
     if (!config?.on) { queue = saved; await stop(); return null; }
     if (blocked() || root.PCG_OFFLINE_AUTO_V2_API?.busy) return null;
     sweepList = saved.list;
-    return sweep(onProgress, saved.winRate, saved.cutMs, isAvailable, saved);
+    saved.borrow = saved.borrow === true && config.borrow !== false;
+    saved.autoBan = saved.autoBan === true && config.autoBan !== false;
+    return sweep(onProgress, saved.winRate, saved.cutMs, saved, saved);
   }
 
-  async function runSweep(onProgress, winRate = 75, cutMs = 8 * 60000, isAvailable, restored = null) {
+  async function runSweep(onProgress, winRate = 75, cutMs = 8 * 60000, options, restored) {
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     if (!sweepList.length) return { ok: false, reason: '请先刷新可抓列表' };
     sweeping = true;
     stopRequested = false;
     queue = restored || { v: 1, token: root.crypto.randomUUID(), owner: scope(readSave()), url: page(),
-      list: sweepList.map(item => ({ ...item })), index: 0, done: 0, skipped: 0, phase: 'ready', winRate, cutMs };
+      list: sweepList.map(item => ({ ...item })), index: 0, done: 0, skipped: 0, phase: 'ready', winRate, cutMs,
+      borrow: options.borrow === true, autoBan: options.autoBan === true };
     try {
       await persist();
       let stopped = false;
@@ -188,99 +229,55 @@
         while (!stopRequested && (root.PCG_OFFLINE_AUTO_V2_API?.busy || blocked())) await sleep(250);
         if (stopRequested) { stopped = true; break; }
         const item = sweepList[i];
-        sweepIndex = i;
         if (scope(readSave()) !== queue.owner) throw Error('账号或地区背包已切换，扫荡已停止');
         const label = (item.chroma ? '异色' : '') + (item.name || root.PC_DATA?.[item.foe]?.n || ('#' + item.foe));
         if (queue.phase === 'waiting' || queue.phase === 'entering') {
           await waitCaptured(onProgress, item, i, label);
           continue;
         }
+        await restoreMoves();
         queue.phase = 'preparing';
         await persist();
-        onProgress?.({ index: i, total: sweepList.length, label, status: '核对当前目标与开放条件' });
-        const available = async () => {
-          const open = typeof isAvailable === 'function' && await isAvailable(item);
-          if (!open) onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：当前未开放或捕获阶段已变化' });
-          return open;
+        const report = status => {
+          if (status.startsWith('跳过：')) queue.lastSkip = label + ' · ' + status;
+          onProgress?.({ index: i, total: sweepList.length, label, status });
         };
-        if (!await available()) { await advance(false); continue; }
-        if (stopRequested) { stopped = true; break; }
-        console.log('[sweep] 神兽', i, '/', sweepList.length, label);
-        // 用 WASM 引擎算 legend_capture 配队胜率（普通+异色都支持）；阈值只用于跳过，阈值0也配队
-        if (root.PCG_WASM_ENGINE) {
-          onProgress?.({ index: i, total: sweepList.length, label, status: 'WASM 配队模拟中' });
-          const save0 = readSave();
+        report('核对当前目标与开放条件');
+        let plan, loan;
+        try {
+          if (!root.PCG_WASM_ENGINE || !root.PCG_LEGEND_TEAM_API) throw Error('配队引擎未就绪');
+          plan = await planTeam(item, report);
+          if (!plan || stopRequested) { stopped = true; break; }
+          loan = await confirmTeam(item, plan);
+          if (!canAct()) { stopped = true; break; }
+          await applyMoves(plan, report);
+        } catch (e) {
+          if (queue.bans?.length) throw e;
           if (stopRequested) { stopped = true; break; }
-          if (!save0 || !(save0.mons || []).length) {
-            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：无存档或队伍' });
-            await advance(false); continue;
-          }
-          let wr = 0;
-          let wasmTeam = null;
-          let mons = [];
-          try {
-            mons = buildMons(save0);
-            const boss = item.id + ':' + item.foe;
-            console.log('[sweep] WASM run 开始 boss=', boss, 'mons=', mons.length);
-            const res = await root.PCG_WASM_ENGINE.call('run', {
-              mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: 6, boss, mons, runs: 100, bonus: {}
-            }, msg => onProgress?.({ index: i, total: sweepList.length, label, status: msg }));
-            wr = Math.round((res.winRate || 0) * 100);
-            wasmTeam = res.team || null;
-            console.log('[sweep] WASM run 返回 winRate=', wr, 'team=', wasmTeam && wasmTeam.length);
-          } catch (e) {
-            console.error('[sweep] WASM run 报错:', e && e.message, e && e.stack && e.stack.substring(0, 300));
-            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：模拟失败 ' + (e && e.message || e) });
-            await advance(false); continue;
-          }
-          if (stopRequested) { stopped = true; break; }
-          if (wr < winRate) {
-            onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：胜率 ' + wr + '% 低于阈值 ' + winRate + '%' });
-            await advance(false); continue;
-          }
-          if (!await available()) { await advance(false); continue; }
-          if (stopRequested) { stopped = true; break; }
-          // 配队 + 进图：把 WASM 推荐队伍映射到存档真实 uid，写进游戏编队窗
-          onProgress?.({ index: i, total: sweepList.length, label, status: '胜率 ' + wr + '%，配队进图中' });
-          console.log('[sweep] 开始配队进图');
-          await entering();
-          if (item.chroma && wasmTeam && wasmTeam.length && root.PCG_LEGEND_TEAM_API) {
-            const teamNames = wasmTeam.map(t => {
-              const src = t.boxIndex != null && Number.isInteger(t.boxIndex) ? mons[t.boxIndex] : null;
-              return { uid: src?.uid, name: t.name || (root.PC_DATA?.[t.id]?.n || ('#' + t.id)), id: t.id };
-            }).filter(t => t.uid);
-            const wantUids = teamNames.map(t => t.uid);
-            if (wantUids.length) {
-              const rr = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, teamNames, wantUids, { chroma: !!item.chroma });
-              if (!rr.ok) {
-                onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason });
-                await advance(false); continue;
-              }
-              // 配队进图成功
-            } else {
-              const rr = await enterZone(item.id);
-              if (!rr.ok) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason }); await advance(false); continue; }
-            }
-          } else {
-            const rr = await enterZone(item.id);
-            if (!rr.ok) { onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + rr.reason }); await advance(false); continue; }
-          }
-          await waitCaptured(onProgress, item, i, label);
+          report('跳过：' + (e.message || e));
+          await advance(false);
           continue;
-        } else {
-          onProgress?.({ index: i, total: sweepList.length, label, status: '进图中' });
         }
+        if (stopRequested) { stopped = true; break; }
+        const status = (loan ? '借用' + loan.name + ' · ' : '自有队 · ') + '胜率 ' + percent(plan.rate);
+        report(status + '，配队进图中');
         await entering();
-        const r = await enterZone(item.id);
-        if (!r.ok) {
-          onProgress?.({ index: i, total: sweepList.length, label, status: '跳过：' + r.reason });
+        const team = plan.team.map(({ mon, name, borrowed }) => {
+          const extra = queue.bans?.find(b => b.uid === mon.uid)?.keys || [];
+          return { ...mon, name, borrowed, ban: [...(mon.ban || []), ...extra] };
+        });
+        const result = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, team, team.map(t => t.uid),
+          { chroma: !!item.chroma, valid: canAct });
+        if (!result.ok) {
+          report('跳过：' + result.reason);
           await advance(false);
           continue;
         }
         await waitCaptured(onProgress, item, i, label);
       }
       if (stopRequested) stopped = true;
-      const result = { ok: true, done: queue.done, skipped: queue.skipped, total: sweepList.length, stopped };
+      await restoreMoves();
+      const result = { ok: true, done: queue.done, skipped: queue.skipped, total: sweepList.length, stopped, lastSkip: queue.lastSkip };
       queue.phase = stopped ? 'stopped' : 'completed';
       await persist();
       return result;
@@ -290,7 +287,6 @@
     } finally {
       sweeping = false;
       stopRequested = false;
-      sweepIndex = 0;
     }
   }
 
@@ -301,6 +297,6 @@
     if (saved && saved.url === page()) { queue = saved; queue.phase = 'stopped'; await persist(); }
   }
 
-  root.PCG_LEGEND_SWEEP_API = { enterZone, sweep, resume, stop, setSweepList, bindJob, captured,
+  root.PCG_LEGEND_SWEEP_API = { sweep, resume, stop, setSweepList, bindJob, captured,
     get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);
