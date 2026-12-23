@@ -313,17 +313,16 @@ test('真实K捕获失败时不默认追踪失败候选，实际加成变化后�
 
 test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫步', async () => {
   const h = boot();
-  assert.notEqual(h.elements.get('pc-fast-padding').checked, true);
+  assert.equal(h.elements.get('pc-padding-mode').value, 'off');
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
   h.tick(); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(h.actions, []);
 });
 
 test('默认速度模式实测比较，收益模式不强制离开当前挂机图，策略改变和定时刷新不修改游戏快照', () => {
   const h = boot(), before = JSON.stringify(h.snapshot());
-  assert.equal(h.elements.get('pc-padding-mode').value, 'speed');
+  assert.equal(h.elements.get('pc-padding-mode').value, 'off');
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'income' } }); h.tick();
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } }); h.tick();
   assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } }); h.tick();
   assert.equal(h.elements.get('pc-padding-chapter-field').hidden, false);
@@ -335,8 +334,9 @@ test('界面中途切换速度策略后按新策略执行，显示真实等待�
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], battle: { kind: 'wild', wk: 99 } } });
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
+  assert.equal(h.elements.get('pc-padding-cutoff').value, 'compare');
+  assert.equal(h.elements.get('pc-padding-fields').hidden, true);
   assert.match(h.elements.get('pc-padding-measure').textContent, /速度优先策略已切换.*等待当前战斗/);
   assert.deepEqual(h.actions, []);
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
@@ -352,8 +352,8 @@ test('手动关闭垫步后自动交接，节点正常推进不误暂停，外�
   const h = boot();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: false } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'off' } });
   await new Promise(resolve => setImmediate(resolve)); h.tick();
   h.setSave({ ...h.snapshot(), wildN: 110, adv: { ...h.snapshot().adv, node: 2 } }); h.tick();
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停|来源.*变化|进度回退/);
@@ -378,15 +378,14 @@ test('窄窗口目标等待期间出现同物种安全路线后自动恢复，�
 
 test('关闭垫步在重新规划之前完成来源交接，后续自动进图且不重新开启垫步', async () => {
   const h = boot();
-  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
-  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   await new Promise(resolve => setImmediate(resolve));
   replaceCandidates(h, [{ id: 10, chId: 2, probability: 0.3 }]);
   h.setSave({ ...h.snapshot(), wildN: 180, adv: { ...h.snapshot().adv, node: 1 } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: false } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'off' } });
   assert.match(h.elements.get('pc-track').innerHTML, /重新规划绿毛虫/);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停/);
   h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
@@ -449,11 +448,10 @@ test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部�
 
 test('实际内容编排的受控垫步换章不丢目标，临近后准确交回精准追踪', async () => {
   const h = boot();
-  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
-  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   await new Promise(resolve => setImmediate(resolve)); h.tick();
   assert.deepEqual(h.actions, [1]); assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.selected(), ['10']);
@@ -503,12 +501,11 @@ test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重�
 
 test('垫步提前交接重查较低概率同物种路线，不需手动重选也能到点进图', async () => {
   const h = boot();
-  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
-  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
-  h.elements.get('pc-fast-padding').onchange({ target: { checked: true } });
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
+  h.elements.get('pc-padding-chapter').onchange({ target: { value: '1' } });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.actions, [1]);
   replaceCandidates(h, [{ id: 1, chId: 2, probability: 0.3 }, { id: 10, chId: 1 }]);

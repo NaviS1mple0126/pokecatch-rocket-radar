@@ -498,7 +498,7 @@ async function main() {
       await delay(550);
       assert.equal(await game('document.querySelector("#pc-update-check").textContent'), '已检查 ✓');
       assert.match(await game('document.querySelector("#pc-update-status").textContent'), /^检查完成/);
-      assert.match(await game('document.querySelector(".pc-free-notice").textContent'), /完全免费.*清明/);
+      assert.match(await game('document.querySelector(".pc-free-notice").textContent'), /完全免费.*清明上河笑/);
       assert.equal(await game('!document.querySelector("#pc-release img") && document.querySelector("#pc-release-text").textContent.includes("<img")'), true);
       assert.equal(await game('document.querySelector("#pc-release-go").disabled'), false);
       for (const [width, height] of [[1280, 820], [360, 540], [768, 350]]) {

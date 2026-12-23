@@ -78,7 +78,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const list=document.getElementById('pc-list'), rows=[...list.querySelectorAll('.pc-row')];
       const r=list.getBoundingClientRect(), b=body.getBoundingClientRect();
       const first=rows[0]?.getBoundingClientRect();
-      const padding=document.getElementById('pc-fast-padding'),pr=padding.closest('label').getBoundingClientRect();
+      const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
         paddingVisible:pr.height>=32&&!padding.closest('#pc-road-settings'),
         commonVisible:['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-filter-clear','pc-status-details'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
@@ -115,10 +115,17 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   await delay(180); // 等待可视区域resize的rAF完成，不能读到上一矮屏的中间布局。
-  assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'speed');
-  assert.equal(await game('document.getElementById("pc-fast-padding").checked'), false);
+  assert.equal(await game('document.getElementById("pc-padding-mode").value'), 'off');
+  assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), true);
   const listHeight = await game('document.getElementById("pc-list").clientHeight');
-  await game('document.getElementById("pc-road-settings").open=true;document.querySelector("#pc-padding-options summary").click();true');
+  assert.equal(await game('document.querySelector(".pc-brand-caption").textContent'), '作者 清明上河笑');
+  await game('document.getElementById("pc-auto-track").click();true');
+  await game(`document.getElementById('pc-track-berry').click();
+    document.getElementById('pc-target-capture').click();document.getElementById('pc-target-shiny').click();true`);
+  assert.equal(await game('document.getElementById("pc-extra-fruit").hidden'), false);
+  await game('document.getElementById("pc-preview-berry").click();true');
+  assert.equal(await game('document.getElementById("pc-extra-fruit").hidden && !document.getElementById("pc-target-capture").checked && !document.getElementById("pc-target-shiny").checked'), true);
+  await game('document.getElementById("pc-berry-off").click();true');
   await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='custom';
     mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   assert.equal(await game('document.getElementById("pc-padding-chapter-field").hidden'), false);
@@ -126,30 +133,27 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     const option=[...select.options].find(o=>Number(o.value)>=0&&!o.disabled);select.value=option.value;
     select.dispatchEvent(new Event('change',{bubbles:true}));return option.value})()`);
   await delay(1200);
-  assert.equal(await game('document.getElementById("pc-padding-options").open'), true);
+  assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), false);
   assert.equal(await game('document.getElementById("pc-padding-chapter").value'), selectedChapter);
-  assert.equal(await game('document.getElementById("pc-list").clientHeight'), listHeight);
-  await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='speed';
-    mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-  assert.equal(await game('document.getElementById("pc-padding-cutoff").value'), 'opening');
-  assert.deepEqual(await game('[...document.getElementById("pc-padding-cutoff").options].map(o=>o.value)'), ['opening', 'compare']);
-  await game(`(() => {const cutoff=document.getElementById('pc-padding-cutoff');cutoff.value='compare';
-    cutoff.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-  await delay(1200);
-  assert.equal(await game('document.getElementById("pc-padding-cutoff").value'), 'compare');
-  assert.match(await game('document.getElementById("pc-padding-tip").textContent'), /不强制停留进度地图/);
+  assert.ok(await game('document.getElementById("pc-list").clientHeight') >= listHeight - 65);
   for (const width of [320, 560]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
-    await game('document.getElementById("pc-padding-options").scrollIntoView({block:"center"});true');
+    await game('document.getElementById("pc-padding-fields").scrollIntoView({block:"center"});true');
     const fields = await game(`(() => {const fields=document.querySelector('.pc-padding-fields'),r=fields.getBoundingClientRect();
       return {width:r.width,left:r.left,right:r.right,viewport:innerWidth,scroll:fields.scrollWidth,client:fields.clientWidth}})()`);
     assert.ok(fields.width > 200 && fields.left >= 0 && fields.right <= fields.viewport && fields.scroll <= fields.client + 1,
       '策略弹层不应横向溢出：' + JSON.stringify(fields));
   }
-  await game('document.querySelector("#pc-padding-options summary").click();document.getElementById("pc-body").scrollTop=0;true');
+  const modeChange = mode => game(`(()=>{const el=document.getElementById('pc-padding-mode');el.value='${mode}';el.dispatchEvent(new Event('change'));return true})()`);
+  await modeChange('speed');
+  assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), true);
+  assert.match(await game('document.getElementById("pc-padding-tip").textContent'), /实测比较/);
+  await modeChange('off');
+  await game('document.getElementById("pc-auto-track").click();document.getElementById("pc-body").scrollTop=0;true');
+  assert.equal(await game('document.getElementById("pc-padding-options").hidden'), true);
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
-  console.log('默认速度策略、关闭垫步授权、地图选择、刷新保留与策略弹层不挤压候选验证通过。');
+  console.log('垫步默认关闭、速度实测、指定地图与刷新保留通过。');
   const selected = await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id');
   const searchName = await game('document.querySelector("#pc-list .pc-row:not(.active) .pc-row-name").textContent');
   const searchIds = await game('(()=>{const rows=[...document.querySelectorAll("#pc-list .pc-row:not(.active)")];const name=rows[0].querySelector(".pc-row-name").textContent;return rows.filter(e=>e.querySelector(".pc-row-name").textContent.includes(name)).map(e=>e.dataset.id)})()');
@@ -173,6 +177,14 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     return {scroll:p.scrollTop>0,bounded:p.clientHeight<=68,list:list.clientHeight}})()`);
   assert.ok(paused.scroll && paused.bounded && paused.list > 230, '长暂停说明需可滚动且保留列表空间');
   console.log('候选扩容、字号、开关点击区域、重绘保留滚动与长暂停说明验证通过。');
+  await game('document.getElementById("pc-road-settings").open=true;true');
+  const delayHeight = () => game('document.querySelector(".pc-reselect-delay").offsetHeight');
+  assert.equal(await delayHeight(), 0);
+  await game('document.getElementById("pc-auto-reselect").click();true');
+  assert.ok(await delayHeight() > 0);
+  await game('document.getElementById("pc-auto-reselect").click();true');
+  const settingsShot = await call('Page.captureScreenshot', { format:'png' }, session);
+  fs.writeFileSync(path.join(temp, 'mode-settings.png'), Buffer.from(settingsShot.data,'base64'));
   await game('document.getElementById("pc-road-journal").open=true;true');
   await delay(1200);
   const journal = await game('({count:document.querySelectorAll("#pc-road-journal li").length,export:!!document.querySelector("[data-journal=export]"),capture:document.getElementById("pc-target-capture").checked,shiny:document.getElementById("pc-target-shiny").checked})');
@@ -285,7 +297,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     window.__fruitRaw=JSON.stringify(s);localStorage.setItem('gachamon-save-v1',window.__fruitRaw);
     document.getElementById('pc-preview-berry').click();})();true`);
   await delay(1800);
-  assert.equal(await game('document.getElementById("pc-track-berry").checked'), false);
+  assert.equal(await game('document.getElementById("pc-track-berry").getAttribute("aria-pressed")'), 'false');
   await game(`(()=>{const rarity=document.getElementById('pc-road-rarity');rarity.value='rare';
     rarity.dispatchEvent(new Event('change',{bubbles:true}));
     document.querySelector('#pc-list .pc-row:not(.active)')?.click();})();true`);
@@ -301,7 +313,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     const shot = await call('Page.captureScreenshot', { format:'png' }, session);
     fs.writeFileSync(path.join(temp, 'preview-' + width + '.png'), Buffer.from(shot.data, 'base64'));
   }
-  await game('localStorage.setItem("gachamon-save-v1",window.__beforeFruit);document.getElementById("pc-preview-berry").click();document.getElementById("pc-road-filter-clear").click();delete window.__beforeFruit;delete window.__fruitRaw;true');
+  await game('localStorage.setItem("gachamon-save-v1",window.__beforeFruit);document.getElementById("pc-berry-off").click();document.getElementById("pc-road-filter-clear").click();delete window.__beforeFruit;delete window.__fruitRaw;true');
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   console.log('树果预演独立授权、展开保留、窄屏及库存不变通过。');
   await require('./offline-auto-raid-smoke.cjs')(controls);

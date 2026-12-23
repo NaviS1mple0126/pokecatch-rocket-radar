@@ -261,7 +261,7 @@ test('安装信息使用火箭队品牌与规范版本，四种R图标资源尺�
   const fs = require('node:fs'), path = require('node:path'), { root } = require('./helpers.cjs');
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   assert.doesNotThrow(() => require('../update-policy.js').parts(manifest.version));
-  assert.equal(manifest.name, '火箭队'); assert.equal(manifest.author, '清明');
+  assert.equal(manifest.name, '火箭队'); assert.equal(manifest.author, '清明上河笑');
   for (const [size, file] of Object.entries(manifest.icons)) {
     const bytes = fs.readFileSync(path.join(root, file));
     assert.equal(bytes.subarray(1, 4).toString(), 'PNG');

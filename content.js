@@ -40,7 +40,12 @@
   const arrivalRisk = window.PCG_ARRIVAL_RISK.create();
   const journalUI = window.PCG_ROAD_JOURNAL.bind(host, journal);
   const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),
-    changed: () => { padding?.resetSettings(); runner?.cancel(); updateUI(); } });
+    changed: enabled => {
+      fastPadding = enabled;
+      // 关闭时先交接来源，再重算候选。
+      if (enabled) padding?.resetSettings(); else padding?.pulse();
+      runner?.cancel(); updateUI();
+    } });
   let tradeVisible = false, tradeTier = 'all';
   const tradeOutcomeMonitor = window.PCG_TRADES.createOutcomeMonitor();
   const tradePage = window.PCG_TRADE_PAGE?.create();
@@ -59,7 +64,6 @@
       finally { isActing = false; }
     }
   });
-
   let targetBerryBusy = false, targetBerryFeedback = '';
   let targetCapture = false, targetShiny = false, berryOpportunity = null, opportunityScanKey = '';
   const preview = window.PCG_TARGET_BERRIES.createPreview();
@@ -127,7 +131,6 @@
       updateUI();
     }
   }
-
   let pendingSettings = null;
   function updateBerries(save, selecting) {
     const loading = berryAuto.sync(save);
@@ -570,7 +573,6 @@
   }
   $('pc-offline-resume').onclick = () => { resumeOnline(); updateUI(); };
   $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
-
   function chooseTarget(s, targetK, contextKey, tier, save, base, manual = false) {
     // 已确认进图的本轮只能等待结算，手选不能撤销落点事实。
     if (manual && track?.restarted && track.scope === window.PCG_BERRIES.scope(save) &&
@@ -601,18 +603,17 @@
     journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
   $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; reselect.reset(); updateUI(); };
   $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); reselect.reset(); updateUI(); };
-  $('pc-fast-padding').onchange = e => { fastPadding = e.target.checked;
-    // 关闭垫步先交接来源，再重算界面；不能等到updateUI尾部才通知精准追踪。
-    if (fastPadding) padding?.resetSettings(); else padding?.pulse();
-    runner?.cancel(); updateUI(); };
   $('pc-filter-dex').onchange = (e) => {
     filterDex = e.target.checked;
     updateUI();
   };
   $('pc-target-capture').onchange = e => { targetCapture = e.target.checked; targetBerryFeedback = ''; updateUI(); };
   $('pc-target-shiny').onchange = e => { targetShiny = e.target.checked; targetBerryFeedback = ''; updateUI(); };
-  $('pc-preview-berry').onchange = e => { previewOnly = e.target.checked; updateUI(); };
-  $('pc-track-berry').onchange = e => { trackBerry = e.target.checked; berryOpportunity = null; opportunityScanKey = ''; targetBerryFeedback = ''; updateUI(); };
+  UI.bindBerryMode($, (auto, previewing) => {
+    trackBerry = auto; previewOnly = previewing;
+    if (!auto) targetCapture = targetShiny = false;
+    berryOpportunity = null; opportunityScanKey = ''; targetBerryFeedback = ''; updateUI();
+  });
   $('pc-show-all').onchange = e => { showAll = e.target.checked; updateUI(); };
   $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
@@ -656,7 +657,6 @@
     }
     return { next: first, routing: routingFor(first) };
   }
-
   function chapterName(chId) {
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;

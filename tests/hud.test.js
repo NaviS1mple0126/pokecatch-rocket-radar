@@ -49,7 +49,7 @@ test('当前图最近闪点单独展示，缺少当前图结果时不拿候选�
 });
 
 test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立状态入口', () => {
-  for (const id of ['pc-auto-track', 'pc-filter-dex', 'pc-fast-padding', 'pc-pace', 'pc-padding-status']) {
+  for (const id of ['pc-auto-track', 'pc-filter-dex', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
   assert.match(ui.markup, /title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"/);
@@ -110,7 +110,8 @@ test('面板保留两项默认开关，移除手动概率估算并使用侧边�
   assert.match(ui.markup, /id="pc-launcher"/);
   assert.match(ui.markup, /火箭队/);
   assert.match(ui.markup, /本插件完全免费 · 请勿花钱购买/);
-  assert.match(ui.markup, /作者 清明/);
+  assert.match(ui.markup, /作者 清明上河笑<\/span>/);
+  assert.doesNotMatch(ui.markup, /锁定闪光/);
   assert.match(ui.markup, /id="pc-panel-lock"[^>]*aria-pressed="true"/);
   assert.match(ui.markup, /pc-badge-gold-launcher/);
   assert.match(ui.markup, /pc-badge-red-header/);
@@ -146,12 +147,27 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
   assert.match(ui.markup, /id="pc-road-settings"/);
 });
 
-test('自动垫步开关位于主界面，与自动追踪并排且默认关闭，策略留在设置', () => {
+test('主界面直接选择垫步与树果模式，设置不再保留重复入口', () => {
   const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-road-settings"'));
-  assert.match(toolbar, /id="pc-auto-track"/);
-  assert.match(toolbar, /id="pc-fast-padding">/);
-  assert.equal((ui.markup.match(/id="pc-fast-padding"/g) || []).length, 1);
-  assert.ok(ui.markup.indexOf('id="pc-padding-options"') > ui.markup.indexOf('id="pc-road-settings"'));
+  assert.match(toolbar, /pc-auto-track/);
+  assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="income".*value="custom"/);
+  assert.doesNotMatch(ui.markup, /pc-fast-padding|吃果范围|pc-padding-mode-label/);
+  assert.match(ui.markup, /pc-berry-off" aria-pressed="true"/);
+});
+
+test('树果模式互斥，退出自动吃果即清除额外授权', () => {
+  const nodes = {}, get = id => nodes[id] ||= { setAttribute(k, v) { this[k] = v; } };
+  const changes = [];
+  ui.bindBerryMode(get, (...args) => changes.push(args));
+  get('pc-track-berry').onclick();
+  assert.equal(get('pc-extra-fruit').hidden, false);
+  get('pc-target-shiny').checked = get('pc-target-capture').checked = true;
+  get('pc-preview-berry').onclick();
+  assert.equal(get('pc-extra-fruit').hidden, true);
+  assert.equal(get('pc-target-shiny').checked || get('pc-target-capture').checked, false);
+  assert.equal(get('pc-track-berry')['aria-pressed'], 'false');
+  get('pc-berry-off').onclick();
+  assert.deepEqual(changes, [[true, false], [false, true], [false, false]]);
 });
 
 test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {

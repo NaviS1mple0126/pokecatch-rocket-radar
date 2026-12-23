@@ -71,7 +71,7 @@
           <circle class="pc-beacon" cx="77" cy="12" r="2" fill="#ff6356"/>
         </svg>
         <span class="pc-brand-icon">${emblem('header')}</span>
-        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明 · 锁定闪光</span></div>
+        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明上河笑</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
         <button type="button" class="pc-panel-lock" id="pc-panel-lock" aria-pressed="true" aria-label="锁定面板" title="已锁定：点击外部保持展开，点击解锁">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pc-lock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/><path class="pc-unlock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 8.7-1.6"/><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M12 14.5v2.5"/></svg>
@@ -95,7 +95,7 @@
             <strong id="pc-release-title">插件更新</strong>
             <button type="button" id="pc-release-close" aria-label="关闭更新窗口">×</button>
           </div>
-          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明 制作并免费发布。</span></div>
+          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明上河笑 制作并免费发布。</span></div>
           <div class="pc-update-scroll">
             <div id="pc-update-info">
               <div class="pc-update-versions">
@@ -155,37 +155,53 @@
           <div class="pc-road-toolbar">
             <div class="pc-road-switches">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
-            <label class="pc-label" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"><input type="checkbox" id="pc-fast-padding"><span class="pc-control-name">自动垫步</span></label>
+              <label class="pc-pad-mode" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪">垫步
+                <select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="income">收益优先</option><option value="custom">指定地图</option></select>
+              </label>
             </div>
-<details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary><div class="pc-settings-body">
-            <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先正常测图，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p></div></details>
-          <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重新选目标</span></label>
-          <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
-          <p class="pc-reselect-help">默认关闭。确认来源切换或节点重置后重新探测，选当前筛选、排序下第一个有安全路线的可捕获目标。正常战斗、远期等待、后台和离线不触发；换号、真实计数回退、进图结果不明仍停止。</p>
-          <label class="pc-label"><input type="checkbox" id="pc-preview-berry"><span class="pc-control-name">智能树果预演（只看方案）</span></label>
-          <p class="pc-reselect-help">按当前闪点和背包试算新增候选。目标吃果开启后也会显示预演，并可自动使用收益更高的方案。</p>
-          <div class="pc-controls" aria-label="追踪选项">
-            <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
-            <label class="pc-label" title="临近进图时按固定K比较遭遇果，只有改善方案才逐颗使用；不覆盖已有同类效果"><input type="checkbox" id="pc-track-berry"><span class="pc-control-name">目标吃果</span></label>
-          <details class="pc-padding-options" id="pc-padding-options">
-            <summary>策略<span id="pc-padding-mode-label">速度优先 · 实测比较</span></summary>
-            <div class="pc-padding-fields">
-              <label>策略<select id="pc-padding-mode"><option value="speed">速度优先 · 实测比较</option><option value="income">收益优先 · 保持当前图</option><option value="custom">指定地图循环</option></select></label>
-              <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
-              <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
-              <p id="pc-padding-tip">收益优先保持当前图正常挂机；临近闪点自动切换。开启上方“自动垫步”后执行。</p>
-              <p id="pc-padding-measure">等待读取自动垫步执行状态</p>
-              <p id="pc-padding-compare">速度优先默认刷开头连续草段，可比较完整草段；至少两轮、六次有效遭遇及15秒后比较。</p>
-            </div>
-          </details>
+            <details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary>
+              <div class="pc-settings-body">
+                <strong>追踪</strong>
+                <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重新选目标</span></label>
+                <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
+                <strong>候选显示</strong>
+                <label class="pc-label" title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"><input type="checkbox" id="pc-filter-dex"${defaults.filterDex ? ' checked' : ''}><span class="pc-control-name">只看可补图鉴</span></label>
+                <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
+                <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
+                <strong>其他</strong>
+                <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先实测比较开头与完整草段，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p><p>智能树果的“仅预演”只显示新增候选。“自动吃果”需开启自动追踪，会在方案有收益时使用遭遇果。捕获果和星桃果需额外授权，退出自动吃果时清除授权。果子管理中的独立续吃设置不受影响。</p></div></details>
+                <details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
+                <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
+              </div>
+            </details>
           </div>
-            <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
-            <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
-            <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
-            <p id="pc-padding-status" role="status">未开启快速垫步</p>
-            <div class="pc-footer"><div class="pc-road-tools"><details class="pc-target-options"><summary>吃果范围</summary><p>自动比较新增目标与现有安全候选，按排序优先稀有度或补图鉴收益。优先尊重果子管理同类选择，不覆盖生效效果。以下两类需另行勾选。</p><label><input type="checkbox" id="pc-target-capture">允许使用捕获果（蔓莓果／金色蔓莓果）</label><label><input type="checkbox" id="pc-target-shiny">允许使用星桃果</label></details><details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details></div></div>
-</div></details></div>
-          <div class="pc-road-progress" role="status"><span id="pc-pace">正在采样实际遭遇速度</span></div>
+          <div class="pc-padding-fields" id="pc-padding-fields" hidden>
+            <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
+            <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
+          </div>
+          <div class="pc-fruit-mode" role="group" aria-label="智能树果">
+            <strong>智能树果</strong>
+            <div class="pc-mode-buttons">
+              <button type="button" id="pc-berry-off" aria-pressed="true">关闭</button>
+              <button type="button" id="pc-preview-berry" aria-pressed="false" title="只试算新增候选，不消耗树果">仅预演</button>
+              <button type="button" id="pc-track-berry" aria-pressed="false" title="预演并自动使用有收益的遭遇果">自动吃果</button>
+            </div>
+          </div>
+          <div id="pc-extra-fruit" hidden>
+            <span>额外授权</span>
+            <label class="pc-label" title="允许使用蔓莓果和金色蔓莓果"><input type="checkbox" id="pc-target-capture">捕获果</label>
+            <label class="pc-label"><input type="checkbox" id="pc-target-shiny">星桃果</label>
+          </div>
+          <div class="pc-road-progress"><span id="pc-pace">正在采样实际遭遇速度</span>
+            <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
+              <div class="pc-run-info">
+                <p id="pc-padding-status" role="status"></p>
+                <p id="pc-padding-tip"></p>
+                <p id="pc-padding-measure"></p>
+                <p id="pc-padding-compare"></p>
+              </div>
+            </details>
+          </div>
           <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
           <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
           <div class="pc-road-overview">
@@ -265,6 +281,16 @@
     return `      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span title="下方候选列表对应的目标，可能跳过途中其他闪光">候选目标 k <b>${number(targetK)}</b>（+${number(gap)} 场）</span></div>
       <div class="pc-tier" aria-label="当前实际加成">${bonus}</div>`;
   }
+  function bindBerryMode(get, changed) {
+    const modes = ['pc-berry-off', 'pc-preview-berry', 'pc-track-berry'];
+    for (const id of modes) get(id).onclick = () => {
+      const auto = id === 'pc-track-berry';
+      for (const option of modes) get(option).setAttribute('aria-pressed', String(option === id));
+      get('pc-extra-fruit').hidden = !auto;
+      if (!auto) get('pc-target-capture').checked = get('pc-target-shiny').checked = false;
+      changed(auto, id === 'pc-preview-berry');
+    };
+  }
   function renderPreview(box, proposals, enabled, choose) {
     const details = box.querySelector?.('details');
     const html = proposals ? berryPreview(proposals, enabled) : '';
@@ -290,7 +316,7 @@
         <small>需${escape(berries)}</small><small>预计投球通过 · 可补图鉴 ${track.shinyGain} 项${chance}</small></button>`;
     }).join('');
     return `<details><summary>树果预演 · 可新增 ${proposals.length} 种</summary>
-      <p>${enabled ? '点击将使用所列树果，生效后复核目标。' : '仅试算，需正常追踪并授权目标吃果。'}</p>${rows}</details>`;
+      <p>${enabled ? '点击将使用所列树果，生效后复核目标。' : '仅试算。开启自动追踪并选择自动吃果后可用。'}</p>${rows}</details>`;
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
@@ -321,5 +347,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span>距目标 <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { statusDetails, defaults, emblem, markup, status, candidate, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

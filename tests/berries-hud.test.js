@@ -47,12 +47,12 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve));
     timers[0]();
-    const checkbox = nodes.get('pc-track-berry');
-    checkbox.onchange({ target: { checked: true } });
+    const auto = nodes.get('pc-track-berry');
+    auto.onclick();
     assert.deepEqual(attempts, ['enigma-berry'], nodes.get('pc-target-berry-status').textContent + '；' + nodes.get('pc-status').innerText);
     timers[0](); timers[1]();
     assert.equal(clicks, 0, '吃果确认期间不进图');
-    if (cancel) checkbox.onchange({ target: { checked: false } });
+    if (cancel) nodes.get('pc-berry-off').onclick();
     finish();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(!!current.buffs.dex, !cancel);
@@ -105,14 +105,14 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_MAP_ACTIONS.prepare = async () => null;
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
-    nodes.get('pc-preview-berry').onchange({ target: { checked: true } });
+    nodes.get('pc-preview-berry').onclick();
     assert.match(nodes.get('pc-preview').innerHTML, /百变怪/);
     assert.match(nodes.get('pc-preview').innerHTML, /仅预演/);
     assert.match(nodes.get('pc-preview').innerHTML, /蕉香果/);
     timers[0](); assert.deepEqual(attempts, []);
     if (mode === 'preview') continue;
     if (mode === 'managed') nodes.get('pc-berry-list').onchange({ target: { dataset: { berry: 'bluk-berry' }, checked: true } });
-    nodes.get('pc-track-berry').onchange({ target: { checked: true } });
+    nodes.get('pc-track-berry').onclick();
     assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'));
     if (mode === 'manual') nodes.get('pc-preview').rows[0].onclick();
     timers[0]();
@@ -121,7 +121,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
       if (finish) finish();
     } else {
       assert.deepEqual(attempts, ['nanab-berry']);
-      if (mode === 'stop') nodes.get('pc-track-berry').onchange({ target: { checked: false } });
+      if (mode === 'stop') nodes.get('pc-preview-berry').onclick();
       finish(); await new Promise(resolve => setImmediate(resolve)); timers[0]();
       assert.equal(nodes.get('pc-list').rows.some(row => row.dataset.id === '132' && row.active), mode === 'normal' || mode === 'manual');
     }

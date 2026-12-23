@@ -4,23 +4,21 @@
   function bind({ get, changed, name, document = root.document }) {
     const $ = id => document.getElementById(id);
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
-    const modes = { income: '收益优先 · 保持当前图', speed: '速度优先 · 实测比较', custom: '指定地图循环' };
+    let enabled = false;
     function render(save) {
-      $('pc-padding-mode').value = config.mode;
-      $('pc-padding-cutoff').value = config.cutoff;
-      $('pc-padding-mode-label').textContent = modes[config.mode];
-      $('pc-padding-options').title = modes[config.mode];
-      $('pc-padding-chapter-field').hidden = config.mode !== 'custom';
-      $('pc-padding-cutoff-field').hidden = config.mode === 'income';
-      const cutoffs = config.mode === 'speed'
-        ? '<option value="opening">开头连续草段结算后</option><option value="compare">比较开头草段与完整草段</option>'
-        : '<option value="grass">完整草段结算后</option><option value="items">草段与道具房结束后</option>';
-      if ($('pc-padding-cutoff').innerHTML !== cutoffs) $('pc-padding-cutoff').innerHTML = cutoffs;
+      const custom = enabled && config.mode === 'custom';
+      $('pc-padding-mode').value = enabled ? config.mode : 'off';
+      $('pc-padding-fields').hidden = !custom;
+      $('pc-padding-chapter-field').hidden = !custom;
+      $('pc-padding-cutoff-field').hidden = !custom;
+      $('pc-padding-options').hidden = !enabled;
+      if (!enabled) { $('pc-padding-options').open = false; return; }
       $('pc-padding-cutoff').value = config.cutoff;
       $('pc-padding-tip').textContent = config.mode === 'income'
-        ? '保持启用时的收益图自然挂机，临近目标交回精确追踪。'
-        : config.mode === 'speed' ? '优先刷开头连续野怪，结算后原生重开，避开中段训练家；可实测比较完整草段。不强制停留进度地图。'
-          : '仅循环所选的已解锁普通地图，战斗、捕获与奖励结算后才重开。';
+        ? '保持当前地图自然挂机，临近目标交回精准追踪。'
+        : config.mode === 'speed' ? '实测比较开头与完整草段，优先效率更高的循环。'
+          : '循环指定地图，等待战斗、捕获与奖励结算后再重开。';
+      $('pc-padding-compare').hidden = config.mode !== 'speed';
       if (!save) return;
       const engine = root.PCG_ENCOUNTERS.create(save), strategy = root.PCG_PADDING_STRATEGY;
       const chapters = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => ch).filter(ch => strategy.available(save, engine, ch));
@@ -44,10 +42,14 @@
     }
     for (const [id, field] of [['pc-padding-mode', 'mode'], ['pc-padding-chapter', 'chapter'], ['pc-padding-cutoff', 'cutoff']]) {
       $(id).onchange = event => {
+        if (field === 'mode') {
+          enabled = event.target.value !== 'off';
+          if (!enabled) { changed(false); return; }
+        }
         config = root.PCG_PADDING_STRATEGY.normalize({ ...config,
-          ...(field === 'mode' ? { cutoff: undefined } : {}),
+          ...(field === 'mode' ? { cutoff: event.target.value === 'speed' ? 'compare' : 'grass' } : {}),
           [field]: field === 'chapter' ? Number(event.target.value) : event.target.value });
-        mapKey = null; changed();
+        mapKey = null; changed(enabled);
       };
     }
     return { render, settings: () => ({ ...config }) };
