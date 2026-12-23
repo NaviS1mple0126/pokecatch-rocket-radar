@@ -41,7 +41,7 @@ module.exports = async function verify(inspect, game) {
 module.exports.verifyOpening = async function verifyOpening(inspect, game) {
   const assert = require('node:assert/strict');
   await game(`globalThis.__openingBefore=__navigationTest.save;
-    __navigationTest.save={...__openingBefore,wildN:100,adv:{...__openingBefore.adv,chapter:1,node:0,runs:0,battle:null,
+    __navigationTest.save={...__openingBefore,wildN:100,adv:{...__openingBefore.adv,unlocked:1,chapter:1,node:0,runs:0,battle:null,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'wild'},{type:'gym'}]}};true`);
   const start = await game('__navigationTest.calls.length');
   try {
@@ -142,12 +142,12 @@ module.exports.verifySwitch = async function verifySwitch(inspect, game) {
     await game('__navigationTest.save.adv.battle=null;true');
     await inspect('__switchPad.pad.pulse();true');
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['restart', 1]);
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['go', 2]);
     assert.equal(await game('__navigationTest.calls.length'), start + 1);
     assert.match(await inspect('__switchPad.pad.describe()'), /速度优先已生效/);
-    await inspect('__switchPad.change({mode:"custom",chapter:2});true');
+    await inspect('__switchPad.change({mode:"custom",chapter:1});true');
     await new Promise(resolve => setTimeout(resolve, 50));
-    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['go', 2]);
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'), ['go', 1]);
     assert.equal(await game('__navigationTest.calls.length'), start + 2);
     assert.equal(await game('__navigationTest.save.wildN'), 100);
     assert.equal(await inspect('__switchPad.target.failure||null'), null);

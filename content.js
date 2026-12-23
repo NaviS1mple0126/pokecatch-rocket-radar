@@ -46,11 +46,8 @@
       if (enabled) padding?.resetSettings(); else padding?.pulse();
       runner?.cancel(); updateUI();
     } });
-  let tradeVisible = false, tradeTier = 'all';
-  const tradeOutcomeMonitor = window.PCG_TRADES.createOutcomeMonitor();
-  const tradePage = window.PCG_TRADE_PAGE?.create();
   let activeTab = 'road';
-  const tabScroll = { road: 0, berry: 0, trade: 0, offline: 0 };
+  const tabScroll = { road: 0, berry: 0, offline: 0 };
   const canUseBerry = () => !isActing && !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
     canRun: canUseBerry,
@@ -76,7 +73,15 @@
   const targetBerryPlanner = window.PCG_TARGET_BERRIES.create();
   const readTargetBerry = () => window.PCG_NATIVE_NAVIGATION
     ? window.PCG_NATIVE_NAVIGATION.read() : window.PCG_SAVE.read(true);
+  const browsingFruit = () => activeTab === 'road' && !$('pc-panel').hidden && !!$('pc-preview').querySelector?.('details[open]');
+  let feedbackUntil = 0;
+  function fruitNotice(message) {
+    feedbackUntil = Date.now() + 8000;
+    $('pc-target-berry-status').textContent = targetBerryFeedback = message;
+  }
   function targetBerryPlan(save = readTargetBerry(), now = Date.now()) {
+    if (trackBerry && browsingFruit() && !berryOpportunity?.manual && !targetBerryBusy)
+      return { ready: false, reason: '正在选择树果方案，收起后恢复自动选果' };
     if (berryOpportunity && berryOpportunity.filter !== previewFilter()) { berryOpportunity = null; opportunityScanKey = ''; }
     if (trackBerry && autoTrack && !offlineHold && !track?.restarted && !track?.failure && berryOpportunity &&
       (!track?.manual || berryOpportunity.manual)) {
@@ -99,15 +104,16 @@
     const valid = () => track === expected && berryOpportunity === expectedOpportunity && candidateSort === expectedMode &&
       targetCapture === expectedCapture && targetShiny === expectedShiny &&
       targetBerryPlan().ready && targetBerryPlan().key === key;
-    if (!valid()) return;
+    if (!valid()) { berryOpportunity = null; fruitNotice('方案已变化，请重新选择'); return; }
     runner?.cancel(); padding?.cancel();
     isActing = true; targetBerryBusy = true;
+    $('pc-preview').inert = true;
     targetBerryFeedback = '正在使用' + window.PCG_BERRIES.catalog[key].name + '，等待实际生效';
     $('pc-target-berry-status').textContent = targetBerryFeedback;
     let result;
     try {
       result = await window.PCG_BERRY_ACTIONS.eat(key, valid);
-      targetBerryFeedback = result.ok ? window.PCG_BERRIES.catalog[key].name + '已确认生效，正在重新核对路线'
+      targetBerryFeedback = result.ok ? window.PCG_BERRIES.catalog[key].name + '已生效'
         : result.reason || '目标吃果尚未完成';
       if (result.clicked || result.ok) { routingCache = null; runner?.cancel(); }
       if (result.ok && expectedOpportunity && berryOpportunity === expectedOpportunity && trackBerry && autoTrack && !offlineHold &&
@@ -115,10 +121,13 @@
         const fresh = readTargetBerry(), confirmed = window.PCG_TARGET_BERRIES.opportunityPlan(expectedOpportunity, fresh, opportunityOptions());
         if (confirmed.confirmed) {
           const actual = window.PCG_TARGET_BERRIES.confirmedRow(expectedOpportunity, fresh), p = expectedOpportunity.track;
-          if (actual) chooseTarget(actual.row, p.K, actual.contextKey, p.tier, fresh, actual.base, !!expectedOpportunity.manual);
+          if (actual) {
+            chooseTarget(actual.row, p.K, actual.contextKey, p.tier, fresh, actual.base, !!expectedOpportunity.manual);
+            targetBerryFeedback += '，已切换追踪' + p.name;
+          }
           else targetBerryFeedback = '果效已生效，目标未通过实际路线或投球复核，未切换';
           berryOpportunity = null; opportunityScanKey = '';
-        }
+        } else if (!confirmed.ready) { targetBerryFeedback += '，未切换：' + confirmed.reason; berryOpportunity = null; opportunityScanKey = ''; }
       }
     } catch {
       result = { clicked: true };
@@ -127,6 +136,9 @@
       trackBerryLastAt[key] = Date.now() + (result?.clicked || result?.ok ? 30000 : 1000);
       berryAuto.defer(key, trackBerryLastAt[key]);
       if (track === expected || expectedOpportunity) journal.record('berry', targetBerryFeedback, expectedOpportunity?.track || expected, readTargetBerry());
+      if (!result?.ok && expectedOpportunity?.manual) { berryOpportunity = null; opportunityScanKey = ''; }
+      feedbackUntil = Date.now() + 8000;
+      $('pc-preview').inert = false;
       isActing = false; targetBerryBusy = false;
       updateUI();
     }
@@ -162,8 +174,8 @@
     if (berryAuto.busy || targetBerryBusy) return true;
     if (selecting) return false;
     const targetPlan = targetBerryPlan();
-    $('pc-target-berry-status').textContent = trackBerry ? (targetPlan.ready ? targetPlan.reason :
-      targetPlan.reason + (targetBerryFeedback && !targetPlan.reason.includes('已生效') ? ' · ' + targetBerryFeedback : '')) : '';
+    $('pc-target-berry-status').textContent = trackBerry ? (targetBerryFeedback && Date.now() < feedbackUntil
+      ? targetBerryFeedback : targetPlan.reason) : '';
     const pendingBerry = targetPlan.ready ? targetPlan.key : null;
     if (pendingBerry && !isActing) {
       if (canUseBerry()) trackBerryEat(pendingBerry);
@@ -181,50 +193,19 @@
   };
   $('pc-berry-stop').onclick = () => { berryAuto.clear(); updateUI(); };
 
-  function updateTrades() {
-    if (!tradeVisible) return;
-    try {
-      const save = window.PCG_SAVE.read();
-      const html = window.PCG_TRADE_UI.render(window.PCG_TRADES.state(save), tradeTier);
-      if ($('pc-trade-content').innerHTML !== html) {
-        const scrollTop = $('pc-body').scrollTop || 0;
-        $('pc-trade-content').innerHTML = html;
-        $('pc-body').scrollTop = scrollTop;
-      }
-    } catch {
-      $('pc-trade-content').innerText = '暂时无法分析交换数据，请刷新游戏页面后重试。';
-    }
-  }
-  function showTradeOutcomes(events) {
-    const stack = $('pc-trade-toast-stack');
-    for (const event of events) {
-      const toast = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('span');
-      const message = window.PCG_TRADE_UI.outcomeNotice(event);
-      toast.className = 'pc-trade-toast';
-      toast.dataset.outcome = event.outcome;
-      title.textContent = message.title;
-      detail.textContent = message.detail;
-      toast.append(title, detail);
-      stack.appendChild(toast);
-      while (stack.children.length > 3) stack.firstElementChild.remove();
-    }
-  }
   function selectTab(tab) {
     const body = $('pc-body');
     tabScroll[activeTab] = body.scrollTop || 0;
     activeTab = tab;
-    tradeVisible = tab === 'trade';
-    for (const name of ['road', 'berry', 'trade', 'offline']) {
+    for (const name of ['road', 'berry', 'offline']) {
       $('pc-' + name + '-panel').hidden = name !== tab;
       $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab));
     }
-    updateTrades();
     body.scrollTop = tabScroll[tab];
     shell.placePanel();
   }
   $('pc-tab-road').onclick = () => selectTab('road');
   $('pc-tab-berry').onclick = () => selectTab('berry');
-  $('pc-tab-trade').onclick = () => selectTab('trade');
   $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
     if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
@@ -572,7 +553,6 @@
     $('pc-offline-message').textContent = '已恢复在线操作。游戏弹窗关闭后，按当前账号和背包的设置继续。';
   }
   $('pc-offline-resume').onclick = () => { resumeOnline(); updateUI(); };
-  $('pc-trade-tier').onchange = e => { tradeTier = e.target.value; updateTrades(); };
   function chooseTarget(s, targetK, contextKey, tier, save, base, manual = false) {
     // 已确认进图的本轮只能等待结算，手选不能撤销落点事实。
     if (manual && track?.restarted && track.scope === window.PCG_BERRIES.scope(save) &&
@@ -601,8 +581,33 @@
 
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset();
     journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
-  $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; reselect.reset(); updateUI(); };
-  $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); reselect.reset(); updateUI(); };
+  let preferenceKey = '', preferenceRevision = 0;
+  function restoreReselect(save) {
+    const scope = window.PCG_BERRIES.scope(save);
+    const key = 'pcg.reselect.' + scope;
+    if (!scope || preferenceKey === key) return;
+    const rev = ++preferenceRevision;
+    preferenceKey = key;
+    autoReselect = $('pc-auto-reselect').checked = false;
+    $('pc-reselect-seconds').value = '30';
+    reselect.reset();
+    Promise.resolve().then(() => window.chrome?.storage?.local?.get(key)).then(data => {
+      if (rev !== preferenceRevision || !data?.[key]) return;
+      autoReselect = $('pc-auto-reselect').checked = data[key].enabled === true;
+      $('pc-reselect-seconds').value = String(Math.min(300, Math.max(5, Number(data[key].seconds) || 30)));
+      updateUI();
+    }).catch(() => {});
+  }
+  function rememberReselect() {
+    preferenceRevision++;
+    const seconds = Number($('pc-reselect-seconds').value);
+    if (preferenceKey) {
+      try { window.chrome?.storage?.local?.set({ [preferenceKey]: { enabled: autoReselect, seconds } })?.catch?.(() => {}); } catch {}
+    }
+    reselect.reset(); updateUI();
+  }
+  $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; rememberReselect(); };
+  $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); rememberReselect(); };
   $('pc-filter-dex').onchange = (e) => {
     filterDex = e.target.checked;
     updateUI();
@@ -672,17 +677,14 @@
       routingCache = null;
     } else if (Date.now() >= noteUntil) note.textContent = '';
     if (offlineHold && window.PCG_OFFLINE_LAUNCHER.closed) resumeOnline();
-    updateTrades();
     try {
       if (selection && !targetBerryBusy) { berryOpportunity = null; opportunityScanKey = ''; }
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
       journal.sync(save);
       journalUI.render();
-      const outcomes = tradeOutcomeMonitor.observe(saved || save);
-      tradePage?.update(saved || save, outcomes);
       if (!save) { reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
-      showTradeOutcomes(outcomes);
+      restoreReselect(save);
       if (updateBerries(saved || save, selection)) { reselect.pause(); return; }
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
@@ -745,13 +747,12 @@
       UI.renderPreview($('pc-preview'), plannedFruit?.proposals, authorized, proposal => {
         const fresh = readTargetBerry();
         const plan = window.PCG_TARGET_BERRIES.opportunityPlan(proposal, fresh, opportunityOptions());
-        noteUntil = Date.now() + 5000;
-        if (!plan.ready) { note.textContent = plan.reason; return; }
-        if (!canUseBerry() || berryAuto.busy || !authorized || track?.restarted || track?.failure) { note.textContent = '当前无法使用树果，请稍后重试'; return; }
+        if (!plan.ready) { fruitNotice(proposal.track.name + '：' + plan.reason); return; }
+        if (!canUseBerry() || berryAuto.busy || targetBerryBusy || !authorized || track?.restarted || track?.failure) { fruitNotice('当前无法使用树果，请稍后重试'); return; }
         berryOpportunity = { ...proposal, manual: true, filter: previewFilter() };
         trackBerryEat(plan.key);
       });
-      if (!authorized || track?.manual || selection || retry.ready) { berryOpportunity = null; opportunityScanKey = ''; }
+      if (!authorized || track?.manual || selection || retry.ready || browsingFruit()) { berryOpportunity = null; opportunityScanKey = ''; }
       else if (plannedFruit?.best || hasDexTarget || candidateName || candidateTier !== 'all') {
         berryOpportunity = plannedFruit?.best || null; opportunityScanKey = '';
       } else {

@@ -15,7 +15,7 @@
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
     const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
     const excluded = new Map();
-    const names = { income: '收益优先', speed: '速度优先', custom: '指定地图' };
+    const names = { giant: '巨人优先', income: '收益优先', speed: '速度优先', custom: '指定地图' };
     const chapterName = ch => options.chapterName?.(ch) || root.PC_ENCOUNTER_DATA.chapters[ch]?.name || `第${ch + 1}章`;
     function measured(save) {
       const second = Math.floor(clock() / 1000);
@@ -121,7 +121,7 @@
       }
       const config = settings(), nextSettingKey = JSON.stringify(config);
       if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null;
-        applyPending = true; decision = null; speedPolicy = 'opening'; settingKey = nextSettingKey; }
+        applyPending = true; decision = null; speedPolicy = config.cutoff; settingKey = nextSettingKey; }
       incomeChapter ??= adv.chapter;
       const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
       const observation = measured(save);
@@ -149,7 +149,7 @@
       // 最后一草逐帧只读观察结算间隙；原生重开仍不打断活动战斗，也不强制切页面。
       if (adv.battle) {
         message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算';
-        if (config.mode === 'speed' && policy === 'opening' && ordinary(adv.nodes[adv.node]) &&
+        if (policy === 'opening' && ordinary(adv.nodes[adv.node]) &&
           adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes).end) watchBoundary(track, save);
         return true;
       }
@@ -163,17 +163,18 @@
       if (routeSave !== save) {
         routeSave = save;
         const engine = root.PCG_ENCOUNTERS.create(save);
-        decision = config.mode === 'speed' ? meter.decide(save, engine, excluded, remaining, lead(track, save), config.cutoff, speedPolicy) : null;
-        routeCh = config.mode === 'income' ? incomeChapter : config.mode === 'custom'
+        decision = config.mode === 'speed' ? meter.fastest(save, engine, excluded, remaining, lead(track, save), config.cutoff) : null;
+        routeCh = config.mode === 'income' ? incomeChapter : config.mode !== 'speed'
           ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded) ? config.chapter : null
           : decision.chapter;
       }
       const chId = routeCh;
-      if (chId == null) { owner = true; message = '所选垫步地图暂不可用，保持当前图等待；临近仍会交接'; return true; }
+      if (chId == null) { owner = true; message = (config.mode === 'giant' ? '巨人洞窟' : '所选垫步地图') + '暂不可用，保持当前图等待；临近仍会交接'; return true; }
       const segment = root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy);
       const finished = !segment.count || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > segment.end;
       // 策略切换后的首轮从正常重开开始计时，不把原策略已经走过的半圈当完整样本。
-      const startSample = applyPending && decision?.measuring && !meter.cycling && adv.node > 0;
+      if (policy === 'opening' && !segment.count && adv.chapter === chId) { message = '当前地图没有可刷前段草，请更换刷法'; return true; }
+      const startSample = applyPending && decision && decision.reason !== 'distance' && !meter.cycling && adv.node > 0;
       const routePolicy = config.mode === 'speed' ? decision.policy : policy;
       if (adv.chapter === chId && !finished && !startSample) {
         if (task) cancel();
@@ -181,9 +182,8 @@
         message = config.mode === 'speed' ? decision.measuring
           ? '速度优先已生效 · 正在测量 ' + chapterName(chId) + (policy === 'opening' ? '开头连续草段' : '完整草段') + `，已完成${meter.stats(chId, policy).rounds}轮`
           : decision.reason === 'distance' ? '速度优先已生效 · 剩余距离不足以测图，保持当前图垫步'
-            : '速度优先已生效 · 当前图符合实测选择条件，继续垫步'
-          : config.cutoff === 'items' ? '指定地图已生效 · 草段与道具房结算后重开'
-            : '指定地图已生效 · 草段结算后重开，跳过路线尾段';
+            : '速度优先已生效 · ' + (decision.reason === 'history' ? '历史实测优先' : '按路线估算') + ' · ' + chapterName(chId)
+          : names[config.mode] + '已生效 · ' + (policy === 'opening' ? '前段草结束后重开' : policy === 'items' ? '草段与道具房结算后重开' : '草段结算后重开，跳过路线尾段');
         return true;
       }
       // 已有完整循环未结束时不为比较切图，避免把半圈样本计作整圈。
@@ -229,7 +229,7 @@
       options.changed?.();
       return true;
     }
-    return { pulse, cancel, meter, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
+    return { pulse, cancel, meter, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
         const save = read(), base = save?.wildN;

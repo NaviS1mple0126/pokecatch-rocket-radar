@@ -5,18 +5,23 @@
     const $ = id => document.getElementById(id);
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
     let enabled = false;
+    for (const id of ['pc-speed-test', 'pc-speed-clear']) $(id).onclick = () => {
+      const controller = get();
+      controller?.benchmark(id === 'pc-speed-clear');
+      $('pc-speed-test').textContent = controller?.meter.testing ? '停止测速' : '智能测速';
+    };
     function render(save) {
       const custom = enabled && config.mode === 'custom';
       $('pc-padding-mode').value = enabled ? config.mode : 'off';
-      $('pc-padding-fields').hidden = !custom;
+      $('pc-padding-fields').hidden = !enabled;
       $('pc-padding-chapter-field').hidden = !custom;
-      $('pc-padding-cutoff-field').hidden = !custom;
+      $('pc-padding-cutoff-field').hidden = !enabled;
       $('pc-padding-options').hidden = !enabled;
       if (!enabled) { $('pc-padding-options').open = false; return; }
       $('pc-padding-cutoff').value = config.cutoff;
-      $('pc-padding-tip').textContent = config.mode === 'income'
-        ? '保持当前地图自然挂机，临近目标交回精准追踪。'
-        : config.mode === 'speed' ? '实测比较开头与完整草段，优先效率更高的循环。'
+      $('pc-padding-tip').textContent = config.mode === 'giant'
+        ? '固定刷巨人洞窟，临近目标交回精准追踪。'
+        : config.mode === 'speed' ? '按历史速度或地图结构选图。智能测速会按当前刷法实测比较最多三张图。'
           : '循环指定地图，等待战斗、捕获与奖励结算后再重开。';
       $('pc-padding-compare').hidden = config.mode !== 'speed';
       if (!save) return;
@@ -34,11 +39,11 @@
       $('pc-padding-chapter').value = String(config.chapter);
       const controller = get();
       $('pc-padding-measure').textContent = controller?.describe() || '开启自动垫步后，按完整循环采样';
-      const comparisons = controller?.comparison() || [];
-      $('pc-padding-compare').textContent = comparisons.length ? comparisons.map(s =>
-        `${name(s.chapter)}${s.policy === 'opening' ? '·开头草段' : s.policy === 'grass' ? '·完整草段' : ''} ${s.perMinute.toFixed(1)} 遭遇/分` + (s.savedSeconds == null ? '' :
-          s.savedSeconds > 0 ? `，剩余预计省 ${Math.round(s.savedSeconds)} 秒` : '，当前图更快或相当')).join('；')
-        : '至少两轮且累计观测15秒后比较；短循环会累计，不用预设速度。';
+      $('pc-speed-tools').hidden = config.mode !== 'speed';
+      $('pc-speed-test').textContent = controller?.meter.testing ? '停止测速' : '智能测速';
+      const records = controller?.meter.records(config.cutoff) || [];
+      $('pc-padding-compare').textContent = records.length ? '已测 ' + records.length + ' 张 · ' +
+        records.slice(0, 3).map(r => name(r.chapter) + ' ' + r.speed + ' 遇/分').join('，') : '暂无历史记录，正常刷图时自动积累样本。';
     }
     for (const [id, field] of [['pc-padding-mode', 'mode'], ['pc-padding-chapter', 'chapter'], ['pc-padding-cutoff', 'cutoff']]) {
       $(id).onchange = event => {
@@ -47,7 +52,7 @@
           if (!enabled) { changed(false); return; }
         }
         config = root.PCG_PADDING_STRATEGY.normalize({ ...config,
-          ...(field === 'mode' ? { cutoff: event.target.value === 'speed' ? 'compare' : 'grass' } : {}),
+          ...(field === 'mode' ? { cutoff: 'opening' } : {}),
           [field]: field === 'chapter' ? Number(event.target.value) : event.target.value });
         mapKey = null; changed(enabled);
       };

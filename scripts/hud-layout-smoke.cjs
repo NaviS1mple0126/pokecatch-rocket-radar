@@ -3,6 +3,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 module.exports = async ({ call, game, controls, session, temp, delay }) => {
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 920, deviceScaleFactor: 1, mobile: false }, session);
+  await delay(160);
+  const bounds = id => game(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);
+  const drag = async (id, dx, dy) => {
+    const r = await bounds(id), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    for (const [type, a, b] of [['mousePressed', x, y], ['mouseMoved', x + dx, y + dy], ['mouseReleased', x + dx, y + dy]]) {
+      await call('Input.dispatchMouseEvent', { type, x: a, y: b, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, session);
+    }
+    await delay(80);
+    return bounds('pc-panel');
+  };
+  const original = await bounds('pc-panel'), dock = await bounds('pc-launcher');
+  const small = await drag('pc-panel-scale', 112, -172);
+  assert.ok(Math.abs(small.width - 448) < 1 && Math.abs(small.right - original.right) < 1, JSON.stringify(small));
+  const moved = await drag('pc-panel-move', -230, 75);
+  assert.ok(Math.abs(moved.left - small.left + 230) < 1 && Math.abs(moved.top - small.top - 75) < 1);
+  assert.deepEqual(await bounds('pc-launcher'), dock);
+  await game('document.getElementById("pc-close").click();document.getElementById("pc-launcher").click();true');
+  assert.deepEqual(await bounds('pc-panel'), moved);
+  const large = await drag('pc-panel-scale', -220, 100);
+  assert.ok(large.width > small.width && large.bottom <= 920);
+  await game('for(const id of ["pc-panel-scale","pc-panel-move"])document.getElementById(id).dispatchEvent(new MouseEvent("dblclick"));true');
+  assert.deepEqual(await bounds('pc-panel'), original);
+  console.log('面板真实指针拖动、等比缩放、入口独立、重新展开与双击复位通过。');
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');
   const autoControl = await controls(`(() => {
     const box=document.getElementById('pc-offline-auto-v2'), label=box?.closest('label');
@@ -23,6 +47,10 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.equal(await game('document.getElementById("pc-auto-state").textContent'), '已启用');
   assert.equal(await game('document.getElementById("pc-offline-auto-v2").nextElementSibling.textContent'), '停止自动抓取');
   assert.deepEqual(await controls('window.__autoCalls'), [true]);
+  await delay(220);
+  const onShot = await call('Page.captureScreenshot', { format:'png' }, session);
+  fs.writeFileSync(path.join(temp, 'enabled.png'), Buffer.from(onShot.data, 'base64'));
+  assert.equal(await game('document.querySelector("#pc-tab-trade")'), null);
   await game('document.getElementById("pc-offline-auto-v2").closest("label").click();true');
   await delay(100);
   assert.deepEqual(await controls('window.__autoCalls'), [true, false]);
@@ -94,7 +122,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     assert.equal(layout.paddingVisible, true, '自动垫步须在关闭设置时仍可操作');
     assert.equal(layout.commonVisible, true, '常用筛选与K加成概览须在设置外常驻');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
-    assert.equal(layout.navRows, width > 500 ? 1 : 2);
+    assert.equal(layout.navRows, 1);
     if (width > 500 && height > 700) {
       assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
       assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');
@@ -147,7 +175,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   }
   const modeChange = mode => game(`(()=>{const el=document.getElementById('pc-padding-mode');el.value='${mode}';el.dispatchEvent(new Event('change'));return true})()`);
   await modeChange('speed');
-  assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), true);
+  assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), false);
   assert.match(await game('document.getElementById("pc-padding-tip").textContent'), /实测比较/);
   await modeChange('off');
   await game('document.getElementById("pc-auto-track").click();document.getElementById("pc-body").scrollTop=0;true');
@@ -204,7 +232,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await controls(`if(window.__viewportDescriptor)Object.defineProperty(window,'visualViewport',window.__viewportDescriptor);else delete window.visualViewport;
     delete window.__testViewport;delete window.__viewportDescriptor;window.dispatchEvent(new Event('resize'));true`);
   console.log('本地追踪记录、独立树果授权及软键盘/缩放偏移可视区域验证通过。');
-  // 四页统一主题需在真实级联中核对前景/背景，不能只校验颜色常量。
+  // 三页统一主题需在真实级联中核对前景/背景，不能只校验颜色常量。
   const appearance = async () => game(`(() => {
     const rgb = s => (s.match(/[\\d.]+/g)||[]).map(Number);
     const luminance = c => c.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
@@ -232,7 +260,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   for (const width of [560, 320]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
-    for (const tab of ['road', 'berry', 'trade', 'offline']) {
+    for (const tab of ['road', 'berry', 'offline']) {
       await game('document.getElementById("pc-tab-' + tab + '").click();document.getElementById("pc-body").scrollTop=0;true');
       await delay(100);
       if (tab === 'offline') await game('document.getElementById("pc-offline-tab-auto").click();true');
@@ -255,7 +283,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await game('document.getElementById("pc-offline-guide-close").click();document.getElementById("pc-update-open").click();true');
   assert.deepEqual((await appearance()).failures, [], '更新弹层正文对比度');
   await game('document.getElementById("pc-release-close").click();document.getElementById("pc-tab-road").click();true');
-  console.log('四页签暖白主题、手机布局、正文对比度、说明与更新弹层、详情刷新保留验证通过。');
+  console.log('三页签夜间主题、手机布局、正文对比度、说明与更新弹层、详情刷新保留验证通过。');
   assert.equal(await game('document.getElementById("pc-collection-tools")'), null, '移除收集任务入口');
   // 真实内容脚本以合成来源重置验证整条重选链，不操作游戏接口。
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);

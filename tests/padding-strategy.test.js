@@ -72,17 +72,19 @@ test('设置、账号、倍速、队伍或有效加成变化清样本，升级�
   assert.equal(h.meter.finish(h.row(1, { wildN: 120 }), 'grass'), false);
 });
 
-test('速度策略需距离充足才测图，候选池固定，实测明显提速且省十秒才切', () => {
-  const h = harness(), engine = { nodes: () => [{ type: 'wild' }, { type: 'wild' }, { type: 'wild' }] };
-  assert.equal(h.meter.choose(h.row(), engine, new Set(), 30, 20), 1);
-  h.cycle(1, 60000); h.cycle(1, 60000);
-  assert.equal(h.meter.choose(h.row(), engine, new Set(), 500, 20), 31);
-  h.cycle(31, 30000); h.cycle(31, 30000); h.cycle(48, 60000); h.cycle(48, 60000);
-  assert.equal(h.meter.choose(h.row(), engine, new Set(), 100, 20), 31);
-  assert.equal(h.meter.choose(h.row(), engine, new Set(), 2, 20), 1);
-  const comparison = h.meter.comparison(1, 100, 'grass').find(s => s.chapter === 31);
-  assert.equal(comparison.savedSeconds, 300);
-  assert.equal(h.meter.choose(h.row(14), engine, new Set(), 500, 20), 31);
+test('正常速度模式不主动测图，按全图估算，手动测速只测选定刷法，临近即停', () => {
+  const h = harness(), engine = { nodes: ch => Array(ch === 14 ? 8 : 2).fill({ type: 'wild' }) };
+  h.meter.sync(h.row());
+  const pick = (gap = 500) => h.meter.fastest(h.row(), engine, new Set(), gap, 20, 'opening');
+  assert.equal(pick().chapter, 14);
+  assert.equal(h.meter.testing, false);
+  h.meter.toggleTest();
+  assert.equal(pick().measuring, true);
+  h.cycle(14, 10000, 10, 'opening'); h.cycle(14, 10000, 10, 'opening');
+  assert.notEqual(pick().chapter, 14);
+  assert.equal(pick(30).chapter, 1);
+  assert.equal(h.meter.testing, false);
+  assert.equal(pick().reason, 'history');
 });
 
 test('自然结束跨章需runs加一、有效节点、未变循环及同地区证据，不依赖命中章末', () => {
@@ -126,7 +128,7 @@ test('开头连续草段按真实节点截断，补给前缀可经过，训练�
   }
   assert.equal(segment([{ type: 'wild' }, { type: 'item' }, { type: 'wild' }]).count, 1);
   assert.equal(ctx.PCG_PADDING_STRATEGY.normalize({ mode: 'speed' }).cutoff, 'opening');
-  assert.equal(ctx.PCG_PADDING_STRATEGY.normalize({ mode: 'speed', cutoff: 'compare' }).cutoff, 'compare');
+  assert.equal(ctx.PCG_PADDING_STRATEGY.normalize({ mode: 'speed', cutoff: 'items' }).cutoff, 'items');
 });
 
 test('单草循环也记录真实K推进，不把重开次数当遭遇数，累计够六次和15秒再比较', () => {
@@ -139,25 +141,30 @@ test('单草循环也记录真实K推进，不把重开次数当遭遇数，累�
   assert.equal(h.cycle(1, 2500, 0, 'opening'), false);
 });
 
-test('比较模式先测开头再测完整草段，同图不同策略分别比较且按实测节省选择', () => {
-  const h = harness(), engine = { nodes: () => [{ type: 'wild' }] }, excluded = new Set([31, 48]);
-  h.ctx.PC_ENCOUNTER_DATA.chapters.forEach((_, ch) => { if (ch !== 1) excluded.add(ch); });
-  const decide = () => h.meter.decide(h.row(), engine, excluded, 300, 20, 'compare', 'opening');
-  assert.equal(decide().policy, 'opening');
-  h.cycle(1, 60000, 10, 'opening'); h.cycle(1, 60000, 10, 'opening');
-  assert.equal(decide().policy, 'grass'); assert.equal(decide().measuring, true);
-  h.cycle(1, 30000, 10, 'grass'); h.cycle(1, 30000, 10, 'grass');
-  const selected = decide();
-  assert.equal(selected.chapter, 1); assert.equal(selected.policy, 'grass'); assert.equal(selected.reason, 'faster');
-  const rows = h.meter.comparison(1, 100, 'opening', true);
-  assert.equal(rows.length, 1); assert.equal(rows[0].policy, 'grass'); assert.equal(rows[0].savedSeconds, 300);
+test('历史实测跨实例恢复，按刷法与账号隔离且可清除', async () => {
+  const h = harness(), data = {};
+  h.ctx.chrome = { storage: { local: { get: async () => data, set: values => Object.assign(data, values) } } };
+  const engine = { nodes: () => [{ type: 'wild' }] };
+  const meter = h.ctx.PCG_PADDING_STRATEGY.create(() => h.now());
+  for (const at of [0, 10000]) {
+    meter.begin(h.row(31), 'opening'); h.time(at + 10000);
+    meter.finish(h.row(31, { wildN: 130 }), 'opening');
+  }
+  const restored = h.ctx.PCG_PADDING_STRATEGY.create(() => h.now());
+  restored.sync(h.row()); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(restored.fastest(h.row(), engine, new Set(), 500, 20, 'opening').chapter, 31);
+  assert.equal(restored.records('grass').length, 0);
+  restored.sync(h.row(1, { trainer: { id: 91, since: 1 } }));
+  assert.equal(restored.records('opening').length, 0);
+  restored.sync(h.row()); await new Promise(resolve => setImmediate(resolve));
+  restored.clear(); assert.equal(restored.records('opening').length, 0);
 });
 
 test('实际路线开头为训练家时跳过该图，不反复重开零收益路线', () => {
   const h = harness(), engine = { nodes: () => [{ type: 'wild' }] };
   h.meter.sync(h.row());
   h.meter.observeLayout(1, [{ type: 'trainer' }, { type: 'wild' }]);
-  const decision = h.meter.decide(h.row(), engine, new Set(), 300, 20, 'opening');
-  assert.equal(decision.chapter, 31);
+  const decision = h.meter.fastest(h.row(), engine, new Set(), 300, 20, 'opening');
+  assert.notEqual(decision.chapter, 1);
   assert.equal(h.meter.stats(1, 'opening').rounds, 0);
 });

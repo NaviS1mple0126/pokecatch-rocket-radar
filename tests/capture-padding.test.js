@@ -387,3 +387,12 @@ test('实时同账号目标捕获证明可弥补落盘延迟，旧UID、错K、�
     { ...good, caught: [{ ...good.caught[0], uid: 'old' }] }, { ...good, caught: [{ ...good.caught[0], shiny: false }] }])
     assert.match(ctx.PCG_CAPTURE_OUTCOME.settlement(before, s, bad), /待确认/);
 });
+
+test('巨人优先只去巨人洞窟，未解锁不改去其他章节', async () => {
+  const h = paddingHarness({ mode: 'giant', cutoff: 'opening' });
+  h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []);
+  h.set({ adv: { ...h.get().adv, unlocked: 83 } });
+  h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, [83]);
+});

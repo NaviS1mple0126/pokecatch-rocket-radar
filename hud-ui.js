@@ -48,11 +48,9 @@
   const navIcons = {
     road: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/><circle cx="10" cy="10" r="1.5"/></svg>',
     berry: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>',
-    trade: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h13l-3-3m4 11H4l3 3"/></svg>'
   };
   const markup = `
     <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem('launcher')}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
-    <div id="pc-trade-toast-stack" class="pc-trade-toast-stack" role="status" aria-live="polite" aria-atomic="false"></div>
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
         <svg class="pc-city" viewBox="0 0 260 68" aria-hidden="true" focusable="false">
@@ -73,6 +71,9 @@
         <span class="pc-brand-icon">${emblem('header')}</span>
         <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明上河笑</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
+        <button type="button" id="pc-panel-move" class="pc-panel-lock" title="按住拖动面板，双击恢复贴边" aria-label="移动面板，方向键微调，双击或按 Home 恢复贴边">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>
+        </button>
         <button type="button" class="pc-panel-lock" id="pc-panel-lock" aria-pressed="true" aria-label="锁定面板" title="已锁定：点击外部保持展开，点击解锁">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pc-lock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/><path class="pc-unlock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 8.7-1.6"/><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M12 14.5v2.5"/></svg>
         </button>
@@ -86,9 +87,12 @@
       <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-road" role="tab" aria-selected="true" aria-controls="pc-road-panel">${navIcons.road}<span>路闪追踪</span></button>
         <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel">${navIcons.berry}<span>果子管理</span></button>
-        <button type="button" id="pc-tab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}<span>交换方案</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel">${navIcons.road}<span>离线神兽</span></button>
       </nav>
+      <button type="button" id="pc-panel-scale" aria-label="缩放面板，方向键微调，双击或按 Home 恢复原大小" title="按住拖动缩放，双击恢复原大小">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
+      </button>
+      <span id="pc-scale-value" hidden></span>
       <div id="pc-release" hidden>
         <section class="pc-update-card" role="dialog" aria-labelledby="pc-release-title">
           <div class="pc-update-head">
@@ -155,8 +159,8 @@
           <div class="pc-road-toolbar">
             <div class="pc-road-switches">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
-              <label class="pc-pad-mode" title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪">垫步
-                <select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="income">收益优先</option><option value="custom">指定地图</option></select>
+              <label class="pc-pad-mode" title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪">垫步
+                <select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select>
               </label>
             </div>
             <details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary>
@@ -169,7 +173,7 @@
                 <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
                 <strong>其他</strong>
-                <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，收益优先保持当前图；速度优先实测比较开头与完整草段，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p><p>智能树果的“仅预演”只显示新增候选。“自动吃果”需开启自动追踪，会在方案有收益时使用遭遇果。捕获果和星桃果需额外授权，退出自动吃果时清除授权。果子管理中的独立续吃设置不受影响。</p></div></details>
+                <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，巨人优先固定巨人洞窟；速度优先使用历史实测或路线估算，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p><p>智能树果的“仅预演”只显示新增候选。“自动吃果”需开启自动追踪，会在方案有收益时使用遭遇果。捕获果和星桃果需额外授权，退出自动吃果时清除授权。果子管理中的独立续吃设置不受影响。</p></div></details>
                 <details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
                 <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
               </div>
@@ -177,7 +181,7 @@
           </div>
           <div class="pc-padding-fields" id="pc-padding-fields" hidden>
             <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
-            <label id="pc-padding-cutoff-field" hidden>重开时机<select id="pc-padding-cutoff"><option value="grass">草段结算后</option><option value="items">草段与道具房结束后</option></select></label>
+            <label id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
           </div>
           <div class="pc-fruit-mode" role="group" aria-label="智能树果">
             <strong>智能树果</strong>
@@ -199,10 +203,10 @@
                 <p id="pc-padding-tip"></p>
                 <p id="pc-padding-measure"></p>
                 <p id="pc-padding-compare"></p>
+                <div id="pc-speed-tools"><button type="button" id="pc-speed-test">智能测速</button> <button type="button" id="pc-speed-clear">清除测速记录</button></div>
               </div>
             </details>
           </div>
-          <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
           <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
           <div class="pc-road-overview">
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
@@ -214,6 +218,7 @@
           </div>
           <section class="pc-candidates" aria-label="下次闪光候选">
             <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">按补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
+            <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
             <div class="pc-preview" id="pc-preview"></div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
@@ -225,7 +230,6 @@
           <div class="pc-berry-list" id="pc-berry-list"></div>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
         </section>
-        <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden><div class="pc-trade-toolbar"><div class="pc-operation-banner"><span class="pc-operation-badge" aria-hidden="true">R</span><span>交换情报</span></div><label class="pc-trade-filter" for="pc-trade-tier" title="仅筛选发布前方案，已发布判定始终显示全部">方案<select id="pc-trade-tier" aria-label="补图鉴方案稀有度"><option value="all">全部</option><option value="0">普通</option><option value="1">少见</option><option value="2">稀有</option></select></label></div><div id="pc-trade-content">读取中…</div></section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽</strong><p>独立预测 · 自动抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
@@ -306,7 +310,7 @@
     });
   }
   function berryPreview(proposals, enabled) {
-    if (!proposals.length) return '<div class="pc-preview-empty">树果预演 · 当前闪点暂无符合筛选的新增安全候选</div>';
+    if (!proposals.length) return '<div class="pc-preview-empty">树果预演 · 暂无新增安全候选，下方列表已计入当前果效</div>';
     const labels = { 'cheri-berry': '只遇普通', 'nanab-berry': '稀有 ×2', 'bluk-berry': '少见 ×2', 'enigma-berry': '未收录 ×3' };
     const rows = proposals.map(({ track, keys }, i) => {
       const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' · ' + labels[key]).join(' ＋ ');
@@ -316,7 +320,7 @@
         <small>需${escape(berries)}</small><small>预计投球通过 · 可补图鉴 ${track.shinyGain} 项${chance}</small></button>`;
     }).join('');
     return `<details><summary>树果预演 · 可新增 ${proposals.length} 种</summary>
-      <p>${enabled ? '点击将使用所列树果，生效后复核目标。' : '仅试算。开启自动追踪并选择自动吃果后可用。'}</p>${rows}</details>`;
+      <p>${enabled ? '展开时暂停自动选果。点击使用所列树果，生效后复核目标。' : '仅试算。开启自动追踪并选择自动吃果后可用。'}</p>${rows}</details>`;
   }
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };

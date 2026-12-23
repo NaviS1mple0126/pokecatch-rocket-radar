@@ -1,11 +1,14 @@
-// 侧边入口只记忆插件位置；收起面板不停止已授权的追踪和续吃。
+// 面板布局与侧边入口分别记忆；收起面板不停止已授权的追踪和续吃。
 (function (root) {
   'use strict';
   const STORAGE_KEY = 'pcg.dock.v1';
+  const PANEL_KEY = 'pcg.panelLayout.v1';
   const LOCK_KEY = 'pcg.panelLock.v1';
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    const move = doc.getElementById('pc-panel-move'), scale = doc.getElementById('pc-panel-scale');
+    const value = doc.getElementById('pc-scale-value');
     const lock = doc.getElementById('pc-panel-lock');
     const guide = doc.getElementById('pc-offline-guide'), guideOpen = doc.getElementById('pc-offline-guide-open');
     const guideClose = doc.getElementById('pc-offline-guide-close'), guideDone = doc.getElementById('pc-offline-guide-done');
@@ -48,12 +51,84 @@
     };
     const rect = el => el.getBoundingClientRect?.() || { left: 0, top: 0, width: 56, height: 56 };
     const clamp = (n, min, max) => Math.max(min, Math.min(Math.max(min, max), n));
+    let anchor = null, zoom = 1, actualZoom = 1, gesture = null, edited = false;
     function placePanel() {
       if (panel.hidden) return;
-      const a = rect(host), b = rect(panel), v = root.PCG_HUD_VIEWPORT.read();
-      const x = position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
+      const v = root.PCG_HUD_VIEWPORT.read(), a = rect(host);
+      actualZoom = clamp(zoom, 0.6, Math.min(1.5, Math.max(1, (v.width - 24) / 560)));
+      const fit = Math.floor((v.height - 24) / Math.max(1, actualZoom));
+      panel.style.setProperty?.('--pc-fit-height', fit + 'px');
+      panel.style.transform = actualZoom === 1 ? '' : 'scale(' + actualZoom + ')';
+      panel.dataset.compact = String(fit < 700);
+      const b = rect(panel);
+      const x = anchor ? v.left + anchor.right * v.width - b.width
+        : position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
+      const y = anchor ? v.top + anchor.top * v.height : a.top - 56;
       panel.style.left = clamp(x, v.left + 12, v.right - b.width - 12) + 'px';
-      panel.style.top = clamp(a.top - 56, v.top + 12, v.bottom - b.height - 12) + 'px';
+      panel.style.top = clamp(y, v.top + 12, v.bottom - b.height - 12) + 'px';
+      if (value) value.textContent = Math.round(actualZoom * 100) + '%';
+    }
+    function savePanel() {
+      edited = true;
+      try { storage?.set?.({ [PANEL_KEY]: { anchor, zoom } })?.catch?.(() => {}); } catch {}
+    }
+    function start(control, e) {
+      const b = rect(panel);
+      return { control, id: e.pointerId, x: e.clientX, y: e.clientY, right: b.left + b.width,
+        top: b.top, width: b.width, height: b.height, initial: actualZoom, anchor, zoom };
+    }
+    function adjust(g, dx, dy, step) {
+      const v = root.PCG_HUD_VIEWPORT.read();
+      if (g.control === scale) {
+        // 按左下角的对角线位移缩放，右上角保持不动。
+        const delta = step ?? g.initial * (dy * g.height - dx * g.width) / (g.width ** 2 + g.height ** 2);
+        zoom = clamp(Math.round((g.initial + delta) * 100) / 100, 0.6, 1.5);
+        dx = dy = 0;
+      }
+      anchor = { right: (g.right + dx - v.left) / v.width, top: (g.top + dy - v.top) / v.height };
+      placePanel();
+      const b = rect(panel);
+      anchor = { right: (b.left + b.width - v.left) / v.width, top: (b.top - v.top) / v.height };
+      zoom = actualZoom;
+    }
+    function endGesture(cancel) {
+      if (!gesture) return;
+      const g = gesture;
+      gesture = null;
+      if (value) value.hidden = true;
+      if (cancel) { anchor = g.anchor; zoom = g.zoom; placePanel(); }
+      else if (g.changed) savePanel();
+    }
+    for (const control of [move, scale].filter(Boolean)) {
+      control.onpointerdown = e => {
+        if (e.button !== 0 || gesture || drag || panel.hidden) return;
+        gesture = start(control, e);
+        control.setPointerCapture?.(e.pointerId);
+        if (control === scale && value) value.hidden = false;
+      };
+      control.onpointermove = e => {
+        if (!gesture || e.pointerId !== gesture.id) return;
+        const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+        if (!gesture.changed && Math.hypot(dx, dy) < 3) return;
+        gesture.changed = true;
+        adjust(gesture, dx, dy);
+      };
+      control.onpointerup = e => { if (gesture?.id === e.pointerId) endGesture(false); };
+      control.onpointercancel = control.onlostpointercapture = e => { if (gesture?.id === e.pointerId) endGesture(true); };
+      control.ondblclick = () => {
+        if (control === move) anchor = null;
+        else zoom = 1;
+        placePanel(); savePanel();
+      };
+      control.onkeydown = e => {
+        const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!dir && e.key !== 'Home') return;
+        e.preventDefault(); e.stopPropagation();
+        if (!dir) { control.ondblclick(); return; }
+        const [x, y] = dir;
+        adjust(start(control, e), x * 12, y * 12, (x - y) * 0.05);
+        savePanel();
+      };
     }
     function place() {
       const v = root.PCG_HUD_VIEWPORT.read();
@@ -62,7 +137,7 @@
       placePanel();
     }
     function toggle(open) {
-      if (!open) closeGuide(false);
+      if (!open) { endGesture(true); closeGuide(false); }
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));
       launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队');
@@ -75,7 +150,7 @@
     };
     close.onclick = () => toggle(false);
     launcher.onpointerdown = e => {
-      if (e.button != null && e.button !== 0) return;
+      if (gesture || (e.button != null && e.button !== 0)) return;
       const r = rect(host);
       drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, changed: false };
       suppressClick = false; launcher.setPointerCapture?.(e.pointerId);
@@ -123,13 +198,20 @@
     doc.addEventListener?.('pointerdown', e => { if (!locked && !panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
     panel.hidden = true; setLocked(true); place();
-    Promise.resolve().then(() => storage?.get?.([STORAGE_KEY, LOCK_KEY])).then(data => {
+    Promise.resolve().then(() => storage?.get?.([STORAGE_KEY, LOCK_KEY, PANEL_KEY])).then(data => {
       if (!lockChanged && typeof data?.[LOCK_KEY] === 'boolean') setLocked(data[LOCK_KEY]);
+      const layout = data?.[PANEL_KEY];
+      if (!edited && !gesture && Number.isFinite(layout?.zoom)) {
+        zoom = clamp(layout.zoom, 0.6, 1.5);
+        const p = layout.anchor;
+        if (Number.isFinite(p?.right) && Number.isFinite(p?.top)) anchor = { right: clamp(p.right, 0, 1), top: clamp(p.top, 0, 1) };
+        placePanel();
+      }
       const saved = data?.[STORAGE_KEY];
       if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
       position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
     }).catch(() => {});
     return { placePanel, toggle, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, STORAGE_KEY, LOCK_KEY };
+  root.PCG_HUD_SHELL = { bind, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

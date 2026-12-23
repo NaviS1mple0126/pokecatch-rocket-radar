@@ -53,7 +53,7 @@ test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立�
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
   assert.match(ui.markup, /title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"/);
-  assert.match(ui.markup, /title="按所选策略垫步，速度优先实测比较不同循环，临近目标交回精准追踪"/);
+  assert.match(ui.markup, /title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪"/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
   const html = ui.tracking({ name: '泡沫栗鼠', state: 'paused', message: text });
@@ -150,7 +150,7 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
 test('主界面直接选择垫步与树果模式，设置不再保留重复入口', () => {
   const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-road-settings"'));
   assert.match(toolbar, /pc-auto-track/);
-  assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="income".*value="custom"/);
+  assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="giant".*value="custom"/);
   assert.doesNotMatch(ui.markup, /pc-fast-padding|吃果范围|pc-padding-mode-label/);
   assert.match(ui.markup, /pc-berry-off" aria-pressed="true"/);
 });

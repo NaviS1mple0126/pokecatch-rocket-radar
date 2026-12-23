@@ -118,6 +118,7 @@ function dock(options = {}) {
     nodes.set(id, e); return e;
   }
   const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close'), lock = el('pc-panel-lock');
+  const move = el('pc-panel-move'), scale = el('pc-panel-scale'), value = el('pc-scale-value');
   const guide = el('pc-offline-guide'), guideOpen = el('pc-offline-guide-open');
   const guideClose = el('pc-offline-guide-close'), guideDone = el('pc-offline-guide-done');
   const header = el('pc-header'), nav = el('pc-nav'), body = el('pc-body'), scroll = el('pc-offline-guide-scroll');
@@ -131,7 +132,7 @@ function dock(options = {}) {
     chrome: { storage: { local: { get: options.get || (async () => ({})),
       set: async value => { writes.push(plain(value)); } } } } });
   const shell = c.PCG_HUD_SHELL.bind(host);
-  return { c, host, launcher, panel, close, lock, guide, guideOpen, guideClose, guideDone,
+  return { c, host, launcher, panel, close, lock, move, scale, value, guide, guideOpen, guideClose, guideDone,
     header, nav, body, scroll, events, docEvents, writes, shell };
 }
 
@@ -267,4 +268,39 @@ test('安装信息使用火箭队品牌与规范版本，四种R图标资源尺�
     assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
     assert.equal(bytes.readUInt32BE(16), +size); assert.equal(bytes.readUInt32BE(20), +size);
   }
+});
+
+test('锁定时自由拖动面板，忽略第二指针，取消回滚，侧边入口保持原位', async () => {
+  const h = dock(); h.launcher.onclick();
+  const origin = h.host.style.left, pointer = { button: 0, pointerId: 3, clientX: 500, clientY: 100 };
+  h.move.onpointerdown(pointer);
+  h.move.onpointermove({ ...pointer, pointerId: 4, clientX: -500 });
+  assert.notEqual(h.panel.style.left, '12px');
+  h.move.onpointermove({ ...pointer, clientX: -500, clientY: -200 });
+  assert.equal(h.panel.style.left, '12px'); assert.equal(h.panel.style.top, '12px');
+  h.move.onpointerup(pointer);
+  assert.equal(h.host.style.left, origin); assert.equal(h.shell.locked, true);
+  const restored = dock({ get: async () => h.writes[0] });
+  await new Promise(resolve => setImmediate(resolve));
+  restored.launcher.onclick(); assert.equal(restored.panel.style.left, '12px');
+  h.move.onpointerdown(pointer); h.move.onpointermove({ ...pointer, clientX: 710 });
+  h.move.onpointercancel(pointer); assert.equal(h.panel.style.left, '12px');
+  assert.equal(h.writes.length, 1);
+  h.move.ondblclick(); assert.notEqual(h.panel.style.left, '12px');
+});
+
+test('缩放手柄限制比例，迟到的布局读取不覆盖用户缩放，双击复位', async () => {
+  let resolve;
+  const h = dock({ get: () => new Promise(done => { resolve = done; }) });
+  await new Promise(done => setImmediate(done)); h.launcher.onclick();
+  const pointer = { button: 0, pointerId: 4, clientX: 60, clientY: 650 };
+  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 0 });
+  assert.equal(h.value.textContent, '60%'); h.scale.onpointerup(pointer);
+  assert.equal(h.value.hidden, true);
+  resolve({ 'pcg.panelLayout.v1': { zoom: 1.3 } });
+  await new Promise(done => setImmediate(done));
+  assert.equal(h.panel.style.transform, 'scale(0.6)');
+  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 3000 }); h.scale.onpointerup(pointer);
+  assert.equal(h.writes.at(-1)['pcg.panelLayout.v1'].zoom, 1.5);
+  h.scale.ondblclick(); assert.equal(h.panel.style.transform, '');
 });

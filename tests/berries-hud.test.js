@@ -63,7 +63,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
 });
 
 test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取消，生效后才选目标', async () => {
-  for (const mode of ['normal', 'stop', 'managed', 'preview', 'manual']) {
+  for (const mode of ['normal', 'stop', 'managed', 'preview', 'manual', 'failed']) {
     const nodes = new Map(), timers = [], attempts = [];
     let current = save({ wildN: 190, items: { 'nanab-berry': 2, 'bluk-berry': 2 },
       dex: { 16: { shiny: true }, 17: { shiny: true }, 18: { shiny: true } },
@@ -97,6 +97,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_BERRY_ACTIONS.eat = (key, valid) => new Promise(resolve => {
       attempts.push(key);
       finish = () => {
+        if (mode === 'failed') return resolve({ ok: false, reason: '未确认库存减少' });
         const ok = valid();
         if (ok) current = { ...current, items: { ...current.items, [key]: 1 }, buffs: { rare: { key, until: Date.now() + 3600000 } } };
         resolve({ ok, clicked: ok });
@@ -114,7 +115,14 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     if (mode === 'managed') nodes.get('pc-berry-list').onchange({ target: { dataset: { berry: 'bluk-berry' }, checked: true } });
     nodes.get('pc-track-berry').onclick();
     assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'));
-    if (mode === 'manual') nodes.get('pc-preview').rows[0].onclick();
+    if (mode === 'manual' || mode === 'failed') {
+      nodes.get('pc-panel').hidden = false;
+      nodes.get('pc-preview').querySelector = sel => sel === 'details[open]' ? { open: true } : null;
+      timers[0](); assert.deepEqual(attempts, []);
+      nodes.get('pc-preview').rows[0].onclick();
+      nodes.get('pc-preview').rows[0].onclick();
+      assert.equal(nodes.get('pc-preview').inert, true);
+    }
     timers[0]();
     if (mode === 'managed') {
       assert.ok(!attempts.includes('nanab-berry'));
@@ -123,6 +131,12 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
       assert.deepEqual(attempts, ['nanab-berry']);
       if (mode === 'stop') nodes.get('pc-preview-berry').onclick();
       finish(); await new Promise(resolve => setImmediate(resolve)); timers[0]();
+      if (mode === 'failed') {
+        assert.match(nodes.get('pc-target-berry-status').textContent, /未确认库存减少/);
+        assert.equal(current.items['nanab-berry'], 2);
+        assert.equal(attempts.length, 1);
+      }
+      if (mode === 'manual') assert.match(nodes.get('pc-target-berry-status').textContent, /已切换追踪百变怪/);
       assert.equal(nodes.get('pc-list').rows.some(row => row.dataset.id === '132' && row.active), mode === 'normal' || mode === 'manual');
     }
   }

@@ -11,9 +11,9 @@ const names = [...files(),
   'tests/berry-renewal.test.js', 'tests/encounters.test.js', 'tests/helpers.cjs',
   'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud.test.js',
   'tests/integration.test.js', 'tests/offline.test.js', 'tests/road-shiny.test.js',
-  'tests/save-store.test.js', 'tests/tracking-safety.test.js', 'tests/trade-integration.test.js',
-  'tests/trades.test.js', 'tests/updates.test.js', 'tests/fixtures/trade-basis.json',
-  'tests/fixtures/encounter-oracle.cjs', 'tests/fixtures/trade-oracle.cjs', 'tests/publish.test.js',
+  'tests/save-store.test.js', 'tests/tracking-safety.test.js',
+   'tests/updates.test.js',
+  'tests/fixtures/encounter-oracle.cjs',  'tests/publish.test.js',
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
   'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
@@ -34,6 +34,6 @@ if (require.main === module) {
   console.log('可上传源码：' + prepare(path.join(root, 'dist', 'github-upload-' + version)));
 }
 // 仅删除明确退役的受管理文件，不触及仓库中的其他文件。
-const retired = ['road-queue.js', 'road-resume.js', 'road-collection.js',
+const retired = ['trade.css', 'trade-page.css', 'trade-data.js', 'trade-ui.js', 'trade-page.js', 'trades.js', 'tests/trades.test.js', 'tests/trade-integration.test.js', 'tests/fixtures/trade-basis.json', 'tests/fixtures/trade-oracle.cjs', 'road-queue.js', 'road-resume.js', 'road-collection.js',
   'tests/road-collection.test.js', 'tests/road-collection-integration.test.js', 'scripts/road-collection-smoke.cjs'];
 module.exports = { prepare, names, retired };

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false, clock = false } = {}) {
+function boot({ empty = false, realCapture = false, clock = false, storage } = {}) {
   let now = Date.now();
   const elements = new Map(), timers = [], actions = [];
   let current = freeze(save()), ready = !empty, targetPresent = true;
@@ -24,6 +24,7 @@ function boot({ empty = false, realCapture = false, clock = false } = {}) {
   const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
   const blocked = () => { throw new Error('禁止写游戏数据'); };
   const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
+  if (storage) ctx.chrome = { storage: { local: storage } };
   ctx.PCG_SAVE.read = () => current;
   if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;
@@ -319,11 +320,14 @@ test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫�
   h.tick(); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(h.actions, []);
 });
 
-test('默认速度模式实测比较，收益模式不强制离开当前挂机图，策略改变和定时刷新不修改游戏快照', () => {
-  const h = boot(), before = JSON.stringify(h.snapshot());
+test('巨人洞窟未解锁保持当前图，策略改变和定时刷新不修改游戏快照', () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, unlocked: 2, node: 0, nodes: [{ type: 'wild' }] } });
+  const before = JSON.stringify(h.snapshot());
   assert.equal(h.elements.get('pc-padding-mode').value, 'off');
-  h.elements.get('pc-padding-mode').onchange({ target: { value: 'income' } }); h.tick();
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'giant' } }); h.tick();
   assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
+  assert.match(h.elements.get('pc-padding-status').textContent, /巨人洞窟暂不可用/);
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } }); h.tick();
   assert.equal(h.elements.get('pc-padding-chapter-field').hidden, false);
   assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
@@ -335,13 +339,13 @@ test('界面中途切换速度策略后按新策略执行，显示真实等待�
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], battle: { kind: 'wild', wk: 99 } } });
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
-  assert.equal(h.elements.get('pc-padding-cutoff').value, 'compare');
-  assert.equal(h.elements.get('pc-padding-fields').hidden, true);
+  assert.equal(h.elements.get('pc-padding-cutoff').value, 'opening');
+  assert.equal(h.elements.get('pc-padding-fields').hidden, false);
   assert.match(h.elements.get('pc-padding-measure').textContent, /速度优先策略已切换.*等待当前战斗/);
   assert.deepEqual(h.actions, []);
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();
-  assert.deepEqual(h.actions, [1]);
+  assert.deepEqual(h.actions, [2]);
   assert.match(h.elements.get('pc-padding-measure').textContent, /速度优先已生效/);
   assert.equal(h.snapshot().wildN, 100);
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
@@ -705,4 +709,19 @@ test('手选时实时通道失联或进度回退，保留目标并提示原因',
   live = { ...h.snapshot(), wildN: 119 };
   click(); assert.deepEqual(h.selected(), ['1']);
   assert.match(h.elements.get('pc-selection-note').textContent, /回退/);
+});
+
+test('重选开关与秒数按账号背包恢复，换目标保留，切号默认关闭', async () => {
+  const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };
+  const h = boot({ storage });
+  h.elements.get('pc-auto-reselect').onchange({ target: { checked: true } });
+  const seconds = h.elements.get('pc-reselect-seconds');
+  seconds.value = '45'; seconds.onchange({ target: seconds });
+  const b = boot({ storage });
+  await new Promise(resolve => setImmediate(resolve));
+  b.elements.get('pc-list').rows.find(r => !r.pressed).onclick();
+  assert.equal(b.elements.get('pc-auto-reselect').checked, true);
+  assert.equal(b.elements.get('pc-reselect-seconds').value, '45');
+  b.setSave({ ...b.snapshot(), trainer: { id: 888, since: 1 } }); b.tick();
+  assert.equal(b.elements.get('pc-auto-reselect').checked, false);
 });

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-火箭队 — Chrome/Edge 的 PokéCatch 辅助扩展（Manifest V3 内容脚本）。提供路闪追踪、树果续吃、交换只读分析、隔离离线神兽预测及全自动离线捕获。纯原生 JavaScript，无构建步骤、无第三方运行时依赖。
+火箭队 — Chrome/Edge 的 PokéCatch 辅助扩展（Manifest V3 内容脚本）。提供路闪追踪、树果续吃、隔离离线神兽预测及全自动离线捕获。纯原生 JavaScript，无构建步骤、无第三方运行时依赖。
 
 ## 常用命令
 
@@ -21,7 +21,7 @@ node --test tests\offline-target.test.js tests\offline.test.js
 ```
 完整测试集：
 ```cmd
-node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\trades.test.js tests\trade-integration.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\tracking-recovery.test.js tests\offline.test.js tests\offline-target.test.js tests\offline-window.test.js tests\berry-renewal.test.js tests\updates.test.js tests\mobile-updates.test.js tests\publish.test.js tests\folder.test.js tests\native-navigation.test.js tests\padding-strategy.test.js tests\capture-padding.test.js
+node --test tests\encounters.test.js tests\integration.test.js tests\hud.test.js tests\hud-selection.test.js tests\hud-dock.test.js tests\road-shiny.test.js tests\save-store.test.js tests\berries.test.js tests\berries-integration.test.js tests\berries-hud.test.js tests\tracking-safety.test.js tests\tracking-recovery.test.js tests\offline.test.js tests\offline-target.test.js tests\offline-window.test.js tests\berry-renewal.test.js tests\updates.test.js tests\mobile-updates.test.js tests\publish.test.js tests\folder.test.js tests\native-navigation.test.js tests\padding-strategy.test.js tests\capture-padding.test.js
 ```
 
 ### 浏览器冒烟
@@ -111,7 +111,7 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 ### 测试体系
 
 - **单元测试**：Node.js 内置 `node:test`，不引入第三方框架。
-- **Oracle 夹具**：`tests/fixtures/encounter-oracle.cjs`（336 条路线遭遇规则）、`tests/fixtures/trade-oracle.cjs`（交换计算）、`tests/fixtures/capture-oracle.cjs`（投球片段）。生产环境不得加载 oracle 文件。
+- **Oracle 夹具**：`tests/fixtures/encounter-oracle.cjs`（336 条路线遭遇规则）、`tests/fixtures/capture-oracle.cjs`（投球片段）。生产环境不得加载 oracle 文件。
 - **冒烟测试**：`scripts/browser-smoke.cjs` 使用 Puppeteer 启动临时浏览器，合成存档验证完整流程。另有 `scripts/hud-layout-smoke.cjs`、`scripts/capture-padding-smoke.cjs`、`scripts/tracking-recovery-smoke.cjs` 专项冒烟。
 
 ## 只读边界（红线）
@@ -147,7 +147,6 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 | 原生导航 | `native-navigation.test.js` `tracking-safety.test.js` + `--navigation` |
 | 浮动入口/页头/图标 | `hud-dock.test.js` `hud.test.js` + `--hud` + `scripts/hud-layout-smoke.cjs` |
 | 自动续吃 | `--berries` |
-| 交换规则 | `--trades` |
 | 沙盒/manifest/预测窗 | 完整冒烟 |
 | 更新模块 | `updates.test.js` + `--updates` + 必读 `.agentdocs/frontend/updates.md` |
 | 手机更新 | `mobile-updates.test.js` `folder.test.js` + `--updates` |
@@ -161,7 +160,6 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 - `frontend/encounters.md` — 遭遇预测与自动进图
 - `frontend/hud.md` — 面板展示层与样式约定
 - `frontend/berries.md` — 续吃授权与互斥
-- `frontend/trades.md` — 交换计算
 - `frontend/offline-prediction.md` — 离线沙盒与双样本估算
 - `frontend/tracking-safety-plan.md` — 连续续追与防抢跑
 - `frontend/updates.md` — 更新系统

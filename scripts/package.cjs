@@ -31,8 +31,8 @@ function files() {
     'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
     'shiny-inventory.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
-    'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js', 'trade-data.js',
-    'trade-ui.js', 'trade-page.js', 'trade-page.css', 'trade.css', 'trades.js',
+    'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js',
+
     'update-background.js', 'update-policy.js', 'update-ui.js',
     'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
 }
