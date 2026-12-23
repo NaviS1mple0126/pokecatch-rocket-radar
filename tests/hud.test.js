@@ -154,12 +154,14 @@ test('自动垫步开关位于主界面，与自动追踪并排且默认关闭�
   assert.ok(ui.markup.indexOf('id="pc-padding-options"') > ui.markup.indexOf('id="pc-road-settings"'));
 });
 
-test('常用筛选和加成概览在设置外，帮助保留原折叠入口', () => {
+test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {
   const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<section class="pc-candidates"/)[1];
-  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-status-details']) assert.ok(main.includes('id="' + id + '"'), id);
-  assert.match(main, /<details class="pc-help">/);
+  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear']) assert.ok(main.includes('id="' + id + '"'), id);
+  assert.doesNotMatch(main, /pc-help|pc-metrics-details/);
+  assert.match(ui.markup, /pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"[\s\S]*?<\/details>/);
   const settings = ui.markup.slice(ui.markup.indexOf('id="pc-road-settings"'), ui.markup.indexOf('class="pc-road-overview"'));
-  assert.doesNotMatch(settings, /id="pc-status-details"|class="pc-candidate-filters"|class="pc-help"/);
+  assert.doesNotMatch(settings, /id="pc-status-details"|class="pc-candidate-filters"/);
+  assert.match(settings, /class="pc-help"/);
 });
 
 test('收集任务及指定队列、刷新恢复入口彻底移除', () => {

@@ -63,7 +63,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
 });
 
 test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取消，生效后才选目标', async () => {
-  for (const mode of ['normal', 'stop', 'managed']) {
+  for (const mode of ['normal', 'stop', 'managed', 'preview', 'manual']) {
     const nodes = new Map(), timers = [], attempts = [];
     let current = save({ wildN: 190, items: { 'nanab-berry': 2, 'bluk-berry': 2 },
       dex: { 16: { shiny: true }, 17: { shiny: true }, 18: { shiny: true } },
@@ -73,7 +73,8 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
         classList: { contains: () => false, toggle() {} }, setAttribute() {}, querySelectorAll: () => e.rows,
         get innerHTML() { return e.html || ''; }, set innerHTML(html) {
           e.html = html;
-          if (id === 'pc-list') e.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)].map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+          if (id === 'pc-preview') e.rows = [...html.matchAll(/data-preview="(\d+)"/g)].map(m => ({ dataset: { preview: m[1] } }));
+          else if (id === 'pc-list') e.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)].map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
           else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], el(m[1]));
         } };
       return e;
@@ -104,9 +105,16 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_MAP_ACTIONS.prepare = async () => null;
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
+    nodes.get('pc-preview-berry').onchange({ target: { checked: true } });
+    assert.match(nodes.get('pc-preview').innerHTML, /百变怪/);
+    assert.match(nodes.get('pc-preview').innerHTML, /仅预演/);
+    assert.match(nodes.get('pc-preview').innerHTML, /蕉香果/);
+    timers[0](); assert.deepEqual(attempts, []);
+    if (mode === 'preview') continue;
     if (mode === 'managed') nodes.get('pc-berry-list').onchange({ target: { dataset: { berry: 'bluk-berry' }, checked: true } });
     nodes.get('pc-track-berry').onchange({ target: { checked: true } });
     assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'));
+    if (mode === 'manual') nodes.get('pc-preview').rows[0].onclick();
     timers[0]();
     if (mode === 'managed') {
       assert.ok(!attempts.includes('nanab-berry'));
@@ -115,7 +123,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
       assert.deepEqual(attempts, ['nanab-berry']);
       if (mode === 'stop') nodes.get('pc-track-berry').onchange({ target: { checked: false } });
       finish(); await new Promise(resolve => setImmediate(resolve)); timers[0]();
-      assert.equal(nodes.get('pc-list').rows.some(row => row.dataset.id === '132' && row.active), mode === 'normal');
+      assert.equal(nodes.get('pc-list').rows.some(row => row.dataset.id === '132' && row.active), mode === 'normal' || mode === 'manual');
     }
   }
 });

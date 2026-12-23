@@ -680,3 +680,32 @@ test('无符合筛选的目标保持停止，关闭自动追踪或重选开关�
   h.elements.get('pc-auto-reselect').onchange({ target: { checked: false } });
   h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
 });
+
+test('暂停后手选以实时进度重算，存档延迟和场次前进不吞点击，旧倒计时失效', () => {
+  const h = interruptedBoot(), saved = h.snapshot();
+  h.advance(5000);
+  const live = { ...saved, wildN: 124 };
+  h.ctx.PCG_ROAD_SHINY.scan = save => ({ ready: true, base: save.wildN, merged: [{ gap: 200 - save.wildN, tier: 0 }] });
+  h.ctx.PCG_NATIVE_NAVIGATION = { read: () => live };
+  h.tick();
+  live.wildN = 125;
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '25').onclick();
+  assert.deepEqual(h.selected(), ['25']);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停|中断重选/);
+  h.elements.get('pc-road-search').oninput({ target: { value: '妙蛙' } });
+  h.advance(35000); h.tick();
+  assert.deepEqual(h.selected(), ['25']); assert.deepEqual(h.actions, []);
+});
+
+test('手选时实时通道失联或进度回退，保留目标并提示原因', () => {
+  const h = interruptedBoot();
+  let live = null;
+  h.ctx.PCG_ROAD_SHINY.scan = save => ({ ready: true, base: save.wildN, merged: [{ gap: 200 - save.wildN, tier: 0 }] });
+  h.ctx.PCG_NATIVE_NAVIGATION = { read: () => live };
+  const click = () => h.elements.get('pc-list').rows.find(r => r.dataset.id === '25').onclick();
+  click(); assert.deepEqual(h.selected(), ['1']);
+  assert.match(h.elements.get('pc-selection-note').textContent, /实时/);
+  live = { ...h.snapshot(), wildN: 119 };
+  click(); assert.deepEqual(h.selected(), ['1']);
+  assert.match(h.elements.get('pc-selection-note').textContent, /回退/);
+});

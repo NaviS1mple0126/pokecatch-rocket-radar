@@ -1,7 +1,7 @@
 /* 火箭队交换情报：明确区分判定、撤回时间、结算次数和发布费用。 */
 #pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 14px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
-#pc-hud .pc-nav button[aria-selected="true"] { border-color: var(--pc-red); color: var(--pc-paper); background: var(--pc-red); }
+#pc-hud .pc-nav button[aria-selected="true"] { border-color: var(--pc-red); color: var(--pc-paper); background: var(--pc-red) linear-gradient(112deg, #9c1228, #cc2537 78%, #b4192d 78% 83%, #cf2938 83%); }
 #pc-hud #pc-road-panel { display: flex; flex: 1 1 0; flex-direction: column; gap: 7px; min-height: 0; }
 @media (max-width: 500px) {
   #pc-hud .pc-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 7px 10px 0; }

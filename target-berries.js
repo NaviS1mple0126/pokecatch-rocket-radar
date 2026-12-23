@@ -87,15 +87,79 @@
       return result;
     } };
   }
-  function discover(save, scan, options = {}) {
-    const now = options.now ?? Date.now(), rules = root.PCG_BERRIES, scope = rules.scope(save);
-    if (!scope || !scan?.ready || save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower) return null;
+  function combinationsFor(save, options, now) {
+    const rules = root.PCG_BERRIES;
     const available = (family, choices) => {
       if (rules.active(save, family, now)) return [[]];
       const managed = (options.selected || []).find(k => rules.catalog[k]?.family === family);
       return [[], ...choices.filter(k => (!managed || k === managed) && rules.count(save, k) > 0).map(k => [k])];
     };
-    const combos = available('rare', RARE).flatMap(a => available('dex', ['enigma-berry']).map(b => [...a, ...b])).filter(a => a.length);
+    return available('rare', RARE).flatMap(a => available('dex', ['enigma-berry']).map(b => [...a, ...b])).filter(a => a.length);
+  }
+  // 同一闪点的投影只建一次地图。进度前进时重新筛选剩余窗口，不把投影混入真实路线缓存。
+  function createPreview() {
+    let signature, start, projectedRows;
+    return function preview(save, hit, rows, options = {}) {
+      const now = options.now ?? Date.now(), rules = root.PCG_BERRIES, scope = rules.scope(save);
+      const base = options.base, K = base + hit?.gap, ui = root.PCG_HUD_UI;
+      const empty = { proposals: [], best: null };
+      const adv = save?.adv;
+      if (!scope || !adv || adv.event || adv.zone || adv.tower || adv.league || !Number.isSafeInteger(K) || K <= base) return empty;
+      const combos = combinationsFor(save, options, now);
+      if (!combos.length) return empty;
+      const odds = root.PCG_ACTUAL_ODDS.create(save, now);
+      const capture = row => root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
+      if (capture({ id: 10, rate: 255 }).state !== 'catch') return empty;
+      const contextKey = root.PCG_ENCOUNTERS.create(save, now).cacheKey();
+      const key = JSON.stringify([scope, K, hit.tier, contextKey, combos, adv.unlocked ?? adv.chapter]);
+      if (signature !== key || base < start) {
+        projectedRows = combos.map(keys => {
+          const snapshot = project(save, keys, now);
+          const engine = root.PCG_ENCOUNTERS.create(snapshot, now);
+          return { keys, rows: root.PCG_ROUTING.build(snapshot, base, K, engine, ch => odds.eligible(ch, hit.tier)) };
+        });
+        signature = key; start = base;
+      }
+      const inventory = root.PCG_SHINY_INVENTORY.create(save), actual = new Map(), added = new Map();
+      const make = row => {
+        const route = root.PCG_ROUTING.selectRoute(row, base, true);
+        if (!route) return null;
+        const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base };
+        track.captureOutcome = capture(track);
+        if (track.captureOutcome.state !== 'catch') return null;
+        track.shinyGain = inventory.gain(track.id);
+        track.captureChance = odds.captureChance(track.id, track.rate);
+        track.shinyPriority = root.PCG_CAPTURE_OUTCOME.priority(track);
+        return track;
+      };
+      for (const row of rows) {
+        const current = make(row);
+        if (current) actual.set(row.id, current);
+      }
+      for (const group of projectedRows) for (const row of group.rows) {
+        if (actual.has(row.id)) continue;
+        const track = make(row);
+        if (!track || (options.filterDex && !track.shinyGain)) continue;
+        const prev = added.get(row.id);
+        if (prev && (prev.track.probability > track.probability ||
+          prev.track.probability === track.probability && prev.keys.length <= group.keys.length)) continue;
+        track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
+        added.set(row.id, { track, keys: group.keys, scope, base, contextKey });
+      }
+      const visible = ui.filterCandidates([...added.values()].map(p => p.track), options);
+      const proposals = ui.sortCandidates(visible, options.mode).map(row => added.get(row.id));
+      // 自动消费只接受实质增益，不为同分时的先后顺序或物种编号吃果。
+      const rank = t => options.mode === 'rarity' ? ui.rarityRank[ui.rarity(t.id)] || 0 : 0;
+      const improves = (a, b) => !b || (rank(a) !== rank(b) ? rank(a) > rank(b) : a.shinyPriority > b.shinyPriority + EPS);
+      const current = [...actual.values()].filter(t => t.shinyGain > 0);
+      const best = proposals.find(p => p.track.shinyGain > 0 && current.every(t => improves(p.track, t))) || null;
+      return { proposals, best };
+    };
+  }
+  function discover(save, scan, options = {}) {
+    const now = options.now ?? Date.now(), rules = root.PCG_BERRIES, scope = rules.scope(save);
+    if (!scope || !scan?.ready || save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower) return null;
+    const combos = combinationsFor(save, options, now);
     if (!combos.length) return null;
     const base = scan.base, dex = root.PCG_SAVE.shinyDexIds(save), actualOdds = root.PCG_ACTUAL_ODDS.create(save, now);
     const hits = (scan.merged || []).filter(h => h.gap > 0 && actualOdds.next({ merged: [h] })).slice(0, 3);
@@ -135,12 +199,17 @@
     const base = root.PCG_ROAD_SHINY.wildBase(save).base, track = proposal.track;
     if (base < proposal.base || base >= track.K || !root.PCG_TRACKING_CONTROLLER.source(track, save, base))
       return wait('拓展方案来源或进度已变化，等待重新规划');
+    if (track.routes && !root.PCG_ROUTING.selectRoute(track, base, true)) return wait('预演路线已错过安全进图窗口');
+    const adv = save.adv;
+    if (!adv || adv.event || adv.zone || adv.league || adv.tower) return wait('特殊地图暂停树果预演');
     const pending = proposal.keys.filter(key => rules.active(save, rules.catalog[key].family, now)?.key !== key);
     for (const key of pending) {
       const family = rules.catalog[key].family, managed = (options.selected || []).find(k => rules.catalog[k]?.family === family);
       if (rules.active(save, family, now) || managed && managed !== key || rules.count(save, key) <= 0)
         return wait('果子管理选择、库存或当前效果已变化，取消旧拓展方案');
     }
+    if (pending.length === proposal.keys.length && proposal.contextKey !== root.PCG_ENCOUNTERS.create(save, now).cacheKey())
+      return wait('预演环境已变化，等待重新扫描');
     const projected = project(save, pending, now), result = evaluate(track, projected, now);
     if (!result.catchable || result.score <= 0) return wait('拓展方案已失效，等待重新扫描');
     if (!pending.length) return { ready: false, confirmed: true, reason: '遭遇果已确认生效，重新读取真实候选' };
@@ -148,11 +217,19 @@
     const eta = options.etaFor?.(track.K - base);
     if (eta?.[1] > 50 * 60000) return wait('拓展目标较远，暂缓消耗遭遇果');
     if (!eta && (!Number.isFinite(entry) || entry - base > Math.max(10, options.lead || 5)))
-      return wait('已找到可补图鉴拓展目标' + track.name + '，等待测速或临近入图再吃果');
+      return wait('已找到预演目标' + track.name + '，等待测速或临近入图再吃果');
     const key = pending[0];
     if ((options.retryAt?.[key] || 0) > now) return wait('拓展方案等待树果操作冷却');
-    return { ready: true, key, keys: pending, reason: '当前无可执行补图鉴目标，使用' + rules.catalog[key].name +
+    return { ready: true, key, keys: pending, reason: '树果预演：使用' + rules.catalog[key].name +
       '后可尝试追踪' + track.name + '；生效前不作为真实候选' };
   }
-  root.PCG_TARGET_BERRIES = { project, evaluate, choose, create, discover, opportunityPlan };
+  function confirmedRow(proposal, save) {
+    const p = proposal.track, base = root.PCG_ROAD_SHINY.wildBase(save).base;
+    const engine = root.PCG_ENCOUNTERS.create(save), odds = root.PCG_ACTUAL_ODDS.create(save);
+    const row = root.PCG_ROUTING.build(save, base, p.K, engine, ch => odds.eligible(ch, p.tier)).find(r => r.id === p.id);
+    if (!row || !root.PCG_ROUTING.selectRoute(row, base, true) ||
+      root.PCG_CAPTURE_OUTCOME.evaluate(save, row, p.K, odds).state !== 'catch') return null;
+    return { row, base, contextKey: engine.cacheKey() };
+  }
+  root.PCG_TARGET_BERRIES = { confirmedRow, project, evaluate, choose, create, createPreview, discover, opportunityPlan };
 })(typeof window !== 'undefined' ? window : globalThis);

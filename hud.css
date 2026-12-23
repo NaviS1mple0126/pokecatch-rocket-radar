@@ -143,7 +143,10 @@
 #pc-hud .pc-help summary::-webkit-details-marker { display: none; }
 #pc-hud .pc-help summary span { display: inline-block; margin-left: 5px; color: var(--pc-muted); transition: transform .12s; }
 #pc-hud .pc-help[open] summary span { transform: rotate(180deg); }
-#pc-hud .pc-help p { max-height: 130px; overflow-y: auto; margin: 8px 0 0; color: var(--pc-muted); font-size: 13px; line-height: 1.7; }
+#pc-hud .pc-help p { margin: 8px 0; color: var(--pc-muted); font-size: 13px; line-height: 1.7; }
+#pc-hud .pc-settings-body .pc-help { padding: 0 10px; margin-bottom: 8px; border-radius: 7px; background: var(--pc-subtle); }
+#pc-hud .pc-help summary { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; font-weight: 650; }
+#pc-hud .pc-help-body { display: flow-root; }
 #pc-hud .pc-readonly { display: flex; align-items: center; flex-shrink: 0; gap: 6px; color: var(--pc-success); font-size: 12.5px; white-space: nowrap; }
 #pc-hud button:focus-visible, #pc-hud input:focus-visible, #pc-hud summary:focus-visible { outline: 2px solid var(--pc-red); outline-offset: 3px; }
 @media (max-width: 500px) {
@@ -387,15 +390,8 @@
 #pc-hud .pc-road-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; }
 #pc-hud .pc-road-toolbar > .pc-road-settings { flex-shrink: 0; }
 
-#pc-hud .pc-road-overview { display: grid; flex: 0 0 auto; flex-direction: column; gap: 3px 10px; min-width: 0; color: var(--pc-muted); font-size: 13px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); position: relative; }
-#pc-hud .pc-road-overview .pc-candidate-filters { margin: 0; flex-wrap: wrap; grid-column: 1 / -1; }
-#pc-hud .pc-road-overview .pc-k-values { margin-top: 0; }
-#pc-hud .pc-road-overview .pc-tier { margin-top: 3px; padding-top: 3px; }
-#pc-hud .pc-road-overview .pc-help { flex: 0 0 auto; }
-#pc-hud .pc-road-overview .pc-help summary { min-height: 28px; display: flex; align-items: center; }
-#pc-hud .pc-road-overview .pc-help[open] { position: static; }
-#pc-hud .pc-help-body { position: absolute; z-index: 6; inset: 100% 0 auto; max-height: min(260px, 40dvh); overflow-y: auto; padding: 10px; border: 1px solid var(--pc-border); border-radius: 8px; background: var(--pc-bg); box-shadow: 0 8px 22px #0002; }
-#pc-hud .pc-help-body p { max-height: none; overflow: visible; }
+#pc-hud .pc-road-overview { flex: 0 0 auto; min-width: 0; }
+#pc-hud .pc-road-overview .pc-candidate-filters { margin: 0; flex-wrap: wrap; }
 
 #pc-hud .pc-road-toolbar { position: relative; }
 #pc-hud #pc-road-sort-label { display: none; }
@@ -404,10 +400,6 @@
 #pc-hud .pc-mission-distance { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 7px 12px 0; color: var(--pc-muted); font-size: 13px; }
 #pc-hud .pc-mission-distance strong { color: var(--pc-red); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 #pc-hud .pc-mission-distance small { font-size: 12.5px; font-variant-numeric: tabular-nums; }
-#pc-hud .pc-metrics-details > summary { display: flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--pc-muted); font-size: 13px; }
-#pc-hud .pc-metrics-details > summary::after { content: '＋'; margin-left: auto; }
-#pc-hud .pc-metrics-details[open] > summary::after { content: '−'; }
-#pc-hud .pc-metrics-details[open] { padding: 0 8px 8px; border: 1px solid var(--pc-border); border-radius: 8px; background: var(--pc-surface); }
 #pc-hud .pc-row[data-outcome="catch"] .pc-capture-result { display: none; }
 #pc-hud:has(#pc-show-details:checked) .pc-row[data-outcome="catch"] .pc-capture-result { display: flex; }
 #pc-hud:has(#pc-show-details:checked) .pc-row-collection { display: block; }
@@ -417,3 +409,48 @@
 #pc-hud .pc-reselect-delay { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
 #pc-hud .pc-reselect-delay input { width: 76px; min-height: 36px; padding: 4px 7px; border: 1px solid var(--pc-border); border-radius: 7px; color: var(--pc-text); background: var(--pc-surface); }
 #pc-hud .pc-reselect-help { margin: 5px 0 12px; color: var(--pc-muted); font-size: 13px; line-height: 1.7; }
+
+/* 红日、楼群与扫光只占标题留白，不覆盖操作区。 */
+#pc-hud .pc-header { overflow: hidden; isolation: isolate; background: #15151b; }
+#pc-hud .pc-city { position: absolute; left: 29%; bottom: 0; width: 45%; height: 100%; z-index: -1; pointer-events: none; mask-image: linear-gradient(90deg, transparent, black 22% 78%, transparent); }
+#pc-hud .pc-header .pc-version { background: #15151b; border-color: #75666a; }
+#pc-hud .pc-sweep { transform-origin: 109px 66px; }
+#pc-hud .pc-track-heading { background: radial-gradient(circle, #ffffff19 1px, transparent 1.4px) center / 5px 5px, linear-gradient(110deg, #15151b 50%, #57172a 82%, #281820 82%), #15151b; }
+#pc-hud .pc-track-heading .pc-mission-insignia { background: var(--pc-red); transform: skew(-8deg); }
+#pc-hud .pc-list-title strong::before { content: ""; display: inline-block; width: 5px; height: 14px; margin-right: 8px; transform: skew(-12deg); background: var(--pc-red); }
+#pc-hud .pc-row-name { text-decoration: none; }
+#pc-hud #pc-selection-note { color: var(--pc-red); font-weight: 600; }
+#pc-hud .pc-metrics-details { flex: none; min-width: 0; }
+#pc-hud .pc-metrics-details > summary { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+#pc-hud .pc-metrics-details .pc-status-box { flex: 1; min-width: 0; }
+#pc-hud .pc-phase { flex: none; }
+#pc-hud .pc-phase i { background: var(--pc-success); }
+#pc-hud .pc-more { display: flex; align-items: center; gap: 6px; flex: none; padding: 4px 9px; border-radius: 6px; color: var(--pc-red); background: var(--pc-red-soft); font-size: 13px; font-weight: 650; }
+#pc-hud .pc-more::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+#pc-hud .pc-metrics-details[open] .pc-more::after { transform: translateY(2px) rotate(225deg); }
+#pc-hud #pc-status-details { padding: 6px 10px 9px; background: var(--pc-surface); border: 1px solid var(--pc-border); border-radius: 8px; }
+@media (max-width: 500px) {
+  #pc-hud .pc-city { left: 30%; width: 35%; }
+  #pc-hud .pc-summary-top, #pc-hud .pc-next { gap: 4px; }
+}
+@keyframes pc-city-sweep { from { transform: rotate(-36deg); } to { transform: rotate(34deg); } }
+@keyframes pc-city-light { 50% { opacity: .25; } }
+@keyframes pc-page-enter { from { transform: translateY(4px); opacity: .75; } }
+@media (prefers-reduced-motion: no-preference) {
+  #pc-hud .pc-sweep { animation: pc-city-sweep 3.8s ease-in-out infinite alternate; }
+  #pc-hud .pc-beacon { animation: pc-city-light 2.4s ease-in-out infinite; }
+  #pc-hud .pc-body > [role="tabpanel"]:not([hidden]), #pc-hud .pc-metrics-details[open] #pc-status-details { animation: pc-page-enter .18s ease-out; }
+  #pc-hud .pc-nav button, #pc-hud .pc-row { transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
+  #pc-hud .pc-nav button:hover { background-color: #42232b; }
+  #pc-hud .pc-nav button:active, #pc-hud .pc-row:active { transform: scale(.986); }
+}
+
+#pc-hud .pc-preview:empty { display: none; }
+#pc-hud .pc-preview { flex: none; max-height: min(205px, 49%); margin-bottom: 6px; overflow-y: auto; border-radius: 8px; background: var(--pc-warning-bg); color: var(--pc-warning); font-size: 13px; }
+#pc-hud .pc-preview summary, #pc-hud .pc-preview-empty { padding: 7px 10px; font-weight: 650; }
+#pc-hud .pc-preview summary { position: sticky; top: 0; z-index: 1; background: var(--pc-warning-bg); cursor: pointer; }
+#pc-hud .pc-preview p { margin: 0 10px 6px; }
+#pc-hud .pc-preview button { display: grid; grid-template-columns: 1fr auto; gap: 3px; width: 100%; padding: 8px 10px; border: 0; border-top: 1px dashed var(--pc-border); color: var(--pc-text); background: var(--pc-surface); text-align: left; font-size: 14px; }
+#pc-hud .pc-preview button span { color: var(--pc-red); font-weight: 650; }
+#pc-hud .pc-preview button small { grid-column: 1 / -1; font-size: 13px; }
+#pc-hud .pc-preview button:enabled:hover { background: var(--pc-red-soft); }

@@ -233,7 +233,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   }
   await game('localStorage.setItem("gachamon-save-v1",window.__terminalRaw);delete window.__terminalRaw;document.getElementById("pc-offline-tab-manual").click();true');
   await delay(1200);
-  await game('document.getElementById("pc-tab-road").click();document.querySelector(".pc-metrics-details").open=true;true');
+  await game('document.getElementById("pc-tab-road").click();document.querySelector(".pc-metrics-details summary").click();true');
   await delay(1200);
   assert.equal(await game('document.querySelector(".pc-metrics-details").open'), true, '秒级更新保留详情展开');
   assert.match(await game('document.getElementById("pc-status-details").textContent'), /当前 k/);
@@ -265,7 +265,44 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.equal(await game('document.querySelector("#pc-list .pc-row.active .pc-row-name").textContent'), name);
   assert.match(await game('document.getElementById("pc-track").textContent'), /中断后已重新探测/);
   assert.equal(await game('JSON.parse(localStorage.getItem("gachamon-save-v1")).wildN'), 120);
+  await game(`document.getElementById("pc-road-filter-clear").click();
+    (()=>{const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.adv.node=1;save.wildN=121;
+    localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
+  await delay(1200);
+  assert.match(await game('document.getElementById("pc-track").textContent'), /中断重选/);
+  const chosen = await game(`(()=>{const row=[...document.querySelectorAll('#pc-list .pc-row:not(.active)')].find(e=>e.textContent.includes('多落点'));
+    const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.wildN++;
+    localStorage.setItem('gachamon-save-v1',JSON.stringify(save));row.click();return row.dataset.id;})()`);
+  assert.equal(await game('document.querySelector("#pc-list .pc-row.active").dataset.id'), chosen);
+  assert.doesNotMatch(await game('document.getElementById("pc-track").textContent'), /中断重选|已暂停/);
   await game('document.getElementById("pc-auto-reselect").click();localStorage.setItem("gachamon-save-v1",window.__reselectRaw);delete window.__reselectRaw;document.getElementById("pc-road-filter-clear").click();true');
   console.log('Chrome默认关闭、实际计时、节点重置后按筛选重新探测及游戏计数不变验证通过。');
+  // 独立合成背包只授权预演，投影行不能作为真实可捕获行或触发消耗。
+  await game(`window.__beforeFruit=localStorage.getItem('gachamon-save-v1');
+    (()=>{const s=JSON.parse(window.__beforeFruit);s.trainer={id:98,since:1700000000};s.wildN=100;
+    s.adv={chapter:0,unlocked:101,gifts:{},badges:[],capture:{on:true}};s.dex={};s.buffs={};
+    s.items={'nanab-berry':3,'enigma-berry':2,'bluk-berry':2,'cheri-berry':2};
+    window.__fruitRaw=JSON.stringify(s);localStorage.setItem('gachamon-save-v1',window.__fruitRaw);
+    document.getElementById('pc-preview-berry').click();})();true`);
+  await delay(1800);
+  assert.equal(await game('document.getElementById("pc-track-berry").checked'), false);
+  await game(`(()=>{const rarity=document.getElementById('pc-road-rarity');rarity.value='rare';
+    rarity.dispatchEvent(new Event('change',{bubbles:true}));
+    document.querySelector('#pc-list .pc-row:not(.active)')?.click();})();true`);
+  assert.ok(await game('document.querySelectorAll("#pc-preview [data-preview]:disabled").length>0'), '预演须展示未授权消耗的新增物种');
+  await game('document.querySelector("#pc-preview summary").click();true');
+  await delay(1200);
+  assert.equal(await game('document.querySelector("#pc-preview details").open'), true);
+  assert.equal(await game('localStorage.getItem("gachamon-save-v1")===window.__fruitRaw'), true);
+  for (const width of [560,320]) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);
+    await delay(250);
+    assert.equal((await appearance()).overflow, false);
+    const shot = await call('Page.captureScreenshot', { format:'png' }, session);
+    fs.writeFileSync(path.join(temp, 'preview-' + width + '.png'), Buffer.from(shot.data, 'base64'));
+  }
+  await game('localStorage.setItem("gachamon-save-v1",window.__beforeFruit);document.getElementById("pc-preview-berry").click();document.getElementById("pc-road-filter-clear").click();delete window.__beforeFruit;delete window.__fruitRaw;true');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  console.log('树果预演独立授权、展开保留、窄屏及库存不变通过。');
   await require('./offline-auto-raid-smoke.cjs')(controls);
 };

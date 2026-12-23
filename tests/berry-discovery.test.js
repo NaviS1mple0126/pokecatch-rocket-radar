@@ -56,3 +56,53 @@ test('拓展扫描有界、远期没有测速不抢吃；果子效果不改善�
   assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(p, s, { now, etaFor: () => [3000000, 3100000] }).ready, false);
   assert.equal(c.PCG_TARGET_BERRIES.discover({ ...s, items: { 'enigma-berry': 5 } }, scan, { now }), null);
 });
+
+test('同一闪点已有鸭宝宝，蕉香果预演仍列出新增壶壶，不消耗同稀有度低收益方案', () => {
+  const c = load(), time = new Date(2026, 11, 23, 12).getTime();
+  const s = freeze(save({ trainer: { id: 98, since: 1700000000 }, items: { 'nanab-berry': 3 },
+    adv: { chapter: 0, unlocked: 101, gifts: {}, badges: [], capture: { on: true } } }));
+  const rows = c.PCG_ROUTING.build(s, 100, 141, c.PCG_ENCOUNTERS.create(s, time));
+  assert.ok(rows.some(r => r.name === '鸭宝宝'));
+  const preview = c.PCG_TARGET_BERRIES.createPreview(), hit = { gap: 41, tier: 0 };
+  const options = { base: 100, now: time, mode: 'rarity', tier: 'rare' };
+  const result = preview(s, hit, rows, options);
+  const p = result.proposals.find(x => x.track.name === '壶壶');
+  assert.ok(p); assert.deepEqual(plain(p.keys), ['nanab-berry']);
+  assert.equal(result.best, null);
+  assert.ok(!result.proposals.some(x => x.track.name === '鸭宝宝'));
+  assert.equal(preview(s, hit, rows, { ...options, name: '鸭宝宝' }).proposals.length, 0);
+  assert.equal(preview(s, hit, rows, { ...options, selected: ['bluk-berry'] }).proposals.length, 0);
+  assert.equal(s.items['nanab-berry'], 3);
+});
+
+test('稀有优先允许提升稀有度，补图鉴模式不替换更高收益，缓存前进时重验安全窗口', () => {
+  const { c, s, scan } = setup();
+  const live = { ...s, dex: {} };
+  c.PC_ENCOUNTER_DATA.tiers = { ...c.PC_ENCOUNTER_DATA.tiers, 16: 'common', 132: 'rare' };
+  c.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', weight: 1 });
+  const preview = c.PCG_TARGET_BERRIES.createPreview(), rows = c.PCG_ROUTING.build(live);
+  const run = (mode, base = 190) => preview(live, { ...scan.merged[0], gap: 200 - base }, rows, { now, mode, base });
+  assert.equal(run('dex').best, null);
+  const best = run('rarity').best;
+  assert.equal(best.track.id, 132);
+  assert.deepEqual(plain(best.keys), ['nanab-berry']);
+  assert.equal(run('rarity', 198).proposals.length, 0);
+  assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(best, { ...live, wildN: 198 }, { now }).ready, false);
+  assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(best, { ...live, adv: { ...live.adv, zone: 1 } }, { now }).ready, false);
+});
+
+test('双果预演逐颗核实，第二颗未生效时不能当成真实候选', () => {
+  const { c, s, scan } = setup(), api = c.PCG_TARGET_BERRIES;
+  const build = c.PCG_ROUTING.build, create = c.PCG_ENCOUNTERS.create;
+  const projected = x => x.buffs?.dex ? x : { ...x, buffs: {} };
+  c.PCG_ROUTING.build = x => build(projected(x));
+  c.PCG_ENCOUNTERS.create = (x, at) => create(projected(x), at);
+  const p = api.createPreview()(s, scan.merged[0], build(s), { now, base: 190 }).best;
+  assert.deepEqual(plain(p.keys), ['nanab-berry', 'enigma-berry']);
+  const first = api.project(s, [p.keys[0]], now);
+  assert.equal(api.opportunityPlan(p, first, { now }).key, 'enigma-berry');
+  assert.equal(api.confirmedRow(p, first), null);
+  const both = api.project(first, [p.keys[1]], now);
+  assert.equal(api.opportunityPlan(p, both, { now }).confirmed, true);
+  assert.equal(api.confirmedRow(p, both).row.id, 132);
+});
