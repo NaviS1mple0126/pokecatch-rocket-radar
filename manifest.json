@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "4.9.1",
+  "version": "4.10.0",
   "description": "路闪连续追踪、独立离线神兽预测；进章使用游戏原生入口或原按钮，树果使用原按钮，不直接回写游戏数据。",
   "permissions": [
     "storage",
@@ -94,6 +94,7 @@
         "routing.js",
         "map-actions.js",
         "navigation-bridge.js",
+        "today-tasks.js",
         "hud-ui.js",
         "berries.js",
         "berry-actions.js",
@@ -121,6 +122,9 @@
         "road-preferences.js",
         "road-diagnostic.js",
         "road-display-plan.js",
+        "today-road.js",
+        "today-ui.js",
+        "today-runtime.js",
         "content.js"
       ],
       "run_at": "document_idle"

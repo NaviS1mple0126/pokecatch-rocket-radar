@@ -385,3 +385,73 @@ test('真实导航桥即使K未变也按秒重新读取手动果效、堆叠和�
   h.advance(7200001); assert.equal(odds(), 1);
   assert.equal(h.bridge.read().wildN, 100); assert.deepEqual(h.calls, []);
 });
+
+test('每日待办独立桥仅投影已加载的白名单统计，不触发原生迁移、网络或动作', () => {
+  const h = harness({ clock: true }), now = Date.now();
+  const ctx = h.isolated;
+  vm.runInContext(fs.readFileSync(path.join(root, 'today-tasks.js'), 'utf8'), ctx);
+  const day = ctx.PCG_TODAY_TASKS.dayKey(now);
+  const never = () => { throw Error('禁止调用会初始化原生存档或联网的方法'); };
+  Object.assign(h.namespace.Game, { time: () => now, regionDone: () => true, tierIndex: () => 1 });
+  h.namespace.Clock = { sure: true };
+  h.namespace.CONFIG = { CANDY_RUN: { UNLOCK: 'Maître Hoenn', MORE: ['kalos'] }, BLOC_BOSS: { MORE: ['kalos'] },
+    UNDERGROUND: { OPEN_BADGE: 'Forêt', PER_DAY: 8, PER_BOUGHT: [1, 1, 0], SLOT_BUY: [150, 500, 1000] },
+    RAID: { UNLOCK: 'Maître' }, WORLD_TRADE: { ON: true } };
+  h.namespace.STORY.REGIONS = [{ key: 'kanto', open: true, dex: [1, 151] }];
+  h.namespace.CandyRun = { state: never, today: never }; h.namespace.BlocBoss = { state: never, loadDay: never };
+  h.namespace.Underground = { today: never, left: never }; h.namespace.Raids = { sync: never, drawn: never, get state() { return never(); } };
+  h.namespace.WorldTrade = { day: never }; h.namespace.Cloud = { raids: { days: never } };
+  h.namespace.DayFile = { get: never, file: { v: 1, day, seed: 'secret-seed',
+    candy: { day, type: 'normal' }, bloc: { day, boss: 143, taste: 'atk' },
+    raids: { drawFrom: day, days: { [day]: { kanto: 1 } }, seed: 'secret-seed' } } };
+  h.set(freeze({ ...h.get(), adv: { ...h.get().adv, badges: ['Maître Hoenn', 'Maître', 'Forêt', 'Maître Johto'],
+    event: { raid: true, reg: 'kanto', date: day, id: 1, secret: 'private-event' } },
+    stats: { shinyMet: 10, shinyGot: 9, unrelated: 'private-stat' }, dayDraw: { day, reg: 'kanto', seed: 'private-draw' },
+    candy: { played: day, runs: 1, run: { day, floor: 5, mons: [{ uid: 'private-candy' }] } },
+    bloc: { played: day, runs: 1 }, under: { day, extra: 2, sent: 5, slots: [{ start: now - 1000, end: now + 1000, mons: ['private-team'] }] },
+    raids: { done: {}, doneBoss: {}, team: ['private-team'] },
+    worldReset1912: 1, worldDay: { d: day, ns: [1, 0, 0] },
+    worldOuts: [{ mon: { id: 4, uid: 'private-mono', shiny: true }, secret: 'private-trade' }] }));
+  const before = JSON.stringify(h.get());
+  const state = h.bridge.dailyStatus();
+  const result = ctx.PCG_TODAY_TASKS.compute(state, Date.now());
+  assert.equal(state.gameTime, now); assert.equal(state.clockSure, true);
+  assert.equal(state.stats.shinyMet, 10); assert.equal(state.stats.shinyGot, 9);
+  assert.deepEqual(Array.from(state.trade.caps), [3, 2, 1]);
+  assert.equal(result.tasks.find(t => t.id === 'trade').breakdown[1].reserved, 1);
+  assert.equal(result.tasks.find(t => t.id === 'candy').state, 'in-progress');
+  assert.equal(result.tasks.find(t => t.id === 'raid').state, 'in-progress');
+  assert.ok(!JSON.stringify(state).includes('private-')); assert.ok(!JSON.stringify(state).includes('secret-seed'));
+  assert.equal(JSON.stringify(h.get()), before); assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.requests.map(r => r.command), ['dailyStatus']);
+  h.lost(true);
+  const lost = h.bridge.dailyStatus();
+  assert.equal(lost.scope, state.scope); assert.equal(lost.lost, true); assert.equal(lost.stats, null);
+  assert.equal(lost.candy, undefined);
+  assert.equal(ctx.PCG_TODAY_TASKS.compute(lost).tasks[0].state, 'unknown');
+  h.lost(false);
+  const dispatch = h.document.dispatchEvent.bind(h.document);
+  h.document.dispatchEvent = event => event.type.includes('request') ? true : dispatch(event);
+  assert.equal(h.bridge.dailyStatus(), null, '断流不可回退旧存档');
+  assert.equal(ctx.PCG_TODAY_TASKS.read().tasks[0].state, 'unknown');
+});
+
+test('每日桥只投影当前原生 trainer.sprite 安全名，不访问外部账号或触发头像动作', () => {
+  const h = harness({ clock: true });
+  h.namespace.Game.time = () => Date.now();
+  h.namespace.Clock = { sure: false };
+  h.namespace.Cloud = { profile() { throw Error('不可读取外部账号头像'); } };
+  h.namespace.TrainerCard = { refreshTrigger() { throw Error('不可触发原生头像动作'); } };
+  for (const sprite of ['red', 'rocketgrunt-hgss', 'custom_12', '../no', 'https://outside', null, undefined]) {
+    const trainer = { ...h.get().trainer, sprite, privateAvatar: 'secret-value' };
+    h.set(freeze({ ...h.get(), trainer }));
+    const result = h.bridge.dailyStatus();
+    const valid = typeof sprite === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(sprite);
+    assert.equal(result.avatarSprite, valid ? sprite : null);
+    assert.equal(result.clockSure, false);
+    assert.doesNotMatch(JSON.stringify(result), /secret-value/);
+    assert.deepEqual(h.calls, []);
+  }
+  h.lost(true);
+  assert.equal(h.bridge.dailyStatus().avatarSprite, null);
+});

@@ -33,6 +33,7 @@ function files() {
     'shiny-bonus.js', 'shiny-inventory.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js',
 
+    'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-runtime.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
     'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
 }

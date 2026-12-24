@@ -1,0 +1,227 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, root } = require('./helpers.cjs');
+const key = '2026-12-24', time = Date.UTC(2026, 11, 24, 12, 10), reset = Date.UTC(2026, 11, 24, 23);
+function ctx() {
+  const c = load();
+  if (!c.PCG_TODAY_UI) vm.runInContext(fs.readFileSync(path.join(root, 'today-ui.js'), 'utf8'), c, { filename: 'today-ui.js' });
+  return c;
+}
+const task = (id, state, value, limit, meaning='completed', extra={}) => ({
+  id, state, progress: value === null ? null : { value, limit, meaning }, source: 'live',
+  sourceDay: key, observedAt: time, freshness: 'live', ...extra
+});
+const snapshot = tasks => ({ dayKey:key, resetAt:reset, resetZone:'Europe/Paris', generatedAt:time, tasks });
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('今日初始五项等待读取，无数据不填0，也不假定任务上限或捕获次数', () => {
+  const ui = ctx().PCG_TODAY_UI, v = ui.model(null, null);
+  assert.equal(v.headline, '— / 5');
+  assert.equal(v.pending, 5);
+  assert.equal(v.summary, '待同步 5');
+  assert.equal(v.day, '巴黎游戏日 · 待同步');
+  assert.equal(v.reset, '重置时间待核实');
+  assert.deepEqual(plain(v.tasks.map(t => [t.id, t.label, t.value, t.state])), [
+    ['candy','糖果工厂','—','loading'], ['bloc','口味方块','—','loading'], ['under','地下通道','—','loading'],
+    ['raid','每日异色团体战','—','loading'], ['trade','每日闪光交换','—','loading']
+  ]);
+  assert.equal(v.road.encounters, '—'); assert.equal(v.road.caught, '—');
+});
+
+test('按真实动态上限和成功/已用语义显示，锁定、待同步与未完成分开', () => {
+  const c = ctx(), ui = c.PCG_TODAY_UI;
+  const data = snapshot([
+    task('candy','done',2,2,'used',{details:{running:true}}),
+    task('bloc','todo',0,2,'completed'),
+    task('under','in-progress',3,8,'used',{details:{running:2,waitingRewards:1,previousRunning:1,previousRewards:0,unknownSlots:0}}),
+    task('raid','locked',null,null,'completed'),
+    task('trade','await-page',null,null,'completed',{source:'none',sourceDay:null,freshness:'unknown',hint:'请进入游戏交换所'})
+  ]);
+  const before=JSON.stringify(data), v=ui.model(data,null);
+  assert.equal(v.headline,'1 / 5'); assert.equal(v.summary,'待做 2 · 待同步 1 · 未解锁 1');
+  assert.equal(v.tasks[0].status,'次数用完'); assert.equal(v.tasks[0].meaning,'已用次数');
+  assert.equal(v.tasks[1].value,'0 / 2'); assert.equal(v.tasks[1].meaning,'已完成');
+  assert.equal(v.tasks[2].value,'3 / 8'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
+  assert.equal(v.tasks[3].state,'locked'); assert.equal(v.tasks[3].value,'—');
+  assert.equal(v.tasks[4].state,'await-page'); assert.equal(v.tasks[4].hint,'请进入游戏交换所');
+  assert.equal(v.tasks[4].value,'—'); assert.match(v.reset,/巴黎/); assert.equal(JSON.stringify(data),before);
+});
+
+test('跨日缓存不计入今日，当前日旧证据显示时间但不计完成，未知状态不显示数值', () => {
+  const ui=ctx().PCG_TODAY_UI, v=ui.model(snapshot([
+    task('candy','done',2,2,'used',{sourceDay:'2026-12-23',freshness:'cached'}),
+    task('bloc','done',2,2,'completed',{freshness:'stale'}),
+    task('under','todo',0,10,'used',{source:'none',sourceDay:null,freshness:'unknown'}),
+    task('raid','unknown',null,null,'completed'),
+    task('trade','done',8,8,'completed',{breakdown:[{label:'常见',value:4,limit:4,reserved:0,remaining:0}]})
+  ]),null);
+  assert.equal(v.tasks[0].state,'stale'); assert.equal(v.tasks[0].value,'—'); assert.match(v.tasks[0].meta,/非今日数据/);
+  assert.equal(v.tasks[1].state,'stale'); assert.equal(v.tasks[1].value,'2 / 2'); assert.match(v.tasks[1].meta,/截至/);
+  assert.equal(v.tasks[2].state,'unknown'); assert.equal(v.tasks[2].value,'—');
+  const knownUsed = ui.model(snapshot([task('under','unknown',4,8,'used')]), null).tasks[2];
+  assert.equal(knownUsed.state, 'unknown'); assert.equal(knownUsed.value, '4 / 8');
+  assert.equal(v.done,1); assert.equal(v.pending,4); assert.match(v.tasks[4].detail,/常见 4\/4/);
+});
+
+test('正常捕获和实遇仅按原生差值独立展示，缺口、当前日基线与数据过日明确', () => {
+  const ui=ctx().PCG_TODAY_UI;
+  const r={dayKey:key,encounters:6,caught:4,confidence:'partial',coverageStart:time-3600000,coverageEnd:time,
+    gaps:[{from:time-3000000,to:time-2000000,reason:'期间未持续观察',excluded:true}],missedTargets:null};
+  const v=ui.model(snapshot([]),r).road;
+  assert.equal(v.encounters,'6'); assert.equal(v.caught,'4'); assert.equal(v.missed,'—'); assert.equal(v.status,'覆盖不完整');
+  assert.match(v.coverage,/自 .*开始观察.*可能漏记/); assert.equal(v.gapCount,1);
+  assert.match(v.gapDetails,/期间未持续观察.*未计入/);
+  const translated = ui.model(snapshot([]), {...r, gaps:[{from:time-5000,to:time,reason:'observation-gap',excluded:false}]}).road;
+  assert.match(translated.gapDetails, /观察中断/); assert.doesNotMatch(translated.gapDetails, /未计入|observation-gap/);
+  const base=ui.model(snapshot([]),{...r,encounters:0,caught:0,confidence:'observed',gaps:[]}).road;
+  assert.equal(base.encounters,'0'); assert.match(base.coverage,/并非全天完整数据/);
+  assert.equal(ui.model(snapshot([]),{...r,dayKey:'2026-12-23'}).road.encounters,'—');
+  assert.equal(ui.model(snapshot([]),{...r,confidence:'unknown'}).road.caught,'—');
+  assert.doesNotMatch(ui.markup,/脱球\s*<strong/);
+});
+
+test('绑定只建一次静态区域，秒级数据刷新更新独立文本和进度且保留展开、滚动与焦点', () => {
+  const ui=ctx().PCG_TODAY_UI, nodes=new Map();
+  let writes=0;
+  const panel={scrollTop:100,set innerHTML(value){ writes++; this.html=value; },
+    querySelector(selector) {
+      if (!nodes.has(selector)) nodes.set(selector,{dataset:{},hidden:false,textContent:'',open:false,max:1,value:0,removeAttribute(){}});
+      return nodes.get(selector);
+    }};
+  const host={querySelector:selector=>selector==='#pc-today-panel'?panel:null};
+  const bind=ui.bind(host), get=name=>panel.querySelector('#pc-today-'+name);
+  const detail=get('sources'); detail.open=true; const focus=get('road-gaps'); focus.open=true;
+  const data=snapshot([task('candy','todo',1,2,'used',{hint:'<测试>'})]);
+  bind.render(data,{dayKey:key,encounters:1,caught:0,coverageStart:time,coverageEnd:time,confidence:'observed'});
+  assert.equal(get('candy-value').textContent,'1 / 2'); assert.equal(get('candy-progress').value,1);
+  assert.equal(get('candy-progress').max,2); assert.equal(get('candy-progress').hidden,false);
+  assert.equal(get('candy-hint').textContent,'<测试>'); assert.equal(get('candy-hint').hidden,true); assert.doesNotMatch(panel.html,/<测试>/);
+  bind.render(snapshot([task('candy','done',2,2,'used')]),{dayKey:key,encounters:2,caught:1,coverageStart:time,coverageEnd:time,confidence:'observed'});
+  assert.equal(get('candy-status').textContent,'次数用完'); assert.equal(get('candy-progress').value,2);
+  assert.equal(get('road-caught').textContent,'1'); assert.equal(panel.scrollTop,100);
+  assert.equal(detail.open,true); assert.equal(focus.open,true); assert.equal(writes,1);
+  assert.equal(ui.bind(host),bind); assert.equal(writes,1);
+  bind.render(null,null); assert.equal(get('candy-progress').hidden,true); assert.equal(get('road-met').textContent,'—');
+});
+
+test('今日首导航默认选择且原三页入口保留；手机四列导航和唯一正文滚动，任务无操作按钮', () => {
+  const c=ctx(), markup=c.PCG_HUD_UI.markup, today=c.PCG_TODAY_UI.markup;
+  const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
+  assert.match(markup, /id="pc-tab-today" role="tab" aria-selected="true".*aria-controls="pc-today-panel" aria-label="今日行动"/);
+  assert.match(markup, /<span>今日行动<\/span><\/button>/);
+  assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
+  assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
+  assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
+  assert.match(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/);
+  assert.doesNotMatch(today, /<(?:button|a|input)\b/);
+  assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(4,/);
+  assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
+  assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \.pc-body \{[^}]*overflow-y: auto;/);
+  assert.match(css, /\.pc-nav-long \{ display: none; \}/);
+  assert.match(css, /\.pc-nav-short \{ display: inline; \}/);
+  const scoped=css.slice(css.indexOf('/* 今日：'));
+  assert.doesNotMatch(scoped, /\.pc-today-(?:tasks|task|road|more)[^\{]*\{[^}]*overflow-y: auto/);
+});
+
+
+test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时钟产生短倒计时，设备时间不冒充游戏时钟', () => {
+  const ui=ctx().PCG_TODAY_UI, data={...snapshot([
+    task('candy','done',2,2,'used',{hint:'工厂已结束'}),
+    task('bloc','todo',1,2,'completed',{hint:'方块尚未完成'}),
+    task('under','in-progress',6,10,'used',{details:{running:2,waitingRewards:1,previousRewards:1,unknownSlots:0}}),
+    task('raid','todo',0,1,'completed',{details:{regions:[{region:'kanto',regionLabel:'关都',boss:25,done:false,active:false}]}}),
+    task('trade','todo',4,8,'completed',{breakdown:[{label:'常见',value:2,limit:5,reserved:1},{label:'少见',value:1,limit:2},{label:'稀有',value:1,limit:1}]})
+  ]),gameTime:reset-3*3600000-12*60000};
+  const v=ui.model(data,{dayKey:key,encounters:6,caught:4,confidence:'partial',coverageStart:time-3600000,coverageEnd:time,gaps:[{reason:'中间未观测'}]});
+  assert.equal(v.resetShort,'重置 3时12分'); assert.equal(v.compactSummary,'待做 4');
+  assert.equal(v.tasks[0].compactHint,''); assert.equal(v.tasks[1].compactHint,'');
+  assert.match(v.tasks[2].compactHint,/探索中 2 · 待领 1 · 跨日待领 1/);
+  assert.equal(v.tasks[3].status,'待捕获'); assert.match(v.tasks[3].compactHint,/关都.*皮卡丘/);
+  assert.equal(v.tasks[4].compactHint,'常见 2/5 · 少见 1/2 · 稀有 1/1'); assert.match(v.tasks[4].detail,/占用 1/);
+  assert.match(v.road.compactCoverage,/缺口 1 段/); assert.doesNotMatch(v.road.compactCoverage,/不能|观察范围/);
+  assert.equal(ui.model({...data,gameTime:null},null).resetShort,'重置 00:00');
+  assert.equal(ui.model({...data,gameTime:null},{dayKey:'2026-12-23',coverageEnd:time,confidence:'observed'}).resetShort,'重置 00:00');
+  assert.equal(ui.model(null,null).resetShort,'重置待核实');
+});
+
+test('当前游戏账号方形像素头像，统计和来源说明放在唯一默认折叠详情，桌面按内容高度显示', () => {
+  const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
+  const details=html.indexOf('<details id="pc-today-sources"');
+  assert.ok(details>html.indexOf('id="pc-today-road-caught"'));
+  assert.equal((html.match(/<details\b/g)||[]).length,1);
+  assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
+  assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);
+  assert.doesNotMatch(html, /<img[^>]*src=/);
+  assert.match(html, /id="pc-today-title">今日待办/);
+  assert.match(css, /\.pc-today-leader \{ width: 80px; height: 80px; \}/);
+  assert.match(css, /\.pc-today-leader \{ width: 48px; height: 48px; \}/);
+  assert.match(css, /\.pc-today-leader \{[^}]*width: 56px; height: 56px;/);
+  assert.match(css, /#pc-today-avatar-canvas \{[^}]*image-rendering: pixelated/);
+  assert.doesNotMatch(html, /(?:src|href)="https?:/);
+  assert.doesNotMatch(html.slice(0,details), /脱球、转糖|数据来源与统计口径|巴黎游戏日/);
+  assert.match(html.slice(details), /脱球、转糖/);
+  assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \{ height: auto; \}/);
+});
+
+test('当前账号像素头像只绘制确切的已加载原生图；切号/切形象/失联清旧，不新增网络、重绘或持久化', () => {
+  const old = 'icons/today-action.webp';
+  const manifest = require('../manifest.json');
+  assert.equal(fs.existsSync(path.join(root, old)), false);
+  assert.equal(manifest.web_accessible_resources.some(r => r.resources.includes(old)), false);
+  assert.equal(require('../scripts/package.cjs').files().includes(old), false);
+  assert.equal(require('../scripts/prepare-upload.cjs').names.includes(old), false);
+  const c = ctx(), nodes = new Map(), draws = [], clears = [], queries = [], network = [];
+  c.URL = URL;
+  c.location = { origin: 'https://pokecatch-online.app', href: 'https://pokecatch-online.app/' };
+  c.fetch = arg => { network.push(arg); throw Error('不能请求网络'); };
+  c.Image = function () { network.push('new image'); throw Error('不能新建图片'); };
+  c.localStorage = { setItem() { throw Error('不能持久化头像'); } };
+  const source = (uri, extra={}) => ({ currentSrc: uri, complete: true, naturalWidth: 32, naturalHeight: 48, ...extra });
+  let img = source('https://pokecatch-online.app/assets/trainers/still/red.png');
+  c.document = { querySelector(sel) { queries.push(sel); return img; } };
+  const context = { clearRect(...args) { clears.push(args); }, drawImage(...args) { draws.push(args); } };
+  const canvas = { hidden: true, getContext: () => context }, empty = { hidden: false };
+  const panel = { innerHTML: '', querySelector(sel) {
+    if (sel === '#pc-today-avatar-canvas') return canvas;
+    if (sel === '#pc-today-avatar-placeholder') return empty;
+    if (!nodes.has(sel)) nodes.set(sel, { dataset: {}, removeAttribute() {} });
+    return nodes.get(sel);
+  } };
+  const host = { querySelector: () => panel }, view = c.PCG_TODAY_UI.bind(host);
+  const active = { scope: '1:1|all', sprite: 'red' };
+  view.avatar(active);
+  assert.equal(canvas.hidden, false); assert.equal(empty.hidden, true);
+  assert.equal(context.imageSmoothingEnabled, false);
+  assert.equal(draws.length, 1); assert.equal(draws[0][0], img);
+  assert.deepEqual(draws[0].slice(1), [13, 0, 53, 80]);
+  view.avatar(active); view.render(null, null);
+  assert.equal(draws.length, 1, '原图无变化不重绘');
+  view.avatar({ ...active, scope: '2:2|all' });
+  assert.equal(draws.length, 2, '同款但新账号也需清旧并核验后重绘');
+  view.avatar({ ...active, sprite: 'rocketgrunt-hgss' });
+  assert.equal(canvas.hidden, true); assert.equal(empty.hidden, false);
+  img = source('/assets/trainers/still/rocketgrunt-hgss.png?v=1019');
+  const custom = { scope: '2:2|all', sprite: 'rocketgrunt-hgss' };
+  view.avatar(custom); assert.equal(draws.length, 3); assert.equal(canvas.hidden, false);
+  for (const uri of ['https://evil.example/assets/trainers/still/rocketgrunt-hgss.png',
+    'https://pokecatch-online.app:8080/assets/trainers/still/rocketgrunt-hgss.png',
+    'https://user:pw@pokecatch-online.app/assets/trainers/still/rocketgrunt-hgss.png',
+    '/assets/trainers/still/rocketgrunt-hgss.png?v=abc', '/assets/trainers/still/rocketgrunt-hgss.png#x',
+    '/assets/trainers/still/red.png', 'data:image/png;base64,AAAA', '/avatar/rocketgrunt-hgss.png']) {
+    img = source(uri); view.avatar(custom);
+    assert.equal(canvas.hidden, true, uri); assert.equal(empty.hidden, false, uri);
+  }
+  img = source('/assets/trainers/still/rocketgrunt-hgss.png', { complete: false });
+  view.avatar(custom); assert.equal(canvas.hidden, true);
+  img = source('/assets/trainers/still/rocketgrunt-hgss.png');
+  view.avatar(custom); assert.equal(draws.length, 4);
+  view.avatar(null); assert.equal(canvas.hidden, true); assert.equal(empty.hidden, false);
+  view.avatar({ ...custom, sprite: '../other' }); assert.equal(canvas.hidden, true);
+  view.avatar({ ...custom, sprite: null }); assert.equal(canvas.hidden, true);
+  assert.ok(clears.length >= 4);
+  assert.ok(queries.every(sel => sel === '#trainer-btn .side-av .tr-win img'));
+  assert.deepEqual(network, []);
+});

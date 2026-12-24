@@ -86,5 +86,6 @@
     if (state.scope !== scope) return null;
     return request('friendOffers', { scope })?.offers ?? null;
   }
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers };
+  function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers, dailyStatus };
 })(typeof window !== 'undefined' ? window : globalThis);

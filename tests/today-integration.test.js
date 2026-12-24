@@ -1,0 +1,184 @@
+// 通过实际 manifest + content.js 启动入口，合成只读桥与扩展消息，不联网也不写游戏存档。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { boot } = require('./hud-selection-fixture.cjs');
+const { freeze } = require('./helpers.cjs');
+const flush = () => new Promise(resolve => setImmediate(resolve));
+function dailyFixture() {
+  let scope = '42:123|all', dayTime = Date.parse('2026-12-24T12:00:00Z'), runs = 1, lost = false, available = true, observedOffset = 0, sprite = 'red', clockSure = true;
+  const messages = [], statuses = [], draws = [], clears = [], network = [];
+  let sourceImage = { currentSrc: 'https://pokecatch-online.app/assets/trainers/still/red.png', complete: true,
+    naturalWidth: 32, naturalHeight: 48 };
+  const h = boot({ clock: true, setup(ctx, elements, document) {
+    ctx.URL = URL; ctx.location = { origin: 'https://pokecatch-online.app', href: 'https://pokecatch-online.app/' };
+    ctx.fetch = () => { network.push('fetch'); throw new Error('今日不能请求游戏网络'); };
+    ctx.XMLHttpRequest = function () { network.push('xhr'); throw new Error('今日不能请求游戏网络'); };
+    document.querySelector = sel => sel === '#trainer-btn .side-av .tr-win img' ? sourceImage : null;
+    const oldGet = document.getElementById;
+    const drawing = { clearRect() { clears.push(true); }, drawImage(img) { draws.push(img); } };
+    document.getElementById = id => {
+      const found = oldGet(id);
+      if (found && id === 'pc-today-avatar-canvas') found.getContext = () => drawing;
+      return found;
+    };
+    ctx.PCG_NATIVE_NAVIGATION.dailyStatus = () => {
+      const day = ctx.PCG_TODAY_TASKS.dayKey(dayTime);
+      const value = available ? freeze({ scope, lost, observedAt: ctx.Date.now() + observedOffset, gameTime: lost ? null : dayTime,
+        clockSure: !lost && clockSure, avatarSprite: lost ? null : sprite, stats: lost ? null : { shinyMet: 12, shinyGot: 8 },
+        unlocked: { candy: true, bloc: true, raid: false, under: true },
+        limits: { candy: 3, bloc: 2, underBase: 8, underGains: [] },
+        candy: { played: day, runs, run: null, last: { day, at: dayTime - 5000 } },
+        bloc: null, under: null, raids: null, dayfile: { v: 1, day, candy: { day, type: 'normal' }, bloc: { day } },
+        trade: { on: false }, privateFixture: 'never-send' }) : null;
+      statuses.push(value);
+      return value;
+    };
+    // 原本路闪测试夹具通过保存数据模拟即时读取，不受今日来源改变。
+    ctx.PCG_NATIVE_NAVIGATION.read = () => ctx.PCG_SAVE.read();
+    ctx.chrome = { runtime: { sendMessage: message => {
+      if (message.type !== 'pcg-today-road-observe') return Promise.resolve(null);
+      let resolve;
+      const result = new Promise(r => { resolve = r; });
+      messages.push({ message, resolve });
+      return result;
+    } } };
+  } });
+  const tab = name => h.elements.get('pc-tab-' + name);
+  const node = id => h.elements.get('pc-' + id);
+  const advance = () => { h.advance(1000); dayTime += 1000; h.tick(); };
+  const road = (n, caught = n) => ({ dayKey: h.ctx.PCG_TODAY_TASKS.dayKey(dayTime),
+    encounters: n, caught, coverageStart: dayTime - 500, coverageEnd: dayTime,
+    confidence: 'observed', gaps: [], missedTargets: null });
+  return { ...h, tab, node, advance, road, messages, statuses, draws, clears, network,
+    setScope: v => { scope = v; }, setRuns: n => { runs = n; }, setAvailable: v => { available = v; },
+    setLost: v => { lost = v; }, setDay: time => { dayTime = time; }, setObservedOffset: offset => { observedOffset = offset; }, setSprite: v => { sprite = v; },
+    setImage: v => { sourceImage = v; }, setClockSure: v => { clockSure = v; } };
+}
+test('默认今日，四页签独立记忆正文位置及展开；显示真实动态任务，隐藏页与面板仍每秒一次观察', async () => {
+  const h = dailyFixture();
+  const names = ['today', 'road', 'berry', 'offline'];
+  assert.equal(h.statuses.length, 1); assert.equal(h.messages.length, 1);
+  assert.equal(h.node('panel').hidden, true);
+  for (const name of names) {
+    assert.equal(h.tab(name).getAttribute('aria-selected'), String(name === 'today'));
+    assert.equal(h.node(name + '-panel').hidden, name !== 'today');
+  }
+  h.node('launcher').onclick();
+  h.tick();
+  assert.equal(h.statuses.length, 1); assert.equal(h.messages.length, 1);
+  assert.equal(h.node('today-candy-value').textContent, '1 / 3');
+  assert.equal(h.node('today-reset-short').textContent, '重置 11时');
+  assert.equal(h.node('today-road-met').textContent, '—');
+  assert.equal(h.messages[0].message.status.privateFixture, undefined);
+  assert.equal(h.messages[0].message.status.scope, h.statuses[0].scope);
+  h.messages[0].resolve(h.road(0)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '0');
+  h.node('today-sources').open = true;
+  const panel = h.node('today-panel'), writes = panel.writes;
+  h.node('body').scrollTop = 123;
+  for (const name of names.slice(1)) {
+    h.tab(name).onclick();
+    assert.equal(h.node('today-panel').hidden, true);
+    assert.equal(h.node(name + '-panel').hidden, false);
+    assert.equal(h.tab(name).getAttribute('aria-selected'), 'true');
+    h.node('body').scrollTop = 21;
+    h.advance();
+    const i = h.messages.length - 1;
+    h.messages[i].resolve(h.road(i, i - 1)); await flush();
+  }
+  assert.equal(h.statuses.length, 4);
+  h.setRuns(2);
+  h.node('close').onclick();
+  h.advance(); h.messages.at(-1).resolve(h.road(4, 2)); await flush();
+  assert.equal(h.statuses.length, 5);
+  h.node('launcher').onclick(); h.tab('today').onclick();
+  assert.equal(h.node('body').scrollTop, 123);
+  assert.equal(h.node('today-sources').open, true); assert.equal(panel.writes, writes);
+  assert.equal(h.node('today-candy-value').textContent, '2 / 3');
+  assert.equal(h.node('today-road-met').textContent, '4');
+  assert.equal(h.node('today-road-caught').textContent, '2');
+  h.tab('road').onclick(); assert.equal(h.node('body').scrollTop, 21);
+  assert.equal(h.statuses.length, h.messages.length);
+  assert.deepEqual(h.actions, []);
+});
+test('真实入口换号、断开、同账号日界与迟到或乱序回包不会显示旧统计；任务失联未知', async () => {
+  const h = dailyFixture();
+  h.node('launcher').onclick(); h.tick();
+  h.setScope('55:456|all'); h.advance();
+  assert.equal(h.node('today-road-met').textContent, '—');
+  h.messages[1].resolve(h.road(2, 1)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '2');
+  h.messages[0].resolve(h.road(999)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '2');
+  h.advance(); h.advance();
+  h.messages[3].resolve(h.road(4, 2)); await flush();
+  h.messages[2].resolve(h.road(3)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '4');
+  h.advance(); h.setAvailable(false); h.advance();
+  assert.equal(h.messages[5].message.status, null);
+  assert.equal(h.node('today-reset-short').textContent, '重置待核实');
+  assert.equal(h.node('today-candy-value').textContent, '—');
+  assert.equal(h.node('today-road-met').textContent, '—');
+  h.messages[4].resolve(h.road(999)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '—');
+  h.setAvailable(true); h.setLost(true); h.advance();
+  assert.equal(h.messages[6].message.status.lost, true);
+  assert.equal(h.node('today-candy-value').textContent, '—');
+  h.setLost(false); h.advance();
+  h.messages[7].resolve(h.road(4, 2)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '4');
+  h.advance(); const previousDay = h.road(999);
+  h.setDay(Date.parse('2026-12-24T23:00:00Z')); h.advance();
+  assert.match(h.node('today-day').textContent, /2026-12-25/);
+  assert.equal(h.node('today-road-met').textContent, '—');
+  h.messages[8].resolve(previousDay); await flush();
+  assert.equal(h.node('today-road-met').textContent, '—');
+  h.messages[9].resolve(h.road(0)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '0');
+});
+test('默认今日和异步账本未返回时，原路闪精确追踪仍独立执行，75ms轮询不额外请求今日桥', async () => {
+  const h = dailyFixture();
+  assert.deepEqual(h.selected(), ['10']);
+  const reads = h.statuses.length;
+  h.pulse(); h.pulse();
+  assert.equal(h.statuses.length, reads);
+  h.setSave({ ...h.snapshot(), wildN: 198 });
+  h.advance(); await flush(); h.tick();
+  assert.deepEqual(h.actions, [0]);
+  assert.equal(h.statuses.length, reads + 1);
+  assert.equal(h.messages.length, reads + 1);
+});
+
+test('陈旧原生投影在真实页面入口只报来源不可用，不把计数交给后台', async () => {
+  const h = dailyFixture();
+  h.node('launcher').onclick(); h.tick();
+  h.messages[0].resolve(h.road(1)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '1');
+  h.setObservedOffset(-6000); h.advance();
+  assert.equal(h.node('today-road-met').textContent, '—');
+  assert.equal(h.node('today-candy-value').textContent, '—');
+  assert.equal(h.messages[1].message.status.stats, null);
+  assert.equal(h.messages[1].message.status.clockSure, false);
+  h.setObservedOffset(0); h.advance();
+  h.messages[2].resolve(h.road(2)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '2');
+});
+
+test('真实 content 入口头像用当前侧栏像素，时钟未知仍可显示；换号/失联及时清除，账本消息不含头像', () => {
+  const h = dailyFixture(), canvas = h.node('today-avatar-canvas'), placeholder = h.node('today-avatar-placeholder');
+  assert.equal(canvas.hidden, false); assert.equal(placeholder.hidden, true);
+  assert.equal(h.draws.length, 1);
+  assert.equal(h.messages[0].message.status.avatarSprite, undefined);
+  h.node('launcher').onclick(); h.tab('road').onclick();
+  h.setClockSure(false); h.advance();
+  assert.equal(canvas.hidden, false); assert.equal(h.draws.length, 1);
+  h.setScope('52:456|all'); h.setSprite('rocketgrunt-hgss'); h.advance();
+  assert.equal(canvas.hidden, true); assert.equal(placeholder.hidden, false);
+  h.setImage({ currentSrc: '/assets/trainers/still/rocketgrunt-hgss.png?v=1019', complete: true, naturalWidth: 32, naturalHeight: 48 });
+  h.advance(); assert.equal(canvas.hidden, false); assert.equal(h.draws.length, 2);
+  h.setLost(true); h.advance(); assert.equal(canvas.hidden, true);
+  h.setLost(false); h.advance(); assert.equal(canvas.hidden, false);
+  h.setObservedOffset(-6000); h.advance(); assert.equal(canvas.hidden, true);
+  assert.ok(h.messages.every(r => !r.message.status || !Object.hasOwn(r.message.status, 'avatarSprite')));
+  assert.deepEqual(h.network, []); assert.deepEqual(h.actions, []);
+});

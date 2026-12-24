@@ -9,7 +9,7 @@ const names = [...files(),
   'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
   'tests/berries-hud.test.js', 'tests/berries-integration.test.js', 'tests/berries.test.js',
   'tests/berry-renewal.test.js', 'tests/encounters.test.js', 'tests/helpers.cjs',
-  'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud-selection-fixture.cjs', 'tests/hud-live-display.test.js', 'tests/hud.test.js',
+  'tests/hud-dock.test.js', 'tests/hud-selection.test.js', 'tests/hud-selection-fixture.cjs', 'tests/hud-live-display.test.js', 'tests/hud.test.js', 'tests/hud-polish.test.js',
   'tests/integration.test.js', 'tests/offline.test.js', 'tests/road-shiny.test.js',
   'tests/save-store.test.js', 'tests/tracking-safety.test.js',
    'tests/updates.test.js',
@@ -17,6 +17,7 @@ const names = [...files(),
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
   'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
+  'tests/today-tasks.test.js', 'tests/today-road.test.js', 'tests/today-ui.test.js', 'tests/today-integration.test.js',
   'tests/shiny-inventory.test.js', 'tests/shiny-bonus.test.js', 'tests/berry-discovery.test.js', 'tests/road-reliability.test.js', 'tests/legend-availability.test.js', 'tests/raidlab-away.test.js', 'tests/offline-raid-refresh.test.js', 'tests/mobile-raid-pool.test.js', 'tests/sweep-resume.test.js'
 ];
 function prepare(target, from = root) {

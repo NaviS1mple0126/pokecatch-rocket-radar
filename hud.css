@@ -1,21 +1,28 @@
 /* 火箭队任务终端：深色内容、近黑导航与克制的正红强调，仅作用于插件。 */
 #pc-hud {
-  --pc-bg: #13151d;
+  --pc-bg: #12131b;
   --pc-surface: #20232e;
-  --pc-subtle: #2c303e;
-  --pc-border: #484e60;
+  --pc-subtle: #2a2e3c;
+  --pc-border: #475064;
   --pc-text: #f5f6fc;
-  --pc-muted: #b8bfd2;
+  --pc-muted: #bfc7d8;
   --pc-accent: #bf1e36;
   --pc-ink: #0d0e15;
   --pc-paper: #ffffff;
-  --pc-red: #bb1832;
-  --pc-red-soft: #411e2b;
-  --pc-success: #79eac3;
-  --pc-success-bg: #143b37;
+  --pc-red: #b81f39;
+  --pc-red-soft: #38202d;
+  --pc-success: #8aebc9;
+  --pc-success-bg: #163a35;
   --pc-warning: #ffda89;
   --pc-warning-bg: #392e21;
   --pc-gold: #ffe275;
+  --pc-line: #363d4e;
+  --pc-card: #222632;
+  --pc-card-hover: #2a2d3b;
+  --pc-focus: #ffb0bc;
+  --pc-primary-fill: linear-gradient(155deg, #c4233e, #a91832);
+  --pc-card-fill: linear-gradient(150deg, #262936, var(--pc-surface) 58%);
+  --pc-card-shadow: inset 0 1px #ffffff08, 0 2px 6px #08091024;
   position: fixed;
   right: auto;
   top: 38%;
@@ -107,8 +114,7 @@
 #pc-hud .pc-other-form-rows { display: flex; flex-direction: column; gap: 6px; padding-left: 8px; border-left: 2px solid var(--pc-border); }
 #pc-hud .pc-list::-webkit-scrollbar, #pc-hud .pc-body::-webkit-scrollbar { width: 6px; }
 #pc-hud .pc-list::-webkit-scrollbar-thumb, #pc-hud .pc-body::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--pc-subtle); }
-#pc-hud .pc-row { appearance: none; display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; column-gap: 10px; width: 100%; flex-shrink: 0; min-height: 88px; padding: 11px 12px; border: 1px solid var(--pc-border); border-radius: 10px; background: var(--pc-surface); color: var(--pc-text); text-align: left; transition: background .12s, border-color .12s; }
-#pc-hud .pc-row:hover { border-color: var(--pc-border); background: var(--pc-bg); }
+#pc-hud .pc-row { appearance: none; display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; column-gap: 10px; width: 100%; flex-shrink: 0; min-height: 88px; padding: 11px 12px; border: 1px solid var(--pc-border); border-radius: 10px; background: var(--pc-surface); color: var(--pc-text); text-align: left; transition: none; }
 #pc-hud .pc-row.active { border-color: #ff8796; background: var(--pc-red-soft); box-shadow: inset 3px 0 var(--pc-red); }
 #pc-hud .pc-rate { display: flex; min-width: 0; min-height: 0; flex-direction: row; align-items: center; justify-content: center; border: 1px solid var(--pc-border); border-radius: 8px; background: var(--pc-success-bg); color: var(--pc-success); grid-column: auto; justify-self: start; padding: 1px 7px; margin-bottom: 0; gap: 6px; align-self: flex-start; }
 #pc-hud .pc-rate strong { font-size: 26px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -136,7 +142,7 @@
 #pc-hud .pc-help { min-width: 0; flex: 1; }
 #pc-hud .pc-help summary { width: fit-content; cursor: pointer; list-style: none; }
 #pc-hud .pc-help summary::-webkit-details-marker { display: none; }
-#pc-hud .pc-help summary span { display: inline-block; margin-left: 5px; color: var(--pc-muted); transition: transform .12s; }
+#pc-hud .pc-help summary span { display: inline-block; margin-left: 5px; color: var(--pc-muted); transition: none; }
 #pc-hud .pc-help[open] summary span { transform: rotate(180deg); }
 #pc-hud .pc-help p { margin: 8px 0; color: var(--pc-muted); font-size: 13px; line-height: 1.7; }
 #pc-hud .pc-settings-body .pc-help { padding: 0 10px; margin-bottom: 5px; border-radius: 7px; background: var(--pc-subtle); }
@@ -169,7 +175,7 @@
 #pc-hud .pc-launcher { position: relative; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 14px; background: var(--pc-red-soft); box-shadow: 0 5px 16px #000b, 0 0 0 1px #a46a4380; touch-action: none; user-select: none; cursor: grab; }
 #pc-hud .pc-launcher:active { cursor: grabbing; }
 #pc-hud .pc-launcher:hover { box-shadow: 0 5px 22px #000c, 0 0 0 2px #e2ac72; }
-#pc-hud .pc-launcher svg { display: block; width: 56px; height: 56px; pointer-events: none; }
+#pc-hud .pc-launcher svg { display: grid; place-items: center; overflow: hidden; width: 56px; height: 56px; pointer-events: none; }
 #pc-hud .pc-launcher-dot { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border: 2px solid var(--pc-border); border-radius: 50%; background: var(--pc-subtle); pointer-events: none; }
 #pc-hud .pc-launcher-dot[data-state="pending"], #pc-hud .pc-launcher-dot[data-state="ready"], #pc-hud .pc-launcher-dot[data-state="waiting"] { background: var(--pc-success-bg); }
 #pc-hud .pc-launcher-dot[data-state="paused"], #pc-hud .pc-launcher-dot[data-state="missed"] { background: var(--pc-warning-bg); }
@@ -418,16 +424,11 @@
   #pc-hud .pc-city { left: 39%; width: 25%; }
   #pc-hud .pc-summary-top, #pc-hud .pc-next { gap: 4px; }
 }
-@keyframes pc-city-sweep { from { transform: rotate(-36deg); } to { transform: rotate(34deg); } }
-@keyframes pc-city-light { 50% { opacity: .25; } }
-@keyframes pc-page-enter { from { transform: translateY(4px); opacity: .75; } }
-@media (prefers-reduced-motion: no-preference) {
-  #pc-hud .pc-sweep { animation: pc-city-sweep 3.8s ease-in-out infinite alternate; }
-  #pc-hud .pc-beacon { animation: pc-city-light 2.4s ease-in-out infinite; }
-  #pc-hud .pc-body > [role="tabpanel"]:not([hidden]), #pc-hud .pc-metrics-details[open] #pc-status-details { animation: pc-page-enter .18s ease-out; }
-  #pc-hud .pc-nav button, #pc-hud .pc-row { transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
-  #pc-hud .pc-nav button:hover { background-color: #42232b; }
-  #pc-hud .pc-nav button:active, #pc-hud .pc-row:active { transform: scale(.986); }
+/* 装饰性天际线保持静态，反馈只在用户交互时发生。 */
+#pc-hud .pc-sweep { transform: rotate(-12deg); }
+@keyframes pc-page-enter {
+  from { transform: translateY(3px); opacity: .87; }
+  to { transform: none; opacity: 1; }
 }
 
 #pc-hud .pc-preview:empty { display: none; }
@@ -463,9 +464,7 @@
 #pc-hud .pc-road-progress { position: relative; align-items: center; }
 #pc-hud .pc-padding-options summary { min-height: 24px; color: #ff8796; }
 #pc-hud .pc-run-info { position: absolute; z-index: 5; inset: 100% 0 auto; background: var(--pc-surface); border: 1px solid var(--pc-border); padding: 10px; border-radius: 8px; max-height: 180px; overflow: auto; box-shadow: 0 6px 16px #0002; }
-@media (prefers-reduced-motion: no-preference) {
-  #pc-hud #pc-road-panel .pc-label input::after { transition: transform .15s; }
-}
+
 @media (max-width: 300px), (max-height: 480px) {
   #pc-hud .pc-brand-caption { display: none; }
 }
@@ -499,8 +498,10 @@
   #pc-hud .pc-city { display: none; }
 }
 
-#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 0 14px 10px; background: var(--pc-ink); }
+#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 14px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
+#pc-hud #pc-tab-today { min-width: 0; }
+#pc-hud #pc-tab-today span { min-width: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
 #pc-hud .pc-nav button[aria-selected="true"] { border-color: var(--pc-red); color: var(--pc-paper); background: var(--pc-red) linear-gradient(112deg, #9c1228, #cc2537 78%, #b4192d 78% 83%, #cf2938 83%); }
 #pc-hud #pc-road-panel { display: flex; flex: 1 1 0; flex-direction: column; gap: 7px; min-height: 0; }
 @media (max-width: 500px) {
@@ -574,5 +575,273 @@
   #pc-hud #pc-road-panel .pc-row:active { transform: none; }
   #pc-hud #pc-road-panel .pc-row-badges > span {
     max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+}
+
+/* 今日：复用原面板与正文滚动，任务均为只读卡片。 */
+#pc-hud .pc-nav-short { display: none; }
+#pc-hud #pc-today-panel { gap: 10px; min-width: 0; flex: 0 0 auto; }
+#pc-hud .pc-widget:has(#pc-today-panel:not([hidden])) { height: min(860px, var(--pc-fit-height, calc(var(--pc-view-height, 100dvh) - 24px))); }
+#pc-hud .pc-widget:has(#pc-today-panel:not([hidden])) .pc-body {
+  flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; overflow-anchor: none;
+}
+#pc-hud :is(.pc-today-summary,.pc-today-road,.pc-today-task) {
+  min-width: 0; border: 1px solid var(--pc-border); border-radius: 9px; background: var(--pc-surface); padding: 9px 10px;
+}
+#pc-hud .pc-today-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; }
+#pc-hud .pc-today-heading h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--pc-text); }
+#pc-hud .pc-today-date { color: var(--pc-muted); font-size: 12px; overflow-wrap: anywhere; }
+#pc-hud .pc-today-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 7px; margin-top: 7px; }
+#pc-hud .pc-today-overview > div { min-width: 0; display: flex; flex-direction: column; }
+#pc-hud .pc-today-overview small, #pc-hud .pc-today-overview span { color: var(--pc-muted); font-size: 12px; overflow-wrap: anywhere; }
+#pc-hud .pc-today-overview strong { color: var(--pc-text); font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+#pc-hud .pc-today-tasks { list-style: none; display: grid; gap: 5px; margin: 0; padding: 0; min-width: 0; }
+#pc-hud .pc-today-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 7px; padding: 6px 9px; }
+#pc-hud .pc-today-task-name { display: flex; align-items: baseline; min-width: 0; flex-wrap: wrap; gap: 2px 6px; }
+#pc-hud .pc-today-task-name strong { color: var(--pc-text); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+#pc-hud .pc-today-state { border-radius: 4px; background: var(--pc-warning-bg); color: var(--pc-warning); font-size: 11.5px; font-weight: 650; padding: 0 4px; }
+#pc-hud .pc-today-task[data-state="done"] .pc-today-state { background: var(--pc-success-bg); color: var(--pc-success); }
+#pc-hud .pc-today-task:is([data-state="todo"],[data-state="in-progress"]) .pc-today-state { background: var(--pc-subtle); color: var(--pc-text); }
+#pc-hud .pc-today-task[data-state="locked"] .pc-today-state { background: var(--pc-bg); color: var(--pc-muted); }
+#pc-hud .pc-today-task-value { display: flex; align-items: end; flex-direction: column; min-width: 0; color: var(--pc-text); }
+#pc-hud .pc-today-task-value strong { font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#pc-hud .pc-today-task-value small { font-size: 11px; color: var(--pc-muted); }
+#pc-hud #pc-today-panel progress { display: block; height: 4px; width: 100%; grid-column: 1 / -1; margin: 3px 0 0; appearance: none; border: 0; border-radius: 9px; overflow: hidden; background: var(--pc-bg); }
+#pc-hud #pc-today-panel progress::-webkit-progress-bar { background: var(--pc-bg); border-radius: 9px; }
+#pc-hud #pc-today-panel progress::-webkit-progress-value { background: var(--pc-red); border-radius: 9px; }
+#pc-hud #pc-today-panel progress::-moz-progress-bar { background: var(--pc-red); border-radius: 9px; }
+#pc-hud #pc-today-panel [data-state="done"] progress::-webkit-progress-value { background: var(--pc-success); }
+#pc-hud #pc-today-panel [data-state="done"] progress::-moz-progress-bar { background: var(--pc-success); }
+#pc-hud .pc-today-task-hint { grid-column: 1 / -1; margin: 1px 0 0; color: var(--pc-muted); font-size: 11.5px; line-height: 1.4; overflow-wrap: anywhere; }
+#pc-hud .pc-today-more { min-width: 0; padding: 0 8px; background: var(--pc-bg); border-radius: 6px; color: var(--pc-muted); font-size: 12px; overflow-wrap: anywhere; }
+#pc-hud .pc-today-more summary { min-height: 36px; padding: 7px 0; cursor: pointer; color: var(--pc-text); }
+#pc-hud .pc-today-more ul { list-style: none; margin: 0; padding: 0; }
+#pc-hud .pc-today-more li { padding: 4px 0; border-bottom: 1px solid var(--pc-border); }
+#pc-hud .pc-today-more p { margin: 2px 0 6px; white-space: pre-line; overflow-wrap: anywhere; }
+#pc-hud .pc-today-road-metrics { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; margin: 6px 0; }
+#pc-hud .pc-today-road-metrics > div { display: flex; flex-direction: column; padding: 8px; border-radius: 6px; background: var(--pc-bg); }
+#pc-hud .pc-today-road-metrics small { color: var(--pc-muted); font-size: 12px; }
+#pc-hud .pc-today-road-metrics strong { color: var(--pc-text); font-size: 24px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+#pc-hud .pc-today-road > p, #pc-hud .pc-today-footnote { color: var(--pc-muted); margin: 4px 0 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud .pc-nav-long { display: none; }
+  #pc-hud .pc-nav-short { display: inline; }
+  #pc-hud .pc-nav button { min-height: 40px; }
+  #pc-hud .pc-widget:has(#pc-today-panel:not([hidden])) .pc-body {
+    touch-action: pan-y pinch-zoom; padding: 8px 9px max(12px, env(safe-area-inset-bottom));
+  }
+  #pc-hud #pc-today-panel { gap: 7px; }
+  #pc-hud .pc-today-more summary { min-height: 40px; }
+}
+
+/* 今日紧凑行动终端：正常资料一屏看完，来源和统计长说明共用一处折叠。 */
+#pc-hud #pc-today-panel { gap: 6px; }
+#pc-hud .pc-today-summary {
+  display: grid; grid-template-columns: 56px minmax(0,1fr); align-items: center;
+  gap: 8px; padding: 7px 9px; border-color: #783043;
+  background: linear-gradient(120deg, #301c29, var(--pc-surface) 40%);
+}
+#pc-hud .pc-today-leader {
+  display: grid; place-items: center; overflow: hidden; width: 56px; height: 56px; border: 1px solid #a95566;
+  border-radius: 4px; background: #30232d;
+  color: var(--pc-muted); font-weight: 700;
+}
+#pc-hud #pc-today-avatar-canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+#pc-hud #pc-today-avatar-placeholder { font-size: 23px; line-height: 1; }
+#pc-hud .pc-today-brief { min-width: 0; }
+#pc-hud #pc-today-reset-short { color: var(--pc-muted); font-size: 11.5px; white-space: nowrap; }
+#pc-hud .pc-today-r { color: #ff8796; font: 800 italic 13px Arial,sans-serif; margin-left: 3px; }
+#pc-hud .pc-today-overview {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 2px;
+}
+#pc-hud .pc-today-overview strong { font-size: 24px; line-height: 1.2; }
+#pc-hud .pc-today-overview small, #pc-hud .pc-today-overview span { font-size: 11px; }
+#pc-hud .pc-today-overview span { margin-left: auto; }
+#pc-hud .pc-today-tasks { gap: 4px; }
+#pc-hud .pc-today-task { gap: 1px 6px; padding: 5px 8px; }
+#pc-hud .pc-today-task-value { flex-direction: row; align-items: baseline; gap: 4px; }
+#pc-hud .pc-today-task-value strong { font-size: 16px; }
+#pc-hud .pc-today-task-value small { font-size: 10.5px; white-space: nowrap; }
+#pc-hud #pc-today-panel progress { height: 3px; margin-top: 2px; }
+#pc-hud .pc-today-task-hint { margin-top: 1px; font-size: 11px; line-height: 1.35; }
+#pc-hud .pc-today-road { padding: 6px 8px; }
+#pc-hud .pc-today-road-metrics { gap: 5px; margin: 4px 0; }
+#pc-hud .pc-today-road-metrics > div {
+  flex-direction: row; align-items: baseline; justify-content: space-between; gap: 4px; padding: 5px 8px;
+}
+#pc-hud .pc-today-road-metrics strong { font-size: 21px; }
+#pc-hud .pc-today-road > p { margin-top: 2px; font-size: 11px; }
+@media (max-width: 350px) {
+  #pc-hud .pc-today-summary { grid-template-columns: 48px minmax(0,1fr); gap: 5px; }
+  #pc-hud .pc-today-leader { width: 48px; height: 48px; }
+  #pc-hud .pc-today-task-value { flex-direction: column; align-items: end; gap: 1px; }
+}
+/* PC端今日面板优先贴合内容高度，不把已完成的简报拉成整屏空白。 */
+#pc-hud .pc-widget:has(#pc-today-panel:not([hidden])) { height: auto; }
+#pc-hud .pc-widget:has(#pc-today-panel:not([hidden])) .pc-body { flex: 0 1 auto; }
+@media (min-width: 501px) {
+  #pc-hud #pc-today-panel { gap: 7px; }
+  #pc-hud .pc-today-summary { grid-template-columns: 80px minmax(0,1fr); gap: 10px; padding: 9px 11px; }
+  #pc-hud .pc-today-leader { width: 80px; height: 80px; }
+  #pc-hud .pc-today-task { padding: 7px 10px; }
+  #pc-hud .pc-today-task-name strong { font-size: 15px; }
+  #pc-hud .pc-today-task-value strong { font-size: 18px; }
+  #pc-hud .pc-today-task-value small, #pc-hud .pc-today-task-hint { font-size: 12px; }
+  #pc-hud .pc-today-road { padding: 8px 10px; }
+}
+
+
+/* 质感升级：共用视觉令牌、交互反馈，不改变任务状态、内容滚动或布局模型。 */
+#pc-hud .pc-widget {
+  border-color: #874057;
+  background: var(--pc-bg);
+  box-shadow: 0 24px 66px #000a, 0 6px 18px #0006, inset 0 0 0 1px #ffffff09;
+}
+#pc-hud .pc-header { background: linear-gradient(135deg, #1c1c26 0%, #14141c 65%); }
+#pc-hud .pc-header::before { height: 3px; background: linear-gradient(90deg,#f54b60,#a51d36 74%,#5d2637); }
+#pc-hud .pc-widget::after { height: 2px; flex-basis: 2px; background: #8e263c; }
+#pc-hud .pc-brand strong { letter-spacing: .025em; }
+#pc-hud .pc-brand-caption { color: var(--pc-muted); }
+#pc-hud .pc-header :is(.pc-close,.pc-panel-lock), #pc-hud .pc-header #pc-update-open {
+  background: #1c1e29; border-color: #4b4b5d;
+  box-shadow: inset 0 1px #ffffff09;
+}
+#pc-hud .pc-header .pc-panel-lock[aria-pressed="true"] {
+  color: #ffd0d9; border-color: #a05263; background: #35222f;
+}
+#pc-hud .pc-header #pc-update-open[aria-expanded="true"] { background: var(--pc-primary-fill); border-color: var(--pc-focus); }
+#pc-hud .pc-nav {
+  background: #171820; border-bottom: 1px solid var(--pc-line);
+}
+#pc-hud .pc-nav button {
+  color: var(--pc-muted); border-color: transparent;
+}
+#pc-hud .pc-nav button[aria-selected="true"] {
+  color: var(--pc-paper); background: var(--pc-primary-fill);
+  border-color: #e55368; box-shadow: inset 0 1px #ffffff22, 0 2px 5px #09091155;
+}
+
+/* 深色信息卡：主状态与选中项才使用可辨识的红色。 */
+#pc-hud :is(.pc-row,.pc-track-card,.pc-auto-card,.pc-today-task,.pc-today-road,#pc-status-details,.pc-empty) {
+  border-radius: 10px; box-shadow: var(--pc-card-shadow);
+}
+#pc-hud :is(.pc-row,.pc-auto-card,.pc-today-task,.pc-today-road,#pc-status-details) {
+  background: var(--pc-card-fill); border-color: var(--pc-line);
+}
+#pc-hud .pc-row.active {
+  border-color: #e76c82;
+  background: linear-gradient(120deg,#3c2230,#29232e 64%);
+  box-shadow: inset 3px 0 #ed5068, inset 0 1px #ffffff0a;
+}
+#pc-hud .pc-row.active .pc-choice { border-color: #ffc2cf; background: var(--pc-red); }
+#pc-hud .pc-count { background: #232735; border-color: var(--pc-line); color: var(--pc-text); font-variant-numeric: tabular-nums; }
+#pc-hud .pc-list-title strong::before { border-radius: 2px; background: #ef536a; }
+#pc-hud .pc-track-heading {
+  background: linear-gradient(110deg,#171822 32%,#472133 100%);
+  border-left-color: #ee5169;
+}
+#pc-hud .pc-mission-distance strong { color: #ff9aab; }
+#pc-hud .pc-rate { border-color: #326451; }
+#pc-hud .pc-rate.mid { border-color: #6f5735; }
+#pc-hud .pc-rate.lo { border-color: #8a4255; }
+#pc-hud :is(.pc-shiny-gain,.pc-probability,.pc-count,.pc-operation-badge) { border-radius: 6px; }
+#pc-hud .pc-shiny-gain { border-color: #93485b; color: #ffd5de; }
+#pc-hud .pc-probability { background: #212530; border-color: var(--pc-line); }
+#pc-hud .pc-choice { border-color: #758098; }
+#pc-hud .pc-row-name { letter-spacing: .005em; }
+#pc-hud :is(.pc-row-time,.pc-next strong,.pc-mission-distance strong,.pc-today-overview strong,.pc-today-task-value strong,.pc-today-road-metrics strong) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 内部输入、二级页签与授权开关使用相同的持久交互状态。 */
+#pc-hud :is(.pc-candidate-filters,.pc-pad-mode,.pc-padding-fields) :is(select,input,button),
+#pc-hud .pc-road-settings > summary {
+  background: #20242f; border-color: var(--pc-border);
+}
+#pc-hud .pc-mode-buttons, #pc-hud .pc-offline-tabs {
+  background: #141720; box-shadow: inset 0 1px 3px #080a1266;
+}
+#pc-hud .pc-mode-buttons button[aria-pressed="true"],
+#pc-hud .pc-offline-tab.on {
+  background: var(--pc-primary-fill); box-shadow: inset 0 1px #ffffff24;
+  border-color: #ed7187;
+}
+#pc-hud #pc-berry-off[aria-pressed="true"] { background: #343a4a; color: var(--pc-text); }
+#pc-hud :is(.pc-auto-action button,#pc-offline-open,#pc-offline-resume,#pc-offline-guide-done,#pc-release button.pc-primary):enabled {
+  background: var(--pc-primary-fill); border-color: #e65c72; box-shadow: inset 0 1px #ffffff20;
+}
+#pc-hud .pc-auto-card.pc-offline-mode:has(input[type=checkbox]:checked) {
+  border-color: #a94f62; background: linear-gradient(125deg,#382332,#222632 68%);
+}
+#pc-hud .pc-offline-risk { border-color: #98634d; border-left-color: #d39a5c; background: #352829; }
+#pc-hud .pc-page-heading strong { font-weight: 700; }
+#pc-hud .pc-settings-body { box-shadow: 0 12px 36px #0008; }
+#pc-hud .pc-panel-lock:focus-visible, #pc-hud .pc-launcher:focus-visible,
+#pc-hud :is(button,input,summary,select,a):focus-visible {
+  outline: 2px solid var(--pc-focus); outline-offset: -2px;
+}
+#pc-hud :is(input,select):focus-visible { outline-offset: 2px; }
+#pc-hud .pc-row:focus-visible { outline-offset: -3px; }
+#pc-hud .pc-launcher:focus-visible { outline-offset: 3px; }
+#pc-hud #pc-road-panel .pc-label input:not(:checked) { background: #646d83; }
+#pc-hud .pc-launcher-dot[data-state="pending"], #pc-hud .pc-launcher-dot[data-state="ready"], #pc-hud .pc-launcher-dot[data-state="waiting"] {
+  background: var(--pc-success); border-color: var(--pc-success-bg);
+}
+#pc-hud .pc-launcher-dot:is([data-state="paused"],[data-state="missed"],[data-state="holding"]) { background: var(--pc-warning); border-color: var(--pc-warning-bg); }
+
+/* 今日是信息阅读区，不添加可误认成操作按钮的 hover 或浮动效果。 */
+#pc-hud .pc-today-summary {
+  border-color: #87495a; background: linear-gradient(112deg,#382431,#252631 53%,#222632);
+  box-shadow: var(--pc-card-shadow);
+}
+#pc-hud .pc-today-heading h2 { letter-spacing: .015em; }
+#pc-hud .pc-today-state { border-radius: 5px; padding-inline: 5px; }
+#pc-hud .pc-today-task[data-state="done"] { border-color: #355448; }
+#pc-hud .pc-today-task[data-state="done"] .pc-today-task-value strong { color: var(--pc-success); }
+#pc-hud #pc-today-panel progress,
+#pc-hud #pc-today-panel progress::-webkit-progress-bar { background: #141720; }
+#pc-hud #pc-today-panel progress::-webkit-progress-value { background: #ef526c; }
+#pc-hud #pc-today-panel progress::-moz-progress-bar { background: #ef526c; }
+#pc-hud #pc-today-panel [data-state="done"] progress::-webkit-progress-value { background: var(--pc-success); }
+#pc-hud #pc-today-panel [data-state="done"] progress::-moz-progress-bar { background: var(--pc-success); }
+#pc-hud .pc-today-road-metrics > div { background: #171a24; box-shadow: inset 0 1px #ffffff0a; }
+#pc-hud .pc-today-road-metrics strong { color: #f5f6fc; }
+#pc-hud .pc-today-more { border-radius: 8px; background: #191c26; }
+#pc-hud .pc-today-more[open] { box-shadow: inset 0 0 0 1px var(--pc-line); }
+
+/* 鼠标悬停与手指按下分离：不因触摸滚动留下 hover、不挤动布局。 */
+@media (hover: hover) and (pointer: fine) {
+  #pc-hud .pc-nav button:not([aria-selected="true"]):hover { background: #2a2c38; color: var(--pc-text); }
+  #pc-hud .pc-nav button[aria-selected="true"]:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-row:not(.active):hover { border-color: #768198; background: var(--pc-card-hover); }
+  #pc-hud .pc-row.active:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-header :is(.pc-close,.pc-panel-lock):hover, #pc-hud .pc-header #pc-update-open:hover,
+  #pc-hud .pc-road-settings > summary:hover { border-color: var(--pc-focus); color: var(--pc-paper); }
+  #pc-hud .pc-mode-buttons button:not([aria-pressed="true"]):enabled:hover,
+  #pc-hud .pc-offline-tab:not(.on):enabled:hover { background: #2a2e3b; color: var(--pc-text); }
+  #pc-hud :is(.pc-auto-action button,#pc-offline-open,#pc-offline-resume,#pc-offline-guide-done,#pc-release button.pc-primary):enabled:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-today-more summary:hover { color: var(--pc-focus); }
+}
+#pc-hud :is(.pc-nav button,.pc-mode-buttons button,.pc-offline-tab,.pc-road-settings > summary):active {
+  box-shadow: inset 0 1px 5px #05060a88;
+}
+#pc-hud .pc-row:active { box-shadow: inset 0 0 0 1px #ffb0bc85; }
+#pc-hud .pc-row.active:active { box-shadow: inset 3px 0 #ed5068, inset 0 0 0 1px #ffb0bc85; }
+
+/* 仅稳定界面和用户点击时播放短反馈；候选/数据每秒更新不添加入场动画。 */
+@media (prefers-reduced-motion: no-preference) {
+  #pc-hud .pc-body > [role="tabpanel"]:not([hidden]) { animation: pc-page-enter .18s ease-out; }
+  #pc-hud :is(.pc-nav button,.pc-mode-buttons button,.pc-offline-tab,.pc-close,.pc-panel-lock,#pc-update-open,.pc-road-settings > summary) {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  #pc-hud .pc-help summary span, #pc-hud .pc-more::after, #pc-hud #pc-road-panel .pc-label input::after {
+    transition: transform .16s ease;
+  }
+  #pc-hud .pc-offline-mode .pc-label input::after { transition: left .16s ease; }
+  #pc-hud :is(.pc-nav button,.pc-mode-buttons button,.pc-offline-tab,.pc-close):enabled:active { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pc-hud .pc-body > [role="tabpanel"], #pc-hud :is(.pc-nav button,.pc-mode-buttons button,.pc-offline-tab,.pc-close,.pc-panel-lock,#pc-update-open,.pc-road-settings > summary,.pc-help summary span,.pc-more::after,.pc-label input::after) {
+    animation: none; transition: none;
   }
 }

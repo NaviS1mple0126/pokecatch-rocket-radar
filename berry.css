@@ -8,7 +8,6 @@
 #pc-hud #pc-berry-panel .pc-berry-note { flex: 0 0 auto; margin: 0; padding: 10px 12px; border: 1px solid var(--pc-border); border-radius: 9px; color: var(--pc-text); background: var(--pc-surface); font-size: 14px; font-weight: 400; line-height: 1.65; }
 #pc-hud .pc-berry-list { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 10px; max-height: none; padding: 2px 6px 6px 2px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8b6b76 #181a22; }
 #pc-hud .pc-berry-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 38px; column-gap: 12px; flex: 0 0 auto; padding: 14px; border: 1px solid var(--pc-border); border-radius: 11px; color: var(--pc-text); background: var(--pc-surface); cursor: pointer; }
-#pc-hud .pc-berry-row:hover { border-color: var(--pc-red); background: var(--pc-surface); }
 #pc-hud .pc-berry-row.selected { border-color: var(--pc-red); background: var(--pc-surface); box-shadow: inset 3px 0 #ca3248; }
 #pc-hud .pc-berry-switch { appearance: none; position: relative; grid-column: 2; grid-row: 1; width: 38px; height: 22px; margin: 2px 0 0; padding: 0; border: 1px solid var(--pc-border); border-radius: 14px; background: var(--pc-subtle); cursor: pointer; }
 #pc-hud .pc-berry-switch::after { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--pc-paper); box-shadow: 0 1px 3px #0006; content: ""; }
@@ -31,9 +30,47 @@
 #pc-hud .pc-berry-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; flex: 0 0 auto; gap: 10px; padding: 11px 0 0; border-top: 1px solid var(--pc-border); background: var(--pc-bg); }
 #pc-hud .pc-berry-footer > span { flex: 1; min-width: 100px; color: var(--pc-text); font-size: 14px; line-height: 1.6; }
 #pc-hud .pc-berry-footer button { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; border: 1px solid var(--pc-red); border-radius: 7px; color: var(--pc-paper); background: var(--pc-red); font-size: 14px; font-weight: 600; }
-#pc-hud .pc-berry-footer button:hover { background: var(--pc-red); }
 @media (max-width: 380px) {
   #pc-hud .pc-berry-row { padding: 12px; column-gap: 9px; }
   #pc-hud .pc-berry-info { gap: 7px; }
   #pc-hud .pc-berry-meta { gap: 6px; }
+}
+
+/* 与 HUD 共用终端令牌：库存、授权与计时的语义不变。 */
+#pc-hud .pc-berry-row {
+  border-color: var(--pc-line); background: var(--pc-card-fill);
+  box-shadow: var(--pc-card-shadow);
+}
+#pc-hud .pc-berry-row.selected {
+  border-color: #e76c82; background: linear-gradient(120deg,#3c2230,#29232e 64%);
+  box-shadow: inset 3px 0 #ed5068, inset 0 1px #ffffff0a;
+}
+#pc-hud .pc-berry-stock { background: #252a39; border-color: var(--pc-border); border-radius: 6px; }
+#pc-hud .pc-berry-timer { border-color: #39705b; color: var(--pc-success); }
+#pc-hud .pc-berry-switch { background: #646d83; border-color: #8591a7; }
+#pc-hud .pc-berry-switch:focus-visible { outline-color: var(--pc-focus); }
+#pc-hud .pc-berry-footer button { background: var(--pc-primary-fill); border-color: #e65c72; }
+@media (hover: hover) and (pointer: fine) {
+  #pc-hud .pc-berry-row:not(.selected):hover { border-color: #768198; background: var(--pc-card-hover); }
+  #pc-hud .pc-berry-row.selected:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-berry-footer button:enabled:hover { border-color: var(--pc-focus); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pc-hud .pc-berry-switch::after { transition: transform .16s ease; }
+  #pc-hud .pc-berry-footer button { transition: border-color .16s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pc-hud .pc-berry-switch::after, #pc-hud .pc-berry-footer button { transition: none; }
+}
+/* 手机同路闪、今日一致，手指只滚动正文；桌面仍保留库存独立列表。 */
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) {
+    overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom;
+    overscroll-behavior-y: contain; overflow-anchor: none;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #pc-hud #pc-berry-panel { flex: none; min-width: 0; }
+  #pc-hud #pc-berry-panel .pc-berry-list { flex: none; max-height: none; overflow: visible; padding-right: 0; overscroll-behavior: auto; }
+  #pc-hud #pc-berry-panel .pc-berry-row { touch-action: pan-y pinch-zoom; }
+  #pc-hud #pc-berry-panel .pc-berry-footer button { min-height: 40px; }
 }

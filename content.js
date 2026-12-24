@@ -47,8 +47,9 @@
       if (enabled) padding?.resetSettings(); else padding?.pulse();
       runner?.cancel(); updateUI();
     } });
-  let activeTab = 'road';
-  const tabScroll = { road: 0, berry: 0, offline: 0 };
+  let activeTab = 'today';
+  const tabScroll = { today: 0, road: 0, berry: 0, offline: 0 };
+  const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden);
   const canUseBerry = () => !isActing && !offlineHold && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
     canRun: canUseBerry,
@@ -198,13 +199,14 @@
     const body = $('pc-body');
     tabScroll[activeTab] = body.scrollTop || 0;
     activeTab = tab;
-    for (const name of ['road', 'berry', 'offline']) {
+    for (const name of ['today', 'road', 'berry', 'offline']) {
       $('pc-' + name + '-panel').hidden = name !== tab;
       $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab));
     }
     body.scrollTop = tabScroll[tab];
-    shell.placePanel();
+    shell.placePanel(); today.pulse();
   }
+  $('pc-tab-today').onclick = () => selectTab('today');
   $('pc-tab-road').onclick = () => selectTab('road');
   $('pc-tab-berry').onclick = () => selectTab('berry');
   $('pc-tab-offline').onclick = () => selectTab('offline');
@@ -655,10 +657,10 @@
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;
   }
-
   // ---------- 主循环 ----------
   let noteUntil = 0;
   function updateUI(selection = null) {
+    today.pulse();
     const note = $('pc-selection-note');
     if (selection) {
       noteUntil = Date.now() + 5000;

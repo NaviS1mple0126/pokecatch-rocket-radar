@@ -111,6 +111,82 @@
       adv: selected, link, dex, buffs: save.buffs || {}, items: save.items || {},
       roam: { at: save.roam?.at || {} }, vivz: save.vivz, mega: { s: save.mega?.s || {} } };
   }
+  // 首页低频只读快照：不调用会初始化/迁移存档的各玩法 state/day/left 方法。
+  function dailyStatus(c) {
+    const { save, adv } = c, observedAt = Date.now(), game = namespace.Game;
+    const natural = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+    const number = n => Number.isFinite(n) && n >= 0 ? n : null;
+    const day = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+    const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value) ? value : null;
+    const object = o => o && typeof o === 'object' && !Array.isArray(o);
+    const fields = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, scalar(o[k])]));
+    // 缺省是原生未初始化，非法形状单独标明（false）；仅传裁剪后的值。
+    const pick = (o, keys) => o == null ? null : object(o) ? fields(o, keys) : false;
+    const project = (o, keys, extra) => o == null ? null : object(o) ? { ...fields(o, keys), ...extra(o) } : false;
+    const lost = !!namespace.TabLock?.lost;
+    if (lost) return { available: true, daily: { scope: scope(save), lost, gameTime: null,
+      time: null, clockSure: false, observedAt, stats: null, avatarSprite: null } };
+    const sprite = save.trainer?.sprite;
+    const avatarSprite = typeof sprite === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(sprite) ? sprite : null;
+    const gameTime = typeof game.time === 'function' ? number(game.time()) : null;
+    const clockSure = namespace.Clock?.sure === true;
+    const cfg = namespace.CONFIG, badges = Array.isArray(adv.badges) ? adv.badges : null;
+    const badge = key => badges && typeof key === 'string' ? badges.includes(key) : null;
+    const regionDone = key => typeof game.regionDone === 'function' ? !!game.regionDone(key) : null;
+    const kalosDone = regionDone('kalos'), unovaDone = regionDone('unova');
+    const unlocked = (record, b) => record?.ignoreLock === true || record?.ignoreLock === 1 ? true : b;
+    const regions = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
+    const eligible = Array.isArray(namespace.STORY?.REGIONS) && typeof game.regionDone === 'function'
+      ? regions.filter(key => namespace.STORY.REGIONS.some(r => r.key === key && r.open && r.dex && !r.wip) && regionDone(key))
+      : null;
+    const parts = gameTime == null ? null : Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(gameTime).map(x => [x.type, x.value]));
+    const currentDay = parts ? parts.year + '-' + parts.month + '-' + parts.day : null;
+    const file = namespace.DayFile?.file;
+    const todayKeys = object(file?.raids?.days?.[currentDay]) ? file.raids.days[currentDay] : null;
+    const byRegion = (o, suffix = '') => object(o) ? Object.fromEntries(regions
+      .filter(key => o[key + suffix] !== undefined).map(key => [key, scalar(o[key + suffix])])) : null;
+    const byDay = o => currentDay ? byRegion(o, '|' + currentDay) : null;
+    const extraLimit = Array.isArray(cfg?.UNDERGROUND?.PER_BOUGHT) && Array.isArray(cfg?.UNDERGROUND?.SLOT_BUY)
+      ? cfg.UNDERGROUND.PER_BOUGHT.slice(0, cfg.UNDERGROUND.SLOT_BUY.length).map(natural) : null;
+    const cap = key => Array.isArray(cfg?.[key]?.MORE) && typeof game.regionDone === 'function'
+      ? 1 + cfg[key].MORE.filter(region => typeof region === 'string' && regionDone(region)).length : null;
+    const tradeOn = typeof cfg?.WORLD_TRADE?.ON === 'boolean' ? cfg.WORLD_TRADE.ON : null;
+    const tradeCaps = badges && tradeOn ? [2 + ['Maître Johto', 'Maître Sinnoh', 'Maître Kalos']
+      .filter(b => badges.includes(b)).length, 2, 1] : null;
+    const outs = save.worldOuts == null ? [] : Array.isArray(save.worldOuts) ? save.worldOuts.map(o => {
+      if (!object(o) || !object(o.mon)) return false;
+      if (!o.mon.shiny) return null;
+      const tier = typeof game.tierIndex === 'function' && Number.isSafeInteger(o.mon.id) && o.mon.id > 0
+        ? natural(game.tierIndex(o.mon.id)) : null;
+      return { day: o.day == null ? null : day(o.day) || false, tier: tier == null ? null : Math.min(2, tier) };
+    }).filter(o => o !== null) : false;
+    return { available: true, daily: { scope: scope(save), lost, observedAt, gameTime, time: gameTime, clockSure, avatarSprite,
+      stats: { shinyMet: natural(save.stats?.shinyMet), shinyGot: natural(save.stats?.shinyGot) },
+      kalosDone,
+      unlocked: { candy: unlocked(save.candy, badge(cfg?.CANDY_RUN?.UNLOCK)),
+        bloc: unlocked(save.bloc, unovaDone), under: badge(cfg?.UNDERGROUND?.OPEN_BADGE),
+        raid: unlocked(save.raids, badge(cfg?.RAID?.UNLOCK)) },
+      limits: { candy: cap('CANDY_RUN'), bloc: cap('BLOC_BOSS'), underBase: natural(cfg?.UNDERGROUND?.PER_DAY), underGains: extraLimit },
+      candy: project(save.candy, ['played', 'runs'], o => ({ run: pick(o.run, ['day', 'floor']),
+        last: pick(o.last, ['day', 'at']) })),
+      bloc: project(save.bloc, ['played', 'runs'], o => ({ last: pick(o.last, ['day', 'at', 'step']) })),
+      under: project(save.under, ['day', 'sent', 'extra'], o => ({ slots: o.slots == null ? [] :
+        Array.isArray(o.slots) ? o.slots.map(slot => pick(slot, ['start', 'end', 'recalled'])) : false })),
+      raids: project(save.raids, [], o => ({ doneTodayByRegion: o.done == null ? {} : byDay(o.done),
+        doneBossTodayByRegion: o.doneBoss == null ? {} : byDay(o.doneBoss),
+        reroll: pick(o.reroll, ['day', 'from', 'to']) })),
+      raidEligible: eligible, dayDraw: pick(save.dayDraw, ['day', 'reg', 'rerolled']),
+      raidEvent: adv.event?.raid ? pick(adv.event, ['raid', 'reg', 'date', 'id']) : null,
+      dayfile: project(file, ['v', 'day'], o => ({ candy: pick(o.candy, ['day', 'reset', 'type']),
+        bloc: pick(o.bloc, ['day', 'boss', 'taste']),
+        raids: project(o.raids, ['drawFrom'], () => ({ bossesToday: byRegion(todayKeys) })) })),
+      trade: { on: tradeOn, caps: tradeCaps, reset1912: !!save.worldReset1912,
+        day: project(save.worldDay, ['d'], o => ({ ns: Array.isArray(o.ns) ? o.ns.slice(0, 3).map(natural) : false })),
+        outs }
+    } };
+  }
   function enter(request, c) {
     const ch = request.chapter, state = probe(c), story = namespace.STORY;
     const chapter = story?.CHAPTERS?.[ch];
@@ -141,9 +217,10 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus'].includes(request.command)) return;
       const c = context();
-      result = !c ? { available: false } : request.command === 'friendOffers' ? friendOffers(request, c)
+      result = !c ? { available: false } : request.command === 'dailyStatus' ? dailyStatus(c)
+        : request.command === 'friendOffers' ? friendOffers(request, c)
         : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
         : request.command === 'probe' ? { available: true, state: probe(c) }
           : { available: true, save: snapshot(c) };

@@ -3,13 +3,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false, clock = false, storage } = {}) {
+function boot({ empty = false, realCapture = false, clock = false, storage, setup } = {}) {
   let now = Date.now();
   const elements = new Map(), timers = [], actions = [];
   let current = freeze(save()), ready = !empty, targetPresent = true;
   function element(id) {
     const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
-      setAttribute() {}, querySelectorAll: selector => selector === 'details[data-form-group]' ? el.groups || [] : el.rows,
+      attributes: {}, setAttribute(name, value) { el.attributes[name] = String(value); },
+      getAttribute(name) { return el.attributes[name] ?? null; }, querySelectorAll: selector => selector === 'details[data-form-group]' ? el.groups || [] : el.rows,
       get innerHTML() {
         // 模拟实际浏览器序列化用户打开的 details 布尔属性。
         if (id === 'pc-list' && el.groups?.length) return (el.html || '').replace(/(data-form-group="([^"]+)")(?: open="")?>/g,
@@ -27,7 +28,14 @@ function boot({ empty = false, realCapture = false, clock = false, storage } = {
             return details;
           });
         }
-        else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
+        else {
+          for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
+          for (const m of html.matchAll(/<[^<>]+ id="(pc-tab-(?:today|road|berry|offline)|pc-(?:today-|road-|berry-|offline-)?panel)"[^<>]*>/g)) {
+            const child = elements.get(m[1]), selected = m[0].match(/aria-selected="([^"]+)"/);
+            if (selected) child.setAttribute('aria-selected', selected[1]);
+            else child.hidden = /\shidden(?:\s|>)/.test(m[0]);
+          }
+        }
       }
     };
     return el;
@@ -51,6 +59,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage } = {
     actions.push(prepared.chId); current = freeze({ ...current, adv: { ...current.adv, chapter: prepared.chId, node: 0 } });
     const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
   };
+  setup?.(ctx, elements, document);
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
     advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },

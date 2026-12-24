@@ -106,6 +106,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_MAP_ACTIONS.prepare = async () => null;
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
+    nodes.get('pc-tab-road').onclick();
     nodes.get('pc-preview-berry').onclick();
     assert.match(nodes.get('pc-preview').innerHTML, /百变怪/);
     assert.match(nodes.get('pc-preview').innerHTML, /仅预演/);

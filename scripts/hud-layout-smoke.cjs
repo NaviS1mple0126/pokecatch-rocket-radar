@@ -5,6 +5,54 @@ const assert = require('node:assert/strict');
 module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 920, deviceScaleFactor: 1, mobile: false }, session);
   await delay(160);
+  assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
+  // 使用模块真实渲染入口和合成证据，避免读取/操作真实游戏。
+  const todayKey='2026-12-24', todayTime=Date.UTC(2026,11,24,12);
+  const todayRows=[['candy','done',2,2,'used'],['bloc','todo',0,2,'completed'],
+    ['under','in-progress',4,10,'used'],['raid','locked',null,null,'completed'],['trade','await-page',null,null,'completed']].map(([id,state,value,limit,meaning])=>({
+      id,state,progress:value===null?null:{value,limit,meaning},source:id==='trade'?'none':'live',
+      sourceDay:id==='trade'?null:todayKey,observedAt:todayTime,freshness:id==='trade'?'unknown':'live',
+      hint:id==='trade'?'打开游戏交换所同步':''}));
+  const todayData={dayKey:todayKey,resetAt:Date.UTC(2026,11,24,23),resetZone:'Europe/Paris',generatedAt:todayTime,tasks:todayRows};
+  const todayRoad={dayKey:todayKey,encounters:6,caught:4,coverageStart:todayTime-3600000,coverageEnd:todayTime,confidence:'partial',
+    gaps:[{reason:'中间未持续观察',from:todayTime-1800000,to:todayTime-900000,excluded:true}],missedTargets:null};
+  const todayRender=`window.PCG_TODAY_UI.bind(document.getElementById('pc-hud')).render(${JSON.stringify(todayData)},${JSON.stringify(todayRoad)})`;
+  for(const [width,height] of [[320,640],[360,800],[390,844],[560,850],[1280,920]]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);
+    await delay(150);
+    const check=await controls(`(() => {
+      ${todayRender};
+      const body=document.getElementById('pc-body'),panel=document.getElementById('pc-today-panel'),details=document.getElementById('pc-today-sources');
+      details.open=false;
+      const fitsDefault=body.scrollHeight<=body.clientHeight+2;
+      const compact=panel.querySelectorAll('details').length===1&&panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width>0;
+      details.open=true;const before=details;
+      body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
+      ${todayRender};
+      const nav=document.getElementById('pc-nav'),action=document.getElementById('pc-tab-today'),title=document.getElementById('pc-today-title');
+      const avatar=document.getElementById('pc-today-leader');
+      const avatarRect=avatar.getBoundingClientRect(),canvas=document.getElementById('pc-today-avatar-canvas'),placeholder=document.getElementById('pc-today-avatar-placeholder');
+      const result={avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
+        avatarLocal:canvas.width===80&&canvas.height===80&&!avatar.querySelector('img')&&canvas.hidden!==placeholder.hidden&&getComputedStyle(canvas).imageRendering==='pixelated',
+        nav:new Set([...nav.querySelectorAll('button')].map(e=>e.offsetTop)).size,
+        navFits:nav.scrollWidth<=nav.clientWidth+1 && [...nav.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1),
+        tabText:action.textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
+        count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
+        horizontal:body.scrollWidth<=body.clientWidth+1,rows:panel.querySelectorAll('.pc-today-task').length,
+        actions:panel.querySelectorAll('button,input,a').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
+        stable:details===before&&details.open,compact,fitsDefault,unknown:document.getElementById('pc-today-trade-value').textContent,
+        headline:document.getElementById('pc-today-headline').textContent};
+      details.open=false;body.scrollTop=0;return result;
+    })()`);
+    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
+    const { fitsDefault,...rest }=check;
+    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,nav:1,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:4,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:0,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+      '今日四导航、未知进度与单正文滚动：'+width+'×'+height);
+    const image=await call('Page.captureScreenshot',{format:'png'},session);
+    fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
+  }
+  await game('document.getElementById("pc-tab-road").click();true');
+  assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
   const bounds = id => game(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);
   const drag = async (id, dx, dy) => {
     const r = await bounds(id), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -374,12 +422,35 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       await delay(100);
       if (tab === 'offline') await game('document.getElementById("pc-offline-tab-auto").click();true');
       const look = await appearance();
+      if (tab === 'berry' && width <= 500) {
+        const touchLayout = await game(`(() => {
+          const body=document.getElementById('pc-body'),list=document.getElementById('pc-berry-list'),footer=document.querySelector('.pc-berry-footer');
+          body.scrollTop=body.scrollHeight;
+          const within=footer.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom+2;
+          return {body:getComputedStyle(body).overflowY,list:getComputedStyle(list).overflowY,within};
+        })()`);
+        assert.deepEqual(touchLayout,{body:'auto',list:'visible',within:true},'手机果子单正文滚动，底部暂停按钮可达');
+      }
       assert.equal(look.overflow, false, tab + '页面不应横向溢出');
       assert.deepEqual(look.failures, [], tab + '正文对比度须达到4.5:1：' + JSON.stringify(look.failures));
       const png = await call('Page.captureScreenshot', { format: 'png' }, session);
       fs.writeFileSync(path.join(temp, 'terminal-' + tab + '-' + width + '.png'), Buffer.from(png.data, 'base64'));
     }
   }
+  // 样式应依赖稳定页签和用户控件，而非每秒更新的候选/计时器。
+  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]},session);
+  await game('document.getElementById("pc-tab-today").click();true');
+  const quiet=await game(`(() => {
+    const read=s=>getComputedStyle(document.querySelector(s));
+    const tab=read('#pc-tab-today'),panel=read('#pc-today-panel'),beacon=read('.pc-beacon'),sweep=read('.pc-sweep');
+    return {tab:tab.transitionDuration,panel:panel.animationName,beacon:beacon.animationName,sweep:sweep.animationName};
+  })()`);
+  assert.deepEqual(quiet,{tab:'0s',panel:'none',beacon:'none',sweep:'none'},'减少动态效果偏好禁用动画');
+  await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]},session);
+  await game('document.getElementById("pc-tab-road").click();true');
+  await delay(200);
+  assert.equal(await game('getComputedStyle(document.querySelector("#pc-list .pc-row")).animationName'),'none','候选刷新不触发入场动画');
+  assert.equal(await game('getComputedStyle(document.querySelector(".pc-beacon")).animationName'),'none','页头不循环闪动');
   await game('localStorage.setItem("gachamon-save-v1",window.__terminalRaw);delete window.__terminalRaw;document.getElementById("pc-offline-tab-manual").click();true');
   await delay(1200);
   await game('document.getElementById("pc-tab-road").click();document.querySelector(".pc-metrics-details summary").click();true');
