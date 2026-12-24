@@ -34,6 +34,8 @@
     }
     return { children, parent };
   }
+  // 属性收益缓存只看已登记闪光与当前背包库存/进化图，真实 K 推进无需重算。
+  let bonusCache = null;
   function create(save) {
     const { children, parent } = graph(), lit = root.PCG_SAVE.shinyDexIds(save);
     const held = new Map(), other = new Map();
@@ -101,7 +103,43 @@
           (other.has(id) ? ' · 另一背包持有 ' + other.get(id) + ' 只，未抵扣本背包' : '') };
       memo.set(id, result); return result;
     }
-    return { inspect, gain: id => inspect(id).gain, individuals: () => individuals(save), held };
+    const pathMemo = new Map();
+    function evolutionPaths(id) {
+      if (pathMemo.has(id)) return pathMemo.get(id);
+      function paths(n, visited = new Set()) {
+        if (visited.has(n)) return [];
+        const seen = new Set(visited); seen.add(n);
+        const next = (children.get(n) || []).flatMap(child => paths(child, seen));
+        return next.length ? next.map(path => [n, ...path]) : [[n]];
+      }
+      const result = paths(id);
+      pathMemo.set(id, result); return result;
+    }
+    let plan;
+    function bonusGain(id) {
+      const module = root.PCG_SHINY_BONUS;
+      if (!module) return null;
+      if (!plan) {
+        const key = JSON.stringify([[...lit].sort((a, b) => a - b), [...held].sort((a, b) => a[0] - b[0])]);
+        if (!bonusCache || bonusCache.key !== key || bonusCache.module !== module ||
+            bonusCache.prevo !== root.PC_CATCH.prevo || bonusCache.forms !== root.PC_FORM_DATA) {
+          const groups = [];
+          for (const [mon, count] of held) {
+            const paths = evolutionPaths(mon);
+            // 超过可达图鉴总数的重复个体不可能新增基础编号，避免无意义组合。
+            const cap = new Set(paths.flat()).size;
+            for (let i = 0; i < Math.min(count, cap); i++) groups.push(paths);
+          }
+          bonusCache = { key, module, prevo: root.PC_CATCH.prevo, forms: root.PC_FORM_DATA,
+            plan: module.create(save).stockPlan(groups) };
+        }
+        plan = bonusCache.plan;
+      }
+      return plan.marginal(evolutionPaths(id)).gain;
+    }
+    // 新的显示收益异常时退为待核实，不能中断旧的补图鉴追踪链。
+    const safeBonusGain = id => { try { return bonusGain(id); } catch { return null; } };
+    return { inspect, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain };
   }
   root.PCG_SHINY_INVENTORY = { create, individuals, graph };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,7 +8,7 @@
     'belue-berry': '靛莓果', 'berry-oran': '橙橙果', 'berry-pecha': '桃桃果', 'berry-sitrus': '文柚果'
   };
   const effects = {
-    'razz-berry': '捕获概率 ×1.25', 'golden-razz-berry': '捕获概率 ×1.5', 'cheri-berry': '野外只遇见普通稀有度精灵',
+    'razz-berry': '捕获概率 ×1.25', 'golden-razz-berry': '捕获概率 ×1.5', 'cheri-berry': '野外只遇见常见稀有度精灵',
     'bluk-berry': '较稀有精灵遭遇权重 ×2', 'nanab-berry': '稀有精灵遭遇权重 ×2',
     'enigma-berry': '当前地区未收录普通图鉴精灵的遭遇权重 ×3', 'pinap-berry': '经验获取 ×1.25',
     'lansat-berry': '金钱获取 ×1.25', 'starf-berry': '闪光概率 ×2', 'rowap-berry': '游走精灵在区域停留时间 ×2',

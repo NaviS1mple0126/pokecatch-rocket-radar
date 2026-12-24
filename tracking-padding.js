@@ -149,8 +149,8 @@
       // 最后一草逐帧只读观察结算间隙；原生重开仍不打断活动战斗，也不强制切页面。
       if (adv.battle) {
         message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算';
-        if (policy === 'opening' && ordinary(adv.nodes[adv.node]) &&
-          adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes).end) watchBoundary(track, save);
+        if ((policy === 'opening' || policy === 'grass') && ordinary(adv.nodes[adv.node]) &&
+          adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy).end) watchBoundary(track, save);
         return true;
       }
       if (options.busy()) { message = names[config.mode] + ' · 等待当前操作或树果续吃完成'; return true; }
@@ -229,7 +229,46 @@
       options.changed?.();
       return true;
     }
-    return { pulse, cancel, meter, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
+    // 诊断仅消费界面本轮已有快照和控制器状态，不读取/修改额外的游戏字段。
+    function diagnostic(save) {
+      const config = settings(), track = options.getTrack(), adv = save?.adv;
+      const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
+      const nodes = Array.isArray(adv?.nodes) && adv.nodes.length ? adv.nodes : null;
+      const node = Number.isSafeInteger(adv?.node) && adv.node >= 0 ? nodes?.[adv.node] : null;
+      const segment = nodes && policy !== 'income' ? root.PCG_PADDING_STRATEGY.segment(nodes, policy) : null;
+      const start = segment?.count ? nodes.findIndex(ordinary) : null;
+      let lastGrass = null;
+      if (segment?.count) for (let i = segment.end; i >= start; i--) {
+        if (ordinary(nodes[i])) { lastGrass = i; break; }
+      }
+      const isLeader = n => n?.type === 'gym' || n?.type === 'boss';
+      const kind = n => !n?.type ? '未知' : ordinary(n) ? '普通野怪（wild）'
+        : n.type === 'gym' ? '馆主（gym）' : n.type === 'boss' ? 'Boss（boss）'
+          : n.type === 'wild' ? '特殊野怪（wild）' : n.type === 'trainer' ? '训练家（trainer）' : String(n.type);
+      const cutoff = { opening: '前段草', grass: '全部草', items: '含道具', income: '不截断草段' };
+      const chapter = Number.isSafeInteger(adv?.chapter) && adv.chapter >= 0
+        ? chapterName(adv.chapter) + '（章节索引 ' + adv.chapter + '）' : '未知章节';
+      const reason = !options.enabled() ? options.disabledReason?.() || '自动垫步未启用'
+        : track?.failure ? '追踪已暂停：' + track.failure : !track?.safe ? '等待安全目标'
+          : track.riskPaused ? '等待安全路线' : track.restarted ? '目标已进图，等待结算'
+            : track.paddingHandedOff || track.handoffPending ? '临近目标，已交回精确追踪'
+              : !adv ? '等待实时数据' : !nodes ? '未读到当前路线'
+                : root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv) ? '等待前台、弹窗或事件结算'
+                  : adv.battle ? '等待当前战斗及捕获结算'
+                    : clock() < retryAt ? '等待重试复核' : clock() < cooldown ? '等待重开冷却'
+                      : message || '正在核对实时进度';
+      const preparation = task ? (task.prepared ? '已准备，等待安全提交' : '正在准备') + '（' +
+        chapterName(task.chId) + '）' : watching ? '未准备，正在观察末草结算' : '未准备';
+      return {
+        mode: names[config.mode], chapter, cutoff: cutoff[policy] || '未知刷法',
+        node: Number.isSafeInteger(adv?.node) && adv.node >= 0 ? adv.node : null, type: kind(node),
+        start, lastGrass, end: segment?.count ? segment.end : null, routeKnown: !!nodes, fullRoute: policy === 'income',
+        leaderHere: !node?.type ? '未知' : isLeader(node) ? '是' : '未标记',
+        leaderInRoute: !nodes ? '未知' : nodes.some(isLeader) ? '已检测' : '未检测',
+        preparation, reason
+      };
+    }
+    return { pulse, cancel, diagnostic, meter, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
         const save = read(), base = save?.wildN;

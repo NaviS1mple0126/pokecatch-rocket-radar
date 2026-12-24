@@ -15,7 +15,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage } = {
       get innerHTML() { return el.html || ''; },
       set innerHTML(html) {
         el.html = html;
-        if (id === 'pc-list') el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true' }));
+        if (id === 'pc-list' || id === 'pc-pinned-target') el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true' }));
         else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
       }
     };
@@ -43,7 +43,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage } = {
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
     advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
-    selected: () => elements.get('pc-list').rows.filter(r => r.pressed).map(r => r.dataset.id) };
+    selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows].filter(r => r.pressed).map(r => r.dataset.id) };
 }
 
 test('临近进图漏采章末仍自动接续自然来源章节，无需手动重选列表', async () => {
@@ -352,6 +352,22 @@ test('界面中途切换速度策略后按新策略执行，显示真实等待�
   assert.match(h.elements.get('pc-padding-measure').textContent, /自动追踪已关闭/);
 });
 
+test('垫步运行详情显示实时节点与全部草边界，仅更新只读文本', () => {
+  const h = boot();
+  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
+    nodes: [{ type: 'wild' }, { type: 'gym' }, { type: 'wild' }, { type: 'boss' }], battle: { kind: 'gym' } } });
+  h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
+  h.elements.get('pc-padding-mode').onchange({ target: { value: 'giant' } });
+  h.elements.get('pc-padding-cutoff').onchange({ target: { value: 'grass' } });
+  const before = JSON.stringify(h.snapshot());
+  h.tick();
+  const text = h.elements.get('pc-padding-diagnostic').textContent;
+  assert.match(text, /巨人优先.*章节索引 1.*全部草/);
+  assert.match(text, /当前节点索引 1.*馆主.*草段起止索引 0–2；刷法截点索引 2/);
+  assert.match(text, /当前馆主\/Boss：是，路线：已检测.*等待当前战斗及捕获结算/);
+  assert.deepEqual(h.actions, []); assert.equal(JSON.stringify(h.snapshot()), before);
+});
+
 test('手动关闭垫步后自动交接，节点正常推进不误暂停，外部换章仍停止', async () => {
   const h = boot();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
@@ -430,6 +446,80 @@ test('顶部当前图最近闪点与远期候选目标分别展示，不能把20
   assert.deepEqual(h.actions, []);
 });
 
+test('新图鉴筛选不改变已选追踪，开启后显示全部未登记并优先属性收益', () => {
+  const h = boot({ empty: true }), ctx = h.ctx;
+  const ids = [10, 25, 442, 479, 1];
+  ctx.PCG_ROUTING.build = (save, base, K) => ids.map(id => ({ id, name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r,
+    probability: 1, chId: 0, j: 2, entryK: K - 2, routes: [K - 3, K - 2].map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK })) }));
+  const original = ctx.PCG_SHINY_INVENTORY.create;
+  ctx.PCG_SHINY_INVENTORY.create = save => { const model = original(save); return { ...model, bonusGain: id => id === 479 ? null : id === 442 ? 0 : model.bonusGain(id) }; };
+  h.setSave({ ...h.snapshot(), dex: { 10: { shiny: true }, 11: { shiny: true }, 12: { shiny: true }, 25: { caught: true } } });
+  h.ready(); h.tick();
+  const target = h.selected()[0], visible = () => h.elements.get('pc-list').rows.map(r => Number(r.dataset.id));
+  assert.ok(visible().includes(25)); assert.ok(!visible().includes(10));
+  assert.ok(!visible().includes(442) && !visible().includes(479)); assert.ok(target);
+  assert.equal(h.elements.get('pc-filter-include-nonbonus').checked, false);
+  const before = JSON.stringify(h.snapshot());
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } });
+  h.tick();
+  assert.ok(visible().includes(442) && visible().includes(479)); assert.ok(!visible().includes(10));
+  assert.ok(visible().indexOf(25) < visible().indexOf(442) && visible().indexOf(25) < visible().indexOf(479));
+  assert.match(h.elements.get('pc-list').innerHTML, /属性加成进度待核实/);
+  assert.deepEqual(h.selected(), [target]); assert.equal(JSON.stringify(h.snapshot()), before);
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: false } }); h.tick();
+  assert.deepEqual(h.selected(), [target]); assert.deepEqual(h.actions, []);
+});
+test('新增显示开关默认关闭、迁移旧值、同账号恢复及切换账号隔离', async () => {
+  const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };
+  const a = boot({ storage });
+  await new Promise(resolve => setImmediate(resolve));
+  const key = 'pcg.roadPreferences.v1.' + a.ctx.PCG_BERRIES.scope(a.snapshot());
+  data[key] = { filterDex: true };
+  const b = boot({ storage });
+  await new Promise(resolve => setImmediate(resolve));
+  const control = b.elements.get('pc-filter-include-nonbonus');
+  assert.equal(control.checked, false);
+  control.checked = true; control.onchange({ target: control });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(data[key].includeNonBonusForms, true);
+  assert.equal(data[key].filterDex, true);
+  const c = boot({ storage });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(c.elements.get('pc-filter-include-nonbonus').checked, true);
+  c.setSave({ ...c.snapshot(), trainer: { id: 888, since: 1 } }); c.tick();
+  assert.equal(c.elements.get('pc-filter-include-nonbonus').checked, false);
+});
+test('最近闪点诊断独立复用当前地区K，区分脱球、未知、路线和过滤，不改变锁定目标', () => {
+  const h = boot(), ctx = h.ctx;
+  const row = (id, K, safe) => {
+    const routes = (safe ? [K - 3, K - 2] : [K - 1]).map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK }));
+    return { ...routes[0], name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, routes };
+  };
+  let outcome = 'flee', safe = true, noRows = false;
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 100, merged: [{ gap: 10, tier: 0 }, { gap: 100, tier: 0 }] });
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = (snapshot, row, K) => ({ state: K === 110 ? outcome : 'catch',
+    label: K === 110 ? outcome === 'flee' ? '预计会脱球' : outcome === 'unknown' ? '待核对' : '预计投球通过' : '预计投球通过', weight: 1 });
+  ctx.PCG_ROUTING.build = (snapshot, base, K) => K === 110 ? (noRows ? [] : [row(25, K, safe)]) : [row(10, K, true)];
+  const text = () => h.elements.get('pc-nearest-summary').textContent;
+  const details = () => h.elements.get('pc-nearest-details').innerHTML;
+  const refresh = () => { h.elements.get('pc-road-search').oninput({ target: { value: '' } }); h.tick(); };
+  // 改 K 之前已锁定的目标仍归原追踪；用基准 tick 刷新候选。
+  h.tick(); assert.match(text(), /\+10.*全部预计脱球/);
+  assert.match(details(), /会脱球 1 种/); assert.deepEqual(h.selected(), ['10']);
+  outcome = 'unknown'; h.tick(); assert.match(text(), /待核对/); assert.match(details(), /待核对 1 种/);
+  outcome = 'catch'; safe = false; h.setSave({ ...h.snapshot(), wildN: 101 });
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 101, merged: [{ gap: 9, tier: 0 }, { gap: 99, tier: 0 }] });
+  refresh(); assert.match(text(), /无安全路线/);
+  safe = true; noRows = true; h.setSave({ ...h.snapshot(), wildN: 102 });
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 102, merged: [{ gap: 8, tier: 0 }, { gap: 98, tier: 0 }] });
+  refresh(); assert.match(text(), /无预测物种/);
+  noRows = false; h.setSave({ ...h.snapshot(), wildN: 103 });
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: 103, merged: [{ gap: 7, tier: 0 }, { gap: 97, tier: 0 }] });
+  refresh(); assert.match(text(), /当前目标锁定/);
+  assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, []);
+  h.setSave({ ...h.snapshot(), wildN: 103, adv: { ...h.snapshot().adv, zone: 1 } }); h.tick();
+  assert.match(text(), /暂不可用/); assert.doesNotMatch(details(), /皮卡丘/);
+});
 test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部仍显示更早闪点', () => {
   const h = boot(), ctx = h.ctx;
   h.setSave({ ...h.snapshot(), dex: { 191: { shiny: true }, 192: { shiny: true } } });
@@ -445,6 +535,7 @@ test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部�
   const status = h.elements.get('pc-status').innerHTML;
   assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
   assert.match(h.elements.get('pc-status-details').innerHTML, /候选目标 k <b>2,200/);
+  assert.match(h.elements.get('pc-nearest-summary').textContent, /图鉴筛选排除/);
   assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id: 191 }, 105).state, 'catch');
   assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.actions, []);
@@ -600,6 +691,40 @@ test('首次补图鉴为空仍选择已有图鉴可捕获目标，筛选不阻�
   h.ready(); h.setSave({ ...h.snapshot(), wildN: 102 }); h.tick();
   assert.deepEqual(h.selected(), ['10']);
   assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.deepEqual(h.actions, []);
+});
+test('已登记或非加成已选目标始终在候选列表之外保留，不计候选数且不触发进图', () => {
+  const h = boot();
+  const target = h.selected()[0];
+  assert.ok(target);
+  h.setSave({ ...h.snapshot(), dex: { ...h.snapshot().dex, [target]: { shiny: true } } }); h.tick();
+  assert.deepEqual(h.selected(), [target]);
+  assert.equal(h.elements.get('pc-list').rows.some(r => r.dataset.id === target), false);
+  assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
+  assert.equal(h.elements.get('pc-outside-filter-target').hidden, false);
+  assert.match(h.elements.get('pc-pinned-target').innerHTML, /已选目标保留/);
+  assert.equal(typeof h.elements.get('pc-pinned-target').rows[0].onclick, 'function');
+  h.elements.get('pc-pinned-target').rows[0].onclick(); h.tick();
+  assert.deepEqual(h.selected(), [target]);
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  assert.deepEqual(h.selected(), [target]);
+  assert.equal(h.elements.get('pc-list').rows.some(r => r.dataset.id === target), false);
+  assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
+  assert.deepEqual(h.actions, []);
+});
+test('未登记但无新增属性收益的已选目标关闭开关时独立保留，开启后回到普通候选', () => {
+  const h = boot(), target = h.selected()[0], ctx = h.ctx;
+  const original = ctx.PCG_SHINY_INVENTORY.create;
+  ctx.PCG_SHINY_INVENTORY.create = save => { const model = original(save); return { ...model,
+    bonusGain: id => String(id) === target ? 0 : model.bonusGain(id) }; };
+  h.tick();
+  assert.deepEqual(h.selected(), [target]);
+  assert.ok(!h.elements.get('pc-list').rows.some(r => r.dataset.id === target));
+  assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  assert.deepEqual(h.selected(), [target]);
+  assert.ok(h.elements.get('pc-list').rows.some(r => r.dataset.id === target));
+  assert.equal(h.elements.get('pc-outside-filter-target').hidden, true);
   assert.deepEqual(h.actions, []);
 });
 test('上轮结束后补图鉴全空仍续选可捕获目标，全部脱球或未知不乱选', () => {

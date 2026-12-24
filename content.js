@@ -24,7 +24,7 @@
   const shell = window.PCG_HUD_SHELL.bind(host);
   window.PCG_UPDATE_UI.bind(host);
   let autoTrack = UI.defaults.autoTrack;
-  let filterDex = UI.defaults.filterDex;
+  let filterDex = UI.defaults.filterDex, includeNonBonusForms = UI.defaults.includeNonBonusForms;
   let candidateName = '', candidateTier = 'all';
   let candidateSort = 'dex', showAll = false, autoReselect = false;
   const reselect = window.PCG_TRACKING_RECOVERY.createReselect();
@@ -563,7 +563,7 @@
   }
 
   $('pc-auto-track').checked = autoTrack;
-  $('pc-filter-dex').checked = filterDex;
+  $('pc-filter-include-nonbonus').checked = includeNonBonusForms;
 
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset();
     journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
@@ -576,8 +576,8 @@
   const rememberReselect = () => reselectPrefs.remember();
   $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; rememberReselect(); };
   $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); rememberReselect(); };
-  $('pc-filter-dex').onchange = (e) => {
-    filterDex = e.target.checked;
+  $('pc-filter-include-nonbonus').onchange = (e) => {
+    includeNonBonusForms = e.target.checked === true;
     updateUI();
   };
   $('pc-target-capture').onchange = e => { targetCapture = e.target.checked; targetBerryFeedback = ''; updateUI(); };
@@ -598,11 +598,12 @@
   };
 
   const roadPrefs = window.PCG_ROAD_PREFERENCES.bind({ get: $, changed: updateUI,
-    read: () => ({ autoTrack, filterDex, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
+    read: () => ({ autoTrack, filterDex, includeNonBonusForms, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
       details: $('pc-show-details').checked, padding: paddingUI.settings() }),
     apply: value => {
       autoTrack = $('pc-auto-track').checked = value.autoTrack;
-      filterDex = $('pc-filter-dex').checked = value.filterDex;
+      filterDex = value.filterDex !== false; // 保留旧追踪策略，不由新显示开关改变。
+      includeNonBonusForms = $('pc-filter-include-nonbonus').checked = value.includeNonBonusForms === true;
       candidateSort = $('pc-road-sort').value = value.candidateSort;
       candidateTier = $('pc-road-rarity').value = value.candidateTier || 'all'; candidateName = $('pc-road-search').value = value.candidateName || '';
       showAll = $('pc-show-all').checked = value.showAll;
@@ -670,15 +671,15 @@
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
       journal.sync(save);
       journalUI.render();
-      if (!save) { reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
+      if (!save) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       restoreReselect(save);
       roadPrefs.sync(save);
-      if (!roadPrefs.ready) return;
-      if (updateBerries(saved || save, selection)) { reselect.pause(); return; }
+      if (!roadPrefs.ready) { window.PCG_ROAD_DIAGNOSTIC.update($); return; }
+      if (updateBerries(saved || save, selection)) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
       const scan = RS.scan(save, 100);
-      if (!scan || !scan.ready) { reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
+      if (!scan || !scan.ready) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
 
       const base = scan.base;
       pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
@@ -719,7 +720,7 @@
           stageCandidates: stageCache.get(stageKey),
           denominator: actual.denominator, captureLabel: actual.captureLabel,
           captureChance: captureChance,
-          shinyGain: shinyGain, collection: inventory.inspect(s.id),
+          shinyGain: shinyGain, shinyBonusGain: inventory.bonusGain(s.id), collection: inventory.inspect(s.id),
           captureOutcome,
           shinyPriority: shinyGain * captureChance * s.probability
         });
@@ -757,7 +758,9 @@
       }
       if (berryOpportunity) berryOpportunity.filter = previewFilter();
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
-      const filtered = UI.filterCandidates(avail, { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
+      const listOptions = { name: candidateName, tier: candidateTier, capturableOnly: !showAll };
+      const displayRows = UI.displayDexCandidates(recoveryRows, includeNonBonusForms);
+      const filtered = UI.filterCandidates(displayRows, listOptions);
       // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
       const arrivalChecked = rows => {
         const head = rows.slice(0, 8).map(s => ({ row: s, risk: arrivalRisk.assess(
@@ -771,16 +774,16 @@
       const autoPick = () => pickCapturable(arrivalChecked(avail)) || (filterDex ? pickCapturable(arrivalChecked(recoveryRows)) : null);
       const pickSafe = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base, true));
       const autoPickSafe = () => pickSafe(arrivalChecked(avail)) || (filterDex ? pickSafe(arrivalChecked(recoveryRows)) : null);
-      $('pc-count').innerText = `${filtered.length} / ${avail.length} 种`;
-      $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '按高稀有度可捕获优先' : '按补图鉴收益优先';
+      $('pc-count').innerText = `${filtered.length} / ${displayRows.length} 种`;
+      $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
       if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
       $('pc-status-details').innerHTML = UI.statusDetails({ base, gap: nextGap, targetK: K, actual: odds.at(save.adv?.chapter ?? 0) });
-      if (nearest && next && nearest.gap !== next.gap) $('pc-status-details').insertAdjacentText?.('beforeend',
-        '候选按 +' + next.gap + ' 场计算。当前目标已锁定，或较近闪点没有符合投球、图鉴和路线条件的候选。');
+      window.PCG_ROAD_DIAGNOSTIC.update($, { nearest, base, save, odds, inventory, targetK: next ? K : null, track,
+        includeNonBonusForms, name: candidateName, tier: candidateTier, showAll, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
       if (!next) $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
@@ -796,7 +799,7 @@
           if (!note.textContent) retry.message = '';
         }
       } else if (retry.ready && next) {
-        const first = pickSafe(filtered);
+        const first = pickSafe(UI.filterCandidates(avail, listOptions));
         if (first) {
           const previousName = track.name;
           chooseTarget(first, K, contextKey, next.tier, save, base);
@@ -877,18 +880,20 @@
       $('pc-launcher').title = track ? '火箭队 · ' + track.name + '｜' + (checked.reason || progress || '追踪进行中') : '火箭队｜点击展开，拖动贴边';
 
       const chNameOf = (chId) => chapterName(chId);
-      const list = $('pc-list');
+      const list = $('pc-list'), pinnedBox = $('pc-pinned-target');
       const sameTarget = s => !!track && track.K === K && track.id === s.id;
       const visible = filtered.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
       const pin = track && (!visible.some(sameTarget) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
-      const selectedHtml = pin ? UI.candidate(enrich(track), { hasShiny: shinyDex.has(track.id),
+      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && !UI.displayDexPass(pinnedRow, includeNonBonusForms);
+      const selectedHtml = pin ? UI.candidate(pinnedRow, { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,
         active: true, pinned: true, state }) : '';
-      const html = selectedHtml + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
+      $('pc-outside-filter-target').hidden = !outsidePin; if (pinnedBox.innerHTML !== (outsidePin ? selectedHtml : '')) pinnedBox.innerHTML = outsidePin ? selectedHtml : '';
+      const html = (outsidePin ? '' : selectedHtml) + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
         hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
         active: sameTarget(s)
-      })).join('') || '<div class="pc-empty">暂无符合条件的可捕获候选，可在设置中调整筛选或显示全部判定</div>';
+      })).join('') || '<div class="pc-empty">暂无符合当前显示条件的候选，可在设置中调整特殊形态或捕获判定</div>';
       if (list.innerHTML !== html) {
         const scrollTop = list.scrollTop;
         const focusedId = document.activeElement?.closest?.('#pc-hud .pc-row')?.dataset.id;
@@ -897,7 +902,7 @@
         if (focusedId) list.querySelector(`.pc-row[data-id="${Number(focusedId)}"]`)?.focus({ preventScroll: true });
       }
 
-      $('pc-list').querySelectorAll('.pc-row').forEach(el => {
+      [...list.querySelectorAll('.pc-row'), ...pinnedBox.querySelectorAll('.pc-row')].forEach(el => {
         const scope = window.PCG_BERRIES.scope(save);
         el.onclick = () => updateUI({ id: Number(el.dataset.id), scope, base, K });
       });
@@ -932,7 +937,7 @@
           remaining: pending.K - base, message: '已选择树果预演目标，' + plan.reason + '；果效确认后执行追踪' });
       }
     } catch (err) {
-      $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
+      window.PCG_ROAD_DIAGNOSTIC.update($); $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
     }
   }
 

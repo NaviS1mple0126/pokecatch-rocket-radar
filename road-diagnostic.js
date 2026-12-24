@@ -1,0 +1,55 @@
+// 只解释顶部当前地区最近闪点；不参与规划、目标选择或进图。
+(function (root) {
+  'use strict';
+  function inspect({ nearest, base, save, odds, inventory, routingFor, targetK, track, includeNonBonusForms, name, tier, showAll }) {
+    if (!nearest) return null;
+    const K = base + nearest.gap, rows = routingFor(nearest).species;
+    const items = rows.map(row => {
+      const captureOutcome = root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
+      const collection = inventory.inspect(row.id), shinyBonusGain = inventory.bonusGain(row.id);
+      const validRoutes = (row.routes || [row]).filter(r => r.entryK >= base && r.j <= nearest.gap).length;
+      const safe = !!root.PCG_ROUTING.selectRoute(row, base, true);
+      const dexPass = root.PCG_HUD_UI.displayDexPass({ collection, shinyBonusGain }, includeNonBonusForms);
+      const listPass = root.PCG_HUD_UI.filterCandidates([{ ...row, captureOutcome }], { name, tier, capturableOnly: !showAll }).length > 0;
+      return { id: row.id, name: row.name, validRoutes, safe, captureOutcome, collection, shinyBonusGain, dexPass, listPass,
+        visible: targetK === K && dexPass && listPass };
+    });
+    const count = predicate => items.filter(predicate).length;
+    const catches = count(r => r.captureOutcome.state === 'catch');
+    const flee = count(r => r.captureOutcome.state === 'flee');
+    const unknown = items.length - catches - flee;
+    const safeCatch = count(r => r.safe && r.captureOutcome.state === 'catch');
+    const eligible = count(r => r.safe && r.dexPass && r.captureOutcome.state === 'catch');
+    const shown = count(r => r.safe && r.dexPass && r.listPass && r.captureOutcome.state === 'catch');
+    const locked = !!track && targetK !== K && track.K === targetK;
+    let reason = '存在符合条件的可捕获候选', short = '存在可捕获候选';
+    if (!items.length) { reason = '未找到当前可达路线的预测物种'; short = '无预测物种'; }
+    else if (!catches) {
+      reason = unknown ? '暂无预计投球通过候选，部分判定待核对' : '该闪点所有预测物种均预计会脱球';
+      short = unknown ? '待核对' : '全部预计脱球';
+    }
+    else if (!safeCatch) { reason = '存在预计投球通过候选，但无安全入图路线'; short = '无安全路线'; }
+    else if (!eligible) {
+      const bonusPending = items.some(r => r.safe && r.captureOutcome.state === 'catch' && !r.collection.registered && r.shinyBonusGain === null);
+      reason = bonusPending ? '存在可捕获候选，但属性加成进度待核实或不满足当前图鉴筛选' : '存在可捕获候选，但不满足当前图鉴筛选';
+      short = bonusPending ? '图鉴加成待核实' : '图鉴筛选排除';
+    }
+    else if (locked) { reason = '存在可捕获候选，当前追踪目标已锁定，暂未切换'; short = '当前目标锁定'; }
+    else if (targetK !== K) { reason = '存在可捕获候选，当前候选列表对应其他闪点'; short = '候选目标不同'; }
+    else if (!shown) { reason = '存在可捕获候选，但被名称或稀有度筛选隐藏'; short = '列表筛选隐藏'; }
+    return { K, gap: nearest.gap, targetK, reason, short, items, catches, flee, unknown, eligible,
+      routes: items.reduce((sum, row) => sum + row.validRoutes, 0),
+      unregistered: count(r => !r.collection.registered), gain: count(r => r.collection.gain > 0),
+      bonusGain: count(r => !r.collection.registered && r.shinyBonusGain > 0),
+      nonBonus: count(r => !r.collection.registered && r.shinyBonusGain === 0),
+      dexOnly: count(r => !r.collection.registered && r.shinyBonusGain === 0 && r.collection.gain > 0),
+      bonusUnknown: count(r => !r.collection.registered && r.shinyBonusGain === null), visible: count(r => r.visible) };
+  }
+  function update(get, options) {
+    // 诊断故障不阻断原有主循环；等待实时数据时主动清空旧结论。
+    let result = null;
+    try { if (options) result = inspect(options); } catch { /* 诊断暂不可用 */ }
+    try { root.PCG_HUD_UI.renderNearestDiagnostic(get, result); } catch { /* 不干扰原有业务 */ }
+  }
+  root.PCG_ROAD_DIAGNOSTIC = { inspect, update };
+})(typeof window !== 'undefined' ? window : globalThis);

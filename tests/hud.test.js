@@ -65,11 +65,53 @@ test('当前图最近闪点单独展示，缺少当前图结果时不拿候选�
   assert.doesNotMatch(missing, /<strong>\+2,100/);
 });
 
+test('最近闪点只读诊断区分当前展示与安全追踪，并保留折叠节点', () => {
+  const ctx = load(), diag = ctx.PCG_ROAD_DIAGNOSTIC;
+  const snapshot = { trainer: { id: 1, since: 2 }, dex: {}, adv: {} };
+  const rows = [{ id: 25, name: '<皮卡丘>', rate: 190, chId: 0, j: 2, entryK: 108, routes: [
+    { id: 25, chId: 0, j: 3, entryK: 107, probability: 1 }, { id: 25, chId: 0, j: 2, entryK: 108, probability: 1 }
+  ] }];
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '预计投球通过' });
+  const inventory = { inspect: () => ({ registered: false, gain: 1 }), bonusGain: () => 1 };
+  const options = { nearest: { gap: 10, tier: 0 }, base: 100, save: snapshot, odds: {}, inventory,
+    routingFor: () => ({ species: rows }), targetK: 110, includeNonBonusForms: false, tier: 'all', showAll: false };
+  const hidden = diag.inspect({ ...options, name: '绿毛虫' });
+  assert.equal(hidden.short, '列表筛选隐藏'); assert.equal(hidden.visible, 0); assert.equal(hidden.eligible, 1);
+  const visible = diag.inspect({ ...options, name: '' });
+  assert.equal(visible.short, '存在可捕获候选'); assert.equal(visible.visible, 1);
+  const elements = { 'pc-nearest-summary': {}, 'pc-nearest-details': {} };
+  const original = JSON.stringify(snapshot);
+  ctx.PCG_HUD_UI.renderNearestDiagnostic(id => elements[id], visible);
+  assert.match(elements['pc-nearest-details'].innerHTML, /&lt;皮卡丘&gt;/);
+  assert.doesNotMatch(elements['pc-nearest-details'].innerHTML, /<皮卡丘>/);
+  assert.match(ctx.PCG_HUD_UI.markup, /id="pc-outside-filter-target"[^>]*hidden[\s\S]*?id="pc-pinned-target"[\s\S]*?<\/details>[\s\S]*?id="pc-list"/);
+  assert.match(ctx.PCG_HUD_UI.markup, /id="pc-nearest-diagnostic"[\s\S]*?id="pc-nearest-summary"[\s\S]*?id="pc-nearest-details"[\s\S]*?<\/details>/);
+  diag.update(id => elements[id], { ...options, routingFor: () => { throw Error('诊断失败'); } });
+  assert.match(elements['pc-nearest-summary'].textContent, /暂不可用/);
+  assert.equal(JSON.stringify(snapshot), original);
+});
+test('新图鉴显示两态排除已登记，保留实际新增、零收益库存与未知收益口径', () => {
+  const rows = [
+    { id: 1, collection: { registered: true }, shinyBonusGain: 3 },
+    { id: 55001, collection: { registered: false }, shinyBonusGain: 0 },
+    { id: 25, collection: { registered: false }, shinyBonusGain: 2 },
+    { id: 479, collection: { registered: false }, shinyBonusGain: null },
+    { id: 20102, collection: { registered: false, coveredByStock: true }, shinyBonusGain: 0 },
+    { id: 10, collection: { registered: false }, shinyBonusGain: 1 }
+  ];
+  const ids = result => Array.from(result, row => row.id);
+  assert.deepEqual(ids(ui.displayDexCandidates(rows)), [25, 10]);
+  assert.deepEqual(ids(ui.displayDexCandidates(rows, true)), [25, 10, 479, 55001, 20102]);
+  assert.equal(rows.length, 6);
+  assert.match(ui.candidate(rows[3], {}), /属性加成进度待核实/);
+  assert.match(ui.candidate(rows[4], {}), /无新增属性加成进度/);
+  assert.match(ui.candidate(rows[0], { pinned: true }), /已选目标保留/);
+});
 test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立状态入口', () => {
-  for (const id of ['pc-auto-track', 'pc-filter-dex', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
+  for (const id of ['pc-auto-track', 'pc-filter-include-nonbonus', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
-  assert.match(ui.markup, /title="只显示可补充闪光图鉴的候选，按补图鉴收益排序"/);
+  assert.match(ui.markup, /包含不增加闪光加成的特殊形态/);
   assert.match(ui.markup, /title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪"/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
@@ -108,16 +150,18 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
   assert.equal(ui.filterCandidates(rows).length, 4);
   const select = ui.markup.match(/<select id="pc-road-rarity"[^>]*>([\s\S]*?)<\/select>/)[1];
   assert.deepEqual(Array.from(select.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g), m => [m[1], m[2]]),
-    [['all', '全部'], ['common', '普通'], ['uncommon', '少见'], ['rare', '稀有']]);
+    [['all', '全部'], ['common', '常见'], ['uncommon', '少见'], ['rare', '稀有']]);
   assert.match(ui.candidate({ id: 329, name: '超音波幼虫' }, {}), />少见<\/span>/);
+  assert.match(ui.candidate({ id: 328, name: '大颚蚁' }, {}), />常见<\/span>/);
 });
 
 test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认勾选，自动抓取仍关闭', () => {
   const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
   assert.deepEqual(checked.map(tag => tag.match(/id="([^"]+)"/)[1]).sort(),
-    ['pc-auto-track', 'pc-filter-dex', 'pc-sweep-ban', 'pc-sweep-borrow']);
+    ['pc-auto-track', 'pc-sweep-ban', 'pc-sweep-borrow']);
   assert.equal(ui.defaults.autoTrack, true);
   assert.equal(ui.defaults.filterDex, true);
+  assert.equal(ui.defaults.includeNonBonusForms, false);
   assert.equal(ui.defaults.goldenRazz, undefined);
   assert.ok(!ui.markup.includes('pc-debug-btn'));
   assert.ok(!ui.markup.includes('调试'));

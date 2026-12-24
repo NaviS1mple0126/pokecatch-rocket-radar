@@ -97,7 +97,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
   console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
-    ['全部', '普通', '少见', '稀有'], '稀有度菜单只保留四项');
+    ['全部', '常见', '少见', '稀有'], '稀有度菜单只保留四项');
   for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
@@ -140,6 +140,32 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     await game('document.getElementById("pc-list").scrollTop=0;document.getElementById("pc-body").scrollTop=0;true');
     const png = await call('Page.captureScreenshot', { format: 'png' }, session);
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
+    if ((width === 1280 && height === 740) || width === 320) {
+      const original = await game(`(() => {
+        const metrics=document.querySelector('.pc-metrics-details'), diagnostic=document.getElementById('pc-nearest-diagnostic');
+        const state={metrics:metrics.open,diagnostic:diagnostic.open};
+        metrics.open=true;diagnostic.open=true;return state;
+      })()`);
+      await delay(1200);
+      const expanded = await game(`(() => {
+        const body=document.getElementById('pc-body'), list=document.getElementById('pc-list');
+        const both=document.querySelector('.pc-metrics-details').open&&document.getElementById('pc-nearest-diagnostic').open;
+        return {both,bodyOverflow:getComputedStyle(body).overflowY,listHeight:list.clientHeight,bodyScroll:body.scrollHeight>body.clientHeight+1};
+      })()`);
+      assert.ok(expanded.both && expanded.bodyOverflow === 'auto' && expanded.listHeight >= 200 && expanded.bodyScroll,
+        '两处明细展开仍保留候选列表并允许正文滚动：' + JSON.stringify(expanded));
+      await game('document.querySelector(".pc-candidates").scrollIntoView({block:"start"});true');
+      const visibleExpanded = await game(`(() => {
+        const a=document.getElementById('pc-list').getBoundingClientRect(),b=document.getElementById('pc-body').getBoundingClientRect();
+        return Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+      })()`);
+      assert.ok(visibleExpanded > 90, '两处明细展开后候选列表应可滚动到达');
+      await game(`document.querySelector(".pc-metrics-details").open=${original.metrics};
+        document.getElementById("pc-nearest-diagnostic").open=${original.diagnostic};
+        document.getElementById("pc-body").scrollTop=0;true`);
+      if(width===1280&&!original.diagnostic) assert.equal(await game('getComputedStyle(document.getElementById("pc-body")).overflowY'), 'hidden',
+        '关闭诊断恢复桌面仅滚候选的原布局');
+    }
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   await delay(180); // 等待可视区域resize的rAF完成，不能读到上一矮屏的中间布局。
@@ -276,6 +302,11 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await game('document.getElementById("pc-tab-road").click();document.querySelector(".pc-metrics-details summary").click();true');
   await delay(1200);
   assert.equal(await game('document.querySelector(".pc-metrics-details").open'), true, '秒级更新保留详情展开');
+  await game('document.getElementById("pc-nearest-diagnostic").open=true;true');
+  await delay(1200);
+  assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), true, '秒级刷新保留独立诊断展开');
+  assert.match(await game('document.getElementById("pc-nearest-summary").textContent'), /最近闪点诊断/);
+  await game('document.getElementById("pc-nearest-diagnostic").open=false;true');
   assert.match(await game('document.getElementById("pc-status-details").textContent'), /当前 k/);
   await game('document.querySelector(".pc-metrics-details").open=false;true');
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-guide-open").click();true');

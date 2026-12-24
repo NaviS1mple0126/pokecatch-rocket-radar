@@ -319,6 +319,75 @@ test('指定完整草段仍可经过中段训练家；开头训练家图不会�
   assert.deepEqual(blocked.actions, [2]); assert.equal(blocked.get().wildN, 100);
 });
 
+test('巨人优先的全部草观察最后一次野怪结算，在下一次心跳前跳过尾馆主', async () => {
+  const h = paddingHarness({ mode: 'giant', cutoff: 'grass' }), frames = [];
+  h.ctx.requestAnimationFrame = fn => frames.push(fn);
+  // 合成巨人洞窟尾段：两场野怪，随后是馆主。模拟安全间隙短于 75ms 心跳。
+  const nodes = [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }];
+  const battle = { kind: 'wild', wk: 101 };
+  h.set({ wildN: 102, adv: { ...h.get().adv, chapter: 83, unlocked: 83, nodes, node: 1, battle } });
+  h.now(7000); h.runner.pulse(); await tick();
+  assert.deepEqual(h.actions, []);
+  h.now(7016); frames.shift()?.(); await tick();
+  assert.deepEqual(h.actions, []); // 仍在战斗，不抢跑。
+  h.set({ adv: { ...h.get().adv, node: 2, battle: null } });
+  h.now(7032); frames.shift()?.(); await tick();
+  assert.deepEqual(h.actions, [83]);
+  assert.equal(h.get().wildN, 102);
+  assert.equal(h.track().failure, undefined);
+  assert.equal(h.pageSwitches(), 0);
+});
+
+test('全部草不过早跳过中段馆主，不打断已开始的战斗或奖励，临近目标只交接', async () => {
+  for (const barrier of ['middle', 'battle', 'reward', 'handoff']) {
+    const h = paddingHarness({ mode: 'giant', cutoff: 'grass' }), frames = [];
+    h.ctx.requestAnimationFrame = fn => frames.push(fn);
+    const nodes = [{ type: 'wild' }, { type: 'gym' }];
+    if (barrier === 'middle') nodes.push({ type: 'wild' });
+    h.set({ adv: { ...h.get().adv, chapter: 83, unlocked: 83, nodes, node: 0,
+      battle: { kind: 'wild', wk: 99 } } });
+    h.runner.pulse();
+    assert.equal(frames.length, barrier === 'middle' ? 0 : 1, barrier);
+    const adv = { ...h.get().adv, node: 1, battle: barrier === 'battle' ? { kind: 'gym' } : null,
+      reward: barrier === 'reward' ? {} : null };
+    h.set({ wildN: barrier === 'handoff' ? 295 : 100, adv });
+    if (frames.length) frames.shift()();
+    else h.runner.pulse();
+    await tick();
+    assert.deepEqual(h.actions, [], barrier);
+    assert.equal(h.handoffs(), barrier === 'handoff' ? 1 : 0, barrier);
+  }
+});
+
+test('垫步运行详情按当前只读快照展示章节、节点、实际截点及重开状态', async () => {
+  const h = paddingHarness({ mode: 'giant', cutoff: 'grass' });
+  const nodes = [{ type: 'heal' }, { type: 'wild' }, { type: 'gym' }, { type: 'wild' }, { type: 'boss' }];
+  h.set({ adv: { ...h.get().adv, chapter: 83, unlocked: 83, nodes, node: 2, battle: { kind: 'gym' } } });
+  const raw = JSON.stringify(h.get());
+  h.runner.pulse();
+  let d = h.runner.diagnostic(h.get());
+  assert.equal(d.mode, '巨人优先'); assert.match(d.chapter, /83/);
+  assert.equal(d.cutoff, '全部草'); assert.equal(d.node, 2); assert.match(d.type, /馆主/);
+  assert.equal(d.start, 1); assert.equal(d.lastGrass, 3); assert.equal(d.end, 3); assert.equal(d.leaderHere, '是'); assert.equal(d.leaderInRoute, '已检测');
+  assert.match(d.preparation, /未准备/); assert.match(d.reason, /战斗及捕获/);
+  assert.equal(JSON.stringify(h.get()), raw);
+  assert.deepEqual(h.actions, []);
+
+  h.set({ adv: { ...h.get().adv, node: 4, battle: null } });
+  h.delayed(); h.runner.pulse();
+  d = h.runner.diagnostic(h.get());
+  assert.match(d.type, /Boss/); assert.match(d.preparation, /正在准备.*Cyclopéenne/);
+  assert.deepEqual(h.actions, []);
+  h.set({ adv: { ...h.get().adv, reward: {} } });
+  d = h.runner.diagnostic(h.get()); assert.match(d.reason, /事件结算/);
+  h.stop(); h.pending[0].resolve({ chId: 83 }); await tick();
+  d = h.runner.diagnostic(null);
+  assert.equal(d.node, null); assert.equal(d.type, '未知');
+  assert.equal(d.leaderHere, '未知'); assert.equal(d.leaderInRoute, '未知');
+  assert.match(d.reason, /未启用/);
+  assert.deepEqual(h.actions, []);
+});
+
 test('最后一草的逐帧观察遇停止、后台或来源回退不能重开或补点', async () => {
   for (const mode of ['stop', 'hidden', 'rollback']) {
     const h = paddingHarness({ mode: 'speed' }), frames = [];

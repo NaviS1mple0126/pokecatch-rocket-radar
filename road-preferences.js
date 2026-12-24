@@ -27,7 +27,7 @@
   }
   function bind(options) {
     const state = create(options), get = options.get || (id => options.host.querySelector('#' + id));
-    const ids = ['pc-auto-track', 'pc-filter-dex', 'pc-target-capture', 'pc-target-shiny', 'pc-show-all', 'pc-show-details',
+    const ids = ['pc-auto-track', 'pc-filter-include-nonbonus', 'pc-target-capture', 'pc-target-shiny', 'pc-show-all', 'pc-show-details',
       'pc-road-search', 'pc-road-rarity', 'pc-road-sort', 'pc-padding-mode', 'pc-padding-chapter', 'pc-padding-cutoff'];
     for (const id of ids) {
       const control = get(id), event = id === 'pc-road-search' ? 'oninput' : 'onchange';

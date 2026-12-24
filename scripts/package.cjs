@@ -8,7 +8,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 // 固定清单同时用于打包和上传，避免带入本地临时脚本。
 function files() {
   return [
-    'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js',
+    'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js',
     'berries.js', 'berry-actions.js', 'berry-auto.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
     'content.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
@@ -30,7 +30,7 @@ function files() {
     'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',
     'sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
-    'shiny-inventory.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
+    'shiny-bonus.js', 'shiny-inventory.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'navigation-main.js', 'navigation-bridge.js',
 
     'update-background.js', 'update-policy.js', 'update-ui.js',

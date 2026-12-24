@@ -24,6 +24,17 @@
         : config.mode === 'speed' ? '按历史速度或地图结构选图。智能测速会按当前刷法实测比较最多三张图。'
           : '循环指定地图，等待战斗、捕获与奖励结算后再重开。';
       $('pc-padding-compare').hidden = config.mode !== 'speed';
+      const controller = get(), info = controller?.diagnostic(save);
+      if (info) {
+        const idx = value => value == null ? '未知' : String(value);
+        const section = info.fullRoute ? '不按草段重开' : !info.routeKnown ? '未知' : info.start == null
+          ? '无有效草段' : idx(info.start) + '–' + idx(info.lastGrass) + '；刷法截点索引 ' + idx(info.end);
+        $('pc-padding-diagnostic').textContent = info.mode + ' · ' + info.chapter + ' · ' + info.cutoff +
+          '；当前节点索引 ' + idx(info.node) + '（' + info.type + '）' +
+          '；草段起止索引 ' + section +
+          '；当前馆主/Boss：' + info.leaderHere + '，路线：' + info.leaderInRoute +
+          '；重开：' + info.preparation + '；原因：' + info.reason;
+      } else $('pc-padding-diagnostic').textContent = '垫步诊断尚未就绪';
       if (!save) return;
       const engine = root.PCG_ENCOUNTERS.create(save), strategy = root.PCG_PADDING_STRATEGY;
       const chapters = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => ch).filter(ch => strategy.available(save, engine, ch));
@@ -37,7 +48,6 @@
             ? `<option value="${config.chapter}" disabled>${escape(name(config.chapter))}（暂不可用）</option>` : '');
       }
       $('pc-padding-chapter').value = String(config.chapter);
-      const controller = get();
       $('pc-padding-measure').textContent = controller?.describe() || '开启自动垫步后，按完整循环采样';
       $('pc-speed-tools').hidden = config.mode !== 'speed';
       $('pc-speed-test').textContent = controller?.meter.testing ? '停止测速' : '智能测速';

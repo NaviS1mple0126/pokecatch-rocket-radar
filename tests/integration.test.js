@@ -167,7 +167,7 @@ test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开�
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   assert.equal(typeof elements.get('pc-auto-track').onchange, 'function');
   assert.equal(elements.get('pc-auto-track').checked, true);
-  assert.equal(elements.get('pc-filter-dex').checked, true);
+  assert.equal(elements.get('pc-filter-include-nonbonus').checked, false);
   assert.equal(elements.has('pc-golden-razz'), false);
   assert.equal(elements.get('pc-panel').hidden, true);
   elements.get('pc-launcher').onclick();
@@ -186,7 +186,7 @@ test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开�
   callbacks[0]();
   assert.notEqual(elements.get('pc-list').innerHTML, original);
   assert.equal(elements.get('pc-list').scrollTop, 120);
-  elements.get('pc-filter-dex').onchange({ target: { checked: false } });
+  elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } });
   elements.get('pc-auto-track').onchange({ target: { checked: false } });
   elements.get('pc-list').rows[0].onclick(); callbacks[0]();
   assert.match(elements.get('pc-track').innerHTML, /目标暂存|手动|错过|剩/);
