@@ -273,3 +273,18 @@ test('中断重选默认关闭，等待秒数可调整且开关只出现一次',
   assert.match(ui.markup, /id="pc-reselect-seconds" min="5" max="300" step="1" value="30"/);
   assert.match(ui.markup, /中断后自动重新选目标/);
 });
+
+test('移动候选只使用正文滚动，长诊断、预演及已选卡片不限内部高度，桌面回顶部入口隐藏', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'hud.css'), 'utf8');
+  const mobile = css.slice(css.indexOf('/* 手机路闪：'));
+  assert.match(mobile, /#pc-hud #pc-road-top \{ display: none; \}/);
+  assert.match(mobile, /@media \(max-width: 500px\), \(hover: none\) and \(pointer: coarse\) and \(max-width: 900px\)/);
+  assert.match(mobile, /\.pc-body \{[^}]*overflow-y: auto;[^}]*overscroll-behavior-y: contain;[^}]*overflow-anchor: none;[^}]*touch-action: pan-y pinch-zoom;/);
+  assert.match(mobile, /\.pc-candidates \{[^}]*height: auto;/);
+  assert.match(mobile, /\.pc-list \{[^}]*height: auto; overflow: visible;/);
+  assert.match(mobile, /#pc-nearest-details, #pc-pinned-target, \.pc-preview, \.pc-track-card p, \.pc-journal-body\) \{[^}]*max-height: none; overflow: visible;/);
+  assert.match(mobile, /\.pc-list-title \{[^}]*position: sticky; top: 0;/);
+  assert.match(mobile, /\.pc-row \{ touch-action: pan-y pinch-zoom;/);
+  assert.match(ui.markup, /<button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部<\/button>/);
+  assert.match(css.slice(0, css.indexOf('/* 手机路闪：')), /\.pc-list \{[^}]*overflow-y: auto; overscroll-behavior: contain;/);
+});

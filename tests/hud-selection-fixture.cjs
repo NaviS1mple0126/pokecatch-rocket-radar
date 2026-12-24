@@ -1,0 +1,60 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, save, freeze, root } = require('./helpers.cjs');
+
+function boot({ empty = false, realCapture = false, clock = false, storage } = {}) {
+  let now = Date.now();
+  const elements = new Map(), timers = [], actions = [];
+  let current = freeze(save()), ready = !empty, targetPresent = true;
+  function element(id) {
+    const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
+      setAttribute() {}, querySelectorAll: selector => selector === 'details[data-form-group]' ? el.groups || [] : el.rows,
+      get innerHTML() {
+        // 模拟实际浏览器序列化用户打开的 details 布尔属性。
+        if (id === 'pc-list' && el.groups?.length) return (el.html || '').replace(/(data-form-group="([^"]+)")(?: open="")?>/g,
+          (_m, attr, key) => attr + (el.groups.find(g => g.dataset.formGroup === key)?.open ? ' open=""' : '') + '>');
+        return el.html || '';
+      },
+      set innerHTML(html) {
+        el.html = html; el.writes = (el.writes || 0) + 1;
+        if (id === 'pc-list' || id === 'pc-pinned-target') {
+          el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true' }));
+          el.groups = Array.from(html.matchAll(/<details class="pc-other-forms" data-form-group="([^"]+)"( open="")?>/g), m => {
+            const details = { dataset: { formGroup: m[1] }, open: !!m[2], querySelector: () => summary };
+            const summary = { parentElement: details, closest: selector => selector.includes('summary') ? summary : null,
+              focus() { document.activeElement = summary; } };
+            return details;
+          });
+        }
+        else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
+      }
+    };
+    return el;
+  }
+  const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
+  const blocked = () => { throw new Error('禁止写游戏数据'); };
+  const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
+  if (storage) ctx.chrome = { storage: { local: storage } };
+  ctx.PCG_SAVE.read = () => current;
+  if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
+  const nextK = () => current.wildN > 200 ? 400 : 200;
+  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: current.wildN, merged: [{ gap: nextK() - current.wildN, k: nextK(), tier: 0 }] });
+  ctx.PCG_ROUTING.build = () => ready ? [1, 10, 25].map(id => ({ id, name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, probability: 1, chId: 0, j: 2, entryK: nextK() - 2,
+    routes: [nextK() - 3, nextK() - 2].map(entryK => ({ id, probability: 1, chId: 0, j: nextK() - entryK, entryK })) })) : [];
+  const engineCreate = ctx.PCG_ENCOUNTERS.create;
+  ctx.PCG_ENCOUNTERS.create = snapshot => ({ ...engineCreate(snapshot), nodes: () => [{}, {}, {}, {}],
+    predict: () => ({ candidates: (targetPresent ? [1, 10, 25] : [99]).map(id => ({ id, probability: 1 })) }) });
+  ctx.PCG_MAP_ACTIONS.prepare = async ch => ({ chId: ch });
+  ctx.PCG_MAP_ACTIONS.commit = (prepared, valid, confirm) => {
+    if (!valid(current)) return { clicked: false };
+    actions.push(prepared.chId); current = freeze({ ...current, adv: { ...current.adv, chapter: prepared.chId, node: 0 } });
+    const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
+  };
+  vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
+  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
+    advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
+    selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows].filter(r => r.pressed).map(r => r.dataset.id) };
+}
+
+module.exports = { boot };

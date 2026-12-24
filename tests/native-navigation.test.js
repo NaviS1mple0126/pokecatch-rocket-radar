@@ -5,7 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function harness({ capture = true } = {}) {
+function harness({ capture = true, clock = false } = {}) {
+  let now = Date.now();
+  const Clock = clock ? class extends Date { static now() { return now; } } : Date;
   const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
   let current = save({ adv: { chapter: 1, node: 8, runs: 2, unlocked: 2, nodes: [] } });
   const persisted = freeze(JSON.parse(JSON.stringify(current)));
@@ -25,7 +27,7 @@ function harness({ capture = true } = {}) {
     }
   };
   const deny = () => { throw new Error('禁止回写存储、保存或请求网络'); };
-  const native = { document, URL, Date, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
+  const native = { document, URL, Date: Clock, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
     addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
     sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
   native.window = native; native.top = native;
@@ -43,11 +45,11 @@ function harness({ capture = true } = {}) {
     native.namespaceFixture = namespace;
     vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
   }
-  const isolated = load({ document, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
+  const isolated = load({ document, Date: Clock, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
   isolated.PCG_SAVE.read = () => persisted;
   const bridge = isolated.PCG_NATIVE_NAVIGATION;
   return { native, isolated, bridge, document, frames, timers, calls, requests, replies, persisted, namespace,
-    get: () => current, set: value => { current = value; }, modal: value => { modal = value; },
+    get: () => current, set: value => { current = value; }, advance: ms => { now += ms; }, modal: value => { modal = value; },
     lost: value => { lost = value; }, enter: fn => { enter = fn; } };
 }
 
@@ -367,4 +369,19 @@ test('实时战斗仅携带投球必要敌方字段，捕获证明按账号物�
   assert.equal(h.bridge.evidence({ ...t, K: 124121 }).caught.length, 0);
   assert.equal(h.bridge.evidence({ ...t, id: 637 }).caught.length, 0);
   assert.equal(h.get().mons.length, 1);
+});
+
+test('真实导航桥即使K未变也按秒重新读取手动果效、堆叠和到期，不被旧落盘数据覆盖', () => {
+  const h = harness({ clock: true }), c = h.isolated;
+  const odds = () => c.PCG_ACTUAL_ODDS.create(h.bridge.read()).at(1).shinyMult;
+  assert.equal(odds(), 1);
+  const first = c.Date.now() + 3600000;
+  h.set({ ...h.get(), buffs: { shiny: { key: 'starf-berry', until: first } } });
+  h.advance(1001); assert.equal(odds(), 2);
+  assert.equal(h.bridge.read().wildN, 100); assert.deepEqual(h.persisted.buffs, {});
+  h.set({ ...h.get(), buffs: { shiny: { key: 'starf-berry', until: first + 3600000 } } });
+  h.advance(1001); assert.equal(odds(), 2);
+  assert.equal(h.bridge.read().buffs.shiny.until, first + 3600000);
+  h.advance(7200001); assert.equal(odds(), 1);
+  assert.equal(h.bridge.read().wildN, 100); assert.deepEqual(h.calls, []);
 });

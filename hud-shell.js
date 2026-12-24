@@ -7,6 +7,8 @@
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    const roadTop = doc.getElementById('pc-road-top'), body = doc.getElementById('pc-body');
+    if (roadTop && body) roadTop.onclick = () => { body.scrollTop = 0; };
     const move = doc.getElementById('pc-panel-move'), scale = doc.getElementById('pc-panel-scale');
     const value = doc.getElementById('pc-scale-value');
     const lock = doc.getElementById('pc-panel-lock');

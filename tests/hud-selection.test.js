@@ -1,50 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false, clock = false, storage } = {}) {
-  let now = Date.now();
-  const elements = new Map(), timers = [], actions = [];
-  let current = freeze(save()), ready = !empty, targetPresent = true;
-  function element(id) {
-    const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
-      setAttribute() {}, querySelectorAll: () => el.rows,
-      get innerHTML() { return el.html || ''; },
-      set innerHTML(html) {
-        el.html = html;
-        if (id === 'pc-list' || id === 'pc-pinned-target') el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true' }));
-        else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
-      }
-    };
-    return el;
-  }
-  const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
-  const blocked = () => { throw new Error('禁止写游戏数据'); };
-  const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
-  if (storage) ctx.chrome = { storage: { local: storage } };
-  ctx.PCG_SAVE.read = () => current;
-  if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
-  const nextK = () => current.wildN > 200 ? 400 : 200;
-  ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: current.wildN, merged: [{ gap: nextK() - current.wildN, k: nextK(), tier: 0 }] });
-  ctx.PCG_ROUTING.build = () => ready ? [1, 10, 25].map(id => ({ id, name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, probability: 1, chId: 0, j: 2, entryK: nextK() - 2,
-    routes: [nextK() - 3, nextK() - 2].map(entryK => ({ id, probability: 1, chId: 0, j: nextK() - entryK, entryK })) })) : [];
-  const engineCreate = ctx.PCG_ENCOUNTERS.create;
-  ctx.PCG_ENCOUNTERS.create = snapshot => ({ ...engineCreate(snapshot), nodes: () => [{}, {}, {}, {}],
-    predict: () => ({ candidates: (targetPresent ? [1, 10, 25] : [99]).map(id => ({ id, probability: 1 })) }) });
-  ctx.PCG_MAP_ACTIONS.prepare = async ch => ({ chId: ch });
-  ctx.PCG_MAP_ACTIONS.commit = (prepared, valid, confirm) => {
-    if (!valid(current)) return { clicked: false };
-    actions.push(prepared.chId); current = freeze({ ...current, adv: { ...current.adv, chapter: prepared.chId, node: 0 } });
-    const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
-  };
-  vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
-  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
-    advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
-    selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows].filter(r => r.pressed).map(r => r.dataset.id) };
-}
+const { boot } = require('./hud-selection-fixture.cjs');
 
 test('临近进图漏采章末仍自动接续自然来源章节，无需手动重选列表', async () => {
   const h = boot({ empty: true });
@@ -468,6 +426,73 @@ test('新图鉴筛选不改变已选追踪，开启后显示全部未登记并�
   assert.deepEqual(h.selected(), [target]); assert.equal(JSON.stringify(h.snapshot()), before);
   h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: false } }); h.tick();
   assert.deepEqual(h.selected(), [target]); assert.deepEqual(h.actions, []);
+});
+test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于分组、展开及手选保持真实ID', () => {
+  const h = boot({ empty: true, clock: true }), ctx = h.ctx;
+  const ids = [20101, 20102, 20103, 20104, 25];
+  const create = ctx.PCG_ENCOUNTERS.create;
+  ctx.PCG_ENCOUNTERS.create = save => ({ ...create(save), predict: () => ({ candidates: ids.map(id => ({ id, probability: 1 })) }) });
+  ctx.PCG_ROUTING.build = (save, base, K) => ids.map(id => {
+    const routes = (id === 20101 ? [K - 1] : [K - 3, K - 2]).map(entryK => ({ id, chId: 0,
+      probability: 1, entryK, j: K - entryK }));
+    return { ...routes[0], name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, routes };
+  });
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = (save, row) => ({ state: row.id === 20103 ? 'flee' : 'catch',
+    label: row.id === 20103 ? '预计会脱球' : '预计投球通过', weight: row.id === 20103 ? 0 : 1 });
+  const list = h.elements.get('pc-list'), count = h.elements.get('pc-count'), visible = () => list.rows.map(r => Number(r.dataset.id));
+  h.ready(); h.setSave({ ...h.snapshot(), wildN: 101 }); h.tick();
+  assert.deepEqual(h.selected(), ['25'], '原自动推荐不因显示分组改选');
+  assert.match(count.innerText, /2 \/ 2 图鉴组/); assert.match(count.title, /实际形态 4 \/ 5/);
+  assert.equal(list.groups.length, 1); assert.equal(list.groups[0].dataset.formGroup, '201');
+  assert.match(list.innerHTML, /data-id="20102"[\s\S]*data-form-group="201"[\s\S]*data-id="20101"/, '安全可捕获实际形态为主卡');
+  assert.ok(!visible().includes(201) && !visible().includes(20103), '未凭空生成基础形态或绕过捕获筛选');
+  assert.match(h.elements.get('pc-nearest-details').innerHTML, /2 个基础图鉴组（4 个实际形态）/);
+  list.groups[0].open = true;
+  list.groups[0].querySelector('summary').focus();
+  assert.match(list.innerHTML, /data-form-group="201" open=""/);
+  const writes = list.writes;
+  h.tick(); h.tick();
+  assert.equal(list.writes, writes, '仅展开及相同数据的心跳不能因浏览器属性序列化重复销毁列表');
+  list.groups[0].open = false; h.tick();
+  assert.equal(list.groups[0].open, false, '用户折叠后也不会被心跳打开');
+  assert.equal(list.writes, writes);
+  list.groups[0].open = true;
+  h.setSave({ ...h.snapshot(), wildN: 102 }); h.tick();
+  assert.ok(list.groups[0].open, '正常心跳更新保持分组展开');
+  assert.equal(h.document.activeElement, list.groups[0].querySelector('summary'), '实际内容更新时恢复同组 summary 焦点');
+  const before = JSON.stringify(h.snapshot());
+  list.rows.find(row => row.dataset.id === '20104').onclick(); h.tick();
+  assert.deepEqual(h.selected(), ['20104'], '展开内真实形态仍走原手选及路线逻辑');
+  assert.match(list.innerHTML, /data-id="20104" aria-pressed="true"[\s\S]*data-form-group="201"/);
+  h.elements.get('pc-show-all').onchange({ target: { checked: true } }); h.tick();
+  assert.ok(visible().includes(20103), '显示全部捕获判定可看其它实际形态');
+  h.elements.get('pc-road-search').oninput({ target: { value: '（D）' } }); h.tick();
+  assert.equal(list.groups.length, 0, '筛选后只剩一个实际形态，不强制显示其它组员');
+  assert.ok(visible().includes(20103)); assert.ok(!visible().includes(20102));
+  assert.match(count.innerText, /1 \/ 2 图鉴组/);
+  h.elements.get('pc-road-rarity').onchange({ target: { value: 'rare' } }); h.tick();
+  assert.equal(list.groups.length, 0); assert.ok(!visible().includes(20103));
+  assert.match(count.innerText, /0 \/ 2 图鉴组/, '稀有度过滤先于基础编号合并');
+  h.elements.get('pc-road-filter-clear').onclick(); h.tick();
+  assert.ok(list.groups[0].open, '暂时消失的分组恢复时保持展开');
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  assert.equal(list.groups.length, 0); assert.match(count.innerText, /5 \/ 5 形态/);
+  assert.ok(ids.every(id => visible().includes(id))); assert.deepEqual(h.selected(), ['20104']);
+  assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
+});
+test('未知图腾首次未登记可增加实际属性进度，各真实形态合一组；登记后默认排除、开启列未登记者', () => {
+  const h = boot({ empty: true }), ctx = h.ctx;
+  ctx.PCG_ROUTING.build = (save, base, K) => [20101, 20102, 20103, 25].map(id => ({ id, name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r,
+    probability: 1, chId: 0, j: 2, entryK: K-2, routes: [K-3,K-2].map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K-entryK })) }));
+  const list = h.elements.get('pc-list');
+  h.ready(); h.setSave({ ...h.snapshot(), wildN: 101 }); h.tick();
+  assert.equal(list.groups.length, 1);
+  h.setSave({ ...h.snapshot(), dex: { 20101: { shiny: true } } }); h.tick();
+  assert.equal(list.groups.length, 0);
+  assert.ok(!list.rows.some(r => Number(r.dataset.id) >= 20101));
+  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  assert.ok(list.rows.some(r => r.dataset.id === '20102') && list.rows.some(r => r.dataset.id === '20103'));
+  assert.ok(!list.rows.some(r => r.dataset.id === '20101')); assert.equal(list.groups.length, 0);
 });
 test('新增显示开关默认关闭、迁移旧值、同账号恢复及切换账号隔离', async () => {
   const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };

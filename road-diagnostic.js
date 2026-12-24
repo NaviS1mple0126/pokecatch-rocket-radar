@@ -21,7 +21,7 @@
     const safeCatch = count(r => r.safe && r.captureOutcome.state === 'catch');
     const eligible = count(r => r.safe && r.dexPass && r.captureOutcome.state === 'catch');
     const shown = count(r => r.safe && r.dexPass && r.listPass && r.captureOutcome.state === 'catch');
-    const locked = !!track && targetK !== K && track.K === targetK;
+    const locked = !!track && track.K !== K && (!track.scope || track.scope === root.PCG_BERRIES.scope(save));
     let reason = '存在符合条件的可捕获候选', short = '存在可捕获候选';
     if (!items.length) { reason = '未找到当前可达路线的预测物种'; short = '无预测物种'; }
     else if (!catches) {
@@ -43,7 +43,8 @@
       bonusGain: count(r => !r.collection.registered && r.shinyBonusGain > 0),
       nonBonus: count(r => !r.collection.registered && r.shinyBonusGain === 0),
       dexOnly: count(r => !r.collection.registered && r.shinyBonusGain === 0 && r.collection.gain > 0),
-      bonusUnknown: count(r => !r.collection.registered && r.shinyBonusGain === null), visible: count(r => r.visible) };
+      bonusUnknown: count(r => !r.collection.registered && r.shinyBonusGain === null), visible: count(r => r.visible),
+      visibleGroups: root.PCG_HUD_UI.displayGroupCount(items.filter(r => r.visible), includeNonBonusForms), includeNonBonusForms };
   }
   function update(get, options) {
     // 诊断故障不阻断原有主循环；等待实时数据时主动清空旧结论。

@@ -8,7 +8,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 // 固定清单同时用于打包和上传，避免带入本地临时脚本。
 function files() {
   return [
-    'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js',
+    'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js', 'road-display-plan.js',
     'berries.js', 'berry-actions.js', 'berry-auto.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
     'content.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',

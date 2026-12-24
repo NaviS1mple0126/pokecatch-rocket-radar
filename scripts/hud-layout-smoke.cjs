@@ -98,7 +98,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
     ['全部', '常见', '少见', '稀有'], '稀有度菜单只保留四项');
-  for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 740], [320, 640], [768, 350]]) {
+  for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 800], [390, 844], [320, 640], [768, 350]]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
     const layout = await game(`(() => {
@@ -133,10 +133,53 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         b=document.getElementById('pc-body').getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)})()`);
       assert.ok(visible > 90, '矮屏列表不可达');
     }
-    await game('document.getElementById("pc-list").scrollTop=120;true');
-    const scroll = await game('document.getElementById("pc-list").scrollTop');
+    const scrollId = width <= 500 ? 'pc-body' : 'pc-list';
+    await game(`document.getElementById("${scrollId}").scrollTop=120;true`);
+    const scroll = await game(`document.getElementById("${scrollId}").scrollTop`);
     await delay(1200);
-    assert.equal(await game('document.getElementById("pc-list").scrollTop'), scroll, '每秒重绘不能重置候选滚动');
+    assert.equal(await game(`document.getElementById("${scrollId}").scrollTop`), scroll, '每秒重绘不能重置候选滚动');
+    if (width <= 500) {
+      const scrollers = await game(`(() => {
+        const body=document.getElementById('pc-body'), list=document.getElementById('pc-list'), top=document.getElementById('pc-road-top');
+        return {body:getComputedStyle(body).overflowY,list:getComputedStyle(list).overflowY,
+          listInner:list.scrollHeight-list.clientHeight,bodyHorizontal:body.scrollWidth-body.clientWidth,
+          button:getComputedStyle(top).display,hit:top.getBoundingClientRect().height};
+      })()`);
+      assert.ok(scrollers.body==='auto' && scrollers.list==='visible' && scrollers.listInner<=1 &&
+        scrollers.bodyHorizontal<=1 && scrollers.button!=='none' && scrollers.hit>=40,
+      '手机候选只滚正文，不抢手势或横向溢出：'+JSON.stringify(scrollers));
+      await game('document.getElementById("pc-body").scrollTop=document.getElementById("pc-body").scrollHeight;true');
+      const bottom = await game(`(() => {
+        const body=document.getElementById('pc-body').getBoundingClientRect();
+        const last=[...document.querySelectorAll('#pc-list .pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).at(-1).getBoundingClientRect();
+        return {top:last.top,bottom:last.bottom,viewTop:body.top,viewBottom:body.bottom};
+      })()`);
+      assert.ok(bottom.bottom<=bottom.viewBottom+2 && bottom.bottom>bottom.viewTop && bottom.top<bottom.viewBottom,
+        '手机正文可滑到真实候选末端：'+JSON.stringify(bottom));
+      await game('document.getElementById("pc-road-top").click();true');
+      assert.equal(await game('document.getElementById("pc-body").scrollTop'), 0, '回顶部按钮只滚正文');
+      const groupId = await game(`document.querySelector('#pc-list details[data-form-group]')?.dataset.formGroup || ''`);
+      if (groupId) {
+        const selectedBefore = await game(`[...document.querySelectorAll('#pc-list .pc-row.active,#pc-pinned-target .pc-row.active')].map(e=>e.dataset.id)`);
+        const group = await game(`(() => {const detail=[...document.querySelectorAll('#pc-list details[data-form-group]')].find(e=>e.dataset.formGroup===${JSON.stringify(groupId)});
+          detail.open=false;detail.querySelector('summary').click();
+          return {open:detail.open,summaryHeight:detail.querySelector('summary').getBoundingClientRect().height};
+        })()`);
+        assert.ok(group.open && group.summaryHeight>=40, '手机展开形态组必须提供独立、易触控入口');
+        await delay(1200);
+        const alternative = await game(`(() => {const detail=[...document.querySelectorAll('#pc-list details[data-form-group]')].find(e=>e.dataset.formGroup===${JSON.stringify(groupId)});
+          const row=detail?.querySelector('.pc-row');if(!detail?.open||!row)return false;row.scrollIntoView({block:'center'});
+          const r=row.getBoundingClientRect(),b=document.getElementById('pc-body').getBoundingClientRect();
+          return r.height>0 && r.bottom>b.top && r.top<b.bottom;
+        })()`);
+        assert.ok(alternative, '展开其它实际形态后，须能在同一正文滚动到卡片');
+        assert.deepEqual(await game(`[...document.querySelectorAll('#pc-list .pc-row.active,#pc-pinned-target .pc-row.active')].map(e=>e.dataset.id)`), selectedBefore, '打开形态组不可误选');
+        await game(`[...document.querySelectorAll('#pc-list details[data-form-group]')].find(e=>e.dataset.formGroup===${JSON.stringify(groupId)}).open=false;
+          document.getElementById('pc-body').scrollTop=0;true`);
+      }
+    } else {
+      assert.equal(await game('getComputedStyle(document.getElementById("pc-road-top")).display'), 'none', '桌面不显示回顶部按钮');
+    }
     await game('document.getElementById("pc-list").scrollTop=0;document.getElementById("pc-body").scrollTop=0;true');
     const png = await call('Page.captureScreenshot', { format: 'png' }, session);
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
@@ -150,10 +193,15 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const expanded = await game(`(() => {
         const body=document.getElementById('pc-body'), list=document.getElementById('pc-list');
         const both=document.querySelector('.pc-metrics-details').open&&document.getElementById('pc-nearest-diagnostic').open;
-        return {both,bodyOverflow:getComputedStyle(body).overflowY,listHeight:list.clientHeight,bodyScroll:body.scrollHeight>body.clientHeight+1};
+        const detail=document.getElementById('pc-nearest-details');
+        return {both,bodyOverflow:getComputedStyle(body).overflowY,listHeight:list.clientHeight,
+          bodyScroll:body.scrollHeight>body.clientHeight+1,
+          detailOverflow:getComputedStyle(detail).overflowY,detailInner:detail.scrollHeight-detail.clientHeight};
       })()`);
       assert.ok(expanded.both && expanded.bodyOverflow === 'auto' && expanded.listHeight >= 200 && expanded.bodyScroll,
         '两处明细展开仍保留候选列表并允许正文滚动：' + JSON.stringify(expanded));
+      if (width <= 500) assert.ok(expanded.detailOverflow === 'visible' && expanded.detailInner <= 1,
+        '手机诊断展开不能变成独立滚动区域：' + JSON.stringify(expanded));
       await game('document.querySelector(".pc-candidates").scrollIntoView({block:"start"});true');
       const visibleExpanded = await game(`(() => {
         const a=document.getElementById('pc-list').getBoundingClientRect(),b=document.getElementById('pc-body').getBoundingClientRect();
@@ -166,6 +214,41 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       if(width===1280&&!original.diagnostic) assert.equal(await game('getComputedStyle(document.getElementById("pc-body")).overflowY'), 'hidden',
         '关闭诊断恢复桌面仅滚候选的原布局');
     }
+  }
+  // 实际触摸事件：从非选中卡片开始滑动，浏览器自然取消按钮点击且正文滚动。
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false }, session);
+  await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 }, session);
+  try {
+    await delay(180);
+    const start = await game(`(() => {
+      const body=document.getElementById('pc-body');
+      const row=[...document.querySelectorAll('#pc-list .pc-row:not(.active)')].find(e=>e.getClientRects().length&&!e.closest('details:not([open])'));
+      row.scrollIntoView({block:'center'});
+      const b=body.getBoundingClientRect(), r=row.getBoundingClientRect();
+      const header=document.querySelector('.pc-list-title').getBoundingClientRect();
+      let y=(Math.max(b.top,header.bottom,r.top)+Math.min(b.bottom,r.bottom))/2;
+      const max=body.scrollHeight-body.clientHeight, down=max-body.scrollTop;
+      let delta=down>=90&&y-b.top>=110?-90:90;
+      if(delta>0&&!(body.scrollTop>=90&&b.bottom-y>=110)) delta=-Math.min(90,down,y-b.top-10);
+      return {x:r.left+r.width/2,y,delta,scroll:body.scrollTop,
+        id:[...document.querySelectorAll('#pc-list .pc-row.active,#pc-pinned-target .pc-row.active')].map(e=>e.dataset.id)};
+    })()`);
+    assert.ok(Math.abs(start.delta)>=50, '需要足够的正文滑动空间：'+JSON.stringify(start));
+    const point = y => [{ x: Math.round(start.x), y: Math.round(y), id: 1 }];
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(start.y) }, session);
+    for (let step=1;step<=5;step++) {
+      await delay(35);
+      await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(start.y+start.delta*step/5) }, session);
+    }
+    await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, session);
+    await delay(400);
+    const after = await game(`(() => ({scroll:document.getElementById('pc-body').scrollTop,
+      id:[...document.querySelectorAll('#pc-list .pc-row.active,#pc-pinned-target .pc-row.active')].map(e=>e.dataset.id)}))()`);
+    assert.ok(Math.abs(after.scroll-start.scroll)>=20, '真实触摸滑动必须移动正文');
+    assert.deepEqual(after.id,start.id,'滑动不能误选候选精灵');
+    await game('document.getElementById("pc-body").scrollTop=0;true');
+  } finally {
+    await call('Emulation.setTouchEmulationEnabled', { enabled: false }, session);
   }
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   await delay(180); // 等待可视区域resize的rAF完成，不能读到上一矮屏的中间布局。

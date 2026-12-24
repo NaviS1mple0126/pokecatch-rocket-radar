@@ -101,6 +101,10 @@
 #pc-hud .pc-candidate-filters input::placeholder { color: var(--pc-muted); opacity: 1; }
 #pc-hud .pc-candidate-filters button { flex-shrink: 0; }
 #pc-hud .pc-list { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 8px; padding-right: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #484047 #19191f; }
+#pc-hud .pc-candidate-group { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px; min-width: 0; }
+#pc-hud .pc-other-forms { min-width: 0; color: var(--pc-text); font-size: 13px; }
+#pc-hud .pc-other-forms > summary { min-height: 36px; padding: 8px; cursor: pointer; touch-action: manipulation; line-height: 1.45; }
+#pc-hud .pc-other-form-rows { display: flex; flex-direction: column; gap: 6px; padding-left: 8px; border-left: 2px solid var(--pc-border); }
 #pc-hud .pc-list::-webkit-scrollbar, #pc-hud .pc-body::-webkit-scrollbar { width: 6px; }
 #pc-hud .pc-list::-webkit-scrollbar-thumb, #pc-hud .pc-body::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--pc-subtle); }
 #pc-hud .pc-row { appearance: none; display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; column-gap: 10px; width: 100%; flex-shrink: 0; min-height: 88px; padding: 11px 12px; border: 1px solid var(--pc-border); border-radius: 10px; background: var(--pc-surface); color: var(--pc-text); text-align: left; transition: background .12s, border-color .12s; }
@@ -522,3 +526,53 @@
 #pc-hud .pc-label input:not(:checked) { background: #565d71; }
 
 #pc-hud #pc-speed-tools button { padding: 6px 10px; color: var(--pc-text); background: var(--pc-subtle); border: 1px solid var(--pc-border); border-radius: 6px; }
+
+/* 手机路闪：只滚动正文，候选与展开内容自然撑高；桌面仍独立滚动候选列表。 */
+#pc-hud #pc-road-top { display: none; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud { touch-action: auto; }
+  #pc-hud .pc-widget:has(#pc-road-panel:not([hidden])) .pc-body {
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
+    overflow-anchor: none; touch-action: pan-y pinch-zoom;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #pc-hud .pc-widget #pc-road-panel:not([hidden]) { flex: 0 0 auto; min-width: 0; }
+  #pc-hud .pc-widget #pc-road-panel[role="tabpanel"]:not([hidden]) > .pc-candidates {
+    flex: none; min-height: 0; height: auto; min-width: 0;
+  }
+  #pc-hud #pc-road-panel .pc-other-forms > summary { min-height: 40px; }
+  #pc-hud #pc-road-panel .pc-list {
+    flex: none; min-width: 0; height: auto; overflow: visible;
+    overscroll-behavior: auto; padding-right: 0;
+  }
+  #pc-hud #pc-road-panel :is(#pc-nearest-details, #pc-pinned-target, .pc-preview, .pc-track-card p, .pc-journal-body) {
+    max-height: none; overflow: visible; overflow-wrap: anywhere;
+  }
+  #pc-hud #pc-road-panel .pc-preview summary { position: static; }
+  #pc-hud .pc-road-toolbar { flex-wrap: wrap; }
+  #pc-hud .pc-road-toolbar > .pc-road-settings[open] { flex: 1 0 100%; min-width: 0; }
+  #pc-hud #pc-road-panel :is(.pc-settings-body, .pc-run-info) {
+    position: static; max-height: none; overflow: visible; margin-top: 5px;
+  }
+  #pc-hud #pc-road-panel .pc-padding-options[open] { flex: 1 0 100%; margin-left: 0; }
+  #pc-hud #pc-road-panel .pc-control-name { white-space: normal; overflow-wrap: anywhere; }
+  #pc-hud #pc-road-panel .pc-candidate-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #pc-hud #pc-road-panel .pc-candidate-filters :is(input, select, button) { min-height: 40px; max-width: 100%; }
+  #pc-hud #pc-road-panel .pc-candidate-filters input { width: 100%; }
+  #pc-hud #pc-road-panel .pc-list-title {
+    position: sticky; top: 0; z-index: 2; gap: 6px;
+    padding-block: 6px; background: var(--pc-bg);
+  }
+  #pc-hud #pc-road-top {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    min-height: 40px; padding: 4px 8px; border: 1px solid var(--pc-border);
+    border-radius: 7px; background: var(--pc-surface); color: var(--pc-text);
+    font-size: 13px; white-space: nowrap;
+  }
+  #pc-hud #pc-road-panel .pc-count { flex: none; }
+  #pc-hud #pc-road-panel .pc-row { touch-action: pan-y pinch-zoom; }
+  #pc-hud #pc-road-panel .pc-row:active { transform: none; }
+  #pc-hud #pc-road-panel .pc-row-badges > span {
+    max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+}

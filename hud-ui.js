@@ -23,6 +23,73 @@
     const priority = row => row.shinyBonusGain > 0 ? 2 : row.shinyBonusGain === null ? 1 : 0;
     return rows.filter(row => displayDexPass(row, includeNonBonusForms)).sort((a, b) => priority(b) - priority(a));
   }
+  // 属性图鉴基础编号沿用已核实的原生映射；真实遭遇行 ID、路线、收益均保持原值。
+  const displayBaseId = row => root.PCG_SHINY_BONUS.baseOf(row.id);
+  function displayGroupCount(rows, includeNonBonusForms = false) {
+    return includeNonBonusForms ? rows.length : new Set(rows.map(displayBaseId)).size;
+  }
+  function groupCandidates(rows, includeNonBonusForms, base, sameTarget = () => false) {
+    if (includeNonBonusForms) return rows.map(row => ({ id: row.id, rows: [row] }));
+    const groups = new Map();
+    for (const row of rows) {
+      const id = displayBaseId(row);
+      if (!groups.has(id)) groups.set(id, { id, rows: [] });
+      groups.get(id).rows.push(row);
+    }
+    // 同一基础编号中优先当前真实锁定形态，否则按可执行性、原排序顺序挑代表。
+    // 排序只影响显示；自动推荐仍消费原来的实际形态列表。
+    const score = row => {
+      if (row.captureOutcome?.state === 'catch') {
+        if (root.PCG_ROUTING.selectRoute(row, base + 2, true)) return 4;
+        return root.PCG_ROUTING.selectRoute(row, base, true) ? 3 : 2;
+      }
+      return root.PCG_ROUTING.selectRoute(row, base, true) ? 1 : 0;
+    };
+    return [...groups.values()].map(group => {
+      const ranked = group.rows.length < 2 ? group.rows : group.rows.map(row => ({ row, priority: score(row) }))
+        .sort((a, b) => Number(sameTarget(b.row)) - Number(sameTarget(a.row)) || b.priority - a.priority).map(item => item.row);
+      return { id: group.id, rows: ranked };
+    });
+  }
+  function renderCandidateGroups(list, groups, { sameTarget, selectedHtml, enrich, rowOptions, focusedId, focusedGroup, viewKey }) {
+    // 每次重绘前记住展开状态；暂时因过滤消失的组也保留其展开状态。
+    const opened = list.formGroupsOpen ||= new Set();
+    for (const details of list.querySelectorAll('details[data-form-group]')) {
+      const key = details.dataset?.formGroup;
+      if (key == null) continue;
+      if (details.open) opened.add(key); else opened.delete(key);
+    }
+    const rowHtml = row => {
+      const selected = sameTarget(row);
+      if (selected && selectedHtml) return selectedHtml;
+      const actual = selected ? enrich(row) : row;
+      return candidate(actual, rowOptions(actual));
+    };
+    const selectedGrouped = groups.some(group => group.rows.some(sameTarget));
+    const html = (selectedGrouped ? '' : selectedHtml) + groups.map(group => {
+      const [first, ...others] = group.rows;
+      const primary = rowHtml(first);
+      if (!others.length) return primary;
+      const key = String(group.id);
+      return `<div class="pc-candidate-group">${primary}<details class="pc-other-forms" data-form-group="${escape(key)}">
+        <summary>同基础图鉴 #${escape(key)} · 查看其他 ${others.length} 个实际形态</summary>
+        <div class="pc-other-form-rows">${others.map(rowHtml).join('')}</div></details></div>`;
+    }).join('') || '<div class="pc-empty">暂无符合当前显示条件的候选，可在设置中调整特殊形态或捕获判定</div>';
+    // 缓存只比较实际内容，不比较浏览器对布尔属性的序列化或用户原生展开动作。
+    const sameView = list.formGroupsViewKey === viewKey;
+    if (!sameView || list.formGroupsMarkup !== html) {
+      const scrollTop = list.scrollTop;
+      list.innerHTML = html; list.formGroupsMarkup = html; list.formGroupsViewKey = viewKey;
+      for (const details of list.querySelectorAll('details[data-form-group]')) {
+        const key = details.dataset?.formGroup;
+        if (key == null) continue;
+        details.open = opened.has(key);
+        if (sameView && key === focusedGroup) details.querySelector('summary')?.focus({ preventScroll: true });
+      }
+      list.scrollTop = scrollTop;
+      if (sameView && focusedId) list.querySelector(`.pc-row[data-id="${Number(focusedId)}"]`)?.focus({ preventScroll: true });
+    }
+  }
   function bonusLabel(gain) {
     return gain === null ? '属性加成进度待核实' : gain > 0 ? '属性加成进度 +' + gain + ' 项' : '无新增属性加成进度';
   }
@@ -233,7 +300,7 @@
             </div>
           </div>
           <section class="pc-candidates" aria-label="下次闪光候选">
-            <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span></div>
+            <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
             <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
             <div class="pc-preview" id="pc-preview"></div>
             <div class="pc-list" id="pc-list">正在计算…</div>
@@ -310,8 +377,8 @@
     const title = result ? `最近闪点诊断 +${number(result.gap)} · ${result.short}` : '最近闪点诊断 · 暂不可用';
     if (summary.textContent !== title) summary.textContent = title;
     const html = !result ? '<p>等待当前地区实时闪点数据。</p>' :
-      `<p><strong>${escape(result.reason)}</strong></p><p>预测物种 ${result.items.length} 种 · 有效遭遇路线 ${result.routes} 条<br>预计可捕获 ${result.catches} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
-        <p>未登记闪光 ${result.unregistered} 种 · 可补图鉴 ${result.gain} 种<br>属性加成进度收益 ${result.bonusGain} 种 · 无新增属性加成 ${result.nonBonus} 种（其中仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种<br>符合当前安全候选条件 ${result.eligible} 种 · 当前筛选可展示 ${result.visible} 种（不含保留目标）。</p>
+      `<p><strong>${escape(result.reason)}</strong></p><p>预测实际形态 ${result.items.length} 个 · 有效遭遇路线 ${result.routes} 条<br>预计可捕获 ${result.catches} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
+        <p>未登记闪光 ${result.unregistered} 种 · 可补图鉴 ${result.gain} 种<br>属性加成进度收益 ${result.bonusGain} 种 · 无新增属性加成 ${result.nonBonus} 种（其中仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种<br>符合当前安全候选条件 ${result.eligible} 种 · 当前筛选可展示 ${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）。</p>
         <ul>${result.items.map(row => `<li><b>${escape(row.name)} · ${rarityLabels[rarity(row.id)]}</b><br>${escape(row.captureOutcome.label)} · ${row.safe ? '有安全路线' : '无安全路线'}（${row.validRoutes} 条有效路线） · ${row.collection.registered ? '闪光已登记' : '闪光未登记'}${row.collection.coveredByStock ? '（库存可补）' : ''} · 可补图鉴 ${row.collection.gain} 项 · ${bonusLabel(row.shinyBonusGain)}<br>${row.dexPass ? '' : row.collection.registered ? '闪光已登记，列表排除 · ' : row.shinyBonusGain === null ? '加成待核实，默认列表排除 · ' : '无新增属性加成，默认列表排除 · '}${row.listPass ? '' : '名称、稀有度或捕获筛选排除 · '}${row.visible ? '符合当前列表条件' : '未列入当前候选条件'}</li>`).join('')}</ul>`;
     if (body.innerHTML !== html) body.innerHTML = html;
   }
@@ -382,5 +449,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span>${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span>距目标 <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

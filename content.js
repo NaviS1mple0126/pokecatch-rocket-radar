@@ -33,6 +33,7 @@
   let track = null;          // { id, name, chId, j, entryK, K }
   let hasChosenTarget = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
+  const displayPlan = window.PCG_ROAD_DISPLAY_PLAN.create();
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
   let trackBerry = false, trackBerryLastAt = {};
   const pace = window.PCG_TRACKING_PACE.create();
@@ -559,7 +560,7 @@
     track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
     track.captureBefore = window.PCG_CAPTURE_OUTCOME.snapshot(save, track);
     if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
-    hasChosenTarget = true;
+    hasChosenTarget = true; displayPlan.reset();
   }
 
   $('pc-auto-track').checked = autoTrack;
@@ -693,6 +694,7 @@
       if (retry.ready && !selection) routingCache = null;
       const planned = planNext(save, base, scan, engine, odds, retry.ready && !selection), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
+      const view = displayPlan.choose(save, base, odds, track, planned, () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true));
       $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : pace.describe(track ? Math.max(0, track.K - base) : nextGap);
 
       // 路由清单（按 K 缓存）
@@ -759,7 +761,7 @@
       if (berryOpportunity) berryOpportunity.filter = previewFilter();
       if (filterDex) avail = avail.filter(s => s.shinyGain > 0);
       const listOptions = { name: candidateName, tier: candidateTier, capturableOnly: !showAll };
-      const displayRows = UI.displayDexCandidates(recoveryRows, includeNonBonusForms);
+      const displayRows = UI.displayDexCandidates(view.rows(recoveryRows, enrich, candidateSort), includeNonBonusForms);
       const filtered = UI.filterCandidates(displayRows, listOptions);
       // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
       const arrivalChecked = rows => {
@@ -774,17 +776,18 @@
       const autoPick = () => pickCapturable(arrivalChecked(avail)) || (filterDex ? pickCapturable(arrivalChecked(recoveryRows)) : null);
       const pickSafe = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base, true));
       const autoPickSafe = () => pickSafe(arrivalChecked(avail)) || (filterDex ? pickSafe(arrivalChecked(recoveryRows)) : null);
-      $('pc-count').innerText = `${filtered.length} / ${displayRows.length} 种`;
+      $('pc-count').innerText = `${UI.displayGroupCount(filtered, includeNonBonusForms)} / ${UI.displayGroupCount(displayRows, includeNonBonusForms)} ${includeNonBonusForms ? '形态' : '图鉴组'}`;
+      $('pc-count').title = `实际形态 ${filtered.length} / ${displayRows.length}（已选保留目标不计入）`;
       $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
-      if (next) $('pc-status').innerHTML = UI.status({ base, gap: nextGap, targetK: K, phase: engine.phase, tier: next.tier,
+      if (view.next) $('pc-status').innerHTML = UI.status({ base, gap: view.gap, targetK: view.K, phase: engine.phase, tier: view.next.tier,
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
-      $('pc-status-details').innerHTML = UI.statusDetails({ base, gap: nextGap, targetK: K, actual: odds.at(save.adv?.chapter ?? 0) });
-      window.PCG_ROAD_DIAGNOSTIC.update($, { nearest, base, save, odds, inventory, targetK: next ? K : null, track,
+      $('pc-status-details').innerHTML = UI.statusDetails({ base, gap: view.gap, targetK: view.K, actual: odds.at(save.adv?.chapter ?? 0) });
+      window.PCG_ROAD_DIAGNOSTIC.update($, { nearest, base, save, odds, inventory, targetK: view.next ? view.K : null, track,
         includeNonBonusForms, name: candidateName, tier: candidateTier, showAll, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
-      if (!next) $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
+      if (!view.next) $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
@@ -793,9 +796,9 @@
         const row = filtered.find(s => s.id === selection.id);
         if (selection.scope !== window.PCG_BERRIES.scope(save)) note.textContent = '账号或背包已变化，请重新选择';
         else if (base < selection.base) note.textContent = '进度回退，请核实后重选';
-        else if (!row || !next || K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
+        else if (!row || !view.next || view.K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
         else {
-          chooseTarget(row, K, contextKey, next.tier, save, base, true);
+          chooseTarget(row, view.K, contextKey, view.next.tier, save, base, true);
           if (!note.textContent) retry.message = '';
         }
       } else if (retry.ready && next) {
@@ -881,30 +884,25 @@
 
       const chNameOf = (chId) => chapterName(chId);
       const list = $('pc-list'), pinnedBox = $('pc-pinned-target');
-      const sameTarget = s => !!track && track.K === K && track.id === s.id;
-      const visible = filtered.slice(0, 60).map(s => sameTarget(s) ? enrich(track) : s);
-      const pin = track && (!visible.some(sameTarget) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
-      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && !UI.displayDexPass(pinnedRow, includeNonBonusForms);
+      const sameScope = !!track && track.scope === window.PCG_BERRIES.scope(save);
+      const sameTarget = s => sameScope && track.K === view.K && track.id === s.id;
+      const visible = UI.groupCandidates(filtered, includeNonBonusForms, base, sameTarget).slice(0, 60);
+      const pin = track && (!visible.some(group => group.rows.some(sameTarget)) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
+      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, includeNonBonusForms));
       const selectedHtml = pin ? UI.candidate(pinnedRow, { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,
         active: true, pinned: true, state }) : '';
       $('pc-outside-filter-target').hidden = !outsidePin; if (pinnedBox.innerHTML !== (outsidePin ? selectedHtml : '')) pinnedBox.innerHTML = outsidePin ? selectedHtml : '';
-      const html = (outsidePin ? '' : selectedHtml) + visible.filter(s => !pin || !sameTarget(s)).map(s => UI.candidate(s, {
-        hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base,
-        active: sameTarget(s)
-      })).join('') || '<div class="pc-empty">暂无符合当前显示条件的候选，可在设置中调整特殊形态或捕获判定</div>';
-      if (list.innerHTML !== html) {
-        const scrollTop = list.scrollTop;
-        const focusedId = document.activeElement?.closest?.('#pc-hud .pc-row')?.dataset.id;
-        list.innerHTML = html;
-        list.scrollTop = scrollTop;
-        if (focusedId) list.querySelector(`.pc-row[data-id="${Number(focusedId)}"]`)?.focus({ preventScroll: true });
-      }
+      UI.renderCandidateGroups(list, visible, { sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
+        viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
+        focusedGroup: document.activeElement?.closest?.('#pc-list .pc-other-forms > summary')?.parentElement?.dataset.formGroup,
+        rowOptions: s => ({ hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base, active: sameTarget(s) }) });
 
-      [...list.querySelectorAll('.pc-row'), ...pinnedBox.querySelectorAll('.pc-row')].forEach(el => {
+      pinnedBox.querySelectorAll('.pc-row').forEach(el => { el.onclick = () => updateUI(); });
+      list.querySelectorAll('.pc-row').forEach(el => {
         const scope = window.PCG_BERRIES.scope(save);
-        el.onclick = () => updateUI({ id: Number(el.dataset.id), scope, base, K });
+        el.onclick = () => updateUI({ id: Number(el.dataset.id), scope, base, K: view.K });
       });
 
       // 条件变化后停止旧目标；只在入图序号恰好相等时自动操作。

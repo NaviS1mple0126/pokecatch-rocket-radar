@@ -122,6 +122,7 @@ function dock(options = {}) {
   const guide = el('pc-offline-guide'), guideOpen = el('pc-offline-guide-open');
   const guideClose = el('pc-offline-guide-close'), guideDone = el('pc-offline-guide-done');
   const header = el('pc-header'), nav = el('pc-nav'), body = el('pc-body'), scroll = el('pc-offline-guide-scroll');
+  const roadTop = el('pc-road-top');
   guide.hidden = true;
   guide.querySelectorAll = () => [guideClose, guideDone];
   guide.contains = target => [guide, guideClose, guideDone, scroll].includes(target);
@@ -133,7 +134,7 @@ function dock(options = {}) {
       set: async value => { writes.push(plain(value)); } } } } });
   const shell = c.PCG_HUD_SHELL.bind(host);
   return { c, host, launcher, panel, close, lock, move, scale, value, guide, guideOpen, guideClose, guideDone,
-    header, nav, body, scroll, events, docEvents, writes, shell };
+    header, nav, body, scroll, roadTop, events, docEvents, writes, shell };
 }
 
 test('离线手册按需打开，限制背景焦点并还原原状态，不写存储或打开预测窗', () => {
@@ -303,4 +304,14 @@ test('缩放手柄限制比例，迟到的布局读取不覆盖用户缩放，�
   h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 3000 }); h.scale.onpointerup(pointer);
   assert.equal(h.writes.at(-1)['pcg.panelLayout.v1'].zoom, 1.5);
   h.scale.ondblclick(); assert.equal(h.panel.style.transform, '');
+});
+
+test('移动路闪回顶部只滚动面板正文，不改变展开、锁定或存储', () => {
+  const h = dock(); h.shell.toggle(true);
+  h.body.scrollTop = 750;
+  h.roadTop.onclick();
+  assert.equal(h.body.scrollTop, 0);
+  assert.equal(h.panel.hidden, false);
+  assert.equal(h.shell.locked, true);
+  assert.deepEqual(h.writes, []);
 });
