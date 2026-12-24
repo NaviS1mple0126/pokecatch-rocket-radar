@@ -179,6 +179,10 @@
             <button type="button" id="pc-release-close" aria-label="关闭更新窗口">×</button>
           </div>
           <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明上河笑 制作并免费发布。</span></div>
+          <div id="pc-update-controls" class="pc-update-actions" hidden>
+            <button id="pc-update-check" type="button">检查更新</button>
+            <button id="pc-release-go" type="button" class="pc-primary" disabled>一键安装</button>
+          </div>
           <div class="pc-update-scroll">
             <div id="pc-update-info">
               <div class="pc-update-versions">
@@ -187,10 +191,6 @@
               </div>
               <div id="pc-update-status" role="status"></div>
               <div id="pc-update-time"></div>
-              <div class="pc-update-actions">
-                <button id="pc-update-check" type="button">检查更新</button>
-                <button id="pc-release-go" type="button" class="pc-primary" disabled>一键安装</button>
-              </div>
               <p id="pc-update-tip" hidden>请先结束离线预测。首次需选择插件目录，授权有效时直接安装。成功后会自动重载扩展并刷新本页。</p>
             </div>
             <div id="pc-update-reminder" hidden></div>
@@ -249,7 +249,9 @@
               </label>
             </div>
             <details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary>
-              <div class="pc-settings-body">
+              <div class="pc-settings-body" role="region" aria-label="路闪设置">
+                <div class="pc-road-popover-head"><strong>路闪设置</strong><button type="button" id="pc-road-settings-close" aria-label="关闭路闪设置">×</button></div>
+                <div class="pc-settings-common">
                 <strong>追踪</strong>
                 <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重新选目标</span></label>
                 <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
@@ -257,10 +259,11 @@
                 <label class="pc-label" title="关闭时只列未登记且可新增闪光属性加成进度的精灵；开启后显示全部未登记闪光，含无新增收益及待核实。仅改变列表，不改变已选追踪目标。"><input type="checkbox" id="pc-filter-include-nonbonus"${defaults.includeNonBonusForms ? ' checked' : ''}><span class="pc-control-name">包含不增加闪光加成的特殊形态</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
-                <strong>其他</strong>
-                <details class="pc-help"><summary>捕获与追踪说明 <span aria-hidden="true">⌄</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，巨人优先固定巨人洞窟；速度优先使用历史实测或路线估算，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p><p>智能树果的“仅预演”只显示新增候选。“自动吃果”需开启自动追踪，会在方案有收益时使用遭遇果。捕获果和星桃果需额外授权，退出自动吃果时清除授权。果子管理中的独立续吃设置不受影响。</p></div></details>
-                <details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
-                <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
+                </div>
+                <div class="pc-settings-links">
+                <details class="pc-help"><summary><span class="pc-settings-back">‹ 返回设置</span><span>捕获与追踪说明</span></summary><div class="pc-help-body"><p>普通野怪 K 全地图共用。“最近闪点”按当前地区图鉴和实际树果加成计算；候选目标可能更远，途中仍可出现其他闪光。单次捕获结论按账号、目标 K、物种和实际加成核对，须先战胜、开启相应捕获偏好且有容量；转糖与特殊捕获另算。随机进化阶段单独展示。自动垫步默认关闭，巨人优先固定巨人洞窟；速度优先使用历史实测或路线估算，指定地图可保留道具房，临近目标提前交接。</p><p>等待自动恢复：战斗、奖励、弹窗、续果、实时数据暂缺；回前台后重新复核。天气、时段、加成或路线失效时优先重规划同物种，再按补图鉴收益选择安全目标；无安全路线继续等待，错过本轮则结算后续追。默认遇到外部换图或节点重置需重新选择目标；设置中开启“中断后自动重新选目标”后，可在等待与来源核对通过后按当前筛选重选。换号、真实回退、进图结果不明仍需手动核实。手动关闭自动追踪或保持离线预测期间不自动启用；关闭自动垫步仍继续精确追踪。收起面板不停止已授权操作。</p><p>智能树果的“仅预演”只显示新增候选。“自动吃果”需开启自动追踪，会在方案有收益时使用遭遇果。捕获果和星桃果需额外授权，退出自动吃果时清除授权。果子管理中的独立续吃设置不受影响。</p></div></details>
+                <details id="pc-road-journal" class="pc-road-journal"><summary><span class="pc-settings-back">‹ 返回设置</span><span>追踪记录与排查</span></summary><div class="pc-journal-body"><p role="status"></p><p id="pc-capture-last" class="pc-capture-last" role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
+                </div>
               </div>
             </details>
           </div>
@@ -283,13 +286,12 @@
           </div>
           <div class="pc-road-progress"><span id="pc-pace">正在采样实际遭遇速度</span>
             <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
-              <div class="pc-run-info">
-                <p id="pc-padding-status" role="status"></p>
-                <p id="pc-padding-tip"></p>
-                <p id="pc-padding-measure"></p>
-                <p id="pc-padding-diagnostic"></p>
-                <p id="pc-padding-compare"></p>
+              <div class="pc-run-info" role="region" aria-label="垫步运行详情">
+                <div class="pc-road-popover-head"><strong>垫步运行详情</strong><button type="button" id="pc-road-run-close" aria-label="关闭运行详情">×</button></div>
                 <div id="pc-speed-tools"><button type="button" id="pc-speed-test">智能测速</button> <button type="button" id="pc-speed-clear">清除测速记录</button></div>
+                <div class="pc-run-section"><strong>运行状态</strong><p id="pc-padding-status" role="status"></p><p id="pc-padding-brief"></p></div>
+                <div class="pc-run-section"><strong>实际速度</strong><p id="pc-padding-measure"></p><p id="pc-padding-compare"></p></div>
+                <details class="pc-run-diagnostic"><summary>详细诊断</summary><p id="pc-padding-tip"></p><p id="pc-padding-diagnostic"></p></details>
               </div>
             </details>
           </div>
@@ -313,8 +315,8 @@
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">无同类效果时使用 1 颗，到期后再续；同类只选一种，缺货等待补货。</p>
-          <div class="pc-berry-list" id="pc-berry-list"></div>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
+          <div class="pc-berry-list" id="pc-berry-list"></div>
         </section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽</strong><p>独立预测 · 自动抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
@@ -322,6 +324,7 @@
             <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
             <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
           </div>
+          <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
           <div id="pc-offline-manual-view">
             <p class="pc-offline-note">手动预测：打开独立预测窗，等规则准备好后关闭游戏标签、保留预测窗，到点后手动重进结算。</p>
             <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
@@ -356,12 +359,11 @@
                 <button type="button" id="pc-offline-sweep-clear">清空</button>
                 <button type="button" id="pc-offline-list-refresh">刷新列表</button>
               </div>
-              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">先刷新列表，再选择当前可抓的目标。</div>
               <div class="pc-auto-action"><button type="button" id="pc-offline-sweep" class="primary" disabled>请先勾选扫荡目标</button></div>
+              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">先刷新列表，再选择当前可抓的目标。</div>
               <details id="pc-sweep-skips" class="pc-auto-help" hidden><summary>跳过记录</summary><ol></ol></details>
             </section>
           </div>
-          <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
         </section>
       </div>
     </section>`;

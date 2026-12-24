@@ -114,22 +114,23 @@
     host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
-      ':host{all:initial;color-scheme:light}' +
-      'article{width:100%;box-sizing:border-box;border:1px solid #c8c1b5;border-radius:14px;background:#fffdf7;box-shadow:0 12px 40px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.08);color:#222220;font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
-      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #c8c1b5;background:#191919}' +
-      'header strong{color:#fffdf7;font-size:15px;font-weight:700}' +
-      'header span{color:#ffe275;font-size:13px;font-weight:600}' +
-      'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px}' +
-      '.error{color:#b92132;margin:0;font-size:13px}' +
-      '.info{color:#785017;margin:0;font-size:13px}' +
-      '.status{color:#605c54;margin:0;font-size:13.5px;white-space:pre-line}' +
-      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:#222220;letter-spacing:.5px}' +
-      'progress{display:block;width:100%;height:6px;border-radius:3px;overflow:hidden;accent-color:#b92132}' +
-      'dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}' +
-      'dt{color:#605c54;font-size:12.5px;white-space:nowrap}' +
-      'dd{color:#222220;font-size:13px;font-weight:600;margin:0;text-align:right}' +
-      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #b92132;border-radius:9px;background:#b92132;color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
-      '.stop-btn:hover{background:#9d1b2a;border-color:#9d1b2a}' +
+      ':host{all:initial;color-scheme:dark;--pc-bg:#12131b;--pc-surface:#20232e;--pc-border:#475064;--pc-text:#f5f6fc;--pc-muted:#bfc7d8;--pc-warning:#ffda89;--pc-focus:#ffb0bc}' +
+      'article{width:100%;box-sizing:border-box;border:1px solid #874057;border-radius:14px;background:var(--pc-surface);box-shadow:0 12px 40px #0009,0 2px 6px #0004;color:var(--pc-text);font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
+      'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #b81f39;background:linear-gradient(135deg,#1c1c26,#14141c);min-width:0}' +
+      'header strong{color:#fff;font-size:15px;font-weight:700;min-width:0;overflow-wrap:anywhere}' +
+      'header span{color:#ffe275;font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere;text-align:right}' +
+      'section{padding:12px 14px;display:flex;flex-direction:column;gap:7px;min-width:0;overflow-wrap:anywhere}' +
+      '.error{color:#ff9aab;margin:0;font-size:13px}' +
+      '.info{color:var(--pc-warning);margin:0;font-size:13px}' +
+      '.status{color:var(--pc-muted);margin:0;font-size:13.5px;white-space:pre-line}' +
+      'time{display:block;font:bold 28px/1.25 "Microsoft YaHei UI",system-ui;font-variant-numeric:tabular-nums;color:var(--pc-text);letter-spacing:.5px}' +
+      'progress{appearance:none;display:block;width:100%;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--pc-bg);accent-color:#ef526c}' +
+      'progress::-webkit-progress-bar{background:var(--pc-bg);border-radius:3px}progress::-webkit-progress-value{background:#ef526c;border-radius:3px}progress::-moz-progress-bar{background:#ef526c;border-radius:3px}' +
+      'dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:4px 12px;margin:0}' +
+      'dt{color:var(--pc-muted);font-size:12.5px;overflow-wrap:anywhere;min-width:0}' +
+      'dd{color:var(--pc-text);font-size:13px;font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere;min-width:0}' +
+      '.stop-btn{display:block;width:100%;margin-top:4px;padding:9px 0;border:1px solid #e55368;border-radius:9px;background:linear-gradient(155deg,#c4233e,#a91832);color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-align:center}' +
+      '.stop-btn:hover{border-color:var(--pc-focus)}.stop-btn:focus-visible{outline:2px solid var(--pc-focus);outline-offset:-3px}' +
       '[hidden]{display:none!important}' +
       '</style>' +
       '<article><header><strong>离线神兽自动版</strong><span id="sub"></span></header>' +

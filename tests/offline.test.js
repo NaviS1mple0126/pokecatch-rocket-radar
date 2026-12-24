@@ -248,3 +248,52 @@ test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只�
     assert.deepEqual(sent.map(([msg, to]) => [msg.open, to]), [[true, target], [false, target]]);
   }
 });
+
+test('独立预测窗的重算和停止在长说明前，不需要滚入小内框', () => {
+  const html = fs.readFileSync(path.join(root, 'offline.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'offline.css'), 'utf8');
+  const actions = html.indexOf('<div class="actions">'), status = html.indexOf('id="status"');
+  assert.ok(actions > html.indexOf('</header>') && actions < status, '矮窗首屏优先展示操作，不被状态长文挤下');
+  assert.ok(html.indexOf('id="retry"') > actions && html.indexOf('id="stop"') < status);
+  assert.match(css, /\.actions\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s);
+  assert.doesNotMatch(css, /\.actions\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll|hidden)/s);
+  assert.doesNotMatch(css, /(?:^|[},])\s*(?:body|main|#results)\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|hidden|scroll)/s,
+    '结果继续跟随整页滚动');
+  for (const id of ['fast', 'retry', 'stop']) assert.equal((html.match(new RegExp('id="' + id + '"', 'g')) || []).length, 1);
+  assert.match(html, /等待期间不要在其他标签或设备推进同一存档/);
+  assert.match(html, /不保证真实结算必定捕获/);
+  assert.match(css, /button\s*\{[^}]*color:\s*var\(--pc-paper\)/);
+});
+
+test('独立预测窗沿用主HUD黑红令牌并保留状态语义、焦点与动效降级', () => {
+  const offline = fs.readFileSync(path.join(root, 'offline.css'), 'utf8');
+  const hud = fs.readFileSync(path.join(root, 'hud.css'), 'utf8');
+  const token = (source, name) => new RegExp('--pc-' + name + ':\\s*(#[a-f0-9]{6});', 'i').exec(source)?.[1];
+  const palette = ['bg', 'ink', 'surface', 'subtle', 'text', 'paper', 'muted', 'red', 'red-soft', 'accent',
+    'success', 'success-bg', 'warning', 'warning-bg', 'focus'];
+  for (const name of palette) {
+    assert.ok(token(offline, name), name);
+    assert.equal(token(offline, name), token(hud, name), name + ' 须与主HUD一致');
+  }
+  const luminance = hex => {
+    const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+    return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+  };
+  const contrast = (a, b) => {
+    const [lo, hi] = [luminance(token(offline, a)), luminance(token(offline, b))].sort((x, y) => x - y);
+    return (hi + .05) / (lo + .05);
+  };
+  for (const [fg, bg] of [['text', 'bg'], ['text', 'surface'], ['text', 'red-soft'], ['text', 'warning-bg'],
+    ['text', 'success-bg'], ['muted', 'bg'], ['muted', 'surface'], ['muted', 'subtle'], ['paper', 'ink'],
+    ['paper', 'subtle'], ['paper', 'red'], ['paper', 'primary-start'], ['paper', 'primary-end'],
+    ['warning', 'warning-bg'], ['success', 'success-bg']]) {
+    assert.ok(contrast(fg, bg) >= 4.5, fg + '/' + bg + ' 对比度不足 4.5');
+  }
+  for (const bg of ['bg', 'surface', 'subtle', 'primary-start', 'primary-end']) assert.ok(contrast('focus', bg) >= 3, bg + ' 焦点不清楚');
+  assert.match(offline, /color-scheme:\s*dark/); assert.doesNotMatch(offline, /color-scheme:\s*light/);
+  assert.match(offline, /button:focus-visible, input:focus-visible\s*\{[^}]*var\(--pc-focus\)/);
+  assert.match(offline, /input\s*\{[^}]*accent-color:\s*var\(--pc-red\)/);
+  assert.match(offline, /\.target\[data-state="captured"\]\s*\{[^}]*var\(--pc-success-bg\)/);
+  assert.match(offline, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?animation:\s*none/);
+});

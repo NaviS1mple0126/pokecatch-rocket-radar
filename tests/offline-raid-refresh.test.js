@@ -230,3 +230,22 @@ test('持续存档变动有限次重算后保留任务，账号或目标变化�
   for(const mode of ['account','target']){let changed=false;const x=harness({onTimer:(now,c,s)=>{if(now<103000||changed)return;changed=true;if(mode==='account')s.trainer.id=77;else s.adv.event.date='2026-12-23';}});
     await x.runTick();assert.equal(x.data[JOB].phase,'failed');assert.equal(x.stats().clicks,0);}
 });
+
+
+test('持久化零次上限保留至首个自动任务，未捕获结算不触发重抽或再次刷新', async () => {
+  const first = harness({ noJob: true, title: false, data: { [CFG]: { on: true, limit: 0 }, [JOB]: null } });
+  first.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  for (let n = 0; n < 8; n++) await flush();
+  assert.equal(first.data[JOB].limit, 0);
+  assert.equal(first.stats().reloads, 1, '原首次离线准备仍可执行，不代表重抽');
+  first.events.pagehide();
+  const h = harness({ stage: 2, job: { limit: 0 } });
+  const result = await h.runTick(); assert.equal(result.done, true); await result.promise;
+  assert.equal(h.stats().clicks, 1, '核实首次离线结算');
+  assert.equal(h.stats().reloads, 0, '额度0禁止实际重抽');
+  assert.equal(h.stats().replacements, 0);
+  assert.equal(h.data[JOB].phase, 'failed');
+  assert.match(h.data[JOB].error, /重抽上限 0 次/);
+  for (let i = 0; i < 3; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 1 });
+});

@@ -143,7 +143,7 @@ test('游戏内更新入口按目录能力显示下载指引，电脑保留一�
   for (const directory of [false, true]) {
     const nodes = new Map();
     const node = id => {
-      if (!nodes.has(id)) nodes.set(id, { hidden: id === '#pc-panel', dataset: {}, setAttribute() {}, focus() {} });
+      if (!nodes.has(id)) nodes.set(id, { hidden: ['#pc-panel','#pc-release','#pc-offline-guide','#pc-padding-options'].includes(id), dataset: {}, setAttribute() {}, focus() {} });
       return nodes.get(id);
     };
     const ctx = vm.createContext({

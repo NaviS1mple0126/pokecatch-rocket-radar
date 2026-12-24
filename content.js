@@ -198,7 +198,7 @@
   function selectTab(tab) {
     const body = $('pc-body');
     tabScroll[activeTab] = body.scrollTop || 0;
-    activeTab = tab;
+    if (tab !== activeTab) shell.closeRoadPanels?.(); activeTab = tab;
     for (const name of ['today', 'road', 'berry', 'offline']) {
       $('pc-' + name + '-panel').hidden = name !== tab;
       $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab));
@@ -231,7 +231,8 @@
   $('pc-offline-tab-auto').onclick = () => selectOfflineMode('auto');
   const offlineAutoCfg = () => {
     const cut = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8));
-    const limit = Math.max(0, Math.min(500, Math.floor(Number($('pc-offline-auto-limit').value) || 100)));
+    const rawLimit = String($('pc-offline-auto-limit').value ?? '').trim(), value = Number(rawLimit);
+    const limit = Math.max(0, Math.min(500, Math.floor(rawLimit && Number.isFinite(value) ? value : 100)));
     const winRate = currentWinRate;
     return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate,
       borrow: $('pc-sweep-borrow').checked, autoBan: $('pc-sweep-ban').checked };
@@ -246,7 +247,6 @@
     updateUI();
   };
   if ($('pc-offline-auto-v2')) $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
-
   // 地区中文名映射
   const REGIONS = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
   const REG_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
@@ -362,15 +362,16 @@
       const head = document.createElement('div');
       head.className = 'pc-sweep-reg-head';
       const usable = items.filter(it => !it.unsupported);
-      const allChecked = usable.length && usable.every(it => sweepSelectedLegends.has(String(it.id)));
+      const allChecked = () => usable.length && usable.every(it => sweepSelectedLegends.has(String(it.id)));
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
       toggleBtn.disabled = !usable.length;
-      toggleBtn.textContent = allChecked ? '取消本区' : '全选本区';
+      const updateRegionLabel = () => { toggleBtn.textContent = allChecked() ? '取消本区' : '全选本区'; }; updateRegionLabel();
       toggleBtn.onclick = () => {
+        const remove = allChecked();
         for (const it of usable) {
           const key = String(it.id);
-          if (allChecked) sweepSelectedLegends.delete(key);
+          if (remove) sweepSelectedLegends.delete(key);
           else sweepSelectedLegends.add(key);
         }
         saveSweepSelection();
@@ -395,9 +396,8 @@
           if (cb.checked) sweepSelectedLegends.add(key);
           else sweepSelectedLegends.delete(key);
           saveSweepSelection();
-          updateSweepStartLabel();
-          // 只更新当前 chip 的样式，不重建整个列表
-          label.classList.toggle('is-checked', cb.checked);
+          updateSweepStartLabel(); updateRegionLabel();
+          label.classList.toggle('is-checked', cb.checked); // 单只变更不重建列表，保留焦点
         };
         const nm = it.name || (window.PC_DATA && window.PC_DATA[it.foe] && window.PC_DATA[it.foe].n) || ('#' + it.foe);
         const shortName = nm.replace(/\s*\(Lv\.\d+\).*$/, '').trim();
@@ -471,7 +471,7 @@
     }
   };
   $('pc-offline-auto-cut').onchange = () => { saveOfflineAutoCfg(); };
-  $('pc-offline-auto-limit').onchange = () => { saveOfflineAutoCfg(); };
+  $('pc-offline-auto-limit').onchange = () => { $('pc-offline-auto-limit').value = String(offlineAutoCfg().limit); saveOfflineAutoCfg(); };
   $('pc-sweep-ban').onchange = $('pc-sweep-borrow').onchange = () => chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': offlineAutoCfg() });
   function sweepResult(r) {
     if (!r.ok) return '扫荡失败：' + r.reason;

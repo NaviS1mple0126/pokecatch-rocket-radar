@@ -9,12 +9,12 @@
 <body>
   <main>
     <header><span class="rocket" aria-hidden="true">R</span><div><h1>离线神兽预测</h1><p>火箭队 · 独立观察窗</p></div></header>
+    <div class="actions"><button id="retry" type="button">重新计算</button><button id="stop" type="button">停止预测</button></div>
     <p id="status" role="status">正在连接本地只读观察器…</p>
     <p class="note">联网准备规则 → 关闭游戏标签、保留本窗 → 查看结果 → 手动重进游戏结算。等待期间不要在其他标签或设备推进同一存档。</p>
     <p id="window-note" class="note">请保留独立预测窗，可拖动调整位置。</p>
     <label><input type="checkbox" id="fast" checked>首次成功捕获神兽后停止</label>
     <p class="note">已识别神兽目标时，只在记录到该目标捕获成功后提前停止；异色目标要求异色捕获。普通野外则以首次神兽捕获为准。</p>
-    <div class="actions"><button id="retry" type="button">重新计算</button><button id="stop" type="button">停止预测</button></div>
     <p id="meta"></p>
     <section id="target" class="target" aria-live="polite" hidden></section>
     <section id="results" aria-live="polite"></section>

@@ -17,12 +17,12 @@
     if (document.getElementById('pcg-offline-frame')) return;
     document.title = '火箭队 · 离线神兽预测';
     document.body.replaceChildren();
-    document.body.style.cssText = 'margin:0;background:#100f13;height:100vh;overflow:hidden';
+    document.body.style.cssText = 'margin:0;background:#12131b;color-scheme:dark;height:100vh;overflow:hidden';
     const frame = document.createElement('iframe');
     frame.id = 'pcg-offline-frame';
     frame.hidden = true;
     const status = document.createElement('p');
-    status.style.cssText = 'padding:24px;color:#ffe9ce;font:17px/1.7 system-ui';
+    status.style.cssText = 'padding:24px;color:#f5f6fc;font:17px/1.7 system-ui';
     status.textContent = '正在加载预测界面，请保留游戏标签…';
     document.body.appendChild(status);
     const timer = setTimeout(() => {

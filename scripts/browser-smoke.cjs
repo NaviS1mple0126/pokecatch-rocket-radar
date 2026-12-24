@@ -918,7 +918,33 @@ async function main() {
       const popup = await attach(popupTarget.targetId);
       for (const [width, height] of [[520, 760], [360, 640], [520, 400]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, popup);
+        await delay(80);
         assert.equal(await evaluate(ui, 'document.documentElement.scrollWidth<=innerWidth'), true, '独立窗横向溢出');
+        const accessible = await evaluate(ui, `(() => {
+          const extra = document.createElement('div');
+          extra.style.height = '1500px'; document.querySelector('main').appendChild(extra);
+          try {
+            const visible = () => ['retry', 'stop'].every(id => {
+              const button = document.getElementById(id), r = button.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+                (hit === button || button.contains(hit));
+            });
+            scrollTo(0, 0); const atTop = visible();
+            scrollTo(0, document.documentElement.scrollHeight); const atBottom = visible();
+            return { atTop, atBottom, pageScroll: scrollY > 0 };
+          } finally { extra.remove(); scrollTo(0, 0); }
+        })()`);
+        assert.deepEqual(accessible, { atTop: true, atBottom: true, pageScroll: true }, '独立窗操作栏在矮屏和长结果中可触达 ' + width + 'x' + height);
+        const theme = await evaluate(ui, `(() => {
+          const style = getComputedStyle(document.documentElement);
+          return { scheme: style.colorScheme, bg: style.backgroundColor,
+            primary: getComputedStyle(document.getElementById('retry')).color,
+            gradient: getComputedStyle(document.getElementById('retry')).backgroundImage.includes('gradient'),
+            focus: style.getPropertyValue('--pc-focus').trim() };
+        })()`);
+        assert.deepEqual(theme, { scheme: 'dark', bg: 'rgb(18, 19, 27)', primary: 'rgb(255, 255, 255)',
+          gradient: true, focus: '#ffb0bc' }, '独立窗黑红主题 ' + width + 'x' + height);
       }
       const png = await call('Page.captureScreenshot', { format: 'png' }, popup);
       fs.writeFileSync(path.join(temp, 'offline-short.png'), Buffer.from(png.data, 'base64'));

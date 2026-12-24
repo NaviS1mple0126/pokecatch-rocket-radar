@@ -4,9 +4,101 @@
   const STORAGE_KEY = 'pcg.dock.v1';
   const PANEL_KEY = 'pcg.panelLayout.v1';
   const LOCK_KEY = 'pcg.panelLock.v1';
+  // 设置/运行详情共享面板内的固定位置；只控制界面展开，不干预垫步或追踪状态。
+  function bindRoadPanels(doc, panel) {
+    const settings = doc.getElementById('pc-road-settings'), run = doc.getElementById('pc-padding-options');
+    if (!settings?.querySelector || !run?.querySelector) return { closeAll() {}, escape() { return false; }, measure() {}, containFocus() {} };
+    const help = settings.querySelector('.pc-help'), journal = settings.querySelector('#pc-road-journal');
+    const runBody = run.querySelector('.pc-run-info');
+    const summary = el => el.querySelector('summary');
+    function closeOne(el, restoreFocus = false) {
+      if (!el.open) return;
+      if (el === settings) { help.open = false; journal.open = false; }
+      if (el === run) { const diagnostic = run.querySelector('.pc-run-diagnostic'); if (diagnostic) diagnostic.open = false; }
+      el.open = false;
+      if (restoreFocus && !panel.hidden && !el.hidden) summary(el)?.focus?.({ preventScroll: true });
+    }
+    function closeAll() { closeOne(settings); closeOne(run); }
+    // 常规桌面自然高度足够；长诊断或矮屏放回正文滚动。保留缓冲，避免临界高度反复切换。
+    function measure() {
+      if (!run.open || run.hidden || panel.hidden || !runBody || !panel.clientHeight) return;
+      const inline = panel.dataset.runInline === 'true', room = panel.clientHeight - 134;
+      const next = runBody.offsetHeight > room - (inline ? 24 : 2);
+      if (next !== inline) panel.dataset.runInline = String(next);
+    }
+    settings.addEventListener('toggle', () => {
+      if (settings.open) {
+        closeOne(run);
+        if (doc.activeElement === summary(settings)) doc.getElementById('pc-road-settings-close')?.focus?.({ preventScroll: true });
+      } else { help.open = false; journal.open = false; }
+    });
+    run.addEventListener('toggle', () => {
+      if (run.open && !run.hidden) {
+        closeOne(settings); measure();
+        if (doc.activeElement === summary(run)) doc.getElementById('pc-road-run-close')?.focus?.({ preventScroll: true });
+        // Inline fallback: make the two speed actions reachable without first scrolling through copy.
+        root.requestAnimationFrame?.(() => {
+          if (!run.open || run.hidden || panel.hidden) return;
+          const tools = doc.getElementById('pc-speed-tools'), body = doc.getElementById('pc-body');
+          if (!tools || tools.hidden || !body || root.getComputedStyle?.(runBody).position !== 'static') return;
+          const b = body.getBoundingClientRect(), t = tools.getBoundingClientRect();
+          if (b.height > 0 && t.height > 0) {
+            const delta = t.bottom > b.bottom ? t.bottom - b.bottom + 8 : t.top < b.top ? t.top - b.top - 8 : 0;
+            if (delta) body.scrollTop += delta * body.clientHeight / b.height;
+          }
+        });
+      } else {
+        const diagnostic = run.querySelector('.pc-run-diagnostic');
+        if (diagnostic) diagnostic.open = false;
+        panel.dataset.runInline = 'false';
+      }
+    });
+    // 立即互斥，不等待原生 details 的异步 toggle；保留原生键盘启用和 journal 的 toggle。
+    for (const [el, other] of [[settings, run], [run, settings], [help, journal], [journal, help]]) {
+      summary(el).addEventListener('click', () => { if (!el.open) closeOne(other); });
+    }
+    for (const el of [help, journal]) {
+      el.addEventListener('toggle', () => { if (el.open) closeOne(el === help ? journal : help); });
+    }
+    for (const [id, el] of [['pc-road-settings-close', settings], ['pc-road-run-close', run]]) {
+      const button = doc.getElementById(id);
+      if (button) button.onclick = () => closeOne(el, true);
+      // 仅关闭点在背景遮罩，正文内部点击不触发。
+      el.addEventListener('click', e => { if (e.target === el && el.open) closeOne(el, true); });
+    }
+    if (root.ResizeObserver && runBody) new root.ResizeObserver(measure).observe(runBody);
+    function escape() {
+      if (settings.open) {
+        const sub = [help, journal].find(el => el.open);
+        if (sub) closeOne(sub, true); else closeOne(settings, true);
+        return true;
+      }
+      if (run.open && !run.hidden) {
+        const diagnostic = run.querySelector('.pc-run-diagnostic');
+        if (diagnostic?.open) closeOne(diagnostic, true); else closeOne(run, true);
+        return true;
+      }
+      return false;
+    }
+    function containFocus(event) {
+      if (event.key !== 'Tab') return;
+      const el = settings.open ? settings : run.open && !run.hidden ? run : null;
+      if (!el || !el.contains(doc.activeElement)) return;
+      const card = el.querySelector(el === settings ? '.pc-settings-body' : '.pc-run-info');
+      const items = [...card.querySelectorAll('button, input, select, summary')].filter(node =>
+        !node.disabled && node.getClientRects().length && !node.closest('[hidden]'));
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1], active = doc.activeElement;
+      if (event.shiftKey ? active === first || !card.contains(active) : active === last || !card.contains(active)) {
+        event.preventDefault?.(); (event.shiftKey ? last : first).focus?.();
+      }
+    }
+    return { closeAll, escape, measure, containFocus };
+  }
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    const roadPanels = bindRoadPanels(doc, panel);
     const roadTop = doc.getElementById('pc-road-top'), body = doc.getElementById('pc-body');
     if (roadTop && body) roadTop.onclick = () => { body.scrollTop = 0; };
     const move = doc.getElementById('pc-panel-move'), scale = doc.getElementById('pc-panel-scale');
@@ -31,8 +123,9 @@
         background.forEach(element => { element.inert = true; });
         guide.hidden = false;
         guideOpen.setAttribute('aria-expanded', 'true');
-        const scroll = doc.getElementById('pc-offline-guide-scroll');
+        const scroll = doc.getElementById('pc-offline-guide-scroll'), card = guide.querySelector?.('.pc-guide-card');
         if (scroll) scroll.scrollTop = 0;
+        if (card) card.scrollTop = 0;
         guideClose?.focus?.({ preventScroll: true });
       };
       if (guideClose) guideClose.onclick = () => closeGuide();
@@ -62,6 +155,8 @@
       panel.style.setProperty?.('--pc-fit-height', fit + 'px');
       panel.style.transform = actualZoom === 1 ? '' : 'scale(' + actualZoom + ')';
       panel.dataset.compact = String(fit < 700);
+      panel.dataset.roadPanelsInline = String(fit < 520);
+      roadPanels.measure();
       const b = rect(panel);
       const x = anchor ? v.left + anchor.right * v.width - b.width
         : position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
@@ -139,7 +234,7 @@
       placePanel();
     }
     function toggle(open) {
-      if (!open) { endGesture(true); closeGuide(false); }
+      if (!open) { endGesture(true); closeGuide(false); roadPanels.closeAll(); }
       panel.hidden = !open;
       launcher.setAttribute('aria-expanded', String(open));
       launcher.setAttribute('aria-label', (open ? '收起' : '打开') + '火箭队');
@@ -195,7 +290,11 @@
         }
         return;
       }
-      if (e.key === 'Escape' && !host.querySelector?.('#pc-release:not([hidden])')) toggle(false);
+      if (!host.querySelector?.('#pc-release:not([hidden])')) roadPanels.containFocus(e);
+      if (e.key === 'Escape' && !host.querySelector?.('#pc-release:not([hidden])')) {
+        if (roadPanels.escape()) { e.preventDefault?.(); e.stopImmediatePropagation?.(); return; }
+        toggle(false);
+      }
     });
     doc.addEventListener?.('pointerdown', e => { if (!locked && !panel.hidden && !host.contains?.(e.target)) toggle(false); });
     if (root.ResizeObserver) new root.ResizeObserver(placePanel).observe(panel);
@@ -213,7 +312,7 @@
       if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
       position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
     }).catch(() => {});
-    return { placePanel, toggle, get locked() { return locked; } };
+    return { placePanel, toggle, closeRoadPanels: roadPanels.closeAll, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
+  root.PCG_HUD_SHELL = { bind, bindRoadPanels, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

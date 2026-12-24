@@ -1,4 +1,4 @@
-// 日志、提醒、版本详情共用面板内窗口。不改变游戏页焦点和遮罩。
+// 日志、提醒、版本详情共用面板内窗口；自动通知让位于正在操作的其他HUD层。
 (function (root) {
   'use strict';
   function bind(host) {
@@ -15,7 +15,12 @@
     const check = get('update-check'), install = get('release-go'), link = get('update-download');
     const next = get('update-next'), status = get('update-status');
     const snooze = () => 'pcg.notes.remind.' + state.version;
-    let state = {}, notes = '', mode = '', checking = false, pending = false, focus;
+    const guide = get('offline-guide'), settings = get('road-settings'), running = get('padding-options');
+    const background = [get('header'), host.querySelector('.pc-nav'), get('body')].filter(Boolean);
+    const layerOpen = () => guide?.hidden === false || settings?.open === true && !settings.hidden ||
+      running?.open === true && !running.hidden;
+    let state = {}, notes = '', mode = '', checking = false, pending = false, retry = false, focus;
+    let priorInert = [];
     let feedback = '', feedbackTimer = 0;
     const clean = text => String(text || '暂无更新说明').replace(/^火箭队(?: · 闪光雷达)? [\d.]+\s*/, '').trim();
     function draw() {
@@ -45,6 +50,7 @@
       get('update-reminder').textContent = '当前 v' + version + '，可更新至 v' + state.version + '。稍后提醒将延后 30 分钟。';
       get('update-reminder').hidden = !notice;
       get('update-info').hidden = !details;
+      const controls = get('update-controls'); if (controls) controls.hidden = !details;
       get('update-notes').hidden = notice;
       get('notes-heading').textContent = details && available ? '新版更新内容' : '本版更新内容';
       get('release-text').textContent = clean(details && available ? state.notes : notes);
@@ -53,14 +59,21 @@
       next.textContent = notice ? '查看更新' : details ? '关闭' : '知道了';
     }
     function show(type) {
-      if (!mode) focus = document.activeElement;
+      if (layerOpen()) return false;
+      if (!mode) {
+        focus = document.activeElement;
+        priorInert = background.map(element => !!element.inert);
+        background.forEach(element => { element.inert = true; });
+      }
       mode = type;
       dialog.hidden = false;
       open.setAttribute('aria-expanded', 'true');
-      get('body').inert = host.querySelector('.pc-nav').inert = true;
       draw();
-      host.querySelector('.pc-update-scroll').scrollTop = 0;
-      (type === 'details' ? check : next).focus({ preventScroll: true });
+      const card = host.querySelector('.pc-update-card'), scroll = host.querySelector('.pc-update-scroll');
+      if (card) card.scrollTop = 0;
+      if (scroll) scroll.scrollTop = 0;
+      (type === 'details' ? check.disabled ? get('release-close') : check : next).focus?.({ preventScroll: true });
+      return true;
     }
     function dismiss() {
       if (!mode) return;
@@ -68,29 +81,29 @@
       mode = '';
       dialog.hidden = true;
       open.setAttribute('aria-expanded', 'false');
-      get('body').inert = host.querySelector('.pc-nav').inert = false;
+      background.forEach((element, i) => { element.inert = priorInert[i]; });
+      priorInert = [];
       if (!panel.hidden) (focus || open).focus?.({ preventScroll: true });
       if (follow) notify();
     }
     async function notify() {
       if (panel.hidden) { dismiss(); return; }
-      if (document.hidden || pending || mode) return;
+      if (document.hidden || mode || layerOpen()) return;
+      if (pending) { retry = true; return; }
       pending = true;
       try {
         const seen = await storage.local.get(installed);
         if (!notes) notes = await send('pcg-update-notes');
-        if (mode || panel.hidden || document.hidden) return;
+        if (mode || panel.hidden || document.hidden || layerOpen()) return;
         if (!seen[installed] && notes) {
-          show('log');
-          await storage.local.set({ [installed]: true });
+          if (show('log')) await storage.local.set({ [installed]: true });
         } else if (state.available) {
           const key = snooze(), reminder = (await storage.local.get(key))[key];
-          if (mode || panel.hidden || document.hidden || !state.available || key !== snooze() || reminder > Date.now()) return;
-          show('notice');
-          await storage.local.set({ [key]: Date.now() + 1800000 });
+          if (mode || panel.hidden || document.hidden || layerOpen() || !state.available || key !== snooze() || reminder > Date.now()) return;
+          if (show('notice')) await storage.local.set({ [key]: Date.now() + 1800000 });
         }
       } catch { status.textContent = '读取日志失败，请刷新游戏页'; }
-      finally { pending = false; }
+      finally { pending = false; if (retry) { retry = false; notify(); } }
     }
     function render(value) {
       if (!value || value.current && value.current !== version) return;
@@ -129,12 +142,27 @@
       }
       finally { checking = false; draw(); }
     }
-    open.onclick = () => show('details');
+    open.onclick = () => {
+      // 手动点更新入口是明确切换HUD层；仅关闭详情，不改变追踪/垫步/离线状态。
+      if (guide?.hidden === false) get('offline-guide-close')?.click?.();
+      if (settings?.open) settings.open = false;
+      if (running?.open) running.open = false;
+      show('details');
+    };
     get('release-close').onclick = dismiss;
     dialog.onclick = event => { if (event.target === dialog) dismiss(); };
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && mode) dismiss();
-    });
+      if (!mode || dialog.hidden) return;
+      if (event.key === 'Escape') { event.preventDefault?.(); event.stopImmediatePropagation?.(); dismiss(); }
+      if (event.key === 'Tab' && dialog.querySelectorAll) {
+        const items = [...dialog.querySelectorAll('button, a[href]')].filter(el =>
+          !el.disabled && !el.closest('[hidden]') && el.getClientRects().length);
+        const first = items[0], last = items.at(-1), active = document.activeElement;
+        if (first && (event.shiftKey ? active === first || !dialog.contains(active) : active === last || !dialog.contains(active))) {
+          event.preventDefault?.(); (event.shiftKey ? last : first).focus?.();
+        }
+      }
+    }, true);
     get('update-later').onclick = () => {
       storage.local.set({ [snooze()]: Date.now() + 1800000 }).catch(() => {});
       dismiss();
@@ -153,7 +181,13 @@
       status.textContent = ok ? (directoryUpdate ? '已打开安装页，请查看更新进度' : '已打开更新页，请下载 ZIP 并按步骤导入')
         : '请重新检查版本或从发布页下载';
     };
-    new MutationObserver(notify).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    const observer = new MutationObserver(notify);
+    observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    // 不新开轮询：其它层关闭或显隐变化后重试，确保延后提示不会丢失。
+    if (guide) observer.observe(guide, { attributes: true, attributeFilter: ['hidden'] });
+    for (const layer of [settings, running]) {
+      if (layer) observer.observe(layer, { attributes: true, attributeFilter: ['open', 'hidden'] });
+    }
     document.addEventListener('visibilitychange', notify);
     storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes['pcg.updates.v1']) render(changes['pcg.updates.v1'].newValue);

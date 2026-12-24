@@ -29,12 +29,18 @@
         const idx = value => value == null ? '未知' : String(value);
         const section = info.fullRoute ? '不按草段重开' : !info.routeKnown ? '未知' : info.start == null
           ? '无有效草段' : idx(info.start) + '–' + idx(info.lastGrass) + '；刷法截点索引 ' + idx(info.end);
+        const brief = $('pc-padding-brief');
+        if (brief) brief.textContent = info.mode + ' · ' + info.chapter + ' · 节点 ' + idx(info.node) +
+          ' · ' + info.cutoff;
         $('pc-padding-diagnostic').textContent = info.mode + ' · ' + info.chapter + ' · ' + info.cutoff +
           '；当前节点索引 ' + idx(info.node) + '（' + info.type + '）' +
           '；草段起止索引 ' + section +
           '；当前馆主/Boss：' + info.leaderHere + '，路线：' + info.leaderInRoute +
           '；重开：' + info.preparation + '；原因：' + info.reason;
-      } else $('pc-padding-diagnostic').textContent = '垫步诊断尚未就绪';
+      } else {
+        if ($('pc-padding-brief')) $('pc-padding-brief').textContent = '垫步诊断尚未就绪';
+        $('pc-padding-diagnostic').textContent = '垫步诊断尚未就绪';
+      }
       if (!save) return;
       const engine = root.PCG_ENCOUNTERS.create(save), strategy = root.PCG_PADDING_STRATEGY;
       const chapters = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => ch).filter(ch => strategy.available(save, engine, ch));

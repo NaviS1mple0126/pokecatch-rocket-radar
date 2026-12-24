@@ -124,10 +124,14 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const view=document.getElementById('pc-offline-auto-view');
       const fields=[...view.querySelectorAll('input[type=number]')];
       const buttons=[...view.querySelectorAll('.pc-offline-catchable-head button,.pc-winrate-btn,.pc-auto-action button')];
-      return {fits:view.scrollWidth<=view.clientWidth+1,inputs:fields.every(e=>e.getBoundingClientRect().height>=38),
-        taps:buttons.every(e=>e.getBoundingClientRect().height>=36)};
+      const list=document.getElementById('pc-offline-catchable-list'),action=document.getElementById('pc-offline-sweep');
+      return {fits:view.scrollWidth<=view.clientWidth+1,inputs:fields.every(e=>e.getBoundingClientRect().height>=38&&e.getBoundingClientRect().width<=86),
+        taps:buttons.every(e=>e.getBoundingClientRect().height>=36),
+        priority:action.getBoundingClientRect().bottom<=list.getBoundingClientRect().top,
+        listOverflow:getComputedStyle(list).overflowY};
     })()`);
-    assert.ok(fits.fits && fits.inputs && fits.taps, '自动版窄屏布局与触摸区域：' + JSON.stringify(fits));
+    assert.ok(fits.fits && fits.inputs && fits.taps && fits.priority, '自动版紧凑输入、扫荡操作在列表前及触摸区域：' + JSON.stringify(fits));
+    assert.equal(fits.listOverflow,width<=500?'visible':'auto','手机无嵌套扫荡列表滚动；PC长列表保留');
     await game('document.getElementById("pc-body").scrollTop=0;true');
     const screenshot = await call('Page.captureScreenshot', { format: 'png' }, session);
     fs.writeFileSync(path.join(temp, 'offline-redesign-' + width + '.png'), Buffer.from(screenshot.data, 'base64'));
@@ -334,6 +338,58 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await modeChange('speed');
   assert.equal(await game('document.getElementById("pc-padding-fields").hidden'), false);
   assert.match(await game('document.getElementById("pc-padding-tip").textContent'), /实测比较/);
+  // 常规桌面：短刷法、两个固定覆盖层、测速直达、不挤候选；长诊断回退正文。
+  for (const height of [720, 900]) {
+    await call('Emulation.setDeviceMetricsOverride', { width: 1280, height, deviceScaleFactor: 1, mobile: false }, session);
+    await delay(180);
+    const panelCheck = await game(`(() => {
+      const body=document.getElementById('pc-body'), field=document.getElementById('pc-padding-cutoff'), list=document.getElementById('pc-list');
+      body.scrollTop=0;return {cutoff:field.getBoundingClientRect().width,list:list.clientHeight};
+    })()`);
+    assert.ok(panelCheck.cutoff>=96 && panelCheck.cutoff<=112, '刷法短选择不拉满桌面');
+    await game('document.querySelector("#pc-road-settings > summary").click();true'); await delay(120);
+    const look=await game(`(() => {
+      const card=document.querySelector('.pc-settings-body'), box=card.getBoundingClientRect();
+      const ids=['pc-auto-reselect','pc-filter-include-nonbonus','pc-show-all','pc-show-details'];
+      const visible=ids.every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return r.height>0&&r.top>=box.top&&r.bottom<=box.bottom&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
+      return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,fit:card.scrollHeight<=card.clientHeight+2,visible,list:document.getElementById('pc-list').clientHeight,top:box.top};
+    })()`);
+    assert.equal(look.position,'absolute');assert.equal(look.overflow,'visible');assert.ok(look.fit&&look.visible,'所有常用开关无需内部滚动即可点按');
+    assert.equal(look.list,panelCheck.list,'打开设置不挤占候选高度');
+    await game('document.querySelector(".pc-settings-links .pc-help > summary").click();true');await delay(100);
+    assert.equal(await game('document.querySelector(".pc-settings-common").getClientRects().length'),0);
+    await game(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));true`);
+    assert.equal(await game('document.querySelector("#pc-road-settings").open&&!document.querySelector(".pc-help").open'),true,'Esc返回常用设置');
+    await game('document.getElementById("pc-road-settings-close").click();true');
+    assert.equal(await game('document.activeElement===document.querySelector("#pc-road-settings > summary")'),true,'关闭焦点回入口');
+    await game('document.querySelector("#pc-padding-options > summary").click();true');await delay(120);
+    const runLook=await game(`(() => {
+      const card=document.querySelector('.pc-run-info'),r=card.getBoundingClientRect();
+      const controls=['pc-speed-test','pc-speed-clear'].every(id=>{const el=document.getElementById(id),b=el.getBoundingClientRect();return b.height>0&&document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===el;});
+      return {position:getComputedStyle(card).position,fit:card.scrollHeight<=card.clientHeight+2,controls,top:r.top,settingsClosed:!document.getElementById('pc-road-settings').open,
+        order:document.getElementById('pc-speed-test').getBoundingClientRect().top<document.getElementById('pc-padding-status').getBoundingClientRect().top};
+    })()`);
+    assert.deepEqual(runLook,{position:'absolute',fit:true,controls:true,top:look.top,settingsClosed:true,order:true},'运行详情固定且测速按钮第一屏可点击');
+    await game('document.getElementById("pc-road-run-close").click();true');
+  }
+  // 矮屏/手机回退单一正文，按钮仍排在说明前，且日志按钮无内部滚动裁切。
+  for (const [width,height] of [[320,640],[390,844],[1280,480]]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
+    await game('document.querySelector("#pc-padding-options > summary").scrollIntoView({block:"center"});document.querySelector("#pc-padding-options > summary").click();true');await delay(150);
+    const inline=await game(`(() => {
+      const card=document.querySelector('.pc-run-info'), body=document.getElementById('pc-body'), t=document.getElementById('pc-speed-tools').getBoundingClientRect(), b=body.getBoundingClientRect();
+      return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,body:getComputedStyle(body).overflowY,
+        within:t.top>=b.top-2&&t.bottom<=b.bottom+2,fit:card.scrollWidth<=card.clientWidth+1,list:getComputedStyle(document.getElementById('pc-list')).overflowY};
+    })()`);
+    assert.deepEqual(inline,{position:'static',overflow:'visible',body:'auto',within:true,fit:true,list:'visible'},'短屏运行按钮可触达：'+width+'×'+height);
+    await game('document.getElementById("pc-road-run-close").click();true');
+  }
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false},session);await delay(150);
+  await game('document.querySelector("#pc-padding-options > summary").click();document.querySelector(".pc-run-diagnostic").open=true;document.getElementById("pc-padding-diagnostic").textContent="合成诊断：节点草段与交接原因。".repeat(150);true');await delay(100);
+  const longRun=await game('({inline:document.getElementById("pc-panel").dataset.runInline,overflow:getComputedStyle(document.querySelector(".pc-run-info")).overflowY,body:getComputedStyle(document.getElementById("pc-body")).overflowY})');
+  assert.deepEqual(longRun,{inline:'true',overflow:'visible',body:'auto'},'超长完整诊断可由正文滚动阅读，不裁切');
+  await game('document.getElementById("pc-road-run-close").click();true');
+  console.log('桌面固定设置及测速直达、长诊断与短屏单正文回退通过。');
   await modeChange('off');
   await game('document.getElementById("pc-auto-track").click();document.getElementById("pc-body").scrollTop=0;true');
   assert.equal(await game('document.getElementById("pc-padding-options").hidden'), true);
@@ -426,10 +482,12 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         const touchLayout = await game(`(() => {
           const body=document.getElementById('pc-body'),list=document.getElementById('pc-berry-list'),footer=document.querySelector('.pc-berry-footer');
           body.scrollTop=body.scrollHeight;
-          const within=footer.getBoundingClientRect().bottom<=body.getBoundingClientRect().bottom+2;
-          return {body:getComputedStyle(body).overflowY,list:getComputedStyle(list).overflowY,within};
+          const f=footer.getBoundingClientRect(),b=body.getBoundingClientRect(),pause=document.getElementById('pc-berry-stop'),p=pause.getBoundingClientRect();
+          const within=f.bottom<=b.bottom+2&&f.top>=b.top-2;
+          return {body:getComputedStyle(body).overflowY,list:getComputedStyle(list).overflowY,within,
+            clickable:document.elementFromPoint(p.left+p.width/2,p.top+p.height/2)===pause};
         })()`);
-        assert.deepEqual(touchLayout,{body:'auto',list:'visible',within:true},'手机果子单正文滚动，底部暂停按钮可达');
+        assert.deepEqual(touchLayout,{body:'auto',list:'visible',within:true,clickable:true},'手机果子单正文滚动，列表顶端暂停操作常驻可达');
       }
       assert.equal(look.overflow, false, tab + '页面不应横向溢出');
       assert.deepEqual(look.failures, [], tab + '正文对比度须达到4.5:1：' + JSON.stringify(look.failures));
@@ -463,10 +521,29 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await game('document.getElementById("pc-nearest-diagnostic").open=false;true');
   assert.match(await game('document.getElementById("pc-status-details").textContent'), /当前 k/);
   await game('document.querySelector(".pc-metrics-details").open=false;true');
-  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-guide-open").click();true');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
+  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-manual").click();true');await delay(100);
+  const shortManual=await game('document.getElementById("pc-panel").clientHeight');
+  await game('document.getElementById("pc-offline-guide-open").click();true');await delay(150);
+  const guideLayout=await game(`(() => {const card=document.querySelector('.pc-guide-card'),panel=document.getElementById('pc-panel');
+    return {height:panel.clientHeight,guideHeight:card.clientHeight,scroll:getComputedStyle(document.querySelector('.pc-guide-scroll')).overflowY};})()`);
+  assert.ok(guideLayout.height>shortManual&&guideLayout.guideHeight>400&&guideLayout.scroll==='auto','短手动页打开手册充分利用视口');
   assert.deepEqual((await appearance()).failures, [], '使用手册正文对比度');
-  await game('document.getElementById("pc-offline-guide-close").click();document.getElementById("pc-update-open").click();true');
+  await game('document.getElementById("pc-offline-guide-close").click();document.getElementById("pc-update-open").click();true');await delay(150);
+  const updateLayout=await game(`(() => {
+    const panel=document.getElementById('pc-panel'),scroll=document.querySelector('.pc-update-scroll'),controls=document.getElementById('pc-update-controls'),check=document.getElementById('pc-update-check');
+    scroll.scrollTop=scroll.scrollHeight;const r=check.getBoundingClientRect();
+    return {height:panel.clientHeight,controlsVisible:!controls.hidden,clickable:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===check,
+      before:controls.getBoundingClientRect().bottom<=scroll.getBoundingClientRect().top};
+  })()`);
+  assert.ok(updateLayout.height>shortManual&&updateLayout.controlsVisible&&updateLayout.clickable&&updateLayout.before,'更新操作与长日志分离，始终可达');
   assert.deepEqual((await appearance()).failures, [], '更新弹层正文对比度');
+  await call('Emulation.setDeviceMetricsOverride',{width:320,height:400,deviceScaleFactor:1,mobile:false},session);await delay(150);
+  const shortUpdate=await game(`(() => {const card=document.querySelector('.pc-update-card'),scroll=document.querySelector('.pc-update-scroll'),btn=document.getElementById('pc-update-check');
+    return {outer:getComputedStyle(card).overflowY,inner:getComputedStyle(scroll).overflowY,visible:btn.getBoundingClientRect().height>0,
+      horizontal:card.scrollWidth<=card.clientWidth+1};})()`);
+  assert.deepEqual(shortUpdate,{outer:'auto',inner:'visible',visible:true,horizontal:true},'极矮更新弹窗单层阅读，可达原操作');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await game('document.getElementById("pc-release-close").click();document.getElementById("pc-tab-road").click();true');
   console.log('三页签夜间主题、手机布局、正文对比度、说明与更新弹层、详情刷新保留验证通过。');
   assert.equal(await game('document.getElementById("pc-collection-tools")'), null, '移除收集任务入口');

@@ -74,3 +74,21 @@
   #pc-hud #pc-berry-panel .pc-berry-row { touch-action: pan-y pinch-zoom; }
   #pc-hud #pc-berry-panel .pc-berry-footer button { min-height: 40px; }
 }
+
+/* 暂停属于全局库存操作，放在清单前；紧凑面板不能把操作裁到不可见。 */
+#pc-hud .pc-berry-footer { padding: 0 0 10px; border-top: 0; border-bottom: 1px solid var(--pc-border); }
+#pc-hud .pc-berry-footer > span { min-width: 0; overflow-wrap: anywhere; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-berry-panel:not([hidden])) {
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
+}
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel { flex: 0 0 auto; min-width: 0; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel .pc-berry-list {
+  flex: none; max-height: none; overflow: visible; padding-right: 0; overscroll-behavior: auto;
+}
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud #pc-berry-panel .pc-berry-footer { position: sticky; top: 0; z-index: 2; padding-top: 5px; }
+}
+
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel .pc-berry-footer {
+  position: sticky; top: 0; z-index: 2; padding-top: 5px;
+}

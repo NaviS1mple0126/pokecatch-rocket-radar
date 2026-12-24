@@ -845,3 +845,184 @@
     animation: none; transition: none;
   }
 }
+
+/* 策略刷法是短枚举，不再占满剩余整行；指定地图优先获得合理弹性宽度。 */
+#pc-hud .pc-padding-fields { align-items: center; }
+#pc-hud #pc-padding-chapter-field { flex: 1 1 200px; max-width: 320px; }
+#pc-hud #pc-padding-cutoff-field { flex: 0 0 auto; max-width: 100%; }
+#pc-hud #pc-padding-cutoff { flex: 0 1 106px; width: 106px; max-width: 106px; }
+
+/* 设置与运行详情的固定层以 HUD 自身为定位基准，不受实时状态高度或候选列表变化影响。 */
+#pc-hud #pc-road-panel, #pc-hud .pc-road-toolbar, #pc-hud .pc-road-progress { position: static; }
+#pc-hud #pc-road-panel:has(:is(#pc-road-settings,#pc-padding-options)[open]) { animation: none; }
+#pc-hud :is(.pc-settings-body,.pc-run-info) {
+  position: absolute; inset: 116px 14px auto; z-index: 8;
+  min-width: 0; max-height: none; overflow: visible; margin: 0;
+  padding: 12px; border: 1px solid #a24c62; border-radius: 12px;
+  background: var(--pc-surface); box-shadow: 0 14px 36px #000a;
+}
+#pc-hud .pc-settings-body { min-height: 354px; display: flex; flex-direction: column; gap: 8px; }
+#pc-hud .pc-road-popover-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 34px; padding-bottom: 6px; border-bottom: 1px solid var(--pc-border);
+}
+#pc-hud .pc-road-popover-head strong { color: var(--pc-text); font-size: 17px; font-weight: 700; }
+#pc-hud .pc-road-popover-head button {
+  display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px;
+  border: 1px solid var(--pc-border); border-radius: 7px; padding: 0;
+  color: var(--pc-text); background: var(--pc-bg); font-size: 21px; line-height: 1;
+}
+#pc-hud .pc-settings-common { flex: none; min-width: 0; }
+#pc-hud .pc-settings-common > strong { display: block; color: var(--pc-muted); font-size: 12px; padding: 2px 0; }
+#pc-hud .pc-settings-common > strong:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--pc-border); padding-top: 6px; }
+#pc-hud .pc-settings-common > .pc-label { justify-content: space-between; flex-direction: row-reverse; gap: 8px; }
+#pc-hud .pc-settings-common .pc-control-name { white-space: normal; overflow-wrap: anywhere; }
+#pc-hud .pc-settings-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: auto; min-width: 0; }
+#pc-hud .pc-settings-links :is(.pc-help,.pc-road-journal) { min-width: 0; padding: 0; margin: 0; background: none; }
+#pc-hud .pc-settings-links :is(.pc-help,.pc-road-journal) > summary {
+  display: flex; align-items: center; gap: 4px; justify-content: space-between;
+  min-height: 38px; padding: 6px 9px; border: 1px solid var(--pc-border); border-radius: 7px;
+  color: var(--pc-text); background: var(--pc-bg); font-size: 13px; font-weight: 650;
+  list-style: none; overflow-wrap: anywhere;
+}
+#pc-hud .pc-settings-links :is(.pc-help,.pc-road-journal) > summary::-webkit-details-marker { display: none; }
+#pc-hud .pc-settings-links .pc-help summary span { transform: none; margin: 0; color: inherit; }
+#pc-hud .pc-settings-links .pc-settings-back { display: none; }
+#pc-hud .pc-settings-links :is(.pc-help,.pc-road-journal)[open] > summary .pc-settings-back { display: inline; flex: none; color: var(--pc-focus); }
+#pc-hud .pc-settings-body:has(.pc-settings-links > details[open]) { height: 354px; }
+#pc-hud .pc-settings-body:has(.pc-settings-links > details[open]) .pc-settings-common,
+#pc-hud .pc-settings-links:has(> details[open]) > details:not([open]) { display: none; }
+#pc-hud .pc-settings-links:has(> details[open]) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-top: 0; }
+#pc-hud .pc-settings-links > details[open] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#pc-hud .pc-settings-links :is(.pc-help-body,.pc-journal-body) {
+  flex: 1 1 auto; min-height: 0; max-height: 234px; overflow-y: auto; margin-top: 5px;
+  padding: 5px 7px; overflow-wrap: anywhere; scrollbar-width: thin; overscroll-behavior: contain;
+}
+#pc-hud .pc-settings-links .pc-journal-body > p:empty { display: none; }
+#pc-hud .pc-run-info { display: grid; gap: 7px; }
+#pc-hud .pc-run-info p { font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+#pc-hud .pc-run-info #pc-speed-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+#pc-hud .pc-run-info #pc-speed-tools button { min-height: 36px; }
+#pc-hud :is(#pc-road-settings,#pc-padding-options)[open] > summary { position: static; z-index: auto; }
+
+/* 桌面遮罩隔离被覆盖的候选以免误触，点击空白只关闭详情。导航/移动手柄不被覆盖。 */
+#pc-hud :is(#pc-road-settings,#pc-padding-options)[open]::before {
+  content: ""; position: absolute; inset: 108px 0 3px; z-index: 7; background: #0b0c1490;
+}
+/* 视口非常短或实际缩放后空间不足时，取消覆盖层，跟随单一正文滚动。 */
+#pc-hud .pc-widget[data-road-panels-inline="true"]:has(:is(#pc-road-settings,#pc-padding-options)[open]) .pc-body,
+#pc-hud .pc-widget[data-run-inline="true"]:has(#pc-padding-options[open]) .pc-body {
+  overflow-x: hidden; overflow-y: auto;
+}
+#pc-hud .pc-widget[data-road-panels-inline="true"] :is(.pc-settings-body,.pc-run-info),
+#pc-hud .pc-widget[data-run-inline="true"] .pc-run-info {
+  position: static; inset: auto; min-height: 0; height: auto; overflow: visible; margin-top: 5px;
+}
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-settings-links :is(.pc-help-body,.pc-journal-body) { max-height: none; overflow: visible; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] :is(#pc-road-settings,#pc-padding-options)[open]::before,
+#pc-hud .pc-widget[data-run-inline="true"] #pc-padding-options[open]::before { display: none; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-road-toolbar > #pc-road-settings[open],
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-padding-options[open],
+#pc-hud .pc-widget[data-run-inline="true"] #pc-padding-options[open] { flex: 1 0 100%; margin-left: 0; min-width: 0; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-road-toolbar,
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-road-progress,
+#pc-hud .pc-widget[data-run-inline="true"] .pc-road-progress { flex-wrap: wrap; }
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) { flex: none; }
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) .pc-candidates { flex: none; height: 280px; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud #pc-road-panel :is(.pc-settings-body,.pc-run-info) { position: static; inset: auto; min-height: 0; height: auto; overflow: visible; }
+  #pc-hud #pc-road-panel .pc-settings-links :is(.pc-help-body,.pc-journal-body) { max-height: none; overflow: visible; }
+  #pc-hud #pc-road-panel :is(#pc-road-settings,#pc-padding-options)[open]::before { display: none; }
+  #pc-hud #pc-road-panel .pc-settings-links { grid-template-columns: minmax(0,1fr); }
+  #pc-hud #pc-road-panel .pc-settings-links:has(> details[open]) { display: block; }
+  #pc-hud #pc-road-panel .pc-road-popover-head button { flex-basis: 40px; width: 40px; height: 40px; }
+  #pc-hud #pc-road-panel .pc-settings-common > .pc-label { min-height: 40px; }
+  #pc-hud #pc-road-panel .pc-settings-links summary { min-height: 40px; }
+  #pc-hud #pc-road-panel #pc-speed-tools button { min-height: 40px; }
+  #pc-hud #pc-padding-cutoff { min-height: 36px; }
+  #pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) .pc-candidates { height: auto; }
+}
+
+/* 测速与清除操作始终排在说明之前，完整诊断按需展开，不丢弃节点、草段及交接原因。 */
+#pc-hud .pc-run-section { display: grid; gap: 3px; min-width: 0; padding: 6px 8px; border: 1px solid var(--pc-line); border-radius: 8px; background: var(--pc-bg); }
+#pc-hud .pc-run-section > strong { color: var(--pc-text); font-size: 13px; }
+#pc-hud .pc-run-info #pc-speed-tools { padding: 2px 0; }
+#pc-hud .pc-run-info #pc-speed-test { background: var(--pc-primary-fill); border-color: #e65c72; color: white; font-weight: 700; }
+#pc-hud .pc-run-diagnostic > summary { color: var(--pc-focus); cursor: pointer; min-height: 32px; padding: 5px 0; }
+#pc-hud .pc-run-diagnostic > p { margin: 4px 0 0; }
+
+/* 缩放手柄在覆盖层上方，拖动后仍按 HUD 实际可用高度决定回退。 */
+#pc-hud .pc-widget:has(:is(#pc-road-settings,#pc-padding-options)[open]) #pc-panel-scale { z-index: 9; }
+
+/* 只有极矮/超长详情回退期间将候选并入正文，关闭后恢复常规桌面独立列表。 */
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-road-panel:has(:is(#pc-road-settings,#pc-padding-options)[open]) > .pc-candidates,
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) > .pc-candidates {
+  flex: none; min-height: 0; height: auto;
+}
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-road-panel:has(:is(#pc-road-settings,#pc-padding-options)[open]) .pc-list,
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) .pc-list {
+  flex: none; min-height: 0; height: auto; overflow: visible; overscroll-behavior: auto;
+}
+
+/* 全页可达性审查：短枚举与短数字不占整行；长内容照常完整阅读。 */
+#pc-hud #pc-road-rarity { flex: 0 1 84px; width: 84px; max-width: 100%; }
+@media (min-width: 421px) {
+  #pc-hud #pc-padding-mode { flex: 0 1 106px; width: 106px; }
+}
+#pc-hud #pc-pinned-target { max-height: none; overflow: visible; }
+#pc-hud .pc-today-road-metrics > div { min-width: 0; flex-wrap: wrap; }
+#pc-hud .pc-today-road-metrics strong { min-width: 0; overflow-wrap: anywhere; }
+#pc-hud #pc-today-reset-short { white-space: normal; overflow-wrap: anywhere; }
+
+/* 模态阅读区域使用真实可用面板高度，而非背后短首页/手动预测页的自然高度。 */
+#pc-hud .pc-widget:has(:is(#pc-release,#pc-offline-guide):not([hidden])) {
+  height: min(860px, var(--pc-fit-height, calc(var(--pc-view-height, 100dvh) - 24px)));
+}
+#pc-hud :is(.pc-update-head,.pc-free-notice,#pc-update-controls,.pc-update-foot) { flex: 0 0 auto; }
+#pc-hud .pc-update-scroll { flex: 1 1 auto; min-height: 0; }
+#pc-hud #pc-update-controls { padding: 10px 18px; border-bottom: 1px solid var(--pc-border); background: var(--pc-surface); }
+#pc-hud #pc-update-controls button { min-height: 36px; }
+#pc-hud .pc-update-versions { flex-wrap: wrap; gap: 8px 20px; }
+#pc-hud .pc-update-versions > div { min-width: 0; overflow-wrap: anywhere; }
+#pc-hud .pc-update-foot a { overflow-wrap: anywhere; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] :is(.pc-update-card,.pc-guide-card) {
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y pinch-zoom;
+}
+#pc-hud .pc-widget[data-road-panels-inline="true"] :is(.pc-update-scroll,.pc-guide-scroll) {
+  flex: 0 0 auto; overflow: visible;
+}
+
+/* 停止扫荡与当前状态在目标列表之前；正常桌面保留长目标清单自己的滚动。 */
+#pc-hud .pc-body:has(> #pc-offline-panel:not([hidden])) {
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; overflow-anchor: none;
+}
+#pc-hud #pc-offline-panel { flex: 0 0 auto; min-width: 0; }
+#pc-hud #pc-offline-message { margin: 0; }
+#pc-hud .pc-offline-auto-fields { align-items: start; }
+#pc-hud .pc-auto-input { min-width: 0; }
+#pc-hud .pc-offline-auto-fields input { flex: 0 1 80px; width: 80px; max-width: 100%; }
+#pc-hud .pc-offline-catchable .pc-auto-action { margin: 8px 0 10px; }
+#pc-hud .pc-offline-catchable-list { min-width: 0; overflow-wrap: anywhere; }
+#pc-hud .pc-sweep-reg-head > span { min-width: 0; overflow-wrap: anywhere; }
+#pc-hud .pc-sweep-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#pc-hud .pc-sweep-chip input { flex: 0 0 auto; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-offline-panel .pc-offline-catchable-list {
+  max-height: none; overflow: visible;
+}
+@media (min-width: 501px) {
+  #pc-hud .pc-offline-auto-fields label { display: flex; align-items: center; flex-wrap: wrap; }
+}
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud .pc-body:has(> #pc-offline-panel:not([hidden])) { touch-action: pan-y pinch-zoom; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #pc-hud #pc-offline-panel .pc-offline-catchable-list { max-height: none; overflow: visible; }
+  #pc-hud #pc-update-controls { padding: 8px 10px; }
+  #pc-hud #pc-update-controls button { min-height: 40px; }
+}
+@media (max-width: 350px) {
+  #pc-hud .pc-offline-auto-fields { grid-template-columns: minmax(0,1fr); }
+  #pc-hud .pc-offline-auto-fields label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+}
+
+@media (min-width: 501px) {
+  #pc-hud #pc-offline-message { min-height: 64px; }
+}

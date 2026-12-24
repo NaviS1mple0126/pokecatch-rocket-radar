@@ -1,48 +1,76 @@
+/* 与主HUD一致的任务终端令牌；仅用于独立预测窗。 */
 :root {
-  --pc-bg: #f5f2eb;
-  --pc-surface: #fffdf7;
-  --pc-subtle: #eee9df;
-  --pc-border: #c8c1b5;
-  --pc-text: #222220;
-  --pc-muted: #605c54;
-  --pc-accent: #b92132;
-  --pc-ink: #191919;
-  --pc-paper: #fffdf7;
-  --pc-red: #b92132;
-  --pc-red-soft: #f9e9e6;
-  --pc-success: #246347;
-  --pc-success-bg: #e7f1e9;
-  --pc-warning: #785017;
-  --pc-warning-bg: #fff1d2;
+  --pc-bg: #12131b;
+  --pc-surface: #20232e;
+  --pc-subtle: #2a2e3c;
+  --pc-border: #475064;
+  --pc-text: #f5f6fc;
+  --pc-muted: #bfc7d8;
+  --pc-accent: #bf1e36;
+  --pc-ink: #0d0e15;
+  --pc-paper: #ffffff;
+  --pc-red: #b81f39;
+  --pc-red-soft: #38202d;
+  --pc-success: #8aebc9;
+  --pc-success-bg: #163a35;
+  --pc-warning: #ffda89;
+  --pc-warning-bg: #392e21;
   --pc-gold: #ffe275;
-  color-scheme: light;
+  --pc-focus: #ffb0bc;
+  --pc-red-line: #a05263;
+  --pc-primary-start: #c4233e;
+  --pc-primary-end: #a91832;
+  --pc-primary-fill: linear-gradient(155deg, var(--pc-primary-start), var(--pc-primary-end));
+  --pc-card-fill: linear-gradient(150deg, #262936, var(--pc-surface) 58%);
+  color-scheme: dark;
 }
-:root { color-scheme: light; font: 16px/1.65 system-ui, "Microsoft YaHei", sans-serif; color: var(--pc-text); background: var(--pc-bg); }
+:root { scroll-padding-top: 64px; scrollbar-color: #536076 #171820; font: 16px/1.65 "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", system-ui, sans-serif; color: var(--pc-text); background: var(--pc-bg); }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 20px; }
 main { max-width: 620px; margin: 0 auto; }
-header { display: flex; align-items: center; gap: 16px; border-bottom: 3px solid var(--pc-red); padding-bottom: 16px; background: var(--pc-ink); color: var(--pc-paper); }
-h1 { margin: 0; font-size: 24px; }
-header p { margin: 0; color: #d5cfc3; }
-.rocket { font: 900 46px/1 system-ui; color: #ff5963; }
-#status { padding: 16px; background: var(--pc-red-soft); border: 1px solid var(--pc-red); border-radius: 12px; font-weight: 700; }
+header { display: flex; align-items: center; gap: 16px; border-bottom: 3px solid var(--pc-red-line); border-radius: 10px;
+  padding: 6px 12px 12px; background: linear-gradient(135deg, #1c1c26, var(--pc-ink) 80%); color: var(--pc-paper); }
+h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+header p { margin: 0; color: var(--pc-muted); }
+.rocket { font: 900 46px/1 system-ui; color: #ff8796; }
+#status { margin: 8px 0 14px; padding: 16px; overflow-wrap: anywhere; background: var(--pc-red-soft); border: 1px solid var(--pc-red-line); border-radius: 12px; color: var(--pc-text); font-weight: 700; }
 .note, #meta { color: var(--pc-muted); font-size: 14px; overflow-wrap: anywhere; }
-label { display: flex; align-items: center; gap: 10px; margin: 18px 0; }
-input { width: 19px; height: 19px; accent-color: #dd3543; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; }
-button { background: var(--pc-red); color: var(--pc-text); border: 1px solid var(--pc-red); border-radius: 9px; padding: 11px 18px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; }
-button:disabled { opacity: 0.65; cursor: wait; }
-button:focus-visible { outline: 3px solid var(--pc-red); outline-offset: 3px; }
-#stop { background: var(--pc-ink); border-color: var(--pc-border); color: var(--pc-paper); }
+label { display: flex; align-items: center; gap: 10px; margin: 14px 0; padding: 10px 12px; border: 1px solid var(--pc-border);
+  border-radius: 8px; color: var(--pc-text); background: var(--pc-surface); cursor: pointer; }
+input { flex-shrink: 0; width: 19px; height: 19px; accent-color: var(--pc-red); cursor: pointer; }
+/* 长结果仍走窗口主滚动，停止/重算不必回到顶部找按钮。 */
+.actions { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0;
+  background: var(--pc-bg); }
+button { background: var(--pc-primary-fill); color: var(--pc-paper); border: 1px solid #e65c72; border-radius: 9px; padding: 11px 18px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.5; cursor: pointer; }
+button:disabled { background: var(--pc-subtle); color: var(--pc-muted); border-color: var(--pc-border); cursor: wait; }
+input:disabled, label:has(input:disabled) { cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  button:enabled:hover { border-color: var(--pc-focus); }
+  #stop:enabled:hover { background: var(--pc-surface); border-color: var(--pc-focus); }
+}
+button:focus-visible, input:focus-visible { outline: 2px solid var(--pc-focus); outline-offset: 3px; }
+#stop { background: var(--pc-subtle); border-color: var(--pc-red-line); color: var(--pc-paper); }
+#stop:disabled { color: var(--pc-muted); border-color: var(--pc-border); }
 #sandbox-host { position: fixed; left: -10000px; top: 0; width: 900px; height: 500px; overflow: hidden; opacity: 0; pointer-events: none; }
 #sandbox-host iframe { width: 900px; height: 500px; border: 0; }
-.result { margin: 14px 0; padding: 16px; border: 1px solid var(--pc-red); border-radius: 12px; background: var(--pc-surface); }
+.result { overflow-wrap: anywhere; margin: 14px 0; padding: 16px; border: 1px solid var(--pc-red-line); border-radius: 12px; background: var(--pc-card-fill); }
 .result strong { display: block; font-size: 18px; }
 .result p { margin: 7px 0 0; color: var(--pc-text); }
-.target { margin: 16px 0; padding: 16px; border: 1px solid var(--pc-red); border-left: 4px solid var(--pc-red); border-radius: 12px; background: var(--pc-red-soft); overflow-wrap: anywhere; }
+.target { margin: 16px 0; padding: 16px; border: 1px solid var(--pc-red-line); border-left: 4px solid #d39a5c; border-radius: 12px; background: var(--pc-warning-bg); overflow-wrap: anywhere; }
 .target h2 { margin: 0 0 6px; color: var(--pc-warning); font-size: 19px; }
 .target p { margin: 8px 0 0; color: var(--pc-text); font-size: 15px; }
 .target ul { padding-left: 21px; margin: 12px 0 0; }
 .target li { margin: 8px 0; color: var(--pc-text); }
-.target[data-state="captured"] { background: var(--pc-success-bg); border-color: var(--pc-border); }
-@media (max-width: 380px) { body { padding: 12px; } h1 { font-size: 21px; } }
+.target[data-state="captured"] { background: var(--pc-success-bg); border-color: var(--pc-success); }
+.target[data-state="captured"] h2 { color: var(--pc-success); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 380px), (max-height: 480px) {
+  body { padding: 12px; }
+  header { gap: 10px; padding-bottom: 10px; }
+  h1 { font-size: 21px; }
+  .rocket { font-size: 40px; }
+  .actions button { padding: 8px 14px; min-height: 44px; }
+  #status { padding: 12px; }
+}
