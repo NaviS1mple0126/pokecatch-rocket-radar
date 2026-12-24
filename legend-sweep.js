@@ -10,6 +10,19 @@
   const readSave = () => root.PCG_SAVE.read(true);
   const percent = rate => Number((rate * 100).toFixed(1)) + '%';
 
+  // 游戏决定当前能打的形态；目录只补充名称和配队支持情况。
+  function catalog(states, fights) {
+    const names = new Map(fights.map(f => [f.zoneId + ':' + f.foeId, f]));
+    const entries = new Map();
+    for (const row of states) {
+      if ((!row.normal && !row.chroma) || entries.has(row.id)) continue;
+      const fight = names.get(row.id + ':' + row.foe);
+      entries.set(row.id, { ...row, name: fight?.name || root.PC_DATA?.[row.foe]?.n || '#' + row.foe,
+        region: row.region || fight?.region || '', unsupported: !fight });
+    }
+    return [...entries.values()];
+  }
+
   // 好友候选和仓库只在本次计算中使用，不写入续接队列。
   async function inspect(item, borrow) {
     const raw = root.PCG_SAVE.raw(true);
@@ -30,7 +43,7 @@
     // 真实 UID 留在当前内容脚本中，引擎按输入索引返回结果。
     const mons = roster.map(({ id, level, rank, shiny, taste, ban }) => ({ id, level, rank, shiny, taste, ban }));
     const result = await root.PCG_WASM_ENGINE.call('run', {
-      mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: 6,
+      mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: item.chroma ? 6 : 1,
       boss: item.id + ':' + item.foe, mons, runs: 300, bonus: box.bonus, friendBonus: friend?.shinyBonus, autoBan: queue.autoBan
     }, report);
     const rate = result.winRate;
@@ -42,6 +55,7 @@
       return { mon, name: t.name || root.PC_DATA?.[t.id]?.n || '#' + t.id, borrowed: mon === friend, extra };
     });
     if (!team.length || team.length > 6 || new Set(team.map(t => t.mon.uid)).size !== team.length) throw Error('推荐阵容不完整');
+    if (team.filter(t => box.legends?.includes(t.mon.id)).length > 1) throw Error('精英战最多上阵一只传说或幻之精灵');
     return { rate, team, bonus: box.bonus, baseRate: result.baseRate ?? rate };
   }
 
@@ -144,7 +158,7 @@
   }
   function matches(item, job) {
     return item && job && Number(item.id) === Number(job.id) && Number(item.foe) === Number(job.foe) &&
-      !!item.chroma === !!job.target?.chroma;
+      !!item.chroma === !!job.target?.chroma && !!(item.megaZone && !item.chroma) === !!job.target?.mega;
   }
   async function bindJob(job) {
     const saved = queue || await loadQueue();
@@ -239,7 +253,10 @@
         queue.phase = 'preparing';
         await persist();
         const report = status => {
-          if (status.startsWith('跳过：')) queue.lastSkip = label + ' · ' + status;
+          if (status.startsWith('跳过：')) {
+            queue.lastSkip = label + ' · ' + status;
+            (queue.skips ||= []).push(queue.lastSkip);
+          }
           onProgress?.({ index: i, total: sweepList.length, label, status });
         };
         report('核对当前目标与开放条件');
@@ -267,7 +284,7 @@
           return { ...mon, name, borrowed, ban: [...(mon.ban || []), ...extra] };
         });
         const result = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, team, team.map(t => t.uid),
-          { chroma: !!item.chroma, valid: canAct });
+          { chroma: !!item.chroma, megaZone: !!item.megaZone, foe: item.foe, valid: canAct });
         if (!result.ok) {
           report('跳过：' + result.reason);
           await advance(false);
@@ -277,7 +294,8 @@
       }
       if (stopRequested) stopped = true;
       await restoreMoves();
-      const result = { ok: true, done: queue.done, skipped: queue.skipped, total: sweepList.length, stopped, lastSkip: queue.lastSkip };
+      const result = { ok: true, done: queue.done, skipped: queue.skipped, total: sweepList.length, stopped,
+        lastSkip: queue.lastSkip, skips: queue.skips || [] };
       queue.phase = stopped ? 'stopped' : 'completed';
       await persist();
       return result;
@@ -297,6 +315,6 @@
     if (saved && saved.url === page()) { queue = saved; queue.phase = 'stopped'; await persist(); }
   }
 
-  root.PCG_LEGEND_SWEEP_API = { sweep, resume, stop, setSweepList, bindJob, captured,
+  root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured,
     get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);

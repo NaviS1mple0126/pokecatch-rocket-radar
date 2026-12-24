@@ -284,8 +284,9 @@
     $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = !!window.PCG_LEGEND_SWEEP_API?.sweeping;
     const btn = $('pc-offline-sweep');
     if (!btn || window.PCG_LEGEND_SWEEP_API?.sweeping) return;
-    const total = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id))).length;
-    $('pc-sweep-count').textContent = '已选 ' + total + ' / ' + catchableItems.length;
+    const supported = catchableItems.filter(it => !it.unsupported);
+    const total = supported.filter(it => sweepSelectedLegends.has(String(it.id))).length;
+    $('pc-sweep-count').textContent = '已选 ' + total + ' / ' + supported.length;
     btn.textContent = total ? `一键扫荡（已选 ${total} · 胜率 ≥ ${currentWinRate}%）` : '请先勾选扫荡目标';
     btn.disabled = !total;
   }
@@ -299,58 +300,36 @@
     list.textContent = '正在加载配队引擎并读取神兽列表…';
     try {
       const raw = window.PCG_SAVE.raw(true);
-      if (!raw) { list.textContent = '未读取到存档，请先在游戏中准备好'; return; }
-      // 1. raidlab 引擎算运行时状态（chromaStage===2 才是异色捕获阶段）
-      let states = [];
+      if (!raw) throw Error('未读取到存档，请先在游戏中准备好');
       const pool = window.PCG_RAID_POOL;
-      if (pool) {
-        try {
-          const [lane] = await Promise.race([pool.pool(raw, true), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 20000))]);
-          states = await Promise.race([lane.task('catchableList', {}, raw), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 15000))]) || [];
-          pool.disposePool();
-        } catch (e) { console.log('[sweep] raidlab 失败:', e && e.message); try { pool.disposePool(); } catch {} }
-      }
-      const stateByZone = new Map(states.map(st => [Number(st.id), st]));
-      // 2. WASM 引擎提供神兽名称/地区/时段
       const engine = window.PCG_WASM_ENGINE;
-      let fights = [];
-      if (engine) { try { fights = await Promise.race([engine.call('list'), new Promise((_, rej) => setTimeout(() => rej(Error('超时')), 30000))]) || []; } catch (e) { console.log('[sweep] WASM list 失败:', e && e.message); } }
-      if (fights.length) {
-        catchableItems = fights.map(f => {
-          const st = stateByZone.get(Number(f.zoneId));
-          const foeId = st?.foe || f.foeId || f.zoneId;
-          // 目录只提供名称等展示信息，可选资格必须来自当前游戏运行时。
-          const normal = !!st?.normal;
-          const chroma = !!st?.chroma;
-          const chromaStage = st?.chromaStage || 0;
-          return {
-            id: f.zoneId, foe: foeId,
-            normal, chroma, chromaStage,
-            state: st ? st.state : null,
-            name: f.name || '', region: f.region || '', when: f.when, moon: f.moon
-          };
-        }).filter(it => it.normal || it.chroma);
-      } else {
-        catchableItems = states.map(st => ({
-          id: st.id, foe: st.foe, normal: !!st.normal, chroma: !!st.chroma, chromaStage: st.chromaStage,
-          state: st.state,
-          name: (window.PC_DATA && window.PC_DATA[st.foe] && window.PC_DATA[st.foe].n) || ('#' + st.foe)
-        })).filter(it => it.normal || it.chroma);
-      }
+      if (!pool || !engine) throw Error('配队引擎尚未就绪');
+      let states;
+      try {
+        const [lane] = await Promise.race([pool.pool(raw, true), new Promise((_, reject) => setTimeout(() => reject(Error('加载游戏规则超时')), 20000))]);
+        states = await Promise.race([lane.task('catchableList', {}, raw), new Promise((_, reject) => setTimeout(() => reject(Error('资格核对超时')), 15000))]);
+      } finally { pool.disposePool(); }
+      const fights = await Promise.race([engine.call('list'), new Promise((_, reject) => setTimeout(() => reject(Error('配队目录超时')), 30000))]);
+      if (!states?.length || !fights?.length) throw Error('游戏区域或配队目录为空，请刷新重试');
+      catchableItems = window.PCG_LEGEND_SWEEP_API.catalog(states, fights);
       for (const key of sweepSelectedLegends) {
-        if (!catchableItems.some(it => String(it.id) === key)) sweepSelectedLegends.delete(key);
+        if (!catchableItems.some(it => !it.unsupported && String(it.id) === key)) sweepSelectedLegends.delete(key);
       }
       saveSweepSelection();
       if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽，可能尚未开放或已捕获'; updateSweepStartLabel(); return; }
       // 按地区分组渲染
       renderSweepList(list);
+      return true;
     } catch (e) {
       list.textContent = '读取失败：' + (e && e.message ? e.message : e);
+      return false;
     }
   };
 
   // 阶段状态 badge
   function stageBadge(it) {
+    if (it.unsupported) return '暂无配队数据';
+    if (it.megaZone) return it.chroma ? '超级异色' : '超级捕获';
     if (it.chroma) return '异色团战';
     if (it.chromaStage === 1) return '闪光挑战';
     if (it.normal) return '普通';
@@ -379,12 +358,14 @@
       // 地区标题行
       const head = document.createElement('div');
       head.className = 'pc-sweep-reg-head';
-      const allChecked = items.every(it => sweepSelectedLegends.has(String(it.id)));
+      const usable = items.filter(it => !it.unsupported);
+      const allChecked = usable.length && usable.every(it => sweepSelectedLegends.has(String(it.id)));
       const toggleBtn = document.createElement('button');
       toggleBtn.type = 'button';
+      toggleBtn.disabled = !usable.length;
       toggleBtn.textContent = allChecked ? '取消本区' : '全选本区';
       toggleBtn.onclick = () => {
-        for (const it of items) {
+        for (const it of usable) {
           const key = String(it.id);
           if (allChecked) sweepSelectedLegends.delete(key);
           else sweepSelectedLegends.add(key);
@@ -400,12 +381,13 @@
       for (const it of items) {
         const key = String(it.id);
         const checked = sweepSelectedLegends.has(key);
-        const locked = it.state && it.state !== 'open' && it.state !== 'done' && !it.normal && !it.chroma;
+        const locked = it.unsupported;
         const label = document.createElement('label');
         label.className = 'pc-sweep-chip' + (checked ? ' is-checked' : '') + (locked ? ' is-locked' : '');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = checked;
+        cb.disabled = locked;
         cb.onchange = () => {
           if (cb.checked) sweepSelectedLegends.add(key);
           else sweepSelectedLegends.delete(key);
@@ -431,7 +413,7 @@
   if ($('pc-offline-list-refresh')) $('pc-offline-list-refresh').onclick = () => refreshCatchable();
   // 全选/清空按钮
   if ($('pc-offline-sweep-all')) $('pc-offline-sweep-all').onclick = () => {
-    for (const it of catchableItems) sweepSelectedLegends.add(String(it.id));
+    for (const it of catchableItems) if (!it.unsupported) sweepSelectedLegends.add(String(it.id));
     saveSweepSelection();
     const list = $('pc-offline-catchable-list');
     if (catchableItems.length) renderSweepList(list);
@@ -455,10 +437,9 @@
       return;
     }
     // 只扫勾选的
-    await refreshCatchable();
-    const selectedItems = catchableItems.filter(it => sweepSelectedLegends.has(String(it.id)));
+    if (await refreshCatchable() === false) { $('pc-offline-message').textContent = '刷新失败，请查看扫荡目标区'; return; }
+    const selectedItems = catchableItems.filter(it => !it.unsupported && sweepSelectedLegends.has(String(it.id)));
     if (!selectedItems.length) {
-      if (!catchableItems.length) await refreshCatchable();
       if (!catchableItems.length) { $('pc-offline-message').textContent = '没有可抓的神兽'; return; }
       $('pc-offline-message').textContent = '请先勾选至少一个扫荡目标'; return;
     }
@@ -470,6 +451,7 @@
     const winRate = currentWinRate;
     const cutMs = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8)) * 60000;
     $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = true;
+    $('pc-sweep-skips').hidden = true;
     $('pc-offline-sweep').textContent = '停止扫荡';
     $('pc-offline-sweep').classList.add('stop');
     $('pc-offline-sweep').disabled = false;
@@ -490,6 +472,10 @@
   $('pc-sweep-ban').onchange = $('pc-sweep-borrow').onchange = () => chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': offlineAutoCfg() });
   function sweepResult(r) {
     if (!r.ok) return '扫荡失败：' + r.reason;
+    const details = $('pc-sweep-skips');
+    details.hidden = !r.skips?.length;
+    details.querySelector('summary').textContent = '跳过记录（' + r.skipped + '）';
+    details.querySelector('ol').replaceChildren(...(r.skips || []).map(textContent => Object.assign(document.createElement('li'), { textContent })));
     return '扫荡' + (r.stopped ? '已停止' : '结束') + '，捕获 ' + r.done + '，跳过 ' + r.skipped + (r.lastSkip ? ' · ' + r.lastSkip : '');
   }
   let sweepRestorePending = false;

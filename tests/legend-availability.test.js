@@ -38,7 +38,7 @@ test('凤王第六阶按当前游戏副本的地区加成、实际等阶与上�
     shinyStat: m => m.lent ? 0.1 : 0.18, isLegend: id => id === 250
   };
   const zone = { id: 250, region: 'johto' };
-  const T = { Game: game, CONFIG: { MAX_LEVEL: 100 }, LegendZones: { get: () => zone, eliteOpen: () => true, chromaStage: () => 2 },
+  const T = { Game: game, CONFIG: { MAX_LEVEL: 100 }, LegendZones: { get: () => zone, state: () => 'done', eliteOpen: () => true, chromaStage: () => 2 },
     FriendLend: { hereLock: () => null, lock: m => m.lent.from === 'used' } };
   const context = { self: {}, T, raidZones: () => [zone] };
   vm.createContext(context);
@@ -53,6 +53,35 @@ test('凤王第六阶按当前游戏副本的地区加成、实际等阶与上�
   T.FriendLend.hereLock = () => '未通关';
   assert.equal(context.sweepBox({ target, offers }).friends.length, 0);
   assert.equal(context.sweepBox({ target: { ...target, foe: 249 }, offers }), null);
+});
+
+test('刷新按区域和实际对手配对，卡带独立，轮换形态不重复，缺少配队数据也能看到', () => {
+  const drives = [64901, 64902, 64903, 64904];
+  const zones = [...drives.map(id => ({ id, chromaOf: 649, state: 'done' })),
+    { id: 386, state: 'done', forms: [386, 38601, 38602, 38603] }, { id: 99000, state: 'open' }];
+  const mega = [71501, 73821, 73831].map(id => ({ id, mega: true, state: 'done' }));
+  const legend = { ZONES: zones, MEGA_ZONES: mega, state: z => z.state, eliteOpen: z => !z.chromaOf,
+    foe: z => z.id === 386 ? 38602 : z.id, eliteFoe: z => z.id === 386 ? 38603 : z.id,
+    chromaStage: (id, foe) => id === 99000 || (id === 386 && foe !== 38603) ? 0 : 2 };
+  const raid = { today: () => true, boss: () => 73821, nextStep: () => 6 };
+  const c = { self: {}, T: { Game: { S: { dex: { 386: {} } } }, LegendZones: legend, MegaRaid: raid }, raidZones: l => l.ZONES };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../sandbox/raidlab-engine.js'), 'utf8'), c);
+  const { catalog } = sweepHarness().PCG_LEGEND_SWEEP_API;
+  const descriptions = [...drives, ...zones[4].forms, ...mega.map(m => m.id)].map(foeId =>
+    ({ zoneId: zones[4].forms.includes(foeId) ? 386 : foeId, foeId, name: '#' + foeId }));
+  const list = catalog(c.catchableList(), descriptions);
+  assert.deepEqual(Array.from(list, z => z.foe), [...drives, 38603, 99000, 73821]);
+  assert.equal(list[4].name, '#38603');
+  assert.equal(list[5].unsupported, true);
+  assert.equal(list[6].megaZone, true);
+  raid.nextStep = () => 7;
+  assert.equal(c.catchableList().find(z => z.id === 73821).normal, true);
+  raid.nextStep = () => 3;
+  assert.ok(!catalog(c.catchableList(), descriptions).some(z => z.megaZone));
+  legend.chromaStage = () => 0;
+  zones[4].state = 'open';
+  assert.equal(c.catchableList().find(z => z.id === 386).normal, true);
 });
 
 function sweepHarness() {
@@ -73,6 +102,17 @@ function sweepHarness() {
   context.PCG_LEGEND_SWEEP_API.setSweepList([{ id: 386, foe: 38602, chroma: true }]);
   return context;
 }
+
+test('卡带遇到违反原生精英限制的推荐时不改队，扫荡保留每次跳过的原因', async () => {
+  const h = sweepHarness(), api = h.PCG_LEGEND_SWEEP_API;
+  h.box = () => ({ mons: [250, 643].map(id => ({ id, uid: String(id) })), legends: [250, 643], friends: [], bonus: {} });
+  h.PCG_WASM_ENGINE = { call: async () => ({ winRate: 1, team: [{ id: 250, boxIndex: 0 }, { id: 643, boxIndex: 1 }] }) };
+  api.setSweepList([64901, 64902].map(id => ({ id, foe: id, chroma: true })));
+  const r = await api.sweep(null, 75, 1000);
+  assert.equal(r.skipped, 2);
+  assert.match(r.skips[0], /64901.*精英战/);
+  assert.match(r.skips[1], /64902.*精英战/);
+});
 
 test('扫荡集成：旧勾选已过期或无法确认开放时跳过，不配队不进图', async () => {
   const h = sweepHarness();

@@ -82,6 +82,18 @@ test('无任务停在继续页时即使存档仍带捕获战也不自动离开�
   assert.equal(h.data[JOB], null); assert.equal(h.tasks.length, 0);
   assert.equal(h.stats().reloads, 0);
 });
+test('慢电脑扩展存储读取超时不能当成没有任务再刷新', async () => {
+  for (const missing of [CFG, JOB]) {
+    const h = harness({ title: false, noJob: false });
+    h.c.chrome.storage.local.get = key => key === missing ? new Promise(() => {}) : Promise.resolve({ [key]: h.data[key] });
+    const run = await h.runTick();
+    assert.equal(run.done, true);
+    assert.equal(h.stats().reloads, 0);
+    assert.equal(h.stats().clicks, 0);
+    assert.equal(h.data[JOB].phase, 'away');
+    assert.match(h.get('#error').textContent, /读取超时/);
+  }
+});
 test('并发tick在读取配置前即互斥，初次离开只刷新一次，保存raid自身id', async () => {
   const h = harness({ noJob: true, title: false, adv: { zone: { id: 999, chroma: 2 } } });
   h.c.PCG_OFFLINE_AUTO_V2_API.tick(); h.c.PCG_OFFLINE_AUTO_V2_API.tick();
@@ -100,7 +112,7 @@ test('任务存储写入失败不刷新、不点击继续，保持错误提示',
   h.c.chrome.storage.local.set = async () => { throw Error('存储写入失败'); };
   const r = await h.runTick(); assert.equal(r.done, true);
   assert.equal(h.stats().reloads, 0); assert.equal(h.stats().clicks, 0);
-  assert.match(h.get('#error').textContent, /保存未确认/);
+  assert.match(h.get('#error').textContent, /存储写入失败/);
 });
 
 test('失败标记只有明确重新启用才清除，清除后标题页仍不得再刷新', async () => {
@@ -135,7 +147,8 @@ test('每日团战残留已获胜zone不阻止重抽，关闭授权后倒计时�
   const h = harness({ stage: 2, adv: { zone: { id: 999, won: true } } });
   const r = await h.runTick();
   assert.equal(h.stats().clicks, 1); assert.equal(h.stats().reloads, 1);
-  assert.equal(h.data[JOB].phase, 'away'); assert.equal(h.data[JOB].id, 132);
+  assert.equal(h.data[JOB].phase, 'recheck'); assert.equal(h.data[JOB].id, 132);
+  assert.equal(h.stats().replacements, 0, '刷新无响应时保留任务等待核对');
   h.events.pagehide();
   const stopped = harness({ ms: 400000 });
   const pending = stopped.c.PCG_OFFLINE_AUTO_V2_API.tick();

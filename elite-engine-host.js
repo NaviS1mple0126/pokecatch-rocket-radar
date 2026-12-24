@@ -16,9 +16,17 @@
       module('elite-data.js'), module('elite-reach.js')
     ]);
     const raw = rawMod.default;
-    const reach = reachMod.default;
+    // 四种卡带从普通战直接进入异色捕获，用各自形态构造精英模板。
+    // 丢弃普通战倍率，让引擎按第六阶结算并限制传说队员。
+    const legends = reachMod.default.legend_fights.map(f => {
+      if (f.elite_template || !f.has_chroma || !f.battle?.enemies?.length) return f;
+      const { power, hp_power, ...battle } = f.battle;
+      const enemies = battle.enemies.map(enemy => ({ ...enemy, level: 100, rank: 1, elite: 1 }));
+      return { ...f, elite_template: { ...battle, enemies, level_cap: 100, elite: 1 } };
+    });
+    const reach = { ...reachMod.default, legend_fights: legends };
     const gameData = utils.indexGameData(raw);
-    const legendFights = (reach.legend_fights || []).filter(f => f.elite_template || (f.zone_id >= 64901 && f.zone_id <= 64904));
+    const legendFights = [...legends.filter(f => f.elite_template), ...reach.mega_zone_fights];
     const workerPool = new worker.EngineWorkerPool(1, { gameDataBytes: worker.buildSlimEngineDataBytes(raw) });
     return { modes, box, engine, gameData, legendFights, reach, workerPool };
   }
@@ -36,7 +44,7 @@
     if (op === 'list') {
       return legendFights.map(f => ({
         key: key(f), zoneId: f.zone_id, foeId: f.foe_id, name: f.desc, region: f.region,
-        isRoam: !!f.is_roam, hasChroma: !!f.has_chroma, when: f.when, moon: f.moon
+        isRoam: !!f.is_roam, hasChroma: modes.isLegendChromaCapable(gameData, f), megaZone: !!f.mega, when: f.when, moon: f.moon
       }));
     }
 
@@ -47,15 +55,18 @@
       const fight = legendFights.find(f => key(f) === options?.boss);
       if (!fight) throw Error('找不到目标传说首领数据');
       const bossKey = key(fight);
-      // 异色(传说精英)模式需要 elite_template；无模板的（如盖诺赛克特卡带）回退普通捕获
-      const ctxMode = mode === 'legend_elite' && !fight.elite_template ? 'legend_capture' : mode;
+      const ctxMode = fight.mega ? 'mega_raid' : mode;
+      const tier = mode === 'legend_elite' ? 6 : 1;
       const cfgSnapshot = {
         ...baseCfg,
         legendKey: bossKey,
         legendEliteKey: bossKey,
-        legendEliteTier: Number(options?.legendEliteTier) || 6
+        legendEliteTier: tier,
+        megaSubMode: 'mega_zone', megaZoneKey: bossKey, megaZoneTier: tier
       };
       const modeCtx = modes.resolveModeContext(ctxMode, cfgSnapshot, gameData, reach);
+      if (modeCtx.zoneId !== fight.zone_id || modeCtx.foeId !== fight.foe_id ||
+          ((fight.mega || mode === 'legend_elite') && modeCtx.eliteTier !== tier)) throw Error('配队目标或战斗阶段不匹配');
       const importedBox = (options?.mons || []).map((mon, index) => ({
         id: mon.id, uid: 'box-' + index, level: mon.level, rank: mon.rank, shiny: mon.shiny, taste: mon.taste
       }));

@@ -64,11 +64,11 @@
       if (f?.fallAt > 0 && f.n > 0 && s.wb.caught !== f.n) return { kind: 'world', id: 493, edition: f.n, fall: f.fallAt };
       return null;
     }
-    if (z && +z.chroma === 2 && !z.won) return { kind: 'zone', id: +z.id, chroma: true };
+    if (z && +z.chroma === 2 && !z.won) return { kind: 'zone', id: +z.id, foe: +(z.foe || z.id), chroma: true };
     if (z && (z.mcap || z.mega) && !z.won) return { kind: 'zone', id: +z.id, mega: true, foe: +(z.foe || z.id) };
     if (z && !z.elite && !z.chroma && !z.riddle && !z.mch && !z.mcap && !z.won && !z.mega) {
       const foe = +z.foe || +z.id, dex = s.dex || {};
-      if (!(dex[foe] || dex[String(foe)] || dex[+z.id] || dex[String(+z.id)])) return { kind: 'zone', id: +z.id, normal: true, foe: foe };
+      if (!dex[foe]) return { kind: 'zone', id: +z.id, normal: true, foe };
     }
     return null;
   }
@@ -82,6 +82,7 @@
     }
     const z = s.adv?.zone;
     if (!z || +z.id !== +j.id) return false;
+    if (t?.foe && +(z.foe || z.id) !== +t.foe) return false;
     if (t?.kind === 'world') {
       const f = s.wb?.fight;
       return !!(f && f.n === t.edition && f.fallAt === t.fall && s.wb.caught !== t.edition);
@@ -170,25 +171,25 @@
   }
 
   const storageGet = key => {
-    if (!storage?.get) return Promise.resolve(null);
-    return Promise.race([storage.get(key).catch(() => null), sleep(2500).then(() => null)]);
+    if (!storage?.get) return Promise.reject(Error('扩展任务存储不可用'));
+    return Promise.race([storage.get(key), sleep(8000).then(() => { throw Error('扩展任务读取超时'); })]);
   };
   const storageSet = obj => {
-    if (!storage?.set) return Promise.resolve();
-    return Promise.race([storage.set(obj).catch(() => {}), sleep(2500).then(() => {})]);
+    if (!storage?.set) return Promise.reject(Error('扩展任务存储不可用'));
+    return Promise.race([storage.set(obj), sleep(8000).then(() => { throw Error('扩展任务保存超时'); })]);
   };
   async function loadCfg() {
     try {
       const v = (await storageGet(CFG_KEY))[CFG_KEY];
       cfg = v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULTS, ...v } : { ...DEFAULTS };
-    } catch { cfg = { ...DEFAULTS }; }
+    } catch (error) { throw Error('自动抓取配置读取失败：' + error.message); }
   }
   async function loadJob() {
     try {
       job = (await storageGet(JOB_KEY))[JOB_KEY] || null;
       // 兼容旧每日团战任务曾误从残留zone取id，真实身份以原raid目标为准。
       if (job?.target?.kind === 'raid') job.id = +job.target.id;
-    } catch { job = null; }
+    } catch (error) { throw Error('自动抓取任务读取失败：' + error.message); }
   }
   async function saveJob() { await storageSet({ [JOB_KEY]: job || null }); }
   // 扩展存储不保证对象键序，递归归一化后核对全部JSON字段和值。
@@ -243,13 +244,12 @@
   }
 
   function reloadPage() {
-    const href = root.location.href;
     try { root.location.reload(); } catch {}
-    // iOS Safari 兜底：reload 不生效时强制重新导航
+    // 页面迟迟未离开时保留任务等待人工核对，避免再次导航形成刷新循环。
     reloadTimer = root.setTimeout(() => {
       reloadTimer = null;
-      try { if (!pageLeaving && root.location.href === href && !button()) root.location.replace(href); } catch {}
-    }, 1500);
+      if (!pageLeaving && job?.phase === 'away') pauseJob(job, '离开游戏后页面未完成刷新，请手动核对').catch(() => {});
+    }, 8000);
   }
   async function leave(j) {
     if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
@@ -488,7 +488,12 @@
     tick: async () => {
       if (ticking || pageLeaving) return;
       ticking = true;
-      try { await tick(); } finally { ticking = false; }
+      try { await tick(); }
+      catch (error) {
+        const panel = ensureView();
+        panel.setStatus('自动抓取已暂停，请核对扩展存储后刷新页面');
+        panel.setError(error.message || String(error));
+      } finally { ticking = false; }
     },
     get busy() { return busy; },
     get cfg() { return cfg; },

@@ -35,7 +35,6 @@
       await sleep(40);
     }
     await sleep(opts.slow ? 140 : 70);
-    if (opts.valid && (!opts.valid() || !visible(el) || el.disabled)) return false;
     pointer(el, 'pointerdown', x, y);
     mouse(el, 'mousedown', x, y, 1);
     await sleep(60);
@@ -116,6 +115,20 @@
   }
 
   async function openEditor(zoneId, opts) {
+    if (opts?.megaZone) {
+      if (!await navTo('raid')) return false;
+      const selector = '[data-mr-team="' + zoneId + '"][data-mr-tier="' + (opts.chroma ? 6 : 7) + '"]';
+      const opener = () => [...root.document.querySelectorAll(selector)].find(visible);
+      if (!opener()) {
+        const drawer = [...root.document.querySelectorAll('[data-raid-drawer="mega"]')].find(visible);
+        if (drawer) await click(drawer);
+        const raid = await waitFor(() => root.document.querySelector('[data-mr-view="raid"]'), 1200);
+        if (visible(raid) && !raid.classList.contains('on')) await click(raid);
+      }
+      const button = await waitFor(opener, 2500);
+      if (!button || !await click(button)) return false;
+      return !!(await waitFor(() => root.document.querySelector('#evt-pick.open'), 3000));
+    }
     const row = await ensureZoneRow(zoneId);
     if (!row) return false;
     const view = root.document.querySelector('#map-root [data-lz-view="zone"]');
@@ -274,17 +287,17 @@
     if (!placed.ok) return placed;
     await sleep(300);
     // 点出发按钮
-    const go = await waitFor(() => {
-      const tier = opts?.chroma ? '[data-tier="6"]' : ':not([data-tier])';
-      const b = root.document.querySelector('#map-root .mp-go[data-zone="' + zoneId + '"]' + tier + ':not([disabled])');
-      return visible(b) ? b : null;
-    }, 2500);
-    if (!go) return { ok: false, reason: '找不到出发按钮' };
-    const saved = root.PCG_SAVE.read(true);
-    const team = saved?.eventTeams?.['zone:' + zoneId];
+    const selector = opts?.megaZone
+      ? '.mp-go[data-mr-go="' + zoneId + '"][data-mr-tier="' + (opts.chroma ? 6 : 7) + '"]'
+      : '#map-root .mp-go[data-zone="' + zoneId + '"]' + (opts?.chroma ? '[data-tier="6"]' : ':not([data-tier])');
+    const ready = () => {
+      const snapshot = root.PCG_SAVE.read(true);
+      const team = snapshot?.eventTeams?.['zone:' + zoneId];
+      return Array.isArray(team) && team.length === wantUids.length && team.every((uid, i) => uid === wantUids[i]) && snapshot;
+    };
+    const saved = await waitFor(ready, 2200);
     const loan = teamNames.find(m => m.borrowed);
-    if (!valid() || !Array.isArray(team) || team.length !== wantUids.length ||
-        team.some((uid, i) => uid !== wantUids[i])) return { ok: false, reason: '编队尚未保存或已变化' };
+    if (!valid() || !saved) return { ok: false, reason: '编队尚未保存或已变化' };
     if (loan && saved.fl?.copies?.[loan.uid]?.id !== loan.id) return { ok: false, reason: '助战尚未保存，无法离线使用' };
     for (const member of teamNames) {
       const mon = member.borrowed ? saved.fl.copies[member.uid] : saved.mons.find(m => m.uid === member.uid);
@@ -294,11 +307,19 @@
         return { ok: false, reason: '出发前队员或招式已变化' };
       }
     }
-    if (!await click(go, { slow: true, valid })) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
-    await sleep(600);
-    const s = root.PCG_SAVE.read(true);
-    const inZone = s && s.adv && s.adv.zone && Number(s.adv.zone.id) === Number(zoneId);
-    return { ok: inZone, reason: inZone ? '' : '未确认进入捕获战' };
+    // 关窗后游戏会重绘按钮；只在尚未点击时重新定位，出发后只观察落盘。
+    const go = await waitFor(() => [...root.document.querySelectorAll(selector + ':not([disabled])')].find(visible), 2500);
+    if (!go) return { ok: false, reason: '找不到对应捕获阶段的出发按钮' };
+    if (!valid() || !ready() || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
+    go.click();
+    const zone = await waitFor(() => {
+      const z = root.PCG_SAVE.read(true)?.adv?.zone;
+      if (+z?.id !== +zoneId || +(z.foe || z.id) !== +(opts?.foe || zoneId)) return null;
+      const capture = opts?.chroma ? +z.chroma === 2 : opts?.megaZone ? z.mcap : !z.elite && !z.chroma && !z.riddle;
+      return capture && z;
+    }, 3500);
+    if (!zone) throw Error('已点击出发，未确认对应形态和捕获阶段，暂停扫荡以免重复进图');
+    return { ok: true };
   }
 
   root.PCG_LEGEND_TEAM_API = { applyAndEnter, placeTeam, syncMoves, openEditor, closePicker, get teamState() { return teamState(); } };

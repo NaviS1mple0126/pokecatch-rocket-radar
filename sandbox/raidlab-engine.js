@@ -81,7 +81,7 @@ async function dispatch({name,args,source,save,dayfile}){
     /* v4.5.3：普通神兽捕获战 → 3=已捕获（图鉴已有 / 区域已完成），2=尚未捕获 */
     if(args&&args.mega)return captured({kind:'zone',id:Number(args.id),mega:true,foe:Number(args.foe)||Number(args.id)})?3:2
     if(args&&args.normal)return captured({kind:'zone',id:Number(args.id),normal:true,foe:Number(args.foe)||Number(args.id)})?3:2
-    return T.LegendZones.chromaStage(Number(args.id))
+    return T.LegendZones.chromaStage(Number(args.id),args.target?.foe||args.foe||undefined)
   }
   if(args?.mega&&!args.preflight){
     const key=Number(args.zone??args.id)
@@ -158,26 +158,29 @@ function catchableList(){
   // 列出当前账号可抓的普通神兽 + 可抓异色的神兽区域
   const G=T.Game,S=G.S,LZ=T.LegendZones
   if(!LZ)return []
-  const dex=S.dex||{},list=[]
-  for(const z of [...(typeof raidZones==='function'?raidZones(LZ):[]),...(LZ.MEGA_ZONES||[])]){
-    const id=+(z&&z.id);if(!id)continue
-    let foe=+(z.foe||id)
-    try{foe=+(LZ.foe?.(z)||foe)}catch(e){}
-    let state=null;try{state=LZ.state?LZ.state(z):null}catch(e){}
-    const haveNormal=!!(dex[foe]||dex[String(foe)]||dex[id]||dex[String(id)])
-    const normal=!haveNormal&&state==='open'
-    let chromaStage=0;try{chromaStage=LZ.chromaStage?LZ.chromaStage(id):0}catch(e){}
-    // 异色可抓：推进到异色捕获阶段（chromaStage===2），1 是闪光挑战前置、3 是已捕获
-    let chroma=false
-    try{chroma=chromaStage===2&&(z.chromaOf?state==='done':LZ.eliteOpen?.(z)===true)}catch(e){}
-    list.push({id,foe,normal:!!normal,chroma:!!chroma,state,chromaStage})
+  const dex=S.dex||{},list=[],mega=T.MegaRaid
+  for(const z of [...raidZones(LZ),...(LZ.MEGA_ZONES||[])]){
+    const id=+z?.id
+    if(!id||z.wb||z.mch)continue
+    const state=LZ.state(z)
+    const megaZone=!!z.mega
+    // 普通形态轮换与异色对手可能不同，先按实际对手核对阶段。
+    const ordinary=+(LZ.foe?.(z)||z.foe||id)
+    const elite=+(LZ.eliteFoe?.(z)||ordinary)
+    const chromaStage=LZ.chromaStage?.(id,elite)||0
+    const open=megaZone&&mega?.today?.()&&mega.boss?.()===id&&LZ.eliteOpen?.(z)===true
+    const step=open?mega.nextStep(id):0
+    const chroma=chromaStage===2&&(megaZone?step===6:z.chromaOf?state==='done':LZ.eliteOpen?.(z)===true)
+    const normal=!chroma&&(megaZone?step===7:state==='open'&&!dex[ordinary])
+    const foe=chroma||megaZone?elite:ordinary
+    list.push({id,foe,normal,chroma,megaZone,state,chromaStage,region:z.region})
   }
   return list
 }
 // 以同一份游戏副本核对开放阶段、上阵限制和属性加成，不在真实账号上调用游戏方法。
 function sweepBox({target,offers}){
   const row=catchableList().find(z=>z.id===target.id&&z.foe===target.foe)
-  if(!row||!(target.chroma?row.chroma:row.normal))return null
+  if(!row||!!row.megaZone!==!!target.megaZone||!(target.chroma?row.chroma:row.normal))return null
   const g=T.Game,s=g.S,zone=T.LegendZones.get(row.id)
   const bonus=Object.fromEntries(['kanto','johto','hoenn','sinnoh','unova','kalos'].map(key=>{
     const value=g.shinyDex(key)?.bonus
@@ -205,7 +208,8 @@ function sweepBox({target,offers}){
       if(!lend.lock(m))add(m,friends)
     }
   }
-  return {mons,bonus,friends}
+  const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
+  return {mons,bonus,friends,legends}
 }
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
@@ -215,11 +219,11 @@ function captured(t){
   * 异色捕获阶段仍看 chromaStage===3。 */
  if(t.normal||(!t.chroma&&!t.elite)){
    const S=T.Game.S||{},dex=S.dex||{},foe=+(t.foe||t.id),id=+t.id
-   if(dex[foe]||dex[String(foe)]||dex[id]||dex[String(id)])return true
+   if(dex[foe])return true
    try{const LZ=T.LegendZones;if(LZ&&LZ.get&&LZ.state&&LZ.state(LZ.get(id))==='done')return true}catch(e){}
    return false
  }
- return T.LegendZones.chromaStage(t.id)===3
+ return T.LegendZones.chromaStage(t.id,t.foe||undefined)===3
 }
 function windowOf(t,s){
  const tick=s.lastTick,z=s.adv?.zone,r=s.adv?.event
@@ -228,6 +232,7 @@ function windowOf(t,s){
    return {end:T.Raids.nextDay(tick),label:'每日异色团体战 · '+t.reg}
  }
  if(+z?.id!==t.id)throw Error('关卡已变化')
+ if(t.foe&&+(z.foe||z.id)!==+t.foe)throw Error('神兽形态已变化')
  if(t.kind==='world'){
    const f=s.wb?.fight,w=T.WorldBoss.state(tick)
    if(t.id!==493||f?.n!==t.edition||f.fallAt!==t.fall||w.phase!=='capture'||w.n!==t.edition||!w.captureEnd)throw Error('未确认阿尔宙斯捕获窗口')

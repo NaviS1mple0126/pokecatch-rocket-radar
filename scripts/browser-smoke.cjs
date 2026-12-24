@@ -204,7 +204,15 @@ async function main() {
         const without = await hooh(409, 0, false), withBonus = await hooh(409, 0.2, true);
         const original = await hooh(131, 0.2, false), improved = await hooh(131, 0.2, true);
         const friend = await hooh(131, 0.2, true, 0.1);
-        return { count: fights.length, results, without, withBonus, original, improved, friend };
+        const forms = [];
+        const roster = [6, 38, 59, 78, 126, 157, 257, 392, 467, 609, 146, 244, 250, 383, 485, 494, 643, 721, 493, 150];
+        for (const id of [64901, 64902, 64903, 64904, 73821]) {
+          const selected = await run('run', { mode: 'legend_elite', boss: id + ':' + id, runs: 300,
+            mons: roster.map(id => ({ id, level: 100, rank: 5, shiny: true })) });
+          forms.push({ id, title: selected.title, legends: selected.team.filter(m => roster.indexOf(m.id) >= 10).length });
+        }
+        return { count: fights.length, zones: new Set(fights.map(f => f.zoneId)).size, forms, results,
+          without, withBonus, original, improved, friend };
       };
       const result = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
         expression: '(' + simulate + ')()' }, sourceSession);
@@ -217,20 +225,26 @@ async function main() {
       assert.equal(friend.team.find(m => m.id === 131).extraBan.length, 0);
       assert.notEqual(friend.baseRate, original.winRate);
       console.log('凤王第六阶 300 场', [without.winRate, withBonus.winRate, original.winRate, improved.winRate, friend.baseRate]);
-      assert.equal(count, 67);
+      assert.equal(count, 75);
+      assert.equal(result.result.value.zones, 72);
+      for (const form of result.result.value.forms) {
+        assert.ok(form.legends <= 1, '异色阵容超出传说上限 ' + form.id);
+        assert.match(form.title, /精英 ✦/);
+      }
       // 在隔离页模拟原生编队与招式按钮，不访问玩家账号。
       const teamFlow = async () => {
         const api = window.PCG_LEGEND_TEAM_API;
-        const save = { mons: [{ uid: 'a', id: 131, ban: ['existing'] }], eventTeams: { 'zone:250': [] },
+        const save = { mons: [{ uid: 'a', id: 131, ban: ['existing'] }], eventTeams: { 'zone:64901': [] },
           fl: { copies: { 'f:x:b': { id: 409 } } }, adv: {} };
         const read = PCG_SAVE.read;
         PCG_SAVE.read = () => save;
         const el = document.createElement('div');
         document.body.prepend(el);
         el.innerHTML = '<div id="screen-team" class="active"></div><div id="pc-grid"><button class="pc-cell" data-uid="a">队员</button></div>' +
-          '<div id="modal-root"></div><div id="map-root"><button class="sel" data-ch="Z250">凤王</button>' +
-          '<button class="lz-mons" data-lz-team="250" data-lz-chroma="1">配置</button>' +
-          '<button class="mp-go" data-zone="250">普通</button><button class="mp-go" data-zone="250" data-tier="6">异色</button></div>' +
+          '<div id="modal-root"></div><div id="map-root"><button class="sel" data-ch="Z64901">水流卡带</button>' +
+          '<button class="lz-mons" data-lz-team="64901" data-lz-tier="5" data-lz-chroma="1">配置</button>' +
+          '<button class="mp-go" data-zone="64901">普通</button><button class="mp-go" data-zone="64901" data-tier="6">异色</button></div>' +
+          '<div id="screen-raid" class="active"><button data-raid-drawer="mega">超级团战</button></div>' +
           '<div id="evt-pick"><button data-evt-close>关闭</button><div id="evt-team"></div><input id="evt-search">' +
           '<div id="evt-seg"><button data-tab="pc" class="on">PC</button><button data-tab="lend">助战</button></div>' +
           '<div id="evt-pc"><button class="pc-cell" data-uid="other">同名</button><button class="pc-cell" data-uid="a">队员</button></div>' +
@@ -260,27 +274,40 @@ async function main() {
           }
         };
         for (const tile of el.querySelectorAll('#evt-pick .pc-cell')) tile.onclick = () => {
-          save.eventTeams['zone:250'].push(tile.dataset.uid);
+          save.eventTeams['zone:64901'].push(tile.dataset.uid);
           const slot = tile.cloneNode(true);
           slot.className = 'slot filled';
           get('#evt-team').appendChild(slot);
         };
-        get('[data-tier]').onclick = () => { save.adv.zone = { id: 250, chroma: 2 }; };
+        const sent = [];
+        get('[data-tier]').onclick = () => {
+          sent.push(64901);
+          setTimeout(() => { save.adv.zone = { id: 64901, foe: 64901, elite: 5, chroma: 2 }; }, 900);
+        };
+        get('[data-raid-drawer]').onclick = () => {
+          get('#screen-raid').innerHTML = '<button data-mr-team="73821" data-mr-tier="6">配置</button>' +
+            '<button class="mp-go" data-mr-go="73821" data-mr-tier="6">出发</button>';
+          get('[data-mr-team]').onclick = get('.lz-mons').onclick;
+          get('[data-mr-go]').onclick = () => { sent.push(73821); save.adv.zone = { id: 73821, foe: 73821, chroma: 2 }; };
+        };
         const changes = [{ uid: 'a', id: 131, keys: ['confuse-ray'] }];
         try {
           await api.syncMoves(changes, false, () => true);
           const applied = save.mons[0].ban.slice();
-          const enter = await api.applyAndEnter(250, [{ uid: 'a', id: 131 }, { uid: 'f:x:b', id: 409, borrowed: true }],
-            ['a', 'f:x:b'], { chroma: true });
-          if (!enter.ok) throw Error(enter.reason);
+          const team = [{ uid: 'a', id: 131 }, { uid: 'f:x:b', id: 409, borrowed: true }];
+          for (const id of [64901, 73821]) {
+            if (id === 73821) save.eventTeams['zone:73821'] = ['a', 'f:x:b'];
+            const enter = await api.applyAndEnter(id, team, ['a', 'f:x:b'], { chroma: true, megaZone: id === 73821, foe: id });
+            if (!enter.ok) throw Error(enter.reason);
+          }
           await api.syncMoves(changes, true, () => true);
-          return { applied, enter: enter.ok, team: save.eventTeams['zone:250'], restored: save.mons[0].ban };
+          return { applied, sent, team: save.eventTeams['zone:64901'], restored: save.mons[0].ban };
         } finally { PCG_SAVE.read = read; el.remove(); }
       };
       const flow = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
         expression: '(' + teamFlow + ')()' }, sourceSession);
       if (flow.exceptionDetails) throw Error(flow.exceptionDetails.exception?.description || flow.exceptionDetails.text);
-      assert.deepEqual(flow.result.value, { applied: ['existing', 'confuse-ray'], enter: true, team: ['a', 'f:x:b'], restored: ['existing'] });
+      assert.deepEqual(flow.result.value, { applied: ['existing', 'confuse-ray'], sent: [64901, 73821], team: ['a', 'f:x:b'], restored: ['existing'] });
       assert.deepEqual(results.map(r => r.mode), ['legend_capture', 'legend_elite']);
       for (const r of results) {
         assert.ok(r.team.length > 0 && r.team.every(id => [6, 9, 25, 65, 94, 149].includes(id)));
@@ -849,22 +876,22 @@ async function main() {
     console.log('ERRORS', errors.slice(0, 8)); console.log('REQUESTS', requests.filter(r => r !== '/favicon.ico'));
     assert.match(status, /估算完成/);
     if (!process.argv.includes('--allow-sequential')) assert.equal(parallel, true, '两份离线样本应同时运行');
-    assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), targetScenario === 'capture'
-      ? /· \d+～\d+ 场胜利/ : targetScenario ? /· [1-9]\d*～[1-9]\d* 场胜利/ : /· [1-9]\d*～[1-9]\d* 场战斗/);
+    assert.match(await evaluate(ui, 'document.getElementById("meta").textContent'), targetScenario
+      ? /· \d+～\d+ 场胜利/ : /· [1-9]\d*～[1-9]\d* 场战斗/);
     const first = await evaluate(ui, '__probe.findLast(p=>p.type==="pcg-sim-result")?.result');
-    assert.ok(first.steps > 0 && (first.battles > 0 || targetScenario === 'capture'));
+    assert.ok(first.steps > 0 && (first.battles > 0 || first.defeats > 0 || targetScenario === 'capture'));
     if (targetScenario) {
       const samples = await evaluate(ui, '__probe.filter(p=>p.type==="pcg-sim-result").map(p=>p.result)');
       assert.equal(samples.length, 2);
       for (const sample of samples) {
         assert.equal(sample.target.target.id, 64602);
         assert.equal(sample.target.matches, true);
-        assert.ok(targetScenario === 'challenge' ? sample.target.status === 'left'
+        assert.ok(targetScenario === 'challenge' ? ['left', 'stageChanged'].includes(sample.target.status)
           : ['active', 'captured'].includes(sample.target.status), JSON.stringify(sample.target));
       }
       assert.equal(await evaluate(ui, 'document.querySelectorAll("#target li").length'), 2);
       const targetText = await evaluate(ui, 'document.getElementById("target").textContent');
-      assert.match(targetText, targetScenario === 'challenge' ? /退出挑战区域/ : /仍在目标区域|目标捕获成功/);
+      assert.match(targetText, targetScenario === 'challenge' ? /退出挑战区域|目标阶段已变化/ : /仍在目标区域|目标捕获成功/);
       if (targetScenario === 'challenge') assert.equal(await evaluate(ui,
         'document.getElementById("results").textContent.includes("之后手动重进")'), false);
       await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: false }, observed);
