@@ -1,6 +1,23 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
+
+test('路闪偏好刷新恢复，账号隔离且迟到读取不覆盖新操作', async () => {
+  const h = load(), data = {}, pending = [];
+  let state = { mode: 'off' };
+  const storage = { get: key => new Promise(resolve => pending.push(() => resolve({ [key]: data[key] }))),
+    set: async row => Object.assign(data, row) };
+  const make = () => h.PCG_ROAD_PREFERENCES.create({ read: () => ({ ...state }), apply: value => { state = value; },
+    storage, changed() {} });
+  const save = { trainer: { id: 42, since: 17 } }, prefs = make();
+  const reading = prefs.sync(save); state.mode = 'auto'; await prefs.remember(); pending.shift()(); await reading;
+  assert.equal(state.mode, 'auto');
+  state = { mode: 'off' };
+  const next = make(), restored = next.sync(save); pending.shift()(); await restored;
+  assert.equal(state.mode, 'auto');
+  const other = next.sync({ trainer: { id: 43, since: 17 } }); pending.shift()(); await other;
+  assert.equal(state.mode, 'off');
+});
 const ui = load().PCG_HUD_UI;
 
 test('离线全自动开关使用有效 HTML 属性，默认关闭并复用面板开关样式', () => {

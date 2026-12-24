@@ -57,7 +57,8 @@
         mapKey = null; changed(enabled);
       };
     }
-    return { render, settings: () => ({ ...config }) };
+    return { render, settings: () => ({ ...config, enabled }),
+      restore(value) { config = root.PCG_PADDING_STRATEGY.normalize(value); enabled = value?.enabled === true; mapKey = null; } };
   }
   root.PCG_PADDING_UI = { bind };
 })(typeof window !== 'undefined' ? window : globalThis);

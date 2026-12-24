@@ -345,4 +345,24 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
   console.log('树果预演独立授权、展开保留、窄屏及库存不变通过。');
   await require('./offline-auto-raid-smoke.cjs')(controls);
+  await game(`(() => {
+    const mode=document.getElementById('pc-padding-mode');mode.value='giant';mode.dispatchEvent(new Event('change'));
+    document.getElementById('pc-track-berry').click();
+    for(const id of ['pc-target-shiny','pc-target-capture','pc-show-all','pc-show-details']){
+      const box=document.getElementById(id);if(!box.checked)box.click();
+    }
+  })();true`);
+  await delay(400);
+  await call('Page.reload', {}, session);
+  await delay(2200);
+  assert.deepEqual(await game(`({
+    mode:document.getElementById('pc-padding-mode').value,
+    berry:document.getElementById('pc-track-berry').getAttribute('aria-pressed'),
+    capture:document.getElementById('pc-target-capture').checked,
+    shiny:document.getElementById('pc-target-shiny').checked,
+    all:document.getElementById('pc-show-all').checked,
+    details:document.getElementById('pc-show-details').checked
+  })`),{mode:'giant',berry:'true',capture:true,shiny:true,all:true,details:true});
+  console.log('Chrome刷新后垫步、智能树果、额外授权和候选设置恢复通过。');
+  await game('document.getElementById("pc-launcher").click();true');
 };
