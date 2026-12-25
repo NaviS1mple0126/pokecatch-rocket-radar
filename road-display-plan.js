@@ -3,15 +3,15 @@
   'use strict';
   function create() {
     let basis = null, independent = false;
-    function choose(save, base, odds, track, planned, replan) {
+    function choose(save, base, odds, track, planned, replan, browsing) {
       const scope = root.PCG_BERRIES.scope(save), mult = odds.at(save.adv?.chapter ?? 0).shinyMult;
       if (basis?.scope !== scope) independent = false;
       else if (basis.mult !== mult) independent = !!track;
       basis = { scope, mult };
       // 多次定时刷新及 K 推进继续重算展示；选择新目标时才恢复跟随。
       // 同类果续吃仅延长生效时间，不因期限本身变更再切换展示。
-      const plan = independent || (track && track.scope !== scope) ? replan() : planned;
-      const next = plan.next, gap = next?.gap ?? 0, K = base + gap;
+      const plan = browsing || (independent || (track && track.scope !== scope) ? replan() : planned);
+      const next = plan.next, gap = next?.gap ?? 0, K = next ? base + gap : plan.K ?? base;
       function rows(legacyRows, enrich, sort) {
         if (plan === planned || (next && planned.next && next.gap === planned.next.gap && next.tier === planned.next.tier)) return legacyRows;
         if (!next) return [];
@@ -26,5 +26,132 @@
     }
     return { choose, reset() { independent = false; } };
   }
-  root.PCG_ROAD_DISPLAY_PLAN = { create };
+  function browser({ get, changed, remember, visible }) {
+    const UI = root.PCG_HUD_UI;
+    let browse = null, lastBrowse = null, browseRequest = '', browseMessage = '', suppressedK = null, previousDisplayK = null;
+    function rememberBrowse(k, base, id = null) {
+      lastBrowse = { k, base, id, source: 'explicit' };
+      browse = id === null ? lastBrowse : null;
+      browseMessage = '';
+      remember();
+    }
+    function restore(v) {
+      browse = lastBrowse = v && Number.isSafeInteger(v.k) && Number.isSafeInteger(v.base) && v.k >= v.base ? v : null;
+      browseRequest = ''; browseMessage = ''; suppressedK = previousDisplayK = null;
+    }
+    function pause(reason = '') {
+      browseRequest = '';
+      if (reason) get('pc-road-browse-status').textContent = reason;
+    }
+    for (const [id, command] of [['pc-road-prev','prev'], ['pc-road-next','next'], ['pc-road-find','find'], ['pc-road-default','default']]) {
+      get(id).onclick = () => { browseRequest = command; changed(); };
+    }
+    function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose }) {
+      const eligibleHits = (scan.merged || []).filter(hit => odds.next({ ...scan, merged: [hit] }));
+      const keyOf = hit => base + hit.gap;
+      const rowsAt = hit => routeFor(hit).species.filter(row => row.j <= hit.gap && odds.eligible(row.chId, hit.tier))
+        .map(row => enrich({ ...row, K: keyOf(hit) }));
+      const visibleAt = hit => UI.filterCandidates(UI.displayDexCandidates(rowsAt(hit), includeNonBonusForms),
+        { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
+      const request = browseRequest; browseRequest = '';
+      if (request === 'default') { browse = lastBrowse = null; browseMessage = ''; remember(); }
+      else if (request === 'next' || request === 'prev') {
+        const at = browse?.k ?? previousDisplayK ?? K;
+        const hit = request === 'next' ? eligibleHits.find(hit => keyOf(hit) > at) :
+          [...eligibleHits].reverse().find(hit => keyOf(hit) < at);
+        if (hit) { rememberBrowse(keyOf(hit), base); browseMessage = ''; }
+        else browseMessage = '已到本次扫描边界';
+      } else if (request === 'find') {
+        if (!candidateName.trim()) browseMessage = '请输入精灵名再跨点搜索';
+        else {
+          // 用户按需每次最多计算四个 K；下一次从当前检查点继续。
+          const hits = eligibleHits.filter(hit => keyOf(hit) > (browse?.k ?? previousDisplayK ?? K)).slice(0, 4);
+          let found = null, last = null, failed = null;
+          for (const hit of hits) {
+            try {
+              const match = visibleAt(hit).some(row => root.PCG_ROUTING.selectRoute(row, base, true));
+              last = hit;
+              if (match) { found = hit; break; }
+            } catch { failed = hit; break; }
+          }
+          if (last) rememberBrowse(keyOf(last), base);
+          browseMessage = failed ? 'K ' + keyOf(failed) + ' 计算失败，下次搜索将重试' : found ? '已找到符合当前筛选的精灵' :
+            hits.length ? '本批未找到；再次搜索继续' : '当前扫描范围内无更多闪点';
+        }
+      }
+      let browsing = null, invalidBrowse = '';
+      if (browse) {
+        const hit = eligibleHits.find(hit => keyOf(hit) === browse.k);
+        const raw = (scan.merged || []).find(hit => keyOf(hit) === browse.k);
+        if (base < browse.base) invalidBrowse = '进度回退，无法确认旧闪点';
+        else if (base > browse.k) invalidBrowse = '旧闪点已过期';
+        else if (!hit) invalidBrowse = raw ? '当前实际异色加成不足' : '旧闪点不在当前扫描范围内，无法验证';
+        if (!invalidBrowse) {
+          try { browsing = { next: hit, routing: routeFor(hit) }; }
+          catch { invalidBrowse = '当前路线预测未就绪，无法验证旧闪点'; }
+        }
+        if (invalidBrowse) browsing = { next: null, K: browse.k, routing: { species: [] } };
+      }
+      let priorSpeciesReason = '';
+      if (!invalidBrowse && browse?.id != null && browsing?.next) {
+        const row = browsing.routing.species.find(row => row.id === browse.id && row.j <= browsing.next.gap && odds.eligible(row.chId, browsing.next.tier));
+        if (!row) priorSpeciesReason = '原精灵在当前遭遇条件下无候选路线';
+        else {
+          const fresh = enrich({ ...row, K: browse.k });
+          if (!UI.displayDexPass(fresh, includeNonBonusForms)) priorSpeciesReason = '原精灵当前不符合图鉴筛选';
+          else if (!root.PCG_ROUTING.selectRoute(fresh, base, true)) priorSpeciesReason = '原精灵已无安全入图路线';
+          else if (fresh.captureOutcome.state !== 'catch') priorSpeciesReason = '原精灵当前投球结果：' + (fresh.captureOutcome.label || '未知');
+          else if (!UI.filterCandidates([fresh], { name: candidateName, tier: candidateTier }).length) priorSpeciesReason = '原精灵被名称或稀有度筛选隐藏';
+        }
+      }
+      const display = choose(browsing);
+      previousDisplayK = display.next ? display.K : null;
+      if (request === 'default') suppressedK = display.K;
+      // 未手选的真实可见默认列表仅在绝对K改变时写一次。明确保存或返回推荐优先。
+      if (!browse && visible() && display.next && display.K !== suppressedK &&
+        (!lastBrowse || (lastBrowse.source === 'auto' && lastBrowse.k !== display.K))) {
+        lastBrowse = { k: display.K, base, id: null, source: 'auto' };
+        remember();
+      }
+      const status = [
+        browse ? '查看 K ' + browse.k + ' · 剩余 ' + Math.max(0, browse.k - base) + ' 场（仅查看，不切换追踪）' : '推荐 K ' + display.K,
+        invalidBrowse || priorSpeciesReason,
+        browseMessage, '当前加成可用 ' + eligibleHits.length + ' 个闪点（扫描至 K ' + (scan.merged?.length ? keyOf(scan.merged[scan.merged.length - 1]) : base) + '）'
+      ].filter(Boolean).join(' · ');
+
+      return { view: display, invalidBrowse, status };
+    }
+    return { update, restore, pause, selected: rememberBrowse, get active() { return !!browse; }, get snapshot() { return lastBrowse; } };
+  }
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, filterDex, routingFor }) {
+    const first = odds.next(scan);
+    if (!first) return { next: null, routing: { species: [] } };
+    const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
+      root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state !== 'flee');
+    const preferred = keepCurrent && base <= track.K && scan.merged.find(hit => base + hit.gap === track.K &&
+      odds.next({ ...scan, merged: [hit] }));
+    if (preferred) return { next: preferred, routing: routingFor(preferred) };
+    // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
+    for (const hit of (scan.merged || []).slice(0, 12)) {
+      if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
+        { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
+      const routing = routingFor(hit);
+      if (routing.species.some(row => root.PCG_ROUTING.selectRoute(row, base, true) &&
+        (!filterDex || root.PCG_SHINY_INVENTORY.create(save).gain(row.id) > 0) &&
+        root.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
+        return { next: hit, routing };
+      }
+    }
+    return { next: first, routing: routingFor(first) };
+  }
+  function buildRouting(cache, save, base, K, engine, odds, tier) {
+    const eligibility = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
+    const key = engine.cacheKey() + '|' + K + '|' + base + '|' + tier + '|' + eligibility;
+    if (cache.has(key)) return cache.get(key);
+    const result = { cacheKey: key, K, species: root.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
+    cache.set(key, result);
+    if (cache.size > 16) cache.delete(cache.keys().next().value);
+    return result;
+  }
+  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, planNext, buildRouting };
 })(typeof window !== 'undefined' ? window : globalThis);

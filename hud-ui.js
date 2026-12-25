@@ -307,7 +307,14 @@
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
             </div>
           </div>
-          <section class="pc-candidates" aria-label="下次闪光候选">
+          <section class="pc-candidates" aria-label="闪光候选">
+            <div class="pc-candidate-filters" aria-label="未来闪点浏览">
+              <button type="button" id="pc-road-prev">‹ 上个</button>
+              <button type="button" id="pc-road-next">下个 ›</button>
+              <button type="button" id="pc-road-find">跨点搜索</button>
+              <button type="button" id="pc-road-default">推荐点</button>
+            </div>
+            <p id="pc-road-browse-status" class="pc-capture-last" role="status"></p>
             <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
             <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
             <div class="pc-preview" id="pc-preview"></div>

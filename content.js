@@ -34,6 +34,7 @@
   let hasChosenTarget = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
   const displayPlan = window.PCG_ROAD_DISPLAY_PLAN.create();
+  const roadBrowser = window.PCG_ROAD_DISPLAY_PLAN.browser({ get: $, changed: updateUI, remember: () => roadPrefs.remember(), visible: () => activeTab === 'road' && !$('pc-panel').hidden && !document.hidden });
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
   let trackBerry = false, trackBerryLastAt = {};
   const pace = window.PCG_TRACKING_PACE.create();
@@ -563,6 +564,7 @@
     track.captureBefore = window.PCG_CAPTURE_OUTCOME.snapshot(save, track);
     if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
     hasChosenTarget = true; displayPlan.reset();
+    if (manual) roadBrowser.selected(targetK, base, s.id);
   }
 
   $('pc-auto-track').checked = autoTrack;
@@ -602,8 +604,9 @@
 
   const roadPrefs = window.PCG_ROAD_PREFERENCES.bind({ get: $, changed: updateUI,
     read: () => ({ autoTrack, filterDex, includeNonBonusForms, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
-      details: $('pc-show-details').checked, padding: paddingUI.settings() }),
+      details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot }),
     apply: value => {
+      roadBrowser.restore(value.browse);
       autoTrack = $('pc-auto-track').checked = value.autoTrack;
       filterDex = value.filterDex !== false; // 保留旧追踪策略，不由新显示开关改变。
       includeNonBonusForms = $('pc-filter-include-nonbonus').checked = value.includeNonBonusForms === true;
@@ -621,38 +624,10 @@
       routingCache = null;
     } });
   // 路由只读计算，自动进图交给使用原有按钮的独立模块。
-  function buildRouting(save, base, K, engine, odds, tier) {
-    const eligibility = window.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
-    const key = engine.cacheKey() + '|' + K + '|' + base + '|' + tier + '|' + eligibility;
-    routingCache ||= new Map();
-    if (routingCache.has(key)) return routingCache.get(key);
-    const result = { cacheKey: key, K, species: window.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
-    routingCache.set(key, result);
-    if (routingCache.size > 16) routingCache.delete(routingCache.keys().next().value);
-    return result;
-  }
-  function planNext(save, base, scan, engine, odds, ignoreCurrent = false) {
-    const first = odds.next(scan);
-    if (!first) return { next: null, routing: { species: [] } };
-    const routingFor = hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier);
-    const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
-      window.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state !== 'flee');
-    const preferred = keepCurrent && base <= track.K && scan.merged.find(hit => base + hit.gap === track.K &&
-      odds.next({ ...scan, merged: [hit] }));
-    if (preferred) return { next: preferred, routing: routingFor(preferred) };
-    // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
-    for (const hit of (scan.merged || []).slice(0, 12)) {
-      if (!odds.next({ ...scan, merged: [hit] }) || window.PCG_CAPTURE_OUTCOME.evaluate(save,
-        { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
-      const routing = routingFor(hit);
-      if (routing.species.some(row => window.PCG_ROUTING.selectRoute(row, base, true) &&
-        (!filterDex || window.PCG_SHINY_INVENTORY.create(save).gain(row.id) > 0) &&
-        window.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
-        return { next: hit, routing };
-      }
-    }
-    return { next: first, routing: routingFor(first) };
-  }
+  const buildRouting = (save, base, K, engine, odds, tier) =>
+    window.PCG_ROAD_DISPLAY_PLAN.buildRouting(routingCache ||= new Map(), save, base, K, engine, odds, tier);
+  const planNext = (save, base, scan, engine, odds, ignoreCurrent = false) => window.PCG_ROAD_DISPLAY_PLAN.planNext({
+    save, base, scan, odds, ignoreCurrent, track, filterDex, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
   function chapterName(chId) {
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;
@@ -674,15 +649,15 @@
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
       journal.sync(save);
       journalUI.render();
-      if (!save) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
+      if (!save) { roadBrowser.pause('实时进度未恢复，暂停验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       restoreReselect(save);
       roadPrefs.sync(save);
-      if (!roadPrefs.ready) { window.PCG_ROAD_DIAGNOSTIC.update($); return; }
-      if (updateBerries(saved || save, selection)) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
+      if (!roadPrefs.ready) { roadBrowser.pause('读取当前账号设置中'); window.PCG_ROAD_DIAGNOSTIC.update($); return; }
+      if (updateBerries(saved || save, selection)) { roadBrowser.pause(); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
       const scan = RS.scan(save, 100);
-      if (!scan || !scan.ready) { window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
+      if (!scan || !scan.ready) { roadBrowser.pause('扫描未就绪，无法验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
 
       const base = scan.base;
       pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
@@ -696,7 +671,7 @@
       if (retry.ready && !selection) routingCache = null;
       const planned = planNext(save, base, scan, engine, odds, retry.ready && !selection), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
-      const view = displayPlan.choose(save, base, odds, track, planned, () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true));
+
       $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : pace.describe(track ? Math.max(0, track.K - base) : nextGap);
 
       // 路由清单（按 K 缓存）
@@ -733,6 +708,12 @@
       avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
       avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
       const recoveryRows = avail;
+      const { view, invalidBrowse, status } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms, candidateName, candidateTier, showAll,
+        routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier),
+        choose: browsing => displayPlan.choose(save, base, odds, track, planned,
+          () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true), browsing) });
+      $('pc-road-browse-status').textContent = status;
+
       const hasDexTarget = avail.some(row => row.shinyGain > 0 && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
       const showPreview = (previewOnly || trackBerry) && next && berryAuto.state(save).loaded;
       const plannedFruit = showPreview && preview(save, next, avail, { ...opportunityOptions(), base,
@@ -784,12 +765,12 @@
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
-      if (view.next) $('pc-status').innerHTML = UI.status({ base, gap: view.gap, targetK: view.K, phase: engine.phase, tier: view.next.tier,
+      if (view.next || nearest) $('pc-status').innerHTML = UI.status({ base, gap: view.gap, targetK: view.K, phase: engine.phase, tier: view.next?.tier,
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
-      $('pc-status-details').innerHTML = UI.statusDetails({ base, gap: view.gap, targetK: view.K, actual: odds.at(save.adv?.chapter ?? 0) });
+      $('pc-status-details').innerHTML = invalidBrowse ? '' : UI.statusDetails({ base, gap: view.gap, targetK: view.K, actual: odds.at(save.adv?.chapter ?? 0) });
       window.PCG_ROAD_DIAGNOSTIC.update($, { nearest, base, save, odds, inventory, targetK: view.next ? view.K : null, track,
         includeNonBonusForms, name: candidateName, tier: candidateTier, showAll, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
-      if (!view.next) $('pc-status').innerText = '当前实际加成下，扫描范围内暂无可用闪光';
+      if (!view.next && !nearest) $('pc-status').innerText = '当前地区暂无可核对闪点';
 
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
@@ -799,6 +780,7 @@
         if (selection.scope !== window.PCG_BERRIES.scope(save)) note.textContent = '账号或背包已变化，请重新选择';
         else if (base < selection.base) note.textContent = '进度回退，请核实后重选';
         else if (!row || !view.next || view.K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
+        else if (roadBrowser.active && (!window.PCG_ROUTING.selectRoute(row, base, true) || row.captureOutcome.state !== 'catch')) note.textContent = '当前没有安全可捕路线，请重新选择';
         else {
           chooseTarget(row, view.K, contextKey, view.next.tier, save, base, true);
           if (!note.textContent) retry.message = '';

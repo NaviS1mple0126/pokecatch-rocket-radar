@@ -81,9 +81,11 @@ function progress(phase, completed, total) {
 async function verifiedState() {
   downloadNode = 'GitHub Release';
   statusLine.textContent = '正在核实正式发布信息，请稍候…';
-  const latest = await chrome.runtime.sendMessage({ type: 'pcg-update-verify' });
+  let latest;
+  try { latest = await chrome.runtime.sendMessage({ type: 'pcg-update-verify', version: state.version }); }
+  catch { /* 扩展重载也会中断消息。 */ }
   if (!latest || latest.message || latest.status === 'error') {
-    throw new Error(latest?.message || '无法核实正式发布信息，请稍后重试');
+    throw new Error(latest?.message || '更新后台未响应，请关闭此更新页，从游戏内重新打开后重试');
   }
   if (!latest.available || latest.version !== state.version || latest.digest !== state.digest ||
     latest.bytes !== state.bytes || latest.download !== state.download ||

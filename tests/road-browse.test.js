@@ -1,0 +1,119 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { boot } = require('./hud-selection-fixture.cjs');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+function setup(ctx) {
+  const realScan = ctx.PCG_ROAD_SHINY.scan;
+  ctx.PCG_ROAD_SHINY.scan = save => ({
+    ready: true, base: save.wildN,
+    merged: [500, 1000, 1800, 2000, 2500, 3000, 3500, 4000].filter(k => k >= save.wildN)
+      .map(k => ({ k, gap: k - save.wildN, tier: k === 1800 ? 1 : 0 }))
+  });
+  ctx.PCG_ACTUAL_ODDS.create = save => {
+    // 控制唯一的异色档位，不改其余 UI 接口。
+    const mult = save.buffs?.shiny ? 2 : 1;
+    return { at: () => ({ shinyMult: mult, denominator: 2048 / mult }), eligible: (_, t) => mult >= 2 ** (t || 0),
+      next: scan => scan.merged.find(x => mult >= 2 ** x.tier) || null, captureChance: () => 1 };
+  };
+  ctx.PCG_ROUTING.build = (save, base, K) => {
+    const ids = K === 1800 ? [531] : [10];
+    return ids.map(id => ({ id, name: ctx.PC_DATA[id]?.n || '差不多娃娃', rate: 255, probability: 1, chId: 0, j: 2, entryK: K - 2,
+      routes: [K - 3, K - 2].map(entryK => ({ id, probability: 1, chId: 0, j: K - entryK, entryK })) }));
+  };
+  const old = ctx.PCG_ENCOUNTERS.create;
+  ctx.PCG_ENCOUNTERS.create = save => ({ ...old(save), nodes: () => [{}, {}, {}, {}], predict: () => ({ candidates: [10,531].map(id => ({ id, probability: 1 })) }) });
+}
+function fruit(h, active = true) {
+  h.setSave({ ...h.snapshot(), wildN: 100, buffs: active ? { shiny: { key: 'frista-berry', until: Date.now() + 3600000 } } : {} });
+  h.tick();
+}
+const status = h => h.elements.get('pc-road-browse-status').textContent;
+const click = (h, id) => h.elements.get(id).onclick();
+
+test('跨 K 查看远期差不多娃娃、刷新后只读验证而不恢复旧追踪；手选重新验证真实 K', async () => {
+  const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };
+  const a = boot({ storage, setup }); await settle(); fruit(a);
+  click(a, 'pc-road-next'); click(a, 'pc-road-next');
+  assert.match(status(a), /K 1800.*1700 场/);
+  assert.ok(a.elements.get('pc-list').rows.some(row => row.dataset.id === '531'));
+  assert.deepEqual(a.actions, []);
+  const b = boot({ storage, setup }); await settle(); fruit(b);
+  assert.match(status(b), /K 1800.*1700 场/);
+  assert.ok(b.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed));
+  assert.deepEqual(b.actions, []);
+  b.elements.get('pc-list').rows.find(row => row.dataset.id === '531').onclick();
+  assert.deepEqual(b.selected(), ['531']);
+  assert.deepEqual(b.actions, []);
+  const c = boot({ storage, setup }); await settle(); fruit(c, false);
+  assert.match(status(c), /实际异色加成不足/);
+  assert.equal(c.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed), false);
+  c.setSave({ ...c.snapshot(), wildN: 1801 }); c.tick();
+  assert.match(status(c), /过期/);
+});
+test('搜索每批最多四个后续闪点，账号变更后旧查看序号不泄露', async () => {
+  const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };
+  const h = boot({ storage, setup }); await settle(); fruit(h);
+  const search = h.elements.get('pc-road-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
+  click(h,'pc-road-find'); assert.match(status(h), /K 1800.*找到/);
+  const old = h.snapshot();
+  h.setSave({ ...old, trainer: { ...old.trainer, id: 'other-account' } }); h.tick(); await settle();
+  assert.doesNotMatch(status(h), /查看 K 1800/);
+  search.value = '不可能存在的名字'; search.oninput({ target: search });
+  click(h,'pc-road-find'); assert.match(status(h), /K 2500.*本批未找到/);
+  click(h,'pc-road-find'); assert.match(status(h), /K 4000/);
+  click(h,'pc-road-find'); assert.match(status(h), /无更多/);
+});
+test('旧点击与跨点查询错误不会改追；计算失败后从原点重试', async () => {
+  const h = boot({ setup }); fruit(h);
+  const original = h.ctx.PCG_ROUTING.build;
+  h.ctx.PCG_ROUTING.build = (save, base, K, ...args) => {
+    if (K === 1800) throw new Error('合成预测故障');
+    return original(save, base, K, ...args);
+  };
+  const search = h.elements.get('pc-road-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
+  click(h, 'pc-road-find');
+  assert.match(status(h), /K 1800 计算失败/);
+  assert.deepEqual(h.actions, []);
+  h.ctx.PCG_ROUTING.build = original;
+  click(h, 'pc-road-find'); assert.match(status(h), /K 1800.*找到/);
+  const stale = h.elements.get('pc-list').rows.find(row => row.dataset.id === '531').onclick;
+  h.setSave({ ...h.snapshot(), wildN: 99 }); stale();
+  assert.match(status(h), /进度回退/);
+  assert.match(h.elements.get('pc-selection-note').textContent, /进度回退/);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /差不多娃娃/);
+  assert.deepEqual(h.actions, []);
+});
+test('远期浏览中的手选仍不能覆盖已进图的原轮次', async () => {
+  const h = boot({ setup }); fruit(h);
+  h.setSave({ ...h.snapshot(), wildN: 498 }); h.tick();
+  await settle(); h.tick();
+  assert.deepEqual(h.actions, [0]);
+  click(h, 'pc-road-next');
+  if (!h.elements.get('pc-list').rows.some(row => row.dataset.id === '531')) click(h, 'pc-road-next');
+  const row = h.elements.get('pc-list').rows.find(row => row.dataset.id === '531');
+  assert.ok(row); row.onclick();
+  assert.match(h.elements.get('pc-selection-note').textContent, /已进图.*结算/);
+  assert.deepEqual(h.actions, [0]);
+});
+test('仅实际展开路闪页时保存默认推荐K，刷新后可回看且不恢复追踪', async () => {
+  const data = {}; let writes = 0;
+  const storage = { get: async () => data, set: async changes => { writes++; Object.assign(data, changes); } };
+  const a = boot({ storage, setup(ctx) {
+    setup(ctx);
+    const evaluate = ctx.PCG_CAPTURE_OUTCOME.evaluate;
+    ctx.PCG_CAPTURE_OUTCOME.evaluate = (save, row, K, ...args) => K < 1800 ? { state: 'flee', weight: 0, label: '脱球' } : evaluate(save,row,K,...args);
+  } });
+  await settle(); fruit(a);
+  const prefs = () => Object.entries(data).find(([k]) => k.startsWith('pcg.roadPreferences.'))?.[1];
+  assert.equal(prefs()?.browse, undefined);
+  a.elements.get('pc-panel').hidden = false; click(a, 'pc-tab-road'); a.tick(); await settle();
+  assert.equal(prefs().browse.k, 1800);
+  assert.equal(prefs().browse.source, 'auto');
+  const count = writes; a.tick(); a.tick(); await settle(); assert.equal(writes, count);
+  const b = boot({ storage, setup }); await settle(); fruit(b);
+  assert.match(status(b), /查看 K 1800.*1700 场/);
+  assert.ok(b.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed));
+  click(b, 'pc-road-default'); b.elements.get('pc-panel').hidden = false; click(b, 'pc-tab-road'); b.tick();
+  assert.match(status(b), /推荐 K 500/); assert.equal(prefs().browse, null);
+  assert.deepEqual(b.actions, []);
+});

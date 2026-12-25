@@ -4,7 +4,8 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
   'use strict';
   const policy = root.PCG_UPDATE_POLICY, KEY = 'pcg.updates.v1', ALARM = 'pcg-release-check';
   const interval = 5 * 60000;
-  let running = null, checkingInstall = null;
+  let running = null;
+  const checks = new Map();
   async function readMetadata(response, current) {
     const limit = 128 * 1024;
     const reader = response.body.getReader(), bytes = new Uint8Array(limit);
@@ -24,16 +25,20 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
     return policy.metadata(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)), current);
   }
   // 安装时必须直接取得官方完整元数据，不依赖浏览器旧缓存、304 或镜像。
-  async function verifyInstall() {
+  async function verifyInstall(expected) {
+    let older;
     const current = chrome.runtime.getManifest().version;
     for (const url of policy.SOURCES) {
       try {
         const response = await fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'error',
           headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
         if (!response.ok || response.status !== 200) continue;
-        return { ...await readMetadata(response, current), status: 'ready', source: url, message: '' };
+        const latest = { ...await readMetadata(response, current), status: 'ready', source: url, message: '' };
+        if (expected && policy.compare(latest.version, expected) < 0) { older = latest; continue; }
+        return latest;
       } catch { /* 仅尝试下一个官方源。 */ }
     }
+    if (older) return { status: 'error', message: '正式更新源尚未同步到所选版本，请稍后重试。' };
     return { status: 'error', message: '无法实时核实正式发布信息，已停止更新。请稍后重试或前往正式发布页。' };
   }
 
@@ -148,9 +153,19 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
       return true;
     }
     if (message?.type === 'pcg-update-verify') {
-      if (sender.frameId !== 0 || sender.url !== chrome.runtime.getURL('installer.html')) return;
-      if (!checkingInstall) checkingInstall = verifyInstall().finally(() => { checkingInstall = null; });
-      checkingInstall.then(reply, () => reply({ status: 'error', message: '正式发布信息核实失败' }));
+      const base = chrome.runtime.getURL('installer.html');
+      const installer = url => url === base || (typeof url === 'string' && url.startsWith(base + '#') &&
+        /^pcg\.install\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(url.slice(base.length + 1)));
+      if (!installer(sender.url)) return;
+      // 某些浏览器不提供扩展页的 frameId/tab；此请求只读取硬编码的官方元数据。
+      if ((sender.frameId !== undefined && sender.frameId !== 0) ||
+        (sender.frameId === undefined && sender.tab?.url && !installer(sender.tab.url))) {
+        reply({ status: 'error', message: '请从独立更新页重新核实版本。' }); return;
+      }
+      const expected = message.version || '';
+      if (expected) { try { policy.parts(expected); } catch { return; } }
+      if (!checks.has(expected)) checks.set(expected, verifyInstall(expected).finally(() => checks.delete(expected)));
+      checks.get(expected).then(reply, () => reply({ status: 'error', message: '正式发布信息核实失败' }));
       return true;
     }
     if (message?.type === 'pcg-update-notes') {

@@ -251,6 +251,7 @@ test('安装页必须从正式源实时取得有效完整元数据，不接受�
       requests.push({ url, options }); calls++;
       if (calls === 1) return new Response(null, { status: 304 });
       if (calls === 2) return new Response('x'.repeat(128 * 1024 + 1));
+      if (calls === 5) return new Response(JSON.stringify(release('1.3.3')));
       if (calls === 3) return new Response(JSON.stringify({ ...release(), tag_name: 'v../../evil' }));
       return new Response(JSON.stringify(release()));
     }
@@ -259,8 +260,7 @@ test('安装页必须从正式源实时取得有效完整元数据，不接受�
   const message = { type: 'pcg-update-verify' };
   const send = () => new Promise(resolve => handler(message, { id: 'radar', frameId: 0, url: installerUrl }, resolve));
   for (const sender of [{ id: 'other', frameId: 0, url: installerUrl },
-    { id: 'radar', frameId: 0, url: 'https://pokecatch-online.app/' },
-    { id: 'radar', frameId: 1, url: installerUrl }]) {
+    { id: 'radar', frameId: 0, url: 'https://pokecatch-online.app/' }]) {
     assert.equal(handler(message, sender, () => assert.fail('拒绝越权请求')), undefined);
   }
   assert.equal(calls, 0);
@@ -276,6 +276,22 @@ test('安装页必须从正式源实时取得有效完整元数据，不接受�
   assert.deepEqual(requests.map(r => r.url), [...policy.SOURCES, ...policy.SOURCES]);
   assert.ok(requests.every(({ options }) => options.cache === 'no-store' && options.credentials === 'omit' &&
     options.redirect === 'error' && !options.headers['If-None-Match']));
+  const ticketUrl = installerUrl + '#pcg.install.11111111-2222-3333-4444-555555555555';
+  const checked = await new Promise(resolve => handler({ ...message, version: '1.3.4' },
+    { id: 'radar', url: ticketUrl, tab: { id: 42, url: installerUrl } }, resolve));
+  assert.equal(checked.source, policy.SOURCES[1]);
+  assert.equal(checked.version, '1.3.4');
+  for (const sender of [
+    { id: 'radar', url: ticketUrl, tab: { id: 42, url: 'https://pokecatch-online.app/' } },
+    { id: 'radar', frameId: 1, url: ticketUrl, tab: { id: 42, url: ticketUrl } }
+  ]) assert.equal((await new Promise(resolve => handler(message, sender, resolve))).status, 'error');
+  assert.equal(handler(message, { id: 'radar', frameId: 0, url: installerUrl + '?redirect=elsewhere' },
+    () => assert.fail('错误路径不得请求')), undefined);
+  for (const tab of [undefined, { id: 42 }]) {
+    const result = await new Promise(resolve => handler(message, { id: 'radar', url: ticketUrl, tab }, resolve));
+    assert.equal(result.status, 'ready');
+  }
+
 });
 
 test('手动目录更新与自动目录更新在正式信息无法核实或摘要变化时不下载、不写入', async () => {
