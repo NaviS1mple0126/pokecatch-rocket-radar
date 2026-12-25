@@ -1,0 +1,125 @@
+// 今日神兽仅核实现有原生捕获入口；不加载规则、不创建缺失的原生状态、不运行离线引擎。
+(function(root){
+  'use strict';
+  const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  const positive=x=>Number.isSafeInteger(x)&&x>0;
+  const count=x=>Number.isSafeInteger(x)&&x>=0;
+  const states=new Set(['open','done','wait','locked','closed','sealed']);
+  const condKinds=new Set(['type','dex','league','types','door','owns','item','count','tally','eggs','stat','items','elite','all']);
+  function conditionsReady(c,save,depth=0){
+    if(depth>4||!object(c)||!condKinds.has(c.kind))return false;
+    if(c.kind==='all')return Array.isArray(c.list)&&c.list.length>0&&c.list.length<=20&&c.list.every(x=>conditionsReady(x,save,depth+1));
+    // 原生 doors() 会初始化 zoneDoors，questEggs() 会写 questFrom。缺少真实基线时禁止调用。
+    if(c.kind==='door')return object(save.zoneDoors);
+    if(c.kind==='eggs')return typeof c.badge==='string'&&typeof c.key==='string'&&
+      (!save.adv.badges.includes(c.badge)||object(save.adv.questFrom)&&count(save.adv.questFrom[c.key]));
+    return true;
+  }
+  // 与现有 sandbox/raidlab-roster.js 同一目录去重策略，不加载其网络/规则通道。
+  function zonesOf(L){
+    if(!Array.isArray(L?.ZONES)||!L.ZONES.length||!Array.isArray(L.ROAM_ZONES)||!Array.isArray(L.MEGA_ZONES)||
+      L.ZONES.length+L.ROAM_ZONES.length+L.MEGA_ZONES.length>500)return null;
+    const unique=new Map();
+    for(const z of [...L.ZONES,...L.ROAM_ZONES]){
+      if(!object(z)||!positive(z.id))return null;
+      const prior=unique.get(z.id);
+      if(!prior||((prior.noElite||prior.wb)&&!z.noElite&&!z.wb))unique.set(z.id,z);
+    }
+    for(const z of L.MEGA_ZONES){
+      if(!object(z)||!positive(z.id)||!z.mega||unique.has(z.id))return null;
+      unique.set(z.id,z);
+    }
+    return [...unique.values()].filter(z=>!z.wb&&!z.mch);
+  }
+  function summarize(ns,save,scope,observedAt=Date.now()){
+    const unavailable=()=>({scope,observedAt,normal:null,chroma:null,normalUnknown:true,chromaUnknown:true});
+    const G=ns?.Game,L=ns?.LegendZones,M=ns?.MegaRaid;
+    // 原生 owns() 会懒创建 pension；只在真实已初始化背包上调用。
+    if(typeof scope!=='string'||!scope||!count(observedAt)||ns?.TabLock?.lost!==false||ns?.Clock?.sure!==true||
+      G?.S!==save||!object(save?.dex)||!object(save.adv)||!Array.isArray(save.adv.badges)||!object(save.pension)||
+      !Array.isArray(save.pension.mons)||!Array.isArray(save.mons)||
+      !['state','foe','eliteFoe','chromaStage','eliteOpen'].every(k=>typeof L?.[k]==='function')||typeof G.owns!=='function'||
+      typeof G.regionDone!=='function')return unavailable();
+    const zones=zonesOf(L);if(!zones?.length)return unavailable();
+    let normal=0,chroma=0,knownNormal=0,knownChroma=0,normalUnknown=false,chromaUnknown=false;
+    function add(n,c){
+      if(typeof n==='boolean'){knownNormal++;if(n)normal++;}else normalUnknown=true;
+      if(typeof c==='boolean'){knownChroma++;if(c)chroma++;}else chromaUnknown=true;
+    }
+    function formReady(z){
+      if(!Object.hasOwn(z,'forms'))return true;
+      if(!Array.isArray(z.forms)||!z.forms.length||z.forms.length>20||z.forms.some(id=>!positive(id))||
+        typeof ns.Tower?.weekKey!=='function')return false;
+      // 当前周未初始化时，原生 foe()/state() 的 Aurora 选择会写入存档甚至消耗随机数。
+      const week=ns.Tower.weekKey();
+      if(typeof week!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(week))return false;
+      if(save.aurora?.week===week)return z.forms.includes(save.aurora.id);
+      return z.forms.every(id=>!!save.dex[id]);
+    }
+    function stateReady(z){
+      if(!formReady(z))return false;
+      if(z.roam)return true;
+      // 原生无轮换区域先核对该形态图鉴与仍持有个体，成功即 done，不进入条件初始化。
+      if(!z.forms&&save.dex[z.id]&&G.owns(z.id)===true)return true;
+      return conditionsReady(z.cond,save);
+    }
+    // MegaRaid.boss() 只消费已加载的周规则；绝不调用 loadWeek/gone（后者可主动联网）。
+    let megaBoss=null,megaKnown=false;
+    if(zones.some(z=>z.mega)){
+      try{
+        if(typeof M?.on==='function'&&M.on()===false){megaKnown=true;}
+        else if(typeof M?.on==='function'&&M.on()===true&&typeof M.today==='function'){
+          const today=M.today();
+          if(today===false)megaKnown=true;
+          else if(today===true&&typeof M.boss==='function'){
+            if(G.regionDone('kalos')===false&&!save.megaRaid&&!ns.STORY?.KALOS_PREVIEW)megaKnown=true;
+            else{const id=M.boss();if(positive(id)&&zones.some(z=>z.mega&&z.id===id)){megaKnown=true;megaBoss=id;}}
+          }
+        }
+      }catch{/* 本周规则待同步 */}
+    }
+    const byId=new Map(zones.map(z=>[z.id,z]));
+    for(const z of zones){
+      try{
+        if(z.mega){
+          if(!megaKnown){add(null,null);continue;}
+          if(z.id!==megaBoss){add(false,false);continue;}
+          // 原生 Mega unlocked() 在未解锁时可能创建 megaRaid；只走已初始化/已通关短路。
+          if(!object(save.megaRaid)&&G.regionDone('kalos')!==true){add(null,null);continue;}
+          if(typeof M.nextStep!=='function'){add(null,null);continue;}
+          const eligible=L.eliteOpen(z);
+          if(eligible===false){add(false,false);continue;}
+          const elite=L.eliteFoe(z),step=M.nextStep(z.id),stage=L.chromaStage(z.id,elite);
+          if(eligible!==true||!positive(elite)||!count(step)||!count(stage)||stage>3){add(null,null);continue;}
+          const shiny=stage===2&&step===6;
+          add(!shiny&&step===7,shiny);continue;
+        }
+        // 卡带的原生 chromaStage 会递归核对母形态；只调用已证实的基础区，防止不明规则递归。
+        const parent=z.chromaOf?byId.get(z.chromaOf):null;
+        const ready=stateReady(z),stageReady=!z.chromaOf||!!parent&&!parent.mega&&!parent.chromaOf&&stateReady(parent);
+        const elite=typeof L.eliteFoe==='function'?L.eliteFoe(z):null;
+        let stage=null;
+        if(positive(elite)&&stageReady&&(!z.chromaOf||ready)){
+          const s=L.chromaStage(z.id,elite);if(count(s)&&s<=3)stage=s;
+        }
+        if(!ready){
+          add(null,stage!==null&&stage!==2?false:null);continue;
+        }
+        const state=L.state(z),ordinary=L.foe(z);
+        if(!states.has(state)||!positive(ordinary)){add(null,stage!==null&&stage!==2?false:null);continue;}
+        let shiny=null;
+        if(stage!==null){
+          if(stage!==2)shiny=false;
+          else if(z.chromaOf)shiny=state==='done';
+          else{const open=L.eliteOpen(z);if(typeof open==='boolean')shiny=open;}
+        }
+        const eligible=state==='open'&&!save.dex[ordinary];
+        add(eligible?shiny===null?null:!shiny:false,shiny);
+      }catch{add(null,null);}
+    }
+    // 未知不能显示为 0：已有确证部分保留最低数，其余明确待同步。
+    return {scope,observedAt,normal:knownNormal?normal:null,chroma:knownChroma?chroma:null,normalUnknown,chromaUnknown};
+  }
+  root.PCG_TODAY_LEGENDS={summarize};
+  if(typeof module==='object'&&module.exports)module.exports={summarize};
+})(typeof window==='undefined'?globalThis:window);

@@ -151,3 +151,65 @@ test('旧版自动保存的隐藏图鉴推荐不再遮住新推荐，明确手�
     assert.deepEqual(b.actions,[]);
   }
 });
+
+test('跨闪点三处连续落点、投球通过而状态不变时，点击真实目标必须可选', async () => {
+  const h=boot({setup(ctx) {
+    setup(ctx);const build=ctx.PCG_ROUTING.build;
+    ctx.PCG_ROUTING.build=(save,base,K,...args)=>build(save,base,K,...args).map(row=>{
+      if(K!==1800)return row;
+      const routes=[K-4,K-3,K-2].map(entryK=>({id:row.id,probability:1,chId:0,j:K-entryK,entryK}));
+      return {...row,...ctx.PCG_ROUTING.selectRoute({...row,routes},base,true),routes};
+    });
+  }});
+  await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');
+  assert.match(status(h),/K 1800.*仅查看/);
+  assert.match(h.elements.get('pc-list').innerHTML,/多落点 3 场/);
+  h.elements.get('pc-list').rows.find(r=>r.dataset.id==='531').onclick();
+  assert.deepEqual(h.selected(),['531']);assert.equal(h.elements.get('pc-selection-note').textContent,'');assert.deepEqual(h.actions,[]);
+});
+
+test('跨闪点点击即时重算后安全落点消失或投球变为脱球，分别说明真实原因并拒绝旧路线', async()=>{
+  for(const mode of ['route','capture']){
+    const h=boot({setup(ctx) {
+      setup(ctx);const build=ctx.PCG_ROUTING.build;
+      ctx.PCG_ROUTING.build=(save,base,K,...args)=>build(save,base,K,...args).map(row=>{
+        if(K!==1800)return row;
+        const routes=[K-4,K-3,K-2].map(entryK=>({id:row.id,probability:1,chId:0,j:K-entryK,entryK}));
+        return {...row,...ctx.PCG_ROUTING.selectRoute({...row,routes},base,true),routes};
+      });
+    }});
+    await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');
+    const el=h.elements.get('pc-list');assert.match(el.innerHTML,/多落点 3 场/);
+    const clickOld=el.rows.find(r=>r.dataset.id==='531').onclick;
+    if(mode==='route'){
+      const build=h.ctx.PCG_ROUTING.build;
+      h.ctx.PCG_ROUTING.build=(save,base,K,...args)=>build(save,base,K,...args).map(row=>{
+        if(K!==1800)return row;
+        const routes=[row.routes[0]];
+        return {...row,...h.ctx.PCG_ROUTING.selectRoute({...row,routes},base),routes};
+      });
+    }else{
+      const old=h.ctx.PCG_CAPTURE_OUTCOME.evaluate;
+      h.ctx.PCG_CAPTURE_OUTCOME.evaluate=(save,row,K,...args)=>K===1800&&row.id===531?{state:'flee',label:'预计会脱球',weight:0}:old(save,row,K,...args);
+    }
+    clickOld();
+    assert.match(h.elements.get('pc-selection-note').textContent,mode==='route'?/连续安全落点不足/:/投球条件已变化：预计会脱球/);
+    assert.doesNotMatch(h.elements.get('pc-track').innerHTML,/差不多娃娃/);assert.deepEqual(h.actions,[]);
+  }
+});
+
+test('实时复核后若渲染异常，不继续显示上一次的可捕状态，恢复后再显示真实候选', async()=>{
+  const h=boot({setup});await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');
+  const list=h.elements.get('pc-list');assert.ok(list.rows.some(r=>r.dataset.id==='531'));
+  const render=h.ctx.PCG_HUD_UI.renderCandidateGroups,oldBuild=h.ctx.PCG_ROUTING.build;
+  h.ctx.PCG_ROUTING.build=(save,base,K,...args)=>oldBuild(save,base,K,...args).map(row=>{
+    if(K!==1800)return row;
+    const routes=[row.routes[0]];return {...row,...h.ctx.PCG_ROUTING.selectRoute({...row,routes},base),routes};
+  });
+  h.ctx.PCG_HUD_UI.renderCandidateGroups=()=>{throw new Error('模拟渲染异常');};
+  list.rows.find(r=>r.dataset.id==='531').onclick();
+  assert.match(h.elements.get('pc-selection-note').textContent,/连续安全落点不足/);
+  assert.match(list.innerHTML,/候选重新核对中/);assert.equal(list.rows.length,0);assert.deepEqual(h.actions,[]);
+  h.ctx.PCG_HUD_UI.renderCandidateGroups=render;h.tick();
+  assert.match(list.innerHTML,/窄窗口/);assert.ok(list.rows.some(r=>r.dataset.id==='531'));assert.deepEqual(h.actions,[]);
+});

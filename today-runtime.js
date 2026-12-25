@@ -1,7 +1,7 @@
 // 今日首页独立低频只读刷新；共享原生投影，不进入精准追踪的75ms循环。
 (function (root) {
   'use strict';
-  const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
+  const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],
     'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
   const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade']};
   function bind(host, visible, options={}) {
@@ -54,6 +54,7 @@
     const ui=root.PCG_TODAY_UI.bind(host,{navigate,canNavigate});
     let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0;
     let seq = 0, applied = 0, taskSeq = -1, taskModel = null, road = null, overview=null;
+    let legends=null,legendAt=-Infinity,legendKey=null;
     function show() {
       if (!visible()) return;
       try {
@@ -61,7 +62,7 @@
           taskModel = tasks.compute(snapshot);
           taskSeq = seq;
         }
-        ui.render(taskModel, road, overview, snapshot?.scope||null);
+        ui.render(taskModel, road, {...overview,legends}, snapshot?.scope||null);
       } catch { /* 今日显示故障不影响其他页。 */ }
     }
     function pulse() {
@@ -79,6 +80,19 @@
       if(current&&visible()&&typeof options.overview==='function'){
         try {const value=options.overview(snapshot);if(value?.scope===snapshot.scope)overview=value;}catch{}
       }
+      // 首页可见才每15秒读取当前账号的原生资格摘要；不触发离线引擎或周规则加载。
+      const legendDay=current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)?tasks.dayKey(snapshot.gameTime):null;
+      const nextLegendKey=legendDay?JSON.stringify([snapshot.scope,legendDay]):null;
+      if(nextLegendKey!==legendKey||now<legendAt){legendKey=nextLegendKey;legendAt=-Infinity;legends=null;}
+      if(nextLegendKey&&visible()&&now-legendAt>=15000){
+        legendAt=now;legends=null;
+        try{
+          const result=root.PCG_NATIVE_NAVIGATION?.legendSummary?.();
+          if(result?.scope===snapshot.scope&&Number.isSafeInteger(result.observedAt)&&Math.abs(result.observedAt-now)<=1000&&
+            ['normal','chroma'].every(k=>(result[k]===null||Number.isSafeInteger(result[k])&&result[k]>=0)&&typeof result[k+'Unknown']==='boolean'))
+            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown};
+        }catch{}
+      }else if(now-legendAt>=15000)legends=null;
       const valid = current && snapshot.clockSure === true &&
         Number.isSafeInteger(snapshot.stats?.shinyMet) && snapshot.stats.shinyMet >= 0 &&
         Number.isSafeInteger(snapshot.stats?.shinyGot) && snapshot.stats.shinyGot >= 0;

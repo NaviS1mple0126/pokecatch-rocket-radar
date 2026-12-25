@@ -36,7 +36,7 @@ const notes = fs.readFileSync(path.join(root, 'RELEASE_NOTES.md'), 'utf8');
 assert.equal(notes.split(/\r?\n/)[0], manifest.name + ' ' + manifest.version, '更新日志首行应为插件名称和新版本号');
 assert.ok(/^- \S/m.test(notes) && notes.length <= 12000, '请填写本版更新内容，最多12000字');
 formatted.push('ios/panel.js', 'update-policy.js', 'update-background.js', 'update-ui.js', 'scripts/package.cjs', 'updater/core.cjs', 'updater/update.cjs');
-formatted.push('navigation-main.js', 'navigation-bridge.js', 'today-tasks.js', 'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-ui.js', 'today-runtime.js');
+formatted.push('navigation-main.js', 'navigation-bridge.js', 'today-tasks.js', 'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js');
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');
 formatted.push('offline-window.js', 'offline-window-background.js');

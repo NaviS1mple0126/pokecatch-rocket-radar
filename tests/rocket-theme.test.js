@@ -112,7 +112,7 @@ test('原创火箭队像素 R 在浏览器16/32/48/128图标与HUD两个徽章�
   const hex=(x,y)=>'#'+Buffer.from(grid[y][x].slice(0,3)).toString('hex');
   assert.ok(contrast(hex(3,7),hex(7,6))>=4.5,'R stem/hole readable');
   assert.ok(contrast(hex(11,12),hex(7,12))>=4.5,'diagonal leg readable');
-  assert.match(manifest.description,/PokéCatch 全自动助手：.*路闪追踪.*离线神兽抓取.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
+  assert.match(manifest.description,/PokéCatch 游戏插件：.*路闪追踪.*离线神兽抓取.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
   assert.ok([...manifest.description].length<=132);
 });
 test('真实 content 入口应用像素总部与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{
@@ -121,8 +121,8 @@ test('真实 content 入口应用像素总部与同款 R，展开/收起、拖�
   assert.equal(brand.length,2);
   const banner=host.html.match(/<svg class="pc-city"[^>]*data-pc-pixel-banner="hq"[\s\S]*?<\/svg>/)?.[0];
   assert.ok(banner);assert.match(banner,/viewBox="0 0 96 28"/);assert.match(banner,/shape-rendering="crispEdges"/);
-  assert.match(host.html, /<span class="pc-brand-tagline">全自动助手 · <\/span>作者 清明上河笑/);
-  assert.match(hud, /data-panel-tight="true"[^}]*\.pc-brand-tagline \{ display: none; \}/);
+  assert.match(host.html, /<span class="pc-brand-caption">作者 清明上河笑<\/span>/);
+  assert.doesNotMatch(host.html, /全自动|pc-brand-tagline/);
   assert.match(banner,/<rect class="pc-beacon"/);assert.match(banner,/<path class="pc-sweep"/);
   assert.doesNotMatch(banner,/gradient|<image|<circle/);
   const launcher=h.elements.get('pc-launcher'),panel=h.elements.get('pc-panel');

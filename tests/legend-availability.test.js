@@ -167,3 +167,58 @@ test('自有队达到 75% 不借用，未取整的 74.67% 才逐只尝试，实�
     }
   }
 });
+
+test('首页神兽资格摘要与现有离线目录的同一形态/普通图鉴/异色阶段及Mega一致，排除未开放或已捕获',()=>{
+ const S={dex:{3:{},386:{}},mons:[],pension:{mons:[]},adv:{badges:[]},aurora:{week:'2026-12-21',id:38602},megaRaid:{}};
+ const cond={kind:'stat'},z=(id,state,stage=0,extra={})=>({id,state,stage,cond,...extra});
+ const zones=[z(1,'open'),z(2,'locked'),z(3,'done'),z(4,'done',2,{elite:true}),z(5,'done',3,{elite:true}),z(6,'done',2,{elite:false}),
+   z(386,'open',0,{forms:[386,38601,38602,38603]}),z(649,'done',3),z(64901,'done',2,{chromaOf:649,noElite:true}),z(493,'open',2,{wb:true}),z(777,'open',2,{mch:true})];
+ const roam=[z(4,'done',2,{roam:true,elite:true}),z(243,'done',2,{roam:true,elite:true})],mega=[z(73821,'done',2,{mega:true,elite:true}),z(73831,'done',2,{mega:true,elite:true})];
+ const all=[...zones,...roam,...mega],G={S,owns:id=>id===3,regionDone:()=>true};
+ const L={ZONES:zones,ROAM_ZONES:roam,MEGA_ZONES:mega,state:x=>x.state,foe:x=>x.id===386?38602:x.id,eliteFoe:x=>x.id===386?38603:x.id,
+   chromaStage:id=>all.find(x=>x.id===id).stage,eliteOpen:x=>!!x.elite};
+ const M={on:()=>true,today:()=>true,boss:()=>73821,nextStep:()=>6,loadWeek(){throw Error('禁止主动联网');}};
+ const ns={Game:G,LegendZones:L,MegaRaid:M,Tower:{weekKey:()=>S.aurora.week},TabLock:{lost:false},Clock:{sure:true}};
+ const before=JSON.stringify(S);
+ const source=require('../today-legends.js'),r=source.summarize(ns,S,'scope',100);
+ const ctx={self:{},T:ns,raidZones:()=>[...new Map([...roam,...zones].map(z=>[z.id,z])).values()]};vm.createContext(ctx);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../sandbox/raidlab-engine.js'),'utf8'),ctx);
+ const existing=ctx.catchableList().filter(x=>x.normal||x.chroma);
+ assert.equal(r.normal,existing.filter(x=>x.normal).length);assert.equal(r.chroma,existing.filter(x=>x.chroma).length);
+ assert.deepEqual(r,{scope:'scope',observedAt:100,normal:2,chroma:4,normalUnknown:false,chromaUnknown:false});assert.equal(JSON.stringify(S),before);
+ M.nextStep=()=>7;assert.equal(source.summarize(ns,S,'scope',100).normal,3);assert.equal(source.summarize(ns,S,'scope',100).chroma,3);
+});
+
+test('未初始化形态轮换、门和孵蛋计数以及Mega周规则均不调用会写存档或联网的方法，保留确证下界',()=>{
+ const S={dex:{},mons:[],pension:{mons:[]},adv:{badges:['master']},megaRaid:{}};
+ const zones=[{id:1,cond:{kind:'stat'}},{id:386,forms:[386,38602],cond:{kind:'owns'}},{id:377,cond:{kind:'door'}},
+   {id:716,cond:{kind:'all',list:[{kind:'eggs',key:'legend:716',badge:'master'}]}}],mega=[{id:73821,mega:true}];
+ const called=[],L={ZONES:zones,ROAM_ZONES:[],MEGA_ZONES:mega,eliteFoe:z=>z.id,chromaStage:id=>id===386?2:0,
+   state:z=>{called.push(z.id);assert.equal(z.id,1,'禁止触发初始化或周加载');return 'open';},
+   foe:z=>{assert.equal(z.id,1);return z.id;},eliteOpen(){throw Error('禁止未验证资格');}};
+ const G={S,owns:()=>false,regionDone:()=>true},ns={Game:G,LegendZones:L,MegaRaid:{on:()=>true,today:()=>true,boss:()=>null,loadWeek(){throw Error('禁止联网');}},
+   Tower:{weekKey:()=> '2026-12-21'},TabLock:{lost:false},Clock:{sure:true}};
+ const freeze=o=>{Object.freeze(o);for(const v of Object.values(o))if(v&&typeof v==='object')freeze(v);return o;};freeze(S);
+ const r=require('../today-legends.js').summarize(ns,S,'scope',100);
+ assert.deepEqual(called,[1]);assert.deepEqual(r,{scope:'scope',observedAt:100,normal:1,chroma:0,normalUnknown:true,chromaUnknown:true});
+ assert.equal(S.aurora,undefined);assert.equal(S.zoneDoors,undefined);assert.equal(S.adv.questFrom,undefined);
+ ns.TabLock.lost=true;assert.equal(require('../today-legends.js').summarize(ns,S,'scope',101).normal,null);
+});
+
+test('真实 MAIN / 隔离桥只投影实时神兽资格摘要，账号切换和失联不得回退，未调用游戏写入或网络',()=>{
+ const {harness}=require('./native-navigation-harness.cjs'),{freeze}=require('./helpers.cjs');
+ const h=harness({clock:true}),ns=h.namespace,g=ns.Game;
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../today-legends.js'),'utf8'),h.native);
+ ns.Clock={sure:true};g.owns=()=>false;g.regionDone=()=>false;
+ const z={id:144,cond:{kind:'stat'}},other={id:145,cond:{kind:'stat'}};
+ ns.LegendZones={ZONES:[z,other],ROAM_ZONES:[],MEGA_ZONES:[],state:r=>r.id===144?'open':'done',foe:r=>r.id,eliteFoe:r=>r.id,
+   chromaStage:id=>id===145?2:0,eliteOpen:r=>r.id===145};
+ h.set(freeze({...h.get(),pension:{mons:[]},mons:[],adv:{...h.get().adv,badges:[]},private:'never-send'}));
+ const before=JSON.stringify(h.get()),v=h.bridge.legendSummary();
+ assert.equal(v.normal,1);assert.equal(v.chroma,1);assert.equal(v.scope,'1700000000:42|all');
+ assert.deepEqual(Object.keys(v).sort(),['scope','observedAt','normal','chroma','normalUnknown','chromaUnknown'].sort());
+ assert.deepEqual(h.requests.map(x=>x.command),['legendSummary']);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+ h.set({...h.get(),trainer:{id:99,since:5}});assert.equal(h.bridge.legendSummary().scope,'5:99|all');
+ h.lost(true);assert.equal(h.bridge.legendSummary().normal,null);
+ ns.LegendZones=null;h.lost(false);assert.equal(h.bridge.legendSummary().chroma,null);
+});

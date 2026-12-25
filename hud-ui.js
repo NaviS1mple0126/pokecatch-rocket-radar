@@ -180,7 +180,7 @@
           <rect class="pc-beacon" x="49" y="0" width="2" height="2" fill="#ff9eaa"/>
         </svg>
         <span class="pc-brand-icon">${emblem('header')}</span>
-        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption"><span class="pc-brand-tagline">全自动助手 · </span>作者 清明上河笑</span></div>
+        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明上河笑</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
         <button type="button" id="pc-panel-move" class="pc-panel-lock" title="按住拖动面板，双击恢复贴边" aria-label="移动面板，方向键微调，双击或按 Home 恢复贴边">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>
@@ -289,7 +289,7 @@
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <div id="pc-track" aria-live="polite"></div>
           <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到预约K，不改变预约或自动操作" aria-label="查看预约闪点：仅切换候选浏览到预约K，不改变预约或自动操作">查看预约闪点</button><button type="button" id="pc-reservation-cancel">取消预约</button></div>
-          <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标（不计入候选）</summary><div id="pc-pinned-target"></div></details>
+          <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>已选目标（单独保留）</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
           <div class="pc-road-metrics"><details class="pc-metrics-details">
             <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><span class="pc-more">明细</span></summary>

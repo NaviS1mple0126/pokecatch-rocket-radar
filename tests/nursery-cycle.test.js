@@ -65,7 +65,7 @@ test('自动培育名单以实际孵化空位选择亲代/训练，不预测蛋�
  let p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'train');assert.equal(p.reason,'switch');assert.equal(p.mode,'breed');
  assert.equal(C.plan(config,{...s,switchSafe:false},1000).kind,'wait','等待原生临界计时结算');
  s={...s,residents:[d,parent,other],candidates:[train],eggs:[{uid:'egg1',ready:false},{uid:'egg2',ready:false}]};
- p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.mode,'train');assert.equal(p.replacement,'train');
+ p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.mode,'train');assert.equal(p.reason,'isolate');
  assert.notEqual(p.uid,'other');
  s={...s,candidates:[]};assert.equal(C.plan(config,s,1000).kind,'wait','没有替补不清空名单');
  s={...s,eggs:[],residents:[mon('unknown-parent',5,{breedingEligible:true})],candidates:[d,parent,train]};
@@ -142,7 +142,7 @@ test('等待提示由真实空位、授权名单与明确重复蛋状态区分',
  const s={...orig(),residents:[],candidates:[],eggCap:4};
  assert.match(C.plan(cfg([],{collectEggs:true}),s,1000).reason,/暂无可收取/);
  assert.match(C.plan(cfg([],{collectEggs:true}),{...s,eggs:[{uid:'dup',ready:true,disposition:'skip'}]},1000).reason,/明确跳过/);
- assert.match(C.plan(cfg([],{mode:'breed',parents:[{uid:'d'}]}),s,1000).reason,/蛋亲代名单加入一只可用的百变怪/);
+ assert.match(C.plan(cfg([],{mode:'breed',parents:[{uid:'d'}]}),s,1000).reason,/未找到可用百变怪/);
  assert.match(C.plan(cfg([{uid:'missing',target:100}]),s,1000).reason,/暂无符合授权的待训练/);
 });
 
@@ -151,7 +151,18 @@ test('收蛋独立条件未满足不封锁已授权的电脑训练；没有百�
  assert.equal(C.plan(cfg(undefined,{collectEggs:true}),s,1000).kind,'remove');
  assert.match(C.plan(cfg([],{collectEggs:true}),s,1000).reason,/队伍未满/);
  s.eggs=[];s.settlementIdle=s.nativeActionIdle=false;
- assert.match(C.passiveReason(cfg([],{mode:'auto',parents:[{uid:'y'}],collectEggs:true}),s),/名单加入一只可用的百变怪/);
+ assert.match(C.passiveReason(cfg([],{mode:'auto',parents:[{uid:'y'}],collectEggs:true}),s),/未找到可用百变怪/);
 });
 
 test('无动作记录的未知就绪蛋不会阻止训练；只等结果明确才收取',()=>{const s={...orig(),eggs:[{uid:'e',ready:true,disposition:'unknown'}]};assert.equal(C.plan(cfg(undefined,{collectEggs:true}),s,1000).kind,'remove');assert.equal(C.plan(cfg([],{collectEggs:true}),s,1000).kind,'wait');});
+
+test('resolve只有原生明确未执行时间戳可安全清除，已确认但判重unknown不等于孵化',()=>{
+ const s={scope:'test',observedAt:10,residents:[],candidates:[],eggs:[{uid:'egg',ready:true,disposition:'resolve'}],hatched:3,snapshotComplete:true,sourceReady:true,activeTab:true,online:true};
+ const i={kind:'resolve',uid:'egg',scope:s.scope,observedAt:10,residentUids:[],eggUids:['egg'],hatched:3};
+ const verify=(egg)=>C.verify(i,s,{...s,observedAt:20,eggs:[{uid:'egg',ready:true,disposition:'unknown',...egg}]},20);
+ assert.equal(verify({resolution:'confirmed'}).kind,'verified');
+ assert.equal(verify({resolution:'unperformed',resolutionAt:15}).kind,'not-performed');
+ assert.equal(verify({resolution:'unperformed',resolutionAt:9}).kind,'stop');
+ assert.equal(verify({resolution:'unperformed'}).kind,'stop');
+ assert.equal(verify({}).kind,'stop');
+});

@@ -9,11 +9,11 @@
   const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
   const equal=(a,b)=>stable(a)===stable(b);
   const err=(code,message)=>Object.assign(Error(message),{code});
-  const legacySignature=(q,p=[],mode='train')=>JSON.stringify({queue:q.map(x=>({uid:x.uid,target:x.target})),parents:p.map(x=>({uid:x.uid})),mode});
+  const legacySignature=(q,p=[],mode='train')=>JSON.stringify({queue:q.map(x=>({uid:x.uid,target:x.target})),parents:p.map(x=>({uid:x.uid,...(x.autoDitto===true?{autoDitto:true}:{}),...(x.manualDitto===true?{manualDitto:true}:{}),...(x.retireOnly===true?{retireOnly:true}:{})})),mode});
   const signature=(q,p=[],mode='train',feed)=>JSON.stringify({...JSON.parse(legacySignature(q,p,mode)),feed:F.normalize(feed)});
   const validFeed=feed=>feed===undefined||equal(feed,F.normalize(feed));
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>uid(x?.uid)&&integer(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
-  const validParents=p=>Array.isArray(p)&&p.length<=128&&p.every(x=>uid(x?.uid))&&new Set(p.map(x=>x.uid)).size===p.length;
+  const validParents=p=>Array.isArray(p)&&p.length<=128&&p.every(x=>uid(x?.uid)&&(!x.autoDitto||x.autoDitto===true)&&(!x.manualDitto||x.manualDitto===true)&&(!x.retireOnly||x.retireOnly===true)&&Number(!!x.autoDitto)+Number(!!x.manualDitto)+Number(!!x.retireOnly)<=1)&&new Set(p.map(x=>x.uid)).size===p.length&&p.filter(x=>x.autoDitto||x.manualDitto).length<=1&&p.filter(x=>x.retireOnly).length<=Number(p.some(x=>x.autoDitto||x.manualDitto));
   const validConfig=(q,p,mode,feed)=>validQueue(q)&&validParents(p)&&modes.includes(mode)&&new Set([...q,...p].map(x=>x.uid)).size<=128&&validFeed(feed);
   const kinds=['add','remove','resolve','collect','feed'];
   const proofRows=a=>Array.isArray(a)&&a.length<=4&&a.every(x=>uid(x?.uid)&&integer(x.level)&&x.level>0&&typeof x.ditto==='boolean'&&(x.singleGroup===null||uid(x.singleGroup)));
@@ -27,7 +27,7 @@
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
-    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill'].includes(p.intent.reason))&&
+    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
     (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
   function create(storage,keyFor,id=()=>root.crypto.randomUUID()){
@@ -112,14 +112,16 @@
         if(!v.collectEggs||!Array.isArray(intent.eggUids)||!intent.eggUids.includes(intent.uid)||!integer(intent.hatched)||intent.eggState!==intent.kind)throw Error('收蛋授权或证明无效');
       }else if(intent.kind==='feed'){
         // Exact independent consent and native projection must match the persisted fruit/reserve and actual parent list.
-        const expected=F.plan({...cfg,enabled:true,scope,collectEggs:v.collectEggs},before,intent.observedAt);
+        const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),selection=C?.roster(cfg,before);
+        const expected=F.plan({...cfg,enabled:true,scope,collectEggs:v.collectEggs},before,intent.observedAt,selection?.mode==='breed'?selection.target:[]);
         if(!cfg.feed?.enabled||cfg.mode==='train'||cfg.feed.fruits?.[intent.berry]!==intent.reserve||
           !validFeedIntent(intent)||!F.sameAction(expected,intent))throw Error('催蛋授权或证明无效');
       }else {
-        const list=intent.kind==='remove'?[...cfg.queue,...cfg.parents]:intent.mode==='breed'?cfg.parents:cfg.queue;
+        const list=intent.kind==='remove'?[...cfg.queue,...cfg.parents]:intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue;
         const replace=list.some(x=>x.uid===intent.uid);
+        if(intent.reason==='isolate'&&!(intent.kind==='remove'&&cfg.parents.some(x=>x.uid===intent.uid&&!x.retireOnly)&&before.residents.some(m=>m.uid===intent.uid&&m.ditto===true)))throw Error('暂退百变怪授权无效');
         if(!replace||intent.mode==='breed'&&cfg.mode==='train'||intent.mode==='train'&&cfg.mode==='breed'||
-           intent.reason==='switch'&&!((intent.mode==='breed'?cfg.parents:cfg.queue).some(x=>x.uid===intent.replacement)))throw Error('名单授权已变化');
+           intent.reason==='switch'&&!((intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue).some(x=>x.uid===intent.replacement)))throw Error('名单授权已变化');
       }
       const mon=['add','remove'].includes(intent.kind)?[...before.residents,...(Array.isArray(before.candidates)?before.candidates:[])].find(m=>m.uid===intent.uid):null;
       const p={id:id(),intent:{kind:intent.kind,uid:intent.uid,scope,observedAt:intent.observedAt,residentUids:[...intent.residentUids],hatched:intent.hatched??null,eggUids:intent.eggUids??null,

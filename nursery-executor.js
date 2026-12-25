@@ -22,7 +22,7 @@
     function edit(scope,queue,parents=[],mode='train',feed){
       if(pending||!validUid(scope)||!R.validConfig(queue,parents,mode,feed))return false;
       if(session&&['armed','paused','stopped'].includes(phase))persistPause();
-      revoke();session=null;cfg={enabled:false,collectEggs:false,scope,queue:queue.map(q=>({uid:q.uid,target:q.target})),parents:parents.map(q=>({uid:q.uid})),mode,feed:F.normalize(feed)};phase='off';notice('名单已保存，托管未启用');return true;
+      revoke();session=null;cfg={enabled:false,collectEggs:false,scope,queue:queue.map(q=>({uid:q.uid,target:q.target})),parents:parents.map(q=>({uid:q.uid,...(q.autoDitto===true?{autoDitto:true}:{}),...(q.manualDitto===true?{manualDitto:true}:{}),...(q.retireOnly===true?{retireOnly:true}:{})})),mode,feed:F.normalize(feed)};phase='off';notice('名单已保存，托管未启用');return true;
     }
     function enable(scope,collectEggs=false,record){
       if(closed||!journal||!record?.active||record.pending||record.scope!==scope||record.signature!==R.signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed)||
@@ -168,6 +168,10 @@
           notice('等待实时数据核实本次操作，不重复执行');return;
         }
         const result=C.verify(pending.intent,pending.before,after,checkedAt);
+        if(result.kind==='not-performed'&&pending.intent.kind==='resolve'){
+          const p=pending;retryAt=clock()+15000;
+          return settle(p,p.cancel||!cfg.enabled,()=>{if(p.cancel||!cfg.enabled){phase='off';notice('托管已暂停');}else notice('确认蛋结果暂未连接，15秒后重新检查');});
+        }
         if(result.kind==='verified'){
           const p=pending,kind=p.intent.kind;
           rejects.clear();retryAt=0;

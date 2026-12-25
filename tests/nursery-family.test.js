@@ -13,16 +13,19 @@ test('原生蛋种判定以实际地区的重复转换为准，天气/雌性/刺
  missing=null;assert.equal(row().familyState,'full');assert.equal(row().breedingEligible,true);
  delete g.DEX[17201];assert.equal(row().familyState,'unknown');assert.equal(h.calls.length,0);
 });
-test('名单内亲代实际重复变满后按名单优先级轮换，清理多余完成者，不动百变怪或名单外成员',()=>{
+test('名单内亲代实际重复变满后先暂退百变怪，再按名单优先级清理完成者，不动名单外成员',()=>{
  const mon=(uid,extra)=>({uid,id:25,level:50,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,ditto:false,breedingEligible:true,...extra});
  const ditto=mon('ditto',{ditto:true,breedingEligible:null}),full=mon('full',{familyState:'full'}),b=mon('b',{familyState:'missing'}),c=mon('c',{familyState:'missing'});
  const config={enabled:true,scope:'a',mode:'breed',queue:[],parents:[ditto,full,b,c].map(({uid})=>({uid}))};
  const obs={scope:'a',observedAt:1000,online:true,activeTab:true,sourceReady:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,nativeActionIdle:true,settlementIdle:true,cap:2,eggCap:4,eggs:[],hatched:0,pcSpaceKnown:true,pcFree:10,switchSafe:true,residents:[ditto,full],candidates:[b,c]};
- let p=C.plan(config,obs,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'full');assert.equal(p.replacement,'b');
- p=C.plan(config,{...obs,residents:[ditto],candidates:[full,b,c]},1000);assert.equal(p.kind,'add');assert.equal(p.uid,'b');
- p=C.plan(config,{...obs,cap:3,residents:[ditto,b,full],candidates:[]},1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'full');
- p=C.plan(config,{...obs,residents:[ditto,full],candidates:[]},1000);assert.equal(p.kind,'wait');assert.match(p.reason,/家族已满/);
- p=C.plan({...config,parents:[ditto,b].map(({uid})=>({uid}))},obs,1000);assert.equal(p.kind,'wait');
+ let p=C.plan(config,obs,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.reason,'isolate');
+ p=C.plan(config,{...obs,residents:[full],candidates:[ditto,b,c]},1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'full');assert.equal(p.replacement,'b');
+ p=C.plan(config,{...obs,residents:[],candidates:[ditto,full,b,c]},1000);assert.equal(p.kind,'add');assert.equal(p.uid,'b');
+ p=C.plan(config,{...obs,residents:[b],candidates:[ditto,full,c]},1000);assert.equal(p.kind,'add');assert.equal(p.uid,'ditto');
+ p=C.plan(config,{...obs,cap:3,residents:[ditto,b,full],candidates:[]},1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.reason,'isolate');
+ p=C.plan(config,{...obs,residents:[ditto,full],candidates:[]},1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.reason,'isolate');
+ p=C.plan(config,{...obs,residents:[full],candidates:[ditto]},1000);assert.equal(p.kind,'wait');assert.match(p.reason,/家族已满/);
+ p=C.plan({...config,parents:[ditto,b].map(({uid})=>({uid}))},obs,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.reason,'isolate');
 });
 test('主世界重新核对家族变化后才授权取回，账号/名单约束继续生效，并在新请求重新读取',()=>{
  const h=nurseryHarness(),ns=h.namespace,g=ns.Game,s=h.get();

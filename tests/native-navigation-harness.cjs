@@ -75,10 +75,33 @@ function nurseryHarness(){
   g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={current:'pension',refresh(){},refreshHeader(){}};
   g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);g.canLay=m=>m.id!==132;
   g.toPension=uid=>{h.calls.push(['add',uid]);const s=h.get(),m=g.getMon(uid);
-    h.set({...s,mons:s.mons.filter(x=>x.uid!==uid),pension:{...s.pension,mons:[...s.pension.mons,{mon:m,candy:0}].sort((a,b)=>Number(a.mon.id===132)-Number(b.mon.id===132))}});return {mon:m};};
+    h.set({...s,mons:s.mons.filter(x=>x.uid!==uid),pension:{...s.pension,mons:[...s.pension.mons,{mon:m,candy:0}].sort((a,b)=>Number(b.mon.id===132)-Number(a.mon.id===132))}});return {mon:m};};
   g.fromPension=uid=>{h.calls.push(['remove',uid]);const s=h.get(),entry=s.pension.mons.find(m=>m.mon.uid===uid);
     h.set({...s,mons:[...s.mons,entry.mon],pension:{...s.pension,mons:s.pension.mons.filter(m=>m.mon.uid!==uid)}});return {mon:entry.mon};};
   return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
 }
 
-module.exports = { harness, nurseryHarness };
+function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
+ const h=nurseryHarness(),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
+ delete raw.shiny;if(resolved)raw.so=shiny?1:0;
+ h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
+ h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
+ h.namespace.SPECIALS={noShiny:()=>false};g.DEX={25:{},4:{}};g.homeHere=()=> 'kanto';g.homeKey=x=>x;
+ let dup=duplicate,serverOk=true,rolls=0,queries=0;
+ g.isDup=(m,region)=>{queries++;assert.equal(m.id,25);assert.equal(m.shiny,true);assert.equal(region,'kanto');return dup;};
+ g.eggRate=()=>.5;g.fixedRoll=()=>{rolls++;throw Error('禁止未得到服务器实际结果的预测');};
+ g.openEgg=async uid=>{
+   h.calls.push(['resolve',uid]);assert.equal(uid,'egg');
+   if(!serverOk)return {ok:false,wait:'net'};
+   const s=h.get();h.set({...s,pension:{...s.pension,eggs:s.pension.eggs.map(e=>e.uid===uid?{...e,so:shiny?1:0}:e)}});return {ok:true};
+ };
+ g.hatchEgg=uid=>{
+   h.calls.push(['collect',uid]);const s=h.get(),mon={uid,id:25,level:5,shiny};
+   h.set({...s,mons:[...s.mons,mon],pension:{...s.pension,eggs:s.pension.eggs.filter(e=>e.uid!==uid)},stats:{...s.stats,hatched:s.stats.hatched+1}});
+   return {mon,isNew:true};
+ };
+ const intent=(s,kind,uid='egg')=>({kind,scope:s.scope,uid,residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched});
+ return {...h,intent,rolls:()=>rolls,queries:()=>queries,setDup:v=>dup=v,setServer:v=>serverOk=v};
+}
+
+module.exports = { harness, nurseryHarness, advancedEggHarness };

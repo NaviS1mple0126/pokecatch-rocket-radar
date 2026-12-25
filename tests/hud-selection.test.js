@@ -939,3 +939,42 @@ test('新版本风险未确认时暂停原有自动进图；确认后按原设�
  assert.deepEqual(h.actions,[],'风险确认之前不得执行原生进图');
  accepted=true;h.tick();await new Promise(resolve=>setImmediate(resolve));h.tick();assert.deepEqual(h.actions,[0]);
 });
+
+function queuedBerrySelection() {
+  let berryBusy = false;
+  const h = boot({ setup(ctx) {
+    const create = ctx.PCG_BERRY_AUTO.create;
+    ctx.PCG_BERRY_AUTO.create = (...args) => new Proxy(create(...args), { get(obj, key) {
+      return key === 'busy' ? berryBusy : Reflect.get(obj,key);
+    } });
+  } });
+  return { h, busy: v => { berryBusy = v; }, click: id => h.elements.get('pc-list').rows.find(row => row.dataset.id === String(id)).onclick(),
+    note: () => h.elements.get('pc-selection-note').textContent };
+}
+test('树果续吃时记住手选，续吃完成后按实时K与路线复核，无需再点一次', () => {
+  const {h,busy,click,note}=queuedBerrySelection();
+  assert.deepEqual(h.selected(),['10']);
+  busy(true);click(1);
+  assert.deepEqual(h.selected(),['10']);assert.match(note(),/已记下选择/);
+  h.tick();assert.deepEqual(h.selected(),['10']);assert.deepEqual(h.actions,[]);
+  busy(false);h.tick();assert.deepEqual(h.selected(),['1']);assert.equal(note(),'');assert.deepEqual(h.actions,[]);
+});
+test('树果操作期间手选意图只保留最近一项，旧选择不重放', () => {
+  const {h,busy,click}=queuedBerrySelection();busy(true);click(1);click(25);busy(false);h.tick();
+  assert.deepEqual(h.selected(),['25']);assert.deepEqual(h.actions,[]);
+});
+test('排队手选跨账号或原绝对K过期后不重放，即使随后恢复原账号', () => {
+  for(const mode of ['account','expired']) {
+    const {h,busy,click,note}=queuedBerrySelection();const initial=h.snapshot();busy(true);click(1);
+    h.setSave(mode==='account'?{...initial,trainer:{...initial.trainer,id:'another'}}:{...initial,wildN:201});h.tick();
+    assert.match(note(),/账号或实时闪点已变化/);
+    if(mode==='account'){h.setSave(initial);h.tick();}
+    busy(false);h.tick();assert.notDeepEqual(h.selected(),['1']);assert.deepEqual(h.actions,[]);
+  }
+});
+test('排队手选候选路线变化后重新核验捕获与落点，不自动执行旧窗口', () => {
+  const {h,busy,click,note}=queuedBerrySelection();busy(true);click(1);
+  const original=h.ctx.PCG_ROUTING.build;
+  h.ctx.PCG_ROUTING.build=(...args)=>original(...args).map(row=>row.id!==1?row:{...row,routes:[row.routes[0]]});
+  busy(false);h.tick();assert.deepEqual(h.selected(),['10']);assert.match(note(),/没有安全可捕路线/);assert.deepEqual(h.actions,[]);
+});

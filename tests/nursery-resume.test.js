@@ -52,8 +52,8 @@ test('催蛋作为单独授权写入签名，保底变动暂停恢复，持久�
  const s=await a.service.enable(scope,[],false,parents,'breed',feed);
  assert.equal(s.active,true);assert.equal((await a.service.inspect(scope,[],parents,'breed',feed)).active,true);
  const snapshot={scope,observedAt:1000,online:true,activeTab:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:true,
-  snapshotComplete:true,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true,switchSafe:true,eggCap:2,eggs:[],hatched:0,
-  residents:[{uid:'d',level:10,ditto:true,singleGroup:null},{uid:'p',level:10,ditto:false,singleGroup:null,breedingEligible:true}],
+  snapshotComplete:true,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true,switchSafe:true,cap:4,candidates:[],eggCap:2,eggs:[],hatched:0,
+  residents:[{uid:'d',level:10,ditto:true,singleGroup:null,groupKnown:true},{uid:'p',level:10,ditto:false,singleGroup:null,groupKnown:true,breedingEligible:true}],
   feed:{known:true,dittoUid:'d',parentUids:['p'],progressMs:0,goalMs:14400000,tickMs:1000,gameTime:1000,pendingGifts:0,
   stock:{'berry-oran':2,'berry-pecha':0,'berry-sitrus':0}}};
  const intent=F.plan({scope,enabled:true,mode:'breed',parents,feed},snapshot,1000);

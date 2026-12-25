@@ -95,6 +95,7 @@
     return request('friendOffers', { scope })?.offers ?? null;
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
+  function legendSummary() { return request('legendSummary')?.legends ?? null; }
   function tradePlan() { return request('tradePlan')?.tradePlan ?? null; }
   function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
   function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
@@ -117,5 +118,5 @@
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function natureDisarm(grant){return request('natureDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, commit, evidence, openDexMon, friendOffers, dailyStatus, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, commit, evidence, openDexMon, friendOffers, dailyStatus, legendSummary, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -40,7 +40,7 @@
   function roster(cfg,s){
     const queue=cfg.queue||[],parents=cfg.parents||[],active=new Map(queue.map(x=>[x.uid,x.target]));
     const owned=[...s.residents,...s.candidates.filter(m=>m.eligible===true)],byUid=new Map(owned.map(m=>[m.uid,m]));
-    const parentIds=new Set(parents.map(x=>x.uid)),authorized=new Set([...active.keys(),...parentIds]);
+    const parentIds=new Set(parents.filter(x=>!(x.autoDitto||x.manualDitto||x.retireOnly)||byUid.get(x.uid)?.ditto===true).map(x=>x.uid)),authorized=new Set([...active.keys(),...parentIds]);
     const fixed=s.residents.filter(m=>!authorized.has(m.uid)),room=s.cap-fixed.length;
     const groupConflict=(m,rows)=>m.groupKnown!==true||rows.some(o=>o.groupKnown!==true||m.singleGroup!==null&&m.singleGroup===o.singleGroup);
     const choose=(source,capacity,base=fixed)=>{const picked=[];for(const m of source){
@@ -49,8 +49,8 @@
     }return picked;};
     const trainPool=queue.map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const train=choose(trainPool,room);
-    const d=parents.map(p=>byUid.get(p.uid)).filter(m=>m?.ditto);
-    const breederPool=parents.map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
+    const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
+    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
     const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,room-1,[...fixed,ditto]):[];
     const incubKnown=eggRows(s.eggs)&&int(s.eggCap)&&s.eggCap>=1&&s.eggCap<=4&&s.eggs.length<=s.eggCap;
     const breedingPossible=incubKnown&&s.eggs.length<s.eggCap&&room>=2&&ditto&&breeders.length>0&&!fixed.some(m=>m.ditto||m.breedingEligible!==false);
@@ -64,7 +64,7 @@
     if(!s||cfg?.scope!==s.scope||!s.sourceReady||!s.snapshotComplete||!rowsOk(s.residents,4)||!rowsOk(s.candidates,128)||!eggRows(s.eggs))return '';
     if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&e.disposition!=='skip'))return '';
     if(!cfg.queue?.length){
-      if(cfg.parents?.length&&['auto','breed'].includes(cfg.mode)&&!roster(cfg,s).hasDitto)return '请在蛋亲代名单加入一只可用的百变怪'+(cfg.collectEggs===true?'；现有就绪蛋仍会照常收取':'');
+      if(cfg.parents?.length&&['auto','breed'].includes(cfg.mode)&&!roster(cfg,s).hasDitto)return '未找到可用百变怪，暂停后重新开始托管或手动指定百变怪'+(cfg.collectEggs===true?'；现有就绪蛋仍会照常收取':'');
       if(!cfg.parents?.length&&cfg.collectEggs===true)return s.eggs.some(e=>e.ready)?'当前就绪蛋为明确跳过的重复异色蛋，等待其他蛋':'暂无可收取的就绪蛋';
     }
     return '';
@@ -94,15 +94,45 @@
     }
     const here=new Set(s.residents.map(m=>m.uid)),want=new Set(target.map(m=>m.uid));
     const missing=target.filter(m=>!here.has(m.uid));
+    // Native egg production can tick between each operation: establish the exact
+    // ordinary breeding roster before Ditto enters. If a mixed roster already has
+    // our Ditto, temporarily isolate that exact authorized individual first.
+    const dittoHere=s.residents.find(m=>m.ditto&&selection.parentIds.has(m.uid)&&!cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly));
+    const plannedDitto=target.find(m=>m.ditto),mixed=s.residents.some(m=>!m.ditto&&!want.has(m.uid)&&m.breedingEligible!==false);
+    const idleMixed=selection.incubKnown&&!selection.breedingPossible&&s.eggs.length<s.eggCap&&s.residents.some(m=>!m.ditto&&m.breedingEligible===true);
+    const isolation=dittoHere&&(idleMixed||target.length>0&&(mode==='train'||mode==='breed'&&want.has(dittoHere.uid)&&(mixed||missing.some(m=>!m.ditto))));
+    if(isolation){
+      if(!actionIdle(s,null)||s.switchSafe===false)return wait('等待安全时机暂退百变怪，避免混养产蛋');
+      if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后暂退百变怪，避免混养产蛋');
+      return action('remove',dittoHere.uid,{mode:preference==='breed'?'breed':mode,reason:'isolate'});
+    }
+    const retiredDitto=mode==='breed'&&plannedDitto?.canAdd===true&&missing.some(m=>m.uid===plannedDitto.uid)?s.residents.find(m=>m.ditto&&cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly)):null;
+    if(retiredDitto){
+      if(s.switchSafe===false)return wait('等待原生培养结算后替换旧百变怪');
+      if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后替换百变怪');
+      return action('remove',retiredDitto.uid,{mode,reason:'switch',replacement:plannedDitto.uid});
+    }
+    // Before admitting Ditto, remove all authorized non-target egg layers; an
+    // unlisted layer stays in place and must block the breeding operation.
+    if(mode==='breed'&&plannedDitto&&!here.has(plannedDitto.uid)&&!missing.some(m=>!m.ditto)){
+      const extra=s.residents.find(m=>!m.ditto&&!want.has(m.uid)&&m.breedingEligible!==false);
+      if(extra){
+        if(!authorized.has(extra.uid))return wait('名单外可产蛋成员占位，暂停繁育，避免混养产蛋');
+        if(s.switchSafe===false)return wait('等待原生培养结算后清理非目标成员');
+        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后清理非目标成员');
+        return action('remove',extra.uid,{mode,reason:'switch',replacement:plannedDitto.uid});
+      }
+    }
     // 不移除任何未知或名单外居民。满员时只能先取回经授权且不属于当前目标队伍的成员，再确认空位入驻。
-    const incoming=missing.find(m=>m.canAdd===true);
-    const unwanted=s.residents.filter(m=>authorized.has(m.uid)&&!want.has(m.uid));
-    if(mode==='train'&&s.residents.some(m=>m.ditto&&!selection.parentIds.has(m.uid)))return wait('名单外百变怪在场，训练轮换暂停');
+    const incoming=mode==='breed'?missing.find(m=>!m.ditto&&m.canAdd===true)||(!missing.some(m=>!m.ditto)?missing.find(m=>m.ditto&&m.canAdd===true):null):missing.find(m=>m.canAdd===true);
+    const unwanted=s.residents.filter(m=>authorized.has(m.uid)&&!want.has(m.uid)&&(!cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly)||mode==='breed'&&(incoming?.ditto||target.some(t=>t.ditto&&here.has(t.uid)))));
+    if(s.residents.some(m=>m.ditto&&(!selection.parentIds.has(m.uid)||cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly))))return wait('名单外或待替换百变怪占位，暂停轮换，避免混养产蛋');
     if(incoming){
       const incompatible=unwanted.find(m=>mode==='train'&&m.ditto||incoming.singleGroup!==null&&incoming.singleGroup===m.singleGroup);
       const reduceToMode=mode==='train'?unwanted.find(m=>selection.parentIds.has(m.uid)&&!want.has(m.uid)):unwanted.find(m=>!selection.parentIds.has(m.uid));
       const completed=mode==='breed'?unwanted.find(m=>m.familyState==='full'):null;
-      const replacement=incompatible||reduceToMode||completed||(s.residents.length>=s.cap?unwanted[0]:null);
+      const retired=mode==='breed'&&incoming.ditto?unwanted.find(m=>m.ditto&&cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly)):null;
+      const replacement=retired||incompatible||reduceToMode||completed||(s.residents.length>=s.cap?unwanted[0]:null);
       if(replacement){
         if(s.switchSafe===false)return wait('等待原生培养结算后切换名单');
         if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
@@ -116,7 +146,7 @@
     // 有已就位目标才能清理另一份已授权名单的成员，不无谓清空培育屋。
     if(target.length){
       // 已就位的训练目标若被明确授权的繁育成员混入，只移除不在目标名单且有在位训练目标的繁育成员。
-      const extra=unwanted.find(m=>mode==='train'?selection.parentIds.has(m.uid)&&!want.has(m.uid):!selection.parentIds.has(m.uid)||m.familyState==='full');
+      const extra=unwanted.find(m=>mode==='train'?selection.parentIds.has(m.uid)&&!want.has(m.uid):!selection.parentIds.has(m.uid)||m.familyState==='full'||m.ditto&&cfg.parents?.some(p=>p.uid===m.uid&&p.retireOnly));
       if(extra){
         if(s.switchSafe===false)return wait('等待原生培养结算后切换名单');
           if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
@@ -126,15 +156,16 @@
     if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&!['skip','collect','resolve'].includes(e.disposition)))return wait('就绪蛋实际结果暂不可核实，不收此蛋；继续监测');
     if(deferEgg&&!missing.length&&!target.length)return wait(s.eggActionReason||'等待可安全收蛋，继续监测训练');
     if(preference==='breed'&&!selection.breedingPossible){
-      if(!selection.hasDitto)return wait('请在蛋亲代名单加入一只可用的百变怪');
+      if(!selection.hasDitto)return wait('未找到可用百变怪，暂停后重新开始托管或手动指定百变怪');
       if(!selection.hasBreeder)return wait(selection.fullParents?'授权亲代的闪光家族已满或暂不可用，等待其他亲代':'繁育授权名单暂无符合条件的亲代');
       if(selection.incubKnown&&s.eggs.length>=s.eggCap)return wait('孵化槽已满，等待可收取的蛋位');
-      return wait('等待合规亲代与独立空位');
+      return wait(selection.fixed.length?'名单外成员占位，保留其培养，等待可用位置':'等待合规亲代与独立空位');
     }
+    if(mode==='breed'&&mixed)return wait('名单外可产蛋成员占位，暂停繁育，避免混养产蛋');
     if(mode==='breed'&&selection.breedingPossible&&cfg.feed?.enabled===true)
-      return F.plan(cfg,s,now); // Only after the exact authorized breeding roster is settled.
+      return F.plan(cfg,s,now,target); // Only after the exact authorized breeding roster is settled.
     if(mode==='train'&&!target.length){
-      if(preference==='auto'&&(cfg.parents||[]).length&&!selection.hasDitto)return wait('待训练成员暂无，请在蛋亲代名单加入一只可用的百变怪');
+      if(preference==='auto'&&(cfg.parents||[]).length&&!selection.hasDitto)return wait('待训练成员暂无，未找到可用百变怪，暂停后重新开始托管或手动指定百变怪');
       if(preference==='auto'&&selection.fullParents&&!selection.hasBreeder)return wait('授权亲代的闪光家族已满或暂不可用，等待其他亲代');
       if((cfg.queue||[]).length)return wait('暂无符合授权的待训练成员');
       if(cfg.collectEggs===true){
@@ -153,7 +184,12 @@
     if(intent.kind==='feed')return F.verify(intent,before,after,now);
     if(intent.kind==='add'&&!old.includes(intent.uid)&&same(next,[...old,intent.uid])&&!after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='remove'&&old.includes(intent.uid)&&same(next,old.filter(u=>u!==intent.uid))&&after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
-    if(intent.kind==='resolve'&&same(next,old)&&int(intent.hatched)&&after.hatched===intent.hatched&&eggRows(after.eggs)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.every(u=>after.eggs.some(e=>e.uid===u))&&after.eggs.some(e=>e.uid===intent.uid&&e.ready&&['collect','skip'].includes(e.disposition)))return {kind:'verified'};
+    if(intent.kind==='resolve'&&same(next,old)&&int(intent.hatched)&&after.hatched===intent.hatched&&eggRows(after.eggs)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.includes(intent.uid)&&intent.eggUids.every(u=>after.eggs.some(e=>e.uid===u))){
+      const egg=after.eggs.find(e=>e.uid===intent.uid&&e.ready);
+      if(egg?.resolution==='confirmed'||['collect','skip'].includes(egg?.disposition))return {kind:'verified'};
+      // Native openEgg explicitly replied wait and proved no local mutation or item/egg consumption; unlike an ambiguous hatch, this can safely retry.
+      if(egg?.resolution==='unperformed'&&int(egg.resolutionAt)&&egg.resolutionAt>=intent.observedAt&&egg.resolutionAt<=after.observedAt)return {kind:'not-performed'};
+    }
     if(intent.kind==='collect'&&same(next,old)&&int(intent.hatched)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.includes(intent.uid)&&after.hatched===intent.hatched+1&&eggRows(after.eggs)&&!after.eggs.some(e=>e.uid===intent.uid)&&intent.eggUids.filter(u=>u!==intent.uid).every(u=>after.eggs.some(e=>e.uid===u)))return {kind:'verified'};
     return stop('结果未确认；停止，不自动重试');
   }
@@ -174,7 +210,7 @@
     }
     if(event.type==='verify'&&state.phase==='verifying'){
       const result=verify(state.intent,state.before,event.snapshot,event.now);
-      return result.kind==='verified'?{phase:result.pause?'paused':'armed',scope:state.scope}:{phase:'stopped',reason:result.reason};
+      return result.kind==='verified'||result.kind==='not-performed'?{phase:result.pause?'paused':'armed',scope:state.scope}:{phase:'stopped',reason:result.reason};
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }

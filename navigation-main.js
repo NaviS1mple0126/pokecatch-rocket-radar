@@ -175,13 +175,13 @@
   }
   // 仅就绪且已授权处理的蛋：读实际服务器结果，或者原生已明确允许的本地结果。
   // 不外传蛋种、异色值、概率或随机字段；绝不检查未就绪的蛋。
-  const nurseryResolvedLocal=new Map(),nurseryResolveState=new Map();
+  const nurseryResolvedLocal=new Map(),nurseryResolveState=new Map(),nurseryResolveWait=new Map();
   let nurseryEggPending=null,nurseryResultModal=null,nurseryUser=0;
   root.document.addEventListener('pointerdown',e=>{if(e.isTrusted)nurseryUser++;},true);
   root.document.addEventListener('keydown',e=>{if(e.isTrusted)nurseryUser++;},true);
   function nurseryEggDisposition(egg,c,time){
     if(!nurseryInt(time)||!nurseryInt(egg?.hatchAt)||time<egg.hatchAt||!nurseryUid(egg.uid)||!nurseryInt(egg.id)||egg.id<1)return 'unknown';
-    const game=namespace.Game,forms=namespace.FORMS,account=scope(c.save),key=JSON.stringify([account,egg.uid]);
+    const game=namespace.Game,forms=namespace.FORMS,account=scope(c.save),key=JSON.stringify([account,egg.uid]),waiting=nurseryResolveWait.get(key);
     let shiny;
     if(egg.so===0||egg.so===1)shiny=egg.so===1;
     else if(typeof egg.shiny==='boolean')shiny=egg.shiny;
@@ -191,7 +191,7 @@
       const rate=game.eggRate(egg),roll=game.fixedRoll('egg',egg.k,0);
       if(!Number.isFinite(rate)||rate<0||rate>1||!Number.isFinite(roll)||roll<0||roll>=1)return 'unknown';
       shiny=roll<rate;
-    }else if(Number.isSafeInteger(egg.k)&&egg.k>=0&&namespace.Cloud?.eggServer===true&&!nurseryResolveState.has(key))return 'resolve';
+    }else if(Number.isSafeInteger(egg.k)&&egg.k>=0&&namespace.Cloud?.eggServer===true&&(!nurseryResolveState.has(key)||nurseryResolveState.get(key)==='retry'&&waiting?.k===egg.k&&waiting.id===egg.id&&waiting.laidAt===egg.laidAt&&waiting.hatchAt===egg.hatchAt&&Date.now()>=waiting.until))return 'resolve';
     else return 'unknown';
     // 普通蛋重复转经验是用户授权的原生收取行为；异色只允许原生明确不会重复转经验。
     if(!shiny)return 'collect';
@@ -294,19 +294,17 @@
       typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)return reject('收蛋授权或原生状态已变化');
     const idleReason=nurseryIdleReason(c,'collect');
     if(idleReason)return {...reject(idleReason),retryable:true}; // 已确认当前授权、未调用任何原生动作。
-    const time=game.time();
-    const previous=p.mons.map(x=>x?.mon?.uid),oldEggs=p.eggs.map(e=>e?.uid),hatched=save.stats?.hatched;
+    const time=game.time(),previous=p.mons.map(x=>x?.mon?.uid),oldEggs=p.eggs.map(e=>e?.uid),hatched=save.stats?.hatched;
     if(!nurseryInt(hatched)||hatched!==request.hatched||
       !previous.every(nurseryUid)||new Set(previous).size!==previous.length||oldEggs.length>4||!oldEggs.every(nurseryUid)||new Set(oldEggs).size!==oldEggs.length||
       JSON.stringify(request.proof)!==JSON.stringify(previous)||JSON.stringify(request.eggUids)!==JSON.stringify(oldEggs))return reject('蛋位或培养成员已变化');
     const egg=p.eggs.find(e=>e.uid===request.uid);
-    if(!egg||!nurseryInt(egg.laidAt)||!nurseryInt(egg.hatchAt)||!nurseryInt(time)||time<egg.hatchAt||egg.hatchAt<egg.laidAt)return reject('目标蛋未就绪');
-    const disposition=nurseryEggDisposition(egg,c,time);
+    if(!egg||!nurseryInt(egg.laidAt)||!nurseryInt(egg.hatchAt)||!nurseryInt(time)||time<egg.hatchAt||egg.hatchAt<egg.laidAt)return reject('目标蛋未就绪'); const disposition=nurseryEggDisposition(egg,c,time);
     if(disposition!==(request.kind==='resolve'?'resolve':'collect'))return reject('实际处理条件已变化');
     if(request.kind==='resolve'){
       if(typeof game.openEgg!=='function')return reject('原生就绪蛋确认入口不可用');
       const key=JSON.stringify([request.scope,request.uid]),token={key,scope:request.scope,uid:request.uid,k:egg.k,id:egg.id,laidAt:egg.laidAt,hatchAt:egg.hatchAt,hatched,previous,oldEggs,grant:request.grant};
-      nurseryEggPending=token;nurseryResolveState.set(key,'pending');
+      nurseryEggPending=token;nurseryResolveState.set(key,'pending');nurseryResolveWait.delete(key);
       try{
         Promise.resolve(game.openEgg(request.uid)).then(reply=>{
           if(nurseryEggPending!==token)return;
@@ -318,6 +316,8 @@
             // 原生内部 local 分支已实际完成确认；只有该页面本次已确认的 UID/k 才能用原生本地判定。
             if(!(found.so===0||found.so===1)&&typeof found.shiny!=='boolean')nurseryResolvedLocal.set(key,token.k);
             nurseryResolveState.set(key,'resolved');
+          }else if(found&&reply?.ok===false&&['net','off'].includes(reply.wait)&&!('so' in found)&&!('shiny' in found)){
+            const at=Date.now();nurseryResolveState.set(key,'retry');nurseryResolveWait.set(key,{k:token.k,id:token.id,laidAt:token.laidAt,hatchAt:token.hatchAt,at,until:at+15000});
           }else nurseryResolveState.set(key,'failed');
         }).catch(()=>nurseryResolveState.set(key,'failed')).finally(()=>{if(nurseryEggPending===token)nurseryEggPending=null;});
         return {available:true,called:true,ok:true,uid:request.uid};
@@ -327,18 +327,16 @@
     // 与原按钮相同的原生孵化业务函数；在同步重核对之后调用一次，跳过纯展示动画而非奖励/保存。
     try{
       const route=c.adv.battle?JSON.stringify([save.wildN,c.adv.chapter,c.adv.node,c.adv.battle,save.team]):null;
-      const result=game.hatchEgg(request.uid);
-      const after=context(),remaining=after?.save?.pension?.eggs?.map(e=>e.uid);
+      const result=game.hatchEgg(request.uid),after=context(),remaining=after?.save?.pension?.eggs?.map(e=>e.uid);
       const intact=!route||after&&route===JSON.stringify([after.save.wildN,after.adv.chapter,after.adv.node,after.adv.battle,after.save.team]);
       const exact=!!result&&!result.error&&after&&intact&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
         Array.isArray(remaining)&&remaining.length<=4&&remaining.every(nurseryUid)&&new Set(remaining).size===remaining.length&&!remaining.includes(request.uid)&&
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
       if(!exact){nurseryGrant=null;return {available:true,called:true,ok:false};}
-      nurseryResolvedLocal.delete(JSON.stringify([request.scope,request.uid]));nurseryResolveState.delete(JSON.stringify([request.scope,request.uid]));
+      const key=JSON.stringify([request.scope,request.uid]);nurseryResolvedLocal.delete(key);nurseryResolveState.delete(key);nurseryResolveWait.delete(key);
       nurseryRefresh();
       // 只识别本次操作后新出现、原生固定结果结构与单一 Super ! 按钮的无交易信息卡。
-      const expected=result.mon?.uid===request.uid&&!result.duplicate;
-      const card=expected&&doc.querySelector('#modal-root.open .modal.dexcard-modal');
+      const expected=result.mon?.uid===request.uid&&!result.duplicate,card=expected&&doc.querySelector('#modal-root.open .modal.dexcard-modal');
       const button=card&&nurseryResultButton(card);
       nurseryResultModal=button?{card,button,scope:request.scope,uid:request.uid,user:nurseryUser,expires:Date.now()+10000}:null;
       return {available:true,called:true,ok:true,uid:request.uid};
@@ -362,10 +360,9 @@
     if(!nurseryNativeIdle(c,'roster'))return retry('原生状态已变化');
     const cfg={enabled:true,scope:request.scope,mode:nurseryGrant.mode,queue:nurseryGrant.queue,parents:nurseryGrant.parents,feed:nurseryGrant.feed,collectEggs:nurseryGrant.collectEggs};
     const uids=[...new Set([...cfg.queue,...cfg.parents].map(x=>x.uid))];
-    const before=nurseryCycle({uids,feed:true,collectEggs:cfg.collectEggs},c).nursery,plan=F.plan(cfg,before,Date.now());
+    const before=nurseryCycle({uids,feed:true,collectEggs:cfg.collectEggs},c).nursery,roster=before?.snapshotComplete?nurseryRoster(cfg,before):null,plan=F.plan(cfg,before,Date.now(),roster?.target??[]);
     if(!F.sameAction(plan,request.intent)||request.intent.berry!==request.berry||request.intent.uid!==request.uid)return retry('催蛋计划、库存或亲代已变化');
-    const roster=nurseryRoster(cfg,before);
-    if(roster.mode!=='breed'||!roster.target.length||!roster.target.every(m=>before.residents.some(r=>r.uid===m.uid)))return retry('繁育名单尚未就位');
+    if(roster?.mode!=='breed'||!roster.target.length||!roster.target.every(m=>before.residents.some(r=>r.uid===m.uid))||before.residents.some(m=>!m.ditto&&m.breedingEligible!==false&&!roster.target.some(t=>t.uid===m.uid)))return retry('繁育名单尚未就位或有非目标产蛋成员');
     // 同一同步任务内，仅调用与原生单击相同的业务函数；不替游戏改库存、计时或蛋。
     try{
       const route=nurseryRouteProof(c),result=game.usePensionBerry(plan.berry);
@@ -495,7 +492,7 @@
     for(const {m,location} of raw){
       if(counts.get(m?.uid)!==1||trade.has(m.uid)||['nursery','underground'].includes(location)&&team.has(m.uid)||filtered&&!species.has(m.id)&&!selected.has(m.uid))continue;
       if(location==='underground'&&!game.DEX?.[m.id])continue;
-      const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location==='pc'||location==='nursery'});}
+      const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location==='pc'||location==='nursery',autoDittoEligible:m.id===game.DITTO&&(location==='nursery'||location==='pc'&&!nurseryRoadProtected(m.uid,c))});}
     }
     rows.sort((a,b)=>a.id-b.id||Number(b.shiny)-Number(a.shiny)||a.uid.localeCompare(b.uid));
     const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;
@@ -561,7 +558,9 @@
     const time=typeof game.time==='function'?game.time():null, eggs=p.eggs.map(e=>{
       if(!e||!nurseryUid(e.uid)||!nurseryInt(e.laidAt)||!nurseryInt(e.hatchAt)||e.hatchAt<e.laidAt||!nurseryInt(time)||time<e.laidAt)return null;
       const ready=time>=e.hatchAt,row={uid:e.uid,ready};
-      if(ready&&request.collectEggs===true&&base.clockSure){row.disposition=nurseryEggDisposition(e,c,time);}
+      if(ready&&request.collectEggs===true&&base.clockSure){row.disposition=nurseryEggDisposition(e,c,time);const key=JSON.stringify([base.scope,e.uid]),w=nurseryResolveWait.get(key);
+        if(e.so===0||e.so===1||typeof e.shiny==='boolean'||nurseryResolvedLocal.get(key)===e.k&&Number.isSafeInteger(e.k))row.resolution='confirmed';
+        else if(w&&w.k===e.k&&w.id===e.id&&w.laidAt===e.laidAt&&w.hatchAt===e.hatchAt&&nurseryResolveState.get(key)==='retry'){row.resolution='unperformed';row.resolutionAt=w.at;}}
       return row;
     });
     const eggsOpen=p.open?.eggs??1,eggCap=cfg?.INCUBATOR===4&&nurseryInt(eggsOpen)&&eggsOpen>0?Math.min(4,Math.max(eggsOpen,eggs.length,1)):null;
@@ -594,17 +593,17 @@
     if (!nurseryInt(request.arm)||request.arm<=usedNurseryGrant) return {available:true,ok:false};
     usedNurseryGrant=request.arm; nurseryGrant=null;
     if (!nurseryInt(max)||!max||!Array.isArray(q)||q.length>128||q.some(x=>!x||!nurseryUid(x.uid)||!nurseryInt(x.target)||x.target<1||x.target>max)||new Set(q.map(x=>x.uid)).size!==q.length||
-      !Array.isArray(parents)||parents.length>128||parents.some(x=>!nurseryUid(x?.uid))||new Set(parents.map(x=>x.uid)).size!==parents.length||
+      !Array.isArray(parents)||parents.length>128||parents.some(x=>!nurseryUid(x?.uid)||x.autoDitto&&x.autoDitto!==true||x.manualDitto&&x.manualDitto!==true||x.retireOnly&&x.retireOnly!==true||Number(!!x.autoDitto)+Number(!!x.manualDitto)+Number(!!x.retireOnly)>1)||new Set(parents.map(x=>x.uid)).size!==parents.length||parents.filter(x=>x.autoDitto||x.manualDitto).length>1||parents.filter(x=>x.retireOnly).length>Number(parents.some(x=>x.autoDitto||x.manualDitto))||
       !['auto','train','breed'].includes(mode)||new Set([...q.map(x=>x.uid),...parents.map(x=>x.uid)]).size>128||
       scope(c.save)!==request.scope||root.document.prerendering===true||namespace.TabLock?.lost!==false||typeof namespace.TabLock?.mine!=='function'||namespace.TabLock.mine()!==true||root.navigator?.onLine!==true) return {available:true,ok:false};
-    nurseryGrant={id:request.arm,scope:request.scope,expires:now+8*3600000,targets:new Map(q.map(x=>[x.uid,x.target])),queue:q.map(x=>({uid:x.uid,target:x.target})),parents:parents.map(x=>({uid:x.uid})),mode,collectEggs:request.collectEggs===true,feed:feed||{enabled:false,fruits:{},fullOnly:false}};
+    nurseryGrant={id:request.arm,scope:request.scope,expires:now+8*3600000,targets:new Map(q.map(x=>[x.uid,x.target])),queue:q.map(x=>({uid:x.uid,target:x.target})),parents:parents.map(x=>({uid:x.uid,...(x.autoDitto===true?{autoDitto:true}:{}),...(x.manualDitto===true?{manualDitto:true}:{}),...(x.retireOnly===true?{retireOnly:true}:{})})),mode,collectEggs:request.collectEggs===true,feed:feed||{enabled:false,fruits:{},fullOnly:false}};
     return {available:true,ok:true,grant:nurseryGrant.id,expires:nurseryGrant.expires};
   }
   function nurseryDisarm(request){ if(nurseryGrant?.id===request.grant)nurseryGrant=null; return {available:true,ok:true}; }
   function nurseryRoster(cfg,s){
     const queue=cfg.queue||[],parents=cfg.parents||[],active=new Map(queue.map(x=>[x.uid,x.target]));
     const owned=[...s.residents,...s.candidates.filter(m=>m.eligible===true)],byUid=new Map(owned.map(m=>[m.uid,m]));
-    const parentIds=new Set(parents.map(x=>x.uid)),authorized=new Set([...active.keys(),...parentIds]);
+    const parentIds=new Set(parents.filter(x=>!(x.autoDitto||x.manualDitto||x.retireOnly)||byUid.get(x.uid)?.ditto===true).map(x=>x.uid)),authorized=new Set([...active.keys(),...parentIds]);
     const fixed=s.residents.filter(m=>!authorized.has(m.uid)),room=s.cap-fixed.length;
     const groupConflict=(m,rows)=>m.groupKnown!==true||rows.some(o=>o.groupKnown!==true||m.singleGroup!==null&&m.singleGroup===o.singleGroup);
     const choose=(source,capacity,base=fixed)=>{const picked=[];for(const m of source){
@@ -613,8 +612,8 @@
     }return picked;};
     const trainPool=queue.map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const train=choose(trainPool,room);
-    const d=parents.map(p=>byUid.get(p.uid)).filter(m=>m?.ditto);
-    const breederPool=parents.map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
+    const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
+    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
     const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,room-1,[...fixed,ditto]):[];
     const incubKnown=Array.isArray(s.eggs)&&nurseryInt(s.eggCap)&&s.eggCap>=1&&s.eggCap<=4&&s.eggs.length<=s.eggCap;
     const breedingPossible=incubKnown&&s.eggs.length<s.eggCap&&room>=2&&ditto&&breeders.length>0&&!fixed.some(m=>m.ditto||m.breedingEligible!==false);
@@ -637,7 +636,7 @@
     if(old.some(m=>!m||!nurseryUid(m.uid)||!nurseryInt(m.level)||m.level<1||!nurseryInt(m.id)||m.id<1)||new Set(old.map(m=>m.uid)).size!==old.length||!nurseryInt(game.DITTO))return retry('居民不完整');
     const previous=old.map(m=>m.uid);
     if(!Array.isArray(request.proof)||request.proof.length!==previous.length||request.proof.some((u,i)=>u!==previous[i]))return retry('培育成员已变化');
-    const target=old.find(m=>m.uid===request.uid);
+    const target=old.find(m=>m.uid===request.uid);if(nurseryGrant.parents.some(x=>x.uid===request.uid&&(x.autoDitto||x.manualDitto||x.retireOnly))&&target?.id!==game.DITTO)return reject('自动百变怪身份不符');
     if(!target||save.mons.some(m=>m?.uid===target.uid)||nurseryAway(save).has(target.uid)||save.team.includes(target.uid))return retry('目标不在当前培育屋或位置冲突');
     if(!Array.isArray(p.eggs)||p.eggs.length>4||!Array.isArray(request.eggUids)||JSON.stringify(request.eggUids)!==JSON.stringify(p.eggs.map(e=>e.uid))||!nurseryInt(request.hatched)||request.hatched!==save.stats?.hatched)return retry('蛋位或孵化记录变化');
     const purpose=request.reason??'done',mode=request.mode??'train';
@@ -650,12 +649,13 @@
         const selection=nurseryRoster(nurseryGrant,roster);
         if(selection.mode!=='train'||nurseryGrant.parents.length&&!selection.incubKnown)return retry('当前原生条件已切换至繁育');
       }
+    }else if(purpose==='isolate'){const r=nurseryCycle({uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery,selection=r?.snapshotComplete&&nurseryRoster(nurseryGrant,r),wanted=new Set(selection?.target?.map(m=>m.uid)),idleMixed=selection?.incubKnown&&!selection.breedingPossible&&r.eggs.length<r.eggCap&&r.residents.some(m=>!m.ditto&&m.breedingEligible===true);if(!selection||r.switchSafe!==true||target.id!==game.DITTO||!nurseryGrant.parents.some(x=>x.uid===target.uid&&!x.retireOnly)||(nurseryGrant.mode==='breed'?'breed':selection.mode)!==mode||!(idleMixed||selection.target.length>0&&(mode==='train'||mode==='breed'&&wanted.has(target.uid)&&(r.residents.some(m=>!m.ditto&&!wanted.has(m.uid)&&m.breedingEligible!==false)||selection.target.some(m=>!m.ditto&&!r.residents.some(x=>x.uid===m.uid))))))return retry('暂退百变怪的混养条件已变化');
     }else if(purpose==='switch'){
       const roster=nurseryCycle({uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery;
       const eggs=p.eggs?.map(e=>e.uid);
       if(!roster?.snapshotComplete||roster.switchSafe!==true||JSON.stringify(request.eggUids)!==JSON.stringify(eggs)||request.hatched!==save.stats?.hatched)return retry('孵化槽或名单状态变化');
       const selection=nurseryRoster(nurseryGrant,roster),wanted=selection.target.map(m=>m.uid),replacement=selection.target.find(m=>m.uid===request.replacement);
-      if(selection.mode!==mode||!replacement||wanted.includes(target.uid)||!selection.authorized.has(target.uid)||
+      if(selection.mode!==mode||!replacement||wanted.includes(target.uid)||!selection.authorized.has(target.uid)||nurseryGrant.parents.some(x=>x.uid===target.uid&&x.retireOnly)&&!(mode==='breed'&&replacement.ditto===true&&nurseryGrant.parents.some(x=>x.uid===replacement.uid&&(x.autoDitto||x.manualDitto)))||
         !(roster.residents.some(m=>m.uid===replacement.uid)||roster.candidates.some(m=>m.uid===replacement.uid&&m.canAdd===true)))return retry('名单切换不再符合原生条件');
     }else return reject('不支持的取回动作');
     // 原生确认后调用的同一个业务函数；由游戏结算及保存，插件不写其字段。
@@ -674,7 +674,7 @@
     if(!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
     usedNurseryReturn=request.action;
     if(!nurseryGrantIdentity(request,c,now)||!nurseryUid(request.uid)||
-       !(nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid))||
+       !(nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid&&!x.retireOnly))||
        typeof game.toPension!=='function'||typeof game.getMon!=='function'||
        typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)return reject('授权或原生入口待核实');
     if(!nurseryNativeIdle(c,'roster'))return retry('原生状态已变化');
@@ -683,21 +683,20 @@
       JSON.stringify(request.proof)!==JSON.stringify(roster.residents.map(m=>m.uid))||
       JSON.stringify(request.eggUids)!==JSON.stringify(roster.eggs.map(e=>e.uid))||request.hatched!==roster.hatched)return retry('原生居民、蛋位或结算状态变化');
     const selection=nurseryRoster(nurseryGrant,roster),target=roster.candidates.find(m=>m.uid===request.uid&&m.canAdd===true);
-    if(!target||request.reason!=='fill'||request.mode!==selection.mode||!selection.target.some(m=>m.uid===target.uid)||
+    if(!target||nurseryGrant.parents.some(x=>x.uid===target.uid&&(x.autoDitto||x.manualDitto))&&!target.ditto||request.reason!=='fill'||request.mode!==selection.mode||!selection.target.some(m=>m.uid===target.uid)||
       (nurseryGrant.mode==='auto'||nurseryGrant.mode==='breed')&&nurseryGrant.parents.length&&!selection.incubKnown||
-      target.groupKnown!==true||roster.residents.some(m=>m.groupKnown!==true||target.singleGroup!==null&&m.singleGroup===target.singleGroup))return retry('目标、模式或独立槽位已变化');
+      target.groupKnown!==true||roster.residents.some(m=>m.groupKnown!==true||target.singleGroup!==null&&m.singleGroup===target.singleGroup)||roster.residents.some(m=>m.ditto)||target.ditto&&(selection.mode!=='breed'||selection.target.some(m=>!m.ditto&&!roster.residents.some(r=>r.uid===m.uid))||roster.residents.some(m=>!m.ditto&&m.breedingEligible!==false&&!selection.target.some(t=>t.uid===m.uid))))return retry('目标、模式、独立槽位或混养状态已变化');
     const matches=save.mons.filter(m=>m?.uid===target.uid),mon=matches[0];
     if(matches.length!==1||game.getMon(target.uid)!==mon||mon.lent||save.team.includes(target.uid)||nurseryAway(save).has(target.uid)||nurseryRoadProtected(target.uid,c))return retry('个体不在可用电脑中');
     const oldPC=save.mons.map(m=>m?.uid);
-    // Native toPension reorders Ditto to the end (stable order for other residents).
-    const expectedResidents=[...roster.residents,target].sort((a,b)=>Number(a.ditto)-Number(b.ditto)).map(m=>m.uid);
+    const expectedResidents=[...roster.residents,target].map(m=>m.uid);
     if(oldPC.some(u=>!nurseryUid(u))||new Set(oldPC).size!==oldPC.length)return retry('PC身份不完整');
     try{
       const route=nurseryRouteProof(c),value=game.toPension(target.uid);
       nurseryRefresh();
       const fresh=game.S,next=fresh?.pension?.mons?.map(x=>x?.mon?.uid),pc=fresh?.mons?.map(m=>m?.uid),expectedPC=oldPC.filter(u=>u!==target.uid);
       const exact=nurseryRouteIntact(route,context())&&value?.mon?.uid===target.uid&&!value.out&&fresh&&scope(fresh)===request.scope&&
-        Array.isArray(next)&&JSON.stringify(next)===JSON.stringify(expectedResidents)&&
+        Array.isArray(next)&&next.length===expectedResidents.length&&new Set(next).size===next.length&&expectedResidents.every(u=>next.includes(u))&&
         Array.isArray(pc)&&pc.length===expectedPC.length&&new Set(pc).size===pc.length&&expectedPC.every(u=>pc.includes(u));
       if(!exact)nurseryGrant=null;
       return {available:true,called:true,ok:exact,uid:target.uid};
@@ -974,7 +973,7 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'legendSummary', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm'].includes(request.command)) return;
       const c = context();
       if(!c&&request.command==='tradeNotice'){tradeNoticePrior=null;tradeNoticeRecent.clear();}
       result = request.command==='tradeDisarm'?tradeNative()?.disarm(request) : request.command==='natureDisarm'?natureNative()?.disarm(request) : !c ? { available: false }
@@ -982,7 +981,7 @@
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}
         : request.command==='natureArm'?natureNative()?.arm(request,c)
-        : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'dailyStatus' ? dailyStatus(c) : request.command === 'tradePlan' ? tradePlan(c) : request.command === 'tradeNotice' ? tradeNotice(c)
+        : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'dailyStatus' ? dailyStatus(c) : request.command === 'tradePlan' ? tradePlan(c) : request.command === 'tradeNotice' ? tradeNotice(c)
         : request.command === 'nurseryStatus' ? nurseryStatus(c)
         : request.command === 'nurseryInventory' ? nurseryInventory(request,c) : request.command === 'nurseryCycle' ? nurseryCycle(request,c) : request.command === 'nurseryArm' ? nurseryArm(request,c)
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)

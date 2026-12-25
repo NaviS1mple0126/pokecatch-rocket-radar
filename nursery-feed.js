@@ -51,7 +51,7 @@
     }
     return cfg.fullOnly?null:largest.find((key,i)=>available[i]>0)||null;
   }
-  function plan(cfg,s,now=Date.now()){
+  function plan(cfg,s,now=Date.now(),selected=null){
     const feed=normalize(cfg?.feed),p=s?.feed;
     if(cfg?.enabled!==true||!feed.enabled||!Object.keys(feed.fruits).length)return wait('自动催蛋未开启');
     if(!['auto','breed'].includes(cfg.mode)||!Array.isArray(cfg.parents))return wait('等待已授权繁育名单');
@@ -63,7 +63,14 @@
       s.eggs.some(e=>typeof e.ready!=='boolean')||!int(s.eggCap)||s.eggCap<1||s.eggCap>4||s.eggs.length>=s.eggCap||!int(s.hatched))return wait('等待完整蛋位或孵化空位');
     const ready=s.eggs.filter(e=>e.ready);
     if(ready.length&&!(cfg.collectEggs===true&&ready.every(e=>e.disposition==='skip')))return wait('先处理已经就绪的蛋');
-    const authorized=new Set(cfg.parents.map(m=>m?.uid)),residents=new Map(s.residents.map(m=>[m.uid,m]));
+    // The original parent authorization is a pool, not the exact active roster.
+    // Known planned members must match native current egg-producing IDs exactly.
+    if(selected!==null){
+      if(!Array.isArray(selected)||selected.filter(m=>m.ditto).length!==1||selected.find(m=>m.ditto)?.uid!==p.dittoUid||
+        !same(selected.filter(m=>!m.ditto&&m.breedingEligible===true).map(m=>m.uid),p.parentUids)||
+        !selected.every(m=>s.residents.some(r=>r.uid===m.uid)))return wait('当前产蛋成员与本轮目标不一致，暂停喂果');
+    }
+    const authorized=new Set(cfg.parents.filter(m=>!m.retireOnly).map(m=>m?.uid)),residents=new Map(s.residents.map(m=>[m.uid,m]));
     if(!authorized.has(p.dittoUid)||residents.get(p.dittoUid)?.ditto!==true||!p.parentUids.every(u=>authorized.has(u)&&residents.get(u)?.breedingEligible===true)||
        s.residents.some(m=>m.ditto&&m.uid!==p.dittoUid||!m.ditto&&m.breedingEligible!==false&&!p.parentUids.includes(m.uid)))return wait('繁育亲代尚未完全就位');
     const remaining=GOAL-p.progressMs-(p.gameTime-p.tickMs);

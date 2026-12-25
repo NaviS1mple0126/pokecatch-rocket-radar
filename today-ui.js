@@ -6,7 +6,7 @@
     ['raid', '每日异色团体战'], ['trade', '每日闪光交换']
   ]);
   const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换' };
-  const QUICK = [['road','路闪追踪','✦','road'],['offline','离线神兽','◇','offline'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
+  const QUICK = [['road','路闪追踪','✦','road'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
   const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-nav-icon')||fallback;
   const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄']};
   const states = { done: '已完成', todo: '待做', 'in-progress': '进行中', unknown: '待核实',
@@ -160,11 +160,15 @@
       coverage, compactCoverage, gapCount: gapRows.length, gapDetails: gapDetails.join('\n') };
   }
   function quickView(value) {
-    const v=value||{},r=v.road||{},b=v.berry||{},n=v.nursery||{};
+    const v=value||{},r=v.road||{},b=v.berry||{},n=v.nursery||{},l=v.legends||{};
+    const metric=(value,unknown)=>!count(value)||unknown!==false&&value===0?'—':unknown===false?number(value):'≥'+number(value);
+    const pending=[l.normalUnknown!==false||!count(l.normal)?'普通':'',l.chromaUnknown!==false||!count(l.chroma)?'异色':''].filter(Boolean);
+    const legend={normal:metric(l.normal,l.normalUnknown),chroma:metric(l.chroma,l.chromaUnknown),
+      status:pending.length?pending.join('、')+'待同步':'当前原生开放资格',quality:pending.length?'partial':'confirmed'};
     const nursery=count(n.residents)&&count(n.capacity)&&n.capacity>0&&n.residents<=n.capacity ? n.residents+' / '+n.capacity+' 培养中' : '查看进度';
     return {
       road:count(r.remaining) ? r.remaining.toLocaleString('en-US')+' 场 · '+(text(r.name)||'当前目标') : '查看候选',
-      offline: v.offlineHold===true?'在线操作已暂停':'查看预测',
+      legend,
       nursery:count(n.readyEggs)&&n.readyEggs>0 ? '待收蛋 '+n.readyEggs : nursery,
       berry:count(b.enabled)&&count(b.active)?'生效 '+b.active+' · 自动 '+b.enabled:'查看库存',
       routeIcon:count(r.remaining)&&count(r.id)&&r.id>0&&r.id<=999999?r.id:null
@@ -264,15 +268,18 @@
     <p id="pc-today-road-coverage">暂未记录到有效数据（北京时间）</p>
     <p id="pc-today-road-missed" hidden></p>
   </section>
-  <section class="pc-today-quick-grid" aria-label="火箭队快捷入口">${QUICK.map(([id,label,icon,key])=>`
+  <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
     <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
       <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong>${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
-    </button>`).join('')}</section>
+    </button>${i===0?`<article class="pc-today-legend-card" id="pc-today-legend-card" aria-label="当前可抓神兽">
+      <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
+      <div><strong>当前可抓神兽</strong><div class="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></div><small id="pc-today-legend-status">普通、异色待同步</small></div>
+    </article>`:''}`).join('')}</section>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
-    <p>待同步并非零次。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
+    <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
     <strong>路闪观察范围</strong><p id="pc-today-road-coverage-full">尚未建立可信观察基线，暂不显示数值。</p>
     <p id="pc-today-road-note">脱球、转糖及错过暂未独立统计，不能以遇闪减捕获推算脱球。</p>
     <div id="pc-today-road-gaps" hidden><strong id="pc-today-road-gap-summary">观察缺口</strong><p id="pc-today-road-gap-details"></p></div>
@@ -356,6 +363,8 @@
       set('road-gap-details', v.road.gapDetails); visible('road-gaps', !!v.road.gapCount);
       set('road-missed', '错过已选目标 ' + v.road.missed + '（不计入实际遇闪）'); visible('road-missed', v.road.missedKnown);
       for(const [id] of QUICK){set('quick-'+id+'-status',v.quick[id]);const button=get('quick-'+id);if(button)button.disabled=!canNavigate('quick-'+id);}
+      set('legend-normal',v.quick.legend.normal);set('legend-chroma',v.quick.legend.chroma);set('legend-status',v.quick.legend.status);
+      const legendCard=get('legend-card');if(legendCard?.dataset)legendCard.dataset.quality=v.quick.legend.quality;
       icon('quick-road-icon',v.quick.routeIcon,gameIcon('road','✦'));
       set('road-note', '脱球、转糖' + (v.road.missedKnown ? '' : '及错过') + '暂未独立统计，不能以遇闪减捕获推算脱球。');
       return v;

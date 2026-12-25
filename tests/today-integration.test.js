@@ -5,8 +5,8 @@ const { boot } = require('./hud-selection-fixture.cjs');
 const { freeze } = require('./helpers.cjs');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function dailyFixture() {
-  let scope = '42:123|all', dayTime = Date.parse('2026-12-24T12:00:00Z'), runs = 1, lost = false, available = true, observedOffset = 0, sprite = 'red', clockSure = true, tradeData={on:false};
-  const messages = [], statuses = [], draws = [], clears = [], network = [];
+  let scope = '42:123|all', dayTime = Date.parse('2026-12-24T12:00:00Z'), runs = 1, lost = false, available = true, observedOffset = 0, sprite = 'red', clockSure = true, tradeData={on:false}, legendData=null;
+  const messages = [], statuses = [], draws = [], clears = [], network = [], legendReads=[];
   let sourceImage = { currentSrc: 'https://pokecatch-online.app/assets/trainers/still/red.png', complete: true,
     naturalWidth: 32, naturalHeight: 48 };
   const h = boot({ clock: true, setup(ctx, elements, document) {
@@ -33,6 +33,7 @@ function dailyFixture() {
       statuses.push(value);
       return value;
     };
+    ctx.PCG_NATIVE_NAVIGATION.legendSummary=()=>{legendReads.push(scope);return legendData?{scope,observedAt:ctx.Date.now(),...legendData}:null;};
     // 原本路闪测试夹具通过保存数据模拟即时读取，不受今日来源改变。
     ctx.PCG_NATIVE_NAVIGATION.read = () => ctx.PCG_SAVE.read();
     ctx.chrome = { runtime: { sendMessage: message => {
@@ -49,8 +50,8 @@ function dailyFixture() {
   const road = (n, caught = n) => ({ dayKey: h.ctx.PCG_TODAY_ROAD_LEDGER.dateKey(dayTime),
     encounters: n, caught, coverageStart: dayTime - 500, coverageEnd: dayTime,
     confidence: 'observed', gaps: [], missedTargets: null });
-  return { ...h, tab, node, advance, road, messages, statuses, draws, clears, network,
-    setTrade:v=>{tradeData=v;},setScope: v => { scope = v; }, setRuns: n => { runs = n; }, setAvailable: v => { available = v; },
+  return { ...h, tab, node, advance, road, messages, statuses, draws, clears, network, legendReads,
+    setLegends:v=>{legendData=v;},setTrade:v=>{tradeData=v;},setScope: v => { scope = v; }, setRuns: n => { runs = n; }, setAvailable: v => { available = v; },
     setLost: v => { lost = v; }, setDay: time => { dayTime = time; }, setObservedOffset: offset => { observedOffset = offset; }, setSprite: v => { sprite = v; },
     setImage: v => { sourceImage = v; }, setClockSure: v => { clockSure = v; } };
 }
@@ -279,15 +280,37 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.deepEqual(h.actions,[]);
 });
 
-test('首页未用完交换点击进入现有交换方案，四快捷只切实际插件页面而非自动动作',()=>{
+test('首页未用完交换点击进入现有交换方案，快捷只切实际插件页面而非自动动作',()=>{
  const h=dailyFixture();h.setDay(h.ctx.Date.now());h.setTrade({on:true,caps:[5,2,1],reset1912:true,day:{d:h.ctx.PCG_TODAY_TASKS.dayKey(h.ctx.Date.now()),ns:[2,1,0]},outs:[]});
  h.advance();
  h.node('launcher').onclick();h.tab('today').onclick();
  assert.equal(h.node('today-trade-jump').hidden,false);
  h.node('today-trade-jump').onclick();assert.equal(h.node('trade-panel').hidden,false);assert.equal(h.node('subtab-trade').getAttribute('aria-selected'),'true');
  h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);
- h.tab('today').onclick();h.node('today-quick-offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
+ h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);assert.equal(h.node('today-legend-card').onclick,undefined);h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
  h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);
  h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);
  assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
+});
+
+test('真实 content 首页神兽卡低频刷新，切号/失联/隐藏防旧数字，主离线入口仍独立',()=>{
+ const h=dailyFixture();
+ const summary={normal:4,chroma:2,normalUnknown:false,chromaUnknown:false};
+ h.setLegends(summary);assert.equal(h.legendReads.length,0);
+ h.node('launcher').onclick();h.tab('today').onclick();h.advance();
+ assert.equal(h.legendReads.length,1);assert.equal(h.node('today-legend-normal').textContent,'4');
+ assert.equal(h.node('today-legend-chroma').textContent,'2');assert.equal(h.node('today-legend-card').onclick,undefined);
+ h.setLegends({...summary,normal:3,chroma:0,chromaUnknown:true});
+ h.advance();assert.equal(h.legendReads.length,1);assert.equal(h.node('today-legend-normal').textContent,'4');
+ for(let i=0;i<14;i++)h.advance();assert.equal(h.legendReads.length,2);
+ assert.equal(h.node('today-legend-normal').textContent,'3');assert.equal(h.node('today-legend-chroma').textContent,'—');
+ h.setScope('88:321|all');h.setLegends({...summary,scope:'42:123|all'});h.advance();
+ assert.equal(h.legendReads.length,3);assert.equal(h.node('today-legend-normal').textContent,'—');
+ h.setLost(true);h.advance();assert.equal(h.node('today-legend-chroma').textContent,'—');assert.equal(h.legendReads.length,3);
+ h.setLost(false);h.setLegends({...summary,normal:0,chroma:0});h.advance();
+ assert.equal(h.node('today-legend-normal').textContent,'0');assert.equal(h.node('today-legend-chroma').textContent,'0');
+ h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);const reads=h.legendReads.length;
+ for(let i=0;i<18;i++)h.advance();assert.equal(h.legendReads.length,reads);
+ h.tab('today').onclick();h.advance();assert.equal(h.legendReads.length,reads+1);
+ assert.deepEqual(h.network,[]);assert.deepEqual(h.actions,[]);
 });

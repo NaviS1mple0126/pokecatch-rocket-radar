@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-const { harness, nurseryHarness } = require('./native-navigation-harness.cjs');
+const { harness, nurseryHarness, advancedEggHarness } = require('./native-navigation-harness.cjs');
 
 test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴露游戏对象', () => {
   const h = harness();
@@ -497,28 +497,6 @@ test('去进化拒绝账号切换、个体状态变化、非前台、原生弹�
  }
 });
 
-function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
- const h=nurseryHarness(),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
- delete raw.shiny;if(resolved)raw.so=shiny?1:0;
- h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
- h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
- h.namespace.SPECIALS={noShiny:()=>false};g.DEX={25:{},4:{}};g.homeHere=()=> 'kanto';g.homeKey=x=>x;
- let dup=duplicate,serverOk=true,rolls=0,queries=0;
- g.isDup=(m,region)=>{queries++;assert.equal(m.id,25);assert.equal(m.shiny,true);assert.equal(region,'kanto');return dup;};
- g.eggRate=()=>.5;g.fixedRoll=()=>{rolls++;throw Error('禁止未得到服务器实际结果的预测');};
- g.openEgg=async uid=>{
-   h.calls.push(['resolve',uid]);assert.equal(uid,'egg');
-   if(!serverOk)return {ok:false,wait:'net'};
-   const s=h.get();h.set({...s,pension:{...s.pension,eggs:s.pension.eggs.map(e=>e.uid===uid?{...e,so:shiny?1:0}:e)}});return {ok:true};
- };
- g.hatchEgg=uid=>{
-   h.calls.push(['collect',uid]);const s=h.get(),mon={uid,id:25,level:5,shiny};
-   h.set({...s,mons:[...s.mons,mon],pension:{...s.pension,eggs:s.pension.eggs.filter(e=>e.uid!==uid)},stats:{...s.stats,hatched:s.stats.hatched+1}});
-   return {mon,isNew:true};
- };
- const intent=(s,kind,uid='egg')=>({kind,scope:s.scope,uid,residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched});
- return {...h,intent,rolls:()=>rolls,queries:()=>queries,setDup:v=>dup=v,setServer:v=>serverOk=v};
-}
 
 test('服务器实际结果确认与孵化分开，只处理已经就绪的同一 UID，绝不读取未来蛋随机值',async()=>{
  const h=advancedEggHarness(),s=h.bridge.nurseryCycle([],true);
@@ -554,8 +532,10 @@ test('服务器确认网络不明确、未就绪、状态变化或收取授权�
  const h=advancedEggHarness(),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve','future'),g.grant).called,false);
  h.setServer(false);assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),g.grant).ok,true);await new Promise(r=>setImmediate(r));
- const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'unknown');
+ const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'unknown');assert.equal(after.eggs[0].resolution,'unperformed');
  assert.equal(h.bridge.nurseryEggAction(h.intent(after,'resolve'),g.grant).called,false);assert.deepEqual(h.calls,[['resolve','egg']]);
+ h.advance(15001);h.setServer(true);const retry=h.bridge.nurseryCycle([],true);assert.equal(retry.eggs[0].disposition,'resolve');
+ assert.equal(h.bridge.nurseryEggAction(h.intent(retry,'resolve'),g.grant).ok,true);await new Promise(r=>setImmediate(r));assert.equal(h.bridge.nurseryCycle([],true).eggs[0].resolution,'confirmed');assert.deepEqual(h.calls,[['resolve','egg'],['resolve','egg']]);
  const no=advancedEggHarness({resolved:true,shiny:false}),a=no.bridge.nurseryCycle([],true),ng=no.bridge.nurseryArm(a.scope,[],false);
  assert.equal(no.bridge.nurseryEggAction(no.intent(a,'collect'),ng.grant).called,false);assert.deepEqual(no.calls,[]);
  const blocked=advancedEggHarness({resolved:true,shiny:false}),b=blocked.bridge.nurseryCycle([],true),bg=blocked.bridge.nurseryArm(b.scope,[],true);
@@ -698,13 +678,13 @@ test('原生入驻异常结果不重试',()=>{
  assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.equal(a.h.calls.length,1);
 });
 
-test('蛋亲代原生入驻时百变怪自动排到最后仍准确结算',()=>{
+test('原生按真实规则百变怪自动排到首位，按UID集合准确结算',()=>{
  const h=nurseryHarness(),old=h.get(),ditto={uid:'ditto',id:132,level:10},parent={uid:'parent',id:7,level:20};
- h.set({...old,mons:[...old.mons,parent],pension:{...old.pension,mons:[{mon:ditto,candy:0}]}});
+ h.set({...old,mons:[...old.mons,ditto],pension:{...old.pension,mons:[{mon:parent,candy:0}]}});
  const s=h.bridge.nurseryCycle(['ditto','parent']),grant=h.bridge.nurseryArm(s.scope,[],false,[{uid:'ditto'},{uid:'parent'}],'breed');
- const intent={scope:s.scope,uid:'parent',mode:'breed',reason:'fill',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};
+ const intent={scope:s.scope,uid:'ditto',mode:'breed',reason:'fill',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};
  assert.equal(h.bridge.nurseryAdd(intent,grant.grant).ok,true);
- assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['parent','ditto']);
+ assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['ditto','parent']);
 });
 test('原生路闪最后站立个体仍不可自动入驻',()=>{
  const a=nurseryAddHarness();a.h.get().road=['offscreen'];a.h.namespace.Game.roadLast=()=>{throw Error('读取不得调用会修改路线的原生 helper');};
@@ -848,9 +828,10 @@ test('地下通道蛋亲代先等自然返回，同账号原授权按同 UID 进
  // Mock the user's original game return, not a plugin recall. The original selected UID and grant remain valid.
  const a=h.get();h.set({...a,mons:[...a.mons,parent],under:{slots:[]}});
  const fresh=h.bridge.nurseryCycle(ids),intent=C.plan(cfg,{...fresh,...flags},fresh.observedAt);
- assert.equal(intent.kind,'add');assert.equal(intent.uid,parent.uid);assert.equal(h.bridge.nurseryInventory({uids:[parent.uid]}).rows[0].location,'pc');
- assert.equal(h.bridge.nurseryAdd(intent,grant.grant).ok,true);assert.deepEqual(h.calls,[['add',parent.uid]]);
- assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),[parent.uid,'d']);
+ assert.equal(intent.kind,'remove');assert.equal(intent.reason,'isolate');assert.equal(h.bridge.nurseryInventory({uids:[parent.uid]}).rows[0].location,'pc');
+ assert.equal(h.bridge.nurseryReturn(intent,null,grant.grant).ok,true);
+ for(let i=0;i<2;i++){const next=h.bridge.nurseryCycle(ids),step=C.plan(cfg,{...next,...flags},next.observedAt);assert.equal(step.kind,'add');assert.equal(step.uid,i===0?parent.uid:'d');assert.equal(h.bridge.nurseryAdd(step,grant.grant).ok,true);}
+ assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['d',parent.uid]);
 });
 test('地下通道实际仍外出、仅 UID 引用、结构不明或换账号时原生入驻均不调用',()=>{
  for(const variant of ['owned','ref','invalid','account']){
@@ -992,4 +973,24 @@ test('原生入驻、取回和催蛋遇短暂安全门变化，明确未调用�
  const b=nurseryHarness(),s=b.bridge.nurseryCycle(['x']),g=b.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false),intent={scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid),eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched};
  b.setModal(true);r=b.bridge.nurseryReturn(intent,70,g.grant);assert.equal(r.retryable,true);assert.equal(r.called,false);b.setModal(false);assert.equal(b.bridge.nurseryReturn(intent,70,g.grant).ok,true);
  const f=nurseryFeedHarness(),p=f.intent(),grant=f.arm();f.setModal(true);r=f.bridge.nurseryFeed(p,grant.grant);assert.equal(r.retryable,true);assert.equal(r.called,false);f.setModal(false);assert.equal(f.bridge.nurseryFeed(p,grant.grant).ok,true);
+});
+
+test('原生开蛋明确网络等待不消耗、不暂停授权；后台重试后真实孵化，未知的已确认异色判重不误暂停',async()=>{
+ for(const mixed of [false,true]){
+  const h=advancedEggHarness({resolved:false,shiny:mixed});nurseryOrdinaryBattle(h);vm.runInContext(fs.readFileSync(path.join(root,'nursery-feed.js'),'utf8'),h.native);
+  if(mixed){h.namespace.FORMS.LIST=[{base:25,id:25001,weather:['rain']}];h.namespace.Game.DEX[25001]={};h.namespace.Game.isDup=m=>m.id===25;}
+  else h.setServer(false);
+  const E=require('../nursery-executor.js'),R=require('../nursery-resume.js'),s=h.bridge.nurseryCycle([],true),memory={};
+  const wait=()=>new Promise(r=>setImmediate(r));let seq=0,held=false;
+  const journal=R.create({get:async k=>structuredClone({[k]:memory[k]}),set:async v=>Object.assign(memory,structuredClone(v))},k=>'resolve-retry.'+k,()=>String(++seq));
+  const executor=E.create({doc:{addEventListener(){},removeEventListener(){}},journal,read:(ids,collect,feed)=>h.bridge.nurseryCycle(ids,collect,feed),
+    guard:own=>({operationIdle:own?held:!held,trackingIdle:true,offlineIdle:true}),lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;},
+    arm:(scope,q,collect,parents,mode,feed)=>h.bridge.nurseryArm(scope,q,collect,parents,mode,feed),disarm:g=>h.bridge.nurseryDisarm(g),clock:()=>h.native.Date.now(),
+    eggAction:(intent,g)=>h.bridge.nurseryEggAction(intent,g)});
+  assert.equal(executor.edit(s.scope,[],[],'auto'),true);const record=await journal.enable(s.scope,[],true,[],'auto');assert.equal(executor.enable(s.scope,true,record),true);
+  for(let i=0;i<5;i++){h.advance(1100);executor.pulse();await wait();}
+  assert.deepEqual(h.calls,[['resolve','egg']]);let rec=await journal.read(s.scope);assert.equal(rec.pending,null);assert.equal(rec.active,true);assert.equal(executor.state().phase,'armed');assert.equal(h.get().stats.hatched,3);
+  if(mixed){const next=h.bridge.nurseryCycle([],true);assert.equal(next.eggs[0].resolution,'confirmed');assert.equal(next.eggs[0].disposition,'unknown');}
+  else {h.setServer(true);for(let i=0;i<25;i++){h.advance(1100);executor.pulse();await wait();}assert.deepEqual(h.calls,[['resolve','egg'],['resolve','egg'],['collect','egg']]);assert.equal(h.get().stats.hatched,4);assert.equal((await journal.read(s.scope)).pending,null);assert.equal(executor.state().phase,'armed');}
+ }
 });
