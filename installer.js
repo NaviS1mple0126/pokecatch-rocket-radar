@@ -6,7 +6,7 @@ const current = chrome.runtime.getManifest().version;
 const apply = byId('apply'), choose = byId('choose'), statusLine = byId('status');
 const zipButton = byId('download-zip');
 const canWriteDirectory = typeof window.showDirectoryPicker === 'function';
-let dir, state, source, writing = false;
+let dir, state, source, writing = false, downloadNode = 'GitHub Release';
 byId('fallback').href = policy.RELEASES + '/latest';
 byId('directory-update').hidden = apply.hidden = !canWriteDirectory;
 
@@ -55,13 +55,15 @@ choose.onclick = async () => {
 };
 // 总进度按阶段分配，阶段内使用实际接收字节或已处理文件数。
 const phases = {
-  download: ['下载更新包', 0, 45], verify: ['校验安装文件', 45, 60],
+  source: ['切换下载源', 0, 45], download: ['下载更新包', 0, 45], verify: ['校验安装文件', 45, 60],
   backup: ['比对并备份文件', 60, 80], write: ['写入并复核文件', 80, 99],
   rollback: ['恢复原文件', 0, 100], done: ['安装完成', 100, 100],
   saved: ['安装包已校验', 100, 100]
 };
 function progress(phase, completed, total) {
-  const [title, start, end] = phases[phase];
+  if (phase === 'source') { downloadNode = completed; completed = 0; total = 0; }
+  const [label, start, end] = phases[phase];
+  const title = phase === 'source' || phase === 'download' ? label + ' · ' + downloadNode : label;
   const percent = start + (total ? Math.floor((end - start) * completed / total) : 0);
   const meter = byId('meter');
   meter.hidden = false;
@@ -72,14 +74,31 @@ function progress(phase, completed, total) {
   const size = n => (n / 1048576).toFixed(2);
   byId('count').textContent = phase === 'done' ? '正在重新加载扩展，请稍候…'
     : phase === 'saved' ? '火箭队-' + state.version + '.zip · 请在下载记录中确认文件'
+    : phase === 'source' ? '正在连接备用下载源…'
     : phase === 'download' ? size(completed) + ' / ' + size(total) + ' MB'
     : total ? completed + ' / ' + total + ' 个文件' : '正在核对更新包摘要…';
+}
+async function verifiedState() {
+  downloadNode = 'GitHub Release';
+  statusLine.textContent = '正在核实正式发布信息，请稍候…';
+  const latest = await chrome.runtime.sendMessage({ type: 'pcg-update-verify' });
+  if (!latest || latest.message || latest.status === 'error') {
+    throw new Error(latest?.message || '无法核实正式发布信息，请稍后重试');
+  }
+  if (!latest.available || latest.version !== state.version || latest.digest !== state.digest ||
+    latest.bytes !== state.bytes || latest.download !== state.download ||
+    latest.bundle?.hash !== state.bundle?.hash || latest.bundle?.size !== state.bundle?.size ||
+    latest.bundle?.url !== state.bundle?.url) {
+    throw new Error('正式发布信息已变化，请重新打开更新页确认新版后重试');
+  }
+  return latest;
 }
 async function update(lock) {
   if (!lock) throw new Error('另一个更新页正在工作');
   await folder.verify(dir, current);
+  const verified = await verifiedState();
   statusLine.textContent = '更新中，请保持此页打开。';
-  const data = await folder.download(state, current, progress);
+  const data = await folder.download(verified, current, progress);
   const backup = await folder.install(dir, data, current, progress);
   progress('done');
   apply.hidden = true;
@@ -111,8 +130,9 @@ zipButton.onclick = async () => {
   try {
     const origins = chrome.runtime.getManifest().optional_host_permissions;
     if (!await chrome.permissions.request({ origins })) throw new Error('需要允许从 GitHub 下载，请重试或前往发布页');
+    const verified = await verifiedState();
     statusLine.textContent = '正在下载并校验 ZIP，请保持此页打开…';
-    const bytes = await folder.downloadZip(state, current, progress);
+    const bytes = await folder.downloadZip(verified, current, progress);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
     const link = document.createElement('a');
     link.href = url;

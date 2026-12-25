@@ -13,6 +13,7 @@
   function allowed(name) {
     return typeof name === 'string' && name.length < 180 &&
       /^(?:[a-zA-Z0-9_-]+\.(?:js|css|html)|manifest\.json|README\.md|RELEASE_NOTES\.md|update\.cmd|install-auto-update\.cmd|runtime-files\.json|icons\/rocket-\d+\.png|sandbox\/[\w-]+\.(?:js|html)|elite-engine\/[\w./-]+\.(?:js|json|wasm)|updater\/(?:core|update)\.cjs)$/.test(name) &&
+      !name.split('/').some(p => !p || p === '.' || p === '..') &&
       !/(?:^|\/)(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(name);
   }
   function identity(manifest, version) {
@@ -52,17 +53,44 @@
     const bundle = state.bundle;
     if (!bundle || !Number.isSafeInteger(bundle.size) || bundle.size < 1 || bundle.size > limit) throw new Error('请从发布页下载 ZIP');
     policy.assetUrl(bundle.url, state.version, 'rocket-team-' + state.version + '.json');
-    const bytes = await downloadBytes(bundle.url, bundle.size, progress);
+    if (!state.available || policy.compare(state.version, current) <= 0) throw new Error('安装包版本异常');
+    const bytes = await verifiedBytes(state.version, 'json', bundle.size, bundle.hash, progress);
     return decode(bytes, state, current, progress);
   }
+  async function verifiedBytes(version, ext, size, hash, progress) {
+    if (!/^[a-f0-9]{64}$/i.test(hash || '') || !Number.isSafeInteger(size) || size < 1 || size > limit) throw new Error('下载声明无效');
+    const sources = policy.assetSources(version, ext);
+    // 先单发 Release，不重复消耗正常链路流量。故障时至多两路，校验成功才取消其余请求。
+    const waves = [[sources[0]], sources.slice(1, 3), [sources[3]], sources.slice(4)];
+    let failure = '无可用源';
+    for (const [i, group] of waves.entries()) {
+      if (i) progress?.('source', group.map(x => new URL(x).hostname).join(' / '), 0);
+      const controllers = group.map(() => new AbortController());
+      const deadline = AbortSignal.timeout(i ? 12000 : 8000);
+      const cancel = () => controllers.forEach(c => c.abort());
+      deadline.addEventListener('abort', cancel, { once: true });
+      try {
+        return await Promise.any(group.map(async (source, j) => {
+          const signal = controllers[j].signal;
+          const bytes = await downloadBytes(source, size, progress, signal);
+          if (signal.aborted) throw new Error('超时');
+          if (await digest(bytes) !== hash.toLowerCase()) throw new Error('SHA-256 不匹配');
+          return bytes;
+        }));
+      } catch (error) { failure = deadline.aborted ? '连接超时' : error.errors?.at(-1)?.message || '连接失败'; }
+      finally { deadline.removeEventListener('abort', cancel); cancel(); }
+    }
+    throw new Error('所有下载源均不可用或校验失败：' + failure);
+  }
   // 目录安装与手机 ZIP 保存共用下载边界；ZIP 不在页面中执行或解压。
-  async function downloadBytes(source, size, progress) {
+  async function downloadBytes(source, size, progress, signal) {
     if (!Number.isSafeInteger(size) || size < 1 || size > limit) throw new Error('下载文件大小异常');
     progress?.('download', 0, size);
-    const response = await fetch(source, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
-    const url = new URL(response.url);
-    if (!response.ok || url.protocol !== 'https:' || url.username || url.password || url.port || !['github.com', 'release-assets.githubusercontent.com',
-      'objects.githubusercontent.com'].includes(url.hostname)) throw new Error('下载失败，请检查 GitHub 连接');
+    const release = source.startsWith(policy.RELEASES + '/download/');
+    const response = await fetch(source, { credentials: 'omit', cache: 'no-store', redirect: release ? 'follow' : 'error',
+      referrerPolicy: 'no-referrer', signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (!policy.assetDestination(source, response.url)) throw new Error('下载来源异常');
     const bytes = new Uint8Array(size), reader = response.body.getReader();
     let offset = 0;
     while (true) {
@@ -80,10 +108,10 @@
     if (!state?.available || policy.compare(state.version, current) <= 0 || !/^[a-f0-9]{64}$/i.test(state.digest || '')) {
       throw new Error('新版 ZIP 信息或摘要不完整，请重新检查更新');
     }
-    const url = policy.assetUrl(state.download, state.version, 'rocket-team-' + state.version + '.zip');
-    const bytes = await downloadBytes(url, state.bytes, progress);
+    policy.assetUrl(state.download, state.version, 'rocket-team-' + state.version + '.zip');
+    const bytes = await verifiedBytes(state.version, 'zip', state.bytes, state.digest, progress);
     progress?.('verify', 0, 1);
-    if (await digest(bytes) !== state.digest.toLowerCase() || bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) {
+    if (bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) {
       throw new Error('ZIP 摘要或格式校验失败，请重新下载');
     }
     progress?.('verify', 1, 1);

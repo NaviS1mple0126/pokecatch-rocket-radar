@@ -7,10 +7,10 @@ const root = path.join(__dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), manifest.background.service_worker, 'update-policy.js', 'folder-update.js', 'installer.js', 'offline-engine.js', 'offline-estimates.js', 'offline-target.js', 'offline-ui.js', 'sandbox/offline-compat.js'])];
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
-production.push('offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js');
+production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs');
-const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/hud-selection-fixture.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/publish-mirrors.cjs', 'scripts/build-ios-userscript.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/hud-selection-fixture.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
 const assets = ['sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'sandbox/elite-wasm.js'];
 files.push(...assets);
 for (const file of files) {
@@ -30,12 +30,12 @@ formatted.push('tracking-controller.js', 'tracking-runner.js', 'offline-state.js
   'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles);
 formatted.push('elite-engine.html', 'elite-engine-host.js', ...assets);
 formatted.push('sandbox/offline-compat.js', 'folder-update.js', 'installer.js', 'installer.css', 'installer.html',
-  'scripts/publish.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
+  'scripts/publish.cjs', 'scripts/publish-mirrors.cjs', 'scripts/build-ios-userscript.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', '.github/workflows/release.yml', 'RELEASE_NOTES.md');
 require('../update-policy.js').parts(manifest.version);
 const notes = fs.readFileSync(path.join(root, 'RELEASE_NOTES.md'), 'utf8');
 assert.equal(notes.split(/\r?\n/)[0], manifest.name + ' ' + manifest.version, '更新日志首行应为插件名称和新版本号');
 assert.ok(/^- \S/m.test(notes) && notes.length <= 12000, '请填写本版更新内容，最多12000字');
-formatted.push('update-policy.js', 'update-background.js', 'update-ui.js', 'scripts/package.cjs', 'updater/core.cjs', 'updater/update.cjs');
+formatted.push('ios/panel.js', 'update-policy.js', 'update-background.js', 'update-ui.js', 'scripts/package.cjs', 'updater/core.cjs', 'updater/update.cjs');
 formatted.push('navigation-main.js', 'navigation-bridge.js', 'today-tasks.js', 'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-ui.js', 'today-runtime.js');
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');

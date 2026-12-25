@@ -18,6 +18,32 @@ async function latest(version, download = core.download) {
     }
   }
 }
+async function downloadArchive(release, current, download = core.download, onSource) {
+  // 摘要只接受 latest() 返回的正式元数据；各镜像仅提供原始文件。
+  if (!release?.available || policy.compare(release.version, current) <= 0 ||
+    !/^[a-f0-9]{64}$/.test(release.digest || '') || !Number.isSafeInteger(release.bytes) ||
+    release.bytes <= 0 || release.bytes > 40 * 1024 * 1024) throw new Error('新版安装包信息或摘要异常');
+  policy.assetUrl(release.download, release.version, 'rocket-team-' + release.version + '.zip');
+  const sources = policy.assetSources(release.version, 'zip');
+  const deadline = performance.now() + 60000;
+  let last = '下载超时';
+  for (let i = 0; i < sources.length; i++) {
+    const source = sources[i], remaining = deadline - performance.now();
+    if (remaining < 1) break;
+    const timeout = Math.min(30000, Math.max(1, Math.floor(remaining / (sources.length - i))));
+    onSource?.(new URL(source).hostname, i + 1, sources.length);
+    try {
+      const bytes = await download(source, release.bytes, undefined, timeout);
+      if (bytes.length !== release.bytes || core.sha256(bytes) !== release.digest ||
+        bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) throw new Error('安装包完整性校验失败');
+      return bytes;
+    } catch (error) {
+      // 该源不可用、内容不完整或摘要不匹配：丢弃内容，只尝试下一个固定源。
+      last = new URL(source).hostname + '：' + String(error.message || error).slice(0, 160);
+    }
+  }
+  throw new Error('所有正式安装包下载源不可用或校验失败，未替换任何文件；请前往正式发布页手动下载。最后错误：' + last);
+}
 async function main() {
   const root = path.resolve(__dirname, '..');
   if (process.platform !== 'win32') throw new Error('文件夹更新器目前支持Windows');
@@ -41,14 +67,8 @@ async function main() {
   }
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-update-'));
   try {
-    const archive = await core.download(release.download, 40 * 1024 * 1024);
-    let expected = release.digest;
-    if (!expected && release.checksum) {
-      const text = (await core.download(release.checksum, 4096)).toString('utf8').trim();
-      const match = text.match(/^([a-f0-9]{64})\s+([^\r\n]+)$/i);
-      if (match && match[2] === release.asset) expected = match[1].toLowerCase();
-    }
-    if (!expected || core.sha256(archive) !== expected || archive.length !== release.bytes) throw new Error('安装包完整性校验失败，未替换任何文件');
+    const archive = await downloadArchive(release, manifest.version, core.download,
+      (host, i, count) => console.log('尝试下载（' + i + '/' + count + '）：' + host));
     const zip = path.join(temp, 'release.zip'), stage = path.join(temp, 'stage');
     fs.writeFileSync(zip, archive); fs.mkdirSync(stage);
     core.extract(zip, stage);
@@ -63,4 +83,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { main, latest };
+module.exports = { main, latest, downloadArchive };

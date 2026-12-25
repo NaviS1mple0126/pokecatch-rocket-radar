@@ -27,6 +27,24 @@
       actual.username || actual.password || actual.port) throw new Error('发布资源地址不属于指定仓库');
     return expected;
   }
+  // 静态文件只按已校验的版本构造；第三方不能参与 latest.json 或提供摘要。
+  function assetSources(version, ext) {
+    parts(version);
+    if (ext !== 'zip' && ext !== 'json') throw new Error('不支持的更新资源');
+    const name = 'rocket-team-' + version + '.' + ext, path = 'downloads/v' + version + '/' + name;
+    return [RELEASES + '/download/v' + version + '/' + name,
+      ...SOURCES.map(s => s.replace('latest.json', path)),
+      ...['cdn', 'fastly', 'testingcf'].map(host => 'https://' + host + '.jsdelivr.net/gh/' + REPO + '@gh-pages/' + path)];
+  }
+  function assetDestination(source, final) {
+    if (source === final) return true;
+    if (!source.startsWith(RELEASES + '/download/')) return false;
+    try {
+      const u = new URL(final);
+      return u.protocol === 'https:' && !u.username && !u.password && !u.port && !u.hash &&
+        ['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(u.hostname);
+    } catch { return false; }
+  }
   function release(data, current) {
     parts(current);
     if (!data || data.draft || data.prerelease || typeof data.tag_name !== 'string' || !data.tag_name.startsWith('v')) throw new Error('仅支持已发布的稳定版本');
@@ -58,7 +76,7 @@
     if (!result.digest || !result.bundle || !Number.isSafeInteger(result.bytes)) throw new Error('发布信息缺少有效的安装包摘要');
     return result;
   }
-  const api = { REPO, SOURCES, RELEASES, parts, compare, assetUrl, release, metadata };
+  const api = { REPO, SOURCES, RELEASES, parts, compare, assetUrl, assetSources, assetDestination, release, metadata };
   root.PCG_UPDATE_POLICY = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

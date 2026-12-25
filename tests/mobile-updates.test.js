@@ -21,7 +21,7 @@ async function page(options = {}) {
     return elements.get(id);
   };
   const ctx = vm.createContext({ PCG_UPDATE_POLICY: policy, TextDecoder, TextEncoder, Uint8Array,
-    crypto: webcrypto, Blob, AbortSignal, Date,
+    crypto: webcrypto, Blob, AbortSignal, AbortController, Date,
     URL: class extends URL {
       static createObjectURL(blob) { blobs.push(blob); return 'blob:verified-zip'; }
       static revokeObjectURL(url) { assert.equal(url, 'blob:verified-zip'); }
@@ -29,6 +29,7 @@ async function page(options = {}) {
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); },
     fetch: async (url, init) => {
       requests.push({ url, init });
+      if (options.respond) return options.respond(url, init);
       if (options.fetchError) throw Error('网络断开');
       return { ok: true, url: options.redirect || url, body: new ReadableStream({ start(controller) {
         controller.enqueue(options.bytes || zip); controller.close();
@@ -43,7 +44,7 @@ async function page(options = {}) {
     location: { hash: '', pathname: '/installer.html' }, history: { replaceState() {} },
     chrome: {
       runtime: { getManifest: () => ({ version: '1.4.2', optional_host_permissions: ['https://github.com/*'] }),
-        sendMessage: async () => ({ ...state(), ...options.state }), reload() { writes.push('reload'); } },
+        sendMessage: async msg => ({ ...state(), ...options.state, ...(msg.type === 'pcg-update-verify' ? options.verified : {}) }), reload() { writes.push('reload'); } },
       permissions: { request: () => options.permission ? options.permission() : Promise.resolve(true) },
       tabs: { create: async value => { if (options.tabError) throw Error('禁止内置页'); tabs.push(value.url); } },
       storage: { local: { set: async () => writes.push('storage'), remove: async () => {} } }
@@ -163,5 +164,50 @@ test('游戏内更新入口按目录能力显示下载指引，电脑保留一�
     node('#pc-update-open').onclick();
     await node('#pc-release-go').onclick({ isTrusted: true });
     assert.match(node('#pc-update-status').textContent, directory ? /安装页/ : /下载 ZIP.*导入/);
+  }
+});
+
+
+test('手机 ZIP 下载从 Release 故障、Pages 错摘要及 raw 重定向切到固定 CDN，未扩大扩展权限', async () => {
+  const sources = policy.assetSources('9.0.0', 'zip');
+  const p = await page({ respond: async (url, init) => {
+    const n = sources.indexOf(url);
+    assert.equal(init.redirect, n === 0 ? 'follow' : 'error');
+    if (n === 0) throw Error('timeout');
+    return { ok: true, url: n === 2 ? 'https://evil.example/redirect' : url,
+      body: new Blob([n === 1 ? Buffer.alloc(zip.length) : zip]).stream() };
+  } });
+  await p.click('download-zip');
+  assert.deepEqual(p.requests.map(r => r.url), sources.slice(0, 4));
+  assert.deepEqual(Buffer.from(await p.blobs[0].arrayBuffer()), zip);
+  assert.equal(p.downloads.length, 1);
+  const manifest = require('../manifest.json');
+  assert.ok(![...manifest.host_permissions, ...manifest.optional_host_permissions].some(x => x.includes('jsdelivr')));
+});
+
+test('固定镜像不能给出官方版本信息、替换版本路径、携带凭据或跳回同主机任意路径', () => {
+  const urls = policy.assetSources('4.10.4', 'json');
+  assert.equal(urls.length, 6);
+  for (const url of urls) {
+    assert.match(url, /v4\.10\.4\/rocket-team-4\.10\.4\.json$/);
+    assert.ok(policy.assetDestination(url, url));
+    assert.ok(!policy.assetDestination(url, url + '?override'));
+    assert.ok(!policy.assetDestination(url, url.replace('4.10.4', '4.10.3')));
+  }
+  for (const url of urls.slice(1)) assert.ok(!policy.assetDestination(url, 'https://objects.githubusercontent.com/bin'));
+  assert.ok(!policy.assetDestination(urls[0], 'https://user@objects.githubusercontent.com/bin'));
+  assert.ok(!policy.SOURCES.some(url => /jsdelivr/.test(url)));
+  assert.throws(() => policy.assetSources('../', 'json'));
+  assert.throws(() => policy.assetSources('4.10.4', 'js'));
+});
+
+test('已打开的页面不能用旧版缓存授权：正式源失联或摘要、版本改变均零下载', async () => {
+  for (const verified of [{ message: '官方源失联' }, { version: '9.1.0' }, { digest: '0'.repeat(64) }]) {
+    const p = await page({ verified });
+    assert.equal(p.element('download-zip').disabled, false);
+    await p.click('download-zip');
+    assert.deepEqual(p.requests, []);
+    assert.deepEqual(p.downloads, []);
+    assert.match(p.element('status').textContent, /失联|已变化/);
   }
 });

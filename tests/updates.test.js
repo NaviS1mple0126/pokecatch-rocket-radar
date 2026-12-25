@@ -136,7 +136,7 @@ test('校验成功才原地替换，额外文件保留、原文件备份；中�
 test('每五分钟检查，合并手动请求，遇限流保留可信版本且尊重重试时间', async () => {
   const listeners = {}, requests = [], key = 'pcg.updates.v1';
   let now = 1800000000000, value, timer;
-  const ctx = { URL, AbortSignal, Date: { now: () => now }, chrome: {
+  const ctx = { URL, AbortSignal, TextDecoder, Date: { now: () => now }, chrome: {
     runtime: { id: 'radar', getManifest: () => ({ version: '1.3.3' }),
       onInstalled: { addListener: fn => { listeners.start = fn; } }, onStartup: { addListener() {} },
       onMessage: { addListener: fn => { listeners.message = fn; } } },
@@ -231,4 +231,100 @@ test('新版只刷新一次原游戏页，过期、非更新启动、版本错�
   installed({ reason: 'update' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(refreshed, [20]);
+});
+
+test('安装页必须从正式源实时取得有效完整元数据，不接受缓存、304、镜像或游戏页强刷', async () => {
+  const requests = [], key = 'pcg.updates.v1', installerUrl = 'chrome-extension://radar/installer.html';
+  let handler, calls = 0;
+  const cached = { ...policy.release(release(), '1.3.3'), checkedAt: Date.now(), status: 'ready',
+    etag: 'cached', source: policy.SOURCES[0] };
+  const ctx = vm.createContext({ PCG_UPDATE_POLICY: policy, importScripts() {}, TextDecoder, AbortSignal, Date,
+    chrome: {
+      runtime: { id: 'radar', getManifest: () => ({ version: '1.3.3' }),
+        getURL: name => 'chrome-extension://radar/' + name,
+        onMessage: { addListener: fn => { handler = fn; } }, onInstalled: { addListener() {} },
+        onStartup: { addListener() {} } },
+      storage: { local: { get: async () => ({ [key]: cached }), set: async () => assert.fail('安装校验不应覆盖更新缓存') } },
+      alarms: { onAlarm: { addListener() {} } }
+    },
+    fetch: async (url, options) => {
+      requests.push({ url, options }); calls++;
+      if (calls === 1) return new Response(null, { status: 304 });
+      if (calls === 2) return new Response('x'.repeat(128 * 1024 + 1));
+      if (calls === 3) return new Response(JSON.stringify({ ...release(), tag_name: 'v../../evil' }));
+      return new Response(JSON.stringify(release()));
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), ctx);
+  const message = { type: 'pcg-update-verify' };
+  const send = () => new Promise(resolve => handler(message, { id: 'radar', frameId: 0, url: installerUrl }, resolve));
+  for (const sender of [{ id: 'other', frameId: 0, url: installerUrl },
+    { id: 'radar', frameId: 0, url: 'https://pokecatch-online.app/' },
+    { id: 'radar', frameId: 1, url: installerUrl }]) {
+    assert.equal(handler(message, sender, () => assert.fail('拒绝越权请求')), undefined);
+  }
+  assert.equal(calls, 0);
+  const [failed, same] = await Promise.all([send(), send()]);
+  assert.equal(failed.status, 'error');
+  assert.equal(failed, same);
+  assert.equal(calls, 2);
+  const valid = await send();
+  assert.equal(valid.version, '1.3.4');
+  assert.equal(valid.source, policy.SOURCES[1]);
+  assert.equal(valid.digest, cached.digest);
+  assert.equal(calls, 4);
+  assert.deepEqual(requests.map(r => r.url), [...policy.SOURCES, ...policy.SOURCES]);
+  assert.ok(requests.every(({ options }) => options.cache === 'no-store' && options.credentials === 'omit' &&
+    options.redirect === 'error' && !options.headers['If-None-Match']));
+});
+
+test('手动目录更新与自动目录更新在正式信息无法核实或摘要变化时不下载、不写入', async () => {
+  const state = policy.release(release(), '1.3.3');
+  const ticket = 'pcg.install.12345678-1234-1234-1234-123456789abc';
+  for (const automatic of [false, true]) {
+    for (const fresh of [{ status: 'error', message: '无法实时核实正式发布信息' },
+      { ...state, bundle: { ...state.bundle, hash: 'f'.repeat(64) } }]) {
+      const elements = new Map(), messages = [], actions = [];
+      const element = id => {
+        if (!elements.has(id)) elements.set(id, { disabled: true, hidden: id === 'meter', dataset: {} });
+        return elements.get(id);
+      };
+      const dir = { name: 'test-extension', queryPermission: async () => 'granted',
+        requestPermission: async () => 'granted' };
+      const ctx = vm.createContext({
+        PCG_UPDATE_POLICY: policy, PCG_FOLDER: { verify: async () => actions.push('verify'),
+          download: async () => assert.fail('未核实不下载'), install: async () => assert.fail('未核实不安装') },
+        chrome: {
+          runtime: { getManifest: () => ({ version: '1.3.3', optional_host_permissions: [] }),
+            sendMessage: async message => {
+              messages.push(message.type);
+              return message.type === 'pcg-update-state' ? state : fresh;
+            } },
+          permissions: { request: async () => true, contains: async () => true },
+          storage: { session: { get: async () => ({ [ticket]: { version: state.version, at: Date.now() } }),
+            remove: async () => {} } }
+        },
+        document: { getElementById: element }, location: { hash: automatic ? '#' + ticket : '', pathname: '/installer.html' },
+        history: { replaceState() {} },
+        navigator: { locks: { request: async (name, options, fn) => fn(true) } },
+        indexedDB: { open() {
+          if (!automatic) throw new Error('尚未记住目录');
+          const tx = { objectStore: () => ({ get: () => ({ result: dir }) }) };
+          const request = { result: { transaction: () => tx, close() {} } };
+          queueMicrotask(() => { request.onsuccess(); tx.oncomplete(); });
+          return request;
+        } },
+        showDirectoryPicker: async () => dir, addEventListener() {}, Date, setTimeout
+      });
+      ctx.window = ctx;
+      vm.runInContext(fs.readFileSync(path.join(project, 'installer.js'), 'utf8'), ctx);
+      await new Promise(resolve => setImmediate(resolve));
+      if (!automatic) {
+        await element('choose').onclick(); await element('apply').onclick();
+      }
+      assert.deepEqual(messages, ['pcg-update-state', 'pcg-update-verify']);
+      assert.match(element('status').textContent, /更新未完成.*(?:无法实时核实|已变化)/);
+      assert.ok(actions.includes('verify'));
+    }
+  }
 });

@@ -88,19 +88,40 @@ function extract(zip, stage) {
   });
   if (result.status !== 0) throw new Error('解压校验失败：' + (result.stderr || 'ZIP格式错误').slice(0, 300));
 }
-async function download(url, limit, fetcher = fetch) {
+// 只有从正式版本号推导出的资源地址可作为初始请求；资产存储地址不能作为独立入口。
+function isSource(url) {
+  if (policy.SOURCES.includes(url)) return true;
+  if (typeof url !== 'string') return false;
+  const match = url.match(/\/rocket-team-(\d+\.\d+\.\d+)\.(zip|json)$/);
+  if (!match) return false;
+  try { return policy.assetSources(match[1], match[2]).includes(url); } catch { return false; }
+}
+async function download(url, limit, fetcher = fetch, timeoutMs = 30000) {
+  if (!isSource(url)) throw new Error('拒绝未知更新下载地址');
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 40 * 1024 * 1024) throw new Error('更新资源大小限制异常');
   let current = url;
+  const metadata = policy.SOURCES.includes(url);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('下载超时设置异常');
+  const signal = AbortSignal.timeout(timeoutMs);
+  const destination = value => metadata ? value === url : policy.assetDestination(url, value);
   for (let redirects = 0; redirects <= 5; redirects++) {
-    const u = new URL(current);
-    if (u.protocol !== 'https:' || u.username || u.password || u.port ||
-      (!policy.SOURCES.includes(current) && !['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(u.hostname))) throw new Error('拒绝未知更新下载主机');
-    const metadata = policy.SOURCES.includes(current);
-    const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { Accept: metadata ? 'application/json' : 'application/octet-stream' } });
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      if (metadata) throw new Error('拒绝版本文件重定向');
-      current = new URL(response.headers.get('location'), current).href; continue;
+    if (!destination(current)) throw new Error('拒绝未知更新重定向');
+    const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', cache: 'no-store', referrerPolicy: 'no-referrer',
+      signal, headers: { Accept: metadata ? 'application/json' : 'application/octet-stream' } });
+    if (response.url && (!destination(response.url) || response.url !== current)) {
+      await response.body?.cancel(); throw new Error('拒绝未知更新重定向');
     }
-    if (!response.ok) throw new Error('下载失败：HTTP ' + response.status);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      await response.body?.cancel();
+      const location = response.headers.get('location');
+      if (metadata || !location) throw new Error('拒绝版本文件或未知地址重定向');
+      const next = new URL(location, current).href;
+      if (!destination(next) || next === url) throw new Error('拒绝未知更新重定向');
+      current = next; continue;
+    }
+    if (!response.ok || !response.body) {
+      await response.body?.cancel(); throw new Error('下载失败：HTTP ' + response.status);
+    }
     const reader = response.body.getReader(), chunks = []; let bytes = 0;
     while (true) {
       const part = await reader.read(); if (part.done) break;
