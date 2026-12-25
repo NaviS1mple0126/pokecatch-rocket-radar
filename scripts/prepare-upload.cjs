@@ -4,7 +4,7 @@ const path = require('node:path');
 const { files } = require('./package.cjs');
 const root = path.resolve(__dirname, '..');
 const names = [...files(),
-  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'tests/ranking.test.js', 'tests/ranking-detail.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js',
+  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'tests/ranking.test.js', 'tests/ranking-detail.test.js', 'tests/trade-plan.test.js', 'tests/trade-page.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js',
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
   'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
@@ -16,8 +16,8 @@ const names = [...files(),
   'tests/updates.test.js', 'tests/mirror-windows.test.js', 'tests/publish-mirrors.test.js', 'scripts/publish-mirrors.cjs',
   'ios/panel.js', 'scripts/build-ios-userscript.cjs', 'tests/ios-userscript.test.js', 'docs/ios-userscript.md',
   'tests/fixtures/encounter-oracle.cjs',  'tests/publish.test.js',
-  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
-  'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js',
+  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/native-navigation-harness.cjs', 'tests/native-trade.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
+  'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js', 'tests/capture-return.test.js',
   'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
   'tests/today-tasks.test.js', 'tests/today-road.test.js', 'tests/today-ui.test.js', 'tests/today-integration.test.js',
   'tests/hud-sweep-region.test.js', 'tests/hud-offline-options.test.js',
@@ -38,6 +38,6 @@ if (require.main === module) {
   console.log('可上传源码：' + prepare(path.join(root, 'dist', 'github-upload-' + version)));
 }
 // 仅删除明确退役的受管理文件，不触及仓库中的其他文件。
-const retired = ['trade.css', 'trade-page.css', 'trade-data.js', 'trade-ui.js', 'trade-page.js', 'trades.js', 'tests/trades.test.js', 'tests/trade-integration.test.js', 'tests/fixtures/trade-basis.json', 'tests/fixtures/trade-oracle.cjs', 'road-queue.js', 'road-resume.js', 'road-collection.js',
+const retired = ['trade.css', 'trade-data.js', 'trade-ui.js', 'trades.js', 'tests/trades.test.js', 'tests/trade-integration.test.js', 'tests/fixtures/trade-basis.json', 'tests/fixtures/trade-oracle.cjs', 'road-queue.js', 'road-resume.js', 'road-collection.js',
   'tests/road-collection.test.js', 'tests/road-collection-integration.test.js', 'scripts/road-collection-smoke.cjs'];
 module.exports = { prepare, names, retired };

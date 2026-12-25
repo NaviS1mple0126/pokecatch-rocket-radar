@@ -1,0 +1,11 @@
+/* 原生交换页独立追加说明；不用全局 HUD 变量污染游戏布局，不触碰原生按钮。 */
+#screen-trade .pcg-trade-notice{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;width:100%;min-width:0;margin:0 0 7px;padding:6px 9px;border:1px solid #583542;border-left:3px solid #d14860;border-radius:6px;background:#20212a;color:#f7f7fa;font:12px/1.45 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#screen-trade .pcg-trade-notice>strong{color:#f3e7eb;font-weight:650;font-size:12px}
+#screen-trade .pcg-trade-notice>span{color:#c6c8d2;font-size:11px}
+#screen-trade .pcg-trade-notice>span[hidden]{display:none}
+#screen-trade .pcg-trade-notice[data-result="predicted"],#screen-trade .pcg-trade-notice[data-result="success"]{border-color:#315d55;border-left-color:#8aebc9;background:#192c29}
+#screen-trade .pcg-trade-notice[data-result="predicted"]>strong,#screen-trade .pcg-trade-notice[data-result="success"]>strong{color:#a5efd4}
+#screen-trade .pcg-trade-notice[data-result="returning"]{border-color:#665036;border-left-color:#ffda89;background:#30261f}
+#screen-trade .pcg-trade-notice[data-result="returning"]>strong{color:#ffda89}
+#screen-trade .pcg-trade-history{display:grid;gap:5px;margin:5px 0;min-width:0}
+#screen-trade .pcg-trade-history>.pcg-trade-notice{margin:0}

@@ -122,3 +122,12 @@ test('催蛋结果未知时保留未确认库存记录且不重试；未执行�
  const stale=feedFixture();await stale.begin();await stale.advance();await stale.advance(10001);await stale.advance();
  assert.deepEqual(stale.actions,[]);assert.equal(stale.executor.state().phase,'armed');
 });
+
+test('原生明确预检拒绝没有实际调用时清理日志并暂停，重新开始不再被误拦',async()=>{
+ const a=fixture({residents:[],duplicates:true});await a.enable([{uid:'y',target:100}]);await a.advance();
+ assert.equal((await a.journal.read('test-account')).pending.intent.kind,'add');await a.advance();await a.advance();
+ assert.deepEqual(a.actions,[]);assert.equal(a.executor.state().phase,'stopped');assert.equal(a.locked(),false);
+ const rec=await a.journal.read('test-account');assert.equal(rec.pending,null);assert.equal(rec.active,false);
+ assert.match(a.notices.at(-1).text,/明确未执行/);
+ assert.equal(await a.enable([{uid:'y',target:100}]),true);
+});

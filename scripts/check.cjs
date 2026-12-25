@@ -10,7 +10,7 @@ const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWit
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs');
-const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/publish-mirrors.cjs', 'scripts/build-ios-userscript.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/hud-selection-fixture.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
+const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/publish-mirrors.cjs', 'scripts/build-ios-userscript.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/native-navigation-harness.cjs', 'tests/hud-selection-fixture.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
 const assets = ['sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'sandbox/elite-wasm.js'];
 files.push(...assets);
 for (const file of files) {
@@ -24,7 +24,7 @@ for (const file of files) {
     assert.ok(!/\b(?:unsafeWindow|wrappedJSObject)\b|\bGame\s*\.\s*(?:S|save|setChapter)\b/.test(text), file + ' 越过只读边界');
   }
 }
-const formatted = ['actual-odds.js', 'tracking.js', 'hud-shell.js', 'content.js', 'encounters.js', 'routing.js', 'map-actions.js', 'form-display.js', 'hud-ui.js', 'hud.css',    'berries.js', 'berry-actions.js', 'berry-auto.js', 'berry-ui.js', 'berry.css', ...testFiles.filter(f => /encounters|integration|hud|berries/.test(f)), 'tests/helpers.cjs', 'tests/hud-selection-fixture.cjs', 'scripts/check.cjs'];
+const formatted = ['actual-odds.js', 'tracking.js', 'hud-shell.js', 'content.js', 'encounters.js', 'routing.js', 'map-actions.js', 'form-display.js', 'hud-ui.js', 'hud.css',    'berries.js', 'berry-actions.js', 'berry-auto.js', 'berry-ui.js', 'berry.css', ...testFiles.filter(f => /encounters|integration|hud|berries/.test(f)), 'tests/helpers.cjs', 'tests/native-navigation-harness.cjs', 'tests/hud-selection-fixture.cjs', 'scripts/check.cjs'];
 formatted.push('tracking-controller.js', 'tracking-runner.js', 'offline-state.js', 'offline-launcher.js', 'offline-observer.js',
   'offline-engine.js', 'offline-estimates.js', 'offline-ui.js', 'offline.html', 'offline.css', 'sandbox/offline.html',
   'sandbox/offline-runtime.js', 'scripts/browser-smoke.cjs', ...testFiles);
@@ -45,7 +45,7 @@ formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', '
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
-formatted.push('nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','dex-overview.js');
+formatted.push('nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-plan.js','trade-plan-ui.js','trade-plan.css','trade-page.js','trade-page.css','dex-overview.js');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

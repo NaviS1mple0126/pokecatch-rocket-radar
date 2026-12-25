@@ -8,14 +8,18 @@ function runtime(extra={}){
   return ctx;
 }
 function detail(id,{shiny=false,variant='image',family=id}={}){
-  const f={id,family,open:true,connected:true,section:null,choice:null};
+  const f={id,family,open:true,connected:true,section:null,choice:null,hasBadges:true};
   const hero={getAttribute:k=>k==='src'?(variant==='anim'?'assets/pokemon/anim/'+f.id+'.gif':variant==='box'?'assets/pokemon/'+(shiny?'shiny/':'')+f.id+'.png?i=2012':'assets/pokemon/art/'+(shiny?'shiny/':'')+f.id+'.gif?r=2'):null,currentSrc:''};
   const card={get isConnected(){return f.connected;},hidden:false,getClientRects:()=>f.connected?[{}]:[],
     querySelector:s=>s===':scope > .dc-top'?top:null,
     querySelectorAll:s=>s===':scope > .dc-top > .dc-hero > .w > img.art'?[hero]:
       s===':scope > .fam-sec .evo.cur[data-evo]'?f.family!=null?[{getAttribute:k=>k==='data-evo'?String(f.family):null}]:[]:
-      s===':scope > .pcg-rank-detail-link'?f.section?.isConnected?[f.section]:[]:[]};
-  const top={after(section){f.section=section;section.isConnected=true;section.parent=f;}};
+      s===':scope > .dc-top > .dc-id > .badges'?f.hasBadges?[f.badges]:[]:
+      s===':scope > .dc-top > .dc-id > .pcg-rank-detail-link'?f.section?.isConnected?[f.section]:[]:[]};
+  const top={after(){throw new Error('ranking must not be a standalone card below dc-top');}};
+  f.makeBadges=()=>({after(section){f.section=section;section.isConnected=true;section.parent=f;},
+    querySelectorAll:s=>s===':scope > .type[data-type]'?[{getAttribute:k=>k==='data-type'?'flying':null,style:{getPropertyValue:()=> '#123abc'}}]:[]});
+  f.badges=f.makeBadges();
   f.card=card;return f;
 }
 function modalMock(onOpen=null,extra={}){
@@ -61,7 +65,7 @@ test('exact Mega dual-type rankings use each original type rank, no fallback to 
 });
 test('native detail lifecycle: open, next form on same card, stale-click guard, replacement and close; no duplicates',()=>{
  const h=modalMock(),a=detail(73731),b=detail(6,{shiny:true});
- h.select(a);h.controller.pulse();const panel=a.section;assert.ok(panel?.isConnected);assert.match(panel.innerHTML,/理论 Lv.100/);
+ h.select(a);h.controller.pulse();const panel=a.section;assert.ok(panel?.isConnected);assert.match(panel.innerHTML,/理论 Lv.100/);assert.match(panel.innerHTML,/--pcg-rank-accent:#123abc/);assert.match(panel.innerHTML,/理论分 [\d.]+ · 点击打开实力榜/);
  h.controller.pulse();assert.equal(a.section,panel);
  const mode=h.ctx.PCG_RANKING.speciesRanks(73731).types[0].type;
  const e=h.click(panel,mode,'combined');assert.ok(e.stopped&&e.prevented);
@@ -121,4 +125,17 @@ test('native modal observer notices exact art replacement without needing direct
  await new Promise(r=>setTimeout(r,50));
  assert.match(a.section.innerHTML,/data-rank-type="fire"/);assert.doesNotMatch(a.section.innerHTML,/data-rank-type="dragon"/);
  h.controller.dispose();
+});
+
+test('native rank pill insertion is immediately after exact type/rarity badge row; replacement and missing anchors fail closed',()=>{
+ const h=modalMock(),a=detail(73731);h.select(a);h.controller.pulse();
+ const first=a.section,found=h.D.current(h.doc,origin);
+ assert.equal(found.badges,a.badges);assert.ok(first.isConnected);
+ a.badges=a.makeBadges();h.controller.pulse();assert.equal(first.isConnected,false);assert.ok(a.section.isConnected);
+ const second=a.section;a.hasBadges=false;h.controller.pulse();assert.equal(second.isConnected,false);assert.equal(a.section,null);
+ const html=h.D.markup(h.ctx.PCG_RANKING.speciesRanks(73731),'',new Map([['flying','red; background:url(abc)']]));
+ assert.doesNotMatch(html,/background:url/);assert.match(html,/飞行系威力/);
+ const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8'),native=css.split('/* Compact native-style rank pills')[1].split('#pc-hud .pc-rank-row')[0];
+ assert.match(native,/> \.dc-top > \.dc-id > \.pcg-rank-detail-link/);
+ assert.match(native,/flex-wrap:wrap/);assert.match(native,/border-radius:999px/);assert.doesNotMatch(native,/padding:5px 7px/);
 });

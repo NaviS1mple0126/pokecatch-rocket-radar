@@ -55,6 +55,11 @@
     <label class="pc-label"><input id="pc-nursery-task-collect" type="checkbox">自动收蛋（所有）</label><small class="pc-nursery-collect-note">跳过会转成经验的异色重复蛋</small>
     ${feedMarkup()}
     <div class="pc-nursery-task-actions"><button type="button" id="pc-nursery-task-start">开始托管</button><button type="button" id="pc-nursery-task-stop">暂停</button></div>
+    <div id="pc-nursery-task-recovery" class="pc-nursery-recovery" hidden>
+      <b id="pc-nursery-task-recovery-title">上次操作保护</b><small id="pc-nursery-task-recovery-detail"></small>
+      <label id="pc-nursery-task-recovery-confirm"><input id="pc-nursery-task-recovery-ack" type="checkbox">我已在游戏内核对上次结果</label>
+      <button type="button" id="pc-nursery-task-recovery-release">确认解除并保持暂停</button>
+    </div>
     <p id="pc-nursery-task-message" role="status">等待读取库存</p><small>任意页面监测 · 有需要自动操作<br>仅操作名单成员；路闪关键操作优先；取回重置本轮培养计数</small></section>`;}
   function clean(rows){
     if(!Array.isArray(rows))return [];
@@ -73,7 +78,7 @@
   }
   function bind($,options){
     const get=k=>$('pc-nursery-task-'+k),native=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local;
-    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false;
+    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false,recovery=null,needsDiagnosis=false,recoveryAt=0;
 
     let inventory=new Map(),scan=null,inventoryAt=0,inventoryReady=false,inventoryError=false,inventoryUnlocked=null,visibleIds={train:new Set(),parent:new Set()};
     const picker={train:{prefix:'train-',target:'target',page:0},parent:{prefix:'parent-',target:'parent-target',page:0}};
@@ -123,15 +128,42 @@
     const journal=root.PCG_NURSERY_RESUME.create(storage,s=>'pcg.nursery.session.v2.'+String(root.PCG_ROAD_SHINY.hash(s)));
     const executor=root.PCG_NURSERY_EXECUTOR.create({doc:root.document,read:(ids,collect,feeding)=>native.nurseryCycle(ids,collect,feeding),guard:options.guard,lock:options.lock,unlock:options.unlock,journal,
       arm:(s,q,c,p,m,f)=>native.nurseryArm(s,q,c,p,m,f),disarm:g=>native.nurseryDisarm(g),returnResident:(i,t,g)=>native.nurseryReturn(i,t,g),addResident:(i,g)=>native.nurseryAdd(i,g),eggAction:(i,g)=>native.nurseryEggAction(i,g),feedAction:(i,g)=>native.nurseryFeed(i,g),dismissResult:(i,g)=>native.nurseryDismiss(i,g),
-      status:s=>{message=s.text;renderStatus();}});
+      status:s=>{message=s.text;if(s.phase==='stopped')needsDiagnosis=true;renderStatus();}});
     const ids=()=>[...new Set([...queue,...parents].map(q=>q.uid))];
     const busy=()=>transitioning||!!restore?.active||executor.state().phase==='armed'||executor.state().pending;
+    const pendingIds=rec=>{
+      const i=rec?.pending?.intent;
+      return [...new Set([i?.uid,i?.replacement,...(i?.residentUids||[])].filter(validUid))];
+    };
+    function describePending(rec){
+      const i=rec?.pending?.intent;if(!i)return '上次操作记录无法解析';
+      if(i.kind==='feed'){const fruit=feedKinds.find(x=>x[0]===i.berry)?.[1];return '催产果消耗'+(fruit?' · '+fruit:'');}
+      if(i.kind==='resolve')return '确认已就绪蛋的结果';
+      if(i.kind==='collect')return '收取已就绪蛋';
+      const m=[...(view?.residents||[]),...(view?.candidates||[]),...inventory.values(),...queue,...parents].find(x=>x.uid===i.uid);
+      const id=i.speciesId??m?.id;return (i.kind==='add'?'入驻培育屋':i.kind==='remove'?'取回培育成员':'上次操作')+(Number.isSafeInteger(id)&&id>0?' · '+name(id):' · 个体待核实');
+    }
+    function setRecovery(next){
+      if(recovery?.token!==next?.token||recovery?.kind!==next?.kind)get('recovery-ack').checked=false;
+      recovery=next;
+    }
+    function renderRecovery(){
+      const r=recovery;get('recovery').hidden=!r;if(!r)return;
+      const manual=r.kind==='pending'||r.kind==='corrupt';
+      get('recovery-title').textContent=r.kind==='pending'?('上次操作待核实 · '+describePending(r.record)):
+        r.kind==='corrupt'?'本账号授权记录损坏':r.kind==='foreign'?'记录账号无法确认':'授权存储暂不可用';
+      get('recovery-detail').textContent=manual?'请先在游戏里核对实际结果。解除仅清除本次阻塞记录，不会补做或重试；之后需重新开始托管。':
+        r.kind==='foreign'?'记录不属于可核实的当前账号，不覆盖其他账号的记录。':'无法读取或写入授权记录，请稍后重试；不会执行游戏操作。';
+      get('recovery-confirm').hidden=!manual;get('recovery-release').hidden=!manual;
+      get('recovery-ack').disabled=transitioning;get('recovery-release').disabled=!manual||!r.token||!get('recovery-ack').checked||
+        transitioning||!loaded||executor.state().pending||executor.state().phase==='armed'||!canRestore(view);
+    }
     function renderStatus(){const state=executor.state();
-      get('state').textContent=restore?.active?'等待安全时机':transitioning?'正在核对':({off:'未启用',armed:'运行中',paused:'已暂停',stopped:'已停止'}[state.phase]||state.phase);
-      get('message').textContent=message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||(!queue.length&&!parents.length&&!get('collect').checked);
+      get('state').textContent=restore?.active?'等待安全时机':transitioning?'正在核对':recovery?'待核实':({off:'未启用',armed:'运行中',paused:'已暂停',stopped:'已停止'}[state.phase]||state.phase);
+      get('message').textContent=message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||!!recovery||(!queue.length&&!parents.length&&!get('collect').checked);
       get('stop').disabled=!transitioning&&!restore?.active&&!['armed','paused','stopped'].includes(state.phase);
       get('collect').disabled=busy();get('add').disabled=!loaded||!scope||busy()||!visibleIds.train.size;get('parent-add').disabled=!loaded||!scope||busy()||!visibleIds.parent.size;get('mode').disabled=busy();
-      for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=busy();get('parent-rarity').disabled=busy();get('parent-market').disabled=busy();
+      for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=busy();get('parent-rarity').disabled=busy();get('parent-market').disabled=busy();renderRecovery();
     }
 
     function renderFeed(){
@@ -183,11 +215,55 @@
     function save(){const k=key(),value=cleanConfig({queue,parents,mode,feed});if(k&&storage?.set)write=write.catch(()=>{}).then(()=>storage.set({[k]:value})).catch(()=>{message='名单未能保存，刷新后请重新选择';renderStatus();});}
     const canRestore=s=>s?.scope===scope&&s.activeTab===true&&s.online===true&&s.sourceReady===true&&s.nativeActionIdle===true&&
       s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true&&s.settlementIdle===true&&options.guard(false)?.trackingIdle===true&&options.guard(false)?.offlineIdle===true&&options.guard(false)?.operationIdle===true;
+    function pendingSnapshot(rec){
+      return native.nurseryCycle(pendingIds(rec),rec.collectEggs===true||['resolve','collect'].includes(rec.pending?.intent.kind),rec.pending?.intent.kind==='feed');
+    }
+    function recoveryMessage(kind){
+      return kind==='pending'?'上次操作结果待核实，已暂停。不会自动重试。':kind==='corrupt'?'本账号授权记录损坏，请核对后解除保护。':
+        kind==='foreign'?'授权记录账号无法确认，不会覆盖其他账号。':'授权存储暂不可用，请稍后重试。';
+    }
+    async function diagnoseRecovery(s,rev){
+      let d=await journal.diagnose(s);
+      if(rev!==revision||scope!==s)return;
+      if(d.kind==='pending'){
+        // Ensure even a migrated older active record is actually durable-paused before enabling acknowledgment.
+        try{await journal.pause(s,d.record.session);d=await journal.diagnose(s);}
+        catch{d={kind:'unavailable'};}
+      }
+      if(rev!==revision||scope!==s)return;
+      if(d.kind==='ok'){
+        if(recovery){setRecovery(null);message='授权记录已核实，可以重新开始托管';}
+        return;
+      }
+      setRecovery(d);message=recoveryMessage(d.kind);
+    }
+    async function recoverWhenReady(){
+      if(transitioning||!loaded||!scope||restore?.active||executor.state().pending||executor.state().phase==='armed')return;
+      if(!needsDiagnosis&&!recovery)return;
+      if(!needsDiagnosis&&(['corrupt','foreign'].includes(recovery?.kind)||recovery?.kind==='pending'&&!canRestore(view)))return;
+      const now=Date.now();if(!needsDiagnosis&&now-recoveryAt<2000)return;
+      const s=scope,rev=revision;recoveryAt=now;needsDiagnosis=false;transitioning=true;renderStatus();
+      try{
+        // Pending proof may reference an old configuration; query its exact UIDs, never the new list.
+        if(!recovery||recovery.kind!=='pending'){await diagnoseRecovery(s,rev);return;}
+        const d=await journal.diagnose(s);if(rev!==revision||scope!==s)return;
+        if(d.kind!=='pending'||d.record.active!==false){await diagnoseRecovery(s,rev);return;}
+        setRecovery(d);
+        const current=pendingSnapshot(d.record);if(!canRestore(current))return;
+        const result=root.PCG_NURSERY_CYCLE.verify(d.record.pending.intent,d.record.pending.before,current,Date.now());
+        if(result.kind==='verified'){
+          await journal.settle(s,d.record.session,d.record.pending.id,true);
+          if(rev===revision&&scope===s){setRecovery(null);message='上次操作已核实，托管仍暂停，可重新开始';}
+        }
+      }catch{if(rev===revision&&scope===s){setRecovery({kind:'unavailable'});message=recoveryMessage('unavailable');}}
+      finally{if(rev===revision&&scope===s){transitioning=false;render();}}
+    }
+
     async function sync(s){
       if(!s||s===scope)return;
       const firstAccount=!scope,oldScope=scope,old=restore;
       if(old?.active)journal.pause(oldScope,old.session).catch(()=>{});
-      restore=null;executor.disable();scope=s;queue=[];parents=[];mode='auto';feed=normalizeFeed(null);loaded=loadedData=false;view=null;lastOptions=lastRows=lastParentOptions=lastParents='';get('collect').checked=false;resetInventory();
+      restore=null;transitioning=false;setRecovery(null);needsDiagnosis=false;recoveryAt=0;executor.disable();scope=s;queue=[];parents=[];mode='auto';feed=normalizeFeed(null);loaded=loadedData=false;view=null;lastOptions=lastRows=lastParentOptions=lastParents='';get('collect').checked=false;resetInventory();
       const rev=++revision,k=key();render();await write;
       let stored;try{stored=(await storage?.get?.(k))?.[k];}catch{message='无法读取上次名单，可重新选择';}
       if(rev!==revision||scope!==s)return;
@@ -198,9 +274,10 @@
         if(rev!==revision||scope!==s)return;
         if(rec?.active&&rec.signature===root.PCG_NURSERY_RESUME.signature(queue,parents,mode,feed)){
           restore=rec;get('collect').checked=rec.collectEggs;message='检测到上次授权，等待游戏安全时机自动恢复';
-        }else if(rec?.pending){restore={...rec,active:false};message='上次操作结果待核实，未自动启用';}
-      }catch{message='托管授权读取失败，请明确启用';}
-      render();
+        }else if(rec?.pending){get('collect').checked=rec.collectEggs;await diagnoseRecovery(s,rev);}
+        else if(rec)get('collect').checked=rec.collectEggs;
+      }catch{if(rev===revision&&scope===s)await diagnoseRecovery(s,rev);}
+      if(rev===revision&&scope===s)render();
     }
     async function restoreWhenReady(){
       const r=restore;if(transitioning||!r||!loaded||!canRestore(view))return;
@@ -209,24 +286,24 @@
         let rec=await journal.inspect(s,queue,parents,mode,feed);
         if(rev!==revision||scope!==s||restore!==r)return;
         if(!rec||rec.session!==r.session)throw Error('上次授权已变化');
-        const observed=native.nurseryCycle(ids(),rec.collectEggs===true||['resolve','collect'].includes(rec.pending?.intent.kind),feed.enabled||rec.pending?.intent.kind==='feed');if(!canRestore(observed))return;
+        const observed=rec.pending?pendingSnapshot(rec):native.nurseryCycle(ids(),rec.collectEggs,feed.enabled);if(!canRestore(observed))return;
         if(rec.pending){
           const result=root.PCG_NURSERY_CYCLE.verify(rec.pending.intent,rec.pending.before,observed,Date.now());
           if(result.kind!=='verified'){
             await journal.pause(s,rec.session);
-            if(rev===revision&&scope===s){restore=null;get('collect').checked=false;message='上次操作结果待核实，已停止，不自动重试。请核对游戏实际结果';}return;
+            if(rev===revision&&scope===s){restore=null;await diagnoseRecovery(s,rev);}return;
           }
           rec=await journal.settle(s,rec.session,rec.pending.id,result.pause===true);
         }
         if(rev!==revision||scope!==s||restore!==r)return;
         const fresh=native.nurseryCycle(ids(),false,true);
-        if(!rec.active){restore=null;get('collect').checked=false;message='上次操作已核实，托管仍暂停';return;}
+        if(!rec.active){restore=null;message='上次操作已核实，托管仍暂停';return;}
         if(!canRestore(fresh)){restore=rec;return;}
         restore=null;
         if(!executor.enable(s,rec.collectEggs,rec)){await journal.pause(s,rec.session);message='原生恢复授权未确认，请重新启用';}
         else message='已恢复上次明确授权的托管';
-      }catch{if(rev===revision&&scope===s){restore=null;message='上次操作记录异常，自动恢复已停止';}}
-      finally{transitioning=false;render();}
+      }catch{if(rev===revision&&scope===s){restore=null;await diagnoseRecovery(s,rev);}}
+      finally{if(rev===revision&&scope===s){transitioning=false;render();}}
     }
     function tick(){
       const now=Date.now(),visible=!!get('queue').getClientRects?.().length;if(now-latest<(busy()||visible?500:1000))return;latest=now;
@@ -234,7 +311,7 @@
       if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};}
       if(loadedData&&!loaded&&scope)loaded=executor.edit(scope,queue,parents,mode,feed);
-      restoreWhenReady();executor.pulse();
+      restoreWhenReady();recoverWhenReady();executor.pulse();
       if(visible){if(next===scope)advanceInventory(now);render();}
     }
     get('add').onclick=()=>{
@@ -280,7 +357,8 @@
     }
     get('collect').onchange=renderStatus;
     get('start').onclick=async()=>{
-      if(transitioning||!loaded||!scope||view?.scope!==scope||view.activeTab!==true||view.online!==true||inventoryUnlocked===false){message='请确认当前账号和培育屋解锁状态';renderStatus();return;}
+      if(recovery){message=recoveryMessage(recovery.kind);renderStatus();return;}
+      if(busy()||!loaded||!scope||view?.scope!==scope||view.activeTab!==true||view.online!==true||inventoryUnlocked===false){message='请确认当前账号和培育屋解锁状态';renderStatus();return;}
       if(feed.enabled&&!Object.keys(feed.fruits).length){message='请选择至少一种催产果子';renderStatus();return;}
       const s=scope,rev=revision,collect=get('collect').checked;restore=null;transitioning=true;render();
       try{
@@ -289,12 +367,30 @@
         if(rev!==revision||scope!==s||fresh?.scope!==s){await journal.pause(s,rec.session);return;}
         if(!canRestore(fresh)){restore=rec;message='授权已保存，等待游戏安全时机自动接管';return;}
         if(!executor.enable(s,collect,rec)){await journal.pause(s,rec.session);message='授权未确认，请检查当前账号和游戏状态';}
-      }catch{message='授权或上次操作记录无法确认，已停止；请核对游戏实际结果';}
-      finally{transitioning=false;render();}
+      }catch(e){if(rev===revision&&scope===s){
+        if(e?.code==='FRUIT')message='请选择至少一种催产果子';
+        else if(e?.code==='CONFIG')message='请检查训练/亲代名单及目标等级';
+        else {await diagnoseRecovery(s,rev);if(!recovery)message='授权保存或核验失败，请检查扩展存储后重试';}
+      }}
+      finally{if(rev===revision&&scope===s){transitioning=false;render();}}
+    };
+    get('recovery-ack').onchange=renderStatus;
+    get('recovery-release').onclick=async()=>{
+      const r=recovery,s=scope,rev=revision;
+      if(!r||!['pending','corrupt'].includes(r.kind)||!r.token||!get('recovery-ack').checked||!loaded||busy()||!canRestore(view))return;
+      transitioning=true;renderStatus();
+      try{
+        const fresh=r.kind==='pending'?pendingSnapshot(r.record):native.nurseryCycle(ids(),false,true);
+        if(rev!==revision||scope!==s||recovery!==r||!canRestore(fresh)){message='等待当前账号和原生操作结算后再解除保护';return;}
+        await journal.acknowledge(s,r.token,true,queue,parents,mode,feed,get('collect').checked,()=>
+          rev===revision&&scope===s&&recovery===r&&canRestore(r.kind==='pending'?pendingSnapshot(r.record):native.nurseryCycle(ids(),false,true)));
+        if(rev===revision&&scope===s){restore=null;setRecovery(null);message='已解除上次保护，托管仍暂停；请按开始托管重新规划';}
+      }catch{if(rev===revision&&scope===s){setRecovery(null);await diagnoseRecovery(s,rev);if(!recovery)message='授权记录已变化，请重新核对后开始';}}
+      finally{if(rev===revision&&scope===s){transitioning=false;render();}}
     };
     get('stop').onclick=()=>{
-      revision++;const s=scope;restore=null;
-      if(s)journal.pauseCurrent(s).catch(()=>{message='暂停授权未能保存';render();});
+      const rev=++revision,s=scope;restore=null;transitioning=false;
+      if(s)journal.pauseCurrent(s).catch(()=>{if(rev===revision&&s===scope){message='暂停授权未能保存';render();}});
       executor.disable();get('collect').checked=false;render();
     };
     return {tick};

@@ -88,6 +88,7 @@ test('两个目标跨页面恢复：第一只核实后仅进入第二只，重�
   await next.pumpUntil(() => s.entered.length === 2);
   assert.deepEqual(s.entered, [380, 381]);
   assert.equal(await next.api.captured(firstJob), false, '旧目标重复结算不能跳过第二只');
+  assert.equal(await next.api.captureCommitted(firstJob), true);
   const secondJob = job(items[1]);
   secondJob.sweepToken = await next.api.bindJob(secondJob);
   assert.equal(await next.api.captured(secondJob), true);
@@ -193,7 +194,7 @@ test('同一队列多页面互斥，副页面不能另起一轮', async () => {
   p.close();
 });
 
-test('自动版恢复结算阶段时，先交接队列再清单目标任务，失败时停止队列', async () => {
+test('自动版恢复结算阶段时，先交接队列再清单目标任务，未知结果保留队列', async () => {
   for (const stage of [3, 0]) {
     const s = shared();
     const { p: old, firstJob } = await first(s);
@@ -203,6 +204,8 @@ test('自动版恢复结算阶段时，先交接队列再清单目标任务，�
     s.data[jobKey] = firstJob;
     s.save.lastTick = 2;
     s.save.adv.zone = null;
+    firstJob.target = { kind: 'zone', id: 380, foe: 380, normal: true };
+    if (stage === 3) { s.save.zoneWins = { 380: { at: 2 } }; s.save.dex = { 380: true }; }
     const originalCaptured = p.api.captured;
     p.api.captured = async j => { calls.push('captured'); return originalCaptured(j); };
     const originalSet = p.storage.set;
@@ -226,12 +229,12 @@ test('自动版恢复结算阶段时，先交接队列再清单目标任务，�
     await p.pumpUntil(() => done);
     await run;
     if (stage === 3) assert.equal(s.data[jobKey], null);
-    else { assert.equal(s.data[jobKey].phase, 'failed'); assert.match(s.data[jobKey].error, /未确认捕获/); }
+    else { assert.equal(s.data[jobKey].phase, 'settle'); assert.match(s.data[jobKey].error, /未核实确切捕获/); }
     if (stage === 3) {
       assert.deepEqual(calls.slice(0, 2), ['captured', 'clear']);
       assert.equal(s.data[queueKey].index, 1);
     } else {
-      assert.equal(s.data[queueKey].phase, 'stopped');
+      assert.equal(s.data[queueKey].phase, 'waiting');
       assert.equal(s.data[queueKey].index, 0);
     }
     p.close();

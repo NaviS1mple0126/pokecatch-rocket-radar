@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { load, save, freeze, root } = require('./helpers.cjs');
+
+function harness({ capture = true, clock = false } = {}) {
+  let now = Date.now();
+  const Clock = clock ? class extends Date { static now() { return now; } } : Date;
+  const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
+  let current = save({ adv: { chapter: 1, node: 8, runs: 2, unlocked: 2, nodes: [] } });
+  const persisted = freeze(JSON.parse(JSON.stringify(current)));
+  let modal = false, lost = false, enter = () => {
+    current = { ...current, adv: { ...current.adv, chapter: 0, node: 0 } };
+  };
+  class Event { constructor(type, options = {}) { this.type = type; this.detail = options.detail; } }
+  const document = {
+    hidden: false, currentScript: { src: 'https://pokecatch-online.app/bundle/app.123abc.js' },
+    querySelector: () => modal ? {} : null,
+    addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
+    dispatchEvent(event) {
+      if (event.type.includes('request')) requests.push(JSON.parse(event.detail));
+      if (event.type.includes('reply')) replies.push(JSON.parse(event.detail));
+      for (const fn of listeners.get(event.type) || []) fn(event);
+      return true;
+    }
+  };
+  const deny = () => { throw new Error('禁止回写存储、保存或请求网络'); };
+  const native = { document, URL, Date: Clock, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
+    addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
+    sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
+  native.window = native; native.top = native;
+  vm.createContext(native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
+  const game = { get S() { return current; }, save: deny };
+  const namespace = { Game: game, TabLock: { get lost() { return lost; } },
+    STORY: { CHAPTERS: [{}, {}, {}], regionOf: () => ({ open: true }) },
+    Screens: { adventure: {
+      goChapter(ch) { calls.push(['go', ch]); enter(ch); },
+      restartChapter(ch) { calls.push(['restart', ch]); enter(ch); }
+    } }
+  };
+  if (capture) {
+    native.namespaceFixture = namespace;
+    vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
+  }
+  const isolated = load({ document, Date: Clock, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
+  isolated.PCG_SAVE.read = () => persisted;
+  const bridge = isolated.PCG_NATIVE_NAVIGATION;
+  return { native, isolated, bridge, document, frames, timers, calls, requests, replies, persisted, namespace,
+    get: () => current, set: value => { current = value; }, advance: ms => { now += ms; }, modal: value => { modal = value; },
+    lost: value => { lost = value; }, enter: fn => { enter = fn; } };
+}
+
+function nurseryHarness(){
+  const h=harness({clock:true}),n=h.native,doc=h.document,g=h.namespace.Game;
+  const mon=(uid,id,level=20)=>({uid,id,level,candy:99999,token:'private-mon-token'}),x=mon('x',25,80),z=mon('z',1,10),y=mon('y',4,10),t=mon('t',6,30);
+  h.set({...h.get(),team:['t'],mons:[y,t],pension:{mons:[{mon:x,candy:60000},{mon:z,candy:0}],open:{slots:4,eggs:2},
+    egg:7200000,eggGoal:14400000,tick:600000,eggs:[{uid:'egg',laidAt:0,hatchAt:600000,id:25,shiny:true,seed:'private-egg-seed'}]},stats:{hatched:3}});
+  const element=(dataset,classes=[])=>{const el={dataset,isConnected:true,hidden:false,disabled:false,classList:{contains:k=>classes.includes(k)},closest:()=>null,hasAttribute:()=>false,matches:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:5,top:5,right:35,bottom:35,width:30,height:30}),contains:v=>v===el};return el;};
+  let pick=null,modal=false,screenActive=true,resident=true,egg=false,overlap=false,full=false;
+  const pc=[element({uid:'y'}),element({uid:'t'})],res=[element({uid:'x'}),element({uid:'z'})],eggs=[element({egg:'egg'})],container=element({});
+  const choose=a=>{pick=a[0]||null;return a;};
+  // All elements are placed at distinct visual coordinates; elementFromPoint uses those coordinates.
+  const all=[...pc,...res,...eggs,container];all.forEach((el,i)=>{el.getBoundingClientRect=()=>({left:i*40+5,top:5,right:i*40+35,bottom:35,width:30,height:30});});
+  doc.elementFromPoint=(x,y)=>overlap?{}:all.find(el=>{const r=el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||pick;
+  const screen={querySelectorAll(sel){if(sel.includes('pen-grid'))return choose(pc);if(sel.includes('pen-res'))return choose(res);return choose(eggs);},
+    querySelector(sel){if(sel.includes('picked'))return null;if(sel.includes('"res"'))return resident?container:null;if(sel.includes('"egg"'))return egg?container:null;return container;}};
+  doc.querySelector=sel=>sel==='#screen-pension.active'?(screenActive?screen:null):null;
+  doc.querySelectorAll=()=>modal?[element({})]:[];
+  doc.hasFocus=()=>true;n.innerWidth=1000;n.innerHeight=700;n.navigator={onLine:true};
+  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  h.namespace.FORMS={single:()=>null};g.DITTO=132;g.time=()=>600001;
+  g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={current:'pension',refresh(){},refreshHeader(){}};
+  g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);g.canLay=m=>m.id!==132;
+  g.toPension=uid=>{h.calls.push(['add',uid]);const s=h.get(),m=g.getMon(uid);
+    h.set({...s,mons:s.mons.filter(x=>x.uid!==uid),pension:{...s.pension,mons:[...s.pension.mons,{mon:m,candy:0}].sort((a,b)=>Number(a.mon.id===132)-Number(b.mon.id===132))}});return {mon:m};};
+  g.fromPension=uid=>{h.calls.push(['remove',uid]);const s=h.get(),entry=s.pension.mons.find(m=>m.mon.uid===uid);
+    h.set({...s,mons:[...s.mons,entry.mon],pension:{...s.pension,mons:s.pension.mons.filter(m=>m.mon.uid!==uid)}});return {mon:entry.mon};};
+  return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
+}
+
+module.exports = { harness, nurseryHarness };

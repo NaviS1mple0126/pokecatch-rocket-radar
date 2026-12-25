@@ -80,23 +80,27 @@
         if(intent.kind==='remove'){
           const target=cfg.queue.find(q=>q.uid===intent.uid)?.target??null;
           p.stage='sent';const reply=returnResident(intent,target,grant.id);
+          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生取回未确认，禁止重试');
           notice('正在核实达标取回');return;
         }
         if(['resolve','collect'].includes(intent.kind)){
           if(typeof eggAction!=='function')return settle(p,true,()=>stop('原生收蛋入口不可用，未执行'));
           p.stage='sent';const reply=eggAction(intent,grant.id);
+          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生收蛋结果待核实，不自动重试');
           notice(intent.kind==='resolve'?'正在核实已就绪蛋的原生实际结果':'正在核实孵化结果');return;
         }
         if(intent.kind==='feed'){
           if(typeof feedAction!=='function')return settle(p,true,()=>stop('原生催蛋入口不可用，未执行'));
           p.stage='sent';const reply=feedAction(intent,grant.id);
+          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid||reply.berry!==intent.berry)return stop('催蛋消耗或产蛋结果待核实，不重复喂果');
           notice('正在核实催蛋消耗与原生产蛋');return;
         }
         if(typeof addResident!=='function')return settle(p,true,()=>stop('原生入驻入口不可用，未执行'));
         p.stage='sent';const reply=addResident(intent,grant.id);
+          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
         if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生入驻未确认，禁止重试');
         notice('正在核实入驻');
       }catch{return stop('原生操作结果待核实，停止托管');}

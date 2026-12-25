@@ -133,3 +133,13 @@
 #pc-hud .pc-nursery-market-controls small{min-width:0;flex:1;text-align:right;color:#e7c1ca;font-size:10px;line-height:1.3}
 #pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters-parent)::before{background:#75cde0}
 #pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters-parent){background:linear-gradient(90deg,#5ab8c823,transparent 80%)}
+
+/* Explicit, account-local operation recovery; no automatic replay. */
+#pc-hud .pc-nursery-recovery{display:grid;gap:6px;margin:8px 0 4px;padding:9px 10px;border:1px solid #9d7250;border-left:3px solid #edb66b;border-radius:6px;background:#352c2b;color:#f5e3d1}
+#pc-hud .pc-nursery-recovery[hidden],#pc-hud .pc-nursery-recovery [hidden]{display:none!important}
+#pc-hud .pc-nursery-recovery>b{font-size:13px;color:#ffcc8d;overflow-wrap:anywhere}
+#pc-hud .pc-nursery-recovery>small{font-size:12px;line-height:1.45;color:#e8d8c9}
+#pc-hud .pc-nursery-recovery>label{display:flex;align-items:center;gap:6px;font-size:12px;color:#fff}
+#pc-hud .pc-nursery-recovery>label input{accent-color:#edb66b}
+#pc-hud .pc-nursery-recovery>button{min-height:32px;font-weight:700;color:#fff;border-color:#b28a5b;background:#77533a}
+#pc-hud .pc-nursery-recovery>button:disabled{opacity:.45}

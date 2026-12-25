@@ -1,0 +1,65 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { nurseryHarness } = require('./native-navigation-harness.cjs');
+
+test('交换方案读取实际挂单、巴黎日额度、原生预演与手续费：不发请求、不动真实库存、不预测成交',()=>{
+ const h=nurseryHarness(),s=h.get(),g=h.namespace.Game,ns=h.namespace;
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(h.native.Date.now());
+ const m=(uid,id,extra={})=>({uid,id,level:20,shiny:true,reg:'kanto',private:'private-trade-token',...extra});
+ const own=[m('one',10),m('two',10),m('unique',129),m('fav',11,{fav:1}),m('rank',12,{rank:1}),m('team',25),m('lent',16,{lent:true})];
+ h.set({...s,team:['team'],mons:own,pension:{...s.pension,mons:[]},under:{slots:[]},money:500000,dex:{1:{n:1},4:{n:1}},
+   worldReset1912:1,worldDay:{d:day,ns:[1,0,0]},worldOuts:[{id:'private-offer-id',world:true,mon:m('offer',10),day,want:4,expires:h.native.Date.now()+3000,tx:3,tp:.5}]});
+ g.DEX=Object.fromEntries([1,4,10,11,12,16,25,129,150].map(id=>[id,{}]));g.DEX[150].legendary=true;
+ g.tierIndex=id=>[1,4,10,11,12,16,25,129].includes(id)?0:2;g.questTrade=(id,shiny)=>shiny;g.shinyTradeOk=()=>true;g.normalCaught=id=>id===1||id===4;
+ g.reached=()=>true;g.tradeBlock=()=>null;g.tradeFee=()=>150000;g.regOf=mon=>mon.reg;g.groupOf=()=> 'from';g.onSideWild=()=>true;
+ g.tradePreview=(id,shiny,reg,uid,level)=>{assert.equal(shiny,true);assert.equal(uid,undefined);assert.equal(reg,'kanto');assert.equal(level,20);return {id,dup:id===4};};
+ ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3};ns.WorldTrade={caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
+  monScore:mon=>mon.id===129?3:1,delayMin:(mon,id)=>mon.id===129?2:10,board:()=>{throw Error('不得生成挂单');},
+  day:()=>{throw Error('不得初始化日额度');},shinyLeft:()=>{throw Error('不得初始化额度');}};
+ ns.Cloud.trades={wants:()=>{throw Error('不得查询第三方交易');},create:()=>{throw Error('不得挂单');}};
+ const before=JSON.stringify(h.get()),q=h.bridge.tradePlan();
+ assert.equal(q.complete,true);assert.equal(q.mode,'world');assert.equal(q.market.speed,2);assert.equal(q.slots,2);
+ assert.deepEqual([q.quotas[0].used,q.quotas[0].reserved,q.quotas[0].available],[1,1,0]);
+ assert.equal(q.offers[0].phase,'pending');assert.equal(q.offers[0].give,10);assert.equal(q.offers[0].want,4);
+ assert.equal(q.targets.length,1);const options=q.targets[0].options;
+ assert.deepEqual(Array.from(options,x=>[x.give,x.copyCount,x.fee,x.receive,x.demandMinutes]),[[10,2,75000,1,10],[129,1,75000,1,2]]);
+ assert.equal(q.giveCount,3);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ ns.CONFIG.WORLD_TRADE.ON=false;assert.equal(h.bridge.tradePlan().mode,'online');assert.equal(h.bridge.tradePlan().complete,false);
+ h.lost(true);assert.equal(h.bridge.tradePlan().complete,false);
+});
+
+test('原生交换行仅显示确切自身报价及原生已记录的成功/退回状态，不预测等待中的闪光',()=>{
+ const h=nurseryHarness(),ns=h.namespace,s=h.get(),now=h.native.Date.now();
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};ns.WorldTrade={score:()=>{throw Error('不得预测');},board:()=>{throw Error('不得生成挂牌');}};
+ const offer=(id,uid,no)=>({id:'world-'+id,world:true,mon:{uid,id:10,shiny:true,level:20},want:1,npc:{name:'private-npc'},expires:now+90000,
+  ready:now+1000,...no===undefined?{}:{no},tx:3,tp:.5,roll:.02});
+ h.set({...s,mons:[],tradeOut:offer(1,'first',undefined),worldOuts:[offer(2,'second',false),offer(3,'third',true)]});
+ const before=JSON.stringify(h.get()),v=h.bridge.tradeNotice();
+ assert.equal(v.active,true);assert.equal(v.legacyId,'world-1');
+ assert.deepEqual(Array.from(v.offers,o=>[o.id,o.verdict]),[['world-1','waiting'],['world-2','accepted'],['world-3','returning']]);
+ assert.ok(v.offers.every(o=>Object.keys(o).sort().join(',')==='expires,id,ready,verdict'));
+ assert.ok(!JSON.stringify(v).includes('private-'));assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+ ns.App.current='pension';assert.equal(h.bridge.tradeNotice().active,false);
+});
+test('交换真实结果须有先前自身报价、同身份原生日志及收到/退回证据，世界 done 日志本身不算成交',()=>{
+ const h=nurseryHarness(),ns=h.namespace,s=h.get(),base=h.native.Date.now();
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};
+ const offer={id:'world-1',world:true,mon:{uid:'give',id:10,shiny:true,level:20},want:1,npc:{name:'private-npc'},ready:base+1000,expires:base+90000,no:false};
+ const state={...s,mons:[],worldOuts:[offer],tradeLog:[],stats:{trades:3}};
+ h.set(state);assert.equal(h.bridge.tradeNotice().recent.length,0);h.advance(1500);
+ const at=h.native.Date.now(),done={at,step:'world-done',tid:offer.id,uid:'give',id:10,shiny:true};
+ h.set({...state,worldOuts:[],tradeLog:[done],stats:{trades:3}});
+ assert.equal(h.bridge.tradeNotice().recent[0].outcome,'unknown','无真实接收与计数不得宣称完成');
+ ns.App.current='pension';h.bridge.tradeNotice();ns.App.current='trade';h.set(state);h.bridge.tradeNotice();h.advance(1500);
+ const t=h.native.Date.now(),received={uid:'received',id:1,shiny:true,level:20,ot:'private-npc',caughtAt:t};
+ h.set({...state,mons:[received],worldOuts:[],tradeLog:[{...done,at:t}],stats:{trades:4}});
+ assert.equal(h.bridge.tradeNotice().recent[0].outcome,'success');
+ assert.ok(!JSON.stringify(h.bridge.tradeNotice()).includes('private-npc'));
+ ns.App.current='pension';h.bridge.tradeNotice();ns.App.current='trade';h.set(state);h.bridge.tradeNotice();h.advance(1500);
+ const t2=h.native.Date.now(),fail={...done,at:t2,step:'world-fail'};
+ h.set({...state,mons:[{...offer.mon}],worldOuts:[],tradeLog:[{...done,at:t2},fail],stats:{trades:3}});
+ assert.equal(h.bridge.tradeNotice().recent[0].outcome,'restored');
+ h.set({...h.get(),trainer:{...h.get().trainer,id:999}});assert.equal(h.bridge.tradeNotice().recent.length,0);
+ h.lost(true);assert.equal(h.bridge.tradeNotice().active,false);
+});

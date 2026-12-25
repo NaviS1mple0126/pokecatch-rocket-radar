@@ -9,7 +9,8 @@ const { restore } = require('../scripts/restore-source-bytes.cjs');
 
 test('白名单不包含凭据、个人文档、旧安装包或临时脚本', () => {
   assert.ok(names.includes('.github/workflows/release.yml'));
-  assert.ok(!names.some(n => /trade/i.test(n)));
+  assert.ok(['trade-plan.js','trade-plan-ui.js','trade-plan.css','trade-page.js','trade-page.css'].every(n => names.includes(n)));
+  assert.ok(retired.every(n => !names.includes(n)));
   assert.equal(new Set(names).size, names.length);
   assert.equal(names.some(name => /^(dist|\.agentdocs|\.env|\.rocket-main|\.git\/)|\.log$/.test(name)), false);
 });

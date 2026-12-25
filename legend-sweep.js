@@ -174,8 +174,19 @@
     if (!saved || saved.phase !== 'waiting' || saved.token !== job.sweepToken || saved.url !== page() ||
       saved.owner !== scope(readSave()) || !matches(saved.list[saved.index], job)) return false;
     queue = saved;
+    queue.lastCapture = { index: saved.index, id: Number(job.id), foe: Number(job.foe),
+      target: job.target, tick: job.tick };
     await advance(true);
-    return true;
+    return captureCommitted(job);
+  }
+  // 结算成功后若页面在清除离线任务前刷新，旧任务只能核对此次已推进的确切位置。
+  async function captureCommitted(job) {
+    const saved = await loadQueue();
+    return !!saved && saved.token === job.sweepToken && saved.url === page() &&
+      saved.owner === scope(readSave()) && saved.index > 0 &&
+      saved.lastCapture?.index === saved.index - 1 && matches(saved.list[saved.index - 1], job) &&
+      saved.lastCapture.tick === job.tick && ['kind','id','foe','reg','date','chroma','mega','normal','edition','fall']
+        .every(key => saved.lastCapture.target?.[key] === job.target?.[key]);
   }
   async function waitCaptured(onProgress, item, index, label) {
     onProgress?.({ index, total: sweepList.length, label, status: '等待离线抓取结算，刷新后自动续接' });
@@ -184,7 +195,12 @@
       if (!saved || saved.token !== queue.token || saved.phase === 'stopped') { stopRequested = true; break; }
       queue = saved;
       if (scope(readSave()) !== queue.owner) throw Error('账号或地区背包已切换，扫荡已停止');
-      if (queue.index > index) return;
+      if (queue.index > index) {
+        const pending = (await storage.get('pcg.offlineAutoJob.v2'))['pcg.offlineAutoJob.v2'];
+        if (!pending || pending.sweepToken !== queue.token || !matches(item, pending)) return;
+        // 旧目标确认交接后先等离线任务清除，防止同一页面在清理期间进入下一关。
+        await sleep(1000); continue;
+      }
       const auto = root.PCG_OFFLINE_AUTO_V2_API;
       if (auto?.cfg?.on === false) throw Error('自动抓取已关闭，扫荡已停止');
       if (!blocked() && !auto?.busy) {
@@ -315,6 +331,6 @@
     if (saved && saved.url === page()) { queue = saved; queue.phase = 'stopped'; await persist(); }
   }
 
-  root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured,
+  root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured, captureCommitted,
     get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);

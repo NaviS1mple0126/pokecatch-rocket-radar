@@ -2,6 +2,127 @@
 (function (root) {
   'use strict';
   const ordinary = root.PCG_PADDING_STRATEGY.ordinary;
+  // 捕获后回到当前垫步策略（关闭时回到追踪前的章节）。单独持有原始捕获证据，
+  // 不依赖下一轮候选是否存在，也不会把未确认的投球结果当成成功。
+  function createReturn(options, meter) {
+    const clock = options.clock || Date.now, read = options.read;
+    let pending = null, task = null, message = '', messageUntil = 0;
+    const handled = new WeakSet();
+    const config = () => { const raw = options.settings?.() || {}; return { ...root.PCG_PADDING_STRATEGY.normalize(raw), enabled: raw.enabled === true }; };
+    const name = ch => options.chapterName?.(ch) || root.PC_ENCOUNTER_DATA.chapters[ch]?.name || ('第' + (ch + 1) + '章');
+    const scope = save => root.PCG_BERRIES.scope(save);
+    const ordinarySource = save => !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv);
+    const enabled = () => options.returnEnabled?.() === true;
+    const busy = () => (options.returnBusy || options.busy)?.();
+    function release(job) { if (job?.locked) { job.locked = false; options.lock(false); } }
+    function cancel(reason = '') {
+      release(task); task = null; pending = null; message = reason; messageUntil = clock() + 5000;
+    }
+    function target(save, current, job) {
+      const def = root.PC_ENCOUNTER_DATA.chapters;
+      const engine = root.PCG_ENCOUNTERS.create(save);
+      if (current.enabled && current.mode !== 'income') {
+        if (current.mode === 'speed') {
+          meter.sync(options.metricsSave?.() || save);
+          return meter.fastest(save, engine, new Map(), Infinity, 0, current.cutoff).chapter;
+        }
+        return root.PCG_PADDING_STRATEGY.available(save, engine, current.chapter) ? current.chapter : null;
+      }
+      // 原图来自本轮开始时的真实章节；也必须在当前同地区、已解锁、普通章节内。
+      const ch = job.original;
+      return Number.isInteger(ch) && ch >= 0 && def[ch] && !def[ch].league &&
+        ch <= (save.adv.unlocked ?? save.adv.chapter) &&
+        (!save.link?.to || def[ch].region === (save.link.side === 'to' ? save.link.to : save.link.from)) ? ch : null;
+    }
+    function observe(track, save) {
+      if (!enabled() || !track?.restarted || track.failure || handled.has(track) ||
+          !save || pending || scope(save) !== track.scope || save.adv?.chapter !== track.chId ||
+          root.PCG_TRACKING_CONTROLLER.round(track, save, save.wildN) !== 'ended') return false;
+      const uid = root.PCG_CAPTURE_OUTCOME.confirmed(track.captureBefore, save, root.PCG_NATIVE_NAVIGATION?.evidence?.(track))?.uid;
+      if (!uid || track.captureBefore?.scope !== track.scope || track.captureBefore?.id !== track.id || track.captureBefore?.K !== track.K) return false;
+      handled.add(track);
+      pending = { scope: track.scope, source: track.chId, original: track.returnChapter,
+        uid, K: track.K, base: save.wildN, runs: save.adv.runs, started: clock(), retries: 0, retryAt: 0, fallback: false };
+      message = '已核实异色捕获 · 等待安全返回'; return true;
+    }
+    function current(job, save) {
+      if (!save || !enabled() || pending !== job || scope(save) !== job.scope || save.adv?.chapter !== job.source ||
+          !Number.isInteger(save.wildN) || save.wildN < job.base || save.adv?.runs !== job.runs) return false;
+      return true;
+    }
+    function valid(job, save) {
+      return current(job, save) && ordinarySource(save) && !save.adv?.battle;
+    }
+    async function prepare(job, ch, key) {
+      const action = task = { job, ch, key, locked: true, at: clock() };
+      options.lock(true);
+      try {
+        const result = await root.PCG_MAP_ACTIONS.prepare(ch, () => task === action && valid(job, read()) &&
+          JSON.stringify(config()) === key, options.collapse, value => { if (task === action) message = '已捕获 · ' + value; }, !job.fallback);
+        if (task !== action) return;
+        if (!result) { task = null; job.retries++; job.retryAt = clock() + 400; return; }
+        action.prepared = result;
+      } catch {
+        if (task === action) { task = null; job.retries++; job.retryAt = clock() + 400; }
+      } finally { release(action); }
+      if (task === action && action.prepared) pulse();
+    }
+    function pulse() {
+      const job = pending;
+      if (!job) return false;
+      const save = read();
+      if (!enabled()) { cancel('自动追踪已关闭，未继续切图'); return false; }
+      if (!save) { message = '已捕获 · 等待实时进度恢复'; return true; }
+      if (job.unknown) {
+        if (scope(save) !== job.scope) { cancel('账号已变化，保留当前地图'); return false; }
+        if (save.adv?.chapter === job.unknown.chapter && save.wildN >= job.unknown.base) {
+          cancel('已捕获 · 已确认返回 ' + name(job.unknown.chapter)); options.changed?.(); return false;
+        }
+        // 不重复提交未知动作；最多等15秒。只有实时账号/进度和当前地图均稳定、
+        // 无活动战斗/弹窗时才能释放下一目标（不会重试这次返回）。
+        if (clock() - job.unknown.at >= 15000 && save.wildN >= job.unknown.base &&
+            Number.isInteger(save.adv?.chapter) && ordinarySource(save) && !save.adv?.battle) {
+          cancel('返回未核实，已保留当前地图；不重复切图'); options.changed?.(); return false;
+        }
+        message = '已捕获 · 返回动作结果待核对，不重复点击；可手动选择新目标';
+        return true;
+      }
+      if (!current(job, save)) { cancel('捕获后章节或账号已变化，保留当前地图'); return false; }
+      if (clock() - job.started > 60000 || job.retries >= 3) { cancel('捕获后返回未确认，保留当前图，不重复点击'); return false; }
+      if (task && clock() - task.at > 5000) { release(task); task = null; job.retries++; job.retryAt = clock() + 400; }
+      if (!valid(job, save)) { message = '已捕获 · 等待战斗、弹窗及事件结算后返回'; return true; }
+      if (task?.locked || busy() || clock() < job.retryAt) return true;
+      const c = config(), key = JSON.stringify(c);
+      if (job.config !== key) { job.config = key; job.destination = target(save, c, job); job.retries = 0; job.fallback = false; }
+      const ch = job.destination;
+      if (ch == null) { cancel('已捕获 · 所选返回地图不可用，保留当前图'); return false; }
+      if (save.adv.chapter === ch) { cancel('已捕获 · 当前即为返回地图：' + name(ch)); return false; }
+      if (task && (task.ch !== ch || task.key !== key)) { release(task); task = null; }
+      message = '已捕获 · 正在返回 ' + name(ch);
+      if (!task) { void prepare(job, ch, key); return true; }
+      if (!task.prepared) return true;
+      const base = save.wildN;
+      const result = root.PCG_MAP_ACTIONS.commit(task.prepared, fresh => valid(job, fresh) && !busy() &&
+        fresh.wildN === base && JSON.stringify(config()) === key &&
+        (c.enabled && c.mode === 'speed' ? root.PCG_PADDING_STRATEGY.available(fresh, root.PCG_ENCOUNTERS.create(fresh), ch) : target(fresh, c, job) === ch),
+      (fresh, firstWild) => scope(fresh) === job.scope && fresh.adv?.chapter === ch && fresh.adv?.node === 0 &&
+        (firstWild ?? fresh.wildN) === base && fresh.wildN >= base && fresh.wildN <= base + 1 ? { entryK: base } : null, options.collapse);
+      if (result.clicked) {
+        if (!result.ok) {
+          task = null; job.unknown = { chapter: ch, base, at: clock() };
+          message = '已捕获 · 返回动作结果待核对，不重复点击；可手动选择新目标'; return true;
+        }
+        cancel('已捕获 · 已返回 ' + name(ch));
+        options.changed?.(); return false;
+      }
+      if (result.unavailable || result.reprepare) {
+        if (result.unavailable) job.fallback = true;
+        task = null; job.retries++; job.retryAt = clock() + 400;
+      }
+      return true;
+    }
+    return { observe, pulse, cancel, get active() { return !!pending; }, get message() { return pending || clock() < messageUntil ? message : ''; } };
+  }
   function create(options) {
     const clock = options.clock || Date.now;
     const read = options.read || (() => root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE.read(true));
@@ -12,6 +133,7 @@
     let applyPending = false, decision = null, speedPolicy = 'opening';
     let watching = null;
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
+    const returner = createReturn({ ...options, read }, meter);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
     const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
     const excluded = new Map();
@@ -95,6 +217,7 @@
       if (task === job) pulse();
     }
     function pulse() {
+      if (returner.pulse()) return true;
       const track = options.getTrack();
       if (!options.enabled() || !track?.safe || track.failure || track.restarted || track.riskPaused) {
         if (track && track === tracked && engaged && !handedOff && !track.failure && !track.restarted) {
@@ -268,7 +391,7 @@
         preparation, reason
       };
     }
-    return { pulse, cancel, diagnostic, meter, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
+    return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
         const save = read(), base = save?.wildN;
@@ -291,5 +414,5 @@
         Math.max(0, (options.getTrack()?.K ?? s.wildN) - s.wildN), config.mode === 'income' ? 'income'
           : config.mode === 'speed' ? speedPolicy : config.cutoff, config.mode === 'speed' && config.cutoff === 'compare') : []; } };
   }
-  root.PCG_TRACKING_PADDING = { create, ordinary };
+  root.PCG_TRACKING_PADDING = { create, createReturn, ordinary };
 })(typeof window !== 'undefined' ? window : globalThis);

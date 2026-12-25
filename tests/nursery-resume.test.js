@@ -20,8 +20,8 @@ test('未核实日志禁止重复准备或重新启用，仅匹配操作证据�
 });
 test('存储故障、损坏记录或不匹配名单均拒绝动作',async()=>{
  const a=fixture(),r=await a.service.enable(scope,queue,false);a.storage.set=async()=>{throw Error('IO');};
- await assert.rejects(a.service.prepare(scope,r.session,proof,before),/IO/);assert.equal((await a.service.read(scope)).pending,null);
- a.memory['v2.a'].pending={id:'bad'};await assert.rejects(a.service.read(scope),/无效/);
+ await assert.rejects(a.service.prepare(scope,r.session,proof,before),{code:'STORAGE'});assert.equal((await a.service.read(scope)).pending,null);
+ a.memory['v2.a'].pending={id:'bad'};await assert.rejects(a.service.read(scope),{code:'CORRUPT'});
 });
 
 test('双名单顺序与轮换模式属于同一授权，改动任何一项都会停止自动恢复',async()=>{
@@ -71,4 +71,37 @@ test('催蛋未独立开关、未配置任何果、非法果键或名单之外�
  const r=await a.service.enable(scope,[],false,parents,'breed',disabled);
  const intent={kind:'feed',uid:'d',scope,observedAt:1000,residentUids:[],hatched:0,eggUids:[],mode:'breed',berry:'berry-oran',reserve:0,feedProof:{}};
  await assert.rejects(a.service.prepare(scope,r.session,intent,{scope}));
+});
+
+test('已暂停未确认日志必须明确核对、同记录令牌和当前实时安全才能解除；解除保持暂停',async()=>{
+ const a=fixture(),r=await a.service.enable(scope,queue,true),p=await a.service.prepare(scope,r.session,proof,before);
+ await assert.rejects(a.service.enable(scope,queue,false),{code:'PENDING'});let d=await a.service.diagnose(scope);assert.equal(d.kind,'pending');
+ await assert.rejects(a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,true,()=>true),{code:'CHANGED'});
+ await a.service.pause(scope,r.session);d=await a.service.diagnose(scope);
+ await assert.rejects(a.service.acknowledge(scope,d.token,false,queue,[],'train',undefined,true,()=>true),{code:'RECOVERY'});
+ await assert.rejects(a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,true,()=>false),{code:'RECOVERY'});
+ assert.equal((await a.service.read(scope)).pending.id,p.id);
+ const cleared=await a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,true,()=>true);
+ assert.equal(cleared.active,false);assert.equal(cleared.pending,null);assert.equal(cleared.collectEggs,true);
+ assert.notEqual(cleared.session,r.session);await assert.rejects(a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,true,()=>true));
+ assert.equal((await a.service.enable(scope,queue,true)).active,true);
+});
+test('损坏本账号记录只可明确解除、账号不一致或记录变化不覆盖',async()=>{
+ const a=fixture(),r=await a.service.enable(scope,queue,false);a.memory['v2.a'].pending={bad:true};
+ let d=await a.service.diagnose(scope);assert.equal(d.kind,'corrupt');assert.ok(d.token);
+ a.memory['v2.a'].pending={bad:'changed'};
+ await assert.rejects(a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,false,()=>true),{code:'CHANGED'});
+ d=await a.service.diagnose(scope);const cleared=await a.service.acknowledge(scope,d.token,true,queue,[],'train',undefined,false,()=>true);
+ assert.equal(cleared.active,false);assert.equal(cleared.pending,null);
+ a.memory['v2.a']={...r,scope:'b'};const foreign=await a.service.diagnose(scope);assert.equal(foreign.kind,'foreign');assert.equal(foreign.token,undefined);
+ await assert.rejects(a.service.enable(scope,queue,false),{code:'FOREIGN'});assert.equal(a.memory['v2.a'].scope,'b');
+});
+test('合法授权和持久证明字段顺序被存储重排时仍通过；无选果提示准确',async()=>{
+ const a=fixture(),r=await a.service.enable(scope,queue,true),old=JSON.parse(r.signature);
+ a.memory['v2.a'].signature=JSON.stringify({feed:old.feed,mode:old.mode,parents:old.parents,queue:old.queue});
+ assert.equal((await a.service.inspect(scope,queue)).active,true);
+ const orig=a.storage.set;a.storage.set=async values=>{const sorted=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).reverse())]));await orig(sorted);};
+ const p=await a.service.prepare(scope,r.session,proof,before);assert.equal((await a.service.read(scope)).pending.id,p.id);
+ await a.service.settle(scope,r.session,p.id,true);
+ await assert.rejects(a.service.enable(scope,queue,false,[],'train',{enabled:true,fruits:{},fullOnly:false}),{code:'FRUIT'});
 });

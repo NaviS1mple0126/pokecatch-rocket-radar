@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 function page(memory,scope='native-a',openGrowth=true,extra=[]){
-  const arms=[];let nativeOpen=true,nativeIdle=true,foreground=true,n=0,residents=[],candidates=[
+  const arms=[],reads=[];let nativeOpen=true,nativeIdle=true,foreground=true,n=0,residents=[],candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
@@ -10,7 +10,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
   const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
-    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=()=>({scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady:true,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle:true,modalIdle:true,snapshotComplete:true,cap:4,residents,candidates,eggs:[],hatched:0,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}});
+    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[])=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady:true,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle:true,modalIdle:true,snapshotComplete:true,cap:4,residents,candidates,eggs:[],hatched:0,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[]}={})=>{
       const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>!uids.length||uids.includes(m.uid));
@@ -23,7 +23,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
   for(const k of ['type','mode','search','owned','prev','next'])get('pc-rank-'+k).addEventListener=()=>{};
   get('pc-rank-rows').getClientRects=()=>[];get('pc-nursery-body').getClientRects=()=>[{}];get('pc-nursery-task-queue').getClientRects=()=>[{}];
   if(openGrowth)get('pc-tab-growth').onclick();
-  return {h,get,arms,nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  return {h,get,arms,reads,nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -144,4 +144,45 @@ test('蛋亲市场价值按实际常规蛋种稀有度查找、热门前5按不�
  get('parent-rarity').value='common';get('parent-rarity').onchange();assert.match(get('parent-target').innerHTML,/big-common/);
  assert.doesNotMatch(get('parent-target').innerHTML,/dratini-adult/);assert.match(get('parent-target').innerHTML,/常规蛋 小火龙 · 价值 500\.00/);
  assert.equal(get('train-shiny').value,'all');get('parent-target').value='big-common';get('parent-add').onclick();assert.equal(get('parent-count').textContent,'1');
+});
+
+const sessionKey=memory=>Object.keys(memory).find(k=>k.includes('nursery.session.v2'));
+const queueKey=memory=>Object.keys(memory).find(k=>k.includes('nursery.queue.v1'));
+function pendingAdd(memory,active=false){
+ const k=sessionKey(memory),r=memory[k],at=Date.now()-10000;
+ memory[k]={...r,active,pending:{id:'old-pending',intent:{scope:'native-a',kind:'add',uid:'chosen',speciesId:4,observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'native-a',observedAt:at,residents:[]}}};return k;
+}
+test('已暂停且上次结果不明，展示精确动作，核对确认后仅解除保护，必须再次开始',async()=>{
+ const memory={},a=page(memory);await start(a);const k=pendingAdd(memory);
+ const b=page(memory,'native-a'),get=k=>b.get('pc-nursery-task-'+k);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ assert.equal(get('recovery').hidden,false);assert.match(get('recovery-title').textContent,/入驻.*小火龙/);
+ assert.doesNotMatch(get('recovery-title').textContent,/chosen/);assert.equal(get('start').disabled,true);
+ await get('recovery-release').onclick();assert.ok(memory[k].pending);assert.equal(b.arms.length,0);
+ get('recovery-ack').checked=true;get('recovery-ack').onchange();assert.equal(get('recovery-release').disabled,true);
+ b.nativeIdle(true);b.h.advance(2500);b.h.tick();await wait();await wait();
+ assert.equal(get('recovery-release').disabled,false);await get('recovery-release').onclick();await wait();
+ assert.equal(memory[k].pending,null);assert.equal(memory[k].active,false);assert.equal(b.arms.length,0);
+ assert.equal(get('recovery').hidden,true);assert.match(get('message').textContent,/仍暂停/);
+ await get('start').onclick();await wait();assert.equal(b.arms.length,1);assert.equal(memory[k].active,true);
+});
+test('旧名单已改变的暂停记录按自身精确 UID 自动核实，不偷偷重新托管',async()=>{
+ const memory={},a=page(memory);await start(a);const k=pendingAdd(memory);
+ memory[queueKey(memory)]={queue:[{uid:'second',id:25,target:80,shiny:true}],parents:[],mode:'auto',feed:{enabled:false,fruits:{},fullOnly:false}};
+ const b=page(memory,'native-a');b.completeAdd();await wait();b.h.advance(1500);b.h.tick();await wait();await wait();b.h.advance(2500);b.h.tick();await wait();await wait();
+ assert.ok(b.reads.some(ids=>ids.length===1&&ids[0]==='chosen'),'待核实动作 UID 独立于新名单');
+ assert.equal(memory[k].pending,null);assert.equal(memory[k].active,false);assert.equal(b.arms.length,0);
+ const get=k=>b.get('pc-nursery-task-'+k);assert.equal(get('recovery').hidden,true);assert.match(get('queue').innerHTML,/皮卡丘/);
+ await get('start').onclick();await wait();assert.deepEqual(b.arms[0].queue,[{uid:'second',target:80}]);
+});
+test('本账号损坏记录明确核对才可解除，其他账号记录不能覆盖；未选果提示不误报日志异常',async()=>{
+ const memory={},a=page(memory);await start(a);const k=sessionKey(memory);memory[k]={...memory[k],active:false,pending:{bad:true}};
+ const b=page(memory,'native-a'),get=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ assert.match(get('recovery-title').textContent,/损坏/);assert.equal(get('recovery').hidden,false);
+ get('recovery-ack').checked=true;get('recovery-ack').onchange();await get('recovery-release').onclick();await wait();
+ assert.equal(memory[k].pending,null);assert.equal(memory[k].active,false);assert.equal(b.arms.length,0);
+ get('feed-enable').checked=true;get('feed-enable').onchange();await get('start').onclick();assert.match(get('message').textContent,/至少一种/);
+ memory[k]={...memory[k],scope:'native-b'};
+ const c=page(memory,'native-a'),getC=k=>c.get('pc-nursery-task-'+k);await wait();c.h.advance(1500);c.h.tick();await wait();await wait();
+ assert.match(getC('recovery-title').textContent,/账号无法确认/);assert.equal(getC('recovery-release').hidden,true);
+ await getC('start').onclick();assert.equal(memory[k].scope,'native-b');assert.equal(c.arms.length,0);
 });

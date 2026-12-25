@@ -5,9 +5,13 @@
   const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
   const integer=x=>Number.isSafeInteger(x)&&x>=0;
   const modes=['auto','train','breed'];
+  // Storage providers may return equivalent objects with reordered keys; compare data, not serialization order.
+  const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const equal=(a,b)=>stable(a)===stable(b);
+  const err=(code,message)=>Object.assign(Error(message),{code});
   const legacySignature=(q,p=[],mode='train')=>JSON.stringify({queue:q.map(x=>({uid:x.uid,target:x.target})),parents:p.map(x=>({uid:x.uid})),mode});
   const signature=(q,p=[],mode='train',feed)=>JSON.stringify({...JSON.parse(legacySignature(q,p,mode)),feed:F.normalize(feed)});
-  const validFeed=feed=>feed===undefined||JSON.stringify(feed)===JSON.stringify(F.normalize(feed));
+  const validFeed=feed=>feed===undefined||equal(feed,F.normalize(feed));
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>uid(x?.uid)&&integer(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
   const validParents=p=>Array.isArray(p)&&p.length<=128&&p.every(x=>uid(x?.uid))&&new Set(p.map(x=>x.uid)).size===p.length;
   const validConfig=(q,p,mode,feed)=>validQueue(q)&&validParents(p)&&modes.includes(mode)&&new Set([...q,...p].map(x=>x.uid)).size<=128&&validFeed(feed);
@@ -19,38 +23,84 @@
   const validFeedIntent=i=>i.kind!=='feed'||i.mode==='breed'&&F.keys.includes(i.berry)&&integer(i.reserve)&&i.reserve<=999999999&&
     F.validProof(i.feedProof)&&i.feedProof.dittoUid===i.uid&&i.feedProof.stock[i.berry]>i.reserve&&i.residentUids.includes(i.uid)&&
     i.feedProof.parentUids.every(u=>i.residentUids.includes(u))&&uidList(i.eggUids)&&integer(i.hatched)&&
-    JSON.stringify(feedProof(i.feedProof))===JSON.stringify(i.feedProof);
+    equal(feedProof(i.feedProof),i.feedProof);
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
     (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill'].includes(p.intent.reason))&&
-    (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&validFeedIntent(p.intent);
+    (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
+    (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
   function create(storage,keyFor,id=()=>root.crypto.randomUUID()){
-    let chain=Promise.resolve();const loc=s=>keyFor(s);
-    async function read(scope){
-      if(!uid(scope)||!storage?.get)throw Error('配置存储不可用');
-      const v=(await storage.get(loc(scope)))?.[loc(scope)];if(v===undefined)return null;
-      if(!v||![2,3,4].includes(v.v)||v.scope!==scope||!uid(v.session)||typeof v.signature!=='string'||typeof v.active!=='boolean'||typeof v.collectEggs!=='boolean'||v.pending!==null&&!validPending(v.pending,scope))throw Error('持久记录无效');
-      const cfg=JSON.parse(v.signature);
-      // 旧版只授权训练和单次收蛋；升级后保留名单及未确认日志，但必须重新明确开启双队轮换/连续收蛋。
-      if(v.v===2){
-        if(!validQueue(cfg)||JSON.stringify(cfg.map(x=>({uid:x.uid,target:x.target})))!==v.signature)throw Error('旧名单无效');
-        return {...v,v:4,active:false,collectEggs:false,signature:signature(cfg,[],'train')};
-      }
-      if(!cfg||!validConfig(cfg.queue,cfg.parents,cfg.mode,cfg.feed))throw Error('持久名单无效');
-      // Previous authorization was foreground-only, without acceleration fruit. Preserve pending proof; require explicit opt-in.
-      if(v.v===3||!Object.hasOwn(cfg,'feed')){
-        if(legacySignature(cfg.queue,cfg.parents,cfg.mode)!==v.signature)throw Error('旧名单无效');
-        return {...v,v:4,active:false,signature:signature(cfg.queue,cfg.parents,cfg.mode)};
-      }
-      if(signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed)!==v.signature)throw Error('持久名单无效');
-      return v;
+    let chain=Promise.resolve(),ticketSeq=0;const loc=s=>keyFor(s),tickets=new Map();
+    async function raw(scope){
+      if(!uid(scope)||!storage?.get)throw err('STORAGE','配置存储不可用');
+      try{return (await storage.get(loc(scope)))?.[loc(scope)];}catch{throw err('STORAGE','无法读取授权存储');}
     }
+    function parseRecord(v,scope){
+      if(v===undefined)return null;
+      if(v?.scope!==scope)throw err('FOREIGN','记录账号无法确认');
+      try{
+        if(![2,3,4].includes(v.v)||!uid(v.session)||typeof v.signature!=='string'||typeof v.active!=='boolean'||typeof v.collectEggs!=='boolean'||
+          v.pending!==null&&!validPending(v.pending,scope))throw Error('无效');
+        const cfg=JSON.parse(v.signature);
+        if(v.v===2){
+          if(!validQueue(cfg)||!equal(cfg,JSON.parse(JSON.stringify(cfg.map(x=>({uid:x.uid,target:x.target}))))))throw Error('旧名单无效');
+          return {...v,v:4,active:false,collectEggs:false,signature:signature(cfg,[],'train')};
+        }
+        if(!cfg||!validConfig(cfg.queue,cfg.parents,cfg.mode,cfg.feed))throw Error('持久名单无效');
+        if(v.v===3||!Object.hasOwn(cfg,'feed')){
+          if(!equal(cfg,JSON.parse(legacySignature(cfg.queue,cfg.parents,cfg.mode))))throw Error('旧名单无效');
+          return {...v,v:4,active:false,signature:signature(cfg.queue,cfg.parents,cfg.mode)};
+        }
+        const canonical=signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed);
+        if(!equal(cfg,JSON.parse(canonical)))throw Error('持久名单无效');
+        return {...v,signature:canonical};
+      }catch{throw err('CORRUPT','持久授权或操作记录损坏');}
+    }
+    async function read(scope){return parseRecord(await raw(scope),scope);}
     const serial=fn=>{const run=chain.then(fn);chain=run.catch(()=>{});return run;};
-    async function put(scope,v){if(!storage?.set)throw Error('配置存储不可用');await storage.set({[loc(scope)]:v});const checked=await read(scope);if(JSON.stringify(checked)!==JSON.stringify(v))throw Error('持久记录核验失败');return checked;}
+    async function put(scope,v){
+      if(!storage?.set)throw err('STORAGE','配置存储不可用');
+      try{await storage.set({[loc(scope)]:v});}catch{throw err('STORAGE','无法写入授权存储');}
+      const checked=await read(scope);if(!equal(checked,v))throw err('STORAGE','持久记录核验失败');return checked;
+    }
+    function issue(scope,v,kind){
+      const fingerprint=stable(v),old=tickets.get(scope);
+      if(old?.fingerprint===fingerprint&&old.kind===kind)return old.token;
+      // Opaque and instance-local: never expose raw document or identifiers in UI.
+      const token='recovery-'+(++ticketSeq);
+      if(tickets.size>=8&&!tickets.has(scope))tickets.delete(tickets.keys().next().value);
+      tickets.set(scope,{token,fingerprint,kind});return token;
+    }
+    function diagnose(scope){return serial(async()=>{
+      let v;try{v=await raw(scope);}catch{return {kind:'unavailable'};}
+      try{
+        const record=parseRecord(v,scope);
+        if(!record?.pending)return {kind:'ok',record};
+        return {kind:'pending',record,token:issue(scope,v,'pending')};
+      }catch(e){
+        // Do not reset another account's record or unverifiable hash collision.
+        if(e.code!=='CORRUPT'||v?.scope!==scope)return {kind:'foreign'};
+        return {kind:'corrupt',token:issue(scope,v,'corrupt')};
+      }
+    });}
+    function acknowledge(scope,token,confirmed,queue,parents=[],mode='train',feed,collectEggs=false,stillSafe){return serial(async()=>{
+      const ticket=tickets.get(scope);
+      if(confirmed!==true||!ticket||ticket.token!==token||!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('RECOVERY','解除保护未确认');
+      const v=await raw(scope);
+      if(v?.scope!==scope||stable(v)!==ticket.fingerprint)throw err('CHANGED','操作记录已变化，请重新核对');
+      let record;
+      try{record=parseRecord(v,scope);}catch(e){if(ticket.kind!=='corrupt'||e.code!=='CORRUPT')throw e;}
+      if(ticket.kind==='pending'&&(!record?.pending||record.active!==false||v.active!==false)||ticket.kind==='corrupt'&&record)throw err('CHANGED','操作记录已变化，不能解除保护');
+      if(typeof stillSafe!=='function'||stillSafe()!==true)throw err('RECOVERY','当前账号或原生状态已变化');
+      // Never execute, resume or retry from an acknowledgment. Create a fresh paused session only.
+      const result=await put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:false,collectEggs:collectEggs===true,pending:null});
+      tickets.delete(scope);return result;
+    });}
     function enable(scope,queue,collectEggs,parents=[],mode='train',feed){return serial(async()=>{
-      if(!uid(scope)||!validConfig(queue,parents,mode,feed)||feed?.enabled&&!Object.keys(feed.fruits).length||(!queue.length&&!parents.length&&collectEggs!==true))throw Error('名单无效');
-      const old=await read(scope);if(old?.pending)throw Error('上次操作结果待核实');
+      if(feed?.enabled&&!Object.keys(feed.fruits).length)throw err('FRUIT','请选择至少一种催产果子');
+      if(!uid(scope)||!validConfig(queue,parents,mode,feed)||(!queue.length&&!parents.length&&collectEggs!==true))throw err('CONFIG','名单或托管授权无效');
+      const old=await read(scope);if(old?.pending)throw err('PENDING','上次操作结果待核实');
       return put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
     function pause(scope,session){return serial(async()=>{const v=await read(scope);if(!v||v.session!==session)return false;await put(scope,{...v,active:false});return true;});}
     function pauseCurrent(scope){return serial(async()=>{const v=await read(scope);if(!v)return false;if(v.active)await put(scope,{...v,active:false});return true;});}
@@ -71,15 +121,17 @@
         if(!replace||intent.mode==='breed'&&cfg.mode==='train'||intent.mode==='train'&&cfg.mode==='breed'||
            intent.reason==='switch'&&!((intent.mode==='breed'?cfg.parents:cfg.queue).some(x=>x.uid===intent.replacement)))throw Error('名单授权已变化');
       }
+      const mon=['add','remove'].includes(intent.kind)?[...before.residents,...(Array.isArray(before.candidates)?before.candidates:[])].find(m=>m.uid===intent.uid):null;
       const p={id:id(),intent:{kind:intent.kind,uid:intent.uid,scope,observedAt:intent.observedAt,residentUids:[...intent.residentUids],hatched:intent.hatched??null,eggUids:intent.eggUids??null,
           mode:intent.mode??null,reason:intent.reason??null,replacement:intent.replacement??null,eggState:intent.eggState??null,
-          ...(intent.kind==='feed'?{berry:intent.berry,reserve:intent.reserve,feedProof:feedProof(intent.feedProof)}:{})},
+          ...(intent.kind==='feed'?{berry:intent.berry,reserve:intent.reserve,feedProof:feedProof(intent.feedProof)}:{}),
+          ...(integer(mon?.id)&&mon.id>0?{speciesId:mon.id}:{})},
         before:{scope,observedAt:before.observedAt,residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
       if(!validPending(p,scope))throw Error('操作证明不完整');await put(scope,{...v,pending:p});return p;
     });}
     function settle(scope,session,pendingId,pause=false){return serial(async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw Error('操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});});}
     function inspect(scope,queue,parents=[],mode='train',feed){return serial(async()=>{const v=await read(scope);if(!v)return null;if(v.signature!==signature(queue,parents,mode,feed)){if(v.active)return put(scope,{...v,active:false});return v;}return v;});}
-    return {read,enable,pause,pauseCurrent,check,prepare,settle,inspect};
+    return {read,enable,pause,pauseCurrent,check,prepare,settle,inspect,diagnose,acknowledge};
   }
   const api={create,signature,validConfig};root.PCG_NURSERY_RESUME=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

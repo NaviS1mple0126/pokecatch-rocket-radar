@@ -18,8 +18,12 @@ function harness(options = {}) {
     if (!elements.has(id)) elements.set(id, { textContent: '', hidden: true, innerHTML: '' });
     return elements.get(id);
   };
+  function finishCapture() {
+    if ((options.stage ?? 3) === 3) save.raids = { done: { 'kanto|2026-12-22': now }, doneBoss: { 'kanto|2026-12-22': 132 } };
+    if (options.stage === 0) save.adv.event = null;
+  }
   const button = { textContent: '继续', disabled: false, getClientRects: () => [1], click() {
-    clicks++; title = false; save.lastTick = now;
+    clicks++; title = false; save.lastTick = now; finishCapture();
     if (options.afterClick) save = options.afterClick(save);
   } };
   class Clock extends Date { static now() { return now; } }
@@ -54,14 +58,14 @@ function harness(options = {}) {
   return { c, data, tasks, elements, events, runTick, get, job,
     advance: async () => { await flush(); const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
       if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); } },
-    setTitle: value => { title = value; }, setSave: value => { save = value; }, save: () => save,
+    setTitle: value => { title = value; }, finishCapture, elapse: ms => { now += ms; }, setSave: value => { save = value; }, save: () => save,
     stats: () => ({ reloads, replacements, clicks }) };
 }
 test('每日异色团战没有zone也能预测并单次继续，结算携带raid身份而非调用zone阶段', async () => {
   const h = harness(); const run = await h.runTick(); assert.equal(run.done, true); await run.promise;
   assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 1 });
   assert.equal(h.tasks[0].name, 'away'); assert.equal(h.tasks[0].args.target.kind, 'raid');
-  assert.equal(h.tasks[1].name, 'catchStage'); assert.equal(h.tasks[1].args.target.reg, 'kanto');
+  assert.equal(h.tasks.length, 1, '结算无需重新启动模拟器，使用原生存档证据');
   assert.equal(h.data[JOB], null);
 });
 test('raid身份改变、模拟失败、锁占用都持久化失败，不在标题页再次刷新或重试', async () => {
@@ -124,7 +128,7 @@ test('失败标记只有明确重新启用才清除，清除后标题页仍不�
 });
 test('已继续但未核实捕获时保存失败，不能下一秒根据残留战斗重开任务', async () => {
   const h = harness({ stage: 0 }); await h.runTick();
-  assert.equal(h.stats().clicks, 1); assert.equal(h.data[JOB].phase, 'failed');
+  assert.equal(h.stats().clicks, 1); assert.equal(h.data[JOB].phase, 'settle');
   for (let i = 0; i < 3; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
   assert.equal(h.stats().reloads, 0);
 });
@@ -145,7 +149,7 @@ test('Worker每日团战捕获阶段按相同日期/地区/目标处理，完成
 
 test('每日团战残留已获胜zone不阻止重抽，关闭授权后倒计时不继续', async () => {
   const h = harness({ stage: 2, adv: { zone: { id: 999, won: true } } });
-  const r = await h.runTick();
+  await h.runTick(); h.elapse(4000); await h.runTick();
   assert.equal(h.stats().clicks, 1); assert.equal(h.stats().reloads, 1);
   assert.equal(h.data[JOB].phase, 'recheck'); assert.equal(h.data[JOB].id, 132);
   assert.equal(h.stats().replacements, 0, '刷新无响应时保留任务等待核对');
@@ -218,7 +222,7 @@ test('继续按钮短暂消失后恢复，不停止扫荡；长期缺失保留�
 });
 test('倒计时期间手动继续，核实捕获后推进扫荡，不再补点', async () => {
   let entered = false, captured = 0, stopped = 0;
-  const h = harness({ onTimer: (now,c,s) => { if(now<104000||entered)return; entered=true;h.setTitle(false);s.lastTick=now; } });
+  const h = harness({ onTimer: (now,c,s) => { if(now<104000||entered)return; entered=true;h.setTitle(false);s.lastTick=now;h.finishCapture(); } });
   h.c.PCG_LEGEND_SWEEP_API = { captured: async () => captured++, stop: async () => stopped++ };
   await h.runTick(); assert.equal(captured,1);assert.equal(stopped,0);assert.equal(h.stats().clicks,0);
 });
@@ -240,7 +244,7 @@ test('持久化零次上限保留至首个自动任务，未捕获结算不触�
   assert.equal(first.stats().reloads, 1, '原首次离线准备仍可执行，不代表重抽');
   first.events.pagehide();
   const h = harness({ stage: 2, job: { limit: 0 } });
-  const result = await h.runTick(); assert.equal(result.done, true); await result.promise;
+  await h.runTick(); h.elapse(4000); const result = await h.runTick(); assert.equal(result.done, true); await result.promise;
   assert.equal(h.stats().clicks, 1, '核实首次离线结算');
   assert.equal(h.stats().reloads, 0, '额度0禁止实际重抽');
   assert.equal(h.stats().replacements, 0);
@@ -248,4 +252,103 @@ test('持久化零次上限保留至首个自动任务，未捕获结算不触�
   assert.match(h.data[JOB].error, /重抽上限 0 次/);
   for (let i = 0; i < 3; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
   assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 1 });
+});
+
+test('手机捕获成功后反复唤醒、残留事件及刷新，不复核旧任务或重抽；新日期可开始', async () => {
+  const h = harness();
+  await h.runTick();
+  assert.equal(h.data[JOB], null);
+  assert.equal(h.stats().clicks, 1);
+  const successfulSave = structuredClone(h.save());
+  // 新页面仍见过期事件；回执在原生捕获记录尚未读到时也防重。
+  const next = harness({ title: false, data: h.data });
+  next.setSave({ ...successfulSave, raids: undefined });
+  next.events.focus(); next.events.pageshow(); next.events.storage({ key: 'gachamon-save-v1' });
+  for (let i = 0; i < 10; i++) await flush();
+  for (let i = 0; i < 3; i++) await next.runTick();
+  assert.equal(next.data[JOB], null);
+  assert.equal(next.stats().clicks, 0);
+  assert.equal(next.stats().reloads, 0);
+  next.setSave({ ...successfulSave, adv: { event: { ...successfulSave.adv.event, date: '2026-12-23' } } });
+  next.c.PCG_OFFLINE_AUTO_V2_API.tick();
+  for (let i = 0; i < 12; i++) await flush();
+  assert.equal(next.stats().reloads, 1);
+  assert.equal(next.data[JOB].target.date, '2026-12-23');
+});
+
+test('移动后台确认精确捕获后等待可见页面；弹窗不是捕获证明且不重启 Worker', async () => {
+  const h = harness({ title: false, job: { phase: 'settle', tick: 99000, continueIssued: true } });
+  h.c.document.hidden = true;
+  h.save().lastTick = 100000;
+  h.finishCapture();
+  await h.runTick();
+  assert.equal(h.data[JOB].phase, 'confirmed');
+  assert.equal(h.tasks.length, 0);
+  const next = harness({ title: false, data: h.data });
+  next.setSave(h.save());
+  const original = next.c.document.querySelectorAll;
+  next.c.document.querySelectorAll = selector => selector.includes('.modal') ? [{ getClientRects: () => [1] }] : original(selector);
+  await next.runTick();
+  assert.equal(next.data[JOB].phase, 'confirmed');
+  assert.match(next.get('#status').textContent, /已捕获/);
+  next.c.document.querySelectorAll = original;
+  await next.runTick();
+  assert.equal(next.data[JOB], null);
+  assert.equal(next.stats().clicks, 0);
+  assert.equal(next.tasks.length, 0);
+});
+
+test('别的团战/形态、旧捕获时间、未知继续点击均不推进或重复点击', async () => {
+  for (const mode of ['wrongBoss','oldTime','wrongAccount','legacyTitle']) {
+    const h = harness({ title: mode === 'legacyTitle', job: { phase: 'settle', tick: 99000 } });
+    h.save().lastTick = 100000; h.finishCapture();
+    h.save().adv.event = mode === 'legacyTitle' ? h.save().adv.event : null;
+    if (mode === 'wrongBoss') h.save().raids.doneBoss['kanto|2026-12-22'] = 133;
+    if (mode === 'oldTime') h.save().raids.done['kanto|2026-12-22'] = 98000;
+    if (mode === 'wrongAccount') h.save().trainer.id = 77;
+    if (mode === 'legacyTitle') h.save().raids = undefined;
+    await h.runTick();
+    assert.notEqual(h.data[JOB], null, mode);
+    assert.equal(h.stats().reloads, 0);
+    assert.equal(h.stats().clicks, 0);
+  }
+});
+
+test('普通、异色精确形态、Mega、世界Boss均按原生记录核实，不用 Worker 或候选文案', async () => {
+  const forms = [
+    [{ kind:'zone', id:380, foe:380, normal:true }, { zoneWins:{380:{at:100000}}, dex:{380:true} }],
+    [{ kind:'zone', id:386, foe:38602, chroma:true }, { elite:{386:{cxf:{38602:{caught:100000,uid:'a'}}}} }],
+    [{ kind:'zone', id:73801, foe:73801, mega:true }, { elite:{73801:{mc:{caught:100000,uid:'b'}}} }],
+    [{ kind:'world', id:493, edition:7, fall:90000 }, { wb:{caught:7} }]
+  ];
+  for (const [target, proof] of forms) {
+    const h = harness({ title:false, job:{ phase:'settle', tick:99000, target, id:target.id, foe:target.foe, continueIssued:true } });
+    h.setSave({ ...h.save(), ...proof, adv:{}, lastTick:100001 });
+    await h.runTick();
+    assert.equal(h.data[JOB], null, target.kind + ' ' + target.id);
+    assert.equal(h.tasks.length, 0);
+  }
+  const wrong = harness({title:false,job:{phase:'settle',tick:99000,id:386,foe:38602,target:{kind:'zone',id:386,foe:38602,chroma:true}}});
+  wrong.setSave({...wrong.save(),adv:{},lastTick:100001,elite:{386:{cxf:{38601:{caught:100000,uid:'x'}}}}});
+  await wrong.runTick();
+  assert.equal(wrong.data[JOB].phase,'settle');
+});
+
+test('同一捕获任务在别页结算锁持有时不推进、不点继续；锁释放后恢复', async () => {
+  const h = harness({title:false,noLock:true,job:{phase:'settle',tick:99000,continueIssued:true}});
+  h.save().lastTick=100000; h.finishCapture();
+  await h.runTick();
+  assert.equal(h.data[JOB].phase,'settle');
+  assert.equal(h.stats().clicks,0);
+  h.c.navigator.locks.request=async (name,opts,run)=>run({});
+  await h.runTick();
+  assert.equal(h.data[JOB],null);
+});
+
+test('同账号但不同联区组合即使同侧仍不交接旧捕获任务',async()=>{
+ const h=harness({title:false,job:{phase:'confirmed',tick:99000,side:JSON.stringify(['kanto','johto','a'])}});
+ h.setSave({...h.save(),link:{from:'hoenn',to:'sinnoh',side:'a'},lastTick:101000,
+   raids:{done:{'kanto|2026-12-22':101000},doneBoss:{'kanto|2026-12-22':132}}});
+ const r=await h.runTick();assert.equal(r.done,true);await r.promise;
+ assert.equal(h.data[JOB].phase,'confirmed');assert.match(h.data[JOB].error,/账号或地区变化/);assert.equal(h.stats().clicks,0);
 });

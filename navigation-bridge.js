@@ -93,6 +93,8 @@
     return request('friendOffers', { scope })?.offers ?? null;
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
+  function tradePlan() { return request('tradePlan')?.tradePlan ?? null; }
+  function tradeNotice() { return request('tradeNotice')?.tradeNotice ?? null; }
   function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
   function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
   function nurseryCycle(uids = [], collectEggs = false, feed=false) { return request('nurseryCycle', {uids,collectEggs,feed})?.nursery ?? null; }
@@ -103,5 +105,5 @@
   function nurseryEggAction(intent,grant){return request('nurseryEggAction',{grant,scope:intent.scope,uid:intent.uid,kind:intent.kind,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
   function nurseryFeed(intent,grant){return request('nurseryFeed',{grant,scope:intent.scope,uid:intent.uid,berry:intent.berry,intent,action:++action,deadline:Date.now()+500});}
   function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, openDexMon, friendOffers, dailyStatus, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed };
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, openDexMon, friendOffers, dailyStatus, tradePlan, tradeNotice, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed };
 })(typeof window !== 'undefined' ? window : globalThis);

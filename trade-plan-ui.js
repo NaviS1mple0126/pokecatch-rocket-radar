@@ -1,0 +1,73 @@
+(function(root){
+  'use strict';
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const names=['常见','少见','稀有'],moods=['冷清','平稳','活跃','火爆'],phases={sending:'发布中',returning:'待原生退回',due:'等待原生结算',pending:'已挂单'};
+  const mon=id=>esc(id==null?'任意闪光':root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id));
+  const species=(id,shiny)=>'<span class="pc-trade-mon">'+(Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny)||'':'')+'<span class="pc-trade-mon-name">'+mon(id)+'</span></span>';
+  const pair=(give,want,shiny)=>species(give,shiny)+'<span class="pc-trade-arrow" aria-hidden="true">→</span>'+species(want,shiny);
+  const time=at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'待核对';
+  function markup(){
+    return '<section class="pc-trade-wrap"><div class="pc-trade-head"><strong>交换方案</strong><button id="pc-trade-refresh" type="button">刷新</button></div>'+
+      '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
+      '<details class="pc-trade-offer-box" open><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
+      '<div class="pc-trade-head pc-trade-plan-title"><strong>补图鉴方案</strong><span id="pc-trade-count"></span></div>'+
+      '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
+      '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
+      '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+
+      '<p class="pc-trade-muted">原生市场需求比较值并非实际成交概率。保护仍可进化补图鉴的库存、收藏、队伍及已培养个体；仅供手动交换参考，不自动挂单或撤回。</p></section>';
+  }
+  function summary(s){
+    if(!s)return '<span class="pc-trade-muted">等待原生交换数据…</span>';
+    if(s.mode==='online')return '<span class="pc-trade-muted">当前原生市场模式不是 NPC 模拟交换；不读取其他玩家的私有信息。</span>';
+    if(s.mode!=='world')return '<span class="pc-trade-muted">原生市场数据待核实。</span>';
+    const market=s.market,quotas=Array.isArray(s.quotas)?s.quotas:[];
+    return '<div class="pc-trade-mode">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+
+      '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
+      '<div class="pc-trade-meta"><span>空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
+      (quotas.some(q=>q.available==null)?'<small class="pc-trade-note">额度待核实，先打开原生交换页等待更新。</small>':'');
+  }
+  function offers(s){
+    const rows=Array.isArray(s?.offers)?s.offers:[];
+    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(phases[o.phase]||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):'')+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
+  }
+  function card(row){
+    const demands=['暂无','较低','中等','较高'];
+    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand])+'</span></div>'+
+      (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
+      '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>可补图鉴 '+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':'有保留副本')+'</span></div>'+
+      '<div class="pc-trade-meta"><span>发布费 '+esc(row.fee.toLocaleString('zh-CN'))+' ₽</span><span>原生相对需求值 '+esc(row.demandMinutes.toFixed(1))+'</span><span>'+esc(row.canPost?'当前额度/余额允许':'仅供比较')+'</span></div></article>';
+  }
+  function bind($,readNative,readStock){
+    const get=id=>$('pc-trade-'+id); // 与 HUD 现有 $ 按 id 的约定一致
+    const keys=['summary','offers','offer-count','count','rows','tier','query','all','unique','prev','page','next','refresh'];
+    if(!keys.every(key=>get(key)))return {pulse(){}};
+    let cached=null,projected=null,at=0,page=0;
+    function render(){
+      get('summary').innerHTML=summary(cached);
+      get('offers').innerHTML=offers(cached);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
+      const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});
+      const pages=Math.max(1,Math.ceil(rows.length/12));page=Math.max(0,Math.min(page,pages-1));
+      get('count').textContent=rows.length+' 个方案';get('rows').innerHTML=rows.slice(page*12,page*12+12).map(card).join('')||
+        '<div class="pc-trade-empty">'+(projected?.ready?'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。':'等待原生交换资格及真实库存核实。')+'</div>';
+      if(cached?.limited)get('count').textContent+='（部分换出候选）';
+      get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page===pages-1;
+    }
+    function pulse(force=false){
+      let source=null;
+      try{source=readStock?.()||null;}catch{}
+      const scope=root.PCG_TRADE_PLAN.account(source?.live||source);
+      if(typeof readStock==='function'&&!scope){if(cached||projected){cached=null;projected=null;at=0;page=0;}render();return;}
+      if(cached&&scope&&scope!==cached.scope){cached=null;projected=null;at=0;page=0;render();}
+      if(!force&&Date.now()-at<15000)return;
+      at=Date.now();
+      try{cached=readNative?.()||null;projected=root.PCG_TRADE_PLAN.project(cached,source);}catch{cached=null;projected=null;}
+      if(cached&&scope&&cached.scope!==scope){cached=null;projected=null;}
+      render();
+    }
+    for(const key of ['tier','query','all','unique'])get(key)[key==='query'?'oninput':'onchange']=()=>{page=0;render();};
+    get('prev').onclick=()=>{page--;render();};get('next').onclick=()=>{page++;render();};
+    get('refresh').onclick=()=>{page=0;pulse(true);};
+    return {pulse};
+  }
+  root.PCG_TRADE_PLAN_UI={markup,bind,summary,offers,card};
+})(typeof window==='undefined'?globalThis:window);

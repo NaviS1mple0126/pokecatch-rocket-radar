@@ -512,7 +512,7 @@
   #pc-hud .pc-city { display: none; }
 }
 
-#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
+#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
 #pc-hud #pc-tab-today { min-width: 0; }
 #pc-hud #pc-tab-today span { min-width: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
@@ -1290,7 +1290,7 @@
   box-shadow: 0 6px 14px #0007, 0 0 0 1px #d3465c52;
 }
 
-/* 六个功能入口维持现有单行/双行自适应，平时呈暗色金属键，激活呈红色机械键。 */
+/* 七个功能入口采用上图标、下标签的单行/双行自适应，平时呈暗色金属键，激活呈红色机械键。 */
 #pc-hud .pc-nav {
   background: linear-gradient(180deg,#14141b,#0e0f13);
   border-bottom-color: #8f2c40; box-shadow: inset 0 -1px #e03b5024;
@@ -1421,3 +1421,13 @@
   box-shadow: inset 0 2px 5px #09080da0;
 }
 #pc-hud :is(button,input,summary,select,a):focus-visible { outline-color: var(--pc-focus); }
+
+/* Seven functions: compact desktop dock with icons stacked over the full labels. */
+#pc-hud .pc-nav{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:5px 8px 7px}
+#pc-hud .pc-nav button{flex-direction:column;gap:2px;padding:3px 2px;min-height:39px;font-size:12px;line-height:1.15;text-align:center}
+#pc-hud .pc-nav button .pc-nav-icon{width:14px;height:14px;flex:0 0 14px}
+#pc-hud .pc-nav button span{min-width:0;white-space:nowrap}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav{padding:4px 5px 6px;gap:3px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{font-size:12px;min-height:32px;padding:2px;gap:1px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:350px){#pc-hud .pc-nav{grid-template-columns:repeat(4,minmax(0,1fr))}#pc-hud .pc-nav-long{display:none}#pc-hud .pc-nav-short{display:inline}}
