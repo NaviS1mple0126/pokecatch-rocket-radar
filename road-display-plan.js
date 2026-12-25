@@ -100,7 +100,7 @@
         }
       }
       let browsing = null, invalidBrowse = '';
-      const shownBrowse=lookup?lookup.k==null?null:lookup:browse;
+      let shownBrowse=lookup?lookup.k==null?null:lookup:browse;
       if (lookup && !shownBrowse) browsing={next:null,K:K,routing:{species:[]}};
       if (shownBrowse) {
         const hit = eligibleHits.find(hit => keyOf(hit) === shownBrowse.k);
@@ -113,6 +113,13 @@
           catch { invalidBrowse = '当前路线预测未就绪，无法验证旧闪点'; }
         }
         if (invalidBrowse) browsing = { next: null, K: shownBrowse.k, routing: { species: [] } };
+      }
+      // 自动保存的历史推荐不等同手动浏览；旧版只有隐藏图鉴候选的推荐恢复时回到新推荐。
+      if (!lookup && browse?.source === 'auto' && browsing?.next) {
+        const oldRows = rowsAt(browsing.next);
+        if (oldRows.length && !oldRows.some(row => UI.displayDexPass(row, includeNonBonusForms))) {
+          shownBrowse = browse = lastBrowse = browsing = null; browseMessage = ''; remember();
+        }
       }
       let priorSpeciesReason = '';
       if (!lookup && !invalidBrowse && browse?.id != null && browsing?.next) {
@@ -153,7 +160,7 @@
         lookup={...query,ids:new Set(query.ids),at:null,k:null,base:null}; browseRequest='lookup';browseMessage='';changed();return true;
       }, get active() { return !!browse||!!lookup; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
-  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, filterDex, routingFor }) {
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, includeNonBonusForms, routingFor }) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
@@ -162,12 +169,13 @@
       odds.next({ ...scan, merged: [hit] }));
     if (preferred) return { next: preferred, routing: routingFor(preferred) };
     // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
+    const inventory = root.PCG_SHINY_INVENTORY.create(save);
     for (const hit of (scan.merged || []).slice(0, 12)) {
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
       const routing = routingFor(hit);
       if (routing.species.some(row => root.PCG_ROUTING.selectRoute(row, base, true) &&
-        (!filterDex || root.PCG_SHINY_INVENTORY.create(save).gain(row.id) > 0) &&
+        root.PCG_HUD_UI.displayDexPass({ ...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id) }, includeNonBonusForms) &&
         root.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
         return { next: hit, routing };
       }

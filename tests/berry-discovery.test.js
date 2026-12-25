@@ -159,3 +159,18 @@ test('环境变化后可选原授权组合的最少必要果，不浪费也不�
   const plan=api.rebuildReservation(record,s,{now});
   assert.equal(plan.ready,true);assert.deepEqual(plain(plan.keys),['nanab-berry']);
 });
+
+test('无属性收益的未登记形态不可被自动果子拓展或旧预演消费，开启开关才可选', () => {
+  const {c,s,scan}=setup(), api=c.PCG_TARGET_BERRIES, original=c.PCG_SHINY_INVENTORY.create;
+  c.PCG_SHINY_INVENTORY.create=save=>{const model=original(save);return {...model,bonusGain:id=>id===132?0:model.bonusGain(id)};};
+  const rows=c.PCG_ROUTING.build(s), preview=api.createPreview();
+  const opts={now,base:scan.base,selected:['nanab-berry']};
+  assert.equal(api.discover(s,scan,opts),null);
+  assert.equal(preview(s,scan.merged[0],rows,opts).proposals.length,0);
+  const enabled={...opts,includeNonBonusForms:true}, proposal=api.discover(s,scan,enabled);
+  assert.equal(proposal.track.id,132);
+  assert.equal(preview(s,scan.merged[0],rows,enabled).best.track.id,132);
+  assert.equal(api.opportunityPlan(proposal,s,enabled).ready,true);
+  const stale=api.opportunityPlan(proposal,s,opts);
+  assert.equal(stale.ready,false); assert.match(stale.reason,/图鉴收益或筛选已变化/);
+});

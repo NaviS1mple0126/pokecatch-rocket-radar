@@ -12,7 +12,7 @@ function fixture() {
     const routes = entries.map(entryK => ({ id, chId, entryK, j: 200 - entryK, probability }));
     pools.set(chId, { id, probability });
     return { ...routes[0], name: ctx.PC_DATA[id]?.n || '#' + id, routes,
-      shinyGain: gain, captureChance: capture, shinyPriority: gain * capture * probability };
+      shinyGain: gain, shinyBonusGain: gain, collection: { registered: gain === 0, gain }, captureOutcome: { state: 'catch', weight: capture }, captureChance: capture, shinyPriority: gain * capture * probability };
   }
   const engine = { cacheKey: () => 'fresh', nodes: () => Array.from({ length: 10 }, (_, j) => ({ j })),
     predict: (node, ch) => ({ candidates: pools.has(ch) ? [pools.get(ch)] : [] }) };
@@ -219,4 +219,19 @@ test('已经中断后等待战斗结束再重选，连续战斗不会反复重�
   const h = reselectFixture(); h.args.settling = true;
   h.at(0); assert.equal(h.at(30000).ready, false);
   h.args.settling = false; assert.equal(h.at(30001).ready, true);
+});
+
+test('恢复新目标遵循属性图鉴开关，不使用无加成或投球待核实形态，原同物种仍保持', () => {
+  const h=fixture(), nonBonus=h.row(20101,1), good=h.row(25,2);
+  nonBonus.shinyBonusGain=0; nonBonus.shinyPriority=50;
+  h.args.rows=[nonBonus,good];
+  assert.equal(h.choose().track.id,25);
+  h.args.includeNonBonusForms=true;
+  assert.ok(h.choose());
+  good.captureOutcome.state='unknown';
+  assert.equal(h.choose().track.id,20101);
+  h.args.includeNonBonusForms=false;
+  assert.equal(h.choose(),null);
+  const same=h.row(572,3); same.shinyBonusGain=0; h.args.rows=[same];
+  assert.equal(h.choose().track.id,572); assert.equal(h.choose().kind,'route');
 });

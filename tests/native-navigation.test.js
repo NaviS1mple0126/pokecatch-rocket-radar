@@ -891,3 +891,96 @@ test('原生返回缺少精确进度时暂停本次授权，原动作不重复�
  const result=h.bridge.nurseryFeed(i,grant.grant);assert.equal(result.called,true);assert.equal(result.ok,false);
  const next=h.intent();assert.equal(h.bridge.nurseryFeed(next,grant.grant).called,false);assert.deepEqual(h.calls,[['feed','berry-pecha'],['save']]);
 });
+
+test('自己的地下通道完整个体为可配置待返回名单，满屋也可查询；租借、交易、重复与未知身份排除',()=>{
+ const h=nurseryHarness(),s=h.get(),g=h.namespace.Game;
+ const mon=(uid,id,extra={})=>({uid,id,level:25,shiny:true,private:'private-underground-field',...extra});
+ g.DEX={7:{},8:{},132:{},25:{}};g.canLay=m=>m.id!==8;
+ h.set({...s,mons:[...s.mons,mon('mirror',7),mon('oldref',7)],tradeOut:{mon:{uid:'trade-ug'}},
+  pension:{...s.pension,mons:[...s.pension.mons,{mon:mon('r3',7),candy:0},{mon:mon('r4',8),candy:0}]},
+  under:{slots:[{mons:[mon('ug-parent',7),mon('ug-ditto',132),mon('ug-nolay',8),mon('lent-ug',7,{lent:{from:'private-lender'}}),
+   mon('f:borrowed',7),mon('mirror',7),mon('trade-ug',7),{uid:'only-ref'},'oldref',mon('bad-species',999999),mon('dupe-ug',7)]},
+   {mons:[mon('dupe-ug',7)]}]}});
+ const before=JSON.stringify(h.get()),q=h.bridge.nurseryInventory({uids:['ug-parent','ug-ditto','ug-nolay','lent-ug','f:borrowed','mirror','trade-ug','only-ref','oldref','bad-species','dupe-ug']});
+ assert.equal(q.complete,true);assert.equal(q.total,3);
+ assert.deepEqual(Array.from(q.rows,m=>[m.uid,m.location,m.eligible,m.breedingEligible,m.ditto]),[
+   ['ug-parent','underground',false,true,false],['ug-nolay','underground',false,false,false],['ug-ditto','underground',false,null,true]]);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ assert.deepEqual(h.calls,[]);assert.equal(JSON.stringify(h.get()),before);h.lost(true);
+ assert.equal(h.bridge.nurseryInventory().complete,false);
+});
+test('地下通道蛋亲代先等自然返回，同账号原授权按同 UID 进入可用 PC 后才能原生入驻',()=>{
+ const h=nurseryHarness(),s=h.get(),g=h.namespace.Game,ditto={uid:'d',id:132,level:10},parent={uid:'ug-parent',id:7,level:20};
+ g.DEX={7:{},132:{}};h.set({...s,pension:{...s.pension,mons:[{mon:ditto,candy:0}]},under:{slots:[{mons:[parent]}]}});
+ const ids=['d','ug-parent'],parents=ids.map(uid=>({uid})),snap=h.bridge.nurseryCycle(ids);
+ const grant=h.bridge.nurseryArm(snap.scope,[],false,parents,'breed');
+ assert.equal(grant.ok,true);assert.deepEqual(Array.from(snap.candidates),[]);
+ assert.equal(h.bridge.nurseryInventory({uids:[parent.uid]}).rows[0].location,'underground');assert.deepEqual(h.calls,[]);
+ const C=require('../nursery-cycle'),flags={operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true},cfg={scope:snap.scope,enabled:true,queue:[],parents,mode:'breed'};
+ assert.equal(C.plan(cfg,{...snap,...flags},snap.observedAt).kind,'wait');
+ // Mock the user's original game return, not a plugin recall. The original selected UID and grant remain valid.
+ const a=h.get();h.set({...a,mons:[...a.mons,parent],under:{slots:[]}});
+ const fresh=h.bridge.nurseryCycle(ids),intent=C.plan(cfg,{...fresh,...flags},fresh.observedAt);
+ assert.equal(intent.kind,'add');assert.equal(intent.uid,parent.uid);assert.equal(h.bridge.nurseryInventory({uids:[parent.uid]}).rows[0].location,'pc');
+ assert.equal(h.bridge.nurseryAdd(intent,grant.grant).ok,true);assert.deepEqual(h.calls,[['add',parent.uid]]);
+ assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),[parent.uid,'d']);
+});
+test('地下通道实际仍外出、仅 UID 引用、结构不明或换账号时原生入驻均不调用',()=>{
+ for(const variant of ['owned','ref','invalid','account']){
+  const a=nurseryAddHarness(),s=a.h.get(),m=s.mons.find(x=>x.uid==='offscreen');
+  if(variant==='owned')a.h.set({...s,mons:s.mons.filter(x=>x.uid!==m.uid),under:{slots:[{mons:[m]}]}});
+  if(variant==='ref')a.h.set({...s,under:{slots:[{mons:[m.uid]}]}});
+  if(variant==='invalid')a.h.set({...s,under:{slots:[{mons:{bad:true}}]}});
+  if(variant==='account')a.h.set({...s,trainer:{...s.trainer,id:99}});
+  assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
+ }
+});
+
+test('原生市场价值按真实蛋亲的常规后代蛋种计算，而不是亲代种族值/等级；不读任何蛋或预测',()=>{
+ const h=nurseryHarness(),s=h.get(),g=h.namespace.Game,ns=h.namespace,seen=[];
+ const mon=(uid,id,extra={})=>({uid,id,level:80,shiny:true,token:'private-market-parent',...extra});
+ const mods=[mon('ordinary',26),mon('regional',10026),mon('specific',490),mon('ditto-market',132),mon('noegg',137),mon('quest',479),mon('mega-child',9001)];
+ h.set({...s,mons:[...s.mons,...mods],under:{slots:[{mons:[mon('undermarket',26)]}]}});
+ g.DEX=Object.fromEntries([1,4,6,25,26,10026,172,490,489,132,137,479,9001,9002].map(id=>[id,{}]));
+ g.DEX[9002].mega=true;g.canLay=m=>m.id!==137;
+ Object.assign(ns.CONFIG,{WORLD_TRADE:{ON:true},PENSION:{...ns.CONFIG.PENSION,LAYS:{490:489}}});
+ ns.FORMS.eggOf=id=>{seen.push(['form',id]);return id===10026?172:null;};
+ ns.FORMS.hatchForm=()=>{throw Error('不得预测天气形态');};ns.FORMS.femaleHere=()=>{throw Error('不得预测性别形态');};
+ g.fixedRoll=()=>{throw Error('不得读随机数');};g.hatchEgg=()=>{throw Error('不得孵蛋');};
+ g.famHead=id=>{seen.push(['family',id]);return id===26?172:id===9001?9002:id;};
+ g.tierOf=id=>({key:id===172?'common':id===489?'rare':'uncommon'});g.tierIndex=id=>id===172?0:id===489?2:1;
+ g.reached=()=>true;g.questTrade=(id,shiny)=>{assert.equal(shiny,true);return id!==479;};g.shinyTradeOk=id=>id!==489;
+ ns.WorldTrade={score:id=>{seen.push(['score',id]);return id===172?3.5:99;},board:()=>{throw Error('不得生成交易列表');}};
+ ns.Cloud.trades={wants:()=>{throw Error('不得请求交易接口');}};ns.Cloud.market={list:()=>{throw Error('不得请求市场接口');}};
+ const before=JSON.stringify(h.get()),q=h.bridge.nurseryInventory({uids:[...mods.map(m=>m.uid),'undermarket']});
+ const get=uid=>q.rows.find(x=>x.uid===uid);
+ assert.deepEqual([get('ordinary').eggSpecies,get('ordinary').eggRarity,get('ordinary').marketValue,get('ordinary').eggReference],[172,'common',3.5,'usual-species']);
+ assert.equal(get('ordinary').rarity,'uncommon','亲代稀有度与蛋种稀有度不得混淆');
+ assert.equal(get('regional').eggSpecies,172);assert.equal(get('regional').marketValue,3.5);
+ assert.equal(get('undermarket').marketValue,3.5);assert.equal(get('undermarket').eligible,false);
+ assert.equal(get('specific').marketValue,null);assert.equal(get('quest').marketValue,null);assert.equal(get('mega-child').marketValue,null);
+ assert.equal(get('ditto-market').marketValue,null);assert.equal(get('noegg').marketValue,null);
+ assert.ok(!seen.some(([type,id])=>type==='family'&&(id===490||id===10026)||type==='form'&&id===490),'严格按 native LAYS → form → family 的优先级短路');
+ assert.deepEqual(seen.filter(([type])=>type==='score').map(x=>x[1]),[172,172,172]);
+ assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ g.shinyTradeOk=()=>true;const special=h.bridge.nurseryInventory({uids:['specific']}).rows[0];
+ assert.deepEqual([special.eggSpecies,special.eggRarity,special.marketValue],[489,'rare',99]);
+});
+
+test('原生市场权重、蛋映射、交易资格或开放性缺证时保守留空，不以亲代/名称推测',()=>{
+ const h=nurseryHarness(),g=h.namespace.Game,ns=h.namespace;
+ g.DEX={4:{}};g.canLay=()=>true;g.famHead=id=>id;g.tierOf=()=>({key:'common'});g.tierIndex=()=>0;
+ g.reached=()=>true;g.questTrade=()=>true;g.shinyTradeOk=()=>true;
+ ns.CONFIG.WORLD_TRADE={ON:true};ns.CONFIG.PENSION.LAYS={};ns.FORMS.eggOf=()=>null;
+ ns.WorldTrade={score:()=>5};
+ const row=()=>h.bridge.nurseryInventory({uids:['y']}).rows[0];
+ assert.equal(row().marketValue,5);
+ ns.WorldTrade.score=()=>NaN;assert.equal(row().marketValue,null);
+ ns.WorldTrade.score=()=>-1;assert.equal(row().marketValue,null);
+ ns.WorldTrade.score=()=>5;g.reached=()=>false;assert.equal(row().marketValue,null);
+ g.reached=()=>true;ns.CONFIG.WORLD_TRADE.ON=false;assert.equal(row().marketValue,null);
+ ns.CONFIG.WORLD_TRADE.ON=true;delete ns.FORMS.eggOf;assert.equal(row().marketValue,null);
+ ns.FORMS.eggOf=()=>null;g.questTrade=()=>undefined;assert.equal(row().marketValue,null);
+ g.questTrade=()=>true;delete g.famHead;assert.equal(row().marketValue,null);
+ assert.deepEqual(h.calls,[]);
+});

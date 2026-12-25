@@ -32,6 +32,16 @@
   }
   let cached=null;
   function rankings(){if(!D)return new Map();return cached||=calculate(D);}
+  function speciesRanks(id){
+    if(!Number.isSafeInteger(id)||id<1||!D)return null;
+    const mon=D.mons.find(m=>m[0]===id);if(!mon)return null;
+    const names=new Map(D.types),all=rankings();
+    return {id,name:mon[1],types:mon[2].map(type=>{
+      const row=all.get(type)?.power.find(r=>r.id===id);
+      return {type,label:names.get(type)||type,powerRank:row?.powerRank??null,combinedRank:row?.combinedRank??null,
+        powerScore:row?.powerScore??null,combinedScore:row?.combinedScore??null};
+    })};
+  }
   function ownedIds(save){
     if(!save||!root.PCG_BERRIES?.scope(save)||!Array.isArray(save.mons))return null;
     return new Set((root.PCG_SHINY_INVENTORY?.individuals(save)||[]).map(m=>m.id));
@@ -50,35 +60,56 @@
     '<div id="pc-rank-rows"></div><div class="pc-rank-pages"><button type="button" id="pc-rank-prev">上一页</button><span id="pc-rank-page"></span><button type="button" id="pc-rank-next">下一页</button></div>'+
     '<details class="pc-rank-explain"><summary>评分说明</summary>采用已打包的历史游戏 '+esc(D?.version||'未知')+' 数据，当前技能继承及特殊形态的完整实时规则未验证。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
   function format(x,n=1){return Number(x).toFixed(n);}
-  function rowsMarkup(list,owned,mode){
+  function rowsMarkup(list,owned,mode,highlight=null){
     return list.map(r=>{const m=r.skills[0],rank=mode==='combined'?r.combinedRank:r.powerRank;
       const rows=r.skills.map(s=>'<li>'+esc(s.label)+' · '+(s.category==='spec'?'特攻':'物攻')+' · 威力 '+format(s.power,1)+' · 命中 '+format(s.accuracy,1)+'% · 攻击 '+s.attack+' · '+format(s.value,0)+'</li>').join('');
-      return '<details class="pc-rank-row" data-medal="'+(rank<=3?rank:0)+'"><summary><span class="pc-rank-number">#'+rank+'</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small></span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
+      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+' data-medal="'+(rank<=3?rank:0)+'"><summary><span class="pc-rank-number">#'+rank+'</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small></span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
     }).join('');
   }
   function bind($,readSave){
     const get=id=>$('pc-rank-'+id),el=Object.fromEntries(['type','mode','search','owned','prev','next','rows','status','page'].map(key=>[key,get(key)]));
-    if(!Object.values(el).every(Boolean))return {pulse(){}};
-    let account='',page=0,previous=null,initialized=false;
+    if(!Object.values(el).every(Boolean))return {pulse(){},locate(){return false;}};
+    let account='',page=0,previous=null,initialized=false,highlight=null;
     const state=()=>{const save=typeof readSave==='function'?readSave():null;return {save,scope:root.PCG_BERRIES?.scope(save)||''};};
     const pulse=()=>{
       const {save,scope}=state();
-      if(initialized&&account!==scope){el.owned.checked=false;el.search.value='';page=0;previous=null;}
+      if(initialized&&account!==scope){el.owned.checked=false;el.search.value='';page=0;previous=null;highlight=null;}
       account=scope;initialized=true;
       const type=el.type.value||D?.types[0]?.[0],mode=el.mode.value==='combined'?'combined':'power',rows=rankings().get(type)?.[mode]||[];
       const owned=ownedIds(save);el.owned.disabled=!owned;
       const filtered=filterRows(rows,{search:el.search.value,ownedOnly:el.owned.checked,owned});
       const max=Math.max(0,Math.ceil(filtered.length/24)-1);page=Math.min(max,Math.max(0,page));
       const visible=filtered.slice(page*24,page*24+24);
-      const markup=rowsMarkup(visible,owned,mode),text='共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
+      const markup=rowsMarkup(visible,owned,mode,highlight),text='共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
       if(markup!==previous){el.rows.innerHTML=markup||'<p>暂无符合条件的精灵。</p>';previous=markup;}
       el.status.textContent=text;el.page.textContent=(page+1)+' / '+(max+1);el.prev.disabled=page===0;el.next.disabled=page===max;
     };
-    const reset=()=>{page=0;pulse();};
+    const reset=()=>{page=0;highlight=null;pulse();};
     el.type.onchange=reset;el.mode.onchange=reset;el.search.oninput=reset;el.owned.onchange=reset;
-    el.prev.onclick=()=>{page--;pulse();};el.next.onclick=()=>{page++;pulse();};
-    return {pulse};
+    el.prev.onclick=()=>{page--;highlight=null;pulse();};el.next.onclick=()=>{page++;highlight=null;pulse();};
+    function locate(target){
+      const id=target?.id,type=target?.type,mode=target?.mode;
+      if(!Number.isSafeInteger(id)||id<1||!['power','combined'].includes(mode)||!D?.types.some(([t])=>t===type))return false;
+      const source=state(),rows=rankings().get(type)?.[mode]||[],index=rows.findIndex(r=>r.id===id);
+      if(!source.scope||(target.scope!=null&&target.scope!==source.scope)||index<0)return false;
+      // Initialize/account-reset first, then set the full, unfiltered leaderboard's original position.
+      pulse();if(account!==source.scope)return false;
+      el.type.value=type;el.mode.value=mode;el.search.value='';el.owned.checked=false;
+      page=Math.floor(index/24);highlight=id;pulse();
+      const show=()=>{
+        if(highlight!==id||account!==source.scope||el.type.value!==type||el.mode.value!==mode)return;
+        const body=$('pc-body'),row=el.rows.querySelector?.('[data-rank-id="'+id+'"][data-rank-focus="true"]');
+        const a=body?.getBoundingClientRect?.(),b=row?.getBoundingClientRect?.();
+        if(a?.height>0&&b?.height>0&&body.clientHeight>0){
+          // Scroll only our panel, never the native detail modal or the page.
+          body.scrollTop+=b.top-a.top-Math.max(0,(body.clientHeight-b.height)/3);
+        }
+      };
+      if(highlight!==id||account!==source.scope)return false;
+      if(typeof root.requestAnimationFrame==='function')root.requestAnimationFrame(show);else show();return true;
+    }
+    return {pulse,locate};
   }
-  root.PCG_RANKING={calculate,rankings,filterRows,ownedIds,markup,rowsMarkup,bind};
+  root.PCG_RANKING={calculate,rankings,speciesRanks,filterRows,ownedIds,markup,rowsMarkup,bind};
   if(typeof module!=='undefined'&&module.exports)module.exports=root.PCG_RANKING;
 })(typeof window!=='undefined'?window:globalThis);

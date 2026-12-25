@@ -38,3 +38,14 @@ test('仅真实繁育或有待领取蛋才显示繁育卡片',()=>{
  s.eggWait=2;assert.match(M.render(M.project(s,'same',10000)),/待领取蛋.*2 颗/);
  s.breedingActive=true;s.eggWait=0;assert.match(M.render(M.project(s,'same',10000)),/繁育进度.*2小时/);
 });
+test('精灵详情排名跳转直接打开实力榜并传递精确定位参数',()=>{
+ const previous=globalThis.PCG_RANKING,seen=[],els=new Map();
+ const $=id=>{if(!els.has(id))els.set(id,{hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v;}});return els.get(id);};
+ globalThis.PCG_RANKING={bind:()=>({pulse(){},locate(target){seen.push(target);return true;}})};
+ try{
+  const center=M.centerBind($),target={id:73731,type:'dragon',mode:'combined',scope:'same'};
+  assert.equal(center.focusRanking(target),true);assert.deepEqual(seen,[target]);
+  assert.equal($('pc-growth-ranking-body').hidden,false);assert.equal($('pc-growth-nursery-body').hidden,true);
+  assert.equal($('pc-growth-ranking').attrs['aria-selected'],'true');
+ }finally{if(previous===undefined)delete globalThis.PCG_RANKING;else globalThis.PCG_RANKING=previous;}
+});

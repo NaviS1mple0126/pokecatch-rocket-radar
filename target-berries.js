@@ -128,6 +128,8 @@
         track.captureOutcome = capture(track);
         if (track.captureOutcome.state !== 'catch') return null;
         track.shinyGain = inventory.gain(track.id);
+        track.shinyBonusGain = inventory.bonusGain(track.id);
+        track.collection = inventory.inspect(track.id);
         track.captureChance = odds.captureChance(track.id, track.rate);
         track.shinyPriority = root.PCG_CAPTURE_OUTCOME.priority(track);
         return track;
@@ -139,7 +141,7 @@
       for (const group of projectedRows) for (const row of group.rows) {
         if (actual.has(row.id)) continue;
         const track = make(row);
-        if (!track || (options.filterDex && !track.shinyGain)) continue;
+        if (!track || !ui.displayDexPass(track, options.includeNonBonusForms)) continue;
         const prev = added.get(row.id);
         if (prev && (prev.track.probability > track.probability ||
           prev.track.probability === track.probability && prev.keys.length <= group.keys.length)) continue;
@@ -151,8 +153,8 @@
       // 自动消费只接受实质增益，不为同分时的先后顺序或物种编号吃果。
       const rank = t => options.mode === 'rarity' ? ui.rarityRank[ui.rarity(t.id)] || 0 : 0;
       const improves = (a, b) => !b || (rank(a) !== rank(b) ? rank(a) > rank(b) : a.shinyPriority > b.shinyPriority + EPS);
-      const current = [...actual.values()].filter(t => t.shinyGain > 0);
-      const best = proposals.find(p => p.track.shinyGain > 0 && current.every(t => improves(p.track, t))) || null;
+      const current = [...actual.values()].filter(t => ui.displayDexPass(t, options.includeNonBonusForms));
+      const best = proposals.find(p => ui.displayDexPass(p.track, options.includeNonBonusForms) && current.every(t => improves(p.track, t))) || null;
       return { proposals, best };
     };
   }
@@ -161,7 +163,7 @@
     if (!scope || !scan?.ready || save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower) return null;
     const combos = combinationsFor(save, options, now);
     if (!combos.length) return null;
-    const base = scan.base, dex = root.PCG_SAVE.shinyDexIds(save), actualOdds = root.PCG_ACTUAL_ODDS.create(save, now);
+    const base = scan.base, inventory = root.PCG_SHINY_INVENTORY.create(save), actualOdds = root.PCG_ACTUAL_ODDS.create(save, now);
     const hits = (scan.merged || []).filter(h => h.gap > 0 && actualOdds.next({ merged: [h] })).slice(0, 3);
     for (const hit of hits) {
       const K = base + hit.gap, eta = options.etaFor?.(hit.gap);
@@ -173,8 +175,7 @@
         const projected = project(save, keys, now), engine = root.PCG_ENCOUNTERS.create(projected, now);
         const rows = root.PCG_ROUTING.build(projected, base, K, engine, ch => actualOdds.eligible(ch, hit.tier));
         for (const row of rows) {
-          const gain = root.PCG_SHINY_INVENTORY.create(save).gain(row.id);
-          if (!(gain > 0)) continue;
+          if (!root.PCG_HUD_UI.displayDexPass({...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id)}, options.includeNonBonusForms)) continue;
           const route = root.PCG_ROUTING.selectRoute(row, base, true);
           if (!route) continue;
           const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base, probability: route.probability,
@@ -320,6 +321,8 @@
     if (base < proposal.base || base >= track.K || !root.PCG_TRACKING_CONTROLLER.source(track, save, base))
       return wait('拓展方案来源或进度已变化，等待重新规划');
     if (track.routes && !root.PCG_ROUTING.selectRoute(track, base, true)) return wait('预演路线已错过安全进图窗口');
+    const inventory = root.PCG_SHINY_INVENTORY.create(save);
+    if (!root.PCG_HUD_UI.displayDexPass({...track, collection: inventory.inspect(track.id), shinyBonusGain: inventory.bonusGain(track.id)}, options.includeNonBonusForms)) return wait('图鉴收益或筛选已变化，取消旧拓展方案');
     const adv = save.adv;
     if (!adv || adv.event || adv.zone || adv.league || adv.tower) return wait('特殊地图暂停树果预演');
     const pending = proposal.keys.filter(key => rules.active(save, rules.catalog[key].family, now)?.key !== key);

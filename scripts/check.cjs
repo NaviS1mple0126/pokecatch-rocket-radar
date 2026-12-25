@@ -45,7 +45,7 @@ formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', '
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
-formatted.push('nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking.css','dex-overview.js');
+formatted.push('nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','dex-overview.js');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

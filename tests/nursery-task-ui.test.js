@@ -13,7 +13,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
     ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=()=>({scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady:true,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle:true,modalIdle:true,snapshotComplete:true,cap:4,residents,candidates,eggs:[],hatched:0,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}});
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[]}={})=>{
-      const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:m.location!=='team'&&m.eligible!==false})).filter(m=>!uids.length||uids.includes(m.uid));
+      const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>!uids.length||uids.includes(m.uid));
       const slice=rows.slice(offset,offset+limit);return {scope,complete:true,unlocked:true,rows:slice,total:rows.length,offset,nextOffset:offset+slice.length<rows.length?offset+slice.length:null};
     };
     ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
@@ -100,4 +100,48 @@ test('自动喂果必须明确选择并保留库存；同账号刷新保留原�
  assert.deepEqual(a.arms[0].feed,{enabled:true,fruits:{'berry-oran':20,'berry-sitrus':5},fullOnly:false});
  const b=page(memory,'native-a',false);b.nativeOpen(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
+});
+
+test('地下通道自己的合格蛋亲代满屋时仍可搜索添加，等待返回，刷新同账号保留独立授权',async()=>{
+ const ug={uid:'ug-parent',id:143,level:30,shiny:true,breedingEligible:true,location:'underground',eligible:false},
+       noLay={uid:'ug-no-lay',id:4,level:30,shiny:false,breedingEligible:false,location:'underground',eligible:false};
+ const bonus=[ug,noLay],memory={},a=page(memory,'native-a',true,bonus),get=k=>a.get('pc-nursery-task-'+k);
+ a.fillResidents();a.nativeOpen(false);a.nativeIdle(false);await wait();a.h.advance(1500);a.h.tick();await wait();
+ get('parent-search').value='卡比兽';get('parent-search').oninput();
+ assert.match(get('parent-target').innerHTML,/ug-parent.*地下通道.*等待返回/);
+ get('parent-target').value='ug-parent';get('parent-add').onclick();
+ assert.equal(get('parent-count').textContent,'1');assert.match(get('parents').innerHTML,/地下通道.*等待返回/);
+ get('parent-search').value='4';get('parent-search').oninput();assert.doesNotMatch(get('parent-target').innerHTML,/ug-no-lay/);
+ get('parent-search').value='百变怪';get('parent-search').oninput();get('parent-target').value='ditto';get('parent-add').onclick();
+ assert.equal(get('parent-count').textContent,'2');
+ get('train-search').value='卡比兽';get('train-search').oninput();assert.match(get('target').innerHTML,/ug-parent.*地下通道/);
+ get('target').value='ug-parent';get('level').value='55';get('add').onclick();
+ assert.equal(get('train-count').textContent,'1');
+ const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await get('start').onclick();await wait();
+ assert.equal(a.arms.length,0);a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();
+ assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents.map(m=>m.uid),['ug-parent','ditto']);
+ const b=page(memory,'native-a',false,bonus);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.match(b.get('pc-nursery-task-parents').innerHTML,/地下通道.*等待返回/);
+ assert.equal(b.get('pc-nursery-task-parent-count').textContent,'2');
+ const c=page(memory,'native-b',true,bonus);await wait();c.h.advance(1500);c.h.tick();await wait();
+ assert.equal(c.get('pc-nursery-task-parent-count').textContent,'0');assert.equal(c.arms.length,0);
+});
+
+test('蛋亲市场价值按实际常规蛋种稀有度查找、热门前5按不同蛋种聚合，且保留具体亲代选择',async()=>{
+ const mk=(uid,id,eggSpecies,eggRarity,marketValue,rarity='common')=>({uid,id,eggSpecies,eggRarity,marketValue,eggReference:'usual-species',rarity,level:30,breedingEligible:true,location:'pc'});
+ const extra=[mk('dratini-adult',149,147,'rare',99,'rare'),mk('dratini-parent',147,147,'rare',99,'rare'),
+   mk('snorlax-parent',143,143,'rare',95),mk('rare3',131,131,'rare',90),mk('rare4',115,115,'rare',85),
+   mk('rare5',142,142,'rare',80),mk('rare6',127,127,'rare',70),mk('big-common',6,4,'common',500,'rare'),
+   {uid:'unknown-market',id:252,level:20,breedingEligible:true,location:'pc',rarity:'rare'}];
+ const a=page({},'native-a',true,extra),get=k=>a.get('pc-nursery-task-'+k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();a.h.advance(1000);a.h.tick();
+ get('parent-rarity').value='rare';get('parent-rarity').onchange();get('parent-market').value='top5';get('parent-market').onchange();
+ const opts=get('parent-target').innerHTML;
+ assert.match(opts,/dratini-adult/);assert.match(opts,/dratini-parent/);assert.match(opts,/rare5/);
+ assert.doesNotMatch(opts,/rare6|big-common|unknown-market/);assert.match(get('parent-result-count').textContent,/5 蛋种 · 6 只/);
+ assert.ok(opts.indexOf('dratini')<opts.indexOf('snorlax-parent'));
+ get('parent-market').value='market';get('parent-market').onchange();assert.match(get('parent-target').innerHTML,/rare6/);
+ get('parent-rarity').value='common';get('parent-rarity').onchange();assert.match(get('parent-target').innerHTML,/big-common/);
+ assert.doesNotMatch(get('parent-target').innerHTML,/dratini-adult/);assert.match(get('parent-target').innerHTML,/常规蛋 小火龙 · 价值 500\.00/);
+ assert.equal(get('train-shiny').value,'all');get('parent-target').value='big-common';get('parent-add').onclick();assert.equal(get('parent-count').textContent,'1');
 });

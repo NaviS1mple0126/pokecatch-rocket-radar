@@ -85,15 +85,22 @@
     });
     const task=options&&root.PCG_NURSERY_TASK_UI?.bind($,options);let current='nursery';
     function pulse(force=false){if(current==='nursery')nursery.pulse(force);else ranking?.pulse();}
-    for(const tab of ['nursery','ranking'])$('pc-growth-'+tab).onclick=()=>{
+    function choose(tab){
       current=tab;
       for(const name of ['nursery','ranking']){
         $('pc-growth-'+name).setAttribute('aria-selected',String(name===current));
         $('pc-growth-'+name+'-body').hidden=name!==current;
       }
-      pulse(true);
-    };
-    return {pulse,tick:()=>task?.tick()};
+    }
+    for(const tab of ['nursery','ranking'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
+    function focusRanking(target){
+      if(!ranking?.locate)return false;
+      choose('ranking');
+      const ok=ranking.locate(target);
+      if(ok!==true)pulse(true);
+      return ok===true;
+    }
+    return {pulse,tick:()=>task?.tick(),focusRanking};
   }
   const api={project,markup,render,bind,centerMarkup,centerBind,duration};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

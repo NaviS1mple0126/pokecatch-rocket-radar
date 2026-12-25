@@ -51,7 +51,7 @@
     if (checked.state === 'deferred' && inNavigationWindow) track.deferred = false;
     return true;
   }
-  function choose({ track, checked, rows, save, base, K, tier, engine, odds, lead = 5 }) {
+  function choose({ track, checked, rows, includeNonBonusForms, save, base, K, tier, engine, odds, lead = 5 }) {
     if (!track || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
       track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
     const origin = track.origin, adv = save.adv || {};
@@ -88,7 +88,7 @@
     const same = rows.find(row => row.id === track.id);
     const kept = same && same.captureOutcome?.state !== 'flee' && planFor(same);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
-    const plans = rows.filter(row => row.id !== track.id && row.shinyGain > 0 && row.captureOutcome?.state !== 'flee').map(planFor).filter(Boolean);
+    const plans = rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch').map(planFor).filter(Boolean);
     plans.sort((a, b) => b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;

@@ -7,22 +7,38 @@
 
   const PAGE=60, FETCH=100, MAX_INVENTORY=20000;
   const member=m=>m&&validUid(m.uid)&&Number.isSafeInteger(m.id)&&m.id>0&&Number.isSafeInteger(m.level)&&m.level>=1&&m.level<=100&&
-    typeof m.shiny==='boolean'&&typeof m.ditto==='boolean'&&['pc','team','nursery'].includes(m.location)&&typeof m.eligible==='boolean'&&
+    typeof m.shiny==='boolean'&&typeof m.ditto==='boolean'&&['pc','team','nursery','underground'].includes(m.location)&&typeof m.eligible==='boolean'&&
     [true,false,null].includes(m.breedingEligible);
-  const configurable=m=>member(m)&&(m.eligible===true||m.location==='team');
-  const location=m=>m.location==='nursery'?'培育中':m.location==='team'?'队伍 · 需先离队':'电脑';
-  function filterMembers(rows,{query='',shiny='all',levels='all',isParent=false,listed=[],parents=[]}={}){
+  const configurable=m=>member(m)&&(['pc','nursery'].includes(m.location)?m.eligible===true:m.eligible===false);
+  const rarityNames={common:'常见',uncommon:'少见',rare:'稀有',legendary:'传说',unique:'独特',mega:'至高'};
+  const tier=(m,isParent=false)=>{const t=isParent&&Object.prototype.hasOwnProperty.call(rarityNames,m?.eggRarity)?m.eggRarity:m?.rarity;return Object.prototype.hasOwnProperty.call(rarityNames,t)?t:'unknown';};
+  const validMarket=m=>m?.eggReference==='usual-species'&&Number.isSafeInteger(m?.eggSpecies)&&m.eggSpecies>0&&Number.isFinite(m.marketValue)&&m.marketValue>0;
+  const location=m=>m.location==='nursery'?'培育中':m.location==='team'?'队伍 · 需先离队':m.location==='underground'?'地下通道 · 等待返回':'电脑';
+  function filterMembers(rows,{query='',shiny='all',levels='all',rarity='all',market='level',isParent=false,listed=[],parents=[]}={}){
     const q=String(query).trim().normalize('NFKC').toLowerCase(),existing=new Set(listed.map(m=>m.uid)),hasDitto=parents.some(m=>m.ditto===true||rows.some(r=>r.uid===m.uid&&r.ditto));
-    return rows.filter(m=>configurable(m)&&!existing.has(m.uid)&&
+    const filtered=rows.filter(m=>configurable(m)&&!existing.has(m.uid)&&
       (isParent?(m.ditto?!hasDitto:m.breedingEligible===true):!m.ditto)&&
       (shiny==='all'||m.shiny===(shiny==='shiny'))&&
       (levels==='all'||(levels==='max'?m.level===100:m.level<100))&&
-      (!q||name(m.id).normalize('NFKC').toLowerCase().includes(q)||String(m.id).includes(q)))
-      .sort((a,b)=>(isParent?Number(b.ditto)-Number(a.ditto):0)||a.level-b.level||a.id-b.id||a.uid.localeCompare(b.uid));
+      (rarity==='all'||(rarity==='other'?!['common','uncommon','rare'].includes(tier(m,isParent)):tier(m,isParent)===rarity))&&
+      (!q||name(m.id).normalize('NFKC').toLowerCase().includes(q)||String(m.id).includes(q)||
+        isParent&&Number.isSafeInteger(m.eggSpecies)&&(name(m.eggSpecies).normalize('NFKC').toLowerCase().includes(q)||String(m.eggSpecies).includes(q))));
+    const regular=(a,b)=>(isParent?Number(b.ditto)-Number(a.ditto):0)||a.level-b.level||a.id-b.id||a.uid.localeCompare(b.uid);
+    if(!isParent||!['market','top5'].includes(market))return filtered.sort(regular);
+    filtered.sort((a,b)=>Number(validMarket(b))-Number(validMarket(a))||
+      (validMarket(a)&&validMarket(b)?b.marketValue-a.marketValue:0)||regular(a,b));
+    if(market==='top5'){
+      const eggs=new Set();
+      for(const row of filtered)if(validMarket(row)&&eggs.size<5)eggs.add(row.eggSpecies);
+      // 一蛋种可对应多只实际拥有的亲代，保留选择权，不替玩家选个体。
+      return filtered.filter(row=>validMarket(row)&&eggs.has(row.eggSpecies));
+    }
+    return filtered;
   }
-  function filters(prefix,kind,training=false){return '<div class="pc-nursery-filters"><input id="pc-nursery-task-'+prefix+'search" type="search" autocomplete="off" placeholder="搜索名称 / 编号" aria-label="搜索'+kind+'名称或编号">'+
+  function filters(prefix,kind,training=false){return '<div class="pc-nursery-filters'+(training?'':' pc-nursery-filters-parent')+'"><input id="pc-nursery-task-'+prefix+'search" type="search" autocomplete="off" placeholder="搜索名称 / 编号" aria-label="搜索'+kind+'名称或编号">'+
     '<select id="pc-nursery-task-'+prefix+'shiny" aria-label="'+kind+'异色筛选"><option value="all">全部</option><option value="shiny">异色</option><option value="normal">非异色</option></select>'+
-    '<select id="pc-nursery-task-'+prefix+'levels" aria-label="'+kind+'等级筛选"><option value="all">全部等级</option><option value="unfinished"'+(training?' selected':'')+'>未满级</option><option value="max">已满级</option></select></div>';}
+    '<select id="pc-nursery-task-'+prefix+'levels" aria-label="'+kind+'等级筛选"><option value="all">全部等级</option><option value="unfinished"'+(training?' selected':'')+'>未满级</option><option value="max">已满级</option></select>'+
+    (training?'':'<select id="pc-nursery-task-parent-rarity" aria-label="蛋种稀有度筛选" title="优先按可核实的普通蛋种稀有度筛选，无蛋种记录时显示亲代本身稀有度"><option value="all">全部稀有度</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option><option value="other">其他/未知</option></select>')+'</div>';}
   function pages(prefix){return '<div class="pc-nursery-picker-pages"><span id="pc-nursery-task-'+prefix+'result-count" role="status">读取库存中</span><button type="button" id="pc-nursery-task-'+prefix+'prev" aria-label="上一页">‹</button><button type="button" id="pc-nursery-task-'+prefix+'next" aria-label="下一页">›</button></div>';}
 
   const feedKinds=[['berry-oran','橙橙果',5],['berry-pecha','桃桃果',15],['berry-sitrus','文柚果',30]];
@@ -35,7 +51,7 @@
     <label class="pc-label">轮换方式 <select id="pc-nursery-task-mode"><option value="auto">自动（有蛋位繁育，满位训练）</option><option value="train">仅训练名单</option><option value="breed">仅繁育名单</option></select></label>
     <h5>要训练 <span id="pc-nursery-task-train-count">0</span></h5>${filters('train-','训练',true)}<div class="pc-nursery-task-select"><select id="pc-nursery-task-target" aria-label="选择训练个体"><option value="">正在读取库存</option></select><label>目标等级 <input type="number" id="pc-nursery-task-level" min="1" max="100" value="100"></label><button type="button" id="pc-nursery-task-add">加入</button></div>
     ${pages('train-')}<div id="pc-nursery-task-queue"></div>
-    <h5>蛋亲代 <span id="pc-nursery-task-parent-count">0</span></h5>${filters('parent-','蛋亲代')}<div class="pc-nursery-task-select pc-nursery-parent-select"><select id="pc-nursery-task-parent-target" aria-label="选择百变怪或可繁育亲代"><option value="">正在读取库存</option></select><button type="button" id="pc-nursery-task-parent-add">加入</button></div>${pages('parent-')}<div id="pc-nursery-task-parents"></div>
+    <h5>蛋亲代 <span id="pc-nursery-task-parent-count">0</span></h5>${filters('parent-','蛋亲代')}<div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option></select><small>当前库存 · 常规蛋种价值（非成交量）</small></div><div class="pc-nursery-task-select pc-nursery-parent-select"><select id="pc-nursery-task-parent-target" aria-label="选择百变怪或可繁育亲代"><option value="">正在读取库存</option></select><button type="button" id="pc-nursery-task-parent-add">加入</button></div>${pages('parent-')}<div id="pc-nursery-task-parents"></div>
     <label class="pc-label"><input id="pc-nursery-task-collect" type="checkbox">自动收蛋（所有）</label><small class="pc-nursery-collect-note">跳过会转成经验的异色重复蛋</small>
     ${feedMarkup()}
     <div class="pc-nursery-task-actions"><button type="button" id="pc-nursery-task-start">开始托管</button><button type="button" id="pc-nursery-task-stop">暂停</button></div>
@@ -63,7 +79,7 @@
     const picker={train:{prefix:'train-',target:'target',page:0},parent:{prefix:'parent-',target:'parent-target',page:0}};
     function resetInventory(){
       inventory=new Map();scan=null;inventoryAt=0;inventoryReady=false;inventoryError=false;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};
-      for(const [key,p] of Object.entries(picker)){p.page=0;get(p.prefix+'search').value='';get(p.prefix+'shiny').value='all';get(p.prefix+'levels').value=key==='train'?'unfinished':'all';get(p.target).value='';}
+      for(const [key,p] of Object.entries(picker)){p.page=0;get(p.prefix+'search').value='';get(p.prefix+'shiny').value='all';get(p.prefix+'levels').value=key==='train'?'unfinished':'all';get(p.target).value='';}get('parent-rarity').value='all';get('parent-market').value='level';
     }
     function advanceInventory(now){
       if(!scope||typeof native.nurseryInventory!=='function'){inventoryError=true;return;}
@@ -115,7 +131,7 @@
       get('message').textContent=message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||(!queue.length&&!parents.length&&!get('collect').checked);
       get('stop').disabled=!transitioning&&!restore?.active&&!['armed','paused','stopped'].includes(state.phase);
       get('collect').disabled=busy();get('add').disabled=!loaded||!scope||busy()||!visibleIds.train.size;get('parent-add').disabled=!loaded||!scope||busy()||!visibleIds.parent.size;get('mode').disabled=busy();
-      for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=busy();
+      for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=busy();get('parent-rarity').disabled=busy();get('parent-market').disabled=busy();
     }
 
     function renderFeed(){
@@ -138,15 +154,15 @@
 
       const res=view?.residents||[],pc=view?.candidates||[],members=[...inventory.values()];
       function select(kind,cache){
-        const p=picker[kind],isParent=kind==='parent';
+        const p=picker[kind],isParent=kind==='parent',market=isParent?get('parent-market').value||'level':'level';
         const result=filterMembers(members,{query:get(p.prefix+'search').value,shiny:get(p.prefix+'shiny').value||'all',
-          levels:get(p.prefix+'levels').value||'all',isParent,listed:isParent?parents:queue,parents});
+          levels:get(p.prefix+'levels').value||'all',rarity:isParent?get('parent-rarity').value||'all':'all',market,isParent,listed:isParent?parents:queue,parents});
         const pageCount=Math.max(1,Math.ceil(result.length/PAGE));p.page=Math.max(0,Math.min(p.page,pageCount-1));
         const list=result.slice(p.page*PAGE,(p.page+1)*PAGE);visibleIds[kind]=new Set(list.map(m=>m.uid));
-        const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':'无符合筛选的成员';
-        const opts='<option value="">'+label+'</option>'+list.map(m=>'<option value="'+escape(m.uid)+'">'+escape(name(m.id))+(m.shiny?' ✦':'')+' · Lv.'+m.level+' · '+location(m)+'</option>').join('');
+        const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':'无符合筛选的成员';
+        const opts='<option value="">'+label+'</option>'+list.map(m=>'<option value="'+escape(m.uid)+'">'+escape(name(m.id))+(m.shiny?' ✦':'')+' · Lv.'+m.level+(isParent?' · '+(rarityNames[tier(m,true)]||'未分类'):'')+(isParent&&validMarket(m)?' · 常规蛋 '+escape(name(m.eggSpecies))+(market!=='level'?' · 价值 '+m.marketValue.toFixed(2):''):'')+' · '+location(m)+'</option>').join('');
         if(opts!==cache){const old=get(p.target).value;get(p.target).innerHTML=opts;get(p.target).value=visibleIds[kind].has(old)?old:'';}
-        get(p.prefix+'result-count').textContent=(inventoryError?'库存待核实 · ':inventoryReady?'':'读取中 · ')+result.length+' 只'+(pageCount>1?' · '+(p.page+1)+'/'+pageCount+' 页':'');
+        get(p.prefix+'result-count').textContent=(inventoryError?'库存待核实 · ':inventoryReady?'':'读取中 · ')+(market==='top5'?new Set(result.map(m=>m.eggSpecies)).size+' 蛋种 · ':'')+result.length+' 只'+(pageCount>1?' · '+(p.page+1)+'/'+pageCount+' 页':'');
         get(p.prefix+'prev').disabled=p.page===0||busy();get(p.prefix+'next').disabled=p.page>=pageCount-1||busy();
         return opts;
       }
@@ -154,7 +170,7 @@
       lastParentOptions=select('parent',lastParentOptions);
       const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb?.(id,shiny)||'';
       function rows(list,isParent){
-        return list.map((q,i)=>{const live=[...res,...pc].find(m=>m?.uid===q.uid),stored=inventory.get(q.uid),m=live||stored,resident=res.some(m=>m?.uid===q.uid)||stored?.location==='nursery',label=m?(resident?'培育中':stored?location(stored):'电脑'):'状态待核实',id=m?.id??q.id,shiny=m?m.shiny===true:q.shiny===true;
+        return list.map((q,i)=>{const live=[...res,...pc].find(m=>m?.uid===q.uid),stored=inventory.get(q.uid),m=live||stored,label=live?(res.some(m=>m?.uid===q.uid)?'培育中':'电脑'):stored?location(stored):'状态待核实',id=m?.id??q.id,shiny=m?m.shiny===true:q.shiny===true;
           const desc=isParent?(m?'Lv.'+m.level+' · ':'')+(m?.ditto||q.ditto?'百变怪 · ':'亲代 · ')+label:(m?'Lv.'+m.level+' → ':'目标 Lv.')+q.target+' · '+label;
           return '<article>'+thumb(id,shiny)+'<b>'+escape(name(id))+(shiny?' ✦':'')+'</b><small>'+escape(desc)+'</small><div class="pc-nursery-order"><button type="button" aria-label="提高优先级" data-index="'+i+'" data-move="-1"'+(busy()||i===0?' disabled':'')+'>↑</button><button type="button" aria-label="降低优先级" data-index="'+i+'" data-move="1"'+(busy()||i===list.length-1?' disabled':'')+'>↓</button><button type="button" aria-label="移除" data-remove="'+i+'"'+(busy()?' disabled':'')+'>×</button></div></article>';
         }).join('')||(isParent?'<p>尚未添加繁育名单。</p>':'<p>尚未添加训练名单。</p>');
@@ -250,7 +266,7 @@
 
     for(const [kind,p] of Object.entries(picker)){
       const change=()=>{if(busy())return;p.page=0;get(p.target).value='';render();};
-      get(p.prefix+'search').oninput=change;get(p.prefix+'shiny').onchange=change;get(p.prefix+'levels').onchange=change;
+      get(p.prefix+'search').oninput=change;get(p.prefix+'shiny').onchange=change;get(p.prefix+'levels').onchange=change;if(kind==='parent'){get('parent-rarity').onchange=change;get('parent-market').onchange=change;}
       get(p.prefix+'prev').onclick=()=>{if(!busy()){p.page--;get(p.target).value='';render();}};
       get(p.prefix+'next').onclick=()=>{if(!busy()){p.page++;get(p.target).value='';render();}};
     }

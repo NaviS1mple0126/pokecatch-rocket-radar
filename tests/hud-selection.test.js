@@ -639,14 +639,13 @@ test('垫步提前交接重查较低概率同物种路线，不需手动重选�
   assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
 });
 
-test('补图鉴候选全脱球时自动回退到已有图鉴的可捕获候选', () => {
+test('补图鉴候选全脱球时等待，不回退到已有图鉴', () => {
   const h = boot({ empty: true });
   h.ctx.PCG_CAPTURE_OUTCOME.evaluate = (save, row) => ({ state: row.id === 10 ? 'catch' : 'flee', label: row.id === 10 ? '可捕获' : '会脱球', reason: 'test', weight: row.id === 10 ? 1 : 0 });
   h.ready();
   h.setSave({ ...h.snapshot(), dex: { 10: { shiny: true }, 11: { shiny: true }, 12: { shiny: true } } });
   h.tick();
-  assert.deepEqual(h.selected(), ['10']);
-  assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.deepEqual(h.selected(), []);
   assert.deepEqual(h.actions, []);
 });
 
@@ -672,7 +671,7 @@ test('高稀有度可捕获优先时首次自动选中稀有候选', () => {
   assert.equal(h.elements.get('pc-list').rows[0].dataset.id, '1');
 });
 
-test('追踪目标因天气或时段离开候选且无补图鉴安全替代时，自动改追已有图鉴可捕获候选', () => {
+test('追踪目标因天气或时段离开候选且无补图鉴安全替代时，保留原目标等待', () => {
   const h = boot();
   assert.deepEqual(h.selected(), ['10']);
   // 先推进到临近入口，解除初始远期暂存，模拟“接近闪”的在线追踪状态
@@ -687,9 +686,9 @@ test('追踪目标因天气或时段离开候选且无补图鉴安全替代时�
     routes: [197, 198].map(entryK => ({ id, probability: 1, chId: 0, j: 200 - entryK, entryK })) }));
   h.setSave({ ...h.snapshot(), wildN: 196, dex: { 1: { shiny: true }, 2: { shiny: true }, 3: { shiny: true }, 25: { shiny: true }, 26: { shiny: true } } });
   h.tick();
-  assert.deepEqual(h.selected(), ['25']);
-  assert.match(h.elements.get('pc-track').innerHTML, /皮卡丘/);
-  assert.match(h.elements.get('pc-track').innerHTML, /自动改追/);
+  assert.deepEqual(h.selected(), ['10']);
+  assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
 });
 
 test('默认隐藏脱球和未知，显示全部只改展示，失效手选目标仍固定', () => {
@@ -709,19 +708,18 @@ test('默认隐藏脱球和未知，显示全部只改展示，失效手选目�
 function allLit(h) {
   return Object.fromEntries(Object.keys(h.ctx.PC_DATA).map(id => [id, { shiny: true }]));
 }
-test('首次补图鉴为空仍选择已有图鉴可捕获目标，筛选不阻止兜底', () => {
+test('首次补图鉴为空等待，不选择已有图鉴目标', () => {
   const h = boot({ empty: true });
   h.setSave({ ...h.snapshot(), wildN: 101, dex: allLit(h) });
   h.elements.get('pc-road-search').oninput({ target: { value: '不存在的名字' } });
   h.ready(); h.setSave({ ...h.snapshot(), wildN: 102 }); h.tick();
-  assert.deepEqual(h.selected(), ['10']);
-  assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
+  assert.deepEqual(h.selected(), []);
   assert.deepEqual(h.actions, []);
 });
 test('已登记且无法新增进化图鉴的已选目标始终在候选列表之外保留，不计候选数且不触发进图', () => {
   const h = boot();
   const target = h.selected()[0];
-  assert.ok(target);
+  assert.ok(target); h.elements.get('pc-list').rows.find(r=>r.dataset.id===target).onclick();
   h.setSave({ ...h.snapshot(), dex: allLit(h) }); h.tick();
   assert.deepEqual(h.selected(), [target]);
   assert.equal(h.elements.get('pc-list').rows.some(r => r.dataset.id === target), false);
@@ -739,6 +737,7 @@ test('已登记且无法新增进化图鉴的已选目标始终在候选列表�
 });
 test('未登记但无新增属性收益的已选目标关闭开关时独立保留，开启后回到普通候选', () => {
   const h = boot(), target = h.selected()[0], ctx = h.ctx;
+  h.elements.get('pc-list').rows.find(r=>r.dataset.id===target).onclick();
   const original = ctx.PCG_SHINY_INVENTORY.create;
   ctx.PCG_SHINY_INVENTORY.create = save => { const model = original(save); return { ...model,
     bonusGain: id => String(id) === target ? 0 : model.bonusGain(id) }; };
@@ -752,10 +751,10 @@ test('未登记但无新增属性收益的已选目标关闭开关时独立保�
   assert.equal(h.elements.get('pc-outside-filter-target').hidden, true);
   assert.deepEqual(h.actions, []);
 });
-test('上轮结束后补图鉴全空仍续选可捕获目标，全部脱球或未知不乱选', () => {
+test('上轮结束后补图鉴全空不再续选，全部脱球或未知不乱选', () => {
   const h = boot();
   h.setSave({ ...h.snapshot(), wildN: 201, dex: allLit(h) }); h.tick();
-  assert.deepEqual(h.selected(), ['10']);
+  assert.deepEqual(h.selected(), []);
   const empty = boot({ empty: true });
   empty.setSave({ ...empty.snapshot(), dex: allLit(empty) });
   empty.ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, r) => ({ state: r.id === 25 ? 'unknown' : 'flee', label: '不可捕获', weight: 0 });
@@ -902,5 +901,33 @@ test('珍珠贝已登记但缺进化分支：候选和最近闪点诊断纳入�
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
   h.setSave({...h.snapshot(),dex:{...dex,368:{shiny:true}},mons:[]});h.tick();
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
+  assert.deepEqual(h.actions,[]);
+});
+
+test('刷新默认跳过已有属性编号的未知图腾形态，推荐下一安全属性图鉴闪点；开启开关可选该形态', () => {
+  for (const includeNonBonusForms of [false,true]) {
+    const h = boot({empty:true}), c=h.ctx;
+    c.PCG_ROAD_SHINY.scan=()=>({ready:true,base:h.snapshot().wildN,merged:[180,220].map(k=>({gap:k-h.snapshot().wildN,k,tier:0}))});
+    c.PCG_ROUTING.build=(_s,_base,K)=> {
+      const id=K===180?20101:25;
+      const routes=[K-3,K-2].map(entryK=>({id,probability:1,chId:0,j:K-entryK,entryK}));
+      return [{...routes[0],name:K===180?'未知图腾（B）':'皮卡丘',rate:255,routes}];
+    };
+    h.setSave({...h.snapshot(),dex:{201:{shiny:true}},mons:[]});
+    if(includeNonBonusForms) h.elements.get('pc-filter-include-nonbonus').onchange({target:{checked:true}});
+    h.ready(); h.tick();
+    const target=includeNonBonusForms?'20101':'25';
+    assert.deepEqual(h.selected(),[target]);
+    assert.ok(h.elements.get('pc-list').rows.some(row=>row.dataset.id===target));
+    assert.deepEqual(h.actions,[]);
+  }
+});
+
+test('未执行的自动目标不再符合属性图鉴筛选时换回合格候选，旧目标不是已选保留例外', () => {
+  const h=boot(), target=h.selected()[0], ctx=h.ctx, original=ctx.PCG_SHINY_INVENTORY.create;
+  ctx.PCG_SHINY_INVENTORY.create=save=>{const inv=original(save);return {...inv,bonusGain:id=>String(id)===target?0:inv.bonusGain(id)};};
+  h.tick();
+  assert.notEqual(h.selected()[0],target);
+  assert.ok(h.elements.get('pc-list').rows.some(r=>r.pressed));
   assert.deepEqual(h.actions,[]);
 });

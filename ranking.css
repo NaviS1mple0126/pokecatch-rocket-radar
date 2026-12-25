@@ -52,3 +52,21 @@
 #pc-hud .pc-rank-row[data-medal="1"]{border-left:2px solid #f5c86d}
 #pc-hud .pc-rank-row[open]{border-color:#d27589}
 #pc-hud .pc-rank-detail{background:#24252c}
+
+/* Exact native individual detail card only; styles do not affect game controls. */
+#modal-root.open > .modal.dexcard-modal.mon-modal > .modal-body > .dexcard.v2.mon-card > .pcg-rank-detail-link{
+  display:flex;flex-direction:column;gap:4px;padding:5px 7px;min-width:0;margin:4px 0 6px;border:1px solid #737783;border-left:3px solid #d76a82;border-radius:7px;color:#edf4ff;background:#30333e;font-size:12px;box-sizing:border-box;
+}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-title{font-weight:700;color:#f0f4ff;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-title>small{font-size:10px;color:#c7ccda;font-weight:400}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-types{display:flex;flex-wrap:wrap;gap:5px}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-row{display:grid;grid-template-columns:minmax(14px,auto) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px;flex:1 1 175px;min-width:0}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-type{font-size:11px;white-space:nowrap;color:#ffe3a0}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-chip{display:inline-flex;justify-content:space-between;align-items:center;gap:3px;min-width:0;white-space:nowrap;font:inherit;font-size:11px;line-height:1.2;color:#eef3ff;background:#414553;border:1px solid #7e8392;border-radius:5px;padding:3px 5px;cursor:pointer;box-shadow:none}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-chip>b{color:#ffe3a0;font-weight:700}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-chip>small{font-size:10px;color:#b9ddcf}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-chip:hover{background:#55596a;border-color:#e5a0b1}
+#modal-root.open .mon-card > .pcg-rank-detail-link .pcg-rank-detail-chip:focus-visible{outline:2px solid #ffd1df;outline-offset:1px}
+#modal-root.open .mon-card > .pcg-rank-detail-link :is(.pcg-rank-detail-missing,.pcg-rank-detail-note){color:#c7ccda;font-size:11px}
+#pc-hud .pc-rank-row[data-rank-focus="true"]{border:2px solid #ffc0a8;background:linear-gradient(130deg,#5a444b,#3b3741);box-shadow:0 0 0 2px #fbab9250}
+#pc-hud .pc-rank-row[data-rank-focus="true"] .pc-rank-number{background:#864c49;color:#ffe3a0}

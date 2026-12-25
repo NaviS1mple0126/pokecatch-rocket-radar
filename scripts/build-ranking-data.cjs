@@ -13,7 +13,8 @@ function build(file) {
   const validTypes=new Set(types.map(x=>x[0])), used=new Set();
   const validMove=m=>m&&!m.blacklisted&&['phys','spec'].includes(m.cat)&&validTypes.has(m.type)&&Number.isFinite(m.power)&&m.power>0&&Number.isFinite(m.acc)&&m.acc>0&&m.acc<=100;
   const mons=data.pokemon.filter(p=>Number.isSafeInteger(p.id)&&p.id>0&&typeof p.name_zh==='string'&&Array.isArray(p.types)&&p.types.length&&p.types.every(t=>validTypes.has(t))&&['hp','atk','def','spa','spd'].every(k=>Number.isFinite(p.stats?.[k])&&p.stats[k]>0)).map(p=>{
-    const learn=[...new Set((p.learnAll||[]).filter(([lv,key])=>Number.isFinite(lv)&&lv>=1&&lv<=100&&validMove(data.moves[key])&&p.types.includes(data.moves[key].type)).map(([,key])=>key))].sort();
+    // Native mainMove accepts level-zero evolution/morph moves as already learned.
+    const learn=[...new Set((p.learnAll||[]).filter(([lv,key])=>Number.isFinite(lv)&&lv>=0&&lv<=100&&validMove(data.moves[key])&&p.types.includes(data.moves[key].type)).map(([,key])=>key))].sort();
     learn.forEach(key=>used.add(key));return {p,learn};
   }).sort((a,b)=>a.p.id-b.p.id);
   const keys=[...used].sort(), ids=new Map(keys.map((key,i)=>[key,i]));

@@ -355,13 +355,24 @@
     if(cards.length!==1||cards[0]!==m.card||nurseryResultButton(m.card)!==m.button)return {available:true,ok:false};
     nurseryResultModal=null;m.button.click();return {available:true,ok:true};
   }
-  // 只读实际拥有的个体，不遍历蛋、借用或交易对方资料。
-  function nurseryAway(save){
+  // 只读实际拥有的个体。地下通道原生将自己的精灵移出 PC，存为 slot.mons 中完整个体；
+  // Game.ownedMons 也将非借用的地下通道个体计为拥有，但不能直接调用该函数（可能初始化培育屋）。
+  const nurseryUnderValid=save=>save.under?.slots==null||Array.isArray(save.under.slots)&&
+    save.under.slots.every(slot=>slot?.mons==null||Array.isArray(slot.mons));
+  function nurseryUnderground(save){
+    const rows=[];
+    for(const slot of Array.isArray(save.under?.slots)?save.under.slots:[])for(const m of Array.isArray(slot?.mons)?slot.mons:[])rows.push(m);
+    return rows;
+  }
+  function nurseryTradeAway(save){
     const away=new Set();
-    for(const slot of Array.isArray(save.under?.slots)?save.under.slots:[])for(const m of Array.isArray(slot?.mons)?slot.mons:[]){
-      if(nurseryUid(m?.uid||m))away.add(m.uid||m);
-    }
     for(const x of [save.tradeOut,save.tradeIn,...(Array.isArray(save.worldOuts)?save.worldOuts:[]),...(Array.isArray(save.mktOut)?save.mktOut:[])])if(nurseryUid(x?.mon?.uid))away.add(x.mon.uid);
+    return away;
+  }
+  // 执行时所有地下通道引用都须阻挡，包括残留的仅 UID 旧记录、借用对象及未知资格。
+  function nurseryAway(save){
+    const away=nurseryTradeAway(save);
+    for(const m of nurseryUnderground(save)){const uid=m?.uid||m;if(nurseryUid(uid))away.add(uid);}
     return away;
   }
   function nurseryBreeding(m,c){
@@ -379,28 +390,56 @@
     return {uid:m.uid,id:m.id,level:m.level,shiny:m.shiny===true,ditto:m.id===game.DITTO,singleGroup:group===null?null:String(group),groupKnown:true,
       breedingEligible:checkBreeding?nurseryBreeding(m,c):null};
   }
-  // 查询使用本账号已经加载的实际 PC/队伍/培育居民，不依赖游戏当前页面、原生网格虚拟化或空位。
+  // 蛋亲价值仅为游戏内置市场权重：用原生产蛋的常规蛋种映射，绝不读取现有蛋、预测异色/天气/性别形态或访问交易接口。
+  // 特殊产蛋概率及孵化形态可能变化；返回 eggReference 提醒消费者只展示常规蛋种参考，不承诺实际后代。
+  function nurseryMarketValue(mon,c,breedingEligible){
+    const unavailable={eggSpecies:null,eggRarity:null,marketValue:null,eggReference:null};
+    const game=namespace.Game,forms=namespace.FORMS,config=namespace.CONFIG,p=config?.PENSION,world=namespace.WorldTrade;
+    if(breedingEligible!==true||!mon||mon.id===game.DITTO||!game.DEX?.[mon.id]||
+      config?.WORLD_TRADE?.ON!==true||!p?.LAYS||typeof p.LAYS!=='object'||Array.isArray(p.LAYS)||
+      typeof forms?.eggOf!=='function'||typeof game.famHead!=='function'||typeof game.tierIndex!=='function'||
+      typeof game.reached!=='function'||typeof game.questTrade!=='function'||typeof game.shinyTradeOk!=='function'||
+      typeof world?.score!=='function')return unavailable;
+    try{
+      const id=p.LAYS[mon.id]??forms.eggOf(mon.id)??game.famHead(mon.id),dex=game.DEX[id];
+      if(!nurseryInt(id)||id<1||!dex||dex.unique||dex.legendary||dex.mythical||dex.mega||game.reached(id)!==true)return unavailable;
+      const rarity=nurseryRarity(id,c),tier=game.tierIndex(id);
+      if(!Number.isInteger(tier)||tier<0||tier>2||rarity!==['common','uncommon','rare'][tier]||
+        game.questTrade(id,true)!==true||game.shinyTradeOk(id)!==true)return unavailable;
+      const value=world.score(id);
+      return typeof value==='number'&&Number.isFinite(value)&&value>0?{eggSpecies:id,eggRarity:rarity,marketValue:value,eggReference:'usual-species'}:unavailable;
+    }catch{return unavailable;}
+  }
+  function nurseryRarity(id,c){
+    try{const key=namespace.Game.tierOf?.(id)?.key;return ['common','uncommon','rare','legendary','unique','mega'].includes(key)?key:null;}catch{return null;}
+  }
+  // 查询本账号 PC/队伍/培育屋及地下通道的真实个体；地下通道仅为待返回名单候选，不授予外出取回权限。
   function nurseryInventory(request,c){
     const {save}=c,game=namespace.Game,p=save.pension,account=scope(save);
     const offset=request.offset??0,limit=request.limit??100,ids=request.ids??[],uids=request.uids??[];
     const unlocked=typeof game.pensionUnlocked==='function'?game.pensionUnlocked():null;
     const base={scope:account,complete:false,unlocked:typeof unlocked==='boolean'?unlocked:null,rows:[],total:0,offset:0,nextOffset:null};
     const fail=()=>({available:true,inventory:base});
-    if(namespace.TabLock?.lost!==false||!Array.isArray(save.mons)||!Array.isArray(save.team)||p!=null&&(!Array.isArray(p.mons)||p.mons.length>4)||
+    if(namespace.TabLock?.lost!==false||!Array.isArray(save.mons)||!Array.isArray(save.team)||!nurseryUnderValid(save)||p!=null&&(!Array.isArray(p.mons)||p.mons.length>4)||
       typeof namespace.FORMS?.single!=='function'||!nurseryInt(game.DITTO)||!nurseryInt(offset)||!nurseryInt(limit)||limit<1||limit>100||
       !Array.isArray(ids)||ids.length>2048||ids.some(id=>!nurseryInt(id)||id<1)||!Array.isArray(uids)||uids.length>128||uids.some(u=>!nurseryUid(u)))return fail();
-    const team=new Set(save.team),away=nurseryAway(save),raw=[...save.mons.map(m=>({m,location:team.has(m?.uid)?'team':'pc'})),
-      ...(p?.mons||[]).map(x=>({m:x?.mon,location:'nursery'}))],counts=new Map();
-    for(const {m} of raw)if(nurseryUid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
+    const team=new Set(save.team),trade=nurseryTradeAway(save),raw=[...save.mons.map(m=>({m,location:team.has(m?.uid)?'team':'pc'})),
+      ...(p?.mons||[]).map(x=>({m:x?.mon,location:'nursery'})),...nurseryUnderground(save).map(m=>({m,location:'underground'}))],counts=new Map();
+    // 借用、旧版仅 UID 引用及重复身份都参与冲突检测，但只投影完整、非借用、独立的拥有个体。
+    for(const {m} of raw){const uid=m?.uid||m;if(nurseryUid(uid))counts.set(uid,(counts.get(uid)||0)+1);}
     const species=new Set(ids),selected=new Set(uids),filtered=species.size||selected.size;
     const rows=[],byUid=new Map();
     for(const {m,location} of raw){
-      if(counts.get(m?.uid)!==1||away.has(m.uid)||location==='nursery'&&team.has(m.uid)||filtered&&!species.has(m.id)&&!selected.has(m.uid))continue;
-      const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location!=='team'});}
+      if(counts.get(m?.uid)!==1||trade.has(m.uid)||['nursery','underground'].includes(location)&&team.has(m.uid)||filtered&&!species.has(m.id)&&!selected.has(m.uid))continue;
+      if(location==='underground'&&!game.DEX?.[m.id])continue;
+      const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location==='pc'||location==='nursery'});}
     }
     rows.sort((a,b)=>a.id-b.id||Number(b.shiny)-Number(a.shiny)||a.uid.localeCompare(b.uid));
     const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;
-    return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(row=>({...row,breedingEligible:nurseryBreeding(byUid.get(row.uid),c)})),total,offset,nextOffset}};
+    return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(row=>{
+      const mon=byUid.get(row.uid),breedingEligible=nurseryBreeding(mon,c);
+      return {...row,rarity:nurseryRarity(row.id,c),breedingEligible,...nurseryMarketValue(mon,c,breedingEligible)};
+    }),total,offset,nextOffset}};
   }
   // 只投影当前原生产蛋进度、实际授权亲代及加速果库存，不读取任何蛋种或随机值。
   function nurseryFeedSnapshot(c,residents,time){
@@ -432,11 +471,11 @@
       clockSure:namespace.Clock?.sure === true, settlementIdle:!blocked(adv), modalIdle:!hasModal(),sourceReady:nurserySourceReady(),nativeActionIdle:nurseryNativeIdle(c), snapshotComplete:false };
     const fail = () => ({ available:true, nursery:request.feed===true?{...base,feed:base.sourceReady&&base.activeTab?nurseryFeedSnapshot(c,[],null):{known:false,stock:{}}}:base });
     if (!base.sourceReady || !base.activeTab || !base.online || !Array.isArray(p?.mons) || !Array.isArray(p?.eggs) ||
-        !Array.isArray(save.mons) || !Array.isArray(save.team) || typeof namespace.FORMS?.single !== 'function' ||
+        !Array.isArray(save.mons) || !Array.isArray(save.team) || !nurseryUnderValid(save) || typeof namespace.FORMS?.single !== 'function' ||
         !nurseryInt(game.DITTO) || !Array.isArray(request.uids) || request.uids.length > 128 || request.uids.some(x => !nurseryUid(x))) return fail();
     const unique = xs => new Set(xs).size === xs.length;
     const selected = new Set(request.uids),away=nurseryAway(save),team=new Set(save.team);
-    const residents=p.mons.map(x=>nurseryMon(x?.mon,c));
+    const residents=p.mons.map(x=>away.has(x?.mon?.uid)||team.has(x?.mon?.uid)?null:nurseryMon(x?.mon,c));
     // 只允许已明确授权候选，原生接口无视 PC 网格筛选和虚拟滚动。队伍个体先手动撤离。
     const candidates=save.mons.filter(m=>selected.has(m?.uid)&&!away.has(m.uid)&&!team.has(m.uid)&&!m.lent).map(m=>{
       const x=nurseryMon(m,c);
@@ -518,13 +557,13 @@
     if (!nurseryGrantValid(request,c,now)||!nurseryUid(request.uid)||!nurseryInt(max)||
       !(nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid)))return reject('授权范围无效');
     if(!nurseryNativeIdle(c))return reject('原生状态已变化');
-    if (!Array.isArray(p?.mons)||p.mons.length>4||!Array.isArray(save.mons)||typeof game.fromPension!=='function'||typeof game.storageFull!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true||game.storageFull()!==false)return reject('原生数据或PC容量待核实');
+    if (!Array.isArray(p?.mons)||p.mons.length>4||!Array.isArray(save.mons)||!Array.isArray(save.team)||!nurseryUnderValid(save)||typeof game.fromPension!=='function'||typeof game.storageFull!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true||game.storageFull()!==false)return reject('原生数据或PC容量待核实');
     const old=p.mons.map(x=>x?.mon);
     if(old.some(m=>!m||!nurseryUid(m.uid)||!nurseryInt(m.level)||m.level<1||!nurseryInt(m.id)||m.id<1)||new Set(old.map(m=>m.uid)).size!==old.length||!nurseryInt(game.DITTO))return reject('居民不完整');
     const previous=old.map(m=>m.uid);
     if(!Array.isArray(request.proof)||request.proof.length!==previous.length||request.proof.some((u,i)=>u!==previous[i]))return reject('培育成员已变化');
     const target=old.find(m=>m.uid===request.uid);
-    if(!target||save.mons.some(m=>m?.uid===target.uid))return reject('目标不在当前培育屋');
+    if(!target||save.mons.some(m=>m?.uid===target.uid)||nurseryAway(save).has(target.uid)||save.team.includes(target.uid))return reject('目标不在当前培育屋或位置冲突');
     if(!Array.isArray(p.eggs)||p.eggs.length>4||!Array.isArray(request.eggUids)||JSON.stringify(request.eggUids)!==JSON.stringify(p.eggs.map(e=>e.uid))||!nurseryInt(request.hatched)||request.hatched!==save.stats?.hatched)return reject('蛋位或孵化记录变化');
     const purpose=request.reason??'done',mode=request.mode??'train';
     if(purpose==='done'){

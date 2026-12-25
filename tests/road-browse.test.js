@@ -126,3 +126,28 @@ test('新名称从最近有效闪点找，即使浏览或推荐已在目标之�
   assert.match(status(h),/K 1800.*已找到/);assert.ok(h.elements.get('pc-list').rows.some(row=>row.dataset.id==='531'));
   assert.deepEqual(h.actions,[]);
 });
+
+test('旧版自动保存的隐藏图鉴推荐不再遮住新推荐，明确手动查看仍独立保留', async () => {
+  for(const source of ['auto','explicit']) {
+    const data={}, storage={get:async()=>data,set:async changes=>Object.assign(data,changes)};
+    const a=boot({storage,setup}); await settle(); fruit(a);
+    a.elements.get('pc-panel').hidden=false; click(a,'pc-tab-road'); a.tick(); await settle();
+    const key=Object.keys(data).find(k=>k.startsWith('pcg.roadPreferences.'));
+    data[key]={...data[key],browse:{k:500,base:100,id:null,source}};
+    const b=boot({storage,setup(ctx){
+      setup(ctx); const build=ctx.PCG_ROUTING.build;
+      ctx.PCG_ROUTING.build=(save,base,K)=>build(save,base,K).map(row=>{
+        if(K!==500)return row;
+        return {...row,id:20101,name:'未知图腾（B）',routes:row.routes.map(r=>({...r,id:20101}))};
+      });
+      const read=ctx.PCG_SAVE.read; ctx.PCG_SAVE.read=()=>({...read(),dex:{201:{shiny:true}}});
+    }});
+    await settle(); fruit(b);
+    // 初次模拟实时存档读取也要与测试账号图鉴一致。
+    b.setSave({...b.snapshot(),dex:{201:{shiny:true}}}); b.tick();
+    assert.match(status(b),source==='auto'?/推荐 K 1000/:/查看 K 500/);
+    assert.deepEqual(b.selected(),['10']);
+    if(source==='auto') assert.ok(b.elements.get('pc-list').rows.some(r=>r.dataset.id==='10'&&r.pressed));
+    assert.deepEqual(b.actions,[]);
+  }
+});
