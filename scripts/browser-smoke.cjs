@@ -732,7 +732,7 @@ async function main() {
         if (scene !== 'hidden-modal') { await call('Page.navigate', { url: origin + '/' }, sourceSession); await delay(500); }
         await call('Target.activateTarget', { targetId: source });
         await until('!!document.querySelector("input[data-berry=starf-berry]:not(:disabled)")');
-        await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-berry").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
+        await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-growth").click();document.getElementById("pc-growth-berry").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
         assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
         if (scene === 'hidden-bag') await evaluate(sourceSession,
           'const adventure=document.getElementById("screen-adventure");adventure.classList.remove("active");adventure.hidden=true;true');

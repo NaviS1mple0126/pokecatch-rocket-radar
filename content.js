@@ -54,7 +54,7 @@
       runner?.cancel(); updateUI();
     } });
   let activeTab = 'today';
-  const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, berry: 0, offline: 0, growth: 0 };
+  const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
   const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden);
   const canUseBerry = () => !isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
@@ -213,7 +213,7 @@
     tabScroll[activeTab] = body.scrollTop || 0;
     if (tab !== activeTab) shell.closeRoadPanels?.(); activeTab = tab;
     const collection = tab === 'dex' || tab === 'trade';
-    for (const name of ['today', 'road', 'berry', 'offline', 'growth']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab)); }
+    for (const name of ['today', 'road', 'offline', 'growth']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab)); }
     $('pc-collection-panel').hidden = !collection; $('pc-tab-dex').setAttribute('aria-selected', String(collection));
     for (const name of ['dex', 'trade']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-subtab-' + name).setAttribute('aria-selected', String(name === tab)); }
     body.scrollTop = tabScroll[tab];
@@ -226,23 +226,24 @@
   $('pc-subtab-trade').onclick = () => { selectTab('trade'); tradePage?.pulse(); };
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
-  function nurseryTrackIdle() {
-    if (!roadPrefs.ready || runner?.critical || runner?.busy || padding?.busy || padding?.returner.active) return false;
-    if (!autoTrack) return true;
-    if (targetBerryPending()) return false;
+  function nurseryTrackReason() {
+    if (!roadPrefs.ready) return '正在读取路闪账号设置';
+    if (runner?.critical || runner?.busy || padding?.busy || padding?.returner.active) return '路闪正在准备进图或垫步交接';
+    if (!autoTrack) return '';
+    if (targetBerryPending()) return '路闪目标树果操作优先';
     const focus = reservation.active && !reservation.installed ? reservation.paddingTrack || track : track;
-    if (!focus || focus.restarted || focus.failure) return true;
+    if (!focus || focus.restarted || focus.failure || !focus.safe && !focus.riskPaused && !padding?.active) return '';
     const live = readTargetBerry(), base = live && window.PCG_ROAD_SHINY.wildBase(live).base;
-    if (!Number.isSafeInteger(base) || !Number.isSafeInteger(focus.K)) return false;
+    if (!Number.isSafeInteger(base) || !Number.isSafeInteger(focus.K)) return '路闪实时窗口待核实';
     const entry = (focus.entries || []).filter(k => Number.isSafeInteger(k) && k >= base).sort((a,b)=>a-b)[0] ?? focus.K;
     const gap = Math.min(entry,focus.K) - base, eta = pace.state(gap).eta;
-    return gap > Math.max(30,(runner?.lead || 5)+20) && (eta ? eta[0]>60000 : gap>60);
+    return gap > Math.max(30,(runner?.lead || 5)+20) && (eta ? eta[0]>60000 : gap>60) ? '' : '路闪临近入图窗口（优先保证追踪；可手动暂停追踪）';
   }
-  let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: own => ({ operationIdle: own ? isActing : !isActing && !berryAuto.busy && !targetBerryBusy, trackingIdle: nurseryTrackIdle(), offlineIdle: !offlineHold }), lock: () => { if (isActing || !nurseryTrackIdle() || offlineHold || berryAuto.busy || targetBerryBusy) return false; isActing = true; return true; }, unlock: () => { isActing = false; } });
+  let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: own => { const trackingReason=nurseryTrackReason(); return { operationIdle: own ? isActing : !isActing && !berryAuto.busy && !targetBerryBusy, trackingIdle: !trackingReason, trackingReason, offlineIdle: !offlineHold }; }, lock: () => { if (isActing || nurseryTrackReason() || offlineHold || berryAuto.busy || targetBerryBusy) return false; isActing = true; return true; }, unlock: () => { isActing = false; } });
+  const natureUI = window.PCG_NATURE_UI?.mount($,{scopeRead:()=>window.PCG_BERRIES.scope(readTargetBerry()),visible:()=>activeTab==='growth'&&!$('pc-panel').hidden&&!$('pc-growth-nature-body').hidden,guard:own=>(own?isActing:!isActing)&&nurseryTrackIdle()&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy,lock:()=>{if(isActing||!nurseryTrackIdle()||offlineHold||berryAuto.busy||targetBerryBusy)return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
   $('pc-tab-growth').onclick = () => { selectTab('growth'); growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($); growthCenter.pulse(true); nurseryTask.tick(); };
   const rankDetail = window.PCG_RANK_DETAIL?.bind(target => { shell.toggle(true); $('pc-tab-growth').onclick(); return growthCenter?.focusRanking(target) === true; });
   $('pc-tab-road').onclick = () => selectTab('road');
-  $('pc-tab-berry').onclick = () => selectTab('berry');
   $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
     if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
@@ -661,7 +662,7 @@
   function updateUI(selection = null) {
     today.pulse();
     if (activeTab === 'dex' && !$('pc-panel').hidden) dexOverview.pulse(); if (activeTab === 'trade' && !$('pc-panel').hidden) tradePage?.pulse();
-    if (activeTab === 'growth' && !$('pc-panel').hidden) growthCenter?.pulse(); nurseryTask.tick(); rankDetail?.pulse(); pulseTradeNotice();
+    if (activeTab === 'growth' && !$('pc-panel').hidden) growthCenter?.pulse(); nurseryTask.tick(); natureUI?.pulse(); rankDetail?.pulse(); pulseTradeNotice();
     const note = $('pc-selection-note');
     if (selection) {
       noteUntil = Date.now() + 5000;

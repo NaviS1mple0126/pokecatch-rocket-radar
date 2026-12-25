@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../nursery-executor.js'),R=require('../nursery-resume.js');
 const wait=()=>new Promise(r=>setImmediate(r));
 const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
-function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false}={}){
+function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[]}={}){
   let now=1000,data={scope:'test-account',cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
   const actions=[],notices=[],disarmed=[];let locked=false,n=0;
   const journal=R.create({get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},s=>'v2.'+s,()=>String(++n));
@@ -10,9 +10,9 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
   let element=null;
   const screen={querySelectorAll(selector){element=selector.includes('pen-eggs')?make(data.eggs.find(x=>x.ready)?.uid,'egg'):make(data.candidates[0]?.uid,'add');return duplicates?[element,element]:[element];}};
   const doc={defaultView:{innerWidth:100,innerHeight:100},addEventListener(){},removeEventListener(){},querySelector:()=>screen,elementFromPoint:()=>element};
-  const executor=E.create({doc,journal,read:()=>({...data,observedAt:now}),guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;return true;},unlock:()=>{locked=false;},
+  const executor=E.create({doc,journal,read:()=>({...data,observedAt:now}),guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
     arm:()=>({ok:true,grant:12,expires:now+60000}),disarm:g=>disarmed.push(g),clock:()=>now,status:r=>notices.push(r),
-    eggAction(intent){actions.push([intent.kind,intent.uid]);
+    eggAction(intent){if(eggRejects.length)return eggRejects.shift();actions.push([intent.kind,intent.uid]);
       if(intent.kind==='resolve'&&!unresolved)data={...data,eggs:data.eggs.map(e=>e.uid===intent.uid?{...e,disposition:'collect'}:e)};
       else if(intent.kind==='collect')data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(e=>e.uid!==intent.uid)};
       return {called:true,ok:true,uid:intent.uid};},
@@ -130,4 +130,78 @@ test('原生明确预检拒绝没有实际调用时清理日志并暂停，重�
  const rec=await a.journal.read('test-account');assert.equal(rec.pending,null);assert.equal(rec.active,false);
  assert.match(a.notices.at(-1).text,/明确未执行/);
  assert.equal(await a.enable([{uid:'y',target:100}]),true);
+});
+
+test('原生数据暂缺或就绪蛋自然变化发生在发送前时等待并重规划，不停止、不重复收蛋',async()=>{
+ const a=fixture({residents:[],candidates:[],eggs:[{uid:'egg1',ready:true,disposition:'collect'}]});
+ await a.enable([],true);await a.advance();
+ assert.equal((await a.journal.read('test-account')).pending.intent.uid,'egg1');
+ a.mutate({scope:null,sourceReady:false});await a.advance();assert.deepEqual(a.actions,[]);
+ assert.equal(a.executor.state().phase,'armed');assert.ok((await a.journal.read('test-account')).pending);
+ a.mutate({scope:'test-account',sourceReady:true,eggs:[{uid:'egg2',ready:true,disposition:'collect'}],hatched:1});
+ await a.advance();assert.deepEqual(a.actions,[]);assert.equal((await a.journal.read('test-account')).pending,null);
+ assert.equal(a.executor.state().phase,'armed');
+ await a.advance();assert.equal((await a.journal.read('test-account')).pending.intent.uid,'egg2');
+ await a.advance();await a.advance();assert.deepEqual(a.actions,[['collect','egg2']]);
+ assert.equal(a.executor.state().phase,'armed');assert.equal((await a.journal.read('test-account')).pending,null);
+});
+
+test('持续普通野怪战斗中只允许确认与收蛋；蛋后等待严格正常时机才取回成员',async()=>{
+ const h=fixture({residents:[mon('x',50)],candidates:[mon('y',10)],eggs:[{uid:'egg1',ready:true,disposition:'resolve'}]});
+ h.mutate({nativeActionIdle:false,settlementIdle:false,eggActionIdle:true,eggSettlementIdle:true});
+ await h.enable([{uid:'x',target:50},{uid:'y',target:100}],true);
+ for(let n=0;n<8;n++)await h.advance();
+ assert.deepEqual(h.actions,[['resolve','egg1'],['collect','egg1']]);
+ assert.equal(h.executor.state().phase,'armed');assert.equal(h.locked(),false);
+ h.mutate({nativeActionIdle:true,settlementIdle:true});
+ await h.advance();await h.advance();await h.advance();
+ assert.deepEqual(h.actions.at(-1),['remove','x',50,12]);
+});
+test('缺任何原生收蛋专用安全字段不宽松，训练/催蛋在普通战斗中不会执行',async()=>{
+ const h=fixture({residents:[],candidates:[],eggs:[{uid:'egg1',ready:true,disposition:'collect'}]});
+ h.mutate({nativeActionIdle:false,settlementIdle:false,eggActionIdle:true});
+ await h.enable([],true);for(let n=0;n<4;n++)await h.advance();assert.deepEqual(h.actions,[]);
+ const f=feedFixture();f.mutate({nativeActionIdle:false,settlementIdle:false,eggActionIdle:true,eggSettlementIdle:true});await f.begin();
+ for(let n=0;n<4;n++)await f.advance();assert.deepEqual(f.actions,[]);
+});
+
+test('收蛋专用安全字段在日志准备后或取得共享锁瞬间撤销，均不会调用原生',async()=>{
+ const egg={uid:'egg1',ready:true,disposition:'collect'};
+ for(const duringLock of [false,true]){
+   const h=fixture({residents:[],candidates:[],eggs:[egg],lockMutation:duringLock?{eggSettlementIdle:false}:null});
+   h.mutate({nativeActionIdle:false,settlementIdle:false,eggActionIdle:true,eggSettlementIdle:true});
+   await h.enable([],true);await h.advance();assert.ok((await h.journal.read('test-account')).pending);
+   if(!duringLock)h.mutate({eggSettlementIdle:false});
+   await h.advance();assert.deepEqual(h.actions,[]);assert.equal(h.locked(),false);
+   assert.equal(h.executor.state().phase,'armed');
+   h.mutate({eggSettlementIdle:true});
+   for(let n=0;n<5;n++)await h.advance();
+   assert.deepEqual(h.actions,[['collect','egg1']]);assert.equal((await h.journal.read('test-account')).pending,null);
+ }
+});
+
+test('原生明确未调用且专用重试标志时清日志、冷却后重规划；重复三次暂停',async()=>{
+ const egg={uid:'egg',ready:true,disposition:'collect'},reply={available:true,called:false,retryable:true,reason:'现场短暂变化'};
+ const h=fixture({residents:[],candidates:[],eggs:[egg],eggRejects:[reply]});await h.enable([],true);
+ await h.advance();await h.advance();assert.equal(h.executor.state().phase,'armed');
+ assert.equal((await h.journal.read('test-account')).pending,null);assert.deepEqual(h.actions,[]);
+ await h.advance(1000);assert.equal((await h.journal.read('test-account')).pending,null);
+ await h.advance(501);assert.ok((await h.journal.read('test-account')).pending);
+ await h.advance();await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+ assert.equal(h.executor.state().phase,'armed');
+ const repeat=fixture({residents:[],candidates:[],eggs:[egg],eggRejects:[reply,reply,reply]});await repeat.enable([],true);
+ for(let i=0;i<12;i++)await repeat.advance(1600);
+ assert.equal(repeat.executor.state().phase,'stopped');assert.deepEqual(repeat.actions,[]);
+ assert.equal((await repeat.journal.read('test-account')).pending,null);
+ assert.match(repeat.notices.at(-1).text,/连续三次/);
+});
+test('仅原因文本像暂时变化、无专用标志或已经调用的未知结果均禁止自动重试',async()=>{
+ const egg={uid:'egg',ready:true,disposition:'collect'};
+ for(const reply of [{available:true,called:false,reason:'现场短暂变化'},{available:true,called:true,retryable:true,ok:false}]){
+   const h=fixture({residents:[],candidates:[],eggs:[egg],eggRejects:[reply]});await h.enable([],true);
+   await h.advance();await h.advance();
+   assert.equal(h.executor.state().phase,'stopped');assert.deepEqual(h.actions,[]);
+   assert.equal(!!(await h.journal.read('test-account')).pending,reply.called);
+   await h.advance(5000);assert.deepEqual(h.actions,[]);
+ }
 });

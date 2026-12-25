@@ -1,6 +1,7 @@
 /* 暖白库存卡与清晰正文；红色强调授权开关和暂停操作。 */
-#pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) { overflow: hidden; }
-#pc-hud #pc-berry-panel { min-height: 0; flex: 1 1 auto; gap: 12px; }
+#pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) { overflow: hidden; }
+#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){min-height:0;flex:1 1 auto}
+#pc-hud #pc-berry-panel { display:flex;flex-direction:column;min-height: 0; flex: 1 1 auto; gap: 12px; }
 #pc-hud #pc-berry-panel .pc-page-heading { flex: 0 0 auto; }
 #pc-hud #pc-berry-panel .pc-page-heading strong { color: var(--pc-text); font-size: 18px; font-weight: 700; }
 #pc-hud #pc-berry-panel .pc-page-heading p { margin-top: 4px; color: var(--pc-text); font-size: 14px; }
@@ -64,7 +65,7 @@
 }
 /* 手机同路闪、今日一致，手指只滚动正文；桌面仍保留库存独立列表。 */
 @media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
-  #pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) {
+  #pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
     overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom;
     overscroll-behavior-y: contain; overflow-anchor: none;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
@@ -78,7 +79,7 @@
 /* 暂停属于全局库存操作，放在清单前；紧凑面板不能把操作裁到不可见。 */
 #pc-hud .pc-berry-footer { padding: 0 0 10px; border-top: 0; border-bottom: 1px solid var(--pc-border); }
 #pc-hud .pc-berry-footer > span { min-width: 0; overflow-wrap: anywhere; }
-#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-berry-panel:not([hidden])) {
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
   overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
 }
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel { flex: 0 0 auto; min-width: 0; }
@@ -104,3 +105,6 @@
 #pc-hud .pc-berry-row{background:var(--pc-card-fill);box-shadow:inset 0 1px #ffffff10,0 2px 7px #08080c42}
 #pc-hud .pc-berry-row.selected{background:linear-gradient(130deg,#421f30,var(--pc-surface) 90%);box-shadow:inset 3px 0 #e34f67,inset 0 1px #ffffff12,0 2px 7px #08080c54}
 #pc-hud .pc-berry-stock,#pc-hud .pc-berry-timer{box-shadow:inset 0 1px #ffffff0f}
+
+@media(max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px){#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}}
+#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}

@@ -71,7 +71,7 @@ test('正常捕获和实遇仅按原生差值独立展示，缺口、当前日�
   const r={dayKey:key,encounters:6,caught:4,confidence:'partial',coverageStart:time-3600000,coverageEnd:time,
     gaps:[{from:time-3000000,to:time-2000000,reason:'期间未持续观察',excluded:true}],missedTargets:null};
   const v=ui.model(snapshot([]),r).road;
-  assert.equal(v.encounters,'6'); assert.equal(v.caught,'4'); assert.equal(v.missed,'—'); assert.equal(v.status,'覆盖不完整');
+  assert.equal(v.encounters,'6'); assert.equal(v.caught,'4'); assert.equal(v.missed,'—'); assert.equal(v.status,'记录不完整');assert.equal(v.quality,'partial');
   assert.match(v.coverage,/自 .*开始观察.*可能漏记/); assert.equal(v.gapCount,1);
   assert.match(v.gapDetails,/期间未持续观察.*未计入/);
   const translated = ui.model(snapshot([]), {...r, gaps:[{from:time-5000,to:time,reason:'observation-gap',excluded:false}]}).road;
@@ -80,7 +80,7 @@ test('正常捕获和实遇仅按原生差值独立展示，缺口、当前日�
   assert.equal(base.encounters,'0'); assert.match(base.coverage,/并非全天完整数据/);
   assert.equal(ui.model(snapshot([]),{...r,dayKey:'2026-12-23'}).road.encounters,'—');
   assert.equal(ui.model(snapshot([]),{...r,confidence:'unknown'}).road.caught,'—');
-  assert.doesNotMatch(ui.markup,/脱球\s*<strong/);
+  assert.doesNotMatch(ui.markup,/脱球\s*<strong/);assert.match(ui.markup,/遇到闪光/);assert.match(ui.markup,/成功捕获/);
 });
 
 test('绑定只建一次静态区域，秒级数据刷新更新独立文本和进度且保留展开、滚动与焦点', () => {
@@ -115,9 +115,9 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
-  assert.match(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
+  assert.match(markup, /id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.doesNotMatch(today, /<(?:button|a|input)\b/);
-  assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(6,/);
+  assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(5,/);
   assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
   assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \.pc-body \{[^}]*overflow-y: auto;/);
   assert.match(css, /\.pc-nav-long \{ display: none; \}/);
@@ -141,7 +141,7 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
   assert.match(v.tasks[2].compactHint,/探索中 2 · 待领 1 · 跨日待领 1/);
   assert.equal(v.tasks[3].status,'待捕获'); assert.match(v.tasks[3].compactHint,/关都.*皮卡丘/);
   assert.equal(v.tasks[4].compactHint,'常见 2/5 · 少见 1/2 · 稀有 1/1'); assert.match(v.tasks[4].detail,/占用 1/);
-  assert.match(v.road.compactCoverage,/缺口 1 段/); assert.doesNotMatch(v.road.compactCoverage,/不能|观察范围/);
+  assert.match(v.road.compactCoverage,/有部分时间未记录/); assert.doesNotMatch(v.road.compactCoverage,/不能|观察范围/);
   assert.equal(ui.model({...data,gameTime:null},null).resetShort,'重置 00:00');
   assert.equal(ui.model({...data,gameTime:null},{dayKey:'2026-12-23',coverageEnd:time,confidence:'observed'}).resetShort,'重置 00:00');
   assert.equal(ui.model(null,null).resetShort,'重置待核实');
@@ -237,7 +237,7 @@ test('北京时间覆盖标签和缺口时间独立于巴黎任务日期，午�
   assert.equal(v.day,'巴黎游戏日 · 2026-12-24');
   assert.equal(v.tasks[0].value,'2 / 2');
   assert.equal(v.road.encounters,'2');
-  assert.match(v.road.compactCoverage,/00:00–02:52（北京时间）/);
+  assert.match(v.road.coverage,/自 00:00 开始观察.*截至 02:52（北京时间）/);assert.doesNotMatch(v.road.compactCoverage,/00:00|02:52/);
   assert.match(v.road.gapDetails,/01:00–01:10/);
   assert.match(v.reset,/巴黎/);
   assert.equal(ui.model(data,{...r,dayKey:'2026-12-24'}).road.encounters,'—');

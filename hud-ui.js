@@ -134,6 +134,12 @@
     offline: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-5 2.6 1-5.5-4-3.9 5.5-.8L10 2Z"/><path d="M2 18h16"/></svg>',
     growth: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 13h12l-1 4H5Zm6 0V9M10 9C5 9 3 6 3 3c4 0 6 2 7 6Zm0 0c0-4 3-6 7-6-1 4-3 6-7 6Z"/></svg>',
   };
+  const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
+          <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
+          <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
+          <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
+          <div class="pc-berry-list" id="pc-berry-list"></div>
+        </section>`;
   const markup = `
     <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem('launcher')}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
@@ -172,9 +178,8 @@
       <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-today" role="tab" aria-selected="true" aria-controls="pc-today-panel" aria-label="今日行动">${navIcons.today}<span class="pc-nav-long">今日行动</span><span class="pc-nav-short" aria-hidden="true">今日</span></button>
         <button type="button" id="pc-tab-road" role="tab" aria-selected="false" aria-controls="pc-road-panel" aria-label="路闪追踪">${navIcons.road}<span class="pc-nav-long">路闪追踪</span><span class="pc-nav-short" aria-hidden="true">路闪</span></button>
-        <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-collection-panel" aria-label="图鉴">${navIcons.dex}<span class="pc-nav-long">图鉴</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
-        <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" aria-label="果子管理">${navIcons.berry}<span class="pc-nav-long">果子管理</span><span class="pc-nav-short" aria-hidden="true">果子</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel" aria-label="离线神兽">${navIcons.offline}<span class="pc-nav-long">离线神兽</span><span class="pc-nav-short" aria-hidden="true">离线</span></button>
+        <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-collection-panel" aria-label="图鉴管理">${navIcons.dex}<span class="pc-nav-long">图鉴管理</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
         <button type="button" id="pc-tab-growth" role="tab" aria-selected="false" aria-controls="pc-growth-panel" aria-label="养成基地">${navIcons.growth}<span class="pc-nav-long">养成基地</span><span class="pc-nav-short" aria-hidden="true">养成</span></button>
       </nav>
       <button type="button" id="pc-panel-scale" aria-label="调整面板宽高，方向键微调，双击或按 Home 恢复默认大小" title="拖动自由调整宽度和高度，双击恢复默认大小">
@@ -238,7 +243,7 @@
       </div>
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
-        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup() || ''}</section>
+        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
           <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
             <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${navIcons.dex}图鉴总览</button>
@@ -349,12 +354,6 @@
           </section>
 
         </div>
-        <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
-          <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
-          <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
-          <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
-          <div class="pc-berry-list" id="pc-berry-list"></div>
-        </section>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽</strong><p>独立预测 · 自动抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">

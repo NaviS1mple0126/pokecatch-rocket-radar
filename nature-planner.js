@@ -1,0 +1,196 @@
+// Pure nature block planning. Native forecast is limited to the selected owned UID;
+// no native calls, save mutations, purchases, generalized RNG access or level candies.
+(function(root){
+  'use strict';
+  const ORDER=Object.freeze(['atk','def','spa','spd','spe']);
+  const ITEM=Object.freeze({atk:'taste-spicy',def:'taste-sour',spa:'taste-dry',spd:'taste-bitter',spe:'taste-sweet'});
+  const RAINBOW='mystery-candy', ITEMS=Object.freeze([RAINBOW,...ORDER.map(s=>ITEM[s])]);
+  const MAX=25,CAP=.2,LIN=.4,LIKE0=.1,DIS0=.2,RAISED=2,MAX_DRAWS=64,MAX_FEEDS=128,EPS=1e-9,BOOST_EPS=1e-7;
+  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const object=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  const integer=x=>Number.isSafeInteger(x)&&x>=0;
+  const positive=x=>integer(x)&&x>0;
+  const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
+  const stat=x=>ORDER.includes(x);
+  const stable=x=>JSON.stringify(x,(_,v)=>object(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const same=(a,b)=>stable(a)===stable(b);
+  const round=x=>Math.round(x*1e6)/1e6;
+  const wait=reason=>({kind:'wait',reason}),stop=reason=>({kind:'stop',reason});
+  // app.84d26a2ecc.js native TASTES configuration/effect curve.
+  function eff(x){const u=Math.min(Math.max(+x||0,0),MAX)/MAX;return CAP*((1-LIN)*(1-(1-u)**2)+LIN*u);}
+  function inv(x){let lo=0,hi=MAX;for(let i=0;i<50;i++){const mid=(lo+hi)/2;if(eff(mid)<x)lo=mid;else hi=mid;}return (lo+hi)/2;}
+  function normalizeTaste(t){
+    if(t===null)return null;
+    if(!object(t)||!stat(t.h)||!object(t.up)||Object.keys(t.up).length>RAISED||
+       Object.keys(t).some(k=>!['h','up','sw','n'].includes(k)))return undefined;
+    const up={},sw={},n=t.n??0;
+    if(!integer(n)||t.sw!=null&&!object(t.sw))return undefined;
+    for(const k of Object.keys(t.up)){
+      const x=t.up[k];if(!stat(k)||k===t.h||!Number.isFinite(x)||x<=0||x>MAX+1e-6)return undefined;
+      up[k]=x;
+    }
+    if(Object.values(up).reduce((a,b)=>a+eff(b),0)>CAP+1e-6)return undefined;
+    for(const [k,v] of Object.entries(t.sw||{})){
+      if(!own(up,k)||!object(v)||Object.keys(v).some(x=>!['e0','n','i'].includes(x))||!Number.isFinite(v.e0)||v.e0<0||v.e0>CAP+EPS||
+        !positive(v.n)||v.n>Math.ceil(MAX)||!integer(v.i)||v.i>=v.n)return undefined;
+      sw[k]={e0:v.e0,n:v.n,i:v.i};
+    }
+    return {h:t.h,up,sw,n};
+  }
+  const ups=t=>ORDER.filter(k=>t?.up?.[k]>0).sort((a,b)=>t.up[b]-t.up[a]);
+  function natureOf(raw){const t=normalizeTaste(raw);if(!t)return null;const up=ups(t);return {up:up[0]||null,dn:t.h,ups:up};}
+  const totalBoost=t=>t?ORDER.reduce((n,k)=>n+eff(t.up?.[k]||0),0):0;
+  function multipliers(raw){
+    const t=normalizeTaste(raw);if(t===undefined)return null;
+    return Object.fromEntries(ORDER.map(k=>[k,t?1+eff(t.up[k]||0)-(k===t.h?DIS0:0):1]));
+  }
+  function drawForTest(raw,rollA,rollB){
+    const t=normalizeTaste(raw);
+    if(t===undefined||![rollA,rollB].every(x=>Number.isFinite(x)&&x>=0&&x<1))return undefined;
+    const possible=ORDER.filter(k=>k!==t?.h),h=possible[Math.floor(rollA*possible.length)],up=ORDER.filter(k=>k!==h);
+    return {h,up:{[up[Math.floor(rollB*up.length)]]:round(inv(LIKE0))},sw:{},n:0};
+  }
+  // For synthetic tests with a bounded roll adapter only. Production consumes
+  // the native bridge's sequential [{td,taste}] forecast for the selected UID.
+  function forecast(mon,roll,count=15){
+    if(!uid(mon?.uid)||!integer(mon.td)||!integer(count)||count>MAX_DRAWS||typeof roll!=='function')return [];
+    let taste=normalizeTaste(mon.taste);if(taste===undefined)return [];
+    const rows=[];
+    for(let i=0;i<count;i++){
+      const td=mon.td+i;if(!integer(td+1))return [];
+      taste=drawForTest(taste,roll(td,0),roll(td,1));if(!taste)return [];
+      rows.push({td:td+1,taste});
+    }
+    return rows;
+  }
+  // Exact discrete colored-block step from the native feed function. All
+  // projections operate on copies; MAIN independently recomputes before acting.
+  function feed(raw,k){
+    const t=normalizeTaste(raw);
+    if(!t||!stat(k)||t.h===k||!integer(t.n+1))return null;
+    const up={...t.up},sw={...t.sw},ranked=ups(t);
+    if(!(up[k]>0)&&ranked.length>=RAISED){const least=ranked[ranked.length-1];up[least]=0;delete sw[least];}
+    const other=ORDER.filter(v=>v!==k&&up[v]>0).sort((a,b)=>up[b]-up[a])[0];
+    if(other){
+      const before=sw[other]||{e0:eff(up[other]),n:Math.max(1,Math.ceil(up[other]-EPS)),i:0},i=before.i+1;
+      if(i>=before.n){up[other]=0;delete sw[other];}
+      else {sw[other]={...before,i};up[other]=inv(before.e0*(1-i/before.n)**2);}
+      const free=CAP-ORDER.filter(v=>v!==k).reduce((a,v)=>a+eff(up[v]||0),0);
+      up[k]=Math.min(MAX,(up[k]||0)+1,inv(Math.max(0,free)));
+    }else {
+      if((up[k]||0)>=MAX-EPS)return null;
+      up[k]=Math.min(MAX,(up[k]||0)+1);
+    }
+    delete sw[k];
+    for(const v of ORDER){if(up[v]>EPS)up[v]=round(up[v]);else delete up[v];}
+    const next=normalizeTaste({h:t.h,up,sw,n:t.n+1});
+    return next===undefined?null:next;
+  }
+  function normalizeStock(stock){
+    if(!object(stock)||!ITEMS.every(k=>integer(stock[k])))return null;
+    return Object.fromEntries(ITEMS.map(k=>[k,stock[k]]));
+  }
+  function snapshot(s){
+    const m=s?.mon,t=normalizeTaste(m?.taste),stock=normalizeStock(s?.stock);
+    if(!uid(s?.scope)||!integer(s.observedAt)||s.sourceReady!==true||!m||!uid(m.uid)||!positive(m.id)||!positive(m.baseId)||
+      m.baseId===676||m.id===676||m.eligible!==true||!integer(m.td)||t===undefined||!stock)return null;
+    return {scope:s.scope,observedAt:s.observedAt,safe:s.safe===true,uid:m.uid,id:m.id,baseId:m.baseId,td:m.td,taste:t,stock};
+  }
+  function config(cfg){
+    const t=cfg?.target;
+    if(cfg?.enabled!==true||!uid(cfg.scope)||!uid(cfg.uid)||!object(t)||!stat(t.up)||!stat(t.dn)||t.up===t.dn||
+       t.boost!=null&&(!Number.isFinite(t.boost)||t.boost<0||t.boost>CAP)||
+       t.td!=null&&!integer(t.td)||cfg.id!=null&&!positive(cfg.id))return null;
+    const topUp=t.topUpStat!=null||t.totalBoost!=null;
+    if(t.allowTradeoff!=null&&typeof t.allowTradeoff!=='boolean')return null;
+    if(topUp&&(!stat(t.topUpStat??t.up)||(t.topUpStat??t.up)!==t.up||cfg.allowRainbow===true||
+      t.totalBoost!=null&&(!Number.isFinite(t.totalBoost)||t.totalBoost<=0||t.totalBoost>CAP)))return null;
+    const keys=['maxRainbow','maxFlavor','reserveRainbow','reserveFlavor','spentRainbow','spentFlavor'];
+    if(!keys.every(k=>integer(cfg[k]??0)))return null;
+    const maxRainbow=cfg.maxRainbow??0,maxFlavor=cfg.maxFlavor??0,spentRainbow=cfg.spentRainbow??0,spentFlavor=cfg.spentFlavor??0;
+    if(maxRainbow>MAX_DRAWS||maxFlavor>MAX_FEEDS||spentRainbow>maxRainbow||spentFlavor>maxFlavor)return null;
+    return {...cfg,target:{up:t.up,dn:t.dn,boost:CAP,td:t.td??null,allowTradeoff:t.allowTradeoff===true,...(topUp?{topUpStat:t.topUpStat??t.up,totalBoost:CAP}:{})},maxRainbow,maxFlavor,spentRainbow,spentFlavor,
+      reserveRainbow:cfg.reserveRainbow??0,reserveFlavor:cfg.reserveFlavor??0};
+  }
+  function nativeRows(raw,mon){
+    if(!Array.isArray(raw)||raw.length>MAX_DRAWS)return null;
+    let previous=mon.taste;
+    const result=[];
+    for(let i=0;i<raw.length;i++){
+      const row=raw[i],taste=normalizeTaste(row?.taste),td=mon.td+i+1;
+      if(row?.td!==td||!integer(td)||!taste||taste.h===previous?.h||taste.n!==0||Object.keys(taste.sw).length!==0||
+        Object.keys(taste.up).length!==1||Math.abs(Object.values(taste.up)[0]-round(inv(LIKE0)))>1e-6)return null;
+      result.push({td,taste});previous=taste;
+    }
+    return result;
+  }
+  function sameNature(taste,target){const n=natureOf(taste);return !!n&&n.up===target.up&&n.dn===target.dn;}
+  function goal(taste,target){
+    return sameNature(taste,target)&&eff(taste.up[target.up])>=CAP-EPS;
+  }
+  function changes(before,after,stat){
+    return ORDER.filter(k=>k!==stat&&before?.up?.[k]>0&&eff(after?.up?.[k]||0)<eff(before.up[k])-BOOST_EPS)
+      .map(k=>({stat:k,from:eff(before.up[k]),to:eff(after?.up?.[k]||0),lost:!(after?.up?.[k]>0)}));
+  }
+  function proof(s){return {id:s.id,baseId:s.baseId,td:s.td,taste:s.taste,stock:s.stock};}
+  function plan(raw,s,options={}){
+    const cfg=config(raw),now=options.now??Date.now();
+    if(!cfg)return stop('目标或方块授权无效，未执行');
+    if(s?.scope&&s.scope!==cfg.scope)return stop('账号或背包已变化');
+    if(s?.mon?.uid&&s.mon.uid!==cfg.uid)return stop('所选个体已变化');
+    const cur=snapshot(s);
+    if(!cur)return wait('等待完整可信的所选自有个体与六项方块库存');
+    if(!integer(now)||cur.observedAt>now||now-cur.observedAt>1500||!cur.safe)return wait('等待安全且实时的原生状态');
+    if(cfg.id!=null&&cfg.id!==cur.id)return stop('所选个体形态或种类已变化');
+    const target=cfg.target,topUp=target.topUpStat!=null,feedStat=target.topUpStat??target.up,flavor=ITEM[feedStat];
+    if(topUp&&(!cur.taste||cur.taste.n===0||cur.taste.h!==target.dn||feedStat===cur.taste.h||
+      target.td!==null&&target.td!==cur.td))return stop('口味补全只允许已投资个体，保留原讨厌口味与彩虹步次');
+    if(target.td!==null&&target.td<cur.td)return stop('选定的彩虹重抽步次已过，需重新预演');
+    const rainbowBudget=cfg.allowRainbow===true?Math.min(cfg.maxRainbow-cfg.spentRainbow,Math.max(0,cur.stock[RAINBOW]-cfg.reserveRainbow)):0;
+    const flavorBudget=cfg.allowFlavor===true?Math.min(cfg.maxFlavor-cfg.spentFlavor,Math.max(0,cur.stock[flavor]-cfg.reserveFlavor)):0;
+    if((target.td===null||target.td===cur.td)&&goal(cur.taste,target))return {kind:'done',reason:'已达到选定性格及口味目标，不再消耗方块',remaining:{rainbow:0,flavor:0}};
+    const projected=s.forecast??(options.roll?forecast(cur,options.roll,rainbowBudget):[]);
+    const rows=topUp?[]:nativeRows(projected,cur);
+    if(!rows)return stop('原生彩虹序列不完整或不一致，未执行');
+    let recipe=null;
+    const steps=[{td:cur.td,taste:cur.taste},...rows.slice(0,rainbowBudget)];
+    for(const [index,candidate] of steps.entries()){
+      if(target.td!==null&&candidate.td!==target.td)continue;
+      if(!candidate.taste||candidate.taste.h!==target.dn)continue;
+      let taste=candidate.taste,n=0;
+      while(!goal(taste,target)&&n<flavorBudget){
+        taste=feed(taste,feedStat);if(!taste)break;n++;
+      }
+      if(taste&&goal(taste,target)){recipe={rainbow:index,flavor:n,td:candidate.td,taste};break;}
+    }
+    if(!recipe)return wait(rainbowBudget>rows.length?'等待覆盖授权预算的原生彩虹预测':'当前授权预算或保底库存内没有可达成目标的方案，未消耗方块');
+    const remaining={rainbow:recipe.rainbow,flavor:recipe.flavor},goalView={td:recipe.td,taste:recipe.taste,boost:eff(recipe.taste.up[feedStat]),totalBoost:totalBoost(recipe.taste)};
+    const effectChanges=changes(cur.taste,recipe.taste,feedStat);
+    if((topUp||cur.taste?.n>0)&&effectChanges.length&&target.allowTradeoff!==true)
+      return {kind:'wait',reason:'选择的口味会减少或消除其它已有正向口味；请核对预计变化并明确确认，未消耗方块',needsConfirmation:true,remaining,goal:goalView,effectChanges};
+    const before=proof(cur),kind=recipe.rainbow?'rainbow':'flavor',item=kind==='rainbow'?RAINBOW:flavor;
+    const nextTaste=kind==='rainbow'?rows[0]?.taste:feed(cur.taste,feedStat);
+    if(!nextTaste||cur.stock[item]<=0)return stop('单颗计划无法复核');
+    const expected={...before,td:cur.td+(kind==='rainbow'?1:0),taste:nextTaste,stock:{...before.stock,[item]:before.stock[item]-1}};
+    return {kind,reason:kind==='rainbow'?'下一颗彩虹方块已由原生序列确认':'下一颗口味方块已按目标复核',
+      remaining,goal:goalView,effectChanges,
+      intent:{kind,scope:cur.scope,uid:cur.uid,item,stat:kind==='flavor'?feedStat:null,observedAt:cur.observedAt,before,expected}};
+  }
+  function sameAction(a,b){
+    return !!a&&!!b&&same({kind:a.kind,scope:a.scope,uid:a.uid,item:a.item,stat:a.stat,before:a.before,expected:a.expected},
+      {kind:b.kind,scope:b.scope,uid:b.uid,item:b.item,stat:b.stat,before:b.before,expected:b.expected});
+  }
+  function verify(intent,before,after,now=Date.now()){
+    const b=snapshot(before),a=snapshot(after);
+    if(!intent||!b||!a||!integer(now)||a.observedAt<=intent.observedAt||a.observedAt>now||now-a.observedAt>1500||
+       b.observedAt!==intent.observedAt||!same(proof(b),intent.before)||!same(proof(a),intent.expected)||
+       b.scope!==intent.scope||a.scope!==intent.scope||b.uid!==intent.uid||a.uid!==intent.uid||b.id!==a.id||b.baseId!==a.baseId||
+       !ITEMS.includes(intent.item)||!ITEMS.every(k=>a.stock[k]===b.stock[k]-(k===intent.item?1:0))||
+       intent.kind==='rainbow'&&(intent.item!==RAINBOW||a.td!==b.td+1||a.taste?.n!==0||a.taste?.h===b.taste?.h)||
+       intent.kind==='flavor'&&(!stat(intent.stat)||intent.item!==ITEM[intent.stat]||a.td!==b.td||!same(a.taste,feed(b.taste,intent.stat)))||
+       !['rainbow','flavor'].includes(intent.kind))return stop('方块消费或目标个体结果未确认，禁止重复执行');
+    return {kind:'verified',uid:a.uid,item:intent.item};
+  }
+  const api={ORDER,ITEM,ITEMS,RAINBOW,MAX_DRAWS,MAX_FEEDS,eff,totalBoost,natureOf,multipliers,normalizeTaste,normalizeStock,forecast,feed,config,plan,sameAction,verify};
+  root.PCG_NATURE_PLANNER=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 function page(memory,scope='native-a',openGrowth=true,extra=[]){
-  const arms=[],reads=[];let nativeOpen=true,nativeIdle=true,foreground=true,n=0,residents=[],candidates=[
+  const arms=[],reads=[],eggCalls=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
@@ -10,7 +10,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
   const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
-    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[])=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady:true,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle:true,modalIdle:true,snapshotComplete:true,cap:4,residents,candidates,eggs:[],hatched:0,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[]}={})=>{
       const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>!uids.length||uids.includes(m.uid));
@@ -18,12 +18,14 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
     };
     ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
     ctx.PCG_NATIVE_NAVIGATION.nurseryDisarm=()=>({ok:true});
+    ctx.PCG_NATIVE_NAVIGATION.nurseryEggAction=intent=>{eggCalls.push(intent.uid);eggs=eggs.filter(e=>e.uid!==intent.uid);hatched++;return {called:true,ok:true,uid:intent.uid};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryDismiss=()=>({ok:true});
   }});
   const get=id=>h.elements.get(id);
   for(const k of ['type','mode','search','owned','prev','next'])get('pc-rank-'+k).addEventListener=()=>{};
   get('pc-rank-rows').getClientRects=()=>[];get('pc-nursery-body').getClientRects=()=>[{}];get('pc-nursery-task-queue').getClientRects=()=>[{}];
   if(openGrowth)get('pc-tab-growth').onclick();
-  return {h,get,arms,reads,nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  return {h,get,arms,reads,eggCalls,readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -33,7 +35,7 @@ async function start(a){
 }
 test('明确授权后同账号刷新不进插件页也自动接管；暂停和账号隔离',async()=>{
   const memory={},a=page(memory);await start(a);
-  const b=page(memory,'native-a',false);b.nativeOpen(false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,0);
+  const b=page(memory,'native-a',false);b.nativeOpen(false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);assert.deepEqual(b.eggCalls,[]);
   b.nativeIdle(true);b.foreground(false);b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);
   const c=page(memory,'native-b');await wait();c.h.advance(1500);c.h.tick();await wait();assert.match(c.get('pc-nursery-task-queue').innerHTML,/尚未添加/);assert.equal(c.arms.length,0);
   b.get('pc-nursery-task-stop').onclick();await wait();
@@ -83,7 +85,7 @@ test('四只在训不影响亲代选择，在任意原生页面配置，安全�
  assert.equal(get('train-search').value,'7');get('train-search').value='喷火龙';get('train-search').oninput();assert.doesNotMatch(get('target').innerHTML,/value="full"/);
  get('train-levels').value='max';get('train-levels').onchange();assert.match(get('target').innerHTML,/value="full"/);
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
- await get('start').onclick();await wait();assert.equal(a.arms.length,0);assert.match(get('message').textContent,/安全时机自动接管/);
+ await get('start').onclick();await wait();assert.equal(a.arms.length,1);assert.match(get('message').textContent,/授权已启用.*原生操作未到安全时机/);
  a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();assert.equal(a.arms.length,1);assert.equal(a.arms[0].queue.length,4);assert.equal(a.arms[0].parents.length,3);
 });
 
@@ -119,7 +121,7 @@ test('地下通道自己的合格蛋亲代满屋时仍可搜索添加，等待�
  get('target').value='ug-parent';get('level').value='55';get('add').onclick();
  assert.equal(get('train-count').textContent,'1');
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await get('start').onclick();await wait();
- assert.equal(a.arms.length,0);a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();
+ assert.equal(a.arms.length,1);a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();
  assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents.map(m=>m.uid),['ug-parent','ditto']);
  const b=page(memory,'native-a',false,bonus);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
  assert.match(b.get('pc-nursery-task-parents').innerHTML,/地下通道.*等待返回/);
@@ -186,4 +188,41 @@ test('本账号损坏记录明确核对才可解除，其他账号记录不能�
  const c=page(memory,'native-a'),getC=k=>c.get('pc-nursery-task-'+k);await wait();c.h.advance(1500);c.h.tick();await wait();await wait();
  assert.match(getC('recovery-title').textContent,/账号无法确认/);assert.equal(getC('recovery-release').hidden,true);
  await getC('start').onclick();assert.equal(memory[k].scope,'native-b');assert.equal(c.arms.length,0);
+});
+
+test('空名单仅收蛋/喂果在任意页立即登记授权；路闪临界与原生安全门独立保持，恢复后才真正收蛋',async()=>{
+  const a=page({}),get=k=>a.get('pc-nursery-task-'+k);
+  a.nativeOpen(false);a.readyEgg();a.nativeIdle(false);a.settlementIdle(false);
+  await wait();a.h.advance(1500);a.h.tick();
+  get('collect').checked=true;get('collect').onchange();
+  get('feed-enable').checked=true;get('feed-enable').onchange();
+  get('feed-berry-oran').checked=true;get('feed-berry-oran').onchange();
+  await get('start').onclick();await wait();
+  assert.equal(a.arms.length,1);assert.equal(a.arms[0].eggs,true);assert.equal(a.arms[0].feed.enabled,true);
+  assert.match(get('message').textContent,/授权已启用.*战斗.*尚未结算/);
+  a.get('pc-tab-today').onclick();
+  for(let i=0;i<4;i++){a.h.advance(1000);a.h.tick();await wait();}
+  assert.deepEqual(a.eggCalls,[],'战斗中不得收蛋');
+  a.h.setSave({...a.h.snapshot(),wildN:165});a.nativeIdle(true);a.settlementIdle(true);
+  for(let i=0;i<4;i++){a.h.advance(1000);a.h.tick();await wait();}
+  assert.deepEqual(a.eggCalls,[],'实际路闪近窗口不得抢占');
+  assert.match(get('message').textContent,/路闪临近入图窗口|路闪正在准备进图或垫步交接/);
+  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
+  a.modalIdle(false);
+  for(let i=0;i<3;i++){a.h.advance(1000);a.h.tick();await wait();}
+  assert.deepEqual(a.eggCalls,[],'弹窗仍保持阻挡');
+  a.modalIdle(true);
+  for(let i=0;i<6;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+  assert.deepEqual(a.eggCalls,['ready-egg'],'安全恢复后按已授权动作一次收蛋，无需重启或进培育屋');
+  assert.equal(a.arms.length,1);
+});
+test('来源未就绪时仍持久化等待授权，恢复后一次接管，不把未知状态作为可操作',async()=>{
+  const a=page({}),get=k=>a.get('pc-nursery-task-'+k);
+  a.sourceReady(false);await wait();a.h.advance(1500);a.h.tick();
+  get('collect').checked=true;get('collect').onchange();
+  await get('start').onclick();await wait();
+  assert.equal(a.arms.length,0);assert.match(get('message').textContent,/授权已保存.*原生同步尚未就绪/);
+  a.sourceReady(true);a.nativeIdle(false);a.h.advance(1500);a.h.tick();await wait();await wait();
+  assert.equal(a.arms.length,1);assert.match(get('message').textContent,/授权已启用.*原生操作未到安全时机/);
+  assert.deepEqual(a.eggCalls,[]);
 });

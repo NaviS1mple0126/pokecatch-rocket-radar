@@ -7,6 +7,7 @@
   const validUid=u=>typeof u==='string'&&u.length>0&&u.length<=128;
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>validUid(x?.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
   function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,clock=Date.now,status=()=>{}}){
+    const rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3;let retryAt=0;
     let cfg={enabled:false,collectEggs:false,scope:null,queue:[],parents:[],mode:'train',feed:F.normalize()},phase='off',pending=null,lastUser=clock(),held=false,grant=null,session=null,closed=false;
     function notice(text){status({phase,text});}
     function release(){if(held){held=false;unlock();}}
@@ -28,7 +29,7 @@
         record.collectEggs!==(collectEggs===true)||scope!==cfg.scope||pending||!cfg.queue.length&&!cfg.parents.length&&!collectEggs)return false;
       revoke();let reply;try{reply=arm(scope,cfg.queue,collectEggs===true,cfg.parents,cfg.mode,cfg.feed);}catch{return false;}
       if(!reply?.ok||!Number.isSafeInteger(reply.grant)||!Number.isFinite(reply.expires)||reply.expires<=clock())return false;
-      session=record.session;grant={id:reply.grant,expires:reply.expires};cfg={...cfg,enabled:true,collectEggs:collectEggs===true};phase='armed';lastUser=clock();notice('已启用，后台监测训练与收蛋');return true;
+      rejects.clear();retryAt=0;session=record.session;grant={id:reply.grant,expires:reply.expires};cfg={...cfg,enabled:true,collectEggs:collectEggs===true};phase='armed';lastUser=clock();notice('已启用，后台监测训练与收蛋');return true;
     }
     function disable(){
       cfg={...cfg,enabled:false,collectEggs:false};revoke();const saved=persistPause();
@@ -39,12 +40,29 @@
       const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),cfg.feed.enabled===true||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
-    const safeView=s=>s?.nativeActionIdle===true&&s.sourceReady===true&&s.activeTab===true&&s.online===true&&s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true&&s.settlementIdle===true;
+    const freshView=s=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=clock()&&clock()-s.observedAt<=1500;
+    const safeView=(s,kind)=>freshView(s)&&C.actionIdle(s,kind)&&s.sourceReady===true&&s.activeTab===true&&s.online===true&&s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true;
     function proofEqual(a,b){if(a?.kind==='feed'||b?.kind==='feed')return F.sameAction(a,b);return a&&b&&a.kind===b.kind&&a.uid===b.uid&&a.scope===b.scope&&JSON.stringify(a.residentUids)===JSON.stringify(b.residentUids)&&JSON.stringify(a.eggUids)===JSON.stringify(b.eggUids)&&(a.hatched??null)===(b.hatched??null)&&(a.mode??null)===(b.mode??null)&&(a.reason??null)===(b.reason??null)&&(a.replacement??null)===(b.replacement??null)&&(a.eggState??null)===(b.eggState??null);}
     function settle(p,pause,done){
       p.stage='clearing';journal.settle(p.intent.scope,p.session,p.id,pause).then(()=>{
         if(pending!==p||closed)return;pending=null;release();done();
       }).catch(()=>stop('操作记录未能清理，停止托管'));
+    }
+    // Only the native bridge may attest a transient preflight rejection with
+    // no call and still-valid grant. Never infer retryability from text.
+    function rejectBeforeCall(p,reply){
+      const reason=typeof reply?.reason==='string'?reply.reason.slice(0,120):'原生条件变化';
+      const retryable=reply?.available===true&&reply.called===false&&reply.retryable===true&&reply.ok!==true&&
+        ['resolve','collect'].includes(p.intent.kind)&&grant&&clock()<grant.expires;
+      if(!retryable)return settle(p,true,()=>stop(reason+'，本次明确未执行；可重新开始托管'));
+      const key=JSON.stringify([p.intent.scope,p.intent.kind,p.intent.uid]),count=(rejects.get(key)||0)+1;
+      rejects.set(key,count);
+      if(count>=MAX_REJECTS)return settle(p,true,()=>stop('连续三次原生预检未执行：'+reason+'；已暂停，请核实状态'));
+      retryAt=clock()+RETRY_MS;
+      return settle(p,false,()=>{
+        if(p.cancel||!cfg.enabled){phase='off';notice('托管已暂停');return;}
+        notice('本次明确未执行：'+reason+'；稍后重新核对');
+      });
     }
     function stage(proposal,initial){
       const p={stage:'writing',intent:proposal,before:initial,session,cancel:false};pending=p;notice('正在核对本次操作');
@@ -54,53 +72,63 @@
       if(p.cancel||!cfg.enabled)return settle(p,true,()=>{phase='off';notice('托管已暂停');});
       if(!grant||clock()>=grant.expires)return settle(p,true,()=>stop('会话授权已过期，请重新启用'));
       const initial=snapshot(false);
-      if(initial?.scope!==cfg.scope)return settle(p,true,()=>stop('账号或实时来源不明，未执行'));
-      if(!safeView(initial)||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle)return;
+      if(initial?.scope&&initial.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
+      if(!initial?.scope){notice('等待实时来源恢复，本次尚未执行');return;}
+      if(!safeView(initial,p.intent.kind)||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle)return;
       p.stage='checking';
       journal.check(p.intent.scope,p.session,p.id).then(active=>{
         if(closed||pending!==p)return;
         if(!active||p.cancel||!cfg.enabled)return settle(p,true,()=>{phase='off';cfg={...cfg,enabled:false};revoke();notice('托管授权已暂停，未执行');});
         const latest=snapshot(false);
-        if(!safeView(latest)||!latest.operationIdle||!latest.trackingIdle||!latest.offlineIdle||!latest.userIdle){p.stage='ready';return;}
+        if(!safeView(latest,p.intent.kind)||!latest.operationIdle||!latest.trackingIdle||!latest.offlineIdle||!latest.userIdle){p.stage='ready';return;}
         commit(p);
       }).catch(()=>stop('操作授权无法重新核对，未执行'));
     }
     function commit(p){
       if(!grant||clock()>=grant.expires)return settle(p,true,()=>stop('会话授权已过期，请重新启用'));
       if(!lock()){p.stage='ready';return;}held=true;
-      const fresh=snapshot(true),intent=C.plan(cfg,fresh,clock());
+      const fresh=snapshot(true);
+      if(fresh?.scope&&fresh.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
+      if(!safeView(fresh,p.intent.kind)||!safeView(fresh,C.eggKind(cfg,fresh))||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
+        return settle(p,false,()=>notice('现场条件变化，本次尚未执行，等待安全时机'));
+      const intent=C.plan(cfg,fresh,clock());
       if(p.intent.kind==='feed'&&(!proofEqual(intent,p.intent)||clock()-p.intent.observedAt>10000||
         intent.feedProof.gameTime-p.intent.feedProof.gameTime>15000)){
         // No native call has happened; clear only this prepared proof and replan with fresh inventory/production timing.
         return settle(p,false,()=>notice('催蛋条件更新，重新核对库存和进度'));
       }
-      if(!proofEqual(intent,p.intent))return settle(p,true,()=>stop('原生条件变化，未执行任何动作'));
+      if(!proofEqual(intent,p.intent)){
+        // Same account + valid authorization, with no native call yet. Egg readiness or
+        // ordinary production can change between the journal write and lock admission.
+        if(intent.kind==='stop')return settle(p,true,()=>stop(intent.reason));
+        return settle(p,false,()=>notice('培育条件更新，本次尚未执行，重新核对名单或蛋位'));
+      }
       p.deadline=clock()+(intent.kind==='resolve'?30000:12000);
       try{
         if(intent.kind==='remove'){
           const target=cfg.queue.find(q=>q.uid===intent.uid)?.target??null;
           p.stage='sent';const reply=returnResident(intent,target,grant.id);
-          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
+          if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生取回未确认，禁止重试');
           notice('正在核实达标取回');return;
         }
         if(['resolve','collect'].includes(intent.kind)){
           if(typeof eggAction!=='function')return settle(p,true,()=>stop('原生收蛋入口不可用，未执行'));
           p.stage='sent';const reply=eggAction(intent,grant.id);
-          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
+          if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生收蛋结果待核实，不自动重试');
           notice(intent.kind==='resolve'?'正在核实已就绪蛋的原生实际结果':'正在核实孵化结果');return;
         }
         if(intent.kind==='feed'){
           if(typeof feedAction!=='function')return settle(p,true,()=>stop('原生催蛋入口不可用，未执行'));
           p.stage='sent';const reply=feedAction(intent,grant.id);
-          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
+          if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid||reply.berry!==intent.berry)return stop('催蛋消耗或产蛋结果待核实，不重复喂果');
           notice('正在核实催蛋消耗与原生产蛋');return;
         }
         if(typeof addResident!=='function')return settle(p,true,()=>stop('原生入驻入口不可用，未执行'));
         p.stage='sent';const reply=addResident(intent,grant.id);
-          if(reply?.called===false)return settle(p,true,()=>stop('原生条件变化，本次明确未执行；可重新开始托管'));
+          if(reply?.called===false)return rejectBeforeCall(p,reply);
         if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生入驻未确认，禁止重试');
         notice('正在核实入驻');
       }catch{return stop('原生操作结果待核实，停止托管');}
@@ -118,6 +146,7 @@
         const result=C.verify(pending.intent,pending.before,after,now);
         if(result.kind==='verified'){
           const p=pending,kind=p.intent.kind;
+          rejects.clear();retryAt=0;
           if(kind==='collect'&&!p.cancel&&cfg.enabled&&grant&&now-lastUser>=1000&&typeof dismissResult==='function'){
             // 只有原生桥确认与本次动作对应的单一信息卡才可关闭；拒绝时保持等待，不猜弹窗。
             try{dismissResult(p.intent,grant.id);}catch{/* 不关闭未知弹窗 */}
@@ -133,11 +162,11 @@
         }
         if(now>=pending.deadline)return stop('本次未得到确认 · 不自动重试');return;
       }
-      if(phase!=='armed'||!cfg.enabled||now-lastUser<1000)return;
+      if(phase!=='armed'||!cfg.enabled||now-lastUser<1000||now<retryAt)return;
       if(!grant||now>=grant.expires)return stop('会话授权已过期，请重新启用');
       const initial=snapshot(false);
       if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
-      if(!safeView(initial)||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
+      if(!safeView(initial,C.eggKind(cfg,initial))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
       const proposal=C.plan(cfg,initial,now);
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);

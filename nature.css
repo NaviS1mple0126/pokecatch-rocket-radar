@@ -1,0 +1,44 @@
+/* Nature training uses the same Rocket cards; colors identify exact flavor blocks. */
+#pc-hud .pc-nature-wrap{display:grid;gap:7px;min-width:0}
+#pc-hud .pc-nature-header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--pc-text)}
+#pc-hud .pc-nature-header strong{font-size:15px}
+#pc-hud .pc-nature-filters,#pc-hud .pc-nature-target{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:end}
+#pc-hud .pc-nature-target label{display:grid;gap:3px;color:var(--pc-muted);font-size:12px;min-width:0}
+#pc-hud .pc-nature-wrap :is(select,input[type="search"],input[type="number"]){min-width:0;width:100%;padding:5px 6px;border-radius:5px;background:var(--pc-surface);color:var(--pc-text);border:1px solid var(--pc-border);font:inherit;font-size:12px}
+#pc-hud .pc-nature-list{display:grid;gap:4px}
+#pc-hud .pc-nature-mon{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:6px;border:1px solid var(--pc-border);background:var(--pc-card-fill);text-align:left;padding:4px 6px;border-radius:7px;color:var(--pc-text)}
+#pc-hud .pc-nature-mon[aria-pressed="true"],#pc-hud .pc-nature-pred[aria-pressed="true"]{border-color:#f06983;background:#53283b;box-shadow:inset 2px 0 #ff6483}
+#pc-hud .pc-nature-mon>span:nth-child(2){display:grid;gap:2px;min-width:0}
+#pc-hud .pc-nature-mon b{color:var(--pc-text);font-size:13px;overflow-wrap:anywhere}
+#pc-hud .pc-nature-mon small{color:var(--pc-muted);font-size:11px;overflow-wrap:anywhere}
+#pc-hud .pc-nature-mon .pc-mon-thumb{width:34px;height:34px;flex-basis:34px}
+#pc-hud .pc-nature-mon-boost{color:#9ae6cf;font-size:11px;text-align:right;max-width:70px}
+#pc-hud .pc-nature-pager{display:flex;align-items:center;gap:8px;justify-content:center;color:var(--pc-muted);font-size:12px}
+#pc-hud .pc-nature-selected{display:grid;gap:8px;min-width:0;border:1px solid var(--pc-border);border-radius:9px;background:var(--pc-card-fill);padding:8px}
+#pc-hud .pc-nature-current{display:flex;align-items:center;gap:10px;color:var(--pc-text)}
+#pc-hud .pc-nature-current .pc-mon-thumb{width:50px;height:50px;flex-basis:50px}
+#pc-hud .pc-nature-current p{margin:2px 0;color:#ffcf98;font-size:13px}
+#pc-hud .pc-nature-current small{color:#9ae6cf;font-size:12px}
+#pc-hud .pc-nature-forecast{display:grid;gap:4px;max-height:330px;overflow-y:auto;scrollbar-width:thin}
+#pc-hud .pc-nature-pred{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1fr);gap:4px;text-align:left;align-items:center;border:1px solid var(--pc-border);border-radius:6px;color:var(--pc-text);background:#24252d;padding:5px;font-size:12px}
+#pc-hud .pc-nature-pred>span{color:#f0a0a8}
+#pc-hud .pc-nature-pred>strong{color:#f8d9a1;text-align:right}
+#pc-hud .pc-nature-stock{display:flex;flex-wrap:wrap;gap:4px}
+#pc-hud .pc-nature-stock>span{background:#282b35;color:#efdaff;padding:3px 5px;border:1px solid #665c77;border-radius:5px;font-size:11px}
+#pc-hud .pc-nature-stock [data-flavor="atk"]{color:#ffb1b4;border-color:#a35363}
+#pc-hud .pc-nature-stock [data-flavor="def"]{color:#a2e5b3;border-color:#4f875d}
+#pc-hud .pc-nature-stock [data-flavor="spa"]{color:#b0d6ff;border-color:#597ea2}
+#pc-hud .pc-nature-stock [data-flavor="spd"]{color:#ffe09a;border-color:#9c803e}
+#pc-hud .pc-nature-stock [data-flavor="spe"]{color:#f7b7e7;border-color:#966b91}
+#pc-hud .pc-nature-check{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--pc-text);line-height:1.4}
+#pc-hud .pc-nature-check input{accent-color:var(--pc-red)}
+#pc-hud .pc-nature-plan,#pc-hud .pc-nature-status{padding:7px;color:#f7db99;background:#332a20;border:1px solid #786039;border-radius:6px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#pc-hud .pc-nature-muted{color:var(--pc-muted);font-size:11px;line-height:1.4;margin:0}
+#pc-hud .pc-nature-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#pc-hud #pc-nature-start:not(:disabled){background:var(--pc-primary-fill);color:#fff;border-color:var(--pc-red)}
+#pc-hud .pc-nature-actions button{min-height:34px}
+#pc-hud .pc-nature-recovery{border:1px solid #d26c7e;background:#3c2431;border-radius:6px;padding:6px;font-size:12px;line-height:1.45;color:#ffd6df}
+#pc-hud .pc-nature-recovery p{margin:0 0 4px}
+#pc-hud .pc-nature-wrap .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-pred{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);font-size:11px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mon-boost{max-width:55px}

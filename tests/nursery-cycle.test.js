@@ -109,3 +109,39 @@ test('已授权且完全就位的繁育名单可独立催蛋，未启用、训�
  const after={...s,observedAt:1001,feed:{...s.feed,progressMs:300000,stock:{...s.feed.stock,'berry-oran':0}}};
  assert.equal(C.verify(intent,s,after,1001).kind,'verified');assert.equal(C.verify(intent,s,{...after,feed:{...after.feed,stock:s.feed.stock}},1001).kind,'stop');
 });
+
+test('达标训练成员遇原生结算临界时等待，不提前发起取回',()=>{
+ const s={...orig(),switchSafe:false};
+ assert.equal(C.plan(cfg(),s,1000).kind,'wait');
+ const ready=C.plan(cfg(),{...s,switchSafe:true},1000);
+ assert.equal(ready.kind,'remove');assert.equal(ready.uid,'x');
+});
+
+test('普通野怪战斗只允许独立原生收蛋证明，训练、轮换、催蛋仍用严格保护',()=>{
+ const before={...orig(),nativeActionIdle:false,settlementIdle:false,eggActionIdle:true,eggSettlementIdle:true,
+   eggs:[{uid:'egg',ready:true,disposition:'resolve'}]};
+ const config=cfg(undefined,{collectEggs:true});
+ assert.equal(C.plan(config,before,1000).kind,'resolve');
+ assert.equal(C.plan(config,{...before,eggs:[{uid:'egg',ready:true,disposition:'collect'}]},1000).kind,'collect');
+ for(const field of ['eggActionIdle','eggSettlementIdle','trackingIdle','operationIdle','offlineIdle','userIdle','modalIdle','sourceReady']){
+   assert.equal(C.plan(config,{...before,[field]:false},1000).kind,'stop',field);
+ }
+ const old={...before};delete old.eggActionIdle;delete old.eggSettlementIdle;
+ assert.equal(C.plan(config,old,1000).kind,'stop');
+ const incomplete={...before};delete incomplete.eggSettlementIdle;
+ assert.equal(C.plan(config,incomplete,1000).kind,'stop');
+ assert.equal(C.plan(config,{...before,eggs:[{uid:'egg',ready:true,disposition:'unknown'}]},1000).kind,'stop');
+ assert.equal(C.plan(config,{...before,eggs:[]},1000).kind,'stop');
+ assert.equal(C.plan(cfg(),before,1000).kind,'stop');
+ const d=mon('d',10,{ditto:true}),p=mon('p',10,{breedingEligible:true}),t=mon('t',10);
+ const breeding=cfg([{uid:'t',target:100}],{mode:'auto',parents:[{uid:'d'},{uid:'p'}],feed:{enabled:true,fruits:{'berry-oran':0}}});
+ assert.equal(C.plan(breeding,{...before,eggs:[],eggCap:4,residents:[d,p],candidates:[t],feed:{known:true}},1000).kind,'stop');
+});
+
+test('等待提示由真实空位、授权名单与明确重复蛋状态区分',()=>{
+ const s={...orig(),residents:[],candidates:[],eggCap:4};
+ assert.match(C.plan(cfg([],{collectEggs:true}),s,1000).reason,/暂无可收取/);
+ assert.match(C.plan(cfg([],{collectEggs:true}),{...s,eggs:[{uid:'dup',ready:true,disposition:'skip'}]},1000).reason,/明确跳过/);
+ assert.match(C.plan(cfg([],{mode:'breed',parents:[{uid:'d'}]}),s,1000).reason,/暂无可用百变怪/);
+ assert.match(C.plan(cfg([{uid:'missing',target:100}]),s,1000).reason,/暂无符合授权的待训练/);
+});

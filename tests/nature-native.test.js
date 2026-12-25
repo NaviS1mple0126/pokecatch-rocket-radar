@@ -1,0 +1,98 @@
+// 通过真实 MAIN/隔离世界桥调用合成的官方方块入口，无账户、网络或存档写入。
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const P=require('../nature-planner.js');
+const {nurseryHarness}=require('./native-navigation-harness.cjs');
+function fixture(taste=null,td=0){
+  const h=nurseryHarness(),g=h.namespace.Game;
+  for(const name of ['nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
+  const s=h.get();s.mons.find(m=>m.uid==='y').taste=taste;s.mons.find(m=>m.uid==='y').td=td;
+  s.items=Object.fromEntries(P.ITEMS.map(k=>[k,30]));
+  h.namespace.FORMS.baseOf=id=>id===67601?676:id;
+  g.DEX={4:{},676:{},67601:{}};g.tastesOpen=()=>true;g.bagOk=()=>null;g.itemCount=item=>h.get().items[item]??0;
+  g.fixedRoll=(kind,key,sub)=>{assert.equal(kind,'taste');assert.match(key,/^y:\d+$/);return sub===0?.1:.8;};
+  h.namespace.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};
+  h.namespace.TASTES={ORDER:P.ORDER,ITEM:P.ITEM,draw:(before,roll)=>P.forecast({uid:'y',td:0,taste:before},()=>roll(),1)[0].taste,feed:(before,stat)=>({t:P.feed(before,stat)})};
+  g.useMystery=target=>{h.calls.push(['rainbow',target]);const m=g.getMon(target),before=m.taste,old=m.td;let sub=0;
+    m.taste=h.namespace.TASTES.draw(before,()=>g.fixedRoll('taste',`${m.uid}:${old}`,sub++));m.td++;h.get().items[P.RAINBOW]--;return {taste:m.taste,before,trim:null};};
+  g.feedTaste=(target,stat)=>{h.calls.push(['flavor',target,stat]);const m=g.getMon(target);m.taste=P.feed(m.taste,stat);h.get().items[P.ITEM[stat]]--;return {t:m.taste,trim:null};};
+  const snapshot=(horizon=15)=>h.bridge.natureStatus({uid:'y',horizon}),initial=snapshot();
+  const targetNature=P.natureOf(initial.forecast[0].taste);
+  const cfg={enabled:true,scope:initial.scope,uid:'y',target:{up:targetNature.up,dn:targetNature.dn,td:initial.mon.td+1,boost:null},
+    allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:128,reserveRainbow:1,reserveFlavor:1,spentRainbow:0,spentFlavor:0};
+  return {...h,g,snapshot,cfg,plan:(c=cfg)=>P.plan(c,snapshot(),{now:h.native.Date.now()})};
+}
+
+test('真实桥按明确UID/预算只执行一颗原生彩虹，准确校验td、全部库存、味道及重放',()=>{
+  const h=fixture(),p=h.plan(),grant=h.bridge.natureArm(h.cfg);assert.equal(p.kind,'rainbow');assert.equal(grant.ok,true);
+  const r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.ok,true);assert.deepEqual(h.calls,[['rainbow','y']]);
+  assert.equal(r.spentRainbow,1);assert.equal(r.spentFlavor,0);assert.equal(r.after.mon.td,1);assert.equal(r.after.stock[P.RAINBOW],29);
+  assert.equal(h.bridge.natureAct(p.intent,grant.grant).called,false);assert.equal(h.calls.length,1);
+  assert.equal(h.bridge.natureStatus({uid:'y',horizon:65}),null);assert.equal(h.bridge.natureStatus({uid:'other'}).mon,null);
+});
+test('口味只调用指定目标上升项一次，td未变化，库存保底和其它颜色库存不被消耗',()=>{
+  const start={h:'def',up:{atk:24},sw:{},n:0},h=fixture(start,7);
+  const cfg={...h.cfg,target:{up:'atk',dn:'def',td:7,boost:.2},allowRainbow:false,maxRainbow:0,maxFlavor:1};
+  const p=h.plan(cfg),grant=h.bridge.natureArm(cfg);assert.equal(p.kind,'flavor');assert.equal(grant.ok,true);
+  const r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.ok,true);assert.deepEqual(h.calls,[['flavor','y','atk']]);
+  assert.equal(r.after.mon.td,7);assert.equal(r.after.stock[P.ITEM.atk],29);assert.equal(r.after.stock[P.RAINBOW],30);
+  const c=fixture(start,7),cfg2={...cfg,scope:c.cfg.scope,reserveFlavor:30};assert.equal(c.plan(cfg2).kind,'wait');
+});
+test('亲代、外出、战斗队、交易、联动钱包、不明或花饰形态一律不授予也不执行',()=>{
+  for(const mutate of [
+    h=>h.get().team.push('y'),h=>{h.get().road=['y'];},h=>{h.get().eventTeams={raid:['y']};},h=>{h.get().link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};},
+    h=>{h.get().under={slots:[{mons:[{uid:'y'}]}]};},h=>{h.get().pension.mons.push({mon:{uid:'y'}});},h=>{h.get().worldOuts=[{mon:{uid:'y'}}];},
+    h=>{h.g.getMon('y').lent=true;},h=>{h.g.getMon('y').id=67601;},h=>{h.g.bagOk=()=> '错误背包';},h=>{h.g.tastesOpen=()=>false;},
+    h=>{h.get().mons.push({...h.g.getMon('y')});}
+  ]){
+    const h=fixture(),old=h.plan();mutate(h);const next=h.snapshot();assert.equal(next.mon,null);const a=h.bridge.natureArm(h.cfg);assert.equal(a.ok,false);assert.deepEqual(h.calls,[]);
+    assert.equal(h.bridge.natureAct(old.intent,a.grant).called,false);
+  }
+});
+test('授权同账号原生弹窗短暂阻塞可重新规划；跨账号、预测和预算变化均拒绝',()=>{
+  const h=fixture(),p=h.plan(),grant=h.bridge.natureArm(h.cfg);h.setModal(true);
+  let r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.called,false);assert.equal(r.retryable,true);assert.deepEqual(h.calls,[]);
+  h.setModal(false);assert.equal(h.bridge.natureAct(p.intent,grant.grant).ok,true);
+  for(const mutate of [
+    h=>{h.get().trainer.id=99;},h=>{h.get().items[P.RAINBOW]--;},h=>{h.g.fixedRoll=()=>.99;},h=>{h.g.getMon('y').td++;}
+  ]){
+    const h=fixture(),p=h.plan(),grant=h.bridge.natureArm(h.cfg);mutate(h);r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.called,false);assert.deepEqual(h.calls,[]);
+  }
+  const b=fixture();assert.equal(b.bridge.natureArm({...b.cfg,spentRainbow:1}).ok,false);
+});
+test('原生调用后库存或结果不一致撤销授权、一律不重试；主动结束亦不再执行',()=>{
+  const h=fixture(),p=h.plan(),grant=h.bridge.natureArm(h.cfg),native=h.g.useMystery;
+  h.g.useMystery=target=>{const r=native(target);h.get().items[P.ITEM.atk]--;return r;};
+  const out=h.bridge.natureAct(p.intent,grant.grant);assert.equal(out.called,true);assert.equal(out.ok,false);assert.equal(h.calls.length,1);
+  assert.equal(h.bridge.natureAct(p.intent,grant.grant).called,false);assert.equal(h.calls.length,1);
+  const b=fixture(),q=b.plan(),a=b.bridge.natureArm(b.cfg);assert.equal(b.bridge.natureDisarm(a.grant).ok,true);
+  assert.equal(b.bridge.natureAct(q.intent,a.grant).called,false);assert.deepEqual(b.calls,[]);
+});
+
+
+test('补全可由用户选择另一正向颜色，负向与td不变，需要明确降旧正向同意且不使用彩虹',()=>{
+  const h=fixture({h:'def',up:{spd:15},sw:{},n:5},7);
+  const cfg={...h.cfg,target:{up:'spa',dn:'def',topUpStat:'spa',totalBoost:.2,allowTradeoff:false,td:7},allowRainbow:false,maxRainbow:0,maxFlavor:128};
+  const unconfirmed=h.plan(cfg);assert.equal(unconfirmed.kind,'wait');assert.equal(unconfirmed.needsConfirmation,true);assert.deepEqual(h.calls,[]);
+  const confirmed={...cfg,target:{...cfg.target,allowTradeoff:true}},p=h.plan(confirmed),a=h.bridge.natureArm(confirmed);
+  assert.equal(p.kind,'flavor');assert.equal(p.intent.stat,'spa');assert.equal(a.ok,true);
+  const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.ok,true);assert.equal(r.after.mon.td,7);assert.equal(r.after.mon.taste.h,'def');
+  assert.equal(r.after.stock[P.RAINBOW],30);assert.deepEqual(h.calls,[['flavor','y','spa']]);
+  const b=fixture({h:'def',up:{spd:15},sw:{},n:5},7);assert.equal(b.bridge.natureArm({...confirmed,scope:b.cfg.scope,allowRainbow:true,maxRainbow:2}).ok,false);assert.deepEqual(b.calls,[]);
+});
+
+test('端到端授权会话先按确定减项重抽，再仅喂所选颜色至20%，持久操作记录逐颗清理',async()=>{
+ const S=require('../nature-session.js'),h=fixture(),snap=h.snapshot(),dn=snap.forecast[0].taste.h;
+ const up=dn==='spa'?'atk':'spa',cfg={...h.cfg,target:{up,dn,td:1,boost:.2,allowTradeoff:true},maxRainbow:1,maxFlavor:25};
+ const memory=new Map(),storage={async get(k){return {[k]:memory.get(k)};},async set(v){for(const [k,x] of Object.entries(v))memory.set(k,JSON.parse(JSON.stringify(x)));}};
+ for(const method of ['useMystery','feedTaste']){const native=h.g[method];h.g[method]=(...args)=>{const r=native(...args);h.advance(1);return r;};}
+ let held=false;
+ const ctl=S.create({read:(uid,horizon)=>h.bridge.natureStatus({uid,scope:snap.scope,horizon}),arm:c=>h.bridge.natureArm(c),act:(i,g)=>h.bridge.natureAct(i,g),disarm:g=>h.bridge.natureDisarm(g),planner:P,storage,now:()=>h.native.Date.now(),guard:own=>!held||own,lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;}});
+ assert.equal(await ctl.start(cfg,snap),true);
+ for(let i=0;i<30&&ctl.state().phase==='running';i++){h.advance(600);await ctl.pulse();}
+ assert.equal(ctl.state().phase,'done');assert.equal(h.calls[0][0],'rainbow');assert.equal(h.calls.filter(c=>c[0]==='rainbow').length,1);
+ assert.ok(h.calls.slice(1).every(c=>c[0]==='flavor'&&c[2]===up));assert.equal(h.snapshot().mon.taste.h,dn);assert.equal(h.snapshot().mon.taste.up[up],25);assert.equal(h.snapshot().mon.td,1);
+ assert.ok([...memory.values()].every(x=>x===null));
+});

@@ -31,24 +31,24 @@ test('手机果子和路闪列表由外层正文滚动，保留桌面独立列�
   assert.match(hud,/\.pc-list \{[^{}]*overflow-y: auto/);
   assert.match(hud,/#pc-road-panel \.pc-list \{[^{}]*overflow: visible/);
   assert.match(berry,/\.pc-berry-list \{[^{}]*overflow-y: auto/);
-  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
+  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-growth-panel:not\(\[hidden\]\) > #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
   assert.match(berry,/#pc-berry-panel \.pc-berry-list \{[^{}]*overflow: visible/);
 });
 
-test('六个主导航图标及图鉴子页保持无障碍语义与身份，机壳视觉层不覆盖命中区及布局', () => {
+test('五个主导航图标及分组子页保持无障碍语义与身份，机壳视觉层不覆盖命中区及布局', () => {
   const markup = require('./helpers.cjs').load().PCG_HUD_UI.markup;
   const nav = markup.slice(markup.indexOf('<nav class="pc-nav"'), markup.indexOf('</nav>'));
   const buttons = [...nav.matchAll(/<button[^>]*id="pc-tab-([^"]+)"[^>]*role="tab"[^>]*aria-selected="(true|false)"[^>]*aria-controls="pc-[^"]+"[^>]*aria-label="[^"]+"[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.deepEqual(buttons.map(m=>m[1]),['today','road','dex','berry','offline','growth']);
-  assert.equal(buttons.filter(m=>m[2]==='true').length,1);
+  assert.deepEqual(buttons.map(m=>m[1]),['today','road','offline','dex','growth']);
+  assert.equal(buttons.filter(m=>m[2]==='true').length,1);assert.match(nav,/aria-label="图鉴管理"/);
   assert.match(markup,/id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden/);
   assert.match(markup,/id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel"/);
-  assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);
+  assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);assert.match(markup,/id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel"/);
   const icons=buttons.map(m=>m[3].match(/<svg class="pc-nav-icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/)?.[0]);
-  assert.ok(icons.every(Boolean));assert.equal(new Set(icons).size,6);
+  assert.ok(icons.every(Boolean));assert.equal(new Set(icons).size,5);
   assert.match(markup,/class="pc-city"[^>]*aria-hidden="true"/);
   assert.match(markup,/class="pc-brand-icon"/);
-  assert.match(hud,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(hud,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(hud,/\.pc-nav button\{flex-direction:column/);
   const treatment=hud.slice(hud.indexOf('/* R 终端机壳'));
   // 机壳层不重定义面板宽高、正文滚动、层叠优先级和按钮命中/拖动方式。

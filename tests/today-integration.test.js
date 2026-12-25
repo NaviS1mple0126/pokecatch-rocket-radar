@@ -56,7 +56,7 @@ function dailyFixture() {
 }
 test('默认今日，四页签独立记忆正文位置及展开；显示真实动态任务，隐藏页与面板仍每秒一次观察', async () => {
   const h = dailyFixture();
-  const names = ['today', 'road', 'berry', 'offline'];
+  const names = ['today', 'road', 'growth', 'offline'];
   assert.equal(h.statuses.length, 1); assert.equal(h.messages.length, 1);
   assert.equal(h.node('panel').hidden, true);
   for (const name of names) {
@@ -78,6 +78,7 @@ test('默认今日，四页签独立记忆正文位置及展开；显示真实�
   h.node('body').scrollTop = 123;
   for (const name of names.slice(1)) {
     h.tab(name).onclick();
+    if(name==='growth'){h.node('growth-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);}
     assert.equal(h.node('today-panel').hidden, true);
     assert.equal(h.node(name + '-panel').hidden, false);
     assert.equal(h.tab(name).getAttribute('aria-selected'), 'true');
@@ -197,5 +198,16 @@ test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰�
   body.scrollTop=41;d.onclick();assert.equal(body.scrollTop,79);t.onclick();assert.equal(body.scrollTop,41);
   h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(tab.getAttribute('aria-selected'),'false');
   tab.onclick();assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(body.scrollTop,79);
+  assert.deepEqual(h.actions,[]);
+});
+
+test('性格预测是养成基地独立子页，只在打开时读取自有库存，不占据其他主导航',()=>{
+  const h=dailyFixture();let reads=0;
+  const scope=h.ctx.PCG_BERRIES.scope(h.snapshot());
+  h.ctx.PCG_NATIVE_NAVIGATION.natureInventory=()=>{reads++;return {scope,complete:true,rows:[],total:0,offset:0,nextOffset:null};};
+  h.node('launcher').onclick();h.tick();assert.equal(reads,0);
+  h.tab('growth').onclick();h.tick();assert.equal(reads,0);
+  h.node('growth-nature').onclick();h.advance();assert.equal(h.node('growth-nature-body').hidden,false);assert.equal(h.node('growth-nursery-body').hidden,true);assert.equal(h.node('growth-nature').getAttribute('aria-selected'),'true');assert.ok(reads>0);
+  h.node('growth-berry').onclick();h.advance();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
   assert.deepEqual(h.actions,[]);
 });

@@ -145,3 +145,8 @@
 #pc-hud .pc-nursery-recovery>label input{accent-color:#edb66b}
 #pc-hud .pc-nursery-recovery>button{min-height:32px;font-weight:700;color:#fff;border-color:#b28a5b;background:#77533a}
 #pc-hud .pc-nursery-recovery>button:disabled{opacity:.45}
+
+#pc-hud #pc-growth-panel>.pc-growth-tabs{grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 auto}
+#pc-hud #pc-growth-panel .pc-growth-tabs .pc-nav-icon{width:19px;height:19px;flex:0 0 19px}
+
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-growth-panel>.pc-growth-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}

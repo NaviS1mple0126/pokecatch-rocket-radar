@@ -1,0 +1,183 @@
+// 只读现有账号的彩虹/口味方块预览；调用游戏已加载的纯口味计算，不执行喂食、重抽或保存。
+(function (root) {
+  'use strict';
+  const stats = ['atk','def','spa','spd','spe'];
+  const item = Object.freeze({ atk:'taste-spicy', def:'taste-sour', spa:'taste-dry', spd:'taste-bitter', spe:'taste-sweet' });
+  const rainbow = 'mystery-candy', items = [rainbow,...stats.map(k=>item[k])], cap = .2;
+  const object = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const int = x => Number.isSafeInteger(x) && x >= 0;
+  const stat = x => stats.includes(x);
+  const uid = x => typeof x === 'string' && x.length > 0 && x.length <= 128 && !/^(?:t|c|f):/.test(x);
+  const tdOf = mon => mon?.td == null ? 0 : int(mon.td) ? mon.td : null;
+  const copy = value => value === null ? null : JSON.parse(JSON.stringify(value));
+  const own = (a,k) => Object.prototype.hasOwnProperty.call(a,k);
+
+  // 当前版本原生 taste 的唯一字段；旧数据缺少 sw/n 时沿用游戏自己的空值语义。
+  function normalizeTaste(value,tastes) {
+    if(value == null)return null;
+    if(!object(value)||!stat(value.h)||!object(value.up)||Object.keys(value.up).length>2||
+      Object.entries(value.up).some(([k,n])=>!stat(k)||k===value.h||!Number.isFinite(n)||n<=0||n>25+1e-6))return undefined;
+    const sw=value.sw??{},n=value.n??0;
+    if(!object(sw)||!int(n)||Object.entries(sw).some(([k,x])=>!own(value.up,k)||!object(x)||
+      !Number.isFinite(x.e0)||x.e0<0||x.e0>cap+1e-8||!int(x.n)||!(x.n>0)||!int(x.i)||x.i>=x.n))return undefined;
+    const result={h:value.h,up:Object.fromEntries(stats.filter(k=>own(value.up,k)).map(k=>[k,value.up[k]])),
+      sw:Object.fromEntries(stats.filter(k=>own(sw,k)).map(k=>[k,{e0:sw[k].e0,n:sw[k].n,i:sw[k].i}])),n};
+    return tastes?.valid?.(copy(result))===true ? result : undefined;
+  }
+  function projectedNature(value,tastes) {
+    const reported=value===null?null:tastes.natureOf(copy(value));
+    if(value!==null&&(!object(reported)||reported.dn!==value.h||reported.up!==null&&!stat(reported.up)||
+      reported.up===reported.dn))return null;
+    const multipliers={};
+    for(const k of stats){
+      const v=tastes.mult(copy(value),k);
+      if(!Number.isFinite(v)||v<.8-1e-7||v>1.2+1e-7)return null;
+      multipliers[k]=v;
+    }
+    const up=reported?.up??null,dn=reported?.dn??null;
+    const positiveStats=stats.filter(k=>multipliers[k]>1+1e-9);
+    const boostTotal=positiveStats.reduce((sum,k)=>sum+multipliers[k]-1,0);
+    return {up,dn,key:typeof reported?.key==='string'?reported.key:up&&dn?up+dn:null,
+      boost:up?Math.max(0,multipliers[up]-1):0,boostTotal,positiveStats,multipliers};
+  }
+  function validApi(env) {
+    const {game,tastes,config,forms}=env||{},t=config?.TASTES;
+    return !!game&&typeof game.getMon==='function'&&typeof game.fixedRoll==='function'&&typeof game.tastesOpen==='function'&&
+      typeof game.itemCount==='function'&&typeof game.bagOk==='function'&&typeof forms?.baseOf==='function'&&
+      ['draw','feed','valid','natureOf','mult'].every(k=>typeof tastes?.[k]==='function')&&
+      t?.CAP===cap&&t?.MAX===25&&t?.RAISED===2&&t?.DIS0===cap&&
+      stats.every(k=>tastes.ITEM?.[k]===item[k]);
+  }
+  // 直接定位当前背包的唯一 PC 成员，绝不把借用、活动队伍、培养或交换中的对象视为授权对象。
+  function pcRows(save) {
+    if(!Array.isArray(save?.mons)||save.mons.length>20000||!Array.isArray(save.team))return null;
+    const away=new Set(save.team);
+    const mark=x=>{const u=typeof x==='string'?x:x?.mon?.uid??x?.uid;if(uid(u))away.add(u);};
+    if(save.pension?.mons!=null&&!Array.isArray(save.pension.mons)||save.under?.slots!=null&&!Array.isArray(save.under.slots))return null;
+    for(const x of save.pension?.mons||[])mark(x);
+    for(const slot of save.under?.slots||[]){if(slot?.mons!=null&&!Array.isArray(slot.mons))return null;for(const x of slot?.mons||[])mark(x);}
+    for(const k of ['worldOuts','mktOut'])if(save[k]!=null&&!Array.isArray(save[k]))return null;
+    for(const x of [save.tradeOut,save.tradeIn,...(save.worldOuts||[]),...(save.mktOut||[])])mark(x);
+    const counts=new Map();for(const mon of save.mons)if(uid(mon?.uid))counts.set(mon.uid,(counts.get(mon.uid)||0)+1);
+    return save.mons.filter(mon=>uid(mon?.uid)&&counts.get(mon.uid)===1&&!away.has(mon.uid)&&!mon.lent&&
+      int(mon.id)&&mon.id>0&&int(mon.level)&&mon.level>=1&&mon.level<=100&&tdOf(mon)!==null);
+  }
+  function pcMon(env,mon) {
+    const {game,tastes,forms}=env;
+    const taste=normalizeTaste(mon.taste,tastes),baseId=forms.baseOf(mon.id);
+    if(game.getMon(mon.uid)!==mon||!int(baseId)||baseId<1||taste===undefined)return null;
+    const nature=projectedNature(taste,tastes);
+    if(!nature)return null;
+    const unlocked=game.tastesOpen()===true,bagBlocked=game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
+    const eligible=unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
+    return {uid:mon.uid,id:mon.id,baseId,level:mon.level,shiny:mon.shiny===true,td:tdOf(mon),taste,nature,
+      eligible,tasteInvested,boostTotal,positiveStats:nature.positiveStats,allowedFlavorStats:taste?stats.filter(k=>k!==taste.h):[],needsTopUp:eligible&&tasteInvested&&boostTotal<cap-1e-7,
+      reason:!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
+  }
+  function stockOf(env) {
+    if(!object(env.save.items))return null;
+    const out={};
+    for(const k of items){
+      const n=env.game.itemCount(k),saved=env.save.items[k]??0;
+      if(!int(n)||!int(saved)||n!==saved)return null;
+      out[k]=n;
+    }
+    return out;
+  }
+  const header=env=>({scope:typeof env?.scope==='string'?env.scope:null,observedAt:int(env?.observedAt)?env.observedAt:null,
+    sourceReady:env?.sourceReady===true,safe:env?.safe===true});
+  const sourceOK=(env,req)=>env?.sourceReady===true&&typeof env.scope==='string'&&!!env.scope&&int(env.observedAt)&&
+    (req.scope===undefined||req.scope===env.scope);
+
+  function inventory(env,req={}) {
+    const head=header(env), fail=reason=>({...head,complete:false,rows:[],total:null,offset:null,nextOffset:null,reason});
+    const offset=req.offset??0,limit=req.limit??100;
+    if(!sourceOK(env,req)||!validApi(env)||!int(offset)||!int(limit)||limit<1||limit>100)return fail('当前账号、原生接口或分页待核实');
+    try{
+      const rows=pcRows(env.save);
+      if(!rows)return fail('电脑库存未完整加载');
+      rows.sort((a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
+      if(offset>rows.length)return fail('库存分页已变化，请重新读取');
+      const projected=rows.slice(offset,offset+limit).map(mon=>pcMon(env,mon));
+      if(projected.some(mon=>!mon))return fail('本页个体或口味数据待核实');
+      return {...head,complete:true,rows:projected.map(({taste,...row})=>row),total:rows.length,offset,
+        nextOffset:offset+limit<rows.length?offset+limit:null,reason:null};
+    }catch{return fail('原生电脑库存读取失败');}
+  }
+  function targetOf(goal) {
+    if(goal==null)return null;
+    if(!object(goal)||!stat(goal.up)||!stat(goal.dn)||goal.up===goal.dn||
+      goal.boost!=null&&(!Number.isFinite(goal.boost)||goal.boost<0||goal.boost>cap)||
+      goal.td!=null&&!int(goal.td))return undefined;
+    const topUp=goal.topUpStat!=null||goal.totalBoost!=null;
+    if(topUp&&(goal.topUpStat!=null&&goal.topUpStat!==goal.up||goal.boost!=null||
+      goal.totalBoost!=null&&(!Number.isFinite(goal.totalBoost)||goal.totalBoost<=0||goal.totalBoost>cap)||
+      goal.allowTradeoff!=null&&typeof goal.allowTradeoff!=='boolean'))return undefined;
+    return {up:goal.up,dn:goal.dn,boost:goal.boost??0,td:goal.td??null,topUp,
+      totalBoost:topUp?(goal.totalBoost??cap):null,allowTradeoff:topUp&&goal.allowTradeoff===true};
+  }
+  // 每颗普通方块只喂副本中的指定喜好，不改变讨厌项或 td；原生无效果/达到上限立即停止。
+  function flavorPlan(taste,goal,tastes) {
+    if(taste===null||taste.h!==goal.dn)return null;
+    let current=copy(taste);const before=projectedNature(current,tastes);if(!before)return null;
+    for(let count=0;count<=200;count++){
+      const n=projectedNature(current,tastes);
+      if(!n)return null;
+      if(n.up===goal.up&&n.dn===goal.dn&&n.boost+1e-7>=goal.boost&&
+        (goal.totalBoost==null||n.boostTotal+1e-7>=goal.totalBoost)){
+        const effectChanges=stats.filter(k=>k!==goal.up&&before.multipliers[k]>1+1e-7&&
+          n.multipliers[k]<before.multipliers[k]-1e-7).map(k=>({stat:k,from:before.multipliers[k]-1,
+          to:Math.max(0,n.multipliers[k]-1),lost:n.multipliers[k]<=1+1e-7}));
+        return {stat:goal.up,item:item[goal.up],count,final:n,effectChanges};
+      }
+      if(count===200)return null;
+      const next=tastes.feed(copy(current),goal.up);
+      if(!next?.t||next.no)return null;
+      const clean=normalizeTaste(next.t,tastes);
+      if(!clean||clean.h!==current.h||JSON.stringify(clean)===JSON.stringify(current))return null;
+      current=clean;
+    }
+    return null;
+  }
+  function preview(env,req={}) {
+    const head=header(env), fail=reason=>({...head,complete:false,mon:null,stock:null,forecast:[],rows:[],plan:null,reason});
+    const horizon=req.horizon??15,target=targetOf(req.target);
+    if(!sourceOK(env,req)||!validApi(env)||!uid(req.uid)||!int(horizon)||horizon>64||target===undefined)
+      return fail('当前账号、原生规则、目标或预测范围待核实');
+    try{
+      const raw=pcRows(env.save)?.find(mon=>mon.uid===req.uid),mon=raw&&pcMon(env,raw);
+      if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的电脑库存');
+      const stock=stockOf(env);if(!stock)return fail('当前背包方块库存待核实');
+      const forecast=[],rows=[];let current=copy(mon.taste),plan=null;
+      for(let i=0;i<=horizon;i++){
+        if(i>0){
+          let draw=0;
+          const next=env.tastes.draw(copy(current),()=>{
+            if(draw>=2)throw Error('彩虹方块随机调用次数变化');
+            const n=env.game.fixedRoll('taste',mon.uid+':'+(mon.td+i-1),draw++);
+            if(!Number.isFinite(n)||n<0||n>=1)throw Error('原生固定随机值无效');
+            return n;
+          });
+          if(draw!==2)throw Error('彩虹方块随机调用次数变化');
+          current=normalizeTaste(next,env.tastes);
+          if(!current)throw Error('原生口味结果不完整');
+        }
+        const nature=projectedNature(current,env.tastes);if(!nature)throw Error('原生性格结果不完整');
+        if(i>0)forecast.push({td:mon.td+i,taste:copy(current)});
+        const isTopUp=target?.topUp===true;
+        const targetEligible=!isTopUp||(i===0&&mon.tasteInvested&&mon.eligible&&current?.h===target.dn);
+        const flavor=target&&targetEligible&&(target.td===null||target.td===mon.td+i)?flavorPlan(current,target,env.tastes):null;
+        const row={rainbows:i,td:mon.td+i,...nature,allowedFlavorStats:current?stats.filter(k=>k!==current.h):[],flavor};
+        if(i>0)rows.push(row);
+        // 以最少彩虹方块优先；同一讨厌项下再由确定性指定颜色的方块得到目标主提升项。
+        if(!plan&&flavor)plan={rainbows:i,targetTd:row.td,flavorStat:flavor.stat,flavorItem:flavor.item,flavorCount:flavor.count,
+          rainbowShort:Math.max(0,i-stock[rainbow]),flavorShort:Math.max(0,flavor.count-stock[flavor.item]),
+          available:mon.eligible&&i<=stock[rainbow]&&flavor.count<=stock[flavor.item],final:flavor.final,
+          effectChanges:flavor.effectChanges,needsConfirmation:isTopUp&&flavor.effectChanges.length>0&&!target.allowTradeoff};
+      }
+      return {...head,complete:true,mon,stock,forecast,rows,plan,reason:mon.reason};
+    }catch{return fail('原生口味预览无法核实，本次不显示预测');}
+  }
+  const api={inventory,preview,normalizeTaste,projectedNature,flavorPlan};
+  root.PCG_NATURE_FORECAST=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

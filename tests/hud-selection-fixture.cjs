@@ -30,7 +30,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
         }
         else {
           for (const m of html.matchAll(/id="([^"]+)"/g)) if (!elements.has(m[1])) elements.set(m[1], element(m[1]));
-          for (const m of html.matchAll(/<[^<>]+ id="(pc-tab-(?:today|road|dex|berry|offline|growth)|pc-subtab-(?:dex|trade)|pc-(?:today-|road-|dex-|trade-|collection-|berry-|offline-|growth-)?panel)"[^<>]*>/g)) {
+          for (const m of html.matchAll(/<[^<>]+ id="(pc-tab-(?:today|road|dex|berry|offline|growth)|pc-subtab-(?:dex|trade)|pc-growth-(?:nursery|berry|ranking|nature)(?:-body)?|pc-(?:today-|road-|dex-|trade-|collection-|berry-|offline-|growth-)?panel)"[^<>]*>/g)) {
             const child = elements.get(m[1]), selected = m[0].match(/aria-selected="([^"]+)"/);
             if (selected) child.setAttribute('aria-selected', selected[1]);
             else child.hidden = /\shidden(?:\s|>)/.test(m[0]);

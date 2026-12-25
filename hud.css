@@ -512,7 +512,7 @@
   #pc-hud .pc-city { display: none; }
 }
 
-#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
+#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
 #pc-hud #pc-tab-today { min-width: 0; }
 #pc-hud #pc-tab-today span { min-width: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
@@ -1422,8 +1422,8 @@
 }
 #pc-hud :is(button,input,summary,select,a):focus-visible { outline-color: var(--pc-focus); }
 
-/* Six main functions: compact desktop dock with icons stacked over the full labels. */
-#pc-hud .pc-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:5px 8px 7px}
+/* Five main functions: compact desktop dock with icons stacked over the full labels. */
+#pc-hud .pc-nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px 8px 7px}
 #pc-hud .pc-nav button{flex-direction:column;gap:2px;padding:3px 2px;min-height:39px;font-size:12px;line-height:1.15;text-align:center}
 #pc-hud .pc-nav button .pc-nav-icon{width:14px;height:14px;flex:0 0 14px}
 #pc-hud .pc-nav button span{min-width:0;white-space:nowrap}
@@ -1446,3 +1446,21 @@
 #pc-hud #pc-road-panel .pc-preview-mon>span:not(.pc-mon-thumb){color:inherit;overflow-wrap:anywhere}
 #pc-hud #pc-road-panel .pc-preview-mon .pc-mon-thumb{width:28px;height:28px;flex:0 0 28px}
 #pc-hud #pc-road-panel .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
+
+/* 今日实际路闪数：金色遇闪、青绿捕获；记录状态独立，不将未观察误当作零。 */
+#pc-hud .pc-today-road{border-color:#7d5862;background:linear-gradient(125deg,#39242c,#23242e 62%);padding:9px 10px}
+#pc-hud #pc-today-road-title{font-size:15px}
+#pc-hud #pc-today-road-title>span{color:#ffda91}
+#pc-hud #pc-today-road-status{font-size:11px}
+#pc-hud #pc-today-road-status[data-quality="partial"]{color:#ffdd9e;background:#443424;border:1px solid #82613d}
+#pc-hud #pc-today-road-status[data-quality="observed"]{color:#a1eed4;background:#1f4239;border:1px solid #497c70}
+#pc-hud .pc-today-road-metrics{gap:6px;margin:7px 0 5px}
+#pc-hud .pc-today-road-metrics>div{--pc-road-accent:#ffdb94;--pc-road-fill:#3b3123;--pc-road-border:#806344;background:linear-gradient(145deg,var(--pc-road-fill),#1b1b24);border:1px solid var(--pc-road-border);border-left:3px solid var(--pc-road-accent);align-items:center;gap:4px;padding:7px 8px}
+#pc-hud .pc-today-road-metrics>div[data-kind="caught"]{--pc-road-accent:#91efd0;--pc-road-fill:#1d3a34;--pc-road-border:#487d70}
+#pc-hud .pc-today-road-metrics small{font-weight:650;color:var(--pc-road-accent);font-size:12px}
+#pc-hud .pc-today-road-metrics strong{color:var(--pc-road-accent);font-size:27px;line-height:1.1}
+#pc-hud .pc-road-stat-value{display:inline-flex;align-items:baseline;gap:3px}
+#pc-hud .pc-road-stat-unit{font-size:11px;color:var(--pc-road-accent)}
+#pc-hud .pc-today-road:has([data-quality="unknown"]) .pc-road-stat-unit{display:none}
+#pc-hud .pc-today-road:has([data-quality="partial"]) #pc-today-road-coverage{color:#ffdb94}
+#pc-hud #pc-today-road-coverage{font-size:11px;line-height:1.45}

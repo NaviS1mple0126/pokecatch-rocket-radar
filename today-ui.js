@@ -143,11 +143,11 @@
       r.confidence === 'partial' || gapRows.length ? '覆盖不完整，可能漏记' : '仅统计有效观察范围，并非全天完整数据'
     ].filter(Boolean).join(' · ') : '尚未建立可信观察基线，暂不显示数值。';
     const missed = valid && count(r.missedTargets) ? number(r.missedTargets) : '—';
-    const compactCoverage = valid ? [started && ended ? started + '–' + ended + '（北京时间）' :
-      started ? '自 ' + started + ' 观察' : '开始时间待核实',
-      gapRows.length ? '缺口 ' + gapRows.length + ' 段' : '本机观察'].join(' · ') : '等待可信观察数据（北京时间）';
+    const partial=valid&&(r.confidence==='partial'||gapRows.length>0);
+    const quality=!valid?'unknown':partial?'partial':'observed';
+    const compactCoverage=!valid?'暂未记录到有效数据（北京时间）':partial?'有部分时间未记录，实际数量可能更多。':'仅计入本机实际记录的路闪（北京时间）。';
     return { encounters: valid ? number(r.encounters) : '—', caught: valid ? number(r.caught) : '—',
-      missed, missedKnown: missed !== '—', status: valid ? (r.confidence === 'partial' || gapRows.length ? '覆盖不完整' : '观察中') : '待观察',
+      missed, missedKnown: missed !== '—', status: !valid?'等待记录':partial?'记录不完整':'记录中',quality,
       coverage, compactCoverage, gapCount: gapRows.length, gapDetails: gapDetails.join('\n') };
   }
   function model(taskSnapshot, roadSnapshot) {
@@ -237,9 +237,9 @@
   </section>
   <ul class="pc-today-tasks" aria-label="每日任务">${TASKS.map(rowMarkup).join('')}</ul>
   <section class="pc-today-road" aria-labelledby="pc-today-road-title">
-    <div class="pc-today-heading"><h2 id="pc-today-road-title">今日实际路闪</h2><span class="pc-today-state" id="pc-today-road-status">待观察</span></div>
-    <div class="pc-today-road-metrics"><div><small>实际遇闪</small><strong id="pc-today-road-met">—</strong></div><div><small>正常捕获</small><strong id="pc-today-road-caught">—</strong></div></div>
-    <p id="pc-today-road-coverage">等待可信观察数据（北京时间）</p>
+    <div class="pc-today-heading"><h2 id="pc-today-road-title"><span aria-hidden="true">✦</span> 今日路闪记录</h2><span class="pc-today-state" id="pc-today-road-status" data-quality="unknown">等待记录</span></div>
+    <div class="pc-today-road-metrics"><div data-kind="met"><small>遇到闪光</small><span class="pc-road-stat-value"><strong id="pc-today-road-met">—</strong><span class="pc-road-stat-unit">只</span></span></div><div data-kind="caught"><small>成功捕获</small><span class="pc-road-stat-value"><strong id="pc-today-road-caught">—</strong><span class="pc-road-stat-unit">只</span></span></div></div>
+    <p id="pc-today-road-coverage">暂未记录到有效数据（北京时间）</p>
     <p id="pc-today-road-missed" hidden></p>
   </section>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
@@ -285,7 +285,7 @@
         set(t.id + '-meta', [t.meta, t.hint].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
       }
-      set('road-status', v.road.status); set('road-met', v.road.encounters); set('road-caught', v.road.caught);
+      set('road-status', v.road.status); const roadStatus=get('road-status');if(roadStatus?.dataset)roadStatus.dataset.quality=v.road.quality; set('road-met', v.road.encounters); set('road-caught', v.road.caught);
       set('road-coverage', v.road.compactCoverage); set('road-coverage-full', v.road.coverage);
       set('road-gap-summary', '观察缺口 · ' + v.road.gapCount + ' 段');
       set('road-gap-details', v.road.gapDetails); visible('road-gaps', !!v.road.gapCount);

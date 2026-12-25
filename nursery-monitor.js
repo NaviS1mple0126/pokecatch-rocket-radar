@@ -74,25 +74,28 @@
       const html=render(project(s,scope,Date.now()));if(html!==last){last=html;box.innerHTML=html;}
     }};
   }
-  function centerMarkup(){
-    return '<div class="pc-growth-tabs" role="tablist"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body">'+trophyIcon+'实力榜</button></div>'+
-      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div><div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
+  function centerMarkup(berryPanel='',berryIcon=''){
+    return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel">'+berryIcon+'果子管理</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body">'+trophyIcon+'实力榜</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body">✦ 性格预测</button></div>'+
+      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+(berryPanel||'<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>')+'<div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div><div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div>';
   }
   function centerBind($,options){
     const nursery=bind($),ranking=root.PCG_RANKING?.bind($,()=>{
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     });
-    const task=options&&root.PCG_NURSERY_TASK_UI?.bind($,options);let current='nursery';
-    function pulse(force=false){if(current==='nursery')nursery.pulse(force);else ranking?.pulse();}
+    const task=options&&root.PCG_NURSERY_TASK_UI?.bind($,options);let current='nursery';const scroll={nursery:0,berry:0,ranking:0,nature:0};
+    function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();}
     function choose(tab){
-      current=tab;
-      for(const name of ['nursery','ranking']){
+      const body=$('pc-body');
+      if(tab!==current&&body)scroll[current]=body.scrollTop||0;
+      const changed=tab!==current;current=tab;
+      for(const name of ['nursery','berry','ranking','nature']){
         $('pc-growth-'+name).setAttribute('aria-selected',String(name===current));
-        $('pc-growth-'+name+'-body').hidden=name!==current;
+        $(name==='berry'?'pc-berry-panel':'pc-growth-'+name+'-body').hidden=name!==current;
       }
+      if(changed&&body)body.scrollTop=scroll[current];
     }
-    for(const tab of ['nursery','ranking'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
+    for(const tab of ['nursery','berry','ranking','nature'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
     function focusRanking(target){
       if(!ranking?.locate)return false;
       choose('ranking');
