@@ -69,3 +69,63 @@ test('同一换出 UID 不重复推荐，真实备选个体可分别匹配；按
  const search=c.PCG_TRADE_PLAN.filter({rows},{query:'506'});
  assert.equal(search.length,1);assert.equal(search[0].want,506);
 });
+
+function batchFixture(){
+ const f=fixture(),shiny={n:1,shiny:true};
+ f.day='2026-12-25';f.slots=2;f.wallets={from:150000,to:75000};
+ f.stock.dex={...f.stock.dex,16:shiny,17:shiny,18:shiny,19:shiny,20:shiny};
+ f.stock.mons.push(mon('bird-a',16),mon('bird-b',16),mon('rat-a',19),mon('rat-b',19));
+ const opt=(uid,give,want,walletKey,fee=75000,extra={})=>({uid,give,want,receive:want,walletKey,region:walletKey==='from'?'kanto':'johto',fee,level:10,tier:0,copyCount:2,demandMinutes:10,...extra});
+ f.immediate=[opt('a',10,1,'from',0,{offerId:'npc-1'}),opt('b',10,7,'to',0,{offerId:'npc-2'})];
+ f.targets=[{want:4,tier:0,options:[opt('bird-a',16,4,'from')]},{want:7,tier:0,options:[opt('rat-a',19,7,'to')]}];
+ return {f,opt};
+}
+test('批量先确认即时NPC单，即时不占自有挂单空位，后续按真实余额/额度/预算与UID分配',()=>{
+ const c=context(),{f}=batchFixture(),before=JSON.stringify(f),p=c.PCG_TRADE_PLAN.batch(f,{budget:75000});
+ assert.equal(p.ready,true);assert.equal(p.steps.map(x=>x.kind).join(','),'instant,post');
+ assert.equal(p.steps[0].offerId,'npc-1');assert.equal(p.steps[0].uid,'a');assert.equal(p.steps[1].uid,'rat-a');
+ assert.equal(p.cost,75000);assert.equal(p.byWallet.to,75000);assert.equal(p.remainingSlots,1);assert.equal(p.remainingQuotas[0].available,1);
+ assert.equal(new Set(p.steps.map(x=>x.uid)).size,p.steps.length);assert.equal(JSON.stringify(f),before);
+ // Full hanging slots must not disable a free verified immediate NPC offer.
+ f.slots=0;const only=c.PCG_TRADE_PLAN.batch(f,{budget:0});assert.equal(only.steps.length,1);assert.equal(only.steps[0].kind,'instant');assert.equal(only.remainingSlots,0);
+ f.quotas[0].available=0;assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:999999}).steps.length,0);
+});
+test('逐地区钱包不能借用另一钱包，预算总额严格约束；后继挂单保留真实副本并按潜在图鉴增益重新分配',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];f.slots=4;f.quotas[0].available=5;f.wallets={from:0,to:150000};
+ f.targets=[{want:4,tier:0,options:[opt('a',10,4,'from')]},{want:7,tier:0,options:[opt('bird-a',16,7,'to')]},{want:1,tier:0,options:[opt('rat-a',19,1,'to')]}];
+ const p=c.PCG_TRADE_PLAN.batch(f,{budget:75000});assert.equal(p.steps.length,1);assert.equal(p.steps[0].walletKey,'to');assert.equal(p.cost,75000);
+ const two=c.PCG_TRADE_PLAN.batch(f,{budget:150000});assert.equal(two.steps.length,2);assert.equal(two.byWallet.to,150000);assert.ok(two.steps.every(x=>x.walletKey==='to'));
+ // Same source species with two copies must not both be spent, and unique-copy candidates never enter an automatic batch.
+ f.wallets.from=999999;f.targets=[{want:1,tier:0,options:[opt('a',10,1,'from')]},{want:4,tier:0,options:[opt('b',10,4,'from')]},{want:25,tier:0,options:[opt('unique',129,25,'from',1,{copyCount:1})]}];
+ const one=c.PCG_TRADE_PLAN.batch(f,{budget:999999});assert.equal(one.steps.length,1);assert.equal(one.steps[0].give,10);
+});
+test('在途目标、实际进化资源与同家族新单相互排除，未知接收结果不烧钱',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];f.quotas[0].available=5;f.slots=4;f.wallets={from:999999,to:999999};
+ f.stock.mons.push(mon('eevee-a',133),mon('eevee-b',133));
+ f.offers=[{shiny:true,receive:1,want:1,phase:'pending'}];
+ f.targets=[{want:2,tier:0,options:[opt('a',10,2,'from')]},{want:4,tier:0,options:[opt('eevee-a',133,4,'from')]},
+  {want:7,tier:0,options:[opt('bird-a',16,7,'from')]},{want:8,tier:0,options:[opt('rat-a',19,8,'from')]}];
+ const p=c.PCG_TRADE_PLAN.batch(f,{budget:999999});assert.equal(p.steps.length,1);assert.equal(p.steps[0].want,7);
+ // A pending Eevee must not justify trading a real evolution resource.
+ f.offers=[{shiny:true,receive:133,want:133,phase:'pending'}];f.targets=[{want:1,tier:0,options:[opt('eevee-a',133,1,'from')]}];
+ assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:999999}).steps.length,0);
+ f.offers=[{shiny:true,want:1,receive:null}];const invalid=c.PCG_TRADE_PLAN.batch(f,{budget:999999});assert.equal(invalid.ready,false);assert.match(invalid.reason,/在途/);
+ f.offers=[];f.wallets={from:null};assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:999999}).ready,false);
+});
+
+test('同等收益和费用优先低价值常见重复，保护进化后实力、特殊形态及高耐久潜力；自动不能辨认的个体保持手动',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];f.slots=2;f.quotas[0].available=1;f.wallets={from:200000,to:75000};
+ // Pidgey may evolve into Mega Pidgeot, a high-ranked attacking species. Rattata has much lower reachable strength.
+ f.targets=[{want:1,tier:0,options:[opt('bird-a',16,1,'from',75000,{demandMinutes:1}),opt('rat-a',19,1,'from',75000,{demandMinutes:80})]}];
+ const low=c.PCG_TRADE_PLAN.batch(f,{budget:75000});assert.equal(low.steps.length,1);assert.equal(low.steps[0].uid,'rat-a');assert.equal(low.steps[0].valueLabel,'低价值重复');
+ f.targets[0].options[1].autoEligible=false;
+ const high=c.PCG_TRADE_PLAN.batch(f,{budget:75000});assert.equal(high.steps[0].uid,'bird-a');assert.equal(high.steps[0].valueLabel,'高潜力重复');
+ f.targets[0].options[1].autoEligible=true;f.stock.mons.find(m=>m.uid==='rat-a').cultivated=true;
+ assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000}).steps[0].uid,'bird-a');
+ f.stock.mons.find(m=>m.uid==='rat-a').cultivated=false;f.stock.mons.find(m=>m.uid==='rat-a').importantSupport=true;
+ assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000}).steps[0].valueLabel,'高潜力重复');
+ // Read-only manual page still includes indistinguishable duplicate; its own wallet is the funding source.
+ f.wallet=999999;f.wallets={from:0,to:99999};f.targets[0].options[1].autoEligible=false;
+ const manual=c.PCG_TRADE_PLAN.project(f).rows;assert.equal(manual.length,2);assert.ok(manual.every(r=>!r.canPost));
+ f.wallets.from=75000;assert.ok(c.PCG_TRADE_PLAN.project(f).rows.every(r=>r.canPost));
+});

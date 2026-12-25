@@ -67,3 +67,38 @@
 #pc-hud #pc-trade-panel .pc-trade-forecast-head strong{font-size:14px}
 #pc-hud #pc-trade-panel .pc-trade-pair{flex-wrap:wrap}
 #pc-hud #pc-trade-panel .pc-trade-help>summary{cursor:pointer;font-size:13px;color:var(--pc-muted)}
+
+/* Today exchange: dense terminal cards, real pixel sprites, readable costs. */
+#pc-hud #pc-trade-panel :is(.pc-trade-market,.pc-trade-manual,.pc-trade-settings,.pc-trade-history-jobs)>summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--pc-muted);padding:5px 0}
+#pc-hud #pc-trade-panel .pc-trade-market[open]>.pc-trade-forecast{margin-top:6px}
+#pc-hud #pc-trade-panel .pc-trade-auto{display:grid;gap:9px;border:1px solid var(--pc-border);background:var(--pc-card-fill);border-radius:9px;padding:10px}
+#pc-hud #pc-trade-panel .pc-trade-auto-summary{display:grid;gap:3px;padding:8px 10px;border-left:3px solid var(--pc-red);background:var(--pc-bg);font-size:13px;line-height:1.45;color:var(--pc-muted);border-radius:5px}
+#pc-hud #pc-trade-panel .pc-trade-auto-summary strong{font-size:17px;color:var(--pc-text)}
+#pc-hud #pc-trade-panel #pc-trade-auto-plan{display:grid;gap:6px}
+#pc-hud #pc-trade-panel .pc-trade-step{padding:8px 10px}
+#pc-hud #pc-trade-panel .pc-trade-step[data-kind="instant"]{border-left-color:var(--pc-success)}
+#pc-hud #pc-trade-panel .pc-trade-step-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;margin-bottom:5px}
+#pc-hud #pc-trade-panel .pc-trade-step[data-kind="instant"] .pc-trade-step-head>b{color:var(--pc-success)}
+#pc-hud #pc-trade-panel .pc-trade-step-head>span{color:var(--pc-warning);font-variant-numeric:tabular-nums}
+#pc-hud #pc-trade-panel .pc-trade-step-meta{font-size:13px;color:var(--pc-success);margin-top:5px}
+#pc-hud #pc-trade-panel :is(.pc-trade-budget,.pc-trade-commands,.pc-trade-costs){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#pc-hud #pc-trade-panel .pc-trade-settings label{display:grid;gap:4px;min-width:0;font-size:13px;color:var(--pc-muted);margin-top:5px}
+#pc-hud #pc-trade-panel .pc-trade-settings :is(input[type="number"],select){min-width:0;width:100%;font-size:14px;padding:6px;background:var(--pc-bg);color:var(--pc-text);border:1px solid var(--pc-border);border-radius:5px}
+#pc-hud #pc-trade-panel .pc-trade-settings .pc-trade-speed{display:flex;align-items:center;gap:5px}
+#pc-hud #pc-trade-panel .pc-trade-settings p{font-size:12px;color:var(--pc-muted);margin:6px 0 0;line-height:1.4}
+#pc-hud #pc-trade-panel .pc-trade-commands button{min-height:37px;font-size:15px;font-weight:700}
+#pc-hud #pc-trade-panel #pc-trade-start:not(:disabled){color:white;background:linear-gradient(120deg,#d92140,#a9142e);border-color:#f16377}
+#pc-hud #pc-trade-panel .pc-trade-job{display:grid;gap:7px}
+#pc-hud #pc-trade-panel .pc-trade-job[hidden]{display:none}
+#pc-hud #pc-trade-panel .pc-trade-costs>span{display:grid;gap:3px;background:var(--pc-bg);border:1px solid var(--pc-line);border-radius:5px;color:var(--pc-muted);padding:6px;font-size:12px}
+#pc-hud #pc-trade-panel .pc-trade-costs b{font-size:16px;color:var(--pc-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#pc-hud #pc-trade-panel .pc-trade-costs .pc-trade-loss-value{color:var(--pc-warning)}
+#pc-hud #pc-trade-panel .pc-trade-auto-state{font-size:13px;margin:0;color:var(--pc-text);line-height:1.45}
+#pc-hud #pc-trade-panel .pc-trade-history-row{display:flex;justify-content:space-between;gap:5px;font-size:13px;padding:5px 0;border-top:1px solid var(--pc-line)}
+#pc-hud #pc-trade-panel .pc-trade-history-row b{color:var(--pc-warning)}
+#pc-hud #pc-trade-panel .pc-trade-manual{display:grid;gap:6px}
+#pc-hud #pc-trade-panel .pc-trade-manual:not([open]){display:block}
+#pc-hud #pc-trade-panel .pc-trade-progress{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--pc-muted)}
+#pc-hud #pc-trade-panel .pc-trade-progress strong{font-size:22px;color:var(--pc-text);font-variant-numeric:tabular-nums}
+#pc-hud #pc-trade-panel .pc-trade-progress-track{height:8px;background:var(--pc-bg);border:1px solid var(--pc-line);border-radius:3px;overflow:hidden}
+#pc-hud #pc-trade-panel .pc-trade-progress-track i{display:block;height:100%;background:linear-gradient(90deg,#be1433,#f65a72)}

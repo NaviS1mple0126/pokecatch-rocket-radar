@@ -5,7 +5,7 @@ const { boot } = require('./hud-selection-fixture.cjs');
 const { freeze } = require('./helpers.cjs');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function dailyFixture() {
-  let scope = '42:123|all', dayTime = Date.parse('2026-12-24T12:00:00Z'), runs = 1, lost = false, available = true, observedOffset = 0, sprite = 'red', clockSure = true;
+  let scope = '42:123|all', dayTime = Date.parse('2026-12-24T12:00:00Z'), runs = 1, lost = false, available = true, observedOffset = 0, sprite = 'red', clockSure = true, tradeData={on:false};
   const messages = [], statuses = [], draws = [], clears = [], network = [];
   let sourceImage = { currentSrc: 'https://pokecatch-online.app/assets/trainers/still/red.png', complete: true,
     naturalWidth: 32, naturalHeight: 48 };
@@ -29,7 +29,7 @@ function dailyFixture() {
         limits: { candy: 3, bloc: 2, underBase: 8, underGains: [] },
         candy: { played: day, runs, run: null, last: { day, at: dayTime - 5000 } },
         bloc: null, under: null, raids: null, dayfile: { v: 1, day, candy: { day, type: 'normal' }, bloc: { day } },
-        trade: { on: false }, privateFixture: 'never-send' }) : null;
+        trade: tradeData, privateFixture: 'never-send' }) : null;
       statuses.push(value);
       return value;
     };
@@ -50,7 +50,7 @@ function dailyFixture() {
     encounters: n, caught, coverageStart: dayTime - 500, coverageEnd: dayTime,
     confidence: 'observed', gaps: [], missedTargets: null });
   return { ...h, tab, node, advance, road, messages, statuses, draws, clears, network,
-    setScope: v => { scope = v; }, setRuns: n => { runs = n; }, setAvailable: v => { available = v; },
+    setTrade:v=>{tradeData=v;},setScope: v => { scope = v; }, setRuns: n => { runs = n; }, setAvailable: v => { available = v; },
     setLost: v => { lost = v; }, setDay: time => { dayTime = time; }, setObservedOffset: offset => { observedOffset = offset; }, setSprite: v => { sprite = v; },
     setImage: v => { sourceImage = v; }, setClockSure: v => { clockSure = v; } };
 }
@@ -259,6 +259,15 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.doesNotMatch(h.node('nature-list').innerHTML,/培育屋.*仅查看/);assert.match(h.node('nature-list').innerHTML,/电脑/);
   assert.equal(h.node('nature-selected').dataset.readOnly,'false');assert.equal(h.node('nature-start').disabled,true);
   assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
+  // Moving the same own individual to the actual main team is no longer just a read-only view.
+  s.team.push('y');h.advance();const teamStatus=native.bridge.natureStatus({uid:'y',scope:native.bridge.liveScope(),horizon:1});
+  assert.equal(teamStatus.mon.location,'team');assert.equal(teamStatus.mon.eligible,true);
+  assert.match(h.node('nature-list').innerHTML,/暴飞龙.*队伍/);assert.doesNotMatch(h.node('nature-list').innerHTML,/仅查看/);
+  assert.equal(h.node('nature-selected').dataset.readOnly,'false');
+  s.team=s.team.filter(uid=>uid!=='y');s.road=['y'];h.advance();
+  const activity=native.bridge.natureStatus({uid:'y',scope:native.bridge.liveScope(),horizon:1});
+  assert.equal(activity.mon.location,'reserved');assert.equal(activity.mon.eligible,true);assert.match(h.node('nature-list').innerHTML,/活动队伍/);assert.doesNotMatch(h.node('nature-list').innerHTML,/仅查看/);
+  s.road=[];h.advance();assert.match(h.node('nature-list').innerHTML,/电脑/);
   native.lost(true);h.advance();assert.match(h.node('nature-inventory-note').textContent,/等待游戏账号/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);
   native.lost(false);s.trainer={...s.trainer,id:101};s.link={from:'kanto',to:'johto',side:'to'};s.mons=[];s.pension.mons=[];
   h.advance();assert.match(h.node('nature-inventory-note').textContent,/已读取 0/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);assert.deepEqual(native.calls,[]);
@@ -268,4 +277,17 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
 
   h.node('growth-berry').onclick();h.advance();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
   assert.deepEqual(h.actions,[]);
+});
+
+test('首页未用完交换点击进入现有交换方案，四快捷只切实际插件页面而非自动动作',()=>{
+ const h=dailyFixture();h.setDay(h.ctx.Date.now());h.setTrade({on:true,caps:[5,2,1],reset1912:true,day:{d:h.ctx.PCG_TODAY_TASKS.dayKey(h.ctx.Date.now()),ns:[2,1,0]},outs:[]});
+ h.advance();
+ h.node('launcher').onclick();h.tab('today').onclick();
+ assert.equal(h.node('today-trade-jump').hidden,false);
+ h.node('today-trade-jump').onclick();assert.equal(h.node('trade-panel').hidden,false);assert.equal(h.node('subtab-trade').getAttribute('aria-selected'),'true');
+ h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);
+ assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });

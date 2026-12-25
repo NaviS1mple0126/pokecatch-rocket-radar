@@ -15,7 +15,7 @@ function fixture(){
 test('授权可以在暂不安全时排队，安全后只逐颗喂选中口味并在目标达成时停止',async()=>{
  const h=fixture();h.unsafe();assert.equal(await h.controller.start(h.cfg,h.read()),true);assert.equal(h.controller.state().phase,'waiting');
  await h.controller.pulse();assert.equal(h.calls(),0);assert.equal(h.arms(),0);
- h.safe();await h.controller.pulse();assert.equal(h.arms(),1);assert.equal(h.controller.state().phase,'running');
+ h.safe();h.advance(250);await h.controller.pulse();assert.equal(h.arms(),1);assert.equal(h.calls(),1);assert.equal(h.controller.state().phase,'running');
  for(let i=0;i<6&&h.controller.state().phase==='running';i++){h.advance(600);await h.controller.pulse();}
  assert.equal(h.controller.state().phase,'done');assert.ok(h.calls()>=1&&h.calls()<=5);assert.equal(h.controller.state().spentRainbow,0);assert.equal(h.read().stock['mystery-candy'],30);assert.equal(h.read().stock['taste-spicy'],30-h.calls());
 });
@@ -25,12 +25,12 @@ test('原生未知结果持久记录阻止重复，明确未调用可有界重�
  h.advance(2000);await h.controller.pulse();assert.equal(h.calls(),1);
  assert.equal(await h.controller.start(h.cfg,h.read()),false);assert.equal(h.calls(),1);
  assert.equal(await h.controller.acknowledge(h.cfg.scope,false),false);assert.equal(await h.controller.acknowledge(h.cfg.scope,true),true);
- const q=fixture();q.reject();await q.controller.start(q.cfg,q.read());for(let i=0;i<4;i++){q.advance(1600);await q.controller.pulse();}
+ const q=fixture();q.reject();await q.controller.start(q.cfg,q.read());for(let i=0;i<3;i++){q.advance(260);await q.controller.pulse();}q.advance(1000);await q.controller.pulse();
  assert.equal(q.calls(),3);assert.equal(q.controller.state().phase,'running');assert.equal(q.controller.state().spentFlavor,0);
- q.accept();q.advance(15001);await q.controller.pulse();assert.equal(q.calls(),4);assert.equal(q.controller.state().spentFlavor,1);assert.equal(q.arms(),1);
+ q.accept();q.advance(201);await q.controller.pulse();assert.equal(q.calls(),4);assert.equal(q.controller.state().spentFlavor,1);assert.equal(q.arms(),1);
 });
 test('等待安全期间切换账号即停止，不调用原生授权或喂食',async()=>{
- const h=fixture();h.unsafe();await h.controller.start(h.cfg,h.read());h.switchAccount();h.safe();await h.controller.pulse();assert.equal(h.controller.state().phase,'stopped');assert.equal(h.arms(),0);assert.equal(h.calls(),0);
+ const h=fixture();h.unsafe();await h.controller.start(h.cfg,h.read());h.switchAccount();h.safe();h.advance(250);await h.controller.pulse();assert.equal(h.controller.state().phase,'stopped');assert.equal(h.arms(),0);assert.equal(h.calls(),0);
 });
 
 test('写入prepared或sent期间短暂路闪临界阻塞，已知未调用即清记录、保留授权并在安全后续作',async()=>{
@@ -61,4 +61,13 @@ test('两次已核实喂食之间方块库存正常变化，不要求重复授�
  assert.equal(h.calls(),2);assert.equal(h.arms(),1);assert.equal(h.read().stock['taste-dry'],50);
  for(let i=0;i<5&&h.controller.state().phase==='running';i++){h.advance(600);await h.controller.pulse();}
  assert.equal(h.controller.state().phase,'done');assert.equal(h.controller.state().spentFlavor,2);
+});
+
+
+test('已核实的连续喂食仅间隔150ms，最后一颗成功立即完成，无额外一秒等待',async()=>{
+ const h=fixture();await h.controller.start(h.cfg,h.read());await h.controller.pulse();
+ assert.equal(h.calls(),1);assert.match(h.notices.at(-1),/正在喂食 1/);
+ h.advance(100);await h.controller.pulse();assert.equal(h.calls(),1);
+ h.advance(50);await h.controller.pulse();assert.equal(h.calls(),2);assert.equal(h.controller.state().phase,'done');
+ assert.equal(h.held(),false);assert.ok([...h.backing.values()].every(x=>x===null));
 });

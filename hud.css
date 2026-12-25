@@ -294,7 +294,16 @@
 #pc-hud .pc-sweep-chip small { font-size: 12px; opacity: 1; }
 #pc-hud .pc-sweep-reg-head { font-size: 13px; padding: 6px; }
 #pc-hud .pc-sweep-reg-head button { min-height: 34px; font-size: 12px; color: #ff8796; }
-#pc-hud #pc-offline-message { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--pc-red); background: var(--pc-bg); border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+#pc-hud #pc-offline-message { margin: 0; padding: 5px 8px; border: 1px solid var(--pc-line); background: var(--pc-surface); border-radius: 5px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+#pc-hud #pc-offline-message:empty { display: none; }
+#pc-hud .pc-offline-mode-head { display: grid; gap: 5px; min-width: 0; }
+#pc-hud .pc-offline-mode-head .pc-offline-tabs { margin: 0; }
+#pc-hud .pc-offline-mode-hint { display: flex; align-items: baseline; gap: 6px; padding: 0 2px; color: var(--pc-muted); font-size: 13px; line-height: 1.4; min-width:0; }
+#pc-hud .pc-offline-hint-icon { flex: 0 0 auto; color: var(--pc-success); font-size: 14px; }
+#pc-hud .pc-offline-hint-auto { display: none; }
+#pc-hud .pc-offline-mode-head:has(#pc-offline-tab-auto[aria-selected="true"]) .pc-offline-hint-manual { display: none; }
+#pc-hud .pc-offline-mode-head:has(#pc-offline-tab-auto[aria-selected="true"]) .pc-offline-hint-auto { display: inline; }
+#pc-hud #pc-offline-auto-view>.pc-offline-risk { margin-top: 0; }
 #pc-hud .pc-row-capture-note { color: var(--pc-warning); font-size: 12.5px; line-height: 1.5; }
 #pc-hud .pc-capture-last { margin: 4px 0; color: var(--pc-muted); font-size: 12.5px; line-height: 1.5; }
 #pc-hud .pc-capture-last:empty { display: none; }
@@ -1038,7 +1047,7 @@
 }
 
 @media (min-width: 501px) {
-  #pc-hud #pc-offline-message { min-height: 64px; }
+  #pc-hud #pc-offline-message { min-height: 0; }
 }
 
 /* 自定义宽高：尺寸属于面板，不缩放内部控件；小窗按自身宽度触发紧凑布局，而非只看浏览器宽度。 */
@@ -1489,3 +1498,52 @@
 #pc-hud #pc-offline-panel :is(.pc-sweep-chip small,.pc-sweep-reg-head button,.pc-sweep-hint){font-size:12px}
 #pc-hud #pc-offline-panel :is(.pc-offline-catchable-list,.pc-offline-catchable-head button,#pc-offline-message){font-size:14px}
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-dex-panel .pc-dex-region>strong{font-size:17px}
+
+/* 今日行动 · 真实进度微动效与仅导航快捷入口 */
+#pc-hud .pc-today-meter { position: relative; grid-column: 1 / -1; width: 100%; height: 4px; margin: 2px 0 0; border-radius: 5px; overflow: hidden; background: #141720; }
+#pc-hud .pc-today-meter > progress { position: absolute; inset: 0; opacity: 0; margin: 0; height: 100%; }
+#pc-hud .pc-today-meter > span { position: absolute; inset: 0 auto 0 0; width: 0; background: #ef526c; border-radius: 5px; }
+#pc-hud .pc-today-meter[data-motion="advance"] > span { transition: width 320ms cubic-bezier(.2,.75,.3,1); }
+#pc-hud .pc-today-task[data-state="done"] .pc-today-meter > span { background: var(--pc-success); }
+#pc-hud .pc-today-task[data-complete-pulse="true"] { animation: pc-today-complete 480ms ease-out 1; }
+@keyframes pc-today-complete { from { box-shadow: inset 0 0 0 1px #a8ead1, 0 0 8px #7ce8b966; } to { box-shadow: none; } }
+#pc-hud button.pc-today-jump { min-width: 0; min-height: 25px; padding: 2px 6px; margin: 0; font-size: 11px; line-height: 1.2; color: #ffb5bc; border: 1px solid #714450; border-radius: 5px; background: #30212b; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+#pc-hud .pc-today-jump:is(:hover,:focus-visible) { border-color: #ff9ca9; color: #fff1f2; }
+#pc-hud .pc-today-task-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: 0 0 20px; color: #f4aab2; font: 700 15px/1 monospace; }
+#pc-hud .pc-today-task-icon :is(.pc-mon-thumb,.pc-nav-icon) { width: 100%; height: 100%; }
+#pc-hud .pc-today-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; min-width: 0; }
+#pc-hud button.pc-today-quick { display: grid; grid-template-columns: 23px minmax(0,1fr) auto; align-items: center; gap: 5px; min-width: 0; min-height: 42px; padding: 5px 7px; text-align: left; border: 1px solid #583b46; border-radius: 6px; background: linear-gradient(140deg,#2c202a,#191b23 75%); color: #f4edf0; cursor: pointer; }
+#pc-hud .pc-today-quick:is(:hover,:focus-visible) { border-color: #de8593; background: #38252d; }
+#pc-hud .pc-today-quick:disabled { opacity: .62; cursor: default; }
+#pc-hud .pc-today-quick-icon { display: grid; place-items: center; width: 23px; height: 23px; font: 700 17px/1 monospace; color: #f4aab2; background: #38242b; border: 1px solid #79545d; border-radius: 4px; }
+#pc-hud .pc-today-quick-icon :is(.pc-mon-thumb,.pc-nav-icon) { width: 100%; height: 100%; }
+#pc-hud .pc-today-quick strong { display: block; font-size: 13px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+#pc-hud .pc-today-quick small { display: block; font-size: 11px; line-height: 1.25; color: #d1bac2; overflow-wrap: anywhere; }
+#pc-hud .pc-today-arrow { font-size: 17px; color: #ea9eaa; }
+#pc-hud .pc-today-nav-note { color: #ffdb94; font-size: 12px; margin: 0; }
+#pc-hud button.pc-today-jump:focus-visible, #pc-hud button.pc-today-quick:focus-visible { outline: 2px solid var(--pc-focus); outline-offset: 1px; }
+@media (min-width: 640px) {
+  #pc-hud .pc-widget:not([data-panel-tight="true"]) .pc-today-quick strong { font-size: 14px; }
+  #pc-hud .pc-widget:not([data-panel-tight="true"]) .pc-today-quick small { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pc-hud .pc-today-meter[data-motion="advance"] > span { transition: none; }
+  #pc-hud .pc-today-task[data-complete-pulse="true"] { animation: none; }
+}
+
+/* Native pixel icon layer: fixed same-origin paths, with original SVG/mark visible until a successful load. */
+#pc-hud .pc-game-icon{position:relative;width:22px;height:22px;flex-basis:22px;display:inline-grid;place-items:center;overflow:hidden;flex-shrink:0;pointer-events:none}
+#pc-hud .pc-game-icon-fallback{width:100%;height:100%;display:grid;place-items:center;line-height:1}
+#pc-hud .pc-game-icon .pc-game-icon-fallback>svg{width:100%;height:100%;display:block;flex-basis:auto}
+#pc-hud .pc-game-icon>img{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;transform:translate(-50%,-50%) scale(var(--pc-icon-zoom,1.35))}
+#pc-hud .pc-game-icon>img[hidden]{display:none!important}
+#pc-hud .pc-game-icon:has(>img[data-pcg-game-ready])>.pc-game-icon-fallback{visibility:hidden}
+#pc-hud .pc-game-icon img[data-pcg-game-icon="today"]{--pc-icon-zoom:1.1}
+#pc-hud .pc-game-icon img[data-pcg-game-icon="grass"]{--pc-icon-zoom:1}
+#pc-hud .pc-game-icon img:is([data-pcg-game-icon="offline"],[data-pcg-game-icon="egg"],[data-pcg-game-icon="nature"]){--pc-icon-zoom:1.65}
+#pc-hud .pc-nav button>.pc-game-icon{width:19px;height:19px;flex-basis:19px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button>.pc-game-icon{width:17px;height:17px;flex-basis:17px}
+#pc-hud .pc-dex-tabs button>.pc-game-icon{width:18px;height:18px;flex-basis:18px}
+#pc-hud .pc-berry-title{display:flex;align-items:center;gap:5px;min-width:0}
+#pc-hud .pc-berry-title>.pc-game-icon{width:22px;height:22px;flex-basis:22px;color:var(--pc-success)}
+#pc-hud .pc-game-icon img:is([data-pcg-game-icon^="taste-"],[data-pcg-game-icon="mystery-candy"]){--pc-icon-zoom:1.65}

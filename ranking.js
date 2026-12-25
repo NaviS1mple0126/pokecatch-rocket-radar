@@ -4,8 +4,14 @@
   const D=root.PCG_RANKING_DATA;
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const finite=x=>Number.isFinite(x)&&x>0;
-  const compare=(mode)=>(a,b)=>b[mode]-a[mode]||a.id-b.id;
-  const score=(raw,top)=>top>0?raw/top*100:0;
+  const compare=(mode,top,powerTop)=>(a,b)=>{
+    const diff=top>0?(b[mode]-a[mode])/top*100:0;
+    if(Math.abs(diff)>1e-9)return diff;
+    const output=powerTop>0?(b.power-a.power)/powerTop*100:0;
+    if(mode==='combined'&&Math.abs(output)>1e-9)return output;
+    return a.id-b.id;
+  };
+  const score=(raw,top)=>top>0?Math.min(100,Math.max(0,raw/top*100)):0;
   function calculate(data){
     const all=new Map(data.types.map(([key])=>[key,[]]));
     for(const [id,name,types,hp,atk,def,spa,spd,learn] of data.mons){
@@ -22,8 +28,8 @@
       }
     }
     for(const [type,list] of all){
-      const orderedPower=[...list].sort(compare('power')),orderedCombined=[...list].sort(compare('combined'));
-      const firstPower=orderedPower[0]?.power||0,firstCombined=orderedCombined[0]?.combined||0;
+      const firstPower=list.reduce((m,r)=>Math.max(m,r.power),0),firstCombined=list.reduce((m,r)=>Math.max(m,r.combined),0);
+      const orderedPower=[...list].sort(compare('power',firstPower,firstPower)),orderedCombined=[...list].sort(compare('combined',firstCombined,firstPower));
       orderedPower.forEach((r,i)=>{r.powerRank=i+1;r.powerScore=score(r.power,firstPower);});
       orderedCombined.forEach((r,i)=>{r.combinedRank=i+1;r.combinedScore=score(r.combined,firstCombined);});
       all.set(type,{power:orderedPower,combined:orderedCombined});
@@ -58,12 +64,12 @@
     '<label class="pc-rank-owned"><input id="pc-rank-owned" type="checkbox"> 仅当前持有</label></div>'+
     '<p id="pc-rank-status" role="status"></p><div class="pc-rank-head"><span>排名</span><span>精灵 / 本系招式</span><span>威力</span><span>综合</span></div>'+
     '<div id="pc-rank-rows"></div><div class="pc-rank-pages"><button type="button" id="pc-rank-prev">上一页</button><span id="pc-rank-page"></span><button type="button" id="pc-rank-next">下一页</button></div>'+
-    '<details class="pc-rank-explain"><summary>评分说明</summary>采用已打包的历史游戏 '+esc(D?.version||'未知')+' 数据，当前技能继承及特殊形态的完整实时规则未验证。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
+    '<details class="pc-rank-explain"><summary>评分说明</summary>采用已打包的历史游戏 '+esc(D?.version||'未知')+' 数据，当前技能继承及特殊形态的完整实时规则未验证。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）；综合同分时优先本系威力，再按图鉴编号。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
   function format(x,n=1){return Number(x).toFixed(n);}
   function rowsMarkup(list,owned,mode,highlight=null){
     return list.map(r=>{const m=r.skills[0],rank=mode==='combined'?r.combinedRank:r.powerRank;
       const rows=r.skills.map(s=>'<li>'+esc(s.label)+' · '+(s.category==='spec'?'特攻':'物攻')+' · 威力 '+format(s.power,1)+' · 命中 '+format(s.accuracy,1)+'% · 攻击 '+s.attack+' · '+format(s.value,0)+'</li>').join('');
-      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number">第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small></span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
+      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number"'+([1,2,3].includes(rank)?' data-podium="'+rank+'"':'')+'>第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small></span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
     }).join('');
   }
   function bind($,readSave){

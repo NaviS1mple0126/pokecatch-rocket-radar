@@ -88,3 +88,5 @@
 #pc-hud .pc-nature-pred{grid-template-columns:minmax(60px,.9fr) minmax(0,1fr) minmax(0,1fr)}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-pred{font-size:13px;grid-template-columns:minmax(58px,.85fr) minmax(0,1fr) minmax(0,1fr)}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mon-boost{max-width:65px;overflow-wrap:anywhere}
+#pc-hud .pc-nature-stock>span{display:inline-flex;align-items:center;gap:3px}
+#pc-hud .pc-nature-stock .pc-nature-item-icon{width:18px;height:18px;flex-basis:18px}

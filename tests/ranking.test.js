@@ -35,7 +35,7 @@ test('all 18 types sorted independently with separate rankings and scores, and f
    assert.ok(rows.power.length>0);assert.ok(rows.combined.length>0);
    for(const mode of ['power','combined']){
      const ranks=rows[mode];assert.equal(ranks[0][mode+'Score'],100);
-     for(let i=0;i<ranks.length;i++){const r=ranks[i];assert.equal(r.type,type);assert.ok(r.types.includes(type));assert.equal(r[mode+'Rank'],i+1);if(i)assert.ok(ranks[i-1][mode]>=r[mode]);}
+     for(let i=0;i<ranks.length;i++){const r=ranks[i];assert.equal(r.type,type);assert.ok(r.types.includes(type));assert.equal(r[mode+'Rank'],i+1);if(i)assert.ok(ranks[i-1][mode]>=r[mode]||Math.abs(ranks[i-1][mode+'Score']-r[mode+'Score'])<=1e-9);}
      const chosen=ranks[Math.min(6,ranks.length-1)];const filtered=R.filterRows(ranks,{ownedOnly:true,owned:new Set([chosen.id])});
      assert.equal(filtered.length,1);assert.equal(filtered[0][mode+'Rank'],chosen[mode+'Rank']);
    }
@@ -54,5 +54,30 @@ test('ranking UI includes filter and pagination controls, and static estimates c
  const {PCG_RANKING:R}=fixture();const html=R.markup();for(const id of ['type','mode','search','owned','prev','next','rows','status','page'])assert.match(html,new RegExp('id="pc-rank-'+id+'"'));
  assert.match(html,/历史游戏/);assert.match(html,/理论比较，不等于实际胜率/);
  const escaped=R.rowsMarkup([{id:1,name:'<bad>',types:['fire'],type:'fire',skills:[{label:'<badmove>',category:'phys',power:1,accuracy:1,attack:1,value:1}],panel:{hp:1,def:1,spd:1},powerRank:1,combinedRank:1,powerScore:100,combinedScore:100}],new Set(),'power');
- assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);assert.match(escaped,/pc-rank-number">第1名</);assert.doesNotMatch(escaped,/data-medal/);
+ assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);assert.match(escaped,/pc-rank-number" data-podium="1">第1名</);assert.doesNotMatch(escaped,/data-medal/);
+});
+
+
+test('榜单前三名仅按当前威力/综合原始排名显示金银铜徽标，筛选不重新编号',()=>{
+ const {PCG_RANKING:R}=fixture(),all=R.rankings().get('fire');
+ for(const mode of ['power','combined']){
+  const rows=all[mode].slice(0,4),html=R.rowsMarkup(rows,new Set(),mode);
+  for(let medal=1;medal<=3;medal++)assert.match(html,new RegExp('data-podium="'+medal+'">第'+medal+'名'));
+  assert.match(html,/pc-rank-number">第4名/);
+  assert.doesNotMatch(R.rowsMarkup([rows[3]],new Set(),mode),/data-podium/);
+  assert.match(R.rowsMarkup([rows[1]],new Set(),mode,rows[1].id),/data-podium="2">第2名/);
+ }
+ const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8');
+ for(let medal=1;medal<=3;medal++)assert.ok(css.includes('#pc-hud #pc-rank-rows .pc-rank-number[data-podium="'+medal+'"]'));
+ assert.doesNotMatch(css,/#modal-root[^\n]*data-podium/);
+});
+
+test('幽灵综合完全同分时本系输出优先，起源骑拉帝纳排在普通形态之前',()=>{
+ const {PCG_RANKING:R}=fixture(),ghost=R.rankings().get('ghost'),origin=ghost.combined[0],altered=ghost.combined[1];
+ assert.equal(origin.id,48701);assert.equal(altered.id,487);assert.equal(origin.combined,altered.combined);
+ assert.equal(origin.combinedScore,100);assert.equal(altered.combinedScore,100);assert.ok(origin.power>altered.power);
+ assert.equal(R.speciesRanks(48701).types.find(t=>t.type==='ghost').combinedRank,1);
+ assert.equal(R.speciesRanks(487).types.find(t=>t.type==='ghost').combinedRank,2);
+ assert.equal(origin.powerRank,3);assert.equal(altered.powerRank,11);
+ assert.match(R.markup(),/综合同分时优先本系威力/);
 });

@@ -1,0 +1,45 @@
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const {load,root}=require('./helpers.cjs');
+function make(){
+ const c=load();
+ for(const f of ['trade-plan.js','trade-auto-ui.js','trade-plan-ui.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),c);
+ const api=c.PCG_TRADE_AUTO_UI;
+ const html=c.PCG_TRADE_PLAN_UI.markup();
+ const els=new Map([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',innerHTML:'',textContent:'',checked:false,disabled:false,hidden:false}]));
+ const get=id=>els.get('pc-trade-'+id),at=Date.now(),scope='1:2|all',day='2026-12-25';
+ get('attempts').value='3';
+ const a={uid:'a',id:10,shiny:true},b={uid:'b',id:10,shiny:true};
+ const step={offerId:'world-a',uid:'a',give:10,want:1,receive:1,tier:0,fee:75000,level:10,walletKey:'all',region:'kanto',copyCount:2};
+ const source={scope,day,resetAt:at+100000,complete:true,mode:'world',stock:{mons:[a,b],dex:{10:{shiny:1},11:{shiny:1},12:{shiny:1}}},targets:[],offers:[],wallets:{all:100000},quotas:[{tier:0,available:1}],slots:0};
+ const s={scope,day,resetAt:source.resetAt,ready:true,boardReady:true,board:[step],wallets:{all:100000},quotas:source.quotas,offers:[],slots:0};
+ let started=[],opened=[],renderCount=0,paused=0,restored=0,state={phase:'off',scope:null},status=s;
+ const session={state:()=>state,restore:async()=>{restored++;},start:async p=>{started.push(p);state={scope,active:true,phase:'running',text:'已开始',counts:{total:1,success:0,open:0},fees:{success:0,loss:0,locked:0,refunded:0},jobs:p.jobs};},pause:async()=>{paused++;state={...state,active:false,phase:'paused'};},pulse:async()=>{}};
+ const bind=api.bind(id=>els.get(id),{session,readPlan:()=>source,readStatus:()=>status,readFresh:()=>source,open:scope=>opened.push(scope),visible:()=>true,clock:()=>at,refresh:()=>{renderCount++;}});
+ return {c,api,html,get,bind,s,source,session,started,opened,paused:()=>paused,restored:()=>restored,renderCount:()=>renderCount,setStatus:x=>{status=x;}};
+}
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+test('真实市场即时单满挂单位仍可一键授权，默认没有主动撤单损失',async()=>{
+ const h=make();h.bind.render();await settle();
+ assert.match(h.get('auto-plan').innerHTML,/即时交换/);assert.match(h.get('auto-summary').innerHTML,/75,000/);
+ assert.equal(h.get('start').disabled,false);
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);const p=h.started[0];
+ assert.equal(p.jobs[0].uid,'a');assert.equal(p.jobs[0].offerId,'world-a');assert.equal(p.maxCost,75000);assert.equal(p.maxLoss,0);assert.equal(p.maxAttempts,3);assert.equal(p.allowCancel,false);
+ assert.match(h.get('job').innerHTML,/额外损失/);assert.equal(h.get('pause').disabled,false);
+ h.get('pause').onclick({isTrusted:true});await settle();assert.equal(h.paused(),1);
+});
+test('未读取真实闪光市场不推荐、明确提供打开市场入口；实时更换订单不得替用户确认',async()=>{
+ const h=make();h.setStatus({...h.s,boardReady:false,board:[]});h.bind.render();await settle();
+ assert.equal(h.get('start').disabled,true);assert.match(h.get('auto-summary').innerHTML,/打开游戏市场/);
+ h.get('open-native').onclick({isTrusted:true});assert.equal(h.opened.length,1);
+ h.setStatus(h.s);h.bind.render();await settle();h.get('start').onpointerdown({button:0});
+ h.setStatus({...h.s,board:[{...h.s.board[0],offerId:'world-other'}]});h.bind.render();
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,0);
+});
+test('核实的总费用与额外损失分别展示，未知余额不冒充零；提速只在原生支持时开放',async()=>{
+ const h=make();h.bind.render();await settle();assert.equal(h.get('speed').disabled,true);
+ h.setStatus({...h.s,withdrawSupported:true});h.get('speed').checked=true;h.get('loss').value='50000';h.get('budget').value='125000';h.bind.render();
+ assert.equal(h.get('speed').disabled,false);await h.get('start').onclick({isTrusted:true});
+ assert.equal(h.started[0].maxCost,125000);assert.equal(h.started[0].maxLoss,50000);assert.equal(h.started[0].allowCancel,true);
+ const out=h.api.jobMarkup({scope:'x',counts:{total:2,success:1},fees:{success:75000,loss:150000,locked:75000,refunded:75000},text:'已核实'});
+ assert.match(out,/150,000/);assert.match(out,/挂单占用/);assert.match(out,/已退费/);
+});

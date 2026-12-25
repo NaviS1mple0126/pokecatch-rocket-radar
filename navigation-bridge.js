@@ -96,6 +96,10 @@
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
   function tradePlan() { return request('tradePlan')?.tradePlan ?? null; }
+  function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
+  function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
+  function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }
+  function tradeDisarm(input={}) { return request('tradeDisarm',input); }
   function tradeNotice() { return request('tradeNotice')?.tradeNotice ?? null; }
   function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
   function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
@@ -113,5 +117,5 @@
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function natureDisarm(grant){return request('natureDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, commit, evidence, openDexMon, friendOffers, dailyStatus, tradePlan, tradeNotice, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, commit, evidence, openDexMon, friendOffers, dailyStatus, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -83,3 +83,61 @@ test('性格默认每页10只、未来10次，推荐减项随输出辅助切换�
  get('horizon').value='15';get('horizon').onchange();assert.equal(reads.at(-1).horizon,15);
  assert.equal([...get('forecast').innerHTML.matchAll(/data-nature-td=/g)].length,16);
 });
+
+test('已授权喂食只有完成或已核实消费后结束才重读一次，保留筛选角色、页码并清除旧目标',async()=>{
+ let scope='1:2|all',time=4000,phase='off',working=false,spentFlavor=0,spentRainbow=0,cfg=null,reads=0,pulses=0;
+ const taste={h:'atk',up:{spa:23},n:8,sw:{}},stock=Object.fromEntries(P.ITEMS.map(k=>[k,100]));
+ let rows=Array.from({length:21},(_,i)=>({uid:'mon-'+i,id:25,baseId:25,level:100,shiny:true,td:0,taste,eligible:true,needsTopUp:true}));
+ const elements=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',checked:false,hidden:false,disabled:false,innerHTML:'',textContent:''}]));
+ const get=id=>elements.get('pc-nature-'+id),started=[];
+ const session={state:()=>({phase,working,blocked:null,spentFlavor,spentRainbow,cfg}),pulse(){pulses++;},stop(){phase='off';},async start(c){cfg=c;spentFlavor=spentRainbow=0;phase='running';started.push(c);return true;}};
+ const bound=U.bind(id=>elements.get(id),{session,planner:P,clock:()=>time,scopeRead:()=>scope,visible:()=>true,
+   inventoryRead:input=>{reads++;return {scope,filter:input.filter,shinyOnly:input.shinyOnly,complete:true,rows,total:rows.length,offset:0,nextOffset:null};},
+   statusRead:req=>({scope,sourceReady:true,safe:true,observedAt:time,mon:rows.find(m=>m.uid===req.uid),stock,forecast:[],recommendation:{output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}}})});
+ const select=id=>get('list').onclick({target:{closest:()=>({dataset:{natureUid:id}})}});
+ const start=async id=>{select(id);get('flavor').value='spa';get('flavor').onchange();assert.equal(get('start').disabled,false);await get('start').onclick();};
+ get('filter').value='topup';get('search').value='25';get('shiny').checked=true;get('reserve-rainbow').value=get('reserve-flavor').value='0';bound.pulse(true);
+ get('next').onclick();get('next').onclick();assert.equal(get('page').textContent,'3 / 3');
+ select('mon-20');get('recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
+ await start('mon-20');assert.equal(reads,1);assert.equal(get('refresh').disabled,true);
+ const beforeTick=pulses,beforeList=get('list').innerHTML;bound.tick();bound.tick();assert.equal(pulses,beforeTick+2);assert.equal(reads,1);assert.equal(get('list').innerHTML,beforeList);
+ for(let i=0;i<3;i++){spentFlavor++;time+=600;bound.pulse(true);assert.equal(reads,1);}
+ rows=rows.filter(m=>m.uid!=='mon-20');phase='done';working=true;bound.pulse(true);assert.equal(reads,1);
+ working=false;bound.pulse(true);assert.equal(reads,2);assert.equal(get('page').textContent,'2 / 2');assert.equal(get('selected').hidden,true);assert.equal(get('start').disabled,true);
+ assert.equal(get('filter').value,'topup');assert.equal(get('search').value,'25');assert.equal(get('shiny').checked,true);assert.equal(get('refresh').disabled,false);
+ assert.doesNotMatch(get('list').innerHTML,/mon-20/);bound.pulse(true);assert.equal(reads,2);
+ const afterDone=pulses;bound.tick();assert.equal(pulses,afterDone);
+ select('mon-19');assert.match(get('recommendation').innerHTML,/辅助.*悠闲/);
+ // Explicit pause before any native success does not rescan. A partial verified run does.
+ await start('mon-19');phase='off';bound.pulse(true);assert.equal(reads,2);
+ await start('mon-19');spentRainbow=1;phase='off';bound.pulse(true);assert.equal(reads,3);assert.equal(get('selected').hidden,true);
+ assert.equal(started.length,3);
+ // Changing account during a session clears the previous run; the new account scans only once.
+ await start('mon-19');spentFlavor=1;scope='9:9|all';rows=[];bound.pulse(true);assert.equal(reads,4);assert.equal(get('selected').hidden,true);
+ bound.pulse(true);assert.equal(reads,4);assert.doesNotMatch(get('list').innerHTML,/mon-/);
+});
+
+test('主队、活动队伍与电脑实时位置变化同步列表且均能授权；培养位置仍只能看',async()=>{
+ const scope='1:2|all',uid='actual-team',stock=Object.fromEntries(P.ITEMS.map(k=>[k,100]));
+ let mon={uid,id:25,baseId:25,level:100,td:3,taste:{h:'atk',up:{spa:23},n:8,sw:{}},eligible:true,location:'team'};
+ const rows=[{...mon,location:'pc',needsTopUp:true}];
+ const elements=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',checked:false,hidden:false,disabled:false,innerHTML:'',textContent:''}]));
+ const get=id=>elements.get('pc-nature-'+id),started=[];
+ const session={state:()=>({phase:'off',working:false,blocked:null}),pulse(){},stop(){},async start(c){started.push(c);return true;}};
+ const read=()=>({scope,sourceReady:true,safe:true,observedAt:4000,mon,stock,forecast:[]});
+ const bound=U.bind(id=>elements.get(id),{session,planner:P,clock:()=>4000,scopeRead:()=>scope,visible:()=>true,
+  inventoryRead:()=>({scope,filter:'topup',shinyOnly:false,complete:true,rows,total:1,offset:0,nextOffset:null}),
+  statusRead:()=>mon.eligible?read():{...read(),mon:null},previewRead:()=>({...read(),complete:true,readOnly:true})});
+ get('filter').value='topup';get('reserve-rainbow').value=get('reserve-flavor').value='0';bound.pulse(true);
+ get('list').onclick({target:{closest:()=>({dataset:{natureUid:uid}})}});
+ assert.match(get('list').innerHTML,/队伍/);assert.doesNotMatch(get('list').innerHTML,/电脑|仅查看/);
+ get('flavor').value='spa';get('flavor').onchange();assert.equal(get('start').disabled,false);
+ await get('start').onclick();assert.equal(started.length,1);assert.equal(started[0].uid,uid);
+ mon={...mon,location:'reserved',eligible:true};bound.pulse(true);
+ assert.match(get('list').innerHTML,/活动队伍/);assert.doesNotMatch(get('list').innerHTML,/仅查看/);assert.equal(get('start').disabled,false);
+ mon={...mon,location:'nursery',eligible:false};bound.pulse(true);
+ assert.match(get('list').innerHTML,/培育屋 · 仅查看/);assert.equal(get('start').disabled,true);
+ mon={...mon,location:'team',eligible:true};bound.pulse(true);
+ assert.match(get('list').innerHTML,/队伍/);assert.doesNotMatch(get('list').innerHTML,/仅查看/);assert.equal(get('start').disabled,false);
+ mon={...mon,location:'pc'};bound.pulse(true);assert.match(get('list').innerHTML,/电脑/);assert.doesNotMatch(get('list').innerHTML,/队伍/);
+});

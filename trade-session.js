@@ -1,0 +1,250 @@
+// Confirmed NPC exchange jobs, with account/day scoped durable intents. No direct game writes.
+(function(root){
+ 'use strict';
+ const nat=n=>Number.isSafeInteger(n)&&n>=0,positive=n=>nat(n)&&n>0,uid=v=>typeof v==='string'&&v.length>0&&v.length<=128;
+ const clone=v=>JSON.parse(JSON.stringify(v)),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const stepKind=k=>k==='instant'?'accept':k;
+ const terminal=new Set(['success','failed','restored','withdrawn']);
+ function normalize(plan){
+  if(!uid(plan?.scope)||!uid(plan.day)||!positive(plan.resetAt)||!nat(plan.maxCost)||!nat(plan.maxLoss??plan.maxCost)||
+    !positive(plan.maxAttempts)||plan.maxAttempts>10||!Array.isArray(plan.jobs)||!plan.jobs.length||plan.jobs.length>20)return null;
+  const jobs=[],seen=new Set(),targets=new Set(),offerIds=new Set();
+  for(const j of plan.jobs){
+   const kind=stepKind(j?.kind);
+   if(!['accept','post'].includes(kind)||!uid(j.uid)||!positive(j.give)||!positive(j.want)||j.give===j.want||!positive(j.fee)||
+     !nat(j.tier)||j.tier>2||!uid(j.walletKey)||seen.has(j.uid)||targets.has(j.want)||
+     (kind==='accept'&&(!uid(j.offerId)||offerIds.has(j.offerId))))return null;
+   seen.add(j.uid);targets.add(j.want);if(j.offerId)offerIds.add(j.offerId);
+   jobs.push({kind,uid:j.uid,give:j.give,want:j.want,receive:positive(j.receive)?j.receive:j.want,tier:j.tier,fee:j.fee,walletKey:j.walletKey,...(kind==='accept'?{offerId:j.offerId}:{})});
+  }
+  if(jobs.reduce((n,j)=>n+j.fee,0)>plan.maxCost)return null;
+  return {scope:plan.scope,day:plan.day,resetAt:plan.resetAt,maxCost:plan.maxCost,maxLoss:plan.maxLoss??plan.maxCost,maxAttempts:plan.maxAttempts,allowCancel:plan.allowCancel===true,jobs};
+ }
+ const owned=(s,j)=>Array.isArray(s.owned)&&s.owned.filter(m=>m.uid===j.uid&&m.id===j.give&&m.shiny===true).length===1;
+ const offers=s=>Array.isArray(s?.offers)?s.offers:Array.isArray(s?.orders)?s.orders:[];
+ const receipts=s=>Array.isArray(s?.receipts)?s.receipts:s?.receipt?[s.receipt]:[];
+ const orderId=o=>o?.orderId??o?.id;
+ const knownIds=(s,records)=>[...new Set([...offers(s).map(orderId),...receipts(s).map(orderId),...(records??[]).flatMap(j=>j.tries.map(t=>t.orderId))].filter(uid))];
+ const idList=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
+ const capture=(s,j)=>({beforeOwned:[...new Set((s?.owned||[]).map(m=>m?.uid).filter(uid))],beforeTaken:[...new Set((s?.taken||s?.beforeTaken||[]).map(x=>typeof x==='string'?x:x?.id).filter(uid))],beforeTrades:nat(s?.trades)?s.trades:nat(s?.beforeTrades)?s.beforeTrades:null,level:s?.owned?.find(m=>m.uid===j.uid)?.level??null,receive:j.receive});
+ const validWatch=w=>w&&idList(w.beforeOwned)&&idList(w.beforeTaken)&&nat(w.beforeTrades)&&positive(w.level)&&w.level<=100&&positive(w.receive)&&idList(w.beforeIds);
+
+ const matches=(o,j)=>uid(orderId(o))&&(o.uid??o.giveUid)===j.uid&&o.give===j.give&&o.want===j.want&&o.fee===j.fee&&o.walletKey===j.walletKey;
+ function makeJobs(plan){return plan.jobs.map((j,i)=>({...j,index:i,tries:[],state:'queued'}));}
+ function tally(rec){
+  const fees={success:0,loss:0,locked:0,refunded:0,charged:0},counts={total:rec?.jobs.length??0,success:0,failed:0,open:0,pending:rec?.pending?1:0};
+  for(const j of rec?.jobs??[]){
+   if(j.state==='success')counts.success++;else if(j.state==='failed')counts.failed++;else if(j.state==='open')counts.open++;
+   for(const t of j.tries){if(t.result){const r=t.result;fees.charged+=r.charged;fees.refunded+=r.refunded;if(r.outcome==='success')fees.success+=r.charged-r.refunded;else fees.loss+=r.charged-r.refunded;}
+    else fees.locked+=j.fee;
+   }
+  }
+  return {fees,counts};
+ }
+ function validRecord(r,scope){
+  if(!r||r.v!==1||typeof r.active!=='boolean'||!uid(r.id)||!nat(r.seq)||!Array.isArray(r.jobs))return false;
+  const plan=normalize(r.plan);if(!plan||plan.scope!==scope||!eq(plan,r.plan)||r.jobs.length!==plan.jobs.length)return false;
+  const ids=new Set();
+  for(let i=0;i<r.jobs.length;i++){
+   const j=r.jobs[i],expected=plan.jobs[i];
+   if(j.index!==i||Object.keys(expected).some(k=>j[k]!==expected[k])||!['queued','open','success','failed'].includes(j.state)||!Array.isArray(j.tries)||j.tries.length>plan.maxAttempts)return false;
+   for(const t of j.tries){
+    if(!uid(t.id)||ids.has(t.id)||!nat(t.at)||!uid(t.orderId))return false;ids.add(t.id);
+    if(t.result&&(!terminal.has(t.result.outcome)||!nat(t.result.charged)||!nat(t.result.refunded)||t.result.refunded>t.result.charged||t.result.charged>j.fee))return false;
+   }
+   if(j.state==='open'&&(!j.tries.length||j.tries.at(-1).result))return false;
+   if(j.state!=='open'&&j.tries.some(t=>!t.result))return false;
+  }
+  if(r.pending){
+   const p=r.pending;
+   if(!['prepared','sent'].includes(p.phase)||!['accept','post','withdraw'].includes(p.kind)||!nat(p.index)||!r.jobs[p.index]||!positive(p.action)||!nat(p.at)||
+      !Array.isArray(p.beforeIds)||!p.beforeIds.every(uid)||!uid(p.id)||!nat(p.walletBefore))return false;
+   if(p.kind==='withdraw'&&(!uid(p.orderId)||r.jobs[p.index].state!=='open'||r.jobs[p.index].tries.at(-1)?.orderId!==p.orderId))return false;
+   if(p.kind!=='withdraw'&&r.jobs[p.index].state!=='queued')return false;
+  }
+  return true;
+ }
+ function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate}={}){
+  const reader=readNative||read;
+  let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false;
+  async function source(){
+   const recover=[];
+   if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
+    const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive});
+   }
+   return reader(recover.length?{recover}:undefined);
+  }
+  function state(){return {phase,text,scope:rec?.plan.scope??null,...tally(rec),active:rec?.active===true,blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
+  function notice(p,t){phase=p;text=t;try{status(state());}catch{/* display cannot affect execution */}}
+  async function persist(next){
+   if(!validRecord(next,next.plan.scope))throw Error('作业记录无效');
+   await save(next.plan.scope,clone(next));
+   const found=await load(next.plan.scope);
+   if(!eq(found,next))throw Error('持久交换记录核对失败');
+   rec=next;
+  }
+  function proof(s,plan){return !!s&&s.scope===plan.scope&&nat(s.now)&&nat(s.resetAt)&&uid(s.day)&&s.day===plan.day&&s.resetAt===plan.resetAt&&now()<plan.resetAt&&s.now<plan.resetAt;}
+  function current(s){return proof(s,rec.plan)&&s.ready===true;}
+  function release(){if(held){held=false;unlock();}}
+  async function revoke(){if(!armed)return null;armed=false;try{return await disarm?.({scope:rec?.plan.scope});}catch{return null;}}
+  async function protect(reason){
+   blocked=reason;notice('blocked',reason);await revoke();release();
+   if(rec?.active)try{await persist({...rec,active:false});}catch{}
+  }
+  async function rearm(s){
+   if(pausedRequested||!current(s))return false;
+   const p=rec.plan,{fees}=tally(rec),r=await arm({spent:fees.success+fees.loss+fees.locked,loss:fees.loss,scope:p.scope,day:p.day,resetAt:p.resetAt,steps:p.jobs,maxCost:p.maxCost,maxLoss:p.maxLoss,maxAttempts:p.maxAttempts,allowCancel:p.allowCancel});
+   if(pausedRequested){try{await disarm?.({scope:p.scope});}catch{}return false;}
+   if(r?.called===true||r?.ok===true){if(r.scope!=null&&r.scope!==p.scope)return false;armed=true;return true;}
+   notice('waiting',r?.reason||'等待原生交易授权');return false;
+  }
+  async function start(input){
+   if(running||rec?.pending||rec?.jobs.some(j=>j.state==='open'))return false;
+   running=true;
+   try{
+    const p=normalize(input),s=await source();if(!p||!proof(s,p)||s.ready!==true){notice('waiting','交换计划或当前原生交易条件待核实');return false;}
+    const prior=await load(p.scope);
+    if(prior&&(!validRecord(prior,p.scope)||prior.pending||prior.jobs.some(j=>j.state==='open'))){notice('blocked','本账号已有待核实交易，不能覆盖');return false;}
+    pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
+    await persist({v:1,id,plan:p,jobs:makeJobs(p),seq:prior?.seq??0,active:true,pending:null});
+    blocked=null;await rearm(s);if(pausedRequested)return false;notice('running','已确认今日交换作业');return true;
+   }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+  }
+  async function restore(scope){
+   if(running||!uid(scope))return false;running=true;
+   try{
+    await revoke();release();rec=null;blocked=null;pausedRequested=false;notice('off','尚未启用自动交换');
+    const r=await load(scope);if(!r)return false;
+    if(!validRecord(r,scope)){blocked='作业记录无法核实';notice('blocked',blocked);return false;}
+    rec=r;blocked=null;armed=false;pausedRequested=!r.active;
+    // A prepared marker was persisted before the sent marker, and no native call
+    // can occur until sent is confirmed. Only this phase may be cleared on reload.
+    if(r.pending?.phase==='prepared')await persist({...r,pending:null});
+    if(rec.pending?.phase==='sent'){await protect('上次交换已发起，等待原生订单或结果证据，绝不重放');return true;}
+    notice(rec.active?'waiting':'paused',rec.active?'已恢复今日已确认作业':'托管已暂停');return true;
+   }catch(e){notice('blocked',e.message||'读取作业失败');return false;}finally{running=false;}
+  }
+  function matchingReceipt(s,j,id,at){
+   const found=receipts(s).filter(r=>matches(r,j)&&orderId(r)===id&&terminal.has(r.outcome)&&nat(r.charged)&&nat(r.refunded)&&r.charged<=j.fee&&r.refunded<=r.charged&&(!nat(r.at)||r.at>=at));
+   if(found.length!==1)return null;const r=found[0];
+   if(offers(s).some(o=>orderId(o)===id)||r.outcome==='success'&&owned(s,j)||r.outcome!=='success'&&!owned(s,j))return null;
+   return {outcome:r.outcome,charged:r.charged,refunded:r.refunded,retryable:r.retryable===true};
+  }
+  function recordResult(j,t,r,s){
+   t.result=r;
+   j.state=r.outcome==='success'?'success':r.retryable&&j.kind==='post'&&j.tries.length<rec.plan.maxAttempts&&proof(s,rec.plan)?'queued':'failed';
+  }
+  async function reconcile(s){
+   if(!rec||s?.scope!==rec.plan.scope)return false;
+   const next=clone(rec);let changed=false;
+   // Recover only exact action-specific evidence, including an actual new order ID.
+   if(next.pending?.phase==='sent'){
+    const p=next.pending,j=next.jobs[p.index];
+    if(p.kind==='post'){
+     const rows=offers(s).filter(o=>matches(o,j)&&!p.beforeIds.includes(orderId(o)));
+     if(rows.length===1&&!owned(s,j)){
+      j.tries.push({id:p.id,at:p.at,orderId:orderId(rows[0]),proof:validWatch(p)?{beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive}:null,result:null});j.state='open';next.pending=null;changed=true;
+     }else{
+      const found=receipts(s).filter(r=>matches(r,j)&&!p.beforeIds.includes(orderId(r))&&nat(r.at)&&r.at>=p.at);
+      if(found.length===1){const result=matchingReceipt(s,j,orderId(found[0]),p.at);if(result){const t={id:p.id,at:p.at,orderId:orderId(found[0]),result:null};j.tries.push(t);recordResult(j,t,result,s);next.pending=null;changed=true;}}
+     }
+    }else if(p.kind==='accept'){
+     const result=matchingReceipt(s,j,j.offerId,p.at);
+     if(result){const t={id:p.id,at:p.at,orderId:j.offerId,result:null};j.tries.push(t);recordResult(j,t,result,s);next.pending=null;changed=true;}
+    }else{
+     const t=j.tries.at(-1),result=matchingReceipt(s,j,p.orderId,t.at);
+     if(result){recordResult(j,t,{...result,retryable:rec.plan.allowCancel===true&&result.outcome!=='success'},s);next.pending=null;changed=true;}
+    }
+   }
+   for(const j of next.jobs){
+    if(j.state!=='open')continue;const t=j.tries.at(-1),result=matchingReceipt(s,j,t.orderId,t.at);
+    if(result){recordResult(j,t,result,s);changed=true;}
+   }
+   if(changed){await persist(next);if(!rec.pending)release();try{refresh();}catch{}}
+   return changed;
+  }
+  function candidate(s){
+   if(!s)return null;
+   const p=rec.plan,{fees}=tally(rec),net=fees.success+fees.loss+fees.locked;
+   for(const j of rec.jobs){
+    if(j.state!=='queued'||!owned(s,j)||j.tries.length>=p.maxAttempts||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
+       net+j.fee>p.maxCost||fees.loss>p.maxLoss||
+       !s.quotas?.some(q=>q.tier===j.tier&&q.available>0)||j.kind==='post'&&!(s.slots>0))continue;
+    return {j,kind:j.kind};
+   }
+   if(p.allowCancel&&s.withdrawSupported===true){
+    for(const j of rec.jobs){const t=j.state==='open'&&j.tries.at(-1),o=t&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
+     if(o?.no===true&&fees.loss+j.fee<=p.maxLoss)return {j,kind:'withdraw',orderId:t.orderId};
+    }
+   }
+   return null;
+  }
+  async function execute(s,c){
+   const {j,kind}=c,p=rec.plan;
+   const action=Math.max(rec.seq+1,Math.floor(now()));if(!positive(action))return;
+   const pending={phase:'prepared',id:rec.id+':'+action,index:j.index,kind,action,at:s.now,...capture(s,j),beforeIds:knownIds(s,rec.jobs),walletBefore:s.wallets[j.walletKey],...(c.orderId?{orderId:c.orderId}:{})};
+   await persist({...rec,seq:action,pending});
+   const locked=!pausedRequested&&lock();if(!locked){await persist({...rec,pending:null});return;}
+   held=true;try{
+    const fresh=await source(),again=candidate(fresh);
+    if(pausedRequested||!current(fresh)||!guard(true)||!again||again.j.index!==j.index||again.kind!==kind||again.orderId!==c.orderId){
+     await persist({...rec,pending:null});notice('waiting','交换条件更新，等待重新核对');return;
+    }
+    if(kind!=='withdraw'&&typeof validate==='function'){
+     let checked;try{checked=await validate(j,fresh);}catch{checked=false;}
+     if(checked!==true&&checked?.ok!==true){const next=clone(rec);next.jobs[j.index].state='failed';next.pending=null;await persist(next);notice('running',checked?.reason||'图鉴补全价值或换出个体已变化，安全跳过本方案');return;}
+    }
+    await persist({...rec,pending:{...pending,phase:'sent',at:fresh.now,...capture(fresh,j),beforeIds:knownIds(fresh,rec.jobs),walletBefore:fresh.wallets[j.walletKey]}});
+    const final=await source(),last=candidate(final);
+    if(pausedRequested||!current(final)||!guard(true)||!last||last.j.index!==j.index||last.kind!==kind||last.orderId!==c.orderId){await persist({...rec,pending:null});return;}
+    let reply;
+    try{reply=await act({scope:p.scope,action,kind,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
+    if(reply?.called===false){await persist({...rec,pending:null});notice('waiting',reply.reason||'原生明确未执行，等待条件恢复');return;}
+    if(reply?.called!==true){await protect('原生交换结果未知，本次不重放');return;}
+    const after=await source();await reconcile(after);
+    if(rec.pending)notice('waiting','已发起交易，等待订单与原生结果核实');
+    else notice('running','已核对本次原生交易');
+   }finally{release();}
+  }
+  async function pulse(){
+   if(running||!rec)return;running=true;
+   try{
+    const s=await source();
+    if(!s?.scope){notice('waiting','等待实时交换账号恢复');return;}
+    if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
+    await reconcile(s);
+    if(rec.pending?.phase==='sent'){
+     const p=rec.pending;
+     // Advance only one native click per actively guarded pulse. Never hold the
+     // shared game-operation lock while waiting on a server or confirmation UI.
+     if(rec.active&&!pausedRequested&&proof(s,rec.plan)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&guard(false)&&lock()){
+      held=true;
+      try{
+       const fresh=await source();
+       if(!pausedRequested&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
+        const reply=await act({scope:rec.plan.scope,action:p.action,kind:'advance'});
+        if(reply?.called===false&&reply.notSubmitted===true){await persist({...rec,pending:null});notice('waiting',reply.reason||'原生未提交交换，等待重新核对');return;}
+       }
+      }finally{release();}
+     }
+     if(now()-p.at>30000)await protect('已发起交换但尚无确定结果，禁止重复执行');
+     else notice('waiting','等待原生交易结果，不重复执行');return;
+    }
+    if(!rec.active||pausedRequested)return;
+    if(!proof(s,rec.plan)){await persist({...rec,active:false});await revoke();notice('done','原生日界已结束，不再发起新交易');return;}
+    if(rec.jobs.every(j=>['success','failed'].includes(j.state))){await persist({...rec,active:false});await revoke();notice('done','今日已确认交换作业结束');return;}
+    if(rec.jobs.some(j=>j.state==='open'&&!offers(s).some(o=>matches(o,j)&&orderId(o)===j.tries.at(-1).orderId))){notice('waiting','原订单已离开挂单列表但结果尚待核实，不发起新交换');return;}
+    if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待安全操作时机，路闪优先');return;}
+    if(!armed&&!await rearm(s))return;
+    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待已挂订单的原生结果');return;}await persist({...rec,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
+    await execute(s,c);
+   }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+  }
+  async function pause(){
+   pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
+   notice('paused','停止新交易，已发起订单继续由游戏原生结算');
+  }
+  return {start,restore,pulse,pause,state};
+ }
+ const api={normalize,create,tally};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

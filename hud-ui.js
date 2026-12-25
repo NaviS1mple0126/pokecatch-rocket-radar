@@ -125,7 +125,7 @@
     <path d="M35 23h30c13 0 21 3 26 10M35 25v77" stroke="#ffddd0" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
     <path d="m30 12 2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" fill="#fff3d6"/>
   </svg>`;
-  const navIcons = {
+  const navFallbacks = {
     today: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4m8-4v4M3 8h14m-11 4 2 2 4-4"/></svg>',
     road: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/><circle cx="10" cy="10" r="1.5"/></svg>',
     berry: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>',
@@ -134,6 +134,7 @@
     offline: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-5 2.6 1-5.5-4-3.9 5.5-.8L10 2Z"/><path d="M2 18h16"/></svg>',
     growth: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 13h12l-1 4H5Zm6 0V9M10 9C5 9 3 6 3 3c4 0 6 2 7 6Zm0 0c0-4 3-6 7-6-1 4-3 6-7 6Z"/></svg>',
   };
+  const navIcons=Object.fromEntries(Object.entries(navFallbacks).map(([key,svg])=>[key,root.PCG_MON_VISUALS?.gameIcon?.(key,svg,'pc-nav-icon')||svg]));
   const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
@@ -356,13 +357,16 @@
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽</strong><p>独立预测 · 自动抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
-          <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
-            <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
-            <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
+          <div class="pc-offline-mode-head">
+            <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
+              <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
+              <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
+            </div>
+            <div class="pc-offline-mode-hint"><span class="pc-offline-hint-icon" aria-hidden="true">ⓘ</span><span class="pc-offline-hint-manual">预测窗开启时暂停在线追踪和续吃；关闭或刷新后恢复。</span><span class="pc-offline-hint-auto">自动抓取期间暂停在线追踪和续吃，结束后恢复。</span></div>
+            <p id="pc-offline-message" class="pc-offline-note" role="status"></p>
           </div>
-          <p id="pc-offline-message" class="pc-offline-note" role="status">打开预测窗或全自动后暂停本页进图和续吃；关闭预测窗或刷新游戏页后恢复。</p>
           <div id="pc-offline-manual-view">
-            <p class="pc-offline-note">手动预测：打开独立预测窗，等规则准备好后关闭游戏标签、保留预测窗，到点后手动重进结算。</p>
+            <p class="pc-offline-note">规则准备好后关闭游戏标签，保留预测窗，到点重进结算。</p>
             <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
           </div>
           <div id="pc-offline-auto-view" hidden>

@@ -20,10 +20,10 @@ function fixture(){
     useMystery(){throw Error('不得使用彩虹');},feedTaste(){throw Error('不得喂食');},save(){throw Error('不得保存');}};
   return {env:{game,tastes,config:{UNDERGROUND:{RANK_MAX:5},TASTES:{MAX:25,CAP:.2,DIS0:.2,RAISED:2}},forms:{baseOf:id=>id},save,scope:'owner-a|bag',sourceReady:true,safe:false,observedAt:100},rolls,fed,initial};
 }
-test('真实拥有电脑分页，只投影唯一可核实个体，队伍/借用/地下/挂单与重复UID排除',()=>{
+test('真实拥有电脑及主队分页，只投影唯一可核实个体，借用/地下/挂单与重复UID排除',()=>{
   const {env,rolls}=fixture(),a=F.inventory(env,{offset:0,limit:1,filter:'ranked'});
   assert.equal(a.complete,true);assert.equal(a.total,2);assert.equal(a.rows[0].uid,'new');assert.equal(a.nextOffset,1);
-  const team=F.inventory(env,{filter:'ranked',offset:1}).rows[0];assert.equal(team.uid,'team');assert.equal(team.location,'team');assert.equal(team.eligible,false);
+  const team=F.inventory(env,{filter:'ranked',offset:1}).rows[0];assert.equal(team.uid,'team');assert.equal(team.location,'team');assert.equal(team.eligible,true);
   assert.equal(a.rows[0].nature.up,null);assert.equal(a.rows[0].rank,5);assert.equal(a.rows[0].eligible,true);assert.equal(a.rows[0].taste,undefined);
   const b=F.inventory(env);assert.equal(b.total,1);assert.equal(b.rows[0].uid,'mine');assert.equal(b.rows[0].nature.up,'atk');assert.equal(b.rows[0].nature.dn,'spa');
   assert.equal(b.nextOffset,null);assert.ok(Math.abs(b.rows[0].nature.boost-.08)<1e-6);assert.deepEqual(rolls,[]);
@@ -51,7 +51,7 @@ test('目标不同减项须消耗精确彩虹次数，指定颜色普通方块�
 });
 test('缺失来源、未知规则、非法个体、预算或原生随机调用变化均停止预测，不发出任何喂食',()=>{
   const {env}=fixture();
-  for(const uid of ['team','borrowed','away','dup','f:foreign','lent','not-owned'])assert.equal(F.preview(env,{uid}).complete,false,uid);
+  for(const uid of ['borrowed','away','dup','f:foreign','lent','not-owned'])assert.equal(F.preview(env,{uid}).complete,false,uid);
   assert.equal(F.preview({...env,sourceReady:false},{uid:'mine'}).complete,false);
   assert.equal(F.preview(env,{uid:'mine',horizon:65}).complete,false);
   assert.equal(F.preview(env,{uid:'mine',target:{up:'atk',dn:'atk'}}).complete,false);
@@ -107,7 +107,8 @@ test('限定名称编号及仅异色先筛后分页；培育屋、地下通道�
  const save={...env.save,mons:[box,team,trade,duplicate],team:['team'],pension:{mons:[{mon:resident},{mon:duplicate}]},under:{slots:[{mons:[under]}]},worldOuts:[{mon:trade}]};
  const e={...env,save,game:{...env.game,getMon:k=>save.mons.find(x=>x.uid===k)}};
  const all=F.inventory(e);assert.equal(all.total,4);assert.deepEqual(new Set(all.rows.map(r=>r.location)),new Set(['pc','team','nursery','underground']));
- for(const r of all.rows.filter(x=>x.location!=='pc'))assert.equal(r.eligible,false);
+ for(const r of all.rows.filter(x=>['nursery','underground'].includes(x.location)))assert.equal(r.eligible,false);
+ assert.equal(all.rows.find(x=>x.uid==='team').eligible,true);
  const search=F.inventory(e,{filter:'search',ids:[373],shinyOnly:true,limit:1});
  assert.equal(search.total,2);assert.equal(search.rows[0].uid,'resident');assert.equal(search.rows[0].eligible,false);
  assert.equal(F.inventory(e,{filter:'search',ids:[]}).complete,false);
@@ -122,10 +123,30 @@ test('电脑历史配队仅是预设；实际路线、战斗或当前活动才�
  assert.equal(row().location,'pc');assert.equal(row().eligible,true);
  assert.equal(F.preview(e,{uid:'new'}).mon.eligible,true);
  for(const adv of [{event:{id:'raid'}},{zone:{id:123}},{league:{team:['new']}},{battle:{allies:['new']}}]){
-   saved.adv=adv;assert.equal(row().location,'reserved');assert.equal(row().eligible,false);
-   assert.equal(F.preview(e,{uid:'new'}).complete,false);
+   saved.adv=adv;assert.equal(row().location,'reserved');assert.equal(row().eligible,true);
+   assert.equal(F.preview(e,{uid:'new'}).mon.eligible,true);
    assert.equal(F.preview(e,{uid:'new',readOnly:true}).mon.eligible,false);
  }
  saved.adv={};saved.road=['new'];assert.equal(row().location,'reserved');
  saved.road=[];assert.equal(row().location,'pc');assert.equal(F.preview(e,{uid:'new'}).mon.eligible,true);
+});
+
+test('实际自有主队和路线活动队伍可完整预测并规划，错误背包及风险形态仍不允许喂食',()=>{
+ const {env}=fixture(),mon=(uid,id=25,extra={})=>({uid,id,level:80,rank:5,shiny:true,td:3,taste:{h:'spa',up:{atk:23},n:3,sw:{}},...extra});
+ const actual=mon('actual'),reserve=mon('reserve'),road=mon('road'),borrow=mon('t:borrow'),lent=mon('lent',25,{lent:true}),away=mon('away'),dup=mon('dup'),trim=mon('trim',676),trade=mon('trade'),locked=mon('locked');
+ const save={...env.save,mons:[actual,reserve,road,borrow,lent,away,dup,trim,trade,locked],team:['actual','t:borrow','lent','away','dup','trim','trade','locked'],road:['actual','road'],adv:{battle:{allies:['actual','road']}},
+  pension:{mons:[{mon:dup}]},under:{slots:[{mons:['away']}]},tradeOut:{mon:trade},worldOuts:[]};
+ const e={...env,save,game:{...env.game,getMon:k=>save.mons.find(m=>m.uid===k),bagOk:m=>m.uid==='locked'?'错误地区':null}};
+ const all=F.inventory(e),rows=new Map(all.rows.map(m=>[m.uid,m]));
+ assert.equal(rows.get('actual').location,'team');assert.equal(rows.get('actual').eligible,true);
+ assert.equal(rows.get('road').location,'reserved');assert.equal(rows.get('road').eligible,true);assert.equal(rows.get('reserve').location,'pc');
+ for(const id of ['t:borrow','lent','away','dup','trade'])assert.equal(rows.has(id),false,id);
+ assert.equal(rows.get('trim').eligible,false);assert.equal(rows.get('locked').eligible,false);
+ const target={up:'atk',dn:'spa',boost:.2},preview=F.preview(e,{uid:'actual',target});
+ assert.equal(preview.complete,true);assert.equal(preview.mon.location,'team');assert.equal(preview.mon.eligible,true);assert.equal(preview.plan.available,true);
+ assert.equal(F.preview(e,{uid:'actual',readOnly:true}).mon.eligible,false);
+ for(const id of ['t:borrow','lent','away','dup','trade'])assert.equal(F.preview(e,{uid:id}).complete,false,id);
+ const r=F.preview(e,{uid:'road',target});assert.equal(r.mon.location,'reserved');assert.equal(r.mon.eligible,true);assert.equal(r.plan.available,true);
+ const readonly=F.preview(e,{uid:'road',readOnly:true});assert.equal(readonly.mon.location,'reserved');assert.equal(readonly.mon.eligible,false);
+ for(const id of ['trim','locked']){const r=F.preview(e,{uid:id,target});assert.equal(r.mon.eligible,false);assert.equal(r.plan.available,false);}
 });

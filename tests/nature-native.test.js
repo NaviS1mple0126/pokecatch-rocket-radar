@@ -40,9 +40,9 @@ test('口味只调用指定目标上升项一次，td未变化，库存保底和
   assert.equal(r.after.mon.td,7);assert.equal(r.after.stock[P.ITEM.atk],29);assert.equal(r.after.stock[P.RAINBOW],30);
   const c=fixture(start,7),cfg2={...cfg,scope:c.cfg.scope,reserveFlavor:30};assert.equal(c.plan(cfg2).kind,'wait');
 });
-test('亲代、外出、战斗队、交易、联动钱包、不明或花饰形态一律不授予也不执行',()=>{
+test('亲代、外出、交易、联动钱包、不明或花饰形态一律不授予也不执行',()=>{
   for(const mutate of [
-    h=>h.get().team.push('y'),h=>{h.get().road=['y'];},h=>{h.get().eventTeams={raid:['y']};h.get().adv.event={id:'raid'};},h=>{h.get().link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};h.g.bagOk=()=> '错误背包';},
+    h=>{h.get().link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};h.g.bagOk=()=> '错误背包';},
     h=>{h.get().under={slots:[{mons:[{uid:'y'}]}]};},h=>{h.get().pension.mons.push({mon:{uid:'y'}});},h=>{h.get().worldOuts=[{mon:{uid:'y'}}];},
     h=>{h.g.getMon('y').lent=true;},h=>{h.g.getMon('y').id=67601;},h=>{h.g.bagOk=()=> '错误背包';},h=>{h.g.tastesOpen=()=>false;},
     h=>{h.get().mons.push({...h.g.getMon('y')});}
@@ -126,7 +126,39 @@ test('历史活动/联动预设不占用当前电脑个体，原生实时资格�
   for(const mutate of [
     x=>{x.get().adv.event={id:'raid'};x.get().eventTeams={raid:['y']};},
     x=>{x.get().adv.zone={id:123};x.get().eventTeams={'zone:123':['y']};},
-    x=>{x.get().adv.league={reg:'kanto',team:['y']};},
-    x=>{x.get().adv.battle={allies:['y']};}
-  ]){const a=fixture();mutate(a);assert.equal(a.snapshot().mon,null);assert.equal(a.bridge.natureArm(a.cfg).ok,false);assert.deepEqual(a.calls,[]);}
+    x=>{x.get().adv.league={reg:'kanto',team:['y']};}
+  ]){const a=fixture();mutate(a);assert.equal(a.snapshot().mon.location,'reserved');const p=a.plan(),grant=a.bridge.natureArm(a.cfg);assert.equal(grant.ok,true);assert.equal(a.bridge.natureAct(p.intent,grant.grant).ok,true);}
+  const active=fixture();const activePlan=active.plan(),activeGrant=active.bridge.natureArm(active.cfg);active.get().adv.battle={allies:['y']};
+  assert.equal(active.snapshot().mon.location,'reserved');assert.equal(active.snapshot().safe,false);assert.equal(active.bridge.natureAct(activePlan.intent,activeGrant.grant).retryable,true);assert.deepEqual(active.calls,[]);
+});
+
+
+test('自有队伍和活动队伍可喂食；普通训练家/馆主战斗不阻塞，闪光捕获仍优先',()=>{
+ for(const [loc,setup] of [
+   ['team',h=>h.get().team.push('y')],
+   ['reserved',h=>{h.get().road=['y'];h.namespace.App.current='underground';}],
+   ['pc',h=>{h.namespace.App.current='friends';}]
+ ]){
+   const h=fixture();setup(h);const s=h.get();h.g.DEX[25]={legendary:false,mythical:false};
+   s.adv={chapter:1,node:0,nodes:[{type:'trainer'}],battle:{kind:'trainer',enemies:[{id:25,shiny:false}],allies:loc==='team'?['y']:['t']}};
+   const before=JSON.stringify([s.adv,s.road,s.team,s.wildN]);
+   const snap=h.snapshot();assert.equal(snap.mon.location,loc);assert.equal(snap.safe,true);
+   const p=h.plan(),grant=h.bridge.natureArm(h.cfg);assert.equal(p.kind,'rainbow');assert.equal(grant.ok,true);
+   s.adv.battle.enemies[0].shiny=true;const blocked=h.bridge.natureAct(p.intent,grant.grant);assert.equal(blocked.called,false);assert.equal(blocked.retryable,true);assert.match(blocked.reason,/异色/);
+   assert.deepEqual(h.calls,[]);s.adv.battle.enemies[0].shiny=false;
+   assert.equal(h.bridge.natureAct(p.intent,grant.grant).ok,true);assert.equal(JSON.stringify([s.adv,s.road,s.team,s.wildN]),before);assert.deepEqual(h.calls,[['rainbow','y']]);
+ }
+});
+
+
+test('原生普通精灵详情打开时可喂食；真实方块确认弹窗仍等待',()=>{
+ const h=fixture(),d=h.native.document,oldQuery=d.querySelector,oldAll=d.querySelectorAll;
+ const container={id:'modal-root',isConnected:true,children:[]},card={parentElement:container,isConnected:true,classList:{contains:k=>k==='modal'},contains:()=>false};
+ container.children=[card];let manual=false;
+ d.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.mon-modal'?(manual?null:card):oldQuery(sel);
+ d.querySelectorAll=sel=>sel.includes('#modal-root.open')?[container,card]:[];
+ let p=h.plan(),grant=h.bridge.natureArm(h.cfg);assert.equal(h.snapshot().safe,true);assert.equal(grant.ok,true);
+ manual=true;let r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.called,false);assert.equal(r.retryable,true);assert.match(r.reason,/弹窗/);
+ manual=false;r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.ok,true);assert.equal(h.calls.length,1);
+ d.querySelector=oldQuery;d.querySelectorAll=oldAll;
 });

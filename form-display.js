@@ -52,15 +52,51 @@
     return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (image ?
       '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite'+fallback+'>' : '') + '</span>';
   }
+  // Explicit original game item/UI sprite paths (native bundle references and verified PNG files).
+  // Only a bundled key can create an image. Never accept URLs or save-derived image paths.
+  const gameIcons=Object.freeze({
+    today:'/assets/items/adventure-guide.png',road:'/assets/ui/shiny-charm.png',grass:'/assets/ui/tallgrass-icon.png',
+    offline:'/assets/items/light-stone.png',dex:'/assets/items/poke-ball.png',trade:'/assets/ui/box-link.png',
+    growth:'/assets/items/exp-candy-m.png',berry:'/assets/ui/berry-oran.png',egg:'/assets/items/mystery-egg.png',
+    ranking:'/assets/ui/medal-gold.png',nature:'/assets/items/mystery-candy.png',recorder:'/assets/ui/vs-recorder.png',
+    calcium:'/assets/ui/calcium.png',underground:'/assets/ui/explorer-kit.png',coin:'/assets/ui/coin-case.png',
+    moonStone:'/assets/items/moon-stone.png',bell:'/assets/items/soothe-bell.png',candy:'/assets/items/rare-candy.png',
+    'rare-candy':'/assets/items/rare-candy.png','mystery-candy':'/assets/items/mystery-candy.png',
+    'razz-berry':'/assets/items/razz-berry.png','golden-razz-berry':'/assets/items/golden-razz-berry.png',
+    'cheri-berry':'/assets/items/cheri-berry.png','bluk-berry':'/assets/items/bluk-berry.png','nanab-berry':'/assets/items/nanab-berry.png',
+    'enigma-berry':'/assets/items/enigma-berry.png','pinap-berry':'/assets/items/pinap-berry.png','lansat-berry':'/assets/items/lansat-berry.png',
+    'starf-berry':'/assets/items/starf-berry.png','rowap-berry':'/assets/items/rowap-berry.png','pomeg-berry':'/assets/items/pomeg-berry.png',
+    'belue-berry':'/assets/items/belue-berry.png','berry-oran':'/assets/ui/berry-oran.png',
+    'berry-pecha':'/assets/ui/berry-pecha.png','berry-sitrus':'/assets/ui/berry-sitrus.png',
+    'taste-spicy':'/assets/items/taste-spicy.png','taste-sour':'/assets/items/taste-sour.png','taste-dry':'/assets/items/taste-dry.png',
+    'taste-bitter':'/assets/items/taste-bitter.png','taste-sweet':'/assets/items/taste-sweet.png'
+  });
+  function gameIcon(key,fallback='',className='pc-nav-icon'){
+    if(typeof fallback!=='string')fallback='';
+    if(typeof key!=='string'||!Object.prototype.hasOwnProperty.call(gameIcons,key)||typeof className!=='string'||!/^[-\w ]{1,96}$/.test(className))return fallback;
+    return '<span class="'+className+' pc-game-icon" aria-hidden="true"><span class="pc-game-icon-fallback">'+fallback+
+      '</span><img src="'+gameIcons[key]+'" alt="" decoding="async" data-pcg-game-icon="'+key+'" hidden></span>';
+  }
   // 只访问游戏原生资源；立绘缺失时降级同一形态的像素图，再缺失才显示精灵球。
   if (typeof root.document?.addEventListener === 'function') {
     const ours=img=>img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]');
+    const gameKey=img=>{
+      const key=img?.getAttribute?.('data-pcg-game-icon');
+      return typeof key==='string'&&Object.prototype.hasOwnProperty.call(gameIcons,key)&&img.matches?.('#pc-hud .pc-game-icon img[data-pcg-game-icon]')?key:null;
+    };
     root.document.addEventListener('load', event => {
       const img=event.target;
+      const key=gameKey(img);
+      if(key){
+        if(img.getAttribute('src')===gameIcons[key]){img.hidden=false;img.setAttribute('data-pcg-game-ready','');}
+        else {img.hidden=true;img.removeAttribute('data-pcg-game-ready');}
+        return;
+      }
       if(ours(img)){img.hidden=false;img.setAttribute('data-pcg-mon-ready','');}
     },true);
     root.document.addEventListener('error', event => {
       const img = event.target;
+      if(gameKey(img)){img.hidden=true;img.removeAttribute('data-pcg-game-ready');return;}
       if(!ours(img))return;
       img.removeAttribute('data-pcg-mon-ready');
       const fallback=img.getAttribute('data-pcg-mon-fallback');
@@ -73,6 +109,6 @@
       img.hidden=true;
     },true);
   }
-  root.PCG_MON_VISUALS = { name, thumb };
+  root.PCG_MON_VISUALS = { name, thumb, gameIcon };
 
 })(typeof window !== 'undefined' ? window : globalThis);

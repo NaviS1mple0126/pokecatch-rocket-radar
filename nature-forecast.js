@@ -62,10 +62,10 @@
     if(!Array.isArray(save?.team)||lists.some(x=>x!=null&&(!Array.isArray(x)||x.some(u=>typeof u!=='string'||!u.length||u.length>128))))return null;
     return new Set(lists.flatMap(x=>x||[]));
   }
-  // 直接定位当前背包的唯一 PC 成员，绝不把借用、活动队伍、培养或交换中的对象视为授权对象。
+  // 自有且实际仍在 save.mons 的电脑/主队/路线活动成员可操作；外出、借用、交易与身份冲突仍不授权。
   function pcRows(save) {
-    if(!Array.isArray(save?.mons)||save.mons.length>20000||!Array.isArray(save.team))return null;
-    const away=occupiedUids(save);if(!away)return null;
+    if(!Array.isArray(save?.mons)||save.mons.length>20000||!Array.isArray(save.team)||!occupiedUids(save))return null;
+    const away=new Set();
     const mark=x=>{const u=typeof x==='string'?x:x?.mon?.uid??x?.uid;if(uid(u))away.add(u);};
     if(save.pension?.mons!=null&&!Array.isArray(save.pension.mons)||save.under?.slots!=null&&!Array.isArray(save.under.slots))return null;
     for(const x of save.pension?.mons||[])mark(x);
@@ -76,8 +76,7 @@
     return save.mons.filter(mon=>uid(mon?.uid)&&counts.get(mon.uid)===1&&!away.has(mon.uid)&&!mon.lent&&
       int(mon.id)&&mon.id>0&&int(mon.level)&&mon.level>=1&&mon.level<=100&&tdOf(mon)!==null);
   }
-  // Display-only inventory: own team, pension and underground residents are visible
-  // without treating their stored identity as permission to modify any of them.
+  // Current own PC, team and activity parties are actionable; actual pension/underground storage is display-only.
   function ownedRows(save){
     const pc=pcRows(save);if(!pc)return null;
     const valid=m=>uid(m?.uid)&&!m.lent&&int(m.id)&&m.id>0&&int(m.level)&&m.level>=1&&m.level<=100&&tdOf(m)!==null;
@@ -88,19 +87,19 @@
       ...(save.under?.slots||[]).flatMap(x=>(x?.mons||[]).map(m=>({m,location:'underground'})))];
     const counts=new Map();for(const {m} of raw)if(uid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
     const pcIds=new Set(pc.map(m=>m.uid));
-    return raw.filter(({m,location})=>valid(m)&&counts.get(m.uid)===1&&!away.has(m.uid)&&(location!=='pc'||pcIds.has(m.uid)));
+    return raw.filter(({m,location})=>valid(m)&&counts.get(m.uid)===1&&!away.has(m.uid)&&(!['pc','team','reserved'].includes(location)||pcIds.has(m.uid)));
   }
   function pcMon(env,mon,location='pc') {
     const {game,tastes,forms}=env;
-    const taste=normalizeTaste(mon.taste,tastes),baseId=forms.baseOf(mon.id);
-    if(location==='pc'&&game.getMon(mon.uid)!==mon||!int(baseId)||baseId<1||taste===undefined)return null;
+    const taste=normalizeTaste(mon.taste,tastes),baseId=forms.baseOf(mon.id),local=['pc','team','reserved'].includes(location);
+    if(local&&game.getMon(mon.uid)!==mon||!int(baseId)||baseId<1||taste===undefined)return null;
     const nature=projectedNature(taste,tastes);
     if(!nature)return null;
-    const unlocked=game.tastesOpen()===true,bagBlocked=location==='pc'&&game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
-    const eligible=location==='pc'&&unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
+    const unlocked=game.tastesOpen()===true,bagBlocked=local&&game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
+    const eligible=local&&unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
     return {uid:mon.uid,id:mon.id,baseId,level:mon.level,location,shiny:mon.shiny===true,td:tdOf(mon),taste,nature,
       eligible,tasteInvested,boostTotal,positiveStats:nature.positiveStats,allowedFlavorStats:taste?stats.filter(k=>k!==taste.h):[],needsTopUp:eligible&&tasteInvested&&boostTotal<cap-1e-7,
-      reason:location!=='pc'?'精灵不在电脑，当前仅可查看':!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
+      reason:!local?'此位置的精灵当前仅可查看':!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
   }
   function stockOf(env) {
     if(!object(env.save.items))return null;
@@ -192,7 +191,7 @@
       const readOnly=req.readOnly===true&&target===null;
       const own=readOnly?ownedRows(env.save)?.find(row=>row.m.uid===req.uid):null;
       const raw=readOnly?own?.m:pcRows(env.save)?.find(mon=>mon.uid===req.uid);
-      const mon=raw&&pcMon(env,raw,own?.location??'pc');
+      const mon=raw&&pcMon(env,raw,own?.location??(env.save.team.includes(raw.uid)?'team':occupiedUids(env.save)?.has(raw.uid)?'reserved':'pc'));
       if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的自有库存');
       const stock=stockOf(env);if(!stock&&!readOnly)return fail('当前背包方块库存待核实');
       if(readOnly)mon.eligible=false;

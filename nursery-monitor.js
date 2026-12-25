@@ -8,8 +8,12 @@
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const species=id=>root.PCG_MON_VISUALS?.name(id)||root.PC_DATA?.[id]?.n||'#'+id;
   const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb(id,shiny,true)||'';
-  const eggIcon='<span class="pc-growth-icon egg" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3C10 3 5 13 5 20a11 11 0 0 0 22 0C27 13 22 3 16 3Z"/><path d="M10 19c4-4 6 0 9-3s5 1 7 1"/></svg></span>';
-  const trophyIcon='<span class="pc-growth-icon trophy" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 5h14v9a7 7 0 0 1-14 0Zm0 3H4v4a6 6 0 0 0 5 6m14-10h5v4a6 6 0 0 1-5 6M16 21v6m-6 0h12"/></svg></span>';
+  const eggFallback='<span class="pc-growth-icon egg" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3C10 3 5 13 5 20a11 11 0 0 0 22 0C27 13 22 3 16 3Z"/><path d="M10 19c4-4 6 0 9-3s5 1 7 1"/></svg></span>';
+  const trophyFallback='<span class="pc-growth-icon trophy" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 5h14v9a7 7 0 0 1-14 0Zm0 3H4v4a6 6 0 0 0 5 6m14-10h5v4a6 6 0 0 1-5 6M16 21v6m-6 0h12"/></svg></span>';
+  const growthIcon=(key,fallback,className)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback.replace(/^<span[^>]*>|<\/span>$/g,''),className)||fallback;
+  const eggIcon=growthIcon('egg',eggFallback,'pc-growth-icon egg');
+  const trophyIcon=growthIcon('ranking',trophyFallback,'pc-growth-icon trophy');
+  const natureIcon=growthIcon('nature','<span class="pc-growth-icon nature" aria-hidden="true">✦</span>','pc-growth-icon nature');
   const names={wait:'等待游戏实时状态',locked:'培育屋尚未解锁',ready:'实时培养状态'};
   function duration(ms){
     if(!num(ms))return '待核实';
@@ -75,7 +79,7 @@
     }};
   }
   function centerMarkup(berryPanel='',berryIcon=''){
-    return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel">'+berryIcon+'果子管理</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body">✦ 性格预测</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body">'+trophyIcon+'实力榜</button></div>'+
+    return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel">'+berryIcon+'果子管理</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body">'+natureIcon+'性格预测</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body">'+trophyIcon+'实力榜</button></div>'+
       '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+(berryPanel||'<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>')+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div><div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
   }
   function centerBind($,options){

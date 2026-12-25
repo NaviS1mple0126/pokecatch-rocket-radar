@@ -5,6 +5,10 @@
     ['candy', '糖果工厂'], ['bloc', '口味方块'], ['under', '地下通道'],
     ['raid', '每日异色团体战'], ['trade', '每日闪光交换']
   ]);
+  const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换' };
+  const QUICK = [['road','路闪追踪','✦','road'],['offline','离线神兽','◇','offline'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
+  const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-nav-icon')||fallback;
+  const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['road','✦'],trade:['trade','⇄']};
   const states = { done: '已完成', todo: '待做', 'in-progress': '进行中', unknown: '待核实',
     locked: '未解锁', 'await-page': '待同步', loading: '读取中', stale: '需更新' };
   const meanings = { used: '已用次数', completed: '已完成', claimed: '已领取' };
@@ -122,7 +126,12 @@
     if (epoch(data.resetAt) && data.resetAt !== resetAt) meta.push('重置 ' + paris(data.resetAt, true) + '（巴黎）');
     const hint = priorDay ? '等待今日数据' : text(data.hint);
     const detail = sameDay && state !== 'locked' ? taskDetails(id, data) : '';
-    return { id, label, state, status: id === 'raid' && state === 'todo' ? '待捕获' : status,
+    const remaining = id === 'trade' && sameDay && data.freshness==='live' && Array.isArray(data.breakdown) && data.breakdown.length === 3 &&
+      data.breakdown.every(r=>count(r?.remaining)) ? data.breakdown.reduce((n,r)=>n+r.remaining,0) : null;
+    const realtime=sameDay&&data.freshness==='live';
+    const action = (sameDay && sourceKnown && !['done','locked','loading'].includes(state) || state === 'await-page') ? TASK_LINKS[id] : null;
+    const boss = id === 'raid' && sameDay && data.freshness==='live' && data.details?.regions?.length === 1 ? data.details.regions[0].boss : null;
+    return { id, label, state, realtime, action, remaining, bossId: count(boss)&&boss>0&&boss<=999999?boss:null, status: id === 'raid' && state === 'todo' ? '待捕获' : status,
       progress: p, value: p ? number(p.value) + ' / ' + number(p.limit) : '—',
       meaning: p ? meanings[p.meaning] : '', hint, compactHint: compactHint(id, data, state, sameDay), meta: meta.join(' · '), detail };
   }
@@ -150,7 +159,18 @@
       missed, missedKnown: missed !== '—', status: !valid?'等待记录':partial?'记录不完整':'记录中',quality,
       coverage, compactCoverage, gapCount: gapRows.length, gapDetails: gapDetails.join('\n') };
   }
-  function model(taskSnapshot, roadSnapshot) {
+  function quickView(value) {
+    const v=value||{},r=v.road||{},b=v.berry||{},n=v.nursery||{};
+    const nursery=count(n.residents)&&count(n.capacity)&&n.capacity>0&&n.residents<=n.capacity ? n.residents+' / '+n.capacity+' 培养中' : '查看进度';
+    return {
+      road:count(r.remaining) ? r.remaining.toLocaleString('en-US')+' 场 · '+(text(r.name)||'当前目标') : '查看候选',
+      offline: v.offlineHold===true?'在线操作已暂停':'查看预测',
+      nursery:count(n.readyEggs)&&n.readyEggs>0 ? '待收蛋 '+n.readyEggs : nursery,
+      berry:count(b.enabled)&&count(b.active)?'生效 '+b.active+' · 自动 '+b.enabled:'查看库存',
+      routeIcon:count(r.remaining)&&count(r.id)&&r.id>0&&r.id<=999999?r.id:null
+    };
+  }
+  function model(taskSnapshot, roadSnapshot, overview) {
     const data = taskSnapshot || {};
     const key = day(data.dayKey);
     // 游戏任务按巴黎游戏日，路闪按北京时间。不可用一个日期键过滤另一类数据。
@@ -172,13 +192,15 @@
       headline: done || pending === 0 ? done + ' / ' + tasks.length : '— / ' + tasks.length,
       summary: [...(confirmed ? ['待做 ' + todo] : []), '待同步 ' + pending, ...(locked ? ['未解锁 ' + locked] : [])].join(' · '),
       compactSummary: [todo ? '待做 ' + todo : '', pending ? '待同步 ' + pending : '', locked ? '未解锁 ' + locked : ''].filter(Boolean).join(' · ') || '今日全部完成',
-      tasks, road: roadView(roadSnapshot, roadKey)
+      tasks, road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
     };
   }
+  const meterMarkup = (id, aria) => `<div class="pc-today-meter" id="pc-today-${id}-meter" hidden>
+    <progress hidden id="pc-today-${id}-progress" ${aria}></progress><span id="pc-today-${id}-fill" aria-hidden="true"></span></div>`;
   const rowMarkup = ([id, label]) => `<li class="pc-today-task" id="pc-today-${id}" data-state="loading">
-    <div class="pc-today-task-name"><strong id="pc-today-${id}-label">${label}</strong><span class="pc-today-state" id="pc-today-${id}-status">读取中</span></div>
+    <div class="pc-today-task-name"><span class="pc-today-task-icon" ${id==='raid'?'id="pc-today-raid-icon"':''} aria-hidden="true">${gameIcon(...TASK_ICONS[id])}</span><strong id="pc-today-${id}-label">${label}</strong><span class="pc-today-state" id="pc-today-${id}-status">读取中</span><button type="button" class="pc-today-jump" id="pc-today-${id}-jump" aria-label="打开${label}页面" hidden>${TASK_LINKS[id]} ›</button></div>
     <div class="pc-today-task-value"><strong id="pc-today-${id}-value">—</strong><small id="pc-today-${id}-meaning"></small></div>
-    <progress hidden id="pc-today-${id}-progress" aria-labelledby="pc-today-${id}-label pc-today-${id}-meaning"></progress>
+    ${meterMarkup(id, `aria-labelledby="pc-today-${id}-label pc-today-${id}-meaning"`)}
     <p class="pc-today-task-hint" id="pc-today-${id}-hint" hidden></p>
   </li>`;
   // 不请求头像文件；复用当前账号侧栏已加载的静态像素图，使用本地画布显示。
@@ -232,7 +254,7 @@
     <div class="pc-today-brief">
       <div class="pc-today-heading"><h2 id="pc-today-title">今日待办 <span class="pc-today-r" aria-hidden="true">R</span></h2><span id="pc-today-reset-short">重置待核实</span></div>
       <div class="pc-today-overview"><strong id="pc-today-headline" aria-live="polite">— / 5</strong><small>已完成 / 用完</small><span id="pc-today-summary">等待读取任务</span></div>
-      <progress id="pc-today-total-progress" max="5" aria-label="今日已完成任务数" hidden></progress>
+      ${meterMarkup('total', 'max="5" aria-label="今日已完成任务数"')}
     </div>
   </section>
   <ul class="pc-today-tasks" aria-label="每日任务">${TASKS.map(rowMarkup).join('')}</ul>
@@ -242,6 +264,11 @@
     <p id="pc-today-road-coverage">暂未记录到有效数据（北京时间）</p>
     <p id="pc-today-road-missed" hidden></p>
   </section>
+  <section class="pc-today-quick-grid" aria-label="火箭队快捷入口">${QUICK.map(([id,label,icon,key])=>`
+    <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
+      <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong>${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
+    </button>`).join('')}</section>
+  <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
@@ -252,35 +279,73 @@
     <p class="pc-today-footnote">任务仅展示实时游戏证据；路闪计数仅保存于本机当前账号观察记录。</p>
   </details>`;
   const bound = new WeakMap();
-  function bind(host) {
+  function bind(host, options={}) {
     const panel = host?.querySelector?.('#pc-today-panel') || root.document?.getElementById?.('pc-today-panel');
-    if (!panel) return { render() {}, avatar() {} };
-    if (bound.has(panel)) return bound.get(panel);
+    if (!panel) return { render() {}, avatar() {}, setNavigation(){} };
+    if (bound.has(panel)) {const existing=bound.get(panel);if(options&&typeof options.navigate==='function')existing.setNavigation(options);return existing;}
     panel.innerHTML = markup;
     const get = id => panel.querySelector?.('#pc-today-' + id) || root.document?.getElementById?.('pc-today-' + id);
-    const avatar = bindAvatar(get);
+    const avatar = bindAvatar(get), meters=new Map(), previousTasks=new Map(), icons=new Map([['raid-icon',null],['quick-road-icon',null]]);
+    let lastContext=null, lastModel=null, navigator=options;
+    function canNavigate(action) {
+      try {return typeof navigator.navigate==='function'&&navigator.canNavigate?.(action)!==false;}catch{return false;}
+    }
+    function setNavigation(options) { navigator=options||{}; }
+    function jump(action, allowed) {
+      if (!allowed()||!canNavigate(action))return;
+      let result=false;
+      try {result=navigator.navigate(action)===true;}catch{}
+      set('nav-note',result?'':'当前操作尚未完成或页面未就绪，请稍后再试');visible('nav-note',!result);
+    }
+    for(const [id] of TASKS){const button=get(id+'-jump');if(button)button.onclick=()=>jump(id,()=>!!lastModel?.tasks.find(t=>t.id===id)?.action);}
+    for(const [id] of QUICK){const button=get('quick-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
+    function icon(id,species,fallback='') {
+      const el=get(id);if(!el||icons.get(id)===species)return;
+      icons.set(id,species);
+      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,true)||fallback:fallback;
+
+    }
     const set = (id, value) => { const el = get(id); if (el && el.textContent !== value) el.textContent = value; };
-    const visible = (id, show) => { const el = get(id); if (el && el.hidden === show) el.hidden = !show; };
-    const meter = (id, data) => {
+    const visible = (id, show) => { const el = get(id); if (el && el.hidden !== !show) el.hidden = !show; };
+    const meter = (id, data, context) => {
       const el = get(id);
       if (!el) return;
-      visible(id, !!data);
-      if (!data) { el.removeAttribute?.('value'); return; }
+      const row=id.replace(/-progress$/,''),wrap=get(row+'-meter'),fill=get(row+'-fill');
+      visible(id, !!data);visible(row+'-meter',!!data);
+      if (!data) { el.removeAttribute?.('value');meters.delete(id);if(wrap?.dataset)wrap.dataset.motion='none';if(fill?.style)fill.style.width='0%';return; }
       if (el.max !== data.limit) el.max = data.limit;
-      const amount = Math.min(data.value, data.limit);
+      const amount = Math.min(data.value, data.limit), prior=meters.get(id);
       if (el.value !== amount) el.value = amount;
+      if(!prior||prior.amount!==amount||prior.limit!==data.limit||prior.context!==context){
+        const advance=!!context&&prior?.context===context&&prior.limit===data.limit&&amount>prior.amount;
+        if(wrap?.dataset)wrap.dataset.motion=advance?'advance':'none';
+        if(fill?.style)fill.style.width=(amount/data.limit*100)+'%';
+        meters.set(id,{amount,limit:data.limit,context});
+      }
     };
-    function render(taskSnapshot, roadSnapshot) {
-      const v = model(taskSnapshot, roadSnapshot);
+    function render(taskSnapshot, roadSnapshot, overview=null, scope=null) {
+      const v = model(taskSnapshot, roadSnapshot, overview), key=day(taskSnapshot?.dayKey), context=key?JSON.stringify([scope,key]):null;
+      if(context!==lastContext){lastContext=context;previousTasks.clear();meters.clear();}
+      lastModel=v;
       set('day', v.day); set('reset', v.reset); set('reset-short', v.resetShort);
       set('headline', v.headline); set('summary', v.compactSummary);
-      meter('total-progress', v.confirmed === v.total ? { value: v.done, limit: v.total } : null);
+      meter('total-progress', v.confirmed === v.total ? { value: v.done, limit: v.total } : null,v.tasks.every(t=>t.realtime)?context:null);
       for (const t of v.tasks) {
         const el = get(t.id);
         if (el?.dataset && el.dataset.state !== t.state) el.dataset.state = t.state;
+        if(el?.dataset){
+          const prior=previousTasks.get(t.id);
+          if(context&&prior?.realtime&&t.realtime&&['todo','in-progress'].includes(prior.state)&&t.state==='done')el.dataset.completePulse='true';
+          else if((!prior||t.state!=='done')&&el.dataset.completePulse!=='false')el.dataset.completePulse='false';
+          previousTasks.set(t.id,{state:t.state,realtime:t.realtime});
+        }
+        const go=!!t.action&&canNavigate(t.id);
+        set(t.id+'-jump',t.remaining>0?'剩余 '+t.remaining+' · '+t.action+' ›':(t.action||TASK_LINKS[t.id])+' ›');
+        visible(t.id+'-jump',go);
+        if(t.id==='raid')icon('raid-icon',t.bossId,gameIcon(...TASK_ICONS.raid));
         set(t.id + '-status', t.status); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
         visible(t.id + '-meaning', !!t.meaning);
-        meter(t.id + '-progress', t.progress);
+        meter(t.id + '-progress', t.progress, t.realtime?context:null);
         set(t.id + '-hint', t.compactHint || t.hint); visible(t.id + '-hint', !!t.compactHint);
         set(t.id + '-meta', [t.meta, t.hint].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
@@ -290,10 +355,12 @@
       set('road-gap-summary', '观察缺口 · ' + v.road.gapCount + ' 段');
       set('road-gap-details', v.road.gapDetails); visible('road-gaps', !!v.road.gapCount);
       set('road-missed', '错过已选目标 ' + v.road.missed + '（不计入实际遇闪）'); visible('road-missed', v.road.missedKnown);
+      for(const [id] of QUICK){set('quick-'+id+'-status',v.quick[id]);const button=get('quick-'+id);if(button)button.disabled=!canNavigate('quick-'+id);}
+      icon('quick-road-icon',v.quick.routeIcon,gameIcon('road','✦'));
       set('road-note', '脱球、转糖' + (v.road.missedKnown ? '' : '及错过') + '暂未独立统计，不能以遇闪减捕获推算脱球。');
       return v;
     }
-    const api = { render, avatar };
+    const api = { render, avatar, setNavigation };
     bound.set(panel, api);
     render(null, null);
     return api;

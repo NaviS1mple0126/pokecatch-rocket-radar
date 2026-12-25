@@ -38,7 +38,8 @@
           !finite(option.demandMinutes)||option.demandMinutes<=0||lossOf(option))continue;
         const gain=current.gain(option.receive),bonusGain=current.bonusGain(option.receive);
         if(!Number.isInteger(gain)||gain<=0)continue;
-        const canPost=finite(snapshot.wallet)&&snapshot.wallet>=option.fee;
+        const balance=snapshot.wallets?Object.hasOwn(snapshot.wallets,option.walletKey)?snapshot.wallets[option.walletKey]:null:snapshot.wallet;
+        const canPost=finite(balance)&&balance>=option.fee;
         rows.push({...option,want:target.want,gain,bonusGain,evolutionOnly:!!nativeStock.dex[option.receive]?.shiny,unique:option.copyCount===1,canPost,
           demand:option.demandMinutes<=5?3:option.demandMinutes<=20?2:1});
       }
@@ -65,5 +66,145 @@
     }
     return result;
   }
-  root.PCG_TRADE_PLAN={account,project,filter};
+  // Relative preservation value from the already bundled same-source strength leaderboard.
+  // It ranks possible evolutions, not just the weak current form, and never declares an
+  // unverified species worthless. This is a preference, not a separate sale permission.
+  let valueCache=null;
+  function speciesValue(id,graph){
+    const D=root.PCG_RANKING_DATA,R=root.PCG_RANKING;
+    if(!D?.mons||typeof R?.speciesRanks!=='function')return null;
+    if(!valueCache||valueCache.data!==D||valueCache.ranking!==R||valueCache.prevo!==root.PC_CATCH?.prevo||valueCache.forms!==root.PC_FORM_DATA){
+      const stats=new Map(D.mons.map(row=>[row[0],row])),bulk=row=>row[3]*(row[5]+row[7]);
+      const bulkValues=D.mons.map(bulk).filter(x=>finite(x)&&x>0).sort((a,b)=>a-b),megas=new Map();
+      // Native Mega/Primal IDs are 70000+base*10+index; require both the actual
+      // leaderboard row and exact localized name agreement before linking a form.
+      for(const row of D.mons){
+        if(row[0]<=70000||!String(row[1]).match(/^(超级|原始)/))continue;
+        const base=Math.floor((row[0]-70000)/10),baseName=stats.get(base)?.[1];
+        if(typeof baseName==='string'&&(row[1].startsWith('超级'+baseName)||row[1].startsWith('原始'+baseName))){
+          if(!megas.has(base))megas.set(base,[]);megas.get(base).push(row[0]);
+        }
+      }
+      valueCache={data:D,ranking:R,prevo:root.PC_CATCH?.prevo,forms:root.PC_FORM_DATA,stats,bulkValues,megas,memo:new Map()};
+    }
+    const cache=valueCache;if(cache.memo.has(id))return cache.memo.get(id);
+    const found=new Set();
+    const walk=n=>{if(found.has(n))return;found.add(n);for(const child of graph.children.get(n)||[])walk(child);for(const mega of cache.megas.get(n)||[])found.add(mega);};
+    walk(id);
+    let known=true,power=0,combined=0,bestRank=Infinity,bulk=0;
+    for(const n of found){
+      const row=cache.stats.get(n),rank=R.speciesRanks(n)?.types?.filter(t=>finite(t.powerScore)&&finite(t.combinedScore)&&integer(t.powerRank)&&integer(t.combinedRank))||[];
+      if(!row||!rank.length){known=false;continue;}
+      bulk=Math.max(bulk,row[3]*(row[5]+row[7]));
+      for(const t of rank){power=Math.max(power,t.powerScore);combined=Math.max(combined,t.combinedScore);bestRank=Math.min(bestRank,t.powerRank,t.combinedRank);}
+    }
+    const order=cache.bulkValues,cut=order.length?order[Math.floor(order.length*.8)]:Infinity;
+    // Strong durability is a conservative support-potential proxy, not a claim that
+    // the species learns any particular utility move. Native verified metadata wins.
+    const bulkScore=order.length?100*order.filter(v=>v<=bulk).length/order.length:0;
+    const special=id>721||root.PC_FORM_DATA?.[id]!=null,high=bestRank<=10||power>=70||combined>=60||bulk>=cut;
+    const value={known,special,high,power,combined,bulk,bestRank,metric:Math.max(power,combined,bulkScore*.65)};
+    cache.memo.set(id,value);return value;
+  }
+  function preservation(row,mon,graph){
+    const v=speciesValue(row.give,graph),support=mon?.importantSupport===true||row.importantSupport===true,
+      cultivated=mon?.cultivated===true||row.cultivated===true;
+    const special=v?.special||row.give>721,high=!!(v?.high||support||cultivated||special);
+    const low=!!(row.tier===0&&v?.known&&!high&&v.power<65&&v.combined<50);
+    return {valueScore:row.tier*100+(special?200:0)+(high?100:0)+(v?.known?v.metric:75),
+      valueLabel:low?'低价值重复':high?'高潜力重复':'重复闪'};
+  }
+  // Pure batch preview. Promised incoming mons cover future collection targets, but never
+  // justify selling an actual individual or spending money that has not arrived.
+  function batch(snapshot,{budget,allDex=false,maxSteps=8}={}){
+    const empty=(reason,ready=false)=>({ready,reason,scope:snapshot?.scope??null,day:snapshot?.day??null,steps:[],cost:0,byWallet:{},remainingQuotas:[],remainingSlots:null});
+    const ni=n=>Number.isSafeInteger(n)&&n>=0, text=v=>typeof v==='string'&&v.length>0&&v.length<=128;
+    const source=snapshot?.stock,inv=root.PCG_SHINY_INVENTORY;
+    if(!snapshot?.complete||snapshot.mode!=='world'||!text(snapshot.scope)||!text(snapshot.day)||
+      !source||!Array.isArray(source.mons)||source.mons.length>10000||!source.dex||typeof source.dex!=='object'||Array.isArray(source.dex)||!inv||
+      !Array.isArray(snapshot.targets)||!Array.isArray(snapshot.immediate)||!Array.isArray(snapshot.offers)||!Array.isArray(snapshot.quotas)||
+      !ni(snapshot.slots)||!ni(budget)||!integer(maxSteps)||maxSteps>8||typeof allDex!=='boolean'||
+      !snapshot.wallets||typeof snapshot.wallets!=='object'||Array.isArray(snapshot.wallets))return empty('交换库存、预算或原生市场数据待核实');
+    const original=new Map();
+    for(const m of source.mons){
+      if(!m||!text(m.uid)||!integer(m.id)||m.shiny!==true||original.has(m.uid))return empty('真实异色库存待核实');
+      original.set(m.uid,m);
+    }
+    const wallets=new Map(Object.entries(snapshot.wallets));
+    if(!wallets.size||[...wallets].some(([k,v])=>!text(k)||!ni(v)))return empty('地区钱包余额待核实');
+    const quota=new Map();
+    for(const q of snapshot.quotas){
+      if(!Number.isInteger(q?.tier)||q.tier<0||q.tier>2||quota.has(q.tier)||q.available!=null&&!ni(q.available))return empty('交换额度待核实');
+      quota.set(q.tier,q.available??null);
+    }
+    const graph=inv.graph(),family=id=>{
+      const seen=new Set();
+      while(graph.parent.has(id)&&!seen.has(id)){seen.add(id);id=graph.parent.get(id);}
+      return id;
+    };
+    const activeFamilies=new Set(),occupiedReceive=new Set(),promises=[],usedIds=new Set(original.keys()),usedOffers=new Set();
+    let serial=0;
+    const promised=id=>{
+      let uid;do{uid='pcg-preview-incoming:'+serial++;}while(usedIds.has(uid));
+      usedIds.add(uid);promises.push({uid,id,shiny:true});activeFamilies.add(family(id));occupiedReceive.add(id);
+    };
+    for(const o of snapshot.offers){
+      // A confirmed failed/returning offer cannot receive a new member.
+      if(o?.shiny===false||o?.no===true||o?.phase==='returning')continue;
+      if(o?.shiny!==true||!integer(o?.receive))return empty('在途异色交换的目标待核实，避免重复补图鉴');
+      promised(o.receive);
+    }
+    const countsOf=mons=>{const count=new Map();for(const m of mons)count.set(m.id,(count.get(m.id)||0)+1);return count;};
+    const initialCounts=countsOf(original.values()),baseOptions=[];
+    const accept=option=>typeof option?.offerId==='string'&&text(option.offerId);
+    const append=(kind,row,target)=>{
+      if(!row||row.autoEligible===false||row.cultivated===true||original.get(row.uid)?.cultivated===true||!text(row.uid)||!integer(row.give)||!integer(row.receive)||!integer(target)||row.give===target||row.give===row.receive||
+        !integer(row.level)||row.level>100||!Number.isInteger(row.tier)||row.tier<0||row.tier>2||!ni(row.fee)||
+        !text(row.walletKey)||!wallets.has(row.walletKey)||!text(row.region)||
+        original.get(row.uid)?.id!==row.give||(row.copyCount!==undefined&&row.copyCount!==initialCounts.get(row.give))||
+        (kind==='instant'&&!accept(row))||(kind==='post'&&(!finite(row.demandMinutes)||row.demandMinutes<=0)))return;
+      baseOptions.push({kind,uid:row.uid,give:row.give,want:target,receive:row.receive,tier:row.tier,fee:row.fee,walletKey:row.walletKey,region:row.region,
+        ...preservation(row,original.get(row.uid),graph),...(kind==='instant'?{offerId:row.offerId}:{demandMinutes:row.demandMinutes})});
+    };
+    for(const o of snapshot.immediate)append('instant',o,o?.want);
+    for(const t of snapshot.targets)if(integer(t?.want)&&Array.isArray(t.options)){
+      for(const o of t.options)if(o?.tier===t.tier)append('post',o,t.want);
+    }
+    let actual=[...original.values()],cost=0,remainingSlots=snapshot.slots,steps=[],byWallet=new Map();
+    try{
+      // Greedily choose highest incremental useful gain; the executor independently
+      // re-reads this proof after each actual transaction, never blindly chains it.
+      for(const kind of ['instant','post'])while(steps.length<maxSteps&&(kind!=='post'||remainingSlots>0)){
+        const held=new Set(actual.map(m=>m.uid)),counts=countsOf(actual);
+        const current=inv.create({...source,mons:[...actual,...promises]}),safeLoss=new Map(),gains=new Map();
+        const candidates=[];
+        for(const row of baseOptions){
+          if(row.kind!==kind||!held.has(row.uid)||(counts.get(row.give)||0)<=1||!(quota.get(row.tier)>0)||
+            row.fee>budget-cost||row.fee>wallets.get(row.walletKey)||activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive)||
+            (kind==='instant'&&usedOffers.has(row.offerId)))continue;
+          if(!gains.has(row.receive))gains.set(row.receive,{gain:current.gain(row.receive),bonusGain:current.bonusGain(row.receive)});
+          const {gain,bonusGain}=gains.get(row.receive);
+          if(!integer(gain)||!ni(bonusGain)||!allDex&&!bonusGain)continue;
+          if(!safeLoss.has(row.uid)){
+            const remaining=inv.create({...source,mons:actual.filter(m=>m.uid!==row.uid)});
+            safeLoss.set(row.uid,remaining.gain(row.give)===0&&remaining.bonusGain(row.give)===0);
+          }
+          if(!safeLoss.get(row.uid))continue;
+          candidates.push({...row,gain,bonusGain});
+        }
+        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.fee-b.fee||a.valueScore-b.valueScore||
+          (a.demandMinutes??0)-(b.demandMinutes??0)||a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
+        const next=candidates[0];if(!next)break;
+        steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);
+        quota.set(next.tier,quota.get(next.tier)-1);wallets.set(next.walletKey,wallets.get(next.walletKey)-next.fee);
+        byWallet.set(next.walletKey,(byWallet.get(next.walletKey)||0)+next.fee);cost+=next.fee;
+        if(kind==='instant')usedOffers.add(next.offerId);else remainingSlots--;
+      }
+    }catch{return empty('库存边际收益或进化价值待核实');}
+    const reason=steps.length?'已核实可补图鉴的安全交换':![...quota.values()].some(n=>n>0)?'今日交换额度已用尽或待核实':
+      '暂无可核实的安全补图鉴方案（检查预算、地区钱包及挂单空位）';
+    return {ready:true,reason,scope:snapshot.scope,day:snapshot.day,steps,cost,byWallet:Object.fromEntries(byWallet),
+      remainingQuotas:[0,1,2].map(tier=>({tier,available:quota.get(tier)??null})),remainingSlots};
+  }
+  root.PCG_TRADE_PLAN={account,project,filter,batch};
 })(typeof window==='undefined'?globalThis:window);

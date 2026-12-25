@@ -74,3 +74,10 @@
 #pc-hud .pc-rank-mon-text>small{font-size:12px;overflow-wrap:anywhere}
 #pc-hud .pc-rank-row>summary>:is(span:nth-child(3),span:nth-child(4)){font-size:16px}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-row>summary>:is(span:nth-child(3),span:nth-child(4)){font-size:14px}
+
+/* Podium emphasis is intentionally limited to the leaderboard, not native PC detail pills. */
+#pc-hud #pc-rank-rows .pc-rank-number[data-podium]{min-height:28px;font-size:13px;font-weight:800;border:1px solid var(--pc-medal-edge);background:var(--pc-medal-fill);color:var(--pc-medal-text);box-shadow:inset 0 1px #ffffff22,0 1px 3px #0005}
+#pc-hud #pc-rank-rows .pc-rank-number[data-podium="1"]{--pc-medal-edge:#d0a34f;--pc-medal-fill:linear-gradient(135deg,#6e5127,#4d391d);--pc-medal-text:#ffe6a5}
+#pc-hud #pc-rank-rows .pc-rank-number[data-podium="2"]{--pc-medal-edge:#9aa9bd;--pc-medal-fill:linear-gradient(135deg,#48586c,#303b4d);--pc-medal-text:#edf3ff}
+#pc-hud #pc-rank-rows .pc-rank-number[data-podium="3"]{--pc-medal-edge:#c48d6e;--pc-medal-fill:linear-gradient(135deg,#704b3a,#4d352c);--pc-medal-text:#ffd8bc}
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-rank-rows .pc-rank-number[data-podium]{font-size:12px}

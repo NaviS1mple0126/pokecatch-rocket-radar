@@ -44,12 +44,29 @@
   }
   function bind($,{inventoryRead,statusRead,previewRead,session,planner=root.PCG_NATURE_PLANNER,scopeRead,visible=()=>true,clock=Date.now}={}){
     const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','mode','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','start','stop','recovery','ack','clear','status'];
-    if(!ids.every(id=>get(id)))return {pulse(){}};
-    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output';
-    const locations={pc:'电脑',team:'队伍',nursery:'培育屋',underground:'地下通道',reserved:'已占用'};
+    if(!ids.every(id=>get(id)))return {pulse(){},tick(){}};
+    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',lastStock='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null;
+    const locations={pc:'电脑',team:'队伍',nursery:'培育屋',underground:'地下通道',reserved:'活动队伍'};
     const category=()=>['topup','ranked','maxrank','search'].includes(get('filter').value)?get('filter').value:'topup';
     const busy=()=>{const s=session.state();return starting||s.working||['waiting','running'].includes(s.phase);};
-    function resetScope(next){if(scope!==next){if(scope)session.stop();role='output';}scope=next;rows=new Map();offset=0;complete=false;total=null;page=0;selected=snapshot=targetTd=null;latestOffer=null;lastRows=lastForecast='';get('selected').hidden=true;get('recommendation').innerHTML='';skipped=0;readIssue=next?'':'等待游戏账号或背包就绪';renderList();renderStatus();}
+    function resetInventory(keepPage=false){
+      wantedPage=keepPage?page:null;rows=new Map();offset=0;complete=false;total=null;page=0;
+      selected=snapshot=targetTd=latestOffer=pressedOfferKey=null;lastRows=lastForecast=lastStock='';get('selected').hidden=true;
+      get('recommendation').innerHTML='';get('flavor').value='';skipped=0;readIssue=scope?'':'等待游戏账号或背包就绪';
+      renderList();renderStatus();
+    }
+    function resetScope(next){if(scope!==next){if(scope)session.stop();role='output';}scope=next;run=null;resetInventory();}
+    // Only refresh after a terminal result from this exact UI-started session, not per individual block.
+    function refreshAfterRun(){
+      if(!run||starting)return false;
+      const state=session.state();if(state.working||['waiting','running'].includes(state.phase))return false;
+      const completed=run;run=null;
+      const live=scopeRead?.()||'';
+      if(live!==scope){resetScope(live);return false;}
+      if(completed.scope!==scope||state.cfg?.scope!==scope||state.cfg?.uid!==completed.uid)return false;
+      if(state.phase!=='done'&&!(state.spentRainbow>0||state.spentFlavor>0))return false;
+      resetInventory(true);return true;
+    }
     function chooseConfig(allowTradeoff=false){
       const up=get('flavor').value;if(!snapshot?.mon||snapshot.readOnly===true||snapshot.mon.eligible!==true||!stats[up])return null;
       const topup=get('mode').value==='topup',m=snapshot.mon,fore=Array.isArray(snapshot.forecast)?snapshot.forecast:[];
@@ -63,7 +80,7 @@
     function renderList(){
       const q=String(get('search').value||'').trim().toLowerCase(),filter=category();
       const all=[...rows.values()].filter(m=>(filter!=='topup'||m.needsTopUp===true)&&(!q||String(m.id).includes(q)||name(m.id).toLowerCase().includes(q)));
-      const pages=Math.max(1,Math.ceil(all.length/pageSize));page=Math.max(0,Math.min(page,pages-1));
+      const pages=Math.max(1,Math.ceil(all.length/pageSize));page=Math.max(0,Math.min(wantedPage??page,pages-1));if(complete||page===wantedPage)wantedPage=null;
       const html=all.slice(page*pageSize,page*pageSize+pageSize).map(m=>{
         const n=m.nature||{},boost=m.boostTotal??n.boostTotal,selectedAttr=m.uid===selected?' aria-pressed="true"':' aria-pressed="false"';
         return '<button type="button" class="pc-nature-mon" data-nature-uid="'+esc(m.uid)+'"'+selectedAttr+(m.eligible===false?' aria-label="仅查看精灵详情"':'')+'><span class="pc-nature-mon-img">'+(root.PCG_MON_VISUALS?.thumb?.(m.id,m.shiny===true,true)||'')+'</span><span><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+'</b><small>Lv.'+esc(m.level??'—')+(int(m.rank)&&m.rank>0?' · R'+m.rank:'')+' · '+esc(label(n.up,n.dn))+' · <span class="pc-nature-location">'+esc(locations[m.location]||'电脑')+(m.eligible===false?' · 仅查看':'')+'</span>'+'</small></span><span class="pc-nature-mon-boost">'+pct(boost)+(m.needsTopUp?' · 待补全':'')+'</span></button>';
@@ -90,7 +107,7 @@
       if(html!==lastForecast){lastForecast=html;get('forecast').innerHTML=html;}
       get('forecast').hidden=false;
       const cfg=chooseConfig();get('target-label').textContent=cfg?label(cfg.target.up,cfg.target.dn):'选择口味及减项';
-      const P=planner,stock=snapshot.stock||{};get('stock').innerHTML='<span>彩虹方块 <b>'+esc(stock[P.RAINBOW]??'—')+'</b></span>'+Object.keys(stats).map(k=>'<span data-flavor="'+k+'">'+colors[k]+' <b>'+esc(stock[P.ITEM?.[k]]??'—')+'</b></span>').join('');
+      const P=planner,stock=snapshot.stock||{},icon=key=>root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nature-item-icon')||'',stockHtml='<span>'+icon(P.RAINBOW)+'彩虹方块 <b>'+esc(stock[P.RAINBOW]??'—')+'</b></span>'+Object.keys(stats).map(k=>'<span data-flavor="'+k+'">'+icon(P.ITEM?.[k])+colors[k]+' <b>'+esc(stock[P.ITEM?.[k]]??'—')+'</b></span>').join('');if(stockHtml!==lastStock){lastStock=stockHtml;get('stock').innerHTML=stockHtml;}
       const preview=cfg?P.plan(cfg,{...snapshot,safe:true},{now:clock()}):null;
       const reset=preview?.remaining?.rainbow>0&&m.taste?.n>0,risk=preview?.needsConfirmation===true||reset;
       // Plan with explicit tradeoff permission only to preview the exact costs.
@@ -112,6 +129,7 @@
       if(text!==undefined)get('status').textContent=text;
       const state=session.state(),active=busy(),can=!!latestOffer&&!!snapshot&&!active&&!state.blocked,risk=can&&latestOffer.risk;
       get('recovery').hidden=!state.blocked;get('clear').disabled=active||!get('ack').checked||state.blocked?.kind!=='pending';
+      for(const id of ['refresh','search','filter','shiny'])get(id).disabled=active;
       const start=get('start'),label=risk?'覆盖口味并喂食':'开始喂食';
       if(start.textContent!==label)start.textContent=label;
       if(start.dataset)start.dataset.risk=String(!!risk);
@@ -154,30 +172,37 @@
         }
       }
       snapshot=s;
-      const location=s.readOnly===true?(s.mon.location||info?.location):'pc',eligible=s.readOnly!==true&&s.mon.eligible===true;
+      const location=s.readOnly===true?(s.mon.location||info?.location):['team','reserved'].includes(s.mon.location)?s.mon.location:'pc',eligible=s.readOnly!==true&&s.mon.eligible===true;
       if(info&&(info.location!==location||info.eligible!==eligible)){rows.set(selected,{...info,location,eligible});renderList();}
       renderCurrent();
     }
     const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+    // Fast scheduler only advances an already-authorized session. Inventory and
+    // recommendation reads remain on the regular UI cadence.
+    function tick(){if(['running','waiting'].includes(session.state().phase))void session.pulse();}
     function pulse(force=false){
       const now=clock(),next=scopeRead?.()||'';if(next!==scope)resetScope(next);
-      void session.pulse();renderStatus();
+      tick();const refreshed=refreshAfterRun();renderStatus();
       if(!visible()||busy())return;
       if(!scope){readIssue='等待游戏账号或背包就绪';renderList();return;}
-      if(force||now-lastScan>=500){lastScan=now;scan();}
+      if(refreshed||force||now-lastScan>=500){lastScan=now;scan();}
       if(force||now-lastStatus>=1000){lastStatus=now;readSelected();}
     }
     get('refresh').onclick=()=>{if(busy())return;resetScope(scope);pulse(true);};
-    get('search').oninput=()=>{if(category()==='search'){if(busy())return;resetScope(scope);pulse(true);}else{page=0;renderList();}};
+    get('search').oninput=()=>{if(category()==='search'){if(busy())return;resetScope(scope);pulse(true);}else{wantedPage=null;page=0;renderList();}};
     get('filter').onchange=get('shiny').onchange=()=>{if(busy())return;resetScope(scope);pulse(true);};
-    get('prev').onclick=()=>{page--;renderList();};get('next').onclick=()=>{page++;renderList();};
+    get('prev').onclick=()=>{wantedPage=null;page--;renderList();};get('next').onclick=()=>{wantedPage=null;page++;renderList();};
     get('list').onclick=e=>{if(busy())return;const id=e.target?.closest?.('[data-nature-uid]')?.dataset?.natureUid;if(!rows.has(id))return;selected=id;snapshot=null;targetTd=null;get('mode').value=category()==='topup'||category()==='search'&&rows.get(id).needsTopUp===true?'topup':'predict';get('flavor').value='';renderList();readSelected();};
     get('forecast').onclick=e=>{if(busy())return;const td=Number(e.target?.closest?.('[data-nature-td]')?.dataset?.natureTd);if(!int(td))return;targetTd=td;renderCurrent();};
     for(const id of ['mode','flavor','horizon','reserve-rainbow','reserve-flavor'])get(id).onchange=()=>{if(id==='mode'||id==='flavor')targetTd=null;if(id==='horizon'){snapshot=null;readSelected();}else renderCurrent();};
     async function startOffer(offer){
       if(!offer||offer!==latestOffer||!snapshot||busy()||session.state().blocked)return;
-      starting=true;renderStatus();
-      try{await session.start(offer.cfg,snapshot);}finally{starting=false;renderStatus();renderCurrent();}
+      run={scope:offer.cfg.scope,uid:offer.cfg.uid};starting=true;renderStatus();
+      try{await session.start(offer.cfg,snapshot);}finally{
+        starting=false;const refreshed=refreshAfterRun();
+        if(refreshed&&scope&&visible()&&!busy()){lastScan=clock();scan();}
+        renderStatus();renderCurrent();
+      }
     }
     // If the visible plan changes during a pointer/keyboard activation, don't
     // treat the old button press as consent to a newly displayed risky plan.
@@ -193,11 +218,11 @@
     get('stop').onclick=()=>session.stop();
     get('ack').onchange=()=>renderStatus();
     get('clear').onclick=async()=>{await session.acknowledge(scope,get('ack').checked);get('ack').checked=false;renderStatus();};
-    return {pulse,status:renderStatus};
+    return {pulse,tick,status:renderStatus};
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,scopeRead=()=>nav?.liveScope?.()||'';
-    let ui;const session=root.PCG_NATURE_SESSION.create({planner:root.PCG_NATURE_PLANNER,storage,guard:options.guard,lock:options.lock,unlock:options.unlock,
+    let ui;const session=root.PCG_NATURE_SESSION.create({planner:root.PCG_NATURE_PLANNER,storage,guard:options.guard,lock:options.lock,unlock:options.unlock,waitReason:options.waitReason,
       read:(uid,horizon)=>nav?.natureStatus({uid,scope:scopeRead(),horizon}),
       arm:cfg=>nav?.natureArm(cfg),act:(intent,grant)=>nav?.natureAct(intent,grant),disarm:grant=>nav?.natureDisarm(grant),
       status:s=>ui?.status(s.text)});

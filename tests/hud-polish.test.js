@@ -87,3 +87,20 @@ test('全页主要文字提升且保留窄面板布局；交换辅助说明默�
  const markup=require('./helpers.cjs').load().PCG_TRADE_PLAN_UI.markup();
  assert.match(markup,/<details class="pc-trade-help"><summary>交换说明<\/summary>.*不自动挂单或撤回。<\/p><\/details>/);
 });
+
+test('两组固定子导航覆盖正文左右留白，顶部与主导航衔接为不透明实底',()=>{
+ const nursery=read('nursery.css');
+ assert.match(nursery,/--pc-subtab-gutter:14px;padding-top:0;overflow-x:hidden/);
+ assert.match(nursery,/@media\(max-width:500px\)[^\n]*--pc-subtab-gutter:12px/);
+ assert.match(nursery,/#pc-growth-panel\{min-width:0;padding:0 4px 4px;--pc-subtab-panel-gutter:4px/);
+ assert.match(nursery,/:is\(#pc-growth-panel,#pc-collection-panel\)>\.pc-growth-tabs\{margin-inline:calc\(0px - var\(--pc-subtab-gutter,14px\) - var\(--pc-subtab-panel-gutter,0px\)\);padding-inline:calc\(var\(--pc-subtab-gutter,14px\) \+ var\(--pc-subtab-panel-gutter,0px\)\);background:var\(--pc-bg\)\}/);
+});
+
+test('离线模式提示靠近切换按钮，只有实际进度和错误才显示状态，风险卡独立保留',()=>{
+ const markup=require('./helpers.cjs').load().PCG_HUD_UI.markup;
+ assert.match(markup,/class="pc-offline-mode-head">[\s\S]*?class="pc-offline-tabs"[\s\S]*?pc-offline-hint-manual[\s\S]*?pc-offline-hint-auto[\s\S]*?id="pc-offline-message" class="pc-offline-note" role="status"><\/p>/);
+ assert.match(markup,/id="pc-offline-auto-view" hidden>[\s\S]*?自动抓取风险提示/);
+ assert.match(hud,/#pc-hud #pc-offline-message:empty \{ display: none; \}/);
+ assert.match(hud,/\.pc-offline-mode-head:has\(#pc-offline-tab-auto\[aria-selected="true"\]\) \.pc-offline-hint-auto \{ display: inline; \}/);
+ assert.doesNotMatch(hud,/#pc-hud #pc-offline-message \{ min-height: 64px/);
+});

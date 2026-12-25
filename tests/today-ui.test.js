@@ -107,7 +107,7 @@ test('绑定只建一次静态区域，秒级数据刷新更新独立文本和�
   bind.render(null,null); assert.equal(get('candy-progress').hidden,true); assert.equal(get('road-met').textContent,'—');
 });
 
-test('今日首导航默认选择且七页入口保留；窄窗四列导航和唯一正文滚动，任务无操作按钮', () => {
+test('今日首导航默认选择且七页入口保留；窄窗四列导航和唯一正文滚动，任务只提供页面跳转', () => {
   const c=ctx(), markup=c.PCG_HUD_UI.markup, today=c.PCG_TODAY_UI.markup;
   const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   assert.match(markup, /id="pc-tab-today" role="tab" aria-selected="true".*aria-controls="pc-today-panel" aria-label="今日行动"/);
@@ -116,7 +116,10 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
   assert.match(markup, /id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
-  assert.doesNotMatch(today, /<(?:button|a|input)\b/);
+  assert.equal((today.match(/<button type="button" class="pc-today-jump"/g)||[]).length,5);
+  assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,4);
+  assert.doesNotMatch(today, /<(?:input|a)\b/);
+  assert.doesNotMatch(today, /(?:开始|领取|立即交换)<\/button>/);
   assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(5,/);
   assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
   assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \.pc-body \{[^}]*overflow-y: auto;/);
@@ -154,7 +157,7 @@ test('当前游戏账号方形像素头像，统计和来源说明放在唯一�
   assert.equal((html.match(/<details\b/g)||[]).length,1);
   assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
   assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);
-  assert.doesNotMatch(html, /<img[^>]*src=/);
+  assert.doesNotMatch(html.slice(html.indexOf('id="pc-today-leader"'),html.indexOf('class="pc-today-brief"')), /<img[^>]*src=/);
   assert.match(html, /id="pc-today-title">今日待办/);
   assert.match(css, /\.pc-today-leader \{ width: 80px; height: 80px; \}/);
   assert.match(css, /\.pc-today-leader \{ width: 48px; height: 48px; \}/);
@@ -241,4 +244,59 @@ test('北京时间覆盖标签和缺口时间独立于巴黎任务日期，午�
   assert.match(v.road.gapDetails,/01:00–01:10/);
   assert.match(v.reset,/巴黎/);
   assert.equal(ui.model(data,{...r,dayKey:'2026-12-24'}).road.encounters,'—');
+});
+
+test('已确认交换余量、同一账号真实进度微动效与完成高亮只播放一次，跳转未完成页',()=>{
+ const ui=ctx().PCG_TODAY_UI,nodes=new Map(),calls=[];
+ const panel={set innerHTML(v){this.html=v;},querySelector(selector){if(!nodes.has(selector))nodes.set(selector,{dataset:{},style:{},hidden:false,removeAttribute(){}});return nodes.get(selector);}};
+ const host={querySelector:()=>panel}, view=ui.bind(host,{navigate:id=>{calls.push(id);return true;},canNavigate:()=>true}),get=name=>panel.querySelector('#pc-today-'+name);
+ const make=(v,state='todo',freshness='live')=>snapshot([task('trade',state,v,8,'completed',{freshness,breakdown:[{remaining:3},{remaining:0},{remaining:0}]}),task('candy',v>=8?'done':'todo',Math.min(v,2),2,'used')]);
+ view.render(make(1),null,null,'scope-a');
+ assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-jump').textContent,/剩余 3.*去交换/);
+ get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
+ view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');assert.equal(get('trade-fill').style.width,'25%');
+ view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');
+ view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');assert.equal(get('trade-jump').hidden,true);
+ get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
+ view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');
+ view.render(make(8,'done'),null,null,'scope-b');assert.equal(get('trade').dataset.completePulse,'false');assert.equal(get('trade-meter').dataset.motion,'none');
+ view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-jump').textContent,/剩余/);assert.equal(get('trade-meter').dataset.motion,'none');
+ view.render(null,null,null,'scope-b');assert.equal(get('trade-meter').hidden,true);assert.equal(get('trade-fill').style.width,'0%');
+ const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');assert.match(css,/transition: width 320ms/);assert.match(css,/pc-today-complete 480ms ease-out 1/);
+ assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{[^}]*pc-today-meter[^}]*transition: none/);
+});
+test('快捷入口真实值只用受检字段，未核实不假定数值',()=>{
+ const ui=ctx().PCG_TODAY_UI, v=ui.model(snapshot([]),null,{road:{remaining:149,name:'卡比兽',id:143},berry:{active:2,enabled:3},nursery:{residents:3,capacity:4,readyEggs:1},offlineHold:true});
+ assert.equal(v.quick.road,'149 场 · 卡比兽');assert.equal(v.quick.routeIcon,143);assert.equal(v.quick.berry,'生效 2 · 自动 3');
+ assert.equal(v.quick.nursery,'待收蛋 1');assert.equal(v.quick.offline,'在线操作已暂停');
+ const empty=ui.model(null,null,{road:{remaining:-1,id:-1},berry:{enabled:8},nursery:{residents:5,capacity:4}});
+ assert.equal(empty.quick.road,'查看候选');assert.equal(empty.quick.routeIcon,null);assert.equal(empty.quick.berry,'查看库存');assert.equal(empty.quick.nursery,'查看进度');
+});
+
+test('原生任务只在玩家点击且前台守卫通过时打开精确菜单和子页，从不点击开始任务按钮',()=>{
+ const c=ctx(),now=Date.now(),day=c.PCG_TODAY_TASKS.dayKey(now),nodes=new Map(),calls=[];
+ let screen='',page='',guard=false,modal=false;
+ const element=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},style:{},hidden:false,removeAttribute(){}});return nodes.get(id);};
+ const panel={set innerHTML(v){this.html=v;},querySelector:selector=>element(selector.slice(1))},host={querySelector:()=>panel};
+ const menu=id=>({click(){screen=id;page='';calls.push('menu:'+id);},getClientRects:()=>[{}]});
+ const child=id=>({click(){page=id;calls.push('page:'+id);}});
+ c.document={getElementById:id=>element(id),hidden:false,hasFocus:()=>true,querySelector(sel){
+   if(sel==='#tabs button[data-screen="raid"]')return menu('raid');
+   if(sel==='#tabs button[data-screen="underground"]')return menu('underground');
+   if(sel==='#screen-'+screen+'.active')return {};
+   if(screen==='raid'&&sel==='#screen-raid.active button[data-raid-page="candy"]')return child('candy');
+   return null;
+ }};
+ c.PCG_MAP_ACTIONS.hasModal=()=>modal;
+ c.PCG_NATIVE_NAVIGATION.dailyStatus=()=>({scope:'mine',lost:false,clockSure:true,observedAt:now,gameTime:now,stats:{shinyMet:1,shinyGot:1},
+   unlocked:{candy:true,bloc:true,under:true,raid:true},limits:{candy:2,bloc:2,underBase:8,underGains:[]},
+   candy:{played:day,runs:1,run:null},bloc:null,under:null,trade:{on:false},dayfile:{v:1,day,candy:{day,type:'normal'},bloc:{day,boss:25,taste:'sweet'}}});
+ c.PCG_TODAY_ROAD.observe=()=>Promise.resolve(null);
+ const runtime=c.PCG_TODAY_RUNTIME.bind(host,()=>true,{beforeNative:()=>guard,afterNative:id=>calls.push('closed:'+id)});
+ runtime.pulse();assert.deepEqual(calls,[]);const jump=element('pc-today-candy-jump');assert.equal(jump.hidden,false);
+ jump.onclick();assert.deepEqual(calls,[]);assert.equal(element('pc-today-nav-note').hidden,false);
+ guard=true;modal=true;jump.onclick();assert.deepEqual(calls,[]);
+ modal=false;jump.onclick();assert.deepEqual(calls,['menu:raid','page:candy','closed:candy']);assert.equal(page,'candy');
+ assert.equal(element('pc-today-nav-note').hidden,true);
+ element('pc-today-under-jump').onclick();assert.deepEqual(calls.slice(-2),['menu:underground','closed:under']);
 });

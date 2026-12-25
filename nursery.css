@@ -1,11 +1,15 @@
 /* Keep both grouped navigation bars in view while their content scrolls.
    A shared height also keeps the mobile berry pause control below the tabs. */
-#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-height:43px;scroll-padding-top:var(--pc-subtab-height)}
+#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-height:43px;scroll-padding-top:var(--pc-subtab-height);--pc-subtab-gutter:14px;padding-top:0;overflow-x:hidden}
+@media(max-width:500px){#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-gutter:12px}}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-body:has(> #pc-growth-panel:not([hidden])){--pc-subtab-height:83px}
 #pc-hud .pc-growth-tabs{position:sticky;top:0;z-index:4;flex:0 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:34px;gap:6px;padding:4px 0;margin-bottom:0;min-width:0;background:var(--pc-bg);border-bottom:1px solid var(--pc-line)}
 #pc-hud .pc-growth-tabs button{min-height:34px;white-space:nowrap;line-height:1.2;padding:3px;border-radius:6px;background:var(--pc-surface);border:1px solid var(--pc-line)}
 #pc-hud .pc-growth-tabs button[aria-selected="true"]{background:var(--pc-red);border-color:var(--pc-red);color:#fff}
-#pc-hud #pc-growth-panel{min-width:0;padding:4px}
+/* Extend the sticky bar through the body's side gutters, without shifting tab buttons.
+   Remove the unpainted top inset so content can never slide above/around the sub-tabs. */
+#pc-hud #pc-growth-panel{min-width:0;padding:0 4px 4px;--pc-subtab-panel-gutter:4px}
+#pc-hud :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs{margin-inline:calc(0px - var(--pc-subtab-gutter,14px) - var(--pc-subtab-panel-gutter,0px));padding-inline:calc(var(--pc-subtab-gutter,14px) + var(--pc-subtab-panel-gutter,0px));background:var(--pc-bg)}
 #pc-hud #pc-nursery-body h4{margin:8px 0 4px;font-size:13px}
 #pc-hud .pc-nursery-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{padding:6px;background:var(--pc-surface);border:1px solid var(--pc-line);border-radius:6px;min-width:0}
@@ -172,3 +176,4 @@
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:40px minmax(0,1fr) auto}
 #pc-hud :is(.pc-nursery-collect-note,.pc-nursery-market-controls small,#pc-nursery-task-message,#pc-nursery-task-feed-hint,.pc-nursery-feed-fruit small){font-size:12px;line-height:1.45}
 #pc-hud .pc-nursery-feed-fruit>label:first-child{font-size:14px}
+#pc-hud .pc-nursery-feed-fruit .pc-nursery-item-icon{width:20px;height:20px;flex-basis:20px}

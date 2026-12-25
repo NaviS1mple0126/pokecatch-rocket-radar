@@ -39,7 +39,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         tabText:action.textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
         count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
         horizontal:body.scrollWidth<=body.clientWidth+1,rows:panel.querySelectorAll('.pc-today-task').length,
-        actions:panel.querySelectorAll('button,input,a').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
+        actions:panel.querySelectorAll('button').length,quick:panel.querySelectorAll('.pc-today-quick').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
         stable:details===before&&details.open,compact,fitsDefault,unknown:document.getElementById('pc-today-trade-value').textContent,
         headline:document.getElementById('pc-today-headline').textContent};
       details.open=false;body.scrollTop=0;return result;
@@ -47,7 +47,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
     const { fitsDefault,nav,...rest }=check;
     assert.ok(nav===1||nav===2, "六入口按面板宽度适配");
-    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:6,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:0,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:6,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:9,quick:4,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
       '今日六导航、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
