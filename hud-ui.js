@@ -171,7 +171,7 @@
         <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" aria-label="果子管理">${navIcons.berry}<span class="pc-nav-long">果子管理</span><span class="pc-nav-short" aria-hidden="true">果子</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel" aria-label="离线神兽">${navIcons.road}<span class="pc-nav-long">离线神兽</span><span class="pc-nav-short" aria-hidden="true">离线</span></button>
       </nav>
-      <button type="button" id="pc-panel-scale" aria-label="缩放面板，方向键微调，双击或按 Home 恢复原大小" title="按住拖动缩放，双击恢复原大小">
+      <button type="button" id="pc-panel-scale" aria-label="调整面板宽高，方向键微调，双击或按 Home 恢复默认大小" title="拖动自由调整宽度和高度，双击恢复默认大小">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
       </button>
       <span id="pc-scale-value" hidden></span>

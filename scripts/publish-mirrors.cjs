@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const policy = require('../update-policy.js');
 const { hash, metadata } = require('./package.cjs');
-const mirrorPath = /^downloads\/v(\d+\.\d+\.\d+)\/rocket-team-\1\.(?:zip|json|user\.js(?:\.sha256)?)$/;
+const mirrorPath = /^downloads\/v(\d+\.\d+\.\d+)\/rocket-team-\1\.(?:zip|json)$/;
 
 function artifacts(release, version, dist) {
   const text = metadata(release, version);
@@ -57,7 +57,7 @@ async function publishMirrors({ github, owner, repo, version, dist = 'dist' }) {
     if (old && (old.type !== 'blob' || old.mode !== '100644' || old.sha !== blob.sha)) throw new Error('拒绝覆盖已存在的固定版本镜像：' + file.path);
     entries.push({ path: file.path, type: 'blob', mode: '100644', sha: blob.sha });
   }
-  // 只移除符合本项目旧版发布格式的镜像文件；保留其他路径及普通 Git 历史。
+  // 只移除符合本项目旧版桌面发布格式的镜像文件；已归档的 iOS 用户脚本及摘要保留。
   for (const file of previous.tree) {
     const match = mirrorPath.exec(file.path);
     if (!match || keep.has(file.path) || file.type !== 'blob' || file.mode !== '100644') continue;

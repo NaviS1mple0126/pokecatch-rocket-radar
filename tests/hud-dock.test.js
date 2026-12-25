@@ -114,7 +114,7 @@ function dock(options = {}) {
     const e = { id, hidden: false, style: {}, dataset: {}, focus() { focused = e; }, contains: target => target === e,
       setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k],
       getBoundingClientRect: () => ({ left: parseFloat(e.style.left) || 0, top: parseFloat(e.style.top) || 0,
-        width: id === 'pc-panel' ? 460 : 56, height: id === 'pc-panel' ? 780 : 56 }) };
+        width: id === 'pc-panel' ? (parseFloat(e.style.width) || Math.min(460, c.innerWidth - 24)) : 56, height: id === 'pc-panel' ? (parseFloat(e.style.height) || Math.min(780, c.innerHeight - 24)) : 56 }) };
     nodes.set(id, e); return e;
   }
   const host = el('pc-hud'), launcher = el('pc-launcher'), panel = el('pc-panel'), close = el('pc-close'), lock = el('pc-panel-lock');
@@ -290,20 +290,53 @@ test('锁定时自由拖动面板，忽略第二指针，取消回滚，侧边�
   h.move.ondblclick(); assert.notEqual(h.panel.style.left, '12px');
 });
 
-test('缩放手柄限制比例，迟到的布局读取不覆盖用户缩放，双击复位', async () => {
+test('左下角横竖独立拉伸，右上角固定，字号不缩放，迟到读取不覆盖自定义尺寸', async () => {
   let resolve;
   const h = dock({ get: () => new Promise(done => { resolve = done; }) });
   await new Promise(done => setImmediate(done)); h.launcher.onclick();
-  const pointer = { button: 0, pointerId: 4, clientX: 60, clientY: 650 };
-  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 0 });
-  assert.equal(h.value.textContent, '60%'); h.scale.onpointerup(pointer);
-  assert.equal(h.value.hidden, true);
+  const origin = h.panel.getBoundingClientRect(), pointer = { button: 0, pointerId: 4, clientX: 60, clientY: 650 };
+  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientX: 160 });
+  let r = h.panel.getBoundingClientRect();
+  assert.equal(r.width, origin.width - 100); assert.equal(r.height, origin.height);
+  assert.equal(r.left+r.width, origin.left+origin.width); assert.equal(r.top, origin.top);
+  assert.equal(h.value.textContent, '360 × 780 px'); h.scale.onpointerup(pointer);
+  assert.equal(h.value.hidden, true); assert.equal(h.panel.style.transform, '');
   resolve({ 'pcg.panelLayout.v1': { zoom: 1.3 } });
   await new Promise(done => setImmediate(done));
-  assert.equal(h.panel.style.transform, 'scale(0.6)');
-  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 3000 }); h.scale.onpointerup(pointer);
-  assert.equal(h.writes.at(-1)['pcg.panelLayout.v1'].zoom, 1.5);
-  h.scale.ondblclick(); assert.equal(h.panel.style.transform, '');
+  assert.equal(h.panel.style.width, '360px');
+  h.scale.onpointerdown(pointer); h.scale.onpointermove({ ...pointer, clientY: 450 }); h.scale.onpointerup(pointer);
+  assert.equal(h.panel.style.width, '360px'); assert.equal(h.panel.style.height, '580px');
+  assert.equal(h.panel.dataset.compact, 'true'); assert.equal(h.panel.dataset.panelNarrow, 'true');
+  assert.equal(h.writes.at(-1)['pcg.panelLayout.v1'].width, 360);
+  assert.equal(h.writes.at(-1)['pcg.panelLayout.v1'].height, 580);
+  const snapshot=h.writes.at(-1), restored=dock({get:async()=>snapshot});
+  await new Promise(done=>setImmediate(done));restored.launcher.onclick();
+  assert.equal(restored.panel.style.width,'360px');assert.equal(restored.panel.style.height,'580px');
+  // 暂时窄屏/矮屏只压显示尺寸，不丢失用户保存尺寸。
+  restored.c.innerWidth=330; restored.c.innerHeight=440;restored.events.resize();
+  assert.equal(restored.panel.style.width,'306px');assert.equal(restored.panel.style.height,'416px');
+  restored.c.innerWidth=1200;restored.c.innerHeight=900;restored.events.resize();
+  assert.equal(restored.panel.style.width,'360px');assert.equal(restored.panel.style.height,'580px');
+  h.scale.ondblclick(); assert.equal(h.panel.style.width,''); assert.equal(h.panel.style.height,'');assert.equal(h.panel.style.transform,'');
+  assert.equal(h.panel.dataset.customSize,'false');
+});
+
+test('左下角自由拉伸边界、取消回滚、方向键微调和旧布局迁移', async () => {
+  const h=dock({get:async()=>({'pcg.panelLayout.v1':{zoom:0.8,anchor:{right:0.8,top:0.05}}})});
+  await new Promise(done=>setImmediate(done));h.launcher.onclick();
+  assert.equal(h.panel.style.width,'448px');assert.equal(h.panel.style.height,'688px');
+  const p={button:0,pointerId:2,clientX:100,clientY:700};const r=h.panel.getBoundingClientRect();
+  h.scale.onpointerdown(p);h.scale.onpointermove({...p,clientX:-5000,clientY:5000});
+  const big=h.panel.getBoundingClientRect();
+  assert.equal(big.left,12);assert.ok(big.top+big.height<=888);assert.equal(big.left+big.width,r.left+r.width);
+  h.scale.onpointercancel(p);assert.deepEqual(h.panel.getBoundingClientRect(),r);
+  h.scale.onpointerdown(p);h.scale.onpointermove({...p,clientX:5000,clientY:-5000});h.scale.onpointerup(p);
+  assert.equal(h.panel.style.width,'320px');assert.equal(h.panel.style.height,'280px');
+  assert.equal(h.panel.dataset.roadPanelsInline,'true');
+  const key=k=>({key:k,preventDefault(){},stopPropagation(){}});
+  h.scale.onkeydown(key('ArrowLeft'));assert.equal(h.panel.style.width,'332px');assert.equal(h.panel.style.height,'280px');
+  h.scale.onkeydown(key('ArrowDown'));assert.equal(h.panel.style.width,'332px');assert.equal(h.panel.style.height,'292px');
+  h.scale.onkeydown(key('Home'));assert.equal(h.panel.style.width,'');assert.equal(h.panel.style.height,'');
 });
 
 test('移动路闪回顶部只滚动面板正文，不改变展开、锁定或存储', () => {

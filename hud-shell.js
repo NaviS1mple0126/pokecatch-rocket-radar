@@ -146,16 +146,31 @@
     };
     const rect = el => el.getBoundingClientRect?.() || { left: 0, top: 0, width: 56, height: 56 };
     const clamp = (n, min, max) => Math.max(min, Math.min(Math.max(min, max), n));
-    let anchor = null, zoom = 1, actualZoom = 1, gesture = null, edited = false;
+    // 左下角只改变窗口几何尺寸，不再缩放文字或按钮。null 表示恢复原有自然/默认尺寸。
+    let anchor = null, size = null, gesture = null, edited = false;
+    function available(v) {
+      return { width: Math.max(1, Math.floor(v.width - 24)), height: Math.max(1, Math.floor(v.height - 24)) };
+    }
+    function boundedSize(width, height, maxWidth, maxHeight) {
+      return { width: clamp(Math.round(width), Math.min(320, maxWidth), maxWidth),
+        height: clamp(Math.round(height), Math.min(280, maxHeight), maxHeight) };
+    }
     function placePanel() {
       if (panel.hidden) return;
-      const v = root.PCG_HUD_VIEWPORT.read(), a = rect(host);
-      actualZoom = clamp(zoom, 0.6, Math.min(1.5, Math.max(1, (v.width - 24) / 560)));
-      const fit = Math.floor((v.height - 24) / Math.max(1, actualZoom));
+      const v = root.PCG_HUD_VIEWPORT.read(), a = rect(host), room = available(v);
+      const actual = size && boundedSize(size.width, size.height, room.width, room.height);
+      const fit = actual ? actual.height : Math.min(860, room.height);
+      const width = actual ? actual.width : Math.min(560, room.width);
       panel.style.setProperty?.('--pc-fit-height', fit + 'px');
-      panel.style.transform = actualZoom === 1 ? '' : 'scale(' + actualZoom + ')';
-      panel.dataset.compact = String(fit < 700);
-      panel.dataset.roadPanelsInline = String(fit < 520);
+      panel.style.width = actual ? actual.width + 'px' : '';
+      panel.style.height = actual ? actual.height + 'px' : '';
+      panel.style.maxHeight = actual ? actual.height + 'px' : '';
+      panel.style.transform = ''; // 清除旧版等比缩放。
+      panel.dataset.customSize = String(!!actual);
+      panel.dataset.panelNarrow = String(width <= 500);
+      panel.dataset.panelTight = String(width <= 400);
+      panel.dataset.compact = String(fit < 700 || width <= 500);
+      panel.dataset.roadPanelsInline = String(fit < 520 || width <= 500);
       roadPanels.measure();
       const b = rect(panel);
       const x = anchor ? v.left + anchor.right * v.width - b.width
@@ -163,37 +178,38 @@
       const y = anchor ? v.top + anchor.top * v.height : a.top - 56;
       panel.style.left = clamp(x, v.left + 12, v.right - b.width - 12) + 'px';
       panel.style.top = clamp(y, v.top + 12, v.bottom - b.height - 12) + 'px';
-      if (value) value.textContent = Math.round(actualZoom * 100) + '%';
+      if (value) value.textContent = Math.round(b.width) + ' × ' + Math.round(b.height) + ' px';
     }
     function savePanel() {
       edited = true;
-      try { storage?.set?.({ [PANEL_KEY]: { anchor, zoom } })?.catch?.(() => {}); } catch {}
+      try { storage?.set?.({ [PANEL_KEY]: { anchor, width: size?.width ?? null, height: size?.height ?? null } })?.catch?.(() => {}); } catch {}
     }
     function start(control, e) {
       const b = rect(panel);
       return { control, id: e.pointerId, x: e.clientX, y: e.clientY, right: b.left + b.width,
-        top: b.top, width: b.width, height: b.height, initial: actualZoom, anchor, zoom };
+        top: b.top, width: b.width, height: b.height, anchor, size };
     }
-    function adjust(g, dx, dy, step) {
+    function adjust(g, dx, dy) {
       const v = root.PCG_HUD_VIEWPORT.read();
       if (g.control === scale) {
-        // 按左下角的对角线位移缩放，右上角保持不动。
-        const delta = step ?? g.initial * (dy * g.height - dx * g.width) / (g.width ** 2 + g.height ** 2);
-        zoom = clamp(Math.round((g.initial + delta) * 100) / 100, 0.6, 1.5);
+        // 右上角固定，左右位移只改宽度、上下位移只改高度。
+        const room = available(v);
+        const maxWidth = Math.max(1, Math.min(room.width, Math.floor(g.right - v.left - 12)));
+        const maxHeight = Math.max(1, Math.min(room.height, Math.floor(v.bottom - g.top - 12)));
+        size = boundedSize(g.width - dx, g.height + dy, maxWidth, maxHeight);
         dx = dy = 0;
       }
       anchor = { right: (g.right + dx - v.left) / v.width, top: (g.top + dy - v.top) / v.height };
       placePanel();
       const b = rect(panel);
       anchor = { right: (b.left + b.width - v.left) / v.width, top: (b.top - v.top) / v.height };
-      zoom = actualZoom;
     }
     function endGesture(cancel) {
       if (!gesture) return;
       const g = gesture;
       gesture = null;
       if (value) value.hidden = true;
-      if (cancel) { anchor = g.anchor; zoom = g.zoom; placePanel(); }
+      if (cancel) { anchor = g.anchor; size = g.size; placePanel(); }
       else if (g.changed) savePanel();
     }
     for (const control of [move, scale].filter(Boolean)) {
@@ -214,7 +230,7 @@
       control.onpointercancel = control.onlostpointercapture = e => { if (gesture?.id === e.pointerId) endGesture(true); };
       control.ondblclick = () => {
         if (control === move) anchor = null;
-        else zoom = 1;
+        else size = null;
         placePanel(); savePanel();
       };
       control.onkeydown = e => {
@@ -223,7 +239,7 @@
         e.preventDefault(); e.stopPropagation();
         if (!dir) { control.ondblclick(); return; }
         const [x, y] = dir;
-        adjust(start(control, e), x * 12, y * 12, (x - y) * 0.05);
+        adjust(start(control, e), x * 12, y * 12);
         savePanel();
       };
     }
@@ -302,8 +318,15 @@
     Promise.resolve().then(() => storage?.get?.([STORAGE_KEY, LOCK_KEY, PANEL_KEY])).then(data => {
       if (!lockChanged && typeof data?.[LOCK_KEY] === 'boolean') setLocked(data[LOCK_KEY]);
       const layout = data?.[PANEL_KEY];
-      if (!edited && !gesture && Number.isFinite(layout?.zoom)) {
-        zoom = clamp(layout.zoom, 0.6, 1.5);
+      if (!edited && !gesture && layout && typeof layout === 'object') {
+        if (Number.isFinite(layout.width) && layout.width > 0 && Number.isFinite(layout.height) && layout.height > 0) {
+          // 保留用户希望的尺寸，暂时较小的浏览器窗口只影响显示，不覆盖保存值。
+          size = { width: clamp(Math.round(layout.width), 1, 10000), height: clamp(Math.round(layout.height), 1, 10000) };
+        } else if (Number.isFinite(layout.zoom) && layout.zoom !== 1) {
+          // 旧版比例迁移为一次性的窗口几何大小，字号从此维持正常。
+          const old = clamp(layout.zoom, 0.6, 1.5);
+          size = { width: Math.round(560 * old), height: Math.round(860 * old) };
+        }
         const p = layout.anchor;
         if (Number.isFinite(p?.right) && Number.isFinite(p?.top)) anchor = { right: clamp(p.right, 0, 1), top: clamp(p.top, 0, 1) };
         placePanel();

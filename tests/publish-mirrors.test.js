@@ -55,7 +55,8 @@ test('静态镜像来自官方正式 ZIP/JSON/用户脚本的同一字节；只�
   await publishMirrors({ github, owner: 'owner', repo: 'repo', version, dist });
   const tree = calls.find(([name]) => name === 'tree')[1], entries = tree.tree;
   assert.equal(tree.base_tree, 'base');
-  assert.deepEqual(entries.filter(entry => entry.sha === null).map(entry => entry.path), old);
+  assert.deepEqual(entries.filter(entry => entry.sha === null).map(entry => entry.path), old.slice(0, 2));
+  assert.ok(!entries.some(entry => old.slice(2).includes(entry.path)), "保留已归档的手机脚本镜像");
   assert.deepEqual(entries.filter(entry => entry.sha != null).map(entry => entry.path), Object.keys(bytes).map(ext => prefix + '.' + ext));
   for (const [i, [ext, value]] of Object.entries(bytes).entries()) {
     const blob = calls.filter(([name]) => name === 'blob')[i][1];

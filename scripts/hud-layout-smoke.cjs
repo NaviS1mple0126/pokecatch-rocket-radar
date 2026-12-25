@@ -63,8 +63,13 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     return bounds('pc-panel');
   };
   const original = await bounds('pc-panel'), dock = await bounds('pc-launcher');
-  const small = await drag('pc-panel-scale', 112, -172);
-  assert.ok(Math.abs(small.width - 448) < 1 && Math.abs(small.right - original.right) < 1, JSON.stringify(small));
+  const font = await game('getComputedStyle(document.getElementById("pc-tab-road")).fontSize');
+  const narrow = await drag('pc-panel-scale', 112, 0);
+  assert.ok(Math.abs(narrow.width - (original.width - 112)) < 1 && Math.abs(narrow.height-original.height)<1 && Math.abs(narrow.right-original.right)<1);
+  const small = await drag('pc-panel-scale', 0, -172);
+  assert.ok(Math.abs(small.width - narrow.width)<1 && Math.abs(small.height - (narrow.height - 172))<1 && Math.abs(small.top-original.top)<1, JSON.stringify(small));
+  assert.equal(await game('getComputedStyle(document.getElementById("pc-tab-road")).fontSize'),font);
+  assert.equal(await game('document.getElementById("pc-panel").style.transform'),'');
   const moved = await drag('pc-panel-move', -230, 75);
   assert.ok(Math.abs(moved.left - small.left + 230) < 1 && Math.abs(moved.top - small.top - 75) < 1);
   assert.deepEqual(await bounds('pc-launcher'), dock);
@@ -74,7 +79,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.ok(large.width > small.width && large.bottom <= 920);
   await game('for(const id of ["pc-panel-scale","pc-panel-move"])document.getElementById(id).dispatchEvent(new MouseEvent("dblclick"));true');
   assert.deepEqual(await bounds('pc-panel'), original);
-  console.log('面板真实指针拖动、等比缩放、入口独立、重新展开与双击复位通过。');
+  console.log('面板真实指针拖动、宽高独立拉伸、字号不变、重新展开与双击复位通过。');
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');
   const autoControl = await controls(`(() => {
     const box=document.getElementById('pc-offline-auto-v2'), label=box?.closest('label');
