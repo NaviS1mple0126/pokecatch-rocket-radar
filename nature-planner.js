@@ -166,7 +166,10 @@
     if(!recipe)return wait(rainbowBudget>rows.length?'等待覆盖授权预算的原生彩虹预测':'当前授权预算或保底库存内没有可达成目标的方案，未消耗方块');
     const remaining={rainbow:recipe.rainbow,flavor:recipe.flavor},goalView={td:recipe.td,taste:recipe.taste,boost:eff(recipe.taste.up[feedStat]),totalBoost:totalBoost(recipe.taste)};
     const effectChanges=changes(cur.taste,recipe.taste,feedStat);
-    if((topUp||cur.taste?.n>0)&&effectChanges.length&&target.allowTradeoff!==true)
+    // Existing invested flavor losses require explicit approval at the start; a selected rainbow
+    // and authorized color may create intermediate taste.n while executing this exact same plan.
+    // Do not ask for a second approval mid-plan solely because our verified first flavor was fed.
+    if((topUp||cur.taste?.n>0&&cfg.spentRainbow===0&&cfg.spentFlavor===0)&&effectChanges.length&&target.allowTradeoff!==true)
       return {kind:'wait',reason:'选择的口味会减少或消除其它已有正向口味；请核对预计变化并明确确认，未消耗方块',needsConfirmation:true,remaining,goal:goalView,effectChanges};
     const before=proof(cur),kind=recipe.rainbow?'rainbow':'flavor',item=kind==='rainbow'?RAINBOW:flavor;
     const nextTaste=kind==='rainbow'?rows[0]?.taste:feed(cur.taste,feedStat);

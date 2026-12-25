@@ -707,8 +707,8 @@ test('蛋亲代原生入驻时百变怪自动排到最后仍准确结算',()=>{
  assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['parent','ditto']);
 });
 test('原生路闪最后站立个体仍不可自动入驻',()=>{
- const a=nurseryAddHarness();a.h.namespace.Game.roadLast=u=>u==='offscreen';
- assert.equal(a.h.bridge.nurseryCycle(['offscreen']).candidates[0].canAdd,false);
+ const a=nurseryAddHarness();a.h.get().road=['offscreen'];a.h.namespace.Game.roadLast=()=>{throw Error('读取不得调用会修改路线的原生 helper');};
+ const before=JSON.stringify(a.h.get().road);assert.equal(a.h.bridge.nurseryCycle(['offscreen']).candidates[0].canAdd,false);assert.equal(JSON.stringify(a.h.get().road),before);
  assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
 });
 
@@ -985,4 +985,11 @@ test('战斗时不移动路线成员；新出现异色或奖励时不换人、�
  }
  const a=nurseryFeedHarness();nurseryOrdinaryBattle(a);const i=a.intent(),grant=a.arm();a.get().adv.event={};
  assert.equal(a.bridge.nurseryFeed(i,grant.grant).called,false);assert.deepEqual(a.calls,[]);
+});
+
+test('原生入驻、取回和催蛋遇短暂安全门变化，明确未调用且保留同一授权继续',()=>{
+ const a=nurseryAddHarness();a.h.setModal(true);let r=a.h.bridge.nurseryAdd(a.intent,a.grant.grant);assert.equal(r.retryable,true);assert.equal(r.called,false);a.h.setModal(false);assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).ok,true);
+ const b=nurseryHarness(),s=b.bridge.nurseryCycle(['x']),g=b.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false),intent={scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid),eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched};
+ b.setModal(true);r=b.bridge.nurseryReturn(intent,70,g.grant);assert.equal(r.retryable,true);assert.equal(r.called,false);b.setModal(false);assert.equal(b.bridge.nurseryReturn(intent,70,g.grant).ok,true);
+ const f=nurseryFeedHarness(),p=f.intent(),grant=f.arm();f.setModal(true);r=f.bridge.nurseryFeed(p,grant.grant);assert.equal(r.retryable,true);assert.equal(r.called,false);f.setModal(false);assert.equal(f.bridge.nurseryFeed(p,grant.grant).ok,true);
 });

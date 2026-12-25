@@ -46,12 +46,12 @@
   const feedMarkup=()=>'<label class="pc-label pc-nursery-feed-toggle"><input id="pc-nursery-task-feed-enable" type="checkbox">自动喂果产蛋</label>'+
     '<div id="pc-nursery-task-feed-options" class="pc-nursery-feed-options" hidden>'+feedKinds.map(([key,name,mins])=>
       '<div class="pc-nursery-feed-fruit"><label><input id="pc-nursery-task-feed-'+key+'" type="checkbox"> <b>'+name+'</b><small>+'+mins+' 分</small></label><span id="pc-nursery-task-stock-'+key+'">—</span><label class="pc-nursery-feed-reserve">保留 <input id="pc-nursery-task-reserve-'+key+'" type="number" min="0" max="999999" value="0" aria-label="'+name+'最低保留"></label></div>'
-    ).join('')+'<small id="pc-nursery-task-feed-hint">有亲代与空蛋位时喂果；达到保留库存即停。</small></div>';
+    ).join('')+'<small id="pc-nursery-task-feed-hint">有空蛋位且亲代就位时喂果，保留库存不动。</small></div>';
   function markup(){return `<section class="pc-nursery-task" aria-label="培育屋自动轮换"><h4>自动轮换 <span id="pc-nursery-task-state">未启用</span></h4>
     <label class="pc-label">轮换方式 <select id="pc-nursery-task-mode"><option value="auto">自动（有蛋位繁育，满位训练）</option><option value="train">仅训练名单</option><option value="breed">仅繁育名单</option></select></label>
     <h5>要训练 <span id="pc-nursery-task-train-count">0</span></h5>${filters('train-','训练',true)}<div class="pc-nursery-task-select"><select id="pc-nursery-task-target" aria-label="选择训练个体"><option value="">正在读取库存</option></select><label>目标等级 <input type="number" id="pc-nursery-task-level" min="1" max="100" value="100"></label><button type="button" id="pc-nursery-task-add">加入</button></div>
     ${pages('train-')}<div id="pc-nursery-task-queue"></div>
-    <h5>蛋亲代 <span id="pc-nursery-task-parent-count">0</span></h5>${filters('parent-','蛋亲代')}<div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option></select><small>当前库存 · 常规蛋种价值（非成交量）</small></div><div class="pc-nursery-task-select pc-nursery-parent-select"><select id="pc-nursery-task-parent-target" aria-label="选择百变怪或可繁育亲代"><option value="">正在读取库存</option></select><button type="button" id="pc-nursery-task-parent-add">加入</button></div>${pages('parent-')}<div id="pc-nursery-task-parents"></div>
+    <h5>蛋亲代 <span id="pc-nursery-task-parent-count">0</span></h5>${filters('parent-','蛋亲代')}<div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option></select><small>常规蛋种参考价值</small></div><div class="pc-nursery-task-select pc-nursery-parent-select"><select id="pc-nursery-task-parent-target" aria-label="选择百变怪或可繁育亲代"><option value="">正在读取库存</option></select><button type="button" id="pc-nursery-task-parent-add">加入</button></div>${pages('parent-')}<div id="pc-nursery-task-parents"></div>
     <label class="pc-label"><input id="pc-nursery-task-collect" type="checkbox">自动收蛋（所有）</label><small class="pc-nursery-collect-note">跳过会转成经验的异色重复蛋</small>
     ${feedMarkup()}
     <div class="pc-nursery-task-actions"><button type="button" id="pc-nursery-task-start">开始托管</button><button type="button" id="pc-nursery-task-stop">暂停</button></div>
@@ -60,7 +60,7 @@
       <label id="pc-nursery-task-recovery-confirm"><input id="pc-nursery-task-recovery-ack" type="checkbox">我已在游戏内核对上次结果</label>
       <button type="button" id="pc-nursery-task-recovery-release">确认解除并保持暂停</button>
     </div>
-    <p id="pc-nursery-task-message" role="status">等待读取库存</p><small>任意页面监测 · 有需要自动操作<br>仅操作名单成员；路闪关键操作优先；取回重置本轮培养计数</small></section>`;}
+    <p id="pc-nursery-task-message" role="status">等待读取库存</p><small>后台托管，仅操作名单成员。临近闪点优先抓闪；取回会重置本轮培养计数。</small></section>`;}
   function clean(rows){
     if(!Array.isArray(rows))return [];
     const list=rows.slice(0,128).filter(x=>x&&validUid(x.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100);
@@ -152,8 +152,8 @@
       const manual=r.kind==='pending'||r.kind==='corrupt';
       get('recovery-title').textContent=r.kind==='pending'?('上次操作待核实 · '+describePending(r.record)):
         r.kind==='corrupt'?'本账号授权记录损坏':r.kind==='foreign'?'记录账号无法确认':'授权存储暂不可用';
-      get('recovery-detail').textContent=manual?'请先在游戏里核对实际结果。解除仅清除本次阻塞记录，不会补做或重试；之后需重新开始托管。':
-        r.kind==='foreign'?'记录不属于可核实的当前账号，不覆盖其他账号的记录。':'无法读取或写入授权记录，请稍后重试；不会执行游戏操作。';
+      get('recovery-detail').textContent=manual?'请核对游戏结果，确认后解除保护；不会补做，需重新开始托管。':
+        r.kind==='foreign'?'账号不一致，未修改记录。':'记录暂不可用，请稍后再试。';
       get('recovery-confirm').hidden=!manual;get('recovery-release').hidden=!manual;
       get('recovery-ack').disabled=transitioning;get('recovery-release').disabled=!manual||!r.token||!get('recovery-ack').checked||
         transitioning||!loaded||executor.state().pending||executor.state().phase==='armed'||!canRestore(view);
@@ -164,7 +164,7 @@
         /^(后台监测中|已启用|已恢复上次)/.test(message)?gateReason(view,true,get('collect').checked&&view?.eggs?.some(e=>e.ready===true)):'';
       get('state').textContent=restore?.active?'等待安全时机':transitioning?'正在核对':recovery?'待核实':
         waiting&&state.phase==='armed'?'已启用 · 等待':({off:'未启用',armed:'运行中',paused:'已暂停',stopped:'已停止'}[state.phase]||state.phase);
-      get('message').textContent=waiting?(restore?.active?'授权已保存，等待接管：':'授权已启用，等待安全操作：')+waiting:message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||!!recovery||(!queue.length&&!parents.length&&!get('collect').checked);
+      get('message').textContent=waiting?(restore?.active?'等待接管：':'等待：')+waiting:message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||!!recovery||(!queue.length&&!parents.length&&!get('collect').checked);
       get('stop').disabled=!transitioning&&!restore?.active&&!['armed','paused','stopped'].includes(state.phase);
       get('collect').disabled=busy();get('add').disabled=!loaded||!scope||busy()||!visibleIds.train.size;get('parent-add').disabled=!loaded||!scope||busy()||!visibleIds.parent.size;get('mode').disabled=busy();
       for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=busy();get('parent-rarity').disabled=busy();get('parent-market').disabled=busy();renderRecovery();
@@ -179,7 +179,7 @@
         reserve.disabled=busy()||!feed.enabled||!selected;
         const stock=view?.feed?.stock?.[key];get('stock-'+key).textContent=Number.isSafeInteger(stock)&&stock>=0?'×'+stock:'—';
       }
-      get('feed-hint').textContent=!Object.keys(feed.fruits).length?'选择要消耗的果子及保留库存':mode==='train'?'仅训练模式不会喂果':'有合格亲代及空蛋位时喂果，到保留库存即停';
+      get('feed-hint').textContent=!Object.keys(feed.fruits).length?'选择要消耗的果子及保留库存':mode==='train'?'仅训练模式不会喂果':'有空蛋位且亲代就位时喂果，保留库存不动';
     }
     function changeFeed(next){
       if(busy()||!loaded){render();return;}
@@ -220,21 +220,21 @@
     // arm 只登记当前账号会话权限，不执行培育动作；真实动作仍由 executor 的原生/路闪/锁三重检查保护。
     const eggPending=rec=>['collect','resolve'].includes(rec?.pending?.intent?.kind);
     function gateReason(s,action,egg=false){
-      if(!s||s.scope!==scope||!Number.isSafeInteger(s.observedAt)||Date.now()-s.observedAt>1500||s.observedAt>Date.now())return '当前账号或实时数据待核实';
-      if(s.activeTab!==true)return '游戏当前活动标签页/账号尚未确认';
-      if(s.online!==true)return '游戏网络尚未恢复';
-      if(s.clockSure!==true||s.sourceReady!==true)return '游戏时钟、活动权或原生同步尚未就绪';
-      if(s.snapshotComplete!==true)return '培育屋成员、蛋位或数据尚未完整';
+      if(!s||s.scope!==scope||!Number.isSafeInteger(s.observedAt)||Date.now()-s.observedAt>1500||s.observedAt>Date.now())return '等待读取游戏数据';
+      if(s.activeTab!==true)return '等待游戏主标签页';
+      if(s.online!==true)return '等待网络恢复';
+      if(s.clockSure!==true||s.sourceReady!==true)return '等待游戏同步';
+      if(s.snapshotComplete!==true)return '等待读取培育屋数据';
       if(!action)return '';
       const eggSafe=egg&&s.eggActionIdle===true&&s.eggSettlementIdle===true;
       if(egg&&!eggSafe&&typeof s.eggActionReason==='string'&&s.eggActionReason)return s.eggActionReason;
       if(!eggSafe&&s.settlementIdle!==true)return s.nativeActionReason||'战斗、事件或奖励尚未结算';
       if(s.modalIdle!==true)return '请先处理游戏弹窗';
-      if(!eggSafe&&s.nativeActionIdle!==true)return '当前游戏页面或原生操作未到安全时机（可切到培育屋）';
+      if(!eggSafe&&s.nativeActionIdle!==true)return '等待游戏当前操作结束';
       const guard=options.guard(false);
       if(guard?.offlineIdle!==true)return '离线预测期间暂停操作';
       if(guard?.trackingIdle!==true)return guard?.trackingReason||'路闪关键操作优先';
-      if(guard?.operationIdle!==true)return '等待其他已授权插件操作结算';
+      if(guard?.operationIdle!==true)return '等待其他自动操作结束';
       return '';
     }
     const canArm=s=>!gateReason(s,false), canRestore=(s,rec)=>!gateReason(s,true,eggPending(rec));

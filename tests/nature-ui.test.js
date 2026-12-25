@@ -12,7 +12,7 @@ test('口味待补全列表、任意非讨厌色的确认与无彩虹预算',asy
  const elements=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',checked:false,hidden:false,disabled:false,innerHTML:'',textContent:''}]));
  const get=id=>elements.get('pc-nature-'+id),started=[];
  const session={state:()=>({phase:'off',working:false,blocked:null}),pulse(){},stop(){},async start(c){started.push(c);return true;}};
- const bound=U.bind(id=>elements.get(id),{session,planner:P,clock:()=>4000,scopeRead:()=>scope,visible:()=>true,inventoryRead:()=>({scope,complete:true,rows,total:2,offset:0,nextOffset:null}),statusRead:()=>snapshot});
+ const bound=U.bind(id=>elements.get(id),{session,planner:P,clock:()=>4000,scopeRead:()=>scope,visible:()=>true,inventoryRead:()=>({scope,filter:'topup',shinyOnly:false,complete:true,rows,total:2,offset:0,nextOffset:null}),statusRead:()=>snapshot});
  get('filter').value='topup';get('horizon').value='15';get('reserve-rainbow').value=get('reserve-flavor').value='0';bound.pulse(true);
  assert.match(get('list').innerHTML,/own-25/);assert.doesNotMatch(get('list').innerHTML,/data-nature-uid="full"/);
  get('list').onclick({target:{closest:()=>({dataset:{natureUid:uid}})}});

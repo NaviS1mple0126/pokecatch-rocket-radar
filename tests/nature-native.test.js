@@ -96,3 +96,22 @@ test('端到端授权会话先按确定减项重抽，再仅喂所选颜色至20
  assert.ok(h.calls.slice(1).every(c=>c[0]==='flavor'&&c[2]===up));assert.equal(h.snapshot().mon.taste.h,dn);assert.equal(h.snapshot().mon.taste.up[up],25);assert.equal(h.snapshot().mon.td,1);
  assert.ok([...memory.values()].every(x=>x===null));
 });
+
+test('普通非闪战斗和后台PC方块有精确原生路线证明，异色/特殊战斗及操作后路线变化仍拒绝',()=>{
+ function ordinary(){
+  const h=fixture(),s=h.get();h.g.DEX[25]={legendary:false,mythical:false};
+  s.adv={chapter:1,node:0,nodes:[{type:'wild'}],battle:{kind:'wild',wk:s.wildN-1,enemies:[{id:25,shiny:false}]}};
+  h.native.document.hidden=true;h.native.document.hasFocus=()=>false;return h;
+ }
+ const good=ordinary(),route=JSON.stringify([good.get().adv,good.get().team,good.get().wildN]),p=good.plan(),a=good.bridge.natureArm(good.cfg);
+ assert.equal(p.kind,'rainbow');assert.equal(good.bridge.natureAct(p.intent,a.grant).ok,true);
+ assert.equal(JSON.stringify([good.get().adv,good.get().team,good.get().wildN]),route);
+ for(const mut of [h=>{h.get().adv.battle.enemies[0].shiny=true;},h=>{h.get().adv.pending={};},h=>{h.get().adv.battle.kind='boss';}]){
+  const h=ordinary(),p=h.plan(),a=h.bridge.natureArm(h.cfg);mut(h);const result=h.bridge.natureAct(p.intent,a.grant);
+  assert.equal(result.called,false);assert.equal(result.retryable,true);assert.deepEqual(h.calls,[]);
+ }
+ const changed=ordinary(),p2=changed.plan(),a2=changed.bridge.natureArm(changed.cfg),native=changed.g.useMystery;
+ changed.g.useMystery=target=>{const v=native(target);changed.get().adv.node++;return v;};
+ assert.equal(changed.bridge.natureAct(p2.intent,a2.grant).ok,false);
+ assert.equal(changed.bridge.natureAct(p2.intent,a2.grant).called,false);assert.equal(changed.calls.length,1);
+});

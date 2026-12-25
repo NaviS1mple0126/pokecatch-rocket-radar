@@ -86,7 +86,7 @@ test('四只在训不影响亲代选择，在任意原生页面配置，安全�
  assert.equal(get('train-search').value,'7');get('train-search').value='喷火龙';get('train-search').oninput();assert.doesNotMatch(get('target').innerHTML,/value="full"/);
  get('train-levels').value='max';get('train-levels').onchange();assert.match(get('target').innerHTML,/value="full"/);
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
- await get('start').onclick();await wait();assert.equal(a.arms.length,1);assert.match(get('message').textContent,/授权已启用.*原生操作未到安全时机/);
+ await get('start').onclick();await wait();assert.equal(a.arms.length,1);assert.match(get('message').textContent,/等待.*游戏当前操作结束/);
  a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();assert.equal(a.arms.length,1);assert.equal(a.arms[0].queue.length,4);assert.equal(a.arms[0].parents.length,3);
 });
 
@@ -200,7 +200,7 @@ test('空名单仅收蛋/喂果在任意页立即登记授权；路闪临界与�
   get('feed-berry-oran').checked=true;get('feed-berry-oran').onchange();
   await get('start').onclick();await wait();
   assert.equal(a.arms.length,1);assert.equal(a.arms[0].eggs,true);assert.equal(a.arms[0].feed.enabled,true);
-  assert.match(get('message').textContent,/授权已启用.*战斗.*尚未结算/);
+  assert.match(get('message').textContent,/等待.*战斗.*尚未结算/);
   a.get('pc-tab-today').onclick();
   for(let i=0;i<4;i++){a.h.advance(1000);a.h.tick();await wait();}
   assert.deepEqual(a.eggCalls,[],'战斗中不得收蛋');
@@ -222,9 +222,9 @@ test('来源未就绪时仍持久化等待授权，恢复后一次接管，不�
   a.sourceReady(false);await wait();a.h.advance(1500);a.h.tick();
   get('collect').checked=true;get('collect').onchange();
   await get('start').onclick();await wait();
-  assert.equal(a.arms.length,0);assert.match(get('message').textContent,/授权已保存.*原生同步尚未就绪/);
+  assert.equal(a.arms.length,0);assert.match(get('message').textContent,/等待接管.*游戏同步/);
   a.sourceReady(true);a.nativeIdle(false);a.h.advance(1500);a.h.tick();await wait();await wait();
-  assert.equal(a.arms.length,1);assert.match(get('message').textContent,/授权已启用.*原生操作未到安全时机/);
+  assert.equal(a.arms.length,1);assert.match(get('message').textContent,/等待.*游戏当前操作结束/);
   assert.deepEqual(a.eggCalls,[]);
 });
 
@@ -255,4 +255,23 @@ test('真实内容入口：远离闪点时已准备的培育动作先于下一�
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
  for(let i=0;i<6;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
  assert.deepEqual(a.eggCalls,['ready-egg']);assert.equal(hooks.busy(),false);
+});
+
+test('真实内容入口：原生快照读取跨毫秒且短暂旧数据，保持已授权托管，恢复后只收一次蛋',async()=>{
+  const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);
+  await wait();a.h.advance(1500);a.h.tick();await wait();
+  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
+  a.readyEgg();get('collect').checked=true;get('collect').onchange();
+  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
+  const clock=a.h.ctx.Date.now.bind(a.h.ctx.Date);
+  a.h.ctx.Date.now=()=>{a.h.advance(1);return clock();};
+  const native=a.h.ctx.PCG_NATIVE_NAVIGATION,snapshot=native.nurseryCycle;let lag=2500;
+  native.nurseryCycle=(...args)=>{const view=snapshot(...args);return {...view,observedAt:view.observedAt-lag};};
+  a.h.advance(1500);a.h.tick();await wait();
+  assert.equal(memory[sessionKey(memory)].active,true);assert.deepEqual(a.eggCalls,[]);
+  lag=0;
+  for(let i=0;i<8;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+  assert.deepEqual(a.eggCalls,['ready-egg']);
+  assert.equal(memory[sessionKey(memory)].active,true);assert.equal(memory[sessionKey(memory)].pending,null);
+  assert.equal(get('start').disabled,true);assert.doesNotMatch(get('message').textContent,/数据过期/);
 });

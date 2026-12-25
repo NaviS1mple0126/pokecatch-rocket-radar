@@ -13,7 +13,7 @@ test('所有前台、原生数据和操作保护均满足才开始；过期、�
 test('只取回白名单中已达标的精确成员、原生PC满或无法核实时停止',()=>{
  const s=orig(),p=C.plan(cfg(),s,1000);
  assert.equal(p.kind,'remove');assert.equal(p.uid,'x');assert.equal(p.observedAt,1000);
- assert.equal(C.plan(cfg(),{...s,pcFree:0},1000).kind,'stop');
+ assert.equal(C.plan(cfg(),{...s,pcFree:0},1000).kind,'wait');
  assert.equal(C.plan(cfg([{uid:'x',target:26}]),s,1000).kind,'wait');
  assert.equal(C.plan(cfg(),{...s,residents:[mon('x',25,{ditto:true})]},1000).kind,'wait');
 });
@@ -79,7 +79,7 @@ test('跳过明确重复异色已就绪蛋；其他已就绪蛋继续处理，�
  assert.equal(C.verify(p,s,{...next,hatched:4},1001).kind,'stop');
  assert.equal(C.verify(p,s,{...next,eggs:next.eggs.filter(e=>e.uid!=='ready')},1001).kind,'stop');
  assert.equal(C.plan(config,next,1001).kind,'collect');
- assert.equal(C.plan(config,{...next,eggs:[{uid:'bad',ready:true,visible:true,disposition:'unknown'}]},1001).kind,'stop');
+ assert.equal(C.plan(config,{...next,eggs:[{uid:'bad',ready:true,visible:true,disposition:'unknown'}]},1001).kind,'wait');
  assert.equal(C.plan(config,{...s,eggPageVisible:false,nurseryScreen:false,foreground:false},1000).kind,'resolve');
  assert.equal(C.plan(config,{...s,eggs:[{uid:'skip',ready:true,visible:true,disposition:'skip'}]},1000).kind,'wait');
 });
@@ -153,3 +153,5 @@ test('收蛋独立条件未满足不封锁已授权的电脑训练；没有百�
  s.eggs=[];s.settlementIdle=s.nativeActionIdle=false;
  assert.match(C.passiveReason(cfg([],{mode:'auto',parents:[{uid:'y'}],collectEggs:true}),s),/名单加入一只可用的百变怪/);
 });
+
+test('无动作记录的未知就绪蛋不会阻止训练；只等结果明确才收取',()=>{const s={...orig(),eggs:[{uid:'e',ready:true,disposition:'unknown'}]};assert.equal(C.plan(cfg(undefined,{collectEggs:true}),s,1000).kind,'remove');assert.equal(C.plan(cfg([],{collectEggs:true}),s,1000).kind,'wait');});

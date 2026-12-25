@@ -42,3 +42,11 @@
 #pc-hud .pc-nature-wrap .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-pred{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);font-size:11px}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mon-boost{max-width:55px}
+
+#pc-hud .pc-nature-location{color:#f6d4a2;font-weight:600}
+#pc-hud .pc-nature-mon[aria-label="仅查看精灵详情"]{border-color:#766653;opacity:1}
+#pc-hud .pc-nature-filters{grid-template-columns:minmax(0,1fr) minmax(105px,1fr) max-content;align-items:center}
+#pc-hud .pc-nature-filters .pc-nature-check{white-space:nowrap}
+#pc-hud .pc-nature-selected[data-read-only="true"] :is(.pc-nature-reserves,.pc-nature-consent,.pc-nature-actions){display:none}
+#pc-hud .pc-nature-selected[data-unavailable="true"] :is(.pc-nature-target,.pc-nature-forecast,.pc-nature-stock,.pc-nature-consent,.pc-nature-actions,.pc-nature-plan){display:none}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-filters{grid-template-columns:repeat(2,minmax(0,1fr))}

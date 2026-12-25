@@ -3,14 +3,14 @@ const wait=()=>new Promise(r=>setImmediate(r));
 const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
 function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[]}={}){
   let now=1000,data={scope:'test-account',cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
-  const actions=[],notices=[],disarmed=[];let locked=false,n=0;
+  const actions=[],notices=[],disarmed=[];let locked=false,n=0,readDelay=0,readLag=0;
   const journal=R.create({get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},s=>'v2.'+s,()=>String(++n));
   const make=(uid,kind)=>{const e={dataset:kind==='egg'?{egg:uid}:{uid},isConnected:true,hidden:false,disabled:false,closest:()=>null,hasAttribute:()=>false,matches:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,top:0,right:20,bottom:20,width:20,height:20}),contains:h=>h===e,
     click(){actions.push([kind,uid]);if(kind==='egg'){data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(x=>x.uid!==uid)};}else {const m=data.candidates.find(x=>x.uid===uid);data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==uid)};}}};return e;};
   let element=null;
   const screen={querySelectorAll(selector){element=selector.includes('pen-eggs')?make(data.eggs.find(x=>x.ready)?.uid,'egg'):make(data.candidates[0]?.uid,'add');return duplicates?[element,element]:[element];}};
   const doc={defaultView:{innerWidth:100,innerHeight:100},addEventListener(){},removeEventListener(){},querySelector:()=>screen,elementFromPoint:()=>element};
-  const executor=E.create({doc,journal,read:()=>({...data,observedAt:now}),guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
+  const executor=E.create({doc,journal,read:()=>{now+=readDelay;return {...data,observedAt:now-readLag};},guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
     arm:()=>({ok:true,grant:12,expires:now+60000}),disarm:g=>disarmed.push(g),clock:()=>now,status:r=>notices.push(r),
     eggAction(intent){if(eggRejects.length)return eggRejects.shift();actions.push([intent.kind,intent.uid]);
       if(intent.kind==='resolve'&&!unresolved)data={...data,eggs:data.eggs.map(e=>e.uid===intent.uid?{...e,disposition:'collect'}:e)};
@@ -23,7 +23,7 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
     addResident(intent,grant){if(duplicates)return {called:false,ok:false};actions.push(['add',intent.uid]);if(badAdd)return {called:true,ok:false};const m=data.candidates.find(x=>x.uid===intent.uid);
       data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};},
     returnResident(intent,target,grant){actions.push(['remove',intent.uid,target,grant]);if(badReturn)return {called:true,ok:false};const m=data.residents.find(x=>x.uid===intent.uid);data={...data,candidates:[...data.candidates,m],residents:data.residents.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};}});
-  return {executor,journal,memory,actions,notices,disarmed,async advance(ms=1001){now+=ms;executor.pulse();await wait();},data:()=>data,mutate:v=>{data={...data,...v};},locked:()=>locked,
+  return {executor,journal,memory,actions,notices,disarmed,async advance(ms=1001){now+=ms;executor.pulse();await wait();},data:()=>data,mutate:v=>{data={...data,...v};},locked:()=>locked,readTiming:(delay,lag=0)=>{readDelay=delay;readLag=lag;},
     async enable(queue,eggs=false){executor.edit('test-account',queue);const record=await journal.enable('test-account',queue,eggs);return executor.enable('test-account',eggs,record);}};
 }
 test('明确授权且先保存证明，达标取回后入驻下一只，不触碰其它个体',async()=>{
@@ -59,10 +59,11 @@ test('收蛋独立授权，先核实实际结果再连续收取、每次单独�
   await a.advance();assert.deepEqual(a.actions,[['resolve','egg1'],['collect','egg1'],['collect','egg2']]);assert.equal(a.data().eggs[0].uid,'skip');assert.equal(a.locked(),false);
   const fresh=fixture({residents:[mon('x',50)]});fresh.executor.edit('test-account',[{uid:'x',target:50}]);await fresh.advance();assert.deepEqual(fresh.actions,[]);
 });
-test('原生确认未知结果时保留未核实日志，不再次发起',async()=>{
+test('只读尚未知的就绪蛋等待，不撤销授权；获真实结果后一次收取',async()=>{
  const a=fixture({residents:[],candidates:[],eggs:[{uid:'egg',ready:true,visible:true,disposition:'unknown'}]});
- await a.enable([],true);await a.advance();assert.equal(a.executor.state().phase,'stopped');assert.deepEqual(a.actions,[]);
- assert.equal((await a.journal.read('test-account')).active,false);
+ await a.enable([],true);await a.advance();assert.equal(a.executor.state().phase,'armed');assert.deepEqual(a.actions,[]);
+ assert.equal((await a.journal.read('test-account')).active,true);assert.equal((await a.journal.read('test-account')).pending,null);
+ a.mutate({eggs:[{uid:'egg',ready:true,disposition:'collect'}]});for(let i=0;i<5;i++)await a.advance();assert.deepEqual(a.actions,[['collect','egg']]);
 });
 test('准备后暂停，在操作之前清除已知未执行的记录；后台只等待',async()=>{
   const h=fixture();await h.enable([{uid:'x',target:50}]);await h.advance();assert.equal(h.actions.length,0);
@@ -180,7 +181,7 @@ test('收蛋专用安全字段在日志准备后或取得共享锁瞬间撤销�
  }
 });
 
-test('原生明确未调用且专用重试标志时清日志、冷却后重规划；重复三次暂停',async()=>{
+test('原生明确未调用且专用重试标志时清日志、冷却后重规划；重复三次延长等待后自动恢复',async()=>{
  const egg={uid:'egg',ready:true,disposition:'collect'},reply={available:true,called:false,retryable:true,reason:'现场短暂变化'};
  const h=fixture({residents:[],candidates:[],eggs:[egg],eggRejects:[reply]});await h.enable([],true);
  await h.advance();await h.advance();assert.equal(h.executor.state().phase,'armed');
@@ -190,10 +191,13 @@ test('原生明确未调用且专用重试标志时清日志、冷却后重规�
  await h.advance();await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
  assert.equal(h.executor.state().phase,'armed');
  const repeat=fixture({residents:[],candidates:[],eggs:[egg],eggRejects:[reply,reply,reply]});await repeat.enable([],true);
- for(let i=0;i<12;i++)await repeat.advance(1600);
- assert.equal(repeat.executor.state().phase,'stopped');assert.deepEqual(repeat.actions,[]);
+ for(let i=0;i<6;i++)await repeat.advance(1600);
+ assert.equal(repeat.executor.state().phase,'armed');assert.deepEqual(repeat.actions,[]);
  assert.equal((await repeat.journal.read('test-account')).pending,null);
- assert.match(repeat.notices.at(-1).text,/连续三次/);
+ assert.match(repeat.notices.at(-1).text,/15秒后再检查/);
+ await repeat.advance(14000);assert.deepEqual(repeat.actions,[]);assert.equal((await repeat.journal.read('test-account')).pending,null);
+ await repeat.advance(1001);await repeat.advance();await repeat.advance();
+ assert.deepEqual(repeat.actions,[['collect','egg']]);assert.equal(repeat.executor.state().phase,'armed');
 });
 test('仅原因文本像暂时变化、无专用标志或已经调用的未知结果均禁止自动重试',async()=>{
  const egg={uid:'egg',ready:true,disposition:'collect'};
@@ -204,4 +208,42 @@ test('仅原因文本像暂时变化、无专用标志或已经调用的未知�
    assert.equal(!!(await h.journal.read('test-account')).pending,reply.called);
    await h.advance(5000);assert.deepEqual(h.actions,[]);
  }
+});
+
+test('原生读取跨过毫秒边界时使用返回后的时钟，取回、入驻及确认均不误判数据过期',async()=>{
+  const h=fixture();h.readTiming(3);
+  assert.equal(await h.enable([{uid:'x',target:50},{uid:'y',target:100}]),true);
+  for(let i=0;i<7;i++)await h.advance();
+  assert.deepEqual(h.actions,[['remove','x',50,12],['add','y']]);
+  assert.equal(h.executor.state().phase,'armed');assert.equal(h.locked(),false);
+  const r=await h.journal.read('test-account');assert.equal(r.active,true);assert.equal(r.pending,null);
+  assert.ok(!h.notices.some(x=>x.text==='数据过期'));
+});
+test('旧快照不撤销托管、不执行操作；新快照恢复后收蛋仅一次，确认时的旧数据不能当成冲突',async()=>{
+  const h=fixture({residents:[],candidates:[],eggs:[{uid:'egg',ready:true,disposition:'collect'}]});
+  await h.enable([],true);h.readTiming(3,2500);
+  await h.advance();assert.equal(h.executor.state().phase,'armed');assert.equal((await h.journal.read('test-account')).active,true);
+  assert.deepEqual(h.actions,[]);assert.match(h.notices.at(-1).text,/等待实时数据恢复/);
+  h.readTiming(3);await h.advance();await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+  h.readTiming(3,2000);await h.advance(4000);
+  assert.equal(h.executor.state().phase,'armed');assert.equal(h.locked(),true);assert.ok((await h.journal.read('test-account')).pending);
+  h.readTiming(3);await h.advance();assert.equal(h.locked(),false);assert.equal((await h.journal.read('test-account')).pending,null);
+  assert.equal(h.executor.state().phase,'armed');assert.deepEqual(h.actions,[['collect','egg']]);
+});
+test('已调用原生但一直得不到新鲜结果仍在核实期限后安全停止，绝不重复收蛋',async()=>{
+  const h=fixture({residents:[],candidates:[],eggs:[{uid:'egg',ready:true,disposition:'collect'}]});
+  await h.enable([],true);await h.advance();await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+  h.readTiming(3,2500);await h.advance(12001);assert.equal(h.executor.state().phase,'stopped');
+  const r=await h.journal.read('test-account');assert.equal(r.active,false);assert.ok(r.pending);
+  h.readTiming(3);await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+});
+
+test('原生短期会话到期后，同账号同名单仍明确托管且无待核实操作时续接；已暂停不续接',async()=>{
+ const h=fixture(),q=[{uid:'x',target:50}];await h.enable(q);
+ const record=await h.journal.read('test-account');await h.advance(60001);assert.deepEqual(h.actions,[]);
+ assert.equal(h.executor.state().phase,'armed');assert.ok(h.executor.state().expires>61001);
+ assert.equal((await h.journal.read('test-account')).session,record.session);
+ for(let i=0;i<4;i++)await h.advance();assert.deepEqual(h.actions,[['remove','x',50,12]]);
+ const p=fixture();await p.enable(q);await p.journal.pauseCurrent('test-account');
+ await p.advance(60001);assert.equal(p.executor.state().phase,'stopped');assert.deepEqual(p.actions,[]);
 });

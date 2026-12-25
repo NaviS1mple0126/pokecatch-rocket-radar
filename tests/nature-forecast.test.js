@@ -4,7 +4,7 @@ const stats=['atk','def','spa','spd','spe'],ITEM={atk:'taste-spicy',def:'taste-s
 const copy=x=>JSON.parse(JSON.stringify(x));
 function freeze(o){if(o&&typeof o==='object'&&!Object.isFrozen(o)){Object.freeze(o);for(const v of Object.values(o))freeze(v);}return o;}
 function fixture(){
-  const mon=(uid,id,taste=null,td=0)=>({uid,id,level:60,shiny:false,taste,td});
+  const mon=(uid,id,taste=null,td=0)=>({uid,id,level:60,rank:5,shiny:false,taste,td});
   const initial={h:'spa',up:{atk:10},sw:{},n:2};
   const save=freeze({mons:[mon('mine',25,initial,5),mon('new',4),mon('team',6),mon('borrowed',9),mon('away',10),mon('dup',11),mon('dup',12),mon('f:foreign',13),{...mon('lent',14),lent:true}],
     team:['team'],under:{slots:[{mons:[{uid:'away'}]}]},worldOuts:[{mon:{uid:'borrowed'}}],
@@ -15,19 +15,22 @@ function fixture(){
     mult(t,k){return !t?1:1+(t.up[k]||0)/125-(t.h===k?.2:0);},
     draw(old,rng){const hates=stats.filter(k=>k!==old?.h),h=hates[Math.floor(rng()*hates.length)],likes=stats.filter(k=>k!==h),u=likes[Math.floor(rng()*likes.length)];if(old)old.n=999;return {h,up:{[u]:12},sw:{},n:0};},
     feed(old,k){fed.push(k);if(!old||old.h===k||(old.up[k]||0)>=25)return {no:'blocked'};const next={h:old.h,up:{[k]:(old.up[k]||0)+1},sw:{},n:old.n+1};old.n=999;return {t:next};}};
-  const game={getMon:k=>save.mons.find(m=>m.uid===k),bagOk:()=>null,tastesOpen:()=>true,itemCount:k=>save.items[k]??0,
+  const game={rankOf:m=>Math.min(5,Math.max(0,Math.floor(+m?.rank||0))),getMon:k=>save.mons.find(m=>m.uid===k),bagOk:()=>null,tastesOpen:()=>true,itemCount:k=>save.items[k]??0,
     fixedRoll(kind,key,draw){rolls.push([kind,key,draw]);return draw===0?.26:.99;},
     useMystery(){throw Error('不得使用彩虹');},feedTaste(){throw Error('不得喂食');},save(){throw Error('不得保存');}};
-  return {env:{game,tastes,config:{TASTES:{MAX:25,CAP:.2,DIS0:.2,RAISED:2}},forms:{baseOf:id=>id},save,scope:'owner-a|bag',sourceReady:true,safe:false,observedAt:100},rolls,fed,initial};
+  return {env:{game,tastes,config:{UNDERGROUND:{RANK_MAX:5},TASTES:{MAX:25,CAP:.2,DIS0:.2,RAISED:2}},forms:{baseOf:id=>id},save,scope:'owner-a|bag',sourceReady:true,safe:false,observedAt:100},rolls,fed,initial};
 }
 test('真实拥有电脑分页，只投影唯一可核实个体，队伍/借用/地下/挂单与重复UID排除',()=>{
-  const {env,rolls}=fixture(),a=F.inventory(env,{offset:0,limit:1});
+  const {env,rolls}=fixture(),a=F.inventory(env,{offset:0,limit:1,filter:'ranked'});
   assert.equal(a.complete,true);assert.equal(a.total,2);assert.equal(a.rows[0].uid,'new');assert.equal(a.nextOffset,1);
-  assert.equal(a.rows[0].nature.up,null);assert.equal(a.rows[0].eligible,true);assert.equal(a.rows[0].taste,undefined);
-  const b=F.inventory(env,{offset:1,limit:100});assert.equal(b.rows[0].uid,'mine');assert.equal(b.rows[0].nature.up,'atk');assert.equal(b.rows[0].nature.dn,'spa');
+  const team=F.inventory(env,{filter:'ranked',offset:1}).rows[0];assert.equal(team.uid,'team');assert.equal(team.location,'team');assert.equal(team.eligible,false);
+  assert.equal(a.rows[0].nature.up,null);assert.equal(a.rows[0].rank,5);assert.equal(a.rows[0].eligible,true);assert.equal(a.rows[0].taste,undefined);
+  const b=F.inventory(env);assert.equal(b.total,1);assert.equal(b.rows[0].uid,'mine');assert.equal(b.rows[0].nature.up,'atk');assert.equal(b.rows[0].nature.dn,'spa');
   assert.equal(b.nextOffset,null);assert.ok(Math.abs(b.rows[0].nature.boost-.08)<1e-6);assert.deepEqual(rolls,[]);
   assert.equal(F.inventory(env,{scope:'other',offset:0,limit:1}).complete,false);
   assert.equal(F.inventory(env,{offset:0,limit:101}).complete,false);
+  assert.equal(F.inventory(env,{filter:'all'}).complete,false);
+  assert.equal(F.inventory(env,{filter:'shiny'}).complete,false);
 });
 test('彩虹方块按当前 UID:td 严格逐次原生draw，口味方块对副本预测目标，无写入、无消耗、无原始随机种子',()=>{
   const {env,rolls,fed,initial}=fixture(),before=JSON.stringify(env.save),r=F.preview(env,{scope:env.scope,uid:'mine',horizon:3,target:{up:'atk',dn:'spa',boost:.2}});
@@ -66,10 +69,10 @@ test('待补全只列原生已经实际喂过且总正增益不足20%的合法�
    newmon('full',3,{h:'spd',up:{atk:15,spe:10},n:20}),newmon('furfrou',676,{h:'spd',up:{atk:10},n:1})];
  const e={...env,save:{...env.save,mons},game:{...env.game,getMon:k=>mons.find(m=>m.uid===k)}};
  const r=F.inventory(e),rows=Object.fromEntries(r.rows.map(x=>[x.uid,x]));
- assert.equal(r.complete,true);assert.equal(rows.innate.tasteInvested,false);assert.equal(rows.innate.needsTopUp,false);
+ assert.equal(r.complete,true);assert.equal(r.total,2);assert.equal(rows.innate,undefined);
  assert.equal(rows.paid.tasteInvested,true);assert.equal(rows.paid.needsTopUp,true);assert.deepEqual(rows.paid.positiveStats,['atk','spe']);
  assert.ok(Math.abs(rows.paid.boostTotal-.128)<1e-7);assert.ok(rows.paid.nature.multipliers.atk>1);assert.ok(rows.paid.nature.multipliers.spe>1);
- assert.equal(rows.full.tasteInvested,true);assert.equal(rows.full.needsTopUp,false);assert.equal(rows.furfrou.eligible,false);assert.equal(rows.furfrou.needsTopUp,false);
+ assert.equal(rows.full,undefined);assert.equal(rows.furfrou.eligible,false);assert.equal(rows.furfrou.needsTopUp,true);
 });
 
 test('彩虹预测展示减项与所有合法指定颜色；补全可选不同于既有正项的颜色，不重抽并预告损失',()=>{
@@ -85,4 +88,29 @@ test('彩虹预测展示减项与所有合法指定颜色；补全可选不同�
  assert.equal(F.preview(env,{uid:'mine',target:{up:'spe',dn:'def',topUpStat:'spe',totalBoost:.2}}).plan,null);
  assert.equal(F.preview(env,{uid:'mine',target:{up:'spe',dn:'spa',topUpStat:'spe',totalBoost:.2,td:6}}).plan,null);
  assert.equal(F.preview(env,{uid:'new',target:{up:'spe',dn:'spa',topUpStat:'spe',totalBoost:.2}}).plan,null);
+});
+
+test('已升阶及满阶由原生rankOf和实时上限判定；无性格只认缺少taste，分页仅传匹配名单',()=>{
+ const {env}=fixture(),mons=[{uid:'rank0',id:1,level:100,rank:0},{uid:'rank1',id:2,level:60,rank:1},{uid:'rank4',id:3,level:60,rank:4},{uid:'rank5',id:4,level:60,rank:5},{uid:'hateOnly',id:5,level:60,rank:5,taste:{h:'def',up:{},sw:{},n:0}},{uid:'initial',id:6,level:60,rank:5,taste:{h:'def',up:{atk:10},n:0}},{uid:'unknown',id:7,level:60,rank:5,taste:{h:'bad'}}];
+ const calls=[],e={...env,save:{...env.save,mons},game:{...env.game,getMon:k=>{calls.push(k);return mons.find(m=>m.uid===k);}}};
+ const a=F.inventory(e,{filter:'ranked',limit:1});assert.equal(a.total,3);assert.equal(a.nextOffset,1);assert.equal(a.rows[0].uid,'rank1');assert.deepEqual(calls,['rank1','rank4','rank5']);
+ const b=F.inventory(e,{filter:'ranked',offset:1,limit:100});assert.deepEqual(b.rows.map(m=>m.uid),['rank4','rank5']);
+ const c=F.inventory(e,{filter:'maxrank'});assert.equal(c.total,1);assert.equal(c.rows[0].uid,'rank5');
+ assert.equal(F.inventory({...e,config:{...e.config,UNDERGROUND:{RANK_MAX:4}}},{filter:'maxrank'}).rows[0].uid,'rank4');
+ assert.equal(F.inventory({...e,config:{TASTES:e.config.TASTES}},{filter:'ranked'}).complete,false);
+ assert.equal(F.inventory(e).total,0);
+});
+
+test('限定名称编号及仅异色先筛后分页；培育屋、地下通道只读也能列出口味不足',()=>{
+ const {env}=fixture(),mon=(uid,id,shiny=true)=>({uid,id,level:60,rank:5,shiny,taste:{h:'atk',up:{spa:10},n:1,sw:{}}});
+ const box=mon('box',25),resident=mon('resident',373),under=mon('under',373),team=mon('team',373,false),trade=mon('trade',373),duplicate=mon('duplicate',373);
+ const save={...env.save,mons:[box,team,trade,duplicate],team:['team'],pension:{mons:[{mon:resident},{mon:duplicate}]},under:{slots:[{mons:[under]}]},worldOuts:[{mon:trade}]};
+ const e={...env,save,game:{...env.game,getMon:k=>save.mons.find(x=>x.uid===k)}};
+ const all=F.inventory(e);assert.equal(all.total,4);assert.deepEqual(new Set(all.rows.map(r=>r.location)),new Set(['pc','team','nursery','underground']));
+ for(const r of all.rows.filter(x=>x.location!=='pc'))assert.equal(r.eligible,false);
+ const search=F.inventory(e,{filter:'search',ids:[373],shinyOnly:true,limit:1});
+ assert.equal(search.total,2);assert.equal(search.rows[0].uid,'resident');assert.equal(search.rows[0].eligible,false);
+ assert.equal(F.inventory(e,{filter:'search',ids:[]}).complete,false);
+ assert.equal(F.inventory(e,{filter:'search',ids:[25]}).rows[0].uid,'box');
+ const preview=F.preview(e,{uid:'resident',readOnly:true,horizon:15});assert.equal(preview.complete,true);assert.equal(preview.mon.eligible,false);assert.equal(preview.forecast.length,15);assert.equal(preview.plan,null);
 });

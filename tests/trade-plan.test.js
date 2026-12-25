@@ -56,7 +56,7 @@ test('原生数字异色登记不误报已登记的完整家族；只剩真正�
  assert.equal(c.PCG_TRADE_PLAN.project(s).rows.length,0,'一整条已登记闪光进化线不能再报可补3项');
  delete s.stock.dex[3];
  const rows=c.PCG_TRADE_PLAN.project(s).rows;
- assert.ok(rows.length>0);assert.ok(rows.every(r=>r.gain===1&&r.bonusGain===1),'只剩最终进化一项');
+ assert.ok(rows.length>0);assert.match(c.PCG_TRADE_PLAN_UI.card(rows[0]),/进化可补 1/);assert.ok(rows.every(r=>r.gain===1&&r.bonusGain===1),'只剩最终进化一项');
 });
 test('同一换出 UID 不重复推荐，真实备选个体可分别匹配；按具体目标搜索仍显示替代项',()=>{
  const c=context(),s=fixture(),p=c.PCG_TRADE_PLAN.project(s);

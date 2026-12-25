@@ -80,7 +80,7 @@
         const egg=enabled[0];
         return action(egg.disposition==='resolve'?'resolve':'collect',egg.uid,{eggState:egg.disposition});
       }
-      if(ready.some(e=>!['skip','collect','resolve'].includes(e.disposition)))return stop('已就绪蛋的实际结果待核实，停止收取，不自动重试');
+      // Missing read-only egg evidence is not an ambiguous native call. Leave this egg alone, while allowing independent authorized training, and wait for proof.
       // 明确跳过的蛋不占操作队列；按实际孵化槽余量切换训练名单。
     }
     const selection=roster(cfg,s),{mode,preference,target,authorized,active}=selection;
@@ -89,7 +89,7 @@
       const done=s.residents.find(m=>active.has(m.uid)&&m.level>=active.get(m.uid));
       if(done){
         if(s.switchSafe===false)return wait('等待原生培养结算后取回达标成员');
-        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
+        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
         return action('remove',done.uid,{mode,reason:'done'});}
     }
     const here=new Set(s.residents.map(m=>m.uid)),want=new Set(target.map(m=>m.uid));
@@ -105,7 +105,7 @@
       const replacement=incompatible||reduceToMode||completed||(s.residents.length>=s.cap?unwanted[0]:null);
       if(replacement){
         if(s.switchSafe===false)return wait('等待原生培养结算后切换名单');
-        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
+        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
         return action('remove',replacement.uid,{mode,reason:'switch',replacement:incoming.uid});
       }
       if(s.residents.length<s.cap&&incoming.groupKnown===true&&!s.residents.some(m=>m.groupKnown!==true||incoming.singleGroup!==null&&incoming.singleGroup===m.singleGroup))
@@ -119,10 +119,11 @@
       const extra=unwanted.find(m=>mode==='train'?selection.parentIds.has(m.uid)&&!want.has(m.uid):!selection.parentIds.has(m.uid)||m.familyState==='full');
       if(extra){
         if(s.switchSafe===false)return wait('等待原生培养结算后切换名单');
-          if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
+          if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
         return action('remove',extra.uid,{mode,reason:'switch',replacement:target[0].uid});
       }
     }
+    if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&!['skip','collect','resolve'].includes(e.disposition)))return wait('就绪蛋实际结果暂不可核实，不收此蛋；继续监测');
     if(deferEgg&&!missing.length&&!target.length)return wait(s.eggActionReason||'等待可安全收蛋，继续监测训练');
     if(preference==='breed'&&!selection.breedingPossible){
       if(!selection.hasDitto)return wait('请在蛋亲代名单加入一只可用的百变怪');

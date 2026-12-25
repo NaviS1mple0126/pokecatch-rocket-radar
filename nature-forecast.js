@@ -10,6 +10,7 @@
   const uid = x => typeof x === 'string' && x.length > 0 && x.length <= 128 && !/^(?:t|c|f):/.test(x);
   const tdOf = mon => mon?.td == null ? 0 : int(mon.td) ? mon.td : null;
   const copy = value => value === null ? null : JSON.parse(JSON.stringify(value));
+  const categories=['topup','ranked','maxrank','search'];
   const own = (a,k) => Object.prototype.hasOwnProperty.call(a,k);
 
   // 当前版本原生 taste 的唯一字段；旧数据缺少 sw/n 时沿用游戏自己的空值语义。
@@ -62,17 +63,31 @@
     return save.mons.filter(mon=>uid(mon?.uid)&&counts.get(mon.uid)===1&&!away.has(mon.uid)&&!mon.lent&&
       int(mon.id)&&mon.id>0&&int(mon.level)&&mon.level>=1&&mon.level<=100&&tdOf(mon)!==null);
   }
-  function pcMon(env,mon) {
+  // Display-only inventory: own team, pension and underground residents are visible
+  // without treating their stored identity as permission to modify any of them.
+  function ownedRows(save){
+    const pc=pcRows(save);if(!pc)return null;
+    const valid=m=>uid(m?.uid)&&!m.lent&&int(m.id)&&m.id>0&&int(m.level)&&m.level>=1&&m.level<=100&&tdOf(m)!==null;
+    const away=new Set([save.tradeOut,save.tradeIn,...(save.worldOuts||[]),...(save.mktOut||[])].map(x=>x?.mon?.uid).filter(uid)),team=new Set(save.team);
+    const reserved=new Set([...team,...(Array.isArray(save.road)?save.road:[]),...(Array.isArray(save.link?.stash?.team)?save.link.stash.team:[]),...Object.values(save.eventTeams||{}).filter(Array.isArray).flat()]);
+    const raw=[...save.mons.map(m=>({m,location:team.has(m?.uid)?'team':reserved.has(m?.uid)?'reserved':'pc'})),
+      ...(save.pension?.mons||[]).map(x=>({m:x?.mon,location:'nursery'})),
+      ...(save.under?.slots||[]).flatMap(x=>(x?.mons||[]).map(m=>({m,location:'underground'})))];
+    const counts=new Map();for(const {m} of raw)if(uid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
+    const pcIds=new Set(pc.map(m=>m.uid));
+    return raw.filter(({m,location})=>valid(m)&&counts.get(m.uid)===1&&!away.has(m.uid)&&(location!=='pc'||pcIds.has(m.uid)));
+  }
+  function pcMon(env,mon,location='pc') {
     const {game,tastes,forms}=env;
     const taste=normalizeTaste(mon.taste,tastes),baseId=forms.baseOf(mon.id);
-    if(game.getMon(mon.uid)!==mon||!int(baseId)||baseId<1||taste===undefined)return null;
+    if(location==='pc'&&game.getMon(mon.uid)!==mon||!int(baseId)||baseId<1||taste===undefined)return null;
     const nature=projectedNature(taste,tastes);
     if(!nature)return null;
-    const unlocked=game.tastesOpen()===true,bagBlocked=game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
-    const eligible=unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
-    return {uid:mon.uid,id:mon.id,baseId,level:mon.level,shiny:mon.shiny===true,td:tdOf(mon),taste,nature,
+    const unlocked=game.tastesOpen()===true,bagBlocked=location==='pc'&&game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
+    const eligible=location==='pc'&&unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
+    return {uid:mon.uid,id:mon.id,baseId,level:mon.level,location,shiny:mon.shiny===true,td:tdOf(mon),taste,nature,
       eligible,tasteInvested,boostTotal,positiveStats:nature.positiveStats,allowedFlavorStats:taste?stats.filter(k=>k!==taste.h):[],needsTopUp:eligible&&tasteInvested&&boostTotal<cap-1e-7,
-      reason:!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
+      reason:location!=='pc'?'精灵不在电脑，当前仅可查看':!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
   }
   function stockOf(env) {
     if(!object(env.save.items))return null;
@@ -91,17 +106,33 @@
 
   function inventory(env,req={}) {
     const head=header(env), fail=reason=>({...head,complete:false,rows:[],total:null,offset:null,nextOffset:null,reason});
-    const offset=req.offset??0,limit=req.limit??100;
-    if(!sourceOK(env,req)||!validApi(env)||!int(offset)||!int(limit)||limit<1||limit>100)return fail('当前账号、原生接口或分页待核实');
+    const offset=req.offset??0,limit=req.limit??100,filter=req.filter??'topup',shinyOnly=req.shinyOnly===true,ids=req.ids??[];
+    if(!Array.isArray(ids)||ids.length>128||ids.some(id=>!int(id)||id<1)||filter==='search'&&!ids.length||req.shinyOnly!=null&&typeof req.shinyOnly!=='boolean'||!categories.includes(filter)||!sourceOK(env,req)||!validApi(env)||!int(offset)||!int(limit)||limit<1||limit>100)return fail('当前账号、原生接口或筛选待核实');
+    const rankMax=env.config?.UNDERGROUND?.RANK_MAX,rankKnown=int(rankMax)&&rankMax>0&&typeof env.game.rankOf==='function';
+    if(['ranked','maxrank'].includes(filter)&&!rankKnown)return fail('游戏升阶上限暂不可核实');
     try{
-      const rows=pcRows(env.save);
-      if(!rows)return fail('电脑库存未完整加载');
-      rows.sort((a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
-      if(offset>rows.length)return fail('库存分页已变化，请重新读取');
-      const page=rows.slice(offset,offset+limit),projected=[];
-      for(const mon of page){try{const row=pcMon(env,mon);if(row)projected.push(row);}catch{/* Unverifiable members are never selectable. */}}
-      return {...head,complete:true,rows:projected.map(({taste,...row})=>row),skipped:page.length-projected.length,total:rows.length,offset,
-        nextOffset:offset+limit<rows.length?offset+limit:null,reason:null};
+      const rows=ownedRows(env.save);
+      if(!rows)return fail('自有精灵数据未完整加载');
+      const matches=[],wanted=new Set(ids);let skipped=0;
+      // Lightweight membership scan only. Unrelated PC individuals are never projected nor sent to the isolated UI.
+      for(const {m:mon,location} of rows){
+        const topup=filter==='topup',search=filter==='search';
+        if(shinyOnly&&mon.shiny!==true)continue;
+        if(search?!wanted.has(mon.id):topup?mon.taste==null||!(Number(mon.taste.n)>0):mon.taste!=null)continue;
+        try{
+          const rank=rankKnown?env.game.rankOf(mon):null;
+          if(rankKnown&&(!int(rank)||rank>rankMax)){skipped++;continue;}
+          if(!topup&&!search&&(filter==='ranked'?rank<1:rank!==rankMax))continue;
+          const row=pcMon(env,mon,location);
+          if(!row){skipped++;continue;}
+          if(topup&&(!row.tasteInvested||row.boostTotal>=cap-1e-7))continue;
+          const {taste,...projected}=row;matches.push({...projected,rank,needsTopUp:row.tasteInvested&&row.boostTotal<cap-1e-7});
+        }catch{skipped++;}
+      }
+      matches.sort((a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
+      if(offset>matches.length)return fail('候选分页已变化，请重新读取');
+      return {...head,filter,shinyOnly,complete:true,rows:matches.slice(offset,offset+limit),skipped,total:matches.length,offset,
+        nextOffset:offset+limit<matches.length?offset+limit:null,reason:null};
     }catch{return fail('原生电脑库存读取失败');}
   }
   function targetOf(goal) {
@@ -145,9 +176,13 @@
     if(!sourceOK(env,req)||!validApi(env)||!uid(req.uid)||!int(horizon)||horizon>64||target===undefined)
       return fail('当前账号、原生规则、目标或预测范围待核实');
     try{
-      const raw=pcRows(env.save)?.find(mon=>mon.uid===req.uid),mon=raw&&pcMon(env,raw);
-      if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的电脑库存');
-      const stock=stockOf(env);if(!stock)return fail('当前背包方块库存待核实');
+      const readOnly=req.readOnly===true&&target===null;
+      const own=readOnly?ownedRows(env.save)?.find(row=>row.m.uid===req.uid):null;
+      const raw=readOnly?own?.m:pcRows(env.save)?.find(mon=>mon.uid===req.uid);
+      const mon=raw&&pcMon(env,raw,own?.location??'pc');
+      if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的自有库存');
+      const stock=stockOf(env);if(!stock&&!readOnly)return fail('当前背包方块库存待核实');
+      if(readOnly)mon.eligible=false;
       const forecast=[],rows=[];let current=copy(mon.taste),plan=null;
       for(let i=0;i<=horizon;i++){
         if(i>0){
@@ -175,7 +210,7 @@
           available:mon.eligible&&i<=stock[rainbow]&&flavor.count<=stock[flavor.item],final:flavor.final,
           effectChanges:flavor.effectChanges,needsConfirmation:isTopUp&&flavor.effectChanges.length>0&&!target.allowTradeoff};
       }
-      return {...head,complete:true,mon,stock,forecast,rows,plan,reason:mon.reason};
+      return {...head,complete:true,mon,stock,forecast,rows,plan,readOnly,reason:mon.reason};
     }catch{return fail('原生口味预览无法核实，本次不显示预测');}
   }
   const api={inventory,preview,normalizeTaste,projectedNature,flavorPlan};

@@ -39,7 +39,7 @@
         const gain=current.gain(option.receive),bonusGain=current.bonusGain(option.receive);
         if(!Number.isInteger(gain)||gain<=0)continue;
         const canPost=finite(snapshot.wallet)&&snapshot.wallet>=option.fee;
-        rows.push({...option,want:target.want,gain,bonusGain,unique:option.copyCount===1,canPost,
+        rows.push({...option,want:target.want,gain,bonusGain,evolutionOnly:!!nativeStock.dex[option.receive]?.shiny,unique:option.copyCount===1,canPost,
           demand:option.demandMinutes<=5?3:option.demandMinutes<=20?2:1});
       }
     }

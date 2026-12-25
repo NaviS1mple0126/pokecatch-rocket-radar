@@ -44,8 +44,8 @@
     return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand])+'</span></div>'+
       (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
       (Number.isInteger(row.alternativeCount)&&row.alternativeCount>0?'<small class="pc-trade-muted">同一换出精灵还有 '+esc(row.alternativeCount)+' 个备选目标，可搜索查看。</small>':'')+
-      '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>可补图鉴 '+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':'有保留副本')+'</span></div>'+
-      '<div class="pc-trade-meta"><span>发布费 '+esc(row.fee.toLocaleString('zh-CN'))+' ₽</span><span>原生相对需求值 '+esc(row.demandMinutes.toFixed(1))+'</span><span>'+esc(row.canPost?'当前额度/余额允许':'仅供比较')+'</span></div></article>';
+      '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>'+(row.evolutionOnly?'进化可补 ':'可补图鉴 ')+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':'有保留副本')+'</span></div>'+
+      '<div class="pc-trade-meta"><span>发布费 '+esc(row.fee.toLocaleString('zh-CN'))+' ₽</span><span>'+esc(row.canPost?'可挂单':'余额待核对或不足')+'</span></div></article>';
   }
   function bind($,readNative,readStock){
     const get=id=>$('pc-trade-'+id); // 与 HUD 现有 $ 按 id 的约定一致

@@ -23,11 +23,18 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  assert.ok(q.market.future.every(x=>x.speed===2&&x.level===2));
  assert.deepEqual([q.quotas[0].used,q.quotas[0].reserved,q.quotas[0].available],[1,1,0]);
  assert.equal(q.offers[0].phase,'pending');assert.equal(q.offers[0].give,10);assert.equal(q.offers[0].want,4);
- assert.equal(q.targets.length,1);const options=q.targets[0].options;
+ assert.equal(q.targets.length,0,'无可挂额度时不再计算无用的逐项预演');
+ h.set({...h.get(),worldDay:{d:day,ns:[0,0,0]}});const opened=h.bridge.tradePlan();assert.equal(opened.targets.length,1);const options=opened.targets[0].options;
  assert.deepEqual(Array.from(options,x=>[x.give,x.copyCount,x.fee,x.receive,x.demandMinutes]),[[10,2,75000,1,10],[129,1,75000,1,2]]);
- assert.equal(q.giveCount,3);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+ assert.equal(q.giveCount,3);assert.equal(JSON.stringify({...h.get(),worldDay:{d:day,ns:[1,0,0]}}),before);assert.deepEqual(h.calls,[]);
  assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
  // 原生 registerDex 保存数字 1，不能把已登记目标或库存族群清成未登记。
+ const original=h.get(),legacy={...original.worldOuts[0],day:undefined};
+ h.set({...original,tradeOut:legacy,worldOuts:[],worldDay:{d:'1999-01-01',ns:[2,2,1]}});
+ let reset=h.bridge.tradePlan();assert.deepEqual([reset.slots,reset.quotas[0].used,reset.quotas[0].reserved,reset.quotas[0].available],[2,0,0,2]);
+ h.set({...original,worldDay:undefined,worldOuts:[legacy]});reset=h.bridge.tradePlan();
+ assert.deepEqual([reset.quotas[0].used,reset.quotas[0].reserved,reset.quotas[0].available],[0,1,1]);assert.equal(h.get().worldDay,undefined);
+ h.set(original);
  ns.EVOLUTIONS={};h.set({...h.get(),dex:{1:{n:1,shiny:1},4:{n:1,shiny:true},10:{n:1,shiny:1}}});
  const registered=h.bridge.tradePlan();assert.equal(registered.complete,true);assert.equal(registered.stock.dex[1].shiny,true);
  assert.equal(registered.stock.dex[10].shiny,true);assert.equal(registered.targets.length,0);

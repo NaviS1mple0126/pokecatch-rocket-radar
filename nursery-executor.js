@@ -7,7 +7,7 @@
   const validUid=u=>typeof u==='string'&&u.length>0&&u.length<=128;
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>validUid(x?.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
   function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,clock=Date.now,status=()=>{}}){
-    const rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3;let retryAt=0;
+    const rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3,LONG_RETRY_MS=15000;let retryAt=0,renewing=false;
     let cfg={enabled:false,collectEggs:false,scope:null,queue:[],parents:[],mode:'train',feed:F.normalize()},phase='off',pending=null,lastUser=clock(),held=false,grant=null,session=null,closed=false;
     function notice(text){status({phase,text});}
     function release(){if(held){held=false;unlock();}}
@@ -40,8 +40,8 @@
       const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),cfg.feed.enabled===true||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
-    const freshView=s=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=clock()&&clock()-s.observedAt<=1500;
-    const safeView=(s,kind)=>freshView(s)&&C.actionIdle(s,kind)&&s.sourceReady===true&&s.activeTab===true&&s.online===true&&s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true;
+    const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;
+    const safeView=(s,kind,at=clock())=>freshView(s,at)&&C.actionIdle(s,kind)&&s.sourceReady===true&&s.activeTab===true&&s.online===true&&s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true;
     function proofEqual(a,b){if(a?.kind==='feed'||b?.kind==='feed')return F.sameAction(a,b);return a&&b&&a.kind===b.kind&&a.uid===b.uid&&a.scope===b.scope&&JSON.stringify(a.residentUids)===JSON.stringify(b.residentUids)&&JSON.stringify(a.eggUids)===JSON.stringify(b.eggUids)&&(a.hatched??null)===(b.hatched??null)&&(a.mode??null)===(b.mode??null)&&(a.reason??null)===(b.reason??null)&&(a.replacement??null)===(b.replacement??null)&&(a.eggState??null)===(b.eggState??null);}
     function settle(p,pause,done){
       p.stage='clearing';journal.settle(p.intent.scope,p.session,p.id,pause).then(()=>{
@@ -53,16 +53,35 @@
     function rejectBeforeCall(p,reply){
       const reason=typeof reply?.reason==='string'?reply.reason.slice(0,120):'原生条件变化';
       const retryable=reply?.available===true&&reply.called===false&&reply.retryable===true&&reply.ok!==true&&
-        ['resolve','collect'].includes(p.intent.kind)&&grant&&clock()<grant.expires;
+        ['resolve','collect','remove','add','feed'].includes(p.intent.kind)&&grant&&clock()<grant.expires;
       if(!retryable)return settle(p,true,()=>stop(reason+'，本次明确未执行；可重新开始托管'));
-      const key=JSON.stringify([p.intent.scope,p.intent.kind,p.intent.uid]),count=(rejects.get(key)||0)+1;
+      const key=JSON.stringify([p.intent.scope,p.intent.kind,p.intent.uid]),count=Math.min(MAX_REJECTS,(rejects.get(key)||0)+1);
       rejects.set(key,count);
-      if(count>=MAX_REJECTS)return settle(p,true,()=>stop('连续三次原生预检未执行：'+reason+'；已暂停，请核实状态'));
-      retryAt=clock()+RETRY_MS;
+      // Native explicitly proved no action and retained the grant. Back off instead
+      // of permanently stopping an otherwise valid unattended session.
+      retryAt=clock()+(count>=MAX_REJECTS?LONG_RETRY_MS:RETRY_MS);
       return settle(p,false,()=>{
         if(p.cancel||!cfg.enabled){phase='off';notice('托管已暂停');return;}
-        notice('本次明确未执行：'+reason+'；稍后重新核对');
+        notice('等待：'+reason+(count>=MAX_REJECTS?'，15秒后再检查':''));
       });
+    }
+    // Native 8h token is not the user's durable consent. Renew only a still-active
+    // exact same-account, same-list journal with no unverified native operation.
+    function renew(){
+      if(renewing||pending||!cfg.enabled||closed)return;
+      const initial=snapshot(false);
+      if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
+      if(!freshView(initial)||initial.sourceReady!==true||initial.activeTab!==true||initial.online!==true||initial.snapshotComplete!==true){notice('等待当前账号恢复以续接托管');return;}
+      const same=cfg,oldSession=session;renewing=true;retryAt=clock()+RETRY_MS;
+      journal.inspect(same.scope,same.queue,same.parents,same.mode,same.feed).then(rec=>{
+        if(closed||cfg!==same||session!==oldSession||pending||!cfg.enabled)return;
+        if(!rec?.active||rec.pending||rec.session!==oldSession||rec.scope!==same.scope||rec.collectEggs!==same.collectEggs)return stop('持久托管授权已变化');
+        const fresh=snapshot(false);
+        if(fresh?.scope&&fresh.scope!==same.scope)return stop('账号已变化，暂停托管');
+        if(!freshView(fresh)||fresh.sourceReady!==true||fresh.activeTab!==true||fresh.online!==true||fresh.snapshotComplete!==true)return;
+        const reply=arm(same.scope,same.queue,same.collectEggs,same.parents,same.mode,same.feed);
+        if(reply?.ok===true&&Number.isSafeInteger(reply.grant)&&Number.isFinite(reply.expires)&&reply.expires>clock()){grant={id:reply.grant,expires:reply.expires};rejects.clear();retryAt=0;notice('托管已续接，继续后台监测');}
+      }).catch(()=>{if(cfg===same&&!closed)notice('等待托管授权存储恢复');}).finally(()=>{renewing=false;});
     }
     function stage(proposal,initial){
       const p={stage:'writing',intent:proposal,before:initial,session,cancel:false};pending=p;notice('正在核对本次操作');
@@ -70,7 +89,7 @@
     }
     function execute(p){
       if(p.cancel||!cfg.enabled)return settle(p,true,()=>{phase='off';notice('托管已暂停');});
-      if(!grant||clock()>=grant.expires)return settle(p,true,()=>stop('会话授权已过期，请重新启用'));
+      if(!grant||clock()>=grant.expires)return settle(p,false,()=>notice('本次尚未执行，等待续接托管授权'));
       const initial=snapshot(false);
       if(initial?.scope&&initial.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
       if(!initial?.scope){notice('等待实时来源恢复，本次尚未执行');return;}
@@ -87,13 +106,13 @@
       }).catch(()=>stop('操作授权无法重新核对，未执行'));
     }
     function commit(p){
-      if(!grant||clock()>=grant.expires)return settle(p,true,()=>stop('会话授权已过期，请重新启用'));
+      if(!grant||clock()>=grant.expires)return settle(p,false,()=>notice('本次尚未执行，等待续接托管授权'));
       if(!lock()){p.stage='ready';return;}held=true;
-      const fresh=snapshot(true);
+      const fresh=snapshot(true),checkedAt=clock();
       if(fresh?.scope&&fresh.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
-      if(!safeView(fresh,p.intent.kind)||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
+      if(!safeView(fresh,p.intent.kind,checkedAt)||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
         return settle(p,false,()=>notice('现场条件变化，本次尚未执行，等待安全时机'));
-      const intent=C.plan(cfg,fresh,clock());
+      const intent=C.plan(cfg,fresh,checkedAt);
       if(p.intent.kind==='feed'&&(!proofEqual(intent,p.intent)||clock()-p.intent.observedAt>10000||
         intent.feedProof.gameTime-p.intent.feedProof.gameTime>15000)){
         // No native call has happened; clear only this prepared proof and replan with fresh inventory/production timing.
@@ -140,12 +159,15 @@
       if(pending){
         if(pending.stage==='writing'||pending.stage==='checking'||pending.stage==='clearing')return;
         if(pending.stage==='ready')return execute(pending);
-        const after=snapshot(true);
+        const after=snapshot(true),checkedAt=clock();
         if(after?.scope&&after.scope!==pending.intent.scope)return stop('账号已变化，操作结果不明确，停止托管');
-        if(!after||after.sourceReady!==true||after.activeTab!==true||after.online!==true||after.snapshotComplete!==true){
-          if(now>=pending.deadline)return stop('操作结果不明确，停止托管');return;
+        // Bridge timestamps are sampled inside the native read, after pulse() starts.
+        // Stale/late observations cannot prove success OR a conflicting result.
+        if(!freshView(after,checkedAt)||after.sourceReady!==true||after.activeTab!==true||after.online!==true||after.snapshotComplete!==true){
+          if(checkedAt>=pending.deadline)return stop('操作结果不明确，停止托管');
+          notice('等待实时数据核实本次操作，不重复执行');return;
         }
-        const result=C.verify(pending.intent,pending.before,after,now);
+        const result=C.verify(pending.intent,pending.before,after,checkedAt);
         if(result.kind==='verified'){
           const p=pending,kind=p.intent.kind;
           rejects.clear();retryAt=0;
@@ -162,15 +184,16 @@
           const old=pending.intent.residentUids,next=after.residents.map(x=>x.uid);
           if(old.length!==next.length||!old.every(u=>next.includes(u))||['resolve','collect'].includes(pending.intent.kind)&&after.hatched!==pending.intent.hatched)return stop('原生数据已变化但结果不符，停止托管');
         }
-        if(now>=pending.deadline)return stop('本次未得到确认 · 不自动重试');return;
+        if(checkedAt>=pending.deadline)return stop('本次未得到确认 · 不自动重试');return;
       }
       if(phase!=='armed'||!cfg.enabled||now-lastUser<1000||now<retryAt)return;
-      if(!grant||now>=grant.expires)return stop('会话授权已过期，请重新启用');
-      const initial=snapshot(false);
+      if(!grant||now>=grant.expires)return renew();
+      const initial=snapshot(false),checkedAt=clock();
       if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
-      const idleReason=freshView(initial)&&C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
-      if((!safeView(initial,C.eggKind(cfg,initial))&&!safeView(initial,null))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
-      const proposal=C.plan(cfg,initial,now);
+      if(!freshView(initial,checkedAt)){notice('后台监测中，等待实时数据恢复');return;}
+      const idleReason=C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
+      if((!safeView(initial,C.eggKind(cfg,initial),checkedAt)&&!safeView(initial,null,checkedAt))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
+      const proposal=C.plan(cfg,initial,checkedAt);
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);
     }

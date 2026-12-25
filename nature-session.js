@@ -20,7 +20,8 @@
     const readable=s=>s&&validScope(s.scope)&&s.sourceReady===true&&s.mon?.eligible===true&&Number.isSafeInteger(s.observedAt)&&s.observedAt<=now()&&now()-s.observedAt<=1500;
     const fresh=s=>readable(s)&&s.safe===true;
     const proof=s=>({scope:s.scope,observedAt:s.observedAt,sourceReady:s.sourceReady,safe:s.safe,mon:{uid:s.mon.uid,id:s.mon.id,baseId:s.mon.baseId,td:s.mon.td,taste:clone(s.mon.taste),eligible:s.mon.eligible},stock:clone(s.stock)});
-    const sameState=(a,b)=>readable(a)&&a.scope===b?.scope&&a.mon.uid===b.mon?.uid&&a.mon.id===b.mon.id&&a.mon.baseId===b.mon.baseId&&a.mon.td===b.mon.td&&same(a.mon.taste,b.mon.taste)&&same(a.stock,b.stock);
+    const sameIndividual=(a,b)=>readable(a)&&a.scope===b?.scope&&a.mon.uid===b.mon?.uid&&a.mon.id===b.mon.id&&a.mon.baseId===b.mon.baseId&&a.mon.td===b.mon.td&&same(a.mon.taste,b.mon.taste);
+    const sameState=(a,b)=>sameIndividual(a,b)&&same(a.stock,b.stock);
     const verified=(intent,before,after)=>{try{const verdict=planner.verify(intent,before,after,now());return verdict===true||verdict?.kind==='verified';}catch{return false;}};
     async function inspect(scope){
       const r=await get(scope);
@@ -62,9 +63,15 @@
       finally{working=false;}
     }
     function activate(s){
-      if(cancelled||!sameState(s,authorizedSnapshot)){finish('性格或库存已变化，请重新预演');return false;}
+      if(cancelled||!sameIndividual(s,authorizedSnapshot)){finish('精灵性格已变化，请重新预演');return false;}
       const a=arm(cfg);if(a?.ok!==true||!Number.isSafeInteger(a.grant)||!Number.isFinite(a.expires)||a.expires<=now()){finish('原生授权未确认，未消耗方块');return false;}
       grant={id:a.grant,expires:a.expires};phase='running';emit('计划已授权，等待安全时机');return true;
+    }
+    async function clearUncalled(text){
+      // This branch has conclusive knowledge that the native action was not entered.
+      await put(cfg.scope,null);pending=null;
+      if(cancelled){finish('已暂停，本次未喂食','off');return;}
+      emit(text);
     }
     async function pulse(){
       if(working||!['running','waiting'].includes(phase)||cancelled||now()<retryAt)return;
@@ -75,32 +82,37 @@
         const first=snapshot(cfg.uid);
         if(first?.scope&&first.scope!==cfg.scope){finish('账号已变化，已停止');return;}
         if(!fresh(first)||!guard(false)){emit('等待游戏安全时机');return;}
+        // Inventory gains/losses between verified actions are normal; replan with the
+        // actual stock under the unchanged agreed budget and reserves.
+        if(!sameIndividual(first,authorizedSnapshot)){finish('精灵性格已变化，请重新预演');return;}
         const proposal=planner.plan(cfg,first,{now:now()});
         if(proposal.kind==='done'){finish('已达成目标，停止喂食','done');return;}
         if(proposal.kind==='wait'){emit(proposal.reason||'等待核实');return;}
         if(!flowKinds.includes(proposal.kind)||!proposal.intent){finish(proposal.reason||'计划无法核实');return;}
         const old=await get(cfg.scope);if(old){blocked={scope:cfg.scope,kind:'pending',record:old};finish('发现未确认的方块操作，已停止');return;}
-        if(cancelled||!guard(false)||!lock())return;locked=true;
+        if(cancelled){finish('已暂停，本次未喂食','off');return;}
+        if(!guard(false)||!lock()){emit('等待游戏安全时机');return;}locked=true;
         const current=snapshot(cfg.uid),check=planner.plan(cfg,current,{now:now()});
         if(!fresh(current)||current.scope!==cfg.scope||!planner.sameAction(check.intent,proposal.intent)) {emit('状态变化，等待重新预演');return;}
         const intent=check.intent;
         pending={v:1,scope:cfg.scope,uid:cfg.uid,stage:'prepared',intent:clone(intent),before:proof(current)};
         await put(cfg.scope,pending);
-        if(cancelled||!guard(true)){await put(cfg.scope,null);pending=null;finish('已暂停，本次未喂食','off');return;}
+        if(cancelled||!guard(true)){await clearUncalled('等待游戏安全时机');return;}
         const live=snapshot(cfg.uid);
         // Re-read the exact pre-action state after the storage await; no action on stale inventory/monster.
         if(!fresh(live)||!sameState(live,current)||now()-intent.observedAt>1500){
-          await put(cfg.scope,null);pending=null;emit('实时数据变化，重新核对');return;
+          await clearUncalled('实时数据变化，重新核对');return;
         }
         pending={...pending,stage:'sent'};
         await put(cfg.scope,pending);
-        if(cancelled||!guard(true)){await put(cfg.scope,null);pending=null;finish('已暂停，本次未喂食','off');return;}
-        const last=snapshot(cfg.uid);if(!fresh(last)||!sameState(last,current)||now()-intent.observedAt>1500){await put(cfg.scope,null);pending=null;emit('实时数据变化，重新核对');return;}
+        if(cancelled||!guard(true)){await clearUncalled('等待游戏安全时机');return;}
+        const last=snapshot(cfg.uid);if(!fresh(last)||!sameState(last,current)||now()-intent.observedAt>1500){await clearUncalled('实时数据变化，重新核对');return;}
         const response=act(intent,grant.id);
         if(response?.called===false){
           // Native explicitly attests zero mutation; never retry uncertain outcomes.
           await put(cfg.scope,null);pending=null;
-          if(response.retryable===true&&++refusals<3){retryAt=now()+1500;emit('原生条件变化，稍后重新核对');return;}
+          if(cancelled){finish('已暂停，本次未喂食','off');return;}
+          if(response.retryable===true){refusals=Math.min(3,refusals+1);retryAt=now()+(refusals<3?1500:15000);emit('原生条件变化，等待安全时机');return;}
           finish(response.reason||'原生操作未执行，已停止');return;
         }
         let after=response?.after||snapshot(cfg.uid);
@@ -108,7 +120,7 @@
         if(response?.called!==true||response.ok!==true||response.uid!==intent.uid||response.item!==intent.item||!verified(intent,current,after)){
           blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};finish('方块消耗或性格结果无法确认，已停止，禁止重复喂食');return;
         }
-        await put(cfg.scope,null);pending=null;refusals=0;retryAt=now()+500;
+        await put(cfg.scope,null);pending=null;authorizedSnapshot=proof(after);refusals=0;retryAt=now()+500;
         if(proposal.kind==='rainbow')cfg.spentRainbow++;else cfg.spentFlavor++;
         if(cancelled){finish('本次已核实，托管已暂停','off');return;}
         emit('已核实单颗方块消耗及实际性格，继续检查目标');

@@ -57,11 +57,12 @@
       const e=env(c),target=request?.uid,horizon=request?.horizon??15;
       if(!e||request?.scope!=null&&request.scope!==e.scope||!int(horizon)||horizon>64)return null;
       const out={scope:e.scope,observedAt:e.observedAt,sourceReady:e.sourceReady,safe:e.safe,mon:null,stock:null,forecast:[]};
-      if(!e.sourceReady||!rules(e))return out;
-      const current=resolve(e,target),s=stock(e);if(!current||!s)return out;
+      if(!e.sourceReady)return {...out,reason:'游戏实时数据待核实'};
+      if(!rules(e))return {...out,reason:'原生性格规则待核实'};
+      const current=resolve(e,target),s=stock(e);if(!current)return {...out,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
       out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,eligible:true};out.stock=s;
       let taste=current.taste;
-      for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null};out.forecast.push({td:current.td+i+1,taste});}
+      for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}
       return out;
     }
     const fail=(reason,retryable=false)=>({available:true,called:false,ok:false,reason,...(retryable?{retryable:true}:{})});
@@ -82,6 +83,7 @@
       return {available:true,ok:true,grant:grant.id,expires:grant.expires};
     }
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
+    const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road]);
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
     function act(request,c=context()){
       const t=now(),intent=request?.intent,e=env(c);
@@ -112,10 +114,11 @@
       if(!identity(request,freshEnv)||!freshEnv.sourceReady||!freshEnv.safe||!eq(proof(freshStatus),p)){grant=null;return fail('原生动作前状态变化');}
       let result;
       try{
+        const route=routeProof(fresh);
         result=isRainbow?freshEnv.game.useMystery(cfg.uid):freshEnv.game.feedTaste(cfg.uid,intent.stat);
         const afterContext=context(),after=status({uid:cfg.uid,scope:cfg.scope,horizon:0},afterContext),actual=proof(after);
         const reported=P().normalizeTaste(isRainbow?result?.taste:result?.t);
-        if(!result||result.no||result.error||result.trim!=null||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
+        if(!result||result.no||result.error||result.trim!=null||route!==routeProof(afterContext)||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
           !eq(reported,expectedTaste)||isRainbow&&!eq(P().normalizeTaste(result.before??null),p.taste)||!eq(actual,intent.expected))return revoke('方块原生消费或结果未确认，已撤销授权');
         cfg[spent]++;
         return {available:true,called:true,ok:true,uid:cfg.uid,item,after,spentRainbow:cfg.spentRainbow,spentFlavor:cfg.spentFlavor};
