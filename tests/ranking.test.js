@@ -1,0 +1,58 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const generator=require('../scripts/build-ranking-data.cjs');
+const repo=path.resolve(__dirname,'..');
+function fixture(){
+  const ctx={PCG_BERRIES:{scope:s=>s?.owner||''},PCG_SHINY_INVENTORY:{individuals:s=>s.mons},window:null};ctx.window=ctx;
+  vm.createContext(ctx);
+  for(const f of ['ranking-data.js','ranking.js'])vm.runInContext(fs.readFileSync(path.join(repo,f),'utf8'),ctx,{filename:f});
+  return ctx;
+}
+test('ranking data is reproducible and covers source types, moves, all source species and forms',()=>{
+  const generated=generator.build(),source=generator.source().data;
+  assert.equal(fs.readFileSync(path.join(repo,'ranking-data.js'),'utf8'),generator.generate());
+  assert.equal(generated.types.length,18);assert.equal(generated.mons.length,source.pokemon.length);
+  assert.ok(generated.mons.some(r=>r[0]===150));assert.ok(generated.mons.some(r=>r[0]===35101));
+  assert.equal(generated.version,source.meta.version);
+  for(const [id,,types,,,,,,moves] of generated.mons){
+    assert.ok(Number.isSafeInteger(id));for(const i of moves)assert.ok(types.includes(generated.moves[i][2]));
+  }
+});
+test('level-100 best matching STAB move uses relevant attack, accuracy and effective move power',()=>{
+ const {PCG_RANKING:R}=fixture(),types=[['fire','火'],['water','水']];
+ const moves=[['x','甲','fire','phys',50,100],['y','乙','fire','spec',100,80],['z','丙','water','spec',200,100]];
+ const mons=[[1,'一',['fire'],50,30,40,80,40,[0,1,2]],[2,'二',['fire'],100,70,80,40,80,[0]]];
+ const all=R.calculate({types,moves,mons}),rows=all.get('fire');
+ const one=rows.power.find(x=>x.id===1),two=rows.power.find(x=>x.id===2);
+ assert.equal(one.power,100*0.8*1.5*(80*2+5));
+ assert.equal(one.skills[0].key,'y');assert.equal(one.skills.length,2);
+ assert.equal(one.combined,one.power*(50*2+110)*(40*2+5+40*2+5));
+ assert.equal(two.power,50*1.5*(70*2+5));assert.equal(one.powerScore,100);assert.equal(rows.combined[0].combinedScore,100);
+});
+test('all 18 types sorted independently with separate rankings and scores, and filters never rerank',()=>{
+ const {PCG_RANKING:R}=fixture(),all=R.rankings();assert.equal(all.size,18);
+ for(const [type,rows] of all){
+   assert.ok(rows.power.length>0);assert.ok(rows.combined.length>0);
+   for(const mode of ['power','combined']){
+     const ranks=rows[mode];assert.equal(ranks[0][mode+'Score'],100);
+     for(let i=0;i<ranks.length;i++){const r=ranks[i];assert.equal(r.type,type);assert.ok(r.types.includes(type));assert.equal(r[mode+'Rank'],i+1);if(i)assert.ok(ranks[i-1][mode]>=r[mode]);}
+     const chosen=ranks[Math.min(6,ranks.length-1)];const filtered=R.filterRows(ranks,{ownedOnly:true,owned:new Set([chosen.id])});
+     assert.equal(filtered.length,1);assert.equal(filtered[0][mode+'Rank'],chosen[mode+'Rank']);
+   }
+ }
+});
+test('owned-only filter uses actual current account inventory, reset on account change and unknown data',()=>{
+ const ctx=fixture(),R=ctx.PCG_RANKING,ids=['type','mode','search','owned','prev','next','rows','status','page'];
+ const el=Object.fromEntries(ids.map(k=>['pc-rank-'+k,{value:'',checked:false,innerHTML:'',textContent:''}]));
+ let save={owner:'a',mons:[{id:6}]};const get=k=>el['pc-rank-'+k],bound=R.bind(k=>el[k],()=>save);
+ get('type').value='fire';get('mode').value='power';bound.pulse();assert.ok(!get('owned').disabled);
+ get('owned').checked=true;get('owned').onchange();assert.match(get('rows').innerHTML,/喷火龙/);assert.match(get('status').textContent,/共 1 /);
+ get('search').value='喷火龙';save={owner:'b',mons:[]};bound.pulse();assert.equal(get('owned').checked,false);assert.equal(get('search').value,'');
+ save=null;bound.pulse();assert.ok(get('owned').disabled);assert.match(get('status').textContent,/库存待核实/);
+});
+test('ranking UI includes filter and pagination controls, and static estimates clearly disclosed',()=>{
+ const {PCG_RANKING:R}=fixture();const html=R.markup();for(const id of ['type','mode','search','owned','prev','next','rows','status','page'])assert.match(html,new RegExp('id="pc-rank-'+id+'"'));
+ assert.match(html,/历史游戏/);assert.match(html,/理论比较，不等于实际胜率/);
+ const escaped=R.rowsMarkup([{id:1,name:'<bad>',types:['fire'],type:'fire',skills:[{label:'<badmove>',category:'phys',power:1,accuracy:1,attack:1,value:1}],panel:{hp:1,def:1,spd:1},powerRank:1,combinedRank:1,powerScore:100,combinedScore:100}],new Set(),'power');
+ assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);
+});

@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "4.10.9",
+  "version": "5.0.0",
   "description": "路闪连续追踪、独立离线神兽预测；进章使用游戏原生入口或原按钮，树果使用原按钮，不直接回写游戏数据。",
   "permissions": [
     "storage",
@@ -79,7 +79,9 @@
       ],
       "css": [
         "hud.css",
-        "berry.css"
+        "berry.css",
+        "ranking.css",
+        "nursery.css"
       ],
       "js": [
         "data.js",
@@ -95,6 +97,13 @@
         "map-actions.js",
         "navigation-bridge.js",
         "today-tasks.js",
+        "ranking-data.js",
+        "ranking.js",
+        "nursery-cycle.js",
+        "nursery-resume.js",
+        "nursery-executor.js",
+        "nursery-task-ui.js",
+        "nursery-monitor.js",
         "hud-ui.js",
         "berries.js",
         "berry-actions.js",
@@ -103,6 +112,7 @@
         "actual-odds.js",
         "shiny-bonus.js",
         "shiny-inventory.js",
+        "dex-overview.js",
         "capture-outcome.js",
         "target-berries.js",
         "arrival-risk.js",

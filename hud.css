@@ -506,7 +506,7 @@
   #pc-hud .pc-city { display: none; }
 }
 
-#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 14px 10px; background: var(--pc-ink); }
+#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
 #pc-hud #pc-tab-today { min-width: 0; }
 #pc-hud #pc-tab-today span { min-width: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
@@ -1152,17 +1152,19 @@
 
 /* 低频智能树果授权收进路闪设置，主页面保留动态果效/预演。 */
 #pc-hud .pc-settings-common > .pc-label { min-height: 30px; }
-#pc-hud .pc-settings-common .pc-fruit-controls { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) minmax(0,264px); align-items: center; gap: 3px 12px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--pc-border); }
+#pc-hud .pc-settings-common .pc-fruit-controls { display: grid; grid-column: 1 / -1; grid-template-columns: 64px minmax(0,264px); justify-content: start; align-items: center; gap: 3px 8px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--pc-border); }
 #pc-hud .pc-settings-common .pc-fruit-controls > strong { grid-column: 1; color: var(--pc-muted); font-size: 12px; }
 #pc-hud .pc-settings-common .pc-fruit-mode { display: block; grid-column: 2; min-width: 0; width: 100%; }
 #pc-hud .pc-settings-common .pc-mode-buttons { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; max-width: 264px; box-sizing: border-box; }
 #pc-hud .pc-settings-common .pc-mode-buttons button { min-width: 0; white-space: nowrap; }
-#pc-hud #pc-road-panel .pc-settings-common #pc-extra-fruit { grid-column: 2; justify-content: space-between; gap: 2px 8px; min-width: 0; width: 100%; }
+#pc-hud #pc-road-panel .pc-settings-common #pc-extra-fruit { display: grid; grid-column: 1 / -1; grid-template-columns: 64px max-content max-content; justify-content: start; gap: 2px 8px; min-width: 0; width: 100%; }
+#pc-hud .pc-settings-common #pc-extra-fruit > span { font-size: 12px; }
 #pc-hud .pc-settings-common #pc-extra-fruit .pc-label { min-height: 28px; }
 #pc-hud .pc-settings-common .pc-fruit-note { grid-column: 2; min-width: 0; font-size: 12px; color: var(--pc-muted); line-height: 1.35; }
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-settings-common .pc-fruit-controls { grid-template-columns: minmax(0,1fr); }
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-settings-common .pc-fruit-controls :is(.pc-fruit-mode,.pc-fruit-note) { grid-column: 1; max-width: 264px; }
-#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel .pc-settings-common #pc-extra-fruit { grid-column: 1; max-width: 264px; }
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel .pc-settings-common #pc-extra-fruit { grid-column: 1; grid-template-columns: max-content max-content; max-width: 264px; }
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-settings-common #pc-extra-fruit > span { grid-column: 1 / -1; }
 #pc-hud .pc-road-switches { column-gap: 8px; row-gap: 4px; }
 #pc-hud .pc-road-switches > .pc-pad-mode { flex: 0 0 auto; gap: 4px; white-space: nowrap; }
 #pc-hud .pc-road-switches > .pc-pad-mode select { flex: 0 0 auto; width: 98px; }
@@ -1173,4 +1175,30 @@
   #pc-hud .pc-settings-common .pc-mode-buttons button { min-height: 40px; }
   #pc-hud .pc-settings-common #pc-extra-fruit .pc-label { min-height: 40px; }
   #pc-hud .pc-road-switches > .pc-pad-mode select { width: 90px; min-width: 80px; }
+}
+
+/* 六入口在普通电脑保持一行，窄小面板用两行。 */
+#pc-hud .pc-nav button { min-width:0; font-size:13px; gap:4px; padding-inline:4px; }
+#pc-hud .pc-nav button .pc-nav-icon { width:12px; height:12px; flex-basis:12px; }
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#pc-hud #pc-road-panel #pc-reservation-actions { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px; }
+#pc-hud #pc-road-panel #pc-reservation-actions button { min-height:30px; }
+#pc-hud #pc-road-panel #pc-reservation-actions[hidden] { display:none; }
+#pc-hud #pc-dex-panel { padding:4px;min-width:0; }
+#pc-hud #pc-dex-panel h3 { margin:4px 0 8px; }
+#pc-hud #pc-dex-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:6px;margin-bottom:10px; }
+#pc-hud #pc-dex-summary div { display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;background:linear-gradient(120deg,var(--pc-red-soft),var(--pc-card) 60%);border:1px solid var(--pc-line);border-left:3px solid var(--pc-red);padding:6px;border-radius:5px; }
+#pc-hud #pc-dex-summary .pc-dex-lock { color:var(--pc-warning);grid-column:1/-1; }
+#pc-hud #pc-dex-summary small { grid-column:1/-1;font-size:11px;color:var(--pc-muted); }
+#pc-hud #pc-dex-summary progress { grid-column:1/-1;height:5px;width:100%;accent-color:var(--pc-accent); }
+#pc-hud .pc-dex-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px; }
+#pc-hud .pc-dex-filters :is(select,input) { min-width:0;width:100%;padding:5px; }
+#pc-hud #pc-dex-status { font-size:12px;color:var(--pc-muted);margin:8px 0 5px; }
+#pc-hud #pc-dex-rows div { display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--pc-line);background:var(--pc-surface); }
+#pc-hud #pc-dex-rows span { margin-inline-start:auto;font-size:11px;color:var(--pc-muted); }
+#pc-hud #pc-dex-rows small { color:var(--pc-muted); }
+#pc-hud #pc-dex-rows button { padding:4px 7px; }
+#pc-hud .pc-dex-pagination { display:flex;justify-content:flex-end;gap:6px;padding-top:8px; }
+@media (max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px) {
+  #pc-hud #pc-road-panel #pc-reservation-actions button { min-height:40px; }
 }

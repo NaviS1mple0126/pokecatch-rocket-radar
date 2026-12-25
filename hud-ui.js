@@ -168,8 +168,10 @@
       <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-today" role="tab" aria-selected="true" aria-controls="pc-today-panel" aria-label="今日行动">${navIcons.today}<span>今日行动</span></button>
         <button type="button" id="pc-tab-road" role="tab" aria-selected="false" aria-controls="pc-road-panel" aria-label="路闪追踪">${navIcons.road}<span class="pc-nav-long">路闪追踪</span><span class="pc-nav-short" aria-hidden="true">路闪</span></button>
+        <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-dex-panel" aria-label="图鉴总览"><span class="pc-nav-long">图鉴总览</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
         <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" aria-label="果子管理">${navIcons.berry}<span class="pc-nav-long">果子管理</span><span class="pc-nav-short" aria-hidden="true">果子</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel" aria-label="离线神兽">${navIcons.road}<span class="pc-nav-long">离线神兽</span><span class="pc-nav-short" aria-hidden="true">离线</span></button>
+        <button type="button" id="pc-tab-growth" role="tab" aria-selected="false" aria-controls="pc-growth-panel" aria-label="养成基地"><span class="pc-nav-long">养成基地</span><span class="pc-nav-short" aria-hidden="true">养成</span></button>
       </nav>
       <button type="button" id="pc-panel-scale" aria-label="调整面板宽高，方向键微调，双击或按 Home 恢复默认大小" title="拖动自由调整宽度和高度，双击恢复默认大小">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
@@ -232,6 +234,16 @@
       </div>
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
+        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup() || ''}</section>
+        <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
+          <h3>图鉴总览</h3><div id="pc-dex-summary"></div>
+          <div class="pc-dex-filters"><select aria-label="图鉴类别" id="pc-dex-mode"><option value="bonus">异色属性加成</option><option value="ordinary">普通图鉴</option><option value="forms">全部异色形态</option></select>
+          <select aria-label="地区" id="pc-dex-region"><option value="all">全部地区</option><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option><option value="other">特殊</option></select>
+          <select aria-label="库存状态" id="pc-dex-stock"><option value="all">全部状态</option><option value="registered">已登记</option><option value="missing">未登记</option><option value="evolve">库存可进化</option><option value="held">已持有</option><option value="catch">需捕获</option><option value="unknown">库存待核实</option><option value="noBonus">无新增加成</option></select>
+          <input id="pc-dex-search" aria-label="查找图鉴" placeholder="名称 / 编号"></div>
+          <p id="pc-dex-status" role="status"></p><div id="pc-dex-rows"></div>
+          <div class="pc-dex-pagination"><button id="pc-dex-prev" type="button">上一页</button> <button id="pc-dex-next" type="button">下一页</button></div>
+        </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <div id="pc-track" aria-live="polite"></div>
           <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到预约K，不改变预约或自动操作" aria-label="查看预约闪点：仅切换候选浏览到预约K，不改变预约或自动操作">查看预约闪点</button><button type="button" id="pc-reservation-cancel">取消预约</button></div>
@@ -328,7 +340,7 @@
         </div>
         <section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-tab-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
-          <p class="pc-berry-note">无同类效果时使用 1 颗，到期后再续；同类只选一种，缺货等待补货。</p>
+          <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
         </section>

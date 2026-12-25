@@ -314,3 +314,43 @@ test('按追踪目标选择对应稀有度或补图鉴果子', () => {
   assert.equal(rules.targetKey(track(580), save(), 'dex'), 'enigma-berry');
   assert.equal(rules.targetKey(track(580), save({ dex: { 580: { regs: { kanto: 1 } } } }), 'dex'), 'nanab-berry');
 });
+
+test('每果独立保底库存与目标时长：默认到期续吃，明确设置才同果补时', () => {
+  const s=save({items:{'starf-berry':6},buffs:{shiny:{key:'starf-berry',until:now+3600000}}});
+  assert.equal(rules.plan(s,'starf-berry',{},now),null);
+  assert.equal(rules.plan(s,'starf-berry',{duration:120,reserve:6},now),null);
+  assert.equal(rules.plan(s,'starf-berry',{duration:120,reserve:5},now).stack,true);
+  const full={...s,buffs:{shiny:{key:'starf-berry',until:now+7*3600000}}};
+  assert.equal(rules.plan(full,'starf-berry',{duration:480,reserve:0},now),null);
+  assert.equal(rules.plan({...s,buffs:{shiny:{key:'starf-berry',until:now+3*3600000}}},'starf-berry',{duration:120},now),null);
+  const opposite={...s,items:{'golden-razz-berry':20},buffs:{capture:{key:'razz-berry',until:now+1000}}};
+  assert.equal(rules.plan(opposite,'golden-razz-berry',{duration:480,reserve:0},now),null);
+});
+
+test('保留库存也限制智能目标消费；刷新后保存时长和库存并按账号隔离', async()=>{
+  const h=harness();await h.manager.sync(h.read());
+  h.manager.configure('starf-berry',{duration:180,reserve:2});
+  h.manager.select('starf-berry',true);await h.manager.saved();
+  assert.equal(h.manager.canSpend(h.read(),'starf-berry'),false);
+  await h.manager.tick();assert.deepEqual(h.calls,[]);
+  const stored=h.writes.at(-1)[ctx.PCG_BERRY_AUTO.STORAGE_KEY], second=harness({stored});await second.manager.sync(second.read());
+  assert.deepEqual(plain(second.manager.state().prefs['starf-berry']),{duration:180,reserve:2});
+  second.setSave({...second.read(),trainer:{id:888,since:7}});await second.manager.sync(second.read());
+  assert.equal(second.manager.state().prefs['starf-berry'],undefined);
+});
+
+test('未确认消费不在冷却结束后重复；库存扣一与有效期增加同时成立才恢复',async()=>{
+  let attempts=0;
+  const h=harness({use:async()=>{attempts++;return {ok:false,clicked:true};}});
+  await h.manager.sync(h.read());h.manager.select('starf-berry',true);
+  await h.manager.tick();h.advance(31000);await h.manager.tick();assert.equal(attempts,1);
+  assert.equal(h.manager.canSpend(h.read(),'starf-berry'),false);
+  await h.manager.saved();const second=harness({stored:h.writes.at(-1)[ctx.PCG_BERRY_AUTO.STORAGE_KEY]});
+  await second.manager.sync(second.read());assert.equal(second.manager.canSpend(second.read(),'starf-berry'),false);
+  h.setSave({...h.read(),items:{...h.read().items,'starf-berry':1}});
+  assert.equal(h.manager.canSpend(h.read(),'starf-berry'),false);
+  h.setSave({...h.read(),buffs:{shiny:{key:'starf-berry',until:now+3600000}}});
+  assert.equal(h.manager.canSpend(h.read(),'starf-berry'),true);
+  assert.equal(second.manager.reset('starf-berry'),true);
+  assert.ok(second.manager.availableAt('starf-berry')>=now+30000);
+});

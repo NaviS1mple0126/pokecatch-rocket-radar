@@ -455,3 +455,84 @@ test('每日桥只投影当前原生 trainer.sprite 安全名，不访问外部�
   h.lost(true);
   assert.equal(h.bridge.dailyStatus().avatarSprite, null);
 });
+
+function nurseryHarness(){
+  const h=harness({clock:true}),n=h.native,doc=h.document,g=h.namespace.Game;
+  const mon=(uid,id,level=20)=>({uid,id,level,candy:99999,token:'private-mon-token'}),x=mon('x',25,80),z=mon('z',1,10),y=mon('y',4,10),t=mon('t',6,30);
+  h.set({...h.get(),team:['t'],mons:[y,t],pension:{mons:[{mon:x,candy:60000},{mon:z,candy:0}],open:{slots:4,eggs:2},
+    egg:7200000,eggGoal:14400000,tick:600000,eggs:[{uid:'egg',laidAt:0,hatchAt:600000,id:25,shiny:true,seed:'private-egg-seed'}]},stats:{hatched:3}});
+  const element=(dataset,classes=[])=>{const el={dataset,isConnected:true,hidden:false,disabled:false,classList:{contains:k=>classes.includes(k)},closest:()=>null,hasAttribute:()=>false,matches:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:5,top:5,right:35,bottom:35,width:30,height:30}),contains:v=>v===el};return el;};
+  let pick=null,modal=false,screenActive=true,resident=true,egg=false,overlap=false,full=false;
+  const pc=[element({uid:'y'}),element({uid:'t'})],res=[element({uid:'x'}),element({uid:'z'})],eggs=[element({egg:'egg'})],container=element({});
+  const choose=a=>{pick=a[0]||null;return a;};
+  // All elements are placed at distinct visual coordinates; elementFromPoint uses those coordinates.
+  const all=[...pc,...res,...eggs,container];all.forEach((el,i)=>{el.getBoundingClientRect=()=>({left:i*40+5,top:5,right:i*40+35,bottom:35,width:30,height:30});});
+  doc.elementFromPoint=(x,y)=>overlap?{}:all.find(el=>{const r=el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;})||pick;
+  const screen={querySelectorAll(sel){if(sel.includes('pen-grid'))return choose(pc);if(sel.includes('pen-res'))return choose(res);return choose(eggs);},
+    querySelector(sel){if(sel.includes('picked'))return null;if(sel.includes('"res"'))return resident?container:null;if(sel.includes('"egg"'))return egg?container:null;return container;}};
+  doc.querySelector=sel=>sel==='#screen-pension.active'?(screenActive?screen:null):null;
+  doc.querySelectorAll=()=>modal?[element({})]:[];
+  doc.hasFocus=()=>true;n.innerWidth=1000;n.innerHeight=700;n.navigator={onLine:true};
+  h.namespace.Clock={sure:true};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  h.namespace.FORMS={single:()=>null};g.DITTO=132;g.time=()=>600001;
+  g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={refresh(){}};
+  g.fromPension=uid=>{h.calls.push(['remove',uid]);const s=h.get(),entry=s.pension.mons.find(m=>m.mon.uid===uid);
+    h.set({...s,mons:[...s.mons,entry.mon],pension:{...s.pension,mons:s.pension.mons.filter(m=>m.mon.uid!==uid)}});return {mon:entry.mon};};
+  return {...h,pc,res,eggs,setScreen:v=>screenActive=v,setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
+}
+
+test('培育原生只读投影不含蛋种、异色蛋、随机字段、队伍私密成员或无关PC数据',()=>{
+ const h=nurseryHarness(),s=h.bridge.nurseryStatus();
+ assert.equal(s.complete,true);assert.equal(s.slots,4);assert.equal(s.incubator,2);assert.equal(s.residents[0].candyMs,60000);
+ assert.deepEqual(Object.keys(s.eggs[0]).sort(),['hatchAt','laidAt','uid']);
+ const cycle=h.bridge.nurseryCycle(['y']);
+ assert.equal(cycle.snapshotComplete,true);assert.deepEqual(Array.from(cycle.candidates,m=>m.uid),['y']);assert.equal(cycle.residents[0].uid,'x');
+ assert.equal(cycle.eggs[0].ready,true);assert.deepEqual(Object.keys(cycle.eggs[0]).sort(),['ready','uid']);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ h.setScreen(false);assert.equal(h.bridge.nurseryCycle(['y']).snapshotComplete,false);
+ assert.equal(h.bridge.nurseryStatus().complete,true,'监测和自动执行权限分开');
+ h.lost(true);assert.equal(h.bridge.nurseryStatus().complete,false);
+ assert.equal(h.calls.length,0);
+});
+
+test('培育原生取回仅一次、精确白名单、原等级/居民列表复核，真实原生返回才算确认',()=>{
+ const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),a=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
+ assert.equal(a.ok,true);
+ const intent={scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid)};
+ const r=h.bridge.nurseryReturn(intent,70,a.grant);
+ assert.equal(r.called,true);assert.equal(r.ok,true);assert.equal(r.uid,'x');
+ assert.deepEqual(h.calls,[['remove','x']]);assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['z']);
+ const replay=h.requests.find(req=>req.command==='nurseryReturn');
+ h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify(replay)}));
+ assert.equal(h.calls.length,1);
+ assert.equal(h.bridge.nurseryReturn(intent,70,a.grant).called,false);
+ assert.equal(h.calls.length,1);
+});
+
+test('培育原生取回拒绝后台、换号、落单、数据或者目标变化、过期、遮挡、PC满及繁育组合',()=>{
+ const changes=[
+  (h)=>{h.document.hidden=true;},
+  (h)=>{h.document.hasFocus=()=>false;},
+  (h)=>{h.native.navigator.onLine=false;},
+  (h)=>h.lost(true),(h)=>h.setModal(true),(h)=>h.setScreen(false),(h)=>h.setResident(false),
+  (h)=>h.setOverlap(true),(h)=>h.setFull(true),(h)=>h.advance(8*3600000+1),
+  (h)=>h.set({...h.get(),trainer:{...h.get().trainer,id:99}}),
+  (h)=>h.set({...h.get(),adv:{...h.get().adv,battle:{}}}),
+  (h)=>{h.namespace.Clock.sure=false;},
+  (h)=>h.set({...h.get(),pension:{...h.get().pension,mons:h.get().pension.mons.map(x=>({...x,mon:{...x.mon,level:1}}))}}),
+  (h)=>h.set({...h.get(),pension:{...h.get().pension,mons:h.get().pension.mons.map((x,i)=>i===1?({...x,mon:{...x.mon,id:132}}):x)}})
+ ];
+ for(const change of changes){
+   const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),grant=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
+   assert.equal(grant.ok,true);change(h);
+   assert.equal(h.bridge.nurseryReturn({scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid)},70,grant.grant).called,false);
+   assert.equal(h.calls.length,0);
+ }
+ for(const mode of ['wrong-uid','wrong-target','wrong-proof','disarm']){
+   const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),a=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
+   if(mode==='disarm')h.bridge.nurseryDisarm(a.grant);
+   const i={scope:s.scope,uid:mode==='wrong-uid'?'z':'x',residentUids:mode==='wrong-proof'?['x']:['x','z']};
+   assert.equal(h.bridge.nurseryReturn(i,mode==='wrong-target'?1:70,a.grant).called,false);
+   assert.equal(h.calls.length,0);
+ }
+});

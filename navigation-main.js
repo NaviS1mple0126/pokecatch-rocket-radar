@@ -4,7 +4,7 @@
   const requestEvent = 'pcg-native-navigation-request-v1', replyEvent = 'pcg-native-navigation-reply-v1';
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
-  let namespace = null, usedCommit = 0;
+  let namespace = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, nurseryGrant = null;
   const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
@@ -23,7 +23,7 @@
   });
   root.Proxy = capture;
   root.setTimeout(restore, 90000);
-  root.addEventListener('pagehide', restore, { once: true });
+  root.addEventListener('pagehide', () => { nurseryGrant=null; restore(); }, { once: true });
   function context() {
     const game = namespace?.Game, save = game?.S, adv = save?.adv, screen = namespace?.Screens?.adventure;
     if (!save?.trainer || save.trainer.id == null || save.trainer.since == null || !adv ||
@@ -110,6 +110,113 @@
     return { trainer: { id: save.trainer.id, since: save.trainer.since }, wildN: save.wildN,
       adv: selected, link, dex, buffs: save.buffs || {}, items: save.items || {},
       roam: { at: save.roam?.at || {} }, vivz: save.vivz, mega: { s: save.mega?.s || {} } };
+  }
+  const nurseryUid = x => typeof x === 'string' && x.length > 0 && x.length <= 128;
+  const nurseryInt = x => Number.isSafeInteger(x) && x >= 0;
+  function nurseryVisible(el,hitTest=false) {
+    if(!el||el.hidden||el.isConnected!==true||el.closest?.('[hidden]')||!el.getClientRects?.().length)return false;
+    const r=el.getBoundingClientRect?.(),doc=root.document;
+    if(!r||r.width<=0||r.height<=0||r.left<0||r.top<0||r.right>root.innerWidth||r.bottom>root.innerHeight)return false;
+    return !hitTest || el.contains(doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }
+  // 只读原生培育状态；不调用初始化、分配或推算蛋的函数。
+  function nurseryStatus(c) {
+    const {save}=c,game=namespace.Game,p=save.pension,cfg=namespace.CONFIG?.PENSION;
+    const observedAt=Date.now(),time=typeof game.time==='function'?game.time():null;
+    const base={scope:scope(save),observedAt,gameTime:nurseryInt(time)?time:null,clockSure:namespace.Clock?.sure===true,lost:namespace.TabLock?.lost!==false};
+    const invalid=()=>({available:true,nursery:{...base,complete:false}});
+    if(base.lost||typeof game.pensionUnlocked!=='function'||cfg?.SLOTS!==4||cfg?.INCUBATOR!==4||cfg?.CANDY_MIN!==5||cfg?.EGG_MIN!==240||cfg?.HATCH_MIN!==240)return invalid();
+    if(!game.pensionUnlocked())return {available:true,nursery:{...base,complete:true,unlocked:false}};
+    if(!p||!Array.isArray(p.mons)||!Array.isArray(p.eggs)||p.mons.length>4||p.eggs.length>4||!nurseryInt(game.DITTO))return invalid();
+    const open=(key,len)=>{const n=p.open?.[key]??1;return nurseryInt(n)&&n>0?Math.min(4,Math.max(n,len,1)):null;};
+    const slots=open('slots',p.mons.length),incubator=open('eggs',p.eggs.length);
+    const num=v=>Number.isFinite(v)&&v>=0?v:null;
+    const residents=p.mons.map(x=>{const m=x?.mon;return m&&nurseryUid(m.uid)&&nurseryInt(m.id)&&m.id>0&&nurseryInt(m.level)&&m.level>0?
+      {uid:m.uid,id:m.id,level:m.level,shiny:m.shiny===true,ditto:m.id===game.DITTO,candyMs:num(x.candy)}:null;});
+    // 蛋只投影匿名顺序和孵化时间，绝不提供种类、异色或随机字段。
+    const eggs=p.eggs.map(x=>x&&nurseryUid(x.uid)&&nurseryInt(x.laidAt)&&nurseryInt(x.hatchAt)&&x.hatchAt>=x.laidAt?
+      {uid:x.uid,laidAt:x.laidAt,hatchAt:x.hatchAt}:null);
+    if(!slots||!incubator||residents.some(x=>!x)||eggs.some(x=>!x)||
+      new Set(residents.map(x=>x.uid)).size!==residents.length||new Set(eggs.map(x=>x.uid)).size!==eggs.length)return invalid();
+    return {available:true,nursery:{...base,complete:true,unlocked:true,slots,incubator,residents,eggs,
+      eggMs:num(p.egg),eggGoalMs:num(p.eggGoal),tick:nurseryInt(p.tick)?p.tick:null,candyGoalMs:cfg.CANDY_MIN*60000,eggWait:Array.isArray(p.wait)?p.wait.length:null}};
+  }
+  // 只投影已在原生产屏幕上出现、或用户已明确列入队列的个体；不传蛋种或随机字段。
+  function nurseryCycle(request,c) {
+    const {save,adv} = c, game = namespace.Game, doc = root.document, p = save.pension;
+    const now = Date.now(), screen = doc.querySelector('#screen-pension.active');
+    const base = { scope:scope(save), observedAt:now, foreground:doc.hidden === false && doc.hasFocus?.() === true,
+      online:root.navigator?.onLine === true, activeTab:namespace.TabLock?.lost === false, nurseryScreen:!!screen,
+      clockSure:namespace.Clock?.sure === true, settlementIdle:!blocked(adv), modalIdle:!hasModal(), snapshotComplete:false };
+    const fail = () => ({ available:true, nursery:base });
+    if (!screen || !base.activeTab || !base.foreground || !base.online || !Array.isArray(p?.mons) || !Array.isArray(p?.eggs) ||
+        !Array.isArray(save.mons) || !Array.isArray(save.team) || typeof namespace.FORMS?.single !== 'function' ||
+        !nurseryInt(game.DITTO) || !Array.isArray(request.uids) || request.uids.length > 128 || request.uids.some(x => !nurseryUid(x))) return fail();
+    const unique = xs => new Set(xs).size === xs.length;
+    const cells = [...screen.querySelectorAll('#pen-grid .pc-cell[data-uid]')];
+    const usable = u => { const matches = cells.filter(x => x.dataset.uid === u), el = matches[0];
+      return matches.length === 1 && !el.hasAttribute('data-out') && !el.matches('.ug-out,.picked,[disabled],[aria-disabled="true"]') && nurseryVisible(el,true); };
+    const selected = new Set([...request.uids, ...cells.filter(x => usable(x.dataset.uid)).map(x => x.dataset.uid)]);
+    const away = new Set(save.team);
+    for (const slot of Array.isArray(save.under?.slots) ? save.under.slots : []) for (const m of Array.isArray(slot?.mons) ? slot.mons : []) {
+      if (nurseryUid(m?.uid || m)) away.add(m.uid || m);
+    }
+    for (const x of [save.tradeOut,save.tradeIn,...(Array.isArray(save.worldOuts)?save.worldOuts:[]),...(Array.isArray(save.mktOut)?save.mktOut:[])]) if(nurseryUid(x?.mon?.uid))away.add(x.mon.uid);
+    const mon = m => { if (!m || !nurseryUid(m.uid) || !nurseryInt(m.level) || !m.level || !nurseryInt(m.id) || !m.id) return null;
+      let group; try { group = namespace.FORMS.single(m.id); } catch { return null; }
+      if (group !== null && (!nurseryInt(group) || group < 1)) return null;
+      return { uid:m.uid,id:m.id,level:m.level,ditto:m.id===game.DITTO,singleGroup:group===null?null:String(group),groupKnown:true }; };
+    const residents=p.mons.map(x=>mon(x?.mon));
+    const candidates=save.mons.filter(m=>selected.has(m?.uid)&&!away.has(m.uid)).map(m=>{const x=mon(m);return x&&{...x,eligible:true,buttonVisible:usable(x.uid)};});
+    const cfg=namespace.CONFIG?.PENSION, max=cfg?.SLOTS, open=p.open?.slots??1;
+    const cap=max===4&&nurseryInt(open)&&open>0?Math.min(max,Math.max(open,residents.length,1)):null;
+    const time=typeof game.time==='function'?game.time():null, eggs=p.eggs.map(e=>e&&nurseryUid(e.uid)&&nurseryInt(e.laidAt)&&nurseryInt(e.hatchAt)&&e.hatchAt>=e.laidAt&&nurseryInt(time)&&time>=e.laidAt?{uid:e.uid,ready:time>=e.hatchAt}:null);
+    if (residents.some(x=>!x)||candidates.some(x=>!x)||eggs.some(x=>!x)||!unique([...residents,...candidates].map(x=>x.uid))||!unique(eggs.map(x=>x.uid))||!cap||residents.length>cap||candidates.length>128||eggs.length>4) return fail();
+    const residentPageVisible=!!screen.querySelector('#pen-tabs [data-pen-tab="res"].on')&&nurseryVisible(screen.querySelector('#pen-res'));
+    const eggPageVisible=!!screen.querySelector('#pen-tabs [data-pen-tab="egg"].on')&&nurseryVisible(screen.querySelector('#pen-eggs'));
+    const ready=eggs.find(e=>e.ready), matchingEggs=ready?[...screen.querySelectorAll('#pen-eggs button.pen-egg.ready[data-egg]')].filter(x=>x.dataset.egg===ready.uid):[];
+    const space = typeof game.storageFull === 'function' && game.storageFull() === false;
+    return {available:true,nursery:{...base,snapshotComplete:true,cap,residents,candidates,eggs,hatched:nurseryInt(save.stats?.hatched)?save.stats.hatched:null,
+      residentPageVisible,eggPageVisible,readyEggVisible:matchingEggs.length===1&&nurseryVisible(matchingEggs[0],true)&&!matchingEggs[0].disabled&&!matchingEggs[0].classList.contains('hatching'),pcSpaceKnown:space,pcFree:space?1:null}};
+  }
+  // 会话内授权：防插件误调用/过期操作，不是抵御原生页面自身脚本的隔离边界。
+  function nurseryArm(request,c) {
+    const now=Date.now(), q=request.queue, max=namespace.CONFIG?.MAX_LEVEL;
+    if (!nurseryInt(request.arm)||request.arm<=usedNurseryGrant) return {available:true,ok:false};
+    usedNurseryGrant=request.arm; nurseryGrant=null;
+    if (!nurseryInt(max)||!max||!Array.isArray(q)||q.length>128||q.some(x=>!x||!nurseryUid(x.uid)||!nurseryInt(x.target)||x.target<1||x.target>max)||new Set(q.map(x=>x.uid)).size!==q.length||
+      scope(c.save)!==request.scope||root.document.hidden||root.document.hasFocus?.()!==true||namespace.TabLock?.lost!==false||root.navigator?.onLine!==true) return {available:true,ok:false};
+    nurseryGrant={id:request.arm,scope:request.scope,expires:now+8*3600000,targets:new Map(q.map(x=>[x.uid,x.target])),collectEggs:request.collectEggs===true};
+    return {available:true,ok:true,grant:nurseryGrant.id,expires:nurseryGrant.expires};
+  }
+  function nurseryDisarm(request){ if(nurseryGrant?.id===request.grant)nurseryGrant=null; return {available:true,ok:true}; }
+  function nurseryReturn(request,c) {
+    const game=namespace.Game,doc=root.document,{save,adv}=c,now=Date.now(),p=save.pension;
+    const reject=reason=>{nurseryGrant=null;return {available:true,called:false,reason};};
+    if (!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
+    usedNurseryReturn=request.action;
+    const max=namespace.CONFIG?.MAX_LEVEL;
+    if (!nurseryGrant||request.grant!==nurseryGrant.id||nurseryGrant.scope!==request.scope||now>=nurseryGrant.expires||nurseryGrant.targets.get(request.uid)!==request.target||
+      !nurseryUid(request.uid)||!nurseryInt(max)||!nurseryInt(request.target)||request.target<1||request.target>max||request.scope!==scope(save))return reject('授权范围或等级无效');
+    if (doc.hidden||doc.hasFocus?.()!==true||root.navigator?.onLine!==true||namespace.TabLock?.lost!==false||namespace.Clock?.sure!==true||blocked(adv)||hasModal())return reject('原生状态已变化');
+    if (!Array.isArray(p?.mons)||p.mons.length>4||!Array.isArray(save.mons)||typeof game.fromPension!=='function'||typeof game.storageFull!=='function'||typeof namespace.App?.refresh!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true||game.storageFull()!==false)return reject('原生数据或PC容量待核实');
+    const old=p.mons.map(x=>x?.mon);
+    if(old.some(m=>!m||!nurseryUid(m.uid)||!nurseryInt(m.level)||m.level<1||!nurseryInt(m.id)||m.id<1)||new Set(old.map(m=>m.uid)).size!==old.length||!nurseryInt(game.DITTO)||old.some(m=>m.id===game.DITTO))return reject('居民不完整或有繁育组合');
+    const previous=old.map(m=>m.uid);
+    if(!Array.isArray(request.proof)||request.proof.length!==previous.length||request.proof.some((u,i)=>u!==previous[i]))return reject('培育成员已变化');
+    const target=old.find(m=>m.uid===request.uid);
+    if(!target||target.level<request.target||save.mons.some(m=>m?.uid===target.uid))return reject('目标不在当前培育屋或尚未达标');
+    const screen=doc.querySelector('#screen-pension.active');
+    if(!screen||!screen.querySelector('#pen-tabs [data-pen-tab="res"].on')||screen.querySelector('#pen-grid .pc-cell.picked'))return reject('请保持原生训练区打开且退出换人模式');
+    const cells=[...screen.querySelectorAll('#pen-res button.pen-res[data-uid]')].filter(el=>el.dataset.uid===target.uid);
+    if(cells.length!==1||cells[0].disabled||cells[0].classList.contains('swap')||!nurseryVisible(cells[0],true))return reject('目标原生按钮不唯一或不可见');
+    // 原生确认后调用的同一个业务函数；由游戏结算及保存，插件不写其字段。
+    try { const value=game.fromPension(target.uid); namespace.App.refresh();
+      const next=game.S?.pension?.mons?.map(x=>x?.mon?.uid),pc=game.S?.mons,expected=previous.filter(u=>u!==target.uid);
+      const exact=value?.mon?.uid===target.uid&&scope(game.S)===request.scope&&Array.isArray(next)&&next.length===expected.length&&expected.every(u=>next.includes(u))&&Array.isArray(pc)&&pc.filter(x=>x?.uid===target.uid).length===1;
+      if(!exact)nurseryGrant=null;
+      return {available:true,called:true,ok:exact,uid:target.uid};
+    } catch { nurseryGrant=null; return {available:true,called:true,ok:false}; }
   }
   // 首页低频只读快照：不调用会初始化/迁移存档的各玩法 state/day/left 方法。
   function dailyStatus(c) {
@@ -217,9 +324,12 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'nurseryStatus', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn'].includes(request.command)) return;
       const c = context();
       result = !c ? { available: false } : request.command === 'dailyStatus' ? dailyStatus(c)
+        : request.command === 'nurseryStatus' ? nurseryStatus(c)
+        : request.command === 'nurseryCycle' ? nurseryCycle(request,c) : request.command === 'nurseryArm' ? nurseryArm(request,c)
+        : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)
         : request.command === 'friendOffers' ? friendOffers(request, c)
         : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
         : request.command === 'probe' ? { available: true, state: probe(c) }

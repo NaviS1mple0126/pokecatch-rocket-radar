@@ -1,0 +1,32 @@
+#pc-hud .pc-growth-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;min-width:0}
+#pc-hud .pc-growth-tabs button{min-height:34px;border-radius:6px;background:var(--pc-surface);border:1px solid var(--pc-line)}
+#pc-hud .pc-growth-tabs button[aria-selected="true"]{background:var(--pc-red);border-color:var(--pc-red);color:#fff}
+#pc-hud #pc-growth-panel{min-width:0;padding:4px}
+#pc-hud #pc-nursery-body h4{margin:8px 0 4px;font-size:13px}
+#pc-hud .pc-nursery-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{padding:6px;background:var(--pc-surface);border:1px solid var(--pc-line);border-radius:6px;min-width:0}
+#pc-hud .pc-nursery-summary small,#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{display:block;color:var(--pc-muted);font-size:11px;line-height:1.4}
+#pc-hud .pc-nursery-summary b{display:block;font-size:18px;color:var(--pc-text)}
+#pc-hud .pc-nursery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#pc-hud .pc-nursery-slot{display:flex;gap:7px;align-items:center}
+#pc-hud .pc-nursery-slot>span{color:var(--pc-muted);font-size:11px}
+#pc-hud .pc-nursery-slot div{min-width:0;flex:1}
+#pc-hud .pc-nursery-slot.vacant{opacity:.7}
+#pc-hud .pc-nursery-slot progress,#pc-hud .pc-nursery-egg-progress progress{height:4px;width:100%;accent-color:var(--pc-accent);display:block;margin-top:4px}
+#pc-hud .pc-nursery-egg-progress{margin-top:8px}
+#pc-hud .pc-nursery-message{font-size:12px;color:var(--pc-muted);margin:6px 0}
+#pc-hud .pc-nursery-task{margin-top:8px;padding:8px;border:1px solid var(--pc-line);background:var(--pc-card);border-radius:6px}
+#pc-hud .pc-nursery-task h4{display:flex;justify-content:space-between;margin:0 0 6px}
+#pc-hud .pc-nursery-task h4 span{font-size:11px;color:var(--pc-muted)}
+#pc-hud .pc-nursery-task-select{display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;gap:5px;align-items:center}
+#pc-hud .pc-nursery-task-select select{min-width:0;width:100%}
+#pc-hud .pc-nursery-task-select input[type="number"]{width:50px;min-width:0}
+#pc-hud #pc-nursery-task-queue{margin:6px 0}
+#pc-hud #pc-nursery-task-queue article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;padding:5px 2px;border-bottom:1px solid var(--pc-line)}
+#pc-hud #pc-nursery-task-queue small,#pc-hud .pc-nursery-task>small,#pc-hud #pc-nursery-task-message{font-size:11px;color:var(--pc-muted)}
+#pc-hud .pc-nursery-task button{padding:4px 8px;min-height:28px}
+#pc-hud .pc-nursery-task-actions{display:flex;justify-content:flex-end;gap:5px;margin-top:6px}
+#pc-hud #pc-nursery-task-start:not(:disabled){background:var(--pc-red);color:#fff}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select{grid-template-columns:minmax(0,1fr) max-content}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select select{grid-column:1/-1}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-grid{grid-template-columns:minmax(0,1fr)}

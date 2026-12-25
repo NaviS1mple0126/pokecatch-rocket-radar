@@ -96,9 +96,9 @@ test('智能树果与额外授权集中在路闪设置，垫步刷法同组且�
 });
 
 test('设置内智能树果三段控件紧凑等宽，附加授权和说明沿同列对齐，预约查看语义清晰',()=>{
-  assert.match(css,/\.pc-fruit-controls \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: minmax\(0,1fr\) minmax\(0,264px\)/);
+  assert.match(css,/\.pc-fruit-controls \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: 64px minmax\(0,264px\); justify-content: start/);
   assert.match(css,/\.pc-mode-buttons \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\); width: 100%; max-width: 264px/);
-  assert.match(css,/\.pc-settings-common #pc-extra-fruit \{ grid-column: 2; justify-content: space-between/);
+  assert.match(css,/\.pc-settings-common #pc-extra-fruit \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: 64px max-content max-content; justify-content: start/);
   assert.match(css,/data-panel-tight="true"\] \.pc-settings-common \.pc-fruit-controls \{ grid-template-columns: minmax\(0,1fr\)/);
   const markup=load().PCG_HUD_UI.markup;
   assert.match(markup,/id="pc-reservation-view" title="仅切换候选浏览到预约K，不改变预约或自动操作" aria-label="查看预约闪点：仅切换候选浏览到预约K，不改变预约或自动操作"/);

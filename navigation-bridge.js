@@ -87,5 +87,10 @@
     return request('friendOffers', { scope })?.offers ?? null;
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers, dailyStatus };
+  function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
+  function nurseryCycle(uids = []) { return request('nurseryCycle', {uids})?.nursery ?? null; }
+  function nurseryArm(scope,queue,collectEggs) { return request('nurseryArm',{scope,queue,collectEggs,arm:++action}); }
+  function nurseryDisarm(grant) { return request('nurseryDisarm',{grant}); }
+  function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,proof:intent.residentUids,action:++action,deadline:Date.now()+500}); }
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers, dailyStatus, nurseryStatus, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn };
 })(typeof window !== 'undefined' ? window : globalThis);

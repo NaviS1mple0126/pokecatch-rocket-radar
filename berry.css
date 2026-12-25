@@ -92,3 +92,11 @@
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel .pc-berry-footer {
   position: sticky; top: 0; z-index: 2; padding-top: 5px;
 }
+
+#pc-hud .pc-berry-row { cursor:default; row-gap:8px; padding:11px 13px; }
+#pc-hud .pc-berry-info { gap:5px; }
+#pc-hud .pc-berry-config { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; border-top:1px solid var(--pc-line); padding-top:7px; }
+#pc-hud .pc-berry-config label { display:flex; align-items:center; min-width:0; gap:6px; color:var(--pc-muted); font-size:12px; white-space:nowrap; }
+#pc-hud .pc-berry-config select,#pc-hud .pc-berry-config input,#pc-hud .pc-berry-config button { min-height:30px; padding:3px 6px; color:var(--pc-text); background:var(--pc-bg); border:1px solid var(--pc-border); border-radius:6px; font-size:13px; }
+#pc-hud .pc-berry-config input { width:78px; }
+#pc-hud .pc-berry-config button { color:var(--pc-warning); cursor:pointer; }

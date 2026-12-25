@@ -2,42 +2,43 @@
 (function (root) {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  async function eat(key, stillValid = () => true) {
+  async function eat(key, stillValid = () => true, action = {}) {
     const rules = root.PCG_BERRIES, doc = root.document;
-    const read = () => root.PCG_NATIVE_NAVIGATION?.read(true) || root.PCG_SAVE.read(true);
+    const read = rules.read;
     const hasModal = () => root.PCG_MAP_ACTIONS?.hasModal?.() ?? !!doc.querySelector('#modal-root.open');
     const first = read(), firstScope = rules.scope(first);
     if (!rules.catalog[key]?.automatic || !firstScope) return { ok: false, reason: '不支持自动使用该果子' };
+    const config={duration:action.stack===true?action.duration:60,reserve:action.reserve};
     const valid = () => {
       const save = read();
-      return stillValid() && rules.scope(save) === firstScope && rules.count(save, key) > 0 &&
-        !rules.active(save, rules.catalog[key].family) && !hasModal();
+      const candidate=rules.plan(save,key,config);
+      return stillValid() && rules.scope(save) === firstScope && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
     };
     const waiting = reason => ({ ok: false, clicked: false, reason });
     const click = element => {
       if (!valid() || !element || element.disabled || element.hidden || element.isConnected === false || !element.getClientRects().length) return false;
       element.click(); return true;
     };
-    let clicked = false;
+    let clicked = false, before = null;
     function clickBerry(requireVisible) {
       const cell = doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`);
       if (!valid() || !cell || cell.disabled || cell.isConnected === false ||
         cell.getAttribute?.('aria-disabled') === 'true' || cell.classList?.contains('empty') ||
         typeof cell.click !== 'function' || requireVisible && (cell.hidden || !cell.getClientRects().length)) return null;
-      const amount = rules.count(read(), key);
+      before = rules.proof(read(), key);
       // 背包被页面隐藏或折叠并不代表原按钮失效；最终由原生处理器消费。
       clicked = true;
       cell.click();
-      return amount;
+      return before;
     }
-    async function confirm(amount) {
+    async function confirm(proof) {
       for (let n = 0; n < 6; n++) {
-        const after = read(), b = rules.active(after, rules.catalog[key].family);
-        if (rules.scope(after) !== firstScope) return { ok: false, clicked: true, reason: '背包或账号已切换，停止本次操作' };
-        if (b?.key === key && rules.count(after, key) < amount) return { ok: true, clicked: true };
+        const after = read();
+        if (after && rules.scope(after) !== firstScope) return { ok: false, clicked: true, proof, reason: '背包或账号已切换，停止本次操作' };
+        if (rules.verified(proof,after)) return { ok: true, clicked: true, proof };
         await wait(200);
       }
-      return { ok: false, clicked: true, reason: '已点击，尚未确认生效；等待存档同步后再检查' };
+      return { ok: false, clicked: true, proof, reason: '已点击但尚未确认库存和果效；暂停重复使用' };
     }
     try {
       if (!valid()) return waiting('等待当前效果结束、弹窗关闭或账号稳定后重试');
@@ -58,7 +59,7 @@
       }
       return await confirm(amount);
     } catch {
-      return { ok: false, clicked, reason: '游戏页面暂时不可操作，稍后重试' };
+      return { ok: false, clicked, proof:before, reason: clicked?'原生操作结果待核实，暂停重复使用':'游戏页面暂时不可操作，稍后重试' };
     }
   }
   root.PCG_BERRY_ACTIONS = { eat };

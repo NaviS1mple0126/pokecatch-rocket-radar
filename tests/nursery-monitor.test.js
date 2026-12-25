@@ -1,0 +1,24 @@
+const test=require('node:test'),assert=require('node:assert/strict'),M=require('../nursery-monitor');
+const state=()=>({scope:'same',observedAt:10000,gameTime:600000,clockSure:true,lost:false,complete:true,unlocked:true,slots:3,incubator:2,
+ residents:[{uid:'x',id:25,level:40,ditto:false,candyMs:60000},{uid:'d',id:132,level:10,ditto:true,candyMs:60000}],
+ eggs:[{uid:'e',laidAt:0,hatchAt:1200000},{uid:'f',laidAt:0,hatchAt:300000}],eggGoalMs:14400000,eggMs:7200000,candyGoalMs:300000,eggWait:0});
+test('训练、孵化与可信时钟，只显示已记录的进度和明确状态',()=>{
+ const s=state(),v=M.project(s,'same',10000);
+ assert.equal(v.kind,'ready');assert.equal(v.residents[0].candyProgress,20);assert.equal(v.residents[0].candyRemaining,240000);
+ assert.equal(v.residents[1].candyRemaining,null);assert.equal(v.eggs[0].progress,50);assert.equal(v.eggs[1].ready,true);
+ assert.equal(v.eggProgress,50);assert.equal(v.eggProgressText,'已记录 2小时 / 4小时');assert.match(M.render(v),/已就绪/);
+ const unknown=M.project({...s,clockSure:false},'same',10000);assert.equal(unknown.eggs[1].ready,null);assert.equal(unknown.eggs[1].progress,null);
+ assert.equal(M.project({...s,eggGoalMs:1},'same',10000).eggProgress,null);
+ assert.doesNotMatch(M.render(v),/uid|异色蛋|随机|seed/);
+});
+test('账号、过期或损坏数据不能伪报状态',()=>{
+ const s=state();for(const v of [{...s,lost:true},{...s,complete:false},{...s,scope:'other'},{...s,observedAt:10001},{...s,slots:0},{...s,eggs:[s.eggs[0],s.eggs[0]]}])
+   assert.equal(M.project(v,'same',10000).kind,'wait');
+ assert.equal(M.project(s,'same',16000).kind,'wait');
+ assert.equal(M.project({...s,unlocked:false},'same',10000).kind,'locked');
+});
+test('养成中心模板保持培育/实力榜两个可访问切换页',()=>{
+ const html=M.centerMarkup();for(const id of ['pc-growth-nursery','pc-growth-ranking','pc-growth-nursery-body','pc-growth-ranking-body','pc-nursery-body'])
+   assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(html,/id="pc-growth-ranking-body"[^>]+hidden/);
+});

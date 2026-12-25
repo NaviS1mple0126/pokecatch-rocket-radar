@@ -45,9 +45,10 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       details.open=false;body.scrollTop=0;return result;
     })()`);
     if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
-    const { fitsDefault,...rest }=check;
-    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,nav:1,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:4,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:0,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
-      '今日四导航、未知进度与单正文滚动：'+width+'×'+height);
+    const { fitsDefault,nav,...rest }=check;
+    assert.ok(nav===1||nav===2, "六入口按面板宽度适配");
+    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:6,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:0,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+      '今日六导航、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
   }
@@ -410,8 +411,8 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     assert.equal(extra,true,'树果额外授权位于设置内且无需滚动即可点按');
     const compactFruit=await game(`(() => {
       const mode=document.querySelector('.pc-settings-common .pc-mode-buttons'), m=mode.getBoundingClientRect(),
-        extra=document.getElementById('pc-extra-fruit').getBoundingClientRect(), widths=[...mode.querySelectorAll('button')].map(e=>e.getBoundingClientRect().width);
-      return {limited:m.width<=265&&m.width>=216,equal:Math.max(...widths)-Math.min(...widths)<1,aligned:Math.abs(m.left-extra.left)<1 && Math.abs(m.right-extra.right)<1};
+        extra=document.querySelector('#pc-extra-fruit > span').getBoundingClientRect(),title=document.querySelector('.pc-fruit-controls > strong').getBoundingClientRect(),capture=document.querySelector('#pc-extra-fruit > label').getBoundingClientRect(), widths=[...mode.querySelectorAll('button')].map(e=>e.getBoundingClientRect().width);
+      return {limited:m.width<=265&&m.width>=216,equal:Math.max(...widths)-Math.min(...widths)<1,aligned:Math.abs(title.left-extra.left)<1&&Math.abs(capture.left-m.left)<1&&m.left-title.right<=9};
     })()`);
     assert.deepEqual(compactFruit,{limited:true,equal:true,aligned:true},'桌面三模式等宽紧凑，额外授权对齐');
     await game('document.getElementById("pc-berry-off").click();true');

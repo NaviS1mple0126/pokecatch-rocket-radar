@@ -7,14 +7,36 @@
     const sec = Math.max(0, Math.ceil(ms / 1000));
     return Math.floor(sec / 3600) + ':' + String(Math.floor(sec / 60) % 60).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
+  function controls(row,state) {
+    if(!row.automatic)return '';
+    const cfg=row.config||{duration:60,reserve:0}, off=!state.loaded||!state.scope||state.busy?' disabled':'';
+    return `<div class="pc-berry-config"><label>续吃时长<select data-berry-duration="${escape(row.key)}" aria-label="${escape(row.name)}续吃时长"${off}>${Array.from({length:8},(_,i)=>{const v=(i+1)*60;return `<option value="${v}"${cfg.duration===v?' selected':''}>${i===0?'到期续吃':'保持 '+(i+1)+' 小时'}</option>`;}).join('')}</select></label><label>保留<input type="number" data-berry-reserve="${escape(row.key)}" aria-label="${escape(row.name)}保底库存" min="0" max="999999999" step="1" value="${cfg.reserve}"${off}></label>${row.blocked?`<button type="button" data-berry-reset="${escape(row.key)}" title="已确认实际库存与果效，解除暂停；30秒后才重新检查"${off}>核实后解除暂停</button>`:''}</div>`;
+  }
   function render(state) {
-    return state.rows.map(row => `<label class="pc-berry-row${row.selected ? ' selected' : ''}">
+    return state.rows.map(row => `<article class="pc-berry-row${row.selected ? ' selected' : ''}">
       <input class="pc-berry-switch" type="checkbox" data-berry="${escape(row.key)}"${row.selected ? ' checked' : ''}${!row.automatic || !state.loaded || !state.scope ? ' disabled' : ''} aria-label="自动续吃${escape(row.name)}" role="switch">
       <span class="pc-berry-info"><span class="pc-berry-heading"><strong>${escape(row.name)}</strong><span class="pc-berry-stock" title="当前背包库存">×${quantity(row.amount)}</span></span>
       <span class="pc-berry-effect">${escape(row.effect)}</span>
       ${row.other ? `<span class="pc-berry-other">另一背包 ×${quantity(row.other)}（仅展示）</span>` : ''}
       <span class="pc-berry-meta"><span class="pc-berry-state" data-active="${!!row.remaining}">${escape(row.status)}</span>
-      ${row.remaining ? `<span class="pc-berry-timer">剩余 ${remaining(row.remaining)}</span>` : row.minutes ? `<span class="pc-berry-duration">每颗 ${row.minutes} 分钟</span>` : ''}</span></span></label>`).join('') || '<div class="pc-berry-empty">暂无可用于路闪的果子，获得后会自动显示。</div>';
+      ${row.remaining ? `<span class="pc-berry-timer">剩余 ${remaining(row.remaining)}</span>` : row.minutes ? `<span class="pc-berry-duration">每颗 ${row.minutes} 分钟</span>` : ''}</span></span>
+      ${controls(row,state)}</article>`).join('') || '<div class="pc-berry-empty">暂无可用于路闪的果子，获得后会自动显示。</div>';
   }
-  root.PCG_BERRY_UI = { render, remaining };
+  function update(list,state){
+    const html=render(state), focused=root.document?.activeElement;
+    if (focused && (focused.dataset?.berryDuration || focused.dataset?.berryReserve) && list.contains?.(focused)) return;
+    if(list.innerHTML===html)return;
+    const scroll=list.scrollTop,key=focused?.dataset?.berry;list.innerHTML=html;list.scrollTop=scroll;
+    if(key&&root.PCG_BERRIES.catalog[key])list.querySelector?.(`input[data-berry="${key}"]`)?.focus?.({preventScroll:true});
+  }
+  function bind($, auto, changed) {
+    $('pc-berry-list').onchange=e=>{
+      const d=e.target?.dataset||{}, v=e.target?.value;
+      if(d.berry&&auto.select(d.berry,e.target.checked)||d.berryDuration&&auto.configure(d.berryDuration,{duration:Number(v)})||
+        d.berryReserve&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0&&auto.configure(d.berryReserve,{reserve:Number(v)}))changed();
+    };
+    $('pc-berry-list').onclick=e=>{const key=e.target?.dataset?.berryReset;if(key&&auto.reset(key))changed();};
+    $('pc-berry-stop').onclick=()=>{auto.clear();changed();};
+  }
+  root.PCG_BERRY_UI = { render, remaining, update, bind };
 })(typeof window !== 'undefined' ? window : globalThis);

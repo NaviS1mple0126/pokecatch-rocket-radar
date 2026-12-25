@@ -116,3 +116,26 @@ test('快速续吃使用实时库存与效果确认，不等待持久化保存',
   assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).clicked, false);
   assert.deepEqual(h.clicks, ['berry']);
 });
+
+test('叠加续时必须明确授权并精确核实扣一和过期时间增加',async()=>{
+  const h=setup(),t=Date.now()+3500000;
+  h.setSave({...h.read(),buffs:{shiny:{key:'starf-berry',until:t}}});
+  assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).clicked,false);
+  h.cell.click=()=>{
+    h.setSave({...h.read(),items:{'starf-berry':1},buffs:{shiny:{key:'starf-berry',until:t+3600000}}});
+  };
+  assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{stack:true,duration:120,reserve:1})).ok,true);
+  assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{stack:true,duration:480,reserve:1})).clicked,false);
+  const unknown=setup();
+  unknown.setSave({...unknown.read(),buffs:{shiny:{key:'starf-berry',until:t}}});
+  unknown.cell.click=()=>unknown.setSave({...unknown.read(),items:{'starf-berry':1}});
+  const result=await unknown.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{stack:true,duration:120});
+  assert.equal(result.ok,false);assert.equal(result.clicked,true);
+  assert.equal(result.proof.until,t);
+});
+
+test('原生桥明确失联时不从旧存档获得消费确认或点击资格',async()=>{
+  const h=setup();h.ctx.PCG_NATIVE_NAVIGATION.read=()=>null;
+  assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).ok,false);
+  assert.deepEqual(h.clicks,[]);
+});

@@ -59,7 +59,7 @@ test('搜索每批最多四个后续闪点，账号变更后旧查看序号不�
   h.setSave({ ...old, trainer: { ...old.trainer, id: 'other-account' } }); h.tick(); await settle();
   assert.doesNotMatch(status(h), /查看 K 1800/);
   search.value = '不可能存在的名字'; search.oninput({ target: search });
-  click(h,'pc-road-find'); assert.match(status(h), /K 2500.*本批未找到/);
+  click(h,'pc-road-find'); assert.match(status(h), /K 2000.*本批未找到/);
   click(h,'pc-road-find'); assert.match(status(h), /K 4000/);
   click(h,'pc-road-find'); assert.match(status(h), /无更多/);
 });
@@ -116,4 +116,13 @@ test('仅实际展开路闪页时保存默认推荐K，刷新后可回看且不�
   click(b, 'pc-road-default'); b.elements.get('pc-panel').hidden = false; click(b, 'pc-tab-road'); b.tick();
   assert.match(status(b), /推荐 K 500/); assert.equal(prefs().browse, null);
   assert.deepEqual(b.actions, []);
+});
+
+test('新名称从最近有效闪点找，即使浏览或推荐已在目标之后', async()=>{
+  const h=boot({setup});fruit(h);
+  for(let i=0;i<5;i++)click(h,'pc-road-next');
+  assert.match(status(h),/K 3000/);
+  const search=h.elements.get('pc-road-search');search.value='差不多娃娃';search.oninput({target:search});click(h,'pc-road-find');
+  assert.match(status(h),/K 1800.*已找到/);assert.ok(h.elements.get('pc-list').rows.some(row=>row.dataset.id==='531'));
+  assert.deepEqual(h.actions,[]);
 });

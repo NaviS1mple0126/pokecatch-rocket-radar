@@ -28,7 +28,7 @@
   }
   function browser({ get, changed, remember, visible }) {
     const UI = root.PCG_HUD_UI;
-    let browse = null, lastBrowse = null, browseRequest = '', browseMessage = '', suppressedK = null, previousDisplayK = null;
+    let lookup = null, browse = null, lastBrowse = null, browseRequest = '', browseMessage = '', suppressedK = null, previousDisplayK = null, findKey = '', findAt = null;
     function rememberBrowse(k, base, id = null) {
       lastBrowse = { k, base, id, source: 'explicit' };
       browse = id === null ? lastBrowse : null;
@@ -36,8 +36,8 @@
       remember();
     }
     function restore(v) {
-      browse = lastBrowse = v && Number.isSafeInteger(v.k) && Number.isSafeInteger(v.base) && v.k >= v.base ? v : null;
-      browseRequest = ''; browseMessage = ''; suppressedK = previousDisplayK = null;
+      lookup = null; browse = lastBrowse = v && Number.isSafeInteger(v.k) && Number.isSafeInteger(v.base) && v.k >= v.base ? v : null;
+      browseRequest = ''; browseMessage = ''; suppressedK = previousDisplayK = findAt = null; findKey = '';
     }
     function pause(reason = '') {
       browseRequest = '';
@@ -46,7 +46,7 @@
     for (const [id, command] of [['pc-road-prev','prev'], ['pc-road-next','next'], ['pc-road-find','find'], ['pc-road-default','default']]) {
       get(id).onclick = () => { browseRequest = command; changed(); };
     }
-    function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose }) {
+    function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose, scope }) {
       const eligibleHits = (scan.merged || []).filter(hit => odds.next({ ...scan, merged: [hit] }));
       const keyOf = hit => base + hit.gap;
       const rowsAt = hit => routeFor(hit).species.filter(row => row.j <= hit.gap && odds.eligible(row.chId, hit.tier))
@@ -54,7 +54,27 @@
       const visibleAt = hit => UI.filterCandidates(UI.displayDexCandidates(rowsAt(hit), includeNonBonusForms),
         { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
       const request = browseRequest; browseRequest = '';
-      if (request === 'default') { browse = lastBrowse = null; browseMessage = ''; remember(); }
+      const searchKey = JSON.stringify([scope,candidateName?.trim(),candidateTier,includeNonBonusForms,showAll]);
+      if(searchKey!==findKey){findKey=searchKey;findAt=null;if(!lookup)browseMessage='';}
+      if (lookup && scope && lookup.scope !== scope) { lookup = null; browseRequest = ''; }
+      const matches = row => !!lookup && lookup.ids.has(row.id);
+      if (request === 'default') { lookup = browse = lastBrowse = findAt = null; browseMessage = ''; remember(); }
+      else if (lookup && ['lookup','find','next','prev'].includes(request)) {
+        const previous = lookup.at;
+        const hits = request === 'prev' ? [...eligibleHits].reverse().filter(hit => keyOf(hit) < (previous ?? Infinity)).slice(0,4) :
+          eligibleHits.filter(hit => previous == null || keyOf(hit) > previous).slice(0,4);
+        let last=null, found=null, failed=null;
+        for(const hit of hits){
+          try {
+            const safe=rowsAt(hit).some(row=>matches(row)&&row.captureOutcome?.state==='catch'&&root.PCG_ROUTING.selectRoute(row,base,true));
+            last=hit;
+            if(safe){found=hit;break;}
+          }catch{failed=hit;break;}
+        }
+        if(last){lookup.at=keyOf(last);lookup.k=lookup.at;lookup.base=base;}
+        browseMessage=failed?'K '+keyOf(failed)+' 计算失败，再次搜索重试':found?'已找到缺项或可进化前置的安全候选':
+          hits.length?'本批未找到，再次搜索继续':'当前扫描范围内无更多闪点';
+      }
       else if (request === 'next' || request === 'prev') {
         const at = browse?.k ?? previousDisplayK ?? K;
         const hit = request === 'next' ? eligibleHits.find(hit => keyOf(hit) > at) :
@@ -64,8 +84,8 @@
       } else if (request === 'find') {
         if (!candidateName.trim()) browseMessage = '请输入精灵名再跨点搜索';
         else {
-          // 用户按需每次最多计算四个 K；下一次从当前检查点继续。
-          const hits = eligibleHits.filter(hit => keyOf(hit) > (browse?.k ?? previousDisplayK ?? K)).slice(0, 4);
+          // 新名称从最近可核对闪点开始；同一查询每次最多四个 K，失败不跳过未计算闪点。
+          const hits = eligibleHits.filter(hit => findAt == null || keyOf(hit) > findAt).slice(0, 4);
           let found = null, last = null, failed = null;
           for (const hit of hits) {
             try {
@@ -74,26 +94,28 @@
               if (match) { found = hit; break; }
             } catch { failed = hit; break; }
           }
-          if (last) rememberBrowse(keyOf(last), base);
+          if (last) { findAt = keyOf(last); rememberBrowse(findAt, base); }
           browseMessage = failed ? 'K ' + keyOf(failed) + ' 计算失败，下次搜索将重试' : found ? '已找到符合当前筛选的精灵' :
             hits.length ? '本批未找到；再次搜索继续' : '当前扫描范围内无更多闪点';
         }
       }
       let browsing = null, invalidBrowse = '';
-      if (browse) {
-        const hit = eligibleHits.find(hit => keyOf(hit) === browse.k);
-        const raw = (scan.merged || []).find(hit => keyOf(hit) === browse.k);
-        if (base < browse.base) invalidBrowse = '进度回退，无法确认旧闪点';
-        else if (base > browse.k) invalidBrowse = '旧闪点已过期';
+      const shownBrowse=lookup?lookup.k==null?null:lookup:browse;
+      if (lookup && !shownBrowse) browsing={next:null,K:K,routing:{species:[]}};
+      if (shownBrowse) {
+        const hit = eligibleHits.find(hit => keyOf(hit) === shownBrowse.k);
+        const raw = (scan.merged || []).find(hit => keyOf(hit) === shownBrowse.k);
+        if (base < shownBrowse.base) invalidBrowse = '进度回退，无法确认旧闪点';
+        else if (base > shownBrowse.k) invalidBrowse = '旧闪点已过期';
         else if (!hit) invalidBrowse = raw ? '当前实际异色加成不足' : '旧闪点不在当前扫描范围内，无法验证';
         if (!invalidBrowse) {
           try { browsing = { next: hit, routing: routeFor(hit) }; }
           catch { invalidBrowse = '当前路线预测未就绪，无法验证旧闪点'; }
         }
-        if (invalidBrowse) browsing = { next: null, K: browse.k, routing: { species: [] } };
+        if (invalidBrowse) browsing = { next: null, K: shownBrowse.k, routing: { species: [] } };
       }
       let priorSpeciesReason = '';
-      if (!invalidBrowse && browse?.id != null && browsing?.next) {
+      if (!lookup && !invalidBrowse && browse?.id != null && browsing?.next) {
         const row = browsing.routing.species.find(row => row.id === browse.id && row.j <= browsing.next.gap && odds.eligible(row.chId, browsing.next.tier));
         if (!row) priorSpeciesReason = '原精灵在当前遭遇条件下无候选路线';
         else {
@@ -108,20 +130,27 @@
       previousDisplayK = display.next ? display.K : null;
       if (request === 'default') suppressedK = display.K;
       // 未手选的真实可见默认列表仅在绝对K改变时写一次。明确保存或返回推荐优先。
-      if (!browse && visible() && display.next && display.K !== suppressedK &&
+      if (!lookup && !browse && visible() && display.next && display.K !== suppressedK &&
         (!lastBrowse || (lastBrowse.source === 'auto' && lastBrowse.k !== display.K))) {
         lastBrowse = { k: display.K, base, id: null, source: 'auto' };
         remember();
       }
       const status = [
-        browse ? '查看 K ' + browse.k + ' · 剩余 ' + Math.max(0, browse.k - base) + ' 场（仅查看）' : '推荐 K ' + display.K,
+        shownBrowse ? '查看 K ' + shownBrowse.k + ' · 剩余 ' + Math.max(0, shownBrowse.k - base) + ' 场（仅查看）' : lookup?'等待图鉴查找':'推荐 K ' + display.K,
+        lookup&&('图鉴查找：'+lookup.name+'（含可进化前置，仅查看）'+(lookup.regionLocked?' · 图鉴地区未解锁':'')+({held:' · 库存已持有',evolve:' · 库存可进化',unknown:' · 库存待核实'}[lookup.stockState]||'')),
         invalidBrowse || priorSpeciesReason,
         browseMessage, '当前加成可用 ' + eligibleHits.length + ' 点 · 扫描至 K ' + (scan.merged?.length ? keyOf(scan.merged[scan.merged.length - 1]) : base)
       ].filter(Boolean).join(' · ');
 
-      return { view: display, invalidBrowse, status };
+      return { view: display, invalidBrowse, status, lookup: !!lookup, matches };
     }
-    return { update, restore, pause, recommend() { browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); }, view(k, base, id = null) { rememberBrowse(k, base); if (id != null) browse.id = id; }, selected: rememberBrowse, get active() { return !!browse; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
+    return { update, restore, pause, recommend() { lookup = browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); },
+      view(k, base, id = null) { lookup = null; lastBrowse = browse = { k, base, id, source:'explicit' }; browseMessage = ''; remember(); },
+      selected(k,base,id=null) { lookup=null;rememberBrowse(k,base,id); },
+      lookup(query) {
+        if(!query?.scope||!Array.isArray(query.ids)||!query.ids.length||query.ids.some(id=>!Number.isSafeInteger(id)))return false;
+        lookup={...query,ids:new Set(query.ids),at:null,k:null,base:null}; browseRequest='lookup';browseMessage='';changed();return true;
+      }, get active() { return !!browse||!!lookup; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
   function planNext({ save, base, scan, odds, ignoreCurrent = false, track, filterDex, routingFor }) {
     const first = odds.next(scan);

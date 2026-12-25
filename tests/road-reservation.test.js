@@ -120,18 +120,20 @@ test('来源章节变化暂停后明确点选同一安全候选可重新复核�
   assert.match(card(c.h),/进度回退/);assert.deepEqual(c.h.actions,[]);assert.deepEqual(c.attempts,[]);
 });
 
-test('取消预约后回到推荐闪点，自动追踪仅选择当前可见安全候选，不回退列表外已有图鉴目标', async () => {
+test('取消预约保留原闪点，等待明确选择，跨点搜索不遗漏原先卡比兽', async () => {
   const data={}, a=scenario(data,K-599);await start(a);
   a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
   a.h.elements.get('pc-road-next').onclick();
   assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
-  a.h.elements.get('pc-road-search').oninput({target:{value:'不存在的精灵'}});
+  const active={dex:{key:'enigma-berry',until:Date.now()+3600000}};
+  a.h.setSave({...a.h.snapshot(),buffs:active,wildN:K-400});a.h.tick();
   a.h.elements.get('pc-reservation-cancel').onclick();a.h.tick();
   assert.equal(a.h.elements.get('pc-reservation-actions').hidden,true);
-  assert.match(a.h.elements.get('pc-road-browse-status').textContent,/推荐 K /);
-  assert.match(card(a.h),/等待当前筛选内的安全候选/);assert.deepEqual(a.h.selected(),[]);
-  a.h.tick();assert.deepEqual(a.h.selected(),[]);assert.deepEqual(a.attempts,[]);
-  a.h.elements.get('pc-road-search').oninput({target:{value:''}});a.h.tick();
-  const chosen=a.h.selected();assert.ok(chosen.length>0);assert.equal(a.h.elements.get('pc-outside-filter-target').hidden,true);
-  assert.ok(a.h.elements.get('pc-list').rows.some(r=>r.pressed));assert.deepEqual(a.h.actions,[]);
+  assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 143340/);
+  assert.match(card(a.h),/保留原闪点/);assert.deepEqual(a.h.selected(),[]);
+  a.h.elements.get('pc-road-next').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
+  a.h.elements.get('pc-road-search').oninput({target:{value:'小卡比兽'}});
+  a.h.elements.get('pc-road-find').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/K 143340.*已找到/);
+  const target=a.h.elements.get('pc-list').rows.find(row=>row.dataset.id==='446');assert.ok(target&&!target.pressed);
+  target.onclick();a.h.tick();assert.deepEqual(a.h.selected(),['446']);assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
 });

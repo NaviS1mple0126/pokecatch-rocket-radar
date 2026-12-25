@@ -31,7 +31,7 @@
       const live = current();
       if (record && !canChange(live.save, live.base)) return false;
       if (!record) return false;
-      complete(); clearTrack(); cancelled?.(); changed(); return true;
+      const previous = record; complete(); clearTrack(); cancelled?.(previous, live); changed(); return true;
     }
     get('pc-reservation-cancel').onclick = cancel;
     get('pc-reservation-view').onclick = () => {
@@ -115,6 +115,11 @@
     function render(save, base, track, running) {
       get('pc-reservation-actions').hidden = !record;
       if (!record) return;
+      const waitingFruit = record.keys.length > 0 && !installed, label = waitingFruit ? '预约' : '目标';
+      const viewButton = get('pc-reservation-view'), cancelButton = get('pc-reservation-cancel');
+      viewButton.textContent = '查看' + label + '闪点'; cancelButton.textContent = '取消' + label;
+      viewButton.title = '仅切换候选浏览，不改变当前追踪或自动操作'; viewButton.setAttribute?.('aria-label', viewButton.textContent + '：' + viewButton.title);
+      cancelButton.title = '解除当前' + label + '，保留尚未过期的原闪点';
       if (!root.PCG_ROAD_SHINY.wildBase(save).live) base = record.lastBase;
       if (installed && matches(track) && (plan?.confirmed || track.restarted) && running) return;
       get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ name: name(record.id),

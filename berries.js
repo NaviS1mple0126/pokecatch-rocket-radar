@@ -30,30 +30,72 @@
     const b = save?.buffs?.[family];
     return b && b.until > now && buffs[b.key] && !(b.side === 'from' && save.link?.side === 'to') ? b : null;
   }
+  // 唯一实时来源：原生桥一旦接管，等待新快照而非从旧持久化存档确认消费。
+  function read() { return root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read(true) : root.PCG_SAVE.read(true); }
+  const HOUR = 3600000, MAX = 8 * HOUR, HEADROOM = 5 * 60000;
+  function preference(value) {
+    const duration = Number(value?.duration);
+    return { duration: Number.isInteger(duration) && duration >= 60 && duration <= 480 && duration % 60 === 0 ? duration : 60,
+      reserve: Number.isSafeInteger(value?.reserve) && value.reserve >= 0 ? Math.min(value.reserve, 999999999) : 0 };
+  }
+  function plan(save, key, value, now = Date.now()) {
+    const row = catalog[key], p = preference(value);
+    if (!row?.automatic || !scope(save) || !Number.isSafeInteger(save?.items?.[key]) || count(save,key) <= p.reserve) return null;
+    // 原始加成槽可能来自另一地区，原生不能安全覆盖，更不能为未知槽叠加。
+    const raw = save?.buffs?.[row.family], current = active(save,row.family,now);
+    if (raw && (!Number.isFinite(raw.until) || raw.until > now && !current)) return null;
+    if (!current) return { key, stack: false, reserve: p.reserve, duration: p.duration };
+    if (current.key !== key || p.duration <= 60) return null;
+    const left = current.until-now, target = p.duration * 60000;
+    if (left + HOUR > MAX - HEADROOM || left + HOUR > target + HEADROOM) return null;
+    return { key, stack: true, reserve:p.reserve, duration:p.duration };
+  }
+  function proof(save,key,now=Date.now()) {
+    return { scope:scope(save),key,amount:count(save,key),until:active(save,catalog[key]?.family,now)?.until || 0 };
+  }
+  function verified(before,save,now=Date.now()) {
+    if (!before || !before.scope || !catalog[before.key]?.automatic || before.scope !== scope(save)) return false;
+    const b = active(save,catalog[before.key].family,now);
+    return count(save,before.key) === before.amount-1 && b?.key === before.key && b.until > before.until;
+  }
+  function safeWindow(key,save,action,state={}) {
+    if (state.offlineHold || !save) return false;
+    const family=catalog[key]?.family;
+    if (state.runner?.critical && (action?.stack || ['xp','money'].includes(family))) return false;
+    if (action?.stack && state.autoTrack && state.track && state.track.scope===scope(save)) {
+      const base=root.PCG_ROAD_SHINY.wildBase(save).base;
+      const entry=(state.track.entries||[state.track.entryK]).find(k=>Number.isFinite(k)&&k>=base);
+      if (!Number.isFinite(base) || state.track.restarted || (Number.isFinite(entry) && entry-base <= 12)) return false;
+    }
+    return true;
+  }
   const count = (save, key) => Math.max(0, Number(save?.items?.[key]) || 0);
   function normalize(keys) {
     const families = new Map();
     for (const key of Array.isArray(keys) ? keys : []) if (catalog[key]?.automatic) families.set(catalog[key].family, key);
     return [...families.values()];
   }
-  function inventory(save, selected = [], now = Date.now()) {
+  function inventory(save, selected = [], now = Date.now(), prefs = {}, blocked = {}) {
     const picked = new Set(normalize(selected));
     const keys = new Set([...Object.keys(save?.items || {}), ...Object.keys(save?.link?.stash?.items || {}),
-      ...picked, ...Object.values(save?.buffs || {}).map(b => b?.key)]);
+      ...picked, ...Object.keys(prefs), ...Object.keys(blocked), ...Object.values(save?.buffs || {}).map(b => b?.key)]);
     return [...keys].filter(key => typeof key === 'string' && !catalog[key]?.nursery && (catalog[key] || /berry|^berry-/.test(key))).map(key => {
       const row = catalog[key] || { key, name: key, effect: '本版本尚未核对效果，不自动使用', automatic: false, family: null };
       const amount = count(save, key), other = Math.max(0, Number(save?.link?.stash?.items?.[key]) || 0);
-      const current = row.family ? active(save, row.family, now) : null;
-      if (!amount && !other && !picked.has(key) && current?.key !== key) return null;
+      const current = row.family ? active(save, row.family, now) : null, config=preference(prefs[key]);
+      if (!amount && !other && !picked.has(key) && current?.key !== key && !prefs[key] && !blocked[key]) return null;
       let status = row.automatic ? '未开启自动续吃' : '效果未核对，请手动确认';
       if (picked.has(key)) status = !amount ? '当前背包缺货，等待补货' : current ? current.key === key ? '生效中，到期续吃' : '等待同类效果结束' : '等待自动使用 1 颗';
       else if (current?.key === key) status = '生效中，未开启续吃';
-      return { ...row, amount, other, selected: picked.has(key), status,
+      if (blocked[key]) status = '使用结果待核对，已暂停，避免重复消耗';
+      else if (picked.has(key) && amount && amount<=config.reserve) status='已达保底库存，等待补货';
+      else if (picked.has(key) && current?.key===key && config.duration>60) status='生效中，按目标时长补续';
+      return { ...row, amount, other, selected: picked.has(key), status, config, blocked:!!blocked[key],
         until: current?.key === key ? current.until : null, remaining: current?.key === key ? Math.max(0, current.until - now) : 0 };
     }).filter(Boolean).sort((a, b) => Number(b.selected) - Number(a.selected) || Number(b.automatic) - Number(a.automatic) || a.name.localeCompare(b.name, 'zh-CN'));
   }
-  function due(save, keys, now = Date.now()) {
-    return normalize(keys).filter(key => count(save, key) > 0 && !active(save, catalog[key].family, now))
+  function due(save, keys, now = Date.now(), prefs = {}) {
+    return normalize(keys).filter(key => plan(save,key,prefs[key],now))
       .sort((a, b) => Number(catalog[b].family === 'shiny') - Number(catalog[a].family === 'shiny'));
   }
   function targetKey(track, save, mode = 'rarity') {
@@ -94,5 +136,5 @@
     return { ...plan, ready: true };
 
   }
-  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey, targetPlan };
+  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey, targetPlan, read, preference, plan, proof, verified, safeWindow };
 })(typeof window !== 'undefined' ? window : globalThis);
