@@ -1,9 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),C=require('../nursery-cycle');
-const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,...extra});
-const orig=()=>({scope:'account',observedAt:1000,online:true,foreground:true,activeTab:true,nurseryScreen:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,settlementIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,cap:4,residents:[mon('x',25)],candidates:[mon('y',10)],eggs:[],hatched:3,residentPageVisible:true,pcSpaceKnown:true,pcFree:1});
+const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
+const orig=()=>({scope:'account',observedAt:1000,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,settlementIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,cap:4,residents:[mon('x',25)],candidates:[mon('y',10)],eggs:[],hatched:3,residentPageVisible:true,pcSpaceKnown:true,pcFree:1});
 const cfg=(queue=[{uid:'x',target:25},{uid:'y',target:99}],extra={})=>({enabled:true,scope:'account',queue,...extra});
 test('所有前台、原生数据和操作保护均满足才开始；过期、换号、禁用均停止',()=>{
- for(const key of ['online','foreground','activeTab','nurseryScreen','clockSure','operationIdle','trackingIdle','offlineIdle','settlementIdle','modalIdle','userIdle','snapshotComplete'])
+ for(const key of ['online','activeTab','sourceReady','nativeActionIdle','clockSure','operationIdle','trackingIdle','offlineIdle','settlementIdle','modalIdle','userIdle','snapshotComplete'])
    assert.equal(C.plan(cfg(),{...orig(),[key]:false},1000).kind,'stop',key);
  assert.equal(C.plan(cfg(),orig(),2600).kind,'stop');
  assert.equal(C.plan(cfg([],{scope:'other'}),orig(),1000).kind,'stop');
@@ -17,13 +17,13 @@ test('只取回白名单中已达标的精确成员、原生PC满或无法核实
  assert.equal(C.plan(cfg([{uid:'x',target:26}]),s,1000).kind,'wait');
  assert.equal(C.plan(cfg(),{...s,residents:[mon('x',25,{ditto:true})]},1000).kind,'wait');
 });
-test('白名单、空位和原生可点性、特殊群组均核对，禁止替换未授权成员',()=>{
+test('白名单、空位和原生入驻资格、特殊群组均核对，禁止替换未授权成员',()=>{
  const s={...orig(),residents:[mon('z',1,{singleGroup:'1'})],candidates:[mon('y',10,{singleGroup:'1'})]};
  assert.equal(C.plan(cfg(),s,1000).kind,'wait');
  const ready={...s,candidates:[mon('y',10)]};
  assert.equal(C.plan(cfg(),ready,1000).uid,'y');
  assert.equal(C.plan(cfg(),{...ready,cap:1},1000).kind,'wait');
- assert.equal(C.plan(cfg(),{...ready,candidates:[mon('y',10,{buttonVisible:false})]},1000).kind,'wait');
+ assert.equal(C.plan(cfg(),{...ready,candidates:[mon('y',10,{canAdd:false})]},1000).kind,'wait');
 });
 test('精确取回/入驻证明，其他成员变化或数据未经验证时不得重复',()=>{
  const s=orig(),p=C.plan(cfg(),s,1000);
@@ -80,11 +80,32 @@ test('跳过明确重复异色已就绪蛋；其他已就绪蛋继续处理，�
  assert.equal(C.verify(p,s,{...next,eggs:next.eggs.filter(e=>e.uid!=='ready')},1001).kind,'stop');
  assert.equal(C.plan(config,next,1001).kind,'collect');
  assert.equal(C.plan(config,{...next,eggs:[{uid:'bad',ready:true,visible:true,disposition:'unknown'}]},1001).kind,'stop');
- assert.equal(C.plan(config,{...s,eggPageVisible:false},1000).page,'egg');
+ assert.equal(C.plan(config,{...s,eggPageVisible:false,nurseryScreen:false,foreground:false},1000).kind,'resolve');
  assert.equal(C.plan(config,{...s,eggs:[{uid:'skip',ready:true,visible:true,disposition:'skip'}]},1000).kind,'wait');
 });
 
 test('自动模式训练目标达标后即使无替补也可按原有授权取回，不误取繁育模式成员',()=>{
   const config=cfg([{uid:'x',target:25}],{mode:'auto',parents:[]}),s={...orig(),candidates:[],eggCap:1,eggs:[{uid:'egg',ready:false}]};
   const p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'x');assert.equal(p.reason,'done');
+});
+
+test('离屏名单候选不需要依赖原生 PC 按钮，实际资格缺失或等待结算则不操作',()=>{
+  const s={...orig(),residents:[],candidates:[mon('offscreen',20,{buttonVisible:false,canAdd:true})],switchSafe:true};
+  const c=cfg([{uid:'offscreen',target:100}]);assert.equal(C.plan(c,s,1000).kind,'add');
+  assert.equal(C.plan(c,{...s,switchSafe:false},1000).kind,'wait');
+  assert.equal(C.plan(c,{...s,candidates:[mon('offscreen',20,{canAdd:false,buttonVisible:true})]},1000).kind,'wait');
+});
+
+test('已授权且完全就位的繁育名单可独立催蛋，未启用、训练模式、未就位与未知蛋都等待',()=>{
+ const F=require('../nursery-feed'),d=mon('d',10,{ditto:true}),p=mon('p',10,{breedingEligible:true});
+ const feed=F.normalize({enabled:true,fruits:{'berry-oran':0}}),parents=[{uid:'d'},{uid:'p'}],config=cfg([],{mode:'breed',parents,feed});
+ const s={...orig(),residents:[d,p],candidates:[],eggCap:2,switchSafe:true,feed:{known:true,dittoUid:'d',parentUids:['p'],progressMs:0,goalMs:14400000,tickMs:1000,gameTime:1000,pendingGifts:0,
+  stock:{'berry-oran':1,'berry-pecha':0,'berry-sitrus':0}}};
+ const intent=C.plan(config,s,1000);assert.equal(intent.kind,'feed');assert.equal(intent.berry,'berry-oran');
+ assert.equal(C.plan({...config,feed:F.normalize()},s,1000).kind,'wait');
+ assert.notEqual(C.plan({...config,mode:'train'},s,1000).kind,'feed');
+ assert.notEqual(C.plan(config,{...s,residents:[d],candidates:[p]},1000).kind,'feed');
+ assert.notEqual(C.plan(config,{...s,eggs:[{uid:'ready',ready:true}]},1000).kind,'feed');
+ const after={...s,observedAt:1001,feed:{...s.feed,progressMs:300000,stock:{...s.feed.stock,'berry-oran':0}}};
+ assert.equal(C.verify(intent,s,after,1001).kind,'verified');assert.equal(C.verify(intent,s,{...after,feed:{...after.feed,stock:s.feed.stock}},1001).kind,'stop');
 });

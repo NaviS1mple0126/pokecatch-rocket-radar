@@ -1,6 +1,7 @@
 // 培育屋托管纯策略：默认关闭，只产生待验证意图，不调用任何游戏动作。
 (function (root) {
   'use strict';
+  const F=root.PCG_NURSERY_FEED||(typeof require==='function'?require('./nursery-feed.js'):null);
   const int = n => Number.isSafeInteger(n) && n >= 0;
   const uid = x => typeof x === 'string' && x.length > 0 && x.length <= 128;
   const level = n => int(n) && n > 0;
@@ -10,7 +11,7 @@
   const rowsOk = (a,max) => array(a,max) && a.every(m=>m && uid(m.uid) && level(m.level) && typeof m.ditto === 'boolean' && (m.singleGroup===null || uid(m.singleGroup))) && unique(a.map(m=>m.uid));
   const eggRows = a => array(a,4) && a.every(e=>e && uid(e.uid) && typeof e.ready==='boolean' && (e.disposition===undefined||['collect','skip','resolve','unknown'].includes(e.disposition))) && unique(a.map(e=>e.uid));
   const same = (a,b) => a.length===b.length && a.every(x=>b.includes(x));
-  const flags = ['online','foreground','activeTab','nurseryScreen','clockSure','operationIdle','trackingIdle','offlineIdle','settlementIdle','modalIdle','userIdle','snapshotComplete'];
+  const flags = ['online','activeTab','sourceReady','nativeActionIdle','clockSure','operationIdle','trackingIdle','offlineIdle','settlementIdle','modalIdle','userIdle','snapshotComplete'];
   function guard(cfg,s,now) {
     if(cfg?.enabled!==true)return '托管未开启';
     if(!uid(cfg.scope)||s?.scope!==cfg.scope)return '账号变化或未知';
@@ -54,9 +55,7 @@
       if(!int(s.hatched)||!eggRows(s.eggs))return stop('蛋位记录不完整');
       const ready=s.eggs.filter(e=>e.ready),enabled=ready.filter(e=>e.disposition==='collect'||e.disposition==='resolve');
       if(enabled.length){
-        if(s.eggPageVisible!==true)return {...wait('切换原生孵化器'),page:'egg'};
-        const egg=enabled.find(e=>e.visible===true);
-        if(!egg)return wait('等待就绪蛋的原生按钮可见');
+        const egg=enabled[0];
         return action(egg.disposition==='resolve'?'resolve':'collect',egg.uid,{eggState:egg.disposition});
       }
       if(ready.some(e=>e.disposition!=='skip'))return stop('已就绪蛋的实际结果待核实，停止收取，不自动重试');
@@ -65,18 +64,17 @@
     if((preference==='auto'||preference==='breed')&&(cfg.parents||[]).length&&!selection.incubKnown)return wait('孵化槽状态待核实');
     if(mode==='train'&&['train','auto'].includes(preference)&&!s.residents.some(m=>m.ditto)){
       const done=s.residents.find(m=>active.has(m.uid)&&m.level>=active.get(m.uid));
-      if(done){if(s.residentPageVisible!==true)return {...wait('切换原生训练区'),page:'res'};
+      if(done){
         if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
         return action('remove',done.uid,{mode,reason:'done'});}
     }
     const here=new Set(s.residents.map(m=>m.uid)),want=new Set(target.map(m=>m.uid));
     const missing=target.filter(m=>!here.has(m.uid));
     // 不移除任何未知或名单外居民。满员时只能先取回经授权且不属于当前目标队伍的成员，再确认空位入驻。
-    const incoming=missing.find(m=>m.buttonVisible===true);
+    const incoming=missing.find(m=>m.canAdd===true);
     const unwanted=s.residents.filter(m=>authorized.has(m.uid)&&!want.has(m.uid));
     if(mode==='train'&&s.residents.some(m=>m.ditto&&!selection.parentIds.has(m.uid)))return wait('名单外百变怪在场，训练轮换暂停');
     if(incoming){
-      if(s.residentPageVisible!==true)return {...wait('切换原生训练区'),page:'res'};
       const incompatible=unwanted.find(m=>mode==='train'&&m.ditto||incoming.singleGroup!==null&&incoming.singleGroup===m.singleGroup);
       const reduceToMode=mode==='train'?unwanted.find(m=>selection.parentIds.has(m.uid)&&!want.has(m.uid)):unwanted.find(m=>!selection.parentIds.has(m.uid));
       const replacement=incompatible||reduceToMode||(s.residents.length>=s.cap?unwanted[0]:null);
@@ -86,30 +84,32 @@
         return action('remove',replacement.uid,{mode,reason:'switch',replacement:incoming.uid});
       }
       if(s.residents.length<s.cap&&incoming.groupKnown===true&&!s.residents.some(m=>m.groupKnown!==true||incoming.singleGroup!==null&&incoming.singleGroup===m.singleGroup))
-        return action('add',incoming.uid,{mode,reason:'fill'});
+        return s.switchSafe===false?wait('等待原生培养结算后入驻名单'):action('add',incoming.uid,{mode,reason:'fill'});
       return wait('训练位已满或名单外成员占位');
     }
-    if(missing.length)return s.residentPageVisible!==true?{...wait('切换原生训练区'),page:'res'}:wait('等待原生候选按钮可见');
+    if(missing.length)return wait('等待名单个体回到可用电脑');
     // 有已就位目标才能清理另一份已授权名单的成员，不无谓清空培育屋。
     if(target.length){
       // 已就位的训练目标若被明确授权的繁育成员混入，只移除不在目标名单且有在位训练目标的繁育成员。
       const extra=unwanted.find(m=>mode==='train'?selection.parentIds.has(m.uid)&&!want.has(m.uid):!selection.parentIds.has(m.uid));
       if(extra){
         if(s.switchSafe===false)return wait('等待原生培养结算后切换名单');
-        if(s.residentPageVisible!==true)return {...wait('切换原生训练区'),page:'res'};
-        if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
+          if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return stop('原生取回条件待核实');
         return action('remove',extra.uid,{mode,reason:'switch',replacement:target[0].uid});
       }
     }
     if(preference==='breed'&&!selection.breedingPossible)return wait('等待孵化空位与有效的明确亲代名单');
+    if(mode==='breed'&&selection.breedingPossible&&cfg.feed?.enabled===true)
+      return F.plan(cfg,s,now); // Only after the exact authorized breeding roster is settled.
     return wait(mode==='breed'?'繁育名单已就位，等待原生产蛋':'训练名单已就位，等待等级变化或替补');
   }
   function verify(intent,before,after,now=Date.now()) {
     if(!intent||!uid(intent.uid)||before?.scope!==intent.scope||after?.scope!==intent.scope||before.observedAt!==intent.observedAt||
       !int(now)||!int(after.observedAt)||after.observedAt<=intent.observedAt||now-after.observedAt>1500||after.observedAt>now||
       !rowsOk(before.residents,4)||!rowsOk(after.residents,4)||!rowsOk(after.candidates,128)||!array(intent.residentUids,4)||
-      !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.foreground!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
+      !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.sourceReady!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
     const next=after.residents.map(x=>x.uid),old=intent.residentUids;
+    if(intent.kind==='feed')return F.verify(intent,before,after,now);
     if(intent.kind==='add'&&!old.includes(intent.uid)&&same(next,[...old,intent.uid])&&!after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='remove'&&old.includes(intent.uid)&&same(next,old.filter(u=>u!==intent.uid))&&after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='resolve'&&same(next,old)&&int(intent.hatched)&&after.hatched===intent.hatched&&eggRows(after.eggs)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.every(u=>after.eggs.some(e=>e.uid===u))&&after.eggs.some(e=>e.uid===intent.uid&&e.ready&&['collect','skip'].includes(e.disposition)))return {kind:'verified'};
@@ -125,10 +125,10 @@
       const result=plan(event.config,event.snapshot,event.now);
       return result.kind==='stop'?{phase:'stopped',reason:result.reason}:{phase:'armed',scope:state.scope,intent:result};
     }
-    if(event.type==='begin'&&state.phase==='armed'&&state.intent&&event.confirmed===true&&['add','remove','resolve','collect'].includes(state.intent.kind)&&
+    if(event.type==='begin'&&state.phase==='armed'&&state.intent&&event.confirmed===true&&['add','remove','resolve','collect','feed'].includes(state.intent.kind)&&
       event.uid===state.intent.uid&&event.kind===state.intent.kind&&event.observedAt===state.intent.observedAt){
       const fresh=plan(event.config,event.snapshot,event.now);
-      if(fresh.kind!==event.kind||fresh.uid!==event.uid||fresh.observedAt!==event.observedAt)return {phase:'stopped',reason:'动作前条件变化'};
+      if(fresh.kind!==event.kind||fresh.uid!==event.uid||fresh.observedAt!==event.observedAt||fresh.kind==='feed'&&!F.sameAction(fresh,state.intent))return {phase:'stopped',reason:'动作前条件变化'};
       return {phase:'verifying',scope:state.scope,intent:fresh,before:event.snapshot};
     }
     if(event.type==='verify'&&state.phase==='verifying'){

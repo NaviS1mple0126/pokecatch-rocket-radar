@@ -94,11 +94,14 @@
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
   function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
-  function nurseryCycle(uids = [], collectEggs = false) { return request('nurseryCycle', {uids,collectEggs})?.nursery ?? null; }
-  function nurseryArm(scope,queue,collectEggs,parents=[],mode='train') { return request('nurseryArm',{scope,queue,collectEggs,parents,mode,arm:++action}); }
+  function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
+  function nurseryCycle(uids = [], collectEggs = false, feed=false) { return request('nurseryCycle', {uids,collectEggs,feed})?.nursery ?? null; }
+  function nurseryArm(scope,queue,collectEggs,parents=[],mode='train',feed) { return request('nurseryArm',{scope,queue,collectEggs,parents,mode,feed,arm:++action}); }
   function nurseryDisarm(grant) { return request('nurseryDisarm',{grant}); }
   function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,mode:intent.mode??'train',reason:intent.reason??'done',replacement:intent.replacement??null,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500}); }
+  function nurseryAdd(intent,grant){return request('nurseryAdd',{grant,scope:intent.scope,uid:intent.uid,mode:intent.mode,reason:intent.reason,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
   function nurseryEggAction(intent,grant){return request('nurseryEggAction',{grant,scope:intent.scope,uid:intent.uid,kind:intent.kind,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
+  function nurseryFeed(intent,grant){return request('nurseryFeed',{grant,scope:intent.scope,uid:intent.uid,berry:intent.berry,intent,action:++action,deadline:Date.now()+500});}
   function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, openDexMon, friendOffers, dailyStatus, nurseryStatus, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryEggAction, nurseryDismiss };
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, openDexMon, friendOffers, dailyStatus, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed };
 })(typeof window !== 'undefined' ? window : globalThis);

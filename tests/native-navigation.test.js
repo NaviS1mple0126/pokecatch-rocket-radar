@@ -473,12 +473,15 @@ function nurseryHarness(){
   doc.querySelector=sel=>sel==='#screen-pension.active'?(screenActive?screen:null):null;
   doc.querySelectorAll=()=>modal?[element({})]:[];
   doc.hasFocus=()=>true;n.innerWidth=1000;n.innerHeight=700;n.navigator={onLine:true};
-  h.namespace.Clock={sure:true};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
   h.namespace.FORMS={single:()=>null};g.DITTO=132;g.time=()=>600001;
-  g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={refresh(){}};
+  g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={current:'pension',refresh(){},refreshHeader(){}};
+  g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);g.canLay=m=>m.id!==132;
+  g.toPension=uid=>{h.calls.push(['add',uid]);const s=h.get(),m=g.getMon(uid);
+    h.set({...s,mons:s.mons.filter(x=>x.uid!==uid),pension:{...s.pension,mons:[...s.pension.mons,{mon:m,candy:0}].sort((a,b)=>Number(a.mon.id===132)-Number(b.mon.id===132))}});return {mon:m};};
   g.fromPension=uid=>{h.calls.push(['remove',uid]);const s=h.get(),entry=s.pension.mons.find(m=>m.mon.uid===uid);
     h.set({...s,mons:[...s.mons,entry.mon],pension:{...s.pension,mons:s.pension.mons.filter(m=>m.mon.uid!==uid)}});return {mon:entry.mon};};
-  return {...h,pc,res,eggs,setScreen:v=>screenActive=v,setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
+  return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
 }
 
 test('培育原生只读投影不含蛋种、异色蛋、随机字段、队伍私密成员或无关PC数据',()=>{
@@ -489,7 +492,7 @@ test('培育原生只读投影不含蛋种、异色蛋、随机字段、队伍�
  assert.equal(cycle.snapshotComplete,true);assert.deepEqual(Array.from(cycle.candidates,m=>m.uid),['y']);assert.equal(cycle.residents[0].uid,'x');
  assert.equal(cycle.eggs[0].ready,true);assert.deepEqual(Object.keys(cycle.eggs[0]).sort(),['ready','uid']);
  assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
- h.setScreen(false);assert.equal(h.bridge.nurseryCycle(['y']).snapshotComplete,false);
+ h.setScreen(false);assert.equal(h.bridge.nurseryCycle(['y']).snapshotComplete,true);assert.equal(h.bridge.nurseryCycle(['y']).nurseryScreen,false);
  assert.equal(h.bridge.nurseryStatus().complete,true,'监测和自动执行权限分开');
  h.lost(true);assert.equal(h.bridge.nurseryStatus().complete,false);
  assert.equal(h.calls.length,0);
@@ -498,7 +501,7 @@ test('培育原生只读投影不含蛋种、异色蛋、随机字段、队伍�
 test('培育原生取回仅一次、精确白名单、原等级/居民列表复核，真实原生返回才算确认',()=>{
  const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),a=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
  assert.equal(a.ok,true);
- const intent={scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid)};
+ const intent={scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid),eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched};
  const r=h.bridge.nurseryReturn(intent,70,a.grant);
  assert.equal(r.called,true);assert.equal(r.ok,true);assert.equal(r.uid,'x');
  assert.deepEqual(h.calls,[['remove','x']]);assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['z']);
@@ -511,11 +514,11 @@ test('培育原生取回仅一次、精确白名单、原等级/居民列表复�
 
 test('培育原生取回拒绝后台、换号、落单、数据或者目标变化、过期、遮挡、PC满及繁育组合',()=>{
  const changes=[
-  (h)=>{h.document.hidden=true;},
-  (h)=>{h.document.hasFocus=()=>false;},
+  (h)=>{h.namespace.CatchUp.held=true;},
+  (h)=>{h.namespace.Adventure.simulating=true;},
   (h)=>{h.native.navigator.onLine=false;},
-  (h)=>h.lost(true),(h)=>h.setModal(true),(h)=>h.setScreen(false),(h)=>h.setResident(false),
-  (h)=>h.setOverlap(true),(h)=>h.setFull(true),(h)=>h.advance(8*3600000+1),
+  (h)=>h.lost(true),(h)=>h.setModal(true),(h)=>{h.namespace.Cloud.checking=true;},(h)=>{h.namespace.CatchUp.pending=true;},
+  (h)=>{h.namespace.App.current='trade';},(h)=>h.setFull(true),(h)=>h.advance(8*3600000+1),
   (h)=>h.set({...h.get(),trainer:{...h.get().trainer,id:99}}),
   (h)=>h.set({...h.get(),adv:{...h.get().adv,battle:{}}}),
   (h)=>{h.namespace.Clock.sure=false;},
@@ -525,13 +528,13 @@ test('培育原生取回拒绝后台、换号、落单、数据或者目标变�
  for(const change of changes){
    const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),grant=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
    assert.equal(grant.ok,true);change(h);
-   assert.equal(h.bridge.nurseryReturn({scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid)},70,grant.grant).called,false);
+   assert.equal(h.bridge.nurseryReturn({scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid),eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched},70,grant.grant).called,false);
    assert.equal(h.calls.length,0);
  }
  for(const mode of ['wrong-uid','wrong-target','wrong-proof','disarm']){
    const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),a=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
    if(mode==='disarm')h.bridge.nurseryDisarm(a.grant);
-   const i={scope:s.scope,uid:mode==='wrong-uid'?'z':'x',residentUids:mode==='wrong-proof'?['x']:['x','z']};
+   const i={scope:s.scope,uid:mode==='wrong-uid'?'z':'x',residentUids:mode==='wrong-proof'?['x']:['x','z'],eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched};
    assert.equal(h.bridge.nurseryReturn(i,mode==='wrong-target'?1:70,a.grant).called,false);
    assert.equal(h.calls.length,0);
  }
@@ -571,7 +574,7 @@ function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
  const h=nurseryHarness(),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
  delete raw.shiny;if(resolved)raw.so=shiny?1:0;
  h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
- h.setEgg(true);h.namespace.Cloud={eggServer:true};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
+ h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
  h.namespace.SPECIALS={noShiny:()=>false};g.DEX={25:{},4:{}};g.homeHere=()=> 'kanto';g.homeKey=x=>x;
  let dup=duplicate,serverOk=true,rolls=0,queries=0;
  g.isDup=(m,region)=>{queries++;assert.equal(m.id,25);assert.equal(m.shiny,true);assert.equal(region,'kanto');return dup;};
@@ -701,4 +704,190 @@ test('原生孵化核实要求其他原有蛋全部仍在位，异常消失不�
  const native=h.namespace.Game.hatchEgg;
  h.namespace.Game.hatchEgg=uid=>{const r=native(uid),save=h.get();h.set({...save,pension:{...save.pension,eggs:[]}});return r;};
  const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);assert.equal(r.called,true);assert.equal(r.ok,false);
+});
+
+test('培育完整只读名单可在任意页面分页，四名居民不限制候选，筛除借用外出与重复 UID',()=>{
+ const h=nurseryHarness(),save=h.get();h.setScreen(false);
+ const m=(uid,id,extra={})=>({uid,id,level:10,shiny:true,token:'private-inventory-credential',...extra});
+ h.set({...save,mons:[...save.mons,m('offscreen',7),m('ditto',132),m('away',9),m('lent',8,{lent:{from:'private-lender'}}),
+    m('trade',9),m('duplicate',10),m('duplicate',11),m('f:nope',9)],under:{slots:[{mons:[{uid:'away'}]}]},tradeOut:{mon:{uid:'trade'}},
+    pension:{...save.pension,mons:[...save.pension.mons,{mon:m('r3',3),candy:0},{mon:m('r4',5),candy:0}]}});
+ const before=JSON.stringify(h.get()),first=h.bridge.nurseryInventory({offset:0,limit:2});
+ assert.equal(first.complete,true);assert.equal(first.unlocked,true);assert.equal(first.total,8);assert.equal(first.nextOffset,2);
+ const rows=[];for(let offset=0;offset!==null;){const p=h.bridge.nurseryInventory({offset,limit:2});rows.push(...Array.from(p.rows));offset=p.nextOffset;}
+ assert.equal(rows.length,8);assert.equal(new Set(rows.map(x=>x.uid)).size,8);
+ assert.equal(rows.find(x=>x.uid==='t').location,'team');assert.equal(rows.find(x=>x.uid==='t').eligible,false);
+ assert.equal(rows.find(x=>x.uid==='r3').location,'nursery');assert.equal(rows.find(x=>x.uid==='ditto').ditto,true);
+ assert.equal(rows.find(x=>x.uid==='offscreen').breedingEligible,true);
+ assert.deepEqual(Array.from(h.bridge.nurseryInventory({ids:[7],uids:['ditto']}).rows,m=>m.uid),['offscreen','ditto']);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);assert.equal(h.bridge.nurseryInventory({limit:101}).complete,false);
+ h.lost(true);assert.equal(h.bridge.nurseryInventory().complete,false);assert.deepEqual(Array.from(h.bridge.nurseryInventory().rows),[]);
+});
+test('未解锁且培育屋未初始化，读取库存不触发初始化或原生繁育计算',()=>{
+ const h=nurseryHarness(),save=h.get();h.set({...save,pension:undefined});h.setScreen(false);
+ const g=h.namespace.Game;g.pensionUnlocked=()=>false;g.canLay=()=>{throw Error('should not be called');};
+ const result=h.bridge.nurseryInventory();assert.equal(result.complete,true);assert.equal(result.unlocked,false);assert.equal(result.rows[0].breedingEligible,null);
+ assert.equal(h.get().pension,undefined);assert.equal(h.calls.length,0);
+});
+test('培育有百变怪与原生合格亲代才展示繁育生产状态',()=>{
+ const h=nurseryHarness(),save=h.get();assert.equal(h.bridge.nurseryStatus().breedingActive,false);
+ h.set({...save,pension:{...save.pension,mons:save.pension.mons.map((x,i)=>i===0?{...x,mon:{...x.mon,id:132}}:x)}});
+ assert.equal(h.bridge.nurseryStatus().breedingActive,true);h.namespace.Game.canLay=()=>false;assert.equal(h.bridge.nurseryStatus().breedingActive,false);
+ delete h.namespace.Game.canLay;assert.equal(h.bridge.nurseryStatus().breedingActive,null);
+});
+function nurseryAddHarness(){
+ const h=nurseryHarness(),save=h.get();h.set({...save,mons:[...save.mons,{uid:'offscreen',id:7,level:10}]});
+ const s=h.bridge.nurseryCycle(['offscreen']),grant=h.bridge.nurseryArm(s.scope,[{uid:'offscreen',target:90}],false);
+ return {h,s,grant,intent:{scope:s.scope,uid:'offscreen',mode:'train',reason:'fill',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched}};
+}
+test('已授权的离屏 PC 个体直接原生入驻，准确验证剩余全部居民及 PC，拒绝重放',()=>{
+ const {h,s,grant,intent}=nurseryAddHarness();assert.equal(s.candidates[0].canAdd,true);assert.equal(s.candidates[0].uid,'offscreen');
+ assert.ok(!h.pc.some(x=>x.dataset.uid==='offscreen'));const r=h.bridge.nurseryAdd(intent,grant.grant);
+ assert.equal(r.ok,true);assert.deepEqual(h.calls,[['add','offscreen']]);
+ assert.deepEqual(h.get().pension.mons.map(m=>m.mon.uid),['x','z','offscreen']);assert.deepEqual(h.get().mons.map(m=>m.uid),['y','t']);
+ const replay=h.requests.find(q=>q.command==='nurseryAdd');h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify(replay)}));
+ assert.equal(h.calls.length,1);
+});
+test('原生离屏入驻禁止满员、隐式同组换人、名单外、选错模式、待结算、账号变化及前台离开',()=>{
+ for(const mutate of [
+  ({h})=>{h.namespace.App.current='trade';},({h})=>{h.namespace.CatchUp.busy=true;},({h})=>h.setModal(true),({h})=>h.lost(true),
+  ({h})=>h.set({...h.get(),trainer:{...h.get().trainer,id:99}}),
+  ({h})=>h.set({...h.get(),team:[...h.get().team,'offscreen']}),
+  ({h})=>h.set({...h.get(),mons:h.get().mons.map(x=>x.uid==='offscreen'?{...x,lent:true}:x)}),
+  ({h})=>h.set({...h.get(),under:{slots:[{mons:[{uid:'offscreen'}]}]}}),
+  ({h})=>h.set({...h.get(),pension:{...h.get().pension,open:{slots:2,eggs:2}}}),
+  ({h})=>{h.namespace.FORMS.single=id=>id===7||id===25?7:null;},
+  ({h})=>h.set({...h.get(),pension:{...h.get().pension,mons:h.get().pension.mons.map(x=>({...x,candy:299999}))}}),
+  ({intent})=>{intent.uid='y';},({intent})=>{intent.eggUids=[];},({intent})=>{intent.mode='breed';},({intent})=>{intent.residentUids=[];}
+ ]){
+  const a=nurseryAddHarness();mutate(a);assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
+ }
+});
+test('原生入驻异常结果不重试',()=>{
+ const a=nurseryAddHarness();const orig=a.h.namespace.Game.toPension;
+ a.h.namespace.Game.toPension=u=>{const r=orig(u);return {...r,out:{uid:'x'}};};
+ assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).ok,false);
+ assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.equal(a.h.calls.length,1);
+});
+
+test('蛋亲代原生入驻时百变怪自动排到最后仍准确结算',()=>{
+ const h=nurseryHarness(),old=h.get(),ditto={uid:'ditto',id:132,level:10},parent={uid:'parent',id:7,level:20};
+ h.set({...old,mons:[...old.mons,parent],pension:{...old.pension,mons:[{mon:ditto,candy:0}]}});
+ const s=h.bridge.nurseryCycle(['ditto','parent']),grant=h.bridge.nurseryArm(s.scope,[],false,[{uid:'ditto'},{uid:'parent'}],'breed');
+ const intent={scope:s.scope,uid:'parent',mode:'breed',reason:'fill',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};
+ assert.equal(h.bridge.nurseryAdd(intent,grant.grant).ok,true);
+ assert.deepEqual(h.get().pension.mons.map(x=>x.mon.uid),['parent','ditto']);
+});
+test('原生路闪最后站立个体仍不可自动入驻',()=>{
+ const a=nurseryAddHarness();a.h.namespace.Game.roadLast=u=>u==='offscreen';
+ assert.equal(a.h.bridge.nurseryCycle(['offscreen']).candidates[0].canAdd,false);
+ assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
+});
+
+test('非培育页、非前台但实时锁有效时直接原生取回、入驻、收蛋，不切换页面',async()=>{
+ const r=nurseryHarness();r.setScreen(false);r.document.hidden=true;r.document.hasFocus=()=>false;
+ const s=r.bridge.nurseryCycle(['x']);assert.equal(s.snapshotComplete,true);assert.equal(s.foreground,false);assert.equal(s.nurseryScreen,false);assert.equal(s.nativeActionIdle,true);
+ r.namespace.App.refresh=()=>{throw Error('后台不刷新当前页面');};r.namespace.App.show=()=>{throw Error('不得切换游戏页面');};
+ const g=r.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false);
+ assert.equal(g.ok,true);assert.equal(r.bridge.nurseryReturn({scope:s.scope,uid:'x',residentUids:s.residents.map(m=>m.uid),eggUids:s.eggs.map(e=>e.uid),hatched:s.hatched},70,g.grant).ok,true);
+ assert.equal(r.namespace.App.current,'pokedex');
+ const a=nurseryAddHarness();a.h.setScreen(false);a.h.document.hidden=true;
+ assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).ok,true);assert.equal(a.h.namespace.App.current,'pokedex');
+ const e=advancedEggHarness();e.setScreen(false);e.setEgg(false);e.document.hidden=true;e.document.hasFocus=()=>false;
+ const state=e.bridge.nurseryCycle([],true),grant=e.bridge.nurseryArm(state.scope,[],true);
+ assert.equal(e.bridge.nurseryEggAction(e.intent(state,'resolve'),grant.grant).ok,true);await new Promise(r=>setImmediate(r));
+ const next=e.bridge.nurseryCycle([],true);assert.equal(e.bridge.nurseryEggAction(e.intent(next,'collect'),grant.grant).ok,true);
+ assert.equal(e.namespace.App.current,'pokedex');assert.deepEqual(e.calls,[['resolve','egg'],['collect','egg']]);
+});
+test('后台等待原生加载、模拟、结算、鼠标按住或不明确交易屏幕；不执行任何原生动作',()=>{
+ for(const mutate of [
+  h=>{h.namespace.Cloud.checking=true;},h=>{h.namespace.CatchUp.launching=true;},h=>{h.namespace.Adventure.simulating=true;},
+  h=>{h.namespace.TabLock.mine=()=>false;},h=>{h.native.navigator.onLine=false;},h=>{h.namespace.App.current='casino';},
+  h=>{h.document.prerendering=true;},h=>{h.document.dispatchEvent({type:'pointerdown',isTrusted:true,pointerId:1});},
+  h=>{h.set({...h.get(),adv:{...h.get().adv,pending:{}}});}
+ ]){
+  const a=nurseryAddHarness();a.h.setScreen(false);a.h.document.hidden=true;mutate(a.h);
+  assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
+ }
+});
+
+function nurseryFeedHarness(){
+ const h=nurseryHarness(),F=require('../nursery-feed.js'),g=h.namespace.Game,save=h.get(),goal=14400000;
+ vm.runInContext(fs.readFileSync(path.join(root,'nursery-feed.js'),'utf8'),h.native);
+ h.namespace.CONFIG.PENSION={...h.namespace.CONFIG.PENSION,OFFLINE_MS:28800000,
+   BERRIES:Object.fromEntries(F.keys.map(key=>[key,{minutes:F.durations[key]/60000}]))};
+ h.set({...save,items:{'berry-oran':6,'berry-pecha':2,'berry-sitrus':1},pension:{...save.pension,open:{slots:4,eggs:3},
+   egg:goal-1200001,eggGoal:goal,tick:600000,eggs:[{...save.pension.eggs[0],hatchAt:999999}],
+   mons:save.pension.mons.map((r,i)=>i===0?{...r,mon:{...r.mon,id:132}}:r)}});
+ g.pensionDitto=()=>h.get().pension.mons.find(r=>r.mon.id===132)?.mon;
+ g.pensionLayers=()=>h.get().pension.mons.filter(r=>g.canLay(r.mon));
+ g.pensionEggGoal=()=>g.pensionLayers().length?goal:0;
+ g.itemCount=key=>h.get().items[key]??0;
+ g.save=()=>h.calls.push(['save']);
+ g.usePensionBerry=key=>{
+   h.calls.push(['feed',key]);const s=h.get(),p=s.pension,time=g.time(),elapsed=time-p.tick,progress=p.egg+elapsed,gained=Math.min(F.durations[key],goal-progress);
+   const eggs=progress+gained>=goal?[{uid:'new',laidAt:time,hatchAt:time+goal,seed:'private-new-seed'}]:[];
+   h.set({...s,items:{...s.items,[key]:s.items[key]-1},pension:{...p,tick:time,egg:progress+gained-eggs.length*goal,eggs:[...p.eggs,...eggs]}});
+   return {key,gained,eggs,ditto:true,full:s.pension.eggs.length+eggs.length>=3};
+ };
+ const feed=F.normalize({enabled:true,fruits:{'berry-oran':0,'berry-pecha':0,'berry-sitrus':0}}),
+   cfg={enabled:true,scope:h.bridge.nurseryCycle(['x','z']).scope,mode:'breed',parents:[{uid:'x'},{uid:'z'}],feed};
+ const snapshot=()=>h.bridge.nurseryCycle(['x','z'],cfg.collectEggs===true,true);
+ const arm=()=>h.bridge.nurseryArm(cfg.scope,[],cfg.collectEggs===true,cfg.parents,cfg.mode,feed);
+ const intent=()=>{const s=snapshot();return F.plan(cfg,s,s.observedAt);};
+ return {...h,F,feed,cfg,snapshot,arm,intent};
+}
+
+test('原生催蛋可用库存、具体分钟、精确亲代白名单及一次调用原生保存；不读取未来蛋种',()=>{
+ const h=nurseryFeedHarness(),s=h.snapshot(),grant=h.arm(),i=h.intent();
+ assert.equal(grant.ok,true);assert.equal(s.feed.known,true);assert.equal(i.kind,'feed');assert.equal(i.berry,'berry-pecha');
+ assert.equal(h.bridge.nurseryFeed(i,grant.grant).ok,true);assert.deepEqual(h.calls,[['feed','berry-pecha'],['save']]);
+ assert.equal(h.get().items['berry-pecha'],1);assert.equal(h.get().pension.eggs.length,1);assert.equal(h.get().stats.hatched,3);
+ const replay=h.requests.find(q=>q.command==='nurseryFeed');h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify(replay)}));
+ assert.equal(h.calls.length,2);assert.equal(h.bridge.nurseryFeed(i,grant.grant).called,false);
+ const next=h.intent();assert.equal(next.berry,'berry-oran');assert.equal(h.bridge.nurseryFeed(next,grant.grant).ok,true);
+ assert.equal(h.get().pension.eggs.length,2);assert.equal(h.get().stats.hatched,3);assert.equal(h.get().items['berry-oran'],5);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+});
+test('原生催蛋拒绝无授权、库存变动、来源变化、现有就绪蛋、操作暂停与计划重放，不消费',()=>{
+ const scenarios=[
+  (h,i)=>{i.berry='belue-berry';},(h,i)=>{i.reserve=999;},(h)=>h.set({...h.get(),items:{...h.get().items,'berry-pecha':9}}),
+  h=>h.lost(true),h=>h.namespace.Adventure.simulating=true,h=>h.namespace.TabLock.mine=()=>false,
+  h=>{const s=h.get();h.set({...s,pension:{...s.pension,eggs:s.pension.eggs.map(e=>({...e,hatchAt:600001}))}});},
+  h=>{const s=h.get();h.set({...s,pension:{...s.pension,mons:s.pension.mons.map((r,i)=>i===1?{...r,mon:{...r.mon,uid:'other'}}:r)}});}
+ ];
+ for(const change of scenarios){
+   const h=nurseryFeedHarness(),grant=h.arm(),i=h.intent();change(h,i);
+   assert.equal(h.bridge.nurseryFeed(i,grant.grant).called,false);assert.deepEqual(h.calls,[]);
+ }
+ const h=nurseryFeedHarness(),i=h.intent(),grant=h.bridge.nurseryArm(h.cfg.scope,[],false,h.cfg.parents,'breed');
+ assert.equal(h.bridge.nurseryFeed(i,grant.grant).called,false);assert.deepEqual(h.calls,[]);
+});
+test('催蛋库存预览即便亲代还未入驻也可读，执行状态保持 unknown',()=>{
+ const h=nurseryFeedHarness(),s=h.get();h.set({...s,pension:{...s.pension,mons:[]}});
+ const p=h.snapshot();assert.equal(p.feed.known,false);assert.equal(p.feed.stock['berry-oran'],6);assert.deepEqual(h.calls,[]);
+});
+
+test('后台催蛋允许明确原生异色重复跳过的旧蛋、填最后空位不丢核实；仍不动未知结果蛋',()=>{
+ const h=nurseryFeedHarness(),g=h.namespace.Game,s=h.get();
+ h.set({...s,pension:{...s.pension,open:{slots:4,eggs:2},egg:14400000-240001,
+   eggs:s.pension.eggs.map(e=>({...e,hatchAt:600001,so:1,reg:'kanto'}))}});
+ h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
+ h.namespace.SPECIALS={noShiny:()=>false};g.homeHere=()=> 'kanto';g.homeKey=x=>x;g.DEX={25:{}};g.isDup=()=>true;
+ g.eggRate=()=>{throw Error('不预测未来蛋')};g.fixedRoll=g.eggRate;
+ h.cfg.collectEggs=true;h.setScreen(false);h.document.hidden=true;
+ const before=h.snapshot();assert.equal(before.eggs[0].disposition,'skip');
+ const grant=h.arm(),i=h.intent();assert.equal(grant.ok,true);assert.equal(i.berry,'berry-oran');
+ const native=g.usePensionBerry;g.usePensionBerry=key=>({...native(key),full:true});
+ assert.equal(h.bridge.nurseryFeed(i,grant.grant).ok,true);
+ assert.deepEqual(h.get().pension.eggs.map(e=>e.uid),['egg','new']);assert.equal(h.get().stats.hatched,3);
+ assert.equal(h.snapshot().feed.known,true,'满槽后仍可读，确保本次催蛋可验证');
+ assert.equal(h.intent().kind,'wait');
+});
+test('原生返回缺少精确进度时暂停本次授权，原动作不重复执行',()=>{
+ const h=nurseryFeedHarness(),g=h.namespace.Game,grant=h.arm(),i=h.intent();
+ const native=g.usePensionBerry;g.usePensionBerry=key=>({...native(key),gained:1});
+ const result=h.bridge.nurseryFeed(i,grant.grant);assert.equal(result.called,true);assert.equal(result.ok,false);
+ const next=h.intent();assert.equal(h.bridge.nurseryFeed(next,grant.grant).called,false);assert.deepEqual(h.calls,[['feed','berry-pecha'],['save']]);
 });

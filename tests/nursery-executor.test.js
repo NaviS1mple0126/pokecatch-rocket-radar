@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../nursery-executor.js'),R=require('../nursery-resume.js');
 const wait=()=>new Promise(r=>setImmediate(r));
-const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,...extra});
-function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,duplicates=false,block=false,memory={},unresolved=false}={}){
-  let now=1000,data={scope:'test-account',cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
+const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
+function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false}={}){
+  let now=1000,data={scope:'test-account',cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
   const actions=[],notices=[],disarmed=[];let locked=false,n=0;
   const journal=R.create({get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},s=>'v2.'+s,()=>String(++n));
   const make=(uid,kind)=>{const e={dataset:kind==='egg'?{egg:uid}:{uid},isConnected:true,hidden:false,disabled:false,closest:()=>null,hasAttribute:()=>false,matches:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,top:0,right:20,bottom:20,width:20,height:20}),contains:h=>h===e,
@@ -17,6 +17,11 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
       else if(intent.kind==='collect')data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(e=>e.uid!==intent.uid)};
       return {called:true,ok:true,uid:intent.uid};},
     dismissResult:()=>({ok:false}),
+    feedAction(intent){actions.push(['feed',intent.berry]);if(badFeed)return {called:true,ok:false};
+      const proof=data.feed;data={...data,feed:{...proof,progressMs:proof.progressMs+300000,stock:{...proof.stock,[intent.berry]:proof.stock[intent.berry]-1}}};
+      return {called:true,ok:true,uid:intent.uid,berry:intent.berry};},
+    addResident(intent,grant){if(duplicates)return {called:false,ok:false};actions.push(['add',intent.uid]);if(badAdd)return {called:true,ok:false};const m=data.candidates.find(x=>x.uid===intent.uid);
+      data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};},
     returnResident(intent,target,grant){actions.push(['remove',intent.uid,target,grant]);if(badReturn)return {called:true,ok:false};const m=data.residents.find(x=>x.uid===intent.uid);data={...data,candidates:[...data.candidates,m],residents:data.residents.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};}});
   return {executor,journal,memory,actions,notices,disarmed,async advance(ms=1001){now+=ms;executor.pulse();await wait();},data:()=>data,mutate:v=>{data={...data,...v};},locked:()=>locked,
     async enable(queue,eggs=false){executor.edit('test-account',queue);const record=await journal.enable('test-account',queue,eggs);return executor.enable('test-account',eggs,record);}};
@@ -61,7 +66,7 @@ test('原生确认未知结果时保留未核实日志，不再次发起',async(
 });
 test('准备后暂停，在操作之前清除已知未执行的记录；后台只等待',async()=>{
   const h=fixture();await h.enable([{uid:'x',target:50}]);await h.advance();assert.equal(h.actions.length,0);
-  h.mutate({foreground:false});await h.advance();assert.equal(h.actions.length,0);assert.ok((await h.journal.read('test-account')).pending);
+  h.mutate({nativeActionIdle:false});await h.advance();assert.equal(h.actions.length,0);assert.ok((await h.journal.read('test-account')).pending);
   await h.executor.disable();await h.advance();assert.equal(h.actions.length,0);const r=await h.journal.read('test-account');assert.equal(r.active,false);assert.equal(r.pending,null);
 });
 test('其它会话已暂停持久授权时，原会话即使持有准备记录也不再执行动作',async()=>{
@@ -76,4 +81,44 @@ test('已发起原生实际确认但结果未知，持久日志保持并禁止�
  await a.advance(30001);assert.equal(a.executor.state().phase,'stopped');
  const r=await a.journal.read('test-account');assert.equal(r.active,false);assert.equal(r.pending.intent.kind,'resolve');
  await a.advance();assert.deepEqual(a.actions,[['resolve','egg']]);await assert.rejects(a.journal.enable('test-account',[],true));
+});
+
+test('离屏入驻在持久记录后才调用一次，未知结果保留日志并禁止重试',async()=>{
+ const h=fixture({residents:[],candidates:[mon('off',10,{buttonVisible:false})],badAdd:true});await h.enable([{uid:'off',target:100}]);
+ await h.advance();assert.deepEqual(h.actions,[]);assert.equal((await h.journal.read('test-account')).pending.intent.kind,'add');
+ await h.advance();assert.deepEqual(h.actions,[['add','off']]);await h.advance();
+ assert.equal(h.executor.state().phase,'stopped');assert.ok((await h.journal.read('test-account')).pending);await assert.rejects(h.journal.enable('test-account',[{uid:'off',target:100}],false));
+});
+
+test('后台跨页直接运行，无需按钮或页面切换；原生准备中等待，再恢复',async()=>{
+ const h=fixture({residents:[],candidates:[mon('offscreen',10)]});
+ h.mutate({foreground:false,nurseryScreen:false,residentPageVisible:false,eggPageVisible:false,nativeActionIdle:false});
+ await h.enable([{uid:'offscreen',target:99}]);await h.advance();assert.deepEqual(h.actions,[]);
+ h.mutate({nativeActionIdle:true});await h.advance();assert.ok((await h.journal.read('test-account')).pending);
+ await h.advance();assert.deepEqual(h.actions,[['add','offscreen']]);await h.advance();
+ assert.equal(h.executor.state().phase,'armed');assert.equal(h.data().residents[0].uid,'offscreen');
+});
+
+function feedFixture(badFeed=false){
+ const F=require('../nursery-feed'),d=mon('d',10,{ditto:true}),p=mon('p',20,{breedingEligible:true}),
+  h=fixture({residents:[d,p],candidates:[],badFeed}),parents=[{uid:'d'},{uid:'p'}],feed=F.normalize({enabled:true,fruits:{'berry-oran':0}});
+ h.mutate({sourceReady:true,nativeActionIdle:true,switchSafe:true,feed:{known:true,dittoUid:'d',parentUids:['p'],progressMs:0,goalMs:14400000,tickMs:1000,gameTime:1000,pendingGifts:0,
+  stock:{'berry-oran':1,'berry-pecha':0,'berry-sitrus':0}}});
+ return {...h,async begin(){assert.equal(h.executor.edit('test-account',[],parents,'breed',feed),true);
+  const record=await h.journal.enable('test-account',[],false,parents,'breed',feed);assert.equal(h.executor.enable('test-account',false,record),true);}};
+}
+test('催蛋独立持久授权、原生调用前有单次库存证明，确认精确消耗后继续监测',async()=>{
+ const h=feedFixture();await h.begin();await h.advance();
+ assert.deepEqual(h.actions,[]);const rec=await h.journal.read('test-account');assert.equal(rec.pending.intent.kind,'feed');
+ assert.equal(rec.pending.intent.feedProof.stock['berry-oran'],1);
+ await h.advance();assert.deepEqual(h.actions,[['feed','berry-oran']]);await h.advance();
+ assert.equal((await h.journal.read('test-account')).pending,null);assert.equal(h.executor.state().phase,'armed');
+ await h.advance();assert.equal(h.actions.length,1);assert.equal(h.data().feed.stock['berry-oran'],0);
+});
+test('催蛋结果未知时保留未确认库存记录且不重试；未执行证明过期只安全重算',async()=>{
+ const bad=feedFixture(true);await bad.begin();await bad.advance();await bad.advance();await bad.advance();
+ assert.deepEqual(bad.actions,[['feed','berry-oran']]);assert.equal(bad.executor.state().phase,'stopped');
+ assert.equal((await bad.journal.read('test-account')).pending.intent.kind,'feed');
+ const stale=feedFixture();await stale.begin();await stale.advance();await stale.advance(10001);await stale.advance();
+ assert.deepEqual(stale.actions,[]);assert.equal(stale.executor.state().phase,'armed');
 });

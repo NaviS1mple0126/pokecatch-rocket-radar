@@ -14,7 +14,7 @@
       const doc = win.document;
       if (!doc.body) return;
       doc.title = '火箭队 · 离线神兽预测';
-      doc.body.style.cssText = 'margin:32px;background:#12131b;color:#f5f6fc;color-scheme:dark;font:17px/1.7 system-ui';
+      doc.body.style.cssText = 'margin:32px;background:#111116;color:#f8f8fc;color-scheme:dark;font:17px/1.7 system-ui';
       doc.body.textContent = message;
     }
     try { if (pending()) notice(loading); } catch { return; }
@@ -25,7 +25,7 @@
         const scripts = ['save-store.js', 'offline-state.js', 'offline-observer.js']
           .map(file => '<script defer src="' + root.chrome.runtime.getURL(file) + '"></script>').join('');
         const html = '<!doctype html><meta charset="utf-8"><title>火箭队 · 离线神兽预测</title>' +
-          '<body style="background:#12131b;color:#f5f6fc;color-scheme:dark;margin:32px;font:17px/1.7 system-ui">' +
+          '<body style="background:#111116;color:#f8f8fc;color-scheme:dark;margin:32px;font:17px/1.7 system-ui">' +
           loading + scripts;
         const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
         root.setTimeout(() => URL.revokeObjectURL(url), 30000);

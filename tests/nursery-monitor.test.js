@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../nursery-monitor');
 const state=()=>({scope:'same',observedAt:10000,gameTime:600000,clockSure:true,lost:false,complete:true,unlocked:true,slots:3,incubator:2,
  residents:[{uid:'x',id:25,level:40,ditto:false,candyMs:60000},{uid:'d',id:132,level:10,ditto:true,candyMs:60000}],
- eggs:[{uid:'e',laidAt:0,hatchAt:1200000},{uid:'f',laidAt:0,hatchAt:300000}],eggGoalMs:14400000,eggMs:7200000,candyGoalMs:300000,eggWait:0});
+ eggs:[{uid:'e',laidAt:0,hatchAt:1200000},{uid:'f',laidAt:0,hatchAt:300000}],eggGoalMs:14400000,eggMs:7200000,breedingActive:true,candyGoalMs:300000,eggWait:0});
 test('训练、孵化与可信时钟，只显示已记录的进度和明确状态',()=>{
  const s=state(),v=M.project(s,'same',10000);
  assert.equal(v.kind,'ready');assert.equal(v.residents[0].candyProgress,20);assert.equal(v.residents[0].candyRemaining,240000);
@@ -29,4 +29,12 @@ test('当前训练优先显示满级时间、实际等级上限和未知，蛋�
  assert.match(M.render(M.project(s,'same',10000)),/当前上限 Lv\.60/);
  s.residents[0].trainingState='estimate';s.clockSure=false;
  assert.match(M.render(M.project(s,'same',10000)),/满级时间待核实/);
+});
+
+test('仅真实繁育或有待领取蛋才显示繁育卡片',()=>{
+ const s=state();s.residents=[s.residents[0]];s.breedingActive=false;
+ let v=M.project(s,'same',10000);assert.equal(v.eggProgress,null);assert.doesNotMatch(M.render(v),/繁育进度|繁育组合待核实/);
+ s.breedingActive=null;assert.doesNotMatch(M.render(M.project(s,'same',10000)),/繁育进度/);
+ s.eggWait=2;assert.match(M.render(M.project(s,'same',10000)),/待领取蛋.*2 颗/);
+ s.breedingActive=true;s.eggWait=0;assert.match(M.render(M.project(s,'same',10000)),/繁育进度.*2小时/);
 });

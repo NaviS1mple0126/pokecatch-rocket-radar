@@ -12,7 +12,7 @@ const ratio = (a,b) => {
 };
 test('HUD 共用高对比令牌，主要状态文字达到 WCAG AA 常规文字对比度', () => {
   for(const [a,b] of [['--pc-text','--pc-surface'],['--pc-muted','--pc-surface'],['--pc-muted','--pc-card'],['--pc-paper','--pc-red'],
-    ['--pc-paper','#c4233e'],['--pc-paper','#a91832'],['--pc-warning','--pc-warning-bg'],['--pc-success','--pc-success-bg'],
+    ['--pc-paper','#cf243f'],['--pc-paper','#a81530'],['--pc-warning','--pc-warning-bg'],['--pc-success','--pc-success-bg'],
     ['--pc-success','#20232e'],['#ffd5de','--pc-red-soft'],['--pc-focus','--pc-card-hover']]) {
     assert.ok(ratio(a,b)>=4.5, a+' / '+b+' '+ratio(a,b));
   }
@@ -33,4 +33,23 @@ test('手机果子和路闪列表由外层正文滚动，保留桌面独立列�
   assert.match(berry,/\.pc-berry-list \{[^{}]*overflow-y: auto/);
   assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
   assert.match(berry,/#pc-berry-panel \.pc-berry-list \{[^{}]*overflow: visible/);
+});
+
+test('六个独立导航图标保持无障碍语义与身份，机壳视觉层不覆盖命中区及布局', () => {
+  const markup = require('./helpers.cjs').load().PCG_HUD_UI.markup;
+  const nav = markup.slice(markup.indexOf('<nav class="pc-nav"'), markup.indexOf('</nav>'));
+  const buttons = [...nav.matchAll(/<button[^>]*id="pc-tab-([^"]+)"[^>]*role="tab"[^>]*aria-selected="(true|false)"[^>]*aria-controls="pc-[^"]+"[^>]*aria-label="[^"]+"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.deepEqual(buttons.map(m=>m[1]),['today','road','dex','berry','offline','growth']);
+  assert.equal(buttons.filter(m=>m[2]==='true').length,1);
+  const icons=buttons.map(m=>m[3].match(/<svg class="pc-nav-icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/)?.[0]);
+  assert.ok(icons.every(Boolean));assert.equal(new Set(icons).size,6);
+  assert.match(markup,/class="pc-city"[^>]*aria-hidden="true"/);
+  assert.match(markup,/class="pc-brand-icon"/);
+  const treatment=hud.slice(hud.indexOf('/* R 终端机壳'));
+  // 机壳层不重定义面板宽高、正文滚动、层叠优先级和按钮命中/拖动方式。
+  assert.doesNotMatch(treatment,/\.pc-widget\s*\{[^}]*(?:width|height|grid-template-columns|position|overflow)\s*:/);
+  assert.doesNotMatch(treatment,/\.pc-body\s*\{|(?:touch-action|overflow-y)\s*:/);
+  assert.match(treatment,/\.pc-header::after\s*\{[^}]*pointer-events: none;/);
+  assert.match(treatment,/\.pc-nav button\[aria-selected="true"\][\s\S]*?var\(--pc-active-shadow\)/);
+  assert.match(treatment,/\.pc-dex-identity \.pc-mon-thumb \{ flex: 0 0 28px; width: 28px; height: 28px; \}/);
 });

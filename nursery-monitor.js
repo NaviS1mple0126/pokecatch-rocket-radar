@@ -34,9 +34,10 @@
     const incubating=eggs.map(e=>({ready:clock?s.gameTime>=e.hatchAt:null,
       remaining:clock?Math.max(0,e.hatchAt-s.gameTime):null,
       progress:clock&&e.hatchAt>e.laidAt?pct(s.gameTime-e.laidAt,e.hatchAt-e.laidAt):null}));
-    const eggProgress=mons.some(m=>m.ditto)&&s.eggGoalMs===14400000&&num(s.eggMs)?pct(s.eggMs,s.eggGoalMs):null;
-    return {kind:'ready',slots:s.slots,incubator:s.incubator,residents,eggs:incubating,clock,eggProgress,
-      eggProgressText:eggProgress!==null?'已记录 '+duration(s.eggMs)+' / 4小时':'繁育组合待核实',eggWait:int(s.eggWait)?s.eggWait:null};
+    const breedingActive=s.breedingActive===true;
+    const eggProgress=breedingActive&&s.eggGoalMs===14400000&&num(s.eggMs)?pct(s.eggMs,s.eggGoalMs):null;
+    return {kind:'ready',slots:s.slots,incubator:s.incubator,residents,eggs:incubating,clock,breedingActive,eggProgress,
+      eggProgressText:eggProgress!==null?'已记录 '+duration(s.eggMs)+' / 4小时':breedingActive?'繁育进度待核实':'有待领取的蛋',eggWait:int(s.eggWait)?s.eggWait:null};
   }
   function markup(){return '<div class="pc-page-heading"><div><strong>培育屋</strong><p>训练与孵化进度</p></div></div><div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>'+(root.PCG_NURSERY_TASK_UI?.markup()||'');}
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
@@ -51,7 +52,7 @@
     for(let i=eggs.length;i<v.incubator;i++)eggs.push('<article class="pc-nursery-slot vacant">'+slotNo(i)+eggIcon+'<div><b>空余孵化位</b></div></article>');
     return '<div class="pc-nursery-summary"><div><small>训练位</small><b>'+v.residents.length+' / '+v.slots+'</b></div><div><small>孵化位</small><b>'+v.eggs.length+' / '+v.incubator+'</b></div><div><small>已就绪</small><b>'+(v.clock?v.eggs.filter(e=>e.ready).length:'—')+'</b></div></div>'+
       '<h4>当前训练</h4><div class="pc-nursery-grid">'+res.join('')+'</div><h4>孵化器</h4><div class="pc-nursery-grid">'+eggs.join('')+'</div>'+
-      '<div class="pc-nursery-egg-progress"><b>繁育进度</b><small>'+escape(v.eggProgressText)+(v.eggWait!==null&&v.eggWait>0?' · 待领取 '+v.eggWait:'')+'</small>'+meter(v.eggProgress,'已记录繁育进度')+'</div>'+
+      (v.breedingActive||v.eggWait>0?'<div class="pc-nursery-egg-progress"><b>'+(v.breedingActive?'繁育进度':'待领取蛋')+'</b><small>'+(v.breedingActive?escape(v.eggProgressText)+(v.eggWait>0?' · 待领取 '+v.eggWait:''):v.eggWait+' 颗')+'</small>'+meter(v.eggProgress,'已记录繁育进度')+'</div>':'')+
       '<p class="pc-nursery-message">满级时间按当前培养条件估算；'+(v.clock?'孵化剩余使用游戏时间。':'时钟未确认，孵化时间待核实。')+'</p>';
   }
   function bind($){

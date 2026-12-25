@@ -1,0 +1,119 @@
+// 培育屋催蛋纯策略：只加速当前产蛋、不判断未来异色、不消耗靛莓果。
+(function(root){
+  'use strict';
+  const UNIT=300000,GOAL=14400000,MAX_ELAPSED=30000;
+  const durations=Object.freeze({'berry-oran':UNIT,'berry-pecha':3*UNIT,'berry-sitrus':6*UNIT});
+  const keys=Object.keys(durations),largest=[...keys].reverse();
+  const int=x=>Number.isSafeInteger(x)&&x>=0;
+  const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
+  const ids=(a,max=4)=>Array.isArray(a)&&a.length<=max&&a.every(uid)&&new Set(a).size===a.length;
+  const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every(x=>b.includes(x));
+  const close=(a,b)=>Math.abs(a-b)<=1e-6;
+  const wait=reason=>({kind:'wait',reason}),stop=reason=>({kind:'stop',reason});
+  function normalize(value){
+    const fruits={};
+    for(const key of keys){
+      const reserve=value?.fruits?.[key];
+      if(int(reserve)&&reserve<=999999999)fruits[key]=reserve;
+    }
+    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true};
+  }
+  function validProof(p){
+    return !!p&&uid(p.dittoUid)&&ids(p.parentUids,3)&&p.parentUids.length>0&&!p.parentUids.includes(p.dittoUid)&&
+      Number.isFinite(p.progressMs)&&p.progressMs>=0&&p.progressMs<=GOAL&&p.goalMs===GOAL&&int(p.tickMs)&&
+      int(p.gameTime)&&p.tickMs<=p.gameTime&&p.pendingGifts===0&&!!p.stock&&keys.every(key=>int(p.stock[key]));
+  }
+  function copyProof(s){
+    return {dittoUid:s.dittoUid,parentUids:s.parentUids.slice(),progressMs:s.progressMs,goalMs:s.goalMs,
+      tickMs:s.tickMs,gameTime:s.gameTime,stock:Object.fromEntries(keys.map(key=>[key,s.stock[key]])),pendingGifts:s.pendingGifts};
+  }
+  // 有限背包组合：先最小化浪费，再减少用果次数。目标至多48个五分钟单位。
+  // 果子攒不满且未选“攒够再喂”时，立即用最大可用果推进。
+  function choose(remaining,stock,feed){
+    const cfg=normalize(feed);
+    if(!cfg.enabled||!Number.isFinite(remaining)||remaining<=0||remaining>GOAL||!keys.every(k=>int(stock?.[k])))return null;
+    const available=largest.map(key=>Math.max(0,stock[key]-(cfg.fruits[key]??stock[key])));
+    const units=Math.ceil(remaining/UNIT),limit=units+5;
+    let dp=Array(limit+1).fill(null);dp[0]={n:0,count:[0,0,0]};
+    for(let i=0;i<largest.length;i++){
+      const w=durations[largest[i]]/UNIT,cap=Math.min(available[i],Math.floor(limit/w)),next=Array(limit+1).fill(null);
+      for(let t=0;t<=limit;t++){
+        const old=dp[t];if(!old)continue;
+        for(let n=0;n<=cap&&t+n*w<=limit;n++){
+          const at=t+n*w,c=old.count.slice();c[i]=n;
+          if(!next[at]||old.n+n<next[at].n)next[at]={n:old.n+n,count:c};
+        }
+      }
+      dp=next;
+    }
+    for(let t=units;t<=limit;t++)if(dp[t]?.n){
+      const i=dp[t].count.findIndex(n=>n>0);if(i>=0)return largest[i];
+    }
+    return cfg.fullOnly?null:largest.find((key,i)=>available[i]>0)||null;
+  }
+  function plan(cfg,s,now=Date.now()){
+    const feed=normalize(cfg?.feed),p=s?.feed;
+    if(cfg?.enabled!==true||!feed.enabled||!Object.keys(feed.fruits).length)return wait('自动催蛋未开启');
+    if(!['auto','breed'].includes(cfg.mode)||!Array.isArray(cfg.parents))return wait('等待已授权繁育名单');
+    if(!uid(cfg.scope)||cfg.scope!==s?.scope||!int(now)||!int(s.observedAt)||now<s.observedAt||now-s.observedAt>1500||
+       !['online','activeTab','clockSure','settlementIdle','modalIdle','snapshotComplete'].every(k=>s[k]===true)||
+       ['operationIdle','trackingIdle','offlineIdle','userIdle','nativeActionIdle','sourceReady'].some(k=>s[k]===false))return wait('等待可信原生状态');
+    if(!p||p.known!==true||!validProof(p)||p.gameTime-p.tickMs>MAX_ELAPSED||s.switchSafe===false)return wait('等待原生产蛋进度与结算同步');
+    if(!Array.isArray(s.residents)||!ids(s.residents.map(m=>m?.uid))||!Array.isArray(s.eggs)||!ids(s.eggs.map(e=>e?.uid))||
+      s.eggs.some(e=>typeof e.ready!=='boolean')||!int(s.eggCap)||s.eggCap<1||s.eggCap>4||s.eggs.length>=s.eggCap||!int(s.hatched))return wait('等待完整蛋位或孵化空位');
+    const ready=s.eggs.filter(e=>e.ready);
+    if(ready.length&&!(cfg.collectEggs===true&&ready.every(e=>e.disposition==='skip')))return wait('先处理已经就绪的蛋');
+    const authorized=new Set(cfg.parents.map(m=>m?.uid)),residents=new Map(s.residents.map(m=>[m.uid,m]));
+    if(!authorized.has(p.dittoUid)||residents.get(p.dittoUid)?.ditto!==true||!p.parentUids.every(u=>authorized.has(u)&&residents.get(u)?.breedingEligible===true)||
+       s.residents.some(m=>m.ditto&&m.uid!==p.dittoUid||!m.ditto&&m.breedingEligible!==false&&!p.parentUids.includes(m.uid)))return wait('繁育亲代尚未完全就位');
+    const remaining=GOAL-p.progressMs-(p.gameTime-p.tickMs);
+    if(remaining<=0)return wait('等待原生自然产蛋');
+    const berry=choose(remaining,p.stock,feed);
+    if(!berry)return wait(feed.fullOnly?'保底库存以上果子尚不足一颗蛋':'保底库存以上暂无可用催蛋果');
+    return {kind:'feed',uid:p.dittoUid,berry,reserve:feed.fruits[berry],scope:s.scope,observedAt:s.observedAt,
+      residentUids:s.residents.map(m=>m.uid),hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),mode:'breed',feedProof:copyProof(p)};
+  }
+  function sameAction(a,b){
+    return a?.kind==='feed'&&b?.kind==='feed'&&a.scope===b.scope&&a.uid===b.uid&&a.berry===b.berry&&
+      a.reserve===b.reserve&&a.hatched===b.hatched&&same(a.residentUids,b.residentUids)&&same(a.eggUids,b.eggUids)&&
+      validProof(a.feedProof)&&validProof(b.feedProof)&&a.feedProof.dittoUid===b.feedProof.dittoUid&&
+      same(a.feedProof.parentUids,b.feedProof.parentUids)&&keys.every(k=>a.feedProof.stock[k]===b.feedProof.stock[k]);
+  }
+  function evidence(intent,before,after,now,allowSame=false){
+    const p=intent?.feedProof,q=after?.feed,key=intent?.berry;
+    if(intent?.kind!=='feed'||!uid(intent?.scope)||!keys.includes(key)||!int(intent.reserve)||!validProof(p)||
+      !q||q.known!==true||!validProof(q)||p.dittoUid!==intent.uid||q.dittoUid!==intent.uid||
+      p.stock[key]<=intent.reserve||before?.scope!==intent.scope||after?.scope!==intent.scope||before.observedAt!==intent.observedAt||
+      !int(intent.observedAt)||!int(now)||!int(after.observedAt)||(allowSame?after.observedAt<intent.observedAt:after.observedAt<=intent.observedAt)||
+      after.observedAt>now||now-after.observedAt>1500||after.snapshotComplete!==true||after.activeTab!==true||after.online!==true||after.clockSure!==true||
+      !ids(intent.residentUids)||!Array.isArray(before?.residents)||!same(before.residents.map(m=>m.uid),intent.residentUids)||
+      !Array.isArray(after.residents)||!same(after.residents.map(m=>m.uid),intent.residentUids)||!same(p.parentUids,q.parentUids)||
+      !int(intent.hatched)||after.hatched!==intent.hatched||!ids(intent.eggUids)||!Array.isArray(after.eggs)||!ids(after.eggs.map(e=>e.uid))||
+      !intent.eggUids.every(u=>after.eggs.some(e=>e.uid===u))||
+      !keys.every(k=>q.stock[k]===p.stock[k]-(k===key?1:0)))return null;
+    const elapsed=q.tickMs-p.tickMs,newEggs=after.eggs.filter(e=>!intent.eggUids.includes(e.uid));
+    if(elapsed<0||elapsed>MAX_ELAPSED||q.gameTime<p.gameTime||q.gameTime-p.gameTime>MAX_ELAPSED||
+      q.gameTime-q.tickMs>MAX_ELAPSED||newEggs.length>1||p.progressMs+elapsed>=GOAL)return null;
+    const gained=q.progressMs+newEggs.length*GOAL-p.progressMs-elapsed,duration=durations[key];
+    if(newEggs.length===0){
+      if(!close(gained,duration)||q.progressMs>=GOAL)return null;
+    }else{
+      if(newEggs.some(e=>e.ready!==false)||!Number.isFinite(gained)||gained<=0||gained>duration+1e-6||
+        gained+1e-6<GOAL-p.progressMs-elapsed||q.progressMs>elapsed+1e-6)return null;
+    }
+    return {gained,newEggs:newEggs.map(e=>e.uid)};
+  }
+  function verify(intent,before,after,now=Date.now()){
+    const proof=evidence(intent,before,after,now);
+    return proof?{kind:'verified',...proof}:stop('催蛋果库存或原生产蛋结果待核实，不重复喂果');
+  }
+  function verifyNative(intent,before,after,result,now=Date.now()){
+    const proof=evidence(intent,before,after,now,true);
+    if(!proof||result?.key!==intent.berry||!Number.isFinite(result.gained)||!close(proof.gained,result.gained)||
+       !Array.isArray(result.eggs)||!same(proof.newEggs,result.eggs.map(e=>e?.uid))||result.ditto!==true||
+       !int(after.eggCap)||result.full!==(after.eggs.length>=after.eggCap))return stop('原生催蛋返回结果未确认');
+    return {kind:'verified',...proof};
+  }
+  const api={keys,durations,normalize,validProof,choose,plan,sameAction,verify,verifyNative};
+  root.PCG_NURSERY_FEED=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

@@ -1,28 +1,34 @@
-/* 火箭队任务终端：深色内容、近黑导航与克制的正红强调，仅作用于插件。 */
+/* 火箭队任务终端：暗色金属外壳 · 红色识别条 · 中性色内容面板，仅作用于插件。 */
 #pc-hud {
-  --pc-bg: #12131b;
-  --pc-surface: #20232e;
-  --pc-subtle: #2a2e3c;
-  --pc-border: #475064;
-  --pc-text: #f5f6fc;
-  --pc-muted: #bfc7d8;
-  --pc-accent: #bf1e36;
-  --pc-ink: #0d0e15;
+  --pc-bg: #111116;
+  --pc-surface: #1d1f27;
+  --pc-subtle: #2b2d37;
+  --pc-border: #535563;
+  --pc-text: #f8f8fc;
+  --pc-muted: #bfc2cf;
+  --pc-accent: #e03b50;
+  --pc-ink: #0b0c10;
   --pc-paper: #ffffff;
-  --pc-red: #b81f39;
-  --pc-red-soft: #38202d;
+  --pc-red: #c5223d;
+  --pc-red-soft: #3b1b29;
   --pc-success: #8aebc9;
   --pc-success-bg: #163a35;
   --pc-warning: #ffda89;
   --pc-warning-bg: #392e21;
   --pc-gold: #ffe275;
-  --pc-line: #363d4e;
-  --pc-card: #222632;
-  --pc-card-hover: #2a2d3b;
+  --pc-line: #3d3e4a;
+  --pc-card: #22242c;
+  --pc-card-hover: #30323c;
   --pc-focus: #ffb0bc;
-  --pc-primary-fill: linear-gradient(155deg, #c4233e, #a91832);
-  --pc-card-fill: linear-gradient(150deg, #262936, var(--pc-surface) 58%);
-  --pc-card-shadow: inset 0 1px #ffffff08, 0 2px 6px #08091024;
+  --pc-primary-fill: linear-gradient(155deg, #cf243f 0%, #c31e39 42%, #a81530 100%);
+  --pc-card-fill: linear-gradient(145deg, #2a2b35, var(--pc-surface) 70%);
+  --pc-card-shadow: inset 0 1px #ffffff0e, 0 2px 5px #0005;
+  --pc-hardware-red: #ff5269;
+  --pc-hardware-edge: #d25165;
+  --pc-hardware-fill: linear-gradient(180deg, #30323c 0%, #22242e 46%, #191a21 100%);
+  --pc-hardware-shadow: inset 0 1px #ffffff14, inset 0 -1px #0009, 0 2px 4px #0006;
+  --pc-active-shadow: inset 0 1px #ffffff42, inset 0 -2px #750d25, 0 2px 6px #0007;
+  --pc-selected-card: linear-gradient(125deg, #47212e, #28212a 58%, #22232b);
   position: fixed;
   right: auto;
   top: 38%;
@@ -1226,3 +1232,192 @@
 @media (max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px) {
   #pc-hud #pc-road-panel #pc-reservation-actions button { min-height:40px; }
 }
+
+/* R 终端机壳：只重绘可见表面，不改变布局、尺寸/滚动、定位、命中区和操作逻辑。 */
+#pc-hud .pc-widget {
+  border-color: var(--pc-hardware-edge) #7f2b3b #a2253b #983044;
+  border-radius: 14px;
+  background: var(--pc-bg);
+  box-shadow: 0 24px 66px #000b, 0 7px 20px #0009, inset 0 0 0 1px #ff536914, 0 0 0 1px #0b080c;
+}
+#pc-hud .pc-header {
+  background:
+    linear-gradient(115deg,#17171e 0%,#101116 68%,#1b131b 100%);
+  box-shadow: inset 0 -1px #ffffff0c;
+}
+#pc-hud .pc-header::before {
+  background: linear-gradient(90deg,#ff5366 0%,#dc2b44 57%,#8c2638 100%);
+  box-shadow: 0 1px #ff81913a;
+}
+#pc-hud .pc-header::after {
+  content: ""; position: absolute; inset: 3px 0 0 auto; width: 64%; z-index: -2;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 0%, #a02a3b12 85%),
+    repeating-linear-gradient(132deg, transparent 0 14px, #e8526311 14px 16px, transparent 16px 28px);
+  mask-image: linear-gradient(90deg, transparent, black 35%);
+}
+#pc-hud .pc-widget::after {
+  background: linear-gradient(90deg,#f84f62 0 24%,#a52239 24% 76%,#f84f62 76%);
+}
+#pc-hud .pc-brand strong {
+  color: #fff; font-weight: 800; letter-spacing: .05em;
+  text-shadow: 0 1px 2px #000b;
+}
+#pc-hud .pc-header .pc-version {
+  color: var(--pc-muted); background: var(--pc-ink); border-color: #725262;
+  box-shadow: inset 0 1px #000a;
+}
+#pc-hud .pc-header :is(.pc-close,.pc-panel-lock), #pc-hud .pc-header #pc-update-open {
+  background: var(--pc-hardware-fill); border-color: #605560 #4b4853 #332f38;
+  border-radius: 7px; color: var(--pc-paper); box-shadow: var(--pc-hardware-shadow);
+}
+#pc-hud .pc-header .pc-panel-lock[aria-pressed="true"] {
+  background: linear-gradient(180deg,#492433,#291b25); border-color: #a75364;
+  color: #ffd5dd; box-shadow: var(--pc-hardware-shadow);
+}
+#pc-hud .pc-header #pc-update-open[aria-expanded="true"] {
+  background: var(--pc-primary-fill); border-color: var(--pc-hardware-red); box-shadow: var(--pc-active-shadow);
+}
+#pc-hud #pc-panel-scale {
+  background: linear-gradient(135deg,#221721,#100f14); color: #ff91a1;
+  box-shadow: inset -1px 1px #963346;
+}
+#pc-hud :is(#pc-panel-move,#pc-panel-scale):is(:hover,:focus-visible,:active) {
+  color: #fff; background: var(--pc-primary-fill);
+}
+#pc-hud .pc-launcher {
+  box-shadow: 0 6px 14px #0007, 0 0 0 1px #d3465c52;
+}
+
+/* 六个功能入口维持现有单行/双行自适应，平时呈暗色金属键，激活呈红色机械键。 */
+#pc-hud .pc-nav {
+  background: linear-gradient(180deg,#14141b,#0e0f13);
+  border-bottom-color: #8f2c40; box-shadow: inset 0 -1px #e03b5024;
+}
+#pc-hud .pc-nav button {
+  color: #d0d1db; border-color: #48434e #383842 #2a2b33;
+  border-radius: 6px;
+  background: var(--pc-hardware-fill);
+  box-shadow: var(--pc-hardware-shadow);
+}
+#pc-hud .pc-nav button[aria-selected="true"] {
+  color: #fff; border-color: var(--pc-hardware-red) #d03b50 #8c1930;
+  background:
+    linear-gradient(125deg,transparent 0 75%,#ffffff0d 75% 79%,transparent 79% 84%,#ffffff09 84%),
+    var(--pc-primary-fill);
+  box-shadow: var(--pc-active-shadow);
+  text-shadow: 0 1px #660e22;
+}
+#pc-hud .pc-nav-icon { color: inherit; }
+#pc-hud .pc-nav button[aria-selected="true"] .pc-nav-icon { filter: drop-shadow(0 1px 1px #6e1024); }
+
+/* 内容统一为中性暗色，红色用于任务标记/选中、金色和青色仍只承担原有状态语义。 */
+#pc-hud :is(.pc-auto-card,.pc-today-task,.pc-today-road,.pc-today-more,.pc-count,#pc-status-details,.pc-empty,.pc-row) {
+  border-radius: 7px; box-shadow: var(--pc-card-shadow);
+}
+#pc-hud :is(.pc-auto-card,.pc-today-task,.pc-today-road,#pc-status-details,.pc-row) {
+  background: var(--pc-card-fill); border-color: #494956;
+}
+#pc-hud .pc-row.active {
+  border-color: #e16579; background: var(--pc-selected-card);
+  box-shadow: inset 3px 0 var(--pc-hardware-red), inset 0 1px #ffffff16, 0 3px 7px #0007;
+}
+#pc-hud .pc-row.active .pc-choice {
+  border-color: #ffd0d7; background: var(--pc-primary-fill);
+  box-shadow: inset 0 1px #ffffff31;
+}
+#pc-hud .pc-choice { box-shadow: inset 0 1px 3px #0009; }
+#pc-hud .pc-list-title strong::before {
+  background: linear-gradient(180deg,var(--pc-hardware-red),#ba1e38);
+  box-shadow: 0 0 6px #ed53682e;
+}
+#pc-hud #pc-road-panel .pc-track-card {
+  border-color: #965064;
+  background:
+    linear-gradient(110deg,#45212c 0%,#29212a 29%,var(--pc-surface) 64%),
+    var(--pc-card-fill);
+  box-shadow: inset 0 1px #ffffff18, 0 3px 8px #0007;
+}
+#pc-hud #pc-road-panel .pc-track-card[data-state="missed"] { border-color: #f17183; background: var(--pc-red-soft); }
+#pc-hud #pc-road-panel .pc-track-heading .pc-mission-insignia {
+  border-color: #f36374;
+  background: var(--pc-primary-fill); box-shadow: var(--pc-active-shadow);
+}
+#pc-hud #pc-road-panel .pc-track-card p { border-top-color: #543340; background: #17151c77; }
+#pc-hud #pc-road-panel .pc-mission-distance strong {
+  color: #ffc1cb; font-weight: 800; text-shadow: 0 1px 2px #000a;
+}
+#pc-hud .pc-road-metrics .pc-metrics-details > summary { border-bottom-color: #60515c; }
+#pc-hud .pc-count { color: #e8e7ed; background: #14151c; border-color: #5a4e5b; }
+#pc-hud .pc-today-summary {
+  border-color: #a05163;
+  background:
+    linear-gradient(135deg,transparent 0 72%,#ffffff06 72% 75%,transparent 75% 82%,#ffffff05 82%),
+    linear-gradient(115deg,#48232f,#25232c 65%,#1f2027);
+  box-shadow: inset 0 1px #ffffff17, 0 3px 8px #0007;
+}
+#pc-hud .pc-today-leader { border-color: #d46172; box-shadow: 0 2px 5px #0007; }
+#pc-hud .pc-today-task[data-state="done"] { border-color: #3b5b50; }
+#pc-hud .pc-today-road-metrics > div { background: #15161c; box-shadow: inset 0 1px 3px #0008; }
+#pc-hud .pc-today-more { background: #181a20; }
+
+/* 复用相同的标题与控制件材质，专用页仍保留原来布局、内容和颜色语义。 */
+#pc-hud :is(.pc-today-heading h2,.pc-page-heading strong,.pc-list-title strong,.pc-auto-heading strong,.pc-road-popover-head strong) {
+  color: #fff; font-weight: 750; text-shadow: 0 1px #0008;
+}
+#pc-hud :is(.pc-candidate-filters,.pc-pad-mode,.pc-padding-fields) :is(select,input,button),
+#pc-hud .pc-road-settings > summary, #pc-hud #pc-road-panel #pc-road-top {
+  background: var(--pc-hardware-fill); border-color: #5b515e #454650 #34353e;
+  box-shadow: var(--pc-hardware-shadow);
+}
+#pc-hud .pc-mode-buttons, #pc-hud .pc-offline-tabs { background: #111218; box-shadow: inset 0 1px 4px #0009; }
+#pc-hud .pc-mode-buttons button[aria-pressed="true"], #pc-hud .pc-offline-tab.on,
+#pc-hud :is(.pc-auto-action button,#pc-offline-open,#pc-offline-resume,#pc-offline-guide-done,#pc-release button.pc-primary):enabled {
+  background: var(--pc-primary-fill); border-color: #e45a70; box-shadow: var(--pc-active-shadow); color: #fff;
+}
+#pc-hud #pc-berry-off[aria-pressed="true"] { background: var(--pc-hardware-fill); box-shadow: var(--pc-hardware-shadow); color: var(--pc-text); }
+#pc-hud :is(.pc-settings-body,.pc-run-info,.pc-update-card,.pc-guide-card) {
+  background: var(--pc-card-fill); border-color: #bb5267;
+  box-shadow: 0 14px 40px #000c, inset 0 1px #ffffff14;
+}
+#pc-hud :is(.pc-update-head,.pc-guide-head) {
+  background: linear-gradient(120deg,#3b1f2a,#14151b 66%);
+  box-shadow: inset 0 -1px #954052;
+}
+#pc-hud #pc-update-controls { background: var(--pc-surface); }
+#pc-hud #pc-release button:not(:disabled):not(.pc-primary):not(#pc-release-close) {
+  background: var(--pc-hardware-fill); box-shadow: var(--pc-hardware-shadow);
+}
+
+/* 先于专用样式加载的规则以页签 ID 提高局部优先级；不覆盖收益/库存语义色。 */
+#pc-hud #pc-dex-panel { background: transparent; }
+#pc-hud #pc-dex-summary .pc-dex-region {
+  background: linear-gradient(125deg,#3c2330,#27232c 65%,#21222a);
+  border-color: #925164; border-left-color: var(--pc-hardware-red); box-shadow: var(--pc-card-shadow);
+}
+#pc-hud #pc-dex-summary progress, #pc-hud #pc-dex-summary progress::-webkit-progress-bar { background: #15161b; }
+#pc-hud #pc-dex-panel :is(.pc-dex-filters select,.pc-dex-filters input,.pc-dex-pagination button) {
+  background: var(--pc-hardware-fill); border-color: var(--pc-border); box-shadow: var(--pc-hardware-shadow);
+}
+#pc-hud #pc-dex-rows .pc-dex-row { background: var(--pc-card-fill); border-color: var(--pc-border); box-shadow: var(--pc-card-shadow); }
+#pc-hud #pc-dex-rows .pc-dex-identity:has(.pc-mon-thumb) { align-items: center; }
+#pc-hud #pc-dex-rows .pc-dex-identity .pc-mon-thumb { flex: 0 0 28px; width: 28px; height: 28px; }
+#pc-hud #pc-dex-panel .pc-dex-lookup:not(.pc-dex-evolve) { background: var(--pc-primary-fill); box-shadow: var(--pc-active-shadow); }
+/* 状态反馈静态分明；不在轮询列表引入动画、不移动候选行，也不把读取态做成可操作按钮。 */
+@media (hover: hover) and (pointer: fine) {
+  #pc-hud .pc-nav button:not([aria-selected="true"]):hover {
+    background: linear-gradient(180deg,#393741,#272730); border-color: #9f6370; color: #fff;
+  }
+  #pc-hud .pc-nav button[aria-selected="true"]:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-header :is(.pc-close,.pc-panel-lock):hover, #pc-hud .pc-header #pc-update-open:hover,
+  #pc-hud .pc-road-settings > summary:hover { border-color: var(--pc-focus); }
+  #pc-hud .pc-row:not(.active):hover {
+    border-color: #807180; background: var(--pc-card-hover);
+  }
+  #pc-hud .pc-row.active:hover { border-color: var(--pc-focus); }
+}
+#pc-hud :is(.pc-nav button,.pc-mode-buttons button,.pc-offline-tab,.pc-road-settings > summary):active {
+  box-shadow: inset 0 2px 5px #09080da0;
+}
+#pc-hud :is(button,input,summary,select,a):focus-visible { outline-color: var(--pc-focus); }

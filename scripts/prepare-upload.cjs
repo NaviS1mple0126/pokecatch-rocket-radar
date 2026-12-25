@@ -4,7 +4,7 @@ const path = require('node:path');
 const { files } = require('./package.cjs');
 const root = path.resolve(__dirname, '..');
 const names = [...files(),
-  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'tests/ranking.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js',
+  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'tests/ranking.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js',
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
   'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
