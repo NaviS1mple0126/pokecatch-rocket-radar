@@ -47,5 +47,5 @@ test('桌面长列表保留独立滚动，短视口及手机安全回退；短�
   assert.match(hud,/data-road-panels-inline="true"\] :is\(\.pc-update-scroll,\.pc-guide-scroll\) \{[^{}]*overflow: visible/);
   assert.match(berry,/\.pc-berry-list \{[^{}]*overflow-y: auto/);
   assert.match(berry,/data-road-panels-inline="true"\] #pc-berry-panel \.pc-berry-list \{[^{}]*overflow: visible/);
-  assert.match(berry,/\.pc-berry-footer \{ position: sticky; top: 0/);
+  assert.match(berry,/\.pc-berry-footer \{ position: sticky; top: var\(--pc-subtab-height, 0px\)/);
 });

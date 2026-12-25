@@ -47,6 +47,44 @@
 #pc-hud .pc-nature-mon[aria-label="仅查看精灵详情"]{border-color:#766653;opacity:1}
 #pc-hud .pc-nature-filters{grid-template-columns:minmax(0,1fr) minmax(105px,1fr) max-content;align-items:center}
 #pc-hud .pc-nature-filters .pc-nature-check{white-space:nowrap}
-#pc-hud .pc-nature-selected[data-read-only="true"] :is(.pc-nature-reserves,.pc-nature-consent,.pc-nature-actions){display:none}
-#pc-hud .pc-nature-selected[data-unavailable="true"] :is(.pc-nature-target,.pc-nature-forecast,.pc-nature-stock,.pc-nature-consent,.pc-nature-actions,.pc-nature-plan){display:none}
+#pc-hud .pc-nature-selected[data-read-only="true"] :is(.pc-nature-reserves,.pc-nature-actions){display:none}
+#pc-hud .pc-nature-selected[data-unavailable="true"] :is(.pc-nature-target,.pc-nature-forecast,.pc-nature-stock,.pc-nature-actions,.pc-nature-plan){display:none}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+#pc-hud .pc-nature-attributes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:3px}
+#pc-hud .pc-nature-attributes>span{display:grid;gap:1px;text-align:center;padding:3px 1px;border-radius:4px;border:1px solid var(--pc-border);background:var(--pc-surface)}
+#pc-hud .pc-nature-attributes small{font-size:10px;color:var(--pc-muted)}
+#pc-hud .pc-nature-attributes b{font-size:12px;color:var(--pc-text)}
+#pc-hud .pc-nature-best-move{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--pc-text);padding:5px 1px 0}
+#pc-hud .pc-nature-best-move b{color:#f2d3a0}
+#pc-hud .pc-nature-best-move strong[data-category="phys"]{color:#ffbe9f}
+#pc-hud .pc-nature-best-move strong[data-category="spec"]{color:#b3d5ff}
+#pc-hud .pc-nature-recommendation{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:11px;color:var(--pc-text)}
+#pc-hud .pc-nature-recommendation>span{color:#ffd79c;padding:2px 0}
+#pc-hud .pc-nature-role-toggle{display:flex;border:1px solid var(--pc-border);border-radius:5px;overflow:hidden}
+#pc-hud .pc-nature-role-toggle button{min-width:38px;padding:3px 5px;border:none;border-radius:0;color:var(--pc-muted);background:var(--pc-surface);font-size:11px}
+#pc-hud .pc-nature-role-toggle button[aria-pressed="true"]{color:#fff;background:var(--pc-primary-fill)}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-attributes{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+#pc-hud .pc-nature-stab{font-size:10px;padding:1px 3px;border-radius:3px;background:#304b3d;color:#ade1bd}
+
+#pc-hud .pc-nature-actions button:focus-visible{outline:2px solid var(--pc-red);outline-offset:1px}
+
+#pc-hud .pc-nature-pred[data-recommended="true"]:not([aria-pressed="true"]){border-color:#c79d52;background:linear-gradient(120deg,#3b3022,#24252d 70%);box-shadow:inset 2px 0 #efc978}
+#pc-hud .pc-nature-recommended{display:inline-block;margin-left:3px;padding:1px 3px;border-radius:3px;background:#594627;color:#ffe3a2;font-size:10px;line-height:1.3;white-space:nowrap}
+#pc-hud #pc-nature-start[data-risk="true"]:not(:disabled){background:#7f412f;border-color:#e1a16c;color:#fff3e4;font-weight:700}
+
+/* Readability first: preserve the data hierarchy without small-screen tiny labels. */
+#pc-hud .pc-nature-header strong{font-size:17px}
+#pc-hud .pc-nature-target label,#pc-hud .pc-nature-check{font-size:13px}
+#pc-hud .pc-nature-wrap :is(select,input[type="search"],input[type="number"]){font-size:13px}
+#pc-hud .pc-nature-mon b{font-size:15px}
+#pc-hud .pc-nature-mon small,#pc-hud .pc-nature-mon-boost,#pc-hud .pc-nature-muted,#pc-hud .pc-nature-pager{font-size:12px}
+#pc-hud .pc-nature-current p,#pc-hud .pc-nature-pred,#pc-hud .pc-nature-plan,#pc-hud .pc-nature-status{font-size:14px}
+#pc-hud .pc-nature-current small,#pc-hud .pc-nature-stock>span,#pc-hud .pc-nature-attributes small,#pc-hud .pc-nature-best-move,#pc-hud .pc-nature-recommendation,#pc-hud .pc-nature-role-toggle button{font-size:12px}
+#pc-hud .pc-nature-current b,#pc-hud .pc-nature-attributes b,#pc-hud .pc-nature-actions button{font-size:15px}
+#pc-hud .pc-nature-recommended,#pc-hud .pc-nature-stab{font-size:11px}
+#pc-hud .pc-nature-actions button{min-height:38px;overflow-wrap:anywhere}
+#pc-hud .pc-nature-pred{grid-template-columns:minmax(60px,.9fr) minmax(0,1fr) minmax(0,1fr)}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-pred{font-size:13px;grid-template-columns:minmax(58px,.85fr) minmax(0,1fr) minmax(0,1fr)}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mon-boost{max-width:65px;overflow-wrap:anywhere}

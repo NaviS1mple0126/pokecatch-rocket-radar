@@ -14,7 +14,7 @@
       '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
       '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
       '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+
-      '<p class="pc-trade-muted">原生市场需求比较值并非实际成交概率。保护仍可进化补图鉴的库存、收藏、队伍及已培养个体；仅供手动交换参考，不自动挂单或撤回。</p></section>';
+      '<details class="pc-trade-help"><summary>交换说明</summary><p class="pc-trade-muted">原生市场需求比较值并非实际成交概率。保护仍可进化补图鉴的库存、收藏、队伍及已培养个体；仅供手动交换参考，不自动挂单或撤回。</p></details></section>';
   }
   function marketForecast(market,now){
     if(!market)return '';

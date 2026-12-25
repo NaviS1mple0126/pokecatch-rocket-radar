@@ -23,7 +23,7 @@ test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续�
     setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; },
     clearTimeout: id => timers.delete(id),
     localStorage: { getItem: () => JSON.stringify(save) },
-    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async value => Object.assign(data, value) } } },
+    chrome: { storage: { local: { get: async key => Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]])), set: async value => Object.assign(data, value) } } },
     navigator: { locks: { request: async (_, options, run) => run({}) } },
     PCG_RAID_POOL: { pool: async () => [{ task: async name => name === 'away' ? { ms: 42000, span: 3600000 } : 3 }], disposePool() {} },
     document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true,
@@ -54,7 +54,7 @@ test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续�
 test('自动版关闭且未持有任务时，不解除手动预测的暂停', async () => {
   const events = [];
   const context = { setInterval() {}, setTimeout, clearTimeout,
-    chrome: { storage: { local: { get: async key => ({ [key]: null }) } } },
+    chrome: { storage: { local: { get: async key => Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,null])) } } },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     dispatchEvent: event => events.push(event) };
   context.window = context;

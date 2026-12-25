@@ -74,3 +74,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pc-focus); 
   .actions button { padding: 8px 14px; min-height: 44px; }
   #status { padding: 12px; }
 }
+
+/* Independent prediction window: readable results, unchanged sticky actions and scroll. */
+.note,#meta,.target p{font-size:15px}
+.result strong{font-size:20px}

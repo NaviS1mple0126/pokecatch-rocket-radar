@@ -995,5 +995,5 @@
     resumeOnline();
     updateUI();
   });
-  window.setInterval(restoreSweep, 1000);
+  window.addEventListener?.('pcg-offline-capture-settled', restoreSweep); window.setInterval(restoreSweep, 1000);
 })();

@@ -59,3 +59,11 @@
 #pc-hud #pc-trade-panel .pc-trade-quotas>div>span,#pc-hud #pc-trade-panel .pc-trade-quotas>div>b{color:var(--pc-tier)}
 #pc-hud #pc-trade-panel .pc-trade-quotas>[data-quota="empty"]>b{opacity:.78}
 #pc-hud #pc-trade-panel .pc-trade-quotas>[data-quota="unknown"]>b{color:var(--pc-muted)}
+
+#pc-hud #pc-trade-panel .pc-trade-head strong{font-size:16px}
+#pc-hud #pc-trade-panel :is(.pc-trade-mon-name,.pc-trade-mode,.pc-trade-filters select,.pc-trade-filters input){font-size:14px}
+#pc-hud #pc-trade-panel :is(.pc-trade-quotas span,.pc-trade-quotas small,.pc-trade-demand,.pc-trade-tags span,.pc-trade-meta,.pc-trade-muted,.pc-trade-empty,.pc-trade-note,.pc-trade-forecast>div){font-size:12px}
+#pc-hud #pc-trade-panel .pc-trade-quotas b{font-size:24px}
+#pc-hud #pc-trade-panel .pc-trade-forecast-head strong{font-size:14px}
+#pc-hud #pc-trade-panel .pc-trade-pair{flex-wrap:wrap}
+#pc-hud #pc-trade-panel .pc-trade-help>summary{cursor:pointer;font-size:13px;color:var(--pc-muted)}

@@ -49,10 +49,23 @@
       t?.CAP===cap&&t?.MAX===25&&t?.RAISED===2&&t?.DIS0===cap&&
       stats.every(k=>tastes.ITEM?.[k]===item[k]);
   }
+  // eventTeams 与 link.stash.team 保存历史/其他地区配队，并不等同当前在场。
+  // Game.activeTeam() 会改写 road，因此仅按原生当前路线、战斗和活动的实际成员作只读核对。
+  function occupiedUids(save) {
+    const adv=save?.adv,lists=[save?.team,save?.road,adv?.battle?.allies,adv?.league?.team];
+    const eventKeys=[];
+    if(adv?.event&&!adv.event.raid&&adv.event.id!=null)eventKeys.push(String(adv.event.id));
+    if(adv?.league?.reg!=null)eventKeys.push('league:'+adv.league.reg);
+    if(adv?.zone?.id!=null&&(!adv.zone.riddle||adv.zone.elite))eventKeys.push('zone:'+adv.zone.id);
+    if(eventKeys.length&&save.eventTeams!=null&&!object(save.eventTeams))return null;
+    for(const key of eventKeys)lists.push(save.eventTeams?.[key]);
+    if(!Array.isArray(save?.team)||lists.some(x=>x!=null&&(!Array.isArray(x)||x.some(u=>typeof u!=='string'||!u.length||u.length>128))))return null;
+    return new Set(lists.flatMap(x=>x||[]));
+  }
   // 直接定位当前背包的唯一 PC 成员，绝不把借用、活动队伍、培养或交换中的对象视为授权对象。
   function pcRows(save) {
     if(!Array.isArray(save?.mons)||save.mons.length>20000||!Array.isArray(save.team))return null;
-    const away=new Set(save.team);
+    const away=occupiedUids(save);if(!away)return null;
     const mark=x=>{const u=typeof x==='string'?x:x?.mon?.uid??x?.uid;if(uid(u))away.add(u);};
     if(save.pension?.mons!=null&&!Array.isArray(save.pension.mons)||save.under?.slots!=null&&!Array.isArray(save.under.slots))return null;
     for(const x of save.pension?.mons||[])mark(x);
@@ -69,7 +82,7 @@
     const pc=pcRows(save);if(!pc)return null;
     const valid=m=>uid(m?.uid)&&!m.lent&&int(m.id)&&m.id>0&&int(m.level)&&m.level>=1&&m.level<=100&&tdOf(m)!==null;
     const away=new Set([save.tradeOut,save.tradeIn,...(save.worldOuts||[]),...(save.mktOut||[])].map(x=>x?.mon?.uid).filter(uid)),team=new Set(save.team);
-    const reserved=new Set([...team,...(Array.isArray(save.road)?save.road:[]),...(Array.isArray(save.link?.stash?.team)?save.link.stash.team:[]),...Object.values(save.eventTeams||{}).filter(Array.isArray).flat()]);
+    const reserved=occupiedUids(save);if(!reserved)return null;
     const raw=[...save.mons.map(m=>({m,location:team.has(m?.uid)?'team':reserved.has(m?.uid)?'reserved':'pc'})),
       ...(save.pension?.mons||[]).map(x=>({m:x?.mon,location:'nursery'})),
       ...(save.under?.slots||[]).flatMap(x=>(x?.mons||[]).map(m=>({m,location:'underground'})))];
@@ -210,9 +223,11 @@
           available:mon.eligible&&i<=stock[rainbow]&&flavor.count<=stock[flavor.item],final:flavor.final,
           effectChanges:flavor.effectChanges,needsConfirmation:isTopUp&&flavor.effectChanges.length>0&&!target.allowTradeoff};
       }
-      return {...head,complete:true,mon,stock,forecast,rows,plan,readOnly,reason:mon.reason};
+      let recommendation;
+      if(req.recommendation===true)try{recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(env,copy(raw))??null;}catch{recommendation=null;}
+      return {...head,complete:true,mon,stock,forecast,rows,plan,readOnly,reason:mon.reason,...(req.recommendation===true?{recommendation}:{})};
     }catch{return fail('原生口味预览无法核实，本次不显示预测');}
   }
-  const api={inventory,preview,normalizeTaste,projectedNature,flavorPlan};
+  const api={inventory,preview,normalizeTaste,projectedNature,flavorPlan,occupiedUids};
   root.PCG_NATURE_FORECAST=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

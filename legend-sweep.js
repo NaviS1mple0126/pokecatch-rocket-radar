@@ -188,6 +188,17 @@
       saved.lastCapture.tick === job.tick && ['kind','id','foe','reg','date','chroma','mega','normal','edition','fall']
         .every(key => saved.lastCapture.target?.[key] === job.target?.[key]);
   }
+  // Same-page capture completion wakes the queue immediately; reloads and missed
+  // events still have a short polling fallback and re-read the durable task.
+  function waitCapturePulse() {
+    if (!root.addEventListener || !root.removeEventListener) return sleep(500);
+    return new Promise(resolve => {
+      let timer;
+      const wake = () => { root.removeEventListener('pcg-offline-capture-settled', wake); clearTimeout(timer); resolve(); };
+      root.addEventListener('pcg-offline-capture-settled', wake);
+      timer = setTimeout(wake, 500);
+    });
+  }
   async function waitCaptured(onProgress, item, index, label) {
     onProgress?.({ index, total: sweepList.length, label, status: '等待离线抓取结算，刷新后自动续接' });
     while (!stopRequested) {
@@ -199,7 +210,7 @@
         const pending = (await storage.get('pcg.offlineAutoJob.v2'))['pcg.offlineAutoJob.v2'];
         if (!pending || pending.sweepToken !== queue.token || !matches(item, pending)) return;
         // 旧目标确认交接后先等离线任务清除，防止同一页面在清理期间进入下一关。
-        await sleep(1000); continue;
+        await waitCapturePulse(); continue;
       }
       const auto = root.PCG_OFFLINE_AUTO_V2_API;
       if (auto?.cfg?.on === false) throw Error('自动抓取已关闭，扫荡已停止');
@@ -207,7 +218,7 @@
         const data = await storage.get('pcg.offlineAutoJob.v2');
         if (!data['pcg.offlineAutoJob.v2'] && !readSave()?.adv?.zone) throw Error('目标区域已退出但捕获未核实，扫荡已停止');
       }
-      await sleep(1000);
+      await waitCapturePulse();
     }
   }
   async function sweep(onProgress, winRate, cutMs, options = {}, restored = null) {

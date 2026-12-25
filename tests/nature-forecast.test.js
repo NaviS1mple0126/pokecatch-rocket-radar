@@ -114,3 +114,18 @@ test('限定名称编号及仅异色先筛后分页；培育屋、地下通道�
  assert.equal(F.inventory(e,{filter:'search',ids:[25]}).rows[0].uid,'box');
  const preview=F.preview(e,{uid:'resident',readOnly:true,horizon:15});assert.equal(preview.complete,true);assert.equal(preview.mon.eligible,false);assert.equal(preview.forecast.length,15);assert.equal(preview.plan,null);
 });
+
+test('电脑历史配队仅是预设；实际路线、战斗或当前活动才标记占用，列表与预测一致',()=>{
+ const {env}=fixture();
+ const saved={...env.save,eventTeams:{raid:['new'],card:['new'],'zone:123':['new']},link:{stash:{team:['new']}}};
+ const e={...env,save:saved},row=()=>F.inventory(e,{filter:'ranked'}).rows.find(m=>m.uid==='new');
+ assert.equal(row().location,'pc');assert.equal(row().eligible,true);
+ assert.equal(F.preview(e,{uid:'new'}).mon.eligible,true);
+ for(const adv of [{event:{id:'raid'}},{zone:{id:123}},{league:{team:['new']}},{battle:{allies:['new']}}]){
+   saved.adv=adv;assert.equal(row().location,'reserved');assert.equal(row().eligible,false);
+   assert.equal(F.preview(e,{uid:'new'}).complete,false);
+   assert.equal(F.preview(e,{uid:'new',readOnly:true}).mon.eligible,false);
+ }
+ saved.adv={};saved.road=['new'];assert.equal(row().location,'reserved');
+ saved.road=[];assert.equal(row().location,'pc');assert.equal(F.preview(e,{uid:'new'}).mon.eligible,true);
+});

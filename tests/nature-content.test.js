@@ -22,12 +22,11 @@ test('真实内容页从无性格椰蛋树选择减项及颜色，经授权、�
  el('launcher').onclick();el('tab-growth').onclick();el('growth-nature').onclick();await next();
  el('nature-filter').value='maxrank';el('nature-filter').onchange();assert.match(el('nature-list').innerHTML,/椰蛋树/);
  el('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
- assert.equal(el('nature-selected').hidden,false);assert.equal(el('nature-forecast').innerHTML.match(/data-nature-td/g).length,16);
- el('nature-reserve-rainbow').value='0';el('nature-reserve-flavor').value='0';el('nature-horizon').value='15';
+ assert.equal(el('nature-selected').hidden,false);assert.equal(el('nature-forecast').innerHTML.match(/data-nature-td/g).length,11);
+ el('nature-reserve-rainbow').value='0';el('nature-reserve-flavor').value='0';el('nature-horizon').value='10';
  const dn=native.bridge.natureStatus({uid:'y',horizon:1}).forecast[0].taste.h,up=dn==='spa'?'atk':'spa';
  el('nature-flavor').value=up;el('nature-flavor').onchange();
- el('nature-forecast').onclick({target:{closest:()=>({dataset:{natureTd:'1'}})}});assert.equal(el('nature-start').disabled,true);
- el('nature-confirm').checked=true;el('nature-confirm').onchange();assert.equal(el('nature-start').disabled,false);
+ el('nature-forecast').onclick({target:{closest:()=>({dataset:{natureTd:'1'}})}});assert.equal(el('nature-start').disabled,false);assert.equal(el('nature-start').textContent,'开始喂食');
  // Native ordinary non-shiny wild battle does not affect this PC member or route. The same critical lock remains.
  s.adv={chapter:1,node:0,nodes:[{type:'wild'}],battle:{kind:'wild',wk:s.wildN-1,enemies:[{id:1,shiny:false}]}};
  const route=JSON.stringify([s.adv,s.team,s.wildN]);

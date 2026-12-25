@@ -87,11 +87,11 @@
   flex: none; max-height: none; overflow: visible; padding-right: 0; overscroll-behavior: auto;
 }
 @media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
-  #pc-hud #pc-berry-panel .pc-berry-footer { position: sticky; top: 0; z-index: 2; padding-top: 5px; }
+  #pc-hud #pc-berry-panel .pc-berry-footer { position: sticky; top: var(--pc-subtab-height, 0px); z-index: 2; padding-top: 5px; }
 }
 
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel .pc-berry-footer {
-  position: sticky; top: 0; z-index: 2; padding-top: 5px;
+  position: sticky; top: var(--pc-subtab-height, 0px); z-index: 2; padding-top: 5px;
 }
 
 #pc-hud .pc-berry-row { cursor:default; row-gap:8px; padding:11px 13px; }
@@ -108,3 +108,8 @@
 
 @media(max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px){#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}}
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}
+
+#pc-hud .pc-berry-heading strong{font-size:18px}
+#pc-hud .pc-berry-config label{font-size:13px}
+#pc-hud .pc-berry-config :is(select,input,button){font-size:14px;min-height:32px}
+#pc-hud .pc-berry-footer button{font-size:15px}

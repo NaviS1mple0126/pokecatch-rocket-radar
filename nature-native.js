@@ -13,7 +13,7 @@
     function env(c=context()){
       const ns=getNamespace(),save=c?.save;
       if(!save||!ns?.Game)return null;
-      return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,save,scope:scopeOf(save),observedAt:now(),
+      return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,moves:ns.MOVES,namespace:ns,save,scope:scopeOf(save),observedAt:now(),
         sourceReady:sourceReady(c)===true,safe:safeIdle(c)===true};
     }
     function rules(e){
@@ -30,11 +30,10 @@
       const matches=save.mons.filter(m=>m?.uid===target),mon=matches[0];
       if(matches.length!==1||!mon||mon.lent||!int(mon.id)||mon.id===0||!game.DEX?.[mon.id]||game.getMon(target)!==mon||game.bagOk(mon)!==null)return null;
       const baseId=forms.baseOf(mon.id);if(!int(baseId)||baseId===0||baseId===676||mon.id===676)return null;
-      // 原生仍可能保留在路线、联动另一背包或活动队伍中；保守不授予这些个体。
-      const lists=[save.road,save.link?.stash?.team];
-      if(save.eventTeams!=null&&!object(save.eventTeams))return null;
-      if(save.eventTeams)lists.push(...Object.values(save.eventTeams));
-      if(lists.some(x=>x!=null&&(!uids(x)||x.includes(target))))return null;
+      // 当前实际参战成员保持只读；历史活动/联动配队不禁止电脑喂食。
+      // 与列表共用判断，原生 bagOk 已确认当前地区背包资格。
+      const occupied=root.PCG_NATURE_FORECAST?.occupiedUids(save);
+      if(!occupied||occupied.has(target))return null;
       if(save.pension?.mons!=null&&(!Array.isArray(save.pension.mons)||save.pension.mons.some(x=>!uid(x?.mon?.uid)||x.mon.uid===target)))return null;
       if(save.under?.slots!=null&&(!Array.isArray(save.under.slots)||save.under.slots.some(x=>!Array.isArray(x?.mons)||x.mons.some(m=>!uid(m?.uid??m)||(m?.uid??m)===target))))return null;
       for(const k of ['worldOuts','mktOut'])if(save[k]!=null&&(!Array.isArray(save[k])||save[k].some(x=>x?.mon?.uid===target)))return null;
@@ -61,6 +60,7 @@
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
       const current=resolve(e,target),s=stock(e);if(!current)return {...out,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
       out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,eligible:true};out.stock=s;
+      if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
       for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}
       return out;

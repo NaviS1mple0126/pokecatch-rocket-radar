@@ -203,7 +203,7 @@ test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰�
 
 test('性格预测是养成基地独立子页，只在打开时读取自有库存，不占据其他主导航',()=>{
   const h=dailyFixture(),native=require('./native-navigation-harness.cjs').nurseryHarness(),vm=require('node:vm'),fs=require('node:fs');
-  for(const file of ['nature-forecast.js','nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
+  for(const file of ['nature-forecast.js','nature-planner.js','nature-recommendation.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
   const P=native.native.PCG_NATURE_PLANNER,ns=native.namespace,s=native.get(),g=ns.Game;
   ns.CONFIG.UNDERGROUND={RANK_MAX:5};g.rankOf=m=>Math.min(5,Math.max(0,Math.floor(+m?.rank||0)));
   ns.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};
@@ -212,7 +212,11 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   const m=g.getMon('y');m.id=373;m.shiny=true;m.rank=5;s.items={};
   // First page contains an unverifiable taste; it must not hide the valid shiny Salamence.
   s.mons.unshift({uid:'unverified',id:1,level:10,rank:5,taste:{h:'invalid',n:2}},{uid:'lower',id:4,level:60,rank:2});
-  ns.FORMS.baseOf=id=>id;g.DEX={373:{}};g.bagOk=()=>null;g.tastesOpen=()=>true;g.itemCount=()=>0;g.fixedRoll=()=>.2;
+  ns.FORMS.baseOf=id=>id;g.DEX={373:{types:['dragon','flying'],stats:{atk:135,spa:110}}};g.bagOk=()=>null;g.tastesOpen=()=>true;g.itemCount=()=>0;g.fixedRoll=()=>.2;
+  ns.CONFIG.MAX_LEVEL=100;ns.CONFIG.MOVE_BLACKLIST=[];ns.MOVES={claw:{cat:'phys',type:'dragon'},beam:{cat:'spec',type:'dragon'},support:{cat:'status',type:'normal'}};
+  g.statsOf=mon=>{assert.equal(mon.taste,null);return {atk:300,spa:180,def:150,spd:170};};
+  g.learnAllOf=()=>[[1,'claw'],[30,'beam'],[10,'support']];g.movePower=()=>90;g.moveAcc=()=>100;
+  g.cardStats=()=>({hp:321,atk:300,def:150,spa:180,spd:170,spe:240});g.mainMove=()=>({key:'dragon-claw',cat:'phys',type:'dragon',power:80,acc:92.7});
   for(const method of ['liveScope','natureInventory','natureStatus','natureForecast'])h.ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];
   const reads=()=>native.requests.filter(r=>r.command==='natureInventory').length;
   const old=native.isolated.PCG_BERRIES.scope(s);
@@ -230,7 +234,14 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.match(h.node('nature-list').innerHTML,/暴飞龙/);assert.match(h.node('nature-inventory-note').textContent,/符合筛选 1 只/);
   h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});assert.match(h.node('nature-current').innerHTML,/暴飞龙/);
   assert.equal(native.requests.filter(r=>r.command==='natureStatus').at(-1).scope,native.bridge.liveScope());
-  ns.Clock.sure=false;h.node('nature-confirm').checked=true;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-confirm').checked,false);assert.match(h.node('nature-current').textContent,/待核实|不可核实/);assert.equal(h.node('nature-plan').textContent,'');
+  assert.equal(native.requests.filter(r=>r.command==='natureStatus').at(-1).recommendation,true);assert.match(h.node('nature-recommendation').innerHTML,/输出.*固执/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/悠闲/);assert.equal(h.node('nature-flavor').value,'');
+  assert.match(h.node('nature-recommendation').innerHTML,/HP.*321.*攻击.*300.*防御.*150.*特攻.*180.*特防.*170.*速度.*240/);
+  assert.match(h.node('nature-recommendation').innerHTML,/主力招式.*龙爪.*物攻.*本系.*威力 80.*命中 92.7%/);
+  const readsBeforeRole=native.requests.length;
+  h.node('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
+  assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
+  assert.equal(native.requests.length,readsBeforeRole);assert.equal(h.node('nature-flavor').value,'');
+  ns.Clock.sure=false;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.match(h.node('nature-current').textContent,/待核实|不可核实/);assert.equal(h.node('nature-plan').textContent,'');
   h.node('nature-refresh').onclick();assert.match(h.node('nature-inventory-note').textContent,/暂未读完/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暂无符合条件/);
   ns.Clock.sure=true;h.advance();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);
   // Move the user's shiny to actual nursery storage. Search finds it even with completed taste, but cannot authorize feeding.
@@ -239,12 +250,22 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.match(h.node('nature-list').innerHTML,/暴飞龙.*培育屋.*仅查看/);assert.match(h.node('nature-list').innerHTML,/仅查看精灵详情/);
   const prior=native.requests.filter(r=>r.command==='natureStatus').length;
   h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
-  assert.equal(native.requests.filter(r=>r.command==='natureStatus').length,prior);assert.equal(h.node('nature-selected').hidden,false);assert.match(h.node('nature-plan').innerHTML,/仅可查看/);assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-forecast').innerHTML.match(/data-nature-td/g)?.length,16);
+  assert.equal(native.requests.filter(r=>r.command==='natureStatus').length,prior+1);assert.equal(h.node('nature-selected').hidden,false);assert.match(h.node('nature-plan').innerHTML,/仅可查看/);assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-forecast').innerHTML.match(/data-nature-td/g)?.length,11);
   assert.equal(native.requests.filter(r=>r.command==='natureInventory').at(-1).shinyOnly,true);
   assert.ok(native.requests.filter(r=>r.command==='natureInventory').at(-1).ids.includes(373));
+  assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
+  // Same exact individual returns to PC. Read-only cached row cannot suppress a fresh actionable status.
+  s.pension.mons=s.pension.mons.filter(x=>x.mon.uid!=='y');s.mons.push(m);h.advance();
+  assert.doesNotMatch(h.node('nature-list').innerHTML,/培育屋.*仅查看/);assert.match(h.node('nature-list').innerHTML,/电脑/);
+  assert.equal(h.node('nature-selected').dataset.readOnly,'false');assert.equal(h.node('nature-start').disabled,true);
+  assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
   native.lost(true);h.advance();assert.match(h.node('nature-inventory-note').textContent,/等待游戏账号/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);
   native.lost(false);s.trainer={...s.trainer,id:101};s.link={from:'kanto',to:'johto',side:'to'};s.mons=[];s.pension.mons=[];
   h.advance();assert.match(h.node('nature-inventory-note').textContent,/已读取 0/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);assert.deepEqual(native.calls,[]);
+  s.mons.push(m);h.node('nature-refresh').onclick();
+  h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
+  assert.match(h.node('nature-recommendation').innerHTML,/输出.*固执/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/悠闲/);
+
   h.node('growth-berry').onclick();h.advance();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
   assert.deepEqual(h.actions,[]);
 });

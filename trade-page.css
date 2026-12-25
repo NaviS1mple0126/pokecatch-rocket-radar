@@ -9,3 +9,5 @@
 #screen-trade .pcg-trade-notice[data-result="returning"]>strong{color:#ffda89}
 #screen-trade .pcg-trade-history{display:grid;gap:5px;margin:5px 0;min-width:0}
 #screen-trade .pcg-trade-history>.pcg-trade-notice{margin:0}
+#screen-trade .pcg-trade-notice>strong{font-size:14px}
+#screen-trade .pcg-trade-notice>span{font-size:13px}

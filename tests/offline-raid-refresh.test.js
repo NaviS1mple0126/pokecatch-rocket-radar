@@ -8,7 +8,7 @@ const script = fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'u
 const flush = () => new Promise(r => setImmediate(r));
 function harness(options = {}) {
   let now = 100000, title = options.title ?? true, serial = 0, reloads = 0, replacements = 0, clicks = 0;
-  const timers = new Map(), elements = new Map(), tasks = [], events = {};
+  const timers = new Map(), elements = new Map(), tasks = [], events = {}, emitted = [], reads = [], intervals = [];
   let save = { trainer: { id: 42, since: 17 }, lastTick: 99000, adv: {
     event: { raid: true, id: 132, reg: 'kanto', date: '2026-12-22' }, ...(options.adv || {}) } };
   const job = { id: 132, name: '异色百变怪', owner: '[42,17]', at: now, phase: 'away',
@@ -27,12 +27,12 @@ function harness(options = {}) {
     if (options.afterClick) save = options.afterClick(save);
   } };
   class Clock extends Date { static now() { return now; } }
-  const c = { Date: Clock, setInterval() {},
+  const c = { Date: Clock, setInterval(fn,ms) { intervals.push({fn,ms}); }, CustomEvent: class{constructor(type,options={}){this.type=type;this.detail=options.detail;}}, dispatchEvent:e=>{emitted.push(e);},
     setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; }, clearTimeout: id => timers.delete(id),
     addEventListener: (name, fn) => { events[name] = fn; },
     location: { href: 'https://pokecatch-online.app/', reload() { reloads++; }, replace() { replacements++; } },
     localStorage: { getItem: () => JSON.stringify(save) },
-    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async values => Object.assign(data, values) } } },
+    chrome: { storage: { local: { get: async key => {reads.push(key);return Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]]));}, set: async values => Object.assign(data, values) } } },
     navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
     PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
       tasks.push({ name, args }); if (options.error) throw Error(options.error);
@@ -55,7 +55,7 @@ function harness(options = {}) {
     }
     return { done, promise };
   }
-  return { c, data, tasks, elements, events, runTick, get, job,
+  return { c, data, tasks, elements, events, emitted, reads, intervals, runTick, get, job,
     advance: async () => { await flush(); const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
       if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); } },
     setTitle: value => { title = value; }, finishCapture, elapse: ms => { now += ms; }, setSave: value => { save = value; }, save: () => save,
@@ -89,7 +89,7 @@ test('无任务停在继续页时即使存档仍带捕获战也不自动离开�
 test('慢电脑扩展存储读取超时不能当成没有任务再刷新', async () => {
   for (const missing of [CFG, JOB]) {
     const h = harness({ title: false, noJob: false });
-    h.c.chrome.storage.local.get = key => key === missing ? new Promise(() => {}) : Promise.resolve({ [key]: h.data[key] });
+    h.c.chrome.storage.local.get = key => (Array.isArray(key)?key:[key]).includes(missing) ? new Promise(() => {}) : Promise.resolve(Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,h.data[k]])));
     const run = await h.runTick();
     assert.equal(run.done, true);
     assert.equal(h.stats().reloads, 0);
@@ -351,4 +351,60 @@ test('同账号但不同联区组合即使同侧仍不交接旧捕获任务',asy
    raids:{done:{'kanto|2026-12-22':101000},doneBoss:{'kanto|2026-12-22':132}}});
  const r=await h.runTick();assert.equal(r.done,true);await r.promise;
  assert.equal(h.data[JOB].phase,'confirmed');assert.match(h.data[JOB].error,/账号或地区变化/);assert.equal(h.stats().clicks,0);
+});
+
+test('确认捕获后关闭已核实的原生离线小结，同一次轮询完成交接并立即通知扫荡', async()=>{
+  const h=harness({title:false,job:{phase:'settle',tick:99000,continueIssued:true}});
+  h.save().lastTick=100000;h.finishCapture();
+  let recap=true,close=0;
+  const btn={disabled:false,getClientRects:()=>recap?[1]:[],click(){close++;recap=false;}};
+  const modal={classList:{length:4},getClientRects:()=>recap?[1]:[],querySelector(sel){
+    if(sel==='.dc-head > h2')return {textContent:'欢迎回来！'};
+    if(sel==='.modal-actions > button:only-child')return btn;
+    return {};
+  }};
+  const query=h.c.document.querySelector,all=h.c.document.querySelectorAll;
+  h.c.document.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.oc-modal'?recap?modal:null:query(sel);
+  h.c.document.querySelectorAll=sel=>recap&&sel.includes('.modal')?[modal]:all(sel);
+  await h.runTick();
+  assert.equal(close,1);assert.equal(h.data[JOB],null,'不必多等一次定时轮询才清理任务');
+  assert.deepEqual(h.emitted.map(e=>e.type),['pcg-offline-auto-hold','pcg-offline-auto-hold','pcg-offline-capture-settled']);
+  assert.equal(h.tasks.length,0);assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+});
+
+test('连续等待捕获不重复通知HUD重算、不重复保存相同的阻塞状态；仅活动结算有短轮询', async()=>{
+  const h=harness({title:false,job:{phase:'confirmed',tick:99000,continueIssued:true}});
+  let writes=0;const set=h.c.chrome.storage.local.set;
+  h.c.chrome.storage.local.set=async values=>{writes++;return set(values);};
+  await h.runTick();assert.equal(h.data[JOB].phase,'confirmed');assert.equal(writes,1);
+  for(let i=0;i<4;i++)await h.runTick();
+  assert.equal(writes,1);assert.equal(h.emitted.filter(e=>e.type==='pcg-offline-auto-hold'&&e.detail===true).length,1);
+  assert.ok(h.reads.some(k=>Array.isArray(k)&&k.includes(CFG)&&k.includes(JOB)&&k.includes('pcg.offlineAutoReceipt.v1')));
+  const fast=h.intervals.find(i=>i.ms===250);assert.ok(fast);
+  h.c.document.hidden=true;const count=h.reads.length;fast.fn();await flush();assert.equal(h.reads.length,count,'手机后台不额外高频查询');
+  h.c.document.hidden=false;h.save().lastTick=100001;h.finishCapture();fast.fn();for(let i=0;i<12;i++)await flush();
+  assert.equal(h.data[JOB],null);assert.equal(h.emitted.filter(e=>e.type==='pcg-offline-capture-settled').length,1);
+  const before=h.reads.length;fast.fn();await flush();assert.equal(h.reads.length,before,'无结算任务不高频查询');
+});
+
+test('已经落盘的确切新捕获记录无需等待lastTick再次推进；未带时间的世界Boss仍保持原保护', async()=>{
+  const h=harness({title:false,job:{phase:'settle',tick:99000,continueIssued:true}});
+  h.finishCapture();assert.equal(h.save().lastTick,99000);
+  await h.runTick();assert.equal(h.data[JOB],null);assert.equal(h.tasks.length,0);
+  const w=harness({title:false,job:{phase:'settle',tick:99000,id:493,foe:493,target:{kind:'world',id:493,edition:7,fall:90000}}});
+  w.setSave({...w.save(),adv:{},wb:{caught:7},lastTick:99000});
+  await w.runTick();assert.notEqual(w.data[JOB],null,'无专属时间的记录不能以旧tick核实');
+  w.save().lastTick=100001;await w.runTick();assert.equal(w.data[JOB],null);
+});
+
+test('即使捕获已经核实，其他原生弹窗也绝不自动关闭或提前启动下一只',async()=>{
+  const h=harness({title:false,job:{phase:'settle',tick:99000,continueIssued:true}});h.finishCapture();h.save().lastTick=100001;
+  let closes=0;const modal={getClientRects:()=>[1],querySelector:s=>s==='.dc-head > h2'?{textContent:'Fin du run !'}:s==='.modal-actions > button:only-child'?{disabled:false,getClientRects:()=>[1],click(){closes++;}}:{}};
+  const query=h.c.document.querySelector,all=h.c.document.querySelectorAll;
+  h.c.document.querySelector=s=>s==='#modal-root.open > .modal.dexcard-modal.oc-modal'?modal:query(s);
+  h.c.document.querySelectorAll=s=>s.includes('.modal')?[modal]:all(s);
+  await h.runTick();assert.equal(closes,0);assert.equal(h.data[JOB].phase,'confirmed');
+  assert.equal(h.emitted.filter(e=>e.type==='pcg-offline-capture-settled').length,0);
+  h.c.document.querySelector=query;h.c.document.querySelectorAll=all;await h.runTick();
+  assert.equal(h.data[JOB],null);
 });

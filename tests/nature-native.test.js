@@ -7,7 +7,7 @@ const P=require('../nature-planner.js');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 function fixture(taste=null,td=0){
   const h=nurseryHarness(),g=h.namespace.Game;
-  for(const name of ['nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
+  for(const name of ['nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
   const s=h.get();s.mons.find(m=>m.uid==='y').taste=taste;s.mons.find(m=>m.uid==='y').td=td;
   s.items=Object.fromEntries(P.ITEMS.map(k=>[k,30]));
   h.namespace.FORMS.baseOf=id=>id===67601?676:id;
@@ -42,7 +42,7 @@ test('口味只调用指定目标上升项一次，td未变化，库存保底和
 });
 test('亲代、外出、战斗队、交易、联动钱包、不明或花饰形态一律不授予也不执行',()=>{
   for(const mutate of [
-    h=>h.get().team.push('y'),h=>{h.get().road=['y'];},h=>{h.get().eventTeams={raid:['y']};},h=>{h.get().link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};},
+    h=>h.get().team.push('y'),h=>{h.get().road=['y'];},h=>{h.get().eventTeams={raid:['y']};h.get().adv.event={id:'raid'};},h=>{h.get().link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};h.g.bagOk=()=> '错误背包';},
     h=>{h.get().under={slots:[{mons:[{uid:'y'}]}]};},h=>{h.get().pension.mons.push({mon:{uid:'y'}});},h=>{h.get().worldOuts=[{mon:{uid:'y'}}];},
     h=>{h.g.getMon('y').lent=true;},h=>{h.g.getMon('y').id=67601;},h=>{h.g.bagOk=()=> '错误背包';},h=>{h.g.tastesOpen=()=>false;},
     h=>{h.get().mons.push({...h.g.getMon('y')});}
@@ -114,4 +114,19 @@ test('普通非闪战斗和后台PC方块有精确原生路线证明，异色/�
  changed.g.useMystery=target=>{const v=native(target);changed.get().adv.node++;return v;};
  assert.equal(changed.bridge.natureAct(p2.intent,a2.grant).ok,false);
  assert.equal(changed.bridge.natureAct(p2.intent,a2.grant).called,false);assert.equal(changed.calls.length,1);
+});
+
+test('历史活动/联动预设不占用当前电脑个体，原生实时资格允许正常喂食',()=>{
+  const h=fixture(),s=h.get();s.eventTeams={raid:['y'],card:['y'],'zone:123':['y']};
+  s.link={from:'kanto',to:'johto',side:'from',stash:{team:['y']}};
+  const snap=h.snapshot(),cfg={...h.cfg,scope:snap.scope},p=h.plan(cfg),a=h.bridge.natureArm(cfg);
+  assert.equal(snap.mon.eligible,true);assert.equal(a.ok,true);assert.equal(p.kind,'rainbow');
+  assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.deepEqual(h.calls,[['rainbow','y']]);
+  assert.deepEqual(s.eventTeams,{raid:['y'],card:['y'],'zone:123':['y']});
+  for(const mutate of [
+    x=>{x.get().adv.event={id:'raid'};x.get().eventTeams={raid:['y']};},
+    x=>{x.get().adv.zone={id:123};x.get().eventTeams={'zone:123':['y']};},
+    x=>{x.get().adv.league={reg:'kanto',team:['y']};},
+    x=>{x.get().adv.battle={allies:['y']};}
+  ]){const a=fixture();mutate(a);assert.equal(a.snapshot().mon,null);assert.equal(a.bridge.natureArm(a.cfg).ok,false);assert.deepEqual(a.calls,[]);}
 });

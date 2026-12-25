@@ -66,3 +66,11 @@
 #pc-hud .pc-rank-row[data-rank-focus="true"] .pc-rank-number{background:#864c49;color:#ffe3a0}
 
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-number{font-size:11px}
+
+#pc-hud .pc-rank-top>strong{font-size:16px}
+#pc-hud .pc-rank-filters :is(select,#pc-rank-search){font-size:14px}
+#pc-hud .pc-rank-filters>label>span,#pc-hud .pc-rank-owned,#pc-hud .pc-rank-head{font-size:13px}
+#pc-hud .pc-rank-mon-text>b{font-size:15px;overflow-wrap:anywhere}
+#pc-hud .pc-rank-mon-text>small{font-size:12px;overflow-wrap:anywhere}
+#pc-hud .pc-rank-row>summary>:is(span:nth-child(3),span:nth-child(4)){font-size:16px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-row>summary>:is(span:nth-child(3),span:nth-child(4)){font-size:14px}

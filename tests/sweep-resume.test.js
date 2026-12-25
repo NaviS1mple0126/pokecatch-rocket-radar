@@ -19,7 +19,7 @@ function page(shared) {
   const timers = new Map();
   let serial = 0, alive = true;
   const storage = {
-    get: async key => structuredClone({ [key]: shared.data[key] }),
+    get: async key => structuredClone(Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,shared.data[k]]))),
     set: async value => Object.assign(shared.data, structuredClone(value))
   };
   const context = { console: { log() {}, error() {} }, Date, crypto: webcrypto,

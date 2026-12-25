@@ -108,7 +108,7 @@
   function nurseryFeed(intent,grant){return request('nurseryFeed',{grant,scope:intent.scope,uid:intent.uid,berry:intent.berry,intent,action:++action,deadline:Date.now()+500});}
   function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
   function natureInventory({offset=0,limit=100,scope,filter='topup',shinyOnly=false,ids=[]}={}) {return request('natureInventory',{offset,limit,scope,filter,shinyOnly,ids})?.inventory??null;}
-  function natureForecast({uid,scope,horizon=15,target,readOnly=false}={}) {return request('natureForecast',{uid,scope,horizon,target,readOnly})?.forecast??null;}
+  function natureForecast({uid,scope,horizon=15,target,readOnly=false,recommendation=false}={}) {return request('natureForecast',{uid,scope,horizon,target,readOnly,recommendation})?.forecast??null;}
   function natureStatus(input,scope,horizon=15){return request('natureStatus',typeof input==='string'?{uid:input,scope,horizon}:input||{})?.status??null;}
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}

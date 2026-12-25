@@ -1464,3 +1464,28 @@
 #pc-hud .pc-today-road:has([data-quality="unknown"]) .pc-road-stat-unit{display:none}
 #pc-hud .pc-today-road:has([data-quality="partial"]) #pc-today-road-coverage{color:#ffdb94}
 #pc-hud #pc-today-road-coverage{font-size:11px;line-height:1.45}
+
+/* Readable primary typography without enlarging every secondary badge or changing the scroll model. */
+#pc-hud .pc-nav button{font-size:14px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{font-size:13px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav button{font-size:13px}
+#pc-hud :is(.pc-today-task-name strong,.pc-today-heading h2,#pc-today-road-title){font-size:16px}
+#pc-hud .pc-today-task-value strong{font-size:19px}
+#pc-hud :is(.pc-today-task-value small,.pc-today-task-hint,.pc-today-state,#pc-today-reset-short,#pc-today-road-status,#pc-today-road-coverage,.pc-road-stat-unit){font-size:12px}
+#pc-hud .pc-today-road-metrics small{font-size:13px}
+#pc-hud .pc-today-road-metrics strong{font-size:28px}
+#pc-hud #pc-road-panel .pc-row-name{font-size:18px}
+#pc-hud #pc-road-panel .pc-row-time{font-size:14px}
+#pc-hud #pc-road-panel .pc-track-card p{font-size:14px}
+#pc-hud #pc-road-panel :is(.pc-track-state,.pc-mission-distance small,.pc-capture-last){font-size:12px}
+#pc-hud .pc-road-metrics .pc-nearest-diagnostic>summary{font-size:13px}
+#pc-hud #pc-nearest-details .pc-diag-stat span{font-size:12px;white-space:normal}
+#pc-hud #pc-dex-panel :is(.pc-dex-region>b,.pc-dex-identity b){font-size:15px}
+#pc-hud #pc-dex-panel .pc-dex-region>strong{font-size:19px}
+#pc-hud #pc-dex-panel :is(.pc-dex-region-meta,.pc-dex-lock,.pc-dex-identity small,.pc-dex-tag){font-size:12px}
+#pc-hud #pc-dex-panel :is(.pc-dex-filters select,.pc-dex-filters input,.pc-dex-lookup,#pc-dex-status){font-size:14px}
+#pc-hud #pc-dex-panel .pc-dex-lookup{min-height:32px}
+#pc-hud #pc-offline-panel :is(.pc-offline-catchable-head strong,.pc-sweep-chip,.pc-sweep-reg-head){font-size:14px}
+#pc-hud #pc-offline-panel :is(.pc-sweep-chip small,.pc-sweep-reg-head button,.pc-sweep-hint){font-size:12px}
+#pc-hud #pc-offline-panel :is(.pc-offline-catchable-list,.pc-offline-catchable-head button,#pc-offline-message){font-size:14px}
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-dex-panel .pc-dex-region>strong{font-size:17px}
