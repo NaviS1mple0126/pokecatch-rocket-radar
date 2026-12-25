@@ -235,8 +235,8 @@ test('树果模式互斥，退出自动吃果即清除额外授权', () => {
 });
 
 test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {
-  const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<section class="pc-candidates"/)[1];
-  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear']) assert.ok(main.includes('id="' + id + '"'), id);
+  const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<div class="pc-list-title">/)[1];
+  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-road-find']) assert.ok(main.includes('id="' + id + '"'), id);
   assert.doesNotMatch(main, /pc-help|pc-metrics-details/);
   assert.match(ui.markup, /pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"[\s\S]*?<\/details>/);
   const settings = ui.markup.slice(ui.markup.indexOf('id="pc-road-settings"'), ui.markup.indexOf('class="pc-road-overview"'));

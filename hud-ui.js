@@ -236,7 +236,7 @@
           <div id="pc-track" aria-live="polite"></div>
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标（不计入候选）</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
-          <details class="pc-metrics-details">
+          <div class="pc-road-metrics"><details class="pc-metrics-details">
             <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><span class="pc-more">明细</span></summary>
             <div id="pc-status-details"></div>
           </details>
@@ -244,6 +244,7 @@
             <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
             <div id="pc-nearest-details"></div>
           </details>
+          </div>
           <div class="pc-road-toolbar">
             <div class="pc-road-switches">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
@@ -274,7 +275,7 @@
             <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
             <label id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
           </div>
-          <div class="pc-fruit-mode" role="group" aria-label="智能树果">
+          <div class="pc-fruit-controls"><div class="pc-fruit-mode" role="group" aria-label="智能树果">
             <strong>智能树果</strong>
             <div class="pc-mode-buttons">
               <button type="button" id="pc-berry-off" aria-pressed="true">关闭</button>
@@ -286,6 +287,7 @@
             <span>额外授权</span>
             <label class="pc-label" title="允许使用蔓莓果和金色蔓莓果"><input type="checkbox" id="pc-target-capture">捕获果</label>
             <label class="pc-label"><input type="checkbox" id="pc-target-shiny">星桃果</label>
+          </div>
           </div>
           <div class="pc-road-progress"><span id="pc-pace">正在采样实际遭遇速度</span>
             <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
@@ -299,25 +301,24 @@
             </details>
           </div>
           <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
-          <div class="pc-road-overview">
+          <section class="pc-candidates" aria-label="闪光候选">
+            <div class="pc-road-overview">
             <div class="pc-candidate-filters" aria-label="候选列表筛选">
               <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴收益优先</option><option value="rarity">高稀有度可捕获优先</option></select>
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
               <input id="pc-road-search" type="search" maxlength="80" placeholder="搜索精灵名称" aria-label="按精灵名称筛选" autocomplete="off">
+              <button type="button" id="pc-road-find" title="跨未来闪点搜索精灵">跨点搜索</button>
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
             </div>
-          </div>
-          <section class="pc-candidates" aria-label="闪光候选">
-            <div class="pc-candidate-filters" aria-label="未来闪点浏览">
+            </div>
+            <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><div class="pc-candidate-filters pc-road-browse-controls" aria-label="未来闪点浏览">
               <button type="button" id="pc-road-prev">‹ 上个</button>
               <button type="button" id="pc-road-next">下个 ›</button>
-              <button type="button" id="pc-road-find">跨点搜索</button>
               <button type="button" id="pc-road-default">推荐点</button>
-            </div>
-            <p id="pc-road-browse-status" class="pc-capture-last" role="status"></p>
-            <div class="pc-list-title"><div><strong>可捕获候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><span class="pc-count" id="pc-count">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
+            </div><span class="pc-count" id="pc-count">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
+            <div class="pc-candidate-notices"><p id="pc-road-browse-status" class="pc-capture-last" role="status" title="查看闪点不会自动切换追踪目标"></p>
             <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
-            <div class="pc-preview" id="pc-preview"></div>
+            <div class="pc-preview" id="pc-preview"></div></div>
             <div class="pc-list" id="pc-list">正在计算…</div>
           </section>
 
@@ -422,7 +423,7 @@
     });
   }
   function berryPreview(proposals, enabled) {
-    if (!proposals.length) return '<div class="pc-preview-empty">树果预演 · 暂无新增安全候选，下方列表已计入当前果效</div>';
+    if (!proposals.length) return '<div class="pc-preview-empty">树果预演：无新增安全候选（已计入果效）</div>';
     const labels = { 'cheri-berry': '只遇常见', 'nanab-berry': '稀有 ×2', 'bluk-berry': '少见 ×2', 'enigma-berry': '未收录 ×3' };
     const rows = proposals.map(({ track, keys }, i) => {
       const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' · ' + labels[key]).join(' ＋ ');

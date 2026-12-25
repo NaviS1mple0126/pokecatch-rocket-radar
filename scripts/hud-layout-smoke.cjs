@@ -155,7 +155,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
     ['全部', '常见', '少见', '稀有'], '稀有度菜单只保留四项');
-  for (const [width, height] of [[1280, 920], [1280, 820], [1280, 740], [360, 800], [390, 844], [320, 640], [768, 350]]) {
+  for (const [width, height] of [[1280, 920], [560, 850], [1280, 820], [1280, 740], [360, 800], [390, 844], [320, 640], [768, 350]]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
     const layout = await game(`(() => {
@@ -170,7 +170,8 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
-        bodyScroll:body.scrollHeight>body.clientHeight+1,
+        bodyScroll:body.scrollHeight>body.clientHeight+1, listOverflow:getComputedStyle(list).overflowY,
+        inline:document.getElementById('pc-panel').dataset.candidateInline==='true',
         navRows:new Set([...document.querySelectorAll('#pc-nav button')].map(e=>e.offsetTop)).size};
     })()`);
     console.log('HUD空间', width, height, JSON.stringify(layout));
@@ -180,17 +181,17 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     assert.equal(layout.commonVisible, true, '常用筛选与K加成概览须在设置外常驻');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
     assert.equal(layout.navRows, 1);
-    if (width > 500 && height > 700) {
+    if (width > 500 && height > 700 && !layout.inline) {
       assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
       assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');
     } else {
-      assert.ok(layout.bodyScroll && layout.height >= 200, '矮屏应能滚动正文访问完整列表');
+      assert.ok(layout.bodyScroll && layout.height >= 200 && layout.listOverflow === 'visible', '矮屏应能单正文滚动访问完整列表');
       await game('document.querySelector(".pc-candidates").scrollIntoView({block:"start"});true');
       const visible = await game(`(() => {const a=document.getElementById('pc-list').getBoundingClientRect(),
         b=document.getElementById('pc-body').getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)})()`);
       assert.ok(visible > 90, '矮屏列表不可达');
     }
-    const scrollId = width <= 500 ? 'pc-body' : 'pc-list';
+    const scrollId = width <= 500 || height <= 700 || layout.inline ? 'pc-body' : 'pc-list';
     await game(`document.getElementById("${scrollId}").scrollTop=120;true`);
     const scroll = await game(`document.getElementById("${scrollId}").scrollTop`);
     await delay(1200);
@@ -235,7 +236,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
           document.getElementById('pc-body').scrollTop=0;true`);
       }
     } else {
-      assert.equal(await game('getComputedStyle(document.getElementById("pc-road-top")).display'), 'none', '桌面不显示回顶部按钮');
+      if (!layout.inline && height > 700) assert.equal(await game('getComputedStyle(document.getElementById("pc-road-top")).display'), 'none', '桌面候选独立滚动不显示回顶部按钮');
     }
     await game('document.getElementById("pc-list").scrollTop=0;document.getElementById("pc-body").scrollTop=0;true');
     const png = await call('Page.captureScreenshot', { format: 'png' }, session);
@@ -268,9 +269,34 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       await game(`document.querySelector(".pc-metrics-details").open=${original.metrics};
         document.getElementById("pc-nearest-diagnostic").open=${original.diagnostic};
         document.getElementById("pc-body").scrollTop=0;true`);
-      if(width===1280&&!original.diagnostic) assert.equal(await game('getComputedStyle(document.getElementById("pc-body")).overflowY'), 'hidden',
+      if(width===1280&&!original.diagnostic&&!original.metrics&&!layout.inline) assert.equal(await game('getComputedStyle(document.getElementById("pc-body")).overflowY'), 'hidden',
         '关闭诊断恢复桌面仅滚候选的原布局');
     }
+  }
+  // 用户反馈场景：560px面板，授权、风险、跨点浏览与果效说明同时存在。
+  for (const [width,height] of [[1280,920],[560,850],[1280,560],[390,700]]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);
+    await delay(150);
+    const stressed = await controls(`(() => {
+      const get=id=>document.getElementById(id), body=get('pc-body'), list=get('pc-list');
+      const old=[get('pc-extra-fruit').hidden,get('pc-arrival-risk').textContent,get('pc-road-browse-status').textContent,get('pc-preview').innerHTML];
+      get('pc-extra-fruit').hidden=false;
+      get('pc-arrival-risk').textContent='天气或时段可能变化，临近目标重新复核';
+      get('pc-road-browse-status').textContent='查看 K 123456 · 剩余 1700 场（仅查看） · 可用 35 点 · 扫描至 K 234567';
+      get('pc-preview').innerHTML=window.PCG_HUD_UI.berryPreview([],false);
+      body.scrollTop=0;list.scrollTop=0;
+      const b=body.getBoundingClientRect(), r=list.getBoundingClientRect(), desktop=${width}>500&&${height}>=850;
+      const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
+      const controls=['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-find','pc-road-filter-clear','pc-road-prev','pc-road-next','pc-road-default','pc-target-capture','pc-target-shiny'].every(id=>get(id).getBoundingClientRect().height>0);
+      const result={complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),
+        scroll:getComputedStyle(body).overflowY,listScroll:getComputedStyle(list).overflowY,controls,
+        horizontal:body.scrollWidth<=body.clientWidth+1,desktop};
+      get('pc-extra-fruit').hidden=old[0];get('pc-arrival-risk').textContent=old[1];get('pc-road-browse-status').textContent=old[2];get('pc-preview').innerHTML=old[3];
+      return result;
+    })()`);
+    assert.ok(stressed.controls&&stressed.horizontal,'紧凑筛选/导航/授权完整可用：'+JSON.stringify(stressed));
+    if(stressed.desktop) assert.ok(stressed.complete>=2&&stressed.visible>=200,'桌面候选至少两张完整可见：'+JSON.stringify(stressed));
+    else assert.ok(stressed.scroll==='auto'&&stressed.listScroll==='visible','矮窗仅正文滚动：'+JSON.stringify(stressed));
   }
   // 实际触摸事件：从非选中卡片开始滑动，浏览器自然取消按钮点击且正文滚动。
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false }, session);

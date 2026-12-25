@@ -1058,3 +1058,68 @@
 #pc-hud .pc-widget[data-custom-size="true"][data-compact="true"] #pc-road-panel .pc-list {
   flex: none; min-height: 0; height: auto; overflow: visible; overscroll-behavior: auto;
 }
+
+/* 候选优先：紧凑常驻操作区，同页保留全部追踪/果效/风险/筛选信息。 */
+#pc-hud #pc-road-panel { gap: 4px; }
+#pc-hud .pc-body:has(> #pc-road-panel:not([hidden])) { padding-block: 7px; }
+#pc-hud #pc-road-panel .pc-track-card { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: stretch; }
+#pc-hud #pc-road-panel .pc-track-heading { padding-block: 6px; gap: 6px; }
+#pc-hud #pc-road-panel .pc-mission-distance { align-self: center; padding: 4px 8px; gap: 2px 8px; justify-content: end; }
+#pc-hud #pc-road-panel .pc-mission-distance strong { font-size: 22px; }
+#pc-hud #pc-road-panel .pc-track-card p { grid-column: 1 / -1; max-height: none; overflow: visible; font-size: 13px; line-height: 1.45; padding: 4px 9px; }
+#pc-hud #pc-road-panel .pc-track-card:not(:has(.pc-mission-distance)) .pc-track-heading { grid-column: 1 / -1; }
+#pc-hud .pc-road-metrics { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 3px 8px; min-width: 0; }
+#pc-hud .pc-road-metrics > details { flex: 1 1 230px; min-width: 0; }
+#pc-hud .pc-road-metrics > details[open] { flex-basis: 100%; }
+#pc-hud .pc-road-metrics .pc-status-box { padding-block: 2px; }
+#pc-hud .pc-road-metrics .pc-next { gap: 4px; }
+#pc-hud .pc-road-metrics .pc-next strong { font-size: 20px; }
+#pc-hud .pc-road-metrics .pc-metrics-details > summary { min-height: 30px; gap: 4px; }
+#pc-hud .pc-fruit-controls { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 2px 10px; min-width: 0; }
+#pc-hud #pc-road-panel .pc-fruit-mode { gap: 5px; flex: 0 1 auto; margin: 0; }
+#pc-hud #pc-road-panel .pc-mode-buttons button { padding-inline: 8px; }
+#pc-hud #pc-road-panel #pc-extra-fruit { gap: 0 6px; flex: 1 1 auto; justify-content: end; }
+#pc-hud #pc-road-panel .pc-road-progress { line-height: 1.4; }
+#pc-hud #pc-road-panel .pc-capture-last { margin: 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+#pc-hud #pc-road-panel .pc-candidates { gap: 3px; min-height: 0; }
+#pc-hud #pc-road-panel .pc-candidate-filters { flex-wrap: wrap; margin: 0; gap: 4px; }
+#pc-hud #pc-road-panel .pc-candidate-filters :is(select,input,button) { height: 32px; padding-inline: 5px; }
+#pc-hud #pc-road-panel #pc-road-sort { flex: 0 1 138px; }
+#pc-hud #pc-road-panel #pc-road-rarity { flex: 0 1 76px; }
+#pc-hud #pc-road-panel #pc-road-search { flex: 1 1 86px; }
+#pc-hud #pc-road-panel .pc-list-title { flex-wrap: wrap; gap: 3px 6px; padding-bottom: 1px; }
+#pc-hud #pc-road-panel .pc-list-title .pc-road-browse-controls { flex: 1 1 auto; justify-content: end; }
+#pc-hud #pc-road-panel .pc-list-title .pc-road-browse-controls button { white-space: nowrap; }
+#pc-hud .pc-candidate-notices { display: flex; flex: none; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#pc-hud .pc-candidate-notices .pc-preview { max-height: none; overflow: visible; margin: 0; font-size: 12px; }
+#pc-hud .pc-candidate-notices .pc-preview :is(summary,.pc-preview-empty) { padding: 2px 6px; position: static; }
+#pc-hud .pc-candidate-notices .pc-preview:has(details[open]) { flex: 1 0 100%; }
+#pc-hud #pc-road-panel .pc-list { gap: 5px; }
+#pc-hud #pc-road-panel .pc-list .pc-row { padding-block: 7px; min-height: 76px; }
+/* 单正文滚动：矮窗、窄窗及展开长诊断/预演时，正文自然撑高，候选不设固定小盒。 */
+#pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) .pc-body:has(> #pc-road-panel:not([hidden])),
+#pc-hud .pc-body:has(> #pc-road-panel:not([hidden]) :is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { overflow-y: auto; }
+#pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { flex: none; }
+#pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel > .pc-candidates,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) > .pc-candidates,
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) > .pc-candidates { flex: none; height: auto; min-height: 0; }
+#pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel .pc-list,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) .pc-list,
+#pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) .pc-list { flex: none; height: auto; min-height: 0; overflow: visible; overscroll-behavior: auto; padding-right: 0; }
+#pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-top,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) #pc-road-top { display: inline-flex; align-items: center; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-track-card { grid-template-columns: minmax(0,1fr); }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-mission-distance { justify-content: space-between; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-extra-fruit { justify-content: start; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-list-title .pc-road-browse-controls { display: flex; flex-wrap: wrap; justify-content: start; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud #pc-road-panel .pc-candidate-filters :is(select,input,button) { min-height: 40px; }
+  #pc-hud #pc-road-panel .pc-list-title .pc-road-browse-controls { display: flex; flex-wrap: wrap; justify-content: start; }
+}
+
+#pc-hud #pc-road-panel :is(#pc-nearest-details,#pc-pinned-target) { max-height: none; overflow: visible; }
+#pc-hud #pc-road-panel #pc-road-top { min-height: 32px; padding: 4px 6px; border: 1px solid var(--pc-border); border-radius: 6px; color: var(--pc-text); background: var(--pc-surface); white-space: nowrap; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud #pc-road-panel #pc-road-top { min-height: 40px; }
+}

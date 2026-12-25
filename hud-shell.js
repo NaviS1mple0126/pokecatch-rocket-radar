@@ -95,10 +95,30 @@
     }
     return { closeAll, escape, measure, containFocus };
   }
+  // 依据路闪实际剩余高度切换滚动所有权，不改用户的窗口尺寸。
+  function bindCandidateSpace(doc, panel) {
+    const body = doc.getElementById('pc-body'), road = doc.getElementById('pc-road-panel'), list = doc.getElementById('pc-list');
+    function measure() {
+      if (panel.hidden || road?.hidden || !body?.clientHeight || !list?.getBoundingClientRect) return;
+      const usable = body.clientHeight - (list.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 8;
+      if (!Number.isFinite(usable)) return;
+      const inline = panel.dataset.candidateInline === 'true';
+      const next = usable < (inline ? 226 : 210);
+      if (next !== inline) {
+        panel.dataset.candidateInline = String(next);
+        if (!next && panel.dataset.compact !== 'true') body.scrollTop = 0;
+      }
+    }
+    if (root.ResizeObserver && body && list && road?.querySelectorAll) {
+      const observer = new root.ResizeObserver(measure);
+      for (const el of [body, list, ...road.querySelectorAll(':scope > :not(.pc-candidates), .pc-road-overview, .pc-list-title, .pc-candidate-notices')]) observer.observe(el);
+    }
+    return measure;
+  }
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
-    const roadPanels = bindRoadPanels(doc, panel);
+    const roadPanels = bindRoadPanels(doc, panel), measureCandidateSpace = bindCandidateSpace(doc, panel);
     const roadTop = doc.getElementById('pc-road-top'), body = doc.getElementById('pc-body');
     if (roadTop && body) roadTop.onclick = () => { body.scrollTop = 0; };
     const move = doc.getElementById('pc-panel-move'), scale = doc.getElementById('pc-panel-scale');
@@ -171,7 +191,7 @@
       panel.dataset.panelTight = String(width <= 400);
       panel.dataset.compact = String(fit < 700 || width <= 500);
       panel.dataset.roadPanelsInline = String(fit < 520 || width <= 500);
-      roadPanels.measure();
+      roadPanels.measure(); measureCandidateSpace();
       const b = rect(panel);
       const x = anchor ? v.left + anchor.right * v.width - b.width
         : position.edge === 'right' ? a.left - b.width - 12 : a.left + a.width + 12;
@@ -337,5 +357,5 @@
     }).catch(() => {});
     return { placePanel, toggle, closeRoadPanels: roadPanels.closeAll, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, bindRoadPanels, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
+  root.PCG_HUD_SHELL = { bind, bindRoadPanels, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

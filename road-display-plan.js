@@ -114,9 +114,9 @@
         remember();
       }
       const status = [
-        browse ? '查看 K ' + browse.k + ' · 剩余 ' + Math.max(0, browse.k - base) + ' 场（仅查看，不切换追踪）' : '推荐 K ' + display.K,
+        browse ? '查看 K ' + browse.k + ' · 剩余 ' + Math.max(0, browse.k - base) + ' 场（仅查看）' : '推荐 K ' + display.K,
         invalidBrowse || priorSpeciesReason,
-        browseMessage, '当前加成可用 ' + eligibleHits.length + ' 个闪点（扫描至 K ' + (scan.merged?.length ? keyOf(scan.merged[scan.merged.length - 1]) : base) + '）'
+        browseMessage, '当前加成可用 ' + eligibleHits.length + ' 点 · 扫描至 K ' + (scan.merged?.length ? keyOf(scan.merged[scan.merged.length - 1]) : base)
       ].filter(Boolean).join(' · ');
 
       return { view: display, invalidBrowse, status };

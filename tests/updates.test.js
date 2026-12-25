@@ -200,17 +200,20 @@ test('正式版本静态文件可供两个更新器使用，拒绝错误版本�
 
 test('新版只刷新一次原游戏页，过期、非更新启动、版本错误和标签变更均跳过', async () => {
   const url = 'https://pokecatch-online.app/', key = 'pcg.reload.v1', refreshed = [];
-  let installed, job, tab;
+  let installed, job, tab, tabsSequence;
   const chrome = {
     runtime: { getManifest: () => require('../manifest.json'), getURL: name => 'chrome-extension://test/' + name,
       onInstalled: { addListener: fn => { installed = fn; } }, onStartup: { addListener() {} }, onMessage: { addListener() {} } },
     storage: { local: { get: async name => name === key ? { [key]: job } : {},
       remove: async name => { if (name === key) job = undefined; } } },
-    tabs: { get: async id => { if (id !== 20 || !tab) throw Error('标签不存在'); return tab; },
+    tabs: { get: async id => {
+      if (id !== 20) throw Error('标签不存在');
+      if (tabsSequence?.length) tab = tabsSequence.shift();
+      if (!tab) throw Error('标签不存在'); return tab; },
       reload: async id => refreshed.push(id) },
     alarms: { onAlarm: { addListener() {} }, create: async () => { throw Error('跳过联网'); } }
   };
-  const ctx = vm.createContext({ chrome, PCG_UPDATE_POLICY: policy, importScripts() {} });
+  const ctx = vm.createContext({ chrome, PCG_UPDATE_POLICY: policy, importScripts() {}, setTimeout: fn => queueMicrotask(fn) });
   vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), ctx);
   async function run(changes = {}, target = { url }, reason = 'update') {
     job = { tabId: 20, url, version: require('../manifest.json').version, at: Date.now(), ...changes };
@@ -231,6 +234,20 @@ test('新版只刷新一次原游戏页，过期、非更新启动、版本错�
   installed({ reason: 'update' });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(refreshed, [20]);
+  tabsSequence = [{ url, status: 'loading', pendingUrl: url }, { url, status: 'complete' }];
+  await run();
+  assert.deepEqual(refreshed, [20, 20]);
+  tabsSequence = [{ url, status: 'loading' }, { url: url + 'elsewhere', status: 'complete' }];
+  await run();
+  tabsSequence = [{ url, status: 'loading' }, null];
+  await run();
+  assert.deepEqual(refreshed, [20, 20]);
+  job = { tabId: 20, url, version: require('../manifest.json').version, at: Date.now() };
+  tabsSequence = [{ url, status: 'loading' }, { url, status: 'complete' }];
+  installed({ reason: 'update' }); installed({ reason: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(refreshed, [20, 20, 20]);
+  assert.equal(job, undefined);
 });
 
 test('安装页必须从正式源实时取得有效完整元数据，不接受缓存、304、镜像或游戏页强刷', async () => {
@@ -300,7 +317,7 @@ test('手动目录更新与自动目录更新在正式信息无法核实或摘�
   for (const automatic of [false, true]) {
     for (const fresh of [{ status: 'error', message: '无法实时核实正式发布信息' },
       { ...state, bundle: { ...state.bundle, hash: 'f'.repeat(64) } }]) {
-      const elements = new Map(), messages = [], actions = [];
+      const elements = new Map(), messages = [], actions = [], remembered = new Map();
       const element = id => {
         if (!elements.has(id)) elements.set(id, { disabled: true, hidden: id === 'meter', dataset: {} });
         return elements.get(id);
@@ -317,12 +334,14 @@ test('手动目录更新与自动目录更新在正式信息无法核实或摘�
               return message.type === 'pcg-update-state' ? state : fresh;
             } },
           permissions: { request: async () => true, contains: async () => true },
-          storage: { session: { get: async () => ({ [ticket]: { version: state.version, at: Date.now() } }),
-            remove: async () => {} } }
+          tabs: { getCurrent: async () => ({ id: 43, openerTabId: 42 }) },
+          storage: { session: { get: async key => key === ticket ? ({ [ticket]: { version: state.version, at: Date.now(), tabId: 42, installerId: 43 } }) : ({ [key]: remembered.get(key) }),
+            set: async data => { for (const [key, value] of Object.entries(data)) remembered.set(key, value); },
+            remove: async key => { remembered.delete(key); } } }
         },
         document: { getElementById: element }, location: { hash: automatic ? '#' + ticket : '', pathname: '/installer.html' },
         history: { replaceState() {} },
-        navigator: { locks: { request: async (name, options, fn) => fn(true) } },
+        navigator: { locks: { request: async (name, options, fn) => (fn || options)(true) } },
         indexedDB: { open() {
           if (!automatic) throw new Error('尚未记住目录');
           const tx = { objectStore: () => ({ get: () => ({ result: dir }) }) };
@@ -343,4 +362,88 @@ test('手动目录更新与自动目录更新在正式信息无法核实或摘�
       assert.ok(actions.includes('verify'));
     }
   }
+});
+
+test('真实安装入口的票据跨刷新保留且仅原安装标签可用；临时核验失败重试不重复安装', async () => {
+  const state = policy.release(release(), '1.3.3');
+  const ticket = 'pcg.install.12345678-1234-1234-1234-123456789abc';
+  const url = 'https://pokecatch-online.app/';
+  let pending, handoff, reloads = 0, writes = 0;
+  let handler, created;
+  const background = vm.createContext({
+    PCG_UPDATE_POLICY: policy, importScripts() {}, crypto: { randomUUID: () => ticket.slice('pcg.install.'.length) },
+    chrome: {
+      runtime: { id: 'radar', getManifest: () => ({ version: '1.3.3', content_scripts: [{ matches: [url + '*'] }] }),
+        getURL: name => 'chrome-extension://radar/' + name,
+        onMessage: { addListener: fn => { handler = fn; } }, onInstalled: { addListener() {} }, onStartup: { addListener() {} } },
+      storage: { local: { get: async () => ({ 'pcg.updates.v1': { ...state, current: '1.3.3', status: 'ready', checkedAt: Date.now() } }) },
+        session: { set: async data => { pending = data[ticket]; } } },
+      tabs: { create: async data => { created = data; return { id: 43 }; } },
+      alarms: { onAlarm: { addListener() {} } }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(project, 'update-background.js'), 'utf8'), background);
+  assert.equal(await new Promise(resolve => handler({ type: 'pcg-update-install', version: state.version },
+    { id: 'radar', url, frameId: 0, tab: { id: 42, windowId: 5 } }, resolve)), true);
+  assert.equal(created.url, 'chrome-extension://radar/installer.html#' + ticket);
+  assert.equal(created.openerTabId, 42);
+  assert.equal(pending.installerId, 43);
+  const remembered = new Map();
+  async function page(id, hash, replies, storageFailure = false, noOpener = false) {
+    const elements = new Map();
+    const dir = { name: 'test-extension', queryPermission: async () => 'granted' };
+    const ctx = vm.createContext({
+      PCG_UPDATE_POLICY: policy,
+      PCG_FOLDER: { verify: async () => {}, download: async () => ({}), install: async () => { writes++; return 'backup'; } },
+      chrome: {
+        runtime: { getManifest: () => ({ version: '1.3.3', optional_host_permissions: [] }),
+          sendMessage: async msg => msg.type === 'pcg-update-state' ? state : replies.shift(),
+          reload: () => reloads++ },
+        permissions: { contains: async () => true },
+        tabs: { getCurrent: async () => ({ id, openerTabId: noOpener ? undefined : 42 }) },
+        storage: { session: { get: async key => ({ [key]: key === ticket ? pending : remembered.get(key) }),
+          set: async data => { for (const [key, value] of Object.entries(data)) remembered.set(key, value); },
+          remove: async key => { if (key === ticket) pending = null; else remembered.delete(key); } },
+          local: { set: async values => { if (storageFailure) throw Error('storage failed'); handoff = values['pcg.reload.v1']; }, remove: async () => {} } }
+      },
+      document: { getElementById(id) {
+        if (!elements.has(id)) elements.set(id, { disabled: true, hidden: false, dataset: {}, style: {} });
+        return elements.get(id);
+      } },
+      location: { hash, pathname: '/installer.html' }, history: { replaceState() {} },
+      navigator: { locks: { request: async (name, options, fn) => (fn || options)(true) } },
+      indexedDB: { open() {
+        const tx = { objectStore: () => ({ get: () => ({ result: dir }) }) };
+        const request = { result: { transaction: () => tx, close() {} } };
+        queueMicrotask(() => { request.onsuccess(); tx.oncomplete(); });
+        return request;
+      } },
+      showDirectoryPicker: async () => dir, addEventListener() {}, Date,
+      setTimeout: fn => { queueMicrotask(fn); }
+    });
+    ctx.window = ctx;
+    vm.runInContext(fs.readFileSync(path.join(project, 'installer.js'), 'utf8'), ctx);
+    await new Promise(resolve => setImmediate(resolve));
+    return elements;
+  }
+  await page(44, '#' + ticket, [state]);
+  assert.ok(pending); assert.equal(writes, 0);
+  await page(43, '#' + ticket, [undefined, undefined]);
+  assert.equal(pending, null); assert.equal(writes, 0);
+  await page(44, '', [state]); // duplicated page gets a different storage key and cannot read bound source
+  assert.equal(writes, 0);
+  await page(43, '', [undefined, state], false, true);
+  assert.equal(writes, 1); assert.equal(reloads, 1);
+  assert.equal(handoff.tabId, 42);
+  assert.equal(handoff.installerId, 43);
+  assert.equal(handoff.url, url);
+  await page(43, '', [state]);
+  assert.equal(writes, 1); // installed source cannot be reused by an accidental refresh
+  handoff = undefined;
+  assert.equal(await new Promise(resolve => handler({ type: 'pcg-update-install', version: state.version },
+    { id: 'radar', url, frameId: 0, tab: { id: 42, windowId: 5 } }, resolve)), true);
+  const failed = await page(43, '#' + ticket, [state], true);
+  assert.equal(reloads, 2);
+  assert.equal(handoff, undefined);
+  assert.match(failed.get('status').textContent, /更新已安装.*手动刷新/);
 });

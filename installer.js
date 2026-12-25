@@ -6,7 +6,7 @@ const current = chrome.runtime.getManifest().version;
 const apply = byId('apply'), choose = byId('choose'), statusLine = byId('status');
 const zipButton = byId('download-zip');
 const canWriteDirectory = typeof window.showDirectoryPicker === 'function';
-let dir, state, source, writing = false, downloadNode = 'GitHub Release';
+let dir, state, source, installed = false, writing = false, downloadNode = 'GitHub Release';
 byId('fallback').href = policy.RELEASES + '/latest';
 byId('directory-update').hidden = apply.hidden = !canWriteDirectory;
 
@@ -82,8 +82,13 @@ async function verifiedState() {
   downloadNode = 'GitHub Release';
   statusLine.textContent = '正在核实正式发布信息，请稍候…';
   let latest;
-  try { latest = await chrome.runtime.sendMessage({ type: 'pcg-update-verify', version: state.version }); }
-  catch { /* 扩展重载也会中断消息。 */ }
+  // 消息无应答或后台源临时不可用时，仅重试读取；绝不重试下载或写盘。
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { latest = await chrome.runtime.sendMessage({ type: 'pcg-update-verify', version: state.version }); }
+    catch { latest = null; }
+    if (latest && latest.retryable !== true) break;
+    if (!attempt) await new Promise(resolve => setTimeout(resolve, 800));
+  }
   if (!latest || latest.message || latest.status === 'error') {
     throw new Error(latest?.message || '更新后台未响应，请关闭此更新页，从游戏内重新打开后重试');
   }
@@ -102,6 +107,8 @@ async function update(lock) {
   statusLine.textContent = '更新中，请保持此页打开。';
   const data = await folder.download(verified, current, progress);
   const backup = await folder.install(dir, data, current, progress);
+  installed = true;
+  try { if (source) await chrome.storage.session.remove('pcg.install.page.' + source.installerId); } catch { /* 已写入，不影响重载。 */ }
   progress('done');
   apply.hidden = true;
   statusLine.textContent = '已安装 v' + state.version + '，备份位于 ' + backup +
@@ -110,7 +117,7 @@ async function update(lock) {
   await restart();
 }
 async function install(requestAccess) {
-  if (writing || !dir) return;
+  if (installed || writing || !dir) return;
   busy(true);
   try {
     if (requestAccess) {
@@ -161,17 +168,27 @@ window.addEventListener('beforeunload', event => {
   if (writing) { event.preventDefault(); event.returnValue = true; }
 });
 async function restart() {
+  if (!installed) return;
   const button = byId('reload');
   button.hidden = true;
   try {
     if (source) {
       const installerId = (await chrome.tabs.getCurrent()).id;
-      await chrome.storage.local.set({ 'pcg.reload.v1': { ...source, installerId, at: Date.now() } });
+      // 只有当前安装页、成功安装之后才能交接原游戏标签。
+      if (installerId === source.installerId && Date.now() - source.at >= 0 && Date.now() - source.at < 600000) {
+        await chrome.storage.local.set({ 'pcg.reload.v1': { ...source, installerId, at: Date.now() } });
+      }
     }
+  } catch {
+    await chrome.storage.local.remove('pcg.reload.v1').catch(() => {});
+    statusLine.textContent = '更新已安装，无法交接自动刷新，请重新加载扩展并手动刷新游戏。';
+  }
+  try {
     await new Promise(resolve => setTimeout(resolve, 900));
     chrome.runtime.reload();
   } catch {
     await chrome.storage.local.remove('pcg.reload.v1').catch(() => {});
+    statusLine.textContent = '更新已安装，请重新加载扩展并手动刷新游戏。';
   }
   setTimeout(() => {
     byId('count').textContent = '如扩展未自动加载，请点击下方按钮，然后刷新游戏。';
@@ -179,9 +196,37 @@ async function restart() {
   }, 3000);
 }
 byId('reload').onclick = restart;
+async function restoreSource(ticket) {
+  const page = await chrome.tabs.getCurrent();
+  if (!Number.isInteger(page?.id)) return;
+  const key = 'pcg.install.page.' + page.id;
+  const valid = job => job?.version === state.version && Number.isInteger(job.tabId) &&
+    (page.openerTabId === undefined || job.tabId === page.openerTabId) && Date.now() - job.at >= 0 && Date.now() - job.at < 600000;
+  if (/^pcg\.install\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(ticket)) {
+    await navigator.locks.request(ticket, async () => {
+      // tabs.create 可能先加载安装页，再由后台完成票据绑定。
+      let job;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        job = (await chrome.storage.session.get(ticket))[ticket];
+        if (job) break;
+        if (attempt < 4) await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      if (!valid(job) || job.installerId !== page.id || Date.now() - job.at >= 120000) return;
+      source = { ...job, ticket, installerId: page.id };
+      await chrome.storage.session.set({ [key]: source });
+      await chrome.storage.session.remove(ticket);
+    });
+  }
+  if (!source) {
+    try {
+      const job = (await chrome.storage.session.get(key))[key];
+      if (valid(job) && job.installerId === page.id) source = job;
+      else if (job) await chrome.storage.session.remove(key);
+    } catch { /* 本页没有可恢复的交接记录。 */ }
+  }
+}
 async function init() {
   const ticket = location.hash.slice(1);
-  history.replaceState(null, '', location.pathname);
   state = await chrome.runtime.sendMessage({ type: 'pcg-update-state' });
   byId('heading').textContent = state?.available ? current + ' → ' + state.version : '当前版本 ' + current;
   byId('notes').textContent = state?.notes || '暂无说明';
@@ -190,11 +235,8 @@ async function init() {
   policy.assetUrl(state.download, state.version, 'rocket-team-' + state.version + '.zip');
   if (!/^[a-f0-9]{64}$/i.test(state.digest || '') || !Number.isSafeInteger(state.bytes) ||
     state.bytes < 1 || state.bytes > 40 * 1024 * 1024) throw new Error('新版 ZIP 信息不完整，请重新检查更新');
-  if (/^pcg\.install\.[a-f0-9-]{36}$/.test(ticket)) {
-    const job = (await chrome.storage.session.get(ticket))[ticket];
-    await chrome.storage.session.remove(ticket);
-    if (job?.version === state.version && Date.now() - job.at < 120000) source = job;
-  }
+  await restoreSource(ticket).catch(() => {});
+  history.replaceState(null, '', location.pathname);
   zipButton.disabled = false;
   zipButton.textContent = '下载 v' + state.version + ' ZIP';
   if (!canWriteDirectory || !state.bundle) {

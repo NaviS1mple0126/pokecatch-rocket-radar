@@ -38,8 +38,8 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
         return latest;
       } catch { /* 仅尝试下一个官方源。 */ }
     }
-    if (older) return { status: 'error', message: '正式更新源尚未同步到所选版本，请稍后重试。' };
-    return { status: 'error', message: '无法实时核实正式发布信息，已停止更新。请稍后重试或前往正式发布页。' };
+    if (older) return { status: 'error', retryable: true, message: '正式更新源尚未同步到所选版本，请稍后重试。' };
+    return { status: 'error', retryable: true, message: '无法实时核实正式发布信息，已停止更新。请稍后重试或前往正式发布页。' };
   }
 
 
@@ -109,10 +109,12 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
     if (!state.available || !state.bundle || state.version !== version || state.message ||
       sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) || !gameUrl(sender.url)) return false;
     const ticket = 'pcg.install.' + crypto.randomUUID();
-    await chrome.storage.session.set({ [ticket]: { tabId: sender.tab.id, url: sender.url, version, at: Date.now() } });
+    const job = { tabId: sender.tab.id, url: sender.url, version, at: Date.now() };
     try {
-      await chrome.tabs.create({ url: chrome.runtime.getURL('installer.html') + '#' + ticket,
+      const page = await chrome.tabs.create({ url: chrome.runtime.getURL('installer.html') + '#' + ticket,
         windowId: sender.tab.windowId, openerTabId: sender.tab.id });
+      if (!Number.isInteger(page?.id)) return false;
+      await chrome.storage.session.set({ [ticket]: { ...job, installerId: page.id } });
     } catch (error) {
       await chrome.storage.session.remove(ticket);
       throw error;
@@ -120,15 +122,28 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
     return true;
   }
   // 扩展重载会清空会话存储。新版只消费安装成功后写下的一次性记录。
-  async function finishUpdate(details) {
+  let finishingUpdate = null;
+  function finishUpdate(details) {
+    if (!finishingUpdate) finishingUpdate = consumeUpdate(details).finally(() => { finishingUpdate = null; });
+    return finishingUpdate;
+  }
+  async function consumeUpdate(details) {
     const key = 'pcg.reload.v1', job = (await chrome.storage.local.get(key))[key];
     if (!job) return;
     await chrome.storage.local.remove(key);
     const age = Date.now() - job.at;
     if (details?.reason !== 'update' || job.version !== chrome.runtime.getManifest().version ||
       !(age >= 0 && age < 120000) || !Number.isInteger(job.tabId) || !gameUrl(job.url)) return;
-    const tab = await chrome.tabs.get(job.tabId);
-    if (tab.url !== job.url || tab.pendingUrl || tab.status === 'loading' || tab.discarded) return;
+    let tab;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      tab = await chrome.tabs.get(job.tabId);
+      if (tab.url !== job.url || (tab.pendingUrl && tab.pendingUrl !== job.url) || tab.discarded ||
+        Date.now() - job.at >= 120000) return;
+      if (tab.status !== 'loading' && !tab.pendingUrl) break;
+      if (attempt === 5) return;
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    // 不跨标签猜测或重试 reload；任务已消费，任何异常均留给人工刷新。
     await chrome.tabs.reload(job.tabId);
     const page = await chrome.tabs.get(job.installerId);
     if (page.url === chrome.runtime.getURL('installer.html') && !page.pendingUrl) {
@@ -146,6 +161,9 @@ importScripts('update-policy.js', 'offline-window-background.js', 'today-road-le
   });
   chrome.runtime.onStartup.addListener(() => { setup().catch(() => {}); });
   chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === ALARM) check(false, true).catch(() => {}); });
+  chrome.tabs?.onRemoved?.addListener(tabId => {
+    chrome.storage.session.remove('pcg.install.page.' + tabId).catch(() => {});
+  });
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message?.type === 'pcg-update-install') {
