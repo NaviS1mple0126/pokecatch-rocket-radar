@@ -37,6 +37,8 @@
     clearTrack: () => { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; routingCache = null; },
     cancelled: (record, live) => { cancelFollowVisible = true; displayPlan.reset(); const p = window.PCG_ROAD_SHINY.wildBase(live.save);
       if (p.ready && p.live && p.base <= record.K && window.PCG_BERRIES.scope(live.save) === record.scope) roadBrowser.view(record.K, p.base, record.id); else roadBrowser.recommend(); },
+    captured: (finished, save, cleared) => { $('pc-capture-last').textContent = '上轮 ' + finished.name + '：已核实异色入包'; journal.record('result', '已核实异色入包', finished, save);
+      roadBrowser.finish(finished.K); if (cleared) { displayPlan.reset(); $('pc-track').innerHTML = UI.tracking(null); } },
     view: (record, base) => roadBrowser.view(record.K, base, record.id), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
     canChange: (save, base) => !!save && !(track?.restarted && track.scope === window.PCG_BERRIES.scope(save) && window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') });
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
@@ -220,7 +222,7 @@
     shell.placePanel(); today.pulse();
   }
   $('pc-tab-today').onclick = () => selectTab('today');
-  const dexOverview = window.PCG_DEX_OVERVIEW.connect($, selectTab, roadBrowser);
+  const dexOverview = window.PCG_DEX_OVERVIEW.connect($, selectTab, roadBrowser, { beforeOpen: () => { if (isActing || berryAuto.busy || targetBerryBusy || offlineHold) return false; runner?.cancel(); padding?.cancel(); return true; }, opened: () => shell.toggle(false) });
   $('pc-tab-dex').onclick = () => { selectTab('dex'); dexOverview.pulse(); };
   let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: own => ({ operationIdle: own ? isActing : !isActing && !berryAuto.busy && !targetBerryBusy, trackingIdle: roadPrefs.ready && !autoTrack && !padding?.active, offlineIdle: !offlineHold }), lock: () => { if (isActing || !roadPrefs.ready || autoTrack || offlineHold || berryAuto.busy || targetBerryBusy || padding?.active) return false; isActing = true; return true; }, unlock: () => { isActing = false; } });
   $('pc-tab-growth').onclick = () => { selectTab('growth'); growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($); growthCenter.pulse(true); nurseryTask.tick(); };
@@ -669,6 +671,7 @@
       restoreReselect(save);
       roadPrefs.sync(save);
       if (!roadPrefs.ready) { roadBrowser.pause('读取当前账号设置中'); window.PCG_ROAD_DIAGNOSTIC.update($); return; }
+      reservation.settleCaptured(save, track);
       if (updateBerries(saved || save, selection, save)) { roadBrowser.pause(); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
       const RS = window.PCG_ROAD_SHINY;
       const engine = window.PCG_ENCOUNTERS.create(save);
@@ -817,7 +820,7 @@
         const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save, window.PCG_NATIVE_NAVIGATION?.evidence?.(track));
         $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
         journal.record('result', result, track, save);
-        if ((track.restarted || !reservation.locked) && reservation.matches(track)) reservation.complete();
+        if ((track.restarted || !reservation.locked) && reservation.matches(track)) { reservation.complete(); roadBrowser.finish(track.K); }
       }
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!reservation.active && !hasChosenTarget && recoveryRows.length) {

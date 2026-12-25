@@ -1184,21 +1184,45 @@
 #pc-hud #pc-road-panel #pc-reservation-actions { display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px; }
 #pc-hud #pc-road-panel #pc-reservation-actions button { min-height:30px; }
 #pc-hud #pc-road-panel #pc-reservation-actions[hidden] { display:none; }
-#pc-hud #pc-dex-panel { padding:4px;min-width:0; }
-#pc-hud #pc-dex-panel h3 { margin:4px 0 8px; }
-#pc-hud #pc-dex-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:6px;margin-bottom:10px; }
-#pc-hud #pc-dex-summary div { display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;background:linear-gradient(120deg,var(--pc-red-soft),var(--pc-card) 60%);border:1px solid var(--pc-line);border-left:3px solid var(--pc-red);padding:6px;border-radius:5px; }
-#pc-hud #pc-dex-summary .pc-dex-lock { color:var(--pc-warning);grid-column:1/-1; }
-#pc-hud #pc-dex-summary small { grid-column:1/-1;font-size:11px;color:var(--pc-muted); }
-#pc-hud #pc-dex-summary progress { grid-column:1/-1;height:5px;width:100%;accent-color:var(--pc-accent); }
-#pc-hud .pc-dex-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px; }
-#pc-hud .pc-dex-filters :is(select,input) { min-width:0;width:100%;padding:5px; }
-#pc-hud #pc-dex-status { font-size:12px;color:var(--pc-muted);margin:8px 0 5px; }
-#pc-hud #pc-dex-rows div { display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--pc-line);background:var(--pc-surface); }
-#pc-hud #pc-dex-rows span { margin-inline-start:auto;font-size:11px;color:var(--pc-muted); }
-#pc-hud #pc-dex-rows small { color:var(--pc-muted); }
-#pc-hud #pc-dex-rows button { padding:4px 7px; }
-#pc-hud .pc-dex-pagination { display:flex;justify-content:flex-end;gap:6px;padding-top:8px; }
+/* 图鉴页保留黑红主题，提亮可读内容和操作，库存状态用标签而非更多筛选项。 */
+#pc-hud #pc-dex-panel { padding:6px;min-width:0;background:linear-gradient(180deg,#1c2230 0%,#181c27 60%);border-radius:8px; }
+#pc-hud #pc-dex-panel h3 { margin:1px 0 10px;padding-left:8px;border-left:3px solid #f05a71;font-size:17px;font-weight:750;color:#fff; }
+#pc-hud #pc-dex-summary { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px; }
+#pc-hud #pc-dex-summary .pc-dex-region { display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;background:linear-gradient(125deg,#42303d 0%,#30394b 65%);border:1px solid #5a6479;border-left:3px solid #f05a71;padding:7px 8px;border-radius:7px;box-shadow:0 3px 10px #0b101c33; }
+#pc-hud .pc-dex-region > b { color:#fff;font-size:14px; }
+#pc-hud .pc-dex-region > strong { font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff;line-height:1.2; }
+#pc-hud .pc-dex-region > strong small { font-size:12px;color:#d5deed;font-weight:500; }
+#pc-hud .pc-dex-region .pc-dex-region-meta { grid-column:1/-1;display:flex;justify-content:space-between;gap:3px;flex-wrap:wrap;font-size:11px;color:#f2d3da;line-height:1.3; }
+#pc-hud #pc-dex-summary .pc-dex-lock { color:var(--pc-warning);grid-column:1/-1;font-size:11px; }
+#pc-hud #pc-dex-summary progress { grid-column:1/-1;display:block;height:6px;width:100%;appearance:none;border:0;border-radius:5px;overflow:hidden;background:#576071; }
+#pc-hud #pc-dex-summary progress::-webkit-progress-bar { background:#576071;border-radius:5px; }
+#pc-hud #pc-dex-summary progress::-webkit-progress-value { background:linear-gradient(90deg,#cf2343,#ff788d);border-radius:5px; }
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-dex-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#pc-hud .pc-dex-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px; }
+#pc-hud .pc-dex-filters :is(select,input) { box-sizing:border-box;min-width:0;width:100%;min-height:34px;padding:5px 9px;border:1px solid #647088;border-radius:7px;background:#30394b;color:#f8fbff;font:inherit;font-size:13px; }
+#pc-hud .pc-dex-filters input::placeholder { color:#c0cbdf;opacity:1; }
+#pc-hud .pc-dex-filters :is(select,input):focus-visible { outline:2px solid var(--pc-focus);outline-offset:1px; }
+#pc-hud .pc-dex-list-head { display:flex;align-items:center;justify-content:space-between;gap:6px;margin:9px 0 6px;flex-wrap:wrap; }
+#pc-hud #pc-dex-status { font-size:13px;font-weight:650;color:#e9eef8;margin:0; }
+#pc-hud .pc-dex-pagination { display:flex;align-items:center;gap:5px;font-size:12px;color:#e3e8f2;margin-left:auto; }
+#pc-hud .pc-dex-pagination button { min-width:28px;height:28px;border-radius:6px;border:1px solid #647088;background:#30394b;color:#fff;font-size:18px;line-height:1;cursor:pointer; }
+#pc-hud .pc-dex-pagination button:disabled { opacity:.45;cursor:default; }
+#pc-hud #pc-dex-rows { display:grid;gap:4px; }
+#pc-hud #pc-dex-rows .pc-dex-row { display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;padding:7px 8px;border:1px solid #4a556c;border-radius:7px;background:linear-gradient(130deg,#313a4c,#293143);color:#f6f8ff; }
+#pc-hud .pc-dex-identity { display:flex;align-items:baseline;gap:5px;flex:1 1 auto;min-width:72px; }
+#pc-hud .pc-dex-identity b { font-size:14px;overflow-wrap:anywhere; }
+#pc-hud .pc-dex-identity small { font-size:11px;color:#ccd6e8;white-space:nowrap; }
+#pc-hud .pc-dex-tags { display:flex;flex-wrap:wrap;gap:3px;align-items:center; }
+#pc-hud .pc-dex-tag { display:inline-flex;align-items:center;font-size:11px;font-weight:650;padding:2px 5px;border-radius:5px;white-space:nowrap;border:1px solid #617089;color:#e5eefa;background:#3f4a61; }
+#pc-hud .pc-dex-tag[data-state="held"],#pc-hud .pc-dex-tag[data-state="evolve"] { background:#254f47;border-color:#599586;color:#c6f8e6; }
+#pc-hud .pc-dex-tag[data-state="catch"] { background:#523d2b;border-color:#a67a44;color:#ffe0a3; }
+#pc-hud .pc-dex-tag[data-state="noBonus"] { color:#d3d9e6;background:#373b48;border-color:#6c7387; }
+#pc-hud .pc-dex-lookup { padding:5px 9px;min-height:29px;border:1px solid #d75b73;border-radius:6px;background:var(--pc-primary-fill);color:#fff;font-weight:650;white-space:nowrap;cursor:pointer; }
+#pc-hud .pc-dex-lookup:hover:not(:disabled) { background:#d52a4c; }
+#pc-hud .pc-dex-evolve { background:linear-gradient(155deg,#28745f,#225746);border-color:#84d7bb;color:#f0fff8; }
+#pc-hud .pc-dex-evolve:hover:not(:disabled) { background:#338c72; }
+#pc-hud .pc-dex-lookup:focus-visible,#pc-hud .pc-dex-pagination button:focus-visible { outline:2px solid var(--pc-focus);outline-offset:1px; }
+#pc-hud .pc-dex-empty { font-size:13px;color:#e4e9f3;padding:10px;text-align:center; }
 @media (max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px) {
   #pc-hud #pc-road-panel #pc-reservation-actions button { min-height:40px; }
 }

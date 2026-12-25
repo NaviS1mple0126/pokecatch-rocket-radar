@@ -36,15 +36,16 @@ test('精确取回/入驻证明，其他成员变化或数据未经验证时不�
  assert.equal(C.verify(add,after,{...done,scope:'other'},1002).kind,'stop');
  assert.equal(C.verify(add,after,{...done,snapshotComplete:false},1002).kind,'stop');
 });
-test('收蛋单独授权，一次仅特定已就绪蛋，计数+1且该蛋消失才确认并暂停',()=>{
- const s={...orig(),eggs:[{uid:'egg',ready:true},{uid:'next',ready:false}],eggPageVisible:true,readyEggVisible:true};
+test('收蛋单独授权，准确确认后继续下颗；不检查未就绪蛋',()=>{
+ const s={...orig(),eggs:[{uid:'egg',ready:true,visible:true,disposition:'collect'},{uid:'next',ready:false}],eggPageVisible:true,readyEggVisible:true};
  assert.equal(C.plan(cfg(),s,1000).kind,'remove');
  const p=C.plan(cfg([],{collectEggs:true}),s,1000);
  assert.equal(p.kind,'collect');assert.equal(p.uid,'egg');
  const after={...s,observedAt:1001,eggs:[{uid:'next',ready:false},{uid:'new',ready:false}],hatched:4};
- assert.deepEqual(C.verify(p,s,after,1001),{kind:'verified',pause:true});
+ assert.deepEqual(C.verify(p,s,after,1001),{kind:'verified'});
  assert.equal(C.verify(p,s,{...after,hatched:3},1001).kind,'stop');
  assert.equal(C.verify(p,s,{...after,eggs:s.eggs},1001).kind,'stop');
+ assert.equal(C.verify(p,s,{...after,eggs:[{uid:'new',ready:false}]},1001).kind,'stop','其它原有蛋必须仍然存在');
 });
 test('状态机拒绝无授权、重新开始与丢失证明',()=>{
  let state=C.reduce(undefined,{type:'enable',scope:'account'});assert.equal(state.phase,'off');
@@ -55,4 +56,35 @@ test('状态机拒绝无授权、重新开始与丢失证明',()=>{
  state=C.reduce(state,{type:'begin',scope:'account',confirmed:true,kind:p.kind,uid:p.uid,observedAt:p.observedAt,config,snapshot,now:1000});
  assert.equal(state.phase,'verifying');
  assert.equal(C.reduce(state,{type:'verify',scope:'account',snapshot:{...snapshot,observedAt:1001},now:1001}).phase,'stopped');
+});
+
+test('自动培育名单以实际孵化空位选择亲代/训练，不预测蛋或碰名单外成员',()=>{
+ const d=mon('ditto',10,{ditto:true}),parent=mon('parent',20,{breedingEligible:true}),train=mon('train',10,{breedingEligible:true}),other=mon('other',5,{breedingEligible:false});
+ const config=cfg([{uid:'train',target:50}],{mode:'auto',parents:[{uid:'ditto'},{uid:'parent'}]});
+ let s={...orig(),cap:3,eggCap:2,residents:[train,other],candidates:[d,parent],eggs:[]};
+ let p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'train');assert.equal(p.reason,'switch');assert.equal(p.mode,'breed');
+ assert.equal(C.plan(config,{...s,switchSafe:false},1000).kind,'wait','等待原生临界计时结算');
+ s={...s,residents:[d,parent,other],candidates:[train],eggs:[{uid:'egg1',ready:false},{uid:'egg2',ready:false}]};
+ p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'ditto');assert.equal(p.mode,'train');assert.equal(p.replacement,'train');
+ assert.notEqual(p.uid,'other');
+ s={...s,candidates:[]};assert.equal(C.plan(config,s,1000).kind,'wait','没有替补不清空名单');
+ s={...s,eggs:[],residents:[mon('unknown-parent',5,{breedingEligible:true})],candidates:[d,parent,train]};
+ const q=C.plan(config,s,1000);assert.notEqual(q.mode,'breed','未知亲代不参与自动繁育');
+});
+test('跳过明确重复异色已就绪蛋；其他已就绪蛋继续处理，未知暂停，先原生确认再孵化',()=>{
+ const config=cfg([],{collectEggs:true}),s={...orig(),residents:[],candidates:[],eggs:[{uid:'blocked',ready:true,visible:true,disposition:'skip'},{uid:'ready',ready:true,visible:true,disposition:'resolve'},{uid:'future',ready:false}],eggPageVisible:true};
+ const p=C.plan(config,s,1000);assert.equal(p.kind,'resolve');assert.equal(p.uid,'ready');
+ const next={...s,observedAt:1001,eggs:s.eggs.map(e=>e.uid==='ready'?{...e,disposition:'collect'}:e)};
+ assert.equal(C.verify(p,s,next,1001).kind,'verified');
+ assert.equal(C.verify(p,s,{...next,hatched:4},1001).kind,'stop');
+ assert.equal(C.verify(p,s,{...next,eggs:next.eggs.filter(e=>e.uid!=='ready')},1001).kind,'stop');
+ assert.equal(C.plan(config,next,1001).kind,'collect');
+ assert.equal(C.plan(config,{...next,eggs:[{uid:'bad',ready:true,visible:true,disposition:'unknown'}]},1001).kind,'stop');
+ assert.equal(C.plan(config,{...s,eggPageVisible:false},1000).page,'egg');
+ assert.equal(C.plan(config,{...s,eggs:[{uid:'skip',ready:true,visible:true,disposition:'skip'}]},1000).kind,'wait');
+});
+
+test('自动模式训练目标达标后即使无替补也可按原有授权取回，不误取繁育模式成员',()=>{
+  const config=cfg([{uid:'x',target:25}],{mode:'auto',parents:[]}),s={...orig(),candidates:[],eggCap:1,eggs:[{uid:'egg',ready:false}]};
+  const p=C.plan(config,s,1000);assert.equal(p.kind,'remove');assert.equal(p.uid,'x');assert.equal(p.reason,'done');
 });

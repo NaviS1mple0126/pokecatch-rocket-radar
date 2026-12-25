@@ -137,3 +137,39 @@ test('取消预约保留原闪点，等待明确选择，跨点搜索不遗漏�
   const target=a.h.elements.get('pc-list').rows.find(row=>row.dataset.id==='446');assert.ok(target&&!target.pressed);
   target.onclick();a.h.tick();assert.deepEqual(a.h.selected(),['446']);assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
 });
+
+test('自然捕获预约目标且本轮结算完成：即使未自动进图或曾暂停，也立即清除预约按钮与原闪点',async()=>{
+  const data={},a=scenario(data,K-599);await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  assert.equal(a.h.elements.get('pc-reservation-actions').hidden,false);
+  const captured={uid:'native-catch',id:446,shiny:true,wk:K};
+  a.h.setSave({...a.h.snapshot(),wildN:K+1,mons:[captured],adv:{...a.h.snapshot().adv,battle:{kind:'wild',wk:K},reward:true}});
+  a.h.tick();assert.equal(a.h.elements.get('pc-reservation-actions').hidden,false,'奖励尚未结算不能抢先清除');
+  a.h.setSave({...a.h.snapshot(),adv:{...a.h.snapshot().adv,battle:null,reward:null}});a.h.tick();
+  assert.equal(a.h.elements.get('pc-reservation-actions').hidden,true);assert.equal(prefs(data),undefined);
+  assert.match(a.h.elements.get('pc-capture-last').textContent,/小卡比兽.*已核实异色入包/);
+  assert.doesNotMatch(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 143340/);
+  assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
+});
+test('刷新后的未知进图有确切原生捕获证据才能完成预约，不匹配或未结算均保留',async()=>{
+  const data={},a=scenario(data,K-599);await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  prefs(data).reservation.entered=true;prefs(data).reservation.paused='已切换来源章节，请重新选择目标';
+  const b=scenario(data,K+1);
+  let returned={uid:'capture-proof',id:446,shiny:true,wk:K-1};
+  b.h.ctx.PCG_NATIVE_NAVIGATION.evidence=t=>({scope:t.scope,id:t.id,K:t.K,caught:[returned]});
+  await wait();b.h.tick();assert.equal(b.h.elements.get('pc-reservation-actions').hidden,false);
+  returned={...returned,wk:K,id:669};b.h.tick();assert.equal(b.h.elements.get('pc-reservation-actions').hidden,false);
+  returned={...returned,id:446,shiny:false};b.h.tick();assert.equal(b.h.elements.get('pc-reservation-actions').hidden,false);
+  returned={...returned,shiny:true};b.h.setSave({...b.h.snapshot(),adv:{...b.h.snapshot().adv,pending:true}});b.h.tick();assert.equal(b.h.elements.get('pc-reservation-actions').hidden,false);
+  b.h.setSave({...b.h.snapshot(),adv:{...b.h.snapshot().adv,pending:null}});b.h.tick();
+  assert.equal(b.h.elements.get('pc-reservation-actions').hidden,true);assert.equal(prefs(data),undefined);
+  assert.match(b.h.elements.get('pc-capture-last').textContent,/小卡比兽.*已核实异色入包/);assert.deepEqual(b.attempts,[]);assert.deepEqual(b.h.actions,[]);
+});
+test('捕获预约完成时保留用户正在浏览的其他闪点，不将浏览误当预约',async()=>{
+  const data={},a=scenario(data,K-599);await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  a.h.elements.get('pc-road-next').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
+  a.h.setSave({...a.h.snapshot(),wildN:K+1,mons:[{uid:'new',id:446,shiny:true,wk:K}]});a.h.tick();
+  assert.equal(a.h.elements.get('pc-reservation-actions').hidden,true);assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
+});

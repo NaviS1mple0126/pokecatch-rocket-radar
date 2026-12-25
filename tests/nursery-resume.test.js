@@ -23,3 +23,19 @@ test('存储故障、损坏记录或不匹配名单均拒绝动作',async()=>{
  await assert.rejects(a.service.prepare(scope,r.session,proof,before),/IO/);assert.equal((await a.service.read(scope)).pending,null);
  a.memory['v2.a'].pending={id:'bad'};await assert.rejects(a.service.read(scope),/无效/);
 });
+
+test('双名单顺序与轮换模式属于同一授权，改动任何一项都会停止自动恢复',async()=>{
+ const a=fixture(),parents=[{uid:'ditto'},{uid:'p'}],r=await a.service.enable(scope,queue,true,parents,'auto');
+ assert.equal((await a.service.inspect(scope,queue,parents,'auto')).active,true);
+ assert.equal((await a.service.inspect(scope,queue,[...parents].reverse(),'auto')).active,false);
+ const b=fixture();await b.service.enable(scope,queue,true,parents,'auto');
+ assert.equal((await b.service.inspect(scope,queue,parents,'train')).active,false);
+ const c=fixture();await c.service.enable(scope,queue,true,parents,'auto');
+ assert.notEqual(r.signature,R.signature(queue,parents,'train'));
+});
+test('旧单次收蛋授权升级后不自动扩展至连续或双名单；未确认日志仍在',async()=>{
+ const memory={'v2.a':{v:2,scope:'a',session:'legacy',signature:JSON.stringify(queue),active:true,collectEggs:true,pending:null}};
+ const a=fixture(memory),r=await a.service.inspect('a',queue,[],'train');
+ assert.equal(r.active,false);assert.equal(r.collectEggs,false);
+ assert.equal((await a.service.enable('a',queue,true,[],'train')).v,3);
+});

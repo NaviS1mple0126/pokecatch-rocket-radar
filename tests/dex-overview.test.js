@@ -19,8 +19,11 @@ test('库存仅当前账号且分普通/异色与实际分支，缺库存时不�
  assert.equal(ord(25).stockState,'held');assert.equal(form(25).stockState,'catch');
  const unknown=c.PCG_DEX_OVERVIEW.project(s,{...s,trainer:{id:'different',since:s.trainer.since}});
  assert.equal(unknown.rows.forms.find(r=>r.id===366).stockState,'unknown');
- const q=c.PCG_DEX_OVERVIEW.lookup(form(67101),m.scope);
- assert.ok(q.ids.includes(66901)&&q.ids.includes(67001));assert.ok(!q.ids.includes(67002));
+ const source=c.PCG_DEX_OVERVIEW.evolutionTarget(form(67101),m.scope);
+ assert.equal(source.uid,'b');assert.equal(source.id,67001);assert.equal(source.shiny,true);
+ assert.ok(form(67101).lookupIds.includes(66901)&&form(67101).lookupIds.includes(67001));assert.ok(!form(67101).lookupIds.includes(67002));
+ assert.equal(c.PCG_DEX_OVERVIEW.lookup(form(67101),m.scope),null,'库存可进化不显示查候选');
+ const q=c.PCG_DEX_OVERVIEW.lookup(form(67102),m.scope);assert.ok(q.ids.includes(67002)&&!q.ids.includes(67001));
  assert.equal(c.PCG_DEX_OVERVIEW.lookup(ord(25),m.scope),null);
  assert.ok(c.PCG_DEX_OVERVIEW.filter(m,{mode:'forms',region:'kalos',stock:'evolve',name:'花洁'}).some(p=>p.id===67101));
 });
@@ -36,4 +39,37 @@ test('独立图鉴查找每次最多四个 K，精确前置/形态、不写偏�
  let r=update();assert.equal(r.lookup,true);assert.match(r.status,/本批未找到/);assert.ok(tested.length<=5);
  get('pc-road-find').onclick();r=update();assert.match(r.status,/已找到/);assert.equal(r.view.K,700);assert.equal(r.matches({id:67002}),false);assert.equal(remembered,0);
  b.restore(null);r=update();assert.equal(r.lookup,false);
+});
+
+test('图鉴未登记才能去进化，选择最近真实前置个体；已登记或在培育屋不可跳错个体',()=>{
+ const c=ctx(),s=save({dex:{367:{shiny:true,n:0}},mons:[{uid:'base',id:366,shiny:true,level:30},{uid:'wrong',id:367,shiny:true,level:100}],pension:{mons:[{mon:{uid:'resident',id:67001,shiny:true,level:100}}]}});
+ const api=c.PCG_DEX_OVERVIEW,m=api.project(s),row=id=>m.rows.forms.find(x=>x.id===id);
+ assert.equal(api.evolutionTarget(row(367),m.scope),null);
+ assert.equal(api.evolutionTarget(row(368),m.scope).uid,'base');
+ assert.equal(api.evolutionTarget(row(67101),m.scope),null);
+ assert.equal(row(67101).stockState,'evolve');
+ assert.equal(api.lookup(row(67101),m.scope),null);
+ assert.ok(!api.filter(m,{mode:'forms',stock:'evolve'}).some(x=>x.id===367));
+});
+test('图鉴页面状态筛选仅四个选项，未登记默认、库存标签行内，不重复列筛选；查找按钮样式明确',()=>{
+ const c=ctx(),markup=c.PCG_HUD_UI.markup,stock=markup.match(/id="pc-dex-stock">([\s\S]*?)<\/select>/)[1];
+ assert.equal((stock.match(/<option /g)||[]).length,4);
+ assert.match(stock,/value="missing" selected/);assert.match(stock,/value="evolve"/);
+ assert.doesNotMatch(stock,/value="(?:held|catch|unknown|noBonus)"/);
+ assert.ok(markup.indexOf('id="pc-dex-prev"')<markup.indexOf('id="pc-dex-rows"'),'分页在列表前可直接操作');
+});
+
+test('实际图鉴UI缺项的去进化按钮打开正确前置，已登记的迟到点击不执行',()=>{
+ const c=ctx(),api=c.PCG_DEX_OVERVIEW,els=new Map(),actions=[];
+ let snapshot=save({dex:{},mons:[{uid:'x',id:366,level:35,shiny:true},{uid:'wrong',id:367,level:99,shiny:true}]});
+ const get=id=>{if(!els.has(id))els.set(id,{});return els.get(id);};
+ c.PCG_SAVE.read=()=>snapshot;c.PCG_NATIVE_NAVIGATION.read=()=>snapshot;
+ c.PCG_NATIVE_NAVIGATION.openDexMon=q=>{actions.push(q);return {ok:true};};
+ let collapsed=0;const ui=api.connect(get,()=>assert.fail('去进化不得跳路闪'),{lookup:()=>assert.fail('不查候选')},{opened:()=>collapsed++});
+ get('pc-dex-mode').value='forms';get('pc-dex-region').value='all';get('pc-dex-stock').value='evolve';get('pc-dex-search').value='368';
+ ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-evolve="368">去进化/);assert.doesNotMatch(get('pc-dex-rows').innerHTML,/查候选/);
+ get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});
+ assert.equal(actions.length,1);assert.equal(actions[0].uid,'x');assert.equal(collapsed,1);
+ snapshot={...snapshot,dex:{368:{shiny:true,n:0}}};get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});assert.equal(actions.length,1);
+ ui.pulse();assert.doesNotMatch(get('pc-dex-rows').innerHTML,/去进化/);
 });

@@ -1,7 +1,7 @@
 // 账号隔离的预约仅保存选择意图；路线始终从实时存档重建。
 (function (root) {
   'use strict';
-  function create({ get, remember, changed, clearTrack, view, current, canChange, cancelled }) {
+  function create({ get, remember, changed, clearTrack, view, current, canChange, cancelled, captured }) {
     let record = null, plan = null, installed = false, paddingTrack = null, planReservation = null;
     const wait = (state, reason) => ({ state, reason, ready: false, confirmed: false });
     const name = id => root.PC_DATA[id]?.n || root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(id)]?.n || '#' + id;
@@ -26,7 +26,7 @@
     }
     function scoped(save) { return record && root.PCG_BERRIES.scope(save) === record.scope; }
     function matches(track) { return !!record && track?.id === record.id && track?.K === record.K && track?.scope === record.scope; }
-    function complete() { record = plan = paddingTrack = null; installed = false; remember(); }
+    function complete() { record = plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = true; remember(); }
     function cancel() {
       const live = current();
       if (record && !canChange(live.save, live.base)) return false;
@@ -44,6 +44,22 @@
       if (!matches(track) || !installed || record.entered) return;
       if (record.armed && !armed && (track.restarted || track.failure)) record.entered = true;
       if (record.armed !== armed || record.entered) { record.armed = armed; remember(); }
+    }
+    // 预约可能尚未交接真实追踪、进图来源发生变化或跨刷新恢复。只有同账号同物种同 K 的实际异色入包证据可解锁这类预约。
+    function settleCaptured(save, track) {
+      if (!scoped(save)) return false;
+      const progress = root.PCG_ROAD_SHINY.wildBase(save);
+      if (!progress.ready || !progress.live || progress.base <= record.K || progress.base < record.lastBase ||
+          root.PCG_MAP_ACTIONS.settling(save.adv) || root.PCG_TRACKING_CONTROLLER.round(record, save, progress.base) !== 'ended') return false;
+      const matching = matches(track), before = matching && track.captureBefore?.id === record.id && track.captureBefore?.K === record.K &&
+        track.captureBefore.scope === record.scope ? track.captureBefore : { id: record.id, K: record.K, scope: record.scope, uids: [] };
+      // 实时桥仅返回目标入包证据；落盘背包必须独立核对账号，不能把跨账号合并快照当作捕获证明。
+      const evidence = root.PCG_NATIVE_NAVIGATION?.evidence?.(record), local = root.PCG_SAVE.read(true);
+      const inventory = root.PCG_BERRIES.scope(local) === record.scope ? local : {};
+      if (!root.PCG_CAPTURE_OUTCOME.confirmed(before, inventory, evidence)) return false;
+      const finished = { id: record.id, K: record.K, scope: record.scope, name: name(record.id) };
+      complete(); if (matching || !track) clearTrack(); captured?.(finished, save, matching || !track);
+      return true;
     }
     function evaluate(save, options, track) {
       if (!record) return null;
@@ -126,7 +142,7 @@
         K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : record.keys.length ? 'reserved' : 'deferred',
         message: !scoped(save) ? '预约账号或背包未确认' : !running ? '预约已保留，自动追踪暂停' : '预约追踪 · ' + (plan?.reason || '等待实时复核') });
     }
-    return { restore, select, cancel, complete, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
+    return { restore, select, cancel, complete, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
       get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || !installed); }, get record() { return record; }, get plan() { return plan; } };
   }
   root.PCG_ROAD_RESERVATION = { create };

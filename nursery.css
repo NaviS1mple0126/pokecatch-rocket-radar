@@ -30,3 +30,65 @@
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select{grid-template-columns:minmax(0,1fr) max-content}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select select{grid-column:1/-1}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-grid{grid-template-columns:minmax(0,1fr)}
+/* Growth center: native pixel art over brighter Rocket control cards. */
+#pc-hud .pc-growth-tabs button{display:flex;gap:6px;align-items:center;justify-content:center;background:#30394a;border-color:#515e76;color:#f5f7ff;font-weight:700}
+#pc-hud .pc-growth-tabs button[aria-selected="true"]{background:linear-gradient(110deg,#b72446,#d82b52);border-color:#ff718a;box-shadow:inset 0 1px #ff819044}
+#pc-hud .pc-growth-icon{display:inline-grid;place-items:center;width:28px;height:28px;flex:0 0 28px;color:#96e1ee;background:#314a5c;border-radius:8px}
+#pc-hud .pc-growth-icon svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#pc-hud .pc-growth-icon.trophy{color:#ffda8d;background:#51463c}
+#pc-hud .pc-growth-tabs .pc-growth-icon{width:20px;height:20px;flex-basis:20px;background:transparent;color:currentColor}
+#pc-hud .pc-growth-tabs .pc-growth-icon svg{width:19px;height:19px}
+#pc-hud .pc-mon-thumb{display:inline-grid;place-items:center;width:40px;height:40px;flex:0 0 40px;position:relative;color:#889bb8;border:1px solid #63738b;background:radial-gradient(ellipse at 50% 42%,#506078,#2c374a 80%);border-radius:8px;overflow:hidden}
+#pc-hud .pc-mon-thumb>svg{position:absolute;width:22px;height:22px;opacity:.5}
+#pc-hud .pc-mon-thumb>img{width:100%;height:100%;z-index:1;object-fit:contain;image-rendering:pixelated}
+#pc-hud .pc-mon-thumb>img[hidden]{display:none}
+#pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{background:linear-gradient(135deg,#394357,#2b3444);border-color:#536178;padding:8px}
+#pc-hud .pc-nursery-summary div{border-top:2px solid #d96580}
+#pc-hud .pc-nursery-summary div:nth-child(2){border-top-color:#6cc7d7}
+#pc-hud .pc-nursery-summary div:nth-child(3){border-top-color:#77d9b2}
+#pc-hud .pc-nursery-summary small,#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{color:#d4deed}
+#pc-hud .pc-nursery-slot{min-height:62px;gap:5px}
+#pc-hud .pc-nursery-slot .pc-nursery-index{width:15px;flex:0 0 15px;font-size:10px;color:#b2c2dc}
+#pc-hud .pc-nursery-slot .pc-mon-thumb{color:#91a4c3}
+#pc-hud .pc-nursery-slot b{display:block;overflow-wrap:anywhere;font-size:13px;color:#f7f9ff}
+#pc-hud .pc-growth-shiny{color:#ffdc8e}
+#pc-hud .pc-nursery-slot.training{border-left:2px solid #f37791}
+#pc-hud .pc-nursery-slot.incubation{border-left:2px solid #75cde0}
+#pc-hud .pc-nursery-slot.ready{border-color:#55d5a8;background:#254b42}
+#pc-hud .pc-nursery-slot.ready small{color:#a8f0cd;font-weight:700}
+#pc-hud .pc-nursery-slot.vacant{background:#2a3443;border-style:dashed;opacity:1}
+#pc-hud .pc-nursery-task{background:#283345;border-color:#536178;padding:10px}
+#pc-hud .pc-nursery-task :is(select,input:not([type="checkbox"])) {background:#354158;color:#f4f7ff;border:1px solid #64738d;border-radius:6px}
+#pc-hud .pc-nursery-task :is(select,input:not([type="checkbox"])):focus-visible{outline:2px solid #ff8198;outline-offset:1px}
+#pc-hud .pc-nursery-task button:not(:disabled){background:#3b495f;color:#f5f7ff;border-color:#687990}
+#pc-hud .pc-nursery-task :is(#pc-nursery-task-message,#pc-nursery-task-queue small)>span{color:#dde9f8}
+#pc-hud .pc-nursery-task .pc-mon-thumb{width:30px;height:30px;flex-basis:30px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-slot{min-height:52px}
+#pc-hud .pc-nursery-task h5{margin:10px 0 5px;font-size:13px;color:#f7f9ff;display:flex;align-items:center;gap:6px}
+#pc-hud .pc-nursery-task h5::before{content:"";display:inline-block;width:4px;height:14px;background:#f37791;border-radius:3px}
+#pc-hud .pc-nursery-task h5:has(+.pc-nursery-parent-select)::before{background:#75cde0}
+#pc-hud .pc-nursery-task h5 span{font-size:11px;color:#bfd0e8;background:#42506a;border-radius:10px;padding:1px 6px}
+#pc-hud .pc-nursery-task label:has(#pc-nursery-task-mode){display:flex;gap:8px;align-items:center;justify-content:space-between;color:#e8eef9}
+#pc-hud #pc-nursery-task-mode{max-width:75%;min-height:32px;min-width:0}
+#pc-hud .pc-nursery-task-select{padding:5px;background:#303b4e;border-radius:6px}
+#pc-hud .pc-nursery-parent-select{grid-template-columns:minmax(0,1fr) max-content}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents){margin:6px 0;display:grid;gap:4px}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;align-items:center;gap:5px;border:1px solid #506078;border-left:2px solid #f37791;background:#38455a;padding:5px;border-radius:7px;min-width:0}
+#pc-hud #pc-nursery-task-parents article{border-left-color:#75cde0}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article b{overflow-wrap:anywhere;color:#f7f9ff}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{font-size:11px;color:#d4dfef;white-space:normal;text-align:right}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order{display:flex;gap:3px;align-items:center}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order button{padding:3px 6px;min-width:26px}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents)>p{margin:4px;font-size:12px;color:#c9d6e8}
+#pc-hud .pc-nursery-task label:has(#pc-nursery-task-collect){background:#314b47;color:#e4fff4;border:1px solid #508d7c;border-radius:7px;padding:7px;display:flex;align-items:center;gap:6px;font-weight:700}
+#pc-hud .pc-nursery-task-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+#pc-hud .pc-nursery-task-actions button{min-height:34px;font-weight:700}
+#pc-hud .pc-nursery-task #pc-nursery-task-start:not(:disabled){background:linear-gradient(110deg,#b72446,#d82b52);border-color:#ff718a}
+#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:30px minmax(0,1fr) auto}
+#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{grid-column:2;grid-row:2;text-align:left}
+#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article button,#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order{grid-column:3;grid-row:1/span 2}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-parent-select select{grid-column:auto}
+#pc-hud .pc-nursery-slot.incubation .pc-growth-icon.egg{color:#9ee7f1}
+#pc-hud .pc-nursery-slot.ready .pc-growth-icon.egg{color:#acf3d3;background:#346859}
+
+#pc-hud .pc-nursery-collect-note{display:block;color:#bfe5d7;font-size:11px;margin:4px 2px 0}

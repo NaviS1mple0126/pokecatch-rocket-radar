@@ -145,6 +145,7 @@
       return { view: display, invalidBrowse, status, lookup: !!lookup, matches };
     }
     return { update, restore, pause, recommend() { lookup = browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); },
+      finish(k) { if (browse?.k !== k && lastBrowse?.k !== k) return false; if (browse?.k === k) browse = null; if (lastBrowse?.k === k) lastBrowse = null; if (!lookup && !browse) { browseRequest = 'default'; browseMessage = ''; } remember(); return true; },
       view(k, base, id = null) { lookup = null; lastBrowse = browse = { k, base, id, source:'explicit' }; browseMessage = ''; remember(); },
       selected(k,base,id=null) { lookup=null;rememberBrowse(k,base,id); },
       lookup(query) {

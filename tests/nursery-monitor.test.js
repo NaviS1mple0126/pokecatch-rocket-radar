@@ -22,3 +22,11 @@ test('养成中心模板保持培育/实力榜两个可访问切换页',()=>{
    assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(html,/id="pc-growth-ranking-body"[^>]+hidden/);
 });
+test('当前训练优先显示满级时间、实际等级上限和未知，蛋保持普通图标',()=>{
+ const s=state();s.residents[0].trainingState='estimate';s.residents[0].trainingEtaMs=3*3600000;
+ const v=M.project(s,'same',10000);assert.match(M.render(v),/预计满级 3小时/);assert.doesNotMatch(M.render(v),/下颗糖果/);
+ s.residents[0].trainingState='cap';s.residents[0].trainingCap=60;
+ assert.match(M.render(M.project(s,'same',10000)),/当前上限 Lv\.60/);
+ s.residents[0].trainingState='estimate';s.clockSure=false;
+ assert.match(M.render(M.project(s,'same',10000)),/满级时间待核实/);
+});

@@ -536,3 +536,169 @@ test('培育原生取回拒绝后台、换号、落单、数据或者目标变�
    assert.equal(h.calls.length,0);
  }
 });
+
+
+function dexMonHarness(){
+ const h=harness({clock:true}),g=h.namespace.Game;let screen='adventure';
+ h.document.hasFocus=()=>true;h.native.navigator={onLine:true};
+ const mon={uid:'pc-y',id:366,shiny:true,level:30};
+ h.set({...h.get(),mons:[mon],team:[]});
+ g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);
+ h.namespace.App={get current(){return screen;},show(name){h.calls.push(['show',name]);screen=name;}};
+ h.namespace.UI={monDetail(uid){h.calls.push(['detail',uid]);}};
+ return {h,mon,target:()=>({scope:h.isolated.PCG_BERRIES.scope(h.bridge.read(true)),uid:'pc-y',id:366,shiny:true})};
+}
+test('去进化只打开原生队伍电脑和精确异色前置个体详情，不执行进化或修改存档',()=>{
+ const {h,target}=dexMonHarness(),before=JSON.stringify(h.get());
+ const r=h.bridge.openDexMon(target());assert.equal(r.ok,true);
+ assert.deepEqual(h.calls,[['show','team'],['detail','pc-y']]);assert.equal(JSON.stringify(h.get()),before);
+ const replay=h.requests.find(q=>q.command==='openDexMon');
+ h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify(replay)}));assert.equal(h.calls.length,2);
+});
+test('去进化拒绝账号切换、个体状态变化、非前台、原生弹窗及离队个体',()=>{
+ for(const mutate of [
+   (h,t)=>{t.shiny=false;},(h,t)=>{t.id=367;},(h,t)=>{t.uid='unknown';},(h,t)=>{t.scope='other';},
+   (h,t)=>h.lost(true),(h,t)=>h.modal(true),(h,t)=>{h.document.hidden=true;},
+   (h,t)=>h.set({...h.get(),under:{slots:[{mons:[{uid:'pc-y'}]}]}}),
+   (h,t)=>h.set({...h.get(),mons:[{...h.get().mons[0],lent:true}]})
+ ]){
+  const {h,target}=dexMonHarness(),t=target();mutate(h,t);
+  assert.equal(h.bridge.openDexMon(t).ok,false);assert.deepEqual(h.calls,[]);
+ }
+});
+
+function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
+ const h=nurseryHarness(),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
+ delete raw.shiny;if(resolved)raw.so=shiny?1:0;
+ h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
+ h.setEgg(true);h.namespace.Cloud={eggServer:true};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
+ h.namespace.SPECIALS={noShiny:()=>false};g.DEX={25:{},4:{}};g.homeHere=()=> 'kanto';g.homeKey=x=>x;
+ let dup=duplicate,serverOk=true,rolls=0,queries=0;
+ g.isDup=(m,region)=>{queries++;assert.equal(m.id,25);assert.equal(m.shiny,true);assert.equal(region,'kanto');return dup;};
+ g.eggRate=()=>.5;g.fixedRoll=()=>{rolls++;throw Error('禁止未得到服务器实际结果的预测');};
+ g.openEgg=async uid=>{
+   h.calls.push(['resolve',uid]);assert.equal(uid,'egg');
+   if(!serverOk)return {ok:false,wait:'net'};
+   const s=h.get();h.set({...s,pension:{...s.pension,eggs:s.pension.eggs.map(e=>e.uid===uid?{...e,so:shiny?1:0}:e)}});return {ok:true};
+ };
+ g.hatchEgg=uid=>{
+   h.calls.push(['collect',uid]);const s=h.get(),mon={uid,id:25,level:5,shiny};
+   h.set({...s,mons:[...s.mons,mon],pension:{...s.pension,eggs:s.pension.eggs.filter(e=>e.uid!==uid)},stats:{...s.stats,hatched:s.stats.hatched+1}});
+   return {mon,isNew:true};
+ };
+ const intent=(s,kind,uid='egg')=>({kind,scope:s.scope,uid,residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched});
+ return {...h,intent,rolls:()=>rolls,queries:()=>queries,setDup:v=>dup=v,setServer:v=>serverOk=v};
+}
+
+test('服务器实际结果确认与孵化分开，只处理已经就绪的同一 UID，绝不读取未来蛋随机值',async()=>{
+ const h=advancedEggHarness(),s=h.bridge.nurseryCycle([],true);
+ assert.equal(s.snapshotComplete,true);assert.equal(s.eggCap,2);assert.equal(s.eggs[0].disposition,'resolve');assert.equal(s.eggs[1].ready,false);
+ assert.deepEqual(Object.keys(s.eggs[1]).sort(),['ready','uid']);
+ assert.equal(h.rolls(),0);assert.equal(h.queries(),0);
+ const grant=h.bridge.nurseryArm(s.scope,[],true,[],'auto');
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant).called,false);
+ const request=h.bridge.nurseryEggAction(h.intent(s,'resolve'),grant.grant);
+ assert.equal(request.called,true);assert.equal(request.ok,true);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(h.get().stats.hatched,3);assert.ok(h.get().pension.eggs.some(e=>e.uid==='egg'));
+ const next=h.bridge.nurseryCycle([],true);
+ assert.equal(next.eggs[0].disposition,'collect');assert.equal(h.rolls(),0);assert.ok(h.queries()>0);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(next,'collect'),grant.grant).ok,true);
+ assert.equal(h.get().stats.hatched,4);assert.equal(h.get().pension.eggs[0].uid,'future');
+ assert.deepEqual(h.calls,[['resolve','egg'],['collect','egg']]);assert.equal(h.rolls(),0);
+ assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-future')));
+ assert.equal(h.bridge.nurseryDismiss(h.intent(next,'collect'),grant.grant).ok,false,'没有本次结果卡绝不点击任何弹窗');
+});
+
+test('原生家族判重为已满异色时跳过；普通重复可正常收蛋；临界重复变化复核拒绝',()=>{
+ const dup=advancedEggHarness({resolved:true,shiny:true,duplicate:true}),s=dup.bridge.nurseryCycle([],true),grant=dup.bridge.nurseryArm(s.scope,[],true,[],'auto');
+ assert.equal(s.eggs[0].disposition,'skip');assert.equal(dup.bridge.nurseryEggAction(dup.intent(s,'collect'),grant.grant).called,false);assert.deepEqual(dup.calls,[]);
+ const safe=advancedEggHarness({resolved:true,shiny:true,duplicate:false}),a=safe.bridge.nurseryCycle([],true),g=safe.bridge.nurseryArm(a.scope,[],true);
+ assert.equal(a.eggs[0].disposition,'collect');safe.setDup(true);
+ assert.equal(safe.bridge.nurseryEggAction(safe.intent(a,'collect'),g.grant).called,false);assert.deepEqual(safe.calls,[]);
+ const plain=advancedEggHarness({resolved:true,shiny:false,duplicate:true}),b=plain.bridge.nurseryCycle([],true),p=plain.bridge.nurseryArm(b.scope,[],true);
+ assert.equal(b.eggs[0].disposition,'collect');assert.equal(plain.queries(),0);assert.equal(plain.bridge.nurseryEggAction(plain.intent(b,'collect'),p.grant).ok,true);
+});
+
+test('服务器确认网络不明确、未就绪、状态变化或收取授权未开启均不能重复操作',async()=>{
+ const h=advancedEggHarness(),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve','future'),g.grant).called,false);
+ h.setServer(false);assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),g.grant).ok,true);await new Promise(r=>setImmediate(r));
+ const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'unknown');
+ assert.equal(h.bridge.nurseryEggAction(h.intent(after,'resolve'),g.grant).called,false);assert.deepEqual(h.calls,[['resolve','egg']]);
+ const no=advancedEggHarness({resolved:true,shiny:false}),a=no.bridge.nurseryCycle([],true),ng=no.bridge.nurseryArm(a.scope,[],false);
+ assert.equal(no.bridge.nurseryEggAction(no.intent(a,'collect'),ng.grant).called,false);assert.deepEqual(no.calls,[]);
+ const blocked=advancedEggHarness({resolved:true,shiny:false}),b=blocked.bridge.nurseryCycle([],true),bg=blocked.bridge.nurseryArm(b.scope,[],true);
+ blocked.setModal(true);assert.equal(blocked.bridge.nurseryEggAction(blocked.intent(b,'collect'),bg.grant).called,false);
+});
+
+test('自动双队原生取回只允许已授权成员，孵化器状态与下一训练成员变化立即拒绝',()=>{
+ function breed(){
+   const h=nurseryHarness(),s=h.get();h.set({...s,pension:{...s.pension,open:{slots:4,eggs:1},mons:s.pension.mons.map((r,i)=>i===0?{...r,mon:{...r.mon,id:132}}:r)}});
+   h.namespace.Game.canLay=m=>m.id!==132;
+   const snapshot=h.bridge.nurseryCycle(['x','z','y']),grant=h.bridge.nurseryArm(snapshot.scope,[{uid:'y',target:90}],false,[{uid:'x'},{uid:'z'}],'auto');
+   const intent={scope:snapshot.scope,uid:'x',mode:'train',reason:'switch',replacement:'y',residentUids:Array.from(snapshot.residents,m=>m.uid),eggUids:Array.from(snapshot.eggs,e=>e.uid),hatched:snapshot.hatched};
+   return {h,grant,intent};
+ }
+ const {h,grant,intent}=breed();assert.equal(grant.ok,true);assert.equal(h.bridge.nurseryReturn(intent,null,grant.grant).ok,true);assert.deepEqual(h.calls,[['remove','x']]);
+ for(const change of [({h})=>{const s=h.get();h.set({...s,pension:{...s.pension,eggs:[]}});},({intent})=>{intent.replacement='not-listed';},({intent})=>{intent.eggUids=[];},({h})=>{const x=h.get();h.set({...x,pension:{...x.pension,mons:x.pension.mons.map((r,i)=>i===1?{...r,candy:299999}:r)}});}]){
+   const x=breed();change(x);assert.equal(x.h.bridge.nurseryReturn(x.intent,null,x.grant.grant).called,false);assert.deepEqual(x.h.calls,[]);
+ }
+});
+
+test('自动模式训练达标无替补时原生仍可取回，但拒绝孵化槽已切换为可繁育',()=>{
+ const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),a=h.bridge.nurseryArm(s.scope,[{uid:'x',target:70}],false,[],'auto');
+ const req={scope:s.scope,uid:'x',mode:'train',reason:'done',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};
+ assert.equal(h.bridge.nurseryReturn(req,70,a.grant).ok,true);
+ const b=nurseryHarness(),t=b.bridge.nurseryCycle(['x']),g=b.bridge.nurseryArm(t.scope,[{uid:'x',target:70}],false,[],'auto');
+ assert.equal(b.bridge.nurseryReturn({...req,eggUids:[]},70,g.grant).called,false);assert.equal(b.calls.length,0);
+});
+
+test('已就绪的服务器本地分支必须先实际确认，之后只对该 UID 使用原生本地确定结果',async()=>{
+ const h=advancedEggHarness({resolved:false,shiny:true,duplicate:true}),game=h.namespace.Game,s=h.bridge.nurseryCycle([],true);
+ game.openEgg=async uid=>{h.calls.push(['resolve',uid]);return {ok:true};};
+ let rolls=0;game.fixedRoll=(family,k,part)=>{assert.equal(family,'egg');assert.equal(k,17);assert.equal(part,0);rolls++;return .1;};
+ assert.equal(s.eggs[0].disposition,'resolve');assert.equal(rolls,0);
+ const grant=h.bridge.nurseryArm(s.scope,[],true);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),grant.grant).ok,true);await new Promise(r=>setImmediate(r));
+ const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'skip');assert.equal(rolls,1);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(after,'collect'),grant.grant).called,false);assert.deepEqual(h.calls,[['resolve','egg']]);
+});
+
+test('仅本次已核实收蛋后出现的固定本地化单按钮信息卡允许关闭，交易或确认弹窗不点击',()=>{
+ function setup(resultOnly){
+   const h=advancedEggHarness({resolved:true,shiny:false});let open=false,closed=0;
+   h.namespace.I18n={t:k=>k==='Super !'?'太棒了！':k};
+   const button={isConnected:true,hidden:false,disabled:false,textContent:'太棒了！',closest:()=>null,getClientRects:()=>[{}],
+      getBoundingClientRect:()=>({left:500,top:500,right:540,bottom:530,width:40,height:30}),contains:x=>x===button,click(){closed++;open=false;}};
+   const card={isConnected:true,hidden:false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:450,top:400,right:600,bottom:600,width:150,height:200}),
+     querySelector:s=>s==='.dexcard.v2'?{}:s==='.modal-actions.solo > button.btn.gold'?button:!resultOnly&&s.includes('form')?{}:null,
+     querySelectorAll:()=>resultOnly?[button]:[button,{}]};
+   const oldQS=h.document.querySelector.bind(h.document),oldQSA=h.document.querySelectorAll.bind(h.document),oldHit=h.document.elementFromPoint.bind(h.document);
+   h.document.querySelector=s=>s==='#modal-root.open .modal.dexcard-modal'?(open?card:null):oldQS(s);
+   h.document.querySelectorAll=s=>open&&s.includes('#modal-root.open')?[card]:oldQSA(s);
+   h.document.elementFromPoint=(x,y)=>x>=500&&x<=540&&y>=500&&y<=530?button:oldHit(x,y);
+   h.namespace.App.refresh=()=>{open=true;};
+   const s=h.bridge.nurseryCycle([],true),a=h.bridge.nurseryArm(s.scope,[],true);
+   const intent=h.intent(s,'collect');assert.equal(h.bridge.nurseryEggAction(intent,a.grant).ok,true);
+   return {h,a,intent,closed:()=>closed};
+ }
+ const a=setup(true);assert.equal(a.h.bridge.nurseryDismiss(a.intent,a.a.grant).ok,true);assert.equal(a.closed(),1);
+ assert.equal(a.h.bridge.nurseryDismiss(a.intent,a.a.grant).ok,false);assert.equal(a.closed(),1);
+ const b=setup(false);assert.equal(b.h.bridge.nurseryDismiss(b.intent,b.a.grant).ok,false);assert.equal(b.closed(),0);
+});
+
+test('就绪异色天气变体的家族判重混合则停止，全部明确安全才允许孵化',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:true}),g=h.namespace.Game;
+ h.namespace.FORMS.LIST=[{base:25,id:2501,weather:['rain']}];g.DEX[2501]={};
+ g.isDup=m=>m.id===2501;
+ const s=h.bridge.nurseryCycle([],true);assert.equal(s.eggs[0].disposition,'unknown');
+ const grant=h.bridge.nurseryArm(s.scope,[],true);assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant).called,false);
+ g.isDup=()=>false;const next=h.bridge.nurseryCycle([],true);assert.equal(next.eggs[0].disposition,'collect');assert.equal(h.calls.length,0);
+});
+test('原生孵化核实要求其他原有蛋全部仍在位，异常消失不得宣称成功',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ const native=h.namespace.Game.hatchEgg;
+ h.namespace.Game.hatchEgg=uid=>{const r=native(uid),save=h.get();h.set({...save,pension:{...save.pension,eggs:[]}});return r;};
+ const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);assert.equal(r.called,true);assert.equal(r.ok,false);
+});

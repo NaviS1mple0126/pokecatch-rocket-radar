@@ -78,6 +78,12 @@
     return proof?.id === track.id && proof.K === track.K && proof.scope === scope
       ? { ...proof, scope: track.scope } : null;
   }
+  function openDexMon(target) {
+    const current=request('snapshot')?.save;
+    if(!current||!target||root.PCG_BERRIES.scope(current)!==target.scope)return {ok:false,reason:'实时账号未确认'};
+    const scope=current.trainer.since+':'+current.trainer.id+'|'+(current.link?current.link.from+'>'+current.link.to+':'+current.link.side:'all');
+    return request('openDexMon',{scope,uid:target.uid,species:target.id,shiny:target.shiny,action:++action,deadline:Date.now()+500})||{ok:false,reason:'原生详情入口未确认'};
+  }
   function friendOffers(save) {
     const state = request('probe')?.state;
     if (!state || state.lost || !save?.trainer) return null;
@@ -88,9 +94,11 @@
   }
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
   function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
-  function nurseryCycle(uids = []) { return request('nurseryCycle', {uids})?.nursery ?? null; }
-  function nurseryArm(scope,queue,collectEggs) { return request('nurseryArm',{scope,queue,collectEggs,arm:++action}); }
+  function nurseryCycle(uids = [], collectEggs = false) { return request('nurseryCycle', {uids,collectEggs})?.nursery ?? null; }
+  function nurseryArm(scope,queue,collectEggs,parents=[],mode='train') { return request('nurseryArm',{scope,queue,collectEggs,parents,mode,arm:++action}); }
   function nurseryDisarm(grant) { return request('nurseryDisarm',{grant}); }
-  function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,proof:intent.residentUids,action:++action,deadline:Date.now()+500}); }
-  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, friendOffers, dailyStatus, nurseryStatus, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn };
+  function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,mode:intent.mode??'train',reason:intent.reason??'done',replacement:intent.replacement??null,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500}); }
+  function nurseryEggAction(intent,grant){return request('nurseryEggAction',{grant,scope:intent.scope,uid:intent.uid,kind:intent.kind,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
+  function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
+  root.PCG_NATIVE_NAVIGATION = { read, available, commit, evidence, openDexMon, friendOffers, dailyStatus, nurseryStatus, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryEggAction, nurseryDismiss };
 })(typeof window !== 'undefined' ? window : globalThis);

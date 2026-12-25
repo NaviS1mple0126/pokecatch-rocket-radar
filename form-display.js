@@ -32,4 +32,28 @@
       evolvesTo: (root.PC_ENCOUNTER_DATA.evolutions[form.id] || []).map(e => e.to)
     };
   }
+  // 已打包实力榜含完整 Mega 中文名；只读显示，不覆盖捕捉图鉴的进化数据。
+  let namedSource, named = new Map();
+  function name(id) {
+    const current = root.PCG_RANKING_DATA?.mons;
+    if (current && current !== namedSource) {
+      namedSource = current;
+      named = new Map(current.filter(row => Number.isSafeInteger(row[0]) && typeof row[1] === 'string').map(row => [row[0], row[1]]));
+    }
+    return root.PC_DATA?.[id]?.n || named.get(id) || (Number.isSafeInteger(id) ? '#' + id : '待核实');
+  }
+  const ball = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h5m6 0h5"/><circle cx="12" cy="12" r="3"/></svg>';
+  function thumb(id, shiny) {
+    const path = Number.isSafeInteger(id) && id > 0 && id <= 999999
+      ? '/assets/pokemon/' + (shiny === true ? 'shiny/' : '') + id + '.png?i=2012' : '';
+    return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (path ?
+      '<img src="' + path + '" alt="" loading="lazy" decoding="async" data-pcg-mon-sprite>' : '') + '</span>';
+  }
+  // 原生同源像素素材加载失败时保留本地矢量占位，不请求第三方站点。
+  if (typeof root.document?.addEventListener === 'function') root.document.addEventListener('error', event => {
+    const img = event.target;
+    if (img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]')) img.hidden = true;
+  }, true);
+  root.PCG_MON_VISUALS = { name, thumb };
+
 })(typeof window !== 'undefined' ? window : globalThis);

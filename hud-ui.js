@@ -239,10 +239,10 @@
           <h3>图鉴总览</h3><div id="pc-dex-summary"></div>
           <div class="pc-dex-filters"><select aria-label="图鉴类别" id="pc-dex-mode"><option value="bonus">异色属性加成</option><option value="ordinary">普通图鉴</option><option value="forms">全部异色形态</option></select>
           <select aria-label="地区" id="pc-dex-region"><option value="all">全部地区</option><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option><option value="other">特殊</option></select>
-          <select aria-label="库存状态" id="pc-dex-stock"><option value="all">全部状态</option><option value="registered">已登记</option><option value="missing">未登记</option><option value="evolve">库存可进化</option><option value="held">已持有</option><option value="catch">需捕获</option><option value="unknown">库存待核实</option><option value="noBonus">无新增加成</option></select>
-          <input id="pc-dex-search" aria-label="查找图鉴" placeholder="名称 / 编号"></div>
-          <p id="pc-dex-status" role="status"></p><div id="pc-dex-rows"></div>
-          <div class="pc-dex-pagination"><button id="pc-dex-prev" type="button">上一页</button> <button id="pc-dex-next" type="button">下一页</button></div>
+          <select aria-label="登记状态" id="pc-dex-stock"><option value="missing" selected>未登记</option><option value="registered">已登记</option><option value="evolve">库存可进化</option><option value="all">全部</option></select>
+          <input id="pc-dex-search" aria-label="查找图鉴" placeholder="搜索名称 / 编号"></div>
+          <div class="pc-dex-list-head"><p id="pc-dex-status" role="status"></p><div class="pc-dex-pagination"><button id="pc-dex-prev" type="button" aria-label="上一页">‹</button><span id="pc-dex-page" aria-live="polite">1 / 1</span><button id="pc-dex-next" type="button" aria-label="下一页">›</button></div></div>
+          <div id="pc-dex-rows"></div>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <div id="pc-track" aria-live="polite"></div>

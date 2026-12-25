@@ -30,3 +30,21 @@
 #pc-hud .pc-rank-explain>summary{cursor:pointer}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-filters,#pc-hud .pc-widget[data-panel-narrow="true"] .pc-rank-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(.pc-rank-head,.pc-rank-row>summary){grid-template-columns:30px minmax(0,1fr) 43px 43px;gap:4px;padding-inline:5px}
+#pc-hud .pc-rank-filters :is(select,#pc-rank-search){background:#354158;border:1px solid #65748d;border-radius:6px;color:#f6f8ff;padding:4px 8px}
+#pc-hud .pc-rank-filters #pc-rank-search::placeholder{color:#c0cce0}
+#pc-hud .pc-rank-filters :is(select,#pc-rank-search):focus-visible{outline:2px solid #ff8198}
+#pc-hud .pc-rank-head{background:#29374b;border:1px solid #43546e;border-radius:6px;color:#d5e2f3;font-weight:600}
+#pc-hud .pc-rank-row{background:linear-gradient(130deg,#374459,#2b3343);border-color:#526179}
+#pc-hud .pc-rank-row>summary:hover{background:#42516a}
+#pc-hud .pc-rank-number{display:inline-grid;place-items:center;min-height:26px;border-radius:6px;background:#263c49;color:#a3e5cb;font-size:12px}
+#pc-hud .pc-rank-row[data-medal="1"] .pc-rank-number{color:#ffe3a0;background:#5b492e}
+#pc-hud .pc-rank-row[data-medal="2"] .pc-rank-number{color:#f3f7ff;background:#526075}
+#pc-hud .pc-rank-row[data-medal="3"] .pc-rank-number{color:#ffd1bb;background:#66483c}
+#pc-hud .pc-rank-mon{flex-direction:row;align-items:center;gap:8px;min-width:0}
+#pc-hud .pc-rank-mon-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+#pc-hud .pc-rank-mon-text>b{font-size:13px;overflow-wrap:anywhere;color:#f7f9ff}
+#pc-hud .pc-rank-mon-text>small,#pc-hud .pc-rank-detail{font-size:12px;color:#d2deef}
+#pc-hud .pc-rank-mon .pc-mon-thumb{width:36px;height:36px;flex-basis:36px}
+#pc-hud .pc-rank-pages>button:not(:disabled){background:#3b495f;color:#f4f7ff;border-color:#65748d}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-mon{gap:4px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-rank-mon .pc-mon-thumb{width:28px;height:28px;flex-basis:28px}
