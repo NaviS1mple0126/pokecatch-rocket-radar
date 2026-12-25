@@ -769,8 +769,14 @@
       .format(now);
     const dayKey=stamp=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(stamp);
     let lo=now,hi=now+26*3600000;while(hi-lo>1000){const mid=Math.floor((lo+hi)/2);if(dayKey(mid)===day)lo=mid;else hi=mid;}
-    const marketLevel=world.moodLevel(now),speed=world.speed(now),mood=world.mood(now);
-    const market=Number.isInteger(marketLevel)&&marketLevel>=0&&marketLevel<=3&&finite(speed)&&speed>0&&finite(mood)&&mood>0?{level:marketLevel,speed,mood}:null;
+    // 游戏原生氛围按 UTC 整点及活动配置确定，使用同一只读函数计算未来六个整点，不预估具体成交。
+    const hour=3600000,start=Math.floor(now/hour)*hour;
+    const moodAt=at=>{try{const level=world.moodLevel(at),speed=world.speed(at),mood=world.mood(at);
+      if(!Number.isInteger(level)||level<0||level>3||!finite(speed)||speed<=0||!finite(mood)||mood<=0)return null;
+      const golden=Array.isArray(config.SHINY_GOLDEN)&&config.SHINY_GOLDEN.includes(new Date(at).toISOString().slice(0,13));
+      return {start:Math.floor(at/hour)*hour,level,speed,mood,golden};}catch{return null;}};
+    const market=moodAt(now);
+    if(market){market.end=start+hour;market.future=namespace.Clock?.sure===true?Array.from({length:6},(_,i)=>moodAt(start+(i+1)*hour)):[];}
     const rawOuts=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),offers=[];
     if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||rawOuts.length>20)return out({mode,market,day,resetAt:hi});
     const unique=new Set();
@@ -816,7 +822,8 @@
       shiny.push({mon,tier,fee:Math.round(fee/2),score});
     }
     const stock={dex:Object.fromEntries(Object.entries(save.dex).filter(([id,row])=>pos(Number(id))&&row&&typeof row==='object')
-      .map(([id,row])=>[id,{n:row.n,shiny:row.shiny===true}])),mons:inventory};
+      // 原生 Game.registerDex 写入 shiny=1（并非布尔值），普通 n=1 与闪光是独立字段。
+      .map(([id,row])=>[id,{n:row.n,shiny:!!row.shiny}])),mons:inventory};
     if(inventory.length>10000||shiny.length>2000)return out({...partial,stock});
     const count=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);
     for(const row of shiny)row.copyCount=count.get(row.mon.id)||1;
@@ -832,7 +839,7 @@
       const tier=pos(id)?kind(id):null;
       if(tier==null||game.normalCaught(id)!==true)continue;
       // 若已登记且原生完全没有向后进化，不会产生新增图鉴；避免昂贵的逐个交换预览。
-      if(save.dex[id]?.shiny===true&&namespace.EVOLUTIONS&&!(namespace.EVOLUTIONS[id]||[]).length)continue;
+      if(save.dex[id]?.shiny&&namespace.EVOLUTIONS&&!(namespace.EVOLUTIONS[id]||[]).length)continue;
       const options=[];
       // 按原生相对市场需求选每种安全类型的最佳可匹配个体；只读预演不传 UID，原生不会临时移出真实个体。
       for(const uniqueCopy of [false,true]){
@@ -843,11 +850,13 @@
           ranked.push({row,delay});
         }
         ranked.sort((a,b)=>a.delay-b.delay||a.row.mon.level-b.row.mon.level);
+        // 多保留少量已核实的不同换出个体，让上层能分配不同资源，不把同一 UID 反复当成独立方案。
+        let accepted=0;
         for(const {row,delay} of ranked.slice(0,4)){
           const reg=game.regOf(row.mon),preview=game.tradePreview(id,true,reg,undefined,row.mon.level);
           if(!preview||preview.dup!==false||!pos(preview.id)||!game.DEX[preview.id])continue;
           options.push({give:row.mon.id,uid:row.mon.uid,level:row.mon.level,tier,fee:row.fee,copyCount:row.copyCount,receive:preview.id,demandMinutes:delay});
-          break;
+          if(++accepted>=3)break;
         }
       }
       if(options.length)targets.push({want:id,tier,options});

@@ -30,14 +30,15 @@
     }
     for(const target of snapshot.targets){
       if(!integer(target?.want)||!Number.isInteger(target.tier)||target.tier<0||target.tier>2||!Array.isArray(target.options))continue;
+      const quota=snapshot.quotas?.find(q=>q.tier===target.tier);
+      if(!Number.isInteger(quota?.available)||quota.available<=0||!Number.isInteger(snapshot.slots)||snapshot.slots<=0)continue;
       for(const option of target.options){
         if(!integer(option?.give)||!integer(option.receive)||option.give===target.want||typeof option.uid!=='string'||
           option.tier!==target.tier||!integer(option.copyCount)||option.copyCount!==counts.get(option.give)||!integer(option.fee)||!integer(option.level)||option.level>100||
           !finite(option.demandMinutes)||option.demandMinutes<=0||lossOf(option))continue;
         const gain=current.gain(option.receive),bonusGain=current.bonusGain(option.receive);
         if(!Number.isInteger(gain)||gain<=0)continue;
-        const quota=snapshot.quotas?.find(q=>q.tier===target.tier),canPost=Number.isInteger(quota?.available)&&quota.available>0&&snapshot.slots>0&&
-          finite(snapshot.wallet)&&snapshot.wallet>=option.fee;
+        const canPost=finite(snapshot.wallet)&&snapshot.wallet>=option.fee;
         rows.push({...option,want:target.want,gain,bonusGain,unique:option.copyCount===1,canPost,
           demand:option.demandMinutes<=5?3:option.demandMinutes<=20?2:1});
       }
@@ -48,10 +49,21 @@
     const q=String(query).trim().toLowerCase(),name=id=>String(root.PC_DATA?.[id]?.n||'').toLowerCase();
     const rows=(projected?.rows||[]).filter(r=>(tier==='all'||String(r.tier)===String(tier))&&(unique||!r.unique)&&
       (allDex||Number.isInteger(r.bonusGain)&&r.bonusGain>0)&&(!q||[r.give,r.want,r.receive].some(id=>String(id).includes(q)||name(id).includes(q))));
-    // 每个目标默认只展示一个最低风险的方案。仍可通过搜索指定换出/换入。
+    // 同一实际换出 UID 只能用于一条建议；同一目标/接收种也不重复占位。
+    // 不同目标可使用原生已核实的备选个体，搜索具体目标时仍能查看其他替代方案。
     const ordered=rows.sort((a,b)=>Number(b.canPost)-Number(a.canPost)||Number(a.unique)-Number(b.unique)||
-      (b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||b.demand-a.demand||a.level-b.level||a.demandMinutes-b.demandMinutes||a.want-b.want);
-    const seen=new Set();return ordered.filter(r=>!seen.has(r.want)&&seen.add(r.want));
+      (b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||b.demand-a.demand||a.level-b.level||a.demandMinutes-b.demandMinutes||a.want-b.want||String(a.uid||'').localeCompare(String(b.uid||'')));
+    const seenWant=new Set(),seenReceive=new Set(),seenGive=new Set(),alternatives=new Map();
+    const key=r=>r.uid||'species:'+r.give;
+    for(const row of ordered){const k=key(row);if(!alternatives.has(k))alternatives.set(k,new Set());alternatives.get(k).add(row.want);}
+    const result=[];
+    for(const row of ordered){
+      const k=key(row);
+      if(seenWant.has(row.want)||seenReceive.has(row.receive)||seenGive.has(k))continue;
+      seenWant.add(row.want);seenReceive.add(row.receive);seenGive.add(k);
+      result.push({...row,alternativeCount:Math.max(0,(alternatives.get(k)?.size||1)-1)});
+    }
+    return result;
   }
   root.PCG_TRADE_PLAN={account,project,filter};
 })(typeof window==='undefined'?globalThis:window);

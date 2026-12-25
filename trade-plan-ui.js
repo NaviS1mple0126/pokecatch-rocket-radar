@@ -3,7 +3,7 @@
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const names=['常见','少见','稀有'],moods=['冷清','平稳','活跃','火爆'],phases={sending:'发布中',returning:'待原生退回',due:'等待原生结算',pending:'已挂单'};
   const mon=id=>esc(id==null?'任意闪光':root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id));
-  const species=(id,shiny)=>'<span class="pc-trade-mon">'+(Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny)||'':'')+'<span class="pc-trade-mon-name">'+mon(id)+'</span></span>';
+  const species=(id,shiny)=>'<span class="pc-trade-mon">'+(Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny,true)||'':'')+'<span class="pc-trade-mon-name">'+mon(id)+'</span></span>';
   const pair=(give,want,shiny)=>species(give,shiny)+'<span class="pc-trade-arrow" aria-hidden="true">→</span>'+species(want,shiny);
   const time=at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'待核对';
   function markup(){
@@ -16,12 +16,21 @@
       '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+
       '<p class="pc-trade-muted">原生市场需求比较值并非实际成交概率。保护仍可进化补图鉴的库存、收藏、队伍及已培养个体；仅供手动交换参考，不自动挂单或撤回。</p></section>';
   }
+  function marketForecast(market,now){
+    if(!market)return '';
+    const label=at=>{const day=stamp=>Math.floor((stamp+8*3600000)/86400000),hh=new Date(at+8*3600000).toISOString().slice(11,16);return (day(at)>day(now)?'次日 ':'')+hh;};
+    const valid=row=>row&&Number.isFinite(row.start)&&Number.isInteger(row.level)&&row.level>=0&&row.level<4&&Number.isFinite(row.speed)&&row.speed>0;
+    if(!Number.isFinite(now)||!valid(market)||market.end!==market.start+3600000||Math.abs(market.end)>8.63e15)return '';
+    const heading='<div class="pc-trade-forecast-head"><strong>未来6小时 · 北京时间</strong><span>当前 '+esc(label(market.start))+'–'+esc(label(market.end))+'</span></div>';
+    if(!Array.isArray(market.future)||market.future.length!==6)return heading+'<div class="pc-trade-muted">游戏时间待核实，暂不预报。</div>';
+    return heading+'<div class="pc-trade-forecast">'+market.future.map((row,i)=>valid(row)&&row.start===market.end+i*3600000?'<div data-level="'+row.level+'"><span>'+esc(label(row.start))+'</span><b>'+esc(moods[row.level])+(row.golden?' · 黄金':'')+'</b><small>×'+esc(row.speed)+'</small></div>':'<div><span>'+esc(label(market.end+i*3600000))+'</span><b>待核实</b></div>').join('')+'</div>';
+  }
   function summary(s){
     if(!s)return '<span class="pc-trade-muted">等待原生交换数据…</span>';
     if(s.mode==='online')return '<span class="pc-trade-muted">当前原生市场模式不是 NPC 模拟交换；不读取其他玩家的私有信息。</span>';
     if(s.mode!=='world')return '<span class="pc-trade-muted">原生市场数据待核实。</span>';
     const market=s.market,quotas=Array.isArray(s.quotas)?s.quotas:[];
-    return '<div class="pc-trade-mode">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+
+    return '<div class="pc-trade-mode">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+marketForecast(market,s.now)+
       '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
       '<div class="pc-trade-meta"><span>空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
       (quotas.some(q=>q.available==null)?'<small class="pc-trade-note">额度待核实，先打开原生交换页等待更新。</small>':'');
@@ -34,6 +43,7 @@
     const demands=['暂无','较低','中等','较高'];
     return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand])+'</span></div>'+
       (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
+      (Number.isInteger(row.alternativeCount)&&row.alternativeCount>0?'<small class="pc-trade-muted">同一换出精灵还有 '+esc(row.alternativeCount)+' 个备选目标，可搜索查看。</small>':'')+
       '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>可补图鉴 '+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':'有保留副本')+'</span></div>'+
       '<div class="pc-trade-meta"><span>发布费 '+esc(row.fee.toLocaleString('zh-CN'))+' ₽</span><span>原生相对需求值 '+esc(row.demandMinutes.toFixed(1))+'</span><span>'+esc(row.canPost?'当前额度/余额允许':'仅供比较')+'</span></div></article>';
   }
@@ -47,8 +57,12 @@
       get('offers').innerHTML=offers(cached);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
       const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});
       const pages=Math.max(1,Math.ceil(rows.length/12));page=Math.max(0,Math.min(page,pages-1));
+      const selected=get('tier').value,quotas=cached?.quotas?.filter(q=>selected==='all'||String(q.tier)===selected)||[];
+      const exhausted=quotas.length>0&&quotas.every(q=>q.available===0);
+      const noSlots=cached?.slots===0;
+      const empty=projected?.ready?(exhausted?'今日该稀有度交换额度已用尽，重置后恢复推荐。':noSlots?'当前挂单已满，结算后恢复推荐。':'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。'):'等待原生交换资格及真实库存核实。';
       get('count').textContent=rows.length+' 个方案';get('rows').innerHTML=rows.slice(page*12,page*12+12).map(card).join('')||
-        '<div class="pc-trade-empty">'+(projected?.ready?'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。':'等待原生交换资格及真实库存核实。')+'</div>';
+        '<div class="pc-trade-empty">'+empty+'</div>';
       if(cached?.limited)get('count').textContent+='（部分换出候选）';
       get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page===pages-1;
     }
@@ -69,5 +83,5 @@
     get('refresh').onclick=()=>{page=0;pulse(true);};
     return {pulse};
   }
-  root.PCG_TRADE_PLAN_UI={markup,bind,summary,offers,card};
+  root.PCG_TRADE_PLAN_UI={markup,bind,summary,offers,card,marketForecast};
 })(typeof window==='undefined'?globalThis:window);

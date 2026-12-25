@@ -43,17 +43,33 @@
     return root.PC_DATA?.[id]?.n || named.get(id) || (Number.isSafeInteger(id) ? '#' + id : '待核实');
   }
   const ball = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h5m6 0h5"/><circle cx="12" cy="12" r="3"/></svg>';
-  function thumb(id, shiny) {
-    const path = Number.isSafeInteger(id) && id > 0 && id <= 999999
-      ? '/assets/pokemon/' + (shiny === true ? 'shiny/' : '') + id + '.png?i=2012' : '';
-    return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (path ?
-      '<img src="' + path + '" alt="" loading="lazy" decoding="async" data-pcg-mon-sprite>' : '') + '</span>';
+  function thumb(id, shiny, art = false) {
+    const valid = Number.isSafeInteger(id) && id > 0 && id <= 999999;
+    const path = valid ? '/assets/pokemon/' + (shiny === true ? 'shiny/' : '') + id + '.png?i=2012' : '';
+    // 原生像素战斗图有大量透明边缘，交换的小卡片优先使用游戏原生静态立绘。
+    const image = valid && art === true ? '/assets/pokemon/art/' + (shiny === true ? 'shiny/' : '') + 'still/' + id + '.png?i=2012' : path;
+    const fallback = image !== path ? ' data-pcg-mon-fallback="'+path+'"' : '';
+    return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (image ?
+      '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite'+fallback+'>' : '') + '</span>';
   }
-  // 原生同源像素素材加载失败时保留本地矢量占位，不请求第三方站点。
-  if (typeof root.document?.addEventListener === 'function') root.document.addEventListener('error', event => {
-    const img = event.target;
-    if (img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]')) img.hidden = true;
-  }, true);
+  // 只访问游戏原生资源；立绘缺失时降级同一形态的像素图，再缺失才显示精灵球。
+  if (typeof root.document?.addEventListener === 'function') {
+    const ours=img=>img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]');
+    root.document.addEventListener('load', event => {
+      const img=event.target;
+      if(ours(img))img.setAttribute('data-pcg-mon-ready','');
+    },true);
+    root.document.addEventListener('error', event => {
+      const img = event.target;
+      if(!ours(img))return;
+      img.removeAttribute('data-pcg-mon-ready');
+      const fallback=img.getAttribute('data-pcg-mon-fallback');
+      if(/^\/assets\/pokemon\/(?:shiny\/)?[1-9]\d{0,5}\.png\?i=2012$/.test(fallback||'')){
+        img.removeAttribute('data-pcg-mon-fallback');img.src=fallback;return;
+      }
+      img.hidden=true;
+    },true);
+  }
   root.PCG_MON_VISUALS = { name, thumb };
 
 })(typeof window !== 'undefined' ? window : globalThis);

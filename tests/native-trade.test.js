@@ -19,12 +19,21 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  ns.Cloud.trades={wants:()=>{throw Error('不得查询第三方交易');},create:()=>{throw Error('不得挂单');}};
  const before=JSON.stringify(h.get()),q=h.bridge.tradePlan();
  assert.equal(q.complete,true);assert.equal(q.mode,'world');assert.equal(q.market.speed,2);assert.equal(q.slots,2);
+ assert.equal(q.market.future.length,6);const next=Math.floor(q.now/3600000)*3600000+3600000;assert.deepEqual(Array.from(q.market.future,x=>x.start),Array.from({length:6},(_,i)=>next+i*3600000));
+ assert.ok(q.market.future.every(x=>x.speed===2&&x.level===2));
  assert.deepEqual([q.quotas[0].used,q.quotas[0].reserved,q.quotas[0].available],[1,1,0]);
  assert.equal(q.offers[0].phase,'pending');assert.equal(q.offers[0].give,10);assert.equal(q.offers[0].want,4);
  assert.equal(q.targets.length,1);const options=q.targets[0].options;
  assert.deepEqual(Array.from(options,x=>[x.give,x.copyCount,x.fee,x.receive,x.demandMinutes]),[[10,2,75000,1,10],[129,1,75000,1,2]]);
  assert.equal(q.giveCount,3);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
  assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
+ // 原生 registerDex 保存数字 1，不能把已登记目标或库存族群清成未登记。
+ ns.EVOLUTIONS={};h.set({...h.get(),dex:{1:{n:1,shiny:1},4:{n:1,shiny:true},10:{n:1,shiny:1}}});
+ const registered=h.bridge.tradePlan();assert.equal(registered.complete,true);assert.equal(registered.stock.dex[1].shiny,true);
+ assert.equal(registered.stock.dex[10].shiny,true);assert.equal(registered.targets.length,0);
+ ns.EVOLUTIONS={1:[{to:2}]};const evolved=h.bridge.tradePlan();assert.equal(evolved.targets[0].want,1);
+ ns.Clock.sure=false;assert.deepEqual(Array.from(h.bridge.tradePlan().market.future),[]);ns.Clock.sure=true;
+ ns.WorldTrade.moodLevel=at=>at===next+3600000?99:3;const future=h.bridge.tradePlan().market.future;assert.equal(future[0].level,3);assert.equal(future[1],null);
  ns.CONFIG.WORLD_TRADE.ON=false;assert.equal(h.bridge.tradePlan().mode,'online');assert.equal(h.bridge.tradePlan().complete,false);
  h.lost(true);assert.equal(h.bridge.tradePlan().complete,false);
 });

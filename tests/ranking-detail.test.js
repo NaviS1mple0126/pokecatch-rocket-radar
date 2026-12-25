@@ -65,7 +65,7 @@ test('exact Mega dual-type rankings use each original type rank, no fallback to 
 });
 test('native detail lifecycle: open, next form on same card, stale-click guard, replacement and close; no duplicates',()=>{
  const h=modalMock(),a=detail(73731),b=detail(6,{shiny:true});
- h.select(a);h.controller.pulse();const panel=a.section;assert.ok(panel?.isConnected);assert.match(panel.innerHTML,/理论 Lv.100/);assert.match(panel.innerHTML,/--pcg-rank-accent:#123abc/);assert.match(panel.innerHTML,/理论分 [\d.]+ · 点击打开实力榜/);
+ h.select(a);h.controller.pulse();const panel=a.section;assert.ok(panel?.isConnected);assert.doesNotMatch(panel.innerHTML,/理论 Lv.100|pcg-rank-detail-title/);assert.match(panel.innerHTML,/--pcg-rank-accent:#123abc/);assert.match(panel.innerHTML,/理论分 [\d.]+ · 点击打开实力榜/);
  h.controller.pulse();assert.equal(a.section,panel);
  const mode=h.ctx.PCG_RANKING.speciesRanks(73731).types[0].type;
  const e=h.click(panel,mode,'combined');assert.ok(e.stopped&&e.prevented);
@@ -137,5 +137,10 @@ test('native rank pill insertion is immediately after exact type/rarity badge ro
  assert.doesNotMatch(html,/background:url/);assert.match(html,/飞行系威力/);
  const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8'),native=css.split('/* Compact native-style rank pills')[1].split('#pc-hud .pc-rank-row')[0];
  assert.match(native,/> \.dc-top > \.dc-id > \.pcg-rank-detail-link/);
- assert.match(native,/flex-wrap:wrap/);assert.match(native,/border-radius:999px/);assert.doesNotMatch(native,/padding:5px 7px/);
+ assert.match(native,/flex-wrap:wrap/);assert.match(native,/border-radius:6px/);assert.match(native,/font-size:13px/);assert.match(native,/background:var\(--pcg-rank-accent/);assert.doesNotMatch(native,/padding:5px 7px/);
+});
+
+test('computer rank chips use gold, silver and bronze only at ranks one through three',()=>{
+ const D=runtime().PCG_RANK_DETAIL,types=[1,2,3,4].map((n,i)=>({type:'water',label:'水',powerRank:n,powerScore:100-i,combinedRank:n,combinedScore:100-i}));
+ const m=D.markup({types});for(const n of [1,2,3])assert.match(m,new RegExp('data-medal="'+n+'">#'+n));assert.match(m,/<b>#4<\/b>/);assert.doesNotMatch(m,/data-medal="4"/);
 });

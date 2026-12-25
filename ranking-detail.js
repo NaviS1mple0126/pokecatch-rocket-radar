@@ -58,13 +58,12 @@
     return colors;
   }
   function markup(species,reason='当前形态暂无可核实榜单',colors=new Map()){
-    const title='<small class="pcg-rank-detail-title" title="使用已打包历史游戏资料；不是当前个体实战数值">理论 Lv.100</small>';
-    if(!species||!species.types?.length)return title+'<span class="pcg-rank-detail-note" role="status">'+esc(reason)+'</span>';
+    if(!species||!species.types?.length)return '<span class="pcg-rank-detail-note" role="status">'+esc(reason)+'</span>';
     const rank=(r,mode)=>{const n=mode==='power'?r.powerRank:r.combinedRank,score=mode==='power'?r.powerScore:r.combinedScore,name=mode==='power'?'威力':'综合',label=esc(r.label+'系'+name);
       if(!Number.isSafeInteger(n)||n<1||!Number.isFinite(score))return '<span class="pcg-rank-detail-missing">'+label+' 暂无</span>';
       const color=colors.get(r.type),style=/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(color||'')?' style="--pcg-rank-accent:'+color+'"':'';
-      return '<button type="button" class="pcg-rank-detail-chip"'+style+' data-rank-mode="'+mode+'" data-rank-type="'+esc(r.type)+'" title="'+label+'第'+n+'名 · 理论分 '+score.toFixed(1)+' · 点击打开实力榜" aria-label="'+label+'第'+n+'名，打开理论实力榜">'+label+' <b>#'+n+'</b></button>';};
-    return title+species.types.map(r=>'<span class="pcg-rank-detail-row">'+rank(r,'power')+rank(r,'combined')+'</span>').join('');
+      return '<button type="button" class="pcg-rank-detail-chip"'+style+' data-rank-mode="'+mode+'" data-rank-type="'+esc(r.type)+'" title="'+label+'第'+n+'名 · 理论分 '+score.toFixed(1)+' · 点击打开实力榜" aria-label="'+label+'第'+n+'名，打开理论实力榜">'+label+' <b'+(n<=3?' data-medal="'+n+'"':'')+'>#'+n+'</b></button>';};
+    return species.types.map(r=>'<span class="pcg-rank-detail-row">'+rank(r,'power')+rank(r,'combined')+'</span>').join('');
   }
   function bind(openRank,{doc=root.document,scopeReader=readScope,origin=root.location?.origin}={}){
     let panel=null,active=null,observer=null,observed=null,timer=null,last='',disposed=false;
