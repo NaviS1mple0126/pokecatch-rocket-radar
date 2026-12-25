@@ -30,7 +30,7 @@
     }
     else if (!safeCatch) { reason = '存在预计投球通过候选，但无安全入图路线'; short = '无安全路线'; }
     else if (!eligible) {
-      const bonusPending = items.some(r => r.safe && r.captureOutcome.state === 'catch' && !r.collection.registered && r.shinyBonusGain === null);
+      const bonusPending = items.some(r => r.safe && r.captureOutcome.state === 'catch' && (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain === null);
       reason = bonusPending ? '存在可捕获候选，但属性加成进度待核实或不满足当前图鉴筛选' : '存在可捕获候选，但不满足当前图鉴筛选';
       short = bonusPending ? '图鉴加成待核实' : '图鉴筛选排除';
     }
@@ -39,11 +39,11 @@
     else if (!shown) { reason = '存在可捕获候选，但被名称或稀有度筛选隐藏'; short = '列表筛选隐藏'; }
     return { K, gap: nearest.gap, targetK, reason, short, items, catches, flee, unknown, eligible,
       routes: items.reduce((sum, row) => sum + row.validRoutes, 0),
-      unregistered: count(r => !r.collection.registered), gain: count(r => r.collection.gain > 0),
-      bonusGain: count(r => !r.collection.registered && r.shinyBonusGain > 0),
-      nonBonus: count(r => !r.collection.registered && r.shinyBonusGain === 0),
-      dexOnly: count(r => !r.collection.registered && r.shinyBonusGain === 0 && r.collection.gain > 0),
-      bonusUnknown: count(r => !r.collection.registered && r.shinyBonusGain === null), visible: count(r => r.visible),
+      unregistered: count(r => !r.collection.registered), gain: count(r => r.collection.gain > 0), evolutionGain: count(r => r.collection.registered && r.collection.gain > 0),
+      bonusGain: count(r => (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain > 0),
+      nonBonus: count(r => (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain === 0),
+      dexOnly: count(r => r.shinyBonusGain === 0 && r.collection.gain > 0),
+      bonusUnknown: count(r => (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain === null), visible: count(r => r.visible),
       visibleGroups: root.PCG_HUD_UI.displayGroupCount(items.filter(r => r.visible), includeNonBonusForms), includeNonBonusForms };
   }
   function update(get, options) {

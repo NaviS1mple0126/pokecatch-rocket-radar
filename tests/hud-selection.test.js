@@ -718,11 +718,11 @@ test('首次补图鉴为空仍选择已有图鉴可捕获目标，筛选不阻�
   assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
   assert.deepEqual(h.actions, []);
 });
-test('已登记或非加成已选目标始终在候选列表之外保留，不计候选数且不触发进图', () => {
+test('已登记且无法新增进化图鉴的已选目标始终在候选列表之外保留，不计候选数且不触发进图', () => {
   const h = boot();
   const target = h.selected()[0];
   assert.ok(target);
-  h.setSave({ ...h.snapshot(), dex: { ...h.snapshot().dex, [target]: { shiny: true } } }); h.tick();
+  h.setSave({ ...h.snapshot(), dex: allLit(h) }); h.tick();
   assert.deepEqual(h.selected(), [target]);
   assert.equal(h.elements.get('pc-list').rows.some(r => r.dataset.id === target), false);
   assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
@@ -874,4 +874,33 @@ test('重选开关与秒数按账号背包恢复，换目标保留，切号默�
   assert.equal(b.elements.get('pc-reselect-seconds').value, '45');
   b.setSave({ ...b.snapshot(), trainer: { id: 888, since: 1 } }); b.tick();
   assert.equal(b.elements.get('pc-auto-reselect').checked, false);
+});
+
+test('珍珠贝已登记但缺进化分支：候选和最近闪点诊断纳入，已有可进化库存或两分支已登记时排除', () => {
+  const h=boot({empty:true}), ctx=h.ctx;
+  ctx.PCG_ROUTING.build=(save,base,K)=>[366].map(id=>({id,name:ctx.PC_DATA[id].n,rate:ctx.PC_DATA[id].r,
+    probability:1,chId:0,j:2,entryK:K-2,routes:[K-3,K-2].map(entryK=>({id,chId:0,probability:1,entryK,j:K-entryK}))}));
+  const dex={366:{shiny:true},367:{shiny:true}};
+  h.setSave({...h.snapshot(),dex,mons:[]});
+  h.ready();h.tick();
+  const inv=ctx.PCG_SHINY_INVENTORY.create(h.snapshot());
+  assert.equal(inv.inspect(366).registered,true);
+  assert.equal(inv.gain(366),1);
+  assert.equal(inv.bonusGain(366),1);
+  const list=h.elements.get('pc-list'), count=h.elements.get('pc-count');
+  assert.ok(list.rows.some(r=>r.dataset.id==='366'));
+  assert.match(list.innerHTML,/进化补图鉴 1 项/);
+  assert.match(count.innerText,/1 \/ 1 图鉴组/);
+  assert.equal(h.elements.get('pc-outside-filter-target').hidden,true);
+  assert.match(h.elements.get('pc-nearest-summary').textContent,/存在可捕获候选/);
+  assert.match(h.elements.get('pc-nearest-details').innerHTML,/已登记可进化补图鉴 1 种/);
+  h.setSave({...h.snapshot(),mons:[{uid:'existing',id:366,shiny:true}]});h.tick();
+  assert.equal(ctx.PCG_SHINY_INVENTORY.create(h.snapshot()).gain(366),0);
+  assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
+  assert.match(count.innerText,/0 \/ 0 图鉴组/);
+  h.elements.get('pc-filter-include-nonbonus').onchange({target:{checked:true}});h.tick();
+  assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
+  h.setSave({...h.snapshot(),dex:{...dex,368:{shiny:true}},mons:[]});h.tick();
+  assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
+  assert.deepEqual(h.actions,[]);
 });

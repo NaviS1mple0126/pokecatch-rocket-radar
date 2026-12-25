@@ -90,19 +90,23 @@ test('最近闪点只读诊断区分当前展示与安全追踪，并保留折�
   assert.match(elements['pc-nearest-summary'].textContent, /暂不可用/);
   assert.equal(JSON.stringify(snapshot), original);
 });
-test('新图鉴显示两态排除已登记，保留实际新增、零收益库存与未知收益口径', () => {
+test('新图鉴显示两态：已登记祖形须有实际进化收益，零收益库存与未知收益口径保持', () => {
   const rows = [
-    { id: 1, collection: { registered: true }, shinyBonusGain: 3 },
+    { id: 1, collection: { registered: true, gain: 0 }, shinyBonusGain: 3 },
     { id: 55001, collection: { registered: false }, shinyBonusGain: 0 },
     { id: 25, collection: { registered: false }, shinyBonusGain: 2 },
     { id: 479, collection: { registered: false }, shinyBonusGain: null },
     { id: 20102, collection: { registered: false, coveredByStock: true }, shinyBonusGain: 0 },
-    { id: 10, collection: { registered: false }, shinyBonusGain: 1 }
+    { id: 10, collection: { registered: false }, shinyBonusGain: 1 },
+    { id: 366, collection: { registered: true, gain: 1 }, shinyGain: 1, shinyBonusGain: 1 },
+    { id: 133, collection: { registered: true, gain: 1 }, shinyGain: 1, shinyBonusGain: 0 },
+    { id: 25, collection: { registered: true, gain: 0 }, shinyBonusGain: 0 }
   ];
   const ids = result => Array.from(result, row => row.id);
-  assert.deepEqual(ids(ui.displayDexCandidates(rows)), [25, 10]);
-  assert.deepEqual(ids(ui.displayDexCandidates(rows, true)), [25, 10, 479, 55001, 20102]);
-  assert.equal(rows.length, 6);
+  assert.deepEqual(ids(ui.displayDexCandidates(rows)), [25, 10, 366]);
+  assert.deepEqual(ids(ui.displayDexCandidates(rows, true)), [25, 10, 366, 479, 55001, 20102, 133]);
+  assert.equal(rows.length, 9);
+  assert.match(ui.candidate(rows[6], {}), /进化补图鉴 1 项/);
   assert.match(ui.candidate(rows[3], {}), /属性加成进度待核实/);
   assert.match(ui.candidate(rows[4], {}), /无新增属性加成进度/);
   assert.match(ui.candidate(rows[0], { pinned: true }), /已选目标保留/);

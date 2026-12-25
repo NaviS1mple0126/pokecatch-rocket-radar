@@ -17,7 +17,10 @@
       (!query || String(row.name || '').normalize('NFKC').toLocaleLowerCase().includes(query)));
   }
   function displayDexPass(row, includeNonBonusForms = false) {
-    return row.collection?.registered === false && (includeNonBonusForms || row.shinyBonusGain > 0);
+    // 已登记祖形仍可能通过捕获后进化，补上尚不能由库存补齐的图鉴。
+    const c = row.collection;
+    if (c?.registered === false) return includeNonBonusForms || row.shinyBonusGain > 0;
+    return c?.registered === true && c.gain > 0 && (includeNonBonusForms || row.shinyBonusGain > 0);
   }
   function displayDexCandidates(rows, includeNonBonusForms = false) {
     const priority = row => row.shinyBonusGain > 0 ? 2 : row.shinyBonusGain === null ? 1 : 0;
@@ -256,7 +259,7 @@
                 <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重新选目标</span></label>
                 <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
                 <strong>候选显示</strong>
-                <label class="pc-label" title="关闭时只列未登记且可新增闪光属性加成进度的精灵；开启后显示全部未登记闪光，含无新增收益及待核实。仅改变列表，不改变已选追踪目标。"><input type="checkbox" id="pc-filter-include-nonbonus"${defaults.includeNonBonusForms ? ' checked' : ''}><span class="pc-control-name">包含不增加闪光加成的特殊形态</span></label>
+                <label class="pc-label" title="关闭时只列可新增闪光属性图鉴进度的候选，包括抓到后可进化补图鉴的已登记精灵；开启后额外显示全部未登记闪光和仅补进化图鉴的候选。仅改变列表，不改变已选追踪目标。"><input type="checkbox" id="pc-filter-include-nonbonus"${defaults.includeNonBonusForms ? ' checked' : ''}><span class="pc-control-name">包含不增加闪光加成的特殊形态</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">显示全部捕获判定</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">显示详细候选信息</span></label>
                 </div>
@@ -383,8 +386,8 @@
     if (summary.textContent !== title) summary.textContent = title;
     const html = !result ? '<p>等待当前地区实时闪点数据。</p>' :
       `<p><strong>${escape(result.reason)}</strong></p><p>预测实际形态 ${result.items.length} 个 · 有效遭遇路线 ${result.routes} 条<br>预计可捕获 ${result.catches} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
-        <p>未登记闪光 ${result.unregistered} 种 · 可补图鉴 ${result.gain} 种<br>属性加成进度收益 ${result.bonusGain} 种 · 无新增属性加成 ${result.nonBonus} 种（其中仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种<br>符合当前安全候选条件 ${result.eligible} 种 · 当前筛选可展示 ${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）。</p>
-        <ul>${result.items.map(row => `<li><b>${escape(row.name)} · ${rarityLabels[rarity(row.id)]}</b><br>${escape(row.captureOutcome.label)} · ${row.safe ? '有安全路线' : '无安全路线'}（${row.validRoutes} 条有效路线） · ${row.collection.registered ? '闪光已登记' : '闪光未登记'}${row.collection.coveredByStock ? '（库存可补）' : ''} · 可补图鉴 ${row.collection.gain} 项 · ${bonusLabel(row.shinyBonusGain)}<br>${row.dexPass ? '' : row.collection.registered ? '闪光已登记，列表排除 · ' : row.shinyBonusGain === null ? '加成待核实，默认列表排除 · ' : '无新增属性加成，默认列表排除 · '}${row.listPass ? '' : '名称、稀有度或捕获筛选排除 · '}${row.visible ? '符合当前列表条件' : '未列入当前候选条件'}</li>`).join('')}</ul>`;
+        <p>未登记闪光 ${result.unregistered} 种 · 可补图鉴 ${result.gain} 种（已登记可进化补图鉴 ${result.evolutionGain} 种）<br>属性加成进度收益 ${result.bonusGain} 种 · 无新增属性加成 ${result.nonBonus} 种（其中仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种<br>符合当前安全候选条件 ${result.eligible} 种 · 当前筛选可展示 ${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）。</p>
+        <ul>${result.items.map(row => `<li><b>${escape(row.name)} · ${rarityLabels[rarity(row.id)]}</b><br>${escape(row.captureOutcome.label)} · ${row.safe ? '有安全路线' : '无安全路线'}（${row.validRoutes} 条有效路线） · ${row.collection.registered ? '闪光已登记' : '闪光未登记'}${row.collection.coveredByStock ? '（库存可补）' : ''} · 可补图鉴 ${row.collection.gain} 项 · ${bonusLabel(row.shinyBonusGain)}<br>${row.dexPass ? '' : row.collection.registered && !(row.collection.gain > 0) ? '已登记且无新增进化图鉴收益，列表排除 · ' : row.shinyBonusGain === null ? '加成待核实，默认列表排除 · ' : '无新增属性加成，默认列表排除 · '}${row.listPass ? '' : '名称、稀有度或捕获筛选排除 · '}${row.visible ? '符合当前列表条件' : '未列入当前候选条件'}</li>`).join('')}</ul>`;
     if (body.innerHTML !== html) body.innerHTML = html;
   }
   function bindBerryMode(get, changed) {
@@ -429,7 +432,7 @@
     const provisional = pinned && state === 'deferred';
     const rateClass = provisional ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
-    const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">可补图鉴 ${s.shinyGain} 项</span>` : '';
+    const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : '';
     const bonus = s.shinyBonusGain === undefined ? '' : `<span class="pc-probability" title="沿进化路径可新增的闪光属性图鉴进度，已扣可进化库存；并非立即提高路闪概率">${bonusLabel(s.shinyBonusGain)}</span>`;
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
     const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
