@@ -1,8 +1,8 @@
-// 普通路闪真实累计值的本地日账本。输入仅限匿名账号、背包、Paris 时间与两个计数器。
+// 普通路闪真实累计值的本地日账本。输入仅限匿名账号、背包、北京时间与两个计数器。
 (function (root) {
   'use strict';
   const RETENTION = 7, MAX_ACCOUNTS = 8, MAX_GAPS = 16, CONTINUITY = 5000, OWNER_LEASE = 10000;
-  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
   const natural = n => Number.isSafeInteger(n) && n >= 0;
   function dateKey(at) {
     if (!Number.isFinite(at) || !Number.isFinite(new Date(at).getTime())) return null;
@@ -12,7 +12,7 @@
   function earliestDay(day) {
     return new Date(Date.parse(day + 'T00:00:00Z') - (RETENTION - 1) * 86400000).toISOString().slice(0, 10);
   }
-  // 从实际时刻反向查找 Paris 当日零点；夏/冬令时跨日并非总是24小时。
+  // 从实际时刻反向查找北京时间当日零点，与设备所在时区无关。
   function dayStart(at) {
     const key = dateKey(at);
     let lo = at - 26 * 3600000, hi = at;
@@ -31,7 +31,7 @@
     }
     return hi;
   }
-  function empty() { return { version: 1, accounts: {} }; }
+  function empty() { return { version: 2, accounts: {} }; }
   function unknown(day = null) {
     return { dayKey: day, encounters: null, caught: null, coverageStart: null, coverageEnd: null,
       gaps: [], confidence: 'unknown', missedTargets: null };
@@ -63,7 +63,53 @@
       days: Object.fromEntries(Object.entries(a.days).map(([k, d]) => [k, { ...d, gaps: d.gaps.map(x => ({ ...x })) }])) }
       : { water: null, touchedAt: 0, days: {} };
   }
-  function cloneState(state) { return { version: 1, accounts: { ...state?.accounts } }; }
+  function cloneState(state) { return { version: 2, accounts: { ...state?.accounts } }; }
+  // v1 按巴黎日汇总，无法从总数反推每次发生时刻。仅迁移观察区间完整落在同一北京日的总数；
+  // 跨北京零点的旧汇总只保留缺口，不把其数值错误分配到任何一天。保留匿名账号及累计水位。
+  function migrate(prior) {
+    if (prior?.version === 2) return prior;
+    const state = empty();
+    if (prior?.version !== 1) return state;
+    for (const [key, old] of Object.entries(prior.accounts || {})) {
+      const a = { water: old.water && { ...old.water }, touchedAt: old.touchedAt, days: {} };
+      const slice = (from, to, each) => {
+        if (!natural(from) || !natural(to) || to < from || !dateKey(from) || !dateKey(to) ||
+          to - from > 3 * 86400000) return;
+        for (let at = from; at <= to;) {
+          const k = dateKey(at), end = Math.min(to, nextDayStart(at) - 1);
+          each(k, at, end);
+          at = end + 1;
+        }
+      };
+      const ensure = (k, from, to) => {
+        const d = a.days[k] || (a.days[k] = newDay(from));
+        d.coverageStart = Math.min(d.coverageStart, from);
+        d.coverageEnd = Math.max(d.coverageEnd, to);
+        return d;
+      };
+      for (const oldDay of Object.values(old.days || {})) {
+        const from = oldDay.coverageStart, to = oldDay.coverageEnd;
+        const exact = natural(oldDay.encounters) && natural(oldDay.caught) && dateKey(from) === dateKey(to);
+        slice(from, to, (k, start, end) => {
+          const d = ensure(k, start, end);
+          if (exact && Number.isSafeInteger(d.encounters + oldDay.encounters) && Number.isSafeInteger(d.caught + oldDay.caught)) {
+            d.encounters += oldDay.encounters;
+            d.caught += oldDay.caught;
+          } else gap(d, 'timezone-changed', start, end, true);
+        });
+        for (const g of oldDay.gaps || []) {
+          slice(g.from, g.to, (k, start, end) => gap(ensure(k, start, end), g.reason, start, end, g.excluded));
+        }
+      }
+      const last = dateKey(a.water?.gameTime);
+      if (last) {
+        const earliest = earliestDay(last);
+        for (const k of Object.keys(a.days)) if (k < earliest || k > last) delete a.days[k];
+      }
+      if (a.water || Object.keys(a.days).length) state.accounts[key] = a;
+    }
+    return state;
+  }
   function breakAccount(state, key, reason, tab) {
     const a = state.accounts[key];
     if (!a?.water || a.water.tab !== tab || a.water.broken && (a.water.broken !== 'unavailable' || reason === 'unavailable')) return false;
@@ -171,7 +217,7 @@
     delete next.accounts[key];
     return observe(next, sample);
   }
-  const api = { empty, dateKey, dayStart, unknown, observe, history, clear, RETENTION };
+  const api = { empty, migrate, dateKey, dayStart, unknown, observe, history, clear, RETENTION };
   root.PCG_TODAY_ROAD_LEDGER = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

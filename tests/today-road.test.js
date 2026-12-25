@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const crypto = require('node:crypto').webcrypto;
 const ledger = require('../today-road-ledger.js');
 const { create, senderOK, KEY } = require('../today-road-background.js');
-const start = Date.parse('2026-12-24T18:00:00Z');
+const start = Date.parse('2026-12-24T12:00:00Z');
 function frame(ms, met, got, extra = {}) {
   return { account: 'a', scope: 'one', tab: 1, gameTime: start + ms, observedAt: start + ms,
     clockSure: true, met, got, ...extra };
@@ -46,8 +46,8 @@ test('同日暂不可观察/刷新/实际离线原生累积差可纳入，预测
   assert.deepEqual(totals(changedOnlyPrediction), [3, 1]);
 });
 
-test('巴黎跨零点遇见差无法归当天，下一可信样本才计入；冬令时及夏令时', () => {
-  for (const row of [['2026-12-24T22:59:59Z', '2026-12-25'], ['2026-07-01T21:59:59Z', '2026-07-02']]) {
+test('北京跨零点遇见差无法归当天，下一可信样本才计入；冬夏均UTC+8', () => {
+  for (const row of [['2026-12-24T15:59:59Z', '2026-12-25'], ['2026-07-01T15:59:59Z', '2026-07-02']]) {
     const t = Date.parse(row[0]), s = (at, met, got) => frame(0, met, got, { gameTime: at, observedAt: at });
     const h = harness();
     h.read(s(t - 1000, 100, 20)); h.read(s(t, 101, 21));
@@ -60,14 +60,14 @@ test('巴黎跨零点遇见差无法归当天，下一可信样本才计入；�
     assert.deepEqual(totals(yesterday), [1, 1]);
     assert.ok(has(yesterday, 'day-boundary', true));
   }
-  assert.equal(ledger.dayStart(Date.parse('2026-03-29T15:00:00Z')), Date.parse('2026-03-28T23:00:00Z'));
-  assert.equal(ledger.dayStart(Date.parse('2026-03-30T15:00:00Z')), Date.parse('2026-03-29T22:00:00Z'));
-  assert.equal(ledger.dayStart(Date.parse('2026-10-25T15:00:00Z')), Date.parse('2026-10-24T22:00:00Z'));
-  assert.equal(ledger.dayStart(Date.parse('2026-10-26T15:00:00Z')), Date.parse('2026-10-25T23:00:00Z'));
+  assert.equal(ledger.dayStart(Date.parse('2026-03-29T15:00:00Z')), Date.parse('2026-03-28T16:00:00Z'));
+  assert.equal(ledger.dayStart(Date.parse('2026-03-30T15:00:00Z')), Date.parse('2026-03-29T16:00:00Z'));
+  assert.equal(ledger.dayStart(Date.parse('2026-10-25T15:00:00Z')), Date.parse('2026-10-24T16:00:00Z'));
+  assert.equal(ledger.dayStart(Date.parse('2026-10-26T15:00:00Z')), Date.parse('2026-10-25T16:00:00Z'));
 });
 
-test('连续零增量跨日可信从巴黎零点开始；离线跨日即使同账号也丢弃不能归属的差', () => {
-  const midnight = Date.parse('2026-12-24T23:00:00Z') - start;
+test('连续零增量跨日可信从北京零点开始；离线跨日即使同账号也丢弃不能归属的差', () => {
+  const midnight = Date.parse('2026-12-24T16:00:00Z') - start;
   const h = harness();
   h.read(frame(midnight - 500, 100, 20));
   const next = h.read(frame(midnight + 500, 100, 20));
@@ -122,7 +122,7 @@ test('累计计数回退必须不重新累计旧水位；非归属调整及越�
   assert.deepEqual(totals(h.read(frame(4000, 106, 24))), [6, 4]);
 });
 
-test('最多保留七个游戏自然日；只清当前账号并立即新建水位，不重新发现历史', () => {
+test('最多保留七个北京自然日；只清当前账号并立即新建水位，不重新发现历史', () => {
   const h = harness();
   h.read(frame(0, 100, 20));
   for (let i = 1; i <= 10; i++) h.read(frame(i * 86400000, 100 + i, 20));
@@ -236,4 +236,57 @@ test('缺失、陈旧或未来采集时标和非可信游戏日只断开水位�
   const lost = await w.request('observe', h.status(104, 22, { observedAt: null, lost: true }), 1);
   assert.deepEqual(totals(lost), [null, null]);
   assert.equal(Object.values(h.stored[KEY].state.accounts)[0].water.broken, 'tab-lost');
+});
+
+test('巴黎零点不再重置路闪，北京零点独立于法国冬夏令时', () => {
+  for (const boundary of ['2026-12-24T23:00:00Z', '2026-07-01T22:00:00Z']) {
+    const t = Date.parse(boundary), h = harness();
+    h.read(frame(0, 10, 4, {gameTime:t-1000, observedAt:t-1000}));
+    const next = h.read(frame(0, 12, 5, {gameTime:t+1000, observedAt:t+1000}));
+    assert.deepEqual(totals(next), [2, 1]);
+    assert.deepEqual(next.gaps, []);
+  }
+});
+
+test('迁移旧巴黎日：可归属总数保留、跨北京零点标缺口，保留高水位不重复计数', () => {
+  const parse = Date.parse;
+  const prior = {version:1, accounts:{a:{touchedAt:start,water:{tab:1,scope:'one',
+    gameTime:parse('2026-12-25T02:00:00Z'),observedAt:parse('2026-12-25T02:00:00Z'),met:103,got:21,highMet:103,highGot:21,broken:null},
+    days:{
+      '2026-12-24':{encounters:8,caught:3,coverageStart:parse('2026-12-24T12:00:00Z'),coverageEnd:parse('2026-12-24T20:00:00Z'),gaps:[]},
+      '2026-12-25':{encounters:2,caught:2,coverageStart:parse('2026-12-24T23:00:00Z'),coverageEnd:parse('2026-12-25T02:00:00Z'),gaps:[]}
+    }}}};
+  const state=ledger.migrate(prior), today=parse('2026-12-25T02:00:01Z');
+  assert.equal(state.version,2);
+  assert.equal(prior.version,1);
+  assert.strictEqual(ledger.migrate(state),state);
+  const history=ledger.history(state,'a',today);
+  assert.deepEqual(totals(history[0]),[2,2]);
+  assert.ok(has(history[0],'timezone-changed',true));
+  assert.deepEqual(totals(history[1]),[0,0]);
+  assert.ok(has(history[1],'timezone-changed',true));
+  const next=ledger.observe(state,frame(0,104,22,{gameTime:today,observedAt:today}));
+  assert.deepEqual(totals(next.road),[3,3]);
+  assert.ok(has(next.road,'timezone-changed',true));
+});
+
+test('旧版本本地存储在真实后台启动时一次性迁移，保留盐和同北京日路闪，重启不重复', async () => {
+  const at=Date.parse('2026-12-25T02:00:00Z'), salt='0123456789abcdef0123456789abcdef';
+  const hash=async s => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');
+  const account=await hash('road-account:'+salt+':1:42');
+  const scope=await hash('road-backpack:'+salt+':https://pokecatch-online.app:1:42|all');
+  let store={[KEY]:{salt,state:{version:1,accounts:{[account]:{
+    water:{tab:1,scope,gameTime:at,observedAt:at,met:102,got:21,highMet:102,highGot:21,broken:null},
+    touchedAt:at,days:{'2026-12-25':{encounters:2,caught:1,coverageStart:at-1000,coverageEnd:at,gaps:[]}}
+  }}}}};
+  const storage={async get(k){return {[k]:structuredClone(store[k])}},async set(v){store={...store,...structuredClone(v)}}};
+  let now=at+1000;
+  const worker=()=>create({storage,crypto,now:()=>now});
+  const status=(met,got)=>({scope:'1:42|all',gameTime:now,observedAt:now,clockSure:true,stats:{shinyMet:met,shinyGot:got}});
+  const first=await worker().request('observe',status(103,22),1);
+  assert.deepEqual(totals(first),[3,2]);
+  assert.equal(store[KEY].salt,salt);
+  assert.equal(store[KEY].state.version,2);
+  now+=1000;
+  assert.deepEqual(totals(await worker().request('observe',status(103,22),1)),[3,2]);
 });

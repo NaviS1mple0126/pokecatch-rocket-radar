@@ -46,7 +46,7 @@ function dailyFixture() {
   const tab = name => h.elements.get('pc-tab-' + name);
   const node = id => h.elements.get('pc-' + id);
   const advance = () => { h.advance(1000); dayTime += 1000; h.tick(); };
-  const road = (n, caught = n) => ({ dayKey: h.ctx.PCG_TODAY_TASKS.dayKey(dayTime),
+  const road = (n, caught = n) => ({ dayKey: h.ctx.PCG_TODAY_ROAD_LEDGER.dateKey(dayTime),
     encounters: n, caught, coverageStart: dayTime - 500, coverageEnd: dayTime,
     confidence: 'observed', gaps: [], missedTargets: null });
   return { ...h, tab, node, advance, road, messages, statuses, draws, clears, network,
@@ -128,13 +128,19 @@ test('真实入口换号、断开、同账号日界与迟到或乱序回包不�
   h.messages[7].resolve(h.road(4, 2)); await flush();
   assert.equal(h.node('today-road-met').textContent, '4');
   h.advance(); const previousDay = h.road(999);
-  h.setDay(Date.parse('2026-12-24T23:00:00Z')); h.advance();
-  assert.match(h.node('today-day').textContent, /2026-12-25/);
+  h.setDay(Date.parse('2026-12-24T16:00:00Z')); h.advance();
+  assert.match(h.node('today-day').textContent, /2026-12-24/);
   assert.equal(h.node('today-road-met').textContent, '—');
   h.messages[8].resolve(previousDay); await flush();
   assert.equal(h.node('today-road-met').textContent, '—');
   h.messages[9].resolve(h.road(0)); await flush();
   assert.equal(h.node('today-road-met').textContent, '0');
+  h.advance(); h.messages.at(-1).resolve(h.road(3)); await flush();
+  h.setDay(Date.parse('2026-12-24T23:00:00Z')); h.advance();
+  assert.match(h.node('today-day').textContent, /2026-12-25/);
+  assert.equal(h.node('today-road-met').textContent, '3');
+  h.messages.at(-1).resolve(h.road(4)); await flush();
+  assert.equal(h.node('today-road-met').textContent, '4');
 });
 test('默认今日和异步账本未返回时，原路闪精确追踪仍独立执行，75ms轮询不额外请求今日桥', async () => {
   const h = dailyFixture();

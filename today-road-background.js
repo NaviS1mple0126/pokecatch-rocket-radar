@@ -18,7 +18,13 @@
       const stored = (await storage.get(KEY))[KEY];
       salt = typeof stored?.salt === 'string' && /^[a-f0-9]{32}$/.test(stored.salt) ? stored.salt :
         Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
-      current = stored?.salt === salt && stored.state?.version === 1 && stored.state.accounts ? stored.state : ledger.empty();
+      const prior = stored?.salt === salt && stored.state?.accounts ? stored.state : null;
+      const loaded = ledger.migrate(prior);
+      if (prior?.version === 1) {
+        await storage.set({ [KEY]: { salt, state: loaded } });
+        lastFlush = now();
+      }
+      current = loaded;
     }
     async function project(status, tab, origin, received) {
       const s = status || {};

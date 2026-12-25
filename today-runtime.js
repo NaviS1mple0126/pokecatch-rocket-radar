@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   function bind(host, visible) {
-    const ui = root.PCG_TODAY_UI.bind(host), tasks = root.PCG_TODAY_TASKS;
+    const ui = root.PCG_TODAY_UI.bind(host), tasks = root.PCG_TODAY_TASKS, ledger = root.PCG_TODAY_ROAD_LEDGER;
     let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0;
     let seq = 0, applied = 0, taskSeq = -1, taskModel = null, road = null;
     function show() {
@@ -29,7 +29,7 @@
       const valid = current && snapshot.clockSure === true &&
         Number.isSafeInteger(snapshot.stats?.shinyMet) && snapshot.stats.shinyMet >= 0 &&
         Number.isSafeInteger(snapshot.stats?.shinyGot) && snapshot.stats.shinyGot >= 0;
-      const day = valid && Number.isSafeInteger(snapshot.gameTime) && snapshot.gameTime >= 0 && tasks.dayKey(snapshot.gameTime);
+      const day = valid && Number.isSafeInteger(snapshot.gameTime) && snapshot.gameTime >= 0 && ledger.dateKey(snapshot.gameTime);
       const key = day ? JSON.stringify([snapshot.scope, day]) : null;
       // 账号、背包、日期或实时来源中断时，立即清旧数字；异步回包不得复活上个来源。
       if (key !== scopeKey) {

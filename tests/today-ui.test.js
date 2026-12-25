@@ -135,7 +135,7 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
     task('raid','todo',0,1,'completed',{details:{regions:[{region:'kanto',regionLabel:'关都',boss:25,done:false,active:false}]}}),
     task('trade','todo',4,8,'completed',{breakdown:[{label:'常见',value:2,limit:5,reserved:1},{label:'少见',value:1,limit:2},{label:'稀有',value:1,limit:1}]})
   ]),gameTime:reset-3*3600000-12*60000};
-  const v=ui.model(data,{dayKey:key,encounters:6,caught:4,confidence:'partial',coverageStart:time-3600000,coverageEnd:time,gaps:[{reason:'中间未观测'}]});
+  const v=ui.model(data,{dayKey:'2026-12-25',encounters:6,caught:4,confidence:'partial',coverageStart:data.gameTime-3600000,coverageEnd:data.gameTime,gaps:[{reason:'中间未观测'}]});
   assert.equal(v.resetShort,'重置 3时12分'); assert.equal(v.compactSummary,'待做 4');
   assert.equal(v.tasks[0].compactHint,''); assert.equal(v.tasks[1].compactHint,'');
   assert.match(v.tasks[2].compactHint,/探索中 2 · 待领 1 · 跨日待领 1/);
@@ -224,4 +224,21 @@ test('当前账号像素头像只绘制确切的已加载原生图；切号/切�
   assert.ok(clears.length >= 4);
   assert.ok(queries.every(sel => sel === '#trainer-btn .side-av .tr-win img'));
   assert.deepEqual(network, []);
+});
+
+test('北京时间覆盖标签和缺口时间独立于巴黎任务日期，午夜后旧北京日不显示', () => {
+  const ui=ctx().PCG_TODAY_UI;
+  const gameTime=Date.parse('2026-12-24T18:52:00Z');
+  const data={...snapshot([task('candy','done',2,2,'used')]),gameTime};
+  const r={dayKey:'2026-12-25',encounters:2,caught:2,confidence:'partial',
+    coverageStart:Date.parse('2026-12-24T16:00:00Z'),coverageEnd:gameTime,
+    gaps:[{from:Date.parse('2026-12-24T17:00:00Z'),to:Date.parse('2026-12-24T17:10:00Z'),reason:'observation-gap'}]};
+  const v=ui.model(data,r);
+  assert.equal(v.day,'巴黎游戏日 · 2026-12-24');
+  assert.equal(v.tasks[0].value,'2 / 2');
+  assert.equal(v.road.encounters,'2');
+  assert.match(v.road.compactCoverage,/00:00–02:52（北京时间）/);
+  assert.match(v.road.gapDetails,/01:00–01:10/);
+  assert.match(v.reset,/巴黎/);
+  assert.equal(ui.model(data,{...r,dayKey:'2026-12-24'}).road.encounters,'—');
 });

@@ -10,7 +10,7 @@
   const meanings = { used: '已用次数', completed: '已完成', claimed: '已领取' };
   const sources = { live: '实时游戏数据', 'live-save': '实时存档', saved: '缓存存档',
     'page-observed': '原生页面读取', 'local-observed': '本地观察', none: '来源待核实' };
-  const gapReasons = { 'day-boundary': '跨日归属待核实', 'more-gaps': '更多合并缺口',
+  const gapReasons = { 'day-boundary': '跨日归属待核实', 'timezone-changed': '旧巴黎日统计跨北京零点，无法准确拆分', 'more-gaps': '更多合并缺口',
     'owner-changed': '观察标签切换', 'backpack-changed': '背包切换', 'watermark-rollback': '累计计数回退',
     'account-changed': '账号切换', 'tab-lost': '游戏活动权丢失', unavailable: '实时来源不可用',
     'below-watermark': '累计计数低于历史水位', 'counter-overflow': '计数异常', 'observation-gap': '观察中断' };
@@ -20,13 +20,15 @@
   const day = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
   const text = s => typeof s === 'string' ? s.trim().slice(0, 240) : '';
   const number = n => count(n) ? n.toLocaleString('en-US') : '—';
-  function paris(value, withDate = false) {
+  function localTime(value, withDate = false, timeZone = 'Europe/Paris') {
     if (!epoch(value)) return '';
     try {
-      return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Europe/Paris', hour: '2-digit',
+      return new Intl.DateTimeFormat('zh-CN', { timeZone, hour: '2-digit',
         minute: '2-digit', hourCycle: 'h23', ...(withDate ? { month: '2-digit', day: '2-digit' } : {}) }).format(value);
     } catch { return ''; }
   }
+  const paris = (value, withDate = false) => localTime(value, withDate);
+  const beijing = value => localTime(value, false, 'Asia/Shanghai');
   function progress(raw) {
     if (!count(raw?.value) || !count(raw?.limit) || !raw.limit || !Object.hasOwn(meanings, raw.meaning)) return null;
     return { value: raw.value, limit: raw.limit, meaning: raw.meaning };
@@ -90,8 +92,9 @@
     if (!resetAt) return '重置待核实';
     // 设备生成时间不是游戏时间。只有可信同日游戏时钟或当前路闪观察水位才能用于倒计时。
     const r = road?.road || road || {};
-    const gameTime = epoch(data.gameTime) ? data.gameTime : day(r.dayKey) === key &&
-      ['observed','partial'].includes(r.confidence) && epoch(r.coverageEnd) ? r.coverageEnd : null;
+    const gameTime = epoch(data.gameTime) ? data.gameTime : epoch(r.coverageEnd) &&
+      day(r.dayKey) === root.PCG_TODAY_ROAD_LEDGER.dateKey(r.coverageEnd) && root.PCG_TODAY_TASKS.dayKey(r.coverageEnd) === key &&
+      ['observed','partial'].includes(r.confidence) ? r.coverageEnd : null;
     const remaining = gameTime === null ? null : resetAt - gameTime;
     if (remaining === null || remaining <= 0 || remaining > 26 * 3600000) return '重置 ' + paris(resetAt);
     const minutes = Math.ceil(remaining / 60000), h = Math.floor(minutes / 60), m = minutes % 60;
@@ -126,30 +129,33 @@
   function roadView(raw, key) {
     const r = raw?.road || raw || {};
     const valid = !!key && day(r.dayKey) === key && ['observed', 'partial'].includes(r.confidence);
-    const started = valid ? paris(r.coverageStart) : '';
-    const ended = valid ? paris(r.coverageEnd) : '';
+    const started = valid ? beijing(r.coverageStart) : '';
+    const ended = valid ? beijing(r.coverageEnd) : '';
     const gapRows = valid && Array.isArray(r.gaps) ? r.gaps : [];
     const gapDetails = gapRows.slice(0, 8).map(g => {
-      const from = paris(g?.from), to = paris(g?.to);
+      const from = beijing(g?.from), to = beijing(g?.to);
       return [from && to ? from + '–' + to : '时间待核实', gapReasons[g?.reason] || text(g?.reason) || '观察缺口', g?.excluded === true ? '未计入' : ''].filter(Boolean).join(' · ');
     });
     if (gapRows.length > 8) gapDetails.push('另有 ' + (gapRows.length - 8) + ' 段');
     const coverage = valid ? [
       started ? '自 ' + started + ' 开始观察' : '开始时间待核实',
-      ended ? '截至 ' + ended + '（巴黎）' : '',
+      ended ? '截至 ' + ended + '（北京时间）' : '',
       r.confidence === 'partial' || gapRows.length ? '覆盖不完整，可能漏记' : '仅统计有效观察范围，并非全天完整数据'
     ].filter(Boolean).join(' · ') : '尚未建立可信观察基线，暂不显示数值。';
     const missed = valid && count(r.missedTargets) ? number(r.missedTargets) : '—';
-    const compactCoverage = valid ? [started && ended ? started + '–' + ended + '（巴黎）' :
+    const compactCoverage = valid ? [started && ended ? started + '–' + ended + '（北京时间）' :
       started ? '自 ' + started + ' 观察' : '开始时间待核实',
-      gapRows.length ? '缺口 ' + gapRows.length + ' 段' : '本机观察'].join(' · ') : '等待可信观察数据';
+      gapRows.length ? '缺口 ' + gapRows.length + ' 段' : '本机观察'].join(' · ') : '等待可信观察数据（北京时间）';
     return { encounters: valid ? number(r.encounters) : '—', caught: valid ? number(r.caught) : '—',
       missed, missedKnown: missed !== '—', status: valid ? (r.confidence === 'partial' || gapRows.length ? '覆盖不完整' : '观察中') : '待观察',
       coverage, compactCoverage, gapCount: gapRows.length, gapDetails: gapDetails.join('\n') };
   }
   function model(taskSnapshot, roadSnapshot) {
     const data = taskSnapshot || {};
-    const key = day(data.dayKey) || day((roadSnapshot?.road || roadSnapshot)?.dayKey);
+    const key = day(data.dayKey);
+    // 游戏任务按巴黎游戏日，路闪按北京时间。不可用一个日期键过滤另一类数据。
+    const reference = data.gameTime ?? data.generatedAt ?? (roadSnapshot?.road || roadSnapshot)?.coverageEnd;
+    const roadKey = epoch(reference) ? root.PCG_TODAY_ROAD_LEDGER.dateKey(reference) : null;
     const rows = Array.isArray(data.tasks) ? data.tasks : [];
     const resetAt = epoch(data.resetAt) && data.resetZone === 'Europe/Paris' ? data.resetAt : null;
     const tasks = TASKS.map(([id, label]) => taskView(id, label, rows.find(r => r?.id === id), key, resetAt, !taskSnapshot));
@@ -166,7 +172,7 @@
       headline: done || pending === 0 ? done + ' / ' + tasks.length : '— / ' + tasks.length,
       summary: [...(confirmed ? ['待做 ' + todo] : []), '待同步 ' + pending, ...(locked ? ['未解锁 ' + locked] : [])].join(' · '),
       compactSummary: [todo ? '待做 ' + todo : '', pending ? '待同步 ' + pending : '', locked ? '未解锁 ' + locked : ''].filter(Boolean).join(' · ') || '今日全部完成',
-      tasks, road: roadView(roadSnapshot, key)
+      tasks, road: roadView(roadSnapshot, roadKey)
     };
   }
   const rowMarkup = ([id, label]) => `<li class="pc-today-task" id="pc-today-${id}" data-state="loading">
@@ -233,7 +239,7 @@
   <section class="pc-today-road" aria-labelledby="pc-today-road-title">
     <div class="pc-today-heading"><h2 id="pc-today-road-title">今日实际路闪</h2><span class="pc-today-state" id="pc-today-road-status">待观察</span></div>
     <div class="pc-today-road-metrics"><div><small>实际遇闪</small><strong id="pc-today-road-met">—</strong></div><div><small>正常捕获</small><strong id="pc-today-road-caught">—</strong></div></div>
-    <p id="pc-today-road-coverage">等待可信观察数据</p>
+    <p id="pc-today-road-coverage">等待可信观察数据（北京时间）</p>
     <p id="pc-today-road-missed" hidden></p>
   </section>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
