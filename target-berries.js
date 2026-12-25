@@ -192,7 +192,127 @@
     }
     return null;
   }
+  // 显式预约只保存身份、固定 K 与用户授权的果子，不复用旧环境或旧入图窗口。
+  function rebuildReservation(record, save, options = {}) {
+    const rules = root.PCG_BERRIES, now = options.now ?? Date.now();
+    const id = record?.id ?? record?.track?.id, K = record?.K ?? record?.track?.K, tier = record?.tier ?? record?.track?.tier;
+    const scope = record?.scope, initial = record?.base, authorized = record?.keys;
+    let base = null, eta = null, requiredUntil = null, contextKey = '', track = null, row = null;
+    const result = (state, reason, keys = []) => ({ state, ready: state === 'ready', confirmed: state === 'confirmed', reason,
+      key: state === 'ready' ? keys[0] : null, keys, track, row, contextKey, base, eta, requiredUntil });
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(K) || !Number.isSafeInteger(tier) ||
+        tier < 0 || tier > 2 || !Number.isSafeInteger(initial) || !scope || !Array.isArray(authorized) ||
+        authorized.some(key => !['rare','dex'].includes(rules.catalog[key]?.family)) ||
+        new Set(authorized.map(key => rules.catalog[key].family)).size !== authorized.length)
+      return result('invalid','预约数据无效，请重新选择');
+    if (!save || !rules.scope(save)) return result('waiting','等待实时进度恢复，保留预约');
+    if (scope !== rules.scope(save)) return result('invalid','预约账号或背包已变更');
+    const progress = root.PCG_ROAD_SHINY.wildBase(save);
+    base = progress.base;
+    if (!progress.ready || !progress.live || !Number.isSafeInteger(base)) return result('waiting','等待有效遇敌计数，保留预约');
+    if (base < initial || Number.isSafeInteger(record.lastBase) && base < record.lastBase)
+      return result('invalid','遇敌计数回退，暂停预约复核');
+    if (base >= K) return result('expired','预约闪点已到或已过期，不再消耗树果');
+    if (root.PCG_ROAD_SHINY.tierOf(root.PCG_ROAD_SHINY.wildRoll(save,K)) !== tier)
+      return result('invalid','固定闪点与当前账号实际异色档位不符，暂停预约');
+    if (!save.adv || root.PCG_MAP_ACTIONS.settling(save.adv))
+      return result('waiting','特殊地图或结算期间暂停预约');
+    if ((authorized.length && !save.items) || !save.buffs) return result('waiting','实时果子库存或果效尚未就绪');
+    const estimate = options.etaFor?.(K - base);
+    if (Array.isArray(estimate) && Number.isFinite(estimate[0]) && Number.isFinite(estimate[1]) &&
+        estimate[0] >= 0 && estimate[1] >= estimate[0]) eta = estimate;
+    const arrival = now + (eta?.[1] || 0), buffer = 10 * 60000;
+    requiredUntil = arrival + buffer;
+    const currentEngine = root.PCG_ENCOUNTERS.create(save, now);
+    contextKey = currentEngine.cacheKey();
+    // 仅查询指定绝对 K / ID，两个场景都用自己的实际闪率与捕获条件。
+    function route(snapshot, at, engine = root.PCG_ENCOUNTERS.create(snapshot, at)) {
+      const odds = root.PCG_ACTUAL_ODDS.create(snapshot, at);
+      const found = root.PCG_ROUTING.build(snapshot, base, K, engine, ch => odds.eligible(ch, tier)).find(r => r.id === id);
+      const safe = found && root.PCG_ROUTING.selectRoute(found, base, true);
+      if (!safe || root.PCG_CAPTURE_OUTCOME.evaluate(snapshot, { ...found, ...safe }, K, odds).state !== 'catch') return null;
+      return { ...found, ...safe, K, tier, scope, lastBase:base, origin:root.PCG_TRACKING_CONTROLLER.anchor(save, base) };
+    }
+    function common(first, second) {
+      if (!first || !second) return null;
+      const keys = new Set((second.routes || [second]).map(r => r.chId + ':' + r.entryK));
+      const routes = (first.routes || [first]).filter(r => keys.has(r.chId + ':' + r.entryK));
+      const safe = routes.length && root.PCG_ROUTING.selectRoute({ ...first, routes }, base, true);
+      return safe ? { ...first, ...safe, routes } : null;
+    }
+    // 预计覆盖不足的果效不算有效；不主动覆盖或给用户续吃未授权时长。
+    function covered(snapshot) {
+      const buffs = Object.fromEntries(Object.entries(snapshot.buffs).filter(([,b]) => b && b.until >= requiredUntil));
+      return { ...snapshot, buffs };
+    }
+    const actual = route(save, now, currentEngine), future = route(covered(save), arrival);
+    row = common(actual, future);
+    const near = candidate => eta ? eta[1] <= 50 * 60000 :
+      !!candidate && (candidate.entries || [candidate.entryK]).some(k => k >= base && k - base <= Math.max(10, options.lead || 5));
+    if (row) {
+      track = row;
+      if (!near(row) && authorized.length) return result('waiting','实际路线可用，预约已保留；等待临近目标后复核果效与进图');
+      return result('confirmed','实际果效、路线和投球均通过，转入追踪');
+    }
+    let pending = [];
+    for (const key of authorized) {
+      const family = rules.catalog[key].family, active = rules.active(save, family, now);
+      if (active?.key === key && active.until >= requiredUntil) continue;
+      pending.push(key);
+    }
+    // 在预计抵达时刻重建同一物种的未来路线，不用旧 contextKey 直接判死。
+    // 现在仅用于检验当前条件；真正消费时还要当前和预计路线的安全窗口重叠。
+    const coveredSave = covered(save);
+    function projectPair(keys) {
+      const present = route(project(save, keys, now), now);
+      const future = route(project(coveredSave, keys, arrival), arrival);
+      return { keys, present, future, shared: common(present,future) };
+    }
+    let pair = projectPair(pending);
+    // 环境变化后可能只需原来授权组合的一部分。不添新果，也不为已可行的同一目标多吃。
+    if (pair.shared && pending.length > 1) {
+      for (const key of pending) {
+        const one = projectPair([key]);
+        if (one.shared) { pair = one; pending = one.keys; break; }
+      }
+    }
+    const plannedNow = pair.present, plannedFuture = pair.future;
+    track = pair.shared || plannedFuture || plannedNow || actual;
+    if (!track) return result('waiting','当前时段、天气或路线暂无法复现预约精灵，等待重新复核',pending);
+    for (const key of pending) {
+      const family = rules.catalog[key].family, active = rules.active(save, family, now);
+      if (active && active.key !== key) return result('blocked','同族其他果效仍在生效，不覆盖，保留预约',pending);
+      if (active) return result('waiting','手动果效剩余时间不足，等待到期或下一次覆盖复核，不重复吃果',pending);
+      const managed = (options.selected || []).find(k => rules.catalog[k]?.family === family);
+      if (managed && managed !== key) return result('blocked','果子管理授权冲突，保留预约',pending);
+      if (!rules.count(save,key) || options.canSpend?.(save,key) === false)
+        return result('blocked','授权树果库存不足或达保留库存，保留预约',pending);
+    }
+    if (!pending.length) return result('waiting','实际路线预计无法保持，等待重新复核',pending);
+    if (!near(track)) return result('waiting', eta ? '预约目标较远，暂缓消耗树果' : '等待测速或临近安全入图窗口后吃果',pending);
+    if (!pair.shared) return result('waiting','当前与预计抵达的安全路线不一致，暂不吃果',pending);
+    if ((options.retryAt?.[pending[0]] || 0) > now) return result('waiting','预约等待树果操作冷却',pending);
+    return result('ready','预约目标已通过临近复核，逐颗使用授权树果',pending);
+  }
+  // HUD 每75ms调用；实时背包/果效或目标变化立即失效，其余条件每秒重验。
+  function createReservationPlanner() {
+    let previous = null, signature = '', cached = null;
+    return function plan(record, save, options = {}) {
+      const now = options.now ?? Date.now(), id = record?.id ?? record?.track?.id, K = record?.K ?? record?.track?.K;
+      const keys = Array.isArray(record?.keys) ? record.keys : [];
+      const base = root.PCG_ROAD_SHINY.wildBase(save).base, eta = options.etaFor?.(K - base);
+      const key = JSON.stringify([record?.scope, id, K, record?.tier ?? record?.track?.tier, record?.base, record?.lastBase,
+        record?.keys, root.PCG_BERRIES.scope(save), base, save?.buffs, keys.map(k => [save?.items?.[k],options.canSpend?.(save,k),options.retryAt?.[k] > now]),
+        options.selected, options.lead, Math.floor(now/1000), eta?.map?.(v=>Math.ceil(v/1000))]);
+      if (save !== previous || key !== signature) {
+        cached = rebuildReservation(record,save,{...options,now,etaFor:()=>eta});
+        previous = save; signature = key;
+      }
+      return cached;
+    };
+  }
   function opportunityPlan(proposal, save, options = {}) {
+    if (proposal?.manual) return rebuildReservation(proposal, save, options);
     const rules = root.PCG_BERRIES, now = options.now ?? Date.now();
     const wait = reason => ({ ready: false, reason });
     if (!proposal || !save || proposal.scope !== rules.scope(save)) return wait('等待遭遇果拓展方案');
@@ -231,5 +351,5 @@
       root.PCG_CAPTURE_OUTCOME.evaluate(save, row, p.K, odds).state !== 'catch') return null;
     return { row, base, contextKey: engine.cacheKey() };
   }
-  root.PCG_TARGET_BERRIES = { confirmedRow, project, evaluate, choose, create, createPreview, discover, opportunityPlan };
+  root.PCG_TARGET_BERRIES = { confirmedRow, project, evaluate, choose, create, createPreview, discover, opportunityPlan, rebuildReservation, createReservationPlanner };
 })(typeof window !== 'undefined' ? window : globalThis);

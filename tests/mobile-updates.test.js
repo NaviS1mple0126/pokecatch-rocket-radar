@@ -15,13 +15,13 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 // 加载真实安装页脚本与下载器；浏览器 API 与 DOM 仅记录边界动作。
 async function page(options = {}) {
-  const elements = new Map(), downloads = [], requests = [], tabs = [], blobs = [], timers = [], writes = [];
+  const elements = new Map(), downloads = [], requests = [], tabs = [], blobs = [], timers = [], writes = [], memory = options.memory || new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, { hidden: id === 'meter', disabled: true, dataset: {}, textContent: '' });
     return elements.get(id);
   };
   const ctx = vm.createContext({ PCG_UPDATE_POLICY: policy, TextDecoder, TextEncoder, Uint8Array,
-    crypto: webcrypto, Blob, AbortSignal, AbortController, Date,
+    crypto: webcrypto, Blob, atob, AbortSignal: options.abortSignal || AbortSignal, AbortController, Date,
     URL: class extends URL {
       static createObjectURL(blob) { blobs.push(blob); return 'blob:verified-zip'; }
       static revokeObjectURL(url) { assert.equal(url, 'blob:verified-zip'); }
@@ -47,7 +47,12 @@ async function page(options = {}) {
         sendMessage: async msg => ({ ...state(), ...options.state, ...(msg.type === 'pcg-update-verify' ? options.verified : {}) }), reload() { writes.push('reload'); } },
       permissions: { request: () => options.permission ? options.permission() : Promise.resolve(true) },
       tabs: { create: async value => { if (options.tabError) throw Error('禁止内置页'); tabs.push(value.url); } },
-      storage: { local: { set: async () => writes.push('storage'), remove: async () => {} } }
+      storage: { local: { get: async key => ({ [key]: memory.get(key) }),
+        set: async data => { for (const [key, value] of Object.entries(data)) {
+          if (!/^pcg\.update\.fast-source\.(zip|json)$/.test(key)) writes.push('storage');
+          else if (options.storageError) throw Error('storage disabled');
+          else memory.set(key, value);
+        } }, remove: async () => {} } }
     }
   });
   ctx.window = ctx;
@@ -55,7 +60,7 @@ async function page(options = {}) {
   if (options.directory) ctx.showDirectoryPicker = async () => { throw Error('需要用户选择'); };
   for (const name of ['folder-update.js', 'installer.js']) vm.runInContext(fs.readFileSync(path.join(project, name), 'utf8'), ctx);
   await tick();
-  return { ctx, element, downloads, requests, tabs, blobs, timers, writes,
+  return { ctx, element, downloads, requests, tabs, blobs, timers, writes, memory,
     click: id => element(id).onclick() };
 }
 
@@ -168,17 +173,17 @@ test('游戏内更新入口按目录能力显示下载指引，电脑保留一�
 });
 
 
-test('手机 ZIP 下载从 Release 故障、Pages 错摘要及 raw 重定向切到固定 CDN，未扩大扩展权限', async () => {
+test('手机 ZIP 首批 Release 故障、Fastly 错摘要及 raw 重定向切到固定 CDN，未扩大扩展权限', async () => {
   const sources = policy.assetSources('9.0.0', 'zip');
   const p = await page({ respond: async (url, init) => {
     const n = sources.indexOf(url);
     assert.equal(init.redirect, n === 0 ? 'follow' : 'error');
-    if (n === 0) throw Error('timeout');
+    if (n === 0 || n === 5) throw Error('timeout');
     return { ok: true, url: n === 2 ? 'https://evil.example/redirect' : url,
-      body: new Blob([n === 1 ? Buffer.alloc(zip.length) : zip]).stream() };
+      body: new Blob([(n === 1 || n === 4) ? Buffer.alloc(zip.length) : zip]).stream() };
   } });
   await p.click('download-zip');
-  assert.deepEqual(p.requests.map(r => r.url), sources.slice(0, 4));
+  assert.deepEqual(p.requests.map(r => r.url), [0, 2, 4, 1, 3, 5].map(i => sources[i]));
   assert.deepEqual(Buffer.from(await p.blobs[0].arrayBuffer()), zip);
   assert.equal(p.downloads.length, 1);
   const manifest = require('../manifest.json');
@@ -210,4 +215,84 @@ test('已打开的页面不能用旧版缓存授权：正式源失联或摘要�
     assert.deepEqual(p.downloads, []);
     assert.match(p.element('status').textContent, /失联|已变化/);
   }
+});
+
+test('三路竞速坏摘要不抢赢，慢节点取消，ZIP赢家记忆且只接受固定索引', async () => {
+  const urls = policy.assetSources('9.0.0', 'zip'), calls = [];
+  const response = (url, bytes) => ({ ok: true, url, body: new Blob([bytes]).stream() });
+  const p = await page({ respond: async (url, init) => {
+    calls.push({ url, signal: init.signal });
+    if (url === urls[0]) return response(url, Buffer.alloc(zip.length));
+    if (url === urls[2]) return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Error('cancelled'))));
+    return response(url, zip);
+  } });
+  await p.click('download-zip');
+  assert.deepEqual(calls.map(r => r.url), [0, 2, 4].map(i => urls[i]));
+  assert.equal(calls[0].signal.aborted, true);
+  assert.equal(calls[1].signal.aborted, true);
+  assert.equal(calls[2].signal.aborted, false);
+  assert.equal(p.memory.get('pcg.update.fast-source.zip'), 4);
+  assert.match(p.element('count').textContent, /fastly\.jsdelivr\.net/);
+  const again = await page({ memory: p.memory });
+  await again.click('download-zip');
+  assert.equal(again.requests[0].url, urls[4]);
+  const untrusted = await page({ memory: new Map([['pcg.update.fast-source.zip', 'https://unknown.example/']]), storageError: true });
+  await untrusted.click('download-zip');
+  assert.equal(untrusted.requests[0].url, urls[0]);
+  assert.equal(untrusted.downloads.length, 1);
+});
+
+test('首波响应体卡住有限超时，取消读流并继续备用三路，下载进度不倒退', async () => {
+  const urls = policy.assetSources('9.0.0', 'zip'), cancelled = [];
+  const progress = [];
+  const p = await page({ abortSignal: { timeout() {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 35);
+    return controller.signal;
+  } }, respond: async (url, init) => {
+    if ([0, 2, 4].includes(urls.indexOf(url))) {
+      return { ok: true, url, body: new ReadableStream({
+        start(controller) { controller.enqueue(zip.subarray(0, 6)); },
+        cancel() { cancelled.push(url); }
+      }) };
+    }
+    return { ok: true, url, body: new Blob([zip]).stream() };
+  } });
+  const bytes = await p.ctx.PCG_FOLDER.downloadZip(state(), '1.4.2', (...row) => progress.push(row));
+  assert.deepEqual(Buffer.from(bytes), zip);
+  assert.deepEqual(p.requests.map(r => r.url), [0, 2, 4, 1, 3, 5].map(i => urls[i]));
+  assert.equal(cancelled.length, 3);
+  assert.deepEqual(progress.filter(r => r[0] === 'download').map(r => r[1]), [6, 8]);
+  assert.equal(progress.filter(r => r[0] === 'source').length, 2);
+  assert.equal(progress.filter(r => r[0] === 'winner').length, 1);
+});
+
+test('一键目录入口使用同一竞速，完整 JSON 逐文件校验后才记忆独立赢家', async () => {
+  const version = '9.0.0';
+  const manifest = { version, name: '火箭队', manifest_version: 3,
+    background: { service_worker: 'update-background.js' }, content_scripts: [], icons: {},
+    sandbox: { pages: [] }, web_accessible_resources: [] };
+  const files = ['update-background.js', 'installer.html', 'installer.js', 'installer.css', 'folder-update.js',
+    'RELEASE_NOTES.md', 'update-policy.js', 'offline-ui.js', 'offline-engine.js', 'offline-estimates.js',
+    'offline-target.js', 'offline.css'].map(file => [file, Buffer.from(file)]);
+  files.push(['manifest.json', Buffer.from(JSON.stringify(manifest))]);
+  files.push(['runtime-files.json', Buffer.from(JSON.stringify({ version,
+    files: files.map(([path, content]) => ({ path, sha256: hash(content) })) }))]);
+  const bundle = Buffer.from(JSON.stringify(files.map(([path, content]) => [path, content.toString('base64')])));
+  const urls = policy.assetSources(version, 'json');
+  const memory = new Map([['pcg.update.fast-source.zip', 3]]);
+  const p = await page({ memory, respond: async (url, init) => {
+    if (url === urls[0] || url === urls[2]) throw Error('unavailable');
+    return { ok: true, url, body: new Blob([bundle]).stream() };
+  } });
+  const metadata = { ...state(), bundle: { url: urls[0], size: bundle.length, hash: hash(bundle) } };
+  const decoded = await p.ctx.PCG_FOLDER.download(metadata, '1.4.2');
+  assert.equal(decoded.size, files.length);
+  assert.equal(p.requests[0].url, urls[0]); // ZIP 上次赢家不影响 JSON
+  assert.equal(memory.get('pcg.update.fast-source.json'), 4);
+  const corrupt = Buffer.from(bundle.toString().replace('manifest.json', 'manifest.bad'));
+  const q = await page({ respond: async url => ({ ok: true, url, body: new Blob([corrupt]).stream() }) });
+  await assert.rejects(q.ctx.PCG_FOLDER.download({ ...metadata, bundle: { ...metadata.bundle,
+    size: corrupt.length, hash: hash(corrupt) } }, '1.4.2'));
+  assert.equal(q.memory.has('pcg.update.fast-source.json'), false);
 });

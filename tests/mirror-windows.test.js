@@ -37,13 +37,12 @@ test('Windows更新只从官方元数据获取版本、大小和可信SHA；官�
   assert.deepEqual(visited, policy.SOURCES);
 });
 
-test('Windows安装包从官方元数据派生的源依次自动容错，错误包不被接受', async () => {
+test('Windows安装包固定三路一批竞速，错误包不被接受', async () => {
   const sources = policy.assetSources(version, 'zip'), visited = [], displayed = [];
   assert.ok(sources.length >= 5);
   const bytes = await downloadArchive(info, current, async (source, limit, fetcher, timeout) => {
     assert.equal(fetcher, undefined);
     assert.ok(timeout >= 1 && timeout <= 30000);
-    if (!visited.length) assert.ok(timeout <= 60000 / sources.length);
     visited.push(source);
     assert.equal(limit, archive.length);
     const i = visited.length;
@@ -54,7 +53,8 @@ test('Windows安装包从官方元数据派生的源依次自动容错，错误�
     return archive;
   }, (host, i, count) => displayed.push([host, i, count]));
   assert.equal(bytes, archive);
-  assert.deepEqual(visited, sources.slice(0, 5));
+  const order = [sources[0], sources[2], sources[4], sources[1], sources[3], sources[5]];
+  assert.deepEqual(visited, order);
   assert.deepEqual(displayed, visited.map((source, i) => [new URL(source).hostname, i + 1, sources.length]));
 });
 
@@ -63,12 +63,56 @@ test('所有镜像失败、摘要缺失、版本回退、来源伪造均在写�
   await assert.rejects(downloadArchive(info, current, async source => {
     visited.push(source); return Buffer.alloc(archive.length);
   }), /未替换任何文件.*最后错误：.*完整性校验失败/);
-  assert.deepEqual(visited, sources);
+  assert.deepEqual(visited, [sources[0], sources[2], sources[4], sources[1], sources[3], sources[5]]);
   for (const invalid of [
     { ...info, digest: '' }, { ...info, bytes: 0 }, { ...info, bytes: 40 * 1024 * 1024 + 1 },
     { ...info, bytes: 1.5 }, { ...info, available: false }, { ...info, download: 'https://evil.example/' }
   ]) await assert.rejects(downloadArchive(invalid, current, async () => assert.fail('不应下载')));
   await assert.rejects(downloadArchive(info, version, async () => assert.fail('不应下载')));
+});
+
+test('首个有效安装包胜出立即取消其他两路，快速坏摘要不抢先', async () => {
+  const sources = policy.assetSources(version, 'zip'), seen = [], canceled = [];
+  const slow = (signal, source) => new Promise((resolve, reject) => signal.addEventListener('abort', () => { canceled.push(source); reject(signal.reason); }, { once: true }));
+  const result = await downloadArchive(info, current, async (source, limit, fetcher, timeout, signal) => {
+    seen.push(source);
+    if (source === sources[0]) return slow(signal, source);
+    if (source === sources[2]) return Buffer.alloc(archive.length);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return archive;
+  });
+  assert.equal(result, archive);
+  assert.deepEqual(seen, [sources[0], sources[2], sources[4]]);
+  assert.deepEqual(canceled, [sources[0]]);
+});
+
+test('首批到时才启用备用三源，总预算限制即使测试下载器未响应取消', async () => {
+  const sources = policy.assetSources(version, 'zip'), seen = [];
+  const result = await downloadArchive(info, current, async (source, limit, fetcher, timeout, signal) => {
+    seen.push({ source, signal });
+    if (seen.length <= 3) return new Promise(() => {});
+    return archive;
+  }, undefined, 1000);
+  assert.equal(result, archive);
+  assert.equal(seen.length, 6);
+  assert.ok(seen.every(call => call.signal.aborted));
+  const start = performance.now();
+  await assert.rejects(downloadArchive(info, current, () => new Promise(()=>{}), undefined, 60), /未替换任何文件/);
+  assert.ok(performance.now()-start < 2000);
+  assert.deepEqual(seen.map(call=>call.source), [sources[0], sources[2], sources[4], sources[1], sources[3], sources[5]]);
+});
+
+test('core外层取消与内部超时共用原生请求信号且拒绝继续重定向', async () => {
+  const controller = new AbortController();
+  let count = 0;
+  const pending = core.download(url, archive.length, async (source, options) => {
+    count++;
+    return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once:true }));
+  }, 1000, controller.signal);
+  controller.abort(new Error('cancelled'));
+  await assert.rejects(pending, /cancelled/);
+  assert.equal(count, 1);
+  await assert.rejects(core.download(url, archive.length, () => assert.fail('取消后不应发请求'), 1000, controller.signal), /cancelled/);
 });
 
 test('Windows下载仅接受精确固定镜像，未知源和镜像跳转均不联网或不继续联网', async () => {

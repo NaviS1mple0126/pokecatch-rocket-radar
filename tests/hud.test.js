@@ -83,6 +83,9 @@ test('最近闪点只读诊断区分当前展示与安全追踪，并保留折�
   const original = JSON.stringify(snapshot);
   ctx.PCG_HUD_UI.renderNearestDiagnostic(id => elements[id], visible);
   assert.match(elements['pc-nearest-details'].innerHTML, /&lt;皮卡丘&gt;/);
+  assert.match(elements['pc-nearest-details'].innerHTML, /最近闪点 \+10 场/);
+  assert.doesNotMatch(elements['pc-nearest-summary'].textContent, /\+10/);
+  assert.equal(elements['pc-nearest-summary'].title, '最近闪点 +10 场');
   assert.doesNotMatch(elements['pc-nearest-details'].innerHTML, /<皮卡丘>/);
   assert.match(ctx.PCG_HUD_UI.markup, /id="pc-outside-filter-target"[^>]*hidden[\s\S]*?id="pc-pinned-target"[\s\S]*?<\/details>[\s\S]*?id="pc-list"/);
   assert.match(ctx.PCG_HUD_UI.markup, /id="pc-nearest-diagnostic"[\s\S]*?id="pc-nearest-summary"[\s\S]*?id="pc-nearest-details"[\s\S]*?<\/details>/);
@@ -211,7 +214,7 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
   assert.match(ui.markup, /id="pc-road-settings"/);
 });
 
-test('主界面直接选择垫步与树果模式，设置不再保留重复入口', () => {
+test('垫步与智能树果保留唯一控制入口与原授权', () => {
   const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-road-settings"'));
   assert.match(toolbar, /pc-auto-track/);
   assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="giant".*value="custom"/);
@@ -250,13 +253,13 @@ test('收集任务及指定队列、刷新恢复入口彻底移除', () => {
 
 test('任务卡区分目标距离与最近闪点，异常文本转义且不添加恢复动作', () => {
   const html = ui.tracking({ name: '测试<目标>', state: 'paused', message: '<来源变化>', remaining: 50, K: 150 });
-  assert.match(html, /距目标 <strong>50<\/strong>/);
+  assert.match(html, /距目标<\/span> <strong>50<\/strong>/);
   assert.match(html, /目标 K 150/);
   assert.match(html, /测试&lt;目标&gt;/);
   assert.match(html, /&lt;来源变化&gt;/);
   assert.doesNotMatch(html, /<button/);
   assert.doesNotMatch(ui.tracking({ name: '等待', state: 'paused', message: '等待' }), /pc-mission-distance/);
-  assert.match(ui.tracking({ name: '完成', state: 'completed', remaining: -2, K: 150 }), /距目标 <strong>0<\/strong>/);
+  assert.match(ui.tracking({ name: '完成', state: 'completed', remaining: -2, K: 150 }), /距目标<\/span> <strong>0<\/strong>/);
 });
 
 test('候选捕获状态独立标记，临近复核不能冒充确定通过，风险说明保留', () => {
@@ -291,4 +294,17 @@ test('移动候选只使用正文滚动，长诊断、预演及已选卡片不�
   assert.match(mobile, /\.pc-row \{ touch-action: pan-y pinch-zoom;/);
   assert.match(ui.markup, /<button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部<\/button>/);
   assert.match(css.slice(0, css.indexOf('/* 手机路闪：')), /\.pc-list \{[^}]*overflow-y: auto; overscroll-behavior: contain;/);
+});
+
+test('路闪顶部按任务名/状态、距离/K、最近闪点、独立诊断分层，窄窗保留单正文回退', () => {
+  const html = ui.tracking({ name: '花蓓蓓（黄花）', state: 'deferred', remaining: 651, K: 143340, message: '临近重新复核' });
+  assert.match(html, /pc-track-heading[\s\S]*花蓓蓓（黄花）[\s\S]*pc-track-state">目标暂存<\/span><\/div>[\s\S]*pc-mission-count[\s\S]*<strong>651<\/strong>[\s\S]*<small>目标 K 143,340<\/small>[\s\S]*临近重新复核/);
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'hud.css'), 'utf8');
+  const top = css.slice(css.indexOf('/* 路闪顶部：'));
+  assert.match(top, /\.pc-track-card \{[^}]*grid-template-columns: minmax\(0,1fr\) minmax\(138px,max-content\);[^}]*background: var\(--pc-card-fill\)/);
+  assert.match(top, /\.pc-track-heading \{[^}]*grid-template-rows: auto auto;[^}]*background: transparent/);
+  assert.match(top, /\.pc-mission-distance \{[^}]*flex-direction: column;[^}]*align-items: flex-end/);
+  assert.match(top, /\.pc-road-metrics \{[^}]*grid-template-columns: minmax\(0,1fr\)/);
+  assert.match(top, /\.pc-next \{[^}]*flex-wrap: nowrap/);
+  assert.match(top, /\[data-candidate-inline="true"\]\) #pc-road-panel \.pc-list,[\s\S]*?overflow: visible; overscroll-behavior: auto/);
 });

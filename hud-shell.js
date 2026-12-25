@@ -190,7 +190,7 @@
       panel.dataset.panelNarrow = String(width <= 500);
       panel.dataset.panelTight = String(width <= 400);
       panel.dataset.compact = String(fit < 700 || width <= 500);
-      panel.dataset.roadPanelsInline = String(fit < 520 || width <= 500);
+      panel.dataset.roadPanelsInline = String(fit < 560 || width <= 500);
       roadPanels.measure(); measureCandidateSpace();
       const b = rect(panel);
       const x = anchor ? v.left + anchor.right * v.width - b.width

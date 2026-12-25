@@ -18,28 +18,48 @@ async function latest(version, download = core.download) {
     }
   }
 }
-async function downloadArchive(release, current, download = core.download, onSource) {
+async function downloadArchive(release, current, download = core.download, onSource, budgetMs = 60000) {
   // 摘要只接受 latest() 返回的正式元数据；各镜像仅提供原始文件。
   if (!release?.available || policy.compare(release.version, current) <= 0 ||
     !/^[a-f0-9]{64}$/.test(release.digest || '') || !Number.isSafeInteger(release.bytes) ||
     release.bytes <= 0 || release.bytes > 40 * 1024 * 1024) throw new Error('新版安装包信息或摘要异常');
   policy.assetUrl(release.download, release.version, 'rocket-team-' + release.version + '.zip');
   const sources = policy.assetSources(release.version, 'zip');
-  const deadline = performance.now() + 60000;
+  const preferred = [sources[0], ...sources.filter(s => ['raw.githubusercontent.com', 'fastly.jsdelivr.net'].includes(new URL(s).hostname))];
+  const order = [...preferred, ...sources.filter(s => !preferred.includes(s))];
+  if (!Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 60000) throw new Error('下载总预算异常');
+  const deadline = performance.now() + budgetMs;
   let last = '下载超时';
-  for (let i = 0; i < sources.length; i++) {
-    const source = sources[i], remaining = deadline - performance.now();
+  for (let i = 0; i < order.length; i += 3) {
+    const group = order.slice(i, i + 3), remaining = deadline - performance.now();
     if (remaining < 1) break;
-    const timeout = Math.min(30000, Math.max(1, Math.floor(remaining / (sources.length - i))));
-    onSource?.(new URL(source).hostname, i + 1, sources.length);
+    const timeout = Math.min(30000, Math.max(1, Math.floor(remaining / Math.ceil((order.length - i) / 3))));
+    const batchDeadline = performance.now() + timeout;
+    const controller = new AbortController(), signal = controller.signal;
+    const expired = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    const timer = setTimeout(() => controller.abort(new Error('本批下载超时')), timeout);
     try {
-      const bytes = await download(source, release.bytes, undefined, timeout);
-      if (bytes.length !== release.bytes || core.sha256(bytes) !== release.digest ||
-        bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) throw new Error('安装包完整性校验失败');
-      return bytes;
+      // 只有完整长度、ZIP头和官方SHA均通过才允许胜出；响应先到不等于成功。
+      return await Promise.race([expired, Promise.any(group.map(async (source, index) => {
+        onSource?.(new URL(source).hostname, i + index + 1, order.length);
+        try {
+          const bytes = await download(source, release.bytes, undefined, timeout, signal);
+          signal.throwIfAborted();
+          if (bytes.length !== release.bytes || core.sha256(bytes) !== release.digest ||
+            bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) throw new Error('安装包完整性校验失败');
+          if (performance.now() >= deadline || performance.now() >= batchDeadline) throw new Error('下载预算耗尽');
+          return bytes;
+        } catch (error) {
+          if (!signal.aborted) last = new URL(source).hostname + '：' + String(error.message || error).slice(0, 160);
+          throw error;
+        }
+      }))]);
     } catch (error) {
-      // 该源不可用、内容不完整或摘要不匹配：丢弃内容，只尝试下一个固定源。
-      last = new URL(source).hostname + '：' + String(error.message || error).slice(0, 160);
+      if (signal.aborted) last = String(error.message || error).slice(0, 160);
+    } finally {
+      clearTimeout(timer);
+      // 原生 fetch 与响应体共用信号；成功后立即取消其他请求。
+      controller.abort(new Error('本批下载已结束'));
     }
   }
   throw new Error('所有正式安装包下载源不可用或校验失败，未替换任何文件；请前往正式发布页手动下载。最后错误：' + last);

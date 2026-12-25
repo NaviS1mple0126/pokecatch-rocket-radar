@@ -1,0 +1,116 @@
+// 账号隔离的预约仅保存选择意图；路线始终从实时存档重建。
+(function (root) {
+  'use strict';
+  function create({ get, remember, changed, clearTrack, view, current, canChange }) {
+    let record = null, plan = null, installed = false, paddingTrack = null, planReservation = null;
+    const wait = (state, reason) => ({ state, reason, ready: false, confirmed: false });
+    const name = id => root.PC_DATA[id]?.n || root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(id)]?.n || '#' + id;
+    function restore(value) {
+      if (record?.keys.length && record.scope !== value?.scope) clearTrack();
+      record = value && Number.isSafeInteger(value.id) && Number.isSafeInteger(value.K) &&
+        Number.isSafeInteger(value.base) && value.K >= value.base && [0, 1, 2].includes(value.tier) &&
+        typeof value.scope === 'string' && Array.isArray(value.keys) && value.keys.every(key => root.PCG_BERRIES.catalog[key]) ?
+        { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
+      plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = !record;
+    }
+    function select(proposal, save, base, show=true) {
+      const progress = root.PCG_ROAD_SHINY.wildBase(save);
+      if (!save || !progress.ready || !progress.live || base !== progress.base || !canChange(save, base)) return false;
+      const p = proposal.track || proposal, scope = root.PCG_BERRIES.scope(save);
+      if ((p.scope && p.scope !== scope) || !scope || !Number.isSafeInteger(p.K) || p.K < base ||
+        !Number.isSafeInteger(p.id) || (proposal.base != null && base < proposal.base)) return false;
+      const keys = [...(proposal.keys || [])];
+      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) return true;
+      record = { id: p.id, K: p.K, tier: p.tier || 0, keys, scope, base, lastBase: base };
+      plan = paddingTrack = null; installed = false; clearTrack(); remember(); if (show) view(record, base); return true;
+    }
+    function scoped(save) { return record && root.PCG_BERRIES.scope(save) === record.scope; }
+    function matches(track) { return !!record && track?.id === record.id && track?.K === record.K && track?.scope === record.scope; }
+    function complete() { record = plan = paddingTrack = null; installed = false; remember(); }
+    function cancel() {
+      const live = current();
+      if (record && !canChange(live.save, live.base)) return false;
+      complete(); clearTrack(); changed(); return true;
+    }
+    get('pc-reservation-cancel').onclick = cancel;
+    get('pc-reservation-view').onclick = () => {
+      const live = current();
+      const progress = root.PCG_ROAD_SHINY.wildBase(live.save);
+      if (!scoped(live.save) || !progress.ready || !progress.live) return;
+      view(record, live.base); changed();
+    };
+    function arm(track, armed) {
+      if (!matches(track) || !installed || record.entered) return;
+      if (record.armed && !armed && (track.restarted || track.failure)) record.entered = true;
+      if (record.armed !== armed || record.entered) { record.armed = armed; remember(); }
+    }
+    function evaluate(save, options, track) {
+      if (!record) return null;
+      if (!scoped(save)) return plan = wait('blocked', '等待原账号实时进度');
+      const progress = root.PCG_ROAD_SHINY.wildBase(save);
+      if (!progress.ready || !progress.live) return plan = wait('waiting', '等待有效实时遇敌计数，预约保留');
+      const base = progress.base;
+      if (matches(track) && track.restarted) {
+        if (!record.entered) { record.entered = true; remember(); }
+        return plan = wait('settling', '已进图，本轮等待结算');
+      }
+      if (record.entered || record.armed && !installed) return plan = wait('blocked', '上次已准备或执行进图；刷新后无法确认落点，请先核实本轮结算');
+      if (record.paused) return plan = wait('blocked', record.paused);
+      if (matches(track) && track.failure) {
+        if (record.keys.length) { record.paused = track.failure; remember(); }
+        return plan = wait('blocked', track.failure);
+      }
+      if (base < record.lastBase) { record.paused = '进度回退，取消后重新预约'; remember(); return plan = wait('invalid', record.paused); }
+      if (paddingTrack?.failure || paddingTrack && !root.PCG_TRACKING_CONTROLLER.source(paddingTrack, save, base)) {
+        record.paused = paddingTrack.failure || '垫步来源已变化，取消后重新预约'; remember();
+        return plan = wait('blocked', record.paused);
+      }
+      if (base > record.lastBase) { record.lastBase = base; remember(); }
+      if (installed && record.keys.length === 0) return plan = { state: 'confirmed', confirmed: true, ready: false, reason: '普通手选，使用原实时追踪复核' };
+      if (!root.PCG_TARGET_BERRIES.rebuildReservation) return plan = wait('blocked', '等待预约复核模块');
+      planReservation ||= root.PCG_TARGET_BERRIES.createReservationPlanner?.() || root.PCG_TARGET_BERRIES.rebuildReservation;
+      plan = planReservation(record, save, options);
+      if (!installed && ['waiting','ready'].includes(plan.state) && plan.track?.safe) {
+        if (!paddingTrack) paddingTrack = { ...plan.track };
+        else { const origin = paddingTrack.origin; Object.assign(paddingTrack, plan.track, { origin }); }
+      } else if (!installed) paddingTrack = null;
+      return plan;
+    }
+    function activate(save, base, choose) {
+      if (!record || !plan?.confirmed || !plan.row || !canChange(save, base)) return false;
+      const captureOutcome = root.PCG_CAPTURE_OUTCOME.evaluate(save, plan.row, record.K, root.PCG_ACTUAL_ODDS.create(save));
+      if (captureOutcome.state !== 'catch' || choose({ ...plan.row, captureOutcome }, record.K, plan.contextKey, record.tier, save, base, true, true) === false) return false;
+      installed = true; paddingTrack = null; view(record, base); return true;
+    }
+    function activateOrdinary(row, K, contextKey, tier, save, base, choose) {
+      if (record?.keys.length && record.id === row.id && record.K === K && record.tier === tier && scoped(save)) {
+        view(record, base); return true;
+      }
+      if (!select({ ...row, K, tier }, save, base, false)) return false;
+      if (choose(row, K, contextKey, tier, save, base, true, true) === false) return false;
+      installed = true; plan = { state: 'confirmed', confirmed: true, ready: false }; return true;
+    }
+    function canRun(save, track) {
+      if (!record || !record.keys.length && installed) return true;
+      if (!installed || !matches(track) || !scoped(save)) return false;
+      if (track.restarted) return true;
+      if (!plan?.confirmed) return false;
+      const p = root.PCG_ROAD_SHINY.wildBase(save);
+      if (!p.ready || !p.live || p.base < record.lastBase || p.base >= record.K) return false;
+      const odds = root.PCG_ACTUAL_ODDS.create(save);
+      return odds.eligible(track.chId, record.tier) && root.PCG_CAPTURE_OUTCOME.evaluate(save, track, record.K, odds).state === 'catch';
+    }
+    function render(save, base, track, running) {
+      get('pc-reservation-actions').hidden = !record;
+      if (!record) return;
+      if (!root.PCG_ROAD_SHINY.wildBase(save).live) base = record.lastBase;
+      if (installed && matches(track) && (plan?.confirmed || track.restarted) && running) return;
+      get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ name: name(record.id),
+        K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : record.keys.length ? 'reserved' : 'deferred',
+        message: !scoped(save) ? '预约账号或背包未确认' : !running ? '预约已保留，自动追踪暂停' : '预约追踪 · ' + (plan?.reason || '等待实时复核') });
+    }
+    return { restore, select, cancel, complete, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
+      get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || !installed); }, get record() { return record; }, get plan() { return plan; } };
+  }
+  root.PCG_ROAD_RESERVATION = { create };
+})(typeof window !== 'undefined' ? window : globalThis);

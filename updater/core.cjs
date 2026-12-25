@@ -96,18 +96,26 @@ function isSource(url) {
   if (!match) return false;
   try { return policy.assetSources(match[1], match[2]).includes(url); } catch { return false; }
 }
-async function download(url, limit, fetcher = fetch, timeoutMs = 30000) {
+async function download(url, limit, fetcher = fetch, timeoutMs = 30000, outerSignal) {
   if (!isSource(url)) throw new Error('拒绝未知更新下载地址');
   if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 40 * 1024 * 1024) throw new Error('更新资源大小限制异常');
   let current = url;
   const metadata = policy.SOURCES.includes(url);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('下载超时设置异常');
-  const signal = AbortSignal.timeout(timeoutMs);
+  // Node 20.0 also works; AbortSignal.any was introduced later in Node 20.
+  const controller = new AbortController(), signal = controller.signal;
+  const timer = setTimeout(() => controller.abort(new Error('下载超时')), timeoutMs);
+  const abortOuter = () => controller.abort(outerSignal.reason);
+  if (outerSignal?.aborted) abortOuter();
+  else outerSignal?.addEventListener('abort', abortOuter, { once: true });
   const destination = value => metadata ? value === url : policy.assetDestination(url, value);
+  try {
   for (let redirects = 0; redirects <= 5; redirects++) {
+    signal.throwIfAborted();
     if (!destination(current)) throw new Error('拒绝未知更新重定向');
     const response = await fetcher(current, { credentials: 'omit', redirect: 'manual', cache: 'no-store', referrerPolicy: 'no-referrer',
       signal, headers: { Accept: metadata ? 'application/json' : 'application/octet-stream' } });
+    if (signal.aborted) { await response.body?.cancel(); signal.throwIfAborted(); }
     if (response.url && (!destination(response.url) || response.url !== current)) {
       await response.body?.cancel(); throw new Error('拒绝未知更新重定向');
     }
@@ -124,7 +132,9 @@ async function download(url, limit, fetcher = fetch, timeoutMs = 30000) {
     }
     const reader = response.body.getReader(), chunks = []; let bytes = 0;
     while (true) {
-      const part = await reader.read(); if (part.done) break;
+      const part = await reader.read();
+      if (signal.aborted) { await reader.cancel(); signal.throwIfAborted(); }
+      if (part.done) break;
       bytes += part.value.length;
       if (bytes > limit) { await reader.cancel(); throw new Error('更新资源超过大小限制'); }
       chunks.push(Buffer.from(part.value));
@@ -132,5 +142,9 @@ async function download(url, limit, fetcher = fetch, timeoutMs = 30000) {
     return Buffer.concat(chunks);
   }
   throw new Error('更新资源重定向次数过多');
+  } finally {
+    clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', abortOuter);
+  }
 }
 module.exports = { sha256, localFile, validate, apply, extract, download };

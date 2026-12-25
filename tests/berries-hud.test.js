@@ -27,6 +27,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     ctx.PCG_SAVE.read = () => ({ ...current, wildN: 100 });
     ctx.PCG_NATIVE_NAVIGATION.read = () => current;
     ctx.PCG_ROAD_SHINY.scan = s => ({ ready: true, base: s.wildN, merged: [{ gap: 200 - s.wildN, tier: 0 }] });
+    ctx.PCG_ROAD_SHINY.wildRoll = () => 0;
     ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', weight: 1, label: '预计投球通过' });
     ctx.PCG_ROUTING.build = () => [{ id: 10, name: '绿毛虫', rate: 255, chId: 0, j: 15,
       probability: 1, entryK: 185, routes: [185, 186].map(entryK => ({ id: 10, chId: 0, probability: 1, j: 200 - entryK, entryK })) }];
@@ -84,6 +85,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
       chrome: { storage: { local: { get: async () => ({}), set: async () => {} } } } });
     ctx.PCG_SAVE.read = ctx.PCG_NATIVE_NAVIGATION.read = () => current;
     ctx.PCG_ROAD_SHINY.scan = s => ({ ready: true, base: s.wildN, merged: [{ gap: 200 - s.wildN, tier: 0 }] });
+    ctx.PCG_ROAD_SHINY.wildRoll = () => 0;
     ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 10 || row.id === 132 ? 'catch' : 'flee', weight: 1 });
     ctx.PCG_ROUTING.build = s => {
       const id = s.buffs?.rare?.key === 'nanab-berry' ? 132 : 16;

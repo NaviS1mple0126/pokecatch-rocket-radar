@@ -76,3 +76,21 @@ test('新的运行详情保持原测速/清除事件入口，精简状态与完�
   assert.equal(el('pc-speed-tools').hidden, true, '非速度优先沿用原测速可用条件');
   assert.deepEqual(calls, [false, true]);
 });
+
+test('智能树果与额外授权集中在路闪设置，垫步刷法同组且不仅预演仍在主候选区',()=>{
+  const ui=load().PCG_HUD_UI,markup=ui.markup;
+  const toolbar=markup.slice(markup.indexOf('class="pc-road-toolbar"'),markup.indexOf('id="pc-padding-fields"'));
+  const fruit=['pc-berry-off','pc-preview-berry','pc-track-berry','pc-target-capture','pc-target-shiny'];
+  for (const id of fruit) assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+  const settings=toolbar.slice(toolbar.indexOf('id="pc-road-settings"'));
+  assert.ok(fruit.every(id=>settings.includes('id="'+id+'"')));
+  assert.match(toolbar,/pc-road-switches[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"[\s\S]*?id="pc-road-settings"/);
+  assert.match(markup,/class="pc-candidate-notices"[\s\S]*?id="pc-target-berry-status"[\s\S]*?id="pc-preview"/);
+  const el=Object.fromEntries(fruit.map(id=>[id,{setAttribute(){},checked:false}]));
+  el['pc-extra-fruit']={hidden:true};const calls=[];
+  ui.bindBerryMode(id=>el[id],(auto,preview)=>calls.push([auto,preview]));
+  el['pc-track-berry'].onclick();assert.equal(el['pc-extra-fruit'].hidden,false);
+  el['pc-target-capture'].checked=el['pc-target-shiny'].checked=true;
+  el['pc-preview-berry'].onclick();assert.equal(el['pc-extra-fruit'].hidden,true);
+  el['pc-berry-off'].onclick();assert.deepEqual(calls,[[true,false],[false,true],[false,false]]);
+});

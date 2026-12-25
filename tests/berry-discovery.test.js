@@ -5,6 +5,7 @@ const plain = x => JSON.parse(JSON.stringify(x));
 const now = Date.now();
 function setup() {
   const c = load(), original = c.PCG_ENCOUNTERS.create;
+  c.PCG_ROAD_SHINY.wildRoll = () => 0; // synthetic K=200 has fixture tier 0
   c.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 10 || row.id === 132 ? 'catch' : 'flee' });
   c.PCG_ENCOUNTERS.create = (s, at) => ({ ...original(s, at), nodes: () => Array(8).fill({}),
     predict: () => ({ candidates: [{ id: s.buffs?.rare?.key === 'nanab-berry' ? 132 : 16, probability: 1 }] }) });
@@ -105,4 +106,56 @@ test('双果预演逐颗核实，第二颗未生效时不能当成真实候选',
   const both = api.project(first, [p.keys[1]], now);
   assert.equal(api.opportunityPlan(p, both, { now }).confirmed, true);
   assert.equal(api.confirmedRow(p, both).row.id, 132);
+});
+
+test('预约固定物种和绝对 K，远期等待、临近后可吃果、手动生效直接确认', () => {
+  const {c,s,scan}=setup(), api=c.PCG_TARGET_BERRIES, p=api.discover(s,scan,{now});
+  const record={id:p.track.id,K:p.track.K,tier:p.track.tier,scope:p.scope,base:p.base,keys:p.keys};
+  const far=api.rebuildReservation(record,s,{now,etaFor:()=>[3000000,3100000]});
+  assert.equal(far.state,'waiting'); assert.equal(far.track.id,132); assert.equal(far.track.K,200);
+  assert.equal(api.rebuildReservation(record,s,{now}).ready,true);
+  const after=api.project(s,['nanab-berry'],now);
+  const manual=api.rebuildReservation(record,after,{now,etaFor:()=>[1000,3000]});
+  assert.equal(manual.confirmed,true); assert.equal(manual.row.id,132);
+  assert.equal(api.rebuildReservation(record,after,{now,etaFor:()=>[3000000,3100000]}).confirmed,false);
+  const nearExpire={...after,buffs:{rare:{key:'nanab-berry',until:now+1000}}};
+  const insufficient=api.rebuildReservation(record,nearExpire,{now,etaFor:()=>[1000,3000]});
+  assert.equal(insufficient.ready,false);assert.equal(insufficient.confirmed,false);assert.match(insufficient.reason,/剩余时间不足/);
+  const later={...record,K:201};
+  assert.equal(api.rebuildReservation(later,s,{now}).track.K,201);
+});
+test('预约不会擅自扩大果子授权或越过账号、回退、过期、同族和库存限制', () => {
+  const {c,s,scan}=setup(), api=c.PCG_TARGET_BERRIES,p=api.discover(s,scan,{now});
+  const r={id:p.track.id,K:p.track.K,tier:p.track.tier,scope:p.scope,base:p.base,keys:p.keys};
+  assert.equal(api.rebuildReservation({...r,keys:[]},s,{now}).ready,false);
+  assert.equal(api.rebuildReservation(r,{...s,wildN:189},{now}).state,'invalid');
+  assert.equal(api.rebuildReservation(r,{...s,wildN:200},{now}).state,'expired');
+  assert.equal(api.rebuildReservation(r,{...s,trainer:{since:1,id:2}},{now}).state,'invalid');
+  assert.equal(api.rebuildReservation(r,null,{now}).state,'waiting');
+  assert.equal(api.rebuildReservation({...r,tier:1},s,{now}).state,'invalid');
+  assert.equal(api.rebuildReservation(r,{...s,wildN:null,stats:{battles:190}},{now}).state,'waiting');
+  assert.equal(api.rebuildReservation(r,{...s,items:{}},{now}).state,'blocked');
+  assert.equal(api.rebuildReservation(r,s,{now,canSpend:()=>false}).state,'blocked');
+  const conflict={...s,buffs:{rare:{key:'bluk-berry',until:now+3600000}}};
+  assert.match(api.rebuildReservation(r,conflict,{now}).reason,/同族/);
+  const after=api.project(s,['nanab-berry'],now);
+  assert.equal(api.rebuildReservation({...r,keys:[]},after,{now}).confirmed,true);
+});
+test('旧环境变化时重新规划固定 K；缓存同秒复用，手动果效变化立即失效', () => {
+  const {c,s,scan}=setup(), api=c.PCG_TARGET_BERRIES,p=api.discover(s,scan,{now});
+  const record={id:p.track.id,K:p.track.K,tier:p.track.tier,scope:p.scope,base:p.base,keys:p.keys,manual:true,contextKey:'旧天气'};
+  let calls=0;const build=c.PCG_ROUTING.build;c.PCG_ROUTING.build=(...args)=>{calls++;return build(...args)};
+  const plan=api.createReservationPlanner();
+  assert.equal(plan(record,s,{now}).ready,true); const previous=calls;
+  assert.equal(plan(record,s,{now}).ready,true);assert.equal(calls,previous);
+  const after=api.project(s,['nanab-berry'],now);
+  assert.equal(plan(record,after,{now}).confirmed,true);assert.ok(calls>previous);
+  assert.equal(api.opportunityPlan({...p,manual:true,contextKey:'旧天气'},s,{now}).ready,true);
+});
+
+test('环境变化后可选原授权组合的最少必要果，不浪费也不扩大授权',()=>{
+  const {c,s,scan}=setup(),api=c.PCG_TARGET_BERRIES,p=api.discover(s,scan,{now});
+  const record={id:p.track.id,K:p.track.K,tier:p.track.tier,scope:p.scope,base:p.base,keys:['nanab-berry','enigma-berry']};
+  const plan=api.rebuildReservation(record,s,{now});
+  assert.equal(plan.ready,true);assert.deepEqual(plain(plan.keys),['nanab-berry']);
 });

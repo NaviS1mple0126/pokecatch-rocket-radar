@@ -279,7 +279,10 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     await delay(150);
     const stressed = await controls(`(() => {
       const get=id=>document.getElementById(id), body=get('pc-body'), list=get('pc-list');
-      const old=[get('pc-extra-fruit').hidden,get('pc-arrival-risk').textContent,get('pc-road-browse-status').textContent,get('pc-preview').innerHTML];
+      const old=[get('pc-extra-fruit').hidden,get('pc-arrival-risk').textContent,get('pc-road-browse-status').textContent,get('pc-preview').innerHTML,get('pc-track').innerHTML,get('pc-status').innerHTML,get('pc-nearest-summary').textContent];
+      get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
+      get('pc-status').innerHTML=window.PCG_HUD_UI.status({base:142689,gap:651,targetK:143340,phase:'day',nearestGap:651});
+      get('pc-nearest-summary').textContent='最近闪点诊断 · 存在可捕获候选';
       get('pc-extra-fruit').hidden=false;
       get('pc-arrival-risk').textContent='天气或时段可能变化，临近目标重新复核';
       get('pc-road-browse-status').textContent='查看 K 123456 · 剩余 1700 场（仅查看） · 可用 35 点 · 扫描至 K 234567';
@@ -288,13 +291,20 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const b=body.getBoundingClientRect(), r=list.getBoundingClientRect(), desktop=${width}>500&&${height}>=850;
       const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
       const controls=['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-find','pc-road-filter-clear','pc-road-prev','pc-road-next','pc-road-default','pc-target-capture','pc-target-shiny'].every(id=>get(id).getBoundingClientRect().height>0);
-      const result={complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),
+      const box=s=>document.querySelector(s).getBoundingClientRect(), name=box('.pc-track-heading strong'), state=box('.pc-track-state'),
+        counter=box('.pc-mission-count'), k=box('.pc-mission-distance small'), metrics=box('.pc-metrics-details > summary'), diagnostic=box('.pc-nearest-diagnostic > summary');
+      const nearestLabel=box('.pc-next > span:first-child'), nearestValue=box('.pc-next strong');
+      const stacked=state.top>=name.bottom-1&&k.top>=counter.bottom-1&&diagnostic.top>=metrics.bottom-1&&counter.left>=name.right-1;
+      const nearestOneLine=Math.abs((nearestLabel.top+nearestLabel.bottom)/2-(nearestValue.top+nearestValue.bottom)/2)<8;
+      const background=getComputedStyle(document.querySelector('.pc-track-heading')).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(document.querySelector('.pc-track-heading')).backgroundImage==='none';
+      const result={stacked,nearestOneLine,background,complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),
         scroll:getComputedStyle(body).overflowY,listScroll:getComputedStyle(list).overflowY,controls,
         horizontal:body.scrollWidth<=body.clientWidth+1,desktop};
-      get('pc-extra-fruit').hidden=old[0];get('pc-arrival-risk').textContent=old[1];get('pc-road-browse-status').textContent=old[2];get('pc-preview').innerHTML=old[3];
+      get('pc-extra-fruit').hidden=old[0];get('pc-arrival-risk').textContent=old[1];get('pc-road-browse-status').textContent=old[2];get('pc-preview').innerHTML=old[3];get('pc-track').innerHTML=old[4];get('pc-status').innerHTML=old[5];get('pc-nearest-summary').textContent=old[6];
       return result;
     })()`);
-    assert.ok(stressed.controls&&stressed.horizontal,'紧凑筛选/导航/授权完整可用：'+JSON.stringify(stressed));
+    assert.ok(stressed.controls&&stressed.horizontal&&stressed.stacked&&stressed.background,'追踪/闪点/诊断独立层级，且筛选与授权可用：'+JSON.stringify(stressed));
+    if(stressed.desktop) assert.ok(stressed.nearestOneLine,'常规桌面最近闪点完整同一行：'+JSON.stringify(stressed));
     if(stressed.desktop) assert.ok(stressed.complete>=2&&stressed.visible>=200,'桌面候选至少两张完整可见：'+JSON.stringify(stressed));
     else assert.ok(stressed.scroll==='auto'&&stressed.listScroll==='visible','矮窗仅正文滚动：'+JSON.stringify(stressed));
   }
@@ -340,12 +350,13 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   const listHeight = await game('document.getElementById("pc-list").clientHeight');
   assert.equal(await game('document.querySelector(".pc-brand-caption").textContent'), '作者 清明上河笑');
   await game('document.getElementById("pc-auto-track").click();true');
+  await game('document.querySelector("#pc-road-settings > summary").click();true');
   await game(`document.getElementById('pc-track-berry').click();
     document.getElementById('pc-target-capture').click();document.getElementById('pc-target-shiny').click();true`);
   assert.equal(await game('document.getElementById("pc-extra-fruit").hidden'), false);
   await game('document.getElementById("pc-preview-berry").click();true');
   assert.equal(await game('document.getElementById("pc-extra-fruit").hidden && !document.getElementById("pc-target-capture").checked && !document.getElementById("pc-target-shiny").checked'), true);
-  await game('document.getElementById("pc-berry-off").click();true');
+  await game('document.getElementById("pc-berry-off").click();document.getElementById("pc-road-settings-close").click();true');
   await game(`(() => {const mode=document.getElementById('pc-padding-mode');mode.value='custom';
     mode.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   assert.equal(await game('document.getElementById("pc-padding-chapter-field").hidden'), false);
@@ -375,18 +386,29 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     await delay(180);
     const panelCheck = await game(`(() => {
       const body=document.getElementById('pc-body'), field=document.getElementById('pc-padding-cutoff'), list=document.getElementById('pc-list');
-      body.scrollTop=0;return {cutoff:field.getBoundingClientRect().width,list:list.clientHeight};
+      body.scrollTop=0;const ids=['pc-auto-track','pc-padding-mode','pc-padding-cutoff','pc-road-settings'];
+      const y=ids.map(id=>{const r=document.getElementById(id).getBoundingClientRect();return (r.top+r.bottom)/2;});
+      return {cutoff:field.getBoundingClientRect().width,list:list.clientHeight,toolbarRow:Math.max(...y)-Math.min(...y)<7};
     })()`);
+    assert.equal(panelCheck.toolbarRow,true,'常规桌面自动追踪、垫步、刷法和设置同一行');
     assert.ok(panelCheck.cutoff>=96 && panelCheck.cutoff<=112, '刷法短选择不拉满桌面');
     await game('document.querySelector("#pc-road-settings > summary").click();true'); await delay(120);
     const look=await game(`(() => {
       const card=document.querySelector('.pc-settings-body'), box=card.getBoundingClientRect();
-      const ids=['pc-auto-reselect','pc-filter-include-nonbonus','pc-show-all','pc-show-details'];
+      const ids=['pc-auto-reselect','pc-filter-include-nonbonus','pc-show-all','pc-show-details','pc-berry-off','pc-preview-berry','pc-track-berry'];
       const visible=ids.every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return r.height>0&&r.top>=box.top&&r.bottom<=box.bottom&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
       return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,fit:card.scrollHeight<=card.clientHeight+2,visible,list:document.getElementById('pc-list').clientHeight,top:box.top};
     })()`);
     assert.equal(look.position,'absolute');assert.equal(look.overflow,'visible');assert.ok(look.fit&&look.visible,'所有常用开关无需内部滚动即可点按');
     assert.equal(look.list,panelCheck.list,'打开设置不挤占候选高度');
+    await game('document.getElementById("pc-track-berry").click();true');
+    const extra=await game(`(() => {
+      const card=document.querySelector('.pc-settings-body'),box=card.getBoundingClientRect();
+      return ['pc-target-capture','pc-target-shiny'].every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();
+        return el.closest('#pc-road-settings')&&r.height>0&&r.bottom<=box.bottom&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
+    })()`);
+    assert.equal(extra,true,'树果额外授权位于设置内且无需滚动即可点按');
+    await game('document.getElementById("pc-berry-off").click();true');
     await game('document.querySelector(".pc-settings-links .pc-help > summary").click();true');await delay(100);
     assert.equal(await game('document.querySelector(".pc-settings-common").getClientRects().length'),0);
     await game(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));true`);
@@ -404,7 +426,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     await game('document.getElementById("pc-road-run-close").click();true');
   }
   // 矮屏/手机回退单一正文，按钮仍排在说明前，且日志按钮无内部滚动裁切。
-  for (const [width,height] of [[320,640],[390,844],[1280,480]]) {
+  for (const [width,height] of [[320,640],[390,844],[560,540],[1280,480]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
     await game('document.querySelector("#pc-padding-options > summary").scrollIntoView({block:"center"});document.querySelector("#pc-padding-options > summary").click();true');await delay(150);
     const inline=await game(`(() => {
@@ -414,6 +436,15 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     })()`);
     assert.deepEqual(inline,{position:'static',overflow:'visible',body:'auto',within:true,fit:true,list:'visible'},'短屏运行按钮可触达：'+width+'×'+height);
     await game('document.getElementById("pc-road-run-close").click();true');
+    await game('document.querySelector("#pc-road-settings > summary").scrollIntoView({block:"center"});document.querySelector("#pc-road-settings > summary").click();true');await delay(100);
+    await game('document.getElementById("pc-track-berry").scrollIntoView({block:"center"});document.getElementById("pc-track-berry").click();true');
+    const fruitInline=await game(`(() => {
+      const card=document.querySelector('.pc-settings-body'),body=document.getElementById('pc-body');
+      const visible=['pc-target-capture','pc-target-shiny'].every(id=>{const el=document.getElementById(id);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return r.height>0&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
+      return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,body:getComputedStyle(body).overflowY,fit:card.scrollWidth<=card.clientWidth+1,visible,list:getComputedStyle(document.getElementById('pc-list')).overflowY};
+    })()`);
+    assert.deepEqual(fruitInline,{position:'static',overflow:'visible',body:'auto',fit:true,visible:true,list:'visible'},'短屏树果授权可由单一正文触达：'+width+'×'+height);
+    await game('document.getElementById("pc-berry-off").click();document.getElementById("pc-road-settings-close").click();true');
   }
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await game('document.querySelector("#pc-padding-options > summary").click();document.querySelector(".pc-run-diagnostic").open=true;document.getElementById("pc-padding-diagnostic").textContent="合成诊断：节点草段与交接原因。".repeat(150);true');await delay(100);

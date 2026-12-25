@@ -529,7 +529,7 @@ test('最近闪点诊断独立复用当前地区K，区分脱球、未知、路�
   const details = () => h.elements.get('pc-nearest-details').innerHTML;
   const refresh = () => { h.elements.get('pc-road-search').oninput({ target: { value: '' } }); h.tick(); };
   // 改 K 之前已锁定的目标仍归原追踪；用基准 tick 刷新候选。
-  h.tick(); assert.match(text(), /\+10.*全部预计脱球/);
+  h.tick(); assert.match(text(), /全部预计脱球/); assert.match(details(), /最近闪点 \+10 场/);
   assert.match(details(), /会脱球 1 种/); assert.deepEqual(h.selected(), ['10']);
   outcome = 'unknown'; h.tick(); assert.match(text(), /待核对/); assert.match(details(), /待核对 1 种/);
   outcome = 'catch'; safe = false; h.setSave({ ...h.snapshot(), wildN: 101 });

@@ -22,7 +22,7 @@
         });
         return root.PCG_HUD_UI.sortCandidates(list, sort);
       }
-      return { next, gap, K, rows };
+      return { next, gap, K, rows, raw: plan.routing.species };
     }
     return { choose, reset() { independent = false; } };
   }
@@ -121,7 +121,7 @@
 
       return { view: display, invalidBrowse, status };
     }
-    return { update, restore, pause, selected: rememberBrowse, get active() { return !!browse; }, get snapshot() { return lastBrowse; } };
+    return { update, restore, pause, view(k, base, id = null) { rememberBrowse(k, base); if (id != null) browse.id = id; }, selected: rememberBrowse, get active() { return !!browse; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
   function planNext({ save, base, scan, odds, ignoreCurrent = false, track, filterDex, routingFor }) {
     const first = odds.next(scan);

@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { boot } = require('./hud-selection-fixture.cjs');
+const wait = () => new Promise(resolve => setImmediate(resolve));
+const K = 143340, OTHER = 145500;
+function scenario(data, base, buffs = {}, id = 42) {
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const storage = { get: async () => clone(data), set: async changes => Object.assign(data, clone(changes)) };
+  let preview, attempts = [];
+  const h = boot({ storage, setup(ctx) {
+    const engine = ctx.PCG_ENCOUNTERS.create, makePace = ctx.PCG_TRACKING_PACE.create, render = ctx.PCG_HUD_UI.renderPreview;
+    ctx.PCG_TRACKING_PACE.create = () => { const p = makePace(); return { ...p, state: gap => ({ ...p.state(gap),
+      eta: gap > 100 ? [3100000,3400000] : [10000,15000] }) }; };
+    ctx.PCG_ROAD_SHINY.wildRoll = () => 0;
+    ctx.PCG_ROAD_SHINY.scan = save => ({ ready: true, base: save.wildN, merged: [K, OTHER].filter(k => k >= save.wildN).map(k => ({ gap: k-save.wildN, tier: 0 })) });
+    const ids = (save,k) => (save.buffs?.dex?.key === 'enigma-berry' || save.buffs?.rare?.key === 'nanab-berry') && k === K ? [669,446] : [669];
+    ctx.PCG_ROUTING.build = (save,base,k) => ids(save,k).map(id => ({
+      id, name: ctx.PC_DATA[id]?.n, rate: 255, chId: 0, j: 2, entryK: k-2, probability: 1,
+      routes: [k-3,k-2].map(entryK => ({ id, chId: 0, probability: 1, j: k-entryK, entryK }))
+    }));
+    ctx.PCG_ENCOUNTERS.create = (save,now) => ({ ...engine(save,now), nodes: () => Array(8).fill({}),
+      predict: (_node,_chapter,k) => ({ candidates: ids(save,k).map(id => ({ id, probability: 1 })) }) });
+    ctx.PCG_HUD_UI.renderPreview = (box, proposals, enabled, choose) => { preview = { proposals, enabled, choose }; render(box, proposals, enabled, choose); };
+    ctx.PCG_BERRY_ACTIONS.eat = async key => { attempts.push(key); return { ok: false, reason: '合成环境不点击果子' }; };
+  } });
+  h.setSave({ ...h.snapshot(), trainer: { ...h.snapshot().trainer, id }, wildN: base, items: { 'enigma-berry': 3 }, buffs });
+  return { h, preview: () => preview, attempts };
+}
+const card = h => h.elements.get('pc-track').innerHTML;
+const prefs = (data,id=42) => Object.values(data).find(x => x?.reservation?.scope && x.reservation.id === 446);
+async function start(a) {
+  await wait(); a.h.tick();
+  a.h.elements.get('pc-panel').hidden = false; a.h.elements.get('pc-tab-road').onclick();
+  a.h.elements.get('pc-preview').querySelector = selector => selector === 'details[open]' ? { open: true } : null;
+  a.h.elements.get('pc-track-berry').onclick(); a.h.tick();
+}
+test('远期小卡比兽预约与浏览K分离：刷新后仍锁原K，手动果效仅在实际安全时确认，无重复消耗', async () => {
+  const data = {}, a = scenario(data,K-599); await start(a);
+  const proposal = a.preview().proposals.find(p=>p.track.id===446);
+  assert.equal(proposal.track.K,K);
+  a.preview().choose(proposal); a.h.tick();
+  assert.match(card(a.h), /小卡比兽.*143,340/);
+  assert.match(card(a.h), /预约目标较远/);
+  a.h.elements.get('pc-road-next').onclick();
+  assert.match(a.h.elements.get('pc-road-browse-status').textContent,/K 145500/);
+  assert.doesNotMatch(a.h.elements.get('pc-preview').innerHTML,/小卡比兽/);
+  assert.equal(prefs(data).reservation.K,K);
+  assert.ok(!('routes' in prefs(data).reservation) && !('track' in prefs(data).reservation));
+  const b = scenario(data,K-594); await wait(); b.h.tick();
+  assert.match(card(b.h),/小卡比兽.*594.*143,340/);
+  assert.doesNotMatch(card(b.h),/花蓓蓓/);
+  assert.match(b.h.elements.get('pc-road-browse-status').textContent,/K 145500/);
+  const active = {dex:{key:'enigma-berry',until:Date.now()+3600000}};
+  b.h.setSave({...b.h.snapshot(),buffs:active});b.h.tick();
+  assert.match(card(b.h),/小卡比兽/);assert.deepEqual(b.attempts,[]);
+  const afterFruit = scenario(data,K-589,active);await wait();afterFruit.h.tick();
+  assert.match(card(afterFruit.h),/小卡比兽.*589.*143,340/);assert.deepEqual(afterFruit.h.actions,[]);assert.deepEqual(afterFruit.attempts,[]);
+  b.h.setSave({...b.h.snapshot(),wildN:K-80,buffs:active});b.h.tick();
+  assert.match(card(b.h),/小卡比兽.*143,340/);
+  assert.match(b.h.elements.get('pc-road-browse-status').textContent,/K 143340/);
+  b.h.tick(); assert.deepEqual(b.h.selected(),['446']); assert.deepEqual(b.attempts,[]);
+  assert.equal(prefs(data).reservation.id,446);
+  b.h.elements.get('pc-list').rows.find(row=>row.dataset.id==='446').onclick();b.h.tick();
+  assert.deepEqual(Array.from(prefs(data).reservation.keys),['enigma-berry']);
+  const c = scenario(data,K-75,{dex:{key:'enigma-berry',until:Date.now()+3600000}});await wait();c.h.tick();
+  assert.match(card(c.h),/小卡比兽/);assert.deepEqual(c.h.selected(),['446']);assert.deepEqual(c.attempts,[]);
+  const other = scenario(data,K-75,{},777);await wait();other.h.tick();assert.doesNotMatch(card(other.h),/小卡比兽/);
+  c.h.setSave({...c.h.snapshot(),wildN:K+1});c.h.tick();
+  assert.match(card(c.h),/小卡比兽.*已过期/);assert.deepEqual(c.h.actions,[]);
+  c.h.elements.get('pc-reservation-cancel').onclick();c.h.tick();assert.equal(c.h.elements.get('pc-reservation-actions').hidden,true);
+});
+test('恢复已准备或进图但结果未知的预约，只显示锁定，不重入地图', async () => {
+  const data = {}, a = scenario(data,K-599); await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  prefs(data).reservation.armed = true;
+  const b = scenario(data,K-80,{dex:{key:'enigma-berry',until:Date.now()+3600000}});await wait();b.h.tick();
+  assert.match(card(b.h),/刷新后无法确认落点/);assert.deepEqual(b.h.actions,[]);assert.deepEqual(b.attempts,[]);
+});
+
+test('来源暂缺不写推算进度；回退持久暂停，已关闭自动追踪不消费，果族冲突不覆盖', async () => {
+  const data = {}, a = scenario(data,K-599); await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  const initial=prefs(data).reservation.lastBase, wildBase=a.h.ctx.PCG_ROAD_SHINY.wildBase;
+  a.h.ctx.PCG_ROAD_SHINY.wildBase=save=>({...wildBase(save),live:false});
+  a.h.setSave({...a.h.snapshot(),wildN:K-590});a.h.tick();
+  assert.equal(prefs(data).reservation.lastBase,initial);
+  assert.match(card(a.h),/等待有效实时遇敌计数/);
+  a.h.ctx.PCG_ROAD_SHINY.wildBase=wildBase;
+  a.h.setSave({...a.h.snapshot(),wildN:K-600});a.h.tick();
+  assert.match(card(a.h),/进度回退/);
+  a.h.setSave({...a.h.snapshot(),wildN:K-595});a.h.tick();
+  assert.match(card(a.h),/进度回退/);
+  assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
+  const paused = scenario(data,K-80,{dex:{key:'enigma-berry',until:Date.now()+3600000}});
+  await wait();paused.h.elements.get('pc-auto-track').onchange({target:{checked:false}});paused.h.tick();
+  assert.match(card(paused.h),/自动追踪暂停/);assert.deepEqual(paused.attempts,[]);assert.deepEqual(paused.h.actions,[]);
+  const saved=prefs(data);saved.reservation.paused='';saved.reservation.keys=['nanab-berry'];saved.autoTrack=true;
+  const conflict=scenario(data,K-80,{rare:{key:'bluk-berry',until:Date.now()+3600000}});
+  conflict.h.setSave({...conflict.h.snapshot(),items:{'nanab-berry':3}});await wait();conflict.h.tick();
+  assert.match(card(conflict.h),/同族其他果效/);assert.deepEqual(conflict.attempts,[]);assert.deepEqual(conflict.h.actions,[]);
+});

@@ -6,6 +6,7 @@ const current = chrome.runtime.getManifest().version;
 const apply = byId('apply'), choose = byId('choose'), statusLine = byId('status');
 const zipButton = byId('download-zip');
 const canWriteDirectory = typeof window.showDirectoryPicker === 'function';
+let downloadPercent = 0;
 let dir, state, source, installed = false, writing = false, downloadNode = 'GitHub Release';
 byId('fallback').href = policy.RELEASES + '/latest';
 byId('directory-update').hidden = apply.hidden = !canWriteDirectory;
@@ -55,16 +56,18 @@ choose.onclick = async () => {
 };
 // 总进度按阶段分配，阶段内使用实际接收字节或已处理文件数。
 const phases = {
-  source: ['切换下载源', 0, 45], download: ['下载更新包', 0, 45], verify: ['校验安装文件', 45, 60],
+  source: ['竞速下载源', 0, 45], winner: ['下载已核验', 45, 45], download: ['下载更新包', 0, 45], verify: ['校验安装文件', 45, 60],
   backup: ['比对并备份文件', 60, 80], write: ['写入并复核文件', 80, 99],
   rollback: ['恢复原文件', 0, 100], done: ['安装完成', 100, 100],
   saved: ['安装包已校验', 100, 100]
 };
 function progress(phase, completed, total) {
-  if (phase === 'source') { downloadNode = completed; completed = 0; total = 0; }
+  const fallback = phase === 'source' && total > 0;
+  if (phase === 'source' || phase === 'winner') { downloadNode = completed; completed = 0; total = 0; }
   const [label, start, end] = phases[phase];
-  const title = phase === 'source' || phase === 'download' ? label + ' · ' + downloadNode : label;
-  const percent = start + (total ? Math.floor((end - start) * completed / total) : 0);
+  const title = ['source', 'download', 'winner'].includes(phase) ? (fallback ? '切换备用源' : label) + ' · ' + downloadNode : label;
+  let percent = start + (total ? Math.floor((end - start) * completed / total) : 0);
+  if (['source', 'download', 'winner'].includes(phase)) percent = downloadPercent = Math.max(downloadPercent, percent);
   const meter = byId('meter');
   meter.hidden = false;
   meter.dataset.phase = phase;
@@ -72,14 +75,16 @@ function progress(phase, completed, total) {
   byId('progress').value = percent;
   byId('percent').textContent = percent + '%';
   const size = n => (n / 1048576).toFixed(2);
-  byId('count').textContent = phase === 'done' ? '正在重新加载扩展，请稍候…'
-    : phase === 'saved' ? '火箭队-' + state.version + '.zip · 请在下载记录中确认文件'
-    : phase === 'source' ? '正在连接备用下载源…'
+  byId('count').textContent = phase === 'done' ? '下载源：' + downloadNode + ' · 正在重新加载扩展…'
+    : phase === 'saved' ? '火箭队-' + state.version + '.zip · ' + downloadNode + ' · 请确认下载记录'
+    : phase === 'source' ? (fallback ? '正在连接备用下载源…' : '正在连接三个下载节点…')
+    : phase === 'winner' ? '已通过 SHA-256 校验'
     : phase === 'download' ? size(completed) + ' / ' + size(total) + ' MB'
     : total ? completed + ' / ' + total + ' 个文件' : '正在核对更新包摘要…';
 }
 async function verifiedState() {
   downloadNode = 'GitHub Release';
+  downloadPercent = 0;
   statusLine.textContent = '正在核实正式发布信息，请稍候…';
   let latest;
   // 消息无应答或后台源临时不可用时，仅重试读取；绝不重试下载或写盘。

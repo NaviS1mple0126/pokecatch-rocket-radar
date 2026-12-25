@@ -40,7 +40,7 @@ formatted.push('navigation-main.js', 'navigation-bridge.js', 'today-tasks.js', '
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js');
 formatted.push('offline-window.js', 'offline-window-background.js');
-formatted.push('shiny-bonus.js', 'shiny-inventory.js', 'road-diagnostic.js', 'road-display-plan.js');
+formatted.push('shiny-bonus.js', 'shiny-inventory.js', 'road-diagnostic.js', 'road-display-plan.js', 'road-reservation.js');
 formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js');
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
