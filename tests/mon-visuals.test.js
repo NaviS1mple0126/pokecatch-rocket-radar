@@ -62,11 +62,43 @@ test('原生游戏图标只允许已核实的同源资源键，加载失败确�
 test('主导航、子导航、果子和蛋位直接复用原生游戏图标，火箭队品牌及功能图标不替换',()=>{
  const ctx=require('./helpers.cjs').load(),markup=ctx.PCG_HUD_UI.markup;
  for(const key of ['today','road','offline','dex','growth','trade','berry','egg','nature','ranking'])assert.match(markup,new RegExp('data-pcg-game-icon="'+key+'"'));
- assert.match(markup,/pc-badge-bg-/);
+ assert.equal((markup.match(/data-pc-pixel-brand="r16"/g)||[]).length,2);
  const html=ctx.PCG_BERRY_UI.render({loaded:true,scope:'x',rows:[{key:'golden-razz-berry',name:'金色蔓莓果',effect:'捕获',status:'等待',amount:3}]});
  assert.match(html,/assets\/items\/golden-razz-berry.png/);assert.match(html,/金色蔓莓果/);
  // Game-icon load marks mutate innerHTML; a stable data update must not recreate loaded images.
  let writes=0,raw='';const el={scrollTop:0,get innerHTML(){return raw;},set innerHTML(v){writes++;raw=v;}};
  const state={loaded:true,scope:'x',rows:[{key:'golden-razz-berry',name:'金色蔓莓果',effect:'捕获',status:'等待',amount:3}]};
  ctx.PCG_BERRY_UI.update(el,state);raw=raw.replace(' hidden>',' data-pcg-game-ready="">');ctx.PCG_BERRY_UI.update(el,state);assert.equal(writes,1);
+});
+
+test('导航使用实际游戏交换线、红色图鉴机、超梦、队伍PC及团战原生图标，图鉴总览独立精灵球',()=>{
+ const c=require('./helpers.cjs').load(),v=c.PCG_MON_VISUALS,h=c.PCG_HUD_UI.markup;
+ for(const [key,path] of Object.entries({trade:'/assets/ui/link-cable.svg',dex:'/assets/ui/pokedex-red.png','dex-overview':'/assets/items/poke-ball.png',offline:'/assets/pokemon/150.png',growth:'/assets/ui/box-link.png',raid:'/assets/ui/nav-event.png'})){
+  assert.ok(v.gameIcon(key,'?').includes('src="'+path+'"'),key);
+ }
+ const nav=id=>h.match(new RegExp('id="'+id+'"[^>]*>[\\s\\S]*?<\\/button>'))?.[0]||'';
+ assert.match(nav('pc-tab-dex'),/pokedex-red\.png/);assert.match(nav('pc-subtab-dex'),/poke-ball\.png/);
+ assert.match(nav('pc-subtab-trade'),/link-cable\.svg/);assert.match(nav('pc-tab-offline'),/pokemon\/150\.png/);
+ assert.match(nav('pc-tab-growth'),/box-link\.png/);assert.match(c.PCG_TODAY_UI.markup,/data-pcg-game-icon="raid"/);
+});
+test('透明边缘实际像素居中缩放，适配瘦长和异形图标，拒绝空图/超限采样',()=>{
+ const c=require('./helpers.cjs').load(),f=c.PCG_MON_VISUALS.fitAlpha;
+ const a=new Uint8ClampedArray(32*32*4);
+ for(let y=9;y<25;y++)for(let x=9;x<23;x++)a[(y*32+x)*4+3]=255;
+ const fitted=f(32,32,a);assert.equal(fitted.zoom,1.8);assert.equal(fitted.x,0);assert.ok(fitted.y<0);
+ // 只有右上角实际图形，缩放后必须朝左下回到中心，而非直接裁切。
+ const b=new Uint8ClampedArray(20*40*4);for(let y=0;y<20;y++)for(let x=10;x<20;x++)b[(y*20+x)*4+3]=255;
+ const r=f(20,40,b);assert.equal(r.zoom,1.8);assert.ok(r.x<0&&r.y>0);
+ assert.equal(f(32,32,new Uint8ClampedArray(4096)),null);assert.equal(f(100,100,new Uint8ClampedArray(40000)),null);
+});
+test('已加载同源素材只采样一次，真实 load/error 标记与缓存后的缩放不丢失',()=>{
+ const handlers={},rgba=new Uint8ClampedArray(32*32*4);for(let y=9;y<25;y++)for(let x=9;x<23;x++)rgba[(y*32+x)*4+3]=255;
+ let samples=0;const c={PC_DATA:{},PC_ENCOUNTER_DATA:{forms:[]},document:{addEventListener(k,f){handlers[k]=f;},createElement(tag){assert.equal(tag,'canvas');return {getContext:()=>({drawImage(){},getImageData(){samples++;return {data:rgba};}})};}}};
+ vm.createContext(c);vm.runInContext(source('form-display.js'),c);
+ const img=()=>{const attrs=new Map([['src','/assets/ui/pokedex-red.png'],['data-pcg-game-icon','dex']]),style=new Map();return {naturalWidth:32,naturalHeight:32,hidden:true,matches:q=>q.includes('pc-game-icon'),getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),style:{setProperty:(k,v)=>style.set(k,v),removeProperty:k=>style.delete(k)},values:style};};
+ const a=img(),b=img();handlers.load({target:a});handlers.load({target:b});assert.equal(samples,1);assert.equal(a.values.get('--pc-icon-fit'),'1.8');assert.equal(b.values.get('--pc-icon-fit'),'1.8');
+ handlers.error({target:a});assert.equal(a.hidden,true);assert.equal(a.values.has('--pc-icon-fit'),false);
+ const css=source('hud.css');assert.match(css,/#pc-hud #pc-today-raid-icon\{width:48px;height:48px/);
+ assert.match(css,/\.pc-nav button>\.pc-game-icon\{display:inline-grid;width:30px;height:30px/);
+ assert.match(css,/scale\(var\(--pc-icon-fit,var\(--pc-icon-zoom,1\.35\)\)\)/);
 });

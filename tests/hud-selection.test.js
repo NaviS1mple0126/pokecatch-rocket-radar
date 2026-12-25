@@ -931,3 +931,11 @@ test('未执行的自动目标不再符合属性图鉴筛选时换回合格候�
   assert.ok(h.elements.get('pc-list').rows.some(r=>r.pressed));
   assert.deepEqual(h.actions,[]);
 });
+
+test('新版本风险未确认时暂停原有自动进图；确认后按原设置恢复而不是丢弃追踪',async()=>{
+ let accepted=false;const h=boot({setup(ctx){ctx.PCG_UPDATE_UI.riskAccepted=()=>accepted;}});
+ assert.deepEqual(h.selected(),['10']);
+ h.setSave({...h.snapshot(),wildN:198});h.tick();await new Promise(resolve=>setImmediate(resolve));h.tick();
+ assert.deepEqual(h.actions,[],'风险确认之前不得执行原生进图');
+ accepted=true;h.tick();await new Promise(resolve=>setImmediate(resolve));h.tick();assert.deepEqual(h.actions,[0]);
+});

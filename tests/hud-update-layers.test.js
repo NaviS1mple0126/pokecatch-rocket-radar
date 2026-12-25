@@ -4,13 +4,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const riskKey='pcg.risk.accepted.4.10.1';
 const installed = 'pcg.notes.installed.4.10.1', snooze = 'pcg.notes.remind.4.10.2';
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-function fixture({ openLayer, available = false, seen = false, delayInstalled = false } = {}) {
+function fixture({ openLayer, available = false, seen = false, delayInstalled = false, riskSeen=true, panelHidden=false, failRiskWrite=false, autoOpen=false } = {}) {
   const elements = new Map(), handlers = new Map(), observed = new Map(), writes = [], messages = [];
-  const saved = seen ? { [installed]: true } : {};
-  let focus = null, releaseInstalled;
+  const saved = {...(seen?{[installed]:true}:{}),...(riskSeen?{[riskKey]:true}:{'pcg.risk.accepted.4.10.0':true})};
+  let focus = null, releaseInstalled, changed, opens=0, failWrite=failRiskWrite;
   const wait = delayInstalled ? new Promise(resolve => { releaseInstalled = resolve; }) : null;
   let hold = delayInstalled;
   function node(selector) {
@@ -26,9 +27,9 @@ function fixture({ openLayer, available = false, seen = false, delayInstalled = 
   }
   const document = { hidden: false, get activeElement() { return focus; },
     addEventListener(event, fn) { handlers.set(event, fn); } };
-  const modal = node('#pc-release'), close = node('#pc-release-close'), next = node('#pc-update-next'), check = node('#pc-update-check');
-  modal.querySelectorAll = () => node('#pc-update-controls').hidden ? [close, next] : [close, check, next];
-  modal.contains = element => [close, check, next].includes(element);
+  node('#pc-panel').hidden=panelHidden;const modal = node('#pc-release'), close = node('#pc-release-close'), next = node('#pc-update-next'), check = node('#pc-update-check');
+  modal.querySelectorAll = () => modal.dataset.mode==='risk'?[node('#pc-risk-ack'),next]:node('#pc-update-controls').hidden ? [close, next] : [close, check, next];
+  modal.contains = element => [close, check, next,node('#pc-risk-ack')].includes(element);
   const layer = openLayer ? node('#pc-' + openLayer) : null;
   if (layer) {
     if (openLayer === 'offline-guide') layer.hidden = false;
@@ -43,13 +44,13 @@ function fixture({ openLayer, available = false, seen = false, delayInstalled = 
     } },
     storage: { local: {
       async get(key) { if (key === installed && hold) { hold = false; await wait; } return { [key]: saved[key] }; },
-      async set(record) { Object.assign(saved, record); writes.push(record); }
-    }, onChanged: { addListener() {} } }
+      async set(record) { if(failWrite&&record[riskKey])throw Error('storage unavailable');Object.assign(saved, record); writes.push(record); }
+    }, onChanged: { addListener(fn) {changed=fn;} } }
   }, MutationObserver: class { constructor(fn) { this.fn = fn; } observe(el) { observed.set(el, this.fn); } } });
   c.window = c;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../update-ui.js'), 'utf8'), c);
-  c.PCG_UPDATE_UI.bind({ querySelector: node });
-  return { node, layer, writes, saved, messages, releaseInstalled,
+  const api=c.PCG_UPDATE_UI.bind({ querySelector: node },autoOpen?{openPanel(){opens++;node('#pc-panel').hidden=false;observed.get(node('#pc-panel'))?.();}}:{});
+  return { node, api, get opens(){return opens;}, changeRisk(value){saved[riskKey]=value;changed({[riskKey]:{newValue:value}},'local');}, allowWrites(){failWrite=false;}, layer, writes, saved, messages, releaseInstalled,
     get focus() { return focus; },
     changeLayer(name, open) {
       const el = node('#pc-' + name);
@@ -137,4 +138,27 @@ test('异步读取日志期间又打开运行详情也不弹；关闭后重试�
   assert.ok(f.messages.includes('pcg-update-check'));
   f.key('Escape');
   assert.equal(f.node('#pc-release').hidden, true);
+});
+
+test('首次新版本先弹风险，不读公告，必须可信勾选确认并持久化；同版本仅确认一次',async()=>{
+ const f=fixture({riskSeen:false,panelHidden:true,autoOpen:true});await flush();
+ assert.equal(f.opens,1);assert.equal(f.api.riskAccepted(),false);assert.equal(f.node('#pc-release-title').textContent,'使用风险提示 · v4.10.1');
+ assert.equal(f.node('#pc-risk-box').hidden,false);assert.equal(f.node('#pc-update-notes').hidden,true);assert.equal(f.node('#pc-update-next').disabled,true);
+ assert.equal(f.messages.includes('pcg-update-notes'),false);assert.equal(f.saved[installed],undefined);
+ f.key('Escape');assert.equal(f.node('#pc-release').hidden,false);assert.equal(f.api.riskAccepted(),false);
+ await f.node('#pc-update-next').onclick({isTrusted:true});assert.equal(f.saved[riskKey],undefined);
+ f.node('#pc-risk-ack').checked=true;f.node('#pc-risk-ack').onchange();assert.equal(f.node('#pc-update-next').disabled,false);
+ await f.node('#pc-update-next').onclick({isTrusted:false});assert.equal(f.api.riskAccepted(),false);
+ await f.node('#pc-update-next').onclick({isTrusted:true});await flush();
+ assert.equal(f.saved[riskKey],true);assert.equal(f.api.riskAccepted(),true);assert.equal(f.node('#pc-release-title').textContent,'更新日志 · v4.10.1');
+ assert.ok(f.writes.findIndex(x=>x[riskKey])<f.writes.findIndex(x=>x[installed]));
+ f.key('Escape');await flush();assert.equal(f.node('#pc-release').hidden,true);
+ const existing=fixture({riskSeen:true,seen:true,autoOpen:true,panelHidden:true});await flush();assert.equal(existing.opens,0);assert.equal(existing.api.riskAccepted(),true);
+});
+test('风险确认保存失败不放行；下次重试成功才显示公告；另一个标签已确认后不重复提示',async()=>{
+ const f=fixture({riskSeen:false,failRiskWrite:true});await flush();
+ f.node('#pc-risk-ack').checked=true;f.node('#pc-risk-ack').onchange();await f.node('#pc-update-next').onclick({isTrusted:true});await flush();
+ assert.equal(f.node('#pc-risk-error').hidden,false);assert.equal(f.api.riskAccepted(),false);assert.equal(f.saved[installed],undefined);
+ f.allowWrites();await f.node('#pc-update-next').onclick({isTrusted:true});await flush();assert.equal(f.api.riskAccepted(),true);
+ const tab=fixture({riskSeen:false,seen:true});await flush();assert.equal(tab.api.riskAccepted(),false);tab.changeRisk(true);await flush();assert.equal(tab.api.riskAccepted(),true);assert.equal(tab.node('#pc-release').hidden,true);
 });

@@ -56,8 +56,8 @@
   // Only a bundled key can create an image. Never accept URLs or save-derived image paths.
   const gameIcons=Object.freeze({
     today:'/assets/items/adventure-guide.png',road:'/assets/ui/shiny-charm.png',grass:'/assets/ui/tallgrass-icon.png',
-    offline:'/assets/items/light-stone.png',dex:'/assets/items/poke-ball.png',trade:'/assets/ui/box-link.png',
-    growth:'/assets/items/exp-candy-m.png',berry:'/assets/ui/berry-oran.png',egg:'/assets/items/mystery-egg.png',
+    offline:'/assets/pokemon/150.png',dex:'/assets/ui/pokedex-red.png','dex-overview':'/assets/items/poke-ball.png',trade:'/assets/ui/link-cable.svg',raid:'/assets/ui/nav-event.png',
+    growth:'/assets/ui/box-link.png',berry:'/assets/ui/berry-oran.png',egg:'/assets/items/mystery-egg.png',
     ranking:'/assets/ui/medal-gold.png',nature:'/assets/items/mystery-candy.png',recorder:'/assets/ui/vs-recorder.png',
     calcium:'/assets/ui/calcium.png',underground:'/assets/ui/explorer-kit.png',coin:'/assets/ui/coin-case.png',
     moonStone:'/assets/items/moon-stone.png',bell:'/assets/items/soothe-bell.png',candy:'/assets/items/rare-candy.png',
@@ -77,6 +77,38 @@
     return '<span class="'+className+' pc-game-icon" aria-hidden="true"><span class="pc-game-icon-fallback">'+fallback+
       '</span><img src="'+gameIcons[key]+'" alt="" decoding="async" data-pcg-game-icon="'+key+'" hidden></span>';
   }
+  // 原生素材往往包含大块透明留白。只测已经加载的同源图片，按实际不透明像素居中适配，
+  // 不修改图片或发起额外请求；采样与缓存受限，读取失败时保留 CSS 的尺寸后备。
+  const fitCache=new Map();
+  function fitAlpha(width,height,rgba){
+    if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>96||height>96||rgba?.length!==width*height*4)return null;
+    let left=width,top=height,right=-1,bottom=-1;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){if(rgba[(y*width+x)*4+3]<16)continue;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+    if(right<left||bottom<top)return null;
+    const side=Math.max(width,height),visible=Math.max(right-left+1,bottom-top+1)/side;
+    const zoom=Math.min(3.2,Math.max(1,.90/visible));
+    return {zoom,x:-(left+right+1-width)/2/side*zoom*100||0,y:-(top+bottom+1-height)/2/side*zoom*100||0};
+  }
+  function clearFit(img){
+    for(const key of ['--pc-icon-fit','--pc-icon-x','--pc-icon-y'])img.style?.removeProperty?.(key);
+  }
+  function fitLoaded(img,src){
+    if(!img?.style?.setProperty||!Number.isFinite(img.naturalWidth)||!Number.isFinite(img.naturalHeight)||img.naturalWidth<=0||img.naturalHeight<=0)return;
+    let fit=fitCache.get(src);
+    if(!fit){
+      try{
+        const canvas=root.document.createElement('canvas'),scale=Math.min(1,96/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        if(!ctx)return;ctx.imageSmoothingEnabled=false;ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        fit=fitAlpha(canvas.width,canvas.height,ctx.getImageData(0,0,canvas.width,canvas.height).data);
+        if(!fit)return;
+        if(fitCache.size>=768)fitCache.delete(fitCache.keys().next().value);
+        fitCache.set(src,fit);
+      }catch{return;}
+    }
+    img.style.setProperty('--pc-icon-fit',String(fit.zoom));img.style.setProperty('--pc-icon-x',fit.x.toFixed(3)+'%');img.style.setProperty('--pc-icon-y',fit.y.toFixed(3)+'%');
+  }
   // 只访问游戏原生资源；立绘缺失时降级同一形态的像素图，再缺失才显示精灵球。
   if (typeof root.document?.addEventListener === 'function') {
     const ours=img=>img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]');
@@ -88,17 +120,17 @@
       const img=event.target;
       const key=gameKey(img);
       if(key){
-        if(img.getAttribute('src')===gameIcons[key]){img.hidden=false;img.setAttribute('data-pcg-game-ready','');}
+        if(img.getAttribute('src')===gameIcons[key]){fitLoaded(img,gameIcons[key]);img.hidden=false;img.setAttribute('data-pcg-game-ready','');}
         else {img.hidden=true;img.removeAttribute('data-pcg-game-ready');}
         return;
       }
-      if(ours(img)){img.hidden=false;img.setAttribute('data-pcg-mon-ready','');}
+      if(ours(img)){const src=img.getAttribute('src');if(/^\/assets\/pokemon\/(?:art\/(?:shiny\/)?still\/|shiny\/)?[1-9]\d{0,5}\.png\?i=2012$/.test(src||''))fitLoaded(img,src);img.hidden=false;img.setAttribute('data-pcg-mon-ready','');}
     },true);
     root.document.addEventListener('error', event => {
       const img = event.target;
-      if(gameKey(img)){img.hidden=true;img.removeAttribute('data-pcg-game-ready');return;}
+      if(gameKey(img)){clearFit(img);img.hidden=true;img.removeAttribute('data-pcg-game-ready');return;}
       if(!ours(img))return;
-      img.removeAttribute('data-pcg-mon-ready');
+      clearFit(img);img.removeAttribute('data-pcg-mon-ready');
       const fallback=img.getAttribute('data-pcg-mon-fallback');
       const art=/^\/assets\/pokemon\/art\/(shiny\/)?still\/([1-9]\d{0,5})\.png\?i=2012$/.exec(img.getAttribute('src')||'');
       img.removeAttribute('data-pcg-mon-art');
@@ -109,6 +141,6 @@
       img.hidden=true;
     },true);
   }
-  root.PCG_MON_VISUALS = { name, thumb, gameIcon };
+  root.PCG_MON_VISUALS = { name, thumb, gameIcon, fitAlpha };
 
 })(typeof window !== 'undefined' ? window : globalThis);

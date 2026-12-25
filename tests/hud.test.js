@@ -203,10 +203,10 @@ test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认�
   assert.match(ui.markup, /作者 清明上河笑<\/span>/);
   assert.doesNotMatch(ui.markup, /锁定闪光/);
   assert.match(ui.markup, /id="pc-panel-lock"[^>]*aria-pressed="true"/);
-  assert.match(ui.markup, /pc-badge-gold-launcher/);
-  assert.match(ui.markup, /pc-badge-red-header/);
+  assert.equal((ui.markup.match(/data-pc-pixel-brand="r16"/g)||[]).length,2);
+  assert.match(ui.markup, /data-pc-pixel-banner="hq"/);
   const ids = Array.from(ui.markup.matchAll(/\bid="([^"]+)"/g), m => m[1]);
-  assert.equal(ids.length, new Set(ids).size, '徽章渐变与页面元素 ID 必须唯一');
+  assert.equal(ids.length, new Set(ids).size, '品牌装饰与页面元素 ID 必须唯一');
 });
 
 test('离线操作手册解释真实准备与结算流程，明确样本不是捕获率', () => {

@@ -120,7 +120,7 @@
       value.index >= 0 && value.index <= value.list.length && value.list.every(item => Number.isFinite(item.id) && Number.isFinite(item.foe)) ? value : null;
   }
   const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
-  const canAct = () => sameOwner() && !root.document.hidden && !stopRequested;
+  const canAct = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !stopRequested;
   async function restoreMoves() {
     if (!queue?.bans?.length) return;
     if (!sameOwner() || blocked()) throw Error('等待原账号回到游戏后恢复临时禁招');
@@ -222,6 +222,7 @@
     }
   }
   async function sweep(onProgress, winRate, cutMs, options = {}, restored = null) {
+    if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return {ok:false,reason:'请先确认版本使用风险'};
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     const run = async () => {
       const saved = restored || await loadQueue();
@@ -236,6 +237,7 @@
       lock ? run() : { ok: false, reason: '其他页面正在扫荡' });
   }
   async function resume(onProgress) {
+    if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return null;
     const saved = await loadQueue();
     if (!saved || saved.url !== page()) return null;
     if (saved.phase === 'stopped' && saved.bans?.length && saved.owner === scope(readSave()) && !blocked()) {

@@ -147,3 +147,20 @@ test('普通预约只锁所选原生负向和td：彩虹原始正向不是用户
  assert.equal(p.kind,'rainbow');assert.equal(p.remaining.rainbow,1);assert.equal(p.goal.td,8);
  assert.equal(P.natureOf(p.goal.taste).up,'def');assert.equal(P.natureOf(p.goal.taste).dn,'spa');assert.equal(p.goal.boost,.2);
 });
+
+test('购买预览仅精确缺口、展示价钱和总额；未授权、不足、未解锁、保留不足均不买',()=>{
+ const s=base();s.stock=stock(1,5);s.shop={bp:1000,prices:{...P.prices}};
+ const c=cfg({target:{up:'atk',dn:'spa',td:8,boost:.2}});
+ assert.equal(P.plan(c,s,{now}).kind,'wait');
+ const quote=P.plan(c,s,{now,quotePurchase:true});assert.equal(quote.kind,'purchase');
+ assert.deepEqual(quote.purchase.items,{[P.RAINBOW]:1,[P.ITEM.atk]:13});assert.equal(quote.purchase.cost,410);
+ const a={...c,maxRainbow:1,maxFlavor:16,purchaseCaps:quote.purchase.items};
+ assert.equal(P.plan(a,s,{now}).kind,'purchase');assert.equal(P.plan({...a,purchaseCaps:{[P.RAINBOW]:0,[P.ITEM.atk]:13}},s,{now}).kind,'wait');
+ assert.match(P.plan(c,{...s,shop:{...s.shop,bp:409}},{now,quotePurchase:true}).reason,/对战点不足/);
+ assert.equal(P.plan(c,{...s,shop:{bp:1000,prices:{[P.ITEM.atk]:20}}},{now,quotePurchase:true}).kind,'wait');
+ assert.equal(P.plan({...c,reserveRainbow:2},s,{now,quotePurchase:true}).kind,'wait');
+ const intent=P.plan(a,s,{now}).intent,after={...s,observedAt:now+1,stock:intent.expected.stock,shop:intent.expected.shop};
+ assert.equal(P.verify(intent,s,after,now+1).kind,'verified');
+ assert.equal(P.verify(intent,s,{...after,shop:{...after.shop,bp:after.shop.bp+1}},now+1).kind,'stop');
+ assert.equal(P.verify(intent,s,{...after,stock:{...after.stock,[P.ITEM.def]:99}},now+1).kind,'stop');
+});

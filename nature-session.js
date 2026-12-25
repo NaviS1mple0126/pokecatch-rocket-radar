@@ -6,7 +6,7 @@
   const same=(a,b)=>stable(a)===stable(b);
   const validScope=s=>typeof s==='string'&&s.length>0&&s.length<=128;
   const validUid=s=>typeof s==='string'&&s.length>0&&s.length<=128;
-  const flowKinds=['rainbow','flavor'];
+  const flowKinds=['rainbow','flavor','purchase'];
   const validRecord=(r,s)=>r&&r.v===1&&r.scope===s&&validUid(r.uid)&&r.intent?.scope===s&&r.intent?.uid===r.uid&&flowKinds.includes(r.intent.kind)&&r.before?.scope===s&&r.before?.mon?.uid===r.uid&&['prepared','sent'].includes(r.stage);
   function create({read,arm,act,disarm,planner,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},now=Date.now,status=()=>{}}){
     let phase='off',cfg=null,grant=null,pending=null,working=false,cancelled=false,blocked=null,retryAt=0,refusals=0,authorizedSnapshot=null;
@@ -27,7 +27,7 @@
       return waitReason(own)||'等待实时核对';
     }
     function pauseFor(s,text){retryAt=Math.max(retryAt,now()+250);emit(text||waitText(s));}
-    const proof=s=>({scope:s.scope,observedAt:s.observedAt,sourceReady:s.sourceReady,safe:s.safe,mon:{uid:s.mon.uid,id:s.mon.id,baseId:s.mon.baseId,td:s.mon.td,taste:clone(s.mon.taste),eligible:s.mon.eligible},stock:clone(s.stock)});
+    const proof=s=>({scope:s.scope,observedAt:s.observedAt,sourceReady:s.sourceReady,safe:s.safe,mon:{uid:s.mon.uid,id:s.mon.id,baseId:s.mon.baseId,td:s.mon.td,taste:clone(s.mon.taste),eligible:s.mon.eligible},stock:clone(s.stock),...(s.shop?{shop:clone(s.shop)}:{})});
     const sameIndividual=(a,b)=>readable(a)&&a.scope===b?.scope&&a.mon.uid===b.mon?.uid&&a.mon.id===b.mon.id&&a.mon.baseId===b.mon.baseId&&a.mon.td===b.mon.td&&same(a.mon.taste,b.mon.taste);
     const sameState=(a,b)=>sameIndividual(a,b)&&same(a.stock,b.stock);
     const verified=(intent,before,after)=>{try{const verdict=planner.verify(intent,before,after,now());return verdict===true||verdict?.kind==='verified';}catch{return false;}};
@@ -133,14 +133,14 @@
         let after=response?.after||snapshot(cfg.uid);
         if(response?.called===true&&response.ok===true&&after?.observedAt<=intent.observedAt){await new Promise(resolve=>setTimeout(resolve,10));after=snapshot(cfg.uid);}
         if(response?.called!==true||response.ok!==true||response.uid!==intent.uid||response.item!==intent.item||!verified(intent,current,after)){
-          blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};finish('方块消耗或性格结果无法确认，已停止，禁止重复喂食');return;
+          blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};finish(intent.kind==='purchase'?'方块购买结果无法确认，已停止，禁止重复购买':'方块消耗或性格结果无法确认，已停止，禁止重复喂食');return;
         }
         await put(cfg.scope,null);pending=null;authorizedSnapshot=proof(after);refusals=0;retryAt=now()+150;
-        if(proposal.kind==='rainbow')cfg.spentRainbow++;else cfg.spentFlavor++;
+        if(proposal.kind==='purchase'){cfg.purchaseCaps[intent.item]-=intent.quantity;emit('已购买缺少的方块，继续喂食');}else if(proposal.kind==='rainbow')cfg.spentRainbow++;else cfg.spentFlavor++;
         if(cancelled){finish('已暂停','off');return;}
         // Exact single-step proof already establishes the final state; don't wait for the next poll to mark done.
         if(planner.plan(cfg,{...after,safe:true},{now:now()}).kind==='done'){finish('已喂食完成','done');return;}
-        emit('正在喂食 '+spent()+'/'+total());
+        emit(proposal.kind==='purchase'?'已购买方块，继续核对缺口':'正在喂食 '+spent()+'/'+total());
       }catch{
         if(pending){blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};}
         finish('操作记录或结果待核实，已停止，禁止重复喂食');

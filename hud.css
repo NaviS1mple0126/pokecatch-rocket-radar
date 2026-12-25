@@ -1411,7 +1411,7 @@
 }
 #pc-hud #pc-dex-rows .pc-dex-row { background: var(--pc-card-fill); border-color: var(--pc-border); box-shadow: var(--pc-card-shadow); }
 #pc-hud #pc-dex-rows .pc-dex-identity:has(.pc-mon-thumb) { align-items: center; }
-#pc-hud #pc-dex-rows .pc-dex-identity .pc-mon-thumb { flex: 0 0 38px; width: 38px; height: 38px; }
+#pc-hud #pc-dex-rows .pc-dex-identity .pc-mon-thumb { flex: 0 0 44px; width: 44px; height: 44px; }
 #pc-hud #pc-dex-panel .pc-dex-lookup:not(.pc-dex-evolve) { background: var(--pc-primary-fill); box-shadow: var(--pc-active-shadow); }
 /* 状态反馈静态分明；不在轮询列表引入动画、不移动候选行，也不把读取态做成可操作按钮。 */
 @media (hover: hover) and (pointer: fine) {
@@ -1448,12 +1448,12 @@
 /* 路闪头像与名称同一行，保留原本候选按钮与追踪状态布局。 */
 #pc-hud #pc-road-panel .pc-row-name{display:flex;align-items:center;gap:7px}
 #pc-hud #pc-road-panel .pc-row-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pc-hud #pc-road-panel :is(.pc-row-name,.pc-road-track-thumb) .pc-mon-thumb{width:34px;height:34px;flex:0 0 34px}
-#pc-hud #pc-road-panel .pc-track-heading:has(.pc-road-track-thumb){grid-template-columns:34px minmax(0,1fr)}
+#pc-hud #pc-road-panel :is(.pc-row-name,.pc-road-track-thumb) .pc-mon-thumb{width:42px;height:42px;flex:0 0 42px}
+#pc-hud #pc-road-panel .pc-track-heading:has(.pc-road-track-thumb){grid-template-columns:42px minmax(0,1fr)}
 #pc-hud #pc-road-panel .pc-road-track-thumb{grid-row:1/3;align-self:center}
 #pc-hud #pc-road-panel .pc-preview-mon{display:flex;align-items:center;gap:6px;min-width:0}
 #pc-hud #pc-road-panel .pc-preview-mon>span:not(.pc-mon-thumb){color:inherit;overflow-wrap:anywhere}
-#pc-hud #pc-road-panel .pc-preview-mon .pc-mon-thumb{width:28px;height:28px;flex:0 0 28px}
+#pc-hud #pc-road-panel .pc-preview-mon .pc-mon-thumb{width:38px;height:38px;flex:0 0 38px}
 #pc-hud #pc-road-panel .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 
 /* 今日实际路闪数：金色遇闪、青绿捕获；记录状态独立，不将未观察误当作零。 */
@@ -1509,13 +1509,13 @@
 @keyframes pc-today-complete { from { box-shadow: inset 0 0 0 1px #a8ead1, 0 0 8px #7ce8b966; } to { box-shadow: none; } }
 #pc-hud button.pc-today-jump { min-width: 0; min-height: 25px; padding: 2px 6px; margin: 0; font-size: 11px; line-height: 1.2; color: #ffb5bc; border: 1px solid #714450; border-radius: 5px; background: #30212b; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 #pc-hud .pc-today-jump:is(:hover,:focus-visible) { border-color: #ff9ca9; color: #fff1f2; }
-#pc-hud .pc-today-task-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: 0 0 20px; color: #f4aab2; font: 700 15px/1 monospace; }
+#pc-hud .pc-today-task-icon { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; color: #f4aab2; font: 700 15px/1 monospace; }
 #pc-hud .pc-today-task-icon :is(.pc-mon-thumb,.pc-nav-icon) { width: 100%; height: 100%; }
 #pc-hud .pc-today-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; min-width: 0; }
-#pc-hud button.pc-today-quick { display: grid; grid-template-columns: 23px minmax(0,1fr) auto; align-items: center; gap: 5px; min-width: 0; min-height: 42px; padding: 5px 7px; text-align: left; border: 1px solid #583b46; border-radius: 6px; background: linear-gradient(140deg,#2c202a,#191b23 75%); color: #f4edf0; cursor: pointer; }
+#pc-hud button.pc-today-quick { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; align-items: center; gap: 6px; min-width: 0; min-height: 48px; padding: 5px 7px; text-align: left; border: 1px solid #583b46; border-radius: 6px; background: linear-gradient(140deg,#2c202a,#191b23 75%); color: #f4edf0; cursor: pointer; }
 #pc-hud .pc-today-quick:is(:hover,:focus-visible) { border-color: #de8593; background: #38252d; }
 #pc-hud .pc-today-quick:disabled { opacity: .62; cursor: default; }
-#pc-hud .pc-today-quick-icon { display: grid; place-items: center; width: 23px; height: 23px; font: 700 17px/1 monospace; color: #f4aab2; background: #38242b; border: 1px solid #79545d; border-radius: 4px; }
+#pc-hud .pc-today-quick-icon { display: grid; place-items: center; width: 36px; height: 36px; font: 700 17px/1 monospace; color: #f4aab2; background: #38242b; border: 1px solid #79545d; border-radius: 4px; }
 #pc-hud .pc-today-quick-icon :is(.pc-mon-thumb,.pc-nav-icon) { width: 100%; height: 100%; }
 #pc-hud .pc-today-quick strong { display: block; font-size: 13px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 #pc-hud .pc-today-quick small { display: block; font-size: 11px; line-height: 1.25; color: #d1bac2; overflow-wrap: anywhere; }
@@ -1535,15 +1535,71 @@
 #pc-hud .pc-game-icon{position:relative;width:22px;height:22px;flex-basis:22px;display:inline-grid;place-items:center;overflow:hidden;flex-shrink:0;pointer-events:none}
 #pc-hud .pc-game-icon-fallback{width:100%;height:100%;display:grid;place-items:center;line-height:1}
 #pc-hud .pc-game-icon .pc-game-icon-fallback>svg{width:100%;height:100%;display:block;flex-basis:auto}
-#pc-hud .pc-game-icon>img{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;transform:translate(-50%,-50%) scale(var(--pc-icon-zoom,1.35))}
+#pc-hud .pc-game-icon>img{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;transform:translate(calc(-50% + var(--pc-icon-x,0%)),calc(-50% + var(--pc-icon-y,0%))) scale(var(--pc-icon-fit,var(--pc-icon-zoom,1.35)))}
 #pc-hud .pc-game-icon>img[hidden]{display:none!important}
 #pc-hud .pc-game-icon:has(>img[data-pcg-game-ready])>.pc-game-icon-fallback{visibility:hidden}
 #pc-hud .pc-game-icon img[data-pcg-game-icon="today"]{--pc-icon-zoom:1.1}
 #pc-hud .pc-game-icon img[data-pcg-game-icon="grass"]{--pc-icon-zoom:1}
 #pc-hud .pc-game-icon img:is([data-pcg-game-icon="offline"],[data-pcg-game-icon="egg"],[data-pcg-game-icon="nature"]){--pc-icon-zoom:1.65}
-#pc-hud .pc-nav button>.pc-game-icon{width:19px;height:19px;flex-basis:19px}
-#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button>.pc-game-icon{width:17px;height:17px;flex-basis:17px}
-#pc-hud .pc-dex-tabs button>.pc-game-icon{width:18px;height:18px;flex-basis:18px}
+#pc-hud .pc-nav button>.pc-game-icon{display:inline-grid;width:30px;height:30px;flex:0 0 30px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button>.pc-game-icon{display:inline-grid;width:27px;height:27px;flex:0 0 27px}
+#pc-hud .pc-dex-tabs button>.pc-game-icon{display:inline-grid;width:27px;height:27px;flex:0 0 27px}
 #pc-hud .pc-berry-title{display:flex;align-items:center;gap:5px;min-width:0}
-#pc-hud .pc-berry-title>.pc-game-icon{width:22px;height:22px;flex-basis:22px;color:var(--pc-success)}
+#pc-hud .pc-berry-title>.pc-game-icon{width:28px;height:28px;flex-basis:28px;color:var(--pc-success)}
 #pc-hud .pc-game-icon img:is([data-pcg-game-icon^="taste-"],[data-pcg-game-icon="mystery-candy"]){--pc-icon-zoom:1.65}
+
+
+/* Readable native pixel sprites: box size and actual alpha footprint both matter. */
+#pc-hud .pc-nav button{min-height:54px;padding-block:4px;gap:3px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{min-height:50px;gap:2px;padding-block:3px}
+#pc-hud .pc-today-task-name{align-items:center}
+#pc-hud #pc-today-raid-icon{width:48px;height:48px;flex:0 0 48px}
+#pc-hud .pc-today-task-icon .pc-mon-thumb,#pc-hud .pc-today-quick-icon .pc-mon-thumb{width:100%;height:100%;flex-basis:auto}
+#pc-hud .pc-today-task-icon .pc-game-icon,#pc-hud .pc-today-quick-icon .pc-game-icon{display:inline-grid;width:100%;height:100%;flex-basis:auto}
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-today-raid-icon{width:42px;height:42px;flex-basis:42px}
+#pc-hud .pc-widget[data-panel-tight="true"] button.pc-today-quick{grid-template-columns:32px minmax(0,1fr) auto;gap:4px;padding-inline:5px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-today-quick-icon{width:32px;height:32px}
+#pc-hud #pc-growth-panel .pc-growth-tabs button>.pc-game-icon{display:inline-grid;width:26px;height:26px;flex:0 0 26px}
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-panel .pc-growth-tabs button>.pc-game-icon{width:24px;height:24px;flex-basis:24px}
+#pc-hud .pc-nature-wrap .pc-nature-mon{grid-template-columns:40px minmax(0,1fr) auto}
+#pc-hud .pc-nature-wrap .pc-nature-mon .pc-mon-thumb{width:40px;height:40px;flex-basis:40px}
+#pc-hud .pc-nature-wrap .pc-nature-current .pc-mon-thumb{width:56px;height:56px;flex-basis:56px}
+#pc-hud .pc-nature-wrap .pc-nature-stock .pc-nature-item-icon{width:24px;height:24px;flex-basis:24px}
+#pc-hud .pc-nursery-task .pc-nursery-feed-fruit .pc-nursery-item-icon{width:25px;height:25px;flex-basis:25px}
+#pc-hud .pc-widget .pc-game-icon .pc-game-icon-fallback>svg{display:block;width:100%;height:100%}
+#pc-hud .pc-nursery-slot.incubation .pc-game-icon.egg{width:40px;height:40px;flex-basis:40px}
+
+/* New-version risk acknowledgment: independent from release notes and native game controls. */
+#pc-hud #pc-release[data-mode="risk"] .pc-update-card{border:1px solid #e06c61;background:linear-gradient(150deg,#302023,#15151c 65%);box-shadow:0 14px 42px #000b,inset 0 1px #f0a08b35}
+#pc-hud #pc-release[data-mode="risk"] .pc-update-head{background:linear-gradient(110deg,#6c202a,#401923);border-bottom:1px solid #d4645d;color:#fff2e1}
+#pc-hud #pc-risk-box{display:grid;gap:12px;color:var(--pc-text);font-size:14px;line-height:1.55}
+#pc-hud #pc-risk-box[hidden]{display:none}
+#pc-hud .pc-risk-alert{padding:11px 12px;border:1px solid #b25f45;border-left:4px solid #f0a260;border-radius:8px;background:#42292b}
+#pc-hud .pc-risk-alert strong{display:block;font-size:17px;color:#ffd49b}
+#pc-hud .pc-risk-alert p{margin:6px 0 0;color:#f9e8dc}
+#pc-hud #pc-risk-box ul{padding-inline-start:20px;margin:0}
+#pc-hud #pc-risk-box li+li{margin-top:7px}
+#pc-hud .pc-risk-acknowledge{display:flex;align-items:center;gap:9px;padding:10px 11px;background:#24272e;border:1px solid #74565a;border-radius:7px;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+#pc-hud #pc-risk-ack{width:20px;height:20px;flex:0 0 20px;accent-color:var(--pc-red);cursor:pointer}
+#pc-hud #pc-risk-error{margin:0;color:#ffbd91;font-size:13px;font-weight:650}
+#pc-hud #pc-release[data-mode="risk"] #pc-update-next{width:100%;min-height:40px;font-size:16px}
+#pc-hud #pc-release[data-mode="risk"] #pc-update-next:not(:disabled){background:linear-gradient(120deg,#d82a45,#a11430);border-color:#fd8290}
+
+/* 火箭队像素终端品牌：原创 R 与总部剪影，不改变任何点击区、导航和定位。 */
+#pc-hud .pc-brand-icon { border-radius: 0; background: transparent; }
+#pc-hud .pc-brand-icon svg { display: block; width: 32px; height: 32px; shape-rendering: crispEdges; }
+#pc-hud .pc-city { mask-image: none; opacity: .84; shape-rendering: crispEdges; overflow: hidden; }
+#pc-hud .pc-city :is(.pc-beacon,.pc-sweep) { animation: none; transform: none; }
+#pc-hud .pc-header::before { background: repeating-linear-gradient(90deg,#ff5366 0 12px,#9a3044 12px 16px,#5d2637 16px 20px); box-shadow: 0 1px #08090e; }
+#pc-hud .pc-launcher { background: transparent; border-radius: 0; box-shadow: none; filter: drop-shadow(0 4px 5px #0009); }
+#pc-hud .pc-launcher svg { width: 48px; height: 48px; pointer-events: none; shape-rendering: crispEdges; }
+#pc-hud .pc-launcher:hover { box-shadow: none; filter: drop-shadow(0 3px 6px #b33d525c); }
+#pc-hud .pc-launcher-dot { right: 2px; bottom: 2px; border-radius: 0; }
+@media (min-width: 600px) {
+  #pc-hud .pc-widget:not([data-panel-narrow="true"]) .pc-city { left: 24%; width: 43%; }
+}
+#pc-hud .pc-brand-tagline { color: #ffb4bd; }
+#pc-hud .pc-widget:is([data-panel-tight="true"],[data-panel-narrow="true"]) .pc-brand-tagline { display: none; }
+@media (max-width: 560px) {
+  #pc-hud .pc-brand-tagline { display: none; }
+}

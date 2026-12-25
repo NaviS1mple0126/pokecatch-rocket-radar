@@ -8,7 +8,7 @@
   const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换' };
   const QUICK = [['road','路闪追踪','✦','road'],['offline','离线神兽','◇','offline'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
   const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-nav-icon')||fallback;
-  const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['road','✦'],trade:['trade','⇄']};
+  const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄']};
   const states = { done: '已完成', todo: '待做', 'in-progress': '进行中', unknown: '待核实',
     locked: '未解锁', 'await-page': '待同步', loading: '读取中', stale: '需更新' };
   const meanings = { used: '已用次数', completed: '已完成', claimed: '已领取' };
@@ -302,7 +302,7 @@
     function icon(id,species,fallback='') {
       const el=get(id);if(!el||icons.get(id)===species)return;
       icons.set(id,species);
-      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,true)||fallback:fallback;
+      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,true,true)||fallback:fallback;
 
     }
     const set = (id, value) => { const el = get(id); if (el && el.textContent !== value) el.textContent = value; };

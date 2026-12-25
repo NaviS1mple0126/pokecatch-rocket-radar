@@ -35,10 +35,10 @@
 #pc-hud #pc-trade-panel .pc-trade-pair-names{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;line-height:1.25}
 #pc-hud #pc-trade-panel .pc-trade-mon{display:inline-flex;align-items:center;gap:4px;min-width:0;color:var(--pc-text)}
 #pc-hud #pc-trade-panel .pc-trade-mon-name{font-size:13px;color:var(--pc-text);overflow-wrap:anywhere}
-#pc-hud #pc-trade-panel .pc-trade-mon .pc-mon-thumb{width:34px;height:34px;flex:0 0 34px}
+#pc-hud #pc-trade-panel .pc-trade-mon .pc-mon-thumb{width:42px;height:42px;flex:0 0 42px}
 #pc-hud #pc-trade-panel .pc-trade-arrow{color:var(--pc-muted);font-size:13px}
 #pc-hud #pc-trade-panel .pc-trade-card{border-left:2px solid var(--pc-hardware-red)}
-#pc-hud .pc-widget[data-panel-tight="true"] #pc-trade-panel .pc-trade-mon .pc-mon-thumb{width:28px;height:28px;flex-basis:28px}
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-trade-panel .pc-trade-mon .pc-mon-thumb{width:36px;height:36px;flex-basis:36px}
 #pc-hud #pc-trade-panel .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 #pc-hud #pc-trade-panel .pc-trade-forecast-head{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--pc-muted)}
 #pc-hud #pc-trade-panel .pc-trade-forecast-head strong{font-size:12px;color:var(--pc-text)}

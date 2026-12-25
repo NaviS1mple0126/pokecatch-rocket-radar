@@ -45,14 +45,16 @@
   function bind($,{inventoryRead,statusRead,previewRead,session,planner=root.PCG_NATURE_PLANNER,scopeRead,visible=()=>true,clock=Date.now}={}){
     const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','mode','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','start','stop','recovery','ack','clear','status'];
     if(!ids.every(id=>get(id)))return {pulse(){},tick(){}};
-    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',lastStock='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null;
+    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',lastStock='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null,retainedInfo=null,finishedDetail=false;
     const locations={pc:'电脑',team:'队伍',nursery:'培育屋',underground:'地下通道',reserved:'活动队伍'};
     const category=()=>['topup','ranked','maxrank','search'].includes(get('filter').value)?get('filter').value:'topup';
     const busy=()=>{const s=session.state();return starting||s.working||['waiting','running'].includes(s.phase);};
-    function resetInventory(keepPage=false){
+    function resetInventory(keepPage=false,keepDetail=false){
       wantedPage=keepPage?page:null;rows=new Map();offset=0;complete=false;total=null;page=0;
-      selected=snapshot=targetTd=latestOffer=pressedOfferKey=null;lastRows=lastForecast=lastStock='';get('selected').hidden=true;
-      get('recommendation').innerHTML='';get('flavor').value='';skipped=0;readIssue=scope?'':'等待游戏账号或背包就绪';
+      latestOffer=pressedOfferKey=null;lastRows='';
+      if(!keepDetail){retainedInfo=null;finishedDetail=false;selected=snapshot=targetTd=null;lastForecast=lastStock='';get('selected').hidden=true;
+        get('recommendation').innerHTML='';get('flavor').value='';}
+      skipped=0;readIssue=scope?'':'等待游戏账号或背包就绪';
       renderList();renderStatus();
     }
     function resetScope(next){if(scope!==next){if(scope)session.stop();role='output';}scope=next;run=null;resetInventory();}
@@ -65,10 +67,11 @@
       if(live!==scope){resetScope(live);return false;}
       if(completed.scope!==scope||state.cfg?.scope!==scope||state.cfg?.uid!==completed.uid)return false;
       if(state.phase!=='done'&&!(state.spentRainbow>0||state.spentFlavor>0))return false;
-      resetInventory(true);return true;
+      retainedInfo=rows.get(completed.uid)||retainedInfo||snapshot?.mon;finishedDetail=true;targetTd=null;
+      resetInventory(true,true);readSelected();return true;
     }
     function chooseConfig(allowTradeoff=false){
-      const up=get('flavor').value;if(!snapshot?.mon||snapshot.readOnly===true||snapshot.mon.eligible!==true||!stats[up])return null;
+      const up=get('flavor').value;if(finishedDetail||!snapshot?.mon||snapshot.readOnly===true||snapshot.mon.eligible!==true||!stats[up])return null;
       const topup=get('mode').value==='topup',m=snapshot.mon,fore=Array.isArray(snapshot.forecast)?snapshot.forecast:[];
       const step=topup?{td:m.td,taste:m.taste}:targetTd===m.td?{td:m.td,taste:m.taste}:fore.find(r=>r.td===targetTd);
       const dn=step?.taste?.h;if(!stats[dn]||dn===up||!int(step.td)||step.td<m.td)return null;
@@ -94,7 +97,7 @@
     function renderCurrent(){
       get('selected').hidden=!selected;if(!selected||!snapshot?.mon)return;
       if(get('selected').dataset){get('selected').dataset.readOnly=String(snapshot.readOnly===true);get('selected').dataset.unavailable='false';}
-      const m=snapshot.mon,info=rows.get(m.uid),n=m.nature||planner.natureOf(m.taste)||{},up=get('flavor').value,topup=get('mode').value==='topup';
+      const m=snapshot.mon,info=rows.get(m.uid)||retainedInfo,n=m.nature||planner.natureOf(m.taste)||{},up=get('flavor').value,topup=get('mode').value==='topup';
       const mult=m.nature?.multipliers||planner.multipliers?.(m.taste)||{},positives=Object.keys(stats).filter(k=>Number(mult[k])>1.000001);
       get('current').innerHTML='<div class="pc-nature-current"><span>'+(root.PCG_MON_VISUALS?.thumb?.(m.id,(m.shiny??info?.shiny)===true,true)||'')+'</span><div><b>'+esc(name(m.id))+((m.shiny??info?.shiny)?' ✦':'')+'</b><p>'+esc(label(n.up,n.dn))+(snapshot.readOnly===true?' · '+esc(locations[m.location]||locations[info?.location]||'仅查看')+' · 仅查看':'')+'</p><small>'+(positives.map(k=>stats[k]+' ＋'+pct(mult[k]-1)).join(' · ')||'尚未形成口味')+'</small></div></div>';renderRecommendation();
       const forecastRows=Array.isArray(snapshot.forecast)?snapshot.forecast.slice(0,Number(get('horizon').value)||defaultHorizon):[];
@@ -108,20 +111,21 @@
       get('forecast').hidden=false;
       const cfg=chooseConfig();get('target-label').textContent=cfg?label(cfg.target.up,cfg.target.dn):'选择口味及减项';
       const P=planner,stock=snapshot.stock||{},icon=key=>root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nature-item-icon')||'',stockHtml='<span>'+icon(P.RAINBOW)+'彩虹方块 <b>'+esc(stock[P.RAINBOW]??'—')+'</b></span>'+Object.keys(stats).map(k=>'<span data-flavor="'+k+'">'+icon(P.ITEM?.[k])+colors[k]+' <b>'+esc(stock[P.ITEM?.[k]]??'—')+'</b></span>').join('');if(stockHtml!==lastStock){lastStock=stockHtml;get('stock').innerHTML=stockHtml;}
-      const preview=cfg?P.plan(cfg,{...snapshot,safe:true},{now:clock()}):null;
+      const preview=cfg?P.plan(cfg,{...snapshot,safe:true},{now:clock(),quotePurchase:true}):null;
       const reset=preview?.remaining?.rainbow>0&&m.taste?.n>0,risk=preview?.needsConfirmation===true||reset;
       // Plan with explicit tradeoff permission only to preview the exact costs.
       // The explicit warning and action label are shown before authorizing any risk.
       const authorized=risk&&cfg?chooseConfig(true):cfg;
-      const result=risk&&authorized?P.plan(authorized,{...snapshot,safe:true},{now:clock()}):preview;
-      const change=result?.effectChanges||[],remaining=result?.remaining,can=!!result?.intent&&['rainbow','flavor'].includes(result.kind);
-      latestOffer=can&&authorized&&remaining?{cfg:{...authorized,maxRainbow:remaining.rainbow,maxFlavor:remaining.flavor},risk:!!risk,
-        key:stable({cfg:authorized,before:result.intent.before,expected:result.intent.expected,remaining,goal:result.goal,change,risk:!!risk})}:null;
+      const result=risk&&authorized?P.plan(authorized,{...snapshot,safe:true},{now:clock(),quotePurchase:true}):preview;
+      const change=result?.effectChanges||[],remaining=result?.remaining,can=!!result?.intent&&['rainbow','flavor','purchase'].includes(result.kind);
+      latestOffer=can&&authorized&&remaining?{cfg:{...authorized,maxRainbow:remaining.rainbow,maxFlavor:remaining.flavor,...(result.purchase?{purchaseCaps:result.purchase.items}:{})},purchase:!!result.purchase,risk:!!risk,
+        key:stable({cfg:authorized,before:result.intent.before,expected:result.intent.expected,remaining,goal:result.goal,change,purchase:result.purchase,risk:!!risk})}:null;
       const cost=remaining?'预计消耗：彩虹 '+remaining.rainbow+' 颗 · '+(cfg?colors[cfg.target.up]:'口味')+' '+remaining.flavor+' 颗':'';
+      const buyNote=result?.purchase?'；缺少 '+Object.entries(result.purchase.items).map(([k,n])=>(k===P.RAINBOW?'彩虹':colors[cfg.target.up])+' '+n+' 颗（'+result.purchase.prices[k]+' 点/颗）').join('，')+' · 购买共 '+result.purchase.cost+' 对战点（现有 '+result.purchase.bp+'）':'';
       const resetWarning=reset?'<br>彩虹会清空已培养口味。':'';
       const notes=change.length?'<br>原有口味变化：'+change.map(x=>esc(stats[x.stat]||x.stat)+' '+pct(x.from)+' → '+pct(x.to)).join('；'):'';
-      get('plan').innerHTML=snapshot.readOnly===true?esc(snapshot.reason||'当前仅可查看，暂不能喂食。'):
-        esc(can?cost:(result?.reason||'先选择培养目标。'))+(can?resetWarning+notes:'');
+      get('plan').innerHTML=finishedDetail?'本次喂食已结束 · 上方已重新读取名单':snapshot.readOnly===true?esc(snapshot.reason||'当前仅可查看，暂不能喂食。'):
+        esc(can?cost+buyNote:(result?.reason||'先选择培养目标。'))+(can?resetWarning+notes:'');
       for(const id of ['refresh','search','filter','shiny','mode','flavor','horizon','reserve-rainbow','reserve-flavor'])get(id).disabled=busy()||snapshot.readOnly===true&&['reserve-rainbow','reserve-flavor'].includes(id);
       renderStatus();
     }
@@ -130,7 +134,7 @@
       const state=session.state(),active=busy(),can=!!latestOffer&&!!snapshot&&!active&&!state.blocked,risk=can&&latestOffer.risk;
       get('recovery').hidden=!state.blocked;get('clear').disabled=active||!get('ack').checked||state.blocked?.kind!=='pending';
       for(const id of ['refresh','search','filter','shiny'])get(id).disabled=active;
-      const start=get('start'),label=risk?'覆盖口味并喂食':'开始喂食';
+      const start=get('start'),buy=can&&latestOffer.purchase,label=buy?(risk?'购买并覆盖口味':'购买并喂食'):(risk?'覆盖口味并喂食':'开始喂食');
       if(start.textContent!==label)start.textContent=label;
       if(start.dataset)start.dataset.risk=String(!!risk);
       start.title=risk?'将按上方方案减少或清空原有口味':'按上方预计消耗喂食';
@@ -158,7 +162,7 @@
     }
     function readSelected(){
       if(!selected)return;
-      const info=rows.get(selected),horizon=Number(get('horizon').value)||defaultHorizon,request={uid:selected,scope,horizon,recommendation:true};
+      const info=rows.get(selected)||retainedInfo,horizon=Number(get('horizon').value)||defaultHorizon,request={uid:selected,scope,horizon,recommendation:true};
       get('selected').hidden=false;
       let s=statusRead(request);
       const valid=x=>x?.scope===scope&&x.sourceReady===true&&x.mon?.uid===selected&&x.mon?.id===info?.id&&Array.isArray(x.forecast);
@@ -171,9 +175,9 @@
           for(const id of ['forecast','stock','plan','target-label','recommendation'])get(id).textContent='';renderStatus();return;
         }
       }
-      snapshot=s;
+      snapshot=s;retainedInfo={...info,uid:s.mon.uid,id:s.mon.id};
       const location=s.readOnly===true?(s.mon.location||info?.location):['team','reserved'].includes(s.mon.location)?s.mon.location:'pc',eligible=s.readOnly!==true&&s.mon.eligible===true;
-      if(info&&(info.location!==location||info.eligible!==eligible)){rows.set(selected,{...info,location,eligible});renderList();}
+      if(rows.has(selected)&&info&&(info.location!==location||info.eligible!==eligible)){rows.set(selected,{...info,location,eligible});renderList();}
       renderCurrent();
     }
     const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -192,7 +196,7 @@
     get('search').oninput=()=>{if(category()==='search'){if(busy())return;resetScope(scope);pulse(true);}else{wantedPage=null;page=0;renderList();}};
     get('filter').onchange=get('shiny').onchange=()=>{if(busy())return;resetScope(scope);pulse(true);};
     get('prev').onclick=()=>{wantedPage=null;page--;renderList();};get('next').onclick=()=>{wantedPage=null;page++;renderList();};
-    get('list').onclick=e=>{if(busy())return;const id=e.target?.closest?.('[data-nature-uid]')?.dataset?.natureUid;if(!rows.has(id))return;selected=id;snapshot=null;targetTd=null;get('mode').value=category()==='topup'||category()==='search'&&rows.get(id).needsTopUp===true?'topup':'predict';get('flavor').value='';renderList();readSelected();};
+    get('list').onclick=e=>{if(busy())return;const id=e.target?.closest?.('[data-nature-uid]')?.dataset?.natureUid;if(!rows.has(id))return;selected=id;retainedInfo=rows.get(id);finishedDetail=false;snapshot=null;targetTd=null;get('mode').value=category()==='topup'||category()==='search'&&rows.get(id).needsTopUp===true?'topup':'predict';get('flavor').value='';renderList();readSelected();};
     get('forecast').onclick=e=>{if(busy())return;const td=Number(e.target?.closest?.('[data-nature-td]')?.dataset?.natureTd);if(!int(td))return;targetTd=td;renderCurrent();};
     for(const id of ['mode','flavor','horizon','reserve-rainbow','reserve-flavor'])get(id).onchange=()=>{if(id==='mode'||id==='flavor')targetTd=null;if(id==='horizon'){snapshot=null;readSelected();}else renderCurrent();};
     async function startOffer(offer){

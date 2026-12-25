@@ -75,6 +75,24 @@
       if(typeof e?.game?.itemCount!=='function')return null;
       return P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,e.game.itemCount(k)])))||null;
     }
+    function shop(e){
+      const ns=e?.namespace,g=e?.game,t=e?.save?.tower,rows=e?.config?.TOWER?.SHOP;
+      if(!int(t?.bp)||!Array.isArray(rows)||typeof ns?.Tower?.unlocked!=='function'||typeof ns.STORY?.regionUnlocked!=='function'||typeof g.regionDone!=='function'||typeof ns.App?.show!=='function')return null;
+      const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
+      if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
+      if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
+      const week=ns.Tower.weekKey?.();
+      // Rendering the native shop also invokes Tower.catchUp(). Never initiate
+      // that unrelated reward mutation through the buying flow.
+      if(t.gift||t.eggs?.length||t.best&&(!week||t.best.week===week&&t.best.floor>(t.paid?.[week]||0))||
+          week&&e.config.TOWER.STEPS?.TOP?.catchup===week&&!t.paid?.[week+':r'])return {bp:t.bp,prices,reason:'请先在对战塔查看已有奖励'};
+      for(const [id,price] of Object.entries(p)){
+        const match=rows.filter(r=>r?.id===id),r=match[0];
+        if(match.length===1&&r.price===price&&r.region==='unova'&&r.league===(id===P().RAINBOW?'unova':undefined)&&
+          !r.once&&!r.minFloor&&!r.ship&&!r.roam&&ns.STORY.regionUnlocked(r.region,e.save.adv)&&(!r.league||g.regionDone(r.league)))prices[id]=price;
+      }
+      return {bp:t.bp,prices,reason};
+    }
     function draw(e,target,td,taste){
       if(typeof e?.tastes?.draw!=='function'||typeof e?.game?.fixedRoll!=='function'||!int(td+1))return undefined;
       let sub=0;
@@ -88,7 +106,7 @@
       if(!e.sourceReady)return {...out,reason:'游戏实时数据待核实'};
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
       const current=resolve(e,target),s=stock(e);if(!current)return {...out,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
-      out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:true};out.stock=s;
+      out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:true};out.stock=s;try{out.shop=shop(e);}catch{out.shop=null;}
       if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
       for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}
@@ -104,17 +122,59 @@
       lastArm=request.arm;grant=null;
       if(!P()||raw?.spentRainbow!==0||raw?.spentFlavor!==0||typeof raw.allowRainbow!=='boolean'||typeof raw.allowFlavor!=='boolean'||
         !['maxRainbow','maxFlavor','reserveRainbow','reserveFlavor'].every(k=>int(raw[k])))return fail('方块预算或授权无效');
-      const cfg=P().config(raw),e=env(c);if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
+      const cfg=P().config(raw),e=env(c);
+      if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),
         allowRainbow:cfg.allowRainbow,allowFlavor:cfg.allowFlavor,maxRainbow:cfg.maxRainbow,maxFlavor:cfg.maxFlavor,
-        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0}};
+        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0,...(cfg.purchaseCaps?{purchaseCaps:clone(cfg.purchaseCaps)}:{})}};
       return {available:true,ok:true,grant:grant.id,expires:grant.expires};
     }
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
     const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road]);
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
+    // Use only the native shop's real purchase button, including its own
+    // BP transaction and saving. Never replicate debit/addItem/save.
+    function purchase(request,c,e,before,intent,cfg){
+      const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
+      const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
+      if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
+         !cfg.purchaseCaps?.[item]||q!==shopBefore.prices[item]*n||!P().ITEMS.includes(item))return fail('购买授权或商店规则未确认');
+      const modal=()=>!!doc.querySelector('#modal-root.open, dialog:modal, [aria-modal="true"]');
+      const one=selector=>{const rows=Array.from(doc.querySelectorAll(selector));return rows.length===1?rows[0]:null;};
+      const usable=b=>!!b&&b.isConnected!==false&&!b.disabled&&!b.hidden&&typeof b.click==='function'&&typeof b.onclick==='function';
+      const currentProof=()=>{const live=status({uid:cfg.uid,scope:cfg.scope,horizon:0});return {live,proof:live?{...proof(live),shop:P().shopProof(live.shop)}:null};};
+      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.safe&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
+      let called=false;
+      function restore(){
+        if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
+      }
+      if(modal())return fail('关闭游戏详情弹窗后购买方块',true);
+      try{
+        if(ns.App.current!=='tower')ns.App.show('tower');
+        if(ns.App.current!=='tower'||!valid()){restore();return fail('对战塔页面或奖励待核实，请手动查看后重试');}
+        const tab=one('#screen-tower.active [data-tw-tab="shop"]');
+        if(!usable(tab)){restore();return fail('对战塔商店入口未确认');}
+        if(!tab.classList.contains('on'))tab.click();
+        if(!valid()){restore();return fail('对战塔状态变化，请重新预演');}
+        const qtySel='#screen-tower.active [data-tw-q="'+item+'"]';
+        const quantity=one(qtySel+'[data-n="'+n+'"]');
+        if(!usable(quantity)){restore();return fail('原生商店数量未确认');}
+        if(!quantity.classList.contains('on'))quantity.click();
+        const selected=one(qtySel+'.on'),button=one('#screen-tower.active [data-tw-buy="'+item+'"]');
+        if(!valid()||!selected||selected.dataset.n!==String(n)||!usable(button)||button.dataset.twBuy!==item||
+            typeof ns.UI?.fmt!=='function'||button.textContent.trim()!==String(ns.UI.fmt(q)).trim()){restore();return fail('原生商店价钱或数量变化，请重新预演');}
+        called=true;button.click();
+        const after=status({uid:cfg.uid,scope:cfg.scope,horizon:0});
+        const actual=after&&{...proof(after),shop:P().shopProof(after.shop)};
+        if(!identity(request,env(context()))||!eq(actual,intent.expected)||routeProof(context())!==route){restore();return revoke('方块购买结果未确认，已撤销授权');}
+        cfg.purchaseCaps[item]-=n;
+        restore();
+        if(routeProof(context())!==route)return revoke('购买后路线状态变化，已停止');
+        return {available:true,called:true,ok:true,uid:cfg.uid,item,after,spentRainbow:cfg.spentRainbow,spentFlavor:cfg.spentFlavor};
+      }catch{try{restore();}catch{}return called?revoke('方块购买结果未知，已撤销授权'):fail('原生商店页面未确认');}
+    }
     function act(request,c=context()){
       const t=now(),intent=request?.intent,e=env(c);
       if(!int(request?.action)||request.action<=lastAction||!int(request.deadline)||request.deadline<t||request.deadline-t>500)return fail('方块动作请求无效或已过期');
@@ -126,7 +186,8 @@
       const before=status({uid:cfg.uid,scope:cfg.scope,horizon:budget},c);
       if(!before?.sourceReady||!before.safe)return fail(before?.unsafeReason||'等待游戏操作',true);
       const plan=P().plan(cfg,before,{now:now()});
-      if(!['rainbow','flavor'].includes(plan.kind)||!P().sameAction(plan.intent,intent)){grant=null;return fail('当前方块计划或库存已变化，请重新预演');}
+      if(!['rainbow','flavor','purchase'].includes(plan.kind)||!P().sameAction(plan.intent,intent)){grant=null;return fail('当前方块计划或库存已变化，请重新预演');}
+      if(intent.kind==='purchase')return purchase(request,c,e,before,intent,cfg);
       const p=proof(before),current=resolve(e,cfg.uid);if(!p||!current){grant=null;return fail('当前精灵已变化');}
       const item=intent.item,kind=intent.kind,isRainbow=kind==='rainbow';
       const spent=isRainbow?'spentRainbow':'spentFlavor',max=isRainbow?'maxRainbow':'maxFlavor',reserve=isRainbow?'reserveRainbow':'reserveFlavor';

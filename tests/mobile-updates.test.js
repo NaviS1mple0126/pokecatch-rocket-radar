@@ -155,7 +155,7 @@ test('游戏内更新入口按目录能力显示下载指引，电脑保留一�
     const ctx = vm.createContext({
       chrome: { runtime: { getManifest: () => ({ version: '1.4.2' }), sendMessage: async message =>
         message.type === 'pcg-update-install' ? true : state() },
-      storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } } },
+      storage: { local: { get: async () => ({'pcg.risk.accepted.1.4.2':true}) }, onChanged: { addListener() {} } } },
       document: { hidden: false, addEventListener() {} }, MutationObserver: class { observe() {} },
       setTimeout, clearTimeout, Date
     });

@@ -112,19 +112,38 @@
       a.id - b.id;
     return [...rows].sort(mode === 'rarity' ? byRarity : byDex);
   }
-  const emblem = suffix => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" aria-hidden="true" focusable="false">
-    <defs>
-      <radialGradient id="pc-badge-bg-${suffix}" cx=".75" cy=".15" r="1"><stop stop-color="#8e1520"/><stop offset=".52" stop-color="#230a10"/><stop offset="1" stop-color="#0d0b0d"/></radialGradient>
-      <linearGradient id="pc-badge-gold-${suffix}" x1="20" y1="12" x2="105" y2="118" gradientUnits="userSpaceOnUse"><stop stop-color="#fff0c5"/><stop offset=".24" stop-color="#d39b59"/><stop offset=".48" stop-color="#fff1c9"/><stop offset=".72" stop-color="#8f4925"/><stop offset="1" stop-color="#e0b476"/></linearGradient>
-      <linearGradient id="pc-badge-red-${suffix}" x1="28" y1="20" x2="95" y2="110" gradientUnits="userSpaceOnUse"><stop stop-color="#ff6643"/><stop offset=".3" stop-color="#f72a1f"/><stop offset=".52" stop-color="#d60018"/><stop offset=".55" stop-color="#fa3827"/><stop offset="1" stop-color="#a90019"/></linearGradient>
-    </defs>
-    <rect x="3" y="3" width="122" height="122" rx="29" fill="url(#pc-badge-bg-${suffix})" stroke="url(#pc-badge-gold-${suffix})" stroke-width="2"/>
-    <path d="M9 91 91 9h21L9 112Z" fill="#fc3440" opacity=".07"/>
-    <path d="M35 24h35c22 0 34 11 34 29 0 13-7 22-19 26l22 31H81L61 82h-4v28H35V24Zm22 20v20h12c9 0 13-3 13-10s-4-10-13-10H57Z" fill="#080608" transform="translate(0 4)" stroke="#080608" stroke-width="7" stroke-linejoin="round"/>
-    <path d="M32 20h35c22 0 34 11 34 29 0 13-7 22-19 26l22 31H78L58 78h-4v28H32V20Zm22 20v20h12c9 0 13-3 13-10s-4-10-13-10H54Z" fill="url(#pc-badge-red-${suffix})" fill-rule="evenodd" stroke="url(#pc-badge-gold-${suffix})" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M35 23h30c13 0 21 3 26 10M35 25v77" stroke="#ffddd0" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
-    <path d="m30 12 2 8 8 2-8 2-2 8-2-8-8-2 8-2Z" fill="#fff3d6"/>
-  </svg>`;
+  // 同一原创 16×16 火箭队像素徽章用于标题、侧边开关与浏览器图标；无渐变/抗锯齿外轮廓。
+  const pixelBadge = [
+    '..bbbbbbbbaaaa..',
+    '.bcccccccccccca.',
+    'bcecccccccccceca',
+    'bcdhhhhhhhhdddda',
+    'bcdhrrrrrrhrddda',
+    'bcdhrsssssrrsdda',
+    'bcdhrsddddrrsdda',
+    'bcdhrrrrrrrrsdda',
+    'acdrrrrrrrsssdda',
+    'acdrrsrrrssdddda',
+    'acdrrsdrrrddddda',
+    'acdrrsddrrrdddda',
+    'acdrrsdddrrrddda',
+    'acedssddddsssdda',
+    '.adddddddddddda.',
+    '..aaaaaaaaaaaa..'
+  ];
+  const badgeColors = { a:'#883143', b:'#ec687b', c:'#24202a', d:'#13141b', e:'#432131', s:'#86263c', r:'#ff566a', h:'#ffaab2' };
+  const badgeTiles = Object.entries(badgeColors).map(([key,fill]) => {
+    let runs = '';
+    pixelBadge.forEach((row,y) => {
+      for(let x=0;x<16;){
+        if(row[x]!==key){x++;continue;}
+        let end=x+1;while(row[end]===key)end++;
+        runs+=`M${x} ${y}h${end-x}v1H${x}z`;x=end;
+      }
+    });
+    return `<path fill="${fill}" d="${runs}"/>`;
+  }).join('');
+  const emblem = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges" data-pc-pixel-brand="r16" aria-hidden="true" focusable="false">${badgeTiles}</svg>`;
   const navFallbacks = {
     today: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4m8-4v4M3 8h14m-11 4 2 2 4-4"/></svg>',
     road: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/><circle cx="10" cy="10" r="1.5"/></svg>',
@@ -134,6 +153,7 @@
     offline: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-5 2.6 1-5.5-4-3.9 5.5-.8L10 2Z"/><path d="M2 18h16"/></svg>',
     growth: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 13h12l-1 4H5Zm6 0V9M10 9C5 9 3 6 3 3c4 0 6 2 7 6Zm0 0c0-4 3-6 7-6-1 4-3 6-7 6Z"/></svg>',
   };
+  const dexOverviewIcon=root.PCG_MON_VISUALS?.gameIcon?.('dex-overview',navFallbacks.dex,'pc-nav-icon')||navFallbacks.dex;
   const navIcons=Object.fromEntries(Object.entries(navFallbacks).map(([key,svg])=>[key,root.PCG_MON_VISUALS?.gameIcon?.(key,svg,'pc-nav-icon')||svg]));
   const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
@@ -145,23 +165,22 @@
     <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem('launcher')}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
-        <svg class="pc-city" viewBox="0 0 260 68" aria-hidden="true" focusable="false">
-          <defs>
-            <pattern id="pc-city-dot" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#ffded6" opacity=".3"/></pattern>
-            <pattern id="pc-city-light" width="8" height="9" patternUnits="userSpaceOnUse"><path d="M2 1h3v4H2z" fill="#ff7967"/></pattern>
-          </defs>
-          <path fill="#7f192c" d="M0 68 130 0h99l-73 68z"/>
-          <path fill="url(#pc-city-dot)" d="M0 68 104 0h156l-70 68z"/>
-          <circle cx="131" cy="49" r="39" fill="#e73338"/>
-          <path fill="#ffe1b8" d="M102 27h58l4 6H98zM95 38h72v3H95zM94 45h74v2H94z"/>
-          <path class="pc-sweep" d="M109 66 187 3l12 14z" fill="#fff3ce" opacity=".38"/>
-          <path fill="#442030" d="M8 68V49h27V33h12v7h14V28h10v23h32V36h10v20h32V29h14v22h26V19h16v24h23v25z"/>
-          <path fill="#15151b" d="M0 68V57h31V45h17v13h17V37h8v-7h3V12h2v18h5v7h6v23h25V46h11v-6h3v6h10v12h24V31h5V18h5v-8h2v8h6v13h4v21h13V40h10v16h34v12z"/>
-          <path fill="url(#pc-city-light)" d="M34 48h9v11h-9zM70 39h13v17H70zM116 48h12v10h-12zM168 31h12v19h-12zM199 43h7v10h-7z"/>
-          <circle class="pc-beacon" cx="77" cy="12" r="2" fill="#ff6356"/>
+        <svg class="pc-city" viewBox="0 0 96 28" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" data-pc-pixel-banner="hq" aria-hidden="true" focusable="false">
+          <path fill="#231721" d="M0 0h96v28H0z"/>
+          <path fill="#4b1c2b" d="M32 2h24v2h5v3h4v4h2v8h-2v5h-4v4H28v-4h-3v-5h-2v-8h2V7h3V4h4z"/>
+          <path fill="#783042" d="M35 4h19v2h5v4h3v8h-3v4h-5v2H35v-2h-4v-4h-3v-8h3V6h4z"/>
+          <path class="pc-sweep" fill="#9e4152" d="M9 4h8v1H9zM74 5h11v1H74zM81 8h5v1h-5zM18 8h4v1h-4z"/>
+          <path fill="#39202c" d="M0 28V17h7v-5h8v4h6v-7h5v8h9v-4h5v15zM60 28V11h7v7h7v-5h7v-4h5v6h6v4h4v9z"/>
+          <path fill="#14141c" d="M0 28V22h6v-3h6v3h6V15h10v4h5v-6h7v15zM59 28V18h8v4h7V14h11v5h5v3h6v6z"/>
+          <path fill="#1b1922" d="M36 28V17h5V9h4V5h4V1h2v4h4v4h4v8h5v11z"/>
+          <path fill="#8f3646" d="M48 7h4v2h-4zM42 11h3v1h-3zM55 11h3v1h-3zM42 24h16v1H42zM48 26h4v2h-4z"/>
+          <path fill="#111219" d="M44 13h12v10H44z"/>
+          <path fill="#e96b7b" d="M46 14h6v1h1v3h-1v1h-2v1h2v2h-2v-2h-2v2h-2zM48 16v2h3v-2z" fill-rule="evenodd"/>
+          <path fill="#7c3a48" d="M8 23h2v2H8zM20 17h2v2h-2zM25 20h2v2h-2zM35 16h2v2h-2zM67 23h2v2h-2zM76 16h2v2h-2zM81 21h2v2h-2zM91 24h2v2h-2z"/>
+          <rect class="pc-beacon" x="49" y="0" width="2" height="2" fill="#ff9eaa"/>
         </svg>
         <span class="pc-brand-icon">${emblem('header')}</span>
-        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明上河笑</span></div>
+        <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption"><span class="pc-brand-tagline">全自动助手 · </span>作者 清明上河笑</span></div>
         <span class="pc-version">${escape(root.chrome?.runtime?.getManifest?.().version || '')}</span>
         <button type="button" id="pc-panel-move" class="pc-panel-lock" title="按住拖动面板，双击恢复贴边" aria-label="移动面板，方向键微调，双击或按 Home 恢复贴边">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>
@@ -188,17 +207,23 @@
       </button>
       <span id="pc-scale-value" hidden></span>
       <div id="pc-release" hidden>
-        <section class="pc-update-card" role="dialog" aria-labelledby="pc-release-title">
+        <section class="pc-update-card" role="dialog" aria-modal="true" aria-labelledby="pc-release-title">
           <div class="pc-update-head">
             <strong id="pc-release-title">插件更新</strong>
             <button type="button" id="pc-release-close" aria-label="关闭更新窗口">×</button>
           </div>
-          <div class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明上河笑 制作并免费发布。</span></div>
+          <div id="pc-update-free-notice" class="pc-free-notice"><strong>本插件完全免费 · 请勿花钱购买</strong><span>作者声明：本插件由 清明上河笑 制作并免费发布。</span></div>
           <div id="pc-update-controls" class="pc-update-actions" hidden>
             <button id="pc-update-check" type="button">检查更新</button>
             <button id="pc-release-go" type="button" class="pc-primary" disabled>一键安装</button>
           </div>
           <div class="pc-update-scroll">
+            <div id="pc-risk-box" hidden>
+              <div class="pc-risk-alert"><strong>⚠ 自动化操作存在风险</strong><p>路闪追踪、离线抓取、托管培育、交换和自动喂食等功能会模拟游戏操作。</p></div>
+              <ul><li>游戏规则和检测机制可能变化，自动化可能导致账号限制或封禁。</li><li>自动化可能消耗精灵、树果、游戏币等资源，请核对配置与结果。</li><li>请谨慎启用；出现异常及时暂停。插件不保证自动化安全或成功。</li></ul>
+              <label class="pc-risk-acknowledge"><input id="pc-risk-ack" type="checkbox"> <span>我已了解上述风险</span></label>
+              <p id="pc-risk-error" role="alert" hidden>风险确认未能保存，请重试。</p>
+            </div>
             <div id="pc-update-info">
               <div class="pc-update-versions">
                 <div>当前版本<strong id="pc-update-current"></strong></div><span aria-hidden="true">→</span>
@@ -247,7 +272,7 @@
         <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
           <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
-            <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${navIcons.dex}图鉴总览</button>
+            <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${dexOverviewIcon}图鉴总览</button>
             <button type="button" id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}交换方案</button>
           </div>
           <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-subtab-dex">

@@ -1,5 +1,5 @@
 // Pure nature block planning. Native forecast is limited to the selected owned UID;
-// no native calls, save mutations, purchases, generalized RNG access or level candies.
+// no native calls, save mutations, generalized RNG access or level candies.
 (function(root){
   'use strict';
   const ORDER=Object.freeze(['atk','def','spa','spd','spe']);
@@ -133,7 +133,7 @@
       .map(k=>({stat:k,from:eff(before.up[k]),to:eff(after?.up?.[k]||0),lost:!(after?.up?.[k]>0)}));
   }
   function proof(s){return {id:s.id,baseId:s.baseId,td:s.td,taste:s.taste,stock:s.stock};}
-  function plan(raw,s,options={}){
+  function feedPlan(raw,s,options={}){
     const cfg=config(raw),now=options.now??Date.now();
     if(!cfg)return stop('目标或方块授权无效，未执行');
     if(s?.scope&&s.scope!==cfg.scope)return stop('账号或背包已变化');
@@ -179,12 +179,55 @@
       remaining,goal:goalView,effectChanges,
       intent:{kind,scope:cur.scope,uid:cur.uid,item,stat:kind==='flavor'?feedStat:null,observedAt:cur.observedAt,before,expected}};
   }
+  // Quote the exact shortfall against the selected step, never buy a reserve alone.
+  const prices=Object.freeze(Object.fromEntries(ITEMS.map(k=>[k,k===RAINBOW?150:20])));
+  function validCaps(c){
+    return object(c)&&Object.keys(c).length<=2&&Object.entries(c).every(([k,n])=>ITEMS.includes(k)&&integer(n)&&n<=(k===RAINBOW?MAX_DRAWS:MAX_FEEDS));
+  }
+  function shopProof(shop){
+    if(!shop||!integer(shop.bp)||!object(shop.prices))return null;
+    return {bp:shop.bp,prices:Object.fromEntries(ITEMS.filter(k=>shop.prices[k]===prices[k]).map(k=>[k,prices[k]]))};
+  }
+  function plan(raw,s,options={}){
+    const actual=feedPlan(raw,s,options),cfg=config(raw);
+    if(!cfg||actual.kind==='done'||actual.kind==='stop'||actual.kind!=='wait'||actual.needsConfirmation)return actual;
+    if(!options.quotePurchase&&!validCaps(cfg.purchaseCaps))return actual;
+    const cur=snapshot(s),shop=shopProof(s?.shop);
+    if(!cur||!cur.safe||!shop)return actual;
+    const flavor=ITEM[cfg.target.up],caps=options.quotePurchase?{[RAINBOW]:MAX_DRAWS,[flavor]:MAX_FEEDS}:cfg.purchaseCaps;
+    if(Object.keys(caps).some(k=>k!==RAINBOW&&k!==flavor))return stop('方块购买授权无效');
+    if(cur.stock[RAINBOW]<cfg.reserveRainbow&&cfg.allowRainbow||cur.stock[flavor]<cfg.reserveFlavor)return wait('当前库存低于保留数量，请调整保留数量后再购买');
+    const virtual={...s,stock:{...cur.stock}};
+    for(const [k,n] of Object.entries(caps))virtual.stock[k]+=n;
+    const projected=feedPlan(cfg,virtual,options);
+    if(!projected.remaining)return actual;
+    const needs=Object.fromEntries([[RAINBOW,Math.max(0,projected.remaining.rainbow-Math.max(0,cur.stock[RAINBOW]-cfg.reserveRainbow))],
+      [flavor,Math.max(0,projected.remaining.flavor-Math.max(0,cur.stock[flavor]-cfg.reserveFlavor))]].filter(([,n])=>n>0));
+    const entries=Object.entries(needs),cost=entries.reduce((sum,[k,n])=>sum+(prices[k]??0)*n,0);
+    if(!entries.length)return actual;
+    if(entries.some(([k,n])=>n>(caps[k]??0)||shop.prices[k]!==prices[k]))return {...wait(s.shop.reason||'对战塔尚未解锁所需方块'),remaining:projected.remaining};
+    if(shop.bp<cost)return {...wait('对战点不足：需要 '+cost+'，当前 '+shop.bp),remaining:projected.remaining};
+    const purchase={items:needs,cost,bp:shop.bp,prices:Object.fromEntries(entries.map(([k])=>[k,prices[k]]))};
+    if(projected.needsConfirmation)return {...projected,purchase};
+    const [item,missing]=entries[0],quantity=missing>=10?10:1,before={...proof(cur),shop},expected={...before,stock:{...cur.stock,[item]:cur.stock[item]+quantity},shop:{...shop,bp:shop.bp-quantity*prices[item]}};
+    return {...projected,kind:'purchase',purchase,reason:'先购买缺少的方块，再继续喂食',intent:{kind:'purchase',scope:cur.scope,uid:cur.uid,item,quantity,cost:quantity*prices[item],observedAt:cur.observedAt,before,expected}};
+  }
   function sameAction(a,b){
-    return !!a&&!!b&&same({kind:a.kind,scope:a.scope,uid:a.uid,item:a.item,stat:a.stat,before:a.before,expected:a.expected},
-      {kind:b.kind,scope:b.scope,uid:b.uid,item:b.item,stat:b.stat,before:b.before,expected:b.expected});
+    return !!a&&!!b&&same({kind:a.kind,scope:a.scope,uid:a.uid,item:a.item,stat:a.stat,quantity:a.quantity,cost:a.cost,before:a.before,expected:a.expected},
+      {kind:b.kind,scope:b.scope,uid:b.uid,item:b.item,stat:b.stat,quantity:b.quantity,cost:b.cost,before:b.before,expected:b.expected});
   }
   function verify(intent,before,after,now=Date.now()){
     const b=snapshot(before),a=snapshot(after);
+    if(intent?.kind==='purchase'){
+      if(!b||!a||!integer(now)||a.observedAt<=intent.observedAt||a.observedAt>now||now-a.observedAt>1500||b.observedAt!==intent.observedAt||
+        b.scope!==intent.scope||a.scope!==intent.scope||b.uid!==intent.uid||a.uid!==intent.uid||!integer(intent.quantity)||intent.quantity<=0||
+        !ITEMS.includes(intent.item)||intent.cost!==intent.quantity*prices[intent.item]||
+        !same({...proof(b),shop:shopProof(before.shop)},intent.before)||!same({...proof(a),shop:shopProof(after.shop)},intent.expected)||
+        !same(a.taste,b.taste)||a.td!==b.td||a.id!==b.id||a.baseId!==b.baseId||
+        !ITEMS.every(k=>a.stock[k]===b.stock[k]+(k===intent.item?intent.quantity:0))||before.shop?.prices?.[intent.item]!==prices[intent.item]||
+        after.shop?.bp!==before.shop?.bp-intent.cost)return stop('方块购买结果未确认，禁止重复购买');
+      return {kind:'verified',uid:a.uid,item:intent.item};
+    }
     if(!intent||!b||!a||!integer(now)||a.observedAt<=intent.observedAt||a.observedAt>now||now-a.observedAt>1500||
        b.observedAt!==intent.observedAt||!same(proof(b),intent.before)||!same(proof(a),intent.expected)||
        b.scope!==intent.scope||a.scope!==intent.scope||b.uid!==intent.uid||a.uid!==intent.uid||b.id!==a.id||b.baseId!==a.baseId||
@@ -194,6 +237,6 @@
        !['rainbow','flavor'].includes(intent.kind))return stop('方块消费或目标个体结果未确认，禁止重复执行');
     return {kind:'verified',uid:a.uid,item:intent.item};
   }
-  const api={ORDER,ITEM,ITEMS,RAINBOW,MAX_DRAWS,MAX_FEEDS,eff,totalBoost,natureOf,multipliers,normalizeTaste,normalizeStock,forecast,feed,config,plan,sameAction,verify};
+  const api={ORDER,ITEM,ITEMS,RAINBOW,MAX_DRAWS,MAX_FEEDS,eff,totalBoost,natureOf,multipliers,normalizeTaste,normalizeStock,forecast,feed,config,plan,sameAction,verify,validCaps,shopProof,prices};
   root.PCG_NATURE_PLANNER=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

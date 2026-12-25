@@ -562,6 +562,7 @@
       if (owned) setHold(false);
       return;
     }
+    if (root.PCG_UPDATE_UI?.riskAccepted?.()===false) return;
     if (job?.phase === 'recheck') {
       const loaded = parse(read());
       if (online() && sameAccount(job, loaded) && captureProof(job, loaded)) {

@@ -180,6 +180,25 @@ async function main() {
         targets: (await call('Target.getTargets')).targetInfos.map(t=>[t.type,t.url]),
         page: await evaluate(sourceSession, 'document.body.innerHTML.slice(0,300)') }));
     }
+    // A fresh temporary profile must see the actual new-version risk dialog first.
+    await call('Target.activateTarget', { targetId: source });
+    const waitRisk = async expression => {
+      for (let i=0;i<80;i++) { if(await evaluate(sourceSession,expression))return;await delay(100); }
+      throw Error('版本风险确认浏览器验证超时：'+expression);
+    };
+    await waitRisk('!document.getElementById("pc-panel").hidden&&!document.getElementById("pc-release").hidden&&document.getElementById("pc-release").dataset.mode==="risk"');
+    assert.equal(await evaluate(sourceSession,'document.getElementById("pc-update-next").disabled'),true);
+    const trustedClick = async id => {
+      const point=await evaluate(sourceSession,`(()=>{const el=document.getElementById(${JSON.stringify(id)});el.scrollIntoView({block:"nearest"});const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+      for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{...point,type,button:'left',clickCount:1},sourceSession);
+    };
+    await trustedClick('pc-risk-ack');
+    await waitRisk('!document.getElementById("pc-update-next").disabled');
+    await trustedClick('pc-update-next');
+    await waitRisk('document.getElementById("pc-release").hidden||document.getElementById("pc-release").dataset.mode!=="risk"');
+    if(!updatesOnly){
+      await evaluate(sourceSession,'if(!document.getElementById("pc-release").hidden)document.getElementById("pc-release-close").click();if(!document.getElementById("pc-panel").hidden)document.getElementById("pc-close").click();true');
+    }
     if (eliteOnly) {
       const context = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
       assert.ok(context, '需要扩展内容脚本环境验证配队');
@@ -619,7 +638,7 @@ async function main() {
       const game = expression => evaluate(sourceSession, expression);
       const click = id => game('document.getElementById("pc-' + id + '").click();true');
       assert.equal(await evaluate(session, 'chrome.alarms.get("pcg-release-check").then(a=>a.periodInMinutes)'), 5);
-      await click('launcher'); await delay(300);
+      await waitRisk('!document.getElementById("pc-release").hidden&&document.getElementById("pc-release").dataset.mode==="log"');
       assert.equal(await game('document.querySelector("#pc-release-title").textContent.startsWith("更新日志")'), true);
       assert.equal(await game('document.querySelector("dialog:modal") === null'), true);
       await click('update-next'); await delay(250);

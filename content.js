@@ -20,7 +20,7 @@
 
   const $ = (id) => document.getElementById(id);
   const shell = window.PCG_HUD_SHELL.bind(host);
-  window.PCG_UPDATE_UI.bind(host);
+  window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false;
   let autoTrack = UI.defaults.autoTrack;
   let includeNonBonusForms = UI.defaults.includeNonBonusForms;
   let candidateName = '', candidateTier = 'all';
@@ -55,12 +55,12 @@
   let activeTab = 'today';
   const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
   const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden, {beforeNative:()=>!isActing&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTrackReason(),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TRADE_PLAN.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.(),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return {scope:snap.scope,road:target&&target.scope===window.PCG_BERRIES.scope(save)&&base.live&&Number.isSafeInteger(target.K)&&target.K>=base.base?{remaining:target.K-base.base,name:target.name,id:target.id}:null,berry:berry.loaded?{enabled:berry.enabled,active:berry.rows.filter(x=>x.remaining>0).length}:null,nursery:house?.kind==='ready'?{residents:house.residents.length,capacity:house.slots,readyEggs:house.clock?house.eggs.filter(x=>x.ready===true).length:undefined}:null,offlineHold};}});
-  const canUseBerry = () => !isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
+  const canUseBerry = () => riskAccepted()&&!isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
     canRun: canUseBerry,
     allowKey: (key,save,action) => window.PCG_BERRIES.safeWindow(key,save,action,{ runner, track, autoTrack, offlineHold }),
     use: async (key, valid, action) => {
-      if (isActing || offlineHold) return { ok: false, reason: '进图或离线准备期间暂停续吃' };
+      if (!riskAccepted()||isActing || offlineHold) return { ok: false, reason: '等待风险确认或当前操作完成' };
       runner?.cancel();
       padding?.cancel();
       isActing = true;
@@ -119,7 +119,7 @@
     return plan.ready ? plan.key : null;
   }
   async function trackBerryEat(key) {
-    if (isActing || targetBerryBusy || offlineHold || padding?.returner.active || window.PCG_MAP_ACTIONS.hasModal?.()) return;
+    if (!riskAccepted()||isActing || targetBerryBusy || offlineHold || padding?.returner.active || window.PCG_MAP_ACTIONS.hasModal?.()) return;
     const expected = track, expectedReservation = reservation.locked ? reservation.record : null, expectedOpportunity = berryOpportunity, expectedMode = candidateSort, expectedCapture = targetCapture, expectedShiny = targetShiny;
     const valid = () => {
       if (expectedReservation) return reservation.record === expectedReservation && reservationOptions().canSpend(window.PCG_BERRIES.read(),key) && reservation.evaluate(readTargetBerry(), reservationOptions(), track)?.key === key && reservation.plan.ready;
@@ -226,7 +226,7 @@
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
   function nurseryTrackReason() {
-    if (!roadPrefs.ready) return '正在读取路闪账号设置';
+    if (!riskAccepted()) return '请先确认版本使用风险'; if (!roadPrefs.ready) return '正在读取路闪账号设置';
     if (runner?.critical || runner?.busy || padding?.busy || padding?.returner.active) return '路闪正在准备进图或垫步交接';
     if (!autoTrack) return '';
     if (targetBerryPending()) return '路闪目标树果操作优先';
@@ -239,14 +239,14 @@
     return gap > Math.max(30,(runner?.lead || 5)+20) && (eta ? eta[0]>60000 : gap>60) ? '' : '路闪临近入图窗口（优先保证追踪；可手动暂停追踪）';
   }
   let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: own => { const trackingReason=nurseryTrackReason(); return { operationIdle: own ? isActing : !isActing && !berryAuto.busy && !targetBerryBusy, trackingIdle: !trackingReason, trackingReason, offlineIdle: !offlineHold }; }, lock: () => { if (isActing || nurseryTrackReason() || offlineHold || berryAuto.busy || targetBerryBusy) return false; isActing = true; return true; }, unlock: () => { isActing = false; } });
-  const natureWaitReason=own=>offlineHold?'等待离线神兽操作':runner?.critical||runner?.busy||padding?.busy||padding?.returner.active?'等待路闪进图操作':berryAuto.busy||targetBerryBusy||targetBerryPending()?'等待树果操作':(own?!isActing:isActing)?'等待其他操作完成':'';
+  const natureWaitReason=own=>!riskAccepted()?'请先确认版本使用风险':offlineHold?'等待离线神兽操作':runner?.critical||runner?.busy||padding?.busy||padding?.returner.active?'等待路闪进图操作':berryAuto.busy||targetBerryBusy||targetBerryPending()?'等待树果操作':(own?!isActing:isActing)?'等待其他操作完成':'';
   const natureUI = window.PCG_NATURE_UI?.mount($,{visible:()=>activeTab==='growth'&&!$('pc-panel').hidden&&!$('pc-growth-nature-body').hidden,guard:own=>!natureWaitReason(own),waitReason:natureWaitReason,lock:()=>{if(natureWaitReason())return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
   $('pc-tab-growth').onclick = () => { selectTab('growth'); growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($); growthCenter.pulse(true); nurseryTask.tick(); };
   const rankDetail = window.PCG_RANK_DETAIL?.bind(target => { shell.toggle(true); $('pc-tab-growth').onclick(); return growthCenter?.focusRanking(target) === true; });
   $('pc-tab-road').onclick = () => selectTab('road');
   $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
-    if (isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
+    if (!riskAccepted()||isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
     offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
@@ -513,7 +513,7 @@
   // 自动版先完成原生结算，再恢复持久化队列；不依赖用户重新打开面板。
   const restoreSweep = async () => {
     const api = window.PCG_LEGEND_SWEEP_API;
-    if (sweepRestorePending || !api?.resume || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
+    if (!riskAccepted()||sweepRestorePending || !api?.resume || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
     const save = window.PCG_SAVE.read(true);
     if (!save?.trainer?.id || !document.querySelector('#screen-adventure.active,button[data-screen].active') ||
       [...document.querySelectorAll('.title-fx,.sleep-fx,.modal')].some(el => el.getClientRects().length)) return;
@@ -941,15 +941,15 @@
       window.PCG_ROAD_DIAGNOSTIC.update($); $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err);
     }
   }
-  runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => autoTrack && !offlineHold && !padding?.active && !padding?.returner.active && !berryOpportunity?.manual && reservationCanRun(),
+  runner = window.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => riskAccepted() && autoTrack && !offlineHold && !padding?.active && !padding?.returner.active && !berryOpportunity?.manual && reservationCanRun(),
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending(),
     collapse: () => shell.toggle(false),
     lock: value => { isActing = value; reservation.arm(track, value); }, refresh: () => updateUI() });
   padding = window.PCG_TRACKING_PADDING.create({ getTrack: () => reservation.active && !reservation.installed ? reservation.paddingTrack : track,
     chapterName, disabledReason: () => offlineHold ? '离线预测期间暂停垫步，所选策略已保留'
       : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
-    returnEnabled: () => autoTrack && !offlineHold, returnBusy: () => isActing || berryAuto.busy || targetBerryBusy, settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
-    enabled: () => fastPadding && autoTrack && !offlineHold && (reservationCanRun() || !!reservation.paddingTrack && ['waiting','ready'].includes(reservation.plan?.state)),
+    returnEnabled: () => riskAccepted() && autoTrack && !offlineHold, returnBusy: () => isActing || berryAuto.busy || targetBerryBusy, settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
+    enabled: () => riskAccepted() && fastPadding && autoTrack && !offlineHold && (reservationCanRun() || !!reservation.paddingTrack && ['waiting','ready'].includes(reservation.plan?.state)),
     busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending() || (nurseryTask.pending && !nurseryTrackReason()),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
     collapse: () => shell.toggle(false),
@@ -963,7 +963,7 @@
       Promise.resolve().then(() => { if (track === current) updateUI(); });
     } });
   function pulseRoad() {
-    const observed = readTargetBerry();
+    if(!riskAccepted())return; const observed = readTargetBerry();
     journal.observe(track, observed); padding?.returner.observe(track, observed);
     const held = padding?.pulse();
     if (!held) runner?.pulse();

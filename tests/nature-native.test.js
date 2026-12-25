@@ -162,3 +162,34 @@ test('原生普通精灵详情打开时可喂食；真实方块确认弹窗仍�
  manual=false;r=h.bridge.natureAct(p.intent,grant.grant);assert.equal(r.ok,true);assert.equal(h.calls.length,1);
  d.querySelector=oldQuery;d.querySelectorAll=oldAll;
 });
+
+// Native tower purchase UI contract, drawn from app.84d26a2ecc.js:
+// Shop tab, quantities 1/10 and native transaction button. No synthetic Game.save,
+// no direct BP or addItem API exposed to the extension in this harness.
+function towerFixture({badPrice=false,unknown=false}={}){
+ const h=fixture({h:'def',up:{atk:24},sw:{},n:3},7),ns=h.namespace,s=h.get();
+ s.tower={bp:100};s.items[P.ITEM.atk]=0;
+ ns.CONFIG.TOWER={SHOP:Object.entries(P.prices).map(([id,price])=>({id,price,region:'unova',...(id===P.RAINBOW?{league:'unova'}:{})}))};
+ ns.Tower={unlocked:()=>true};ns.STORY.regionUnlocked=()=>true;h.g.regionDone=()=>true;ns.UI={fmt:String};ns.App.show=page=>{ns.App.current=page;};
+ let tab=false;const oldAll=h.document.querySelectorAll;
+ const el=(data,selected,action,text='')=>({dataset:data,isConnected:true,disabled:false,hidden:false,classList:{contains:k=>k==='on'&&selected},textContent:text,onclick:action,click:action});
+ h.document.querySelectorAll=sel=>{if(!sel.startsWith('#screen-tower.active'))return oldAll(sel);
+  if(ns.App.current!=='tower')return [];
+  if(sel.includes('data-tw-tab'))return [el({twTab:'shop'},tab,()=>{tab=true;})];
+  if(!tab)return [];
+  if(sel.includes('data-tw-q'))return [el({twQ:P.ITEM.atk,n:'1'},true,()=>{})];
+  return [el({twBuy:P.ITEM.atk},false,()=>{h.calls.push(['purchase']);s.tower.bp-=20;if(!unknown)s.items[P.ITEM.atk]++;h.advance(1);},badPrice?'21':'20')];
+ };
+ const c={...h.cfg,target:{up:'atk',dn:'def',td:7},allowRainbow:false,maxRainbow:0,maxFlavor:1,reserveFlavor:0,purchaseCaps:{[P.ITEM.atk]:1}};
+ return {...h,c,proposal:()=>P.plan(c,h.snapshot(),{now:h.native.Date.now()})};
+}
+test('原生价格/购买额度、联动背包、缺BP和待收塔奖励：不可确认时不点击兑换；未知消费停止不重复',()=>{
+ for(const modify of [h=>{h.get().tower.bp=19;},h=>{h.get().tower.gift={};},h=>{h.get().link={side:'to'};},h=>{h.namespace.CONFIG.TOWER.SHOP.find(x=>x.id===P.ITEM.atk).price=21;}]) {
+  const h=towerFixture();modify(h);assert.notEqual(h.proposal().kind,'purchase');assert.deepEqual(h.calls,[]);
+ }
+ const bad=towerFixture({badPrice:true}),p=bad.proposal(),a=bad.bridge.natureArm(bad.c);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);
+ assert.equal(bad.bridge.natureAct(p.intent,a.grant).called,false);assert.equal(bad.get().tower.bp,100);assert.deepEqual(bad.calls,[]);
+ const u=towerFixture({unknown:true}),q=u.proposal(),g=u.bridge.natureArm(u.c);
+ assert.equal(u.bridge.natureAct(q.intent,g.grant).called,true);assert.equal(u.get().tower.bp,80);
+ assert.equal(u.bridge.natureAct(q.intent,g.grant).called,false);assert.deepEqual(u.calls,[['purchase']]);
+});

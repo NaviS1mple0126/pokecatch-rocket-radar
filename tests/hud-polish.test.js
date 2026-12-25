@@ -56,7 +56,7 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.doesNotMatch(treatment,/\.pc-body\s*\{|(?:touch-action|overflow-y)\s*:/);
   assert.match(treatment,/\.pc-header::after\s*\{[^}]*pointer-events: none;/);
   assert.match(treatment,/\.pc-nav button\[aria-selected="true"\][\s\S]*?var\(--pc-active-shadow\)/);
-  assert.match(treatment,/\.pc-dex-identity \.pc-mon-thumb \{ flex: 0 0 38px; width: 38px; height: 38px; \}/);
+  assert.match(treatment,/\.pc-dex-identity \.pc-mon-thumb \{ flex: 0 0 44px; width: 44px; height: 44px; \}/);
 });
 
 test('养成与图鉴子导航固定在正文顶部，窄面板两行不遮挡果子暂停操作', () => {
@@ -65,9 +65,9 @@ test('养成与图鉴子导航固定在正文顶部，窄面板两行不遮挡�
   assert.match(markup, /id="pc-growth-panel"[^>]*>\s*<div class="pc-growth-tabs" role="tablist"/);
   assert.match(markup, /id="pc-collection-panel"[^>]*>\s*<div class="pc-growth-tabs pc-dex-tabs" role="tablist"/);
   assert.match(nursery,/\.pc-growth-tabs\{[^{}]*position:sticky;top:0;z-index:4;flex:0 0 auto;[^{}]*background:var\(--pc-bg\)/);
-  assert.match(nursery,/--pc-subtab-height:43px;scroll-padding-top:var\(--pc-subtab-height\)/);
-  assert.match(nursery,/\[data-panel-tight="true"\][^{}]*#pc-growth-panel:not\(\[hidden\]\)[^{}]*\{--pc-subtab-height:83px\}/);
-  assert.match(nursery,/grid-auto-rows:34px;gap:6px;padding:4px 0/);
+  assert.match(nursery,/--pc-subtab-height:51px;scroll-padding-top:var\(--pc-subtab-height\)/);
+  assert.match(nursery,/\[data-panel-tight="true"\][^{}]*#pc-growth-panel:not\(\[hidden\]\)[^{}]*\{--pc-subtab-height:99px\}/);
+  assert.match(nursery,/grid-auto-rows:42px;gap:6px;padding:4px 0/);
   assert.equal([...berry.matchAll(/position: sticky; top: var\(--pc-subtab-height, 0px\); z-index: 2/g)].length,2);
 });
 
@@ -79,7 +79,7 @@ test('全页主要文字提升且保留窄面板布局；交换辅助说明默�
  assert.match(hud,/#pc-dex-panel \.pc-dex-lookup\{min-height:32px\}/);
  assert.match(hud,/#pc-offline-panel :is\(\.pc-offline-catchable-list,\.pc-offline-catchable-head button,#pc-offline-message\)\{font-size:14px\}/);
  assert.match(nursery,/\.pc-nursery-task-actions button\{min-height:36px\}/);
- assert.match(nursery,/\[data-panel-tight="true"\][^{}]*article\{grid-template-columns:40px minmax\(0,1fr\) auto\}/);
+ assert.match(nursery,/\[data-panel-tight="true"\][^{}]*article\{grid-template-columns:44px minmax\(0,1fr\) auto\}/);
  assert.match(berry,/\.pc-berry-config :is\(select,input,button\)\{font-size:14px;min-height:32px\}/);
  assert.match(ranking,/\.pc-rank-mon-text>b\{font-size:15px/);
  assert.match(trade,/\.pc-trade-pair\{flex-wrap:wrap\}/);

@@ -1,10 +1,10 @@
 /* Keep both grouped navigation bars in view while their content scrolls.
    A shared height also keeps the mobile berry pause control below the tabs. */
-#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-height:43px;scroll-padding-top:var(--pc-subtab-height);--pc-subtab-gutter:14px;padding-top:0;overflow-x:hidden}
+#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-height:51px;scroll-padding-top:var(--pc-subtab-height);--pc-subtab-gutter:14px;padding-top:0;overflow-x:hidden}
 @media(max-width:500px){#pc-hud .pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])){--pc-subtab-gutter:12px}}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-body:has(> #pc-growth-panel:not([hidden])){--pc-subtab-height:83px}
-#pc-hud .pc-growth-tabs{position:sticky;top:0;z-index:4;flex:0 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:34px;gap:6px;padding:4px 0;margin-bottom:0;min-width:0;background:var(--pc-bg);border-bottom:1px solid var(--pc-line)}
-#pc-hud .pc-growth-tabs button{min-height:34px;white-space:nowrap;line-height:1.2;padding:3px;border-radius:6px;background:var(--pc-surface);border:1px solid var(--pc-line)}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-body:has(> #pc-growth-panel:not([hidden])){--pc-subtab-height:99px}
+#pc-hud .pc-growth-tabs{position:sticky;top:0;z-index:4;flex:0 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:42px;gap:6px;padding:4px 0;margin-bottom:0;min-width:0;background:var(--pc-bg);border-bottom:1px solid var(--pc-line)}
+#pc-hud .pc-growth-tabs button{min-height:42px;white-space:nowrap;line-height:1.2;padding:3px;border-radius:6px;background:var(--pc-surface);border:1px solid var(--pc-line)}
 #pc-hud .pc-growth-tabs button[aria-selected="true"]{background:var(--pc-red);border-color:var(--pc-red);color:#fff}
 /* Extend the sticky bar through the body's side gutters, without shifting tab buttons.
    Remove the unpainted top inset so content can never slide above/around the sub-tabs. */
@@ -48,7 +48,7 @@
 #pc-hud .pc-growth-tabs .pc-growth-icon svg{width:19px;height:19px}
 #pc-hud .pc-mon-thumb{display:inline-grid;place-items:center;width:46px;height:46px;flex:0 0 46px;position:relative;color:#889bb8;border:1px solid #60616c;background:radial-gradient(ellipse at 50% 42%,#51535e,#2b2c34 80%);border-radius:8px;overflow:hidden}
 #pc-hud .pc-mon-thumb>svg{position:absolute;width:22px;height:22px;opacity:.5}
-#pc-hud .pc-mon-thumb>img{width:100%;height:100%;z-index:1;object-fit:contain;image-rendering:pixelated}
+#pc-hud .pc-mon-thumb>img{width:100%;height:100%;z-index:1;object-fit:contain;image-rendering:pixelated;transform:translate(var(--pc-icon-x,0%),var(--pc-icon-y,0%)) scale(var(--pc-icon-fit,1))}
 #pc-hud .pc-mon-thumb>img[data-pcg-mon-art]{image-rendering:auto}
 #pc-hud .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 #pc-hud .pc-mon-thumb>img[hidden]{display:none}
@@ -72,7 +72,7 @@
 #pc-hud .pc-nursery-task :is(select,input:not([type="checkbox"])):focus-visible{outline:2px solid #ff8198;outline-offset:1px}
 #pc-hud .pc-nursery-task button:not(:disabled){background:#3e3f48;color:#f5f7ff;border-color:#767782}
 #pc-hud .pc-nursery-task :is(#pc-nursery-task-message,#pc-nursery-task-queue small)>span{color:#dde9f8}
-#pc-hud .pc-nursery-task .pc-mon-thumb{width:40px;height:40px;flex-basis:40px}
+#pc-hud .pc-nursery-task .pc-mon-thumb{width:44px;height:44px;flex-basis:44px}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-slot{min-height:52px}
 #pc-hud .pc-nursery-task h5{margin:10px 0 5px;font-size:13px;color:#f7f9ff;display:flex;align-items:center;gap:6px}
 #pc-hud .pc-nursery-task h5::before{content:"";display:inline-block;width:4px;height:14px;background:#f37791;border-radius:3px}
@@ -83,7 +83,7 @@
 #pc-hud .pc-nursery-task-select{padding:5px;background:#33343d;border-radius:6px}
 #pc-hud .pc-nursery-parent-select{grid-template-columns:minmax(0,1fr) max-content}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents){margin:6px 0;display:grid;gap:4px}
-#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;align-items:center;gap:5px;border:1px solid #51535e;border-left:2px solid #f37791;background:#3b3c45;padding:5px;border-radius:7px;min-width:0}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;align-items:center;gap:5px;border:1px solid #51535e;border-left:2px solid #f37791;background:#3b3c45;padding:5px;border-radius:7px;min-width:0}
 #pc-hud #pc-nursery-task-parents article{border-left-color:#75cde0}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article b{overflow-wrap:anywhere;color:#f7f9ff}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{font-size:11px;color:#d4dfef;white-space:normal;text-align:right}
@@ -94,7 +94,7 @@
 #pc-hud .pc-nursery-task-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
 #pc-hud .pc-nursery-task-actions button{min-height:34px;font-weight:700}
 #pc-hud .pc-nursery-task #pc-nursery-task-start:not(:disabled){background:linear-gradient(110deg,#b72446,#d82b52);border-color:#ff718a}
-#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:40px minmax(0,1fr) auto}
+#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) auto}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{grid-column:2;grid-row:2;text-align:left}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article button,#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order{grid-column:3;grid-row:1/span 2}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-parent-select select{grid-column:auto}
@@ -170,10 +170,10 @@
 #pc-hud .pc-nursery-task h5{font-size:15px}
 #pc-hud .pc-nursery-task :is(select,input[type="search"],button){font-size:14px}
 #pc-hud .pc-nursery-task-actions button{min-height:36px}
-#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:40px minmax(0,1fr) minmax(0,37%) auto}
+#pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) minmax(0,37%) auto}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article b{font-size:15px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{font-size:12px;overflow-wrap:anywhere}
-#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:40px minmax(0,1fr) auto}
+#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) auto}
 #pc-hud :is(.pc-nursery-collect-note,.pc-nursery-market-controls small,#pc-nursery-task-message,#pc-nursery-task-feed-hint,.pc-nursery-feed-fruit small){font-size:12px;line-height:1.45}
 #pc-hud .pc-nursery-feed-fruit>label:first-child{font-size:14px}
 #pc-hud .pc-nursery-feed-fruit .pc-nursery-item-icon{width:20px;height:20px;flex-basis:20px}
