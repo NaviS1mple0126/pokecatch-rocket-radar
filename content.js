@@ -240,7 +240,7 @@
     return gap > Math.max(30,(runner?.lead || 5)+20) && (eta ? eta[0]>60000 : gap>60) ? '' : '路闪临近入图窗口（优先保证追踪；可手动暂停追踪）';
   }
   let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: own => { const trackingReason=nurseryTrackReason(); return { operationIdle: own ? isActing : !isActing && !berryAuto.busy && !targetBerryBusy, trackingIdle: !trackingReason, trackingReason, offlineIdle: !offlineHold }; }, lock: () => { if (isActing || nurseryTrackReason() || offlineHold || berryAuto.busy || targetBerryBusy) return false; isActing = true; return true; }, unlock: () => { isActing = false; } });
-  const natureUI = window.PCG_NATURE_UI?.mount($,{scopeRead:()=>window.PCG_BERRIES.scope(readTargetBerry()),visible:()=>activeTab==='growth'&&!$('pc-panel').hidden&&!$('pc-growth-nature-body').hidden,guard:own=>(own?isActing:!isActing)&&nurseryTrackIdle()&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy,lock:()=>{if(isActing||!nurseryTrackIdle()||offlineHold||berryAuto.busy||targetBerryBusy)return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
+  const natureUI = window.PCG_NATURE_UI?.mount($,{visible:()=>activeTab==='growth'&&!$('pc-panel').hidden&&!$('pc-growth-nature-body').hidden,guard:own=>(own?isActing:!isActing)&&!nurseryTrackReason()&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy,lock:()=>{if(isActing||nurseryTrackReason()||offlineHold||berryAuto.busy||targetBerryBusy)return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
   $('pc-tab-growth').onclick = () => { selectTab('growth'); growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($); growthCenter.pulse(true); nurseryTask.tick(); };
   const rankDetail = window.PCG_RANK_DETAIL?.bind(target => { shell.toggle(true); $('pc-tab-growth').onclick(); return growthCenter?.focusRanking(target) === true; });
   $('pc-tab-road').onclick = () => selectTab('road');
@@ -950,7 +950,7 @@
       : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
     returnEnabled: () => autoTrack && !offlineHold, returnBusy: () => isActing || berryAuto.busy || targetBerryBusy, settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
     enabled: () => fastPadding && autoTrack && !offlineHold && (reservationCanRun() || !!reservation.paddingTrack && ['waiting','ready'].includes(reservation.plan?.state)),
-    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending(),
+    busy: () => isActing || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending() || (nurseryTask.pending && !nurseryTrackReason()),
     lock: value => { isActing = value; }, lead: () => runner.lead, pace,
     collapse: () => shell.toggle(false),
     changed: () => { routingCache = null; runner.cancel(); },
@@ -974,7 +974,7 @@
   updateUI();
   setInterval(updateUI, 1000);
   // 高频任务只读轻量快照和已有计划，不扫描未来或重绘界面。
-  setInterval(() => { pulseRoad(); nurseryTask.tick(); }, 75);
+  setInterval(() => { nurseryTask.tick(); pulseRoad(); }, 75);
   setInterval(() => journal.flush(), 2000);
   // 原生确认框关闭后尽快复核，不操作弹窗，也不等待下一次轮询。
   const modalRoot = document.getElementById('modal-root');

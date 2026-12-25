@@ -74,6 +74,8 @@
       const initial=snapshot(false);
       if(initial?.scope&&initial.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
       if(!initial?.scope){notice('等待实时来源恢复，本次尚未执行');return;}
+      if(['collect','resolve'].includes(p.intent.kind)&&safeView(initial,null)&&!C.actionIdle(initial,p.intent.kind))
+        return settle(p,false,()=>notice('收蛋条件变化，本次尚未执行，继续检查其他培育任务'));
       if(!safeView(initial,p.intent.kind)||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle)return;
       p.stage='checking';
       journal.check(p.intent.scope,p.session,p.id).then(active=>{
@@ -89,7 +91,7 @@
       if(!lock()){p.stage='ready';return;}held=true;
       const fresh=snapshot(true);
       if(fresh?.scope&&fresh.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
-      if(!safeView(fresh,p.intent.kind)||!safeView(fresh,C.eggKind(cfg,fresh))||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
+      if(!safeView(fresh,p.intent.kind)||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
         return settle(p,false,()=>notice('现场条件变化，本次尚未执行，等待安全时机'));
       const intent=C.plan(cfg,fresh,clock());
       if(p.intent.kind==='feed'&&(!proofEqual(intent,p.intent)||clock()-p.intent.observedAt>10000||
@@ -166,7 +168,8 @@
       if(!grant||now>=grant.expires)return stop('会话授权已过期，请重新启用');
       const initial=snapshot(false);
       if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
-      if(!safeView(initial,C.eggKind(cfg,initial))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
+      const idleReason=freshView(initial)&&C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
+      if((!safeView(initial,C.eggKind(cfg,initial))&&!safeView(initial,null))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
       const proposal=C.plan(cfg,initial,now);
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);

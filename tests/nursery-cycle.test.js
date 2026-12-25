@@ -142,6 +142,14 @@ test('等待提示由真实空位、授权名单与明确重复蛋状态区分',
  const s={...orig(),residents:[],candidates:[],eggCap:4};
  assert.match(C.plan(cfg([],{collectEggs:true}),s,1000).reason,/暂无可收取/);
  assert.match(C.plan(cfg([],{collectEggs:true}),{...s,eggs:[{uid:'dup',ready:true,disposition:'skip'}]},1000).reason,/明确跳过/);
- assert.match(C.plan(cfg([],{mode:'breed',parents:[{uid:'d'}]}),s,1000).reason,/暂无可用百变怪/);
+ assert.match(C.plan(cfg([],{mode:'breed',parents:[{uid:'d'}]}),s,1000).reason,/蛋亲代名单加入一只可用的百变怪/);
  assert.match(C.plan(cfg([{uid:'missing',target:100}]),s,1000).reason,/暂无符合授权的待训练/);
+});
+
+test('收蛋独立条件未满足不封锁已授权的电脑训练；没有百变怪时只提示而不擅自补入',()=>{
+ const s={...orig(),eggActionIdle:false,eggSettlementIdle:false,eggs:[{uid:'e',ready:true,disposition:'collect'}],eggActionReason:'队伍未满，等待战斗结束后收蛋'};
+ assert.equal(C.plan(cfg(undefined,{collectEggs:true}),s,1000).kind,'remove');
+ assert.match(C.plan(cfg([],{collectEggs:true}),s,1000).reason,/队伍未满/);
+ s.eggs=[];s.settlementIdle=s.nativeActionIdle=false;
+ assert.match(C.passiveReason(cfg([],{mode:'auto',parents:[{uid:'y'}],collectEggs:true}),s),/名单加入一只可用的百变怪/);
 });

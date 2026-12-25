@@ -17,9 +17,10 @@ test('账号、过期或损坏数据不能伪报状态',()=>{
  assert.equal(M.project(s,'same',16000).kind,'wait');
  assert.equal(M.project({...s,unlocked:false},'same',10000).kind,'locked');
 });
-test('养成中心模板有培育/果子/实力榜/性格四个可访问切换页',()=>{
+test('养成中心模板按培育/果子/性格/实力榜的顺序排列四个可访问切换页',()=>{
  const html=M.centerMarkup();for(const id of ['pc-growth-nursery','pc-growth-berry','pc-growth-ranking','pc-growth-nature','pc-growth-nursery-body','pc-berry-panel','pc-growth-ranking-body','pc-growth-nature-body','pc-nursery-body'])
    assert.match(html,new RegExp('id="'+id+'"'));
+ assert.deepEqual([...html.matchAll(/<button[^>]+id="pc-growth-(nursery|berry|nature|ranking)"[^>]+role="tab"/g)].map(m=>m[1]),['nursery','berry','nature','ranking']);
  assert.match(html,/id="pc-growth-ranking-body"[^>]+hidden/);assert.match(html,/id="pc-berry-panel"[^>]+hidden/);
 });
 test('当前训练优先显示满级时间、实际等级上限和未知，蛋保持普通图标',()=>{

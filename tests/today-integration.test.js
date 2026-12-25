@@ -202,12 +202,34 @@ test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰�
 });
 
 test('性格预测是养成基地独立子页，只在打开时读取自有库存，不占据其他主导航',()=>{
-  const h=dailyFixture();let reads=0;
-  const scope=h.ctx.PCG_BERRIES.scope(h.snapshot());
-  h.ctx.PCG_NATIVE_NAVIGATION.natureInventory=()=>{reads++;return {scope,complete:true,rows:[],total:0,offset:0,nextOffset:null};};
-  h.node('launcher').onclick();h.tick();assert.equal(reads,0);
-  h.tab('growth').onclick();h.tick();assert.equal(reads,0);
-  h.node('growth-nature').onclick();h.advance();assert.equal(h.node('growth-nature-body').hidden,false);assert.equal(h.node('growth-nursery-body').hidden,true);assert.equal(h.node('growth-nature').getAttribute('aria-selected'),'true');assert.ok(reads>0);
+  const h=dailyFixture(),native=require('./native-navigation-harness.cjs').nurseryHarness(),vm=require('node:vm'),fs=require('node:fs');
+  for(const file of ['nature-forecast.js','nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
+  const P=native.native.PCG_NATURE_PLANNER,ns=native.namespace,s=native.get(),g=ns.Game;
+  ns.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};
+  ns.TASTES={ORDER:P.ORDER,ITEM:P.ITEM,valid:t=>P.normalizeTaste(t)!==undefined,natureOf:P.natureOf,
+    mult:(t,k)=>P.multipliers(t)[k],feed:P.feed,draw:(t,r)=>P.forecast({uid:'y',td:0,taste:t},()=>r(),1)[0].taste};
+  const m=g.getMon('y');m.id=373;m.shiny=true;s.items={};
+  // First page contains an unverifiable taste; it must not hide the valid shiny Salamence.
+  s.mons.unshift({uid:'unverified',id:1,level:10,taste:{h:'invalid'}});
+  ns.FORMS.baseOf=id=>id;g.DEX={373:{}};g.bagOk=()=>null;g.tastesOpen=()=>true;g.itemCount=()=>0;g.fixedRoll=()=>.2;
+  for(const method of ['liveScope','natureInventory','natureStatus'])h.ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];
+  const reads=()=>native.requests.filter(r=>r.command==='natureInventory').length;
+  const old=native.isolated.PCG_BERRIES.scope(s);
+  assert.notEqual(old,native.bridge.liveScope());assert.equal(native.bridge.natureInventory({scope:old}).complete,false);
+  const baseline=reads();
+  h.node('launcher').onclick();h.tick();assert.equal(reads(),baseline);
+  h.tab('growth').onclick();h.tick();assert.equal(reads(),baseline);
+  h.node('growth-nature').onclick();h.advance();assert.equal(h.node('growth-nature-body').hidden,false);assert.equal(h.node('growth-nursery-body').hidden,true);assert.equal(h.node('growth-nature').getAttribute('aria-selected'),'true');assert.ok(reads()>baseline);
+  const filter=h.node('nature-filter'),search=h.node('nature-search');filter.value='shiny';search.value='暴飞龙';filter.onchange();
+  assert.match(h.node('nature-list').innerHTML,/暴飞龙/);assert.match(h.node('nature-inventory-note').textContent,/符合筛选 1 只.*1 只数据待核实/);
+  h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});assert.match(h.node('nature-current').innerHTML,/暴飞龙/);
+  assert.equal(native.requests.filter(r=>r.command==='natureStatus').at(-1).scope,native.bridge.liveScope());
+  ns.Clock.sure=false;h.node('nature-confirm').checked=true;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-confirm').checked,false);assert.match(h.node('nature-current').textContent,/不可核实/);assert.equal(h.node('nature-plan').textContent,'');
+  h.node('nature-refresh').onclick();assert.match(h.node('nature-inventory-note').textContent,/暂未读完/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暂无符合条件/);
+  ns.Clock.sure=true;h.advance();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);
+  native.lost(true);h.advance();assert.match(h.node('nature-inventory-note').textContent,/等待游戏账号/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);
+  native.lost(false);s.trainer={...s.trainer,id:101};s.link={from:'kanto',to:'johto',side:'to'};s.mons=[];
+  h.advance();assert.match(h.node('nature-inventory-note').textContent,/已读取 0/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暴飞龙/);assert.deepEqual(native.calls,[]);
   h.node('growth-berry').onclick();h.advance();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
   assert.deepEqual(h.actions,[]);
 });

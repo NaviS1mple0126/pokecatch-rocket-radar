@@ -919,16 +919,16 @@ function nurseryOrdinaryBattle(h){
  h.namespace.App.current='adventure';
  h.set({...s,mons:[...s.mons,...team],team:team.map(m=>m.uid),adv:{...s.adv,node:0,nodes:[{type:'wild'}],battle:{kind:'wild',wk:s.wildN-1,enemies:[{id:16,shiny:false}]}}});
 }
-test('普通已确认非闪野怪且满队时只允许核实、收蛋；不放宽训练且保留战斗队伍与K',async()=>{
+test('已确认普通野怪战斗无需等待清图即可收蛋与取回训练成员，保留队伍及K',async()=>{
  const h=advancedEggHarness({resolved:false,shiny:false});nurseryOrdinaryBattle(h);
  const s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true),before=JSON.stringify([h.get().adv,h.get().wildN,h.get().team]);
- assert.equal(s.settlementIdle,false);assert.equal(s.nativeActionIdle,false);assert.equal(s.eggSettlementIdle,true);assert.equal(s.eggActionIdle,true);
+ assert.equal(s.settlementIdle,true);assert.equal(s.nativeActionIdle,true);assert.equal(s.eggSettlementIdle,true);assert.equal(s.eggActionIdle,true);
  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),g.grant).ok,true);await new Promise(r=>setImmediate(r));
  const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'collect');
  assert.equal(h.bridge.nurseryEggAction(h.intent(after,'collect'),g.grant).ok,true);
  assert.equal(JSON.stringify([h.get().adv,h.get().wildN,h.get().team]),before);assert.deepEqual(h.calls,[['resolve','egg'],['collect','egg']]);
  const r=nurseryHarness();nurseryOrdinaryBattle(r);const t=r.bridge.nurseryCycle(['x']),grant=r.bridge.nurseryArm(t.scope,[{uid:'x',target:70}],true);
- assert.equal(r.bridge.nurseryReturn({scope:t.scope,uid:'x',residentUids:t.residents.map(m=>m.uid),eggUids:t.eggs.map(e=>e.uid),hatched:t.hatched},70,grant.grant).called,false);assert.deepEqual(r.calls,[]);
+ const route=JSON.stringify([r.get().adv,r.get().team,r.get().wildN]);assert.equal(r.bridge.nurseryReturn({scope:t.scope,uid:'x',residentUids:t.residents.map(m=>m.uid),eggUids:t.eggs.map(e=>e.uid),hatched:t.hatched},70,grant.grant).ok,true);assert.deepEqual(r.calls,[['remove','x']]);assert.equal(JSON.stringify([r.get().adv,r.get().team,r.get().wildN]),route);
 });
 test('普通收蛋放宽仅限满队、当前K真实普通野怪，特殊/闪光/未知/操作抢占只拒绝不调用',()=>{
  for(const mutate of [
@@ -966,4 +966,23 @@ test('完整托管链路：普通非闪野怪满队，持久日志授权后依�
  for(let i=0;i<12;i++){h.advance(1100);executor.pulse();await wait();}
  assert.deepEqual(h.calls,[['resolve','egg'],['collect','egg']]);assert.equal(h.get().stats.hatched,4);assert.equal(h.get().pension.eggs[0].uid,'future');
  assert.equal(JSON.stringify([h.get().adv,h.get().wildN,h.get().team]),before);assert.equal((await journal.read(s.scope)).pending,null);assert.equal(executor.state().phase,'armed');
+});
+
+test('未满战斗队收蛋暂缓，但已授权的训练成员可从电脑入驻，亲代可按保底催蛋，不变更战斗',()=>{
+ for(const type of ['add','feed']){
+  const a=type==='add'?nurseryAddHarness():nurseryFeedHarness(),h=type==='add'?a.h:a;
+  nurseryOrdinaryBattle(h);h.get().team.pop();const before=JSON.stringify([h.get().adv,h.get().team,h.get().wildN]);
+  const view=h.bridge.nurseryCycle([],true);assert.equal(view.eggActionIdle,false);assert.equal(view.nativeActionIdle,true);
+  if(type==='add'){assert.equal(h.bridge.nurseryAdd(a.intent,a.grant.grant).ok,true);assert.deepEqual(h.calls,[['add','offscreen']]);}
+  else{const p=a.intent();assert.equal(p.kind,'feed');assert.equal(h.bridge.nurseryFeed(p,a.arm().grant).ok,true);assert.deepEqual(h.calls,[['feed','berry-pecha'],['save']]);}
+  assert.equal(JSON.stringify([h.get().adv,h.get().team,h.get().wildN]),before);
+ }
+});
+test('战斗时不移动路线成员；新出现异色或奖励时不换人、不用果子',()=>{
+ for(const change of [h=>{h.get().road=['offscreen'];},h=>{h.get().adv.battle.enemies[0].shiny=true;},h=>{h.get().adv.reward={};}]){
+  const a=nurseryAddHarness(),h=a.h;nurseryOrdinaryBattle(h);change(h);
+  assert.equal(h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(h.calls,[]);
+ }
+ const a=nurseryFeedHarness();nurseryOrdinaryBattle(a);const i=a.intent(),grant=a.arm();a.get().adv.event={};
+ assert.equal(a.bridge.nurseryFeed(i,grant.grant).called,false);assert.deepEqual(a.calls,[]);
 });

@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
-function page(memory,scope='native-a',openGrowth=true,extra=[]){
+function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
   const arms=[],reads=[],eggCalls=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
@@ -9,6 +9,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[]){
     {uid:'parent',id:1,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true}];
   const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
+    if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
     ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
@@ -225,4 +226,33 @@ test('来源未就绪时仍持久化等待授权，恢复后一次接管，不�
   a.sourceReady(true);a.nativeIdle(false);a.h.advance(1500);a.h.tick();await wait();await wait();
   assert.equal(a.arms.length,1);assert.match(get('message').textContent,/授权已启用.*原生操作未到安全时机/);
   assert.deepEqual(a.eggCalls,[]);
+});
+
+test('用户界面托管缺少百变怪时直接提示配置，无需误等战斗；单独获授权的就绪蛋仍可收取',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k),aut=a.get('pc-auto-track');
+ a.nativeOpen(false);aut.checked=false;aut.onchange({target:aut});
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ get('parent-target').value='parent';get('parent-add').onclick();get('collect').checked=true;get('collect').onchange();
+ a.settlementIdle(false);a.nativeIdle(false);
+ await get('start').onclick();await wait();
+ for(let i=0;i<3;i++){a.h.advance(1000);a.h.tick();await wait();}
+ assert.equal(a.arms.length,1);assert.match(get('message').textContent,/蛋亲代名单加入一只可用的百变怪/);assert.deepEqual(a.eggCalls,[]);
+ a.readyEgg();a.settlementIdle(true);a.nativeIdle(true);
+ for(let i=0;i<8;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+ assert.deepEqual(a.eggCalls,['ready-egg']);
+});
+
+test('真实内容入口：远离闪点时已准备的培育动作先于下一垫步重开；进入近窗口后恢复路闪优先',async()=>{
+ const hooks={},a=page({},'native-a',true,[],hooks),get=k=>a.get('pc-nursery-task-'+k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ a.readyEgg();get('collect').checked=true;get('collect').onchange();
+ await get('start').onclick();await wait();assert.equal(a.arms.length,1);
+ // Stage synchronously, before the persistent journal resolves.
+ a.h.advance(1500);a.h.tick();assert.equal(hooks.busy(),true,'已准备的远窗培育动作须优先于发起下一垫步');
+ a.h.setSave({...a.h.snapshot(),wildN:165});
+ assert.equal(hooks.busy(),false,'近窗口的仅准备培育日志不得阻塞精准追踪');
+ await wait();a.h.advance(1500);a.h.tick();await wait();assert.deepEqual(a.eggCalls,[]);
+ const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
+ for(let i=0;i<6;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+ assert.deepEqual(a.eggCalls,['ready-egg']);assert.equal(hooks.busy(),false);
 });

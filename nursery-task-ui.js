@@ -17,7 +17,7 @@
   function filterMembers(rows,{query='',shiny='all',levels='all',rarity='all',market='level',isParent=false,listed=[],parents=[]}={}){
     const q=String(query).trim().normalize('NFKC').toLowerCase(),existing=new Set(listed.map(m=>m.uid)),hasDitto=parents.some(m=>m.ditto===true||rows.some(r=>r.uid===m.uid&&r.ditto));
     const filtered=rows.filter(m=>configurable(m)&&!existing.has(m.uid)&&
-      (isParent?(m.ditto?!hasDitto:m.breedingEligible===true):!m.ditto)&&
+      (isParent?(m.ditto?!hasDitto:m.breedingEligible===true&&m.familyState!=='full'):!m.ditto)&&
       (shiny==='all'||m.shiny===(shiny==='shiny'))&&
       (levels==='all'||(levels==='max'?m.level===100:m.level<100))&&
       (rarity==='all'||(rarity==='other'?!['common','uncommon','rare'].includes(tier(m,isParent)):tier(m,isParent)===rarity))&&
@@ -196,7 +196,7 @@
         const pageCount=Math.max(1,Math.ceil(result.length/PAGE));p.page=Math.max(0,Math.min(p.page,pageCount-1));
         const list=result.slice(p.page*PAGE,(p.page+1)*PAGE);visibleIds[kind]=new Set(list.map(m=>m.uid));
         const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':'无符合筛选的成员';
-        const opts='<option value="">'+label+'</option>'+list.map(m=>'<option value="'+escape(m.uid)+'">'+escape(name(m.id))+(m.shiny?' ✦':'')+' · Lv.'+m.level+(isParent?' · '+(rarityNames[tier(m,true)]||'未分类'):'')+(isParent&&validMarket(m)?' · 常规蛋 '+escape(name(m.eggSpecies))+(market!=='level'?' · 价值 '+m.marketValue.toFixed(2):''):'')+' · '+location(m)+'</option>').join('');
+        const opts='<option value="">'+label+'</option>'+list.map(m=>'<option value="'+escape(m.uid)+'">'+escape(name(m.id))+(m.shiny?' ✦':'')+' · Lv.'+m.level+(isParent?' · '+(rarityNames[tier(m,true)]||'未分类'):'')+(isParent&&validMarket(m)?' · 常规蛋 '+escape(name(m.eggSpecies))+(market!=='level'?' · 价值 '+m.marketValue.toFixed(2):''):'')+' · '+location(m)+(isParent&&!m.ditto&&m.familyState==='unknown'?' · 家族待核实':'')+'</option>').join('');
         if(opts!==cache){const old=get(p.target).value;get(p.target).innerHTML=opts;get(p.target).value=visibleIds[kind].has(old)?old:'';}
         get(p.prefix+'result-count').textContent=(inventoryError?'库存待核实 · ':inventoryReady?'':'读取中 · ')+(market==='top5'?new Set(result.map(m=>m.eggSpecies)).size+' 蛋种 · ':'')+result.length+' 只'+(pageCount>1?' · '+(p.page+1)+'/'+pageCount+' 页':'');
         get(p.prefix+'prev').disabled=p.page===0||busy();get(p.prefix+'next').disabled=p.page>=pageCount-1||busy();
@@ -207,7 +207,7 @@
       const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb?.(id,shiny,true)||'';
       function rows(list,isParent){
         return list.map((q,i)=>{const live=[...res,...pc].find(m=>m?.uid===q.uid),stored=inventory.get(q.uid),m=live||stored,label=live?(res.some(m=>m?.uid===q.uid)?'培育中':'电脑'):stored?location(stored):'状态待核实',id=m?.id??q.id,shiny=m?m.shiny===true:q.shiny===true;
-          const desc=isParent?(m?'Lv.'+m.level+' · ':'')+(m?.ditto||q.ditto?'百变怪 · ':'亲代 · ')+label:(m?'Lv.'+m.level+' → ':'目标 Lv.')+q.target+' · '+label;
+          const desc=isParent?(m?'Lv.'+m.level+' · ':'')+(m?.ditto||q.ditto?'百变怪 · ':'亲代 · ')+label+(m?.familyState==='full'?' · 家族已满 · 跳过':m?.familyState==='unknown'&&!m.ditto?' · 家族待核实':''):(m?'Lv.'+m.level+' → ':'目标 Lv.')+q.target+' · '+label;
           return '<article>'+thumb(id,shiny)+'<b>'+escape(name(id))+(shiny?' ✦':'')+'</b><small>'+escape(desc)+'</small><div class="pc-nursery-order"><button type="button" aria-label="提高优先级" data-index="'+i+'" data-move="-1"'+(busy()||i===0?' disabled':'')+'>↑</button><button type="button" aria-label="降低优先级" data-index="'+i+'" data-move="1"'+(busy()||i===list.length-1?' disabled':'')+'>↓</button><button type="button" aria-label="移除" data-remove="'+i+'"'+(busy()?' disabled':'')+'>×</button></div></article>';
         }).join('')||(isParent?'<p>尚未添加繁育名单。</p>':'<p>尚未添加训练名单。</p>');
       }
@@ -228,7 +228,7 @@
       if(!action)return '';
       const eggSafe=egg&&s.eggActionIdle===true&&s.eggSettlementIdle===true;
       if(egg&&!eggSafe&&typeof s.eggActionReason==='string'&&s.eggActionReason)return s.eggActionReason;
-      if(!eggSafe&&s.settlementIdle!==true)return '战斗、事件或奖励尚未结算';
+      if(!eggSafe&&s.settlementIdle!==true)return s.nativeActionReason||'战斗、事件或奖励尚未结算';
       if(s.modalIdle!==true)return '请先处理游戏弹窗';
       if(!eggSafe&&s.nativeActionIdle!==true)return '当前游戏页面或原生操作未到安全时机（可切到培育屋）';
       const guard=options.guard(false);
@@ -360,7 +360,7 @@
     get('queue').onclick=e=>changeList(e,false);
     get('parent-add').onclick=()=>{
       const uid=get('parent-target').value;if(busy()||!loaded)return;const m=freshMember(uid,'parent');
-      if(!m||(!m.ditto&&m.breedingEligible!==true)||parents.some(q=>q.uid===uid)||m.ditto&&parents.some(q=>q.ditto)||new Set([...ids(),uid]).size>128)return;
+      if(!m||(!m.ditto&&(m.breedingEligible!==true||m.familyState==='full'))||parents.some(q=>q.uid===uid)||m.ditto&&parents.some(q=>q.ditto)||new Set([...ids(),uid]).size>128)return;
       const updated=[...parents,{uid,id:m.id,ditto:m.ditto===true,shiny:m.shiny===true}];if(!executor.edit(scope,queue,updated,mode,feed))return;
       parents=updated;save();render();
     };
@@ -418,7 +418,7 @@
       if(s)journal.pauseCurrent(s).catch(()=>{if(rev===revision&&s===scope){message='暂停授权未能保存';render();}});
       executor.disable();get('collect').checked=false;render();
     };
-    return {tick};
+    return {tick,get pending(){return executor.state().pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};
 })(typeof window==='undefined'?globalThis:window);

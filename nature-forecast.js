@@ -98,9 +98,9 @@
       if(!rows)return fail('电脑库存未完整加载');
       rows.sort((a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
       if(offset>rows.length)return fail('库存分页已变化，请重新读取');
-      const projected=rows.slice(offset,offset+limit).map(mon=>pcMon(env,mon));
-      if(projected.some(mon=>!mon))return fail('本页个体或口味数据待核实');
-      return {...head,complete:true,rows:projected.map(({taste,...row})=>row),total:rows.length,offset,
+      const page=rows.slice(offset,offset+limit),projected=[];
+      for(const mon of page){try{const row=pcMon(env,mon);if(row)projected.push(row);}catch{/* Unverifiable members are never selectable. */}}
+      return {...head,complete:true,rows:projected.map(({taste,...row})=>row),skipped:page.length-projected.length,total:rows.length,offset,
         nextOffset:offset+limit<rows.length?offset+limit:null,reason:null};
     }catch{return fail('原生电脑库存读取失败');}
   }
