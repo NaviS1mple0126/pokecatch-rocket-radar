@@ -46,7 +46,7 @@ test('UI 使用统一 IDs、明确仅供参考/不执行，挂单到期不报告
 test('未来六小时预报北京时间跨日，额度用完仍显示原生氛围与匹配速度',()=>{
  const c=context(),s=fixture(),start=Date.parse('2026-12-25T15:00:00Z');s.now=start+1000;s.quotas[0].available=0;
  s.market={start,end:start+3600000,level:1,speed:1,future:Array.from({length:6},(_,i)=>({start:start+(i+1)*3600000,level:i%4,speed:1+i,golden:i===3}))};
- const html=c.PCG_TRADE_PLAN_UI.summary(s);assert.match(html,/未来6小时 · 北京时间/);assert.match(html,/次日 00:00/);assert.match(html,/火爆 · 黄金/);assert.match(html,/×6/);assert.equal((html.match(/data-level=/g)||[]).length,6);
+ const html=c.PCG_TRADE_PLAN_UI.summary(s);assert.match(html,/未来6小时 · 北京时间/);assert.match(html,/data-market-level="1"/);assert.match(html,/data-tier="0" data-quota="empty"/);assert.match(html,/data-tier="2" data-quota=/);assert.match(html,/次日 00:00/);assert.match(html,/火爆 · 黄金/);assert.match(html,/×6/);assert.equal((html.match(/data-level=/g)||[]).length,6);
  s.market.future=[];assert.match(c.PCG_TRADE_PLAN_UI.summary(s),/游戏时间待核实/);
 });
 

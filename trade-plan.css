@@ -44,7 +44,18 @@
 #pc-hud #pc-trade-panel .pc-trade-forecast-head strong{font-size:12px;color:var(--pc-text)}
 #pc-hud #pc-trade-panel .pc-trade-forecast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 #pc-hud #pc-trade-panel .pc-trade-forecast>div{display:flex;flex-wrap:wrap;gap:2px 5px;align-items:center;justify-content:center;padding:5px 3px;border-radius:6px;background:var(--pc-bg);color:var(--pc-muted);font-size:11px;font-variant-numeric:tabular-nums}
-#pc-hud #pc-trade-panel .pc-trade-forecast b{color:var(--pc-text)}
-#pc-hud #pc-trade-panel .pc-trade-forecast [data-level="2"] b{color:var(--pc-success)}
-#pc-hud #pc-trade-panel .pc-trade-forecast [data-level="3"]{box-shadow:inset 0 0 0 1px #d39b56;background:var(--pc-red-soft)}
-#pc-hud #pc-trade-panel .pc-trade-forecast [data-level="3"] b{color:var(--pc-warning)}
+/* 市场氛围与稀有度使用不同语义色，保持黑红终端基底。 */
+#pc-hud #pc-trade-panel :is(.pc-trade-mode,.pc-trade-forecast>div){--pc-mood:#aab6c9;--pc-mood-bg:#202631;--pc-mood-edge:#415169}
+#pc-hud #pc-trade-panel :is([data-market-level="0"],.pc-trade-forecast [data-level="0"]){--pc-mood:#afc9ed;--pc-mood-bg:#1d293b;--pc-mood-edge:#4c678b}
+#pc-hud #pc-trade-panel :is([data-market-level="1"],.pc-trade-forecast [data-level="1"]){--pc-mood:#ffdb91;--pc-mood-bg:#382d20;--pc-mood-edge:#876236}
+#pc-hud #pc-trade-panel :is([data-market-level="2"],.pc-trade-forecast [data-level="2"]){--pc-mood:#80efd0;--pc-mood-bg:#18382f;--pc-mood-edge:#3b8b75}
+#pc-hud #pc-trade-panel :is([data-market-level="3"],.pc-trade-forecast [data-level="3"]){--pc-mood:#ffd08a;--pc-mood-bg:#492333;--pc-mood-edge:#ca5269}
+#pc-hud #pc-trade-panel .pc-trade-mode b{background:var(--pc-mood-bg);color:var(--pc-mood);border:1px solid var(--pc-mood-edge);border-radius:5px;padding:2px 7px}
+#pc-hud #pc-trade-panel .pc-trade-forecast>div{background:linear-gradient(135deg,var(--pc-mood-bg),#151721);border:1px solid var(--pc-mood-edge);border-left:3px solid var(--pc-mood);color:#e3e8f2}
+#pc-hud #pc-trade-panel .pc-trade-forecast b,#pc-hud #pc-trade-panel .pc-trade-forecast small{color:var(--pc-mood)}
+#pc-hud #pc-trade-panel .pc-trade-quotas>div{--pc-tier:#c0cddd;--pc-tier-bg:#252d3a;--pc-tier-edge:#536177;border:1px solid var(--pc-tier-edge);border-top:2px solid var(--pc-tier);background:linear-gradient(150deg,var(--pc-tier-bg),#181a23)}
+#pc-hud #pc-trade-panel .pc-trade-quotas>[data-tier="1"]{--pc-tier:#9dcaff;--pc-tier-bg:#22344c;--pc-tier-edge:#496f9d}
+#pc-hud #pc-trade-panel .pc-trade-quotas>[data-tier="2"]{--pc-tier:#e6b9ff;--pc-tier-bg:#36283f;--pc-tier-edge:#8f5da6}
+#pc-hud #pc-trade-panel .pc-trade-quotas>div>span,#pc-hud #pc-trade-panel .pc-trade-quotas>div>b{color:var(--pc-tier)}
+#pc-hud #pc-trade-panel .pc-trade-quotas>[data-quota="empty"]>b{opacity:.78}
+#pc-hud #pc-trade-panel .pc-trade-quotas>[data-quota="unknown"]>b{color:var(--pc-muted)}

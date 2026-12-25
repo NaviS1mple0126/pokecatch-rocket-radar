@@ -46,9 +46,9 @@
   function thumb(id, shiny, art = false) {
     const valid = Number.isSafeInteger(id) && id > 0 && id <= 999999;
     const path = valid ? '/assets/pokemon/' + (shiny === true ? 'shiny/' : '') + id + '.png?i=2012' : '';
-    // 原生像素战斗图有大量透明边缘，交换的小卡片优先使用游戏原生静态立绘。
+    // 原生像素战斗图有大量透明边缘，所有小卡片可优先使用同形态、同闪光状态的静态立绘。
     const image = valid && art === true ? '/assets/pokemon/art/' + (shiny === true ? 'shiny/' : '') + 'still/' + id + '.png?i=2012' : path;
-    const fallback = image !== path ? ' data-pcg-mon-fallback="'+path+'"' : '';
+    const fallback = image !== path ? ' data-pcg-mon-art data-pcg-mon-fallback="'+path+'"' : '';
     return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (image ?
       '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite'+fallback+'>' : '') + '</span>';
   }
@@ -57,15 +57,18 @@
     const ours=img=>img?.matches?.('#pc-hud .pc-mon-thumb img[data-pcg-mon-sprite]');
     root.document.addEventListener('load', event => {
       const img=event.target;
-      if(ours(img))img.setAttribute('data-pcg-mon-ready','');
+      if(ours(img)){img.hidden=false;img.setAttribute('data-pcg-mon-ready','');}
     },true);
     root.document.addEventListener('error', event => {
       const img = event.target;
       if(!ours(img))return;
       img.removeAttribute('data-pcg-mon-ready');
       const fallback=img.getAttribute('data-pcg-mon-fallback');
-      if(/^\/assets\/pokemon\/(?:shiny\/)?[1-9]\d{0,5}\.png\?i=2012$/.test(fallback||'')){
-        img.removeAttribute('data-pcg-mon-fallback');img.src=fallback;return;
+      const art=/^\/assets\/pokemon\/art\/(shiny\/)?still\/([1-9]\d{0,5})\.png\?i=2012$/.exec(img.getAttribute('src')||'');
+      img.removeAttribute('data-pcg-mon-art');
+      img.removeAttribute('data-pcg-mon-fallback');
+      if(art&&fallback==='/assets/pokemon/'+(art[1]||'')+art[2]+'.png?i=2012'){
+        img.hidden=false;img.src=fallback;return;
       }
       img.hidden=true;
     },true);

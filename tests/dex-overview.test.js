@@ -67,7 +67,7 @@ test('实际图鉴UI缺项的去进化按钮打开正确前置，已登记的迟
  c.PCG_NATIVE_NAVIGATION.openDexMon=q=>{actions.push(q);return {ok:true};};
  let collapsed=0;const ui=api.connect(get,()=>assert.fail('去进化不得跳路闪'),{lookup:()=>assert.fail('不查候选')},{opened:()=>collapsed++});
  get('pc-dex-mode').value='forms';get('pc-dex-region').value='all';get('pc-dex-stock').value='evolve';get('pc-dex-search').value='368';
- ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-evolve="368">去进化/);assert.doesNotMatch(get('pc-dex-rows').innerHTML,/查候选/);
+ ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-evolve="368">去进化/);assert.match(get('pc-dex-rows').innerHTML,/\/assets\/pokemon\/art\/shiny\/still\/368\.png/);assert.doesNotMatch(get('pc-dex-rows').innerHTML,/查候选/);
  get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});
  assert.equal(actions.length,1);assert.equal(actions[0].uid,'x');assert.equal(collapsed,1);
  snapshot={...snapshot,dex:{368:{shiny:true,n:0}}};get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});assert.equal(actions.length,1);

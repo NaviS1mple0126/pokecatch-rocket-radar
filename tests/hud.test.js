@@ -331,3 +331,13 @@ test('路闪顶部按任务名/状态、距离/K、最近闪点、独立诊断�
   assert.match(top, /\.pc-next \{[^}]*flex-wrap: nowrap/);
   assert.match(top, /\[data-candidate-inline="true"\]\) #pc-road-panel \.pc-list,[\s\S]*?overflow: visible; overscroll-behavior: auto/);
 });
+
+test('路闪候选、当前目标与树果预演显示精确异色形态的原生静态立绘，不改变选择入口',()=>{
+  const ui=load().PCG_HUD_UI,mon={id:67001,name:'花蓓蓓',probability:1,shinyGain:1,K:123,lastBase:100};
+  const sprite=/\/assets\/pokemon\/art\/shiny\/still\/67001\.png/;
+  const row=ui.candidate(mon,{hasShiny:false,chapter:'测试',need:23,active:false});
+  assert.match(row,sprite);assert.match(row,/data-id="67001" aria-pressed="false"/);assert.match(row,/pc-row-name-text/);
+  assert.match(ui.tracking({...mon,state:'pending',remaining:23}),sprite);
+  assert.match(ui.berryPreview([{track:mon,keys:[]}],true),sprite);
+  assert.doesNotMatch(ui.tracking({name:'等待',state:'paused'}),/data-pcg-mon-sprite/);
+});

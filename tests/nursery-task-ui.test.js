@@ -53,6 +53,7 @@ test('两份名单独立、优先级上下调整、模式及连续收蛋一起�
  for(const uid of ['chosen','second']){get('target').value=uid;get('level').value='55';get('add').onclick();}
  for(const uid of ['ditto','parent']){get('parent-target').value=uid;get('parent-add').onclick();}
  assert.equal(get('train-count').textContent,'2');assert.equal(get('parent-count').textContent,'2');
+ assert.match(get('queue').innerHTML,/src="\/assets\/pokemon\/art\/shiny\/still\/25\.png\?i=2012"/);assert.match(get('parents').innerHTML,/src="\/assets\/pokemon\/art\/still\/132\.png\?i=2012"/);
  get('queue').onclick({target:{dataset:{index:'1',move:'-1'}}});
  get('parents').onclick({target:{dataset:{index:'1',move:'-1'}}});
  get('mode').value='auto';get('mode').onchange();

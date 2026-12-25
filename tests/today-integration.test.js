@@ -188,3 +188,14 @@ test('真实 content 入口头像用当前侧栏像素，时钟未知仍可显�
   assert.ok(h.messages.every(r => !r.message.status || !Object.hasOwn(r.message.status, 'avatarSprite')));
   assert.deepEqual(h.network, []); assert.deepEqual(h.actions, []);
 });
+
+test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰其他主导航',()=>{
+  const h=dailyFixture(),tab=h.tab('dex'),body=h.node('body'),panel=h.node('collection-panel'),dex=h.node('dex-panel'),trade=h.node('trade-panel'),d=h.node('subtab-dex'),t=h.node('subtab-trade');
+  assert.equal(panel.hidden,true);assert.equal(tab.getAttribute('aria-selected'),'false');
+  tab.onclick();assert.equal(panel.hidden,false);assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(d.getAttribute('aria-selected'),'true');
+  body.scrollTop=79;t.onclick();assert.equal(tab.getAttribute('aria-selected'),'true');assert.equal(dex.hidden,true);assert.equal(trade.hidden,false);assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(d.getAttribute('aria-selected'),'false');
+  body.scrollTop=41;d.onclick();assert.equal(body.scrollTop,79);t.onclick();assert.equal(body.scrollTop,41);
+  h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(tab.getAttribute('aria-selected'),'false');
+  tab.onclick();assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(body.scrollTop,79);
+  assert.deepEqual(h.actions,[]);
+});

@@ -512,7 +512,7 @@
   #pc-hud .pc-city { display: none; }
 }
 
-#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
+#pc-hud .pc-nav { display: grid; flex: 0 0 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 0 10px 10px; background: var(--pc-ink); }
 #pc-hud .pc-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 34px; padding: 4px 6px; border: 1px solid transparent; border-radius: 7px; color: var(--pc-paper); background: transparent; font-size: 15px; font-weight: 600; }
 #pc-hud #pc-tab-today { min-width: 0; }
 #pc-hud #pc-tab-today span { min-width: 0; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
@@ -1402,7 +1402,7 @@
 }
 #pc-hud #pc-dex-rows .pc-dex-row { background: var(--pc-card-fill); border-color: var(--pc-border); box-shadow: var(--pc-card-shadow); }
 #pc-hud #pc-dex-rows .pc-dex-identity:has(.pc-mon-thumb) { align-items: center; }
-#pc-hud #pc-dex-rows .pc-dex-identity .pc-mon-thumb { flex: 0 0 28px; width: 28px; height: 28px; }
+#pc-hud #pc-dex-rows .pc-dex-identity .pc-mon-thumb { flex: 0 0 38px; width: 38px; height: 38px; }
 #pc-hud #pc-dex-panel .pc-dex-lookup:not(.pc-dex-evolve) { background: var(--pc-primary-fill); box-shadow: var(--pc-active-shadow); }
 /* 状态反馈静态分明；不在轮询列表引入动画、不移动候选行，也不把读取态做成可操作按钮。 */
 @media (hover: hover) and (pointer: fine) {
@@ -1422,12 +1422,27 @@
 }
 #pc-hud :is(button,input,summary,select,a):focus-visible { outline-color: var(--pc-focus); }
 
-/* Seven functions: compact desktop dock with icons stacked over the full labels. */
-#pc-hud .pc-nav{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:5px 8px 7px}
+/* Six main functions: compact desktop dock with icons stacked over the full labels. */
+#pc-hud .pc-nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:5px 8px 7px}
 #pc-hud .pc-nav button{flex-direction:column;gap:2px;padding:3px 2px;min-height:39px;font-size:12px;line-height:1.15;text-align:center}
 #pc-hud .pc-nav button .pc-nav-icon{width:14px;height:14px;flex:0 0 14px}
 #pc-hud .pc-nav button span{min-width:0;white-space:nowrap}
 #pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav{padding:4px 5px 6px;gap:3px}
 #pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{font-size:12px;min-height:32px;padding:2px;gap:1px}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media(max-width:350px){#pc-hud .pc-nav{grid-template-columns:repeat(4,minmax(0,1fr))}#pc-hud .pc-nav-long{display:none}#pc-hud .pc-nav-short{display:inline}}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:350px){#pc-hud .pc-nav{grid-template-columns:repeat(3,minmax(0,1fr))}#pc-hud .pc-nav-long{display:none}#pc-hud .pc-nav-short{display:inline}}
+
+#pc-hud .pc-dex-tabs .pc-nav-icon{width:16px;height:16px;flex:0 0 16px}
+
+#pc-hud #pc-dex-rows .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
+
+/* 路闪头像与名称同一行，保留原本候选按钮与追踪状态布局。 */
+#pc-hud #pc-road-panel .pc-row-name{display:flex;align-items:center;gap:7px}
+#pc-hud #pc-road-panel .pc-row-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pc-hud #pc-road-panel :is(.pc-row-name,.pc-road-track-thumb) .pc-mon-thumb{width:34px;height:34px;flex:0 0 34px}
+#pc-hud #pc-road-panel .pc-track-heading:has(.pc-road-track-thumb){grid-template-columns:34px minmax(0,1fr)}
+#pc-hud #pc-road-panel .pc-road-track-thumb{grid-row:1/3;align-self:center}
+#pc-hud #pc-road-panel .pc-preview-mon{display:flex;align-items:center;gap:6px;min-width:0}
+#pc-hud #pc-road-panel .pc-preview-mon>span:not(.pc-mon-thumb){color:inherit;overflow-wrap:anywhere}
+#pc-hud #pc-road-panel .pc-preview-mon .pc-mon-thumb{width:28px;height:28px;flex:0 0 28px}
+#pc-hud #pc-road-panel .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}

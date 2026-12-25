@@ -54,5 +54,5 @@ test('ranking UI includes filter and pagination controls, and static estimates c
  const {PCG_RANKING:R}=fixture();const html=R.markup();for(const id of ['type','mode','search','owned','prev','next','rows','status','page'])assert.match(html,new RegExp('id="pc-rank-'+id+'"'));
  assert.match(html,/历史游戏/);assert.match(html,/理论比较，不等于实际胜率/);
  const escaped=R.rowsMarkup([{id:1,name:'<bad>',types:['fire'],type:'fire',skills:[{label:'<badmove>',category:'phys',power:1,accuracy:1,attack:1,value:1}],panel:{hp:1,def:1,spd:1},powerRank:1,combinedRank:1,powerScore:100,combinedScore:100}],new Set(),'power');
- assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);
+ assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);assert.match(escaped,/pc-rank-number">第1名</);assert.doesNotMatch(escaped,/data-medal/);
 });

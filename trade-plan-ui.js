@@ -30,8 +30,8 @@
     if(s.mode==='online')return '<span class="pc-trade-muted">当前原生市场模式不是 NPC 模拟交换；不读取其他玩家的私有信息。</span>';
     if(s.mode!=='world')return '<span class="pc-trade-muted">原生市场数据待核实。</span>';
     const market=s.market,quotas=Array.isArray(s.quotas)?s.quotas:[];
-    return '<div class="pc-trade-mode">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+marketForecast(market,s.now)+
-      '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
+    return '<div class="pc-trade-mode" data-market-level="'+(Number.isInteger(market?.level)&&market.level>=0&&market.level<4?market.level:'unknown')+'">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+marketForecast(market,s.now)+
+      '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div data-tier="'+i+'" data-quota="'+(q?.available===0?'empty':Number.isInteger(q?.available)&&q.available>0?'open':'unknown')+'"><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
       '<div class="pc-trade-meta"><span>空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
       (quotas.some(q=>q.available==null)?'<small class="pc-trade-note">额度待核实，先打开原生交换页等待更新。</small>':'');
   }

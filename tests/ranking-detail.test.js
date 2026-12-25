@@ -98,7 +98,7 @@ test('rank click-through chooses original global rank page, exact row, clears us
  assert.equal(el['pc-rank-type'].value,type);assert.equal(el['pc-rank-mode'].value,mode);
  assert.equal(el['pc-rank-search'].value,'');assert.equal(el['pc-rank-owned'].checked,false);
  assert.match(el['pc-rank-page'].textContent,/^2 \/ /);
- assert.match(el['pc-rank-rows'].innerHTML,new RegExp('data-rank-id="'+chosen.id+'" data-rank-focus="true"[\\s\\S]*?#'+chosen.combinedRank+'<'));
+ assert.match(el['pc-rank-rows'].innerHTML,new RegExp('data-rank-id="'+chosen.id+'" data-rank-focus="true"[\\s\\S]*?第'+chosen.combinedRank+'名<'));
  assert.equal(highlightSelector,'[data-rank-id="'+chosen.id+'"][data-rank-focus="true"]');assert.ok(body.scrollTop>0);
  assert.equal(bound.locate({id:chosen.id,type,mode,scope:'other'}),false);
  save={owner:'b',mons:[]};bound.pulse();assert.doesNotMatch(el['pc-rank-rows'].innerHTML,/data-rank-focus="true"/);
@@ -114,7 +114,7 @@ test('one exact native chip callback drives the same global leaderboard row and 
  h.click(a.section,'flying','combined');
  const row=R.rankings().get('flying').combined.find(r=>r.id===73731);
  assert.equal(el['pc-rank-type'].value,'flying');assert.equal(el['pc-rank-mode'].value,'combined');
- assert.match(el['pc-rank-rows'].innerHTML,new RegExp('data-rank-id="73731" data-rank-focus="true"[\\s\\S]*?#'+row.combinedRank+'<'));
+ assert.match(el['pc-rank-rows'].innerHTML,new RegExp('data-rank-id="73731" data-rank-focus="true"[\\s\\S]*?第'+row.combinedRank+'名<'));
 });
 test('native modal observer notices exact art replacement without needing direct native callback hooks',async()=>{
  let notify=null,observations=0;
@@ -140,7 +140,7 @@ test('native rank pill insertion is immediately after exact type/rarity badge ro
  assert.match(native,/flex-wrap:wrap/);assert.match(native,/border-radius:6px/);assert.match(native,/font-size:13px/);assert.match(native,/background:var\(--pcg-rank-accent/);assert.doesNotMatch(native,/padding:5px 7px/);
 });
 
-test('computer rank chips use gold, silver and bronze only at ranks one through three',()=>{
+test('computer rank chips use Chinese labels and uniform native attribute colors',()=>{
  const D=runtime().PCG_RANK_DETAIL,types=[1,2,3,4].map((n,i)=>({type:'water',label:'水',powerRank:n,powerScore:100-i,combinedRank:n,combinedScore:100-i}));
- const m=D.markup({types});for(const n of [1,2,3])assert.match(m,new RegExp('data-medal="'+n+'">#'+n));assert.match(m,/<b>#4<\/b>/);assert.doesNotMatch(m,/data-medal="4"/);
+ const m=D.markup({types});for(const n of [1,2,3,4])assert.match(m,new RegExp('<b>第'+n+'名</b>'));assert.doesNotMatch(m,/data-medal|<b>#/);
 });

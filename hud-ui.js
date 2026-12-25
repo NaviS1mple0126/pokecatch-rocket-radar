@@ -172,8 +172,7 @@
       <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-today" role="tab" aria-selected="true" aria-controls="pc-today-panel" aria-label="今日行动">${navIcons.today}<span class="pc-nav-long">今日行动</span><span class="pc-nav-short" aria-hidden="true">今日</span></button>
         <button type="button" id="pc-tab-road" role="tab" aria-selected="false" aria-controls="pc-road-panel" aria-label="路闪追踪">${navIcons.road}<span class="pc-nav-long">路闪追踪</span><span class="pc-nav-short" aria-hidden="true">路闪</span></button>
-        <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-dex-panel" aria-label="图鉴总览">${navIcons.dex}<span class="pc-nav-long">图鉴总览</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
-        <button type="button" id="pc-tab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel" aria-label="交换方案">${navIcons.trade}<span class="pc-nav-long">交换方案</span><span class="pc-nav-short" aria-hidden="true">交换</span></button>
+        <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-collection-panel" aria-label="图鉴">${navIcons.dex}<span class="pc-nav-long">图鉴</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
         <button type="button" id="pc-tab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" aria-label="果子管理">${navIcons.berry}<span class="pc-nav-long">果子管理</span><span class="pc-nav-short" aria-hidden="true">果子</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel" aria-label="离线神兽">${navIcons.offline}<span class="pc-nav-long">离线神兽</span><span class="pc-nav-short" aria-hidden="true">离线</span></button>
         <button type="button" id="pc-tab-growth" role="tab" aria-selected="false" aria-controls="pc-growth-panel" aria-label="养成基地">${navIcons.growth}<span class="pc-nav-long">养成基地</span><span class="pc-nav-short" aria-hidden="true">养成</span></button>
@@ -239,9 +238,13 @@
       </div>
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
-        <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-tab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup() || ''}</section>
-        <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
+        <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
+          <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
+            <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${navIcons.dex}图鉴总览</button>
+            <button type="button" id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}交换方案</button>
+          </div>
+          <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-subtab-dex">
           <h3>图鉴总览</h3><div id="pc-dex-summary"></div>
           <div class="pc-dex-filters"><select aria-label="图鉴类别" id="pc-dex-mode"><option value="bonus">异色属性加成</option><option value="ordinary">普通图鉴</option><option value="forms">全部异色形态</option></select>
           <select aria-label="地区" id="pc-dex-region"><option value="all">全部地区</option><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option><option value="other">特殊</option></select>
@@ -249,6 +252,8 @@
           <input id="pc-dex-search" aria-label="查找图鉴" placeholder="搜索名称 / 编号"></div>
           <div class="pc-dex-list-head"><p id="pc-dex-status" role="status"></p><div class="pc-dex-pagination"><button id="pc-dex-prev" type="button" aria-label="上一页">‹</button><span id="pc-dex-page" aria-live="polite">1 / 1</span><button id="pc-dex-next" type="button" aria-label="下一页">›</button></div></div>
           <div id="pc-dex-rows"></div>
+          </section>
+          <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-subtab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <div id="pc-track" aria-live="polite"></div>
@@ -462,7 +467,7 @@
       const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' · ' + labels[key]).join(' ＋ ');
       const chance = track.probability < 1 ? ' · 阶段 ' + +(track.probability * 100).toFixed(1) + '%' : '';
       return `<button type="button" data-preview="${i}" ${enabled ? '' : 'disabled'}>
-        <strong>${escape(track.name)} · ${rarityLabels[rarity(track.id)]}</strong><span>${enabled ? '预约追踪' : '仅预演'}</span>
+        <strong class="pc-preview-mon">${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}<span>${escape(track.name)} · ${rarityLabels[rarity(track.id)]}</span></strong><span>${enabled ? '预约追踪' : '仅预演'}</span>
         <small>目标 K ${number(track.K)} · 剩余 ${number(Math.max(0,track.K - (track.lastBase ?? track.K)))} 场 · 需${escape(berries)}</small><small>预计投球通过 · 可补图鉴 ${track.shinyGain} 项${chance}</small></button>`;
     }).join('');
     return `<details><summary>树果预演 · 可新增 ${proposals.length} 种</summary>
@@ -486,7 +491,7 @@
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
     const time = pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" data-outcome="${escape(provisional ? 'unknown' : outcome.state)}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
-      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>${provisional ? '临近复核' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${escape(s.name)}</span>
+      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>${provisional ? '临近复核' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
       <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)}${s.collection.coveredByStock ? ' · 库存可补此形态' : ''} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
       ${outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
@@ -496,7 +501,7 @@
   function tracking(target) {
     if (!target) return '<div class="pc-track-idle"><span class="pc-track-symbol" aria-hidden="true">◎</span><div><strong>选择一只精灵，开始追踪</strong><span>点击下方候选，规划本次闪光</span></div></div>';
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '已预约', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
-    return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading"><span class="pc-mission-insignia" aria-hidden="true">R</span><strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
+    return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading">${Number.isSafeInteger(target.id)&&target.id>0?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
   root.PCG_HUD_UI = { displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

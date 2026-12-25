@@ -7,7 +7,7 @@
   const pct=(n,d)=>Math.max(0,Math.min(100,Math.trunc(100*n/d)));
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const species=id=>root.PCG_MON_VISUALS?.name(id)||root.PC_DATA?.[id]?.n||'#'+id;
-  const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb(id,shiny)||'';
+  const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb(id,shiny,true)||'';
   const eggIcon='<span class="pc-growth-icon egg" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3C10 3 5 13 5 20a11 11 0 0 0 22 0C27 13 22 3 16 3Z"/><path d="M10 19c4-4 6 0 9-3s5 1 7 1"/></svg></span>';
   const trophyIcon='<span class="pc-growth-icon trophy" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 5h14v9a7 7 0 0 1-14 0Zm0 3H4v4a6 6 0 0 0 5 6m14-10h5v4a6 6 0 0 1-5 6M16 21v6m-6 0h12"/></svg></span>';
   const names={wait:'等待游戏实时状态',locked:'培育屋尚未解锁',ready:'实时培养状态'};

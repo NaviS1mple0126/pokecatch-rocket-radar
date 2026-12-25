@@ -115,9 +115,9 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
-  assert.match(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-tab-trade"/);
+  assert.match(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.doesNotMatch(today, /<(?:button|a|input)\b/);
-  assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(7,/);
+  assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(6,/);
   assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
   assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \.pc-body \{[^}]*overflow-y: auto;/);
   assert.match(css, /\.pc-nav-long \{ display: none; \}/);

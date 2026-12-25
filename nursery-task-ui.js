@@ -200,7 +200,7 @@
       }
       lastOptions=select('train',lastOptions);
       lastParentOptions=select('parent',lastParentOptions);
-      const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb?.(id,shiny)||'';
+      const thumb=(id,shiny)=>root.PCG_MON_VISUALS?.thumb?.(id,shiny,true)||'';
       function rows(list,isParent){
         return list.map((q,i)=>{const live=[...res,...pc].find(m=>m?.uid===q.uid),stored=inventory.get(q.uid),m=live||stored,label=live?(res.some(m=>m?.uid===q.uid)?'培育中':'电脑'):stored?location(stored):'状态待核实',id=m?.id??q.id,shiny=m?m.shiny===true:q.shiny===true;
           const desc=isParent?(m?'Lv.'+m.level+' · ':'')+(m?.ditto||q.ditto?'百变怪 · ':'亲代 · ')+label:(m?'Lv.'+m.level+' → ':'目标 Lv.')+q.target+' · '+label;

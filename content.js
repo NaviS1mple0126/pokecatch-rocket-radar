@@ -212,18 +212,18 @@
     const body = $('pc-body');
     tabScroll[activeTab] = body.scrollTop || 0;
     if (tab !== activeTab) shell.closeRoadPanels?.(); activeTab = tab;
-    for (const name of ['today', 'road', 'dex', 'trade', 'berry', 'offline', 'growth']) {
-      $('pc-' + name + '-panel').hidden = name !== tab;
-      $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab));
-    }
+    const collection = tab === 'dex' || tab === 'trade';
+    for (const name of ['today', 'road', 'berry', 'offline', 'growth']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab)); }
+    $('pc-collection-panel').hidden = !collection; $('pc-tab-dex').setAttribute('aria-selected', String(collection));
+    for (const name of ['dex', 'trade']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-subtab-' + name).setAttribute('aria-selected', String(name === tab)); }
     body.scrollTop = tabScroll[tab];
     shell.placePanel(); today.pulse();
   }
   $('pc-tab-today').onclick = () => selectTab('today');
   const dexOverview = window.PCG_DEX_OVERVIEW.connect($, selectTab, roadBrowser, { beforeOpen: () => { if (isActing || berryAuto.busy || targetBerryBusy || offlineHold) return false; runner?.cancel(); padding?.cancel(); return true; }, opened: () => shell.toggle(false) });
-  $('pc-tab-dex').onclick = () => { selectTab('dex'); dexOverview.pulse(); };
+  $('pc-tab-dex').onclick = $('pc-subtab-dex').onclick = () => { selectTab('dex'); dexOverview.pulse(); };
   const tradePage = window.PCG_TRADE_PLAN_UI?.bind($, () => window.PCG_NATIVE_NAVIGATION?.tradePlan?.(), () => { const live=readTargetBerry(),stock=window.PCG_SAVE.read(); const scope=window.PCG_BERRIES.scope(live); return {live,stock:scope&&window.PCG_BERRIES.scope(stock)===scope?stock:null}; });
-  $('pc-tab-trade').onclick = () => { selectTab('trade'); tradePage?.pulse(); };
+  $('pc-subtab-trade').onclick = () => { selectTab('trade'); tradePage?.pulse(); };
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
   function nurseryTrackIdle() {
@@ -930,7 +930,7 @@
               : '已到入图序号，' + (autoTrack ? '正在核对条件，准备自动' : '请手动') + '重新开始 ' + chNameOf(track.chId));
         const recoveryNote = track.recoveryNote && !['paused', 'completed', 'settling'].includes(state)
           ? track.recoveryNote + '。' : '';
-        $('pc-track').innerHTML = UI.tracking({ name: track.name, message: recoveryNote + message + (retry.message ? '。' + retry.message : ''), state, remaining: track.K - base, K: track.K });
+        $('pc-track').innerHTML = UI.tracking({ id: track.id, name: track.name, message: recoveryNote + message + (retry.message ? '。' + retry.message : ''), state, remaining: track.K - base, K: track.K });
         pulseRoad();
       }
       $('pc-padding-status').textContent = padding?.returner.message || (fastPadding ? padding?.message || '临近目标时优先精准追踪' : '未开启快速垫步');
