@@ -408,6 +408,12 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         return el.closest('#pc-road-settings')&&r.height>0&&r.bottom<=box.bottom&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
     })()`);
     assert.equal(extra,true,'树果额外授权位于设置内且无需滚动即可点按');
+    const compactFruit=await game(`(() => {
+      const mode=document.querySelector('.pc-settings-common .pc-mode-buttons'), m=mode.getBoundingClientRect(),
+        extra=document.getElementById('pc-extra-fruit').getBoundingClientRect(), widths=[...mode.querySelectorAll('button')].map(e=>e.getBoundingClientRect().width);
+      return {limited:m.width<=265&&m.width>=216,equal:Math.max(...widths)-Math.min(...widths)<1,aligned:Math.abs(m.left-extra.left)<1 && Math.abs(m.right-extra.right)<1};
+    })()`);
+    assert.deepEqual(compactFruit,{limited:true,equal:true,aligned:true},'桌面三模式等宽紧凑，额外授权对齐');
     await game('document.getElementById("pc-berry-off").click();true');
     await game('document.querySelector(".pc-settings-links .pc-help > summary").click();true');await delay(100);
     assert.equal(await game('document.querySelector(".pc-settings-common").getClientRects().length'),0);

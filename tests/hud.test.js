@@ -82,7 +82,9 @@ test('最近闪点只读诊断区分当前展示与安全追踪，并保留折�
   const elements = { 'pc-nearest-summary': {}, 'pc-nearest-details': {} };
   const original = JSON.stringify(snapshot);
   ctx.PCG_HUD_UI.renderNearestDiagnostic(id => elements[id], visible);
-  assert.match(elements['pc-nearest-details'].innerHTML, /&lt;皮卡丘&gt;/);
+  assert.match(elements['pc-nearest-details'].innerHTML, /pc-diag-stats/);
+  assert.match(elements['pc-nearest-details'].innerHTML, /预计可捕获<\/span><strong>1<\/strong>/);
+  assert.doesNotMatch(elements['pc-nearest-details'].innerHTML, /皮卡丘|<li>/);
   assert.match(elements['pc-nearest-details'].innerHTML, /最近闪点 \+10 场/);
   assert.doesNotMatch(elements['pc-nearest-summary'].textContent, /\+10/);
   assert.equal(elements['pc-nearest-summary'].title, '最近闪点 +10 场');
@@ -92,6 +94,27 @@ test('最近闪点只读诊断区分当前展示与安全追踪，并保留折�
   diag.update(id => elements[id], { ...options, routingFor: () => { throw Error('诊断失败'); } });
   assert.match(elements['pc-nearest-summary'].textContent, /暂不可用/);
   assert.equal(JSON.stringify(snapshot), original);
+});
+test('最近闪点大量预测仍只显示紧凑统计且刷新保留更多统计展开', () => {
+  const ctx = load(), result = { short: '存在可捕获候选', reason: '存在符合条件的可捕获候选',
+    gap: 307, items: Array.from({length:182},(_,i)=>({name:'精灵'+i})), routes: 1189,
+    catches:175, flee:7, unknown:0, unregistered:34, gain:34, evolutionGain:0,
+    bonusGain:26, nonBonus:8, dexOnly:8, bonusUnknown:0, eligible:17, visibleGroups:22,
+    visible:22, includeNonBonusForms:false };
+  let html = '', more = {open:false}, writes=0;
+  const body = { querySelector: () => more, get innerHTML(){return html;},
+    set innerHTML(value){html=value;more={open:false};writes++;} };
+  const elements = {'pc-nearest-summary':{},'pc-nearest-details':body};
+  const render = value => ctx.PCG_HUD_UI.renderNearestDiagnostic(id=>elements[id],value);
+  render(result);
+  assert.equal((html.match(/class="pc-diag-stat"/g)||[]).length,4);
+  assert.match(html,/预计可捕获<\/span><strong>175<\/strong>/);
+  assert.match(html,/安全候选<\/span><strong>17<\/strong>/);
+  assert.match(html,/<details class="pc-diag-more"><summary>更多统计<\/summary>/);
+  assert.doesNotMatch(html,/精灵\d|<li>/);
+  assert.ok(html.length<1600);
+  more.open=true; render(result); assert.equal(writes,1); assert.equal(more.open,true);
+  render({...result,gap:306}); assert.equal(writes,2); assert.equal(more.open,true);
 });
 test('新图鉴显示两态：已登记祖形须有实际进化收益，零收益库存与未知收益口径保持', () => {
   const rows = [

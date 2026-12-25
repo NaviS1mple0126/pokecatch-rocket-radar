@@ -234,7 +234,7 @@
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <div id="pc-track" aria-live="polite"></div>
-          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view">查看预约闪点</button><button type="button" id="pc-reservation-cancel">取消预约</button></div>
+          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到预约K，不改变预约或自动操作" aria-label="查看预约闪点：仅切换候选浏览到预约K，不改变预约或自动操作">查看预约闪点</button><button type="button" id="pc-reservation-cancel">取消预约</button></div>
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标（不计入候选）</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
           <div class="pc-road-metrics"><details class="pc-metrics-details">
@@ -279,7 +279,7 @@
                     <label class="pc-label" title="允许使用蔓莓果和金色蔓莓果"><input type="checkbox" id="pc-target-capture">捕获果</label>
                     <label class="pc-label"><input type="checkbox" id="pc-target-shiny">星桃果</label>
                   </div>
-                  <small class="pc-fruit-note">仅预演不消耗；自动吃果需开启追踪。</small>
+                  <small class="pc-fruit-note">预演不吃果；自动需开启追踪。</small>
                 </section>
                 </div>
                 <div class="pc-settings-links">
@@ -398,10 +398,20 @@
     const hint = result ? `最近闪点 +${number(result.gap)} 场` : '暂不可用';
     if (summary.title !== hint) summary.title = hint;
     const html = !result ? '<p>等待当前地区实时闪点数据。</p>' :
-      `<p><strong>${escape(result.reason)}</strong> · 最近闪点 +${number(result.gap)} 场</p><p>预测实际形态 ${result.items.length} 个 · 有效遭遇路线 ${result.routes} 条<br>预计可捕获 ${result.catches} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
-        <p>未登记闪光 ${result.unregistered} 种 · 可补图鉴 ${result.gain} 种（已登记可进化补图鉴 ${result.evolutionGain} 种）<br>属性加成进度收益 ${result.bonusGain} 种 · 无新增属性加成 ${result.nonBonus} 种（其中仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种<br>符合当前安全候选条件 ${result.eligible} 种 · 当前筛选可展示 ${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）。</p>
-        <ul>${result.items.map(row => `<li><b>${escape(row.name)} · ${rarityLabels[rarity(row.id)]}</b><br>${escape(row.captureOutcome.label)} · ${row.safe ? '有安全路线' : '无安全路线'}（${row.validRoutes} 条有效路线） · ${row.collection.registered ? '闪光已登记' : '闪光未登记'}${row.collection.coveredByStock ? '（库存可补）' : ''} · 可补图鉴 ${row.collection.gain} 项 · ${bonusLabel(row.shinyBonusGain)}<br>${row.dexPass ? '' : row.collection.registered && !(row.collection.gain > 0) ? '已登记且无新增进化图鉴收益，列表排除 · ' : row.shinyBonusGain === null ? '加成待核实，默认列表排除 · ' : '无新增属性加成，默认列表排除 · '}${row.listPass ? '' : '名称、稀有度或捕获筛选排除 · '}${row.visible ? '符合当前列表条件' : '未列入当前候选条件'}</li>`).join('')}</ul>`;
-    if (body.innerHTML !== html) body.innerHTML = html;
+      `<p class="pc-diag-reason"><strong>${escape(result.reason)}</strong> · 最近闪点 +${number(result.gap)} 场</p>
+        <div class="pc-diag-stats" aria-label="最近闪点统计">${[
+          ['预计可捕获', result.catches], ['可补图鉴', result.gain], ['属性加成', result.bonusGain], ['安全候选', result.eligible]
+        ].map(([label, value]) => `<div class="pc-diag-stat"><span>${label}</span><strong>${number(value)}</strong></div>`).join('')}</div>
+        <p class="pc-diag-line">预测 ${result.items.length} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
+        <p class="pc-diag-line">当前筛选：${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）</p>
+        <details class="pc-diag-more"><summary>更多统计</summary><p>有效遭遇路线 ${result.routes} 条 · 未登记闪光 ${result.unregistered} 种<br>已登记可进化补图鉴 ${result.evolutionGain} 种 · 无新增属性加成 ${result.nonBonus} 种（仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种</p></details>`;
+    if (body.diagnosticMarkup !== html) {
+      const open = body.querySelector?.('.pc-diag-more')?.open;
+      body.innerHTML = html;
+      const more = body.querySelector?.('.pc-diag-more');
+      if (more && open) more.open = true;
+      body.diagnosticMarkup = html;
+    }
   }
   function bindBerryMode(get, changed) {
     const modes = ['pc-berry-off', 'pc-preview-berry', 'pc-track-berry'];

@@ -1,7 +1,7 @@
 // 账号隔离的预约仅保存选择意图；路线始终从实时存档重建。
 (function (root) {
   'use strict';
-  function create({ get, remember, changed, clearTrack, view, current, canChange }) {
+  function create({ get, remember, changed, clearTrack, view, current, canChange, cancelled }) {
     let record = null, plan = null, installed = false, paddingTrack = null, planReservation = null;
     const wait = (state, reason) => ({ state, reason, ready: false, confirmed: false });
     const name = id => root.PC_DATA[id]?.n || root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(id)]?.n || '#' + id;
@@ -30,7 +30,8 @@
     function cancel() {
       const live = current();
       if (record && !canChange(live.save, live.base)) return false;
-      complete(); clearTrack(); changed(); return true;
+      if (!record) return false;
+      complete(); clearTrack(); cancelled?.(); changed(); return true;
     }
     get('pc-reservation-cancel').onclick = cancel;
     get('pc-reservation-view').onclick = () => {
@@ -84,6 +85,17 @@
     }
     function activateOrdinary(row, K, contextKey, tier, save, base, choose) {
       if (record?.keys.length && record.id === row.id && record.K === K && record.tier === tier && scoped(save)) {
+        // 同一个预约重新点选：只有已明确变化的来源可重新验证；未知进图、回退不可借此重试。
+        const progress = root.PCG_ROAD_SHINY.wildBase(save);
+        if (!progress.ready || !progress.live || base !== progress.base || base < record.lastBase ||
+            base >= K || !canChange(save, base) || record.entered || record.armed) return false;
+        if (record.paused) {
+          const sourceChanged = /^(已切换来源章节|垫步来源已变化|垫步来源核对未通过（章节变化)/.test(record.paused);
+          if (!sourceChanged || row.captureOutcome?.state !== 'catch' ||
+              !root.PCG_ROUTING.selectRoute(row, base, true)) return false;
+          record = { ...record, base, lastBase: base, paused: '' };
+          plan = paddingTrack = null; installed = false; clearTrack(); remember();
+        }
         view(record, base); return true;
       }
       if (!select({ ...row, K, tier }, save, base, false)) return false;

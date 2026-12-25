@@ -121,7 +121,7 @@
 
       return { view: display, invalidBrowse, status };
     }
-    return { update, restore, pause, view(k, base, id = null) { rememberBrowse(k, base); if (id != null) browse.id = id; }, selected: rememberBrowse, get active() { return !!browse; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
+    return { update, restore, pause, recommend() { browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); }, view(k, base, id = null) { rememberBrowse(k, base); if (id != null) browse.id = id; }, selected: rememberBrowse, get active() { return !!browse; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
   function planNext({ save, base, scan, odds, ignoreCurrent = false, track, filterDex, routingFor }) {
     const first = odds.next(scan);

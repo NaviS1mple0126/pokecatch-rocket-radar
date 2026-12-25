@@ -29,14 +29,14 @@
   let candidateSort = 'dex', showAll = false, autoReselect = false;
   const reselect = window.PCG_TRACKING_RECOVERY.createReselect();
 
-  // 追踪状态
   let track = null;          // { id, name, chId, j, entryK, K }
-  let hasChosenTarget = false;
+  let hasChosenTarget = false, cancelFollowVisible = false;
   let routingCache = null;   // { cacheKey, K, species: [...] }
   const displayPlan = window.PCG_ROAD_DISPLAY_PLAN.create();
   const roadBrowser = window.PCG_ROAD_DISPLAY_PLAN.browser({ get: $, changed: updateUI, remember: () => roadPrefs.remember(), visible: () => activeTab === 'road' && !$('pc-panel').hidden && !document.hidden });
   const reservation = window.PCG_ROAD_RESERVATION.create({ get: $, remember: () => roadPrefs.remember(), changed: updateUI,
     clearTrack: () => { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; routingCache = null; },
+    cancelled: () => { cancelFollowVisible = true; displayPlan.reset(); roadBrowser.recommend(); },
     view: (record, base) => roadBrowser.view(record.K, base, record.id), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
     canChange: (save, base) => !!save && !(track?.restarted && track.scope === window.PCG_BERRIES.scope(save) && window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') });
   let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
@@ -582,6 +582,7 @@
     track.captureBefore = window.PCG_CAPTURE_OUTCOME.snapshot(save, track);
     if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
     hasChosenTarget = true; displayPlan.reset();
+    if (cancelFollowVisible) { cancelFollowVisible = false; roadPrefs.remember(); }
     if (manual && (!fromReservation || !reservation.record?.keys.length)) roadBrowser.selected(targetK, base, s.id);
     return true;
   }
@@ -623,9 +624,9 @@
 
   const roadPrefs = window.PCG_ROAD_PREFERENCES.bind({ get: $, changed: updateUI,
     read: () => ({ autoTrack, filterDex, includeNonBonusForms, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
-      details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot, reservation: reservation.record }),
+      details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot, reservation: reservation.record, cancelFollowVisible }),
     apply: value => {
-      roadBrowser.restore(value.browse); reservation.restore(value.reservation);
+      roadBrowser.restore(value.browse); reservation.restore(value.reservation); cancelFollowVisible = value.cancelFollowVisible === true;
       autoTrack = $('pc-auto-track').checked = value.autoTrack;
       filterDex = value.filterDex !== false; // 保留旧追踪策略，不由新显示开关改变。
       includeNonBonusForms = $('pc-filter-include-nonbonus').checked = value.includeNonBonusForms === true;
@@ -746,7 +747,7 @@
         fruitNotice('已预约' + proposal.track.name + ' · 等待实际果效与路线复核'); updateUI();
       });
       if (reservation.active) { berryOpportunity = null; opportunityScanKey = ''; }
-      else if (!authorized || track?.manual || selection || retry.ready || browsingFruit()) { berryOpportunity = null; opportunityScanKey = ''; }
+      else if (!authorized || cancelFollowVisible || track?.manual || selection || retry.ready || browsingFruit()) { berryOpportunity = null; opportunityScanKey = ''; }
       else if (plannedFruit?.best || hasDexTarget || candidateName || candidateTier !== 'all') {
         berryOpportunity = plannedFruit?.best || null; opportunityScanKey = '';
       } else {
@@ -799,8 +800,8 @@
         else if (!row || !view.next || view.K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
         else if (roadBrowser.active && (!window.PCG_ROUTING.selectRoute(row, base, true) || row.captureOutcome.state !== 'catch')) note.textContent = '当前没有安全可捕路线，请重新选择';
         else {
-          if (!reservation.activateOrdinary(row, view.K, contextKey, view.next.tier, save, base, chooseTarget)) note.textContent = '已进图，本轮结算前不能切换目标';
-          if (!note.textContent) retry.message = '';
+          if (!reservation.activateOrdinary(row, view.K, contextKey, view.next.tier, save, base, chooseTarget)) note.textContent = track?.restarted ? '已进图，本轮结算前不能切换目标' : '当前无法重选，请先核实预约或本轮结算';
+          else { note.textContent = ''; retry.message = ''; }
         }
       } else if (retry.ready && next && !reservation.locked) {
         const first = pickSafe(UI.filterCandidates(avail, listOptions));
@@ -823,7 +824,7 @@
       }
       if (autoTrack && roundEnded) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if (!reservation.active && !hasChosenTarget && recoveryRows.length) {
-        const first = autoPick();
+        const first = cancelFollowVisible ? (autoTrack && !roadBrowser.active && view.K === K ? pickSafe(filtered) : null) : autoPick();
         if (first) {
           chooseTarget(first, K, contextKey, next.tier, save, base);
           if (filterDex && !first.shinyGain) track.recoveryNote = '暂无可执行补图鉴目标，已按当前排序选择已有图鉴的可捕获精灵';
@@ -911,7 +912,9 @@
       // 条件变化后停止旧目标；只在入图序号恰好相等时自动操作。
       if (!track) {
         $('pc-track').innerHTML = UI.tracking(null);
-        if (avail.length && avail.every(s => s.captureOutcome.state === 'flee')) {
+        if (cancelFollowVisible) $('pc-track').innerHTML = UI.tracking({ name: '预约已取消', state: 'paused',
+          message: autoTrack ? '等待当前筛选内的安全候选，不追踪列表外目标。' : '自动追踪已关闭，可手动选择目标。' });
+        else if (avail.length && avail.every(s => s.captureOutcome.state === 'flee')) {
           $('pc-track').innerHTML = UI.tracking({ name: '等待可捕获候选', state: 'paused',
             message: '本 K 候选按当前加成均会脱球，等待实际加成变化或下一闪点；仍可手动选择。' });
         }

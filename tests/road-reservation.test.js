@@ -99,3 +99,39 @@ test('来源暂缺不写推算进度；回退持久暂停，已关闭自动追�
   conflict.h.setSave({...conflict.h.snapshot(),items:{'nanab-berry':3}});await wait();conflict.h.tick();
   assert.match(card(conflict.h),/同族其他果效/);assert.deepEqual(conflict.attempts,[]);assert.deepEqual(conflict.h.actions,[]);
 });
+
+test('来源章节变化暂停后明确点选同一安全候选可重新复核，保留原预约果子，不误报等待', async () => {
+  const data={}, a=scenario(data,K-599);await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  const active={dex:{key:'enigma-berry',until:Date.now()+3600000}};
+  prefs(data).reservation.paused='已切换来源章节，请重新选择目标';
+  const b=scenario(data,K-80,active);await wait();b.h.tick();
+  assert.match(card(b.h),/已切换来源章节/);
+  const candidate=b.h.elements.get('pc-list').rows.find(r=>r.dataset.id==='446');
+  assert.ok(candidate);candidate.onclick();b.h.tick();
+  assert.doesNotMatch(card(b.h),/已切换来源章节/);
+  assert.deepEqual(Array.from(prefs(data).reservation.keys),['enigma-berry']);
+  assert.equal(prefs(data).reservation.K,K);
+  assert.equal(b.h.elements.get('pc-selection-note').textContent,'');
+  assert.deepEqual(b.attempts,[]);assert.deepEqual(b.h.actions,[]);
+  prefs(data).reservation.paused='进度回退，取消后重新预约';
+  const c=scenario(data,K-70,active);await wait();c.h.tick();
+  c.h.elements.get('pc-list').rows.find(r=>r.dataset.id==='446').onclick();c.h.tick();
+  assert.match(card(c.h),/进度回退/);assert.deepEqual(c.h.actions,[]);assert.deepEqual(c.attempts,[]);
+});
+
+test('取消预约后回到推荐闪点，自动追踪仅选择当前可见安全候选，不回退列表外已有图鉴目标', async () => {
+  const data={}, a=scenario(data,K-599);await start(a);
+  a.preview().choose(a.preview().proposals.find(p=>p.track.id===446));a.h.tick();
+  a.h.elements.get('pc-road-next').onclick();
+  assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
+  a.h.elements.get('pc-road-search').oninput({target:{value:'不存在的精灵'}});
+  a.h.elements.get('pc-reservation-cancel').onclick();a.h.tick();
+  assert.equal(a.h.elements.get('pc-reservation-actions').hidden,true);
+  assert.match(a.h.elements.get('pc-road-browse-status').textContent,/推荐 K /);
+  assert.match(card(a.h),/等待当前筛选内的安全候选/);assert.deepEqual(a.h.selected(),[]);
+  a.h.tick();assert.deepEqual(a.h.selected(),[]);assert.deepEqual(a.attempts,[]);
+  a.h.elements.get('pc-road-search').oninput({target:{value:''}});a.h.tick();
+  const chosen=a.h.selected();assert.ok(chosen.length>0);assert.equal(a.h.elements.get('pc-outside-filter-target').hidden,true);
+  assert.ok(a.h.elements.get('pc-list').rows.some(r=>r.pressed));assert.deepEqual(a.h.actions,[]);
+});
