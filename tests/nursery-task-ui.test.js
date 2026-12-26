@@ -413,3 +413,13 @@ test('训练默认只显示异色、已升阶且未满级，切换原有筛选�
  get('train-levels').value='unfinished';get('train-levels').onchange();assert.match(get('target').innerHTML,/rank-zero|unknown-ranked/);
  get('train-levels').value='max';get('train-levels').onchange();assert.match(get('target').innerHTML,/full-ranked/);
 });
+test('后台已授权收蛋在等待阶段不重复读展示快照，就绪后仍在隐藏页执行及核实',async()=>{
+ const a=page({},'native-a');a.h.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>'native-a';
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ a.get('pc-nursery-task-collect').checked=true;await a.get('pc-nursery-task-start').onclick();await wait();assert.equal(a.arms.length,1);
+ a.get('pc-tab-today').onclick();a.get('pc-nursery-task-queue').getClientRects=()=>[];a.reads.length=0;
+ for(let n=0;n<6;n++){a.h.advance(500);a.h.tick();await wait();}
+ assert.ok(a.reads.length>0&&a.reads.length<=6,'一次托管 tick 不得采样两次，实际 '+a.reads.length);
+ a.readyEgg();for(let n=0;n<10;n++){a.h.advance(500);a.h.tick();await wait();}
+ assert.deepEqual(a.eggCalls,['ready-egg']);
+});

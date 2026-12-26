@@ -320,11 +320,13 @@
       const weighted = chain.map((id, i) => ({ id, w: weights[i] / sum * multiplier(id, ch) }));
       return weighted.some(p => p.w > 0) ? weighted : chain.map((id, i) => ({ id, w: weights[i] / sum }));
     }
+    let localZone;
+    const zoneName = () => localZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone;
     function femaleAndPattern(id, k) {
       const roll = (key, sub) => root.PCG_ROAD_SHINY.fixedRoll(save, key, k, sub);
       if (id === 666) {
         const zones = { cn: [[66603,66616],[66605,66619],[66615,66608]], east: [[66610],[66612],[66614]], am: [[66606],[66618],[66607]], sea: [[66601],[66611],[66617]], eu: [[666],[66602],[66609]] };
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const tz = zoneName();
         const current = /^(Asia\/(Shanghai|Chongqing|Chungking|Harbin|Urumqi|Kashgar)|PRC)$/.test(tz) ? 'cn' : /^(Asia\/(Hong_Kong|Macau|Macao|Tokyo|Seoul|Pyongyang)|Hongkong|Japan|ROK)$/.test(tz) ? 'east' : /^(America\/|US\/|Canada\/|Brazil\/|Chile\/|Mexico\/|Cuba|Jamaica|Navajo|Pacific\/(Honolulu|Johnston)|Atlantic\/(Bermuda|South_Georgia|Stanley)|EST5EDT|CST6CDT|MST7MDT|PST8PDT|EST|MST|HST)/.test(tz) ? 'am' : /^(Asia\/(Ho_Chi_Minh|Saigon|Bangkok|Phnom_Penh|Vientiane|Taipei|Singapore|Kuala_Lumpur|Kuching|Jakarta|Makassar|Jayapura|Pontianak|Manila|Brunei|Dili)|ROC|Singapore|Australia\/|Pacific\/|NZ)/.test(tz) ? 'sea' : 'eu';
         const saved = save.vivz, old = zones[saved?.z] ? saved.z : null;
         const zone = old == null || old !== current && now - (saved.at || 0) >= 30 * 86400000 ? current : old;
@@ -359,13 +361,15 @@
         return { id, probability: p.w / total, veiled: !!veiled };
       }) };
     }
+    let contextKey;
     function cacheKey() {
+      if (contextKey !== undefined) return contextKey;
       const activeBuffs = Object.fromEntries(Object.keys(save.buffs || {}).map(k => [k, buff(k)]));
       const roam = Object.entries(save.roam?.at || {}).filter(([, r]) => r.until > now);
       // 重复捕获只增加计数时不应取消追踪，真正改变图鉴或地区收录才失效。
       const dex = Object.keys(save.dex || {}).sort((a, b) => +a - +b).map(id => [id,
         !!save.dex[id]?.shiny, Object.keys(save.dex[id]?.regs || {}).filter(r => save.dex[id].regs[r]).sort()]);
-      return JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, save.mega?.s]);
+      return contextKey = JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, now - (save.vivz?.at || 0) >= 30*86400000, zoneName(), save.mega?.s]);
     }
     return { phase, season, day, slot, indoor, weather, nodes, pool, predict, habitat, habitatPool, rawPool, evolveChain, cacheKey };
   }

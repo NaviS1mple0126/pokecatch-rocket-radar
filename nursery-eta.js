@@ -117,6 +117,8 @@ function project(save,game,config,time,clockSure){
     let cap=null;try{const value=game.capFor?.(m);if(pos(value)&&value<=100)cap=value;}catch{/* unknown */}
     unknown.set(m.uid,m.id===game?.DITTO?fallback('ditto',cap):m.level===100?fallback('max',cap,0):cap!==null&&cap<100?fallback('cap',cap):fallback('unknown',cap));
   }
+  // No simulator or PC collection needed when every resident already has a definitive non-estimate.
+  if(![...unknown.values()].some(r=>r.trainingState==='unknown'))return unknown;
   if(clockSure!==true||!int(time)||!int(p.tick??0)||cfg?.CANDY_MIN!==5||cfg.OFFLINE_MS!==OFFLINE||cfg.SHINY_CANDY_MULT!==10||
     config?.CANDY_LEVEL_SHARE!==3||config?.OFFLINE_MAX_LEVELS!==Infinity||
     ['capFor','groupOf','collection','candyFamily','levelXp','xpForNext','rankOf'].some(k=>typeof game?.[k]!=='function'))return unknown;

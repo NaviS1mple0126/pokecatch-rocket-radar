@@ -1,0 +1,55 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {load,save}=require('./helpers.cjs');
+const clean=x=>JSON.parse(JSON.stringify(x));
+test('绝对 K 的路由缓存只覆盖已验证的入图范围：普通推进复用，旧窗口失效/回退/环境与加成变化重算',()=>{
+  const c=load(),cache=new Map(),s=save({adv:{chapter:0,unlocked:0}}),K=200,one={},two={};
+  let predictions=0,condition='A',available=true;
+  const engine={cacheKey:()=>condition,nodes:()=>[one,one,two,two],predict:(node,ch,k)=>{
+    assert.equal(k,K);predictions++;return {id:node===one?1:10,level:10,candidates:[{id:node===one?1:10,probability:1}]};
+  }};
+  const odds={eligible:()=>available};
+  const get=(base,K0=K)=>c.PCG_ROAD_DISPLAY_PLAN.buildRouting(cache,s,base,K0,engine,odds,0);
+  const a=get(100);assert.equal(predictions,2);assert.equal(a.through,197);
+  assert.equal(get(195),a);assert.equal(get(197),a);
+  const b=get(198);assert.notEqual(b,a);assert.ok(b.species.every(r=>r.routes.every(h=>h.entryK>=198)));
+  assert.equal(predictions,4);assert.notEqual(get(105),b);assert.equal(predictions,6);
+  condition='B';get(106);assert.equal(predictions,8);
+  available=false;assert.equal(get(107).species.length,0);available=true;assert.ok(get(108).species.length);
+  s.adv.chapter=1;const before=predictions;get(109);assert.ok(predictions>before,'source change invalidates only the broad candidate cache');
+});
+test('物种跨章节、分段概率、窗口空洞与截止前后：按新索引选的每个入图点与独立朴素求解一致',()=>{
+  const c=load();
+  function reference(row,base,safeOnly){
+    const plans=[];
+    for(const r of row.routes){
+      if(r.entryK<base)continue;
+      const entries=[...new Set(row.routes.filter(x=>x.chId===r.chId&&x.probability>=r.probability&&x.entryK>=base&&(!safeOnly||x.j>=2)).map(x=>x.entryK))].sort((a,b)=>a-b);
+      const groups=[];for(const k of entries){if(groups.length&&k===groups.at(-1).end+1)groups.at(-1).end=k;else groups.push({start:k,end:k});}
+      const window=groups.find(w=>r.entryK>=w.start&&r.entryK<=w.end),safe=safeOnly&&r.j>=2&&!!window&&window.end>window.start;
+      if(!safeOnly||safe)plans.push({...r,entries,window,safe});
+    }
+    return plans.sort((a,b)=>b.probability-a.probability||Number(b.safe)-Number(a.safe)||a.entryK-b.entryK||(b.window.end-b.window.start)-(a.window.end-a.window.start))[0]||null;
+  }
+  for(let mask=1;mask<128;mask+=3){const routes=[];
+    for(let ch=0;ch<3;ch++)for(let i=0;i<7;i++)if((mask>>(i+ch)%7)&1)routes.push({id:25,chId:ch,j:i,entryK:18-i,probability:[1,.7,.3][(i+ch)%3]});
+    const row={routes};
+    for(let base=11;base<=19;base++)for(const safe of [false,true])assert.deepEqual(clean(c.PCG_ROUTING.selectRoute(row,base,safe)),reference(row,base,safe));
+  }
+});
+test('原生路由引擎按同一节点、同一章节与固定K复用，不对自定义动态路由猜测跨场有效期',()=>{
+  const c=load(),cache=new Map(),s=save(),engine={cacheKey:()=>'a'},odds={eligible:()=>true};let builds=0;
+  c.PCG_ROUTING.build=()=>{builds++;return [{id:25,entryK:200}];};
+  const get=base=>c.PCG_ROAD_DISPLAY_PLAN.buildRouting(cache,s,base,200,engine,odds,0);
+  get(1);get(1);get(2);assert.equal(builds,2);
+});
+
+test('缓存键随实际正在生效的果效/游走天气及粉蝶地区到期边界改变，不等待整分钟',()=>{
+  const c=load(),t=Date.UTC(2026,11,26,12,15),base=save(),key=(s,now=t)=>c.PCG_ENCOUNTERS.create(s,now).cacheKey();
+  for(const s of [
+    {...base,buffs:{capture:{key:'golden-razz-berry',until:t+123}}},
+    {...base,roam:{at:{382:{ch:1,until:t+123}}}},
+    {...base,vivz:{z:'cn',at:t+123-30*86400000}},
+  ]){assert.equal(key(s,t),key(s,t+122));assert.notEqual(key(s,t+122),key(s,t+123));}
+  // Ordinary natural chapter progress does not invalidate the selected tracking context.
+  assert.equal(key(base),key({...base,adv:{...base.adv,chapter:base.adv.chapter+1}}));
+});

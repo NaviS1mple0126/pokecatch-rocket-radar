@@ -115,7 +115,7 @@
       battle: battleView(adv.battle), blocked: blocked(adv),
       lost: !!namespace.TabLock?.lost, captureSync: { lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
-  function snapshot(c) {
+  function snapshot(c,includeDex=true) {
     const { save, adv } = c;
     const selected = {};
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
@@ -127,13 +127,15 @@
       phenom: !!node.phenom, event: !!node.event, way: !!node.way, special: !!node.special,
       megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null;
     const link = save.link ? { from: save.link.from, to: save.link.to, side: save.link.side } : null;
-    const dex = Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
-      { n: row.n, shiny: !!row.shiny, regs: row.regs }]));
+    const dex = includeDex?Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
+      { n: row.n, shiny: !!row.shiny, regs: row.regs }])):null;
     // 固定字段白名单，不传认证信息、队伍或交易记录。
     return { trainer: { id: save.trainer.id, since: save.trainer.since }, wildN: save.wildN,
-      adv: selected, link, dex, buffs: save.buffs || {}, items: save.items || {},
+      adv: selected, link, ...(includeDex?{dex}:{}), buffs: save.buffs || {}, items: save.items || {},
       roam: { at: save.roam?.at || {} }, vivz: save.vivz, mega: { s: save.mega?.s || {} } };
   }
+  const dexFrames=root.PCG_NATIVE_DEX_CACHE?.create();
+  function liveFrame(request,c){if(request.delta!==true||!dexFrames)return {available:true,save:snapshot(c)};const d=dexFrames.project(c.save.dex,scope(c.save),request.dexRevision);return {available:true,dexRevision:d.revision,save:{...snapshot(c,false),...(d.dex?{dex:d.dex}:{})}};}
   const nurseryUid = x => typeof x === 'string' && x.length > 0 && x.length <= 128;
   const nurseryInt = x => Number.isSafeInteger(x) && x >= 0;
   function nurseryVisible(el,hitTest=false) {
@@ -143,7 +145,7 @@
     return !hitTest || el.contains(doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
   }
   // 只读原生培育状态；不调用初始化、分配或推算蛋的函数。
-  function nurseryStatus(c) {
+  function nurseryStatus(c,summary=false) {
     const {save}=c,game=namespace.Game,p=save.pension,cfg=namespace.CONFIG?.PENSION;
     const observedAt=Date.now(),time=typeof game.time==='function'?game.time():null;
     const base={scope:scope(save),observedAt,gameTime:nurseryInt(time)?time:null,clockSure:namespace.Clock?.sure===true,lost:namespace.TabLock?.lost!==false};
@@ -155,22 +157,22 @@
     const slots=open('slots',p.mons.length),incubator=open('eggs',p.eggs.length);
     const num=v=>Number.isFinite(v)&&v>=0?v:null;
     // 只投影各培养成员的计算结果；同家族背包、经验、阶段等内部快照不出 MAIN world。
-    const eta=root.PCG_NURSERY_ETA?.project(save,game,namespace.CONFIG,time,base.clockSure)||new Map();
+    const eta=summary?null:root.PCG_NURSERY_ETA?.project(save,game,namespace.CONFIG,time,base.clockSure);
     const residents=p.mons.map(x=>{const m=x?.mon;return m&&nurseryUid(m.uid)&&nurseryInt(m.id)&&m.id>0&&nurseryInt(m.level)&&m.level>0?
       {uid:m.uid,id:m.id,level:m.level,shiny:m.shiny===true,ditto:m.id===game.DITTO,candyMs:num(x.candy),
-       ...(eta.get(m.uid)||{trainingState:m.id===game.DITTO?'ditto':m.level===100?'max':'unknown',trainingCap:null,trainingEtaMs:m.level===100?0:null})}:null;});
+       ...(eta?.get(m.uid)||{trainingState:m.id===game.DITTO?'ditto':m.level===100?'max':'unknown',trainingCap:null,trainingEtaMs:m.level===100?0:null})}:null;});
     // 蛋只投影匿名顺序和孵化时间，绝不提供种类、异色或随机字段。
     const eggs=p.eggs.map(x=>x&&nurseryUid(x.uid)&&nurseryInt(x.laidAt)&&nurseryInt(x.hatchAt)&&x.hatchAt>=x.laidAt?
       {uid:x.uid,laidAt:x.laidAt,hatchAt:x.hatchAt}:null);
     if(!slots||!incubator||residents.some(x=>!x)||eggs.some(x=>!x)||
       new Set(residents.map(x=>x.uid)).size!==residents.length||new Set(eggs.map(x=>x.uid)).size!==eggs.length)return invalid();
     let breedingActive=false;
-    if(residents.some(m=>m.ditto)&&residents.some(m=>!m.ditto)){
+    if(!summary&&residents.some(m=>m.ditto)&&residents.some(m=>!m.ditto)){
       let possible=[];
       try{possible=p.mons.filter(x=>x.mon.id!==game.DITTO).map(x=>typeof game.canLay==='function'?game.canLay(x.mon):null);}catch{possible=[null];}
       breedingActive=possible.some(x=>x===true)?true:possible.every(x=>x===false)?false:null;
     }
-    return {available:true,nursery:{...base,complete:true,unlocked:true,slots,incubator,residents,eggs,breedingActive,
+    return {available:true,nursery:{...base,complete:true,unlocked:true,slots,incubator,residents,eggs,breedingActive:summary?null:breedingActive,
       eggMs:num(p.egg),eggGoalMs:num(p.eggGoal),tick:nurseryInt(p.tick)?p.tick:null,candyGoalMs:cfg.CANDY_MIN*60000,eggWait:Array.isArray(p.wait)?p.wait.length:null}};
   }
   // 仅就绪且已授权处理的蛋：读实际服务器结果，或者原生已明确允许的本地结果。
@@ -440,12 +442,15 @@
       const state=results.every(Boolean)?'full':'missing';memo.set(key,state);return state;
     }catch{return 'unknown';}
   }
-  function nurseryMon(m,c,checkBreeding=true){
-    const game=namespace.Game;
+  function nurseryGroup(m,c){
     if(!m||!nurseryUid(m.uid)||/^(?:t|c|f):/.test(m.uid)||m.lent||!nurseryInt(m.level)||!m.level||!nurseryInt(m.id)||!m.id||
-      typeof namespace.FORMS?.single!=='function'||!nurseryInt(game.DITTO))return null;
-    let group;try{group=namespace.FORMS.single(m.id);}catch{return null;}
-    if(group!==null&&(!nurseryInt(group)||group<1))return null;
+      typeof namespace.FORMS?.single!=='function'||!nurseryInt(namespace.Game.DITTO))return;
+    const memo=c.nurseryGroups??=new Map();if(memo.has(m.id))return memo.get(m.id);
+    let group;try{group=namespace.FORMS.single(m.id);}catch{return;}
+    if(group!==null&&(!nurseryInt(group)||group<1))return;memo.set(m.id,group);return group;
+  }
+  function nurseryMon(m,c,checkBreeding=true,group=nurseryGroup(m,c)){
+    const game=namespace.Game;if(group===undefined)return null;
     const breedingEligible=checkBreeding?nurseryBreeding(m,c):null;
     return {uid:m.uid,id:m.id,level:m.level,shiny:m.shiny===true,ditto:m.id===game.DITTO,singleGroup:group===null?null:String(group),groupKnown:true,
       breedingEligible,familyState:checkBreeding?nurseryFamily(m,c,breedingEligible):'unknown'};
@@ -488,15 +493,15 @@
     // 借用、旧版仅 UID 引用及重复身份都参与冲突检测，但只投影完整、非借用、独立的拥有个体。
     for(const {m} of raw){const uid=m?.uid||m;if(nurseryUid(uid))counts.set(uid,(counts.get(uid)||0)+1);}
     const species=new Set(ids),selected=new Set(uids),filtered=species.size||selected.size;
-    const rows=[],byUid=new Map();for(const {m,location} of raw){
+    const rows=[];for(const {m,location} of raw){
       if(counts.get(m?.uid)!==1||trade.has(m.uid)||['nursery','underground'].includes(location)&&team.has(m.uid)||filtered&&!species.has(m.id)&&!selected.has(m.uid))continue;
       if(location==='underground'&&!game.DEX?.[m.id])continue;
-      const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location==='pc'||location==='nursery',autoDittoEligible:m.id===game.DITTO&&(location==='nursery'||location==='pc'&&!nurseryRoadProtected(m.uid,c))});}
+      const group=nurseryGroup(m,c);if(group!==undefined)rows.push({m,location,group});
     }
-    rows.sort((a,b)=>a.id-b.id||Number(b.shiny)-Number(a.shiny)||a.uid.localeCompare(b.uid));
-    const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(row=>{
-      const mon=byUid.get(row.uid),breedingEligible=nurseryBreeding(mon,c);let rank=null;try{const value=game.rankOf?.(mon),max=namespace.CONFIG?.UNDERGROUND?.RANK_MAX;if(nurseryInt(value)&&nurseryInt(max)&&value<=max)rank=value;}catch{/* rank unknown; keep other filters available */}
-      return {...row,rank,rarity:nurseryRarity(row.id,c),breedingEligible,familyState:nurseryFamily(mon,c,breedingEligible),...nurseryMarketValue(mon,c,breedingEligible)};
+    rows.sort(({m:a},{m:b})=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
+    const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(({m:mon,location,group})=>{
+      const row=nurseryMon(mon,c,false,group),breedingEligible=nurseryBreeding(mon,c);let rank=null;try{const value=game.rankOf?.(mon),max=namespace.CONFIG?.UNDERGROUND?.RANK_MAX;if(nurseryInt(value)&&nurseryInt(max)&&value<=max)rank=value;}catch{/* rank unknown; keep other filters available */}
+      return {...row,location,eligible:location==='pc'||location==='nursery',autoDittoEligible:row.ditto&&(location==='nursery'||location==='pc'&&!nurseryRoadProtected(mon.uid,c)),rank,rarity:nurseryRarity(row.id,c),breedingEligible,familyState:nurseryFamily(mon,c,breedingEligible),...nurseryMarketValue(mon,c,breedingEligible)};
     }),total,offset,nextOffset}};
   }
   // 只投影当前原生产蛋进度、实际授权亲代及加速果库存，不读取任何蛋种或随机值。
@@ -976,7 +981,7 @@
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}
         : request.command==='natureArm'?natureNative()?.arm(request,c)
         : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendProjection' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.project(namespace,c.save,scope(c.save),Date.now())} : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'dailyStatus' ? dailyStatus(c) : request.command === 'tradePlan' ? tradePlan(c) : request.command === 'tradeNotice' ? tradeNotice(c)
-        : request.command === 'nurseryStatus' ? nurseryStatus(c)
+        : request.command === 'nurseryStatus' ? nurseryStatus(c,request.summary===true)
         : request.command === 'nurseryInventory' ? nurseryInventory(request,c) : request.command === 'nurseryCycle' ? nurseryCycle(request,c) : request.command === 'nurseryArm' ? nurseryArm(request,c)
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)
         : request.command === 'nurseryAdd' ? nurseryAdd(request,c) : request.command === 'nurseryEggAction' ? nurseryEggAction(request,c) : request.command === 'nurseryDismiss' ? nurseryDismiss(request,c)
@@ -985,7 +990,7 @@
         : request.command === 'friendOffers' ? friendOffers(request, c)
         : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)
         : request.command === 'probe' ? { available: true, state: probe(c) }
-          : { available: true, save: snapshot(c) };
+          : liveFrame(request,c);
     } catch { result = { available: false }; }
     root.document.dispatchEvent(new root.CustomEvent(replyEvent, { detail: JSON.stringify({ id: request?.id, result }) }));
   });

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const doc = root.document;
-  let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null;
+  let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null, dexRevision = null, dexScope = null;
   let connected = false;
   const frames = new Map();
   doc?.addEventListener?.('pcg-native-navigation-reply-v1', event => {
@@ -21,15 +21,27 @@
   function read(force = false) {
     const status = request('probe'), nextBucket = Math.floor(Date.now() / 1000);
     if (!status?.available || status.state?.lost) {
-      cached = null; signature = ''; frames.clear();
+      cached = null; signature = ''; dexRevision = null; dexScope = null; frames.clear();
       return connected || status?.state?.lost ? null : root.PCG_SAVE.read(true);
     }
     const key = JSON.stringify(status.state);
     if (force || !cached || key !== signature || bucket !== nextBucket) {
       saved = root.PCG_SAVE.read(true);
-      const result = request('snapshot');
+      const scope=status.state.scope,revision=!force&&cached&&dexScope===scope?dexRevision:null;
+      const result = request('snapshot',force?{}:{delta:true,dexRevision:revision});
       // 接通过实时来源后，暂缺快照只能等待；旧落盘数据不能证明进度发生了回退。
-      if (!result?.available || !result.save) { cached = null; frames.clear(); return connected ? null : saved; }
+      if (!result?.available || !result.save) { cached = null; dexRevision=null; dexScope=null; frames.clear(); return connected ? null : saved; }
+      if(!Object.hasOwn(result.save,'dex')){
+        if(!cached||dexScope!==scope||revision===null||revision!==result.dexRevision||!cached.dex){cached=null;dexRevision=null;dexScope=null;frames.clear();return null;}
+        result.save.dex=cached.dex;
+      }else if(Number.isSafeInteger(result.dexRevision)){
+        // The detached projection is shared between frames; do not let a UI
+        // consumer accidentally change the reused data. Full action snapshots
+        // still come directly from MAIN.
+        for(const row of Object.values(result.save.dex)){if(row.regs&&typeof row.regs==='object')Object.freeze(row.regs);Object.freeze(row);}
+        Object.freeze(result.save.dex);
+      }
+      dexRevision=Number.isSafeInteger(result.dexRevision)?result.dexRevision:null;dexScope=scope;
       connected = true;
       cached = result.save;
       signature = key;
@@ -104,7 +116,7 @@
   function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }
   function tradeDisarm(input={}) { return request('tradeDisarm',input); }
   function tradeNotice() { return request('tradeNotice')?.tradeNotice ?? null; }
-  function nurseryStatus() { return request('nurseryStatus')?.nursery ?? null; }
+  function nurseryStatus(input={}) { return request('nurseryStatus',{summary:input.summary===true})?.nursery ?? null; }
   function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
   function nurseryCycle(uids = [], collectEggs = false, feed=false) { return request('nurseryCycle', {uids,collectEggs,feed})?.nursery ?? null; }
   function nurseryArm(scope,queue,collectEggs,parents=[],mode='train',feed) { return request('nurseryArm',{scope,queue,collectEggs,parents,mode,feed,arm:++action}); }
@@ -114,7 +126,7 @@
   function nurseryEggAction(intent,grant){return request('nurseryEggAction',{grant,scope:intent.scope,uid:intent.uid,kind:intent.kind,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
   function nurseryFeed(intent,grant){return request('nurseryFeed',{grant,scope:intent.scope,uid:intent.uid,berry:intent.berry,intent,action:++action,deadline:Date.now()+500});}
   function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
-  function natureInventory({offset=0,limit=100,scope,filter='topup',shinyOnly=false,ids=[]}={}) {return request('natureInventory',{offset,limit,scope,filter,shinyOnly,ids})?.inventory??null;}
+  function natureInventory({offset=0,limit=100,scope,filter='topup',shinyOnly=false,ids=[],scanPage=false}={}) {return request('natureInventory',{offset,limit,scope,filter,shinyOnly,ids,scanPage:scanPage===true})?.inventory??null;}
   function natureForecast({uid,scope,horizon=15,target,readOnly=false,recommendation=false}={}) {return request('natureForecast',{uid,scope,horizon,target,readOnly,recommendation})?.forecast??null;}
   function natureStatus(input,scope,horizon=15){return request('natureStatus',typeof input==='string'?{uid:input,scope,horizon}:input||{})?.status??null;}
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}

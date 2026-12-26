@@ -81,7 +81,7 @@
         else pulse();
       });
     }
-    function pulse() {
+    function pulse(observed) {
       const track = options.getTrack();
       if (!track || !options.enabled() || track.restarted || track.failure || (!track.safe && !track.riskPaused)) { cancel(); return; }
       if (root.document?.hidden) { cancel('游戏在后台，回到前台后自动复核'); return; }
@@ -91,7 +91,7 @@
         retryAt = now + 400;
         return;
       }
-      const save = read();
+      const save = observed === undefined ? read() : observed;
       if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
       const base = baseOf(save);
       if (!sameSource(track, save, base)) {

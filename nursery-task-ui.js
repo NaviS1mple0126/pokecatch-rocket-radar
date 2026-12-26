@@ -130,8 +130,8 @@
       arm:(s,q,c,p,m,f)=>native.nurseryArm(s,q,c,p,m,f),disarm:g=>native.nurseryDisarm(g),returnResident:(i,t,g)=>native.nurseryReturn(i,t,g),addResident:(i,g)=>native.nurseryAdd(i,g),eggAction:(i,g)=>native.nurseryEggAction(i,g),feedAction:(i,g)=>native.nurseryFeed(i,g),dismissResult:(i,g)=>native.nurseryDismiss(i,g),
       status:s=>{message=s.text;if(s.phase==='stopped')needsDiagnosis=true;renderStatus();}});
     const ids=()=>[...new Set([...queue,...parents].map(q=>q.uid))];
-    const busy=()=>transitioning||!!restore?.active||autoRestart||executor.state().phase==='armed'||executor.state().pending;
-    const editingBlocked=()=>transitioning||!!restore?.pending||executor.state().pending||!!recovery;
+    const busy=()=>transitioning||!!restore?.active||autoRestart||executor.phase==='armed'||executor.pending;
+    const editingBlocked=()=>transitioning||!!restore?.pending||executor.pending||!!recovery;
     const pendingIds=rec=>{
       const i=rec?.pending?.intent;
       return [...new Set([i?.uid,i?.replacement,...(i?.residentUids||[])].filter(validUid))];
@@ -157,9 +157,9 @@
         r.kind==='foreign'?'账号不一致，未修改记录。':'记录暂不可用，请稍后再试。';
       get('recovery-confirm').hidden=!manual;get('recovery-release').hidden=!manual;
       get('recovery-ack').disabled=transitioning;get('recovery-release').disabled=!manual||!r.token||!get('recovery-ack').checked||
-        transitioning||!loaded||executor.state().pending||executor.state().phase==='armed'||!canRestore(view);
+        transitioning||!loaded||executor.pending||executor.phase==='armed'||!canRestore(view);
     }
-    function renderStatus(){const state=executor.state();
+    function renderStatus(){const state=executor;
       // 会话授权与实际动作分开：已启用但遇到安全门槛时显示当前真正阻塞项。
       const waiting=restore?.active?gateReason(view,!!restore.pending,eggPending(restore)):state.phase==='armed'&&!state.pending&&
         /^(后台监测中|已启用|已恢复上次)/.test(message)?gateReason(view,true,get('collect').checked&&view?.eggs?.some(e=>e.ready===true)):'';
@@ -187,11 +187,13 @@
     }
     function render(){
 
-      const res=view?.residents||[],pc=view?.candidates||[],members=[...inventory.values()];
+      const res=view?.residents||[],pc=view?.candidates||[];
       function select(kind,cache){
         const p=picker[kind],isParent=kind==='parent',market=isParent?get('parent-market').value||'level':'level';
-        const result=filterMembers(members,{query:get(p.prefix+'search').value,shiny:get(p.prefix+'shiny').value||'all',
-          levels:get(p.prefix+'levels').value||'all',rarity:isParent?get('parent-rarity').value||'all':'all',market,isParent,listed:isParent?parents:queue.filter(q=>!q.retireOnly),parents});
+        const query=get(p.prefix+'search').value,shiny=get(p.prefix+'shiny').value||'all',levels=get(p.prefix+'levels').value||'all',rarity=isParent?get('parent-rarity').value||'all':'all';
+        // Inventory snapshots and edited lists are replaced, never mutated; paging/typing still updates immediately.
+        const key=[inventory,queue,parents,query,shiny,levels,rarity,market,p.page,inventoryReady,inventoryError];if(p.key&&key.every((v,i)=>v===p.key[i]))return cache;
+        const result=filterMembers([...inventory.values()],{query,shiny,levels,rarity,market,isParent,listed:isParent?parents:queue.filter(q=>!q.retireOnly),parents});
         const pageCount=Math.max(1,Math.ceil(result.length/PAGE));p.page=Math.max(0,Math.min(p.page,pageCount-1));
         const list=result.slice(p.page*PAGE,(p.page+1)*PAGE);visibleIds[kind]=new Set(list.map(m=>m.uid));
         const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':'无符合筛选的成员';
@@ -199,7 +201,7 @@
         if(opts!==cache){const old=get(p.target).value;get(p.target).innerHTML=opts;get(p.target).value=visibleIds[kind].has(old)?old:'';}
         get(p.prefix+'result-count').textContent=(inventoryError?'库存待核实 · ':inventoryReady?'':'读取中 · ')+(market==='top5'?new Set(result.map(m=>m.eggSpecies)).size+' 蛋种 · ':'')+result.length+' 只'+(pageCount>1?' · '+(p.page+1)+'/'+pageCount+' 页':'');
         get(p.prefix+'prev').disabled=p.page===0;get(p.prefix+'next').disabled=p.page>=pageCount-1;
-        return opts;
+        key[8]=p.page;p.key=key;return opts;
       }
       lastOptions=select('train',lastOptions);
       lastParentOptions=select('parent',lastParentOptions);
@@ -261,7 +263,7 @@
       setRecovery(d);message=recoveryMessage(d.kind);
     }
     async function recoverWhenReady(){
-      if(transitioning||!loaded||!scope||restore?.active||executor.state().pending||executor.state().phase==='armed')return;
+      if(transitioning||!loaded||!scope||restore?.active||executor.pending||executor.phase==='armed')return;
       if(!needsDiagnosis&&!recovery)return;
       if(!needsDiagnosis&&(['corrupt','foreign'].includes(recovery?.kind)||recovery?.kind==='pending'&&!canRestore(view,recovery.record)))return;
       const now=Date.now();if(!needsDiagnosis&&now-recoveryAt<2000)return;
@@ -335,12 +337,15 @@
       // 最短复核间隔本来就是250ms；先限频，再查布局/复制托管状态。
       if(now-latest<250)return;
       const visible=typeof options.visible==='function'?options.visible():!!get('queue').getClientRects?.().length;
-      const period=executor.state().pending?250:busy()||visible?500:1000;
+      const period=executor.pending?250:busy()||visible?500:1000;
       if(now-latest<period)return;latest=now;
       // 隐藏、已载入且未授权托管时只核对账号，不扫描完整养成库存。
       // 启动恢复、未结算操作、待取回名单以及实际运行中的任务仍走原来完整验证。
-      if(!visible&&loaded&&collectReady&&!busy()&&!restore&&!recovery&&!needsDiagnosis&&
-        !queue.some(x=>x.retireOnly)&&!parents.some(x=>x.retireOnly)&&typeof native.liveScope==='function'&&native.liveScope()===scope)return;
+      if(!visible&&loaded&&collectReady&&!transitioning&&!autoRestart&&!restore&&!recovery&&!needsDiagnosis&&!executor.pending&&
+        !queue.some(x=>x.retireOnly)&&!parents.some(x=>x.retireOnly)&&typeof native.liveScope==='function'&&native.liveScope()===scope){
+        // Armed work takes its own fresh, permission-specific snapshot. No duplicate display/fruit read while hidden.
+        if(executor.phase==='armed')executor.pulse();return;
+      }
       const snapshot=native.nurseryCycle(ids(),false,true),next=typeof snapshot?.scope==='string'?snapshot.scope:'';
       if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};}
@@ -348,8 +353,8 @@
       restoreWhenReady();recoverWhenReady();
       // Once a removed member is confirmed outside the nursery, discard the one-shot return authorization.
       // This also handles a manual retrieval while paused; never authorize later re-entry/return of that UID.
-      const returned=new Set(executor.state().retired||[]);if(loaded&&scope&&view?.scope===scope&&view.snapshotComplete===true&&!editingBlocked()&&queue.some(q=>q.retireOnly&&(returned.has(q.uid)||!view.residents.some(m=>m.uid===q.uid)))){
-        applyEdit(queue.filter(q=>!q.retireOnly||!returned.has(q.uid)&&view.residents.some(m=>m.uid===q.uid)),parents,mode,feed);
+      if(loaded&&scope&&view?.scope===scope&&view.snapshotComplete===true&&!editingBlocked()&&queue.some(q=>q.retireOnly&&(executor.wasRetired(q.uid)||!view.residents.some(m=>m.uid===q.uid)))){
+        applyEdit(queue.filter(q=>!q.retireOnly||!executor.wasRetired(q.uid)&&view.residents.some(m=>m.uid===q.uid)),parents,mode,feed);
       }
       executor.pulse();
       if(visible){if(next===scope)advanceInventory(now);render();}
@@ -404,12 +409,12 @@
     }
     get('collect').onchange=()=>{
       if(!collectReady||!loaded||editingBlocked()){get('collect').checked=collectPreference;return;}
-      if(executor.state().phase==='armed'||autoRestart||restore?.active){if(!applyEdit(queue,parents,mode,feed,get('collect').checked))get('collect').checked=collectPreference;}
+      if(executor.phase==='armed'||autoRestart||restore?.active){if(!applyEdit(queue,parents,mode,feed,get('collect').checked))get('collect').checked=collectPreference;}
       else {collectPreference=get('collect').checked===true;save();renderStatus();}
     };
     function applyEdit(nextQueue,nextParents,nextMode,nextFeed,collect=get('collect').checked){
       if(editingBlocked()||!loaded||!collectReady)return false;
-      const oldRestore=restore?.active&&!restore.pending?restore:null,continuing=autoRestart||executor.state().phase==='armed'||!!oldRestore;
+      const oldRestore=restore?.active&&!restore.pending?restore:null,continuing=autoRestart||executor.phase==='armed'||!!oldRestore;
       // Explicit deletion of a training entry revokes addition, but retains a return-only instruction for that exact UID if still resident.
       const parentIds=new Set(nextParents.map(p=>p.uid)),requested=new Set(nextQueue.map(q=>q.uid));
       nextQueue=nextQueue.filter(q=>!q.retireOnly||!parentIds.has(q.uid));
@@ -508,7 +513,7 @@
       if(s)journal.pauseCurrent(s).catch(()=>{if(rev===revision&&s===scope){message='暂停授权未能保存';render();}});
       executor.disable();get('collect').checked=collectPreference;render();
     };
-    return {tick,get pending(){return executor.state().pending;}};
+    return {tick,get pending(){return executor.pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};
 })(typeof window==='undefined'?globalThis:window);

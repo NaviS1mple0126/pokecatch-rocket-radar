@@ -53,7 +53,7 @@
     } });
   let activeTab = 'today';
   const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
-  const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden && !document.hidden, {beforeNative:()=>!isActing&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTrackReason(),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TRADE_PLAN.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.(),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return {scope:snap.scope,road:target&&target.scope===window.PCG_BERRIES.scope(save)&&base.live&&Number.isSafeInteger(target.K)&&target.K>=base.base?{remaining:target.K-base.base,name:target.name,id:target.id}:null,berry:berry.loaded?{enabled:berry.enabled,active:berry.rows.filter(x=>x.remaining>0).length}:null,nursery:house?.kind==='ready'?{residents:house.residents.length,capacity:house.slots,readyEggs:house.clock?house.eggs.filter(x=>x.ready===true).length:undefined}:null};}});
+  const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden && !document.hidden, {beforeNative:()=>!isActing&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTrackReason(),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TRADE_PLAN.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true}),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return {scope:snap.scope,road:target&&target.scope===window.PCG_BERRIES.scope(save)&&base.live&&Number.isSafeInteger(target.K)&&target.K>=base.base?{remaining:target.K-base.base,name:target.name,id:target.id}:null,berry:berry.loaded?{enabled:berry.enabled,active:berry.rows.filter(x=>x.remaining>0).length}:null,nursery:house?.kind==='ready'?{residents:house.residents.length,capacity:house.slots,readyEggs:house.clock?house.eggs.filter(x=>x.ready===true).length:undefined}:null};}});
   window.PCG_TITLE_CONTINUE.bind($, () => offlineHold);
   const canUseBerry = () => riskAccepted()&&!isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
@@ -513,7 +513,7 @@
   // 自动版先完成原生结算，再恢复持久化队列；不依赖用户重新打开面板。
   const restoreSweep = async () => {
     const api = window.PCG_LEGEND_SWEEP_API;
-    if (!riskAccepted()||sweepRestorePending || !api?.resume || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
+    if (!riskAccepted()||sweepRestorePending || !api?.resume || api.restoreIdle || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
     const save = window.PCG_SAVE.read(true);
     if (!save?.trainer?.id || !document.querySelector('#screen-adventure.active,button[data-screen].active') ||
       [...document.querySelectorAll('.title-fx,.sleep-fx,.modal')].some(el => el.getClientRects().length)) return;
@@ -651,8 +651,8 @@
   // 路由只读计算，自动进图交给使用原有按钮的独立模块。
   const buildRouting = (save, base, K, engine, odds, tier) =>
     window.PCG_ROAD_DISPLAY_PLAN.buildRouting(routingCache ||= new Map(), save, base, K, engine, odds, tier);
-  const planNext = (save, base, scan, engine, odds, ignoreCurrent = false) => window.PCG_ROAD_DISPLAY_PLAN.planNext({
-    save, base, scan, odds, ignoreCurrent, track, includeNonBonusForms, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
+  const planNext = (save, base, scan, engine, odds, ignoreCurrent = false, inventoryFor) => window.PCG_ROAD_DISPLAY_PLAN.planNext({
+    save, base, scan, odds, ignoreCurrent, track, includeNonBonusForms, inventoryFor, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
   function chapterName(chId) {
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;
@@ -686,9 +686,9 @@
       if (!scan || !scan.ready) { roadBrowser.pause('扫描未就绪，无法验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待存档数据...'; return; }
       const base = scan.base;
       pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
-      const odds = window.PCG_ACTUAL_ODDS.create(save);
+      const odds = window.PCG_ACTUAL_ODDS.create(save); let index; const inventoryFor = () => index ||= window.PCG_SHINY_INVENTORY.create(save);
       if (autoTrack && !selection && track && !track.manual && !track.restarted && !track.failure && !track.handoffPending && !track.paddingHandedOff && !reservation.active && !offlineHold && !isActing && !runner?.busy && !runner?.critical && !padding?.active && !window.PCG_MAP_ACTIONS.settling(save.adv) && track.scope === window.PCG_BERRIES.scope(save) && base >= track.lastBase && base < track.K) {
-        const inv = window.PCG_SHINY_INVENTORY.create(save); if (!UI.displayDexPass({...track, collection: inv.inspect(track.id), shinyBonusGain: inv.bonusGain(track.id)}, includeNonBonusForms)) { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; displayPlan.reset(); }
+        const inv = inventoryFor(); if (!UI.displayDexPass({...track, collection: inv.inspect(track.id), shinyBonusGain: inv.bonusGain(track.id)}, includeNonBonusForms)) { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; displayPlan.reset(); }
       }
       const retry = reselect.observe({ enabled: autoReselect && autoTrack && !offlineHold && !reservation.locked, track, save, base,
         checked: window.PCG_TRACKING.evaluate(track, save, base, engine, odds),
@@ -696,12 +696,12 @@
         settling: window.PCG_MAP_ACTIONS.settling(save.adv),
         seconds: Number($('pc-reselect-seconds').value) });
       if (retry.ready && !selection) routingCache = null;
-      const planned = planNext(save, base, scan, engine, odds, retry.ready && !selection), next = planned.next;
+      const planned = planNext(save, base, scan, engine, odds, retry.ready && !selection, inventoryFor), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
       $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : pace.describe(track ? Math.max(0, track.K - base) : nextGap);
       // 路由清单（按 K 缓存）
       const routing = planned.routing;
-      const shinyDex = window.PCG_SAVE.shinyDexIds(save), inventory = window.PCG_SHINY_INVENTORY.create(save);
+      const shinyDex = paintRoad && window.PCG_SAVE.shinyDexIds(save), inventory = inventoryFor();
       let avail = routing.species.filter(s => s.j <= nextGap && odds.eligible(s.chId, next?.tier));
       // 家族说明按该行实际路线复用预测结果；同一路线只读取一次，不影响候选或排序。
       const stageCache = new Map();
@@ -716,7 +716,7 @@
           captureOutcome.note += ' · 可能在投球前到期';
         }
         const stageKey = [s.chId, s.j, s.K ?? K].join(':');
-        if (!stageCache.has(stageKey)) {
+        if (paintRoad && !stageCache.has(stageKey)) {
           const node = engine.nodes(s.chId)[s.j];
           stageCache.set(stageKey, node ? engine.predict(node, s.chId, s.K ?? K)?.candidates || [] : []);
         }
@@ -736,7 +736,7 @@
       const { view, invalidBrowse, status, lookup, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
         routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier),
         choose: browsing => displayPlan.choose(save, base, odds, track, planned,
-          () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true), browsing) });
+          () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true, inventoryFor), browsing) });
       $('pc-road-browse-status').textContent = status;
       const hasDexTarget = avail.some(row => UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
       const showPreview = (trackBerry || paintRoad && previewOnly) && next && berryAuto.state(save).loaded;
@@ -965,7 +965,7 @@
     journal.observe(track, observed); padding?.returner.observe(track, observed);
     const before=track, stamp=track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'), urgent=()=>fastPadding||padding?.returner.active||padding?.busy||runner?.busy||runner?.critical;
     const wasUrgent=urgent(), held = padding?.pulse();
-    if (!held) runner?.pulse();
+    if (!held) runner?.pulse(wasUrgent || urgent() || before !== track ? undefined : observed);
     const fresh = wasUrgent||urgent()||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'))?readTargetBerry():observed;
     if(fresh!==observed||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|')))journal.observe(track, fresh);
     journal.navigation(track, fresh, runner?.message || padding?.message || '');

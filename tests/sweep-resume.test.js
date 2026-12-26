@@ -15,7 +15,8 @@ function shared() {
   return { data: { [cfgKey]: { on: true } }, entered: [], lock: null,
     save: { trainer: { id: 42, since: 17 }, mons: [{ id: 1, uid: 'one' }], adv: {} } };
 }
-function page(shared) {
+function page(shared, withEvents=false) {
+  const storageListeners=[];
   const timers = new Map();
   let serial = 0, alive = true;
   const storage = {
@@ -40,10 +41,11 @@ function page(shared) {
     } } },
     document: { querySelectorAll: () => [] }
   };
+  if(withEvents)context.chrome.storage.onChanged={addListener(fn){storageListeners.push(fn);}};
   vm.createContext(context);
   vm.runInContext(script, context);
   const api = context.PCG_LEGEND_SWEEP_API;
-  return { context, api, storage,
+  return { context, api, storage, change(value){for(const fn of storageListeners)fn({[queueKey]:{newValue:value}},'local');},
     close() { alive = false; timers.clear(); shared.lock = null; },
     async pumpUntil(check) {
       for (let i = 0; i < 100; i++) {
@@ -300,4 +302,17 @@ test('读取推荐时云存档冲突不跳过目标，编队期间冲突不会�
     }
     await run; p.close();
   }
+});
+
+test('空闲扫荡只需一次队列读取；其他标签页更新队列后立即恢复检测',async()=>{
+ const s=shared(),p=page(s,true),get=p.storage.get;let reads=0;
+ p.storage.get=async key=>{if(key===queueKey)reads++;return get(key);};
+ assert.equal(await p.api.resume(null),null);assert.equal(p.api.restoreIdle,true);
+ for(let i=0;i<30;i++)assert.equal(await p.api.resume(null),null);
+ assert.equal(reads,1);
+ const stored={v:1,token:'fresh',owner:JSON.stringify([42,17,null]),url:'https://pokecatch-online.app/',list:[items[0]],index:0,done:0,skipped:0,phase:'ready',winRate:75,cutMs:60000};
+ s.data[queueKey]=stored;p.change(stored);assert.equal(p.api.restoreIdle,false);
+ const run=p.api.resume(null);await p.pumpUntil(()=>s.entered.length===1);assert.deepEqual(s.entered,[380]);
+ await p.api.stop();await p.pumpUntil(()=>!p.api.sweeping);await run;
+ assert.equal(await p.api.resume(null),null);assert.equal(p.api.restoreIdle,true);p.close();
 });

@@ -100,6 +100,11 @@
   let stopRequested = false;
   const QUEUE_KEY = 'pcg.legendSweepQueue.v1';
   const storage = root.chrome?.storage?.local;
+  let restoreIdleUntil=0,queueChange=0;
+  const events=root.chrome?.storage?.onChanged;
+  const markIdle=()=>{restoreIdleUntil=Date.now()+(typeof events?.addListener==='function'?60000:5000);};
+  const invalidateIdle=()=>{restoreIdleUntil=0;queueChange++;};
+  events?.addListener?.((changes,area)=>{if(area==='local'&&Object.hasOwn(changes,QUEUE_KEY))invalidateIdle();});
   const scope = save => root.PCG_BERRIES?.scope(save) || JSON.stringify([save?.trainer?.id, save?.trainer?.since, save?.link?.side]);
   const page = () => root.location.origin + root.location.pathname;
   const cloudConflict = () => [...root.document.querySelectorAll('.cl-modal')].some(el => el.getClientRects().length) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
@@ -109,6 +114,7 @@
   let writes = Promise.resolve();
   function persist() {
     if (!storage?.set) return Promise.reject(Error('无法保存扫荡队列，未开始自动进图'));
+    invalidateIdle();
     const snapshot = JSON.parse(JSON.stringify(queue));
     const result = writes.then(() => storage.set({ [QUEUE_KEY]: snapshot }));
     writes = result.catch(() => {});
@@ -245,14 +251,15 @@
   }
   async function resume(onProgress) {
     if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return null;
-    const saved = await loadQueue();
-    if (!saved || saved.url !== page()) return null;
+    if(Date.now()<restoreIdleUntil)return null;
+    const revision=queueChange,saved = await loadQueue();
+    if (!saved || saved.url !== page()) {if(revision===queueChange)markIdle();return null;}
     if (saved.phase === 'stopped' && saved.bans?.length && saved.owner === scope(readSave()) && !blocked()) {
       await root.navigator.locks.request('pcg.legend.sweep', { ifAvailable: true }, async lock => {
         if (lock) { queue = saved; await restoreMoves(); }
       });
     }
-    if (!['ready', 'preparing', 'entering', 'waiting'].includes(saved.phase)) return null;
+    if (!['ready', 'preparing', 'entering', 'waiting'].includes(saved.phase)) {if(!saved.bans?.length&&revision===queueChange)markIdle();return null;}
     if (!readSave()?.trainer?.id) return null;
     if (saved.owner !== scope(readSave())) { queue = saved; await stop(); return null; }
     const config = (await storage.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
@@ -365,5 +372,5 @@
   }
 
   root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured, captureCommitted,
-    get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
+    get restoreIdle(){return Date.now()<restoreIdleUntil;}, get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);

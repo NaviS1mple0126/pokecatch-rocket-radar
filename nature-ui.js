@@ -89,7 +89,7 @@
         return '<button type="button" class="pc-nature-mon" data-nature-uid="'+esc(m.uid)+'"'+selectedAttr+(m.eligible===false?' aria-label="仅查看精灵详情"':'')+'><span class="pc-nature-mon-img">'+(root.PCG_MON_VISUALS?.thumb?.(m.id,m.shiny===true,true)||'')+'</span><span><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+'</b><small>Lv.'+esc(m.level??'—')+(int(m.rank)&&m.rank>0?' · R'+m.rank:'')+' · '+esc(label(n.up,n.dn))+' · <span class="pc-nature-location">'+esc(locations[m.location]||'电脑')+(m.eligible===false?' · 仅查看':'')+'</span>'+'</small></span><span class="pc-nature-mon-boost">'+pct(boost)+(m.needsTopUp?' · 待补全':'')+'</span></button>';
       }).join('')||'<p class="pc-nature-muted">'+(readIssue?'自有精灵数据尚未读完整。':!complete?'正在读取符合筛选的自有精灵…':skipped?'已核实的自有精灵中没有匹配项。':'暂无符合条件的精灵。')+'</p>';
       if(html!==lastRows){lastRows=html;get('list').innerHTML=html;}
-      get('inventory-note').textContent=readIssue?'暂未读完：'+readIssue:(complete?'已读取 ':'正在读取 ')+rows.size+(total!=null?' / '+total:'')+' 只 · 符合筛选 '+all.length+' 只'+(skipped?' · '+skipped+' 只数据待核实':'');
+      get('inventory-note').textContent=readIssue?'暂未读完：'+readIssue:(complete?'已读取 ':'正在读取 ')+(complete?rows.size:offset)+(total!=null&&!complete?' / '+total:'')+' 只 · 符合筛选 '+all.length+' 只'+(skipped?' · '+skipped+' 只数据待核实':'');
       get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page>=pages-1;
     }
     function renderRecommendation(){const html=recommendationMarkup(snapshot?.recommendation,role),el=get('recommendation');if(el.innerHTML!==html)el.innerHTML=html;}
@@ -151,11 +151,12 @@
         if(ids.length>128){readIssue='匹配种类较多，请输入更完整的名称';renderList();return;}
         if(!ids.length){readIssue='';total=0;complete=true;renderList();return;}
       }
-      const r=inventoryRead({scope,offset,limit:100,filter,shinyOnly,ids});
+      const r=inventoryRead({scope,offset,limit:100,filter,shinyOnly,ids,scanPage:true});
       if(!r||r.scope!==scope||r.filter!==filter||r.shinyOnly!==shinyOnly||r.complete!==true||!Array.isArray(r.rows)||!int(r.total)||r.total>20000||r.offset!==offset||r.rows.some(m=>!uid(m?.uid)||!int(m.id)||rows.has(m.uid))){
         readIssue=!r?'游戏数据暂不可用':r.scope!==scope?'账号或背包已变化':r.reason||'库存分页待核实，请重新读取';renderList();return;
       }
-      readIssue='';skipped=int(r.skipped)?r.skipped:0;
+      if(r.scanPage===true&&offset>0&&r.total!==total){const keep=!!selected;resetInventory(true,keep);readIssue='候选已变化，正在重新读取';renderList();return;}
+      readIssue='';skipped=(r.scanPage===true?skipped:0)+(int(r.skipped)?r.skipped:0);
       for(const m of r.rows)rows.set(m.uid,m);total=r.total;
       if(r.nextOffset==null)complete=true;else if(int(r.nextOffset)&&r.nextOffset>offset&&r.nextOffset<=total)offset=r.nextOffset;else complete=true;
       renderList();

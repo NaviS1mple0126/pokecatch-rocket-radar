@@ -160,7 +160,7 @@
         lookup={...query,ids:new Set(query.ids),at:null,k:null,base:null}; browseRequest='lookup';browseMessage='';changed();return true;
       }, get active() { return !!browse||!!lookup; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
-  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, includeNonBonusForms, routingFor }) {
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, includeNonBonusForms, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
@@ -169,7 +169,7 @@
       odds.next({ ...scan, merged: [hit] }));
     if (preferred) return { next: preferred, routing: routingFor(preferred) };
     // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
-    const inventory = root.PCG_SHINY_INVENTORY.create(save);
+    const inventory = inventoryFor();
     for (const hit of (scan.merged || []).slice(0, 12)) {
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
@@ -184,9 +184,14 @@
   }
   function buildRouting(cache, save, base, K, engine, odds, tier) {
     const eligibility = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
-    const key = engine.cacheKey() + '|' + K + '|' + base + '|' + tier + '|' + eligibility;
-    if (cache.has(key)) return cache.get(key);
-    const result = { cacheKey: key, K, species: root.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier)) };
+    // As base advances, a fixed K has exactly the same landing windows until the first entry expires.
+    // Going backwards or crossing that boundary rebuilds using the real base; selection and commit revalidate separately.
+    const key = engine.cacheKey() + '|' + (save.adv?.chapter ?? '') + '|' + K + '|' + tier + '|' + eligibility;
+    const old = cache.get(key);
+    if (old && base >= old.base && base <= old.through) return old;
+    const species = root.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier));
+    const through = root.PCG_ROUTING.stableThrough?.(species, base) ?? base;
+    const result = { cacheKey: key, K, base, through, species };
     cache.set(key, result);
     if (cache.size > 16) cache.delete(cache.keys().next().value);
     return result;

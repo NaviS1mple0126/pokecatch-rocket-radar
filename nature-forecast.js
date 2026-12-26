@@ -125,23 +125,34 @@
     try{
       const rows=ownedRows(env.save);
       if(!rows)return fail('自有精灵数据未完整加载');
-      const matches=[],wanted=new Set(ids);let skipped=0;
-      // Lightweight membership scan only. Unrelated PC individuals are never projected nor sent to the isolated UI.
+      const scanPage=req.scanPage===true,matches=[],candidates=[],wanted=new Set(ids);let skipped=0;
+      const order=(a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid);
+      // Look through current ownership and cheap category conditions for continuity. Expensive
+      // per-individual projections on the picker path run only for the requested slice.
+      const topup=filter==='topup',search=filter==='search';
       for(const {m:mon,location} of rows){
-        const topup=filter==='topup',search=filter==='search';
         if(shinyOnly&&mon.shiny!==true)continue;
         if(search?!wanted.has(mon.id):topup?mon.taste==null||!(Number(mon.taste.n)>0):mon.taste!=null)continue;
         try{
           const rank=rankKnown?env.game.rankOf(mon):null;
           if(rankKnown&&(!int(rank)||rank>rankMax)){skipped++;continue;}
           if(!topup&&!search&&(filter==='ranked'?rank<1:rank!==rankMax))continue;
+          candidates.push({mon,location,rank});
+        }catch{skipped++;}
+      }
+      candidates.sort((a,b)=>order(a.mon,b.mon));
+      if(scanPage&&offset>candidates.length)return fail('候选分页已变化，请重新读取');
+      if(scanPage&&offset>0)skipped=0; // initial page already reported unverified ranks
+      for(const {mon,location,rank} of (scanPage?candidates.slice(offset,offset+limit):candidates)){
+        try{
           const row=pcMon(env,mon,location);
           if(!row){skipped++;continue;}
           if(topup&&(!row.tasteInvested||row.boostTotal>=cap-1e-7))continue;
           const {taste,...projected}=row;matches.push({...projected,rank,needsTopUp:row.tasteInvested&&row.boostTotal<cap-1e-7});
         }catch{skipped++;}
       }
-      matches.sort((a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid));
+      if(scanPage)return {...head,filter,shinyOnly,scanPage:true,complete:true,rows:matches,skipped,total:candidates.length,offset,
+        nextOffset:offset+limit<candidates.length?offset+limit:null,reason:null};
       if(offset>matches.length)return fail('候选分页已变化，请重新读取');
       return {...head,filter,shinyOnly,complete:true,rows:matches.slice(offset,offset+limit),skipped,total:matches.length,offset,
         nextOffset:offset+limit<matches.length?offset+limit:null,reason:null};

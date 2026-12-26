@@ -150,3 +150,21 @@ test('实际自有主队和路线活动队伍可完整预测并规划，错误�
  const readonly=F.preview(e,{uid:'road',readOnly:true});assert.equal(readonly.mon.location,'reserved');assert.equal(readonly.mon.eligible,false);
  for(const id of ['trim','locked']){const r=F.preview(e,{uid:id,target});assert.equal(r.mon.eligible,false);assert.equal(r.plan.available,false);}
 });
+test('性格列表大库存逐页只做本页精确投影，与逐项全量核对同序同结果，跳过的精确筛选项不截断尾页',()=>{
+ const {env}=fixture(),mons=Array.from({length:1375},(_,i)=>({uid:'m'+i,id:1+i%23,shiny:true,level:80,rank:3,taste:null}));
+ const byId=new Map(mons.map(m=>[m.uid,m]));let projections=0;
+ const e={...env,save:{...env.save,mons,team:[],under:null,worldOuts:[]},game:{...env.game,getMon:id=>{projections++;return byId.get(id);}}};
+ const all=scanPage=>{let rows=[],offset=0,skipped=0;do{const p=F.inventory(e,{filter:'ranked',scanPage,offset});assert.equal(p.complete,true);rows.push(...p.rows);skipped+=p.skipped;offset=p.nextOffset;}while(offset!=null);return {rows,skipped};};
+ const before=all(false);assert.equal(projections,14*1375);
+ projections=0;assert.deepEqual(all(true),before);assert.equal(projections,1375);
+ // Coarse top-up conditions include already full flavors; an empty exact first page must not hide the eligible tail.
+ mons.forEach((m,i)=>{m.id=i+1;m.taste={h:'spd',up:{atk:25},sw:{},n:1};});mons.at(-1).taste.up.atk=10;
+ let offset=0,found=[];do{const r=F.inventory(e,{filter:'topup',scanPage:true,offset});found.push(...r.rows.map(m=>m.uid));offset=r.nextOffset;}while(offset!=null);
+ assert.deepEqual(found,['m1374']);
+ // Through the picker entry the player opens: targeted scan, even with 13 empty projected slices.
+ const U=require('../nature-ui'),els=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',hidden:false,checked:false,innerHTML:'',textContent:''}]));
+ let now=4000,reads=0;const session={state:()=>({phase:'off'}),stop(){}};
+ const ui=U.bind(id=>els.get(id),{session,scopeRead:()=>e.scope,clock:()=>now,inventoryRead:r=>{reads++;assert.equal(r.scanPage,true);return F.inventory(e,r);}});
+ for(let i=0;i<14;i++){now+=1000;ui.pulse();}
+ assert.equal(reads,14);assert.match(els.get('pc-nature-list').innerHTML,/m1374/);assert.match(els.get('pc-nature-inventory-note').textContent,/符合筛选 1 只/);
+});

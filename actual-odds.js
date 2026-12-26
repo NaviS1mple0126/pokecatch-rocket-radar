@@ -24,10 +24,13 @@
       return root.PC_CATCH.leg.includes(base) ? Math.min(1, 3 / 255 * mult)
         : root.PCG_ROAD_SHINY.captureChance(rate, mult);
     }
+    let max;
     function next(scan) {
-      const unlocked = Math.min(data.chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);
-      const keys = new Set(data.chapters.slice(0, unlocked + 1).map(c => c.region));
-      const max = Math.max(1, ...[...keys].map(key => at(data.chapters.findIndex(c => c.region === key)).mult));
+      if (max === undefined) {
+        const unlocked = Math.min(data.chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);
+        const keys = new Set(data.chapters.slice(0, unlocked + 1).map(c => c.region));
+        max = Math.max(1, ...[...keys].map(key => at(data.chapters.findIndex(c => c.region === key)).mult));
+      }
       return scan.merged?.find(hit => hit.gap >= 0 && 2 ** (hit.tier || 0) <= max) || null;
     }
     return { at, eligible, next, captureChance };
