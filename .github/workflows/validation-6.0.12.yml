@@ -1,0 +1,35 @@
+name: Validate 6.0.12 without publishing
+on:
+  push:
+    branches: ['validation/6.0.12-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0431138af8a0c4dca303283abf98ef2df5551479
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne '0431138af8a0c4dca303283abf98ef2df5551479') { throw 'Candidate commit mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '924378bf77fb5e2cd6ae9a07bc72155e160d4859') { throw 'Candidate tree mismatch' }
+      - name: Restore exact Git blob bytes
+        run: node scripts/restore-source-bytes.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate code
+        run: node scripts/check.cjs
+      - name: Run all Windows tests
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build package without publishing
+        run: node scripts/package.cjs
