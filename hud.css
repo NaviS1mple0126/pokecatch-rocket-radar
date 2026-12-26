@@ -1476,8 +1476,8 @@
 
 /* Readable primary typography without enlarging every secondary badge or changing the scroll model. */
 #pc-hud .pc-nav button{font-size:14px}
-#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{font-size:13px}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav button{font-size:13px}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button{font-size:14px}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nav button{font-size:14px}
 #pc-hud :is(.pc-today-task-name strong,.pc-today-heading h2,#pc-today-road-title){font-size:16px}
 #pc-hud .pc-today-task-value strong{font-size:19px}
 #pc-hud :is(.pc-today-task-value small,.pc-today-task-hint,.pc-today-state,#pc-today-reset-short,#pc-today-road-status,#pc-today-road-coverage,.pc-road-stat-unit){font-size:12px}
