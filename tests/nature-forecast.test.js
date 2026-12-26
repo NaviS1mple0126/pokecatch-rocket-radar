@@ -29,7 +29,7 @@ test('真实拥有电脑及主队分页，只投影唯一可核实个体，借�
   assert.equal(b.nextOffset,null);assert.ok(Math.abs(b.rows[0].nature.boost-.08)<1e-6);assert.deepEqual(rolls,[]);
   assert.equal(F.inventory(env,{scope:'other',offset:0,limit:1}).complete,false);
   assert.equal(F.inventory(env,{offset:0,limit:101}).complete,false);
-  assert.equal(F.inventory(env,{filter:'all'}).complete,false);
+  assert.deepEqual(F.inventory(env,{filter:'all'}).rows.map(r=>r.uid),['new','team','mine']);
   assert.equal(F.inventory(env,{filter:'shiny'}).complete,false);
 });
 test('彩虹方块按当前 UID:td 严格逐次原生draw，口味方块对副本预测目标，无写入、无消耗、无原始随机种子',()=>{

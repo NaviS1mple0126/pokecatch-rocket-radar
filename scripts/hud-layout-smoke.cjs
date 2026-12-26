@@ -24,18 +24,26 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       ${todayRender};
       const body=document.getElementById('pc-body'),panel=document.getElementById('pc-today-panel'),details=document.getElementById('pc-today-sources');
       details.open=false;
-      const fitsDefault=body.scrollHeight<=body.clientHeight+2;
+      const runtimeGrid=panel.querySelector('.pc-today-quick-grid').getBoundingClientRect(),bodyBounds=body.getBoundingClientRect();
+      const primaryFits=runtimeGrid.bottom<=bodyBounds.bottom+2, fitsDefault=body.scrollHeight<=body.clientHeight+2;
       const metrics={body:[body.scrollHeight,body.clientHeight],panel:panel.getBoundingClientRect().height,
         sections:[...panel.children].filter(e=>!e.hidden).map(e=>[e.id||e.className,Math.round(e.getBoundingClientRect().height)]),
         rows:[...panel.querySelectorAll('.pc-today-card')].filter(e=>e.getClientRects().length).map(e=>[e.id,Math.round(e.getBoundingClientRect().height)])};
-      const compact=panel.querySelectorAll('details').length===1&&panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width>0;
+      const done=panel.querySelector('#pc-today-fold-done'),locked=panel.querySelector('#pc-today-fold-locked'),sync=panel.querySelector('#pc-today-fold-sync');
+      const compact=!done.open&&!locked.open&&!sync.open&&Boolean(panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width);
+      done.open=true;
+      const candy=panel.querySelector('#pc-today-candy'),foldWorks=candy.parentElement===done.querySelector('ul')&&candy.getBoundingClientRect().height>0;
+      const queued=panel.querySelector('#pc-today-gifts-jump');if(!queued.hidden)queued.focus({preventScroll:true});
+      ${todayRender};
+      const focusStable=queued.hidden||document.activeElement===queued;
+      const folded=done.open&&foldWorks;done.open=false;
       details.open=true;const before=details;
       body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
       ${todayRender};
       const nav=document.getElementById('pc-nav'),action=document.getElementById('pc-tab-today'),title=document.getElementById('pc-today-title');
       const avatar=document.getElementById('pc-today-leader');
       const avatarRect=avatar.getBoundingClientRect(),canvas=document.getElementById('pc-today-avatar-canvas'),placeholder=document.getElementById('pc-today-avatar-placeholder');
-      const cards=[...panel.querySelectorAll('.pc-today-card')].filter(card=>card.getClientRects().length);
+      const cards=[...panel.querySelectorAll('.pc-today-card')].filter(card=>card.getClientRects().length&&!card.closest('details:not([open])'));
       const sameSlot=cards.every(card=>{
         const icon=card.querySelector('.pc-today-task-icon').getBoundingClientRect(),chip=card.querySelector('.pc-today-state').getBoundingClientRect();
         return icon.width===36&&icon.height===36&&chip.width===48&&chip.height===21;
@@ -44,7 +52,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         const button=card.querySelector('.pc-today-card-jump'),r=card.getBoundingClientRect(),hit=button?.getBoundingClientRect();
         return button && (button.hidden ? !button.getClientRects().length : hit.width>=r.width-2&&hit.height>=r.height-2);
       });
-      const result={sameSlot,coverage,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
+      const result={sameSlot,coverage,focusStable,folded,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
         avatarLocal:canvas.width===80&&canvas.height===80&&!avatar.querySelector('img')&&canvas.hidden!==placeholder.hidden&&getComputedStyle(canvas).imageRendering==='pixelated',
         nav:new Set([...nav.querySelectorAll('button')].map(e=>e.offsetTop)).size,
         navFits:nav.scrollWidth<=nav.clientWidth+1 && [...nav.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1),
@@ -52,18 +60,40 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
         horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
         actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
-        stable:details===before&&details.open,compact,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
+        stable:details===before&&details.open,compact,primaryFits,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
         headline:document.getElementById('pc-today-headline').textContent,giftValue:document.getElementById('pc-today-gifts-value').textContent,giftMeaning:document.getElementById('pc-today-gifts-meaning').textContent};
       details.open=false;body.scrollTop=0;return result;
     })()`);
-    if (width >= 560 && height >= 850) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见：'+width+'×'+height+' '+JSON.stringify(check.metrics));
-    const { fitsDefault,metrics,nav,...rest }=check;
+    if (width >= 560 && height >= 850) assert.ok(check.primaryFits,'默认桌面优先事项和运行入口应在首屏：'+JSON.stringify(check.metrics));
+    const { primaryFits,fitsDefault,metrics,nav,...rest }=check;
     assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
-    assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:6,actions:8,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 6',giftValue:'待收 2',giftMeaning:'可送 3'},
+    assert.deepEqual(rest,{sameSlot:true,coverage:true,focusStable:true,folded:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日行动',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:3,actions:8,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 6',giftValue:'待收 2',giftMeaning:'可送 3'},
       '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
   }
+  // Real DOM interaction: expand/filter/page without calling the game or re-creating focused controls.
+  const interaction=await controls(`(() => {
+    const view=window.PCG_TODAY_UI.bind(document.getElementById('pc-hud')),get=k=>document.getElementById('pc-today-'+k);
+    const fixture=${JSON.stringify(todayData)},at=${todayTime},extra={
+      alerts:[{id:'route',target:'quick-road',text:'即将进图',priority:1},{id:'reward',target:'under',text:'有奖励待领',priority:4}],
+      harvest:{day:${JSON.stringify(todayKey)},recorded:true,partial:true,total:14,dexNew:1,dexKnown:true,bySource:{road:1,trade:13},
+        entries:Array.from({length:14},(_,i)=>({speciesId:i?25:7,at:at-i*1000,source:i?'trade':'road',newDex:i===0})),
+        history:[{day:${JSON.stringify(todayKey)},total:14,dexNew:1,dexKnown:true,partial:true}]}};
+    view.render(fixture,null,extra,'smoke');
+    const live=get('alert-text').textContent.includes('即将进图')&&!get('alerts').hidden;
+    get('alert-more').open=true;get('harvest-details').open=true;get('harvest-details').ontoggle();
+    const firstPage=get('harvest-entries').children.length===12;
+    get('harvest-next').click();const lastPage=get('harvest-entries').children.length===2;
+    const filter=get('harvest-source');filter.focus({preventScroll:true});filter.value='road';filter.dispatchEvent(new Event('change'));
+    const filtered=get('harvest-entries').children.length===1&&get('harvest-entries').textContent.includes('新图鉴');
+    view.render(fixture,null,extra,'smoke');
+    const focus=document.activeElement===filter&&get('alert-more').open&&get('harvest-details').open;
+    view.render(null,null,null,'other');
+    const reset=get('alerts').hidden&&!get('harvest-entries').children.length&&get('harvest-total').textContent==='等待记录';
+    get('harvest-details').open=false;get('alert-more').open=false;return {live,firstPage,lastPage,filtered,focus,reset};
+  })()`);
+  assert.deepEqual(interaction,{live:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true},'真实首页明细、提醒、筛选与账号切换');
   await game('document.getElementById("pc-tab-road").click();true');
   assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
   const bounds = id => game(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);

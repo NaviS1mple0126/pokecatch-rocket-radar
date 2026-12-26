@@ -284,7 +284,11 @@
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false&&!get('pause').disabled)void Promise.resolve(session.pause()).finally(render);};
     get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=readPlan?.()?.scope||'';scanUntil=clock()+120000;read();at=clock();render();}};
-    return {render(){read();render();},renderState:render,tick,externalPrefs(id,value){if(!prefs||scope!==id||writing)return;try{installPrefs(checkedPrefs(value));prefError='';}catch{installPrefs(null);prefError='设置无法核实，自动操作已停止';}hints={};lastScan=-Infinity;if(visible())render();}};
+    function todaySummary(account){
+      if(!account||scope!==account)return null;const st=session.state(),same=st.scope===account,review=same&&st.phase==='blocked'&&typeof st.blocked==='string'&&!!st.blocked;
+      return {scope:account,enabled:!!(cfg?.accept||cfg?.post),active:same&&st.active===true,pending:same&&!!st.pending,needsReview:review,reason:review?st.blocked.slice(0,120):''};
+    }
+    return {render(){read();render();},renderState:render,tick,todaySummary,externalPrefs(id,value){if(!prefs||scope!==id||writing)return;try{installPrefs(checkedPrefs(value));prefError='';}catch{installPrefs(null);prefError='设置无法核实，自动操作已停止';}hints={};lastScan=-Infinity;if(visible())render();}};
   }
   function validateJob(job,native,readPlan){
     if(!job||!native?.ready)return {wait:true,reason:'等待游戏数据'};

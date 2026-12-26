@@ -47,11 +47,11 @@ for(const buy of [false,true])test('真实内容页队伍椰蛋树'+(buy?'先精
  el('launcher').onclick();el('tab-growth').onclick();el('growth-nature').onclick();await next();
  el('nature-filter').value='maxrank';el('nature-filter').onchange();assert.match(el('nature-list').innerHTML,/椰蛋树.*队伍/);
  el('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
- assert.equal(el('nature-selected').hidden,false);assert.equal(el('nature-forecast').innerHTML.match(/data-nature-td/g).length,11);
+ assert.equal(el('nature-selected').hidden,false);assert.equal(el('nature-picker').hidden,true);
  el('nature-reserve-rainbow').value='0';el('nature-reserve-flavor').value='0';el('nature-horizon').value='10';
  const dn=native.bridge.natureStatus({uid:'y',horizon:1}).forecast[0].taste.h,up=dn==='spa'?'atk':'spa';
- el('nature-flavor').value=up;el('nature-flavor').onchange();
- el('nature-forecast').onclick({target:{closest:()=>({dataset:{natureTd:'1'}})}});assert.equal(el('nature-start').disabled,false);assert.equal(el('nature-start').textContent,buy?'购买并喂食':'开始喂食');if(buy)assert.match(el('nature-plan').innerHTML,/对战点/);
+ el('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'custom'}})}});el('nature-name').value=up+':'+dn;el('nature-name').onchange();el('nature-sequence').checked=true;el('nature-sequence').onchange();assert.equal(el('nature-forecast').innerHTML.match(/data-nature-td/g).length,11);
+ el('nature-forecast').onclick({target:{closest:()=>({dataset:{natureTd:'1'}})}});assert.equal(el('nature-start').disabled,false);assert.match(el('nature-start').textContent,buy?/花 .+ 点购买并重抽/:/确认重抽并喂食/);if(buy)assert.match(el('nature-plan').innerHTML,/对战点/);
  // Ordinary non-shiny combat permits feeding the actual team member while retaining route/party proof.
  s.adv={chapter:1,node:0,nodes:[{type:'wild'}],battle:{kind:'wild',wk:s.wildN-1,enemies:[{id:1,shiny:false}],allies:['y']}};
  const route=JSON.stringify([s.adv,s.team,s.wildN]);

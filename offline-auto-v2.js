@@ -813,6 +813,7 @@
     },
     get busy() { return busy || !!(cfg.on && job && ['settle','return','confirmed','recheck'].includes(job.phase)); },
     get cfg() { return cfg; },
+    todaySummary(save){if(!cfg.on||!job||job.owner!==owner(save)||job.side!==side(save))return null;const needsReview=job.conflict===true||['recheck','failed'].includes(job.phase)&&typeof job.error==='string'&&!!job.error;return {active:true,phase:job.phase,name:String(job.name||'').slice(0,60),id:Number.isSafeInteger(job.foe)?job.foe:null,needsReview,reason:needsReview?String(job.conflict?'游戏存档冲突，等待手动处理':job.error||'离线任务待核实').slice(0,120):''};},
     async setOn(value) {
       await loadCfg();cfg.on=!!value;stateDirty=true;stateRevision++;
       if(!cfg.on){

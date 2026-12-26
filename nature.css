@@ -96,3 +96,20 @@
 #pc-hud .pc-nature-wrap [hidden]{display:none}
 #pc-hud .pc-nature-selected[data-finished="true"] :is(.pc-nature-target,.pc-nature-forecast,.pc-nature-stock,.pc-nature-actions,.pc-nature-best-move,.pc-nature-recommendation){display:none}
 #pc-hud .pc-nature-selected[data-finished="true"] .pc-nature-plan{display:block;color:var(--pc-text);background:var(--pc-surface);border-color:var(--pc-border)}
+
+/* Single-individual detail, with the evidence and complete forecast folded. */
+#pc-hud .pc-nature-wrap{container-type:inline-size;overflow-wrap:anywhere}
+#pc-hud #pc-nature-picker{display:grid;gap:7px}
+#pc-hud .pc-nature-wrap details>summary{cursor:pointer;color:var(--pc-muted);padding:4px 0;font-size:13px}
+#pc-hud #pc-nature-choices,#pc-hud #pc-nature-mixed{display:flex;gap:5px;flex-wrap:wrap}
+#pc-hud #pc-nature-choices button,#pc-hud #pc-nature-mixed button{flex:1;min-width:0;overflow-wrap:anywhere}
+#pc-hud #pc-nature-choices button small{display:block}
+#pc-hud .pc-nature-footer{position:sticky;bottom:0;z-index:1;padding:5px;border-radius:6px;background:var(--pc-surface)}
+#pc-hud .pc-nature-footer .pc-nature-plan{max-height:min(30vh,200px);overflow:auto}
+#pc-hud .pc-nature-selected[data-finished="true"] .pc-nature-actions{display:flex}
+#pc-hud .pc-nature-selected[data-finished="true"] :is(#pc-nature-custom,#pc-nature-settings,#pc-nature-mixed){display:none}
+#pc-hud .pc-nature-selected[data-unavailable="true"] :is(#pc-nature-more,#pc-nature-settings,#pc-nature-custom,#pc-nature-mixed,#pc-nature-choices){display:none}
+#pc-hud .pc-nature-selected[data-unavailable="true"] .pc-nature-plan{display:block}
+#pc-hud .pc-nature-wrap [hidden]{display:none!important}
+@container (max-width:390px){#pc-hud .pc-nature-filters{grid-template-columns:1fr auto}#pc-hud #pc-nature-search{grid-column:1/-1}#pc-hud .pc-nature-attributes{grid-template-columns:repeat(3,minmax(0,1fr))}#pc-hud .pc-nature-pred{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}#pc-hud .pc-nature-pred small{grid-column:1/-1}}
+@media(max-height:480px){#pc-hud .pc-nature-footer{position:static}#pc-hud .pc-nature-footer .pc-nature-plan{max-height:none}}

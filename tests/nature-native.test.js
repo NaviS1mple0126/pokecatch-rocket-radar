@@ -94,7 +94,7 @@ test('端到端授权会话先按确定减项重抽，再仅喂所选颜色至20
  for(let i=0;i<30&&ctl.state().phase==='running';i++){h.advance(600);await ctl.pulse();}
  assert.equal(ctl.state().phase,'done');assert.equal(h.calls[0][0],'rainbow');assert.equal(h.calls.filter(c=>c[0]==='rainbow').length,1);
  assert.ok(h.calls.slice(1).every(c=>c[0]==='flavor'&&c[2]===up));assert.equal(h.snapshot().mon.taste.h,dn);assert.equal(h.snapshot().mon.taste.up[up],25);assert.equal(h.snapshot().mon.td,1);
- assert.ok([...memory.values()].every(x=>x===null));
+ assert.ok([...memory].filter(([k])=>k.startsWith('pcg.nature.pending.')).every(([,v])=>v===null));
 });
 
 test('普通非闪战斗和后台PC方块有精确原生路线证明，异色/特殊战斗及操作后路线变化仍拒绝',()=>{
@@ -226,4 +226,84 @@ test('唯一真实精灵详情仍可喂食，隐藏的 aria-modal 不干扰；�
  const p=h.proposal(),a=h.bridge.natureArm(h.c);assert.equal(h.snapshot().safe,true);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);
  const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.called,false);assert.equal(r.retryable,true);assert.match(r.reason,/精灵详情/);assert.equal(h.get().tower.bp,100);
  opened=false;assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.deepEqual(h.calls,[['purchase']]);
+});
+
+function nativeSession(h,memory=new Map(),hooks={}){
+ const S=require('../nature-session.js');let held=false;
+ const storage={async get(key){await hooks.get?.(key);return {[key]:memory.get(key)};},async set(values){for(const [k,v] of Object.entries(values)){memory.set(k,JSON.parse(JSON.stringify(v)));await hooks.set?.(v);}}};
+ return S.create({read:(uid,horizon)=>h.bridge.natureStatus({uid,horizon}),arm:c=>h.bridge.natureArm(c),act:(i,g)=>h.bridge.natureAct(i,g),
+  disarm:g=>h.bridge.natureDisarm(g),planner:P,storage,guard:own=>!held||own,lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;},now:()=>h.native.Date.now()});
+}
+test('购买后暂停与刷新不会再购买；重新确认当前缺口后只做剩余一颗，历史只记录本次已核实用量',async()=>{
+ const h=towerFixture(),memory=new Map(),a=nativeSession(h,memory),scope=h.c.scope;
+ assert.equal(await a.start(h.c,h.snapshot()),true);await a.pulse();assert.deepEqual(h.calls,[['purchase']]);assert.equal(a.state().spentBP,20);a.stop();
+ assert.deepEqual(await a.history(scope),[]);await a.pulse();assert.equal(a.state().phase,'off');
+ const b=nativeSession(h,memory);await b.review(scope);await b.pulse();assert.deepEqual(h.calls,[['purchase']]);
+ const native=h.g.feedTaste;h.g.feedTaste=(...args)=>{const r=native(...args);h.advance(1);return r;};
+ const fresh={...h.c,purchaseCaps:{}};assert.equal(await b.start(fresh,h.snapshot()),true);await b.pulse();
+ assert.deepEqual(h.calls,[['purchase'],['flavor','y','atk']]);assert.equal(b.state().phase,'done');const [row]=await b.history(scope);
+ assert.equal(row.uid,'y');assert.equal(row.spentBP,0);assert.deepEqual(row.quantity,{rainbow:0,flavor:1});assert.deepEqual(row.nature,{up:'atk',dn:'def'});
+ assert.ok(row.beforeMultipliers.atk<row.afterMultipliers.atk);assert.equal(row.afterMultipliers.atk,1.2);assert.deepEqual(b.state().result,row);
+ assert.deepEqual(await b.history(scope+'-other'),[]);assert.equal((await nativeSession(h,memory).history(scope)).length,1);
+});
+test('买完但返回未知：刷新与读取历史零调用；手动核对后保持暂停，不补记为成功',async()=>{
+ const h=towerFixture({unknown:true}),memory=new Map(),a=nativeSession(h,memory);await a.start(h.c,h.snapshot());await a.pulse();
+ assert.equal(a.state().blocked.kind,'pending');const b=nativeSession(h,memory);await b.review(h.c.scope);
+ assert.equal(b.state().blocked.record.intent.kind,'purchase');assert.deepEqual(await b.history(h.c.scope),[]);
+ await b.pulse();assert.equal(await b.start(h.c,h.snapshot()),false);
+ assert.equal(await b.acknowledge(h.c.scope,true),true);await b.pulse();assert.equal(b.state().phase,'off');assert.deepEqual(h.calls,[['purchase']]);assert.equal(h.get().tower.bp,80);
+});
+test('已报价后价格、BP、背包、形态变化均不能沿用旧确认',async()=>{
+ for(const change of [h=>{h.get().tower.bp-=1;},h=>{h.namespace.CONFIG.TOWER.SHOP.find(x=>x.id===P.ITEM.atk).price+=1;},
+  h=>{h.get().link={from:'kanto',to:'johto',side:'to'};},h=>{h.get().trainer.id+=1;},h=>{h.g.DEX[5]={};h.g.getMon('y').id=5;},h=>{h.get().team.push('y');},h=>{h.get().pension.mons.push({mon:{uid:'y'}});}]){
+  const h=towerFixture(),a=nativeSession(h),before=h.snapshot();assert.equal(await a.start(h.c,before),true);change(h);await a.pulse();assert.equal(a.state().phase,'stopped');assert.deepEqual(h.calls,[]);assert.deepEqual(await a.history(h.c.scope),[]);
+ }
+});
+
+test('授权精确预测序列：异步记录检查、持久化 prepared/sent 等待时后续重抽结果改变，不消费',async()=>{
+ for(const stage of ['journal-read','prepared','sent']){
+   const h=fixture(),memory=new Map(),preview=h.snapshot(),target=P.natureOf(preview.forecast[1].taste);
+   // Second step's positive flavor changes, but its td and disliked stat remain identical.
+   // Old planning still picks the same first native action and can reach the same named nature.
+   const cfg={...h.cfg,target:{up:target.up,dn:target.dn,td:2},maxRainbow:2,maxFlavor:128};
+   const original=h.g.fixedRoll,change=()=>{h.g.fixedRoll=(kind,key,sub)=>key==='y:1'&&sub===1?.2:original(kind,key,sub);};
+   let once=false;
+   const onStage=async(name)=>{if(stage!==name||once)return;once=true;await Promise.resolve();change();};
+   const a=nativeSession(h,memory,{get:()=>onStage('journal-read'),set:r=>onStage(r?.stage)});
+   const ok=await a.start(cfg,preview);if(ok)await a.pulse();
+   assert.equal(ok,stage!=='journal-read',stage);assert.equal(a.state().phase,'stopped',stage);
+   assert.equal(h.calls.length,0,stage);assert.equal(h.snapshot().mon.td,preview.mon.td,stage);
+   assert.ok([...memory].filter(([k])=>k.startsWith('pcg.nature.pending.')).every(([,v])=>v===null),stage);assert.equal(a.state().blocked,null);
+   const updated=h.snapshot();assert.deepEqual(updated.forecast[0],preview.forecast[0]);assert.notDeepEqual(updated.forecast[1],preview.forecast[1]);assert.equal(updated.forecast[1].taste.h,preview.forecast[1].taste.h);
+ }
+});
+test('已验证第一颗后保留授权序列剩余后缀；原生后续结果变化时停止，不撤销已核实的一颗',async()=>{
+ const h=fixture(),preview=h.snapshot(),target=P.natureOf(preview.forecast[1].taste);
+ const cfg={...h.cfg,target:{up:target.up,dn:target.dn,td:2},maxRainbow:2,maxFlavor:128};
+ const a=nativeSession(h),native=h.g.useMystery;h.g.useMystery=(...args)=>{const r=native(...args);h.advance(1);return r;};
+ assert.equal(await a.start(cfg,preview),true);await a.pulse();assert.equal(a.state().spentRainbow,1);
+ const original=h.g.fixedRoll;h.g.fixedRoll=(kind,key,sub)=>key==='y:1'&&sub===1?.2:original(kind,key,sub);h.advance(200);
+ await a.pulse();assert.equal(a.state().phase,'stopped');assert.equal(a.state().spentRainbow,1);assert.deepEqual(h.calls,[['rainbow','y']]);assert.deepEqual(await a.history(cfg.scope),[]);
+});
+
+test('无需购买的旧确认也绑定剩余彩虹和目标口味库存；无关颜色变化允许逐颗核实',async()=>{
+ for(const kind of ['rainbow','flavor','unrelated']){
+  const h=fixture(),preview=h.snapshot(),native=h.g.useMystery;
+  const a=nativeSession(h);h.g.useMystery=(...args)=>{const r=native(...args);h.advance(1);return r;};
+  assert.equal(await a.start(h.cfg,preview),true);
+  const relevant=h.cfg.target.up;
+  const item=kind==='rainbow'?P.RAINBOW:kind==='flavor'?P.ITEM[relevant]:P.ITEM[P.ORDER.find(k=>k!==relevant)];
+  h.get().items[item]++;
+  await a.pulse();
+  assert.equal(a.state().phase,kind==='unrelated'?'running':'stopped',kind);
+  assert.equal(h.calls.length,kind==='unrelated'?1:0,kind);
+ }
+});
+test('授权两颗且预测完全一致时依次执行，第二颗照常核实，历史保持实际数量',async()=>{
+ const h=fixture(),preview=h.snapshot(),target=P.natureOf(preview.forecast[1].taste),cfg={...h.cfg,target:{up:target.up,dn:target.dn,td:2},maxRainbow:2,maxFlavor:128};
+ for(const method of ['useMystery','feedTaste']){const native=h.g[method];h.g[method]=(...args)=>{const r=native(...args);h.advance(1);return r;};}
+ const a=nativeSession(h);assert.equal(await a.start(cfg,preview),true);
+ for(let i=0;i<40&&a.state().phase==='running';i++){await a.pulse();h.advance(200);}
+ assert.equal(a.state().phase,'done');assert.equal(h.snapshot().mon.td,2);assert.equal(a.state().spentRainbow,2);
+ assert.equal((await a.history(cfg.scope))[0].quantity.rainbow,2);
 });

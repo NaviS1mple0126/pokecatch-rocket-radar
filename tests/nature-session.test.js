@@ -39,7 +39,7 @@ test('写入prepared或sent期间短暂路闪临界阻塞，已知未调用即�
   h.onWrite(r=>{if(r?.stage===stage)h.guard(false);});
   await h.controller.pulse();
   assert.equal(h.calls(),0);assert.equal(h.held(),false);assert.equal(h.controller.state().phase,'running');
-  assert.ok([...h.backing.values()].every(x=>x===null));assert.equal(h.controller.state().spentFlavor,0);
+  assert.ok([...h.backing].filter(([k])=>k.startsWith('pcg.nature.pending.')).every(([,v])=>v===null));assert.equal(h.controller.state().spentFlavor,0);
   h.onWrite(null);h.guard(true);h.advance(600);await h.controller.pulse();
   assert.equal(h.calls(),1);assert.equal(h.arms(),1);assert.equal(h.controller.state().spentFlavor,1);
  }
@@ -53,14 +53,15 @@ test('写入后用户主动暂停依旧立即解除授权，临时等待后个�
  assert.equal(b.calls(),0);assert.equal(b.controller.state().phase,'stopped');assert.match(b.notices.at(-1),/重新预演/);
 });
 
-test('两次已核实喂食之间方块库存正常变化，不要求重复授权；不足则等待补充而不越过预算或保留',async()=>{
- const h=fixture();await h.controller.start(h.cfg,h.read());await h.controller.pulse();assert.equal(h.calls(),1);
- h.stock('taste-dry',50);h.stock('taste-spicy',0);h.advance(600);await h.controller.pulse();
- assert.equal(h.calls(),1);assert.equal(h.controller.state().phase,'running');
- h.stock('taste-spicy',30);h.advance(600);await h.controller.pulse();
- assert.equal(h.calls(),2);assert.equal(h.arms(),1);assert.equal(h.read().stock['taste-dry'],50);
- for(let i=0;i<5&&h.controller.state().phase==='running';i++){h.advance(600);await h.controller.pulse();}
- assert.equal(h.controller.state().phase,'done');assert.equal(h.controller.state().spentFlavor,2);
+test('两次已核实喂食之间无关颜色库存变化可继续；选定颜色外部增减均需重新预演',async()=>{
+ for(const changedStock of [0,30,null]){
+  const h=fixture();await h.controller.start(h.cfg,h.read());await h.controller.pulse();assert.equal(h.calls(),1);
+  h.stock('taste-dry',50);if(changedStock!==null)h.stock('taste-spicy',changedStock);h.advance(600);await h.controller.pulse();
+  assert.equal(h.read().stock['taste-dry'],50);
+  if(changedStock!==null){assert.equal(h.calls(),1);assert.equal(h.controller.state().phase,'stopped');assert.match(h.notices.at(-1),/重新预演/);
+    h.stock('taste-spicy',30);h.advance(600);await h.controller.pulse();assert.equal(h.calls(),1);assert.equal(h.arms(),1);}
+  else {assert.equal(h.calls(),2);assert.equal(h.controller.state().phase,'done');assert.equal(h.controller.state().spentFlavor,2);assert.equal(h.arms(),1);}
+ }
 });
 
 
@@ -69,7 +70,7 @@ test('已核实的连续喂食仅间隔150ms，最后一颗成功立即完成，
  assert.equal(h.calls(),1);assert.match(h.notices.at(-1),/正在喂食 1/);
  h.advance(100);await h.controller.pulse();assert.equal(h.calls(),1);
  h.advance(50);await h.controller.pulse();assert.equal(h.calls(),2);assert.equal(h.controller.state().phase,'done');
- assert.equal(h.held(),false);assert.ok([...h.backing.values()].every(x=>x===null));
+ assert.equal(h.held(),false);assert.ok([...h.backing].filter(([k])=>k.startsWith('pcg.nature.pending.')).every(([,v])=>v===null));
 });
 
 test('任务只计本次已核实的购买金额和实际投喂；未知购买不当作已花费',async()=>{
@@ -82,4 +83,17 @@ test('任务只计本次已核实的购买金额和实际投喂；未知购买�
   assert.equal(s.spentBP,uncertain?0:40);assert.equal(s.spentFlavor,uncertain?0:2);assert.equal(s.spentRainbow,0);
   assert.equal(h.read().shop.bp,100-s.spentBP);assert.equal(h.read().stock[item],0);
  }
+});
+
+test('只读历史按范围隔离并限20条，零消耗或中断任务不写入记录',async()=>{
+ const h=fixture(),key='pcg.nature.history.v1:'+encodeURIComponent(h.cfg.scope);
+ const base={at:1,id:25,baseId:25,td:7,nature:{up:'atk',dn:'spa'},quantity:{rainbow:0,flavor:1},spentBP:0,
+   beforeMultipliers:P.multipliers(null),afterMultipliers:P.multipliers(null)};
+ h.backing.set(key,{v:1,scope:h.cfg.scope,rows:Array.from({length:20},(_,i)=>({...base,uid:'previous'+i}))});
+ const run=async()=>{await h.controller.start(h.cfg,h.read());for(let i=0;i<4&&h.controller.state().phase==='running';i++){h.advance(200);await h.controller.pulse();}};
+ await run();const recent=await h.controller.history(h.cfg.scope);
+ assert.equal(recent.length,20);assert.equal(recent[0].uid,'one');assert.equal(recent.at(-1).uid,'previous18');
+ assert.equal(h.backing.get(key).rows.length,20);recent[0].uid='modified';assert.equal((await h.controller.history(h.cfg.scope))[0].uid,'one');
+ await run();assert.equal(h.controller.state().phase,'done');assert.equal(h.controller.state().result,null);assert.equal((await h.controller.history(h.cfg.scope))[1].uid,'previous0');
+ h.backing.set(key,{...h.backing.get(key),scope:'other'});assert.deepEqual(await h.controller.history(h.cfg.scope),[]);
 });

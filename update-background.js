@@ -1,5 +1,5 @@
 // 后台管理更新元数据、独立预测窗显示及本地日账本；不执行远程代码或改写游戏存档。
-importScripts('update-policy.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'raidlab-background.js');
+importScripts('update-policy.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'today-harvest-ledger.js', 'today-harvest-background.js', 'raidlab-background.js');
 (function (root) {
   'use strict';
   const policy = root.PCG_UPDATE_POLICY, KEY = 'pcg.updates.v1', ALARM = 'pcg-release-check';
