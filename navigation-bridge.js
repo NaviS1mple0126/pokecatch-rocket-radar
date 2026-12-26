@@ -110,7 +110,7 @@
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
   function legendProjection() { return request('legendProjection')?.legends ?? null; }
   function legendSummary() { return request('legendSummary')?.legends ?? null; }
-  function tradePlan() { return request('tradePlan')?.tradePlan ?? null; }
+  function tradePlan(exact) { return request('tradePlan',exact?{tradeExact:{uid:exact.uid,want:exact.want}}:{})?.tradePlan ?? null; }
   function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
   function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
   function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }

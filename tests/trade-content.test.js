@@ -65,6 +65,10 @@ for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','s
  if(speed){
   if(mode==='speed-existing'){
    assert.equal(n.get().worldOuts.length,1);assert.equal(get('trade-speed').checked,false);
+   // A better IV copy arrives after original authorization. The paid retry must
+   // revalidate and rehang the original UID rather than replace the approved mon.
+   ns.WorldTrade.monScore=mon=>(.9+.2*mon.level/100)*(.9+.2*(mon.ivs?Object.values(mon.ivs).reduce((a,b)=>a+b,0)/(31*Object.values(mon.ivs).length):.5));
+   const current=n.get();n.set({...current,mons:current.mons.map(x=>x.uid===backup.uid?{...x,ivs:{hp:31,atk:31,def:31,spa:31,spd:31,spe:31}}:x)});h.setSave(n.get());
    get('trade-loss').value='300000';await get('trade-loss').onchange({isTrusted:true});
    get('trade-speed').checked=true;await get('trade-speed').onchange({isTrusted:true});
    assert.equal(get('trade-speed').checked,true);assert.equal(get('trade-loss').value,'300000');

@@ -160,7 +160,7 @@
   }
   function validateJob(job,native,readPlan){
     if(!job||!native?.ready)return {wait:true,reason:'等待游戏数据'};
-    const p=readPlan?.();if(!p?.complete||p.scope!==native.scope||p.day!==native.day)return {wait:true,reason:'正在更新库存'};
+    const p=readPlan?.(job);if(!p?.complete||p.scope!==native.scope||p.day!==native.day)return {wait:true,reason:'正在更新库存'};
     const exact=o=>o?.uid===job.uid&&o.give===job.give&&o.receive===job.receive&&o.tier===job.tier&&o.fee===job.fee&&o.walletKey===job.walletKey;
     const instant=job.kind==='accept'||job.kind==='instant';
     const targets=instant?[]:p.targets.filter(t=>t.want===job.want).map(t=>({...t,options:t.options.filter(exact)})).filter(t=>t.options.length);
@@ -175,7 +175,7 @@
     const key=scope=>'pcg.trade.instant.v1:'+encodeURIComponent(scope),legacy=scope=>'pcg.trade.session.v1:'+encodeURIComponent(scope);
     let ui;
     const session=sessionFactory.create({readNative:request=>nav.tradeStatus(request),arm:r=>nav.tradeArm(r),act:r=>nav.tradeAct(r),disarm:r=>nav.tradeDisarm(r),
-      lock:options.lock,unlock:options.unlock,guard:options.guard,validate:(job,snapshot)=>validateJob(job,snapshot,()=>nav.tradePlan()),
+      lock:options.lock,unlock:options.unlock,guard:options.guard,validate:(job,snapshot)=>validateJob(job,snapshot,j=>nav.tradePlan(j.kind==='post'?j:undefined)),
       load:async scope=>{
         const current=(await storage.get(key(scope)))?.[key(scope)];if(current!=null)return current;
         const old=(await storage.get(legacy(scope)))?.[legacy(scope)];

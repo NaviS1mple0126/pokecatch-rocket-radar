@@ -139,3 +139,13 @@ test('推荐挂单先选游戏保底匹配的安全重复闪，非保底仍可�
  assert.match(card,/预计成交/);assert.doesNotMatch(card,/已成交/);
  f.targets=f.targets.slice(0,1);assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000}).steps[0].matchSure,false);
 });
+
+test('同等图鉴和安全库存中先选真实需求，再选匹配更快的挂单；无需把等级当成成功权重',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];f.wallets={from:150000,to:150000};f.slots=1;
+ f.stock.dex={...f.stock.dex,161:{n:1,shiny:true},162:{n:1,shiny:true}};f.stock.mons.push(mon('sentret-a',161),mon('sentret-b',161));
+ f.targets=[{want:1,tier:0,options:[opt('rat-a',19,1,'from',75000,{level:4,demand:2,demandMinutes:30}),opt('sentret-a',161,1,'from',75000,{level:80,demand:2,demandMinutes:8})]}];
+ const plan=()=>c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1}).steps[0];
+ assert.equal(plan().uid,'sentret-a');
+ f.targets[0].options[0].demand=3;assert.equal(plan().uid,'rat-a');
+ f.targets[0].options[0].matchSure=true;f.targets[0].options[1].demand=3;assert.equal(plan().uid,'rat-a');
+});

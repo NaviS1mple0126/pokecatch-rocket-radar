@@ -53,7 +53,7 @@
     // 同一实际换出 UID 只能用于一条建议；同一目标/接收种也不重复占位。
     // 不同目标可使用原生已核实的备选个体，搜索具体目标时仍能查看其他替代方案。
     const ordered=rows.sort((a,b)=>Number(b.canPost)-Number(a.canPost)||Number(a.unique)-Number(b.unique)||
-      Number(b.matchSure===true)-Number(a.matchSure===true)||(b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||(b.demand??0)-(a.demand??0)||a.level-b.level||a.demandMinutes-b.demandMinutes||a.want-b.want||String(a.uid||'').localeCompare(String(b.uid||'')));
+      Number(b.matchSure===true)-Number(a.matchSure===true)||(b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||(b.demand??0)-(a.demand??0)||a.demandMinutes-b.demandMinutes||a.level-b.level||a.want-b.want||String(a.uid||'').localeCompare(String(b.uid||'')));
     const seenWant=new Set(),seenReceive=new Set(),seenGive=new Set(),alternatives=new Map();
     const key=r=>r.uid||'species:'+r.give;
     for(const row of ordered){const k=key(row);if(!alternatives.has(k))alternatives.set(k,new Set());alternatives.get(k).add(row.want);}
@@ -196,8 +196,8 @@
           const stockMode=single?'singleton':'duplicate',giveRank=single?2:row.valueLabel==='低价值重复'?0:row.valueLabel==='高潜力重复'?3:1;
           candidates.push({...row,gain,bonusGain,stockMode,giveRank,valueLabel:single?'低价值单闪':row.valueLabel});
         }
-        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0):0)||a.valueScore-b.valueScore||
-          (a.demandMinutes??0)-(b.demandMinutes??0)||a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
+        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0)||(a.demandMinutes??0)-(b.demandMinutes??0):0)||a.valueScore-b.valueScore||
+          a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
         const next=candidates[0];if(!next)break;
         steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);
         quota.set(next.tier,quota.get(next.tier)-1);wallets.set(next.walletKey,wallets.get(next.walletKey)-next.fee);

@@ -107,3 +107,29 @@ test('原生结算分两帧：done 本身不算已成交，计数到达后同一
  const b={id:8,uid:'other',shiny:true};h.set({...h.get(),mons:[b],tradeLog:[{id:8,uid:b.uid,tid:'world-88',shiny:true,at,step:'world-withdraw'}]});
  const cold=h.bridge.tradeNotice().recent.find(x=>x.id==='world-88');assert.equal(cold.outcome,'withdrawn');assert.equal(cold.want,null);assert.equal(cold.refunded,undefined);
 });
+
+test('真实原生等级因子抵消：同种未培养副本优先 IV 成交价值，平手保留高等级并排除不能自动识别/受保护个体',()=>{
+ const h=nurseryHarness({build:'c66a5bfb29'}),ns=h.namespace,g=ns.Game,s=h.get();
+ const m=(uid,level,iv,extra={})=>({uid,id:19,shiny:true,level,reg:'kanto',ivs:{hp:iv,atk:iv,def:iv,spa:iv,spd:iv,spe:iv},...extra});
+ const low=m('low',20,0),high=m('high',90,31),equal=m('equal',10,31),fav=m('fav',5,31,{fav:true});
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(h.native.Date.now());
+ Object.assign(g,{DEX:{1:{},19:{}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:m=>m.reg,groupOf:()=>0,onSideWild:()=>true,walletMoney:()=>500000});
+ ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,20,8,12]};
+ const iv=mon=>mon.ivs?Object.values(mon.ivs).reduce((a,b)=>a+b,0)/(31*6):.5;
+ const score=mon=>9*(.9+.2*mon.level/100)*(.9+.2*iv(mon)),ratio=mon=>.84*(score(mon)/score({...mon,ivs:null}));
+ ns.WorldTrade={caps:()=>[5,2,1],moodLevel:()=>2,mood:()=>1,speed:()=>1,monScore:score,shinyScore:()=>1,shinyDemand:mon=>[.45,.8,2.5].filter(v=>ratio(mon)>=v).length,delayMin:mon=>8*Math.pow(1.25/ratio(mon),2.5)};
+ const state={...s,team:[],pension:{...s.pension,mons:[]},under:{slots:[]},worldOuts:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},dex:{1:{n:1},19:{n:1,shiny:1},20:{n:1,shiny:1}}};
+ function opts(mons){h.set({...state,mons});const before=JSON.stringify(h.get()),p=h.bridge.tradePlan();assert.equal(p.complete,true);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);assert.ok(p.targets[0].options.every(x=>!('ivs' in x)));return p.targets[0].options;}
+ let o=opts([low,high,fav]);assert.equal(o[0].uid,'high');assert.equal(o[0].demand,2);
+ const targeted=h.bridge.tradePlan({uid:'low',want:1});assert.equal(targeted.targets[0].options[0].uid,'low');assert.equal(targeted.targets[0].options[0].demand,1);
+ assert.equal(h.bridge.tradePlan({uid:'fav',want:1}).targets.length,0);
+ assert.equal(h.bridge.tradePlan({uid:'unknown',want:1}).targets.length,0);
+ o=opts([low,high,equal,fav]);assert.equal(o[0].uid,'equal');assert.equal(o[0].demand,2);
+ o=opts([low,{...high,rank:1},{...equal,td:1},fav]);assert.equal(o[0].uid,'low');assert.equal(o[0].demand,1);
+ o=opts([low,high,{...high,uid:'ambiguous'},fav]);assert.equal(o[0].uid,'low','无法辨认的同种同级不覆盖唯一低IV备选');assert.equal(o[0].autoEligible,true);
+ let calls=0;const demand=ns.WorldTrade.shinyDemand;ns.WorldTrade.shinyDemand=(...a)=>{calls++;return demand(...a);};
+ o=opts([...Array.from({length:50},(_,i)=>m('many-'+i,i+1,0)),high]);assert.equal(o[0].uid,'high');assert.equal(calls,1,'同种大量库存只对目标核算一次原生需求');
+ // An unfamiliar implementation accepting only live mon references falls back to ordinary safe ranking.
+ ns.WorldTrade.monScore=mon=>h.get().mons.includes(mon)?score(mon):NaN;
+ o=opts([low,high]);assert.equal(o[0].uid,'low');assert.equal(o[0].demand,1);
+});
