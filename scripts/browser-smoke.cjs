@@ -204,12 +204,12 @@ async function main() {
       await evaluate(sourceSession,'if(!document.getElementById("pc-release").hidden)document.getElementById("pc-release-close").click();if(!document.getElementById("pc-panel").hidden)document.getElementById("pc-close").click();true');
     }
     if (continueOnly) {
-      await evaluate(sourceSession,'document.getElementById("pc-title-continue").closest("details").open=true');
+      await evaluate(sourceSession,'document.getElementById("pc-general-open").click()');
       await waitRisk('!document.getElementById("pc-title-continue").disabled');
       assert.equal(await evaluate(sourceSession,'document.getElementById("pc-title-continue").checked'),false);
       await evaluate(sourceSession,'document.getElementById("pc-title-continue").click()');
       await waitRisk('!document.getElementById("pc-title-continue").disabled&&document.getElementById("pc-title-continue").checked');
-      assert.equal(await evaluate(sourceSession,'window.clicks'),0);
+      await waitRisk('window.clicks===1');
       await call('Page.reload',{},sourceSession); await delay(900);
       await waitRisk('window.clicks===1'); await delay(1800); assert.equal(await evaluate(sourceSession,'window.clicks'),1);
       console.log('真实扩展 UI：合成账号开启后刷新仅点一次原生标题按钮。'); return;

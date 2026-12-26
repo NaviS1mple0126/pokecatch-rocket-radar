@@ -1611,3 +1611,17 @@
 #pc-hud .pc-today-event{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--pc-text);font-size:15px;line-height:1.35}
 #pc-hud .pc-today-event>div{flex:1 1 128px}#pc-hud .pc-today-event small{display:block;color:var(--pc-muted);font-size:12px}
 #pc-hud .pc-today-event>b{color:var(--pc-warning);font-size:14px}#pc-hud :is(.pc-today-events,.pc-today-event)[hidden]{display:none}
+
+
+/* 跨页通用设置：小齿轮和轻量弹层，不占主导航或正文高度。 */
+#pc-hud #pc-general-open { flex:0 0 30px; width:30px; height:34px; }
+#pc-hud #pc-general-open[aria-expanded="true"] { background:var(--pc-primary-fill); border-color:var(--pc-focus); }
+#pc-hud #pc-general-settings { position:absolute; top:56px; right:8px; z-index:9; width:min(290px,calc(100% - 16px)); padding:12px; color:var(--pc-text); background:var(--pc-ink); border:1px solid #855563; border-radius:9px; box-shadow:0 8px 24px #000b; }
+#pc-hud .pc-general-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+#pc-hud .pc-general-heading strong { font-size:16px; }
+#pc-hud #pc-general-close { background:transparent; border:0; color:var(--pc-text); font-size:20px; padding:0 5px; cursor:pointer; }
+#pc-hud .pc-general-toggle { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:700; }
+#pc-hud .pc-general-toggle input { accent-color:#d82246; width:18px; height:18px; }
+#pc-hud #pc-title-continue-note { margin:9px 0 0; font-size:12px; color:var(--pc-muted); }
+#pc-hud .pc-header { gap:6px; }
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-brand-caption { display:none; }

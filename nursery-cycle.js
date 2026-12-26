@@ -50,8 +50,8 @@
     const trainPool=queue.filter(q=>!q.retireOnly).map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const train=choose(trainPool,room);
     const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
-    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
-    const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,room-1,[...fixed,ditto]):[];
+    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full'&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
+    const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,Math.min(1,room-1),[...fixed,ditto]):[];
     const incubKnown=eggRows(s.eggs)&&int(s.eggCap)&&s.eggCap>=1&&s.eggCap<=4&&s.eggs.length<=s.eggCap;
     const breedingPossible=incubKnown&&s.eggs.length<s.eggCap&&room>=2&&ditto&&breeders.length>0&&!fixed.some(m=>m.ditto||m.breedingEligible!==false);
     const preference=cfg.mode??'train';

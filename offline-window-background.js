@@ -61,9 +61,18 @@
           await session.set({ [key]: Date.now() + 30000 }); return true;
         }
         const data = await session.get(null);
-        for (const [k,v] of Object.entries(data)) if (k.startsWith('pcg.predictionOpening.v1.') && Number(v) <= Date.now()) await session.remove(k);
-        if (Object.entries(data).some(([k,v]) => k.startsWith(prefix) ||
-          k.startsWith('pcg.predictionOpening.v1.') && Number(v) > Date.now())) return false;
+        for (const [k,v] of Object.entries(data)) {
+          if (k.startsWith('pcg.predictionOpening.v1.')) {
+            if (Number(v)>Date.now()) return false;
+            await session.remove(k);
+          }
+          if (!k.startsWith(prefix)) continue;
+          try {
+            const tab=await chrome.tabs.get(v.tabId);
+            if(tab.windowId===v.windowId) return false; // 活跃预测窗
+          } catch { /* 标签已关闭，清理遗留记录 */ }
+          await session.remove(k);
+        }
         // 已关闭来源标签的预测窗也算：直接询问扩展自身的文档，而不是扫描浏览历史。
         if (!chrome.runtime.getContexts) return true;
         const contexts = await chrome.runtime.getContexts({documentUrls:[chrome.runtime.getURL('offline.html')]});

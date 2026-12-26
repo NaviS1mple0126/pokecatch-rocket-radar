@@ -23,13 +23,13 @@ test('真实市场即时单满挂单位仍可一键授权，默认没有主动�
  assert.match(h.get('auto-plan').innerHTML,/即时交换/);assert.match(h.get('auto-summary').innerHTML,/75,000/);
  assert.equal(h.get('start').disabled,false);
  await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);const p=h.started[0];
- assert.equal(p.jobs[0].uid,'a');assert.equal(p.jobs[0].offerId,'world-a');assert.equal(p.maxCost,75000);assert.equal(p.maxLoss,0);assert.equal(p.maxAttempts,3);assert.equal(p.allowCancel,false);
+ assert.equal(p.jobs[0].uid,'a');assert.equal(p.jobs[0].offerId,'world-a');assert.equal(p.maxCost,75000);assert.equal(p.maxLoss,0);assert.equal(p.maxAttempts,1);assert.equal(p.allowCancel,false);
  assert.match(h.get('job').innerHTML,/额外损失/);assert.equal(h.get('pause').disabled,false);
  h.get('pause').onclick({isTrusted:true});await settle();assert.equal(h.paused(),1);
 });
 test('未读取真实闪光市场不推荐、明确提供打开市场入口；实时更换订单不得替用户确认',async()=>{
  const h=make();h.setStatus({...h.s,boardReady:false,board:[]});h.bind.render();await settle();
- assert.equal(h.get('start').disabled,true);assert.match(h.get('auto-summary').innerHTML,/打开游戏市场/);
+ assert.equal(h.get('start').disabled,true);assert.match(h.get('auto-summary').innerHTML,/扫描原生市场/);
  h.get('open-native').onclick({isTrusted:true});assert.equal(h.opened.length,1);
  h.setStatus(h.s);h.bind.render();await settle();h.get('start').onpointerdown({button:0});
  h.setStatus({...h.s,board:[{...h.s.board[0],offerId:'world-other'}]});h.bind.render();
@@ -39,21 +39,21 @@ test('核实的总费用与额外损失分别展示，未知余额不冒充零�
  const h=make();h.bind.render();await settle();assert.equal(h.get('speed').disabled,true);
  h.setStatus({...h.s,withdrawSupported:true});h.get('speed').checked=true;h.get('loss').value='50000';h.get('budget').value='125000';h.bind.render();
  assert.equal(h.get('speed').disabled,false);await h.get('start').onclick({isTrusted:true});
- assert.equal(h.started[0].maxCost,125000);assert.equal(h.started[0].maxLoss,50000);assert.equal(h.started[0].allowCancel,true);
+ assert.equal(h.started[0].maxCost,125000);assert.equal(h.started[0].maxLoss,0);assert.equal(h.started[0].allowCancel,false);
  const out=h.api.jobMarkup({scope:'x',counts:{total:2,success:1},fees:{success:75000,loss:150000,locked:75000,refunded:75000},text:'已核实'});
  assert.match(out,/150,000/);assert.match(out,/挂单占用/);assert.match(out,/已退费/);
 });
 
-test('未打开游戏市场也能直接开始已核实的挂单计划；费用说明收起且主按钮在列表前',async()=>{
+test('挂单只给建议，不能混入即时计划；费用说明收起且主按钮在列表前',async()=>{
  const h=make();h.source.slots=1;h.source.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:15}]}];
  h.setStatus({...h.s,slots:1,boardReady:false,board:[],ready:false,reason:'等待游戏结算'});h.bind.render();await settle();
- assert.match(h.get('auto-plan').innerHTML,/挂单/);assert.equal(h.get('start').disabled,false);
+ assert.match(h.get('advice').innerHTML,/挂单/);assert.equal(h.get('start').disabled,true);
  assert.ok(h.html.indexOf('pc-trade-start')<h.html.indexOf('pc-trade-auto-plan'));assert.match(h.html,/高级设置/);
- await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);assert.equal(h.started[0].jobs[0].kind,'post');
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,0);
 });
 
 test('市场需求或其他展示信息变化不会使相同UID、目标和费用的一键执行失效',async()=>{
  const h=make();h.source.slots=1;const option={...h.s.board[0],offerId:undefined,demandMinutes:15};h.source.targets=[{want:1,tier:0,options:[option]}];
- h.setStatus({...h.s,slots:1,boardReady:false,board:[]});h.bind.render();await settle();h.get('start').onpointerdown({button:0});option.demandMinutes=16;
+ h.setStatus({...h.s,slots:1});h.bind.render();await settle();h.get('start').onpointerdown({button:0});option.demandMinutes=16;
  await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);
 });

@@ -102,3 +102,8 @@
 #pc-hud #pc-trade-panel .pc-trade-progress strong{font-size:22px;color:var(--pc-text);font-variant-numeric:tabular-nums}
 #pc-hud #pc-trade-panel .pc-trade-progress-track{height:8px;background:var(--pc-bg);border:1px solid var(--pc-line);border-radius:3px;overflow:hidden}
 #pc-hud #pc-trade-panel .pc-trade-progress-track i{display:block;height:100%;background:linear-gradient(90deg,#be1433,#f65a72)}
+
+#pc-hud #pc-trade-panel .pc-trade-settings [hidden],#pc-hud #pc-trade-panel .pc-trade-commands button[hidden]{display:none}
+#pc-hud #pc-trade-panel .pc-trade-advice{border-top:1px solid var(--pc-line);padding-top:9px;margin-top:8px}
+#pc-hud #pc-trade-panel .pc-trade-advice p{margin:4px 0;color:var(--pc-muted)}
+#pc-hud #pc-trade-panel #pc-trade-start:not(:disabled),#pc-hud #pc-trade-panel #pc-trade-open-native:not(:disabled){background:#a91c37;color:#fff}

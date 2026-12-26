@@ -120,7 +120,9 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
-  assert.doesNotMatch(today.replace('<input id="pc-title-continue" type="checkbox" disabled>',''), /<(?:input|a)\b/);
+  assert.doesNotMatch(today, /<(?:input|a)\b/);
+  assert.match(markup,/id="pc-general-open"[^>]*aria-controls="pc-general-settings"/);
+  assert.match(markup,/id="pc-title-continue" type="checkbox" disabled/);
   assert.doesNotMatch(today, /(?:开始|领取|立即交换)<\/button>/);
   assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(5,/);
   assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
@@ -152,11 +154,11 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
   assert.equal(ui.model(null,null).resetShort,'重置待核实');
 });
 
-test('当前游戏账号方形像素头像，通用设置与数据来源分别默认折叠，桌面按内容高度显示', () => {
+test('当前游戏账号方形像素头像，数据来源默认折叠，通用设置移至全局顶部，桌面按内容高度显示', () => {
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const details=html.indexOf('<details id="pc-today-sources"');
   assert.ok(details>html.indexOf('id="pc-today-road-caught"'));
-  assert.equal((html.match(/<details\b/g)||[]).length,2);
+  assert.equal((html.match(/<details\b/g)||[]).length,1);
   assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
   assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
   assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);

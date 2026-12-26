@@ -163,3 +163,10 @@ test('通用继续入口查询：手动预测打开中、登记后和关闭来�
   h.chrome.runtime.getContexts = async () => [{contextType:'TAB'}]; assert.equal(await can(),false);
   assert.equal(await h.send({type:'pcg-title-continue-idle'},{...game,frameId:1}),undefined);
 });
+
+test('遗留关闭预测窗的会话标记自动清理；新继续检测不会永久停止',async()=>{
+  const h=harness({'pcg.offlineWindow.v1.27':{tabId:27,windowId:90,sourceId:null}});
+  const game={...h.sender,frameId:0,url:h.tabs.get(1).url,tab:{id:1}};
+  assert.equal(await h.send({type:'pcg-title-continue-idle'},game), true);
+  assert.deepEqual(h.stored,{});
+});

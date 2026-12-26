@@ -188,6 +188,9 @@
         <button type="button" class="pc-panel-lock" id="pc-panel-lock" aria-pressed="true" aria-label="锁定面板" title="已锁定：点击外部保持展开，点击解锁">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="pc-lock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3"/><path class="pc-unlock-shackle" d="M7.5 10V7a4.5 4.5 0 0 1 8.7-1.6"/><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M12 14.5v2.5"/></svg>
         </button>
+        <button type="button" class="pc-panel-lock" id="pc-general-open" title="通用设置" aria-label="通用设置" aria-controls="pc-general-settings" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3h4l.8 3 2.6 1.5 3-.8 2 3.5-2.2 2.3v3l2.2 2.3-2 3.5-3-.8-2.6 1.5-.8 3h-4l-.8-3-2.6-1.5-3 .8-2-3.5 2.2-2.3v-3L1.6 10l2-3.5 3 .8L9.2 6z" transform="translate(1 0) scale(.91)"/><circle cx="12" cy="12" r="3.5"/></svg>
+        </button>
         <button type="button" id="pc-update-open" aria-controls="pc-release" aria-expanded="false" aria-label="插件更新" title="插件更新">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 10a9 9 0 0 1 15-5l3 3m0-5v5h-5M21 14a9 9 0 0 1-15 5l-3-3m0 5v-5h5"/>
@@ -206,6 +209,11 @@
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
       </button>
       <span id="pc-scale-value" hidden></span>
+      <section id="pc-general-settings" aria-label="通用设置" hidden>
+        <div class="pc-general-heading"><strong>通用设置</strong><button type="button" id="pc-general-close" title="关闭通用设置" aria-label="关闭通用设置">×</button></div>
+        <label class="pc-general-toggle"><input id="pc-title-continue" type="checkbox" disabled> 自动继续游戏</label>
+        <p id="pc-title-continue-note" role="status">仅点标题页的「继续」。离线神兽操作时暂停。</p>
+      </section>
       <div id="pc-release" hidden>
         <section class="pc-update-card" role="dialog" aria-modal="true" aria-labelledby="pc-release-title">
           <div class="pc-update-head">

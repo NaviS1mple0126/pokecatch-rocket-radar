@@ -294,10 +294,6 @@
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
-  <details class="pc-today-more"><summary>通用设置</summary>
-    <label><input id="pc-title-continue" type="checkbox" disabled> 刷新后自动继续游戏</label>
-    <p id="pc-title-continue-note">仅点标题页的「继续」。离线神兽操作时不点。</p>
-  </details>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>

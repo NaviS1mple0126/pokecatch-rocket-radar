@@ -8,12 +8,12 @@
   const stepLabel=k=>k==='instant'?'即时交换':'挂单';
   const stages={ready:'待执行',queued:'待执行',pending:'核实中',sent:'核实中',open:'等待成交',success:'已成交',failed:'失败',refunded:'已退费',returned:'已退费',stopped:'已停止',unknown:'结果待确认',cancelled:'已撤单'};
   function markup(){
-    return '<section class="pc-trade-auto"><div class="pc-trade-head"><strong>今日推荐</strong><button id="pc-trade-open-native" type="button">打开游戏市场</button></div>'+
+    return '<section class="pc-trade-auto"><div class="pc-trade-head"><strong>NPC 即时交换</strong><button id="pc-trade-open-native" type="button">扫描 NPC 订单</button></div>'+
       '<div id="pc-trade-auto-summary" class="pc-trade-auto-summary" role="status"></div>'+
-      '<div class="pc-trade-commands"><button type="button" id="pc-trade-start" disabled>开始交换</button><button type="button" id="pc-trade-pause" disabled>暂停</button></div>'+
+      '<div class="pc-trade-commands"><button type="button" id="pc-trade-start" disabled>一键交换</button><button type="button" id="pc-trade-pause" disabled>暂停</button></div>'+
       '<div id="pc-trade-auto-plan"></div>'+
-      '<details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label>最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
-      '<label class="pc-trade-speed"><input id="pc-trade-speed" type="checkbox">主动撤单提速（有损失）</label><label class="pc-trade-loss">最大额外损失<input id="pc-trade-loss" type="number" min="0" step="1" value="0" disabled></label><p>默认自动重试退费订单，不主动撤单。</p></details>'+
+      '<section class="pc-trade-advice"><strong>挂单建议</strong><p>仅供参考，不会自动挂单。可能无人接受。</p><div id="pc-trade-advice"></div></section><details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label hidden>最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
+      '<label class="pc-trade-speed" hidden><input id="pc-trade-speed" type="checkbox">主动撤单提速（有损失）</label><label class="pc-trade-loss" hidden>最大额外损失<input id="pc-trade-loss" type="number" min="0" step="1" value="0" disabled></label></details>'+
       '<div id="pc-trade-job" class="pc-trade-job" hidden></div></section>';
   }
   function cards(steps){
@@ -30,22 +30,22 @@
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{}}={}){
     const get=id=>$('pc-trade-'+id);
     if(!session||!['auto-summary','auto-plan','open-native','budget','attempts','speed','loss','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
-    let current=null,currentKey='',latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',feedback='',feedbackUntil=0;
+    let current=null,currentKey='',latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
     const active=()=>{const s=session.state();return !!(s?.active||s?.working);};
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
     function proposal(s,native){
       if(!s?.complete||!native||native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'等待读取游戏交换数据'};
-      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),loss=native.withdrawSupported===true&&get('speed').checked?number(get('loss').value,0):0,maxAttempts=number(get('attempts').value,3);
-      if(budget==null||loss==null||maxAttempts==null||maxAttempts<1||maxAttempts>3||loss>budget)return {ready:false,reason:'请检查费用设置'};
+      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),loss=0,maxAttempts=1;
+      if(budget==null)return {ready:false,reason:'请检查费用上限'};
       const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:native.board||[]};
-      // Reserve the explicit cancellation allowance inside the aggregate spending cap.
-      const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget:budget-loss});
-      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:native.boardReady!==true?'打开游戏市场，查看可即时成交的订单':batch?.reason||'暂无可补图鉴的交换'};
-      const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost+loss:budget;
+      const batch=root.PCG_TRADE_PLAN?.batch?.({...snap,targets:[]},{budget});
+      const advice=root.PCG_TRADE_PLAN?.batch?.({...snap,immediate:[]},{budget,maxSteps:1})?.steps||[];
+      if(!batch?.ready||!batch.steps?.length)return {ready:false,advice,reason:native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':batch?.ready&&snap.quotas.some(q=>q.available>0)?'暂无能安全补图鉴的即时单':batch?.reason||'暂无即时单'};
+      const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
-      const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:native.withdrawSupported===true&&get('speed').checked&&loss>0,jobs:batch.steps};
+      const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:false,jobs:batch.steps};
       const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null])]);
-      return {ready:true,batch,plan,key};
+      return {ready:true,batch,plan,key,advice};
     }
     async function restore(native){
       const next=native?.scope||'';
@@ -55,29 +55,34 @@
     }
     function render(){
       const state=session.state(),isActive=active(),native=latestStatus,source=readPlan?.();
-      const canResume=!!(state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
+      const canResume=!!((state?.jobs||[]).every(j=>(j.kind||j.step?.kind)!=='post')&&state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
       current=isActive||canResume?{ready:false}:proposal(source,native);currentKey=canResume?'resume':current.key||'';
-      const batch=current.batch;
+      const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
+      const advice=get('advice');if(advice){const html=cards(current.advice||[])||'暂无建议';if(advice.innerHTML!==html)advice.innerHTML=html;}
       const currentScope=!!native?.scope&&state?.scope===native.scope;
       const jobs=currentScope?jobMarkup(state):'';
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
       get('job').hidden=!jobs;
       const show=!isActive&&!starting&&!restoring;
-      get('auto-summary').innerHTML=show&&current.ready&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔推荐</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
-        '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:isActive?state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
+      get('auto-summary').innerHTML=show&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
+        '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
       const html=show&&current.ready?cards(batch.steps):'';
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
-      get('start').textContent=canResume?'继续交换':'开始交换';
+      get('start').textContent=canResume?'继续交换':batch?.steps?.length?'一键交换 '+batch.steps.length+' 笔':'一键交换';
       get('start').disabled=!show||(!current.ready&&!canResume)||!!state?.blocked||!!state?.pending;
       get('pause').disabled=!isActive;
       for(const id of ['budget','attempts','speed'])get(id).disabled=!show;
       get('speed').disabled=!show||native?.withdrawSupported!==true;get('loss').disabled=!show||native?.withdrawSupported!==true||!get('speed').checked;
-      get('open-native').hidden=isActive||native?.boardReady===true;
+      get('open-native').hidden=isActive||native?.boardReady===true;get('start').hidden=!isActive&&!canResume&&native?.boardReady!==true;
       get('open-native').disabled=starting||restoring||!source?.scope;
     }
     function read(){
       try{latestStatus=readStatus?.()||null;}catch{latestStatus=null;}
       if(latestStatus)void restore(latestStatus);
+      if(scanScope){
+        if(!visible()||latestStatus?.scope!==scanScope||clock()>scanUntil||latestStatus?.boardReady===true){scanScope='';feedback='';}
+        else {const result=open?.(scanScope);feedback=result?.called?'正在读取 NPC 订单':result?.reason||latestStatus?.reason||'等待游戏可操作，再扫描订单';feedbackUntil=clock()+2500;}
+      }
     }
     function tick(){
       const live=visible(),isActive=active();
@@ -105,7 +110,7 @@
       }catch{feedback='交易暂时无法开始，请刷新后再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false)void Promise.resolve(session.pause()).finally(render);};
-    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){open?.(readPlan?.()?.scope);at=0;tick();}};
+    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=readPlan?.()?.scope||'';scanUntil=clock()+120000;read();at=clock();render();}};
     return {render(){read();render();},tick};
   }
   function validateJob(job,native,readPlan){
@@ -122,14 +127,23 @@
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,sessionFactory=root.PCG_TRADE_SESSION;
     if(!sessionFactory||!storage||!nav)return null;
-    const key=scope=>'pcg.trade.session.v1:'+encodeURIComponent(scope);
+    const key=scope=>'pcg.trade.instant.v1:'+encodeURIComponent(scope),legacy=scope=>'pcg.trade.session.v1:'+encodeURIComponent(scope);
     let ui;
     const session=sessionFactory.create({readNative:request=>nav.tradeStatus(request),arm:r=>nav.tradeArm(r),act:r=>nav.tradeAct(r),disarm:r=>nav.tradeDisarm(r),
       lock:options.lock,unlock:options.unlock,guard:options.guard,validate:(job,snapshot)=>validateJob(job,snapshot,()=>nav.tradePlan()),
-      load:async scope=>(await storage.get(key(scope)))?.[key(scope)]??null,
+      load:async scope=>{
+        const current=(await storage.get(key(scope)))?.[key(scope)];if(current!=null)return current;
+        const old=(await storage.get(legacy(scope)))?.[legacy(scope)];
+        if(old==null)return null;
+        // Known open offers are already represented by native reserves. Never resume a legacy posting batch.
+        // Only import an unconfirmed submission to reconcile its evidence, inactive and without retries.
+        if(old.v!==1||!Array.isArray(old.jobs)||!old.plan||!Array.isArray(old.plan.jobs)||old.pending&&!['prepared','sent'].includes(old.pending.phase))return old;
+        if(old.pending?.phase==='sent')return {...old,active:false};
+        return null;
+      },
       save:async(scope,record)=>storage.set({[key(scope)]:record}),
       refresh:()=>options.refresh?.(),status:()=>{if(options.visible?.())ui?.render();}});
-    ui=bind($,{...options,session,readStatus:()=>nav.tradeStatus(),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false||!options.lock?.())return;try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
+    ui=bind($,{...options,session,readStatus:()=>nav.tradeStatus(),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
     return ui;
   }
   root.PCG_TRADE_AUTO_UI={markup,cards,jobMarkup,validateJob,bind,mount};

@@ -611,8 +611,8 @@
     const trainPool=queue.filter(q=>!q.retireOnly).map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const train=choose(trainPool,room);
     const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
-    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
-    const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,room-1,[...fixed,ditto]):[];
+    const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full'&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
+    const ditto=choose(d,1)[0],breeders=ditto?choose(breederPool,Math.min(1,room-1),[...fixed,ditto]):[];
     const incubKnown=Array.isArray(s.eggs)&&nurseryInt(s.eggCap)&&s.eggCap>=1&&s.eggCap<=4&&s.eggs.length<=s.eggCap;
     const breedingPossible=incubKnown&&s.eggs.length<s.eggCap&&room>=2&&ditto&&breeders.length>0&&!fixed.some(m=>m.ditto||m.breedingEligible!==false);
     const preference=cfg.mode??'train';
@@ -891,7 +891,7 @@
       // 当前拥有的闪光兄弟保留，并供隔离世界按真实图鉴扣除已有进化库存；不投影 IV、队伍、借用或交易对象。
       inventory.push({uid:mon.uid,id:mon.id,shiny:true});
       if(!pc||team.has(mon.uid)||mon.fav||mon.rank>0||mon.td>0||mon.taste?.h||Object.values(mon.taste?.up||{}).some(n=>Number(n)>0)||!pos(mon.level)||mon.level>100||!onSide(mon.id)||
-        save.link&&game.groupOf(game.regOf(mon))!==save.link.side||game.tradeBlock(mon)!==null)continue;
+        save.link&&game.groupOf(game.regOf(mon))!==save.link.side||(save.road||[]).includes(mon.uid)||game.tradeBlock(mon,{last:root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null})!==null)continue;
       const tier=kind(mon.id),fee=game.tradeFee(mon),score=world.monScore(mon);
       if(tier==null||!pos(fee)||!finite(score)||score<=0)continue;
       shiny.push({mon,tier,fee:Math.round(fee/2),score});
@@ -900,7 +900,7 @@
       // 原生 Game.registerDex 写入 shiny=1（并非布尔值），普通 n=1 与闪光是独立字段。
       .map(([id,row])=>[id,{n:row.n,shiny:!!row.shiny}])),mons:inventory};
     if(inventory.length>10000||shiny.length>2000)return out({...partial,stock});
-    const count=new Map(),pickerCounts=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);for(const mon of [...save.mons.filter(m=>game.tradeBlock(m,{last:game.roadLastUid?.()})===null),...save.pension.mons.map(x=>x.mon).filter(m=>{const d=game.DEX[m.id];return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&game.questTrade(m.id,true)===true&&game.shinyTradeOk(m.id)===true;})])if(mon.shiny&&!mon.fav&&onSide(mon.id)&&(!save.link||game.groupOf(game.regOf(mon))===save.link.side)){const key=mon.id+':'+mon.level;pickerCounts.set(key,(pickerCounts.get(key)||0)+1);}
+    const count=new Map(),pickerCounts=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);for(const mon of [...save.mons.filter(m=>game.tradeBlock(m,{last:root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null})===null),...save.pension.mons.map(x=>x.mon).filter(m=>{const d=game.DEX[m.id];return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&game.questTrade(m.id,true)===true&&game.shinyTradeOk(m.id)===true;})])if(mon.shiny&&!mon.fav&&onSide(mon.id)&&(!save.link||game.groupOf(game.regOf(mon))===save.link.side)){const key=mon.id+':'+mon.level;pickerCounts.set(key,(pickerCounts.get(key)||0)+1);}
     for(const row of shiny)row.copyCount=count.get(row.mon.id)||1;
     // 每个物种保留评分最合适的一个个体；每档至多 12 只重复与 12 只唯一，排序优先未培养、可留副本。
     const ordered=[...shiny].sort((a,b)=>Number(pickerCounts.get(b.mon.id+':'+b.mon.level)===1)-Number(pickerCounts.get(a.mon.id+':'+a.mon.level)===1)||b.copyCount-a.copyCount||a.mon.level-b.mon.level||b.score-a.score||a.mon.uid.localeCompare(b.mon.uid));

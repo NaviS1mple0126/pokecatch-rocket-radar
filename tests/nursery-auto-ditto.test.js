@@ -19,13 +19,13 @@ function fixture(old=false){
  const snapshot=()=>({...h.bridge.nurseryCycle([...queue,...parents].map(x=>x.uid),false,true),...flags});
  return {...h,cfg,snapshot,ditto,normal,parent,train};
 }
-test('正式MAIN/isolated桥：四训练位满、四孵化空，精确异色百变怪+3亲代依次入驻，之后按用户保底催蛋',()=>{
+test('正式MAIN/isolated桥：四训练位满、四孵化空，异色百变怪只配第一可用亲代，之后按用户保底催蛋',()=>{
  const h=fixture(),cfg=h.cfg,grant=h.bridge.nurseryArm(cfg.scope,cfg.queue,false,cfg.parents,cfg.mode,cfg.feed);
  assert.equal(grant.ok,true);
  const inventory=h.bridge.nurseryInventory({ids:[132]});const rows=Array.from(inventory.rows);
  assert.equal(rows.find(m=>m.uid==='shiny-d').autoDittoEligible,true);assert.equal(rows.find(m=>m.uid==='team-d').autoDittoEligible,false);assert.equal(rows.find(m=>m.uid==='road-d').autoDittoEligible,false);assert.equal(rows.find(m=>m.uid==='under-d').autoDittoEligible,false);
- const sequence=[];for(let i=0;i<8;i++){const s=h.snapshot(),p=C.plan(cfg,s,s.observedAt);sequence.push([p.kind,p.uid]);assert.ok(['remove','add'].includes(p.kind),p.reason);const result=p.kind==='remove'?h.bridge.nurseryReturn(p,100,grant.grant):h.bridge.nurseryAdd(p,grant.grant);assert.equal(result.ok,true,result.reason);}
- assert.deepEqual(new Set(h.get().pension.mons.map(r=>r.mon.uid)),new Set(['shiny-d','p0','p1','p2']));assert.deepEqual(sequence.at(-1),['add','shiny-d']);
+ const sequence=[];for(let i=0;i<6;i++){const s=h.snapshot(),p=C.plan(cfg,s,s.observedAt);sequence.push([p.kind,p.uid]);assert.ok(['remove','add'].includes(p.kind),p.reason);const result=p.kind==='remove'?h.bridge.nurseryReturn(p,100,grant.grant):h.bridge.nurseryAdd(p,grant.grant);assert.equal(result.ok,true,result.reason);}
+ assert.deepEqual(new Set(h.get().pension.mons.map(r=>r.mon.uid)),new Set(['shiny-d','p0']));assert.deepEqual(sequence.at(-1),['add','shiny-d']);
  const s=h.snapshot(),p=C.plan(cfg,s,s.observedAt);assert.equal(p.kind,'feed',p.reason);
  const r=h.bridge.nurseryFeed(p,grant.grant);assert.equal(r.ok,true,r.reason);assert.equal(h.get().items['berry-oran'],11);
  assert.equal(h.get().team[0],'team-d');assert.equal(h.get().road[0],'road-d');
@@ -53,7 +53,7 @@ test('亲代授权池里排第四的训练成员不能作为实际产蛋层，�
  const h=fixture(),s=h.get(),cfg=h.cfg,extra=h.train[0];cfg.parents.push({uid:extra.uid});
  h.set({...s,mons:[...s.mons.filter(m=>!['shiny-d','p0','p1'].includes(m.uid)),...h.train.slice(1)],pension:{...s.pension,mons:[h.ditto,h.parent[0],h.parent[1],extra].map(mon=>({mon,candy:0}))}});
  const view=h.snapshot(),target=C.roster(cfg,view).target;
- assert.ok(target.some(m=>m.uid==='p2'));assert.ok(!target.some(m=>m.uid===extra.uid));
+ assert.deepEqual(target.map(m=>m.uid),['shiny-d','p0']);assert.ok(!target.some(m=>m.uid===extra.uid));
  const proposal=C.plan(cfg,view,view.observedAt);assert.equal(proposal.kind,'remove');assert.equal(proposal.reason,'isolate');assert.equal(proposal.uid,'shiny-d');
  const stale=F.plan(cfg,view,view.observedAt);assert.equal(stale.kind,'feed');assert.equal(F.plan(cfg,view,view.observedAt,target).kind,'wait');
  const grant=h.bridge.nurseryArm(cfg.scope,cfg.queue,false,cfg.parents,cfg.mode,cfg.feed);assert.equal(grant.ok,true);
@@ -69,7 +69,7 @@ test('近满产蛋进度：逐次五秒自然tick只在最终精确亲代就位�
  g.time=()=>time;
  function produce(p,via){
   const layers=p.mons.filter(r=>r.mon.id!==132).map(r=>r.mon.uid);
-  assert.deepEqual(new Set(layers),new Set(['p0','p1','p2']),via+' 任何非目标亲代不可参与原生生产');
+  assert.deepEqual(new Set(layers),new Set(['p0']),via+' 任何非目标亲代不可参与原生生产');
   born.push({via,layers});const e={uid:'new-egg-'+(++serial),id:20,laidAt:time,hatchAt:time+GOAL};p.eggs.push(e);p.egg-=GOAL;return e;
  }
  function tick(){
@@ -81,11 +81,11 @@ test('近满产蛋进度：逐次五秒自然tick只在最终精确亲代就位�
  g.usePensionBerry=k=>{tick();const s=h.get(),p=s.pension,gained=Math.min(F.durations[k],GOAL-p.egg);assert.ok(gained>0);p.egg+=gained;s.items[k]--;const eggs=p.egg>=GOAL?[produce(p,'fruit')]:[];h.calls.push(['feed',k]);return {key:k,gained,eggs,ditto:true,full:p.eggs.length>=4};};
  const grant=h.bridge.nurseryArm(cfg.scope,cfg.queue,false,cfg.parents,cfg.mode,cfg.feed);assert.equal(grant.ok,true);
  function step(){time+=5000;tick();h.advance(5000);const s=h.snapshot(),p=C.plan(cfg,s,s.observedAt);if(p.kind==='wait')throw Error(p.reason);let r;if(p.kind==='remove')r=h.bridge.nurseryReturn(p,100,grant.grant);else if(p.kind==='add')r=h.bridge.nurseryAdd(p,grant.grant);else if(p.kind==='feed')r=h.bridge.nurseryFeed(p,grant.grant);else throw Error(p.kind);assert.equal(r.ok,true,r.reason);return p;}
- for(let i=0;i<8;i++){const p=step();assert.notEqual(p.kind,'feed');if(i<7)assert.ok(!h.get().pension.mons.some(r=>r.mon.id===132));else assert.equal(p.uid,'shiny-d');}
+ for(let i=0;i<6;i++){const p=step();assert.notEqual(p.kind,'feed');if(i<5)assert.ok(!h.get().pension.mons.some(r=>r.mon.id===132));else assert.equal(p.uid,'shiny-d');}
  assert.equal(born.length,0);let fed=0;while(h.get().pension.eggs.length<4&&fed<40){assert.equal(step().kind,'feed');fed++;}
  assert.equal(h.get().pension.eggs.length,4);assert.ok(fed>1);assert.equal(born.length,4);
  const first=step();assert.equal(first.reason,'isolate');assert.equal(first.uid,'shiny-d');
- for(let i=0;i<7;i++)step();
+ for(let i=0;i<5;i++)step();
  assert.deepEqual(new Set(h.get().pension.mons.map(r=>r.mon.uid)),new Set(h.train.map(m=>m.uid)));assert.equal(h.get().pension.eggs.length,4);
  const empty={...cfg,queue:[]},newGrant=h.bridge.nurseryArm(cfg.scope,[],false,cfg.parents,cfg.mode,cfg.feed);assert.equal(newGrant.ok,true);
  for(let i=0;i<4;i++){const view=h.snapshot(),none=C.plan(empty,view,view.observedAt);assert.equal(none.kind,'remove');assert.equal(none.reason,'idle-clear');assert.equal(h.bridge.nurseryReturn(none,null,newGrant.grant).ok,true);}
@@ -103,4 +103,18 @@ test('空蛋位却已无可繁育目标时只安全隔离已授权Ditto，保留
  assert.equal(h.bridge.nurseryReturn({...p,eggUids:full.eggs.map(e=>e.uid)},null,grant.grant).called,false);
  save.pension.eggs=[];assert.equal(h.bridge.nurseryReturn(p,null,grant.grant).ok,true);
  assert.deepEqual(h.get().pension.mons.map(r=>r.mon.uid),['outside']);
+});
+
+test('波克基斯优先：暂在地下时用次位，返回电脑后隔离百变怪、换回首位，再允许喂果',()=>{
+ const h=fixture(),s=h.get(),cfg=h.cfg,[first,second,last]=h.parent;
+ [first.id,second.id,last.id]=[468,306,589];[first,second,last].forEach(m=>{m.shiny=true;m.level=100;});
+ s.mons=[h.ditto,second,last];s.pension.mons=[];s.under.slots=[{mons:[first]}];
+ const grant=h.bridge.nurseryArm(cfg.scope,cfg.queue,false,cfg.parents,cfg.mode,cfg.feed);assert.equal(grant.ok,true);
+ const apply=(kind,uid)=>{const v=h.snapshot(),p=C.plan(cfg,v,v.observedAt);assert.deepEqual([p.kind,p.uid],[kind,uid]);
+ const r=kind==='add'?h.bridge.nurseryAdd(p,grant.grant):h.bridge.nurseryReturn(p,null,grant.grant);assert.equal(r.ok,true,r.reason);};
+ apply('add',second.uid);apply('add',h.ditto.uid);
+ const current=h.get();current.under.slots=[];current.mons.push(first);
+ apply('remove',h.ditto.uid);apply('add',first.uid);apply('remove',second.uid);apply('add',h.ditto.uid);
+ const v=h.snapshot(),p=C.plan(cfg,v,v.observedAt);assert.equal(p.kind,'feed');assert.equal(h.bridge.nurseryFeed(p,grant.grant).ok,true);
+ assert.deepEqual(new Set(h.get().pension.mons.map(r=>r.mon.uid)),new Set([h.ditto.uid,first.uid]));
 });
