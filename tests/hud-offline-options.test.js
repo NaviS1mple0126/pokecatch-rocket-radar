@@ -43,3 +43,33 @@ test('合法正数、边界、整数收敛及空或无效恢复原默认；未�
   assert.equal(h.data[CFG].limit, 100);
   assert.equal(h.field.value, '0');
 });
+
+test('手动预测窗关闭不能解除独立的离线自动结算保护', async () => {
+  const events = new Map();
+  let held, opened = false, closed = false;
+  const h = boot({ setup(ctx) {
+    ctx.addEventListener = (name, fn) => events.set(name, fn);
+    ctx.PCG_TITLE_CONTINUE = { bind: (_$, guard) => { held = guard; } };
+    ctx.PCG_OFFLINE_LAUNCHER = { open: () => { opened = true; closed = false; return true; }, get closed() { return closed; } };
+  } });
+  await flush();
+  const auto = value => events.get('pcg-offline-auto-hold')({ detail: value });
+  assert.equal(held(), false);
+  h.elements.get('pc-offline-open').onclick();
+  assert.equal(opened, true);
+  assert.equal(held(), true);
+  assert.equal(h.ctx.PCG_OFFLINE_TRANSITION_ALLOWED(), false);
+  closed = true; events.get('focus')();
+  assert.equal(held(), false);
+  assert.equal(h.ctx.PCG_OFFLINE_TRANSITION_ALLOWED(), true);
+  auto(true);
+  assert.equal(held(), true, '已关闭的旧手动预测窗不能释放自动版保护');
+  h.elements.get('pc-offline-resume').onclick(); h.pulse();
+  assert.equal(held(), true, '手动恢复在线按钮不能释放自动版保护');
+  auto(false);
+  assert.equal(held(), false);
+  h.elements.get('pc-offline-open').onclick(); auto(true); auto(false);
+  assert.equal(held(), true, '自动版结束不能释放尚打开的手动预测窗保护');
+  closed = true; events.get('focus')();
+  assert.equal(held(), false);
+});

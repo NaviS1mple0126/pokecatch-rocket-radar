@@ -240,3 +240,64 @@ test('自动版恢复结算阶段时，先交接队列再清单目标任务，�
     p.close();
   }
 });
+
+test('扫荡等待捕获时出现存档冲突：明确显示暂停、不跳过、不进入下一只，处理后续接', async () => {
+  const s = shared(), p = page(s), messages = [];
+  let conflict = false;
+  p.context.document.querySelectorAll = selector => selector === '.cl-modal' && conflict ? [{ getClientRects: () => [1] }] : [];
+  p.api.setSweepList(items);
+  const run = p.api.sweep(prog => messages.push(prog.status), 75, 60000);
+  await p.pumpUntil(() => s.entered.length === 1);
+  const active = job(items[0]); active.sweepToken = await p.api.bindJob(active);
+  conflict = true;
+  await p.pumpUntil(() => messages.some(m => m.includes('存档冲突')));
+  assert.equal(s.data[queueKey].index, 0);
+  assert.deepEqual(s.entered, [380]);
+  conflict = false;
+  assert.equal(await p.api.captured(active), true);
+  s.save.adv.zone = null;
+  await p.pumpUntil(() => s.entered.length === 2);
+  await p.api.stop(); await p.pumpUntil(() => !p.api.sweeping); await run;
+  p.close();
+});
+
+test('读取推荐时云存档冲突不跳过目标，编队期间冲突不会进入下一只', async () => {
+  for (const stage of ['planning', 'entering']) {
+    const s = shared(), p = page(s), messages = [];
+    let conflict = false, calls = 0;
+    p.context.document.querySelectorAll = selector => selector === '.cl-modal' && conflict ? [{ getClientRects: () => [1] }] : [];
+    if (stage === 'planning') {
+      const original = p.context.PCG_WASM_ENGINE.call;
+      p.context.PCG_WASM_ENGINE.call = async (...args) => {
+        if (++calls === 1) conflict = true;
+        return original(...args);
+      };
+    } else {
+      p.context.PCG_LEGEND_TEAM_API.applyAndEnter = async (id, team, uids, opts) => {
+        conflict = true;
+        assert.equal(opts.valid(), false);
+        return { ok: false, reason: '编队状态已变化' };
+      };
+    }
+    p.api.setSweepList(items);
+    let failure;
+    const run = p.api.sweep(prog => messages.push(prog.status), 75, 60000).catch(err => { failure = err; });
+    if (stage === 'planning') {
+      await p.pumpUntil(() => messages.some(m => m.includes('存档冲突')));
+      assert.equal(s.data[queueKey].index, 0);
+      assert.deepEqual(s.entered, []);
+      conflict = false;
+      await p.pumpUntil(() => s.entered.length === 1);
+      assert.deepEqual(s.entered, [380]);
+      await p.api.stop(); await p.pumpUntil(() => !p.api.sweeping);
+    } else {
+      await p.pumpUntil(() => failure);
+      assert.match(failure.message, /存档冲突/);
+      assert.equal(s.data[queueKey].phase, 'stopped');
+      assert.equal(s.data[queueKey].index, 0);
+      assert.equal(s.data[queueKey].skipped, 0);
+      assert.deepEqual(s.entered, []);
+    }
+    await run; p.close();
+  }
+});

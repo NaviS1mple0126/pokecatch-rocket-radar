@@ -122,7 +122,7 @@ test('自检失败、超时、版本不符与取消均销毁沙盒，不回退�
 
 test('扩展只增加三个游戏源静态读取权限，沙盒不能联网、同源或导航', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-  assert.deepEqual(manifest.permissions, ['storage', 'alarms']);
+  assert.deepEqual(manifest.permissions, ['storage', 'alarms', 'offscreen']);
   assert.equal(manifest.host_permissions.length, 5);
   assert.ok(!manifest.host_permissions.includes('https://api.github.com/*'));
   for (const source of require('../update-policy.js').SOURCES) {

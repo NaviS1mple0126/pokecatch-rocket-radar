@@ -2,11 +2,18 @@
 (function(){
   'use strict';
   const own=chrome.runtime.getURL('raidlab-page.html'), href=location.href;
-  const managed=href.startsWith(own+'#')&&/^(?:raid|elite):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(location.hash.slice(1));
+  const offscreen=href===chrome.runtime.getURL('raidlab-offscreen.html');
+  const validToken=t=>/^(?:raid|elite):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(t||'');
+  const managed=href.startsWith(own+'#')&&validToken(location.hash.slice(1));
   let leaving=false;
   window.addEventListener('pagehide',()=>{leaving=true;},{once:true});
   async function closeSelf(){
-    if(!managed||leaving||location.href!==href)return;
+    if(leaving||location.href!==href)return;
+    if(offscreen){
+      try{await chrome.runtime.sendMessage({type:'pcg-raid-offscreen-disconnected'});}catch{}
+      return;
+    }
+    if(!managed)return;
     try{
       const tab=await chrome.tabs.getCurrent();
       if(!Number.isInteger(tab?.id)||leaving||location.href!==href||
@@ -14,12 +21,16 @@
       await chrome.tabs.remove(tab.id);
     }catch{/* 后台会复核并清理；绝不关闭未验证的其他标签。 */}
   }
-  if(!managed)return;
+  if(!managed&&!offscreen)return;
   let port;
-  try{port=chrome.runtime.connect({name:'pcg-raid-host'});}catch{closeSelf();return;}
+  try{port=chrome.runtime.connect({name:offscreen?'pcg-raid-offscreen':'pcg-raid-host'});}catch{closeSelf();return;}
   port.onDisconnect.addListener(closeSelf);
-  const token=crypto.randomUUID();
-  if(location.hash.startsWith('#elite:')){
+  let initialized=false;
+  function setup(hostToken){
+    if(initialized||!validToken(hostToken))return;
+    initialized=true;
+    const token=crypto.randomUUID();
+    if(hostToken.startsWith('elite:')){
     const frame=document.createElement('iframe'), waiting=[];let ready=false, closed=false, active=null;
     frame.src=chrome.runtime.getURL('elite-engine.html');frame.hidden=true;
     function send(d){active=d;frame.contentWindow.postMessage({__pcg_engine:true,id:d.id,type:'call',op:d.op,options:d.options},location.origin);}
@@ -49,4 +60,12 @@
   // The first frame load owns the only allowed connection.
   frame.addEventListener('load',()=>{if(!closed)frame.contentWindow.postMessage({type:'pcg-raid-connect',token},'*',[ch.port2]);},{once:true});
   document.body.appendChild(frame);
+  }
+  if(offscreen){
+    port.onMessage.addListener(data=>{
+      if(initialized||!validToken(data?.hostSetup))return;
+      setup(data.hostSetup);
+      port.postMessage({hostReady:data.hostSetup});
+    });
+  }else setup(location.hash.slice(1));
 })();

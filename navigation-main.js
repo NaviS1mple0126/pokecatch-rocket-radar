@@ -113,7 +113,7 @@
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
       battle: battleView(adv.battle), blocked: blocked(adv),
-      lost: !!namespace.TabLock?.lost };
+      lost: !!namespace.TabLock?.lost, captureSync: { lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
   function snapshot(c) {
     const { save, adv } = c;

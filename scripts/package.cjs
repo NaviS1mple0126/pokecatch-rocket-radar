@@ -24,7 +24,7 @@ function files() {
     'offline-state.js', 'offline-ui.js', 'offline-window.js', 'offline-window-background.js', 'offline.css',
     'offline.html', 'prevoLevel.js', 'road-shiny.js',
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
-    'sandbox/offline.html', 'sandbox/raidlab.html', 'sandbox/raidlab-host.js', 'raidlab-page.html', 'raidlab-page.js', 'raidlab-background.js',
+    'sandbox/offline.html', 'sandbox/raidlab.html', 'sandbox/raidlab-host.js', 'raidlab-page.html', 'raidlab-offscreen.html', 'raidlab-page.js', 'raidlab-background.js',
     'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js',
     'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js',
     'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',

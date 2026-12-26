@@ -7,6 +7,7 @@ const JOB = 'pcg.offlineAutoJob.v2', CFG = 'pcg.offlineAutoCfg.v1';
 const script = fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'utf8');
 const flush = () => new Promise(r => setImmediate(r));
 function harness(options = {}) {
+  let conflict=false,sync=false;
   let now = 100000, title = options.title ?? true, serial = 0, reloads = 0, replacements = 0, clicks = 0;
   const timers = new Map(), elements = new Map(), tasks = [], events = {}, emitted = [], reads = [], intervals = [];
   let save = { trainer: { id: 42, since: 17 }, lastTick: 99000, adv: {
@@ -34,13 +35,14 @@ function harness(options = {}) {
     localStorage: { getItem: () => JSON.stringify(save) },
     chrome: { storage: { local: { get: async key => {reads.push(key);return Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]]));}, set: async values => Object.assign(data, values) } } },
     navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
+    PCG_NATIVE_NAVIGATION:{captureStatus:()=>({lost:false,cloud:sync,catchup:false,simulating:false})},
     PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
       tasks.push({ name, args }); if (options.error) throw Error(options.error);
       return name === 'away' ? { ms: Object.hasOwn(options,'ms') ? options.ms : 1000, checkedMs: options.checkedMs, span: 3600000 } : options.stage ?? 3;
     } }], disposePool() {} },
     document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true, remove() {},
       attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
-      querySelectorAll: selector => selector === 'button.ti-go' && title ? [button] : [],
+      querySelectorAll: selector => conflict&&selector.includes('.cl-modal')?[{getClientRects:()=>[1]}]:selector === 'button.ti-go' && title ? [button] : [],
       querySelector: selector => selector === '.title-fx,.sleep-fx' ? title ? {} : null :
         !title && selector.includes('button[data-screen]') ? {} : null }
   };
@@ -58,7 +60,7 @@ function harness(options = {}) {
   return { c, data, tasks, elements, events, emitted, reads, intervals, runTick, get, job,
     advance: async () => { await flush(); const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
       if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); } },
-    setTitle: value => { title = value; }, finishCapture, elapse: ms => { now += ms; }, setSave: value => { save = value; }, save: () => save,
+    setTitle: value => { title = value; },setConflict:value=>{conflict=value;},setSync:value=>{sync=value;},finishCapture, elapse: ms => { now += ms; }, setSave: value => { save = value; }, save: () => save,
     stats: () => ({ reloads, replacements, clicks }) };
 }
 test('每日异色团战没有zone也能预测并单次继续，结算携带raid身份而非调用zone阶段', async () => {
@@ -68,16 +70,16 @@ test('每日异色团战没有zone也能预测并单次继续，结算携带raid
   assert.equal(h.tasks.length, 1, '结算无需重新启动模拟器，使用原生存档证据');
   assert.equal(h.data[JOB], null);
 });
-test('raid身份改变、模拟失败、锁占用都持久化失败，不在标题页再次刷新或重试', async () => {
+test('raid身份改变或模拟失败持久化失败；锁占用只等待，不破坏其他页面任务', async () => {
   for (const mode of ['identity', 'engine', 'lock']) {
     const h = harness(mode === 'engine' ? { error: '规则缺失' } : mode === 'lock' ? { noLock: true } : {});
     if (mode === 'identity') h.setSave({ ...h.save(), adv: { event: { ...h.save().adv.event, date: '2026-12-23' } } });
     const r = await h.runTick(); assert.equal(r.done, true); await r.promise;
-    assert.equal(h.data[JOB].phase, 'failed');
+    assert.equal(h.data[JOB].phase, mode==='lock'?'away':'failed');
     for (let i = 0; i < 5; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
     assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 0 });
-    const next = harness({ data: h.data }); await next.runTick();
-    assert.equal(next.data[JOB].phase, 'failed'); assert.equal(next.stats().reloads, 0);
+    const next = harness({ data: h.data,noLock:mode==='lock' }); await next.runTick();
+    assert.equal(next.data[JOB].phase, mode==='lock'?'away':'failed'); assert.equal(next.stats().reloads, 0);
   }
 });
 test('无任务停在继续页时即使存档仍带捕获战也不自动离开刷新', async () => {
@@ -185,8 +187,10 @@ test('任务回读真实值改变或字段丢失必须停止，不能只核对�
       Object.assign(h.data, copy);
     };
     await h.runTick();
-    assert.equal(h.stats().clicks, 0); assert.equal(h.data[JOB].phase, 'failed');
-    assert.match(h.get('#error').textContent, /保存未确认/);
+    assert.equal(h.stats().clicks,0);assert.equal(h.data[JOB].phase,'settle');
+    assert.ok(h.data['pcg.offlineAutoUncertain.v1'],'不覆盖无法确认的旧任务');
+    const resumed=harness({data:h.data});await resumed.runTick();assert.equal(resumed.stats().clicks,0);assert.equal(resumed.stats().reloads,0);
+    assert.match(h.get('#error').textContent,/保存未确认/);
   }
 });
 
@@ -462,9 +466,106 @@ test('达到预定时间且原生结算小结已落盘、实际新增投球同�
  const btn={disabled:false,getClientRects:()=>recap?[1]:[],click(){recap=false;}};
  const modal={getClientRects:()=>recap?[1]:[],querySelector(sel){if(sel==='.dc-head > h2')return {textContent:'欢迎回来！'};if(sel==='.modal-actions > button:only-child')return btn;return {};}};
  const query=h.c.document.querySelector,all=h.c.document.querySelectorAll;
+ btn.getBoundingClientRect=()=>({left:0,top:0,width:20,height:20});
+ h.c.document.elementsFromPoint=()=>[{closest:s=>s==='#pc-offline-auto-v2-overlay'?{}:null},btn];
  h.c.document.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.oc-modal'?(recap?modal:null):query(sel);
  h.c.document.querySelectorAll=sel=>recap&&sel.includes('.modal')?[modal]:all(sel);
  await h.runTick();assert.equal(h.data[JOB].finalMiss,true);assert.equal(h.stats().reloads,0);
  await h.runTick();h.elapse(4000);await h.runTick();
  assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].roll,1);
+});
+
+test('标题等待出现存档冲突有明确暂停，确认解决后恢复原计划，不重复模拟或刷新',async()=>{
+ let h,raised=false;
+ h=harness({ms:120000,job:{cutMs:30*60000},steps:2000,onTimer:()=>{if(!raised&&h.data[JOB]?.plan){raised=true;h.setConflict(true);}}});
+ await h.runTick();assert.equal(h.data[JOB].conflict,true);assert.equal(h.data[JOB].phase,'away');
+ assert.match(h.get('#error').textContent,/存档冲突/);assert.equal(h.stats().reloads,0);assert.equal(h.stats().clicks,0);
+ h.setConflict(false);await h.runTick();await h.get('#resume').onclick();await h.runTick();
+ assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);assert.equal(h.tasks.filter(t=>t.name==='away').length,1);
+});
+test('点击继续之前存档冲突插入，保留已发出标记，解决后不重放未知的点击',async()=>{
+ const h=harness();
+ const orig=h.c.chrome.storage.local.set;
+ h.c.chrome.storage.local.set=async value=>{await orig(value);if(value[JOB]?.continueIssued===true)h.setConflict(true);};
+ await h.runTick();assert.equal(h.data[JOB].conflict,true);assert.equal(h.data[JOB].continueIssued,true);
+ assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
+ h.c.chrome.storage.local.set=orig;h.setConflict(false);await h.runTick();await h.get('#resume').onclick();await h.runTick();
+ assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
+});
+test('捕获证明已落盘但原生云同步尚忙：先保存回执、确认同步后立即推进',async()=>{
+ const h=harness({title:false,job:{phase:'settle',tick:99000,continueIssued:true}});
+ h.finishCapture();h.save().lastTick=100000;h.setSync(true);
+ await h.runTick();assert.equal(h.data[JOB].phase,'confirmed');assert.ok(h.data['pcg.offlineAutoReceipt.v1']);
+ assert.match(h.get('#status').textContent,/正在同步存档/);assert.equal(h.stats().reloads,0);
+ h.setSync(false);await h.runTick();assert.equal(h.data[JOB],null);assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+});
+test('没有任务的新离线捕获也需跨页互斥；锁占用不刷新、不创建任务',async()=>{
+ const h=harness({noJob:true,title:false,noLock:true});
+ await h.runTick();assert.equal(h.data[JOB],null);assert.equal(h.stats().reloads,0);
+});
+test('已发出的其他操作仅等待完成后才离线，持锁且hold先于刷新',async()=>{
+ let h,ready=false;
+ h=harness({noJob:true,title:false,onTimer:()=>{ready=true;}});
+ h.c.PCG_OFFLINE_TRANSITION_ALLOWED=()=>ready;
+ const running=h.c.PCG_OFFLINE_AUTO_V2_API.tick();for(let i=0;i<12;i++)await flush();
+ assert.equal(h.stats().reloads,0);assert.equal(h.emitted.some(e=>e.type==='pcg-offline-auto-hold'&&e.detail),true);
+ ready=true;for(let n=0;n<20;n++)await h.advance();await running;
+ assert.equal(h.stats().reloads,1);
+});
+test('离线预测到点后等待其他已发出操作，完成才点击继续',async()=>{
+ let h,ready=false,waited=false;
+ h=harness({onTimer:(now)=>{if(now>=122000&&!waited){waited=true;assert.equal(h.stats().clicks,0);ready=true;}}});
+ h.c.PCG_OFFLINE_TRANSITION_ALLOWED=()=>ready;
+ await h.runTick();assert.equal(waited,true);assert.equal(h.stats().clicks,1);
+});
+
+test('原生离线小结不被 CatchUp/Cloud 持有标记锁死，关闭后等真实同步再交接',async()=>{
+ const h=harness({title:false,job:{phase:'settle',tick:99000,continueIssued:true}});
+ h.finishCapture();h.save().lastTick=100000;h.setSync(true);
+ let recap=true,close=0;
+ const btn={disabled:false,getClientRects:()=>recap?[1]:[],click(){recap=false;close++;}};
+ const modal={getClientRects:()=>recap?[1]:[],querySelector(sel){if(sel==='.dc-head > h2')return {textContent:'欢迎回来！'};if(sel==='.modal-actions > button:only-child')return btn;return {};}};
+ const query=h.c.document.querySelector,all=h.c.document.querySelectorAll;
+ btn.getBoundingClientRect=()=>({left:0,top:0,width:20,height:20});
+ h.c.document.elementsFromPoint=()=>[{closest:s=>s==='#pc-offline-auto-v2-overlay'?{}:null},btn];
+ h.c.document.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.oc-modal'?(recap?modal:null):query(sel);
+ h.c.document.querySelectorAll=sel=>recap&&sel.includes('.modal')?[modal]:all(sel);
+ await h.runTick();assert.equal(close,1);assert.equal(h.data[JOB].phase,'confirmed');
+ h.setSync(false);await h.runTick();assert.equal(h.data[JOB],null);
+});
+test('标题按钮被真实原生加载层遮挡时不会点击，解除遮挡后单次继续',async()=>{
+ let h,covered=true;
+ h=harness({onTimer:now=>{if(now>=125000&&covered){assert.equal(h.stats().clicks,0);covered=false;}}});
+ const all=h.c.document.querySelectorAll,btn=all('button.ti-go')[0],overlay={getClientRects:()=>[1]};
+ btn.getBoundingClientRect=()=>({left:0,top:0,width:20,height:20});
+ h.c.document.elementsFromPoint=()=>covered?[overlay,btn]:[btn];
+ h.c.document.querySelectorAll=sel=>covered&&sel.includes('.cu-veil:not(.cu-launch)')?[overlay]:all(sel);
+ await h.runTick();assert.equal(covered,false);assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);
+});
+
+test('模拟计算进行中出现原生冲突，短周期取消副本并保留扫荡，不等300秒',async()=>{
+ const h=harness();let reject,cancelled=0,stop=0;
+ h.c.PCG_RAID_POOL={pool:async()=>[{task:()=>new Promise((_,r)=>{reject=r;})}],disposePool(){cancelled++;reject?.(Error('模拟已停止'));}};
+ h.c.PCG_LEGEND_SWEEP_API={stop:async()=>stop++};
+ const pending=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+ for(let n=0;n<20&&!reject;n++)await h.advance();
+ assert.equal(typeof reject,'function');h.setConflict(true);
+ h.intervals.at(-1).fn();
+ await pending;assert.ok(cancelled>0);assert.equal(stop,0);assert.equal(h.data[JOB].conflict,true);assert.equal(h.stats().clicks,0);
+});
+
+test('别页关闭或清除任务后，即使没有 storage onChanged 通知，到点也不继续或刷新',async()=>{
+ for(const clear of ['cfg','job']){
+  let h,changed=false;
+  h=harness({onTimer:()=>{if(!changed&&h.data[JOB]?.plan){changed=true;if(clear==='cfg')h.data[CFG]={on:false};else h.data[JOB]=null;}}});
+  await h.runTick();assert.equal(changed,true);assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+ }
+});
+
+test('进度卡停止全自动先持久关闭再清任务，刷新不会再自动开始',async()=>{
+ const h=harness({ms:120000,steps:6});
+ const running=await h.runTick();assert.equal(running.done,false);
+ await h.get('#stop').onclick();assert.equal(h.data[CFG].on,false);assert.equal(h.data[JOB],null);
+ for(let i=0;i<10;i++)await h.advance();await running.promise;
+ const resumed=harness({data:h.data,title:false});await resumed.runTick();assert.equal(resumed.stats().reloads,0);
 });

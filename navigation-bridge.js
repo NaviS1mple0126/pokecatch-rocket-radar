@@ -46,6 +46,7 @@
   // Read the exact live scope used by MAIN; the independently hashed road/berry key is not interchangeable.
   function liveScope(){const r=request('probe');return r?.available===true&&r.state?.lost===false&&typeof r.state.scope==='string'?r.state.scope:'';}
   function available() { return !!request('probe')?.available; }
+  function captureStatus(){const s=request('probe')?.state;return s?{scope:s.scope,lost:s.lost,...s.captureSync}:null;}
   function commit(chId, validate, confirm) {
     const checkedMinute = Math.floor(Date.now() / 60000);
     const result = request('snapshot');
@@ -119,5 +120,5 @@
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function natureDisarm(grant){return request('natureDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, commit, evidence, openDexMon, friendOffers, dailyStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, captureStatus, commit, evidence, openDexMon, friendOffers, dailyStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

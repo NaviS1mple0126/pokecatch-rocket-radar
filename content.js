@@ -38,7 +38,7 @@
       roadBrowser.finish(finished.K); if (cleared) { displayPlan.reset(); $('pc-track').innerHTML = UI.tracking(null); } },
     view: (record, base) => roadBrowser.view(record.K, base, record.id), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
     canChange: (save, base) => !!save && !(track?.restarted && track.scope === window.PCG_BERRIES.scope(save) && window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') });
-  let isActing = false, runner = null, padding = null, offlineHold = false, fastPadding = false;
+  let isActing = false, runner = null, padding = null, offlineHold = false, manualOfflineHold = false, autoOfflineHold = false, fastPadding = false;
   let trackBerry = false, trackBerryLastAt = {};
   const pace = window.PCG_TRACKING_PACE.create();
   const journal = window.PCG_ROAD_JOURNAL.create();
@@ -246,9 +246,9 @@
   $('pc-tab-road').onclick = () => selectTab('road');
   $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
-    if (!riskAccepted()||isActing || berryAuto.busy) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
+    if (!riskAccepted()||isActing || berryAuto.busy || autoOfflineHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
-    offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
+    manualOfflineHold = offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
   // 手动/自动模式切换
@@ -562,8 +562,8 @@
     updateSweepStartLabel();
   })();
   function resumeOnline() {
-    if (!offlineHold) return;
-    offlineHold = false;
+    if (!manualOfflineHold) return;
+    manualOfflineHold = false; offlineHold = autoOfflineHold; if (offlineHold) return;
     runner?.cancel();
     padding?.cancel();
     routingCache = null;
@@ -667,7 +667,7 @@
     if (selection) { queuedRoadSelection = null; noteUntil = Date.now() + 5000; note.textContent = '等待实时进度或操作完成，请稍后重选'; routingCache = null; }
     else if (queuedRoadSelection && Date.now() >= queuedRoadSelection.until) { queuedRoadSelection = null; noteUntil = Date.now() + 5000; note.textContent = '等待超时，请从最新候选重新选择'; }
     else if (queuedRoadSelection) { selection = queuedRoadSelection; noteUntil = Date.now() + 5000; } else if (Date.now() >= noteUntil) note.textContent = '';
-    if (offlineHold && window.PCG_OFFLINE_LAUNCHER.closed) resumeOnline();
+    if (manualOfflineHold && window.PCG_OFFLINE_LAUNCHER.closed) resumeOnline();
     try {
       if (selection && !targetBerryBusy) { berryOpportunity = null; opportunityScanKey = ''; }
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
@@ -987,7 +987,7 @@
     else { pulseRoad(); updateUI(); }
   });
   window.addEventListener?.('focus', () => { if (!document.hidden) updateUI(); });
-  window.addEventListener?.('pcg-offline-auto-hold', e => { offlineHold = !!e.detail; if (offlineHold) { runner?.cancel(); padding?.cancel(); } updateUI(); });
+  window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !isActing && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { runner?.cancel(); padding?.cancel(); } updateUI(); });
   // 普通刷新会创建新的页面实例。浏览器从往返缓存恢复时会沿用旧变量和定时器。
   window.addEventListener?.('pagehide', () => { runner.cancel(); padding.cancel(); pace.reset(); void journal.flush(); });
   window.addEventListener?.('pageshow', event => {

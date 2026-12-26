@@ -104,7 +104,10 @@ async function main() {
     fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [',
       'const origins = [' + JSON.stringify(origin) + ', '), 'utf8');
   }
-  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js');\n", 'utf8');
+  const hostBackground=path.join(extension,'raidlab-background.js');
+  // 临时浏览器端到端验证只授权本地合成游戏页；正式代码仍仅接受游戏官方域名。
+  fs.writeFileSync(hostBackground,fs.readFileSync(hostBackground,'utf8').replace("game.test(sender.url||'')","(game.test(sender.url||'')||sender.url?.startsWith("+JSON.stringify(origin+'/')+"))"));
+  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js','raidlab-background.js');\n", 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
@@ -143,10 +146,11 @@ async function main() {
     socket = new WebSocket('ws://127.0.0.1:' + port + endpoint);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let serial = 0;
-    const pending = new Map(), errors = [], contexts = [];
+    const pending = new Map(), errors = [], contexts = [], temporaryHosts = [];
     socket.onmessage = event => {
       const message = JSON.parse(event.data), task = pending.get(message.id);
       if (task) { pending.delete(message.id); message.error ? task.reject(new Error(message.error.message)) : task.resolve(message.result); }
+      if (/^Target.target(?:Created|InfoChanged)$/.test(message.method||'')&&/\/raidlab-page\.html#/.test(message.params?.targetInfo?.url||'')) temporaryHosts.push(message.params.targetInfo.url);
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
       if (message.method === 'Log.entryAdded') errors.push(message.params.entry.source + ':' + message.params.entry.text);
       if (message.method === 'Runtime.executionContextCreated') contexts.push({ sessionId: message.sessionId, ...message.params.context });
@@ -215,6 +219,7 @@ async function main() {
       console.log('真实扩展 UI：合成账号开启后刷新仅点一次原生标题按钮。'); return;
     }
     if (eliteOnly) {
+      await call('Target.setDiscoverTargets',{discover:true});
       const context = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
       assert.ok(context, '需要扩展内容脚本环境验证配队');
       const simulate = async () => {
@@ -251,6 +256,7 @@ async function main() {
       const result = await call('Runtime.evaluate', { contextId: context.id, awaitPromise: true, returnByValue: true,
         expression: '(' + simulate + ')()' }, sourceSession);
       if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      assert.deepEqual(temporaryHosts,[],'支持 Offscreen 的 Chrome 不应创建模拟标签');
       const { count, results, without, withBonus, original, improved, friend } = result.result.value;
       assert.ok(without.winRate < 0.75 && withBonus.winRate >= 0.75);
       assert.equal(original.winRate, improved.baseRate);

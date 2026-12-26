@@ -102,7 +102,8 @@
   const storage = root.chrome?.storage?.local;
   const scope = save => root.PCG_BERRIES?.scope(save) || JSON.stringify([save?.trainer?.id, save?.trainer?.since, save?.link?.side]);
   const page = () => root.location.origin + root.location.pathname;
-  const blocked = () => root.document.hidden || [...root.document.querySelectorAll('.title-fx,.sleep-fx,.modal')]
+  const cloudConflict = () => [...root.document.querySelectorAll('.cl-modal')].some(el => el.getClientRects().length) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
+  const blocked = () => root.document.hidden || cloudConflict() || [...root.document.querySelectorAll('.title-fx,.sleep-fx,.modal')]
     .some(el => el.getClientRects().length);
   let queue = null;
   let writes = Promise.resolve();
@@ -120,11 +121,11 @@
       value.index >= 0 && value.index <= value.list.length && value.list.every(item => Number.isFinite(item.id) && Number.isFinite(item.foe)) ? value : null;
   }
   const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
-  const canAct = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !stopRequested;
+  const canAct = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !cloudConflict() && !stopRequested;
   async function restoreMoves() {
     if (!queue?.bans?.length) return;
     if (!sameOwner() || blocked()) throw Error('等待原账号回到游戏后恢复临时禁招');
-    await root.PCG_LEGEND_TEAM_API.syncMoves(queue.bans, true, sameOwner);
+    await root.PCG_LEGEND_TEAM_API.syncMoves(queue.bans, true, () => sameOwner() && !cloudConflict());
     delete queue.bans;
     await persist();
   }
@@ -138,6 +139,7 @@
     try {
       await root.PCG_LEGEND_TEAM_API.syncMoves(changes, false, canAct);
     } catch (e) {
+      if (cloudConflict()) throw Error('检测到存档冲突，暂停扫荡，请先在游戏中手动处理');
       await restoreMoves();
       if (plan.baseRate < queue.winRate / 100) throw e;
       plan.rate = plan.baseRate;
@@ -200,12 +202,17 @@
     });
   }
   async function waitCaptured(onProgress, item, index, label) {
-    onProgress?.({ index, total: sweepList.length, label, status: '等待离线抓取结算，刷新后自动续接' });
+    const waiting = '等待离线抓取结算，刷新后自动续接';
+    let previous = '';
+    const report = status => { if (status !== previous) { previous = status; onProgress?.({ index, total: sweepList.length, label, status }); } };
+    report(waiting);
     while (!stopRequested) {
       const saved = await loadQueue();
       if (!saved || saved.token !== queue.token || saved.phase === 'stopped') { stopRequested = true; break; }
       queue = saved;
       if (scope(readSave()) !== queue.owner) throw Error('账号或地区背包已切换，扫荡已停止');
+      if (cloudConflict()) { report('存档冲突，等待手动处理'); await waitCapturePulse(); continue; }
+      report(waiting);
       if (queue.index > index) {
         const pending = (await storage.get('pcg.offlineAutoJob.v2'))['pcg.offlineAutoJob.v2'];
         if (!pending || pending.sweepToken !== queue.token || !matches(item, pending)) return;
@@ -269,7 +276,14 @@
       await persist();
       let stopped = false;
       for (let i = queue.index; i < sweepList.length; i++) {
-        while (!stopRequested && (root.PCG_OFFLINE_AUTO_V2_API?.busy || blocked())) await sleep(250);
+        let warningShown = false;
+        while (!stopRequested && (root.PCG_OFFLINE_AUTO_V2_API?.busy || blocked())) {
+          if (cloudConflict() && !warningShown) {
+            warningShown = true;
+            onProgress?.({ index: i, total: sweepList.length, label: sweepList[i].name || root.PC_DATA?.[sweepList[i].foe]?.n || '#' + sweepList[i].foe, status: '存档冲突，等待手动处理' });
+          }
+          await sleep(250);
+        }
         if (stopRequested) { stopped = true; break; }
         const item = sweepList[i];
         if (scope(readSave()) !== queue.owner) throw Error('账号或地区背包已切换，扫荡已停止');
@@ -295,9 +309,14 @@
           plan = await planTeam(item, report);
           if (!plan || stopRequested) { stopped = true; break; }
           loan = await confirmTeam(item, plan);
+          if (cloudConflict()) { i--; continue; } // 尚未修改招式或编队，处理冲突后重新计算本目标。
           if (!canAct()) { stopped = true; break; }
           await applyMoves(plan, report);
         } catch (e) {
+          if (cloudConflict()) {
+            if (queue.bans?.length) throw Error('存档冲突，已保留临时禁招记录，请先处理游戏冲突');
+            i--; continue;
+          }
           if (queue.bans?.length) throw e;
           if (stopRequested) { stopped = true; break; }
           report('跳过：' + (e.message || e));
@@ -314,6 +333,7 @@
         });
         const result = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, team, team.map(t => t.uid),
           { chroma: !!item.chroma, megaZone: !!item.megaZone, foe: item.foe, valid: canAct });
+        if (cloudConflict()) throw Error('编队过程中出现存档冲突，已暂停扫荡，请先手动处理');
         if (!result.ok) {
           report('跳过：' + result.reason);
           await advance(false);

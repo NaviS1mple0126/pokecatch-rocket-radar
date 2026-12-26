@@ -7,6 +7,13 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+  function conflict() {
+    return [...root.document.querySelectorAll('.cl-modal')].some(visible) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
+  }
+  function assertNoConflict() {
+    if (conflict()) throw Error('存档冲突，已暂停原生编队操作，请手动处理');
+  }
+
   function visible(el) {
     if (!el || !el.isConnected) return false;
     if (el.closest('[inert]')) return false;
@@ -23,6 +30,7 @@
     try { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view: root, clientX: x, clientY: y, button: 0, buttons: buttons || 0 })); } catch {}
   }
   async function click(el, opts = {}) {
+    assertNoConflict();
     if (!el || !el.isConnected) return false;
     try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch {}
     await sleep(60);
@@ -35,9 +43,12 @@
       await sleep(40);
     }
     await sleep(opts.slow ? 140 : 70);
+    assertNoConflict();
+    if (!visible(el)) return false;
     pointer(el, 'pointerdown', x, y);
     mouse(el, 'mousedown', x, y, 1);
     await sleep(60);
+    assertNoConflict();
     pointer(el, 'pointerup', x, y);
     mouse(el, 'mouseup', x, y, 0);
     mouse(el, 'click', x, y, 0);
@@ -152,6 +163,7 @@
   }
   function slotCount() { return teamState().count; }
   function setSearch(value, selector = '#evt-pick #evt-search, #evt-search') {
+    assertNoConflict();
     const inp = root.document.querySelector(selector);
     if (!inp) return false;
     try {
@@ -249,12 +261,15 @@
         if (!cell()) setSearch(entry.name, '#pc-search');
         const tile = await waitFor(cell, 1200);
         if (!tile || !valid() || find('#modal-root.open')) throw Error('未找到禁招队员 ' + entry.name);
+        assertNoConflict();
         tile.click();
         const moves = await waitFor(() => find('#modal-root.open .dc-move.tap'), 1200);
         if (!moves) throw Error('无法查看 ' + entry.name + ' 的招式');
         const detail = moves.closest('.modal');
         let drawer;
         try {
+          assertNoConflict();
+          if (!valid()) throw Error('账号或操作状态变化，暂缓调整招式');
           moves.click();
           drawer = await waitFor(() => find('.mvd-root:not(.out) .mvd.own'), 900);
           if (!drawer) throw Error('招式面板未就绪');
@@ -263,17 +278,20 @@
             if (before.includes(key) !== restore) continue;
             const row = [...drawer.querySelectorAll('.mvd-row.done.fx')].find(r => r.dataset.k === key);
             if (!row || row.classList.contains('ban') !== restore) throw Error('变化技状态不一致');
+            assertNoConflict();
             row.querySelector('.mvd-mv').click();
             if (!await waitFor(() => read(entry).includes(key) !== restore, 1400)) throw Error('未确认招式变更');
           }
         } finally {
-          drawer?.querySelector('.dc-x')?.click();
-          detail?.querySelector('.dc-x')?.click();
+          if (!conflict()) {
+            drawer?.querySelector('.dc-x')?.click();
+            detail?.querySelector('.dc-x')?.click();
+          }
           await sleep(240);
         }
       }
     } finally {
-      if (search && search.value !== previous) setSearch(previous, '#pc-search');
+      if (!conflict() && search && search.value !== previous) setSearch(previous, '#pc-search');
     }
   }
 
@@ -311,6 +329,7 @@
     const go = await waitFor(() => [...root.document.querySelectorAll(selector + ':not([disabled])')].find(visible), 2500);
     if (!go) return { ok: false, reason: '找不到对应捕获阶段的出发按钮' };
     if (!valid() || !ready() || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
+    assertNoConflict();
     go.click();
     const zone = await waitFor(() => {
       const z = root.PCG_SAVE.read(true)?.adv?.zone;

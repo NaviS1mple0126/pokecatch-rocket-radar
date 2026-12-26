@@ -9,17 +9,18 @@
   const CFG_KEY = 'pcg.offlineAutoCfg.v1';
   const JOB_KEY = 'pcg.offlineAutoJob.v2';
   const DONE_KEY = 'pcg.offlineAutoReceipt.v1';
+  const BLOCK_KEY = 'pcg.offlineAutoUncertain.v1';
   const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100, winRate: 75 });
   const LOCK = 'pcg.offline.catch';
   const storage = root.chrome?.storage?.local;
 
   let cfg = { ...DEFAULTS };
-  let job = null, receipt = null;
+  let job = null, receipt = null, uncertain = null;
   let busy = false;
   let stopped = false;
   let view = null;
-  let cancelCurrent = null, ticking = false, reloadTimer = null, pageLeaving = false, holdValue = null, settledWake = false;
-  root.addEventListener?.('pagehide', () => { pageLeaving = true; if (reloadTimer !== null) root.clearTimeout(reloadTimer); });
+  let cancelCurrent = null, ticking = false, pageLeaving = false, holdValue = null, settledWake = false;
+  root.addEventListener?.('pagehide', () => { pageLeaving = true; });
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
@@ -35,8 +36,13 @@
   const side = s => s?.link ? JSON.stringify([s.link.from??null,s.link.to??null,s.link.side??null]) : null;
   const sameAccount = (j, s) => !!s?.trainer?.id && owner(s) === j.owner &&
     (!Object.hasOwn(j, 'side') || j.side === side(s));
-  const visible = el => !!el?.getClientRects?.().length;
+  const visible = el => !!el?.getClientRects?.().length && !['hidden','collapse'].includes(root.getComputedStyle?.(el)?.visibility);
   const visibleAny = selector => [...root.document.querySelectorAll(selector)].some(visible);
+  const nativeStatus=()=>{try{return root.PCG_NATIVE_NAVIGATION?.captureStatus?.()||null;}catch{return null;}};
+  const conflict=()=>visibleAny('.cl-modal')||nativeStatus()?.lost===true;
+  const syncBusy=()=>{const n=nativeStatus();return !!(n&&(n.cloud||n.catchup||n.simulating));};
+  const ownOverlay=n=>n===view?.host||!!n?.closest?.('#pc-hud')||!!n?.closest?.('#pc-offline-auto-v2-overlay');
+  const transitionAllowed=()=>{try{return root.PCG_OFFLINE_TRANSITION_ALLOWED?.()!==false;}catch{return false;}};
   // 直接核对游戏实际保存的捕获记录，不依赖弹窗、模拟器当前活动开关或预测结果。
   // 目标专属的新捕获时间就是落盘证据，不必等待无关的 lastTick 再次推进。世界Boss只有届数、仍要求新 lastTick。
   function captureProof(j, s) {
@@ -61,7 +67,7 @@
     return !!t.normal && fresh(s.zoneWins?.[t.id]?.at) && !!s.dex?.[foe];
   }
   function stableGame() {
-    return !root.document.hidden && !button() &&
+    return !root.document.hidden && !button() && !conflict() && !syncBusy() &&
       !visibleAny('.title-fx,.sleep-fx,.cu-veil,.modal,.cl-modal') &&
       !!root.document.querySelector('button[data-screen].active,#screen-adventure.active');
   }
@@ -74,7 +80,10 @@
     if (!/^(?:Bon retour !|Welcome back[!！]?|欢迎回来[!！]?|歡迎回來[!！]?)$/i.test(title || '')
         || !modal.querySelector('.dc-facts.oc-facts') || !modal.querySelector('.dc-head > .dc-sum > .dc-x')) return null;
     const ok = modal.querySelector('.modal-actions > button:only-child');
-    return visible(ok) && !ok.disabled ? ok : null;
+    if(!visible(ok)||ok.disabled)return null;
+    const rect=ok.getBoundingClientRect?.(),stack=rect&&root.document.elementsFromPoint?.(rect.left+rect.width/2,rect.top+rect.height/2);
+    if(stack){const front=stack.find(n=>!ownOverlay(n));if(front!==ok&&!ok.contains?.(front))return null;}
+    return ok;
   }
   const nm = id => {
     const d = root.PC_DATA?.[id];
@@ -157,12 +166,26 @@
     return null;
   }
 
+  // Detect the real frontmost native title button; the game's cu-launch sits behind the title.
+  function actionButton(){
+    const b=button();
+    if(!b||root.document.hidden||conflict()||b.getAttribute?.('aria-disabled')==='true'||b.tagName&&b.tagName!=='BUTTON')return null;
+    const label=(b.textContent||'').normalize('NFKC').replace(/[\s\u200b\u200c\u200d\ufeff]/gu,'');
+    if(!/^(?:继续(?:游戏)?|繼續(?:遊戲)?|continue|continuer)$/iu.test(label))return null;
+    const overlays=[...root.document.querySelectorAll('.cl-modal,.cu-veil:not(.cu-launch),.sleep-fx,#modal-root.open')].filter(visible);
+    const rect=b.getBoundingClientRect?.(),stack=rect&&root.document.elementsFromPoint?.(rect.left+rect.width/2,rect.top+rect.height/2);
+    if(stack){let found=false;for(const node of stack){if(node===b||b.contains?.(node)){found=true;break;}if(ownOverlay(node))continue;if(overlays.some(n=>n===node||n.contains?.(node)))return null;}if(!found)return null;}
+    else if(overlays.length)return null;
+    return b;
+  }
+
   // 火箭队黑红主题进度卡
   function ensureView() {
     if (view && view.host.isConnected) return view;
     const host = root.document.createElement('div');
     host.id = 'pc-offline-auto-v2-overlay';
-    host.style.cssText = 'position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
+    const normalStyle='position:fixed;z-index:2147483647;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px))';
+    host.style.cssText=normalStyle;
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
       ':host{all:initial;color-scheme:dark;--pc-bg:#111116;--pc-surface:#1d1f27;--pc-border:#535563;--pc-text:#f8f8fc;--pc-muted:#bfc2cf;--pc-warning:#ffda89;--pc-focus:#ffb0bc}' +
@@ -195,6 +218,9 @@
     const setText = (sel, text) => { const el=q(sel); if(el.textContent!==text)el.textContent=text; };
     view = {
       host,
+      setConflictMode(on){host.style.cssText=on?'position:fixed;z-index:2147483647;top:8px;right:8px;width:min(280px,calc(100vw - 16px));pointer-events:none':normalStyle;
+        if(on){for(const sel of ['#time','#bar','#detail','#info'])q(sel).hidden=true;}
+        for(const sel of ['#resume','#stop']){const b=q(sel);if(b.style)b.style.pointerEvents='auto';}},
       setSub: t => setText('#sub', t),
       setInfo: t => { const e = q('#info'); e.hidden = !t; setText('#info', t || ''); },
       setError: t => { const e = q('#error'); e.hidden = !t; setText('#error', t || ''); },
@@ -238,7 +264,7 @@
   };
   function applyCfg(v) { cfg = v && typeof v === 'object' && !Array.isArray(v) ? { ...DEFAULTS, ...v } : { ...DEFAULTS }; }
   function applyJob(data) {
-    job = data[JOB_KEY] || null; receipt = data[DONE_KEY] || null;
+    job = data[JOB_KEY] || null; receipt = data[DONE_KEY] || null; uncertain=data[BLOCK_KEY]||null;
     // 兼容旧每日团战任务曾误从残留zone取id，真实身份以原raid目标为准。
     if (job?.target?.kind === 'raid') job.id = +job.target.id;
   }
@@ -247,12 +273,12 @@
     catch (error) { throw Error('自动抓取配置读取失败：' + error.message); }
   }
   async function loadJob() {
-    try { applyJob(await storageGet([JOB_KEY, DONE_KEY])); }
+    try { applyJob(await storageGet([JOB_KEY, DONE_KEY,BLOCK_KEY])); }
     catch (error) { throw Error('自动抓取任务读取失败：' + error.message); }
   }
   async function loadState() {
     // 一个原子读取获取本轮配置、任务、回执，不需要三次串行跨扩展进程等待。
-    const data = await storageGet([CFG_KEY, JOB_KEY, DONE_KEY]);
+    const data = await storageGet([CFG_KEY, JOB_KEY, DONE_KEY,BLOCK_KEY]);
     applyCfg(data[CFG_KEY]); applyJob(data);
   }
   async function saveJob() { await storageSet({ [JOB_KEY]: job || null }); }
@@ -274,6 +300,11 @@
     const saved = await storageGet(JOB_KEY);
     if (storageJSON(saved?.[JOB_KEY]) !== expected) throw Error('任务保存未确认，未刷新或点击继续');
   }
+  async function stillCurrent(expected) {
+    const data=await storageGet([CFG_KEY,JOB_KEY,BLOCK_KEY]);applyCfg(data[CFG_KEY]);
+    const saved=data[JOB_KEY];if(saved?.target?.kind==='raid')saved.id=+saved.target.id;
+    return cfg.on&&!stopped&&!data[BLOCK_KEY]&&!!saved&&storageJSON(saved)===storageJSON(expected);
+  }
   async function clearJob() { await storageSet({ [JOB_KEY]: null }); job = null; }
   function receiptMatches(t, s) {
     return !!receipt && sameAccount(receipt, s) && storageJSON(receipt.target) === storageJSON(t);
@@ -287,7 +318,6 @@
   }
   async function failJob(j, reason) {
     stopped = true;
-    if (reloadTimer !== null) { root.clearTimeout(reloadTimer); reloadTimer = null; }
     job = { ...j, phase: 'failed', error: String(reason).slice(0, 300), at: Date.now() };
     await saveJob();
     setHold(false);
@@ -300,25 +330,54 @@
 
   const online = () => !button() && !root.document.querySelector('.title-fx,.sleep-fx') &&
     !!root.document.querySelector('button[data-screen].active,#screen-adventure.active');
-  async function pauseJob(j, reason) {
-    job = { ...j, phase: 'recheck', error: reason };
-    await saveJob();
-    setHold(true);
-    const v = ensureView(); v.setSub(j.name); v.setError(reason);
-    v.setStatus('任务与扫荡进度已保留，核对页面后可继续；不会自动重复刷新。');
-    v.showResume(async () => {
-      if (busy || !cfg.on) return;
+  async function guardedResume(v, conflictOnly=false,expected=null) {
+    if(busy||!cfg.on||!root.navigator?.locks?.request)return;
+    busy=true;
+    try{await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
+      if(!lock){v.setStatus('另一页面正在抓取，请稍后重新核对');return;}
+      await loadState();if(!cfg.on||!job||uncertain)return;
+      if(expected&&storageJSON(expected)!==storageJSON(job)){v.setStatus('任务已变化，请核对当前任务');return;}
+      if(conflict()){v.setStatus('请先在游戏中手动解决存档冲突，再重新核对');return;}
       const current=parse(read());
-      if(online()&&captureProof(job,current)){await enterSettlement(job,job.plan?.tick??job.tick??job.at,false,true);v.showResume(null);return;}
+      if(!sameAccount(job,current)){v.setError('账号或地区已改变，任务已保留');return;}
+      if(job.conflict||conflictOnly){
+        const resume={...job,conflict:false};job=resume;await persistBeforeAction();
+        v.setConflictMode(false);v.showResume(null);return;
+      }
+      if(online()&&captureProof(job,current)){
+        await enterSettlement(job,job.plan?.tick??job.tick??job.at,false,true);v.setConflictMode(false);v.showResume(null);return;
+      }
       if(online()&&same(job,current)&&stableGame()&&!captureProof(job,current)){
         if((job.roll||0)>=job.limit){await failJob(job,'已达到重抽上限 '+job.limit+' 次');return;}
         await leave({...job,roll:(job.roll||0)+1});return;
       }
-      job = { ...job, phase: 'away', rechecks: 0, error: null };
+      job={...job,phase:'away',rechecks:0,error:null};
       if(job.plan&&button()&&job.plan.key!==fingerprintKey(storageJSON(current)))job.plan=null;
-      await persistBeforeAction(); v.showResume(null);
+      await persistBeforeAction();v.showResume(null);
+    });}catch(error){v.setError(error?.message||String(error));v.setStatus('重新核对未完成，任务已保留');}finally{busy=false;}
+  }
+  async function pauseConflict(j,persist=true) {
+    const v=ensureView();v.setConflictMode(true);if(j)setHold(true);
+    if(j){if(persist&&!j.conflict){job={...j,conflict:true};await persistBeforeAction();}v.setSub(j.name);}
+    v.setError('检测到游戏存档冲突；不会选择或覆盖任一存档');
+    v.setStatus('请在游戏中手动处理冲突，然后重新核对；任务与扫荡已保留');
+    const expected=job;v.showResume(j&&!conflict()?()=>guardedResume(v,true,expected):null);
+    v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
+  }
+  async function observeConflict() {
+    if(!job||!root.navigator?.locks?.request){await pauseConflict(job,false);return;}
+    await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
+      if(!lock){await pauseConflict(job,false);return;}
+      await loadState();if(cfg.on&&(conflict()||job?.conflict))await pauseConflict(job);
     });
-    v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
+  }
+  async function pauseJob(j,reason) {
+    if(j.phase!=='recheck'||j.error!==reason){job={...j,phase:'recheck',error:reason};await saveJob();}
+    setHold(true);
+    const v=ensureView();v.setConflictMode(false);v.setSub(j.name);v.setError(reason);
+    v.setStatus('任务与扫荡进度已保留，核对页面后可继续；不会自动重复刷新。');
+    const expected=job;v.showResume(()=>guardedResume(v,false,expected));
+    v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
   }
   async function enterSettlement(j, tick, retry, manual = false) {
     job = { ...j, phase: 'settle', returnPhase: retry ? 'retry' : 'return', continueIssued: manual,
@@ -334,40 +393,62 @@
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
 
-  function reloadPage() {
-    try { root.location.reload(); } catch {}
-    // 页面迟迟未离开时保留任务等待人工核对，避免再次导航形成刷新循环。
-    reloadTimer = root.setTimeout(() => {
-      reloadTimer = null;
-      if (!pageLeaving && job?.phase === 'away') pauseJob(job, '离开游戏后页面未完成刷新，请手动核对').catch(() => {});
-    }, 8000);
+  function reloadPage(){try{root.location.reload();}catch{}}
+  // Failure writes only under the caller's WebLock, after checking that the job is still ours.
+  async function recoverLocked(j,error){
+    const data=await storageGet([JOB_KEY,CFG_KEY,BLOCK_KEY]);applyCfg(data[CFG_KEY]);
+    const saved=data[JOB_KEY];if(saved?.target?.kind==='raid')saved.id=+saved.target.id;
+    if(!cfg.on)return;
+    if(saved&&(storageJSON(saved)===storageJSON(job)||storageJSON(saved)===storageJSON(j))){
+      job=saved;if(conflict())await pauseConflict(saved);else await failJob(saved,error?.message||error);return;
+    }
+    // Do not overwrite an unrecognised task. Persist a separate fail-closed marker while locked.
+    uncertain={at:Date.now(),reason:String(error?.message||error).slice(0,300)};await storageSet({[BLOCK_KEY]:uncertain});
+    const v=ensureView();v.setError(uncertain.reason);v.setStatus('当前任务未能确认，已暂停；关闭自动抓取后再重新启用');
   }
   async function leave(j) {
+    if(conflict()){await pauseConflict(job||null);return;}
+    if(syncBusy()){ensureView().setStatus('等待原生存档同步完成');return;}
+    setHold(true);
     if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
+    if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
     const before = parse(read());
-    job = { ...j, phase: 'away', plan: null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
+    job = { ...j, phase: 'away', plan: null, attemptKey:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}) };
     await persistBeforeAction();
-    if (!cfg.on || stopped) return;
+    if(!cfg.on||stopped)return;
+    const waitUntil=Date.now()+15000;
+    while(!transitionAllowed()&&Date.now()<waitUntil&&cfg.on&&!stopped&&!conflict()){ensureView().setStatus('等待当前游戏操作完成后离线');await sleep(250);}
+    if(conflict()){await pauseConflict(job);return;}
+    if(!cfg.on||stopped)return;
+    if(!transitionAllowed()){await pauseJob(job,'当前游戏操作尚未完成，已保留离线任务，请重新核对');return;}
+    if(!await stillCurrent(job))return;
+    if(conflict()){await pauseConflict(job);return;}
+    if(!same(j,parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
     setHold(true);
     ensureView().setStatus('已自动离开游戏，准备离线模拟…');
     reloadPage();
     // 不留永不完成的 Promise；刷新未发生时 watchdog 能释放 tick 并保留任务。
     await sleep(8500);
+    // Still under the same lock; no detached watchdog can overwrite a newer page's task.
+    if(!pageLeaving&&job?.phase==='away')await pauseJob(job,'离开游戏后页面未完成刷新，请手动核对');
   }
 
   async function wait(j) {
-    const v = ensureView();
+    const v = ensureView();v.setConflictMode(false);
     let cancelled = false;
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
     cancelCurrent = cancel;
     v.setSub(j.name);
     v.setError(null);
-    v.showStop(true, async () => { cancel(); stopped = true; await root.PCG_LEGEND_SWEEP_API?.stop(); await clearJob(); setHold(false); v.close(); });
+    v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
     try {
       const run = async lock => {
-        if (!lock) throw Error('其他页面正在抓取');
-        if (root.document.querySelector('.cl-modal')) throw Error('检测到存档冲突');
+        if(!lock){v.setStatus('另一页面正在抓取，等待任务交接');return null;}
+        const fresh=await storageGet([JOB_KEY,CFG_KEY,BLOCK_KEY]);applyCfg(fresh[CFG_KEY]);
+        const saved=fresh[JOB_KEY];if(saved?.target?.kind==='raid')saved.id=+saved.target.id;
+        if(!cfg.on||fresh[BLOCK_KEY]||storageJSON(saved)!==storageJSON(j))return null;
+        if(conflict()){await pauseConflict(j);return null;}
         for (let i = 0; i < 200 && !cancelled && !button(); i++) {
           if (online()) {
             const loaded = parse(read());
@@ -396,10 +477,13 @@
         }else{
           v.setStatus('正在用离线存档模拟，请保留此标签页');
           v.setDetail([['追踪目标',j.name],['重抽进度',(j.roll||0)+'/'+j.limit],['重抽阈值',minutes(j.cutMs)]]);
-          let r;
+          let r,interrupted=false;
+          const monitor=root.setInterval(()=>{if(!interrupted&&conflict()){interrupted=true;root.PCG_RAID_POOL?.disposePool();}},250);
           try{const [lane]=await root.PCG_RAID_POOL.pool(raw,true);r=await lane.task('away',{id:j.id,target:j.target,cut:j.cutMs},raw);}
-          finally{root.PCG_RAID_POOL.disposePool();}
+          catch(error){if(interrupted||conflict()){await pauseConflict(job||j);return null;}throw error;}
+          finally{root.clearInterval?.(monitor);root.PCG_RAID_POOL.disposePool();}
           if(cancelled)return null;
+          if(interrupted||conflict()){await pauseConflict(job||j);return null;}
           ms=r?.ms;label=r?.label;
           if(!Number.isFinite(j.cutMs)||j.cutMs<=0||(!(Number.isFinite(ms)&&ms>=0)&&!(ms===null&&Number.isFinite(r?.checkedMs)&&r.checkedMs>=j.cutMs))){
             await pauseJob(j,'本次预测未能确认重抽阈值内的捕获结果，请重新核对');return null;
@@ -420,9 +504,9 @@
           ['本次预测', ms!==null ? minutes(ms) : '未捕获'],
           ['重抽阈值', minutes(j.cutMs)],
         ]);
-        let missingAt = null;
+        let missingAt = null,transitionAt=null;
         while (!cancelled && cfg.on) {
-          if (root.document.querySelector('.cl-modal')) throw Error('检测到存档冲突');
+          if(conflict()){await pauseConflict(j);return null;}
           const current = parse(read());
           if (!sameAccount(j, current)) throw Error('存档账号变化或无法读取');
           if (online()) return enterSettlement(j, tick, retry, true);
@@ -437,7 +521,7 @@
             }
             return null;
           }
-          const currentGo = button();
+          const currentGo = actionButton();
           if (!currentGo) {
             missingAt ??= Date.now();
             if (Date.now() - missingAt >= 40000) {
@@ -449,16 +533,23 @@
           missingAt = null;
           const left = Math.max(0, due - Date.now());
           if (left <= 0) {
-            await enterSettlement(j, tick, retry);
+            if(!transitionAllowed()){transitionAt??=Date.now();if(Date.now()-transitionAt>=15000){await pauseJob(j,'其他操作尚未完成，已保留预测，请重新核对');return null;}v.setStatus('等待当前游戏操作完成后继续');await sleep(250);continue;}
+            if(!await stillCurrent(j))return null;
+            if(conflict()){await pauseConflict(j);return null;}
+            await enterSettlement({...j,attemptKey:key},tick,retry);
             if (cancelled || !cfg.on) return null;
-            if (storageJSON(parse(read())) !== fingerprint || !button() || root.document.querySelector('.cl-modal')) {
+            if(conflict()){await pauseConflict(job);return null;}
+            if (storageJSON(parse(read())) !== fingerprint || !actionButton()||!transitionAllowed()) {
               job = { ...j, phase: 'away' }; await saveJob(); return null;
             }
             job = { ...job, continueIssued: true };
             await persistBeforeAction();
-            if (!cfg.on || stopped || storageJSON(parse(read())) !== fingerprint || !button()) return job;
+            if(conflict()){await pauseConflict(job);return null;}
+            if(!await stillCurrent(job))return null;
+            if(conflict()){await pauseConflict(job);return null;}
+            if (!cfg.on || stopped || storageJSON(parse(read())) !== fingerprint || !actionButton()||!transitionAllowed()) return job;
             v.close();
-            button().click();
+            actionButton()?.click();
             return job;
           }
           v.countdown(left, Math.max(1, due - start), result + ' · ' + new Date(due).toLocaleTimeString() + (retry ? ' 自动重抽' : ' 自动继续'));
@@ -466,11 +557,11 @@
         }
         return null;
       };
-      return await root.navigator.locks.request(LOCK, { ifAvailable: true }, run);
-    } catch (e) {
-      if (cancelled) return null;
-      await failJob(j, e && e.message ? e.message : e);
-      return null;
+      return await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
+        try{return await run(lock);}catch(e){if(!cancelled&&lock)await recoverLocked(j,e);return null;}
+      });
+    } catch(e){
+      if(!cancelled){v.setError(e?.message||String(e));v.setStatus('任务读取/互斥未确认，未执行操作');}return null;
     } finally {
       if (cancelCurrent === cancel) cancelCurrent = null;
     }
@@ -483,22 +574,30 @@
     // 跨标签页同时恢复时，只有持有原生互斥且仍是同一持久任务的页面可执行交接。
     await root.navigator.locks.request(LOCK, { ifAvailable: true }, async lock => {
       if (!lock) { ensureView().setStatus('另一页面正在核对捕获，等待任务交接'); return; }
-      const saved = (await storageGet(JOB_KEY))[JOB_KEY];
+      const live=await storageGet([JOB_KEY,CFG_KEY,BLOCK_KEY]);applyCfg(live[CFG_KEY]);if(!cfg.on||live[BLOCK_KEY])return;
+      const saved=live[JOB_KEY];
       if(saved?.target?.kind==='raid')saved.id=+saved.target.id;
-      if (storageJSON(saved) !== storageJSON(j)) return;
+      if(storageJSON(saved)!==storageJSON(j))return;
+      if(conflict()||j.conflict){await pauseConflict(j);return;}
       const current = parse(read());
-      if (j.phase === 'settle' && j.continueIssued === false && !root.document.hidden && button() &&
+      if (j.phase === 'settle' && j.continueIssued === false && actionButton() &&
           same(j, current) && !captureProof(j, current) && !visibleAny('.cl-modal')) {
+        if(!transitionAllowed()){ensureView().setStatus('等待当前游戏操作完成后继续');return;}
+        const expected=j.attemptKey||j.plan?.key;
+        if(expected&&expected!==fingerprintKey(storageJSON(current))){await pauseJob(j,'待结算存档已改变，请重新核对');return;}
         job = j = { ...j, continueIssued: true };
         await persistBeforeAction();
-        if (cfg.on && !stopped && same(j, parse(read())) && !root.document.querySelector('.cl-modal'))
-          button()?.click();
+        if(conflict()){await pauseConflict(j);return;}
+        if(!await stillCurrent(j))return;
+        if(conflict()){await pauseConflict(j);return;}
+        const latest=parse(read());
+        if(cfg.on&&!stopped&&transitionAllowed()&&same(j,latest)&&(!expected||expected===fingerprintKey(storageJSON(latest))))actionButton()?.click();
       }
       await settleCore(j);
     });
   }
   async function settleCore(j) {
-    const v = ensureView();
+    const v = ensureView();v.setConflictMode(false);
     v.setSub(j.name); v.setError(null);
     v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
     setHold(true);
@@ -509,7 +608,8 @@
       v.setStatus(reason || '等待游戏完成原生结算…');
       v.showResume(() => root.PCG_OFFLINE_AUTO_V2_API.tick());
     };
-    if (!cfg.on || stopped) return;
+    if(!cfg.on||stopped)return;
+    if(conflict()||j.conflict){await pauseConflict(j);return;}
     const s = parse(read());
     if (!sameAccount(j, s)) { await update(j.phase === 'confirmed' ? 'confirmed' : 'settle', '存档账号或地区变化，已保留任务；等待原账号返回'); return; }
     if (!Number.isFinite(j.tick)) { await update('settle', '缺少离线前存档时间，任务已保留，请核对游戏'); return; }
@@ -520,23 +620,26 @@
         job = j = { ...j, phase: 'confirmed', error: null };
         await persistBeforeAction();
       }
+      if(conflict()){await pauseConflict(j);return;}
+      if(!receiptMatches(j.target,s))await persistReceipt(j);
       v.setStatus(j.name + ' · 已核实捕获，等待游戏页面就绪…');
       v.setDetail([['追踪目标', j.name], ['重抽次数', String(j.roll || 0)], ['结果', '已捕获']]);
       if (!stableGame()) {
-        const ok = !root.document.hidden && !visibleAny('.cl-modal,.cu-veil') && recapButton();
+        const ok = !root.document.hidden && !conflict()&&!visibleAny('.cu-veil:not(.cu-launch)')&&recapButton();
         if (ok) {
           ok.click();
           // 原生信息卡同步关闭；让它的 Promise 回调/下一张弹窗先运行。
           await Promise.resolve();
         }
         if (!stableGame()) {
-          v.setStatus('已捕获 · 等待游戏结算页面就绪'); return;
+          v.setStatus(syncBusy()?'已捕获 · 游戏正在同步存档，完成后继续':'已捕获 · 等待游戏结算页面就绪'); return;
         }
       }
+      if(conflict()){await pauseConflict(j);return;}
       if (!cfg.on || stopped || !captureProof(j, parse(read()))) return;
       // 顺序：持久成功回执 -> 幂等队列交接 -> 清除原任务。中间刷新只会重核交接，
       // 不再次点击继续、不重新抓捕已成功的目标。
-      if (!receiptMatches(j.target, s)) await persistReceipt(j);
+      if(conflict()){await pauseConflict(j);return;}
       if (!cfg.on || stopped || pageLeaving) return;
       if (j.sweepToken) {
         const api = root.PCG_LEGEND_SWEEP_API;
@@ -552,7 +655,7 @@
       await update('confirmed', '原捕获记录暂不可核对，保留扫荡进度，等待原账号存档'); return;
     }
     if (!stableGame() || !(s.lastTick > j.tick)) {
-      const ok = !root.document.hidden && !visibleAny('.cl-modal,.cu-veil') && s.lastTick > j.tick && recapButton();
+      const ok = !root.document.hidden && !conflict()&&!visibleAny('.cu-veil:not(.cu-launch)')&&s.lastTick > j.tick && recapButton();
       if (ok) {
         // Native offline recap is displayed only after the offline simulation and its save finish.
         // For a locked ETA, a new throw and the same active target after the predicted due time
@@ -568,18 +671,18 @@
       v.setStatus(j.enteredEarly?'检测到提前进入游戏；请关闭其他自动继续脚本，正在核对捕获结果':root.document.hidden ? '等待返回游戏，恢复后自动核对捕获结果' :
         button() && j.continueIssued !== false ? '请手动点击游戏继续；旧结算任务已保留，不自动重复点击' :
         elapsed >= 90000 ? '尚未收到新的原生结算存档，任务已保留，请返回游戏或关闭结算弹窗' :
-          '等待游戏保存捕获结果…');
+          syncBusy()?'游戏正在同步存档，完成后自动核对':'等待游戏保存捕获结果…');
       if (elapsed >= 90000) v.showResume(() => root.PCG_OFFLINE_AUTO_V2_API.tick());
       return;
     }
     // 新存档仍处于同一确切战斗且没有赢/结束标记，才可按原授权重抽。
     if (same(j, s) && (j.target?.kind !== 'zone' || !s.adv?.zone?.won)) {
       // 原生结算存档可能先保存战斗再保存捕获；连续稳定至少 3 秒才判为未捕获。
-      if (!j.unchangedAt) {
+      if (!j.finalMiss&&!j.unchangedAt) {
         job = { ...j, unchangedAt: Date.now() }; await saveJob();
         v.setStatus('等待游戏确认本次捕获结果…'); return;
       }
-      if (Date.now() - j.unchangedAt < 3000) return;
+      if (!j.finalMiss&&Date.now() - j.unchangedAt < 3000) return;
       if (j.returnPhase !== 'retry'&&!j.finalMiss) {
         if((j.roll||0)>=j.limit){await failJob(j,'已达到重抽上限 '+j.limit+' 次仍未捕获，已停止');return;}
         await pauseJob(j,j.enteredEarly?'检测到提前进入游戏；请关闭其他自动继续脚本，再重新核对并继续':'已锁定的预测未核实捕获；保留当前战斗，重新核对后可以继续');return;
@@ -604,17 +707,27 @@
       return;
     }
     if (root.PCG_UPDATE_UI?.riskAccepted?.()===false) return;
+    if(job&&job.phase!=='failed')setHold(true);
+    if(uncertain){const v=ensureView();v.setError(uncertain.reason);v.setStatus('任务存储未能确认，已暂停；关闭后重新启用');v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));return;}
+    if(conflict()||job?.conflict){await observeConflict();return;}
     if (job?.phase === 'recheck') {
       const loaded = parse(read());
       if (online() && sameAccount(job, loaded) && captureProof(job, loaded)) {
         busy = true;
-        try { await settle(await enterSettlement(job, job.tick ?? job.at, false, true)); }
+        try {
+          let next;const expected=job;
+          await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
+            if(!lock)return;await loadState();const s=parse(read());
+            if(cfg.on&&job&&!uncertain&&storageJSON(job)===storageJSON(expected)&&!conflict()&&captureProof(job,s))next=await enterSettlement(job,job.plan?.tick??job.tick??job.at,false,true);
+          });
+          if(next)await settle(next);
+        }
         finally { busy = false; }
       } else await pauseJob(job, job.error);
       return;
     }
     if (job?.phase === 'failed') {
-      stopped = true;
+      stopped = true;setHold(false);
       const v = ensureView(); v.setSub(job.name); v.setError(job.error);
       v.setStatus('全自动已停止，请手动继续游戏；关闭后重新开启可重试。');
       v.showStop(true, () => root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
@@ -624,7 +737,7 @@
     if (root.PCG_LEGEND_SWEEP_API?.preparing) return;
     const s = parse(read());
     if (!s || !s.trainer) return;
-    if (visibleAny('.cl-modal')) return;
+    if(conflict()){await observeConflict();return;}
 
     if (job) {
       busy = true;
@@ -646,15 +759,24 @@
         !root.document.querySelector('button[data-screen].active,#screen-adventure.active')) return;
       const t = target(s);
       if (!t || receiptMatches(t, s) || captureProof({ id: t.id, owner: owner(s), side: side(s), target: t, tick: -1 }, s)) {
-        if (view) view.close(); return;
+        if(view)view.close();if(holdValue===true)setHold(false);return;
       }
       const z = s.adv?.zone;
       const capId = t.kind === 'raid' ? +t.id : +(z && z.id);
       const foe = +(t.foe || (z && z.foe) || t.id);
       const j = { id: capId, name: targetLabel(t, foe), owner: owner(s), side: side(s), url: root.location.href, cutMs: cfg.cutMs, limit: cfg.limit, roll: 0, target: t, normal: !!t.normal, mega: !!t.mega, foe: foe };
       busy = true;
-      try { await leave(j); }
-      catch (e) { await failJob(j, e && e.message ? e.message : e); }
+      try {
+        if(!root.navigator?.locks?.request){ensureView().setStatus('浏览器暂不支持任务互斥，请手动操作');return;}
+        await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
+          if(!lock)return;await loadState();
+          const current=parse(read());
+          if(!cfg.on||job||uncertain||!same(j,current)||receiptMatches(j.target,current)||captureProof({...j,tick:-1},current))return;
+          if(conflict()){await pauseConflict(null,false);return;}
+          if(!stableGame())return;
+          try{await leave(j);}catch(e){await recoverLocked(j,e);}
+        });
+      }
       finally { busy = false; }
     }
   }
@@ -680,18 +802,20 @@
     get busy() { return busy || !!(cfg.on && job && ['settle','return','confirmed','recheck'].includes(job.phase)); },
     get cfg() { return cfg; },
     async setOn(value) {
-      // 先从 storage 读取最新配置，避免内存中旧 cfg 覆盖 UI 刚写入的新值
-      await loadCfg();
-      cfg.on = !!value;
-      if (cfg.on) { stopped = false; await loadJob(); if (job?.phase === 'failed') await clearJob(); }
-      if (!cfg.on) {
-        cancelCurrent?.();
+      await loadCfg();cfg.on=!!value;
+      if(!cfg.on){
+        stopped=true;cancelCurrent?.();
+        // Persist the user's stop before clearing the job, so another page/reload cannot restart it.
+        await storageSet({[CFG_KEY]:cfg});
+        const saved=await storageGet(CFG_KEY);
+        if(saved[CFG_KEY]?.on!==false)throw Error('停止状态未确认，任务已暂停');
         await root.PCG_LEGEND_SWEEP_API?.stop();
-        await clearJob();
-        setHold(false);
-        view?.close();
+        await clearJob();uncertain=null;await storageSet({[BLOCK_KEY]:null});
+        setHold(false);view?.close();return;
       }
-      try { if (storage?.set) await storage.set({ [CFG_KEY]: cfg }); } catch {}
+      stopped=false;await loadJob();if(job?.phase==='failed')await clearJob();
+      await storageSet({[CFG_KEY]:cfg});
+
     }
   };
   const wake = () => { if (!root.document.hidden) root.PCG_OFFLINE_AUTO_V2_API.tick(); };
@@ -699,6 +823,13 @@
   root.addEventListener?.('focus', wake);
   root.addEventListener?.('pageshow', () => { pageLeaving = false; wake(); });
   root.addEventListener?.('storage', e => { if (e.key === SAVE_KEY) wake(); });
+  root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{
+    if(area!=='local')return;
+    if(changes[CFG_KEY]?.newValue?.on===false||changes[JOB_KEY]&&changes[JOB_KEY].newValue==null){
+      if(changes[CFG_KEY]?.newValue?.on===false)cfg.on=false;
+      cancelCurrent?.();
+    }
+  });
   // 普通监测仍为 1 秒；只有正在确认捕获时用短周期，后台不额外轮询。
   root.setInterval(() => root.PCG_OFFLINE_AUTO_V2_API.tick(), 1000);
   root.setInterval(() => {

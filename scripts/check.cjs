@@ -39,7 +39,7 @@ formatted.push('ios/panel.js', 'update-policy.js', 'update-background.js', 'upda
 formatted.push('navigation-main.js', 'navigation-bridge.js', 'today-tasks.js', 'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js');
 formatted.push('scripts/restore-source-bytes.cjs');
 formatted.push('offline-target.js', 'title-continue.js');
-formatted.push('offline-window.js', 'offline-window-background.js');
+formatted.push('offline-window.js', 'offline-window-background.js', 'raidlab-background.js', 'raidlab-page.js', 'raidlab-offscreen.html');
 formatted.push('shiny-bonus.js', 'shiny-inventory.js', 'road-diagnostic.js', 'road-display-plan.js', 'road-reservation.js');
 formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js');
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
