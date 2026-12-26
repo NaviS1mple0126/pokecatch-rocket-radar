@@ -2,7 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const postFirst of [false,true])test('manifest + content 独立即时或先挂单再即时 '+postFirst,async()=>{
+for(const mode of ['instant','post','upgrade','legacy-unknown'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+ const postFirst=mode!=='instant';
  const n=nurseryHarness(),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
  const m={uid:'trade-a',id:10,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
@@ -28,15 +29,27 @@ for(const postFirst of [false,true])test('manifest + content 独立即时或先�
  ns.UI={...ns.UI,artSrc:id=>'/'+id};ns.App.current='road';ns.App.show=k=>{ns.App.current=k;calls.push('screen:'+k);};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:postFirst?1:3,SHINY_OFFERS:postFirst?1:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
  Object.assign(g,{DEX:{1:{name:'妙蛙种子'},4:{name:'小火龙'},13:{name:'独角虫'},14:{name:'铁壳蛹'},15:{name:'大针蜂'},10:{name:'绿毛虫'},11:{name:'铁甲蛹'},12:{name:'巴大蝶'}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1||postFirst&&id===4,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:mon=>mon.reg,groupOf:()=>0,onSideWild:()=>true,regionOfDex:()=> 'kanto',walletMoney:()=>n.get().money});
  ns.WorldTrade={shinyDemand:()=>1,caps:()=>[5,2,1],tier:()=>0,moodLevel:()=>1,mood:()=>1,speed:()=>1,monScore:()=>1,delayMin:()=>10,board:()=>market};
- const mem=new Map(),storage={async get(k){return {[k]:mem.get(k)}},async set(o){for(const [k,v]of Object.entries(o))mem.set(k,JSON.parse(JSON.stringify(v)));}};
+ // chrome.storage serializes dictionaries independently of property insertion order.
+ const ordered=v=>v===null||typeof v!=='object'?v:Array.isArray(v)?v.map(ordered):Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])]));
+ const mem=new Map(),storage={async get(k){return {[k]:ordered(mem.get(k))}},async set(o){for(const [k,v]of Object.entries(o))mem.set(k,ordered(JSON.parse(JSON.stringify(v))));}};
  const h=boot({clock:true,storage,setup(ctx){for(const method of ['tradePlan','tradeStatus','tradeArm','tradeAct','tradeDisarm','liveScope'])ctx.PCG_NATIVE_NAVIGATION[method]=n.bridge[method];ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();}});
  n.advance(h.ctx.Date.now()-n.native.Date.now());h.setSave(n.get());const get=id=>h.elements.get('pc-'+id);
+ if(mode==='upgrade'||mode==='legacy-unknown'){
+ const native=n.bridge.tradeStatus(),job={kind:'post',uid:m.uid,give:10,want:1,receive:1,tier:0,fee:75000,walletKey:'0'};
+ const plan={scope:native.scope,day:native.day,resetAt:native.resetAt,maxCost:75000,maxLoss:0,maxAttempts:2,allowCancel:false,jobs:[job]};
+ const rec={v:1,id:'6.0.6-first-write',plan,jobs:[{...job,index:0,tries:[],state:'queued',attemptCap:2}],seq:0,active:true,pending:null};
+ if(mode==='legacy-unknown')rec.pending={phase:'sent',id:'old:1',index:0,kind:'post',action:1,at:n.native.Date.now(),beforeOwned:[m.uid,backup.uid,second.uid,secondBackup.uid],beforeTaken:[],beforeTrades:0,level:20,receive:1,beforeIds:[],walletBefore:275000};
+ mem.set('pcg.trade.'+(mode==='upgrade'?'instant':'session')+'.v1:'+encodeURIComponent(native.scope),ordered(rec));
+ }
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='legacy-unknown'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.equal(get('trade-post-start').disabled,true);assert.match(get('trade-post-summary').textContent,/原生|核实|确认/);return;}
+ if(mode!=='upgrade'){
  assert.match(get('trade-advice').innerHTML,/挂单/);assert.match(get('trade-auto-summary').innerHTML,/暂无能安全补图鉴的即时单/);
  await get('trade-start').onclick({isTrusted:true});assert.deepEqual(calls,[]);
- if(postFirst){assert.equal(get('trade-post-start').disabled,false);await get('trade-post-start').onclick({isTrusted:true});for(let i=0;i<14&&!calls.includes('post-confirm');i++)await next();await next();await next();assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);}
+ }
+ if(postFirst){if(mode!=='upgrade'){assert.equal(get('trade-post-start').disabled,false);await get('trade-post-start').onclick({isTrusted:true});assert.doesNotMatch(get('trade-post-summary').textContent,/持久交换记录核对失败/);}for(let i=0;i<14&&!calls.includes('post-confirm');i++)await next();await next();await next();assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);}
  market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:postFirst?4:1,want_id:0,have:postFirst?[1,4,10]:[1],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
  await next();get('trade-refresh').onclick();await next();assert.equal(get('trade-start').disabled,false,get('trade-auto-summary').innerHTML);
  await get('trade-start').onclick({isTrusted:true});

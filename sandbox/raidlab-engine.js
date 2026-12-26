@@ -41,11 +41,11 @@ async function dispatch({name,args,source,save,dayfile}){
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
     const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
-    function forecast(ms){
+    function forecast(ms,checkedMs){
       // Exclude the possibly partial first battle from the repeat interval.
       const interval=attempts>1?(last-first)/(attempts-1):first
       const mean=n=>interval&&prob>0?first+interval*(n-1):null
-      return {ms,span,end,label,prob,attempts,baseline:mean(1/prob),
+      return {ms,checkedMs,span,end,label,prob,attempts,baseline:mean(1/prob),
         adjusted:pity?mean((1-(1-prob)**pity)/prob):null,pity}
     }
     runtime.clock.raidTime=tick+span-(T.Clock?.skew||0)
@@ -58,8 +58,8 @@ async function dispatch({name,args,source,save,dayfile}){
         const n=(s.stats?.throws||0)-initial
         if(n>attempts){if(!attempts)first=ms;last=ms;attempts=n}
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
-        if(done&&captured(t))return forecast(ms)
-        if(sim.done||args.cut&&ms>args.cut)return forecast(null)
+        if(done&&captured(t))return forecast(ms,ms)
+        if(sim.done||args.cut&&ms>args.cut)return forecast(null,ms)
         if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('离线副本已退出目标战斗，未确认捕获；请核对活动开放时间与当前捕获阶段')
       }
       throw Error('模拟步数超限')

@@ -1,7 +1,24 @@
 // Privileged extension page only relays messages; all game code is evaluated in the opaque sandbox.
 (function(){
   'use strict';
-  const port=chrome.runtime.connect({name:'pcg-raid-host'}), token=crypto.randomUUID();
+  const own=chrome.runtime.getURL('raidlab-page.html'), href=location.href;
+  const managed=href.startsWith(own+'#')&&/^(?:raid|elite):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(location.hash.slice(1));
+  let leaving=false;
+  window.addEventListener('pagehide',()=>{leaving=true;},{once:true});
+  async function closeSelf(){
+    if(!managed||leaving||location.href!==href)return;
+    try{
+      const tab=await chrome.tabs.getCurrent();
+      if(!Number.isInteger(tab?.id)||leaving||location.href!==href||
+        (tab.url&&tab.url!==href)||(tab.pendingUrl&&tab.pendingUrl!==href))return;
+      await chrome.tabs.remove(tab.id);
+    }catch{/* 后台会复核并清理；绝不关闭未验证的其他标签。 */}
+  }
+  if(!managed)return;
+  let port;
+  try{port=chrome.runtime.connect({name:'pcg-raid-host'});}catch{closeSelf();return;}
+  port.onDisconnect.addListener(closeSelf);
+  const token=crypto.randomUUID();
   if(location.hash.startsWith('#elite:')){
     const frame=document.createElement('iframe'), waiting=[];let ready=false, closed=false, active=null;
     frame.src=chrome.runtime.getURL('elite-engine.html');frame.hidden=true;

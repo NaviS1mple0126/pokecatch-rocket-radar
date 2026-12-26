@@ -18,9 +18,9 @@
     const attributes=values&&Object.keys(names).every(k=>Number.isFinite(values[k])&&values[k]>0)?
       '<div class="pc-nature-attributes" aria-label="当前能力">'+Object.entries(names).map(([k,v])=>'<span><small>'+v+'</small><b>'+esc(Math.round(values[k]))+'</b></span>').join('')+'</div>':'';
     const m=detail?.move,isMove=m&&['phys','spec'].includes(m.category)&&Number.isFinite(m.power)&&m.power>0;
-    const moveName=isMove&&typeof m.key==='string'?root.PCG_RANKING_DATA?.moves?.find(row=>row[0]===m.key)?.[1]:null;
-    const move=isMove?'<div class="pc-nature-best-move"><b>主力招式</b> '+(moveName?esc(moveName)+' · ':'')+'<strong data-category="'+m.category+'">'+(m.category==='phys'?'物攻':'特攻')+'</strong>'+(m.stab===true?' <span class="pc-nature-stab">本系</span>':'')+' · 威力 '+esc(Math.round(m.power*10)/10)+(Number.isFinite(m.accuracy)&&m.accuracy>0&&m.accuracy<=100?' · 命中 '+esc(Math.round(m.accuracy*10)/10)+'%':'')+'</div>':'';
-    return attributes+move+'<div class="pc-nature-recommendation" title="依据精灵属性和满级可学招式，仅供参考，不改变已选口味"><div class="pc-nature-role-toggle" role="group" aria-label="培养推荐">'+tabs+'</div><span>'+esc(advice)+'</span></div>';
+    const moveName=isMove&&typeof m.key==='string'?(typeof m.name==='string'&&m.name||root.PCG_RANKING_DATA?.moves?.find(row=>row[0]===m.key)?.[1]):null;
+    const move=isMove?'<div class="pc-nature-best-move"><b>满级主力招式</b> '+(moveName?esc(moveName)+' · ':'')+(Number.isSafeInteger(m.level)&&m.level>=0&&m.level<=m.maxLevel?' <span>'+(m.level===0?'继承招式':'Lv.'+esc(m.level)+' 学会')+'</span> · ':'')+'<strong data-category="'+m.category+'">'+(m.category==='phys'?'物攻':'特攻')+'</strong>'+(m.stab===true?' <span class="pc-nature-stab">本系</span>':'')+' · 威力 '+esc(Math.round(m.power*10)/10)+(Number.isFinite(m.accuracy)&&m.accuracy>0&&m.accuracy<=100?' · 命中 '+esc(Math.round(m.accuracy*10)/10)+'%':'')+'</div>':'';
+    return attributes+move+'<div class="pc-nature-recommendation" title="依据满级完整技能表、物特攻、有效威力、命中率和本系；能力值仍显示当前个体"><div class="pc-nature-role-toggle" role="group" aria-label="培养推荐">'+tabs+'</div><span>'+esc(advice)+'</span></div>';
   }
   const name=id=>root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||'#'+id;
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1).replace(/\.0$/,'')+'%':'—';

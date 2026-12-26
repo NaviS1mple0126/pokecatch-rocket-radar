@@ -4,23 +4,13 @@
   const positive=n=>Number.isFinite(n)&&n>0;
   const roleStats=['atk','spa','def','spd'],panelStats=['hp','atk','def','spa','spd','spe'];
   const copy=mon=>JSON.parse(JSON.stringify(mon));
-  // Match the native PC card and native current best move, not theoretical LV100 stats.
-  // mainMove uses the actual learn level, bans, power, accuracy, attack type and STAB.
-  function individualDetail(env,mon){
-    const game=env?.game,species=game?.DEX?.[mon?.id];let stats=null,move=null;
+  // Keep the displayed individual stats current; score the full learnset at max level.
+  function individualStats(env,mon){
     try{
-      const values=game?.cardStats?.(copy(mon));
-      if(panelStats.every(k=>positive(values?.[k])))stats=Object.fromEntries(panelStats.map(k=>[k,values[k]]));
+      const values=env?.game?.cardStats?.(copy(mon));
+      if(panelStats.every(k=>positive(values?.[k])))return Object.fromEntries(panelStats.map(k=>[k,values[k]]));
     }catch{}
-    try{
-      const v=game?.mainMove?.(copy(mon));
-      if(typeof v?.key==='string'&&v.key.length>0&&v.key.length<=128&&['phys','spec'].includes(v.cat)&&
-        positive(v.power)&&positive(v.acc)&&v.acc<=100){
-        move={key:v.key,category:v.cat,power:v.power,accuracy:v.acc,
-          stab:Array.isArray(species?.types)&&species.types.includes(v.type)};
-      }
-    }catch{}
-    return stats||move?{stats,move}:null;
+    return null;
   }
   function recommend(env,mon){
     const game=env?.game,config=env?.config,species=game?.DEX?.[mon?.id],moves=env?.namespace?.MOVES??env?.moves;
@@ -28,29 +18,39 @@
     // Native shiny-stat lookup may lazily create the pension container. On a
     // real incomplete save, omit the suggestion instead of initializing it.
     if(mon.shiny===true&&env.save&&!Array.isArray(env.save.pension?.mons))return null;
-    const detail=individualDetail(env,mon),finish=(output=null,support=null)=>detail?{output,support,detail}:output||support?{output,support}:null;
+    const current=individualStats(env,mon);
+    const finish=(output=null,support=null,move=null)=>{
+      const detail=current||move?{stats:current,move}:null;
+      return detail?{output,support,detail}:output||support?{output,support}:null;
+    };
     if(!Array.isArray(species.types)||!species.types.length||
       !moves||!Number.isSafeInteger(config?.MAX_LEVEL)||config.MAX_LEVEL<1||
       !Array.isArray(config.MOVE_BLACKLIST)||typeof game.statsOf!=='function'||
-      typeof game.learnOf!=='function'&&typeof game.learnAllOf!=='function'||
+      typeof game.learnAllOf!=='function'&&!Array.isArray(species.learnAll)||
       typeof game.movePower!=='function'||typeof game.moveAcc!=='function')return finish();
     try{
       // Neutralize only a detached individual, never the live saved nature or moves.
-      const neutral={...copy(mon),taste:null};
-      const stats=game.statsOf(neutral),levels=game.learnAllOf?.(neutral)??game.learnOf?.(neutral);
+      const neutral={...copy(mon),level:config.MAX_LEVEL,taste:null,ban:[]};
+      // Native statsOf(mon,true) ignores event/elite level caps, like the PC card.
+      const stats=game.statsOf(neutral,true),levels=game.learnAllOf?.(neutral)??species.learnAll;
       if(!roleStats.every(k=>positive(stats?.[k]))||!Array.isArray(levels)||!levels.length||levels.length>2000)return finish();
-      const scores={atk:0,spa:0};
+      const scores={atk:0,spa:0},best={atk:null,spa:null};
       let support=false,complete=true;
       for(const row of levels){
-        if(!Array.isArray(row)||!Number.isFinite(row[0])||typeof row[1]!=='string'){complete=false;continue;}
+        if(!Array.isArray(row)||!Number.isFinite(row[0])||row[0]<0||typeof row[1]!=='string'){complete=false;continue;}
         const [level,key]=row;if(level>config.MAX_LEVEL||config.MOVE_BLACKLIST.includes(key))continue;
         const move=moves[key];if(!move){complete=false;continue;}
         if(move.cat==='status'){support=true;continue;}
         const stat=move.cat==='phys'?'atk':move.cat==='spec'?'spa':null;if(!stat)continue;
         const power=game.movePower(key,neutral),acc=game.moveAcc(key,neutral);
         if(!Number.isFinite(power)||!Number.isFinite(acc)||power<0||acc<0||acc>100){complete=false;continue;}
-        const estimate=power*acc*stats[stat]*(species.types.includes(move.type)?1.5:1);
-        if(Number.isFinite(estimate))scores[stat]=Math.max(scores[stat],estimate);
+        const stab=species.types.includes(move.type),estimate=power*acc*stats[stat]*(stab?1.5:1);
+        if(Number.isFinite(estimate)&&estimate>0&&(estimate>scores[stat]||estimate===scores[stat]&&level<best[stat]?.level)){
+          scores[stat]=estimate;
+          const localized=root.I18N_DATA?.['zh-Hans']?.moves?.[key];
+          best[stat]={key,category:move.cat,power,accuracy:acc,stab,level,maxLevel:config.MAX_LEVEL,
+            ...(typeof localized==='string'&&localized.length<=128?{name:localized}:{})};
+        }
       }
       const base=species.stats;
       if(!complete||!positive(base?.atk)||!positive(base?.spa))return finish();
@@ -63,7 +63,7 @@
         const up=scores.atk>scores.spa?'atk':'spa';
         output=weakest>=strongest*.8?{kind:'mixed'}:{kind:'single',up,dn:up==='atk'?'spa':'atk'};
       }
-      return finish(output,supportRole);
+      return finish(output,supportRole,best[scores.atk>scores.spa?'atk':'spa']);
     }catch{return finish();}
   }
   const api={recommend};root.PCG_NATURE_RECOMMENDATION=api;if(typeof module==='object'&&module.exports)module.exports=api;

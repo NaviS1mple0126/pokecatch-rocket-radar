@@ -214,9 +214,9 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   // First page contains an unverifiable taste; it must not hide the valid shiny Salamence.
   s.mons.unshift({uid:'unverified',id:1,level:10,rank:5,taste:{h:'invalid',n:2}},{uid:'lower',id:4,level:60,rank:2});
   ns.FORMS.baseOf=id=>id;g.DEX={373:{types:['dragon','flying'],stats:{atk:135,spa:110}}};g.bagOk=()=>null;g.tastesOpen=()=>true;g.itemCount=()=>0;g.fixedRoll=()=>.2;
-  ns.CONFIG.MAX_LEVEL=100;ns.CONFIG.MOVE_BLACKLIST=[];ns.MOVES={claw:{cat:'phys',type:'dragon'},beam:{cat:'spec',type:'dragon'},support:{cat:'status',type:'normal'}};
-  g.statsOf=mon=>{assert.equal(mon.taste,null);return {atk:300,spa:180,def:150,spd:170};};
-  g.learnAllOf=()=>[[1,'claw'],[30,'beam'],[10,'support']];g.movePower=()=>90;g.moveAcc=()=>100;
+  ns.CONFIG.MAX_LEVEL=100;ns.CONFIG.MOVE_BLACKLIST=[];ns.MOVES={'dragon-claw':{cat:'phys',type:'dragon'},outrage:{cat:'phys',type:'dragon'},beam:{cat:'spec',type:'dragon'},support:{cat:'status',type:'normal'}};
+  g.statsOf=(mon,ignoreCaps)=>{assert.equal(mon.taste,null);assert.equal(mon.level,100);assert.equal(ignoreCaps,true);return {atk:300,spa:180,def:150,spd:170};};
+  g.learnAllOf=()=>[[1,'dragon-claw'],[30,'beam'],[10,'support'],[90,'outrage']];g.movePower=k=>k==='outrage'?120:90;g.moveAcc=k=>k==='outrage'?85.4545454545:100;
   g.cardStats=()=>({hp:321,atk:300,def:150,spa:180,spd:170,spe:240});g.mainMove=()=>({key:'dragon-claw',cat:'phys',type:'dragon',power:80,acc:92.7});
   for(const method of ['liveScope','natureInventory','natureStatus','natureForecast'])h.ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];
   const reads=()=>native.requests.filter(r=>r.command==='natureInventory').length;
@@ -237,7 +237,7 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.equal(native.requests.filter(r=>r.command==='natureStatus').at(-1).scope,native.bridge.liveScope());
   assert.equal(native.requests.filter(r=>r.command==='natureStatus').at(-1).recommendation,true);assert.match(h.node('nature-recommendation').innerHTML,/输出.*固执/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/悠闲/);assert.equal(h.node('nature-flavor').value,'');
   assert.match(h.node('nature-recommendation').innerHTML,/HP.*321.*攻击.*300.*防御.*150.*特攻.*180.*特防.*170.*速度.*240/);
-  assert.match(h.node('nature-recommendation').innerHTML,/主力招式.*龙爪.*物攻.*本系.*威力 80.*命中 92.7%/);
+  assert.match(h.node('nature-recommendation').innerHTML,/满级主力招式.*逆鳞.*Lv\.90 学会.*物攻.*本系.*威力 120.*命中 85.5%/);
   const readsBeforeRole=native.requests.length;
   h.node('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
   assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);

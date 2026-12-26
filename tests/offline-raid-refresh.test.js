@@ -36,7 +36,7 @@ function harness(options = {}) {
     navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
     PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
       tasks.push({ name, args }); if (options.error) throw Error(options.error);
-      return name === 'away' ? { ms: options.ms ?? 1000, span: 3600000 } : options.stage ?? 3;
+      return name === 'away' ? { ms: Object.hasOwn(options,'ms') ? options.ms : 1000, checkedMs: options.checkedMs, span: 3600000 } : options.stage ?? 3;
     } }], disposePool() {} },
     document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true, remove() {},
       attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
@@ -48,7 +48,7 @@ function harness(options = {}) {
   async function runTick() {
     let done = false;
     const promise = c.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
-    for (let i = 0; i < 400 && !done; i++) {
+    for (let i = 0; i < (options.steps??400) && !done; i++) {
       await flush();
       const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
       if (next) { now = next[1].due; timers.delete(next[0]); options.onTimer?.(now, c, save); next[1].fn(); }
@@ -148,7 +148,7 @@ test('Worker每日团战捕获阶段按相同日期/地区/目标处理，完成
 });
 
 test('每日团战残留已获胜zone不阻止重抽，关闭授权后倒计时不继续', async () => {
-  const h = harness({ stage: 2, adv: { zone: { id: 999, won: true } } });
+  const h = harness({ stage: 2, ms: 601000, adv: { zone: { id: 999, won: true } } });
   await h.runTick(); h.elapse(4000); await h.runTick();
   assert.equal(h.stats().clicks, 1); assert.equal(h.stats().reloads, 1);
   assert.equal(h.data[JOB].phase, 'recheck'); assert.equal(h.data[JOB].id, 132);
@@ -407,4 +407,64 @@ test('即使捕获已经核实，其他原生弹窗也绝不自动关闭或提�
   assert.equal(h.emitted.filter(e=>e.type==='pcg-offline-capture-settled').length,0);
   h.c.document.querySelector=query;h.c.document.querySelectorAll=all;await h.runTick();
   assert.equal(h.data[JOB],null);
+});
+
+test('30分钟阈值内27分钟/2分钟均锁定，未核实结算后不自动刷新重抽',async()=>{
+  for(const ms of [27*60000,2*60000]){
+    const h=harness({ms,stage:2,job:{cutMs:30*60000},steps:2000});
+    await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB].plan.ms,ms);
+    assert.equal(h.data[JOB].returnPhase,'return');h.elapse(4000);await h.runTick();
+    assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.data[JOB].plan.ms,ms);
+  }
+});
+test('锁定的27分钟预测在页面恢复时不重新模拟；到时只点继续一次',async()=>{
+ const original=harness({ms:27*60000,job:{cutMs:30*60000},steps:8});
+ const pending=await original.runTick();assert.equal(pending.done,false);
+ const plan=JSON.parse(JSON.stringify(original.data[JOB]));assert.equal(plan.plan.ms,27*60000);
+ original.events.pagehide();
+ const resumed=harness({data:{[CFG]:{on:true},[JOB]:plan},steps:2000});
+ resumed.elapse(27*60000+8000);await resumed.runTick();
+ assert.equal(resumed.tasks.length,0);assert.equal(resumed.stats().clicks,1);assert.equal(resumed.stats().reloads,0);
+});
+test('超过30分钟或已扫描至少30分钟无捕获才可重抽，未知预测不触发继续',async()=>{
+ for(const result of [{ms:31*60000},{ms:null,checkedMs:30*60000}]){
+  const h=harness({...result,stage:2,job:{cutMs:30*60000}});await h.runTick();h.elapse(4000);await h.runTick();
+  assert.equal(h.stats().reloads,1);
+ }
+ for(const result of [{ms:null,checkedMs:5*60000},{ms:NaN}]){
+  const h=harness({...result,job:{cutMs:30*60000}});await h.runTick();
+  assert.equal(h.stats().reloads,0);assert.equal(h.stats().clicks,0);assert.equal(h.data[JOB].phase,'recheck');
+ }
+});
+test('27/2分钟预测后标题提前恢复，等待并保留，明确重新核对才能重新离线',async()=>{
+ for(const ms of [27*60000,2*60000]){
+  let early=false,h;
+  h=harness({ms,stage:2,job:{cutMs:30*60000},onTimer:(now,c,s)=>{
+   if(early||!h.data[JOB]?.plan)return;
+   early=true;h.setTitle(false);s.lastTick=now;
+  }});
+  await h.runTick();h.elapse(4000);await h.runTick();
+  assert.equal(h.data[JOB].phase,'recheck');
+  assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB].plan.ms,ms);
+  const resumed=h.get('#resume').onclick();for(let n=0;n<15;n++)await h.advance();await resumed;
+  assert.equal(h.stats().reloads,1,'只有明确重新核对才重新离线');assert.equal(h.data[JOB].roll,1);
+ }
+});
+test('预测刚好等于30分钟仍为可用时间线，不是重抽',async()=>{
+ const h=harness({ms:30*60000,job:{cutMs:30*60000},steps:2000});
+ await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB],null);
+});
+
+test('达到预定时间且原生结算小结已落盘、实际新增投球同目标未捕获，可自动再尝试',async()=>{
+ let recap=false;
+ const h=harness({stage:2,ms:2000,job:{cutMs:30*60000},afterClick(s){recap=true;s.stats.throws++;return s;}});
+ h.save().stats={throws:7};
+ const btn={disabled:false,getClientRects:()=>recap?[1]:[],click(){recap=false;}};
+ const modal={getClientRects:()=>recap?[1]:[],querySelector(sel){if(sel==='.dc-head > h2')return {textContent:'欢迎回来！'};if(sel==='.modal-actions > button:only-child')return btn;return {};}};
+ const query=h.c.document.querySelector,all=h.c.document.querySelectorAll;
+ h.c.document.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.oc-modal'?(recap?modal:null):query(sel);
+ h.c.document.querySelectorAll=sel=>recap&&sel.includes('.modal')?[modal]:all(sel);
+ await h.runTick();assert.equal(h.data[JOB].finalMiss,true);assert.equal(h.stats().reloads,0);
+ await h.runTick();h.elapse(4000);await h.runTick();
+ assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].roll,1);
 });

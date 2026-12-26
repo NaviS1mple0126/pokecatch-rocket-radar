@@ -168,3 +168,40 @@ test('追加较多尝试次数的独立挂单不扩大已有挂单的原授权�
  h.settle('restored',75,true);await h.session.pulse();
  assert.equal(h.record().jobs[0].state,'failed','不能按第二批的3次重挂第一批');
 });
+
+const storageOrder=v=>v==null||typeof v!=='object'?v:Array.isArray(v)?v.map(storageOrder):Object.fromEntries(Object.keys(v).sort().map(k=>[k,storageOrder(v[k])]));
+test('6.0.6 已留在 Chrome 的排序键授权：首次出错但未提交，升级后同一账号恢复且只提交一次',async()=>{
+ const h=fixture();
+ // This is the exact first-write state left by the previous JSON string comparison
+ // failure: stored active authorization, no prepared/sent native call.
+ const plan=T.normalize(h.plan);
+ let journal=storageOrder({v:1,id:'old-authorization',plan,jobs:[{...plan.jobs[0],index:0,tries:[],state:'queued',attemptCap:plan.maxAttempts}],seq:0,active:true,pending:null});
+ const store=h.deps.save;
+ // Mirror writes into the fixture used by its native act assertions.
+ h.deps.load=()=>storageOrder(journal);
+ h.deps.save=(scope,v)=>{journal=storageOrder(v);store(scope,journal);};
+ const recovered=T.create(h.deps);
+ assert.equal(await recovered.restore('account'),true);
+ for(let i=0;i<3;i++)await recovered.pulse();
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+ assert.equal(recovered.state().counts.open,1);
+ assert.equal(recovered.state().fees.locked,75);
+ assert.equal(await recovered.restore('different-account'),false);
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+});
+test('真正回读金额变化必须锁定：不再次覆盖、不调用原生交易、不猜测状态', async()=>{
+ const h=fixture();let writes=0;
+ const save=h.deps.save;h.deps.save=(scope,v)=>{writes++;save(scope,v);};
+ const load=h.deps.load;h.deps.load=scope=>{const r=load(scope);if(r)r.plan.maxCost++;return r;};
+ const session=T.create(h.deps);
+ assert.equal(await session.start(h.plan),false);assert.match(session.state().blocked,/持久交换记录核对失败/);
+ for(let i=0;i<4;i++)await session.pulse();
+ assert.equal(writes,1);assert.equal(h.calls.length,0);
+});
+test('存储 Promise 拒绝：保持真实阻塞且不进入游戏交易', async()=>{
+ const h=fixture();let tries=0;
+ h.deps.save=async()=>{tries++;throw Error('storage unavailable');};
+ const session=T.create(h.deps);
+ assert.equal(await session.start(h.plan),false);assert.match(session.state().blocked,/storage unavailable/);
+ await session.pulse();assert.equal(tries,1);assert.equal(h.calls.length,0);
+});

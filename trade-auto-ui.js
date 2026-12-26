@@ -51,8 +51,10 @@
     async function restore(native){
       const next=native?.scope||'';
       if(!next||next===scope||restoring||starting)return;
-      scope=next;restoring=true;
-      try{await session.restore(next);}finally{restoring=false;render();}
+      restoring=true;
+      // A busy session has not restored the new account yet. Retry on the next
+      // read instead of permanently marking that account as loaded.
+      try{if(await session.restore(next)!==null)scope=next;}finally{restoring=false;render();}
     }
     function render(){
       const state=session.state(),isActive=active(),native=latestStatus,source=readPlan?.();
@@ -65,7 +67,7 @@
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
       get('job').hidden=!jobs;
       const show=available&&!starting&&!restoring;
-      get('post-summary').textContent=wait||(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次':posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
+      get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次':posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
       get('post-start').disabled=!show||!posting.ready||!!wait;
       get('auto-summary').innerHTML=show&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
         '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';

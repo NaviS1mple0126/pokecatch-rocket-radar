@@ -2,7 +2,17 @@
 (function(root){
  'use strict';
  const nat=n=>Number.isSafeInteger(n)&&n>=0,positive=n=>nat(n)&&n>0,uid=v=>typeof v==='string'&&v.length>0&&v.length<=128;
- const clone=v=>JSON.parse(JSON.stringify(v)),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ // Chrome storage serializes dictionaries independently of insertion order.
+ // Compare all fields recursively (including types and array order), never the
+ // JSON text's object-key order. This is also required for upgraded journals.
+ function eq(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a))return a.length===b.length&&a.every((v,i)=>eq(v,b[i]));
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&eq(a[k],b[k]));
+ }
  const stepKind=k=>k==='instant'?'accept':k;
  const terminal=new Set(['success','failed','restored','withdrawn']);
  function normalize(plan){
@@ -66,7 +76,7 @@
  }
  function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate}={}){
   const reader=readNative||read;
-  let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false;
+  let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false;
   async function source(){
    const recover=[];
    if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
@@ -77,11 +87,19 @@
   function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,appendAvailable:!!(rec&&!running&&!blocked&&!rec.pending&&rec.jobs.some(j=>j.state==='open')&&(!rec.jobs.some(j=>j.state==='queued')||now()>=rec.plan.resetAt)),blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
   function notice(p,t){phase=p;text=t;try{status(state());}catch{/* display cannot affect execution */}}
   async function persist(next){
-   if(!validRecord(next,next.plan.scope))throw Error('作业记录无效');
-   await save(next.plan.scope,clone(next));
-   const found=await load(next.plan.scope);
-   if(!eq(found,next))throw Error('持久交换记录核对失败');
-   rec=next;
+   // Persist exactly the JSON-safe canonical object; optional undefined fields
+   // are omitted by storage, not treated as a changed record.
+   const desired=clone(next);
+   if(!validRecord(desired,desired.plan.scope))throw Error('作业记录无效');
+   // A real write/read failure is not a reason to overwrite the journal again.
+   // Freeze native issuance and recover the exact stored record on refresh.
+   try{
+    if(storageUncertain)throw Error('交换记录待重新读取');
+    await save(desired.plan.scope,desired);
+    const found=await load(desired.plan.scope);
+    if(!eq(found,desired))throw Error('持久交换记录核对失败');
+   }catch(e){storageUncertain=true;throw e;}
+   rec=desired;
   }
   function proof(s,plan){return !!s&&s.scope===plan.scope&&nat(s.now)&&nat(s.resetAt)&&uid(s.day)&&s.day===plan.day&&s.resetAt===plan.resetAt&&now()<plan.resetAt&&s.now<plan.resetAt;}
   function current(s){return proof(s,rec.plan)&&s.ready===true;}
@@ -89,7 +107,7 @@
   async function revoke(){if(!armed)return null;armed=false;try{return await disarm?.({scope:rec?.plan.scope});}catch{return null;}}
   async function protect(reason){
    blocked=reason;notice('blocked',reason);await revoke();release();
-   if(rec?.active)try{await persist({...rec,active:false});}catch{}
+   if(rec?.active&&!storageUncertain)try{await persist({...rec,active:false});}catch{}
   }
   async function rearm(s){
    if(pausedRequested||!current(s))return false;
@@ -99,7 +117,7 @@
    notice('waiting',r?.reason||'等待原生交易授权');return false;
   }
   async function start(input){
-   if(running||rec?.pending||blocked)return false;
+   if(running||rec?.pending||blocked||storageUncertain)return false;
    running=true;
    try{
     const p=normalize(input),s=await source();if(!p||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
@@ -122,9 +140,9 @@
    }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
   }
   async function restore(scope){
-   if(running||!uid(scope))return false;running=true;
+   if(running)return null;if(!uid(scope))return false;running=true;
    try{
-    await revoke();release();rec=null;blocked=null;pausedRequested=false;notice('off','尚未启用自动交换');
+    await revoke();release();rec=null;blocked=null;storageUncertain=false;pausedRequested=false;notice('off','尚未启用自动交换');
     const r=await load(scope);if(!r)return false;
     if(!validRecord(r,scope)){blocked='作业记录无法核实';notice('blocked',blocked);return false;}
     rec=r;blocked=null;armed=false;pausedRequested=!r.active;
@@ -133,7 +151,7 @@
     if(r.pending?.phase==='prepared')await persist({...r,pending:null});
     if(rec.pending?.phase==='sent'){await protect('上次交换已发起，等待原生订单或结果证据，绝不重放');return true;}
     notice(rec.active?'waiting':'paused',rec.active?'已恢复今日已确认作业':'托管已暂停');return true;
-   }catch(e){notice('blocked',e.message||'读取作业失败');return false;}finally{running=false;}
+   }catch(e){storageUncertain=true;blocked=e.message||'读取作业失败';notice('blocked',blocked);return false;}finally{running=false;}
   }
   function matchingReceipt(s,j,id,at){
    const found=receipts(s).filter(r=>matches(r,j)&&orderId(r)===id&&terminal.has(r.outcome)&&nat(r.charged)&&nat(r.refunded)&&r.charged<=j.fee&&r.refunded<=r.charged&&(!nat(r.at)||r.at>=at));
@@ -230,11 +248,11 @@
    }finally{release();}
   }
   async function pulse(){
-   if(running||!rec)return;running=true;
+   if(running||!rec||storageUncertain)return;running=true;
    try{
     const s=await source();
     if(!s?.scope){notice('waiting','等待实时交换账号恢复');return;}
-    if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
+    if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;storageUncertain=false;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
     await reconcile(s);
     if(rec.pending?.phase==='sent'){
      const p=rec.pending;
@@ -266,7 +284,7 @@
    }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
   }
   async function resume(){
-   if(running||!rec||rec.pending||blocked||phase==='done')return false;running=true;try{const s=await source();if(!proof(s,rec.plan)||!rec.jobs.some(j=>j.state==='open'||j.state==='queued'))return false;pausedRequested=false;await persist({...rec,active:true});notice('running','继续交换');return true;}catch(e){await protect(e.message||'无法恢复交换');return false;}finally{running=false;}
+   if(running||!rec||rec.pending||blocked||storageUncertain||phase==='done')return false;running=true;try{const s=await source();if(!proof(s,rec.plan)||!rec.jobs.some(j=>j.state==='open'||j.state==='queued'))return false;pausedRequested=false;await persist({...rec,active:true});notice('running','继续交换');return true;}catch(e){await protect(e.message||'无法恢复交换');return false;}finally{running=false;}
   }
   async function pause(){
    pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
