@@ -96,6 +96,33 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.deepEqual(interaction,{live:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true},'真实首页明细、提醒、筛选与账号切换');
   await game('document.getElementById("pc-tab-road").click();true');
   assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
+  // 三档和稀有度独立常驻：真实浏览器布局及键盘操作，合成页面不会动玩家存档。
+  for(const [width,height] of [[1280,920],[560,850],[360,800],[768,350]]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);
+    await delay(150);
+    const scopeLayout=await game(`(() => {
+      const scope=document.getElementById('pc-road-scope'), row=scope.parentElement, panel=document.getElementById('pc-road-panel');
+      scope.scrollIntoView({block:'center'});
+      const ids=['pc-road-scope','pc-road-sort','pc-road-rarity','pc-road-search','pc-road-find','pc-road-filter-clear'];
+      const fields=ids.map(id=>document.getElementById(id).getBoundingClientRect());
+      const fit=fields.every((a,i)=>a.width>0&&a.height>=32&&fields.every((b,j)=>i===j||a.right<=b.left+.5||b.right<=a.left+.5||a.bottom<=b.top+.5||b.bottom<=a.top+.5));
+      const r=scope.getBoundingClientRect();
+      return {fit,options:[...scope.options].map(o=>o.value),hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===scope,overflow:panel.scrollWidth>panel.clientWidth,visible:!scope.closest('#pc-road-settings')};
+    })()`);
+    assert.deepEqual(scopeLayout,{fit:true,options:['bonus','missing','all'],hit:true,overflow:false,visible:true},'候选范围控件可达且互不遮挡 '+width);
+  }
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:920,deviceScaleFactor:1,mobile:false},session);await delay(150);
+  await controls(`document.getElementById('pc-road-scope').focus();true`);
+  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35},session);
+  await call('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35},session);
+  await delay(100);
+  assert.equal(await game('document.getElementById("pc-road-scope").value'),'all','真实键盘选择全部闪光');
+  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36},session);
+  await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36},session);
+  await delay(100);
+  assert.equal(await game('document.getElementById("pc-road-scope").value'),'bonus','恢复默认候选范围');
+  await game('document.getElementById("pc-body").scrollTop=0;true');
+  console.log('路闪候选范围三档真实键盘操作、桌面与窄屏独立筛选布局通过。');
   const bounds = id => game(`document.getElementById("${id}").getBoundingClientRect().toJSON()`);
   const drag = async (id, dx, dy) => {
     const r = await bounds(id), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -208,6 +235,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     delete window.__sweepOriginals;delete window.__sweepStates;
     document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
   console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');
+  assert.deepEqual(await game('[...document.getElementById("pc-road-scope").options].map(option=>option.value)'), ['bonus','missing','all']);
   assert.deepEqual(await game('[...document.getElementById("pc-road-rarity").options].map(option=>option.textContent)'),
     ['全部', '常见', '少见', '稀有'], '稀有度菜单只保留四项');
   for (const [width, height] of [[1280, 920], [560, 850], [1280, 820], [1280, 740], [360, 800], [390, 844], [320, 640], [768, 350]]) {
@@ -221,7 +249,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
         paddingVisible:pr.height>=32&&!padding.closest('#pc-road-settings'),
-        commonVisible:['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-filter-clear','pc-status'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
+        commonVisible:['pc-road-scope','pc-road-sort','pc-road-rarity','pc-road-search','pc-road-filter-clear','pc-status'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
@@ -348,7 +376,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       body.scrollTop=0;list.scrollTop=0;
       const b=body.getBoundingClientRect(), r=list.getBoundingClientRect(), desktop=${width}>500&&${height}>=850;
       const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
-      const controls=['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-find','pc-road-filter-clear','pc-road-prev','pc-road-next','pc-road-default','pc-target-capture','pc-target-shiny'].every(id=>get(id).getBoundingClientRect().height>0);
+      const controls=['pc-road-scope','pc-road-sort','pc-road-rarity','pc-road-search','pc-road-find','pc-road-filter-clear','pc-road-prev','pc-road-next','pc-road-default','pc-target-capture','pc-target-shiny'].every(id=>get(id).getBoundingClientRect().height>0);
       const box=s=>document.querySelector(s).getBoundingClientRect(), name=box('.pc-track-heading strong'), state=box('.pc-track-state'),
         counter=box('.pc-mission-count'), k=box('.pc-mission-distance small'), metrics=box('.pc-metrics-details > summary'), diagnostic=box('.pc-nearest-diagnostic > summary');
       const nearestLabel=box('.pc-next > span:first-child'), nearestValue=box('.pc-next strong');
@@ -453,7 +481,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await game('document.querySelector("#pc-road-settings > summary").click();true'); await delay(120);
     const look=await game(`(() => {
       const card=document.querySelector('.pc-settings-body'), box=card.getBoundingClientRect();
-      const ids=['pc-auto-reselect','pc-filter-include-nonbonus','pc-show-all','pc-show-details','pc-berry-off','pc-preview-berry','pc-track-berry'];
+      const ids=['pc-auto-reselect','pc-show-all','pc-show-details','pc-berry-off','pc-preview-berry','pc-track-berry'];
       const visible=ids.every(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect();return r.height>0&&r.top>=box.top&&r.bottom<=box.bottom&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el});
       return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,fit:card.scrollHeight<=card.clientHeight+2,visible,list:document.getElementById('pc-list').clientHeight,top:box.top};
     })()`);

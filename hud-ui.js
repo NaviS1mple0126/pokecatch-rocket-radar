@@ -1,7 +1,7 @@
 // 展示函数只接收实际计算结果，不访问或修改游戏状态。
 (function (root) {
   'use strict';
-  const defaults = Object.freeze({ autoTrack: true, filterDex: true, includeNonBonusForms: false });
+  const defaults = Object.freeze({ autoTrack: true, filterDex: true, includeNonBonusForms: false, candidateScope: 'bonus' });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
   const rarityLabels = { common: '常见', uncommon: '少见', rare: '稀有', legendary: '传说／幻兽', unknown: '未分类' };
@@ -19,11 +19,16 @@
     return rows.filter(row => (!capturableOnly || row.captureOutcome?.state === 'catch') && (tier === 'all' || rarity(row.id) === tier) &&
       (!query || String(row.name || '').normalize('NFKC').toLocaleLowerCase().includes(query)));
   }
+  const normalizeScope = value => value === "all" ? "all" : value === "missing" || value === true ? "missing" : "bonus";
+  const byForm = value => normalizeScope(value) !== "bonus";
   function displayDexPass(row, includeNonBonusForms = false) {
+    const scope = normalizeScope(includeNonBonusForms);
+    if (scope === "all") return true;
+    const includeMissing = scope === "missing";
     // 已登记祖形仍可能通过捕获后进化，补上尚不能由库存补齐的图鉴。
     const c = row.collection;
-    if (c?.registered === false) return includeNonBonusForms || row.shinyBonusGain > 0;
-    return c?.registered === true && c.gain > 0 && (includeNonBonusForms || row.shinyBonusGain > 0);
+    if (c?.registered === false) return includeMissing || row.shinyBonusGain > 0;
+    return c?.registered === true && c.gain > 0 && (includeMissing || row.shinyBonusGain > 0);
   }
   function displayDexCandidates(rows, includeNonBonusForms = false) {
     const priority = row => row.shinyBonusGain > 0 ? 2 : row.shinyBonusGain === null ? 1 : 0;
@@ -32,10 +37,10 @@
   // 属性图鉴基础编号沿用已核实的原生映射；真实遭遇行 ID、路线、收益均保持原值。
   const displayBaseId = row => root.PCG_SHINY_BONUS.baseOf(row.id);
   function displayGroupCount(rows, includeNonBonusForms = false) {
-    return includeNonBonusForms ? rows.length : new Set(rows.map(displayBaseId)).size;
+    return byForm(includeNonBonusForms) ? rows.length : new Set(rows.map(displayBaseId)).size;
   }
   function groupCandidates(rows, includeNonBonusForms, base, sameTarget = () => false) {
-    if (includeNonBonusForms) return rows.map(row => ({ id: row.id, rows: [row] }));
+    if (byForm(includeNonBonusForms)) return rows.map(row => ({ id: row.id, rows: [row] }));
     const groups = new Map();
     for (const row of rows) {
       const id = displayBaseId(row);
@@ -328,7 +333,6 @@
                 <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重选</span></label>
                 <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
                 <strong>候选显示</strong>
-                <label class="pc-label" title="关闭时只列可新增闪光属性图鉴进度的候选，包括抓到后可进化补图鉴的已登记精灵；开启后额外显示全部未登记闪光和仅补进化图鉴的候选。仅改变列表，不改变已选追踪目标。"><input type="checkbox" id="pc-filter-include-nonbonus"${defaults.includeNonBonusForms ? ' checked' : ''}><span class="pc-control-name">包含特殊形态（无闪光加成）</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">查看不可捕获的候选</span></label>
                 <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">候选详细信息</span></label>
                 <section class="pc-fruit-controls" aria-label="智能树果设置">
@@ -372,9 +376,12 @@
           <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
           <section class="pc-candidates" aria-label="闪光候选">
             <div class="pc-road-overview">
-            <div class="pc-candidate-filters" aria-label="候选列表筛选">
+            <div class="pc-candidate-filters pc-road-scope-filters" aria-label="候选范围、排序和稀有度">
+              <select id="pc-road-scope" aria-label="候选范围" title="属性加成优先：含可进化补齐的已登记精灵；全部未登记：含特殊形态及可补进化图鉴；全部闪光：含已登记，可重复追踪"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select>
               <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴优先</option><option value="rarity">稀有度优先</option></select>
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
+            </div>
+            <div class="pc-candidate-filters pc-road-search-filters" aria-label="名称搜索">
               <input id="pc-road-search" type="search" maxlength="80" placeholder="搜索精灵" aria-label="按精灵名称筛选" autocomplete="off">
               <button type="button" id="pc-road-find" title="跨未来闪点搜索精灵">找闪点</button>
               <button type="button" id="pc-road-filter-clear" title="清空名称和稀有度筛选" aria-label="清空候选筛选">重置</button>
@@ -466,7 +473,7 @@
           ['预计可捕获', result.catches], ['可补图鉴', result.gain], ['属性加成', result.bonusGain], ['安全候选', result.eligible]
         ].map(([label, value]) => `<div class="pc-diag-stat"><span>${label}</span><strong>${number(value)}</strong></div>`).join('')}</div>
         <p class="pc-diag-line">预测 ${result.items.length} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
-        <p class="pc-diag-line">当前筛选：${result.includeNonBonusForms ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）</p>
+        <p class="pc-diag-line">当前筛选：${byForm(result.includeNonBonusForms) ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）</p>
         <details class="pc-diag-more"><summary>更多统计</summary><p>有效遭遇路线 ${result.routes} 条 · 未登记闪光 ${result.unregistered} 种<br>已登记可进化补图鉴 ${result.evolutionGain} 种 · 无新增属性加成 ${result.nonBonus} 种（仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种</p></details>`;
     if (body.diagnosticMarkup !== html) {
       const open = body.querySelector?.('.pc-diag-more')?.open;
@@ -520,7 +527,7 @@
     const narrow = !pinned && readOnly && outcome.state === 'catch';
     const rateClass = provisional || narrow ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
-    const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : '';
+    const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : s.collection?.registered ? '<span class="pc-probability">已登记 · 可重复追踪</span>' : '';
     const bonus = s.shinyBonusGain === undefined ? '' : `<span class="pc-probability" title="沿进化路径可新增的闪光属性图鉴进度，已扣可进化库存；并非立即提高路闪概率">${bonusLabel(s.shinyBonusGain)}</span>`;
     const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
     const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
@@ -545,5 +552,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '已预约', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading">${Number.isSafeInteger(target.id)&&target.id>0?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);
