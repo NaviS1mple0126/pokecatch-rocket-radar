@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、性格培养与今日行动。",
   "permissions": [
     "storage",
@@ -104,6 +104,7 @@
         "ranking-data.js",
         "ranking.js",
         "ranking-detail.js",
+        "nursery-targets.js",
         "nursery-feed.js",
         "nursery-cycle.js",
         "nursery-resume.js",
@@ -166,6 +167,8 @@
       ],
       "js": [
         "nursery-eta.js",
+        "nursery-target-prediction.js",
+        "nursery-targets.js",
         "nursery-feed.js",
         "nursery-cycle.js",
         "nature-planner.js",
@@ -177,6 +180,7 @@
         "trade-native.js",
         "trade-forecast.js",
         "today-legends.js",
+        "today-friend-gifts.js",
         "mon-tier-native.js",
         "native-dex-cache.js",
         "navigation-main.js"

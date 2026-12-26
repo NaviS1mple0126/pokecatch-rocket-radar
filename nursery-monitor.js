@@ -19,7 +19,7 @@
     if(!num(ms))return '待核实';
     const m=Math.ceil(ms/60000);return m>=1440?Math.floor(m/1440)+'天'+(Math.floor(m%1440/60)?' '+Math.floor(m%1440/60)+'小时':''):m>=60?Math.floor(m/60)+'小时'+(m%60?' '+m%60+'分':''):m+'分钟';
   }
-  function project(s,scope,now=Date.now(),targetFor){
+  function project(s,scope,now=Date.now(),targetFor,breedingFor){
     const wait=(why)=>({kind:'wait',why,residents:[],eggs:[]});
     if(!s||!uid(scope)||s.scope!==scope||s.lost!==false||s.complete!==true||!int(s.observedAt)||now<s.observedAt||now-s.observedAt>5000)return wait('实时培养数据待核实');
     if(s.unlocked===false)return {kind:'locked',residents:[],eggs:[]};
@@ -35,9 +35,14 @@
       trainingEtaMs:clock&&num(m.trainingEtaMs)?m.trainingEtaMs:null,trainingCap:int(m.trainingCap)&&m.trainingCap<=100?m.trainingCap:null,
       candyProgress:!m.ditto&&candyKnown&&num(m.candyMs)?pct(m.candyMs,s.candyGoalMs):null,
       candyRemaining:!m.ditto&&candyKnown&&num(m.candyMs)?Math.max(0,s.candyGoalMs-m.candyMs):null}));
-    const incubating=eggs.map(e=>({ready:clock?s.gameTime>=e.hatchAt:null,
+    const task=breedingFor?.(scope),snapshot=task?.snapshot,lookup=new Map((Array.isArray(snapshot?.eggs)?snapshot.eggs:[]).map(e=>[e.uid,e]));
+    const incubating=eggs.map(e=>{const record=lookup.get(e.uid)||e,id=int(record.id)&&record.id>0?record.id:null;
+      const state=['shiny','ordinary','predicted-shiny','predicted-ordinary'].includes(record.shinyState)?record.shinyState:'unknown';
+      const target=id&&task?.targets?.find(t=>t.id===id&&uid(record.parentUid)&&t.parents.includes(record.parentUid));
+      const detail=[target?'匹配定向目标':id&&task?.targets?.some(t=>t.id===id)?'蛋种匹配，亲代归属待核实':'未匹配当前定向目标',record.berryUsed===true?'已用靛莓果':record.berryUsed===false?'未用靛莓果':'靛莓果加成待核实',record.duplicate===true?'可能重复转为经验':record.duplicate===false?'非重复':'重复判定以游戏为准'].join(' · ');
+      return {uid:e.uid,id,shinyState:state,detail,ready:clock?s.gameTime>=e.hatchAt:null,
       remaining:clock?Math.max(0,e.hatchAt-s.gameTime):null,
-      progress:clock&&e.hatchAt>e.laidAt?pct(s.gameTime-e.laidAt,e.hatchAt-e.laidAt):null}));
+      progress:clock&&e.hatchAt>e.laidAt?pct(s.gameTime-e.laidAt,e.hatchAt-e.laidAt):null};});
     const breedingActive=s.breedingActive===true;
     const eggProgress=breedingActive&&s.eggGoalMs===14400000&&num(s.eggMs)?pct(s.eggMs,s.eggGoalMs):null;
     return {kind:'ready',slots:s.slots,incubator:s.incubator,residents,eggs:incubating,clock,breedingActive,eggProgress,
@@ -48,7 +53,7 @@
     return root.PCG_NURSERY_TASK_UI?.markup(body)||body;
   }
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
-  function render(v){
+  function render(v,expanded=null){
     if(v.kind!=='ready')return '<p class="pc-nursery-message" role="status">'+escape(v.why||names[v.kind]||names.wait)+'</p>';
 
     const trainingText=m=>m.ditto?'孵蛋亲代':m.level>=100?'已满级':m.trainingState==='cap'&&m.trainingCap!==null?'当前上限 Lv.'+m.trainingCap:m.trainingState==='estimate'&&m.trainingEtaMs!==null?'预计满级 '+duration(m.trainingEtaMs):'满级时间待核实';
@@ -58,17 +63,26 @@
     const eggs=v.eggs.map((e,i)=>{
       const mins=Math.ceil(e.remaining/60000);
       const time=e.ready===true?'已就绪':e.ready===null?'待核实':Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
-      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" aria-label="蛋位 '+(i+1)+'" title="剩余 '+duration(e.remaining)+'">'+eggIcon+'<b>'+time+'</b>'+meter(e.progress,'孵化进度')+'</article>';
+      const text={shiny:'已确认闪光',ordinary:'已确认普通','predicted-shiny':'预测闪光','predicted-ordinary':'预测普通'}[e.shinyState]||'待游戏确认';
+      const what=e.id?species(e.id):'蛋种待核实',art=e.id?thumb(e.id,e.shinyState==='shiny'):'';
+      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
     });
     while(eggs.length<v.incubator)eggs.push('<article class="pc-nursery-slot vacant">空蛋位</article>');
     return '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
       '<h4>孵化器 '+v.eggs.length+' / '+v.incubator+'<span>已就绪 '+(v.clock?v.eggs.filter(e=>e.ready).length:'—')+'</span></h4>'+
-      '<div class="pc-nursery-eggs">'+eggs.join('')+'</div>'+
+      '<div class="pc-nursery-eggs">'+eggs.join('')+'</div>'+(expanded&&v.eggs.some(e=>e.uid===expanded)?'<p class="pc-nursery-slot-detail">'+escape(v.eggs.find(e=>e.uid===expanded).detail||'等待游戏确认')+'</p>':'')+
       (v.breedingActive||v.eggWait>0?'<div class="pc-nursery-egg-progress"><b>'+(v.breedingActive?'繁育进度':'待领取蛋')+'</b><small>'+(v.breedingActive?escape(v.eggProgressText)+(v.eggWait>0?' · 待领取 '+v.eggWait:''):v.eggWait+' 颗')+'</small>'+meter(v.eggProgress,'已记录繁育进度')+'</div>':'')+
       (v.clock?'':'<p class="pc-nursery-message">时钟未确认，孵化时间待核实。</p>');
   }
-  function bind($,targetFor){
-    const box=$('pc-nursery-body');let last='',lastAt=0;
+  function bind($,targetFor,breedingFor){
+    const box=$('pc-nursery-body');let last='',lastAt=0,expanded=null,account=null,model=null;
+    function draw(){const html=render(model,expanded);if(html!==last){last=html;box.innerHTML=html;}}
+    function activate(e){
+      const slot=e.target?.closest?.('[data-egg-slot]'),i=Number(slot?.dataset.eggSlot),egg=Number.isInteger(i)&&model?.eggs?.[i];
+      if(!egg||!slot)return;expanded=expanded===egg.uid?null:egg.uid;draw();
+      if(e.type==='keydown')box.querySelector?.('[data-egg-slot="'+i+'"]')?.focus();
+    }
+    if(box){box.onclick=activate;box.onkeydown=e=>{if(['Enter',' '].includes(e.key)&&e.target?.closest?.('[data-egg-slot]')){e.preventDefault();activate(e);}};}
     return {pulse(force=false){
       if(!box)return;const now=Date.now();
       if(!force&&now-lastAt<1000)return;lastAt=now;
@@ -83,7 +97,7 @@
           s=root.PCG_NATIVE_NAVIGATION.nurseryStatus();scope=nativeScope;
         }
       }catch{/* 等待新的原生数据 */}
-      const html=render(project(s,scope,Date.now(),targetFor));if(html!==last){last=html;box.innerHTML=html;}
+      if(account!==scope){account=scope;expanded=null;}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();
     }};
   }
   function centerMarkup(berryPanel='',berryIcon=''){
@@ -91,11 +105,12 @@
       '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+(berryPanel||'<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>')+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div><div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
   }
   function centerBind($,options){
-    const nursery=bind($,options?.task?.targetFor),ranking=root.PCG_RANKING?.bind($,()=>{
+    const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));
+    const nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     });
-    const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));let current='nursery';const scroll={nursery:0,berry:0,nature:0,ranking:0};
+    let current='nursery';const scroll={nursery:0,berry:0,nature:0,ranking:0};
     function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();}
     function choose(tab){
       const body=$('pc-body');

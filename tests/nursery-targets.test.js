@@ -1,0 +1,61 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('../nursery-targets.js'),F=require('../nursery-feed.js');
+const goal=(id,parents,quantity=1)=>({id,quantity,parents,allowNormal:false});
+const base={trainingParents:true,targets:[goal(147,['d']),goal(4,['c'])]};
+const mon=(uid,shiny=false)=>({uid,shiny});
+const op=(uid,eggId,shiny,withBerry,seated=false,remaining=3)=>({uid,eggId,shiny,withBerry,seated,deterministic:true,classification:shiny?'natural':withBerry?'berry-only':'ordinary',capacity:{known:true,remaining,familyKey:'family'+eggId}});
+const p=(id,remaining=1,extra={})=>({id,obtained:0,reserved:0,remaining,maxQuantity:3,unknown:false,mismatch:false,...extra});
+const fixture=(ops,progress=[p(147),p(4)])=>({breeding:{known:true,eggIndex:150,boostQueued:0,berryStock:4,opportunities:ops,progress},feed:{belue:{stock:4,waiting:0}}});
+const pools={ditto:mon('ditto',true),trainingPool:[mon('t')],regularPool:[],targetPool:[mon('d'),mon('c',true)]};
+test('配置只授予明确目标亲代，旧授权结构不变，重复个体拒绝',()=>{
+ assert.deepEqual(T.normalize(base),base);assert.equal(T.validConfig(base,[{uid:'d'},{uid:'c'}]),true);assert.equal(T.validConfig(base,[{uid:'d'}]),false);
+ assert.equal(T.normalize({...base,targets:[goal(1,['d']),goal(2,['d'])]}),undefined);
+ assert.equal(F.normalize({enabled:false,fruits:{},fullOnly:false}).breeding,undefined);
+ assert.deepEqual(F.normalize({enabled:false,fruits:{},fullOnly:false,breeding:base,shinyReserve:1,shinyPolicy:'smart'}).breeding,base);
+});
+test('普通亲代自然闪先于异色亲代，自然闪不额外用果，完成目标不得重排',()=>{
+ const cfg={feed:{breeding:base,shinyReserve:1,shinyPolicy:'smart'}},ops=[op('d',147,true,true),op('c',4,true,true),op('t',393,false,false)];
+ let r=T.choose(cfg,fixture(ops),pools);assert.equal(r.uid,'d');assert.equal(r.targetId,147);assert.equal(r.useBerry,false);
+ r=T.choose(cfg,fixture(ops,[p(147,0),p(4)]),pools);assert.equal(r.uid,'c');
+});
+test('只有加果才闪的目标消耗单颗，有预留或达到保留量不安排；普通蛋交训练',()=>{
+ const cfg={feed:{breeding:base,shinyReserve:1,shinyPolicy:'smart'}},ops=[op('d',147,false,false),op('c',4,false,true),op('t',393,false,false)];
+ let s=fixture(ops),a=T.choose(cfg,s,pools);assert.equal(a.uid,'c');assert.equal(a.useBerry,true);
+ s.breeding.berryStock=1;a=T.choose(cfg,s,pools);assert.equal(a.uid,'t');assert.equal(a.useBerry,false);
+ a=T.choose(cfg,fixture(ops,[p(147,0),p(4,0)]),pools);assert.equal(a.uid,'t');
+});
+test('未知、失配与没有有效结果都暂停定向，不把普通结果猜成已知',()=>{
+ const cfg={feed:{breeding:base}},s=fixture([]);s.breeding.known=false;assert.equal(T.choose(cfg,s,pools).kind,'unknown');
+ const known=fixture([op('d',147,false,false),op('t',393,false,false)],[p(147,1,{mismatch:true}),p(4)]);
+ assert.equal(T.choose(cfg,known,pools).kind,'unknown');
+});
+const e=(uid,id,shinyState='predicted-shiny',familyKey='family'+id)=>({uid,id,shinyState,familyKey,eggIndex:4,exactForm:true,ready:false});
+test('目标实蛋预留且只记一次，消失但没有原生所属证明不计；核实获得才计数',()=>{
+ const config={trainingParents:true,targets:[goal(147,['d'],2)]},a=T.state('account'),b={eggs:[e('e1',147)],opportunities:[op('d',147,true,true)],ownedMatchesKnown:true,watchedUids:[],ownedMatches:[]};
+ let r=T.reconcile(a,config,b);assert.equal(r.goals[0].watch.length,1);r=T.reconcile(r,config,b);assert.equal(r.goals[0].watch.length,1);
+ let q=T.progress(r,config,b)[0];assert.equal(q.reserved,1);assert.equal(q.obtained,0);assert.equal(q.remaining,1);
+ const unverified={...b,eggs:[]};r=T.reconcile(r,config,unverified);assert.equal(r.goals[0].watch.length,1);
+ const confirmed={...unverified,watchedUids:['e1'],ownedMatches:[{uid:'e1',id:147,shiny:true}]};r=T.reconcile(r,config,confirmed);assert.deepEqual(r.goals[0].acquired,['e1']);r=T.reconcile(r,config,confirmed);assert.equal(r.goals[0].acquired.length,1);
+ assert.equal(T.progress(r,config,confirmed)[0].obtained,1);
+});
+test('预测实际失配暂停、重复转经验不计；同家族其他已确认蛋扣减上限',()=>{
+ const config={trainingParents:true,targets:[goal(147,['d'],3)]},b={eggs:[e('a',147),e('b',148,'shiny','family147')],opportunities:[op('d',147,true,true,false,3)],ownedMatchesKnown:true,watchedUids:[],ownedMatches:[]};let r=T.reconcile(T.state('account'),config,b);
+ const q=T.progress(r,config,b)[0];assert.equal(q.maxQuantity,2);assert.equal(q.remaining,1);
+ r=T.reconcile(r,config,{...b,eggs:[e('a',147,'ordinary'),b.eggs[1]]});assert.equal(r.goals[0].mismatch,true);assert.equal(r.goals[0].acquired.length,0);
+ let repeat=T.reconcile(T.state('account'),config,b);repeat=T.reconcile(repeat,config,{...b,eggs:[b.eggs[1]],watchedUids:['a']});assert.equal(repeat.goals[0].watch.length,0);assert.equal(repeat.goals[0].acquired.length,0);
+});
+test('实际在位亲代下一蛋预计闪，后续原生蛋普通即记失配；任务重建不继承旧计数',()=>{
+ const config={trainingParents:true,targets:[{...goal(147,['d']),task:'first'}]};
+ const b={known:true,eggIndex:4,actualParentKnown:true,actualParentUid:'d',eggs:[],opportunities:[op('d',147,true,true)],ownedMatchesKnown:true,watchedUids:[]};
+ let r=T.reconcile(T.state('account'),config,b);assert.deepEqual(r.goals[0].expected,{eggIndex:4,parentUid:'d'});
+ r=T.reconcile(r,config,{...b,eggIndex:5,eggs:[e('different',147,'ordinary')]});assert.equal(r.goals[0].mismatch,true);
+ r=T.reconcile(r,{...config,targets:[{...config.targets[0],task:'second'}]},b);assert.equal(r.goals[0].mismatch,false);
+});
+test('实际同账号持久进度需要回读，跨账号不复用',async()=>{
+ const db={},storage={get:async k=>({[k]:db[k]}),set:async v=>{Object.assign(db,v);}};
+ const ledger=T.createLedger(storage,s=>s),config={trainingParents:false,targets:[{...goal(147,['d']),task:'one'}]},b={eggs:[e('e1',147)],opportunities:[op('d',147,true,true)],ownedMatchesKnown:true,watchedUids:[]};
+ const tick=()=>new Promise(r=>setImmediate(r));
+ assert.equal(ledger.observe('A',config,b)[0].unknown,true);await tick();
+ ledger.observe('A',config,b);await tick();assert.equal(ledger.observe('A',config,b)[0].reserved,1);assert.deepEqual(ledger.watch('A'),['e1']);
+ assert.equal(ledger.observe('B',config,{...b,eggs:[]})[0].unknown,true);assert.deepEqual(ledger.watch('B'),[]);await tick();ledger.observe('B',config,{...b,eggs:[]});await tick();
+ assert.equal(ledger.observe('B',config,{...b,eggs:[]})[0].reserved,0);
+});

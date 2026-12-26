@@ -8,7 +8,7 @@
   const validDate = day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
     Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
-  const labels = { candy: '糖果工厂', bloc: '口味方块', under: '地下通道', raid: '每日异色团体战', trade: '每日闪光交换' };
+  const labels = { candy: '糖果工厂', bloc: '口味方块', under: '地下通道', raid: '每日异色团体战', trade: '每日闪光交换', gifts: '好友礼物' };
   const tiers = ['常见', '少见', '稀有'];
   const regionLabels = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
   const dayKey = time => {
@@ -146,6 +146,15 @@
         names + ' · ' + (uncertain ? '旧捕获记录或首领无法核对' : active ? '正在进行，捕获成功才算完成'
           : n === regions.length ? '今日捕获已完成' : '等待今日捕获成功'), { details });
     }
+    function gifts() {
+      const g = snapshot.gifts;
+      if (g?.state === 'sign-in') return unavailable('gifts', '登录游戏账号后查看好友礼物');
+      if (dayKey(snapshot.observedAt) !== day || g?.state !== 'ready' || !natural(g.incoming) || !natural(g.sendable))
+        return unavailable('gifts', '打开好友页同步礼物');
+      return row('gifts', g.incoming || g.sendable ? 'todo' : 'done', null,
+        g.incoming || g.sendable ? '打开好友页收取或赠送礼物' : '当前没有待收或可送的礼物',
+        { details: { incoming: g.incoming, sendable: g.sendable } });
+    }
     function trade() {
       const data = snapshot.trade;
       if (!object(data)) return unknown('trade', '交换数据未就绪');
@@ -180,7 +189,7 @@
         progress(total, limit, 'completed'), pending ? '已完成 ' + total + ' 次，另有 ' + pending + ' 个挂单预留额度（尚未成交）'
           : finished ? '今日交换额度已用完' : '按三个稀有度额度分别计算，成交才算完成', { breakdown });
     }
-    const tasks = trusted ? [dailyRun('candy', '糖果工厂'), dailyRun('bloc', '口味方块'), under(), raid(), trade()]
+    const tasks = trusted ? [dailyRun('candy', '糖果工厂'), dailyRun('bloc', '口味方块'), under(), raid(), trade(), gifts()]
       : Object.keys(labels).map(id => unknown(id, snapshot?.lost ? '游戏活动权已丢失，等待实时来源' : '游戏时钟或实时数据待核对'));
     return { dayKey: day, resetAt, resetZone: zone, generatedAt, gameTime: trusted ? time : null, tasks };
   }

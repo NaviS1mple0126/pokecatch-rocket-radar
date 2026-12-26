@@ -1,6 +1,7 @@
 // 培育屋催蛋纯策略：加速果与靛莓果分别授权；只读当前状态，不预测蛋的结果。
 (function(root){
   'use strict';
+  const T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null);
   const UNIT=300000,GOAL=14400000,MAX_ELAPSED=30000;
   const durations=Object.freeze({'berry-oran':UNIT,'berry-pecha':3*UNIT,'berry-sitrus':6*UNIT});
   const BELUE='belue-berry', keys=Object.keys(durations),largest=[...keys].reverse();
@@ -20,7 +21,8 @@
       const reserve=value?.fruits?.[key];
       if(int(reserve)&&reserve<=999999999)fruits[key]=reserve;
     }
-    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve}:{})};
+    const breeding=T?.normalize(value?.breeding);
+    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve,...(value.shinyPolicy==='smart'?{shinyPolicy:'smart'}:{})}:{}),...(breeding?{breeding}:{})};
   }
   function validProof(p){
     return !!p&&uid(p.dittoUid)&&ids(p.parentUids,3)&&p.parentUids.length>0&&!p.parentUids.includes(p.dittoUid)&&
@@ -55,7 +57,7 @@
     }
     return cfg.fullOnly?null:largest.find((key,i)=>available[i]>0)||null;
   }
-  function plan(cfg,s,now=Date.now(),selected=null){
+  function plan(cfg,s,now=Date.now(),selected=null,decision=null){
     const feed=normalize(cfg?.feed),p=s?.feed;
     if(cfg?.enabled!==true||!active(feed)||(!Object.keys(feed.fruits).length&&!reserveOk(feed.shinyReserve)))return wait('自动催蛋未开启');
     if(!['auto','breed'].includes(cfg.mode)||!Array.isArray(cfg.parents))return wait('等待已授权繁育名单');
@@ -75,21 +77,27 @@
         !selected.every(m=>s.residents.some(r=>r.uid===m.uid)))return wait('当前产蛋成员与本轮目标不一致，暂停喂果');
     }
     const authorized=new Set(cfg.parents.filter(m=>!m.retireOnly).map(m=>m?.uid)),residents=new Map(s.residents.map(m=>[m.uid,m]));
+    if(feed.breeding?.trainingParents===true)for(const q of cfg.queue||[])if(!q.retireOnly&&residents.get(q.uid)?.level<q.target)authorized.add(q.uid);
     if(!authorized.has(p.dittoUid)||residents.get(p.dittoUid)?.ditto!==true||!p.parentUids.every(u=>authorized.has(u)&&residents.get(u)?.breedingEligible===true)||
        s.residents.some(m=>m.ditto&&m.uid!==p.dittoUid||!m.ditto&&m.breedingEligible!==false&&!p.parentUids.includes(m.uid)))return wait('繁育亲代尚未完全就位');
     const remaining=GOAL-p.progressMs-(p.gameTime-p.tickMs);
     if(remaining<=0)return wait('等待原生自然产蛋');
-    const shiny=reserveOk(feed.shinyReserve);
+    const smart=feed.shinyPolicy==='smart';
+    const desired=smart&&decision?.kind==='parent'&&decision.useBerry===true&&Number.isSafeInteger(decision.targetId)&&decision.eggIndex===s.breeding?.eggIndex&&p.parentUids.includes(decision.uid)&&s.breeding?.actualParentKnown===true&&s.breeding.actualParentUid===decision.uid;
+    if(smart&&decision?.useBerry===true&&!desired)return wait('等待核实当前定向亲代与蛋序');
+    const shiny=reserveOk(feed.shinyReserve)&&(!smart||desired);
     if(shiny&&!validBelue(p.belue))return wait('等待核实靛莓果库存和已预存数量');
+    if(desired&&(p.belue.waiting===0&&p.belue.stock<=feed.shinyReserve))return wait('目标闪蛋需要靛莓果，等待保留库存以上果子');
     const berry=shiny&&p.belue.waiting===0&&p.belue.stock>feed.shinyReserve?BELUE:choose(remaining,p.stock,feed);
     if(!berry&&shiny&&!feed.enabled)return wait(p.belue.waiting?'下一枚蛋已获异色加成':'靛莓果已到保留库存，等待补充');
+    if(!berry&&smart&&!feed.enabled)return wait('下一枚不需要靛莓果，等待原生产蛋');
     if(!berry)return wait(feed.fullOnly?'保底库存以上果子尚不足一颗蛋':'保底库存以上暂无可用催蛋果');
     return {kind:'feed',uid:p.dittoUid,berry,reserve:reserveFor(feed,berry),scope:s.scope,observedAt:s.observedAt,
-      residentUids:s.residents.map(m=>m.uid),hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),mode:'breed',feedProof:copyProof(p,berry===BELUE)};
+      residentUids:s.residents.map(m=>m.uid),hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),mode:'breed',feedProof:copyProof(p,berry===BELUE),...(feed.breeding&&T?.validProgress(s.breeding?.progress,feed.breeding)?{breedingProgress:s.breeding.progress,eggIndex:s.breeding.eggIndex??null}:{})};
   }
   function sameAction(a,b){
     return a?.kind==='feed'&&b?.kind==='feed'&&a.scope===b.scope&&a.uid===b.uid&&a.berry===b.berry&&
-      a.reserve===b.reserve&&a.hatched===b.hatched&&same(a.residentUids,b.residentUids)&&same(a.eggUids,b.eggUids)&&
+      a.reserve===b.reserve&&(a.eggIndex??null)===(b.eggIndex??null)&&JSON.stringify(a.breedingProgress??null)===JSON.stringify(b.breedingProgress??null)&&a.hatched===b.hatched&&same(a.residentUids,b.residentUids)&&same(a.eggUids,b.eggUids)&&
       validProof(a.feedProof)&&validProof(b.feedProof)&&a.feedProof.dittoUid===b.feedProof.dittoUid&&
       same(a.feedProof.parentUids,b.feedProof.parentUids)&&(a.berry!==BELUE||validBelue(a.feedProof.belue)&&validBelue(b.feedProof.belue)&&a.feedProof.belue.waiting===0&&b.feedProof.belue.waiting===0&&a.feedProof.belue.stock===b.feedProof.belue.stock)&&keys.every(k=>a.feedProof.stock[k]===b.feedProof.stock[k]);
   }

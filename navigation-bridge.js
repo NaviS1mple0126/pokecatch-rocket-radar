@@ -118,11 +118,12 @@
   function tradeNotice() { return request('tradeNotice')?.tradeNotice ?? null; }
   function nurseryStatus(input={}) { return request('nurseryStatus',{summary:input.summary===true})?.nursery ?? null; }
   function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
-  function nurseryCycle(uids = [], collectEggs = false, feed=false) { return request('nurseryCycle', {uids,collectEggs,feed})?.nursery ?? null; }
+  function nurseryFuture(uids=[],horizon=12){return request('nurseryFuture',{uids,horizon})?.forecast??null;}
+  function nurseryCycle(uids = [], collectEggs = false, feed=false, options={}) { return request('nurseryCycle', {uids,collectEggs,feed,preview:options.preview===true,watchUids:options.watchUids||[]})?.nursery ?? null; }
   function nurseryArm(scope,queue,collectEggs,parents=[],mode='train',feed) { return request('nurseryArm',{scope,queue,collectEggs,parents,mode,feed,arm:++action}); }
   function nurseryDisarm(grant) { return request('nurseryDisarm',{grant}); }
-  function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,mode:intent.mode??'train',reason:intent.reason??'done',replacement:intent.replacement??null,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500}); }
-  function nurseryAdd(intent,grant){return request('nurseryAdd',{grant,scope:intent.scope,uid:intent.uid,mode:intent.mode,reason:intent.reason,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
+  function nurseryReturn(intent,target,grant) { return request('nurseryReturn',{grant,scope:intent.scope,uid:intent.uid,target,mode:intent.mode??'train',reason:intent.reason??'done',replacement:intent.replacement??null,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,breedingProgress:intent.breedingProgress,eggIndex:intent.eggIndex,action:++action,deadline:Date.now()+500}); }
+  function nurseryAdd(intent,grant){return request('nurseryAdd',{grant,scope:intent.scope,uid:intent.uid,mode:intent.mode,reason:intent.reason,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,breedingProgress:intent.breedingProgress,eggIndex:intent.eggIndex,action:++action,deadline:Date.now()+500});}
   function nurseryEggAction(intent,grant){return request('nurseryEggAction',{grant,scope:intent.scope,uid:intent.uid,kind:intent.kind,proof:intent.residentUids,eggUids:intent.eggUids,hatched:intent.hatched,action:++action,deadline:Date.now()+500});}
   function nurseryFeed(intent,grant){return request('nurseryFeed',{grant,scope:intent.scope,uid:intent.uid,berry:intent.berry,intent,action:++action,deadline:Date.now()+500});}
   function nurseryDismiss(intent,grant){return request('nurseryDismiss',{grant,scope:intent.scope,uid:intent.uid});}
@@ -132,5 +133,5 @@
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function natureDisarm(grant){return request('natureDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, captureStatus, commit, evidence, openDexMon, friendOffers, dailyStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, captureStatus, commit, evidence, openDexMon, friendOffers, dailyStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

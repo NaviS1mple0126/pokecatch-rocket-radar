@@ -9,7 +9,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function files() {
   return [
     'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js', 'road-display-plan.js', 'road-reservation.js',
-    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
+    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-targets.js', 'nursery-target-prediction.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
     'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
@@ -33,7 +33,7 @@ function files() {
     'shiny-bonus.js', 'shiny-inventory.js', 'trade-singleton-data.js', 'trade-singleton.js', 'trade-plan.js', 'trade-native.js', 'trade-forecast.js', 'trade-session.js', 'trade-auto-ui.js', 'trade-plan-ui.js', 'trade-plan.css', 'trade-page.js', 'trade-page.css', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'nursery-eta.js', 'nature-planner.js', 'nature-recommendation.js', 'nature-forecast.js', 'nature-native.js', 'nature-session.js', 'nature-ui.js', 'nature.css', 'mon-tier-native.js', 'native-dex-cache.js', 'navigation-main.js', 'navigation-bridge.js',
 
-    'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js',
+    'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js', 'today-friend-gifts.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
     'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
 }

@@ -1,0 +1,153 @@
+// 定向配置、下一蛋策略与独立账号任务进度。只读游戏投影；持久化仅在扩展存储。
+(function(root){
+  'use strict';
+  const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
+  const int=x=>Number.isSafeInteger(x)&&x>=0,id=x=>int(x)&&x>0;
+  const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  const equal=(a,b)=>stable(a)===stable(b);
+  function normalize(value){
+    if(value==null)return undefined;
+    if(typeof value.trainingParents!=='boolean'||!Array.isArray(value.targets)||value.targets.length>128)return undefined;
+    const targets=[],species=new Set(),used=new Set();
+    for(const t of value.targets){
+      if(!id(t?.id)||!int(t.quantity)||t.quantity<1||t.quantity>999||!Array.isArray(t.parents)||!t.parents.length||t.parents.length>128||
+         t.parents.some(u=>!uid(u)||used.has(u))||new Set(t.parents).size!==t.parents.length||species.has(t.id)||typeof t.allowNormal!=='boolean'||t.task!==undefined&&!uid(t.task))return undefined;
+      species.add(t.id);for(const u of t.parents)used.add(u);
+      targets.push({id:t.id,quantity:t.quantity,parents:t.parents.slice(),allowNormal:t.allowNormal,...(t.task!==undefined?{task:t.task}:{})});
+    }
+    return {trainingParents:value.trainingParents,targets};
+  }
+  function validConfig(value,parents){
+    if(value===undefined)return true;
+    const n=normalize(value);if(!n||!equal(n,value)||!Array.isArray(parents))return false;
+    const set=new Set(parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>p.uid));
+    return n.targets.every(t=>t.parents.every(u=>set.has(u)));
+  }
+  const freshOp=o=>o&&o.deterministic===true&&uid(o.uid)&&id(o.eggId)&&typeof o.shiny==='boolean'&&typeof o.withBerry==='boolean';
+  const unknown=reason=>({kind:'unknown',reason});
+  const decision=(o,t,useBerry=false)=>({kind:'parent',uid:o.uid,targetId:t?.id??null,useBerry,eggIndex:o.eggIndex??null,opportunity:o.classification});
+  function choose(cfg,s,{ditto,trainingPool=[],regularPool=[],targetPool=[]}={}){
+    const options=cfg.feed?.breeding,b=s?.breeding;
+    if(!options)return {kind:'ordinary'};
+    const goals=options.targets||[],training=options.trainingParents===true?trainingPool:[],all=[...targetPool,...training];
+    if(!ditto||!all.length)return {kind:'ordinary'};
+    if(b?.known!==true||!int(b.eggIndex)||!Array.isArray(b.opportunities))return unknown(b?.reason||'下一枚蛋结果待核实');
+    const eligible=new Map(all.map(m=>[m.uid,m])),ops=b.opportunities.filter(o=>eligible.has(o.uid)&&freshOp(o));
+    const byUid=new Map(ops.map(o=>[o.uid,o])),progress=new Map((Array.isArray(b.progress)?b.progress:[]).map(p=>[p.id,p]));
+    if(goals.length&&goals.some(t=>{const p=progress.get(t.id);return !p||p.mismatch===true||p.obtained<t.quantity&&p.unknown===true;}))
+      return unknown('定向目标进度或预测结果待核实');
+    const demand=goals.filter(t=>{const p=progress.get(t.id);return int(p?.remaining)&&p.remaining>0;});
+    const availableBerry=cfg.feed?.shinyReserve!==undefined&&b.boostQueued===0&&int(b.berryStock??s.feed?.belue?.stock)&&(b.berryStock??s.feed?.belue?.stock)>cfg.feed.shinyReserve;
+    const matching=(t,pred)=>t.parents.map(u=>byUid.get(u)).filter(o=>o&&o.eggId===t.id&&o.capacity?.known===true&&o.capacity.remaining>0&&pred(o))
+      .sort((a,b)=>Number(b.seated)-Number(a.seated));
+    const ordinaryOnly=t=>t.parents.some(u=>eligible.has(u))&&t.parents.filter(u=>eligible.has(u)).every(u=>eligible.get(u).shiny===false);
+    for(const t of [...demand.filter(ordinaryOnly),...demand.filter(t=>!ordinaryOnly(t))]){
+      const o=matching(t,o=>o.shiny)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,false);
+    }
+    if(availableBerry)for(const t of demand){const o=matching(t,o=>!o.shiny&&o.withBerry)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,true);}
+    for(const pool of [regularPool,training])for(const m of pool){const o=byUid.get(m.uid);if(o?.shiny&&o.capacity?.known===true&&o.capacity.remaining>0)return decision({...o,eggIndex:b.eggIndex},null,false);}
+    if(demand.some(t=>t.parents.some(u=>eligible.has(u)&&!byUid.has(u))))return unknown('目标亲代结果待核实');
+    const fallback=[...training,...regularPool],plain=fallback.find(m=>byUid.get(m.uid)?.shiny===false);
+    if(plain){const o=byUid.get(plain.uid);return decision({...o,eggIndex:b.eggIndex},null,false);}
+    if(all.some(m=>!byUid.has(m.uid)))return unknown('部分亲代或蛋种结果待核实');
+    return unknown(demand.length?'当前无匹配闪蛋，等待训练兼任或允许普通繁育':'定向目标已完成，暂无训练亲代');
+  }
+  const state=(scope)=>({v:1,scope,goals:[]});
+  const cleanRecord=(raw,scope)=>{
+    if(raw===undefined)return state(scope);
+    if(raw?.v!==1||raw.scope!==scope||!Array.isArray(raw.goals)||raw.goals.length>128)return null;
+    const ids=new Set(),uids=new Set();
+    for(const g of raw.goals){
+      if(!id(g?.id)||ids.has(g.id)||g.task!==undefined&&!uid(g.task)||g.expected!=null&&(!int(g.expected.eggIndex)||!uid(g.expected.parentUid))||typeof g.mismatch!=='boolean'||!Array.isArray(g.acquired)||!Array.isArray(g.watch)||g.acquired.length>1024||g.watch.length>128)return null;
+      ids.add(g.id);
+      for(const u of g.acquired){if(!uid(u)||uids.has(u))return null;uids.add(u);}
+      for(const w of g.watch){if(!uid(w?.uid)||uids.has(w.uid)||!int(w.eggIndex)||typeof w.predicted!=='boolean')return null;uids.add(w.uid);}
+    }
+    return JSON.parse(JSON.stringify(raw));
+  };
+  const isShiny=e=>e?.exactForm===true&&['shiny','predicted-shiny'].includes(e.shinyState);
+  const isConfirmed=e=>e?.shinyState==='shiny'||e?.shinyState==='ordinary';
+  const snapshotEggs=b=>Array.isArray(b?.eggs)&&b.eggs.length<=4&&b.eggs.every(e=>uid(e?.uid)&&id(e.id))&&new Set(b.eggs.map(e=>e.uid)).size===b.eggs.length;
+  function reconcile(record,config,b){
+    const next=JSON.parse(JSON.stringify(record)),goals=config?.targets||[];
+    next.goals=goals.map(t=>next.goals.find(g=>g.id===t.id&&(g.task??null)===(t.task??null))||{id:t.id,...(t.task!==undefined?{task:t.task}:{}),acquired:[],watch:[],mismatch:false,expected:null});
+    if(!snapshotEggs(b))return next;
+    const live=new Map(b.eggs.map(e=>[e.uid,e])),seen=new Set(next.goals.flatMap(g=>[...g.acquired,...g.watch.map(w=>w.uid)]));
+    const owned=new Map((Array.isArray(b.ownedMatches)?b.ownedMatches:[]).filter(m=>uid(m?.uid)&&id(m.id)&&m.shiny===true).map(m=>[m.uid,m]));
+    const checked=new Set(Array.isArray(b.watchedUids)?b.watchedUids:[]);
+    for(const g of next.goals){
+      const remain=[];
+      for(const w of g.watch){
+        const e=live.get(w.uid),m=owned.get(w.uid);
+        if(e){if(isConfirmed(e)&&(e.shinyState==='ordinary'||e.exactForm&&e.id!==g.id)){if(w.predicted)g.mismatch=true;continue;}remain.push(w);continue;}
+        if(m?.id===g.id){if(!g.acquired.includes(w.uid))g.acquired.push(w.uid);continue;}
+        if(m&&w.predicted){g.mismatch=true;continue;}
+        if(b.ownedMatchesKnown!==true||!checked.has(w.uid)){remain.push(w);continue;}
+      }
+      g.watch=remain;
+      const t=goals.find(t=>t.id===g.id);
+      if(g.expected){
+        const actual=b.eggs.find(e=>e.eggIndex===g.expected.eggIndex);
+        if(actual){if(actual.exactForm&&(actual.id!==g.id||['ordinary','predicted-ordinary'].includes(actual.shinyState)))g.mismatch=true;g.expected=null;}
+        else if(int(b.eggIndex)&&b.eggIndex!==g.expected.eggIndex)g.expected=null;
+      }
+      if(int(b.eggIndex)&&b.actualParentKnown===true&&t.parents.includes(b.actualParentUid)&&g.acquired.length+g.watch.length<t.quantity){
+        const o=b.opportunities?.find(o=>o.uid===b.actualParentUid&&o.eggId===g.id&&freshOp(o)&&o.shiny===true);
+        if(o)g.expected={eggIndex:b.eggIndex,parentUid:o.uid};
+      }
+      for(const e of b.eggs){if(g.acquired.length+g.watch.length>=t.quantity)break;
+        if(e.id===g.id&&isShiny(e)&&int(e.eggIndex)&&!seen.has(e.uid)&&b.opportunities?.some(o=>t.parents.includes(o.uid)&&o.eggId===g.id&&o.capacity?.known===true&&o.capacity.familyKey===e.familyKey)){g.watch.push({uid:e.uid,eggIndex:e.eggIndex,predicted:e.shinyState==='predicted-shiny'});seen.add(e.uid);}
+      }
+    }
+    return next;
+  }
+  function progress(record,config,b,known=true){
+    const goals=config?.targets||[],ops=Array.isArray(b?.opportunities)?b.opportunities:[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
+    return goals.map(t=>{
+      const g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null)),obtained=g?.acquired.length??0,reserved=g?.watch.filter(w=>eggs.some(e=>e.uid===w.uid)).length??0;
+      const caps=ops.filter(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.capacity?.known===true&&int(o.capacity.remaining));
+      let maxQuantity=null,room=null;
+      if(caps.length&&caps.every(o=>o.capacity.familyKey===caps[0].capacity.familyKey&&o.capacity.remaining===caps[0].capacity.remaining)){
+        const c=caps[0].capacity,other=eggs.filter(e=>isShiny(e)&&e.familyKey===c.familyKey&&!g?.watch.some(w=>w.uid===e.uid)).length;
+        room=Math.max(0,c.remaining-other);maxQuantity=obtained+room;
+      }
+      const remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,room===null?0:room-reserved));
+      return {id:t.id,obtained,reserved,remaining,maxQuantity,unknown:!known||!g||room===null||eggs.some(e=>e.id===t.id&&isShiny(e)&&!e.familyKey)||g.watch.some(w=>!eggs.some(e=>e.uid===w.uid)),mismatch:g?.mismatch===true};
+    });
+  }
+  function validProgress(rows,config){
+    const goals=config?.targets||[];
+    return Array.isArray(rows)&&rows.length===goals.length&&new Set(rows.map(p=>p?.id)).size===rows.length&&rows.every(p=>
+      goals.some(t=>t.id===p.id&&int(p.remaining)&&p.remaining<=Math.max(0,t.quantity-(int(p.obtained)?p.obtained:0)-(int(p.reserved)?p.reserved:0)))&&int(p.obtained)&&int(p.reserved)&&p.reserved<=4&&
+      (p.maxQuantity===null||int(p.maxQuantity))&&typeof p.unknown==='boolean'&&typeof p.mismatch==='boolean');
+  }
+  function createLedger(storage,keyFor){
+    let scope='',record=null,ready=false,writing=false,failed=false,revision=0;
+    function open(s){
+      if(scope===s)return;
+      scope=s;record=null;ready=false;writing=false;failed=false;const rev=++revision;
+      if(!uid(s)||!storage?.get||!storage?.set){failed=true;return;}
+      Promise.resolve(storage.get(keyFor(s))).then(v=>{
+        if(rev!==revision)return;record=cleanRecord(v?.[keyFor(s)],s);ready=!!record;failed=!record;
+      }).catch(()=>{if(rev===revision)failed=true;});
+    }
+    function watch(s){if(s!==scope||!record)return [];return record.goals.flatMap(g=>g.watch.map(w=>w.uid)).slice(0,128);}
+    function observe(s,config,b){
+      if(!config)return [];
+      open(s);
+      if(!ready||writing||failed)return progress(record,config,b,false);
+      const next=reconcile(record,config,b);
+      if(!equal(next,record)){
+        writing=true;const rev=revision;
+        Promise.resolve(storage.set({[keyFor(s)]:next})).then(()=>storage.get(keyFor(s))).then(row=>{
+          if(rev!==revision)return;const value=cleanRecord(row?.[keyFor(s)],s);if(!value||!equal(value,next))throw Error('进度存储核验失败');record=value;writing=false;
+        }).catch(()=>{if(rev===revision){failed=true;writing=false;}});
+        return progress(record,config,b,false);
+      }
+      return progress(record,config,b,true);
+    }
+    return {watch,observe};
+  }
+  const api={normalize,validConfig,choose,state,cleanRecord,reconcile,progress,validProgress,createLedger};
+  root.PCG_NURSERY_TARGETS=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);

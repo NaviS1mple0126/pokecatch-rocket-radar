@@ -73,7 +73,7 @@
   // Only a bundled key can create an image. Never accept URLs or save-derived image paths.
   const gameIcons=Object.freeze({
     today:'/assets/items/adventure-guide.png',road:'/assets/ui/shiny-charm.png',grass:'/assets/ui/tallgrass-icon.png',
-    offline:'/assets/pokemon/150.png',dex:'/assets/ui/pokedex-red.png','dex-overview':'/assets/items/poke-ball.png',trade:'/assets/ui/link-cable.svg',raid:'/assets/ui/nav-event.png',
+    offline:'/assets/pokemon/150.png',dex:'/assets/ui/pokedex-red.png','dex-overview':'/assets/items/poke-ball.png',trade:'/assets/ui/link-cable.svg',gift:'/assets/items/heart-mail.png',raid:'/assets/ui/nav-event.png',
     growth:'/assets/ui/box-link.png',berry:'/assets/ui/berry-oran.png',egg:'/assets/items/mystery-egg.png',
     ranking:'/assets/ui/medal-gold.png',nature:'/assets/items/mystery-candy.png',recorder:'/assets/ui/vs-recorder.png',
     calcium:'/assets/ui/calcium.png',underground:'/assets/ui/explorer-kit.png',coin:'/assets/ui/coin-case.png',
