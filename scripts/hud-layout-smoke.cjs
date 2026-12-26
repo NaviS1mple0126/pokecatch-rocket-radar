@@ -486,7 +486,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       return {position:getComputedStyle(card).position,overflow:getComputedStyle(card).overflowY,fit:card.scrollHeight<=card.clientHeight+2,visible,list:document.getElementById('pc-list').clientHeight,top:box.top};
     })()`);
     assert.equal(look.position,'absolute');assert.equal(look.overflow,'visible');assert.ok(look.fit&&look.visible,'所有常用开关无需内部滚动即可点按');
-    assert.equal(look.list,panelCheck.list,'打开设置不挤占候选高度');
+    assert.ok(look.list>=panelCheck.list-1,'打开设置不挤占候选高度（允许1px取整差异）');
     await game('document.getElementById("pc-track-berry").click();true');
     const extra=await game(`(() => {
       const card=document.querySelector('.pc-settings-body'),box=card.getBoundingClientRect();
