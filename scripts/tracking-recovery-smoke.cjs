@@ -9,7 +9,7 @@ module.exports = async function verify(inspect) {
     const update=enabled=>{const box=document.getElementById('pc-auto-track');box.checked=enabled;box.dispatchEvent(new Event('change'));};
     const specs=()=>['initial','risk-initial'].includes(mode)?[{id:572,chId:0,probability:1}]
       :mode==='same'?[{id:572,chId:1,probability:0.3},{id:10,chId:2,probability:1}]
-        :mode==='none'?[{id:25,chId:1,probability:1}]
+        :['none','single'].includes(mode)?[{id:25,chId:1,probability:1}]
           :[{id:25,chId:1,probability:1},{id:10,chId:2,probability:1}];
     try {
       update(false);
@@ -17,7 +17,7 @@ module.exports = async function verify(inspect) {
       PCG_SAVE.read=PCG_NATIVE_NAVIGATION.read=()=>snapshot;
       PCG_ROAD_SHINY.scan=()=>({ready:true,base:snapshot.wildN,merged:[{gap:200-snapshot.wildN,k:200,tier:0}]});
       PCG_ROUTING.build=()=>specs().map(s=>{
-        const entries=mode==='initial'?[197,198]:mode==='risk-initial'?[197]:mode==='none'?[196]:[196,197];
+        const entries=mode==='initial'?[197,198]:mode==='risk-initial'?[197]:mode==='none'?[195]:mode==='single'?[196]:[196,197];
         const routes=entries.map(entryK=>({...s,entryK,j:200-entryK}));
         return {...routes[0],name:PC_DATA[s.id].n,rate:PC_DATA[s.id].r,routes};
       });
@@ -30,7 +30,7 @@ module.exports = async function verify(inspect) {
         const plan=confirm(snapshot);return {clicked:true,ok:!!plan,plan};
       };
       const results=[];
-      for(const scenario of ['same','fallback','none','off']) {
+      for(const scenario of ['same','fallback','none','single','off']) {
         snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
         update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
         update(false);document.querySelector('.pc-row[data-id="572"]').click();
@@ -42,8 +42,8 @@ module.exports = async function verify(inspect) {
       snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
       update(false);mode='risk-initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
       update(false);document.querySelector('.pc-row[data-id="572"]').click();update(true);
-      if(!document.getElementById('pc-track').textContent.includes('等待恢复')||clicks.length)
-        throw Error('窄窗口必须等待安全路线，不能执行单点进图');
+      if(document.querySelector('.pc-row.active')?.dataset.id!=='572'||clicks.length)
+        throw Error('单点窗口到达前应保留目标，不提前进图');
       mode='same';snapshot={...snapshot,wildN:196};update(true);
       await new Promise(r=>setTimeout(r,30));update(true);
       if(document.querySelector('.pc-row.active')?.dataset.id!=='572'||JSON.stringify(clicks)!=='[1]')

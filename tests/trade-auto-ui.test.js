@@ -82,3 +82,42 @@ test('省时挂单默认关闭，仅主动启用推荐挂单增加可自定义�
   assert.equal(p.speedMode,true);assert.equal(p.allowCancel,true);assert.equal(p.maxLoss,budget==='600000'?400000:150000);assert.equal(p.maxCost,budget?Number(budget):225000);
  }
 });
+
+test('三个开关常驻，设置和手动操作默认收起，核实额度后只显示一条提示',async()=>{
+ const h=make(),get=h.get;
+ assert.equal((h.html.match(/role="switch"/g)||[]).length,3);
+ assert.match(h.html,/id="pc-trade-settings" hidden/);
+ assert.match(h.html,/id="pc-trade-once">/);
+ assert.match(h.html,/class="pc-trade-offer-box">/);
+ get('settings').hidden=true;
+ get('config').setAttribute=(k,v)=>{get('config')[k]=v;};
+ get('config').onclick();assert.equal(get('settings').hidden,false);
+ get('config').onclick();assert.equal(get('config')['aria-expanded'],'false');
+ h.bind.render();await settle();
+ assert.equal(get('pause').hidden,true);
+ assert.equal(get('mode-post-state').hidden,true);
+ assert.match(get('counts').textContent,/即时 1 笔/);
+ h.setStatus({...h.s,quotas:[5,2,1].map(cap=>({cap,used:cap,available:0}))});
+ h.bind.render();assert.equal(get('once').hidden,true);
+ assert.match(get('notice').textContent,/额度已用尽/);
+ h.setStatus(h.s);h.bind.render();assert.equal(get('once').hidden,false);
+});
+
+test('本批记录与今日费用分开，暂停可见，异常无需展开，跨账号清除统计',async()=>{
+ const h=make(),get=h.get;
+ h.session.daily=()=>({success:225000,loss:150000});
+ h.bind.render();await settle();
+ await get('start').onclick({isTrusted:true});
+ assert.equal(get('pause').hidden,false);
+ assert.equal(get('history').hidden,false);
+ assert.match(get('daily').innerHTML,/225,000/);
+ assert.doesNotMatch(get('job').innerHTML,/225,000/);
+ const record=h.session.state();
+ h.session.state=()=>({...record,active:false,day:h.s.day,resumeAvailable:true});
+ h.bind.render();assert.equal(get('start').hidden,false);assert.equal(get('pause').hidden,true);
+ assert.match(get('start').textContent,/继续/);
+ h.session.state=()=>({...record,blocked:'交易记录核对失败'});
+ h.bind.render();assert.match(get('notice').textContent,/核对失败/);
+ h.setStatus({...h.s,scope:'another'});h.bind.render();
+ assert.equal(get('daily').hidden,true);assert.equal(get('history').hidden,true);
+});

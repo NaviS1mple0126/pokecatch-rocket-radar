@@ -36,6 +36,7 @@ function harness({ capture = true, clock = false, build = '123abc' } = {}) {
   vm.runInContext(fs.readFileSync(path.join(root, 'trade-forecast.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'native-dex-cache.js'), 'utf8'), native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'nursery-cycle.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
   const namespace = { Game: game, TabLock: { get lost() { return lost; } },

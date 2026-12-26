@@ -32,3 +32,46 @@ test('库存升阶筛选读取游戏真实rankOf，未知值不伪造0且不阻�
  delete g.rankOf;assert.equal(h.bridge.nurseryInventory().rows.find(m=>m.uid==='x').rank,null);
  assert.deepEqual(h.calls,[]);
 });
+
+function enterTower(h,kind){
+ const save=h.get(),candy=kind==='candy',floor=7;
+ h.namespace.App.current='adventure';
+ h.set({...save,[kind]:{run:{floor,mons:[{uid:(candy?'c:':'t:')+'x',src:'x',id:25}]}},
+   adv:{...save.adv,tower:candy?{kind,back:1}:{back:1},nodes:[{type:'trainer',tower:floor,candy}],node:0,
+     battle:{kind:'trainer',tower:floor,enemies:[{id:5}]}}});
+}
+
+for(const kind of ['candy','tower']){
+ test(kind+' 独立战斗中从训练名单删除，核对取回、候补入驻和战斗不变',()=>{
+   const {h,g,intent}=setup();enterTower(h,kind);
+   const before=h.get(),proof=JSON.stringify([before.adv,before[kind],before.team,before.road]);
+   const snapshot=h.bridge.nurseryCycle(['x']);
+   assert.equal(snapshot.nativeActionIdle,true,snapshot.nativeActionReason);
+   const C=require('../nursery-cycle');
+   const plan=C.plan({scope:snapshot.scope,enabled:true,queue:[{uid:'x',target:99,retireOnly:true}]},
+     {...snapshot,trackingIdle:true,offlineIdle:true,userIdle:true,operationIdle:true},snapshot.observedAt);
+   assert.equal(plan.reason,'retire');assert.equal(plan.uid,'x');
+   assert.equal(h.bridge.nurseryReturn(plan,99,g.grant).ok,true);
+   const after=h.bridge.nurseryCycle(['x','y']);
+   assert.ok(after.candidates.some(m=>m.uid==='x'));
+   assert.ok(!after.residents.some(m=>m.uid==='x'));
+   const next=h.bridge.nurseryArm(after.scope,[{uid:'y',target:99}],false,[],'train');
+   const add={...intent,uid:'y',reason:'fill',residentUids:after.residents.map(m=>m.uid)};
+   assert.equal(h.bridge.nurseryAdd(add,next.grant).ok,true);
+   const current=h.get();
+   assert.equal(JSON.stringify([current.adv,current[kind],current.team,current.road]),proof);
+   assert.deepEqual(h.calls,[['remove','x'],['add','y']]);
+ });
+ test(kind+' 锁内重核楼层、结算、独立队伍和电脑容量，条件变化不取回',()=>{
+   for(const change of [
+     (s,h)=>h.setFull(true),(s,h)=>h.setModal(true),s=>{s.adv.pending={};},s=>{s.adv.reward={};},
+     s=>{s.adv.tower.kind='unknown';},s=>{s.adv.battle.tower++;},s=>{s[kind].run.mons[0].uid='x';}
+   ]){
+     const {h,g,intent}=setup();enterTower(h,kind);
+     assert.equal(h.bridge.nurseryCycle(['x']).nativeActionIdle,true);
+     change(h.get(),h);
+     assert.equal(h.bridge.nurseryReturn(intent,99,g.grant).called,false,String(change));
+     assert.deepEqual(h.calls,[]);
+   }
+ });
+}

@@ -18,7 +18,7 @@ const names = [...files(),
   'tests/fixtures/encounter-oracle.cjs',  'tests/publish.test.js',
   'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/native-navigation-harness.cjs', 'tests/native-trade.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js', 'tests/capture-return.test.js',
-  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
+  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/nursery-layout-smoke.cjs', 'scripts/trade-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
   'tests/today-tasks.test.js', 'tests/today-road.test.js', 'tests/today-ui.test.js', 'tests/today-integration.test.js',
   'tests/hud-sweep-region.test.js', 'tests/hud-offline-options.test.js',
   'tests/shiny-inventory.test.js', 'tests/shiny-bonus.test.js', 'tests/berry-discovery.test.js', 'tests/road-reliability.test.js', 'tests/legend-availability.test.js', 'tests/raidlab-away.test.js', 'tests/offline-raid-refresh.test.js', 'tests/mobile-raid-pool.test.js', 'tests/sweep-resume.test.js'

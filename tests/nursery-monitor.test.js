@@ -52,3 +52,12 @@ test('精灵详情排名跳转直接打开实力榜并传递精确定位参数',
   assert.equal(center.focusRanking(target),true);assert.equal($('pc-berry-panel').hidden,true);
  }finally{if(previous===undefined)delete globalThis.PCG_RANKING;else globalThis.PCG_RANKING=previous;}
 });
+
+test('看板按账号与个体显示目标，蛋位倒计时向上取分且不泄露个体编号',()=>{
+ const s=state(),v=M.project(s,'same',10000,(account,id)=>account==='same'&&id==='x'?75:undefined);
+ v.eggs[0].remaining=13800001;
+ const html=M.render(v);
+ assert.match(html,/Lv\.40 → 75/);
+ assert.match(html,/3:51/);assert.match(html,/已就绪 1/);
+ assert.doesNotMatch(html,/uid=/);
+});

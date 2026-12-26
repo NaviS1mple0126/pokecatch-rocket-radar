@@ -11,10 +11,8 @@
 #pc-hud #pc-growth-panel{min-width:0;padding:0 4px 4px;--pc-subtab-panel-gutter:4px}
 #pc-hud :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs{margin-inline:calc(0px - var(--pc-subtab-gutter,14px) - var(--pc-subtab-panel-gutter,0px));padding-inline:calc(var(--pc-subtab-gutter,14px) + var(--pc-subtab-panel-gutter,0px));background:var(--pc-bg)}
 #pc-hud #pc-nursery-body h4{margin:8px 0 4px;font-size:13px}
-#pc-hud .pc-nursery-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{padding:6px;background:var(--pc-surface);border:1px solid var(--pc-line);border-radius:6px;min-width:0}
-#pc-hud .pc-nursery-summary small,#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{display:block;color:var(--pc-muted);font-size:11px;line-height:1.4}
-#pc-hud .pc-nursery-summary b{display:block;font-size:18px;color:var(--pc-text)}
+#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{padding:6px;background:var(--pc-surface);border:1px solid var(--pc-line);border-radius:6px;min-width:0}
+#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{display:block;color:var(--pc-muted);font-size:11px;line-height:1.4}
 #pc-hud .pc-nursery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 #pc-hud .pc-nursery-slot{display:flex;gap:7px;align-items:center}
 #pc-hud .pc-nursery-slot>span{color:var(--pc-muted);font-size:11px}
@@ -26,16 +24,11 @@
 #pc-hud .pc-nursery-task{margin-top:8px;padding:8px;border:1px solid var(--pc-line);background:var(--pc-card);border-radius:6px}
 #pc-hud .pc-nursery-task h4{display:flex;justify-content:space-between;margin:0 0 6px}
 #pc-hud .pc-nursery-task h4 span{font-size:11px;color:var(--pc-muted)}
-#pc-hud .pc-nursery-task-select{display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;gap:5px;align-items:center}
-#pc-hud .pc-nursery-task-select select{min-width:0;width:100%}
-#pc-hud .pc-nursery-task-select input[type="number"]{width:50px;min-width:0}
 #pc-hud #pc-nursery-task-queue{margin:6px 0}
 #pc-hud #pc-nursery-task-queue article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;padding:5px 2px;border-bottom:1px solid var(--pc-line)}
 #pc-hud #pc-nursery-task-queue small,#pc-hud .pc-nursery-task>small,#pc-hud #pc-nursery-task-message{font-size:11px;color:var(--pc-muted)}
 #pc-hud .pc-nursery-task button{padding:4px 8px;min-height:28px}
 #pc-hud #pc-nursery-task-start:not(:disabled){background:var(--pc-red);color:#fff}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select{grid-template-columns:minmax(0,1fr) max-content}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select select{grid-column:1/-1}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-grid{grid-template-columns:minmax(0,1fr)}
 /* Growth center: native static art, with same-species sprite and placeholder fallback. */
 #pc-hud .pc-growth-tabs button{display:flex;gap:6px;align-items:center;justify-content:center;background:#34353e;border-color:#62636f;color:#f5f7ff;font-weight:700}
@@ -51,11 +44,8 @@
 #pc-hud .pc-mon-thumb>img[data-pcg-mon-art]{image-rendering:auto}
 #pc-hud .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 #pc-hud .pc-mon-thumb>img[hidden]{display:none}
-#pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{background:linear-gradient(135deg,#3a3c45,#303139);border-color:#646572;padding:8px}
-#pc-hud .pc-nursery-summary div{border-top:2px solid #d96580}
-#pc-hud .pc-nursery-summary div:nth-child(2){border-top-color:#6cc7d7}
-#pc-hud .pc-nursery-summary div:nth-child(3){border-top-color:#77d9b2}
-#pc-hud .pc-nursery-summary small,#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{color:#d4deed}
+#pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{background:linear-gradient(135deg,#3a3c45,#303139);border-color:#646572;padding:8px}
+#pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{color:#d4deed}
 #pc-hud .pc-nursery-slot{min-height:62px;gap:5px}
 #pc-hud .pc-nursery-slot .pc-nursery-index{width:15px;flex:0 0 15px;font-size:10px;color:#b2c2dc}
 #pc-hud .pc-nursery-slot .pc-mon-thumb{color:#91a4c3}
@@ -73,14 +63,6 @@
 #pc-hud .pc-nursery-task :is(#pc-nursery-task-message,#pc-nursery-task-queue small)>span{color:#dde9f8}
 #pc-hud .pc-nursery-task .pc-mon-thumb{width:44px;height:44px;flex-basis:44px}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-slot{min-height:52px}
-#pc-hud .pc-nursery-task h5{margin:10px 0 5px;font-size:13px;color:#f7f9ff;display:flex;align-items:center;gap:6px}
-#pc-hud .pc-nursery-task h5::before{content:"";display:inline-block;width:4px;height:14px;background:#f37791;border-radius:3px}
-#pc-hud .pc-nursery-task h5:has(+.pc-nursery-parent-select)::before{background:#75cde0}
-#pc-hud .pc-nursery-task h5 span{font-size:11px;color:#bfd0e8;background:#484953;border-radius:10px;padding:1px 6px}
-#pc-hud .pc-nursery-task label:has(#pc-nursery-task-mode){display:flex;gap:8px;align-items:center;justify-content:space-between;color:#e8eef9}
-#pc-hud #pc-nursery-task-mode{max-width:75%;min-height:32px;min-width:0}
-#pc-hud .pc-nursery-task-select{padding:5px;background:#33343d;border-radius:6px}
-#pc-hud .pc-nursery-parent-select{grid-template-columns:minmax(0,1fr) max-content}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents){margin:6px 0;display:grid;gap:4px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;align-items:center;gap:5px;border:1px solid #51535e;border-left:2px solid #f37791;background:#3b3c45;padding:5px;border-radius:7px;min-width:0}
 #pc-hud #pc-nursery-task-parents article{border-left-color:#75cde0}
@@ -94,7 +76,6 @@
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) auto}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{grid-column:2;grid-row:2;text-align:left}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article button,#pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order{grid-column:3;grid-row:1/span 2}
-#pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-parent-select select{grid-column:auto}
 #pc-hud .pc-nursery-slot.incubation .pc-growth-icon.egg{color:#9ee7f1}
 #pc-hud .pc-nursery-slot.ready .pc-growth-icon.egg{color:#acf3d3;background:#346859}
 
@@ -110,11 +91,8 @@
 #pc-hud .pc-nursery-picker-pages button:disabled{opacity:.45}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-filters input{grid-column:1/-1}
-#pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters +.pc-nursery-parent-select)::before{background:#75cde0}
 /* Machined graphite cards, fine highlight and ruby edge; no layout changes. */
-#pc-hud .pc-nursery-summary div,#pc-hud .pc-nursery-slot:not(.vacant),#pc-hud .pc-nursery-egg-progress,#pc-hud .pc-nursery-task{box-shadow:inset 0 1px #ffffff14,0 3px 8px #08080b45}
-#pc-hud .pc-nursery-task h5{background:linear-gradient(90deg,#aa1c3829,transparent 80%);padding:3px 4px;margin-bottom:2px;border-radius:3px}
-#pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters +.pc-nursery-parent-select){background:linear-gradient(90deg,#5ab8c823,transparent 80%)}
+#pc-hud .pc-nursery-slot:not(.vacant),#pc-hud .pc-nursery-egg-progress,#pc-hud .pc-nursery-task{box-shadow:inset 0 1px #ffffff14,0 3px 8px #08080b45}
 #pc-hud .pc-nursery-task .pc-nursery-order button{box-shadow:inset 0 1px #ffffff15,0 1px 2px #0004;border-radius:4px}
 #pc-hud .pc-nursery-task .pc-nursery-order button:not(:disabled):hover{background:#4f414a;border-color:#f27994;color:#fff}
 #pc-hud .pc-nursery-task .pc-nursery-order button:disabled{opacity:.4}
@@ -139,8 +117,6 @@
 #pc-hud .pc-nursery-market-controls{display:flex;gap:6px;align-items:center;justify-content:space-between;min-width:0;margin:2px 0 5px;padding:4px 6px;border:1px solid #74515b;border-radius:5px;background:linear-gradient(120deg,#43242f,#303139)}
 #pc-hud .pc-nursery-market-controls select{width:min(44%,155px);min-width:0;min-height:30px;background:#383943;border:1px solid #747580;color:#fff;border-radius:5px}
 #pc-hud .pc-nursery-market-controls small{min-width:0;flex:1;text-align:right;color:#e7c1ca;font-size:10px;line-height:1.3}
-#pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters-parent)::before{background:#75cde0}
-#pc-hud .pc-nursery-task h5:has(+.pc-nursery-filters-parent){background:linear-gradient(90deg,#5ab8c823,transparent 80%)}
 
 /* Explicit, account-local operation recovery; no automatic replay. */
 #pc-hud .pc-nursery-recovery{display:grid;gap:6px;margin:8px 0 4px;padding:9px 10px;border:1px solid #9d7250;border-left:3px solid #edb66b;border-radius:6px;background:#352c2b;color:#f5e3d1}
@@ -163,9 +139,7 @@
 #pc-hud .pc-growth-tabs button{font-size:15px}
 #pc-hud .pc-widget[data-panel-narrow="true"] .pc-growth-tabs button{font-size:13px}
 #pc-hud #pc-nursery-body :is(h4,.pc-nursery-slot b){font-size:15px}
-#pc-hud .pc-nursery-summary b{font-size:21px}
-#pc-hud :is(.pc-nursery-summary small,.pc-nursery-slot small,.pc-nursery-egg-progress small,.pc-nursery-message){font-size:12px}
-#pc-hud .pc-nursery-task h5{font-size:15px}
+#pc-hud :is(.pc-nursery-slot small,.pc-nursery-egg-progress small,.pc-nursery-message){font-size:12px}
 #pc-hud .pc-nursery-task :is(select,input[type="search"],button){font-size:14px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) minmax(0,37%) auto}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article b{font-size:15px}
@@ -188,3 +162,38 @@
 #pc-hud .pc-nursery-master #pc-nursery-task-start[aria-checked=false]{background:var(--pc-panel,#262630);color:inherit;border:1px solid #686977}
 #pc-hud .pc-nursery-streams{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
 #pc-hud .pc-nursery-streams b{font-weight:600}
+
+/* 看板、名单和设置共用同一容器，切页保留控件状态。 */
+#pc-hud .pc-nursery-task [hidden]{display:none!important}
+#pc-hud .pc-nursery-task :is(input,select,button){min-width:0;box-sizing:border-box}
+#pc-hud .pc-nursery-task #pc-nursery-task-message{margin:5px 0 8px;color:#dae1ef;font-size:13px;line-height:1.45}
+#pc-hud .pc-nursery-task :is(.pc-nursery-bar,.pc-nursery-tabs,.pc-nursery-entry,.pc-nursery-edit){display:flex;align-items:center;gap:6px;margin:6px 0}
+#pc-hud .pc-nursery-bar,#pc-hud .pc-nursery-edit{flex-wrap:wrap}
+#pc-hud .pc-nursery-bar b,#pc-hud .pc-nursery-tabs button{flex:1}
+#pc-hud .pc-nursery-tabs button{min-height:34px;border-radius:6px;padding-inline:3px}
+#pc-hud .pc-nursery-tabs button[aria-pressed=true],#pc-hud .pc-nursery-bar button:is(#pc-nursery-task-pick,#pc-nursery-task-add,#pc-nursery-task-parent-add):enabled{border-color:#ff728d;background:#ac1939;color:white}
+#pc-hud #pc-nursery-body h4{margin:9px 0 5px}
+#pc-hud #pc-nursery-body h4 span{font-size:13px}
+#pc-hud .pc-nursery-eggs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
+#pc-hud .pc-nursery-eggs .pc-nursery-slot{justify-content:center;flex-direction:column;gap:2px;padding:5px;min-height:58px;text-align:center;font-variant-numeric:tabular-nums}
+#pc-hud .pc-nursery-eggs .pc-nursery-slot.ready{border-color:#71dcae}
+#pc-hud .pc-nursery-eggs .pc-nursery-slot.ready b{color:#abffda}
+#pc-hud .pc-nursery-eggs .pc-nursery-slot progress{margin:0}
+#pc-hud .pc-nursery-eggs .pc-growth-icon{width:26px;height:26px}
+#pc-hud .pc-nursery-task .pc-nursery-entry{width:100%;min-height:41px;text-align:left;padding:4px 8px;border-radius:6px}
+#pc-hud .pc-nursery-entry>span{flex:1;display:flex;align-items:center;gap:5px;font-size:13px;color:#d3daea}
+#pc-hud .pc-nursery-entry .pc-mon-thumb{width:30px;height:30px;flex-basis:30px}
+#pc-hud #pc-nursery-task-flags{justify-content:space-around;flex-wrap:wrap}
+#pc-hud #pc-nursery-task-flags .is-on{color:#99ecc6}
+#pc-hud .pc-nursery-choices{max-height:min(42vh,370px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#pc-hud .pc-nursery-choices label{display:flex;align-items:center;gap:8px;padding:5px;border-bottom:1px solid var(--pc-line);cursor:pointer}
+#pc-hud .pc-nursery-choices label:has(:checked){background:#592337}
+#pc-hud .pc-nursery-choices small{display:block;color:#d3daea;font-size:13px;overflow-wrap:anywhere}
+#pc-hud .pc-nursery-task .pc-nursery-edit{grid-column:1/-1;border-top:1px solid var(--pc-line);padding-top:5px}
+#pc-hud .pc-nursery-edit span{color:#ffd09b;font-size:13px}
+#pc-hud :is(.pc-nursery-edit,.pc-nursery-bar) input{width:60px}
+#pc-hud .pc-nursery-task article[draggable=true]{cursor:grab}
+#pc-hud #pc-nursery-task-settings details{margin-top:10px;color:#d4deed;font-size:13px;line-height:1.55}
+#pc-hud .pc-widget[data-panel-tight=true] .pc-nursery-entry .pc-mon-thumb{display:none}
+#pc-hud .pc-widget[data-panel-tight=true] .pc-nursery-task .pc-nursery-bar button{padding-inline:5px}
+#pc-hud .pc-widget[data-panel-tight=true] .pc-nursery-task .pc-nursery-eggs b{font-size:13px}

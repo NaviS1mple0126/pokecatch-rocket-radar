@@ -197,6 +197,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
         bodyScroll:body.scrollHeight>body.clientHeight+1, listOverflow:getComputedStyle(list).overflowY,
         inline:document.getElementById('pc-panel').dataset.candidateInline==='true',
+        tight:document.getElementById('pc-panel').clientWidth<=400,
         navRows:new Set([...document.querySelectorAll('#pc-nav button')].map(e=>e.offsetTop)).size};
     })()`);
     console.log('HUD空间', width, height, JSON.stringify(layout));
@@ -205,7 +206,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.equal(layout.paddingVisible, true, '自动垫步须在关闭设置时仍可操作');
     assert.equal(layout.commonVisible, true, '常用筛选与K加成概览须在设置外常驻');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
-    assert.equal(layout.navRows, 1);
+    assert.equal(layout.navRows,layout.tight?2:1,'窄面板三列两行，常规面板五列一行');
     if (width > 500 && height > 700 && !layout.inline) {
       assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
       assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');
@@ -291,9 +292,11 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         return Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
       })()`);
       assert.ok(visibleExpanded > 90, '两处明细展开后候选列表应可滚动到达');
+      // 收起后等待 ResizeObserver 重新测量候选区，并让滚动样式在下一帧生效。
       await game(`document.querySelector(".pc-metrics-details").open=${original.metrics};
         document.getElementById("pc-nearest-diagnostic").open=${original.diagnostic};
-        document.getElementById("pc-body").scrollTop=0;true`);
+        document.getElementById("pc-body").scrollTop=0;
+        new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`);
       if(width===1280&&!original.diagnostic&&!original.metrics&&!layout.inline) assert.equal(await game('getComputedStyle(document.getElementById("pc-body")).overflowY'), 'hidden',
         '关闭诊断恢复桌面仅滚候选的原布局');
     }
@@ -478,7 +481,11 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await game('document.getElementById("pc-berry-off").click();document.getElementById("pc-road-settings-close").click();true');
   }
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false},session);await delay(150);
-  await game('document.querySelector("#pc-padding-options > summary").click();document.querySelector(".pc-run-diagnostic").open=true;document.getElementById("pc-padding-diagnostic").textContent="合成诊断：节点草段与交接原因。".repeat(150);true');await delay(100);
+  await game('document.querySelector("#pc-padding-options > summary").click();document.querySelector(".pc-run-diagnostic").open=true;true');
+  // 展开事件会刷新诊断内容，待其完成后注入长文本，再等待面板测量。
+  const frames='new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))';
+  await game(frames);
+  await game('document.getElementById("pc-padding-diagnostic").textContent="合成诊断：节点草段与交接原因。".repeat(150);'+frames);
   const longRun=await game('({inline:document.getElementById("pc-panel").dataset.runInline,overflow:getComputedStyle(document.querySelector(".pc-run-info")).overflowY,body:getComputedStyle(document.getElementById("pc-body")).overflowY})');
   assert.deepEqual(longRun,{inline:'true',overflow:'visible',body:'auto'},'超长完整诊断可由正文滚动阅读，不裁切');
   await game('document.getElementById("pc-road-run-close").click();true');
@@ -567,7 +574,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
     for (const tab of ['road', 'berry', 'offline']) {
-      await game('document.getElementById("pc-tab-' + tab + '").click();document.getElementById("pc-body").scrollTop=0;true');
+      const pathIds=tab==='berry'?['pc-tab-growth','pc-growth-berry']:['pc-tab-'+tab];
+      await game(pathIds.map(id=>'document.getElementById("'+id+'").click();').join('')+'document.getElementById("pc-body").scrollTop=0;true');
       await delay(100);
       if (tab === 'offline') await game('document.getElementById("pc-offline-tab-auto").click();true');
       const look = await appearance();
@@ -722,3 +730,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   console.log('Chrome刷新后垫步、智能树果、额外授权和候选设置恢复通过。');
   await game('document.getElementById("pc-launcher").click();true');
 };
+
+// 合成页面无游戏贴图，只对本地已知图片路径模拟缺图，其余请求仍按白名单检查。
+module.exports.isHudImage = req => req.method==='GET' && req.headers['sec-fetch-dest']==='image' &&
+  /^\/assets\/(?:(?:ui|items)\/[\w-]+\.(?:png|svg)|pokemon\/(?:art\/)?(?:shiny\/)?(?:still\/)?\d+\.png(?:\?i=2012)?)$/.test(req.url);

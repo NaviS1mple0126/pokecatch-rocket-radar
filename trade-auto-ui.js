@@ -10,15 +10,42 @@
   const defaults=()=>({v:1,accept:false,post:false,speed:false,loss:150000,budget:null,attempts:3});
   function checkedPrefs(p){if(p==null)return defaults();if(p.v!==1||!['accept','post','speed'].every(k=>typeof p[k]==='boolean')||!Number.isSafeInteger(p.loss)||p.loss<1||!(p.budget===null||Number.isSafeInteger(p.budget)&&p.budget>=0)||![1,2,3].includes(p.attempts))throw Error('设置无法核实，请重新保存');return {...defaults(),...p};}
   const quotaDone=s=>s?.quotas?.length===3&&s.quotas.every(q=>Number.isSafeInteger(q.cap)&&q.cap>=0&&Number.isSafeInteger(q.used)&&q.used>=q.cap);
-  const modeRow=(key,label)=>'<label class="pc-trade-switch"><b>'+label+'</b><input type="checkbox" role="switch" id="pc-trade-mode-'+key+'" aria-label="'+label+'"></label><p class="pc-trade-mode-state" role="status" id="pc-trade-mode-'+key+'-state">已关闭</p>';
+  const modeRow=(key,label)=>`<label class="pc-trade-switch"><b>${label}</b><input type="checkbox" role="switch" id="pc-trade-mode-${key}" aria-label="自动${label}"></label>
+    <p class="pc-trade-mode-state" role="status" id="pc-trade-mode-${key}-state" hidden></p>`;
   function markup(){
-    return '<section class="pc-trade-auto">'+modeRow('accept','自动即时交换')+modeRow('post','自动推荐挂单')+'<details class="pc-trade-settings pc-trade-once"><summary>仅执行本次 · 查看推荐</summary><div class="pc-trade-head"><strong>NPC 即时交换</strong><button id="pc-trade-open-native" type="button">扫描 NPC 订单</button></div>'+
-      '<div id="pc-trade-auto-summary" class="pc-trade-auto-summary" role="status"></div>'+
-      '<div class="pc-trade-commands"><button type="button" id="pc-trade-start" disabled>一键交换</button><button type="button" id="pc-trade-pause" disabled>暂停</button></div>'+
-      '<div id="pc-trade-auto-plan"></div>'+
-      '<section class="pc-trade-advice"><strong>推荐挂单</strong><p id="pc-trade-post-summary"></p><button id="pc-trade-post-start" type="button" disabled>一键推荐挂单</button><div id="pc-trade-advice"></div></section></details><details class="pc-trade-settings"><summary>高级设置 · 费用与重试</summary><label class="pc-trade-speed"><input id="pc-trade-speed" type="checkbox"><span>省时挂单 <small>常见 / 少见失败单</small></span></label><label id="pc-trade-loss-row" class="pc-trade-loss-row">每日额外损失上限<input id="pc-trade-loss" type="number" min="1" step="1" value="150000" aria-label="额外损失上限"> ₽</label><div class="pc-trade-budget"><label>每日总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="不限总额"></label><label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
-      '</details>'+
-      '<div id="pc-trade-job" class="pc-trade-job" hidden></div></section>';
+    return `<section class="pc-trade-auto">
+      <div class="pc-trade-head"><strong>自动托管</strong><button type="button" id="pc-trade-config" aria-controls="pc-trade-settings" aria-expanded="false" aria-label="高级设置 · 费用与重试">⚙ 设置</button></div>
+      <div class="pc-trade-settings" id="pc-trade-settings" hidden>
+        <div class="pc-trade-budget">
+          <label>每日总费用上限 (₽)<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="不限总额"></label>
+          <label id="pc-trade-loss-row">每日额外损失上限 (₽)<input id="pc-trade-loss" type="number" min="1" step="1" value="150000"></label>
+          <label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
+        </div>
+        <p>省时挂单仅处理常见、少见的失败单，撤单重试可能产生额外损失。</p>
+      </div>
+      <div id="pc-trade-daily" class="pc-trade-costs" hidden></div>
+      <div class="pc-trade-modes">
+        ${modeRow('accept','即时交换')}${modeRow('post','推荐挂单')}
+        <label class="pc-trade-switch"><b>省时挂单 <small>常见 / 少见失败单</small></b><input id="pc-trade-speed" type="checkbox" role="switch"></label>
+      </div>
+      <p id="pc-trade-notice" class="pc-trade-auto-state" role="status" hidden></p>
+      <button type="button" id="pc-trade-pause" hidden disabled>暂停</button>
+      <details class="pc-trade-settings pc-trade-once" id="pc-trade-once">
+        <summary>手动交换与推荐 <span id="pc-trade-counts"></span></summary>
+        <div id="pc-trade-instant"><div class="pc-trade-head"><strong>NPC 即时交换</strong><button id="pc-trade-open-native" type="button">扫描 NPC 订单</button></div>
+          <div id="pc-trade-auto-summary" class="pc-trade-auto-summary"></div>
+          <button type="button" id="pc-trade-start" disabled>一键交换</button>
+          <div id="pc-trade-auto-plan"></div>
+        </div>
+        <section class="pc-trade-advice" id="pc-trade-post"><strong>推荐挂单</strong><p id="pc-trade-post-summary"></p>
+          <button id="pc-trade-post-start" type="button" disabled>一键推荐挂单</button><div id="pc-trade-advice"></div>
+        </section>
+      </details>
+      <details class="pc-trade-history-jobs" id="pc-trade-history" hidden>
+        <summary>订单记录 <span id="pc-trade-history-count"></span></summary>
+        <div id="pc-trade-job" class="pc-trade-job"></div>
+      </details>
+    </section>`;
   }
   function cards(steps){
     return steps.map((s,i)=>'<article class="pc-trade-card pc-trade-step" data-kind="'+esc(s.kind)+'"><div class="pc-trade-step-head"><b>'+stepLabel(s.kind)+'</b><span>'+money(s.fee)+'</span></div><div class="pc-trade-pair-names">'+mon(s.give)+'<span class="pc-trade-arrow">→</span>'+mon(s.want)+'</div><div class="pc-trade-step-meta">补图鉴 '+esc(s.gain)+' 项 · 加成 +'+esc(s.bonusGain)+(s.valueLabel?' · '+esc(s.valueLabel):'')+(s.kind==='post'?(s.matchSure?' · 高需求·保底匹配':s.demand?' · 需求 '+esc(['','低','中','高'][s.demand]||'未知'):''):'')+(s.receive!==s.want?' · 实际接收 '+name(s.receive):'')+'</div></article>').join('');
@@ -26,10 +53,10 @@
   function jobMarkup(state){
     if(!state||!state.scope)return '';
     const c=state.counts||{},f=state.fees||{},rows=Array.isArray(state.jobs)?state.jobs:[];
-    return '<div class="pc-trade-head"><strong>执行跟进</strong><span>已成交 '+esc(c.success??0)+' / '+esc(c.total??rows.length)+'</span></div>'+
+    return '<div class="pc-trade-head"><strong>本批明细</strong><span>已成交 '+esc(c.success??0)+' / '+esc(c.total??rows.length)+'</span></div>'+
       '<div class="pc-trade-costs"><span>成交费用<b>'+money(f.success)+'</b></span><span>额外损失<b class="pc-trade-loss-value">'+money(f.loss)+'</b></span><span>挂单占用<b>'+money(f.locked)+'</b></span><span>已退费<b>'+money(f.refunded)+'</b></span></div>'+
       '<p class="pc-trade-auto-state">'+esc(state.text||'等待原生结果')+(state.speedMode?' · 省时模式（剩余损失额度 '+money(state.dailyRemaining??Math.max(0,(state.speedLimit??150000)-(f.loss??0)))+'）':'')+'</p>'+
-      (rows.length?'<details class="pc-trade-history-jobs"><summary>订单记录</summary>'+rows.map(r=>{const j=r.step||r.job||r;return '<div class="pc-trade-history-row" title="'+esc(r.skipReason||'')+'"><span>'+name(j.give)+' → '+name(j.want)+'</span><b>'+esc(r.skipReason?'已跳过':r.tries?.at(-1)?.result?.outcome==='withdrawn'?(r.state==='queued'?'已撤单 · 待重试':'已撤单'):r.state==='queued'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 待重试':r.state==='failed'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 已结束':stages[r.phase||r.state||r.status]||'待核实')+'</b></div>';}).join('')+'</details>':'');
+      rows.map(r=>{const j=r.step||r.job||r;return '<div class="pc-trade-history-row" title="'+esc(r.skipReason||'')+'"><span>'+name(j.give)+' → '+name(j.want)+'</span><b>'+esc(r.skipReason?'已跳过':r.tries?.at(-1)?.result?.outcome==='withdrawn'?(r.state==='queued'?'已撤单 · 待重试':'已撤单'):r.state==='queued'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 待重试':r.state==='failed'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 已结束':stages[r.phase||r.state||r.status]||'待核实')+'</b></div>';}).join('');
   }
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{},prefs,guard=()=>true}={}){
     const get=id=>$('pc-trade-'+id);
@@ -54,7 +81,22 @@
       if(cfg.budget!=null&&session.daily?.(n.day)?.net>=cfg.budget)return '已开启 · 已达每日总费用上限';
       return hints[k]||(k==='accept'?'已开启 · 等待合适的 NPC 订单':'已开启 · 等待合适的挂单');
     }
-    function paintModes(n,st){for(const k of ['accept','post']){const el=get('mode-'+k);if(!el)continue;el.checked=!!cfg?.[k];el.disabled=!prefs||!scope||restoring||writing||!!prefError;get('mode-'+k+'-state').textContent=modeText(k,n,st);}}
+    function paintModes(n,st){
+      const seen=new Set();
+      for(const k of ['accept','post']){
+        const el=get('mode-'+k),hint=get('mode-'+k+'-state');
+        el.checked=!!cfg?.[k];el.disabled=!prefs||!scope||restoring||writing||!!prefError;
+        const msg=modeText(k,n,st);
+        if(hint.textContent!==msg)hint.textContent=msg;
+        hint.hidden=!el.checked||!!st?.blocked||!!st?.pending||quotaDone(n)||seen.has(msg);
+        seen.add(msg);
+      }
+    }
+    get('config').onclick=()=>{
+      const panel=get('settings');
+      panel.hidden=!panel.hidden;
+      get('config').setAttribute('aria-expanded',String(!panel.hidden));
+    };
     function installPrefs(next){cfg=next;prefs?.use(scope,cfg);if(cfg){get('speed').checked=cfg.speed;get('loss').value=String(cfg.loss);get('budget').value=cfg.budget===null?'':String(cfg.budget);get('attempts').value=String(cfg.attempts);}}
     async function savePrefs(patch){
       if(!prefs||writing||!cfg||!scope||restoring||scopeRead?.()!==scope)return false;
@@ -104,17 +146,23 @@
       if(hasManaged&&!cfg?.post){get('speed').checked=state.speedMode===true;const limit=state.speedMode?state.speedLimit:managedLimit??150000;if(managedLimit!==limit){get('loss').value=String(limit);managedLimit=limit;}managedSpeed=true;}else if(managedSpeed&&!cfg?.post){get('speed').checked=false;get('loss').value='150000';managedSpeed=false;managedLimit=null;}
       const available=!isActive||state?.appendAvailable;current=!available||canResume&&!state?.appendAvailable?{ready:false}:proposal(source,native);currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=available&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false};postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
-      const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[])||'暂无建议';if(advice.innerHTML!==html)advice.innerHTML=html;}
+      const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[]);if(advice.innerHTML!==html)advice.innerHTML=html;}
       const currentScope=!!native?.scope&&state?.scope===native.scope;
-      const daily=currentScope&&session.daily?.(native.day);const jobs=currentScope?jobMarkup(daily&&cfg&&state.jobs?.some(j=>j.recurring)?{...state,dailyRemaining:Math.max(0,cfg.loss-daily.loss)}:state)+(daily?'<p class="pc-trade-mode-state">今日累计成交费 '+money(daily.success)+' · 额外损失 '+money(daily.loss)+'</p>':''):'';
+      const daily=currentScope&&native.day&&session.daily?.(native.day);
+      const jobs=currentScope?jobMarkup(daily&&cfg&&state.jobs?.some(j=>j.recurring)?{...state,dailyRemaining:Math.max(0,cfg.loss-daily.loss)}:state):'';
+      const costs=get('daily'),limit=cfg?.loss;
+      const totals=daily?'<span>今日成交费用<b>'+money(daily.success)+'</b></span><span>今日额外损失<b class="pc-trade-loss-value">'+money(daily.loss)+(limit?' / '+money(limit):'')+'</b></span>':'';
+      if(costs.innerHTML!==totals)costs.innerHTML=totals;
+      costs.hidden=!totals;
+      get('history').hidden=!jobs;
+      get('history-count').textContent=jobs?String(state.jobs?.length??0):'';
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
-      get('job').hidden=!jobs;
       const standing=!!(cfg?.accept||cfg?.post),show=available&&!starting&&!restoring&&!standing;
       get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次'+(posting.plan.speedMode?' · 省时额外最多 '+money(posting.plan.maxLoss):''):posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
       get('post-start').disabled=!show||!posting.ready||!!wait;
-      get('auto-summary').innerHTML=show&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
+      get('auto-summary').innerHTML=available&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
         '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
-      const html=show&&current.ready?cards(batch.steps):'';
+      const html=available&&current.ready?cards(batch.steps):'';
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
       get('start').disabled=!show||(!current.ready&&currentKey!=='resume')||!!state?.blocked||!!state?.pending;
@@ -122,7 +170,26 @@
       for(const id of ['budget','attempts'])get(id).disabled=!show;
       get('speed').disabled=hasManaged?starting||restoring||!state.canSetSpeed||native?.withdrawSupported!==true&&!state.speedMode:!show||native?.withdrawSupported!==true;
       if(standing&&!starting&&!restoring){get('speed').disabled=native?.withdrawSupported!==true&&!cfg.speed;for(const id of ['attempts','budget'])get(id).disabled=false;}get('loss-row').hidden=false;get('loss').disabled=get('speed').disabled;
-      get('open-native').hidden=isActive||native?.boardReady===true;get('start').hidden=!isActive&&!canResume&&native?.boardReady!==true;
+      const exhausted=quotaDone(native),resume=currentKey==='resume',busy=isActive&&!available;
+      const progress=state?.counts?.total?' · 已成交 '+state.counts.success+' / '+state.counts.total:'';
+      const message=prefError||wait||(clock()<feedbackUntil&&feedback)||
+        (isActive&&currentScope?(state.text||'交换进行中')+progress:resume&&!standing?'已暂停，展开手动交换可继续':
+          exhausted?'今日额度已用尽'+(standing?'，重置后自动继续':''):
+          !standing&&native?.ready===false?native.reason:
+          !standing&&!current.ready&&!posting.ready&&current.reason===posting.reason?current.reason:'');
+      const notice=get('notice');
+      if(notice.textContent!==message)notice.textContent=message||'';
+      notice.hidden=!message;
+      get('pause').hidden=get('pause').disabled;
+      get('once').hidden=busy||exhausted&&!resume;
+      get('counts').textContent=resume?'· 已暂停':standing?'· 关闭自动托管后可手动执行':
+        [current.ready?'即时 '+batch.steps.length+' 笔':'',posting.ready?'挂单 '+posting.batch.steps.length+' 笔':''].filter(Boolean).join(' · ');
+      get('open-native').hidden=isActive||resume||native?.boardReady===true;
+      get('start').hidden=get('start').disabled;
+      get('post-start').hidden=get('post-start').disabled;
+      get('instant').hidden=!resume&&!current.ready&&get('open-native').hidden&&posting.ready&&!current.reason;
+      get('post').hidden=resume||!posting.ready&&(!!wait||current.reason===posting.reason);
+
       get('open-native').disabled=starting||restoring||!source?.scope;
     }
     function read(){

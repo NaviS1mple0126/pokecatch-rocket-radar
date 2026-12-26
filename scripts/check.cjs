@@ -9,6 +9,7 @@ const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), 
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
+testFiles.push('scripts/nursery-layout-smoke.cjs', 'scripts/trade-layout-smoke.cjs');
 testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
 const packaged=new Set(require('./package.cjs').files());
 assert.ok(manifest.content_scripts.every(entry=>[...(entry.js||[]),...(entry.css||[])].every(file=>packaged.has(file))), 'manifest 引用的运行脚本须全部打包');

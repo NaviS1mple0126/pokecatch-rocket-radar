@@ -240,24 +240,25 @@
       catchUp?.pending===false&&catchUp?.launching===false;
   }
   // 普通非闪野怪不妨碍电脑名单轮换或催蛋。仅孵化可能在未满队时把新成员加入当前战斗。
-  function nurserySettlementReason(c,collect=true){
+  function nurserySettlementReason(c,collect=true,allowTower=true){
     const {adv,save}=c,b=adv.battle,game=namespace.Game;
-    if(adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward)return '等待特殊玩法或奖励结算';
-    if(!b)return '';
+    if(adv.pending||adv.event||adv.zone||adv.league||adv.reward)return '等待特殊玩法或奖励结算';
+    if(adv.tower&&(!allowTower||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
+    if(!b&&!adv.tower)return '';
     const node=Array.isArray(adv.nodes)&&nurseryInt(adv.node)?adv.nodes[adv.node]:null;
-    if(b.kind!=='wild'||!nurseryInt(b.wk)||b.wk+1!==save.wildN||!node||node.type!=='wild'||
+    if(!adv.tower&&(b.kind!=='wild'||!nurseryInt(b.wk)||b.wk+1!==save.wildN||!node||node.type!=='wild'||
       [b,node].some(x=>['roam','roamer','megaRaid','boss','event','raid','special','phenom','way','static','zone'].some(k=>x[k]))||
       !Array.isArray(b.enemies)||!b.enemies.length||b.enemies.length>6||!b.enemies.every(m=>{
         const dex=game.DEX?.[m?.id];return nurseryInt(m?.id)&&m.id>0&&m.shiny===false&&!m.veiled&&!m.mask&&!m.boss&&!m.elite&&!m.spirit&&!m.nocatch&&
           dex?.legendary===false&&dex.mythical===false&&!dex.unique&&!dex.mega;
-      }))return '等待特殊、异色或未知战斗结算';
+      })))return '等待特殊、异色或未知战斗结算';
     if(!collect)return ''; // 电脑入驻、取回与催蛋不会走孵化后自动入队的原生路径。
     if(namespace.CONFIG?.TEAM_SIZE!==6||!Array.isArray(save.team)||save.team.length!==6||new Set(save.team).size!==6||
       !Array.isArray(save.mons)||!save.team.every(uid=>nurseryUid(uid)&&save.mons.some(m=>m?.uid===uid&&!m.lent)))return '队伍未满或无法核实，等待战斗结束后收蛋';
     return '';
   }
   function nurseryNativeCore(c){return nurserySourceReady()&&!nurserySettlementReason(c,false)&&nurseryPointers.size===0;}
-  const nurseryRouteProof=c=>c?.adv.battle?JSON.stringify([c.save.wildN,c.adv.chapter,c.adv.node,c.adv.battle,c.save.team,c.save.road]):null;
+  const nurseryRouteProof=c=>c?.adv.battle||c?.adv.tower?JSON.stringify([c.save.wildN,c.adv.chapter,c.adv.node,c.adv.battle,c.save.team,c.save.road,c.adv.tower,c.adv.tower&&c.save[c.adv.tower.kind??'tower']?.run]):null;
   const nurseryRouteIntact=(proof,c)=>!proof||proof===nurseryRouteProof(c);
   function nurseryIdleReason(c,action='strict'){
     const doc=root.document;
@@ -269,7 +270,6 @@
     if(doc.hidden&&doc.querySelector('#modal-root.open:not([hidden]),dialog:modal')||
        doc.querySelector('.mon-sorting,.lk-fx,.hatch-fx,#pen-eggs .hatching,#screen-pension.active #pen-grid .pc-cell.picked'))return '等待原生操作或动画结束';
     if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable="true"],[contenteditable=""]')&&doc.activeElement.closest?.('.screen.active'))return '等待原生输入结束';
-    // Avoid active minigame/transaction screens without a universal read-only activity signal.
     return ['adventure','team','pension','pokedex','map','shop','achievements','gems'].includes(namespace.App?.current)?'':'等待离开交易或其他特殊页面';
   }
   function nurseryNativeIdle(c,action='strict'){return !nurseryIdleReason(c,action);}
@@ -329,9 +329,9 @@
     if(typeof game.hatchEgg!=='function')return reject('原生孵化入口不可用');
     // 与原按钮相同的原生孵化业务函数；在同步重核对之后调用一次，跳过纯展示动画而非奖励/保存。
     try{
-      const route=c.adv.battle?JSON.stringify([save.wildN,c.adv.chapter,c.adv.node,c.adv.battle,save.team]):null;
+      const route=nurseryRouteProof(c);
       const result=game.hatchEgg(request.uid),after=context(),remaining=after?.save?.pension?.eggs?.map(e=>e.uid);
-      const intact=!route||after&&route===JSON.stringify([after.save.wildN,after.adv.chapter,after.adv.node,after.adv.battle,after.save.team]);
+      const intact=nurseryRouteIntact(route,after);
       const exact=!!result&&!result.error&&after&&intact&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
         Array.isArray(remaining)&&remaining.length<=4&&remaining.every(nurseryUid)&&new Set(remaining).size===remaining.length&&!remaining.includes(request.uid)&&
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
@@ -965,7 +965,7 @@
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
     }
   }
-  let natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>namespaceBuild,context,scopeOf:scope,sourceReady:nurserySourceReady,idleReason:c=>!nurserySourceReady()?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false),document:root.document,now:Date.now});
+  let natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>namespaceBuild,context,scopeOf:scope,sourceReady:nurserySourceReady,idleReason:c=>!nurserySourceReady()?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false,false),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
     sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});}
   root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();},{once:true});

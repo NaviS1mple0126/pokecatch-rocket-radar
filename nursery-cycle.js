@@ -12,6 +12,17 @@
   const eggRows = a => array(a,4) && a.every(e=>e && uid(e.uid) && typeof e.ready==='boolean' && (e.disposition===undefined||['collect','skip','resolve','unknown'].includes(e.disposition))) && unique(a.map(e=>e.uid));
   const same = (a,b) => a.length===b.length && a.every(x=>b.includes(x));
   const flags = ['online','activeTab','sourceReady','clockSure','operationIdle','trackingIdle','offlineIdle','modalIdle','userIdle','snapshotComplete'];
+  // 塔内使用独立副本，来源可以是培育中的个体，但战斗标识必须与原个体分离。
+  function independentTower({adv,save}){
+    const kind=adv.tower?.kind??'tower',node=adv.nodes?.[adv.node],battle=adv.battle;
+    if(!adv.tower||!['candy','tower'].includes(kind)||node?.type!=='trainer')return false;
+    const candy=kind==='candy',run=save[kind]?.run,prefix=candy?'c:':'t:';
+    if(!level(run?.floor)||node.tower!==run.floor||candy!==(node.candy===true)||
+      battle&&(battle.kind!=='trainer'||battle.tower!==run.floor)||
+      !Array.isArray(run.mons)||!run.mons.length||!array(save.pension?.mons,4))return false;
+    const residents=new Set(save.pension.mons.map(r=>r?.mon?.uid));
+    return run.mons.every(m=>uid(m?.src)&&m.uid===prefix+m.src&&!residents.has(m.uid));
+  }
   function eggKind(cfg,s){
     if(cfg?.collectEggs!==true||!int(s?.hatched)||!eggRows(s.eggs))return null;
     return s.eggs.find(e=>e.ready&&['collect','resolve'].includes(e.disposition))?.disposition||null;
@@ -230,5 +241,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

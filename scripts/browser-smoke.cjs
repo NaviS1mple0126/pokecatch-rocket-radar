@@ -11,21 +11,17 @@ const root = rootOption ? path.resolve(rootOption.slice(7))
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function main() {
   if (typeof WebSocket !== 'function') throw new Error('请使用 node --experimental-websocket scripts/browser-smoke.cjs');
-  const continueOnly = process.argv.includes('--title-continue');
-  const berriesOnly = process.argv.includes('--berries');
-  const updatesOnly = process.argv.includes('--updates');
+  const flag = name => process.argv.includes('--' + name);
+  const continueOnly = flag('title-continue'), berriesOnly = flag('berries'), updatesOnly = flag('updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
-  const navigationOnly = process.argv.includes('--navigation');
-  const todayOnly = process.argv.includes('--today-layout'), hudOnly = todayOnly || process.argv.includes('--hud');
-  const eliteOnly = process.argv.includes('--elite');
+  const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout');
+  const pageTest = ['trade','nursery'].find(flag), hudOnly = !!pageTest || todayOnly || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
   // 只装载正式运行清单，排除工作目录的临时脚本和代理文件。
-  for (const file of require('./package.cjs').files(root)) {
-    const to = path.join(extension, file);
-    fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, file), to);
-  }
+  for (const file of require('./package.cjs').files(root))
+    fs.cpSync(path.join(root, file),path.join(extension, file));
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
   const boot = continueOnly || berriesOnly || updatesOnly || navigationOnly || hudOnly || eliteOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
@@ -54,6 +50,7 @@ async function main() {
     'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
     's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
   const server = http.createServer((req, res) => {
+    if ((hudOnly || navigationOnly) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {
@@ -384,6 +381,7 @@ async function main() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
+      if (pageTest) return await require('./'+pageTest+'-layout-smoke.cjs')({call,game,controls,sourceSession,delay,temp});
       await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay, todayOnly });if(todayOnly)return;
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
@@ -426,6 +424,7 @@ async function main() {
           const panel=document.getElementById('pc-panel').getBoundingClientRect();
           const card=document.querySelector('.pc-guide-card'), rect=card.getBoundingClientRect();
           const scroll=document.getElementById('pc-offline-guide-scroll');
+          if (getComputedStyle(card).overflowY==='auto') card.scrollTop=card.scrollHeight;
           const done=document.getElementById('pc-offline-guide-done').getBoundingClientRect();
           return {contained:rect.left>=panel.left && rect.right<=panel.right && rect.top>=panel.top && rect.bottom<=panel.bottom,
             noOverflow:card.scrollWidth<=card.clientWidth && scroll.scrollWidth<=scroll.clientWidth,
@@ -554,7 +553,7 @@ async function main() {
       assert.deepEqual(fallbackResult, { prepared: 2, clicks: 1, restarted: true }, '前台重绘/屏外按钮未正确恢复');
       const recovered = await require('./tracking-recovery-smoke.cjs')(inspect);
       for (const result of recovered) {
-        const expected = result.scenario === 'same' ? ['572', [1]] : result.scenario === 'fallback' ? ['10', [2]] : ['572', []];
+        const expected = {same:['572',[1]],fallback:['10',[2]],single:['25',[1]],none:['572',[]],off:['572',[]]}[result.scenario];
         assert.deepEqual([result.selected, result.clicks], expected, '临近路线恢复 ' + result.scenario);
         if (result.scenario === 'same') { assert.match(result.text, /重新规划泡沫栗鼠/); assert.match(result.list, /30.0%/); }
         if (result.scenario === 'fallback') assert.match(result.text, /补图鉴收益自动改追绿毛虫/);

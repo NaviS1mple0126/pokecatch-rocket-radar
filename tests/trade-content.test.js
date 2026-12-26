@@ -70,6 +70,9 @@ for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','s
   for(let i=0;i<28;i++)await next();
   assert.equal(calls.filter(x=>x==='post-confirm').length,1);assert.equal(n.get().worldOuts.length,0);
   n.set({...n.get(),worldDay:{d:day,ns:[5,2,1]}});await next();assert.match(get('trade-mode-accept-state').textContent,/今日完成/);
+  assert.equal(get('trade-once').hidden,true);
+  assert.equal(get('trade-mode-accept-state').hidden,true);
+  assert.match(get('trade-notice').textContent,/重置后自动继续/);
   assert.equal(instant.checked,true);assert.equal(post.checked,false);assert.deepEqual(n.calls,[]);return;
  }
  if(mode==='legacy-bound'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.match(get('trade-job').innerHTML,/已成交 1/);return;}
