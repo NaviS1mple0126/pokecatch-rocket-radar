@@ -22,10 +22,10 @@
   for(const j of plan.jobs){
    const kind=stepKind(j?.kind);
    if(!['accept','post'].includes(kind)||!uid(j.uid)||!positive(j.give)||!positive(j.want)||j.give===j.want||!positive(j.fee)||
-     !nat(j.tier)||j.tier>2||!uid(j.walletKey)||seen.has(j.uid)||targets.has(j.want)||
+     !nat(j.tier)||j.tier>2||j.stockMode!=null&&!['duplicate','singleton'].includes(j.stockMode)||!uid(j.walletKey)||seen.has(j.uid)||targets.has(j.want)||
      (kind==='accept'&&(!uid(j.offerId)||offerIds.has(j.offerId))))return null;
    seen.add(j.uid);targets.add(j.want);if(j.offerId)offerIds.add(j.offerId);
-   jobs.push({kind,uid:j.uid,give:j.give,want:j.want,receive:positive(j.receive)?j.receive:j.want,tier:j.tier,fee:j.fee,walletKey:j.walletKey,...(kind==='accept'?{offerId:j.offerId}:{})});
+   jobs.push({kind,uid:j.uid,give:j.give,want:j.want,receive:positive(j.receive)?j.receive:j.want,tier:j.tier,fee:j.fee,walletKey:j.walletKey,...(j.stockMode?{stockMode:j.stockMode}:{}),...(kind==='accept'?{offerId:j.offerId}:{})});
   }
   if(jobs.reduce((n,j)=>n+j.fee,0)>plan.maxCost)return null;
   return {scope:plan.scope,day:plan.day,resetAt:plan.resetAt,maxCost:plan.maxCost,maxLoss:plan.maxLoss??plan.maxCost,maxAttempts:plan.maxAttempts,allowCancel:plan.allowCancel===true,jobs};
@@ -243,7 +243,7 @@
     const final=await source(),last=candidate(final);
     if(pausedRequested||!current(final)||!guard(true)||!last||last.j.index!==j.index||last.kind!==kind||last.orderId!==c.orderId){await persist({...rec,pending:null});return;}
     let reply;
-    try{reply=await act({scope:p.scope,action,kind,token:pending.id,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
+    try{reply=await act({scope:p.scope,action,kind,token:pending.id,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,stockMode:j.stockMode||'duplicate',offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
     if(reply?.called===false){await finishUnsubmitted(reply.reason||'尚未提交，等待条件恢复',reply.skip===true);return;}
     if(reply?.called!==true){await protect('原生交换结果未知，本次不重放');return;}
     const after=await source();await reconcile(after);

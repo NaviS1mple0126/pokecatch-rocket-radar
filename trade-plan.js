@@ -116,7 +116,7 @@
   }
   // Pure batch preview. Promised incoming mons cover future collection targets, but never
   // justify selling an actual individual or spending money that has not arrived.
-  function batch(snapshot,{budget,allDex=false,maxSteps=8}={}){
+  function batch(snapshot,{budget,allDex=true,maxSteps=8}={}){
     const empty=(reason,ready=false)=>({ready,reason,scope:snapshot?.scope??null,day:snapshot?.day??null,steps:[],cost:0,byWallet:{},remainingQuotas:[],remainingSlots:null});
     const ni=n=>Number.isSafeInteger(n)&&n>=0, text=v=>typeof v==='string'&&v.length>0&&v.length<=128;
     const source=snapshot?.stock,inv=root.PCG_SHINY_INVENTORY;
@@ -158,7 +158,7 @@
     const initialCounts=countsOf(original.values()),baseOptions=[];
     const accept=option=>typeof option?.offerId==='string'&&text(option.offerId);
     const append=(kind,row,target)=>{
-      if(!row||row.autoEligible===false||row.cultivated===true||original.get(row.uid)?.cultivated===true||!text(row.uid)||!integer(row.give)||!integer(row.receive)||!integer(target)||row.give===target||row.give===row.receive||
+      if(!row||row.autoEligible===false||row.cultivated===true||original.get(row.uid)?.cultivated===true||row.protectedUse===true||original.get(row.uid)?.protectedUse===true||!text(row.uid)||!integer(row.give)||!integer(row.receive)||!integer(target)||row.give===target||row.give===row.receive||
         !integer(row.level)||row.level>100||!Number.isInteger(row.tier)||row.tier<0||row.tier>2||!ni(row.fee)||
         !text(row.walletKey)||!wallets.has(row.walletKey)||!text(row.region)||
         original.get(row.uid)?.id!==row.give||(row.copyCount!==undefined&&row.copyCount!==initialCounts.get(row.give))||
@@ -170,7 +170,7 @@
     for(const t of snapshot.targets)if(integer(t?.want)&&Array.isArray(t.options)){
       for(const o of t.options)if(o?.tier===t.tier)append('post',o,t.want);
     }
-    let actual=[...original.values()],cost=0,remainingSlots=snapshot.slots,steps=[],byWallet=new Map();
+    let actual=[...original.values()],cost=0,remainingSlots=snapshot.slots,steps=[],byWallet=new Map(),eligibleGive=false,usefulTarget=false,affordable=false,protectedGive=false;
     try{
       // Greedily choose highest incremental useful gain; the executor independently
       // re-reads this proof after each actual transaction, never blindly chains it.
@@ -179,20 +179,24 @@
         const current=inv.create({...source,mons:[...actual,...promises]}),safeLoss=new Map(),gains=new Map();
         const candidates=[];
         for(const row of baseOptions){
-          if(row.kind!==kind||!held.has(row.uid)||(counts.get(row.give)||0)<=1||!(quota.get(row.tier)>0)||
-            row.fee>budget-cost||row.fee>wallets.get(row.walletKey)||activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive)||
-            (kind==='instant'&&usedOffers.has(row.offerId)))continue;
+          const count=counts.get(row.give)||0,mon=original.get(row.uid),single=count===1;
+          if(row.kind!==kind||!held.has(row.uid)||!count||!(quota.get(row.tier)>0)||(kind==='instant'&&usedOffers.has(row.offerId)))continue;
+          if(single&&!(row.tier===0&&mon?.lowSingleton===true&&source.dex[row.give]?.shiny&&root.PCG_TRADE_SINGLETON?.lowFamily(row.give)&&mon.importantSupport!==true&&row.valueLabel==='低价值重复')){protectedGive=true;continue;}
+          eligibleGive=true;
+          if(activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive))continue;
           if(!gains.has(row.receive))gains.set(row.receive,{gain:current.gain(row.receive),bonusGain:current.bonusGain(row.receive)});
           const {gain,bonusGain}=gains.get(row.receive);
-          if(!integer(gain)||!ni(bonusGain)||!allDex&&!bonusGain)continue;
+          if(!integer(gain)||!ni(bonusGain)||!allDex&&!bonusGain)continue; usefulTarget=true;
+          if(row.fee>budget-cost||row.fee>wallets.get(row.walletKey))continue;affordable=true;
           if(!safeLoss.has(row.uid)){
             const remaining=inv.create({...source,mons:actual.filter(m=>m.uid!==row.uid)});
             safeLoss.set(row.uid,remaining.gain(row.give)===0&&remaining.bonusGain(row.give)===0);
           }
-          if(!safeLoss.get(row.uid))continue;
-          candidates.push({...row,gain,bonusGain});
+          if(!safeLoss.get(row.uid)){protectedGive=true;continue;}
+          const stockMode=single?'singleton':'duplicate',giveRank=single?2:row.valueLabel==='低价值重复'?0:row.valueLabel==='高潜力重复'?3:1;
+          candidates.push({...row,gain,bonusGain,stockMode,giveRank,valueLabel:single?'低价值单闪':row.valueLabel});
         }
-        candidates.sort((a,b)=>(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||b.bonusGain-a.bonusGain||b.gain-a.gain||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0):0)||a.valueScore-b.valueScore||
+        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0):0)||a.valueScore-b.valueScore||
           (a.demandMinutes??0)-(b.demandMinutes??0)||a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
         const next=candidates[0];if(!next)break;
         steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);
@@ -202,9 +206,9 @@
       }
     }catch{return empty('库存边际收益或进化价值待核实');}
     const reason=steps.length?'已核实可补图鉴的安全交换':![...quota.values()].some(n=>n>0)?'今日交换额度已用尽或待核实':
-      '暂无可核实的安全补图鉴方案（检查预算、地区钱包及挂单空位）';
+      !snapshot.immediate.length&&!snapshot.slots?'挂单空位已满':!eligibleGive?(snapshot.safeGiveCount===0||protectedGive||baseOptions.length?'没有可安全换出的重复闪或低价值单闪':snapshot.usefulTargetCount===0?'暂无未补图鉴目标':'暂无可核实的安全匹配'):!usefulTarget?'暂无未补图鉴目标':!affordable?'检查费用上限和地区余额':'没有可安全换出的重复闪或低价值单闪';
     return {ready:true,reason,scope:snapshot.scope,day:snapshot.day,steps,cost,byWallet:Object.fromEntries(byWallet),
       remainingQuotas:[0,1,2].map(tier=>({tier,available:quota.get(tier)??null})),remainingSlots};
   }
-  root.PCG_TRADE_PLAN={account,project,filter,batch};
+  root.PCG_TRADE_PLAN={account,project,filter,batch,speciesValue};
 })(typeof window==='undefined'?globalThis:window);

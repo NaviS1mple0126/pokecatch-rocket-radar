@@ -9,7 +9,10 @@ const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), 
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
-testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs');
+testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
+const packaged=new Set(require('./package.cjs').files());
+assert.ok(manifest.content_scripts.every(entry=>[...(entry.js||[]),...(entry.css||[])].every(file=>packaged.has(file))), 'manifest 引用的运行脚本须全部打包');
+assert.equal(require('./build-trade-singleton-data.cjs').generate(),fs.readFileSync(path.join(root,'trade-singleton-data.js'),'utf8'),'低价值单闪数据须可重现');
 const files = [...new Set([...production, 'updater/core.cjs', 'updater/update.cjs', 'scripts/package.cjs', 'scripts/publish.cjs', 'scripts/publish-mirrors.cjs', 'scripts/build-ios-userscript.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs', 'scripts/restore-source-bytes.cjs', 'sandbox/offline-runtime.js', 'raidlab-background.js', 'raidlab-page.js', 'sandbox/raidlab-host.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js', 'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'sandbox/elite-custom-box.js', 'sandbox/elite-custom-engine.js', 'sandbox/elite-modes.js', 'sandbox/elite-time-env.js', 'sandbox/elite-utils.js', 'sandbox/elite-worker.js', 'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'elite-engine-host.js', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', ...testFiles, 'tests/helpers.cjs', 'tests/native-navigation-harness.cjs', 'tests/hud-selection-fixture.cjs', 'tests/fixtures/encounter-oracle.cjs',  'scripts/check.cjs'])];
 const assets = ['sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'sandbox/elite-wasm.js'];
 files.push(...assets);

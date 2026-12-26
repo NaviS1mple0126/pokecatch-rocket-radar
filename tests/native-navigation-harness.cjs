@@ -32,7 +32,7 @@ function harness({ capture = true, clock = false, build = '123abc' } = {}) {
     sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
   native.window = native; native.top = native;
   vm.createContext(native);
-  vm.runInContext(fs.readFileSync(path.join(root, 'trade-native.js'), 'utf8'), native);
+  for(const f of ['trade-singleton-data.js','trade-singleton.js','trade-native.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),native);
   vm.runInContext(fs.readFileSync(path.join(root, 'trade-forecast.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'native-dex-cache.js'), 'utf8'), native);

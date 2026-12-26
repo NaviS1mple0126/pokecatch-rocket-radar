@@ -41,11 +41,11 @@
       const unused=o=>!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
       const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
       const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
-      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:post?'暂无安全推荐挂单（检查额度、空位与余额）':native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':batch?.ready&&snap.quotas.some(q=>q.available>0)?'暂无能安全补图鉴的即时单':batch?.reason||'暂无即时单'};
+      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':!post&&!snap.immediate.length?'暂无匹配的 NPC 订单':batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
       const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
       const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:false,jobs:batch.steps};
-      const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null])]);
+      const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null,j.stockMode||'duplicate'])]);
       return {ready:true,batch,plan,key};
     }
     async function restore(native){
@@ -145,7 +145,7 @@
     const immediate=instant?(native.board||[]).filter(o=>exact(o)&&o.offerId===job.offerId&&o.want===job.want):[];
     const snap={...p,targets,immediate,offers:native.offers||p.offers,quotas:native.quotas||p.quotas,slots:native.slots??p.slots,wallets:{...p.wallets,...native.wallets}};
     const checked=root.PCG_TRADE_PLAN?.batch?.(snap,{budget:job.fee,maxSteps:1});
-    return checked?.ready===true&&checked.steps?.length===1&&exact(checked.steps[0])&&checked.steps[0].want===job.want;
+    return checked?.ready===true&&checked.steps?.length===1&&exact(checked.steps[0])&&checked.steps[0].want===job.want&&(checked.steps[0].stockMode||'duplicate')===(job.stockMode||'duplicate');
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,sessionFactory=root.PCG_TRADE_SESSION;

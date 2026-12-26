@@ -1,33 +1,35 @@
 // Real content entry plus native event bridge; synthetic game and extension storage only.
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
+const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
- const postFirst=mode!=='instant';
+for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+ const singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
- const m={uid:'trade-a',id:10,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
- const second={uid:'trade-c',id:13,shiny:true,level:20,reg:'kanto'},secondBackup={uid:'trade-d',id:13,shiny:true,level:40,reg:'kanto'};
+ const m={uid:'trade-a',id:firstId,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
+ const second={uid:'trade-c',id:secondId,shiny:true,level:20,reg:'kanto'},secondBackup={uid:'trade-d',id:13,shiny:true,level:40,reg:'kanto'};
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(n.native.Date.now());
- n.set({...s,mons:postFirst?[m,backup,second,secondBackup]:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1,caught:0},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1},13:{n:1,shiny:1},14:{n:1,shiny:1},15:{n:1,shiny:1},4:{n:1}}});
+ n.set({...s,mons:singleton?(postFirst?[m,second]:[m]):postFirst?[m,backup,second,secondBackup]:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1,caught:0},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1},13:{n:1,shiny:1},14:{n:1,shiny:1},15:{n:1,shiny:1},19:{n:1,shiny:1},20:{n:1,shiny:1},161:{n:1,shiny:1},162:{n:1,shiny:1},4:{n:1}}});
  const calls=[];let modal=null,selected=false,market=[],posting=false,seq=0;
  const el=(props={})=>({isConnected:true,hidden:false,disabled:false,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
  const shiny=el(),species=title=>el({title,'.shiny-ico':[shiny]});
  const entry=el({click(){posting=true;calls.push('entry');modal=targetModal;}});
  const target=el({'.ot-box.get':[species('妙蛙种子')],click(){calls.push('target');modal=individual;}});
- const chosen=el({'.ot-box.give':[species('绿毛虫')],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
+ const chosen=el({'.ot-box.give':[species(firstName)],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
  const final=el({textContent:'交换 · 75 000 ₽',click(){calls.push(posting?'post-confirm':'confirm');modal=null;const save=n.get();if(posting){const own=save.mons.find(x=>x.uid===m.uid);n.set({...save,money:save.money-75000,mons:save.mons.filter(x=>x.uid!==m.uid),worldOuts:[{id:'world-post-'+(++seq),world:true,mon:own,want:1,paid:75000,day,expires:n.native.Date.now()+600000}]});return;}n.set({...save,stats:{trades:1},money:save.money-75000,mons:[...save.mons.filter(x=>x.uid!==(postFirst?second.uid:m.uid)),{uid:'received',id:postFirst?4:1,shiny:true,level:20,reg:'kanto'}],worldTaken:[{id:'world-test-1'}]});}});
  const banner=id=>el({'.shiny-ico':[shiny],'.ot-bn-mon img.art':[el({getAttribute:()=>'/'+id})]});
  const group=el({dataset:{k:postFirst?'4:1':'1:1'},click(){posting=false;calls.push('group');selected=true;}});
  const tile=el({dataset:{oid:'world-test-1'},'.ot-box.get':[species(postFirst?'小火龙':'妙蛙种子')],'.ot-box.give':[el({classList:{contains:k=>k==='any'},'.shiny-ico':[shiny]})],click(){calls.push('tile');modal=individual;}});
  const targetModal=el({classList:{contains:k=>k==='ot-pickdlg'},'.ot-cell:not(.ot-wait):not(.ot-fav)':[target]});
- const chosen2=el({'.ot-box.give':[species('独角虫')],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
+ const chosen2=el({'.ot-box.give':[species(secondName)],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
  const individual=el({classList:{contains:k=>k==='ot-pickdlg'},get '.ot-cell:not(.ot-wait):not(.ot-fav)'(){return posting||!postFirst?[chosen]:[chosen2];}});
- const confirm=el({'.ot-bn-side.give':[banner(postFirst?13:10)],'.ot-bn-side.get':[banner(postFirst?4:1)],'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[species('绿毛虫')],'button.primary':[final]});
+ const confirm=el({'.ot-bn-side.give':[banner(postFirst?secondId:firstId)],'.ot-bn-side.get':[banner(postFirst?4:1)],'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[species(firstName)],'button.primary':[final]});
  n.document.querySelectorAll=sel=>sel==='#modal-root.open > .modal.ot-dlg'||sel==='#modal-root.open'?(modal?[modal]:[]):sel.includes('.ot-sp[data-k]')?[group]:sel.includes('.ot-tile[data-oid]')?(selected?[tile]:[]):sel.includes('[data-ot-tab="1"].on')||sel.includes('#ot-offers')||sel.includes('.ot-box.get.add')?[entry]:[];
  n.document.querySelector=sel=>n.document.querySelectorAll(sel)[0]||null;
  ns.UI={...ns.UI,artSrc:id=>'/'+id};ns.App.current='road';ns.App.show=k=>{ns.App.current=k;calls.push('screen:'+k);};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:postFirst?1:3,SHINY_OFFERS:postFirst?1:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
  Object.assign(g,{DEX:{1:{name:'妙蛙种子'},4:{name:'小火龙'},13:{name:'独角虫'},14:{name:'铁壳蛹'},15:{name:'大针蜂'},10:{name:'绿毛虫'},11:{name:'铁甲蛹'},12:{name:'巴大蝶'}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1||postFirst&&id===4,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:mon=>mon.reg,groupOf:()=>0,onSideWild:()=>true,regionOfDex:()=> 'kanto',walletMoney:()=>n.get().money});
+ if(singleton){installCatalogue(ns);g.DEX[firstId].name=firstName;g.DEX[secondId].name=secondName;g.DEX[1].name='妙蛙种子';g.DEX[4].name='小火龙';}
  ns.WorldTrade={shinyDemand:()=>1,caps:()=>[5,2,1],tier:()=>0,moodLevel:()=>1,mood:()=>1,speed:()=>1,monScore:()=>1,delayMin:()=>10,board:()=>market};
  // chrome.storage serializes dictionaries independently of property insertion order.
  const ordered=v=>v===null||typeof v!=='object'?v:Array.isArray(v)?v.map(ordered):Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])]));
@@ -52,12 +54,14 @@ for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound'])t
  if(mode==='legacy-bound'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.match(get('trade-job').innerHTML,/已成交 1/);return;}
  if(mode==='legacy-unknown'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.equal(get('trade-post-start').disabled,true);assert.match(get('trade-post-summary').textContent,/原生|核实|确认/);return;}
  if(mode!=='upgrade'){
- assert.match(get('trade-advice').innerHTML,/挂单/);assert.match(get('trade-auto-summary').innerHTML,/暂无能安全补图鉴的即时单/);
+ assert.match(get('trade-advice').innerHTML,/挂单/);if(singleton)assert.match(get('trade-advice').innerHTML,/低价值单闪/);assert.match(get('trade-auto-summary').innerHTML,/暂无.*NPC|暂无.*安全.*补图鉴/);
  await get('trade-start').onclick({isTrusted:true});assert.deepEqual(calls,[]);
  }
- if(postFirst){if(mode!=='upgrade'){assert.equal(get('trade-post-start').disabled,false);await get('trade-post-start').onclick({isTrusted:true});assert.doesNotMatch(get('trade-post-summary').textContent,/持久交换记录核对失败/);}for(let i=0;i<14&&!calls.includes('post-confirm');i++)await next();await next();await next();assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);}
- market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:postFirst?4:1,want_id:0,have:postFirst?[1,4,10]:[1],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
- await next();get('trade-refresh').onclick();await next();assert.equal(get('trade-start').disabled,false,get('trade-auto-summary').innerHTML);
+ if(postFirst){if(mode!=='upgrade'){assert.equal(get('trade-post-start').disabled,false);await get('trade-post-start').onclick({isTrusted:true});assert.doesNotMatch(get('trade-post-summary').textContent,/持久交换记录核对失败/);}
+ if(mode.startsWith('single-stale')){for(let i=0;i<12&&!calls.includes('individual');i++)await next();assert.ok(calls.includes('individual'));const current=n.get();n.set(mode.endsWith('team')?{...current,team:[m.uid]}:{...current,dex:{...current.dex,162:{shiny:false}}});for(let i=0;i<8;i++)await next();assert.ok(!calls.includes('post-confirm'));assert.equal(n.get().money,200000);assert.ok(n.get().mons.some(x=>x.uid===m.uid));return;}
+ for(let i=0;i<14&&!calls.includes('post-confirm');i++)await next();await next();await next();assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);}
+ market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:postFirst?4:1,want_id:0,have:postFirst?[1,4,firstId]:[1],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
+ await next();get('trade-refresh').onclick();await next();assert.equal(get('trade-start').disabled,false,get('trade-auto-summary').innerHTML);if(singleton)assert.match(get('trade-auto-plan').innerHTML,/低价值单闪/);
  await get('trade-start').onclick({isTrusted:true});
  for(let i=0;i<16&&!calls.includes('confirm');i++)await next();
  assert.deepEqual(calls,postFirst?['screen:trade','entry','target','individual','post-confirm','group','tile','individual','confirm']:['screen:trade','group','tile','individual','confirm'],get('trade-job').innerHTML);

@@ -30,7 +30,7 @@ function files() {
     'sandbox/elite-worker-pool.js', 'sandbox/elite-engine-glue.js', 'sandbox/elite-wasm.js',
     'sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
-    'shiny-bonus.js', 'shiny-inventory.js', 'trade-plan.js', 'trade-native.js', 'trade-forecast.js', 'trade-session.js', 'trade-auto-ui.js', 'trade-plan-ui.js', 'trade-plan.css', 'trade-page.js', 'trade-page.css', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
+    'shiny-bonus.js', 'shiny-inventory.js', 'trade-singleton-data.js', 'trade-singleton.js', 'trade-plan.js', 'trade-native.js', 'trade-forecast.js', 'trade-session.js', 'trade-auto-ui.js', 'trade-plan-ui.js', 'trade-plan.css', 'trade-page.js', 'trade-page.css', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'nursery-eta.js', 'nature-planner.js', 'nature-recommendation.js', 'nature-forecast.js', 'nature-native.js', 'nature-session.js', 'nature-ui.js', 'nature.css', 'mon-tier-native.js', 'native-dex-cache.js', 'navigation-main.js', 'navigation-bridge.js',
 
     'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js',

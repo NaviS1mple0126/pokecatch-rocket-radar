@@ -7,8 +7,23 @@
   const text=x=>String(x||'').trim(), dayOf=at=>parisDay.format(at);
   const all=(el,q)=>Array.from(el?.querySelectorAll?.(q)||[]), one=(el,q)=>{const a=all(el,q);return a.length===1?a[0]:null;};
   const active=x=>x&&x.isConnected!==false&&!x.disabled&&!x.hidden&&(!x.getClientRects||x.getClientRects().length>0);
+  const stockPolicy=()=>root.PCG_TRADE_SINGLETON;
+  function maySend(v,m,mode,{fresh=false}={}){
+    if(!m||!m.shiny||m.fav||m.lent||trained(m)||v.save.team?.includes(m.uid)||(v.save.road||[]).includes(m.uid)||stockPolicy()?.protectedUse(v.save,m))return false;
+    const p=stockPolicy();if(!p)return mode!=='singleton'&&stockOf(v.save).filter(x=>x.shiny&&!x.lent&&x.id===m.id).length>1;
+    const count=p.copies(v.save,m.id);
+    return mode==='singleton'?count===1&&p.nativeEligible(v.ns,v.save,m,{fresh}):count>1;
+  }
+  function collectionProof(v,give,receive){
+    // This inexpensive fingerprint is taken only before preparing and once at
+    // the final consent click. Unrelated captures do not invalidate a prepared order.
+    const e=v.ns.EVOLUTIONS||{},family=new Set([give,receive]);let changed=true;
+    while(changed){changed=false;for(const [id,list] of Object.entries(e)){if(!Array.isArray(list))continue;for(const {to} of list)if(family.has(+id)||family.has(to)){for(const n of [+id,to])if(positive(n)&&!family.has(n)){family.add(n);changed=true;}}}}
+    return JSON.stringify([[...family].sort((a,b)=>a-b).map(n=>[n,!!v.save.dex?.[n]?.shiny]),stockOf(v.save).filter(m=>m.shiny&&family.has(m.id)).map(m=>[m.uid,m.id,!!m.lent]).sort(),
+      [v.save.tradeOut,...(v.save.worldOuts||[])].filter(o=>o?.mon?.shiny&&family.has(o.want)).map(o=>[o.mon.uid,o.want,o.no??null]).sort()]);
+  }
   const validId=x=>typeof x==='string'&&/^world-(?:from-|to-)?[\w:-]+$/.test(x);
-  const key=s=>JSON.stringify([s.kind==='instant'?'accept':s.kind,s.uid,s.give,s.want,s.fee,s.walletKey,s.offerId||null]);
+  const key=s=>JSON.stringify([s.kind==='instant'?'accept':s.kind,s.uid,s.give,s.want,s.fee,s.walletKey,s.offerId||null,s.stockMode||'duplicate']);
   // Native posting consumes one total slot and one shiny slot. Both legacy tradeOut
   // and worldOuts occupy slots until settlement, even across the Paris day boundary.
   function shinyPostSlots(config,outs){
@@ -112,7 +127,7 @@
         if(!market){market=onBoard?[...listed.values()]:[];base.boardReady=onBoard&&(market.length>0||all(document,'#screen-trade.active .ot-sp.can').length===0);}
         const byGive=new Map(),copies=new Map(),pickable=new Map();
         for(const m of raw)if(m?.shiny)copies.set(m.id,(copies.get(m.id)||0)+1);
-        for(const m of save.mons)if(m.shiny&&!m.fav&&!trained(m)&&!m.lent&&!team.has(m.uid)&&g.tradeBlock(m,{last})===null){if(!byGive.has(m.id))byGive.set(m.id,[]);byGive.get(m.id).push(m);}
+        for(const m of save.mons)if(m.shiny&&!m.fav&&!trained(m)&&!m.lent&&!team.has(m.uid)&&!stockPolicy()?.protectedUse(save,m)&&g.tradeBlock(m,{last})===null){if(!byGive.has(m.id))byGive.set(m.id,[]);byGive.get(m.id).push(m);}
         for(const {offerId,give,want,openWant} of market){
           if(give===want||g.normalCaught(want)!==true)continue;
           const tier=g.tierIndex(give);if(tier!==g.tierIndex(want))continue;
@@ -212,7 +227,7 @@
         return{called:true,phase:p.phase};
       }
       const m=save.mons.find(x=>x.uid===p.uid);
-      if(!m||m.id!==p.give||m.fav||trained(m)||g.tradeBlock(m,{last:readOnlyLast(v.save)})!==null){return stop('交换精灵已变化',true);}
+      if(!m||m.id!==p.give||!m.shiny||m.fav||m.lent||trained(m)||save.team?.includes(m.uid)||(save.road||[]).includes(m.uid)||stockPolicy()?.protectedUse(save,m)||g.tradeBlock(m,{last:readOnlyLast(v.save)})!==null){return stop('交换精灵已变化',true);}
       if(p.phase==='postListing'){
         if(!document.querySelector?.('#screen-trade.active [data-ot-tab="1"].on'))return{called:true,phase:p.phase};
         const button=one(document,'#screen-trade.active .ot-box.get.add')||one(document,'#screen-trade.active #ot-post');
@@ -251,6 +266,7 @@
           if(box!==p.confirmBox){p.confirmBox=box;p.confirmAt=now();return{called:true,phase:p.phase};}
           if(button&&price&&Number(price[1].replace(/[^0-9]/g,''))===p.fee&&now()-p.confirmAt>=900&&g.walletMoney(g.groupOf(m.reg))>=p.fee){
             const latest=snapshot(c),preview=g.tradePreview(p.want,true,g.regOf(m),undefined,m.level);
+            if(!maySend(v,m,p.stockMode||'duplicate',{fresh:true})||p.collectionProof!==collectionProof(v,p.give,p.receive))return stop('交换库存或图鉴已变化，未提交本笔',true);
             if(!latest.ready||grant.spent+p.fee>grant.maxCost||!latest.quotas[g.tierIndex(m.id)]?.available||p.kind==='post'&&!latest.slots||Math.round(g.tradeFee(m)/2)!==p.fee||String(g.groupOf(m.reg))!==p.walletKey||preview?.dup!==false||preview.id!==p.receive)return stop('额度、余额、费用或接收目标已变化');
             if(p.kind==='post'&&(!named(box,'get',p.want)||!named(box,'give',p.give))){return stop('原生确认精灵不符，跳过本笔',true);}
             if(p.kind==='accept'){
@@ -285,7 +301,7 @@
       }
       if(!v||!grant||r.scope!==grant.scope||s.scope!==grant.scope||s.day!==grant.day||s.resetAt!==grant.resetAt||!s.ready||!grant.keys.has(k)||pending||!positive(r.action)||r.action<=lastAction||grant.spent+r.fee>grant.maxCost)return{called:false,reason:s.reason||'交换授权或预算待核实'};
       const kind=r.kind==='instant'?'accept':r.kind,m=v.save.mons.find(x=>x.uid===r.uid),g=v.g;
-      if(hasModal()||!m||m.id!==r.give||!m.shiny||m.fav||trained(m)||m.lent||v.save.team.includes(m.uid)||g.tradeBlock(m,{last:readOnlyLast(v.save)})!==null||g.tierIndex(m.id)!==g.tierIndex(r.want)||!s.quotas[g.tierIndex(m.id)]?.available||String(g.groupOf(m.reg))!==r.walletKey||Math.round(g.tradeFee(m)/2)!==r.fee||!(s.wallets[r.walletKey]>=r.fee))return{called:false,reason:'请打开原生交换页，核对精灵及额度'};
+      if(hasModal()||!m||m.id!==r.give||!maySend(v,m,r.stockMode||'duplicate')||!m.shiny||m.fav||trained(m)||m.lent||v.save.team.includes(m.uid)||g.tradeBlock(m,{last:readOnlyLast(v.save)})!==null||g.tierIndex(m.id)!==g.tierIndex(r.want)||!s.quotas[g.tierIndex(m.id)]?.available||String(g.groupOf(m.reg))!==r.walletKey||Math.round(g.tradeFee(m)/2)!==r.fee||!(s.wallets[r.walletKey]>=r.fee))return{called:false,reason:'请打开原生交换页，核对精灵及额度'};
       const receive=g.tradePreview(r.want,true,g.regOf(m),undefined,m.level);if(!receive||receive.dup!==false||r.receive!==receive.id||r.tier!==g.tierIndex(m.id))return{called:false,reason:'原生接收目标已改变'};
       if(v.ns.App?.current!=='trade'){if(typeof v.ns.App?.show!=='function')return{called:false,reason:'请打开游戏市场'};v.ns.App.show('trade');return{called:false,reason:'正在打开游戏市场'};}
       let button,listing=false,postListing=false;
@@ -300,7 +316,7 @@
       }
       if(!active(button))return{called:false,reason:'原生交换入口不可用'};
       if(watches.has(k))return{called:false,reason:'上一笔结果待确认'};
-      lastAction=r.action;lastFailure=null;pending={...r,kind,key:k,openWant:kind==='accept'&&s.board.find(x=>x.offerId===r.offerId&&x.uid===r.uid)?.openWant===true,level:m.level,receive:receive.id,scope:s.scope,phase:kind==='post'?(postListing?'postListing':'target'):listing?'listing':'individual',started:s.now,until:s.now+30000,confirmAt:kind==='accept'?s.now:null,beforeTrades:s.trades,beforeOwned:new Set(s.owned.map(x=>x.uid)),beforeIds:new Set(s.offers.map(x=>x.id)),beforeTaken:new Set((v.save.worldTaken||[]).map(x=>x.id))};
+      lastAction=r.action;lastFailure=null;pending={...r,kind,key:k,collectionProof:collectionProof(v,r.give,r.receive),openWant:kind==='accept'&&s.board.find(x=>x.offerId===r.offerId&&x.uid===r.uid)?.openWant===true,level:m.level,receive:receive.id,scope:s.scope,phase:kind==='post'?(postListing?'postListing':'target'):listing?'listing':'individual',started:s.now,until:s.now+30000,confirmAt:kind==='accept'?s.now:null,beforeTrades:s.trades,beforeOwned:new Set(s.owned.map(x=>x.uid)),beforeIds:new Set(s.offers.map(x=>x.id)),beforeTaken:new Set((v.save.worldTaken||[]).map(x=>x.id))};
       button.click();return{called:true,phase:'preparing'};
     }
     return{status:observe,arm,act,disarm};
