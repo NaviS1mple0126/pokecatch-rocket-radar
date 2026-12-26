@@ -97,7 +97,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await game('document.getElementById("pc-tab-road").click();true');
   assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
   // 三档和稀有度独立常驻：真实浏览器布局及键盘操作，合成页面不会动玩家存档。
-  for(const [width,height] of [[1280,920],[560,850],[360,800]]) {
+  for(const [width,height] of [[1280,920],[560,850],[360,800],[768,350]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);
     await delay(150);
     const scopeLayout=await game(`(() => {

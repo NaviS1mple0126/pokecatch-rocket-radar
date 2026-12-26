@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'a63a60084fb7a47990fd978b96b7dc6920e84dbc'
+          ref: 'c38f17a5bf69f5f2068afb05fc6aa0f412e1b395'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify candidate source and restore source bytes
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne 'a63a60084fb7a47990fd978b96b7dc6920e84dbc') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'ce03eee88d8d06852f88e01c3edce0273d512373') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'c38f17a5bf69f5f2068afb05fc6aa0f412e1b395') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '9bfe9bc7b8f4af406b1ff81914119b7d9125b024') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
