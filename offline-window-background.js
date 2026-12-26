@@ -29,6 +29,7 @@
     await chrome.storage.session.set({ [prefix + tab.id]: {
       tabId: tab.id, sourceId: source.id, windowId: tab.windowId
     } });
+    await chrome.storage.session.remove('pcg.predictionOpening.v1.' + source.id);
     return true;
   }
   async function removed(tabId) {
@@ -43,13 +44,34 @@
         if (tab.windowId !== entry.windowId || tab.pendingUrl) continue;
         const win = await chrome.windows.get(entry.windowId, { populate: true });
         if (!singlePopup(win, entry.tabId)) continue;
+        // 来源关闭后仍在预测；保留“窗口存活”标记直到预测窗关闭，但不再抢焦点。
+        await chrome.storage.session.set({ [key]: { ...entry, sourceId: null } });
         await chrome.windows.update(win.id, win.state === 'minimized'
           ? { state: 'normal', focused: true } : { focused: true });
       } catch { /* 用户可能同时关闭或移动了预测窗。 */ }
     }
   }
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (sender.id !== chrome.runtime.id || message?.type !== 'pcg-offline-window-register') return;
+    if (sender.id !== chrome.runtime.id) return;
+    if (['pcg-offline-window-starting', 'pcg-title-continue-idle'].includes(message?.type)) {
+      if (sender.frameId !== 0 || !gameUrl(sender.url) || !Number.isInteger(sender.tab?.id)) return;
+      queue(async () => {
+        const session = chrome.storage.session, key = 'pcg.predictionOpening.v1.' + sender.tab.id;
+        if (message.type === 'pcg-offline-window-starting') {
+          await session.set({ [key]: Date.now() + 30000 }); return true;
+        }
+        const data = await session.get(null);
+        for (const [k,v] of Object.entries(data)) if (k.startsWith('pcg.predictionOpening.v1.') && Number(v) <= Date.now()) await session.remove(k);
+        if (Object.entries(data).some(([k,v]) => k.startsWith(prefix) ||
+          k.startsWith('pcg.predictionOpening.v1.') && Number(v) > Date.now())) return false;
+        // 已关闭来源标签的预测窗也算：直接询问扩展自身的文档，而不是扫描浏览历史。
+        if (!chrome.runtime.getContexts) return true;
+        const contexts = await chrome.runtime.getContexts({documentUrls:[chrome.runtime.getURL('offline.html')]});
+        return Array.isArray(contexts) && contexts.length === 0;
+      }).then(reply, () => reply(false));
+      return true;
+    }
+    if (message?.type !== 'pcg-offline-window-register') return;
     queue(() => register(sender)).then(reply, () => reply(false));
     return true;
   });

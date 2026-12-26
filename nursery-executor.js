@@ -131,7 +131,7 @@
           p.stage='sent';const reply=returnResident(intent,target,grant.id);
           if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生取回未确认，禁止重试');
-          notice(intent.reason==='retire'?'正在取回已移出训练名单的成员':'正在核实原生取回');return;
+          notice(intent.reason==='retire'?'正在取回已移出训练名单的成员':intent.reason==='idle-clear'?'蛋位已满，无待训练成员，正在取回':'正在核实原生取回');return;
         }
         if(['resolve','collect'].includes(intent.kind)){
           if(typeof eggAction!=='function')return settle(p,true,()=>stop('原生收蛋入口不可用，未执行'));

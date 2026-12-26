@@ -8,6 +8,13 @@
   const active=x=>x&&x.isConnected!==false&&!x.disabled&&!x.hidden&&(!x.getClientRects||x.getClientRects().length>0);
   const validId=x=>typeof x==='string'&&/^world-(?:from-|to-)?[\w:-]+$/.test(x);
   const key=s=>JSON.stringify([s.kind==='instant'?'accept':s.kind,s.uid,s.give,s.want,s.fee,s.walletKey,s.offerId||null]);
+  // Native posting consumes one total slot and one shiny slot. Both legacy tradeOut
+  // and worldOuts occupy slots until settlement, even across the Paris day boundary.
+  function shinyPostSlots(config,outs){
+    if(!positive(config?.OFFERS)||!Array.isArray(outs))return null;
+    const shiny=config.SHINY_OFFERS;if(shiny&&!positive(shiny))return null;
+    return Math.max(0,Math.min(config.OFFERS-outs.length,shiny?shiny-outs.filter(o=>o?.mon?.shiny).length:Infinity));
+  }
   function create({getNamespace,context,scopeOf,sourceReady,idleReason,document=root.document,now=Date.now}){
     let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null;
     const watches=new Map(),receipts=new Map();
@@ -39,7 +46,7 @@
       });
       base.orders=base.offers;
       base.logs=(save.tradeLog||[]).map(l=>({at:l.at,id:l.tid,orderId:l.tid,uid:l.uid,give:l.id,shiny:!!l.shiny,step:l.step}));
-      const slots=ns.CONFIG.WORLD_TRADE.OFFERS;if(positive(slots))base.slots=Math.max(0,slots-outs.length);
+      base.slots=shinyPostSlots(ns.CONFIG.WORLD_TRADE,outs);
       if(ns.Clock?.sure!==true||!Array.isArray(caps)||caps.length!==3||!Array.isArray(count)||count.length!==3||!count.every(nonnegative)||!caps.every(positive))return base;
       base.quotas=caps.map((cap,tier)=>{const reserved=(save.worldOuts||[]).filter(o=>o.mon?.shiny&&(!o.day||o.day===day)&&w.tier(o.mon.id)===tier).length;return{tier,cap,used:count[tier],reserved,available:Math.max(0,cap-count[tier]-reserved)};});
       const blocked=sourceReady(c)!==true?'等待游戏同步':idleReason(c);
@@ -243,5 +250,5 @@
     }
     return{status:observe,arm,act,disarm};
   }
-  root.PCG_TRADE_NATIVE={create};
+  root.PCG_TRADE_NATIVE={create,shinyPostSlots};
 })(typeof window==='undefined'?globalThis:window);

@@ -488,17 +488,15 @@
     // 借用、旧版仅 UID 引用及重复身份都参与冲突检测，但只投影完整、非借用、独立的拥有个体。
     for(const {m} of raw){const uid=m?.uid||m;if(nurseryUid(uid))counts.set(uid,(counts.get(uid)||0)+1);}
     const species=new Set(ids),selected=new Set(uids),filtered=species.size||selected.size;
-    const rows=[],byUid=new Map();
-    for(const {m,location} of raw){
+    const rows=[],byUid=new Map();for(const {m,location} of raw){
       if(counts.get(m?.uid)!==1||trade.has(m.uid)||['nursery','underground'].includes(location)&&team.has(m.uid)||filtered&&!species.has(m.id)&&!selected.has(m.uid))continue;
       if(location==='underground'&&!game.DEX?.[m.id])continue;
       const row=nurseryMon(m,c,false);if(row){byUid.set(m.uid,m);rows.push({...row,location,eligible:location==='pc'||location==='nursery',autoDittoEligible:m.id===game.DITTO&&(location==='nursery'||location==='pc'&&!nurseryRoadProtected(m.uid,c))});}
     }
     rows.sort((a,b)=>a.id-b.id||Number(b.shiny)-Number(a.shiny)||a.uid.localeCompare(b.uid));
-    const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;
-    return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(row=>{
-      const mon=byUid.get(row.uid),breedingEligible=nurseryBreeding(mon,c);
-      return {...row,rarity:nurseryRarity(row.id,c),breedingEligible,familyState:nurseryFamily(mon,c,breedingEligible),...nurseryMarketValue(mon,c,breedingEligible)};
+    const total=rows.length,nextOffset=offset+limit<total?offset+limit:null;return {available:true,inventory:{...base,complete:true,rows:rows.slice(offset,offset+limit).map(row=>{
+      const mon=byUid.get(row.uid),breedingEligible=nurseryBreeding(mon,c);let rank=null;try{const value=game.rankOf?.(mon),max=namespace.CONFIG?.UNDERGROUND?.RANK_MAX;if(nurseryInt(value)&&nurseryInt(max)&&value<=max)rank=value;}catch{/* rank unknown; keep other filters available */}
+      return {...row,rank,rarity:nurseryRarity(row.id,c),breedingEligible,familyState:nurseryFamily(mon,c,breedingEligible),...nurseryMarketValue(mon,c,breedingEligible)};
     }),total,offset,nextOffset}};
   }
   // 只投影当前原生产蛋进度、实际授权亲代及加速果库存，不读取任何蛋种或随机值。
@@ -629,7 +627,7 @@
     usedNurseryReturn=request.action;
     const max=namespace.CONFIG?.MAX_LEVEL;
     if (!nurseryGrantIdentity(request,c,now)||!nurseryUid(request.uid)||!nurseryInt(max)||
-      !(nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid)))return reject('授权范围无效');
+      !(request.reason==='idle-clear'||nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid)))return reject('授权范围无效');
     if(!nurseryNativeIdle(c,'roster'))return retry('原生状态已变化');
     if (!Array.isArray(p?.mons)||p.mons.length>4||!Array.isArray(save.mons)||!Array.isArray(save.team)||!nurseryUnderValid(save)||typeof game.fromPension!=='function'||typeof game.storageFull!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true||game.storageFull()!==false)return retry('原生数据或PC容量待核实');
     const old=p.mons.map(x=>x?.mon);
@@ -649,6 +647,8 @@
         const selection=nurseryRoster(nurseryGrant,roster);
         if(selection.mode!=='train'||nurseryGrant.parents.length&&!selection.incubKnown)return retry('当前原生条件已切换至繁育');
       }
+    }else if(purpose==='idle-clear'){const r=nurseryCycle({uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery,first=r?.residents?.find(m=>m.ditto)||r?.residents?.[0];
+      if(mode!=='train'||nurseryGrant.mode!=='auto'||!nurseryGrant.parents.some(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto)||nurseryGrant.queue.some(q=>!q.retireOnly)||!r?.snapshotComplete||r.switchSafe!==true||!nurseryInt(r.eggCap)||r.eggCap<1||r.eggCap>4||!Array.isArray(r.eggs)||r.eggs.length!==r.eggCap||first?.uid!==target.uid)return retry('蛋位或空训练名单条件已变化');
     }else if(purpose==='isolate'){const r=nurseryCycle({uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery,selection=r?.snapshotComplete&&nurseryRoster(nurseryGrant,r),wanted=new Set(selection?.target?.map(m=>m.uid)),idleMixed=selection?.incubKnown&&!selection.breedingPossible&&r.eggs.length<r.eggCap&&r.residents.some(m=>!m.ditto&&m.breedingEligible===true);if(!selection||r.switchSafe!==true||target.id!==game.DITTO||!nurseryGrant.parents.some(x=>x.uid===target.uid&&!x.retireOnly)||(nurseryGrant.mode==='breed'?'breed':selection.mode)!==mode||!(idleMixed||selection.target.length>0&&(mode==='train'||mode==='breed'&&wanted.has(target.uid)&&(r.residents.some(m=>!m.ditto&&!wanted.has(m.uid)&&m.breedingEligible!==false)||selection.target.some(m=>!m.ditto&&!r.residents.some(x=>x.uid===m.uid))))))return retry('暂退百变怪的混养条件已变化');
     }else if(purpose==='switch'){
       const roster=nurseryCycle({uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery;
@@ -871,8 +871,8 @@
       const used=quotaKnown?counts[tier]:null;
       return {tier,cap,used,reserved,available:used!=null&&reserved!=null?Math.max(0,cap-used-reserved):null};
     }):[];
-    const partial={mode,market,day,resetAt:hi,offers,quotas,slots:Math.max(0,config.OFFERS-rawOuts.length),wallet:nurseryInt(save.money)?save.money:null};
-    if(!nativeMethods.every(k=>typeof game[k]==='function')||!['monScore','delayMin'].every(k=>typeof world[k]==='function')||
+    const partial={mode,market,day,resetAt:hi,offers,quotas,slots:root.PCG_TRADE_NATIVE?.shinyPostSlots(config,rawOuts)??null,wallet:nurseryInt(save.money)?save.money:null};
+    if(!nativeMethods.every(k=>typeof game[k]==='function')||!['monScore','delayMin','shinyDemand'].every(k=>typeof world[k]==='function')||
       !Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||!nurseryUnderValid(save)||
       !save.dex||typeof save.dex!=='object'||Array.isArray(save.dex))return out(partial);
     const raw=[...save.mons.map(mon=>({mon,pc:true})),...save.pension.mons.map(x=>({mon:x?.mon,pc:false})),...nurseryUnderground(save).map(mon=>({mon,pc:false}))];
@@ -912,7 +912,7 @@
     const targets=[];
     for(const id of Object.keys(game.DEX).map(Number)){
       const tier=pos(id)?kind(id):null;
-      if(tier==null||partial.slots===0||!(quotas[tier]?.available>0)||game.normalCaught(id)!==true)continue;
+      if(tier==null||!(partial.slots>0)||!(quotas[tier]?.available>0)||game.normalCaught(id)!==true)continue;
       // 若已登记且原生完全没有向后进化，不会产生新增图鉴；避免昂贵的逐个交换预览。
       if(save.dex[id]?.shiny&&namespace.EVOLUTIONS&&!(namespace.EVOLUTIONS[id]||[]).length)continue;
       const options=[];
@@ -930,7 +930,8 @@
         for(const {row,delay} of ranked.slice(0,uniqueCopy?4:6)){
           const reg=game.regOf(row.mon),preview=game.tradePreview(id,true,reg,undefined,row.mon.level);
           if(!preview||preview.dup!==false||!pos(preview.id)||!game.DEX[preview.id])continue;
-          options.push({give:row.mon.id,uid:row.mon.uid,level:row.mon.level,tier,fee:row.fee,copyCount:row.copyCount,receive:preview.id,demandMinutes:delay,region:reg,walletKey:walletKey(reg),autoEligible:pickerCounts.get(row.mon.id+':'+row.mon.level)===1});
+          const demand=world.shinyDemand(row.mon,id);if(!Number.isInteger(demand)||demand<1||demand>3)continue;
+          options.push({demand,give:row.mon.id,uid:row.mon.uid,level:row.mon.level,tier,fee:row.fee,copyCount:row.copyCount,receive:preview.id,demandMinutes:delay,region:reg,walletKey:walletKey(reg),autoEligible:pickerCounts.get(row.mon.id+':'+row.mon.level)===1});
           if(++accepted>=(uniqueCopy?3:5))break;
         }
       }

@@ -504,7 +504,8 @@
   function candidate(s, { hasShiny, chapter, need, active, pinned = false, state }) {
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
     const provisional = pinned && state === 'deferred';
-    const rateClass = provisional ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
+    const narrow = !pinned && s.safe === false && outcome.state === 'catch';
+    const rateClass = provisional || narrow ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : '';
     const bonus = s.shinyBonusGain === undefined ? '' : `<span class="pc-probability" title="沿进化路径可新增的闪光属性图鉴进度，已扣可进化库存；并非立即提高路闪概率">${bonusLabel(s.shinyBonusGain)}</span>`;
@@ -515,11 +516,11 @@
     const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">闪率 1/${number(s.denominator)}</span>` : '';
     const rarityBadge = `<span class="pc-probability">${rarityLabels[rarity(s.id)]}</span>`;
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
-      : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.entries?.length || 0} 场</span>`
+      : s.safe ? `<span class="pc-probability" title="已逐点验证入图序号并保留遭遇余量，仍需点击后复核">多落点 ${s.window ? s.window.end - s.window.start + 1 : s.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="单点或遭遇余量不足，自动换图会暂停">窄窗口</span>';
     const time = pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
-    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" data-outcome="${escape(provisional ? 'unknown' : outcome.state)}" aria-label="${escape(s.name)}，预计${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
-      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${escape(outcome.label)}</strong><span>${provisional ? '临近复核' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
+    return `<button type="button" class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" data-outcome="${escape(provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${narrow ? '入图窗口不足，' : ''}${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
+      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${narrow ? '入图窗口不足' : escape(outcome.label)}</strong><span>${provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
       <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)}${s.collection.coveredByStock ? ' · 库存可补此形态' : ''} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
       ${outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}

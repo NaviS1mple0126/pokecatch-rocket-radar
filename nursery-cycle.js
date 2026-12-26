@@ -59,10 +59,18 @@
     const target=mode==='breed'?[ditto,...breeders]:(preference==='breed'?[]:train);
     return {mode,preference,target,authorized,active,parentIds,train,breedingPossible,incubKnown,fixed,hasDitto:d.length>0,hasBreeder:breederPool.length>0,fullParents:parents.filter(p=>byUid.get(p.uid)?.familyState==='full').length};
   }
+  // In automatic breeding/training rotation, full incubators and an explicitly empty
+  // training list mean the resident slots should be empty, not silently fixed.
+  // A collect-only or train-only authorization does not grant this exception.
+  function idleClear(cfg,s){
+    if(cfg?.mode!=='auto'||!cfg.parents?.some(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto)||cfg.queue?.some(q=>!q.retireOnly)||
+      !eggRows(s?.eggs)||!int(s.eggCap)||s.eggCap<1||s.eggCap>4||s.eggs.length!==s.eggCap||!rowsOk(s.residents,4))return null;
+    return s.residents.find(m=>m.ditto)||s.residents[0]||null;
+  }
   // Pure no-work observations only. They can explain waiting during battle; never manufacture action proof.
   function passiveReason(cfg,s){
     if(!s||cfg?.scope!==s.scope||!s.sourceReady||!s.snapshotComplete||!rowsOk(s.residents,4)||!rowsOk(s.candidates,128)||!eggRows(s.eggs))return '';
-    if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&e.disposition!=='skip'))return '';
+    if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&e.disposition!=='skip')||idleClear(cfg,s))return '';
     if(!cfg.queue?.length){
       if(cfg.parents?.length&&['auto','breed'].includes(cfg.mode)&&!roster(cfg,s).hasDitto)return '未找到可用百变怪，暂停后重新开始托管或手动指定百变怪'+(cfg.collectEggs===true?'；现有就绪蛋仍会照常收取':'');
       if(!cfg.parents?.length&&cfg.collectEggs===true)return s.eggs.some(e=>e.ready)?'当前就绪蛋为明确跳过的重复异色蛋，等待其他蛋':'暂无可收取的就绪蛋';
@@ -85,6 +93,12 @@
     }
     const retiring=s.residents.find(m=>!m.ditto&&cfg.queue.some(q=>q.uid===m.uid&&q.retireOnly)&&!(cfg.parents||[]).some(p=>p.uid===m.uid));
     if(retiring){if(s.switchSafe===false||!actionIdle(s,null))return wait('等待培养结算后取回已移除成员');if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('电脑满了，等待空位取回');return action('remove',retiring.uid,{mode:cfg.mode==='breed'?'breed':'train',reason:'retire'});}
+    const clear=idleClear(cfg,s);
+    if(clear){
+      if(!actionIdle(s,null)||s.switchSafe!==true)return wait('蛋位已满，无训练成员，等待安全取回');
+      if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('电脑满了，等待空位取回');
+      return action('remove',clear.uid,{mode:'train',reason:'idle-clear'});
+    }
     const selection=roster(cfg,s),{mode,preference,target,authorized,active}=selection;
     if((preference==='auto'||preference==='breed')&&(cfg.parents||[]).length&&!selection.incubKnown)return wait('孵化槽状态待核实');
     if(mode==='train'&&['train','auto'].includes(preference)&&!s.residents.some(m=>m.ditto)){
@@ -216,5 +230,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={guard,eggKind,actionIdle,passiveReason,roster,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -27,7 +27,7 @@
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
-    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire'].includes(p.intent.reason))&&
+    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
     (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
   function create(storage,keyFor,id=()=>root.crypto.randomUUID()){
@@ -118,7 +118,12 @@
           !validFeedIntent(intent)||!F.sameAction(expected,intent))throw Error('催蛋授权或证明无效');
       }else {
         const list=intent.kind==='remove'?[...cfg.queue,...cfg.parents]:intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue.filter(x=>!x.retireOnly);
-        const replace=list.some(x=>x.uid===intent.uid);
+        const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null);
+        const clearing=intent.reason==='idle-clear'&&intent.kind==='remove'&&intent.mode==='train'&&
+          C?.idleClear(cfg,before)?.uid===intent.uid&&before.switchSafe===true&&before.pcSpaceKnown===true&&integer(before.pcFree)&&before.pcFree>0&&
+          before.hatched===intent.hatched&&equal(before.eggs.map(e=>e.uid),intent.eggUids);
+        if(intent.reason==='idle-clear'&&!clearing)throw Error('空训练名单取回条件未确认');
+        const replace=clearing||list.some(x=>x.uid===intent.uid);
         if(intent.reason==='retire'&&!(intent.kind==='remove'&&cfg.queue.some(x=>x.uid===intent.uid&&x.retireOnly)&&!cfg.parents.some(x=>x.uid===intent.uid)&&before.residents.some(m=>m.uid===intent.uid&&!m.ditto)))throw Error('取回已移除成员授权无效');
         if(intent.reason!=='retire'&&cfg.queue.some(x=>x.uid===intent.uid&&x.retireOnly))throw Error('已移除成员仅允许取回');
         if(intent.reason==='isolate'&&!(intent.kind==='remove'&&cfg.parents.some(x=>x.uid===intent.uid&&!x.retireOnly)&&before.residents.some(m=>m.uid===intent.uid&&m.ditto===true)))throw Error('暂退百变怪授权无效');

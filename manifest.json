@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "6.0.2",
+  "version": "6.0.3",
   "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、性格培养与今日行动。",
   "permissions": [
     "storage",
@@ -150,6 +150,7 @@
         "today-road.js",
         "today-ui.js",
         "today-runtime.js",
+        "title-continue.js",
         "content.js"
       ],
       "run_at": "document_idle"

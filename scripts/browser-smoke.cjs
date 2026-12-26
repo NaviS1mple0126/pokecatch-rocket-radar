@@ -11,6 +11,7 @@ const root = rootOption ? path.resolve(rootOption.slice(7))
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function main() {
   if (typeof WebSocket !== 'function') throw new Error('请使用 node --experimental-websocket scripts/browser-smoke.cjs');
+  const continueOnly = process.argv.includes('--title-continue');
   const berriesOnly = process.argv.includes('--berries');
   const updatesOnly = process.argv.includes('--updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
@@ -26,7 +27,7 @@ async function main() {
     fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, file), to);
   }
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
-  const boot = berriesOnly || updatesOnly || navigationOnly || hudOnly || eliteOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
+  const boot = continueOnly || berriesOnly || updatesOnly || navigationOnly || hudOnly || eliteOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
   for (const m of boot.matchAll(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)) {
     if (!resources.has(new URL(m[0]).pathname)) resources.set(new URL(m[0]).pathname,
       await (await fetch(m[0], { credentials: 'omit', redirect: 'error' })).text());
@@ -55,6 +56,9 @@ async function main() {
   const server = http.createServer((req, res) => {
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
+    if (continueOnly && req.url === '/') {
+      res.end('<!doctype html><body class="titled"><div class="title-fx"><div class="ti-main"><div class="ti-menu"><button class="btn primary lg ti-go">Continuer</button></div></div></div><script>localStorage.setItem("gachamon-save-v1",'+JSON.stringify(fixture)+');window.clicks=0;document.querySelector(".ti-go").onclick=()=>window.clicks++;</script></body>'); return;
+    }
     if (navigationOnly && req.url === '/') {
       res.end('<!doctype html><html><body><h1>原生进章合成验证</h1><div id="modal-root"></div><script>' +
         'localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ')</script>' +
@@ -198,6 +202,17 @@ async function main() {
     await waitRisk('document.getElementById("pc-release").hidden||document.getElementById("pc-release").dataset.mode!=="risk"');
     if(!updatesOnly){
       await evaluate(sourceSession,'if(!document.getElementById("pc-release").hidden)document.getElementById("pc-release-close").click();if(!document.getElementById("pc-panel").hidden)document.getElementById("pc-close").click();true');
+    }
+    if (continueOnly) {
+      await evaluate(sourceSession,'document.getElementById("pc-title-continue").closest("details").open=true');
+      await waitRisk('!document.getElementById("pc-title-continue").disabled');
+      assert.equal(await evaluate(sourceSession,'document.getElementById("pc-title-continue").checked'),false);
+      await evaluate(sourceSession,'document.getElementById("pc-title-continue").click()');
+      await waitRisk('!document.getElementById("pc-title-continue").disabled&&document.getElementById("pc-title-continue").checked');
+      assert.equal(await evaluate(sourceSession,'window.clicks'),0);
+      await call('Page.reload',{},sourceSession); await delay(900);
+      await waitRisk('window.clicks===1'); await delay(1800); assert.equal(await evaluate(sourceSession,'window.clicks'),1);
+      console.log('真实扩展 UI：合成账号开启后刷新仅点一次原生标题按钮。'); return;
     }
     if (eliteOnly) {
       const context = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);

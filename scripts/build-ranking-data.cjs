@@ -9,7 +9,12 @@ function source(file = path.join(ROOT, 'sandbox/elite-data.js')) {
   return {data:JSON.parse(zlib.gunzipSync(compressed)),sha256:crypto.createHash('sha256').update(compressed).digest('hex')};
 }
 function build(file) {
-  const {data,sha256}=source(file), types=Object.entries(data.types).map(([key, row])=>[key,row.name_zh]);
+  const {data,sha256}=source(file), patch=JSON.parse(fs.readFileSync(path.join(__dirname,'ranking-source-0.6.331.json'),'utf8'));
+  if(patch.baseHash!==sha256)throw Error('Ranking delta does not match the bundled baseline');
+  const byId=new Map(data.pokemon.map(p=>[p.id,p]));
+  for(const row of patch.mons){const old=byId.get(row.id);if(old)Object.assign(old,row);else data.pokemon.push(row);}
+  for(const [key,row] of Object.entries(patch.moves))data.moves[key]=Object.assign(data.moves[key]||{},row);
+  const types=Object.entries(data.types).map(([key, row])=>[key,row.name_zh]);
   const validTypes=new Set(types.map(x=>x[0])), used=new Set();
   const validMove=m=>m&&!m.blacklisted&&['phys','spec'].includes(m.cat)&&validTypes.has(m.type)&&Number.isFinite(m.power)&&m.power>0&&Number.isFinite(m.acc)&&m.acc>0&&m.acc<=100;
   const mons=data.pokemon.filter(p=>Number.isSafeInteger(p.id)&&p.id>0&&typeof p.name_zh==='string'&&Array.isArray(p.types)&&p.types.length&&p.types.every(t=>validTypes.has(t))&&['hp','atk','def','spa','spd'].every(k=>Number.isFinite(p.stats?.[k])&&p.stats[k]>0)).map(p=>{
@@ -19,8 +24,8 @@ function build(file) {
   }).sort((a,b)=>a.p.id-b.p.id);
   const keys=[...used].sort(), ids=new Map(keys.map((key,i)=>[key,i]));
   const moves=keys.map(key=>{const m=data.moves[key];return [key,m.name_zh||m.name_fr||key,m.type,m.cat,m.power,m.acc];});
-  return {version:data.meta.version,build:data.meta.build,sourceHash:sha256,types,moves,mons:mons.map(({p,learn})=>[p.id,p.name_zh,p.types,p.stats.hp,p.stats.atk,p.stats.def,p.stats.spa,p.stats.spd,learn.map(key=>ids.get(key))])};
+  return {version:patch.version,build:patch.build,sourceHash:patch.appHash,types,moves,mons:mons.map(({p,learn})=>[p.id,p.name_zh,p.types,p.stats.hp,p.stats.atk,p.stats.def,p.stats.spa,p.stats.spd,learn.map(key=>ids.get(key))])};
 }
-function generate(file){return '// Generated from the bundled offline source by scripts/build-ranking-data.cjs; do not edit.\n(function(root){root.PCG_RANKING_DATA='+JSON.stringify(build(file))+';})(typeof window!=="undefined"?window:globalThis);\n';}
+function generate(file){return '// Generated from verified native game data by scripts/build-ranking-data.cjs; do not edit.\n(function(root){root.PCG_RANKING_DATA='+JSON.stringify(build(file))+';})(typeof window!=="undefined"?window:globalThis);\n';}
 if(require.main===module){const output=path.join(ROOT,'ranking-data.js'), text=generate();if(process.argv.includes('--check')){if(fs.readFileSync(output,'utf8')!==text)throw Error('Ranking data does not match its bundled source');console.log('Ranking data matches bundled source');}else fs.writeFileSync(output,text,'utf8');}
 module.exports={source,build,generate};

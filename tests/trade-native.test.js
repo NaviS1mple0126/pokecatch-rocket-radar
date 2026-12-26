@@ -123,3 +123,21 @@ test('自然交换成交与并行结算或接收转经验：按精确订单日�
  const o=h.save.worldOuts.pop();h.advance(1000);h.save.stats.trades+=2;h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-done'});
  assert.equal(h.status().receipt.outcome,'success');assert.equal(h.status().receipt.charged,75000);
 });
+
+test('闪光挂单取总空位与异色空位较小者，瞬时接单不占挂单位',()=>{
+ const h=harness(),cfg=h.n.CONFIG.WORLD_TRADE,order=(id,shiny)=>({id:'world-'+id,world:true,mon:{uid:'posted-'+id,id:1,reg:'kanto',level:5,shiny},want:2,paid:75000});
+ cfg.SHINY_OFFERS=1;h.save.tradeOut=order(1,true);assert.equal(h.status().slots,0);
+ assert.ok(h.status().board.length,'已满时仍显示可接的即时订单');h.grant([h.step]);
+ assert.match(h.api.act({...h.step,scope:'account',action:1}).reason,/挂单已满/);assert.deepEqual(h.clicks,[]);
+ cfg.SHINY_OFFERS=3;assert.equal(h.status().slots,2);h.save.worldOuts=[order(2,false)];assert.equal(h.status().slots,1);
+ h.save.worldOuts.push(order(3,true));assert.equal(h.status().slots,0);assert.equal(h.status().quotas[0].reserved,1);
+ cfg.SHINY_OFFERS=0;h.save.worldOuts=[];assert.equal(h.status().slots,2,'与原生一样 0 表示仅受总上限限制');
+});
+
+test('选好精灵后游戏异色空位耗尽，不点确认不付费',()=>{
+ const h=harness();h.n.CONFIG.WORLD_TRADE.SHINY_OFFERS=1;h.grant([h.step]);
+ h.api.act({...h.step,scope:'account',action:1});for(const action of [2,3,4])h.api.act({kind:'advance',scope:'account',action});
+ h.save.tradeOut={id:'world-else',world:true,mon:{uid:'another',id:1,reg:'kanto',level:9,shiny:true},want:2,paid:75000};
+ h.advance(1000);const r=h.api.act({kind:'advance',scope:'account',action:5});assert.notEqual(r.phase,'submitted');
+ assert.deepEqual(h.clicks,['entry','target','individual']);assert.equal(h.status().wallets['0'],200000);
+});

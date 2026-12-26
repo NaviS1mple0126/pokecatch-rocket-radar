@@ -17,7 +17,6 @@
   host.id = 'pc-hud';
   host.innerHTML = UI.markup;
   document.body.appendChild(host);
-
   const $ = (id) => document.getElementById(id);
   const shell = window.PCG_HUD_SHELL.bind(host);
   window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false;
@@ -55,6 +54,7 @@
   let activeTab = 'today';
   const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
   const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden, {beforeNative:()=>!isActing&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTrackReason(),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TRADE_PLAN.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.(),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return {scope:snap.scope,road:target&&target.scope===window.PCG_BERRIES.scope(save)&&base.live&&Number.isSafeInteger(target.K)&&target.K>=base.base?{remaining:target.K-base.base,name:target.name,id:target.id}:null,berry:berry.loaded?{enabled:berry.enabled,active:berry.rows.filter(x=>x.remaining>0).length}:null,nursery:house?.kind==='ready'?{residents:house.residents.length,capacity:house.slots,readyEggs:house.clock?house.eggs.filter(x=>x.ready===true).length:undefined}:null};}});
+  window.PCG_TITLE_CONTINUE.bind($, () => offlineHold);
   const canUseBerry = () => riskAccepted()&&!isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
   const berryAuto = window.PCG_BERRY_AUTO.create({
     canRun: canUseBerry,
@@ -803,7 +803,7 @@
         else if (base < selection.base) note.textContent = '进度回退，请核实后重选';
         else if (view.next && view.K === selection.K && strict && currentRow?.captureOutcome && currentRow.captureOutcome.state !== 'catch') note.textContent = '投球条件已变化：' + currentRow.captureOutcome.label + '，请核对捕获设置和实际果效后重选';
         else if (!row || !view.next || view.K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
-        else if (strict && !window.PCG_ROUTING.selectRoute(row, base, true)) note.textContent = '当前没有安全可捕路线（连续安全落点不足），请重新选择';
+        else if (strict && !window.PCG_ROUTING.selectRoute(row, base, true)) note.textContent = row.name + '：没有安全可捕路线（连续安全落点不足），可跨点搜索';
         else {
           if (!reservation.activateOrdinary(row, view.K, contextKey, view.next.tier, save, base, chooseTarget)) note.textContent = track?.restarted ? '已进图，本轮结算前不能切换目标' : '当前无法重选，请先核实预约或本轮结算';
           else { note.textContent = ''; retry.message = ''; }

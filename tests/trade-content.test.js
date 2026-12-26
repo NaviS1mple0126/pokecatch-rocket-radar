@@ -20,15 +20,16 @@ test('manifest + content 今日交换点击授权，逐步原生挂单，到账�
  const confirm=el({'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[species('绿毛虫')],'button.primary':[final]});
  n.document.querySelectorAll=sel=>sel==='#modal-root.open > .modal.ot-dlg'||sel==='#modal-root.open'?(modal?[modal]:[]):sel.includes('[data-ot-tab="1"].on')||sel.includes('#ot-offers')||sel.includes('.ot-box.get.add')?[entry]:[];
  n.document.querySelector=sel=>n.document.querySelectorAll(sel)[0]||null;
- ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3,SHINY_OFFERS:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
  Object.assign(g,{DEX:{1:{name:'妙蛙种子'},10:{name:'绿毛虫'},11:{name:'铁甲蛹'},12:{name:'巴大蝶'}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:mon=>mon.reg,groupOf:()=>0,onSideWild:()=>true,regionOfDex:()=> 'kanto',walletMoney:()=>n.get().money});
- ns.WorldTrade={caps:()=>[5,2,1],tier:()=>0,moodLevel:()=>1,mood:()=>1,speed:()=>1,monScore:()=>1,delayMin:()=>10,board:()=>[]};
+ ns.WorldTrade={shinyDemand:()=>1,caps:()=>[5,2,1],tier:()=>0,moodLevel:()=>1,mood:()=>1,speed:()=>1,monScore:()=>1,delayMin:()=>10,board:()=>[]};
  const mem=new Map(),storage={async get(k){return {[k]:mem.get(k)}},async set(o){for(const [k,v]of Object.entries(o))mem.set(k,JSON.parse(JSON.stringify(v)));}};
  const h=boot({clock:true,storage,setup(ctx){for(const method of ['tradePlan','tradeStatus','tradeArm','tradeAct','tradeDisarm','liveScope'])ctx.PCG_NATIVE_NAVIGATION[method]=n.bridge[method];ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();}});
  n.advance(h.ctx.Date.now()-n.native.Date.now());h.setSave(n.get());const get=id=>h.elements.get('pc-'+id);
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,false,get('trade-auto-summary').innerHTML);
+ assert.match(get('trade-rows').innerHTML,/需求 较低/,'原生需求较低，即使比较延迟为 10 也不显示中等');assert.match(get('trade-summary').innerHTML,/异色挂单空位 3/);
  await get('trade-start').onclick({isTrusted:true});
  for(let i=0;i<12&&calls.filter(x=>x==='confirm').length===0;i++)await next();
  assert.deepEqual(calls.slice(0,4),['entry','target','individual','confirm'],get('trade-job').innerHTML);

@@ -14,7 +14,7 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  g.reached=()=>true;g.tradeBlock=()=>null;g.tradeFee=()=>150000;g.regOf=mon=>mon.reg;g.groupOf=()=> 'from';g.onSideWild=()=>true;
  g.tradePreview=(id,shiny,reg,uid,level)=>{assert.equal(shiny,true);assert.equal(uid,undefined);assert.equal(reg,'kanto');assert.equal(level,20);return {id,dup:id===4};};
  ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3};ns.WorldTrade={caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
-  monScore:mon=>mon.id===129?3:1,delayMin:(mon,id)=>mon.id===129?2:10,board:()=>{throw Error('不得生成挂单');},
+  shinyDemand:(mon,id)=>mon.id===129?1:3,monScore:mon=>mon.id===129?3:1,delayMin:(mon,id)=>mon.id===129?2:10,board:()=>{throw Error('不得生成挂单');},
   day:()=>{throw Error('不得初始化日额度');},shinyLeft:()=>{throw Error('不得初始化额度');}};
  ns.Cloud.trades={wants:()=>{throw Error('不得查询第三方交易');},create:()=>{throw Error('不得挂单');}};
  const before=JSON.stringify(h.get()),q=h.bridge.tradePlan();
@@ -26,6 +26,9 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  assert.equal(q.targets.length,0,'无可挂额度时不再计算无用的逐项预演');
  h.set({...h.get(),worldDay:{d:day,ns:[0,0,0]}});const opened=h.bridge.tradePlan();assert.equal(opened.targets.length,1);const options=opened.targets[0].options;
  assert.deepEqual(Array.from(options,x=>[x.give,x.copyCount,x.fee,x.receive,x.demandMinutes]),[[10,2,75000,1,10],[129,1,75000,1,2]]);
+ assert.deepEqual(Array.from(options,x=>x.demand),[3,1],'需求采用原生档位，不按延迟倒推');
+ ns.CONFIG.WORLD_TRADE.SHINY_OFFERS=1;const old=h.bridge.tradePlan();assert.equal(old.slots,0);assert.equal(old.targets.length,0);
+ ns.CONFIG.WORLD_TRADE.SHINY_OFFERS=3;assert.equal(h.bridge.tradePlan().slots,2);
  assert.equal(q.giveCount,3);assert.equal(JSON.stringify({...h.get(),worldDay:{d:day,ns:[1,0,0]}}),before);assert.deepEqual(h.calls,[]);
  assert.ok(h.replies.every(row=>!JSON.stringify(row).includes('private-')));
  // 原生 registerDex 保存数字 1，不能把已登记目标或库存族群清成未登记。

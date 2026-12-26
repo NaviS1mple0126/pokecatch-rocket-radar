@@ -47,6 +47,7 @@
       const name = 'pcg_offline_rocket_' + (root.crypto?.randomUUID?.() || Date.now().toString(36));
       popup = root.open('about:blank', name, 'width=520,height=760');
       if (!popup) return false;
+      try { root.chrome.runtime.sendMessage({type:'pcg-offline-window-starting'}).catch(()=>{}); } catch {}
       watch(popup, name);
       popup.focus(); return true;
     }

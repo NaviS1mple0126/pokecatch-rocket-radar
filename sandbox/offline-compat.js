@@ -5,7 +5,14 @@
   function inspect(source) {
     if (typeof source !== 'string' || source.length > 12000000) throw new Error('规则脚本缺失或大小异常');
     const text = source.trimEnd();
-    const entry = text.match(/,([$A-Z_a-z][$\w]*)\(\)\}\(\)\}\)\(\);$/);
+    // A terminal .catch(namedHandler) is also used by native 0.6.331. Accept it
+    // only on the reviewed exact App export, with no arguments/other chain or effects.
+    const old = text.match(/,([$A-Z_a-z][$\w]*)\(\)\}\(\)\}\)\(\);$/);
+    const tail = !old && text.match(/,([$A-Z_a-z][$\w]*)\(\)\.catch\(([$A-Z_a-z][$\w]*)\)\}\(\)\}\)\(\);$/);
+    const nativeApp = /(?:^|[,;}])[$A-Z_a-z][$\w]*\.App=\{refresh:[$A-Z_a-z][$\w]*,refreshHeader:[$A-Z_a-z][$\w]*,show:[$A-Z_a-z][$\w]*,communityLine:[$A-Z_a-z][$\w]*,parade:[$A-Z_a-z][$\w]*,get current\(\)\{return [$A-Z_a-z][$\w]*\}\}$/;
+    const oldApp = /(?:^|[,;}])[$A-Z_a-z][$\w]*\.App=\{refresh:[$A-Z_a-z][$\w]*,(?:[$A-Z_a-z][$\w]*:[$A-Z_a-z][$\w]*,)*get current\(\)\{return [$A-Z_a-z][$\w]*\}\}$/;
+    const entry = (old && oldApp.test(text.slice(Math.max(0,old.index-700),old.index)) && old) ||
+      (tail && nativeApp.test(text.slice(Math.max(0,tail.index-400),tail.index)) && tail);
     if (!entry || !/\.App=\{refresh:[\s\S]{1,700}$/.test(text.slice(Math.max(0, entry.index - 700), entry.index))) {
       throw new Error('页面启动结构不兼容，无法隔离在线主循环');
     }

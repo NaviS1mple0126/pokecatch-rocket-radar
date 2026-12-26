@@ -34,7 +34,7 @@
     return '<div class="pc-trade-progress"><span>今日成交</span><strong>'+esc(used??'—')+' / '+esc(cap??'—')+'</strong></div>'+
       (known?'<div class="pc-trade-progress-track" role="progressbar" aria-label="今日交换进度" aria-valuenow="'+used+'" aria-valuemax="'+cap+'"><i style="width:'+Math.min(100,Math.max(0,used/cap*100))+'%"></i></div>':'')+'<div class="pc-trade-mode" data-market-level="'+(Number.isInteger(market?.level)&&market.level>=0&&market.level<4?market.level:'unknown')+'">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+'<details class="pc-trade-market"><summary>未来6小时市场</summary>'+marketForecast(market,s.now)+'</details>'+
       '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div data-tier="'+i+'" data-quota="'+(q?.available===0?'empty':Number.isInteger(q?.available)&&q.available>0?'open':'unknown')+'"><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
-      '<div class="pc-trade-meta"><span>空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
+      '<div class="pc-trade-meta"><span>异色挂单空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
       (quotas.some(q=>q.available==null)?'<small class="pc-trade-note">额度待核实，先打开原生交换页等待更新。</small>':'');
   }
   function offers(s){
@@ -43,7 +43,7 @@
   }
   function card(row){
     const demands=['暂无','较低','中等','较高'];
-    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand])+'</span></div>'+
+    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand]??'待核实')+'</span></div>'+
       (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
       (Number.isInteger(row.alternativeCount)&&row.alternativeCount>0?'<small class="pc-trade-muted">同一换出精灵还有 '+esc(row.alternativeCount)+' 个备选目标，可搜索查看。</small>':'')+
       '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>'+(row.evolutionOnly?'进化可补 ':'可补图鉴 ')+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':row.valueLabel||'有保留副本')+'</span></div>'+

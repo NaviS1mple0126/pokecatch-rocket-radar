@@ -174,3 +174,16 @@ test('已移除的训练成员只允许取回，不必达标，名单外成员�
  assert.equal(C.plan(c,{...s,residents:[mon('unlisted',20)],candidates:[mon('x',10)]},1000).kind,'wait');
  assert.equal(C.plan({...c,parents:[{uid:'x'}]},s,1000).kind,'stop');
 });
+
+test('自动轮换蛋满且训练名单为空时清空在位成员，先退百变怪；仅收蛋、仅繁育、蛋位有空或待训练时不触发',()=>{
+ const d=mon('ditto',40,{ditto:true}),p=mon('parent',60),other=mon('old-train',75),c=cfg([],{mode:'auto',parents:[{uid:'ditto'},{uid:'parent'}]});
+ const s={...orig(),residents:[p,other,d],candidates:[],eggCap:2,eggs:[{uid:'a',ready:false},{uid:'b',ready:false}],switchSafe:true};
+ const intent=C.plan(c,s,1000);assert.equal(intent.kind,'remove');assert.equal(intent.uid,'ditto');assert.equal(intent.reason,'idle-clear');
+ const next={...s,residents:[p,other]};assert.equal(C.plan(c,next,1000).uid,'parent');
+ assert.equal(C.plan(c,{...next,residents:[other]},1000).uid,'old-train');
+ assert.notEqual(C.plan({...c,parents:[],collectEggs:true},s,1000).reason,'idle-clear');
+ for(const mode of ['train','breed'])assert.notEqual(C.plan({...c,mode},s,1000).reason,'idle-clear');
+ assert.notEqual(C.plan({...c,queue:[{uid:'planned',target:100}]},s,1000).reason,'idle-clear');
+ assert.notEqual(C.plan(c,{...s,eggs:s.eggs.slice(0,1)},1000).reason,'idle-clear');
+ assert.equal(C.plan(c,{...s,pcFree:0},1000).kind,'wait');
+});

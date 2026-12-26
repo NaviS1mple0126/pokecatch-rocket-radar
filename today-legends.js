@@ -130,7 +130,9 @@
       const st=W?.state?.(now);
       if(positive(st?.n)&&positive(st.start)&&st.start<=now&&W.open()===true){
         if(st.phase==='shield'&&count(st.day)&&positive(st.dayEnd)&&st.dayEnd>now&&positive(st.shieldEnd)&&st.shieldEnd>=st.dayEnd){
-          const limit=ns.CONFIG?.WORLDBOSS?.PER_DAY,own=save.wb,used=own?.ed===st.n&&own.day===st.day?own.n:null;
+          // Native mine() resets the personal count when either edition or shield day changes.
+          // Mirror its read-only projection, without initializing or modifying the save.
+          const limit=ns.CONFIG?.WORLDBOSS?.PER_DAY,own=save.wb,used=own?.ed===st.n&&own.day===st.day?(own.n??0):0;
           const remaining=positive(limit)&&count(used)&&used<=limit?limit-used:null;
           const phase=ns.Cloud?.hold?'held':!ns.Cloud?.user?'sign-in':!positive(st.hp)?'shield-sync':remaining===0?'spent':'shield';
           events.push({kind:'arceus',boss:493,phase,remaining,until:st.dayEnd});

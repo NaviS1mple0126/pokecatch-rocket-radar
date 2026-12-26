@@ -6,14 +6,14 @@ function fixture(){return {scope:'1:2|all',complete:true,mode:'world',wallet:200
   quotas:[{tier:0,cap:5,used:1,reserved:1,available:3}],offers:[],stock:{
   dex:{10:{n:1,shiny:true},11:{n:1,shiny:true},12:{n:1,shiny:true},129:{n:1,shiny:true},130:{n:1,shiny:true}},
   mons:[mon('a',10),mon('b',10),mon('unique',129),mon('keep',133)]},
-  targets:[{want:1,tier:0,options:[{give:10,uid:'a',receive:1,level:10,tier:0,fee:75000,copyCount:2,demandMinutes:10},
+  targets:[{want:1,tier:0,options:[{give:10,uid:'a',receive:1,level:10,tier:0,fee:75000,copyCount:2,demandMinutes:10,demand:1},
     {give:129,uid:'unique',receive:1,level:10,tier:0,fee:75000,copyCount:1,demandMinutes:2}]},
     {want:4,tier:0,options:[{give:133,uid:'keep',receive:4,level:10,tier:0,fee:75000,copyCount:1,demandMinutes:2}]}]};}
 test('交换方案采用现有图鉴+进化库存边际收益，保护仍可补图鉴个体及默认唯一闪',()=>{
  const c=context(),s=fixture(),p=c.PCG_TRADE_PLAN.project(s,{trainer:{since:1,id:2}});
  assert.equal(p.ready,true);assert.equal(p.rows.length,2);assert.equal(p.rows.some(r=>r.uid==='keep'),false);
  assert.ok(p.rows.every(r=>r.gain>0&&r.bonusGain>0));
- const a=c.PCG_TRADE_PLAN.filter(p);assert.equal(a.length,1);assert.equal(a[0].uid,'a');assert.equal(a[0].demand,2);
+ const a=c.PCG_TRADE_PLAN.filter(p);assert.equal(a.length,1);assert.equal(a[0].uid,'a');assert.equal(a[0].demand,1);
  const b=c.PCG_TRADE_PLAN.filter(p,{unique:true,query:'129'});assert.equal(b.length,1);assert.equal(b[0].unique,true);
  assert.equal(c.PCG_TRADE_PLAN.project(s,{trainer:{since:1,id:9}}).ready,false);
 });

@@ -297,3 +297,16 @@ test('独立预测窗沿用主HUD黑红令牌并保留状态语义、焦点与�
   assert.match(offline, /\.target\[data-state="captured"\]\s*\{[^}]*var\(--pc-success-bg\)/);
   assert.match(offline, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?animation:\s*none/);
 });
+
+test('0.6.331 native terminal boot/catch is removed as a unit; other expressions are rejected',()=>{
+  const api=offline().PCG_OFFLINE_COMPAT;
+  const tail='t.App={refresh:L,refreshHeader:tt,show:ce,communityLine:dt,parade:Bt,get current(){return De}},Ea().catch(Lt)}()})();';
+  const build=sourceStub.slice(0,sourceStub.lastIndexOf('.App=')).replace(/[$a-zA-Z_][$\w]*$/,'')+tail;
+  assert.equal(api.inspect(build).bootstrap,'Ea');
+  const isolated=api.sourceWithoutStartup(build);
+  assert.ok(isolated.endsWith('get current(){return De}}}()})();'));assert.ok(!isolated.includes('Ea().catch'));
+  for(const mutation of ['Ea(1).catch(Lt)','Ea().catch(Lt())','Ea().catch(a.b)','Ea().catch(Lt).finally(X)','other(),Ea().catch(Lt)','Ea().catch(Lt),go()']){
+    assert.throws(()=>api.inspect(build.replace('Ea().catch(Lt)',mutation)),/不兼容/);
+  }
+  assert.throws(()=>api.inspect(build.replace('parade:Bt','parade:Bt()')),/不兼容/);
+});

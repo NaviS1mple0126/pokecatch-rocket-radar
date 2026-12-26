@@ -19,7 +19,7 @@
     const filtered=rows.filter(m=>configurable(m)&&!existing.has(m.uid)&&
       (isParent?(m.ditto?!hasDitto:m.breedingEligible===true&&m.familyState!=='full'):!m.ditto)&&
       (shiny==='all'||m.shiny===(shiny==='shiny'))&&
-      (levels==='all'||(levels==='max'?m.level===100:m.level<100))&&
+      (levels==='all'||(levels==='max'?m.level===100:levels==='ranked'?m.level<100&&Number.isSafeInteger(m.rank)&&m.rank>0:m.level<100))&&
       (rarity==='all'||(rarity==='other'?!['common','uncommon','rare'].includes(tier(m,isParent)):tier(m,isParent)===rarity))&&
       (!q||name(m.id).normalize('NFKC').toLowerCase().includes(q)||String(m.id).includes(q)||
         isParent&&Number.isSafeInteger(m.eggSpecies)&&(name(m.eggSpecies).normalize('NFKC').toLowerCase().includes(q)||String(m.eggSpecies).includes(q))));
@@ -36,8 +36,8 @@
     return filtered;
   }
   function filters(prefix,kind,training=false){return '<div class="pc-nursery-filters'+(training?'':' pc-nursery-filters-parent')+'"><input id="pc-nursery-task-'+prefix+'search" type="search" autocomplete="off" placeholder="搜索名称 / 编号" aria-label="搜索'+kind+'名称或编号">'+
-    '<select id="pc-nursery-task-'+prefix+'shiny" aria-label="'+kind+'异色筛选"><option value="all">全部</option><option value="shiny">异色</option><option value="normal">非异色</option></select>'+
-    '<select id="pc-nursery-task-'+prefix+'levels" aria-label="'+kind+'等级筛选"><option value="all">全部等级</option><option value="unfinished"'+(training?' selected':'')+'>未满级</option><option value="max">已满级</option></select>'+
+    '<select id="pc-nursery-task-'+prefix+'shiny" aria-label="'+kind+'异色筛选"><option value="all">全部</option><option value="shiny"'+(training?' selected':'')+'>异色</option><option value="normal">非异色</option></select>'+
+    '<select id="pc-nursery-task-'+prefix+'levels" aria-label="'+kind+'等级筛选"><option value="all">全部等级</option><option value="unfinished">未满级</option>'+(training?'<option value="ranked" selected>已升阶未满级</option>':'')+'<option value="max">已满级</option></select>'+
     (training?'':'<select id="pc-nursery-task-parent-rarity" aria-label="蛋种稀有度筛选" title="优先按可核实的普通蛋种稀有度筛选，无蛋种记录时显示亲代本身稀有度"><option value="all">全部稀有度</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option><option value="other">其他/未知</option></select>')+'</div>';}
   function pages(prefix){return '<div class="pc-nursery-picker-pages"><span id="pc-nursery-task-'+prefix+'result-count" role="status">读取库存中</span><button type="button" id="pc-nursery-task-'+prefix+'prev" aria-label="上一页">‹</button><button type="button" id="pc-nursery-task-'+prefix+'next" aria-label="下一页">›</button></div>';}
 
@@ -60,7 +60,7 @@
       <label id="pc-nursery-task-recovery-confirm"><input id="pc-nursery-task-recovery-ack" type="checkbox">我已在游戏内核对上次结果</label>
       <button type="button" id="pc-nursery-task-recovery-release">确认解除并保持暂停</button>
     </div>
-    <p id="pc-nursery-task-message" role="status">等待读取库存</p><small>后台托管，仅操作名单成员。临近闪点优先抓闪；取回会重置本轮培养计数。</small></section>`;}
+    <p id="pc-nursery-task-message" role="status">等待读取库存</p><small>自动模式蛋位已满且无待训练成员时取回当前成员。临近闪点优先抓闪；取回会重置本轮培养计数。</small></section>`;}
   function clean(rows){
     if(!Array.isArray(rows))return [];
     const list=rows.slice(0,128).filter(x=>x&&validUid(x.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100);
@@ -74,17 +74,17 @@
   function cleanConfig(value){
     if(Array.isArray(value))return {queue:clean(value),parents:[],mode:'train',feed:normalizeFeed(null)};
     const queue=clean(value?.queue),parents=cleanParents(value?.parents),mode=['auto','train','breed'].includes(value?.mode)?value.mode:'auto';
-    return {queue,parents,mode,feed:normalizeFeed(value?.feed)};
+    return {queue,parents,mode,feed:normalizeFeed(value?.feed),...(typeof value?.collectEggs==='boolean'?{collectEggs:value.collectEggs}:{})};
   }
   function bind($,options){
     const get=k=>$('pc-nursery-task-'+k),native=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local;
-    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false,recovery=null,needsDiagnosis=false,recoveryAt=0,autoRestart=false;
+    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false,recovery=null,needsDiagnosis=false,recoveryAt=0,autoRestart=false,collectReady=false,collectPreference=false;
 
     let inventory=new Map(),scan=null,inventoryAt=0,inventoryReady=false,inventoryError=false,inventoryUnlocked=null,visibleIds={train:new Set(),parent:new Set()};
     const picker={train:{prefix:'train-',target:'target',page:0},parent:{prefix:'parent-',target:'parent-target',page:0}};
     function resetInventory(){
       inventory=new Map();scan=null;inventoryAt=0;inventoryReady=false;inventoryError=false;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};
-      for(const [key,p] of Object.entries(picker)){p.page=0;get(p.prefix+'search').value='';get(p.prefix+'shiny').value='all';get(p.prefix+'levels').value=key==='train'?'unfinished':'all';get(p.target).value='';}get('parent-rarity').value='all';get('parent-market').value='level';
+      for(const [key,p] of Object.entries(picker)){p.page=0;get(p.prefix+'search').value='';get(p.prefix+'shiny').value=key==='train'?'shiny':'all';get(p.prefix+'levels').value=key==='train'?'ranked':'all';get(p.target).value='';}get('parent-rarity').value='all';get('parent-market').value='level';
     }
     function advanceInventory(now){
       if(!scope||typeof native.nurseryInventory!=='function'){inventoryError=true;return;}
@@ -165,9 +165,9 @@
         /^(后台监测中|已启用|已恢复上次)/.test(message)?gateReason(view,true,get('collect').checked&&view?.eggs?.some(e=>e.ready===true)):'';
       get('state').textContent=restore?.active?'等待安全时机':transitioning?'正在核对':recovery?'待核实':
         waiting&&state.phase==='armed'?'已启用 · 等待':({off:'未启用',armed:'运行中',paused:'已暂停',stopped:'已停止'}[state.phase]||state.phase);
-      get('message').textContent=state.pending?message+' · 本次核实结束后可修改':waiting?(restore?.active?'等待接管：':'等待：')+waiting:message;get('start').disabled=!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||!!recovery||(!queue.length&&!parents.length&&!get('collect').checked);
+      get('message').textContent=state.pending?message+' · 本次核实结束后可修改':waiting?(restore?.active?'等待接管：':'等待：')+waiting:message;get('start').disabled=!collectReady||!loaded||!scope||view?.scope!==scope||inventoryUnlocked===false||busy()||!!recovery||(!queue.length&&!parents.length&&!get('collect').checked);
       get('stop').disabled=!transitioning&&!restore?.active&&!autoRestart&&!['armed','paused','stopped'].includes(state.phase);
-      get('collect').disabled=editingBlocked();get('add').disabled=!loaded||!scope||editingBlocked()||!visibleIds.train.size;get('parent-add').disabled=!loaded||!scope||editingBlocked()||!visibleIds.parent.size;get('mode').disabled=editingBlocked();
+      get('collect').disabled=!collectReady||editingBlocked();get('add').disabled=!loaded||!scope||editingBlocked()||!visibleIds.train.size;get('parent-add').disabled=!loaded||!scope||editingBlocked()||!visibleIds.parent.size;get('mode').disabled=editingBlocked();
       for(const p of Object.values(picker))for(const suffix of ['search','shiny','levels'])get(p.prefix+suffix).disabled=false;get('parent-rarity').disabled=false;get('parent-market').disabled=false;renderRecovery();
     }
 
@@ -215,8 +215,8 @@
       if(p!==lastParents){lastParents=p;get('parents').innerHTML=p;}
       get('train-count').textContent=String(queue.filter(q=>!q.retireOnly).length);get('parent-count').textContent=String(parents.filter(p=>!p.retireOnly).length);const automatic=parents.find(p=>p.autoDitto);get('auto-ditto-note').textContent=mode==='train'?'仅训练，不自动寻找新百变怪':automatic?'自动百变怪 · '+(automatic.shiny?'异色':'非异色')+'（本轮已固定）':parents.some(p=>p.ditto&&!p.retireOnly)?'百变怪 · 手选优先':parents.length?'自动百变怪 · 异色优先（开始托管时确定）':'自动百变怪 · 有亲代名单后自动安排';get('mode').value=mode;renderFeed();renderStatus();
     }
-    function save(){const k=key(),value=cleanConfig({queue,parents,mode,feed});if(k&&storage?.set)write=write.catch(()=>{}).then(()=>storage.set({[k]:value})).catch(()=>{message='名单未能保存，刷新后请重新选择';renderStatus();});}
-    async function savedConfig(){const k=key(),stored=(await storage?.get?.(k))?.[k];return !!k&&JSON.stringify(cleanConfig(stored))===JSON.stringify(cleanConfig({queue,parents,mode,feed}));}
+    function save(){const k=key(),value=cleanConfig({queue,parents,mode,feed,collectEggs:collectPreference});if(k&&storage?.set)write=write.catch(()=>{}).then(()=>storage.set({[k]:value})).catch(()=>{message='名单未能保存，刷新后请重新选择';renderStatus();});}
+    async function savedConfig(){const k=key(),stored=(await storage?.get?.(k))?.[k];return !!k&&JSON.stringify(cleanConfig(stored))===JSON.stringify(cleanConfig({queue,parents,mode,feed,collectEggs:collectPreference}));}
     // arm 只登记当前账号会话权限，不执行培育动作；真实动作仍由 executor 的原生/路闪/锁三重检查保护。
     const eggPending=rec=>['collect','resolve'].includes(rec?.pending?.intent?.kind);
     function gateReason(s,action,egg=false){
@@ -286,21 +286,23 @@
       if(!s||s===scope)return;
       const firstAccount=!scope,oldScope=scope,old=restore;
       if(old?.active)journal.pause(oldScope,old.session).catch(()=>{});
-      restore=null;transitioning=false;autoRestart=false;setRecovery(null);needsDiagnosis=false;recoveryAt=0;executor.disable();scope=s;queue=[];parents=[];mode='auto';feed=normalizeFeed(null);loaded=loadedData=false;view=null;lastOptions=lastRows=lastParentOptions=lastParents='';get('collect').checked=false;resetInventory();
+      restore=null;transitioning=false;autoRestart=false;setRecovery(null);needsDiagnosis=false;recoveryAt=0;executor.disable();scope=s;queue=[];parents=[];mode='auto';feed=normalizeFeed(null);loaded=loadedData=false;view=null;lastOptions=lastRows=lastParentOptions=lastParents='';collectReady=collectPreference=false;get('collect').checked=false;resetInventory();
       const rev=++revision,k=key();render();await write;
       let stored;try{stored=(await storage?.get?.(k))?.[k];}catch{message='无法读取上次名单，可重新选择';}
       if(rev!==revision||scope!==s)return;
-      ({queue,parents,mode,feed}=cleanConfig(stored));loadedData=true;loaded=executor.edit(scope,queue,parents,mode,feed);
+      const saved=cleanConfig(stored);({queue,parents,mode,feed}=saved);collectPreference=saved.collectEggs===true;loadedData=true;loaded=executor.edit(scope,queue,parents,mode,feed);
       try{
         let rec=await journal.inspect(s,queue,parents,mode,feed);if(rev!==revision||scope!==s)return;
-        if(!firstAccount&&rec?.active){await journal.pause(s,rec.session);rec={...rec,active:false};}
+        // Older settings stored the choice only in the last session. Migrate that preference,
+        // but never restore an active authorization that disagrees with the saved choice.
+        if(typeof saved.collectEggs!=='boolean'&&rec)collectPreference=rec.collectEggs;
+        if(rec?.active&&(!firstAccount||rec.collectEggs!==collectPreference)){await journal.pause(s,rec.session);rec={...rec,active:false};}
         if(rev!==revision||scope!==s)return;
         if(rec?.active&&rec.signature===root.PCG_NURSERY_RESUME.signature(queue,parents,mode,feed)){
-          restore=rec;get('collect').checked=rec.collectEggs;message='检测到上次授权，等待游戏安全时机自动恢复';
-        }else if(rec?.pending){get('collect').checked=rec.collectEggs;await diagnoseRecovery(s,rev);}
-        else if(rec)get('collect').checked=rec.collectEggs;
+          restore=rec;message='检测到上次授权，等待游戏安全时机自动恢复';
+        }else if(rec?.pending){await diagnoseRecovery(s,rev);}
       }catch{if(rev===revision&&scope===s)await diagnoseRecovery(s,rev);}
-      if(rev===revision&&scope===s)render();
+      if(rev===revision&&scope===s){collectReady=true;get('collect').checked=collectPreference;render();}
     }
     async function restoreWhenReady(){
       const r=restore;if(transitioning||!r||!loaded||!(r.pending?canRestore(view,r):canArm(view)))return;
@@ -393,9 +395,13 @@
       select.onchange=()=>{const fruits={...feed.fruits};if(select.checked)fruits[key]=0;else delete fruits[key];changeFeed({...feed,fruits});};
       reserve.onchange=()=>{const n=Number(reserve.value);if(!Number.isSafeInteger(n)||n<0||n>999999){render();return;}if(Object.prototype.hasOwnProperty.call(feed.fruits,key))changeFeed({...feed,fruits:{...feed.fruits,[key]:n}});};
     }
-    get('collect').onchange=()=>{if(executor.state().phase==='armed'||autoRestart||restore?.active){if(!applyEdit(queue,parents,mode,feed,get('collect').checked))get('collect').checked=executor.state().config.collectEggs;}else renderStatus();};
+    get('collect').onchange=()=>{
+      if(!collectReady||!loaded||editingBlocked()){get('collect').checked=collectPreference;return;}
+      if(executor.state().phase==='armed'||autoRestart||restore?.active){if(!applyEdit(queue,parents,mode,feed,get('collect').checked))get('collect').checked=collectPreference;}
+      else {collectPreference=get('collect').checked===true;save();renderStatus();}
+    };
     function applyEdit(nextQueue,nextParents,nextMode,nextFeed,collect=get('collect').checked){
-      if(editingBlocked()||!loaded)return false;
+      if(editingBlocked()||!loaded||!collectReady)return false;
       const oldRestore=restore?.active&&!restore.pending?restore:null,continuing=autoRestart||executor.state().phase==='armed'||!!oldRestore;
       // Explicit deletion of a training entry revokes addition, but retains a return-only instruction for that exact UID if still resident.
       const parentIds=new Set(nextParents.map(p=>p.uid)),requested=new Set(nextQueue.map(q=>q.uid));
@@ -408,7 +414,7 @@
 
       if(!nextParents.some(p=>p.autoDitto||p.manualDitto))nextParents=nextParents.filter(p=>!p.retireOnly);if(!executor.edit(scope,nextQueue,nextParents,nextMode,nextFeed))return false;
       const pausedRestore=oldRestore?journal.pause(scope,oldRestore.session):Promise.resolve(true);if(oldRestore){restore=null;++revision;pausedRestore.catch(()=>{});}
-      queue=nextQueue;parents=nextParents;mode=nextMode;feed=nextFeed;
+      queue=nextQueue;parents=nextParents;mode=nextMode;feed=nextFeed;collectPreference=collect===true;
       if(continuing&&mode!=='train'&&!parents.some(p=>p.autoDitto||p.ditto&&!p.retireOnly)){
         const chosen=chooseAutomaticDitto();if(JSON.stringify(chosen)!==JSON.stringify(parents)&&executor.edit(scope,queue,chosen,mode,feed))parents=chosen;
       }
@@ -460,9 +466,9 @@
     }
     get('start').onclick=async()=>{
       if(recovery){message=recoveryMessage(recovery.kind);renderStatus();return;}
-      if(busy()||!loaded||!scope||view?.scope!==scope||view.activeTab!==true||view.online!==true||inventoryUnlocked===false){message='请确认当前账号和培育屋解锁状态';renderStatus();return;}
+      if(busy()||!loaded||!collectReady||!scope||view?.scope!==scope||view.activeTab!==true||view.online!==true||inventoryUnlocked===false){message='请确认当前账号和培育屋解锁状态';renderStatus();return;}
       if(feed.enabled&&!Object.keys(feed.fruits).length){message='请选择至少一种催产果子';renderStatus();return;}
-      const s=scope,rev=revision,collect=get('collect').checked;restore=null;transitioning=true;render();
+      const s=scope,rev=revision,collect=get('collect').checked===true;collectPreference=collect;save();restore=null;transitioning=true;render();
       try{
         await write;if(rev!==revision||scope!==s)return;const chosen=chooseAutomaticDitto();if(JSON.stringify(chosen)!==JSON.stringify(parents)){if(!executor.edit(scope,queue,chosen,mode,feed))return;parents=chosen;save();await write;}if(rev!==revision||scope!==s)return;if(!await savedConfig()||rev!==revision||scope!==s)throw Error('名单保存未确认');const rec=await journal.enable(s,queue,collect,parents,mode,feed);
         const fresh=native.nurseryCycle(ids(),false,true);
@@ -493,7 +499,7 @@
     get('stop').onclick=()=>{
       const rev=++revision,s=scope;restore=null;transitioning=false;autoRestart=false;
       if(s)journal.pauseCurrent(s).catch(()=>{if(rev===revision&&s===scope){message='暂停授权未能保存';render();}});
-      executor.disable();get('collect').checked=false;render();
+      executor.disable();get('collect').checked=collectPreference;render();
     };
     return {tick,get pending(){return executor.state().pending;}};
   }

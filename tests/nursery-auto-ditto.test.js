@@ -87,7 +87,9 @@ test('近满产蛋进度：逐次五秒自然tick只在最终精确亲代就位�
  const first=step();assert.equal(first.reason,'isolate');assert.equal(first.uid,'shiny-d');
  for(let i=0;i<7;i++)step();
  assert.deepEqual(new Set(h.get().pension.mons.map(r=>r.mon.uid)),new Set(h.train.map(m=>m.uid)));assert.equal(h.get().pension.eggs.length,4);
- const view=h.snapshot(),none=C.plan({...cfg,queue:[]},view,view.observedAt);assert.equal(none.kind,'wait');
+ const empty={...cfg,queue:[]},newGrant=h.bridge.nurseryArm(cfg.scope,[],false,cfg.parents,cfg.mode,cfg.feed);assert.equal(newGrant.ok,true);
+ for(let i=0;i<4;i++){const view=h.snapshot(),none=C.plan(empty,view,view.observedAt);assert.equal(none.kind,'remove');assert.equal(none.reason,'idle-clear');assert.equal(h.bridge.nurseryReturn(none,null,newGrant.grant).ok,true);}
+ const view=h.snapshot();assert.equal(view.residents.length,0);assert.equal(view.eggs.length,4);assert.equal(C.plan(empty,view,view.observedAt).kind,'wait');
 });
 
 test('空蛋位却已无可繁育目标时只安全隔离已授权Ditto，保留名单外普通层；满蛋位且无训练不无谓移动',()=>{

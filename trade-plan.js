@@ -41,7 +41,7 @@
         const balance=snapshot.wallets?Object.hasOwn(snapshot.wallets,option.walletKey)?snapshot.wallets[option.walletKey]:null:snapshot.wallet;
         const canPost=finite(balance)&&balance>=option.fee;
         rows.push({...option,want:target.want,gain,bonusGain,evolutionOnly:!!nativeStock.dex[option.receive]?.shiny,unique:option.copyCount===1,canPost,
-          demand:option.demandMinutes<=5?3:option.demandMinutes<=20?2:1});
+          demand:Number.isInteger(option.demand)&&option.demand>=1&&option.demand<=3?option.demand:null});
       }
     }
     return {ready:true,rows};

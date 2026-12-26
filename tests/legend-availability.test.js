@@ -231,7 +231,7 @@ test('世界首领只按原生期次护盾/捕获窗口，不按设备周末；�
  const ns={TabLock:{lost:false},Clock:{sure:true},Game:{S,time:()=>now},Cloud:{user:{}},CONFIG:{WORLDBOSS:{PER_DAY:3}},WorldBoss:W};
  const read=()=>summarize(ns,S,'A',now).events||[];
  assert.deepEqual(read(),[{kind:'arceus',boss:493,phase:'shield',remaining:1,until:st.dayEnd}]);
- S.wb.n=3;assert.equal(read()[0].phase,'spent');S.wb.day=0;assert.equal(read()[0].remaining,null);assert.equal(S.wb.day,0);
+ S.wb.n=3;assert.equal(read()[0].phase,'spent');S.wb.day=0;assert.equal(read()[0].remaining,3);assert.equal(S.wb.day,0);
  st.phase='capture';st.fallAt=now-1;st.captureEnd=now+1000;assert.equal(read()[0].phase,'capture');W.caught=()=>true;assert.equal(read()[0].phase,'caught');
  st.captureEnd=now;assert.deepEqual(read(),[]);st.phase='gone';assert.deepEqual(read(),[]);
  st.phase='shield';W.open=()=>false;assert.deepEqual(read(),[]);W.open=()=>true;ns.Cloud.hold=true;assert.equal(read()[0].phase,'held');

@@ -120,7 +120,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
-  assert.doesNotMatch(today, /<(?:input|a)\b/);
+  assert.doesNotMatch(today.replace('<input id="pc-title-continue" type="checkbox" disabled>',''), /<(?:input|a)\b/);
   assert.doesNotMatch(today, /(?:开始|领取|立即交换)<\/button>/);
   assert.match(css, /\.pc-nav \{[^}]*grid-template-columns: repeat\(5,/);
   assert.match(css, /#pc-tab-today span \{[^}]*overflow-wrap: anywhere/);
@@ -152,11 +152,12 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
   assert.equal(ui.model(null,null).resetShort,'重置待核实');
 });
 
-test('当前游戏账号方形像素头像，统计和来源说明放在唯一默认折叠详情，桌面按内容高度显示', () => {
+test('当前游戏账号方形像素头像，通用设置与数据来源分别默认折叠，桌面按内容高度显示', () => {
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const details=html.indexOf('<details id="pc-today-sources"');
   assert.ok(details>html.indexOf('id="pc-today-road-caught"'));
-  assert.equal((html.match(/<details\b/g)||[]).length,1);
+  assert.equal((html.match(/<details\b/g)||[]).length,2);
+  assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
   assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
   assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);
   assert.doesNotMatch(html.slice(html.indexOf('id="pc-today-leader"'),html.indexOf('class="pc-today-brief"')), /<img[^>]*src=/);
@@ -314,4 +315,16 @@ test('神兽卡按已核实开放入口展示普通/异色数字，部分未知�
  assert.deepEqual(plain(legend({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false})),{normal:'0',chroma:'0',status:'',quality:'confirmed'});
  const card=ui.markup.match(/<button type="button" class="pc-today-quick pc-today-legend-card"[\s\S]*?<\/button>/)[0];
  assert.match(card,/aria-label="查看离线神兽"/);assert.doesNotMatch(card,/<a\b|onclick|tabindex|当前原生开放资格/);
+});
+
+test('阿尔宙斯护盾次数用尽仅显示等待全服破盾，捕获另为一阶段',()=>{
+ const ui=ctx().PCG_TODAY_UI,data={...snapshot([]),gameTime:time};
+ const event=(phase,remaining)=>ui.model(data,null,{legends:{events:[{kind:'arceus',boss:493,phase,remaining,until:time+60000}]}}).events[0];
+ assert.equal(event('shield',3).status,'挑战护盾 · 剩 3 次');
+ assert.match(event('shield',3).detail,/护盾阶段/);
+ assert.equal(event('spent',0).status,'等待全服破盾');
+ assert.match(event('spent',0).detail,/今日护盾次数已用完/);
+ assert.equal(event('capture').status,'可捕获阿尔宙斯');
+ assert.match(event('capture').detail,/捕获阶段.*结束/);
+ assert.equal(event('caught').status,'本期已捕获');
 });

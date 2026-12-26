@@ -11,9 +11,9 @@ function fixture(){
 test('ranking data is reproducible and covers source types, moves, all source species and forms',()=>{
   const generated=generator.build(),source=generator.source().data;
   assert.equal(fs.readFileSync(path.join(repo,'ranking-data.js'),'utf8'),generator.generate());
-  assert.equal(generated.types.length,18);assert.equal(generated.mons.length,source.pokemon.length);
+  assert.equal(generated.types.length,18);assert.equal(generated.mons.length,910);
   assert.ok(generated.mons.some(r=>r[0]===150));assert.ok(generated.mons.some(r=>r[0]===35101));
-  assert.equal(generated.version,source.meta.version);
+  assert.equal(generated.version,'0.6.331');assert.equal(source.meta.version,'0.6.251'); // offline engine snapshot stays isolated
   for(const [id,,types,,,,,,moves] of generated.mons){
     assert.ok(Number.isSafeInteger(id));for(const i of moves)assert.ok(types.includes(generated.moves[i][2]));
   }
@@ -52,7 +52,7 @@ test('owned-only filter uses actual current account inventory, reset on account 
 });
 test('ranking UI includes filter and pagination controls, and static estimates clearly disclosed',()=>{
  const {PCG_RANKING:R}=fixture();const html=R.markup();for(const id of ['type','mode','search','owned','prev','next','rows','status','page'])assert.match(html,new RegExp('id="pc-rank-'+id+'"'));
- assert.match(html,/历史游戏/);assert.match(html,/理论比较，不等于实际胜率/);
+ assert.match(html,/游戏 0\.6\.331 版数据/);assert.match(html,/理论比较，不等于实际胜率/);
  const escaped=R.rowsMarkup([{id:1,name:'<bad>',types:['fire'],type:'fire',skills:[{label:'<badmove>',category:'phys',power:1,accuracy:1,attack:1,value:1}],panel:{hp:1,def:1,spd:1},powerRank:1,combinedRank:1,powerScore:100,combinedScore:100}],new Set(),'power');
  assert.doesNotMatch(escaped,/<bad>/);assert.match(escaped,/&lt;bad&gt;/);assert.match(escaped,/pc-rank-number" data-podium="1">第1名</);assert.doesNotMatch(escaped,/data-medal/);
 });
@@ -80,4 +80,15 @@ test('幽灵综合完全同分时本系输出优先，起源骑拉帝纳排在�
  assert.equal(R.speciesRanks(487).types.find(t=>t.type==='ghost').combinedRank,2);
  assert.equal(origin.powerRank,3);assert.equal(altered.powerRank,11);
  assert.match(R.markup(),/综合同分时优先本系威力/);
+});
+
+test('0.6.331 uses current Mega attack and signature moves in the leaderboard and species lookup',()=>{
+ const c=fixture(),r=c.PCG_RANKING,data=c.PCG_RANKING_DATA,n=new Map(data.mons.map(p=>[p[0],p]));
+ assert.equal(n.get(73031)[4],147);assert.equal(n.get(73081)[4],140);assert.equal(n.get(90125)[1],'圣诞皮卡丘');
+ const cases=[['fairy',73031,3,'play-rough',90],['fighting',73081,5,'high-jump-kick',130],
+   ['flying',717,3,'oblivion-wing',150],['dark',72001,1,'hyperspace-fury',105]];
+ for(const [t,id,place,key,power] of cases){const row=r.rankings().get(t).power[place-1];
+   assert.equal(row.id,id);assert.equal(row.skills[0].key,key);assert.equal(row.skills[0].power,power);
+   assert.ok(r.rowsMarkup([row],new Set(),'power').includes('第'+place+'名'));}
+ assert.equal(new Set(data.mons.map(p=>p[0])).size,910);
 });

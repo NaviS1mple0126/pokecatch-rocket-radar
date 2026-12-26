@@ -1,4 +1,4 @@
-// Historical, theoretical level-100 estimates; no game writes or account-dependent reranking.
+// Versioned, theoretical level-100 estimates; no game writes or account-dependent reranking.
 (function(root){
   'use strict';
   const D=root.PCG_RANKING_DATA;
@@ -64,7 +64,7 @@
     '<label class="pc-rank-owned"><input id="pc-rank-owned" type="checkbox"> 仅当前持有</label></div>'+
     '<p id="pc-rank-status" role="status"></p><div class="pc-rank-head"><span>排名</span><span>精灵 / 本系招式</span><span>威力</span><span>综合</span></div>'+
     '<div id="pc-rank-rows"></div><div class="pc-rank-pages"><button type="button" id="pc-rank-prev">上一页</button><span id="pc-rank-page"></span><button type="button" id="pc-rank-next">下一页</button></div>'+
-    '<details class="pc-rank-explain"><summary>评分说明</summary>采用已打包的历史游戏 '+esc(D?.version||'未知')+' 数据，当前技能继承及特殊形态的完整实时规则未验证。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）；综合同分时优先本系威力，再按图鉴编号。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
+    '<details class="pc-rank-explain"><summary>评分说明</summary>采用游戏 '+esc(D?.version||'未知')+' 版数据，含形态与继承招式。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）；综合同分时优先本系威力，再按图鉴编号。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
   function format(x,n=1){return Number(x).toFixed(n);}
   function rowsMarkup(list,owned,mode,highlight=null){
     return list.map(r=>{const m=r.skills[0],rank=mode==='combined'?r.combinedRank:r.powerRank;

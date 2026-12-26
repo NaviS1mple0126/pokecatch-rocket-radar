@@ -28,7 +28,9 @@ function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
   for(const k of ['type','mode','search','owned','prev','next'])get('pc-rank-'+k).addEventListener=()=>{};
   get('pc-rank-rows').getClientRects=()=>[];get('pc-nursery-body').getClientRects=()=>[{}];get('pc-nursery-task-queue').getClientRects=()=>[{}];
   if(openGrowth)get('pc-tab-growth').onclick();
-  return {h,get,arms,reads,eggCalls,returns,seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  // Original broad-filter scenarios opt into all unfinished members explicitly.
+  if(!paddingHooks?.newFilters){get('pc-nursery-task-train-shiny').value='all';get('pc-nursery-task-train-levels').value='unfinished';}
+  return {h,get,arms,reads,eggCalls,returns,seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},fullEggs:()=>{eggs=Array.from({length:4},(_,i)=>({uid:'full-egg-'+i,ready:false}));},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,singleGroup:null,groupKnown:true,eligible:true,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -361,4 +363,53 @@ test('训练名单删除同一精灵仍是蛋亲时不撤出，并保留原收�
  get('queue').onclick({target:{dataset:{remove:'0'}}});await wait();await wait();
  assert.equal(get('train-count').textContent,'0');assert.equal(get('parent-count').textContent,'1');assert.equal(a.arms.at(-1).eggs,true);assert.deepEqual(a.arms.at(-1).queue,[]);
  assert.deepEqual(a.arms.at(-1).parents,[{uid:'chosen'}]);assert.deepEqual(a.returns,[]);
+});
+
+test('自动收蛋偏好独立于运行授权，勾选未开始也记住，暂停不清除，取消勾选后刷新保持关闭',async()=>{
+ const memory={},open=async(scope='native-a')=>{const p=page(memory,scope);await wait();p.h.advance(1500);p.h.tick();await wait();return p;};
+ const a=await open(),get=(p,k)=>p.get('pc-nursery-task-'+k);
+ assert.equal(get(a,'collect').checked,false);
+ get(a,'collect').checked=true;get(a,'collect').onchange();await wait();
+ assert.equal(memory[queueKey(memory)].collectEggs,true);assert.equal(a.arms.length,0);
+ const b=await open();assert.equal(get(b,'collect').checked,true);assert.equal(b.arms.length,0);
+ await get(b,'start').onclick();await wait();assert.equal(b.arms[0].eggs,true);
+ get(b,'stop').onclick();await wait();assert.equal(get(b,'collect').checked,true);assert.equal(memory[sessionKey(memory)].active,false);
+ const c=await open();assert.equal(get(c,'collect').checked,true);assert.equal(c.arms.length,0);
+ get(c,'collect').checked=false;get(c,'collect').onchange();await wait();assert.equal(memory[queueKey(memory)].collectEggs,false);
+ assert.equal((await open()).get('pc-nursery-task-collect').checked,false);
+ assert.equal((await open('native-b')).get('pc-nursery-task-collect').checked,false);
+});
+
+test('旧版收蛋授权记忆兼容；已保存偏好与活动授权冲突时不自动收蛋',async()=>{
+ const memory={},a=page(memory);await wait();a.h.advance(1500);a.h.tick();await wait();
+ const get=(p,k)=>p.get('pc-nursery-task-'+k);
+ get(a,'collect').checked=true;get(a,'collect').onchange();await wait();await get(a,'start').onclick();await wait();
+ const k=queueKey(memory),j=sessionKey(memory);delete memory[k].collectEggs;
+ const b=page(memory);await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.equal(get(b,'collect').checked,true);assert.equal(b.arms.length,1);
+ memory[k].collectEggs=false;
+ const c=page(memory);c.readyEgg();await wait();c.h.advance(1500);c.h.tick();await wait();
+ assert.equal(get(c,'collect').checked,false);assert.equal(c.arms.length,0);assert.equal(memory[j].active,false);assert.deepEqual(c.eggCalls,[]);
+});
+
+test('自动模式四个孵化位满且待训练0，真实入口取回四个在位成员，即使旧名单没有记录',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k);a.fillResidents();a.fullEggs();
+ const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await wait();a.h.advance(1500);a.h.tick();await wait();
+ for(const uid of ['ditto','parent']){get('parent-target').value=uid;get('parent-add').onclick();}
+ assert.equal(get('train-count').textContent,'0');assert.equal(get('parent-count').textContent,'2');
+ await get('start').onclick();await wait();
+ for(let i=0;i<25;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+ assert.equal(a.returns.length,4,get('message').textContent);assert.ok(a.returns.every(x=>x.reason==='idle-clear'));
+ assert.deepEqual(a.returns.map(x=>x.uid),['chosen','second','parent','fourth']);assert.deepEqual(a.eggCalls,[]);
+});
+
+test('训练默认只显示异色、已升阶且未满级，切换原有筛选仍能添加其他成员',async()=>{
+ const mk=(uid,level,rank,shiny)=>({uid,id:25,level,rank,shiny,breedingEligible:true,location:'pc'});
+ const a=page({},'native-a',true,[mk('ready-ranked',70,2,true),mk('rank-zero',70,0,true),mk('normal-ranked',70,2,false),mk('full-ranked',100,5,true),mk('unknown-ranked',70,null,true)],{newFilters:true}),get=k=>a.get('pc-nursery-task-'+k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ assert.equal(get('train-shiny').value,'shiny');assert.equal(get('train-levels').value,'ranked');
+ assert.match(get('target').innerHTML,/ready-ranked/);assert.doesNotMatch(get('target').innerHTML,/rank-zero|normal-ranked|full-ranked|unknown-ranked/);
+ get('train-shiny').value='all';get('train-shiny').onchange();assert.match(get('target').innerHTML,/normal-ranked/);
+ get('train-levels').value='unfinished';get('train-levels').onchange();assert.match(get('target').innerHTML,/rank-zero|unknown-ranked/);
+ get('train-levels').value='max';get('train-levels').onchange();assert.match(get('target').innerHTML,/full-ranked/);
 });

@@ -321,6 +321,8 @@ test('真实今日页展示当期限时活动，按北京时间标记截止；�
    {kind:'arceus',boss:493,phase:'capture',until:t+3e3},{kind:'mega',boss:73821,phase:'chroma',until:t+864e5}]});
  h.node('launcher').onclick();h.advance();
  assert.equal(h.node('today-events').hidden,false);assert.equal(h.node('today-event-arceus-label').textContent,'阿尔宙斯');
+ assert.equal(h.node('today-event-arceus-status').textContent,'可捕获阿尔宙斯');
+ assert.match(h.node('today-event-arceus-detail').textContent,/捕获阶段/);
  assert.equal(h.node('today-event-mega-label').textContent,'传说超级团体战');assert.equal(h.node('today-event-mega-status').textContent,'可挑战异色');
  assert.match(h.node('today-event-mega-detail').textContent,/12:00 结束（北京时间）/);assert.equal(h.node('today-event-arceus').hidden,false);
  h.advance();h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,false);

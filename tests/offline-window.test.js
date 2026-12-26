@@ -47,7 +47,7 @@ test('来源关闭时只恢复自己的最小化预测窗，记录先消费，�
   h.tabs.delete(1);
   await h.emit('removed', 1);
   assert.deepEqual(h.updates, [{ id: 20, state: 'normal', focused: true }]);
-  assert.deepEqual(h.stored, {});
+  assert.equal(h.stored['pcg.offlineWindow.v1.2'].sourceId,null);
   await h.emit('removed', 1); await h.emit('removed', 99);
   assert.equal(h.updates.length, 1);
   assert.equal(h.listeners.focusChanged, undefined);
@@ -119,7 +119,8 @@ test('登记与关闭事件串行处理，重复装载不产生多次恢复', as
   const first = h.send(), second = h.send();
   const close = h.emit('removed', 1);
   assert.equal(await first, true); assert.equal(await second, true); await close;
-  assert.equal(h.updates.length, 1); assert.deepEqual(h.stored, {});
+  assert.equal(h.updates.length, 1); assert.equal(h.stored['pcg.offlineWindow.v1.2'].sourceId,null);
+  await h.emit('removed', 2); assert.deepEqual(h.stored, {});
 });
 
 test('扩展界面与后台集成：空白及 Blob 观察窗用相同登记协议，不传任何游戏数据', async () => {
@@ -148,4 +149,17 @@ test('窗口管理不可用或登记失败时保留手动流程，异常不阻�
     await tick();
     assert.match(note.textContent, mode === 'false' ? /任务栏找回/ : /请保留/);
   }
+});
+
+test('通用继续入口查询：手动预测打开中、登记后和关闭来源后都让位；预测窗关闭才放行', async () => {
+  const h = harness(), game = {...h.sender, frameId:0, url:h.tabs.get(1).url, tab:{id:1}};
+  const can = () => h.send({type:'pcg-title-continue-idle'}, game);
+  assert.equal(await can(), true);
+  assert.equal(await h.send({type:'pcg-offline-window-starting'}, game), true);
+  assert.equal(await can(), false);
+  await h.send(); assert.equal(await can(), false);
+  await h.emit('removed',1); assert.equal(await can(), false);
+  await h.emit('removed',2); assert.equal(await can(), true);
+  h.chrome.runtime.getContexts = async () => [{contextType:'TAB'}]; assert.equal(await can(),false);
+  assert.equal(await h.send({type:'pcg-title-continue-idle'},{...game,frameId:1}),undefined);
 });

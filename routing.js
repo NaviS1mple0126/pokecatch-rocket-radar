@@ -40,7 +40,9 @@
         else windows.push({ start: k, end: k });
       }
       const window = windows.find(w => r.entryK >= w.start && r.entryK <= w.end);
-      return { ...r, entries: unique, window, safe: r.j >= 2 && !!window && window.end > window.start };
+      // 只有严格筛选的连续窗口才授予自动入图资格。宽松回退保留手动参考点，
+      // 其中可能包括 j=0/1，不能重新标为“安全”，否则列表和执行会得到相反结论。
+      return { ...r, entries: unique, window, safe: safeOnly && r.j >= 2 && !!window && window.end > window.start };
     }).filter(r => !safeOnly || r.safe);
     plans.sort((a, b) => b.probability - a.probability || Number(b.safe) - Number(a.safe) ||
       a.entryK - b.entryK || (b.window.end - b.window.start) - (a.window.end - a.window.start));

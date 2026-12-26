@@ -176,7 +176,7 @@
   }
   function eventView(raw,now){
     if(!Array.isArray(raw)||!epoch(now))return [];
-    const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'今日次数已用完',capture:'可挑战捕获',caught:'本期已捕获',held:'暂不可挑战','sign-in':'登录后可挑战',
+    const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'等待全服破盾',capture:'可捕获阿尔宙斯',caught:'本期已捕获',held:'暂不可挑战','sign-in':'登录后可挑战',
       sync:'首领待同步',base:'需持有原形态',done:'本期已完成',challenge:'可挑战捕获',chroma:'可挑战异色',elite:'精英挑战'};
     return raw.slice(0,2).flatMap(e=>{
       if(!e||!['mega','arceus'].includes(e.kind)||!Object.hasOwn(phases,e.phase)||!epoch(e.until)||e.until<=now)return [];
@@ -184,7 +184,8 @@
       const boss=count(e.boss)&&e.boss>0&&e.boss<=999999?e.boss:null;
       const name=e.kind==='mega'&&boss?root.PC_DATA?.[boss]?.n:'';
       const status=phases[e.phase]+(e.phase==='shield'&&count(e.remaining)?' · 剩 '+number(e.remaining)+' 次':e.phase==='elite'&&e.step>=1&&e.step<=5?' '+e.step:'');
-      return [{kind:e.kind,label,boss,status,detail:[name,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'}];
+      const stage=e.kind==='arceus'?e.phase==='spent'?'今日护盾次数已用完':e.phase==='shield'||e.phase==='shield-sync'?'护盾阶段':e.phase==='capture'||e.phase==='caught'?'捕获阶段':'':'';
+      return [{kind:e.kind,label,boss,status,detail:[name,stage,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'}];
     });
   }
   function model(taskSnapshot, roadSnapshot, overview) {
@@ -293,6 +294,10 @@
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
+  <details class="pc-today-more"><summary>通用设置</summary>
+    <label><input id="pc-title-continue" type="checkbox" disabled> 刷新后自动继续游戏</label>
+    <p id="pc-title-continue-note">仅点标题页的「继续」。离线神兽操作时不点。</p>
+  </details>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>

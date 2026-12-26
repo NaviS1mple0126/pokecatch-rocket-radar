@@ -213,3 +213,24 @@ test('实时复核后若渲染异常，不继续显示上一次的可捕状态�
   h.ctx.PCG_HUD_UI.renderCandidateGroups=render;h.tick();
   assert.match(list.innerHTML,/窄窗口/);assert.ok(list.rows.some(r=>r.dataset.id==='531'));assert.deepEqual(h.actions,[]);
 });
+
+test('顽皮熊猫 K148618：只有距目标2、1、0场的三个进图点，列表与点击都不授予自动入图',async()=>{
+ const K=148618,base=K-32,id=674;
+ const h=boot({setup(ctx){
+   require('node:vm').runInContext(require('node:fs').readFileSync(require.resolve('../routing.js'),'utf8'),ctx);
+   const build=ctx.PCG_ROUTING.build;
+   setup(ctx);
+   ctx.PCG_ROAD_SHINY.scan = save=>({ready:true,base:save.wildN,merged:[base+4,K].filter(k=>k>=save.wildN).map(k=>({gap:k-save.wildN,tier:0}))});
+   const oldBuild=ctx.PCG_ROUTING.build;
+   ctx.PCG_ROUTING.build=(save,b,k,...args)=>k===K?build({...save,adv:{...save.adv,unlocked:0}},b,k,{
+     nodes:()=>[0,1,2],predict:()=>({id,level:10,candidates:[{id,probability:1}]})
+   },()=>true):oldBuild(save,b,k,...args);
+ }});
+ await settle();h.setSave({...h.snapshot(),wildN:base});h.tick();click(h,'pc-road-next');
+ assert.match(status(h),/K 148618.*32 场/);
+ const el=h.elements.get('pc-list');
+ assert.match(el.innerHTML,/入图窗口不足/);assert.match(el.innerHTML,/预计投球通过/);assert.doesNotMatch(el.innerHTML,/多落点 3 场/);
+ el.rows.find(r=>r.dataset.id===String(id)).onclick();
+ assert.match(h.elements.get('pc-selection-note').textContent,/连续安全落点不足/);
+ assert.ok(!h.selected().includes(String(id)));assert.deepEqual(h.actions,[]);
+});
