@@ -21,7 +21,7 @@
   const shell = window.PCG_HUD_SHELL.bind(host);
   window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false;
   let autoTrack = UI.defaults.autoTrack;
-  let includeNonBonusForms = UI.defaults.includeNonBonusForms;
+  let candidateScope = UI.defaults.candidateScope;
   let candidateName = '', candidateTier = 'all';
   let candidateSort = 'dex', showAll = false, autoReselect = false;
   const reselect = window.PCG_TRACKING_RECOVERY.createReselect();
@@ -71,11 +71,11 @@
   let targetBerryBusy = false, targetBerryFeedback = '';
   let targetCapture = false, targetShiny = false, berryOpportunity = null, opportunityScanKey = '';
   const preview = window.PCG_TARGET_BERRIES.createPreview(), visiblePreview = window.PCG_TARGET_BERRIES.createPreview();
-  const previewFilter = () => JSON.stringify([candidateSort, candidateName, candidateTier, includeNonBonusForms]);
+  const previewFilter = () => JSON.stringify([candidateSort, candidateName, candidateTier, candidateScope]);
   let previewOnly = false;
   const berryRetryTimes = () => Object.fromEntries(Object.keys(window.PCG_BERRIES.catalog).map(key =>
     [key, Math.max(trackBerryLastAt[key] || 0, berryAuto.availableAt(key))]));
-  const opportunityOptions = () => ({ includeNonBonusForms, now: Date.now(), selected: berryAuto.state(readTargetBerry()).selected,
+  const opportunityOptions = () => ({ includeNonBonusForms: candidateScope, now: Date.now(), selected: berryAuto.state(readTargetBerry()).selected,
     retryAt: berryRetryTimes(), lead: runner?.lead || 5, etaFor: gap => pace.state(gap).eta });
   const reservationOptions = () => ({ ...opportunityOptions(), canSpend: (save,key) => trackBerry && autoTrack && !offlineHold && !padding?.returner.active && (!isActing||targetBerryBusy) && !berryAuto.busy && !window.PCG_MAP_ACTIONS.hasModal?.() && berryAuto.canSpend(save,key) });
   const reservationCanRun = () => !reservation.active || !reservation.record?.keys.length && reservation.installed || reservation.canRun(readTargetBerry(), track);
@@ -596,7 +596,7 @@
     return true;
   }
   $('pc-auto-track').checked = autoTrack;
-  $('pc-filter-include-nonbonus').checked = includeNonBonusForms;
+  $('pc-road-scope').value = candidateScope;
   $('pc-auto-track').onchange = e => { autoTrack = e.target.checked; runner?.cancel(); padding?.cancel(); pace.reset();
     journal.record('control', autoTrack ? '已开启自动追踪' : '已手动关闭自动追踪', track, readTargetBerry()); updateUI(); };
   const reselectPrefs = window.PCG_ROAD_PREFERENCES.reselect({ get: () => ({ enabled: autoReselect, seconds: Number($('pc-reselect-seconds').value) }),
@@ -608,8 +608,8 @@
   const rememberReselect = () => reselectPrefs.remember();
   $('pc-auto-reselect').onchange = e => { autoReselect = e.target.checked; rememberReselect(); };
   $('pc-reselect-seconds').onchange = e => { e.target.value = Math.max(5, Math.min(300, Math.round(Number(e.target.value) || 30))); rememberReselect(); };
-  $('pc-filter-include-nonbonus').onchange = (e) => {
-    includeNonBonusForms = e.target.checked === true;
+  $('pc-road-scope').onchange = (e) => {
+    candidateScope = UI.normalizeScope(e.target.value);
     updateUI();
   };
   $('pc-target-capture').onchange = e => { targetCapture = e.target.checked; targetBerryFeedback = ''; updateUI(); };
@@ -629,12 +629,12 @@
     $('pc-list').scrollTop = 0; updateUI();
   };
   const roadPrefs = window.PCG_ROAD_PREFERENCES.bind({ get: $, changed: updateUI,
-    read: () => ({ autoTrack, filterDex: true, includeNonBonusForms, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
+    read: () => ({ autoTrack, filterDex: true, includeNonBonusForms: candidateScope !== "bonus", candidateScope, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
       details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot, reservation: reservation.record, cancelFollowVisible }),
     apply: value => {
       roadBrowser.restore(value.browse); reservation.restore(value.reservation); cancelFollowVisible = value.cancelFollowVisible === true;
       autoTrack = $('pc-auto-track').checked = value.autoTrack;
-      includeNonBonusForms = $('pc-filter-include-nonbonus').checked = value.includeNonBonusForms === true;
+      candidateScope = $('pc-road-scope').value = UI.normalizeScope(value.candidateScope);
       candidateSort = $('pc-road-sort').value = value.candidateSort;
       candidateTier = $('pc-road-rarity').value = value.candidateTier || 'all'; candidateName = $('pc-road-search').value = value.candidateName || '';
       showAll = $('pc-show-all').checked = value.showAll;
@@ -652,7 +652,7 @@
   const buildRouting = (save, base, K, engine, odds, tier) =>
     window.PCG_ROAD_DISPLAY_PLAN.buildRouting(routingCache ||= new Map(), save, base, K, engine, odds, tier);
   const planNext = (save, base, scan, engine, odds, ignoreCurrent = false, inventoryFor) => window.PCG_ROAD_DISPLAY_PLAN.planNext({
-    save, base, scan, odds, ignoreCurrent, track, includeNonBonusForms, inventoryFor, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
+    save, base, scan, odds, ignoreCurrent, track, includeNonBonusForms: candidateScope, inventoryFor, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
   function chapterName(chId) {
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;
@@ -688,7 +688,7 @@
       pace.observe(save, autoTrack && !offlineHold && !document.hidden && !window.PCG_MAP_ACTIONS.settling(save.adv));
       const odds = window.PCG_ACTUAL_ODDS.create(save); let index; const inventoryFor = () => index ||= window.PCG_SHINY_INVENTORY.create(save);
       if (autoTrack && !selection && track && !track.manual && !track.restarted && !track.failure && !track.handoffPending && !track.paddingHandedOff && !reservation.active && !offlineHold && !isActing && !runner?.busy && !runner?.critical && !padding?.active && !window.PCG_MAP_ACTIONS.settling(save.adv) && track.scope === window.PCG_BERRIES.scope(save) && base >= track.lastBase && base < track.K) {
-        const inv = inventoryFor(); if (!UI.displayDexPass({...track, collection: inv.inspect(track.id), shinyBonusGain: inv.bonusGain(track.id)}, includeNonBonusForms)) { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; displayPlan.reset(); }
+        const inv = inventoryFor(); if (!UI.displayDexPass({...track, collection: inv.inspect(track.id), shinyBonusGain: inv.bonusGain(track.id)}, candidateScope)) { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; displayPlan.reset(); }
       }
       const retry = reselect.observe({ enabled: autoReselect && autoTrack && !offlineHold && !reservation.locked, track, save, base,
         checked: window.PCG_TRACKING.evaluate(track, save, base, engine, odds),
@@ -733,23 +733,23 @@
       avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
       avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
       const recoveryRows = avail;
-      const { view, invalidBrowse, status, lookup, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
+      const { view, invalidBrowse, status, lookup, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms: candidateScope, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
         routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier),
         choose: browsing => displayPlan.choose(save, base, odds, track, planned,
           () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true, inventoryFor), browsing) });
       $('pc-road-browse-status').textContent = status;
-      const hasDexTarget = avail.some(row => UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
+      const hasDexTarget = avail.some(row => UI.displayDexPass(row, candidateScope) && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
       const showPreview = (trackBerry || paintRoad && previewOnly) && next && berryAuto.state(save).loaded;
       const plannedFruit = showPreview && preview(save, next, avail, { ...opportunityOptions(), base,
-        mode: candidateSort, name: candidateName, tier: candidateTier, includeNonBonusForms });
+        mode: candidateSort, name: candidateName, tier: candidateTier, includeNonBonusForms: candidateScope });
       const authorized = trackBerry && autoTrack && !offlineHold && !track?.failure && !track?.restarted;
       const previewRows = paintRoad && !lookup && view.next && (previewOnly || trackBerry) && berryAuto.state(save).loaded ?
-        (view.K === K ? plannedFruit : visiblePreview(save, view.next, view.raw, { ...opportunityOptions(), base, mode: candidateSort, name: candidateName, tier: candidateTier, includeNonBonusForms })) : null;
+        (view.K === K ? plannedFruit : visiblePreview(save, view.next, view.raw, { ...opportunityOptions(), base, mode: candidateSort, name: candidateName, tier: candidateTier, includeNonBonusForms: candidateScope })) : null;
       if (paintRoad) UI.renderPreview($('pc-preview'), previewRows?.proposals, authorized, proposal => {
         const fresh = readTargetBerry(), currentBase = window.PCG_ROAD_SHINY.wildBase(fresh).base;
         if (!authorized || !trackBerry || !autoTrack || offlineHold || !fresh || !proposal?.track || proposal.track.K !== roadBrowser.displayK) return fruitNotice('当前无法预约，等待实时进度或本轮结算');
         const inv = window.PCG_SHINY_INVENTORY.create(fresh), id = proposal.track.id;
-        if (!UI.displayDexPass({...proposal.track, collection: inv.inspect(id), shinyBonusGain: inv.bonusGain(id)}, includeNonBonusForms) || !reservation.select(proposal, fresh, currentBase)) return fruitNotice('候选已变化或本轮未结算，请重新选择');
+        if (!UI.displayDexPass({...proposal.track, collection: inv.inspect(id), shinyBonusGain: inv.bonusGain(id)}, candidateScope) || !reservation.select(proposal, fresh, currentBase)) return fruitNotice('候选已变化或本轮未结算，请重新选择');
         queuedRoadSelection = null; fruitNotice('已预约' + proposal.track.name + ' · 等待实际果效与路线复核'); updateUI();
       });
       if (reservation.active) { berryOpportunity = null; opportunityScanKey = ''; }
@@ -766,10 +766,10 @@
         }
       }
       if (berryOpportunity) berryOpportunity.filter = previewFilter();
-      avail = UI.displayDexCandidates(avail, includeNonBonusForms);
+      avail = UI.displayDexCandidates(avail, candidateScope);
       const listOptions = { name: candidateName, tier: candidateTier, capturableOnly: !showAll };
       const displayed = view.rows(recoveryRows, enrich, candidateSort);
-      const displayRows = lookup ? displayed.filter(matches) : UI.displayDexCandidates(displayed, includeNonBonusForms);
+      const displayRows = lookup ? displayed.filter(matches) : UI.displayDexCandidates(displayed, candidateScope);
       const filtered = UI.filterCandidates(displayRows, lookup ? {capturableOnly: !showAll} : listOptions);
       // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
       const arrivalChecked = rows => {
@@ -781,9 +781,9 @@
       };
       const pickSafe = rows => UI.prioritizeReachable(rows,base).find(s => UI.actionable(s,base));
       const autoPickSafe = () => pickSafe(arrivalChecked(avail));
-      const eligibleRows=displayRows.filter(s=>UI.actionable(s,base)), shownRows=filtered.filter(s=>UI.actionable(s,base)); $('pc-count').innerText = `${UI.displayGroupCount(shownRows, includeNonBonusForms)} / ${UI.displayGroupCount(eligibleRows, includeNonBonusForms)}`;
-      $('pc-count').title = `可追踪形态 ${shownRows.length} / ${eligibleRows.length}（${includeNonBonusForms?'按形态':'按图鉴分组'}，不重复计入已选目标）`;
-      $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
+      const eligibleRows=displayRows.filter(s=>UI.actionable(s,base)), shownRows=filtered.filter(s=>UI.actionable(s,base)); $('pc-count').innerText = `${UI.displayGroupCount(shownRows, candidateScope)} / ${UI.displayGroupCount(eligibleRows, candidateScope)}`;
+      $('pc-count').title = `可追踪形态 ${shownRows.length} / ${eligibleRows.length}（${UI.byForm(candidateScope)?'按形态':'按图鉴分组'}，不重复计入已选目标）`;
+      $('pc-road-sort-label').textContent = candidateScope === 'all' ? (candidateSort === 'rarity' ? '加成收益优先 · 同类稀有度优先' : '加成收益优先 · 同类补图鉴优先') : candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
@@ -791,7 +791,7 @@
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
       $('pc-status-details').innerHTML = invalidBrowse ? '' : UI.statusDetails({ base, gap: view.gap, targetK: view.K, actual: odds.at(save.adv?.chapter ?? 0) });
       if (paintRoad) window.PCG_ROAD_DIAGNOSTIC.update($, { nearest, base, save, odds, inventory, targetK: view.next ? view.K : null, track,
-        includeNonBonusForms, name: candidateName, tier: candidateTier, showAll, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
+        includeNonBonusForms: candidateScope, name: candidateName, tier: candidateTier, showAll, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
       if (!view.next && !nearest) $('pc-status').innerText = '当前地区暂无可核对闪点';
       // 只在上一目标战斗及奖励结算后续追；手选在本轮内保持。
       const contextKey = engine.cacheKey();
@@ -845,7 +845,7 @@
       }
       // 临近复核失败先保留物种换图；确无安全路线时再按实际补图鉴收益换目标。
       if (autoTrack && !offlineHold && next) {
-        const recovered = window.PCG_TRACKING_RECOVERY.choose({ track, checked, rows: recoveryRows, includeNonBonusForms,
+        const recovered = window.PCG_TRACKING_RECOVERY.choose({ track, checked, rows: recoveryRows, includeNonBonusForms: candidateScope,
           save, base, K, tier: next.tier, engine, odds, lead: runner?.lead || 5 });
         if (recovered && (!reservation.locked || recovered.kind === 'route')) {
           runner?.cancel(); padding?.cancel();
@@ -892,9 +892,9 @@
       const list = $('pc-list'), pinnedBox = $('pc-pinned-target');
       const sameScope = !!track && track.scope === window.PCG_BERRIES.scope(save);
       const sameTarget = s => sameScope && track.K === view.K && track.id === s.id;
-      const visible = UI.groupCandidates(UI.prioritizeReachable(filtered,base).filter(s=>UI.actionable(s,base)), includeNonBonusForms, base, sameTarget).slice(0, 60);
+      const visible = UI.groupCandidates(UI.prioritizeReachable(filtered,base).filter(s=>UI.actionable(s,base)), candidateScope, base, sameTarget).slice(0, 60);
       const pin = track && (!visible.some(group => group.rows.some(sameTarget)) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
-      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, includeNonBonusForms));
+      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, candidateScope));
       const selectedHtml = pin ? UI.candidate(pinnedRow, { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,

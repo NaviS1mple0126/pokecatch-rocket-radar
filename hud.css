@@ -1745,3 +1745,16 @@
   #pc-hud #pc-today-panel .pc-today-quick-grid { grid-template-columns:minmax(0,1fr); }
   #pc-hud #pc-today-panel .pc-today-quick { min-height:40px; padding-block:2px; }
 }
+
+/* 路闪范围独立于排序、稀有度和名称，窄屏不截断长选项。 */
+#pc-hud #pc-road-panel .pc-road-scope-filters { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr) minmax(0,.8fr); margin-bottom: 4px; }
+#pc-hud #pc-road-panel .pc-road-scope-filters select { width: 100%; }
+#pc-hud #pc-road-panel .pc-road-search-filters { display: grid; grid-template-columns: minmax(0,1fr) auto auto; }
+#pc-hud #pc-road-panel .pc-road-search-filters input { width: 100%; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-road-scope-filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-road-scope { grid-column: 1 / -1; }
+/* 极矮桌面窗口合并筛选行，留出足够候选滚动空间；正常及窄屏保持完整两行。 */
+@media (max-height: 500px) {
+  #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-road-overview { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr) auto auto; gap: 4px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-road-overview .pc-candidate-filters { display: contents; }
+}

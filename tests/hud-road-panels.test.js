@@ -5,7 +5,7 @@ const fs=require('node:fs'), path=require('node:path');
 const css=fs.readFileSync(path.join(__dirname,'../hud.css'),'utf8');
 test('设置和运行详情保留唯一原生控件，测速按钮位于诊断和正文之前',()=>{
   const markup=load().PCG_HUD_UI.markup;
-  for(const id of ['pc-padding-cutoff','pc-auto-reselect','pc-reselect-seconds','pc-filter-include-nonbonus','pc-show-all','pc-show-details','pc-road-journal','pc-speed-test','pc-speed-clear','pc-padding-diagnostic'])
+  for(const id of ['pc-padding-cutoff','pc-auto-reselect','pc-reselect-seconds','pc-road-scope','pc-show-all','pc-show-details','pc-road-journal','pc-speed-test','pc-speed-clear','pc-padding-diagnostic'])
     assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   assert.match(markup,/pc-settings-links[\s\S]*?data-journal="export"[\s\S]*?data-journal="clear"/);
   assert.match(markup,/pc-run-info[\s\S]*?id="pc-speed-test"[\s\S]*?id="pc-speed-clear"[\s\S]*?id="pc-padding-status"[\s\S]*?class="pc-run-diagnostic"[\s\S]*?id="pc-padding-diagnostic"/);

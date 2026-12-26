@@ -138,10 +138,10 @@ test('新图鉴显示两态：已登记祖形须有实际进化收益，零收�
   assert.match(ui.candidate(rows[0], { pinned: true }), /已选目标保留/);
 });
 test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立状态入口', () => {
-  for (const id of ['pc-auto-track', 'pc-filter-include-nonbonus', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
+  for (const id of ['pc-auto-track', 'pc-road-scope', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
-  assert.match(ui.markup, /包含特殊形态（无闪光加成）/);
+  assert.match(ui.markup, /全部未登记闪光/);
   assert.match(ui.markup, /title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪"/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
@@ -262,7 +262,7 @@ test('树果模式互斥，退出自动吃果即清除额外授权', () => {
 
 test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {
   const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<div class="pc-list-title">/)[1];
-  for (const id of ['pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-road-find']) assert.ok(main.includes('id="' + id + '"'), id);
+  for (const id of ['pc-road-scope', 'pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-road-find']) assert.ok(main.includes('id="' + id + '"'), id);
   assert.doesNotMatch(main, /pc-help|pc-metrics-details/);
   assert.match(ui.markup, /pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"[\s\S]*?<\/details>/);
   const settings = ui.markup.slice(ui.markup.indexOf('id="pc-road-settings"'), ui.markup.indexOf('class="pc-road-overview"'));
