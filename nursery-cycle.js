@@ -31,23 +31,23 @@
     if(flags.some(k=>s[k]!==true)||!actionIdle(s,kind))return '现场不安全或状态待核实';
     if(!int(s.cap)||s.cap<1||s.cap>4||!rowsOk(s.residents,4)||s.residents.length>s.cap||!rowsOk(s.candidates,128))return '成员数据不完整';
     if(!unique([...s.residents,...s.candidates].map(x=>x.uid)))return '成员身份冲突';
-    if(!array(cfg.queue,128)||!cfg.queue.every(x=>x&&uid(x.uid)&&level(x.target)&&x.target<=100)||!unique(cfg.queue.map(x=>x.uid)))return '训练名单无效';
+    if(!array(cfg.queue,128)||!cfg.queue.every(x=>x&&uid(x.uid)&&level(x.target)&&x.target<=100&&(!x.retireOnly||x.retireOnly===true))||!unique(cfg.queue.map(x=>x.uid)))return '训练名单无效';
     const parents=cfg.parents??[],mode=cfg.mode??'train';
     if(!array(parents,128)||!parents.every(x=>x&&uid(x.uid))||!unique(parents.map(x=>x.uid))||!['auto','train','breed'].includes(mode))return '繁育名单或托管方式无效';
-    if(new Set([...cfg.queue.map(x=>x.uid),...parents.map(x=>x.uid)]).size>128)return '名单总人数超出安全范围';
+    if(cfg.queue.some(q=>q.retireOnly&&parents.some(p=>p.uid===q.uid))||new Set([...cfg.queue.map(x=>x.uid),...parents.map(x=>x.uid)]).size>128)return '名单总人数超出安全范围';
     return null;
   }
   function roster(cfg,s){
-    const queue=cfg.queue||[],parents=cfg.parents||[],active=new Map(queue.map(x=>[x.uid,x.target]));
+    const queue=cfg.queue||[],parents=cfg.parents||[],active=new Map(queue.filter(x=>!x.retireOnly).map(x=>[x.uid,x.target]));
     const owned=[...s.residents,...s.candidates.filter(m=>m.eligible===true)],byUid=new Map(owned.map(m=>[m.uid,m]));
-    const parentIds=new Set(parents.filter(x=>!(x.autoDitto||x.manualDitto||x.retireOnly)||byUid.get(x.uid)?.ditto===true).map(x=>x.uid)),authorized=new Set([...active.keys(),...parentIds]);
+    const parentIds=new Set(parents.filter(x=>!(x.autoDitto||x.manualDitto||x.retireOnly)||byUid.get(x.uid)?.ditto===true).map(x=>x.uid)),authorized=new Set([...queue.map(x=>x.uid),...parentIds]);
     const fixed=s.residents.filter(m=>!authorized.has(m.uid)),room=s.cap-fixed.length;
     const groupConflict=(m,rows)=>m.groupKnown!==true||rows.some(o=>o.groupKnown!==true||m.singleGroup!==null&&m.singleGroup===o.singleGroup);
     const choose=(source,capacity,base=fixed)=>{const picked=[];for(const m of source){
       if(!m||picked.length>=capacity||picked.some(x=>x.uid===m.uid)||groupConflict(m,[...base,...picked]))continue;
       picked.push(m);
     }return picked;};
-    const trainPool=queue.map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
+    const trainPool=queue.filter(q=>!q.retireOnly).map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const train=choose(trainPool,room);
     const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&(m.canAdd===true||s.residents.some(r=>r.uid===m.uid)));
     const breederPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(m=>m&&!m.ditto&&m.breedingEligible===true&&m.familyState!=='full');
@@ -83,6 +83,8 @@
       // Missing read-only egg evidence is not an ambiguous native call. Leave this egg alone, while allowing independent authorized training, and wait for proof.
       // 明确跳过的蛋不占操作队列；按实际孵化槽余量切换训练名单。
     }
+    const retiring=s.residents.find(m=>!m.ditto&&cfg.queue.some(q=>q.uid===m.uid&&q.retireOnly)&&!(cfg.parents||[]).some(p=>p.uid===m.uid));
+    if(retiring){if(s.switchSafe===false||!actionIdle(s,null))return wait('等待培养结算后取回已移除成员');if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('电脑满了，等待空位取回');return action('remove',retiring.uid,{mode:cfg.mode==='breed'?'breed':'train',reason:'retire'});}
     const selection=roster(cfg,s),{mode,preference,target,authorized,active}=selection;
     if((preference==='auto'||preference==='breed')&&(cfg.parents||[]).length&&!selection.incubKnown)return wait('孵化槽状态待核实');
     if(mode==='train'&&['train','auto'].includes(preference)&&!s.residents.some(m=>m.ditto)){

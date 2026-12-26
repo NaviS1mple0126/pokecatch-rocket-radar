@@ -74,7 +74,7 @@
    }
    return reader(recover.length?{recover}:undefined);
   }
-  function state(){return {phase,text,scope:rec?.plan.scope??null,...tally(rec),active:rec?.active===true,blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
+  function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
   function notice(p,t){phase=p;text=t;try{status(state());}catch{/* display cannot affect execution */}}
   async function persist(next){
    if(!validRecord(next,next.plan.scope))throw Error('作业记录无效');
@@ -102,12 +102,12 @@
    if(running||rec?.pending||rec?.jobs.some(j=>j.state==='open'))return false;
    running=true;
    try{
-    const p=normalize(input),s=await source();if(!p||!proof(s,p)||s.ready!==true){notice('waiting','交换计划或当前原生交易条件待核实');return false;}
+    const p=normalize(input),s=await source();if(!p||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
     const prior=await load(p.scope);
-    if(prior&&(!validRecord(prior,p.scope)||prior.pending||prior.jobs.some(j=>j.state==='open'))){notice('blocked','本账号已有待核实交易，不能覆盖');return false;}
+    if(prior&&(!validRecord(prior,p.scope)||prior.pending||prior.jobs.some(j=>j.state==='open'))){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
     pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
     await persist({v:1,id,plan:p,jobs:makeJobs(p),seq:prior?.seq??0,active:true,pending:null});
-    blocked=null;await rearm(s);if(pausedRequested)return false;notice('running','已确认今日交换作业');return true;
+    blocked=null;if(await rearm(s))notice('running','开始交换');else notice('waiting',s.reason||'等待可操作时机');return !pausedRequested;
    }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
   }
   async function restore(scope){
@@ -127,8 +127,8 @@
   function matchingReceipt(s,j,id,at){
    const found=receipts(s).filter(r=>matches(r,j)&&orderId(r)===id&&terminal.has(r.outcome)&&nat(r.charged)&&nat(r.refunded)&&r.charged<=j.fee&&r.refunded<=r.charged&&(!nat(r.at)||r.at>=at));
    if(found.length!==1)return null;const r=found[0];
-   if(offers(s).some(o=>orderId(o)===id)||r.outcome==='success'&&owned(s,j)||r.outcome!=='success'&&!owned(s,j))return null;
-   return {outcome:r.outcome,charged:r.charged,refunded:r.refunded,retryable:r.retryable===true};
+   if(offers(s).some(o=>orderId(o)===id)||r.outcome==='success'&&owned(s,j)||r.outcome!=='success'&&!owned(s,j)&&r.nativeSettlement!==true)return null;
+   return {outcome:r.outcome,charged:r.charged,refunded:r.refunded,retryable:r.retryable===true&&owned(s,j)};
   }
   function recordResult(j,t,r,s){
    t.result=r;
@@ -156,13 +156,25 @@
      if(result){recordResult(j,t,{...result,retryable:rec.plan.allowCancel===true&&result.outcome!=='success'},s);next.pending=null;changed=true;}
     }
    }
+   // A paused/reloaded NPC task may have stopped before the native submit. Only
+   // the exact original UID, unchanged trade counter and wallet, no new order/taken
+   // identity, and an idle native screen prove no net transaction. No automatic replay.
+   if(next.pending?.phase==='sent'&&!rec.active){
+    const p=next.pending,j=next.jobs[p.index];
+    if(p.kind!=='withdraw'&&validWatch(p)&&s.ready===true&&s.phase==='idle'&&Array.isArray(s.taken)&&Array.isArray(s.offers)&&Array.isArray(s.logs)&&nat(s.now)&&s.now-p.at>=5000&&owned(s,j)&&s.trades===p.beforeTrades&&s.wallets?.[j.walletKey]===p.walletBefore&&
+      !offers(s).some(o=>(o.uid??o.giveUid)===j.uid)&&!(s.taken||[]).includes(j.offerId)&&(!Array.isArray(s.logs)||!s.logs.some(l=>l.uid===j.uid&&l.at>=p.at&&!p.beforeIds.includes(l.id??l.orderId)))){
+     next.pending=null;changed=true;
+    }
+   }
    for(const j of next.jobs){
     if(j.state!=='open')continue;const t=j.tries.at(-1),result=matchingReceipt(s,j,t.orderId,t.at);
     if(result){recordResult(j,t,result,s);changed=true;}
    }
-   if(changed){await persist(next);if(!rec.pending)release();try{refresh();}catch{}}
+   if(changed){await persist(next);if(!rec.pending){release();if(blocked){blocked=null;notice('paused','上次交易已核实，可继续交换');}}try{refresh();}catch{}}
    return changed;
   }
+  function sameUnsubmitted(r,p=rec?.pending){const j=p&&rec.jobs[p.index];return !!(p&&r&&r.scope===rec.plan.scope&&r.uid===j.uid&&r.kind===p.kind&&(p.kind!=='withdraw'||r.offerId===p.orderId)&&(!r.token||r.token===p.id));}
+  async function finishUnsubmitted(reason,skip=false){const next=clone(rec),p=next.pending;if(!p)return;next.pending=null;if(skip&&p.kind!=='withdraw'){next.jobs[p.index].state='failed';next.jobs[p.index].skipReason=reason||'未提交';}await persist(next);blocked=null;notice('running',reason||'本次未提交，继续交换');}
   function candidate(s){
    if(!s)return null;
    const p=rec.plan,{fees}=tally(rec),net=fees.success+fees.loss+fees.locked;
@@ -192,14 +204,14 @@
     }
     if(kind!=='withdraw'&&typeof validate==='function'){
      let checked;try{checked=await validate(j,fresh);}catch{checked=false;}
-     if(checked!==true&&checked?.ok!==true){const next=clone(rec);next.jobs[j.index].state='failed';next.pending=null;await persist(next);notice('running',checked?.reason||'图鉴补全价值或换出个体已变化，安全跳过本方案');return;}
+     if(checked!==true&&checked?.ok!==true){await finishUnsubmitted(checked?.reason||'目标或库存变化，跳过本笔',!checked?.wait);return;}
     }
     await persist({...rec,pending:{...pending,phase:'sent',at:fresh.now,...capture(fresh,j),beforeIds:knownIds(fresh,rec.jobs),walletBefore:fresh.wallets[j.walletKey]}});
     const final=await source(),last=candidate(final);
     if(pausedRequested||!current(final)||!guard(true)||!last||last.j.index!==j.index||last.kind!==kind||last.orderId!==c.orderId){await persist({...rec,pending:null});return;}
     let reply;
-    try{reply=await act({scope:p.scope,action,kind,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
-    if(reply?.called===false){await persist({...rec,pending:null});notice('waiting',reply.reason||'原生明确未执行，等待条件恢复');return;}
+    try{reply=await act({scope:p.scope,action,kind,token:pending.id,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
+    if(reply?.called===false){await finishUnsubmitted(reply.reason||'尚未提交，等待条件恢复',reply.skip===true);return;}
     if(reply?.called!==true){await protect('原生交换结果未知，本次不重放');return;}
     const after=await source();await reconcile(after);
     if(rec.pending)notice('waiting','已发起交易，等待订单与原生结果核实');
@@ -215,6 +227,7 @@
     await reconcile(s);
     if(rec.pending?.phase==='sent'){
      const p=rec.pending;
+     if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){await finishUnsubmitted(s.unsubmitted.reason,s.unsubmitted.skip===true);return;}
      // Advance only one native click per actively guarded pulse. Never hold the
      // shared game-operation lock while waiting on a server or confirmation UI.
      if(rec.active&&!pausedRequested&&proof(s,rec.plan)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&guard(false)&&lock()){
@@ -223,28 +236,32 @@
        const fresh=await source();
        if(!pausedRequested&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
         const reply=await act({scope:rec.plan.scope,action:p.action,kind:'advance'});
-        if(reply?.called===false&&reply.notSubmitted===true){await persist({...rec,pending:null});notice('waiting',reply.reason||'原生未提交交换，等待重新核对');return;}
+        if(reply?.called===false&&reply.notSubmitted===true){await finishUnsubmitted(reply.reason||'原生未提交，继续核对',reply.skip===true);return;}
        }
       }finally{release();}
      }
-     if(now()-p.at>30000)await protect('已发起交换但尚无确定结果，禁止重复执行');
+     if(['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&(!rec.active||pausedRequested||!proof(s,rec.plan)||!guard(false)||!s.ready)){notice('waiting',s.reason||'等待当前操作完成，本笔尚未提交');return;}
+     if(now()-p.at>45000){const reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p)){await finishUnsubmitted('本笔未提交，继续其他方案',true);return;}await protect('本笔结果未确认，请查看游戏订单');}
      else notice('waiting','等待原生交易结果，不重复执行');return;
     }
     if(!rec.active||pausedRequested)return;
-    if(!proof(s,rec.plan)){await persist({...rec,active:false});await revoke();notice('done','原生日界已结束，不再发起新交易');return;}
+    if(!proof(s,rec.plan)){if(now()>=rec.plan.resetAt||s.day&&s.day!==rec.plan.day){await persist({...rec,active:false});await revoke();notice('done','今日交换结束');}else notice('waiting','等待游戏交换数据恢复');return;}
     if(rec.jobs.every(j=>['success','failed'].includes(j.state))){await persist({...rec,active:false});await revoke();notice('done','今日已确认交换作业结束');return;}
-    if(rec.jobs.some(j=>j.state==='open'&&!offers(s).some(o=>matches(o,j)&&orderId(o)===j.tries.at(-1).orderId))){notice('waiting','原订单已离开挂单列表但结果尚待核实，不发起新交换');return;}
-    if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待安全操作时机，路闪优先');return;}
+    if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待当前游戏操作完成');return;}
     if(!armed&&!await rearm(s))return;
-    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待已挂订单的原生结果');return;}await persist({...rec,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
+    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待挂单结果，暂时没有其他可执行交换');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
+    if(c.kind==='accept'&&s.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
     await execute(s,c);
    }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+  }
+  async function resume(){
+   if(running||!rec||rec.pending||blocked||phase==='done')return false;running=true;try{const s=await source();if(!proof(s,rec.plan)||!rec.jobs.some(j=>j.state==='open'||j.state==='queued'))return false;pausedRequested=false;await persist({...rec,active:true});notice('running','继续交换');return true;}catch(e){await protect(e.message||'无法恢复交换');return false;}finally{running=false;}
   }
   async function pause(){
    pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
    notice('paused','停止新交易，已发起订单继续由游戏原生结算');
   }
-  return {start,restore,pulse,pause,state};
+  return {start,restore,pulse,pause,resume,state};
  }
  const api={normalize,create,tally};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

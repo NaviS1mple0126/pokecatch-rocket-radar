@@ -7,7 +7,7 @@
   const validUid=u=>typeof u==='string'&&u.length>0&&u.length<=128;
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>validUid(x?.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
   function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,clock=Date.now,status=()=>{}}){
-    const rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3,LONG_RETRY_MS=15000;let retryAt=0,renewing=false;
+    const retired=new Set(),rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3,LONG_RETRY_MS=15000;let retryAt=0,renewing=false;
     let cfg={enabled:false,collectEggs:false,scope:null,queue:[],parents:[],mode:'train',feed:F.normalize()},phase='off',pending=null,lastUser=clock(),held=false,grant=null,session=null,closed=false;
     function notice(text){status({phase,text});}
     function release(){if(held){held=false;unlock();}}
@@ -18,11 +18,11 @@
     doc.addEventListener?.('pointerdown',trusted,true);doc.addEventListener?.('keydown',trusted,true);
     const pagehide=()=>{closed=true;cfg={...cfg,enabled:false};revoke();release();};
     doc.defaultView?.addEventListener?.('pagehide',pagehide);
-    function state(){return {phase,expires:grant?.expires??null,session,pending:!!pending,config:{...cfg,queue:cfg.queue.map(q=>({...q})),parents:cfg.parents.map(q=>({...q})),feed:F.normalize(cfg.feed)}};}
+    function state(){return {phase,expires:grant?.expires??null,session,pending:!!pending,retired:[...retired],config:{...cfg,queue:cfg.queue.map(q=>({...q})),parents:cfg.parents.map(q=>({...q})),feed:F.normalize(cfg.feed)}};}
     function edit(scope,queue,parents=[],mode='train',feed){
       if(pending||!validUid(scope)||!R.validConfig(queue,parents,mode,feed))return false;
       if(session&&['armed','paused','stopped'].includes(phase))persistPause();
-      revoke();session=null;cfg={enabled:false,collectEggs:false,scope,queue:queue.map(q=>({uid:q.uid,target:q.target})),parents:parents.map(q=>({uid:q.uid,...(q.autoDitto===true?{autoDitto:true}:{}),...(q.manualDitto===true?{manualDitto:true}:{}),...(q.retireOnly===true?{retireOnly:true}:{})})),mode,feed:F.normalize(feed)};phase='off';notice('名单已保存，托管未启用');return true;
+      revoke();session=null;retired.clear();cfg={enabled:false,collectEggs:false,scope,queue:queue.map(q=>({uid:q.uid,target:q.target,...(q.retireOnly===true?{retireOnly:true}:{})})),parents:parents.map(q=>({uid:q.uid,...(q.autoDitto===true?{autoDitto:true}:{}),...(q.manualDitto===true?{manualDitto:true}:{}),...(q.retireOnly===true?{retireOnly:true}:{})})),mode,feed:F.normalize(feed)};phase='off';notice('名单已保存，托管未启用');return true;
     }
     function enable(scope,collectEggs=false,record){
       if(closed||!journal||!record?.active||record.pending||record.scope!==scope||record.signature!==R.signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed)||
@@ -131,7 +131,7 @@
           p.stage='sent';const reply=returnResident(intent,target,grant.id);
           if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生取回未确认，禁止重试');
-          notice('正在核实达标取回');return;
+          notice(intent.reason==='retire'?'正在取回已移出训练名单的成员':'正在核实原生取回');return;
         }
         if(['resolve','collect'].includes(intent.kind)){
           if(typeof eggAction!=='function')return settle(p,true,()=>stop('原生收蛋入口不可用，未执行'));
@@ -180,6 +180,7 @@
             try{dismissResult(p.intent,grant.id);}catch{/* 不关闭未知弹窗 */}
           }
           return settle(p,p.cancel||result.pause,()=>{
+            if(kind==='remove'&&p.intent.reason==='retire')retired.add(p.intent.uid);
             if(p.cancel||result.pause){phase='paused';cfg={...cfg,enabled:false,collectEggs:false};revoke();persistPause();notice('已完成本次操作，待重新启用');}
             else notice(kind==='remove'?'已核实原生取回':kind==='add'?'已核实原生入驻':kind==='resolve'?'已核实就绪蛋的实际结果':kind==='feed'?'已核实催蛋消耗与进度':'已核实孵化，继续检查其它就绪蛋');
           });

@@ -1,9 +1,9 @@
 // 今日首页独立低频只读刷新；共享原生投影，不进入精准追踪的75ms循环。
 (function (root) {
   'use strict';
-  const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],
+  const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
     'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
-  const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade']};
+  const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],eventhub:['raid','home']};
   function bind(host, visible, options={}) {
     const tasks = root.PCG_TODAY_TASKS, ledger = root.PCG_TODAY_ROAD_LEDGER;
     const node=id=>root.document?.getElementById?.(id);
@@ -34,7 +34,10 @@
         if(!active()&&!press(menu(screen)))return false;
         if(!active()||root.PCG_MAP_ACTIONS?.hasModal?.()||options.beforeNative(action)!==true)return false;
         let complete=true;
-        if(page){
+        if(page==='home'){
+          const back=root.document?.querySelector?.('#screen-raid.active .rh-back[data-raid-page="home"]');
+          if(back)complete=press(back);
+        }else if(page){
           const selector='#screen-'+screen+'.active button[data-raid-page="'+page+'"]';
           let target=root.document?.querySelector?.(selector);
           // 游戏当前若在另一个团战子页，可使用原生返回按钮，仅切换显示。
@@ -90,7 +93,7 @@
           const result=root.PCG_NATIVE_NAVIGATION?.legendSummary?.();
           if(result?.scope===snapshot.scope&&Number.isSafeInteger(result.observedAt)&&Math.abs(result.observedAt-now)<=1000&&
             ['normal','chroma'].every(k=>(result[k]===null||Number.isSafeInteger(result[k])&&result[k]>=0)&&typeof result[k+'Unknown']==='boolean'))
-            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown};
+            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2):[]};
         }catch{}
       }else if(now-legendAt>=15000)legends=null;
       const valid = current && snapshot.clockSure === true &&

@@ -166,3 +166,11 @@ test('resolve只有原生明确未执行时间戳可安全清除，已确认但�
  assert.equal(verify({resolution:'unperformed'}).kind,'stop');
  assert.equal(verify({}).kind,'stop');
 });
+
+test('已移除的训练成员只允许取回，不必达标，名单外成员保留；电脑满或另一角色保留时不能取回',()=>{
+ const s={...orig(),switchSafe:true,residents:[mon('x',10),mon('unlisted',20)]},c=cfg([{uid:'x',target:99,retireOnly:true}]);
+ const intent=C.plan(c,s,1000);assert.equal(intent.kind,'remove');assert.equal(intent.uid,'x');assert.equal(intent.reason,'retire');
+ assert.equal(C.plan(c,{...s,pcFree:0},1000).kind,'wait');
+ assert.equal(C.plan(c,{...s,residents:[mon('unlisted',20)],candidates:[mon('x',10)]},1000).kind,'wait');
+ assert.equal(C.plan({...c,parents:[{uid:'x'}]},s,1000).kind,'stop');
+});

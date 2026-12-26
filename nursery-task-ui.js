@@ -64,7 +64,7 @@
   function clean(rows){
     if(!Array.isArray(rows))return [];
     const list=rows.slice(0,128).filter(x=>x&&validUid(x.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100);
-    const unique=new Map();for(const x of list)unique.set(x.uid,{uid:x.uid,target:x.target,id:Number.isSafeInteger(x.id)?x.id:null,shiny:x.shiny===true});return [...unique.values()];
+    const unique=new Map();for(const x of list)unique.set(x.uid,{uid:x.uid,target:x.target,id:Number.isSafeInteger(x.id)?x.id:null,shiny:x.shiny===true,...(x.retireOnly===true?{retireOnly:true}:{})});return [...unique.values()];
   }
   function cleanParents(rows){
     if(!Array.isArray(rows))return [];
@@ -191,7 +191,7 @@
       function select(kind,cache){
         const p=picker[kind],isParent=kind==='parent',market=isParent?get('parent-market').value||'level':'level';
         const result=filterMembers(members,{query:get(p.prefix+'search').value,shiny:get(p.prefix+'shiny').value||'all',
-          levels:get(p.prefix+'levels').value||'all',rarity:isParent?get('parent-rarity').value||'all':'all',market,isParent,listed:isParent?parents:queue,parents});
+          levels:get(p.prefix+'levels').value||'all',rarity:isParent?get('parent-rarity').value||'all':'all',market,isParent,listed:isParent?parents:queue.filter(q=>!q.retireOnly),parents});
         const pageCount=Math.max(1,Math.ceil(result.length/PAGE));p.page=Math.max(0,Math.min(p.page,pageCount-1));
         const list=result.slice(p.page*PAGE,(p.page+1)*PAGE);visibleIds[kind]=new Set(list.map(m=>m.uid));
         const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':'无符合筛选的成员';
@@ -210,10 +210,10 @@
           return '<article>'+thumb(id,shiny)+'<b>'+escape(name(id))+(shiny?' ✦':'')+'</b><small>'+escape(desc)+'</small><div class="pc-nursery-order"><button type="button" aria-label="提高优先级" data-index="'+i+'" data-move="-1"'+(editingBlocked()||i===0?' disabled':'')+'>↑</button><button type="button" aria-label="降低优先级" data-index="'+i+'" data-move="1"'+(editingBlocked()||i===list.length-1?' disabled':'')+'>↓</button><button type="button" aria-label="移除" data-remove="'+i+'"'+(editingBlocked()?' disabled':'')+'>×</button></div></article>';
         }).join('')||(isParent?'<p>尚未添加繁育名单。</p>':'<p>尚未添加训练名单。</p>');
       }
-      const r=rows(queue,false),p=rows(parents,true);
+      const retiring=queue.filter(q=>q.retireOnly).length,r=rows(queue.filter(q=>!q.retireOnly),false)+(retiring?'<p>待取回 '+retiring+' 只</p>':''),p=rows(parents,true);
       if(r!==lastRows){lastRows=r;get('queue').innerHTML=r;}
       if(p!==lastParents){lastParents=p;get('parents').innerHTML=p;}
-      get('train-count').textContent=String(queue.length);get('parent-count').textContent=String(parents.filter(p=>!p.retireOnly).length);const automatic=parents.find(p=>p.autoDitto);get('auto-ditto-note').textContent=mode==='train'?'仅训练，不自动寻找新百变怪':automatic?'自动百变怪 · '+(automatic.shiny?'异色':'非异色')+'（本轮已固定）':parents.some(p=>p.ditto&&!p.retireOnly)?'百变怪 · 手选优先':parents.length?'自动百变怪 · 异色优先（开始托管时确定）':'自动百变怪 · 有亲代名单后自动安排';get('mode').value=mode;renderFeed();renderStatus();
+      get('train-count').textContent=String(queue.filter(q=>!q.retireOnly).length);get('parent-count').textContent=String(parents.filter(p=>!p.retireOnly).length);const automatic=parents.find(p=>p.autoDitto);get('auto-ditto-note').textContent=mode==='train'?'仅训练，不自动寻找新百变怪':automatic?'自动百变怪 · '+(automatic.shiny?'异色':'非异色')+'（本轮已固定）':parents.some(p=>p.ditto&&!p.retireOnly)?'百变怪 · 手选优先':parents.length?'自动百变怪 · 异色优先（开始托管时确定）':'自动百变怪 · 有亲代名单后自动安排';get('mode').value=mode;renderFeed();renderStatus();
     }
     function save(){const k=key(),value=cleanConfig({queue,parents,mode,feed});if(k&&storage?.set)write=write.catch(()=>{}).then(()=>storage.set({[k]:value})).catch(()=>{message='名单未能保存，刷新后请重新选择';renderStatus();});}
     async function savedConfig(){const k=key(),stored=(await storage?.get?.(k))?.[k];return !!k&&JSON.stringify(cleanConfig(stored))===JSON.stringify(cleanConfig({queue,parents,mode,feed}));}
@@ -336,17 +336,23 @@
       if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};}
       if(loadedData&&!loaded&&scope)loaded=executor.edit(scope,queue,parents,mode,feed);
-      restoreWhenReady();recoverWhenReady();executor.pulse();
+      restoreWhenReady();recoverWhenReady();
+      // Once a removed member is confirmed outside the nursery, discard the one-shot return authorization.
+      // This also handles a manual retrieval while paused; never authorize later re-entry/return of that UID.
+      const returned=new Set(executor.state().retired||[]);if(loaded&&scope&&view?.scope===scope&&view.snapshotComplete===true&&!editingBlocked()&&queue.some(q=>q.retireOnly&&(returned.has(q.uid)||!view.residents.some(m=>m.uid===q.uid)))){
+        applyEdit(queue.filter(q=>!q.retireOnly||!returned.has(q.uid)&&view.residents.some(m=>m.uid===q.uid)),parents,mode,feed);
+      }
+      executor.pulse();
       if(visible){if(next===scope)advanceInventory(now);render();}
     }
     get('add').onclick=()=>{
       const uid=get('target').value,target=Number(get('level').value);if(editingBlocked()||!loaded)return;const m=freshMember(uid,'train');
-      if(!m||m.ditto||queue.some(q=>q.uid===uid)||!Number.isSafeInteger(target)||target<1||target>100||new Set([...ids(),uid]).size>128)return;
+      if(!m||m.ditto||queue.some(q=>q.uid===uid&&!q.retireOnly)||!Number.isSafeInteger(target)||target<1||target>100||new Set([...ids(),uid]).size>128)return;
       if(m.level>=target){message='该成员已达到目标等级';renderStatus();return;}
-      const updated=[...queue,{uid,id:m.id,target,shiny:m.shiny===true}];applyEdit(updated,parents,mode,feed);
+      const updated=[...queue.filter(q=>!q.retireOnly),{uid,id:m.id,target,shiny:m.shiny===true},...queue.filter(q=>q.retireOnly&&q.uid!==uid)];applyEdit(updated,parents,mode,feed);
     };
     function changeList(e,isParent){
-      const d=e.target?.dataset,list=isParent?parents:queue;
+      const d=e.target?.dataset,list=isParent?parents:queue.filter(q=>!q.retireOnly);
       if(editingBlocked()||!d)return;let updated=[...list];
       if(d.remove!=null&&/^\d+$/.test(d.remove)){
         const i=Number(d.remove);if(i>=list.length)return;updated.splice(i,1);
@@ -354,7 +360,7 @@
         const i=Number(d.index),to=i+Number(d.move);if(i>=list.length||to<0||to>=list.length)return;
         [updated[i],updated[to]]=[updated[to],updated[i]];
       }else return;
-      applyEdit(isParent?queue:updated,isParent?updated:parents,mode,feed);
+      applyEdit(isParent?queue:[...updated,...queue.filter(q=>q.retireOnly)],isParent?updated:parents,mode,feed);
     }
     get('queue').onclick=e=>changeList(e,false);
     get('parent-add').onclick=()=>{
@@ -391,6 +397,15 @@
     function applyEdit(nextQueue,nextParents,nextMode,nextFeed,collect=get('collect').checked){
       if(editingBlocked()||!loaded)return false;
       const oldRestore=restore?.active&&!restore.pending?restore:null,continuing=autoRestart||executor.state().phase==='armed'||!!oldRestore;
+      // Explicit deletion of a training entry revokes addition, but retains a return-only instruction for that exact UID if still resident.
+      const parentIds=new Set(nextParents.map(p=>p.uid)),requested=new Set(nextQueue.map(q=>q.uid));
+      nextQueue=nextQueue.filter(q=>!q.retireOnly||!parentIds.has(q.uid));
+      const removed=queue.filter(q=>!q.retireOnly&&!requested.has(q.uid)&&!parentIds.has(q.uid));
+      if(removed.length){
+        const live=native.nurseryCycle(ids(),false,false),known=live?.scope===scope&&live.snapshotComplete===true&&Array.isArray(live.residents);
+        nextQueue=[...nextQueue,...removed.filter(q=>!known||live.residents.some(m=>m.uid===q.uid&&!m.ditto)).map(q=>({...q,retireOnly:true}))];
+      }
+
       if(!nextParents.some(p=>p.autoDitto||p.manualDitto))nextParents=nextParents.filter(p=>!p.retireOnly);if(!executor.edit(scope,nextQueue,nextParents,nextMode,nextFeed))return false;
       const pausedRestore=oldRestore?journal.pause(scope,oldRestore.session):Promise.resolve(true);if(oldRestore){restore=null;++revision;pausedRestore.catch(()=>{});}
       queue=nextQueue;parents=nextParents;mode=nextMode;feed=nextFeed;

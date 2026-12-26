@@ -1599,11 +1599,15 @@
   #pc-hud .pc-widget:not([data-panel-narrow="true"]) .pc-city { left: 24%; width: 43%; }
 }
 
-/* 今日神兽为实时资格信息卡，不是快捷按钮，不打开离线预测。 */
-#pc-hud .pc-today-legend-card { display:grid; grid-template-columns:23px minmax(0,1fr); align-items:center; gap:5px; min-width:0; padding:5px 7px; border:1px solid #583b46; border-radius:6px; background:linear-gradient(140deg,#2c202a,#191b23 75%); color:#f4edf0; }
-#pc-hud .pc-today-legend-card strong { display:block; font-size:13px; line-height:1.25; overflow-wrap:anywhere; }
+/* 神兽数量卡复用快捷入口布局，只切换插件页。 */
 #pc-hud .pc-today-legend-metrics { display:flex; flex-wrap:wrap; gap:2px 8px; color:#d1bac2; font-size:11px; line-height:1.3; }
 #pc-hud .pc-today-legend-metrics b { color:#f9f1f5; font-size:16px; font-variant-numeric:tabular-nums; }
 #pc-hud .pc-today-legend-metrics span:nth-child(2) b { color:#ffda91; }
 #pc-hud .pc-today-legend-card small { display:block; color:#ad9dad; font-size:10px; line-height:1.3; overflow-wrap:anywhere; }
 #pc-hud .pc-today-legend-card[data-quality="partial"] small { color:#ffdb94; }
+#pc-hud .pc-today-legend-card small[hidden] { display:none; }
+
+#pc-hud .pc-today-events{display:grid;gap:6px;padding:8px 10px;background:var(--pc-subtle);border:1px solid var(--pc-line);border-left:3px solid var(--pc-hardware-red);border-radius:7px}
+#pc-hud .pc-today-event{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--pc-text);font-size:15px;line-height:1.35}
+#pc-hud .pc-today-event>div{flex:1 1 128px}#pc-hud .pc-today-event small{display:block;color:var(--pc-muted);font-size:12px}
+#pc-hud .pc-today-event>b{color:var(--pc-warning);font-size:14px}#pc-hud :is(.pc-today-events,.pc-today-event)[hidden]{display:none}

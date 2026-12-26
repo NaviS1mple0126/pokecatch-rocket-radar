@@ -164,7 +164,7 @@
     const metric=(value,unknown)=>!count(value)||unknown!==false&&value===0?'—':unknown===false?number(value):'≥'+number(value);
     const pending=[l.normalUnknown!==false||!count(l.normal)?'普通':'',l.chromaUnknown!==false||!count(l.chroma)?'异色':''].filter(Boolean);
     const legend={normal:metric(l.normal,l.normalUnknown),chroma:metric(l.chroma,l.chromaUnknown),
-      status:pending.length?pending.join('、')+'待同步':'当前原生开放资格',quality:pending.length?'partial':'confirmed'};
+      status:pending.length?pending.join('、')+'待同步':'',quality:pending.length?'partial':'confirmed'};
     const nursery=count(n.residents)&&count(n.capacity)&&n.capacity>0&&n.residents<=n.capacity ? n.residents+' / '+n.capacity+' 培养中' : '查看进度';
     return {
       road:count(r.remaining) ? r.remaining.toLocaleString('en-US')+' 场 · '+(text(r.name)||'当前目标') : '查看候选',
@@ -173,6 +173,19 @@
       berry:count(b.enabled)&&count(b.active)?'生效 '+b.active+' · 自动 '+b.enabled:'查看库存',
       routeIcon:count(r.remaining)&&count(r.id)&&r.id>0&&r.id<=999999?r.id:null
     };
+  }
+  function eventView(raw,now){
+    if(!Array.isArray(raw)||!epoch(now))return [];
+    const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'今日次数已用完',capture:'可挑战捕获',caught:'本期已捕获',held:'暂不可挑战','sign-in':'登录后可挑战',
+      sync:'首领待同步',base:'需持有原形态',done:'本期已完成',challenge:'可挑战捕获',chroma:'可挑战异色',elite:'精英挑战'};
+    return raw.slice(0,2).flatMap(e=>{
+      if(!e||!['mega','arceus'].includes(e.kind)||!Object.hasOwn(phases,e.phase)||!epoch(e.until)||e.until<=now)return [];
+      const label=e.kind==='arceus'?'阿尔宙斯':'传说超级团体战';
+      const boss=count(e.boss)&&e.boss>0&&e.boss<=999999?e.boss:null;
+      const name=e.kind==='mega'&&boss?root.PC_DATA?.[boss]?.n:'';
+      const status=phases[e.phase]+(e.phase==='shield'&&count(e.remaining)?' · 剩 '+number(e.remaining)+' 次':e.phase==='elite'&&e.step>=1&&e.step<=5?' '+e.step:'');
+      return [{kind:e.kind,label,boss,status,detail:[name,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'}];
+    });
   }
   function model(taskSnapshot, roadSnapshot, overview) {
     const data = taskSnapshot || {};
@@ -196,7 +209,7 @@
       headline: done || pending === 0 ? done + ' / ' + tasks.length : '— / ' + tasks.length,
       summary: [...(confirmed ? ['待做 ' + todo] : []), '待同步 ' + pending, ...(locked ? ['未解锁 ' + locked] : [])].join(' · '),
       compactSummary: [todo ? '待做 ' + todo : '', pending ? '待同步 ' + pending : '', locked ? '未解锁 ' + locked : ''].filter(Boolean).join(' · ') || '今日全部完成',
-      tasks, road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
+      tasks, events:eventView(overview?.legends?.events,data.gameTime), road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
     };
   }
   const meterMarkup = (id, aria) => `<div class="pc-today-meter" id="pc-today-${id}-meter" hidden>
@@ -261,6 +274,10 @@
       ${meterMarkup('total', 'max="5" aria-label="今日已完成任务数"')}
     </div>
   </section>
+  <section id="pc-today-events" class="pc-today-events" aria-label="限时活动" hidden>
+    <div class="pc-today-heading"><h2>限时活动</h2><button type="button" id="pc-today-events-jump" class="pc-today-jump" hidden>查看活动 ›</button></div>
+    ${['arceus','mega'].map(k=>`<div id="pc-today-event-${k}" class="pc-today-event" hidden><span id="pc-today-event-${k}-icon" class="pc-today-task-icon" aria-hidden="true"></span><div><strong id="pc-today-event-${k}-label"></strong><small id="pc-today-event-${k}-detail"></small></div><b id="pc-today-event-${k}-status"></b></div>`).join('')}
+  </section>
   <ul class="pc-today-tasks" aria-label="每日任务">${TASKS.map(rowMarkup).join('')}</ul>
   <section class="pc-today-road" aria-labelledby="pc-today-road-title">
     <div class="pc-today-heading"><h2 id="pc-today-road-title"><span aria-hidden="true">✦</span> 今日路闪记录</h2><span class="pc-today-state" id="pc-today-road-status" data-quality="unknown">等待记录</span></div>
@@ -271,10 +288,10 @@
   <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
     <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
       <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong>${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
-    </button>${i===0?`<article class="pc-today-legend-card" id="pc-today-legend-card" aria-label="当前可抓神兽">
+    </button>${i===0?`<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card" aria-label="查看离线神兽">
       <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
-      <div><strong>当前可抓神兽</strong><div class="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></div><small id="pc-today-legend-status">普通、异色待同步</small></div>
-    </article>`:''}`).join('')}</section>
+      <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
+    </button>`:''}`).join('')}</section>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
@@ -306,10 +323,12 @@
     }
     for(const [id] of TASKS){const button=get(id+'-jump');if(button)button.onclick=()=>jump(id,()=>!!lastModel?.tasks.find(t=>t.id===id)?.action);}
     for(const [id] of QUICK){const button=get('quick-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
-    function icon(id,species,fallback='') {
-      const el=get(id);if(!el||icons.get(id)===species)return;
-      icons.set(id,species);
-      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,true,true)||fallback:fallback;
+    const legendButton=get('legend-card');if(legendButton)legendButton.onclick=()=>jump('quick-offline',()=>true);
+    const hub=get('events-jump');if(hub)hub.onclick=()=>jump('eventhub',()=>!!lastModel?.events.length);
+    function icon(id,species,fallback='',shiny=true) {
+      const el=get(id),key=species?species+':'+shiny:species;if(!el||icons.get(id)===key)return;
+      icons.set(id,key);
+      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,shiny,true)||fallback:fallback;
 
     }
     const set = (id, value) => { const el = get(id); if (el && el.textContent !== value) el.textContent = value; };
@@ -357,6 +376,12 @@
         set(t.id + '-meta', [t.meta, t.hint].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
       }
+      visible('events',v.events.length>0);visible('events-jump',v.events.length>0&&canNavigate('eventhub'));
+      for(const kind of ['arceus','mega']){
+        const row=v.events.find(e=>e.kind===kind),id='event-'+kind;visible(id,!!row);
+        set(id+'-label',row?.label||'');set(id+'-status',row?.status||'');set(id+'-detail',row?.detail||'');
+        icon(id+'-icon',row?.boss||null,gameIcon('raid','✦'),row?.shiny===true);
+      }
       set('road-status', v.road.status); const roadStatus=get('road-status');if(roadStatus?.dataset)roadStatus.dataset.quality=v.road.quality; set('road-met', v.road.encounters); set('road-caught', v.road.caught);
       set('road-coverage', v.road.compactCoverage); set('road-coverage-full', v.road.coverage);
       set('road-gap-summary', '观察缺口 · ' + v.road.gapCount + ' 段');
@@ -364,7 +389,7 @@
       set('road-missed', '错过已选目标 ' + v.road.missed + '（不计入实际遇闪）'); visible('road-missed', v.road.missedKnown);
       for(const [id] of QUICK){set('quick-'+id+'-status',v.quick[id]);const button=get('quick-'+id);if(button)button.disabled=!canNavigate('quick-'+id);}
       set('legend-normal',v.quick.legend.normal);set('legend-chroma',v.quick.legend.chroma);set('legend-status',v.quick.legend.status);
-      const legendCard=get('legend-card');if(legendCard?.dataset)legendCard.dataset.quality=v.quick.legend.quality;
+      visible('legend-status',!!v.quick.legend.status);const legendCard=get('legend-card');if(legendCard){legendCard.disabled=!canNavigate('quick-offline');if(legendCard.dataset)legendCard.dataset.quality=v.quick.legend.quality;}
       icon('quick-road-icon',v.quick.routeIcon,gameIcon('road','✦'));
       set('road-note', '脱球、转糖' + (v.road.missedKnown ? '' : '及错过') + '暂未独立统计，不能以遇闪减捕获推算脱球。');
       return v;

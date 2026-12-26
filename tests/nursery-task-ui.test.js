@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
-  const arms=[],reads=[],eggCalls=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
+  const arms=[],reads=[],eggCalls=[],returns=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
@@ -21,13 +21,14 @@ function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
     ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
     ctx.PCG_NATIVE_NAVIGATION.nurseryDisarm=()=>({ok:true});
     ctx.PCG_NATIVE_NAVIGATION.nurseryEggAction=intent=>{eggCalls.push(intent.uid);eggs=eggs.filter(e=>e.uid!==intent.uid);hatched++;return {called:true,ok:true,uid:intent.uid};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryReturn=intent=>{const m=residents.find(x=>x.uid===intent.uid);if(!m)return {called:false,retryable:true};returns.push({uid:intent.uid,reason:intent.reason});residents=residents.filter(x=>x.uid!==m.uid);candidates=[...candidates,m];return {called:true,ok:true,uid:m.uid};};
     ctx.PCG_NATIVE_NAVIGATION.nurseryDismiss=()=>({ok:true});
   }});
   const get=id=>h.elements.get(id);
   for(const k of ['type','mode','search','owned','prev','next'])get('pc-rank-'+k).addEventListener=()=>{};
   get('pc-rank-rows').getClientRects=()=>[];get('pc-nursery-body').getClientRects=()=>[{}];get('pc-nursery-task-queue').getClientRects=()=>[{}];
   if(openGrowth)get('pc-tab-growth').onclick();
-  return {h,get,arms,reads,eggCalls,readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  return {h,get,arms,reads,eggCalls,returns,seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -341,4 +342,23 @@ test('等待安全接管且无未决动作的授权可修改配置，原记录�
  await get('start').onclick();await wait();assert.equal(a.arms.length,0);assert.equal(get('mode').disabled,false);
  get('mode').value='train';get('mode').onchange();await wait();await wait();assert.equal(a.arms.length,0);
  a.sourceReady(true);a.h.advance(1500);a.h.tick();await wait();await wait();assert.equal(a.arms.length,1);assert.equal(a.arms[0].mode,'train');
+});
+
+test('托管中清空训练名单会取回移除的在位成员，其他手工在位成员保留，收蛋设置不变',async()=>{
+ const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);await start(a);
+ a.completeAdd();a.seatOther();a.h.advance(1500);a.h.tick();await wait();
+ get('queue').onclick({target:{dataset:{remove:'0'}}});await wait();await wait();
+ assert.equal(get('train-count').textContent,'0');assert.match(get('queue').innerHTML,/待取回 1 只/);
+ assert.deepEqual(a.arms.at(-1).queue,[{uid:'chosen',target:55,retireOnly:true}]);
+ a.nativeIdle(true);for(let i=0;i<12;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
+ assert.deepEqual(a.returns,[{uid:'chosen',reason:'retire'}]);assert.equal(get('train-count').textContent,'0');assert.doesNotMatch(get('queue').innerHTML,/待取回/);
+ const record=memory[Object.keys(memory).find(k=>k.includes('nursery.session.v2'))];assert.equal(record.active,false);assert.equal(record.pending,null);
+});
+
+test('训练名单删除同一精灵仍是蛋亲时不撤出，并保留原收蛋授权',async()=>{
+ const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);await start(a);a.completeAdd();a.h.advance(1500);a.h.tick();await wait();
+ get('parent-target').value='chosen';get('parent-add').onclick();await wait();await wait();get('collect').checked=true;get('collect').onchange();await wait();await wait();
+ get('queue').onclick({target:{dataset:{remove:'0'}}});await wait();await wait();
+ assert.equal(get('train-count').textContent,'0');assert.equal(get('parent-count').textContent,'1');assert.equal(a.arms.at(-1).eggs,true);assert.deepEqual(a.arms.at(-1).queue,[]);
+ assert.deepEqual(a.arms.at(-1).parents,[{uid:'chosen'}]);assert.deepEqual(a.returns,[]);
 });

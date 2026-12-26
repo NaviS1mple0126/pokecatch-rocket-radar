@@ -287,7 +287,7 @@ test('首页未用完交换点击进入现有交换方案，快捷只切实际�
  assert.equal(h.node('today-trade-jump').hidden,false);
  h.node('today-trade-jump').onclick();assert.equal(h.node('trade-panel').hidden,false);assert.equal(h.node('subtab-trade').getAttribute('aria-selected'),'true');
  h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);
- h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);assert.equal(h.node('today-legend-card').onclick,undefined);h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
+ h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);h.node('today-legend-card').onclick();assert.equal(h.node('offline-panel').hidden,false);
  h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);
  h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);
  assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
@@ -299,18 +299,31 @@ test('真实 content 首页神兽卡低频刷新，切号/失联/隐藏防旧数
  h.setLegends(summary);assert.equal(h.legendReads.length,0);
  h.node('launcher').onclick();h.tab('today').onclick();h.advance();
  assert.equal(h.legendReads.length,1);assert.equal(h.node('today-legend-normal').textContent,'4');
- assert.equal(h.node('today-legend-chroma').textContent,'2');assert.equal(h.node('today-legend-card').onclick,undefined);
+ assert.equal(h.node('today-legend-chroma').textContent,'2');assert.equal(typeof h.node('today-legend-card').onclick,'function');assert.equal(h.node('today-legend-status').hidden,true);
  h.setLegends({...summary,normal:3,chroma:0,chromaUnknown:true});
  h.advance();assert.equal(h.legendReads.length,1);assert.equal(h.node('today-legend-normal').textContent,'4');
  for(let i=0;i<14;i++)h.advance();assert.equal(h.legendReads.length,2);
- assert.equal(h.node('today-legend-normal').textContent,'3');assert.equal(h.node('today-legend-chroma').textContent,'—');
+ assert.equal(h.node('today-legend-normal').textContent,'3');assert.equal(h.node('today-legend-chroma').textContent,'—');assert.equal(h.node('today-legend-status').hidden,false);assert.equal(h.node('today-legend-status').textContent,'异色待同步');
  h.setScope('88:321|all');h.setLegends({...summary,scope:'42:123|all'});h.advance();
  assert.equal(h.legendReads.length,3);assert.equal(h.node('today-legend-normal').textContent,'—');
  h.setLost(true);h.advance();assert.equal(h.node('today-legend-chroma').textContent,'—');assert.equal(h.legendReads.length,3);
  h.setLost(false);h.setLegends({...summary,normal:0,chroma:0});h.advance();
  assert.equal(h.node('today-legend-normal').textContent,'0');assert.equal(h.node('today-legend-chroma').textContent,'0');
- h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);const reads=h.legendReads.length;
+ assert.equal(h.node('today-legend-status').hidden,true);assert.equal(h.node('today-legend-card').disabled,false);h.node('today-legend-card').onclick();assert.equal(h.node('offline-panel').hidden,false);const reads=h.legendReads.length;
  for(let i=0;i<18;i++)h.advance();assert.equal(h.legendReads.length,reads);
  h.tab('today').onclick();h.advance();assert.equal(h.legendReads.length,reads+1);
  assert.deepEqual(h.network,[]);assert.deepEqual(h.actions,[]);
+});
+
+test('真实今日页展示当期限时活动，按北京时间标记截止；隐藏、跨期与切号清空，不自动参与',()=>{
+ const h=dailyFixture(),t=Date.parse('2026-12-29T04:00:00Z');h.setDay(t);
+ h.setLegends({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false,events:[
+   {kind:'arceus',boss:493,phase:'capture',until:t+3e3},{kind:'mega',boss:73821,phase:'chroma',until:t+864e5}]});
+ h.node('launcher').onclick();h.advance();
+ assert.equal(h.node('today-events').hidden,false);assert.equal(h.node('today-event-arceus-label').textContent,'阿尔宙斯');
+ assert.equal(h.node('today-event-mega-label').textContent,'传说超级团体战');assert.equal(h.node('today-event-mega-status').textContent,'可挑战异色');
+ assert.match(h.node('today-event-mega-detail').textContent,/12:00 结束（北京时间）/);assert.equal(h.node('today-event-arceus').hidden,false);
+ h.advance();h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,false);
+ h.setLegends(null);h.setScope('new|all');h.advance();assert.equal(h.node('today-events').hidden,true);
+ assert.equal(h.node('today-event-mega-label').textContent,'');assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });

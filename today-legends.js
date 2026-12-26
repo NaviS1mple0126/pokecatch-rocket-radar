@@ -31,7 +31,7 @@
     }
     return [...unique.values()].filter(z=>!z.wb&&!z.mch);
   }
-  function summarize(ns,save,scope,observedAt=Date.now()){
+  function legendCounts(ns,save,scope,observedAt){
     const unavailable=()=>({scope,observedAt,normal:null,chroma:null,normalUnknown:true,chromaUnknown:true});
     const G=ns?.Game,L=ns?.LegendZones,M=ns?.MegaRaid;
     // 原生 owns() 会懒创建 pension；只在真实已初始化背包上调用。
@@ -119,6 +119,53 @@
     }
     // 未知不能显示为 0：已有确证部分保留最低数，其余明确待同步。
     return {scope,observedAt,normal:knownNormal?normal:null,chroma:knownChroma?chroma:null,normalUnknown,chromaUnknown};
+  }
+  // WorldBoss.mine/left initialize or roll over personal state; project its existing fields without calling them.
+  // MegaRaid.loadWeek/gone can fetch the weekly boss. Missing data is not a completed raid.
+  function weeklyEvents(ns,save,scope){
+    const events=[],G=ns?.Game,W=ns?.WorldBoss,M=ns?.MegaRaid;
+    if(!scope||!save||G?.S!==save||ns?.TabLock?.lost!==false||ns?.Clock?.sure!==true||typeof G.time!=='function')return events;
+    let now;try{now=G.time();}catch{return events;}if(!positive(now))return events;
+    try{
+      const st=W?.state?.(now);
+      if(positive(st?.n)&&positive(st.start)&&st.start<=now&&W.open()===true){
+        if(st.phase==='shield'&&count(st.day)&&positive(st.dayEnd)&&st.dayEnd>now&&positive(st.shieldEnd)&&st.shieldEnd>=st.dayEnd){
+          const limit=ns.CONFIG?.WORLDBOSS?.PER_DAY,own=save.wb,used=own?.ed===st.n&&own.day===st.day?own.n:null;
+          const remaining=positive(limit)&&count(used)&&used<=limit?limit-used:null;
+          const phase=ns.Cloud?.hold?'held':!ns.Cloud?.user?'sign-in':!positive(st.hp)?'shield-sync':remaining===0?'spent':'shield';
+          events.push({kind:'arceus',boss:493,phase,remaining,until:st.dayEnd});
+        }else if(st.phase==='capture'&&positive(st.fallAt)&&st.fallAt<=now&&positive(st.captureEnd)&&st.captureEnd>now){
+          const phase=W.caught(st)===true?'caught':W.catchable(st)===true?'capture':ns.Cloud?.hold?'held':null;
+          if(phase)events.push({kind:'arceus',boss:493,phase,until:st.captureEnd});
+        }
+      }
+    }catch{/* unsupported rules: do not guess from weekday */}
+    try{
+      // unlocked() initializes megaRaid when the Kalos league isn't cleared; never call it on an uninitialized locked save.
+      if(M?.on?.()!==true||M.today(now)!==true||(!object(save.megaRaid)&&G.regionDone('kalos')!==true)||M.unlocked()!==true)return events;
+      const until=M.weekEnds(now);if(!positive(until)||until<=now)return events;
+      const boss=M.boss();
+      const event={kind:'mega',phase:'sync',boss:null,until};
+      if(positive(boss)&&Array.isArray(M.BOSSES)&&M.BOSSES.includes(boss)){
+        event.boss=boss;
+        if(object(save.pension)&&Array.isArray(save.pension.mons)&&Array.isArray(save.mons)){
+          const ready=M.ready(boss);
+          if(ready===false)event.phase='base';
+          else if(ready===true){
+            const step=M.nextStep(boss);
+            if(count(step)&&step<=7){event.phase=step===0?'done':step===7?'challenge':step===6?'chroma':'elite';if(event.phase==='elite')event.step=step;}
+          }
+        }
+      }
+      events.push(event);
+    }catch{/* no network fallback */}
+    return events;
+  }
+  function summarize(ns,save,scope,observedAt=Date.now()){
+    const v=legendCounts(ns,save,scope,observedAt);
+    const events=weeklyEvents(ns,save,scope);
+    if(events.length)v.events=events;
+    return v;
   }
   root.PCG_TODAY_LEGENDS={summarize};
   if(typeof module==='object'&&module.exports)module.exports={summarize};

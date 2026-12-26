@@ -222,3 +222,35 @@ test('真实 MAIN / 隔离桥只投影实时神兽资格摘要，账号切换和
  h.lost(true);assert.equal(h.bridge.legendSummary().normal,null);
  ns.LegendZones=null;h.lost(false);assert.equal(h.bridge.legendSummary().chroma,null);
 });
+
+test('世界首领只按原生期次护盾/捕获窗口，不按设备周末；剩余次数不调用会写档的 left()',()=>{
+ const {summarize}=require('../today-legends.js'),S={wb:{ed:4,day:1,n:2}},now=Date.parse('2026-12-27T12:00:00Z');
+ const st={phase:'shield',n:4,hp:1000,day:1,start:now-864e5,dayEnd:now+3600000,shieldEnd:now+864e5};
+ const forbidden=()=>assert.fail('不能写档、进战或加载');
+ const W={state:x=>{assert.equal(x,now);return st;},open:()=>true,mine:forbidden,left:forbidden,refresh:forbidden,attack:forbidden,caught:()=>false,catchable:()=>true};
+ const ns={TabLock:{lost:false},Clock:{sure:true},Game:{S,time:()=>now},Cloud:{user:{}},CONFIG:{WORLDBOSS:{PER_DAY:3}},WorldBoss:W};
+ const read=()=>summarize(ns,S,'A',now).events||[];
+ assert.deepEqual(read(),[{kind:'arceus',boss:493,phase:'shield',remaining:1,until:st.dayEnd}]);
+ S.wb.n=3;assert.equal(read()[0].phase,'spent');S.wb.day=0;assert.equal(read()[0].remaining,null);assert.equal(S.wb.day,0);
+ st.phase='capture';st.fallAt=now-1;st.captureEnd=now+1000;assert.equal(read()[0].phase,'capture');W.caught=()=>true;assert.equal(read()[0].phase,'caught');
+ st.captureEnd=now;assert.deepEqual(read(),[]);st.phase='gone';assert.deepEqual(read(),[]);
+ st.phase='shield';W.open=()=>false;assert.deepEqual(read(),[]);W.open=()=>true;ns.Cloud.hold=true;assert.equal(read()[0].phase,'held');
+ ns.TabLock.lost=true;assert.deepEqual(read(),[]);ns.TabLock.lost=false;ns.Clock.sure=false;assert.deepEqual(read(),[]);
+});
+
+test('周二传说超级团体战按游戏巴黎日、解锁、每周原生首领和阶层展示；非异色阶段不误报可抓异色',()=>{
+ const {summarize}=require('../today-legends.js'),S={mons:[],pension:{mons:[]}},boss=73821;
+ let now=0,step=7,ready=true,unlocked=true,weekBoss=boss,end=0;
+ const M={BOSSES:[boss],on:()=>true,today:t=>new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Paris',weekday:'short'}).format(t)==='Tue',
+   unlocked:()=>unlocked,weekEnds:()=>end,boss:()=>weekBoss,ready:()=>ready,nextStep:()=>step,loadWeek(){assert.fail('不可主动联网');}};
+ const ns={TabLock:{lost:false},Clock:{sure:true},Game:{S,time:()=>now,regionDone:()=>unlocked},MegaRaid:M};
+ const read=()=>summarize(ns,S,'A',now).events||[];
+ for(const [start,stop] of [['2026-12-28T23:00:00Z','2026-12-29T23:00:00Z'],['2026-06-29T22:00:00Z','2026-06-30T22:00:00Z']]){
+   now=Date.parse(start)-1;end=Date.parse(stop);assert.deepEqual(read(),[]);now++;step=7;
+   assert.deepEqual(read(),[{kind:'mega',phase:'challenge',boss,until:end}]);step=3;assert.equal(read()[0].step,3);
+   step=6;assert.equal(read()[0].phase,'chroma');step=0;assert.equal(read()[0].phase,'done');
+   ready=false;assert.equal(read()[0].phase,'base');ready=true;weekBoss=null;assert.equal(read()[0].phase,'sync');weekBoss=boss;
+   now=end;assert.deepEqual(read(),[]);
+ }
+ now=Date.parse('2026-12-29T08:00:00Z');unlocked=false;M.unlocked=()=>assert.fail('不可懒创建未解锁用户的 megaRaid');assert.deepEqual(read(),[]);assert.equal(S.megaRaid,undefined);
+});

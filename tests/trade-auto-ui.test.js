@@ -43,3 +43,17 @@ test('核实的总费用与额外损失分别展示，未知余额不冒充零�
  const out=h.api.jobMarkup({scope:'x',counts:{total:2,success:1},fees:{success:75000,loss:150000,locked:75000,refunded:75000},text:'已核实'});
  assert.match(out,/150,000/);assert.match(out,/挂单占用/);assert.match(out,/已退费/);
 });
+
+test('未打开游戏市场也能直接开始已核实的挂单计划；费用说明收起且主按钮在列表前',async()=>{
+ const h=make();h.source.slots=1;h.source.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:15}]}];
+ h.setStatus({...h.s,slots:1,boardReady:false,board:[],ready:false,reason:'等待游戏结算'});h.bind.render();await settle();
+ assert.match(h.get('auto-plan').innerHTML,/挂单/);assert.equal(h.get('start').disabled,false);
+ assert.ok(h.html.indexOf('pc-trade-start')<h.html.indexOf('pc-trade-auto-plan'));assert.match(h.html,/高级设置/);
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);assert.equal(h.started[0].jobs[0].kind,'post');
+});
+
+test('市场需求或其他展示信息变化不会使相同UID、目标和费用的一键执行失效',async()=>{
+ const h=make();h.source.slots=1;const option={...h.s.board[0],offerId:undefined,demandMinutes:15};h.source.targets=[{want:1,tier:0,options:[option]}];
+ h.setStatus({...h.s,slots:1,boardReady:false,board:[]});h.bind.render();await settle();h.get('start').onpointerdown({button:0});option.demandMinutes=16;
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);
+});

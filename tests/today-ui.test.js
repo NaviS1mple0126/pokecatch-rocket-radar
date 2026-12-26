@@ -118,7 +118,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.equal((today.match(/<button type="button" class="pc-today-jump"/g)||[]).length,5);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
-  assert.match(today, /<article class="pc-today-legend-card" id="pc-today-legend-card"/);
+  assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
   assert.doesNotMatch(today, /<(?:input|a)\b/);
   assert.doesNotMatch(today, /(?:开始|领取|立即交换)<\/button>/);
@@ -270,7 +270,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
 test('快捷入口真实值只用受检字段，未核实不假定数值',()=>{
  const ui=ctx().PCG_TODAY_UI, v=ui.model(snapshot([]),null,{road:{remaining:149,name:'卡比兽',id:143},berry:{active:2,enabled:3},nursery:{residents:3,capacity:4,readyEggs:1},legends:{normal:4,chroma:2,normalUnknown:false,chromaUnknown:false}});
  assert.equal(v.quick.road,'149 场 · 卡比兽');assert.equal(v.quick.routeIcon,143);assert.equal(v.quick.berry,'生效 2 · 自动 3');
- assert.equal(v.quick.nursery,'待收蛋 1');assert.equal(v.quick.legend.normal,'4');assert.equal(v.quick.legend.chroma,'2');assert.equal(v.quick.legend.status,'当前原生开放资格');
+ assert.equal(v.quick.nursery,'待收蛋 1');assert.equal(v.quick.legend.normal,'4');assert.equal(v.quick.legend.chroma,'2');assert.equal(v.quick.legend.status,'');
  const empty=ui.model(null,null,{road:{remaining:-1,id:-1},berry:{enabled:8},nursery:{residents:5,capacity:4}});
  assert.equal(empty.quick.road,'查看候选');assert.equal(empty.quick.routeIcon,null);assert.equal(empty.quick.berry,'查看库存');assert.equal(empty.quick.nursery,'查看进度');
 });
@@ -287,12 +287,14 @@ test('原生任务只在玩家点击且前台守卫通过时打开精确菜单�
    if(sel==='#tabs button[data-screen="underground"]')return menu('underground');
    if(sel==='#screen-'+screen+'.active')return {};
    if(screen==='raid'&&sel==='#screen-raid.active button[data-raid-page="candy"]')return child('candy');
+   if(screen==='raid'&&page&&sel==='#screen-raid.active .rh-back[data-raid-page="home"]')return child('home');
    return null;
  }};
  c.PCG_MAP_ACTIONS.hasModal=()=>modal;
  c.PCG_NATIVE_NAVIGATION.dailyStatus=()=>({scope:'mine',lost:false,clockSure:true,observedAt:now,gameTime:now,stats:{shinyMet:1,shinyGot:1},
    unlocked:{candy:true,bloc:true,under:true,raid:true},limits:{candy:2,bloc:2,underBase:8,underGains:[]},
    candy:{played:day,runs:1,run:null},bloc:null,under:null,trade:{on:false},dayfile:{v:1,day,candy:{day,type:'normal'},bloc:{day,boss:25,taste:'sweet'}}});
+ c.PCG_NATIVE_NAVIGATION.legendSummary=()=>({scope:'mine',observedAt:now,normal:0,chroma:0,normalUnknown:false,chromaUnknown:false,events:[{kind:'arceus',boss:493,phase:'shield',until:now+60000}]});
  c.PCG_TODAY_ROAD.observe=()=>Promise.resolve(null);
  const runtime=c.PCG_TODAY_RUNTIME.bind(host,()=>true,{beforeNative:()=>guard,afterNative:id=>calls.push('closed:'+id)});
  runtime.pulse();assert.deepEqual(calls,[]);const jump=element('pc-today-candy-jump');assert.equal(jump.hidden,false);
@@ -300,6 +302,7 @@ test('原生任务只在玩家点击且前台守卫通过时打开精确菜单�
  guard=true;modal=true;jump.onclick();assert.deepEqual(calls,[]);
  modal=false;jump.onclick();assert.deepEqual(calls,['menu:raid','page:candy','closed:candy']);assert.equal(page,'candy');
  assert.equal(element('pc-today-nav-note').hidden,true);
+ assert.equal(element('pc-today-events-jump').hidden,false);element('pc-today-events-jump').onclick();assert.deepEqual(calls.slice(-2),['page:home','closed:eventhub']);
  element('pc-today-under-jump').onclick();assert.deepEqual(calls.slice(-2),['menu:underground','closed:under']);
 });
 
@@ -308,7 +311,7 @@ test('神兽卡按已核实开放入口展示普通/异色数字，部分未知�
  assert.deepEqual(plain(legend(null)),{normal:'—',chroma:'—',status:'普通、异色待同步',quality:'partial'});
  assert.deepEqual(plain(legend({normal:3,chroma:0,normalUnknown:true,chromaUnknown:false})),{normal:'≥3',chroma:'0',status:'普通待同步',quality:'partial'});
  assert.deepEqual(plain(legend({normal:0,chroma:2,normalUnknown:true,chromaUnknown:true})),{normal:'—',chroma:'≥2',status:'普通、异色待同步',quality:'partial'});
- assert.deepEqual(plain(legend({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false})),{normal:'0',chroma:'0',status:'当前原生开放资格',quality:'confirmed'});
- const card=ui.markup.match(/<article class="pc-today-legend-card"[\s\S]*?<\/article>/)[0];
- assert.doesNotMatch(card,/<button|<a\b|onclick|tabindex/);
+ assert.deepEqual(plain(legend({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false})),{normal:'0',chroma:'0',status:'',quality:'confirmed'});
+ const card=ui.markup.match(/<button type="button" class="pc-today-quick pc-today-legend-card"[\s\S]*?<\/button>/)[0];
+ assert.match(card,/aria-label="查看离线神兽"/);assert.doesNotMatch(card,/<a\b|onclick|tabindex|当前原生开放资格/);
 });

@@ -88,3 +88,45 @@ test('原生明确作业填单未提交时暂停清除本次发送标记，不�
  await session.start(h.plan);await session.pulse();assert.equal(session.state().pending.phase,'sent');
  await session.pause();assert.equal(session.state().pending,null);assert.equal(session.state().active,false);assert.equal(session.state().fees.charged,0);
 });
+
+test('已授权可在短暂游戏繁忙时开启，并在数据恢复后自动执行',async()=>{
+ const h=fixture();h.s.ready=false;assert.equal(await h.session.start(h.plan),true);assert.equal(h.session.state().active,true);
+ await h.session.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,0);
+ h.s.ready=true;await h.session.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+});
+
+test('明确从未提交的失效订单只跳过该笔，不锁死已授权批次',async()=>{
+ const h=fixture();await h.session.start(h.plan);h.setReply({called:false,skip:true,reason:'即时单消失'});
+ await h.session.pulse();assert.equal(h.session.state().active,true);assert.equal(h.session.state().pending,null);
+ assert.equal(h.session.state().counts.failed,1);assert.equal(h.session.state().blocked,null);await h.session.pulse();
+ assert.equal(h.session.state().phase,'done');assert.equal(h.session.state().resumeAvailable,false);
+});
+
+test('暂停后保留原授权，明确退费的挂单可以一键继续，不要求重新确认整批',async()=>{
+ const h=fixture();await h.session.start(h.plan);for(let i=0;i<3;i++)await h.session.pulse();
+ await h.session.pause();assert.equal(h.session.state().resumeAvailable,true);
+ h.settle('restored',75,true);await h.session.pulse();assert.equal(h.session.state().active,false);
+ assert.equal(await h.session.resume(),true);await h.session.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,2);
+});
+
+test('待核实的已挂单费用仍保留，但不阻断其他已授权且独立的交换',async()=>{
+ const h=fixture();h.plan.maxCost=150;h.plan.jobs.push({...job,uid:'other-u',give:3,want:4});
+ h.s.owned.push({uid:'other-u',id:3,shiny:true,level:20});await h.session.start(h.plan);
+ for(let i=0;i<3;i++)await h.session.pulse();h.s.offers=h.s.offers.filter(o=>o.id==='manual');h.s.owned=[{uid:'other-u',id:3,shiny:true,level:20}];await h.session.pulse();
+ assert.equal(h.session.state().fees.locked,75);assert.deepEqual(h.calls.filter(x=>x[0]==='post'),[['post','u'],['post','other-u']]);
+});
+
+test('原生明确未提交的同一笔命令即使回执丢失也可恢复，不能错误地重放旧 token',async()=>{
+ const h=fixture();await h.session.start(h.plan);await h.session.pulse();const id=h.record().pending.id;
+ h.s.phase='idle';h.s.unsubmitted={scope:'account',uid:'u',kind:'post',token:'old',skip:true,reason:'旧凭据'};await h.session.pulse();assert.equal(h.session.state().pending.id,id);
+ h.s.unsubmitted.token=id;await h.session.pulse();assert.equal(h.session.state().pending,null);assert.equal(h.session.state().counts.failed,1);
+});
+
+test('页面刷新后同一笔确切无净交易证据可清除旧锁，仍需用户主动继续',async()=>{
+ const h=fixture();await h.session.start(h.plan);await h.session.pulse();
+ const restarted=T.create(h.deps);await restarted.restore('account');h.time(7000);h.s.phase='idle';h.s.logs=[];
+ await restarted.pulse();assert.equal(restarted.state().active,false);assert.equal(restarted.state().pending,null);
+ assert.equal(restarted.state().blocked,null);assert.equal(restarted.state().resumeAvailable,true);
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,1);await restarted.resume();await restarted.pulse();
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,2);
+});

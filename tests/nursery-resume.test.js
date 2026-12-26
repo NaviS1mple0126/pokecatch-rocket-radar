@@ -105,3 +105,10 @@ test('合法授权和持久证明字段顺序被存储重排时仍通过；无�
  await a.service.settle(scope,r.session,p.id,true);
  await assert.rejects(a.service.enable(scope,queue,false,[],'train',{enabled:true,fruits:{},fullOnly:false}),{code:'FRUIT'});
 });
+
+test('训练移除标记随账号授权跨刷新，禁止再次入驻或达标等其他用途',async()=>{
+ const a=fixture(),retired=[{uid:'x',target:99,retireOnly:true}],r=await a.service.enable(scope,retired,false);
+ assert.match(r.signature,/retireOnly/);assert.equal((await fixture(a.memory).service.inspect(scope,retired)).active,true);
+ await assert.rejects(a.service.prepare(scope,r.session,{...proof,kind:'add',reason:'fill',mode:'train'},before));await assert.rejects(a.service.prepare(scope,r.session,{...proof,reason:'done',mode:'train'},before));
+ const p=await a.service.prepare(scope,r.session,{...proof,reason:'retire',mode:'train'},before);assert.equal(p.intent.reason,'retire');
+});

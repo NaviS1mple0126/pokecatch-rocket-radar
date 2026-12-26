@@ -77,3 +77,49 @@ test('授权损失预算足够才撤回本作业已失败订单，原生扣费�
  assert.equal(h.api.act({kind:'advance',scope:'account',action:8}).phase,'submitted');
  const state=h.status();assert.equal(state.receipt.outcome,'restored');assert.equal(state.receipt.refunded,0);assert.equal(state.receipt.charged,75000);assert.equal(state.receipt.retryable,true);assert.equal(state.wallets['0'],125000);
 });
+
+test('自然交易失败原生 world-fail 足额退款，原个体仍在时允许重试',()=>{
+ const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});
+ h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});h.status();
+ const o=h.save.worldOuts.pop();h.save.mons.push(o.mon);h.setMoney(200000);
+ h.advance(1000);h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-fail'});
+ const s=h.status();assert.equal(s.receipt.refunded,75000);assert.equal(s.receipt.retryable,true);
+ assert.equal(h.api.act({...h.step,scope:'account',action:6}).called,true);
+});
+
+test('已确认到期退费，即使玩家随后移走原精灵仍记录退款但不重挂',()=>{
+ const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});
+ h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});h.status();
+ const o=h.save.worldOuts.pop();h.setMoney(200000);h.advance(1000);
+ h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-back'});
+ const s=h.status();assert.equal(s.receipt.nativeSettlement,true);assert.equal(s.receipt.refunded,75000);assert.equal(s.receipt.retryable,false);
+});
+
+test('收藏中的同种同级副本不在原生候选，仍可换出唯一可辨认的未收藏个体',()=>{
+ const h=harness();h.save.mons[1].level=20;h.save.mons[1].fav=true;
+ assert.equal(h.status().board[0].autoEligible,true);h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
+ h.api.act({kind:'advance',scope:'account',action:2});assert.equal(h.api.act({kind:'advance',scope:'account',action:3}).phase,'confirm');
+ assert.deepEqual(h.clicks,['entry','target','individual']);
+});
+
+test('NPC 即时单确认后原生拒绝且无任何净扣款：登记未成交并释放本次预算，不重放',()=>{
+ const h=harness();
+ const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
+ h.n.UI={artSrc:id=>'image-'+id};const shiny=node(),side=id=>node({'.shiny-ico':[shiny],'.ot-bn-mon img.art':[node({getAttribute:()=> 'image-'+id})]});
+ const confirm=node({'.ot-bn-side.give':[side(1)],'.ot-bn-side.get':[side(2)],'button.primary':[node({textContent:'交换 · 75 000 ₽',click(){h.clicks.push('instant-confirm');h.setModal(null);}})]});
+ h.monCell.click=()=>{h.clicks.push('individual');h.setModal(confirm);};
+ const step={...h.step,kind:'accept',offerId:'world-1-2'};h.grant([step]);h.api.act({...step,scope:'account',action:1,token:'a'});
+ h.api.act({kind:'advance',scope:'account',action:2});h.api.act({kind:'advance',scope:'account',action:3});
+ h.advance(1000);assert.equal(h.api.act({kind:'advance',scope:'account',action:4}).phase,'submitted');
+ assert.equal(h.status().receipt,null);h.advance(3000);const result=h.status().receipt;
+ assert.equal(result.outcome,'failed');assert.equal(result.charged,0);assert.equal(result.refunded,0);assert.equal(result.retryable,false);assert.equal(h.status().wallets['0'],200000);
+});
+
+test('自然交换成交与并行结算或接收转经验：按精确订单日志和真实交易计数结算，不要求唯一新增背包对象',()=>{
+ const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});h.status();
+ const o=h.save.worldOuts.pop();h.advance(1000);h.save.stats.trades+=2;h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-done'});
+ assert.equal(h.status().receipt.outcome,'success');assert.equal(h.status().receipt.charged,75000);
+});
