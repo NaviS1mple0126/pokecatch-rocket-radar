@@ -1695,3 +1695,18 @@
   #pc-hud #pc-today-panel .pc-today-task-value strong { font-size: 16px; }
   #pc-hud #pc-today-panel button.pc-today-card-jump { padding-right: 5px; }
 }
+
+/* 六项日常同屏：减少装饰性留白，保留任务图标、状态字号及完整点击区域。 */
+#pc-hud #pc-today-panel { gap: 5px; }
+#pc-hud #pc-today-panel .pc-today-summary { grid-template-columns: 64px minmax(0,1fr); padding-block: 4px; }
+#pc-hud #pc-today-panel .pc-today-leader { width: 64px; height: 64px; }
+#pc-hud #pc-today-panel .pc-today-card { padding-block: 3px; }
+#pc-hud #pc-today-panel .pc-today-road { padding-block: 4px; }
+#pc-hud #pc-today-panel .pc-today-road-metrics { margin-block: 3px; }
+#pc-hud #pc-today-panel .pc-today-road-metrics > div { padding-block: 4px; }
+#pc-hud #pc-today-panel button.pc-today-quick { min-height: 46px; padding-block: 2px; }
+#pc-hud #pc-today-panel .pc-today-more summary { min-height: 32px; padding-block: 4px; }
+@container today-panel (max-width: 375px) {
+  #pc-hud #pc-today-panel .pc-today-summary { grid-template-columns: 48px minmax(0,1fr); }
+  #pc-hud #pc-today-panel .pc-today-leader { width: 48px; height: 48px; }
+}
