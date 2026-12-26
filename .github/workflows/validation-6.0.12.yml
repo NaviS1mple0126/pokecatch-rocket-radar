@@ -16,11 +16,11 @@ jobs:
         run: |
           if ((git rev-parse HEAD).Trim() -ne '0431138af8a0c4dca303283abf98ef2df5551479') { throw 'Candidate commit mismatch' }
           if ((git rev-parse 'HEAD^{tree}').Trim() -ne '924378bf77fb5e2cd6ae9a07bc72155e160d4859') { throw 'Candidate tree mismatch' }
-      - name: Restore exact Git blob bytes
-        run: node scripts/restore-source-bytes.cjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore exact candidate Git blob bytes
+        run: node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
       - name: Validate code
         run: node scripts/check.cjs
       - name: Run all Windows tests
