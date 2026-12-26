@@ -106,8 +106,9 @@ test('原创火箭队像素 R 在浏览器16/32/48/128图标与HUD两个徽章�
     for(let y=0;y<size;y++)for(let x=0;x<size;x++)assert.deepEqual(image.pixel(x,y),grid[Math.floor(y/scale)][Math.floor(x/scale)],size+' '+x+','+y);
   }
   for(const size of [16,32])assert.equal(manifest.action.default_icon[size],manifest.icons[size]);
-  const mark=[];for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(['ff566a','ffaab2','86263c'].includes(Buffer.from(grid[y][x].slice(0,3)).toString('hex')))mark.push([x,y]);
+  const mark=[];for(let y=0;y<16;y++)for(let x=0;x<16;x++)if(['ff4b64'].includes(Buffer.from(grid[y][x].slice(0,3)).toString('hex')))mark.push([x,y]);
   assert.equal(Math.min(...mark.map(([x])=>x)),3);assert.equal(Math.max(...mark.map(([x])=>x)),12);
+  assert.equal(Math.min(...mark.map(([,y])=>y)),3);assert.equal(Math.max(...mark.map(([,y])=>y)),12);
   assert.deepEqual(grid[0][0],[0,0,0,0]);assert.deepEqual(grid[15][15],[0,0,0,0]);
   const hex=(x,y)=>'#'+Buffer.from(grid[y][x].slice(0,3)).toString('hex');
   assert.ok(contrast(hex(3,7),hex(7,6))>=4.5,'R stem/hole readable');
@@ -115,7 +116,7 @@ test('原创火箭队像素 R 在浏览器16/32/48/128图标与HUD两个徽章�
   assert.match(manifest.description,/PokéCatch 游戏插件：.*路闪追踪.*离线神兽抓取.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
   assert.ok([...manifest.description].length<=132);
 });
-test('真实 content 入口应用像素总部与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{
+test('真实 content 入口应用低调像素背景与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{
   const h=require('./hud-selection-fixture.cjs').boot(),host=h.elements.get('pc-hud');
   const brand=[...host.html.matchAll(/<svg[^>]*data-pc-pixel-brand="r16"[^>]*>/g)];
   assert.equal(brand.length,2);

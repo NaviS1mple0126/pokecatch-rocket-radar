@@ -23,7 +23,7 @@ test('口味待补全列表、任意非讨厌色的确认与无彩虹预算',asy
  get('flavor').value='spa';get('flavor').onchange();
  assert.match(get('target-label').textContent,/内敛.*特攻/);
  assert.match(get('plan').innerHTML,/蓝色|蓝色口味/);
- assert.equal(get('start').disabled,false);assert.equal(get('start').textContent,'覆盖口味并喂食');assert.match(get('plan').innerHTML,/预计消耗.*原有口味变化/);
+ assert.equal(get('start').disabled,false);assert.equal(get('start').textContent,'开始喂食');assert.match(get('plan').innerHTML,/预计消耗.*原有口味变化/);
  const priorPlan=get('plan').innerHTML,priorTarget=get('target-label').textContent;
  get('recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
  assert.match(get('recommendation').innerHTML,/辅助.*自大/);assert.doesNotMatch(get('recommendation').innerHTML,/固执/);
@@ -32,8 +32,8 @@ test('口味待补全列表、任意非讨厌色的确认与无彩虹预算',asy
  get('start').onpointerdown({button:0});snapshot.stock[P.ITEM.spa]--;bound.pulse(true);
  await get('start').onclick();assert.equal(started.length,0);assert.match(get('status').textContent,/方案有变化/);
  await get('start').onclick({isTrusted:false});assert.equal(started.length,0);
- // The explicit button label and preview are visible before the single click.
- assert.equal(get('start').textContent,'覆盖口味并喂食');get('start').onpointerdown({button:0});await get('start').onclick();
+ // The explicit overwrite warning and preview are visible before the single click.
+ assert.equal(get('start').textContent,'开始喂食');get('start').onpointerdown({button:0});await get('start').onclick();
  assert.equal(started.length,1);assert.equal(started[0].allowRainbow,false);assert.equal(started[0].maxRainbow,0);assert.equal(started[0].target.up,'spa');assert.equal(started[0].target.dn,'atk');assert.equal(started[0].target.allowTradeoff,true);
 });
 
@@ -55,7 +55,7 @@ test('无损补全与会清空已培养口味的彩虹重抽都只需要明确�
  const step=snapshot.forecast.find(r=>r.taste.h!=='spa');assert.ok(step);
  get('forecast').onclick({target:{closest:()=>({dataset:{natureTd:String(step.td)}})}});
  assert.equal(get('start').disabled,false);assert.match(get('plan').innerHTML,/清空已培养口味/);
- assert.equal(get('start').textContent,'覆盖口味并喂食');await get('start').onclick();assert.equal(started.length,2);assert.equal(started[1].target.allowTradeoff,true);assert.ok(started[1].maxRainbow>0);
+ assert.equal(get('start').textContent,'开始喂食');await get('start').onclick();assert.equal(started.length,2);assert.equal(started[1].target.allowTradeoff,true);assert.ok(started[1].maxRainbow>0);
 });
 
 
@@ -93,19 +93,21 @@ test('已授权喂食只有完成或已核实消费后结束才重读一次，�
  const session={state:()=>({phase,working,blocked:null,spentFlavor,spentRainbow,cfg}),pulse(){pulses++;},stop(){phase='off';},async start(c){cfg=c;spentFlavor=spentRainbow=0;phase='running';started.push(c);return true;}};
  const bound=U.bind(id=>elements.get(id),{session,planner:P,clock:()=>time,scopeRead:()=>scope,visible:()=>true,
    inventoryRead:input=>{reads++;return {scope,filter:input.filter,shinyOnly:input.shinyOnly,complete:true,rows,total:rows.length,offset:0,nextOffset:null};},
-   statusRead:req=>({scope,sourceReady:true,safe:true,observedAt:time,mon:rows.find(m=>m.uid===req.uid)||(completedMon?.uid===req.uid?completedMon:null),stock,forecast:[],recommendation:{output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}}})});
+   statusRead:req=>({scope,sourceReady:true,safe:true,observedAt:time,mon:rows.find(m=>m.uid===req.uid)||(completedMon?.uid===req.uid?completedMon:null),stock,forecast:[],recommendation:{output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'},detail:{stats:{hp:210,atk:150,def:120,spa:completedMon?.uid===req.uid?180:170,spd:100,spe:90}}}})});
  const select=id=>get('list').onclick({target:{closest:()=>({dataset:{natureUid:id}})}});
  const start=async id=>{select(id);get('flavor').value='spa';get('flavor').onchange();assert.equal(get('start').disabled,false);await get('start').onclick();};
  get('filter').value='topup';get('search').value='25';get('shiny').checked=true;get('reserve-rainbow').value=get('reserve-flavor').value='0';bound.pulse(true);
  get('next').onclick();get('next').onclick();assert.equal(get('page').textContent,'3 / 3');
  select('mon-20');get('recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
- await start('mon-20');assert.equal(reads,1);assert.equal(get('refresh').disabled,true);
+ await start('mon-20');assert.equal(reads,1);assert.equal(get('refresh').disabled,true);assert.equal(get('start').hidden,true);assert.equal(get('stop').hidden,false);
  const beforeTick=pulses,beforeList=get('list').innerHTML;bound.tick();bound.tick();assert.equal(pulses,beforeTick+2);assert.equal(reads,1);assert.equal(get('list').innerHTML,beforeList);
  for(let i=0;i<3;i++){spentFlavor++;time+=600;bound.pulse(true);assert.equal(reads,1);}
  completedMon={...rows.find(m=>m.uid==='mon-20'),taste:{...taste,up:{spa:25}}};rows=rows.filter(m=>m.uid!=='mon-20');phase='done';working=true;bound.pulse(true);assert.equal(reads,1);
  working=false;bound.pulse(true);assert.equal(reads,2);assert.equal(get('page').textContent,'2 / 2');assert.equal(get('selected').hidden,false);assert.equal(get('start').disabled,true);assert.match(get('current').innerHTML,/特攻 ＋20%/);
+ assert.equal(get('start').hidden,true);assert.equal(get('stop').hidden,true);assert.match(get('plan').innerHTML,/喂食完成.*彩虹 0 颗、蓝色 3 颗.*0 对战点/);
  assert.equal(get('filter').value,'topup');assert.equal(get('search').value,'25');assert.equal(get('shiny').checked,true);assert.equal(get('refresh').disabled,false);
- assert.doesNotMatch(get('list').innerHTML,/mon-20/);bound.pulse(true);assert.equal(reads,2);
+ assert.match(get('recommendation').innerHTML,/HP.*210.*攻击.*150.*防御.*120.*特攻.*180.*特防.*100.*速度.*90/);
+ const frozen=get('current').innerHTML;completedMon=null;assert.doesNotMatch(get('list').innerHTML,/mon-20/);bound.pulse(true);assert.equal(reads,2);assert.equal(get('current').innerHTML,frozen);
  const afterDone=pulses;bound.tick();assert.equal(pulses,afterDone);
  select('mon-19');assert.match(get('recommendation').innerHTML,/辅助.*悠闲/);
  // Explicit pause before any native success does not rescan. A partial verified run does.

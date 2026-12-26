@@ -52,13 +52,25 @@
   }
   return {fees,counts};
  }
+ // Journal and day ledger are persisted in the same write. Completed jobs can be compacted
+ // without granting a new allowance or forgetting exhausted recommendations on a refresh.
+ const jobKey=j=>j.kind==='post'?'p:'+j.want:'a:'+j.offerId;
+ const emptyLedger=day=>({day,success:0,loss:0,refunded:0,charged:0,keys:[]});
+ function archived(r,day){return r?.ledger?.day===day?clone(r.ledger):emptyLedger(day);}
+ function addToLedger(a,j){const {fees}=tally({jobs:[j]});for(const k of ['success','loss','refunded','charged'])a[k]+=fees[k];if(j.state==='failed'&&!j.tries.length&&j.skipReason==='本模式已关闭')return;const key=jobKey(j);if(!a.keys.includes(key))a.keys.push(key);}
+ function dayState(r,day){
+  const a=archived(r,day);let locked=0;
+  for(const j of r?.jobs||[]){if((j.issueDay||r.plan.day)!==day)continue;addToLedger(a,j);locked+=tally({jobs:[j]}).fees.locked;}
+  return {...a,locked,net:a.success+a.loss+locked};
+ }
  function validRecord(r,scope){
   if(!r||r.v!==1||typeof r.active!=='boolean'||!uid(r.id)||!nat(r.seq)||!Array.isArray(r.jobs))return false;
+  if(r.ledger&&(!uid(r.ledger.day)||!(Array.isArray(r.ledger.keys)&&r.ledger.keys.every(k=>typeof k==='string'&&k.length<=130)&&new Set(r.ledger.keys).size===r.ledger.keys.length)||r.ledger.keys.length>512||![r.ledger.success,r.ledger.loss,r.ledger.refunded,r.ledger.charged].every(nat)))return false;
   const plan=normalize(r.plan);if(!plan||plan.scope!==scope||!eq(plan,r.plan)||r.jobs.length!==plan.jobs.length)return false;
   const ids=new Set();
   for(let i=0;i<r.jobs.length;i++){
    const j=r.jobs[i],expected=plan.jobs[i];
-   if(j.index!==i||Object.keys(expected).some(k=>j[k]!==expected[k])||!['queued','open','success','failed'].includes(j.state)||!Array.isArray(j.tries)||j.attemptCap!=null&&(!positive(j.attemptCap)||j.attemptCap>plan.maxAttempts)||j.tries.length>(j.attemptCap??plan.maxAttempts))return false;
+   if(j.boundedDay!=null&&typeof j.boundedDay!=='boolean'||j.recurring!=null&&typeof j.recurring!=='boolean'||j.issueDay!=null&&!uid(j.issueDay)||j.index!==i||Object.keys(expected).some(k=>j[k]!==expected[k])||!['queued','open','success','failed'].includes(j.state)||!Array.isArray(j.tries)||j.attemptCap!=null&&(!positive(j.attemptCap)||j.attemptCap>plan.maxAttempts)||j.tries.length>(j.attemptCap??plan.maxAttempts))return false;
    for(const t of j.tries){
     if(!uid(t.id)||ids.has(t.id)||!nat(t.at)||!uid(t.orderId))return false;ids.add(t.id);
     if(t.result&&(!terminal.has(t.result.outcome)||!nat(t.result.charged)||!nat(t.result.refunded)||t.result.refunded>t.result.charged||t.result.charged>j.fee))return false;
@@ -75,7 +87,7 @@
   }
   return true;
  }
- function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate}={}){
+ function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate,policy=()=>null}={}){
   const reader=readNative||read;
   let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false,notifiedRecord=undefined;
   async function source(settlementOnly=false){
@@ -97,6 +109,7 @@
    // Freeze native issuance and recover the exact stored record on refresh.
    try{
     if(storageUncertain)throw Error('交换记录待重新读取');
+    if(desired.jobs.some(j=>j.recurring)){const preceding=await load(desired.plan.scope);if(preceding!=null&&!eq(preceding,rec)||preceding==null&&rec?.plan.scope===desired.plan.scope)throw Error('交换记录已在另一页面更新，请重新加载');}
     await save(desired.plan.scope,desired);
     const found=await load(desired.plan.scope);
     if(!eq(found,desired))throw Error('持久交换记录核对失败');
@@ -105,6 +118,8 @@
   }
   function proof(s,plan){return !!s&&s.scope===plan.scope&&nat(s.now)&&nat(s.resetAt)&&uid(s.day)&&s.day===plan.day&&s.resetAt===plan.resetAt&&now()<plan.resetAt&&s.now<plan.resetAt;}
   function current(s){return proof(s,rec.plan)&&s.ready===true;}
+  function permits(j,kind=j?.kind){if(!j?.recurring)return true;const cfg=policy(rec.plan.scope);return !!(cfg&&cfg[j.kind]===true&&(kind!=='withdraw'||cfg.speed===true));}
+  function budgetOK(j,kind){if(!j?.recurring&&!j?.boundedDay)return true;const cfg=policy(rec.plan.scope),d=dayState(rec,rec.plan.day);return !!cfg&&d.net+j.fee<=(cfg.budget??Number.MAX_SAFE_INTEGER)&&(kind!=='withdraw'||d.loss+j.fee<=cfg.loss);}
   function release(){if(held){held=false;unlock();}}
   async function revoke(){if(!armed)return null;armed=false;try{return await disarm?.({scope:rec?.plan.scope});}catch{return null;}}
   async function protect(reason){
@@ -123,8 +138,15 @@
    running=true;
    try{
     const p=normalize(input),s=await source();if(!p||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
+    if(policy(p.scope)?.accept||policy(p.scope)?.post)return false;
     const prior=await load(p.scope);
     if(prior&&(!validRecord(prior,p.scope)||prior.pending)){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
+    // Preserve daily spend and exact attempted target/order keys even for manual
+    // bounded batches. Manual UI remains opt-in; this never grants standing consent.
+    const ledger=archived(prior,p.day);
+    if(prior&&!prior.jobs.some(j=>j.state==='open'))for(const j of prior.jobs)if((j.issueDay||prior.plan.day)===p.day)addToLedger(ledger,j);
+    if(prior?.jobs.some(j=>j.recurring&&['open','queued'].includes(j.state))){notice('waiting','自动模式正在跟进订单');return false;}
+    const bounded=p=>makeJobs(p).map(j=>policy(p.scope)?{...j,boundedDay:true}:j);
     if(prior?.jobs.some(j=>j.state==='open')){
      const expired=!proof(s,prior.plan);
      const appendInstant=prior.plan.speedMode===true&&!p.allowCancel&&p.jobs.every(j=>j.kind==='accept')&&!expired;
@@ -132,15 +154,53 @@
      const combined=normalize({...p,...(appendInstant?{allowCancel:true,speedMode:true}:{}),maxCost:prior.plan.maxCost+p.maxCost,maxLoss:prior.plan.maxLoss+p.maxLoss,maxAttempts:Math.max(prior.plan.maxAttempts,p.maxAttempts),jobs:[...prior.plan.jobs,...p.jobs]});
      if(!combined){notice('waiting','新计划与已有订单重复，请重新选择');return false;}
      await revoke();
-     const previous=prior.jobs.map(j=>({...j,attemptCap:j.attemptCap??prior.plan.maxAttempts,...((expired||!prior.active)&&j.state==='open'?{noRetry:true}:{}),...(expired&&j.state==='queued'?{state:'failed',skipReason:'昨日授权已过期'}:{})}));
+     const previous=prior.jobs.map(j=>({...j,issueDay:j.issueDay||prior.plan.day,attemptCap:j.attemptCap??prior.plan.maxAttempts,...((expired||!prior.active)&&j.state==='open'?{noRetry:true}:{}),...(expired&&j.state==='queued'?{state:'failed',skipReason:'昨日授权已过期'}:{})}));
      pausedRequested=false;
-     await persist({...prior,plan:combined,jobs:[...previous,...makeJobs(p).map(j=>({...j,index:j.index+previous.length}))],active:true,pending:null});
+     await persist({...prior,plan:combined,jobs:[...previous,...bounded(p).map(j=>({...j,index:j.index+previous.length}))],active:true,pending:null});
     }else{
      pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
-     await persist({v:1,id,plan:p,jobs:makeJobs(p),seq:prior?.seq??0,active:true,pending:null});
+     await persist({v:1,id,ledger,plan:p,jobs:bounded(p),seq:prior?.seq??0,active:true,pending:null});
     }
     blocked=null;if(await rearm(s))notice('running','开始交换');else notice('waiting',s.reason||'等待可操作时机');return !pausedRequested;
    }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+  }
+  // Standing permissions select ONE exact fresh recommendation per pass. All
+  // click/receipt reconciliation is still handled by the ordinary journal.
+  async function dispatch(input){
+   if(running||rec?.pending||blocked||storageUncertain)return false;
+   running=true;
+   try{
+    const p=normalize(input),s=await source();if(!p||!proof(s,p)||!s.ready||!guard(false)||p.jobs.length!==1)return false;
+    const j=p.jobs[0],cfg=policy(p.scope);if(!cfg||cfg[j.kind]!==true)return false;
+    const prior=await load(p.scope);if(prior&&(!validRecord(prior,p.scope)||prior.pending||!eq(rec,prior)))return false;
+    // Upgrade/manual batches retain precisely their originally bounded grant. Don't
+    // combine them with a broader standing budget or silently wake a paused job.
+    if(prior?.jobs.some(x=>!x.recurring&&(x.state==='open'||x.state==='queued'&&prior.plan.day===p.day)))return false;
+    const ledger=archived(prior,p.day),live=[];
+    for(const old of prior?.jobs||[]){
+     const issued=old.issueDay||prior.plan.day,keep=old.state==='open'||old.state==='queued'&&issued===p.day&&prior.active;
+     if(keep)live.push({...old,issueDay:issued,attemptCap:old.attemptCap??prior.plan.maxAttempts,...(issued!==p.day||!prior.active?{noRetry:true}:{}),paid:old.paid??prior.plan.speedMode===true});
+     else if(issued===p.day)addToLedger(ledger,old);
+    }
+    const day=dayState(prior,p.day),dailyBudget=cfg.budget??Number.MAX_SAFE_INTEGER;
+    if(!nat(dailyBudget)||!nat(cfg.loss)||day.net+j.fee>dailyBudget||day.keys.includes(jobKey(j))||ledger.keys.length>=500||live.length>=19||live.some(o=>o.uid===j.uid||o.want===j.want))return false;
+    const rows=[...live,{...makeJobs(p)[0],issueDay:p.day,recurring:true,paid:p.speedMode===true}].map((o,index)=>({...o,index}));
+    const steps=rows.map(o=>{const {kind,uid,give,want,receive,tier,fee,walletKey,offerId,stockMode}=o;return {kind,uid,give,want,receive,tier,fee,walletKey,...(offerId?{offerId}:{}),...(stockMode?{stockMode}:{})};});
+    const speed=rows.some(o=>o.kind==='post'&&!o.noRetry&&o.paid&&(o.recurring?cfg.speed===true:true));
+    // Native limit counts only this compact batch; subtract archived expenditure
+    // rather than granting the same daily limit again when appending jobs.
+    const fees=tally({jobs:rows}).fees,previous=tally({jobs:rows.filter(o=>o.issueDay!==p.day)}).fees;
+    const remaining=Math.max(0,dailyBudget-ledger.success-ledger.loss),prefix=previous.success+previous.loss+previous.locked;
+    const bound=fees.success+fees.loss+fees.locked+rows.reduce((n,o)=>n+(o.state==='queued'?o.fee:0),0)+(speed?Math.max(0,cfg.loss-day.loss):0);
+    const maxCost=Math.min(Number.MAX_SAFE_INTEGER,remaining+prefix,bound);
+    const maxLoss=Math.max(fees.loss,speed?previous.loss+cfg.loss-ledger.loss:0);
+    const plan=normalize({...p,jobs:steps,maxCost,maxLoss,allowCancel:speed&&maxLoss>0,speedMode:speed&&maxLoss>0,maxAttempts:Math.max(...rows.map(o=>o.attemptCap))});
+    if(!plan)return false;
+    await revoke();if(policy(p.scope)?.[j.kind]!==true)return false;
+    pausedRequested=false;
+    await persist({v:1,id:prior?.id||String(now())+'-auto',ledger,plan,jobs:rows,settingStamp:[!!speed,cfg.loss,cfg.budget??null],seq:prior?.seq??0,active:true,pending:null});
+    return true;
+   }catch(e){await protect(e.message||'自动交换记录核实失败');return false;}finally{running=false;}
   }
   async function restore(scope){
    if(running)return null;if(!uid(scope))return false;running=true;
@@ -164,7 +224,7 @@
   }
   function recordResult(j,t,r,s){
    t.result=r;
-   j.state=r.outcome==='success'?'success':r.retryable&&!j.noRetry&&j.kind==='post'&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts)&&proof(s,rec.plan)?'queued':'failed';
+   j.state=r.outcome==='success'?'success':r.retryable&&!j.noRetry&&permits(j)&&j.kind==='post'&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts)&&proof(s,rec.plan)?'queued':'failed';
   }
   async function reconcile(s){
    if(!rec||s?.scope!==rec.plan.scope)return false;
@@ -209,12 +269,13 @@
    return changed;
   }
   function sameUnsubmitted(r,p=rec?.pending){const j=p&&rec.jobs[p.index];return !!(p&&r&&r.scope===rec.plan.scope&&r.uid===j.uid&&r.kind===p.kind&&(p.kind!=='withdraw'||r.offerId===p.orderId)&&(!r.token||r.token===p.id));}
-  async function finishUnsubmitted(reason,skip=false){const next=clone(rec),p=next.pending;if(!p)return;next.pending=null;if(skip&&p.kind!=='withdraw'){next.jobs[p.index].state='failed';next.jobs[p.index].skipReason=reason||'未提交';}else if(skip&&p.kind==='withdraw')next.jobs[p.index].speedSkipOrder=p.orderId;await persist(next);blocked=null;notice('running',reason||'本次未提交，继续交换');}
+  async function finishUnsubmitted(reason,skip=false){const next=clone(rec),p=next.pending;if(!p)return;next.pending=null;const job=next.jobs[p.index];if(job.recurring&&!skip){job.unsubmittedCount=(job.unsubmittedReason===reason?(job.unsubmittedCount||0):0)+1;job.unsubmittedReason=String(reason||'尚未提交').slice(0,150);job.notBefore=now()+5000;if(job.unsubmittedCount>=3)skip=true;}
+   if(skip&&p.kind!=='withdraw'){next.jobs[p.index].state='failed';next.jobs[p.index].skipReason=reason||'未提交';}else if(skip&&p.kind==='withdraw')next.jobs[p.index].speedSkipOrder=p.orderId;await persist(next);blocked=null;notice('running',reason||'本次未提交，继续交换');}
   function candidate(s){
    if(!s)return null;
    const p=rec.plan,{fees}=tally(rec),net=fees.success+fees.loss+fees.locked;
    for(const j of rec.jobs){
-    if(j.state!=='queued'||!owned(s,j)||j.tries.length>=(j.attemptCap??p.maxAttempts)||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
+    if(j.state!=='queued'||j.notBefore>now()||!permits(j)||!budgetOK(j,j.kind)||!owned(s,j)||j.tries.length>=(j.attemptCap??p.maxAttempts)||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
        net+j.fee>p.maxCost||fees.loss>p.maxLoss||
        !s.quotas?.some(q=>q.tier===j.tier&&q.available>0)||j.kind==='post'&&!(s.slots>0))continue;
     return {j,kind:j.kind};
@@ -222,7 +283,7 @@
    if(p.allowCancel&&p.speedMode===true&&s.withdrawSupported===true&&s.now+5*60000<p.resetAt){
     for(const j of rec.jobs){const t=j.state==='open'&&j.kind==='post'&&!j.noRetry&&j.tries.length<(j.attemptCap??p.maxAttempts)&&j.tries.at(-1),o=t&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
      const q=s.quotas?.find(q=>q.tier===j.tier);
-     if([0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-s.now>=30*60000&&j.speedSkipOrder!==t.orderId&&
+     if(!(j.notBefore>now())&&permits(j,'withdraw')&&budgetOK(j,'withdraw')&&j.paid!==false&&[0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-s.now>=30*60000&&j.speedSkipOrder!==t.orderId&&
        q&&nat(q.reserved)&&q.reserved>0&&q.cap-q.used-q.reserved+1>0&&nat(s.wallets?.[j.walletKey])&&s.wallets[j.walletKey]>=j.fee&&net+j.fee<=p.maxCost&&fees.loss+j.fee<=p.maxLoss)return {j,kind:'withdraw',orderId:t.orderId};
     }
    }
@@ -255,6 +316,24 @@
     else notice('running','已核对本次原生交易');
    }finally{release();}
   }
+  // Apply changed settings after a pending native UI transaction settles. This
+  // also works when no new recommendation exists, including restores. No
+  // original per-UID attempt limit is enlarged; all grants stay day-bounded.
+  async function syncStandingSpeed(s){
+   const p=rec.plan,cfg=policy(p.scope);if(!cfg||!proof(s,p)||!rec.jobs.some(j=>j.recurring&&j.kind==='post'&&!j.noRetry&&['open','queued'].includes(j.state)))return;
+   const want=cfg.post&&cfg.speed&&s.withdrawSupported===true&&rec.jobs.some(j=>j.recurring&&j.kind==='post'&&(j.attemptCap??p.maxAttempts)>1&&!j.noRetry);
+   const stamp=[!!want,cfg.loss,cfg.budget??null];if(eq(stamp,rec.settingStamp))return;
+   const fees=tally(rec).fees,prev=tally({jobs:rec.jobs.filter(j=>j.issueDay&&j.issueDay!==p.day)}).fees,base=archived(rec,p.day),d=dayState(rec,p.day);
+   const spent=fees.success+fees.loss+fees.locked,oldDay=prev.success+prev.loss+prev.locked;
+   const remaining=Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-base.success-base.loss);
+   const bound=spent+rec.jobs.reduce((n,j)=>n+(j.state==='queued'?j.fee:0),0)+(want?Math.max(0,cfg.loss-d.loss):0);
+   // A tighter cap cannot invalidate already-accounted steps. The per-action
+   // day guard takes precedence when historical steps exceed the new setting.
+   const maxCost=Math.max(spent,p.jobs.reduce((n,j)=>n+j.fee,0),Math.min(Number.MAX_SAFE_INTEGER,remaining+oldDay,bound));
+   const maxLoss=Math.max(fees.loss,want?prev.loss+cfg.loss-base.loss:0);
+   const plan=normalize({...p,maxCost,maxLoss,speedMode:!!want&&maxLoss>0,allowCancel:!!want&&maxLoss>0});
+   if(!plan)return;await revoke();await persist({...rec,settingStamp:stamp,plan,jobs:rec.jobs.map(j=>j.recurring&&j.kind==='post'?{...j,paid:!!want}:j)});
+  }
   async function pulse(){
    if(running||!rec||storageUncertain)return;running=true;
    try{
@@ -265,14 +344,19 @@
     await reconcile(s);
     if(rec.pending?.phase==='sent'){
      const p=rec.pending;
-     if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){await finishUnsubmitted(s.unsubmitted.reason,s.unsubmitted.skip===true);return;}
+     if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){await finishUnsubmitted(permits(rec.jobs[p.index],p.kind)?s.unsubmitted.reason:'本模式已关闭',s.unsubmitted.skip===true||!permits(rec.jobs[p.index],p.kind));return;}
+     if(!permits(rec.jobs[p.index],p.kind)){
+      const reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p))await finishUnsubmitted('本模式已关闭',true);
+      else if(rec.active)await protect('本模式已关闭，等待原生交易结果，不重复执行');
+      return;
+     }
      // Advance only one native click per actively guarded pulse. Never hold the
      // shared game-operation lock while waiting on a server or confirmation UI.
      if(rec.active&&!pausedRequested&&proof(s,rec.plan)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&guard(false)&&lock()){
       held=true;
       try{
        const fresh=await source();
-       if(!pausedRequested&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
+       if(!pausedRequested&&permits(rec.jobs[p.index],p.kind)&&budgetOK(rec.jobs[p.index],p.kind)&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
         const reply=await act({scope:rec.plan.scope,action:p.action,kind:'advance'});
         // Persist the native order/receipt as soon as its confirmation resolves;
         // do not leave a full scheduler interval for a refresh to erase the binding.
@@ -286,11 +370,16 @@
      else notice('waiting','等待原生交易结果，不重复执行');return;
     }
     if(!rec.active||pausedRequested)return;
+    if(rec.jobs.some(j=>j.recurring&&!permits(j)&&(j.state==='queued'||j.state==='open'&&!j.noRetry))){
+     const next=clone(rec);for(const j of next.jobs)if(j.recurring&&!permits(j)){if(j.state==='queued'){j.state='failed';j.skipReason='本模式已关闭';}if(j.state==='open')j.noRetry=true;}
+     await revoke();await persist(next);
+    }
     if(!proof(s,rec.plan)){if(now()>=rec.plan.resetAt||s.day&&s.day!==rec.plan.day){await persist({...rec,active:false});await revoke();notice('done','今日交换结束');}else notice('waiting','等待游戏交换数据恢复');return;}
     if(rec.jobs.every(j=>['success','failed'].includes(j.state))){await persist({...rec,active:false});await revoke();notice('done','今日已确认交换作业结束');return;}
     if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待当前游戏操作完成');return;}
+    await syncStandingSpeed(s);
     if(!armed&&!await rearm(s))return;
-    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待挂单结果，暂时没有其他可执行交换');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
+    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待挂单结果，暂时没有其他可执行交换');return;}if(rec.jobs.some(j=>j.recurring&&j.state==='queued'&&permits(j)&&owned(s,j)&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts))){notice('waiting','等待额度、费用或空挂单位');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
     if(c.kind==='accept'&&s.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
     await execute(s,c);
    }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
@@ -307,7 +396,7 @@
     const maxCost=enabled?(totalBudget??Math.max(p.maxCost,base+limit)):p.maxCost;
     if(!nat(maxCost)||maxCost<net)return false;
     const plan=normalize({...p,maxCost,maxLoss:enabled?limit:Math.max(fees.loss,p.maxLoss),allowCancel:enabled,speedMode:enabled});
-    if(!plan)return false;await revoke();await persist({...rec,plan});
+    if(!plan)return false;await revoke();await persist({...rec,plan,jobs:rec.jobs.map(j=>j.kind==='post'&&j.paid!=null?{...j,paid:enabled}:j)});
     notice(rec.active?'running':'paused',enabled?'省时挂单已启用，额外损失最多 '+limit.toLocaleString('zh-CN')+' ₽':'已关闭付费撤单，等待免费退回');return true;
    }catch(e){await protect(e.message||'省时挂单设置核实失败');return false;}finally{running=false;}
   }
@@ -318,7 +407,7 @@
    pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
    notice('paused','停止新交易，已发起订单继续由游戏原生结算');
   }
-  return {start,restore,pulse,pause,resume,setSpeedMode,state,watchState};
+  return {start,dispatch,daily:day=>dayState(rec,day),restore,pulse,pause,resume,setSpeedMode,state,watchState};
  }
  const api={normalize,create,tally};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

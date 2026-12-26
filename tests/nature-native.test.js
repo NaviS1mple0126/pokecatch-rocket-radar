@@ -193,3 +193,37 @@ test('原生价格/购买额度、联动背包、缺BP和待收塔奖励：不�
  assert.equal(u.bridge.natureAct(q.intent,g.grant).called,true);assert.equal(u.get().tower.bp,80);
  assert.equal(u.bridge.natureAct(q.intent,g.grant).called,false);assert.deepEqual(u.calls,[['purchase']]);
 });
+
+test('购买方块忽略已隐藏、无布局、退场透明、屏幕外的弹窗；只对真正可见弹窗等待',()=>{
+ for(const [variant,patch,style] of [
+  ['hidden',{hidden:true}],['display-none',{}, {display:'none'}],['visibility-hidden',{}, {visibility:'hidden'}],
+  ['no-layout',{getClientRects:()=>[]}],['offscreen',{getBoundingClientRect:()=>({left:-500,right:-10,top:10,bottom:30,width:490,height:20})}],
+  ['dismissed',{}, {opacity:'0',pointerEvents:'none'}]
+ ]){
+  const h=towerFixture(),d=h.document,oldOne=d.querySelector,oldAll=d.querySelectorAll;
+  const stale={isConnected:true,hidden:false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:5,right:35,top:5,bottom:35,width:30,height:30}),...patch};
+  d.querySelector=sel=>sel.includes('[aria-modal="true"]')?stale:oldOne(sel);
+  d.querySelectorAll=sel=>sel.includes('[aria-modal="true"]')?[stale]:oldAll(sel);
+  h.native.getComputedStyle=el=>el===stale?style||{}:{};
+  const route=JSON.stringify([h.get().adv,h.get().team,h.get().wildN]),p=h.proposal(),a=h.bridge.natureArm(h.c);
+  assert.equal(h.snapshot().safe,true,variant);assert.equal(p.kind,'purchase',variant);assert.equal(a.ok,true,variant);
+  const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.ok,true,variant+': '+r.reason);assert.equal(h.get().tower.bp,80);
+  assert.equal(h.get().items[P.ITEM.atk],1);assert.equal(h.namespace.App.current,'pension');assert.equal(JSON.stringify([h.get().adv,h.get().team,h.get().wildN]),route);
+  assert.deepEqual(h.calls,[['purchase']]);
+ }
+ const h=towerFixture(),p=h.proposal(),a=h.bridge.natureArm(h.c);h.setModal(true);
+ const r=h.bridge.natureAct(p.intent,a.grant);
+ assert.equal(r.called,false);assert.equal(r.retryable,true);assert.match(r.reason,/弹窗/);assert.equal(h.get().tower.bp,100);assert.deepEqual(h.calls,[]);
+ h.setModal(false);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
+});
+
+test('唯一真实精灵详情仍可喂食，隐藏的 aria-modal 不干扰；购买才提示关闭详情',()=>{
+ const h=towerFixture(),d=h.document,oldOne=d.querySelector,oldAll=d.querySelectorAll;
+ const parent={id:'modal-root',isConnected:true,children:[]},card={parentElement:parent,isConnected:true,classList:{contains:k=>k==='modal'},contains:()=>false};
+ parent.children=[card];const stale={isConnected:true,hidden:true};let opened=true;
+ d.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.mon-modal'?(opened?card:null):sel.includes('[aria-modal="true"]')?(opened?parent:stale):oldOne(sel);
+ d.querySelectorAll=sel=>sel.includes('[aria-modal="true"]')?(opened?[parent,card,stale]:[stale]):oldAll(sel);
+ const p=h.proposal(),a=h.bridge.natureArm(h.c);assert.equal(h.snapshot().safe,true);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);
+ const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.called,false);assert.equal(r.retryable,true);assert.match(r.reason,/精灵详情/);assert.equal(h.get().tower.bp,100);
+ opened=false;assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.deepEqual(h.calls,[['purchase']]);
+});

@@ -100,7 +100,7 @@ test('绑定只建一次静态区域，秒级数据刷新更新独立文本和�
   assert.equal(get('candy-progress').max,2); assert.equal(get('candy-progress').hidden,false);
   assert.equal(get('candy-hint').textContent,'<测试>'); assert.equal(get('candy-hint').hidden,true); assert.doesNotMatch(panel.html,/<测试>/);
   bind.render(snapshot([task('candy','done',2,2,'used')]),{dayKey:key,encounters:2,caught:1,coverageStart:time,coverageEnd:time,confidence:'observed'});
-  assert.equal(get('candy-status').textContent,'次数用完'); assert.equal(get('candy-progress').value,2);
+  assert.equal(get('candy-status').textContent,'已完成'); assert.equal(get('candy-progress').value,2);
   assert.equal(get('road-caught').textContent,'1'); assert.equal(panel.scrollTop,100);
   assert.equal(detail.open,true); assert.equal(focus.open,true); assert.equal(writes,1);
   assert.equal(ui.bind(host),bind); assert.equal(writes,1);
@@ -116,7 +116,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
   assert.match(markup, /id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
-  assert.equal((today.match(/<button type="button" class="pc-today-jump"/g)||[]).length,5);
+  assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,7);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
@@ -257,7 +257,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  const host={querySelector:()=>panel}, view=ui.bind(host,{navigate:id=>{calls.push(id);return true;},canNavigate:()=>true}),get=name=>panel.querySelector('#pc-today-'+name);
  const make=(v,state='todo',freshness='live')=>snapshot([task('trade',state,v,8,'completed',{freshness,breakdown:[{remaining:3},{remaining:0},{remaining:0}]}),task('candy',v>=8?'done':'todo',Math.min(v,2),2,'used')]);
  view.render(make(1),null,null,'scope-a');
- assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-jump').textContent,/剩余 3.*去交换/);
+ assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
  get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
  view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');assert.equal(get('trade-fill').style.width,'25%');
  view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');
@@ -265,7 +265,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');
  view.render(make(8,'done'),null,null,'scope-b');assert.equal(get('trade').dataset.completePulse,'false');assert.equal(get('trade-meter').dataset.motion,'none');
- view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-jump').textContent,/剩余/);assert.equal(get('trade-meter').dataset.motion,'none');
+ view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-meta').textContent,/可交换余量/);assert.equal(get('trade-meter').dataset.motion,'none');
  view.render(null,null,null,'scope-b');assert.equal(get('trade-meter').hidden,true);assert.equal(get('trade-fill').style.width,'0%');
  const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');assert.match(css,/transition: width 320ms/);assert.match(css,/pc-today-complete 480ms ease-out 1/);
  assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{[^}]*pc-today-meter[^}]*transition: none/);
@@ -305,7 +305,7 @@ test('原生任务只在玩家点击且前台守卫通过时打开精确菜单�
  guard=true;modal=true;jump.onclick();assert.deepEqual(calls,[]);
  modal=false;jump.onclick();assert.deepEqual(calls,['menu:raid','page:candy','closed:candy']);assert.equal(page,'candy');
  assert.equal(element('pc-today-nav-note').hidden,true);
- assert.equal(element('pc-today-events-jump').hidden,false);element('pc-today-events-jump').onclick();assert.deepEqual(calls.slice(-2),['page:home','closed:eventhub']);
+ assert.equal(element('pc-today-event-arceus-jump').hidden,false);element('pc-today-event-arceus-jump').onclick();assert.deepEqual(calls.slice(-2),['page:home','closed:eventhub']);
  element('pc-today-under-jump').onclick();assert.deepEqual(calls.slice(-2),['menu:underground','closed:under']);
 });
 
@@ -367,4 +367,27 @@ test('限时活动按当前阶段动态计入今日完成、待办、未知和�
   check(view(arceus('spent',0),arceus('spent',0)),3,3,0,0,6);
   assert.equal(ui.model({...data,gameTime:null},null,{legends:{events:[arceus('spent',0)]}}).total,5);
   assert.equal(ui.model({...data,dayKey:'2026-12-23'},null,{legends:{events:[arceus('spent',0)]}}).total,5);
+});
+
+test('限时和日常共用 36px 图标槽、定宽状态列和单个原生整卡入口；隐藏活动不能由旧焦点打开', () => {
+  const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
+  const cards=[...html.matchAll(/<li class="pc-today-task pc-today-card"[^>]*>([\s\S]*?)<\/li>/g)];
+  assert.equal(cards.length,7);
+  for(const [,inside] of cards){
+    assert.match(inside,/class="pc-today-task-icon"/);assert.match(inside,/class="pc-today-state"/);
+    assert.equal((inside.match(/<button\b/g)||[]).length,1);
+    assert.match(inside,/type="button" class="pc-today-card-jump"[^>]*aria-label="打开[^"]+页面"[^>]*hidden><span aria-hidden="true">›<\/span>/);
+  }
+  assert.match(css,/\.pc-today-card > \.pc-today-task-icon\s*\{[^}]*width: 36px; height: 36px/);
+  assert.match(css,/button\.pc-today-card-jump\s*\{[^}]*position: absolute; inset: 0; width: 100%; height: 100%/);
+  assert.match(css,/@container today-panel \(max-width: 375px\)/);
+  const nodes=new Map(),calls=[];
+  const panel={set innerHTML(v){},querySelector(k){if(!nodes.has(k))nodes.set(k,{dataset:{},removeAttribute(){}});return nodes.get(k);}};
+  const view=ui.bind({querySelector:()=>panel},{navigate:id=>{calls.push(id);return true;},canNavigate:()=>true});
+  const get=name=>panel.querySelector('#pc-today-'+name);
+  const events=[{kind:'arceus',phase:'spent',boss:493,remaining:0,until:time+5000},{kind:'mega',phase:'challenge',boss:25,until:time+60000}];
+  const show=(now)=>view.render({...snapshot([]),gameTime:now},null,{legends:{events}});
+  show(time);assert.equal(get('event-arceus-badge').textContent,'已完成');assert.equal(get('event-arceus-status').textContent,'等待全服破盾');
+  const expired=get('event-arceus-jump');expired.onclick();show(time+5001);assert.equal(expired.hidden,true);expired.onclick();
+  get('event-mega-jump').onclick();assert.deepEqual(calls,['eventhub','eventhub']);
 });

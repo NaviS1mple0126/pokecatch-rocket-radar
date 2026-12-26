@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-module.exports = async ({ call, game, controls, session, temp, delay }) => {
+module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=false }) => {
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 920, deviceScaleFactor: 1, mobile: false }, session);
   await delay(160);
   assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
@@ -25,6 +25,9 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const body=document.getElementById('pc-body'),panel=document.getElementById('pc-today-panel'),details=document.getElementById('pc-today-sources');
       details.open=false;
       const fitsDefault=body.scrollHeight<=body.clientHeight+2;
+      const metrics={body:[body.scrollHeight,body.clientHeight],panel:panel.getBoundingClientRect().height,
+        sections:[...panel.children].filter(e=>!e.hidden).map(e=>[e.id||e.className,Math.round(e.getBoundingClientRect().height)]),
+        rows:[...panel.querySelectorAll('.pc-today-card')].filter(e=>e.getClientRects().length).map(e=>[e.id,Math.round(e.getBoundingClientRect().height)])};
       const compact=panel.querySelectorAll('details').length===1&&panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width>0;
       details.open=true;const before=details;
       body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
@@ -32,23 +35,32 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const nav=document.getElementById('pc-nav'),action=document.getElementById('pc-tab-today'),title=document.getElementById('pc-today-title');
       const avatar=document.getElementById('pc-today-leader');
       const avatarRect=avatar.getBoundingClientRect(),canvas=document.getElementById('pc-today-avatar-canvas'),placeholder=document.getElementById('pc-today-avatar-placeholder');
-      const result={avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
+      const cards=[...panel.querySelectorAll('.pc-today-card')].filter(card=>card.getClientRects().length);
+      const sameSlot=cards.every(card=>{
+        const icon=card.querySelector('.pc-today-task-icon').getBoundingClientRect(),chip=card.querySelector('.pc-today-state').getBoundingClientRect();
+        return icon.width===36&&icon.height===36&&chip.width===48&&chip.height===21;
+      });
+      const coverage=cards.every(card=>{
+        const button=card.querySelector('.pc-today-card-jump'),r=card.getBoundingClientRect(),hit=button?.getBoundingClientRect();
+        return button && (button.hidden ? !button.getClientRects().length : hit.width>=r.width-2&&hit.height>=r.height-2);
+      });
+      const result={sameSlot,coverage,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
         avatarLocal:canvas.width===80&&canvas.height===80&&!avatar.querySelector('img')&&canvas.hidden!==placeholder.hidden&&getComputedStyle(canvas).imageRendering==='pixelated',
         nav:new Set([...nav.querySelectorAll('button')].map(e=>e.offsetTop)).size,
         navFits:nav.scrollWidth<=nav.clientWidth+1 && [...nav.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1),
-        tabText:action.textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
+        tabText:action.querySelector('.pc-nav-long').textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
         count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
-        horizontal:body.scrollWidth<=body.clientWidth+1,rows:panel.querySelectorAll('.pc-today-task').length,
-        actions:panel.querySelectorAll('button').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
-        stable:details===before&&details.open,compact,fitsDefault,unknown:document.getElementById('pc-today-trade-value').textContent,
+        horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
+        actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
+        stable:details===before&&details.open,compact,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
         headline:document.getElementById('pc-today-headline').textContent};
       details.open=false;body.scrollTop=0;return result;
     })()`);
-    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
-    const { fitsDefault,nav,...rest }=check;
-    assert.ok(nav===1||nav===2, "六入口按面板宽度适配");
-    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:6,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:10,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
-      '今日六导航、未知进度与单正文滚动：'+width+'×'+height);
+    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见：'+width+'×'+height+' '+JSON.stringify(check.metrics));
+    const { fitsDefault,metrics,nav,...rest }=check;
+    assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
+    assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:7,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+      '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
   }
@@ -80,7 +92,8 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.ok(large.width > small.width && large.bottom <= 920);
   await game('for(const id of ["pc-panel-scale","pc-panel-move"])document.getElementById(id).dispatchEvent(new MouseEvent("dblclick"));true');
   assert.deepEqual(await bounds('pc-panel'), original);
-  console.log('面板真实指针拖动、宽高独立拉伸、字号不变、重新展开与双击复位通过。');
+  console.log('今日行动五种窗口尺寸：图标、标签、整卡入口与滚动验证通过；面板真实指针拖动、宽高独立拉伸、字号不变、重新展开与双击复位通过。');
+  if(todayOnly)return;
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');
   const autoControl = await controls(`(() => {
     const box=document.getElementById('pc-offline-auto-v2'), label=box?.closest('label');
@@ -113,11 +126,11 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
     document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
   console.log('离线全自动复选框类型、尺寸、默认关闭及标签点击启停验证通过。');
   // 模拟已由原生规则判定的资格，验证目录不能补回未开放与未知项目。
-  await controls(`window.__sweepOriginals={pool:window.PCG_RAID_POOL,engine:window.PCG_WASM_ENGINE};
+  await controls(`window.__sweepOriginals={projection:window.PCG_NATIVE_NAVIGATION.legendProjection,engine:window.PCG_WASM_ENGINE};
     window.__sweepStates=[{id:1,foe:1,normal:true,chroma:false,state:'open'},
       {id:2,foe:2,normal:false,chroma:false,state:'closed'},
       {id:3,foe:3,normal:false,chroma:false,state:'wait'}];
-    window.PCG_RAID_POOL={pool:async()=>[{task:async()=>window.__sweepStates}],disposePool(){}};
+    window.PCG_NATIVE_NAVIGATION.legendProjection=()=>({rows:window.__sweepStates,normal:window.__sweepStates.filter(x=>x.normal).length,chroma:0,normalUnknown:false,chromaUnknown:false});
     window.PCG_WASM_ENGINE={call:async()=>[1,2,3,4].map(id=>({zoneId:id,foeId:id,name:'测试神兽'+id,region:'hoenn',hasChroma:true}))};
     document.getElementById('pc-tab-offline').click();document.getElementById('pc-offline-tab-auto').click();
     document.getElementById('pc-offline-list-refresh').click();true`);
@@ -150,7 +163,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   await delay(150);
   assert.equal(await game('document.querySelectorAll(".pc-sweep-chip").length'), 0);
   assert.equal(await game('document.getElementById("pc-offline-sweep").disabled'), true);
-  await controls(`window.PCG_RAID_POOL=window.__sweepOriginals.pool;window.PCG_WASM_ENGINE=window.__sweepOriginals.engine;
+  await controls(`window.PCG_NATIVE_NAVIGATION.legendProjection=window.__sweepOriginals.projection;window.PCG_WASM_ENGINE=window.__sweepOriginals.engine;
     delete window.__sweepOriginals;delete window.__sweepStates;
     document.getElementById('pc-offline-tab-manual').click();document.getElementById('pc-tab-road').click();true`);
   console.log('神兽列表排除未开放、等待轮换和未知资格，窗口关闭后移除旧勾选与数量验证通过。');

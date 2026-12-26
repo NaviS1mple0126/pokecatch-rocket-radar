@@ -7,7 +7,7 @@ const turn = () => new Promise(r=>setImmediate(r));
 const JOB='pcg.offlineAutoJob.v2', Q='pcg.legendSweepQueue.v1';
 function fixture(data={},options={}) {
   let pulse=null, clicks=0, title=true, overlay=false, backDialog=false, launchVeil=true, frontDialog=false, shown=true, cssHidden=false, risk=true, idle=true, locked=false, count=1, blockRead=false, bodyTitle=true;
-  const listeners={};
+  const listeners={},scheduled=[],observers={};const titleBox={};let timerId=0;
   const storage={get:async k=>Object.fromEntries((Array.isArray(k)?k:[k]).filter(x=>Object.hasOwn(data,x)).map(x=>[x,data[x]])),
     set:async obj=>Object.assign(data,obj)};
   const btn={tagName:'BUTTON',textContent:'继续',getClientRects:()=>shown?[{}]:[],getBoundingClientRect:()=>({left:1,top:1,width:50,height:40}),
@@ -24,14 +24,16 @@ function fixture(data={},options={}) {
     const read=ctx.PCG_SAVE.read;ctx.PCG_SAVE.read=()=>blockRead?null:read();
     ctx.navigator={locks:{query:async()=>({held:locked?[{name:'pcg.offline.catch'}]:[],pending:[]})}};
     const orig=ctx.setInterval;ctx.setInterval=(fn,ms)=>{if(ms===1500&&!pulse) {pulse=fn;return 1001;} return orig(fn,ms);};
-    ctx.clearInterval=()=>{};ctx.setTimeout=()=>{};
+    ctx.clearInterval=()=>{};ctx.setTimeout=(fn,delay)=>{if(fn.name==='wakeTitle')scheduled.push({fn,delay,id:++timerId});return timerId;};ctx.clearTimeout=id=>{const i=scheduled.findIndex(x=>x.id===id);if(i>=0)scheduled.splice(i,1);};
+    ctx.MutationObserver=class{constructor(fn){if(['titleChanged','bodyChanged'].includes(fn.name))observers[fn.name]=fn;}observe(){}disconnect(){}};
     d.body.classList={contains:name=>name==='titled'&&bodyTitle};
-    d.querySelectorAll=s=>s==='.title-fx'?(title?[{}]:[]):s==='.title-fx .ti-go'?Array(count).fill(btn):s.includes('.cl-modal')&&overlay?[ov]:s.includes('.cu-veil')&&!s.includes(':not(.cu-launch)')&&launchVeil?[launch]:s.includes('role="dialog"')&&backDialog?[dialog]:[];
+    d.querySelectorAll=s=>s==='.title-fx'?(title?[titleBox]:[]):s==='.title-fx .ti-go'?Array(count).fill(btn):s.includes('.cl-modal')&&overlay?[ov]:s.includes('.cu-veil')&&!s.includes(':not(.cu-launch)')&&launchVeil?[launch]:s.includes('role="dialog"')&&backDialog?[dialog]:[];
     d.elementsFromPoint=()=>frontDialog?[dialog,btn]:backDialog?[btn,dialog,launch]:launchVeil?[btn,launch]:[btn];ctx.getComputedStyle=n=>({visibility:n===btn&&cssHidden?'hidden':'visible',display:'block',opacity:'1'});
     d.addEventListener=(k,fn)=>{(listeners[k]||=[]).push(fn);};
   }});
   const box=f.elements.get('pc-title-continue'), open=f.elements.get('pc-general-open');
-  return {f,box,btn,data, get clicks(){return clicks;},run:async()=>{await pulse?.();await pulse?.();},
+  return {f,box,btn,data,scheduled, get clicks(){return clicks;},run:async()=>{await pulse?.();await pulse?.();},once:()=>pulse?.(),
+    wake:async()=>{const item=scheduled.shift();if(item)item.fn();await turn();await turn();},bodyChanged:()=>observers.bodyChanged?.(),titleChanged:()=>observers.titleChanged?.(),
     enable:async()=>{open.onclick();await turn();box.checked=true;await box.onchange();},
     flags:x=>{if('overlay'in x)overlay=x.overlay;if('frontDialog'in x)frontDialog=x.frontDialog;if('backDialog'in x)backDialog=x.backDialog;if('shown'in x)shown=x.shown;if('cssHidden'in x)cssHidden=x.cssHidden;if('bodyTitle'in x)bodyTitle=x.bodyTitle;if('risk'in x)risk=x.risk;if('idle'in x)idle=x.idle;
       if('locked'in x)locked=x.locked;if('count'in x)count=x.count;if('read'in x)blockRead=!x.read;if('title'in x)title=x.title;},
@@ -88,4 +90,33 @@ test('准确区分没有按钮、隐藏、禁用、非继续文字、真实选�
   a.btn.disabled=false;a.btn.textContent='Continue with Discord';await a.run();assert.match(note(),/不是继续按钮/);
   a.btn.textContent='继续';a.flags({overlay:true});await a.run();assert.match(note(),/选档/);
   assert.equal(a.clicks,0);a.flags({overlay:false,frontDialog:true});await a.run();assert.match(note(),/弹窗未关闭/);assert.equal(a.clicks,0);a.flags({frontDialog:false});await a.run();assert.equal(a.clicks,1);
+});
+
+
+test('首次标题检测无需再等一轮定时器，启动立即点击，重复检测不再点击',async()=>{
+ const data={};await fixture(data).enable();const a=fixture(data);
+ assert.equal(a.scheduled[0]?.delay,0);await a.wake();assert.equal(a.clicks,1);
+ await a.once();await a.once();assert.equal(a.clicks,1);
+ const b=fixture(data);await b.once();assert.equal(b.clicks,1,'仅单次回调即可自动继续');
+});
+test('正文无密集轮询；标题出现与按钮变可用立即触发；短暂禁用仅安排150ms回查',async()=>{
+ const data={};await fixture(data).enable();const a=fixture(data);
+ a.flags({title:false});await a.wake();assert.equal(a.scheduled.length,0);a.bodyChanged();assert.equal(a.scheduled.length,0);
+ a.flags({title:true});a.btn.disabled=true;a.bodyChanged();assert.equal(a.scheduled[0].delay,0);
+ await a.wake();assert.equal(a.clicks,0);assert.equal(a.scheduled[0].delay,150);
+ a.btn.disabled=false;a.titleChanged();await a.wake();assert.equal(a.clicks,1);assert.equal(a.scheduled.length,0);
+});
+test('后台检查期间新开启离线任务、真实选档弹窗或玩家手动接管时，即时路径仍不点击',async()=>{
+ const data={};await fixture(data).enable();
+ for(const mode of ['offline','overlay','manual','lock']){
+  const a=fixture({...data});a.f.ctx.chrome.runtime.sendMessage=async()=>{if(mode==='offline')a.data[JOB]={phase:'away'};if(mode==='overlay')a.flags({overlay:true});if(mode==='manual')a.user();if(mode==='lock')a.flags({locked:true});return true;};
+  await a.wake();assert.equal(a.clicks,0,mode);
+ }
+});
+
+
+test('风险状态加载稍晚时只短暂回查，确认后立即继续，不提前点击',async()=>{
+ const data={};await fixture(data).enable();const a=fixture(data);a.flags({risk:false});
+ await a.wake();assert.equal(a.clicks,0);assert.equal(a.scheduled[0]?.delay,150);
+ a.flags({risk:true});await a.wake();assert.equal(a.clicks,1);
 });

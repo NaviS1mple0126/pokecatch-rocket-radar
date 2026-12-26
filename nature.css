@@ -90,3 +90,9 @@
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mon-boost{max-width:65px;overflow-wrap:anywhere}
 #pc-hud .pc-nature-stock>span{display:inline-flex;align-items:center;gap:3px}
 #pc-hud .pc-nature-stock .pc-nature-item-icon{width:18px;height:18px;flex-basis:18px}
+
+#pc-hud .pc-nature-actions{display:flex}
+#pc-hud .pc-nature-actions button{flex:1}
+#pc-hud .pc-nature-wrap [hidden]{display:none}
+#pc-hud .pc-nature-selected[data-finished="true"] :is(.pc-nature-target,.pc-nature-forecast,.pc-nature-stock,.pc-nature-actions,.pc-nature-best-move,.pc-nature-recommendation){display:none}
+#pc-hud .pc-nature-selected[data-finished="true"] .pc-nature-plan{display:block;color:var(--pc-text);background:var(--pc-surface);border-color:var(--pc-border)}

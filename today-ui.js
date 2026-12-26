@@ -226,12 +226,26 @@
   }
   const meterMarkup = (id, aria) => `<div class="pc-today-meter" id="pc-today-${id}-meter" hidden>
     <progress hidden id="pc-today-${id}-progress" ${aria}></progress><span id="pc-today-${id}-fill" aria-hidden="true"></span></div>`;
-  const rowMarkup = ([id, label]) => `<li class="pc-today-task" id="pc-today-${id}" data-state="loading">
-    <div class="pc-today-task-name"><span class="pc-today-task-icon" ${id==='raid'?'id="pc-today-raid-icon"':''} aria-hidden="true">${gameIcon(...TASK_ICONS[id])}</span><strong id="pc-today-${id}-label">${label}</strong><span class="pc-today-state" id="pc-today-${id}-status">读取中</span><button type="button" class="pc-today-jump" id="pc-today-${id}-jump" aria-label="打开${label}页面" hidden>${TASK_LINKS[id]} ›</button></div>
+  // A single native button covers each navigable card. Other rows stay plain list items.
+  const cardJump = (id, label) => `<button type="button" class="pc-today-card-jump" id="pc-today-${id}-jump" aria-label="打开${label}页面" aria-describedby="pc-today-${id}-status" hidden><span aria-hidden="true">›</span></button>`;
+  const cardHead = (id, label, icon, event=false) => `<span class="pc-today-task-icon" id="pc-today-${id}-icon" aria-hidden="true">${icon}</span>
+    <strong class="pc-today-card-title" id="pc-today-${id}-label">${label}</strong>
+    <span class="pc-today-state" id="pc-today-${id}-${event?'badge':'status'}">读取中</span>`;
+  const rowMarkup = ([id, label]) => `<li class="pc-today-task pc-today-card" id="pc-today-${id}" data-state="loading">
+    ${cardHead(id,label,gameIcon(...TASK_ICONS[id]))}
     <div class="pc-today-task-value"><strong id="pc-today-${id}-value">—</strong><small id="pc-today-${id}-meaning"></small></div>
     ${meterMarkup(id, `aria-labelledby="pc-today-${id}-label pc-today-${id}-meaning"`)}
     <p class="pc-today-task-hint" id="pc-today-${id}-hint" hidden></p>
+    ${cardJump(id,label)}
   </li>`;
+  const eventMarkup = (kind, label) => {
+    const id='event-'+kind;
+    return `<li class="pc-today-task pc-today-card" id="pc-today-${id}" hidden>
+      ${cardHead(id,'','',true)}
+      <strong class="pc-today-phase" id="pc-today-${id}-status"></strong>
+      <p class="pc-today-task-hint" id="pc-today-${id}-detail"></p>${cardJump(id,label)}
+    </li>`;
+  };
   // 不请求头像文件；复用当前账号侧栏已加载的静态像素图，使用本地画布显示。
   const leader = `<div id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像">
     <span id="pc-today-avatar-placeholder" aria-hidden="true">R</span><canvas id="pc-today-avatar-canvas" width="80" height="80" hidden aria-hidden="true"></canvas>
@@ -287,8 +301,8 @@
     </div>
   </section>
   <section id="pc-today-events" class="pc-today-events" aria-label="限时活动" hidden>
-    <div class="pc-today-heading"><h2>限时活动</h2><button type="button" id="pc-today-events-jump" class="pc-today-jump" hidden>查看活动 ›</button></div>
-    ${['arceus','mega'].map(k=>`<div id="pc-today-event-${k}" class="pc-today-event" hidden><span id="pc-today-event-${k}-icon" class="pc-today-task-icon" aria-hidden="true"></span><div><strong id="pc-today-event-${k}-label"></strong><small id="pc-today-event-${k}-detail"></small></div><b id="pc-today-event-${k}-status"></b></div>`).join('')}
+    <div class="pc-today-heading"><h2>限时活动</h2></div>
+    <ul class="pc-today-tasks">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}</ul>
   </section>
   <ul class="pc-today-tasks" aria-label="每日任务">${TASKS.map(rowMarkup).join('')}</ul>
   <section class="pc-today-road" aria-labelledby="pc-today-road-title">
@@ -336,7 +350,7 @@
     for(const [id] of TASKS){const button=get(id+'-jump');if(button)button.onclick=()=>jump(id,()=>!!lastModel?.tasks.find(t=>t.id===id)?.action);}
     for(const [id] of QUICK){const button=get('quick-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
     const legendButton=get('legend-card');if(legendButton)legendButton.onclick=()=>jump('quick-offline',()=>true);
-    const hub=get('events-jump');if(hub)hub.onclick=()=>jump('eventhub',()=>!!lastModel?.events.length);
+    for(const kind of ['arceus','mega']){const button=get('event-'+kind+'-jump');if(button)button.onclick=()=>jump('eventhub',()=>!!lastModel?.events.some(e=>e.kind===kind));}
     function icon(id,species,fallback='',shiny=true) {
       const el=get(id),key=species?species+':'+shiny:species;if(!el||icons.get(id)===key)return;
       icons.set(id,key);
@@ -378,20 +392,20 @@
           previousTasks.set(t.id,{state:t.state,realtime:t.realtime});
         }
         const go=!!t.action&&canNavigate(t.id);
-        set(t.id+'-jump',t.remaining>0?'剩余 '+t.remaining+' · '+t.action+' ›':(t.action||TASK_LINKS[t.id])+' ›');
         visible(t.id+'-jump',go);
         if(t.id==='raid')icon('raid-icon',t.bossId,gameIcon(...TASK_ICONS.raid));
-        set(t.id + '-status', t.status); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
+        set(t.id + '-status', states[t.state]); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
         visible(t.id + '-meaning', !!t.meaning);
         meter(t.id + '-progress', t.progress, t.realtime?context:null);
-        set(t.id + '-hint', t.compactHint || t.hint); visible(t.id + '-hint', !!t.compactHint);
-        set(t.id + '-meta', [t.meta, t.hint].filter(Boolean).join(' · '));
+        set(t.id + '-hint',t.compactHint||t.hint); visible(t.id + '-hint',!!t.compactHint);
+        set(t.id + '-meta', [t.meta, t.hint, count(t.remaining)?'可交换余量 '+t.remaining+' 次':''].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
       }
-      visible('events',v.events.length>0);visible('events-jump',v.events.length>0&&canNavigate('eventhub'));
+      visible('events',v.events.length>0);
       for(const kind of ['arceus','mega']){
         const row=v.events.find(e=>e.kind===kind),id='event-'+kind;visible(id,!!row);
-        const el=get(id);if(el?.dataset)el.dataset.state=row?.state||'unknown';
+        const el=get(id);if(el?.dataset && el.dataset.state!==(row?.state||'unknown'))el.dataset.state=row?.state||'unknown';
+        visible(id+'-jump',!!row&&canNavigate('eventhub'));set(id+'-badge',row?states[row.state]:'');
         set(id+'-label',row?.label||'');set(id+'-status',row?.status||'');set(id+'-detail',row?.detail||'');
         icon(id+'-icon',row?.boss||null,gameIcon('raid','✦'),row?.shiny===true);
       }
