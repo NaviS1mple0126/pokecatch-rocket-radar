@@ -4,7 +4,7 @@
   const requestEvent = 'pcg-native-navigation-request-v1', replyEvent = 'pcg-native-navigation-reply-v1';
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
-  let namespace = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
+  let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
   const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
@@ -15,7 +15,7 @@
       if (!namespace && object && Object.getPrototypeOf(object) === null && handler && source &&
         origins.includes(new URL(source).origin) && /^\/bundle\/app\.[a-f0-9]+\.js$/.test(new URL(source).pathname) &&
         ['get', 'set', 'has', 'deleteProperty'].every(key => typeof handler[key] === 'function')) {
-        namespace = value;
+        namespace = value; namespaceBuild = new URL(source).pathname.match(/app\.([a-f0-9]+)\.js$/)?.[1] || null;
         restore();
       }
       return value;
@@ -779,56 +779,48 @@
     } };
   }
   // 原生交换报价条只读提示：不触发结算、不重算随机接取、不读取别人的交易。
-  let tradeNoticePrior=null,tradeNoticeRecent=new Map();
+  let tradeNoticeScope=null,tradeNoticeFloor=0;const tradeNoticeWatch=new Map(),tradeNoticeRecent=new Map();
+  function tradeNoticeClear(){tradeNoticeScope=null;tradeNoticeWatch.clear();tradeNoticeRecent.clear();}
   function tradeNotice(c){
-    const {save}=c,account=scope(save),now=Date.now();
-    const reset=()=>{tradeNoticePrior=null;tradeNoticeRecent.clear();return {available:true,tradeNotice:{scope:account,active:false,offers:[],recent:[],legacyId:null}};};
-    if(namespace.TabLock?.lost!==false||namespace.App?.current!=='trade'||namespace.CONFIG?.WORLD_TRADE?.ON!==true)return reset();
-    const raw=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),own=[],offerIds=new Set(),ownUids=new Set();
-    if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||raw.length>20)return reset();
-    const positive=n=>Number.isSafeInteger(n)&&n>0;
+    const {save}=c,account=scope(save),now=Date.now(),positive=n=>Number.isSafeInteger(n)&&n>0;
+    const inactive=()=>({available:true,tradeNotice:{scope:account,active:false,offers:[],recent:[],legacyId:null}});
+    if(tradeNoticeScope!==account||namespace.TabLock?.lost!==false){if(tradeNoticeScope)tradeNoticeFloor=now;tradeNoticeClear();tradeNoticeScope=account;}
+    if(!account||namespace.TabLock?.lost!==false||namespace.CONFIG?.WORLD_TRADE?.ON!==true||namespace.App?.current!=='trade')return inactive();
+    const raw=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),own=[],offerIds=new Set(),uids=new Set();
+    if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||raw.length>20)return inactive();
     const offerId=id=>typeof id==='string'&&/^world-\d{1,16}$/.test(id);
     for(const o of raw){
       if(!o?.world)continue;
-      if(!offerId(o.id)||offerIds.has(o.id)||!nurseryUid(o.mon?.uid)||ownUids.has(o.mon.uid)||!positive(o.mon.id))return reset();
-      offerIds.add(o.id);ownUids.add(o.mon.uid);
-      const ready=positive(o.ready)?o.ready:null,expires=positive(o.expires)?o.expires:null;
-      const coherent=ready!=null&&expires!=null&&ready<expires;
-      const verdict=o.sending?'sending':o.no===true&&expires!=null?'returning':o.no===false&&coherent?'accepted':'waiting';
-      own.push({id:o.id,uid:o.mon.uid,give:o.mon.id,want:positive(o.want)?o.want:null,shiny:o.mon.shiny===true,
-        level:positive(o.mon.level)?o.mon.level:null,npc:typeof o.npc?.name==='string'?o.npc.name:null,verdict,ready:coherent?ready:null,expires});
+      if(!offerId(o.id)||offerIds.has(o.id)||!nurseryUid(o.mon?.uid)||uids.has(o.mon.uid)||!positive(o.mon.id))return inactive();
+      offerIds.add(o.id);uids.add(o.mon.uid);
+      const expires=positive(o.expires)?o.expires:null,ready=positive(o.ready)&&expires!=null&&o.ready<=expires?o.ready:null;
+      const verdict=o.sending?'sending':o.no===true?'returning':ready&&(o.ask==null||o.no===false)?'accepted':'waiting';
+      const forecast=verdict==='waiting'?root.PCG_TRADE_FORECAST?.estimate(o,namespace.WorldTrade,namespaceBuild):null;
+      own.push({id:o.id,verdict,ready,expires,...(forecast?{forecast}:{})});
+      const want=positive(o.want)?o.want:positive(o.anyId)?o.anyId:null,old=tradeNoticeWatch.get(o.id),same=old?.uid===o.mon.uid&&old.give===o.mon.id&&old.want===want;
+      tradeNoticeWatch.set(o.id,{id:o.id,uid:o.mon.uid,give:o.mon.id,want,shiny:!!o.mon.shiny,level:o.mon.level,npc:o.npc?.name,paid:same?old.paid:o.paid,at:same?old.at:now,beforeDex:same&&(save.tradeLog||[]).some(l=>l.tid===o.id&&l.uid===o.mon.uid&&l.at>=old.at)?old.beforeDex:root.PCG_TRADE_NATIVE?.targetCounts(namespace,save,{want}),lastSeen:now});
     }
-    if(tradeNoticePrior?.scope!==account){tradeNoticePrior=null;tradeNoticeRecent.clear();}
-    const mons=Array.isArray(save.mons)?save.mons:[],validPC=Array.isArray(save.mons)&&mons.every(m=>nurseryUid(m?.uid)&&positive(m?.id)&&!m.lent);
-    const ids=new Set(mons.filter(m=>nurseryUid(m?.uid)).map(m=>m.uid));
-    const stock=validPC&&ids.size===mons.length?{ids,trades:nurseryInt(save.stats?.trades)?save.stats.trades:null}:null;
-    const log=Array.isArray(save.tradeLog)?save.tradeLog:[];
-    const prior=tradeNoticePrior;
-    // world-done 先于实际 putInMon；只有同一笔旧报价、新增确切接收身份及原生交易计数同时成立，才是已完成。
-    // 若自动进化、XP 判重、换页/并行结算、任意闪光等无法绑定确切身份，保守保留待确认。
-    if(prior?.stock&&stock&&prior.now<=now&&now-prior.now<=30000&&log.length<=8){
-      const fresh=log.filter(l=>positive(l?.at)&&l.at>=prior.now&&l.at<=now);
-      const ranks=new Set(['world-done','out-done','done','solo-done']);
-      const settlement=fresh.filter(l=>ranks.has(l.step));
-      for(const before of prior.own){
-        if(offerIds.has(before.id)||ownUids.has(before.uid)||prior.stock.ids.has(before.uid))continue;
-        const entries=fresh.filter(l=>l.tid===before.id&&l.uid===before.uid&&l.id===before.give&&!!l.shiny===before.shiny);
-        if(!entries.length)continue;
-        const tail=entries[entries.length-1],restored=['world-withdraw','world-back','world-fail','world-cap','world-none'].includes(tail.step)&&ids.has(before.uid)&&
-          mons.some(m=>m.uid===before.uid&&m.id===before.give&&!!m.shiny===before.shiny);
-        const added=before.want&&before.npc&&before.level?mons.filter(m=>!prior.stock.ids.has(m.uid)&&m.uid!==before.uid&&!m.lent&&m.id===before.want&&
-          !!m.shiny===before.shiny&&m.level===before.level&&m.ot===before.npc&&positive(m.caughtAt)&&m.caughtAt>=tail.at&&m.caughtAt<=now):[];
-        const success=tail.step==='world-done'&&!ids.has(before.uid)&&settlement.length===1&&settlement[0]===tail&&added.length===1&&
-          prior.stock.trades!=null&&stock.trades===prior.stock.trades+1;
-        const outcome=restored?'restored':success?'success':'unknown';
-        tradeNoticeRecent.set(before.id,{id:before.id,give:before.give,want:before.want,shiny:before.shiny,outcome,at:now});
-      }
+    const stock=new Map((root.PCG_TRADE_NATIVE?.stockOf(save)||[]).filter(m=>nurseryUid(m?.uid)).map(m=>[m.uid,m]));
+    const logs=(Array.isArray(save.tradeLog)?save.tradeLog:[]).slice(-8);
+    const tails=new Map();for(const l of logs)if(offerId(l?.tid)&&positive(l.at)&&l.at<=now&&nurseryUid(l.uid)&&positive(l.id))tails.set(l.tid,l);
+    for(const [id,l] of tails){
+      if(namespace.Game?.saveFailed===true||offerIds.has(id)||now-l.at>120000)continue;
+      const w=tradeNoticeWatch.get(id),m=stock.get(l.uid),returned=m?.id===l.id&&!!m.shiny===!!l.shiny;
+      if(w&&(w.uid!==l.uid||w.give!==l.id||w.shiny!==!!l.shiny||l.at<w.at))continue;
+      const back=['world-back','world-cap','world-fail','world-none'].includes(l.step),withdraw=l.step==='world-withdraw';
+      if(!back&&!withdraw&&l.step!=='world-done')continue;
+      // done precedes putInMon and can be followed by fail. Keep the evidence across polls
+      // and navigation. Exact recipient or that species' caught ledger covers evolution/XP.
+      const verified=w&&Array.isArray(save.mons)&&!m&&root.PCG_TRADE_NATIVE?.postReceived(namespace,save,w,{...l,id,step:l.step},{allowDex:![...tradeNoticeWatch.values()].some(x=>x.id!==id&&x.want===w.want)});
+      const outcome=withdraw?'withdrawn':back?'restored':verified?'success':'unknown';
+      // On a cold start only an observed return/withdrawal with the returned UID is certain.
+      if(!w&&(l.at<=tradeNoticeFloor||!(back||withdraw)||!returned))continue;
+      tradeNoticeRecent.set(id,{id,give:l.id,want:w?.want??null,shiny:!!l.shiny,outcome,at:l.at,...(back&&positive(w?.paid)?{refunded:w.paid}:{})});
     }
-    tradeNoticePrior={scope:account,now,own,stock};
-    for(const [id,item] of tradeNoticeRecent)if(now-item.at>120000||offerIds.has(id))tradeNoticeRecent.delete(id);
-    while(tradeNoticeRecent.size>3)tradeNoticeRecent.delete(tradeNoticeRecent.keys().next().value);
-    return {available:true,tradeNotice:{scope:account,active:true,offers:own.map(({id,verdict,ready,expires})=>({id,verdict,ready,expires})),
-      legacyId:save.tradeOut?.world&&offerIds.has(save.tradeOut.id)?save.tradeOut.id:null,recent:[...tradeNoticeRecent.values()]}};
+    for(const [id,w] of tradeNoticeWatch)if(!offerIds.has(id)&&now-w.lastSeen>120000)tradeNoticeWatch.delete(id);
+    for(const [id,w] of tradeNoticeRecent)if(offerIds.has(id)||now-w.at>120000)tradeNoticeRecent.delete(id);
+    const recent=[...tradeNoticeRecent.values()].sort((a,b)=>a.at-b.at).slice(-3);
+    return {available:true,tradeNotice:{scope:account,active:true,offers:own,legacyId:save.tradeOut?.world&&offerIds.has(save.tradeOut.id)?save.tradeOut.id:null,recent}};
   }
   // 交换方案只读：实际挂单、原生市场权重、原生手续费及当前持有的可换个体。不调用交易接口、生成挂单或预测随机结果。
   function tradePlan(c) {
@@ -859,9 +851,10 @@
       if(!o||typeof o!=='object'||!o.mon||!pos(o.mon.id)||!game.DEX[o.mon.id]||!nurseryUid(o.mon.uid)||unique.has(o.mon.uid))return out({mode,market,day,resetAt:hi});
       unique.add(o.mon.uid);
       const tier=game.tierIndex(o.mon.id),ready=pos(o.ready)?o.ready:null,expires=pos(o.expires)?o.expires:null;
-      const phase=o.sending?'sending':o.no===true?'returning':expires!=null&&now>=expires||ready!=null&&now>=ready?'due':'pending';
+      const phase=o.sending?'sending':o.no===true?'returning':expires!=null&&now>=expires||ready!=null&&now>=ready?'due':ready!=null&&(o.ask==null||o.no===false)?'accepted':'pending';
+      const forecast=phase==='pending'||phase==='due'?root.PCG_TRADE_FORECAST?.estimate(o,world,namespaceBuild):null;
       offers.push({give:o.mon.id,want:pos(o.want)?o.want:o.want===0&&pos(o.anyId)?o.anyId:null,shiny:o.mon.shiny===true,
-        world:o.world===true,tier:Number.isInteger(tier)&&tier>=0&&tier<=2?tier:null,ready,expires,phase,day:typeof o.day==='string'?o.day:null});
+        world:o.world===true,tier:Number.isInteger(tier)&&tier>=0&&tier<=2?tier:null,ready,expires,phase,day:typeof o.day==='string'?o.day:null,...(forecast?{forecast}:{})});
     }
     // WorldTrade.day() 会写档；只读复现它的首次/跨日归零。原生仅从 worldOuts 扣额度，tradeOut 只占挂单位。
     const caps=world.caps(),counts=!save.worldReset1912||save.worldDay?.d!==day?[0,0,0]:save.worldDay?.ns,
@@ -876,7 +869,7 @@
       !Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||!nurseryUnderValid(save)||
       !save.dex||typeof save.dex!=='object'||Array.isArray(save.dex))return out(partial);
     const raw=[...save.mons.map(mon=>({mon,pc:true})),...save.pension.mons.map(x=>({mon:x?.mon,pc:false})),...nurseryUnderground(save).map(mon=>({mon,pc:false}))];
-    const ids=new Map(),away=nurseryTradeAway(save),team=new Set(save.team),shiny=[],inventory=[];
+    const ids=new Map(),away=nurseryTradeAway(save),team=new Set(save.team),shiny=[],inventory=[],lastTradeMon=root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null;
     for(const {mon} of raw){
       // 残留 UID 引用或未知身份可能是仍能补图鉴的闪光，不能假定库存完整。
       if(!mon||typeof mon!=='object'||!nurseryUid(mon.uid)||!pos(mon.id)||!game.DEX[mon.id])return out(partial);
@@ -891,16 +884,16 @@
       // 当前拥有的闪光兄弟保留，并供隔离世界按真实图鉴扣除已有进化库存；不投影 IV、队伍、借用或交易对象。
       inventory.push({uid:mon.uid,id:mon.id,shiny:true});
       if(!pc||team.has(mon.uid)||mon.fav||mon.rank>0||mon.td>0||mon.taste?.h||Object.values(mon.taste?.up||{}).some(n=>Number(n)>0)||!pos(mon.level)||mon.level>100||!onSide(mon.id)||
-        save.link&&game.groupOf(game.regOf(mon))!==save.link.side||(save.road||[]).includes(mon.uid)||game.tradeBlock(mon,{last:root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null})!==null)continue;
+        save.link&&game.groupOf(game.regOf(mon))!==save.link.side||(save.road||[]).includes(mon.uid)||game.tradeBlock(mon,{last:lastTradeMon})!==null)continue;
       const tier=kind(mon.id),fee=game.tradeFee(mon),score=world.monScore(mon);
       if(tier==null||!pos(fee)||!finite(score)||score<=0)continue;
       shiny.push({mon,tier,fee:Math.round(fee/2),score});
     }
-    const wallets=Object.create(null), walletKey=reg=>{const key=game.groupOf(reg);if((typeof key==='string'||Number.isSafeInteger(key))&&typeof game.walletMoney==='function'){const balance=game.walletMoney(key);if(nurseryInt(balance)){wallets[String(key)]=balance;return String(key);}}return null;}; const stock={dex:Object.fromEntries(Object.entries(save.dex).filter(([id,row])=>pos(Number(id))&&row&&typeof row==='object')
+    const wallets=Object.create(null), walletKey=reg=>{const key=game.groupOf(reg);if((typeof key==='string'||Number.isSafeInteger(key))&&typeof game.walletMoney==='function'){if(Object.hasOwn(wallets,String(key)))return String(key);const balance=game.walletMoney(key);if(nurseryInt(balance)){wallets[String(key)]=balance;return String(key);}}return null;}; const stock={dex:Object.fromEntries(Object.entries(save.dex).filter(([id,row])=>pos(Number(id))&&row&&typeof row==='object')
       // 原生 Game.registerDex 写入 shiny=1（并非布尔值），普通 n=1 与闪光是独立字段。
       .map(([id,row])=>[id,{n:row.n,shiny:!!row.shiny}])),mons:inventory};
     if(inventory.length>10000||shiny.length>2000)return out({...partial,stock});
-    const count=new Map(),pickerCounts=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);for(const mon of [...save.mons.filter(m=>game.tradeBlock(m,{last:root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null})===null),...save.pension.mons.map(x=>x.mon).filter(m=>{const d=game.DEX[m.id];return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&game.questTrade(m.id,true)===true&&game.shinyTradeOk(m.id)===true;})])if(mon.shiny&&!mon.fav&&onSide(mon.id)&&(!save.link||game.groupOf(game.regOf(mon))===save.link.side)){const key=mon.id+':'+mon.level;pickerCounts.set(key,(pickerCounts.get(key)||0)+1);}
+    const count=new Map(),pickerCounts=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);for(const mon of [...save.mons.filter(m=>game.tradeBlock(m,{last:lastTradeMon})===null),...save.pension.mons.map(x=>x.mon).filter(m=>{const d=game.DEX[m.id];return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&game.questTrade(m.id,true)===true&&game.shinyTradeOk(m.id)===true;})])if(mon.shiny&&!mon.fav&&onSide(mon.id)&&(!save.link||game.groupOf(game.regOf(mon))===save.link.side)){const key=mon.id+':'+mon.level;pickerCounts.set(key,(pickerCounts.get(key)||0)+1);}
     for(const row of shiny)row.copyCount=count.get(row.mon.id)||1;
     // 每个物种保留评分最合适的一个个体；每档至多 12 只重复与 12 只唯一，排序优先未培养、可留副本。
     const ordered=[...shiny].sort((a,b)=>Number(pickerCounts.get(b.mon.id+':'+b.mon.level)===1)-Number(pickerCounts.get(a.mon.id+':'+a.mon.level)===1)||b.copyCount-a.copyCount||a.mon.level-b.mon.level||b.score-a.score||a.mon.uid.localeCompare(b.mon.uid));
@@ -921,17 +914,17 @@
         const ranked=[];
         for(const row of groups[tier]){
           if((row.copyCount===1)!==uniqueCopy||row.mon.id===id)continue;
+          const demand=world.shinyDemand(row.mon,id);if(!Number.isInteger(demand)||demand<1||demand>3)continue;
           const delay=world.delayMin(row.mon,id);if(!finite(delay)||delay<=0)continue;
-          ranked.push({row,delay});
+          ranked.push({row,delay,demand,matchSure:!!config.SHINY_SURE?.[demand]&&finite(config.SHINY_TICK?.[demand])&&config.SHINY_TICK[demand]>0});
         }
-        ranked.sort((a,b)=>a.delay-b.delay||a.row.mon.level-b.row.mon.level);
+        ranked.sort((a,b)=>Number(b.matchSure)-Number(a.matchSure)||b.demand-a.demand||a.delay-b.delay||a.row.mon.level-b.row.mon.level);
         // 多保留少量已核实的不同换出个体，让上层能分配不同资源，不把同一 UID 反复当成独立方案。
         let accepted=0;
-        for(const {row,delay} of ranked.slice(0,uniqueCopy?4:6)){
+        for(const {row,delay,demand,matchSure} of ranked.slice(0,uniqueCopy?4:6)){
           const reg=game.regOf(row.mon),preview=game.tradePreview(id,true,reg,undefined,row.mon.level);
           if(!preview||preview.dup!==false||!pos(preview.id)||!game.DEX[preview.id])continue;
-          const demand=world.shinyDemand(row.mon,id);if(!Number.isInteger(demand)||demand<1||demand>3)continue;
-          options.push({demand,give:row.mon.id,uid:row.mon.uid,level:row.mon.level,tier,fee:row.fee,copyCount:row.copyCount,receive:preview.id,demandMinutes:delay,region:reg,walletKey:walletKey(reg),autoEligible:pickerCounts.get(row.mon.id+':'+row.mon.level)===1});
+          options.push({demand,matchSure,give:row.mon.id,uid:row.mon.uid,level:row.mon.level,tier,fee:row.fee,copyCount:row.copyCount,receive:preview.id,demandMinutes:delay,region:reg,walletKey:walletKey(reg),autoEligible:pickerCounts.get(row.mon.id+':'+row.mon.level)===1});
           if(++accepted>=(uniqueCopy?3:5))break;
         }
       }
@@ -976,7 +969,7 @@
       request = JSON.parse(event.detail);
       if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'legendSummary', 'legendProjection', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm'].includes(request.command)) return;
       const c = context();
-      if(!c&&request.command==='tradeNotice'){tradeNoticePrior=null;tradeNoticeRecent.clear();}
+      if(!c&&request.command==='tradeNotice')tradeNoticeClear();
       result = request.command==='tradeDisarm'?tradeNative()?.disarm(request) : request.command==='natureDisarm'?natureNative()?.disarm(request) : !c ? { available: false }
         : request.command==='tradeStatus'?{available:true,status:tradeNative()?.status(c,request)}:request.command==='tradeArm'?tradeNative()?.arm(request,c):request.command==='tradeAct'?tradeNative()?.act(request,c): request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}

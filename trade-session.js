@@ -36,7 +36,7 @@
  const orderId=o=>o?.orderId??o?.id;
  const knownIds=(s,records)=>[...new Set([...offers(s).map(orderId),...receipts(s).map(orderId),...(records??[]).flatMap(j=>j.tries.map(t=>t.orderId))].filter(uid))];
  const idList=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
- const capture=(s,j)=>({beforeOwned:[...new Set((s?.owned||[]).map(m=>m?.uid).filter(uid))],beforeTaken:[...new Set((s?.taken||s?.beforeTaken||[]).map(x=>typeof x==='string'?x:x?.id).filter(uid))],beforeTrades:nat(s?.trades)?s.trades:nat(s?.beforeTrades)?s.beforeTrades:null,level:s?.owned?.find(m=>m.uid===j.uid)?.level??null,receive:j.receive});
+ const capture=(s,j)=>({beforeOwned:[...new Set((s?.owned||[]).map(m=>m?.uid).filter(uid))],beforeTaken:[...new Set((s?.taken||s?.beforeTaken||[]).map(x=>typeof x==='string'?x:x?.id).filter(uid))],beforeTrades:nat(s?.trades)?s.trades:nat(s?.beforeTrades)?s.beforeTrades:null,level:s?.owned?.find(m=>m.uid===j.uid)?.level??null,receive:j.receive,...(s?.dexCaught?{beforeDex:{[j.want]:Object.hasOwn(s.dexCaught,j.want)?s.dexCaught[j.want]:0,[j.receive]:Object.hasOwn(s.dexCaught,j.receive)?s.dexCaught[j.receive]:0}}:{})});
  const validWatch=w=>w&&idList(w.beforeOwned)&&idList(w.beforeTaken)&&nat(w.beforeTrades)&&positive(w.level)&&w.level<=100&&positive(w.receive)&&idList(w.beforeIds);
 
  const matches=(o,j)=>uid(orderId(o))&&(o.uid??o.giveUid)===j.uid&&o.give===j.give&&o.want===j.want&&o.fee===j.fee&&o.walletKey===j.walletKey;
@@ -76,16 +76,17 @@
  }
  function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate}={}){
   const reader=readNative||read;
-  let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false;
-  async function source(){
+  let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false,notifiedRecord=undefined;
+  async function source(settlementOnly=false){
    const recover=[];
    if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
-    const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive});
+    const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})});
    }
-   return reader(recover.length?{recover}:undefined);
+   return reader(recover.length||settlementOnly?{...(recover.length?{recover}:{}),...(settlementOnly?{settlementOnly:true}:{})}:undefined);
   }
   function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,appendAvailable:!!(rec&&!running&&!blocked&&!rec.pending&&rec.jobs.some(j=>j.state==='open')&&(!rec.jobs.some(j=>j.state==='queued')||now()>=rec.plan.resetAt)),blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
-  function notice(p,t){phase=p;text=t;try{status(state());}catch{/* display cannot affect execution */}}
+  const watchState=()=>({active:rec?.active===true,working:running,pending:!!rec?.pending,counts:{open:rec?.jobs.filter(j=>j.state==='open').length??0}});
+  function notice(p,t){const changed=phase!==p||text!==t||notifiedRecord!==rec;phase=p;text=t;if(!changed)return;notifiedRecord=rec;try{status(state());}catch{/* display cannot affect execution */}}
   async function persist(next){
    // Persist exactly the JSON-safe canonical object; optional undefined fields
    // are omitted by storage, not treated as a changed record.
@@ -172,7 +173,7 @@
     if(p.kind==='post'){
      const rows=offers(s).filter(o=>matches(o,j)&&!p.beforeIds.includes(orderId(o)));
      if(rows.length===1&&!owned(s,j)){
-      j.tries.push({id:p.id,at:p.at,orderId:orderId(rows[0]),proof:validWatch(p)?{beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive}:null,result:null});j.state='open';next.pending=null;changed=true;
+      j.tries.push({id:p.id,at:p.at,orderId:orderId(rows[0]),proof:validWatch(p)?{beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})}:null,result:null});j.state='open';next.pending=null;changed=true;
      }else{
       const found=receipts(s).filter(r=>matches(r,j)&&!p.beforeIds.includes(orderId(r))&&nat(r.at)&&r.at>=p.at);
       if(found.length===1){const result=matchingReceipt(s,j,orderId(found[0]),p.at);if(result){const t={id:p.id,at:p.at,orderId:orderId(found[0]),result:null};j.tries.push(t);recordResult(j,t,result,s);next.pending=null;changed=true;}}
@@ -198,6 +199,9 @@
    for(const j of next.jobs){
     if(j.state!=='open')continue;const t=j.tries.at(-1),result=matchingReceipt(s,j,t.orderId,t.at);
     if(result){recordResult(j,t,result,s);changed=true;}
+    else if(validWatch(t.proof)&&s.dexCaught&&offers(s).some(o=>orderId(o)===t.orderId&&matches(o,j))&&Array.isArray(s.logs)&&!s.logs.some(l=>l.id===t.orderId&&l.uid===j.uid&&l.at>=t.at)){
+     const beforeDex=capture(s,j).beforeDex;if(beforeDex&&!eq(t.proof.beforeDex,beforeDex)){t.proof.beforeDex=beforeDex;changed=true;}
+    }
    }
    if(changed){await persist(next);if(!rec.pending){release();if(blocked){blocked=null;notice('paused','上次交易已核实，可继续交换');}}try{refresh();}catch{}}
    return changed;
@@ -250,7 +254,8 @@
   async function pulse(){
    if(running||!rec||storageUncertain)return;running=true;
    try{
-    const s=await source();
+    const onlySettling=!rec.pending&&(!rec.active||!rec.jobs.some(j=>j.state==='queued'))&&!rec.plan.allowCancel;
+    const s=await source(onlySettling);
     if(!s?.scope){notice('waiting','等待实时交换账号恢复');return;}
     if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;storageUncertain=false;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
     await reconcile(s);
@@ -265,6 +270,9 @@
        const fresh=await source();
        if(!pausedRequested&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
         const reply=await act({scope:rec.plan.scope,action:p.action,kind:'advance'});
+        // Persist the native order/receipt as soon as its confirmation resolves;
+        // do not leave a full scheduler interval for a refresh to erase the binding.
+        if(reply?.phase==='submitted'){await reconcile(await source());if(!rec.pending){notice('running','已核对本次原生交易');return;}}
         if(reply?.called===false&&reply.notSubmitted===true){await finishUnsubmitted(reply.reason||'原生未提交，继续核对',reply.skip===true);return;}
        }
       }finally{release();}
@@ -290,7 +298,7 @@
    pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
    notice('paused','停止新交易，已发起订单继续由游戏原生结算');
   }
-  return {start,restore,pulse,pause,resume,state};
+  return {start,restore,pulse,pause,resume,state,watchState};
  }
  const api={normalize,create,tally};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -17,7 +17,7 @@
       '<div id="pc-trade-job" class="pc-trade-job" hidden></div></section>';
   }
   function cards(steps){
-    return steps.map((s,i)=>'<article class="pc-trade-card pc-trade-step" data-kind="'+esc(s.kind)+'"><div class="pc-trade-step-head"><b>'+stepLabel(s.kind)+'</b><span>'+money(s.fee)+'</span></div><div class="pc-trade-pair-names">'+mon(s.give)+'<span class="pc-trade-arrow">→</span>'+mon(s.want)+'</div><div class="pc-trade-step-meta">补图鉴 '+esc(s.gain)+' 项 · 加成 +'+esc(s.bonusGain)+(s.valueLabel?' · '+esc(s.valueLabel):'')+(s.receive!==s.want?' · 实际接收 '+name(s.receive):'')+'</div></article>').join('');
+    return steps.map((s,i)=>'<article class="pc-trade-card pc-trade-step" data-kind="'+esc(s.kind)+'"><div class="pc-trade-step-head"><b>'+stepLabel(s.kind)+'</b><span>'+money(s.fee)+'</span></div><div class="pc-trade-pair-names">'+mon(s.give)+'<span class="pc-trade-arrow">→</span>'+mon(s.want)+'</div><div class="pc-trade-step-meta">补图鉴 '+esc(s.gain)+' 项 · 加成 +'+esc(s.bonusGain)+(s.valueLabel?' · '+esc(s.valueLabel):'')+(s.kind==='post'?(s.matchSure?' · 高需求·保底匹配':s.demand?' · 需求 '+esc(['','低','中','高'][s.demand]||'未知'):''):'')+(s.receive!==s.want?' · 实际接收 '+name(s.receive):'')+'</div></article>').join('');
   }
   function jobMarkup(state){
     if(!state||!state.scope)return '';
@@ -25,7 +25,7 @@
     return '<div class="pc-trade-head"><strong>执行跟进</strong><span>已成交 '+esc(c.success??0)+' / '+esc(c.total??rows.length)+'</span></div>'+
       '<div class="pc-trade-costs"><span>成交费用<b>'+money(f.success)+'</b></span><span>额外损失<b class="pc-trade-loss-value">'+money(f.loss)+'</b></span><span>挂单占用<b>'+money(f.locked)+'</b></span><span>已退费<b>'+money(f.refunded)+'</b></span></div>'+
       '<p class="pc-trade-auto-state">'+esc(state.text||'等待原生结果')+'</p>'+
-      (rows.length?'<details class="pc-trade-history-jobs"><summary>订单记录</summary>'+rows.map(r=>{const j=r.step||r.job||r;return '<div class="pc-trade-history-row" title="'+esc(r.skipReason||'')+'"><span>'+name(j.give)+' → '+name(j.want)+'</span><b>'+esc(r.skipReason?'已跳过':r.state==='queued'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 待重试':r.state==='failed'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 已结束':stages[r.phase||r.state||r.status]||'待核实')+'</b></div>';}).join('')+'</details>':'');
+      (rows.length?'<details class="pc-trade-history-jobs"><summary>订单记录</summary>'+rows.map(r=>{const j=r.step||r.job||r;return '<div class="pc-trade-history-row" title="'+esc(r.skipReason||'')+'"><span>'+name(j.give)+' → '+name(j.want)+'</span><b>'+esc(r.skipReason?'已跳过':r.tries?.at(-1)?.result?.outcome==='withdrawn'?(r.state==='queued'?'已撤单 · 待重试':'已撤单'):r.state==='queued'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 待重试':r.state==='failed'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 已结束':stages[r.phase||r.state||r.status]||'待核实')+'</b></div>';}).join('')+'</details>':'');
   }
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{}}={}){
     const get=id=>$('pc-trade-'+id);
@@ -54,10 +54,10 @@
       restoring=true;
       // A busy session has not restored the new account yet. Retry on the next
       // read instead of permanently marking that account as loaded.
-      try{if(await session.restore(next)!==null)scope=next;}finally{restoring=false;render();}
+      try{if(await session.restore(next)!==null)scope=next;}finally{restoring=false;if(visible())render();}
     }
     function render(){
-      const state=session.state(),isActive=active(),native=latestStatus,source=readPlan?.();
+      const state=session.state(),isActive=!!(state?.active||state?.working),native=latestStatus,source=readPlan?.();
       const canResume=!!(state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
       const available=!isActive||state?.appendAvailable;current=!available||canResume&&!state?.appendAvailable?{ready:false}:proposal(source,native);currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=available&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false};postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
@@ -90,11 +90,19 @@
       }
     }
     function tick(){
-      const live=visible(),isActive=active();
-      const state=session.state(),follow=!!state?.pending||(state?.counts?.open??0)>0;
-      if(!live&&!isActive&&!follow&&scope){const next=scopeRead?.();if(!next||next===scope)return;}
-      if(loading||clock()-at<1000)return;at=clock();loading=true;
-      read();
+      const live=visible(),state=session.watchState?.()||session.state(),isActive=!!(state?.active||state?.working);
+      const follow=!!state?.pending||(state?.counts?.open??0)>0;
+      if(loading||clock()-at<1000)return;at=clock();
+      // Hidden HUD needs only account identity and the session's own pulse. Avoid
+      // running a second full native market scan every second for open orders.
+      if(!live&&typeof scopeRead==='function'){
+        const next=scopeRead();if(!next)return;
+        if(next!==scope){loading=true;Promise.resolve(restore({scope:next})).catch(()=>{}).finally(()=>{loading=false;});return;}
+        if(!isActive&&!follow)return;
+        loading=true;Promise.resolve(session.pulse()).catch(()=>{}).finally(()=>{loading=false;});return;
+      }
+      if(!live&&!isActive&&!follow&&scope)return;
+      loading=true;read();
       Promise.resolve(session.pulse()).catch(()=>{}).finally(()=>{loading=false;if(live)render();});
     }
     for(const id of ['budget','attempts','speed','loss'])get(id).onchange=render;
@@ -126,7 +134,7 @@
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false)void Promise.resolve(session.pause()).finally(render);};
     get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=readPlan?.()?.scope||'';scanUntil=clock()+120000;read();at=clock();render();}};
-    return {render(){read();render();},tick};
+    return {render(){read();render();},renderState:render,tick};
   }
   function validateJob(job,native,readPlan){
     if(!job||!native?.ready)return {wait:true,reason:'等待游戏数据'};
@@ -157,7 +165,7 @@
         return null;
       },
       save:async(scope,record)=>storage.set({[key(scope)]:record}),
-      refresh:()=>options.refresh?.(),status:()=>{if(options.visible?.())ui?.render();}});
+      refresh:()=>options.refresh?.(),status:()=>{if(options.visible?.())ui?.renderState?.();}});
     ui=bind($,{...options,session,readStatus:()=>nav.tradeStatus(),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
     return ui;
   }

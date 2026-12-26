@@ -172,6 +172,7 @@ test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开�
   assert.equal(elements.get('pc-panel').hidden, true);
   elements.get('pc-launcher').onclick();
   assert.equal(elements.get('pc-panel').hidden, false);
+  elements.get('pc-tab-road').onclick(); // 路闪隐藏不再重绘，验证实际显示页。
   assert.equal(elements.has('pc-debug-btn'), false);
   callbacks[0]();
   assert.ok(!elements.get('pc-status').innerText.includes('异常'), elements.get('pc-status').innerText);

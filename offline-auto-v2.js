@@ -17,6 +17,8 @@
   let cfg = { ...DEFAULTS };
   let job = null, receipt = null, uncertain = null;
   let busy = false;
+  let stateLoaded=false,stateDirty=true,stateReadAt=-Infinity,stateRevision=0,idleAt=-Infinity,fastTimer=null,fastActive=false;
+  const hasStorageEvents=typeof root.chrome?.storage?.onChanged?.addListener==='function';
   let stopped = false;
   let view = null;
   let cancelCurrent = null, ticking = false, pageLeaving = false, holdValue = null, settledWake = false;
@@ -39,8 +41,8 @@
   const visible = el => !!el?.getClientRects?.().length && !['hidden','collapse'].includes(root.getComputedStyle?.(el)?.visibility);
   const visibleAny = selector => [...root.document.querySelectorAll(selector)].some(visible);
   const nativeStatus=()=>{try{return root.PCG_NATIVE_NAVIGATION?.captureStatus?.()||null;}catch{return null;}};
-  const conflict=()=>visibleAny('.cl-modal')||nativeStatus()?.lost===true;
-  const syncBusy=()=>{const n=nativeStatus();return !!(n&&(n.cloud||n.catchup||n.simulating));};
+  const conflict=(status=undefined)=>visibleAny('.cl-modal')||(status===undefined?nativeStatus():status)?.lost===true;
+  const syncBusy=(status=undefined)=>{const n=status===undefined?nativeStatus():status;return !!(n&&(n.cloud||n.catchup||n.simulating));};
   const ownOverlay=n=>n===view?.host||!!n?.closest?.('#pc-hud')||!!n?.closest?.('#pc-offline-auto-v2-overlay');
   const transitionAllowed=()=>{try{return root.PCG_OFFLINE_TRANSITION_ALLOWED?.()!==false;}catch{return false;}};
   // 直接核对游戏实际保存的捕获记录，不依赖弹窗、模拟器当前活动开关或预测结果。
@@ -67,9 +69,8 @@
     return !!t.normal && fresh(s.zoneWins?.[t.id]?.at) && !!s.dex?.[foe];
   }
   function stableGame() {
-    return !root.document.hidden && !button() && !conflict() && !syncBusy() &&
-      !visibleAny('.title-fx,.sleep-fx,.cu-veil,.modal,.cl-modal') &&
-      !!root.document.querySelector('button[data-screen].active,#screen-adventure.active');
+    if(root.document.hidden||button()||visibleAny('.title-fx,.sleep-fx,.cu-veil,.modal,.cl-modal')||!root.document.querySelector('button[data-screen].active,#screen-adventure.active'))return false;
+    const status=nativeStatus();return status?.lost!==true&&!syncBusy(status);
   }
   function recapButton() {
     // 原生离线小结唯一 “Bon retour !” 标题及布局。不能点其它同样使用 oc-modal 的
@@ -278,8 +279,8 @@
   }
   async function loadState() {
     // 一个原子读取获取本轮配置、任务、回执，不需要三次串行跨扩展进程等待。
-    const data = await storageGet([CFG_KEY, JOB_KEY, DONE_KEY,BLOCK_KEY]);
-    applyCfg(data[CFG_KEY]); applyJob(data);
+    const revision=stateRevision,data=await storageGet([CFG_KEY, JOB_KEY, DONE_KEY,BLOCK_KEY]);
+    applyCfg(data[CFG_KEY]);applyJob(data);stateLoaded=true;stateReadAt=Date.now();stateDirty=stateRevision!==revision;
   }
   async function saveJob() { await storageSet({ [JOB_KEY]: job || null }); }
   // 扩展存储不保证对象键序，递归归一化后核对全部JSON字段和值。
@@ -293,6 +294,14 @@
     for(let i=0;i<text.length;i++){h=Math.imul(h^text.charCodeAt(i),16777619);g=Math.imul(g+text.charCodeAt(i),1597334677);}
     return text.length+':'+(h>>>0)+':'+(g>>>0);
   }
+  // Parsed snapshots are immutable copies and parse() returns the same object for identical raw bytes.
+  // Canonicalise only on a genuinely new save, not every countdown second.
+  let fingerprinted=null,fingerprintText='',fingerprintDigest='';
+  function snapshotFingerprint(s){
+    if(s!==fingerprinted||!fingerprintText){fingerprinted=s;fingerprintText=storageJSON(s);fingerprintDigest='';}
+    return fingerprintText;
+  }
+  function snapshotKey(s){const text=snapshotFingerprint(s);return fingerprintDigest||(fingerprintDigest=fingerprintKey(text));}
   async function persistBeforeAction() {
     if (!storage?.set || !storage?.get) throw Error('扩展任务存储不可用，未刷新或点击继续');
     const value = job, expected = storageJSON(value);
@@ -352,7 +361,7 @@
         await leave({...job,roll:(job.roll||0)+1});return;
       }
       job={...job,phase:'away',rechecks:0,error:null};
-      if(job.plan&&button()&&job.plan.key!==fingerprintKey(storageJSON(current)))job.plan=null;
+      if(job.plan&&button()&&job.plan.key!==snapshotKey(current))job.plan=null;
       await persistBeforeAction();v.showResume(null);
     });}catch(error){v.setError(error?.message||String(error));v.setStatus('重新核对未完成，任务已保留');}finally{busy=false;}
   }
@@ -365,7 +374,7 @@
     v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));
   }
   async function observeConflict() {
-    if(!job||!root.navigator?.locks?.request){await pauseConflict(job,false);return;}
+    if(!job||job.conflict||!root.navigator?.locks?.request){await pauseConflict(job,false);return;}
     await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
       if(!lock){await pauseConflict(job,false);return;}
       await loadState();if(cfg.on&&(conflict()||job?.conflict))await pauseConflict(job);
@@ -466,7 +475,7 @@
         if (!same(j, s) || !Number.isFinite(tick)) throw Error('关卡或账号已变化');
         if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
         let start = Math.min(Date.now(), Math.max(tick, j.at || tick));
-        const fingerprint = storageJSON(s), key=fingerprintKey(fingerprint);
+        const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
         let ms,retry,due,label;
         if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
         if(j.plan&&j.plan.key===key){
@@ -477,8 +486,12 @@
         }else{
           v.setStatus('正在用离线存档模拟，请保留此标签页');
           v.setDetail([['追踪目标',j.name],['重抽进度',(j.roll||0)+'/'+j.limit],['重抽阈值',minutes(j.cutMs)]]);
-          let r,interrupted=false;
-          const monitor=root.setInterval(()=>{if(!interrupted&&conflict()){interrupted=true;root.PCG_RAID_POOL?.disposePool();}},250);
+          let r,interrupted=false,lastNativeCheck=-Infinity;
+          const monitor=root.setInterval(()=>{
+            if(interrupted)return;const now=Date.now(),domConflict=visibleAny('.cl-modal');
+            let nativeLost=false;if(!domConflict&&now-lastNativeCheck>=1000){lastNativeCheck=now;nativeLost=nativeStatus()?.lost===true;}
+            if(domConflict||nativeLost){interrupted=true;root.PCG_RAID_POOL?.disposePool();}
+          },250);
           try{const [lane]=await root.PCG_RAID_POOL.pool(raw,true);r=await lane.task('away',{id:j.id,target:j.target,cut:j.cutMs},raw);}
           catch(error){if(interrupted||conflict()){await pauseConflict(job||j);return null;}throw error;}
           finally{root.clearInterval?.(monitor);root.PCG_RAID_POOL.disposePool();}
@@ -511,7 +524,7 @@
           if (!sameAccount(j, current)) throw Error('存档账号变化或无法读取');
           if (online()) return enterSettlement(j, tick, retry, true);
           if (!same(j, current)) throw Error('目标关卡或活动日期已变化，未点击继续');
-          if (storageJSON(current) !== fingerprint) {
+          if (snapshotFingerprint(current)!==fingerprint) {
             if(j.plan&&current.lastTick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
             const rechecks = (j.rechecks || 0) + 1;
             if (rechecks > 3) await pauseJob(j, '存档持续变化，已保留扫荡；请稳定页面后重新核对');
@@ -521,7 +534,9 @@
             }
             return null;
           }
-          const currentGo = actionButton();
+          // Frontmost hit-testing is only needed when the countdown can actually click.
+          const left=Math.max(0,due-Date.now());
+          const currentGo=left>0?button():actionButton();
           if (!currentGo) {
             missingAt ??= Date.now();
             if (Date.now() - missingAt >= 40000) {
@@ -531,7 +546,6 @@
             await sleep(250); continue;
           }
           missingAt = null;
-          const left = Math.max(0, due - Date.now());
           if (left <= 0) {
             if(!transitionAllowed()){transitionAt??=Date.now();if(Date.now()-transitionAt>=15000){await pauseJob(j,'其他操作尚未完成，已保留预测，请重新核对');return null;}v.setStatus('等待当前游戏操作完成后继续');await sleep(250);continue;}
             if(!await stillCurrent(j))return null;
@@ -539,7 +553,7 @@
             await enterSettlement({...j,attemptKey:key},tick,retry);
             if (cancelled || !cfg.on) return null;
             if(conflict()){await pauseConflict(job);return null;}
-            if (storageJSON(parse(read())) !== fingerprint || !actionButton()||!transitionAllowed()) {
+            if (snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) {
               job = { ...j, phase: 'away' }; await saveJob(); return null;
             }
             job = { ...job, continueIssued: true };
@@ -547,7 +561,7 @@
             if(conflict()){await pauseConflict(job);return null;}
             if(!await stillCurrent(job))return null;
             if(conflict()){await pauseConflict(job);return null;}
-            if (!cfg.on || stopped || storageJSON(parse(read())) !== fingerprint || !actionButton()||!transitionAllowed()) return job;
+            if (!cfg.on || stopped || snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) return job;
             v.close();
             actionButton()?.click();
             return job;
@@ -584,14 +598,14 @@
           same(j, current) && !captureProof(j, current) && !visibleAny('.cl-modal')) {
         if(!transitionAllowed()){ensureView().setStatus('等待当前游戏操作完成后继续');return;}
         const expected=j.attemptKey||j.plan?.key;
-        if(expected&&expected!==fingerprintKey(storageJSON(current))){await pauseJob(j,'待结算存档已改变，请重新核对');return;}
+        if(expected&&expected!==snapshotKey(current)){await pauseJob(j,'待结算存档已改变，请重新核对');return;}
         job = j = { ...j, continueIssued: true };
         await persistBeforeAction();
         if(conflict()){await pauseConflict(j);return;}
         if(!await stillCurrent(j))return;
         if(conflict()){await pauseConflict(j);return;}
         const latest=parse(read());
-        if(cfg.on&&!stopped&&transitionAllowed()&&same(j,latest)&&(!expected||expected===fingerprintKey(storageJSON(latest))))actionButton()?.click();
+        if(cfg.on&&!stopped&&transitionAllowed()&&same(j,latest)&&(!expected||expected===snapshotKey(latest)))actionButton()?.click();
       }
       await settleCore(j);
     });
@@ -696,9 +710,10 @@
     await update('settle', '目标战斗已退出，但未核实确切捕获记录；任务与扫荡进度已保留，不会重复操作');
   }
 
-  async function tick() {
-    if (busy) return;
-    await loadState();
+  const refreshNeeded=()=>!stateLoaded||stateDirty||Date.now()-stateReadAt>=(cfg.on?15000:hasStorageEvents?60000:15000);
+  async function tick(background=false) {
+    if(busy)return;
+    if(!background||refreshNeeded())await loadState();
     if (!cfg.on) {
       const owned = !!job || !!view;
       if (job) await clearJob();
@@ -709,7 +724,7 @@
     if (root.PCG_UPDATE_UI?.riskAccepted?.()===false) return;
     if(job&&job.phase!=='failed')setHold(true);
     if(uncertain){const v=ensureView();v.setError(uncertain.reason);v.setStatus('任务存储未能确认，已暂停；关闭后重新启用');v.showStop(true,()=>root.PCG_OFFLINE_AUTO_V2_API.setOn(false));return;}
-    if(conflict()||job?.conflict){await observeConflict();return;}
+    if(job&&(conflict()||job.conflict)){await observeConflict();return;}
     if (job?.phase === 'recheck') {
       const loaded = parse(read());
       if (online() && sameAccount(job, loaded) && captureProof(job, loaded)) {
@@ -735,10 +750,6 @@
     }
     if (stopped) return;
     if (root.PCG_LEGEND_SWEEP_API?.preparing) return;
-    const s = parse(read());
-    if (!s || !s.trainer) return;
-    if(conflict()){await observeConflict();return;}
-
     if (job) {
       busy = true;
       stopped = false;
@@ -754,6 +765,7 @@
     }
 
     if (!job) {
+      const s=parse(read());if(!s||!s.trainer)return;
       // 标题存档仍保留战斗，只能恢复已有任务，不能据它再次离开刷新。
       if (button() || root.document.querySelector('.title-fx,.sleep-fx') ||
         !root.document.querySelector('button[data-screen].active,#screen-adventure.active')) return;
@@ -782,16 +794,16 @@
   }
 
   root.PCG_OFFLINE_AUTO_V2_API = {
-    tick: async () => {
+    tick: async (background=false) => {
       if (ticking || pageLeaving) return;
       ticking = true;
-      try { await tick(); }
+      try { await tick(background); }
       catch (error) {
         const panel = ensureView();
         panel.setStatus('自动抓取已暂停，请核对扩展存储后刷新页面');
         panel.setError(error.message || String(error));
       } finally {
-        ticking = false;
+        ticking = false;refreshFastTimer();
         if (settledWake) {
           settledWake = false;
           // 持久队列交接和任务清理已完成、锁已释放，立即唤醒下一只。
@@ -802,7 +814,7 @@
     get busy() { return busy || !!(cfg.on && job && ['settle','return','confirmed','recheck'].includes(job.phase)); },
     get cfg() { return cfg; },
     async setOn(value) {
-      await loadCfg();cfg.on=!!value;
+      await loadCfg();cfg.on=!!value;stateDirty=true;stateRevision++;
       if(!cfg.on){
         stopped=true;cancelCurrent?.();
         // Persist the user's stop before clearing the job, so another page/reload cannot restart it.
@@ -811,29 +823,41 @@
         if(saved[CFG_KEY]?.on!==false)throw Error('停止状态未确认，任务已暂停');
         await root.PCG_LEGEND_SWEEP_API?.stop();
         await clearJob();uncertain=null;await storageSet({[BLOCK_KEY]:null});
-        setHold(false);view?.close();return;
+        setHold(false);view?.close();refreshFastTimer();return;
       }
       stopped=false;await loadJob();if(job?.phase==='failed')await clearJob();
       await storageSet({[CFG_KEY]:cfg});
 
     }
   };
-  const wake = () => { if (!root.document.hidden) root.PCG_OFFLINE_AUTO_V2_API.tick(); };
+  function refreshFastTimer(){
+    const needed=!!(cfg.on&&job&&!job.conflict&&!uncertain&&!root.document.hidden&&['settle','return','confirmed'].includes(job.phase));
+    if(needed&&!fastActive){fastActive=true;fastTimer=root.setInterval(()=>{
+      if(fastActive&&!ticking&&!busy&&!root.document.hidden&&job&&!job.conflict&&!uncertain&&['settle','return','confirmed'].includes(job.phase)&&read()!==parsedRaw)root.PCG_OFFLINE_AUTO_V2_API.tick(true);
+    },250);}
+    else if(!needed&&fastActive){fastActive=false;root.clearInterval?.(fastTimer);fastTimer=null;}
+  }
+  const wake = () => { refreshFastTimer();if (!root.document.hidden&&(!stateLoaded||stateDirty||cfg.on||job)) root.PCG_OFFLINE_AUTO_V2_API.tick(true); };
   root.document?.addEventListener?.('visibilitychange', wake);
   root.addEventListener?.('focus', wake);
   root.addEventListener?.('pageshow', () => { pageLeaving = false; wake(); });
   root.addEventListener?.('storage', e => { if (e.key === SAVE_KEY) wake(); });
   root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{
     if(area!=='local')return;
+    if(![CFG_KEY,JOB_KEY,DONE_KEY,BLOCK_KEY].some(k=>Object.hasOwn(changes,k)))return;
+    stateDirty=true;stateRevision++;
+    if(changes[CFG_KEY])applyCfg(changes[CFG_KEY].newValue);
     if(changes[CFG_KEY]?.newValue?.on===false||changes[JOB_KEY]&&changes[JOB_KEY].newValue==null){
       if(changes[CFG_KEY]?.newValue?.on===false)cfg.on=false;
       cancelCurrent?.();
     }
+    wake();
   });
   // 普通监测仍为 1 秒；只有正在确认捕获时用短周期，后台不额外轮询。
-  root.setInterval(() => root.PCG_OFFLINE_AUTO_V2_API.tick(), 1000);
-  root.setInterval(() => {
-    if (!root.document.hidden && job && ['settle','return','confirmed'].includes(job.phase))
-      root.PCG_OFFLINE_AUTO_V2_API.tick();
-  }, 250);
+  root.setInterval(()=>{
+    if(ticking||busy||pageLeaving)return;
+    if(stateLoaded&&!stateDirty&&!cfg.on&&!job&&!view&&!refreshNeeded())return;
+    if(stateLoaded&&!stateDirty&&cfg.on&&!job){if(root.document.hidden||Date.now()-idleAt<2000)return;idleAt=Date.now();}
+    root.PCG_OFFLINE_AUTO_V2_API.tick(true);
+  },1000);
 })(typeof window !== 'undefined' ? window : globalThis);

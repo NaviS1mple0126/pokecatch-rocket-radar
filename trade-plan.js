@@ -53,7 +53,7 @@
     // 同一实际换出 UID 只能用于一条建议；同一目标/接收种也不重复占位。
     // 不同目标可使用原生已核实的备选个体，搜索具体目标时仍能查看其他替代方案。
     const ordered=rows.sort((a,b)=>Number(b.canPost)-Number(a.canPost)||Number(a.unique)-Number(b.unique)||
-      (b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||b.demand-a.demand||a.level-b.level||a.demandMinutes-b.demandMinutes||a.want-b.want||String(a.uid||'').localeCompare(String(b.uid||'')));
+      Number(b.matchSure===true)-Number(a.matchSure===true)||(b.bonusGain??-1)-(a.bonusGain??-1)||b.gain-a.gain||(b.demand??0)-(a.demand??0)||a.level-b.level||a.demandMinutes-b.demandMinutes||a.want-b.want||String(a.uid||'').localeCompare(String(b.uid||'')));
     const seenWant=new Set(),seenReceive=new Set(),seenGive=new Set(),alternatives=new Map();
     const key=r=>r.uid||'species:'+r.give;
     for(const row of ordered){const k=key(row);if(!alternatives.has(k))alternatives.set(k,new Set());alternatives.get(k).add(row.want);}
@@ -164,7 +164,7 @@
         original.get(row.uid)?.id!==row.give||(row.copyCount!==undefined&&row.copyCount!==initialCounts.get(row.give))||
         (kind==='instant'&&!accept(row))||(kind==='post'&&(!finite(row.demandMinutes)||row.demandMinutes<=0)))return;
       baseOptions.push({kind,uid:row.uid,give:row.give,want:target,receive:row.receive,tier:row.tier,fee:row.fee,walletKey:row.walletKey,region:row.region,
-        ...preservation(row,original.get(row.uid),graph),...(kind==='instant'?{offerId:row.offerId}:{demandMinutes:row.demandMinutes})});
+        ...preservation(row,original.get(row.uid),graph),...(kind==='instant'?{offerId:row.offerId}:{demandMinutes:row.demandMinutes,demand:row.demand??null,matchSure:row.matchSure===true})});
     };
     for(const o of snapshot.immediate)append('instant',o,o?.want);
     for(const t of snapshot.targets)if(integer(t?.want)&&Array.isArray(t.options)){
@@ -192,7 +192,7 @@
           if(!safeLoss.get(row.uid))continue;
           candidates.push({...row,gain,bonusGain});
         }
-        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.fee-b.fee||a.valueScore-b.valueScore||
+        candidates.sort((a,b)=>(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||b.bonusGain-a.bonusGain||b.gain-a.gain||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0):0)||a.valueScore-b.valueScore||
           (a.demandMinutes??0)-(b.demandMinutes??0)||a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
         const next=candidates[0];if(!next)break;
         steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);

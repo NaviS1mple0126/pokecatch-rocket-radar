@@ -1,12 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {root}=require('./helpers.cjs');
 function context(doc){const c={Intl,Date,document:doc,PC_DATA:{10:{n:'绿毛虫'},1:{n:'妙蛙种子'}}};c.window=c;vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(root,'trade-page.js'),'utf8'),c);return c.PCG_TRADE_PAGE;}
-test('行提示只有原生明确接受/退回才出现预计结论，其他等待，已结算与匹配提示分开',()=>{
+test('行提示区分原生匹配、只读预测、真实结算，不猜未核实结果',()=>{
  const page=context(),now=Date.now();
- assert.match(page.notice({verdict:'waiting',ready:now}).title,/待确认/);
+ assert.match(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/预计成交/);
+ assert.match(page.notice({verdict:'waiting',forecast:{outcome:'return',at:now+60000}}).title,/预计到期退回/);
+ assert.doesNotMatch(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/交换成功/);
+ assert.match(page.notice({verdict:'waiting',ready:now}).title,/匹配中/);
  assert.doesNotMatch(page.notice({verdict:'waiting',ready:now}).title,/预计成功/);
- assert.match(page.notice({verdict:'accepted',ready:now}).title,/预计成功，待原生结算/);
- assert.match(page.notice({verdict:'returning'}).title,/预计到期退回/);
+ assert.match(page.notice({verdict:'accepted',ready:now}).title,/已匹配，等待结算/);
+ assert.match(page.notice({verdict:'returning'}).title,/未匹配，等待退回/);
  assert.match(page.outcomeNotice({outcome:'success',give:10,want:1}).title,/本次交换成功/);
  assert.match(page.outcomeNotice({outcome:'unknown',give:10,want:1}).title,/待确认/);
 });
@@ -43,9 +46,9 @@ function dom(){
 test('原生 DOM 独立说明插入后幂等更新，离页换账号移除，不触碰真实按钮',()=>{
  const d=dom(),page=context(d.doc).create(),snapshot={active:true,scope:'x',legacyId:null,offers:[{id:'world-1',verdict:'waiting'}],recent:[]};
  page.update(snapshot);assert.equal(d.screen.querySelectorAll('.pcg-trade-notice').length,1);
- const note=d.card.nextElementSibling;assert.match(note.firstElementChild.textContent,/待确认/);
+ const note=d.card.nextElementSibling;assert.match(note.firstElementChild.textContent,/匹配中/);
  page.update({...snapshot,offers:[{id:'world-1',verdict:'accepted',ready:100}]});
- assert.equal(d.card.nextElementSibling,note);assert.match(note.firstElementChild.textContent,/预计成功/);assert.equal(d.screen.querySelectorAll('.pcg-trade-notice').length,1);
+ assert.equal(d.card.nextElementSibling,note);assert.match(note.firstElementChild.textContent,/已匹配/);assert.equal(d.screen.querySelectorAll('.pcg-trade-notice').length,1);
  page.update({...snapshot,offers:[],recent:[{id:'world-1',outcome:'success',give:10,want:1}]});
  assert.equal(d.screen.querySelectorAll('.pcg-trade-history').length,1);
  assert.match(d.screen.querySelector('.pcg-trade-notice').firstElementChild.textContent,/本次交换成功/);

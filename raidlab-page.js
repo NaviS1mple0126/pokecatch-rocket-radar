@@ -30,6 +30,7 @@
     if(initialized||!validToken(hostToken))return;
     initialized=true;
     const token=crypto.randomUUID();
+    const announce=()=>{if(offscreen)port.postMessage({hostReady:hostToken});};
     if(hostToken.startsWith('elite:')){
     const frame=document.createElement('iframe'), waiting=[];let ready=false, closed=false, active=null;
     frame.src=chrome.runtime.getURL('elite-engine.html');frame.hidden=true;
@@ -37,7 +38,7 @@
     port.onMessage.addListener(d=>{if(closed||active||d?.name!=='elite'||!['list','run'].includes(d.op))return;if(ready)send(d);else if(!waiting.length)waiting.push(d);});
     port.onDisconnect.addListener(()=>{closed=true;frame.remove();});
     window.addEventListener('message',ev=>{if(closed||ev.source!==frame.contentWindow||ev.origin!==location.origin||ev.data?.__pcg_engine!==true)return;
-      const d=ev.data;if(d.type==='ready'){ready=true;if(waiting.length)send(waiting.shift());return;}
+      const d=ev.data;if(d.type==='ready'){if(ready)return;ready=true;announce();if(waiting.length)send(waiting.shift());return;}
       if(!active||d.id!==active.id||!['result','progress','error'].includes(d.type))return;
       port.postMessage({...d,token:active.token});if(d.type!=='progress')active=null;
     });
@@ -47,13 +48,13 @@
   frame.setAttribute('sandbox','allow-scripts');frame.src=chrome.runtime.getURL('sandbox/raidlab.html');frame.hidden=true;
   const pending=[];let ready=false,closed=false;
   port.onDisconnect.addListener(()=>{closed=true;ch.port1.close();frame.remove();});
-  port.onMessage.addListener(data=>{if(closed)return;if(ready)send(data);else if(pending.length<1)pending.push(data);});
+  port.onMessage.addListener(data=>{if(closed||data?.hostSetup!==undefined)return;if(ready)send(data);else if(pending.length<1)pending.push(data);});
   const tokens=new Map();
   // Keep client tokens outside sandbox messages except the exact current in-flight ID.
   function send(data){tokens.set(data.id,data.token);ch.port1.postMessage({...data,token});}
   ch.port1.onmessage=({data})=>{
     if(closed||data?.token!==token)return;
-    if(data.ready){ready=true;pending.splice(0).forEach(send);return;}
+    if(data.ready){if(ready)return;ready=true;announce();pending.splice(0).forEach(send);return;}
     const clientToken=tokens.get(data.id);if(!clientToken)return;
     tokens.delete(data.id);port.postMessage({...data,token:clientToken});
   };
@@ -65,7 +66,6 @@
     port.onMessage.addListener(data=>{
       if(initialized||!validToken(data?.hostSetup))return;
       setup(data.hostSetup);
-      port.postMessage({hostReady:data.hostSetup});
     });
   }else setup(location.hash.slice(1));
 })();

@@ -60,8 +60,10 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
     const plan = confirm(current); return { clicked: true, ok: !!plan, plan };
   };
   setup?.(ctx, elements, document);
-  vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
-  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), tick: () => { timers[0](); timers[1](); },
+  // Functional UI assertions inspect the explicitly requested render; periodic() exercises the real hidden-page heartbeat.
+  const code=fs.readFileSync(path.join(root, 'content.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.__fixtureRender=updateUI;})();');
+  vm.runInContext(code, ctx, { filename: 'content.js' });
+  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), periodic: () => timers[0](), tick: () => { ctx.__fixtureRender(); timers[1](); },
     advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
     selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows].filter(r => r.pressed).map(r => r.dataset.id) };
 }

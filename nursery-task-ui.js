@@ -331,9 +331,16 @@
       finally{if(rev===revision&&scope===s){transitioning=false;render();}}
     }
     function tick(){
-      const now=Date.now(),visible=!!get('queue').getClientRects?.().length;
-      const period=executor.state().pending?250:busy()||visible?500:1000; // 已记录操作多一次短间隔复核，未执行时仍严格复核全部安全条件。
+      const now=Date.now();
+      // 最短复核间隔本来就是250ms；先限频，再查布局/复制托管状态。
+      if(now-latest<250)return;
+      const visible=typeof options.visible==='function'?options.visible():!!get('queue').getClientRects?.().length;
+      const period=executor.state().pending?250:busy()||visible?500:1000;
       if(now-latest<period)return;latest=now;
+      // 隐藏、已载入且未授权托管时只核对账号，不扫描完整养成库存。
+      // 启动恢复、未结算操作、待取回名单以及实际运行中的任务仍走原来完整验证。
+      if(!visible&&loaded&&collectReady&&!busy()&&!restore&&!recovery&&!needsDiagnosis&&
+        !queue.some(x=>x.retireOnly)&&!parents.some(x=>x.retireOnly)&&typeof native.liveScope==='function'&&native.liveScope()===scope)return;
       const snapshot=native.nurseryCycle(ids(),false,true),next=typeof snapshot?.scope==='string'?snapshot.scope:'';
       if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};}

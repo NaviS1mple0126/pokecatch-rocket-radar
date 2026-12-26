@@ -26,14 +26,14 @@
   function create(options = {}) {
     const storage = options.storage || root.chrome?.storage?.local, clock = options.clock || Date.now;
     const scopes = new Map();
-    let scope = '', previous = null, navigationKey = '', chain = Promise.resolve(), serial = 0;
+    let scope = '', previous = null, navigationKey = '', chain = Promise.resolve(), serial = 0, captureMemo = null;
     function bucket(key = scope) {
       if (!scopes.has(key)) scopes.set(key, { rows: [], loaded: false, dirty: false, revision: 0 });
       return scopes.get(key);
     }
     function sync(save) {
       const key = root.PCG_BERRIES.scope(save);
-      if (key !== scope) { scope = key; previous = null; navigationKey = ''; }
+      if (key !== scope) { scope = key; previous = null; navigationKey = ''; captureMemo = null; }
       if (!key) return;
       const b = bucket();
       if (b.loading || b.loaded) return b.loading;
@@ -71,7 +71,11 @@
         if (state && (previous.state !== current.state || previous.reason !== current.reason))
           record('state', current.reason || root.PCG_ROAD_JOURNAL.stateName(current.state), track, save);
       }
-      const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K);
+      // 日志的预计投球说明不是捕获执行许可；同一只读原生快照和同一秒无需每75ms重复遍历图鉴。
+      // 实遇战斗、路线/物种变化、新快照及下一秒都会重新核对，实际提交仍走精确复核。
+      const captureKey=[track.id,track.K,track.chId,track.rate,track.veiled,track.special,track.roam,track.override,Math.floor(clock()/1000)].join('|');
+      if(captureMemo?.save!==save||captureMemo.key!==captureKey)captureMemo={save,key:captureKey,result:root.PCG_CAPTURE_OUTCOME.evaluate(save,track,track.K)};
+      const capture = captureMemo.result;
       current.capture = [capture.state, capture.note, capture.liveRate, capture.berryUntil].join('|');
       if (current.capture !== previous?.capture) record('conditions', (root.PC_DATA[track.id]?.n || '#' + track.id) +
         '：' + capture.label + ' · ' + (capture.note || capture.reason || '') +

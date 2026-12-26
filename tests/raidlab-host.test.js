@@ -252,9 +252,9 @@ test('MV3重启收掉准确的旧离屏文档和旧临时宿主；不关闭其�
  assert.deepEqual(other.docs,[foreign]);
 });
 test('隐藏宿主页仅在后台握手后构建同一沙箱 iframe，断开后卸载并用 runtime 唤醒清理',async()=>{
- const frames=[],out=[],runtimeCalls=[],events={};
+ const frames=[],out=[],runtimeCalls=[],events={};let channel;
  const p={onMessage:event(),onDisconnect:event(),postMessage:d=>out.push(d)};
- class Channel {constructor(){this.port1={close(){}};this.port2={};}}
+ class Channel {constructor(){this.port1={close(){}};this.port2={};channel=this;}}
  const frame={setAttribute(k,v){this[k]=v;},addEventListener(){},contentWindow:{postMessage(){}},remove(){this.removed=true;}};
  const ctx={location:{href:OFF,hash:'',origin:'chrome-extension://test'},crypto:{randomUUID:()=>uuid(99)},MessageChannel:Channel,
   document:{createElement:()=>frame,body:{appendChild(f){frames.push(f);}}},
@@ -264,7 +264,7 @@ test('隐藏宿主页仅在后台握手后构建同一沙箱 iframe，断开后�
  assert.equal(frames.length,0);p.onMessage.fire({hostSetup:'invalid'});assert.equal(frames.length,0);
  const token='raid:'+uuid(2);p.onMessage.fire({hostSetup:token});
  assert.equal(frames.length,1);assert.equal(frame.sandbox,'allow-scripts');assert.equal(frame.src,'chrome-extension://test/sandbox/raidlab.html');
- assert.equal(out[0].hostReady,token);p.onDisconnect.fire();await tick();assert.equal(frame.removed,true);
+ assert.equal(out.length,0,'outer iframe creation is not engine readiness');channel.port1.onmessage({data:{token:'wrong',ready:true}});assert.equal(out.length,0);channel.port1.onmessage({data:{token:uuid(99),ready:true}});assert.equal(out[0].hostReady,token);p.onDisconnect.fire();await tick();assert.equal(frame.removed,true);
  assert.equal(runtimeCalls[0].type,'pcg-raid-offscreen-disconnected');
  const manifest=require('../manifest.json');assert.ok(manifest.permissions.includes('offscreen'));
  assert.ok(!JSON.stringify(manifest.web_accessible_resources).includes('raidlab-offscreen.html'));
@@ -296,4 +296,50 @@ test('离屏关闭 API 没响应时不重复调用关闭或创建；原调用真
  await h.expire(8000);await h.retry();assert.equal(h.offCreates.length,1);assert.equal(h.closeAttempts,1);assert.equal(h.calls.length,0);
  h.resumeClose();await tick();await h.retry();assert.equal(h.offCreates.length,2);
  b.disconnect();await tick();assert.equal(h.docs.length,0);
+});
+
+test('离屏已创建却没有 port/engine ready：在同一配队客户端上严格关旧宿主，再启单一非活动回退标签，真实客户端仅提交一次',async()=>{
+ const h=browser({offscreen:true});await tick();let server,client,requests=0;
+ const chrome={runtime:{connect({name}){
+  client={onMessage:event(),onDisconnect:event(),postMessage(d){server.onMessage.fire(d);},disconnect(){server.disconnect();}};
+  server=port(name,GAME,1);const stop=server.disconnect.bind(server);server.disconnect=()=>{if(!server.dead){stop();client.onDisconnect.fire();}};
+  server.postMessage=d=>client.onMessage.fire(d);h.send(server);return client;
+ }}};
+ const ctx={chrome,crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,setInterval,clearInterval};ctx.window=ctx;vm.runInNewContext(fs.readFileSync(require.resolve('../elite-loader.js'),'utf8'),ctx);
+ const result=ctx.PCG_WASM_ENGINE.call('list');await tick();assert.equal(h.offCreates.length,1);assert.equal(h.calls.length,0);
+ const off=offPort(h.docs[0].documentId);h.send(off);await tick();const oldToken=off.messages[0].hostSetup;
+ assert.equal(server.dead,undefined);assert.equal(requests,0);await h.expire(6000);assert.equal(h.offClosed.length,1);assert.equal(h.docs.length,0);assert.equal(h.calls.length,1);assert.equal(server.dead,undefined);
+ off.onMessage.fire({hostReady:oldToken});const {id,url}=h.calls[0];const host=port('pcg-raid-host',url,id);host.postMessage=d=>{requests++;host.onMessage.fire({id:d.id,token:d.token,type:'result',result:['目录']});};h.send(host);
+ assert.deepEqual(await result,['目录']);await tick();assert.equal(requests,1);assert.equal(h.tabs.size,0);
+});
+test('离屏已验证端口 ready 前断开可降级；发送过模拟请求后断线永不重发或降级',async()=>{
+ const h=browser({offscreen:true});await tick();const a=port('pcg-raid-client',GAME,1);h.send(a);await tick();const off=offPort(h.docs[0].documentId);h.send(off);await tick();off.disconnect();await tick();
+ assert.equal(h.offClosed.length,1);assert.equal(h.calls.length,1);assert.equal(a.dead,undefined);a.disconnect();await tick();
+ const b=browser({offscreen:true});await tick();const c=port('pcg-raid-client',GAME,1);b.send(c);await tick();const p=offPort(b.docs[0].documentId);b.send(p);await tick();
+ p.onMessage.fire({hostReady:p.messages[0].hostSetup});c.onMessage.fire({name:'away',id:1,token:'request'});p.disconnect();await tick();assert.equal(c.dead,true);assert.equal(b.calls.length,0);assert.equal(b.docs.length,0);
+});
+test('握手超时但离屏关闭未确认时绝不建标签；关闭成功后才建；期间用户取消则不建',async()=>{
+ for(const cancel of [false,true]){
+  const h=browser({offscreen:true});await tick();const a=port('pcg-raid-client',GAME,1);h.send(a);await tick();h.pauseClose();
+  await h.expire(6000);assert.equal(h.closeAttempts,1);assert.equal(h.calls.length,0);assert.equal(h.docs.length,1);
+  if(cancel)a.disconnect();await h.retry();assert.equal(h.calls.length,0);assert.equal(h.closeAttempts,1);h.resumeClose();await tick();
+  assert.equal(h.docs.length,0);assert.equal(h.calls.length,cancel?0:1);if(!cancel)a.disconnect();await tick();assert.equal(h.tabs.size,0);
+ }
+});
+test('离屏可选字段省略：documentId+真实 sender URL 可核验；若无法核验只能在当前独立成功租约下关闭并降级',async()=>{
+ const h=browser({offscreen:true});await tick();const a=port('pcg-raid-client',GAME,1);h.send(a);await tick();const id=h.docs[0].documentId;delete h.docs[0].documentUrl;
+ const p=offPort(id,{frameId:-1});h.send(p);await tick();assert.ok(p.messages[0].hostSetup);p.onMessage.fire({hostReady:p.messages[0].hostSetup});assert.equal(a.messages[0].ready,true);a.disconnect();await tick();assert.equal(h.docs.length,0);assert.equal(h.calls.length,0);
+ const b=browser({offscreen:true});await tick();const c=port('pcg-elite-client',GAME,1);b.send(c);await tick();delete b.docs[0].documentUrl;delete b.docs[0].documentId;
+ await b.expire(6000);assert.equal(b.offClosed.length,1);assert.equal(b.calls.length,1);c.disconnect();await tick();assert.equal(b.tabs.size,0);
+});
+test('无法确认关闭最终超时：保留离屏租约，后台不会自动开任何另一个宿主',async()=>{
+ const h=browser({offscreen:true});await tick();const a=port('pcg-raid-client',GAME,1);h.send(a);await tick();h.pauseClose();await h.expire(6000);await h.expire(8000);
+ assert.equal(a.dead,true);await h.retry();assert.equal(h.calls.length,0);assert.equal(h.closeAttempts,1);assert.equal(h.journal[LEASE].kind,'offscreen');
+ h.resumeClose();await tick();await h.retry();assert.equal(h.docs.length,0);assert.equal(h.journal[LEASE],undefined);assert.equal(h.calls.length,0);
+});
+
+test('真实自有 URL 不要求可选 documentId：重启和当次创建皆能安全回收，不触及别的 URL',async()=>{
+ const h=browser({offscreen:true,documents:[{contextType:'OFFSCREEN_DOCUMENT',documentUrl:OFF}]});await tick();assert.equal(h.offClosed.length,1);
+ const a=port('pcg-elite-client',GAME,1);h.send(a);await tick();delete h.docs[0].documentId;await h.expire(6000);assert.equal(h.offClosed.length,2);assert.equal(h.calls.length,1);a.disconnect();await tick();
+ const other=browser({offscreen:true,documents:[{contextType:'OFFSCREEN_DOCUMENT',documentUrl:HOST}]});await tick();assert.equal(other.offClosed.length,0);
 });

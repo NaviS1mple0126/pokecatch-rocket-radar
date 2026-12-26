@@ -36,39 +36,45 @@
     return all;
   }
   function ownOffscreen(c){
-    return c?.contextType==='OFFSCREEN_DOCUMENT'&&c.documentUrl===offscreenUrl&&typeof c.documentId==='string'&&!!c.documentId;
+    return c?.contextType==='OFFSCREEN_DOCUMENT'&&c.documentUrl===offscreenUrl;
   }
-  async function closeOffscreen(expected){
+  async function closeOffscreen(expected,s){
     if(!canOffscreen)return false;
     try{
       const all=await offscreenContexts();
-      const owned=all.filter(ownOffscreen);
+      const ownsCurrent=s&&active===s&&s.kind==='offscreen'&&s.nativeCreate?.succeeded===true&&lease?.token===s.token;
+      // Some compatible browsers omit optional documentUrl/documentId. Only a
+      // successful current creation after an empty inventory, with its lease
+      // still active and the sole current offscreen context, can close that case.
+      const missingUrl=ownsCurrent&&all.length===1&&all[0]?.contextType==='OFFSCREEN_DOCUMENT'&&(!all[0].documentUrl||all[0].documentUrl===offscreenUrl)&&(!expected||!all[0].documentId||expected===all[0].documentId);
+      const owned=missingUrl?all:all.filter(ownOffscreen);
+      const absent=list=>ownsCurrent?list.length===0:!list.some(c=>c.documentUrl===offscreenUrl);
       if(offscreenClosing){
         // 关闭调用超时不代表底层操作结束，不能再次发关闭请求或新建文档。
         if(!offscreenClosing.settled)return false;
         offscreenClosing=null;
       }
-      if(!owned.length)return !all.some(c=>c.documentUrl===offscreenUrl);
-      if(owned.length!==1||(expected&&owned[0].documentId!==expected))return false;
+      if(!owned.length)return absent(all);
+      if(owned.length!==1||(expected&&owned[0].documentId!==expected&&!missingUrl))return false;
       const state={settled:false};offscreenClosing=state;
       const operation=Promise.resolve().then(()=>chrome.offscreen.closeDocument()).finally(()=>{state.settled=true;});
       try{await bounded(operation,'离屏关闭');}
       catch{
         if(!state.settled)return false;
         offscreenClosing=null;
-        return !(await offscreenContexts()).some(c=>c.documentUrl===offscreenUrl);
+        return absent(await offscreenContexts());
       }
       offscreenClosing=null;
-      return !(await offscreenContexts()).some(c=>c.documentUrl===offscreenUrl);
+      return absent(await offscreenContexts());
     }catch{return false;}
   }
   function validOffscreenSender(sender){
     return sender?.id===chrome.runtime.id&&sender.url===offscreenUrl&&
-      (sender.frameId===undefined||sender.frameId===0)&&(!sender.tab||sender.tab.id===-1)&&typeof sender.documentId==='string'&&!!sender.documentId;
+      (sender.frameId===undefined||sender.frameId===0||sender.frameId===-1)&&(!sender.tab||sender.tab.id===-1)&&typeof sender.documentId==='string'&&!!sender.documentId;
   }
   async function verifiedOffscreen(sender){
     if(!validOffscreenSender(sender)||!canOffscreen)return false;
-    return (await offscreenContexts()).some(c=>ownOffscreen(c)&&c.documentId===sender.documentId);
+    return (await offscreenContexts()).some(c=>c.contextType==='OFFSCREEN_DOCUMENT'&&c.documentId===sender.documentId&&(!c.documentUrl||c.documentUrl===offscreenUrl));
   }
   async function inventory(){
     const found=new Map();
@@ -157,12 +163,12 @@
       if(!w||w.dead)return;
       waiting=null;clearTimeout(w.timer);
       const {port}=w,token=(port.name==='pcg-elite-client'?'elite:':'raid:')+crypto.randomUUID();
-      const s={client:port,host:null,owner:w.owner,token,tab:null,kind:null,documentId:null,ready:false,closed:false,create:null,close:null,readyTimer:null};
+      const s={client:port,host:null,owner:w.owner,token,tab:null,kind:null,documentId:null,ready:false,closed:false,create:null,switching:null,sent:false,close:null,readyTimer:null,handshakeTimer:null};
       active=s;
       function close(){
         if(s.closed)return;
-        s.closed=true;clearTimeout(s.readyTimer);disconnect(s.host);disconnect(port);
-        Promise.resolve(s.create).catch(()=>{}).then(()=>finish(s));
+        s.closed=true;clearTimeout(s.readyTimer);clearTimeout(s.handshakeTimer);disconnect(s.host);disconnect(port);
+        Promise.allSettled([s.create,s.switching]).then(()=>finish(s));
       }
       s.close=close;
       s.readyTimer=setTimeout(()=>{if(!s.ready)close();},20000);
@@ -170,7 +176,7 @@
       port.onMessage.addListener(d=>{
         if(d?.ping===true)return;
         if(s.closed||!s.ready||!s.host||!(token.startsWith('elite:')?d?.name==='elite'&&['list','run'].includes(d.op):commands.has(d?.name))||!Number.isSafeInteger(d.id)||typeof d.token!=='string')return;
-        try{s.host.postMessage(d);}catch{close();}
+        s.sent=true;try{s.host.postMessage(d);}catch{close();}
       });
       // 先落租约再创建，MV3 重启可找回已创建/正在创建的宿主。
       s.create=createHost(s);
@@ -190,8 +196,10 @@
         const operation=Promise.resolve().then(()=>chrome.offscreen.createDocument({
           url:'raidlab-offscreen.html',reasons:['IFRAME_SCRIPTING','WORKERS'],
           justification:'在扩展自己的隔离 iframe 中运行离线神兽模拟，不打开游戏标签页。'
-        })).finally(()=>{native.settled=true;});
+        })).then(()=>{native.succeeded=true;}).finally(()=>{native.settled=true;});
         await bounded(operation,'离屏创建');
+        // API success only proves the outer document loaded, not its engine/port handshake.
+        if(!s.ready&&!s.closed)s.handshakeTimer=setTimeout(()=>fallback(s),6000);
         return;
       }catch(e){
         // 只有明确不支持且能证明没有任何离屏文档时，才降级为单一临时标签。
@@ -200,6 +208,9 @@
         // 如创建过程中端口已经关闭，finish 仍会清理租约。
       }
     }
+    await createTab(s);
+  }
+  async function createTab(s){
     s.kind='tab';
     await persist({kind:s.kind,token:s.token,tab:null,createdAt:Date.now()});
     if(s.closed)return;
@@ -208,13 +219,37 @@
     s.tab=tab.id;
     await persist({kind:s.kind,token:s.token,tab:s.tab,createdAt:Date.now()});
   }
+  // No payload has been released until the actual engine confirms readiness.
+  // Keep the same client and lease while closing the failed hidden host. Never
+  // reissue a simulation after a payload was dispatched, or create a tab while
+  // the old document or create/close completion is still uncertain.
+  function fallback(s){
+    if(active!==s||s.closed||s.ready||s.sent||s.kind!=='offscreen'||s.switching)return;
+    clearTimeout(s.handshakeTimer);clearTimeout(s.readyTimer);
+    s.readyTimer=setTimeout(()=>{if(!s.ready)s.close();},28000);
+    const host=s.host;s.host=null;
+    s.switching=Promise.resolve().then(async()=>{
+      disconnect(host);
+      await s.create;
+      if(s.closed||active!==s||s.kind!=='offscreen'||!s.nativeCreate?.settled)return;
+      if(!await closeOffscreen(s.documentId,s))throw Error('旧离屏宿主尚未确认关闭');
+      if(s.closed||active!==s)return;
+      // Other extension functions may have opened an offscreen document meanwhile.
+      // Do not interfere with an unknown document.
+      if((await offscreenContexts()).length)throw Error('尚有离屏文档未退出');
+      if(s.closed||active!==s)return;
+      offscreenUnavailable=true;s.documentId=null;
+      await createTab(s);
+    });
+    s.switching.catch(s.close);
+  }
   function bindPort(s,port,offscreen){
     s.host=port;
-    port.onDisconnect.addListener(s.close);
+    port.onDisconnect.addListener(()=>{if(s.host!==port)return;if(offscreen&&!s.ready&&!s.sent){fallback(s);return;}s.close();});
     let ready=!offscreen;
-    function announce(){s.ready=true;clearTimeout(s.readyTimer);s.client.postMessage({ready:true});}
+    function announce(){s.ready=true;clearTimeout(s.readyTimer);clearTimeout(s.handshakeTimer);s.client.postMessage({ready:true});}
     port.onMessage.addListener(d=>{
-      if(s.closed)return;
+      if(s.closed||s.host!==port)return;
       try{
         if(!ready){if(d?.hostReady===s.token){ready=true;announce();}return;}
         // 不转发内部握手；模拟协议保持原样。
@@ -222,7 +257,7 @@
       }catch{s.close();}
     });
     try{if(offscreen)port.postMessage({hostSetup:s.token});else announce();}
-    catch{s.close();}
+    catch{if(offscreen&&!s.sent&&!s.ready)fallback(s);else s.close();}
   }
   async function acceptOffscreen(port){
     const sender=port.sender,s=active;
@@ -234,7 +269,7 @@
         verified=await verifiedOffscreen(sender);
       }
       if(!verified){disconnect(port);return;}
-      if(active!==s||!s||s.kind!=='offscreen'||s.closed||s.host){disconnect(port);return;}
+      if(active!==s||!s||s.kind!=='offscreen'||s.closed||s.host||s.switching){disconnect(port);return;}
       s.documentId=sender.documentId;
       bindPort(s,port,true);
     }catch{disconnect(port);}
@@ -243,7 +278,7 @@
     if(active!==s)return;
     if(s.kind==='offscreen'){
       if(s.nativeCreate&&!s.nativeCreate.settled){later(()=>finish(s));return;}
-      if(!await closeOffscreen(s.documentId)){later(()=>finish(s));return;}
+      if(!await closeOffscreen(s.documentId,s)){later(()=>finish(s));return;}
     }else if(!s.removed&&!await remove(s.tab,s.token)){later(()=>finish(s));return;}
     try{await persist(null);}catch{later(()=>finish(s));return;}
     active=null;startNext();

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(require.resolve('../trade-native.js'),'utf8');
 function harness(){
   let time=Date.parse('2026-12-25T19:00:00Z'),modal=null,active=true,view='trade',clicks=[],money=200000;
-  let save={mons:[{uid:'u1',id:1,shiny:true,level:20,reg:'kanto'},{uid:'u2',id:1,shiny:true,level:40,reg:'kanto'}],team:[],pension:{mons:[]},under:{slots:[]},stats:{trades:0},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:'2026-12-25',ns:[0,0,0]}};
+  let save={mons:[{uid:'u1',id:1,shiny:true,level:20,reg:'kanto'},{uid:'u2',id:1,shiny:true,level:40,reg:'kanto'}],team:[],pension:{mons:[]},under:{slots:[]},stats:{trades:0},dex:{1:{caught:2},2:{caught:1}},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:'2026-12-25',ns:[0,0,0]}};
   const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
   const shiny=node(),species=(title)=>node({title,'.shiny-ico':[shiny]});
   const target=node({'.ot-box.get':[species('target')],click(){clicks.push('target');modal=individual;}});
@@ -75,7 +75,7 @@ test('授权损失预算足够才撤回本作业已失败订单，原生扣费�
  assert.equal(h.api.act({...h.step,kind:'withdraw',scope:'account',action:6,offerId:'world-manual'}).called,false);
  assert.equal(h.api.act({...h.step,kind:'withdraw',scope:'account',action:7,offerId:o.id}).called,true);h.advance(1000);
  assert.equal(h.api.act({kind:'advance',scope:'account',action:8}).phase,'submitted');
- const state=h.status();assert.equal(state.receipt.outcome,'restored');assert.equal(state.receipt.refunded,0);assert.equal(state.receipt.charged,75000);assert.equal(state.receipt.retryable,true);assert.equal(state.wallets['0'],125000);
+ const state=h.status();assert.equal(state.receipt.outcome,'withdrawn');assert.equal(state.receipt.refunded,0);assert.equal(state.receipt.charged,75000);assert.equal(state.receipt.retryable,true);assert.equal(state.wallets['0'],125000);
 });
 
 test('自然交易失败原生 world-fail 足额退款，原个体仍在时允许重试',()=>{
@@ -117,11 +117,11 @@ test('NPC 即时单确认后原生拒绝且无任何净扣款：登记未成交�
  assert.equal(result.outcome,'failed');assert.equal(result.charged,0);assert.equal(result.refunded,0);assert.equal(result.retryable,false);assert.equal(h.status().wallets['0'],200000);
 });
 
-test('自然交换成交与并行结算或接收转经验：按精确订单日志和真实交易计数结算，不要求唯一新增背包对象',()=>{
+test('自然交换成交转经验：只靠无关全局交易计数不能判成功，要求对应接收精灵的图鉴账本变化',()=>{
  const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
  for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});h.status();
  const o=h.save.worldOuts.pop();h.advance(1000);h.save.stats.trades+=2;h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-done'});
- assert.equal(h.status().receipt.outcome,'success');assert.equal(h.status().receipt.charged,75000);
+ assert.equal(h.status().receipt,null);h.save.dex[2].caught++;assert.equal(h.status().receipt.outcome,'success');assert.equal(h.status().receipt.charged,75000);
 });
 
 test('闪光挂单取总空位与异色空位较小者，瞬时接单不占挂单位',()=>{
@@ -140,4 +140,50 @@ test('选好精灵后游戏异色空位耗尽，不点确认不付费',()=>{
  h.save.tradeOut={id:'world-else',world:true,mon:{uid:'another',id:1,reg:'kanto',level:9,shiny:true},want:2,paid:75000};
  h.advance(1000);const r=h.api.act({kind:'advance',scope:'account',action:5});assert.notEqual(r.phase,'submitted');
  assert.deepEqual(h.clicks,['entry','target','individual']);assert.equal(h.status().wallets['0'],200000);
+});
+
+test('重载遗漏订单号：唯一原生单号、时间、UID及新收到的目标个体/原训练家同时匹配才恢复；其他情况只读不重放',()=>{
+ const h=harness(),s=h.status(),stamp=h.time()+50,id='world-'+stamp,t=stamp+1000;h.n.WorldTrade.trainerFor=(seed,want)=>{assert.equal(seed,'u1:2:'+stamp);assert.equal(want,2);return {name:'Trader'};};
+ const query={...h.step,scope:'account',started:s.now,beforeTrades:0,level:20,beforeOwned:s.owned.map(m=>m.uid),beforeIds:[],beforeTaken:[]};
+ h.advance(1100);h.save.mons.shift();h.save.mons.push({id:2,uid:'received',level:20,shiny:true,caughtAt:t,ot:'Other'});
+ h.save.stats.trades=1;const done={at:t,tid:id,uid:'u1',id:1,shiny:true,level:20,step:'world-done'};
+ h.save.tradeLog=[done];const read=()=>h.api.status(undefined,{recover:[query]});
+ assert.equal(read().receipt,null);h.save.mons.at(-1).ot='Trader';
+ h.save.tradeLog.push({...done,tid:'world-'+(stamp+10)});assert.equal(read().receipt,null);
+ h.save.tradeLog.pop();const r=read().receipt;assert.equal(r.outcome,'success');assert.equal(r.id,id);assert.equal(r.charged,75000);assert.deepEqual(h.clicks,[]);
+});
+test('NPC 精确 worldTaken 在原生成功后才追加，计数稍晚同步仍可取结果；旧 taken 不重复结算',()=>{
+ const h=harness(),q={...h.step,kind:'accept',offerId:'world-s99-1-0',scope:'account',started:h.time(),beforeTrades:0,level:20,beforeOwned:['u1','u2'],beforeIds:[],beforeTaken:[]};
+ h.save.worldTaken.push({id:q.offerId,until:h.time()+60000});h.save.mons.shift();h.advance(1000);
+ assert.equal(h.api.status(undefined,{recover:[{...q,beforeTaken:[q.offerId]}]}).receipt,null);
+ assert.equal(h.api.status(undefined,{recover:[q]}).receipt.outcome,'success');assert.deepEqual(h.clicks,[]);
+});
+
+test('原生世界订单真实目标入包独立于全局统计；存档失败或原生失败尾日志不确认成功',()=>{
+ const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});
+ const o=h.save.worldOuts[0];o.npc={name:'Expected NPC'};h.n.EVOLUTIONS={2:[{to:3,item:'link-cable'}]};h.status();h.save.worldOuts=[];h.advance(1000);
+ h.save.mons.push({uid:'new',id:3,level:20,ot:'Wrong NPC',caughtAt:h.time(),shiny:true});
+ const done={at:h.time(),tid:o.id,uid:o.mon.uid,id:1,shiny:true,step:'world-done'};h.save.tradeLog.push(done);h.save.stats.trades=3;
+ assert.equal(h.status().receipt,null);h.save.mons.at(-1).ot='Expected NPC';h.g.saveFailed=true;assert.equal(h.status().receipt,null);
+ h.g.saveFailed=false;assert.equal(h.status().receipt.outcome,'success');
+});
+
+test('目标早已由其他方式捕获：活跃挂单时刷新目标计数，不能把早先的捕获误当作订单结果',()=>{
+ const h=harness();h.grant([h.step]);h.api.act({...h.step,scope:'account',action:1});for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});h.advance(1000);h.api.act({kind:'advance',scope:'account',action:5});h.status();
+ h.save.dex[2].caught++;h.advance(500);h.status();
+ const o=h.save.worldOuts.pop();h.advance(1000);h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:o.mon.id,shiny:true,step:'world-done'});
+ h.save.stats.trades+=3;assert.equal(h.status().receipt,null);h.save.dex[2].caught++;assert.equal(h.status().receipt.outcome,'success');
+});
+
+test('追踪已挂单只读取本单证据，不扫描市场；钱包每地区每轮只读一次，日界跨日刷新',()=>{
+ const h=harness(),wallet=h.g.walletMoney;let wallets=0,boards=0;
+ h.g.walletMoney=n=>{wallets++;return wallet(n);};
+ h.n.STORY={REGIONS:[{open:true,dex:[1]}]};h.g.regionOfDex=()=> 'kanto';h.g.questTrade=()=>true;h.g.shinyTradeOk=()=>true;
+ h.n.WorldTrade.board=()=>{boards++;return [];};
+ for(let i=0;i<1000;i++)h.save.mons.push({uid:'bulk'+i,id:1,shiny:false,level:20,reg:'kanto'});
+ const a=h.api.status(undefined,{settlementOnly:true});assert.equal(a.owned.length,1002);assert.equal(boards,0);assert.equal(wallets,1);
+ assert.deepEqual(Array.from(a.board),[]);assert.equal(a.quotas[0].available,5);assert.equal(a.resetAt,Date.parse('2026-12-25T23:00:00Z'));
+ h.advance(5*3600000);const b=h.api.status(undefined,{settlementOnly:true});assert.equal(b.day,'2026-12-26');assert.equal(b.resetAt,Date.parse('2026-12-26T23:00:00Z'));assert.equal(wallets,2);
+ h.status();assert.equal(boards,1);assert.equal(wallets,3);assert.deepEqual(h.clicks,[]);
 });

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function harness({ capture = true, clock = false } = {}) {
+function harness({ capture = true, clock = false, build = '123abc' } = {}) {
   let now = Date.now();
   const Clock = clock ? class extends Date { static now() { return now; } } : Date;
   const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
@@ -16,7 +16,7 @@ function harness({ capture = true, clock = false } = {}) {
   };
   class Event { constructor(type, options = {}) { this.type = type; this.detail = options.detail; } }
   const document = {
-    hidden: false, currentScript: { src: 'https://pokecatch-online.app/bundle/app.123abc.js' },
+    hidden: false, currentScript: { src: 'https://pokecatch-online.app/bundle/app.' + build + '.js' },
     querySelector: () => modal ? {} : null,
     addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn); },
     dispatchEvent(event) {
@@ -33,6 +33,7 @@ function harness({ capture = true, clock = false } = {}) {
   native.window = native; native.top = native;
   vm.createContext(native);
   vm.runInContext(fs.readFileSync(path.join(root, 'trade-native.js'), 'utf8'), native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'trade-forecast.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
@@ -55,8 +56,8 @@ function harness({ capture = true, clock = false } = {}) {
     lost: value => { lost = value; }, enter: fn => { enter = fn; } };
 }
 
-function nurseryHarness(){
-  const h=harness({clock:true}),n=h.native,doc=h.document,g=h.namespace.Game;
+function nurseryHarness({build}={}){
+  const h=harness({clock:true,build}),n=h.native,doc=h.document,g=h.namespace.Game;
   const mon=(uid,id,level=20)=>({uid,id,level,candy:99999,token:'private-mon-token'}),x=mon('x',25,80),z=mon('z',1,10),y=mon('y',4,10),t=mon('t',6,30);
   h.set({...h.get(),team:['t'],mons:[y,t],pension:{mons:[{mon:x,candy:60000},{mon:z,candy:0}],open:{slots:4,eggs:2},
     egg:7200000,eggGoal:14400000,tick:600000,eggs:[{uid:'egg',laidAt:0,hatchAt:600000,id:25,shiny:true,seed:'private-egg-seed'}]},stats:{hatched:3}});

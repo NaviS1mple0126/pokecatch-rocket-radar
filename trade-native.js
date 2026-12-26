@@ -3,7 +3,8 @@
   'use strict';
   const positive=n=>Number.isSafeInteger(n)&&n>0, nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
   const trained=m=>m?.rank>0||m?.td>0||!!m?.taste?.h||Object.values(m?.taste?.up||{}).some(n=>Number(n)>0);
-  const text=x=>String(x||'').trim(), dayOf=at=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(at);
+  const parisDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'});
+  const text=x=>String(x||'').trim(), dayOf=at=>parisDay.format(at);
   const all=(el,q)=>Array.from(el?.querySelectorAll?.(q)||[]), one=(el,q)=>{const a=all(el,q);return a.length===1?a[0]:null;};
   const active=x=>x&&x.isConnected!==false&&!x.disabled&&!x.hidden&&(!x.getClientRects||x.getClientRects().length>0);
   const validId=x=>typeof x==='string'&&/^world-(?:from-|to-)?[\w:-]+$/.test(x);
@@ -19,28 +20,51 @@
   // Supply the explicit 'last' argument; never offer a member of the active road roster.
   function readOnlyLast(save){const roster=Array.isArray(save.road)&&save.road.length?save.road:save.team||[];
     const live=roster.filter(uid=>{const m=save.mons.find(x=>x.uid===uid);return m&&!m.lent&&(m.hp==null||m.hp>0);});return live.length===1?live[0]:null;}
+  // Native NPC successful putInMon writes the exact recipient, or, for a
+  // duplicate converted to XP, increments dex[recipient].caught before saving.
+  const stockOf=s=>[...(s?.mons||[]),...(s?.pension?.mons||[]).map(x=>x.mon),...(s?.under?.slots||[]).flatMap(x=>x?.mons||[])].filter(Boolean);
+  const dexCount=(s,id)=>s?.dex&&s.dex[id]==null?0:nonnegative(s?.dex?.[id]?.caught)?s.dex[id].caught:null;
+  function postReceived(ns,s,w,log,{allowDex=true}={}){
+    if(ns?.Game?.saveFailed===true||!w||!positive(w.want)||!log||log.step!=='world-done')return false;
+    const targets=new Set([w.want,w.receive].filter(positive));
+    for(const id of [...targets])for(const evo of ns?.EVOLUTIONS?.[id]||[])if(evo.item==='link-cable'&&positive(evo.to))targets.add(evo.to);
+    let npc=w.npc;
+    if(!npc&&/^world-\d{1,16}$/.test(log.id))try{npc=ns?.WorldTrade?.trainerFor?.(w.uid+':'+w.want+':'+log.id.slice(6),w.want)?.name;}catch{}
+    const prior=new Set(w.beforeOwned||[]),raw=stockOf(s);
+    if(raw.some(m=>m.uid===w.uid))return false;
+    if(npc&&raw.filter(m=>!prior.has(m.uid)&&m.id&&targets.has(m.id)&&m.ot===npc&&!!m.shiny===!!w.shiny&&m.level===w.level&&m.caughtAt>=log.at&&m.caughtAt<=log.at+5000).length===1)return true;
+    // No individual survives a duplicate. Require an actual increment of this
+    // target's native catch ledger; unrelated trades or money are not proof.
+    return allowDex&&[...targets].some(id=>nonnegative(w.beforeDex?.[id])&&nonnegative(dexCount(s,id))&&dexCount(s,id)>w.beforeDex[id]);
+  }
+  function targetCounts(ns,s,w){
+    const ids=new Set([w.want,w.receive].filter(positive));
+    for(const id of [...ids])for(const evo of ns?.EVOLUTIONS?.[id]||[])if(evo.item==='link-cable'&&positive(evo.to))ids.add(evo.to);
+    return Object.fromEntries([...ids].map(id=>[id,dexCount(s,id)]));
+  }
   function create({getNamespace,context,scopeOf,sourceReady,idleReason,document=root.document,now=Date.now}){
-    let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null;
+    let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null,resetDay=null,resetAt=null;
     const watches=new Map(),receipts=new Map();
     // Count native-picker eligible copies rather than every stored same-level copy.
     // Favorited/region-blocked copies are absent from the game's picker; cultivated copies can still be visible.
     function pickerCopies(v,id,level=null){
-      const {g,save}=v,side=m=>!save.link||g.groupOf(m.reg)===save.link.side&&g.onSideWild(m.id,save.link.side)===true;
+      const {g,save}=v,last=readOnlyLast(save),side=m=>!save.link||g.groupOf(m.reg)===save.link.side&&g.onSideWild(m.id,save.link.side)===true;
       const same=m=>m?.id===id&&m.shiny===true&&(level==null||m.level===level)&&!m.fav&&side(m);
-      return [...save.mons.filter(m=>same(m)&&g.tradeBlock(m,{last:readOnlyLast(save)})===null),...(save.pension?.mons||[]).map(x=>x.mon).filter(m=>same(m)&&!g.DEX[m.id]?.unique&&!g.DEX[m.id]?.legendary&&!g.DEX[m.id]?.mythical&&!g.DEX[m.id]?.mega&&g.questTrade?.(m.id,true)===true&&g.shinyTradeOk?.(m.id)===true)];
+      return [...save.mons.filter(m=>same(m)&&g.tradeBlock(m,{last})===null),...(save.pension?.mons||[]).map(x=>x.mon).filter(m=>same(m)&&!g.DEX[m.id]?.unique&&!g.DEX[m.id]?.legendary&&!g.DEX[m.id]?.mythical&&!g.DEX[m.id]?.mega&&g.questTrade?.(m.id,true)===true&&g.shinyTradeOk?.(m.id)===true)];
     }
     const e=c=>{const ns=getNamespace(),save=c?.save;return save&&ns?.Game?{ns,g:ns.Game,save,scope:scopeOf(save)}:null;};
-    function snapshot(c=context()){
+    function snapshot(c=context(),{board=true}={}){
       const v=e(c),at=now();if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,now:at,day:dayOf(at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,withdrawSupported:true,immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};
       if(!v||v.ns.CONFIG?.WORLD_TRADE?.ON!==true)return base;
-      const {ns,g,save}=v,w=ns.WorldTrade,day=base.day;let lo=Math.floor(at/1000),hi=lo+26*3600;while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(dayOf(m*1000)===day)lo=m;else hi=m;}
-      base.resetAt=hi*1000;
+      const {ns,g,save}=v,w=ns.WorldTrade,day=base.day;
+      if(resetDay!==day||!positive(resetAt)||at>=resetAt){let lo=Math.floor(at/1000),hi=lo+26*3600;while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(dayOf(m*1000)===day)lo=m;else hi=m;}resetDay=day;resetAt=hi*1000;}
+      base.resetAt=resetAt;
       if(!Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||save.worldOuts!=null&&!Array.isArray(save.worldOuts)||typeof g.walletMoney!=='function'||typeof g.groupOf!=='function'||typeof w?.caps!=='function')return base;
       const raw=[...save.mons,...save.pension.mons.map(p=>p.mon),...(save.under?.slots||[]).flatMap(s=>s?.mons||[])].filter(Boolean),team=new Set([...save.team,...(Array.isArray(save.road)?save.road:[])]);
       const outs=[save.tradeOut,...(save.worldOuts||[])].filter(Boolean),caps=w.caps(),count=!save.worldReset1912||save.worldDay?.d!==day?[0,0,0]:save.worldDay.ns;
-      const walletOf=mon=>{const nativeKey=g.groupOf(mon.reg);if(typeof nativeKey!=='string'&&!Number.isSafeInteger(nativeKey))return null;const walletKey=String(nativeKey),balance=g.walletMoney(nativeKey);if(!nonnegative(balance))return null;base.wallets[walletKey]=balance;return walletKey;};
+      const walletOf=mon=>{const nativeKey=g.groupOf(mon.reg);if(typeof nativeKey!=='string'&&!Number.isSafeInteger(nativeKey))return null;const walletKey=String(nativeKey);if(Object.hasOwn(base.wallets,walletKey))return walletKey;const balance=g.walletMoney(nativeKey);if(!nonnegative(balance))return null;base.wallets[walletKey]=balance;return walletKey;};
       // Preserve all individual identities for settlement evidence, including pension and underground.
-      base.owned=raw.map(m=>({uid:m.uid,id:m.id,shiny:m.shiny===true,level:m.level,region:m.reg,walletKey:walletOf(m),traded:!!m.ot,caughtAt:m.caughtAt||null}));base.trades=nonnegative(save.stats?.trades)?save.stats.trades:null;base.taken=(save.worldTaken||[]).map(t=>t.id).filter(validId);
+      base.owned=raw.map(m=>({uid:m.uid,id:m.id,shiny:m.shiny===true,level:m.level,region:m.reg,walletKey:walletOf(m),traded:!!m.ot,caughtAt:m.caughtAt||null}));base.trades=nonnegative(save.stats?.trades)?save.stats.trades:null;base.dexCaught=save.dex?Object.fromEntries(Object.entries(save.dex).map(([id,d])=>[id,nonnegative(d?.caught)?d.caught:null])):null;base.taken=(save.worldTaken||[]).map(t=>t.id).filter(validId);
       if(new Set(base.owned.map(m=>m.uid)).size!==base.owned.length||base.owned.some(m=>typeof m.uid!=='string'||!positive(m.id)))return base;
       base.offers=outs.map(o=>{
         let receive=null;if(o.mon?.shiny&&positive(o.want)&&positive(o.mon.level)&&typeof g.tradePreview==='function')try{
@@ -56,8 +80,8 @@
       const blocked=sourceReady(c)!==true?'等待游戏同步':idleReason(c);
       base.reason=blocked||(!ns.CONFIG.WORLD_TRADE.SHINY_ONLINE?'当前闪光市场未开放':save.tradeIn||save.tradeSettle?'等待原生交换结算':null);
       base.ready=!base.reason;
-      {
-        const onBoard=ns.App?.current==='trade'&&!!document.querySelector?.('#screen-trade.active [data-ot-tab="1"].on')&&!!document.querySelector?.('#screen-trade.active #ot-offers');
+      if(board){
+        const last=readOnlyLast(save),onBoard=ns.App?.current==='trade'&&!!document.querySelector?.('#screen-trade.active [data-ot-tab="1"].on')&&!!document.querySelector?.('#screen-trade.active #ot-offers');
         const dexNames=new Map();for(const [id,d] of Object.entries(g.DEX||{})){const n=text(d?.name);if(n){if(dexNames.has(n))dexNames.set(n,null);else dexNames.set(n,+id);}}
         const identity=box=>{if(!box||box.classList?.contains('unknown')||!box.querySelector?.('.shiny-ico'))return null;return dexNames.get(text(box.title))||null;};
         const listed=new Map();for(const tile of all(document,'#screen-trade.active .ot-tile[data-oid]:not(.off):not(.wait):not(.ot-gone)')){
@@ -71,7 +95,7 @@
           try{
             const view=save.link?.side||'all',side=id=>!save.link||g.onSideWild(id,view)===true;
             const regs=[...new Set(ns.STORY.REGIONS.filter(r=>r.open&&r.dex?.length).map(r=>g.regionOfDex(r.dex[0])))];
-            const eligible=save.mons.filter(m=>g.tradeBlock(m,{last:readOnlyLast(save)})===null&&(!save.link||g.groupOf(m.reg)===view&&side(m.id)));
+            const eligible=save.mons.filter(m=>g.tradeBlock(m,{last})===null&&(!save.link||g.groupOf(m.reg)===view&&side(m.id)));
             for(const {mon:m} of save.pension.mons){const d=g.DEX[m?.id];if(m&&d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&!m.fav&&g.questTrade(m.id,!!m.shiny)===true&&(!m.shiny||g.shinyTradeOk(m.id)===true)&&(!save.link||g.groupOf(m.reg)===view&&side(m.id)))eligible.push(m);}
             const ok=id=>{const d=g.DEX[id];return !!d&&!d.legendary&&!d.mythical&&!d.unique&&!d.mega&&side(id)&&(g.questTrade(id,false)===true||ns.CONFIG.SOLO&&(ns.CONFIG.ONLINE_TRADE?.QUEST||[]).includes(id)&&!(ns.CONFIG.PENSION?.ONE_ONLY||[]).includes(id)&&save.dex?.[id]?.n!==1);};
             const rows=w.board({regs,view,ok,mine:[...new Set(eligible.map(m=>m.id))],mineShiny:[...new Set(eligible.filter(m=>m.shiny).map(m=>m.id))],wish:save.tradeWish||[],left:id=>base.quotas[w.tier(id)]?.available??0,now:at});
@@ -88,7 +112,7 @@
         if(!market){market=onBoard?[...listed.values()]:[];base.boardReady=onBoard&&(market.length>0||all(document,'#screen-trade.active .ot-sp.can').length===0);}
         const byGive=new Map(),copies=new Map(),pickable=new Map();
         for(const m of raw)if(m?.shiny)copies.set(m.id,(copies.get(m.id)||0)+1);
-        for(const m of save.mons)if(m.shiny&&!m.fav&&!trained(m)&&!m.lent&&!team.has(m.uid)&&g.tradeBlock(m,{last:readOnlyLast(save)})===null){if(!byGive.has(m.id))byGive.set(m.id,[]);byGive.get(m.id).push(m);}
+        for(const m of save.mons)if(m.shiny&&!m.fav&&!trained(m)&&!m.lent&&!team.has(m.uid)&&g.tradeBlock(m,{last})===null){if(!byGive.has(m.id))byGive.set(m.id,[]);byGive.get(m.id).push(m);}
         for(const {offerId,give,want,openWant} of market){
           if(give===want||g.normalCaught(want)!==true)continue;
           const tier=g.tierIndex(give);if(tier!==g.tierIndex(want))continue;
@@ -103,8 +127,18 @@
       base.immediate=base.board;
       return base;
     }
+    // The native terminal log lacks requested species, price, and wallet. A UID
+    // alone can recur on later attempts. For an unbound legacy post recover only
+    // an unambiguous receipt with an independent native recipient witness.
+    function settledPostId(w,s,v){
+      const prior=new Set(w.beforeIds),ids=new Set(s.logs.filter(l=>l.uid===w.uid&&l.give===w.give&&l.shiny&&l.at>=w.started&&l.at<=s.now&&!prior.has(l.id)&&/^world-\d{1,16}$/.test(l.id)).map(l=>l.id));
+      if(ids.size!==1)return null;
+      const id=[...ids][0],posted=Number(id.slice(6)),tail=s.logs.filter(l=>l.id===id&&l.uid===w.uid).at(-1);
+      if(posted<w.started||posted>w.started+45000||!tail||tail.at<posted||tail.step!=='world-done')return null;
+      return postReceived(v.ns,v.save,{...w,shiny:true},tail,{allowDex:false})?id:null;
+    }
     function observe(c=context(),request={}){
-      const s=snapshot(c),v=e(c);if(!v)return s;
+      const s=snapshot(c,{board:request.settlementOnly!==true}),v=e(c);if(!v)return s;
       // Recovery is read-only. Require exact saved account/order evidence and a durable pre-action baseline; never re-submit unknown work.
       for(const r of (Array.isArray(request.recover)?request.recover.slice(0,20):[])){
         if(r.scope!==s.scope||!['post','accept'].includes(r.kind)||typeof r.uid!=='string'||!positive(r.give)||!positive(r.want)||!positive(r.receive)||!positive(r.level)||!positive(r.fee)||!positive(r.started)||r.started>s.now||!Array.isArray(r.beforeOwned)||r.beforeOwned.length>20000||!Array.isArray(r.beforeTaken)||!Array.isArray(r.beforeIds)||!nonnegative(r.beforeTrades)||typeof r.walletKey!=='string')continue;
@@ -112,25 +146,28 @@
         if(watches.has(key(r))||receipts.has(nativeId))continue;
         const exact=o=>o.uid===r.uid&&o.give===r.give&&o.want===r.want&&o.fee===r.fee&&o.walletKey===r.walletKey;
         const open=s.offers.find(o=>exact(o)&&(!nativeId||o.id===nativeId)&&!r.beforeIds.includes(o.id));
-        const known=r.kind==='post'?open?.id||nativeId:r.offerId;
-        if(!validId(known)||r.beforeIds.includes(known))continue;
+        const known=r.kind==='post'?open?.id||nativeId||settledPostId(r,s,v):r.offerId;
+        if(!validId(known)||receipts.has(known)||r.beforeIds.includes(known))continue;
         if(r.kind==='post'&&!open&&!s.logs.some(l=>l.id===known&&l.uid===r.uid&&l.give===r.give&&l.at>=r.started))continue;
-        if(r.kind==='accept'&&!s.taken.includes(known))continue;
+        if(r.kind==='accept'&&(!s.taken.includes(known)||r.beforeTaken.includes(known)))continue;
         watches.set(key(r),{...r,key:key(r),orderId:known,charged:true,beforeOwned:new Set(r.beforeOwned),beforeTaken:new Set(r.beforeTaken),beforeIds:new Set(r.beforeIds)});
       }
       for(const [id,w] of watches){
         if(w.scope!==s.scope)continue;
         const offer=s.offers.find(o=>o.uid===w.uid&&o.give===w.give&&o.want===w.want&&o.fee===w.fee&&o.walletKey===w.walletKey&&(!w.orderId||o.id===w.orderId));
         if(w.kind==='post'&&offer?.id&&!w.orderId&&!w.beforeIds.has(offer.id)){w.orderId=offer.id;w.offer=offer;w.charged=true;}
+        if(w.kind==='post'&&offer){const native=[v.save.tradeOut,...(v.save.worldOuts||[])].find(o=>o?.id===offer.id);if(native?.npc?.name)w.npc=native.npc.name;if(!s.logs.some(l=>l.id===offer.id&&l.uid===w.uid&&l.at>=w.started))w.beforeDex=targetCounts(v.ns,v.save,w);}
+        if(w.kind==='post'&&!w.orderId&&!offer){w.orderId=settledPostId(w,s,v);if(w.orderId)w.charged=true;}
         const nativeId=w.orderId||w.offerId;
         if(!nativeId)continue;
         const log=s.logs.filter(l=>l.id===nativeId&&l.uid===w.uid&&l.give===w.give&&l.shiny&&l.at>=w.started).at(-1);
+        if(v.g.saveFailed===true||w.kind==='post'&&s.offers.some(o=>o.id===nativeId))continue; // Never settle while even a partially updated copy of this order remains live.
         const owned=s.owned.some(m=>m.uid===w.uid&&m.id===w.give&&m.shiny);
         const taken=w.kind==='accept'&&(v.save.worldTaken||[]).some(t=>t.id===nativeId)&&!w.beforeTaken.has(nativeId);
         const terminal=log&&['world-back','world-withdraw','world-fail','world-none','world-cap'].includes(log.step);
         let outcome=null,refunded=0,charged=w.fee;
-        if(w.kind==='post'&&!offer&&terminal){outcome='restored';if(['world-back','world-fail','world-none','world-cap'].includes(log.step))refunded=w.fee;}
-        if(!owned&&nonnegative(w.beforeTrades)&&s.trades>w.beforeTrades&&((w.kind==='post'&&!offer&&log?.step==='world-done')||taken))outcome='success'; // native exact settlement also covers concurrent trades and incoming XP
+        if(w.kind==='post'&&!offer&&terminal){outcome=log.step==='world-withdraw'?'withdrawn':'restored';if(['world-back','world-fail','world-none','world-cap'].includes(log.step))refunded=w.fee;}
+        if(!owned&&v.g.saveFailed!==true&&(taken||w.kind==='post'&&!offer&&postReceived(v.ns,v.save,{...w,shiny:true},log,{allowDex:![...watches.values()].some(other=>other!==w&&other.kind==='post'&&other.want===w.want)})))outcome='success'; // native exact settlement also covers concurrent trades and incoming XP
         // Fake NPC immediate offers settle synchronously after the native confirm promise.
         // No taken ID + the same UID + same wallet and trade count after the dialog closed prove no net trade.
         // Do not infer a refund amount or replay the instant order; recovered/reloaded watches cannot use this proof.
@@ -222,7 +259,7 @@
               if(!latest.board.some(o=>o.offerId===p.offerId&&o.uid===p.uid&&o.want===p.want&&o.receive===p.receive&&o.fee===p.fee&&o.autoEligible!==false))return stop('即时单已变更，未成交',true);
               if(!bannerMatch('give',p.give)||!bannerMatch('get',p.want))return stop('原生即时交易确认对象不符，跳过本笔',true);
             }
-            grant.spent+=p.fee;p.started=now();p.liveConfirm=true;p.walletBefore=latest.wallets[p.walletKey];p.beforeTrades=latest.trades;p.beforeOwned=new Set(latest.owned.map(x=>x.uid));p.beforeTaken=new Set(latest.taken);p.beforeIds=new Set(latest.offers.map(x=>x.id));watches.set(p.key,p);pending=null;button.click();return{called:true,phase:'submitted'};
+            grant.spent+=p.fee;p.started=now();p.liveConfirm=true;p.walletBefore=latest.wallets[p.walletKey];p.beforeTrades=latest.trades;p.beforeDex=targetCounts(v.ns,save,p);p.beforeOwned=new Set(latest.owned.map(x=>x.uid));p.beforeTaken=new Set(latest.taken);p.beforeIds=new Set(latest.offers.map(x=>x.id));watches.set(p.key,p);pending=null;button.click();return{called:true,phase:'submitted'};
           }
         }
       }
@@ -268,5 +305,5 @@
     }
     return{status:observe,arm,act,disarm};
   }
-  root.PCG_TRADE_NATIVE={create,shinyPostSlots,readOnlyLast};
+  root.PCG_TRADE_NATIVE={create,shinyPostSlots,readOnlyLast,postReceived,targetCounts,stockOf};
 })(typeof window==='undefined'?globalThis:window);

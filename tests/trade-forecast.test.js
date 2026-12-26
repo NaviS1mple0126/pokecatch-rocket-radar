@@ -1,0 +1,47 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {estimate}=require('../trade-forecast.js');
+const {nurseryHarness}=require('./native-navigation-harness.cjs');
+const build='c66a5bfb29';
+const market={speed:t=>[.6,1,1.6,2.5][Math.floor(t/3600000)%4],mood:()=>1.6};
+// Oracle cases captured from the verified game 0.6.332 matcher, with a market
+// speed crossing an hour boundary and fixed native offer IDs.
+function order(i=0){
+  const at=1798252740000+i*10003,k=i%4;
+  return {id:'world-'+at,at,expires:at+180*60000,world:true,mon:{id:10,uid:'give',shiny:true},want:1,
+    tx:[20,8,12,8][k],t0:[3,22,12,9][k]*(1+(i%21)/20),tp:[.009,.009,.12,.009][k],tf:[.06,.13,.8,.13][k],
+    tr:.82,sure:k===2,tt:[180,90,120,90][k],ta:.25,ready:0};
+}
+test('原生固定编号及市场速度预测匹配与退回时间，不改变挂单',()=>{
+  const rows=[order(0),order(1),order(2),order(3)];
+  const expected=[{outcome:'match',at:1798254832500},{outcome:'return',at:1798263550003},{outcome:'match',at:1798253255006},{outcome:'return',at:1798263570009}];
+  for(let i=0;i<rows.length;i++){
+    const d=Object.freeze(rows[i]),before=JSON.stringify(d);
+    assert.deepEqual(estimate(d,market,build),expected[i]);
+    assert.equal(JSON.stringify(d),before);
+  }
+});
+test('高需求保底匹配、旧 ask/roll 判据与未确认原生版本的保守回退',()=>{
+  const d=order(2),sure={...d,tf:0,tp:0};
+  assert.deepEqual(estimate(sure,market,build),{outcome:'match',at:d.at+120*60000});
+  const ready=d.at+600000;
+  assert.deepEqual(estimate({...d,ready,ask:.5,roll:.79},market,build),{outcome:'match',at:ready});
+  assert.deepEqual(estimate({...d,ready,ask:.5,roll:.8},market,build),{outcome:'return',at:d.expires});
+  assert.equal(estimate(d,market,'unknown'),null);
+  assert.equal(estimate({...d,no:false,ready},market,build),null,'原生已确定时不另行预测');
+  assert.equal(estimate({...d,at:d.at+1},market,build),null);
+  assert.equal(estimate({...d,tx:-5},market,build),null);
+  assert.equal(estimate(d,{speed:()=>-1},build),null);
+});
+test('真实原生桥挂单投影：仅匹配已核实版本、预测不改变原生 verdict 或交易数据',()=>{
+  for(const version of [build,'123abc']){
+    const h=nurseryHarness({build:version});h.namespace.App.current='trade';
+    h.namespace.CONFIG.WORLD_TRADE={ON:true};h.namespace.WorldTrade=market;
+    const d=order(0),before={...h.get(),worldOuts:[d],tradeLog:[]};h.set(before);
+    const snapshot=JSON.stringify(h.get()),v=h.bridge.tradeNotice().offers[0];
+    assert.equal(v.verdict,'waiting');
+    if(version===build)assert.equal(JSON.stringify(v.forecast),JSON.stringify({outcome:'match',at:1798254832500}));
+    else assert.equal(v.forecast,undefined);
+    assert.equal(JSON.stringify(h.get()),snapshot);assert.deepEqual(h.calls,[]);
+    d.no=true;const terminal=h.bridge.tradeNotice().offers[0];assert.equal(terminal.verdict,'returning');assert.equal(terminal.forecast,undefined);
+  }
+});

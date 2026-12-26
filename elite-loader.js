@@ -14,7 +14,7 @@
         if(closed)return;closed=true;pending--;clearTimeout(timer);clearInterval(heartbeat);try{port.disconnect();}catch{}
         if(error)reject(Error(error));else resolve(result);
       };
-      const timer=setTimeout(()=>finish('配队引擎超时'),op==='list'?25000:300000);
+      const timer=setTimeout(()=>finish('配队引擎超时'),op==='list'?55000:300000);
       const heartbeat=setInterval(()=>{try{port.postMessage({ping:true});}catch{finish('配队宿主连接中断');}},15000);
       port.onDisconnect.addListener(()=>finish('配队宿主已关闭或不可用'));
       let sent=false;

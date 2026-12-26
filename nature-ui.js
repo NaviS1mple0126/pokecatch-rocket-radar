@@ -185,6 +185,7 @@
     // recommendation reads remain on the regular UI cadence.
     function tick(){if(['running','waiting'].includes(session.state().phase))void session.pulse();}
     function pulse(force=false){
+      if(!force&&!visible()&&!busy()&&!run)return;
       const now=clock(),next=scopeRead?.()||'';if(next!==scope)resetScope(next);
       tick();const refreshed=refreshAfterRun();renderStatus();
       if(!visible()||busy())return;

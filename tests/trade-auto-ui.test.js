@@ -58,3 +58,16 @@ test('市场需求或其他展示信息变化不会使相同UID、目标和费�
  h.setStatus({...h.s,slots:1});h.bind.render();await settle();h.get('start').onpointerdown({button:0});option.demandMinutes=16;
  await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);
 });
+
+test('面板隐藏：空闲只读取账号身份，已有挂单仍由事务跟进但不重复扫描市场',async()=>{
+ const h=make(),els=new Map([...h.html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',innerHTML:'',textContent:'',checked:false,disabled:false,hidden:false}]));
+ let now=1000,visible=false,state={scope:null,active:false,counts:{open:0}},scope='x',reads=0,restores=0,pulses=0;
+ const session={state:()=>state,restore:async v=>{restores++;state={...state,scope:v};},pulse:async()=>{pulses++;}};
+ const ui=h.api.bind(id=>els.get(id),{session,readPlan:()=>null,readStatus:()=>{reads++;return {scope};},scopeRead:()=>scope,visible:()=>visible,clock:()=>now});
+ ui.tick();await settle();assert.equal(restores,1);assert.equal(reads,0);
+ for(let i=0;i<4;i++){now+=1000;ui.tick();await settle();}
+ assert.equal(reads,0);assert.equal(pulses,0);
+ state={...state,counts:{open:1}};now+=1000;ui.tick();await settle();assert.equal(pulses,1);assert.equal(reads,0);
+ scope='y';now+=1000;ui.tick();await settle();assert.equal(restores,2);assert.equal(reads,0);
+ visible=true;now+=1000;ui.tick();await settle();assert.equal(reads,1);assert.equal(pulses,2);
+});

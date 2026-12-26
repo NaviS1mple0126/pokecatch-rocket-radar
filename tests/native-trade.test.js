@@ -13,7 +13,7 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  g.tierIndex=id=>[1,4,10,11,12,16,25,129].includes(id)?0:2;g.questTrade=(id,shiny)=>shiny;g.shinyTradeOk=()=>true;g.normalCaught=id=>id===1||id===4;
  g.reached=()=>true;g.tradeBlock=()=>null;g.tradeFee=()=>150000;g.regOf=mon=>mon.reg;g.groupOf=()=> 'from';g.onSideWild=()=>true;
  g.tradePreview=(id,shiny,reg,uid,level)=>{assert.equal(shiny,true);assert.equal(uid,undefined);assert.equal(reg,'kanto');assert.equal(level,20);return {id,dup:id===4};};
- ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3};ns.WorldTrade={caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
+ ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,20,8,12]};ns.WorldTrade={caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
   shinyDemand:(mon,id)=>mon.id===129?1:3,monScore:mon=>mon.id===129?3:1,delayMin:(mon,id)=>mon.id===129?2:10,board:()=>{throw Error('不得生成挂单');},
   day:()=>{throw Error('不得初始化日额度');},shinyLeft:()=>{throw Error('不得初始化额度');}};
  ns.Cloud.trades={wants:()=>{throw Error('不得查询第三方交易');},create:()=>{throw Error('不得挂单');}};
@@ -26,7 +26,7 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  assert.equal(q.targets.length,0,'无可挂额度时不再计算无用的逐项预演');
  h.set({...h.get(),worldDay:{d:day,ns:[0,0,0]}});const opened=h.bridge.tradePlan();assert.equal(opened.targets.length,1);const options=opened.targets[0].options;
  assert.deepEqual(Array.from(options,x=>[x.give,x.copyCount,x.fee,x.receive,x.demandMinutes]),[[10,2,75000,1,10],[129,1,75000,1,2]]);
- assert.deepEqual(Array.from(options,x=>x.demand),[3,1],'需求采用原生档位，不按延迟倒推');
+ assert.deepEqual(Array.from(options,x=>x.demand),[3,1],'需求采用原生档位，不按延迟倒推');assert.deepEqual(Array.from(options,x=>x.matchSure),[true,false]);
  ns.CONFIG.WORLD_TRADE.SHINY_OFFERS=1;const old=h.bridge.tradePlan();assert.equal(old.slots,0);assert.equal(old.targets.length,0);
  ns.CONFIG.WORLD_TRADE.SHINY_OFFERS=3;assert.equal(h.bridge.tradePlan().slots,2);
  assert.equal(q.giveCount,3);assert.equal(JSON.stringify({...h.get(),worldDay:{d:day,ns:[1,0,0]}}),before);assert.deepEqual(h.calls,[]);
@@ -56,7 +56,7 @@ test('原生交换行仅显示确切自身报价及原生已记录的成功/退�
  h.set({...s,mons:[],tradeOut:offer(1,'first',undefined),worldOuts:[offer(2,'second',false),offer(3,'third',true)]});
  const before=JSON.stringify(h.get()),v=h.bridge.tradeNotice();
  assert.equal(v.active,true);assert.equal(v.legacyId,'world-1');
- assert.deepEqual(Array.from(v.offers,o=>[o.id,o.verdict]),[['world-1','waiting'],['world-2','accepted'],['world-3','returning']]);
+ assert.deepEqual(Array.from(v.offers,o=>[o.id,o.verdict]),[['world-1','accepted'],['world-2','accepted'],['world-3','returning']]);
  assert.ok(v.offers.every(o=>Object.keys(o).sort().join(',')==='expires,id,ready,verdict'));
  assert.ok(!JSON.stringify(v).includes('private-'));assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
  ns.App.current='pension';assert.equal(h.bridge.tradeNotice().active,false);
@@ -81,4 +81,29 @@ test('交换真实结果须有先前自身报价、同身份原生日志及收�
  assert.equal(h.bridge.tradeNotice().recent[0].outcome,'restored');
  h.set({...h.get(),trainer:{...h.get().trainer,id:999}});assert.equal(h.bridge.tradeNotice().recent.length,0);
  h.lost(true);assert.equal(h.bridge.tradeNotice().active,false);
+});
+
+test('原生卡片：匹配中/已匹配/等待退回区分，待判 ask 不算匹配；两单结算期间离页、借出与转经验不丢结果',()=>{
+ const h=nurseryHarness(),ns=h.namespace,s=h.get(),t=h.native.Date.now();ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};
+ const order=(n)=>({id:'world-'+n,world:true,mon:{uid:'source'+n,id:10+n,shiny:true,level:60},want:40+n,paid:75000,expires:t+70000});
+ const a=order(1),b=order(2),c=order(3);a.ask=.5;a.ready=t+200; b.ready=b.expires; c.no=true;
+ const state={...s,dex:{41:{caught:1},42:{caught:1}},mons:[{uid:'unrelated-loan',id:8,lent:true}],stats:{trades:5},worldOuts:[a,b,c],tradeLog:[]};h.set(state);
+ const read=()=>h.bridge.tradeNotice(),verdicts=()=>Array.from(read().offers,x=>x.verdict);
+ assert.deepEqual(verdicts(),['waiting','accepted','returning']);a.no=false;assert.equal(verdicts()[0],'accepted');
+ h.advance(1000);const at=h.native.Date.now(),log=(o,step)=>({at,tid:o.id,uid:o.mon.uid,id:o.mon.id,shiny:true,step});
+ h.set({...state,tradeLog:[log(a,'world-done'),log(b,'world-done')],stats:{trades:7}});read(); // log/count visible before open list clears
+ ns.App.current='road';read();ns.App.current='trade';h.advance(500);
+ h.set({...h.get(),worldOuts:[c]});assert.deepEqual(Array.from(read().recent,x=>x.outcome),['unknown','unknown']);h.set({...h.get(),dex:{41:{caught:2},42:{caught:2}}});assert.deepEqual(Array.from(read().recent,x=>x.outcome),['success','success']);
+ h.advance(500);h.set({...h.get(),worldOuts:[],tradeLog:[...h.get().tradeLog,{...log(c,'world-back'),at:h.native.Date.now()}],mons:[c.mon]});
+ const r=read().recent.find(x=>x.id===c.id);assert.equal(r.outcome,'restored');assert.equal(r.refunded,75000);assert.deepEqual(h.calls,[]);
+});
+test('原生结算分两帧：done 本身不算已成交，计数到达后同一结果更新；冷启动撤单不误报已退费',()=>{
+ const h=nurseryHarness(),ns=h.namespace,s=h.get(),at=h.native.Date.now();ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};
+ const mon={id:12,uid:'source',shiny:true},row={id:'world-12',mon,world:true,want:4,paid:75000};
+ h.set({...s,dex:{4:{caught:1}},worldOuts:[row],mons:[],stats:{trades:8}});h.bridge.tradeNotice();h.advance(300);
+ const done={at:h.native.Date.now(),uid:mon.uid,id:mon.id,tid:row.id,shiny:true,step:'world-done'};
+ h.set({...h.get(),worldOuts:[],tradeLog:[done]});assert.equal(h.bridge.tradeNotice().recent[0].outcome,'unknown');
+ h.advance(500);h.set({...h.get(),stats:{trades:9}});assert.equal(h.bridge.tradeNotice().recent[0].outcome,'unknown');h.set({...h.get(),dex:{4:{caught:2}}});assert.equal(h.bridge.tradeNotice().recent[0].outcome,'success');
+ const b={id:8,uid:'other',shiny:true};h.set({...h.get(),mons:[b],tradeLog:[{id:8,uid:b.uid,tid:'world-88',shiny:true,at,step:'world-withdraw'}]});
+ const cold=h.bridge.tradeNotice().recent.find(x=>x.id==='world-88');assert.equal(cold.outcome,'withdrawn');assert.equal(cold.want,null);assert.equal(cold.refunded,undefined);
 });

@@ -1,0 +1,54 @@
+// Read-only forecast for the game's recorded NPC offer, never a receipt or an
+// authorization to withdraw/repost. Verified against game 0.6.332 (c66a5bfb29).
+(function(root){
+  'use strict';
+  const builds=new Set(['c66a5bfb29']);
+  const finite=n=>typeof n==='number'&&Number.isFinite(n), positive=n=>finite(n)&&n>0, nat=n=>finite(n)&&n>=0;
+  const result=(outcome,at)=>({outcome,at:Math.round(at)});
+  // The game fixes the per-offer draw by its actual ID and tick index.
+  function roll(id,index){
+    let h=2166136261;
+    for(const c of id+':'+index)h=Math.imul(h^c.charCodeAt(0),16777619);
+    h^=h>>>15;h=Math.imul(h,2246822507);h^=h>>>13;
+    return (h>>>0)/4294967296;
+  }
+  function estimate(o,market,build){
+    if(!builds.has(build)||o?.world!==true||o.sending||o.no!=null||typeof o.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||!positive(o.expires))return null;
+    const posted=Number(o.id.slice(6));
+    if(!Number.isSafeInteger(posted)||o.expires<=posted||o.expires-posted>7*86400000)return null;
+    // Older native offers may already contain a fixed ask/roll and a ready time.
+    if(o.ask!=null&&positive(o.ready)&&o.ready<=o.expires){
+      if(!nat(o.ask)||!nat(o.roll)||o.roll>=1||typeof market?.mood!=='function')return null;
+      try{const mood=market.mood(o.ready);if(!nat(mood))return null;
+        return o.roll<Math.min(.95,o.ask*mood)?result('match',o.ready):result('return',o.expires);
+      }catch{return null;}
+    }
+    // New shiny offers advance a deterministic tick schedule. Use the native,
+    // read-only market speed at each tick, not a fixed current-hour speed.
+    if(o.mon?.shiny!==true||o.ready||o.at!==posted||!positive(o.tx)||!nat(o.tp)||
+      o.tf!=null&&!nat(o.tf)||o.tr!=null&&!nat(o.tr)||o.t0!=null&&!nat(o.t0)||
+      o.tt!=null&&!nat(o.tt)||o.ta!=null&&!nat(o.ta)||typeof market?.speed!=='function')return null;
+    const cutoff=o.expires-5*60000;
+    if(cutoff<posted)return null;
+    const target=o.tt?posted+o.tt*60000:Infinity;
+    let stamp=posted;
+    try{
+      for(let i=0;i<1000;i++){
+        const speed=market.speed(stamp)||1;
+        if(!positive(speed))return null;
+        const next=stamp+((i===0&&o.t0)||o.tx)*60000/speed;
+        if(!finite(next)||next<=stamp)return null;
+        stamp=next;
+        if(o.sure&&stamp>Math.min(target,cutoff))return result('match',Math.min(target,cutoff));
+        if(stamp>cutoff)return result('return',o.expires);
+        const probability=Math.max(o.tp,(o.tf??o.tp)*(o.tr??0)**i)*(stamp>target?(o.ta??1):1);
+        if(!nat(probability))return null;
+        if(roll(o.id,i)<probability)return result('match',stamp);
+      }
+    }catch{return null;}
+    // Native iteration cap reached without a decision: do not invent a verdict.
+    return null;
+  }
+  root.PCG_TRADE_FORECAST={estimate};
+  if(typeof module==='object'&&module.exports)module.exports={estimate};
+})(typeof window==='undefined'?globalThis:window);

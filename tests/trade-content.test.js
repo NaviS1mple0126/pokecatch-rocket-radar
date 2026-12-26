@@ -2,14 +2,14 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['instant','post','upgrade','legacy-unknown'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const postFirst=mode!=='instant';
  const n=nurseryHarness(),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
  const m={uid:'trade-a',id:10,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
  const second={uid:'trade-c',id:13,shiny:true,level:20,reg:'kanto'},secondBackup={uid:'trade-d',id:13,shiny:true,level:40,reg:'kanto'};
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(n.native.Date.now());
- n.set({...s,mons:postFirst?[m,backup,second,secondBackup]:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1},13:{n:1,shiny:1},14:{n:1,shiny:1},15:{n:1,shiny:1},4:{n:1}}});
+ n.set({...s,mons:postFirst?[m,backup,second,secondBackup]:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1,caught:0},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1},13:{n:1,shiny:1},14:{n:1,shiny:1},15:{n:1,shiny:1},4:{n:1}}});
  const calls=[];let modal=null,selected=false,market=[],posting=false,seq=0;
  const el=(props={})=>({isConnected:true,hidden:false,disabled:false,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
  const shiny=el(),species=title=>el({title,'.shiny-ico':[shiny]});
@@ -34,16 +34,22 @@ for(const mode of ['instant','post','upgrade','legacy-unknown'])test('manifest +
  const mem=new Map(),storage={async get(k){return {[k]:ordered(mem.get(k))}},async set(o){for(const [k,v]of Object.entries(o))mem.set(k,ordered(JSON.parse(JSON.stringify(v))));}};
  const h=boot({clock:true,storage,setup(ctx){for(const method of ['tradePlan','tradeStatus','tradeArm','tradeAct','tradeDisarm','liveScope'])ctx.PCG_NATIVE_NAVIGATION[method]=n.bridge[method];ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();}});
  n.advance(h.ctx.Date.now()-n.native.Date.now());h.setSave(n.get());const get=id=>h.elements.get('pc-'+id);
- if(mode==='upgrade'||mode==='legacy-unknown'){
+ if(mode==='upgrade'||mode.startsWith('legacy-')){
  const native=n.bridge.tradeStatus(),job={kind:'post',uid:m.uid,give:10,want:1,receive:1,tier:0,fee:75000,walletKey:'0'};
  const plan={scope:native.scope,day:native.day,resetAt:native.resetAt,maxCost:75000,maxLoss:0,maxAttempts:2,allowCancel:false,jobs:[job]};
  const rec={v:1,id:'6.0.6-first-write',plan,jobs:[{...job,index:0,tries:[],state:'queued',attemptCap:2}],seq:0,active:true,pending:null};
- if(mode==='legacy-unknown')rec.pending={phase:'sent',id:'old:1',index:0,kind:'post',action:1,at:n.native.Date.now(),beforeOwned:[m.uid,backup.uid,second.uid,secondBackup.uid],beforeTaken:[],beforeTrades:0,level:20,receive:1,beforeIds:[],walletBefore:275000};
+ if(mode.startsWith('legacy-'))rec.pending={phase:'sent',id:'old:1',index:0,kind:'post',action:1,at:n.native.Date.now(),beforeOwned:[m.uid,backup.uid,second.uid,secondBackup.uid],beforeTaken:[],beforeTrades:0,level:20,receive:1,beforeIds:[],walletBefore:275000};
+ if(mode==='legacy-bound'){
+  const posted=n.native.Date.now(),tid='world-'+posted;ns.WorldTrade.trainerFor=()=>({name:'Trading partner'});
+  n.set({...n.get(),mons:[backup,second,secondBackup,{uid:'real-received',id:1,shiny:true,level:20,ot:'Trading partner',reg:'kanto',caughtAt:posted}],
+    stats:{trades:1},tradeLog:[{at:posted,uid:m.uid,id:m.id,tid,shiny:true,level:20,step:'world-done'}]});h.setSave(n.get());
+ }
  mem.set('pcg.trade.'+(mode==='upgrade'?'instant':'session')+'.v1:'+encodeURIComponent(native.scope),ordered(rec));
  }
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='legacy-bound'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.match(get('trade-job').innerHTML,/已成交 1/);return;}
  if(mode==='legacy-unknown'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.equal(get('trade-post-start').disabled,true);assert.match(get('trade-post-summary').textContent,/原生|核实|确认/);return;}
  if(mode!=='upgrade'){
  assert.match(get('trade-advice').innerHTML,/挂单/);assert.match(get('trade-auto-summary').innerHTML,/暂无能安全补图鉴的即时单/);
@@ -62,7 +68,7 @@ for(const mode of ['instant','post','upgrade','legacy-unknown'])test('manifest +
  for(let i=0;i<20&&calls.filter(x=>x==='post-confirm').length<2;i++)await next();
  assert.equal(calls.filter(x=>x==='post-confirm').length,2,get('trade-job').innerHTML);
  await next();const renewed=n.get().worldOuts[0];assert.ok(renewed);assert.notEqual(renewed.id,order.id);
- const after=n.get();n.set({...after,worldOuts:[],stats:{trades:after.stats.trades+1},mons:[...after.mons,{uid:'post-received',id:1,shiny:true,level:20,reg:'kanto'}],tradeLog:[...after.tradeLog,{at:n.native.Date.now(),tid:renewed.id,uid:m.uid,id:m.id,shiny:true,step:'world-done'}]});
+ const after=n.get();n.set({...after,dex:{...after.dex,1:{...after.dex[1],caught:1}},worldOuts:[],stats:{trades:after.stats.trades+1},mons:[...after.mons,{uid:'post-received',id:1,shiny:true,level:20,reg:'kanto'}],tradeLog:[...after.tradeLog,{at:n.native.Date.now(),tid:renewed.id,uid:m.uid,id:m.id,shiny:true,step:'world-done'}]});
  await next();await next();assert.match(get('trade-job').innerHTML,/已成交 2/);
  }
  assert.deepEqual(n.calls,[],'must never call game save/chapter/mutations directly');

@@ -129,3 +129,13 @@ test('同等收益和费用优先低价值常见重复，保护进化后实力�
  const manual=c.PCG_TRADE_PLAN.project(f).rows;assert.equal(manual.length,2);assert.ok(manual.every(r=>!r.canPost));
  f.wallets.from=75000;assert.ok(c.PCG_TRADE_PLAN.project(f).rows.every(r=>r.canPost));
 });
+
+test('推荐挂单先选游戏保底匹配的安全重复闪，非保底仍可作为备选；预测不是已成交',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];f.slots=1;f.quotas[0].available=1;f.wallets={from:150000,to:150000};
+ f.targets=[{want:1,tier:0,options:[opt('bird-a',16,1,'from',75000,{demand:1,matchSure:false,demandMinutes:1})]},
+  {want:7,tier:0,options:[opt('rat-a',19,7,'to',75000,{demand:3,matchSure:true,demandMinutes:80})]}];
+ const p=c.PCG_TRADE_PLAN.batch(f,{budget:75000});assert.equal(p.steps[0].uid,'rat-a');assert.equal(p.steps[0].matchSure,true);
+ const card=c.PCG_TRADE_PLAN_UI.offers({mode:'world',offers:[{give:19,want:7,phase:'pending',forecast:{outcome:'match',at:1798254832500}}]});
+ assert.match(card,/预计成交/);assert.doesNotMatch(card,/已成交/);
+ f.targets=f.targets.slice(0,1);assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000}).steps[0].matchSure,false);
+});

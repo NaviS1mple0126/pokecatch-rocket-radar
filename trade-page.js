@@ -4,15 +4,19 @@
   const own='.pcg-trade-notice,.pcg-trade-history';
   const time=at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})+'（北京时间）':'待核对';
   const name=id=>id?root.PC_DATA?.[id]?.n||('#'+id):'任意闪光';
+  const due=(at,label)=>{if(!Number.isFinite(at)||at<=0)return '';const n=Math.ceil((at-Date.now())/60000);return n<=0?'等待游戏结算':label+' '+time(at)+' · 剩余 '+n+' 分钟';};
   function notice(row){
     if(row?.verdict==='sending')return {kind:'waiting',title:'火箭队：交换正在发布',detail:''};
-    if(row?.verdict==='accepted'&&Number.isFinite(row.ready)&&row.ready>0)return {kind:'predicted',title:'火箭队：本次交换预计成功，待原生结算',detail:'原生匹配时间 '+time(row.ready)};
-    if(row?.verdict==='returning')return {kind:'returning',title:'火箭队：本次交换预计到期退回',detail:'原生到期时间 '+time(row.expires)};
-    return {kind:'waiting',title:'火箭队：本次交换结果待确认',detail:(row?.ready?'已记录匹配时间 '+time(row.ready)+' · ':'')+(row?.expires?'到期 '+time(row.expires):'')};
+    if(row?.verdict==='accepted'&&Number.isFinite(row.ready)&&row.ready>0)return {kind:'predicted',title:'火箭队：已匹配，等待结算',detail:due(row.ready,'预计成交')};
+    if(row?.verdict==='returning')return {kind:'returning',title:'火箭队：未匹配，等待退回',detail:due(row.expires,'到期退回')};
+    if(row?.forecast?.outcome==='match')return {kind:'predicted',title:'火箭队：预计成交',detail:due(row.forecast.at,'预计成交')};
+    if(row?.forecast?.outcome==='return')return {kind:'returning',title:'火箭队：预计到期退回',detail:due(row.forecast.at,'预计退回')};
+    return {kind:'waiting',title:'火箭队：匹配中',detail:due(row?.expires,'到期')};
   }
   function outcomeNotice(row){
     if(row?.outcome==='success')return {kind:'success',title:'火箭队：本次交换成功',detail:name(row.give)+' → '+name(row.want)};
-    if(row?.outcome==='restored')return {kind:'returning',title:'火箭队：精灵已退回或撤回',detail:name(row.give)+' 已回到背包'};
+    if(row?.outcome==='withdrawn')return {kind:'returning',title:'火箭队：已撤单',detail:name(row.give)};
+    if(row?.outcome==='restored')return {kind:'returning',title:row.refunded?'火箭队：未成交，已退费':'火箭队：未成交，已退回',detail:name(row.give)+(row.refunded?' · 退回 '+row.refunded.toLocaleString('zh-CN')+' ₽':'')};
     return {kind:'waiting',title:'火箭队：交换结果待确认',detail:name(row?.give)+' → '+name(row?.want)+' · 请查看原生结算'};
   }
   function bindings(screen,rows,legacyId){

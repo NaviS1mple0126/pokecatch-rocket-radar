@@ -1,7 +1,7 @@
 (function(root){
   'use strict';
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const names=['常见','少见','稀有'],moods=['冷清','平稳','活跃','火爆'],phases={sending:'发布中',returning:'待原生退回',due:'等待原生结算',pending:'已挂单'};
+  const names=['常见','少见','稀有'],moods=['冷清','平稳','活跃','火爆'],phases={sending:'发布中',returning:'待原生退回',due:'等待原生结算',accepted:'已匹配',pending:'匹配中'};
   const mon=id=>esc(id==null?'任意闪光':root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id));
   const species=(id,shiny)=>'<span class="pc-trade-mon">'+(Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny,true)||'':'')+'<span class="pc-trade-mon-name">'+mon(id)+'</span></span>';
   const pair=(give,want,shiny)=>species(give,shiny)+'<span class="pc-trade-arrow" aria-hidden="true">→</span>'+species(want,shiny);
@@ -39,11 +39,12 @@
   }
   function offers(s){
     const rows=Array.isArray(s?.offers)?s.offers:[];
-    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(phases[o.phase]||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):'')+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
+    const forecast=o=>o.phase==='pending'||o.phase==='due'?o.forecast?.outcome==='match'?'预计成交':o.forecast?.outcome==='return'?'预计到期退回':null:null;
+    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(forecast(o)||phases[o.phase]||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+(forecast(o)?esc(time(o.forecast.at))+' · 以游戏结算为准':'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):''))+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
   }
   function card(row){
     const demands=['暂无','较低','中等','较高'];
-    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand]??'待核实')+'</span></div>'+
+    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand]??'待核实')+(row.matchSure?' · 保底匹配':'')+'</span></div>'+
       (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
       (Number.isInteger(row.alternativeCount)&&row.alternativeCount>0?'<small class="pc-trade-muted">同一换出精灵还有 '+esc(row.alternativeCount)+' 个备选目标，可搜索查看。</small>':'')+
       '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>'+(row.evolutionOnly?'进化可补 ':'可补图鉴 ')+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':row.valueLabel||'有保留副本')+'</span></div>'+
