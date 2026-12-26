@@ -12,7 +12,7 @@
       const dexPass = root.PCG_HUD_UI.displayDexPass({ collection, shinyBonusGain }, includeNonBonusForms);
       const listPass = root.PCG_HUD_UI.filterCandidates([{ ...row, captureOutcome }], { name, tier, capturableOnly: !showAll }).length > 0;
       return { id: row.id, name: row.name, validRoutes, safe, captureOutcome, collection, shinyBonusGain, dexPass, listPass,
-        visible: targetK === K && dexPass && listPass };
+        visible: targetK === K && dexPass && listPass && safe && captureOutcome.state==='catch' };
     });
     const count = predicate => items.filter(predicate).length;
     const catches = count(r => r.captureOutcome.state === 'catch');

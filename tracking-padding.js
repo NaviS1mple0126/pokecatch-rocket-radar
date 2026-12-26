@@ -126,7 +126,7 @@
   function create(options) {
     const clock = options.clock || Date.now;
     const read = options.read || (() => root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE.read(true));
-    let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0;
+    let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0, naturalSeen, naturalTarget;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
@@ -219,8 +219,8 @@
     function pulse() {
       if (returner.pulse()) return true;
       const track = options.getTrack();
-      if (!options.enabled() || !track?.safe || track.failure || track.restarted || track.riskPaused) {
-        if (track && track === tracked && engaged && !handedOff && !track.failure && !track.restarted) {
+      if (!options.enabled() || !track?.safe || track.natural || track.failure || track.restarted || track.riskPaused) {
+        if (track && track === tracked && engaged && !handedOff && !track.natural && !track.failure && !track.restarted) {
           const save = read();
           if (root.PCG_TRACKING_CONTROLLER.source(track, save, save?.wildN)) {
             track.origin = anchor(save, save.wildN);
@@ -241,6 +241,13 @@
             : adv.chapter !== track.origin?.chapter ? `章节变化 ${track.origin?.chapter}→${adv.chapter}`
               : `节点重置 ${track.origin?.node}→${adv.node}，轮次 ${track.origin?.runs}→${adv.runs}`;
         fail(track, '垫步来源核对未通过（' + why + '），已停止；请重新选择目标'); return false;
+      }
+      if(track.K-base<(adv.nodes?.length||0)&&!track.queueTarget&&(naturalSeen!==save||naturalTarget!==track)){
+        naturalSeen=save;naturalTarget=track;
+        const e=root.PCG_ENCOUNTERS.create(save),o=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,track.K,e,ch=>o.eligible(ch,track.tier));
+        if(n?.candidates.some(c=>c.id===track.id&&c.probability>=track.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...track,chId:n.chId},track.K,o).state==='catch'){
+          cancel();track.handoffPending=true;track.paddingHandedOff=true;options.handoff?.(track);return false;
+        }
       }
       const config = settings(), nextSettingKey = JSON.stringify(config);
       if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null;
@@ -373,7 +380,7 @@
         ? chapterName(adv.chapter) + '（章节索引 ' + adv.chapter + '）' : '未知章节';
       const reason = !options.enabled() ? options.disabledReason?.() || '自动垫步未启用'
         : track?.failure ? '追踪已暂停：' + track.failure : !track?.safe ? '等待安全目标'
-          : track.riskPaused ? '等待安全路线' : track.restarted ? '目标已进图，等待结算'
+          : track.riskPaused ? '等待安全路线' : track.natural ? '当前地图可追踪，无需垫步' : track.restarted ? '目标已进图，等待结算'
             : track.paddingHandedOff || track.handoffPending ? '临近目标，已交回精确追踪'
               : !adv ? '等待实时数据' : !nodes ? '未读到当前路线'
                 : root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv) ? '等待前台、弹窗或事件结算'
@@ -404,6 +411,7 @@
         if (!track?.safe) return '等待可自动追踪的安全目标';
         if (track.failure) return '追踪已暂停：' + track.failure;
         if (track.riskPaused) return '等待安全路线后自动恢复精确追踪';
+        if (track.natural) return '当前地图可追踪，无需垫步';
         if (track.restarted) return '目标已进图，等待本轮结算';
         if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         const s = read();

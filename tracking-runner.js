@@ -81,6 +81,17 @@
         else pulse();
       });
     }
+    let naturalSave,naturalTrack,naturalResult;
+    function observeNatural(save) {
+      const t=options.getTrack(),base=save?.wildN;
+      if(!t||!save||t.natural||t.restarted||t.failure||t.handoffPending||t.riskPaused||!options.enabled()||
+        !Number.isSafeInteger(base)||t.K<base||t.K-base>=(save.adv?.nodes?.length||0)||!sameSource(t,save,base))return false;
+      if(naturalSave===save&&naturalTrack===t&&!naturalResult)return false;
+      const engine=root.PCG_ENCOUNTERS.create(save),odds=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,t.K,engine,ch=>odds.eligible(ch,t.tier));
+      naturalSave=save;naturalTrack=t;naturalResult=n?.candidates.some(c=>c.id===t.id&&c.probability>=t.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...t,chId:n.chId},t.K,odds).state==='catch';
+      if(!naturalResult||options.busy())return false;
+      cancel();Object.assign(t,{natural:true,normal:true,precise:false,chId:n.chId,entryK:base,j:t.K-base,entries:[base],deferred:false});refreshSoon();return true;
+    }
     function pulse(observed) {
       const track = options.getTrack();
       if (!track || !options.enabled() || track.restarted || track.failure || (!track.safe && !track.riskPaused)) { cancel(); return; }
@@ -110,7 +121,9 @@
       track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
       track.lastBase = base;
       // 交接暂无候选、远期暂存、窄窗口等待均继续观察来源，但不能提交旧计划。
-      if (track.handoffPending || track.deferred || track.riskPaused) { cancel(); return; }
+      if (track.natural || track.handoffPending || track.riskPaused) { cancel(); return; }
+      if(observeNatural(save))return;
+      if(track.deferred){cancel();return;}
       if (base > Math.max(...track.entries)) {
         const missed = attempt?.track === track;
         cancel();
@@ -150,6 +163,7 @@
       }
       const validate = fresh => valid(task, fresh) &&
         root.PCG_TRACKING.evaluate(track, fresh, baseOf(fresh), root.PCG_ENCOUNTERS.create(fresh)).state === 'ready' &&
+        (!track.captureOutcome||root.PCG_CAPTURE_OUTCOME.evaluate(fresh,track,track.K).state==='catch') &&
         !!root.PCG_TRACKING.landing(track, fresh, baseOf(fresh));
       const result = root.PCG_MAP_ACTIONS.commit(task.prepared, validate,
         (fresh, firstWild) => root.PCG_BERRIES.scope(fresh) === track.scope &&
@@ -177,7 +191,7 @@
       cancel();
       options.refresh?.();
     }
-    return { pulse, cancel, get busy() { return !!preparing; }, get critical() { return !!attempt; },
+    return { pulse, cancel, observeNatural, get busy() { return !!preparing; }, get critical() { return !!attempt; },
       get lead() { return Math.max(4, Math.ceil((navigationMs + 1500) / interval)); }, get message() { return message; } };
   }
   root.PCG_TRACKING_RUNNER = { create };

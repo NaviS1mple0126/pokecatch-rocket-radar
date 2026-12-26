@@ -122,10 +122,11 @@
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
     selected.battle = battleView(adv.battle);
-    // 路线只传类型与特殊标记；战斗另传有限物种/序号，不传属性或队伍。
-    selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type,
+    // 普通草格只投影预测字段。相同路线身份去重，节点仅存短编号；不传原生引用、敌人或队伍。
+    const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
+    selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
       phenom: !!node.phenom, event: !!node.event, way: !!node.way, special: !!node.special,
-      megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null;
+      megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null; selected.routeIdentities=identities;
     const link = save.link ? { from: save.link.from, to: save.link.to, side: save.link.side } : null;
     const dex = includeDex?Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
       { n: row.n, shiny: !!row.shiny, regs: row.regs }])):null;

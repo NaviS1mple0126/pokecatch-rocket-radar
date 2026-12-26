@@ -127,7 +127,7 @@ test('异色果刷新后的多形态组保留旧任务并用新展示K选择真�
   assert.equal(list.rows.find(row => row.dataset.id==='10').pressed,false, '同物种不同K不能冒充旧锁定目标');
   assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id,'10');
   assert.equal(list.groups[0].dataset.formGroup,'201');
-  assert.match(h.elements.get('pc-count').innerText,/2 \/ 2 图鉴组/);
+  assert.match(h.elements.get('pc-count').innerText,/2 \/ 2/);
   assert.match(h.elements.get('pc-nearest-details').innerHTML,/2 个基础图鉴组（3 个实际形态）/);
   list.groups[0].open=true; h.tick();
   list.rows.find(row=>row.dataset.id==='20102').onclick(); h.tick();

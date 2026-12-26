@@ -1133,17 +1133,17 @@
 #pc-hud #pc-road-panel .pc-list .pc-row { padding-block: 7px; min-height: 76px; }
 /* 单正文滚动：矮窗、窄窗及展开长诊断/预演时，正文自然撑高，候选不设固定小盒。 */
 #pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) .pc-body:has(> #pc-road-panel:not([hidden])),
-#pc-hud .pc-body:has(> #pc-road-panel:not([hidden]) :is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { overflow-y: auto; }
+#pc-hud .pc-body:has(> #pc-road-panel:not([hidden]) :is(.pc-metrics-details,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { overflow-y: auto; }
 #pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel,
-#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { flex: none; }
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) { flex: none; }
 #pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel > .pc-candidates,
-#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) > .pc-candidates,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) > .pc-candidates,
 #pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) > .pc-candidates { flex: none; height: auto; min-height: 0; }
 #pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-panel .pc-list,
-#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) .pc-list,
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) .pc-list,
 #pc-hud .pc-widget[data-run-inline="true"] #pc-road-panel:has(#pc-padding-options[open]) .pc-list { flex: none; height: auto; min-height: 0; overflow: visible; overscroll-behavior: auto; padding-right: 0; }
 #pc-hud .pc-widget:is([data-compact="true"],[data-candidate-inline="true"]) #pc-road-top,
-#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-nearest-diagnostic,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) #pc-road-top { display: inline-flex; align-items: center; }
+#pc-hud #pc-road-panel:has(:is(.pc-metrics-details,.pc-outside-filter-target:not([hidden]),.pc-preview details)[open]) #pc-road-top { display: inline-flex; align-items: center; }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-track-card { grid-template-columns: minmax(0,1fr) minmax(110px,max-content); }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-mission-distance { padding-inline: 6px; }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel .pc-track-heading { padding-inline: 6px; gap: 1px 5px; }
@@ -1628,3 +1628,18 @@
 #pc-hud #pc-title-continue-note { margin:9px 0 0; font-size:12px; color:var(--pc-muted); }
 #pc-hud .pc-header { gap:6px; }
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-brand-caption { display:none; }
+
+/* 路闪简洁模式：最近闪点诊断收入详情；默认保留名称、补图鉴收益、捕获风险和入图时间。 */
+#pc-hud .pc-road-metrics .pc-nearest-diagnostic { margin-top: 5px; }
+#pc-hud #pc-road-panel .pc-candidate-filters :is(select,input,button) { min-height: 34px; font-size: 14px; }
+#pc-hud #pc-road-panel #pc-road-sort { flex: 0 1 114px; }
+#pc-hud #pc-road-panel #pc-road-search { flex: 1 1 100px; }
+#pc-hud #pc-road-panel .pc-capture-result > span { display: none; }
+#pc-hud:has(#pc-show-details:checked) #pc-road-panel .pc-capture-result > span { display: inline; }
+#pc-hud #pc-road-panel .pc-unreachable { flex: none; min-width: 0; border: 1px solid var(--pc-border); border-radius: 8px; background: var(--pc-surface); }
+#pc-hud #pc-road-panel .pc-unreachable > summary { padding: 9px 10px; min-height: 32px; cursor: pointer; color: var(--pc-muted); font-size: 14px; font-weight: 650; }
+#pc-hud #pc-road-panel .pc-unreachable .pc-row { opacity: .72; cursor: default; margin: 4px 5px; width: calc(100% - 10px); }
+#pc-hud #pc-road-panel .pc-unreachable .pc-row:disabled { cursor: default; transform: none; }
+@media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
+  #pc-hud #pc-road-panel .pc-candidate-filters :is(select,input,button) { min-height: 40px; }
+}

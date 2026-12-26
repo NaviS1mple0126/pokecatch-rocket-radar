@@ -89,6 +89,9 @@ test('稀有优先允许提升稀有度，补图鉴模式不替换更高收益�
   assert.deepEqual(plain(best.keys), ['nanab-berry']);
   assert.equal(run('rarity', 198).proposals.length, 0);
   assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(best, { ...live, wildN: 198 }, { now }).ready, false);
+  assert.match(c.PCG_TARGET_BERRIES.opportunityPlan(best, { ...live, wildN: 198 }, { now }).reason,/精准入图余量不足/);
+  const fed=c.PCG_TARGET_BERRIES.project({...live,wildN:198},best.keys,now);
+  assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(best,fed,{now}).confirmed,true,'已经生效的精准单点无需额外消费即可确认');
   assert.equal(c.PCG_TARGET_BERRIES.opportunityPlan(best, { ...live, adv: { ...live.adv, zone: 1 } }, { now }).ready, false);
 });
 

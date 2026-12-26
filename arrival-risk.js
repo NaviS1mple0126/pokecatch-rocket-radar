@@ -44,7 +44,8 @@
       const nodes = engine.nodes(track.chId), base = root.PCG_ROAD_SHINY.wildBase(save).base;
       const entries = track.restarted ? [track.entryK] : (track.entryPool || track.entries || [track.entryK]).filter(k => k >= base);
       let best = 0;
-      for (const entry of entries.slice(0, 24)) {
+      if(track.natural){const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier));best=n?.chId===track.chId?n.candidates.find(c=>c.id===track.id)?.probability||0:0;}
+      else for (const entry of entries.slice(0, 24)) {
         const node = nodes[track.K - entry];
         if (!node) continue;
         const p = engine.predict(node, track.chId, track.K);

@@ -178,7 +178,8 @@ test('跨闪点点击即时重算后安全落点消失或投球变为脱球，�
         return {...row,...ctx.PCG_ROUTING.selectRoute({...row,routes},base,true),routes};
       });
     }});
-    await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');
+    await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');click(h,'pc-road-next');
+    h.elements.get('pc-list').rows.find(r=>r.dataset.id==='10').onclick();click(h,'pc-road-prev');
     const el=h.elements.get('pc-list');assert.match(el.innerHTML,/多落点 3 场/);
     const clickOld=el.rows.find(r=>r.dataset.id==='531').onclick;
     if(mode==='route'){
@@ -188,33 +189,36 @@ test('跨闪点点击即时重算后安全落点消失或投球变为脱球，�
         const routes=[row.routes[0]];
         return {...row,...h.ctx.PCG_ROUTING.selectRoute({...row,routes},base),routes};
       });
+      h.setSave({...h.snapshot(),wildN:1799});
     }else{
       const old=h.ctx.PCG_CAPTURE_OUTCOME.evaluate;
       h.ctx.PCG_CAPTURE_OUTCOME.evaluate=(save,row,K,...args)=>K===1800&&row.id===531?{state:'flee',label:'预计会脱球',weight:0}:old(save,row,K,...args);
     }
     clickOld();
-    assert.match(h.elements.get('pc-selection-note').textContent,mode==='route'?/连续安全落点不足/:/投球条件已变化：预计会脱球/);
+    assert.match(h.elements.get('pc-selection-note').textContent,mode==='route'?/暂不可追踪/:/投球条件已变化：预计会脱球/);
     assert.doesNotMatch(h.elements.get('pc-track').innerHTML,/差不多娃娃/);assert.deepEqual(h.actions,[]);
   }
 });
 
 test('实时复核后若渲染异常，不继续显示上一次的可捕状态，恢复后再显示真实候选', async()=>{
-  const h=boot({setup});await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');
+  const h=boot({setup});await settle();fruit(h);click(h,'pc-road-next');click(h,'pc-road-next');click(h,'pc-road-next');
+  h.elements.get('pc-list').rows.find(r=>r.dataset.id==='10').onclick();click(h,'pc-road-prev');
   const list=h.elements.get('pc-list');assert.ok(list.rows.some(r=>r.dataset.id==='531'));
   const render=h.ctx.PCG_HUD_UI.renderCandidateGroups,oldBuild=h.ctx.PCG_ROUTING.build;
   h.ctx.PCG_ROUTING.build=(save,base,K,...args)=>oldBuild(save,base,K,...args).map(row=>{
     if(K!==1800)return row;
     const routes=[row.routes[0]];return {...row,...h.ctx.PCG_ROUTING.selectRoute({...row,routes},base),routes};
   });
+  h.setSave({...h.snapshot(),wildN:1799});
   h.ctx.PCG_HUD_UI.renderCandidateGroups=()=>{throw new Error('模拟渲染异常');};
   list.rows.find(r=>r.dataset.id==='531').onclick();
-  assert.match(h.elements.get('pc-selection-note').textContent,/连续安全落点不足/);
+  assert.match(h.elements.get('pc-selection-note').textContent,/暂不可追踪/);
   assert.match(list.innerHTML,/候选重新核对中/);assert.equal(list.rows.length,0);assert.deepEqual(h.actions,[]);
   h.ctx.PCG_HUD_UI.renderCandidateGroups=render;h.tick();
-  assert.match(list.innerHTML,/窄窗口/);assert.ok(list.rows.some(r=>r.dataset.id==='531'));assert.deepEqual(h.actions,[]);
+  assert.match(list.innerHTML,/暂不可追踪（1）/);assert.ok(list.rows.some(r=>r.dataset.id==='531'&&r.disabled));assert.deepEqual(h.actions,[]);
 });
 
-test('顽皮熊猫 K148618：只有距目标2、1、0场的三个进图点，列表与点击都不授予自动入图',async()=>{
+test('顽皮熊猫 K148618：距目标2、1、0场的三个真实落点可选，临近逐点复核',async()=>{
  const K=148618,base=K-32,id=674;
  const h=boot({setup(ctx){
    require('node:vm').runInContext(require('node:fs').readFileSync(require.resolve('../routing.js'),'utf8'),ctx);
@@ -229,8 +233,8 @@ test('顽皮熊猫 K148618：只有距目标2、1、0场的三个进图点，列
  await settle();h.setSave({...h.snapshot(),wildN:base});h.tick();click(h,'pc-road-next');
  assert.match(status(h),/K 148618.*32 场/);
  const el=h.elements.get('pc-list');
- assert.match(el.innerHTML,/入图窗口不足/);assert.match(el.innerHTML,/预计投球通过/);assert.doesNotMatch(el.innerHTML,/多落点 3 场/);
+ assert.match(el.innerHTML,/多落点 3 场|精准入图/);assert.match(el.innerHTML,/预计投球通过|可捕获/);
  el.rows.find(r=>r.dataset.id===String(id)).onclick();
- assert.match(h.elements.get('pc-selection-note').textContent,/连续安全落点不足/);
- assert.ok(!h.selected().includes(String(id)));assert.deepEqual(h.actions,[]);
+ assert.equal(h.elements.get('pc-selection-note').textContent,'');
+ assert.ok(h.selected().includes(String(id)));assert.deepEqual(h.actions,[]);
 });

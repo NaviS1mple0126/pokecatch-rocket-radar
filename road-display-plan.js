@@ -15,7 +15,7 @@
       function rows(legacyRows, enrich, sort) {
         if (plan === planned || (next && planned.next && next.gap === planned.next.gap && next.tier === planned.next.tier)) return legacyRows;
         if (!next) return [];
-        const list = plan.routing.species.filter(s => s.j <= gap && odds.eligible(s.chId, next.tier)).map(s => {
+        const list = plan.routing.species.filter(s => odds.eligible(s.chId, next.tier)).map(s => {
           const row = enrich({ ...s, K });
           row.shinyPriority = root.PCG_CAPTURE_OUTCOME.priority(row);
           return row;
@@ -49,7 +49,7 @@
     function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose, scope }) {
       const eligibleHits = (scan.merged || []).filter(hit => odds.next({ ...scan, merged: [hit] }));
       const keyOf = hit => base + hit.gap;
-      const rowsAt = hit => routeFor(hit).species.filter(row => row.j <= hit.gap && odds.eligible(row.chId, hit.tier))
+      const rowsAt = hit => routeFor(hit).species.filter(row => odds.eligible(row.chId, hit.tier))
         .map(row => enrich({ ...row, K: keyOf(hit) }));
       const visibleAt = hit => UI.filterCandidates(UI.displayDexCandidates(rowsAt(hit), includeNonBonusForms),
         { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
@@ -123,7 +123,7 @@
       }
       let priorSpeciesReason = '';
       if (!lookup && !invalidBrowse && browse?.id != null && browsing?.next) {
-        const row = browsing.routing.species.find(row => row.id === browse.id && row.j <= browsing.next.gap && odds.eligible(row.chId, browsing.next.tier));
+        const row = browsing.routing.species.find(row => row.id === browse.id && odds.eligible(row.chId, browsing.next.tier));
         if (!row) priorSpeciesReason = '原精灵在当前遭遇条件下无候选路线';
         else {
           const fresh = enrich({ ...row, K: browse.k });
@@ -146,9 +146,10 @@
         shownBrowse ? '查看 K ' + shownBrowse.k + ' · 剩余 ' + Math.max(0, shownBrowse.k - base) + ' 场（仅查看）' : lookup?'等待图鉴查找':'推荐 K ' + display.K,
         lookup&&('图鉴查找：'+lookup.name+'（含可进化前置，仅查看）'+(lookup.regionLocked?' · 图鉴地区未解锁':'')+({held:' · 库存已持有',evolve:' · 库存可进化',unknown:' · 库存待核实'}[lookup.stockState]||'')),
         invalidBrowse || priorSpeciesReason,
-        browseMessage, '当前加成可用 ' + eligibleHits.length + ' 点 · 扫描至 K ' + (scan.merged?.length ? keyOf(scan.merged[scan.merged.length - 1]) : base)
+        browseMessage
       ].filter(Boolean).join(' · ');
 
+      get('pc-road-browse-status').title='当前加成可用 '+eligibleHits.length+' 点 · 扫描至 K '+(scan.merged?.length?keyOf(scan.merged.at(-1)):base);
       return { view: display, invalidBrowse, status, lookup: !!lookup, matches };
     }
     return { update, restore, pause, recommend() { lookup = browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); },
@@ -188,13 +189,13 @@
     // Going backwards or crossing that boundary rebuilds using the real base; selection and commit revalidate separately.
     const key = engine.cacheKey() + '|' + (save.adv?.chapter ?? '') + '|' + K + '|' + tier + '|' + eligibility;
     const old = cache.get(key);
-    if (old && base >= old.base && base <= old.through) return old;
+    if (old && base >= old.base && base <= old.through) return root.PCG_ROUTING.withNatural(old,save,base,K,engine,ch=>odds.eligible(ch,tier));
     const species = root.PCG_ROUTING.build(save, base, K, engine, ch => odds.eligible(ch, tier));
     const through = root.PCG_ROUTING.stableThrough?.(species, base) ?? base;
     const result = { cacheKey: key, K, base, through, species };
     cache.set(key, result);
     if (cache.size > 16) cache.delete(cache.keys().next().value);
-    return result;
+    return root.PCG_ROUTING.withNatural(result,save,base,K,engine,ch=>odds.eligible(ch,tier));
   }
   root.PCG_ROAD_DISPLAY_PLAN = { create, browser, planNext, buildRouting };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -9,6 +9,8 @@
     const settings = doc.getElementById('pc-road-settings'), run = doc.getElementById('pc-padding-options');
     if (!settings?.querySelector || !run?.querySelector) return { closeAll() {}, escape() { return false; }, measure() {}, containFocus() {} };
     const help = settings.querySelector('.pc-help'), journal = settings.querySelector('#pc-road-journal');
+    const metrics = doc.getElementById('pc-status')?.closest?.('.pc-metrics-details'), nearest = doc.getElementById('pc-nearest-diagnostic');
+    metrics?.addEventListener?.('toggle', () => { if (!metrics.open && nearest?.open) nearest.open = false; });
     const runBody = run.querySelector('.pc-run-info');
     const summary = el => el.querySelector('summary');
     function closeOne(el, restoreFocus = false) {

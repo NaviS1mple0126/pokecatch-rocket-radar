@@ -60,11 +60,15 @@ test('地区图鉴加成使用已加载地区数据，并认可已收录的其�
   assert.equal(ctx.PCG_ROAD_SHINY.regionBonus(save({ dex: johto }), 'johto').mult, 2);
 });
 
-test('未解锁章节、已错过的入图节点及无法捕获的任务遮蔽不进入清单', () => {
+test('未解锁章节不计算，已错过节点仅供查看，任务遮蔽不可捕获', () => {
   const ctx = load(), snapshot = save({ adv: { chapter: 0, unlocked: 0, gifts: {} } });
   const engine = ctx.PCG_ENCOUNTERS.create(snapshot, noon), rows = ctx.PCG_ROUTING.build(snapshot, 100, 100, engine);
   assert.ok(rows.length > 0);
-  assert.ok(rows.every(r => r.chId === 0 && r.j === 0 && r.entryK === 100));
+  assert.ok(rows.every(r => r.chId === 0));
+  const reachable=rows.map(r=>ctx.PCG_ROUTING.selectRoute(r,100,true)).filter(Boolean);
+  assert.ok(reachable.length>0);assert.ok(reachable.every(r=>r.j===0&&r.entryK===100));
+  const unavailable=rows.filter(r=>!ctx.PCG_ROUTING.selectRoute(r,100,true));
+  assert.ok(unavailable.every(r=>r.routes.every(q=>q.entryK<100)));
   const result = engine.predict({ species: [25], areas: [], indoor: true, lv: [5, 5], veil: { after: 'unlock', ids: [25] } }, 0, 100);
   assert.equal(result.candidates[0].veiled, true);
 });

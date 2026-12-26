@@ -57,7 +57,7 @@ test('概要明确区分当前序号、目标序号与实际生效加成', () =>
 
 test('当前图最近闪点单独展示，缺少当前图结果时不拿候选目标填充', () => {
   const html = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: 5 });
-  assert.match(html, /最近闪点（当前加成）<\/span><strong>\+5/);
+  assert.match(html, /最近闪点<\/span><strong>\+5/);
   assert.match(html, /K全地图共用/);
   assert.match(ui.statusDetails({ base: 100, gap: 2100, targetK: 2200 }), /候选目标 k <b>2,200/);
   const missing = ui.status({ base: 100, gap: 2100, targetK: 2200, nearestGap: null });
@@ -141,7 +141,7 @@ test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立�
   for (const id of ['pc-auto-track', 'pc-filter-include-nonbonus', 'pc-padding-mode', 'pc-pace', 'pc-padding-status']) {
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
-  assert.match(ui.markup, /包含不增加闪光加成的特殊形态/);
+  assert.match(ui.markup, /包含特殊形态（无闪光加成）/);
   assert.match(ui.markup, /title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪"/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
@@ -301,7 +301,7 @@ test('中断重选默认关闭，等待秒数可调整且开关只出现一次',
   assert.match(ui.markup, /<input type="checkbox" id="pc-auto-reselect">/);
   assert.equal((ui.markup.match(/id="pc-auto-reselect"/g) || []).length, 1);
   assert.match(ui.markup, /id="pc-reselect-seconds" min="5" max="300" step="1" value="30"/);
-  assert.match(ui.markup, /中断后自动重新选目标/);
+  assert.match(ui.markup, /中断后自动重选/);
 });
 
 test('移动候选只使用正文滚动，长诊断、预演及已选卡片不限内部高度，桌面回顶部入口隐藏', () => {
@@ -340,4 +340,12 @@ test('路闪候选、当前目标与树果预演显示精确异色形态的原�
   assert.match(ui.tracking({...mon,state:'pending',remaining:23}),sprite);
   assert.match(ui.berryPreview([{track:mon,keys:[]}],true),sprite);
   assert.doesNotMatch(ui.tracking({name:'等待',state:'paused'}),/data-pcg-mon-sprite/);
+});
+
+test('路闪默认主视图精简：诊断收入最近闪点详情，快捷搜索和追踪开关仍可直接使用', () => {
+  const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('class="pc-road-toolbar"'));
+  assert.match(block,/class="pc-metrics-details"[\s\S]*?id="pc-status-details"[\s\S]*?id="pc-nearest-diagnostic"[\s\S]*?<\/details>\s*<\/details>/);
+  assert.doesNotMatch(block,/details[^>]*\bopen(?:=|\s|>)/);
+  assert.match(ui.markup,/id="pc-road-find"[^>]*>找闪点<\/button>/);
+  assert.match(ui.markup,/可追踪候选/);
 });

@@ -146,7 +146,7 @@ test('手选目标的原章节失效后先换同物种路线，否则追踪可�
     h.tick();
     await new Promise(resolve => setImmediate(resolve));
     h.tick();
-    assert.deepEqual(h.actions, ['备用', '其他精灵', '阶段概率降低'].includes(mode) ? [1] : [], mode);
+    assert.deepEqual(h.actions, ['备用', '单点', '其他精灵', '阶段概率降低'].includes(mode) ? [1] : [], mode);
     assert.deepEqual(h.selected(), [mode === '其他精灵' ? '25' : '1']);
     if (mode === '其他精灵') assert.match(h.elements.get('pc-track').innerHTML, /补图鉴收益自动改追/);
   }
@@ -250,7 +250,7 @@ test('目标切换取消旧地图准备，旧Promise迟到不点击，新目标�
 test('没有可执行候选时保留目标等待，后续出现安全候选才切换', async () => {
   const h = boot();
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
-  replaceCandidates(h, [{ id: 25, chId: 1, entries: [196] }]);
+  replaceCandidates(h, [{ id: 25, chId: 1, entries: [194] }]);
   h.setSave({ ...h.snapshot(), wildN: 195 }); h.tick();
   assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
   replaceCandidates(h, [{ id: 10, chId: 2 }]);
@@ -340,13 +340,14 @@ test('手动关闭垫步后自动交接，节点正常推进不误暂停，外�
   assert.deepEqual(h.actions, []);
 });
 
-test('窄窗口目标等待期间出现同物种安全路线后自动恢复，不要求重新点列表', async () => {
+test('精准单点目标环境变化后出现同物种普通路线，自动恢复，不要求重新点列表', async () => {
   const h = boot();
   replaceCandidates(h, [{ id: 1, chId: 1, entries: [196] }]);
   h.setSave({ ...h.snapshot(), wildN: 190 }); h.tick();
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
   assert.deepEqual(h.actions, []);
   replaceCandidates(h, [{ id: 1, chId: 2, probability: 0.3 }]);
+  const e=h.ctx.PCG_ENCOUNTERS.create;h.ctx.PCG_ENCOUNTERS.create=s=>({...e(s),cacheKey:()=> 'new-condition'});
   h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();
   assert.deepEqual(h.selected(), ['1']);
@@ -398,7 +399,7 @@ test('顶部当前图最近闪点与远期候选目标分别展示，不能把20
   };
   h.tick();
   const status = h.elements.get('pc-status').innerHTML;
-  assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
+  assert.match(status, /最近闪点<\/span><strong>\+5<\/strong>/);
   assert.match(h.elements.get('pc-status-details').innerHTML, /候选目标 k <b>2,200<\/b>（\+2,100 场）/);
   assert.equal(h.snapshot().wildN, 100);
   assert.deepEqual(h.actions, []);
@@ -442,7 +443,7 @@ test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于�
   const list = h.elements.get('pc-list'), count = h.elements.get('pc-count'), visible = () => list.rows.map(r => Number(r.dataset.id));
   h.ready(); h.setSave({ ...h.snapshot(), wildN: 101 }); h.tick();
   assert.deepEqual(h.selected(), ['25'], '原自动推荐不因显示分组改选');
-  assert.match(count.innerText, /2 \/ 2 图鉴组/); assert.match(count.title, /实际形态 4 \/ 5/);
+  assert.match(count.innerText, /2 \/ 2/); assert.match(count.title, /可追踪形态 4 \/ 4/);
   assert.equal(list.groups.length, 1); assert.equal(list.groups[0].dataset.formGroup, '201');
   assert.match(list.innerHTML, /data-id="20102"[\s\S]*data-form-group="201"[\s\S]*data-id="20101"/, '安全可捕获实际形态为主卡');
   assert.ok(!visible().includes(201) && !visible().includes(20103), '未凭空生成基础形态或绕过捕获筛选');
@@ -469,14 +470,14 @@ test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于�
   h.elements.get('pc-road-search').oninput({ target: { value: '（D）' } }); h.tick();
   assert.equal(list.groups.length, 0, '筛选后只剩一个实际形态，不强制显示其它组员');
   assert.ok(visible().includes(20103)); assert.ok(!visible().includes(20102));
-  assert.match(count.innerText, /1 \/ 2 图鉴组/);
+  assert.match(count.innerText, /0 \/ 2/);
   h.elements.get('pc-road-rarity').onchange({ target: { value: 'rare' } }); h.tick();
   assert.equal(list.groups.length, 0); assert.ok(!visible().includes(20103));
-  assert.match(count.innerText, /0 \/ 2 图鉴组/, '稀有度过滤先于基础编号合并');
+  assert.match(count.innerText, /0 \/ 2/, '稀有度过滤先于基础编号合并');
   h.elements.get('pc-road-filter-clear').onclick(); h.tick();
   assert.ok(list.groups[0].open, '暂时消失的分组恢复时保持展开');
   h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
-  assert.equal(list.groups.length, 0); assert.match(count.innerText, /5 \/ 5 形态/);
+  assert.equal(list.groups.length, 0); assert.match(count.innerText, /4 \/ 4/);
   assert.ok(ids.every(id => visible().includes(id))); assert.deepEqual(h.selected(), ['20104']);
   assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
 });
@@ -517,7 +518,7 @@ test('新增显示开关默认关闭、迁移旧值、同账号恢复及切换�
 test('最近闪点诊断独立复用当前地区K，区分脱球、未知、路线和过滤，不改变锁定目标', () => {
   const h = boot(), ctx = h.ctx;
   const row = (id, K, safe) => {
-    const routes = (safe ? [K - 3, K - 2] : [K - 1]).map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK }));
+    const routes = (safe ? [K - 3, K - 2] : [K - 20]).map(entryK => ({ id, chId: 0, probability: 1, entryK, j: K - entryK }));
     return { ...routes[0], name: ctx.PC_DATA[id].n, rate: ctx.PC_DATA[id].r, routes };
   };
   let outcome = 'flee', safe = true, noRows = false;
@@ -558,7 +559,7 @@ test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部�
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
   h.tick();
   const status = h.elements.get('pc-status').innerHTML;
-  assert.match(status, /最近闪点（当前加成）<\/span><strong>\+5<\/strong>/);
+  assert.match(status, /最近闪点<\/span><strong>\+5<\/strong>/);
   assert.match(h.elements.get('pc-status-details').innerHTML, /候选目标 k <b>2,200/);
   assert.match(h.elements.get('pc-nearest-summary').textContent, /图鉴筛选排除/);
   assert.equal(ctx.PCG_CAPTURE_OUTCOME.evaluate(h.snapshot(), { id: 191 }, 105).state, 'catch');
@@ -691,7 +692,7 @@ test('追踪目标因天气或时段离开候选且无补图鉴安全替代时�
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
 });
 
-test('默认隐藏脱球和未知，显示全部只改展示，失效手选目标仍固定', () => {
+test('默认隐藏未知和脱球，开启后折叠只读，失效手选目标仍固定', () => {
   const h = boot(), ctx = h.ctx;
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
@@ -700,7 +701,7 @@ test('默认隐藏脱球和未知，显示全部只改展示，失效手选目�
   assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10']);
   h.elements.get('pc-show-all').onchange({ target: { checked: true } });
-  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10', '25']);
+  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10', '25']);assert.ok(h.elements.get('pc-list').rows.find(r=>r.dataset.id==='25').disabled);assert.match(h.elements.get('pc-list').innerHTML,/暂不可追踪（1）/);
   assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.actions, []);
 });
@@ -889,14 +890,14 @@ test('珍珠贝已登记但缺进化分支：候选和最近闪点诊断纳入�
   const list=h.elements.get('pc-list'), count=h.elements.get('pc-count');
   assert.ok(list.rows.some(r=>r.dataset.id==='366'));
   assert.match(list.innerHTML,/进化补图鉴 1 项/);
-  assert.match(count.innerText,/1 \/ 1 图鉴组/);
+  assert.match(count.innerText,/1 \/ 1/);
   assert.equal(h.elements.get('pc-outside-filter-target').hidden,true);
   assert.match(h.elements.get('pc-nearest-summary').textContent,/存在可捕获候选/);
   assert.match(h.elements.get('pc-nearest-details').innerHTML,/已登记可进化补图鉴 1 种/);
   h.setSave({...h.snapshot(),mons:[{uid:'existing',id:366,shiny:true}]});h.tick();
   assert.equal(ctx.PCG_SHINY_INVENTORY.create(h.snapshot()).gain(366),0);
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
-  assert.match(count.innerText,/0 \/ 0 图鉴组/);
+  assert.match(count.innerText,/0 \/ 0/);
   h.elements.get('pc-filter-include-nonbonus').onchange({target:{checked:true}});h.tick();
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
   h.setSave({...h.snapshot(),dex:{...dex,368:{shiny:true}},mons:[]});h.tick();
@@ -975,6 +976,6 @@ test('排队手选跨账号或原绝对K过期后不重放，即使随后恢复�
 test('排队手选候选路线变化后重新核验捕获与落点，不自动执行旧窗口', () => {
   const {h,busy,click,note}=queuedBerrySelection();busy(true);click(1);
   const original=h.ctx.PCG_ROUTING.build;
-  h.ctx.PCG_ROUTING.build=(...args)=>original(...args).map(row=>row.id!==1?row:{...row,routes:[row.routes[0]]});
-  busy(false);h.tick();assert.deepEqual(h.selected(),['10']);assert.match(note(),/没有安全可捕路线/);assert.deepEqual(h.actions,[]);
+  h.ctx.PCG_ROUTING.build=(...args)=>original(...args).map(row=>row.id!==1?row:{...row,routes:[{...row.routes[0],entryK:99,j:101}]});
+  busy(false);h.tick();assert.deepEqual(h.selected(),['10']);assert.match(note(),/暂不可追踪/);assert.deepEqual(h.actions,[]);
 });

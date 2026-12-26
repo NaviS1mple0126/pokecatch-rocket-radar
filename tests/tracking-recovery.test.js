@@ -34,7 +34,7 @@ test('泡沫栗鼠临近复核优先换到同物种有效地图，允许如实�
 
 test('无同物种安全路线时选择实际补图鉴期望收益最高的可执行候选', () => {
   const h = fixture();
-  h.args.rows = [h.row(572, 1, { entries: [196] }), h.row(10, 2, { gain: 3, capture: 0.2 }),
+  h.args.rows = [h.row(572, 1, { entries: [194] }), h.row(10, 2, { gain: 3, capture: 0.2 }),
     h.row(25, 3, { gain: 2, capture: 0.5 }), h.row(1, 4, { gain: 3, capture: 0.6, entries: [197] }),
     h.row(13, 5, { gain: 0, capture: 1 })];
   const result = h.choose();
@@ -56,11 +56,12 @@ test('远期目标暂时不可遇见仍保留，临近原准备窗口才允许�
   h.args.base = 192; assert.equal(h.choose().track.id, 25);
 });
 
-test('没有补图鉴收益或只有单点、空洞、过期窗口时保留旧目标', () => {
-  for (const options of [{ gain: 0 }, { entries: [196] }, { entries: [196, 198] }, { entries: [194, 195] }, { entries: [198, 199] }]) {
+test('没有补图鉴收益或只有过期窗口时保留旧目标；单点与非连续点可精准入图', () => {
+  for (const options of [{ gain: 0 }, { entries: [194, 195] }]) {
     const h = fixture(); h.args.rows = [h.row(25, 1, options)];
     assert.equal(h.choose(), null, JSON.stringify(options));
   }
+  for(const entries of [[196],[196,198],[198,199]]){const h=fixture();h.args.rows=[h.row(25,1,{entries})];assert.equal(h.choose().track.id,25);assert.deepEqual(Array.from(h.choose().track.entries),entries);}
 });
 
 test('新候选重新核对物种、任务遮蔽、节点、阶段概率、解锁与闪率资格', () => {

@@ -63,8 +63,9 @@
     const nodes = new Map(), contextKey = engine.cacheKey();
     function planFor(row) {
       const routes = (row.routes || [row]).filter(route => {
-        if (route.id !== row.id || route.entryK < base || route.j < 2 || route.entryK + route.j !== K ||
+        if (route.id !== row.id || route.entryK < base || route.j < 0 || route.entryK + route.j !== K ||
           route.chId > (adv.unlocked ?? adv.chapter ?? 0) || !odds.eligible(route.chId, tier)) return false;
+        if(route.natural){const n=root.PCG_ROUTING.natural(save,base,K,engine,ch=>odds.eligible(ch,tier));return n?.chId===route.chId&&n.candidates.some(c=>c.id===row.id&&c.probability>=route.probability);}
         if (!nodes.has(route.chId)) nodes.set(route.chId, engine.nodes(route.chId));
         const node = nodes.get(route.chId)[route.j];
         if (!node) return false;
@@ -81,7 +82,7 @@
         riskPaused: false,
         handoffPending: false,
         paddingHandedOff: !!track.paddingHandedOff,
-        deferred: route.entryK - base > lead,
+        deferred: !route.natural&&route.entryK - base > lead,
         shinyPriority: row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * route.probability };
     }
     // 同物种优先，即使新鲜候选的随机进化阶段概率比旧计划低，也按真实值展示。
@@ -89,7 +90,7 @@
     const kept = same && same.captureOutcome?.state !== 'flee' && planFor(same);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
     const plans = rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch').map(planFor).filter(Boolean);
-    plans.sort((a, b) => b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
+    plans.sort((a, b) => Number(!!b.natural)-Number(!!a.natural)||Number(!!b.normal)-Number(!!a.normal)||b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
   }

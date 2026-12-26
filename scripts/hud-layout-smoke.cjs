@@ -167,7 +167,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
         paddingVisible:pr.height>=32&&!padding.closest('#pc-road-settings'),
-        commonVisible:['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-filter-clear','pc-status-details'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
+        commonVisible:['pc-road-sort','pc-road-rarity','pc-road-search','pc-road-filter-clear','pc-status'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
@@ -295,7 +295,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const box=s=>document.querySelector(s).getBoundingClientRect(), name=box('.pc-track-heading strong'), state=box('.pc-track-state'),
         counter=box('.pc-mission-count'), k=box('.pc-mission-distance small'), metrics=box('.pc-metrics-details > summary'), diagnostic=box('.pc-nearest-diagnostic > summary');
       const nearestLabel=box('.pc-next > span:first-child'), nearestValue=box('.pc-next strong');
-      const stacked=state.top>=name.bottom-1&&k.top>=counter.bottom-1&&diagnostic.top>=metrics.bottom-1&&counter.left>=name.right-1;
+      const stacked=state.top>=name.bottom-1&&k.top>=counter.bottom-1&&(diagnostic.height===0||diagnostic.top>=metrics.bottom-1)&&counter.left>=name.right-1;
       const nearestOneLine=Math.abs((nearestLabel.top+nearestLabel.bottom)/2-(nearestValue.top+nearestValue.bottom)/2)<8;
       const background=getComputedStyle(document.querySelector('.pc-track-heading')).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(document.querySelector('.pc-track-heading')).backgroundImage==='none';
       const result={stacked,nearestOneLine,background,complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),
@@ -304,7 +304,7 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       get('pc-extra-fruit').hidden=old[0];get('pc-arrival-risk').textContent=old[1];get('pc-road-browse-status').textContent=old[2];get('pc-preview').innerHTML=old[3];get('pc-track').innerHTML=old[4];get('pc-status').innerHTML=old[5];get('pc-nearest-summary').textContent=old[6];
       return result;
     })()`);
-    assert.ok(stressed.controls&&stressed.horizontal&&stressed.stacked&&stressed.background,'追踪/闪点/诊断独立层级，且筛选与授权可用：'+JSON.stringify(stressed));
+    assert.ok(stressed.controls&&stressed.horizontal&&stressed.stacked&&stressed.background,'追踪/闪点分层，诊断收起且筛选与授权可用：'+JSON.stringify(stressed));
     if(stressed.desktop) assert.ok(stressed.nearestOneLine,'常规桌面最近闪点完整同一行：'+JSON.stringify(stressed));
     if(stressed.desktop) assert.ok(stressed.complete>=2&&stressed.visible>=200,'桌面候选至少两张完整可见：'+JSON.stringify(stressed));
     else assert.ok(stressed.scroll==='auto'&&stressed.listScroll==='visible','矮窗仅正文滚动：'+JSON.stringify(stressed));
@@ -585,11 +585,12 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
   assert.equal(await game('document.querySelector(".pc-metrics-details").open'), true, '秒级更新保留详情展开');
   await game('document.getElementById("pc-nearest-diagnostic").open=true;true');
   await delay(1200);
-  assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), true, '秒级刷新保留独立诊断展开');
+  assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), true, '秒级刷新保留最近闪点内的诊断展开');
   assert.match(await game('document.getElementById("pc-nearest-summary").textContent'), /最近闪点诊断/);
-  await game('document.getElementById("pc-nearest-diagnostic").open=false;true');
   assert.match(await game('document.getElementById("pc-status-details").textContent'), /当前 k/);
   await game('document.querySelector(".pc-metrics-details").open=false;true');
+  await delay(100);
+  assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), false, '关闭最近闪点详情同步收起诊断');
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-manual").click();true');await delay(100);
   const shortManual=await game('document.getElementById("pc-panel").clientHeight');

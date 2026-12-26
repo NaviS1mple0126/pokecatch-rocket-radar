@@ -15,6 +15,12 @@
     const entries = track.restarted ? [track.entryK] : (track.entryPool || track.entries || [track.entryK]).filter(k => k >= base);
     const dex = root.PCG_SAVE.shinyDexIds(save), gain = Math.max(1, root.PCG_SHINY_INVENTORY ? root.PCG_SHINY_INVENTORY.create(save).gain(track.id) : root.PCG_ROAD_SHINY.shinyDexGain(track.id, dex));
     let best = { score: 0, probability: 0, catchable: false };
+    if(track.natural){
+      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier)),c=n?.chId===track.chId&&n.candidates.find(c=>c.id===track.id);
+      if(!c)return best;
+      const catchable=root.PCG_CAPTURE_OUTCOME.evaluate(save,{...track,probability:c.probability},track.K,odds).state==='catch';
+      return {score:catchable?gain*c.probability:0,probability:c.probability,catchable};
+    }
     for (const entry of entries.slice(0, 24)) {
       const node = nodes[track.K - entry];
       if (!node) continue;
@@ -141,7 +147,7 @@
       for (const group of projectedRows) for (const row of group.rows) {
         if (actual.has(row.id)) continue;
         const track = make(row);
-        if (!track || !ui.displayDexPass(track, options.includeNonBonusForms)) continue;
+        if (!track || !ui.displayDexPass(track, options.includeNonBonusForms) || track.precise&&Math.max(...track.entries)-base<=Math.max(1,options.lead||5)) continue;
         const prev = added.get(row.id);
         if (prev && (prev.track.probability > track.probability ||
           prev.track.probability === track.probability && prev.keys.length <= group.keys.length)) continue;
@@ -177,7 +183,7 @@
         for (const row of rows) {
           if (!root.PCG_HUD_UI.displayDexPass({...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id)}, options.includeNonBonusForms)) continue;
           const route = root.PCG_ROUTING.selectRoute(row, base, true);
-          if (!route) continue;
+          if (!route || route.precise&&Math.max(...route.entries)-base<=Math.max(1,options.lead||5)) continue;
           const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base, probability: route.probability,
             origin: root.PCG_TRACKING_CONTROLLER.anchor(save, base) };
           const after = evaluate(track, projected, now);
@@ -292,6 +298,7 @@
     if (!pending.length) return result('waiting','实际路线预计无法保持，等待重新复核',pending);
     if (!near(track)) return result('waiting', eta ? '预约目标较远，暂缓消耗树果' : '等待测速或临近安全入图窗口后吃果',pending);
     if (!pair.shared) return result('waiting','当前与预计抵达的安全路线不一致，暂不吃果',pending);
+    if(track.precise&&Math.max(...track.entries)-base<=Math.max(1,options.lead||5))return result('waiting','精准入图余量不足，暂不消耗树果',pending);
     if ((options.retryAt?.[pending[0]] || 0) > now) return result('waiting','预约等待树果操作冷却',pending);
     return result('ready','预约目标已通过临近复核，逐颗使用授权树果',pending);
   }
@@ -317,10 +324,10 @@
     const rules = root.PCG_BERRIES, now = options.now ?? Date.now();
     const wait = reason => ({ ready: false, reason });
     if (!proposal || !save || proposal.scope !== rules.scope(save)) return wait('等待遭遇果拓展方案');
-    const base = root.PCG_ROAD_SHINY.wildBase(save).base, track = proposal.track;
+    const base = root.PCG_ROAD_SHINY.wildBase(save).base; let track = proposal.track;
     if (base < proposal.base || base >= track.K || !root.PCG_TRACKING_CONTROLLER.source(track, save, base))
       return wait('拓展方案来源或进度已变化，等待重新规划');
-    if (track.routes && !root.PCG_ROUTING.selectRoute(track, base, true)) return wait('预演路线已错过安全进图窗口');
+    if (track.routes) {const route=root.PCG_ROUTING.selectRoute(track,base,true);if(!route)return wait('预演路线已错过安全进图窗口');track={...track,...route,entryPool:route.entries};}
     const inventory = root.PCG_SHINY_INVENTORY.create(save);
     if (!root.PCG_HUD_UI.displayDexPass({...track, collection: inventory.inspect(track.id), shinyBonusGain: inventory.bonusGain(track.id)}, options.includeNonBonusForms)) return wait('图鉴收益或筛选已变化，取消旧拓展方案');
     const adv = save.adv;
@@ -338,6 +345,7 @@
     if (!pending.length) return { ready: false, confirmed: true, reason: '遭遇果已确认生效，重新读取真实候选' };
     const entry = (track.entries || [track.entryK]).find(k => k >= base);
     const eta = options.etaFor?.(track.K - base);
+    if(track.precise&&Math.max(...(track.entries||[track.entryK]))-base<=Math.max(1,options.lead||5))return wait('精准入图余量不足，暂不消耗树果');
     if (eta?.[1] > 50 * 60000) return wait('拓展目标较远，暂缓消耗遭遇果');
     if (!eta && (!Number.isFinite(entry) || entry - base > Math.max(10, options.lead || 5)))
       return wait('已找到预演目标' + track.name + '，等待测速或临近入图再吃果');

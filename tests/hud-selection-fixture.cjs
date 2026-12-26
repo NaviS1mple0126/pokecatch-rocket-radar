@@ -20,7 +20,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
       set innerHTML(html) {
         el.html = html; el.writes = (el.writes || 0) + 1;
         if (id === 'pc-list' || id === 'pc-pinned-target') {
-          el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true' }));
+          el.rows = Array.from(html.matchAll(/<button[^>]*?data-id="(\d+)" aria-pressed="(true|false)"[^>]*>/g), m => ({ dataset: { id: m[1] }, pressed: m[2] === 'true',disabled:/\sdisabled(?:\s|=)/.test(m[0]) }));
           el.groups = Array.from(html.matchAll(/<details class="pc-other-forms" data-form-group="([^"]+)"( open="")?>/g), m => {
             const details = { dataset: { formGroup: m[1] }, open: !!m[2], querySelector: () => summary };
             const summary = { parentElement: details, closest: selector => selector.includes('summary') ? summary : null,

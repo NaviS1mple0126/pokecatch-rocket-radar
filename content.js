@@ -587,7 +587,7 @@
     const route = window.PCG_ROUTING.selectRoute(s, base, true) || window.PCG_ROUTING.selectRoute(s, base) || s;
     track = { ...s, ...route, entries: route.entries || [s.entryK], K: targetK, contextKey, tier, restarted: false,
       scope: window.PCG_BERRIES.scope(save), returnChapter: original, lastBase: base, manual };
-    track.deferred = track.safe && track.entryK - base > (runner?.lead || 5);
+    track.deferred = !track.natural && track.safe && track.entryK - base > (runner?.lead || 5);
     track.captureBefore = window.PCG_CAPTURE_OUTCOME.snapshot(save, track);
     if (!track.safe) { track.riskPaused = true; track.origin = window.PCG_TRACKING_CONTROLLER.anchor(save, base); }
     hasChosenTarget = true; displayPlan.reset();
@@ -620,7 +620,7 @@
     berryOpportunity = null; opportunityScanKey = ''; targetBerryFeedback = ''; updateUI();
   });
   $('pc-show-all').onchange = e => { showAll = e.target.checked; updateUI(); };
-  $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  $('pc-road-search').oninput = e => { candidateName = e.target.value; $('pc-list').scrollTop = 0; updateUI(); }; $('pc-road-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault?.();$('pc-road-find').onclick?.();}};
   $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
   $('pc-road-filter-clear').onclick = () => {
@@ -702,7 +702,7 @@
       // 路由清单（按 K 缓存）
       const routing = planned.routing;
       const shinyDex = paintRoad && window.PCG_SAVE.shinyDexIds(save), inventory = inventoryFor();
-      let avail = routing.species.filter(s => s.j <= nextGap && odds.eligible(s.chId, next?.tier));
+      let avail = routing.species.filter(s => odds.eligible(s.chId, next?.tier));
       // 家族说明按该行实际路线复用预测结果；同一路线只读取一次，不影响候选或排序。
       const stageCache = new Map();
       const enrich = s => {
@@ -716,12 +716,12 @@
           captureOutcome.note += ' · 可能在投球前到期';
         }
         const stageKey = [s.chId, s.j, s.K ?? K].join(':');
-        if (paintRoad && !stageCache.has(stageKey)) {
+        if (paintRoad && !s.natural && !stageCache.has(stageKey)) {
           const node = engine.nodes(s.chId)[s.j];
           stageCache.set(stageKey, node ? engine.predict(node, s.chId, s.K ?? K)?.candidates || [] : []);
         }
-        return Object.assign({}, s, {
-          stageCandidates: stageCache.get(stageKey),
+        return Object.assign({}, s, {routePlanBase:base,routePlan:window.PCG_ROUTING.selectRoute(s,base,true),
+          stageCandidates: s.natural?s.stageCandidates:stageCache.get(stageKey),
           denominator: actual.denominator, captureLabel: actual.captureLabel,
           captureChance: captureChance,
           shinyGain: shinyGain, shinyBonusGain: inventory.bonusGain(s.id), collection: inventory.inspect(s.id),
@@ -779,10 +779,10 @@
         head.sort((a, b) => a.risk.rank - b.risk.rank);
         return [...head.map(x => x.row), ...rows.slice(8)];
       };
-      const pickSafe = rows => rows.find(s => s.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(s, base, true));
+      const pickSafe = rows => UI.prioritizeReachable(rows,base).find(s => UI.actionable(s,base));
       const autoPickSafe = () => pickSafe(arrivalChecked(avail));
-      $('pc-count').innerText = `${UI.displayGroupCount(filtered, includeNonBonusForms)} / ${UI.displayGroupCount(displayRows, includeNonBonusForms)} ${includeNonBonusForms ? '形态' : '图鉴组'}`;
-      $('pc-count').title = `实际形态 ${filtered.length} / ${displayRows.length}（额外保留目标不重复计数）`;
+      const eligibleRows=displayRows.filter(s=>UI.actionable(s,base)), shownRows=filtered.filter(s=>UI.actionable(s,base)); $('pc-count').innerText = `${UI.displayGroupCount(shownRows, includeNonBonusForms)} / ${UI.displayGroupCount(eligibleRows, includeNonBonusForms)}`;
+      $('pc-count').title = `可追踪形态 ${shownRows.length} / ${eligibleRows.length}（${includeNonBonusForms?'按形态':'按图鉴分组'}，不重复计入已选目标）`;
       $('pc-road-sort-label').textContent = candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
@@ -797,12 +797,12 @@
       const contextKey = engine.cacheKey();
       // 手选直接使用本轮实时扫描，允许同一闪点内的自然推进，禁止跨账号或旧窗口套用。
       if (selection) {
-        const row = filtered.find(s => s.id === selection.id), currentRow = UI.filterCandidates(displayRows, lookup ? {} : { name: candidateName, tier: candidateTier }).find(s => s.id === selection.id), strict = roadBrowser.active || selection.deferred;
+        const row = filtered.find(s => s.id === selection.id), currentRow = UI.filterCandidates(displayRows, lookup ? {} : { name: candidateName, tier: candidateTier }).find(s => s.id === selection.id), strict = true;
         if (selection.scope !== window.PCG_BERRIES.scope(save)) note.textContent = '账号或背包已变化，请重新选择';
         else if (base < selection.base) note.textContent = '进度回退，请核实后重选';
         else if (view.next && view.K === selection.K && strict && currentRow?.captureOutcome && currentRow.captureOutcome.state !== 'catch') note.textContent = '投球条件已变化：' + currentRow.captureOutcome.label + '，请核对捕获设置和实际果效后重选';
         else if (!row || !view.next || view.K !== selection.K) note.textContent = '候选已变化，请从最新列表重选';
-        else if (strict && !window.PCG_ROUTING.selectRoute(row, base, true)) note.textContent = row.name + '：没有安全可捕路线（连续安全落点不足），可跨点搜索';
+        else if (strict && !window.PCG_ROUTING.selectRoute(row, base, true)) note.textContent = row.name + '：当前路线暂不可追踪，可跨点搜索';
         else {
           if (!reservation.activateOrdinary(row, view.K, contextKey, view.next.tier, save, base, chooseTarget)) note.textContent = track?.restarted ? '已进图，本轮结算前不能切换目标' : '当前无法重选，请先核实预约或本轮结算';
           else { note.textContent = ''; retry.message = ''; }
@@ -892,7 +892,7 @@
       const list = $('pc-list'), pinnedBox = $('pc-pinned-target');
       const sameScope = !!track && track.scope === window.PCG_BERRIES.scope(save);
       const sameTarget = s => sameScope && track.K === view.K && track.id === s.id;
-      const visible = UI.groupCandidates(filtered, includeNonBonusForms, base, sameTarget).slice(0, 60);
+      const visible = UI.groupCandidates(UI.prioritizeReachable(filtered,base).filter(s=>UI.actionable(s,base)), includeNonBonusForms, base, sameTarget).slice(0, 60);
       const pin = track && (!visible.some(group => group.rows.some(sameTarget)) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
       const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, includeNonBonusForms));
       const selectedHtml = pin ? UI.candidate(pinnedRow, { hasShiny: shinyDex.has(track.id),
@@ -900,14 +900,14 @@
         need: state === 'deferred' ? track.K - base : track.entryK - base,
         active: true, pinned: true, state }) : '';
       $('pc-outside-filter-target').hidden = !outsidePin; if (pinnedBox.innerHTML !== (outsidePin ? selectedHtml : '')) pinnedBox.innerHTML = outsidePin ? selectedHtml : '';
-      UI.renderCandidateGroups(list, visible, { sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
+      UI.renderCandidateGroups(list, visible, { unavailable: filtered.filter(s=>!UI.actionable(s,base)&&!sameTarget(s)), sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
         viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
         focusedGroup: document.activeElement?.closest?.('#pc-list .pc-other-forms > summary')?.parentElement?.dataset.formGroup,
         rowOptions: s => ({ hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base, active: sameTarget(s) }) });
       pinnedBox.querySelectorAll('.pc-row').forEach(el => { el.onclick = () => updateUI(); });
       list.querySelectorAll('.pc-row').forEach(el => {
         const scope = window.PCG_BERRIES.scope(save);
-        el.onclick = () => updateUI({ id: Number(el.dataset.id), scope, base, K: view.K });
+        el.onclick = () => {if(!el.disabled)updateUI({ id: Number(el.dataset.id), scope, base, K: view.K });};
       });
       // 条件变化后停止旧目标；只在入图序号恰好相等时自动操作。
       if (!track) {
@@ -964,7 +964,7 @@
     if(!riskAccepted()||document.hidden||(offlineHold&&!padding?.returner.active&&!runner?.busy&&!runner?.critical)||(!track&&!reservation.paddingTrack&&!padding?.returner.active&&!padding?.active&&!runner?.busy&&!runner?.critical))return; const observed = readTargetBerry();
     journal.observe(track, observed); padding?.returner.observe(track, observed);
     const before=track, stamp=track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'), urgent=()=>fastPadding||padding?.returner.active||padding?.busy||runner?.busy||runner?.critical;
-    const wasUrgent=urgent(), held = padding?.pulse();
+    const wasUrgent=urgent(); runner?.observeNatural?.(observed); const held = padding?.pulse();
     if (!held) runner?.pulse(wasUrgent || urgent() || before !== track ? undefined : observed);
     const fresh = wasUrgent||urgent()||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'))?readTargetBerry():observed;
     if(fresh!==observed||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|')))journal.observe(track, fresh);

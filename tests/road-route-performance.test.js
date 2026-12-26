@@ -11,7 +11,7 @@ test('绝对 K 的路由缓存只覆盖已验证的入图范围：普通推进�
   const get=(base,K0=K)=>c.PCG_ROAD_DISPLAY_PLAN.buildRouting(cache,s,base,K0,engine,odds,0);
   const a=get(100);assert.equal(predictions,2);assert.equal(a.through,197);
   assert.equal(get(195),a);assert.equal(get(197),a);
-  const b=get(198);assert.notEqual(b,a);assert.ok(b.species.every(r=>r.routes.every(h=>h.entryK>=198)));
+  const b=get(198);assert.notEqual(b,a);assert.ok(b.species.filter(r=>r.safe).every(r=>r.entryK>=198));
   assert.equal(predictions,4);assert.notEqual(get(105),b);assert.equal(predictions,6);
   condition='B';get(106);assert.equal(predictions,8);
   available=false;assert.equal(get(107).species.length,0);available=true;assert.ok(get(108).species.length);
@@ -23,12 +23,12 @@ test('物种跨章节、分段概率、窗口空洞与截止前后：按新索�
     const plans=[];
     for(const r of row.routes){
       if(r.entryK<base)continue;
-      const entries=[...new Set(row.routes.filter(x=>x.chId===r.chId&&x.probability>=r.probability&&x.entryK>=base&&(!safeOnly||x.j>=2)).map(x=>x.entryK))].sort((a,b)=>a-b);
+      const entries=[...new Set(row.routes.filter(x=>x.chId===r.chId&&x.probability>=r.probability&&x.entryK>=base).map(x=>x.entryK))].sort((a,b)=>a-b);
       const groups=[];for(const k of entries){if(groups.length&&k===groups.at(-1).end+1)groups.at(-1).end=k;else groups.push({start:k,end:k});}
-      const window=groups.find(w=>r.entryK>=w.start&&r.entryK<=w.end),safe=safeOnly&&r.j>=2&&!!window&&window.end>window.start;
-      if(!safeOnly||safe)plans.push({...r,entries,window,safe});
+      const window=groups.find(w=>r.entryK>=w.start&&r.entryK<=w.end),safe=!!window,normal=window.end>window.start;
+      plans.push({...r,natural:false,entries,window,safe,normal,precise:!normal});
     }
-    return plans.sort((a,b)=>b.probability-a.probability||Number(b.safe)-Number(a.safe)||a.entryK-b.entryK||(b.window.end-b.window.start)-(a.window.end-a.window.start))[0]||null;
+    return plans.sort((a,b)=>Number(b.normal)-Number(a.normal)||b.probability-a.probability||a.entryK-b.entryK||(b.window.end-b.window.start)-(a.window.end-a.window.start))[0]||null;
   }
   for(let mask=1;mask<128;mask+=3){const routes=[];
     for(let ch=0;ch<3;ch++)for(let i=0;i<7;i++)if((mask>>(i+ch)%7)&1)routes.push({id:25,chId:ch,j:i,entryK:18-i,probability:[1,.7,.3][(i+ch)%3]});

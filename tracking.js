@@ -29,7 +29,14 @@
         : capture.label === '捕获已关闭' ? '已进图，但游戏捕获开关已关闭，请核对游戏设置；不重复重开'
           : '已确认进图，距目标还剩 ' + (track.K - base) + ' 场；等待实际遭遇和投球结算' };
     }
-    if (track.riskPaused) return paused('当前路线只有单点或余量不足，等待安全路线后自动重新规划', true);
+    if (track.natural) {
+      if(root.PCG_MAP_ACTIONS.settling(save.adv))return {state:'waiting',reason:'等待战斗或奖励结算后复核当前地图'};
+      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier)), c=n?.chId===track.chId&&n.candidates.find(c=>c.id===track.id&&c.probability>=track.probability);
+      if(!c)return paused('当前地图落点变化，重新核对路线',true);
+      if(root.PCG_CAPTURE_OUTCOME.evaluate(save,track,track.K,odds).state!=='catch')return paused('当前投球条件变化，等待复核',true);
+      return {state:'waiting',reason:'当前地图可直接遇到目标，继续战斗，无需重开',contextKey:engine.cacheKey(),probability:c.probability};
+    }
+    if (track.riskPaused) return paused('当前路线暂不可追踪，等待重新规划', true);
     if (!track.restarted && !track.manual && track.captureOutcome &&
       root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
       return paused('当前实际加成下本 K 会脱球，重新选择可捕获路线', true);

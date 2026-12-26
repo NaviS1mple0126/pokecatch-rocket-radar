@@ -6,9 +6,9 @@
     const species = new Map(), chapters = root.PC_ENCOUNTER_DATA.chapters;
     const unlocked = Math.min(chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);
     for (let ch = 0; ch <= unlocked; ch++) {
-      if (!eligible(ch)) continue;
+      if (!eligible(ch) || chapters[ch]?.league || save.link?.to && chapters[ch]?.region !== (save.link.side==='to'?save.link.to:save.link.from)) continue;
       const nodes = engine.nodes(ch), predictions = new Map();
-      for (let j = 0; j < nodes.length && j <= targetK - base; j++) {
+      for (let j = 0; j < nodes.length; j++) {
         // A chapter repeats the same route object for its wild slots. Species odds depend on (node, chapter, K), not slot j.
         const node = nodes[j];
         if (!predictions.has(node)) predictions.set(node, engine.predict(node, ch, targetK));
@@ -28,9 +28,9 @@
         }
       }
     }
-    const result = [...species.values()].map(row => ({ ...row, ...(selectRoute(row, base, true) || selectRoute(row, base)), routes: row.routes }));
+    const result = [...species.values()].map(row => ({ ...row, ...(selectRoute(row, base, true) || {safe:false,normal:false,precise:false}), routes: row.routes }));
     let through = targetK;
-    for (const row of result) for (const r of row.routes) through = Math.min(through,r.entryK);
+    for (const row of result) for (const r of row.routes) if(r.entryK>=base)through = Math.min(through,r.entryK);
     if (result.length) proof.set(result,through);
     return result;
   }
@@ -39,15 +39,17 @@
     const routes = row.routes || [row];
     // Construct windows once per chapter/probability threshold, not once per occurrence of a common species.
     const byChapter = new Map(), windows = new Map();
-    for (const r of routes) if (r.entryK >= base && (!safeOnly || r.j >= 2)) {
+    const valid = r => Number.isSafeInteger(r.entryK)&&r.entryK>=base&&Number.isSafeInteger(r.j)&&r.j>=0&&Number.isSafeInteger(r.chId)&&r.chId>=0&&r.probability>0&&(!Number.isSafeInteger(row.K)||r.entryK+r.j===row.K);
+    for (const r of routes) if (valid(r) && !r.natural) {
       if (!byChapter.has(r.chId)) byChapter.set(r.chId, []);
       byChapter.get(r.chId).push(r);
     }
     let best = null;
-    const compare = (a,b) => b.probability - a.probability || Number(b.safe) - Number(a.safe) ||
+    const compare = (a,b) => Number(!!b.natural)-Number(!!a.natural) || Number(!!b.normal)-Number(!!a.normal) || b.probability - a.probability ||
       a.entryK - b.entryK || (b.window.end - b.window.start) - (a.window.end - a.window.start);
     for (const r of routes) {
-      if (r.entryK < base || (safeOnly && r.j < 2)) continue;
+      if (!valid(r)) continue;
+      if(r.natural){const plan={...r,entries:[r.entryK],window:{start:r.entryK,end:r.entryK},safe:true,normal:true,precise:false};if(!best||compare(plan,best)<0)best=plan;continue;}
       if (!windows.has(r.chId)) windows.set(r.chId, new Map());
       const thresholds = windows.get(r.chId);
       if (!thresholds.has(r.probability)) {
@@ -57,11 +59,47 @@
         thresholds.set(r.probability,{entries,at});
       }
       const {entries,at}=thresholds.get(r.probability), window=at.get(r.entryK);
-      const safe=safeOnly && !!window && window.end>window.start;
-      if (safeOnly && !safe) continue;
-      const plan={...r,entries,window,safe}; if(!best || compare(plan,best)<0) best=plan;
+      const safe=!!window, normal=window.end>window.start;
+      const plan={...r,natural:false,entries,window,safe,normal,precise:!normal}; if(!best || compare(plan,best)<0) best=plan;
     }
     return best;
+  }
+  // 只接受真实场景的普通草节点，并与静态遭遇身份逐字段对应。任何未知/特殊节点中断自然路线。
+  function natural(save, base, K, engine, eligible=()=>true) {
+    const a=save?.adv,ch=a?.chapter, gap=K-base;
+    if(!Number.isSafeInteger(gap)||gap<0||gap>= (a?.nodes?.length??0)||!Number.isSafeInteger(ch)||!eligible(ch)||!Array.isArray(a.nodes)||!Number.isSafeInteger(a.node)||a.node<0||
+      a.event||a.zone||a.league||a.tower||a.pending||a.reward)return null;
+    const current=a.nodes[a.node],activeWild=a.battle?.kind==='wild';
+    if(a.battle&&!(activeWild?current?.type==='wild'&&a.battle.wk===base-1:['trainer','gym'].includes(current?.type)&&a.battle.kind===current.type))return null;
+    const special=n=>n.phenom||n.event||n.way||n.special||n.megaRaid||n.static||n.roam;
+    if(a.battle&&special(a.nodes[a.node]))return null;
+    const start=a.node+(activeWild?1:0);let remaining=gap;
+    for(let i=start;i<a.nodes.length;i++){
+      let n=a.nodes[i];if(!n||special(n))return null;
+      if(n.type!=='wild'){if(!['heal','item','loot','chest','berry','candy','trainer','gym'].includes(n.type))return null;continue;}
+      if(remaining-->0)continue;
+      if(Number.isSafeInteger(n.routeId)){const identity=a.routeIdentities?.[n.routeId];if(!identity)return null;n={...n,...identity};}
+      if(!n.name||!n.bg||!Array.isArray(n.lv)||n.weatherOverride||n.weather!==undefined||n.hasPool||n.pool||n.hasVeil||n.veil||n.veilIds?.length)return null;
+      const canonical=x=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x||null;
+      const same=(x,y)=>JSON.stringify(canonical(x))===JSON.stringify(canonical(y));
+      const matches=[...new Set(engine.nodes(ch))].filter(r=>r.name===n.name&&r.bg===n.bg&&same(r.areas,n.areas)&&same(r.species,n.species)&&same(r.lv,n.lv)&&same(r.habitat,n.habitat)&&same(r.climate,n.climate)&&!!r.explicitIndoor===!!n.indoor);
+      if(matches.length!==1)return null;
+      const p=engine.predict(matches[0],ch,K);
+      if(!p)return null;
+      return {chId:ch,index:i,candidates:(p.candidates||[{id:p.id,probability:1}]).filter(c=>!c.veiled&&c.probability>0),level:p.level};
+    }
+    return null;
+  }
+  function withNatural(result,save,base,K,engine,eligible){
+    const n=natural(save,base,K,engine,eligible);if(!n?.candidates.length)return result;
+    const species=[...result.species];
+    for(const c of n.candidates){
+      const info=root.PC_DATA[c.id]||root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(c.id)];
+      const route={id:c.id,name:info?.n||'#'+c.id,rate:info?.r||0,chId:n.chId,j:K-base,entryK:base,probability:c.probability,level:n.level,natural:true,normal:true,precise:false,stageCandidates:n.candidates};
+      const at=species.findIndex(r=>r.id===c.id), old=species[at], routes=[...(old?.routes||[]),route], row={...old,...route,routes,entries:[base],safe:true,window:{start:base,end:base}};
+      if(at<0)species.push(row);else species[at]=row;
+    }
+    return {...result,species};
   }
   function trackState(track, base, contextKey) {
     if (!track || base > track.K || track.contextKey !== contextKey) return 'invalid';
@@ -70,5 +108,5 @@
     if (base > Math.max(...entries)) return 'missed';
     return entries.includes(base) ? 'ready' : 'pending';
   }
-  root.PCG_ROUTING = { build, trackState, selectRoute, stableThrough: (rows,base) => proof.get(rows) ?? base };
+  root.PCG_ROUTING = { build, natural, withNatural, trackState, selectRoute, stableThrough: (rows,base) => proof.get(rows) ?? base };
 })(typeof window !== 'undefined' ? window : globalThis);
