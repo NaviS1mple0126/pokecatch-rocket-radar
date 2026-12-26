@@ -14,7 +14,8 @@
   const validFeed=feed=>feed===undefined||equal(feed,F.normalize(feed));
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>uid(x?.uid)&&integer(x.target)&&x.target>=1&&x.target<=100&&(!x.retireOnly||x.retireOnly===true))&&new Set(q.map(x=>x.uid)).size===q.length;
   const validParents=p=>Array.isArray(p)&&p.length<=128&&p.every(x=>uid(x?.uid)&&(!x.autoDitto||x.autoDitto===true)&&(!x.manualDitto||x.manualDitto===true)&&(!x.retireOnly||x.retireOnly===true)&&Number(!!x.autoDitto)+Number(!!x.manualDitto)+Number(!!x.retireOnly)<=1)&&new Set(p.map(x=>x.uid)).size===p.length&&p.filter(x=>x.autoDitto||x.manualDitto).length<=1&&p.filter(x=>x.retireOnly).length<=Number(p.some(x=>x.autoDitto||x.manualDitto));
-  const validConfig=(q,p,mode,feed)=>validQueue(q)&&validParents(p)&&modes.includes(mode)&&new Set([...q,...p].map(x=>x.uid)).size<=128&&!q.some(x=>x.retireOnly&&p.some(y=>y.uid===x.uid))&&validFeed(feed);
+  const validBreeding=(feed,parents)=>!feed?.breeding||root.PCG_NURSERY_TARGETS?.validConfig?.(feed.breeding,parents)===true;
+  const validConfig=(q,p,mode,feed)=>validQueue(q)&&validParents(p)&&modes.includes(mode)&&new Set([...q,...p].map(x=>x.uid)).size<=128&&!q.some(x=>x.retireOnly&&p.some(y=>y.uid===x.uid))&&validFeed(feed)&&validBreeding(feed,p);
   const kinds=['add','remove','resolve','collect','feed'];
   const proofRows=a=>Array.isArray(a)&&a.length<=4&&a.every(x=>uid(x?.uid)&&integer(x.level)&&x.level>0&&typeof x.ditto==='boolean'&&(x.singleGroup===null||uid(x.singleGroup)));
   const uidList=a=>Array.isArray(a)&&a.length<=4&&a.every(uid)&&new Set(a).size===a.length;
@@ -112,9 +113,17 @@
       }else if(intent.kind==='feed'){
         // Exact independent consent and native projection must match the persisted fruit/reserve and actual parent list.
         const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),selection=C?.roster(cfg,before);
-        const expected=F.plan({...cfg,enabled:true,scope,collectEggs:v.collectEggs},before,intent.observedAt,selection?.mode==='breed'?selection.target:[]);
+        const expected=F.plan({...cfg,enabled:true,scope,collectEggs:v.collectEggs},before,intent.observedAt,selection?.mode==='breed'?selection.target:[],selection?.decision);
         if(!F.active(cfg.feed)||cfg.mode==='train'||F.reserveFor(cfg.feed,intent.berry)!==intent.reserve||
           !validFeedIntent(intent)||!F.sameAction(expected,intent))throw Error('催蛋授权或证明无效');
+      }else if(cfg.feed?.breeding){
+        // Re-plan from the exact persisted lists and consent, never elevate an entire
+        // training queue to parent permission merely because its switch is enabled.
+        const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null);
+        const expected=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);
+        if(!expected||!['add','remove'].includes(expected.kind)||
+           ['kind','uid','scope','mode','reason','replacement','observedAt','hatched','eggIndex'].some(k=>(expected[k]??null)!==(intent[k]??null))||
+           !equal(expected.breedingProgress,intent.breedingProgress)||!equal(expected.residentUids,intent.residentUids)||!equal(expected.eggUids,intent.eggUids))throw Error('当前培育方案或名单授权已变化');
       }else {
         const list=intent.kind==='remove'?[...cfg.queue,...cfg.parents]:intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue.filter(x=>!x.retireOnly);
         const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null);

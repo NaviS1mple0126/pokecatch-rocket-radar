@@ -3,7 +3,7 @@
   'use strict';
   const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
     'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
-  const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],eventhub:['raid','home']};
+  const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],gifts:['friends'],eventhub:['raid','home']};
   function bind(host, visible, options={}) {
     const tasks = root.PCG_TODAY_TASKS, ledger = root.PCG_TODAY_ROAD_LEDGER;
     const node=id=>root.document?.getElementById?.(id);

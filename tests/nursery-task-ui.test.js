@@ -9,14 +9,21 @@ function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
     {uid:'parent',id:1,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true}];
   if(paddingHooks?.autoDitto){const d=candidates.find(m=>m.ditto);d.canAdd=true;d.autoDittoEligible=true;candidates.push({...d,uid:'auto-shiny',shiny:true});}
+  let breedingProjection={eggs:[]};
+  const projection=(uids,options)=>{
+    const eligible=[...residents,...candidates,...extra].filter(m=>uids.includes(m.uid)&&!m.ditto&&m.breedingEligible===true);
+    const opportunities=eligible.map(m=>({uid:m.uid,eggId:m.eggSpecies??m.id,classification:'unknown',deterministic:false,
+      capacity:{known:m.familyRemaining!==null,remaining:m.familyRemaining===undefined?3:m.familyRemaining,familyKey:'family'+(m.eggSpecies??m.id)}}));
+    return {known:false,eggIndex:10,opportunities,ownedMatchesKnown:true,ownedMatches:[],watchedUids:Array.from(options?.watchUids||[]),...breedingProjection};
+  };
   const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
     if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
-    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false,feeding=false,options)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,breeding:projection(uids,options),switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[],ids=[]}={})=>{
-      const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>(!uids.length||uids.includes(m.uid))&&(!ids.length||ids.includes(m.id)));
+      const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({eggSpecies:m.id,familyRemaining:3,...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>(!uids.length||uids.includes(m.uid))&&(!ids.length||ids.includes(m.id)));
       const slice=rows.slice(offset,offset+limit);return {scope,complete:true,unlocked:true,rows:slice,total:rows.length,offset,nextOffset:offset+slice.length<rows.length?offset+slice.length:null};
     };
     ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
@@ -31,7 +38,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
   if(openGrowth)get('pc-tab-growth').onclick();
   // Original broad-filter scenarios opt into all unfinished members explicitly.
   if(!paddingHooks?.newFilters){get('pc-nursery-task-train-shiny').value='all';get('pc-nursery-task-train-levels').value='unfinished';}
-  return {h,get,arms,reads,eggCalls,returns,seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},fullEggs:()=>{eggs=Array.from({length:4},(_,i)=>({uid:'full-egg-'+i,ready:false}));},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,singleGroup:null,groupKnown:true,eligible:true,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  return {h,get,arms,reads,eggCalls,returns,projection:x=>{breedingProjection=x;},seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},fullEggs:()=>{eggs=Array.from({length:4},(_,i)=>({uid:'full-egg-'+i,ready:false}));},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,singleGroup:null,groupKnown:true,eligible:true,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -106,7 +113,8 @@ test('自动喂果必须明确选择并保留库存；同账号刷新保留原�
  get('feed-berry-sitrus').checked=true;get('feed-berry-sitrus').onchange();get('reserve-berry-sitrus').value='5';get('reserve-berry-sitrus').onchange();
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
- assert.deepEqual(a.arms[0].feed,{enabled:true,fruits:{'berry-oran':20,'berry-sitrus':5},fullOnly:false});
+ const task=a.arms[0].feed.breeding.targets[0].task;assert.ok(task);
+ assert.deepEqual(a.arms[0].feed,{enabled:true,fruits:{'berry-oran':20,'berry-sitrus':5},fullOnly:false,breeding:{trainingParents:false,targets:[{id:1,quantity:1,parents:['parent'],allowNormal:false,task}]}});
  const b=page(memory,'native-a',false);b.nativeOpen(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
 });
@@ -395,15 +403,15 @@ test('旧版收蛋授权记忆兼容；已保存偏好与活动授权冲突时�
  assert.equal(get(c,'collect').checked,false);assert.equal(c.arms.length,0);assert.equal(memory[j].active,false);assert.deepEqual(c.eggCalls,[]);
 });
 
-test('自动模式四个孵化位满且待训练0，真实入口取回四个在位成员，即使旧名单没有记录',async()=>{
+test('新版自动模式满蛋且无训练，只取回已授权的在位成员，不挪名单外居民',async()=>{
  const a=page({}),get=k=>a.get('pc-nursery-task-'+k);a.fillResidents();a.fullEggs();
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await wait();a.h.advance(1500);a.h.tick();await wait();
  for(const uid of ['ditto','parent']){choose(get('parent-target'),uid);get('parent-add').onclick();}
  assert.equal(get('train-count').textContent,'0');assert.equal(get('parent-count').textContent,'2');
  await get('start').onclick();await wait();
  for(let i=0;i<25;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
- assert.equal(a.returns.length,4,get('message').textContent);assert.ok(a.returns.every(x=>x.reason==='idle-clear'));
- assert.deepEqual(a.returns.map(x=>x.uid),['chosen','second','parent','fourth']);assert.deepEqual(a.eggCalls,[]);
+ assert.equal(a.returns.length,1,get('message').textContent);assert.ok(a.returns.every(x=>x.reason==='idle-clear'));
+ assert.deepEqual(a.returns.map(x=>x.uid),['parent']);assert.deepEqual(a.eggCalls,[]);
 });
 
 test('训练默认显示未满级异色，已升阶优先，切换原有筛选仍能添加其他成员',async()=>{
@@ -465,7 +473,7 @@ test('真实培育屋：靛莓果单独开启、设置保留数、同账号刷�
  get('belue-reserve').value='2';get('belue-reserve').onchange();assert.equal(get('belue-options').hidden,false);
  for(const uid of ['ditto','parent']){choose(get('parent-target'),uid);get('parent-add').onclick();}
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
- assert.deepEqual(a.arms[0].feed,{enabled:false,fruits:{},fullOnly:false,shinyReserve:2});
+ assert.deepEqual(a.arms[0].feed,{enabled:false,fruits:{},fullOnly:false,shinyReserve:2,shinyPolicy:'smart',breeding:{trainingParents:false,targets:[{id:1,quantity:1,parents:['parent'],allowNormal:false,task:a.arms[0].feed.breeding.targets[0].task}]}});
  const b=page(memory,'native-a',false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
 });
@@ -503,4 +511,85 @@ test('批量核对失败不部分添加，繁育批量加入仍支持百变怪�
  get('parent-add').onclick();await wait();
  assert.deepEqual(memory[queueKey(memory)].parents.map(p=>p.uid),['ditto','parent']);
  assert.equal(a.arms.length,0);
+});
+
+test('同蛋种共用目标数量、实际家族余量限制、孵化后确认及重建独立任务',async()=>{
+ const mk=(u,id,extra={})=>({uid:u,id,eggSpecies:175,familyKey:'family175',familyRemaining:3,level:60,shiny:true,breedingEligible:true,location:'pc',...extra});
+ const memory={},a=page(memory,'native-a',true,[mk('kiss',468),mk('tic',176),mk('unverified',133,{eggSpecies:133,familyRemaining:null})]),get=k=>a.get('pc-nursery-task-'+k);
+ const advance=async()=>{await wait();a.h.advance(1600);a.h.tick();await wait();};
+ await advance();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss');choose(get('parent-target'),'tic');get('parent-add').onclick();await wait();
+ const key=queueKey(memory),goal=()=>memory[key].feed.breeding.targets[0],task=goal().task;assert.ok(task);
+ assert.deepEqual(goal(),{id:175,quantity:1,parents:['kiss','tic'],allowNormal:false,task});assert.equal((get('parents').innerHTML.match(/· 定向闪光/g)||[]).length,1);
+ const eggs=[{uid:'other',id:176,shinyState:'shiny',parentUid:null,familyKey:'family175',exactForm:true,eggIndex:9}];
+ a.projection({eggs});for(let i=0;i<4;i++)await advance();
+ get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').max,'2');
+ get('goal-qty').value='3';get('goal-save').onclick();await wait();assert.equal(goal().quantity,1);assert.match(get('message').textContent,/最多可定向 2/);
+ get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.deepEqual(goal(),{id:175,quantity:2,parents:['kiss','tic'],allowNormal:false,task});
+ a.projection({eggs:[...eggs,{uid:'hatch',id:175,shinyState:'shiny',parentUid:'kiss',familyKey:'family175',exactForm:true,eggIndex:10}],eggIndex:11});
+ for(let i=0;i<3;i++)await advance();assert.match(get('parents').innerHTML,/待孵 1/);
+ a.projection({eggs,eggIndex:11,ownedMatches:[{uid:'hatch',id:175,shiny:true}]});for(let i=0;i<3;i++)await advance();assert.match(get('parents').innerHTML,/已获 1 \/ 2/);
+ get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(goal().parents,['tic']);assert.equal(goal().task,task);
+ get('pick').onclick();choose(get('parent-target'),'unverified');get('parent-add').onclick();await wait();assert.match(get('message').textContent,/家族余量.*待核实/);
+ get('cancel').onclick();get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(memory[key].feed.breeding.targets,[]);
+ get('pick').onclick();choose(get('parent-target'),'tic');get('parent-add').onclick();await wait();assert.notEqual(goal().task,task);assert.equal(a.arms.length,0);
+});
+test('旧亲代清空，训练果子保留，未确认旧日志保持暂停保护',async()=>{
+ const memory={},a=page(memory);await start(a);const k=queueKey(memory),j=sessionKey(memory);
+ const old={uid:'parent',id:1,ditto:false,shiny:false},oldFeed={enabled:false,fullOnly:false,fruits:{},shinyReserve:3};
+ memory[k].parents=[old];memory[k].feed=oldFeed;memory[j].signature=a.h.ctx.PCG_NURSERY_RESUME.signature(memory[k].queue,[old],memory[k].mode,oldFeed);pendingAdd(memory,true);
+ const b=page(memory);b.nativeIdle(false);await wait();b.h.advance(1800);b.h.tick();await wait();await wait();
+ assert.deepEqual(memory[k].parents,[]);assert.equal(memory[k].queue[0].uid,'chosen');assert.equal(memory[k].feed.shinyReserve,3);assert.equal(memory[j].active,false);assert.equal(memory[j].pending.id,'old-pending');assert.equal(b.arms.length,0);
+});
+test('未来预测默认折叠，显式打开只读取12枚授权亲代，切屏和关闭停止',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k),calls=[];
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ for(const u of ['ditto','parent']){choose(get('parent-target'),u);get('parent-add').onclick();}
+ let eggIndex=10;
+ a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=(uids,horizon)=>{
+  calls.push({uids:Array.from(uids),horizon});
+  return {scope:'native-a',eggIndex,known:true,conditional:true,rows:Array.from({length:20},(_,offset)=>({offset,eggIndex:eggIndex+offset,opportunities:[{uid:'parent',eggId:1,deterministic:true,classification:offset?'berry-only':'natural'},{uid:'second',eggId:25,deterministic:true,classification:'natural'}]}))};
+ };
+ const advance=async()=>{a.h.advance(1500);a.h.tick();await wait();};
+ await advance();assert.equal(calls.length,0);a.get('pc-panel').hidden=false;
+ const future=get('future');future.open=true;future.ontoggle();await advance();
+ assert.deepEqual(calls,[{uids:['parent'],horizon:12}]);assert.equal((get('future-list').innerHTML.match(/pc-nursery-future-row/g)||[]).length,12);assert.doesNotMatch(get('future-list').innerHTML,/皮卡丘/);
+ eggIndex=11;a.projection({eggs:[],eggIndex});await advance();assert.equal(calls.length,2);
+ a.get('pc-tab-today').onclick();eggIndex=12;a.projection({eggs:[],eggIndex});await advance();assert.equal(calls.length,2);
+ a.get('pc-tab-growth').onclick();await advance();assert.equal(calls.length,3);
+ future.open=false;future.ontoggle();eggIndex=13;a.projection({eggs:[],eggIndex});await advance();assert.equal(calls.length,3);assert.equal(a.arms.length,0);
+});
+test('最后一个繁育授权移除时只保留一次在位退回，不加入训练',async()=>{
+ const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.seatOther();await wait();a.h.advance(1500);a.h.tick();await wait();
+ get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'parent');
+ get('parent-qty').value='4';get('parent-add').onclick();assert.match(get('message').textContent,/最多可定向 3/);
+ get('parent-qty').value='2';get('parent-add').onclick();await wait();
+ const key=queueKey(memory);assert.equal(memory[key].feed.breeding.targets[0].quantity,2);
+ get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(memory[key].parents,[]);assert.deepEqual(memory[key].queue.map(q=>[q.uid,q.retireOnly]),[['parent',true]]);
+});
+test('仅训练兼任可实际配置异色百变怪，并标记繁育运行中',async()=>{
+ const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.seatOther();a.seatAuto();
+ await wait();a.h.advance(1500);a.h.tick();await wait();choose(get('target'),'parent');get('level').value='90';get('add').onclick();get('training-parents').checked=true;get('training-parents').onchange();
+ a.projection({eggs:[],known:true,eggIndex:10,boostQueued:0,opportunities:[{uid:'parent',eggId:1,shiny:false,withBerry:false,deterministic:true,seated:true,classification:'ordinary',capacity:{known:true,remaining:1,familyKey:'test'}}]});
+ await get('start').onclick();await wait();a.h.advance(1500);a.h.tick();await wait();assert.equal(get('breeding-state').textContent,'运行中');assert.match(get('queue').innerHTML,/兼任亲代/);
+});
+test('隐藏仅训练不进行整队下一蛋预测',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k),reads=[];
+ await wait();a.h.advance(1500);a.h.tick();await wait();choose(get('target'),'chosen');get('level').value='99';get('add').onclick();get('train').onclick();
+ const nav=a.h.ctx.PCG_NATIVE_NAVIGATION,read=nav.nurseryCycle;nav.nurseryCycle=(uids,c,f,q)=>{reads.push(!!q?.preview);return read(uids,c,f,q);};
+ a.get('pc-panel').hidden=true;a.get('pc-tab-today').onclick();await get('start').onclick();await wait();a.h.advance(2000);a.h.tick();await wait();assert.ok(reads.length&&reads.every(x=>!x));
+ a.get('pc-panel').hidden=false;a.get('pc-tab-growth').onclick();a.h.advance(2000);a.h.tick();await wait();assert.ok(reads.includes(true));
+});
+test('升级保留已启用每蛋靛莓果策略，切换智能后才改变，关闭不再授权',async()=>{
+ const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);await wait();a.h.advance(1600);a.h.tick();get('collect').checked=true;get('collect').onchange();await wait();
+ const key=queueKey(memory);memory[key]={...memory[key],parents:[{uid:'parent',id:1,shiny:false,ditto:false}],feed:{enabled:false,fruits:{},fullOnly:false,shinyReserve:4}};
+ const b=page(memory),el=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1600);b.h.tick();await wait();
+ assert.equal(el('belue-policy').value,'each');assert.equal(el('training-parents').checked,false);assert.deepEqual(memory[key].parents,[]);assert.deepEqual(memory[key].feed.breeding,{trainingParents:false,targets:[]});
+ el('belue-policy').value='smart';el('belue-policy').onchange();el('training-parents').checked=true;el('training-parents').onchange();await wait();
+ assert.equal(memory[key].feed.shinyPolicy,'smart');assert.equal(memory[key].feed.shinyReserve,4);assert.equal(memory[key].feed.breeding.trainingParents,true);
+ el('belue-enable').checked=false;el('belue-enable').onchange();await wait();assert.equal(memory[key].feed.shinyPolicy,undefined);assert.equal(memory[key].feed.shinyReserve,undefined);assert.equal(b.arms.length,0);
+});
+test('仅繁育且只有训练名单，显式允许兼任才安排可用百变怪',async()=>{
+ const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);await wait();a.h.advance(1500);a.h.tick();await wait();
+ choose(get('target'),'chosen');get('level').value='99';get('add').onclick();get('breed').onclick();get('training-parents').checked=true;get('training-parents').onchange();
+ await get('start').onclick();await wait();assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents,[{uid:'auto-shiny',autoDitto:true}]);assert.equal(a.arms[0].mode,'breed');
 });

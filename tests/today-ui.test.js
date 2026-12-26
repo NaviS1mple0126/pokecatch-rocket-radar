@@ -17,16 +17,16 @@ const task = (id, state, value, limit, meaning='completed', extra={}) => ({
 const snapshot = tasks => ({ dayKey:key, resetAt:reset, resetZone:'Europe/Paris', generatedAt:time, tasks });
 const plain = value => JSON.parse(JSON.stringify(value));
 
-test('今日初始五项等待读取，无数据不填0，也不假定任务上限或捕获次数', () => {
+test('今日初始六项等待读取，无数据不填0，也不假定任务上限或捕获次数', () => {
   const ui = ctx().PCG_TODAY_UI, v = ui.model(null, null);
-  assert.equal(v.headline, '— / 5');
-  assert.equal(v.pending, 5);
-  assert.equal(v.summary, '待同步 5');
+  assert.equal(v.headline, '— / 6');
+  assert.equal(v.pending, 6);
+  assert.equal(v.summary, '待同步 6');
   assert.equal(v.day, '巴黎游戏日 · 待同步');
   assert.equal(v.reset, '重置时间待核实');
   assert.deepEqual(plain(v.tasks.map(t => [t.id, t.label, t.value, t.state])), [
     ['candy','糖果工厂','—','loading'], ['bloc','口味方块','—','loading'], ['under','地下通道','—','loading'],
-    ['raid','每日异色团体战','—','loading'], ['trade','每日闪光交换','—','loading']
+    ['raid','每日异色团体战','—','loading'], ['trade','每日闪光交换','—','loading'], ['gifts','好友礼物','—','loading']
   ]);
   assert.equal(v.road.encounters, '—'); assert.equal(v.road.caught, '—');
 });
@@ -41,7 +41,7 @@ test('按真实动态上限和成功/已用语义显示，锁定、待同步与�
     task('trade','await-page',null,null,'completed',{source:'none',sourceDay:null,freshness:'unknown',hint:'请进入游戏交换所'})
   ]);
   const before=JSON.stringify(data), v=ui.model(data,null);
-  assert.equal(v.headline,'1 / 5'); assert.equal(v.summary,'待做 2 · 待同步 1 · 未解锁 1');
+  assert.equal(v.headline,'1 / 6'); assert.equal(v.summary,'待做 2 · 待同步 2 · 未解锁 1');
   assert.equal(v.tasks[0].status,'次数用完'); assert.equal(v.tasks[0].meaning,'已用次数');
   assert.equal(v.tasks[1].value,'0 / 2'); assert.equal(v.tasks[1].meaning,'已完成');
   assert.equal(v.tasks[2].value,'3 / 8'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
@@ -63,7 +63,7 @@ test('跨日缓存不计入今日，当前日旧证据显示时间但不计完�
   assert.equal(v.tasks[2].state,'unknown'); assert.equal(v.tasks[2].value,'—');
   const knownUsed = ui.model(snapshot([task('under','unknown',4,8,'used')]), null).tasks[2];
   assert.equal(knownUsed.state, 'unknown'); assert.equal(knownUsed.value, '4 / 8');
-  assert.equal(v.done,1); assert.equal(v.pending,4); assert.match(v.tasks[4].detail,/常见 4\/4/);
+  assert.equal(v.done,1); assert.equal(v.pending,5); assert.match(v.tasks[4].detail,/常见 4\/4/);
 });
 
 test('正常捕获和实遇仅按原生差值独立展示，缺口、当前日基线与数据过日明确', () => {
@@ -116,7 +116,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
   assert.match(markup, /id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
-  assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,7);
+  assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,8);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
@@ -143,7 +143,7 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
     task('trade','todo',4,8,'completed',{breakdown:[{label:'常见',value:2,limit:5,reserved:1},{label:'少见',value:1,limit:2},{label:'稀有',value:1,limit:1}]})
   ]),gameTime:reset-3*3600000-12*60000};
   const v=ui.model(data,{dayKey:'2026-12-25',encounters:6,caught:4,confidence:'partial',coverageStart:data.gameTime-3600000,coverageEnd:data.gameTime,gaps:[{reason:'中间未观测'}]});
-  assert.equal(v.resetShort,'重置 3时12分'); assert.equal(v.compactSummary,'待做 4');
+  assert.equal(v.resetShort,'重置 3时12分'); assert.equal(v.compactSummary,'待做 4 · 待同步 1');
   assert.equal(v.tasks[0].compactHint,''); assert.equal(v.tasks[1].compactHint,'');
   assert.match(v.tasks[2].compactHint,/探索中 2 · 待领 1 · 跨日待领 1/);
   assert.equal(v.tasks[3].status,'待捕获'); assert.match(v.tasks[3].compactHint,/关都.*皮卡丘/);
@@ -286,6 +286,7 @@ test('原生任务只在玩家点击且前台守卫通过时打开精确菜单�
  const menu=id=>({click(){screen=id;page='';calls.push('menu:'+id);},getClientRects:()=>[{}]});
  const child=id=>({click(){page=id;calls.push('page:'+id);}});
  c.document={getElementById:id=>element(id),hidden:false,hasFocus:()=>true,querySelector(sel){
+   if(sel==='#tabs button[data-screen="friends"]')return menu('friends');
    if(sel==='#tabs button[data-screen="raid"]')return menu('raid');
    if(sel==='#tabs button[data-screen="underground"]')return menu('underground');
    if(sel==='#screen-'+screen+'.active')return {};
@@ -307,6 +308,7 @@ test('原生任务只在玩家点击且前台守卫通过时打开精确菜单�
  assert.equal(element('pc-today-nav-note').hidden,true);
  assert.equal(element('pc-today-event-arceus-jump').hidden,false);element('pc-today-event-arceus-jump').onclick();assert.deepEqual(calls.slice(-2),['page:home','closed:eventhub']);
  element('pc-today-under-jump').onclick();assert.deepEqual(calls.slice(-2),['menu:underground','closed:under']);
+ element('pc-today-gifts-jump').onclick();assert.deepEqual(calls.slice(-2),['menu:friends','closed:gifts']);
 });
 
 test('神兽卡按已核实开放入口展示普通/异色数字，部分未知用下界或破折号，零只仅完全核实才显示',()=>{
@@ -334,7 +336,7 @@ test('阿尔宙斯护盾次数用尽仅显示等待全服破盾，捕获另为�
 test('限时活动按当前阶段动态计入今日完成、待办、未知和总数，过期或无可信游戏日不计',()=>{
   const ui=ctx().PCG_TODAY_UI,data={...snapshot([
     task('candy','done',2,2,'used'),task('bloc','done',2,2),task('under','todo',1,8,'used'),
-    task('raid','todo',0,1),task('trade','todo',0,8)
+    task('raid','todo',0,1),task('trade','todo',0,8),task('gifts','todo',null,null,'completed',{details:{incoming:2,sendable:3}})
   ]),gameTime:time};
   const arceus=(phase,remaining,extra={})=>({kind:'arceus',phase,remaining,boss:493,until:time+60000,...extra});
   const mega=(phase,extra={})=>({kind:'mega',phase,boss:73821,until:time+60000,...extra});
@@ -343,36 +345,36 @@ test('限时活动按当前阶段动态计入今日完成、待办、未知和�
     assert.deepEqual([v.done,v.todo,v.pending,v.locked,v.total,v.confirmed],[done,todo,pending,locked,total,total-pending]);
     assert.equal(v.headline,done+' / '+total);
   };
-  check(view(),2,3,0,0,5);
-  check(view(arceus('shield',2)),2,4,0,0,6);
-  check(view(arceus('spent',0)),3,3,0,0,6);
-  assert.equal(view(arceus('spent',0)).compactSummary,'待做 3');
-  check(view(arceus('capture')),2,4,0,0,6);
-  check(view(arceus('caught')),3,3,0,0,6);
-  for(const phase of ['shield-sync','held','sign-in'])check(view(arceus(phase,0)),2,3,1,0,6);
-  check(view(arceus('shield',null)),2,3,1,0,6);
-  check(view(arceus('spent',null)),2,3,1,0,6);
+  check(view(),2,4,0,0,6);
+  check(view(arceus('shield',2)),2,5,0,0,7);
+  check(view(arceus('spent',0)),3,4,0,0,7);
+  assert.equal(view(arceus('spent',0)).compactSummary,'待做 4');
+  check(view(arceus('capture')),2,5,0,0,7);
+  check(view(arceus('caught')),3,4,0,0,7);
+  for(const phase of ['shield-sync','held','sign-in'])check(view(arceus(phase,0)),2,4,1,0,7);
+  check(view(arceus('shield',null)),2,4,1,0,7);
+  check(view(arceus('spent',null)),2,4,1,0,7);
   assert.doesNotMatch(view(arceus('spent',null)).events[0].detail,/今日护盾次数已用完/);
-  for(const phase of ['challenge','chroma','elite'])check(view(mega(phase,{step:3})),2,4,0,0,6);
-  check(view(mega('done')),3,3,0,0,6);
-  check(view(mega('base')),2,3,0,1,6);
-  check(view(mega('sync',{boss:null})),2,3,1,0,6);
-  check(view(mega('done',{boss:null})),2,3,1,0,6);
-  check(view(mega('elite',{step:9})),2,3,1,0,6);
-  check(view(arceus('spent',0),mega('done')),4,3,0,0,7);
-  check(view(arceus('spent',0),mega('chroma')),3,4,0,0,7);
-  check(view(arceus('spent',0),mega('sync')),3,3,1,0,7);
-  check(view(arceus('spent',0,{until:time})),2,3,0,0,5);
-  check(view(arceus('done',0)),2,3,0,0,5); // 并非该首领有效阶段
-  check(view(arceus('spent',0),arceus('spent',0)),3,3,0,0,6);
-  assert.equal(ui.model({...data,gameTime:null},null,{legends:{events:[arceus('spent',0)]}}).total,5);
-  assert.equal(ui.model({...data,dayKey:'2026-12-23'},null,{legends:{events:[arceus('spent',0)]}}).total,5);
+  for(const phase of ['challenge','chroma','elite'])check(view(mega(phase,{step:3})),2,5,0,0,7);
+  check(view(mega('done')),3,4,0,0,7);
+  check(view(mega('base')),2,4,0,1,7);
+  check(view(mega('sync',{boss:null})),2,4,1,0,7);
+  check(view(mega('done',{boss:null})),2,4,1,0,7);
+  check(view(mega('elite',{step:9})),2,4,1,0,7);
+  check(view(arceus('spent',0),mega('done')),4,4,0,0,8);
+  check(view(arceus('spent',0),mega('chroma')),3,5,0,0,8);
+  check(view(arceus('spent',0),mega('sync')),3,4,1,0,8);
+  check(view(arceus('spent',0,{until:time})),2,4,0,0,6);
+  check(view(arceus('done',0)),2,4,0,0,6); // 并非该首领有效阶段
+  check(view(arceus('spent',0),arceus('spent',0)),3,4,0,0,7);
+  assert.equal(ui.model({...data,gameTime:null},null,{legends:{events:[arceus('spent',0)]}}).total,6);
+  assert.equal(ui.model({...data,dayKey:'2026-12-23'},null,{legends:{events:[arceus('spent',0)]}}).total,6);
 });
 
 test('限时和日常共用 36px 图标槽、定宽状态列和单个原生整卡入口；隐藏活动不能由旧焦点打开', () => {
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const cards=[...html.matchAll(/<li class="pc-today-task pc-today-card"[^>]*>([\s\S]*?)<\/li>/g)];
-  assert.equal(cards.length,7);
+  assert.equal(cards.length,8);
   for(const [,inside] of cards){
     assert.match(inside,/class="pc-today-task-icon"/);assert.match(inside,/class="pc-today-state"/);
     assert.equal((inside.match(/<button\b/g)||[]).length,1);

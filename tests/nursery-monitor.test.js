@@ -61,3 +61,8 @@ test('看板按账号与个体显示目标，蛋位倒计时向上取分且不�
  assert.match(html,/3:51/);assert.match(html,/已就绪 1/);
  assert.doesNotMatch(html,/uid=/);
 });
+test('蛋位按真实UID联结，已确认与预计闪光严格区分',()=>{
+ const s=state(),snap={eggs:[{uid:'f',id:25,parentUid:'p',shinyState:'predicted-shiny'},{uid:'e',id:175,parentUid:'q',shinyState:'shiny',berryUsed:true}]};
+ const v=M.project(s,'same',10000,null,()=>({snapshot:snap,targets:[{id:175,parents:['q']}]}));
+ assert.deepEqual(v.eggs.map(e=>[e.id,e.shinyState]),[[175,'shiny'],[25,'predicted-shiny']]);assert.match(M.render(v),/已确认闪光.*匹配定向目标.*已用靛莓果/);
+});

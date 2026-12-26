@@ -3,12 +3,12 @@
   'use strict';
   const TASKS = Object.freeze([
     ['candy', '糖果工厂'], ['bloc', '口味方块'], ['under', '地下通道'],
-    ['raid', '每日异色团体战'], ['trade', '每日闪光交换']
+    ['raid', '每日异色团体战'], ['trade', '每日闪光交换'], ['gifts', '好友礼物']
   ]);
-  const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换' };
+  const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换', gifts:'去好友' };
   const QUICK = [['road','路闪追踪','✦','road'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
   const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-nav-icon')||fallback;
-  const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄']};
+  const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄'],gifts:['gift','✉']};
   const states = { done: '已完成', todo: '待做', 'in-progress': '进行中', unknown: '待核实',
     locked: '未解锁', 'await-page': '待同步', loading: '读取中', stale: '需更新' };
   const meanings = { used: '已用次数', completed: '已完成', claimed: '已领取' };
@@ -70,7 +70,7 @@
   // 默认页只保留能立即决定下一步的短提示，原始长说明留在同一详情面板。
   function compactHint(id, data, state, sameDay) {
     if (!sameDay) return state === 'stale' ? '等待今日同步' : '';
-    if (state === 'await-page') return '进入游戏对应页面同步';
+    if (state === 'await-page') return id === 'gifts' ? text(data.hint) : '进入游戏对应页面同步';
     const d = data.details || {};
     const hints = [];
     if (id === 'under') {
@@ -115,6 +115,8 @@
     else if (!sourceKnown && ['done','todo','in-progress','locked'].includes(state)) state = 'unknown';
     else if (data.freshness === 'stale' && ['done','todo','in-progress'].includes(state)) state = 'stale';
     const p = sourceKnown && !['locked','loading'].includes(state) ? progress(data.progress) : null;
+    const giftCounts = id === 'gifts' && sameDay && data.freshness === 'live' && ['done','todo'].includes(state) &&
+      count(data.details?.incoming) && count(data.details?.sendable) ? data.details : null;
     const usedUp = state === 'done' && p?.meaning === 'used';
     const status = usedUp ? '次数用完' : states[state];
     const observed = paris(data.observedAt);
@@ -129,11 +131,11 @@
     const remaining = id === 'trade' && sameDay && data.freshness==='live' && Array.isArray(data.breakdown) && data.breakdown.length === 3 &&
       data.breakdown.every(r=>count(r?.remaining)) ? data.breakdown.reduce((n,r)=>n+r.remaining,0) : null;
     const realtime=sameDay&&data.freshness==='live';
-    const action = (sameDay && sourceKnown && !['done','locked','loading'].includes(state) || state === 'await-page') ? TASK_LINKS[id] : null;
+    const action = (sameDay && sourceKnown && !['done','locked','loading'].includes(state) || state === 'await-page' || (id === 'gifts' && realtime && state === 'done')) ? TASK_LINKS[id] : null;
     const boss = id === 'raid' && sameDay && data.freshness==='live' && data.details?.regions?.length === 1 ? data.details.regions[0].boss : null;
     return { id, label, state, realtime, action, remaining, bossId: count(boss)&&boss>0&&boss<=999999?boss:null, status: id === 'raid' && state === 'todo' ? '待捕获' : status,
-      progress: p, value: p ? number(p.value) + ' / ' + number(p.limit) : '—',
-      meaning: p ? meanings[p.meaning] : '', hint, compactHint: compactHint(id, data, state, sameDay), meta: meta.join(' · '), detail };
+      progress: p, value: giftCounts ? '待收 ' + number(giftCounts.incoming) : p ? number(p.value) + ' / ' + number(p.limit) : '—',
+      meaning: giftCounts ? '可送 ' + number(giftCounts.sendable) : p ? meanings[p.meaning] : '', hint, compactHint: compactHint(id, data, state, sameDay), meta: meta.join(' · '), detail };
   }
   function roadView(raw, key) {
     const r = raw?.road || raw || {};
@@ -394,7 +396,7 @@
         const go=!!t.action&&canNavigate(t.id);
         visible(t.id+'-jump',go);
         if(t.id==='raid')icon('raid-icon',t.bossId,gameIcon(...TASK_ICONS.raid));
-        set(t.id + '-status', states[t.state]); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
+        set(t.id + '-status', t.id === 'gifts' && t.state === 'done' ? '暂无待办' : states[t.state]); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
         visible(t.id + '-meaning', !!t.meaning);
         meter(t.id + '-progress', t.progress, t.realtime?context:null);
         set(t.id + '-hint',t.compactHint||t.hint); visible(t.id + '-hint',!!t.compactHint);

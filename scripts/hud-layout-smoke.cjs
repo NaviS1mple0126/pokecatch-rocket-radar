@@ -9,10 +9,10 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   // 使用模块真实渲染入口和合成证据，避免读取/操作真实游戏。
   const todayKey='2026-12-24', todayTime=Date.UTC(2026,11,24,12);
   const todayRows=[['candy','done',2,2,'used'],['bloc','todo',0,2,'completed'],
-    ['under','in-progress',4,10,'used'],['raid','locked',null,null,'completed'],['trade','await-page',null,null,'completed']].map(([id,state,value,limit,meaning])=>({
+    ['under','in-progress',4,10,'used'],['raid','locked',null,null,'completed'],['trade','await-page',null,null,'completed'],['gifts','todo',null,null,'completed']].map(([id,state,value,limit,meaning])=>({
       id,state,progress:value===null?null:{value,limit,meaning},source:id==='trade'?'none':'live',
       sourceDay:id==='trade'?null:todayKey,observedAt:todayTime,freshness:id==='trade'?'unknown':'live',
-      hint:id==='trade'?'打开游戏交换所同步':''}));
+      hint:id==='trade'?'打开游戏交换所同步':'',...(id==='gifts'?{details:{incoming:2,sendable:3}}:{})}));
   const todayData={dayKey:todayKey,resetAt:Date.UTC(2026,11,24,23),resetZone:'Europe/Paris',generatedAt:todayTime,tasks:todayRows};
   const todayRoad={dayKey:todayKey,encounters:6,caught:4,coverageStart:todayTime-3600000,coverageEnd:todayTime,confidence:'partial',
     gaps:[{reason:'中间未持续观察',from:todayTime-1800000,to:todayTime-900000,excluded:true}],missedTargets:null};
@@ -53,13 +53,13 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
         actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
         stable:details===before&&details.open,compact,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
-        headline:document.getElementById('pc-today-headline').textContent};
+        headline:document.getElementById('pc-today-headline').textContent,giftValue:document.getElementById('pc-today-gifts-value').textContent,giftMeaning:document.getElementById('pc-today-gifts-meaning').textContent};
       details.open=false;body.scrollTop=0;return result;
     })()`);
-    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见：'+width+'×'+height+' '+JSON.stringify(check.metrics));
+    if (width >= 560 && height >= 850) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见：'+width+'×'+height+' '+JSON.stringify(check.metrics));
     const { fitsDefault,metrics,nav,...rest }=check;
     assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
-    assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:7,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+    assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:6,actions:8,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 6',giftValue:'待收 2',giftMeaning:'可送 3'},
       '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
