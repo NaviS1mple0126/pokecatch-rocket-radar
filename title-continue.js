@@ -20,7 +20,8 @@
       const t=s?.trainer;
       return !t?.id || !t.since ? '' : PREF+JSON.stringify([root.location.origin,t.id,t.since,s.link?.from??null,s.link?.to??null,s.link?.side??null]);
     }
-    let key='', writes=false, renderId=0, lastButton=null, issued=false, cancelled=false, pending=false, left=false, enabled=false;
+    let key='', writes=false, renderId=0, issued=false, cancelled=false, pending=false, left=false, enabled=false, scheduled=null, watchedTitle=null, fastUntil=0;
+    let titleObserver=null, bodyObserver=null;
     async function refresh() {
       if (writes) return;
       const id=++renderId,k=account();
@@ -43,11 +44,11 @@
       if(!k||k!==account()||writes){await refresh();return;}
       writes=true;box.disabled=true;
       let failed=false;
-      try{await storage.set({[k]:on});enabled=on;cancelled=false;lastButton=null;}catch{failed=true;}
-      writes=false;await refresh();if(failed)status('保存失败，请重试');else if(on)tick();else status('已关闭');
+      try{await storage.set({[k]:on});enabled=on;cancelled=false;}catch{failed=true;}
+      writes=false;await refresh();if(failed)status('保存失败，请重试');else if(on){fastUntil=Date.now()+2000;tick();}else status('已关闭');
     };
-    root.addEventListener('pagehide',()=>{left=true;},{once:true});
-    root.addEventListener('pageshow',()=>{left=false;});
+    root.addEventListener('pagehide',()=>{left=true;if(scheduled!=null){root.clearTimeout?.(scheduled);scheduled=null;}});
+    root.addEventListener('pageshow',()=>{left=false;schedule();});
     function button(report=false) {
       const no = message => { if(report)status(message); return null; };
       const buttons=[...doc.querySelectorAll(selector)];
@@ -87,30 +88,50 @@
       return (j&&ownJob(j,s)&&j.phase!=='failed'&&cfg?.on!==false) ||
         (q&&ownQueue(q,s)&&((!['completed','stopped'].includes(q.phase)&&cfg?.on!==false)||q.bans?.length));
     }
+    // 首帧可用即检查，在游戏正文不做快速轮询。DOM 变化只监听 body
+    // 的直接子节点/标题标记以及当前标题自身，不扫描战斗区的动画子树。
+    function schedule(delay=0){
+      if(left||scheduled!=null)return;
+      scheduled=root.setTimeout(function wakeTitle(){scheduled=null;void tick();},delay);
+    }
+    function syncTitle(){
+      const next=doc.querySelectorAll('.title-fx')[0]||null;
+      if(next!==watchedTitle){
+        titleObserver?.disconnect();watchedTitle=next;fastUntil=next?Date.now()+2000:0;
+        if(next)titleObserver?.observe(next,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','disabled','aria-disabled','inert']});
+      }
+      return !!next;
+    }
     async function tick(){
       if(left||writes||pending)return;
-      pending=true;
+      pending=true;let retrySoon=false;
       try {
-        if(!doc.querySelectorAll('.title-fx').length){
-          lastButton=null;issued=false;cancelled=false;
+        const title=syncTitle();
+        if(!title){
+          issued=false;cancelled=false;
           if(panel.hidden)return;
-        }
+        }else if(issued&&panel.hidden){status('已点击继续');return;}
         const s=read(),k=account(s);
-        if(k!==key||!panel.hidden)await refresh();
-        if(!k){status('等待读取当前存档');return;}
+        if(!k){key='';enabled=false;box.checked=false;box.disabled=true;status('等待读取当前存档');retrySoon=title;return;}
+        // One account/preference/job read instead of a separate settings refresh.
         const v=await storage.get([k,JOB,QUEUE,CFG]);
-        enabled=v[k]===true;
+        if(left||writes||account()!==k){retrySoon=title;return;}
+        key=k;enabled=v[k]===true;box.checked=enabled;box.disabled=false;
         if(!enabled){status('已关闭');return;}
-        if(!doc.querySelectorAll('.title-fx').length){status('已开启，标题页自动继续');return;}
+        if(!syncTitle()){status('已开启，标题页自动继续');return;}
         if(issued){status('已点击继续');return;}
         if(cancelled){status('已交给手动操作');return;}
-        if(root.PCG_UPDATE_UI?.riskAccepted?.()!==true){status('请先确认版本风险提示');return;}
+        if(root.PCG_UPDATE_UI?.riskAccepted?.()!==true){status('请先确认版本风险提示');retrySoon=true;return;}
         if(blocked(v,s)||offlineHeld()||root.PCG_OFFLINE_AUTO_V2_API?.busy||root.PCG_LEGEND_SWEEP_API?.sweeping){status('离线神兽操作中，暂停');return;}
         const b=button(true);
-        if(!b){lastButton=null;return;}
-        if(lastButton!==b){lastButton=b;status('正在准备继续');return;}
+        if(!b){
+          const options=[...doc.querySelectorAll(selector)];
+          retrySoon=options.length===0||options.length===1&&(!visible(options[0])||options[0].disabled||options[0].getAttribute?.('aria-disabled')==='true');
+          return;
+        }
+        // 和伊布一样首次发现可用按钮就准备继续；不再额外等 1.5 秒。
+        // 后台预测窗口检查后，再核对当前 Web Locks，保持原先的互斥顺序。
         if(await rt.sendMessage({type:'pcg-title-continue-idle'})!==true){status('等待离线预测结束');return;}
-        // Web Locks 是辅助核验；旧浏览器没有此 API 时原有任务记录和后台互斥仍生效。
         const locks=await root.navigator?.locks?.query?.();
         if(locks&&[...locks.held,...locks.pending].some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name))){status('等待离线神兽操作结束');return;}
         const latest=await storage.get([k,JOB,QUEUE,CFG]);
@@ -118,12 +139,20 @@
           root.PCG_OFFLINE_AUTO_V2_API?.busy||root.PCG_LEGEND_SWEEP_API?.sweeping||root.PCG_UPDATE_UI?.riskAccepted?.()!==true)return;
         issued=true;status('已点击继续');b.click();
       }catch{status('暂未确认可继续，稍后重试');}
-      finally{pending=false;}
+      finally{pending=false;if(retrySoon&&!issued&&!cancelled&&syncTitle()&&Date.now()<fastUntil)schedule(150);}
     }
     // 不依据 navigation.type，也不在超时后永久失效。标题页出现/用户刚开启均可接续。
     const userAction=e=>{if(e.isTrusted&&e.target?.closest?.('.title-fx button,.title-fx a,.title-fx input,.title-fx select'))cancelled=true;};
     doc.addEventListener('pointerdown',userAction,true);doc.addEventListener('keydown',userAction,true);
-    root.setInterval(tick,1500);
+    if(typeof root.MutationObserver==='function'&&doc.body){
+      titleObserver=new root.MutationObserver(function titleChanged(){if(!issued&&!cancelled){fastUntil=Date.now()+2000;schedule();}});
+      bodyObserver=new root.MutationObserver(function bodyChanged(){const had=!!watchedTitle,has=syncTitle();if(had!==has||has&&!issued&&!cancelled)schedule();});
+      bodyObserver.observe(doc.body,{childList:true,attributes:true,attributeFilter:['class']});
+    }
+    root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{
+      if(area==='local'&&syncTitle()&&(Object.hasOwn(changes,key)||[JOB,QUEUE,CFG].some(k=>Object.hasOwn(changes,k))||Object.keys(changes).some(k=>k.startsWith('pcg.risk.accepted.')))){fastUntil=Date.now()+2000;schedule();}
+    });
+    root.setInterval(tick,1500);schedule();
   }
   root.PCG_TITLE_CONTINUE={bind};
 })(typeof window!=='undefined'?window:globalThis);

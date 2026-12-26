@@ -119,24 +119,24 @@
   }
   // 同一原创 16×16 火箭队像素徽章用于标题、侧边开关与浏览器图标；无渐变/抗锯齿外轮廓。
   const pixelBadge = [
-    '..bbbbbbbbaaaa..',
-    '.bcccccccccccca.',
-    'bcecccccccccceca',
-    'bcdhhhhhhhhdddda',
-    'bcdhrrrrrrhrddda',
-    'bcdhrsssssrrsdda',
-    'bcdhrsddddrrsdda',
-    'bcdhrrrrrrrrsdda',
-    'acdrrrrrrrsssdda',
-    'acdrrsrrrssdddda',
-    'acdrrsdrrrddddda',
-    'acdrrsddrrrdddda',
-    'acdrrsdddrrrddda',
-    'acedssddddsssdda',
-    '.adddddddddddda.',
-    '..aaaaaaaaaaaa..'
+    '.aaaaaaaaaaaaaa.',
+    'adddddddddddddda',
+    'adddddddddddddda',
+    'addrrrrrrrrdddda',
+    'addrrrrrrrrrddda',
+    'addrrrddddrrrdda',
+    'addrrrddddrrrdda',
+    'addrrrrrrrrrddda',
+    'addrrrrrrrrdddda',
+    'addrrrdrrrddddda',
+    'addrrrddrrrdddda',
+    'addrrrdddrrrddda',
+    'addrrrddddrrrdda',
+    'adddddddddddddda',
+    'adddddddddddddda',
+    '.aaaaaaaaaaaaaa.'
   ];
-  const badgeColors = { a:'#883143', b:'#ec687b', c:'#24202a', d:'#13141b', e:'#432131', s:'#86263c', r:'#ff566a', h:'#ffaab2' };
+  const badgeColors = { a:'#8b3043', d:'#17171e', r:'#ff4b64' };
   const badgeTiles = Object.entries(badgeColors).map(([key,fill]) => {
     let runs = '';
     pixelBadge.forEach((row,y) => {
@@ -171,18 +171,10 @@
     <section class="pc-widget" id="pc-panel" aria-label="火箭队" hidden>
       <header class="pc-header" id="pc-header">
         <svg class="pc-city" viewBox="0 0 96 28" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" data-pc-pixel-banner="hq" aria-hidden="true" focusable="false">
-          <path fill="#231721" d="M0 0h96v28H0z"/>
-          <path fill="#4b1c2b" d="M32 2h24v2h5v3h4v4h2v8h-2v5h-4v4H28v-4h-3v-5h-2v-8h2V7h3V4h4z"/>
-          <path fill="#783042" d="M35 4h19v2h5v4h3v8h-3v4h-5v2H35v-2h-4v-4h-3v-8h3V6h4z"/>
-          <path class="pc-sweep" fill="#9e4152" d="M9 4h8v1H9zM74 5h11v1H74zM81 8h5v1h-5zM18 8h4v1h-4z"/>
-          <path fill="#39202c" d="M0 28V17h7v-5h8v4h6v-7h5v8h9v-4h5v15zM60 28V11h7v7h7v-5h7v-4h5v6h6v4h4v9z"/>
-          <path fill="#14141c" d="M0 28V22h6v-3h6v3h6V15h10v4h5v-6h7v15zM59 28V18h8v4h7V14h11v5h5v3h6v6z"/>
-          <path fill="#1b1922" d="M36 28V17h5V9h4V5h4V1h2v4h4v4h4v8h5v11z"/>
-          <path fill="#8f3646" d="M48 7h4v2h-4zM42 11h3v1h-3zM55 11h3v1h-3zM42 24h16v1H42zM48 26h4v2h-4z"/>
-          <path fill="#111219" d="M44 13h12v10H44z"/>
-          <path fill="#e96b7b" d="M46 14h6v1h1v3h-1v1h-2v1h2v2h-2v-2h-2v2h-2zM48 16v2h3v-2z" fill-rule="evenodd"/>
-          <path fill="#7c3a48" d="M8 23h2v2H8zM20 17h2v2h-2zM25 20h2v2h-2zM35 16h2v2h-2zM67 23h2v2h-2zM76 16h2v2h-2zM81 21h2v2h-2zM91 24h2v2h-2z"/>
-          <rect class="pc-beacon" x="49" y="0" width="2" height="2" fill="#ff9eaa"/>
+          <path fill="#1b1820" d="M0 0h96v28H0z"/>
+          <path fill="#39202c" d="M14 5h16v2H14zM30 7h5v1h-5zM66 17h13v2H66zM79 19h8v1h-8z"/>
+          <path class="pc-sweep" fill="#6a2638" d="M38 3h21v1H38zM52 24h19v1H52zM76 6h7v1h-7z"/>
+          <rect class="pc-beacon" x="62" y="3" width="2" height="1" fill="#9a4052"/>
         </svg>
         <span class="pc-brand-icon">${emblem('header')}</span>
         <div class="pc-brand"><strong>火箭队</strong><span class="pc-brand-caption">作者 清明上河笑</span></div>

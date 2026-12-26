@@ -38,21 +38,21 @@
       '<div id="pc-nature-forecast" class="pc-nature-forecast"></div>'+
       '<div id="pc-nature-stock" class="pc-nature-stock"></div><div class="pc-nature-target pc-nature-reserves"><label>彩虹保留<input id="pc-nature-reserve-rainbow" type="number" min="0" max="999999" value="0"></label><label>所选口味保留<input id="pc-nature-reserve-flavor" type="number" min="0" max="999999" value="0"></label></div>'+
       '<div id="pc-nature-plan" class="pc-nature-plan" role="status"></div>'+
-      '<div class="pc-nature-actions"><button id="pc-nature-start" type="button" disabled>开始喂食</button><button id="pc-nature-stop" type="button" disabled>暂停</button></div></article>'+
+      '<div class="pc-nature-actions"><button id="pc-nature-start" type="button" aria-describedby="pc-nature-plan" disabled>开始喂食</button><button id="pc-nature-stop" type="button" disabled hidden>暂停</button></div></article>'+
       '<div id="pc-nature-recovery" class="pc-nature-recovery" hidden><p>上次操作未核实，请先核对游戏中的实际性格与库存。</p><label class="pc-nature-check"><input type="checkbox" id="pc-nature-ack">已核对，不重复执行上次操作</label><button id="pc-nature-clear" type="button">解除保护（保持暂停）</button></div>'+
-      '<p id="pc-nature-status" role="status" class="pc-nature-status">尚未启用自动喂食</p><p class="pc-nature-muted">彩虹重抽减项并清空口味；补全不吃彩虹。</p></section>';
+      '<p id="pc-nature-status" role="status" class="pc-nature-status">选择一只精灵和培养目标，本次喂完即停。</p><p class="pc-nature-muted">彩虹重抽减项并清空口味；补全不吃彩虹。</p></section>';
   }
   function bind($,{inventoryRead,statusRead,previewRead,session,planner=root.PCG_NATURE_PLANNER,scopeRead,visible=()=>true,clock=Date.now}={}){
     const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','mode','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','start','stop','recovery','ack','clear','status'];
     if(!ids.every(id=>get(id)))return {pulse(){},tick(){}};
-    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',lastStock='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null,retainedInfo=null,finishedDetail=false;
+    let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,targetTd=null,lastScan=0,lastStatus=0,lastRows='',lastForecast='',lastStock='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null,retainedInfo=null,finishedDetail=false,receipt=null,resultCaptured=false;
     const locations={pc:'电脑',team:'队伍',nursery:'培育屋',underground:'地下通道',reserved:'活动队伍'};
     const category=()=>['topup','ranked','maxrank','search'].includes(get('filter').value)?get('filter').value:'topup';
     const busy=()=>{const s=session.state();return starting||s.working||['waiting','running'].includes(s.phase);};
     function resetInventory(keepPage=false,keepDetail=false){
       wantedPage=keepPage?page:null;rows=new Map();offset=0;complete=false;total=null;page=0;
       latestOffer=pressedOfferKey=null;lastRows='';
-      if(!keepDetail){retainedInfo=null;finishedDetail=false;selected=snapshot=targetTd=null;lastForecast=lastStock='';get('selected').hidden=true;
+      if(!keepDetail){retainedInfo=null;finishedDetail=false;receipt=null;resultCaptured=false;get('status').textContent='';selected=snapshot=targetTd=null;lastForecast=lastStock='';get('selected').hidden=true;
         get('recommendation').innerHTML='';get('flavor').value='';}
       skipped=0;readIssue=scope?'':'等待游戏账号或背包就绪';
       renderList();renderStatus();
@@ -66,8 +66,11 @@
       const live=scopeRead?.()||'';
       if(live!==scope){resetScope(live);return false;}
       if(completed.scope!==scope||state.cfg?.scope!==scope||state.cfg?.uid!==completed.uid)return false;
-      if(state.phase!=='done'&&!(state.spentRainbow>0||state.spentFlavor>0))return false;
-      retainedInfo=rows.get(completed.uid)||retainedInfo||snapshot?.mon;finishedDetail=true;targetTd=null;
+      if(state.phase!=='done'&&!(state.spentRainbow>0||state.spentFlavor>0||state.spentBP>0))return false;
+      retainedInfo=rows.get(completed.uid)||retainedInfo||snapshot?.mon;finishedDetail=true;targetTd=null;resultCaptured=false;
+      const color=colors[state.cfg.target?.topUpStat||state.cfg.target?.up]||'口味';
+      receipt=(state.phase==='done'?'喂食完成':'本次已停止')+' · 已核实消耗：彩虹 '+(state.spentRainbow??0)+' 颗、'+color+' '+(state.spentFlavor??0)+' 颗 · 购买花费 '+(state.spentBP??0)+' 对战点';
+      get('plan').textContent=receipt;
       resetInventory(true,true);readSelected();return true;
     }
     function chooseConfig(allowTradeoff=false){
@@ -92,11 +95,11 @@
       get('inventory-note').textContent=readIssue?'暂未读完：'+readIssue:(complete?'已读取 ':'正在读取 ')+(complete?rows.size:offset)+(total!=null&&!complete?' / '+total:'')+' 只 · 符合筛选 '+all.length+' 只'+(skipped?' · '+skipped+' 只数据待核实':'');
       get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page>=pages-1;
     }
-    function renderRecommendation(){const html=recommendationMarkup(snapshot?.recommendation,role),el=get('recommendation');if(el.innerHTML!==html)el.innerHTML=html;}
+    function renderRecommendation(){const detail=recommendationMarkup(snapshot?.recommendation,role),html=finishedDetail&&!detail.includes('pc-nature-attributes')?'<p class="pc-nature-muted">游戏暂未返回六项能力数值。</p>':detail,el=get('recommendation');if(el.innerHTML!==html)el.innerHTML=html;}
     get('recommendation').onclick=e=>{const next=e.target?.closest?.('[data-nature-role]')?.dataset?.natureRole;if(!['output','support'].includes(next)||next===role)return;role=next;renderCurrent();};
     function renderCurrent(){
       get('selected').hidden=!selected;if(!selected||!snapshot?.mon)return;
-      if(get('selected').dataset){get('selected').dataset.readOnly=String(snapshot.readOnly===true);get('selected').dataset.unavailable='false';}
+      if(get('selected').dataset){get('selected').dataset.readOnly=String(snapshot.readOnly===true);get('selected').dataset.unavailable='false';get('selected').dataset.finished=String(finishedDetail);}
       const m=snapshot.mon,info=rows.get(m.uid)||retainedInfo,n=m.nature||planner.natureOf(m.taste)||{},up=get('flavor').value,topup=get('mode').value==='topup';
       const mult=m.nature?.multipliers||planner.multipliers?.(m.taste)||{},positives=Object.keys(stats).filter(k=>Number(mult[k])>1.000001);
       get('current').innerHTML='<div class="pc-nature-current"><span>'+(root.PCG_MON_VISUALS?.thumb?.(m.id,(m.shiny??info?.shiny)===true,true)||'')+'</span><div><b>'+esc(name(m.id))+((m.shiny??info?.shiny)?' ✦':'')+'</b><p>'+esc(label(n.up,n.dn))+(snapshot.readOnly===true?' · '+esc(locations[m.location]||locations[info?.location]||'仅查看')+' · 仅查看':'')+'</p><small>'+(positives.map(k=>stats[k]+' ＋'+pct(mult[k]-1)).join(' · ')||'尚未形成口味')+'</small></div></div>';renderRecommendation();
@@ -123,8 +126,8 @@
       const cost=remaining?'预计消耗：彩虹 '+remaining.rainbow+' 颗 · '+(cfg?colors[cfg.target.up]:'口味')+' '+remaining.flavor+' 颗':'';
       const buyNote=result?.purchase?'；缺少 '+Object.entries(result.purchase.items).map(([k,n])=>(k===P.RAINBOW?'彩虹':colors[cfg.target.up])+' '+n+' 颗（'+result.purchase.prices[k]+' 点/颗）').join('，')+' · 购买共 '+result.purchase.cost+' 对战点（现有 '+result.purchase.bp+'）':'';
       const resetWarning=reset?'<br>彩虹会清空已培养口味。':'';
-      const notes=change.length?'<br>原有口味变化：'+change.map(x=>esc(stats[x.stat]||x.stat)+' '+pct(x.from)+' → '+pct(x.to)).join('；'):'';
-      get('plan').innerHTML=finishedDetail?'本次喂食已结束 · 上方已重新读取名单':snapshot.readOnly===true?esc(snapshot.reason||'当前仅可查看，暂不能喂食。'):
+      const notes=change.length?'<br>会覆盖原有口味。原有口味变化：'+change.map(x=>esc(stats[x.stat]||x.stat)+' '+pct(x.from)+' → '+pct(x.to)).join('；'):'';
+      get('plan').innerHTML=finishedDetail?esc(receipt):snapshot.readOnly===true?esc(snapshot.reason||'当前仅可查看，暂不能喂食。'):
         esc(can?cost+buyNote:(result?.reason||'先选择培养目标。'))+(can?resetWarning+notes:'');
       for(const id of ['refresh','search','filter','shiny','mode','flavor','horizon','reserve-rainbow','reserve-flavor'])get(id).disabled=busy()||snapshot.readOnly===true&&['reserve-rainbow','reserve-flavor'].includes(id);
       renderStatus();
@@ -134,11 +137,14 @@
       const state=session.state(),active=busy(),can=!!latestOffer&&!!snapshot&&!active&&!state.blocked,risk=can&&latestOffer.risk;
       get('recovery').hidden=!state.blocked;get('clear').disabled=active||!get('ack').checked||state.blocked?.kind!=='pending';
       for(const id of ['refresh','search','filter','shiny'])get(id).disabled=active;
-      const start=get('start'),buy=can&&latestOffer.purchase,label=buy?(risk?'购买并覆盖口味':'购买并喂食'):(risk?'覆盖口味并喂食':'开始喂食');
+      const start=get('start'),buy=can&&latestOffer.purchase,label=buy?'购买并喂食':'开始喂食';
       if(start.textContent!==label)start.textContent=label;
       if(start.dataset)start.dataset.risk=String(!!risk);
       start.title=risk?'将按上方方案减少或清空原有口味':'按上方预计消耗喂食';
-      start.disabled=!can;get('stop').disabled=!active;
+      start.disabled=!can;start.hidden=active||finishedDetail;
+      const executing=starting||['running','waiting'].includes(state.phase);
+      get('stop').disabled=!executing;get('stop').hidden=!executing;
+      get('status').hidden=!get('status').textContent||(finishedDetail&&state.phase==='done');
     }
     function scan(){
       if(!scope||complete||busy())return;
@@ -162,7 +168,7 @@
       renderList();
     }
     function readSelected(){
-      if(!selected)return;
+      if(!selected||finishedDetail&&resultCaptured)return;
       const info=rows.get(selected)||retainedInfo,horizon=Number(get('horizon').value)||defaultHorizon,request={uid:selected,scope,horizon,recommendation:true};
       get('selected').hidden=false;
       let s=statusRead(request);
@@ -173,10 +179,11 @@
           s={...preview,mon:{...preview.mon,eligible:false},readOnly:true,reason:preview.reason||failure||'当前仅可查看；原生喂食资格待核实'};
         }else{
           snapshot=latestOffer=targetTd=null;lastForecast='';if(get('selected').dataset)get('selected').dataset.unavailable='true';get('current').textContent=name(info?.id)+' · '+(preview?.reason||failure||'所选精灵暂不可核实');get('start').disabled=true;
-          for(const id of ['forecast','stock','plan','target-label','recommendation'])get(id).textContent='';renderStatus();return;
+          for(const id of ['forecast','stock','target-label','recommendation'])get(id).textContent='';
+          get('plan').textContent=finishedDetail?receipt:'';if(get('selected').dataset)get('selected').dataset.finished=String(finishedDetail);renderStatus();return;
         }
       }
-      snapshot=s;retainedInfo={...info,uid:s.mon.uid,id:s.mon.id};
+      snapshot=s;if(finishedDetail)resultCaptured=true;retainedInfo={...info,uid:s.mon.uid,id:s.mon.id};
       const location=s.readOnly===true?(s.mon.location||info?.location):['team','reserved'].includes(s.mon.location)?s.mon.location:'pc',eligible=s.readOnly!==true&&s.mon.eligible===true;
       if(rows.has(selected)&&info&&(info.location!==location||info.eligible!==eligible)){rows.set(selected,{...info,location,eligible});renderList();}
       renderCurrent();
@@ -198,7 +205,7 @@
     get('search').oninput=()=>{if(category()==='search'){if(busy())return;resetScope(scope);pulse(true);}else{wantedPage=null;page=0;renderList();}};
     get('filter').onchange=get('shiny').onchange=()=>{if(busy())return;resetScope(scope);pulse(true);};
     get('prev').onclick=()=>{wantedPage=null;page--;renderList();};get('next').onclick=()=>{wantedPage=null;page++;renderList();};
-    get('list').onclick=e=>{if(busy())return;const id=e.target?.closest?.('[data-nature-uid]')?.dataset?.natureUid;if(!rows.has(id))return;selected=id;retainedInfo=rows.get(id);finishedDetail=false;snapshot=null;targetTd=null;get('mode').value=category()==='topup'||category()==='search'&&rows.get(id).needsTopUp===true?'topup':'predict';get('flavor').value='';renderList();readSelected();};
+    get('list').onclick=e=>{if(busy())return;const id=e.target?.closest?.('[data-nature-uid]')?.dataset?.natureUid;if(!rows.has(id))return;selected=id;retainedInfo=rows.get(id);finishedDetail=false;receipt=null;resultCaptured=false;get('status').textContent='';snapshot=null;targetTd=null;get('mode').value=category()==='topup'||category()==='search'&&rows.get(id).needsTopUp===true?'topup':'predict';get('flavor').value='';renderList();readSelected();};
     get('forecast').onclick=e=>{if(busy())return;const td=Number(e.target?.closest?.('[data-nature-td]')?.dataset?.natureTd);if(!int(td))return;targetTd=td;renderCurrent();};
     for(const id of ['mode','flavor','horizon','reserve-rainbow','reserve-flavor'])get(id).onchange=()=>{if(id==='mode'||id==='flavor')targetTd=null;if(id==='horizon'){snapshot=null;readSelected();}else renderCurrent();};
     async function startOffer(offer){
@@ -221,7 +228,7 @@
       if(pressed!=null&&pressed!==latestOffer.key){renderStatus('方案有变化，请核对新消耗后再开始。');return;}
       await startOffer(latestOffer);
     };
-    get('stop').onclick=()=>session.stop();
+    get('stop').onclick=()=>{if(starting||['running','waiting'].includes(session.state().phase))session.stop();};
     get('ack').onchange=()=>renderStatus();
     get('clear').onclick=async()=>{await session.acknowledge(scope,get('ack').checked);get('ack').checked=false;renderStatus();};
     return {pulse,tick,status:renderStatus};

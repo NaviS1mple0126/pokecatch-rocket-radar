@@ -32,23 +32,32 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const nav=document.getElementById('pc-nav'),action=document.getElementById('pc-tab-today'),title=document.getElementById('pc-today-title');
       const avatar=document.getElementById('pc-today-leader');
       const avatarRect=avatar.getBoundingClientRect(),canvas=document.getElementById('pc-today-avatar-canvas'),placeholder=document.getElementById('pc-today-avatar-placeholder');
-      const result={avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
+      const cards=[...panel.querySelectorAll('.pc-today-card')].filter(card=>card.getClientRects().length);
+      const sameSlot=cards.every(card=>{
+        const icon=card.querySelector('.pc-today-task-icon').getBoundingClientRect(),chip=card.querySelector('.pc-today-state').getBoundingClientRect();
+        return icon.width===36&&icon.height===36&&chip.width===48&&chip.height===21;
+      });
+      const coverage=cards.every(card=>{
+        const button=card.querySelector('.pc-today-card-jump'),r=card.getBoundingClientRect(),hit=button?.getBoundingClientRect();
+        return button && (button.hidden ? !button.getClientRects().length : hit.width>=r.width-2&&hit.height>=r.height-2);
+      });
+      const result={sameSlot,coverage,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
         avatarLocal:canvas.width===80&&canvas.height===80&&!avatar.querySelector('img')&&canvas.hidden!==placeholder.hidden&&getComputedStyle(canvas).imageRendering==='pixelated',
         nav:new Set([...nav.querySelectorAll('button')].map(e=>e.offsetTop)).size,
         navFits:nav.scrollWidth<=nav.clientWidth+1 && [...nav.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1),
-        tabText:action.textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
+        tabText:action.querySelector('.pc-nav-long').textContent.trim(),tabAria:action.getAttribute('aria-label'),heading:title.textContent.trim(),
         count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
-        horizontal:body.scrollWidth<=body.clientWidth+1,rows:panel.querySelectorAll('.pc-today-task').length,
-        actions:panel.querySelectorAll('button').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
+        horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
+        actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
         stable:details===before&&details.open,compact,fitsDefault,unknown:document.getElementById('pc-today-trade-value').textContent,
         headline:document.getElementById('pc-today-headline').textContent};
       details.open=false;body.scrollTop=0;return result;
     })()`);
     if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
     const { fitsDefault,nav,...rest }=check;
-    assert.ok(nav===1||nav===2, "六入口按面板宽度适配");
-    assert.deepEqual(rest,{avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:6,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:10,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
-      '今日六导航、未知进度与单正文滚动：'+width+'×'+height);
+    assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
+    assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:7,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
+      '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
   }

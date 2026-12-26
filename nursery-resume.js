@@ -99,7 +99,7 @@
     });}
     function enable(scope,queue,collectEggs,parents=[],mode='train',feed){return serial(async()=>{
       if(feed?.enabled&&!Object.keys(feed.fruits).length)throw err('FRUIT','请选择至少一种催产果子');
-      if(!uid(scope)||!validConfig(queue,parents,mode,feed)||(!queue.length&&!parents.length&&collectEggs!==true))throw err('CONFIG','名单或托管授权无效');
+      if(!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('CONFIG','名单或托管授权无效');
       const old=await read(scope);if(old?.pending)throw err('PENDING','上次操作结果待核实');
       return put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
     function pause(scope,session){return serial(async()=>{const v=await read(scope);if(!v||v.session!==session)return false;await put(scope,{...v,active:false});return true;});}

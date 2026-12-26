@@ -33,7 +33,6 @@
 #pc-hud #pc-nursery-task-queue article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;padding:5px 2px;border-bottom:1px solid var(--pc-line)}
 #pc-hud #pc-nursery-task-queue small,#pc-hud .pc-nursery-task>small,#pc-hud #pc-nursery-task-message{font-size:11px;color:var(--pc-muted)}
 #pc-hud .pc-nursery-task button{padding:4px 8px;min-height:28px}
-#pc-hud .pc-nursery-task-actions{display:flex;justify-content:flex-end;gap:5px;margin-top:6px}
 #pc-hud #pc-nursery-task-start:not(:disabled){background:var(--pc-red);color:#fff}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select{grid-template-columns:minmax(0,1fr) max-content}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nursery-task-select select{grid-column:1/-1}
@@ -91,8 +90,6 @@
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article .pc-nursery-order button{padding:3px 6px;min-width:26px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents)>p{margin:4px;font-size:12px;color:#c9d6e8}
 #pc-hud .pc-nursery-task label:has(#pc-nursery-task-collect){background:#314b47;color:#e4fff4;border:1px solid #508d7c;border-radius:7px;padding:7px;display:flex;align-items:center;gap:6px;font-weight:700}
-#pc-hud .pc-nursery-task-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
-#pc-hud .pc-nursery-task-actions button{min-height:34px;font-weight:700}
 #pc-hud .pc-nursery-task #pc-nursery-task-start:not(:disabled){background:linear-gradient(110deg,#b72446,#d82b52);border-color:#ff718a}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) auto}
 #pc-hud .pc-widget[data-panel-tight="true"] :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{grid-column:2;grid-row:2;text-align:left}
@@ -169,7 +166,6 @@
 #pc-hud :is(.pc-nursery-summary small,.pc-nursery-slot small,.pc-nursery-egg-progress small,.pc-nursery-message){font-size:12px}
 #pc-hud .pc-nursery-task h5{font-size:15px}
 #pc-hud .pc-nursery-task :is(select,input[type="search"],button){font-size:14px}
-#pc-hud .pc-nursery-task-actions button{min-height:36px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article{grid-template-columns:44px minmax(0,1fr) minmax(0,37%) auto}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article b{font-size:15px}
 #pc-hud :is(#pc-nursery-task-queue,#pc-nursery-task-parents) article small{font-size:12px;overflow-wrap:anywhere}
@@ -184,3 +180,10 @@
 #pc-hud .pc-mon-thumb>.tglow.t-rare{--tr:100%;--ta:82%}
 #pc-hud .pc-mon-thumb>.tglow.t-unique{--tr:104%;--ta:82%}
 #pc-hud .pc-mon-thumb>.tglow.t-legendary{background:radial-gradient(circle at 0 100%,#f5c518b8 0,#ff962875 38%,#f05a3233,#e63c3200 98%)}
+
+#pc-hud .pc-nursery-task-actions button{min-height:36px}
+#pc-hud .pc-nursery-master button{font-weight:700}
+#pc-hud .pc-nursery-master{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pc-hud .pc-nursery-master #pc-nursery-task-start[aria-checked=false]{background:var(--pc-panel,#262630);color:inherit;border:1px solid #686977}
+#pc-hud .pc-nursery-streams{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+#pc-hud .pc-nursery-streams b{font-weight:600}

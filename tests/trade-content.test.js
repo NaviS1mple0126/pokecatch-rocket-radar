@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(speed?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
@@ -52,6 +52,26 @@ for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','s
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='auto-switches'){
+  const instant=get('trade-mode-accept'),post=get('trade-mode-post'),set=async(el,value)=>{el.checked=value;await el.onchange({isTrusted:true});};
+  assert.equal(instant.checked,false);assert.equal(post.checked,false);assert.equal(post.disabled,false);
+  await set(post,true);assert.equal(post.checked,true);assert.equal(instant.checked,false);
+  get('launcher').onclick(); // hidden plugin, still in the primary game tab
+  for(let i=0;i<30&&!calls.includes('post-confirm');i++)await next();
+  assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);assert.equal(calls.filter(x=>x==='post-confirm').length,1);
+  get('launcher').onclick();get('subtab-trade').onclick();await next();await set(instant,true);await set(post,false);
+  const prefs=mem.get('pcg.trade.switches.v1:'+encodeURIComponent(scope));assert.equal(prefs.accept,true);assert.equal(prefs.post,false);
+  market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:4,want_id:0,have:[1,4,firstId],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
+  // No click on a batch, even when all posting slots are occupied.
+  for(let i=0;i<30&&!calls.includes('confirm');i++)await next();
+  assert.ok(calls.includes('confirm'),JSON.stringify(calls)+' '+get('trade-job').innerHTML);assert.equal(n.get().worldOuts.length,1);
+  const order=n.get().worldOuts[0],save=n.get();
+  n.set({...save,money:save.money+75000,mons:[...save.mons,order.mon],worldOuts:[],tradeLog:[{at:n.native.Date.now(),tid:order.id,uid:m.uid,id:m.id,shiny:true,step:'world-back'}]});
+  for(let i=0;i<28;i++)await next();
+  assert.equal(calls.filter(x=>x==='post-confirm').length,1);assert.equal(n.get().worldOuts.length,0);
+  n.set({...n.get(),worldDay:{d:day,ns:[5,2,1]}});await next();assert.match(get('trade-mode-accept-state').textContent,/今日完成/);
+  assert.equal(instant.checked,true);assert.equal(post.checked,false);assert.deepEqual(n.calls,[]);return;
+ }
  if(mode==='legacy-bound'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.match(get('trade-job').innerHTML,/已成交 1/);return;}
  if(mode==='legacy-unknown'){for(let i=0;i<8;i++)await next();assert.deepEqual(calls,[]);assert.equal(get('trade-post-start').disabled,true);assert.match(get('trade-post-summary').textContent,/原生|核实|确认/);return;}
  if(mode!=='upgrade'){

@@ -38,12 +38,12 @@
   }
   const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
-  function hasModal() {
+  function hasModal(ignore=null) {
     const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';
     const elements = root.document.querySelectorAll ? Array.from(root.document.querySelectorAll(selectors))
       : [root.document.querySelector(selectors)];
     return elements.some(element => {
-      if (!element || element.hidden || element.isConnected === false) return false;
+      if (!element || element.hidden || element.isConnected === false || typeof ignore==='function'&&ignore(element)) return false;
       const style = root.getComputedStyle?.(element);
       if (style && (style.display === 'none' || ['hidden', 'collapse'].includes(style.visibility) ||
         Number(style.opacity) === 0 && style.pointerEvents === 'none')) return false;
@@ -966,7 +966,7 @@
   }
   let natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>namespaceBuild,context,scopeOf:scope,sourceReady:nurserySourceReady,idleReason:c=>!nurserySourceReady()?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});}
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});}
   root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();},{once:true});
   root.document.addEventListener(requestEvent, event => {
     let request, result;

@@ -215,8 +215,9 @@ async function main() {
       await waitRisk('!document.getElementById("pc-title-continue").disabled&&document.getElementById("pc-title-continue").checked');
       await waitRisk('window.clicks===1');
       await call('Page.reload',{},sourceSession); await delay(900);
-      await waitRisk('window.clicks===1'); await delay(1800); assert.equal(await evaluate(sourceSession,'window.clicks'),1);
-      console.log('真实扩展 UI：合成账号开启后刷新仅点一次原生标题按钮。'); return;
+      await waitRisk('window.clicks===1'); await delay(1800); assert.equal(await evaluate(sourceSession,'window.clicks'),1);await evaluate(sourceSession,'document.querySelector(".title-fx").remove();window.clicks=0;true');await delay(250);
+      await evaluate(sourceSession,`(()=>{const page=document.createElement('div');page.className='title-fx';page.style.cssText='position:fixed;inset:0;background:#12141c;z-index:950';const b=document.createElement('button');b.className='btn primary lg ti-go';b.textContent='继续';b.disabled=true;page.appendChild(b);document.body.appendChild(page);b.onclick=()=>{window.clicks++;window.titleAutoDelay=performance.now()-window.titleReadyAt;};setTimeout(()=>{window.titleReadyAt=performance.now();b.disabled=false},50);return true})()`);
+      await waitRisk('window.clicks===1');const titleDelay=await evaluate(sourceSession,'window.titleAutoDelay');assert.ok(titleDelay<1400,'标题继续等待 '+titleDelay+'ms'); await delay(1700);assert.equal(await evaluate(sourceSession,'window.clicks'),1);console.log('真实扩展 UI：合成账号刷新/标题延迟挂载仅点一次，按钮可用后 '+Math.round(titleDelay)+'ms。'); return;
     }
     if (eliteOnly) {
       await call('Target.setDiscoverTargets',{discover:true});

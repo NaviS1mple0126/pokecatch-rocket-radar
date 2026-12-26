@@ -266,3 +266,67 @@ test('已有挂单修改额外损失为30万，重启或再次开关保持授权
  assert.equal(h.session.state().speedLimit,300000);assert.equal(h.session.state().maxCost,300075);
  const r=T.create(h.deps);assert.equal(await r.restore('account'),true);assert.equal(r.state().speedLimit,300000);
 });
+
+test('持续交换：关闭只停止本模式；已提交仍结算，日账本/失败键刷新后保留，次日重新开放',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:true,speed:true,loss:75,budget:225};
+ const make=()=>T.create({...h.deps,policy:scope=>scope==='account'?cfg:null});let t=make();
+ const post={...h.plan,maxCost:225,maxLoss:75,maxAttempts:2,allowCancel:true,speedMode:true};
+ assert.equal(await t.dispatch(post),true);
+ for(let i=0;i<15&&t.state().fees.loss<75;i++)await t.pulse();assert.equal(t.daily('date').loss,75);
+ for(let i=0;i<7&&t.state().counts.open!==1;i++)await t.pulse();assert.equal(t.state().counts.open,1);
+ cfg.post=false;await t.pulse();h.settle('restored',75,true);await t.pulse();
+ assert.equal(t.state().counts.open,0);assert.equal(t.daily('date').net,75);
+ cfg.post=true;t=make();assert.equal(await t.restore('account'),true);
+ assert.equal(await t.dispatch(post),false,'same target cannot get a fresh set of retries');
+ h.s.owned.push({uid:'b',id:3,shiny:true,level:10});
+ const instant={...post,allowCancel:false,speedMode:false,maxAttempts:1,maxLoss:0,jobs:[{kind:'accept',offerId:'new',uid:'b',give:3,want:4,receive:4,tier:0,walletKey:'all',fee:75}]};
+ assert.equal(await t.dispatch(instant),true);assert.equal(t.daily('date').loss,75);
+ assert.equal(h.record().ledger.loss,75);assert.ok(h.record().ledger.keys.includes('p:2'));
+ await t.pulse();assert.equal(t.state().pending.kind,'accept');
+ h.s.receipts.push({id:'new',uid:'b',give:3,want:4,fee:75,walletKey:'all',outcome:'success',charged:75,refunded:0,at:1000});
+ h.s.owned=h.s.owned.filter(m=>m.uid!=='b');h.s.phase='idle';await t.pulse();
+ assert.equal(t.daily('date').net,150);
+ cfg.budget=200;const another={...post,jobs:[{...post.jobs[0],want:5,receive:5}]};
+ assert.equal(await t.dispatch(another),false,'75 more would exceed 200 daily');
+ t=make();await t.restore('account');assert.equal(await t.dispatch(another),false);
+ h.time(h.s.resetAt+1);h.s.day='new-day';h.s.resetAt+=86400000;cfg.budget=75;
+ assert.equal(await t.dispatch({...post,day:h.s.day,resetAt:h.s.resetAt}),true);
+ assert.equal(t.daily('new-day').loss,0);
+});
+test('关闭持续模式时尚未确认的原生界面不再点确认，不确定是否已提交时不重放',async()=>{
+ const h=fixture(),cfg={post:true,accept:false,speed:false,loss:150,budget:null};
+ const t=T.create({...h.deps,policy:()=>cfg});assert.equal(await t.dispatch(h.plan),true);await t.pulse();
+ cfg.post=false;await t.pulse();assert.equal(t.state().active,false);assert.equal(t.state().pending.phase,'sent');
+ cfg.post=true;for(let i=0;i<4;i++)await t.pulse();assert.equal(h.calls.filter(x=>x[0]==='advance').length,0);
+ assert.equal(await t.dispatch(h.plan),false);
+});
+test('持续挂单已挂出后才开启省时，无新候选仍可按原 UID 撤单，不重复拨付损失额',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:false,speed:false,loss:75,budget:150};
+ const t=T.create({...h.deps,policy:()=>cfg});await t.dispatch(h.plan);await t.pulse();await t.pulse();
+ assert.equal(t.state().counts.open,1);cfg.speed=true;assert.equal(await t.setSpeedMode(true,150,75),true);
+ for(let i=0;i<10&&t.daily('date').loss!==75;i++)await t.pulse();
+ assert.equal(t.daily('date').loss,75);assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,1);
+});
+test('昨日尚未结算的自动挂单不消耗今日预算，也不会被复挂，今日独立订单照常授权',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:true,speed:false,loss:75,budget:75};
+ const t=T.create({...h.deps,policy:()=>cfg});await t.dispatch(h.plan);await t.pulse();await t.pulse();assert.equal(t.state().counts.open,1);
+ h.time(h.s.resetAt+1);h.s.day='tomorrow';h.s.resetAt+=86400000;
+ h.s.owned.push({uid:'tomorrow-uid',id:3,shiny:true,level:10});
+ assert.equal(await t.dispatch({...h.plan,day:h.s.day,resetAt:h.s.resetAt,jobs:[{...job,kind:'instant',offerId:'tomorrow-o',uid:'tomorrow-uid',give:3,want:4,receive:4}]}),true);
+ assert.equal(t.daily(h.s.day).locked,0);assert.equal(t.state().counts.open,1);
+ h.settle('restored',75,true);await t.pulse();assert.equal(t.daily(h.s.day).refunded,0);
+ assert.equal(t.state().jobs[0].state,'failed');
+});
+test('开关关闭并未提交的候选不记作失败，重新开启后仍能选中原目标',async()=>{
+ const h=fixture(),cfg={post:true,accept:false,speed:false,loss:75,budget:null};
+ const t=T.create({...h.deps,policy:()=>cfg});assert.equal(await t.dispatch(h.plan),true);cfg.post=false;await t.pulse();
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,0);assert.ok(!t.daily('date').keys.includes('p:2'));
+ cfg.post=true;assert.equal(await t.dispatch(h.plan),true);await t.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+});
+test('持续模式原生提交待确认时修改省时设置：结算后无新推荐也按新设置撤单',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:false,speed:false,loss:75,budget:150};
+ const t=T.create({...h.deps,policy:()=>cfg});await t.dispatch(h.plan);await t.pulse();assert.equal(t.state().pending.kind,'post');
+ cfg.speed=true;assert.equal(await t.setSpeedMode(true,150,75),false,'cannot modify grant during pending native action');
+ for(let i=0;i<12&&t.daily('date').loss!==75;i++)await t.pulse();
+ assert.equal(t.daily('date').loss,75);assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,1);
+});

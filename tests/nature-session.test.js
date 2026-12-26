@@ -8,9 +8,9 @@ function fixture(){
  const notices=[],controller=S.create({read,planner:P,storage,guard:own=>guard&&(!held||own),lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;},now:()=>time,status:s=>notices.push(s.text),
   arm(){arms++;return {ok:true,grant:1,expires:time+100000};},disarm(){},
   act(intent){calls++;if(replyReject)return {available:true,called:false,retryable:true};if(uncertain)return {available:true,called:true,ok:false};
-   current={...current,mon:{...current.mon,td:intent.expected.td,taste:intent.expected.taste},stock:intent.expected.stock};return {called:true,ok:true,uid:intent.uid,item:intent.item,after:read()};}});
+   current={...current,mon:{...current.mon,td:intent.expected.td,taste:intent.expected.taste},stock:intent.expected.stock,...(intent.expected.shop?{shop:intent.expected.shop}:{})};return {called:true,ok:true,uid:intent.uid,item:intent.item,after:read()};}});
  const cfg={enabled:true,scope:actualScope,uid:mon.uid,target:{up:'atk',dn:'spa',boost:.2,td:7},allowRainbow:false,allowFlavor:true,maxRainbow:0,maxFlavor:5,reserveRainbow:0,reserveFlavor:0};
- return {controller,read,cfg,backing,notices,calls:()=>calls,arms:()=>arms,unsafe:()=>{safe=false;},safe:()=>{safe=true;},guard:v=>{guard=v;},advance:n=>{time+=n;},unknown:()=>{uncertain=true;},reject:()=>{replyReject=true;},accept:()=>{replyReject=false;},onWrite:f=>{writeHook=f;},changeTaste:()=>{current.mon.taste.up.atk=22;},stock:(item,value)=>{current.stock[item]=value;},held:()=>held,switchAccount:()=>{actualScope='99:123|all';}};
+ return {controller,read,cfg,backing,notices,calls:()=>calls,arms:()=>arms,unsafe:()=>{safe=false;},safe:()=>{safe=true;},guard:v=>{guard=v;},advance:n=>{time+=n;},unknown:()=>{uncertain=true;},reject:()=>{replyReject=true;},accept:()=>{replyReject=false;},onWrite:f=>{writeHook=f;},changeTaste:()=>{current.mon.taste.up.atk=22;},stock:(item,value)=>{current.stock[item]=value;},shop:bp=>{current.shop={bp,prices:P.prices};},held:()=>held,switchAccount:()=>{actualScope='99:123|all';}};
 }
 test('授权可以在暂不安全时排队，安全后只逐颗喂选中口味并在目标达成时停止',async()=>{
  const h=fixture();h.unsafe();assert.equal(await h.controller.start(h.cfg,h.read()),true);assert.equal(h.controller.state().phase,'waiting');
@@ -70,4 +70,16 @@ test('已核实的连续喂食仅间隔150ms，最后一颗成功立即完成，
  h.advance(100);await h.controller.pulse();assert.equal(h.calls(),1);
  h.advance(50);await h.controller.pulse();assert.equal(h.calls(),2);assert.equal(h.controller.state().phase,'done');
  assert.equal(h.held(),false);assert.ok([...h.backing.values()].every(x=>x===null));
+});
+
+test('任务只计本次已核实的购买金额和实际投喂；未知购买不当作已花费',async()=>{
+ for(const uncertain of [false,true]){
+  const h=fixture(),item=P.ITEM.atk;h.stock(item,0);h.shop(100);
+  assert.equal(await h.controller.start({...h.cfg,purchaseCaps:{[item]:2}},h.read()),true);
+  if(uncertain)h.unknown();
+  for(let i=0;i<8&&h.controller.state().phase==='running';i++){h.advance(200);await h.controller.pulse();}
+  const s=h.controller.state();assert.equal(s.phase,uncertain?'stopped':'done');
+  assert.equal(s.spentBP,uncertain?0:40);assert.equal(s.spentFlavor,uncertain?0:2);assert.equal(s.spentRainbow,0);
+  assert.equal(h.read().shop.bp,100-s.spentBP);assert.equal(h.read().stock[item],0);
+ }
 });

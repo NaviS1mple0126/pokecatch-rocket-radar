@@ -39,7 +39,8 @@ test('UI 使用统一 IDs、明确仅供参考/不执行，挂单到期不报告
  page.pulse();assert.match(elements.get('pc-trade-rows').innerHTML,/有保留副本/);page.pulse();assert.equal(calls,1);
  elements.get('pc-trade-unique').checked=true;elements.get('pc-trade-query').value='129';elements.get('pc-trade-query').oninput();
  assert.match(elements.get('pc-trade-rows').innerHTML,/唯一闪/);
- s.quotas[0].available=0;page.pulse(true);assert.match(elements.get('pc-trade-rows').innerHTML,/额度已用尽/);assert.equal(elements.get('pc-trade-count').textContent,'0 个方案');
+ Object.assign(s.quotas[0],{used:1,reserved:4,available:0});page.pulse(true);assert.match(elements.get('pc-trade-rows').innerHTML,/挂单占用/);
+ Object.assign(s.quotas[0],{used:5,reserved:0});page.pulse(true);assert.match(elements.get('pc-trade-rows').innerHTML,/额度已用尽/);assert.equal(elements.get('pc-trade-count').textContent,'0 个方案');
  assert.doesNotThrow(()=>u.bind(()=>null).pulse());
 });
 

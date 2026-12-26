@@ -26,7 +26,11 @@
     }
     function enable(scope,collectEggs=false,record){
       if(closed||!journal||!record?.active||record.pending||record.scope!==scope||record.signature!==R.signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed)||
-        record.collectEggs!==(collectEggs===true)||scope!==cfg.scope||pending||!cfg.queue.length&&!cfg.parents.length&&!collectEggs)return false;
+        record.collectEggs!==(collectEggs===true)||scope!==cfg.scope||pending)return false;
+      // Empty-plan consent persists, but it grants no native actions and needs no periodic reads.
+      if(!cfg.queue.length&&!cfg.parents.length&&!collectEggs){
+        revoke();session=record.session;cfg={...cfg,enabled:true,collectEggs:false};phase='armed';notice('暂无任务，添加名单或开启收蛋后自动继续');return true;
+      }
       revoke();let reply;try{reply=arm(scope,cfg.queue,collectEggs===true,cfg.parents,cfg.mode,cfg.feed);}catch{return false;}
       if(!reply?.ok||!Number.isSafeInteger(reply.grant)||!Number.isFinite(reply.expires)||reply.expires<=clock())return false;
       rejects.clear();retryAt=0;session=record.session;grant={id:reply.grant,expires:reply.expires};cfg={...cfg,enabled:true,collectEggs:collectEggs===true};phase='armed';lastUser=clock();notice('已启用，后台监测训练与收蛋');return true;
@@ -192,6 +196,7 @@
         if(checkedAt>=pending.deadline)return stop('本次未得到确认 · 不自动重试');return;
       }
       if(phase!=='armed'||!cfg.enabled||now-lastUser<1000||now<retryAt)return;
+      if(!cfg.queue.length&&!cfg.parents.length&&!cfg.collectEggs)return;
       if(!grant||now>=grant.expires)return renew();
       const initial=snapshot(false),checkedAt=clock();
       if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
@@ -202,7 +207,7 @@
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);
     }
-    return {get phase(){return phase;},get pending(){return !!pending;},wasRetired:uid=>retired.has(uid),state,edit,enable,disable,pulse,dispose(){doc.removeEventListener?.('pointerdown',trusted,true);doc.removeEventListener?.('keydown',trusted,true);doc.defaultView?.removeEventListener?.('pagehide',pagehide);pagehide();}};
+    return {get enabled(){return cfg.enabled;},get phase(){return phase;},get pending(){return !!pending;},get pendingKind(){return pending?.intent.kind||'';},get pendingMode(){return pending?.intent.mode||'';},wasRetired:uid=>retired.has(uid),state,edit,enable,disable,pulse,dispose(){doc.removeEventListener?.('pointerdown',trusted,true);doc.removeEventListener?.('keydown',trusted,true);doc.defaultView?.removeEventListener?.('pagehide',pagehide);pagehide();}};
   }
   const api={create};root.PCG_NURSERY_EXECUTOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

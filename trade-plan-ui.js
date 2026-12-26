@@ -61,9 +61,10 @@
       const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});
       const pages=Math.max(1,Math.ceil(rows.length/12));page=Math.max(0,Math.min(page,pages-1));
       const selected=get('tier').value,quotas=cached?.quotas?.filter(q=>selected==='all'||String(q.tier)===selected)||[];
-      const exhausted=quotas.length>0&&quotas.every(q=>q.available===0);
+      const exhausted=quotas.length>0&&quotas.every(q=>Number.isSafeInteger(q.used)&&Number.isSafeInteger(q.cap)&&q.used>=q.cap);
+      const reserved=!exhausted&&quotas.length>0&&quotas.every(q=>q.available===0);
       const noSlots=cached?.slots===0;
-      const empty=projected?.ready?(exhausted?'今日该稀有度交换额度已用尽，重置后恢复推荐。':noSlots?'当前挂单已满，结算后恢复推荐。':'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。'):'等待原生交换资格及真实库存核实。';
+      const empty=projected?.ready?(exhausted?'今日该稀有度交换额度已用尽，重置后恢复推荐。':reserved?'剩余额度已被挂单占用，结算释放后恢复推荐。':noSlots?'当前挂单已满，结算后恢复推荐。':'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。'):'等待原生交换资格及真实库存核实。';
       get('count').textContent=rows.length+' 个方案';get('rows').innerHTML=rows.slice(page*12,page*12+12).map(card).join('')||
         '<div class="pc-trade-empty">'+empty+'</div>';
       if(cached?.limited)get('count').textContent+='（部分换出候选）';

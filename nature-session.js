@@ -9,6 +9,7 @@
   const flowKinds=['rainbow','flavor','purchase'];
   const validRecord=(r,s)=>r&&r.v===1&&r.scope===s&&validUid(r.uid)&&r.intent?.scope===s&&r.intent?.uid===r.uid&&flowKinds.includes(r.intent.kind)&&r.before?.scope===s&&r.before?.mon?.uid===r.uid&&['prepared','sent'].includes(r.stage);
   function create({read,arm,act,disarm,planner,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},now=Date.now,status=()=>{}}){
+    let spentBP=0;
     let phase='off',cfg=null,grant=null,pending=null,working=false,cancelled=false,blocked=null,retryAt=0,refusals=0,authorizedSnapshot=null;
     const key=s=>'pcg.nature.pending.v1:'+encodeURIComponent(s);
     function emit(text){status({phase,text,working,blocked,spentRainbow:cfg?.spentRainbow??0,spentFlavor:cfg?.spentFlavor??0});}
@@ -54,7 +55,7 @@
     }
     async function start(config,preview){
       if(working||['running','waiting'].includes(phase)||!validScope(config?.scope)||!validUid(config?.uid))return false;
-      working=true;cancelled=false;blocked=null;refusals=0;retryAt=0;cfg=clone({...config,spentRainbow:0,spentFlavor:0,enabled:true});
+      working=true;spentBP=0;cancelled=false;blocked=null;refusals=0;retryAt=0;cfg=clone({...config,spentRainbow:0,spentFlavor:0,enabled:true});
       try{
         if(!await inspect(cfg.scope)){finish('上次方块操作待核实，禁止自动重试');return false;}
         const s=snapshot(cfg.uid);
@@ -136,7 +137,7 @@
           blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};finish(intent.kind==='purchase'?'方块购买结果无法确认，已停止，禁止重复购买':'方块消耗或性格结果无法确认，已停止，禁止重复喂食');return;
         }
         await put(cfg.scope,null);pending=null;authorizedSnapshot=proof(after);refusals=0;retryAt=now()+150;
-        if(proposal.kind==='purchase'){cfg.purchaseCaps[intent.item]-=intent.quantity;emit('已购买缺少的方块，继续喂食');}else if(proposal.kind==='rainbow')cfg.spentRainbow++;else cfg.spentFlavor++;
+        if(proposal.kind==='purchase'){spentBP+=intent.cost;cfg.purchaseCaps[intent.item]-=intent.quantity;emit('已购买缺少的方块，继续喂食');}else if(proposal.kind==='rainbow')cfg.spentRainbow++;else cfg.spentFlavor++;
         if(cancelled){finish('已暂停','off');return;}
         // Exact single-step proof already establishes the final state; don't wait for the next poll to mark done.
         if(planner.plan(cfg,{...after,safe:true},{now:now()}).kind==='done'){finish('已喂食完成','done');return;}
@@ -147,7 +148,7 @@
       }finally{if(locked)unlock();working=false;}
     }
     function stop(){cancelled=true;if(!working)finish('已暂停','off');else emit('等待本次记录核实后暂停');}
-    return {start,pulse,stop,inspect,acknowledge,state:()=>({phase,working,blocked,spentRainbow:cfg?.spentRainbow??0,spentFlavor:cfg?.spentFlavor??0,cfg})};
+    return {start,pulse,stop,inspect,acknowledge,state:()=>({phase,working,blocked,spentBP,spentRainbow:cfg?.spentRainbow??0,spentFlavor:cfg?.spentFlavor??0,cfg})};
   }
   root.PCG_NATURE_SESSION={create};if(typeof module==='object'&&module.exports)module.exports=root.PCG_NATURE_SESSION;
 })(typeof window==='undefined'?globalThis:window);

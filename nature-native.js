@@ -9,13 +9,13 @@
   const uids=x=>Array.isArray(x)&&x.every(uid);
   // 喂食只改变所选自有个体的口味、抽取次数和方块库存；不移动队伍、不收蛋。
   // 普通野怪、训练家和馆主战斗不阻断喂食；真正的异色/特殊捕获和事务结算仍优先。
-  function natureDetailOnly(doc){
+  function natureDetailOnly(doc,hasModal){
     // The original team/PC detail modal is a view, not the native flavor-block confirmation modal.
     const card=doc.querySelector('#modal-root.open > .modal.dexcard-modal.mon-modal'),parent=card?.parentElement;
     if(!parent||parent.id!=='modal-root'||!parent.children||!card.contains)return false;
     const dialogs=Array.from(parent.children).filter(x=>x.classList?.contains('modal'));
     if(dialogs.length!==1||dialogs[0]!==card)return false;
-    return Array.from(doc.querySelectorAll?.('#modal-root.open, :is(dialog:modal), [aria-modal="true"]')||[]).every(x=>x===parent||x===card||card.contains(x));
+    return !hasModal(x=>x===parent||x===card||card.contains(x));
   }
   function idleReason(c,{namespace,sourceReady,hasModal,pointers}){
     const doc=root.document,{adv}=c;
@@ -30,12 +30,12 @@
         b.kind==='wild'&&(special.some(k=>node?.[k])||b.enemies.some(m=>{const dex=namespace.Game.DEX?.[m.id];return !dex||dex.legendary===true||dex.mythical===true||dex.unique||dex.mega;})))return '等待异色或特殊捕获结算';
     }
     if(pointers.size)return '等待手动游戏操作';
-    if(hasModal()&&!natureDetailOnly(doc))return '等待游戏弹窗关闭';
+    if(hasModal()&&!natureDetailOnly(doc,hasModal))return '等待游戏弹窗关闭';
     if(Array.from(doc.querySelectorAll?.('.mon-sorting,.lk-fx')||[]).some(el=>!el.hidden&&el.isConnected!==false&&(!el.getClientRects||el.getClientRects().length)))return '等待精灵调整完成';
     // 地下通道、活动入口及其他不涉及交易的浏览页不妨碍独立喂食。
     return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends'].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
   }
-  function create({getNamespace,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0;
     const P=()=>root.PCG_NATURE_PLANNER;
     function env(c=context()){
@@ -141,7 +141,8 @@
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
          !cfg.purchaseCaps?.[item]||q!==shopBefore.prices[item]*n||!P().ITEMS.includes(item))return fail('购买授权或商店规则未确认');
-      const modal=()=>!!doc.querySelector('#modal-root.open, dialog:modal, [aria-modal="true"]');
+      // 购买与喂食共用真实可见弹窗判断；隐藏 DOM/退场浮窗不得阻止购买。
+      const modal=()=>typeof hasModal!=='function'||hasModal();
       const one=selector=>{const rows=Array.from(doc.querySelectorAll(selector));return rows.length===1?rows[0]:null;};
       const usable=b=>!!b&&b.isConnected!==false&&!b.disabled&&!b.hidden&&typeof b.click==='function'&&typeof b.onclick==='function';
       const currentProof=()=>{const live=status({uid:cfg.uid,scope:cfg.scope,horizon:0});return {live,proof:live?{...proof(live),shop:P().shopProof(live.shop)}:null};};
@@ -150,7 +151,7 @@
       function restore(){
         if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
       }
-      if(modal())return fail('关闭游戏详情弹窗后购买方块',true);
+      if(modal())return fail('请关闭游戏中已打开的精灵详情，再自动购买方块',true);
       try{
         if(ns.App.current!=='tower')ns.App.show('tower');
         if(ns.App.current!=='tower'||!valid()){restore();return fail('对战塔页面或奖励待核实，请手动查看后重试');}

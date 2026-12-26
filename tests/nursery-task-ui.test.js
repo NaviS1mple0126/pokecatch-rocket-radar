@@ -43,7 +43,7 @@ test('明确授权后同账号刷新不进插件页也自动接管；暂停和�
   const b=page(memory,'native-a',false);b.nativeOpen(false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);assert.deepEqual(b.eggCalls,[]);
   b.nativeIdle(true);b.foreground(false);b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);
   const c=page(memory,'native-b');await wait();c.h.advance(1500);c.h.tick();await wait();assert.match(c.get('pc-nursery-task-queue').innerHTML,/尚未添加/);assert.equal(c.arms.length,0);
-  b.get('pc-nursery-task-stop').onclick();await wait();
+  b.get('pc-nursery-task-start').onclick();await wait();
   const d=page(memory,'native-a',false);await wait();d.h.advance(1500);d.h.tick();await wait();assert.equal(d.arms.length,0);
 });
 for(const verified of [false,true])test('刷新上次操作'+(verified?'明确确认后继续':'不明则停止，不重复执行'),async()=>{
@@ -277,7 +277,7 @@ test('真实内容入口：原生快照读取跨毫秒且短暂旧数据，保�
   for(let i=0;i<8;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
   assert.deepEqual(a.eggCalls,['ready-egg']);
   assert.equal(memory[sessionKey(memory)].active,true);assert.equal(memory[sessionKey(memory)].pending,null);
-  assert.equal(get('start').disabled,true);assert.doesNotMatch(get('message').textContent,/数据过期/);
+  assert.equal(get('start').disabled,false);assert.equal(get('start').getAttribute('aria-checked'),'true');assert.doesNotMatch(get('message').textContent,/数据过期/);
 });
 
 test('开始时自动选择可用异色百变怪，刷新保持准确个体；其他账号不继承',async()=>{
@@ -308,7 +308,7 @@ test('托管运行中可更改训练和亲代、模式、收蛋与催果保留�
 });
 test('编辑方案等待持久化期间点击暂停优先，不自动开启新权限',async()=>{
  const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);await start(a);const count=a.arms.length;
- get('mode').value='breed';get('mode').onchange();get('stop').onclick();await wait();await wait();
+ get('mode').value='breed';get('mode').onchange();get('start').onclick();await wait();await wait();
  assert.equal(a.arms.length,count);const b=page(memory,'native-a',false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,0);
 });
 
@@ -354,7 +354,7 @@ test('托管中清空训练名单会取回移除的在位成员，其他手工�
  assert.deepEqual(a.arms.at(-1).queue,[{uid:'chosen',target:55,retireOnly:true}]);
  a.nativeIdle(true);for(let i=0;i<12;i++){a.h.advance(1000);a.h.tick();await wait();await wait();}
  assert.deepEqual(a.returns,[{uid:'chosen',reason:'retire'}]);assert.equal(get('train-count').textContent,'0');assert.doesNotMatch(get('queue').innerHTML,/待取回/);
- const record=memory[Object.keys(memory).find(k=>k.includes('nursery.session.v2'))];assert.equal(record.active,false);assert.equal(record.pending,null);
+ const record=memory[Object.keys(memory).find(k=>k.includes('nursery.session.v2'))];assert.equal(record.active,true);assert.equal(record.pending,null);assert.equal(get('state').textContent,'等待条件');
 });
 
 test('训练名单删除同一精灵仍是蛋亲时不撤出，并保留原收蛋授权',async()=>{
@@ -373,7 +373,7 @@ test('自动收蛋偏好独立于运行授权，勾选未开始也记住，暂�
  assert.equal(memory[queueKey(memory)].collectEggs,true);assert.equal(a.arms.length,0);
  const b=await open();assert.equal(get(b,'collect').checked,true);assert.equal(b.arms.length,0);
  await get(b,'start').onclick();await wait();assert.equal(b.arms[0].eggs,true);
- get(b,'stop').onclick();await wait();assert.equal(get(b,'collect').checked,true);assert.equal(memory[sessionKey(memory)].active,false);
+ get(b,'start').onclick();await wait();assert.equal(get(b,'collect').checked,true);assert.equal(memory[sessionKey(memory)].active,false);
  const c=await open();assert.equal(get(c,'collect').checked,true);assert.equal(c.arms.length,0);
  get(c,'collect').checked=false;get(c,'collect').onchange();await wait();assert.equal(memory[queueKey(memory)].collectEggs,false);
  assert.equal((await open()).get('pc-nursery-task-collect').checked,false);
@@ -422,4 +422,31 @@ test('后台已授权收蛋在等待阶段不重复读展示快照，就绪后�
  assert.ok(a.reads.length>0&&a.reads.length<=6,'一次托管 tick 不得采样两次，实际 '+a.reads.length);
  a.readyEgg();for(let n=0;n<10;n++){a.h.advance(500);a.h.tick();await wait();}
  assert.deepEqual(a.eggCalls,['ready-egg']);
+});
+
+test('真实养成入口：空名单开启后保持待命，刷新不授予原生动作，添加任务即接管，关闭后不再恢复',async()=>{
+  const memory={},a=page(memory),el=(p,k)=>p.get('pc-nursery-task-'+k);
+  const advance=async p=>{await wait();p.h.advance(1500);p.h.tick();await wait();await wait();};
+  await advance(a);
+  const toggle=el(a,'start');assert.equal(toggle.getAttribute('aria-checked'),'false');
+  await toggle.onclick();await advance(a);
+  assert.equal(toggle.getAttribute('aria-checked'),'true');assert.equal(toggle.disabled,false);
+  assert.equal(el(a,'state').textContent,'等待条件');assert.equal(el(a,'collection-state').textContent,'未开启');
+  assert.equal(memory[sessionKey(memory)].active,true);assert.deepEqual(a.arms,[]);
+  const b=page(memory);await advance(b);await advance(b);
+  assert.equal(el(b,'start').getAttribute('aria-checked'),'true');assert.equal(el(b,'state').textContent,'等待条件');
+  assert.equal(b.arms.length,0);assert.deepEqual(b.returns,[]);assert.deepEqual(b.eggCalls,[]);
+  b.nativeIdle(false);el(b,'target').value='chosen';el(b,'level').value='55';el(b,'add').onclick();await advance(b);
+  assert.deepEqual(b.arms.at(-1).queue,[{uid:'chosen',target:55}]);assert.equal(el(b,'mode').disabled,false);
+  b.completeAdd();await advance(b);assert.equal(el(b,'training-state').textContent,'运行中');assert.equal(el(b,'collection-state').textContent,'未开启');
+  await el(b,'start').onclick();await advance(b);assert.equal(el(b,'start').getAttribute('aria-checked'),'false');
+  const c=page(memory);await advance(c);assert.deepEqual(c.arms,[]);assert.equal(el(c,'state').textContent,'未开启');
+});
+test('真实养成入口：只有等级已达的训练名单显示已完成，而不是关闭托管',async()=>{
+  const memory={},a=page(memory);a.nativeIdle(false);await start(a);await wait();
+  const native=a.h.ctx.PCG_NATIVE_NAVIGATION,read=native.nurseryCycle;
+  native.nurseryCycle=(...args)=>{const s=read(...args);return {...s,candidates:s.candidates.map(m=>m.uid==='chosen'?{...m,level:55}:m)};};
+  a.h.advance(1500);a.h.tick();await wait();const get=k=>a.get('pc-nursery-task-'+k);
+  assert.equal(get('training-state').textContent,'已完成');assert.equal(get('state').textContent,'已完成');
+  assert.equal(get('start').getAttribute('aria-checked'),'true');assert.equal(get('collection-state').textContent,'未开启');assert.equal(memory[sessionKey(memory)].active,true);
 });

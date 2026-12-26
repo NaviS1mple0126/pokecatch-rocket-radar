@@ -19,8 +19,11 @@ for(const buy of [false,true])test('真实内容页队伍椰蛋树'+(buy?'先精
    ns.Tower={unlocked:()=>true};ns.STORY.regionUnlocked=()=>true;g.regionDone=()=>true;ns.UI={fmt:String};
    ns.App.show=page=>{ns.App.current=page;};
    let tab='tower',quantities={};const oldAll=native.document.querySelectorAll,oldOne=native.document.querySelector;
+   // Reproduce the hidden stale game dialog that used to block all purchases.
+   const stale={isConnected:true,hidden:true};native.document.querySelector=sel=>sel.includes('[aria-modal="true"]')?stale:oldOne(sel);
    function el(data,selected,onClick,text=''){return {dataset:data,isConnected:true,disabled:false,hidden:false,classList:{contains:k=>k==='on'&&selected},textContent:text,onclick:onClick,click:onClick};}
    native.document.querySelectorAll=sel=>{
+     if(sel.includes('[aria-modal="true"]'))return [stale];
      if(!sel.startsWith('#screen-tower.active'))return oldAll(sel);
      if(ns.App.current!=='tower')return [];
      if(sel.includes('data-tw-tab'))return [el({twTab:'shop'},tab==='shop',()=>{tab='shop';})];
