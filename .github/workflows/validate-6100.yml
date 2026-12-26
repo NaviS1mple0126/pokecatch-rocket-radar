@@ -7,23 +7,29 @@ permissions:
 jobs:
   validate:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [full, title, hud]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '12337541f7fe0154298ce48ae8377fb73c8f1d4f'
+          ref: 'f8f77bd4c9cc8f1c04a96b09c37fdfe527c810eb'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify candidate source and restore source bytes
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '12337541f7fe0154298ce48ae8377fb73c8f1d4f') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'f25756ae760c9d599540145b4831756b0a878376') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'f8f77bd4c9cc8f1c04a96b09c37fdfe527c810eb') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'd6556d13e493ba8ba435ff9fccef4f201114791e') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
+        if: matrix.task == 'full'
         run: node scripts/check.cjs
       - name: Full tests
+        if: matrix.task == 'full'
         shell: pwsh
         run: |
           $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
@@ -32,6 +38,7 @@ jobs:
           & node --test --test-reporter=tap @cases
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome extension auto continue smoke
+        if: matrix.task == 'title'
         shell: pwsh
         timeout-minutes: 6
         run: |
@@ -41,6 +48,7 @@ jobs:
           node scripts/browser-smoke.cjs --title-continue
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome extension HUD layout smoke
+        if: matrix.task == 'hud'
         shell: pwsh
         timeout-minutes: 8
         run: |
@@ -50,4 +58,5 @@ jobs:
           node scripts/browser-smoke.cjs --hud
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify production package without publishing
+        if: matrix.task == 'full'
         run: node scripts/package.cjs
