@@ -81,3 +81,10 @@
 #pc-hud #pc-rank-rows .pc-rank-number[data-podium="2"]{--pc-medal-edge:#9aa9bd;--pc-medal-fill:linear-gradient(135deg,#48586c,#303b4d);--pc-medal-text:#edf3ff}
 #pc-hud #pc-rank-rows .pc-rank-number[data-podium="3"]{--pc-medal-edge:#c48d6e;--pc-medal-fill:linear-gradient(135deg,#704b3a,#4d352c);--pc-medal-text:#ffd8bc}
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-rank-rows .pc-rank-number[data-podium]{font-size:12px}
+
+/* Explicit nature view action on the collapsed leaderboard; native detail gets one separate compact pill. */
+#pc-hud .pc-rank-nature-link{align-self:flex-start;max-width:100%;border:1px solid #795360;background:#36252f;color:#ffb8cb;font-size:11px;font-weight:700;line-height:1.25;padding:3px 8px;border-radius:5px;cursor:pointer;white-space:nowrap}
+#pc-hud .pc-rank-nature-link:hover,#pc-hud .pc-rank-nature-link:focus-visible{background:#5b2c40;color:#fff;border-color:#ed85a5}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-chip{display:inline-flex;align-items:center;max-width:100%;white-space:nowrap;color:#ffd0dc;background:#492c3c;border:1px solid #aa6680;border-radius:6px;font:inherit;font-size:12px;line-height:1.3;font-weight:700;padding:3px 9px;cursor:pointer}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-chip:focus-visible{outline:2px solid #ffd1df;outline-offset:1px}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-note{flex-basis:100%;font-size:11px;color:inherit}

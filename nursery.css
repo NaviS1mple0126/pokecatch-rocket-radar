@@ -227,3 +227,12 @@
 #pc-hud .pc-nursery-rarity[data-rarity="common"]{color:#e6e8ef;border-color:#818898}
 #pc-hud .pc-nursery-rarity[data-rarity="uncommon"]{color:#b3d5ff;border-color:#648fc4}
 #pc-hud .pc-nursery-rarity[data-rarity="rare"]{color:#e6bdff;border-color:#a479c9}
+
+/* 繁育名单：家族一张卡，亲代直接管理，轻量表单原位展开。 */
+#pc-hud .pc-nursery-family-card{min-width:0;border:1px solid #654452;border-radius:8px;padding:5px;display:grid;gap:4px;background:#292631}
+#pc-hud .pc-nursery-family-card .pc-nursery-goal{margin:0;padding:4px 6px;min-width:0}
+#pc-hud .pc-nursery-family-card .pc-nursery-goal b{overflow-wrap:anywhere}
+#pc-hud .pc-nursery-family-card .pc-nursery-goal button{flex:0 0 auto}
+#pc-hud .pc-nursery-goal-parents{display:grid;gap:4px;min-width:0}
+#pc-hud .pc-nursery-family-card .pc-nursery-goal-editor{margin:0;padding:5px 6px}
+#pc-hud #pc-nursery-task-goal-parking:empty,#pc-hud .pc-nursery-family-card [data-goal-slot]:empty{display:none}

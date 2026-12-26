@@ -59,3 +59,15 @@ test('实际同账号持久进度需要回读，跨账号不复用',async()=>{
  assert.equal(ledger.observe('B',config,{...b,eggs:[]})[0].unknown,true);assert.deepEqual(ledger.watch('B'),[]);await tick();ledger.observe('B',config,{...b,eggs:[]});await tick();
  assert.equal(ledger.observe('B',config,{...b,eggs:[]})[0].reserved,0);
 });
+
+test('同种未watch的已存在蛋仍可纳入累计目标，但生产需求只使用真实未占位家族空位',()=>{
+ const t={...goal(175,['p'],1),task:'togepi'},config={trainingParents:false,targets:[t]},b={eggs:[e('one',175),{...e('two',175,'shiny'),eggIndex:5}],opportunities:[op('p',175,true,true,false,2)],ownedMatchesKnown:true,watchedUids:[],ownedMatches:[]};
+ let r=T.reconcile(T.state('A'),config,b),p=T.progress(r,config,b)[0];assert.equal(p.reserved,1);assert.equal(p.maxQuantity,2);assert.equal(p.actualAvailable,0);assert.equal(p.remaining,0);
+ const expanded={...config,targets:[{...t,quantity:2}]};r=T.reconcile(r,expanded,b);p=T.progress(r,expanded,b)[0];
+ assert.deepEqual(r.goals[0].watch.map(w=>w.uid),['one','two']);assert.equal(p.reserved,2);assert.equal(p.maxQuantity,2);assert.equal(p.remaining,0);assert.equal(p.actualAvailable,0);
+ const other={...b,eggs:[b.eggs[0],e('wrong-form',176,'shiny','family175')]};
+ assert.equal(T.capacityForGoal(t,other).maxQuantity,1);assert.equal(T.capacityForGoal(t,other).actualAvailable,0);
+ const watchedByOther={...b,watchedUids:['one']};assert.equal(T.capacityForGoal(t,watchedByOther).maxQuantity,1);
+ assert.equal(T.capacityForGoal(t,{...b,eggs:[{...b.eggs[0],familyKey:null}]}),null);
+ assert.equal(T.capacityForGoal(t,{...b,eggs:[{...b.eggs[0],shinyState:'unknown'}]}),null);
+});

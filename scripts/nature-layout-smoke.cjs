@@ -57,5 +57,49 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
   const result=await controls('('+measure.toString()+')()');
   assert.deepEqual(result,{listFits:true,closed:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
  }
+ // Real pointer hit verification of the native card bridge. The public game
+ // uses a Promise-queued card with UID only on the source PC/team tile.
+ await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},sourceSession);
+ await call('Network.enable',{},sourceSession);
+ await call('Network.setBlockedURLs',{urls:['https://pokecatch-online.app/assets/pokemon/art/6.gif']},sourceSession);
+ await controls(`(()=>{
+   const origin='https://pokecatch-online.app',trainer={id:42,since:1700000000},scope='1700000000:42|all',nav=PCG_NATIVE_NAVIGATION,
+     live={...PCG_SAVE.read(),trainer,mons:[{uid:'pc-a',id:6},{uid:'pc-b',id:6}]},hash=PCG_BERRIES.scope(live),original={};
+   for(const k of ['liveScope','read','natureForecast','natureInventory'])original[k]=nav[k];
+   Object.assign(nav,{liveScope:()=>scope,read:()=>live,natureForecast:r=>({scope,complete:true,sourceReady:true,mon:live.mons.find(m=>m.uid===r.uid)}),
+     natureInventory:()=>({scope,complete:true,sourceReady:true,rows:live.mons})});
+   const panel=document.getElementById('pc-panel');if(!panel.hidden)document.getElementById('pc-launcher').click();
+   const wrap=document.createElement('div');wrap.style='position:fixed;left:32px;top:40px;z-index:100;background:#202432;color:white;padding:8px';
+   wrap.innerHTML='<div id="pc-grid"><button type="button" class="pc-cell" data-uid="pc-b" style="padding:18px">电脑个体 B</button></div>';
+   document.body.append(wrap);
+   const modal=document.createElement('div');modal.id='modal-root';modal.style='position:fixed;inset:0;z-index:2147483647;background:#0008;display:none';
+   if(document.getElementById('modal-root'))throw Error('合成测试页面不应已存在原生弹窗');
+   document.body.append(modal);
+   let target=null,closed=0;
+   wrap.querySelector('button').onclick=()=>Promise.resolve().then(()=>{
+     modal.className='open';modal.style.display='block';
+     modal.innerHTML='<div class="modal dexcard-modal mon-modal" style="margin:90px 0 0 40px;background:#242836;color:white;padding:16px;width:480px"><div class="modal-body"><div class="dexcard v2 mon-card"><div class="dc-head"><div class="dc-sum"><button class="dc-x">关闭</button></div></div><div class="dc-top" style="display:flex;gap:8px"><div class="dc-hero"><div class="w"><img class="art" width="64" height="64" src="https://pokecatch-online.app/assets/pokemon/art/6.gif"></div></div><div class="dc-id"><div class="badges">火 / 飞行</div></div></div></div></div></div>';
+     modal.querySelector('.dc-x').onclick=()=>{closed++;modal.className='';modal.innerHTML='';modal.style.display='none';};
+   });
+   const control=PCG_RANK_DETAIL.bind(()=>false,{doc:document,origin,scopeReader:()=>hash,openNature:t=>{
+     target=t;if(panel.hidden)document.getElementById('pc-launcher').click();document.getElementById('pc-tab-growth').click();document.getElementById('pc-growth-nature').click();return true;
+   }});
+   window.__pcgNatureEntrySmoke={result:()=>({target,closed,hide:modal.style.display==='none',panel:!panel.hidden,nature:!document.getElementById('pc-growth-nature-body').hidden}),
+     cleanup(){control.dispose();wrap.remove();modal.remove();Object.assign(nav,original);delete window.__pcgNatureEntrySmoke;}};
+   return true;
+ })()`);
+ async function clickReal(selector){
+  const point=await controls(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('missing '+${JSON.stringify(selector)});const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);return {x,y,hit:hit===el||el.contains(hit),width:r.width,height:r.height};})()`);
+  assert.ok(point.hit&&point.width>0&&point.height>0,'native nature pointer target '+selector+' '+JSON.stringify(point));
+  for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:point.x,y:point.y,button:'left',clickCount:1},sourceSession);
+  await delay(100);
+ }
+ try{
+   await clickReal('#pc-grid .pc-cell[data-uid="pc-b"]');await clickReal('.pcg-rank-nature-chip');
+   const r=await controls('window.__pcgNatureEntrySmoke.result()');
+   assert.deepEqual(r,{target:{scope:'1700000000:42|all',id:6,uid:'pc-b'},closed:1,hide:true,panel:true,nature:true},'真实鼠标点击原生个体性格入口，准确 UID 且原生卡释放遮挡');
+   const hit=await controls(`(()=>{const el=document.getElementById('pc-growth-nature'),r=el.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return h===el||el.contains(h);})()`);
+   assert.equal(hit,true,'原生详情关闭后 HUD 性格入口可命中');
+ }finally{await controls('window.__pcgNatureEntrySmoke?.cleanup()');await call('Network.setBlockedURLs',{urls:[]},sourceSession);}
  console.log('性格名单与详情：含实际550px插件宽度、窄屏、矮屏，三角色按键、自然选择联动、两行预测卡、同行选择框、无覆盖确认和设置全部通过。');
 };

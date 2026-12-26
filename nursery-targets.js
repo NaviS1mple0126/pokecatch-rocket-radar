@@ -68,6 +68,12 @@
   const isShiny=e=>e?.exactForm===true&&['shiny','predicted-shiny'].includes(e.shinyState);
   const isConfirmed=e=>e?.shinyState==='shiny'||e?.shinyState==='ordinary';
   const snapshotEggs=b=>Array.isArray(b?.eggs)&&b.eggs.length<=4&&b.eggs.every(e=>uid(e?.uid)&&id(e.id))&&new Set(b.eggs.map(e=>e.uid)).size===b.eggs.length;
+  // Shared by the planner's initial quota and the actual ledger adoption; existing eggs count
+  // towards a new task only when the ledger can watch that exact species/family/egg sequence.
+  function watchableEgg(e,t,b){
+    return !!t&&snapshotEggs(b)&&e?.id===t.id&&isShiny(e)&&int(e.eggIndex)&&uid(e.familyKey)&&
+      Array.isArray(b.opportunities)&&b.opportunities.some(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.capacity?.known===true&&o.capacity.familyKey===e.familyKey);
+  }
   function reconcile(record,config,b){
     const next=JSON.parse(JSON.stringify(record)),goals=config?.targets||[];
     next.goals=goals.map(t=>next.goals.find(g=>g.id===t.id&&(g.task??null)===(t.task??null))||{id:t.id,...(t.task!==undefined?{task:t.task}:{}),acquired:[],watch:[],mismatch:false,expected:null});
@@ -96,23 +102,36 @@
         if(o)g.expected={eggIndex:b.eggIndex,parentUid:o.uid};
       }
       for(const e of b.eggs){if(g.acquired.length+g.watch.length>=t.quantity)break;
-        if(e.id===g.id&&isShiny(e)&&int(e.eggIndex)&&!seen.has(e.uid)&&b.opportunities?.some(o=>t.parents.includes(o.uid)&&o.eggId===g.id&&o.capacity?.known===true&&o.capacity.familyKey===e.familyKey)){g.watch.push({uid:e.uid,eggIndex:e.eggIndex,predicted:e.shinyState==='predicted-shiny'});seen.add(e.uid);}
+        if(!seen.has(e.uid)&&watchableEgg(e,t,b)){g.watch.push({uid:e.uid,eggIndex:e.eggIndex,predicted:e.shinyState==='predicted-shiny'});seen.add(e.uid);}
       }
     }
     return next;
   }
+  // A family slot is occupied by any identified shiny egg, but only a strictly
+  // watchable egg not already claimed by another task can count toward this task.
+  // Cumulative goal ceiling can include such pending eggs; new production cannot.
+  function capacityForGoal(t,b,record=null){
+    if(!t||!snapshotEggs(b)||!Array.isArray(b.opportunities))return null;
+    const caps=b.opportunities.filter(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.capacity?.known===true&&int(o.capacity.remaining));
+    if(!caps.length||!uid(caps[0].capacity.familyKey)||!caps.every(o=>o.capacity.familyKey===caps[0].capacity.familyKey&&o.capacity.remaining===caps[0].capacity.remaining))return null;
+    const c=caps[0].capacity,g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null));
+    const own=new Set(g?.watch.map(w=>w.uid)||[]),seenAll=new Set(record?.goals.flatMap(x=>[...x.acquired,...x.watch.map(w=>w.uid)])||b.watchedUids||[]);
+    const shinyEggs=b.eggs.filter(e=>['shiny','predicted-shiny'].includes(e.shinyState));
+    // A reported shiny without identifiable family may occupy this family. Never guess.
+    if(shinyEggs.some(e=>!uid(e.familyKey))||b.eggs.some(e=>e.shinyState==='unknown'&&(!uid(e.familyKey)||e.familyKey===c.familyKey)))return null;
+    const pending=shinyEggs.filter(e=>e.familyKey===c.familyKey),reserved=pending.filter(e=>own.has(e.uid)).length;
+    const adoptable=pending.filter(e=>own.has(e.uid)||!seenAll.has(e.uid)&&watchableEgg(e,t,b)).length;
+    const obtained=g?.acquired.length??0,room=Math.max(0,c.remaining-(pending.length-adoptable));
+    const familyOwned=int(c.owned)&&caps.every(o=>o.capacity.owned===c.owned)?c.owned:null;
+    return {familyOwned,familyFree:c.remaining,familyPending:pending.length,adoptable,reserved,obtained,maxQuantity:obtained+room,actualAvailable:Math.max(0,c.remaining-pending.length)};
+  }
   function progress(record,config,b,known=true){
-    const goals=config?.targets||[],ops=Array.isArray(b?.opportunities)?b.opportunities:[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
+    const goals=config?.targets||[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
     return goals.map(t=>{
       const g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null)),obtained=g?.acquired.length??0,reserved=g?.watch.filter(w=>eggs.some(e=>e.uid===w.uid)).length??0;
-      const caps=ops.filter(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.capacity?.known===true&&int(o.capacity.remaining));
-      let maxQuantity=null,room=null;
-      if(caps.length&&caps.every(o=>o.capacity.familyKey===caps[0].capacity.familyKey&&o.capacity.remaining===caps[0].capacity.remaining)){
-        const c=caps[0].capacity,other=eggs.filter(e=>isShiny(e)&&e.familyKey===c.familyKey&&!g?.watch.some(w=>w.uid===e.uid)).length;
-        room=Math.max(0,c.remaining-other);maxQuantity=obtained+room;
-      }
-      const remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,room===null?0:room-reserved));
-      return {id:t.id,obtained,reserved,remaining,maxQuantity,unknown:!known||!g||room===null||eggs.some(e=>e.id===t.id&&isShiny(e)&&!e.familyKey)||g.watch.some(w=>!eggs.some(e=>e.uid===w.uid)),mismatch:g?.mismatch===true};
+      const cap=capacityForGoal(t,b,record),maxQuantity=cap?.maxQuantity??null,remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,cap?.actualAvailable??0));
+      return {id:t.id,obtained,reserved,remaining,maxQuantity,actualAvailable:cap?.actualAvailable??null,familyOwned:cap?.familyOwned??null,familyFree:cap?.familyFree??null,familyPending:cap?.familyPending??null,
+        unknown:!known||!g||!cap||g.watch.some(w=>!eggs.some(e=>e.uid===w.uid)),mismatch:g?.mismatch===true};
     });
   }
   function validProgress(rows,config){
@@ -148,6 +167,6 @@
     }
     return {watch,observe};
   }
-  const api={normalize,validConfig,choose,state,cleanRecord,reconcile,progress,validProgress,createLedger};
+  const api={normalize,validConfig,choose,state,cleanRecord,watchableEgg,capacityForGoal,reconcile,progress,validProgress,createLedger};
   root.PCG_NURSERY_TARGETS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

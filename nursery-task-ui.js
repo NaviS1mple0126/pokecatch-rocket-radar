@@ -53,11 +53,13 @@
   const nat=n=>Number.isSafeInteger(n)&&n>=0;
   function quotaFor(m,b,target){
     if(!nat(m?.eggSpecies)||!m.eggSpecies||!nat(m.familyRemaining)||!Array.isArray(b?.eggs))return null;
-    const stat=b.progress?.find(p=>p.id===m.eggSpecies);
-    if(target&&(!stat||stat.unknown||!nat(stat.obtained)||!nat(stat.reserved)))return null;
-    const earned=target?stat.obtained:0,key=m.eggFamily||m.familyKey||b.opportunities?.find(o=>o.uid===m.uid)?.capacity?.familyKey;
-    const other=Math.max(0,b.eggs.filter(e=>['shiny','predicted-shiny'].includes(e.shinyState)&&(e.id===m.eggSpecies||!key||!e.familyKey||e.familyKey===key)).length-(target?stat.reserved:0));
-    return nat(stat?.maxQuantity)?Math.min(earned+m.familyRemaining,stat.maxQuantity):earned+Math.max(0,m.familyRemaining-other);
+    if(target){
+      const stat=b.progress?.find(p=>p.id===m.eggSpecies);
+      if(!stat||stat.unknown||!nat(stat.obtained)||!nat(stat.reserved)||!nat(stat.maxQuantity)||stat.familyFree!==m.familyRemaining)return null;
+      return Math.min(stat.obtained+m.familyRemaining,stat.maxQuantity);
+    }
+    const capacity=root.PCG_NURSERY_TARGETS?.capacityForGoal?.({id:m.eggSpecies,parents:[m.uid]},b);
+    return capacity&&capacity.familyFree===m.familyRemaining?capacity.maxQuantity:null;
   }
   function markup(monitor=''){
     const btn=(id,title)=>'<button type="button" id="pc-nursery-task-'+id+'">'+title+'</button>';
@@ -82,12 +84,12 @@
       <div class="pc-nursery-bar">${btn('back','‹ 返回')}<b>名单管理</b>${btn('sort','排序')}${btn('pick','＋ 添加')}</div>
       <div class="pc-nursery-tabs">${btn('list-train','训练名单 <span id="pc-nursery-task-train-count">0</span>')}${btn('list-parent','繁育名单 <span id="pc-nursery-task-parent-count">0</span>')}</div>
       <div id="pc-nursery-task-queue"></div>
-      <div id="pc-nursery-task-goal-editor" hidden class="pc-nursery-goal-editor">
+      <div id="pc-nursery-task-goal-parking"><div id="pc-nursery-task-goal-editor" hidden class="pc-nursery-goal-editor">
         <b id="pc-nursery-task-goal-title" tabindex="-1"></b><label>目标 <input id="pc-nursery-task-goal-qty" type="number" min="1" step="1" value="1"> 只闪光</label>
-        <small id="pc-nursery-task-goal-limit" role="status"></small><small id="pc-nursery-task-goal-error" role="status"></small>
+        <small id="pc-nursery-task-goal-proof" role="status"></small><small id="pc-nursery-task-goal-limit" role="status"></small><small id="pc-nursery-task-goal-error" role="status"></small>
         <label><input id="pc-nursery-task-goal-normal" type="checkbox">没有定向机会时允许产普通蛋</label>
-        <div class="pc-nursery-bar">${btn('goal-save','保存目标')}${btn('goal-reload','重新核实')}${btn('goal-cancel','返回名单')}</div>
-      </div>
+        <div class="pc-nursery-bar">${btn('goal-save','保存目标')}${btn('goal-reload','重新核实')}${btn('goal-cancel','取消')}</div>
+      </div></div>
       <div id="pc-nursery-task-parents"></div>
       <small id="pc-nursery-task-auto-ditto-note"></small>
     </div>
@@ -412,25 +414,51 @@
       }catch{}
       return null;
     }
+    const goalFresh=s=>s?.scope===scope&&s.snapshotComplete===true&&s.sourceReady===true&&nat(s.observedAt)&&s.observedAt<=Date.now()&&Date.now()-s.observedAt<=5000;
+    function goalEvidence(editor,t,s,fromInventory=false){
+      const m=editor.member,wait=why=>({reason:why,at:s?.observedAt??0});
+      if(!m)return wait('亲代身份或蛋种未核实，请重新读取');
+      if(!goalFresh(s))return wait('蛋位或家族数据暂不可用、已过期，请重新核实');
+      if(!t?.parents.includes(m.uid))return wait('亲代名单已变化，请重新核实');
+      const breeding=s.breeding,cap=breeding?.opportunities?.find(o=>o.uid===m.uid&&o.eggId===t.id)?.capacity,
+        stat=breeding?.progress?.find(p=>p.id===t.id);
+      if(!cap||cap.known!==true||!nat(cap.remaining)||!stat||stat.unknown||!nat(stat.obtained)||!nat(stat.reserved))return wait('家族余量、已获记录或待孵蛋尚未核实');
+      // The targeted inventory and native egg-family projection must agree at explicit verification.
+      // Subsequent display-only refreshes use the same parent's live family capacity, not stale inventory.
+      if(fromInventory&&m.familyRemaining!==cap.remaining)return wait('亲代家族余量与蛋位记录暂不一致，请稍后重试');
+      const current={...m,familyRemaining:cap.remaining},maximum=quotaFor(current,breeding,t);
+      if(maximum===null)return wait('当前家族累计目标上限待核实');
+      return {at:s.observedAt,max:Math.min(999,maximum),obtained:stat.obtained,reserved:stat.reserved,remaining:cap.remaining,familyOwned:stat.familyOwned,familyPending:stat.familyPending,actualAvailable:stat.actualAvailable};
+    }
+    function verifyGoal(){
+      if(!goalEditor)return;
+      const t=plan().targets.find(t=>t.id===goalEditor.id),editor=goalEditor;
+      editor.error='';editor.member=freshGoalMember(t);let snapshot=null;
+      try{snapshot=readCycle(ids(),false,true,true);}catch{}
+      editor.evidence=goalEvidence(editor,t,snapshot,true);goalEditorStatus();
+    }
     function goalEditorStatus(){
       const el=get('goal-editor');el.hidden=!(page==='manager'&&kind==='parent'&&goalEditor);
-      get('parents').hidden=kind!=='parent'||!el.hidden;get('auto-ditto-note').hidden=get('parents').hidden;
-      get('pick').hidden=get('sort').hidden=!el.hidden;
-      if(el.hidden)return;
-      const t=plan().targets.find(t=>t.id===goalEditor.id),reason=goalBlockedReason();
-      const maximum=quotaFor(goalEditor.member,breedingView(),t),max=maximum===null?null:Math.min(999,maximum);
-      get('goal-qty').max=max===null?'':String(max);
-      // Opening is read-only; pick a default only once after a verified bound arrives.
-      if(!goalEditor.autoFilled&&max!==null){get('goal-qty').value=max>0?String(max):'';goalEditor.autoFilled=true;}
-      get('goal-limit').textContent=(reason?reason+' ':'' )+(max===null?'家族余量或任务进度待核实，暂不能保存。可重新核实。':max===0?'家族没有可用名额':'本次目标最多 '+max+' 只（默认上限，可改小）')+' · 已保存 '+(t?.quantity??'—')+' 只';
-      get('goal-title').textContent='定向闪光 · '+name(goalEditor.id);
-      get('goal-error').textContent=goalEditor.error||'';
-      get('goal-qty').disabled=get('goal-normal').disabled=get('goal-save').disabled=!!reason||max===null||max<1||!t||goalEditor.scope!==scope;
+      if(el.hidden){parkGoal();return;}placeGoal();
+      const editor=goalEditor,t=plan().targets.find(t=>t.id===editor.id),reason=goalBlockedReason(),e=editor.evidence;
+      const valid=!!e&&!e.reason&&editor.scope===scope&&e.at<=Date.now()&&Date.now()-e.at<=5000,max=valid?e.max:null;
+      const input=get('goal-qty');
+      if(editor.autoDefault!=null&&input.value!==editor.autoDefault)editor.dirty=true;
+      input.max=max===null?'':String(max);
+      if(!editor.dirty&&max!==null){input.value=max>0?String(max):'';editor.autoDefault=input.value;}
+      get('goal-proof').textContent=valid?'已核实 · 家族已拥有 '+(e.familyOwned??'待核实')+' · 家族原生空位 '+e.remaining+' · 本家族待孵闪 '+(e.familyPending??'待核实')+' 枚（本任务 '+e.reserved+'） · 本任务已获 '+e.obtained+' 只':'未核实 · '+(e?.reason||'上次数据已过期，请重新核实');
+      get('goal-reload').hidden=valid;
+      const room=valid?e.actualAvailable:null,typed=Number(input.value),over=valid&&(!nat(typed)||typed<1||typed>max);
+      get('goal-limit').textContent=(reason?reason+' ':'')+(valid?'累计目标上限 '+max+' 只 · 实际还可补 '+room+' 只 · 已保存累计目标 '+(t?.quantity??'—')+' 只':'证据待核实，暂不能保存。已保存累计目标 '+(t?.quantity??'—')+' 只')+(over?' · 当前填写数量超出范围，请修改':'');
+      get('goal-title').textContent='定向闪光 · '+name(editor.id);
+      get('goal-error').textContent=editor.error||'';
+      input.disabled=get('goal-normal').disabled=!!reason||max===null||max<1||!t||editor.scope!==scope;
+      get('goal-save').disabled=input.disabled||over;
     }
     function showGoal(t){
-      const body=$('pc-body');goalEditor={id:t.id,scope,member:freshGoalMember(t),error:'',autoFilled:false,scroll:body?.scrollTop??0};
+      const body=$('pc-body');goalEditor={id:t.id,scope,member:null,error:'',evidence:null,autoDefault:null,dirty:false,scroll:body?.scrollTop??0};
       get('goal-qty').value='';get('goal-normal').checked=t.allowNormal;expanded='';render();
-      if(body)body.scrollTop=0;
+      verifyGoal();
       get('goal-title').focus?.({preventScroll:true});
       get('goal-editor').scrollIntoView?.({block:'nearest',behavior:'instant'});
     }
@@ -438,6 +466,25 @@
       const old=goalEditor;goalEditor=null;render();
       const body=$('pc-body');if(body&&old)body.scrollTop=old.scroll;
       if(old)get('parents').querySelector?.('[data-goal="'+old.id+'"]')?.focus?.({preventScroll:true});
+    }
+    // The single form moves only on opening/closing/changing target; live cards reconcile around it.
+    function parkGoal(){const form=get('goal-editor'),park=get('goal-parking');if(form&&park?.append&&form.parentNode!==park)park.append(form);}
+    function placeGoal(){const box=get('parents'),slot=goalEditor&&box.querySelector?.('[data-goal-slot="'+goalEditor.id+'"]'),form=get('goal-editor');if(slot&&form.parentNode!==slot)slot.append(form);}
+    function updateParentCards(html){
+      const box=get('parents'),form=get('goal-editor'),selector=goalEditor?'[data-goal-card="'+goalEditor.id+'"]':'',card=selector&&box.querySelector?.(selector);
+      const template=card&&root.document.createElement('template');
+      if(template?.content){
+        template.innerHTML=html;const next=template.content.querySelector(selector);
+        if(next){
+          if(!card.contains(form))parkGoal();
+          // Keep this card's form, text input, focus and selection attached throughout live updates.
+          for(const key of ['.pc-nursery-goal','.pc-nursery-goal-parents']){const a=card.querySelector(key),b=next.querySelector(key);if(a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML;}
+          while(card.previousSibling)card.previousSibling.remove();while(card.nextSibling)card.nextSibling.remove();
+          while(next.previousSibling)box.insertBefore(template.content.firstChild,card);while(next.nextSibling)box.append(next.nextSibling);
+          placeGoal();return;
+        }
+      }
+      parkGoal();box.innerHTML=html;placeGoal();
     }
     function render(){
 
@@ -469,8 +516,9 @@
           const verified=stored?.uid===q.uid&&stored.id===id&&stored.shiny===shiny?stored:null,rarity=isParent?tier(live?.rarity!=null?live:verified):'unknown';
           const eggRarity=verified?.eggRarity,eggBadge=rarityNames[eggRarity]&&eggRarity!==rarity?' · 蛋种'+rarityNames[eggRarity]:'';
           const badge=isParent?'<span class="pc-nursery-rarity" data-rarity="'+rarity+'" title="亲代本体稀有度">'+(rarityNames[rarity]||'稀有度未知')+'</span>'+escape(eggBadge)+' · ':'';
-          const blocked=editingBlocked()?' disabled':'',open=expanded===q.uid;
-          const controls=sorting?'<button type="button" aria-label="提高优先级" data-index="'+i+'" data-move="-1"'+(i?blocked:' disabled')+'>↑</button><button type="button" aria-label="降低优先级" data-index="'+i+'" data-move="1"'+(i<all.length-1?blocked:' disabled')+'>↓</button>':
+          const blocked=editingBlocked()?' disabled':'',open=expanded===q.uid,identity=isParent?' data-uid="'+escape(q.uid)+'"':'';
+          const controls=sorting?'<button type="button" aria-label="提高优先级" data-index="'+i+'"'+identity+' data-move="-1"'+(i?blocked:' disabled')+'>↑</button><button type="button" aria-label="降低优先级" data-index="'+i+'"'+identity+' data-move="1"'+(i<all.length-1?blocked:' disabled')+'>↓</button>':
+            isParent?'<button type="button" data-top="'+i+'"'+identity+' title="置顶" aria-label="置顶'+escape(name(id))+'"'+(i?blocked:' disabled')+'>⇧</button><button type="button" data-remove="'+i+'"'+identity+' aria-label="移除'+escape(name(id))+'" title="移除亲代（在培育中会取回并重置本轮计数）"'+blocked+'>×</button>':
             '<button type="button" data-more="'+i+'" aria-expanded="'+open+'" aria-label="管理'+escape(name(id))+'">⋮</button>';
           const warning=!isParent&&parents.some(p=>p.uid===q.uid)?'仍在繁育名单，移除训练任务后保留在位':'取回将重置本轮培养计数';
           const editor=open?'<div class="pc-nursery-edit">'+(!isParent?'<label>目标 <input type="number" min="1" max="100" value="'+q.target+'"></label><button type="button" data-level="'+i+'"'+blocked+'>保存</button>':'')+
@@ -497,14 +545,16 @@
           const g=goalState(t),known=g&&!g.unknown&&nat(g.obtained)&&nat(g.reserved);
           const status=g?.mismatch?'预测不符 · 暂停定向':known?(g.obtained>=t.quantity?'已达标':g.reserved>=t.quantity-g.obtained?'等待孵化':'待繁育'):'待核实';
           const count=known?'已获 '+g.obtained+' / '+t.quantity+' · 待孵 '+g.reserved:'目标 '+t.quantity+' 只 · 进度待核实';
-          const op=breedingView()?.opportunities?.filter(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.deterministic===true)||[];
+          const b=breedingView(),evidence=known&&nat(g.familyFree)&&nat(g.familyPending)&&nat(g.actualAvailable);
+          const familyInfo=evidence?'家族已拥有 '+(g.familyOwned??'待核实')+' · 家族原生空位 '+g.familyFree+' · 本家族待孵闪 '+g.familyPending+' · 实际还可补 '+g.actualAvailable:'家族当前空位待核实';
+          const op=b?.opportunities?.filter(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.deterministic===true)||[];
           const next=op.some(o=>o.classification==='natural')?'下一枚自然闪':op.some(o=>o.classification==='preloaded')?'下一枚已预存加成':op.some(o=>o.classification==='berry-only')?'下一枚用果可闪':op.some(o=>o.classification==='ordinary')?'下一枚普通':'下一枚等待游戏确认';
-          p+='<div class="pc-nursery-goal"><div><b>'+escape(name(t.id))+' · 定向闪光</b><small>'+status+' · '+count+'</small><small>'+next+'</small></div><button type="button" data-goal="'+t.id+'">调整目标</button></div>'+rows(parents.filter(q=>t.parents.includes(q.uid)),true,parents);
+          p+='<section class="pc-nursery-family-card" data-goal-card="'+t.id+'"><div class="pc-nursery-goal"><div><b>'+escape(name(t.id))+' · 定向闪光</b><small>'+status+' · '+count+' · 累计目标 '+t.quantity+'</small><small>'+familyInfo+'</small><small>'+next+'</small></div><button type="button" data-goal="'+t.id+'" aria-expanded="'+(goalEditor?.id===t.id)+'">'+(goalEditor?.id===t.id?'收起':'改目标')+'</button></div><div data-goal-slot="'+t.id+'"></div><div class="pc-nursery-goal-parents">'+rows(parents.filter(q=>t.parents.includes(q.uid)),true,parents)+'</div></section>';
         }
         const regular=parents.filter(q=>!assigned.has(q.uid));if(regular.length)p+='<div class="pc-nursery-group">百变怪</div>'+rows(regular,true,parents);
       }else p=rows(parents,true);
       if(r!==lastRows){lastRows=r;get('queue').innerHTML=r;}
-      if(p!==lastParents){lastParents=p;get('parents').innerHTML=p;}
+      if(p!==lastParents){lastParents=p;updateParentCards(p);}
       goalEditorStatus();get('train-count').textContent=String(queue.filter(q=>!q.retireOnly).length);get('parent-count').textContent=String(parents.filter(p=>!p.retireOnly).length);const automatic=parents.find(p=>p.autoDitto);get('auto-ditto-note').textContent=mode==='train'?'仅训练，不自动寻找新百变怪':automatic?'自动百变怪 · '+(automatic.shiny?'异色':'非异色')+'（本轮已固定）':parents.some(p=>p.ditto&&!p.retireOnly)?'百变怪 · 手选优先':parents.length?'自动百变怪 · 异色优先（开始托管时确定）':'自动百变怪 · 有亲代名单后自动安排';renderFeed();renderStatus();
     }
     function save(){const k=key(),value=cleanConfig({queue,parents,mode,feed,collectEggs:collectPreference});if(k&&storage?.set)write=write.catch(()=>{}).then(()=>storage.set({[k]:value})).catch(()=>{message='名单未能保存，刷新后请重新选择';renderStatus();});}
@@ -640,6 +690,11 @@
       }
       const snapshot=readCycle(ids(),false,true),next=typeof snapshot?.scope==='string'?snapshot.scope:'';
       if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
+      if(goalEditor?.member&&goalEditor.scope===scope){
+        const t=plan().targets.find(t=>t.id===goalEditor.id);
+        // Use the native already-read snapshot; no new native scan on background refresh.
+        goalEditor.evidence=goalEvidence(goalEditor,t,view);
+      }
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};}
       if(loadedData&&!loaded&&scope)loaded=executor.edit(scope,queue,parents,mode,feed);
       restoreWhenReady();recoverWhenReady();
@@ -675,12 +730,13 @@
     get('parent-add').onclick=()=>addBatch('parent');get('parent-qty').oninput=()=>renderStatus();
     function changeList(e,isParent){
       const d=e.target?.dataset,list=isParent?parents:queue.filter(q=>!q.retireOnly);
-      if(!d)return;
+      if(!d||isParent&&e.target?.closest?.('#pc-nursery-task-goal-editor')===get('goal-editor'))return;
       if(isParent&&d.goal!=null){
         const t=plan().targets.find(t=>t.id===Number(d.goal));if(!t)return rejectBatch('定向目标已变化，请重新读取名单');
-        showGoal(t);return;
+        if(goalEditor?.id===t.id)closeGoal();else showGoal(t);return;
       }
       if(editingBlocked())return;
+      if(isParent&&d.uid!=null&&list[Number(d.top??d.remove??d.index)]?.uid!==d.uid)return rejectBatch('亲代名单已变化，请重新核对个体');
       let updated=[...list];
       const index=Number(d.more??d.top??d.level??e.target?.closest?.('article')?.dataset.row);
       if(Number.isInteger(index)&&list[index]&&!sorting&&d.remove==null){
@@ -728,18 +784,16 @@
       return {...base,breeding:{...breeding,targets:old?breeding.targets.map(x=>x.id===id?t:x):[...breeding.targets,t]}};
     }
     get('goal-cancel').onclick=closeGoal;
-    get('goal-reload').onclick=()=>{
-      if(!goalEditor)return;const t=plan().targets.find(t=>t.id===goalEditor.id);
-      goalEditor.error='';goalEditor.member=freshGoalMember(t);goalEditorStatus();
-    };
+    get('goal-reload').onclick=()=>{if(goalEditor)verifyGoal();};
+    get('goal-qty').oninput=()=>{if(goalEditor){goalEditor.dirty=true;goalEditor.error='';goalEditorStatus();}};
     get('goal-save').onclick=()=>{
       if(!goalEditor)return;
       const reason=goalBlockedReason();if(reason)return rejectBatch(reason);
       const t=plan().targets.find(t=>t.id===goalEditor.id),m=goalEditor.scope===scope&&freshGoalMember(t);
-      if(!m)return rejectBatch('亲代身份或家族已变化，请重新核实；原目标未修改');
+      if(!m){goalEditor.member=null;goalEditor.evidence={reason:'亲代身份或家族已变化，请重新核实'};return rejectBatch('亲代身份或家族已变化，请重新核实；原目标未修改');}
       goalEditor.member=m;goalEditor.error='';
       const f=directedFeed([m],Number(get('goal-qty').value),get('goal-normal').checked===true);
-      if(!f)return;
+      if(!f){if(/待核实|无法核实|已变化/.test(goalEditor.error)){goalEditor.evidence={reason:goalEditor.error};goalEditorStatus();}return;}
       if(applyEdit(queue,parents,mode,f))closeGoal();else rejectBatch(goalBlockedReason()||'新方案未能授权，原目标未修改，请重新核实');
     };
     function addParents(batch){

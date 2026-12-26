@@ -255,11 +255,23 @@
     get('ack').onchange=()=>renderStatus();
     get('clear').onclick=async()=>{await session.acknowledge(scope,get('ack').checked);get('ack').checked=false;renderStatus();};
     function openTarget(ref){
-      const live=scopeRead?.()||'';if(!live||ref?.scope&&ref.scope!==live||!int(ref?.id)||ref.id<1||busy())return false;
+      const live=scopeRead?.()||'';if(!live||ref?.scope!==live||!int(ref?.id)||ref.id<1||busy())return false;
+      if(live!==scope)resetScope(live);
       if(selected)back();get('filter').value='all';get('search').value=String(ref.id);get('shiny').checked=ref.shiny===true;
-      resetInventory();pulse(true);if(uid(ref.uid)&&rows.get(ref.uid)?.id===ref.id)return open(ref.uid);return true;
+      resetInventory();pulse(true);
+      if(uid(ref.uid)){
+        if(!rows.has(ref.uid)){
+          const direct=previewRead?.({scope:live,uid:ref.uid,horizon:0,readOnly:true});
+          if(direct?.scope===live&&direct.complete===true&&direct.mon?.uid===ref.uid&&direct.mon.id===ref.id&&scopeRead?.()===live){
+            rows.set(ref.uid,{...direct.mon});
+            const opened=open(ref.uid);rows.delete(ref.uid);return opened;
+          }
+        }else if(rows.get(ref.uid)?.id===ref.id)return open(ref.uid);
+        renderStatus('该个体状态已变化，请从下方同形态名单重新选择。');
+      }
+      return true;
     }
-    return {pulse,tick,status:renderStatus,openTarget,openSpecies:ref=>openTarget({scope:ref?.scope,id:ref?.id}),focusMon:openTarget};
+    return {pulse,tick,status:renderStatus,canOpen:()=>!busy(),openTarget,openSpecies:ref=>openTarget({scope:ref?.scope,id:ref?.id}),focusMon:openTarget};
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,scopeRead=()=>nav?.liveScope?.()||'';

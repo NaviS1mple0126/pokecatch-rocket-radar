@@ -112,7 +112,7 @@
     return {...row.evolveSource,scope};
   }
   function connect($,selectTab,roadBrowser,actions={}){
-    const controls=['mode','region','stock','search'], get=id=>$('pc-dex-'+id);let page=0,lastKey='',model=null,lastSummary='',lastRows='',visible=[],scope='';
+    const controls=['mode','region','stock','search'], get=id=>$('pc-dex-'+id);let page=0,lastKey='',model=null,lastSummary='',lastRows='',visible=[],scope='',notice=null,noticeUntil=0;
     const repaint=(el,html,kind)=>{if(!el)return;if(kind==='summary'){if(html===lastSummary)return;lastSummary=html;}else{if(html===lastRows)return;lastRows=html;}el.innerHTML=html;};
     function read(){
       const local=root.PCG_SAVE.read(),native=root.PCG_NATIVE_NAVIGATION?.read?.(),live=native||local;
@@ -123,7 +123,7 @@
     function pulse(){
       const snapshot=read(), id=snapshot&&root.PCG_BERRIES.scope(snapshot.live);
       if(!snapshot||!id){scope='';lastKey='';model=null;visible=[];repaint(get('summary'),'','summary');repaint(get('rows'),'','rows');get('status').textContent='等待当前账号实时图鉴';get('page').textContent='—';get('prev').disabled=get('next').disabled=true;return;}
-      if(scope!==id){scope=id;page=0;lastKey='';model=null;}
+      if(scope!==id){scope=id;notice=null;page=0;lastKey='';model=null;}
       const key=JSON.stringify([id,Object.entries(snapshot.live.dex||{}).map(([n,r])=>[n,r?.n,r?.shiny]),snapshot.live.adv?.unlocked,snapshot.live.regionUnlocked,
         snapshot.stock&&Array.isArray(snapshot.stock.mons)?[root.PCG_SHINY_INVENTORY.individuals(snapshot.stock).map(m=>[m.uid,m.id,m.shiny,m.level]),
           snapshot.stock.mons.map(m=>[m?.uid,!!m?.lent]),[...awayUids(snapshot.stock)]]:null]);
@@ -137,7 +137,7 @@
       page=Math.max(0,Math.min(page,max-1));visible=rows.slice(page*size,(page+1)*size);
       const status=stock==='missing'?'未登记 '+rows.length+' 项':stock==='registered'?'已登记 '+rows.length+' 项':stock==='evolve'?'库存可进化 '+rows.length+' 项':
         '已登记 '+rows.filter(r=>r.registered===true).length+' / '+rows.length;
-      get('status').textContent=status+(model.stockKnown?'':' · 库存待核实');get('page').textContent=(page+1)+' / '+max;
+      get('status').textContent=notice&&Date.now()<noticeUntil?notice:status+(model.stockKnown?'':' · 库存待核实');get('page').textContent=(page+1)+' / '+max;
       repaint(get('rows'),visible.map(row=>{
         const state=row.registered===null?'unknown':row.registered?'registered':row.stockState;
         const action=evolutionTarget(row,scope);
@@ -148,17 +148,19 @@
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;
     }
-    function reset(){page=0;pulse();}
+    function showNotice(reason){notice=reason;noticeUntil=Date.now()+8000;get('status').textContent=reason;}
+    function reset(){page=0;notice=null;pulse();}
     for(const id of controls){const el=get(id);if(el)el[id==='search'?'oninput':'onchange']=reset;}
     get('prev').onclick=()=>{page--;pulse();};get('next').onclick=()=>{page++;pulse();};
     get('rows').onclick=e=>{
       const target=e.target?.closest?.('[data-dex-evolve],[data-dex-lookup],[data-dex-nature]')||e.target;
       const nature=target?.dataset?.dexNature!=null,evolve=target?.dataset?.dexEvolve!=null,id=Number(nature?target.dataset.dexNature:evolve?target.dataset.dexEvolve:target?.dataset?.dexLookup);
       if(!integer(id))return;const current=read(),liveScope=current&&root.PCG_BERRIES.scope(current.live);
-      if(liveScope!==scope)return;const shown=visible.find(r=>r.id===id);
+      if(liveScope!==scope){if(nature)showNotice('游戏账号已变化，请重新选择');return;}const shown=visible.find(r=>r.id===id);
       if(!shown)return;const fresh=project(current.live,current.stock).rows[shown.mode].find(r=>r.id===id);
       if(nature){
-        if(e?.isTrusted===false)return;const ref={scope,id};if(!shown.natureOwned||!fresh?.natureOwned||!root.PCG_RANKING?.hasLiveIndividual?.(ref)||actions.openNature?.(ref)!==true)get('status').textContent='当前个体或账号已变化，或培养任务正忙，请重新选择';
+        if(e?.isTrusted===false)return;const ref={scope,id},checked=shown.natureOwned&&fresh?.natureOwned?root.PCG_RANKING?.natureTarget?.(ref):null;
+        if(!checked?.target)showNotice(checked?.reason||'当前个体或账号已变化，请重新选择');else if(actions.openNature?.(checked.target)!==true)showNotice('性格培养正在运行或页面未就绪，请稍后重试');else notice=null;
         return;
       }
       if(evolve){

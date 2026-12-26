@@ -13,7 +13,7 @@ function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
   const projection=(uids,options)=>{
     const eligible=[...residents,...candidates,...extra].filter(m=>uids.includes(m.uid)&&!m.ditto&&m.breedingEligible===true);
     const opportunities=eligible.map(m=>({uid:m.uid,eggId:m.eggSpecies??m.id,classification:'unknown',deterministic:false,
-      capacity:{known:m.familyRemaining!==null,remaining:m.familyRemaining===undefined?3:m.familyRemaining,familyKey:'family'+(m.eggSpecies??m.id)}}));
+      capacity:{known:m.familyRemaining!==null,remaining:m.familyRemaining===undefined?3:m.familyRemaining,owned:m.familyOwned??2,familyKey:'family'+(m.eggSpecies??m.id)}}));
     return {known:false,eggIndex:10,opportunities,ownedMatchesKnown:true,ownedMatches:[],watchedUids:Array.from(options?.watchUids||[]),...breedingProjection};
   };
   const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
@@ -522,7 +522,7 @@ test('同蛋种共用目标数量、实际家族余量限制、孵化后确认�
  assert.deepEqual(goal(),{id:175,quantity:3,parents:['kiss','tic'],allowNormal:false,task});assert.equal((get('parents').innerHTML.match(/· 定向闪光/g)||[]).length,1);
  const eggs=[{uid:'other',id:176,shinyState:'shiny',parentUid:null,familyKey:'family175',exactForm:true,eggIndex:9}];
  a.projection({eggs});for(let i=0;i<4;i++)await advance();
- get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').max,'2');assert.equal(get('goal-qty').value,'2');assert.equal(goal().quantity,3);assert.equal(get('goal-editor').hidden,false);assert.equal(get('parents').hidden,true);
+ get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').max,'2');assert.equal(get('goal-qty').value,'2');assert.equal(goal().quantity,3);assert.equal(get('goal-editor').hidden,false);assert.equal(get('parents').hidden,false);
  get('goal-qty').value='3';get('goal-save').onclick();await wait();assert.equal(goal().quantity,3);assert.match(get('message').textContent,/最多可定向 2/);assert.match(get('goal-error').textContent,/最多可定向 2/);
  get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.deepEqual(goal(),{id:175,quantity:2,parents:['kiss','tic'],allowNormal:false,task});
  a.projection({eggs:[...eggs,{uid:'hatch',id:175,shinyState:'shiny',parentUid:'kiss',familyKey:'family175',exactForm:true,eggIndex:10}],eggIndex:11});
@@ -606,8 +606,8 @@ test('长繁育名单中目标编辑即时打开并恢复滚动；证据缺失�
  nav.nurseryInventory=r=>r.uids?.includes('parent-long-35')?{scope:'native-a',complete:false}:read(r);
  const body=a.get('pc-body');body.scrollTop=1220;
  let focused=0,scrolled=0;get('goal-title').focus=()=>focused++;get('goal-editor').scrollIntoView=()=>scrolled++;
- get('parents').onclick({target:{dataset:{goal:'210'}}});assert.equal(get('goal-editor').hidden,false);assert.equal(get('parents').hidden,true);assert.equal(body.scrollTop,0);assert.equal(focused,1);assert.equal(scrolled,1);
- assert.equal(get('goal-save').disabled,true);assert.match(get('goal-limit').textContent,/待核实/);get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.equal(goal().quantity,3);assert.match(get('goal-error').textContent,/原目标未修改/);
+ get('parents').onclick({target:{dataset:{goal:'210'}}});assert.equal(get('goal-editor').hidden,false);assert.equal(get('parents').hidden,false);assert.equal(body.scrollTop,1220);assert.equal(focused,1);assert.equal(scrolled,1);
+ assert.equal(get('goal-save').disabled,true);assert.match(get('goal-proof').textContent,/未核实.*亲代/);assert.equal(get('goal-reload').hidden,false);get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.equal(goal().quantity,3);assert.match(get('goal-error').textContent,/原目标未修改/);
  nav.nurseryInventory=read;get('goal-reload').onclick();assert.equal(get('goal-save').disabled,false);assert.equal(get('goal-qty').value,'3');get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.equal(goal().quantity,2);assert.equal(get('goal-editor').hidden,true);assert.equal(get('parents').hidden,false);assert.equal(body.scrollTop,1220);
  assert.equal(a.arms.length,0);
 });
@@ -636,7 +636,7 @@ test('默认按各家族最大名额，待孵闪占位；本体稀有度不与�
  assert.equal(get('parent-qty').value,'');assert.doesNotMatch(get('parent-target').innerHTML,/value="full"/);
  for(const uid of ['a-rare','b-uncommon','unknown-rarity'])choose(get('parent-target'),uid);
  get('parent-add').onclick();await wait();const config=()=>memory[queueKey(memory)],goal=id=>config().feed.breeding.targets.find(t=>t.id===id);
- assert.deepEqual([goal(175).quantity,goal(143).quantity,goal(133).quantity],[2,3,1]);assert.match(get('parents').innerHTML,/data-rarity="rare" title="亲代本体稀有度">稀有<\/span> · 蛋种少见/);assert.match(get('parents').innerHTML,/data-rarity="uncommon" title="亲代本体稀有度">少见<\/span> · 蛋种稀有/);assert.match(get('parents').innerHTML,/稀有度未知/);
+ assert.deepEqual([goal(175).quantity,goal(143).quantity,goal(133).quantity],[2,4,1]);assert.match(get('parents').innerHTML,/data-rarity="rare" title="亲代本体稀有度">稀有<\/span> · 蛋种少见/);assert.match(get('parents').innerHTML,/data-rarity="uncommon" title="亲代本体稀有度">少见<\/span> · 蛋种稀有/);assert.match(get('parents').innerHTML,/稀有度未知/);
  for(let i=0;i<3;i++)await tick();
  get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').value,'2');get('goal-qty').value='1';get('goal-save').onclick();await wait();assert.equal(goal(175).quantity,1);
  get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').value,'2');assert.equal(goal(175).quantity,1);get('goal-cancel').onclick();assert.equal(goal(175).quantity,1);
@@ -650,4 +650,51 @@ test('默认按各家族最大名额，待孵闪占位；本体稀有度不与�
  rows[0].familyRemaining=rows[1].familyRemaining=0;rows[0].familyState=rows[1].familyState='full';for(let i=0;i<3;i++)await tick();
  get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').value,'1');assert.equal(goal(175).quantity,2);
  get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.equal(goal(175).quantity,2);get('goal-qty').value='1';get('goal-save').onclick();await wait();assert.equal(goal(175).quantity,1);assert.equal(a.arms.length,0);
+});
+
+test('波克比家族已有两只异色并有同蛋种待孵一枚，新任务累计目标2、实际还可补1；已核实不显示重试，刷新不改手填数量',async()=>{
+ const parents=[{uid:'kiss175',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:90,shiny:true,breedingEligible:true,location:'pc'}];
+ const memory={},a=page(memory,'native-a',true,parents),get=k=>getParent(a,k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
+ const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
+ const egg={uid:'old-togepi-egg',id:175,shinyState:'predicted-shiny',parentUid:'different-parent',familyKey:'family175',exactForm:true,eggIndex:9};
+ a.projection({eggs:[egg]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss175');get('parent-add').onclick();await wait();
+ const goal=()=>memory[queueKey(memory)].feed.breeding.targets[0];
+ assert.equal(goal().quantity,2);for(let i=0;i<4;i++)await tick();
+ assert.match(get('parents').innerHTML,/已获 0 \/ 2 · 待孵 1/);assert.match(get('parents').innerHTML,/家族已拥有 2 · 家族原生空位 2 · 本家族待孵闪 1 · 实际还可补 1/);assert.match(get('parents').innerHTML,/data-goal-card="175".*改目标.*data-goal-slot="175".*data-remove=/);
+ get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').value,'2');assert.equal(get('goal-reload').hidden,true);assert.match(get('goal-proof').textContent,/已核实.*家族原生空位 2.*本家族待孵闪 1.*本任务 1/);assert.match(get('goal-limit').textContent,/累计目标上限 2.*实际还可补 1/);
+ get('goal-qty').value='1';get('goal-qty').oninput();const orig=nav.nurseryCycle;
+ nav.nurseryCycle=(...args)=>{const x=orig(...args);return {...x,observedAt:x.observedAt-6000};};await tick();assert.equal(get('goal-reload').hidden,false);assert.equal(get('goal-save').disabled,true);assert.match(get('goal-proof').textContent,/未核实.*过期/);
+ get('goal-reload').onclick();assert.match(get('goal-proof').textContent,/未核实.*过期/);assert.equal(goal().quantity,2);
+ nav.nurseryCycle=orig;get('goal-reload').onclick();assert.equal(get('goal-reload').hidden,true);assert.equal(get('goal-save').disabled,false);assert.match(get('goal-proof').textContent,/已核实/);assert.equal(get('goal-qty').value,'1');assert.equal(goal().quantity,2);
+ get('goal-cancel').onclick();assert.equal(goal().quantity,2);assert.equal(a.arms.length,0);
+});
+test('同族不同蛋种、同蛋种缺少精确证据不能按可接纳的现存蛋计入新目标',async()=>{
+ for(const e of [{id:176,exactForm:true,eggIndex:9},{id:175,exactForm:false,eggIndex:9},{id:175,exactForm:true,eggIndex:null}]){
+  const m={uid:'kiss',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:80,shiny:true,breedingEligible:true,location:'pc'},memory={},a=page(memory,'native-a',true,[m]),get=k=>getParent(a,k);
+  a.projection({eggs:[{uid:'egg-other',familyKey:'family175',shinyState:'shiny',...e}]});await wait();a.h.advance(1500);a.h.tick();await wait();
+  get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss');get('parent-add').onclick();await wait();assert.equal(memory[queueKey(memory)].feed.breeding.targets[0].quantity,1);
+ }
+});
+
+test('波克比旧累计目标1已有一枚watch，第二枚同种待孵可纳入扩容到2且额外产蛋需求为0',async()=>{
+ const m={uid:'togepi-kiss',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:80,shiny:true,breedingEligible:true,location:'pc'};
+ const memory={},a=page(memory,'native-a',true,[m]),get=k=>getParent(a,k);
+ const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
+ const egg=(uid,eggIndex)=>({uid,id:175,shinyState:'shiny',familyKey:'family175',exactForm:true,eggIndex});
+ a.projection({eggs:[egg('one',8),egg('two',9)]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),m.uid);get('parent-qty').value='1';get('parent-add').onclick();await wait();
+ const goal=()=>memory[queueKey(memory)].feed.breeding.targets[0];assert.equal(goal().quantity,1);for(let i=0;i<4;i++)await tick();
+ assert.match(get('parents').innerHTML,/已获 0 \/ 1 · 待孵 1.*家族原生空位 2 · 本家族待孵闪 2 · 实际还可补 0/);get('parents').onclick({target:{dataset:{goal:'175'}}});
+ assert.equal(get('goal-qty').value,'2');assert.equal(goal().quantity,1);assert.match(get('goal-limit').textContent,/累计目标上限 2.*实际还可补 0/);get('goal-save').onclick();await wait();assert.equal(goal().quantity,2);
+ for(let i=0;i<4;i++)await tick();assert.match(get('parents').innerHTML,/已获 0 \/ 2 · 待孵 2.*实际还可补 0/);assert.equal(a.arms.length,0);
+});
+
+test('繁育卡直接置顶、移除绑定实际UID；旧索引与个体不一致不执行',async()=>{
+ const memory={},a=page(memory,'native-a',true,[{uid:'other-p',id:25,eggSpecies:25,familyRemaining:2,level:40,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>getParent(a,k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'parent');choose(get('parent-target'),'other-p');get('parent-add').onclick();await wait();
+ const list=()=>memory[queueKey(memory)].parents.map(x=>x.uid);
+ assert.deepEqual(list(),['parent','other-p']);assert.match(get('parents').innerHTML,/data-top="1" data-uid="other-p"/);assert.match(get('parents').innerHTML,/data-remove="0" data-uid="parent"/);
+ get('parents').onclick({target:{dataset:{top:'1',uid:'parent'}}});await wait();assert.deepEqual(list(),['parent','other-p']);
+ get('parents').onclick({target:{dataset:{top:'1',uid:'other-p'}}});await wait();assert.deepEqual(list(),['other-p','parent']);
+ get('parents').onclick({target:{dataset:{remove:'0',uid:'parent'}}});await wait();assert.deepEqual(list(),['other-p','parent']);
+ get('parents').onclick({target:{dataset:{remove:'1',uid:'parent'}}});await wait();assert.deepEqual(list(),['other-p']);assert.equal(a.arms.length,0);
 });

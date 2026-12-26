@@ -57,12 +57,34 @@
     const away=new Set([save.tradeIn,save.tradeOut,...(Array.isArray(save.mktOut)?save.mktOut:[]),...(Array.isArray(save.worldOuts)?save.worldOuts:[])].map(x=>x?.mon?.uid));
     return new Set((individuals||root.PCG_SHINY_INVENTORY?.individuals(save)||[]).filter(m=>typeof m?.uid==='string'&&m.uid&&!m.lent&&!away.has(m.uid)).map(m=>m.id));
   }
-  // This is a navigation proof, never a training grant. Use a bounded exact-form read only on click.
-  function hasLiveIndividual({id,scope}={},nav=root.PCG_NATIVE_NAVIGATION){
-    if(!Number.isSafeInteger(id)||id<1||!scope||nav?.liveScope?.()!==scope)return false;
-    const s=nav.natureInventory?.({scope,ids:[id],filter:'search',limit:10,offset:0,scanPage:true});
-    return s?.scope===scope&&s.sourceReady===true&&s.complete===true&&Array.isArray(s.rows)&&s.rows.some(m=>m?.id===id&&typeof m.uid==='string'&&m.uid.length>0)&&nav.liveScope()===scope;
+  // UI panels use a privacy-hashed account key, but MAIN verifies a raw trainer/bag scope.
+  // Translate only via the same current native snapshot.
+  function nativeScope(requested,nav=root.PCG_NATIVE_NAVIGATION){
+    try{
+      const live=nav?.liveScope?.();if(!requested||!live)return '';
+      if(requested===live)return live;
+      const state=nav.read?.(),t=state?.trainer,link=state?.link;
+      if(t?.since==null||t?.id==null||root.PCG_BERRIES?.scope(state)!==requested)return '';
+      const raw=t.since+':'+t.id+'|'+(link?link.from+'>'+link.to+':'+link.side:'all');
+      return raw===live&&nav.liveScope()===live?live:'';
+    }catch{return '';}
   }
+  // Navigation proof only: never a training grant.
+  function natureTarget({id,scope,uid}={},nav=root.PCG_NATIVE_NAVIGATION){
+    if(!Number.isSafeInteger(id)||id<1)return {reason:'当前形态待核实'};
+    const raw=nativeScope(scope,nav);if(!raw)return {reason:'游戏账号或背包已变化，请刷新后重选'};
+    try{
+      if(typeof uid==='string'&&uid.length>0&&uid.length<=128){
+        const q=nav.natureForecast?.({scope:raw,uid,horizon:0,readOnly:true});
+        if(q?.scope===raw&&q.sourceReady===true&&q.complete===true&&q.mon?.uid===uid&&q.mon.id===id&&nav.liveScope()===raw)return {target:{scope:raw,id,uid}};
+      }
+      const q=nav.natureInventory?.({scope:raw,ids:[id],filter:'search',limit:100,offset:0,scanPage:true});
+      if(q?.scope!==raw||q.sourceReady!==true||q.complete!==true||!Array.isArray(q.rows)||nav.liveScope()!==raw)return {reason:q?.reason||'游戏库存或账号暂不可核实，请稍后重试'};
+      if(!q.rows.some(m=>m?.id===id&&typeof m.uid==='string'&&m.uid.length>0))return {reason:'当前没有可读取的该形态自有精灵'};
+      return {target:{scope:raw,id}};
+    }catch{return {reason:'当前游戏库存暂不可读，请稍后重试'};}
+  }
+  const hasLiveIndividual=(ref,nav)=>!!natureTarget(ref,nav).target;
   function filterRows(rows,{search='',ownedOnly=false,owned=null}={}){
     const term=String(search).trim().toLowerCase();
     return rows.filter(r=>(!ownedOnly||owned?.has(r.id))&&(!term||r.name.toLowerCase().includes(term)||String(r.id).includes(term)));
@@ -80,17 +102,17 @@
   function rowsMarkup(list,owned,mode,highlight=null,nature=null){
     return list.map(r=>{const m=r.skills[0],rank=mode==='combined'?r.combinedRank:r.powerRank;
       const rows=r.skills.map(s=>'<li>'+esc(s.label)+' · '+(s.category==='spec'?'特攻':'物攻')+' · 威力 '+format(s.power,1)+' · 命中 '+format(s.accuracy,1)+'% · 攻击 '+s.attack+' · '+format(s.value,0)+'</li>').join('');
-      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number"'+([1,2,3].includes(rank)?' data-podium="'+rank+'"':'')+'>第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small></span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small>'+(nature?.has(r.id)?'<button type="button" data-rank-nature="'+r.id+'">查看性格培养</button>':'')+'<ol>'+rows+'</ol></div></details>';
+      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number"'+([1,2,3].includes(rank)?' data-podium="'+rank+'"':'')+'>第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small>'+(nature?.has(r.id)?'<button type="button" class="pc-rank-nature-link" data-rank-nature="'+r.id+'">性格预测 ›</button>':'')+'</span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
     }).join('');
   }
   function bind($,readSave,openNature){
     const get=id=>$('pc-rank-'+id),el=Object.fromEntries(['type','mode','search','owned','prev','next','rows','status','page'].map(key=>[key,get(key)]));
     if(!Object.values(el).every(Boolean))return {pulse(){},locate(){return false;}};
-    let account='',page=0,previous=null,initialized=false,highlight=null,displayed=new Set();
+    let account='',page=0,previous=null,initialized=false,highlight=null,displayed=new Set(),notice=null,noticeUntil=0;
     const state=()=>{const save=typeof readSave==='function'?readSave():null;return {save,scope:root.PCG_BERRIES?.scope(save)||''};};
     const pulse=()=>{
       const {save,scope}=state();
-      if(initialized&&account!==scope){el.owned.checked=false;el.search.value='';page=0;previous=null;highlight=null;}
+      if(initialized&&account!==scope){notice=null;el.owned.checked=false;el.search.value='';page=0;previous=null;highlight=null;}
       account=scope;initialized=true;
       const type=el.type.value||D?.types[0]?.[0],mode=el.mode.value==='combined'?'combined':'power',rows=rankings().get(type)?.[mode]||[];
       const individuals=scope&&Array.isArray(save?.mons)?root.PCG_SHINY_INVENTORY?.individuals(save):null,owned=ownedIds(save,individuals);el.owned.disabled=!owned;
@@ -100,14 +122,22 @@
       const nature=typeof openNature==='function'?natureIds(save,individuals):null;displayed=new Set(visible.filter(r=>nature?.has(r.id)).map(r=>r.id));
       const markup=rowsMarkup(visible,owned,mode,highlight,nature),text='共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
       if(markup!==previous){el.rows.innerHTML=markup||'<p>暂无符合条件的精灵。</p>';previous=markup;}
-      el.status.textContent=text;el.page.textContent=(page+1)+' / '+(max+1);el.prev.disabled=page===0;el.next.disabled=page===max;
+      el.status.textContent=notice&&Date.now()<noticeUntil?notice:text;el.page.textContent=(page+1)+' / '+(max+1);el.prev.disabled=page===0;el.next.disabled=page===max;
     };
+    function showNotice(reason){notice=reason;noticeUntil=Date.now()+8000;el.status.textContent=reason;}
     el.rows.onclick=e=>{
-      if(e?.isTrusted===false)return;const id=Number((e.target?.closest?.('[data-rank-nature]')||e.target)?.dataset?.rankNature);
-      if(!displayed.has(id))return;const s=state(),target={scope:account,id};
-      if(!s.scope||s.scope!==account||!natureIds(s.save).has(id)||!hasLiveIndividual(target)||openNature?.(target)!==true)el.status.textContent='当前个体或账号已变化，或培养任务正忙，请重新选择';
+      if(e?.isTrusted===false)return;const targetEl=e.target?.closest?.('[data-rank-nature]')||e.target,id=Number(targetEl?.dataset?.rankNature);
+      if(!Number.isSafeInteger(id)||!displayed.has(id))return;
+      e.preventDefault?.();e.stopPropagation?.();
+      const s=state();
+      if(!s.scope||s.scope!==account)return showNotice('游戏账号已变化，请重新选择');
+      if(!natureIds(s.save).has(id))return showNotice('当前已无该形态自有个体，请刷新榜单');
+      const resolved=natureTarget({scope:account,id});
+      if(!resolved.target)return showNotice(resolved.reason);
+      if(openNature?.(resolved.target)!==true)return showNotice('性格培养正在运行或页面未就绪，请稍后重试');
+      notice=null;
     };
-    const reset=()=>{page=0;highlight=null;pulse();};
+    const reset=()=>{notice=null;page=0;highlight=null;pulse();};
     el.type.onchange=reset;el.mode.onchange=reset;el.search.oninput=reset;el.owned.onchange=reset;
     el.prev.onclick=()=>{page--;highlight=null;pulse();};el.next.onclick=()=>{page++;highlight=null;pulse();};
     function locate(target){
@@ -133,6 +163,6 @@
     }
     return {pulse,locate};
   }
-  root.PCG_RANKING={calculate,rankings,speciesRanks,filterRows,ownedIds,natureIds,hasLiveIndividual,markup,rowsMarkup,bind};
+  root.PCG_RANKING={calculate,rankings,speciesRanks,filterRows,ownedIds,natureIds,hasLiveIndividual,nativeScope,natureTarget,markup,rowsMarkup,bind};
   if(typeof module!=='undefined'&&module.exports)module.exports=root.PCG_RANKING;
 })(typeof window!=='undefined'?window:globalThis);

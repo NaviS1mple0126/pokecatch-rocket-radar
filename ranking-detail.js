@@ -1,5 +1,5 @@
 // Native current individual detail card -> exact species/form theoretical ranking.
-// Read only the rendered hero sprite, never the base-number header, localized name or private roster.
+// Rendered art proves exact form; only a trusted native roster click and new card can prove its origin UID.
 (function(root){
   'use strict';
   const origins=new Set(['https://pokecatch-online.app','https://pokecatch-online.netlify.app','https://pokecatch-online.pages.dev']);
@@ -65,9 +65,9 @@
       return '<button type="button" class="pcg-rank-detail-chip"'+style+' data-rank-mode="'+mode+'" data-rank-type="'+esc(r.type)+'" title="'+label+'第'+n+'名 · 理论分 '+score.toFixed(1)+' · 点击打开实力榜" aria-label="'+label+'第'+n+'名，打开理论实力榜">'+label+' <b>第'+n+'名</b></button>';};
     return species.types.map(r=>'<span class="pcg-rank-detail-row">'+rank(r,'power')+rank(r,'combined')+'</span>').join('');
   }
-  function bind(openRank,{doc=root.document,scopeReader=readScope,origin=root.location?.origin}={}){
-    let panel=null,active=null,observer=null,observed=null,timer=null,last='',disposed=false;
-    const forget=()=>{panel?.remove?.();panel=active=null;last='';};
+  function bind(openRank,{doc=root.document,scopeReader=readScope,origin=root.location?.origin,openNature}={}){
+    let panel=null,active=null,observer=null,observed=null,timer=null,last='',disposed=false,originProof=null,clickSeq=0,note='';
+    const forget=()=>{panel?.remove?.();panel=active=null;last='';note='';};
     function observe(){
       if(!root.MutationObserver||!doc?.getElementById)return;
       const modal=doc.getElementById('modal-root');
@@ -85,12 +85,30 @@
       if(typeof root.setTimeout!=='function'){pulse();return;}
       timer=root.setTimeout(()=>{timer=null;pulse();},20);
     }
+    // Game's PC/team handlers call UI.monDetail(data-uid); its modal queue mounts
+    // on a promise turn after the native event handler.
+    // No function wrapping and no guessing UID from sprite/name. A swipe or other
+    // opening path with no trustworthy new-card provenance falls back to the exact form picker.
+    function rosterClick(e){
+      if(typeof openNature!=='function'||e?.isTrusted!==true||e.button!==0)return;
+      const cell=e.target?.closest?.('#pc-grid .pc-cell[data-uid]:not(.ug-out), #team-slots .slot.filled[data-uid], #team-mini .slot.filled[data-uid]');
+      if(!cell||cell.isConnected===false||e.target?.closest?.('.tip-host'))return;
+      const uid=cell.getAttribute?.('data-uid')??cell.dataset?.uid,scope=scopeReader()||'',before=current(doc,origin)?.card,seq=++clickSeq;
+      if(typeof uid!=='string'||!uid||uid.length>128||!scope)return;
+      Promise.resolve().then(()=>Promise.resolve()).then(()=>{
+        if(disposed||seq!==clickSeq||scopeReader()!==scope)return;
+        const found=current(doc,origin);
+        if(found&&found.id!==null&&found.card!==before){originProof={card:found.card,scope,id:found.id,uid};pulse();}
+      });
+    }
     function pulse(){
       if(disposed)return;
       observe();
       const found=current(doc,origin);
-      if(!found){forget();return;}
+      if(!found){forget();originProof=null;return;}
       const scope=scopeReader()||'',id=found.id,rank=scope&&id!==null?root.PCG_RANKING?.speciesRanks?.(id):null;
+      if(active&&(active.card!==found.card||active.id!==id||active.scope!==scope))note='';
+      if(originProof&&(originProof.card!==found.card||originProof.id!==id||originProof.scope!==scope))originProof=null;
       if(!panel||active?.card!==found.card||active?.badges!==found.badges||panel.isConnected!==true){
         forget();
         if(typeof doc.createElement!=='function'||typeof found.badges.after!=='function')return;
@@ -100,28 +118,50 @@
         panel.setAttribute('role','group');panel.setAttribute('aria-label','火箭队理论实力榜');
         found.badges.after(panel);
         panel.onclick=click;
-        panel.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.closest?.('.pcg-rank-detail-chip'))e.stopPropagation?.();};
+        panel.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&(e.target.closest?.('.pcg-rank-detail-chip')||e.target.closest?.('.pcg-rank-nature-chip')))e.stopPropagation?.();};
       }
       active={...found,scope};
-      const next=markup(rank,!scope?'实时账号待核实':id===null?'当前形态待核实':'该形态暂无可核实榜单',typeColors(found.badges));
+      const next=markup(rank,!scope?'实时账号待核实':id===null?'当前形态待核实':'该形态暂无可核实榜单',typeColors(found.badges))+
+        (typeof openNature==='function'&&scope&&id!==null?'<button type="button" class="pcg-rank-nature-chip" title="查看当前个体性格建议，不消耗方块">性格预测 ›</button>':'')+
+        (note?'<small class="pcg-rank-nature-note" role="status">'+esc(note)+'</small>':'');
       if(next!==last){panel.innerHTML=next;last=next;}
     }
     function click(e){
-      const button=e.target?.closest?.('.pcg-rank-detail-chip');
+      if(e?.isTrusted===false)return;
+      const nature=e.target?.closest?.('.pcg-rank-nature-chip'),button=nature||e.target?.closest?.('.pcg-rank-detail-chip');
       if(!button||!panel?.contains?.(button))return;
       e.preventDefault?.();e.stopPropagation?.();
-      // Recheck both the exact current native card/form and account at the time of the click.
       const found=current(doc,origin),scope=scopeReader()||'',type=button.dataset?.rankType,mode=button.dataset?.rankMode;
-      if(!found||!active||found.card!==active.card||found.badges!==active.badges||found.id!==active.id||!scope||active.scope!==scope||!['power','combined'].includes(mode)){pulse();return;}
+      if(!found||!active||found.card!==active.card||found.badges!==active.badges||found.id!==active.id||!scope||active.scope!==scope){pulse();if(nature&&panel){note='个体或账号已变化，请重新点击。';pulse();}return;}
+      if(nature){
+        const uid=originProof?.card===found.card&&originProof.scope===scope&&originProof.id===found.id?originProof.uid:undefined;
+        const r=root.PCG_RANKING?.natureTarget?.({scope,id:found.id,uid});
+        if(!r?.target){note=r?.reason||'当前个体暂不可读取';pulse();return;}
+        // Re-check the exact card after the bridge read. Never dismiss or open a different modal.
+        if(current(doc,origin)?.card!==found.card||scopeReader()!==scope){note='个体或账号已变化，请重新点击。';pulse();return;}
+        if(openNature?.(r.target)!==true){note='性格培养正在运行或页面未就绪，请稍后重试。';pulse();return;}
+        note='';
+        // Native detail's own close button only dismisses this read-only card.
+        // Leave any other modal untouched, including dialogs opened after the click.
+        if(current(doc,origin)?.card===found.card){
+          const modal=found.card.closest?.('.modal.dexcard-modal.mon-modal'),parent=modal?.parentElement;
+          const only=parent?.id==='modal-root'&&Array.from(parent.children||[]).filter(x=>x.classList?.contains('modal')).length===1;
+          const buttons=found.card.querySelectorAll?.(':scope > .dc-head > .dc-sum > .dc-x')||[];
+          if(only&&buttons.length===1&&typeof buttons[0].click==='function')buttons[0].click();
+          else {note='已打开性格预测；若详情挡住侧栏，请关闭精灵详情。';pulse();}
+        }
+        return;
+      }
+      if(!['power','combined'].includes(mode))return;
       const rank=root.PCG_RANKING?.speciesRanks?.(found.id)?.types.find(r=>r.type===type);
       if(!rank||!Number.isSafeInteger(mode==='power'?rank.powerRank:rank.combinedRank)){pulse();return;}
       if(typeof openRank==='function')openRank({id:found.id,type,mode,scope});
     }
     function dispose(){
       disposed=true;observer?.disconnect();if(timer!==null)root.clearTimeout?.(timer);timer=null;forget();
-      doc?.removeEventListener?.('visibilitychange',schedule);
+      doc?.removeEventListener?.('visibilitychange',schedule);doc?.removeEventListener?.('click',rosterClick,true);
     }
-    doc?.addEventListener?.('visibilitychange',schedule);
+    doc?.addEventListener?.('visibilitychange',schedule);doc?.addEventListener?.('click',rosterClick,true);
     pulse();return {pulse,dispose};
   }
   const api={artId,current,markup,bind};root.PCG_RANK_DETAIL=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
