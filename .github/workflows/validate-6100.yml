@@ -1,0 +1,53 @@
+name: Validate 6.1.0 without publishing
+on:
+  push:
+    branches: ['validation/6.1.0-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'd97ffe9b6e588d210e2678ad2d851bf4610069b1'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate source and restore source bytes
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'd97ffe9b6e588d210e2678ad2d851bf4610069b1') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'c4ece441832cb7fe7f4ccf93663106648307ce20') { throw 'Candidate tree mismatch' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source
+        run: node scripts/check.cjs
+      - name: Full tests
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome extension auto continue smoke
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --title-continue
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome extension HUD layout smoke
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --hud
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify production package without publishing
+        run: node scripts/package.cjs
