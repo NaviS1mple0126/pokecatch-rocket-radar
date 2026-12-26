@@ -19,8 +19,8 @@
     // real incomplete save, omit the suggestion instead of initializing it.
     if(mon.shiny===true&&env.save&&!Array.isArray(env.save.pension?.mons))return null;
     const current=individualStats(env,mon);
-    const finish=(output=null,support=null,move=null)=>{
-      const detail=current||move?{stats:current,move}:null;
+    const finish=(output=null,support=null,move=null,mixedMoves=null)=>{
+      const detail=current||move?{stats:current,move,...(mixedMoves?{moves:mixedMoves}:{})}:null;
       return detail?{output,support,detail}:output||support?{output,support}:null;
     };
     if(!Array.isArray(species.types)||!species.types.length||
@@ -63,7 +63,7 @@
         const up=scores.atk>scores.spa?'atk':'spa';
         output=weakest>=strongest*.8?{kind:'mixed'}:{kind:'single',up,dn:up==='atk'?'spa':'atk'};
       }
-      return finish(output,supportRole,best[scores.atk>scores.spa?'atk':'spa']);
+      return finish(output,supportRole,best[scores.atk>scores.spa?'atk':'spa'],output?.kind==='mixed'?best:null);
     }catch{return finish();}
   }
   const api={recommend};root.PCG_NATURE_RECOMMENDATION=api;if(typeof module==='object'&&module.exports)module.exports=api;

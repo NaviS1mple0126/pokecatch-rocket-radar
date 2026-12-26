@@ -33,7 +33,7 @@ function files() {
     'shiny-bonus.js', 'shiny-inventory.js', 'trade-singleton-data.js', 'trade-singleton.js', 'trade-plan.js', 'trade-native.js', 'trade-forecast.js', 'trade-session.js', 'trade-auto-ui.js', 'trade-plan-ui.js', 'trade-plan.css', 'trade-page.js', 'trade-page.css', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
     'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'nursery-eta.js', 'nature-planner.js', 'nature-recommendation.js', 'nature-forecast.js', 'nature-native.js', 'nature-session.js', 'nature-ui.js', 'nature.css', 'mon-tier-native.js', 'native-dex-cache.js', 'navigation-main.js', 'navigation-bridge.js',
 
-    'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-runtime.js', 'today-legends.js', 'today-friend-gifts.js',
+    'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-overview.js', 'today-alerts.js', 'today-harvest-native.js', 'today-harvest-ledger.js', 'today-harvest-background.js', 'today-runtime.js', 'today-legends.js', 'today-friend-gifts.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
     'update.cmd', 'updater/core.cjs', 'updater/update.cjs'];
 }

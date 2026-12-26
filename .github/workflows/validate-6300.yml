@@ -10,19 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [full, title, hud]
+        task: [full, title, hud, nature]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '0a44333731ca340d294e50ac70335cc91ed7788f'
+          ref: 'da13e243a256b5b6294fc1d679ddd4257eaad93d'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify candidate source and restore source bytes
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '0a44333731ca340d294e50ac70335cc91ed7788f') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '5a6dc2f8c9a74e59b449abdd02e92bde5c3393bc') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'da13e243a256b5b6294fc1d679ddd4257eaad93d') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'c4fbfadd0e076f83f9b4a4a017e3c62e16ff0bc6') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
@@ -56,6 +56,16 @@ jobs:
           $env:TEMP=$env:RUNNER_TEMP
           $env:TMP=$env:RUNNER_TEMP
           node scripts/browser-smoke.cjs --today-layout
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome extension nature layout and confirmation smoke
+        if: matrix.task == 'nature'
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --nature
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify production package without publishing
         if: matrix.task == 'full'

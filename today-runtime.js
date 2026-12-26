@@ -23,7 +23,7 @@
       return !!pluginTargets[action]?.every(id=>node(id));
     }
     function navigate(action) {
-      if(!canNavigate(action))return false;
+      if(root.document?.hidden||root.document?.hasFocus?.()===false||!canNavigate(action))return false;
       if(nativeAction(action)){
         // 只响应用户点击已核实的菜单，不在刷新循环启动任务、领取、交换或重试。
         if(!snapshot||snapshot.lost!==false||!Number.isSafeInteger(snapshot.observedAt)||Date.now()-snapshot.observedAt>5000||
@@ -55,9 +55,10 @@
       return true;
     }
     const ui=root.PCG_TODAY_UI.bind(host,{navigate,canNavigate});
-    let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0;
+    let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0, wasVisible=false;
     let seq = 0, applied = 0, taskSeq = -1, taskModel = null, road = null, overview=null;
     let legends=null,legendAt=-Infinity,legendKey=null,legendGameTime=null;
+    let harvest=null,harvestAt=-Infinity,harvestKey=null,harvestGeneration=0,harvestSequence=0,harvestApplied=0;
     function show() {
       if (!visible()) return;
       try {
@@ -65,12 +66,14 @@
           taskModel = tasks.compute(snapshot);
           taskSeq = seq;
         }
-        ui.render(taskModel, road, {...overview,legends}, snapshot?.scope||null);
+        const details={...overview,legends,harvest};details.alerts=root.PCG_TODAY_ALERTS?.build?.(taskModel,details)||[];
+        ui.render(taskModel, road, details, snapshot?.scope||null);
       } catch { /* 今日显示故障不影响其他页。 */ }
     }
     function pulse() {
-      const now = Date.now();
-      if (now >= sampledAt && now - sampledAt < 1000) { show(); return; }
+      const now = Date.now(),shown=visible(),justOpened=shown&&!wasVisible;wasVisible=shown;
+      // 高频追踪调用仅更新时间门闸；首页刚打开时立即刷新，其余最多每秒刷新一次。
+      if (now >= sampledAt && now - sampledAt < 1000) { if(justOpened)show(); return; }
       sampledAt = now;
       try { snapshot = root.PCG_NATIVE_NAVIGATION?.dailyStatus?.() ?? null; }
       catch { snapshot = null; }
@@ -103,6 +106,23 @@
             legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2).filter(e=>Number.isSafeInteger(e?.until)&&e.until>snapshot.gameTime):[]};
         }catch{}
       }else if(now-legendAt>=15000)legends=null;
+      // 真实收获独立于路闪计数。每20秒只读最近新增个体投影；失联/跨日立即清空显示，
+      // 后台串行哈希去重，异步旧账号回复不得覆盖当前页面。
+      const harvestDay=current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)&&ledger.dateKey(snapshot.gameTime);
+      const hKey=harvestDay?JSON.stringify([snapshot.scope,harvestDay]):null,changedHarvest=hKey!==harvestKey;
+      if(changedHarvest){harvestKey=hKey;harvest=null;harvestAt=-Infinity;harvestGeneration++;}
+      if(changedHarvest||hKey&&now-harvestAt>=20000){
+        harvestAt=now;const gen=harvestGeneration,request=++harvestSequence;
+        try{
+          const projected=hKey?root.PCG_NATIVE_NAVIGATION?.harvestStatus?.():null;
+          const evidence=projected&&snapshot&&projected.scope===snapshot.scope&&Number.isSafeInteger(projected.observedAt)&&Math.abs(projected.observedAt-now)<=5000?projected:null;
+          if(!evidence&&hKey)harvest=null;
+          Promise.resolve(root.chrome?.runtime?.sendMessage?.({type:'pcg-today-harvest-observe',evidence})).then(value=>{
+            if(gen!==harvestGeneration||request<=harvestApplied)return;harvestApplied=request;
+            harvest=hKey&&value?.day===harvestDay?value:null;show();
+          },()=>{if(gen===harvestGeneration&&request>harvestApplied){harvestApplied=request;harvest=null;show();}});
+        }catch{}
+      }
       const valid = current && snapshot.clockSure === true &&
         Number.isSafeInteger(snapshot.stats?.shinyMet) && snapshot.stats.shinyMet >= 0 &&
         Number.isSafeInteger(snapshot.stats?.shinyGot) && snapshot.stats.shinyGot >= 0;

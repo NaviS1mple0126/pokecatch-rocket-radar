@@ -153,6 +153,8 @@
         "today-road-ledger.js",
         "today-road.js",
         "today-ui.js",
+        "today-overview.js",
+        "today-alerts.js",
         "today-runtime.js",
         "title-continue.js",
         "content.js"
@@ -181,6 +183,7 @@
         "trade-forecast.js",
         "today-legends.js",
         "today-friend-gifts.js",
+        "today-harvest-native.js",
         "mon-tier-native.js",
         "native-dex-cache.js",
         "navigation-main.js"

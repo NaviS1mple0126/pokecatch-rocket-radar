@@ -96,15 +96,15 @@ test('绑定只建一次静态区域，秒级数据刷新更新独立文本和�
   const detail=get('sources'); detail.open=true; const focus=get('road-gaps'); focus.open=true;
   const data=snapshot([task('candy','todo',1,2,'used',{hint:'<测试>'})]);
   bind.render(data,{dayKey:key,encounters:1,caught:0,coverageStart:time,coverageEnd:time,confidence:'observed'});
-  assert.equal(get('candy-value').textContent,'1 / 2'); assert.equal(get('candy-progress').value,1);
-  assert.equal(get('candy-progress').max,2); assert.equal(get('candy-progress').hidden,false);
+  assert.equal(get('candy-value').textContent,'1 / 2'); assert.equal(get('total-progress').value,0);
+  assert.equal(get('total-progress').max,6); assert.equal(get('total-progress').hidden,false);
   assert.equal(get('candy-hint').textContent,'<测试>'); assert.equal(get('candy-hint').hidden,true); assert.doesNotMatch(panel.html,/<测试>/);
   bind.render(snapshot([task('candy','done',2,2,'used')]),{dayKey:key,encounters:2,caught:1,coverageStart:time,coverageEnd:time,confidence:'observed'});
-  assert.equal(get('candy-status').textContent,'已完成'); assert.equal(get('candy-progress').value,2);
+  assert.equal(get('candy-status').textContent,'已完成'); assert.equal(get('total-progress').value,1);
   assert.equal(get('road-caught').textContent,'1'); assert.equal(panel.scrollTop,100);
   assert.equal(detail.open,true); assert.equal(focus.open,true); assert.equal(writes,1);
   assert.equal(ui.bind(host),bind); assert.equal(writes,1);
-  bind.render(null,null); assert.equal(get('candy-progress').hidden,true); assert.equal(get('road-met').textContent,'—');
+  bind.render(null,null); assert.equal(get('total-progress').hidden,true); assert.equal(get('road-met').textContent,'—');
 });
 
 test('今日首导航默认选择且七页入口保留；窄窗四列导航和唯一正文滚动，任务只提供页面跳转', () => {
@@ -149,8 +149,8 @@ test('紧凑简报仅展示必要状态、分类和待领取；可信游戏时�
   assert.equal(v.tasks[3].status,'待捕获'); assert.match(v.tasks[3].compactHint,/关都.*皮卡丘/);
   assert.equal(v.tasks[4].compactHint,'常见 2/5 · 少见 1/2 · 稀有 1/1'); assert.match(v.tasks[4].detail,/占用 1/);
   assert.match(v.road.compactCoverage,/有部分时间未记录/); assert.doesNotMatch(v.road.compactCoverage,/不能|观察范围/);
-  assert.equal(ui.model({...data,gameTime:null},null).resetShort,'重置 00:00');
-  assert.equal(ui.model({...data,gameTime:null},{dayKey:'2026-12-23',coverageEnd:time,confidence:'observed'}).resetShort,'重置 00:00');
+  assert.equal(ui.model({...data,gameTime:null},null).resetShort,'重置待同步');
+  assert.equal(ui.model({...data,gameTime:null},{dayKey:'2026-12-23',coverageEnd:time,confidence:'observed'}).resetShort,'重置待同步');
   assert.equal(ui.model(null,null).resetShort,'重置待核实');
 });
 
@@ -158,12 +158,12 @@ test('当前游戏账号方形像素头像，数据来源默认折叠，通用�
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const details=html.indexOf('<details id="pc-today-sources"');
   assert.ok(details>html.indexOf('id="pc-today-road-caught"'));
-  assert.equal((html.match(/<details\b/g)||[]).length,1);
+  for(const id of ['fold-sync','fold-done','fold-locked','sources','harvest-details','road-log','alert-more','history'])assert.ok(html.includes('id="pc-today-'+id+'"'));
   assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
   assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
   assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);
   assert.doesNotMatch(html.slice(html.indexOf('id="pc-today-leader"'),html.indexOf('class="pc-today-brief"')), /<img[^>]*src=/);
-  assert.match(html, /id="pc-today-title">今日待办/);
+  assert.match(html, /id="pc-today-title">今日行动/);
   assert.match(css, /\.pc-today-leader \{ width: 80px; height: 80px; \}/);
   assert.match(css, /\.pc-today-leader \{ width: 48px; height: 48px; \}/);
   assert.match(css, /\.pc-today-leader \{[^}]*width: 56px; height: 56px;/);
@@ -257,23 +257,23 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  const host={querySelector:()=>panel}, view=ui.bind(host,{navigate:id=>{calls.push(id);return true;},canNavigate:()=>true}),get=name=>panel.querySelector('#pc-today-'+name);
  const make=(v,state='todo',freshness='live')=>snapshot([task('trade',state,v,8,'completed',{freshness,breakdown:[{remaining:3},{remaining:0},{remaining:0}]}),task('candy',v>=8?'done':'todo',Math.min(v,2),2,'used')]);
  view.render(make(1),null,null,'scope-a');
- assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
+ assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('total-fill').style.width,'0%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
  get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
- view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');assert.equal(get('trade-fill').style.width,'25%');
- view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');
+ view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('trade-value').textContent,'2 / 8');
+ view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');assert.equal(get('trade-jump').hidden,true);
  get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');
- view.render(make(8,'done'),null,null,'scope-b');assert.equal(get('trade').dataset.completePulse,'false');assert.equal(get('trade-meter').dataset.motion,'none');
- view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-meta').textContent,/可交换余量/);assert.equal(get('trade-meter').dataset.motion,'none');
- view.render(null,null,null,'scope-b');assert.equal(get('trade-meter').hidden,true);assert.equal(get('trade-fill').style.width,'0%');
+ view.render(make(8,'done'),null,null,'scope-b');assert.equal(get('trade').dataset.completePulse,'false');assert.equal(get('total-meter').dataset.motion,'none');
+ view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-meta').textContent,/可交换余量/);assert.equal(get('total-meter').dataset.motion,'none');
+ view.render(null,null,null,'scope-b');assert.equal(get('total-meter').hidden,true);assert.equal(get('total-fill').style.width,'0%');
  const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');assert.match(css,/transition: width 320ms/);assert.match(css,/pc-today-complete 480ms ease-out 1/);
  assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{[^}]*pc-today-meter[^}]*transition: none/);
 });
 test('快捷入口真实值只用受检字段，未核实不假定数值',()=>{
  const ui=ctx().PCG_TODAY_UI, v=ui.model(snapshot([]),null,{road:{remaining:149,name:'卡比兽',id:143},berry:{active:2,enabled:3},nursery:{residents:3,capacity:4,readyEggs:1},legends:{normal:4,chroma:2,normalUnknown:false,chromaUnknown:false}});
  assert.equal(v.quick.road,'149 场 · 卡比兽');assert.equal(v.quick.routeIcon,143);assert.equal(v.quick.berry,'生效 2 · 自动 3');
- assert.equal(v.quick.nursery,'待收蛋 1');assert.equal(v.quick.legend.normal,'4');assert.equal(v.quick.legend.chroma,'2');assert.equal(v.quick.legend.status,'');
+ assert.equal(v.quick.nursery,'待收蛋 1 · 3 / 4 培养中');assert.equal(v.quick.legend.normal,'4');assert.equal(v.quick.legend.chroma,'2');assert.equal(v.quick.legend.status,'');
  const empty=ui.model(null,null,{road:{remaining:-1,id:-1},berry:{enabled:8},nursery:{residents:5,capacity:4}});
  assert.equal(empty.quick.road,'查看候选');assert.equal(empty.quick.routeIcon,null);assert.equal(empty.quick.berry,'查看库存');assert.equal(empty.quick.nursery,'查看进度');
 });
@@ -392,4 +392,38 @@ test('限时和日常共用 36px 图标槽、定宽状态列和单个原生整�
   show(time);assert.equal(get('event-arceus-badge').textContent,'已完成');assert.equal(get('event-arceus-status').textContent,'等待全服破盾');
   const expired=get('event-arceus-jump');expired.onclick();show(time+5001);assert.equal(expired.hidden,true);expired.onclick();
   get('event-mega-jump').onclick();assert.deepEqual(calls,['eventhub','eventhub']);
+});
+
+test('待处理优先：活动、领奖、可操作、等待；完成、待同步和锁定独立，首页只有一条总进度条',()=>{
+  const ui=ctx().PCG_TODAY_UI,data={...snapshot([
+    task('candy','in-progress',0,2,'used',{priority:'wait'}),task('bloc','todo',0,2),
+    task('under','in-progress',10,10,'used',{priority:'claim',nextStep:'待领 2',details:{previousRewards:2}}),
+    task('raid','locked',null,null),task('trade','done',8,8)]),gameTime:time};
+  const model=ui.model(data,null,{legends:{events:[{kind:'arceus',phase:'capture',boss:493,until:time+60000}]}});
+  assert.deepEqual(plain(model.groups),{active:['event-arceus','under','bloc','candy'],done:['trade'],locked:['raid'],sync:['gifts']});
+  assert.equal(model.tasks[2].nextStep,'待领 2');
+  assert.equal((ui.markup.match(/<progress /g)||[]).length,1);
+  assert.ok(ui.markup.indexOf('运行状态')<ui.markup.indexOf('今日闪光收获'));
+});
+test('提醒按可信优先级/期限稳定去重，仅允许已知跳转，列表渲染不会执行动作',()=>{
+  const ui=ctx().PCG_TODAY_UI;
+  const a=(id,target,priority,deadline)=>({id,text:id,target,priority,deadline});
+  const v=ui.model(null,null,{alerts:[a('soon','eventhub',3,time),a('invalid','claim-now',0),a('under','under',4),a('urgent','quick-road',1),a('under','under',4),a('earlier','eventhub',3,time-100)]});
+  assert.deepEqual(plain(v.alerts.map(a=>a.id)),['urgent','earlier','soon','under']);
+});
+test('收获使用独立北京日期、缺失/部分记录、未知图鉴分别表示，不从路闪计数反推',()=>{
+  const ui=ctx().PCG_TODAY_UI,data={...snapshot([]),gameTime:Date.parse('2026-12-24T19:00:00Z')},d='2026-12-25';
+  const rows=[{speciesId:25,at:time+20,source:'trade',newDex:null},{speciesId:133,at:time+30,source:'nursery',newDex:true}];
+  const overview={harvest:{day:d,recorded:true,partial:true,total:2,dexNew:0,dexKnown:false,bySource:{trade:1,nursery:1},entries:rows,history:[{day:d,total:2,dexKnown:false,partial:true}]}};
+  const h=ui.model(data,null,overview).harvest;
+  assert.deepEqual([h.total,h.dex,h.partial,h.entries[0].speciesId,h.entries[1].newDex],[2,null,true,133,null]);
+  assert.equal(h.sources,'孵化 1 · 交换 1');assert.equal(h.history.length,1);
+  assert.equal(ui.model(data,null,{harvest:{...overview.harvest,day:key}}).harvest.total,null);
+  assert.equal(ui.model(data,null,{harvest:{...overview.harvest,recorded:false,total:0}}).harvest.total,null);
+});
+
+test('运行卡优先展示经核实的测速区间、扫荡进度及续吃阻塞',()=>{
+  const ui=ctx().PCG_TODAY_UI,v=ui.model(null,null,{road:{id:25,name:'皮卡丘',auto:true,remaining:44,eta:[64000,145000]},offline:{active:true,index:1,total:3,name:'超梦'},berry:{rows:[{shortage:true,name:'靛莓果',amount:2}]}});
+  assert.match(v.quick.road,/44 场.*皮卡丘.*2–3 分钟/);assert.equal(v.quick.offlineLine,'扫荡 1/3 · 超梦');assert.equal(v.quick.berry,'靛莓果库存 2 · 无法续吃');
+  assert.doesNotMatch(ui.model(null,null,{road:{remaining:4,eta:[90000,45000]}}).quick.road,/分钟/);
 });

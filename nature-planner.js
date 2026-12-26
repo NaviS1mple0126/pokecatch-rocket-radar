@@ -128,6 +128,14 @@
   function goal(taste,target){
     return sameNature(taste,target)&&eff(taste.up[target.up])>=CAP-EPS;
   }
+  // Shared by the read-only quote and each verified feed step. The boost limit is on
+  // the requested stat, not the sum of two different positive tastes.
+  function projectFlavor(start,target,budget){
+    if(!start||start.h!==target.dn||start.h===target.up)return null;
+    let taste=start,flavor=0;
+    while(!goal(taste,target)&&flavor<budget){taste=feed(taste,target.up);if(!taste)return null;flavor++;}
+    return goal(taste,target)?{taste,flavor}:null;
+  }
   function changes(before,after,stat){
     return ORDER.filter(k=>k!==stat&&before?.up?.[k]>0&&eff(after?.up?.[k]||0)<eff(before.up[k])-BOOST_EPS)
       .map(k=>({stat:k,from:eff(before.up[k]),to:eff(after?.up?.[k]||0),lost:!(after?.up?.[k]>0)}));
@@ -157,11 +165,8 @@
     for(const [index,candidate] of steps.entries()){
       if(target.td!==null&&candidate.td!==target.td)continue;
       if(!candidate.taste||candidate.taste.h!==target.dn)continue;
-      let taste=candidate.taste,n=0;
-      while(!goal(taste,target)&&n<flavorBudget){
-        taste=feed(taste,feedStat);if(!taste)break;n++;
-      }
-      if(taste&&goal(taste,target)){recipe={rainbow:index,flavor:n,td:candidate.td,taste};break;}
+      const projection=projectFlavor(candidate.taste,target,flavorBudget);
+      if(projection){recipe={rainbow:index,td:candidate.td,...projection};break;}
     }
     if(!recipe)return wait(rainbowBudget>rows.length?'等待覆盖授权预算的原生彩虹预测':'当前授权预算或保底库存内没有可达成目标的方案，未消耗方块');
     const remaining={rainbow:recipe.rainbow,flavor:recipe.flavor},goalView={td:recipe.td,taste:recipe.taste,boost:eff(recipe.taste.up[feedStat]),totalBoost:totalBoost(recipe.taste)};
@@ -212,6 +217,62 @@
     const [item,missing]=entries[0],quantity=missing>=10?10:1,before={...proof(cur),shop},expected={...before,stock:{...cur.stock,[item]:cur.stock[item]+quantity},shop:{...shop,bp:shop.bp-quantity*prices[item]}};
     return {...projected,kind:'purchase',purchase,reason:'先购买缺少的方块，再继续喂食',intent:{kind:'purchase',scope:cur.scope,uid:cur.uid,item,quantity,cost:quantity*prices[item],observedAt:cur.observedAt,before,expected}};
   }
+  // Quote only. No native calls, no persistent state, and no spending authority for
+  // inspecting a forecast. Session/native independently re-plan against a fresh snapshot.
+  function proposals(s,target,opts={}){
+    const blank=(status,reason)=>({status,reason,rows:[],keep:null,best:null});
+    const up=target?.up,dn=target?.dn,horizon=opts.horizon??10,rR=opts.reserveRainbow??0,rF=opts.reserveFlavor??0;
+    if(!stat(up)||!stat(dn)||up===dn)return blank('invalid','请选择不同的提高与降低属性');
+    if(![10,15,30,64].includes(horizon)||![rR,rF].every(x=>integer(x)&&x<=999999))return blank('invalid','预测范围或库存保留数无效');
+    const m=s?.mon,taste=normalizeTaste(m?.taste),stock=normalizeStock(s?.stock);
+    if(s?.sourceReady!==true||!uid(s.scope)||!uid(m?.uid)||!integer(m.td)||!positive(m.id)||!positive(m.baseId)||taste===undefined)
+      return blank('invalid','等待完整的个体与当前口味');
+    const now=opts.now??Date.now(),fresh=integer(now)&&integer(s.observedAt)&&s.observedAt<=now&&now-s.observedAt<=1500;
+    const forecast=nativeRows(s.forecast,{td:m.td,taste});
+    const complete=forecast&&forecast.length>=horizon;
+    // A missing forecast must never hide a verified, already-complete zero-action result.
+    if(!complete&&!goal(taste,{up,dn}))return blank('invalid','原生彩虹序列不完整，请刷新后重新预览');
+    const shop=shopProof(s.shop),item=ITEM[up],cache=new Map();
+    const supply=(item,need,reserve)=>{
+      const have=stock?.[item]??null,available=have==null?null:Math.max(0,have-reserve);
+      const short=available==null?null:Math.max(0,need-available),price=shop?.prices[item]??null;
+      return {item,need,stock:have,reserve,available,short,price,after:have==null?null:have+short-need};
+    };
+    const rows=[{td:m.td,taste},...(complete?forecast.slice(0,horizon):[])].map((step,i)=>{
+      const hate=step.taste?.h,kind=i?'reroll':'keep',exact=up!==hate&&hate===dn;
+      const row={up,dn:hate??null,td:step.td,kind,exact,rainbows:i,flavors:null,item,losses:[],final:null,
+        needsReset:false,needsChoice:false,resources:null,executable:false,cfg:null,reason:null};
+      if(!hate||hate===up)return {...row,reason:hate?'此步降低目标属性，无法培养':'当前尚无口味，需要先使用彩虹'};
+      const key=JSON.stringify(step.taste);
+      if(!cache.has(key))cache.set(key,projectFlavor(step.taste,{up,dn:hate},MAX_FEEDS));
+      const projected=cache.get(key);
+      if(!projected)return {...row,reason:'口味方块无法核实达到目标的用量'};
+      const flavors=projected.flavor,final={...natureOf(projected.taste),boost:eff(projected.taste.up[up])};
+      const losses=changes(taste,projected.taste,up),needsReset=!!(i&&taste?.n>0);
+      const rainbow=supply(RAINBOW,i,rR),flavor=supply(item,flavors,rF),goods=[rainbow,flavor],bp=shop?.bp??null;
+      const cost=goods.every(x=>x.short!==null&&(!x.short||x.price!==null))?goods.reduce((v,x)=>v+x.short*(x.price??0),0):null;
+      const bpShort=cost===0?0:bp===null||cost===null?null:Math.max(0,cost-bp);
+      const resources={rainbow,flavor,bp,cost,bpAfter:bp===null||cost===null||bpShort>0?null:bp-cost,bpShort};
+      const done=i===0&&flavors===0;
+      const reason=done?null:m.eligible!==true||s.readOnly===true||m.id===676||m.baseId===676?s.reason||m.reason||'当前位置仅供查看':
+        !fresh?'预览已过期，请刷新':!stock?'库存未核实，请刷新':
+        goods.some(x=>x.need>0&&x.stock<x.reserve)?'当前库存低于保留数量，请调整保留数量':
+        cost===null?s.shop?.reason||'所需方块购买资格或价格待核实':bpShort>0?'对战点不足，还差 '+bpShort+' 点':null;
+      const caps=Object.fromEntries(goods.filter(x=>x.short>0).map(x=>[x.item,x.short]));
+      const cfg=!done&&!reason?{enabled:true,scope:s.scope,uid:m.uid,id:m.id,target:{up,dn:hate,td:step.td,boost:CAP,
+        allowTradeoff:false,...(!i&&taste?.n>0?{topUpStat:up,totalBoost:CAP}:{})},
+        allowRainbow:i>0,allowFlavor:true,maxRainbow:i,maxFlavor:flavors,reserveRainbow:rR,reserveFlavor:rF,
+        spentRainbow:0,spentFlavor:0,...(cost>0?{purchaseCaps:caps}:{})}:null;
+      return {...row,flavors,final,losses,needsReset,needsChoice:!exact||i>0||losses.length>0||cost>0,
+        resources,done,executable:!!cfg,cfg,reason};
+    });
+    const keep=rows[0].final?rows[0]:null,hit=rows.filter(x=>x.exact&&x.final);
+    const metric=x=>[Number(x.needsReset||x.losses.length>0),Number(x.resources.cost>0),x.resources.cost,x.rainbows,x.flavors];
+    const compare=(a,b)=>{const aa=metric(a),bb=metric(b);for(let i=0;i<aa.length;i++)if(aa[i]!==bb[i])return aa[i]-bb[i];return 0;};
+    const best=hit.filter(x=>x.done||x.executable).sort(compare)[0]||null;
+    return {rows,keep,best,status:best?.done?'done':best?'ready':hit.length?'blocked':'no-match',
+      reason:best?.done?'已达目标，无需消耗':best?null:hit.length?hit[0].reason:'未来 '+horizon+' 次没有符合目标的性格'};
+  }
   function sameAction(a,b){
     return !!a&&!!b&&same({kind:a.kind,scope:a.scope,uid:a.uid,item:a.item,stat:a.stat,quantity:a.quantity,cost:a.cost,before:a.before,expected:a.expected},
       {kind:b.kind,scope:b.scope,uid:b.uid,item:b.item,stat:b.stat,quantity:b.quantity,cost:b.cost,before:b.before,expected:b.expected});
@@ -237,6 +298,6 @@
        !['rainbow','flavor'].includes(intent.kind))return stop('方块消费或目标个体结果未确认，禁止重复执行');
     return {kind:'verified',uid:a.uid,item:intent.item};
   }
-  const api={ORDER,ITEM,ITEMS,RAINBOW,MAX_DRAWS,MAX_FEEDS,eff,totalBoost,natureOf,multipliers,normalizeTaste,normalizeStock,forecast,feed,config,plan,sameAction,verify,validCaps,shopProof,prices};
+  const api={ORDER,ITEM,ITEMS,RAINBOW,MAX_DRAWS,MAX_FEEDS,eff,totalBoost,natureOf,multipliers,normalizeTaste,normalizeStock,forecast,feed,config,plan,proposals,sameAction,verify,validCaps,shopProof,prices};
   root.PCG_NATURE_PLANNER=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

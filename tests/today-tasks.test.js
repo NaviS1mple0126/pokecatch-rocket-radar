@@ -22,7 +22,7 @@ function rows(value, generatedAt = now) {
   assert.equal(JSON.stringify(value), before);
   return Object.fromEntries(result.tasks.map(row => [row.id, row]));
 }
-test('五个每日项目纯读动态上限、计数含义、交易挂单并不算成交', () => {
+test('基础每日项目纯读动态上限、计数含义、交易挂单并不算成交', () => {
   const result = rows(fixture());
   assert.deepEqual(result.candy.progress, { value: 1, limit: 2, meaning: 'used' });
   assert.deepEqual(result.bloc.progress, { value: 1, limit: 2, meaning: 'completed' });
@@ -109,4 +109,42 @@ test('巴黎日期跨夏令冬令切换；失联、时钟未知、过期、账�
     assert.equal(compute(bad, now).gameTime, null);
     assert.ok(Object.values(rows(bad)).every(row => row.progress === null && row.state === 'unknown' && row.source === 'none'));
   }
+});
+
+const readCopy = s => rows(structuredClone(s));
+test('工厂仅展示可信的原生当前层，显示还可新开几次；实际重置补跑不显示剩余零次', () => {
+  for (const [floor, expected] of [[14, 14], [null, undefined], [-1, undefined], ['14', undefined]]) {
+    const s = fixture(); s.candy.run = { day, floor };
+    const r = readCopy(s).candy;
+    assert.equal(r.state, 'in-progress'); assert.equal(r.details.floor, expected);
+    assert.equal(r.nextStep, '进行中 · 剩余 1 次');
+    assert.equal(r.hint.includes('当前第 14 层'), expected === 14);
+  }
+  const s=fixture();s.candy.runs=2;s.dayfile.candy.reset=now;
+  assert.equal(readCopy(s).candy.nextStep,'可补跑');
+  assert.equal(readCopy(s).bloc.nextStep,'剩余 1 次');
+});
+test('巴黎日跨日地下奖励合计一次；派满但待领优先，已全领不再提醒，未来召回不假报待领',()=>{
+  const s=fixture();s.under.sent=10;
+  s.under.slots=[{start:now-86400000,end:now},{start:now-20,end:now+100,recalled:now-1},{start:now-10,end:now+10}];
+  let r=readCopy(s).under;assert.equal(r.priority,'claim');assert.equal(r.nextStep,'探索中 1 · 待领 2');
+  assert.equal(r.details.previousRewards,1);assert.equal(r.details.waitingRewards,1);
+  s.under.slots=s.under.slots.slice(2);r=readCopy(s).under;assert.equal(r.priority,'wait');assert.equal(r.nextStep,'探索中 1');
+  s.under.slots=[];assert.equal(readCopy(s).under.priority,'done');
+  s.under.slots=[{start:now-10,end:now+20,recalled:now+1}];assert.equal(readCopy(s).under.priority,'sync');
+});
+test('交换今日成交/占用/可用三组数分别来自实况；占最后额度不等于成交，其他稀有度仍可用',()=>{
+  const s=fixture();s.trade.day.ns=[4,1,0];s.trade.outs=[{day,tier:0},{day,tier:1},{day,tier:2}];
+  let r=readCopy(s).trade;assert.equal(r.priority,'wait');assert.equal(r.nextStep,'等待结算 · 挂单占用 3');
+  assert.deepEqual(r.details,{confirmed:5,occupied:3,available:0});assert.equal(r.progress.value,5);assert.notEqual(r.state,'done');
+  s.trade.outs.pop();r=readCopy(s).trade;assert.equal(r.priority,'start');assert.equal(r.nextStep,'可用 1 次 · 挂单占用 2');
+  s.trade.day.ns=[5,2,1];s.trade.outs=[];r=readCopy(s).trade;assert.equal(r.state,'done');assert.equal(r.nextStep,'已完成');
+});
+test('好友礼物保持第六项，可信待收/可送/已清与未同步分开；六项可用状态均需可信快照',()=>{
+  const s=fixture();s.gifts={state:'ready',incoming:2,sendable:0};
+  assert.equal(Object.keys(readCopy(s)).length,6);assert.equal(readCopy(s).gifts.priority,'claim');assert.match(readCopy(s).gifts.nextStep,/待收 2/);
+  s.gifts={state:'ready',incoming:0,sendable:1};assert.equal(readCopy(s).gifts.priority,'start');
+  s.gifts.sendable=0;assert.equal(readCopy(s).gifts.priority,'done');
+  s.gifts={state:'sync'};assert.equal(readCopy(s).gifts.priority,'sync');
+  s.lost=true;assert.ok(Object.values(readCopy(s)).every(x=>x.priority==='sync'&&x.nextStep==='待同步'&&x.resetAt===null));
 });

@@ -48,7 +48,8 @@
       for(const m of stock.mons){if(!m?.uid||typeof m.uid!=='string'||!integer(m.id)||m.lent||away.has(m.uid)||!(m.shiny===true||m.shiny===false||m.shiny==null))continue;
         const t=m.shiny===true?'shiny':'ordinary';if(!inPc[t].has(m.id))inPc[t].set(m.id,[]);inPc[t].get(m.id).push(m);}
     }
-    if(stockKnown)for(const m of root.PCG_SHINY_INVENTORY.individuals(stock)){
+    const individuals=stockKnown?root.PCG_SHINY_INVENTORY.individuals(stock):[];
+    for(const m of individuals){
       const mode=m.shiny===true?'shiny':m.shiny===false||m.shiny==null?'ordinary':null;
       if(!mode)continue;
       holder[mode].set(m.id,(holder[mode].get(m.id)||0)+1);
@@ -59,6 +60,7 @@
       }
     }
     const registeredBases=new Set(all.filter(row=>shiny(dex,row.id)===true&&row.contribution!==null).map(row=>row.contribution));
+    const natureIds=stockKnown?root.PCG_RANKING?.natureIds?.(stock,individuals):null;
     const byBase=new Map();
     for(const row of all){if(!byBase.has(row.contribution))byBase.set(row.contribution,[]);byBase.get(row.contribution).push(row.id);}
     function details(row,mode,ids,registered){
@@ -79,7 +81,7 @@
       choices.sort((a,b)=>a.distance-b.distance||b.level-a.level||a.uid.localeCompare(b.uid));
       const target=choices[0];const evolveSource=target?{uid:target.uid,id:target.id,shiny:target.shiny}:null;
       const noBonus=row.contribution===null||mode==='forms'&&registered===false&&registeredBases.has(row.contribution);
-      return {...row,mode,registered,noBonus,held:stockKnown?held:null,stockState,status,canEvolve,evolveSource,lookupIds,regionLocked:regionOpen(save,row.region)===false};
+      return {...row,mode,registered,noBonus,natureOwned:!!natureIds?.has(row.id)&&holder[t].has(row.id),held:stockKnown?held:null,stockState,status,canEvolve,evolveSource,lookupIds,regionLocked:regionOpen(save,row.region)===false};
     }
     const rows={ordinary:[],forms:[],bonus:[]};
     for(const row of all){
@@ -142,7 +144,7 @@
         const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):stateLabels[row.stockState]+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
         return '<article class="pc-dex-row"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
           (mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
-          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">去进化</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>':'')+'</article>';
+          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">去进化</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;
     }
@@ -150,11 +152,15 @@
     for(const id of controls){const el=get(id);if(el)el[id==='search'?'oninput':'onchange']=reset;}
     get('prev').onclick=()=>{page--;pulse();};get('next').onclick=()=>{page++;pulse();};
     get('rows').onclick=e=>{
-      const target=e.target?.closest?.('[data-dex-evolve],[data-dex-lookup]')||e.target;
-      const evolve=target?.dataset?.dexEvolve!=null,id=Number(evolve?target.dataset.dexEvolve:target?.dataset?.dexLookup);
+      const target=e.target?.closest?.('[data-dex-evolve],[data-dex-lookup],[data-dex-nature]')||e.target;
+      const nature=target?.dataset?.dexNature!=null,evolve=target?.dataset?.dexEvolve!=null,id=Number(nature?target.dataset.dexNature:evolve?target.dataset.dexEvolve:target?.dataset?.dexLookup);
       if(!integer(id))return;const current=read(),liveScope=current&&root.PCG_BERRIES.scope(current.live);
       if(liveScope!==scope)return;const shown=visible.find(r=>r.id===id);
       if(!shown)return;const fresh=project(current.live,current.stock).rows[shown.mode].find(r=>r.id===id);
+      if(nature){
+        if(e?.isTrusted===false)return;const ref={scope,id};if(!shown.natureOwned||!fresh?.natureOwned||!root.PCG_RANKING?.hasLiveIndividual?.(ref)||actions.openNature?.(ref)!==true)get('status').textContent='当前个体或账号已变化，或培养任务正忙，请重新选择';
+        return;
+      }
       if(evolve){
         const source=evolutionTarget(fresh,scope);
         if(!source){get('status').textContent='图鉴或库存已变化，刷新后重选';return;}

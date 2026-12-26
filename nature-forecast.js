@@ -10,7 +10,7 @@
   const uid = x => typeof x === 'string' && x.length > 0 && x.length <= 128 && !/^(?:t|c|f):/.test(x);
   const tdOf = mon => mon?.td == null ? 0 : int(mon.td) ? mon.td : null;
   const copy = value => value === null ? null : JSON.parse(JSON.stringify(value));
-  const categories=['topup','ranked','maxrank','search'];
+  const categories=['topup','ranked','maxrank','search','all'];
   const own = (a,k) => Object.prototype.hasOwnProperty.call(a,k);
 
   // 当前版本原生 taste 的唯一字段；旧数据缺少 sw/n 时沿用游戏自己的空值语义。
@@ -129,14 +129,14 @@
       const order=(a,b)=>a.id-b.id||Number(b.shiny===true)-Number(a.shiny===true)||a.uid.localeCompare(b.uid);
       // Look through current ownership and cheap category conditions for continuity. Expensive
       // per-individual projections on the picker path run only for the requested slice.
-      const topup=filter==='topup',search=filter==='search';
+      const topup=filter==='topup',search=filter==='search',all=filter==='all';
       for(const {m:mon,location} of rows){
         if(shinyOnly&&mon.shiny!==true)continue;
-        if(search?!wanted.has(mon.id):topup?mon.taste==null||!(Number(mon.taste.n)>0):mon.taste!=null)continue;
+        if(!all&&(search?!wanted.has(mon.id):topup?mon.taste==null||!(Number(mon.taste.n)>0):mon.taste!=null))continue;
         try{
           const rank=rankKnown?env.game.rankOf(mon):null;
           if(rankKnown&&(!int(rank)||rank>rankMax)){skipped++;continue;}
-          if(!topup&&!search&&(filter==='ranked'?rank<1:rank!==rankMax))continue;
+          if(!all&&!topup&&!search&&(filter==='ranked'?rank<1:rank!==rankMax))continue;
           candidates.push({mon,location,rank});
         }catch{skipped++;}
       }
@@ -195,7 +195,7 @@
   }
   function preview(env,req={}) {
     const head=header(env), fail=reason=>({...head,complete:false,mon:null,stock:null,forecast:[],rows:[],plan:null,reason});
-    const horizon=req.horizon??15,target=targetOf(req.target);
+    const horizon=req.horizon??10,target=targetOf(req.target);
     if(!sourceOK(env,req)||!validApi(env)||!uid(req.uid)||!int(horizon)||horizon>64||target===undefined)
       return fail('当前账号、原生规则、目标或预测范围待核实');
     try{

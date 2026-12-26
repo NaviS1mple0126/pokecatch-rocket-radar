@@ -372,5 +372,6 @@
   }
 
   root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured, captureCommitted,
+    todaySummary(owner){if(!sweeping||!queue||queue.owner!==owner||queue.url!==page()||!Array.isArray(queue.list)||!Number.isSafeInteger(queue.index)||queue.index<0||queue.index>=queue.list.length)return null;const item=queue.list[queue.index],needsReview=cloudConflict();return {active:true,index:queue.index+1,total:queue.list.length,phase:queue.phase,name:String(item?.name||root.PC_DATA?.[item?.foe]?.n||'').slice(0,60),id:Number.isSafeInteger(item?.foe)?item.foe:null,needsReview,reason:needsReview?'存档冲突，等待手动处理':''};},
     get restoreIdle(){return Date.now()<restoreIdleUntil;}, get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);

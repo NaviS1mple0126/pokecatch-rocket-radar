@@ -18,7 +18,7 @@ test('参考实际游戏满级招式、命中和本系，按双攻种族值修�
 });
 test('物特攻接近给双刀建议；只有变化招式提供辅助；黑名单、缺失接口和不可核实数据不猜',()=>{
  const {mon,env,stats}=fixture();stats.spa=300;stats.def=200;stats.spd=180;env.game.DEX[373].stats.spa=135;
- const mixed=R.recommend(env,mon);assert.deepEqual(mixed.output,{kind:'mixed'});assert.deepEqual(mixed.support,{up:'spd',dn:'spe'});
+ const mixed=R.recommend(env,mon);assert.deepEqual(mixed.output,{kind:'mixed'});assert.deepEqual([mixed.detail.moves.atk.key,mixed.detail.moves.spa.key],['claw','beam']);assert.deepEqual(mixed.support,{up:'spd',dn:'spe'});
  assert.match(U.recommendationMarkup(mixed,'output'),/双攻接近/);assert.match(U.recommendationMarkup(mixed,'support'),/自大/);
  env.game.learnAllOf=()=>[[1,'sleep']];assert.deepEqual(R.recommend(env,mon),{output:null,support:{up:'spd',dn:'spe'}});
  env.game.learnAllOf=()=>[[1,'absent']];assert.equal(R.recommend(env,mon),null);

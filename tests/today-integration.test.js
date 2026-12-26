@@ -226,7 +226,7 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   h.node('launcher').onclick();h.tick();assert.equal(reads(),baseline);
   h.tab('growth').onclick();h.tick();assert.equal(reads(),baseline);
   h.node('growth-nature').onclick();h.advance();assert.equal(h.node('growth-nature-body').hidden,false);assert.equal(h.node('growth-nursery-body').hidden,true);assert.equal(h.node('growth-nature').getAttribute('aria-selected'),'true');assert.ok(reads()>baseline);
-  const filter=h.node('nature-filter'),search=h.node('nature-search');
+  const filter=h.node('nature-filter'),search=h.node('nature-search');h.node('nature-reserve-rainbow').value=h.node('nature-reserve-flavor').value='0';
   assert.equal(native.requests.filter(r=>r.command==='natureInventory').at(-1).filter,'topup');
   assert.match(h.node('nature-inventory-note').textContent,/已读取 0.*1 只数据待核实/);
   filter.value='ranked';filter.onchange();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);assert.match(h.node('nature-list').innerHTML,/data-nature-uid="lower"/);
@@ -242,16 +242,16 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   h.node('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
   assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
   assert.equal(native.requests.length,readsBeforeRole);assert.equal(h.node('nature-flavor').value,'');
-  ns.Clock.sure=false;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.match(h.node('nature-current').textContent,/待核实|不可核实/);assert.equal(h.node('nature-plan').textContent,'');
+  ns.Clock.sure=false;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.match(h.node('nature-current').textContent,/待核实|不可核实/);assert.match(h.node('nature-plan').textContent,/重新读取/);
   h.node('nature-refresh').onclick();assert.match(h.node('nature-inventory-note').textContent,/暂未读完/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暂无符合条件/);
   ns.Clock.sure=true;h.advance();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);
   // Move the user's shiny to actual nursery storage. Search finds it even with completed taste, but cannot authorize feeding.
   s.mons=s.mons.filter(x=>x.uid!=='y');m.taste={h:'atk',up:{spa:25},n:19,sw:{}};s.pension.mons.push({mon:m,candy:0});
-  filter.value='search';h.node('nature-shiny').checked=true;filter.onchange();
+  h.node('nature-back').onclick();filter.value='all';search.value='373';h.node('nature-shiny').checked=true;filter.onchange();
   assert.match(h.node('nature-list').innerHTML,/暴飞龙.*培育屋.*仅查看/);assert.match(h.node('nature-list').innerHTML,/仅查看精灵详情/);
   const prior=native.requests.filter(r=>r.command==='natureStatus').length;
   h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
-  assert.equal(native.requests.filter(r=>r.command==='natureStatus').length,prior+1);assert.equal(h.node('nature-selected').hidden,false);assert.match(h.node('nature-plan').innerHTML,/仅可查看/);assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-forecast').innerHTML.match(/data-nature-td/g)?.length,11);
+  assert.equal(native.requests.filter(r=>r.command==='natureStatus').length,prior+1);assert.equal(h.node('nature-selected').hidden,false);assert.match(h.node('nature-plan').innerHTML,/仅可查看/);assert.equal(h.node('nature-start').disabled,true);assert.equal(h.node('nature-start').hidden,true);h.node('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});h.node('nature-sequence').checked=true;h.node('nature-sequence').onchange();assert.equal(h.node('nature-forecast').innerHTML.match(/data-nature-td/g)?.length,11);
   assert.equal(native.requests.filter(r=>r.command==='natureInventory').at(-1).shinyOnly,true);
   assert.ok(native.requests.filter(r=>r.command==='natureInventory').at(-1).ids.includes(373));
   assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
@@ -320,13 +320,13 @@ test('真实今日页展示当期限时活动，按北京时间标记截止；�
  h.setLegends({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false,events:[
    {kind:'arceus',boss:493,phase:'capture',until:t+3e3},{kind:'mega',boss:73821,phase:'chroma',until:t+864e5}]});
  h.node('launcher').onclick();h.advance();
- assert.equal(h.node('today-events').hidden,false);assert.equal(h.node('today-event-arceus-label').textContent,'阿尔宙斯');
+ assert.ok(h.node('today-group-active'));assert.equal(h.node('today-event-mega').hidden,false);assert.equal(h.node('today-event-arceus-label').textContent,'阿尔宙斯');
  assert.equal(h.node('today-event-arceus-status').textContent,'可捕获阿尔宙斯');
  assert.match(h.node('today-event-arceus-detail').textContent,/捕获阶段/);
  assert.equal(h.node('today-event-mega-label').textContent,'传说超级团体战');assert.equal(h.node('today-event-mega-status').textContent,'可挑战异色');
  assert.match(h.node('today-event-mega-detail').textContent,/12:00 结束（北京时间）/);assert.equal(h.node('today-event-arceus').hidden,false);
  h.advance();h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,false);
- h.setLegends(null);h.setScope('new|all');h.advance();assert.equal(h.node('today-events').hidden,true);
+ h.setLegends(null);h.setScope('new|all');h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,true);
  assert.equal(h.node('today-event-mega-label').textContent,'');assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });
 
@@ -368,10 +368,31 @@ test('真实今日入口：两项日常完成、护盾用完为3/7，捕获重�
   assert.equal(h.node('today-event-mega').hidden,true);
   h.setLegends(make(arceus('held',0)));h.setScope('second-account');h.advance();
   assert.equal(headline(),'2 / 7');assert.equal(h.node('today-summary').textContent,'待做 4 · 待同步 1');
-  assert.equal(meter.hidden,true);assert.equal(h.node('today-event-arceus').dataset.state,'unknown');
+  assertProgress(2,7,'待做 4 · 待同步 1'); // 只画已证实的两项，不把未知活动记为完成
+  assert.equal(h.node('today-summary-sync').textContent,'待同步 1 项');assert.equal(h.node('today-event-arceus').dataset.state,'unknown');
   h.setLegends(make(arceus('spent',0)));h.setScope('third-account');h.advance();
   assertProgress(3,7,'待做 4');
   h.setObservedOffset(-6000);h.advance();
-  assert.equal(headline(),'— / 6');assert.equal(meter.hidden,true);assert.equal(h.node('today-events').hidden,true);
+  assert.equal(headline(),'— / 6');assert.equal(meter.hidden,true);assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,true);
   assert.deepEqual(h.network,[]);assert.deepEqual(h.actions,[]);
+});
+
+test('真实今日入口：跨日地下待领与派遣分别统计，交换挂单等待与成交分开，仅读取不领取或成交',()=>{
+ const h=dailyFixture(), t=h.ctx.Date.now();h.setDay(t);
+ const read=h.ctx.PCG_NATIVE_NAVIGATION.dailyStatus;let settled=false,claimed=false;
+ h.ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>{
+   const s=read(), day=h.ctx.PCG_TODAY_TASKS.dayKey(s.gameTime);
+   return {...s,under:{day,sent:8,extra:0,slots:claimed?[]:[{start:t-86400000,end:t-2000},{start:t-1000,end:t+60000}]},
+     trade:{on:true,caps:[5,2,1],reset1912:true,day:{d:day,ns:settled?[5,2,1]:[4,2,1]},outs:settled?[]:[{day,tier:0}]}};
+ };
+ h.node('launcher').onclick();h.advance();
+ const txt=id=>h.node('today-'+id).textContent,state=id=>h.node('today-'+id).dataset.state;
+ assert.equal(txt('under-value'),'8 / 8');assert.equal(state('under'),'in-progress');
+ assert.equal(txt('under-hint'),'探索中 1 · 待领 1');assert.match(txt('under-detail'),/跨日待收奖励 1/);
+ assert.equal(txt('trade-value'),'7 / 8');assert.equal(state('trade'),'in-progress');
+ assert.equal(txt('trade-hint'),'等待结算 · 挂单占用 1');assert.match(txt('trade-detail'),/常见.*占用 1/);
+ settled=true;claimed=true;h.advance();
+ assert.equal(txt('trade-value'),'8 / 8');assert.equal(state('trade'),'done');assert.doesNotMatch(txt('trade-hint'),/等待/);
+ assert.equal(state('under'),'done');assert.equal(txt('under-hint'),'今日已完成');
+ assert.deepEqual(h.network,[]);assert.deepEqual(h.actions,[]);
 });

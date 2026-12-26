@@ -109,7 +109,7 @@
     const nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
-    });
+    },options?.openNature);
     let current='nursery';const scroll={nursery:0,berry:0,nature:0,ranking:0};
     function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();}
     function choose(tab){
@@ -130,7 +130,7 @@
       if(ok!==true)pulse(true);
       return ok===true;
     }
-    return {pulse,tick:()=>task?.tick(),focusRanking};
+    return {pulse,tick:()=>task?.tick(),focusRanking,showNature:()=>choose('nature')};
   }
   const api={project,markup,render,bind,centerMarkup,centerBind,duration};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

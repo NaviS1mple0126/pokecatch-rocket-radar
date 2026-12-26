@@ -856,7 +856,19 @@
       if(s)journal.pauseCurrent(s).catch(()=>{if(rev===revision&&s===scope){message='暂停授权未能保存';render();}});
       executor.disable();get('collect').checked=collectPreference;render();
     };
-    return {tick,breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
+    // 今日首页低频只读状态，不触发扫描、配置变更或原生动作。
+    function todaySummary(account){
+      if(account!==scope||!loadedData)return null;
+      const enabled=executor.enabled===true||restore?.active===true,needsReview=!!recovery&&['pending','corrupt'].includes(recovery.kind)||executor.phase==='stopped';
+      const fresh=view?.scope===scope&&nat(view.observedAt)&&Date.now()>=view.observedAt&&Date.now()-view.observedAt<=5000;
+      const b=fresh?breedingView():null,goals=plan().targets,focus=goals.find(t=>{const p=b?.progress?.find(x=>x.id===t.id);return p&&!p.unknown&&p.obtained<t.quantity;});
+      const p=focus&&b.progress.find(x=>x.id===focus.id),reserve=feed.shinyReserve,stock=b?.berryStock;
+      const berryShortage=enabled&&mode!=='train'&&feed.shinyPolicy==='smart'&&nat(reserve)&&nat(stock)&&stock<=reserve&&b?.known===true&&b.boostQueued===0&&goals.some(t=>{
+        const g=b.progress?.find(x=>x.id===t.id);return g&&!g.unknown&&!g.mismatch&&g.remaining>0&&b.opportunities?.some(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.deterministic===true&&o.classification==='berry-only');
+      })&&!goals.some(t=>b.progress?.some(g=>g.id===t.id&&!g.unknown&&g.remaining>0)&&b.opportunities?.some(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.deterministic===true&&o.shiny===true))?{key:'belue-berry',name:'靛莓果',amount:stock,reserve}:null;
+      return {scope,enabled,phase:executor.phase,needsReview,reason:needsReview?String(message||'上次培育操作待核实').slice(0,120):'',collectEnabled:enabled&&collectPreference,pendingCollect:executor.pending&&['collect','resolve'].includes(executor.pendingKind),...(fresh?{eggUsed:Array.isArray(view.eggs)?view.eggs.length:undefined,eggCap:nat(view.eggCap)?view.eggCap:undefined}:{}),target:focus&&p?{id:focus.id,obtained:p.obtained,quantity:focus.quantity}:null,berryShortage};
+    }
+    return {tick,todaySummary,breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};
 })(typeof window==='undefined'?globalThis:window);

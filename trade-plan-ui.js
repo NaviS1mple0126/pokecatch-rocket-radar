@@ -85,7 +85,7 @@
     for(const key of ['tier','query','all','unique'])get(key)[key==='query'?'oninput':'onchange']=()=>{page=0;render();};
     get('prev').onclick=()=>{page--;render();};get('next').onclick=()=>{page++;render();};
     get('refresh').onclick=()=>{page=0;pulse(true);};
-    return {pulse,tick:()=>auto?.tick?.()};
+    return {pulse,tick:()=>auto?.tick?.(),todaySummary:account=>auto?.todaySummary?.(account)||null};
   }
   root.PCG_TRADE_PLAN_UI={markup,bind,summary,offers,card,marketForecast};
 })(typeof window==='undefined'?globalThis:window);

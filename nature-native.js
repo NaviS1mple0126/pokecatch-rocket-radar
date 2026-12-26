@@ -105,7 +105,7 @@
       const out={scope:e.scope,observedAt:e.observedAt,sourceReady:e.sourceReady,safe:e.safe,unsafeReason:e.unsafeReason,mon:null,stock:null,forecast:[]};
       if(!e.sourceReady)return {...out,reason:'游戏实时数据待核实'};
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
-      const current=resolve(e,target),s=stock(e);if(!current)return {...out,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
+      const current=resolve(e,target),s=stock(e);if(!current)return {...out,selectionUnavailable:true,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
       out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:true};out.stock=s;try{out.shop=shop(e);}catch{out.shop=null;}
       if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
