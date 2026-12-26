@@ -46,7 +46,9 @@
   const feedMarkup=()=>'<label class="pc-label pc-nursery-feed-toggle"><input id="pc-nursery-task-feed-enable" type="checkbox">自动喂果产蛋</label>'+
     '<div id="pc-nursery-task-feed-options" class="pc-nursery-feed-options" hidden>'+feedKinds.map(([key,name,mins])=>
       '<div class="pc-nursery-feed-fruit"><label><input id="pc-nursery-task-feed-'+key+'" type="checkbox"> '+(root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nursery-item-icon')||'')+'<b>'+name+'</b><small>+'+mins+' 分</small></label><span id="pc-nursery-task-stock-'+key+'">—</span><label class="pc-nursery-feed-reserve">保留 <input id="pc-nursery-task-reserve-'+key+'" type="number" min="0" max="999999" value="0" aria-label="'+name+'最低保留"></label></div>'
-    ).join('')+'<small id="pc-nursery-task-feed-hint">有空蛋位且亲代就位时喂果，保留库存不动。</small></div>';
+    ).join('')+'<small id="pc-nursery-task-feed-hint">有空蛋位且亲代就位时喂果，保留库存不动。</small></div>'+
+    '<label class="pc-label pc-nursery-feed-toggle"><input id="pc-nursery-task-belue-enable" type="checkbox">自动喂靛莓果（蛋异色 ×2）</label>'+
+    '<div id="pc-nursery-task-belue-options" class="pc-nursery-feed-options" hidden><div class="pc-nursery-feed-fruit"><span id="pc-nursery-task-belue-status">等待读取</span><label class="pc-nursery-feed-reserve">保留 <input id="pc-nursery-task-belue-reserve" type="number" min="0" max="999999" value="0" aria-label="靛莓果最低保留"></label></div><small>每枚蛋用 1 颗，有预存时不重复喂。</small></div>';
   function markup(){return `<section class="pc-nursery-task" aria-label="培育屋自动轮换"><div class="pc-nursery-master pc-nursery-task-actions"><button type="button" id="pc-nursery-task-start" role="switch" aria-label="自动托管" aria-checked="false">自动托管 · 关</button><b id="pc-nursery-task-state" role="status">未开启</b></div>
     <div class="pc-nursery-streams"><span>训练 <b id="pc-nursery-task-training-state">未开启</b></span><span>繁育 <b id="pc-nursery-task-breeding-state">未开启</b></span><span>收蛋 <b id="pc-nursery-task-collection-state">未开启</b></span></div>
     <label class="pc-label">轮换方式 <select id="pc-nursery-task-mode"><option value="auto">自动（有蛋位繁育，满位训练）</option><option value="train">仅训练名单</option><option value="breed">仅繁育名单</option></select></label>
@@ -139,7 +141,7 @@
     };
     function describePending(rec){
       const i=rec?.pending?.intent;if(!i)return '上次操作记录无法解析';
-      if(i.kind==='feed'){const fruit=feedKinds.find(x=>x[0]===i.berry)?.[1];return '催产果消耗'+(fruit?' · '+fruit:'');}
+      if(i.kind==='feed'){if(i.berry==='belue-berry')return '靛莓果消耗和预存数量';const fruit=feedKinds.find(x=>x[0]===i.berry)?.[1];return '催产果消耗'+(fruit?' · '+fruit:'');}
       if(i.kind==='resolve')return '确认已就绪蛋的结果';
       if(i.kind==='collect')return '收取已就绪蛋';
       const m=[...(view?.residents||[]),...(view?.candidates||[]),...inventory.values(),...queue,...parents].find(x=>x.uid===i.uid);
@@ -191,6 +193,11 @@
 
     function renderFeed(){
       get('feed-enable').checked=feed.enabled;get('feed-enable').disabled=editingBlocked();get('feed-options').hidden=!feed.enabled;
+      const selectedShiny=feed.shinyReserve!==undefined,bonus=view?.feed?.belue;
+      get('belue-enable').checked=selectedShiny;get('belue-enable').disabled=editingBlocked();get('belue-options').hidden=!selectedShiny;
+      get('belue-reserve').disabled=editingBlocked()||!selectedShiny;
+      if(root.document?.activeElement!==get('belue-reserve'))get('belue-reserve').value=String(feed.shinyReserve??0);
+      get('belue-status').textContent=bonus?'库存 '+bonus.stock+' · 已预存 '+bonus.waiting+'/4'+(bonus.waiting?' · 下一枚已加成':bonus.stock<=feed.shinyReserve?' · 已到保留库存':''):'等待百变怪与亲代就位';
       for(const [key] of feedKinds){
         const selected=Object.prototype.hasOwnProperty.call(feed.fruits,key),select=get('feed-'+key),reserve=get('reserve-'+key);
         select.checked=selected;select.disabled=editingBlocked()||!feed.enabled;
@@ -331,7 +338,7 @@
         let rec=await journal.inspect(s,queue,parents,mode,feed);
         if(rev!==revision||scope!==s||restore!==r)return;
         if(!rec||rec.session!==r.session)throw Error('上次授权已变化');
-        const observed=rec.pending?pendingSnapshot(rec):native.nurseryCycle(ids(),rec.collectEggs,feed.enabled);if(!(rec.pending?canRestore(observed,rec):canArm(observed)))return;
+        const observed=rec.pending?pendingSnapshot(rec):native.nurseryCycle(ids(),rec.collectEggs,root.PCG_NURSERY_FEED.active(feed));if(!(rec.pending?canRestore(observed,rec):canArm(observed)))return;
         if(rec.pending){
           const result=root.PCG_NURSERY_CYCLE.verify(rec.pending.intent,rec.pending.before,observed,Date.now());
           if(result.kind!=='verified'&&result.kind!=='not-performed'){
@@ -419,6 +426,8 @@
     }
     get('mode').onchange=()=>{const next=get('mode').value;if(!['auto','train','breed'].includes(next)||!applyEdit(queue,parents,next,feed))get('mode').value=mode;};
 
+    get('belue-enable').onchange=()=>{const next={...feed};if(get('belue-enable').checked)next.shinyReserve=0;else delete next.shinyReserve;changeFeed(next);};
+    get('belue-reserve').onchange=()=>{const n=Number(get('belue-reserve').value);if(feed.shinyReserve!==undefined&&Number.isSafeInteger(n)&&n>=0&&n<=999999)changeFeed({...feed,shinyReserve:n});else render();};
     get('feed-enable').onchange=()=>changeFeed({...feed,enabled:get('feed-enable').checked===true});
     for(const [key] of feedKinds){
       const select=get('feed-'+key),reserve=get('reserve-'+key);
@@ -450,7 +459,7 @@
       }
       save();render();if(!continuing)return true;
       autoRestart=true;
-      if(feed.enabled&&!Object.keys(feed.fruits).length){message='托管配置已暂停更新，请先选择至少一种催产果子；选定后自动继续';pausedRestore.catch(()=>{autoRestart=false;message='旧托管授权暂停未确认，请重新开始';render();});render();return true;}
+      if(feed.enabled&&!Object.keys(feed.fruits).length&&feed.shinyReserve===undefined){message='托管配置已暂停更新，请先选择至少一种催产果子；选定后自动继续';pausedRestore.catch(()=>{autoRestart=false;message='旧托管授权暂停未确认，请重新开始';render();});render();return true;}
       const s=scope,rev=++revision;transitioning=true;message='正在应用新托管方案';render();
       void (async()=>{
         try{
@@ -497,7 +506,7 @@
       if(executor.enabled||autoRestart||restore?.active){stopHosting();return;}
       if(recovery){message=recoveryMessage(recovery.kind);renderStatus();return;}
       if(busy()||!loaded||!collectReady||!scope||view?.scope!==scope||view.activeTab!==true||view.online!==true||inventoryUnlocked===false){message='请确认当前账号和培育屋解锁状态';renderStatus();return;}
-      if(feed.enabled&&!Object.keys(feed.fruits).length){message='请选择至少一种催产果子';renderStatus();return;}
+      if(feed.enabled&&!Object.keys(feed.fruits).length&&feed.shinyReserve===undefined){message='请选择至少一种催产果子';renderStatus();return;}
       const s=scope,rev=revision,collect=get('collect').checked===true;collectPreference=collect;save();restore=null;transitioning=true;render();
       try{
         await write;if(rev!==revision||scope!==s)return;const chosen=chooseAutomaticDitto();if(JSON.stringify(chosen)!==JSON.stringify(parents)){if(!executor.edit(scope,queue,chosen,mode,feed))return;parents=chosen;save();await write;}if(rev!==revision||scope!==s)return;if(!await savedConfig()||rev!==revision||scope!==s)throw Error('名单保存未确认');const rec=await journal.enable(s,queue,collect,parents,mode,feed);

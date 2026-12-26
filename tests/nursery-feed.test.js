@@ -64,3 +64,20 @@ test('新蛋仅在原生剩余进度被填满后确认；不增加孵化计数�
  assert.equal(F.verify(i,s,{...after,eggs:[{uid:'new',ready:false}]},now+1).kind,'stop');
  assert.equal(F.verify(i,s,{...after,eggs:[...after.eggs,{uid:'extra',ready:false}]},now+1).kind,'stop');
 });
+
+test('靛莓果独立于催产授权，每枚蛋仅补一颗；保留库存和手动预存都被尊重',()=>{
+ const ready=(waiting=0,stock=3)=>{const s=state();s.feed.belue={waiting,stock};return s;};
+ const next=(s,c)=>F.plan({...cfg,feed:c},s,now);
+ const only={shinyReserve:2},both={...cfg.feed,shinyReserve:2};
+ assert.equal(next(ready(),only).berry,F.BELUE);assert.equal(next(ready(),both).berry,F.BELUE);
+ assert.notEqual(plan(ready()).berry,F.BELUE,'旧配置未授权闪果');
+ for(const w of [1,2,3,4]){assert.equal(next(ready(w),only).kind,'wait');assert.equal(next(ready(w),both).berry,'berry-pecha');}
+ assert.equal(next(ready(0,2),only).kind,'wait');assert.equal(next(ready(0,2),both).berry,'berry-pecha');
+ for(const bad of [ready(5),ready(-1),ready(0,-1),state()])assert.equal(next(bad,only).kind,'wait');
+ for(const change of [{eggs:Array.from({length:4},(_,k)=>({uid:'e'+k,ready:false}))},{residents:[]},{sourceReady:false},{scope:'b'}])
+  assert.equal(next({...ready(),...change},only).kind,'wait');
+ const s=ready(),i=next(s,only),after={...ready(1,2),observedAt:now+10};
+ assert.equal(F.verifyNative(i,s,after,true,now+10).kind,'verified');assert.equal(F.verify(i,s,after,now+10).kind,'verified');
+ assert.equal(F.verifyNative(i,s,after,{},now+10).kind,'stop');
+ for(const bad of [ready(0,2),ready(1,3),ready(2,2),ready(1,1)])assert.equal(F.verify(i,s,{...bad,observedAt:now+10},now+10).kind,'stop');
+});

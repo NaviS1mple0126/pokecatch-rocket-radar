@@ -450,3 +450,16 @@ test('真实养成入口：只有等级已达的训练名单显示已完成，�
   assert.equal(get('training-state').textContent,'已完成');assert.equal(get('state').textContent,'已完成');
   assert.equal(get('start').getAttribute('aria-checked'),'true');assert.equal(get('collection-state').textContent,'未开启');assert.equal(memory[sessionKey(memory)].active,true);
 });
+
+test('真实培育屋：靛莓果单独开启、设置保留数、同账号刷新恢复，不顺带开启催产',async()=>{
+ const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.nativeOpen(false);a.nativeIdle(false);
+ await wait();a.h.advance(1500);a.h.tick();await wait();
+ assert.equal(get('belue-enable').checked,false);assert.equal(get('belue-options').hidden,true);
+ get('belue-enable').checked=true;get('belue-enable').onchange();
+ get('belue-reserve').value='2';get('belue-reserve').onchange();assert.equal(get('belue-options').hidden,false);
+ for(const uid of ['ditto','parent']){get('parent-target').value=uid;get('parent-add').onclick();}
+ await get('start').onclick();await wait();assert.equal(a.arms.length,1);
+ assert.deepEqual(a.arms[0].feed,{enabled:false,fruits:{},fullOnly:false,shinyReserve:2});
+ const b=page(memory,'native-a',false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
+});

@@ -357,8 +357,8 @@
     const uncertain=()=>{nurseryGrant=null;return {available:true,called:true,ok:false,uid:request.uid};};
     if(!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
     usedNurseryReturn=request.action;
-    if(!F||!nurseryGrantIdentity(request,c,now)||!nurseryGrant.feed?.enabled||
-      typeof game.usePensionBerry!=='function'||typeof game.save!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)
+    if(!F||!nurseryGrantIdentity(request,c,now)||!F.active(nurseryGrant.feed)||
+      (request.berry===F.BELUE?typeof game.feedDittoBerry!=='function':typeof game.usePensionBerry!=='function'||typeof game.save!=='function')||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)
       return reject('催蛋授权或原生状态已变化');
     if(!nurseryNativeIdle(c,'roster'))return retry('原生状态已变化');
     const cfg={enabled:true,scope:request.scope,mode:nurseryGrant.mode,queue:nurseryGrant.queue,parents:nurseryGrant.parents,feed:nurseryGrant.feed,collectEggs:nurseryGrant.collectEggs};
@@ -368,9 +368,9 @@
     if(roster?.mode!=='breed'||!roster.target.length||!roster.target.every(m=>before.residents.some(r=>r.uid===m.uid))||before.residents.some(m=>!m.ditto&&m.breedingEligible!==false&&!roster.target.some(t=>t.uid===m.uid)))return retry('繁育名单尚未就位或有非目标产蛋成员');
     // 同一同步任务内，仅调用与原生单击相同的业务函数；不替游戏改库存、计时或蛋。
     try{
-      const route=nurseryRouteProof(c),result=game.usePensionBerry(plan.berry);
+      const route=nurseryRouteProof(c),shiny=plan.berry===F.BELUE,result=shiny?game.feedDittoBerry():game.usePensionBerry(plan.berry);
       if(!result)return uncertain();
-      game.save();
+      if(!shiny)game.save(); // feedDittoBerry saves inside the native action.
       const afterContext=context();
       if(!afterContext||!nurseryRouteIntact(route,afterContext)||scope(afterContext.save)!==plan.scope)return uncertain();
       const after=nurseryCycle({uids,feed:true},afterContext).nursery,checked=F.verifyNative(plan,before,after,result,Date.now());
@@ -521,8 +521,9 @@
         !Array.isArray(residents)||residents.find(m=>m.uid===ditto.uid)?.ditto!==true||
         !layers.every(r=>r?.mon&&residents.find(m=>m.uid===r.mon.uid)?.breedingEligible===true)||
         p.wait!=null&&!Array.isArray(p.wait))return unknown;
-      const value={known:true,dittoUid:ditto.uid,parentUids:layers.map(r=>r.mon.uid),progressMs,goalMs,tickMs,gameTime:time,
-        stock,pendingGifts:p.wait?.length??0};
+      const value={known:true,dittoUid:ditto.uid,parentUids:layers.map(r=>r.mon.uid),progressMs,goalMs,tickMs,gameTime:time,stock,pendingGifts:p.wait?.length??0};
+      if(cfg.SHINY_BERRY===F.BELUE&&cfg.SHINY_BERRY_MAX===4&&cfg.SHINY_BERRY_MULT===2&&typeof game.myrteWaiting==='function'&&typeof game.feedDittoBerry==='function'){const n=game.itemCount(F.BELUE),w=game.myrteWaiting();
+        if(n===(c.save.items?.[F.BELUE]??0)&&w===(p.bx??0)&&F.validBelue({stock:n,waiting:w}))value.belue={stock:n,waiting:w};}
       return F.validProof(value)?value:unknown;
     }catch{return unknown;}
   }

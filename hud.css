@@ -1585,10 +1585,10 @@
 #pc-hud #pc-release[data-mode="risk"] #pc-update-next{width:100%;min-height:40px;font-size:16px}
 #pc-hud #pc-release[data-mode="risk"] #pc-update-next:not(:disabled){background:linear-gradient(120deg,#d82a45,#a11430);border-color:#fd8290}
 
-/* 火箭队统一像素 R：实心字形与低调背景，不改变点击区、导航和定位。 */
+/* 火箭队统一像素 R 与原版城市剪影：保留静态总部天际线，不改变点击区、导航和定位。 */
 #pc-hud .pc-brand-icon { border-radius: 0; background: transparent; }
 #pc-hud .pc-brand-icon svg { display: block; width: 32px; height: 32px; shape-rendering: crispEdges; }
-#pc-hud .pc-city { mask-image: none; opacity: .24; shape-rendering: crispEdges; overflow: hidden; }
+#pc-hud .pc-city { mask-image: none; opacity: .84; shape-rendering: crispEdges; overflow: hidden; }
 #pc-hud .pc-city :is(.pc-beacon,.pc-sweep) { animation: none; transform: none; }
 #pc-hud .pc-header::before { background: #d92b46; box-shadow: none; }
 #pc-hud .pc-launcher { background: transparent; border-radius: 0; box-shadow: none; filter: none; }

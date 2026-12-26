@@ -116,7 +116,7 @@ test('原创火箭队像素 R 在浏览器16/32/48/128图标与HUD两个徽章�
   assert.match(manifest.description,/PokéCatch 游戏插件：.*路闪追踪.*离线神兽抓取.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
   assert.ok([...manifest.description].length<=132);
 });
-test('真实 content 入口应用低调像素背景与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{
+test('真实 content 入口应用原版像素城市剪影与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{
   const h=require('./hud-selection-fixture.cjs').boot(),host=h.elements.get('pc-hud');
   const brand=[...host.html.matchAll(/<svg[^>]*data-pc-pixel-brand="r16"[^>]*>/g)];
   assert.equal(brand.length,2);
@@ -125,7 +125,11 @@ test('真实 content 入口应用低调像素背景与同款 R，展开/收起�
   assert.match(host.html, /<span class="pc-brand-caption">作者 清明上河笑<\/span>/);
   assert.doesNotMatch(host.html, /全自动|pc-brand-tagline/);
   assert.match(banner,/<rect class="pc-beacon"/);assert.match(banner,/<path class="pc-sweep"/);
-  assert.doesNotMatch(banner,/gradient|<image|<circle/);
+  assert.doesNotMatch(banner,/gradient|<image|<circle|#e96b7b|fill-rule="evenodd"/);
+  // 恢复旧城市两层楼群与总部高塔，避免第二个 R。
+  assert.match(banner,/M0 28V17h7v-5/);assert.match(banner,/M0 28V22h6v-3/);
+  assert.match(banner,/M36 28V17h5V9h4V5/);
+  assert.match(hud,/\.pc-city \{ mask-image: none; opacity: \.84; shape-rendering: crispEdges/);
   const launcher=h.elements.get('pc-launcher'),panel=h.elements.get('pc-panel');
   assert.equal(panel.hidden,true);launcher.onclick();assert.equal(panel.hidden,false);
   assert.ok(h.elements.get('pc-panel-move'));assert.ok(h.elements.get('pc-panel-lock'));assert.ok(h.elements.get('pc-update-open'));

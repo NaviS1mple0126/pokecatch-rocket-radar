@@ -18,10 +18,9 @@
   const kinds=['add','remove','resolve','collect','feed'];
   const proofRows=a=>Array.isArray(a)&&a.length<=4&&a.every(x=>uid(x?.uid)&&integer(x.level)&&x.level>0&&typeof x.ditto==='boolean'&&(x.singleGroup===null||uid(x.singleGroup)));
   const uidList=a=>Array.isArray(a)&&a.length<=4&&a.every(uid)&&new Set(a).size===a.length;
-  const feedProof=p=>p&&F.validProof(p)&&({dittoUid:p.dittoUid,parentUids:[...p.parentUids],progressMs:p.progressMs,goalMs:p.goalMs,tickMs:p.tickMs,
-    gameTime:p.gameTime,stock:Object.fromEntries(F.keys.map(k=>[k,p.stock[k]])),pendingGifts:p.pendingGifts});
-  const validFeedIntent=i=>i.kind!=='feed'||i.mode==='breed'&&F.keys.includes(i.berry)&&integer(i.reserve)&&i.reserve<=999999999&&
-    F.validProof(i.feedProof)&&i.feedProof.dittoUid===i.uid&&i.feedProof.stock[i.berry]>i.reserve&&i.residentUids.includes(i.uid)&&
+  const feedProof=p=>p&&F.validProof(p)&&F.copyProof(p,!!p.belue);
+  const validFeedIntent=i=>i.kind!=='feed'||i.mode==='breed'&&(F.keys.includes(i.berry)||i.berry===F.BELUE)&&integer(i.reserve)&&i.reserve<=999999999&&
+    F.validProof(i.feedProof)&&i.feedProof.dittoUid===i.uid&&(i.berry===F.BELUE?F.validBelue(i.feedProof.belue)&&i.feedProof.belue.waiting===0&&i.feedProof.belue.stock>i.reserve:i.feedProof.stock[i.berry]>i.reserve)&&i.residentUids.includes(i.uid)&&
     i.feedProof.parentUids.every(u=>i.residentUids.includes(u))&&uidList(i.eggUids)&&integer(i.hatched)&&
     equal(feedProof(i.feedProof),i.feedProof);
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
@@ -98,7 +97,7 @@
       tickets.delete(scope);return result;
     });}
     function enable(scope,queue,collectEggs,parents=[],mode='train',feed){return serial(async()=>{
-      if(feed?.enabled&&!Object.keys(feed.fruits).length)throw err('FRUIT','请选择至少一种催产果子');
+      if(feed?.enabled&&!Object.keys(feed.fruits).length&&feed.shinyReserve===undefined)throw err('FRUIT','请选择至少一种催产果子');
       if(!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('CONFIG','名单或托管授权无效');
       const old=await read(scope);if(old?.pending)throw err('PENDING','上次操作结果待核实');
       return put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
@@ -114,7 +113,7 @@
         // Exact independent consent and native projection must match the persisted fruit/reserve and actual parent list.
         const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),selection=C?.roster(cfg,before);
         const expected=F.plan({...cfg,enabled:true,scope,collectEggs:v.collectEggs},before,intent.observedAt,selection?.mode==='breed'?selection.target:[]);
-        if(!cfg.feed?.enabled||cfg.mode==='train'||cfg.feed.fruits?.[intent.berry]!==intent.reserve||
+        if(!F.active(cfg.feed)||cfg.mode==='train'||F.reserveFor(cfg.feed,intent.berry)!==intent.reserve||
           !validFeedIntent(intent)||!F.sameAction(expected,intent))throw Error('催蛋授权或证明无效');
       }else {
         const list=intent.kind==='remove'?[...cfg.queue,...cfg.parents]:intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue.filter(x=>!x.retireOnly);

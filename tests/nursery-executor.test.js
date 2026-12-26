@@ -18,7 +18,8 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
       return {called:true,ok:true,uid:intent.uid};},
     dismissResult:()=>({ok:false}),
     feedAction(intent){actions.push(['feed',intent.berry]);if(badFeed)return {called:true,ok:false};
-      const proof=data.feed;data={...data,feed:{...proof,progressMs:proof.progressMs+300000,stock:{...proof.stock,[intent.berry]:proof.stock[intent.berry]-1}}};
+      const proof=data.feed;if(intent.berry==='belue-berry')data={...data,feed:{...proof,belue:{stock:proof.belue.stock-1,waiting:proof.belue.waiting+1}}};
+      else data={...data,feed:{...proof,progressMs:proof.progressMs+300000,stock:{...proof.stock,[intent.berry]:proof.stock[intent.berry]-1}}};
       return {called:true,ok:true,uid:intent.uid,berry:intent.berry};},
     addResident(intent,grant){if(duplicates)return {called:false,ok:false};actions.push(['add',intent.uid]);if(badAdd)return {called:true,ok:false};const m=data.candidates.find(x=>x.uid===intent.uid);
       data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};},
@@ -100,10 +101,10 @@ test('后台跨页直接运行，无需按钮或页面切换；原生准备中�
  assert.equal(h.executor.state().phase,'armed');assert.equal(h.data().residents[0].uid,'offscreen');
 });
 
-function feedFixture(badFeed=false){
+function feedFixture(badFeed=false,shiny=false){
  const F=require('../nursery-feed'),d=mon('d',10,{ditto:true}),p=mon('p',20,{breedingEligible:true}),
-  h=fixture({residents:[d,p],candidates:[],badFeed}),parents=[{uid:'d'},{uid:'p'}],feed=F.normalize({enabled:true,fruits:{'berry-oran':0}});
- h.mutate({sourceReady:true,nativeActionIdle:true,switchSafe:true,feed:{known:true,dittoUid:'d',parentUids:['p'],progressMs:0,goalMs:14400000,tickMs:1000,gameTime:1000,pendingGifts:0,
+  h=fixture({residents:[d,p],candidates:[],badFeed}),parents=[{uid:'d'},{uid:'p'}],feed=F.normalize(shiny?{shinyReserve:2}:{enabled:true,fruits:{'berry-oran':0}});
+ h.mutate({sourceReady:true,nativeActionIdle:true,switchSafe:true,feed:{known:true,...(shiny?{belue:{stock:3,waiting:0}}:{}),dittoUid:'d',parentUids:['p'],progressMs:0,goalMs:14400000,tickMs:1000,gameTime:1000,pendingGifts:0,
   stock:{'berry-oran':1,'berry-pecha':0,'berry-sitrus':0}}});
  return {...h,async begin(){assert.equal(h.executor.edit('test-account',[],parents,'breed',feed),true);
   const record=await h.journal.enable('test-account',[],false,parents,'breed',feed);assert.equal(h.executor.enable('test-account',false,record),true);}};
@@ -246,4 +247,15 @@ test('原生短期会话到期后，同账号同名单仍明确托管且无待�
  for(let i=0;i<4;i++)await h.advance();assert.deepEqual(h.actions,[['remove','x',50,12]]);
  const p=fixture();await p.enable(q);await p.journal.pauseCurrent('test-account');
  await p.advance(60001);assert.equal(p.executor.state().phase,'stopped');assert.deepEqual(p.actions,[]);
+});
+
+test('靛莓果托管与持久操作日志贯通，升级不会授予消费，已预存和库存保留都不再消费',async()=>{
+ const h=feedFixture(false,true);await h.begin();await h.advance();
+ const pending=(await h.journal.read('test-account')).pending;
+ assert.equal(pending.intent.berry,'belue-berry');assert.deepEqual(pending.intent.feedProof.belue,{stock:3,waiting:0});
+ await h.advance();await h.advance();await h.advance();
+ assert.deepEqual(h.actions,[['feed','belue-berry']]);assert.equal((await h.journal.read('test-account')).pending,null);
+ assert.deepEqual(h.data().feed.belue,{stock:2,waiting:1});
+ h.mutate({feed:{...h.data().feed,belue:{stock:2,waiting:0}}});await h.advance();await h.advance();
+ assert.equal(h.actions.length,1);assert.equal(h.executor.state().phase,'armed');
 });

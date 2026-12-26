@@ -122,6 +122,7 @@
 #pc-hud .pc-nursery-feed-options{display:grid;gap:4px;margin:4px 0 7px;padding:6px;border:1px solid #6b5961;border-radius:7px;background:#2d2e36}
 #pc-hud .pc-nursery-feed-options[hidden]{display:none!important}
 #pc-hud .pc-nursery-feed-fruit{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0;background:#383943;border:1px solid #646570;border-radius:5px;padding:4px 6px}
+#pc-hud #pc-nursery-task-belue-options .pc-nursery-feed-fruit{grid-template-columns:minmax(0,1fr) auto}
 #pc-hud .pc-nursery-feed-fruit>label:first-child{display:flex;align-items:center;min-width:0;gap:6px;font-size:13px}
 #pc-hud .pc-nursery-feed-fruit>label:first-child input{accent-color:#d32640;flex:0 0 auto;margin:0}
 #pc-hud .pc-nursery-feed-fruit small{color:#9fe8cd;font-size:11px;white-space:nowrap}

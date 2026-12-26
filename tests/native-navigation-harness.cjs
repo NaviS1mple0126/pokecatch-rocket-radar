@@ -108,4 +108,31 @@ function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
  return {...h,intent,rolls:()=>rolls,queries:()=>queries,setDup:v=>dup=v,setServer:v=>serverOk=v};
 }
 
-module.exports = { harness, nurseryHarness, advancedEggHarness };
+function nurseryFeedHarness(){
+ const h=nurseryHarness(),F=require('../nursery-feed.js'),g=h.namespace.Game,save=h.get(),goal=14400000;
+ vm.runInContext(fs.readFileSync(path.join(root,'nursery-feed.js'),'utf8'),h.native);
+ h.namespace.CONFIG.PENSION={...h.namespace.CONFIG.PENSION,OFFLINE_MS:28800000,
+   BERRIES:Object.fromEntries(F.keys.map(key=>[key,{minutes:F.durations[key]/60000}]))};
+ h.set({...save,items:{'berry-oran':6,'berry-pecha':2,'berry-sitrus':1},pension:{...save.pension,open:{slots:4,eggs:3},
+   egg:goal-1200001,eggGoal:goal,tick:600000,eggs:[{...save.pension.eggs[0],hatchAt:999999}],
+   mons:save.pension.mons.map((r,i)=>i===0?{...r,mon:{...r.mon,id:132}}:r)}});
+ g.pensionDitto=()=>h.get().pension.mons.find(r=>r.mon.id===132)?.mon;
+ g.pensionLayers=()=>h.get().pension.mons.filter(r=>g.canLay(r.mon));
+ g.pensionEggGoal=()=>g.pensionLayers().length?goal:0;
+ g.itemCount=key=>h.get().items[key]??0;
+ g.save=()=>h.calls.push(['save']);
+ g.usePensionBerry=key=>{
+   h.calls.push(['feed',key]);const s=h.get(),p=s.pension,time=g.time(),elapsed=time-p.tick,progress=p.egg+elapsed,gained=Math.min(F.durations[key],goal-progress);
+   const eggs=progress+gained>=goal?[{uid:'new',laidAt:time,hatchAt:time+goal,seed:'private-new-seed'}]:[];
+   h.set({...s,items:{...s.items,[key]:s.items[key]-1},pension:{...p,tick:time,egg:progress+gained-eggs.length*goal,eggs:[...p.eggs,...eggs]}});
+   return {key,gained,eggs,ditto:true,full:s.pension.eggs.length+eggs.length>=3};
+ };
+ const feed=F.normalize({enabled:true,fruits:{'berry-oran':0,'berry-pecha':0,'berry-sitrus':0}}),
+   cfg={enabled:true,scope:h.bridge.nurseryCycle(['x','z']).scope,mode:'breed',parents:[{uid:'x'},{uid:'z'}],feed};
+ const snapshot=()=>h.bridge.nurseryCycle(['x','z'],cfg.collectEggs===true,true);
+ const arm=()=>h.bridge.nurseryArm(cfg.scope,[],cfg.collectEggs===true,cfg.parents,cfg.mode,feed);
+ const intent=()=>{const s=snapshot();return F.plan(cfg,s,s.observedAt);};
+ return {...h,F,feed,cfg,snapshot,arm,intent};
+}
+
+module.exports = { harness, nurseryHarness, advancedEggHarness, nurseryFeedHarness };

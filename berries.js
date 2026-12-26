@@ -12,7 +12,7 @@
     'bluk-berry': '较稀有精灵遭遇权重 ×2', 'nanab-berry': '稀有精灵遭遇权重 ×2',
     'enigma-berry': '当前地区未收录普通图鉴精灵的遭遇权重 ×3', 'pinap-berry': '经验获取 ×1.25',
     'lansat-berry': '金钱获取 ×1.25', 'starf-berry': '闪光概率 ×2', 'rowap-berry': '游走精灵在区域停留时间 ×2',
-    'pomeg-berry': '群体遭遇概率 ×2', 'belue-berry': '培育屋百变怪下一枚蛋闪光概率 ×2（每枚最多叠加 4 颗）',
+    'pomeg-berry': '群体遭遇概率 ×2', 'belue-berry': '培育屋百变怪下一枚蛋闪光概率 ×2（每枚消耗 1 颗，最多预存 4 颗）',
     'berry-oran': '培育屋下一枚蛋产出等待减少 5 分钟', 'berry-pecha': '培育屋下一枚蛋产出等待减少 15 分钟',
     'berry-sitrus': '培育屋下一枚蛋产出等待减少 30 分钟'
   };

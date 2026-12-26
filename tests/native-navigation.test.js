@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-const { harness, nurseryHarness, advancedEggHarness } = require('./native-navigation-harness.cjs');
+const { harness, nurseryHarness, advancedEggHarness, nurseryFeedHarness } = require('./native-navigation-harness.cjs');
 
 test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴露游戏对象', () => {
   const h = harness();
@@ -718,33 +718,6 @@ test('后台等待原生加载、模拟、结算、鼠标按住或不明确交�
   assert.equal(a.h.bridge.nurseryAdd(a.intent,a.grant.grant).called,false);assert.deepEqual(a.h.calls,[]);
  }
 });
-
-function nurseryFeedHarness(){
- const h=nurseryHarness(),F=require('../nursery-feed.js'),g=h.namespace.Game,save=h.get(),goal=14400000;
- vm.runInContext(fs.readFileSync(path.join(root,'nursery-feed.js'),'utf8'),h.native);
- h.namespace.CONFIG.PENSION={...h.namespace.CONFIG.PENSION,OFFLINE_MS:28800000,
-   BERRIES:Object.fromEntries(F.keys.map(key=>[key,{minutes:F.durations[key]/60000}]))};
- h.set({...save,items:{'berry-oran':6,'berry-pecha':2,'berry-sitrus':1},pension:{...save.pension,open:{slots:4,eggs:3},
-   egg:goal-1200001,eggGoal:goal,tick:600000,eggs:[{...save.pension.eggs[0],hatchAt:999999}],
-   mons:save.pension.mons.map((r,i)=>i===0?{...r,mon:{...r.mon,id:132}}:r)}});
- g.pensionDitto=()=>h.get().pension.mons.find(r=>r.mon.id===132)?.mon;
- g.pensionLayers=()=>h.get().pension.mons.filter(r=>g.canLay(r.mon));
- g.pensionEggGoal=()=>g.pensionLayers().length?goal:0;
- g.itemCount=key=>h.get().items[key]??0;
- g.save=()=>h.calls.push(['save']);
- g.usePensionBerry=key=>{
-   h.calls.push(['feed',key]);const s=h.get(),p=s.pension,time=g.time(),elapsed=time-p.tick,progress=p.egg+elapsed,gained=Math.min(F.durations[key],goal-progress);
-   const eggs=progress+gained>=goal?[{uid:'new',laidAt:time,hatchAt:time+goal,seed:'private-new-seed'}]:[];
-   h.set({...s,items:{...s.items,[key]:s.items[key]-1},pension:{...p,tick:time,egg:progress+gained-eggs.length*goal,eggs:[...p.eggs,...eggs]}});
-   return {key,gained,eggs,ditto:true,full:s.pension.eggs.length+eggs.length>=3};
- };
- const feed=F.normalize({enabled:true,fruits:{'berry-oran':0,'berry-pecha':0,'berry-sitrus':0}}),
-   cfg={enabled:true,scope:h.bridge.nurseryCycle(['x','z']).scope,mode:'breed',parents:[{uid:'x'},{uid:'z'}],feed};
- const snapshot=()=>h.bridge.nurseryCycle(['x','z'],cfg.collectEggs===true,true);
- const arm=()=>h.bridge.nurseryArm(cfg.scope,[],cfg.collectEggs===true,cfg.parents,cfg.mode,feed);
- const intent=()=>{const s=snapshot();return F.plan(cfg,s,s.observedAt);};
- return {...h,F,feed,cfg,snapshot,arm,intent};
-}
 
 test('原生催蛋可用库存、具体分钟、精确亲代白名单及一次调用原生保存；不读取未来蛋种',()=>{
  const h=nurseryFeedHarness(),s=h.snapshot(),grant=h.arm(),i=h.intent();

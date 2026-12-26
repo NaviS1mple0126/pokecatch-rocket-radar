@@ -178,7 +178,7 @@
       return wait(selection.fixed.length?'名单外成员占位，保留其培养，等待可用位置':'等待合规亲代与独立空位');
     }
     if(mode==='breed'&&mixed)return wait('名单外可产蛋成员占位，暂停繁育，避免混养产蛋');
-    if(mode==='breed'&&selection.breedingPossible&&cfg.feed?.enabled===true)
+    if(mode==='breed'&&selection.breedingPossible&&F.active(cfg.feed))
       return F.plan(cfg,s,now,target); // Only after the exact authorized breeding roster is settled.
     if(mode==='train'&&!target.length){
       if(preference==='auto'&&(cfg.parents||[]).length&&!selection.hasDitto)return wait('待训练成员暂无，未找到可用百变怪，暂停后重新开始托管或手动指定百变怪');

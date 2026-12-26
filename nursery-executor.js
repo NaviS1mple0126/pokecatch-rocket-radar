@@ -41,7 +41,7 @@
       phase='off';release();notice('托管已暂停');return saved;
     }
     function snapshot(ownLock=false){
-      const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),cfg.feed.enabled===true||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock);
+      const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
     const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;
@@ -186,7 +186,7 @@
           return settle(p,p.cancel||result.pause,()=>{
             if(kind==='remove'&&p.intent.reason==='retire')retired.add(p.intent.uid);
             if(p.cancel||result.pause){phase='paused';cfg={...cfg,enabled:false,collectEggs:false};revoke();persistPause();notice('已完成本次操作，待重新启用');}
-            else notice(kind==='remove'?'已核实原生取回':kind==='add'?'已核实原生入驻':kind==='resolve'?'已核实就绪蛋的实际结果':kind==='feed'?'已核实催蛋消耗与进度':'已核实孵化，继续检查其它就绪蛋');
+            else notice(kind==='remove'?'已核实原生取回':kind==='add'?'已核实原生入驻':kind==='resolve'?'已核实就绪蛋的实际结果':kind==='feed'?(p.intent.berry===F.BELUE?'已核实靛莓果消耗和预存':'已核实催蛋消耗与进度'):'已核实孵化，继续检查其它就绪蛋');
           });
         }
         if(after.snapshotComplete===true&&Array.isArray(after.residents)&&after.observedAt>pending.before.observedAt){

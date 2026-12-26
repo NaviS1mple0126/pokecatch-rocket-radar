@@ -92,6 +92,17 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.ok(large.width > small.width && large.bottom <= 920);
   await game('for(const id of ["pc-panel-scale","pc-panel-move"])document.getElementById(id).dispatchEvent(new MouseEvent("dblclick"));true');
   assert.deepEqual(await bounds('pc-panel'), original);
+  const skyline=await controls(`(() => {
+    const city=document.querySelector('#pc-header .pc-city'),header=document.getElementById('pc-header');
+    const r=city.getBoundingClientRect(),hr=header.getBoundingClientRect(),style=getComputedStyle(city);
+    const close=document.getElementById('pc-close'),cr=close.getBoundingClientRect();
+    return {visible:r.width>0&&r.height>0&&style.display!=='none'&&Number(style.opacity)>=.8,
+      static:style.pointerEvents==='none'&&getComputedStyle(city.querySelector('.pc-sweep')).animationName==='none',
+      fits:r.left>=hr.left&&r.right<=hr.right&&r.bottom<=hr.bottom+1,
+      hasSkyline:[...city.querySelectorAll('path')].some(p=>p.getAttribute('d').startsWith('M0 28V17h7v-5')),
+      closeReachable:document.elementFromPoint(cr.left+cr.width/2,cr.top+cr.height/2)===close};
+  })()`);
+  assert.deepEqual(skyline,{visible:true,static:true,fits:true,hasSkyline:true,closeReachable:true},'桌面标题城市剪影可见且不挡操作');
   console.log('今日行动五种窗口尺寸：图标、标签、整卡入口与滚动验证通过；面板真实指针拖动、宽高独立拉伸、字号不变、重新展开与双击复位通过。');
   if(todayOnly)return;
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');

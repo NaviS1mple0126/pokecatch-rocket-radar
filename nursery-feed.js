@@ -1,31 +1,35 @@
-// 培育屋催蛋纯策略：只加速当前产蛋、不判断未来异色、不消耗靛莓果。
+// 培育屋催蛋纯策略：加速果与靛莓果分别授权；只读当前状态，不预测蛋的结果。
 (function(root){
   'use strict';
   const UNIT=300000,GOAL=14400000,MAX_ELAPSED=30000;
   const durations=Object.freeze({'berry-oran':UNIT,'berry-pecha':3*UNIT,'berry-sitrus':6*UNIT});
-  const keys=Object.keys(durations),largest=[...keys].reverse();
+  const BELUE='belue-berry', keys=Object.keys(durations),largest=[...keys].reverse();
   const int=x=>Number.isSafeInteger(x)&&x>=0;
   const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
   const ids=(a,max=4)=>Array.isArray(a)&&a.length<=max&&a.every(uid)&&new Set(a).size===a.length;
   const same=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every(x=>b.includes(x));
   const close=(a,b)=>Math.abs(a-b)<=1e-6;
   const wait=reason=>({kind:'wait',reason}),stop=reason=>({kind:'stop',reason});
+  const reserveOk=x=>int(x)&&x<=999999999;
+  const active=f=>f?.enabled===true||reserveOk(f?.shinyReserve);
+  const validBelue=b=>!!b&&int(b.stock)&&int(b.waiting)&&b.waiting<=4;
+  const reserveFor=(cfg,key)=>key===BELUE?cfg?.shinyReserve:cfg?.enabled===true?cfg.fruits?.[key]:undefined;
   function normalize(value){
     const fruits={};
     for(const key of keys){
       const reserve=value?.fruits?.[key];
       if(int(reserve)&&reserve<=999999999)fruits[key]=reserve;
     }
-    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true};
+    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve}:{})};
   }
   function validProof(p){
     return !!p&&uid(p.dittoUid)&&ids(p.parentUids,3)&&p.parentUids.length>0&&!p.parentUids.includes(p.dittoUid)&&
       Number.isFinite(p.progressMs)&&p.progressMs>=0&&p.progressMs<=GOAL&&p.goalMs===GOAL&&int(p.tickMs)&&
       int(p.gameTime)&&p.tickMs<=p.gameTime&&p.pendingGifts===0&&!!p.stock&&keys.every(key=>int(p.stock[key]));
   }
-  function copyProof(s){
+  function copyProof(s,belue=false){
     return {dittoUid:s.dittoUid,parentUids:s.parentUids.slice(),progressMs:s.progressMs,goalMs:s.goalMs,
-      tickMs:s.tickMs,gameTime:s.gameTime,stock:Object.fromEntries(keys.map(key=>[key,s.stock[key]])),pendingGifts:s.pendingGifts};
+      tickMs:s.tickMs,gameTime:s.gameTime,stock:Object.fromEntries(keys.map(key=>[key,s.stock[key]])),pendingGifts:s.pendingGifts,...(belue&&validBelue(s.belue)?{belue:{stock:s.belue.stock,waiting:s.belue.waiting}}:{})};
   }
   // 有限背包组合：先最小化浪费，再减少用果次数。目标至多48个五分钟单位。
   // 果子攒不满且未选“攒够再喂”时，立即用最大可用果推进。
@@ -53,7 +57,7 @@
   }
   function plan(cfg,s,now=Date.now(),selected=null){
     const feed=normalize(cfg?.feed),p=s?.feed;
-    if(cfg?.enabled!==true||!feed.enabled||!Object.keys(feed.fruits).length)return wait('自动催蛋未开启');
+    if(cfg?.enabled!==true||!active(feed)||(!Object.keys(feed.fruits).length&&!reserveOk(feed.shinyReserve)))return wait('自动催蛋未开启');
     if(!['auto','breed'].includes(cfg.mode)||!Array.isArray(cfg.parents))return wait('等待已授权繁育名单');
     if(!uid(cfg.scope)||cfg.scope!==s?.scope||!int(now)||!int(s.observedAt)||now<s.observedAt||now-s.observedAt>1500||
        !['online','activeTab','clockSure','settlementIdle','modalIdle','snapshotComplete'].every(k=>s[k]===true)||
@@ -75,22 +79,26 @@
        s.residents.some(m=>m.ditto&&m.uid!==p.dittoUid||!m.ditto&&m.breedingEligible!==false&&!p.parentUids.includes(m.uid)))return wait('繁育亲代尚未完全就位');
     const remaining=GOAL-p.progressMs-(p.gameTime-p.tickMs);
     if(remaining<=0)return wait('等待原生自然产蛋');
-    const berry=choose(remaining,p.stock,feed);
+    const shiny=reserveOk(feed.shinyReserve);
+    if(shiny&&!validBelue(p.belue))return wait('等待核实靛莓果库存和已预存数量');
+    const berry=shiny&&p.belue.waiting===0&&p.belue.stock>feed.shinyReserve?BELUE:choose(remaining,p.stock,feed);
+    if(!berry&&shiny&&!feed.enabled)return wait(p.belue.waiting?'下一枚蛋已获异色加成':'靛莓果已到保留库存，等待补充');
     if(!berry)return wait(feed.fullOnly?'保底库存以上果子尚不足一颗蛋':'保底库存以上暂无可用催蛋果');
-    return {kind:'feed',uid:p.dittoUid,berry,reserve:feed.fruits[berry],scope:s.scope,observedAt:s.observedAt,
-      residentUids:s.residents.map(m=>m.uid),hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),mode:'breed',feedProof:copyProof(p)};
+    return {kind:'feed',uid:p.dittoUid,berry,reserve:reserveFor(feed,berry),scope:s.scope,observedAt:s.observedAt,
+      residentUids:s.residents.map(m=>m.uid),hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),mode:'breed',feedProof:copyProof(p,berry===BELUE)};
   }
   function sameAction(a,b){
     return a?.kind==='feed'&&b?.kind==='feed'&&a.scope===b.scope&&a.uid===b.uid&&a.berry===b.berry&&
       a.reserve===b.reserve&&a.hatched===b.hatched&&same(a.residentUids,b.residentUids)&&same(a.eggUids,b.eggUids)&&
       validProof(a.feedProof)&&validProof(b.feedProof)&&a.feedProof.dittoUid===b.feedProof.dittoUid&&
-      same(a.feedProof.parentUids,b.feedProof.parentUids)&&keys.every(k=>a.feedProof.stock[k]===b.feedProof.stock[k]);
+      same(a.feedProof.parentUids,b.feedProof.parentUids)&&(a.berry!==BELUE||validBelue(a.feedProof.belue)&&validBelue(b.feedProof.belue)&&a.feedProof.belue.waiting===0&&b.feedProof.belue.waiting===0&&a.feedProof.belue.stock===b.feedProof.belue.stock)&&keys.every(k=>a.feedProof.stock[k]===b.feedProof.stock[k]);
   }
   function evidence(intent,before,after,now,allowSame=false){
     const p=intent?.feedProof,q=after?.feed,key=intent?.berry;
-    if(intent?.kind!=='feed'||!uid(intent?.scope)||!keys.includes(key)||!int(intent.reserve)||!validProof(p)||
+    const shiny=key===BELUE;
+    if(intent?.kind!=='feed'||!uid(intent?.scope)||(!shiny&&!keys.includes(key))||!int(intent.reserve)||!validProof(p)||
       !q||q.known!==true||!validProof(q)||p.dittoUid!==intent.uid||q.dittoUid!==intent.uid||
-      p.stock[key]<=intent.reserve||before?.scope!==intent.scope||after?.scope!==intent.scope||before.observedAt!==intent.observedAt||
+      (shiny?(!validBelue(p.belue)||!validBelue(q.belue)||p.belue.waiting!==0||p.belue.stock<=intent.reserve||q.belue.stock!==p.belue.stock-1||q.belue.waiting!==1):p.stock[key]<=intent.reserve)||before?.scope!==intent.scope||after?.scope!==intent.scope||before.observedAt!==intent.observedAt||
       !int(intent.observedAt)||!int(now)||!int(after.observedAt)||(allowSame?after.observedAt<intent.observedAt:after.observedAt<=intent.observedAt)||
       after.observedAt>now||now-after.observedAt>1500||after.snapshotComplete!==true||after.activeTab!==true||after.online!==true||after.clockSure!==true||
       !ids(intent.residentUids)||!Array.isArray(before?.residents)||!same(before.residents.map(m=>m.uid),intent.residentUids)||
@@ -101,6 +109,7 @@
     const elapsed=q.tickMs-p.tickMs,newEggs=after.eggs.filter(e=>!intent.eggUids.includes(e.uid));
     if(elapsed<0||elapsed>MAX_ELAPSED||q.gameTime<p.gameTime||q.gameTime-p.gameTime>MAX_ELAPSED||
       q.gameTime-q.tickMs>MAX_ELAPSED||newEggs.length>1||p.progressMs+elapsed>=GOAL)return null;
+    if(shiny)return !newEggs.length&&close(q.progressMs-p.progressMs,elapsed)?{gained:0,newEggs:[]}:null;
     const gained=q.progressMs+newEggs.length*GOAL-p.progressMs-elapsed,duration=durations[key];
     if(newEggs.length===0){
       if(!close(gained,duration)||q.progressMs>=GOAL)return null;
@@ -116,11 +125,12 @@
   }
   function verifyNative(intent,before,after,result,now=Date.now()){
     const proof=evidence(intent,before,after,now,true);
+    if(intent?.berry===BELUE)return proof&&result===true?{kind:'verified',...proof}:stop('靛莓果库存或百变怪预存数量未确认');
     if(!proof||result?.key!==intent.berry||!Number.isFinite(result.gained)||!close(proof.gained,result.gained)||
        !Array.isArray(result.eggs)||!same(proof.newEggs,result.eggs.map(e=>e?.uid))||result.ditto!==true||
        !int(after.eggCap)||result.full!==(after.eggs.length>=after.eggCap))return stop('原生催蛋返回结果未确认');
     return {kind:'verified',...proof};
   }
-  const api={keys,durations,normalize,validProof,choose,plan,sameAction,verify,verifyNative};
+  const api={BELUE,active,reserveFor,copyProof,validBelue,keys,durations,normalize,validProof,choose,plan,sameAction,verify,verifyNative};
   root.PCG_NURSERY_FEED=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
