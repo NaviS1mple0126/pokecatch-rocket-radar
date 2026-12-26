@@ -4,9 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
-
 const { harness, nurseryHarness, advancedEggHarness, nurseryFeedHarness } = require('./native-navigation-harness.cjs');
-
 test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴露游戏对象', () => {
   const h = harness();
   assert.equal(vm.runInContext('Proxy === globalThis.Proxy && typeof Proxy.revocable === "function"', h.native), true);
@@ -18,7 +16,6 @@ test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴�
   snapshot.trainer.id = -1;
   assert.equal(h.get().trainer.id, 42);
 });
-
 test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量探针', () => {
   const h = harness(), initial = h.bridge.read();
   const snapshots = h.requests.filter(r => r.command === 'snapshot').length;
@@ -29,7 +26,6 @@ test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量�
   assert.equal(h.bridge.read().adv.battle.wk, 100);
   assert.equal(h.persisted.wildN, 100);
 });
-
 test('交接后快照暂缺不能降级旧存档误报回退；通道恢复后继续检查真实来源', () => {
   const h = harness(), ctx = h.isolated, dispatch = h.document.dispatchEvent.bind(h.document);
   let drop = false;
@@ -65,7 +61,6 @@ test('交接后快照暂缺不能降级旧存档误报回退；通道恢复后�
   assert.match(track.failure, /回退/);
   assert.equal(h.calls.length, 0);
 });
-
 test('垫步已接通实时来源后短暂断流保持目标；来源恢复则继续，真实节点重置仍停', async () => {
   const h = harness(), ctx = h.isolated, dispatch = h.document.dispatchEvent.bind(h.document);
   h.set({ ...h.get(), adv: { ...h.get().adv, node: 0, nodes: [{ type: 'wild' }, { type: 'gym' }] } });
@@ -90,7 +85,6 @@ test('垫步已接通实时来源后短暂断流保持目标；来源恢复则�
   assert.match(target.failure, /节点重置/);
   assert.equal(h.calls.length, 0);
 });
-
 test('已接通的实时探针暂缺或失去活动权时等待，不回用旧存档或缓存', () => {
   for (const broken of ['probe', 'lost']) {
     const h = harness(), dispatch = h.document.dispatchEvent.bind(h.document);
@@ -103,7 +97,6 @@ test('已接通的实时探针暂缺或失去活动权时等待，不回用旧�
     assert.equal(h.bridge.read().wildN, before.wildN);
   }
 });
-
 test('垫步路线投影只包含节点类型和特殊标记，不暴露真实节点引用或附带字段', () => {
   const h = harness();
   const node = { type: 'wild', phenom: 'rustle', enemies: [{ uid: 'private-enemy' }], token: 'node-private' };
@@ -114,7 +107,6 @@ test('垫步路线投影只包含节点类型和特殊标记，不暴露真实�
   projected.type = 'gym'; assert.equal(node.type, 'wild');
   assert.ok(h.replies.every(row => !JSON.stringify(row).includes('node-private')));
 });
-
 test('倍速和数字循环章只读投影，不携带队伍或循环对象内的私有信息', () => {
   const h = harness();
   h.set({ ...h.get(), team: ['private-team'], adv: { ...h.get().adv, speed: 3, loops: [1, 2, { token: 'private-loop' }] } });
@@ -123,7 +115,6 @@ test('倍速和数字循环章只读投影，不携带队伍或循环对象内�
   s.adv.loops.push(0); assert.equal(h.get().adv.loops.length, 3);
   assert.ok(h.replies.every(row => !JSON.stringify(row).includes('private-')));
 });
-
 test('同步复核通过后只调用一次原生进章，目标同章使用重开入口', () => {
   for (const sameChapter of [false, true]) {
     const h = harness();
@@ -138,7 +129,6 @@ test('同步复核通过后只调用一次原生进章，目标同章使用重�
     assert.ok(h.replies.every(row => !JSON.stringify(row).includes('secret') && !JSON.stringify(row).includes('private')));
   }
 });
-
 test('调用前战斗、后台、弹窗、解锁、标签锁或路线条件变化均拒绝', () => {
   const cases = [h => h.set({ ...h.get(), adv: { ...h.get().adv, battle: {} } }),
     h => { h.document.hidden = true; }, h => h.modal(true), h => h.lost(true),
@@ -156,7 +146,6 @@ test('调用前战斗、后台、弹窗、解锁、标签锁或路线条件变�
   }, () => true).clicked, false);
   assert.equal(h.calls.length, 0);
 });
-
 test('提交请求重复、过期、账号或入口序号改变不能调用原生函数', () => {
   for (const scenario of ['重复', '过期', '账号', '入口']) {
     const h = harness();
@@ -965,5 +954,46 @@ test('原生开蛋明确网络等待不消耗、不暂停授权；后台重试�
   assert.deepEqual(h.calls,[['resolve','egg']]);let rec=await journal.read(s.scope);assert.equal(rec.pending,null);assert.equal(rec.active,true);assert.equal(executor.state().phase,'armed');assert.equal(h.get().stats.hatched,3);
   if(mixed){const next=h.bridge.nurseryCycle([],true);assert.equal(next.eggs[0].resolution,'confirmed');assert.equal(next.eggs[0].disposition,'unknown');}
   else {h.setServer(true);for(let i=0;i<25;i++){h.advance(1100);executor.pulse();await wait();}assert.deepEqual(h.calls,[['resolve','egg'],['resolve','egg'],['collect','egg']]);assert.equal(h.get().stats.hatched,4);assert.equal((await journal.read(s.scope)).pending,null);assert.equal(executor.state().phase,'armed');}
+ }
+});
+
+// Current public game app.c66a5bfb29.js: ordinary trainer/gym is the same
+// native node.type, explicit false enemy.shiny and no battle.wk.
+function nurseryOrdinaryTrainer(h,kind='trainer'){
+ nurseryOrdinaryBattle(h);const s=h.get(),node={type:kind},battle={kind,trainer:'test-trainer',enemies:[{id:16,shiny:false}]};
+ if(kind==='gym')node.gym=battle.gym={leader:battle.trainer,badge:'test-badge'};
+ s.adv.nodes=[node];s.adv.battle=battle;
+}
+test('原生普通训练家及馆主匹配节点，不消耗K可取回、确认及收蛋且队伍保持原样',async()=>{
+ for(const kind of ['trainer','gym']){
+  const h=advancedEggHarness({resolved:false,shiny:false});nurseryOrdinaryTrainer(h,kind);
+  const before=JSON.stringify([h.get().adv,h.get().team,h.get().wildN]),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+  assert.equal(s.nativeActionIdle,true,kind);assert.equal(s.eggActionIdle,true,kind);
+  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),g.grant).ok,true,kind);await new Promise(r=>setImmediate(r));
+  const after=h.bridge.nurseryCycle([],true);assert.equal(h.bridge.nurseryEggAction(h.intent(after,'collect'),g.grant).ok,true,kind);
+  assert.equal(JSON.stringify([h.get().adv,h.get().team,h.get().wildN]),before,kind);assert.deepEqual(h.calls,[['resolve','egg'],['collect','egg']],kind);
+  const r=nurseryHarness();nurseryOrdinaryTrainer(r,kind);const t=r.bridge.nurseryCycle(['x']),grant=r.bridge.nurseryArm(t.scope,[{uid:'x',target:70}],true),route=JSON.stringify([r.get().adv,r.get().wildN,r.get().team]);
+  assert.equal(r.bridge.nurseryReturn({scope:t.scope,uid:'x',residentUids:t.residents.map(m=>m.uid),eggUids:t.eggs.map(e=>e.uid),hatched:t.hatched},70,grant.grant).ok,true,kind);
+  assert.deepEqual(r.calls,[['remove','x']],kind);assert.equal(JSON.stringify([r.get().adv,r.get().wildN,r.get().team]),route,kind);
+ }
+});
+test('原生战斗类型及节点、馆主身份、赛事/联盟/精英、未知DEX及异色防线仍阻断原生培养',()=>{
+ const mutations=[h=>{h.get().adv.nodes[0].type='leader';},h=>{h.get().adv.battle.wk=h.get().wildN-1;},h=>{h.get().adv.battle.trainer='changed';},
+  h=>{h.get().adv.nodes[0].leagueElite=2;},h=>{h.get().adv.battle.league=true;},h=>{h.get().adv.battle.elite=5;},
+  h=>{h.namespace.STORY.CHAPTERS[h.get().adv.chapter]={league:true};},h=>{h.get().adv.reward={};},h=>{h.get().adv.pending={};},
+  h=>{h.get().adv.event={};},h=>{h.get().adv.battle.enemies[0].shiny=true;},h=>{delete h.get().adv.battle.enemies[0].shiny;},
+  h=>{h.namespace.Game.DEX[16]={id:16,types:['normal'],legendary:true,mythical:false};},
+  h=>{h.namespace.Game.DEX[16]={id:16,types:['normal']};},h=>{delete h.namespace.Game.DEX[16];}];
+ for(const mutate of mutations){
+  const h=advancedEggHarness({resolved:true,shiny:false});nurseryOrdinaryTrainer(h,'gym');const s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+  mutate(h);const view=h.bridge.nurseryCycle([],true);assert.equal(view.eggActionIdle,false);assert.equal(view.nativeActionIdle,false);assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);assert.deepEqual(h.calls,[]);
+ }
+});
+test('稀疏形态图鉴只有原生 isLegend 明确判为非传说时才允许，未知布尔及真实传说仍停止',()=>{
+ for(const [flag,proof,ok] of [[undefined,true,true],[undefined,false,false],[true,true,false],[null,true,false]]){
+  const h=advancedEggHarness({resolved:true,shiny:false});nurseryOrdinaryBattle(h);
+  const game=h.namespace.Game;game.DEX[16]={id:16,types:['normal','flying'],legendary:flag,mythical:false};
+  if(proof)game.isLegend=id=>!!(game.DEX[id]?.legendary||game.DEX[id]?.mythical);
+  const s=h.bridge.nurseryCycle([],true);assert.equal(s.nativeActionIdle,ok);assert.equal(s.eggActionIdle,ok);
  }
 });

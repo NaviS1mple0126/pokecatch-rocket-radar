@@ -215,3 +215,15 @@
 #pc-hud .pc-nursery-future p{font-size:12px;margin:3px 0}
 #pc-hud .pc-nursery-future-row{display:grid;grid-template-columns:66px minmax(0,1fr);gap:6px;padding:4px 5px;border-bottom:1px solid var(--pc-line)}
 #pc-hud .pc-nursery-future-row span{overflow-wrap:anywhere;color:#e7e4ee}
+
+/* 独立目标编辑区：核实失败靠近保存键，不必回到长名单顶部查看提示。 */
+#pc-hud #pc-nursery-task-goal-error:empty{display:none}
+#pc-hud #pc-nursery-task-goal-error:not(:empty){color:#ffd1da;background:#3e2430;padding:5px;border-radius:4px;overflow-wrap:anywhere}
+#pc-hud #pc-nursery-task-goal-editor{scroll-margin-block:8px}
+
+#pc-hud #pc-nursery-task-parent-qty{width:104px;max-width:100%}
+
+#pc-hud .pc-nursery-rarity{display:inline-block;font-size:11px;line-height:1.3;white-space:nowrap;border:1px solid #686e7c;border-radius:4px;padding:1px 3px;color:#ccd1dc}
+#pc-hud .pc-nursery-rarity[data-rarity="common"]{color:#e6e8ef;border-color:#818898}
+#pc-hud .pc-nursery-rarity[data-rarity="uncommon"]{color:#b3d5ff;border-color:#648fc4}
+#pc-hud .pc-nursery-rarity[data-rarity="rare"]{color:#e6bdff;border-color:#a479c9}

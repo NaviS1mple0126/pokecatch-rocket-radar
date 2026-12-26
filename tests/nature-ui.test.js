@@ -66,3 +66,11 @@ test('已发生消费后暂停不继承授权：原位重新预览只支持同 U
  get('requote').onclick();assert.equal(f.starts.length,1);assert.match(get('start').textContent,/蓝色 ×1/);
  await get('start').onclick();assert.equal(f.starts[1].uid,'m1');assert.equal(f.starts[1].maxFlavor,1);
 });
+
+test('自选方向立即展开名称和增减项；属性冲突取消另一项且不承接旧授权，确认区早于高级预测',()=>{
+ const f=fixture(),{get}=f,html=U.markup();assert.ok(html.indexOf('id="pc-nature-plan"')<html.indexOf('id="pc-nature-more"'));
+ assert.match(html,/直接选性格名称/);assert.match(html,/内敛（＋特攻／－攻击）/);
+ f.open('m1');f.role('custom');assert.equal(get('custom').hidden,false);assert.equal(get('name').value,'spa:atk');assert.match(get('custom-note').textContent,/内敛.*蓝色/);
+ get('down').value='spa';get('down').onchange({currentTarget:get('down')});assert.equal(get('flavor').value,'');assert.equal(get('name').value,'');assert.equal(get('start').disabled,true);
+ get('flavor').value='atk';get('flavor').onchange({currentTarget:get('flavor')});assert.equal(get('name').value,'atk:spa');assert.match(get('target-label').textContent,/固执/);assert.match(get('custom-note').textContent,/红色/);assert.equal(f.starts.length,0);
+});

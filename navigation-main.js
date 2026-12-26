@@ -239,18 +239,18 @@
       namespace.Cloud?.checking===false&&namespace.Adventure?.simulating===false&&catchUp?.held===false&&catchUp?.busy===false&&
       catchUp?.pending===false&&catchUp?.launching===false;
   }
-  // 普通非闪野怪不妨碍电脑名单轮换或催蛋。仅孵化可能在未满队时把新成员加入当前战斗。
+  // 原生普通野怪消耗 K；普通训练家/馆主不消耗 K。仅孵化可能在未满队时把新成员加入当前战斗。
   function nurserySettlementReason(c,collect=true,allowTower=true){
     const {adv,save}=c,b=adv.battle,game=namespace.Game;
     if(adv.pending||adv.event||adv.zone||adv.league||adv.reward)return '等待特殊玩法或奖励结算';
     if(adv.tower&&(!allowTower||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
     if(!b&&!adv.tower)return '';
-    const node=Array.isArray(adv.nodes)&&nurseryInt(adv.node)?adv.nodes[adv.node]:null;
-    if(!adv.tower&&(b.kind!=='wild'||!nurseryInt(b.wk)||b.wk+1!==save.wildN||!node||node.type!=='wild'||
-      [b,node].some(x=>['roam','roamer','megaRaid','boss','event','raid','special','phenom','way','static','zone'].some(k=>x[k]))||
+    const node=Array.isArray(adv.nodes)&&nurseryInt(adv.node)?adv.nodes[adv.node]:null,ordinary=b&&node&&node.type===b.kind&&(b.kind==='wild'?nurseryInt(b.wk)&&b.wk+1===save.wildN:['trainer','gym'].includes(b.kind)&&b.wk==null&&typeof b.trainer==='string'&&!!b.trainer&&(b.kind!=='gym'||!!node.gym&&node.gym.leader===b.gym?.leader&&b.trainer===node.gym.leader));
+    if(!adv.tower&&(!ordinary||namespace.STORY?.CHAPTERS?.[adv.chapter]?.league||
+      [b,node].some(x=>['roam','roamer','megaRaid','boss','event','raid','special','phenom','way','static','zone','elite','league','leagueElite','chapterBoss','tower','reward','nocatch','spirit','chroma'].some(k=>x[k]))||
       !Array.isArray(b.enemies)||!b.enemies.length||b.enemies.length>6||!b.enemies.every(m=>{
-        const dex=game.DEX?.[m?.id];return nurseryInt(m?.id)&&m.id>0&&m.shiny===false&&!m.veiled&&!m.mask&&!m.boss&&!m.elite&&!m.spirit&&!m.nocatch&&
-          dex?.legendary===false&&dex.mythical===false&&!dex.unique&&!dex.mega;
+        const dex=game.DEX?.[m?.id],knownOrdinary=dex&&[dex.legendary,dex.mythical].every(v=>v===false||v===undefined)&&(dex.legendary===false&&dex.mythical===false||dex.id===m.id&&Array.isArray(dex.types)&&dex.types.length>0&&game.isLegend?.(m.id)===false);
+        return nurseryInt(m?.id)&&m.id>0&&m.shiny===false&&!m.veiled&&!m.mask&&!m.boss&&!m.elite&&!m.spirit&&!m.nocatch&&knownOrdinary&&!dex.unique&&!dex.mega;
       })))return '等待特殊、异色或未知战斗结算';
     if(!collect)return ''; // 电脑入驻、取回与催蛋不会走孵化后自动入队的原生路径。
     if(namespace.CONFIG?.TEAM_SIZE!==6||!Array.isArray(save.team)||save.team.length!==6||new Set(save.team).size!==6||
