@@ -113,3 +113,7 @@
 #pc-hud .pc-nature-wrap [hidden]{display:none!important}
 @container (max-width:390px){#pc-hud .pc-nature-filters{grid-template-columns:1fr auto}#pc-hud #pc-nature-search{grid-column:1/-1}#pc-hud .pc-nature-attributes{grid-template-columns:repeat(3,minmax(0,1fr))}#pc-hud .pc-nature-pred{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}#pc-hud .pc-nature-pred small{grid-column:1/-1}}
 @media(max-height:480px){#pc-hud .pc-nature-footer{position:static}#pc-hud .pc-nature-footer .pc-nature-plan{max-height:none}}
+
+/* 两行固定子导航与确认区在窄面板争抢可滚动高度；改为随正文滚动，确保风险和按钮都能完整触达。 */
+@container (max-width:390px){#pc-hud .pc-nature-footer{position:static}#pc-hud .pc-nature-footer .pc-nature-plan{max-height:none;overflow:visible}}
+#pc-hud .pc-nature-footer button{scroll-margin-block:8px}
