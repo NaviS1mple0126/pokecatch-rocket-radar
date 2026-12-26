@@ -49,6 +49,19 @@
     // Native iteration cap reached without a decision: do not invent a verdict.
     return null;
   }
-  root.PCG_TRADE_FORECAST={estimate};
-  if(typeof module==='object'&&module.exports)module.exports={estimate};
+  // Paid withdrawal is a separate opt-in action. Only this verified native
+  // build's own low/mid-demand COMMON or UNCOMMON shiny world order is eligible, and never
+  // a guaranteed/matched offer or one close to a free return.
+  const speedyRemaining=30*60000, speedLoss=150000;
+  function speedyReturn(o,market,build,at,tier){
+    if(!builds.has(build)||![0,1].includes(tier)||o?.world!==true||o.mon?.shiny!==true||o.sending||
+      ![1,2].includes(o.dem)||o.sure!==false||o.no===false||o.no==null&&positive(o.ready)||
+      !positive(o.expires)||!positive(at)||o.expires-at<speedyRemaining)return false;
+    if(o.no===true)return true;
+    const f=estimate(o,market,build);
+    return f?.outcome==='return'&&f.at===Math.round(o.expires);
+  }
+  const knownBuild=build=>builds.has(build);
+  root.PCG_TRADE_FORECAST={estimate,speedyReturn,knownBuild,speedyRemaining,speedLoss};
+  if(typeof module==='object'&&module.exports)module.exports={estimate,speedyReturn,knownBuild,speedyRemaining,speedLoss};
 })(typeof window==='undefined'?globalThis:window);

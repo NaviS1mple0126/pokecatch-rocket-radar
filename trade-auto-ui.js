@@ -12,8 +12,8 @@
       '<div id="pc-trade-auto-summary" class="pc-trade-auto-summary" role="status"></div>'+
       '<div class="pc-trade-commands"><button type="button" id="pc-trade-start" disabled>一键交换</button><button type="button" id="pc-trade-pause" disabled>暂停</button></div>'+
       '<div id="pc-trade-auto-plan"></div>'+
-      '<section class="pc-trade-advice"><strong>推荐挂单</strong><p id="pc-trade-post-summary"></p><button id="pc-trade-post-start" type="button" disabled>一键推荐挂单</button><div id="pc-trade-advice"></div></section><details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
-      '<label class="pc-trade-speed" hidden><input id="pc-trade-speed" type="checkbox">主动撤单提速（有损失）</label><label class="pc-trade-loss" hidden>最大额外损失<input id="pc-trade-loss" type="number" min="0" step="1" value="0" disabled></label></details>'+
+      '<section class="pc-trade-advice"><strong>推荐挂单</strong><p id="pc-trade-post-summary"></p><label class="pc-trade-speed"><input id="pc-trade-speed" type="checkbox"><span>省时挂单 <small>常见 / 少见失败单</small></span></label><label id="pc-trade-loss-row" class="pc-trade-loss-row">额外损失上限<input id="pc-trade-loss" type="number" min="1" step="1" value="150000" aria-label="额外损失上限"> ₽</label><button id="pc-trade-post-start" type="button" disabled>一键推荐挂单</button><div id="pc-trade-advice"></div></section><details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
+      '</details>'+
       '<div id="pc-trade-job" class="pc-trade-job" hidden></div></section>';
   }
   function cards(steps){
@@ -24,28 +24,31 @@
     const c=state.counts||{},f=state.fees||{},rows=Array.isArray(state.jobs)?state.jobs:[];
     return '<div class="pc-trade-head"><strong>执行跟进</strong><span>已成交 '+esc(c.success??0)+' / '+esc(c.total??rows.length)+'</span></div>'+
       '<div class="pc-trade-costs"><span>成交费用<b>'+money(f.success)+'</b></span><span>额外损失<b class="pc-trade-loss-value">'+money(f.loss)+'</b></span><span>挂单占用<b>'+money(f.locked)+'</b></span><span>已退费<b>'+money(f.refunded)+'</b></span></div>'+
-      '<p class="pc-trade-auto-state">'+esc(state.text||'等待原生结果')+'</p>'+
+      '<p class="pc-trade-auto-state">'+esc(state.text||'等待原生结果')+(state.speedMode?' · 省时模式（剩余损失额度 '+money(Math.max(0,(state.speedLimit??150000)-(f.loss??0)))+'）':'')+'</p>'+
       (rows.length?'<details class="pc-trade-history-jobs"><summary>订单记录</summary>'+rows.map(r=>{const j=r.step||r.job||r;return '<div class="pc-trade-history-row" title="'+esc(r.skipReason||'')+'"><span>'+name(j.give)+' → '+name(j.want)+'</span><b>'+esc(r.skipReason?'已跳过':r.tries?.at(-1)?.result?.outcome==='withdrawn'?(r.state==='queued'?'已撤单 · 待重试':'已撤单'):r.state==='queued'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 待重试':r.state==='failed'&&r.tries?.at(-1)?.result?.refunded>0?'已退费 · 已结束':stages[r.phase||r.state||r.status]||'待核实')+'</b></div>';}).join('')+'</details>':'');
   }
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{}}={}){
     const get=id=>$('pc-trade-'+id);
-    if(!session||!['post-start','post-summary','advice','auto-summary','auto-plan','open-native','budget','attempts','speed','loss','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
-    let current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
+    if(!session||!['post-start','post-summary','advice','auto-summary','auto-plan','open-native','budget','attempts','speed','loss','loss-row','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
+    let managedSpeed=false,managedLimit=null,current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
     const active=()=>{const s=session.state();return !!(s?.active||s?.working);};
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
     function proposal(s,native,post=false){
       if(!s?.complete||!native||native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'等待读取游戏交换数据'};
-      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),loss=0,maxAttempts=post?number(get('attempts').value,3):1;
+      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?number(get('attempts').value,3):1;
       if(budget==null||maxAttempts==null||maxAttempts<1||maxAttempts>3)return {ready:false,reason:'请检查费用上限'};
+      const speed=post&&get('speed').checked&&native.withdrawSupported===true&&maxAttempts>1,loss=speed?number(get('loss').value,150000):0;
+      if(speed&&(!Number.isSafeInteger(loss)||loss<=0))return {ready:false,reason:'请填写有效的额外损失上限'};
       const old=session.state(),retained=old?.counts?.open>0?old.jobs||[]:[];
+      if(post&&old?.scope===s.scope&&old.day===native.day&&old.speedMode&&old.counts?.open>0)return {ready:false,reason:'省时挂单进行中，结算后可添加新挂单'};
       const unused=o=>!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
       const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
       const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
       if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':!post&&!snap.immediate.length?'暂无匹配的 NPC 订单':batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
-      const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost:budget;
+      const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost+loss:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
-      const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:false,jobs:batch.steps};
-      const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null,j.stockMode||'duplicate'])]);
+      const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:speed,...(speed?{speedMode:true}:{}),jobs:batch.steps};
+      const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.speedMode===true,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null,j.stockMode||'duplicate'])]);
       return {ready:true,batch,plan,key};
     }
     async function restore(native){
@@ -54,11 +57,13 @@
       restoring=true;
       // A busy session has not restored the new account yet. Retry on the next
       // read instead of permanently marking that account as loaded.
-      try{if(await session.restore(next)!==null)scope=next;}finally{restoring=false;if(visible())render();}
+      try{if(await session.restore(next)!==null){scope=next;get('speed').checked=false;get('loss').value='150000';managedSpeed=false;managedLimit=null;}}finally{restoring=false;if(visible())render();}
     }
     function render(){
       const state=session.state(),isActive=!!(state?.active||state?.working),native=latestStatus,source=readPlan?.();
       const canResume=!!(state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
+      const hasManaged=!!(state?.scope&&state.scope===native?.scope&&(isActive||canResume)&&(state.jobs||[]).some(j=>j.kind==='post'&&['open','queued'].includes(j.state)));
+      if(hasManaged){get('speed').checked=state.speedMode===true;const limit=state.speedMode?state.speedLimit:managedLimit??150000;if(managedLimit!==limit){get('loss').value=String(limit);managedLimit=limit;}managedSpeed=true;}else if(managedSpeed){get('speed').checked=false;get('loss').value='150000';managedSpeed=false;managedLimit=null;}
       const available=!isActive||state?.appendAvailable;current=!available||canResume&&!state?.appendAvailable?{ready:false}:proposal(source,native);currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=available&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false};postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
       const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[])||'暂无建议';if(advice.innerHTML!==html)advice.innerHTML=html;}
@@ -67,7 +72,7 @@
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
       get('job').hidden=!jobs;
       const show=available&&!starting&&!restoring;
-      get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次':posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
+      get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次'+(posting.plan.speedMode?' · 省时额外最多 '+money(posting.plan.maxLoss):''):posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
       get('post-start').disabled=!show||!posting.ready||!!wait;
       get('auto-summary').innerHTML=show&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
         '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
@@ -76,8 +81,9 @@
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
       get('start').disabled=!show||(!current.ready&&currentKey!=='resume')||!!state?.blocked||!!state?.pending;
       get('pause').disabled=!isActive;
-      for(const id of ['budget','attempts','speed'])get(id).disabled=!show;
-      get('speed').disabled=!show||native?.withdrawSupported!==true;get('loss').disabled=!show||native?.withdrawSupported!==true||!get('speed').checked;
+      for(const id of ['budget','attempts'])get(id).disabled=!show;
+      get('speed').disabled=hasManaged?starting||restoring||!state.canSetSpeed||native?.withdrawSupported!==true&&!state.speedMode:!show||native?.withdrawSupported!==true;
+      get('loss-row').hidden=false;get('loss').disabled=get('speed').disabled;
       get('open-native').hidden=isActive||native?.boardReady===true;get('start').hidden=!isActive&&!canResume&&native?.boardReady!==true;
       get('open-native').disabled=starting||restoring||!source?.scope;
     }
@@ -105,7 +111,23 @@
       loading=true;read();
       Promise.resolve(session.pulse()).catch(()=>{}).finally(()=>{loading=false;if(live)render();});
     }
-    for(const id of ['budget','attempts','speed','loss'])get(id).onchange=render;
+    for(const id of ['budget','attempts'])get(id).onchange=render;
+    const changeSpeed=async (e,fromLoss=false)=>{
+      if(e?.isTrusted===false)return;
+      if(fromLoss?get('loss').disabled:get('speed').disabled){if(managedSpeed)managedLimit=null;render();return;}
+      const state=session.state(),enabled=get('speed').checked;
+      if(fromLoss&&!enabled){render();return;}
+      if(state?.canSetSpeed&&state.scope===latestStatus?.scope){
+        const budget=number(get('budget').value,null),limit=number(get('loss').value,150000);
+        if(get('budget').value!==''&&budget==null){feedback='请核对总费用上限';feedbackUntil=clock()+5000;render();return;}
+        if(enabled&&(!Number.isSafeInteger(limit)||limit<=0)){feedback='请填写有效的额外损失上限';feedbackUntil=clock()+5000;managedLimit=null;render();return;}
+        starting=true;try{if(!await session.setSpeedMode?.(enabled,budget,limit)){feedback='省时设置未生效，请核对损失及费用上限';feedbackUntil=clock()+5000;managedLimit=null;}}
+        catch{feedback='省时设置暂未生效';feedbackUntil=clock()+5000;managedLimit=null;}finally{starting=false;render();}return;
+      }
+      if(managedSpeed){feedback='正在核对当前挂单，稍后可修改省时设置';feedbackUntil=clock()+3000;managedLimit=null;}
+      render();
+    };
+    get('speed').onchange=e=>changeSpeed(e);get('loss').onchange=e=>changeSpeed(e,true);
     get('start').onpointerdown=e=>{if(e.button===0)pressed=currentKey;};
     get('start').onpointercancel=()=>{pressed=null;};
     get('start').onkeydown=e=>{if(['Enter',' '].includes(e.key)&&!e.repeat)pressed=currentKey;};

@@ -1,13 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../trade-native.js'),'utf8');
-function harness(){
-  let time=Date.parse('2026-12-25T19:00:00Z'),modal=null,active=true,view='trade',clicks=[],money=200000;
+function harness(build="c66a5bfb29",tier=0,fee=75000){
+  let time=Date.parse('2026-12-25T19:00:00Z'),modal=null,active=true,view='trade',clicks=[],money=tier===0?200000:500000;
   let save={mons:[{uid:'u1',id:1,shiny:true,level:20,reg:'kanto'},{uid:'u2',id:1,shiny:true,level:40,reg:'kanto'}],team:[],pension:{mons:[]},under:{slots:[]},stats:{trades:0},dex:{1:{caught:2},2:{caught:1}},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:'2026-12-25',ns:[0,0,0]}};
   const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
   const shiny=node(),species=(title)=>node({title,'.shiny-ico':[shiny]});
   const target=node({'.ot-box.get':[species('target')],click(){clicks.push('target');modal=individual;}});
   const monCell=node({'.ot-box.give':[species('source')],'.ot-cell-l':[node({textContent:'Lv. 20'})],click(){clicks.push('individual');modal=confirm;}});
-  const final=node({textContent:'Proposer · 75 000 ₽',click(){clicks.push('confirm');modal=null;money-=75000;const mon=save.mons.shift();save.worldOuts=[{id:'world-123',mon,want:2,paid:75000,world:true,day:'2026-12-25',expires:time+3600000}];}});
+  const final=node({textContent:'Proposer · '+fee.toLocaleString('fr-FR')+' ₽',click(){clicks.push('confirm');modal=null;money-=fee;const mon=save.mons.shift();save.worldOuts=[{id:'world-'+time,mon,want:2,paid:fee,world:true,day:'2026-12-25',at:time,expires:time+180*60000,dem:1,sure:false,ready:0,tx:20,tp:0,tf:0,tr:.82,tt:180,ta:.25,t0:10}];}});
   const individual=node({classList:{contains:k=>k==='ot-pickdlg'},'.ot-cell:not(.ot-wait):not(.ot-fav)':[monCell]});
   const targetModal=node({classList:{contains:k=>k==='ot-pickdlg'},'.ot-cell:not(.ot-wait):not(.ot-fav)':[target]});
   const confirm=node({'.ot-box.get':[species('target')],'.ot-box.give':[species('source')],'button.primary':[final]});
@@ -19,12 +19,12 @@ function harness(){
     '#screen-trade.active .ot-tile[data-oid]':[tile],
     '#screen-trade.active .ot-tile[data-oid]:not(.off):not(.wait):not(.ot-gone)':[tile]};
   const doc={querySelectorAll(q){if(q==='#modal-root.open > .modal.ot-dlg'||q==='#modal-root.open')return modal?[modal]:[];return selectors[q]||[];},querySelector(q){return this.querySelectorAll(q)[0]||null;}};
-  const g={DEX:{1:{name:'source'},2:{name:'target'}},groupOf:()=>0,walletMoney:n=>{assert.equal(n,0);return money;},tierIndex:()=>0,tradeFee:()=>150000,tradeBlock:()=>null,tradePreview:id=>({id,dup:false}),normalCaught:()=>true,regOf:m=>m.reg};
-  const n={Game:g,CONFIG:{WORLD_TRADE:{ON:true,SHINY_ONLINE:true,OFFERS:3}},Clock:{sure:true},App:{get current(){return view;},show(value){view=value;}},WorldTrade:{caps:()=>[5,2,1],tier:()=>0,board(){throw Error('不得生成虚拟市场');}}};
-  const ctx=()=>({save});const root={};vm.runInNewContext(source,{window:root});
-  const api=root.PCG_TRADE_NATIVE.create({getNamespace:()=>n,context:ctx,scopeOf:()=> 'account',sourceReady:()=>true,idleReason:()=>active?'':'路闪优先',document:doc,now:()=>time});
+  const g={DEX:{1:{name:'source'},2:{name:'target'}},groupOf:()=>0,walletMoney:n=>{assert.equal(n,0);return money;},tierIndex:()=>tier,tradeFee:()=>fee*2,tradeBlock:()=>null,tradePreview:id=>({id,dup:false}),normalCaught:()=>true,regOf:m=>m.reg};
+  const n={Game:g,CONFIG:{WORLD_TRADE:{ON:true,SHINY_ONLINE:true,OFFERS:3}},Clock:{sure:true},App:{get current(){return view;},show(value){view=value;}},WorldTrade:{speed:()=>1,mood:()=>1,caps:()=>[5,2,1],tier:()=>tier,board(){throw Error('不得生成虚拟市场');}}};
+  const ctx=()=>({save});const root={};vm.runInNewContext(source,{window:root});vm.runInNewContext(fs.readFileSync(require.resolve("../trade-forecast.js"),"utf8"),{window:root});
+  const api=root.PCG_TRADE_NATIVE.create({getNamespace:()=>n,getBuild:()=>build,context:ctx,scopeOf:()=> 'account',sourceReady:()=>true,idleReason:()=>active?'':'路闪优先',document:doc,now:()=>time});
   const status=()=>api.status(),grant=(steps,over={})=>{const s=status();return api.arm({scope:s.scope,day:s.day,resetAt:s.resetAt,steps,maxCost:75000,...over});};
-  const step={kind:'post',uid:'u1',give:1,want:2,receive:2,tier:0,fee:75000,walletKey:'0'};
+  const step={kind:'post',uid:'u1',give:1,want:2,receive:2,tier,fee,walletKey:'0'};
   return{status,grant,step,api,save,clicks,doc,n,g,selectors,time:()=>time,advance(n){time+=n;},setMoney(n){money=n;},block(){active=false;},setModal(x){modal=x;},individual,monCell,final};
 }
 test('NPC native board metadata only; exact quota, regional wallet, deterministic Paris reset',()=>{
@@ -64,10 +64,10 @@ test('原生全市场元数据不读取随机 give_mon；恢复只读同一订�
 });
 
 test('授权损失预算足够才撤回本作业已失败订单，原生扣费不退款',()=>{
- const h=harness();h.grant([h.step],{maxCost:150000,maxLoss:75000,allowCancel:true});
+ const h=harness();h.grant([h.step],{maxCost:150000,maxLoss:75000,allowCancel:true,speedMode:true});
  h.api.act({...h.step,scope:'account',action:1});h.api.act({kind:'advance',scope:'account',action:2});h.api.act({kind:'advance',scope:'account',action:3});h.api.act({kind:'advance',scope:'account',action:4});h.advance(1000);
  assert.equal(h.api.act({kind:'advance',scope:'account',action:5}).phase,'submitted');
- const o=h.save.worldOuts[0];h.status();o.no=true;
+ const o=h.save.worldOuts[0];assert.equal(h.status().offers[0].speedReturn,true);assert.equal(o.no,undefined);
  const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
  const species=node({title:'source','.shiny-ico':[node()]});
  const confirm=node({'.ot-box.give':[species],'button.danger':[node({click(){h.clicks.push('withdraw-confirm');h.setModal(null);h.save.worldOuts=[];h.save.mons.push(o.mon);h.save.tradeLog.push({at:h.time(),tid:o.id,uid:'u1',id:1,shiny:true,step:'world-withdraw'});}})]});
@@ -186,4 +186,35 @@ test('追踪已挂单只读取本单证据，不扫描市场；钱包每地区�
  assert.deepEqual(Array.from(a.board),[]);assert.equal(a.quotas[0].available,5);assert.equal(a.resetAt,Date.parse('2026-12-25T23:00:00Z'));
  h.advance(5*3600000);const b=h.api.status(undefined,{settlementOnly:true});assert.equal(b.day,'2026-12-26');assert.equal(b.resetAt,Date.parse('2026-12-26T23:00:00Z'));assert.equal(wallets,2);
  h.status();assert.equal(boards,1);assert.equal(wallets,3);assert.deepEqual(h.clicks,[]);
+});
+test('省时撤单确认前原生状态变成交：不确认、不扣钱；旧授权没有新开关时不能撤',()=>{
+ for(const mode of ['matched','legacy','unknown','budget']){
+  const h=harness(mode==='unknown'?'unknown':'c66a5bfb29');
+  assert.equal(h.grant([h.step],{maxCost:mode==='budget'?75000:150000,maxLoss:75000,allowCancel:true,...(mode==='legacy'?{}:{speedMode:true})}).called,true);
+  h.api.act({...h.step,scope:'account',action:1});for(let i=2;i<=4;i++)h.api.act({kind:'advance',scope:'account',action:i});h.advance(1000);
+  h.api.act({kind:'advance',scope:'account',action:5});h.status();const o=h.save.worldOuts[0];
+  const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
+  const confirm=node({'.ot-box.give':[node({title:'source','.shiny-ico':[node()]})],'button.danger':[node({click(){h.clicks.push('unexpected-withdraw');}})]});
+  h.selectors['#screen-trade.active [data-wd]']=[node({dataset:{wd:o.id},click(){h.setModal(confirm);}})];
+  const r=h.api.act({...h.step,kind:'withdraw',scope:'account',action:6,offerId:o.id});
+  if(mode==='matched'){assert.equal(r.called,true);o.no=false;o.ready=h.time()+1000;h.advance(1000);assert.equal(h.api.act({kind:'advance',scope:'account',action:7}).notSubmitted,true);}
+  else assert.equal(r.called,false,mode);
+  assert.ok(!h.clicks.includes('unexpected-withdraw'));assert.equal(h.save.worldOuts.length,1);assert.equal(h.status().wallets['0'],125000);
+ }
+});
+
+test('少见自定义损失上限允许提前撤单；稀有即使授权更高额度也不允许',()=>{
+ for(const tier of [1,2]){
+  const h=harness('c66a5bfb29',tier,150000);
+  assert.equal(h.grant([h.step],{maxCost:450000,maxLoss:300000,allowCancel:true,speedMode:true}).called,true);
+  h.api.act({...h.step,scope:'account',action:1});for(let i=2;i<=4;i++)h.api.act({kind:'advance',scope:'account',action:i});h.advance(1000);
+  assert.equal(h.api.act({kind:'advance',scope:'account',action:5}).phase,'submitted');
+  const s=h.status(),o=h.save.worldOuts[0];assert.equal(s.offers[0].speedReturn,tier===1);
+  const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
+  const confirm=node({'.ot-box.give':[node({title:'source','.shiny-ico':[node()]})],'button.danger':[node({click(){h.clicks.push('withdraw-confirm');h.setModal(null);h.save.worldOuts=[];h.save.mons.push(o.mon);h.save.tradeLog.push({at:h.time(),tid:o.id,uid:'u1',id:1,shiny:true,step:'world-withdraw'});}})]});
+  h.selectors['#screen-trade.active [data-wd]']=[node({dataset:{wd:o.id},click(){h.setModal(confirm);}})];
+  const r=h.api.act({...h.step,kind:'withdraw',scope:'account',action:6,offerId:o.id});assert.equal(r.called,tier===1);
+  if(tier===1){h.advance(1000);assert.equal(h.api.act({kind:'advance',scope:'account',action:7}).phase,'submitted');assert.equal(h.status().receipt.charged,150000);assert.equal(h.status().receipt.refunded,0);}
+  else assert.equal(h.save.worldOuts.length,1);
+ }
 });

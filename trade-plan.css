@@ -84,7 +84,9 @@
 #pc-hud #pc-trade-panel :is(.pc-trade-budget,.pc-trade-commands,.pc-trade-costs){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 #pc-hud #pc-trade-panel .pc-trade-settings label{display:grid;gap:4px;min-width:0;font-size:13px;color:var(--pc-muted);margin-top:5px}
 #pc-hud #pc-trade-panel .pc-trade-settings :is(input[type="number"],select){min-width:0;width:100%;font-size:14px;padding:6px;background:var(--pc-bg);color:var(--pc-text);border:1px solid var(--pc-border);border-radius:5px}
-#pc-hud #pc-trade-panel .pc-trade-settings .pc-trade-speed{display:flex;align-items:center;gap:5px}
+#pc-hud #pc-trade-panel .pc-trade-speed{display:flex;align-items:center;gap:7px;padding:5px 2px;color:var(--pc-text);font-size:14px;min-height:32px;cursor:pointer}
+#pc-hud #pc-trade-panel .pc-trade-speed input{flex:0 0 auto;width:18px;height:18px;accent-color:var(--pc-red)}
+#pc-hud #pc-trade-panel .pc-trade-speed small{font-size:12px;color:var(--pc-warning)}
 #pc-hud #pc-trade-panel .pc-trade-settings p{font-size:12px;color:var(--pc-muted);margin:6px 0 0;line-height:1.4}
 #pc-hud #pc-trade-panel .pc-trade-commands button{min-height:37px;font-size:15px;font-weight:700}
 #pc-hud #pc-trade-panel #pc-trade-start:not(:disabled){color:white;background:linear-gradient(120deg,#d92140,#a9142e);border-color:#f16377}
@@ -111,3 +113,7 @@
 #pc-hud #pc-trade-panel .pc-trade-manual[hidden]{display:none}
 #pc-hud #pc-trade-panel #pc-trade-post-start{width:100%;margin:4px 0 8px}
 #pc-hud #pc-trade-panel #pc-trade-post-start:not(:disabled){background:#a91c37;color:#fff}
+
+#pc-hud #pc-trade-panel .pc-trade-loss-row{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px 2px 8px;color:var(--pc-warning)}
+#pc-hud #pc-trade-panel .pc-trade-loss-row[hidden]{display:none}
+#pc-hud #pc-trade-panel .pc-trade-loss-row input{width:120px;min-width:0;max-width:45%;font-size:14px;padding:5px 7px}

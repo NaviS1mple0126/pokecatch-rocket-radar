@@ -1,4 +1,4 @@
-// Native NPC trade helper. No RNG prediction, no save mutation or trade API calls.
+// Native NPC trade helper. Read-only verified order forecasts + guarded native UI actions; no save mutation or trade API calls.
 (function(root){
   'use strict';
   const positive=n=>Number.isSafeInteger(n)&&n>0, nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
@@ -57,7 +57,7 @@
     for(const id of [...ids])for(const evo of ns?.EVOLUTIONS?.[id]||[])if(evo.item==='link-cable'&&positive(evo.to))ids.add(evo.to);
     return Object.fromEntries([...ids].map(id=>[id,dexCount(s,id)]));
   }
-  function create({getNamespace,context,scopeOf,sourceReady,idleReason,document=root.document,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,context,scopeOf,sourceReady,idleReason,document=root.document,now=Date.now}){
     let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null,resetDay=null,resetAt=null;
     const watches=new Map(),receipts=new Map();
     // Count native-picker eligible copies rather than every stored same-level copy.
@@ -69,7 +69,7 @@
     }
     const e=c=>{const ns=getNamespace(),save=c?.save;return save&&ns?.Game?{ns,g:ns.Game,save,scope:scopeOf(save)}:null;};
     function snapshot(c=context(),{board=true}={}){
-      const v=e(c),at=now();if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,now:at,day:dayOf(at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,withdrawSupported:true,immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};
+      const v=e(c),at=now();if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,now:at,day:dayOf(at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,withdrawSupported:root.PCG_TRADE_FORECAST?.knownBuild(getBuild())===true,immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};
       if(!v||v.ns.CONFIG?.WORLD_TRADE?.ON!==true)return base;
       const {ns,g,save}=v,w=ns.WorldTrade,day=base.day;
       if(resetDay!==day||!positive(resetAt)||at>=resetAt){let lo=Math.floor(at/1000),hi=lo+26*3600;while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(dayOf(m*1000)===day)lo=m;else hi=m;}resetDay=day;resetAt=hi*1000;}
@@ -85,7 +85,8 @@
         let receive=null;if(o.mon?.shiny&&positive(o.want)&&positive(o.mon.level)&&typeof g.tradePreview==='function')try{
           const p=g.tradePreview(o.want,true,o.reg||o.mon.reg,undefined,o.mon.level);if(p?.dup===false&&positive(p.id))receive=p.id;
         }catch{}
-        return{id:o.id,uid:o.mon?.uid,giveUid:o.mon?.uid,give:o.mon?.id,want:o.want,receive,fee:o.paid??0,paid:o.paid??0,walletKey:o.mon&&walletOf(o.mon),region:o.reg||o.mon?.reg,shiny:o.mon?.shiny===true,no:o.no??null,world:o.world===true,day:o.day||day,ready:o.ready||null,expires:o.expires||null,level:o.mon?.level};
+        const tier=o.mon&&g.tierIndex?.(o.mon.id),speedReturn=root.PCG_TRADE_FORECAST?.speedyReturn(o,w,getBuild(),at,tier)===true;
+        return{id:o.id,uid:o.mon?.uid,giveUid:o.mon?.uid,give:o.mon?.id,want:o.want,receive,fee:o.paid??0,paid:o.paid??0,walletKey:o.mon&&walletOf(o.mon),region:o.reg||o.mon?.reg,shiny:o.mon?.shiny===true,no:o.no??null,world:o.world===true,day:o.day||day,ready:o.ready||null,expires:o.expires||null,level:o.mon?.level,tier,speedReturn};
       });
       base.orders=base.offers;
       base.logs=(save.tradeLog||[]).map(l=>({at:l.at,id:l.tid,orderId:l.tid,uid:l.uid,give:l.id,shiny:!!l.shiny,step:l.step}));
@@ -196,7 +197,7 @@
       if(!s.ready||r.scope!==s.scope||r.day!==s.day||r.resetAt!==s.resetAt||!Array.isArray(r.steps||r.plan?.steps)||!nonnegative(r.maxCost??r.plan?.maxCost))return {called:false,reason:s.reason||'交换授权待核实'};
       const steps=r.steps||r.plan.steps, maxCost=r.maxCost??r.plan.maxCost;
       if(steps.length<1||steps.length>20||steps.some(x=>!['accept','instant','post'].includes(x.kind)||typeof x.uid!=='string'||!positive(x.give)||!positive(x.want)||!positive(x.fee)||typeof x.walletKey!=='string'))return{called:false,reason:'交换名单不完整'};
-      const allowCancel=r.allowCancel===true,maxLoss=nonnegative(r.maxLoss)?r.maxLoss:0,spent=r.spent??0,loss=r.loss??0;if(!nonnegative(spent)||spent>maxCost||!nonnegative(loss)||loss>maxLoss||loss>spent)return{called:false,reason:'交换预算核对失败'};const signature=JSON.stringify([r.scope,steps.map(key),maxCost,allowCancel,maxLoss]);
+      const allowCancel=r.allowCancel===true&&r.speedMode===true&&s.withdrawSupported,maxLoss=nonnegative(r.maxLoss)?r.maxLoss:0,spent=r.spent??0,loss=r.loss??0;if(!nonnegative(spent)||spent>maxCost||!nonnegative(loss)||loss>maxLoss||loss>spent||allowCancel&&maxLoss<=0)return{called:false,reason:'交换预算核对失败'};const signature=JSON.stringify([r.scope,steps.map(key),maxCost,allowCancel,maxLoss]);
       if(grant?.signature===signature)return{called:true,scope:s.scope};
       if(pending||grant&&watches.size)return{called:false,reason:'原生交换仍在等待确认'};
       grant={scope:s.scope,day:s.day,resetAt:s.resetAt,signature,keys:new Set(steps.map(key)),maxCost,maxLoss,allowCancel,spent,loss};return{called:true,scope:s.scope};
@@ -205,6 +206,20 @@
     function disarm(){const p=pending,scope=grant?.scope;stop('停止');grant=null;const failure=lastFailure;lastFailure=null;return{called:true,notSubmitted:!!p||!!failure,scope:scope||failure?.scope,uid:p?.uid||failure?.uid,kind:p?.kind||failure?.kind,offerId:p?.offerId||failure?.offerId,token:p?.token||failure?.token};}
     const modal=()=>one(document,'#modal-root.open > .modal.ot-dlg');
     const hasModal=()=>!!document.querySelector?.('#modal-root.open');
+    function withdrawalProof(v,r,s){
+      if(!v||!grant?.allowCancel||v.scope!==grant.scope||r.scope!==grant.scope||s.day!==grant.day||s.resetAt!==grant.resetAt||
+        now()+5*60000>=grant.resetAt||![0,1].includes(r.tier)||grant.loss+r.fee>grant.maxLoss||grant.spent+r.fee>grant.maxCost||
+        !grant.keys.has(key({...r,kind:'post',offerId:null}))||!(s.wallets[r.walletKey]>=r.fee))return null;
+      const w=[...watches.values()].find(x=>x.orderId===r.offerId&&x.uid===r.uid&&x.give===r.give&&x.want===r.want&&x.fee===r.fee&&x.walletKey===r.walletKey);
+      const o=(v.save.worldOuts||[]).find(x=>x.id===r.offerId&&x.mon?.uid===r.uid&&x.mon.id===r.give&&x.want===r.want&&x.paid===r.fee);
+      const q=s.quotas.find(x=>x.tier===r.tier);
+      if(!w||!o||v.g.tierIndex(o.mon.id)!==r.tier||o.day!==grant.day||String(v.g.groupOf(o.mon.reg))!==r.walletKey||
+        root.PCG_TRADE_FORECAST?.speedyReturn(o,v.ns.WorldTrade,getBuild(),now(),v.g.tierIndex(o.mon.id))!==true||
+        !q||!nonnegative(q.reserved)||q.reserved<1||q.cap-q.used-q.reserved+1<=0)return null;
+      const preview=v.g.tradePreview(o.want,true,o.reg||v.g.regOf(o.mon),undefined,o.mon.level);
+      if(preview?.dup!==false||preview.id!==r.receive)return null;
+      return {o,w};
+    }
     function tick(r,c=context()){
       const p=pending;if(!p||!grant)return {called:false,notSubmitted:true,reason:lastFailure?.reason||'没有待填单'};
       if(r.scope!==grant.scope||!positive(r.action)||r.action<=lastAction)return {called:false,reason:'原生填单序号待核实'};lastAction=r.action;
@@ -213,16 +228,18 @@
       if(document.hidden||sourceReady(c)!==true||idleReason(c))return {called:true,phase:p.phase};
       const {g,save}=v;
       if(p.kind==='withdraw'){
-        const o=(save.worldOuts||[]).find(x=>x.id===p.offerId&&x.mon?.uid===p.uid&&x.mon.id===p.give&&x.want===p.want&&x.paid===p.fee);
-        if(!o||o.no!==true||!grant.allowCancel||grant.loss+p.fee>grant.maxLoss)return stop('撤单已失去确切失败凭据');
+        const verified=withdrawalProof(v,p,snapshot(c,{board:false}));
+        if(!verified||p.collectionProof!==collectionProof(v,p.give,p.receive))return stop('省时撤单条件已变化，等待原生退回',true);
         if(p.phase==='withdrawListing'){
           const b=all(document,'#screen-trade.active [data-wd]').find(x=>x.dataset?.wd===p.offerId);
-          if(active(b)){p.phase='withdrawConfirm';p.confirmAt=now();b.click();}
+          if(active(b)){p.phase='withdrawConfirm';p.confirmAt=now();b.click();p.ownBox=modal();}
           return{called:true,phase:p.phase};
         }
         const box=modal(),b=one(box,'button.danger'),give=one(box,'.ot-box.give');
-        if(active(b)&&text(give?.title)===text(g.DEX[p.give]?.name)&&give?.querySelector?.('.shiny-ico')&&now()-p.confirmAt>=900){
-          const w=[...watches.values()].find(x=>x.orderId===p.offerId&&x.uid===p.uid);if(!w)return stop('未找到本次授权挂单');w.withdrawSubmitted=true;pending=null;b.click();return{called:true,phase:'submitted'};
+        if(box&&active(b)&&text(give?.title)===text(g.DEX[p.give]?.name)&&give?.querySelector?.('.shiny-ico')){
+          if(p.ownBox&&box!==p.ownBox)return stop('撤单确认窗口已改变',true);
+          if(!p.ownBox){p.ownBox=box;p.confirmAt=now();return{called:true,phase:p.phase};}
+          if(now()-p.confirmAt>=900){verified.w.withdrawSubmitted=true;pending=null;b.click();return{called:true,phase:'submitted'};}
         }
         return{called:true,phase:p.phase};
       }
@@ -291,13 +308,13 @@
         lastAction=r.action;if(v.ns.App.current!=='trade')v.ns.App.show('trade');const shinyTab=one(document,'#screen-trade.active [data-ot-tab="1"]:not(.on)');if(active(shinyTab)&&!hasModal())shinyTab.click();return{called:true,phase:'opened'};
       }
       if(r.kind==='withdraw'){
-        const w=[...watches.values()].find(x=>x.orderId===r.offerId&&x.uid===r.uid&&x.give===r.give&&x.want===r.want&&x.fee===r.fee);
-        const o=s.offers.find(x=>x.id===r.offerId&&x.uid===r.uid&&x.no===true&&x.world);
-        if(!v||!grant?.allowCancel||r.scope!==grant.scope||s.scope!==grant.scope||!s.ready||!w||!o||pending||hasModal()||!positive(r.action)||r.action<=lastAction||grant.loss+r.fee>grant.maxLoss||v.ns.App?.current!=='trade')return{called:false,reason:'撤单只允许本次授权中已确认失败的挂单'};
+        if(!s.ready||pending||hasModal()||!positive(r.action)||r.action<=lastAction)return{called:false,reason:'等待原生市场就绪'};
+        if(!withdrawalProof(v,r,s))return{called:false,skip:true,reason:'省时撤单条件不满足，等待原生退回'};
+        if(v.ns.App?.current!=='trade'){if(typeof v.ns.App?.show!=='function')return{called:false,skip:true,reason:'原生市场入口不可用'};v.ns.App.show('trade');return{called:false,reason:'正在打开交换市场'};}
         let b=all(document,'#screen-trade.active [data-wd]').find(x=>x.dataset?.wd===r.offerId),phase='withdrawConfirm';
         if(!active(b)){b=one(document,'#screen-trade.active [data-ot-tab="mine"]:not(.on)');phase='withdrawListing';}
-        if(!active(b))return{called:false,reason:'原生撤单入口不可用'};
-        lastAction=r.action;lastFailure=null;pending={...r,phase,until:now()+30000,confirmAt:now()};b.click();return{called:true,phase};
+        if(!active(b))return{called:false,skip:true,reason:'原生撤单入口不可用，等待免费退回'};
+        lastAction=r.action;lastFailure=null;pending={...r,phase,collectionProof:collectionProof(v,r.give,r.receive),until:now()+30000,confirmAt:now()};b.click();if(phase==='withdrawConfirm')pending.ownBox=modal();return{called:true,phase};
       }
       if(!v||!grant||r.scope!==grant.scope||s.scope!==grant.scope||s.day!==grant.day||s.resetAt!==grant.resetAt||!s.ready||!grant.keys.has(k)||pending||!positive(r.action)||r.action<=lastAction||grant.spent+r.fee>grant.maxCost)return{called:false,reason:s.reason||'交换授权或预算待核实'};
       const kind=r.kind==='instant'?'accept':r.kind,m=v.save.mons.find(x=>x.uid===r.uid),g=v.g;

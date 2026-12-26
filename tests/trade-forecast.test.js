@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {estimate}=require('../trade-forecast.js');
+const {estimate,speedyReturn}=require('../trade-forecast.js');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 const build='c66a5bfb29';
 const market={speed:t=>[.6,1,1.6,2.5][Math.floor(t/3600000)%4],mood:()=>1.6};
@@ -44,4 +44,17 @@ test('真实原生桥挂单投影：仅匹配已核实版本、预测不改变�
     assert.equal(JSON.stringify(h.get()),snapshot);assert.deepEqual(h.calls,[]);
     d.no=true;const terminal=h.bridge.tradeNotice().offers[0];assert.equal(terminal.verdict,'returning');assert.equal(terminal.forecast,undefined);
   }
+});
+
+test('省时撤单仅限经验证的未保底常见少见异色世界订单，剩余至少半小时',()=>{
+ const o={...order(1),dem:2,sure:false},before=JSON.stringify(o);
+ assert.equal(speedyReturn(o,market,build,o.at,0),true);assert.equal(speedyReturn(o,market,build,o.at,1),true);
+ for(const [change,ver,at,tier] of [
+ [{},'unknown',o.at,0],[{},build,o.at,2],[{},build,o.expires-29*60000,0],
+ [{sure:true},build,o.at,0],[{dem:3},build,o.at,0],[{ready:o.at+10000},build,o.at,0],
+ [{no:false},build,o.at,0],[{sending:true},build,o.at,0],[{world:false},build,o.at,0],
+ [{...order(0),dem:1},build,order(0).at,0]
+ ])assert.equal(speedyReturn({...o,...change},market,ver,at,tier),false,JSON.stringify(change));
+ assert.equal(speedyReturn({...o,no:true},market,build,o.at,0),true);
+ assert.equal(JSON.stringify(o),before);
 });

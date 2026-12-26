@@ -1,18 +1,24 @@
 const test=require('node:test'),assert=require('node:assert/strict'),T=require('../trade-session.js');
 const copy=x=>JSON.parse(JSON.stringify(x));
 const job={kind:'post',uid:'u',give:1,want:2,receive:2,tier:0,walletKey:'all',fee:75};
-function fixture(kind='post'){
+function fixture(kind='post',speed=false,tier=0,fee=75){
  let now=1000,record=null,held=false,allow=true,n=0,armed=false,reply=null;
  const s={scope:'account',day:'date',resetAt:100000,now,ready:true,slots:3,wallets:{all:900},quotas:[{tier:0,available:5}],trades:0,taken:[],owned:[{uid:'u',id:1,shiny:true,level:10}],offers:[{id:'manual',uid:'other',give:3,want:4,fee:75,walletKey:'all'}],receipts:[],phase:'idle'};
+ if(speed){s.resetAt=now+8*3600000;s.withdrawSupported=true;s.quotas=[{tier,cap:5,used:0,reserved:0,available:5}];}
  const calls=[];
  const deps={now:()=>now,readNative:request=>{if(request)calls.push(['recover',copy(request)]);return {...copy(s),now};},load:()=>record&&copy(record),save:(_,v)=>{record=copy(v);},lock:()=>{assert.equal(held,false);held=true;return true;},unlock:()=>{assert.equal(held,true);held=false;},guard:own=>allow&&(own?held:!held),arm:r=>{armed=true;calls.push(['arm',r.scope]);return {called:true,scope:'account'};},disarm:()=>{armed=false;},
  act:r=>{
   assert.equal(held,true);assert.equal(armed,true);assert.equal(record.pending.phase,'sent');calls.push([r.kind,r.uid??null]);
   if(reply)return reply;
-  if(r.kind==='advance'){const o={id:'owned-'+(++n),uid:'u',give:1,want:2,fee:75,walletKey:'all'};s.offers.push(o);s.owned=[];s.wallets.all-=75;s.phase='idle';return {called:true,phase:'submitted'};}
+  if(speed&&r.kind==='advance'&&record.pending.kind==='withdraw'){
+    const o=s.offers.find(o=>o.id===record.pending.orderId);assert.ok(o);s.offers=s.offers.filter(x=>x!==o);
+    s.owned=[{uid:'u',id:1,shiny:true,level:10}];s.quotas[0].reserved--;s.quotas[0].available++;
+    s.receipts.push({...o,orderId:o.id,charged:fee,refunded:0,retryable:true,outcome:'withdrawn',at:now});s.phase='idle';return {called:true,phase:'submitted'};
+  }
+  if(r.kind==='advance'){const o={id:'owned-'+(++n),uid:'u',give:1,want:2,fee,walletKey:'all'};if(speed){Object.assign(o,{world:true,shiny:true,tier,day:s.day,expires:now+3*3600000,speedReturn:true});s.quotas[0].reserved++;s.quotas[0].available--;}s.offers.push(o);s.owned=[];s.wallets.all-=fee;s.phase='idle';return {called:true,phase:'submitted'};}
   s.phase='confirm';return {called:true,phase:'confirm'};
  }};
- const plan={scope:'account',day:'date',resetAt:100000,maxCost:75,maxLoss:0,maxAttempts:2,allowCancel:false,jobs:[kind==='post'?job:{...job,kind:'instant',offerId:'bid'}]};
+ const plan={scope:'account',day:'date',resetAt:s.resetAt,maxCost:75,maxLoss:0,maxAttempts:2,allowCancel:false,jobs:[kind==='post'?{...job,tier,fee}:{...job,kind:'instant',offerId:'bid'}]};
  return {s,plan,calls,deps,session:T.create(deps),record:()=>record,held:()=>held,guard:v=>{allow=v;},time:n=>{now=n;},setReply:r=>{reply=r;},
  settle(outcome,refunded,retryable=false){const order=s.offers.find(o=>o.id!=='manual');s.offers=s.offers.filter(o=>o.id==='manual');s.receipts.push({...order,orderId:order.id,outcome,charged:75,refunded,retryable,at:now});if(outcome!=='success'){s.owned=[{uid:'u',id:1,shiny:true,level:10}];s.wallets.all+=refunded;}}};
 }
@@ -204,4 +210,59 @@ test('存储 Promise 拒绝：保持真实阻塞且不进入游戏交易', async
  const session=T.create(h.deps);
  assert.equal(await session.start(h.plan),false);assert.match(session.state().blocked,/storage unavailable/);
  await session.pulse();assert.equal(tries,1);assert.equal(h.calls.length,0);
+});
+
+test('省时模式只主动撤两次，第三次保留自然等待；逐笔真实扣费，原UID不变',async()=>{
+ const h=fixture('post',true);Object.assign(h.plan,{maxCost:225,maxLoss:150,maxAttempts:3,allowCancel:true,speedMode:true});
+ assert.equal(await h.session.start(h.plan),true);
+ for(let i=0;i<25;i++){h.time(1000+i*2000);await h.session.pulse();}
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,3);
+ assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,2);
+ const st=h.session.state();assert.equal(st.fees.loss,150);assert.equal(st.fees.locked,75);assert.equal(st.counts.open,1);assert.equal(h.s.wallets.all,675);
+ assert.equal(h.s.offers.filter(o=>o.id==='manual').length,1);
+});
+test('省时模式默认关闭、费用余额不足、预测成交、临近到期、稀有单均不撤',async()=>{
+ for(const reason of ['off','budget','wallet','match','near','rare','quota','unknown']){
+  const h=fixture('post',true);Object.assign(h.plan,{maxCost:225,maxLoss:150,maxAttempts:3,allowCancel:reason!=='off',speedMode:reason!=='off'});
+  if(reason==='budget')h.plan.maxCost=75;
+  assert.equal(await h.session.start(h.plan),true);
+  for(let i=0;i<2;i++)await h.session.pulse();
+  const o=h.s.offers.find(o=>o.id!=='manual');assert.ok(o,reason);
+  if(reason==='wallet')h.s.wallets.all=74;
+  if(reason==='match')o.speedReturn=false;
+  if(reason==='near')o.expires=1000+29*60000;
+  if(reason==='rare')o.tier=2;
+  if(reason==='quota')h.s.quotas[0].reserved=0;
+  if(reason==='unknown')h.s.withdrawSupported=false;
+  for(let i=0;i<8;i++){h.time(1000+i*1000);await h.session.pulse();}
+  assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,0,reason);assert.equal(h.session.state().fees.loss,0,reason);
+ }
+});
+test('已有普通挂单可显式打开省时，关开不重置损失额，不自动唤醒暂停作业',async()=>{
+ const h=fixture('post',true);h.plan.maxAttempts=3;
+ assert.equal(await h.session.start(h.plan),true);for(let i=0;i<3;i++)await h.session.pulse();
+ assert.equal(h.session.state().speedMode,false);assert.equal(await h.session.setSpeedMode(true,225),true);
+ assert.equal(h.session.state().speedMode,true);assert.equal(h.session.state().maxCost,225);
+ for(let i=0;i<9&&h.session.state().fees.loss===0;i++)await h.session.pulse();
+ assert.equal(h.session.state().fees.loss,75);await h.session.pause();
+ assert.equal(await h.session.setSpeedMode(false),true);assert.equal(h.session.state().speedMode,false);assert.equal(h.session.state().fees.loss,75);
+ assert.equal(await h.session.setSpeedMode(true,225),true);assert.equal(h.session.state().active,false);
+ assert.equal(h.session.state().fees.loss,75);assert.equal(h.session.state().maxCost,225);
+});
+
+test('少见挂单可按自定义损失与本稀有度额度重挂两次；预算不足时只撤一次',async()=>{
+ for(const [limit,expect] of [[300,2],[200,1]]){
+  const h=fixture('post',true,1,150);Object.assign(h.plan,{maxCost:150+limit,maxLoss:limit,maxAttempts:3,allowCancel:true,speedMode:true});
+  assert.equal(await h.session.start(h.plan),true);
+  for(let i=0;i<28;i++){h.time(1000+i*2000);await h.session.pulse();}
+  const st=h.session.state();assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,expect);
+  assert.equal(h.calls.filter(x=>x[0]==='post').length,expect+1);assert.equal(st.fees.loss,expect*150);assert.equal(st.fees.locked,150);
+ }
+});
+test('已有挂单修改额外损失为30万，重启或再次开关保持授权账本；拒绝低于已损失的额度',async()=>{
+ const h=fixture('post',true);h.plan.maxAttempts=3;await h.session.start(h.plan);
+ for(let i=0;i<3;i++)await h.session.pulse();
+ assert.equal(await h.session.setSpeedMode(true,null,300000),true);
+ assert.equal(h.session.state().speedLimit,300000);assert.equal(h.session.state().maxCost,300075);
+ const r=T.create(h.deps);assert.equal(await r.restore('account'),true);assert.equal(r.state().speedLimit,300000);
 });

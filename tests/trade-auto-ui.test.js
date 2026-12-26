@@ -71,3 +71,14 @@ test('面板隐藏：空闲只读取账号身份，已有挂单仍由事务跟�
  scope='y';now+=1000;ui.tick();await settle();assert.equal(restores,2);assert.equal(reads,0);
  visible=true;now+=1000;ui.tick();await settle();assert.equal(reads,1);assert.equal(pulses,2);
 });
+
+test('省时挂单默认关闭，仅主动启用推荐挂单增加可自定义损失预算；自定义总额不被扩大',async()=>{
+ for(const budget of ['', '100000', '600000']){
+  const h=make();h.source.slots=1;h.source.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:15}]}];
+  h.setStatus({...h.s,slots:1,withdrawSupported:true});h.bind.render();await settle();
+  assert.equal(h.get('speed').checked,false);assert.equal(h.get('speed').disabled,false);
+  h.get('speed').checked=true;h.get('budget').value=budget;h.get('loss').value=budget==='600000'?'400000':'150000';h.bind.render();
+  await h.get('post-start').onclick({isTrusted:true});const p=h.started[0];
+  assert.equal(p.speedMode,true);assert.equal(p.allowCancel,true);assert.equal(p.maxLoss,budget==='600000'?400000:150000);assert.equal(p.maxCost,budget?Number(budget):225000);
+ }
+});
