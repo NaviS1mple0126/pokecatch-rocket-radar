@@ -43,13 +43,30 @@
     return root.PC_DATA?.[id]?.n || named.get(id) || (Number.isSafeInteger(id) ? '#' + id : '待核实');
   }
   const ball = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h5m6 0h5"/><circle cx="12" cy="12" r="3"/></svg>';
+  const tierVisuals=new Map();
+  let readingTier=null;
+  root.document?.addEventListener?.('pcg-mon-tier-result',event=>{
+    if(readingTier===null||typeof event.detail!=='string'||event.detail.length>100)return;
+    try{
+      const [id,key,color,mega]=JSON.parse(event.detail);
+      if(id!==readingTier||!['common','uncommon','rare','legendary','unique','mega'].includes(key)||!/^#[0-9a-f]{6}$/i.test(color)||typeof mega!=='boolean')return;
+      tierVisuals.set(id,'<i aria-hidden="true" class="tglow t-'+key+'" style="--tc:'+color+'"></i>'+(mega?'<i aria-hidden="true" class="tglow t-mtr"></i>':''));
+    }catch{}
+  });
+  function glow(id){
+    if(!tierVisuals.has(id)&&root.document?.dispatchEvent&&typeof root.CustomEvent==='function'){
+      readingTier=id;
+      try{root.document.dispatchEvent(new root.CustomEvent('pcg-mon-tier-read',{detail:id}));}finally{readingTier=null;}
+    }
+    return tierVisuals.get(id)||'';
+  }
   function thumb(id, shiny, art = false) {
     const valid = Number.isSafeInteger(id) && id > 0 && id <= 999999;
     const path = valid ? '/assets/pokemon/' + (shiny === true ? 'shiny/' : '') + id + '.png?i=2012' : '';
     // 原生像素战斗图有大量透明边缘，所有小卡片可优先使用同形态、同闪光状态的静态立绘。
     const image = valid && art === true ? '/assets/pokemon/art/' + (shiny === true ? 'shiny/' : '') + 'still/' + id + '.png?i=2012' : path;
     const fallback = image !== path ? ' data-pcg-mon-art data-pcg-mon-fallback="'+path+'"' : '';
-    return '<span class="pc-mon-thumb" aria-hidden="true">' + ball + (image ?
+    return '<span class="pc-mon-thumb" aria-hidden="true">' + (valid?glow(id):'') + ball + (image ?
       '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite'+fallback+'>' : '') + '</span>';
   }
   // Explicit original game item/UI sprite paths (native bundle references and verified PNG files).

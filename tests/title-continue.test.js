@@ -6,12 +6,15 @@ const {save} = require('./helpers.cjs');
 const turn = () => new Promise(r=>setImmediate(r));
 const JOB='pcg.offlineAutoJob.v2', Q='pcg.legendSweepQueue.v1';
 function fixture(data={},options={}) {
-  let pulse=null, clicks=0, title=true, overlay=false, hit=true, risk=true, idle=true, locked=false, count=1, blockRead=false;
+  let pulse=null, clicks=0, title=true, overlay=false, backDialog=false, launchVeil=true, frontDialog=false, shown=true, cssHidden=false, risk=true, idle=true, locked=false, count=1, blockRead=false, bodyTitle=true;
   const listeners={};
   const storage={get:async k=>Object.fromEntries((Array.isArray(k)?k:[k]).filter(x=>Object.hasOwn(data,x)).map(x=>[x,data[x]])),
     set:async obj=>Object.assign(data,obj)};
-  const btn={textContent:'继续',getClientRects:()=>[{}],getBoundingClientRect:()=>({left:1,top:1,width:50,height:40}),
+  const btn={tagName:'BUTTON',textContent:'继续',getClientRects:()=>shown?[{}]:[],getBoundingClientRect:()=>({left:1,top:1,width:50,height:40}),
     contains:x=>x===btn,click:()=>{clicks++;}};
+  const ov={getClientRects:()=>[{}],matches:s=>s==='.cl-modal',contains:n=>n===ov};
+  const launch={getClientRects:()=>[{}],matches:s=>s.includes('cu-launch'),contains:n=>n===launch};
+  const dialog={getClientRects:()=>[{}],closest:s=>s.includes('aria-modal')?dialog:null};
   const f=boot({storage,setup(ctx,els,d){
     const get=d.getElementById;d.getElementById=id=>{const el=get(id);if(id==='pc-general-settings'&&el&&el.hidden===undefined)el.hidden=true;return el;};
     vm.runInContext('top=window',ctx);ctx.name=options.name||'';ctx.location={origin:'https://pokecatch-online.app'};
@@ -22,14 +25,15 @@ function fixture(data={},options={}) {
     ctx.navigator={locks:{query:async()=>({held:locked?[{name:'pcg.offline.catch'}]:[],pending:[]})}};
     const orig=ctx.setInterval;ctx.setInterval=(fn,ms)=>{if(ms===1500&&!pulse) {pulse=fn;return 1001;} return orig(fn,ms);};
     ctx.clearInterval=()=>{};ctx.setTimeout=()=>{};
-    d.body.classList={contains:name=>name==='titled'&&title};
-    d.querySelectorAll=s=>s.includes('button.ti-go')?Array(count).fill(btn):s.includes('.cl-modal')&&overlay?[{getClientRects:()=>[{}]}]:[];
-    d.elementFromPoint=()=>hit?btn:null;d.addEventListener=(k,fn)=>{(listeners[k]||=[]).push(fn);};
+    d.body.classList={contains:name=>name==='titled'&&bodyTitle};
+    d.querySelectorAll=s=>s==='.title-fx'?(title?[{}]:[]):s==='.title-fx .ti-go'?Array(count).fill(btn):s.includes('.cl-modal')&&overlay?[ov]:s.includes('.cu-veil')&&!s.includes(':not(.cu-launch)')&&launchVeil?[launch]:s.includes('role="dialog"')&&backDialog?[dialog]:[];
+    d.elementsFromPoint=()=>frontDialog?[dialog,btn]:backDialog?[btn,dialog,launch]:launchVeil?[btn,launch]:[btn];ctx.getComputedStyle=n=>({visibility:n===btn&&cssHidden?'hidden':'visible',display:'block',opacity:'1'});
+    d.addEventListener=(k,fn)=>{(listeners[k]||=[]).push(fn);};
   }});
   const box=f.elements.get('pc-title-continue'), open=f.elements.get('pc-general-open');
   return {f,box,btn,data, get clicks(){return clicks;},run:async()=>{await pulse?.();await pulse?.();},
     enable:async()=>{open.onclick();await turn();box.checked=true;await box.onchange();},
-    flags:x=>{if('overlay'in x)overlay=x.overlay;if('hit'in x)hit=x.hit;if('risk'in x)risk=x.risk;if('idle'in x)idle=x.idle;
+    flags:x=>{if('overlay'in x)overlay=x.overlay;if('frontDialog'in x)frontDialog=x.frontDialog;if('backDialog'in x)backDialog=x.backDialog;if('shown'in x)shown=x.shown;if('cssHidden'in x)cssHidden=x.cssHidden;if('bodyTitle'in x)bodyTitle=x.bodyTitle;if('risk'in x)risk=x.risk;if('idle'in x)idle=x.idle;
       if('locked'in x)locked=x.locked;if('count'in x)count=x.count;if('read'in x)blockRead=!x.read;if('title'in x)title=x.title;},
     user:()=>listeners.pointerdown?.find(x=>x.name==='userAction')?.({isTrusted:true,target:{closest:()=>true}})};
 }
@@ -67,4 +71,21 @@ test('已停在标题页时启用即生效；互斥解除后自动继续；失�
   current.flags({idle:true});await current.run();assert.equal(current.clicks,1);
   const old=fixture({...config,[JOB]:{phase:'failed'},[Q]:{phase:'completed'}});await old.run();assert.equal(old.clicks,1);
   const other=fixture({...config,[JOB]:{owner:'[123,456]',phase:'away'}});await other.run();assert.equal(other.clicks,1);
+});
+
+test('伊布同路径：标题没有 body 标记且 DOM 层级可变，后方原生启动层 cu-launch 和残留 role=dialog 不拦；中文空格不误判',async()=>{
+  const data={};await fixture(data).enable();const a=fixture(data);
+  a.flags({backDialog:true,bodyTitle:false});a.btn.textContent='继 续';
+  await a.run();assert.equal(a.clicks,1);
+});
+test('准确区分没有按钮、隐藏、禁用、非继续文字、真实选档；阻塞消除自动接续',async()=>{
+  const data={};await fixture(data).enable();const a=fixture(data);
+  const note=()=>a.f.elements.get('pc-title-continue-note').textContent;
+  a.flags({count:0});await a.run();assert.match(note(),/未找到/);
+  a.flags({count:1,shown:false});await a.run();assert.match(note(),/尚未显示/);
+  a.flags({shown:true,cssHidden:true});await a.run();assert.match(note(),/尚未显示/);
+  a.flags({cssHidden:false});a.btn.disabled=true;await a.run();assert.match(note(),/暂不可用/);
+  a.btn.disabled=false;a.btn.textContent='Continue with Discord';await a.run();assert.match(note(),/不是继续按钮/);
+  a.btn.textContent='继续';a.flags({overlay:true});await a.run();assert.match(note(),/选档/);
+  assert.equal(a.clicks,0);a.flags({overlay:false,frontDialog:true});await a.run();assert.match(note(),/弹窗未关闭/);assert.equal(a.clicks,0);a.flags({frontDialog:false});await a.run();assert.equal(a.clicks,1);
 });

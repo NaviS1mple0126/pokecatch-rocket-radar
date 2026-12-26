@@ -329,3 +329,48 @@ test('真实今日页展示当期限时活动，按北京时间标记截止；�
  h.setLegends(null);h.setScope('new|all');h.advance();assert.equal(h.node('today-events').hidden,true);
  assert.equal(h.node('today-event-mega-label').textContent,'');assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });
+
+test('真实今日入口：两项日常完成、护盾用完为3/6，捕获重新待办，进度条跟随分母、过期和切号',()=>{
+  const h=dailyFixture(), t=h.ctx.Date.now();h.setDay(t);
+  const read=h.ctx.PCG_NATIVE_NAVIGATION.dailyStatus;
+  h.ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>{
+    const s=read();if(!s)return s;
+    const day=h.ctx.PCG_TODAY_TASKS.dayKey(s.gameTime);
+    return {...s,unlocked:{candy:true,bloc:true,under:true,raid:true},raidEligible:['kanto'],
+      candy:{played:day,runs:3,run:null},bloc:{played:day,runs:2},
+      dayfile:{v:1,day,candy:{day,type:'normal'},bloc:{day,boss:25,taste:'sweet'},raids:{bossesToday:{kanto:1}}},
+      trade:{on:true,caps:[5,2,1],outs:[]}};
+  };
+  const make=(...events)=>({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false,events});
+  const arceus=(phase,remaining,until=t+120000)=>({kind:'arceus',boss:493,phase,remaining,until});
+  const mega=(phase,until=t+120000)=>({kind:'mega',boss:73821,phase,until});
+  const headline=()=>h.node('today-headline').textContent, meter=h.node('today-total-progress');
+  const assertProgress=(n,d,summary)=>{
+    assert.equal(headline(),n+' / '+d);assert.equal(h.node('today-summary').textContent,summary);
+    assert.equal(meter.hidden,false);assert.equal(meter.max,d);assert.equal(meter.value,n);
+    assert.equal(h.node('today-total-fill').style.width,n/d*100+'%');
+  };
+  h.setLegends(make(arceus('spent',0)));
+  h.node('launcher').onclick();h.advance();
+  assertProgress(3,6,'待做 3');
+  assert.equal(h.node('today-event-arceus').dataset.state,'done');
+  h.setLegends(make(arceus('capture')));
+  for(let i=0;i<15;i++)h.advance();
+  assertProgress(2,6,'待做 4');
+  assert.equal(h.node('today-event-arceus').dataset.state,'todo');
+  h.setLegends(make(arceus('caught'),mega('done',t+47000)));
+  for(let i=0;i<15;i++)h.advance();
+  assertProgress(4,7,'待做 3');
+  h.setLegends(make(arceus('caught')));
+  for(let i=0;i<16;i++)h.advance(); // 第二项活动到期，及时重读并清理分母
+  assertProgress(3,6,'待做 3');
+  assert.equal(h.node('today-event-mega').hidden,true);
+  h.setLegends(make(arceus('held',0)));h.setScope('second-account');h.advance();
+  assert.equal(headline(),'2 / 6');assert.equal(h.node('today-summary').textContent,'待做 3 · 待同步 1');
+  assert.equal(meter.hidden,true);assert.equal(h.node('today-event-arceus').dataset.state,'unknown');
+  h.setLegends(make(arceus('spent',0)));h.setScope('third-account');h.advance();
+  assertProgress(3,6,'待做 3');
+  h.setObservedOffset(-6000);h.advance();
+  assert.equal(headline(),'— / 5');assert.equal(meter.hidden,true);assert.equal(h.node('today-events').hidden,true);
+  assert.deepEqual(h.network,[]);assert.deepEqual(h.actions,[]);
+});

@@ -328,30 +328,30 @@
   }
   // 可抓神兽列表 + 按地区分组渲染
   let catchableItems = [];
-  const refreshCatchable = async () => {
+  let pendingCatchable = null;
+  function refreshCatchable() {
+    if (!pendingCatchable) pendingCatchable = readCatchable().finally(() => { pendingCatchable = null; });
+    return pendingCatchable;
+  }
+  const readCatchable = async () => {
     const list = $('pc-offline-catchable-list');
     catchableItems = [];
     updateSweepStartLabel();
     list.textContent = '正在加载配队引擎并读取神兽列表…';
     try {
-      const raw = window.PCG_SAVE.raw(true);
-      if (!raw) throw Error('未读取到存档，请先在游戏中准备好');
-      const pool = window.PCG_RAID_POOL;
+      const projection = window.PCG_NATIVE_NAVIGATION?.legendProjection?.();
       const engine = window.PCG_WASM_ENGINE;
-      if (!pool || !engine) throw Error('配队引擎尚未就绪');
-      let states;
-      try {
-        const [lane] = await Promise.race([pool.pool(raw, true), new Promise((_, reject) => setTimeout(() => reject(Error('加载游戏规则超时')), 20000))]);
-        states = await Promise.race([lane.task('catchableList', {}, raw), new Promise((_, reject) => setTimeout(() => reject(Error('资格核对超时')), 15000))]);
-      } finally { pool.disposePool(); }
+      if (!projection || !Array.isArray(projection.rows) || (projection.normal===null&&projection.chroma===null)) throw Error('游戏神兽资格尚未同步，请稍后重试');
+      if (!engine) throw Error('配队引擎尚未就绪');
+      const states = projection.rows;
       const fights = await Promise.race([engine.call('list'), new Promise((_, reject) => setTimeout(() => reject(Error('配队目录超时')), 30000))]);
-      if (!states?.length || !fights?.length) throw Error('游戏区域或配队目录为空，请刷新重试');
+      if (!fights?.length) throw Error('游戏区域或配队目录为空，请刷新重试');
       catchableItems = window.PCG_LEGEND_SWEEP_API.catalog(states, fights);
       for (const key of sweepSelectedLegends) {
         if (!catchableItems.some(it => !it.unsupported && String(it.id) === key)) sweepSelectedLegends.delete(key);
       }
       saveSweepSelection();
-      if (!catchableItems.length) { list.textContent = '当前没有可抓的神兽，可能尚未开放或已捕获'; updateSweepStartLabel(); return; }
+      if (!catchableItems.length) { list.textContent = projection.normalUnknown||projection.chromaUnknown ? '部分神兽资格尚待同步，请稍后刷新' : '当前没有可抓的神兽'; updateSweepStartLabel(); return; }
       // 按地区分组渲染
       renderSweepList(list);
       return true;

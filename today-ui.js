@@ -178,14 +178,23 @@
     if(!Array.isArray(raw)||!epoch(now))return [];
     const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'等待全服破盾',capture:'可捕获阿尔宙斯',caught:'本期已捕获',held:'暂不可挑战','sign-in':'登录后可挑战',
       sync:'首领待同步',base:'需持有原形态',done:'本期已完成',challenge:'可挑战捕获',chroma:'可挑战异色',elite:'精英挑战'};
+    const validPhases={arceus:['shield-sync','shield','spent','capture','caught','held','sign-in'],mega:['sync','base','done','challenge','chroma','elite']};
+    const shown=new Set();
     return raw.slice(0,2).flatMap(e=>{
-      if(!e||!['mega','arceus'].includes(e.kind)||!Object.hasOwn(phases,e.phase)||!epoch(e.until)||e.until<=now)return [];
+      if(!e||!Object.hasOwn(validPhases,e.kind)||!validPhases[e.kind].includes(e.phase)||shown.has(e.kind)||!epoch(e.until)||e.until<=now)return [];
+      shown.add(e.kind);
       const label=e.kind==='arceus'?'阿尔宙斯':'传说超级团体战';
       const boss=count(e.boss)&&e.boss>0&&e.boss<=999999?e.boss:null;
       const name=e.kind==='mega'&&boss?root.PC_DATA?.[boss]?.n:'';
-      const status=phases[e.phase]+(e.phase==='shield'&&count(e.remaining)?' · 剩 '+number(e.remaining)+' 次':e.phase==='elite'&&e.step>=1&&e.step<=5?' '+e.step:'');
-      const stage=e.kind==='arceus'?e.phase==='spent'?'今日护盾次数已用完':e.phase==='shield'||e.phase==='shield-sync'?'护盾阶段':e.phase==='capture'||e.phase==='caught'?'捕获阶段':'':'';
-      return [{kind:e.kind,label,boss,status,detail:[name,stage,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'}];
+      const phase=e.kind==='arceus'&&(e.phase==='spent'&&e.remaining!==0||e.phase==='shield'&&(!count(e.remaining)||e.remaining===0))?'shield-sync':
+        e.kind==='mega'&&(!boss||e.phase==='elite'&&!(count(e.step)&&e.step>=1&&e.step<=5))?'sync':e.phase;
+      const status=phases[phase]+(phase==='shield'?' · 剩 '+number(e.remaining)+' 次':phase==='elite'?' '+e.step:'');
+      const stage=e.kind==='arceus'?phase==='spent'?'今日护盾次数已用完':phase==='shield'||phase==='shield-sync'?'护盾阶段':phase==='capture'||phase==='caught'?'捕获阶段':'':'';
+      // 一项限时活动计为一个待办，按当前原生阶段判定，而不是累计阶段数。
+      // 护盾次数今日用尽不代表本期捕获完成；进入捕获阶段重新成为待办。
+      const state=['caught','spent','done'].includes(phase)?'done':phase==='base'?'locked':
+        ['capture','shield','challenge','chroma','elite'].includes(phase)?'todo':'unknown';
+      return [{kind:e.kind,label,boss,state,status,detail:[name,stage,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'}];
     });
   }
   function model(taskSnapshot, roadSnapshot, overview) {
@@ -197,20 +206,22 @@
     const rows = Array.isArray(data.tasks) ? data.tasks : [];
     const resetAt = epoch(data.resetAt) && data.resetZone === 'Europe/Paris' ? data.resetAt : null;
     const tasks = TASKS.map(([id, label]) => taskView(id, label, rows.find(r => r?.id === id), key, resetAt, !taskSnapshot));
-    const done = tasks.filter(t => t.state === 'done').length;
-    const todo = tasks.filter(t => ['todo','in-progress'].includes(t.state)).length;
-    const locked = tasks.filter(t => t.state === 'locked').length;
-    const pending = tasks.length - done - todo - locked;
-    const confirmed = tasks.length - pending;
+    const events = key && root.PCG_TODAY_TASKS.dayKey(data.gameTime)===key ? eventView(overview?.legends?.events,data.gameTime) : [];
+    const checklist = [...tasks,...events], total = checklist.length;
+    const done = checklist.filter(t => t.state === 'done').length;
+    const todo = checklist.filter(t => ['todo','in-progress'].includes(t.state)).length;
+    const locked = checklist.filter(t => t.state === 'locked').length;
+    const pending = total - done - todo - locked;
+    const confirmed = total - pending;
     return {
       day: key ? '巴黎游戏日 · ' + key : '巴黎游戏日 · 待同步',
       reset: resetAt ? '下次重置 ' + paris(resetAt, true) + '（巴黎）' : '重置时间待核实',
       resetShort: shortReset(resetAt, data, roadSnapshot, key),
-      total: tasks.length, done, todo, locked, pending, confirmed,
-      headline: done || pending === 0 ? done + ' / ' + tasks.length : '— / ' + tasks.length,
+      total, done, todo, locked, pending, confirmed,
+      headline: done || pending === 0 ? done + ' / ' + total : '— / ' + total,
       summary: [...(confirmed ? ['待做 ' + todo] : []), '待同步 ' + pending, ...(locked ? ['未解锁 ' + locked] : [])].join(' · '),
       compactSummary: [todo ? '待做 ' + todo : '', pending ? '待同步 ' + pending : '', locked ? '未解锁 ' + locked : ''].filter(Boolean).join(' · ') || '今日全部完成',
-      tasks, events:eventView(overview?.legends?.events,data.gameTime), road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
+      tasks, events, road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
     };
   }
   const meterMarkup = (id, aria) => `<div class="pc-today-meter" id="pc-today-${id}-meter" hidden>
@@ -297,7 +308,7 @@
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
-    <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
+    <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。限时活动按当前阶段计入今日待办；护盾次数用尽计为完成，进入捕获阶段重新待办。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
     <strong>路闪观察范围</strong><p id="pc-today-road-coverage-full">尚未建立可信观察基线，暂不显示数值。</p>
     <p id="pc-today-road-note">脱球、转糖及错过暂未独立统计，不能以遇闪减捕获推算脱球。</p>
     <div id="pc-today-road-gaps" hidden><strong id="pc-today-road-gap-summary">观察缺口</strong><p id="pc-today-road-gap-details"></p></div>
@@ -380,6 +391,7 @@
       visible('events',v.events.length>0);visible('events-jump',v.events.length>0&&canNavigate('eventhub'));
       for(const kind of ['arceus','mega']){
         const row=v.events.find(e=>e.kind===kind),id='event-'+kind;visible(id,!!row);
+        const el=get(id);if(el?.dataset)el.dataset.state=row?.state||'unknown';
         set(id+'-label',row?.label||'');set(id+'-status',row?.status||'');set(id+'-detail',row?.detail||'');
         icon(id+'-icon',row?.boss||null,gameIcon('raid','✦'),row?.shiny===true);
       }

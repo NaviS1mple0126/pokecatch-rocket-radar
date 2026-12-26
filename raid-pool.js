@@ -1,4 +1,4 @@
-// 离线神兽自动版 Worker 池：Blob Worker 加载 raidlab 引擎，
+// 离线神兽自动版隔离计算池：扩展自有 sandbox 页面加载 raidlab 引擎，
 // 优先读取缓存，缓存缺失时匿名读取页面当前版本的同源公开脚本。
 (function () {
   'use strict';
@@ -6,19 +6,8 @@
   window.__PCG_RAID_POOL__ = true;
 
   const SANDBOX = 'sandbox/';
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const cores = navigator.hardwareConcurrency || 2;
-  const limit = touch ? 2 : (navigator.deviceMemory || 8) < 8 ? 4 : cores >= 12 ? 8 : cores >= 8 ? 6 : 4;
-  const count = Math.max(1, Math.min(limit, cores - 1));
-  const files = ['raidlab-runtime', 'raidlab-roster', 'raidlab-snapshot', 'raidlab-battle', 'raidlab-engine'];
+  const count = 1; // 单一隔离计算副本，不在游戏页面创建 Worker。
   const pattern = /^\/bundle\/app\.[a-z0-9]+\.js$/i;
-
-  async function read(url, signal) {
-    if (!url.startsWith(chrome.runtime.getURL(SANDBOX))) throw Error('只允许读取扩展内置资源');
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw Error('模拟资源加载失败 · HTTP ' + res.status);
-    return res.text();
-  }
 
   let cachedGame;
   async function game(signal) {
@@ -65,24 +54,32 @@
 
   class Lane {
     queue = Promise.resolve();
-    constructor(url) {
-      this.worker = new Worker(url);
-      this.worker.onmessage = ({ data }) => this.finish?.(data);
-      this.worker.onerror = e => this.dispose(e.message || '模拟线程异常');
-      this.worker.onmessageerror = () => this.dispose('模拟结果传输失败');
+    constructor() {
+      this.port = chrome.runtime.connect({name:'pcg-raid-client'});
+      this.token = crypto.randomUUID(); this.serial = 0;
+      this.heartbeat = setInterval(()=>{try{this.port?.postMessage({ping:true});}catch{this.dispose('模拟宿主连接已中断');}},15000);
+      this.ready = new Promise((resolve,reject)=>{
+        this.rejectReady=reject;
+        this.port.onMessage.addListener(data=>{
+          if(data?.ready===true){this.rejectReady=null;resolve();}
+          else if(data?.token===this.token&&data.id===this.serial)this.finish?.(data);
+        });
+        this.port.onDisconnect.addListener(()=>this.dispose('模拟宿主已关闭或不可用'));
+      });
     }
     request(payload) {
       return new Promise((resolve, reject) => {
-        if (!this.worker) throw Error('模拟已停止');
-        const timeout = (payload.name === 'init' ? (touch ? 180 : 90) : (touch ? 300 : 240)) * 1000;
-        const timer = setTimeout(() => this.dispose('模拟超时'), timeout);
-        this.finish = ({ result, error }) => {
-          clearTimeout(timer);
-          this.finish = null;
-          if (error) reject(Error(error));
-          else resolve(result);
+        if (!this.port) throw Error('模拟已停止');
+        const timer = setTimeout(() => this.dispose('模拟超时'), (payload.name === 'init' ? 90 : 300)*1000);
+        this.finish = ({result,error}) => {
+          clearTimeout(timer); this.finish = null;
+          if(error) reject(Error(error)); else resolve(result);
         };
-        try { this.worker.postMessage(payload); } catch (e) { this.finish({ error: e.message }); }
+        const id = ++this.serial;
+        this.ready.then(() => {
+          if (!this.port || id !== this.serial) return;
+          try { this.port.postMessage({...payload,id,token:this.token}); } catch { this.dispose('模拟请求传输失败'); }
+        }, e => this.finish?.({error:e.message}));
       });
     }
     task(name, args, save) {
@@ -99,8 +96,9 @@
       return result;
     }
     dispose(error = '模拟已停止') {
-      this.worker?.terminate();
-      this.worker = null;
+      this.rejectReady?.(Error(error)); this.rejectReady = null;
+      clearInterval(this.heartbeat);
+      const port=this.port;this.port=null;try{port?.disconnect();}catch{}
       this.finish?.({ error });
       this.lastSave = null;
     }
@@ -110,17 +108,18 @@
   function disposePool() {
     const pool = active;
     active = null;
+    closeSession(pool);
+  }
+  function closeSession(pool) {
     pool?.abort.abort();
-    if (pool?.url) URL.revokeObjectURL(pool.url);
     pool?.lanes.forEach(lane => lane.dispose());
   }
   async function build(pool, save) {
     const signal = pool.abort.signal;
-    const [source, ...scripts] = await Promise.all([game(signal),
-      ...files.map(file => read(chrome.runtime.getURL(SANDBOX + file + '.js'), signal))]);
+    const source = await game(signal);
     signal.throwIfAborted();
     pool.source = source;
-    pool.url = URL.createObjectURL(new Blob([scripts.join('\n;\n')], { type: 'text/javascript' }));
+    pool.url = chrome.runtime.getURL(SANDBOX + 'raidlab.html');
     return resize(pool, save, pool.single ? 1 : count);
   }
   async function resize(pool, save, size) {
@@ -141,6 +140,10 @@
     }
     return pool.lanes;
   }
+  function openReader(save) {
+    const session = { single: true, abort: new AbortController(), lanes: [] };
+    return { ready: build(session, save), close: () => closeSession(session) };
+  }
   async function configure(save) {
     const session = active;
     if (!session) throw Error('请先同步 BOX');
@@ -158,5 +161,5 @@
     }
     return active.ready;
   }
-  window.PCG_RAID_POOL = { source: () => active?.source, pool, disposePool, configure, count };
+  window.PCG_RAID_POOL = { source: () => active?.source, pool, openReader, disposePool, configure, count };
 })();

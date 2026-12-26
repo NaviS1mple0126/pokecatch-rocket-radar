@@ -21,7 +21,7 @@
       return value;
     }
   });
-  root.Proxy = capture;
+  root.Proxy = capture; root.PCG_BIND_MON_TIERS?.(()=>namespace?.Game);
   root.setTimeout(restore, 90000);
   root.addEventListener('pagehide', () => { nurseryGrant=null; restore(); }, { once: true });
   function context() {
@@ -974,7 +974,7 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'legendSummary', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'legendSummary', 'legendProjection', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm'].includes(request.command)) return;
       const c = context();
       if(!c&&request.command==='tradeNotice'){tradeNoticePrior=null;tradeNoticeRecent.clear();}
       result = request.command==='tradeDisarm'?tradeNative()?.disarm(request) : request.command==='natureDisarm'?natureNative()?.disarm(request) : !c ? { available: false }
@@ -982,7 +982,7 @@
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}
         : request.command==='natureArm'?natureNative()?.arm(request,c)
-        : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'dailyStatus' ? dailyStatus(c) : request.command === 'tradePlan' ? tradePlan(c) : request.command === 'tradeNotice' ? tradeNotice(c)
+        : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendProjection' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.project(namespace,c.save,scope(c.save),Date.now())} : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'dailyStatus' ? dailyStatus(c) : request.command === 'tradePlan' ? tradePlan(c) : request.command === 'tradeNotice' ? tradeNotice(c)
         : request.command === 'nurseryStatus' ? nurseryStatus(c)
         : request.command === 'nurseryInventory' ? nurseryInventory(request,c) : request.command === 'nurseryCycle' ? nurseryCycle(request,c) : request.command === 'nurseryArm' ? nurseryArm(request,c)
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)

@@ -1610,7 +1610,10 @@
 #pc-hud .pc-today-events{display:grid;gap:6px;padding:8px 10px;background:var(--pc-subtle);border:1px solid var(--pc-line);border-left:3px solid var(--pc-hardware-red);border-radius:7px}
 #pc-hud .pc-today-event{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--pc-text);font-size:15px;line-height:1.35}
 #pc-hud .pc-today-event>div{flex:1 1 128px}#pc-hud .pc-today-event small{display:block;color:var(--pc-muted);font-size:12px}
-#pc-hud .pc-today-event>b{color:var(--pc-warning);font-size:14px}#pc-hud :is(.pc-today-events,.pc-today-event)[hidden]{display:none}
+#pc-hud .pc-today-event>b{color:var(--pc-warning);font-size:14px}
+#pc-hud .pc-today-event[data-state=done]>b{color:var(--pc-success)}
+#pc-hud .pc-today-event[data-state=locked]>b{color:var(--pc-muted)}
+#pc-hud :is(.pc-today-events,.pc-today-event)[hidden]{display:none}
 
 
 /* 跨页通用设置：小齿轮和轻量弹层，不占主导航或正文高度。 */

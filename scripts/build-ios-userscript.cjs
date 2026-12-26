@@ -15,6 +15,11 @@ function build() {
     between('  function dailyStatus(c)', '  function enter(request, c)');
   if (/\.goChapter\s*\(|\.restartChapter\s*\(|\.dispatchEvent\s*\(|\.click\s*\(/.test(bridge)) throw Error('Unexpected action in read-only bridge');
   const modules = ['data','catch-data','prevoLevel','habitats','encounter-data','form-display','save-store','road-shiny','encounters','routing','berries','actual-odds','shiny-bonus','shiny-inventory','capture-outcome','hud-ui','today-tasks','today-road-ledger'];
+  // The archived read-only iOS bundle has no isolated-world rarity bridge.
+  // Keep its previous neutral icon rendering and never include the desktop event channel.
+  const form = read('form-display.js'), start=form.indexOf('  const tierVisuals='), end=form.indexOf('  function thumb(',start);
+  if(start<0||end<0)throw Error('Review mobile visual adapter');
+  const mobileForm=form.slice(0,start)+"  const glow=()=>'';\n"+form.slice(end);
   const hosts = manifest.content_scripts[0].matches;
   return ['// ==UserScript==','// @name 火箭队 · 移动前台雷达','// @namespace pokecatch-rocket-radar/ios',
     '// @version '+manifest.version,'// @description 游戏内只读前台面板，手动更新',
@@ -22,7 +27,7 @@ function build() {
     '// @noframes','// ==/UserScript==','(function(root){','"use strict";',
     'if(root.top!==root || !'+JSON.stringify(hosts.map(x=>new URL(x).origin))+'.includes(root.location.origin) || document.getElementById("rocket-ios-host")) return;',
     bridge,'function daily(){const c=context(); return c ? dailyStatus(c).daily : null;}',
-    '(function(window){',...modules.map(f=>read(f+'.js')),read('ios/panel.js'),
+    '(function(window){',...modules.map(f=>f==='form-display'?mobileForm:read(f+'.js')),read('ios/panel.js'),
     '})({get localStorage(){return root.localStorage;}});','})(window);',''].join('\n');
 }
 module.exports = { build };

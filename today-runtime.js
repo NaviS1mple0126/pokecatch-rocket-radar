@@ -57,7 +57,7 @@
     const ui=root.PCG_TODAY_UI.bind(host,{navigate,canNavigate});
     let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0;
     let seq = 0, applied = 0, taskSeq = -1, taskModel = null, road = null, overview=null;
-    let legends=null,legendAt=-Infinity,legendKey=null;
+    let legends=null,legendAt=-Infinity,legendKey=null,legendGameTime=null;
     function show() {
       if (!visible()) return;
       try {
@@ -86,14 +86,21 @@
       // 首页可见才每15秒读取当前账号的原生资格摘要；不触发离线引擎或周规则加载。
       const legendDay=current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)?tasks.dayKey(snapshot.gameTime):null;
       const nextLegendKey=legendDay?JSON.stringify([snapshot.scope,legendDay]):null;
-      if(nextLegendKey!==legendKey||now<legendAt){legendKey=nextLegendKey;legendAt=-Infinity;legends=null;}
+      if(nextLegendKey!==legendKey||now<legendAt||nextLegendKey&&legendGameTime!==null&&snapshot.gameTime<legendGameTime){
+        legendKey=nextLegendKey;legendAt=-Infinity;legends=null;
+      }
+      legendGameTime=nextLegendKey?snapshot.gameTime:null;
+      // 截止时刻即重新核对原生阶段；即使没有新的有效回包，也不能保留旧完成状态。
+      if(nextLegendKey&&legends?.events?.some(e=>e.until<=snapshot.gameTime)){
+        legends={...legends,events:legends.events.filter(e=>e.until>snapshot.gameTime)};legendAt=-Infinity;
+      }
       if(nextLegendKey&&visible()&&now-legendAt>=15000){
         legendAt=now;legends=null;
         try{
           const result=root.PCG_NATIVE_NAVIGATION?.legendSummary?.();
           if(result?.scope===snapshot.scope&&Number.isSafeInteger(result.observedAt)&&Math.abs(result.observedAt-now)<=1000&&
             ['normal','chroma'].every(k=>(result[k]===null||Number.isSafeInteger(result[k])&&result[k]>=0)&&typeof result[k+'Unknown']==='boolean'))
-            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2):[]};
+            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2).filter(e=>Number.isSafeInteger(e?.until)&&e.until>snapshot.gameTime):[]};
         }catch{}
       }else if(now-legendAt>=15000)legends=null;
       const valid = current && snapshot.clockSure === true &&

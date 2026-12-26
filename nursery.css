@@ -177,3 +177,10 @@
 #pc-hud :is(.pc-nursery-collect-note,.pc-nursery-market-controls small,#pc-nursery-task-message,#pc-nursery-task-feed-hint,.pc-nursery-feed-fruit small){font-size:12px;line-height:1.45}
 #pc-hud .pc-nursery-feed-fruit>label:first-child{font-size:14px}
 #pc-hud .pc-nursery-feed-fruit .pc-nursery-item-icon{width:20px;height:20px;flex-basis:20px}
+
+/* Native encounter-grid glow: preserve game gradients, corner placement and Mega sheen. */
+#pc-hud .pc-mon-thumb>.tglow{--tr:62%;--ta:34%;border-radius:inherit;pointer-events:none}
+#pc-hud .pc-mon-thumb>.tglow.t-uncommon{--tr:82%;--ta:72%}
+#pc-hud .pc-mon-thumb>.tglow.t-rare{--tr:100%;--ta:82%}
+#pc-hud .pc-mon-thumb>.tglow.t-unique{--tr:104%;--ta:82%}
+#pc-hud .pc-mon-thumb>.tglow.t-legendary{background:radial-gradient(circle at 0 100%,#f5c518b8 0,#ff962875 38%,#f05a3233,#e63c3200 98%)}

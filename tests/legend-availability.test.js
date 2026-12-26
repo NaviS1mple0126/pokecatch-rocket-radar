@@ -218,6 +218,13 @@ test('真实 MAIN / 隔离桥只投影实时神兽资格摘要，账号切换和
  assert.equal(v.normal,1);assert.equal(v.chroma,1);assert.equal(v.scope,'1700000000:42|all');
  assert.deepEqual(Object.keys(v).sort(),['scope','observedAt','normal','chroma','normalUnknown','chromaUnknown'].sort());
  assert.deepEqual(h.requests.map(x=>x.command),['legendSummary']);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+ const projection=h.bridge.legendProjection();
+ assert.equal(projection.rows.length,2);
+ assert.equal(projection.rows.filter(x=>x.normal).length,1);
+ assert.equal(projection.rows.filter(x=>x.chroma).length,1);
+ assert.deepEqual(h.requests.map(x=>x.command),['legendSummary','legendProjection']);
+ assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
+
  h.set({...h.get(),trainer:{id:99,since:5}});assert.equal(h.bridge.legendSummary().scope,'5:99|all');
  h.lost(true);assert.equal(h.bridge.legendSummary().normal,null);
  ns.LegendZones=null;h.lost(false);assert.equal(h.bridge.legendSummary().chroma,null);

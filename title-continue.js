@@ -2,9 +2,13 @@
 (function (root) {
   'use strict';
   const PREF = 'pcg.titleContinue.v1.', JOB = 'pcg.offlineAutoJob.v2', QUEUE = 'pcg.legendSweepQueue.v1', CFG = 'pcg.offlineAutoCfg.v1';
-  const selector = '.title-fx > .ti-main > .ti-menu > button.ti-go';
-  const labels = new Set(['继续','繼續','继续游戏','繼續遊戲','Continuer','Continue','Continuar','Fortsetzen','계속하기','つづきから','続きから']);
-  const visible = node => !!node?.getClientRects?.().length;
+  const selector = '.title-fx .ti-go';
+  const labels = /^(?:继续(?:游戏)?|繼續(?:遊戲)?|continue|continuer|continuar|fortsetzen|weiter|계속(?:하기)?|つづきから|続きから|つづける|続ける|続き)$/iu;
+  const visible = node => {
+    if (!node?.getClientRects?.().length || node.closest?.('[hidden],[inert]')) return false;
+    const style=root.getComputedStyle?.(node);
+    return !style || style.visibility!=='hidden'&&style.visibility!=='collapse'&&style.display!=='none'&&style.opacity!=='0';
+  };
   function bind($, offlineHeld) {
     const box = $('pc-title-continue'), note = $('pc-title-continue-note'), doc = root.document;
     const panel = $('pc-general-settings'), open = $('pc-general-open'), close = $('pc-general-close');
@@ -44,11 +48,35 @@
     };
     root.addEventListener('pagehide',()=>{left=true;},{once:true});
     root.addEventListener('pageshow',()=>{left=false;});
-    function button() {
-      if(!doc.body?.classList.contains('titled'))return null;
-      const buttons=doc.querySelectorAll(selector),b=buttons[0];
-      if(buttons.length!==1||!visible(b)||b.disabled||!labels.has(b.textContent.trim()))return null;
-      if([...doc.querySelectorAll('#modal-root.open,.cl-modal,.cu-veil,.sleep-fx,[role="dialog"],[aria-modal="true"]')].some(n=>visible(n)&&!n.closest?.('#pc-hud')))return null;
+    function button(report=false) {
+      const no = message => { if(report)status(message); return null; };
+      const buttons=[...doc.querySelectorAll(selector)];
+      if(!buttons.length)return no('未找到标题页继续按钮');
+      const shown=buttons.filter(visible);
+      if(!shown.length)return no('继续按钮尚未显示');
+      if(shown.length!==1)return no('标题页有多个按钮，请手动继续');
+      const b=shown[0];
+      if(b.tagName&&b.tagName!=='BUTTON')return no('不是原生继续按钮');
+      const label=(b.textContent||'').normalize('NFKC').replace(/[\s\u200b\u200c\u200d\ufeff]/gu,'');
+      if(!labels.test(label))return no('不是继续按钮，请手动操作');
+      if(b.disabled||b.getAttribute?.('aria-disabled')==='true')return no('继续按钮暂不可用');
+      // 只让位给游戏真实阻塞层，不能被留在标题后面的普通角色对话框误拦。
+      // 云存档冲突的 .cl-modal 属于明确需要玩家选择的原生页面，始终不触碰。
+      // 游戏启动时先挂 cu-launch(z=940)，再显示标题页(z=950)，直到继续后才移除。
+      // 它和标题下面的非模态详情都不是阻塞；普通 cu-veil 则仍按实际前台遮挡检查。
+      const overlays=[...doc.querySelectorAll('.cl-modal,.cu-veil:not(.cu-launch),.sleep-fx,#modal-root.open')].filter(visible);
+      if(overlays.some(n=>n.matches?.('.cl-modal')))
+        return no('游戏正在选档或加载，请手动核对');
+      const rect=b.getBoundingClientRect?.();
+      const stack=rect&&doc.elementsFromPoint?.(rect.left+rect.width/2,rect.top+rect.height/2);
+      if(stack){
+        for(const node of stack){
+          if(node===b||b.contains(node))break;
+          if(node.closest?.('#pc-hud'))continue;
+          if(overlays.some(n=>n===node||n.contains?.(node))||node.closest?.('[aria-modal="true"]'))
+            return no('游戏弹窗未关闭，请先处理');
+        }
+      }else if(overlays.length)return no('游戏弹窗未关闭，请先处理');
       return b;
     }
     const ownJob=(j,s)=>!j?.owner||j.owner===JSON.stringify([s?.trainer?.id,s?.trainer?.since]);
@@ -63,7 +91,7 @@
       if(left||writes||pending)return;
       pending=true;
       try {
-        if(!doc.body?.classList.contains('titled')){
+        if(!doc.querySelectorAll('.title-fx').length){
           lastButton=null;issued=false;cancelled=false;
           if(panel.hidden)return;
         }
@@ -73,13 +101,13 @@
         const v=await storage.get([k,JOB,QUEUE,CFG]);
         enabled=v[k]===true;
         if(!enabled){status('已关闭');return;}
-        if(!doc.body?.classList.contains('titled')){status('已开启，标题页自动继续');return;}
+        if(!doc.querySelectorAll('.title-fx').length){status('已开启，标题页自动继续');return;}
         if(issued){status('已点击继续');return;}
         if(cancelled){status('已交给手动操作');return;}
         if(root.PCG_UPDATE_UI?.riskAccepted?.()!==true){status('请先确认版本风险提示');return;}
         if(blocked(v,s)||offlineHeld()||root.PCG_OFFLINE_AUTO_V2_API?.busy||root.PCG_LEGEND_SWEEP_API?.sweeping){status('离线神兽操作中，暂停');return;}
-        const b=button();
-        if(!b){lastButton=null;status('等待标题页继续按钮');return;}
+        const b=button(true);
+        if(!b){lastButton=null;return;}
         if(lastButton!==b){lastButton=b;status('正在准备继续');return;}
         if(await rt.sendMessage({type:'pcg-title-continue-idle'})!==true){status('等待离线预测结束');return;}
         // Web Locks 是辅助核验；旧浏览器没有此 API 时原有任务记录和后台互斥仍生效。

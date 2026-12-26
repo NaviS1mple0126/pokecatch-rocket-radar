@@ -1,72 +1,31 @@
-// 火箭队·配队引擎客户端：在游戏页注入隐藏 iframe，把配队请求转发给扩展页面
-// elite-engine.html 中运行的 WASM 引擎（在自己的源内创建 Worker）。
-// 对外暴露 window.PCG_WASM_ENGINE，接口与旧版保持一致。
-(function (root) {
+// 配队计算通过扩展自己的非活动宿主页；游戏页不嵌入 iframe 或创建 Worker。
+(function(root){
   'use strict';
-  if (root.__PCG_WASM_ENGINE__) return;
-  root.__PCG_WASM_ENGINE__ = true;
-
-  let frame = null;
-  let ready = false;
-  let readyWaiters = [];
-  const pending = new Map();
-  let nextId = 1;
-
-  function ensureFrame() {
-    if (frame && frame.isConnected) return frame;
-    const url = root.chrome.runtime.getURL('elite-engine.html');
-    frame = document.createElement('iframe');
-    frame.src = url;
-    frame.title = '火箭队配队引擎';
-    frame.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;border:0;visibility:hidden;';
-    (document.documentElement || document.body).appendChild(frame);
-    return frame;
-  }
-
-  root.addEventListener('message', (ev) => {
-    if (!frame || ev.source !== frame.contentWindow) return;
-    const msg = ev.data;
-    if (!msg || msg.__pcg_engine !== true) return;
-    if (msg.type === 'ready') {
-      ready = true;
-      const ws = readyWaiters; readyWaiters = [];
-      ws.forEach(fn => fn());
-      return;
-    }
-    const entry = pending.get(msg.id);
-    if (!entry) return;
-    if (msg.type === 'progress') {
-      if (typeof entry.onProgress === 'function') {
-        try { entry.onProgress(msg.progress); } catch { /* 忽略回调异常 */ }
-      }
-    } else if (msg.type === 'result') {
-      pending.delete(msg.id);
-      entry.resolve(msg.result);
-    } else if (msg.type === 'error') {
-      pending.delete(msg.id);
-      entry.reject(new Error(msg.error));
-    }
-  });
-
-  function waitReady() {
-    if (ready) return Promise.resolve();
-    return new Promise(res => readyWaiters.push(res));
-  }
-
-  async function call(op, options, onProgress) {
-    const f = ensureFrame();
-    await waitReady();
-    const id = nextId++;
-    return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject, onProgress });
-      try {
-        f.contentWindow.postMessage({ __pcg_engine: true, id, type: 'call', op, options }, '*');
-      } catch (err) {
-        pending.delete(id);
-        reject(err);
-      }
+  if(root.__PCG_WASM_ENGINE__)return;
+  root.__PCG_WASM_ENGINE__=true;
+  let pending=0, nextId=0, queue=Promise.resolve();
+  function execute(op,options,onProgress){
+    return new Promise((resolve,reject)=>{
+      if(!['list','run'].includes(op)){reject(Error('配队操作不支持'));return;}
+      let port;try{port=chrome.runtime.connect({name:'pcg-elite-client'});}catch(e){reject(e);return;}
+      const token=crypto.randomUUID(),id=++nextId;let closed=false;
+      pending++;
+      const finish=(error,result)=>{
+        if(closed)return;closed=true;pending--;clearTimeout(timer);clearInterval(heartbeat);try{port.disconnect();}catch{}
+        if(error)reject(Error(error));else resolve(result);
+      };
+      const timer=setTimeout(()=>finish('配队引擎超时'),op==='list'?25000:300000);
+      const heartbeat=setInterval(()=>{try{port.postMessage({ping:true});}catch{finish('配队宿主连接中断');}},15000);
+      port.onDisconnect.addListener(()=>finish('配队宿主已关闭或不可用'));
+      let sent=false;
+      port.onMessage.addListener(data=>{
+        if(data?.ready===true&&!sent){sent=true;try{port.postMessage({name:'elite',op,id,token,options});}catch{finish('配队请求传输失败');}return;}
+        if(data?.id!==id||data.token!==token)return;
+        if(data.type==='progress'){try{onProgress?.(data.progress);}catch{}}
+        else if(data.type==='result')finish(null,data.result);
+        else if(data.type==='error')finish(data.error||'配队失败');
+      });
     });
   }
-
-  root.PCG_WASM_ENGINE = { call, get ready() { return ready; } };
-})(typeof window !== 'undefined' ? window : globalThis);
+  root.PCG_WASM_ENGINE={call(op,options,onProgress){const task=queue.then(()=>execute(op,options,onProgress));queue=task.catch(()=>{});return task;},get ready(){return pending===0;}};
+})(typeof window!=='undefined'?window:globalThis);

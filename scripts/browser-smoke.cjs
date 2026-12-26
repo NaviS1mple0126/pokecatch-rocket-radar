@@ -57,7 +57,7 @@ async function main() {
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {
-      res.end('<!doctype html><body class="titled"><div class="title-fx"><div class="ti-main"><div class="ti-menu"><button class="btn primary lg ti-go">Continuer</button></div></div></div><script>localStorage.setItem("gachamon-save-v1",'+JSON.stringify(fixture)+');window.clicks=0;document.querySelector(".ti-go").onclick=()=>window.clicks++;</script></body>'); return;
+      res.end('<!doctype html><body><aside role="dialog" style="position:fixed;inset:0">历史详情</aside><div class="cu-veil cu-launch" style="position:fixed;inset:0;z-index:940"></div><div class="title-fx" style="position:fixed;inset:0;background:#12141c;z-index:950"><div class="ti-main"><div class="ti-menu"><div><button class="btn primary lg ti-go">继续</button></div></div></div></div><script>localStorage.setItem("gachamon-save-v1",'+JSON.stringify(fixture)+');window.clicks=0;document.querySelector(".ti-go").onclick=()=>window.clicks++;</script></body>'); return;
     }
     if (navigationOnly && req.url === '/') {
       res.end('<!doctype html><html><body><h1>原生进章合成验证</h1><div id="modal-root"></div><script>' +

@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "6.0.4",
+  "version": "6.0.5",
   "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、性格培养与今日行动。",
   "permissions": [
     "storage",
@@ -26,7 +26,8 @@
   ],
   "sandbox": {
     "pages": [
-      "sandbox/offline.html"
+      "sandbox/offline.html",
+      "sandbox/raidlab.html"
     ]
   },
   "content_security_policy": {
@@ -47,8 +48,7 @@
         "sandbox/raidlab-roster.js",
         "sandbox/raidlab-snapshot.js",
         "sandbox/raidlab-battle.js",
-        "sandbox/raidlab-engine.js",
-        "elite-engine.html"
+        "sandbox/raidlab-engine.js"
       ],
       "matches": [
         "https://pokecatch-online.app/*",
@@ -170,6 +170,7 @@
         "nature-native.js",
         "trade-native.js",
         "today-legends.js",
+        "mon-tier-native.js",
         "navigation-main.js"
       ],
       "world": "MAIN",

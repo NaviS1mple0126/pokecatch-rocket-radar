@@ -1,0 +1,35 @@
+// Privileged extension page only relays messages; all game code is evaluated in the opaque sandbox.
+(function(){
+  'use strict';
+  const port=chrome.runtime.connect({name:'pcg-raid-host'}), token=crypto.randomUUID();
+  if(location.hash.startsWith('#elite:')){
+    const frame=document.createElement('iframe'), waiting=[];let ready=false, closed=false, active=null;
+    frame.src=chrome.runtime.getURL('elite-engine.html');frame.hidden=true;
+    function send(d){active=d;frame.contentWindow.postMessage({__pcg_engine:true,id:d.id,type:'call',op:d.op,options:d.options},location.origin);}
+    port.onMessage.addListener(d=>{if(closed||active||d?.name!=='elite'||!['list','run'].includes(d.op))return;if(ready)send(d);else if(!waiting.length)waiting.push(d);});
+    port.onDisconnect.addListener(()=>{closed=true;frame.remove();});
+    window.addEventListener('message',ev=>{if(closed||ev.source!==frame.contentWindow||ev.origin!==location.origin||ev.data?.__pcg_engine!==true)return;
+      const d=ev.data;if(d.type==='ready'){ready=true;if(waiting.length)send(waiting.shift());return;}
+      if(!active||d.id!==active.id||!['result','progress','error'].includes(d.type))return;
+      port.postMessage({...d,token:active.token});if(d.type!=='progress')active=null;
+    });
+    document.body.appendChild(frame);return;
+  }
+  const frame=document.createElement('iframe'), ch=new MessageChannel();
+  frame.setAttribute('sandbox','allow-scripts');frame.src=chrome.runtime.getURL('sandbox/raidlab.html');frame.hidden=true;
+  const pending=[];let ready=false,closed=false;
+  port.onDisconnect.addListener(()=>{closed=true;ch.port1.close();frame.remove();});
+  port.onMessage.addListener(data=>{if(closed)return;if(ready)send(data);else if(pending.length<1)pending.push(data);});
+  const tokens=new Map();
+  // Keep client tokens outside sandbox messages except the exact current in-flight ID.
+  function send(data){tokens.set(data.id,data.token);ch.port1.postMessage({...data,token});}
+  ch.port1.onmessage=({data})=>{
+    if(closed||data?.token!==token)return;
+    if(data.ready){ready=true;pending.splice(0).forEach(send);return;}
+    const clientToken=tokens.get(data.id);if(!clientToken)return;
+    tokens.delete(data.id);port.postMessage({...data,token:clientToken});
+  };
+  // The first frame load owns the only allowed connection.
+  frame.addEventListener('load',()=>{if(!closed)frame.contentWindow.postMessage({type:'pcg-raid-connect',token},'*',[ch.port2]);},{once:true});
+  document.body.appendChild(frame);
+})();

@@ -66,15 +66,20 @@ test('自动版关闭且未持有任务时，不解除手动预测的暂停', as
 
 function harness(fetcher) {
   const requests = [];
-  class Worker {
-    postMessage() { queueMicrotask(() => this.onmessage({ data: { result: true } })); }
-    terminate() {}
+  function connect() {
+    let onMessage, onDisconnect;
+    const port = {onMessage:{addListener(fn){onMessage=fn;queueMicrotask(()=>fn({ready:true}));}},
+      onDisconnect:{addListener(fn){onDisconnect=fn;}},
+      postMessage(data){if(!data.ping)queueMicrotask(()=>onMessage({id:data.id,token:data.token,result:true}));},
+      disconnect(){const fn=onDisconnect;onDisconnect=null;fn?.();}};
+    return port;
   }
-  const context = { URL, Blob, AbortController, setTimeout, clearTimeout, Worker,
+  const context = { URL, Blob, AbortController, setTimeout, clearTimeout,setInterval,clearInterval,
+    crypto:require('node:crypto').webcrypto,
     navigator: { hardwareConcurrency: 2 }, matchMedia: () => ({ matches: true }),
     location: { origin: 'https://pokecatch-online.app' },
     document: { scripts: [{ src: 'https://pokecatch-online.app/bundle/app.abcdef.js' }] },
-    performance: { getEntriesByType: () => [] }, chrome: { runtime: { getURL: p => 'chrome-extension://test/' + p } },
+    performance: { getEntriesByType: () => [] }, chrome: { runtime: { getURL: p => 'chrome-extension://test/' + p, connect } },
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url.startsWith('chrome-extension://')) return { ok: true, text: async () => '' };
@@ -113,4 +118,16 @@ test('缓存命中时不联网；下载不兼容资源不创建可用模拟池',
   assert.equal(cached.requests.filter(r => r.url.startsWith('https:')).length, 1);
   const invalid = harness(async () => ({ ok: true, text: async () => '<html>错误页面</html>' }));
   await assert.rejects(invalid.api.pool('{}', true), /格式不兼容/);
+});
+
+test('读取可抓列表使用独立线程，关闭或超时不终止自动捕捉', async () => {
+  const { api } = harness(async () => ({ ok: true, text: async () => 'new Proxy(Object.create(null)' }));
+  const [main] = await api.pool('{}', true);
+  const reader = api.openReader('{}');
+  const [separate] = await reader.ready;
+  assert.notEqual(main, separate);
+  reader.close();
+  assert.equal(await main.task('away', {}, '{}'), true);
+  await assert.rejects(separate.task('catchableList', {}, '{}'), /模拟已停止/);
+  api.disposePool();
 });

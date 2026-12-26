@@ -102,3 +102,18 @@ test('已加载同源素材只采样一次，真实 load/error 标记与缓存�
  assert.match(css,/\.pc-nav button>\.pc-game-icon\{display:inline-grid;width:30px;height:30px/);
  assert.match(css,/scale\(var\(--pc-icon-fit,var\(--pc-icon-zoom,1\.35\)\)\)/);
 });
+
+test('养成基地培育屋入口：原生分级按精灵查询、缓存；异色独立，未知不猜',()=>{
+ const h=require('./native-navigation-harness.cjs').harness(),g=h.namespace.Game,ctx=h.isolated;
+ for(const file of ['form-display.js','nursery-monitor.js'])vm.runInContext(source(file),ctx);
+ const queried=[];
+ g.DEX={132:{},25:{mega:true}};
+ g.tierOf=id=>{queried.push(id);return id===132?{key:'uncommon',color:'#3b82f6'}:{key:'rare',color:'#a855f7'};};
+ const rows=[{id:25,shiny:true,level:40},{id:132,shiny:false,level:50},{id:133,level:20}];
+ const render=()=>ctx.PCG_NURSERY_MONITOR.render({kind:'ready',residents:rows,slots:4,incubator:0,eggs:[],clock:true});
+ const html=render();
+ assert.match(html,/tglow t-rare.*?--tc:#a855f7.*?tglow t-mtr.*?art\/shiny\/still\/25/);
+ assert.match(html,/tglow t-uncommon.*?--tc:#3b82f6.*?art\/still\/132/);
+ assert.doesNotMatch(ctx.PCG_MON_VISUALS.thumb(133,true),/tglow/);
+ render();assert.deepEqual(queried,[25,132]);assert.equal(h.calls.length,0);
+});

@@ -130,11 +130,11 @@
   }
 
   function post(msg) {
-    try { window.parent.postMessage(msg, '*'); } catch { /* 忽略父页面不可达 */ }
+    try { window.parent.postMessage(msg, location.origin); } catch { /* 忽略父页面不可达 */ }
   }
 
   window.addEventListener('message', async (ev) => {
-    if (ev.source !== window.parent) return;
+    if (ev.source !== window.parent || ev.origin !== location.origin) return;
     const msg = ev.data;
     if (!msg || msg.__pcg_engine !== true) return;
     const id = msg.id;

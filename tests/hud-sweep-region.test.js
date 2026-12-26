@@ -17,7 +17,7 @@ async function fixture() {
   ctx.setTimeout = () => 0; // 只使用立即解决的合成引擎 Promise，不创建真实计时器。
   ctx.PCG_SAVE.raw = () => JSON.stringify(h.snapshot());
   const rows = [1, 2, 3].map(id => ({ id, foe: id, normal: true, state: 'open', region: id <= 2 ? 'kanto' : 'johto' }));
-  ctx.PCG_RAID_POOL = { pool: async () => [{ task: async () => rows }], disposePool() {} };
+  ctx.PCG_NATIVE_NAVIGATION = { legendProjection: () => ({ rows, normal:3, chroma:0 }) };
   ctx.PCG_WASM_ENGINE = { call: async () => rows.map(r => ({ zoneId: r.id, foeId: r.foe, region: r.region, name: '合成' + r.id })) };
   vm.runInContext(fs.readFileSync(require.resolve('../legend-sweep.js'), 'utf8'), ctx);
   assert.equal(await elements.get('pc-offline-list-refresh').onclick(), true);

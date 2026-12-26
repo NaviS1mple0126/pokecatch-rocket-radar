@@ -31,7 +31,7 @@
     }
     return [...unique.values()].filter(z=>!z.wb&&!z.mch);
   }
-  function legendCounts(ns,save,scope,observedAt){
+  function legendCounts(ns,save,scope,observedAt,rows){
     const unavailable=()=>({scope,observedAt,normal:null,chroma:null,normalUnknown:true,chromaUnknown:true});
     const G=ns?.Game,L=ns?.LegendZones,M=ns?.MegaRaid;
     // 原生 owns() 会懒创建 pension；只在真实已初始化背包上调用。
@@ -42,7 +42,8 @@
       typeof G.regionDone!=='function')return unavailable();
     const zones=zonesOf(L);if(!zones?.length)return unavailable();
     let normal=0,chroma=0,knownNormal=0,knownChroma=0,normalUnknown=false,chromaUnknown=false;
-    function add(n,c){
+    function add(n,c,row){
+      if(rows&&row&&(n===true||c===true))rows.push({...row,normal:n===true,chroma:c===true});
       if(typeof n==='boolean'){knownNormal++;if(n)normal++;}else normalUnknown=true;
       if(typeof c==='boolean'){knownChroma++;if(c)chroma++;}else chromaUnknown=true;
     }
@@ -92,7 +93,7 @@
           const elite=L.eliteFoe(z),step=M.nextStep(z.id),stage=L.chromaStage(z.id,elite);
           if(eligible!==true||!positive(elite)||!count(step)||!count(stage)||stage>3){add(null,null);continue;}
           const shiny=stage===2&&step===6;
-          add(!shiny&&step===7,shiny);continue;
+          add(!shiny&&step===7,shiny,{id:z.id,foe:elite,megaZone:true,state:'open',chromaStage:stage,region:z.region});continue;
         }
         // 卡带的原生 chromaStage 会递归核对母形态；只调用已证实的基础区，防止不明规则递归。
         const parent=z.chromaOf?byId.get(z.chromaOf):null;
@@ -114,7 +115,7 @@
           else{const open=L.eliteOpen(z);if(typeof open==='boolean')shiny=open;}
         }
         const eligible=state==='open'&&!save.dex[ordinary];
-        add(eligible?shiny===null?null:!shiny:false,shiny);
+        add(eligible?shiny===null?null:!shiny:false,shiny,{id:z.id,foe:shiny?elite:ordinary,megaZone:false,state,chromaStage:stage,region:z.region});
       }catch{add(null,null);}
     }
     // 未知不能显示为 0：已有确证部分保留最低数，其余明确待同步。
@@ -169,6 +170,11 @@
     if(events.length)v.events=events;
     return v;
   }
-  root.PCG_TODAY_LEGENDS={summarize};
-  if(typeof module==='object'&&module.exports)module.exports={summarize};
+  function project(ns,save,scope,observedAt=Date.now()){
+    const rows=[];
+    const summary=legendCounts(ns,save,scope,observedAt,rows);
+    return {...summary,rows};
+  }
+  root.PCG_TODAY_LEGENDS={summarize,project};
+  if(typeof module==='object'&&module.exports)module.exports={summarize,project};
 })(typeof window==='undefined'?globalThis:window);

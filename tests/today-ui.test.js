@@ -330,3 +330,41 @@ test('阿尔宙斯护盾次数用尽仅显示等待全服破盾，捕获另为�
  assert.match(event('capture').detail,/捕获阶段.*结束/);
  assert.equal(event('caught').status,'本期已捕获');
 });
+
+test('限时活动按当前阶段动态计入今日完成、待办、未知和总数，过期或无可信游戏日不计',()=>{
+  const ui=ctx().PCG_TODAY_UI,data={...snapshot([
+    task('candy','done',2,2,'used'),task('bloc','done',2,2),task('under','todo',1,8,'used'),
+    task('raid','todo',0,1),task('trade','todo',0,8)
+  ]),gameTime:time};
+  const arceus=(phase,remaining,extra={})=>({kind:'arceus',phase,remaining,boss:493,until:time+60000,...extra});
+  const mega=(phase,extra={})=>({kind:'mega',phase,boss:73821,until:time+60000,...extra});
+  const view=(...events)=>ui.model(data,null,{legends:{events}});
+  const check=(v,done,todo,pending,locked,total)=>{
+    assert.deepEqual([v.done,v.todo,v.pending,v.locked,v.total,v.confirmed],[done,todo,pending,locked,total,total-pending]);
+    assert.equal(v.headline,done+' / '+total);
+  };
+  check(view(),2,3,0,0,5);
+  check(view(arceus('shield',2)),2,4,0,0,6);
+  check(view(arceus('spent',0)),3,3,0,0,6);
+  assert.equal(view(arceus('spent',0)).compactSummary,'待做 3');
+  check(view(arceus('capture')),2,4,0,0,6);
+  check(view(arceus('caught')),3,3,0,0,6);
+  for(const phase of ['shield-sync','held','sign-in'])check(view(arceus(phase,0)),2,3,1,0,6);
+  check(view(arceus('shield',null)),2,3,1,0,6);
+  check(view(arceus('spent',null)),2,3,1,0,6);
+  assert.doesNotMatch(view(arceus('spent',null)).events[0].detail,/今日护盾次数已用完/);
+  for(const phase of ['challenge','chroma','elite'])check(view(mega(phase,{step:3})),2,4,0,0,6);
+  check(view(mega('done')),3,3,0,0,6);
+  check(view(mega('base')),2,3,0,1,6);
+  check(view(mega('sync',{boss:null})),2,3,1,0,6);
+  check(view(mega('done',{boss:null})),2,3,1,0,6);
+  check(view(mega('elite',{step:9})),2,3,1,0,6);
+  check(view(arceus('spent',0),mega('done')),4,3,0,0,7);
+  check(view(arceus('spent',0),mega('chroma')),3,4,0,0,7);
+  check(view(arceus('spent',0),mega('sync')),3,3,1,0,7);
+  check(view(arceus('spent',0,{until:time})),2,3,0,0,5);
+  check(view(arceus('done',0)),2,3,0,0,5); // 并非该首领有效阶段
+  check(view(arceus('spent',0),arceus('spent',0)),3,3,0,0,6);
+  assert.equal(ui.model({...data,gameTime:null},null,{legends:{events:[arceus('spent',0)]}}).total,5);
+  assert.equal(ui.model({...data,dayKey:'2026-12-23'},null,{legends:{events:[arceus('spent',0)]}}).total,5);
+});

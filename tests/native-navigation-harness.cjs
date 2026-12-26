@@ -33,6 +33,7 @@ function harness({ capture = true, clock = false } = {}) {
   native.window = native; native.top = native;
   vm.createContext(native);
   vm.runInContext(fs.readFileSync(path.join(root, 'trade-native.js'), 'utf8'), native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
   const namespace = { Game: game, TabLock: { get lost() { return lost; } },
