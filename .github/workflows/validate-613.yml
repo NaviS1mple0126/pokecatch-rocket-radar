@@ -1,0 +1,35 @@
+name: Validate 6.0.13 without publishing
+on:
+  push:
+    branches: ['validation/6.0.13-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'a3de492e51f2a62f8a6ea461bd53b9d36535c4b5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate source and restore source bytes
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'a3de492e51f2a62f8a6ea461bd53b9d36535c4b5') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'c36ef725e97ef8727427db6e4bb5182f5dc4b6d1') { throw 'Candidate tree mismatch' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source
+        run: node scripts/check.cjs
+      - name: Full tests
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify production package without publishing
+        run: node scripts/package.cjs
