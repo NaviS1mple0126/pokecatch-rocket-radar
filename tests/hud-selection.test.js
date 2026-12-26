@@ -417,15 +417,15 @@ test('新图鉴筛选不改变已选追踪，开启后显示全部未登记并�
   const target = h.selected()[0], visible = () => h.elements.get('pc-list').rows.map(r => Number(r.dataset.id));
   assert.ok(visible().includes(25)); assert.ok(!visible().includes(10));
   assert.ok(!visible().includes(442) && !visible().includes(479)); assert.ok(target);
-  assert.equal(h.elements.get('pc-filter-include-nonbonus').checked, false);
+  assert.equal(h.elements.get('pc-road-scope').value, 'bonus');
   const before = JSON.stringify(h.snapshot());
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } });
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } });
   h.tick();
   assert.ok(visible().includes(442) && visible().includes(479)); assert.ok(!visible().includes(10));
   assert.ok(visible().indexOf(25) < visible().indexOf(442) && visible().indexOf(25) < visible().indexOf(479));
   assert.match(h.elements.get('pc-list').innerHTML, /属性加成进度待核实/);
   assert.deepEqual(h.selected(), [target]); assert.equal(JSON.stringify(h.snapshot()), before);
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: false } }); h.tick();
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'bonus' } }); h.tick();
   assert.deepEqual(h.selected(), [target]); assert.deepEqual(h.actions, []);
 });
 test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于分组、展开及手选保持真实ID', () => {
@@ -476,7 +476,7 @@ test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于�
   assert.match(count.innerText, /0 \/ 2/, '稀有度过滤先于基础编号合并');
   h.elements.get('pc-road-filter-clear').onclick(); h.tick();
   assert.ok(list.groups[0].open, '暂时消失的分组恢复时保持展开');
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } }); h.tick();
   assert.equal(list.groups.length, 0); assert.match(count.innerText, /4 \/ 4/);
   assert.ok(ids.every(id => visible().includes(id))); assert.deepEqual(h.selected(), ['20104']);
   assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
@@ -491,7 +491,7 @@ test('未知图腾首次未登记可增加实际属性进度，各真实形态�
   h.setSave({ ...h.snapshot(), dex: { 20101: { shiny: true } } }); h.tick();
   assert.equal(list.groups.length, 0);
   assert.ok(!list.rows.some(r => Number(r.dataset.id) >= 20101));
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } }); h.tick();
   assert.ok(list.rows.some(r => r.dataset.id === '20102') && list.rows.some(r => r.dataset.id === '20103'));
   assert.ok(!list.rows.some(r => r.dataset.id === '20101')); assert.equal(list.groups.length, 0);
 });
@@ -503,17 +503,17 @@ test('新增显示开关默认关闭、迁移旧值、同账号恢复及切换�
   data[key] = { filterDex: true };
   const b = boot({ storage });
   await new Promise(resolve => setImmediate(resolve));
-  const control = b.elements.get('pc-filter-include-nonbonus');
-  assert.equal(control.checked, false);
-  control.checked = true; control.onchange({ target: control });
+  const control = b.elements.get('pc-road-scope');
+  assert.equal(control.value, 'bonus');
+  control.value = 'missing'; control.onchange({ target: control });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(data[key].includeNonBonusForms, true);
   assert.equal(data[key].filterDex, true);
   const c = boot({ storage });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(c.elements.get('pc-filter-include-nonbonus').checked, true);
+  assert.equal(c.elements.get('pc-road-scope').value, 'missing');
   c.setSave({ ...c.snapshot(), trainer: { id: 888, since: 1 } }); c.tick();
-  assert.equal(c.elements.get('pc-filter-include-nonbonus').checked, false);
+  assert.equal(c.elements.get('pc-road-scope').value, 'bonus');
 });
 test('最近闪点诊断独立复用当前地区K，区分脱球、未知、路线和过滤，不改变锁定目标', () => {
   const h = boot(), ctx = h.ctx;
@@ -730,7 +730,7 @@ test('已登记且无法新增进化图鉴的已选目标始终在候选列表�
   assert.equal(typeof h.elements.get('pc-pinned-target').rows[0].onclick, 'function');
   h.elements.get('pc-pinned-target').rows[0].onclick(); h.tick();
   assert.deepEqual(h.selected(), [target]);
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } }); h.tick();
   assert.deepEqual(h.selected(), [target]);
   assert.equal(h.elements.get('pc-list').rows.some(r => r.dataset.id === target), false);
   assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
@@ -746,7 +746,7 @@ test('未登记但无新增属性收益的已选目标关闭开关时独立保�
   assert.deepEqual(h.selected(), [target]);
   assert.ok(!h.elements.get('pc-list').rows.some(r => r.dataset.id === target));
   assert.equal(h.elements.get('pc-pinned-target').rows[0].dataset.id, target);
-  h.elements.get('pc-filter-include-nonbonus').onchange({ target: { checked: true } }); h.tick();
+  h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } }); h.tick();
   assert.deepEqual(h.selected(), [target]);
   assert.ok(h.elements.get('pc-list').rows.some(r => r.dataset.id === target));
   assert.equal(h.elements.get('pc-outside-filter-target').hidden, true);
@@ -898,7 +898,7 @@ test('珍珠贝已登记但缺进化分支：候选和最近闪点诊断纳入�
   assert.equal(ctx.PCG_SHINY_INVENTORY.create(h.snapshot()).gain(366),0);
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
   assert.match(count.innerText,/0 \/ 0/);
-  h.elements.get('pc-filter-include-nonbonus').onchange({target:{checked:true}});h.tick();
+  h.elements.get('pc-road-scope').onchange({target:{value: 'missing'}});h.tick();
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
   h.setSave({...h.snapshot(),dex:{...dex,368:{shiny:true}},mons:[]});h.tick();
   assert.ok(!list.rows.some(r=>r.dataset.id==='366'));
@@ -915,7 +915,7 @@ test('刷新默认跳过已有属性编号的未知图腾形态，推荐下一�
       return [{...routes[0],name:K===180?'未知图腾（B）':'皮卡丘',rate:255,routes}];
     };
     h.setSave({...h.snapshot(),dex:{201:{shiny:true}},mons:[]});
-    if(includeNonBonusForms) h.elements.get('pc-filter-include-nonbonus').onchange({target:{checked:true}});
+    if(includeNonBonusForms) h.elements.get('pc-road-scope').onchange({target:{value: 'missing'}});
     h.ready(); h.tick();
     const target=includeNonBonusForms?'20101':'25';
     assert.deepEqual(h.selected(),[target]);
