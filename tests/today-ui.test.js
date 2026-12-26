@@ -257,7 +257,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  const host={querySelector:()=>panel}, view=ui.bind(host,{navigate:id=>{calls.push(id);return true;},canNavigate:()=>true}),get=name=>panel.querySelector('#pc-today-'+name);
  const make=(v,state='todo',freshness='live')=>snapshot([task('trade',state,v,8,'completed',{freshness,breakdown:[{remaining:3},{remaining:0},{remaining:0}]}),task('candy',v>=8?'done':'todo',Math.min(v,2),2,'used')]);
  view.render(make(1),null,null,'scope-a');
- assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-hint').textContent,/剩余 3 次/);
+ assert.equal(get('trade-meter').dataset.motion,'none');assert.equal(get('trade-fill').style.width,'12.5%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
  get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
  view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');assert.equal(get('trade-fill').style.width,'25%');
  view.render(make(2),null,null,'scope-a');assert.equal(get('trade-meter').dataset.motion,'advance');
@@ -265,7 +265,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');
  view.render(make(8,'done'),null,null,'scope-b');assert.equal(get('trade').dataset.completePulse,'false');assert.equal(get('trade-meter').dataset.motion,'none');
- view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-hint').textContent,/剩余/);assert.equal(get('trade-meter').dataset.motion,'none');
+ view.render(make(3,'todo','stale'), null,null,'scope-b');assert.doesNotMatch(get('trade-meta').textContent,/可交换余量/);assert.equal(get('trade-meter').dataset.motion,'none');
  view.render(null,null,null,'scope-b');assert.equal(get('trade-meter').hidden,true);assert.equal(get('trade-fill').style.width,'0%');
  const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');assert.match(css,/transition: width 320ms/);assert.match(css,/pc-today-complete 480ms ease-out 1/);
  assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{[^}]*pc-today-meter[^}]*transition: none/);

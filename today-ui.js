@@ -397,9 +397,8 @@
         set(t.id + '-status', states[t.state]); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
         visible(t.id + '-meaning', !!t.meaning);
         meter(t.id + '-progress', t.progress, t.realtime?context:null);
-        const hint=[t.compactHint,t.remaining>0?'剩余 '+t.remaining+' 次':''].filter(Boolean).join(' · ');
-        set(t.id + '-hint',hint||t.hint); visible(t.id + '-hint',!!hint);
-        set(t.id + '-meta', [t.meta, t.hint].filter(Boolean).join(' · '));
+        set(t.id + '-hint',t.compactHint||t.hint); visible(t.id + '-hint',!!t.compactHint);
+        set(t.id + '-meta', [t.meta, t.hint, count(t.remaining)?'可交换余量 '+t.remaining+' 次':''].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
       }
       visible('events',v.events.length>0);

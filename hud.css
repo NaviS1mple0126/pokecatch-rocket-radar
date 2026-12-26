@@ -1651,8 +1651,8 @@
 #pc-hud #pc-today-panel .pc-today-events h2 { margin: 0 2px; font-size: 13px; color: var(--pc-muted); }
 #pc-hud #pc-today-panel .pc-today-card {
   position: relative; display: grid; box-sizing: border-box;
-  grid-template-columns: 36px minmax(0,1fr) 4em 6em 12px;
-  align-items: center; gap: 2px 7px; min-height: 52px; padding: 7px 10px;
+  grid-template-columns: 36px minmax(0,1fr) 48px 88px 12px;
+  align-items: center; gap: 1px 7px; min-height: 46px; padding: 4px 9px;
 }
 #pc-hud #pc-today-panel .pc-today-card > .pc-today-task-icon { grid-area: 1 / 1; width: 36px; height: 36px; overflow: hidden; }
 #pc-hud #pc-today-panel .pc-today-card-title { grid-area: 1 / 2; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
@@ -1669,9 +1669,11 @@
 #pc-hud #pc-today-panel .pc-today-task-value small { font-size: 11px; line-height: 1.15; }
 #pc-hud #pc-today-panel .pc-today-phase { font-size: 13px; color: var(--pc-text); }
 #pc-hud #pc-today-panel .pc-today-card :is(.pc-today-meter,.pc-today-task-hint) { grid-column: 2 / 5; }
+#pc-hud #pc-today-panel .pc-today-card .pc-today-meter { height: 3px; margin: 0; }
+#pc-hud #pc-today-panel .pc-today-card .pc-today-task-hint { margin: 0; line-height: 1.25; }
 #pc-hud #pc-today-panel button.pc-today-card-jump {
   position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0;
-  display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: 7px 9px;
+  display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: 4px 8px;
   border: 0; border-radius: inherit; background: transparent; box-shadow: none;
   cursor: pointer; color: #e99aa8; font-size: 20px; line-height: 36px;
 }
@@ -1681,6 +1683,12 @@
 @container today-panel (max-width: 375px) {
   #pc-hud #pc-today-panel .pc-today-card { grid-template-columns: 36px minmax(0,1fr) 48px 63px 8px; column-gap: 4px; padding-inline: 6px; }
   #pc-hud #pc-today-panel .pc-today-card-title { font-size: 14px; }
+  #pc-hud #pc-today-panel .pc-today-summary { padding-block: 5px; }
+  #pc-hud #pc-today-panel .pc-today-road { padding-block: 5px; }
+  #pc-hud #pc-today-panel .pc-today-road-metrics { margin-block: 3px; }
+  #pc-hud #pc-today-panel .pc-today-road-metrics > div { padding-block: 4px; }
+  #pc-hud #pc-today-panel .pc-today-quick { min-height: 44px; padding-block: 3px; }
+  #pc-hud #pc-today-panel .pc-today-more summary { min-height: 34px; padding-block: 5px; }
   #pc-hud #pc-today-panel .pc-today-task-value strong { font-size: 16px; }
   #pc-hud #pc-today-panel button.pc-today-card-jump { padding-right: 5px; }
 }

@@ -25,6 +25,9 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
       const body=document.getElementById('pc-body'),panel=document.getElementById('pc-today-panel'),details=document.getElementById('pc-today-sources');
       details.open=false;
       const fitsDefault=body.scrollHeight<=body.clientHeight+2;
+      const metrics={body:[body.scrollHeight,body.clientHeight],panel:panel.getBoundingClientRect().height,
+        sections:[...panel.children].filter(e=>!e.hidden).map(e=>[e.id||e.className,Math.round(e.getBoundingClientRect().height)]),
+        rows:[...panel.querySelectorAll('.pc-today-card')].filter(e=>e.getClientRects().length).map(e=>[e.id,Math.round(e.getBoundingClientRect().height)])};
       const compact=panel.querySelectorAll('details').length===1&&panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width>0;
       details.open=true;const before=details;
       body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
@@ -49,12 +52,12 @@ module.exports = async ({ call, game, controls, session, temp, delay }) => {
         count:document.querySelectorAll('#pc-nav button').length,visible:!panel.hidden,bodyOverflow:getComputedStyle(body).overflowY,
         horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
         actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
-        stable:details===before&&details.open,compact,fitsDefault,unknown:document.getElementById('pc-today-trade-value').textContent,
+        stable:details===before&&details.open,compact,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
         headline:document.getElementById('pc-today-headline').textContent};
       details.open=false;body.scrollTop=0;return result;
     })()`);
-    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见');
-    const { fitsDefault,nav,...rest }=check;
+    if (width >= 390 && height >= 800) assert.equal(check.fitsDefault,true,'默认紧凑今日在常用视口内容可见：'+width+'×'+height+' '+JSON.stringify(check.metrics));
+    const { fitsDefault,metrics,nav,...rest }=check;
     assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
     assert.deepEqual(rest,{sameSlot:true,coverage:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日待办 R',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:5,actions:7,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 5'},
       '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
