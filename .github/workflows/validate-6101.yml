@@ -1,0 +1,62 @@
+name: Validate 6.1.1 without publishing
+on:
+  push:
+    branches: ['validation/6.1.1-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [full, title, hud]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '46ff186aa7e26adc8af77a3f99c39eb212941ff4'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate source and restore source bytes
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne '46ff186aa7e26adc8af77a3f99c39eb212941ff4') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '64433a6bed6b051b4866689e661661f5c16f57ce') { throw 'Candidate tree mismatch' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source
+        if: matrix.task == 'full'
+        run: node scripts/check.cjs
+      - name: Full tests
+        if: matrix.task == 'full'
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome extension auto continue smoke
+        if: matrix.task == 'title'
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --title-continue
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome extension today layout and resize smoke
+        if: matrix.task == 'hud'
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --today-layout
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify production package without publishing
+        if: matrix.task == 'full'
+        run: node scripts/package.cjs
