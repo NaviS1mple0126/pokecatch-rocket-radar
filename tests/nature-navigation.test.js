@@ -31,7 +31,7 @@ test('换号、实时缺失、只持有同族不同形态、借用或已送出�
 });
 
 test('真实 content 原生电脑点击打开新卡绑定精确 UID，点击紧凑性格入口直达指定个体，原生翻页无 UID 时仅列同形态',async()=>{
- const origin='https://pokecatch-online.app',calls=[],listeners=new Map(),nativeRoot={id:'modal-root',children:[]};let card=null,section=null,closed=0,h;
+ const origin='https://pokecatch-online.app',calls=[],listeners=new Map(),nativeRoot={id:'modal-root',children:[]},afterEvents=[];let card=null,section=null,closed=0,h;
  const fixtureMons=[{uid:'first',id:6,baseId:6,level:10,rank:0,shiny:true,td:0,taste:null,location:'pc',eligible:true},{uid:'second',id:6,baseId:6,level:90,rank:0,shiny:true,td:0,taste:null,location:'pc',eligible:true},{uid:'other',id:16,baseId:16,level:40,rank:0,shiny:true,td:0,taste:null,location:'pc',eligible:true}];
  function makeCard(id,{otherModal=false}={}){
   const modal={classList:{contains:k=>k==='modal'},parentElement:nativeRoot};nativeRoot.children=otherModal?[modal,{classList:{contains:k=>k==='modal'}}]:[modal];
@@ -41,7 +41,7 @@ test('真实 content 原生电脑点击打开新卡绑定精确 UID，点击紧�
     s===':scope > .dc-head > .dc-sum > .dc-x'?[{click(){closed++;card=null;}}]:[]};
  }
  h=boot({setup(ctx,els,doc){
-  ctx.location={origin};ctx.URL=URL;doc.baseURI=origin+'/';doc.hidden=false;
+  ctx.location={origin};ctx.URL=URL;doc.baseURI=origin+'/';doc.hidden=false;ctx.setTimeout=(fn,ms)=>{if(ms===0)afterEvents.push(fn);return 1;};ctx.clearTimeout=()=>{};
   doc.addEventListener=(type,fn)=>{if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn);};
   const oldGet=doc.getElementById,oldCreate=doc.createElement;
   doc.getElementById=id=>id==='modal-root'?nativeRoot:oldGet(id);
@@ -56,11 +56,14 @@ test('真实 content 原生电脑点击打开新卡绑定精确 UID，点击紧�
  }});
  h.setSave(save({mons:fixtureMons}));const el=id=>h.elements.get('pc-'+id);
  const trigger=async(uid,id)=>{const cell={isConnected:true,getAttribute:k=>k==='data-uid'?uid:null};const e={isTrusted:true,button:0,target:{closest:s=>s.includes('#pc-grid')?cell:null}};
-   for(const fn of listeners.get('click')||[])fn(e);Promise.resolve().then(()=>{card=makeCard(id);});await new Promise(r=>setImmediate(r));h.tick();};
+   for(const fn of listeners.get('click')||[])fn(e);
+   // A trusted Chrome event may drain microtasks between capture and target listeners.
+   await new Promise(r=>setImmediate(r));Promise.resolve().then(()=>{card=makeCard(id);});await Promise.resolve();
+   while(afterEvents.length)afterEvents.shift()();h.tick();};
  const click=()=>{const panel=section,btn={panel,dataset:{},closest:s=>s==='.pcg-rank-nature-chip'?btn:null};panel.onclick({isTrusted:true,target:btn,preventDefault(){},stopPropagation(){}});};
- await trigger('second',6);assert.match(section.innerHTML,/pcg-rank-nature-chip/);click();assert.equal(el('panel').hidden,false);assert.equal(el('growth-nature-body').hidden,false);assert.equal(el('nature-selected').hidden,false);
+ await trigger('second',6);assert.match(section.innerHTML,/pcg-rank-nature-chip[^>]*data-nature-source="uid"/);click();assert.equal(el('panel').hidden,false);assert.equal(el('growth-nature-body').hidden,false);assert.equal(el('nature-selected').hidden,false);
  assert.ok(calls.some(c=>c[0]==='uid'&&c[1]==='second'));assert.ok(!calls.some(c=>c[0]==='uid'&&c[1]==='first'));assert.equal(closed,1);
- el('nature-back').onclick();calls.length=0;card=makeCard(6);h.tick();click();assert.equal(el('nature-selected').hidden,true);assert.match(el('nature-list').innerHTML,/data-nature-uid="first"/);assert.match(el('nature-list').innerHTML,/data-nature-uid="second"/);assert.ok(!calls.some(c=>c[0]==='uid'));
+ el('nature-back').onclick();calls.length=0;card=makeCard(6);h.tick();assert.match(section.innerHTML,/data-nature-source="species"/);click();assert.equal(el('nature-selected').hidden,true);assert.match(el('nature-list').innerHTML,/data-nature-uid="first"/);assert.match(el('nature-list').innerHTML,/data-nature-uid="second"/);assert.ok(!calls.some(c=>c[0]==='uid'));
  // Any extra modal disables automatic dismissal.
  card=makeCard(6,{otherModal:true});h.tick();const before=closed;click();assert.equal(closed,before);assert.match(section.innerHTML,/请关闭精灵详情/);
 });

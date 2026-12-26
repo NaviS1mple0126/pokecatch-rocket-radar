@@ -91,15 +91,21 @@
     // opening path with no trustworthy new-card provenance falls back to the exact form picker.
     function rosterClick(e){
       if(typeof openNature!=='function'||e?.isTrusted!==true||e.button!==0)return;
-      const cell=e.target?.closest?.('#pc-grid .pc-cell[data-uid]:not(.ug-out), #team-slots .slot.filled[data-uid], #team-mini .slot.filled[data-uid]');
+      const seq=++clickSeq,cell=e.target?.closest?.('#pc-grid .pc-cell[data-uid]:not(.ug-out), #team-slots .slot.filled[data-uid], #team-mini .slot.filled[data-uid]');
       if(!cell||cell.isConnected===false||e.target?.closest?.('.tip-host'))return;
-      const uid=cell.getAttribute?.('data-uid')??cell.dataset?.uid,scope=scopeReader()||'',before=current(doc,origin)?.card,seq=++clickSeq;
-      if(typeof uid!=='string'||!uid||uid.length>128||!scope)return;
-      Promise.resolve().then(()=>Promise.resolve()).then(()=>{
+      originProof=null;
+      const uid=cell.getAttribute?.('data-uid')??cell.dataset?.uid,scope=scopeReader()||'',before=current(doc,origin)?.card;
+      if(typeof uid!=='string'||!uid||uid.length>128||!scope||before)return;
+      // Chromium may drain microtasks between capture and target listeners on a
+      // trusted event. A single next task permits the game's modal Promise to mount.
+      // Never keep trying, and invalidate the pending proof on any intervening click.
+      const bindNewCard=()=>{
         if(disposed||seq!==clickSeq||scopeReader()!==scope)return;
         const found=current(doc,origin);
         if(found&&found.id!==null&&found.card!==before){originProof={card:found.card,scope,id:found.id,uid};pulse();}
-      });
+      };
+      if(typeof root.setTimeout==='function')root.setTimeout(bindNewCard,0);
+      else Promise.resolve().then(()=>Promise.resolve()).then(bindNewCard);
     }
     function pulse(){
       if(disposed)return;
@@ -122,7 +128,7 @@
       }
       active={...found,scope};
       const next=markup(rank,!scope?'实时账号待核实':id===null?'当前形态待核实':'该形态暂无可核实榜单',typeColors(found.badges))+
-        (typeof openNature==='function'&&scope&&id!==null?'<button type="button" class="pcg-rank-nature-chip" title="查看当前个体性格建议，不消耗方块">性格预测 ›</button>':'')+
+        (typeof openNature==='function'&&scope&&id!==null?'<button type="button" class="pcg-rank-nature-chip" data-nature-source="'+(originProof?.card===found.card&&originProof.scope===scope&&originProof.id===id?'uid':'species')+'" title="查看性格建议，不消耗方块">性格预测 ›</button>':'')+
         (note?'<small class="pcg-rank-nature-note" role="status">'+esc(note)+'</small>':'');
       if(next!==last){panel.innerHTML=next;last=next;}
     }
