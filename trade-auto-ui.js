@@ -12,7 +12,7 @@
       '<div id="pc-trade-auto-summary" class="pc-trade-auto-summary" role="status"></div>'+
       '<div class="pc-trade-commands"><button type="button" id="pc-trade-start" disabled>一键交换</button><button type="button" id="pc-trade-pause" disabled>暂停</button></div>'+
       '<div id="pc-trade-auto-plan"></div>'+
-      '<section class="pc-trade-advice"><strong>挂单建议</strong><p>仅供参考，不会自动挂单。可能无人接受。</p><div id="pc-trade-advice"></div></section><details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label hidden>最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
+      '<section class="pc-trade-advice"><strong>推荐挂单</strong><p id="pc-trade-post-summary"></p><button id="pc-trade-post-start" type="button" disabled>一键推荐挂单</button><div id="pc-trade-advice"></div></section><details class="pc-trade-settings"><summary>高级设置</summary><div class="pc-trade-budget"><label>总费用上限<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="按本批费用"></label><label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1次</option><option value="2">2次</option><option value="3" selected>3次</option></select></label></div>'+
       '<label class="pc-trade-speed" hidden><input id="pc-trade-speed" type="checkbox">主动撤单提速（有损失）</label><label class="pc-trade-loss" hidden>最大额外损失<input id="pc-trade-loss" type="number" min="0" step="1" value="0" disabled></label></details>'+
       '<div id="pc-trade-job" class="pc-trade-job" hidden></div></section>';
   }
@@ -29,23 +29,24 @@
   }
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{}}={}){
     const get=id=>$('pc-trade-'+id);
-    if(!session||!['auto-summary','auto-plan','open-native','budget','attempts','speed','loss','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
-    let current=null,currentKey='',latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
+    if(!session||!['post-start','post-summary','advice','auto-summary','auto-plan','open-native','budget','attempts','speed','loss','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
+    let current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
     const active=()=>{const s=session.state();return !!(s?.active||s?.working);};
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
-    function proposal(s,native){
+    function proposal(s,native,post=false){
       if(!s?.complete||!native||native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'等待读取游戏交换数据'};
-      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),loss=0,maxAttempts=1;
-      if(budget==null)return {ready:false,reason:'请检查费用上限'};
-      const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:native.board||[]};
-      const batch=root.PCG_TRADE_PLAN?.batch?.({...snap,targets:[]},{budget});
-      const advice=root.PCG_TRADE_PLAN?.batch?.({...snap,immediate:[]},{budget,maxSteps:1})?.steps||[];
-      if(!batch?.ready||!batch.steps?.length)return {ready:false,advice,reason:native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':batch?.ready&&snap.quotas.some(q=>q.available>0)?'暂无能安全补图鉴的即时单':batch?.reason||'暂无即时单'};
+      const budget=number(get('budget').value,Number.MAX_SAFE_INTEGER),loss=0,maxAttempts=post?number(get('attempts').value,3):1;
+      if(budget==null||maxAttempts==null||maxAttempts<1||maxAttempts>3)return {ready:false,reason:'请检查费用上限'};
+      const old=session.state(),retained=old?.counts?.open>0?old.jobs||[]:[];
+      const unused=o=>!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
+      const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
+      const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
+      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:post?'暂无安全推荐挂单（检查额度、空位与余额）':native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':batch?.ready&&snap.quotas.some(q=>q.available>0)?'暂无能安全补图鉴的即时单':batch?.reason||'暂无即时单'};
       const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
       const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:false,jobs:batch.steps};
       const key=JSON.stringify([plan.scope,plan.day,plan.resetAt,plan.maxCost,plan.maxLoss,plan.maxAttempts,plan.allowCancel,plan.jobs.map(j=>[j.kind,j.uid,j.give,j.want,j.receive,j.tier,j.fee,j.walletKey,j.offerId||null])]);
-      return {ready:true,batch,plan,key,advice};
+      return {ready:true,batch,plan,key};
     }
     async function restore(native){
       const next=native?.scope||'';
@@ -55,21 +56,23 @@
     }
     function render(){
       const state=session.state(),isActive=active(),native=latestStatus,source=readPlan?.();
-      const canResume=!!((state?.jobs||[]).every(j=>(j.kind||j.step?.kind)!=='post')&&state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
-      current=isActive||canResume?{ready:false}:proposal(source,native);currentKey=canResume?'resume':current.key||'';
+      const canResume=!!(state?.resumeAvailable&&native?.scope===state.scope&&native.day===state.day);
+      const available=!isActive||state?.appendAvailable;current=!available||canResume&&!state?.appendAvailable?{ready:false}:proposal(source,native);currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=available&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false};postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
-      const advice=get('advice');if(advice){const html=cards(current.advice||[])||'暂无建议';if(advice.innerHTML!==html)advice.innerHTML=html;}
+      const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[])||'暂无建议';if(advice.innerHTML!==html)advice.innerHTML=html;}
       const currentScope=!!native?.scope&&state?.scope===native.scope;
       const jobs=currentScope?jobMarkup(state):'';
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
       get('job').hidden=!jobs;
-      const show=!isActive&&!starting&&!restoring;
+      const show=available&&!starting&&!restoring;
+      get('post-summary').textContent=wait||(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次':posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
+      get('post-start').disabled=!show||!posting.ready||!!wait;
       get('auto-summary').innerHTML=show&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
         '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
       const html=show&&current.ready?cards(batch.steps):'';
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
-      get('start').textContent=canResume?'继续交换':batch?.steps?.length?'一键交换 '+batch.steps.length+' 笔':'一键交换';
-      get('start').disabled=!show||(!current.ready&&!canResume)||!!state?.blocked||!!state?.pending;
+      get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
+      get('start').disabled=!show||(!current.ready&&currentKey!=='resume')||!!state?.blocked||!!state?.pending;
       get('pause').disabled=!isActive;
       for(const id of ['budget','attempts','speed'])get(id).disabled=!show;
       get('speed').disabled=!show||native?.withdrawSupported!==true;get('loss').disabled=!show||native?.withdrawSupported!==true||!get('speed').checked;
@@ -80,7 +83,7 @@
       try{latestStatus=readStatus?.()||null;}catch{latestStatus=null;}
       if(latestStatus)void restore(latestStatus);
       if(scanScope){
-        if(!visible()||latestStatus?.scope!==scanScope||clock()>scanUntil||latestStatus?.boardReady===true){scanScope='';feedback='';}
+        if(active()||starting||!visible()||latestStatus?.scope!==scanScope||clock()>scanUntil||latestStatus?.boardReady===true){scanScope='';feedback='';}
         else {const result=open?.(scanScope);feedback=result?.called?'正在读取 NPC 订单':result?.reason||latestStatus?.reason||'等待游戏可操作，再扫描订单';feedbackUntil=clock()+2500;}
       }
     }
@@ -108,6 +111,16 @@
         if(!fresh.ready||fresh.key!==saved){feedback='推荐已更新，请查看后再开始';feedbackUntil=clock()+5000;refresh();return;}
         if(!await session.start(fresh.plan)&&!session.state()?.active){feedback=session.state()?.text||'暂时无法开始交换';feedbackUntil=clock()+5000;}
       }catch{feedback='交易暂时无法开始，请刷新后再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
+    };
+    get('post-start').onpointerdown=e=>{if(e.button===0)postPressed=postKey;};
+    get('post-start').onpointercancel=()=>{postPressed=null;};
+    get('post-start').onkeydown=e=>{if(['Enter',' '].includes(e.key)&&!e.repeat)postPressed=postKey;};
+    get('post-start').onclick=async e=>{
+      if(e?.isTrusted===false||get('post-start').disabled||starting||!postKey)return;
+      const saved=postPressed??postKey;postPressed=null;starting=true;
+      try{read();const fresh=proposal(readFresh?.()||readPlan?.(),latestStatus,true);
+        if(fresh.ready&&fresh.key===saved){if(!await session.start(fresh.plan)){feedback=session.state()?.text||'暂时无法挂单';feedbackUntil=clock()+5000;}}else{feedback='挂单推荐已更新，请重新确认';feedbackUntil=clock()+5000;refresh();}
+      }catch{feedback='暂时无法挂单，请刷新再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false)void Promise.resolve(session.pause()).finally(render);};
     get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=readPlan?.()?.scope||'';scanUntil=clock()+120000;read();at=clock();render();}};

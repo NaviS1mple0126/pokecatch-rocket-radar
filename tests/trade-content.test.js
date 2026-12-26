@@ -2,29 +2,31 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-test('manifest + content 原生市场只给挂单意见；开放即时单一键成交，不自动挂单',async()=>{
+for(const postFirst of [false,true])test('manifest + content 独立即时或先挂单再即时 '+postFirst,async()=>{
  const n=nurseryHarness(),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
  const m={uid:'trade-a',id:10,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
+ const second={uid:'trade-c',id:13,shiny:true,level:20,reg:'kanto'},secondBackup={uid:'trade-d',id:13,shiny:true,level:40,reg:'kanto'};
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(n.native.Date.now());
- n.set({...s,mons:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1}}});
- const calls=[];let modal=null,selected=false,market=[];
+ n.set({...s,mons:postFirst?[m,backup,second,secondBackup]:[m,backup],team:[],pension:{...s.pension,mons:[],eggs:[]},under:{slots:[]},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},stats:{trades:0},money:200000,dex:{1:{n:1},10:{n:1,shiny:1},11:{n:1,shiny:1},12:{n:1,shiny:1},13:{n:1,shiny:1},14:{n:1,shiny:1},15:{n:1,shiny:1},4:{n:1}}});
+ const calls=[];let modal=null,selected=false,market=[],posting=false,seq=0;
  const el=(props={})=>({isConnected:true,hidden:false,disabled:false,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
  const shiny=el(),species=title=>el({title,'.shiny-ico':[shiny]});
- const entry=el({click(){calls.push('entry');modal=targetModal;}});
+ const entry=el({click(){posting=true;calls.push('entry');modal=targetModal;}});
  const target=el({'.ot-box.get':[species('妙蛙种子')],click(){calls.push('target');modal=individual;}});
  const chosen=el({'.ot-box.give':[species('绿毛虫')],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
- const final=el({textContent:'交换 · 75 000 ₽',click(){calls.push('confirm');modal=null;const save=n.get();n.set({...save,stats:{trades:1},money:save.money-75000,mons:[backup,{uid:'received',id:1,shiny:true,level:20,reg:'kanto'}],worldTaken:[{id:'world-test-1'}]});}});
+ const final=el({textContent:'交换 · 75 000 ₽',click(){calls.push(posting?'post-confirm':'confirm');modal=null;const save=n.get();if(posting){const own=save.mons.find(x=>x.uid===m.uid);n.set({...save,money:save.money-75000,mons:save.mons.filter(x=>x.uid!==m.uid),worldOuts:[{id:'world-post-'+(++seq),world:true,mon:own,want:1,paid:75000,day,expires:n.native.Date.now()+600000}]});return;}n.set({...save,stats:{trades:1},money:save.money-75000,mons:[...save.mons.filter(x=>x.uid!==(postFirst?second.uid:m.uid)),{uid:'received',id:postFirst?4:1,shiny:true,level:20,reg:'kanto'}],worldTaken:[{id:'world-test-1'}]});}});
  const banner=id=>el({'.shiny-ico':[shiny],'.ot-bn-mon img.art':[el({getAttribute:()=>'/'+id})]});
- const group=el({dataset:{k:'1:1'},click(){calls.push('group');selected=true;}});
- const tile=el({dataset:{oid:'world-test-1'},'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[el({classList:{contains:k=>k==='any'},'.shiny-ico':[shiny]})],click(){calls.push('tile');modal=individual;}});
+ const group=el({dataset:{k:postFirst?'4:1':'1:1'},click(){posting=false;calls.push('group');selected=true;}});
+ const tile=el({dataset:{oid:'world-test-1'},'.ot-box.get':[species(postFirst?'小火龙':'妙蛙种子')],'.ot-box.give':[el({classList:{contains:k=>k==='any'},'.shiny-ico':[shiny]})],click(){calls.push('tile');modal=individual;}});
  const targetModal=el({classList:{contains:k=>k==='ot-pickdlg'},'.ot-cell:not(.ot-wait):not(.ot-fav)':[target]});
- const individual=el({classList:{contains:k=>k==='ot-pickdlg'},'.ot-cell:not(.ot-wait):not(.ot-fav)':[chosen]});
- const confirm=el({'.ot-bn-side.give':[banner(10)],'.ot-bn-side.get':[banner(1)],'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[species('绿毛虫')],'button.primary':[final]});
+ const chosen2=el({'.ot-box.give':[species('独角虫')],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
+ const individual=el({classList:{contains:k=>k==='ot-pickdlg'},get '.ot-cell:not(.ot-wait):not(.ot-fav)'(){return posting||!postFirst?[chosen]:[chosen2];}});
+ const confirm=el({'.ot-bn-side.give':[banner(postFirst?13:10)],'.ot-bn-side.get':[banner(postFirst?4:1)],'.ot-box.get':[species('妙蛙种子')],'.ot-box.give':[species('绿毛虫')],'button.primary':[final]});
  n.document.querySelectorAll=sel=>sel==='#modal-root.open > .modal.ot-dlg'||sel==='#modal-root.open'?(modal?[modal]:[]):sel.includes('.ot-sp[data-k]')?[group]:sel.includes('.ot-tile[data-oid]')?(selected?[tile]:[]):sel.includes('[data-ot-tab="1"].on')||sel.includes('#ot-offers')||sel.includes('.ot-box.get.add')?[entry]:[];
  n.document.querySelector=sel=>n.document.querySelectorAll(sel)[0]||null;
- ns.UI={...ns.UI,artSrc:id=>'/'+id};ns.App.current='road';ns.App.show=k=>{ns.App.current=k;calls.push('screen:'+k);};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3,SHINY_OFFERS:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
- Object.assign(g,{DEX:{1:{name:'妙蛙种子'},10:{name:'绿毛虫'},11:{name:'铁甲蛹'},12:{name:'巴大蝶'}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:mon=>mon.reg,groupOf:()=>0,onSideWild:()=>true,regionOfDex:()=> 'kanto',walletMoney:()=>n.get().money});
+ ns.UI={...ns.UI,artSrc:id=>'/'+id};ns.App.current='road';ns.App.show=k=>{ns.App.current=k;calls.push('screen:'+k);};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:postFirst?1:3,SHINY_OFFERS:postFirst?1:3};ns.STORY.REGIONS=[{open:true,dex:[1]}];ns.EVOLUTIONS={};
+ Object.assign(g,{DEX:{1:{name:'妙蛙种子'},4:{name:'小火龙'},13:{name:'独角虫'},14:{name:'铁壳蛹'},15:{name:'大针蜂'},10:{name:'绿毛虫'},11:{name:'铁甲蛹'},12:{name:'巴大蝶'}},tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1||postFirst&&id===4,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:mon=>mon.reg,groupOf:()=>0,onSideWild:()=>true,regionOfDex:()=> 'kanto',walletMoney:()=>n.get().money});
  ns.WorldTrade={shinyDemand:()=>1,caps:()=>[5,2,1],tier:()=>0,moodLevel:()=>1,mood:()=>1,speed:()=>1,monScore:()=>1,delayMin:()=>10,board:()=>market};
  const mem=new Map(),storage={async get(k){return {[k]:mem.get(k)}},async set(o){for(const [k,v]of Object.entries(o))mem.set(k,JSON.parse(JSON.stringify(v)));}};
  const h=boot({clock:true,storage,setup(ctx){for(const method of ['tradePlan','tradeStatus','tradeArm','tradeAct','tradeDisarm','liveScope'])ctx.PCG_NATIVE_NAVIGATION[method]=n.bridge[method];ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();}});
@@ -34,11 +36,21 @@ test('manifest + content 原生市场只给挂单意见；开放即时单一键�
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
  assert.match(get('trade-advice').innerHTML,/挂单/);assert.match(get('trade-auto-summary').innerHTML,/暂无能安全补图鉴的即时单/);
  await get('trade-start').onclick({isTrusted:true});assert.deepEqual(calls,[]);
- market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:1,want_id:0,have:[1],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
+ if(postFirst){assert.equal(get('trade-post-start').disabled,false);await get('trade-post-start').onclick({isTrusted:true});for(let i=0;i<14&&!calls.includes('post-confirm');i++)await next();await next();await next();assert.equal(n.get().worldOuts.length,1,get('trade-job').innerHTML);}
+ market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:postFirst?4:1,want_id:0,have:postFirst?[1,4,10]:[1],min:0,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
  await next();get('trade-refresh').onclick();await next();assert.equal(get('trade-start').disabled,false,get('trade-auto-summary').innerHTML);
  await get('trade-start').onclick({isTrusted:true});
  for(let i=0;i<16&&!calls.includes('confirm');i++)await next();
- assert.deepEqual(calls,['screen:trade','group','tile','individual','confirm'],get('trade-job').innerHTML);
- await next();await next();assert.equal(n.get().money,125000);assert.equal(n.get().worldOuts.length,0);assert.match(get('trade-job').innerHTML,/已成交 1/);
+ assert.deepEqual(calls,postFirst?['screen:trade','entry','target','individual','post-confirm','group','tile','individual','confirm']:['screen:trade','group','tile','individual','confirm'],get('trade-job').innerHTML);
+ await next();await next();assert.equal(n.get().money,postFirst?50000:125000);assert.equal(n.get().worldOuts.length,postFirst?1:0);assert.match(get('trade-job').innerHTML,/已成交 1/);
+ if(postFirst){
+ const order=n.get().worldOuts[0],save=n.get();
+ n.set({...save,money:save.money+75000,mons:[...save.mons,order.mon],worldOuts:[],tradeLog:[{at:n.native.Date.now(),tid:order.id,uid:m.uid,id:m.id,shiny:true,step:'world-back'}]});
+ for(let i=0;i<20&&calls.filter(x=>x==='post-confirm').length<2;i++)await next();
+ assert.equal(calls.filter(x=>x==='post-confirm').length,2,get('trade-job').innerHTML);
+ await next();const renewed=n.get().worldOuts[0];assert.ok(renewed);assert.notEqual(renewed.id,order.id);
+ const after=n.get();n.set({...after,worldOuts:[],stats:{trades:after.stats.trades+1},mons:[...after.mons,{uid:'post-received',id:1,shiny:true,level:20,reg:'kanto'}],tradeLog:[...after.tradeLog,{at:n.native.Date.now(),tid:renewed.id,uid:m.uid,id:m.id,shiny:true,step:'world-done'}]});
+ await next();await next();assert.match(get('trade-job').innerHTML,/已成交 2/);
+ }
  assert.deepEqual(n.calls,[],'must never call game save/chapter/mutations directly');
 });

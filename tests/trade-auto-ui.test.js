@@ -44,12 +44,13 @@ test('核实的总费用与额外损失分别展示，未知余额不冒充零�
  assert.match(out,/150,000/);assert.match(out,/挂单占用/);assert.match(out,/已退费/);
 });
 
-test('挂单只给建议，不能混入即时计划；费用说明收起且主按钮在列表前',async()=>{
+test('单独授权推荐挂单，不能混入即时计划；费用说明收起且主按钮在列表前',async()=>{
  const h=make();h.source.slots=1;h.source.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:15}]}];
  h.setStatus({...h.s,slots:1,boardReady:false,board:[],ready:false,reason:'等待游戏结算'});h.bind.render();await settle();
  assert.match(h.get('advice').innerHTML,/挂单/);assert.equal(h.get('start').disabled,true);
  assert.ok(h.html.indexOf('pc-trade-start')<h.html.indexOf('pc-trade-auto-plan'));assert.match(h.html,/高级设置/);
  await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,0);
+ assert.equal(h.get('post-start').disabled,false);await h.get('post-start').onclick({isTrusted:true});assert.equal(h.started.length,1);assert.ok(h.started[0].jobs.every(x=>x.kind==='post'));assert.equal(h.started[0].maxAttempts,3);
 });
 
 test('市场需求或其他展示信息变化不会使相同UID、目标和费用的一键执行失效',async()=>{

@@ -130,3 +130,41 @@ test('页面刷新后同一笔确切无净交易证据可清除旧锁，仍需�
  assert.equal(h.calls.filter(x=>x[0]==='post').length,1);await restarted.resume();await restarted.pulse();
  assert.equal(h.calls.filter(x=>x[0]==='post').length,2);
 });
+
+test('挂单等待时追加独立即时授权；退款到达时不能覆盖已发送即时操作',async()=>{
+ const h=fixture();await h.session.start(h.plan);for(let i=0;i<3;i++)await h.session.pulse();
+ assert.equal(h.session.state().appendAvailable,true);
+ h.s.owned.push({uid:'v',id:3,shiny:true,level:10});
+ const instant={...h.plan,jobs:[{...job,kind:'instant',uid:'v',give:3,want:5,receive:5,offerId:'bid'}],maxAttempts:1};
+ assert.equal(await h.session.start(instant),true);assert.equal(h.record().plan.maxCost,150);
+ await h.session.pulse();assert.equal(h.record().pending.kind,'accept');assert.equal(h.record().pending.index,1);
+ h.settle('restored',75,true);h.setReply({called:true,phase:'confirm'});await h.session.pulse();
+ assert.equal(h.record().jobs[0].state,'queued');assert.equal(h.record().pending.index,1);
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+ // Resolve the exact instant receipt, then (not before) retry the original refunded post.
+ h.s.receipts.push({id:'bid',orderId:'bid',uid:'v',give:3,want:5,fee:75,walletKey:'all',outcome:'success',charged:75,refunded:0,at:1000});
+ h.s.phase='idle';h.setReply(null);await h.session.pulse();
+ assert.equal(h.record().jobs[1].state,'success');assert.equal(h.calls.filter(x=>x[0]==='post').length,2);
+});
+
+test('昨日已知挂单只追踪，不因新日授权重新挂单，也不挡新日即时',async()=>{
+ const h=fixture();await h.session.start(h.plan);for(let i=0;i<3;i++)await h.session.pulse();
+ h.time(100001);h.s.day='new-date';h.s.resetAt=200000;await h.session.pulse();
+ h.s.owned.push({uid:'v',id:3,shiny:true,level:10});
+ const instant={...h.plan,day:'new-date',resetAt:200000,jobs:[{...job,kind:'instant',uid:'v',give:3,want:5,receive:5,offerId:'bid'}]};
+ assert.equal(await h.session.start(instant),true);assert.equal(h.record().jobs[0].noRetry,true);
+ h.settle('restored',75,true);h.s.owned.push({uid:'v',id:3,shiny:true,level:10});await h.session.pulse();
+ assert.equal(h.record().jobs[0].state,'failed');assert.equal(h.record().pending.kind,'accept');assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
+});
+
+test('追加较多尝试次数的独立挂单不扩大已有挂单的原授权次数',async()=>{
+ const h=fixture();const first={...h.plan,maxAttempts:1};
+ await h.session.start(first);for(let i=0;i<3;i++)await h.session.pulse();
+ assert.equal(h.record().jobs[0].state,'open');
+ h.s.owned.push({uid:'v',id:3,shiny:true,level:10});
+ const next={...h.plan,maxAttempts:3,jobs:[{...job,uid:'v',give:3,want:5,receive:5}]};
+ assert.equal(await h.session.start(next),true);
+ assert.equal(h.record().jobs[0].attemptCap,1);assert.equal(h.record().jobs[1].attemptCap,3);
+ h.settle('restored',75,true);await h.session.pulse();
+ assert.equal(h.record().jobs[0].state,'failed','不能按第二批的3次重挂第一批');
+});

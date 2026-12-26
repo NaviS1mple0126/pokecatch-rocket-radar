@@ -11,7 +11,7 @@
       '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
       (root.PCG_TRADE_AUTO_UI?.markup?.()||'')+
       '<details class="pc-trade-offer-box" open><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
-      '<details class="pc-trade-manual"><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
+      '<details class="pc-trade-manual" hidden><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
       '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
       '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
       '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+

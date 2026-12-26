@@ -107,3 +107,7 @@
 #pc-hud #pc-trade-panel .pc-trade-advice{border-top:1px solid var(--pc-line);padding-top:9px;margin-top:8px}
 #pc-hud #pc-trade-panel .pc-trade-advice p{margin:4px 0;color:var(--pc-muted)}
 #pc-hud #pc-trade-panel #pc-trade-start:not(:disabled),#pc-hud #pc-trade-panel #pc-trade-open-native:not(:disabled){background:#a91c37;color:#fff}
+
+#pc-hud #pc-trade-panel .pc-trade-manual[hidden]{display:none}
+#pc-hud #pc-trade-panel #pc-trade-post-start{width:100%;margin:4px 0 8px}
+#pc-hud #pc-trade-panel #pc-trade-post-start:not(:disabled){background:#a91c37;color:#fff}

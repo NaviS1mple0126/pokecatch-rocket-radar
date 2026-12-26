@@ -30,7 +30,7 @@
  const validWatch=w=>w&&idList(w.beforeOwned)&&idList(w.beforeTaken)&&nat(w.beforeTrades)&&positive(w.level)&&w.level<=100&&positive(w.receive)&&idList(w.beforeIds);
 
  const matches=(o,j)=>uid(orderId(o))&&(o.uid??o.giveUid)===j.uid&&o.give===j.give&&o.want===j.want&&o.fee===j.fee&&o.walletKey===j.walletKey;
- function makeJobs(plan){return plan.jobs.map((j,i)=>({...j,index:i,tries:[],state:'queued'}));}
+ function makeJobs(plan){return plan.jobs.map((j,i)=>({...j,index:i,tries:[],state:'queued',attemptCap:plan.maxAttempts}));}
  function tally(rec){
   const fees={success:0,loss:0,locked:0,refunded:0,charged:0},counts={total:rec?.jobs.length??0,success:0,failed:0,open:0,pending:rec?.pending?1:0};
   for(const j of rec?.jobs??[]){
@@ -47,7 +47,7 @@
   const ids=new Set();
   for(let i=0;i<r.jobs.length;i++){
    const j=r.jobs[i],expected=plan.jobs[i];
-   if(j.index!==i||Object.keys(expected).some(k=>j[k]!==expected[k])||!['queued','open','success','failed'].includes(j.state)||!Array.isArray(j.tries)||j.tries.length>plan.maxAttempts)return false;
+   if(j.index!==i||Object.keys(expected).some(k=>j[k]!==expected[k])||!['queued','open','success','failed'].includes(j.state)||!Array.isArray(j.tries)||j.attemptCap!=null&&(!positive(j.attemptCap)||j.attemptCap>plan.maxAttempts)||j.tries.length>(j.attemptCap??plan.maxAttempts))return false;
    for(const t of j.tries){
     if(!uid(t.id)||ids.has(t.id)||!nat(t.at)||!uid(t.orderId))return false;ids.add(t.id);
     if(t.result&&(!terminal.has(t.result.outcome)||!nat(t.result.charged)||!nat(t.result.refunded)||t.result.refunded>t.result.charged||t.result.charged>j.fee))return false;
@@ -74,7 +74,7 @@
    }
    return reader(recover.length?{recover}:undefined);
   }
-  function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
+  function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,appendAvailable:!!(rec&&!running&&!blocked&&!rec.pending&&rec.jobs.some(j=>j.state==='open')&&(!rec.jobs.some(j=>j.state==='queued')||now()>=rec.plan.resetAt)),blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
   function notice(p,t){phase=p;text=t;try{status(state());}catch{/* display cannot affect execution */}}
   async function persist(next){
    if(!validRecord(next,next.plan.scope))throw Error('作业记录无效');
@@ -99,14 +99,25 @@
    notice('waiting',r?.reason||'等待原生交易授权');return false;
   }
   async function start(input){
-   if(running||rec?.pending||rec?.jobs.some(j=>j.state==='open'))return false;
+   if(running||rec?.pending||blocked)return false;
    running=true;
    try{
     const p=normalize(input),s=await source();if(!p||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
     const prior=await load(p.scope);
-    if(prior&&(!validRecord(prior,p.scope)||prior.pending||prior.jobs.some(j=>j.state==='open'))){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
-    pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
-    await persist({v:1,id,plan:p,jobs:makeJobs(p),seq:prior?.seq??0,active:true,pending:null});
+    if(prior&&(!validRecord(prior,p.scope)||prior.pending)){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
+    if(prior?.jobs.some(j=>j.state==='open')){
+     const expired=!proof(s,prior.plan);
+     if((!expired&&prior.jobs.some(j=>j.state==='queued'))||prior.plan.allowCancel||p.allowCancel)return false;
+     const combined=normalize({...p,maxCost:prior.plan.maxCost+p.maxCost,maxLoss:prior.plan.maxLoss+p.maxLoss,maxAttempts:Math.max(prior.plan.maxAttempts,p.maxAttempts),jobs:[...prior.plan.jobs,...p.jobs]});
+     if(!combined){notice('waiting','新计划与已有订单重复，请重新选择');return false;}
+     await revoke();
+     const previous=prior.jobs.map(j=>({...j,attemptCap:j.attemptCap??prior.plan.maxAttempts,...((expired||!prior.active)&&j.state==='open'?{noRetry:true}:{}),...(expired&&j.state==='queued'?{state:'failed',skipReason:'昨日授权已过期'}:{})}));
+     pausedRequested=false;
+     await persist({...prior,plan:combined,jobs:[...previous,...makeJobs(p).map(j=>({...j,index:j.index+previous.length}))],active:true,pending:null});
+    }else{
+     pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
+     await persist({v:1,id,plan:p,jobs:makeJobs(p),seq:prior?.seq??0,active:true,pending:null});
+    }
     blocked=null;if(await rearm(s))notice('running','开始交换');else notice('waiting',s.reason||'等待可操作时机');return !pausedRequested;
    }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
   }
@@ -132,7 +143,7 @@
   }
   function recordResult(j,t,r,s){
    t.result=r;
-   j.state=r.outcome==='success'?'success':r.retryable&&j.kind==='post'&&j.tries.length<rec.plan.maxAttempts&&proof(s,rec.plan)?'queued':'failed';
+   j.state=r.outcome==='success'?'success':r.retryable&&!j.noRetry&&j.kind==='post'&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts)&&proof(s,rec.plan)?'queued':'failed';
   }
   async function reconcile(s){
    if(!rec||s?.scope!==rec.plan.scope)return false;
@@ -179,7 +190,7 @@
    if(!s)return null;
    const p=rec.plan,{fees}=tally(rec),net=fees.success+fees.loss+fees.locked;
    for(const j of rec.jobs){
-    if(j.state!=='queued'||!owned(s,j)||j.tries.length>=p.maxAttempts||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
+    if(j.state!=='queued'||!owned(s,j)||j.tries.length>=(j.attemptCap??p.maxAttempts)||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
        net+j.fee>p.maxCost||fees.loss>p.maxLoss||
        !s.quotas?.some(q=>q.tier===j.tier&&q.available>0)||j.kind==='post'&&!(s.slots>0))continue;
     return {j,kind:j.kind};
