@@ -16,7 +16,7 @@ async function main() {
   const updatesOnly = process.argv.includes('--updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = process.argv.includes('--navigation');
-  const hudOnly = process.argv.includes('--hud');
+  const todayOnly = process.argv.includes('--today-layout'), hudOnly = todayOnly || process.argv.includes('--hud');
   const eliteOnly = process.argv.includes('--elite');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
@@ -384,7 +384,7 @@ async function main() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
-      await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay });
+      await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay, todayOnly });if(todayOnly)return;
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);
         await delay(120);

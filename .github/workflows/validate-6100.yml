@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '6d8f4900cf5ce9a5efe48353997ab3ef4334999c'
+          ref: 'd42662481ee2735bfbceefceac2692702860f198'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify candidate source and restore source bytes
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '6d8f4900cf5ce9a5efe48353997ab3ef4334999c') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '03623cdbdf97340270d246413479005b0eeb9f08') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'd42662481ee2735bfbceefceac2692702860f198') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'e8de64943f8a1404f60d5dbc71b638ef5695bdb8') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
@@ -47,7 +47,7 @@ jobs:
           $env:TMP=$env:RUNNER_TEMP
           node scripts/browser-smoke.cjs --title-continue
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Chrome extension HUD layout smoke
+      - name: Chrome extension today layout and resize smoke
         if: matrix.task == 'hud'
         shell: pwsh
         timeout-minutes: 8
@@ -55,7 +55,7 @@ jobs:
           $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
           $env:TEMP=$env:RUNNER_TEMP
           $env:TMP=$env:RUNNER_TEMP
-          node scripts/browser-smoke.cjs --hud
+          node scripts/browser-smoke.cjs --today-layout
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify production package without publishing
         if: matrix.task == 'full'
