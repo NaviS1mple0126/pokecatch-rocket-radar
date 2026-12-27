@@ -14,7 +14,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const stock=Object.fromEntries(P.ITEMS.map(k=>[k,50])),values={'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':10};
     const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:i===5?208:150,legendary:i!==5,shiny:i!==4,rank:i===3?0:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));
     const full={uid:'team-full',id:150,legendary:true,shiny:true,rank:5,level:100,cap:100,xp:0,location:'team',teamSlot:6,unavailable:'已满级'};
-    const candidates=[team[0],mon,...team.slice(1),full,...Array.from({length:119},(_,i)=>({uid:'fixture-'+i,id:208,shiny:true,rank:2,level:38,cap:100,xp:0,location:'pc'}))];
+    const candidates=[team[0],mon,...team.slice(1),full,...Array.from({length:119},(_,i)=>({uid:'fixture-'+i,id:i===1?150:208,shiny:i<2,legendary:i===1,rank:i===0?5:i===1?4:0,level:i===0?90:i===1?80:38,cap:100,xp:0,location:'pc'}))];
     let safe=false,arms=0,actions=[],remaining=null,reads=0;
     const native=window.PCG_NATIVE_NAVIGATION;
     function snapshot(input={}){
@@ -27,11 +27,13 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const fake={liveScope:()=>scope,candyInventory:({offset=0,limit=100}={})=>{reads++;return {scope,complete:true,scanId:1,checked:1376,unreadable:0,teamCount:6,total:candidates.length,offset,nextOffset:offset+limit<candidates.length?offset+limit:null,rows:candidates.slice(offset,offset+limit).map(m=>({...m})),stock,values};},
       candyStatus:snapshot,candyArm(c){
         if(!safe||c.uid!==mon.uid||!P.same(c.snapshot,snapshot()))return {available:true,called:false,ok:false};
-        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000};
+        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000,maxBatch:P.BATCH_LIMIT};
       },candyAct(i,g){
         const before=snapshot();if(!safe||i.uid!==mon.uid||g!==arms||!P.same(i.before,before)||!remaining[i.key])return {available:true,called:false,ok:false};
-        const after=P.next(before,i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});
-        return {available:true,ok:true,called:true,after:snapshot(),finished:!Object.values(remaining).some(n=>n>0)};
+        const count=i.count??1;
+        if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>remaining[i.key])return {available:true,called:false,ok:false};
+        for(let n=0;n<count;n++){const after=P.next(snapshot(),i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});}
+        return {available:true,ok:true,called:true,after:snapshot(),verifiedCount:count,finished:!Object.values(remaining).some(n=>n>0)};
       },candyDisarm(){}};
     async function drive(n=6,ms=160){for(let i=0;i<n;i++){ui.tick();await new Promise(r=>setTimeout(r,ms));ui.pulse();}}
     const scroller=fixture.closest('.pc-body');
@@ -70,17 +72,25 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return point();
       },
       changedInventory(){stock['rare-candy']++;safe=true;},
+      async prepareOrdinary(){
+        safe=true;get('back').click();await drive(4);get('list').querySelector('[data-uid="'+mon.uid+'"]').click();
+        get('target').value='63';get('target').dispatchEvent(new Event('input',{bubbles:true}));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),waiting:get('start').textContent.includes('等待战斗间隙')};
+      },
       async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
     ui.pulse();await drive(5);
     const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
-    const list=get('list'),teamDefault=get('list-team').getAttribute('aria-pressed')==='true'&&get('list-team').textContent==='我的队伍 6',noPaging=get('pagination').hidden&&get('page-wrap').hidden;
-    const hiddenStock=get('inventory-panel').hidden,hiddenRecent=get('sort-recent').hidden;
-    const rows=[...list.querySelectorAll('.pc-candy-row:not(:disabled)')],slotOrder=rows.map(r=>r.dataset.uid).join(',')===candidates.slice(0,5).map(m=>m.uid).join(',');
-    const fiveVisible=rows.length===5&&rows.every(r=>point(r).clickable);
+    const list=get('list'),singleRoster=!get('list-team')&&!get('list-all')&&!get('sort')&&!get('filter-open');
+    const hiddenStock=get('inventory-panel').hidden,summaryStock=inClip(get('stock-summary'))&&get('stock-summary').textContent==='经验糖 200 · 神奇 50';
+    const rows=[...list.querySelectorAll('.pc-candy-row:not(:disabled)')];
+    const firstIds=rows.slice(0,7).map(r=>r.dataset.uid).join(',')==='fixture-0,candy-layout-fixture,team-fixture-1,team-fixture-4,team-fixture-5,fixture-1,team-fixture-3';
+    const fiveVisible=rows.length===30&&rows.slice(0,5).every(r=>point(r).clickable);
     const fullToggle=list.querySelector('[data-list-action="toggle-full"]');fullToggle.click();const disabled=list.querySelector('[data-uid="team-full"]'),gray=!!disabled?.disabled&&Number(getComputedStyle(disabled).opacity)<1&&Number(getComputedStyle(list.querySelector('.pc-candy-row:not(:disabled)')).opacity)===1;list.querySelector('[data-list-action="toggle-full"]').click();
-    get('list-all').click();const multi=/1 \/ 5/.test(get('page').textContent)&&list.scrollHeight>list.clientHeight;list.scrollTop=list.scrollHeight;get('next').click();const resetScroll=list.scrollTop===0&&/2 \/ 5/.test(get('page').textContent);get('prev').click();get('list-team').click();
+    const multi=/1 \/ 5/.test(get('page').textContent)&&list.scrollHeight>list.clientHeight;list.scrollTop=list.scrollHeight;get('next').click();const resetScroll=list.scrollTop===0&&/2 \/ 5/.test(get('page').textContent);get('prev').click();list.scrollTop=0;
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    const second=list.querySelector('[data-uid="'+mon.uid+'"]');if(!second)throw Error('队伍第二槽未显示');
+    const second=list.querySelector('[data-uid="'+mon.uid+'"]');if(!second)throw Error('统一名单目标未显示');
+    window.__pcgCandySmoke.stockPoint=()=>point(get('inventory-open'));
+    window.__pcgCandySmoke.stockState=()=>({closed:get('inventory-panel').hidden,all:!get('inventory-panel').hidden&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].length===5&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].every(el=>el.textContent==='50'&&inClip(el)),arms,actions:actions.length});
     const controlsForRoster=k=>k==='filter-clear'?get(k):get(k).closest('label');
     window.__pcgCandySmoke.rosterPoint=k=>{
       const label=point(controlsForRoster(k),24);
@@ -93,7 +103,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       return ({
       ids:[...list.querySelectorAll('.pc-candy-row:not(:disabled)')].map(el=>el.dataset.uid),
       checks:['ranked','shiny','legend'].map(k=>get(k).checked),
-      stock:!get('inventory-panel').hidden&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].length===5&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].every(el=>el.textContent==='50'&&inClip(el)),
+      stock:get('inventory-panel').hidden&&inClip(get('stock-summary'))&&get('stock-summary').textContent==='经验糖 200 · 神奇 50',
       arms,actions:actions.length,second:point(list.querySelector('[data-uid="'+mon.uid+'"]')),legendFlags:team.map(m=>({uid:m.uid,legendary:m.legendary})),events:events.slice()
     });};
     window.__pcgCandySmoke.prepareDetail=async function(){
@@ -113,7 +123,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     get('start').click();await drive(2);const syntheticSafe=arms===0&&actions.length===0;
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const p=point(),initialHotZone=firstScreen();
     return {bill,invalid,waitingLabel,syntheticSafe,initialHotZone,settingsSeparate,settingsReturn,point:p,fits:wrap.scrollWidth<=wrap.clientWidth+1&&body.scrollWidth<=body.clientWidth+1};};
-    return {initial,teamDefault,noPaging,hiddenStock,hiddenRecent,slotOrder,fiveVisible,gray,multi,resetScroll,rowPoint:point(second)};
+    return {initial,singleRoster,hiddenStock,summaryStock,firstIds,fiveVisible,gray,multi,resetScroll,rowPoint:point(second)};
 
   }
   const click=async p=>{assert.equal(p.clickable,true);for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},sourceSession);};
@@ -121,10 +131,12 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:dpr,mobile:false},sourceSession);await delay(150);
     try{
       const {rowPoint,...roster}=await controls('('+setup.toString()+')('+JSON.stringify(width+'x'+height+'@'+dpr)+')');
-      assert.deepEqual(roster,{initial:true,teamDefault:true,noPaging:true,hiddenStock:false,hiddenRecent:true,slotOrder:true,fiveVisible:true,gray:true,multi:true,resetScroll:true},width+'×'+height+'@'+dpr+' roster '+JSON.stringify(roster));
-      if(width===360||dpr===1.25){const image=await call('Page.captureScreenshot',{format:'png'},sourceSession);if(process.env.PCG_CANDY_SCREENSHOTS){require('node:fs').mkdirSync(process.env.PCG_CANDY_SCREENSHOTS,{recursive:true});require('node:fs').writeFileSync(require('node:path').join(process.env.PCG_CANDY_SCREENSHOTS,'candy-roster-'+width+'-scale-'+dpr+'.png'),Buffer.from(image.data,'base64'));}}
+      assert.deepEqual(roster,{initial:true,singleRoster:true,hiddenStock:true,summaryStock:true,firstIds:true,fiveVisible:true,gray:true,multi:true,resetScroll:true},width+'×'+height+'@'+dpr+' roster '+JSON.stringify(roster));
+      if(width===560||width===360||dpr===1.25){const image=await call('Page.captureScreenshot',{format:'png'},sourceSession);if(process.env.PCG_CANDY_SCREENSHOTS){require('node:fs').mkdirSync(process.env.PCG_CANDY_SCREENSHOTS,{recursive:true});require('node:fs').writeFileSync(require('node:path').join(process.env.PCG_CANDY_SCREENSHOTS,'candy-roster-'+width+'-scale-'+dpr+'.png'),Buffer.from(image.data,'base64'));}}
       assert.equal(rowPoint.clickable,true);
-      const expected=[['team-fixture-1','candy-layout-fixture','team-fixture-4','team-fixture-5'],['team-fixture-1','candy-layout-fixture','team-fixture-5'],['team-fixture-1','candy-layout-fixture'],['team-fixture-1','candy-layout-fixture','team-fixture-3','team-fixture-4','team-fixture-5']];
+      await click(await controls('window.__pcgCandySmoke.stockPoint()'));assert.deepEqual(await controls('window.__pcgCandySmoke.stockState()'),{closed:false,all:true,arms:0,actions:0},'实际点击按需展开库存');
+      await click(await controls('window.__pcgCandySmoke.stockPoint()'));assert.deepEqual(await controls('window.__pcgCandySmoke.stockState()'),{closed:true,all:false,arms:0,actions:0});
+      const expected=[['fixture-0','candy-layout-fixture','team-fixture-1','team-fixture-4','team-fixture-5','fixture-1'],['fixture-0','candy-layout-fixture','team-fixture-1','team-fixture-5','fixture-1'],['candy-layout-fixture','team-fixture-1','fixture-1'],['fixture-0','candy-layout-fixture','team-fixture-1','team-fixture-4','team-fixture-5','fixture-1','team-fixture-3']];
       let rosterState;
       for(const [i,key] of ['ranked','shiny','legend','filter-clear'].entries()){
         const filterPoint=await controls('window.__pcgCandySmoke.rosterPoint('+JSON.stringify(key)+')');
@@ -132,8 +144,8 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         await click(filterPoint);
         rosterState=await controls('window.__pcgCandySmoke.rosterState()');
         assert.deepEqual(rosterState.checks,[0,1,2].map(j=>i<3&&j<=i),width+'×'+height+' 真实复选 '+key+' '+JSON.stringify(rosterState));
-        assert.deepEqual(rosterState.ids,expected[i],width+'×'+height+' 筛选 '+key+' '+JSON.stringify(rosterState));
-        assert.ok(rosterState.stock&&rosterState.arms===0&&rosterState.actions===0,'库存展开，查看和重置不授权');
+        if(i===3){assert.equal(rosterState.ids.length,30);assert.deepEqual(rosterState.ids.slice(0,7),expected[i]);}else assert.deepEqual(rosterState.ids,expected[i],width+'×'+height+' 筛选 '+key+' '+JSON.stringify(rosterState));
+        assert.ok(rosterState.stock&&rosterState.arms===0&&rosterState.actions===0,'库存摘要、筛选和重置不授权');
       }
       await click(rosterState.second);const {point,...checks}=await controls('window.__pcgCandySmoke.prepareDetail()');
       assert.deepEqual(checks,{bill:true,invalid:true,waitingLabel:true,syntheticSafe:true,initialHotZone:true,settingsSeparate:true,settingsReturn:true,fits:true},width+'×'+height+' '+JSON.stringify(checks));
@@ -153,7 +165,10 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       state=await controls('window.__pcgCandySmoke.drive(3)');assert.ok(state.waitButton&&state.arms===1&&state.actions.length===oldActions);
       await controls('window.__pcgCandySmoke.changedInventory()');state=await controls('window.__pcgCandySmoke.drive(5)');
       assert.ok(!state.waitButton&&state.arms===1&&state.actions.length===oldActions&&/变化/.test(state.status),'变化取消原报价 '+JSON.stringify(state));
+      const ordinary=await controls('window.__pcgCandySmoke.prepareOrdinary()');assert.equal(ordinary.waiting,false);
+      await click(ordinary.point);state=await controls('window.__pcgCandySmoke.drive(10)');
+      assert.ok(state.level===63&&state.arms===2&&state.actions.length>oldActions&&state.actions.every(a=>a.safe&&a.uid==='candy-layout-fixture'),'普通安全状态直接批量执行 '+JSON.stringify(state));
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
-  console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（队伍第二槽真实点击、360px及125%等效视窗）通过');
+  console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（统一名单含电脑/队伍个体真实点击、360px及125%等效视窗）通过');
 };

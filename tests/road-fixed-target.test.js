@@ -208,3 +208,19 @@ test('只要有已验证更早用果点，就并列距离；不足旧阈值不�
  assert.equal(h.get('pc-road-query-fruit').hidden,false);
  assert.equal(h.get('pc-road-query-direct').hidden,false);
 });
+
+test('指定精灵按路闪来源而非全图鉴搜索，名称、编号、旧收藏和图鉴入口使用同一规则',()=>{
+ const h=browserFixture(()=>[]),input=h.get('pc-road-search'),box=h.get('pc-road-suggestions'),c=h.ctx;
+ h.api.bindSearch(()=>h.scope);input.value='洛';input.oninput({target:input});
+ assert.match(box.innerHTML,/洛托姆/);assert.doesNotMatch(box.innerHTML,/洛奇亚|雷吉洛克|美洛耶塔/);
+ for(const id of [249,377,648,64801]){
+   input.value='#'+id;input.oninput({target:input});input.onkeydown({key:'Enter'});
+   assert.equal(h.api.selectExact(id,h.scope),false);assert.equal(h.api.lookup({scope:h.scope,id,ids:[id]}),false);
+   assert.equal(c.PCG_DEX_OVERVIEW.exactLookup({id,mode:'shiny'},h.scope),null);
+ }
+ assert.equal(h.reads.length,0);assert.equal(h.remembered(),0);
+ h.api.restore(null,[249,682,377,479],648);assert.deepEqual([...h.api.recent],[682,479]);assert.equal(h.api.savedQuery,null);
+ assert.ok(c.PCG_DEX_OVERVIEW.exactLookup({id:479,mode:'shiny',regionLocked:true},h.scope)?.regionLocked);
+ assert.ok(c.PCG_ENCOUNTERS.hasRoadSource(47901));assert.ok(!c.PCG_ENCOUNTERS.hasRoadSource(66604));
+ assert.equal(c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch()({record:{id:249,scope:h.scope,fixedTarget:true,needsNext:true},scope:h.scope}),null);
+});

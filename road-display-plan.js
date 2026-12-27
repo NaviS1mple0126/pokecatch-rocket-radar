@@ -26,7 +26,7 @@
     }
     return { choose, reset() { independent = false; } };
   }
-  const knownId=id=>Number.isSafeInteger(id)&&id>0&&!!root.PC_DATA?.[id];
+  const knownId=id=>Number.isSafeInteger(id)&&id>0&&!!root.PC_DATA?.[id]&&root.PCG_ENCOUNTERS.hasRoadSource(id);
   const nameOf=id=>root.PC_DATA?.[id]?.n||'#'+id;
   const normalize=s=>String(s||'').normalize('NFKC').trim().toLowerCase();
   const escape=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -86,12 +86,12 @@
       function submit(){
         const value=input.value.trim(),choices=suggestions(value);
         const matches=choices.filter(r=>r.name===value||String(r.id)===value.replace(/^#/,''));
-        const chosen=matches.length===1?matches[0]:choices.length===1?choices[0]:null;
+        const chosen=matches.length===1?matches[0]:choices.length===1&&!/^#?\d+$/.test(normalize(value))?choices[0]:null;
         if(chosen&&value)return selectExact(chosen.id,scope());
         localInput(value,scope());
         const hint=get('pc-road-suggestions');
         if(hint&&!choices.length){
-          hint.textContent=value?'没找到这只精灵，试试名称或编号':'请输入名称或编号';
+          hint.textContent=value?'没有匹配的路闪精灵，试试其他名称或编号':'请输入名称或编号';
           hint.hidden=false;
         }
       }
@@ -155,7 +155,8 @@
     function localInput(text,scope){queryText=String(text||'');queryScope=scope||'';if(lookup?.exact&&normalize(queryText)!==normalize(lookup.name)){lookup=null;browseRequest='';browseMessage='';const out=get('pc-road-target-results');if(out){out.hidden=true;out.innerHTML='';out.formGroupsMarkup=null;exactControls(0);}const status=get('pc-road-query-status');if(status)status.textContent='';}renderSuggestions();}
     function startLookup(query){
       if(!query?.scope||!Array.isArray(query.ids)||!query.ids.length||query.ids.some(id=>!Number.isSafeInteger(id)))return false;
-      lookup={...query,ids:new Set(query.exact?[query.id]:query.ids),at:null,k:null,base:null,followNearest:true,running:query.exact===true}; browseRequest='lookup';browseMessage='';changed();return true;
+      const ids=query.ids.filter(knownId);if(!ids.length||query.exact&&!knownId(query.id))return false;
+      lookup={...query,ids:new Set(query.exact?[query.id]:ids),at:null,k:null,base:null,followNearest:true,running:query.exact===true}; browseRequest='lookup';browseMessage='';changed();return true;
     }
     function continueExact(token){
       if(scheduled===token||typeof root.setTimeout!=='function'||!visible())return;
@@ -464,7 +465,7 @@
   function createFixedSearch(){
     let key='',cursor=null;
     return ({record,scope,base,scan,odds,contextKey,routeFor,enrich})=>{
-      if(!record?.fixedTarget||record.scope!==scope||!record.needsNext)return null;
+      if(!record?.fixedTarget||record.scope!==scope||!knownId(record.id)||!record.needsNext)return null;
       const nextKey=JSON.stringify([scope,record.id,record.K,record.allowRandom,contextKey]);
       if(nextKey!==key){key=nextKey;cursor=record.K;}
       const hits=(scan.merged||[]).filter(h=>base+h.gap>cursor&&base+h.gap>=base&&odds.next({...scan,merged:[h]})).slice(0,4);
