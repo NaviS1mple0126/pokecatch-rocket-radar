@@ -50,7 +50,7 @@ async function main() {
     'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
     's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
   const server = http.createServer((req, res) => {
-    if ((hudOnly || navigationOnly) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
+    if ((hudOnly || navigationOnly || berriesOnly) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {

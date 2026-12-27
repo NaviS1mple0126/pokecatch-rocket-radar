@@ -114,3 +114,26 @@
 #pc-hud #pc-candy-member-uid{overflow-wrap:anywhere;word-break:break-all;color:#f0d3c4}
 #pc-hud #pc-candy-list{max-height:min(55vh,500px)}
 @media(max-width:420px){#pc-hud .pc-candy-row{min-height:43px;gap:4px;padding:3px 5px}#pc-hud .pc-candy-row-main b{font-size:12px}#pc-hud .pc-candy-row-main small{font-size:10px}}
+
+/* 名单直接显示库存与常用条件，精确编号留在高级查询。 */
+#pc-hud .pc-candy-top b { margin-right:auto; }
+#pc-hud #pc-candy-stock { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#pc-hud #pc-candy-stock .pc-candy-stock-item { padding:4px; grid-template-columns:14px minmax(0,1fr); }
+#pc-hud #pc-candy-stock .pc-candy-stock-item small { display:none; }
+#pc-hud #pc-candy-picker .pc-candy-filters { gap:4px; margin-bottom:5px; font-size:12px; }
+#pc-hud #pc-candy-picker .pc-candy-filters label { min-height:30px; cursor:pointer; color:var(--pc-muted); }
+#pc-hud #pc-candy-picker .pc-candy-filters label:has(:checked) { color:#ffb9cb; }
+#pc-hud #pc-candy-sort-wrap { justify-content:space-between; align-items:center; flex-wrap:wrap; }
+#pc-hud #pc-candy-match-count { color:var(--pc-muted); }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item { display:flex; flex-direction:column; align-items:center; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item .pc-game-icon { display:none; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item b { font-size:12px; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item span { font-size:10px; }
+
+@media(max-height:700px) {
+  #pc-hud #pc-candy-list .pc-candy-row { min-height:37px; padding:2px 5px; margin:2px 0; }
+  #pc-hud #pc-candy-list .pc-mon-thumb { height:30px; width:30px; min-height:0; min-width:0; }
+  #pc-hud .pc-candy-top { margin:0; }
+  #pc-hud #pc-candy-picker .pc-candy-filters { gap:2px; margin-bottom:2px; }
+  #pc-hud #pc-candy-filter-clear { padding:2px 4px; min-height:26px; }
+}

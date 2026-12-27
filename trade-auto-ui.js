@@ -34,6 +34,7 @@
         <p class="pc-trade-mode-state" id="pc-trade-speed-state" role="status" hidden></p>
       </div>
       <p id="pc-trade-notice" class="pc-trade-auto-state" role="status" hidden></p>
+      <button type="button" id="pc-trade-resume-once" hidden disabled>继续原单次任务</button>
       <button type="button" id="pc-trade-pause" hidden disabled>暂停</button>
       <details class="pc-trade-settings pc-trade-once" id="pc-trade-once">
         <summary>手动交换与推荐 <span id="pc-trade-counts"></span></summary>
@@ -70,6 +71,9 @@
     let cfg=null,writing=false,generation=0,lastScan=-Infinity,lastOpen=-Infinity,hints={},prefError='';
     let lastAutoPlan=null;let anchor=null,nextScan=0,clockStoreOK=true,statusAt=-Infinity,boardAt=-Infinity,readBoard=false,manualCache=null;
     const timeLabel=at=>new Date(at).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false});
+    const manualBlock=(st,day)=>st?.jobs?.some(j=>!j.recurring&&(j.state==='open'||j.state==='queued'&&st.day===day));
+    const recoveryKey=(st,n)=>scope&&scope===n?.scope&&scope===st?.scope&&n.day===st.day&&st.resumeAvailable&&!st.active&&!st.pending&&!st.blocked&&manualBlock(st,n.day)?JSON.stringify([scope,st.day,st.maxCost,st.speedLimit,st.jobs]):'';
+    let shownRecovery='';
     function modeText(k,n,st){
       if(prefError)return prefError;
       if(!cfg||!scope||restoring)return '等待读取当前账号';
@@ -78,6 +82,7 @@
       if(st?.pending&&st.jobs?.[st.pending.index]?.kind===k)return '正在核实上笔结果';
       if(!n||n.scope!==scope||!n.day)return '已开启 · 等待游戏数据';
       if(quotaDone(n))return '今日完成 · 游戏重置后自动继续';
+      if(manualBlock(st,n.day))return st.active?'已开启 · 等待原单次任务结束':st.day!==n.day?'等待旧挂单原生结算':'原单次任务已暂停，自动托管正在等待';
       const job=st?.jobs?.find(j=>j.kind===k&&['queued','open'].includes(j.state));
       if(job?.state==='queued')return '已开启 · 正在执行';
       if(!n.ready)return '已开启 · '+(n.reason||'等待游戏可操作');
@@ -85,7 +90,6 @@
       if(k==='post'&&n.slots===0)return '已开启 · 等待空挂单位';
       if(k==='post'&&n.slots>0&&hints.post?.includes('复核'))return hints.post;
       if(job?.state==='open')return '已挂出 · 等待游戏结算';
-      if(st?.jobs?.some(j=>!j.recurring&&['open','queued'].includes(j.state)))return st.active?'已开启 · 等待原有单次任务结束':'单次任务已暂停 · 关闭自动模式后可继续';
       if(cfg.budget!=null&&session.daily?.(n.day)?.net>=cfg.budget)return '已开启 · 已达每日总费用上限';
       return hints[k]||(k==='accept'?'已开启 · 等待合适的 NPC 订单':'已开启 · 等待合适的挂单');
     }
@@ -192,7 +196,9 @@
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
       get('start').disabled=!show||(!current.ready&&currentKey!=='resume')||!!state?.blocked||!!state?.pending;
-      get('pause').disabled=!isActive||standing;
+      shownRecovery=standing&&!starting&&!restoring&&!interfaceIssue()?recoveryKey(state,native):'';
+      get('resume-once').hidden=get('resume-once').disabled=!shownRecovery;
+      get('pause').disabled=!isActive||standing&&!manualBlock(state,native?.day);
       if(get('timing'))get('timing').disabled=!prefs||!cfg||writing||restoring||!!prefError;
       for(const id of ['budget','attempts'])get(id).disabled=!show;
       get('speed').disabled=hasManaged?starting||restoring||!state.canSetSpeed||native?.withdrawSupported!==true&&!state.speedMode:!show||native?.withdrawSupported!==true;
@@ -250,7 +256,7 @@
       if(!cfg.accept&&clock()<nextScan)return; // Post-only wait: no extra full market/native probe.
       lastScan=clock();const st=session.state();if(st.blocked||st.pending||st.scope&&st.scope!==scope||!guard(false))return;
       if(interfaceIssue())return;
-      let n=poll(false);if(!n||n.scope!==scope)return;
+      let n=poll(false);if(!n||n.scope!==scope||manualBlock(st,n.day))return;
       if(!n.ready||quotaDone(n)||!n.quotas?.some(q=>q.available>0))return;
       if(interfaceIssue())return;
       if(cfg.accept){n=poll(true);if(!n?.ready||n.scope!==scope)return;}
@@ -333,6 +339,12 @@
       render();
     };
     get('speed').onchange=e=>changeSpeed(e);get('loss').onchange=e=>changeSpeed(e,true);
+    get('resume-once').onclick=async e=>{
+      if(e?.isTrusted!==true||!shownRecovery||starting||restoring||writing||scopeRead?.()!==scope)return;
+      const n=poll(false),st=session.state();
+      if(shownRecovery!==recoveryKey(st,n)||interfaceIssue()||!guard(false)){render();return;}
+      starting=true;try{if(!await session.resume?.()){feedback='当前未能恢复，请核对游戏状态后重试';feedbackUntil=clock()+5000;}}finally{starting=false;render();}
+    };
     get('start').onpointerdown=e=>{if(e.button===0)pressed=currentKey;};
     get('start').onpointercancel=()=>{pressed=null;};
     get('start').onkeydown=e=>{if(['Enter',' '].includes(e.key)&&!e.repeat)pressed=currentKey;};

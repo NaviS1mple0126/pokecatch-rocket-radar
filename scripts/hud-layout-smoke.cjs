@@ -174,7 +174,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const home=await game(`(()=>{const g=id=>document.getElementById(id),p=g('pc-road-home'),body=g('pc-body');
       return {search:!!p.querySelector('#pc-road-search'),count:p.querySelectorAll('input[type=search]').length,home:!p.hidden,all:g('pc-road-browser').hidden,settings:g('pc-road-settings-page').hidden,detail:g('pc-road-detail').hidden,conditional:['pc-road-query-random','pc-road-query-fruit','pc-road-query-save','pc-road-query-count-label'].every(id=>g(id).hidden),horizontal:body.scrollWidth<=body.clientWidth+1};})()`);
     assert.deepEqual(home,{search:true,count:1,home:true,all:true,settings:true,detail:true,conditional:true,horizontal:true},'路闪首页独立搜索 '+width);
-    for(const id of ['pc-road-search','pc-road-find','pc-road-settings-open','pc-road-auto-recommend','pc-road-browse-all','pc-road-task-detail'])assert.ok(await hit(id),'首页入口可达 '+id+' '+width);
+    for(const id of ['pc-road-search','pc-road-find','pc-road-settings-open','pc-road-auto-recommend','pc-road-browse-all','pc-road-task-detail','pc-padding-mode'])assert.ok(await hit(id),'首页入口可达 '+id+' '+width);
     const taskShown=await game('!document.getElementById("pc-road-task-actions").hidden');
     if(taskShown){for(const id of ['pc-road-task-pause','pc-road-task-more','pc-road-task-change'])assert.ok(await hit(id),'运行任务操作可点击 '+id+' '+width);await openTaskMenu();assert.ok(await hit('pc-road-task-stop'),'更多内取消可点击');await openTaskMenu();}
     await game('document.getElementById("pc-road-settings-open").click();true');
@@ -187,9 +187,15 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.deepEqual(await game('[...document.getElementById("pc-road-scope").options].map(o=>o.value)'),['bonus','missing','all']);
     await prefBack();assert.equal(await game('document.activeElement.id'),'pc-road-pref-dex','分类返回恢复焦点');await prefOpen('route');assert.ok(await hit('pc-padding-mode'));await prefBack();
     await game('document.getElementById("pc-body").scrollTop=0;true');const prefShot=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-settings-'+width+'-'+height+'.png'),Buffer.from(prefShot.data,'base64'));
-    await prefBack();await game('document.getElementById("pc-road-browse-all").click();true');
-    for(const id of ['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'])assert.ok(await hit(id),'浏览入口可达 '+id+' '+width);
-    await game('document.getElementById("pc-road-browser-back").click();document.getElementById("pc-body").scrollTop=0;true');
+    await prefOpen('dex');
+    await game('(()=>{const picker=document.getElementById("pc-road-group-switch");picker.value="route";picker.dispatchEvent(new Event("change"));return true;})()');
+    assert.ok(await hit('pc-padding-mode'),'设置直接切换到赶路方式');
+    await clickActual('pc-road-settings-done');
+    assert.equal(await game('!document.getElementById("pc-road-home").hidden'),true,'完成直接回到原任务');
+    await game('document.getElementById("pc-road-browse-all").click();true');
+    for(const id of ['pc-road-browse-scope','pc-road-browse-sort','pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'])assert.ok(await hit(id),'浏览入口可达 '+id+' '+width);
+    const independent=await game(`(()=>{const g=id=>document.getElementById(id),s=g('pc-road-sort').value,q=g('pc-road-scope').value,t=g('pc-auto-track').checked;for(const [id,v] of [['pc-road-browse-sort','rarity'],['pc-road-browse-scope','all']]){g(id).value=v;g(id).dispatchEvent(new Event('change',{bubbles:true}));}return g('pc-road-sort').value===s&&g('pc-road-scope').value===q&&g('pc-auto-track').checked===t&&g('pc-road-browse-all').getAttribute('aria-selected')==='true';})()`);assert.equal(independent,true,'浏览偏好独立于自动追踪');
+    await clickActual('pc-road-browser-back');await game('document.getElementById("pc-body").scrollTop=0;true');
     const shot=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-home-'+width+'-'+height+'.png'),Buffer.from(shot.data,'base64'));
   }
   // 模拟125%桌面缩放后的CSS视口与设备像素密度，验证真实布局及点击。
@@ -338,7 +344,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         rects[0].top<b.top&&sub.every((e,i)=>document.elementFromPoint(rects[i].left+rects[i].width/2,rects[i].top+rects[i].height/2)?.closest('button')===e);
       const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
-        roadSubtabs,subHeight:tabs.getBoundingClientRect().height,paddingVisible:!!padding.closest('#pc-road-settings-page'),
+        roadSubtabs,subHeight:tabs.getBoundingClientRect().height,paddingVisible:!!padding.closest('#pc-home-padding')&&!!pr.height&&document.querySelectorAll('#pc-padding-mode').length===1,
         commonVisible:['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
@@ -352,7 +358,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.ok(layout.count > 3, '需要实际渲染多条候选');
     assert.equal(layout.roadSubtabs,true,'二级页签等宽并列、固定在正文前且可实际点击');
     assert.equal(layout.overflow, false, '路闪页横向溢出');
-    assert.equal(layout.paddingVisible, true, '自动垫步位于独立偏好');
+    assert.equal(layout.paddingVisible, true, '自动垫步在浏览页共用唯一快捷控件');
     assert.equal(layout.commonVisible, true, '浏览筛选与前后闪点可常驻操作');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
     assert.equal(layout.navRows,1,'窄窗与常规面板均为五列单行');
@@ -467,7 +473,20 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative,'只查询不可写入模拟原生游戏存档');
     const shot=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-exact-first-'+width+'-'+height+'.png'),Buffer.from(shot.data,'base64'));
   }
-  await game('document.getElementById("pc-road-filter-clear").click();document.getElementById("pc-road-browse-all").click();true');
+  await clickActual('pc-road-browse-all');await clickActual('pc-road-browser-back');assert.equal(await game('document.getElementById("pc-road-search").value'),exactTarget.name);assert.ok(await game(`!!document.querySelector('#pc-road-target-results .pc-row[data-id="${exactTarget.id}"]')`),'同级预览保留查询方案');assert.deepEqual(await tracked(),beforeExact);assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative);
+  await clickActual('pc-road-filter-clear');
+  assert.equal(await game('document.getElementById("pc-road-recent").hidden'),true);
+  await clickActual('pc-road-search');
+  assert.equal(await game('document.querySelector("#pc-road-recent button").offsetHeight>0'),true,'点击空搜索框显示最近搜索');
+  await game(`(()=>{const mode=document.getElementById('pc-padding-mode');mode.focus();mode.value='custom';mode.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
+  await delay(150);
+  const quick=await game(`(()=>{const g=id=>document.getElementById(id),m=g('pc-padding-mode'),c=g('pc-padding-cutoff'),box=g('pc-home-padding');
+    return {hidden:g('pc-road-recent').hidden,unique:document.querySelectorAll('#pc-padding-mode').length,home:box.contains(m),
+      inline:Math.abs(m.getBoundingClientRect().top-c.getBoundingClientRect().top)<1,chapter:g('pc-padding-chapter').offsetHeight>0,fit:box.scrollWidth<=box.clientWidth+1};})()`);
+  const quickShot=await call('Page.captureScreenshot',{format:'png'},session);
+  fs.writeFileSync(path.join(temp,'road-home-padding.png'),Buffer.from(quickShot.data,'base64'));
+  assert.deepEqual(quick,{hidden:true,unique:1,home:true,inline:true,chapter:true,fit:true},'首页指定地图与刷法');
+  await game(`(()=>{const m=document.getElementById('pc-padding-mode');m.value='off';m.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('pc-road-browse-all').click();return true;})()`);
   assert.deepEqual(await tracked(),beforeExact,'清空查询并返回全部闪点不改变原目标');
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative,'查询结束模拟原生存档不变');
 
@@ -478,7 +497,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const stressed = await controls(`(() => {
       const get=id=>document.getElementById(id), body=get('pc-body'), list=get('pc-list');
       const old=[get('pc-extra-fruit').hidden,get('pc-arrival-risk').textContent,get('pc-road-browse-status').textContent,get('pc-preview').innerHTML,get('pc-track').innerHTML,get('pc-status').innerHTML,get('pc-nearest-summary').textContent];
-      get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
+      window.PCG_ROAD_VIEW.show('browser');get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
       get('pc-status').innerHTML=window.PCG_HUD_UI.status({base:142689,gap:651,targetK:143340,phase:'day',nearestGap:651});
       get('pc-nearest-summary').textContent='最近闪点诊断 · 存在可捕获候选';
       get('pc-extra-fruit').hidden=false;
@@ -490,7 +509,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
       const browserControls=['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>get(id).getBoundingClientRect().height>0),scroll=getComputedStyle(body).overflowY,listScroll=getComputedStyle(list).overflowY;
       const horizontal=body.scrollWidth<=body.clientWidth+1;
-      window.PCG_ROAD_VIEW.show('home');
+      window.PCG_ROAD_VIEW.show('home');get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
       const box=s=>document.querySelector(s).getBoundingClientRect(), name=box('.pc-track-heading strong'), state=box('.pc-track-state'),counter=box('.pc-mission-count'),k=box('.pc-mission-distance small');
       const stacked=state.top>=name.bottom-1&&k.height===0&&counter.left>=name.right-1,background=getComputedStyle(document.querySelector('.pc-track-heading')).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(document.querySelector('.pc-track-heading')).backgroundImage==='none';
       window.PCG_ROAD_VIEW.show('detail');
@@ -580,6 +599,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const fields=await game(`(()=>{const f=document.querySelector('.pc-padding-fields'),r=f.getBoundingClientRect();return {width:r.width,left:r.left,right:r.right,viewport:innerWidth,scroll:f.scrollWidth,client:f.clientWidth}})()`);
     assert.ok(fields.width>200&&fields.left>=0&&fields.right<=fields.viewport&&fields.scroll<=fields.client+1,'指定地图不横向溢出');
   }
+  await modeChange('giant');await modeChange('custom');
+  assert.equal(await game('document.getElementById("pc-padding-chapter").value'),selectedChapter,'巨人模式不覆盖指定地图');
   await modeChange('speed');
   assert.equal(await game('document.getElementById("pc-padding-fields").hidden'),false);
   assert.match(await game('document.getElementById("pc-padding-tip").textContent'),/实测比较/);
@@ -612,7 +633,9 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     for(const id of ['pc-speed-test','pc-speed-clear'])assert.ok(await hit(id),'运行详情测速按钮可达 '+id);
     const runFit=await game(`(()=>{const c=document.querySelector('.pc-run-info'),body=document.getElementById('pc-body');return {position:getComputedStyle(c).position,overflow:getComputedStyle(c).overflowY,body:getComputedStyle(body).overflowY,fit:c.scrollWidth<=c.clientWidth+1,order:document.getElementById('pc-speed-test').getBoundingClientRect().top<document.getElementById('pc-padding-status').getBoundingClientRect().top};})()`);
     assert.deepEqual(runFit,{position:'static',overflow:'visible',body:'auto',fit:true,order:true},'全尺寸运行详情正文单滚且测速先于诊断');
-    await game('document.getElementById("pc-road-detail-back").click();document.getElementById("pc-road-browse-all").click();true');
+    await clickActual('pc-road-run-close');
+    assert.equal(await game('!document.getElementById("pc-road-home").hidden&&!document.getElementById("pc-padding-options").open&&document.activeElement.id==="pc-road-task-detail"'),true,'关闭运行详情一次返回首页并恢复焦点');
+    await game('document.getElementById("pc-road-browse-all").click();true');
   }
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await roadView('home');await game('document.getElementById("pc-road-task-detail").click();document.querySelector(".pc-run-diagnostic").open=true;true');
@@ -767,7 +790,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await game('localStorage.setItem("gachamon-save-v1",window.__terminalRaw);delete window.__terminalRaw;document.getElementById("pc-offline-tab-manual").click();true');
   await delay(1200);
   await game('document.getElementById("pc-tab-road").click();true');await roadView('home');await game('document.getElementById("pc-road-task-detail").click();true');
-  const priorDetail=await detailSnapshot();assert.ok(priorDetail.detailVisible&&priorDetail.view==='detail','真实入口进入独立运行详情 '+JSON.stringify(priorDetail));
+  const priorDetail=await detailSnapshot();assert.ok(priorDetail.detailVisible&&priorDetail.view==='detail'&&await game('!document.getElementById("pc-road-home").hidden'),'真实入口原地展开运行详情 '+JSON.stringify(priorDetail));
   // 此前已打开的详情不再点击将它关闭；此前未打开的仍从原生摘要实际打开。
   await setDisclosure('.pc-metrics-details');
   await game('window.__smokeMetrics=document.querySelector(".pc-metrics-details");window.__smokeNearest=document.getElementById("pc-nearest-diagnostic");true');
@@ -838,7 +861,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await clickActual('pc-road-browser-settings');await prefOpen('interrupt');await clickActual('pc-auto-reselect');
   await game(`(()=>{const seconds=document.getElementById('pc-reselect-seconds');seconds.value=5;seconds.dispatchEvent(new Event('change',{bubbles:true}));})();true`);
   await prefBack();await prefBack();
-  await game(`(()=>{const input=document.getElementById('pc-road-browse-search');input.value=` + JSON.stringify(name) + `;input.dispatchEvent(new Event('input',{bubbles:true}));
+  await game(`(()=>{const auto=document.getElementById('pc-road-auto-name');auto.value=`+JSON.stringify(name)+`;auto.dispatchEvent(new Event('input',{bubbles:true}));const input=document.getElementById('pc-road-browse-search');input.value=` + JSON.stringify(name) + `;input.dispatchEvent(new Event('input',{bubbles:true}));
     const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.wildN=120;save.adv.node=5;
     localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
   await delay(1200);
@@ -847,7 +870,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.equal(await game('document.querySelector("#pc-list .pc-row.active .pc-row-name").textContent'), name);
   assert.match(await game('document.getElementById("pc-track").textContent'), /中断后已重新探测/);
   assert.equal(await game('JSON.parse(localStorage.getItem("gachamon-save-v1")).wildN'), 120);
-  await game(`document.getElementById("pc-road-browse-clear").click();
+  await game(`const auto=document.getElementById('pc-road-auto-name');auto.value='';auto.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById("pc-road-browse-clear").click();
     (()=>{const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.adv.node=1;save.wildN=121;
     localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
   await delay(1200);
@@ -868,7 +891,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await roadView('home');
     for(const page of ['home','settings','detail','browser']){
       await roadView(page);
-      assert.deepEqual(await taskBarHit(),{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
+      const actionHit=await taskBarHit();if(!actionHit.controls)console.log('任务动作命中诊断',await game(`(()=>['pc-road-task-pause','pc-road-task-more','pc-road-task-change'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect(),node=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,disabled:e.disabled,rect:r.toJSON(),hit:node?.id||node?.className,view:document.getElementById('pc-road-panel').dataset.view};}))()`));assert.deepEqual(actionHit,{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
     }
     const beforeName=await game('document.querySelector("#pc-track .pc-track-heading strong")?.textContent');
     await game('document.getElementById("pc-road-task-change").click();true');
@@ -882,6 +905,20 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.equal(await game('document.getElementById("pc-road-task-pause").getBoundingClientRect().height'),0,'暂停后的设置页不能继续');
   await prefOpen('dex');await prefBack();await roadView('detail');await roadView('home');await delay(1200);
   assert.deepEqual(await tracked(),{...pauseBefore,auto:false},'暂停保留目标、切页不启动');
+  // 原目标已暂停时，再次搜索同一精灵不能误恢复，也不能让操作栏遮住搜索框。
+  await call('Emulation.setDeviceMetricsOverride',{width:560,height:850,deviceScaleFactor:1,mobile:false},session);
+  await game(`(()=>{const e=document.getElementById('pc-road-search');e.value=${JSON.stringify(pauseBefore.name)};
+    e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('pc-road-find').click();return true;})()`);
+  await delay(450);
+  const pausedSearch=await game(`(()=>{const g=id=>document.getElementById(id);
+    return {summary:g('pc-road-task-summary').innerText,visible:g('pc-road-task-summary').offsetHeight>0,
+      eta:g('pc-road-task-eta').offsetHeight,clear:g('pc-road-search').getBoundingClientRect().top>=g('pc-road-task-actions').getBoundingClientRect().bottom-1};})()`);
+  assert.ok(pausedSearch.visible&&pausedSearch.clear&&!pausedSearch.eta&&pausedSearch.summary.includes('已暂停'),JSON.stringify(pausedSearch));
+  assert.deepEqual(await tracked(),{...pauseBefore,auto:false},'暂停后再次查询仅预览');
+  const previewShot=await call('Page.captureScreenshot',{format:'png'},session);
+  fs.writeFileSync(path.join(temp,'road-paused-preview.png'),Buffer.from(previewShot.data,'base64'));
+  await clickActual('pc-road-filter-clear');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(120);
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),pauseRaw,'暂停与切页不消费或写入游戏');
   await clickActual('pc-road-task-pause');await delay(120);assert.equal(await game('document.getElementById("pc-auto-track").checked'),true,'运行页明确继续原目标');
   // 最后在运行详情真实点击停止，不改变原生模拟存档；空闲不显示动作。

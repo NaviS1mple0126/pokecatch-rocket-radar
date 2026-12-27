@@ -133,3 +133,14 @@ test('进图等待与投球条件变更去重并记录，导出不包含实时�
   assert.equal(journal.list().filter(r => r.type === 'conditions').length, 2);
   assert.doesNotMatch(journal.exportText(), /trainer|uid|scope/);
 });
+
+test('停止原因直达日志只显示同精确物种与目标K，查看全部后恢复普通记录',()=>{
+  const out={rows:[],replaceChildren(...rows){this.rows=rows;}},status={},all={},exp={},clear={};
+  const box={open:true,querySelector:s=>({'ol':out,'[role="status"]':status,'[data-journal="all"]':all,'[data-journal="export"]':exp,'[data-journal="clear"]':clear}[s]),addEventListener(){}};
+  const ctx=load({document:{createElement:()=>({})}}),now=Date.now();
+  const journal={list:()=>[{at:now,type:'state',text:'目标停止',target:25,K:100},{at:now,type:'state',text:'其他场次',target:25,K:101},{at:now,type:'state',text:'其他精灵',target:10,K:100}]};
+  const ui=ctx.PCG_ROAD_JOURNAL.bind({querySelector:()=>box},journal);
+  ui.focusRound(25,100);assert.equal(out.rows.length,1);assert.match(out.rows[0].textContent,/目标停止/);assert.equal(all.hidden,false);
+  ui.focusRound(25,99);assert.equal(out.rows.length,0);assert.match(status.textContent,/暂无本轮记录/);
+  all.onclick();assert.equal(out.rows.length,3);assert.equal(all.hidden,true);
+});

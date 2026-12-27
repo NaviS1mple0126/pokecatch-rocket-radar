@@ -22,8 +22,8 @@
   window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false;
   let autoTrack = !$('pc-road-browse-search') && UI.defaults.autoTrack, roadMode=autoTrack?'automatic':'idle';
   let candidateScope = UI.defaults.candidateScope;
-  let candidateName = '', candidateTier = 'all';
-  let candidateSort = 'dex', showAll = false, autoReselect = false;
+  let candidateName = '', candidateTier = 'all',autoName='',autoTier='all';
+  let candidateSort = 'dex', browseSort='dex', browseScope='all', showAll = false, autoReselect = false;
   const reselect = window.PCG_TRACKING_RECOVERY.createReselect();
   let track = null, queuedRoadSelection = null; // { id, name, chId, j, entryK, K }
   let hasChosenTarget = false, cancelFollowVisible = false;
@@ -36,7 +36,7 @@
       if (p.ready && p.live && p.base <= record.K && window.PCG_BERRIES.scope(live.save) === record.scope) roadBrowser.view(record.K, p.base, record.id); else roadBrowser.recommend(); },
     captured: (finished, save, cleared) => { $('pc-capture-last').textContent = '上轮 ' + finished.name + '：已核实异色入包'; journal.record('result', '已核实异色入包', finished, save);
       roadBrowser.finish(finished.K); if (cleared) { displayPlan.reset(); $('pc-track').innerHTML = UI.tracking(null); } },
-    view: (record, base) => roadBrowser.view(record.K, base, record.id), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
+    view: (record, base, explicit) => roadBrowser.view(record.K, base, record.id,explicit), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
     canChange: (save, base,cancelling=false) => !!save && !( !cancelling&&autoTrack&&track?.fixedTarget&&!track.failure&&!track.restarted&&(runner?.critical||(track.entries||[]).some(k=>k>=base&&k-base<=(runner?.lead||5)))) && !(track?.restarted && track.scope === window.PCG_BERRIES.scope(save) && window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') });
   let isActing = false, runner = null, padding = null, offlineHold = false, manualOfflineHold = false, autoOfflineHold = false, fastPadding = false;
   let trackBerry = false, trackBerryLastAt = {};
@@ -71,7 +71,7 @@
   let targetBerryBusy = false, targetBerryFeedback = '';
   let targetCapture = false, targetShiny = false, berryOpportunity = null, opportunityScanKey = '';
   const nearPreview = window.PCG_TARGET_BERRIES.createPreview(), preview = window.PCG_TARGET_BERRIES.createPreview(), visiblePreview = window.PCG_TARGET_BERRIES.createPreview();
-  const previewFilter = () => JSON.stringify([candidateSort, candidateName, candidateTier, candidateScope]);
+  const autoFilter=()=> $('pc-road-browse-search')?{name:autoName,tier:autoTier}:{name:candidateName,tier:candidateTier}; const previewFilter = () => JSON.stringify([candidateSort, autoFilter(), candidateScope]);
   let previewOnly = true;
   const berryRetryTimes = () => Object.fromEntries(Object.keys(window.PCG_BERRIES.catalog).map(key =>
     [key, Math.max(trackBerryLastAt[key] || 0, berryAuto.availableAt(key))]));
@@ -89,7 +89,7 @@
   const targetBerryPlanner = window.PCG_TARGET_BERRIES.create();
   const readTargetBerry = () => window.PCG_NATIVE_NAVIGATION
     ? window.PCG_NATIVE_NAVIGATION.read() : window.PCG_SAVE.read(true);
-  const browsingFruit = () => roadBrowser.exact ? !roadBrowser.exactRunning : (!!candidateName.trim() || roadBrowser.inspecting || (activeTab === 'road' && !$('pc-panel').hidden && !!$('pc-preview').querySelector?.('details[open]')));
+  const browsingFruit = () => roadBrowser.exact ? !roadBrowser.exactRunning : ((!$('pc-road-browse-search')&&!!candidateName.trim()) || roadBrowser.inspecting || (activeTab === 'road' && !$('pc-panel').hidden && !!$('pc-preview').querySelector?.('details[open]')));
   let feedbackUntil = 0;
   function fruitNotice(message) {
     feedbackUntil = Date.now() + 8000;
@@ -622,23 +622,24 @@
   });
   $('pc-show-all').onchange = e => { showAll = e.target.checked; updateUI(); };
   const queryInput=$('pc-road-search'),browseInput=$('pc-road-browse-search'),queryScope=()=>window.PCG_BERRIES.scope(readTargetBerry()),goal=()=>Math.min(99,Math.max(1,Math.floor(Number($('pc-road-query-count')?.value)||1)));
-  if(browseInput){queryInput.oninput=e=>roadBrowser.localInput(e.target.value,queryScope());queryInput.onfocus=()=>roadBrowser.localInput(queryInput.value,queryScope());const submit=()=>{const rows=roadBrowser.suggestions(queryInput.value).filter(r=>r.name===queryInput.value.trim()||String(r.id)===queryInput.value.trim().replace(/^#/,''));if(rows.length===1)roadBrowser.selectExact(rows[0].id,queryScope());else roadBrowser.localInput(queryInput.value,queryScope());};$('pc-road-find').onclick=submit;queryInput.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault?.();submit();}};}
+  if(browseInput)roadBrowser.bindSearch(queryScope);
   (browseInput||queryInput).oninput = e => { if(browseInput||!$('pc-road-suggestions')){candidateName=e.target.value;$('pc-list').scrollTop=0;updateUI();}else roadBrowser.localInput(e.target.value,queryScope()); };
   if(!browseInput)queryInput.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault?.();$('pc-road-find').onclick?.();}};
-  $('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
-  $('pc-road-sort').onchange = e => { candidateSort = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  if($('pc-road-auto-name'))$('pc-road-auto-name').oninput=e=>{autoName=String(e.target.value||'');updateUI();};if($('pc-road-auto-tier'))$('pc-road-auto-tier').onchange=e=>{autoTier=e.target.value||'all';updateUI();};$('pc-road-rarity').onchange = e => { candidateTier = e.target.value; $('pc-list').scrollTop = 0; updateUI(); };
+  $('pc-road-sort').onchange = e => { candidateSort = e.target.value; updateUI(); }; if($('pc-road-browse-sort'))$('pc-road-browse-sort').onchange=e=>{browseSort=['dex','near','rarity'].includes(e.target.value)?e.target.value:'dex';$('pc-list').scrollTop=0;updateUI();};if($('pc-road-browse-scope'))$('pc-road-browse-scope').onchange=e=>{browseScope=UI.normalizeScope(e.target.value);$('pc-list').scrollTop=0;updateUI();};
   const clearBrowse=()=>{candidateName='';candidateTier='all';(browseInput||queryInput).value='';$('pc-road-rarity').value='all';$('pc-list').scrollTop=0;updateUI();};
   $('pc-road-filter-clear').onclick=browseInput?()=>roadBrowser.clearQuery():clearBrowse;if($('pc-road-browse-clear'))$('pc-road-browse-clear').onclick=clearBrowse;
-  const syncRoadActions=()=>{const target=reservation.record||track,actions=$('pc-road-task-actions'),pause=$('pc-road-task-pause'),stop=$('pc-road-task-stop');if(actions){actions.hidden=!target&&!autoTrack;actions.dataset.running=String(!!autoTrack);actions.dataset.mode=reservation.record?.fixedTarget?'fixed':roadMode;}if(pause){pause.textContent=autoTrack?'暂停':'继续追踪';pause.disabled=!autoTrack&&(!target||!!reservation.record?.paused||!!track?.failure);}if(stop){stop.disabled=!target&&!autoTrack;stop.textContent=target?'取消目标':'停止自动补图鉴';}window.PCG_ROAD_VIEW?.refreshSettings?.();}; const pauseTask=()=>{autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();pace.reset();roadPrefs.remember();updateUI();}; if($('pc-road-task-pause'))$('pc-road-task-pause').onclick=()=>{if(autoTrack)pauseTask();else if(track&&!track.failure&&!reservation.record?.paused||reservation.active&&!reservation.record?.paused){enableForSelection();updateUI();}};if($('pc-road-task-stop'))$('pc-road-task-stop').onclick=()=>{pauseTask();if(!reservation.cancel()&&!track?.restarted){cancelFollowVisible=!!track;track=null;hasChosenTarget=false;roadMode='idle';roadPrefs.remember();updateUI();}};if($('pc-road-auto-recommend'))$('pc-road-auto-recommend').onclick=()=>{if(reservation.record?.fixedTarget)return;roadMode='automatic';roadBrowser.recommend();enableForSelection();cancelFollowVisible=false;hasChosenTarget=false;updateUI();};
+  const retryTarget=()=>reservation.record?.paused||track?.failure&&(!autoTrack||reservation.locked||!autoReselect)?(reservation.record||track):null;
+  const syncRoadActions=()=>{const target=reservation.record||track,actions=$('pc-road-task-actions'),pause=$('pc-road-task-pause'),stop=$('pc-road-task-stop');const recordButton=$('pc-road-stop-record');if(recordButton){recordButton.hidden=!(target&&(retryTarget()?.id||track?.failure||reservation.record?.paused));recordButton.onclick=()=>{if(target?.scope===queryScope()){journalUI.focusRound?.(target.id,target.K);window.PCG_ROAD_VIEW?.openJournal?.(recordButton);}};}if(actions){actions.hidden=!target&&!autoTrack;actions.dataset.running=String(!!autoTrack);actions.dataset.mode=reservation.record?.fixedTarget?'fixed':roadMode;}if(pause){pause.textContent=autoTrack?'暂停':'继续追踪';pause.disabled=!autoTrack&&(!target||!!reservation.record?.paused||!!track?.failure);}if(pause&&retryTarget()?.id){pause.disabled=false;pause.textContent='重新查找';pause.title='重新查找当前精灵，仅预览，不自动恢复';}else if(pause)pause.title='暂停保留目标，继续后仍追当前目标';if(stop){stop.disabled=!target&&!autoTrack;stop.textContent=target?'取消目标':'停止自动补图鉴';}window.PCG_ROAD_VIEW?.refreshSettings?.();}; const pauseTask=()=>{autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();pace.reset();roadPrefs.remember();updateUI();}; if($('pc-road-task-pause'))$('pc-road-task-pause').onclick=()=>{if(retryTarget()?.id&&window.PCG_ROAD_VIEW?.current!=='settings'){const target=retryTarget();if(target.scope===queryScope()){if(autoTrack)pauseTask();roadBrowser.selectExact(target.id,target.scope);}}else if(autoTrack)pauseTask();else if(track&&!track.failure&&!reservation.record?.paused||reservation.active&&!reservation.record?.paused){enableForSelection();updateUI();}};if($('pc-road-task-stop'))$('pc-road-task-stop').onclick=()=>{pauseTask();if(!reservation.cancel()&&!track?.restarted){cancelFollowVisible=!!track;track=null;hasChosenTarget=false;roadMode='idle';roadPrefs.remember();updateUI();}};if($('pc-road-auto-recommend'))$('pc-road-auto-recommend').onclick=()=>{if(reservation.record?.fixedTarget)return;roadMode='automatic';roadBrowser.recommend();enableForSelection();cancelFollowVisible=false;hasChosenTarget=false;updateUI();};
   const roadPrefs = window.PCG_ROAD_PREFERENCES.bind({ get: $, changed: updateUI,
-    read: () => ({ autoTrack, roadMode, filterDex: true, includeNonBonusForms: candidateScope !== "bonus", candidateScope, candidateSort, candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
+    read: () => ({ autoTrack, roadMode, filterDex: true, includeNonBonusForms: candidateScope !== "bonus", candidateScope, candidateSort, browseSort,browseScope,autoName,autoTier,candidateTier, candidateName, showAll, trackBerry, previewOnly, targetCapture, targetShiny,
       details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot,recentSearches:roadBrowser.recent,savedSearch:roadBrowser.savedQuery,reservation: reservation.record, cancelFollowVisible }),
     apply: value => {
       roadBrowser.restore(value.browse,value.recentSearches,value.savedSearch); reservation.restore(value.reservation); cancelFollowVisible = value.cancelFollowVisible === true;
       roadMode=value.reservation?.fixedTarget?'fixed':value.roadMode||'idle';autoTrack=$('pc-auto-track').checked=value.autoTrack===true&&(!browseInput||roadMode!=='idle')&&!value.reservation?.paused;
       candidateScope = $('pc-road-scope').value = UI.normalizeScope(value.candidateScope);
-      candidateSort = $('pc-road-sort').value = value.candidateSort;
-      candidateTier = $('pc-road-rarity').value = value.candidateTier || 'all'; candidateName = (browseInput||queryInput).value = value.candidateName || '';if(browseInput)queryInput.value='';
+      candidateSort = $('pc-road-sort').value = value.candidateSort; browseSort=['dex','near','rarity'].includes(value.browseSort)?value.browseSort:'dex';browseScope=UI.normalizeScope(value.browseScope??'all');if($('pc-road-browse-sort'))$('pc-road-browse-sort').value=browseSort;if($('pc-road-browse-scope'))$('pc-road-browse-scope').value=browseScope;
+      candidateTier = $('pc-road-rarity').value = value.candidateTier || 'all'; candidateName = (browseInput||queryInput).value = value.candidateName || '';if(browseInput){queryInput.value='';autoName=String(value.autoName||'');autoTier=value.autoTier||'all';if($('pc-road-auto-name'))$('pc-road-auto-name').value=autoName;if($('pc-road-auto-tier'))$('pc-road-auto-tier').value=autoTier;}
       showAll = $('pc-show-all').checked = value.showAll;
       trackBerry = value.trackBerry; previewOnly = !trackBerry;
       targetCapture = $('pc-target-capture').checked = value.targetCapture;
@@ -652,7 +653,7 @@
   const buildRouting = (save, base, K, engine, odds, tier) =>
     window.PCG_ROAD_DISPLAY_PLAN.buildRouting(routingCache ||= new Map(), save, base, K, engine, odds, tier);
   const planNext = (save, base, scan, engine, odds, ignoreCurrent = false, inventoryFor) => window.PCG_ROAD_DISPLAY_PLAN.planNext({
-    save, base, scan, odds, ignoreCurrent, track, nearFilter:candidateSort==='near'?{name:candidateName,tier:candidateTier}:null, includeNonBonusForms: candidateScope, inventoryFor, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
+    save, base, scan, odds, ignoreCurrent, track, nearFilter:candidateSort==='near'||autoFilter().name||autoFilter().tier!=='all'?autoFilter():null, includeNonBonusForms: candidateScope, inventoryFor, routingFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier) });
   function chapterName(chId) {
     const raw = (window.PC_CATCH.ch[chId] && window.PC_CATCH.ch[chId].n) || ('第 ' + (chId + 1) + ' 章');
     return zhChapterMap[raw] || raw;
@@ -732,31 +733,31 @@
       avail = avail.map(enrich);
       avail.forEach(s => { s.shinyPriority = window.PCG_CAPTURE_OUTCOME.priority(s); });
       avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
-      const recoveryRows = avail;
-      const { view, invalidBrowse, status, lookup, exact, allowRandom, lookupIds, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms: candidateScope, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
-        routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier), lookupContext:engine.cacheKey()+'|'+save.adv?.chapter+'|'+JSON.stringify(save.adv?.capture), findPreview:(hit,raw)=>nearPreview(save,hit,raw,{...opportunityOptions(),base,mode:candidateSort,name:candidateName,tier:candidateTier,includeNonBonusForms:candidateScope}).proposals, lookupPreview:(hit,raw,targetIds)=>nearPreview(save,hit,raw,{...opportunityOptions(),base,targetIds,inventory:inventoryFor(),includeNonBonusForms:'all',compareCapture:true,lookupExperiment:true}).proposals,
+      const recoveryRows = avail, displayScope=browseInput&&roadBrowser.allMode?browseScope:candidateScope, displaySort=browseInput&&roadBrowser.allMode?browseSort:candidateSort;
+      const { view, invalidBrowse, status, lookup, exact, allowRandom, lookupIds, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms: displayScope, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
+        routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier), lookupContext:engine.cacheKey()+'|'+save.adv?.chapter+'|'+JSON.stringify(save.adv?.capture)+'|'+Object.keys(window.PCG_BERRIES.catalog).map(k=>window.PCG_BERRIES.count(save,k)).join(','), findPreview:(hit,raw)=>nearPreview(save,hit,raw,{...opportunityOptions(),base,mode:displaySort,name:candidateName,tier:candidateTier,includeNonBonusForms:displayScope}).proposals, lookupPreview:(hit,raw,targetIds)=>nearPreview(save,hit,raw,{...opportunityOptions(),base,targetIds,inventory:inventoryFor(),includeNonBonusForms:'all',compareCapture:true,lookupExperiment:true}).proposals,
         choose: browsing => displayPlan.choose(save, base, odds, track, planned,
           () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true, inventoryFor), browsing) });
-      $('pc-road-browse-status').textContent = status;const targetResults=$('pc-road-target-results');if(targetResults){targetResults.hidden=!exact;if(!exact)targetResults.innerHTML='';} const hasDexTarget = avail.some(row => UI.displayDexPass(row, candidateScope) && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
+      $('pc-road-browse-status').textContent = status;const targetResults=$('pc-road-target-results');if(targetResults){targetResults.hidden=!exact;if(!exact){targetResults.innerHTML='';targetResults.formGroupsMarkup=null;}} const hasDexTarget = UI.filterCandidates(avail,autoFilter()).some(row => UI.displayDexPass(row, candidateScope) && row.captureOutcome.state === 'catch' && window.PCG_ROUTING.selectRoute(row, base, true));
       const viewFruit=paintRoad&&activeTab==='road'&&!$('pc-panel').hidden; const showPreview = (trackBerry || viewFruit) && next && berryAuto.state(save).loaded;
       const plannedFruit = showPreview && preview(save, next, avail, { ...opportunityOptions(), base,
-        mode: candidateSort, name: candidateName, tier: candidateTier, includeNonBonusForms: candidateScope });
+        mode: candidateSort, ...autoFilter(), includeNonBonusForms: candidateScope });
       const authorized = trackBerry && autoTrack && !offlineHold && !track?.failure && !track?.restarted; const canStartFruit = riskAccepted() && !offlineHold && !track?.failure && !track?.restarted && roadPrefs.ready;
       let lookupPlans=paintRoad&&lookup&&view.next?nearPreview(save,view.next,view.raw,{...opportunityOptions(),base,targetIds:lookupIds,inventory:inventoryFor(),includeNonBonusForms:'all',compareCapture:true,lookupExperiment:true}).proposals:[];if(exact)lookupPlans=lookupPlans.flatMap(p=>{const r=window.PCG_ROAD_DISPLAY_PLAN.exactRow(p.track,base,allowRandom);return r?[{...p,track:r}]:[];});
       let previewRows = viewFruit && view.next && berryAuto.state(save).loaded ?
-        (!lookup&&view.K === K ? plannedFruit : visiblePreview(save, view.next, view.raw, { ...opportunityOptions(), base, mode: candidateSort, name: lookup?'':candidateName, tier: lookup?'all':candidateTier, targetIds:lookupIds, includeNonBonusForms: lookup?'all':candidateScope })) : null;if(exact&&previewRows)previewRows={...previewRows,proposals:lookupPlans};
+        (!lookup&&view.K === K&&!roadBrowser.allMode ? plannedFruit : visiblePreview(save, view.next, view.raw, { ...opportunityOptions(), base, mode: displaySort, name: lookup?'':candidateName, tier: lookup?'all':candidateTier, targetIds:lookupIds, includeNonBonusForms: lookup?'all':displayScope })) : null;if(exact&&previewRows)previewRows={...previewRows,proposals:lookupPlans};
       const fixedSelection=exact===true||!!browseInput&&roadMode!=='automatic';const chooseFruit = proposal => {
         const fresh = readTargetBerry(), currentBase = window.PCG_ROAD_SHINY.wildBase(fresh).base;
         if (fixedSelection&&autoTrack&&runner?.critical&&track?.id!==proposal?.track?.id) return fruitNotice('原目标已临近进图，等本轮结算再切换');
         if (!canStartFruit || !riskAccepted() || offlineHold || isActing || berryAuto.busy || targetBerryBusy || !fresh || !proposal?.track || proposal.track.K !== roadBrowser.displayK) return fruitNotice('当前无法预约，等待实时进度或本轮结算');
         const inv = window.PCG_SHINY_INVENTORY.create(fresh), id = proposal.track.id;
         const verified = window.PCG_TARGET_BERRIES.rebuildReservation(proposal, fresh, reservationOptions(true));
-        if (fixedSelection&&!allowRandom&&!window.PCG_ROAD_DISPLAY_PLAN.exactRow(verified?.track||{},currentBase,false))return fruitNotice('随机形态未授权放宽，不能用果追踪');if (!verified?.track?.safe || !['ready','waiting','confirmed'].includes(verified.state)) return fruitNotice(verified?.reason || '树果方案已变化，请重新选择'); if (!(lookup?matches(proposal.track):UI.displayDexPass({...proposal.track, collection: inv.inspect(id), shinyBonusGain: inv.bonusGain(id)}, candidateScope)) || !reservation.select({...proposal,oneTimeFruit:fixedSelection||!trackBerry, oneTimeTrack:fixedSelection||!autoTrack,fixedTarget:fixedSelection,goal:goal(),allowRandom}, fresh, currentBase)) return fruitNotice('候选已变化或本轮未结算，请重新选择');
-        queuedRoadSelection = null; enableForSelection(); fruitNotice('已锁定' + proposal.track.name + ' · 等待实际果效与路线复核'); updateUI();
+        if (fixedSelection&&!allowRandom&&!window.PCG_ROAD_DISPLAY_PLAN.exactRow(verified?.track||{},currentBase,false))return fruitNotice('随机形态未授权放宽，不能用果追踪');if (!verified?.track?.safe || !['ready','waiting','confirmed'].includes(verified.state)) return fruitNotice(verified?.reason || '树果方案已变化，请重新选择'); if (!(lookup?matches(proposal.track):UI.displayDexPass({...proposal.track, collection: inv.inspect(id), shinyBonusGain: inv.bonusGain(id)}, displayScope)) || !reservation.select({...proposal,oneTimeFruit:fixedSelection||!trackBerry, oneTimeTrack:fixedSelection||!autoTrack,fixedTarget:fixedSelection,goal:goal(),allowRandom}, fresh, currentBase)) return fruitNotice('候选已变化或本轮未结算，请重新选择');
+        roadBrowser.selected(proposal.track.K,currentBase,id);queuedRoadSelection = null; enableForSelection(); fruitNotice('已锁定' + proposal.track.name + ' · 等待实际果效与路线复核'); updateUI();
       }; if (paintRoad) UI.renderPreview($('pc-preview'), previewRows?.proposals, authorized, chooseFruit, true);
       if (reservation.active) { berryOpportunity = null; opportunityScanKey = ''; }
       else if (!authorized || cancelFollowVisible || track?.manual || selection || retry.ready || browsingFruit()) { berryOpportunity = null; opportunityScanKey = ''; }
-      else if (plannedFruit?.best || hasDexTarget || candidateName || candidateTier !== 'all') {
+      else if (plannedFruit?.best || hasDexTarget || autoFilter().name || autoFilter().tier !== 'all') {
         berryOpportunity = plannedFruit?.best || null; opportunityScanKey = '';
       } else {
         const proposalKey = engine.cacheKey() + '|' + Math.floor(Date.now() / 5000) + '|' +
@@ -770,8 +771,8 @@
       if (berryOpportunity) berryOpportunity.filter = previewFilter();
       avail = UI.displayDexCandidates(avail, candidateScope);
       const listOptions = { name: candidateName, tier: candidateTier, capturableOnly: !showAll };
-      const displayed = view.rows(recoveryRows, enrich, candidateSort);
-      const displayRows = lookup ? displayed.filter(matches).map(row=>exact?(window.PCG_ROAD_DISPLAY_PLAN.exactRow(row,base,allowRandom)||{...row,safe:false,routes:[]}):row) : UI.displayDexCandidates(displayed, candidateScope);
+      const displayed = view.rows(recoveryRows, enrich, roadBrowser.allMode&&displaySort==='near'?'entry':displaySort);
+      const displayRows = lookup ? displayed.filter(matches).map(row=>exact?(window.PCG_ROAD_DISPLAY_PLAN.exactRow(row,base,allowRandom)||{...row,safe:false,routes:[]}):row) : UI.displayDexCandidates(displayed, displayScope);
       const filtered = UI.filterCandidates(displayRows, lookup ? {} : listOptions), fruitRows=paintRoad?UI.fruitCandidates({proposals:previewRows?.proposals,experiments:lookupPlans,actual:filtered,save,base,authorized:canStartFruit&&!isActing&&!berryAuto.busy&&!targetBerryBusy,globalEnabled:trackBerry,canSpend:berryAuto.canSpend,selected:berryAuto.state(save).selected,lead:runner?.lead||5}):[],fruitMap=new Map(fruitRows.map(s=>[s.id,s]));
       const arrivalChecked = rows => {
         const head = rows.slice(0, 8).map(s => ({ row: s, risk: arrivalRisk.assess(
@@ -781,18 +782,18 @@
         return [...head.map(x => x.row), ...rows.slice(8)];
       };
       const pickSafe = rows => UI.prioritizeReachable(rows,base).find(s => UI.actionable(s,base));
-      const autoPickSafe = () => pickSafe(arrivalChecked(candidateSort==='near'?UI.filterCandidates(avail,listOptions):avail));
-      const eligibleRows=displayRows.filter(s=>UI.actionable(s,base)), shownRows=filtered.filter(s=>UI.actionable(s,base)); $('pc-count').innerText = `${UI.displayGroupCount(shownRows, candidateScope)} / ${UI.displayGroupCount(eligibleRows, candidateScope)}`+(fruitRows.length?' · 需果 '+fruitRows.length:'');
-      $('pc-count').title = `可追踪形态 ${shownRows.length} / ${eligibleRows.length}（${UI.byForm(candidateScope)?'按形态':'按图鉴分组'}，不重复计入已选目标）`+(fruitRows.length?'；另有 '+fruitRows.length+' 种用果预演，其中 '+fruitRows.filter(s=>s.fruitAvailable).length+' 种可预约':'');
-      $('pc-road-sort-label').textContent = candidateSort==='near'?'优先最近可追点 · 不更换已选目标':candidateScope === 'all' ? (candidateSort === 'rarity' ? '加成收益优先 · 同类稀有度优先' : '加成收益优先 · 同类补图鉴优先') : candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
+      const autoPickSafe = () => pickSafe(arrivalChecked(UI.filterCandidates(avail,{...autoFilter(),capturableOnly:true})));
+      const eligibleRows=displayRows.filter(s=>UI.actionable(s,base)), shownRows=filtered.filter(s=>UI.actionable(s,base)); $('pc-count').innerText = `${UI.displayGroupCount(shownRows, displayScope)} / ${UI.displayGroupCount(eligibleRows, displayScope)}`+(fruitRows.length?' · 需果 '+fruitRows.length:'');
+      $('pc-count').title = `可追踪形态 ${shownRows.length} / ${eligibleRows.length}（${UI.byForm(displayScope)?'按形态':'按图鉴分组'}，不重复计入已选目标）`+(fruitRows.length?'；另有 '+fruitRows.length+' 种用果预演，其中 '+fruitRows.filter(s=>s.fruitAvailable).length+' 种可预约':'');
+      $('pc-road-sort-label').textContent = displaySort==='near'?'优先最近可追点 · 不更换已选目标':candidateScope === 'all' ? (candidateSort === 'rarity' ? '加成收益优先 · 同类稀有度优先' : '加成收益优先 · 同类补图鉴优先') : candidateSort === 'rarity' ? '属性加成优先 · 同类高稀有度优先' : '属性加成优先 · 同类补图鉴收益优先';
       // 顶部最近闪点与收益规划目标分别展示，不能把远期目标当作途中不会有闪光。
       const nearest = save.adv?.event || save.adv?.zone || save.adv?.league || save.adv?.tower ? null
         : scan.merged?.find(hit => hit.gap >= 0 && odds.eligible(save.adv?.chapter ?? 0, hit.tier));
       if (view.next || nearest) $('pc-status').innerHTML = UI.status({ base, gap: view.gap, targetK: view.K, phase: engine.phase, tier: view.next?.tier,
         nearestGap: nearest?.gap ?? null, actual: odds.at(save.adv?.chapter ?? 0) });
       $('pc-status-details').innerHTML = invalidBrowse ? '' : UI.statusDetails({ base, gap: view.gap, targetK: view.K, actual: odds.at(save.adv?.chapter ?? 0) });
-      if (paintRoad) {const diagnostic=window.PCG_ROAD_DIAGNOSTIC.update($,{nearest,base,save,odds,inventory,targetK:view.next?view.K:null,track:track||reservation.record,includeNonBonusForms:candidateScope,name:candidateName,tier:candidateTier,showAll,routingFor:hit=>buildRouting(save,base,base+hit.gap,engine,odds,hit.tier)});
-        roadBrowser.compare({nearest,base,view,track:track||reservation.record,preview:nearPreview,options:{...opportunityOptions(),odds,inventory,mode:candidateSort,enabled:viewFruit||trackBerry,authorized,allowCapture:targetCapture,lookupPlans,unifiedIds:new Set(fruitMap.keys())},save,scope:candidateScope,filter:listOptions,lookup,diagnostic});roadBrowser.nearPreview(diagnostic,base,window.PCG_BERRIES.scope(save));}
+      if (paintRoad) {const diagnostic=window.PCG_ROAD_DIAGNOSTIC.update($,{nearest,base,save,odds,inventory,targetK:view.next?view.K:null,track:track||reservation.record,includeNonBonusForms:displayScope,name:candidateName,tier:candidateTier,showAll,routingFor:hit=>buildRouting(save,base,base+hit.gap,engine,odds,hit.tier)});
+        roadBrowser.compare({nearest,base,view,track:track||reservation.record,preview:nearPreview,options:{...opportunityOptions(),odds,inventory,mode:displaySort,enabled:viewFruit||trackBerry,authorized,allowCapture:targetCapture,lookupPlans,unifiedIds:new Set(fruitMap.keys())},save,scope:displayScope,filter:listOptions,lookup,diagnostic});roadBrowser.nearPreview(diagnostic,base,window.PCG_BERRIES.scope(save));}
       if (!view.next && !nearest) $('pc-status').innerText = '当前地区暂无可核对闪点';
       const contextKey = engine.cacheKey();
       if (selection) {
@@ -808,7 +809,7 @@
           else { if(selection.start&&riskAccepted()&&!offlineHold)enableForSelection(); note.textContent = ''; retry.message = ''; }
         }
       } else if (retry.ready && next && !reservation.locked) {
-        const first = pickSafe(UI.filterCandidates(avail, listOptions));
+        const first = pickSafe(UI.filterCandidates(avail,{...autoFilter(),capturableOnly:true}));
         if (first) {
           const previousName = track.name;
           chooseTarget(first, K, contextKey, next.tier, save, base);
@@ -828,7 +829,7 @@
       }
       if (autoTrack && roundEnded && !track.fixedTarget) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if ((autoTrack||!browseInput)&&!padding?.returner.active && !reservation.active && !hasChosenTarget && recoveryRows.length) {
-        const first = cancelFollowVisible ? (autoTrack && !roadBrowser.active && view.K === K ? pickSafe(filtered) : null) : autoPickSafe();
+        const first = cancelFollowVisible ? (autoTrack && !roadBrowser.active && view.K === K ? autoPickSafe() : null) : autoPickSafe();
         if (first) {
           chooseTarget(first, K, contextKey, next.tier, save, base);
         }
@@ -893,9 +894,9 @@
       const list = exact&&$('pc-road-target-results')?$('pc-road-target-results'):$('pc-list'), pinnedBox = $('pc-pinned-target');
       const sameScope = !!track && track.scope === window.PCG_BERRIES.scope(save);
       const sameTarget = s => sameScope && track.K === view.K && track.id === s.id;
-      const visible = UI.groupCandidates(UI.prioritizeReachable(filtered,base).filter(s=>UI.actionable(s,base)), candidateScope, base, sameTarget).slice(0, 60);
-      const pin = track && (!visible.some(group => group.rows.some(sameTarget)) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
-      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, candidateScope));
+      const visible = UI.groupCandidates(UI.prioritizeReachable(filtered,base).filter(s=>UI.actionable(s,base)), displayScope, base, sameTarget).slice(0, 60);
+      const pin = !exact && track && (!visible.some(group => group.rows.some(sameTarget)) || ['paused', 'holding', 'missed', 'completed', 'waiting', 'settling', 'deferred'].includes(state));
+      const pinnedRow = pin ? enrich(track) : null, outsidePin = pinnedRow && (!sameScope || track.K !== view.K || !UI.displayDexPass(pinnedRow, displayScope));
       const selectedHtml = pin ? UI.candidate(pinnedRow, { hasShiny: shinyDex.has(track.id),
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,
@@ -904,7 +905,7 @@
       UI.renderCandidateGroups(list, visible, { fruitRows, unavailable: filtered.filter(s=>!UI.actionable(s,base)&&!sameTarget(s)&&!fruitMap.has(s.id)), sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
         viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K + (lookup?'|lookup':''), openUnavailable:lookup, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
         focusedGroup: document.activeElement?.closest?.('#pc-list .pc-other-forms > summary')?.parentElement?.dataset.formGroup,
-        rowOptions: s => ({ actionLabel: fixedSelection&&!sameTarget(s)?(track?'改追 '+s.name:'追踪 '+s.name):'', hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base, active: sameTarget(s) }) });
+        rowOptions: s => ({ distance:exact&&Number.isSafeInteger(view.K)?view.K-base:null, actionLabel: exact&&sameTarget(s)&&retryTarget()?'原任务已暂停':fixedSelection&&!sameTarget(s)?(track||reservation.active?'改追 '+s.name:'追踪 '+s.name):'', hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base, active: sameTarget(s) }) });
       pinnedBox.querySelectorAll('.pc-row').forEach(el => { el.onclick = () => updateUI(); });
       list.querySelectorAll('.pc-row').forEach(el => {
         const scope = window.PCG_BERRIES.scope(save);

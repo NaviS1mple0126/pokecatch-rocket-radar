@@ -4,7 +4,8 @@
   function bind({ get, changed, name, document = root.document }) {
     const $ = id => document.getElementById(id);
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
-    let enabled = false;
+    // 巨人优先运行时固定使用巨人洞窟，单独保留用户上次指定的地图。
+    let enabled = false, customChapter = -1;
     for (const id of ['pc-speed-test', 'pc-speed-clear']) $(id).onclick = () => {
       const controller = get();
       controller?.benchmark(id === 'pc-speed-clear');
@@ -67,14 +68,20 @@
           enabled = event.target.value !== 'off';
           if (!enabled) { changed(false); return; }
         }
-        config = root.PCG_PADDING_STRATEGY.normalize({ ...config,
-          ...(field === 'mode' ? { cutoff: 'opening' } : {}),
-          [field]: field === 'chapter' ? Number(event.target.value) : event.target.value });
+        if (field === 'chapter') customChapter = Number(event.target.value);
+        config = root.PCG_PADDING_STRATEGY.normalize({
+          ...config, [field]: event.target.value, chapter: customChapter
+        });
         mapKey = null; changed(enabled);
       };
     }
-    return { render, settings: () => ({ ...config, enabled }),
-      restore(value) { config = root.PCG_PADDING_STRATEGY.normalize(value); enabled = value?.enabled === true; mapKey = null; } };
+    return { render, settings: () => ({ ...config, enabled, customChapter }),
+      restore(value) {
+        config = root.PCG_PADDING_STRATEGY.normalize(value);
+        customChapter = Number.isInteger(value?.customChapter) ? value.customChapter : config.mode === 'giant' ? -1 : config.chapter;
+        enabled = value?.enabled === true;
+        mapKey = null;
+      } };
   }
   root.PCG_PADDING_UI = { bind };
 })(typeof window !== 'undefined' ? window : globalThis);
