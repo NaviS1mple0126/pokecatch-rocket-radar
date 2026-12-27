@@ -7,7 +7,14 @@ const { names, prepare, retired } = require('./prepare-upload.cjs');
 const policy = require('../update-policy.js');
 const root = path.resolve(__dirname, '..');
 const remote = 'https://github.com/' + policy.REPO + '.git';
-const initial = 'fca19a9516e7e6038573cfffc4ad52a8821d4e20';
+// 仅接受作者核对过的父提交；缺失时不能从远端或历史常量猜测。
+function checkedParent(marker) {
+  if (!fs.existsSync(marker)) throw new Error('缺少 .rocket-main：请对比当前源码与远端 main，核实父提交后再准备发布。');
+  if (!fs.lstatSync(marker).isFile() || fs.realpathSync(marker) !== marker) throw new Error('.rocket-main 路径异常');
+  const expected = fs.readFileSync(marker, 'utf8').trim();
+  if (!/^[a-f0-9]{40}$/.test(expected)) throw new Error('.rocket-main 不是有效的完整提交 SHA');
+  return expected;
+}
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
@@ -39,14 +46,14 @@ function upload(dir, url, expected, dryRun) {
 }
 
 function publish(dryRun) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-publish-'));
   const marker = path.join(root, '.rocket-main');
+  const expected = checkedParent(marker);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-publish-'));
   try {
     const dir = prepare(path.join(tmp, 'source'));
     const run = args => execFileSync(process.execPath, args, { cwd: dir, stdio: 'inherit' });
     run(['scripts/check.cjs']);
     run(['--test', ...names.filter(n => n.endsWith('.test.js'))]);
-    const expected = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : initial;
     const commit = upload(dir, remote, expected, dryRun);
     if (dryRun) return console.log('演练通过，未推送。');
     fs.writeFileSync(marker, commit + '\n', 'utf8');
@@ -63,4 +70,4 @@ if (require.main === module) {
     publish(process.argv.includes('--dry-run'));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { git, upload };
+module.exports = { git, upload, checkedParent };

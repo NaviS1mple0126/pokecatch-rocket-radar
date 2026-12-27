@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { prepare, names, retired } = require('../scripts/prepare-upload.cjs');
-const { git, upload } = require('../scripts/publish.cjs');
+const { git, upload, checkedParent } = require('../scripts/publish.cjs');
 const { restore } = require('../scripts/restore-source-bytes.cjs');
 
 test('白名单不包含凭据、个人文档、旧安装包或临时脚本', () => {
@@ -13,6 +13,38 @@ test('白名单不包含凭据、个人文档、旧安装包或临时脚本', ()
   assert.ok(retired.every(n => !names.includes(n)));
   assert.equal(new Set(names).size, names.length);
   assert.equal(names.some(name => /^(dist|\.agentdocs|\.env|\.rocket-main|\.git\/)|\.log$/.test(name)), false);
+});
+
+test('开发导出覆盖所有现有测试、冒烟、生成器与测试夹具（不自动收录新文件）', () => {
+  const root = path.resolve(__dirname, '..');
+  for (const folder of ['scripts', 'tests', 'tests/fixtures']) {
+    const paths = fs.readdirSync(path.join(root, folder), { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.(?:c?js|json)$/.test(entry.name))
+      .map(entry => folder + '/' + entry.name);
+    assert.deepEqual(paths.filter(name => !names.includes(name)), [], '请先审查缺少的开发文件，然后显式更新白名单');
+  }
+});
+
+test('源工作区出现未审查测试时，在创建导出目录前停止', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-export-guard-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tests'));
+    fs.writeFileSync(path.join(dir, 'tests', 'unreviewed.test.js'), '');
+    const out = path.join(dir, 'export');
+    assert.throws(() => prepare(out, dir), /不会自动收录/);
+    assert.equal(fs.existsSync(out), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('发布基准不存在或不完整时停止，不能回退到历史提交', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-base-test-'));
+  try {
+    const marker = path.join(dir, '.rocket-main');
+    assert.throws(() => checkedParent(marker), /缺少/);
+    fs.writeFileSync(marker, 'main\n'); assert.throws(() => checkedParent(marker), /完整提交/);
+    const sha = 'a1'.repeat(20);
+    fs.writeFileSync(marker, sha + '\r\n'); assert.equal(checkedParent(marker), sha);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('向临时仓库上传，保留未管理文件，拒绝重复版本及远端分叉', () => {

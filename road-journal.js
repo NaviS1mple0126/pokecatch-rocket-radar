@@ -124,18 +124,19 @@
   function bind(host, journal) {
     const box = host.querySelector?.('#pc-road-journal');
     if (!box) return { render() {} };
-    const out = box.querySelector('ol'), status = box.querySelector('[role="status"]');
+    const out = box.querySelector('ol'), status = box.querySelector('[role="status"]'), all=box.querySelector('[data-journal="all"]');let round=null;
     function render() {
       if (!box.open) return;
-      const rows = journal.list().slice(-15).reverse();
+      const rows = (round?journal.list().filter(row=>row.target===round.id&&row.K===round.K):journal.list().slice(-15)).reverse();if(all)all.hidden=!round;
       out.replaceChildren(...rows.map(row => {
         const li = root.document.createElement('li');
         li.textContent = new Date(row.at).toLocaleTimeString('zh-CN', { hour12: false }) + ' · ' + labels[row.type] +
           ' · ' + row.text + (row.K !== null ? '（目标 K=' + row.K + '）' : '');
         return li;
       }));
-      status.textContent = rows.length ? '显示最近15条；导出包含当前账号背包最多200条记录，不含账号或个体UID。' : '当前账号背包暂无记录';
+      status.textContent = round?(rows.length?'本轮目标记录 · '+rows.length+' 条':'当前账号暂无本轮记录'):rows.length ? '显示最近15条；导出包含当前账号背包最多200条记录，不含账号或个体UID。' : '当前账号背包暂无记录';
     }
+    if(all)all.onclick=()=>{round=null;render();};
     box.addEventListener('toggle', render);
     box.querySelector('[data-journal="export"]').onclick = () => {
       try {
@@ -146,7 +147,7 @@
       } catch { status.textContent = '导出失败，请稍后重试'; }
     };
     box.querySelector('[data-journal="clear"]').onclick = () => { journal.clear(); render(); };
-    return { render };
+    return { render, focusRound(id,K){round=Number.isSafeInteger(id)&&Number.isSafeInteger(K)?{id,K}:null;render();} };
   }
   root.PCG_ROAD_JOURNAL = { create, bind, stateName };
 })(typeof window !== 'undefined' ? window : globalThis);

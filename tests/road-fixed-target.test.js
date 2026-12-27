@@ -143,3 +143,68 @@ test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不�
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.equal(get('road-task-actions').hidden,true);
  h.ready();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
+
+test('指定查询和用果预览按同一实时进度显示距闪点场数，切换不授权',()=>{
+ const h=browserFixture(K=>K===600?[route(67001,K)]:[],K=>K===200?[{track:route(67001,K),keys:['enigma-berry']}]:[]);
+ h.api.selectExact(67001,h.scope);h.timers.shift()();
+ const fruit=h.get('pc-road-query-fruit');
+ assert.match(fruit.textContent,/100 场后.*提前 400 场/);
+ assert.doesNotMatch(fruit.textContent,/K \d/);
+ h.base(110);h.update();assert.match(fruit.textContent,/90 场后/);
+ fruit.onclick();assert.match(h.get('pc-road-query-direct').textContent,/490 场后/);
+ assert.equal(h.get('pc-road-query-status').textContent,'');
+ h.get('pc-road-query-direct').onclick();assert.equal(h.result().view.K,600);
+ const html=h.ctx.PCG_HUD_UI.candidate(route(67001,600),{chapter:'路线',distance:490,need:488,actionLabel:'开始追踪'});
+ assert.match(html,/490 场后/);assert.doesNotMatch(html,/488|家族需抓|pc-choice/);
+});
+test('清空后再次查询同一精灵，保持可点击且不启动自动追踪',()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);
+ h.setSave({...h.snapshot(),mons:[]});h.tick();
+ for(let i=0;i<2;i++){
+  const input=get('road-search');input.value='25';input.oninput({target:input});get('road-find').onclick();h.tick();
+  assert.match(get('road-target-results').innerHTML,/pc-quick-plan/);
+  assert.equal(get('auto-track').checked,false);
+  get('road-filter-clear').onclick();h.tick();
+  assert.equal(get('road-target-results').hidden,true);
+ }
+ assert.deepEqual(h.actions,[]);
+});
+
+test('空查询仅主动点击时显示历史，刷新和清空不重复展开',()=>{
+ const h=browserFixture(()=>[]),input=h.get('pc-road-search'),recent=h.get('pc-road-recent');
+ input.value='';h.api.bindSearch(()=>h.scope);h.api.restore(null,[67001,67001]);h.update();
+ input.onfocus();assert.equal(recent.hidden,true);
+ input.onclick();h.update();assert.equal(recent.hidden,false);
+ assert.equal((recent.innerHTML.match(/data-road-recent=/g)||[]).length,1);
+ input.onblur({relatedTarget:null});h.update();assert.equal(recent.hidden,true);
+ input.onclick();h.api.clearQuery();assert.equal(recent.hidden,true);
+});
+
+test('首页切换垫步、关闭再开启均保留刷法与地图',()=>{
+ const h=boot(),get=id=>h.elements.get('pc-padding-'+id);
+ const change=(id,value)=>get(id).onchange({target:{value}});
+ change('mode','custom');change('chapter','0');change('cutoff','items');h.tick();
+ assert.equal(get('cutoff').value,'items');
+ change('mode','off');h.tick();assert.equal(get('cutoff-field').hidden,true);
+ change('mode','giant');h.tick();assert.equal(get('cutoff').value,'items');
+ assert.equal(get('chapter-field').hidden,true);
+ change('mode','custom');h.tick();assert.equal(get('chapter').value,'0');
+ assert.equal(get('chapter-field').hidden,false);assert.deepEqual(h.actions,[]);
+});
+
+test('同级浏览保持精确查询、用果选择与原任务独立，切回自动复核过期点',()=>{
+ const h=browserFixture(K=>K===600?[route(67001,K)]:[],K=>K===200?[{track:route(67001,K),keys:['enigma-berry']}]:[]);
+ h.api.selectExact(67001,h.scope);h.timers.shift()();h.get('pc-road-query-fruit').onclick();assert.equal(h.result().view.K,200);
+ assert.equal(h.api.setMode('browser'),true);h.update();assert.equal(h.api.exact,false);assert.equal(h.api.allMode,true);
+ h.api.view(300,100,25);h.update();assert.equal(h.result().view.K,300);
+ h.api.setMode('home');h.update();assert.equal(h.result().view.K,200);assert.equal(h.api.exact,true);
+ h.api.setMode('browser');h.base(201);h.update();h.api.setMode('home');h.update();while(h.timers.length)h.timers.shift()();
+ assert.equal(h.result().view.K,600);assert.equal(h.get('pc-road-query-fruit').hidden,true);
+ h.api.setMode('browser');h.api.restore(null,[]);h.api.setMode('home');h.update();assert.equal(h.api.exact,false);
+});
+test('只要有已验证更早用果点，就并列距离；不足旧阈值不隐藏',()=>{
+ const h=browserFixture(K=>K===204?[route(67001,K)]:[],K=>K===200?[{track:route(67001,K),keys:['enigma-berry']}]:[],{scan:{merged:[{gap:100,tier:0},{gap:104,tier:0}]}});
+ h.base(100);h.api.selectExact(67001,h.scope);assert.match(h.get('pc-road-query-fruit').textContent,/提前 4 场/);
+ assert.equal(h.get('pc-road-query-fruit').hidden,false);
+ assert.equal(h.get('pc-road-query-direct').hidden,false);
+});

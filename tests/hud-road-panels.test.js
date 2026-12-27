@@ -113,6 +113,9 @@ test('四页真实绑定只切可见界面，各自滚动恢复，返回偏好�
  get('pc-road-settings-close').onclick();assert.equal(api.current,'browser');assert.equal(body.scrollTop,82);assert.equal(get('pc-list').scrollTop,120);assert.equal(doc.activeElement.id,'pc-road-browser-settings');
  get('pc-road-browser-back').onclick();assert.equal(api.current,'home');assert.equal(body.scrollTop,41);
  get('pc-road-task-detail').onclick();assert.equal(api.current,'detail');assert.equal(get('pc-padding-options').open,true);assert.equal(api.escape(),true);assert.equal(body.scrollTop,41);
+ get('pc-road-task-detail').onclick();body.scrollTop=96;get('pc-road-run-close').onclick();
+ assert.equal(api.current,'home');assert.equal(body.scrollTop,41);assert.equal(get('pc-padding-options').open,false);
+ assert.equal(doc.activeElement.id,'pc-road-task-detail');
  get('pc-road-task-detail').onclick();get('pc-road-task-change').onclick();assert.equal(api.current,'home');assert.equal(doc.activeElement.id,'pc-road-search');assert.equal(get('pc-road-home').hidden,false);assert.equal(route.dataset.view,'home');assert.equal(get('pc-road-task-pause').onclick,undefined,'UI壳不擅自实现停止/追踪');
 });
 

@@ -5,6 +5,12 @@ const { files } = require('./package.cjs');
 const root = path.resolve(__dirname, '..');
 const names = [...files(),
   'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'scripts/ranking-source-0.6.331.json', 'tests/ranking.test.js', 'tests/ranking-detail.test.js', 'tests/trade-plan.test.js', 'tests/trade-page.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js', 'tests/nature-forecast.test.js', 'tests/nature-planner.test.js', 'tests/nature-proposals.test.js', 'tests/nature-recommendation.test.js', 'tests/nature-content.test.js', 'tests/nature-navigation.test.js', 'tests/nature-proposals-session-ui.test.js', 'tests/nature-native.test.js', 'tests/nature-session.test.js', 'tests/nature-ui.test.js',
+  'scripts/benchmark-hud-idle.cjs', 'scripts/benchmark-road-progress.cjs', 'scripts/build-trade-singleton-data.cjs',
+  'scripts/candy-layout-smoke.cjs', 'scripts/verify-game-compat.cjs',
+  'tests/candy.test.js', 'tests/daily-counters.test.js', 'tests/game-compat.test.js', 'tests/road-candidate-scope.test.js',
+  'tests/road-fixed-target.test.js', 'tests/road-reservation-eta.test.js', 'tests/road-safari-lookup.test.js',
+  'tests/road-settings-safety.test.js', 'tests/road-subtabs.test.js', 'tests/today-evolution.test.js', 'tests/trade-timing.test.js',
+  'tests/fixtures/trade-native-catalogue-0332.json', 'tests/fixtures/trade-native-catalogue.cjs',
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
   'scripts/publish.cjs', 'scripts/browser-smoke.cjs', 'scripts/tracking-recovery-smoke.cjs', 'scripts/capture-padding-smoke.cjs', 'scripts/check.cjs', 'scripts/restore-source-bytes.cjs',
@@ -26,6 +32,9 @@ const names = [...files(),
 ];
 function prepare(target, from = root) {
   if (fs.existsSync(target)) throw new Error('上传目录已存在，请先检查其中内容：' + target);
+  // 只比对 tests/ 内的测试入口；不递归搜集源码，不把未审查文件带入快照。
+  const missing = fs.readdirSync(path.join(from, 'tests')).filter(n => n.endsWith('.test.js') && !names.includes('tests/' + n));
+  if (missing.length) throw new Error('开发导出缺少已发现的测试，请先审查白名单（不会自动收录）：' + missing.join(', '));
   for (const name of names) {
     const file = path.join(from, name), to = path.join(target, name);
     if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== file) throw new Error('源码路径异常：' + name);

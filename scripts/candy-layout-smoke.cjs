@@ -10,10 +10,10 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     shelf.hidden=true;shelf.style.setProperty('display','none','important');fixture.style.display='contents';shelf.append(...saved);
     fixture.innerHTML=PCG_CANDY_UI.markup();body.append(shelf,fixture);
     const get=k=>fixture.querySelector('#pc-candy-'+k),wrap=fixture.querySelector('.pc-candy'),P=PCG_CANDY_PLANNER,scope='candy-layout-'+size;
-    const mon={uid:'candy-layout-fixture',id:208,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:2};
+    const mon={uid:'candy-layout-fixture',id:150,legendary:true,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:2};
     const stock=Object.fromEntries(P.ITEMS.map(k=>[k,50])),values={'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':10};
-    const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:208,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));
-    const full={uid:'team-full',id:208,shiny:true,rank:5,level:100,cap:100,xp:0,location:'team',teamSlot:6,unavailable:'已满级'};
+    const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:i===5?208:150,legendary:i!==5,shiny:i!==4,rank:i===3?0:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));
+    const full={uid:'team-full',id:150,legendary:true,shiny:true,rank:5,level:100,cap:100,xp:0,location:'team',teamSlot:6,unavailable:'已满级'};
     const candidates=[team[0],mon,...team.slice(1),full,...Array.from({length:119},(_,i)=>({uid:'fixture-'+i,id:208,shiny:true,rank:2,level:38,cap:100,xp:0,location:'pc'}))];
     let safe=false,arms=0,actions=[],remaining=null,reads=0;
     const native=window.PCG_NATIVE_NAVIGATION;
@@ -40,7 +40,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const top=Math.max(0,clip.top,tabRect.height?tabRect.bottom:0);
       return r.height>0&&r.width>0&&r.top>=top-1&&r.bottom<=Math.min(innerHeight,clip.bottom)+1&&r.left>=Math.max(0,clip.left)-1&&r.right<=Math.min(innerWidth,clip.right)+1;
     }
-    function point(key='start'){const el=typeof key==='string'?get(key):key,r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,clickable:!el.disabled&&inClip(el)&&r.height>=32&&(hit===el||el.contains(hit))};}
+    function point(key='start',minHeight=32){const el=typeof key==='string'?get(key):key,r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,clickable:!el.disabled&&inClip(el)&&r.height>=minHeight&&(hit===el||el.contains(hit))};}
     function firstScreen(){return ['target','policy-open','budget','start'].every(k=>inClip(get(k)))&&scroller.scrollTop===0&&point().clickable;}
     async function stickyStop(){
       get('breakdown').open=true;
@@ -81,6 +81,14 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     get('list-all').click();const multi=/1 \/ 5/.test(get('page').textContent)&&list.scrollHeight>list.clientHeight;list.scrollTop=list.scrollHeight;get('next').click();const resetScroll=list.scrollTop===0&&/2 \/ 5/.test(get('page').textContent);get('prev').click();get('list-team').click();
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const second=list.querySelector('[data-uid="'+mon.uid+'"]');if(!second)throw Error('队伍第二槽未显示');
+    const controlsForRoster=k=>k==='filter-clear'?get(k):get(k).closest('label');
+    window.__pcgCandySmoke.rosterPoint=k=>point(controlsForRoster(k),24);
+    window.__pcgCandySmoke.rosterState=()=>({
+      ids:[...list.querySelectorAll('.pc-candy-row:not(:disabled)')].map(el=>el.dataset.uid),
+      checks:['ranked','shiny','legend'].map(k=>get(k).checked),
+      stock:!get('inventory-panel').hidden&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].length===5&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].every(el=>el.textContent==='50'&&inClip(el)),
+      arms,actions:actions.length,second:point(list.querySelector('[data-uid="'+mon.uid+'"]'))
+    });
     window.__pcgCandySmoke.prepareDetail=async function(){
       const target=get('target');if(target.value!=='100'||get('member-uid').textContent!==mon.uid)throw Error('真实第二只选择未绑定正确个体');
       target.value='62';target.dispatchEvent(new Event('input',{bubbles:true}));
@@ -106,9 +114,19 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:dpr,mobile:false},sourceSession);await delay(150);
     try{
       const {rowPoint,...roster}=await controls('('+setup.toString()+')('+JSON.stringify(width+'x'+height+'@'+dpr)+')');
-      assert.deepEqual(roster,{initial:true,teamDefault:true,noPaging:true,hiddenStock:true,hiddenRecent:true,slotOrder:true,fiveVisible:true,gray:true,multi:true,resetScroll:true},width+'×'+height+'@'+dpr+' roster '+JSON.stringify(roster));
+      assert.deepEqual(roster,{initial:true,teamDefault:true,noPaging:true,hiddenStock:false,hiddenRecent:true,slotOrder:true,fiveVisible:true,gray:true,multi:true,resetScroll:true},width+'×'+height+'@'+dpr+' roster '+JSON.stringify(roster));
       if(width===360||dpr===1.25){const image=await call('Page.captureScreenshot',{format:'png'},sourceSession);if(process.env.PCG_CANDY_SCREENSHOTS){require('node:fs').mkdirSync(process.env.PCG_CANDY_SCREENSHOTS,{recursive:true});require('node:fs').writeFileSync(require('node:path').join(process.env.PCG_CANDY_SCREENSHOTS,'candy-roster-'+width+'-scale-'+dpr+'.png'),Buffer.from(image.data,'base64'));}}
-      await click(rowPoint);const {point,...checks}=await controls('window.__pcgCandySmoke.prepareDetail()');
+      assert.equal(rowPoint.clickable,true);
+      const expected=[['team-fixture-1','candy-layout-fixture','team-fixture-4','team-fixture-5'],['team-fixture-1','candy-layout-fixture','team-fixture-5'],['team-fixture-1','candy-layout-fixture'],['team-fixture-1','candy-layout-fixture','team-fixture-3','team-fixture-4','team-fixture-5']];
+      let rosterState;
+      for(const [i,key] of ['ranked','shiny','legend','filter-clear'].entries()){
+        await click(await controls('window.__pcgCandySmoke.rosterPoint('+JSON.stringify(key)+')'));
+        rosterState=await controls('window.__pcgCandySmoke.rosterState()');
+        assert.deepEqual(rosterState.ids,expected[i],width+'×'+height+' 筛选 '+key);
+        assert.deepEqual(rosterState.checks,[0,1,2].map(j=>i<3&&j<=i));
+        assert.ok(rosterState.stock&&rosterState.arms===0&&rosterState.actions===0,'库存展开，查看和重置不授权');
+      }
+      await click(rosterState.second);const {point,...checks}=await controls('window.__pcgCandySmoke.prepareDetail()');
       assert.deepEqual(checks,{bill:true,invalid:true,waitingLabel:true,syntheticSafe:true,initialHotZone:true,settingsSeparate:true,settingsReturn:true,fits:true},width+'×'+height+' '+JSON.stringify(checks));
       await click(point);let state=await controls('window.__pcgCandySmoke.drive(3)');
       assert.ok(state.waitButton&&state.arms===0&&state.actions.length===0,'战斗时可信点击只登记等待 '+JSON.stringify(state));

@@ -105,15 +105,45 @@
     const pages=Object.fromEntries(Object.entries(ids).map(([key,id])=>[key,doc.getElementById(id)]));
     const body=doc.getElementById('pc-body'),road=doc.getElementById('pc-road-panel');
     if(!pages.home||!body)return null;
-    let current='home', back='home', focusBack=null,listScroll=0;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
+    let current='home', back='home', focusBack=null,listScroll=0,onMode=null;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
     const get=id=>doc.getElementById(id), groupNames={dex:'自动补图鉴',route:'赶路方式',fruit:'自动用果',interrupt:'中断处理',display:'候选显示',journal:'追踪记录与排查',help:'使用说明'};
     const menu=get('pc-road-settings-menu'), modern=!!menu?.querySelector;let group='',menuScroll=0;
     const actions=get('pc-road-task-actions'),more=get('pc-road-task-more'),taskMenu=get('pc-road-task-menu'),pause=get('pc-road-task-pause');
+    // 首页和设置复用同一组控件，避免重复绑定或切页时覆盖偏好。
+    function placePadding(){
+      const controls=get('pc-route-controls'),home=get('pc-home-padding');
+      if(!controls||!home?.appendChild)return;
+      if(current!=='settings')home.appendChild(controls);
+      else get('pc-road-pref-route-page').insertBefore(controls,get('pc-road-pref-route-explain').parentElement);
+    }
+    const switcher=get('pc-road-group-switch'),done=get('pc-road-settings-done');
+    if(switcher){
+      switcher.innerHTML=Object.entries(groupNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
+      switcher.onchange=()=>settingsGroup(switcher.value,false);
+    }
+    const paddingHost=get('pc-home-padding');
+    paddingHost?.after?.(pages.detail);
+    const tabBar=get('pc-road-view-tabs'),context=get('pc-road-browser-context'),currentCard=get('pc-road-current'),nearButton=get('pc-home-nearest');
+    function placeContext(mode){
+      if(!context?.appendChild||!currentCard?.parentElement)return;
+      if(mode==='browser'){for(const el of [currentCard,paddingHost,pages.detail,nearButton])if(el)context.appendChild(el);}
+      else {const anchor=get('pc-road-recent');if(anchor?.after)anchor.after(currentCard,paddingHost,pages.detail,nearButton);}
+    }
+    function syncTabs(mode){
+      if(tabBar)tabBar.hidden=mode==='settings';
+      const browse=mode==='browser';
+      get('pc-road-browse-all')?.setAttribute?.('aria-selected',String(browse));
+      get('pc-road-browser-back')?.setAttribute?.('aria-selected',String(!browse));
+      if(get('pc-road-settings-open'))get('pc-road-settings-open').hidden=browse;
+      if(get('pc-road-browser-settings'))get('pc-road-browser-settings').hidden=!browse;
+    }
     function closeTaskMenu(){if(taskMenu)taskMenu.hidden=true;more?.setAttribute?.('aria-expanded','false');}
     function settingsGroup(next='',focus=true){
       if(!modern||next&&!groupNames[next])return false;
       if(next&&!group)menuScroll=body.scrollTop||0;
       const previous=group;group=next;menu.hidden=!!next;
+      if(switcher){switcher.hidden=!next;switcher.value=next;}
+      if(done)done.hidden=!next;
       for(const key of Object.keys(groupNames)){const page=get('pc-road-pref-'+key+'-page');if(page)page.hidden=key!==next;}
       const title=get('pc-road-settings-title');if(title)title.textContent=next?groupNames[next]:'路闪设置';
       const journal=get('pc-road-journal'),help=pages.settings.querySelector('.pc-help');if(journal)journal.open=next==='journal';if(help)help.open=next==='help';
@@ -122,8 +152,22 @@
       refreshSettings();return true;
     }
     function refreshSettings(){
-      if(!modern||current!=='settings')return;
+      if(!modern)return;
       const text=(id,value)=>{const el=get(id);if(el&&el.textContent!==value)el.textContent=value;};
+      if(current!=='settings'){
+        const track=get('pc-track');
+        const preview=get('pc-road-target-results')?.hidden===false;
+        const state=track?.querySelector?.('.pc-track-state')?.textContent;
+        const paused=state==='已暂停'||actions?.dataset?.running==='false';
+        const name=track?.querySelector?.('.pc-track-heading strong')?.textContent;
+        text('pc-road-settings-target',name?'原目标 · '+name:'自动补图鉴');
+        text('pc-road-settings-state',[track?.querySelector?.('.pc-mission-count')?.textContent?.trim(),paused?'已暂停':state||'运行中'].filter(Boolean).join(' · '));
+        const same=preview&&get('pc-road-target-results')?.querySelector?.('.pc-quick-plan[aria-pressed="true"]');
+        text('pc-road-current-label',same?'当前进度':preview?'原任务 · 选择新方案后才会替换':'当前目标');
+        if(actions?.dataset&&actions.dataset.paused!==String(paused))actions.dataset.paused=String(paused);
+        return;
+      }
+
       const selected=id=>get(id)?.selectedOptions?.[0]?.textContent?.trim()||'待同步';
       const checked=id=>!!get(id)?.checked;const on=get('pc-track-berry')?.getAttribute('aria-pressed')==='true';
       text('pc-road-pref-dex-value',selected('pc-road-scope')+' · '+selected('pc-road-sort'));
@@ -151,23 +195,32 @@
       if(!pages[next]||next===current)return false;
       closeTaskMenu();if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
-      if(next==='settings'||next==='detail'){back=current;focusBack=source||doc.activeElement;}
-      current=next;road.dataset.view=next;
-      for(const [key,el] of Object.entries(pages))el.hidden=key!==next;
+      if(next==='settings'||next==='detail'){back=current==='detail'?back:current;focusBack=source||doc.activeElement;}
+      current=next;road.dataset.view=next;const mode=next==='detail'?back:next;if(mode!=='settings')placeContext(mode);syncTabs(mode);placePadding();
+      for(const [key,el] of Object.entries(pages))el.hidden=key!==next&&!(next==='detail'&&key===back);
+      const toggle=get('pc-road-task-detail');
+      if(toggle){
+        toggle.setAttribute?.('aria-expanded',String(next==='detail'));
+        toggle.textContent=next==='detail'?'收起详情 ▴':'速度与详情 ▾';
+      }
       const settings=doc.getElementById('pc-road-settings');if(settings)settings.open=next==='settings';
       if(next==='detail'){const run=doc.getElementById('pc-padding-options');if(run&&!run.hidden)run.open=true;}
-      body.scrollTop=scroll[next];if(next==='settings'&&modern){menuScroll=scroll[next];settingsGroup('',false);}changed?.();if(next==='browser'&&list)list.scrollTop=listScroll;
-      if(focus){const target=next==='browser'?'pc-road-browser-back':next==='settings'?'pc-road-settings-close':next==='detail'?'pc-road-detail-back':'pc-road-search';doc.getElementById(target)?.focus?.({preventScroll:true});}
+      if(next==='detail')pages.detail.scrollIntoView?.({block:'nearest'});
+      else body.scrollTop=scroll[next];
+      if(next==='settings'&&modern){menuScroll=scroll[next];settingsGroup('',false);}changed?.();if(mode==='home'||mode==='browser')onMode?.(mode);if(next==='browser'&&list)list.scrollTop=listScroll;
+      if(focus){const target=next==='browser'?'pc-road-browse-all':next==='settings'?'pc-road-settings-close':next==='detail'?'pc-road-detail-back':'pc-road-search';doc.getElementById(target)?.focus?.({preventScroll:true});}
       return true;
     }
     function returnPage(){const previous=back==='settings'||back==='detail'?'home':back;show(previous,false);focusBack?.focus?.({preventScroll:true});focusBack=null;return true;}
     const bind=(id,fn)=>{const el=doc.getElementById(id);if(el)el.onclick=fn;};
     for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
-    bind('pc-road-task-detail',()=>show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
-    bind('pc-road-task-change',()=>{show('home',false);const input=doc.getElementById('pc-road-search');input?.focus?.();input?.scrollIntoView?.({block:'nearest'});});
-    bind('pc-road-browser-back',()=>show('home'));bind('pc-road-settings-close',()=>modern&&group?settingsGroup(''):returnPage());bind('pc-road-detail-back',returnPage);
-    const view={show,refreshSettings,get current(){return current;},escape(){if(taskMenu&&!taskMenu.hidden){closeTaskMenu();more?.focus?.();return true;}if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');return false;}};
-    road.dataset.view=current;for(const [key,el] of Object.entries(pages))el.hidden=key!==current;const details=doc.getElementById('pc-road-settings');if(details)details.open=false;
+    bind('pc-road-settings-done',returnPage);
+    bind('pc-road-task-detail',()=>current==='detail'?returnPage():show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
+    bind('pc-road-task-change',()=>{show('home',false);const input=doc.getElementById('pc-road-search');input?.focus?.({preventScroll:true});input?.select?.();body.scrollTop=0;});
+    bind('pc-road-browser-back',()=>{show('home',false);get('pc-road-browser-back')?.focus?.({preventScroll:true});});bind('pc-road-settings-close',()=>modern&&group?settingsGroup(''):returnPage());bind('pc-road-detail-back',returnPage);
+    bind('pc-road-run-close',returnPage);
+    const view={show,refreshSettings,onMode(fn){onMode=fn;},openJournal(source){if(current!=='settings')show('settings',false,source);settingsGroup('journal',false);get('pc-road-settings-done')?.focus?.({preventScroll:true});},get current(){return current;},get mode(){return current==='settings'||current==='detail'?back:current;},escape(){if(taskMenu&&!taskMenu.hidden){closeTaskMenu();more?.focus?.();return true;}if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');return false;}};
+    placePadding();syncTabs(current);road.dataset.view=current;for(const [key,el] of Object.entries(pages))el.hidden=key!==current;const details=doc.getElementById('pc-road-settings');if(details)details.open=false;
     return view;
   }
   // 依据路闪实际剩余高度切换滚动所有权，不改用户的窗口尺寸。
