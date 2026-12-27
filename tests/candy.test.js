@@ -264,3 +264,13 @@ test('同为满达目标但保留改变配方亦标出，近似组合在确认�
  el('candy-target').value='16';el('candy-target').oninput();
  assert.match(el('candy-budget').innerHTML,/组合估算/);assert.match(el('candy-budget').innerHTML,/不能保证最省糖/);
 });
+test('真实内容入口：等待取消后，同一报价需重新明确点击才能再次登记等待',async()=>{
+ const native=fixture();battle(native);const f=await uiFixture(native),{el}=f;f.pick('y');
+ const start=el('candy-start'),stop=el('candy-stop');el('candy-target').value='11';el('candy-target').oninput();
+ const click=async()=>{start.onpointerdown({button:0,isTrusted:true});await start.onclick({isTrusted:true});};
+ const assertWaiting=()=>{assert.equal(stop.hidden,false,JSON.stringify({status:el('candy-status').textContent,runStatus:el('candy-run-status').textContent,startHidden:start.hidden,startDisabled:start.disabled,budget:el('candy-budget').innerHTML}));assert.equal(native.calls.length,0);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,0);};
+ await click();await f.step();assertWaiting();stop.onclick({isTrusted:true});await f.fast();
+ assert.equal(stop.hidden,true);assert.equal(start.hidden,false);assert.equal(start.disabled,false);assert.equal(native.calls.length,0);
+ await click();await f.step();assertWaiting();
+ safeGap(native);for(let i=0;i<35;i++)await f.fast();assert.equal(native.g.getMon('y').level,11);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,1);
+});

@@ -79,7 +79,7 @@
       const receiptHtml=receipt?'<b>'+esc(done?'本次已核实完成':'已核实的实际消耗')+' · Lv.'+fmt(state.before.mon.level)+'</b><small>经验糖 '+fmt(exp)+' 颗 / 剩 '+fmt(sum(stock,P.EXP))+' · 神奇糖果 '+fmt(rare)+' 颗 / 剩 '+fmt(stock?.[P.RARE])+'</small>':'';if(receiptHtml!==lastReceipt){lastReceipt=receiptHtml;get('receipt').innerHTML=receiptHtml;}
       get('run-status').hidden=!(showReceipt&&same&&(run||['done','stopped','paused'].includes(state.phase)));get('status').hidden=!!selected&&showReceipt&&same;
       get('recovery').hidden=state.blocked?.scope!==scope;get('clear').disabled=run||!get('ack').checked;
-      get('start').hidden=run||done;get('start').disabled=run||done||settingsOpen||reviewing||state.blocked?.scope===scope||(!snapshot?.safe&&!snapshot?.waitable)||!bill||!Object.values(bill.use).some(n=>n>0);
+      get('start').hidden=run||done;get('start').disabled=run||done||settingsOpen||reviewing||state.blocked?.scope===scope||(!snapshot?.safe&&!snapshot?.waitable)||!bill||!offerKey||!Object.values(bill.use).some(n=>n>0);
       get('stop').hidden=!run;get('stop').textContent=state.phase==='waiting'?'取消等待':'暂停 · 核实当前一步';get('next-mon').hidden=!done;get('next-mon').disabled=run;
       for(const k of ['back','refresh','reload','target','max','policy','policy-open','settings','reset-settings','default-policy','value',...keys.map(k=>'reserve-'+k)])get(k).disabled=run;
       get('value-row').hidden=get('policy').value!=='balanced'&&defaultPolicy!=='balanced';if(run)closePolicy();
@@ -167,7 +167,11 @@
       const seen=offerKey;if(pressed!==null&&pressed!==seen){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}readSelected();replan();
       if(seen!==offerKey||(!snapshot?.safe&&!snapshot?.waitable)){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}
       const s=snapshot,o=options(),use={...bill.use};get('start').disabled=true;showReceipt=true;closePolicy();await session.start(s,o,use);actionState();};
-    get('stop').onclick=()=>session.stop();
+    get('stop').onclick=()=>{session.stop();pressedKey=null;
+      // After the pending step settles, rebuild the actual quote before exposing
+      // confirmation again. A visible enabled button must always own a quote.
+      if(!busy()){readSelected();replan();}else actionState();
+    };
     function pulse(){
       if(!visible()){if(busy())session.stop();return;}const now=Date.now();if(now-lastScopeCheck>=500){lastScopeCheck=now;const current=native.liveScope();if(current!==scope)syncScope(current||'');}
       if(busy()){const s=session.state();if(s.before&&P.valid(s.before)&&(!snapshot||!P.same(snapshot,s.before))){snapshot=s.before;stock();}replan();return;}
