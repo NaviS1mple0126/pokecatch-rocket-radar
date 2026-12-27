@@ -832,13 +832,13 @@
   // 交换方案只读：实际挂单、原生市场权重、原生手续费及当前持有的可换个体。不调用交易接口、生成挂单或预测随机结果。
   function tradePlan(c,exact=null) {
     const {save}=c,game=namespace.Game,world=namespace.WorldTrade,config=namespace.CONFIG?.WORLD_TRADE;
-    const wall=Date.now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(namespace,wall,verified('trade'))??null,now=marketNow??wall,account=scope(save),base={scope:account,now,marketNow,wallObservedAt:wall,complete:false,mode:null,market:null,offers:[],quotas:[],slots:null,stock:null,targets:[],giveCount:0,wallet:null};
+    const wall=Date.now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(namespace,wall,verified('trade'))??null,now=marketNow??wall,account=scope(save),base={scope:account,now,marketNow,wallObservedAt:wall,complete:false,reason:'原生交换数据待核实',mode:null,market:null,offers:[],quotas:[],slots:null,stock:null,targets:[],giveCount:0,wallet:null};
     const out=fields=>({available:true,tradePlan:{...base,...fields}}),finite=v=>typeof v==='number'&&Number.isFinite(v),pos=v=>Number.isSafeInteger(v)&&v>0;
-    if(namespace.TabLock?.lost!==false||!config||typeof config.ON!=='boolean'||exact!=null&&(!nurseryUid(exact.uid)||!pos(exact.want)))return out({});
-    if(config.ON!==true)return out({mode:'online'});
+    if(namespace.TabLock?.lost!==false||!config||typeof config.ON!=='boolean'||exact!=null&&(!nurseryUid(exact.uid)||!pos(exact.want)))return out({reason:'游戏主标签页或交换配置待核实'});
+    if(config.ON!==true)return out({mode:'online',reason:'当前游戏未开放 NPC 模拟交换'});
     const mode='world',nativeMethods=['tierIndex','questTrade','shinyTradeOk','normalCaught','reached','tradeBlock','tradeFee','tradePreview','regOf','groupOf','onSideWild'];
     if(!world||!['caps','moodLevel','mood','speed'].every(k=>typeof world[k]==='function')||typeof game.tierIndex!=='function'||
-      !game.DEX||!pos(config.OFFERS)||config.OFFERS>10)return out({mode});
+      !game.DEX||!pos(config.OFFERS)||config.OFFERS>10)return out({mode,reason:'原生市场接口或库存目录尚未就绪'});
     const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'})
       .format(now);
     const dayKey=stamp=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(stamp);
@@ -852,10 +852,10 @@
     const market=finite(marketNow)?moodAt(marketNow):null;if(market){market.at=marketNow;market.end=start+hour;market.future=namespace.Clock?.sure===true?Array.from({length:6},(_,i)=>moodAt(start+(i+1)*hour)):[];}
     if(market&&Array.isArray(config.SHINY_TICK))market.listing={verified:!!verified('timing'),life:config.SHINY_LIFE,jitter:config.JITTER,tick:config.SHINY_TICK,min:config.SHINY_MIN,slow:config.SHINY_SLOW,first:config.SHINY_TICK_FIRST,floor:config.SHINY_TICK_P,decay:config.SHINY_TICK_DECAY,target:config.SHINY_TARGET,after:config.SHINY_AFTER};
     const rawOuts=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),offers=[];
-    if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||rawOuts.length>20)return out({mode,market,day,resetAt:hi});
+    if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||rawOuts.length>20)return out({mode,market,day,resetAt:hi,reason:'当前挂单记录待核实'});
     const unique=new Set();
     for(const o of rawOuts){
-      if(!o||typeof o!=='object'||!o.mon||!pos(o.mon.id)||!game.DEX[o.mon.id]||!nurseryUid(o.mon.uid)||unique.has(o.mon.uid))return out({mode,market,day,resetAt:hi});
+      if(!o||typeof o!=='object'||!o.mon||!pos(o.mon.id)||!game.DEX[o.mon.id]||!nurseryUid(o.mon.uid)||unique.has(o.mon.uid))return out({mode,market,day,resetAt:hi,reason:'当前挂单个体身份待核实'});
       unique.add(o.mon.uid);
       const tier=game.tierIndex(o.mon.id),expires=pos(o.expires)?o.expires:null,ready=finite(o.ready)&&o.ready>0&&expires!=null&&o.ready<=expires?o.ready:null;
       const phase=o.sending?'sending':o.no===true?'returning':ready!=null&&(o.ask==null||o.no===false)?'accepted':marketNow!=null&&(expires!=null&&marketNow>=expires||ready!=null&&marketNow>=ready)?'due':'pending';
@@ -874,14 +874,14 @@
     const partial={mode,market,day,resetAt:hi,offers,quotas,slots:root.PCG_TRADE_NATIVE?.shinyPostSlots(config,rawOuts)??null,wallet:nurseryInt(save.money)?save.money:null};
     if(!nativeMethods.every(k=>typeof game[k]==='function')||!['monScore','delayMin','shinyDemand'].every(k=>typeof world[k]==='function')||
       !Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||!nurseryUnderValid(save)||
-      !save.dex||typeof save.dex!=='object'||Array.isArray(save.dex))return out(partial);
+      !save.dex||typeof save.dex!=='object'||Array.isArray(save.dex))return out({...partial,reason:'交换库存、地区图鉴或原生报价接口待核实'});
     const raw=[...save.mons.map(mon=>({mon,pc:true})),...save.pension.mons.map(x=>({mon:x?.mon,pc:false})),...nurseryUnderground(save).map(mon=>({mon,pc:false}))];
     const ids=new Map(),away=nurseryTradeAway(save),team=new Set(save.team),shiny=[],inventory=[],values=new Map(),lastTradeMon=root.PCG_TRADE_NATIVE?.readOnlyLast?.(save)??null;
     for(const {mon} of raw){
-        if(!mon||typeof mon!=='object'||!nurseryUid(mon.uid)||!pos(mon.id)||!game.DEX[mon.id])return out(partial);
+        if(!mon||typeof mon!=='object'||!nurseryUid(mon.uid)||!pos(mon.id)||!game.DEX[mon.id])return out({...partial,reason:'库存存在尚未核实的精灵个体'});
       ids.set(mon.uid,(ids.get(mon.uid)||0)+1);
     }
-    if([...ids.values()].some(n=>n!==1))return out(partial);
+    if([...ids.values()].some(n=>n!==1))return out({...partial,reason:'库存个体身份重复，等待游戏同步'});
     const onSide=id=>!save.link||['from','to'].includes(save.link.side)&&game.onSideWild(id,save.link.side)===true;
     const kind=id=>{const d=game.DEX[id],tier=game.tierIndex(id);return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&Number.isInteger(tier)&&tier>=0&&tier<=2&&
       game.reached(id)===true&&onSide(id)&&game.questTrade(id,true)===true&&game.shinyTradeOk(id)===true?tier:null;};
@@ -900,7 +900,7 @@
     const wallets=Object.create(null), walletKey=reg=>{const key=game.groupOf(reg);if((typeof key==='string'||Number.isSafeInteger(key))&&typeof game.walletMoney==='function'){if(Object.hasOwn(wallets,String(key)))return String(key);const balance=game.walletMoney(key);if(nurseryInt(balance)){wallets[String(key)]=balance;return String(key);}}return null;}; const stock={dex:Object.fromEntries(Object.entries(save.dex).filter(([id,row])=>pos(Number(id))&&row&&typeof row==='object')
       // 原生 Game.registerDex 写入 shiny=1（并非布尔值），普通 n=1 与闪光是独立字段。
       .map(([id,row])=>[id,{n:row.n,shiny:!!row.shiny}])),mons:inventory};
-    if(inventory.length>10000||shiny.length>2000)return out({...partial,stock});
+    if(inventory.length>10000||shiny.length>2000)return out({...partial,stock,reason:'库存数量超过本次安全扫描上限'});
     const count=new Map(),pickerCounts=new Map();for(const row of inventory)count.set(row.id,(count.get(row.id)||0)+1);for(const mon of [...save.mons.filter(m=>game.tradeBlock(m,{last:lastTradeMon})===null),...save.pension.mons.map(x=>x.mon).filter(m=>{const d=game.DEX[m.id];return d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&game.questTrade(m.id,true)===true&&game.shinyTradeOk(m.id)===true;})])if(mon.shiny&&!mon.fav&&onSide(mon.id)&&(!save.link||game.groupOf(game.regOf(mon))===save.link.side)){const key=mon.id+':'+mon.level;pickerCounts.set(key,(pickerCounts.get(key)||0)+1);}
     const stockByUid=new Map(inventory.map(m=>[m.uid,m]));for(const row of shiny){row.copyCount=count.get(row.mon.id)||1;row.lowSingleton=row.copyCount===1&&row.tier===0&&root.PCG_TRADE_SINGLETON?.nativeEligible(namespace,save,row.mon)===true;if(row.lowSingleton)stockByUid.get(row.mon.uid).lowSingleton=true;}
     const identifiable=row=>pickerCounts.get(row.mon.id+':'+row.mon.level)===1;
@@ -937,8 +937,8 @@
       }
       if(options.length)targets.push({want:id,tier,options});
     }
-    if(targets.length>1600)return out({...partial,stock});
-    return out({...partial,complete:true,stock,targets,giveCount:shiny.length,safeGiveCount,usefulTargetCount,limited,wallets});
+    if(targets.length>1600)return out({...partial,stock,reason:'交换目标超过本次安全扫描上限'});
+    return out({...partial,complete:true,reason:null,stock,targets,giveCount:shiny.length,safeGiveCount,usefulTargetCount,limited,wallets});
   }
   function enter(request, c) {
     const ch = request.chapter, state = probe(c), story = namespace.STORY;

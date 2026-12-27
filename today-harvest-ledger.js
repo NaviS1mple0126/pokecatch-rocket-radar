@@ -26,6 +26,9 @@
       s.recent.every(x=>x&&hash(x.key)&&pos(x.speciesId)&&x.speciesId<=1000000&&validTime(x.caughtAt)&&
         x.caughtAt<=s.observedAt&&x.caughtAt>s.observedAt-120000&&SOURCES.includes(x.source)&&
         (x.settledAt==null||x.source==='legend'&&validTime(x.settledAt)&&x.settledAt<=s.gameTime&&Math.abs(x.settledAt-(x.caughtAt+s.gameTime-s.observedAt))<=5000))&&
+      (s.repairs==null||Array.isArray(s.repairs)&&s.repairs.length<=32&&s.repairs.every(x=>x&&hash(x.key)&&
+        pos(x.speciesId)&&x.speciesId<=1000000&&x.source==='trade'&&validTime(x.caughtAt)&&x.caughtAt<=s.observedAt-120000&&
+        day(x.caughtAt+s.gameTime-s.observedAt)===day(s.gameTime)))&&
       Array.isArray(s.dexIds)&&s.dexIds.length<=4096&&s.dexIds.every(id=>pos(id)&&id<=1000000)&&new Set(s.dexIds).size===s.dexIds.length;
   }
   function apply(prior,s){
@@ -63,9 +66,12 @@
     }
     const gains=[];
     // A later native receipt can confirm an already recorded source. Never create another row or override a known source.
+    const repairOnly=new Map();if(w?.scope===scope)for(const x of s.repairs||[]){
+      if(repairOnly.has(x.key)||unique.has(x.key))ambiguous.add(x.key);else repairOnly.set(x.key,x);
+    }
     for(const v of Object.values(days))for(let i=0;i<v.rows.length;i++){
-      const r=v.rows[i],x=unique.get(r.key);
-      if(r.source==='unknown'&&x&&x.source!=='unknown'&&!ambiguous.has(x.key)&&r.speciesId===x.speciesId&&
+      const r=v.rows[i],x=unique.get(r.key)||(days[d]===v?repairOnly.get(r.key):null);
+      if(r.source==='unknown'&&(!r.scope||r.scope===scope)&&w?.scope===scope&&x&&x.source!=='unknown'&&!ambiguous.has(x.key)&&r.speciesId===x.speciesId&&
           Math.abs(x.caughtAt+(now-obs)-r.at)<=2000)v.rows[i]={...r,source:x.source};
     }
     for(const x of unique.values()){
@@ -77,7 +83,7 @@
       const at=receipt?x.settledAt:x.caughtAt+(now-obs),before=x.caughtAt+(w.gameTime-w.observedAt),key=day(at);
       if(at<w.gameTime||at>now||!key||key!==day(before)){v.partial=true;continue;}
       const target=ensure(key);target.verified=true;if(!continuous)target.partial=true;if(target.rows.length>=LIMIT){target.partial=true;continue;}
-      const row={key:x.key,speciesId:x.speciesId,at,source:x.source,newDex:dexProof&&ids.has(x.speciesId)?false:null};
+      const row={scope,key:x.key,speciesId:x.speciesId,at,source:x.source,newDex:dexProof&&ids.has(x.speciesId)?false:null};
       target.rows.push(row);gains.push(row);seen.add(x.key);
     }
     // New dex entries count independently from acquisition (e.g. evolution), never duplicate an unlock badge.

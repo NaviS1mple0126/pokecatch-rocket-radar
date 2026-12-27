@@ -120,6 +120,7 @@
       if(!native)return {ready:false,reason:'原生交换状态未读取，可扫描游戏市场重试'};
       if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
       if(native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'游戏账号或今日日期待同步，请重新扫描'};
+      if(!post&&native.ready===false&&native.boardReady!==true)return {ready:false,reason:native.reason||'等待游戏市场就绪'};
       const daily=auto?session.daily(native.day):null;
       const budget=auto?Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-daily.net):number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?(auto?cfg.attempts:number(get('attempts').value,3)):1;
       if(auto&&budget===0)return {ready:false,reason:'已达每日总费用上限'};
@@ -213,7 +214,7 @@
         else if(clock()>scanUntil){scanScope='';feedback='扫描暂未完成，请检查游戏交换页或稍后重试';feedbackUntil=clock()+8000;}
         else if(latestStatus?.scope===scanScope&&latestStatus.boardReady===true){scanScope='';feedback='';refresh();}
         else {let result;try{result=open?.(scanScope);}catch{/* bridge may be temporarily unavailable */}
-          feedback=result?.called?'正在读取 NPC 订单':result?.reason||latestStatus?.reason||'等待原生市场响应，正在重新读取';feedbackUntil=clock()+2500;}
+          feedback=result?.called?(latestStatus?.ready===false&&latestStatus.reason?'已打开游戏市场 · '+latestStatus.reason:'正在读取 NPC 订单'):result?.reason||latestStatus?.reason||'等待原生市场响应，正在重新读取';feedbackUntil=clock()+2500;}
       }
     }
     async function autoScan(){

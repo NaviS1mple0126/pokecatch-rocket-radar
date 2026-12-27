@@ -18,14 +18,16 @@
       salt=clean?raw.salt:hex(crypto.getRandomValues(new Uint8Array(16)));
       state=clean?raw.state:ledger.empty();
     }
+    const hasUid=x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&!/^(?:f|c|t):/.test(x.uid);
     async function input(e,tab,origin,at){
       if(!e||typeof e.scope!=='string'||e.scope.length>200||!/^[^:|]+:[^:|]+\|[^|]+$/.test(e.scope)||
           !natural(e.observedAt)||e.observedAt>at+1000||e.observedAt<at-5000||!natural(e.gameTime)||
           !Array.isArray(e.recent)||e.recent.length>256||!Array.isArray(e.dexIds)||e.dexIds.length>4096||
-          !e.recent.every(x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&!/^(?:f|c|t):/.test(x.uid)))return null;
+          !e.recent.every(hasUid)||e.repairs!=null&&(!Array.isArray(e.repairs)||e.repairs.length>32||!e.repairs.every(hasUid)))return null;
       const account=await hash('account:'+e.scope.split('|')[0]),scope=await hash('backpack:'+origin+':'+e.scope);
       const recent=await Promise.all(e.recent.map(async x=>({key:await hash('individual:'+account+':'+x.uid),speciesId:x.speciesId,caughtAt:x.caughtAt,source:x.source,...x.source==='legend'&&natural(x.settledAt)?{settledAt:x.settledAt}:{}})));
-      return {account,scope,tab,observedAt:e.observedAt,gameTime:e.gameTime,dexIds:[...e.dexIds],recent};
+      const repairs=await Promise.all((e.repairs||[]).map(async x=>({key:await hash('individual:'+account+':'+x.uid),speciesId:x.speciesId,caughtAt:x.caughtAt,source:'trade'})));
+      return {account,scope,tab,observedAt:e.observedAt,gameTime:e.gameTime,dexIds:[...e.dexIds],recent,repairs};
     }
     async function perform(e,tab,origin,received){
       await load();
