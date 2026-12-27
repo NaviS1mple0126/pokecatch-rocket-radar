@@ -226,7 +226,7 @@
       get('selected').hidden=false;
       let s=statusRead(request);
       const valid=x=>x?.scope===scope&&x.sourceReady===true&&x.mon?.uid===selected&&x.mon?.id===info?.id&&Array.isArray(x.forecast);
-      if(!valid(s)||s.mon.eligible!==true||!s.stock){
+      if(!valid(s)||s.readOnly!==true&&(s.mon.eligible!==true||!s.stock)){
         const failure=s?.reason,preview=previewRead?.({...request,readOnly:true});
         if(valid(preview)&&preview.complete===true){
           s={...preview,mon:{...preview.mon,eligible:false},readOnly:true,reason:preview.reason||failure||'当前仅可查看；原生喂食资格待核实'};

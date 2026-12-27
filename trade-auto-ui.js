@@ -84,6 +84,7 @@
       if(quotaDone(n))return '今日完成 · 游戏重置后自动继续';
       if(manualBlock(st,n.day))return st.active?'已开启 · 等待原单次任务结束':st.day!==n.day?'等待旧挂单原生结算':'原单次任务已暂停，自动托管正在等待';
       const job=st?.jobs?.find(j=>j.kind===k&&['queued','open'].includes(j.state));
+      if(n.executionReady===false&&job?.state!=='open')return '新交换规则待核实 · 现有订单继续结算';
       if(job?.state==='queued')return '已开启 · 正在执行';
       if(!n.ready)return '已开启 · '+(n.reason||'等待游戏可操作');
       if(n.quotas?.length&&n.quotas.every(q=>q.available===0))return '已开启 · 等待挂单结算释放额度';
@@ -131,6 +132,7 @@
     function proposal(s,native,post=false,auto=false){
       if(interfaceIssue())return {ready:false,reason:interfaceIssue()};
       if(!native)return {ready:false,reason:'原生交换状态未读取，可扫描游戏市场重试'};
+      if(native.executionReady===false)return {ready:false,reason:'新交换规则待核实，暂不执行新交易'};
       if(!post&&native.boardReady!==true)return {ready:false,reason:native.boardReason||native.reason||'等待游戏市场就绪，可扫描原生市场'};
       if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
       if(native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'游戏账号或今日日期待同步，请重新扫描'};
@@ -172,7 +174,7 @@
       // Stable manual recommendations only matter when manual controls can be used.
       // Never use these UI-only results for an actual click (handlers re-quote).
       const manual=available&&!standing&&!quotaDone(native)&&!state?.pending&&!state?.blocked;
-      const stamp=manual?JSON.stringify([native?.scope,native?.day,native?.board,native?.boardReady,native?.boardReason,native?.reason,native?.quotas,native?.offers,native?.wallets,native?.slots,native?.withdrawSupported,state?.jobs,canResume,get('budget').value,get('attempts').value,get('loss').value,get('speed').checked]):'';
+      const stamp=manual?JSON.stringify([native?.scope,native?.day,native?.board,native?.boardReady,native?.boardReason,native?.reason,native?.quotas,native?.offers,native?.wallets,native?.slots,native?.withdrawSupported,native?.executionReady,state?.jobs,canResume,get('budget').value,get('attempts').value,get('loss').value,get('speed').checked]):'';
       if(!manualCache||manualCache.source!==source||manualCache.stamp!==stamp){manualCache={source,stamp,current:manual&&(!canResume||state?.appendAvailable)?proposal(source,native):{ready:false},posting:manual&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false}};}
       current=manualCache.current;currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=manualCache.posting;postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
@@ -257,9 +259,9 @@
       lastScan=clock();const st=session.state();if(st.blocked||st.pending||st.scope&&st.scope!==scope||!guard(false))return;
       if(interfaceIssue())return;
       let n=poll(false);if(!n||n.scope!==scope||manualBlock(st,n.day))return;
-      if(!n.ready||quotaDone(n)||!n.quotas?.some(q=>q.available>0))return;
+      if(!n.ready||n.executionReady===false||quotaDone(n)||!n.quotas?.some(q=>q.available>0))return;
       if(interfaceIssue())return;
-      if(cfg.accept){n=poll(true);if(!n?.ready||n.scope!==scope)return;}
+      if(cfg.accept){n=poll(true);if(!n?.ready||n.executionReady===false||n.scope!==scope)return;}
       if(cfg.accept&&scanNeeded(n)&&!st.active&&!st.pending&&clock()-lastOpen>=120000&&guard(false)){
         lastOpen=clock();const reply=open?.(scope);hints.accept=reply?.called?'已开启 · 正在读取游戏市场':'已开启 · 等待游戏市场可读取';
         if(reply?.called)return;

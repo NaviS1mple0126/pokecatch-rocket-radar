@@ -135,7 +135,7 @@
       if(typeof nativeHold!=='function'||typeof nativeSave!=='function')return null;
       try{
         const hooks=build==='9cd34683c1'?['m=>{ct=m}','function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}']:build==='cd5ebdd3b7'?['h=>{Ne=h}','function ze(h){Ne||N||pe||t.TabLock?.mine()===!1||(Ue(),t.FriendLend?.keep(),t.Cloud?.touch(h?.idle===!0),$t=!Ot(l),$t||(at=Date.now()))}']:build==='60316f0bbb'?['h=>{De=h}','function ze(h){De||N||ue||t.TabLock?.mine()===!1||(Ue(),t.FriendLend?.keep(),t.Cloud?.touch(h?.idle===!0),$t=!Pt(l),$t||(st=Date.now()))}']:null;
-        if(!hooks||source.call(nativeHold)!==hooks[0]||source.call(nativeSave)!==hooks[1])return null;
+        if(!hooks||source.call(nativeHold)!==hooks[0]||source.call(nativeSave)!==hooks[1])return root.PCG_NATIVE_EXECUTION_COMPAT?.saveHooks(g)||null;
       }catch{return null;}
       return {nativeHold,nativeSave};
     }

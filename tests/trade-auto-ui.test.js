@@ -204,3 +204,12 @@ test('自动双开仍能就地继续同账号旧单次任务，不把暂停挂�
  st.pending={index:0};await btn.onclick({isTrusted:true});assert.equal(resumed,0);assert.equal(btn.hidden,true);
  st.pending=null;ui.render();await btn.onclick({isTrusted:true});assert.equal(resumed,1);assert.equal(btn.hidden,true);assert.equal(h.get('pause').hidden,false);
 });
+
+test('交换执行证明变更时立即清除旧推荐，不授权新单，恢复证明后重算',async()=>{
+ const h=make();h.bind.render();await settle();assert.equal(h.get('start').disabled,false);
+ h.setStatus({...h.s,executionReady:false});h.advance(1500);h.bind.render();await settle();
+ assert.equal(h.get('start').disabled,true);assert.match(h.get('auto-summary').innerHTML,/新交换规则待核实/);
+ await h.get('start').onclick({isTrusted:true});assert.deepEqual(h.started,[]);
+ h.setStatus({...h.s,executionReady:true});h.advance(1500);h.bind.render();await settle();
+ assert.equal(h.get('start').disabled,false);
+});

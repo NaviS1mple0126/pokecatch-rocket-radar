@@ -1,6 +1,7 @@
 // 普通路线候选路由；随机进化阶段以概率表示，不改动存档。
 (function (root) {
   'use strict';
+  const stageEvidence = new WeakMap(); // Display-only; retains no route beyond its ordinary cache lifetime.
   const proof = new WeakMap(); // Only this pure, fixed-K producer certifies cross-encounter reuse.
   function build(save, base, targetK, engine = root.PCG_ENCOUNTERS.create(save), eligible = () => true) {
     const species = new Map(), chapters = root.PC_ENCOUNTER_DATA.chapters;
@@ -23,6 +24,7 @@
             probability: candidate.probability, level: prediction.level,
             chId: ch, j, entryK: targetK - j
           };
+          stageEvidence.set(route,prediction.candidates || []);
           if (prev) prev.routes.push(route);
           else species.set(candidate.id, { ...route, routes: [route] });
         }
@@ -101,6 +103,13 @@
     }
     return {...result,species};
   }
+  // Reuse the exact prediction that produced the displayed route, never re-run a whole
+  // encounter stage purely to explain its possible family forms.
+  function stageCandidates(row) {
+    if(row?.natural)return row.stageCandidates;
+    const route=(row?.routes||[]).find(r=>r.chId===row.chId&&r.j===row.j&&r.entryK===row.entryK);
+    return route&&stageEvidence.get(route);
+  }
   function trackState(track, base, contextKey) {
     if (!track || base > track.K || track.contextKey !== contextKey) return 'invalid';
     if (track.restarted) return 'waiting';
@@ -108,5 +117,5 @@
     if (base > Math.max(...entries)) return 'missed';
     return entries.includes(base) ? 'ready' : 'pending';
   }
-  root.PCG_ROUTING = { build, natural, withNatural, trackState, selectRoute, stableThrough: (rows,base) => proof.get(rows) ?? base };
+  root.PCG_ROUTING = { build, natural, withNatural, trackState, selectRoute, stageCandidates, stableThrough: (rows,base) => proof.get(rows) ?? base };
 })(typeof window !== 'undefined' ? window : globalThis);

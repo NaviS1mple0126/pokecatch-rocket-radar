@@ -135,3 +135,14 @@ test('异色果刷新后的多形态组保留旧任务并用新展示K选择真�
   assert.match(h.elements.get('pc-track').innerHTML,/目标 K 1,455/);
   assert.deepEqual(h.actions,[]);
 });
+
+test('同一路闪目标静止时不重写当前卡；进度、暂停和真正换目标仍及时更新', () => {
+  const h=boot({clock:true});h.tick();const box=h.elements.get('pc-track'), before=box.writes, selected=h.selected()[0];
+  assert.ok(selected);for(let i=0;i<5;i++){h.advance(1000);h.tick();}
+  assert.equal(box.writes,before,'不应随心跳重建未改变的卡片');
+  const firstGap=box.innerHTML.match(/距目标<\/span> <strong>([\d,]+)/)[1];h.setSave({...h.snapshot(),wildN:h.snapshot().wildN+1});h.tick();
+  assert.equal(Number(box.innerHTML.match(/距目标<\/span> <strong>([\d,]+)/)[1].replace(/,/g,'')),Number(firstGap.replace(/,/g,''))-1);
+  h.elements.get('pc-auto-track').onchange({target:{checked:false}});h.tick();assert.match(box.innerHTML,/已暂停/);
+  const candidate=h.elements.get('pc-list').rows.find(row=>row.dataset.id!==selected&&!row.disabled);
+  assert.ok(candidate);candidate.onclick();h.tick();assert.match(box.innerHTML,new RegExp('data-target-id="'+candidate.dataset.id+'"'));
+});

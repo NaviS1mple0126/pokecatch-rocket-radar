@@ -656,12 +656,43 @@
       <span class="pc-row-meta"><span class="pc-row-location"><span class="pc-row-route-window">${windowLabel}</span><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span></span><span class="pc-row-action"><span class="pc-row-time">${time}</span>${!fruit&&!readOnly&&!active&&!pinned?'<span class="pc-row-start">'+escape(explicitAction||'开始追踪')+'</span>':''}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }
+  const trackId = target => Number.isSafeInteger(target.id)&&target.id>0 ? String(target.id) : '';
+  const trackFailure = target => /^垫步来源核对未通过/.test(target.message);
+  const trackWarning = target => /未通过|未能核对|待核实|不一致|进度回退|已停止|预计会脱球|捕获开关已关闭|已离开目标/.test(target.message);
+  const trackStates = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '等待时机', preparingFruit:'正在用果', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
+  const trackMessage = (target, failure) => failure?'赶路进度与预期不符，已停止。请重新查找这只精灵，核对方案后再追踪。':String(target.message??'');
+  const trackRemaining = target => number(Math.max(0,target.remaining));
+  const trackK = target => '目标 K '+number(target.K);
+  const trackDistance = target => '<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>'+trackRemaining(target)+'</strong> 场</span><small>'+trackK(target)+'</small></div>';
+  const trackDiagnostics = target => '<details><summary>停止原因</summary><span>'+escape(target.message)+'</span></details>';
   function tracking(target) {
     if (!target) return '<div class="pc-track-idle"><span class="pc-track-symbol" aria-hidden="true">◎</span><div><strong>选择一只精灵，开始追踪</strong><span>选定目标后查看抓捕方案</span></div></div>';
-    const sourceFailure = /^垫步来源核对未通过/.test(target.message);
-    const warning = /未通过|未能核对|待核实|不一致|进度回退|已停止|预计会脱球|捕获开关已关闭|已离开目标/.test(target.message);
-    const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '等待时机', preparingFruit:'正在用果', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
-    return `<div class="pc-track-card" data-state="${escape(target.state)}" data-warning="${warning}"><div class="pc-track-heading">${Number.isSafeInteger(target.id)&&target.id>0?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${sourceFailure?'赶路进度与预期不符，已停止。请重新查找这只精灵，核对方案后再追踪。':escape(target.message)}</p>${sourceFailure?'<details><summary>停止原因</summary>'+escape(target.message)+'</details>':''}</div>`;
+    const sourceFailure=trackFailure(target), id=trackId(target);
+    return `<div class="pc-track-card" data-target-id="${id}" data-state="${escape(target.state)}" data-warning="${trackWarning(target)}"><div class="pc-track-heading">${id?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${trackStates[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining)?trackDistance(target):''}<p>${escape(trackMessage(target,sourceFailure))}</p>${sourceFailure?trackDiagnostics(target):''}</div>`;
   }
-  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  function renderTracking(box,target) {
+    const card=box.querySelector?.('.pc-track-card');
+    if(!target && box.querySelector?.('.pc-track-idle'))return;
+    if(!target||!card||card.dataset.targetId!==trackId(target)){
+      const html=tracking(target);if(box.innerHTML!==html)box.innerHTML=html;return;
+    }
+    // 距离、阶段和提示独立刷新；保留当前精灵已解码的图片、原生稀有度光效和失败降级状态。
+    const text=(node,value)=>{const next=String(value??'');if(node.textContent!==next)node.textContent=next;};
+    const heading=card.querySelector('.pc-track-heading'), name=heading.querySelector('strong');
+    text(name,target.name);if(name.title!==String(target.name??''))name.title=String(target.name??'');
+    const state=String(target.state??''), warning=String(trackWarning(target)), failure=trackFailure(target);
+    if(card.dataset.state!==state)card.dataset.state=state;
+    if(card.dataset.warning!==warning)card.dataset.warning=warning;
+    text(heading.querySelector('.pc-track-state'),trackStates[target.state]||'追踪中');
+    const distance=card.querySelector('.pc-mission-distance');
+    if(Number.isFinite(target.remaining)){
+      if(distance){text(distance.querySelector('strong'),trackRemaining(target));text(distance.querySelector('small'),trackK(target));}
+      else heading.insertAdjacentHTML('afterend',trackDistance(target));
+    }else distance?.remove();
+    text(card.querySelector('p'),trackMessage(target,failure));
+    const diagnostic=card.querySelector('details');
+    if(failure){if(diagnostic)text(diagnostic.querySelector('span'),target.message);else card.insertAdjacentHTML('beforeend',trackDiagnostics(target));}
+    else diagnostic?.remove();
+  }
+  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

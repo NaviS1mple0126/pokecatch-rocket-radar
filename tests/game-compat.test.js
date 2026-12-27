@@ -84,7 +84,7 @@ test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当�
 for(const build of ['cd5ebdd3b7','60316f0bbb'])test('v0.6.35 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
  const ns=modules(),x=env();
  ns.Adventure={setChapter:n,buildChapter:n};ns.Screens.adventure={goChapter:n,restartChapter:n};
- Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
+ Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,writeSave:n,stampMoney:n,moneyHeld:n,coinsHeld:n,itemsHeld:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
  Object.assign(ns,{CandyRun:{},Tower:{},App:{refresh:n,refreshHeader:n,show:n},TASTES:{feed:n,draw:n},EVOLUTIONS:{},DAYTIME:{matches:n}});
  Object.assign(ns.CONFIG,{TASTES:{},TOWER:{},TIME_EVOLUTIONS:{}});ns.FORMS.baseOf=n;ns.Screens.bloc={};ns.STORY.CHAPTERS=[];
  const g=x.C.bind(origin+'/bundle/app.'+build+'.js',ns);
@@ -99,4 +99,19 @@ for(const build of ['cd5ebdd3b7','60316f0bbb'])test('v0.6.35 '+build+' 已核实
  ns.Game.feedTaste=()=>false;assert.equal(g('nature',ns),null);assert.equal(g('evolution',ns),build);
  ns.Game.evoScan=()=>false;assert.equal(g('evolution',ns),null);
  assert.equal(g('trade',ns),build);
+});
+
+test('未知构建先恢复独立已核实读取；全包等价完成后才开放额外执行能力，弱垫步签名不放行',async()=>{
+ const x=env(fixture+'updated public build'),ns=modules();
+ Object.assign(ns.Game,{tradeFee:n,tradeBlock:n,tradePreview:n,questTrade:n,shinyTradeOk:n,reached:n,regOf:n,groupOf:n,onSideWild:n,takeOutMon:n,putInMon:n,save:n});
+ Object.assign(ns.WorldTrade,{board:n,caps:n,tier:n});ns.App={show:n};ns.CONFIG.ONLINE_TRADE={};
+ let finish,started=0;x.e.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>{started++;return new Promise(r=>{finish=r;});}};
+ const f=x.C.bind(x.url,ns);assert.equal(f('tradeExecute',ns),null);
+ await wait(()=>f('egg',ns)===latest&&started===1);
+ assert.equal(f('tradeExecute',ns),null);assert.match(f.reason('tradeExecute'),/正在/);
+ assert.equal(f('trade',ns),latest);
+ finish('60316f0bbb');await wait(()=>f('tradeExecute',ns)==='60316f0bbb');
+ assert.equal(f('padding',ns),null,'没有实际原生截图入口与函数关联证明，仍禁止重开');
+ ns.Game.tradeFee=()=>1;assert.equal(f('tradeExecute',ns),null);assert.match(f.reason('tradeExecute'),/模块已变化/);
+ assert.equal(f('trade',ns),latest);assert.equal(started,1);assert.equal(x.fetches.length,1);
 });

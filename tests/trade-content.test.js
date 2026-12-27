@@ -3,9 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','speed-standing-retry','speed-standing-mid','auto-switches','timed-post','perf-post','attempts-setting','auto-zero-bonus','auto-benefit-changed'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','speed-standing-retry','speed-standing-mid','auto-switches','timed-post','perf-post','attempts-setting','auto-zero-bonus','auto-benefit-changed','execution-unknown'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
- const n=nurseryHarness(speed||mode==='timed-post'||mode==='legacy-bound'?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
+ // 旧式市场/时钟合成 fixture 对应已审核 c66 规则；只有明确的未知旧单场景不授予新交易能力。
+ const n=nurseryHarness(['legacy-unknown','execution-unknown'].includes(mode)?{build:'0123456789'}:{build:'c66a5bfb29'}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
  const m={uid:'trade-a',id:firstId,shiny:true,level:20,reg:'kanto'},backup={uid:'trade-b',id:10,shiny:true,level:40,reg:'kanto'};
  const second={uid:'trade-c',id:secondId,shiny:true,level:20,reg:'kanto'},secondBackup={uid:'trade-d',id:13,shiny:true,level:40,reg:'kanto'};
@@ -74,6 +75,14 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='execution-unknown'){
+  const status=n.bridge.tradeStatus();assert.equal(status.executionReady,false);assert.equal(status.ready,true);
+  get('trade-mode-post').checked=true;await get('trade-mode-post').onchange({isTrusted:true});
+  get('trade-mode-accept').checked=true;await get('trade-mode-accept').onchange({isTrusted:true});
+  for(let i=0;i<10;i++)await next();
+  assert.ok(!calls.includes('confirm')&&!calls.includes('post-confirm')&&!calls.includes('entry'));
+  assert.equal(n.get().money,200000);assert.equal(n.get().worldOuts.length,0);return;
+ }
  if(mode==='auto-zero-bonus'){
   g.DEX[42201]={name:'无壳海兔（东海形态）'};g.DEX[422]={name:'无壳海兔'};g.DEX[423]={name:'海兔兽'};g.normalCaught=id=>id===42201;ns.STORY.REGIONS=[{open:true,dex:[42201]}];
   n.set({...n.get(),dex:{...n.get().dex,422:{n:1,shiny:1},423:{n:1,shiny:1},42201:{n:1}}});await next();get('trade-refresh').onclick();await next();

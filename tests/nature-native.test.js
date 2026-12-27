@@ -346,3 +346,14 @@ test('已确定原生礼物选择仍可直接喂食，不跳过礼物；未知�
 });
 
 test('未知性格原生构建仍可只读预览，但不能取得消耗授权',()=>{const h=fixture(null,0,'abcdef1234');let draws=0;Object.assign(h.namespace.TASTES,{draw(){draws++;throw Error('未知构建不得预测');},valid:()=>true,natureOf:()=>null,mult:()=>1});const s=h.snapshot(),p=h.bridge.natureForecast({uid:'y',readOnly:true});assert.equal(s.safe,false);assert.equal(s.readOnly,true);assert.deepEqual(Array.from(s.forecast),[]);assert.ok(s.stock&&s.mon.uid==='y');assert.equal(p.complete,true);assert.ok(p.mon.uid==='y'&&p.stock);assert.deepEqual(Array.from(p.forecast),[]);assert.equal(draws,0);assert.equal(h.bridge.natureArm(h.cfg).ok,false);assert.deepEqual(h.calls,[]);});
+
+test('方块购买独立能力：已核实培养但购买未核实则不报价、不能授权购买，现有库存仍可喂',()=>{
+ for(const available of [false,true]){
+  const h=towerFixture();const api=h.native.PCG_NATURE_NATIVE,original=api.create;api.create=opts=>original({...opts,getPurchaseBuild:()=>available?'c66a5bfb29':null});
+  // Existing bridge instance was created by fixture() before replacing constructor; run a fresh isolated native adapter with the same verified state.
+  const native=original({getNamespace:()=>h.namespace,getBuild:()=> 'c66a5bfb29',getPurchaseBuild:()=>available?'c66a5bfb29':null,context:()=>({save:h.get(),adv:h.get().adv}),scopeOf:()=>h.c.scope,sourceReady:()=>true,idleReason:()=>'',hasModal:()=>false,now:()=>h.native.Date.now()});
+  const status=native.status({uid:'y',scope:h.c.scope,horizon:1});assert.equal(status.safe,true);assert.equal(!!status.shop,available);
+  const cfg={...h.c,purchaseCaps:{[P.ITEM.atk]:1}};const arm=native.arm({config:cfg,arm:1,deadline:h.native.Date.now()+500});assert.equal(arm.ok,available);
+  if(!available){assert.match(arm.reason,/购买规则待核实/);const own=native.arm({config:{...h.c,purchaseCaps:undefined},arm:2,deadline:h.native.Date.now()+500});assert.equal(own.ok,true);assert.deepEqual(h.calls,[]);}
+ }
+});

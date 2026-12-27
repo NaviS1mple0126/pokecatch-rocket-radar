@@ -13,7 +13,17 @@ test('当前等级上限及部分经验按原生数值，最小神奇消耗，�
 });
 // Same public native hook bodies as verified 9cd34683c1. Writes are simulated
 // counters only; no actual localStorage or game account is accessed.
-function mockNativeSave(h,g,build){
+function mockNativeSave(h,g,build,renamed=false){
+ if(renamed){
+  const Date=h.native.Date,ns={TabLock:h.namespace.TabLock},saveState=h.get(),cfg={SAVE_KEY:'synthetic'},cleanup=/^mock/;
+  let held=false,stopped=false,sandboxed=false,failed=false,stampAt=Date.now()-1000,compressed=false,saves=0,refreshes=0,failAt=0,delay=0;
+  const localStorage={setItem(){saves++;if(delay)h.advance(delay);if(failAt===saves)throw Error('模拟保存失败');},removeItem(){}};
+  const money=()=>0,coins=()=>0,items=()=>0;const stamper=()=>{saveState.earnSince&&(saveState.stats.moneySeen=money()),saveState.coinSince&&(saveState.stats.coinSeen=coins()),saveState.itemSince&&(saveState.stats.itemSeen=items()),saveState.under?.geoSince&&(saveState.stats.geoSeen=[0,1,2,3,4].map(x=>(+saveState.under.geodes?.[x]||0)+(+saveState.under.opened?.[x]||0)))};
+  function writer(data){const store=raw=>{try{return localStorage.setItem(cfg.SAVE_KEY,raw),!0}catch(err){return console.warn("Save not written",err?.name||err),!1}};if(!compressed&&store(JSON.stringify(data)))return!0;const packed=JSON.stringify(ns.SaveWire?ns.SaveWire.pack(data):data);if(store(packed))return compressed=!0;try{Object.keys(localStorage).filter(raw=>cleanup.test(raw)).forEach(raw=>localStorage.removeItem(raw))}catch{}return store(packed)&&(compressed=!0)}
+  const holder=arg=>{held=arg};function saver(opts){held||stopped||sandboxed||ns.TabLock?.mine()===!1||(stamper(),ns.FriendLend?.keep(),ns.Cloud?.touch(opts?.idle===!0),failed=!writer(saveState),failed||(stampAt=Date.now()))}
+  Object.assign(g,{holdSave:holder,save:saver,writeSave:writer,stampMoney:stamper,moneyHeld:money,coinsHeld:coins,itemsHeld:items});Object.defineProperties(g,Object.getOwnPropertyDescriptors({get S(){return saveState},get savedAt(){return stampAt},get saveFailed(){return failed}}));
+  h.namespace.App.refresh=()=>{refreshes++;};return {held:()=>held,saves:()=>saves,refreshes:()=>refreshes,failOn:n=>{failAt=n;},delayBy:n=>{delay=n;},setStamp:n=>{stampAt=n;}};
+ }
  if(build==='60316f0bbb'){
   const Date=h.native.Date,t={TabLock:h.namespace.TabLock},l=h.get();let De=false,N=false,ue=false,$t=false,st=Date.now()-1000,saves=0,refreshes=0,failAt=0,delay=0;
   const ge=h=>{De=h};function Ue(){}function Pt(){saves++;if(delay)h.advance(delay);return saves!==failAt;}
@@ -37,16 +47,16 @@ function mockNativeSave(h,g,build){
  h.namespace.App.refresh=()=>{refreshes++;};
  return {held:()=>ct,saves:()=>saves,refreshes:()=>refreshes,failOn:n=>{failAt=n;},delayBy:n=>{delay=n;},setStamp:n=>{It=n;}};
 }
-function fixture(build='9cd34683c1'){
+function fixture(build='9cd34683c1',renamed=false){
  const h=nurseryHarness({build}),g=h.namespace.Game,s=h.get();
- for(const f of ['nature-forecast.js','nature-native.js','candy-planner.js','candy-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
+ for(const f of ['nature-forecast.js','nature-native.js','candy-planner.js','native-execution-compat.js','candy-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
  const view=sample(),m=g.getMon('y');Object.assign(m,{id:4,rank:2,xp:10,shiny:true,level:10});Object.assign(g.getMon('t'),{xp:0,rank:0,shiny:false});
  s.items={...view.stock};h.namespace.CONFIG.EXP_CANDIES=Object.fromEntries(P.EXP.map(k=>[k,{xp:view.values[k]}]));
  g.DEX={4:{},6:{},25:{},1:{}};g.rankOf=m=>m.rank??0;g.capFor=()=>16;g.capped=m=>m.level>=g.capFor(m);g.bagOk=()=>null;g.currentRegion=()=>({key:'kanto'});
  g.xpForNext=()=>100;g.expCandyXp=k=>view.values[k];g.itemCount=k=>h.get().items[k]??0;
  g.useItem=(id,key)=>{const mon=g.getMon(id);h.calls.push(['candy',id,key]);const raw={...view,mon:{...view.mon,id:mon.id,rank:mon.rank,level:mon.level,xp:mon.xp,cap:g.capFor(mon)},stock:{...h.get().items}};
    const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;g.save();return {levels:next.level-raw.mon.level};};
- const saveControl=mockNativeSave(h,g,build),scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
+ const saveControl=mockNativeSave(h,g,build,renamed),scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
  return {...h,g,s,scope,read,authorize,saveControl};
 }
 test('正式 MAIN bridge：仅自有确切UID，分页不泄漏原始对象，rank/cap/XP/全库存，单次原生喂食结果核实',()=>{
@@ -469,8 +479,8 @@ test('批次意图持久化到原生调用之间自然XP变动：清除旧意图
  }
 });
 
-function maxRecipeFixture(delay=0,rosterSize=1,build='9cd34683c1'){
- const h=fixture(build),m=h.g.getMon('y');Object.assign(m,{id:4,level:55,xp:0,rank:5});
+function maxRecipeFixture(delay=0,rosterSize=1,build='9cd34683c1',renamed=false){
+ const h=fixture(build,renamed),m=h.g.getMon('y');Object.assign(m,{id:4,level:55,xp:0,rank:5});
  h.s.mons=[m,...Array.from({length:rosterSize-1},(_,i)=>({uid:'max-recipe-filler-'+i,id:4,level:100,rank:5,xp:0,shiny:true}))];h.s.team=['y'];
  h.g.capFor=()=>100;h.g.expCandyXp=k=>({'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':80})[k];h.s.items=stocks({'exp-candy-s':19,'rare-candy':30});
  const g=h.g;g.useItem=(uid,key)=>{
@@ -640,4 +650,13 @@ test('v0.6.35：新原生保存签名、塔/工厂队伍原体117颗确认并保
   el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});for(let i=0;i<12&&n.g.getMon('y').level<100;i++)await f.fast();assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,117);assert.equal(JSON.stringify([n.s.adv,n.s[kind],n.s.team,n.s.road]),proof);assert.ok(n.headers()>0);assert.equal(n.saveControl.refreshes(),0);assert.equal(n.saveControl.held(),false);
  }
  for(const build of ['cd5ebdd3b7','60316f0bbb']){const h=maxRecipeFixture(0,1,build),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});h.g.holdSave(true);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);assert.deepEqual(h.calls,[]);assert.equal(h.saveControl.held(),true);assert.equal(h.saveControl.saves(),0);}
+});
+
+test('已核实完整增长能力下，全新局部命名的原生批量钩子可行；其他插件hold仍不能被解除',async()=>{
+ for(const preheld of [false,true]){
+  const h=maxRecipeFixture(0,1,'60316f0bbb',true);if(preheld)h.g.holdSave(true);
+  const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
+  if(preheld){assert.equal(h.calls.length,0);assert.equal(h.saveControl.held(),true);assert.equal(h.saveControl.saves(),0);}
+  else {assert.equal(h.g.getMon('y').level,100);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.refreshes(),1);assert.equal(f.session.state().phase,'done');}
+ }
 });

@@ -1,7 +1,7 @@
 // Replays the content entry point, local game-state and native-event fixtures only. No account access or real browser timing.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const repo=path.resolve(process.argv[2] || path.join(__dirname,'..'));
-const {boot}=require(path.join(repo,'tests/hud-selection-fixture.cjs'));
+const {legacyBoot:boot}=require(path.join(repo,'tests/hud-selection-fixture.cjs'));
 const {harness}=require(path.join(repo,'tests/native-navigation-harness.cjs'));
 const {save}=require(path.join(repo,'tests/helpers.cjs'));
 async function sample(visible) {

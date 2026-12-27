@@ -10,7 +10,7 @@ const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWit
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'today-harvest-ledger.js', 'today-harvest-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs', 'scripts/trade-layout-smoke.cjs');
-testFiles.push('scripts/hud-layout-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/candy-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
+testFiles.push('scripts/build-native-execution-compat.cjs','scripts/berry-browser-smoke.cjs','scripts/road-track-render-smoke.cjs','scripts/hud-layout-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/candy-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
 const packaged=new Set(require('./package.cjs').files());
 assert.ok(manifest.content_scripts.every(entry=>[...(entry.js||[]),...(entry.css||[])].every(file=>packaged.has(file))), 'manifest 引用的运行脚本须全部打包');
 assert.equal(require('./build-trade-singleton-data.cjs').generate(),fs.readFileSync(path.join(root,'trade-singleton-data.js'),'utf8'),'低价值单闪数据须可重现');
@@ -55,7 +55,7 @@ formatted.push('tracking-recovery.js', 'target-berries.js', 'arrival-risk.js', '
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
-formatted.push('candy-planner.js','candy-native.js','candy-session.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-plan.js','trade-native.js','trade-forecast.js','trade-session.js','trade-auto-ui.js','trade-plan-ui.js','trade-plan.css','trade-page.js','trade-page.css','dex-overview.js');
+formatted.push('native-execution-compat-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','candy-planner.js','candy-native.js','candy-session.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-plan.js','trade-native.js','trade-forecast.js','trade-session.js','trade-auto-ui.js','trade-plan-ui.js','trade-plan.css','trade-page.js','trade-page.css','dex-overview.js');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

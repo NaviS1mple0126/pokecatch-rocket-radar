@@ -62,15 +62,15 @@
     if(Array.from(doc.querySelectorAll?.('.mon-sorting,.lk-fx')||[]).some(el=>!el.hidden&&el.isConnected!==false&&(!el.getClientRects||el.getClientRects().length)))return '等待精灵调整完成';
     return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends',...extraScreens,...(nativeVerified?['trade','market','casino']:[])].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
   }
-  function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getPurchaseBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0;
     const P=()=>root.PCG_NATURE_PLANNER;
     function env(c=context()){
       const ns=getNamespace(),save=c?.save;
       if(!save||!ns?.Game)return null;
-      const ready=sourceReady(c)===true,build=getBuild(),reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
+      const ready=sourceReady(c)===true,build=getBuild(),purchaseVerified=!!build&&getPurchaseBuild()===build,readVerified=!!build||ready&&root.PCG_NATIVE_PREDICTION_CONTRACT?.taste(ns)===true,reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
       return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,moves:ns.MOVES,namespace:ns,save,scope:scopeOf(save),observedAt:now(),
-        sourceReady:ready,build,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
+        sourceReady:ready,build,purchaseVerified,readVerified,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
     }
     function rules(e){
       const t=e?.config?.TASTES,p=P(),native=e?.tastes;
@@ -134,8 +134,9 @@
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
       const current=resolve(e,target),s=stock(e);if(!current)return {...out,selectionUnavailable:true,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
       out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:!!e.build};out.stock=s;
-      if(!e.build)return {...out,readOnly:true,compatibilityUnknown:true,reason:e.unsafeReason||'性格培养尚未核实当前游戏版本'};
-      try{out.shop=shop(e);}catch{out.shop=null;}
+      if(!e.readVerified)return {...out,readOnly:true,compatibilityUnknown:true,reason:e.unsafeReason||'性格预测规则待核实'};
+      if(!e.build){out.readOnly=true;out.reason='只读性格预测已核实；自动培养规则待核实';}
+      if(e.purchaseVerified)try{out.shop=shop(e);}catch{out.shop=null;}
       if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
       for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}
@@ -154,6 +155,7 @@
       const cfg=P().config(raw),e=env(c);
       if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
       if(!e.build)return fail(e.unsafeReason||'性格培养尚未核实当前游戏版本');
+      if(Object.keys(raw.purchaseCaps||{}).length&&!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),
@@ -167,6 +169,7 @@
     // Use only the native shop's real purchase button, including its own
     // BP transaction and saving. Never replicate debit/addItem/save.
     function purchase(request,c,e,before,intent,cfg){
+      if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
@@ -176,7 +179,7 @@
       const one=selector=>{const rows=Array.from(doc.querySelectorAll(selector));return rows.length===1?rows[0]:null;};
       const usable=b=>!!b&&b.isConnected!==false&&!b.disabled&&!b.hidden&&typeof b.click==='function'&&typeof b.onclick==='function';
       const currentProof=()=>{const live=status({uid:cfg.uid,scope:cfg.scope,horizon:0});return {live,proof:live?{...proof(live),shop:P().shopProof(live.shop)}:null};};
-      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.safe&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
+      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
       let called=false;
       function restore(){
         if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
@@ -219,7 +222,7 @@
       if(!before?.sourceReady||!before.safe)return fail(before?.unsafeReason||'等待游戏操作',true);
       const plan=P().plan(cfg,before,{now:now()});
       if(!['rainbow','flavor','purchase'].includes(plan.kind)||!P().sameAction(plan.intent,intent)){grant=null;return fail('当前方块计划或库存已变化，请重新预演');}
-      if(intent.kind==='purchase')return purchase(request,c,e,before,intent,cfg);
+      if(intent.kind==='purchase')return e.purchaseVerified?purchase(request,c,e,before,intent,cfg):fail('原生方块购买规则待核实；现有库存仍可培养');
       const p=proof(before),current=resolve(e,cfg.uid);if(!p||!current){grant=null;return fail('当前精灵已变化');}
       const item=intent.item,kind=intent.kind,isRainbow=kind==='rainbow';
       const spent=isRainbow?'spentRainbow':'spentFlavor',max=isRainbow?'maxRainbow':'maxFlavor',reserve=isRainbow?'reserveRainbow':'reserveFlavor';
