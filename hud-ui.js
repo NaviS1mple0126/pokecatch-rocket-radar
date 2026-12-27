@@ -327,7 +327,7 @@
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
           <div class="pc-road-metrics"><details class="pc-metrics-details">
-            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><button id="pc-road-comparison" type="button" hidden></button><span class="pc-more">详情</span></summary>
+            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><button id="pc-road-comparison" type="button" hidden></button><button type="button" id="pc-road-berry-open" aria-label="果子管理" title="查看果子库存和自动续吃设置">${navIcons.berry}<span>果子</span></button><span class="pc-more">详情</span></summary>
             <div id="pc-status-details"></div>
             <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
               <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
@@ -344,7 +344,6 @@
               </label>
             <label class="pc-pad-mode" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
             </div>
-            <button type="button" id="pc-road-berry-open" aria-label="果子管理" title="查看果子库存和自动续吃设置">${navIcons.berry}果子</button>
             <details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary>
               <div class="pc-settings-body" role="region" aria-label="路闪设置">
                 <div class="pc-road-popover-head"><strong>路闪设置</strong><button type="button" id="pc-road-settings-close" aria-label="关闭路闪设置">×</button></div>

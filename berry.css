@@ -113,8 +113,10 @@
 #pc-hud .pc-berry-footer button{font-size:15px}
 
 /* 果子是路闪的独立辅助页：保留主路闪滚动位置，不改变自动续吃或追踪授权。 */
-#pc-hud #pc-road-berry-open{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;min-height:36px;padding:3px 6px;border:1px solid var(--pc-border);border-radius:7px;background:var(--pc-surface);color:var(--pc-text);font-size:13px;white-space:nowrap}
+#pc-hud #pc-road-berry-open{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;min-height:28px;padding:2px 5px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text);font-size:12px;white-space:nowrap}
 #pc-hud #pc-road-berry-open .pc-nav-icon{width:17px;height:17px;flex:0 0 17px}
 #pc-hud #pc-road-berry-back{flex:0 0 auto;min-height:32px;padding:4px 7px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text)}
 #pc-hud #pc-berry-panel .pc-page-heading{flex-wrap:wrap;gap:6px}
 #pc-hud #pc-berry-panel .pc-page-heading>div{flex:1;min-width:0}
+
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-berry-open>span:not(.pc-nav-icon){display:none}
