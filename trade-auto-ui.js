@@ -117,7 +117,9 @@
     const active=()=>{const s=session.state();return !!(s?.active||s?.working);};
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
     function proposal(s,native,post=false,auto=false){
-      if(!s?.complete||!native||native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'等待读取游戏交换数据'};
+      if(!native)return {ready:false,reason:'原生交换状态未读取，可扫描游戏市场重试'};
+      if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
+      if(native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'游戏账号或今日日期待同步，请重新扫描'};
       const daily=auto?session.daily(native.day):null;
       const budget=auto?Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-daily.net):number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?(auto?cfg.attempts:number(get('attempts').value,3)):1;
       if(auto&&budget===0)return {ready:false,reason:'已达每日总费用上限'};
@@ -193,20 +195,25 @@
       get('once').hidden=busy||exhausted&&!resume;
       get('counts').textContent=resume?'· 已暂停':standing?'· 关闭自动托管后可手动执行':
         [current.ready?'即时 '+batch.steps.length+' 笔':'',posting.ready?'挂单 '+posting.batch.steps.length+' 笔':''].filter(Boolean).join(' · ');
-      get('open-native').hidden=isActive||resume||native?.boardReady===true;
+      get('open-native').hidden=isActive||resume||native?.boardReady===true&&source?.complete===true&&native.scope===source.scope&&native.day===source.day;
       get('start').hidden=get('start').disabled;
       get('post-start').hidden=get('post-start').disabled;
       get('instant').hidden=!resume&&!current.ready&&get('open-native').hidden&&posting.ready&&!current.reason;
       get('post').hidden=resume||!posting.ready&&(!!wait||current.reason===posting.reason);
 
-      get('open-native').disabled=starting||restoring||!source?.scope;
+      get('open-native').disabled=starting||restoring||!scanAccount();get('open-native').textContent=scanScope?'重新扫描 NPC 订单':'扫描 NPC 订单';
     }
+    function scanAccount(){try{return (typeof scopeRead==='function'?scopeRead():readPlan?.()?.scope)||'';}catch{return '';}}
     function read(){
       try{latestStatus=readStatus?.()||null;}catch{latestStatus=null;}
       if(latestStatus)void restore(latestStatus);
       if(scanScope){
-        if(active()||starting||!visible()||latestStatus?.scope!==scanScope||clock()>scanUntil||latestStatus?.boardReady===true){scanScope='';feedback='';}
-        else {const result=open?.(scanScope);feedback=result?.called?'正在读取 NPC 订单':result?.reason||latestStatus?.reason||'等待游戏可操作，再扫描订单';feedbackUntil=clock()+2500;}
+        if(active()||starting||!visible()){scanScope='';feedback='';}
+        else if(scanAccount()!==scanScope||latestStatus?.scope&&latestStatus.scope!==scanScope){scanScope='';feedback='游戏账号已变化，请重新扫描';feedbackUntil=clock()+8000;}
+        else if(clock()>scanUntil){scanScope='';feedback='扫描暂未完成，请检查游戏交换页或稍后重试';feedbackUntil=clock()+8000;}
+        else if(latestStatus?.scope===scanScope&&latestStatus.boardReady===true){scanScope='';feedback='';refresh();}
+        else {let result;try{result=open?.(scanScope);}catch{/* bridge may be temporarily unavailable */}
+          feedback=result?.called?'正在读取 NPC 订单':result?.reason||latestStatus?.reason||'等待原生市场响应，正在重新读取';feedbackUntil=clock()+2500;}
       }
     }
     async function autoScan(){
@@ -309,7 +316,7 @@
       }catch{feedback='暂时无法挂单，请刷新再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false&&!get('pause').disabled)void Promise.resolve(session.pause()).finally(render);};
-    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=readPlan?.()?.scope||'';scanUntil=clock()+120000;read();at=clock();render();}};
+    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=scanAccount();scanUntil=clock()+120000;read();at=clock();render();}};
     function todaySummary(account){
       if(!account||scope!==account)return null;const st=session.state(),same=st.scope===account,review=same&&st.phase==='blocked'&&typeof st.blocked==='string'&&!!st.blocked;
       return {scope:account,enabled:!!(cfg?.accept||cfg?.post),active:same&&st.active===true,pending:same&&!!st.pending,needsReview:review,reason:review?st.blocked.slice(0,120):''};

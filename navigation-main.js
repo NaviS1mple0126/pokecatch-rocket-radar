@@ -233,9 +233,9 @@
   root.document.addEventListener('pointerdown',e=>{if(e.isTrusted&&Number.isSafeInteger(e.pointerId)&&!e.target?.closest?.('#pc-hud'))nurseryPointers.add(e.pointerId);},true);
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.document.addEventListener(event,e=>{if(e.isTrusted)nurseryPointers.delete(e.pointerId);},true);
   root.addEventListener('blur',()=>nurseryPointers.clear());
-  function nurserySourceReady(){
+  function nurserySourceReady(requireClock=true){
     const doc=root.document,catchUp=namespace.CatchUp;
-    return doc.prerendering!==true&&root.navigator?.onLine===true&&namespace.TabLock?.lost===false&&namespace.Clock?.sure===true&&
+    return doc.prerendering!==true&&root.navigator?.onLine===true&&namespace.TabLock?.lost===false&&(requireClock===false||namespace.Clock?.sure===true)&&
       namespace.Cloud?.checking===false&&namespace.Adventure?.simulating===false&&catchUp?.held===false&&catchUp?.busy===false&&
       catchUp?.pending===false&&catchUp?.launching===false;
   }
@@ -965,7 +965,7 @@
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
     }
   }
-  let natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,idleReason:c=>!nurserySourceReady()?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false,false),document:root.document,now:Date.now});
+  let natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>!nurserySourceReady(!scan)?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false,false),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
     sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});}
   root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();},{once:true});

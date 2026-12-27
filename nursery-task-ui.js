@@ -144,7 +144,7 @@
     let inventory=new Map(),scan=null,inventoryAt=0,inventoryReady=false,inventoryError=false,inventoryUnlocked=null,visibleIds={train:new Set(),parent:new Set()};
     const picker={train:{prefix:'train-',target:'target',page:0},parent:{prefix:'parent-',target:'parent-target',page:0}};
     let page='home',kind='train',sorting=false,expanded='',drag=null,goalEditor=null,futureKey='',futureAt=0;
-    const selected={train:new Set(),parent:new Set()};
+    const selected={train:new Set(),parent:new Set()},previewCache=new WeakMap();
     function navigate(next,type=kind){
       if(page==='picker'||next==='picker')clearChoices();
       page=next;kind=type;sorting=false;expanded='';drag=null;goalEditor=null;if(next!=='home')resetFuture(true);if(next==='picker')get('parent-qty').value='';
@@ -531,9 +531,11 @@
         }).join('')||(isParent?'<p>尚未添加繁育名单。</p>':'<p>尚未添加训练名单。</p>');
       }
       function preview(id,title,entries){
-        const icons=entries.slice(0,4).map(q=>thumb(q.id,q.shiny)).join('');
-        const html='<span>'+title+' '+entries.length+'</span>'+icons;
-        if(get(id).innerHTML!==html)get(id).innerHTML=html;
+        const node=get(id),icons=entries.slice(0,4).map(q=>thumb(q.id,q.shiny)).join(''),caption=title+' '+entries.length,old=previewCache.get(node);
+        // 原生图标 load/error 会修改 DOM 属性及 src，不能拿序列化后的 HTML 与模板比较。
+        if(old?.icons===icons&&old.caption===caption)return;
+        if(old?.icons===icons&&node.firstElementChild)node.firstElementChild.textContent=caption;else node.innerHTML='<span>'+caption+'</span>'+icons;
+        previewCache.set(node,{icons,caption});
       }
       const waiting=queue.filter(q=>!q.retireOnly&&!res.some(m=>m.uid===q.uid)&&(pc.find(m=>m.uid===q.uid)?.level??inventory.get(q.uid)?.level??0)<q.target);
       preview('standby','候补',waiting);preview('breeders','亲代',parents.filter(q=>!q.retireOnly));

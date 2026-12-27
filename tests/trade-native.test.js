@@ -229,3 +229,21 @@ test('新版未绑定订单恢复：ID 用游戏时钟、日志和收取时间�
  assert.equal(tryIt(90000),'success');assert.equal(tryIt(-90000),'success');
  assert.equal(tryIt(90000,false),undefined);assert.equal(tryIt(90000,true,120000),undefined);
 });
+
+test('只读扫描入口不依赖完整库存、报价或游戏校时，仍保护账号、弹窗和路闪',()=>{
+ const h=harness('9cd34683c1');h.n.Clock.sure=false;h.save.pension=null;h.n.App.show('adventure');
+ assert.equal(h.status().ready,false);assert.equal(h.api.act({kind:'open',scope:'account',action:1}).called,true);
+ assert.equal(h.n.App.current,'trade');assert.deepEqual(h.clicks,[]);assert.equal(h.status().ready,false);
+ assert.equal(h.api.act({kind:'open',scope:'other',action:2}).called,false);
+ h.setModal({});assert.equal(h.api.act({kind:'open',scope:'account',action:3}).called,false);
+ h.setModal(null);h.block();assert.equal(h.api.act({kind:'open',scope:'account',action:4}).called,false);
+});
+
+test('NPC 市场选择和过期核实同用游戏原生时钟，不因电脑时钟偏差漏掉新订单',()=>{
+ const h=harness('9cd34683c1'),shift=-120000,market=h.time()+shift;
+ h.n.Clock.steady=()=>h.time()+shift;h.n.STORY={REGIONS:[{open:true,dex:[1]}]};h.g.regionOfDex=()=> 'kanto';h.g.questTrade=()=>true;h.g.shinyTradeOk=()=>true;
+ const spec={id:'world-888-3',fake:true,world:true,give_shiny:true,give_id:2,want_id:1,expires_at:new Date(market+1000).toISOString()};
+ let stamp=null;h.n.WorldTrade.board=arg=>{stamp=arg.now;return [spec];};
+ const status=h.status();assert.equal(stamp,market);assert.ok(status.board.some(r=>r.offerId===spec.id));assert.equal(status.ready,true);assert.deepEqual(h.clicks,[]);
+ h.advance(2000);assert.ok(!h.status().board.some(r=>r.offerId===spec.id));
+});

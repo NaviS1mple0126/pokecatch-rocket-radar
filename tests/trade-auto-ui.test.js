@@ -138,3 +138,13 @@ test('智能择时刷新读回本账号等待起点；切换账号不继承他�
  scope='accountC';failWaitRead=true;await run();assert.equal(issued.at(-1),'accountC');
  scope='accountD';failWaitRead=false;failWaitWrite=true;await run();assert.equal(issued.at(-1),'accountD');
 });
+
+test('扫描按钮在市场状态暂时缺失时仍向已核实账号请求打开市场，而不静默取消',async()=>{
+ const h=make();h.setStatus(null);h.source.complete=false;h.bind.render();await settle();
+ assert.equal(h.get('open-native').disabled,false);h.get('open-native').onclick({isTrusted:true});
+ assert.deepEqual(h.opened,[h.source.scope]);assert.match(h.get('auto-summary').innerHTML,/扫描|市场|库存/);
+ assert.equal(h.started.length,0,'扫描从不自动授权交换');
+ h.source.complete=true;h.setStatus(h.s);h.bind.render();await settle();
+ assert.ok(h.renderCount()>0,'市场就绪后立即重读方案而不是等待旧缓存过期');
+ assert.equal(h.get('start').disabled,false);assert.match(h.get('auto-summary').innerHTML,/可立即交换/);
+});

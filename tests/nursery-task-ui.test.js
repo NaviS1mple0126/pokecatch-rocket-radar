@@ -712,3 +712,21 @@ test('折叠卡只总结首选亲代下一枚：不借用后备亲代的自然�
  assert.match(card,/data-uid="lead".*首选亲代 · 下一枚普通.*<details data-family-proof="175"[^>]*><summary>家族详情 · 其他亲代 1.*data-uid="reserve"/);
  assert.doesNotMatch(card,/下一枚自然闪/);assert.equal(a.arms.length,0);
 });
+
+test('名单预览在原生图片完成加载、裁切或降级后不再重建，真实名单变化仍立即刷新',async()=>{
+ const a=page({});await wait();a.h.advance(1500);a.h.tick();await wait();
+ const get=k=>a.get('pc-nursery-task-'+k);
+ choose(get('target'),'chosen');get('level').value='55';get('add').onclick();choose(get('parent-target'),'parent');get('parent-add').onclick();await wait();
+ const train=get('standby'),breed=get('breeders');
+ assert.match(train.innerHTML,/候补 1.*\/still\/4\.png/);assert.match(breed.innerHTML,/亲代 1.*\/still\/1\.png/);
+ // 浏览器 load 回调会添加属性/裁切，error 回调会改为原生像素图；序列化不再等于模板。
+ train.html=train.html.replace('data-pcg-mon-sprite','data-pcg-mon-sprite="" data-pcg-mon-ready="" style="object-position: 50% 50%;"');
+ breed.html=breed.html.replace('/assets/pokemon/art/still/1.png','/assets/pokemon/1.png').replace(' data-pcg-mon-art data-pcg-mon-fallback="/assets/pokemon/1.png?i=2012"',' data-pcg-mon-ready=""');
+ const before=[train.writes,breed.writes],loaded=[train.innerHTML,breed.innerHTML];
+ for(let i=0;i<4;i++){a.h.advance(1500);a.h.tick();await wait();}
+ assert.deepEqual([train.writes,breed.writes],before,'图片加载后的正常心跳不得重建名单预览');
+ assert.deepEqual([train.innerHTML,breed.innerHTML],loaded,'已经加载的图片与降级资源仍然保留');
+ choose(get('target'),'second');get('level').value='55';get('add').onclick();await wait();
+ assert.match(train.innerHTML,/候补 2.*still\/25\.png/);assert.equal(train.writes,before[0]+1);
+ assert.equal(breed.writes,before[1],'训练名单更新不影响繁育头像');
+});
