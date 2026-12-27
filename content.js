@@ -52,7 +52,7 @@
       runner?.cancel(); updateUI();
     } });
   let activeTab = 'today';
-  const tabScroll = { today: 0, road: 0, berry: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
+  const tabScroll = { today: 0, road: 0, dex: 0, trade: 0, offline: 0, growth: 0 };
   const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden && !document.hidden, {beforeNative:()=>!isActing&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTrackReason(),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TRADE_PLAN.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true}),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return window.PCG_TODAY_OVERVIEW?.project?.({snapshot:snap,save,base,target,auto:autoTrack,near:nurseryTrackReason().startsWith('路闪临近入图窗口'),eta:target&&Number.isSafeInteger(target.K)&&Number.isSafeInteger(base.base)?pace.state(Math.max(0,target.K-base.base)).eta:null,berry,house,nursery:nurseryTask?.todaySummary?.(snap.scope),trade:tradePage?.todaySummary?.(snap.scope),offline:window.PCG_OFFLINE_AUTO_V2_API?.todaySummary?.(save),sweep:window.PCG_LEGEND_SWEEP_API?.todaySummary?.(window.PCG_BERRIES.scope(save))})||null;}});
   window.PCG_TITLE_CONTINUE.bind($, () => offlineHold);
   const canUseBerry = () => riskAccepted()&&!isActing && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
@@ -213,7 +213,7 @@
     tabScroll[activeTab] = body.scrollTop || 0;
     if (tab !== activeTab) shell.closeRoadPanels?.(); activeTab = tab;
     const collection = tab === 'dex' || tab === 'trade';
-    for (const name of ['today', 'road', 'offline', 'growth']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab || name === 'road' && tab === 'berry')); } $('pc-berry-panel').hidden = tab !== 'berry'; $('pc-road-tabs').hidden = tab !== 'road' && tab !== 'berry'; for (const name of ['road', 'berry']) { const button = $('pc-subtab-' + name); button.setAttribute('aria-selected', String(name === tab)); button.tabIndex = name === tab ? 0 : -1; }
+    for (const name of ['today', 'road', 'offline', 'growth']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-tab-' + name).setAttribute('aria-selected', String(name === tab)); }
     $('pc-collection-panel').hidden = !collection; $('pc-tab-dex').setAttribute('aria-selected', String(collection));
     for (const name of ['dex', 'trade']) { $('pc-' + name + '-panel').hidden = name !== tab; $('pc-subtab-' + name).setAttribute('aria-selected', String(name === tab)); }
     body.scrollTop = tabScroll[tab];
@@ -245,7 +245,7 @@
   const candyUI=window.PCG_CANDY_UI?.mount($,{visible:()=>activeTab==='growth'&&!$('pc-panel').hidden&&!$('pc-growth-candy-body').hidden&&!document.hidden,guard:own=>!candyWaitReason(own),waitReason:candyWaitReason,lock:()=>{if(candyWaitReason(false))return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
   const growth=()=>growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($,{task:nurseryTask,candy:candyUI,openNature}), openNature=target=>{const scope=window.PCG_RANKING?.nativeScope?.(target.scope);if(!scope||!natureUI?.canOpen?.())return false;shell.toggle(true);selectTab('growth');growth().showNature();return natureUI.openTarget?.({...target,scope})===true;}; $('pc-tab-growth').onclick = () => { selectTab('growth'); growth().pulse(true); nurseryTask.tick(); };
   const rankDetail = window.PCG_RANK_DETAIL?.bind(target => { shell.toggle(true); $('pc-tab-growth').onclick(); return growthCenter?.focusRanking(target) === true; }, {openNature});
-  $('pc-tab-road').onclick = $('pc-subtab-road').onclick = () => { selectTab('road'); updateUI(); }; $('pc-subtab-berry').onclick = () => { selectTab('berry'); updateUI(); }; $('pc-tab-offline').onclick = () => selectTab('offline'); for (const name of ['road', 'berry']) $('pc-subtab-' + name).onkeydown = e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const target = $('pc-subtab-' + (e.key === 'Home' ? 'road' : e.key === 'End' ? 'berry' : name === 'road' ? 'berry' : 'road')); target.onclick(); target.focus?.({ preventScroll: true }); };
+  $('pc-tab-road').onclick = () => { selectTab('road'); updateUI(); }; $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
     if (!riskAccepted()||isActing || berryAuto.busy || autoOfflineHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }

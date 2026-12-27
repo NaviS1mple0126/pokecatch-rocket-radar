@@ -31,7 +31,7 @@ test('手机果子和路闪列表由外层正文滚动，保留桌面独立列�
   assert.match(hud,/\.pc-list \{[^{}]*overflow-y: auto/);
   assert.match(hud,/#pc-road-panel \.pc-list \{[^{}]*overflow: visible/);
   assert.match(berry,/\.pc-berry-list \{[^{}]*overflow-y: auto/);
-  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
+  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-growth-panel:not\(\[hidden\]\) > #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
   assert.match(berry,/#pc-berry-panel \.pc-berry-list \{[^{}]*overflow: visible/);
 });
 

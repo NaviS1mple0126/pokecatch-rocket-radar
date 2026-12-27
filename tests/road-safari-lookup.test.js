@@ -163,12 +163,12 @@ test('朋友狩猎黄色候选切页不消费，明确预约后果子管理启�
  get('auto-track').onchange({target:{checked:true}});get('track-berry').onclick();h.tick();await new Promise(setImmediate);
  const yellow=()=>get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');
  assert.ok(yellow()&&!yellow().disabled);assert.match(get('list').innerHTML,/需谜芝果.*追踪时自动准备/);
- get('subtab-berry').onclick();h.tick();await new Promise(setImmediate);
+ get('tab-growth').onclick();get('growth-berry').onclick();h.tick();await new Promise(setImmediate);
  get('berry-list').onchange({target:{dataset:{berry:'golden-razz-berry'},checked:true}});
  assert.match(get('berry-list').innerHTML,/data-berry="golden-razz-berry" checked/);
  get('berry-stop').onclick();
  assert.doesNotMatch(get('berry-list').innerHTML,/data-berry="golden-razz-berry" checked/);
- get('subtab-road').onclick();h.tick();await new Promise(setImmediate);
+ get('tab-road').onclick();h.tick();await new Promise(setImmediate);
  assert.ok(yellow()&&!yellow().disabled);
  assert.deepEqual(keys,[]);assert.equal(JSON.stringify(h.snapshot()),JSON.stringify(before));
  assert.deepEqual(h.actions,[]);
@@ -176,7 +176,7 @@ test('朋友狩猎黄色候选切页不消费，明确预约后果子管理启�
  assert.deepEqual(keys,['enigma-berry']);
  assert.match(get('track').innerHTML,/粉香香.*157,184/);
  assert.ok(!get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
- get('subtab-berry').onclick();
+ get('tab-growth').onclick();get('growth-berry').onclick();
  get('berry-list').onchange({target:{dataset:{berry:'golden-razz-berry'},checked:true}});
  get('berry-stop').onclick();h.tick();await new Promise(setImmediate);
  assert.equal(get('berry-panel').hidden,false);
@@ -184,7 +184,7 @@ test('朋友狩猎黄色候选切页不消费，明确预约后果子管理启�
  assert.deepEqual(keys,['enigma-berry']);assert.deepEqual(consumed,[]);assert.deepEqual(h.actions,[]);
  finish();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
  assert.equal(get('berry-panel').hidden,false);
- get('subtab-road').onclick();h.tick();await new Promise(setImmediate);
+ get('tab-road').onclick();h.tick();await new Promise(setImmediate);
  assert.match(get('track').innerHTML,/粉香香.*157,184/);
  assert.ok(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
  assert.deepEqual(keys,['enigma-berry']);assert.deepEqual(consumed,['enigma-berry']);

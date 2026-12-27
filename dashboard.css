@@ -52,12 +52,10 @@
 #pc-hud #pc-today-harvest-details [hidden]{display:none!important}
 
 /* 路闪六区布局：共用目标、赶路状态、查找模式、候选和补图鉴；原有主题与业务控件复用。 */
-#pc-hud .pc-widget:has(> #pc-road-tabs:not([hidden])) #pc-nav button { min-height:40px;padding-block:2px;gap:3px; }
-#pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) #pc-nav button { flex-direction:row;min-height:38px;padding:3px 2px;gap:4px; }
-#pc-hud .pc-widget:has(> #pc-road-tabs:not([hidden])) #pc-nav button :is(.pc-nav-icon,.pc-game-icon) { width:20px;height:20px;flex:0 0 20px; }
-#pc-hud .pc-widget:has(> #pc-road-tabs:not([hidden])) #pc-road-tabs { grid-auto-rows:36px;padding-bottom:4px; }
-#pc-hud .pc-widget:has(> #pc-road-tabs:not([hidden])) #pc-road-tabs button { min-height:36px; }
-#pc-hud #pc-road-panel { gap:7px;min-width:0; }
+#pc-hud .pc-widget:has(> .pc-body > #pc-road-panel:not([hidden])) #pc-nav button { min-height:40px;padding-block:2px;gap:3px; }
+#pc-hud .pc-widget[data-panel-narrow="false"]:has(> .pc-body > #pc-road-panel:not([hidden])) #pc-nav button { flex-direction:row;min-height:38px;padding:3px 2px;gap:4px; }
+#pc-hud .pc-widget:has(> .pc-body > #pc-road-panel:not([hidden])) #pc-nav button :is(.pc-nav-icon,.pc-game-icon) { width:20px;height:20px;flex:0 0 20px; }
+#pc-hud #pc-road-panel { gap:5px;min-width:0; }
 #pc-hud #pc-road-panel > #pc-road-current { position:sticky;top:0;z-index:8;flex:none;gap:4px;padding:7px 8px;background:var(--pc-card-fill);border:1px solid var(--pc-line);border-radius:9px; }
 #pc-hud #pc-road-current:has(.pc-track-card:is([data-state="paused"],[data-state="missed"],[data-state="holding"])) { border-color:#9c7443; }
 #pc-hud #pc-road-current:has(.pc-track-card:is([data-state="ready"],[data-state="waiting"],[data-state="settling"])) { border-color:#865165; }
@@ -136,17 +134,19 @@
 #pc-hud #pc-road-browser #pc-road-browse-find { background:var(--pc-card-fill);font-weight:650; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-list-title { display:flex;align-items:center;flex-wrap:wrap;gap:4px; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-list-title .pc-count { color:var(--pc-success);background:var(--pc-success-bg);font-size:12px; }
-#pc-hud #pc-road-panel #pc-road-browser .pc-road-browse-controls { flex:1 1 auto;justify-content:flex-end;gap:4px; }
+#pc-hud #pc-road-panel #pc-road-browser .pc-road-browse-controls { flex:0 1 auto;justify-content:flex-end;gap:4px; }
+#pc-hud #pc-road-panel #pc-road-browser .pc-list-title .pc-road-search-filters { grid-template-columns:auto auto;display:flex;flex:0 0 auto;gap:4px;align-items:center; }
+#pc-hud #pc-road-panel #pc-road-browser .pc-list-title .pc-road-search-filters button { min-height:32px;padding:3px 6px;border:1px solid var(--pc-line);border-radius:6px;background:var(--pc-card-fill);color:var(--pc-text);font-weight:650;white-space:nowrap; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-road-browse-controls button { padding:3px 7px;min-height:32px;white-space:nowrap; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-candidates { display:flex;flex-direction:column;gap:5px;min-width:0; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-list { min-width:0; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-candidate-notices { gap:2px 5px; }
-#pc-hud #pc-road-panel #pc-road-browser .pc-row:not(.pc-quick-plan) { padding:7px 8px;column-gap:5px;border-color:var(--pc-line);box-shadow:none; }
+#pc-hud #pc-road-panel #pc-road-browser .pc-row:not(.pc-quick-plan) { padding:5px 8px;column-gap:5px;border-color:var(--pc-line);box-shadow:none; }
 #pc-hud #pc-road-panel #pc-road-browser .pc-row.active { border-color:#e76c82;box-shadow:inset 3px 0 #ed5068; }
-#pc-hud #pc-road-panel .pc-row-main { gap:3px; }
+#pc-hud #pc-road-panel .pc-row-main { gap:2px; }
 #pc-hud #pc-road-panel .pc-row-main > .pc-rate { display:flex;align-self:flex-start;border:0;padding:0 5px;border-radius:5px; }
 #pc-hud #pc-road-panel .pc-row-main > .pc-rate strong { font-size:12px; }
-#pc-hud #pc-road-panel .pc-row-identity { display:grid;grid-template-columns:minmax(0,1fr);gap:2px 7px;min-width:0;align-items:start; }
+#pc-hud #pc-road-panel .pc-row-identity { display:grid;grid-template-columns:minmax(0,1fr);gap:1px 7px;min-width:0;align-items:start; }
 #pc-hud #pc-road-panel .pc-row-identity:has(.pc-mon-thumb) { grid-template-columns:38px minmax(0,1fr); }
 #pc-hud #pc-road-panel .pc-row-identity .pc-row-name { display:contents;font-size:18px; }
 #pc-hud #pc-road-panel .pc-row-identity .pc-row-name .pc-mon-thumb { grid-column:1;grid-row:1/4;align-self:center;width:38px;height:38px;flex-basis:38px; }
@@ -166,7 +166,7 @@
 #pc-hud #pc-road-panel .pc-row-indicators { align-self:start;gap:4px; }
 
 #pc-hud #pc-road-panel #pc-road-auto-section { flex:none;grid-template-columns:minmax(0,1fr);padding:0; }
-#pc-hud #pc-road-panel #pc-road-auto-recommend { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 7px;min-height:34px;padding:5px 8px;border-color:var(--pc-line);background:var(--pc-surface); }
+#pc-hud #pc-road-panel #pc-road-auto-recommend { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 7px;min-height:32px;padding:4px 8px;border-color:var(--pc-line);background:var(--pc-surface); }
 #pc-hud #pc-road-panel #pc-road-auto-recommend strong { font-size:14px; }
 #pc-hud #pc-road-panel #pc-road-auto-recommend small { font-size:12px; }
 #pc-hud #pc-road-panel #pc-road-auto-recommend > span { font-size:20px;color:var(--pc-muted); }
@@ -224,3 +224,8 @@
 #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-row-location,#pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-row-action { flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px 7px; }
 #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-row-location .pc-row-place { flex:1 1 68px; }
 #pc-hud #pc-road-panel .pc-track-card[data-warning="true"] p { color:var(--pc-warning); }
+
+#pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title { justify-content:flex-start; }
+#pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title > div:first-child { margin-right:auto; }
+#pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title .pc-count { font-size:11.5px; }
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel #pc-road-browser .pc-list-title .pc-road-search-filters { flex:1 1 auto; }

@@ -101,9 +101,9 @@
       if(account!==scope){account=scope;expanded=null;}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();
     }};
   }
-  function centerMarkup(){
-    return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body">'+candyIcon+'糖果培养</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body">'+natureIcon+'性格预测</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body">'+trophyIcon+'实力榜</button></div>'+
-      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+'<div id="pc-growth-candy-body" role="tabpanel" aria-labelledby="pc-growth-candy" hidden>'+(root.PCG_CANDY_UI?.markup()||'<p role="status">糖果培养待加载</p>')+'</div>'+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div><div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
+  function centerMarkup(berryPanel='<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>',berryIcon=growthIcon('berry','<span class="pc-growth-icon" aria-hidden="true">◆</span>','pc-growth-icon berry')){
+    return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body" tabindex="0">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body" tabindex="-1">'+candyIcon+'糖果培养</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body" tabindex="-1">'+natureIcon+'性格预测</button><button type="button" id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" tabindex="-1">'+berryIcon+'果子管理</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body" tabindex="-1">'+trophyIcon+'实力榜</button></div>'+
+      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+'<div id="pc-growth-candy-body" role="tabpanel" aria-labelledby="pc-growth-candy" hidden>'+(root.PCG_CANDY_UI?.markup()||'<p role="status">糖果培养待加载</p>')+'</div>'+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div>'+berryPanel+'<div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
   }
   function centerBind($,options){
     const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));
@@ -111,15 +111,15 @@
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     },options?.openNature);
-    let current='nursery';const scroll={nursery:0,candy:0,nature:0,ranking:0};
+    let current='nursery';const tabs=['nursery','candy','nature','berry','ranking'],scroll={nursery:0,candy:0,nature:0,berry:0,ranking:0};
     function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();else if(current==='candy')options?.candy?.pulse(force);}
     function choose(tab){
       const body=$('pc-body');
       if(tab!==current&&body)scroll[current]=body.scrollTop||0;
       const changed=tab!==current;current=tab;
-      for(const name of ['nursery','candy','nature','ranking']){
-        $('pc-growth-'+name).setAttribute('aria-selected',String(name===current));
-        $('pc-growth-'+name+'-body').hidden=name!==current;
+      for(const name of tabs){
+        const button=$('pc-growth-'+name);button.setAttribute('aria-selected',String(name===current));button.tabIndex=name===current?0:-1;
+        $(name==='berry'?'pc-berry-panel':'pc-growth-'+name+'-body').hidden=name!==current;
       }
       if(changed&&body)body.scrollTop=scroll[current];
       // 只横移二级导航，避免原生详情直达性格/实力榜时激活项藏在可视区外。
@@ -135,7 +135,7 @@
       }
       reveal();root.requestAnimationFrame?.(reveal);
     }
-    for(const tab of ['nursery','candy','nature','ranking'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
+    for(const tab of tabs){const button=$('pc-growth-'+tab);button.onclick=()=>{choose(tab);pulse(true);};button.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(tab)+(e.key==='ArrowLeft'?-1:1)+tabs.length)%tabs.length,target=$('pc-growth-'+tabs[index]);target.onclick();target.focus?.({preventScroll:true});};}
     function focusRanking(target){
       if(!ranking?.locate)return false;
       choose('ranking');

@@ -182,7 +182,7 @@
   };
   const dexOverviewIcon=root.PCG_MON_VISUALS?.gameIcon?.('dex-overview',navFallbacks.dex,'pc-nav-icon')||navFallbacks.dex;
   const navIcons=Object.fromEntries(Object.entries(navFallbacks).map(([key,svg])=>[key,root.PCG_MON_VISUALS?.gameIcon?.(key,svg,'pc-nav-icon')||svg]));
-  const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-subtab-berry" hidden>
+  const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
@@ -226,15 +226,11 @@
       </header>
       <nav class="pc-nav" id="pc-nav" role="tablist" aria-label="助手功能">
         <button type="button" id="pc-tab-today" role="tab" aria-selected="true" aria-controls="pc-today-panel" aria-label="今日行动">${navIcons.today}<span class="pc-nav-long">今日行动</span><span class="pc-nav-short" aria-hidden="true">今日</span></button>
-        <button type="button" id="pc-tab-road" role="tab" aria-selected="false" aria-controls="pc-road-tabs pc-road-panel pc-berry-panel" aria-label="路闪追踪">${navIcons.road}<span class="pc-nav-long">路闪追踪</span><span class="pc-nav-short" aria-hidden="true">路闪</span></button>
+        <button type="button" id="pc-tab-road" role="tab" aria-selected="false" aria-controls="pc-road-panel" aria-label="路闪追踪">${navIcons.road}<span class="pc-nav-long">路闪追踪</span><span class="pc-nav-short" aria-hidden="true">路闪</span></button>
         <button type="button" id="pc-tab-offline" role="tab" aria-selected="false" aria-controls="pc-offline-panel" aria-label="离线神兽">${navIcons.offline}<span class="pc-nav-long">离线神兽</span><span class="pc-nav-short" aria-hidden="true">离线</span></button>
         <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-collection-panel" aria-label="图鉴管理">${navIcons.dex}<span class="pc-nav-long">图鉴管理</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
         <button type="button" id="pc-tab-growth" role="tab" aria-selected="false" aria-controls="pc-growth-panel" aria-label="养成基地">${navIcons.growth}<span class="pc-nav-long">养成基地</span><span class="pc-nav-short" aria-hidden="true">养成</span></button>
       </nav>
-      <div class="pc-growth-tabs pc-road-tabs" id="pc-road-tabs" role="tablist" aria-label="路闪功能" hidden>
-        <button type="button" id="pc-subtab-road" role="tab" aria-selected="true" aria-controls="pc-road-panel" tabindex="0">${navIcons.road}闪光追踪</button>
-        <button type="button" id="pc-subtab-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" tabindex="-1">${navIcons.berry}果子管理</button>
-      </div>
       <button type="button" id="pc-panel-scale" aria-label="调整面板宽高，方向键微调，双击或按 Home 恢复默认大小" title="拖动自由调整宽度和高度，双击恢复默认大小">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
       </button>
@@ -307,8 +303,7 @@
       </div>
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
-        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup() || ''}</section>
-        ${berryPanel}
+        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
           <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
             <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${dexOverviewIcon}图鉴总览</button>
@@ -325,7 +320,7 @@
           </section>
           <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-subtab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         </section>
-        <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-subtab-road" hidden>
+        <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <section id="pc-road-current" class="pc-road-current" aria-label="当前追踪目标">
             <div class="pc-road-current-head"><strong id="pc-road-current-label">当前目标</strong></div>
             <div id="pc-track" aria-live="polite"></div>
@@ -393,16 +388,15 @@
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
                   <input id="pc-road-browse-search" type="search" maxlength="80" placeholder="筛当前列表" aria-label="筛选当前闪点的精灵" autocomplete="off">
                 </div>
-                <div class="pc-candidate-filters pc-road-search-filters" aria-label="按批找点与重置">
-                  <button type="button" id="pc-road-browse-find" title="仅预览下一批匹配当前筛选的闪点，不启动追踪">按批找点</button>
-                  <button type="button" id="pc-road-browse-clear">重置</button>
-                </div>
               </div>
             <div class="pc-list-title"><div><strong>可追踪候选</strong><span id="pc-road-sort-label">属性加成优先 · 同类补图鉴收益优先</span></div><div class="pc-candidate-filters pc-road-browse-controls" aria-label="未来闪点浏览">
               <button type="button" id="pc-road-prev">‹ 上个</button>
               <button type="button" id="pc-road-next">下个 ›</button>
               <button type="button" id="pc-road-default">推荐</button>
-            </div><span class="pc-count" id="pc-count" title="当前筛选 / 当前范围可追踪总数">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
+            </div><div class="pc-candidate-filters pc-road-search-filters" aria-label="按批找点与重置">
+                  <button type="button" id="pc-road-browse-find" title="仅预览下一批匹配当前筛选的闪点，不启动追踪">按批找点</button>
+                  <button type="button" id="pc-road-browse-clear">重置</button>
+                </div><span class="pc-count" id="pc-count" title="当前筛选 / 当前范围可追踪总数">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
             <div class="pc-candidate-notices"><p id="pc-road-browse-status" class="pc-capture-last" role="status" title="查看闪点不会自动切换追踪目标"></p>
             <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
             <div class="pc-preview" id="pc-preview"></div></div>

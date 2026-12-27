@@ -10,7 +10,7 @@
     if (!settings?.querySelector || !run?.querySelector) return { closeAll() {}, escape() { return false; }, measure() {}, containFocus() {} };
     const help = settings.querySelector('.pc-help'), journal = settings.querySelector('#pc-road-journal');
     const metrics = doc.getElementById('pc-status')?.closest?.('.pc-metrics-details'), nearest = doc.getElementById('pc-nearest-diagnostic');
-    metrics?.addEventListener?.('toggle', () => { if (!metrics.open && nearest?.open) nearest.open = false; });
+    metrics?.querySelector?.('summary')?.addEventListener?.('click',e=>{if(metrics.open&&nearest?.open&&!e.target?.closest?.('button,#pc-status'))nearest.open=false;});
     const runBody = run.querySelector('.pc-run-info');
     const summary = el => el.querySelector('summary');
     function closeOne(el, restoreFocus = false) {
@@ -123,6 +123,9 @@
     }
     // 两种查找模式只切换结果页。当前目标和控制区是唯一共享节点。
     const tabBar=get('pc-road-view-tabs'), controls=get('pc-road-controls'), autoSection=get('pc-road-auto-section');
+    const disclosures=[get('pc-status')?.closest?.('.pc-metrics-details'),get('pc-nearest-diagnostic'),get('pc-road-near-plans')],disclosureState={home:disclosures.map(el=>!!el?.open),browser:[false,false,false],detail:[false,false,false]};
+    function saveDisclosures(view){if(disclosureState[view])disclosureState[view]=disclosures.map(el=>!!el?.open);}
+    function restoreDisclosures(view){if(disclosureState[view])disclosures.forEach((el,i)=>{if(el&&el.open!==disclosureState[view][i])el.open=disclosureState[view][i];});}
     function syncTabs(mode){
       if(tabBar)tabBar.hidden=mode==='settings';
       if(controls)controls.hidden=mode==='settings';
@@ -189,10 +192,10 @@
     }
     function show(next,focus=true,source=null) {
       if(!pages[next]||next===current)return false;
-      closeTaskMenu();if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
+      closeTaskMenu();saveDisclosures(current);if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
       if(next==='settings'||next==='detail'){back=current==='detail'||current==='settings'?back:current;if(back!=='home'&&back!=='browser')back='home';focusBack=source||doc.activeElement;}
-      current=next;road.dataset.view=next;const mode=next==='detail'?back:next;syncTabs(mode);placePadding();
+      current=next;road.dataset.view=next;const mode=next==='detail'?back:next;syncTabs(mode);placePadding();restoreDisclosures(next);
       for(const [key,el] of Object.entries(pages))el.hidden=key!==next&&!(next==='detail'&&key===back);
       const toggle=get('pc-road-task-detail');
       if(toggle){
@@ -228,7 +231,7 @@
       const usable = body.clientHeight - (list.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 8;
       if (!Number.isFinite(usable)) return;
       const inline = panel.dataset.candidateInline === 'true';
-      const next = usable < (inline ? 226 : 210);
+      const next = usable < (inline ? 205 : 195);
       if (next !== inline) {
         panel.dataset.candidateInline = String(next);
         if (!next && panel.dataset.compact !== 'true') body.scrollTop = 0;
