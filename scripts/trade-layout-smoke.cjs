@@ -17,11 +17,15 @@ module.exports = async function checkTradeLayout({call,game,controls,sourceSessi
       const compact = settings.hidden && !get('once').open && get('pause').hidden && fits();
       toggle.click();
       const expanded = settings.offsetHeight>0 && fits();
+      const attempts=get('attempts');attempts.scrollIntoView({block:'center',behavior:'instant'});
+      const ar=attempts.getBoundingClientRect(),label=attempts.closest('label').getBoundingClientRect(),target=document.elementFromPoint(ar.left+ar.width/2,ar.top+ar.height/2);
+      const old=attempts.value,disabled=attempts.disabled;attempts.disabled=false;attempts.value='20';const valid20=attempts.validity.valid;attempts.value='21';const invalid21=attempts.validity.rangeOverflow;attempts.value='1.5';const invalidFraction=attempts.validity.stepMismatch;attempts.value=old;attempts.disabled=disabled;
+      const attemptsVisible=ar.width>0&&ar.height>=24&&ar.right<=label.right+1&&(target===attempts||attempts.contains(target))&&attempts.type==='number'&&attempts.min==='1'&&attempts.max==='20'&&valid20&&invalid21&&invalidFraction;
       toggle.click();
       const switches = [...panel.querySelectorAll('[role=switch]')].filter(el=>el.offsetWidth>0).length;
-      return {compact,expanded,switches,timingVisible,options};
+      return {compact,expanded,switches,timingVisible,attemptsVisible,options};
     })()`);
-    assert.deepEqual(result,{compact:true,expanded:true,switches:3,timingVisible:true,options:['智能择时','立即挂单','活跃以上']},width+'px 交换页面 '+JSON.stringify(result));
+    assert.deepEqual(result,{compact:true,expanded:true,switches:3,timingVisible:true,attemptsVisible:true,options:['智能择时','立即挂单','活跃以上']},width+'px 交换页面 '+JSON.stringify(result));
   }
   // Real trusted click against an isolated bridge/plan fixture. No actual NPC trade or wallet action.
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:920,deviceScaleFactor:1,mobile:false},sourceSession);await delay(150);

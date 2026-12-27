@@ -18,7 +18,7 @@
  function normalize(plan){
   if(!uid(plan?.scope)||!uid(plan.day)||!positive(plan.resetAt)||!nat(plan.maxCost)||!nat(plan.maxLoss??plan.maxCost)||
     plan.speedMode!=null&&typeof plan.speedMode!=='boolean'||plan.speedMode===true&&(plan.allowCancel!==true||!positive(plan.maxLoss))||
-    !positive(plan.maxAttempts)||plan.maxAttempts>10||!Array.isArray(plan.jobs)||!plan.jobs.length||plan.jobs.length>20)return null;
+    !positive(plan.maxAttempts)||plan.maxAttempts>20||!Array.isArray(plan.jobs)||!plan.jobs.length||plan.jobs.length>20)return null;
   const jobs=[],seen=new Set(),targets=new Set(),offerIds=new Set();
   for(const j of plan.jobs){
    const kind=stepKind(j?.kind);

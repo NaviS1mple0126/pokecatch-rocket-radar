@@ -8,7 +8,8 @@
   const stepLabel=k=>k==='instant'?'即时交换':'挂单';
   const stages={ready:'待执行',queued:'待执行',pending:'核实中',sent:'核实中',open:'等待成交',success:'已成交',failed:'失败',refunded:'已退费',returned:'已退费',stopped:'已停止',unknown:'结果待确认',cancelled:'已撤单'};
   const defaults=()=>({v:1,accept:false,post:false,speed:false,loss:150000,budget:null,attempts:3,timing:'smart'});
-  function checkedPrefs(p){if(p==null)return defaults();if(p.v!==1||p.timing!==undefined&&!['now','smart','active'].includes(p.timing)||!['accept','post','speed'].every(k=>typeof p[k]==='boolean')||!Number.isSafeInteger(p.loss)||p.loss<1||!(p.budget===null||Number.isSafeInteger(p.budget)&&p.budget>=0)||![1,2,3].includes(p.attempts))throw Error('设置无法核实，请重新保存');return {...defaults(),...p};}
+  const validAttempts=n=>Number.isSafeInteger(n)&&n>=1&&n<=20;
+  function checkedPrefs(p){if(p==null)return defaults();if(p.v!==1||p.timing!==undefined&&!['now','smart','active'].includes(p.timing)||!['accept','post','speed'].every(k=>typeof p[k]==='boolean')||!Number.isSafeInteger(p.loss)||p.loss<1||!(p.budget===null||Number.isSafeInteger(p.budget)&&p.budget>=0)||!validAttempts(p.attempts))throw Error('设置无法核实，请重新保存');return {...defaults(),...p};}
   const quotaDone=s=>s?.quotas?.length===3&&s.quotas.every(q=>Number.isSafeInteger(q.cap)&&q.cap>=0&&Number.isSafeInteger(q.used)&&q.used>=q.cap);
   const modeRow=(key,label)=>`<label class="pc-trade-switch"><b>${label}</b><input type="checkbox" role="switch" id="pc-trade-mode-${key}" aria-label="自动${label}"></label>
     <p class="pc-trade-mode-state" role="status" id="pc-trade-mode-${key}-state" hidden></p>`;
@@ -19,9 +20,10 @@
         <div class="pc-trade-budget">
           <label>每日总费用上限 (₽)<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="不限总额"></label>
           <label id="pc-trade-loss-row">每日额外损失上限 (₽)<input id="pc-trade-loss" type="number" min="1" step="1" value="150000"></label>
-          <label>挂单最多尝试<select id="pc-trade-attempts"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
+          <label>挂单最多尝试 (1–20 次)<input id="pc-trade-attempts" type="number" min="1" max="20" step="1" value="3" inputmode="numeric" aria-describedby="pc-trade-attempts-note"></label>
         </div>
-        <p>只影响自动推荐的新挂单。高需求、保底或距重置不足 10 分钟时不等；不会为等行情撤单。</p>
+        <p id="pc-trade-attempts-note">次数仅影响之后的新挂单，已有挂单沿用原上限。</p>
+        <p>择时只影响自动推荐的新挂单。高需求、保底或距重置不足 10 分钟时不等；不会为等行情撤单。</p>
         <p>省时挂单仅处理常见、少见的失败单，撤单重试可能产生额外损失。</p>
       </div>
       <div id="pc-trade-daily" class="pc-trade-costs" hidden></div>
@@ -129,9 +131,10 @@
       if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
       if(native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'游戏账号或今日日期待同步，请重新扫描'};
       const daily=auto?session.daily(native.day):null;
-      const budget=auto?Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-daily.net):number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?(auto?cfg.attempts:number(get('attempts').value,3)):1;
+      const budget=auto?Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-daily.net):number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?(auto?cfg.attempts:number(get('attempts').value,null)):1;
       if(auto&&budget===0)return {ready:false,reason:'已达每日总费用上限'};
-      if(budget==null||maxAttempts==null||maxAttempts<1||maxAttempts>3)return {ready:false,reason:'请检查费用上限'};
+      if(!validAttempts(maxAttempts))return {ready:false,reason:'挂单次数请输入 1–20 的整数'};
+      if(budget==null)return {ready:false,reason:'请检查费用上限'};
       const speed=post&&(auto?cfg.speed:get('speed').checked)&&native.withdrawSupported===true&&maxAttempts>1,loss=speed?(auto?cfg.loss:number(get('loss').value,150000)):0;
       if(speed&&(!Number.isSafeInteger(loss)||loss<=0))return {ready:false,reason:'请填写有效的额外损失上限'};
       const old=session.state(),retained=old?.scope===s.scope?(old.jobs||[]).filter(j=>j.state==='open'||j.state==='queued'&&(j.issueDay||old.day)===native.day):[];
@@ -303,7 +306,14 @@
     }
     for(const k of ['accept','post'])if(get('mode-'+k))get('mode-'+k).onchange=async e=>{if(e?.isTrusted!==true||get('mode-'+k).disabled)return;const enabled=get('mode-'+k).checked;await savePrefs({[k]:enabled});render();};
     if(get('timing'))get('timing').onchange=async e=>{const timing=get('timing').value;if(e?.isTrusted===true&&!get('timing').disabled&&['now','smart','active'].includes(timing))await savePrefs({timing});render();};
-    for(const id of ['budget','attempts'])get(id).onchange=async e=>{if(e?.isTrusted===true&&prefs){const value=number(get(id).value,id==='budget'?null:3);if(value!==null||id==='budget'&&get(id).value==='')await savePrefs({[id]:value});}render();};
+    get('budget').onchange=async e=>{if(e?.isTrusted===true&&prefs){const value=number(get('budget').value,null);if(value!==null||get('budget').value==='')await savePrefs({budget:value});}render();};
+    get('attempts').oninput=()=>{render();};
+    get('attempts').onchange=async e=>{
+      if(e?.isTrusted!==true){render();return;}
+      const value=number(get('attempts').value,null);
+      if(!validAttempts(value)){feedback='挂单次数须为 1–20 的整数'+(cfg?'，未保存，托管仍使用上次已确认的 '+cfg.attempts+' 次':'');feedbackUntil=clock()+5000;render();return;}
+      if(prefs)await savePrefs({attempts:value});render();
+    };
     const changeSpeed=async (e,fromLoss=false)=>{
       if(e?.isTrusted===false)return;
       if(fromLoss?get('loss').disabled:get('speed').disabled){if(managedSpeed)managedLimit=null;render();return;}

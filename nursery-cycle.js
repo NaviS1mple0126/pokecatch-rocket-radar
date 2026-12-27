@@ -65,10 +65,24 @@
     const trainPool=queue.filter(q=>!q.retireOnly).map(q=>byUid.get(q.uid)).filter(m=>m&&!m.ditto&&m.level<active.get(m.uid));
     const incubKnown=eggRows(s.eggs)&&int(s.eggCap)&&s.eggCap>=1&&s.eggCap<=4&&s.eggs.length<=s.eggCap;
     const full=incubKnown&&s.eggs.length===s.eggCap;
-    // Full incubator: keep authorized unfinished residents even if a preceding queue
-    // member is waiting on the PC. Fill the remaining places in explicit queue order.
-    const train=choose(opts&&full&&preference==='auto'?
-      [...trainPool.filter(m=>seated.has(m.uid)),...trainPool.filter(m=>!seated.has(m.uid)&&available(m))]:trainPool,room);
+    // A full, stable training roster normally stays seated. An evolved/promoted
+    // member can become unfinished again; its original queue position still applies.
+    // Only a proven eligible candidate may displace a strictly lower-ranked training
+    // resident, and never an explicit parent, Ditto, or a member outside the queue.
+    const pureFull=preference!=='breed'&&s.residents.length===s.cap&&!s.residents.some(m=>m.ditto)&&
+      s.residents.every(m=>fixed.includes(m)||trainPool.some(t=>t.uid===m.uid));
+    const retain=pureFull||opts&&full&&preference==='auto';
+    const train=choose(retain?
+      [...trainPool.filter(m=>seated.has(m.uid)),...trainPool.filter(m=>!seated.has(m.uid)&&available(m))]:trainPool.filter(available),room);
+    if(pureFull&&s.switchSafe===true&&train.length===room&&train.every(m=>seated.has(m.uid))){
+      const priority=new Map(queue.map((q,i)=>[q.uid,i])),explicitParents=new Set(parents.map(p=>p.uid));
+      const victims=train.filter(m=>!explicitParents.has(m.uid)).sort((a,b)=>priority.get(b.uid)-priority.get(a.uid));
+      for(const incoming of trainPool){
+        if(seated.has(incoming.uid)||!available(incoming))continue;
+        const victim=victims.find(m=>priority.get(incoming.uid)<priority.get(m.uid)&&!groupConflict(incoming,s.residents.filter(r=>r.uid!==m.uid)));
+        if(victim){train.splice(train.indexOf(victim),1,incoming);break;}
+      }
+    }
     const d=parents.filter(p=>!p.retireOnly).map(p=>byUid.get(p.uid)).filter(m=>m?.ditto&&available(m));
     const ditto=choose(d,1)[0];
     const layer=m=>m&&!m.ditto&&m.breedingEligible===true&&available(m)&&!groupConflict(m,[...fixed,...(ditto?[ditto]:[])]);
