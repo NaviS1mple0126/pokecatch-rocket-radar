@@ -33,12 +33,13 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       const previewsStable=writes===0&&summaries.every((node,i)=>[...node.querySelectorAll('img')].every((img,j)=>img===images[i][j]&&img.isConnected))&&images.flat().every(img=>img.hasAttribute('data-pcg-mon-ready'));
       get('manage-parent').click();const card=get('parents').querySelector('[data-goal-card="175"]'),other=get('parents').querySelector('[data-goal-card="143"]');
       if(!card||!other)throw Error('未读到模拟繁育家族');
+      const cardImages=[...card.querySelectorAll('img'),...other.querySelectorAll('img')];
       const btn=card.querySelector('[data-goal="175"]');btn.click();const form=get('goal-editor'),input=get('goal-qty');
       const inline=card.contains(form)&&!get('parents').hidden&&!!get('parents').querySelector('[data-goal-card="143"]')&&!form.hidden,verified=get('goal-reload').hidden&&input.value==='2';
       const proof=card.querySelector('[data-family-proof]');const folded=!proof.open;proof.querySelector('summary').click();
       get('goal-one').click();const preset=input.value==='1'&&get('goal-needed').textContent==='还需产出 1 颗目标闪蛋';get('goal-max').click();get('goal-minus').click();
       input.focus({preventScroll:true});free=3;await step();await step();
-      const retained=card.isConnected&&card===get('parents').querySelector('[data-goal-card="175"]')&&card.contains(form)&&document.activeElement===input&&input.value==='1'&&input.max==='3';
+      const retained=cardImages.every(img=>get('parents').contains(img))&&card.isConnected&&card===get('parents').querySelector('[data-goal-card="175"]')&&card.contains(form)&&document.activeElement===input&&input.value==='1'&&input.max==='3';
       const start=get('goal-save');start.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=start.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
       const proofOpen=card.querySelector('[data-family-proof]').open,clicked=hit===start||start.contains(hit);
       get('pick').click();get('parent-target').querySelector('input[value="fixture-roselia"]').click();

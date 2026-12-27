@@ -145,7 +145,59 @@ const nextPins={...currentPins,
  evoReached:["Si=h=>(h=t.FORMS?.baseOf(h)","function bi(h){for(h=t.FORMS?.baseOf(h)","3e40a02f38c639fa714df8a7b60f907c4310bdcda9288d11a5f4b884b57656cc"],
  evoShop:["xe=h=>a.EXP_CANDIES[h.id]","function ga(h){const me=t.STORY","43b7329087279a0224ecea8f97aa724ec5f3d8a425be280f936a03f82ccb669b"]
 };
-const extraProfiles={'9cd34683c1':{pins:olderPins,needs:olderNeeds},[currentBuild]:{pins:currentPins,needs:currentNeeds},[nextBuild]:{pins:nextPins,needs:currentNeeds}};
+// 443 仅在逐项核实现有 48 个原生规则片段一致后登记，保留真实弹窗、结算与执行保护。
+const latestBuild='443c0fff1a';
+const latestPins={
+ special:["Es.SPECIALS=function(){","Es.KALOS={","c5c95037df4008131d65a76ef364370c69c0175781afc07cfb9f316161d77152"],
+ forms:["Es.FORMS=function(){","Es.CONFIG={","527caf473e25b7f25c05534b1e10d40a1ada95e8d79e767808e2861932f614b2"],
+ pension:["PENSION:{",",BERRY_BADGES:","b4771e60877611d67457a1525e0757d3d22c555d9a1500b28be6aa9066ca94eb"],
+ root:["function Qa(h){let me=Ss.get(h);","const Is=h=>ca(h)?0:","ff70158107e02c20b0848dd5e8c3088f2904f05e395522828e4f365027e2969e"],
+ family:["Object.values(a.PENSION.LAYS||{})","+a.DUP_XP_MARGIN)","a2d194ed2950deb0983a53d5bb492c58cf4e93b829eded0512adfdfc1f71b701"],
+ roster:["{kanto2:\"johto\"}","?.KALOS_PREVIEW)||","1d31faa270186921761c05cf48f7faf599a8933b0fb3f6cef48423bac7bc082c"],
+ breeder:["=a.PENSION,","=a.ONLINE_TRADE;","8d86024d9f840e185c482031d8c23a703a7b24e8b1caa06e1d10af46922bf914"],
+ local:["get eggServer(){",",async eggOpen(","d239890e2070197a234cd55dd83e217f06ff6286454f5b696525ba46afc175c3"],
+ nurse:[".pension().mons.every(","NURSE_EGGS:","0864010baafe79175d532845254281121c1359e01119b413cdb7629d7ce454bd"],
+ paddingChapter:["","","3f4e5884352ff4794c2898b7b2c3e6c516de9af5a0904d45e5916dd1b217e22f"],
+ paddingScreen:["goChapter(s){","goLeague(s,oe){","cf7931128277b82a96f01f061de656f72f64cad153a1eb891cd5652cece137af"],
+ clock:["Es.Clock=function(){","Es.DayFile=","0411451bca4bc9a3ff353f4aed17df86951396905c29e6c06bb602c1879670ab"],
+ tradeConfig:["WORLD_TRADE:{",",MARKET:{","f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a"],
+ market:["Es.WorldTrade={","Es.MarketFx=function(){","957677706e1a85e31d90392b24898589554f93770a5b9b00c12473bad3b13ee6"],
+ match:["?.ON&&t.WorldTrade||null,",".worldOuts:[]","6c08afcbe4616782e56def54b9b4992271316d87266aef92943ce18d2e46d2e8"],
+ create:[".SHINY_TICK_FIRST",".roll>=Math.min(.95,","20361f8574f0c7c01cf30fa369f48990171fbf5f27b068bcc05fbbf51cb2a094"],
+ settle:[".roll>=Math.min(.95,","\"world-back\"","a25a785bed480579732514a3bcca6cb472734e538d774326299e9e1956e51af5"],
+ withdraw:["\"world-withdraw\"","\"world-withdraw\"","16a85e9ebd745c15fd9f4a03f4cfe1fec85c5ceb39816c49be3e4960b53c5915"],
+ climate:[".SHINY_GOLDEN?.includes(",".SHINY_GOLDEN?.includes(","6931f5928de369f68b44077a241e0d7e99ae6dd90d6008175eb58f07cebac02d"],
+ demand:["function(){const a=()=>t.CONFIG.WORLD_TRADE,",".SHINY_WAIT/1.2/","eced1a15983d0471de6e62a403e9d1c41bd30245b25169981a1bdcefd2393430"],
+ ask:[".roll>=Math.min(.95,",".roll>=Math.min(.95,","fbabbb063841ece508043a271aa1ac4846ef86f5562e4eea452e13412f85555f"],
+ growthSave:["function Ot(h){const me=jt=>{try{return ","function Tt(){return l=Pe(),_e(),l}","051e510235da506679b3c3f7121a8a1144c2e1a6964ed81a0b2e540eea458558"],
+ growthSaveGetters:[".Game={get S(){return l},get savedAt()","reset:Tt,sandbox:Ie,","00dbeb73c98576a46a360eff5d93326a50c5bd34a26ed8e6d9485786c496e21a"],
+ growthRoster:["Bo=h=>{const me=typeof h==\"string\"&&h[1]===\":\"","function pi(h,{home:","c87a6232efade0e5ec5b2f2be9bec4d222209a5f78acea906b882ef2c9fdbd21"],
+ growthFactory:["uid:\"c:\"","const Xt=()=>R(),Rt=N=>n().get(N)","a1a074d69f7cdd017a1e34baaddaf7b485703a3cc7e49df156994673143634b9"],
+ growthTower:["uid:\"t:\"","function W(xt,aa){const Da=new Set(xt.log","9d799c24d3647e9e140ddee4ac0ea97b24a8cba0bc2d627a5a4a2c7ad4f9ea1b"],
+ growthAdventure:["function bn(d){const S=G(),We=S.tower?null:",".Adventure={ensure:U,questStarts:ct,","6262eb8359aa8054c75b0f95ce47e49e3ccea7ba5b4bf24cf8e030827a528854"],
+ growthRefresh:["function Le(){a(\"#money\").textContent=ot()?","function Ue(ua){Es.scrollTo","b43ce8b88c943f8117f4bd6d2a3018066e684c742f7c63d4a5b7080198e79712"],
+ growthUI:["function fe(ie,lt,ta=!1){const Ht=i.getMon(ie)","const Ur=r(\".dc-buddy\",_n)","6426b7f37e09f787fea6791fb6e5578231b240bb829d10cbc3088485ee931039"],
+ tasteConfig:["TASTES:{MAX:",",CANDY_RUN:{MORE:","31ac1ea693b34e77551db79c595b66b322317b7191adaf116c7302836f0b1458"],
+ tasteRules:["=t.CONFIG.TASTES",".SaveWire=function(){","ba1ce06cb55dfbe9685b3764418cd61bee80c708f52247f81adcc67f6527997f"],
+ tasteNative:["const Rs=()=>!!t.STORY.regionUnlocked(\"unova\",","const Jn=132,Kn=a.PENSION","b67a7d304b55897d730a8818fbf74249ec86f3552b57ef684421f0ba4813f55e"],
+ tasteRoll:["xi=(h,me,pt=0)=>Fi(","function Ki(){const h=xs()","fe9488e090df516ae45a15d13a7b87e54d9c1d046fa2c1ec8f9041f3cb991d35"],
+ tasteTowerConfig:["TOWER:{","TASTES:{MAX:","8b0202c878b1645fb20dcfb78c08d1b00dcc2f671bf606c0219f93a63f097624"],
+ evoConfig:["FLIP_EVOLUTIONS:",",WEATHER:{SLOT_MS:","7798288369acc8dc688be755de42ed11a902718931f8e617deb6a6f8d7ede535"],
+ evoCatalog:[".EVOLUTIONS={","},Es.MOVES=","ae8aa4fbc72c8afca0b80697b00a0ce22639b447f6463d26f9891caa9ad9e32a"],
+ evoTime:[".DAYTIME=function(){","}}}(),Es.WEATHER=function(){","e760ae9906c016342ec2a703cffccafa4fc3342b95b49f4e7f50e227cb7e2aaa"],
+ evoRules:["const Oo=h=>{if(qn)return h();","function Ia(h,me){const pt={levels:0,evolve:null}","43f0eac9b78bcddcd9096cb8264c22653af209364415d1367ec329d7f428ade4"],
+ evoDex:["Xa=h=>{const me=new Set(a.ONLINE_TRADE?.QUEST||[])","function Ua(h){if(ps!==va()","95c30d9d33a692d2bc15f41a779e14d4ae584a0440699514d88464c567cd3cc9"],
+ evoReached:["$i=h=>(h=t.FORMS?.baseOf(h)","function ki(h){for(h=t.FORMS?.baseOf(h)","ad9813934b6fa377bb239d14f4480a3309568c5b3c5d676e01e5d734824c53d7"],
+ evoShop:["xe=h=>a.EXP_CANDIES[h.id]","function ga(h){const me=t.STORY","43b7329087279a0224ecea8f97aa724ec5f3d8a425be280f936a03f82ccb669b"],
+ candyLimits:["MAX_LEVEL:100,LEVEL_CAP_MARGIN:","TIME_WEIGHTS:","06e9b3a17a09263f155173273d86d7b8068ffef8aa13c0183111ce6de07d32ac"],
+ candyXPConfig:["XP_GROWTH_FROM:","DUP_XP_MARGIN:","747d767cb85ec25c632a2b667df1b85ead0861cee7892ecf158909c67081e3e5"],
+ candyItems:["EXP_CANDIES:{","SHOP_QTY:","c6ad79636c431ecf511e144aeda9f4edd792c4e888a64eab5e2c5459b5d6ec41"],
+ candyRank:["RANK_XP:","MILESTONES:","437555a1e7c6f95a1ffeec7e20cae7270ca68da30b34bc8b706a063865e953fb"],
+ candyCurve:["Math.floor(.8*Math.pow(","a.OFFLINE_MAX_LEVELS:1/0","c2a3ada6ba3e944d89bab1033c7b4281dedde62a4415c6ffdeffe311aecfece6"],
+ candyNative:["a.EXP_CANDY_MULT??1","===\"rare-candy\"){","3c7ff28290675292f3d0669addc793408c746ca77daa7b976dc9d93f6c65f604"],
+ candyRegion:["levelCap(a)","gymTeam(a","5572bb33391e8647ea00b27417fa0eb9bc35a37b4f09e9f3126d056a42f2bb0d"]
+};
+const extraProfiles={'9cd34683c1':{pins:olderPins,needs:olderNeeds},[currentBuild]:{pins:currentPins,needs:currentNeeds},[nextBuild]:{pins:nextPins,needs:currentNeeds},[latestBuild]:{pins:latestPins,needs:currentNeeds}};
 const spans={"special":["t.SPECIALS=function(){","t.KALOS={"],
 "forms":["t.FORMS=function(){","t.CONFIG={"],
 "pension":["PENSION:{",",BERRY_BADGES:"],
@@ -329,7 +381,7 @@ root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 // are persisted. Never call tick/lay/open/hatch; server outcomes stay unknown until confirmed.
 (function(root){
 'use strict';
-const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
+const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
  uid=s=>typeof s==='string'&&s.length>0&&s.length<=128, prob=n=>Number.isFinite(n)&&n>=0&&n<=1,
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});

@@ -57,7 +57,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const p=point('stop'),scrolled=scroller.scrollTop>0,fits=scroller.scrollHeight<=scroller.clientHeight+1;
       return {...p,clickable:p.clickable&&(scrolled||fits)};
     }
-    const events=[],sessionApi=window.PCG_CANDY_SESSION,originalCreate=sessionApi.create;let session,ui;
+    let watchedImages=[];const events=[],sessionApi=window.PCG_CANDY_SESSION,originalCreate=sessionApi.create;let session,ui;
     for(const type of ['pointerdown','pointerup','click'])fixture.addEventListener(type,e=>{
       const start=get('start'),stop=get('stop');events.push({type,id:e.target.id||e.target.closest?.('[id]')?.id||'',trusted:e.isTrusted,x:e.clientX,y:e.clientY,startHidden:start.hidden,startDisabled:start.disabled,stopHidden:stop.hidden});if(events.length>12)events.shift();
     },true);
@@ -66,7 +66,8 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     finally{window.PCG_NATIVE_NAVIGATION=native;sessionApi.create=originalCreate;}
     window.__pcgCandySmoke={async drive(n,ms){await drive(n,ms);return this.state();},state(){return {arms,actions:actions.slice(),level:mon.level,status:get('status').textContent,runStatus:get('run-status').textContent,waitButton:!get('stop').hidden,reads,recipeCalls,
       phase:session?.state().phase,working:session?.state().working,startHidden:get('start').hidden,startDisabled:get('start').disabled,quote:get('budget').textContent,member:get('member').textContent,receipt:get('receipt').textContent,stockSummary:get('stock-summary').textContent,button:get('start').textContent,target:get('target').value,point:point(),events:events.slice()};},
-      openGap(){safe=true;},closeGap(){safe=false;},point,stickyStop,async resetScreen(){get('breakdown').open=false;scroller.scrollTop=0;
+      openGap(){watchedImages=[...get('member').querySelectorAll('img'),...get('stock').querySelectorAll('img')];safe=true;},
+      imagesStable(){return watchedImages.length>=6&&watchedImages.every(i=>fixture.contains(i));},closeGap(){safe=false;},point,stickyStop,async resetScreen(){get('breakdown').open=false;scroller.scrollTop=0;
         // Wait for the actual fixed/scrolling checkout geometry after collapse.
         // Keep the no-scroll hot-zone assertion and real pointer input.
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -182,6 +183,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       assert.ok(state.waitButton&&state.arms===0&&state.phase==='waiting','再次真实点击应登记等待，不能直接授权 '+JSON.stringify({restartPoint,pausedState,state}));
       await controls('window.__pcgCandySmoke.openGap()');state=await controls('window.__pcgCandySmoke.drive(12)');
       assert.ok(state.level===62&&state.arms===1&&state.actions.length>0&&state.actions.every(a=>a.safe&&a.uid==='candy-layout-fixture'),'只在安全窗实际培养 '+JSON.stringify(state));
+      assert.equal(await controls('window.__pcgCandySmoke.imagesStable()'),true,'真实升级及库存改变时，成员和五种糖果图片不重建');
       const oldActions=state.actions.length,p=await controls('window.__pcgCandySmoke.prepareChange()');await click(p);
       state=await controls('window.__pcgCandySmoke.drive(3)');assert.ok(state.waitButton&&state.arms===1&&state.actions.length===oldActions);
       await controls('window.__pcgCandySmoke.changedInventory()');state=await controls('window.__pcgCandySmoke.drive(5)');

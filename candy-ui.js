@@ -1,6 +1,7 @@
 // One exact selected individual; compact quote, optional strategy comparison and advanced reserves.
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const P=root.PCG_CANDY_PLANNER,labels={'exp-candy-s':'经验糖 S','exp-candy-m':'经验糖 M','exp-candy-xl':'经验糖 XL','exp-candy-big':'特大经验糖','rare-candy':'神奇糖果'},keys=[...P.EXP].reverse().concat(P.RARE);
   const policies={saveRare:'省神奇糖果',balanced:'智能均衡',expOnly:'不用神奇糖果',saveExp:'省经验糖果'};
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,7 +64,7 @@
       const uid=state.before?.mon?.uid;if(state.scope!==scope||!uid||!keys.some(k=>state.spent?.[k]>0)||recent[0]===uid)return;
       recent=[uid,...recent.filter(x=>x!==uid)].slice(0,20);const k='pcg.candy.recent.v1:'+encodeURIComponent(scope);try{void Promise.resolve(storage?.set({[k]:recent})).catch(()=>{});}catch{}
     }
-    function stock(){const v=snapshot?.stock??bag?.stock,values=snapshot?.values??bag?.values;get('stock-summary').textContent=v?'经验糖 '+fmt(sum(v,P.EXP))+' · 神奇 '+fmt(v[P.RARE]):'等待核实';get('stock-summary').title=get('stock-summary').textContent;const html=keys.map(k=>'<div class="pc-candy-stock-item" title="'+esc(labels[k])+'">'+(root.PCG_MON_VISUALS?.gameIcon?.(k,'','pc-candy-icon')||'')+'<span>'+esc(labels[k])+'</span><b>'+fmt(v?.[k])+'</b>'+(k===P.RARE?'<small>+1 级</small>':'<small>+'+fmt(values?.[k])+' XP</small>')+'</div>').join('');if(html!==lastStock){lastStock=html;get('stock').innerHTML=html;}}
+    function stock(){const v=snapshot?.stock??bag?.stock,values=snapshot?.values??bag?.values;get('stock-summary').textContent=v?'经验糖 '+fmt(sum(v,P.EXP))+' · 神奇 '+fmt(v[P.RARE]):'等待核实';get('stock-summary').title=get('stock-summary').textContent;const html=keys.map(k=>'<div class="pc-candy-stock-item" data-pcg-key="'+esc(k)+'" title="'+esc(labels[k])+'">'+(root.PCG_MON_VISUALS?.gameIcon?.(k,'','pc-candy-icon')||'')+'<span>'+esc(labels[k])+'</span><b>'+fmt(v?.[k])+'</b>'+(k===P.RARE?'<small>+1 级</small>':'<small>+'+fmt(values?.[k])+' XP</small>')+'</div>').join('');if(html!==lastStock){lastStock=html;patch(get('stock'),html);}}
     const groupKey=m=>JSON.stringify([name(m.id),m.level,m.rank,m.shiny]);
     function identityLabels(){
       const groups=new Map(),labels=new Map();
@@ -92,7 +93,7 @@
       const row=m=>'<button type="button" class="pc-candy-row'+(m.unavailable?' pc-candy-unavailable':'')+(lastSelected===m.uid?' pc-candy-selected':'')+'" data-uid="'+esc(m.uid)+'"'+(m.unavailable?' disabled aria-disabled="true"':'')+'>'+thumb(m)+'<span class="pc-candy-row-main"><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+(m.legendary?' · 传说':'')+'</b><small>'+m.rank+'阶'+(labels.has(m.uid)?' · '+esc(labels.get(m.uid)):'')+'</small></span><span class="pc-candy-row-level">Lv.'+m.level+(m.unavailable?'<small>'+esc(m.unavailable)+'</small>':' <small>/ '+m.cap+'</small>')+'</span>'+(m.unavailable?'':'<span class="pc-candy-arrow" aria-hidden="true">›</span>')+'</button>';
       const fullHtml=full.length?'<section class="pc-candy-full"><button type="button" class="pc-candy-full-toggle" data-list-action="toggle-full" aria-expanded="'+fullOpen+'">'+(full.some(m=>m.level<100)?'已达等级上限 ':'已满级 ')+full.length+'只 <span>'+(fullOpen?'收起 ⌃':'展开 ⌄')+'</span></button>'+(fullOpen?full.slice(fullPage*PAGE,(fullPage+1)*PAGE).map(row).join('')+(fullPages>1?'<div class="pc-candy-page"><button type="button" data-list-action="prev-full" '+(fullPage===0?'disabled':'')+'>‹</button><span>'+(fullPage+1)+' / '+fullPages+'</span><button type="button" data-list-action="next-full" '+(fullPage===fullPages-1?'disabled':'')+'>›</button></div>':''):'')+'</section>':'';
       const html=(eligible.slice(page*PAGE,(page+1)*PAGE).map(row).join('')||(!full.length?'<p>'+(scanError?esc(scanError):!complete?'正在读取培养名单…':'没有符合条件的精灵，可重置筛选')+'</p>':''))+fullHtml;
-      if(html!==lastList){lastList=html;get('list').innerHTML=html;}
+      if(html!==lastList){lastList=html;patch(get('list'),html);}
       get('match-count').textContent=(complete?'可培养 ':'已读取可培养 ')+eligible.length+' 只';
       get('page-wrap').hidden=complete&&pages===1;get('pagination').hidden=pages===1;
       get('page').textContent=!complete?(scanError?'名单待核实':'读取名单…'+(total!==null?' '+rows.length+'/'+total:'')):(page+1)+' / '+pages;
@@ -136,7 +137,7 @@
       if(!selected||!snapshot){planKey=offerKey=bill=null;impact=false;lastMember='';get('member').textContent=selected?'所选个体待核实':'';get('member').title=selected?'个体编号 '+selected:'';get('member-uid').textContent=selected||'';get('settings-member').textContent='';get('rank').textContent='';closePolicy();get('reserve-impact').hidden=true;get('budget').textContent='该成员暂不可核实为可培养个体，请重新核实或返回名单';get('breakdown-body').textContent='';availabilityView();return;}
       const m=snapshot.mon,o=options(),state=session.state(),key=JSON.stringify([P.proof(snapshot),o]);
       const member=thumb(m)+'<span><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+'</b><small>'+m.rank+'阶 · Lv.'+m.level+' / '+m.cap+' · '+esc(identityLabel(m))+'</small></span>';
-      if(lastMember!==member){lastMember=member;get('member').innerHTML=member;}get('member').title='个体编号 '+m.uid;if(get('member-uid').textContent!==m.uid)get('member-uid').textContent=m.uid;get('settings-member').textContent=name(m.id)+(m.shiny?' ✦':'')+' · Lv.'+m.level+' · '+identityLabel(m);
+      if(lastMember!==member){lastMember=member;patch(get('member'),member);}get('member').title='个体编号 '+m.uid;if(get('member-uid').textContent!==m.uid)get('member-uid').textContent=m.uid;get('settings-member').textContent=name(m.id)+(m.shiny?' ✦':'')+' · Lv.'+m.level+' · '+identityLabel(m);
       if(showReceipt&&state.scope===scope&&state.before?.mon?.uid===selected&&(busy()||state.phase==='done')){
         const use=state.phase==='done'?state.spent:state.remaining||{},remaining=Object.fromEntries(keys.map(k=>[k,state.before.stock[k]-(state.phase==='done'?0:use[k]||0)]));
         const html=totals(state.before.mon,state.requested,state.phase==='done'?state.before.mon.level:state.target,use,remaining,state.phase==='done'?'实际完成':'已确认目标 Lv.'+state.target+' · 剩余计划');

@@ -901,7 +901,7 @@
         chapter: state === 'deferred' ? '临近重算路线' : chNameOf(track.chId),
         need: state === 'deferred' ? track.K - base : track.entryK - base,
         active: true, pinned: true, state }) : '';
-      $('pc-outside-filter-target').hidden = !outsidePin; if (pinnedBox.innerHTML !== (outsidePin ? selectedHtml : '')) pinnedBox.innerHTML = outsidePin ? selectedHtml : '';
+      $('pc-outside-filter-target').hidden = !outsidePin; window.PCG_MON_VISUALS?.patchHTML?.(pinnedBox,outsidePin ? selectedHtml : '')??(pinnedBox.innerHTML=outsidePin ? selectedHtml : '');
       UI.renderCandidateGroups(list, visible, { fruitRows, unavailable: filtered.filter(s=>!UI.actionable(s,base)&&!sameTarget(s)&&!fruitMap.has(s.id)), sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
         viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K + (lookup?'|lookup':''), openUnavailable:lookup, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
         focusedGroup: document.activeElement?.closest?.('#pc-list .pc-other-forms > summary')?.parentElement?.dataset.formGroup,

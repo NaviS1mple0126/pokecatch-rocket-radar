@@ -14,8 +14,8 @@ async function main() {
   const flag = name => process.argv.includes('--' + name);
   const continueOnly = flag('title-continue'), berriesOnly = flag('berries'), updatesOnly = flag('updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
-  const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout');
-  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || flag('hud');
+  const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout'), visualsOnly = flag('visuals');
+  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -50,6 +50,10 @@ async function main() {
     'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
     's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
   const server = http.createServer((req, res) => {
+    if(visualsOnly && require('./hud-layout-smoke.cjs').isHudImage(req)){
+      if(req.url.includes('/art/shiny/still/74.png')||req.url.includes('/enigma-berry.png'))return res.writeHead(404).end();
+      return res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}).end(fs.readFileSync(path.join(root,'icons/rocket-32.png')));
+    }
     if ((hudOnly || navigationOnly || berriesOnly || targetScenario && sourceHudImages) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
@@ -381,6 +385,7 @@ async function main() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
+      if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
       if (pageTest) return await require('./'+pageTest+'-layout-smoke.cjs')({call,game,controls,sourceSession,delay,temp});
       await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay, todayOnly });if(todayOnly)return;
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {

@@ -59,13 +59,13 @@ function runtime(ns,proof){
 // 全局混淆重命名由共享的完整语义等价合同处理，不能用只读模板授权写操作。
 function executionRegions(source){
  const one=re=>{const m=[...source.matchAll(re)];return m.length===1?m[0]:null;},span=(a,b,limit)=>Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>a&&b-a<=limit?source.slice(a,b):null;
- const changelog=one(/(?:t|Rs)\.CHANGELOG=/g),clock=one(/(?:t|Rs)\.Clock=function\(\)\{/g),day=one(/(?:t|Rs)\.DayFile=/g),
-  world=one(/function\(\)\{const [A-Za-z_$][\w$]*=\(\)=>t\.CONFIG\.WORLD_TRADE,/g),market=one(/(?:t|Rs)\.MarketFx=function\(\)\{/g),
-  game=one(/function\(\)\{const [A-Za-z_$][\w$]*=t\.CONFIG,[A-Za-z_$][\w$]*=\{\};for\(/g),mega=one(/(?:t|Rs)\.Mega=function\(\)\{/g);
+ const changelog=one(/(?:t|Rs|Es)\.CHANGELOG=/g),clock=one(/(?:t|Rs|Es)\.Clock=function\(\)\{/g),day=one(/(?:t|Rs|Es)\.DayFile=/g),
+  world=one(/function\(\)\{const [A-Za-z_$][\w$]*=\(\)=>t\.CONFIG\.WORLD_TRADE,/g),market=one(/(?:t|Rs|Es)\.MarketFx=function\(\)\{/g),
+  game=one(/function\(\)\{const [A-Za-z_$][\w$]*=t\.CONFIG,[A-Za-z_$][\w$]*=\{\};for\(/g),mega=one(/(?:t|Rs|Es)\.Mega=function\(\)\{/g);
  const marker=uniqueIndex(source,'?.ON&&t.WorldTrade||null,'),screenStart=marker<0?-1:source.lastIndexOf('function(){(()=>{const ',marker);
  const terminal='"Ton offre a été acceptée !")}}(),',screenEnd=uniqueIndex(source,terminal+'function(){');
  const cfg=uniqueIndex(source,'WORLD_TRADE:{'),cfgEnd=uniqueIndex(source,',MARKET:{');
- const app=one(/(?:t|Rs)\.App=\{refresh:([\w$]+),refreshHeader:([\w$]+),show:([\w$]+),/g);
+ const app=one(/(?:t|Rs|Es)\.App=\{refresh:([\w$]+),refreshHeader:([\w$]+),show:([\w$]+),/g);
  const showStart=app?source.lastIndexOf('function '+app[3]+'(',app.index):-1;
  const showEnd=showStart<0?null:oneIn(source.slice(showStart,showStart+2000),/}const [A-Za-z_$][\w$]*=\{raid:/g);
  return {namespace:span(0,changelog?.index,20000),clock:span(clock?.index,day?.index,12000),
@@ -75,6 +75,7 @@ function executionRegions(source){
 }
 function oneIn(s,re){const m=[...s.matchAll(re)];return m.length===1?m[0]:null;}
 const executionPins={
+ "443c0fff1a":{"namespace":"23dadc8f4f5c055b7c708ec9ab1b196ba5584483b730e8f29578a4289aec46b7","clock":"0411451bca4bc9a3ff353f4aed17df86951396905c29e6c06bb602c1879670ab","world":"41a38840d451faec48351e207487b0bf402b3bfc64392d5b72d758661b372a34","game":"2a2074fe674bdc6853afdfd180775a081c6dcdebedae6bbf9bab37ba6ed87950","screen":"965560ed852c53d5ca039e57fa9f73dffdc1f412e148ee5dae9b9749a10b1ddd","config":"f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a","navigation":"52448c41501d767163603382a7246532d5cef60972f9c753155c01658c2b9694"},
  "9cd34683c1": {
   "namespace": "056b30b4b8768481e9c5951c4d217b489914555a18345204f9f4c078dfbd49a6",
   "clock": "7ab79d743c82fe017c46c2173ee5c58e07c3ec1e9cbb43817691fe0f6c2adc76",
@@ -121,6 +122,7 @@ function timingRegions(source){
   config:configStart>=0&&configEnd>configStart&&configEnd-configStart<10000?source.slice(configStart,configEnd+1):null};
 }
 const timingPins={
+ "443c0fff1a":{"namespace":"23dadc8f4f5c055b7c708ec9ab1b196ba5584483b730e8f29578a4289aec46b7","clock":"0411451bca4bc9a3ff353f4aed17df86951396905c29e6c06bb602c1879670ab","world":"41a38840d451faec48351e207487b0bf402b3bfc64392d5b72d758661b372a34","create":"20361f8574f0c7c01cf30fa369f48990171fbf5f27b068bcc05fbbf51cb2a094","config":"13962ecfe4e16b99b8959dbf340036f65e1bd0287f7dfdb4261288cdf696498a"},
  "9cd34683c1": {
   "namespace": "056b30b4b8768481e9c5951c4d217b489914555a18345204f9f4c078dfbd49a6",
   "clock": "7ab79d743c82fe017c46c2173ee5c58e07c3ec1e9cbb43817691fe0f6c2adc76",

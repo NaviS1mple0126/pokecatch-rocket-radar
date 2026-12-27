@@ -13,14 +13,17 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
   const get=id=>fixture.querySelector('#pc-nature-'+id),wrap=fixture.querySelector('.pc-nature-wrap');
   if(document.getElementById('pc-nature-start')===get('start'))throw Error('真实控制器与合成性格测试未隔离');
   const scope='123:55|all',P=PCG_NATURE_PLANNER,mons=['self1','self2'].map(uid=>({uid,id:373,baseId:373,td:4,level:76,rank:3,shiny:true,eligible:true,location:'pc',taste:{h:'spe',up:{def:15},n:6,sw:{}},needsTopUp:true}));
-  let starts=0,split=false;
+  let starts=0,split=false,stockTick=0;
   try{
-   const snap=({uid,horizon})=>{const m=mons.find(x=>x.uid===uid);return {scope,observedAt:Date.now(),safe:true,sourceReady:true,mon:m,stock:Object.fromEntries(P.ITEMS.map(k=>[k,0])),forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,horizon),
+   const snap=({uid,horizon})=>{const m=mons.find(x=>x.uid===uid);return {scope,observedAt:Date.now(),safe:true,sourceReady:true,mon:m,stock:Object.fromEntries(P.ITEMS.map(k=>[k,k===P.ITEM.spa?stockTick:0])),forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,horizon),
       shop:{bp:9000,prices:P.prices},recommendation:{output:split?{kind:'mixed'}:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'},detail:{...(split?{splitStab:true,moves:{atk:{name:'地震',category:'phys'},spa:{name:'流星群',category:'spec'}}}:{}),stats:{hp:400,atk:210,def:180,spa:260,spd:200,spe:180},stabMoves:[{type:'dragon',move:{key:'draco-meteor',name:'流星群',category:'spec',power:130,accuracy:83.6,stab:true,level:95,maxLevel:100}},{type:'flying',move:{key:split?'earthquake':'hurricane',name:split?'地震':'暴风',category:split?'phys':'spec',power:110,accuracy:80,stab:true,level:90,maxLevel:100}}]}}};};
    const ui=PCG_NATURE_UI.bind(id=>fixture.querySelector('#'+id),{scopeRead:()=>scope,planner:P,visible:()=>true,session:{state:()=>({phase:'off'}),start:()=>starts++,stop(){}},
       inventoryRead:r=>({scope,filter:r.filter,shinyOnly:r.shinyOnly,complete:true,offset:0,total:2,rows:mons,nextOffset:null}),statusRead:snap});
    ui.pulse(true);get('list').querySelector('[data-nature-uid="self2"]').click();const exactSecond=get('recipient').textContent.includes('self2');get('back').click();const first=get('list').querySelector('button');first.querySelector('b').textContent='同名精灵・特别长的形态名称'.repeat(6);
    const listFits=wrap.scrollWidth<=wrap.clientWidth+1&&get('list').querySelectorAll('button').length===2;first.click();
+   const originalPortrait=get('current').querySelector('img'),originalStock=[...get('stock').querySelectorAll('img')];
+   stockTick=1;ui.pulse(true);const iconsStable=get('stock').textContent.includes('特攻 1')&&originalPortrait===get('current').querySelector('img')&&originalStock.length===6&&originalStock.every(i=>get('stock').contains(i));stockTick=0;ui.pulse(true);
+   if(!iconsStable)throw Error('性格库存变化重建了图片');
    const roleButtons=[...get('recommendation').querySelectorAll('[data-nature-role]')],rolesFit=roleButtons.length===3&&roleButtons.every(b=>b.getBoundingClientRect().height>=32);
    const basis=get('recommendation').querySelector('details');basis.open=true;const typedRows=[...basis.querySelectorAll('.pc-nature-type-move')];
    const twoTypes=typedRows.length===2&&typedRows.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+1&&e.textContent.includes('尚未达到学习等级'))&&/龙系.*流星群.*飞行系.*暴风/.test(basis.textContent);

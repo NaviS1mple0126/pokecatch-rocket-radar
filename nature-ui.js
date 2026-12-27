@@ -1,6 +1,7 @@
 // Nature forecast and explicit per-Pokémon flavor-block plan. No level-candy actions.
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const stats={atk:'攻击',def:'防御',spa:'特攻',spd:'特防',spe:'速度'};
   const colors={atk:'红色',def:'绿色',spa:'蓝色',spd:'黄色',spe:'粉红色'};
@@ -101,11 +102,11 @@
         const n=m.nature||{},boost=m.boostTotal??n.boostTotal,selectedAttr=m.uid===selected?' aria-pressed="true"':' aria-pressed="false"';
         return '<button type="button" class="pc-nature-mon" data-nature-uid="'+esc(m.uid)+'"'+selectedAttr+(m.eligible===false?' aria-label="仅查看精灵详情"':'')+'><span class="pc-nature-mon-img">'+(root.PCG_MON_VISUALS?.thumb?.(m.id,m.shiny===true,true)||'')+'</span><span><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+'</b><small>Lv.'+esc(m.level??'—')+(int(m.rank)?' · R'+m.rank:'')+' · '+esc(label(n.up,n.dn))+(boost>0?' '+pct(boost):'')+' · <span class="pc-nature-location">'+esc(locations[m.location]||'位置待核实')+'</span>'+'</small></span><span class="pc-nature-mon-boost">'+(m.eligible===false?'仅查看':m.needsTopUp?'可补全':'看推荐')+'</span></button>';
       }).join('')||'<p class="pc-nature-muted">'+(readIssue?'自有精灵数据尚未读完整。':!complete?'正在读取符合筛选的自有精灵…':skipped?'部分个体待核实，已读名单无匹配项。':get('shiny').checked?'仅异色筛选下没有匹配；可清除筛选。':q?'自有名单没有这个名称或编号。':'此分类没有个体；可切换到全部。')+'</p>';
-      if(html!==lastRows){lastRows=html;get('list').innerHTML=html;}
+      if(html!==lastRows){lastRows=html;patch(get('list'),html);}
       get('inventory-note').textContent=(q?'搜索范围：全部自有精灵'+(get('shiny').checked?'（仅异色）':'')+' · ':'')+(readIssue?'暂未读完：'+readIssue:(complete?'已读取 ':'正在读取 ')+(complete?rows.size:offset)+(total!=null&&!complete?' / '+total:'')+' 只 · 符合筛选 '+all.length+' 只'+(skipped?' · '+skipped+' 只数据待核实':''));
       get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page>=pages-1;
     }
-    const setHtml=(e,h)=>{if(e.innerHTML!==h)e.innerHTML=h;};
+    const setHtml=(e,h)=>patch(e,h);
     const tag=(u,d)=>natureNames[u]?.[d]||'未确定';
     const pick=(e,k)=>e.target?.closest?.('[data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')?.dataset?.[k];
     const validTarget=t=>!!natureNames[t?.up]?.[t?.dn];
@@ -134,7 +135,7 @@
       }
       if(role==='custom'){get('flavor').value=requested?.up||'';get('down').value=requested?.dn||'';get('name').value=has?t.up+':'+t.dn:'';get('custom-note').textContent=has?'使用'+colors[t.up]+'方块，已自动查找匹配方案。':'选择性格名称即可自动填写增减项，也可分别选择两种不同属性。';}
       const P=planner,stock=snapshot.stock||{},icon=key=>root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nature-item-icon')||'';
-      setHtml(get('stock'),[P.RAINBOW,...Object.keys(stats).map(k=>P.ITEM[k])].map((k,i)=>'<span>'+icon(k)+(i?colors[Object.keys(stats)[i-1]]+' · '+stats[Object.keys(stats)[i-1]]:'彩虹')+' '+esc(stock[k]??'—')+'</span>').join(''));
+      setHtml(get('stock'),[P.RAINBOW,...Object.keys(stats).map(k=>P.ITEM[k])].map((k,i)=>'<span data-pcg-key="taste:'+esc(k)+'">'+icon(k)+(i?colors[Object.keys(stats)[i-1]]+' · '+stats[Object.keys(stats)[i-1]]:'彩虹')+' '+esc(stock[k]??'—')+'</span>').join(''));
       reached=false;latestOffer=actual=null;
       const horizon=Number(get('horizon').value)||10,rr=Number(get('reserve-rainbow').value),rf=Number(get('reserve-flavor').value),validRes=int(rr)&&int(rf)&&rr<=999999&&rf<=999999;
       const signature=stable({scope,m:[m.uid,m.id,m.baseId,m.location,m.td,m.taste],stock,shop:snapshot.shop,forecast:snapshot.forecast,t,rr,rf,horizon,readonly,fresh:int(snapshot.observedAt)&&snapshot.observedAt<=clock()&&clock()-snapshot.observedAt<=1500});
@@ -191,9 +192,9 @@
       if((chosen==null&&quote?.status==='done')||(q?.final&&q.rainbows===0&&q.flavors===0)){reached=true;action='已达目标';html='已达目标，无需消耗。';latestOffer=null;}
       const recipient=get('recipient'),showRecipient=!!q?.resources&&!finishedDetail&&!reached;
       recipient.hidden=!showRecipient;const recipientHtml=showRecipient?recipientMarkup(m,info,q):'';
-      if(lastRecipient!==recipientHtml){recipient.innerHTML=lastRecipient=recipientHtml;}
+      if(lastRecipient!==recipientHtml){patch(recipient,lastRecipient=recipientHtml);}
       if(readonly)html='<strong>仅可查看</strong> · '+esc(snapshot.reason||'当前位置不允许喂食')+'<br>'+html;const plan=get('plan'),bill=finishedDetail?esc(receipt||'已结束'):html;
-      if(lastBill!==bill){const calcOpen=plan.querySelector?.('.pc-nature-calculation')?.open;plan.innerHTML=lastBill=bill;const calc=plan.querySelector?.('.pc-nature-calculation');if(calc&&calcOpen)calc.open=true;}get('start').textContent=action;renderStatus();
+      if(lastBill!==bill){const calcOpen=plan.querySelector?.('.pc-nature-calculation')?.open;patch(plan,lastBill=bill);const calc=plan.querySelector?.('.pc-nature-calculation');if(calc&&calcOpen)calc.open=true;}get('start').textContent=action;renderStatus();
     }
     function renderStatus(text){
       if(text!==undefined)get('status').textContent=text;

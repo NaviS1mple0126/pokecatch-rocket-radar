@@ -1,6 +1,7 @@
 // 只读原生培育状态，不预演蛋种、异色、随机值，也不调用原生初始化。
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const uid=s=>typeof s==='string'&&s.length>0&&s.length<=128;
   const int=n=>Number.isSafeInteger(n)&&n>=0;
   const num=n=>Number.isFinite(n)&&n>=0;
@@ -59,14 +60,14 @@
 
     const trainingText=m=>m.ditto?'孵蛋亲代':m.level>=100?'已满级':m.trainingState==='cap'&&m.trainingCap!==null?'当前上限 Lv.'+m.trainingCap:m.trainingState==='estimate'&&m.trainingEtaMs!==null?'预计满级 '+duration(m.trainingEtaMs):'满级时间待核实';
     const slotNo=i=>'<span class="pc-nursery-index">'+String(i+1).padStart(2,'0')+'</span>';
-    const res=v.residents.map((m,i)=>'<article class="pc-nursery-slot training">'+slotNo(i)+thumb(m.id,m.shiny)+'<div><b>'+escape(species(m.id))+(m.shiny?' <span class="pc-growth-shiny">✦</span>':'')+'</b><small>Lv.'+m.level+(m.target?' → '+m.target:'')+' · '+trainingText(m)+'</small>'+(!m.ditto?meter(Math.min(100,m.level),'当前等级（满级100）'):'')+'</div></article>');
+    const res=v.residents.map((m,i)=>'<article class="pc-nursery-slot training" data-pcg-key="resident:'+m.id+':'+!!m.shiny+'">'+slotNo(i)+thumb(m.id,m.shiny)+'<div><b>'+escape(species(m.id))+(m.shiny?' <span class="pc-growth-shiny">✦</span>':'')+'</b><small>Lv.'+m.level+(m.target?' → '+m.target:'')+' · '+trainingText(m)+'</small>'+(!m.ditto?meter(Math.min(100,m.level),'当前等级（满级100）'):'')+'</div></article>');
     for(let i=res.length;i<v.slots;i++)res.push('<article class="pc-nursery-slot vacant">'+slotNo(i)+'<div><b>空余训练位</b></div></article>');
     const eggs=v.eggs.map((e,i)=>{
       const mins=Math.ceil(e.remaining/60000);
       const time=e.ready===true?'已就绪':e.ready===null?'待核实':Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
       const text={shiny:'已确认闪光',ordinary:'已确认普通','predicted-shiny':'预测闪光','predicted-ordinary':'预测普通'}[e.shinyState]||'待游戏确认';
       const what=e.id?species(e.id):'蛋种待核实',art=e.id?thumb(e.id,e.shinyState==='shiny'):'';
-      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
+      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="egg:'+(e.id??'unknown')+':'+(e.shinyState==='shiny')+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
     });
     while(eggs.length<v.incubator)eggs.push('<article class="pc-nursery-slot vacant">空蛋位</article>');
     return '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
@@ -77,7 +78,7 @@
   }
   function bind($,targetFor,breedingFor){
     const box=$('pc-nursery-body');let last='',lastAt=0,expanded=null,account=null,model=null;
-    function draw(){const html=render(model,expanded);if(html!==last){last=html;box.innerHTML=html;}}
+    function draw(){const html=render(model,expanded);if(html!==last){last=html;patch(box,html);}}
     function activate(e){
       const slot=e.target?.closest?.('[data-egg-slot]'),i=Number(slot?.dataset.eggSlot),egg=Number.isInteger(i)&&model?.eggs?.[i];
       if(!egg||!slot)return;expanded=expanded===egg.uid?null:egg.uid;draw();

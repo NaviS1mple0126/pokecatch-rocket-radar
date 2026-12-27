@@ -1,6 +1,7 @@
 // 果子卡片只负责展示，开关继续使用原生 checkbox 触发已有授权流程。
 (function (root) {
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const berryMark='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>';
   const berryIcon=key=>{const html=root.PCG_MON_VISUALS?.gameIcon?.(key,berryMark,'pc-berry-item-icon');return html&&html!==berryMark?html:'';};
@@ -16,7 +17,7 @@
     return `<div class="pc-berry-config"><label>续吃时长<select data-berry-duration="${escape(row.key)}" aria-label="${escape(row.name)}续吃时长"${off}>${Array.from({length:8},(_,i)=>{const v=(i+1)*60;return `<option value="${v}"${cfg.duration===v?' selected':''}>${i===0?'到期续吃':'保持 '+(i+1)+' 小时'}</option>`;}).join('')}</select></label><label>保留<input type="number" data-berry-reserve="${escape(row.key)}" aria-label="${escape(row.name)}保底库存" min="0" max="999999999" step="1" value="${cfg.reserve}"${off}></label>${row.blocked?`<button type="button" data-berry-reset="${escape(row.key)}" title="已确认实际库存与果效，解除暂停；30秒后才重新检查"${off}>核实后解除暂停</button>`:''}</div>`;
   }
   function render(state) {
-    return state.rows.map(row => `<article class="pc-berry-row${row.selected ? ' selected' : ''}">
+    return state.rows.map(row => `<article data-pcg-key="berry:${escape(row.key)}" class="pc-berry-row${row.selected ? ' selected' : ''}">
       <input class="pc-berry-switch" type="checkbox" data-berry="${escape(row.key)}"${row.selected ? ' checked' : ''}${!row.automatic || !state.loaded || !state.scope ? ' disabled' : ''} aria-label="自动续吃${escape(row.name)}" role="switch">
       <span class="pc-berry-info"><span class="pc-berry-heading"><span class="pc-berry-title">${berryIcon(row.key)}<strong>${escape(row.name)}</strong></span><span class="pc-berry-stock" title="当前背包库存">×${quantity(row.amount)}</span></span>
       <span class="pc-berry-effect">${escape(row.effect)}</span>
@@ -31,7 +32,7 @@
     const html=render(state), focused=root.document?.activeElement;
     if (focused && (focused.dataset?.berryDuration || focused.dataset?.berryReserve) && list.contains?.(focused)) return;
     if(rendered.get(list)===html||list.innerHTML===html)return;
-    const scroll=list.scrollTop,key=focused?.dataset?.berry;list.innerHTML=html;rendered.set(list,html);list.scrollTop=scroll;
+    const scroll=list.scrollTop,key=focused?.dataset?.berry;patch(list,html);rendered.set(list,html);list.scrollTop=scroll;
     if(key&&root.PCG_BERRIES.catalog[key])list.querySelector?.(`input[data-berry="${key}"]`)?.focus?.({preventScroll:true});
   }
   function bind($, auto, changed) {

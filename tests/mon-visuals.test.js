@@ -17,9 +17,9 @@ test('游戏原生同源缩略图和实际 Mega 中文名称，无外域或非�
 test('exchange art error falls back to exact same-species game sprite and then shows placeholder',()=>{
   const handlers={},ctx={PC_DATA:{74:{n:'小拳石'}},PC_ENCOUNTER_DATA:{forms:[]},document:{addEventListener(type,fn){handlers[type]=fn;}}};
   vm.createContext(ctx);vm.runInContext(source('form-display.js'),ctx);
-  const attrs=new Map([['src','/assets/pokemon/art/shiny/still/74.png?i=2012'],['data-pcg-mon-art',''],['data-pcg-mon-fallback','/assets/pokemon/shiny/74.png?i=2012']]);
+  const attrs=new Map([['src','/assets/pokemon/art/shiny/still/74.png?i=2012'],['data-pcg-mon-art',''],['data-pcg-image-key','/assets/pokemon/art/shiny/still/74.png?i=2012'],['data-pcg-mon-fallback','/assets/pokemon/shiny/74.png?i=2012']]);
   const img={hidden:false,matches:()=>true,getAttribute:k=>attrs.get(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)};
-  handlers.error({target:img});assert.equal(img.src,'/assets/pokemon/shiny/74.png?i=2012');assert.equal(img.hidden,false);assert.equal(attrs.has('data-pcg-mon-art'),false);
+  handlers.error({target:img});assert.equal(img.src,'/assets/pokemon/shiny/74.png?i=2012');assert.equal(img.hidden,false);assert.equal(attrs.has('data-pcg-mon-art'),false);assert.equal(attrs.get('data-pcg-image-key'),'/assets/pokemon/art/shiny/still/74.png?i=2012','立绘降级后仍保留原请求身份');
   handlers.load({target:img});assert.ok(attrs.has('data-pcg-mon-ready'));
   handlers.error({target:img});assert.equal(img.hidden,true);assert.equal(attrs.has('data-pcg-mon-ready'),false);
   for(const bad of ['https://untrusted.example/p.png','/assets/pokemon/74.png?i=2012','/assets/pokemon/shiny/75.png?i=2012']){

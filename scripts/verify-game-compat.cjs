@@ -4,7 +4,7 @@
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 if(!globalThis.crypto)Object.defineProperty(globalThis,'crypto',{value:crypto.webcrypto});
 require('../native-prediction-contract.js');require('../native-padding-contract.js');require('../native-trade-contract.js');require('../nursery-target-prediction.js');
-const known=['c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9'];
+const known=['c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9','443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682'];
 if(!process.argv[2])throw Error('请提供本机已下载的已核实原生 bundle 文件路径');
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 (async()=>{for(const file of process.argv.slice(2)){

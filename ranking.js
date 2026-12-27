@@ -1,6 +1,7 @@
 // Versioned, theoretical level-100 estimates; no game writes or account-dependent reranking.
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const D=root.PCG_RANKING_DATA;
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const finite=x=>Number.isFinite(x)&&x>0;
@@ -121,7 +122,7 @@
       const visible=filtered.slice(page*24,page*24+24);
       const nature=typeof openNature==='function'?natureIds(save,individuals):null;displayed=new Set(visible.filter(r=>nature?.has(r.id)).map(r=>r.id));
       const markup=rowsMarkup(visible,owned,mode,highlight,nature),text='共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
-      if(markup!==previous){el.rows.innerHTML=markup||'<p>暂无符合条件的精灵。</p>';previous=markup;}
+      if(markup!==previous){patch(el.rows,markup||'<p>暂无符合条件的精灵。</p>');previous=markup;}
       el.status.textContent=notice&&Date.now()<noticeUntil?notice:text;el.page.textContent=(page+1)+' / '+(max+1);el.prev.disabled=page===0;el.next.disabled=page===max;
     };
     function showNotice(reason){notice=reason;noticeUntil=Date.now()+8000;el.status.textContent=reason;}

@@ -1,6 +1,7 @@
 // 异色果效变更后独立刷新展示候选，不改变已选任务或自动追踪/恢复的规划。
 (function (root) {
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   function create() {
     let basis = null, independent = false;
     function choose(save, base, odds, track, planned, replan, browsing) {
@@ -119,8 +120,8 @@
     function showLocal(text,scope){
       const box=get('pc-road-suggestions');if(!box)return;
       const rows=normalize(text)?suggestions(text):[];
-      box.hidden=!rows.length;box.innerHTML=rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
-        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(r.name)+'</span><small>查闪点 ›</small></button>').join('');
+      box.hidden=!rows.length;patch(box,rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
+        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(r.name)+'</span><small>查闪点 ›</small></button>').join(''));
       box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id)&&scope)selectExact(id,scope);};
     }
     function renderSuggestions(){showLocal(queryText,queryScope);renderRecent();}
@@ -146,8 +147,8 @@
       const box=get('pc-road-near-preview');if(!box)return;
       const rows=(diagnostic?.items||[]).filter(r=>r.safe&&r.captureOutcome?.state==='catch'&&!r.captureOutcome.dependency&&
         exactRow(r,base,false)).slice(0,2);
-      box.hidden=!!lookup||!rows.length;box.innerHTML=rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
-        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(nameOf(r.id))+'</span><small>查看方案</small></button>').join('');
+      box.hidden=!!lookup||!rows.length;patch(box,rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
+        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(nameOf(r.id))+'</span><small>查看方案</small></button>').join(''));
       box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id)&&scope)selectExact(id,scope);};
     }
     function clearQuery(){recentOpen=false;lookup=null;const out=get('pc-road-target-results');if(out)out.formGroupsMarkup=null;queryText='';browseRequest='';browseMessage='';const input=get('pc-road-search');if(input)input.value='';renderSuggestions();changed();}

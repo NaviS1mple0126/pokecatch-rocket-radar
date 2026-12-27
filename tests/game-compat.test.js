@@ -81,14 +81,18 @@ test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当�
  assert.equal(h.bridge.nurseryCycle([],true).eggs[0].disposition,'unknown');assert.equal(h.rolls(),0);assert.deepEqual(h.calls,[]);
 });
 
-for(const build of ['cd5ebdd3b7','60316f0bbb'])test('v0.6.35 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
+for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a'])test('v0.6.35 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
  const ns=modules(),x=env();
  ns.Adventure={setChapter:n,buildChapter:n};ns.Screens.adventure={goChapter:n,restartChapter:n};
  Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,writeSave:n,stampMoney:n,moneyHeld:n,coinsHeld:n,itemsHeld:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
  Object.assign(ns,{CandyRun:{},Tower:{},App:{refresh:n,refreshHeader:n,show:n},TASTES:{feed:n,draw:n},EVOLUTIONS:{},DAYTIME:{matches:n}});
  Object.assign(ns.CONFIG,{TASTES:{},TOWER:{},TIME_EVOLUTIONS:{}});ns.FORMS.baseOf=n;ns.Screens.bloc={};ns.STORY.CHAPTERS=[];
+ Object.assign(ns.Game,{tradeFee:n,tradeBlock:n,tradePreview:n,questTrade:n,shinyTradeOk:n,regOf:n,groupOf:n,onSideWild:n,takeOutMon:n,putInMon:n,withWallet:n,addItem:n,keyHeld:n,regionDone:n});
+ Object.assign(ns.WorldTrade,{board:n,caps:n,tier:n});ns.CONFIG.ONLINE_TRADE={};ns.CONFIG.TOWER.SHOP=[];ns.Screens.tower={render:n};ns.UI={fmt:n};ns.STORY.regionUnlocked=n;Object.assign(ns.Tower,{bpOut:n,top:n,catchUp:n,unlocked:n,weekKey:n});
  const g=x.C.bind(origin+'/bundle/app.'+build+'.js',ns);
- for(const cap of ['egg','trade','timing','withdraw','padding','candy','growth','nature','evolution'])assert.equal(g(cap,ns),build,cap);
+ for(const cap of ['egg','eggRead','trade','tradeExecute','timing','withdraw','padding','candy','growth','nature','naturePurchase','evolution'])assert.equal(g(cap,ns),build,cap);
+ ns.Game.tradeFee=()=>1;assert.equal(g('tradeExecute',ns),null);assert.equal(g('trade',ns),build);
+ ns.Tower.bpOut=()=>false;assert.equal(g('naturePurchase',ns),null);assert.equal(g('nature',ns),build);
  assert.equal(g('egg',{}),null);assert.equal(x.fetches.length,0);
  ns.Game.eggRate=()=>1;
  assert.equal(g('egg',ns),null);assert.match(g.reason('egg'),/模块已变化/);
