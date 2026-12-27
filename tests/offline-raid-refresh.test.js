@@ -38,7 +38,7 @@ function harness(options = {}) {
     PCG_NATIVE_NAVIGATION:{captureStatus:()=>({lost:false,cloud:sync,catchup:false,simulating:false})},
     PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
       tasks.push({ name, args }); if (options.error) throw Error(options.error);
-      return name === 'away' ? { ms: Object.hasOwn(options,'ms') ? options.ms : 1000, checkedMs: options.checkedMs, span: 3600000 } : options.stage ?? 3;
+      return name === 'away' ? { ms: Object.hasOwn(options,'ms') ? options.ms : 1000, checkedMs: options.checkedMs, span: options.span??3600000 } : options.stage ?? 3;
     } }], disposePool() {} },
     document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true, remove() {},
       attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
@@ -583,4 +583,20 @@ test('异色凤王5分钟锁定返回依然战斗，旧 finalMiss 也不会自�
  h.save().elite={250:{cx:{uid:'ho-oh-shiny',caught:h.c.Date.now()}}};
  h.save().lastTick=h.c.Date.now();await h.runTick();
  assert.equal(h.data[JOB],null);assert.equal(h.stats().reloads,0);
+});
+
+test('旧版锁定时间线必须以修正后的模拟时钟核对同一存档，不能自动沿用错误预测或重抽',async()=>{
+ const original=harness({ms:270000,steps:8});await original.runTick();const old=JSON.parse(JSON.stringify(original.data[JOB]));
+ assert.equal(old.plan.clockModel,2);assert.equal(old.plan.due-old.plan.start,old.plan.ms+30000);delete old.plan.clockModel;original.events.pagehide();
+ for(const result of [{ms:120000},{ms:null,checkedMs:600000}]){
+  const h=harness({...result,stage:2,data:{[CFG]:{on:true},[JOB]:JSON.parse(JSON.stringify(old))},steps:500});
+  await h.runTick();assert.equal(h.tasks.filter(t=>t.name==='away').length,1);assert.equal(h.stats().reloads,0);
+  if(result.ms===null){assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.stats().clicks,0);}
+  else{assert.equal(h.data[JOB].plan.clockModel,2);assert.equal(h.data[JOB].plan.ms,120000);assert.equal(h.stats().clicks,1);}
+ }
+});
+test('预测捕获时刻过于接近活动截止，保留任务而非自动跨界上线',async()=>{
+ const h=harness({ms:58000,span:60000});await h.runTick();
+ assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
+ assert.match(h.data[JOB].error,/无法留足结算余量/);
 });

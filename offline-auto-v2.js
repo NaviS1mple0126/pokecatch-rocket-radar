@@ -11,7 +11,7 @@
   const DONE_KEY = 'pcg.offlineAutoReceipt.v1';
   const BLOCK_KEY = 'pcg.offlineAutoUncertain.v1';
   const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100, winRate: 75 });
-  const LOCK = 'pcg.offline.catch';
+  const LOCK = 'pcg.offline.catch', PREDICTION_CLOCK_MODEL = 2, RETURN_MARGIN = 30000;
   const storage = root.chrome?.storage?.local;
 
   let cfg = { ...DEFAULTS };
@@ -446,6 +446,8 @@
   async function wait(j) {
     const v = ensureView();v.setConflictMode(false);
     let cancelled = false;
+    // 页面内使用真实单调经过时间，校准设备时钟不会令已锁定倒计时提前结束。
+    const wallStart=Date.now(), monoStart=root.performance?.now?.(), countdownNow=()=>{const mono=root.performance?.now?.();return Number.isFinite(monoStart)&&Number.isFinite(mono)&&mono>=monoStart?wallStart+mono-monoStart:Date.now();};
     const cancel = () => { cancelled = true; stopped = true; try { root.PCG_RAID_POOL?.disposePool(); } catch {} };
     cancelCurrent = cancel;
     v.setSub(j.name);
@@ -474,11 +476,11 @@
         const raw = read(), s = parse(raw), tick = s?.lastTick;
         if (!same(j, s) || !Number.isFinite(tick)) throw Error('关卡或账号已变化');
         if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
-        let start = Math.min(Date.now(), Math.max(tick, j.at || tick));
+        let start = Math.min(countdownNow(), Math.max(tick, j.at || tick));
         const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
         let ms,retry,due,label;
         if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
-        if(j.plan&&j.plan.key===key){
+        if(j.plan&&j.plan.key===key&&j.plan.clockModel===PREDICTION_CLOCK_MODEL){
           if(!Number.isFinite(j.plan.due)||!Number.isFinite(j.plan.ms)||j.plan.ms<0||j.plan.ms>j.cutMs){
             await pauseJob(j,'已锁定预测，但存档或规则已变化；请重新核对，不自动重抽');return null;
           }
@@ -503,14 +505,16 @@
           }
           retry=ms===null||ms>j.cutMs;
           if(j.plan&&retry){await pauseJob(j,'同一标题存档已更新，复算未能确认原时间线，请重新核对');return null;}
-          due=retry?Date.now()+2500:start+Math.max(20000,ms+6000);
+          // 游戏时钟与设备时间可能有差异；不给临近活动/日界的预测自动返回授权。
+          if(!retry&&Number.isFinite(r?.span)&&ms+RETURN_MARGIN>r.span){await pauseJob(j,'预计捕获临近活动或预测时段截止，无法留足结算余量；请手动核对');return null;}
+          due=retry?countdownNow()+2500:start+Math.max(20000,ms+RETURN_MARGIN);
           if(!retry){
-            job=j={...j,plan:{tick,key,ms,due,start,throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
+            job=j={...j,plan:{tick,key,ms,due,start,clockModel:PREDICTION_CLOCK_MODEL,throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
             await persistBeforeAction();
           }
         }
         if(label)v.setInfo(label);
-        const result=retry?'超过重抽线，自动重抽':'预计捕获 '+minutes(ms)+' · 已锁定时间线';
+        const result=retry?'超过重抽线，自动重抽':'预计捕获 '+minutes(ms)+' · 已锁定时间线（预留30秒）';
         v.setDetail([
           ['追踪目标', j.name],
           ['重抽进度', (j.roll || 0) + '/' + j.limit],
@@ -535,7 +539,7 @@
             return null;
           }
           // Frontmost hit-testing is only needed when the countdown can actually click.
-          const left=Math.max(0,due-Date.now());
+          const left=Math.max(0,due-countdownNow());
           const currentGo=left>0?button():actionButton();
           if (!currentGo) {
             missingAt ??= Date.now();

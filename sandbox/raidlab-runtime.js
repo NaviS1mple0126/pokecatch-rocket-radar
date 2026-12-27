@@ -164,6 +164,21 @@ function eggIndex(){
   }
 }
 
+// Only the isolated worker owns this clock. The production game Clock rejects
+// wall-clock jumps; applying that algorithm to an intentional virtual horizon
+// makes Game.time() remain at the snapshot time and shifts the entire battle.
+// Expose the same absolute virtual time to the copy's public clock functions;
+// Game.now() may still temporarily use the native per-step battle clock.
+function pinSimulationClock(api,clock){
+  const virtualNow=()=>clock.raidTime??Date.now()
+  if(api.Clock){
+    if(typeof api.Clock.now!=='function')throw Error('模拟时钟接口已变化')
+    api.Clock.now=virtualNow
+    if(typeof api.Clock.steady==='function')api.Clock.steady=virtualNow
+  }
+  if(typeof api.Game?.time!=='function'||Number.isFinite(clock.raidTime)&&api.Game.time()!==clock.raidTime)throw Error('无法确认模拟游戏时钟')
+}
+
 function boot(source,save,dayfile){
   const marker=/([\w$]+\s*=\s*)(?=new Proxy\(Object\.create\(null\),\s*\{get:)/
   if(!marker.test(source))throw Error('游戏代码格式已变化，无法定位模拟接口')
@@ -197,6 +212,7 @@ function boot(source,save,dayfile){
       Function('scope','ownTest','builtins','pairs','with(scope){const __raidPairs=pairs,__raidHasOwn=ownTest;const {'+names+'}=builtins;\n'+script+'\n}')(scope,hasOwn,primitives,pairs)
       const api=scope.__raidGame
       if(!api?.Game||!api.Adventure||!api.LegendZones||!api.CONFIG)throw Error('缺少游戏模拟接口')
+      pinSimulationClock(api,clock)
       // A worker has no news feed DOM. Raid results are recorded before the UI notification.
       if(api.News){
         api.News.share=()=>{}
