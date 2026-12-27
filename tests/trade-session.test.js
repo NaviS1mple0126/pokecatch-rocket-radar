@@ -399,3 +399,22 @@ test('关闭付费省时仍可调整已核实失败单的免费重挂次数，�
  h.settle('restored',75,true);h.s.quotas[0].available++;h.s.quotas[0].reserved--;
  await t.pulse();await t.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,2);assert.equal(t.daily('date').loss,0);
 });
+
+test('同目标更优替换只在已免费退回后开放，跨其它新作业持久化剩余尝试次数',async()=>{
+ const h=fixture(),cfg={post:true,accept:false,speed:false,loss:150,budget:450,attempts:3},replacement={...job,uid:'v',give:3},other={...job,uid:'w',give:4,want:5,receive:5};
+ const t=T.create({...h.deps,policy:()=>cfg,validate:j=>j.uid==='u'&&j.tries.length?{reason:'优先其他更合适的属性交换',replacement}:true});
+ assert.equal(await t.dispatch({...h.plan,maxAttempts:3}),true);await t.pulse();await t.pulse();
+ assert.equal(t.state().counts.open,1);
+ h.settle('restored',75,true);await t.pulse();
+ assert.equal(t.state().jobs[0].state,'failed');
+ assert.equal(t.daily('date').refunded,75);assert.equal(t.daily('date').loss,0);
+ assert.equal(t.daily('date').replacements[0].uid,'v');
+ h.s.owned.push({uid:'v',id:3,shiny:true,level:10},{uid:'w',id:4,shiny:true,level:10});
+ assert.equal(await t.dispatch({...h.plan,maxAttempts:3,jobs:[other]}),true);
+ assert.equal(t.daily('date').replacements[0].uid,'v');
+ const reload=T.create({...h.deps,policy:()=>cfg});assert.equal(await reload.restore('account'),true);
+ assert.equal(await reload.dispatch({...h.plan,maxAttempts:3,jobs:[{...replacement,uid:'unapproved'}]}),false);
+ assert.equal(await reload.dispatch({...h.plan,maxAttempts:3,jobs:[replacement]}),true);
+ const newJob=reload.state().jobs.find(j=>j.uid==='v');assert.equal(newJob.priorAttempts,1);assert.equal(newJob.attemptCap,2);assert.equal(reload.daily('date').refunded,75);
+ assert.equal(reload.daily('date').replacements.length,0);
+});

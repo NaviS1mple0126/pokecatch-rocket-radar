@@ -274,13 +274,13 @@ test('首页未用完交换点击进入现有交换方案，快捷只切实际�
  h.node('launcher').onclick();h.tab('today').onclick();
  assert.equal(h.node('today-trade-jump').hidden,false);
  h.node('today-trade-jump').onclick();assert.equal(h.node('trade-panel').hidden,false);assert.equal(h.node('subtab-trade').getAttribute('aria-selected'),'true');
- h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);assert.equal(h.node('road-tabs').hidden,false);assert.equal(h.node('subtab-road').getAttribute('aria-selected'),'true');
  h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);h.node('today-legend-card').onclick();assert.equal(h.node('offline-panel').hidden,false);
  h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);
- h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('road-panel').hidden,true);assert.equal(h.node('growth-panel').hidden,true);assert.equal(h.tab('road').getAttribute('aria-selected'),'true');
- h.node('road-berry-back').onclick();assert.equal(h.node('road-panel').hidden,false);assert.equal(h.node('berry-panel').hidden,true);
- h.node('body').scrollTop=171;h.node('road-berry-open').onclick();h.node('body').scrollTop=12;
- h.node('road-berry-back').onclick();assert.equal(h.node('body').scrollTop,171);assert.equal(h.node('road-panel').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('road-panel').hidden,true);assert.equal(h.node('growth-panel').hidden,true);assert.equal(h.tab('road').getAttribute('aria-selected'),'true');assert.equal(h.node('subtab-berry').getAttribute('aria-selected'),'true');assert.equal(h.node('road-tabs').hidden,false);
+ h.node('subtab-road').onclick();assert.equal(h.node('road-panel').hidden,false);assert.equal(h.node('berry-panel').hidden,true);
+ h.node('body').scrollTop=171;h.node('subtab-berry').onclick();h.node('body').scrollTop=12;
+ h.node('subtab-road').onclick();assert.equal(h.node('body').scrollTop,171);assert.equal(h.node('road-panel').hidden,false);
  assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });
 

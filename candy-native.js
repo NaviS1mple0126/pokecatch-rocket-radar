@@ -3,7 +3,7 @@
   'use strict';
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,uid=x=>typeof x==='string'&&x.length>0&&x.length<=128&&!/^(?:c|t|f):/.test(x);
   function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
-    let grant=null,lastArm=0,lastAction=0;
+    let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
       const ready=sourceReady()===true,reason=!ready?'等待游戏同步':root.document?.hidden?'等待游戏可见':idleReason(c);
@@ -18,7 +18,7 @@
       if(!Array.isArray(s.mons)||s.mons.length>20000||!Array.isArray(s.team)||s.team.some(x=>!uid(x))||
         s.pension?.mons!=null&&!Array.isArray(s.pension.mons)||s.under?.slots!=null&&!Array.isArray(s.under.slots))return null;
       for(const x of s.pension?.mons||[])if(!mark(x))return null;
-      for(const slot of s.under?.slots||[]){if(!Array.isArray(slot?.mons))return null;for(const x of slot.mons)if(!mark(x))return null;}
+      for(const slot of s.under?.slots||[]){if(slot==null)continue;if(!Array.isArray(slot.mons))return null;for(const x of slot.mons)if(!mark(x))return null;}
       for(const k of ['worldOuts','mktOut']){if(s[k]!=null&&!Array.isArray(s[k]))return null;for(const x of s[k]||[])if(x?.mon&&!mark(x.mon))return null;}
       for(const x of [s.tradeIn,s.tradeOut])if(x?.mon&&!mark(x.mon))return null;
       for(const m of s.mons)if(uid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
@@ -34,15 +34,49 @@
       const g=e.g,stocks=P.counts(Object.fromEntries(P.ITEMS.map(k=>[k,g.itemCount(k)]))),values=Object.fromEntries(P.EXP.map(k=>[k,g.expCandyXp(k)]));
       return stocks&&P.EXP.every(k=>nat(values[k])&&values[k]>0)?{stock:stocks,values}:null;
     }
+    // Freeze only the projected display rows for one explicit list scan, never
+    // the native state used by status/arm/act. A new capture or nursery move must
+    // not shift the later page or reset all previous pages.
     function inventory(req,c){
-      const e=env(c),offset=req.offset??0,limit=req.limit??100;if(!e?.ready||req.scope&&req.scope!==e.scope||!nat(offset)||!nat(limit)||limit<1||limit>100)return null;
-      const raw=ownRows(e),items=stock(e);if(!raw||!items)return null;
-      // Native snapshot never enumerates tower/raid copies or loaned members.
-      const rows=raw.slice(offset,offset+limit).map(m=>identity(e,m,false)).filter(x=>x?.eligible&&x.level<x.cap).map(m=>({...m,legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)}));
-      return {scope:e.scope,complete:true,total:raw.length,offset,nextOffset:offset+limit<raw.length?offset+limit:null,rows,...items};
+      const e=env(c),offset=req.offset??0,limit=req.limit??100,at=now();
+      if(!e?.ready||req.scope&&req.scope!==e.scope||!nat(offset)||!nat(limit)||limit<1||limit>100){listScan=null;return null;}
+      const items=stock(e);if(!items)return null;
+      const failure=reason=>({scope:e.scope,complete:false,total:0,offset,nextOffset:null,rows:[],...items,reason});
+      if(offset===0){
+        listScan=null;const raw=ownRows(e);
+        if(!raw)return failure('培育屋、地下通道或电脑的成员记录暂不可核实');
+        const rows=[];let unreadable=0;
+        for(const m of raw){
+          // At the game's verified MAX_LEVEL no further feeding is possible.
+          if(m.level>=100)continue;
+          try{
+            const x=identity(e,m,false);
+            if(!x){unreadable++;continue;}
+            if(x.eligible&&x.level<x.cap)rows.push({...x,legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
+          }catch{unreadable++;}
+        }
+        // Place the default shiny ranked matches first so that large PCs have a
+        // useful first page. The isolated UI still offers every independent filter.
+        const prime=m=>Number(m.shiny&&m.rank>0);
+        rows.sort((a,b)=>prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
+        listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable};
+      }
+      const scan=listScan;
+      if(!scan||scan.scope!==e.scope||offset!==0&&req.scanId!==scan.id||at<scan.at||at-scan.at>300000||offset>scan.rows.length)return failure('名单快照已过期，请重新读取');
+      const rows=scan.rows.slice(offset,offset+limit),total=scan.rows.length;
+      return {scope:e.scope,complete:true,scanId:scan.id,checked:scan.checked,unreadable:scan.unreadable,total,offset,nextOffset:offset+limit<total?offset+limit:null,rows,...items};
+    }
+    // Lightweight wait-only gate (never used as transaction evidence). It reads
+    // scope, compatibility, battle/modal and current active identities, not the PC.
+    function availability(e,target){
+      const occupied=root.PCG_NATURE_FORECAST?.occupiedUids?.(e.s),build=getBuild()||null,b=e.c.adv?.battle;
+      const inBattle=!!(b&&occupied?.has(target)),other=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null);
+      const reason=other||(inBattle?'队伍成员正在战斗，等待结算':'');
+      return {build,safe:!reason,waitable:!other&&inBattle&&['wild','trainer','gym'].includes(b.kind),reason};
     }
     function status(req,c){
       const e=env(c);if(!e?.ready||req.scope!==e.scope||!uid(req.uid))return null;
+      const gate=availability(e,req.uid);if(req.gateOnly===true)return {scope:e.scope,observedAt:now(),sourceReady:true,...gate};
       const raw=ownRows(e)?.find(m=>m.uid===req.uid),m=raw&&identity(e,raw),values=stock(e),region=e.g.currentRegion()?.key;
       if(!m?.eligible||!values||!uid(region))return null;
       const mon={uid:m.uid,id:m.id,shiny:m.shiny,location:m.location,rank:m.rank,level:m.level,cap:m.cap,xp:m.xp};
@@ -52,9 +86,7 @@
       try{const r=e.ns.Underground?.rankOf?.(raw);if(mon.rank<5&&r?.next===mon.rank+1&&r.need===r.next&&nat(r.have)&&Array.isArray(r.kinds)&&r.kinds.every(x=>typeof x.key==='string'&&/^[a-z]+:[0-4]$/.test(x.key)&&nat(x.have))&&r.kinds.reduce((n,x)=>n+x.have,0)===r.have)rankBudget={next:r.next,need:r.need,have:r.have,kinds:r.kinds.map(x=>({key:x.key,have:x.have}))};}catch{}
       // Avoid adjusting an active fighter's stats mid-battle. No useItem during a
       // special/unknown battle or any modal; PC-only members may safely be fed.
-      const occupied=root.PCG_NATURE_FORECAST?.occupiedUids?.(e.s);
-      const build=getBuild()||null,busy=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':e.c.adv?.battle&&occupied.has(mon.uid)?'队伍成员正在战斗，等待结算':'');
-      const result={scope:e.scope,observedAt:now(),sourceReady:true,safe:!busy,reason:busy||'',build,mon,region,costs,...values,rankBudget};
+      const result={scope:e.scope,observedAt:now(),sourceReady:true,...gate,mon,region,costs,...values,rankBudget};
       return P.valid(result)?result:null;
     }
     const fail=reason=>({available:true,called:false,ok:false,reason}),unknown=reason=>({available:true,called:true,ok:false,reason});

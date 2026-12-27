@@ -75,7 +75,7 @@ test('实测速度只计K推进，估算时间区间；停滞、暂停、回退�
   sample(131, 60000); assert.equal(pace.state().ready, false);
 });
 
-function paddingHarness(config = { mode: 'speed' }) {
+function paddingHarness(config = { mode: 'speed' }, timing = {}) {
   const ctx = load({ document: { hidden: false } });
   let now = 1000, enabled = true, locked = false, externalBusy = false, blocked = false;
   let current = freeze(save({ wildN: 100, adv: { chapter: 0, unlocked: 2, node: 1, runs: 0,
@@ -101,7 +101,7 @@ function paddingHarness(config = { mode: 'speed' }) {
   const runner = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => enabled,
     settings: () => config,
     read: () => current, busy: () => locked || externalBusy, lock: on => { locked = on; },
-    clock: () => now, lead: () => 5, changed: () => { updates++; },
+    clock: () => now, lead: () => 5, ...timing, changed: () => { updates++; },
     handoff: () => { handoffs++; }, progressPage: () => { pageSwitches++; return true; } });
   return { ctx, runner, actions, pending, get: () => current, track: () => target,
     settings: next => { config = next; runner.resetSettings(); },
@@ -477,4 +477,85 @@ test('巨人全部草末次奖励尚未结算只逐帧观察，安全间隙出�
   assert.equal(frames.length,1);
   h.set({adv:{...h.get().adv,reward:null}});h.now(7016);frames.shift()();await tick();
   assert.deepEqual(h.actions,[83]);assert.equal(h.get().wildN,102);
+});
+
+// Fixed-K, normal two-point window with a trusted live context. This isolates
+// padding ownership and navigation timing; the real encounter oracle is
+// covered by the route/capture tests above.
+function adaptiveHarness(changes = {}) {
+  let state = { ready:true, stalled:false, interval:60000/13.4 }, nav=3500, reservation=false;
+  const h=paddingHarness({mode:'custom',chapter:1,cutoff:'opening'},{
+    pace:{state:()=>state},navigationMs:()=>nav,reservationPending:()=>reservation
+  });
+  const target=h.track(),ctx=h.ctx;
+  Object.assign(target,{normal:true,precise:false,contextKey:'stable',probability:1,tier:0,...changes});
+  let weather=null, context='stable', boundary=[], dependency=false, matching=true, special=false;
+  ctx.PCG_ENCOUNTERS.create=()=>({
+    nodes:()=>Array.from({length:26},()=>({type:'wild',...(special?{special:true}:{})})),
+    cacheKey:()=>context,weather:()=>weather,
+    predict:()=>({candidates:matching?[{id:target.id,probability:1}]:[]})
+  });
+  ctx.PCG_ACTUAL_ODDS.create=()=>({eligible:()=>true});
+  ctx.PCG_ARRIVAL_RISK.boundaries=()=>boundary;
+  ctx.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',dependency});
+  h.set({wildN:280,adv:{...h.get().adv,chapter:1,node:2}});
+  return Object.assign(h,{change(x){
+    if('state'in x)state=x.state;if('nav'in x)nav=x.nav;if('reservation'in x)reservation=x.reservation;
+    if('weather'in x)weather=x.weather;if('context'in x)context=x.context;if('boundary'in x)boundary=x.boundary;
+    if('dependency'in x)dependency=x.dependency;if('matching'in x)matching=x.matching;if('special'in x)special=x.special;
+  }});
+}
+test('实测13.4每分钟，已核实普通连续窗口按实际最早入图点交接，不按距闪点20场强制退出',async()=>{
+  const h=adaptiveHarness();
+  assert.equal(h.runner.pulse(),true); await tick();assert.deepEqual(h.actions,[1]);assert.equal(h.handoffs(),0);
+  h.now(1800);h.set({wildN:286,adv:{...h.get().adv,node:1}}); assert.equal(h.runner.pulse(),true);
+  // Entry is 294; measured fast pace and native lead reserve 7 encounters.
+  h.set({wildN:287});assert.equal(h.runner.pulse(),false);assert.equal(h.handoffs(),1);
+  assert.equal(h.track().paddingHandedOff,true);assert.deepEqual(h.actions,[1]);assert.equal(h.get().wildN,287);
+});
+test('较早入口已过但后续连续真实入口仍可垫步，绝不把窗口空洞当合法点',async()=>{
+  const h=adaptiveHarness({entryK:275,j:25,entries:[275,294,295]});
+  assert.equal(h.runner.pulse(),true);await tick();assert.deepEqual(h.actions,[1]);
+  const hole=adaptiveHarness({entries:[294,296]});assert.equal(hole.runner.pulse(),false);await tick();assert.deepEqual(hole.actions,[]);
+});
+test('速度未知或不可证、条件变化、特殊草格、树果预约均保留原保守交接阈值',async()=>{
+  for(const condition of [
+    {state:{ready:false,interval:null}},{state:{ready:true,stalled:true,interval:4500}},{nav:6000},
+    {weather:'rain'},{context:'changed'},{boundary:[2000]},{dependency:true},{matching:false},{special:true},{reservation:true}
+  ]){
+    const h=adaptiveHarness();h.change(condition);assert.equal(h.runner.pulse(),false,JSON.stringify(condition));
+    await tick();assert.deepEqual(h.actions,[]);assert.equal(h.handoffs(),1);
+  }
+  for(const plan of [{normal:false,precise:true,entries:[294]},{queueTarget:true},{entries:[294,295],entryPool:[292,294,295]}]){
+    const h=adaptiveHarness(plan);assert.equal(h.runner.pulse(),false,JSON.stringify(plan));assert.deepEqual(h.actions,[]);
+  }
+});
+test('缩短的安全窗口内，旧准备动作遇到入图临界或环境变化即取消，迟到提交不能抢目标',async()=>{
+  for(const mode of ['entry','weather','reservation','battle']){
+    const h=adaptiveHarness();h.delayed();assert.equal(h.runner.pulse(),true);assert.equal(h.lock(),true);
+    if(mode==='entry')h.set({wildN:287});
+    if(mode==='weather')h.change({weather:'rain'});
+    if(mode==='reservation')h.change({reservation:true});
+    if(mode==='battle')h.set({adv:{...h.get().adv,battle:{kind:'gym'}}});
+    // The same guard is called by native prepare and by final commit.
+    assert.equal(h.pending[0].valid(),false,mode);
+    assert.equal(h.runner.pulse(),false);h.pending[0].resolve({chId:1,native:true});
+    await tick();assert.equal(h.lock(),false);assert.deepEqual(h.actions,[],mode);
+    assert.equal(h.handoffs(),1);
+  }
+});
+test('已自然对齐目标的普通路线直接交回精确追踪，不额外重开垫步图',async()=>{
+  const h=adaptiveHarness();h.set({wildN:298,adv:{...h.get().adv,node:0}});
+  h.ctx.PCG_ROUTING.natural=()=>({chId:h.get().adv.chapter,candidates:[{id:h.track().id,probability:1}]});
+  assert.equal(h.runner.pulse(),false);await tick();
+  assert.deepEqual(h.actions,[]);assert.equal(h.handoffs(),1);assert.equal(h.track().handoffPending,true);
+});
+
+test('截图型远期暂存：K157932、距30场、20场目标章节偏移，当前合法窗口不再提前退出',async()=>{
+  const h=adaptiveHarness({K:157932,entryK:157912,j:20,entries:[157912,157913],deferred:true});
+  h.set({wildN:157902});
+  assert.equal(h.runner.pulse(),true);await tick();assert.deepEqual(h.actions,[1]);assert.equal(h.handoffs(),0);
+  h.now(1800);h.set({wildN:157904,adv:{...h.get().adv,node:1}});assert.equal(h.runner.pulse(),true);
+  h.set({wildN:157905});assert.equal(h.runner.pulse(),false);assert.equal(h.handoffs(),1);
+  assert.equal(h.track().K,157932);assert.equal(h.track().entryK,157912);assert.equal(h.track().deferred,true);
 });

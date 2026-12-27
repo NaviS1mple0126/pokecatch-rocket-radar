@@ -39,7 +39,7 @@
         const result = original?.apply(this, args); state.remember(); return result;
       };
     }
-    for (const id of ['pc-berry-off', 'pc-preview-berry', 'pc-track-berry', 'pc-road-filter-clear']) {
+    for (const id of ['pc-track-berry', 'pc-road-filter-clear']) {
       const control = get(id), original = control.onclick;
       control.onclick = function (...args) { state.sync(root.PCG_SAVE.read(true)); const value = original?.apply(this, args); state.remember(); return value; };
     }

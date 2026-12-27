@@ -114,7 +114,7 @@
   }
   // Pure batch preview. Promised incoming mons cover future collection targets, but never
   // justify selling an actual individual or spending money that has not arrived.
-  function batch(snapshot,{budget,allDex=true,maxSteps=8}={}){
+  function batch(snapshot,{budget,allDex=true,maxSteps=8,automatic=false}={}){
     const empty=(reason,ready=false)=>({ready,reason,scope:snapshot?.scope??null,day:snapshot?.day??null,steps:[],cost:0,byWallet:{},remainingQuotas:[],remainingSlots:null});
     const ni=n=>Number.isSafeInteger(n)&&n>=0, text=v=>typeof v==='string'&&v.length>0&&v.length<=128;
     const source=snapshot?.stock,inv=root.PCG_SHINY_INVENTORY;
@@ -168,6 +168,7 @@
     for(const t of snapshot.targets)if(integer(t?.want)&&Array.isArray(t.options)){
       for(const o of t.options)if(o?.tier===t.tier)append('post',o,t.want);
     }
+    const opportunityCache=new Map(),opportunity=row=>{const key=[row.demand,row.demandMinutes,row.matchSure].join(':');if(!opportunityCache.has(key))opportunityCache.set(key,listingOpportunity(row,snapshot.market,snapshot.marketNow??snapshot.now));return opportunityCache.get(key);};
     let actual=[...original.values()],cost=0,remainingSlots=snapshot.slots,steps=[],byWallet=new Map(),eligibleGive=false,usefulTarget=false,affordable=false,protectedGive=false;
     try{
       // Greedily choose highest incremental useful gain; the executor independently
@@ -185,7 +186,7 @@
           if(activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive))continue;
           if(!gains.has(row.receive))gains.set(row.receive,{gain:current.gain(row.receive),bonusGain:current.bonusGain(row.receive)});
           const {gain,bonusGain}=gains.get(row.receive);
-          if(!integer(gain)||!ni(bonusGain)||!allDex&&!bonusGain)continue; usefulTarget=true;
+          if(!integer(gain)||!ni(bonusGain)||(!allDex||automatic)&&!bonusGain)continue; usefulTarget=true;
           if(row.fee>budget-cost||row.fee>wallets.get(row.walletKey))continue;affordable=true;
           if(!safeLoss.has(row.give)){
             realStock ||= promises.length ? inv.create({...source,mons:actual}) : current;
@@ -193,9 +194,10 @@
           }
           if(!safeLoss.get(row.give)){protectedGive=true;continue;}
           const stockMode=single?'singleton':'duplicate',giveRank=single?2:row.valueLabel==='低价值重复'?0:row.valueLabel==='高潜力重复'?3:1;
-          candidates.push({...row,gain,bonusGain,stockMode,giveRank,valueLabel:single?'低价值单闪':row.valueLabel});
+          candidates.push({...row,gain,bonusGain,stockMode,giveRank,...(automatic&&kind==='post'?{opportunity:opportunity(row)}:{}),valueLabel:single?'低价值单闪':row.valueLabel});
         }
-        candidates.sort((a,b)=>b.bonusGain-a.bonusGain||b.gain-a.gain||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0)||(a.demandMinutes??0)-(b.demandMinutes??0):0)||a.valueScore-b.valueScore||
+        const comparable=automatic&&kind==='post'&&candidates.every(row=>row.opportunity!=null);
+        candidates.sort((a,b)=>(automatic&&kind==='post'?compareOpportunity(a,b,comparable):0)||b.bonusGain-a.bonusGain||b.gain-a.gain||(automatic?a.fee-b.fee:0)||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0)||(a.demandMinutes??0)-(b.demandMinutes??0):0)||a.valueScore-b.valueScore||
           a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
         const next=candidates[0];if(!next)break;
         steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);
@@ -205,9 +207,50 @@
       }
     }catch{return empty('库存边际收益或进化价值待核实');}
     const reason=steps.length?'已核实可补图鉴的安全交换':![...quota.values()].some(n=>n>0)?'今日交换额度已用尽或待核实':
-      !snapshot.immediate.length&&!snapshot.slots?'挂单空位已满':!eligibleGive?(snapshot.safeGiveCount===0||protectedGive||baseOptions.length?'没有可安全换出的重复闪或低价值单闪':snapshot.usefulTargetCount===0?'暂无未补图鉴目标':'暂无可核实的安全匹配'):!usefulTarget?'暂无未补图鉴目标':!affordable?'检查费用上限和地区余额':'没有可安全换出的重复闪或低价值单闪';
+      !snapshot.immediate.length&&!snapshot.slots?'挂单空位已满':!eligibleGive?(snapshot.safeGiveCount===0||protectedGive||baseOptions.length?'没有可安全换出的重复闪或低价值单闪':snapshot.usefulTargetCount===0?'暂无未补图鉴目标':'暂无可核实的安全匹配'):!usefulTarget?(automatic?'暂无可增加属性的异色交换':'暂无未补图鉴目标'):!affordable?'检查费用上限和地区余额':'没有可安全换出的重复闪或低价值单闪';
     return {ready:true,reason,scope:snapshot.scope,day:snapshot.day,steps,cost,byWallet:Object.fromEntries(byWallet),
       remainingQuotas:[0,1,2].map(tier=>({tier,available:quota.get(tier)??null})),remainingSlots};
+  }
+  function listingOpportunity(job,market,now){
+    const c=market?.listing,d=job?.demand,H=3600000,M=60000,num=(n,l,h)=>Number.isFinite(n)&&n>=l&&n<=h,read=v=>Array.isArray(v)?v[d]:v;
+    if(c?.verified!==true||![1,2,3].includes(d)||!num(now,1,Number.MAX_SAFE_INTEGER)||!num(c.life,6,360)||!num(c.jitter,0,.95)||!num(job.demandMinutes,.001,1440))return null;
+    const tick=read(c.tick),min=read(c.min),slow=read(c.slow),first=read(c.first),floor=read(c.floor),target=read(c.target);
+    if(!num(tick,.1,1440)||!num(min,0,1440)||!num(slow,.01,100)||!num(first,0,1)||!num(floor,0,1)||!num(c.decay,0,1)||!num(target,0,1440)||!num(c.after,0,1))return null;
+    const start=Math.floor(now/H)*H,rows=new Map(),cutoff=now+(c.life-5)*M;
+    for(const [i,r] of [market,...(Array.isArray(market.future)?market.future.slice(0,6):[])].entries()){
+      if(r?.start!==start+i*H||!num(r.speed,.01,10))break;rows.set(r.start,r.speed);
+    }
+    if(!rows.has(Math.floor(cutoff/H)*H))return null;
+    const samples=[];
+    // Three deterministic jitter scenarios, using the native per-attempt matching
+    // weights. Independent-draw model for relative ranking, NOT an actual forecast.
+    for(const jitter of [-1,0,1]){
+      let t=now,survival=1,occupied=0,done=false;
+      const guarantee=job.matchSure===true?Math.min(cutoff,target?now+target*M:cutoff):Infinity;
+      for(let i=0;i<1000;i++){
+        const speed=rows.get(Math.floor(t/H)*H);if(!speed)return null;
+        t+=(i===0?Math.max(min,job.demandMinutes*slow)*(1+jitter*c.jitter)||tick:tick)*M/speed;
+        if(t>guarantee){occupied+=survival*(guarantee-now)/M;survival=0;done=true;break;}
+        if(t>cutoff){occupied+=survival*c.life;done=true;break;}
+        const chance=Math.max(floor,first*c.decay**i)*(target&&t>now+target*M?c.after:1);
+        occupied+=survival*chance*(t-now)/M;survival*=1-chance;
+      }
+      if(!done)return null;samples.push({chance:1-survival,occupied});
+    }
+    return {chanceLow:Math.min(...samples.map(x=>x.chance)),chanceHigh:Math.max(...samples.map(x=>x.chance)),occupied:Math.max(...samples.map(x=>x.occupied))};
+  }
+  function compareOpportunity(a,b,model=true){
+    const sure=Number(b.matchSure===true)-Number(a.matchSure===true);if(sure)return sure;
+    const x=a.opportunity,y=b.opportunity;
+    if(model&&x&&y){
+      // Meaningful scenario differences dominate expendable-stock preference.
+      // Bucket near ties to avoid false precision and preserve transitive ordering.
+      const score=(r,o)=>Math.floor(r.bonusGain*o.chanceLow*10+1e-8);
+      const r=score(b,y)-score(a,x)||Math.floor(y.chanceLow*10+1e-8)-Math.floor(x.chanceLow*10+1e-8)||Math.floor(x.occupied/20)-Math.floor(y.occupied/20);
+      if(r)return r;
+      return 0;
+    }
+    return (b.demand??0)-(a.demand??0)||Math.floor((a.demandMinutes??Infinity)/5)-Math.floor((b.demandMinutes??Infinity)/5);
   }
   // Compare complete fixed-duration listing windows, not the current hour alone.
   // No offer ID, random draw, spend, save or game action takes part in this calculation.
@@ -271,5 +314,5 @@
     }
     return best?later(best.start,'稍后挂单的整段有效期有更多匹配机会'):go('现在挂单也享受后续氛围，无需等待');
   }
-  root.PCG_TRADE_PLAN={account,project,filter,batch,speciesValue,listingTime};
+  root.PCG_TRADE_PLAN={account,project,filter,batch,speciesValue,listingTime,listingOpportunity,compareOpportunity};
 })(typeof window==='undefined'?globalThis:window);

@@ -180,19 +180,78 @@
       meter.reset();
       options.handoff?.(track);
     }
-    function lead(track, save) {
-      const baseLead = options.lead?.() || 5;
-      const routeLength = Math.max(track.j || 0, (track.entryK == null ? 0 : track.K - track.entryK));
-      const interval = options.pace?.state()?.interval;
+    // The runner's lead is already based on native navigation latency. Only
+    // shorten the old K-based buffer when a live, consecutive ordinary entry
+    // window is independently verified. Missing evidence keeps the old guard.
+    let leadProof = null;
+    function lead(track, save, freshProof = false) {
+      const baseLead = options.lead?.() || 5, base = save?.wildN, remaining = track.K - base;
+      const raw = track.entries || [track.entryK], valid = k => Number.isSafeInteger(k) && k >= 0 && k <= track.K;
+      const entries = Array.isArray(raw) ? [...new Set(raw.filter(valid))].sort((a, b) => a - b) : [];
+      const future = entries.filter(k => k >= base), next = future[0];
+      const routeLength = Math.max(track.j || 0, track.entryK == null ? 0 : track.K - track.entryK,
+        next == null ? 0 : track.K - next);
+      const pace = options.pace?.state(remaining), interval = pace?.interval;
       const speedMargin = interval ? Math.ceil(5000 / interval) : 8;
-      return Math.max(20, routeLength + baseLead + speedMargin + 4);
+      const legacy = Math.max(20, routeLength + baseLead + speedMargin + 4);
+      const nav = options.navigationMs?.(), a = save?.adv, node = a?.nodes?.[a.node];
+      if (!Number.isSafeInteger(base) || !Number.isSafeInteger(track.K) || !Number.isSafeInteger(next) ||
+          raw.length !== entries.length || future[1] !== next + 1 || track.normal !== true || track.precise ||
+          track.queueTarget || options.reservationPending?.() || !pace?.ready || pace.stalled ||
+          !Number.isFinite(interval) || interval < 75 || !Number.isFinite(nav) || nav < 0 || nav > 5000 ||
+          !track.contextKey || !node?.type || !Array.isArray(a.nodes) || root.PCG_MAP_ACTIONS.isBlocked() ||
+          root.PCG_MAP_ACTIONS.settling(a) || a.battle && (!ordinary(node) || a.battle.kind !== 'wild' ||
+            a.battle.enemies?.some(m => m.shiny))) return legacy;
+      // Use a conservatively fast measurement (20% faster) and allow one
+      // additional observed encounter to cover the handoff/refresh boundary.
+      const fast = Math.max(75, interval * 0.8);
+      const navigation = Math.max(baseLead, 4, Math.ceil((nav + 1500) / fast));
+      const margin = navigation + Math.max(2, Math.ceil(3000 / fast) + 1);
+      const adaptive = track.K - next + margin;
+      // More costly proofs are only needed where they actually allow more
+      // padding, never on the far-distance high frequency path.
+      if (adaptive >= legacy) return adaptive;
+      if (remaining > legacy || remaining <= adaptive) return legacy;
+      const now = clock(), eta = Math.max(0, remaining * interval * 1.4);
+      // A past or separately invalidated pool entry is not reinstated; if a
+      // surviving earlier pool entry is uncertain, yield conservatively.
+      if (Array.isArray(track.entryPool) && track.entryPool.some(k => valid(k) && k >= base && k < next)) return legacy;
+      const key = [track.id, track.chId, track.K, track.contextKey, track.probability, next, future[1],
+        Math.ceil(eta / 1000), Math.floor(now / 1000)].join('|');
+      if (freshProof || leadProof?.track !== track || leadProof.save !== save || leadProof.key !== key) {
+        let ok = false;
+        try {
+          const engine = root.PCG_ENCOUNTERS.create(save, now), odds = root.PCG_ACTUAL_ODDS.create(save, now);
+          const boundaries = root.PCG_ARRIVAL_RISK?.boundaries;
+          if (engine.cacheKey() === track.contextKey && typeof boundaries === 'function' &&
+              eta <= 8 * 3600000 && !boundaries(save, now, now + eta).length &&
+              root.PCG_PADDING_STRATEGY.available(save, engine, track.chId, excluded) &&
+              odds.eligible(track.chId, track.tier)) {
+            const route = engine.nodes(track.chId);
+            const unusual = n => !n || n.type && n.type !== 'wild' || n.phenom || n.event || n.way ||
+              n.special || n.megaRaid || n.static || n.roam || n.day || n.night || n.tide || n.veil;
+            const ordinaryRoute = k => {
+              const n = route[track.K - k];
+              if (unusual(n) || engine.weather(n, track.chId) !== null) return false;
+              const p = engine.predict(n, track.chId, track.K);
+              return !!(p?.candidates || (p ? [{ id: p.id, probability: 1 }] : []))
+                .some(c => c.id === track.id && !c.veiled && c.probability > 0 && c.probability >= track.probability);
+            };
+            const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds);
+            ok = route.every(n => !unusual(n)) && ordinaryRoute(next) && ordinaryRoute(next + 1) &&
+              capture.state === 'catch' && !capture.dependency;
+          }
+        } catch { /* Current conditions cannot be verified; keep conservative margin. */ }
+        leadProof = { track, save, key, ok };
+      }
+      return leadProof.ok ? adaptive : legacy;
     }
     function allowed(job, save) {
       const track = options.getTrack(), base = save?.wildN;
       return task === job && track === job.track && options.enabled() && !track.failure && !track.restarted &&
         root.PCG_TRACKING_CONTROLLER.source(track, save, base) &&
         !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv) &&
-        track.K - base > lead(track, save);
+        track.K - base > lead(track, save, true);
     }
     async function prepare(track, chId) {
       const job = { track, chId, started: clock(), locked: true };
