@@ -41,7 +41,7 @@ async function main() {
   const dayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(JSON.parse(fixture).lastTick).map(p => [p.type, p.value]));
   const dayFixture = JSON.stringify({ v: 1, day: `${dayParts.year}-${dayParts.month}-${dayParts.day}`, raids: {} });
   const berryFixture = { ...JSON.parse(fixture), items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: Date.now() + 3600000 } } };
-  let returningFromOffline = false;
+  let returningFromOffline = false, sourceHudImages = true;
   const berryPage = '<!doctype html><html><body><h1>树果合成库存验证</h1>' +
     '<section id="screen-adventure" class="active"><div id="bag-panel"><button class="bag-cell berry" data-k="starf-berry" id="native-berry">模拟原树果按钮</button></div></section>' +
     '<div id="native-modal" class="modal" hidden style="position:fixed;inset:0;z-index:2147483647;background:#0008">模拟游戏弹窗</div>' +
@@ -50,7 +50,7 @@ async function main() {
     'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
     's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
   const server = http.createServer((req, res) => {
-    if ((hudOnly || navigationOnly || berriesOnly) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
+    if ((hudOnly || navigationOnly || berriesOnly || targetScenario && sourceHudImages) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {
@@ -69,7 +69,7 @@ async function main() {
         'restartChapter(ch){fixture.calls.push(["restart",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0;fixture.save.adv.battle=null}};' +
         'const source={Game:{get S(){return fixture.save}},STORY:{CHAPTERS:[{},{},{}],regionOf:()=>({open:true})},' +
         'Screens:{adventure:screen},TabLock:{lost:false},Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}};' +
-        'new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});');
+        'new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});' + '(' + require('./capture-padding-smoke.cjs').growthFixture.toString() + ')(source,fixture);');
       return;
     }
     if (berriesOnly && req.url === '/') {
@@ -573,7 +573,7 @@ async function main() {
       await require('./capture-padding-smoke.cjs').verifyOpening(inspect, expression => evaluate(sourceSession, expression));
       console.log('PADDING 开头连续草段逐帧结算重开、跳过中段训练家、不强制进度页且K不回退通过。');
       await require('./capture-padding-smoke.cjs').verifyFreshness(inspect, expression => evaluate(sourceSession, expression));
-      console.log('PADDING 草段重开后提前交接、快照暂缺不误判回退、恢复后单次精准进图通过。');
+      console.log('PADDING 草段重开后提前交接、快照暂缺不误判回退、恢复后单次精准进图通过。'); await require('./capture-padding-smoke.cjs').verifyGrowth(inspect, expression => evaluate(sourceSession, expression)); console.log('GROWTH 糖果工厂、对战塔真实双世界原体喂糖与性格、复制体隔离通过。');
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
       assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.9cd34683c1.js'].includes(r)), []);
@@ -871,7 +871,8 @@ async function main() {
     assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
     await evaluate(ui, 'chrome.windows.update(' + windowRecord.windowId + ',{state:"minimized"})');
     await call('Target.activateTarget', { targetId: source });
-    await call('Target.closeTarget', { targetId: source });
+    // 离线估算前的游戏HUD可请求已知视觉资源；关掉来源后模拟器仍必须遵循原请求白名单。
+    sourceHudImages = false; await call('Target.closeTarget', { targetId: source });
     let restored;
     for (let i = 0; i < 50; i++) {
       restored = await evaluate(ui, 'chrome.windows.get(' + windowRecord.windowId + ')');
