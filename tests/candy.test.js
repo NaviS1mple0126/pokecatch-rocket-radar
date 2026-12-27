@@ -72,7 +72,7 @@ test('真实内容入口：养成基地糖果培养，选择精准UID，按确�
  el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
  assert.match(el('candy-list').innerHTML,/小火龙|#4/);
  el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});
- assert.equal(el('candy-detail').hidden,false);assert.equal(el('candy-target').value,'16');el('candy-policy').value='saveRare';el('candy-value').value='4000000';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
+ assert.equal(el('candy-detail').hidden,false);assert.equal(el('candy-target').value,'16');el('candy-policy').value='saveRare';el('candy-value').value='400';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
  assert.match(el('candy-budget').innerHTML,/Lv.10 → Lv.11/);assert.equal(el('candy-start').disabled,false);
  await el('candy-start').onclick({isTrusted:false});await flush();assert.equal(native.calls.length,0);
  el('candy-reserve-rare-candy').value='';el('candy-reserve-rare-candy').oninput();assert.equal(el('candy-start').disabled,true);
@@ -112,8 +112,8 @@ test('大电脑首屏：1375只满级旧成员在前，已升阶异色候选仍�
  const h=fixture();const candidate=h.g.getMon('y');h.s.mons=[...Array.from({length:1375},(_,i)=>({uid:'max-'+i,id:4,level:100,rank:5,shiny:true,xp:0})),candidate];
  let caps=0;const cap=h.g.capFor;h.g.capFor=m=>{caps++;return cap(m);};
  const result=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});
- assert.equal(result.checked,1376);assert.equal(result.total,1);assert.equal(result.nextOffset,null);
- assert.deepEqual(Array.from(result.rows,m=>m.uid),['y']);assert.equal(caps,2);assert.equal(h.calls.length,0);
+ assert.equal(result.checked,1376);assert.equal(result.total,1376);assert.equal(result.nextOffset,100);
+ assert.equal(result.rows[0].uid,'y');assert.ok(result.rows.slice(1).every(m=>m.unavailable==='已满级'&&!m.eligible));assert.equal(caps,2);assert.equal(h.calls.length,0);
 });
 test('冻结只读候选快照：实际捕获与外出导致数量/顺序变化，第二页仍稳定，无全库重读；旧UID执行前仍重新核实',()=>{
  const h=fixture(),target=h.g.getMon('y');h.s.mons=[...Array.from({length:200},(_,i)=>({uid:'candidate-'+i,id:4,level:10,rank:0,shiny:false,xp:0})),target];
@@ -141,7 +141,7 @@ test('真实内容入口：千只满级在前仍立即命中尾部升阶异色�
  native.advance(h.ctx.Date.now()-native.native.Date.now());
  const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();};
  el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();el('candy-ranked').checked=true;el('candy-shiny').checked=true;
- await step();assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.match(el('candy-page').textContent,/1 只/);assert.doesNotMatch(el('candy-page').textContent,/读取/);
+ await step();await step();assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.match(el('candy-page').textContent,/1 可培养/);for(let i=0;i<20;i++)await step();assert.doesNotMatch(el('candy-page').textContent,/读取/);
  const reads=native.requests.filter(r=>r.command==='candyInventory').length,writes=el('candy-list').writes;
  for(let i=0;i<18;i++)await step();assert.equal(native.requests.filter(r=>r.command==='candyInventory').length,reads);assert.equal(el('candy-list').writes,writes);
  assert.equal(native.calls.length,0);
@@ -176,8 +176,8 @@ test('真实内容入口：当前队伍战斗状态快速变化，确认按钮�
  const h=boot({clock:true,storage,setup(ctx){for(const k of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[k]=native.bridge[k];}});
  native.advance(h.ctx.Date.now()-native.native.Date.now());
  const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=800)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();};
- el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();
- el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});el('candy-policy').value='saveRare';el('candy-value').value='4000000';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
+ el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});el('candy-policy').value='saveRare';el('candy-value').value='400';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
  assert.equal(el('candy-start').disabled,false);assert.match(el('candy-start').textContent,/等待战斗间隙/);
  const writes=el('candy-budget').writes;
  for(let i=0;i<4;i++){if(i%2===0)safeGap(native);else battle(native);await step();assert.equal(el('candy-start').disabled,false);}
@@ -197,4 +197,80 @@ test('尚未arm的普通战斗自然经验单调增加时，只能在每种糖�
  assert.equal(sf.session.state().phase,'stopped');assert.equal(switchType.calls.length,0);assert.equal(switchType.requests.filter(r=>r.command==='candyArm').length,0);
  const armed=fixture(),af=sessionFixture(armed),z=armed.read();assert.ok(await af.session.start(z,o,P.plan(z,o).use));armed.g.getMon('y').xp+=10;await af.step(10);
  assert.equal(af.session.state().phase,'stopped');assert.equal(armed.calls.length,0,'已原生arm后的外部XP变化不得继续');
+});
+
+test('只确认部分可达等级是硬上限：自然经验等待重算也不能把确认Lv11悄悄扩到申请Lv16',async()=>{
+ const h=fixture();h.s.items=stocks({'exp-candy-s':9});const f=sessionFixture(h);battle(h);const o=opts(16),s=h.read(),q=P.plan(s,o);assert.equal(q.end,11);
+ assert.ok(await f.session.start(s,o,q.use));h.g.getMon('y').xp=40;safeGap(h);await f.step(20);
+ assert.equal(h.g.getMon('y').level,11);assert.equal(h.calls.length,6);const state=f.session.state();assert.equal(state.target,11);assert.equal(state.requested,16);assert.equal(state.phase,'done');
+ const n=fixture();n.s.items=stocks({'exp-candy-s':9});const nf=sessionFixture(n);battle(n);const before=n.read();assert.ok(await nf.session.start(before,o,P.plan(before,o).use));
+ Object.assign(n.g.getMon('y'),{level:12,xp:0});safeGap(n);await nf.step(6);assert.equal(n.calls.length,0);assert.equal(nf.session.state().phase,'done');
+});
+test('原生finished提前返回时即使本步骤已核实也不能显示完成，保留实际用量及等级',async()=>{
+ const h=fixture(),f=sessionFixture(h,{}, {act:(i,g)=>({...h.bridge.candyAct(i,g),finished:true})}),s=h.read(),o=opts(11),q=P.plan(s,o);
+ assert.ok(await f.session.start(s,o,q.use));await f.step(8);assert.equal(h.calls.length,1);assert.equal(f.session.state().phase,'paused');assert.equal(f.session.state().spent['exp-candy-s'],1);assert.equal(f.session.state().before.mon.level,10);
+});
+async function uiFixture(native,store={}){
+ const {boot}=require('./hud-selection-fixture.cjs'),storage={get:async k=>typeof k==='string'?{[k]:structuredClone(store[k])}:structuredClone(store),set:async m=>Object.assign(store,structuredClone(m))};
+ const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
+ native.advance(h.ctx.Date.now()-native.native.Date.now());
+ const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();},fast=async()=>{h.advance(150);native.advance(150);h.pulse();await flush();await flush();};
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();for(let i=0;i<3;i++)await step();
+ return {h,el,step,fast,flush,store,pick:uid=>el('candy-list').onclick({target:{closest:()=>({dataset:{uid}})}})};
+}
+test('真实简化入口：队伍先、近期、同名按唯一UID；保留限制和同配方比较，明确只升可达级，完成后回原名单',async()=>{
+ const native=fixture(),target=native.g.getMon('y'),peer={uid:'peer-00000001',id:4,rank:2,level:12,xp:0,shiny:true};
+ native.s.team=['y'];native.s.mons=[target,peer,{uid:'full-00000001',id:4,rank:5,level:100,xp:0,shiny:true}];
+ const key='pcg.candy.settings.v1:'+encodeURIComponent(native.scope),recentKey='pcg.candy.recent.v1:'+encodeURIComponent(native.scope);
+ const f=await uiFixture(native,{[key]:{policy:'saveRare',rareValue:4000000,reserve:stocks()},[recentKey]:[peer.uid]}),{el}=f;
+ assert.ok(el('candy-list').innerHTML.indexOf('data-uid="y"')<el('candy-list').innerHTML.indexOf('data-uid="'+peer.uid+'"'));
+ assert.match(el('candy-list').innerHTML,/data-uid="full-00000001"[^>]* disabled.*已满级/);
+ el('candy-list-recent').onclick();assert.match(el('candy-list').innerHTML,/data-uid="peer-00000001"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="y"/);
+ el('candy-list-team').onclick();assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="peer/);
+ el('candy-list-all').onclick();el('candy-search').value='peer-00000001';el('candy-search').oninput();assert.match(el('candy-list').innerHTML,/data-uid="peer-00000001"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="y"/);
+ el('candy-list').scrollTop=42;f.pick(peer.uid);assert.equal(el('candy-member').title,'个体编号 '+peer.uid);assert.equal(el('candy-target').value,'16');assert.equal(el('candy-stock').hidden,true);
+ el('candy-reserve-rare-candy').value='3';el('candy-reserve-exp-candy-s').value='20';el('candy-reserve-exp-candy-m').value='1';el('candy-reserve-exp-candy-m').oninput();
+ assert.match(el('candy-budget').innerHTML,/目标 Lv.16 · 最多 Lv.13/);assert.match(el('candy-start').textContent,/确认只升到 Lv.13/);assert.equal(el('candy-reserve-impact').hidden,false);
+ assert.doesNotMatch(el('candy-budget').innerHTML,/pc-candy-table/);assert.match(el('candy-breakdown-body').innerHTML,/pc-candy-table/);
+ el('candy-reserve-impact').onclick();assert.equal(el('candy-settings-view').hidden,false);assert.equal(el('candy-decision').hidden,true);assert.equal(el('candy-start').disabled,true);assert.match(el('candy-settings-member').textContent,/ID/);el('candy-settings-back').onclick();assert.equal(el('candy-settings-view').hidden,true);assert.equal(el('candy-member').title,'个体编号 '+peer.uid);assert.equal(el('candy-target').value,'16');
+ el('candy-policy-open').onclick();assert.match(el('candy-policy-main').innerHTML,/省神奇糖果.*智能均衡.*不用神奇糖果/);assert.match(el('candy-policy-main').innerHTML,/配方相同/);assert.match(el('candy-policy-extra').innerHTML,/省经验糖果/);
+ el('candy-policy-main').onclick({target:{closest:()=>({dataset:{policy:'balanced'}})}});assert.equal(el('candy-policy').value,'balanced');assert.equal(el('candy-value-row').hidden,false);
+ el('candy-default-policy').value='balanced';el('candy-default-policy').onchange();el('candy-value').value='123.5';el('candy-value').oninput();el('candy-value').onchange();await f.flush();assert.equal(f.store[key].rareValue,1235000);
+ await el('candy-start').onclick();await f.flush();for(let i=0;i<15;i++)await f.fast();
+ assert.equal(native.g.getMon(peer.uid).level,13);assert.equal(target.level,10);assert.deepEqual(native.calls,[['candy',peer.uid,'exp-candy-m']]);
+ assert.match(el('candy-receipt').innerHTML,/已核实完成.*Lv.13.*经验糖 1 颗/);assert.equal(el('candy-next-mon').hidden,false);
+ el('candy-next-mon').onclick();assert.equal(el('candy-search').value,'peer-00000001');assert.equal(el('candy-list').scrollTop,42);
+ el('candy-search').value='';el('candy-search').oninput();f.pick('y');assert.equal(el('candy-policy').value,'balanced');el('candy-settings').onclick();el('candy-reset-settings').onclick();el('candy-settings-back').onclick();await f.flush();assert.equal(f.store[key].policy,'saveRare');assert.equal(f.store[key].reserve[P.RARE],0);assert.equal(f.store[key].rareValue,4000000);
+ assert.equal(native.calls.length,1);
+});
+test('真实入口已消费一步后未知结果：收据仅列已核实一颗，待核实保护可见且不会自动重试',async()=>{
+ const native=fixture(),f=await uiFixture(native),{el}=f;f.pick('y');el('candy-target').value='11';el('candy-target').oninput();
+ const original=native.g.useItem;let n=0;native.g.useItem=(...args)=>{if(++n===1)return original(...args);native.calls.push(['unknown',...args]);return null;};
+ await el('candy-start').onclick();await f.flush();for(let i=0;i<20;i++)await f.fast();
+ assert.equal(native.calls.length,2);assert.match(el('candy-receipt').innerHTML,/已核实的实际消耗.*经验糖 1 颗/);assert.equal(el('candy-recovery').hidden,false);assert.equal(el('candy-start').disabled,true);
+ for(let i=0;i<8;i++)await f.fast();assert.equal(native.calls.length,2);
+});
+
+test('同为满达目标但保留改变配方亦标出，近似组合在确认前可见；独立设置返回同一UID及滚动',async()=>{
+ const native=fixture(),f=await uiFixture(native),{el}=f;f.pick('y');
+ el('candy-target').value='12';el('candy-target').oninput();
+ assert.equal(el('candy-reserve-impact').hidden,true);
+ el('candy-reserve-exp-candy-m').value='2';el('candy-reserve-exp-candy-m').oninput();
+ assert.match(el('candy-budget').innerHTML,/Lv.10 → Lv.12/);
+ assert.equal(el('candy-reserve-impact').hidden,false);
+ el('candy-reserve-impact').onclick();assert.equal(el('candy-settings-view').hidden,false);assert.equal(el('candy-start').disabled,true);
+ await el('candy-start').onclick();assert.equal(native.calls.length,0);
+ el('candy-settings-back').onclick();assert.equal(el('candy-settings-view').hidden,true);assert.equal(el('candy-member').title,'个体编号 y');assert.equal(el('candy-target').value,'12');
+ el('candy-target').value='16';el('candy-target').oninput();
+ assert.match(el('candy-budget').innerHTML,/组合估算/);assert.match(el('candy-budget').innerHTML,/不能保证最省糖/);
+});
+test('真实内容入口：等待取消后，同一报价需重新明确点击才能再次登记等待',async()=>{
+ const native=fixture();battle(native);const f=await uiFixture(native),{el}=f;f.pick('y');
+ const start=el('candy-start'),stop=el('candy-stop');el('candy-target').value='11';el('candy-target').oninput();
+ const click=async()=>{start.onpointerdown({button:0,isTrusted:true});await start.onclick({isTrusted:true});};
+ const assertWaiting=()=>{assert.equal(stop.hidden,false,JSON.stringify({status:el('candy-status').textContent,runStatus:el('candy-run-status').textContent,startHidden:start.hidden,startDisabled:start.disabled,budget:el('candy-budget').innerHTML}));assert.equal(native.calls.length,0);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,0);};
+ await click();await f.step();assertWaiting();stop.onclick({isTrusted:true});await f.fast();
+ assert.equal(stop.hidden,true);assert.equal(start.hidden,false);assert.equal(start.disabled,false);assert.equal(native.calls.length,0);
+ await click();await f.step();assertWaiting();
+ safeGap(native);for(let i=0;i<35;i++)await f.fast();assert.equal(native.g.getMon('y').level,11);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,1);
 });
