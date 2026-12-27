@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boot } = require('./hud-selection-fixture.cjs');
+const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 const wait = () => new Promise(resolve => setImmediate(resolve));
 const K = 143340, OTHER = 145500;
 function scenario(data, base, buffs = {}, id = 42, nextId=669) {
@@ -93,8 +93,8 @@ test('来源暂缺不写推算进度；回退持久暂停，已关闭自动追�
   assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
   const paused = scenario(data,K-80,{dex:{key:'enigma-berry',until:Date.now()+3600000}});
   await wait();paused.h.elements.get('pc-auto-track').onchange({target:{checked:false}});paused.h.tick();
-  assert.match(card(paused.h),/自动追踪暂停/);assert.deepEqual(paused.attempts,[]);assert.deepEqual(paused.h.actions,[]);
-  const saved=prefs(data);saved.reservation.paused='';saved.reservation.keys=['nanab-berry'];saved.autoTrack=true;
+  assert.match(card(paused.h),/已暂停.*进度回退/);assert.deepEqual(paused.attempts,[]);assert.deepEqual(paused.h.actions,[]);
+  const saved=prefs(data);saved.reservation.paused='';saved.reservation.keys=['nanab-berry'];saved.autoTrack=true;saved.roadMode='automatic';
   const conflict=scenario(data,K-80,{rare:{key:'bluk-berry',until:Date.now()+3600000}});
   conflict.h.setSave({...conflict.h.snapshot(),items:{'nanab-berry':3}});await wait();conflict.h.tick();
   assert.match(card(conflict.h),/同族其他果效/);assert.deepEqual(conflict.attempts,[]);assert.deepEqual(conflict.h.actions,[]);
@@ -132,8 +132,8 @@ test('取消预约保留原闪点，等待明确选择，跨点搜索不遗漏�
   assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 143340/);
   assert.match(card(a.h),/保留原闪点/);assert.deepEqual(a.h.selected(),[]);
   a.h.elements.get('pc-road-next').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
-  a.h.elements.get('pc-road-search').oninput({target:{value:'小卡比兽'}});
-  a.h.elements.get('pc-road-find').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/K 143340.*已找到/);
+  a.h.elements.get('pc-road-browse-search').oninput({target:{value:'小卡比兽'}});
+  a.h.elements.get('pc-road-browse-find').onclick();assert.match(a.h.elements.get('pc-road-browse-status').textContent,/K 143340.*已找到/);
   const target=a.h.elements.get('pc-list').rows.find(row=>row.dataset.id==='446');assert.ok(target&&!target.pressed);
   target.onclick();a.h.tick();assert.deepEqual(a.h.selected(),['446']);assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
 });

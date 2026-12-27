@@ -207,7 +207,7 @@ test('本账号损坏记录明确核对才可解除，其他账号记录不能�
 test('空名单仅收蛋/喂果在任意页立即登记授权；路闪临界与原生安全门独立保持，恢复后才真正收蛋',async()=>{
   const a=page({}),get=k=>a.get('pc-nursery-task-'+k);
   a.nativeOpen(false);a.readyEgg();a.nativeIdle(false);a.settlementIdle(false);
-  await wait();a.h.advance(1500);a.h.tick();
+  await wait();a.h.advance(1500);a.h.tick();a.get('pc-road-auto-recommend').onclick();
   get('collect').checked=true;get('collect').onchange();
   get('feed-enable').checked=true;get('feed-enable').onchange();
   get('feed-berry-oran').checked=true;get('feed-berry-oran').onchange();
@@ -257,7 +257,7 @@ test('用户界面托管缺少百变怪时直接提示配置，无需误等战�
 
 test('真实内容入口：远离闪点时已准备的培育动作先于下一垫步重开；进入近窗口后恢复路闪优先',async()=>{
  const hooks={},a=page({},'native-a',true,[],hooks),get=k=>a.get('pc-nursery-task-'+k);
- await wait();a.h.advance(1500);a.h.tick();await wait();
+ await wait();a.h.advance(1500);a.h.tick();await wait();a.get('pc-road-auto-recommend').onclick();
  a.readyEgg();get('collect').checked=true;get('collect').onchange();
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
  // Stage synchronously, before the persistent journal resolves.

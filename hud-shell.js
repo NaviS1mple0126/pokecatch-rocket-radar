@@ -18,9 +18,9 @@
       if (el === settings) { help.open = false; journal.open = false; }
       if (el === run) { const diagnostic = run.querySelector('.pc-run-diagnostic'); if (diagnostic) diagnostic.open = false; }
       el.open = false;
-      if (restoreFocus && !panel.hidden && !el.hidden) summary(el)?.focus?.({ preventScroll: true });
+      if (restoreFocus && !panel.hidden && !el.hidden && !summary(el)?.closest?.('[hidden]')) summary(el)?.focus?.({ preventScroll: true });
     }
-    function closeAll() { closeOne(settings); closeOne(run); }
+    function closeAll() { if(doc.getElementById('pc-road-settings-page')&&!doc.getElementById('pc-road-settings-page').hidden){help.open=false;journal.open=false;}else closeOne(settings); closeOne(run); }
     // 常规桌面自然高度足够；长诊断或矮屏放回正文滚动。保留缓冲，避免临界高度反复切换。
     function measure() {
       if (!run.open || run.hidden || panel.hidden || !runBody || !panel.clientHeight) return;
@@ -72,6 +72,7 @@
     function escape() {
       if (settings.open) {
         const sub = [help, journal].find(el => el.open);
+        if (!sub&&doc.getElementById('pc-road-settings-page')&&!doc.getElementById('pc-road-settings-page').hidden) return false;
         if (sub) closeOne(sub, true); else closeOne(settings, true);
         return true;
       }
@@ -83,7 +84,7 @@
       return false;
     }
     function containFocus(event) {
-      if (event.key !== 'Tab') return;
+      if (event.key !== 'Tab' || doc.getElementById('pc-road-settings-page')) return;
       const el = settings.open ? settings : run.open && !run.hidden ? run : null;
       if (!el || !el.contains(doc.activeElement)) return;
       const card = el.querySelector(el === settings ? '.pc-settings-body' : '.pc-run-info');
@@ -97,11 +98,40 @@
     }
     return { closeAll, escape, measure, containFocus };
   }
+  // 四个内容页共用一个正文滚动容器，切页只改变可见性，不触碰追踪或用果授权。
+  function bindRoadViews(doc, panel, changed) {
+    const ids={home:'pc-road-home',browser:'pc-road-browser',settings:'pc-road-settings-page',detail:'pc-road-detail'};
+    const pages=Object.fromEntries(Object.entries(ids).map(([key,id])=>[key,doc.getElementById(id)]));
+    const body=doc.getElementById('pc-body'),road=doc.getElementById('pc-road-panel');
+    if(!pages.home||!body)return null;
+    let current='home', back='home', focusBack=null,listScroll=0;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
+    function show(next,focus=true,source=null) {
+      if(!pages[next]||next===current)return false;
+      scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
+      if(next==='settings'||next==='detail'){back=current;focusBack=source||doc.activeElement;}
+      current=next;road.dataset.view=next;
+      for(const [key,el] of Object.entries(pages))el.hidden=key!==next;
+      const settings=doc.getElementById('pc-road-settings');if(settings)settings.open=next==='settings';
+      if(next==='detail'){const run=doc.getElementById('pc-padding-options');if(run&&!run.hidden)run.open=true;}
+      body.scrollTop=scroll[next];changed?.();if(next==='browser'&&list)list.scrollTop=listScroll;
+      if(focus){const target=next==='browser'?'pc-road-browser-back':next==='settings'?'pc-road-settings-close':next==='detail'?'pc-road-detail-back':'pc-road-search';doc.getElementById(target)?.focus?.({preventScroll:true});}
+      return true;
+    }
+    function returnPage(){const previous=back==='settings'||back==='detail'?'home':back;show(previous,false);focusBack?.focus?.({preventScroll:true});focusBack=null;return true;}
+    const bind=(id,fn)=>{const el=doc.getElementById(id);if(el)el.onclick=fn;};
+    for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
+    bind('pc-road-task-detail',()=>show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
+    bind('pc-road-task-change',()=>{show('home',false);const input=doc.getElementById('pc-road-search');input?.focus?.();input?.scrollIntoView?.({block:'nearest'});});
+    bind('pc-road-browser-back',()=>show('home'));bind('pc-road-settings-close',returnPage);bind('pc-road-detail-back',returnPage);
+    const view={show,get current(){return current;},escape(){if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');return false;}};
+    road.dataset.view=current;for(const [key,el] of Object.entries(pages))el.hidden=key!==current;const details=doc.getElementById('pc-road-settings');if(details)details.open=false;
+    return view;
+  }
   // 依据路闪实际剩余高度切换滚动所有权，不改用户的窗口尺寸。
   function bindCandidateSpace(doc, panel) {
     const body = doc.getElementById('pc-body'), road = doc.getElementById('pc-road-panel'), list = doc.getElementById('pc-list');
     function measure() {
-      if (panel.hidden || road?.hidden || !body?.clientHeight || !list?.getBoundingClientRect) return;
+      if (panel.hidden || road?.hidden || road?.dataset?.view && road.dataset.view!=='browser' || !body?.clientHeight || !list?.getBoundingClientRect) return;
       const usable = body.clientHeight - (list.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 8;
       if (!Number.isFinite(usable)) return;
       const inline = panel.dataset.candidateInline === 'true';
@@ -113,7 +143,7 @@
     }
     if (root.ResizeObserver && body && list && road?.querySelectorAll) {
       const observer = new root.ResizeObserver(measure);
-      for (const el of [body, list, ...road.querySelectorAll(':scope > :not(.pc-candidates), .pc-road-overview, .pc-list-title, .pc-candidate-notices')]) observer.observe(el);
+      for (const el of [body, list, ...road.querySelectorAll(':scope > :not(.pc-candidates), .pc-road-view-head, .pc-road-overview, .pc-list-title, .pc-candidate-notices')]) observer.observe(el);
     }
     return measure;
   }
@@ -121,6 +151,7 @@
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
     const roadPanels = bindRoadPanels(doc, panel), measureCandidateSpace = bindCandidateSpace(doc, panel);
+    const roadViews = bindRoadViews(doc,panel,measureCandidateSpace); if(roadViews)root.PCG_ROAD_VIEW=roadViews;
     const roadTop = doc.getElementById('pc-road-top'), body = doc.getElementById('pc-body');
     if (roadTop && body) roadTop.onclick = () => { body.scrollTop = 0; };
     const move = doc.getElementById('pc-panel-move'), scale = doc.getElementById('pc-panel-scale');
@@ -330,7 +361,7 @@
       }
       if (!host.querySelector?.('#pc-release:not([hidden])')) roadPanels.containFocus(e);
       if (e.key === 'Escape' && !host.querySelector?.('#pc-release:not([hidden])')) {
-        if (roadPanels.escape()) { e.preventDefault?.(); e.stopImmediatePropagation?.(); return; }
+        if (roadPanels.escape() || roadViews?.escape()) { e.preventDefault?.(); e.stopImmediatePropagation?.(); return; }
         toggle(false);
       }
     });
@@ -357,7 +388,7 @@
       if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
       position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
     }).catch(() => {});
-    return { placePanel, toggle, closeRoadPanels: roadPanels.closeAll, get locked() { return locked; } };
+    return { placePanel, toggle, closeRoadPanels: roadPanels.closeAll, roadView:roadViews, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, bindRoadPanels, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
+  root.PCG_HUD_SHELL = { bind, bindRoadPanels, bindRoadViews, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

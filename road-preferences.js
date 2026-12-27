@@ -13,7 +13,7 @@
       try {
         const data = await storage.get(next);
         if (key !== next || rev !== revision) return;
-        if (data[next] && typeof data[next] === 'object') apply({ ...defaults, ...data[next], candidateScope: data[next].candidateScope ?? (data[next].includeNonBonusForms === true ? 'missing' : 'bonus') });
+        if (data[next] && typeof data[next] === 'object') apply({ ...defaults, ...data[next], roadMode:data[next].roadMode??(data[next].reservation?.fixedTarget?'fixed':data[next].autoTrack?'automatic':'idle'),candidateScope: data[next].candidateScope ?? (data[next].includeNonBonusForms === true ? 'missing' : 'bonus') });
         ready = true; changed();
       } catch { if (key === next) { ready = true; changed(); } }
     }
@@ -27,10 +27,11 @@
   }
   function bind(options) {
     const state = create(options), get = options.get || (id => options.host.querySelector('#' + id));
+    const modern=!!get('pc-road-browse-search');
     const ids = ['pc-auto-track', 'pc-road-scope', 'pc-target-capture', 'pc-target-shiny', 'pc-show-all', 'pc-show-details',
-      'pc-road-search', 'pc-road-rarity', 'pc-road-sort', 'pc-padding-mode', 'pc-padding-chapter', 'pc-padding-cutoff'];
+      modern?'pc-road-browse-search':'pc-road-search', 'pc-road-rarity', 'pc-road-sort', 'pc-padding-mode', 'pc-padding-chapter', 'pc-padding-cutoff'];
     for (const id of ids) {
-      const control = get(id), event = id === 'pc-road-search' ? 'oninput' : 'onchange';
+      const control = get(id), event = id === 'pc-road-search'||id==='pc-road-browse-search' ? 'oninput' : 'onchange';
       const original = control[event];
       control[event] = function (...args) {
         const checked = this.checked, value = this.value;
@@ -39,7 +40,7 @@
         const result = original?.apply(this, args); state.remember(); return result;
       };
     }
-    for (const id of ['pc-track-berry', 'pc-road-filter-clear']) {
+    for (const id of ['pc-track-berry', modern?'pc-road-browse-clear':'pc-road-filter-clear']) {
       const control = get(id), original = control.onclick;
       control.onclick = function (...args) { state.sync(root.PCG_SAVE.read(true)); const value = original?.apply(this, args); state.remember(); return value; };
     }

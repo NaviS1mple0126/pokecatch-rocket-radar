@@ -3,23 +3,23 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false, clock = false, storage, setup } = {}) {
+function boot({ empty = false, realCapture = false, clock = false, storage, setup, legacyAuto=false } = {}) {
   let now = Date.now();
   const elements = new Map(), timers = [], actions = [];
-  let current = freeze(save()), ready = !empty, targetPresent = true;
+  let current = freeze(save({mons:[]})), ready = !empty, targetPresent = true;
   function element(id) {
     const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
       attributes: {}, setAttribute(name, value) { el.attributes[name] = String(value); },
       getAttribute(name) { return el.attributes[name] ?? null; }, querySelectorAll: selector => selector === 'details[data-form-group]' ? el.groups || [] : el.rows,
       get innerHTML() {
         // 模拟实际浏览器序列化用户打开的 details 布尔属性。
-        if (id === 'pc-list' && el.groups?.length) return (el.html || '').replace(/(data-form-group="([^"]+)")(?: open="")?>/g,
+        if ((id === 'pc-list'||id==='pc-road-target-results') && el.groups?.length) return (el.html || '').replace(/(data-form-group="([^"]+)")(?: open="")?>/g,
           (_m, attr, key) => attr + (el.groups.find(g => g.dataset.formGroup === key)?.open ? ' open=""' : '') + '>');
         return el.html || '';
       },
       set innerHTML(html) {
         el.html = html; el.writes = (el.writes || 0) + 1;
-        if (id === 'pc-list' || id === 'pc-pinned-target') {
+        if (id === 'pc-list' || id === 'pc-pinned-target' || id==='pc-road-target-results') {
           el.rows = Array.from(html.matchAll(/<button[^>]*?data-id="(\d+)" aria-pressed="(true|false)"[^>]*>/g), m => ({ dataset: { id: m[1], ...(/data-fruit-plan="1"/.test(m[0])?{fruitPlan:'1'}:{}) }, pressed: m[2] === 'true',disabled:/\sdisabled(?:\s|=)/.test(m[0]) }));
           el.groups = Array.from(html.matchAll(/<details class="pc-other-forms" data-form-group="([^"]+)"( open="")?>/g), m => {
             const details = { dataset: { formGroup: m[1] }, open: !!m[2], querySelector: () => summary };
@@ -43,7 +43,10 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
   const blocked = () => { throw new Error('禁止写游戏数据'); };
   const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
-  if (storage) ctx.chrome = { storage: { local: storage } };
+  if (storage) ctx.chrome = { storage: { local: legacyAuto ? {...storage,get:async key=>{
+    const result=await storage.get(key);
+    return typeof key==='string'&&key.startsWith('pcg.roadPreferences.v1.')&&!result?.[key]?{...result,[key]:{autoTrack:true,roadMode:'automatic'}}:result;
+  }} : storage } };
   ctx.PCG_SAVE.read = () => current;
   if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;
@@ -63,9 +66,10 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   // Functional UI assertions inspect the explicitly requested render; periodic() exercises the real hidden-page heartbeat.
   const code=fs.readFileSync(path.join(root, 'content.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.__fixtureRender=updateUI;})();');
   vm.runInContext(code, ctx, { filename: 'content.js' });
+  if(legacyAuto&&!storage){const action=elements.get('pc-road-auto-recommend');if(action)action.onclick();}
   return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), periodic: () => timers[0](), tick: () => { ctx.__fixtureRender(); timers[1](); },
     advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
-    selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows].filter(r => r.pressed).map(r => r.dataset.id) };
+    selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows,...(elements.get('pc-road-target-results')?.rows||[])].filter(r => r.pressed).map(r => r.dataset.id) };
 }
 
-module.exports = { boot };
+module.exports = { boot, legacyBoot:opts=>boot({legacyAuto:true,...opts}) };

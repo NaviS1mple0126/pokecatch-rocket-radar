@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {boot} = require('./hud-selection-fixture.cjs');
+const {legacyBoot:boot} = require('./hud-selection-fixture.cjs');
 const wait = () => new Promise(resolve => setImmediate(resolve));
 
 test('预约变隐龙还有325场、14.1遇/分钟：速度区间按预约K而非远期推荐；抵达路线冲突仍不吃果',async()=>{

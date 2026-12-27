@@ -1,0 +1,136 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {load,save}=require('./helpers.cjs'),{boot}=require('./hud-selection-fixture.cjs');
+const plain=o=>JSON.parse(JSON.stringify(o));
+const route=(id,K,probability=1)=>({id,name:'fixture '+id,K,chId:0,j:2,entryK:K-2,probability,rate:255,captureOutcome:{state:'catch'},routes:[K-3,K-2].map(k=>({id,chId:0,j:K-k,entryK:k,probability}))});
+function browserFixture(records,fruit=()=>[],options={}){
+ const timers=[],ctx=load({setTimeout:fn=>timers.push(fn)}),elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
+ const state=save({mons:[]}),scope=ctx.PCG_BERRIES.scope(state);let base=100,context='a',result,reads=[],changes=0,remembered=0;
+ const scan=()=>({merged:Array.from({length:7},(_,i)=>({gap:100*(i+2)-base,tier:0})).filter(h=>h.gap>=0)});
+ const odds={next:x=>x.merged[0],eligible:()=>true};
+ const api=ctx.PCG_ROAD_DISPLAY_PLAN.browser({get,changed:()=>{changes++;update();},remember:()=>remembered++,visible:()=>true});
+ function update(){result=api.update({base,scan:scan(),odds,K:200,scope,lookupContext:context,routeFor:h=>{const K=base+h.gap;reads.push(K);return{species:records(K)};},lookupPreview:(h,rows,ids)=>fruit(base+h.gap,rows,ids),enrich:x=>x,choose:browse=>({next:browse?.next||null,K:browse?.next?base+browse.next.gap:null,raw:browse?.routing?.species||[]}),candidateName:'nonmatching old filter',candidateTier:'rare',includeNonBonusForms:'bonus',...options});return result;}
+ return {ctx,api,get,scope,update,result:()=>result,reads,timers,changes:()=>changes,remembered:()=>remembered,base:n=>base=n,context:v=>context=v};
+}
+test('本地联想只读，选中准确形态后跨批第五点自动续查，无须第二次点击',()=>{
+ const h=browserFixture(K=>K===600?[route(67001,K)]:[route(67002,K)]);
+ h.api.localInput('67001',h.scope);assert.equal(h.reads.length,0);assert.equal(h.remembered(),0);
+ assert.deepEqual(plain(h.api.suggestions('67001')).map(r=>r.id),[67001]);
+ h.api.selectExact(67001,h.scope);assert.match(h.result().status,/自动继续/);assert.deepEqual([...new Set(h.reads)], [200,300,400,500]);
+ h.timers.shift()();assert.equal(h.result().view.K,600);assert.match(h.result().status,/最近无需额外用果/);
+ assert.equal(h.result().matches({id:67002}),false);assert.equal(h.result().matches({id:67001}),true);
+});
+test('切换查询或账号立即丢弃旧批次，失败闪点不跳过也不冒充未找到',()=>{
+ const h=browserFixture(K=>K===400?[route(67002,K)]:K===600?[route(67001,K)]:[]);
+ h.api.selectExact(67001,h.scope);const old=h.timers.shift();h.api.selectExact(67002,h.scope);assert.equal(h.result().view.K,400);const n=h.reads.length;old();assert.equal(h.reads.length,n);assert.equal(h.result().view.K,400);
+ let fail=true;const b=browserFixture(K=>{if(K===300&&fail)throw Error('offline route');return K===400?[route(67001,K)]:[];});
+ b.api.selectExact(67001,b.scope);assert.match(b.result().status,/计算失败.*待核实/);assert.ok(!b.reads.includes(400));fail=false;b.get('pc-road-find').onclick();assert.equal(b.result().view.K,400);
+});
+test('同形态直追优先；较早用果单独展示，不把随机形态或试算当授权',()=>{
+ const h=browserFixture(K=>K===600?[route(67001,K)]:K===300?[route(67001,K,.25)]:[],K=>K===200?[{track:route(67001,K),keys:['enigma-berry']}]:[]);
+ h.api.selectExact(67001,h.scope);h.timers.shift()();assert.equal(h.result().view.K,600);assert.match(h.get('pc-road-query-fruit').textContent,/提前 400 场/);
+ assert.equal(h.get('pc-road-query-fruit').hidden,false);h.get('pc-road-query-fruit').onclick();assert.equal(h.result().view.K,200);
+ const random=browserFixture(K=>K===300?[route(67001,K,.25)]:[route(67002,K)]);
+ random.api.selectExact(67001,random.scope);while(random.timers.length)random.timers.shift()();
+ assert.match(random.result().status,/仅找到随机阶段/);assert.equal(random.result().view.raw[0].safe,false);
+ random.get('pc-road-query-random').onclick();assert.equal(random.result().view.K,300);assert.equal(random.result().allowRandom,true);
+});
+test('无结果收藏不创建任务授权；存档推进后丢弃已过期的结果',()=>{
+ const h=browserFixture(K=>K===200?[route(67001,K)]:[]);h.api.selectExact(67001,h.scope);assert.equal(h.result().view.K,200);
+ h.base(201);h.update();while(h.timers.length)h.timers.shift()();assert.equal(h.result().view.K,null);assert.match(h.result().status,/未找到/);
+ h.get('pc-road-query-save').onclick();assert.equal(h.api.savedQuery,67001);assert.match(h.get('pc-road-query-save').textContent,/未授权/);
+});
+function reservationFixture(goal=1){
+ const ctx=load(),elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
+ let state=save({mons:[]}),done=[],captured=[],native=[],cleared=0;
+ const scope=ctx.PCG_BERRIES.scope(state),id=67001,K=200;
+ ctx.PCG_SAVE.read=()=>state;ctx.PCG_ROAD_SHINY.wildBase=s=>({ready:true,live:true,base:s.wildN});
+ ctx.PCG_NATIVE_NAVIGATION={evidence:q=>({scope,id:q.id,K:q.K,caught:native})};ctx.PCG_TRACKING_CONTROLLER.round=()=> 'ended';
+ ctx.PCG_MAP_ACTIONS.settling=()=>false;
+ const api=ctx.PCG_ROAD_RESERVATION.create({get,remember(){},changed(){},clearTrack(){cleared++;},view(){},current:()=>({save:state,base:state.wildN}),canChange:()=>true,completed:p=>done.push(p),captured:p=>captured.push(p)});
+ const select=()=>api.select({...route(id,K),scope,tier:0,fixedTarget:true,goal,keys:['enigma-berry']},state,state.wildN);
+ return {ctx,api,scope,id,K,select,get,done,captured,cleared:()=>cleared,set:x=>state={...state,...x},current:()=>state,native:x=>native=x};
+}
+test('固定目标仅接受同账号同精确形态同 K 新异色：历史实时 UID、同族、旧K 均不完成',()=>{
+ const h=reservationFixture();const mon=(uid,id=h.id,K=h.K)=>({uid,id,wk:K,shiny:true});
+ h.native([mon('already-native')]);assert.equal(h.select(),true);assert.deepEqual(plain(h.api.record.before),['already-native']);
+ h.set({wildN:201,mons:[mon('wrong-form',67002),mon('wrong-K',h.id,199),mon('already-native')]});assert.equal(h.api.settleCaptured(h.current(),null),false);assert.equal(h.done.length,0);
+ h.native([mon('fresh')]);assert.equal(h.api.settleCaptured(h.current(),null),true);assert.equal(h.done.length,1);assert.equal(h.done[0].fixedTarget,true);assert.equal(h.done[0].oneTimeTrack,true);assert.equal(h.api.active,false);
+});
+test('多只目标的计数与K独立，只有真实入包才加一；下一K清空本次果授权并保持精确形态',()=>{
+ const h=reservationFixture(2);assert.equal(h.select(),true);
+ h.set({wildN:201,mons:[{uid:'new-1',id:h.id,wk:200,shiny:true}]});assert.equal(h.api.settleCaptured(h.current(),null),true);
+ assert.equal(h.api.record.count,1);assert.equal(h.api.record.needsNext,true);assert.deepEqual(plain(h.api.record.keys),[]);assert.equal(h.done.length,0);
+ assert.equal(h.api.settleCaptured(h.current(),null),false,'不能重复计数同一入包');
+ assert.equal(h.api.advanceFixed(route(67002,300),300,'ctx',0,h.current(),201,()=>true),false);
+ assert.equal(h.api.advanceFixed(route(h.id,300,.25),300,'ctx',0,h.current(),201,()=>true),false);
+ assert.equal(h.api.advanceFixed(route(h.id,300),300,'ctx',0,h.current(),201,()=>true),true);assert.equal(h.api.record.count,1);assert.equal(h.api.record.K,300);assert.deepEqual(plain(h.api.record.keys),[]);
+ h.set({wildN:301,mons:[...h.current().mons,{uid:'new-2',id:h.id,wk:300,shiny:true}]});assert.equal(h.api.settleCaptured(h.current(),null),true);assert.equal(h.done.length,1);
+});
+test('固定模式下一点只查精确形态且不使用旧用果授权，跨批才命中时自动接续扫描',()=>{
+ const c=load(),search=c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch(),scope='a',base=100;
+ const record={fixedTarget:true,needsNext:true,id:67001,K:150,scope},scan={merged:[200,300,400,500,600].map(k=>({gap:k-base,tier:0}))};
+ const input={record,scope,base,scan,contextKey:'a',odds:{next:x=>x.merged[0],eligible:()=>true},routeFor:h=>{const K=base+h.gap;return{species:K===600?[route(67001,K)]:[route(67002,K)]};},enrich:r=>r};
+ assert.equal(search(input),null);assert.equal(search(input).K,600);
+});
+
+test('主入口新账号空闲；旧自动补图鉴须单独授权，查询/清空不改变其运行目标',()=>{
+ const h=boot(), get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),mons:[]});h.tick();
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.selected(),[]);
+ get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/绿毛虫/);
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});
+ assert.match(get('track').innerHTML,/绿毛虫/);get('road-find').onclick();h.tick();
+ assert.match(get('track').innerHTML,/绿毛虫/);assert.ok(get('road-target-results').rows.some(r=>r.dataset.id==='25'&&!r.disabled));
+ assert.deepEqual(h.actions,[]);get('road-filter-clear').onclick();h.tick();assert.match(get('track').innerHTML,/绿毛虫/);
+});
+test('已授权旧账号自动补图鉴恢复，换成无授权账号必须空闲',async()=>{
+ const data={},storage={get:async()=>data,set:async x=>Object.assign(data,x)};
+ const h=boot({storage}),get=id=>h.elements.get('pc-'+id);await new Promise(setImmediate);h.tick();
+ const key='pcg.roadPreferences.v1.'+h.ctx.PCG_BERRIES.scope(h.snapshot());data[key]={autoTrack:true};
+ const restored=boot({storage}),control=()=>restored.elements.get('pc-auto-track');
+ await new Promise(setImmediate);restored.tick();assert.equal(control().checked,true);
+ const live=restored.snapshot();restored.setSave({...live,trainer:{...live.trainer,id:'different-account'}});restored.tick();await new Promise(setImmediate);restored.tick();
+ assert.equal(control().checked,false);assert.deepEqual(restored.actions,[]);
+});
+test('主入口明确选取目标后暂停和取消不能偷偷恢复自动补图鉴',()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),mons:[]});h.tick();
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ const row=get('road-target-results').rows.find(r=>r.dataset.id==='25');assert.ok(row&&!row.disabled);row.onclick();h.tick();
+ assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
+ get('road-task-pause').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.match(get('track').innerHTML,/皮卡丘/);
+ get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+});
+
+test('空闲浏览全部闪点手选一次后只运行该形态，不开启持续自动补图鉴',()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);assert.equal(get('auto-track').checked,false);
+ get('road-browse-all').onclick();h.tick();const row=get('list').rows.find(r=>r.dataset.id==='25');assert.ok(row&&!row.disabled);row.onclick();h.tick();
+ assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
+ get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+});
+
+test('未安装的固定用果预约严格过期且本轮完结后，仅放弃旧单次果授权并继续同目标；不算成功或失败',()=>{
+ const h=reservationFixture(2);assert.ok(h.select());h.api.record.oneTimeFruit=true;
+ h.set({wildN:200});h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),false,'到 K 不等于经过');
+ h.set({wildN:201});h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);
+ assert.equal(h.api.record.id,h.id);assert.equal(h.api.record.goal,2);assert.equal(h.api.record.count,0);assert.equal(h.api.record.needsNext,true);
+ assert.equal(h.api.record.oneTimeFruit,false);assert.deepEqual(plain(h.api.record.keys),[]);assert.equal(h.done.length,0);
+ assert.equal(h.api.advanceFixed(route(h.id,300),300,'ctx',0,h.current(),201,()=>true),true);
+ assert.equal(h.api.record.K,300);assert.deepEqual(plain(h.api.record.keys),[]);
+});
+test('过期预约有进图准备、已进图、人工暂停、结算等待、账户变化、入包未知任一证据时不得自动重搜',()=>{
+ for(const reason of ['armed','entered','paused','settling','account','unknown-evidence','track']){
+   const h=reservationFixture(2);assert.ok(h.select());h.set({wildN:201});let track=null;
+   if(reason==='armed'||reason==='entered')h.api.record[reason]=true;
+   if(reason==='paused')h.api.paused('用户手动暂停');
+   if(reason==='settling')h.ctx.PCG_TRACKING_CONTROLLER.round=()=> 'settling';
+   if(reason==='account')h.set({trainer:{...h.current().trainer,id:999999}});
+   if(reason==='unknown-evidence')h.ctx.PCG_NATIVE_NAVIGATION.evidence=()=>null;
+   if(reason==='track')track={id:h.id,K:h.K,scope:h.scope};
+   h.api.evaluate(h.current(),{},track);assert.equal(h.api.advanceExpiredUninstalled(h.current(),track),false,reason);
+   assert.equal(h.api.record.needsNext,false,reason);assert.deepEqual(plain(h.api.record.keys),['enigma-berry'],reason);
+ }
+});
+test('旧闪点已捕获但尚未交接的预约优先真实入包计数而非按过期继续',()=>{
+ const h=reservationFixture(2);assert.ok(h.select());h.set({wildN:201});h.native([{id:h.id,wk:h.K,uid:'captured-after-selection',shiny:true}]);
+ h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);
+ assert.equal(h.api.record.count,1);assert.equal(h.captured.length,1);assert.equal(h.api.record.needsNext,true);
+});

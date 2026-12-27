@@ -170,13 +170,16 @@ test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开�
   ctx.PCG_SAVE.read = () => snapshot;
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx, { filename: 'content.js' });
   assert.equal(typeof elements.get('pc-auto-track').onchange, 'function');
-  assert.equal(elements.get('pc-auto-track').checked, true);
+  assert.equal(elements.get('pc-auto-track').checked, false, '新账号未选择前保持空闲');
   assert.equal(elements.get('pc-road-scope').value, 'bonus');
   assert.equal(elements.has('pc-golden-razz'), false);
   assert.equal(elements.get('pc-panel').hidden, true);
   elements.get('pc-launcher').onclick();
   assert.equal(elements.get('pc-panel').hidden, false);
   elements.get('pc-tab-road').onclick(); // 路闪隐藏不再重绘，验证实际显示页。
+  elements.get('pc-road-auto-recommend').onclick();
+  assert.equal(elements.get('pc-auto-track').checked, true);
+  elements.get('pc-road-browse-all').onclick();
   assert.equal(elements.has('pc-debug-btn'), false);
   callbacks[0]();
   assert.ok(!elements.get('pc-status').innerText.includes('异常'), elements.get('pc-status').innerText);
