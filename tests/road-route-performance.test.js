@@ -98,3 +98,19 @@ test('真实遭遇引擎固定K的捕获果新增方案：复算真实路线与�
   assert.equal(builds,0,'捕获果仅改变投球，不重建全图路由');
   assert.equal(JSON.stringify(s),original);
 });
+
+test('候选行家族阶段使用该路线已生成的概率；跨场只读显示不另做预测，换环境时证据同步更新',()=>{
+ const c=load(),s=save({adv:{chapter:0,unlocked:0}}),cache=new Map(),one={},two={};
+ let predicts=0,key='day';const engine={cacheKey:()=>key,nodes:()=>[one,one,two,two],predict:n=>{
+  predicts++;const p=n===one?.8:.6,d=key==='day'?2:3;
+  return {id:1,level:10,candidates:[{id:1,probability:p},{id:n===one?d:10,probability:1-p}]};
+ }};
+ const get=base=>c.PCG_ROAD_DISPLAY_PLAN.buildRouting(cache,s,base,200,engine,{eligible:()=>true},0);
+ const a=get(100),r=a.species.find(r=>r.id===1);assert.equal(predicts,2);
+ const expected=r.j<2?2:10;
+ assert.deepEqual(clean(c.PCG_ROUTING.stageCandidates(r)).map(v=>v.id),[1,expected]);
+ for(let i=0;i<10;i++)for(const row of get(101+i).species)assert.ok(c.PCG_ROUTING.stageCandidates(row));
+ assert.equal(predicts,2);key='night';const b=get(111);assert.equal(predicts,4);
+ const next=b.species.find(r=>r.id===1);assert.deepEqual(clean(c.PCG_ROUTING.stageCandidates(next)).map(v=>v.id),[1,next.j<2?3:10]);
+ assert.equal(c.PCG_ROUTING.stageCandidates({...next,routes:clean(next.routes)}),undefined,'无同一原生路由对象时不会套用旧显示证据');
+});

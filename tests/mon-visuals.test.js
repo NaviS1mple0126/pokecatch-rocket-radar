@@ -130,3 +130,11 @@ test('批量原生图鉴中文名称与进化条件只读同步，不查询存�
  const first=c.PCG_MON_VISUALS.catalog();h.advance(5000);assert.equal(c.PCG_MON_VISUALS.catalog(),first);
  assert.equal(h.calls.length,0);
 });
+
+test('隐藏果子管理不生成逐秒卡片 DOM，重新打开即绘制最新真实库存及剩余时间',()=>{
+ const ctx=require('./helpers.cjs').load();let hidden=true,writes=0,raw='';
+ const el={scrollTop:0,closest:s=>s==='[hidden]'&&hidden?{}:null,get innerHTML(){return raw},set innerHTML(v){writes++;raw=v}};
+ const state={loaded:true,scope:'fixture',rows:[{key:'golden-razz-berry',name:'金色蔓莓果',effect:'捕获',status:'等待',amount:3,remaining:4000}]};
+ for(let i=0;i<3;i++)ctx.PCG_BERRY_UI.update(el,state);assert.equal(writes,0);
+ hidden=false;ctx.PCG_BERRY_UI.update(el,{...state,rows:[{...state.rows[0],amount:2,remaining:1000}]});assert.equal(writes,1);assert.match(raw,/×2/);assert.match(raw,/0:00:01/);
+});

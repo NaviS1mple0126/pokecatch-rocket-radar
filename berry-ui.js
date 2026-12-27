@@ -26,6 +26,8 @@
       ${controls(row,state)}</article>`).join('') || '<div class="pc-berry-empty">暂无可用于路闪的果子，获得后会自动显示。</div>';
   }
   function update(list,state){
+    // 续吃检测独立运行；不可见的卡片不逐秒生成图标、配置选项和倒计时 DOM。
+    if(root.document?.hidden||list.closest?.('[hidden]'))return;
     const html=render(state), focused=root.document?.activeElement;
     if (focused && (focused.dataset?.berryDuration || focused.dataset?.berryReserve) && list.contains?.(focused)) return;
     if(rendered.get(list)===html||list.innerHTML===html)return;

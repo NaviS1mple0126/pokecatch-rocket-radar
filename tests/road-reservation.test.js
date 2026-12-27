@@ -41,6 +41,8 @@ test('远期小卡比兽预约与浏览K分离：刷新后仍锁原K，手动果
   a.preview().choose(proposal); a.h.tick();
   assert.match(card(a.h), /小卡比兽.*143,340/);
   assert.match(card(a.h), /预约目标较远/);
+  const writes=a.h.elements.get('pc-track').writes;for(let i=0;i<4;i++)a.h.tick();
+  assert.equal(a.h.elements.get('pc-track').writes,writes,'锁定预约卡不经过中间空闲卡再重绘');
   a.h.elements.get('pc-road-next').onclick();
   assert.match(a.h.elements.get('pc-road-browse-status').textContent,/K 145500/);
   assert.doesNotMatch(a.h.elements.get('pc-preview').innerHTML,/小卡比兽/);

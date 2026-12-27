@@ -1,0 +1,78 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
+const C=require('../native-padding-contract.js');
+function fixture(){
+  // 合成模块，仅验证静态调用链与真实函数身份；不载入或执行任何游戏源码。
+  return '(function(){const t={CONFIG:{},POKEDEX:[],STORY:{CHAPTERS:[{},{},{}],regionOf:()=>({open:true})},Screens:{},UI:{$:()=>{}},App:null};0,'+
+    'function(){const cfg=t.CONFIG,dex={};const saved=input;function enterRegion(ch){}function healTeam(){}function save(){}t.Game={get S(){return saved},enterRegion:enterRegion,healTeam:healTeam,save:save}}(),t.Mega=function(){},'+
+    'function(){const cfg=t.CONFIG,story=t.STORY,g=t.Game,{rand:r,pick:p,random:m}=g,adv=()=>g.S.adv;function ensure(){return adv()}function build(ch){adv().chapter=ch;adv().node=0;adv().battle=null;calls.push(ch)}'+
+    'function select(ch){const state=ensure();return ch<0||ch>state.unlocked||ch>=story.CHAPTERS.length?!1:(reset(),state.event=null,build(ch),g.healTeam(),g.save(),!0)}'+
+    'function reset(){const state=adv(),battle=state.battle;battle?.kind==="wild"&&Number.isInteger(battle.wk)&&g.S.wildN===battle.wk+1&&(g.S.wildN=battle.wk),state.battle=null}'+
+    't.Adventure={ensure:ensure,setChapter:select,simulate:p,buildChapter:build,get state(){return ensure()},get simulating(){return false}}}(),t.Underground=function(){},'+
+    'function(){const x=t.UI,a=t.Adventure,ctx=t.CONFIG;let label="",view=null;t.Screens.adventure={goChapter(ch){(ch!==a.state.chapter||a.state.event||a.state.zone)&&a.setChapter(ch)&&(label="",view=null),t.App.show("adventure")},restartChapter(ch){a.setChapter(ch)&&(label="",view=null),t.App.show("adventure")}}}(),'+
+    'function(){const{$:$}=t.UI;function show(name){}function refresh(){}t.App={refresh:refresh,refreshHeader:refresh,show:show,get current(){return "adventure"}},refresh()}(),0;return t})()';
+}
+function modules(source,input={wildN:100,adv:{chapter:1,unlocked:2,node:1,nodes:[{type:'wild'},{type:'trainer'}],battle:{kind:'trainer'}}},calls=[]){
+  return vm.runInNewContext(source,{input,calls});
+}
+test('垫步原生调用链关联实际模块导出、当前存档 getter、K回退规则与屏幕同一引用',()=>{
+  const source=fixture(),proof=C.extract(source);assert.ok(proof);
+  const ns=modules(source);assert.ok(C.runtime(ns,proof));assert.deepEqual(C.runtime(ns,proof),C.references(ns));
+  const renamed=source.replaceAll('function select(ch){const state=ensure();return ch<0||ch>state.unlocked||ch>=story.CHAPTERS.length?!1:(reset(),state.event=null,build(ch),g.healTeam(),g.save(),!0)}','function select(chapter){const current=ensure();return chapter<0||chapter>current.unlocked||chapter>=story.CHAPTERS.length?!1:(reset(),current.event=null,build(chapter),g.healTeam(),g.save(),!0)}');
+  assert.ok(C.extract(renamed));assert.ok(C.runtime(modules(renamed),C.extract(renamed)));
+  assert.equal(C.runtime(modules(renamed),proof),null,'来源实际函数体不同不可套用旧合同');
+  for(const [from,to] of [['battle.wk+1','battle.wk+2'],['battle?.kind==="wild"','battle?.kind==="trainer"'],['g.S.wildN=battle.wk','g.S.wildN=battle.wk-1'],
+    ['state.event=null,build(ch)','state.event=null,build(ch+1)'],['g.healTeam(),g.save()','g.save(),g.healTeam()'],['get state(){return ensure()}','get state(){return another()}'],
+    ['a=t.Adventure,','a=t.Other,'],['a.setChapter(ch)&&(label="",view=null),t.App.show','a.setChapter(ch)||(label="",view=null),t.App.show']]){
+    assert.equal(C.extract(source.replace(from,to)),null,from);
+  }
+  for(const [module,field,other] of [['Adventure','setChapter',function select(_){return true;}],['Adventure','buildChapter',function build(){}],['Game','save',function save(){return true;}],['App','show',function show(){}],['Screens','adventure',{goChapter(){},restartChapter(){}}]]){
+    const altered=modules(source);altered[module][field]=other;assert.equal(C.runtime(altered,proof),null,module+'.'+field);
+  }
+});
+test('未知构建通过完整等价门槛的合成桥可在授权刷法截点重开；实际模块替换后拒绝，普通进图保持',()=>{
+  const {harness}=require('./native-navigation-harness.cjs'),source=fixture(),proof=C.extract(source);assert.ok(proof);
+  let saved,calls=[],refs=null,blocked=false;
+  const h=harness({build:'1234567890',beforeCapture(native){
+    const ns=native.namespaceFixture;saved=ns.Game.S;
+    Object.assign(ns,modules(source,saved,calls),{Cloud:{checking:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});native.navigator={onLine:true};
+    // 上游完整构建等价认证的合成桩；必须继续检查实际模块引用。
+    native.PCG_GAME_COMPAT={bind:()=> (cap,n)=>{
+      if(cap!=='padding'||blocked)return null;
+      const live=C.references(n);if(!live||refs&&refs.some((x,i)=>x!==live[i])){blocked=true;return null;}
+      if(!refs){refs=C.runtime(n,proof);if(!refs)return null;}return '60316f0bbb';
+    }};
+  }});
+  saved.adv= {...saved.adv,chapter:1,node:1,nodes:[{type:'wild'},{type:'trainer'}],battle:{kind:'trainer'}};
+  assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,true);assert.deepEqual(calls,[1]);
+  saved.adv.node=1;saved.adv.battle={kind:'trainer'};h.namespace.Game.enterRegion=function enterRegion(){throw Error('changed')};
+  assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,false);assert.deepEqual(calls,[1]);
+  saved.adv.battle=null;assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,true);assert.deepEqual(calls,[1,1]);
+});
+// 可选维护者差分审计：只读取已下载的三份公开原始文件，不执行原生函数。
+if(process.env.PCG_PADDING_NATIVE_DIR)test('三份已审核原生构建实际调用链与关键规则变异',async()=>{
+ const pins=['9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9'];
+ for(const pin of pins){const s=fs.readFileSync(require('node:path').join(process.env.PCG_PADDING_NATIVE_DIR,'app.'+pin.slice(0,10)+'.js'),'utf8');
+  assert.equal(crypto.createHash('sha256').update(s).digest('hex'),pin);assert.ok(C.extract(s),pin);
+  assert.equal(C.extract(s.replace('wk+1','wk+2')),null,pin);assert.equal(C.extract(s.replace('setChapter(s)&&','setChapter(s)||')),null,pin);
+  const build=pin.slice(0,10);assert.equal(await C.cosmeticProfile(s),build);
+  for(const change of [
+   s.replace('"assets/pokemon/1.png":[23,35,44,53]','"assets/pokemon/1.png":[24,35,44,53]'),
+   s.replace('.ICON_REV="?i=2012"','.ICON_REV="?i=2013"'),
+   s.replace('.ART_STILL={n:[70801,','.ART_STILL={n:[1,70801,'),
+   s+'\n/* pure unrelated annotation */'
+  ]){assert.notEqual(change,s);assert.equal(await C.cosmeticProfile(change),build);}
+  for(const change of [
+   s.replace('wk+1','wk+2'),
+   s.replace('setChapter(s)&&','setChapter(s)||'),
+   s.replace('t.Cloud?.touch(', 't.Cloud?.otherTouch('),
+   s.replace('Badge Roche','Badge Changed'),
+   s.replace('delete ', 'void '),
+   s.replace('"assets/pokemon/1.png":[23,35,44,53]','"__proto__":[23,35,44,53]'),
+   s.replace('"assets/pokemon/1.png":[23,35,44,53]','"assets/pokemon/1.png":[4444,35,44,53]'),
+   s+'\nGame.S.wildN=0;',
+   s+'\n/* safe */ Game.S.wildN=0; /* still comment */'
+  ]){assert.notEqual(change,s);assert.equal(await C.cosmeticProfile(change),null);}
+
+ }
+});

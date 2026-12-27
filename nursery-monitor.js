@@ -112,7 +112,7 @@
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     },options?.openNature);
     let current='nursery';const tabs=['nursery','candy','nature','berry','ranking'],scroll={nursery:0,candy:0,nature:0,berry:0,ranking:0};
-    function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();else if(current==='candy')options?.candy?.pulse(force);}
+    function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();else if(current==='candy')options?.candy?.pulse(force);else if(current==='berry'&&force)options?.refreshBerry?.();}
     function choose(tab){
       const body=$('pc-body');
       if(tab!==current&&body)scroll[current]=body.scrollTop||0;

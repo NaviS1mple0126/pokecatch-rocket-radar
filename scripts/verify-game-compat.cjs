@@ -3,7 +3,7 @@
 // Nothing is downloaded or executed from them. Known originals are checked against FULL digests.
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 if(!globalThis.crypto)Object.defineProperty(globalThis,'crypto',{value:crypto.webcrypto});
-require('../nursery-target-prediction.js');
+require('../native-prediction-contract.js');require('../native-padding-contract.js');require('../native-trade-contract.js');require('../nursery-target-prediction.js');
 const known=['c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9'];
 if(!process.argv[2])throw Error('请提供本机已下载的已核实原生 bundle 文件路径');
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -27,7 +27,9 @@ const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
  );
  for(const [title,s,blocked] of inputs){if(title!=='原版')assert.notEqual(s,original,'审查锚点未命中: '+title);
   const b=Buffer.from(s),real=digest(b).slice(0,10),caps=await globalThis.PCG_GAME_COMPAT.inspect(b,real);
-  for(const k of keys)assert.equal(caps[k],blocked.includes(k)?null:version,version+' '+title+' '+k);
-  console.log(version,title,blocked.length?'已暂停 '+blocked.join(','):'全部 '+keys.length+' 项能力均核实');
+  // 垫步重开会触发多个原生页面及全局刷新，真正的执行代码变动须重新证明完整调用链。
+  const unavailable=new Set(blocked);if(modern&&!['原版','无关更新'].includes(title))unavailable.add('padding');
+  for(const k of keys)assert.equal(caps[k],unavailable.has(k)?null:version,version+' '+title+' '+k);
+  console.log(version,title,unavailable.size?'已暂停 '+[...unavailable].join(','):'全部 '+keys.length+' 项能力均核实');
  }
 }})().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -121,7 +121,7 @@
     for(const id of [...ids])for(const evo of ns?.EVOLUTIONS?.[id]||[])if(evo.item==='link-cable'&&positive(evo.to))ids.add(evo.to);
     return Object.fromEntries([...ids].map(id=>[id,dexCount(s,id)]));
   }
-  function create({getNamespace,getBuild=()=>null,getActualBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,scanReady=sourceReady,idleReason,document=root.document,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getExecutionBuild=getBuild,getReadBuild=getBuild,getActualBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,scanReady=sourceReady,idleReason,document=root.document,now=Date.now}){
     let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null,resetDay=null,resetAt=null;
     const watches=new Map(),receipts=new Map();
     // Count native-picker eligible copies rather than every stored same-level copy.
@@ -131,13 +131,14 @@
       const same=m=>m?.id===id&&m.shiny===true&&(level==null||m.level===level)&&!m.fav&&side(m);
       return [...save.mons.filter(m=>same(m)&&g.tradeBlock(m,{last})===null),...(save.pension?.mons||[]).map(x=>x.mon).filter(m=>same(m)&&!g.DEX[m.id]?.unique&&!g.DEX[m.id]?.legendary&&!g.DEX[m.id]?.mythical&&!g.DEX[m.id]?.mega&&g.questTrade?.(m.id,true)===true&&g.shinyTradeOk?.(m.id)===true)];
     }
+    const executionReady=()=>root.PCG_TRADE_FORECAST?.knownBuild(getExecutionBuild())===true, marketProfile=()=>getExecutionBuild()||getReadBuild()||getBuild();
     const e=c=>{const ns=getNamespace(),save=c?.save;return save&&ns?.Game?{ns,g:ns.Game,save,scope:scopeOf(save)}:null;};
     // The reviewed newer matcher uses Clock.steady; never charge for a withdrawal
     // when our real-time clock and the native clock visibly disagree.
     function withdrawalTime(ns,at){if(!['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(getBuild())||typeof ns?.Clock?.steady!=='function')return at;
       try{const t=ns.Clock.steady();return positive(t)&&Math.abs(at-t)<=60000?Math.max(at,t):null;}catch{return null;}}
     function snapshot(c=context(),{board=true,view=false}={}){
-      const v=e(c),at=now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(v?.ns,at,getBuild())??null;if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,build:getActualBuild()||null,now:at,marketNow,day:dayOf(marketNow??at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,boardReason:null,boardState:'loading',withdrawSupported:root.PCG_TRADE_FORECAST?.knownBuild(getBuild())===true,withdrawReason:compatReason(),immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};
+      const v=e(c),at=now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(v?.ns,at,marketProfile())??null;if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,build:getActualBuild()||null,now:at,marketNow,day:dayOf(marketNow??at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,boardReason:null,boardState:'loading',executionReady:executionReady(),withdrawSupported:root.PCG_TRADE_FORECAST?.knownBuild(getBuild())===true,withdrawReason:compatReason(),immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};
       if(!v||v.ns.CONFIG?.WORLD_TRADE?.ON!==true)return base;if(marketNow==null){base.reason='等待游戏时钟同步';return base;}
       const {ns,g,save}=v,w=ns.WorldTrade,day=base.day;
       if(resetDay!==day||!positive(resetAt)||marketNow>=resetAt){let lo=Math.floor(marketNow/1000),hi=lo+26*3600;while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(dayOf(m*1000)===day)lo=m;else hi=m;}resetDay=day;resetAt=hi*1000;}
@@ -225,7 +226,7 @@
     // alone can recur on later attempts. For an unbound legacy post recover only
     // an unambiguous receipt with an independent native recipient witness.
     function inPostWindow(w,id){if(typeof id!=='string'||!/^world-\d{1,16}$/.test(id))return false;
-      const posted=Number(id.slice(6)),start=positive(w.startedMarket)?w.startedMarket:getBuild()==='c66a5bfb29'?w.started:null;
+      const posted=Number(id.slice(6)),start=positive(w.startedMarket)?w.startedMarket:marketProfile()==='c66a5bfb29'?w.started:null;
       return positive(start)&&posted>=start&&posted<=start+45000;}
     function settledPostId(w,s,v){
       const prior=new Set(w.beforeIds),ids=new Set(s.logs.filter(l=>l.uid===w.uid&&l.give===w.give&&l.shiny&&l.at>=w.started&&l.at<=s.now&&!prior.has(l.id)&&/^world-\d{1,16}$/.test(l.id)).map(l=>l.id));
@@ -278,6 +279,7 @@
       if(!s.ready||r.scope!==s.scope||r.day!==s.day||r.resetAt!==s.resetAt||!Array.isArray(r.steps||r.plan?.steps)||!nonnegative(r.maxCost??r.plan?.maxCost))return {called:false,reason:s.reason||'交换授权待核实'};
       const steps=r.steps||r.plan.steps, maxCost=r.maxCost??r.plan.maxCost;
       if(steps.length<1||steps.length>20||steps.some(x=>!['accept','instant','post'].includes(x.kind)||typeof x.uid!=='string'||!positive(x.give)||!positive(x.want)||!positive(x.receive)||![0,1,2].includes(x.tier)||!positive(x.fee)||typeof x.walletKey!=='string'))return{called:false,reason:'交换名单不完整'};
+      if(!executionReady()&&!(r.allowCancel===true&&r.speedMode===true&&s.withdrawSupported&&steps.some(j=>j.kind==='post'&&s.offers.some(o=>o.uid===j.uid&&o.give===j.give&&o.want===j.want&&o.fee===j.fee&&o.walletKey===j.walletKey))))return {called:false,reason:'新交换规则待核实，已暂停新交易'};
       const allowCancel=r.allowCancel===true&&r.speedMode===true&&s.withdrawSupported,maxLoss=nonnegative(r.maxLoss)?r.maxLoss:0,spent=r.spent??0,loss=r.loss??0;if(!nonnegative(spent)||spent>maxCost||!nonnegative(loss)||loss>maxLoss||loss>spent||allowCancel&&maxLoss<=0)return{called:false,reason:'交换预算核对失败'};const signature=JSON.stringify([r.scope,s.day,s.resetAt,steps.map(key),maxCost,allowCancel,maxLoss]);
       if(grant?.signature===signature)return{called:true,scope:s.scope};
       if(pending||grant&&watches.size)return{called:false,reason:'原生交换仍在等待确认'};
@@ -303,8 +305,9 @@
     }
     function tick(r,c=context()){
       const p=pending;if(!p||!grant)return {called:false,notSubmitted:true,reason:lastFailure?.reason||'没有待填单'};
+      if(p.kind!=='withdraw'&&!executionReady())return stop('新交换规则已变化，本笔未提交');
       if(r.scope!==grant.scope||!positive(r.action)||r.action<=lastAction)return {called:false,reason:'原生填单序号待核实'};lastAction=r.action;
-      const v=e(c),t=root.PCG_TRADE_FORECAST?.marketTime(v?.ns,now(),getBuild());if(!v||v.scope!==grant.scope||!positive(t)||t>=grant.resetAt)return stop('交换账号或日期已变化');
+      const v=e(c),t=root.PCG_TRADE_FORECAST?.marketTime(v?.ns,now(),marketProfile());if(!v||v.scope!==grant.scope||!positive(t)||t>=grant.resetAt)return stop('交换账号或日期已变化');
       if(now()>p.until)return stop('填单未完成，已跳过本笔',true);
       if(document.hidden||sourceReady(c)!==true||idleReason(c))return {called:true,phase:p.phase};
       const {g,save}=v;
@@ -394,6 +397,7 @@
         if(typeof v.ns.App?.show!=='function')return{called:false,reason:'原生交换入口暂不可用'};
         lastAction=r.action;if(v.ns.App.current!=='trade')v.ns.App.show('trade');const shinyTab=one(document,'#screen-trade.active [data-ot-tab="1"]:not(.on)');if(active(shinyTab)&&!hasModal())shinyTab.click();const opened=!!document.querySelector?.('#screen-trade.active [data-ot-tab="1"].on')&&!!document.querySelector?.('#screen-trade.active #ot-offers');return{called:true,phase:opened?'opened':'opening',...(!opened?{reason:'等待原生异色市场页面就绪'}:{})};
       }
+      if(r.kind!=='withdraw'&&!executionReady())return{called:false,notSubmitted:true,reason:'新交换规则待核实，未执行'};
       const s=observe(c,{settlementOnly:r.kind!=='accept'&&r.kind!=='instant'});
       if(r.kind==='withdraw'){
         if(!s.ready||pending||hasModal()||!positive(r.action)||r.action<=lastAction)return{called:false,reason:'等待原生市场就绪'};
