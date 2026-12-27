@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '389f4cfdf7d44400630a4d1595eb62c690f9f884' }}
+          ref: ${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || 'c390310a01a261968e39fcfb26476a17e0132bc9' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '389f4cfdf7d44400630a4d1595eb62c690f9f884' }}') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '${{ matrix.task == 'hud-before' && '16c2627a8559c1122690d7211a08f3e671939cc0' || '55f1433427d640d2f8df73adce7d20e657f1e7a2' }}') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || 'c390310a01a261968e39fcfb26476a17e0132bc9' }}') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '${{ matrix.task == 'hud-before' && '16c2627a8559c1122690d7211a08f3e671939cc0' || '3ee850d2850aa83dea04a848f3d61ad9936af892' }}') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source

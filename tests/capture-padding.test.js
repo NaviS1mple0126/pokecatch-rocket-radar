@@ -570,3 +570,27 @@ test('实遇袋龙而非热带龙时据实际敌人结算，不能冒充热带�
  assert.match(c.PCG_CAPTURE_OUTCOME.roundResult(t,caught).text,/袋[兽龙].*已核实异色入包/);assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(t,caught).stop,true);
  assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(t,{...caught,mons:[...caught.mons,{id:357,shiny:true,wk:K,uid:'target'}]}).stop,false);
 });
+
+test('截图远期功夫鼬463场、巨人洞窟前段草、旧交接标记仍在时测速与正常垫步可恢复',async()=>{
+ const h=paddingHarness({mode:'speed',cutoff:'opening'}),c=h.ctx,base=100;
+ const nodes=[{type:'heal'},{type:'wild'},{type:'wild'},{type:'trainer'},{type:'wild'},{type:'gym'}];
+ h.set({wildN:base,adv:{...h.get().adv,chapter:83,unlocked:83,node:3,nodes}});
+ c.PCG_ENCOUNTERS.create=()=>({nodes:ch=>ch===83?Array(8).fill({type:'wild'}):[]});
+ Object.assign(h.track(),{id:619,K:base+463,chId:83,j:9,entryK:base+454,entries:[base+454,base+455],deferred:true,paddingHandedOff:true,handoffPending:true,origin:c.PCG_TRACKING_CONTROLLER.anchor(h.get())});
+ h.runner.benchmark(false);assert.equal(h.runner.meter.testing,true);
+ assert.equal(h.runner.pulse(),true);await tick();assert.deepEqual(h.actions,[83]);assert.equal(h.track().K,base+463);assert.equal(h.track().paddingHandedOff,false);assert.equal(h.runner.meter.testing,true,'after first restart '+h.runner.describe());
+ h.now(7000);h.set({wildN:base+2,adv:{...h.get().adv,node:2,battle:{kind:'wild',wk:base+1}}});h.runner.pulse();await tick();assert.deepEqual(h.actions,[83]);assert.equal(h.runner.meter.testing,true,'after battle '+h.runner.describe());
+ h.now(9000);h.set({adv:{...h.get().adv,node:3,battle:null,pending:true}});h.runner.pulse();assert.equal(h.runner.meter.testing,true);
+ h.now(10000);h.set({adv:{...h.get().adv,pending:null}});h.runner.pulse();await tick();assert.deepEqual(h.actions,[83,83]);
+ assert.equal(h.runner.meter.stats(83,'opening').rounds,1);assert.ok(h.runner.meter.stats(83,'opening').elapsed>=8000);
+ h.runner.benchmark(false);assert.equal(h.runner.meter.testing,false);
+ h.now(16000);h.set({wildN:base+4,adv:{...h.get().adv,node:3}});h.runner.pulse();await tick();assert.deepEqual(h.actions,[83,83,83]);
+});
+test('远端只赶路目标不具备安全捕获资格也能垫步；近点、未知结算及单次重试锁不解除',async()=>{
+ const h=paddingHarness({mode:'custom',chapter:1,cutoff:'opening'});
+ Object.assign(h.track(),{safe:false,queueTarget:true,routeUnknown:true});
+ h.runner.pulse();await tick();assert.deepEqual(h.actions,[1]);assert.match(h.runner.describe(),/暂仅垫步赶路、不进目标图/);
+ h.set({wildN:280});h.runner.pulse();await tick();assert.deepEqual(h.actions,[1]);
+ Object.assign(h.track(),{K:600,entryK:594,entries:[594,595],landingRecoveryUsed:true,paddingHandedOff:true});
+ h.runner.resetSettings();h.runner.pulse();await tick();assert.equal(h.track().paddingHandedOff,true);assert.deepEqual(h.actions,[1]);
+});
