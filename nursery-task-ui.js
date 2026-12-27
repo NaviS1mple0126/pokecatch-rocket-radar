@@ -368,7 +368,7 @@
     function futureTick(now=Date.now()){
       if(page!=='home'||!get('future').open||!previewVisible())return;
       const box=get('future-list'),b=breedingView();
-      if(!scope||!loaded||!b||!nat(b.eggIndex)){box.textContent='等待核实当前蛋序';futureKey='';return;}
+      if(!scope||!loaded||!b||!nat(b.eggIndex)){box.textContent=b?.reason||'等待核实当前蛋序';futureKey='';return;}
       const all=new Map([...(view.candidates||[]),...(view.residents||[])].map(m=>[m.uid,m]));
       const eligible=new Set([...parents.filter(p=>!p.retireOnly&&!p.ditto&&!p.autoDitto&&!p.manualDitto).map(m=>m.uid),
         ...(plan().trainingParents&&mode!=='train'?queue.filter(q=>!q.retireOnly&&all.get(q.uid)?.level<q.target).map(m=>m.uid):[])]);

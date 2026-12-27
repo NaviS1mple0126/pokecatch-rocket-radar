@@ -62,15 +62,15 @@
     if(Array.from(doc.querySelectorAll?.('.mon-sorting,.lk-fx')||[]).some(el=>!el.hidden&&el.isConnected!==false&&(!el.getClientRects||el.getClientRects().length)))return '等待精灵调整完成';
     return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends',...extraScreens,...(nativeVerified?['trade','market','casino']:[])].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
   }
-  function create({getNamespace,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0;
     const P=()=>root.PCG_NATURE_PLANNER;
     function env(c=context()){
       const ns=getNamespace(),save=c?.save;
       if(!save||!ns?.Game)return null;
-      const ready=sourceReady(c)===true,reason=idleReason(c);
+      const ready=sourceReady(c)===true,build=getBuild(),reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
       return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,moves:ns.MOVES,namespace:ns,save,scope:scopeOf(save),observedAt:now(),
-        sourceReady:ready,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
+        sourceReady:ready,build,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
     }
     function rules(e){
       const t=e?.config?.TASTES,p=P(),native=e?.tastes;
@@ -133,7 +133,9 @@
       if(!e.sourceReady)return {...out,reason:'游戏实时数据待核实'};
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
       const current=resolve(e,target),s=stock(e);if(!current)return {...out,selectionUnavailable:true,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
-      out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:true};out.stock=s;try{out.shop=shop(e);}catch{out.shop=null;}
+      out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:!!e.build};out.stock=s;
+      if(!e.build)return {...out,readOnly:true,compatibilityUnknown:true,reason:e.unsafeReason||'性格培养尚未核实当前游戏版本'};
+      try{out.shop=shop(e);}catch{out.shop=null;}
       if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
       for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}
@@ -151,6 +153,7 @@
         !['maxRainbow','maxFlavor','reserveRainbow','reserveFlavor'].every(k=>int(raw[k])))return fail('方块预算或授权无效');
       const cfg=P().config(raw),e=env(c);
       if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
+      if(!e.build)return fail(e.unsafeReason||'性格培养尚未核实当前游戏版本');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),

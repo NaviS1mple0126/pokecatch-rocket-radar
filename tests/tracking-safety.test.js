@@ -510,10 +510,10 @@ test('实际落点不同只允许下一不同入口一次同目标重试，当�
  assert.equal(c.PCG_TRACKING.landingRetry(h.track,{entryK:101,landingUnverified:true,landingIndex:9,landingSpecies:[115]},h.get()),null);
 });
 
-test('原生9cd：普通训练家/尾馆主在授权刷法截点外可直接重开，K不回退',()=>{
+test('原生9cd/cd5：普通训练家/尾馆主在授权刷法截点外可直接重开，K不回退',()=>{
  const {harness}=require('./native-navigation-harness.cjs');
- for(const kind of ['trainer','gym']){
-  const h=harness({build:'9cd34683c1'});h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});const state=h.get(),nodes=[{type:'wild'},{type:kind}];
+ for(const build of ['9cd34683c1','cd5ebdd3b7'])for(const kind of ['trainer','gym']){
+  const h=harness({build});h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});const state=h.get(),nodes=[{type:'wild'},{type:kind}];
   h.set({...state,adv:{...state.adv,chapter:1,node:1,nodes,battle:{kind,enemies:[{id:25,shiny:false}]}}});
   h.enter(()=>h.set({...h.get(),adv:{...h.get().adv,chapter:1,node:0,battle:null}}));
   const c=h.bridge.commit(1,()=>true,(s,wk)=>({entryK:wk??s.wildN}),'opening');
@@ -532,5 +532,17 @@ test('其他原生活动/野战/截点内/收益模式/未知构建及账号失�
   h.set({...s,adv:a});
   const result=h.bridge.commit(1,()=>true,()=>true,mode==='income'?'income':mode==='none'?null:mode==='middle'?'grass':'opening');
   assert.equal(result.clicked,false,mode);assert.equal(h.calls.length,0,mode);
+ }
+});
+
+test('垫步截点外重开服从原生能力核实，而非新构建文件名',()=>{
+ const {harness}=require('./native-navigation-harness.cjs');
+ for(const [build,profile,expected] of [['cd5ebdd3b7',null,false],['1234567890','cd5ebdd3b7',true],['1234567890',null,false]]){
+  const h=harness({build,beforeCapture(n){n.PCG_GAME_COMPAT={bind:()=>cap=>cap==='padding'?profile:null};}}),s=h.get();
+  h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});
+  h.set({...s,adv:{...s.adv,chapter:1,node:1,nodes:[{type:'wild'},{type:'trainer'}],battle:{kind:'trainer'}}});
+  h.enter(()=>h.set({...h.get(),adv:{...h.get().adv,node:0,battle:null}}));
+  assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,expected);
+  assert.equal(h.calls.length,expected?1:0);
  }
 });
