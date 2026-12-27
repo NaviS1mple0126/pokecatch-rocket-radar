@@ -87,7 +87,7 @@ test('原图已在当前地图或指定图不可用时不重开、不选择替�
 });
 
 test('完整 HUD 实入口：垫步关闭时实际进捕获图，捕获后无新候选也返回追踪前章节', async () => {
-  const { boot } = require('./hud-selection-fixture.cjs');
+  const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
   const h = boot();
   const original = h.snapshot().adv.chapter;
   h.setSave({ ...h.snapshot(), wildN: 198 });

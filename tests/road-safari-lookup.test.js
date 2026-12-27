@@ -64,7 +64,7 @@ function userPage(id,gold=true,extra={}){
   return {h,eats:()=>eats};
 }
 function lookup(h){
-  const get=id=>h.elements.get('pc-'+id);
+  const get=id=>id==='list'&&h.elements.get('pc-road-target-results')?.hidden===false?h.elements.get('pc-road-target-results'):h.elements.get('pc-'+id);
   get('panel').hidden=false;get('tab-dex').onclick();
   get('dex-mode').value='bonus';get('dex-region').value='all';get('dex-stock').value='missing';
   get('dex-search').value='粉香香';get('dex-search').oninput();
@@ -195,7 +195,7 @@ test('朋友狩猎黄色候选切页不消费，明确预约后果子管理启�
 });
 
 test('智能用果全局关闭时，名称查找最早可用果目标，一次明确追踪只准本次所需果、不开全局智能用果',async()=>{
- const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();const get=id=>h.elements.get('pc-'+id);
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();const get=id=>id==='list'&&h.elements.get('pc-road-target-results')?.hidden===false?h.elements.get('pc-road-target-results'):h.elements.get('pc-'+id);
  get('panel').hidden=false;get('tab-road').onclick();get('road-search').value='粉香香';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
  const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');
  assert.ok(yellow&&!yellow.disabled,get('list').innerHTML);assert.match(get('list').innerHTML,/本次用果并追踪/);

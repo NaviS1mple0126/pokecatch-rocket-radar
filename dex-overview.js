@@ -114,6 +114,10 @@
     if(!scope||!row||row.mode==='ordinary'||row.registered!==false||row.stockState!=='catch'||!row.lookupIds?.length)return null;
     return {scope,id:row.id,name:row.name,ids:[...row.lookupIds],regionLocked:row.regionLocked,stockState:row.stockState};
   }
+  function exactLookup(row,scope){
+    if(!scope||!row||row.mode==='ordinary'||!Number.isSafeInteger(row.id)||row.id<=0)return null;
+    return {scope,id:row.id,name:row.name,ids:[row.id],exact:true,regionLocked:row.regionLocked,stockState:row.stockState};
+  }
   function evolutionTarget(row,scope){
     if(!scope||row?.registered!==false||row.stockState!=='evolve'||!row.evolveSource)return null;
     return {...row.evolveSource,scope};
@@ -151,7 +155,7 @@
         const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):(row.stockState==='evolve'&&row.needsTraining?'库存待培养':stateLabels[row.stockState])+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
         return '<article class="pc-dex-row"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
           (row.stockState==='evolve'&&row.registered===false&&row.evolveSource?'<span class="pc-dex-tag" data-state="unknown">由 '+escape(row.evolveFrom.find(r=>r.id===row.evolveSource.id)?.name||('#'+row.evolveSource.id))+'</span>':'')+(row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
-          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
+          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':'')+(exactLookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">找这只</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;
     }
@@ -179,10 +183,10 @@
         else get('status').textContent=result?.reason||'原生详情入口未确认';
         return;
       }
-      const q=lookup(fresh,scope);if(!q)return;
+      const q=exactLookup(fresh,scope);if(!q)return;
       selectTab('road');roadBrowser.lookup(q);
     };
     return {pulse};
   }
-  root.PCG_DEX_OVERVIEW={project,filter,lookup,evolutionTarget,connect};
+  root.PCG_DEX_OVERVIEW={project,filter,lookup,exactLookup,evolutionTarget,connect};
 })(typeof window==='undefined'?globalThis:window);

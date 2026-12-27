@@ -13,7 +13,7 @@ test('路闪两个等宽入口的真实内容点击路径、键盘切换、各�
   assert.match(initial,/id="pc-subtab-berry" role="tab"[^>]*aria-controls="pc-berry-panel"[^>]*>[\s\S]*?果子管理<\/button>/);
   assert.doesNotMatch(initial,/id="pc-road-berry-(?:open|back)"/);
   h.setSave({...h.snapshot(),wildN:180,adv:{chapter:0,unlocked:3,node:1,runs:5,nodes:[{},{},{},{},{}],loops:[0,1]}});
-  h.ready();get('panel').hidden=false;get('tab-road').onclick();await turn();h.tick();
+  h.ready();get('panel').hidden=false;get('tab-road').onclick();await turn();get('road-auto-recommend').onclick();h.tick();
   assert.equal(get('road-tabs').hidden,false);
   assert.equal(get('road-panel').hidden,false);assert.equal(get('berry-panel').hidden,true);
   assert.equal(get('subtab-road').tabIndex,0);assert.equal(get('subtab-berry').tabIndex,-1);
