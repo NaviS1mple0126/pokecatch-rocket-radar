@@ -7,6 +7,9 @@ module.exports = async function verify(inspect) {
     let mode='initial', snapshot=JSON.parse(localStorage.getItem('gachamon-save-v1')), clicks=[];
     snapshot.adv={...snapshot.adv,chapter:0,unlocked:2,node:0};snapshot.wildN=190;
     const update=enabled=>{const box=document.getElementById('pc-auto-track');box.checked=enabled;box.dispatchEvent(new Event('change'));};
+    // 6.5+: 自动补图鉴与指定精灵是独立授权。此处验收自动模式的换图及跨物种回退。
+    const startAutomatic=()=>{document.getElementById('pc-road-auto-recommend').click();
+      if(document.getElementById('pc-road-task-actions').dataset.mode!=='automatic')throw Error('未进入自动补图鉴模式');};
     const specs=()=>['initial','risk-initial'].includes(mode)?[{id:572,chId:0,probability:1}]
       :mode==='same'?[{id:572,chId:1,probability:0.3},{id:10,chId:2,probability:1}]
         :['none','single'].includes(mode)?[{id:25,chId:1,probability:1}]
@@ -33,21 +36,21 @@ module.exports = async function verify(inspect) {
       for(const scenario of ['same','fallback','none','single','off']) {
         snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
         update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
-        update(false);document.querySelector('.pc-row[data-id="572"]').click();
-        update(scenario!=='off');mode=scenario==='off'?'fallback':scenario;snapshot={...snapshot,wildN:196};
+        startAutomatic();document.querySelector('.pc-row[data-id="572"]').click();
+        if(scenario==='off')document.getElementById('pc-road-task-pause').click();mode=scenario==='off'?'fallback':scenario;snapshot={...snapshot,wildN:196};
         update(scenario!=='off');await new Promise(r=>setTimeout(r,30));update(scenario!=='off');
         results.push({scenario,selected:document.querySelector('.pc-row.active')?.dataset.id,
           text:document.getElementById('pc-track').textContent,clicks:[...clicks],list:document.getElementById('pc-list').textContent});
       }
       snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
       update(false);mode='risk-initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
-      update(false);document.querySelector('.pc-row[data-id="572"]').click();update(true);
+      startAutomatic();document.querySelector('.pc-row[data-id="572"]').click();update(true);
       if(document.querySelector('.pc-row.active')?.dataset.id!=='572'||clicks.length)
         throw Error('单点窗口到达前应保留目标，不提前进图');
       mode='same';snapshot={...snapshot,wildN:196};update(true);
       await new Promise(r=>setTimeout(r,30));update(true);
       if(document.querySelector('.pc-row.active')?.dataset.id!=='572'||JSON.stringify(clicks)!=='[1]')
-        throw Error('窄窗口转为安全路线后未自动恢复同物种进图');
+        throw Error('窄窗口转为安全路线后未自动恢复同物种进图：'+JSON.stringify({selected:document.querySelector('.pc-row.active')?.dataset.id,clicks,text:document.getElementById('pc-track').textContent,mode:document.getElementById('pc-road-task-actions').dataset.mode}));
       return results;
     } finally {
       update(false);PCG_ROAD_SHINY.scan=originals.scan;PCG_ROUTING.build=originals.build;

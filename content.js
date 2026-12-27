@@ -89,7 +89,7 @@
   const targetBerryPlanner = window.PCG_TARGET_BERRIES.create();
   const readTargetBerry = () => window.PCG_NATIVE_NAVIGATION
     ? window.PCG_NATIVE_NAVIGATION.read() : window.PCG_SAVE.read(true);
-  const browsingFruit = () => roadBrowser.exact ? !roadBrowser.exactRunning : (!!candidateName.trim() || roadBrowser.inspecting || (activeTab === 'road' && !$('pc-panel').hidden && !!$('pc-preview').querySelector?.('details[open]')));
+  const browsingFruit = () => roadBrowser.exact ? !roadBrowser.exactRunning : $('pc-road-browse-search')?false:(!!candidateName.trim() || roadBrowser.inspecting || (activeTab === 'road' && !$('pc-panel').hidden && !!$('pc-preview').querySelector?.('details[open]')));
   let feedbackUntil = 0;
   function fruitNotice(message) {
     feedbackUntil = Date.now() + 8000;

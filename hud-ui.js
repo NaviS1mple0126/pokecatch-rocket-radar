@@ -349,7 +349,7 @@
             <button type="button" id="pc-home-nearest" hidden></button>
             <div class="pc-road-entry-grid">
               <button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>自动补图鉴</strong><small>按我的偏好自动追踪</small></button>
-              
+
             </div>
             <div id="pc-road-near-preview" class="pc-road-choices" aria-label="最近可抓闪光" hidden></div>
             <div class="pc-road-query-buttons" role="group" aria-label="当前查询的可选方案">

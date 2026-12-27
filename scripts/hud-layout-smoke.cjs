@@ -344,7 +344,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         rects[0].top<b.top&&sub.every((e,i)=>document.elementFromPoint(rects[i].left+rects[i].width/2,rects[i].top+rects[i].height/2)?.closest('button')===e);
       const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
-        roadSubtabs,subHeight:tabs.getBoundingClientRect().height,paddingVisible:!!padding.closest('#pc-road-settings-page'),
+        roadSubtabs,subHeight:tabs.getBoundingClientRect().height,paddingVisible:!!padding.closest('#pc-home-padding')&&!!pr.height&&document.querySelectorAll('#pc-padding-mode').length===1,
         commonVisible:['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
@@ -358,7 +358,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.ok(layout.count > 3, '需要实际渲染多条候选');
     assert.equal(layout.roadSubtabs,true,'二级页签等宽并列、固定在正文前且可实际点击');
     assert.equal(layout.overflow, false, '路闪页横向溢出');
-    assert.equal(layout.paddingVisible, true, '自动垫步位于独立偏好');
+    assert.equal(layout.paddingVisible, true, '自动垫步在浏览页共用唯一快捷控件');
     assert.equal(layout.commonVisible, true, '浏览筛选与前后闪点可常驻操作');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
     assert.equal(layout.navRows,1,'窄窗与常规面板均为五列单行');
@@ -496,7 +496,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const stressed = await controls(`(() => {
       const get=id=>document.getElementById(id), body=get('pc-body'), list=get('pc-list');
       const old=[get('pc-extra-fruit').hidden,get('pc-arrival-risk').textContent,get('pc-road-browse-status').textContent,get('pc-preview').innerHTML,get('pc-track').innerHTML,get('pc-status').innerHTML,get('pc-nearest-summary').textContent];
-      get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
+      window.PCG_ROAD_VIEW.show('browser');get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
       get('pc-status').innerHTML=window.PCG_HUD_UI.status({base:142689,gap:651,targetK:143340,phase:'day',nearestGap:651});
       get('pc-nearest-summary').textContent='最近闪点诊断 · 存在可捕获候选';
       get('pc-extra-fruit').hidden=false;
@@ -508,7 +508,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
       const browserControls=['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>get(id).getBoundingClientRect().height>0),scroll=getComputedStyle(body).overflowY,listScroll=getComputedStyle(list).overflowY;
       const horizontal=body.scrollWidth<=body.clientWidth+1;
-      window.PCG_ROAD_VIEW.show('home');
+      window.PCG_ROAD_VIEW.show('home');get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
       const box=s=>document.querySelector(s).getBoundingClientRect(), name=box('.pc-track-heading strong'), state=box('.pc-track-state'),counter=box('.pc-mission-count'),k=box('.pc-mission-distance small');
       const stacked=state.top>=name.bottom-1&&k.height===0&&counter.left>=name.right-1,background=getComputedStyle(document.querySelector('.pc-track-heading')).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(document.querySelector('.pc-track-heading')).backgroundImage==='none';
       window.PCG_ROAD_VIEW.show('detail');

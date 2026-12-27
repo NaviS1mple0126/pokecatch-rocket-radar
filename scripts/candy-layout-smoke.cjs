@@ -82,13 +82,20 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const second=list.querySelector('[data-uid="'+mon.uid+'"]');if(!second)throw Error('队伍第二槽未显示');
     const controlsForRoster=k=>k==='filter-clear'?get(k):get(k).closest('label');
-    window.__pcgCandySmoke.rosterPoint=k=>point(controlsForRoster(k),24);
-    window.__pcgCandySmoke.rosterState=()=>({
+    window.__pcgCandySmoke.rosterPoint=k=>{
+      const label=point(controlsForRoster(k),24);
+      // Verify the full label hit area, then aim at the actual checkbox.
+      const nativePoint=point(get(k),k==='filter-clear'?24:10);
+      return {...nativePoint,clickable:label.clickable&&nativePoint.clickable,label};
+    };
+    window.__pcgCandySmoke.rosterState=async()=>{
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      return ({
       ids:[...list.querySelectorAll('.pc-candy-row:not(:disabled)')].map(el=>el.dataset.uid),
       checks:['ranked','shiny','legend'].map(k=>get(k).checked),
       stock:!get('inventory-panel').hidden&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].length===5&&[...get('stock').querySelectorAll('.pc-candy-stock-item>b')].every(el=>el.textContent==='50'&&inClip(el)),
-      arms,actions:actions.length,second:point(list.querySelector('[data-uid="'+mon.uid+'"]'))
-    });
+      arms,actions:actions.length,second:point(list.querySelector('[data-uid="'+mon.uid+'"]')),legendFlags:team.map(m=>({uid:m.uid,legendary:m.legendary})),events:events.slice()
+    });};
     window.__pcgCandySmoke.prepareDetail=async function(){
       const target=get('target');if(target.value!=='100'||get('member-uid').textContent!==mon.uid)throw Error('真实第二只选择未绑定正确个体');
       target.value='62';target.dispatchEvent(new Event('input',{bubbles:true}));
@@ -120,10 +127,12 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const expected=[['team-fixture-1','candy-layout-fixture','team-fixture-4','team-fixture-5'],['team-fixture-1','candy-layout-fixture','team-fixture-5'],['team-fixture-1','candy-layout-fixture'],['team-fixture-1','candy-layout-fixture','team-fixture-3','team-fixture-4','team-fixture-5']];
       let rosterState;
       for(const [i,key] of ['ranked','shiny','legend','filter-clear'].entries()){
-        await click(await controls('window.__pcgCandySmoke.rosterPoint('+JSON.stringify(key)+')'));
+        const filterPoint=await controls('window.__pcgCandySmoke.rosterPoint('+JSON.stringify(key)+')');
+        assert.equal(filterPoint.clickable,true,width+'×'+height+' 筛选热区 '+key+' '+JSON.stringify(filterPoint));
+        await click(filterPoint);
         rosterState=await controls('window.__pcgCandySmoke.rosterState()');
-        assert.deepEqual(rosterState.ids,expected[i],width+'×'+height+' 筛选 '+key);
-        assert.deepEqual(rosterState.checks,[0,1,2].map(j=>i<3&&j<=i));
+        assert.deepEqual(rosterState.checks,[0,1,2].map(j=>i<3&&j<=i),width+'×'+height+' 真实复选 '+key+' '+JSON.stringify(rosterState));
+        assert.deepEqual(rosterState.ids,expected[i],width+'×'+height+' 筛选 '+key+' '+JSON.stringify(rosterState));
         assert.ok(rosterState.stock&&rosterState.arms===0&&rosterState.actions===0,'库存展开，查看和重置不授权');
       }
       await click(rosterState.second);const {point,...checks}=await controls('window.__pcgCandySmoke.prepareDetail()');
