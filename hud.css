@@ -1966,3 +1966,9 @@
 #pc-hud #pc-road-query-fruit { flex:1 0 100%;color:#ffd694;border-color:#9c7443; }
 #pc-hud #pc-road-home:not(:has(#pc-road-target-results:not([hidden]) .pc-row:not([disabled]))) #pc-road-query-count-label { display:none; }
 #pc-hud #pc-road-home:has(#pc-road-query-status:empty):not(:has(#pc-road-target-results:not([hidden]) .pc-row:not([disabled]))) .pc-road-query-tools { display:none; }
+
+/* 独立偏好页的真实可点击区域与常规控制一致：桌面36px，窄窗40px。 */
+#pc-hud #pc-road-panel #pc-road-settings-page .pc-settings-common > .pc-label,
+#pc-hud #pc-road-panel #pc-road-settings-page .pc-settings-common #pc-extra-fruit .pc-label { min-height:36px; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-road-settings-page .pc-settings-common > .pc-label,
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-road-settings-page .pc-settings-common #pc-extra-fruit .pc-label { min-height:40px; }

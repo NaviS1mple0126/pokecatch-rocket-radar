@@ -48,8 +48,11 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve));
     timers[0]();
+    nodes.get('pc-road-auto-recommend').onclick(); // Existing automatic route task, explicitly enabled.
     const auto = nodes.get('pc-track-berry');
     auto.onclick();
+    // The freshly authorized route may already be preparing navigation; wait for that harmless preparation to release its lock.
+    await new Promise(resolve => setImmediate(resolve)); timers[0]();
     assert.deepEqual(attempts, ['enigma-berry'], nodes.get('pc-target-berry-status').textContent + '；' + nodes.get('pc-status').innerText);
     timers[0](); timers[1]();
     assert.equal(clicks, 0, '吃果确认期间不进图');
@@ -108,7 +111,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_MAP_ACTIONS.prepare = async () => null;
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
-    nodes.get('pc-panel').hidden=false;nodes.get('pc-tab-road').onclick();
+    nodes.get('pc-panel').hidden=false;nodes.get('pc-tab-road').onclick();nodes.get('pc-road-auto-recommend').onclick();
     assert.match(nodes.get('pc-list').innerHTML, /百变怪/);
     assert.match(nodes.get('pc-list').innerHTML, /仅预演/);
     assert.match(nodes.get('pc-list').innerHTML, /蕉香果/);
@@ -189,7 +192,7 @@ test('星桃果到期续吃期间暂停进图，生效确认后保留追踪并�
     const plan = confirm(snapshot); return { clicked: true, ok: !!plan, plan };
   };
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
-  await new Promise(resolve => setImmediate(resolve)); timers[0]();
+  await new Promise(resolve => setImmediate(resolve)); timers[0]();nodes.get('pc-road-auto-recommend').onclick();
   assert.equal(nodes.get('pc-list').rows.find(r => r.active).dataset.id, '10');
   time += 11; snapshot = freeze({ ...snapshot, wildN: 198 });
   timers[0](); await new Promise(resolve => setImmediate(resolve));

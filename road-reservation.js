@@ -143,6 +143,22 @@
       record.needsNext=true;record.keys=[];record.oneTimeFruit=false;record.entered=record.armed=false;installed=false;plan=paddingTrack=null;
       clearTrack();remember();return true;
     }
+    // 未曾交接或进图的固定预约才能在旧 K 过期后继续找同一形态；不把经过 K 当失败或入包证据。
+    function advanceExpiredUninstalled(save,track){
+      if(!record?.fixedTarget||record.needsNext||record.paused||!Array.isArray(record.before)||installed||track||
+        record.armed||record.entered||plan?.state!=='expired'||!scoped(save))return false;
+      const progress=root.PCG_ROAD_SHINY.wildBase(save);
+      if(!progress.ready||!progress.live||!Number.isSafeInteger(progress.base)||progress.base<=record.K||progress.base<record.lastBase||
+        root.PCG_MAP_ACTIONS.settling(save.adv)||root.PCG_TRACKING_CONTROLLER.round(record,save,progress.base)!=='ended')return false;
+      const local=root.PCG_SAVE.read(true),scope=record.scope,bridge=root.PCG_NATIVE_NAVIGATION;
+      const evidence=bridge?.evidence?.(record),localProgress=local&&root.PCG_ROAD_SHINY.wildBase(local);
+      if(bridge?.evidence ? evidence?.scope!==scope||evidence?.id!==record.id||evidence?.K!==record.K||!Array.isArray(evidence.caught) :
+        root.PCG_BERRIES.scope(local)!==scope||!Array.isArray(local?.mons)||!localProgress?.ready||!localProgress.live||localProgress.base<=record.K)
+        return paused('原闪点已过，但入包证据待核实，请先确认本轮结果');
+      const before={id:record.id,K:record.K,scope,uids:record.before};
+      if(root.PCG_CAPTURE_OUTCOME.confirmed(before,root.PCG_BERRIES.scope(local)===scope?local:{},evidence))return settleCaptured(save,track);
+      return awaitNext();
+    }
     function advanceFixed(row,K,contextKey,tier,save,base,choose){
       if(!record?.fixedTarget||record.paused||!scoped(save)||row.id!==record.id||K<=record.K||!canChange(save,base)||
         !record.allowRandom&&row.probability!==1||row.captureOutcome?.state!=='catch')return false;
@@ -177,7 +193,7 @@
         K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : waitingFruit ? (eating?'preparingFruit':'reserved') : 'deferred',
         message: !scoped(save) ? '目标账号或背包未确认' : record.paused?record.paused:!running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
     }
-    return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, paused, awaitNext, advanceFixed, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
+    return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, paused, awaitNext, advanceExpiredUninstalled, advanceFixed, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
       get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || record.oneTimeTrack || record.fixedTarget || !installed); }, get record() { return record; }, get plan() { return plan; } };
   }
   root.PCG_ROAD_RESERVATION = { create };

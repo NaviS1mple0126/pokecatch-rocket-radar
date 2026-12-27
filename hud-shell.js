@@ -105,10 +105,10 @@
     const body=doc.getElementById('pc-body'),road=doc.getElementById('pc-road-panel');
     if(!pages.home||!body)return null;
     let current='home', back='home', focusBack=null,listScroll=0;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
-    function show(next,focus=true) {
+    function show(next,focus=true,source=null) {
       if(!pages[next]||next===current)return false;
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
-      if(next==='settings'||next==='detail'){back=current;focusBack=doc.activeElement;}
+      if(next==='settings'||next==='detail'){back=current;focusBack=source||doc.activeElement;}
       current=next;road.dataset.view=next;
       for(const [key,el] of Object.entries(pages))el.hidden=key!==next;
       const settings=doc.getElementById('pc-road-settings');if(settings)settings.open=next==='settings';
@@ -119,8 +119,8 @@
     }
     function returnPage(){const previous=back==='settings'||back==='detail'?'home':back;show(previous,false);focusBack?.focus?.({preventScroll:true});focusBack=null;return true;}
     const bind=(id,fn)=>{const el=doc.getElementById(id);if(el)el.onclick=fn;};
-    for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings'));
-    bind('pc-road-task-detail',()=>show('detail'));bind('pc-road-browse-all',()=>show('browser'));
+    for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
+    bind('pc-road-task-detail',()=>show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
     bind('pc-road-task-change',()=>{show('home',false);const input=doc.getElementById('pc-road-search');input?.focus?.();input?.scrollIntoView?.({block:'nearest'});});
     bind('pc-road-browser-back',()=>show('home'));bind('pc-road-settings-close',returnPage);bind('pc-road-detail-back',returnPage);
     const view={show,get current(){return current;},escape(){if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');return false;}};

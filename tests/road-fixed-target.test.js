@@ -106,3 +106,31 @@ test('空闲浏览全部闪点手选一次后只运行该形态，不开启持�
  assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
+
+test('未安装的固定用果预约严格过期且本轮完结后，仅放弃旧单次果授权并继续同目标；不算成功或失败',()=>{
+ const h=reservationFixture(2);assert.ok(h.select());h.api.record.oneTimeFruit=true;
+ h.set({wildN:200});h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),false,'到 K 不等于经过');
+ h.set({wildN:201});h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);
+ assert.equal(h.api.record.id,h.id);assert.equal(h.api.record.goal,2);assert.equal(h.api.record.count,0);assert.equal(h.api.record.needsNext,true);
+ assert.equal(h.api.record.oneTimeFruit,false);assert.deepEqual(plain(h.api.record.keys),[]);assert.equal(h.done.length,0);
+ assert.equal(h.api.advanceFixed(route(h.id,300),300,'ctx',0,h.current(),201,()=>true),true);
+ assert.equal(h.api.record.K,300);assert.deepEqual(plain(h.api.record.keys),[]);
+});
+test('过期预约有进图准备、已进图、人工暂停、结算等待、账户变化、入包未知任一证据时不得自动重搜',()=>{
+ for(const reason of ['armed','entered','paused','settling','account','unknown-evidence','track']){
+   const h=reservationFixture(2);assert.ok(h.select());h.set({wildN:201});let track=null;
+   if(reason==='armed'||reason==='entered')h.api.record[reason]=true;
+   if(reason==='paused')h.api.paused('用户手动暂停');
+   if(reason==='settling')h.ctx.PCG_TRACKING_CONTROLLER.round=()=> 'settling';
+   if(reason==='account')h.set({trainer:{...h.current().trainer,id:999999}});
+   if(reason==='unknown-evidence')h.ctx.PCG_NATIVE_NAVIGATION.evidence=()=>null;
+   if(reason==='track')track={id:h.id,K:h.K,scope:h.scope};
+   h.api.evaluate(h.current(),{},track);assert.equal(h.api.advanceExpiredUninstalled(h.current(),track),false,reason);
+   assert.equal(h.api.record.needsNext,false,reason);assert.deepEqual(plain(h.api.record.keys),['enigma-berry'],reason);
+ }
+});
+test('旧闪点已捕获但尚未交接的预约优先真实入包计数而非按过期继续',()=>{
+ const h=reservationFixture(2);assert.ok(h.select());h.set({wildN:201});h.native([{id:h.id,wk:h.K,uid:'captured-after-selection',shiny:true}]);
+ h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);
+ assert.equal(h.api.record.count,1);assert.equal(h.captured.length,1);assert.equal(h.api.record.needsNext,true);
+});

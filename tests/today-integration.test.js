@@ -133,6 +133,7 @@ test('真实入口换号、断开、同账号日界与迟到或乱序回包不�
 });
 test('默认今日和异步账本未返回时，原路闪精确追踪仍独立执行，75ms轮询不额外请求今日桥', async () => {
   const h = dailyFixture();
+  h.node('road-auto-recommend').onclick(); // Explicitly authorize the tracking task tested below.
   assert.deepEqual(h.selected(), ['10']);
   const reads = h.statuses.length;
   h.pulse(); h.pulse();

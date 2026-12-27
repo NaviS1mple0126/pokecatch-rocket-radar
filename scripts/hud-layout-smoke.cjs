@@ -134,7 +134,21 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await game('document.getElementById("pc-tab-road").click();true');
   assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
   const roadView = view => controls('window.PCG_ROAD_VIEW.show('+JSON.stringify(view)+');true');
-  const hit = async id => game(`(() => {const e=document.getElementById(${JSON.stringify(id)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),target=e.type==='checkbox'?(e.closest('label')?.getBoundingClientRect()||r):r;return target.height>=32&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('button,input,select')===e;})()`);
+  const hit = async id => {
+    const observed=await game(`(() => {const e=document.getElementById(${JSON.stringify(id)});e.scrollIntoView({block:'center'});
+      const rect=node=>node?.getBoundingClientRect().toJSON(),r=rect(e),label=e.type==='checkbox'?e.closest('label'):null,target=rect(label)||r,
+        node=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2),actual=node?.closest('button,input,select'),body=document.getElementById('pc-body'),view=document.getElementById('pc-road-panel');
+      return {ok:target.height>=32&&actual===e,disabled:e.disabled,rect:r,hitRect:target,actual:actual?.id||null,node:node?.id||node?.className?.baseVal||node?.className||null,tag:node?.tagName||null,
+        labelHeight:label?getComputedStyle(label).minHeight:null,body:rect(body),scrollTop:body.scrollTop,scrollHeight:body.scrollHeight,page:view.dataset.view,actions:rect(document.getElementById('pc-road-task-actions'))};})()`);
+    if(!observed.ok)console.log('路闪控件真实命中诊断',id,JSON.stringify(observed));
+    return observed.ok;
+  };
+  const clickActual=async id=>{
+    assert.ok(await hit(id),'真实控件点击区域 '+id);
+    const r=await game('document.getElementById('+JSON.stringify(id)+').getBoundingClientRect().toJSON()');
+    assert.equal(await game('document.getElementById('+JSON.stringify(id)+').disabled'),false,'不可点击禁用控件 '+id);
+    for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:r.left+r.width/2,y:r.top+r.height/2,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},session);
+  };
   // 首屏默认只有单搜索、当前任务及明确入口；全量列表与偏好各自独立。
   for(const [width,height] of [[1280,920],[560,850],[360,800],[320,640],[768,350]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
@@ -497,6 +511,11 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
     await game('document.getElementById("pc-road-browser-settings").click();true');
     for(const id of ['pc-auto-reselect','pc-show-all','pc-show-details','pc-track-berry','pc-padding-mode','pc-padding-cutoff']) assert.ok(await hit(id),'独立设置操作命中 '+id+' '+width);
+    if(width===1280&&height===720){
+      const before=await game('document.getElementById("pc-auto-reselect").checked');
+      await clickActual('pc-auto-reselect');assert.equal(await game('document.getElementById("pc-auto-reselect").checked'),!before,'真实鼠标启停中断自动重选');
+      await clickActual('pc-auto-reselect');assert.equal(await game('document.getElementById("pc-auto-reselect").checked'),before,'真实反切恢复原设置');
+    }
     const settingsFit=await game(`(()=>{const c=document.querySelector('.pc-settings-body'),body=document.getElementById('pc-body');return {position:getComputedStyle(c).position,overflow:getComputedStyle(c).overflowY,body:getComputedStyle(body).overflowY,fit:c.scrollWidth<=c.clientWidth+1}})()`);
     assert.deepEqual(settingsFit,{position:'static',overflow:'visible',body:'auto',fit:true},'全尺寸独立偏好只正文滚动');
     await game('document.getElementById("pc-track-berry").click();true');

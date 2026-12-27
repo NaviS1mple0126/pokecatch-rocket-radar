@@ -82,6 +82,7 @@
   function refreshReservation(save) {
     if (!reservation.active) return;
     const plan = reservation.evaluate(save, reservationOptions(), track);
+    if(autoTrack&&!offlineHold&&!isActing&&!runner?.busy&&!runner?.critical&&!padding?.busy&&!padding?.returner.active&&reservation.advanceExpiredUninstalled(save,track))return;
     if (plan?.confirmed && !reservation.installed && autoTrack && !offlineHold && reservation.activate(save, plan.base, chooseTarget))
       fruitNotice('果效及路线已复核，已切换追踪' + track.name);
   }
