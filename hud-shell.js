@@ -189,6 +189,7 @@
       pages.settings.addEventListener('change',refreshSettings);pages.settings.addEventListener('click',()=>root.queueMicrotask?.(refreshSettings));
       if(more)more.onclick=()=>{if(taskMenu.hidden){taskMenu.hidden=false;more.setAttribute('aria-expanded','true');}else closeTaskMenu();};
       get('pc-road-task-stop')?.addEventListener?.('click',closeTaskMenu);pause?.addEventListener?.('click',closeTaskMenu);
+      const keep=get('pc-road-task-keep');if(keep)keep.onclick=()=>{closeTaskMenu();more?.focus?.({preventScroll:true});};
     }
     function show(next,focus=true,source=null) {
       if(!pages[next]||next===current)return false;

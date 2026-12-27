@@ -176,7 +176,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.deepEqual(home,{search:true,count:1,home:true,all:true,settings:true,detail:true,conditional:true,horizontal:true},'路闪首页独立搜索 '+width);
     for(const id of ['pc-road-search','pc-road-find','pc-road-settings-open','pc-road-auto-recommend','pc-road-browse-all','pc-road-task-detail','pc-padding-mode'])assert.ok(await hit(id),'首页入口可达 '+id+' '+width);
     const taskShown=await game('!document.getElementById("pc-road-task-actions").hidden');
-    if(taskShown){for(const id of ['pc-road-task-pause','pc-road-task-more','pc-road-task-change'])assert.ok(await hit(id),'运行任务操作可点击 '+id+' '+width);await openTaskMenu();assert.ok(await hit('pc-road-task-stop'),'更多内取消可点击');await openTaskMenu();}
+    if(taskShown){for(const id of ['pc-road-task-pause','pc-road-task-more','pc-road-task-change'])assert.ok(await hit(id),'运行任务操作可点击 '+id+' '+width);await openTaskMenu();assert.ok(await hit('pc-road-task-stop'),'直接取消的确认操作可点击');await clickActual('pc-road-task-keep');assert.equal(await game('document.getElementById("pc-road-task-menu").hidden'),true,'返回不执行取消');}
     await game('document.getElementById("pc-road-settings-open").click();true');
     for(const id of ['dex','route','fruit','interrupt','display','journal','help'])assert.ok(await hit('pc-road-pref-'+id),'偏好目录入口可达 '+id+' '+width);
     const menu=await game(`(()=>{const g=id=>document.getElementById(id),b=g('pc-road-settings-close'),body=g('pc-body');return {visible:!g('pc-road-settings-menu').hidden,trackHidden:g('pc-auto-track').getBoundingClientRect().height===0,returnLine:getComputedStyle(b).whiteSpace==='nowrap',fit:body.scrollWidth<=body.clientWidth+1};})()`);

@@ -77,7 +77,7 @@
     if(!Number.isSafeInteger(request.action)||request.action<=usedDexOpen||!Number.isSafeInteger(request.deadline)||request.deadline<now||request.deadline-now>500)return fail('请求已过期');
     usedDexOpen=request.action;
     if(request.scope!==scope(c.save)||doc.hidden||doc.hasFocus?.()!==true||namespace.TabLock?.lost!==false||root.navigator?.onLine!==true||hasModal()||
-        c.adv.pending||c.adv.reward||c.adv.event||c.adv.zone||c.adv.league||c.adv.tower)return fail('等待当前账号前台及结算完成');
+        c.adv.pending||c.adv.reward||request.evolutionTo!=null&&request.evolutionKind!=='training'&&(c.adv.event||c.adv.zone||c.adv.league||c.adv.tower))return fail('等待当前账号前台及结算完成');
     if(typeof request.uid!=='string'||!request.uid.length||request.uid.length>128||!Number.isSafeInteger(request.species)||request.species<1||typeof request.shiny!=='boolean'||
       !Array.isArray(c.save.mons)||typeof game.getMon!=='function'||typeof namespace.App?.show!=='function'||typeof namespace.UI?.monDetail!=='function')return fail('个体或原生详情入口待核实');
     const matches=c.save.mons.filter(m=>m?.uid===request.uid);
@@ -86,13 +86,13 @@
     for(const x of [c.save.tradeOut,c.save.tradeIn,...(Array.isArray(c.save.worldOuts)?c.save.worldOuts:[]),...(Array.isArray(c.save.mktOut)?c.save.mktOut:[])])if(x?.mon?.uid)away.add(x.mon.uid);
     if(matches.length!==1||mon.id!==request.species||!!mon.shiny!==request.shiny||mon.lent||away.has(mon.uid)||game.getMon(mon.uid)!==mon)return fail('现有个体位置或形态已变化，请重新筛选');
     const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),namespaceBuild,Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
-    if(request.evolutionTo!=null&&(!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(x.ready||x.buyable===request.evolutionBuyable))))return fail('现在未满足进化条件，已重新核实，请稍后查看');
+    if(request.evolutionTo!=null&&(!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('现在未满足进化条件，已重新核实，请稍后查看');
     try {
       namespace.App.show('team');
       if(namespace.App.current!=='team'||hasModal())return fail('队伍电脑已切换，请关闭游戏提示后重试');
       const fresh=context();
-      if(!fresh||scope(fresh.save)!==request.scope||namespace.TabLock?.lost!==false||doc.hidden||doc.hasFocus?.()!==true||game.getMon(mon.uid)!==mon||mon.id!==request.species||!!mon.shiny!==request.shiny)return fail('个体状态已变化');
-      if(request.evolutionTo!=null&&(fresh.save!==c.save||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(x.ready||x.buyable===request.evolutionBuyable))))return fail('进化条件已变化，未打开详情');
+      if(!fresh||fresh.adv.pending||fresh.adv.reward||scope(fresh.save)!==request.scope||namespace.TabLock?.lost!==false||doc.hidden||doc.hasFocus?.()!==true||game.getMon(mon.uid)!==mon||mon.id!==request.species||!!mon.shiny!==request.shiny)return fail('个体状态已变化');
+      if(request.evolutionTo!=null&&(fresh.save!==c.save||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('进化条件已变化，未打开详情');
       namespace.UI.monDetail(mon.uid);return {available:true,ok:true};
     } catch { return fail('原生个体详情没有打开，请手动核对'); }
   }
@@ -273,7 +273,7 @@
     if(doc.hidden&&doc.querySelector('#modal-root.open:not([hidden]),dialog:modal')||
        doc.querySelector('.mon-sorting,.lk-fx,.hatch-fx,#pen-eggs .hatching,#screen-pension.active #pen-grid .pc-cell.picked'))return '等待原生操作或动画结束';
     if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable="true"],[contenteditable=""]')&&doc.activeElement.closest?.('.screen.active'))return '等待原生输入结束';
-    return ['adventure','team','pension','pokedex','map','shop','achievements','gems'].includes(namespace.App?.current)?'':'等待离开交易或其他特殊页面';
+    return (['adventure','team','pension','pokedex','map','shop','achievements','gems'].includes(namespace.App?.current)||namespace.App?.current==='tower'&&['collect','roster'].includes(action)&&root.PCG_NURSERY_CYCLE?.independentTower(c))?'':'等待离开交易或其他特殊页面';
   }
   function nurseryNativeIdle(c,action='strict'){return !nurseryIdleReason(c,action);}
   function nurseryGrantIdentity(request,c,now=Date.now()){
@@ -964,10 +964,10 @@
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
     }
   }
-  let candyNativeInstance=null,natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>!nurserySourceReady(!scan)?'等待游戏同步':nurseryPointers.size?'等待手动操作':namespace.App?.current==='trade'&&(!c.adv.battle||Array.isArray(c.adv.battle.enemies)&&c.adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':nurserySettlementReason(c,false,false),document:root.document,now:Date.now});
+  let candyNativeInstance=null,natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>root.PCG_TRADE_NATIVE.idleReason(c,scan,{sourceReady:nurserySourceReady,pointers:nurseryPointers,namespace,settlement:nurserySettlementReason}),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});}
-  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,extraScreens:namespaceBuild==='9cd34683c1'?['candy']:[]})});}
+  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
   root.document.addEventListener(requestEvent, event => {
     let request, result;
     try {

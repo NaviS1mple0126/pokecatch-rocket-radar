@@ -75,3 +75,14 @@ for(const kind of ['candy','tower']){
    }
  });
 }
+
+test('塔页独立战斗已核实可进行培育屋 roster，楼层变化仍禁止',()=>{
+ for(const kind of ['candy','tower']){
+  const {h,g,intent}=setup();enterTower(h,kind);h.namespace.App.current='tower';
+  const before=h.get(),proof=JSON.stringify([before.adv,before[kind],before.team,before.road]);
+  const snapshot=h.bridge.nurseryCycle(['x']);assert.equal(snapshot.nativeActionIdle,true,snapshot.nativeActionReason);
+  assert.equal(h.bridge.nurseryReturn(intent,99,g.grant).ok,true);
+  assert.equal(JSON.stringify([h.get().adv,h.get()[kind],h.get().team,h.get().road]),proof);
+  h.get().adv.battle.tower++;assert.equal(h.bridge.nurseryCycle(['x']).nativeActionIdle,false);
+ }
+});

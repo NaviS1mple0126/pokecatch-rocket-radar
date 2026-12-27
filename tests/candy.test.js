@@ -531,3 +531,61 @@ test('预检原生保存失败不获取hold、不消耗糖，原生刷新失败�
   if(mode==='refreshFail')assert.ok(f.status.some(s=>s.text.includes('游戏画面暂未刷新')));
  }
 });
+
+function factoryPc(kind='candy',screen='adventure'){
+ const h=maxRecipeFixture(),m=h.g.getMon('y'),prefix=kind==='candy'?'c:':'t:';
+ Object.assign(m,{id:716,level:5,xp:0});h.g.DEX[716]={legendary:true};h.g.expCandyXp=k=>({'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':81})[k];
+ h.s.items=stocks({'exp-candy-s':114,'rare-candy':3});h.s.mons.push({uid:'t',id:25,rank:5,level:100,xp:0,shiny:false});h.s.team=['t'];h.s.road=['t'];
+ h.s[kind]={run:{floor:7,mons:[{uid:prefix+'t',src:'t',id:25,rank:5,level:100,xp:0,shiny:false}]}};
+ h.s.adv={...h.s.adv,node:0,nodes:[{type:'trainer',tower:7,...(kind==='candy'?{candy:true}:{})}],tower:{kind,back:1},battle:{kind:'trainer',tower:7,trainer:'训练家',allies:[prefix+'t'],enemies:[{id:25,shiny:false}]}};
+ const get=h.g.getMon;h.g.getMon=id=>id.startsWith(prefix)?h.s[kind].run.mons.find(m=>m.uid===id):get(id);
+ h.namespace.App.current=screen;let headers=0;h.namespace.App.refreshHeader=()=>{headers++;};return {...h,headers:()=>headers};
+}
+test('糖果工厂当前战斗中无关电脑哲尔尼亚斯可直接喂114经验+3神奇，活动副本不变，仅刷新头部',async()=>{
+ const n=factoryPc(),proof=JSON.stringify([n.s.adv,n.s.candy,n.s.team,n.s.road]),f=await uiFixture(n),{el}=f;f.pick('y');
+ assert.equal(n.read().safe,true,n.read().reason);assert.equal(el('candy-target').value,'100');assert.equal(el('candy-start').disabled,false);
+ el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});for(let i=0;i<12&&n.g.getMon('y').level<100;i++)await f.fast();
+ assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,117);assert.equal(JSON.stringify([n.s.adv,n.s.candy,n.s.team,n.s.road]),proof);assert.match(el('candy-receipt').innerHTML,/经验糖 114 颗.*神奇糖果 3 颗/);
+ assert.equal(n.saveControl.refreshes(),0);assert.ok(n.headers()>0);assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');
+});
+test('工厂与对战塔明确无关电脑可喂，其他浏览屏没有误阻；参与原体、伪副本/楼层、结算、异色敌人仍保护',async()=>{
+ for(const [kind,screen] of [['candy','candy'],['tower','tower'],['candy','team']]){
+  const h=factoryPc(kind,screen),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+  assert.equal(s.safe,true,kind+' '+screen+':'+s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(12);assert.equal(h.g.getMon('y').level,100);assert.equal(h.calls.length,117);assert.ok(h.saveControl.refreshes()>0);
+ }
+ for(const change of [h=>{h.s.team.push('y');},h=>{h.s.candy.run.mons.push({uid:'c:y',src:'y',id:716});},h=>{h.s.candy.run.mons[0].uid='wrong';},h=>{h.s.adv.battle.allies=['c:ghost'];},h=>{h.s.adv.battle.tower=8;},h=>{h.s.adv.pending={id:25};},h=>{h.s.adv.reward={};},h=>{h.s.adv.battle.enemies[0].shiny=true;},h=>{h.setModal(true);},h=>{h.namespace.Cloud.checking=true;}]){
+  const h=factoryPc();change(h);const s=h.read();assert.ok(!s?.safe&&!s?.waitable,JSON.stringify({reason:s?.reason,battle:h.s.adv.battle}));assert.equal(h.calls.length,0);
+ }
+});
+test('方块工厂播放动画时，仅已核实无关电脑允许培养，实际参战UID不动且不重建动画',async()=>{
+ const h=maxRecipeFixture();h.s.team=['t'];h.s.road=['t'];h.s.bloc={last:{team:['t']}};
+ h.namespace.App.current='bloc';h.namespace.Screens.bloc={playing:()=>true};let headers=0;h.namespace.App.refreshHeader=()=>{headers++;};
+ const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.equal(s.safe,true,s.reason);
+ assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);assert.equal(h.g.getMon('y').level,100);assert.equal(h.saveControl.refreshes(),0);assert.ok(headers>0);assert.equal(h.namespace.Screens.bloc.playing(),true);
+ const n=fixture();n.namespace.App.current='bloc';n.namespace.Screens.bloc={playing:()=>true};n.s.bloc={last:{team:['y']}};assert.equal(n.read().safe,false);
+});
+test('已核实原生浏览 candy/bloc/fete/megaRaid/noel 不误阻，交易市场等页面及未知动画保持只读',()=>{
+ for(const screen of ['candy','bloc','fete','megaRaid','noel','tower','team','pokedex','pension','map','shop','achievements','gems','underground','event','raid','friends','adventure']){
+  const h=fixture();h.namespace.App.current=screen;if(screen==='bloc')h.namespace.Screens.bloc={playing:()=>false};assert.equal(h.read().safe,true,screen+':'+h.read().reason);
+ }
+ for(const screen of ['trade','market','casino','admin','unknown','bloc']){
+  const h=fixture();h.namespace.App.current=screen;assert.equal(h.read().safe,false,screen);
+ }
+});
+
+test('已核实联赛训练战/精英馆主以及普通活动战只允许无关电脑个体，参战、未知节点和结算仍阻断',async()=>{
+ function setup(kind){
+  const h=factoryPc(),a=h.s.adv;delete a.tower;delete h.s.candy;
+  const gym=kind==='elite',event=kind==='event';a.nodes=[{type:gym?'gym':'trainer',...(event?{event:true}:gym?{leagueElite:1}:{league:true})}];
+  a.battle={kind:gym?'gym':'trainer',allies:['t'],enemies:[{id:25,shiny:false}],...(gym?{elite:1}:event?{}:{league:true})};
+  if(event)a.event={id:1};else a.league={reg:'kanto',team:['t']};
+  return h;
+ }
+ for(const kind of ['league','elite','event']){
+  const h=setup(kind),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16}),proof=JSON.stringify([h.s.adv,h.s.team,h.s.road]);
+  assert.equal(s.safe,true,kind+': '+s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(12);assert.equal(h.g.getMon('y').level,100);assert.equal(JSON.stringify([h.s.adv,h.s.team,h.s.road]),proof);
+  for(const change of [x=>{x.s.adv.battle.allies=['y'];}, x=>{x.s.adv.nodes[0]={type:'wild'};}, x=>{x.s.adv.pending={};},x=>{x.s.adv.battle.enemies[0].shiny=true;}]){
+   const n=setup(kind);change(n);assert.equal(n.read().safe,false,kind);assert.deepEqual(n.calls,[]);
+  }
+ }
+});

@@ -91,6 +91,13 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),actions:actions.length,recipeCalls};
       },
       doneRoster(){const row=get('list').querySelector('[data-uid="'+mon.uid+'"]');return {row:row?.textContent,disabled:row?.disabled,stock:get('stock-summary').textContent};},
+      async prepareFactory(){
+        safe=true;Object.assign(mon,{id:716,level:5,xp:0,location:'pc',legendary:true});delete mon.teamSlot;
+        for(const k of P.ITEMS)stock[k]=k==='exp-candy-s'?114:k==='rare-candy'?3:0;
+        values['exp-candy-s']=81;get('refresh').click();await drive(5);
+        get('list').querySelector('[data-uid="'+mon.uid+'"]').click();get('target').value='100';get('target').dispatchEvent(new Event('input',{bubbles:true}));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),actions:actions.length};
+      },
       async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
     ui.pulse();await drive(5);
     const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
@@ -190,6 +197,9 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       assert.match(state.member,/Lv.100 \/ 100/);assert.match(state.receipt,/经验糖 19 颗.*神奇糖果 30 颗/);assert.equal(state.stockSummary,'经验糖 0 · 神奇 0');
       await click(await controls('window.__pcgCandySmoke.point("next-mon")'));
       const updatedRoster=await controls('window.__pcgCandySmoke.doneRoster()');assert.ok(updatedRoster.disabled&&/Lv.100/.test(updatedRoster.row),'无需刷新名单就显示满级');assert.equal(updatedRoster.stock,'经验糖 0 · 神奇 0');
+      const factory=await controls('window.__pcgCandySmoke.prepareFactory()');await click(factory.point);
+      for(let i=0;i<30;i++){state=await controls('window.__pcgCandySmoke.state()');if(state.phase==='done'&&!state.working)break;await delay(25);}
+      assert.equal(state.level,100,'工厂战斗无关电脑成员Lv5→100');assert.equal(state.actions.length-factory.actions,117);assert.match(state.receipt,/经验糖 114 颗.*神奇糖果 3 颗/);assert.equal(state.stockSummary,'经验糖 0 · 神奇 0');
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
   console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（统一名单含电脑/队伍个体真实点击、360px及125%等效视窗）通过');

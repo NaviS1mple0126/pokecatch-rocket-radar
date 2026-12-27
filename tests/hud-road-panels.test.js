@@ -133,5 +133,5 @@ test('四页真实绑定只切可见界面，各自滚动恢复，返回偏好�
   get('pc-road-pref-interrupt').onclick();assert.equal(get('pc-road-reselect-delay').hidden,true);get('pc-auto-reselect').checked=true;api.refreshSettings();assert.equal(get('pc-road-reselect-delay').hidden,false);
   api.escape();get('pc-road-pref-journal').onclick();assert.equal(get('pc-road-journal').open,true);api.escape();assert.equal(get('pc-road-journal').open,false);
   get('pc-road-settings-close').onclick();assert.equal(api.current,'home');assert.equal(get('pc-auto-track').checked,raw.track);assert.equal(get('pc-track-berry').getAttribute('aria-pressed'),'false');assert.equal(get('pc-track').querySelector('.pc-track-heading strong').textContent,raw.target);
-  const more=get('pc-road-task-more');more.onclick();assert.equal(get('pc-road-task-menu').hidden,false);api.escape();assert.equal(get('pc-road-task-menu').hidden,true);
+  const more=get('pc-road-task-more');more.onclick();assert.equal(get('pc-road-task-menu').hidden,false);get('pc-road-task-keep').onclick();assert.equal(get('pc-road-task-menu').hidden,true);assert.equal(doc.activeElement,more);assert.equal(get('pc-auto-track').checked,raw.track);more.onclick();api.escape();assert.equal(get('pc-road-task-menu').hidden,true);
  });

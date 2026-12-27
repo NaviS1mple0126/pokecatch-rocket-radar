@@ -10,19 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [hud]
+        task: [full, hud, nature, nursery, trade, candy, title-continue, navigation, berries]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '219c7ca55acf2ddb5f1fb2a7b9ef14524971e5cb' }}
+          ref: ${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '389f4cfdf7d44400630a4d1595eb62c690f9f884' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '219c7ca55acf2ddb5f1fb2a7b9ef14524971e5cb' }}') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '${{ matrix.task == 'hud-before' && '16c2627a8559c1122690d7211a08f3e671939cc0' || 'b2a77f3d72bd824f596e2508c34966389652f5d1' }}') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.task == 'hud-before' && '6d1f8f8541898146943e8c06bda3674b6763ba60' || '389f4cfdf7d44400630a4d1595eb62c690f9f884' }}') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '${{ matrix.task == 'hud-before' && '16c2627a8559c1122690d7211a08f3e671939cc0' || '55f1433427d640d2f8df73adce7d20e657f1e7a2' }}') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source

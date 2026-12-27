@@ -139,7 +139,7 @@
           evoAt=now;evolution=null;
           try{const value=root.PCG_NATIVE_NAVIGATION?.evolutionSummary?.();
             if(value?.scope===snapshot.scope&&Math.abs(value.observedAt-now)<=1000&&Array.isArray(value.entries)&&value.entries.length<=3&&
-              Number.isSafeInteger(value.count)&&value.count>=value.entries.length&&value.count<=512&&Number.isSafeInteger(value.readyCount)&&value.readyCount>=0&&value.readyCount<=value.count)evolution=value;
+              Number.isSafeInteger(value.count)&&value.count>=value.entries.length&&value.count<=512&&Number.isSafeInteger(value.readyCount)&&value.readyCount>=0&&value.readyCount<=value.count&&(value.trainingCount===undefined||Number.isSafeInteger(value.trainingCount)&&value.trainingCount>=0&&value.trainingCount<=value.count-value.readyCount))evolution=value;
           }catch{}
         }
       }

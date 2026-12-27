@@ -70,6 +70,35 @@
       const rows=scan.rows.slice(offset,offset+limit),total=scan.rows.length;
       return {scope:e.scope,complete:true,scanId:scan.id,checked:scan.checked,unreadable:scan.unreadable,teamCount:scan.teamCount,total,offset,nextOffset:offset+limit<total?offset+limit:null,rows,...items};
     }
+    // 独立活动只允许未参与的电脑原体。不能调用 activeTeam()，因为原生会改写 road。
+    const uidList=xs=>Array.isArray(xs)&&xs.every(v=>typeof v==='string'&&v.length>0&&v.length<=128)&&new Set(xs).size===xs.length;
+    function independentPc(e,target,occupied,b,node){
+      const {adv,save}=e.c;
+      if(!occupied||occupied.has(target)||adv.pending||adv.reward||adv.zone)return false;
+      const allies=b?.allies;
+      if(b&&(!['trainer','gym'].includes(b.kind)||node?.type!==b.kind||!uidList(allies)||!allies.length||
+        !Array.isArray(b.enemies)||!b.enemies.length||!b.enemies.every(m=>m&&P.nat(m.id)&&m.id>0&&m.shiny===false&&e.g.DEX?.[m.id]&&!m.veiled&&!m.mask&&!m.spirit&&!m.boss)))return false;
+      if(adv.tower){
+        if(adv.event||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(e.c))return false;
+        const kind=adv.tower.kind??'tower',run=save[kind]?.run,prefix=kind==='candy'?'c:':'t:';
+        const copies=run.mons.map(m=>m.uid),sources=run.mons.map(m=>m.src);
+        return uidList(copies)&&uidList(sources)&&sources.every(uid)&&!sources.includes(target)&&
+          run.mons.every(m=>m.uid===prefix+m.src)&&(!b||allies.every(id=>copies.includes(id)&&e.g.getMon(id)?.uid===id));
+      }
+      if(!b||!allies.every(id=>e.g.getMon(id)?.uid===id))return false;
+      if(adv.league){
+        const l=adv.league;
+        return !adv.event&&typeof l.reg==='string'&&!!l.reg&&uidList(l.team)&&l.team.length>0&&allies.every(id=>l.team.includes(id)||save.road?.includes(id))&&
+          (b.kind==='trainer'&&node.league===true&&b.league===true||b.kind==='gym'&&P.nat(node.leagueElite)&&node.leagueElite>0&&b.elite===node.leagueElite);
+      }
+      if(adv.event)return !adv.event.raid&&!adv.event.fete&&P.nat(adv.event.id)&&adv.event.id>0&&node.event===true&&!node.raidRun;
+      // 某些馆主/训练家可能带传说个体；只有确实普通训练战且与原体无关才放行。
+      return !['roam','roamer','megaRaid','boss','raid','special','phenom','way','static','zone','elite','league','leagueElite','chapterBoss','tower','event','reward','nocatch','spirit','chroma'].some(k=>b[k]||node[k]);
+    }
+    function blocPlayback(e){
+      if(e.ns.App?.current!=='bloc')return false;
+      try{return e.ns.Screens?.bloc?.playing?.();}catch{return null;}
+    }
     // Lightweight wait-only gate (never used as transaction evidence). It reads
     // scope, compatibility, battle/modal and current active identities, not the PC.
     function availability(e,target){
@@ -82,11 +111,15 @@
       const ordinary=!!b&&normalKinds.includes(b.kind)&&node?.type===b.kind&&!special.some(k=>b[k]||node[k])&&!protectedStage&&
         Array.isArray(b.enemies)&&b.enemies.length>0&&b.enemies.every(m=>m&&P.nat(m.id)&&m.id>0&&m.shiny===false&&!special.some(k=>m[k])&&e.g.DEX?.[m.id]&&
           !['legendary','mythical','mega','unique'].some(k=>e.g.DEX[m.id][k]));
-      const inBattle=!!(b&&occupied?.has(target)),verifiedOrdinary=ordinary&&build==='9cd34683c1'&&getActualBuild()==='9cd34683c1';
+      const knownBuild=build==='9cd34683c1'&&getActualBuild()==='9cd34683c1',inBattle=!!(b&&occupied?.has(target)),verifiedOrdinary=ordinary&&knownBuild;
+      const independent=knownBuild&&independentPc(e,target,occupied,b,node),playing=blocPlayback(e);
+      // 方块工厂已先保存战斗结果，随后只播放动画；原生记录的参战UID仍需核实。
+      const blocTeam=e.s.bloc?.last?.team,blocAllowed=playing===false||playing===true&&knownBuild&&uidList(blocTeam)&&blocTeam.length>0&&!blocTeam.includes(target)&&!occupied?.has(target);
       const other=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null)||
-        (protectedStage||b&&!ordinary?'等待特殊或未核实战斗结算':'');
+        (adv.pending||adv.reward?'等待捕获或奖励结算':'')||(!blocAllowed?'等待方块工厂参战成员或动画核实':'')||
+        ((protectedStage||b&&!ordinary)&&!independent?'等待特殊战斗结算（仅无关电脑成员可培养）':'');
       const waiting=inBattle&&!verifiedOrdinary,reason=other||(waiting?'队伍成员正在战斗，等待结算':'');
-      return {build,safe:!reason,waitable:!other&&waiting,reason};
+      return {build,safe:!reason,waitable:!other&&waiting,reason,headerOnly:independent&&e.ns.App?.current==='adventure'||playing===true};
     }
     function status(req,c){
       const e=env(c);if(!e?.ready||req.scope!==e.scope||!uid(req.uid))return null;
@@ -200,7 +233,11 @@
         else{
           b.before=before=final;
           listScan=null;
-          if(final.safe)try{if(typeof e.ns.App?.refresh!=='function')throw Error('原生刷新不可用');e.ns.App.refresh();}catch{refreshFailed=true;}else refreshFailed=true;
+          if(final.safe)try{
+            // 独立活动/方块动画中不重建整个战斗场景；仅刷新原生头部，插件自身结果照常即时刷新。
+            if(final.headerOnly){if(typeof e.ns.App?.refreshHeader!=='function')throw Error('原生头部刷新不可用');e.ns.App.refreshHeader();}
+            else{if(typeof e.ns.App?.refresh!=='function')throw Error('原生刷新不可用');e.ns.App.refresh();}
+          }catch{refreshFailed=true;}else refreshFailed=true;
         }
       }
       const finished=evolution||!P.totalUse(b.remaining)||!!reason||ambiguous;

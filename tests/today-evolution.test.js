@@ -85,3 +85,71 @@ test('缺道具仍提示但仅已找到一次且商店解锁才可购买；初�
  delete h.ns.CONFIG.SHOP;A.equal(one().buyable,false);A.equal(one().ready,false);
  h.s.items.sachet=1;A.equal(one().ready,true);A.equal(one().buyable,undefined);
 });
+
+test('夜间可补加成的顽皮熊猫未达32级才显示待培养：原生可达等级、家族资格、精确UID和当前时段复核',()=>{
+ const h=game();let capped=100,allowed=true,family=false;Object.assign(h.g,{capFor:()=>capped,reached:()=>allowed,evoBlocked:()=>family});
+ h.pan.level=22;const training=()=>h.read().entries.find(x=>x.kind==='training');
+ A.equal(training(),undefined);h.night(true);
+ A.deepEqual(training(),{uid:'pan',id:674,to:675,bonus:true,kind:'training',ready:false,level:22,required:32,when:'night'});A.equal(h.read().trainingCount,1);A.equal(h.read().readyCount,1);
+ capped=30;A.equal(training(),undefined);capped=100;allowed=false;A.equal(training(),undefined);allowed=true;family=true;A.equal(training(),undefined);family=false;
+ h.g.shinyDexIds=()=>[683];A.equal(training(),undefined);h.g.shinyDexIds=()=>[675,683];
+ h.s.dex[675]={shiny:true};A.equal(training(),undefined);delete h.s.dex[675];h.rank(1);A.equal(training(),undefined);h.rank(0);
+ h.ns.EVOLUTIONS[674][0].party=1;A.equal(training(),undefined);delete h.ns.EVOLUTIONS[674][0].party;
+ h.s.mons.push({...h.pan,uid:'nearer',level:30});A.equal(training().uid,'nearer');A.equal(h.read({id:674,to:675,uid:'pan'}).entries[0].uid,'pan');
+ h.pan.level=32;A.equal(h.read().entries.find(x=>x.to===675).ready,true);A.equal(training(),undefined);
+});
+test('今日行动去培养原生桥：工厂战中仅打开确切顽皮熊猫详情；目标等级、时段或资格变更则拒绝',()=>{
+ const native=harness({clock:true,build:'9cd34683c1'}),g=native.namespace.Game,fixture=game();fixture.night(true);fixture.pan.level=22;
+ native.set({...native.get(),...fixture.s,trainer:native.get().trainer,adv:{...native.get().adv,gifts:{sachet:1},tower:{kind:'candy'},battle:{kind:'trainer',tower:91}}});
+ const s=native.get();Object.assign(g,Object.fromEntries(Object.entries(fixture.g).filter(([k])=>k!=='S'&&k!=='getMon')),{getMon:uid=>native.get().mons.find(m=>m.uid===uid),capFor:()=>100,reached:()=>true,evoBlocked:()=>false});
+ Object.assign(native.namespace,{...Object.fromEntries(Object.entries(fixture.ns).filter(([k])=>!['Game','STORY','TabLock'].includes(k))),Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});
+ native.namespace.STORY.REGIONS=[{dex:[650,721]}];native.native.navigator={onLine:true};native.document.hasFocus=()=>true;
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../today-evolution-native.js'),'utf8'),native.native);
+ let screen='adventure';native.namespace.App={get current(){return screen;},show(k){native.calls.push(['show',k]);screen=k;}};
+ native.namespace.UI={monDetail(uid){native.calls.push(['detail',uid]);}};
+ const report=native.bridge.evolutionSummary(),row={...report.entries.find(x=>x.kind==='training'),scope:report.scope};
+ A.equal(row.uid,'pan');const before=JSON.stringify(s);A.equal(native.bridge.openEvolution(row).ok,true);A.deepEqual(native.calls,[['show','team'],['detail','pan']]);A.equal(JSON.stringify(s),before);
+ fixture.night(false);A.equal(native.bridge.openEvolution(row).ok,false);fixture.night(true);
+ s.mons.find(m=>m.uid==='pan').level=32;A.equal(native.bridge.openEvolution(row).ok,false);A.equal(native.calls.length,2);
+});
+test('今日行动真实入口：待培养和现有进化提示分开，点击精确目标且不显示缺道具误计',()=>{
+ const {load}=require('./helpers.cjs'),ctx=load(),ui=ctx.PCG_TODAY_UI,els=new Map(),calls=[];
+ const get=id=>{if(!els.has(id))els.set(id,{dataset:{},hidden:false,textContent:'',removeAttribute(){}});return els.get(id);};
+ const panel={innerHTML:'',querySelector:id=>get(id)},view=ui.bind({querySelector:()=>panel},{canNavigate:()=>true,navigate:()=>false,openEvolution:e=>{calls.push(e);return {ok:true};}});
+ const report={scope:'42:1|all',observedAt:time,count:1,readyCount:0,trainingCount:1,entries:[{uid:'pan',id:674,to:675,bonus:true,kind:'training',ready:false,level:22,required:32,when:'night'}]};
+ view.render(null,null,{evolution:report},report.scope);A.equal(get('#pc-today-evolution').hidden,false);A.match(get('#pc-today-evolution-text').textContent,/去培养.*22→32.*夜间/);A.match(get('#pc-today-evolution-proof').textContent,/缺道具 0 种.*待培养 1 种/);
+ get('#pc-today-evolution-first').onclick();A.equal(calls[0].uid,'pan');A.equal(calls[0].kind,'training');
+});
+
+function dexMonHarness(){
+ const h=harness({clock:true}),g=h.namespace.Game;let screen='adventure';
+ h.document.hasFocus=()=>true;h.native.navigator={onLine:true};
+ const mon={uid:'pc-y',id:366,shiny:true,level:30};
+ h.set({...h.get(),mons:[mon],team:[]});
+ g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);
+ h.namespace.App={get current(){return screen;},show(name){h.calls.push(['show',name]);screen=name;}};
+ h.namespace.UI={monDetail(uid){h.calls.push(['detail',uid]);}};
+ return {h,mon,target:()=>({scope:h.isolated.PCG_BERRIES.scope(h.bridge.read(true)),uid:'pc-y',id:366,shiny:true})};
+}
+
+test('库存去培养可在糖果工厂及其他稳定特殊战斗打开精确原生详情；进图、结算和账号保护不扩大',()=>{
+ for(const flag of ['tower','event','zone','league']){
+   const {h,target}=dexMonHarness();h.set({...h.get(),adv:{...h.get().adv,[flag]:{kind:'candy'},battle:{kind:'trainer',tower:91}}});
+   const before=JSON.stringify(h.get()),r=h.bridge.openDexMon(target());A.equal(r.ok,true,flag);A.deepEqual(h.calls,[['show','team'],['detail','pc-y']]);A.equal(JSON.stringify(h.get()),before);
+ }
+ for(const flag of ['pending','reward']){
+   const {h,target}=dexMonHarness();h.set({...h.get(),adv:{...h.get().adv,tower:{kind:'candy'},[flag]:true}});
+   A.equal(h.bridge.openDexMon(target()).ok,false,flag);A.deepEqual(h.calls,[]);
+ }
+});
+
+test('紧凑首页最多三个机会：四个可立即进化时保留一个当前时段待培养，达标则回到原排序',()=>{
+ const h=game();h.night(true);h.pan.level=22;
+ Object.assign(h.g,{capFor:()=>100,reached:()=>true,evoBlocked:()=>false,shinyDexIds:()=>[675,683,2,5,8,10],
+ levelEvolution:m=>{const e=h.ns.EVOLUTIONS[m.id]?.[0];return e?.level&&m.level>=e.level?e:null;}});
+ for(const [id,to] of [[1,2],[4,5],[7,8],[9,10]]){
+   h.s.mons.push({uid:'ready'+id,id,level:20,shiny:true});h.ns.EVOLUTIONS[id]=[{to,level:16}];h.g.DEX[id]={};h.g.DEX[to]={};
+ }
+ const value=h.read();A.equal(value.entries.length,3);A.equal(value.readyCount,5);A.equal(value.trainingCount,1);A.equal(value.entries[2].kind,'training');A.equal(value.entries[2].uid,'pan');A.ok(value.entries.slice(0,2).every(x=>x.ready));
+ h.pan.level=32;const done=h.read();A.equal(done.trainingCount,0);A.ok(done.entries.every(x=>x.ready));A.equal(done.count,6);
+});

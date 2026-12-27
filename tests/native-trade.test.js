@@ -177,3 +177,25 @@ test('大批 NPC 订单通过真实导航事件桥读取，超限或异常明确
  const limited=h.bridge.tradeStatus({scanView:true});
  assert.equal(limited.boardReady,false);assert.match(limited.boardReason,/安全上限/);assert.equal(limited.scope,scope);
 });
+
+test('独立糖果工厂/对战塔可从冒险页打开原生交换，楼层、复制身份或结算异常时不打开',()=>{
+ for(const kind of ['candy','tower']){
+  const make=()=>{
+   const h=nurseryHarness({build:'9cd34683c1'}),ns=h.namespace,s=h.get(),candy=kind==='candy',floor=7;
+   ns.Clock={sure:true,steady:()=>h.native.Date.now()};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3};
+   ns.App={current:'adventure',show(screen){this.current=screen;h.calls.push(['show',screen]);}};
+   h.set({...s,[kind]:{run:{floor,mons:[{uid:(candy?'c:':'t:')+'x',src:'x',id:25}]}},
+    adv:{...s.adv,tower:candy?{kind,back:1}:{back:1},nodes:[{type:'trainer',tower:floor,candy}],node:0,
+    battle:{kind:'trainer',tower:floor,enemies:[{id:5}]}}});
+   return h;
+  };
+  const h=make(),before=JSON.stringify(h.get());assert.equal(h.bridge.tradeAct({kind:'open',scope:h.bridge.liveScope()}).called,true);
+  assert.deepEqual(h.calls,[['show','trade']]);assert.equal(JSON.stringify(h.get()),before);
+  for(const change of [s=>{s.adv.battle.tower++;},s=>{s[kind].run.mons[0].uid='x';},s=>{s.adv.pending={};},s=>{s.adv.reward={};}]){
+   for(const screen of ['adventure','trade']){
+    const b=make(),s=b.get();change(s);b.namespace.App.current=screen;
+    const r=b.bridge.tradeAct({kind:'open',scope:b.bridge.liveScope()});assert.equal(r.called,false,kind+' '+screen);assert.deepEqual(b.calls,[]);
+   }
+  }
+ }
+});

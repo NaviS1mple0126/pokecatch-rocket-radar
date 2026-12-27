@@ -237,3 +237,10 @@
 #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title > div:first-child { margin-right:auto; }
 #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title .pc-count { font-size:11.5px; }
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel #pc-road-browser .pc-list-title .pc-road-search-filters { flex:1 1 auto; }
+
+/* 取消目标的明确次级动作；确认仅在原任务卡展开，返回不改变授权。 */
+#pc-hud #pc-road-current #pc-road-task-more { color:var(--pc-muted);border-color:var(--pc-line);background:var(--pc-surface); }
+#pc-hud #pc-road-current #pc-road-task-menu { display:flex;flex-wrap:wrap;gap:5px;align-items:center; }
+#pc-hud #pc-road-current #pc-road-task-menu[hidden] { display:none!important; }
+#pc-hud #pc-road-current #pc-road-task-menu small { flex:1 1 170px;font-size:12px; }
+#pc-hud #pc-road-current #pc-road-task-keep { margin-left:auto; }
