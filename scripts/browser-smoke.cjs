@@ -528,7 +528,7 @@ async function main() {
       assert.equal(unlocked, true, 'Edge 取消/超时后操作锁未正确释放');
       const fallbackResult = await inspect(`(async () => {
         const read=PCG_SAVE.read,available=PCG_NATIVE_NAVIGATION.available,prepare=PCG_MAP_ACTIONS.prepare;
-        const evaluate=PCG_TRACKING.evaluate,landing=PCG_TRACKING.landing;
+        const evaluate=PCG_TRACKING.evaluate,landing=PCG_TRACKING.landing,landed=PCG_TRACKING.landed;
         const saved=PCG_NATIVE_NAVIGATION.read(true),base=saved.wildN;
         const map=document.createElement('section');map.id='screen-map';map.className='active';
         map.innerHTML='<div class="mp-row sel" data-ch="0">目标章节</div><div style="height:1600px"></div><button class="mp-restart" data-restart="0">重新开始</button>';
@@ -541,13 +541,13 @@ async function main() {
         const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,busy:()=>false,lock(){}});
         try {
           PCG_SAVE.read=()=>saved;PCG_NATIVE_NAVIGATION.available=()=>false;
-          PCG_TRACKING.evaluate=()=>({state:'ready'});PCG_TRACKING.landing=()=>({entryK:base});
+          PCG_TRACKING.evaluate=()=>({state:'ready'});PCG_TRACKING.landed=PCG_TRACKING.landing=()=>({entryK:base});
           PCG_MAP_ACTIONS.prepare=async (...args)=>{const result=await prepare(...args);if(++prepared===1)row.classList.remove('sel');return result;};
           runner.pulse();await new Promise(r=>setTimeout(r,20));runner.pulse();await new Promise(r=>setTimeout(r,20));
           return {prepared,clicks,restarted:!!target.restarted};
         } finally {
           runner.cancel();map.remove();PCG_SAVE.read=read;PCG_NATIVE_NAVIGATION.available=available;
-          PCG_MAP_ACTIONS.prepare=prepare;PCG_TRACKING.evaluate=evaluate;PCG_TRACKING.landing=landing;
+          PCG_MAP_ACTIONS.prepare=prepare;PCG_TRACKING.evaluate=evaluate;PCG_TRACKING.landing=landing;PCG_TRACKING.landed=landed;
         }
       })()`);
       assert.deepEqual(fallbackResult, { prepared: 2, clicks: 1, restarted: true }, '前台重绘/屏外按钮未正确恢复');

@@ -819,13 +819,13 @@
           retry.message = '';
         }
       }
-      const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
+      window.PCG_CAPTURE_OUTCOME.observeEncounter(track,save);const roundEnded = track && track.scope === window.PCG_BERRIES.scope(save) && !track.failure &&
         window.PCG_TRACKING_CONTROLLER.round(track, save, base) === 'ended';
       if (roundEnded) {
-        padding?.returner.observe(track, save); const result = window.PCG_CAPTURE_OUTCOME.settlement(track.captureBefore, save, window.PCG_NATIVE_NAVIGATION?.evidence?.(track));
+        padding?.returner.observe(track, save); const outcome=window.PCG_CAPTURE_OUTCOME.roundResult(track,save,t=>window.PCG_NATIVE_NAVIGATION?.evidence?.(t)), result=outcome.text;
         $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
         journal.record('result', result, track, save);
-        if(track.fixedTarget){reservation.paused('目标战斗已结束，但没有对应新异色入包证据，结果待核实');track.failure='对应异色入包待核实';autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}else if ((track.restarted || !reservation.locked || reservation.record?.oneTimeTrack&&!reservation.record?.keys.length) && reservation.matches(track)) { reservation.complete(); roadBrowser.finish(track.K); }
+        if(outcome.stop||track.fixedTarget){if(reservation.active)reservation.paused(result);track.failure=result;autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}else if ((track.restarted || !reservation.locked || reservation.record?.oneTimeTrack&&!reservation.record?.keys.length) && reservation.matches(track)) { reservation.complete(); roadBrowser.finish(track.K); }
       }
       if (autoTrack && roundEnded && !track.fixedTarget) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if ((autoTrack||!browseInput)&&!padding?.returner.active && !reservation.active && !hasChosenTarget && recoveryRows.length) {
@@ -840,7 +840,7 @@
         const resolved = window.PCG_TRACKING.resolveDeferred(track, row, base, runner?.lead || 5, contextKey);
         if (resolved) { runner?.cancel(); track = resolved; }
       }
-      let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
+      let checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);if(track?.landingRecoveryUsed&&!track.restarted&&(checked.state==='missed'||checked.recoverable)){runner?.cancel();padding?.cancel();Object.assign(track,{restarted:true,landingUnverified:true});checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);}
       if (track && checked.state === 'paused' && /账号|进度回退|已离开目标章节|已切换来源章节/.test(checked.reason || '')) {
         track.failure = checked.reason; track.failureCode ||= checked.failureCode || 'source-unsafe';
       }
@@ -872,7 +872,7 @@
           checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
         }
       }
-      if(track?.fixedTarget&&track.failure&&autoTrack){reservation.paused(track.failure);autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}
+      if((track?.fixedTarget||track?.landingRecoveryUsed)&&track.failure&&autoTrack){if(reservation.active)reservation.paused(track.failure);autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}
       if(autoTrack&&!offlineHold&&track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&(checked.state==='missed'||checked.recoverable&&/暂无|条件已变化|节点已变化|暂不可遇见/.test(checked.reason||''))){runner?.cancel();padding?.cancel();reservation.awaitNext();checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);}
       if(autoTrack&&!offlineHold&&reservation.record?.needsNext){const result=fixedSearch({record:reservation.record,scope:window.PCG_BERRIES.scope(save),base,scan,odds,contextKey,routeFor:hit=>buildRouting(save,base,base+hit.gap,engine,odds,hit.tier),enrich});if(result?.unknown){reservation.paused(result.reason);autoTrack=$('pc-auto-track').checked=false;roadPrefs.remember();}else if(result?.row&&reservation.advanceFixed(result.row,result.K,contextKey,result.tier,save,base,chooseTarget)){checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);}}
       if (track && window.PCG_TRACKING_RECOVERY.releaseHandoff?.(track, checked, base, runner?.lead || 5)) {
@@ -963,7 +963,7 @@
     } });
   function pulseRoad() {
     if(!riskAccepted()||document.hidden||(offlineHold&&!padding?.returner.active&&!runner?.busy&&!runner?.critical)||(!track&&!reservation.paddingTrack&&!padding?.returner.active&&!padding?.active&&!runner?.busy&&!runner?.critical))return; const observed = readTargetBerry();
-    journal.observe(track, observed); padding?.returner.observe(track, observed);
+    window.PCG_CAPTURE_OUTCOME.observeEncounter(track,observed);journal.observe(track, observed); padding?.returner.observe(track, observed);
     const before=track, stamp=track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'), urgent=()=>fastPadding||padding?.returner.active||padding?.busy||runner?.busy||runner?.critical;
     const wasUrgent=urgent(); runner?.observeNatural?.(observed); const held = padding?.pulse();
     if (!held) runner?.pulse(wasUrgent || urgent() || before !== track ? undefined : observed);

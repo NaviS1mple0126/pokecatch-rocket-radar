@@ -13,14 +13,18 @@
     }
     // Ownership is verified independent of target selection. Exclude external/copy identities,
     // pension/underground/trade records even if a stale PC alias exists.
-    function ownRows(e){
-      const {s}=e,away=new Set(),counts=new Map(),mark=m=>{const u=m?.mon?.uid??m?.uid??m;if(!uid(u))return false;away.add(u);return true;};
+    function awayUids(s){
+      const away=new Set(),mark=m=>{const u=m?.mon?.uid??m?.uid??m;if(!uid(u))return false;away.add(u);return true;};
       if(!Array.isArray(s.mons)||s.mons.length>20000||!Array.isArray(s.team)||s.team.some(x=>!uid(x))||
         s.pension?.mons!=null&&!Array.isArray(s.pension.mons)||s.under?.slots!=null&&!Array.isArray(s.under.slots))return null;
       for(const x of s.pension?.mons||[])if(!mark(x))return null;
       for(const slot of s.under?.slots||[]){if(slot==null)continue;if(!Array.isArray(slot.mons))return null;for(const x of slot.mons)if(!mark(x))return null;}
       for(const k of ['worldOuts','mktOut']){if(s[k]!=null&&!Array.isArray(s[k]))return null;for(const x of s[k]||[])if(x?.mon&&!mark(x.mon))return null;}
       for(const x of [s.tradeIn,s.tradeOut])if(x?.mon&&!mark(x.mon))return null;
+      return away;
+    }
+    function ownRows(e){
+      const s=e.s,away=awayUids(s),counts=new Map();if(!away)return null;
       for(const m of s.mons)if(uid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
       return s.mons.filter(m=>uid(m?.uid)&&counts.get(m.uid)===1&&!away.has(m.uid)&&!m.lent&&nat(m.id)&&m.id>0&&nat(m.level)&&m.level>=1&&m.level<=100);
     }
@@ -106,13 +110,66 @@
       if(!live?.safe||!P.same(live,cfg.snapshot))return fail('当前精灵/库存或游戏状态已变化');
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');
-      grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live};
-      return {available:true,ok:true,grant:grant.id,expires:grant.expires,maxBatch:P.BATCH_LIMIT};
+      const maxRecipe=cfg.wholeRecipe===true&&live.build==='9cd34683c1'&&getActualBuild()==='9cd34683c1'?P.RECIPE_LIMIT:0;
+      grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live,maxRecipe};
+      return {available:true,ok:true,grant:grant.id,expires:grant.expires,maxBatch:P.BATCH_LIMIT,maxRecipe};
+    }
+    // A whole recipe is one synchronous event. Before/after the event require
+    // full ownership proof, inside it recheck the original native individual,
+    // scope, inventory, status and next native XP cost without rescanning the PC.
+    // Never disable or alter the application's save machinery.
+    function actRecipe(x,b,c){
+      const recipe=P.counts(x.recipe),count=recipe&&P.totalUse(recipe);
+      if(!b.maxRecipe||getActualBuild()!=='9cd34683c1'||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
+      const live=status(x,c),e=env(c);
+      if(!e||e.g.saveFailed===true||!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)){grant=null;return fail('现场状态、保存、名单或剩余授权已变化');}
+      const raw=e.g.getMon(b.uid),roster=e.s.mons,index=roster.indexOf(raw),items=Object.fromEntries(P.ITEMS.map(k=>[k,0])),start=now(),entry=e.g.useItem;
+      if(index<0){grant=null;return fail('所选个体不在已核实名单');}
+      let before=live,evolution=false,ambiguous=false,reason='',yielded=false;
+      const length=roster.length,known=()=>P.totalUse(items)>0;
+      function fast(expected){
+        const current=env();if(!current||current.g!==e.g||current.s!==e.s||current.scope!==b.scope||current.s.mons!==roster||roster.length!==length||roster[index]!==raw||raw.uid!==b.uid||raw.lent||current.g.useItem!==entry)return null;
+        const away=awayUids(current.s);if(!away||away.has(b.uid))return null;
+        const m=identity(current,raw),v=stock(current),gate=availability(current,b.uid),region=current.g.currentRegion()?.key;
+        if(!m?.eligible||!v||!uid(region)||region!==expected.region||(gate.build??null)!==(expected.build??null))return null;
+        const {eligible,...mon}=m,costs=expected.costs;
+        if(!['uid','id','shiny','location','rank','level','cap','xp'].every(k=>mon[k]===expected.mon[k])||
+          !P.ITEMS.every(k=>v.stock[k]===expected.stock[k])||!P.EXP.every(k=>v.values[k]===expected.values[k])||
+          mon.level<mon.cap&&current.g.xpForNext(mon.level,raw)!==costs[mon.level])return null;
+        return {scope:current.scope,observedAt:now(),sourceReady:current.ready,...gate,mon,region,costs,...v};
+      }
+      outer:for(const key of P.ITEMS)for(let i=0;i<recipe[key];i++){
+        const n=P.next(before,key);if(!n||n.level>b.target){reason='喂食可能超过确认目标';break outer;}
+        if(!before.safe){reason=before.reason||'批次内现场条件已变化';break outer;}
+        const expected={...before,mon:{...before.mon,...n},stock:{...before.stock,[key]:before.stock[key]-1},costs:before.costs.map((value,j)=>j<n.level?0:value)};
+        try{
+          const value=e.g.useItem(b.uid,key),after=fast(expected);
+          if(e.g.saveFailed===true){ambiguous=true;reason='原生保存失败，喂食结果待核实';break outer;}
+          if(!value||!after){ambiguous=true;reason='原生喂食结果待核实，禁止重试';break outer;}
+          b.remaining[key]--;items[key]++;b.before=before=after;
+          evolution=!!value.evolve;
+          if(evolution||!P.totalUse(b.remaining))break outer;
+          if(P.totalUse(items)<count&&now()-start>=180){yielded=true;break outer;}
+        }catch{ambiguous=true;reason='原生结果待核实，禁止重试';break outer;}
+      }
+      // Even after an unexpected native response, no new native operation.
+      // The known prefix is returned solely for the receipt/unknown-result log.
+      if(!ambiguous&&known()){
+        const final=status(x,context());
+        if(!final||!P.same(before,final)){ambiguous=true;reason='批次结束原生身份或库存待核实，禁止重试';}
+        else b.before=before=final;
+      }
+      const finished=evolution||!P.totalUse(b.remaining)||!!reason||ambiguous;
+      if(finished)grant=null;
+      if(!known()&&!ambiguous)return fail(reason||'无可执行配方');
+      return {available:true,called:true,ok:!ambiguous,after:before,evolution,finished,yielded,unknown:ambiguous,verifiedUse:items,reason};
     }
     function act(req,c){
       if(!nat(req.action)||req.action<=lastAction||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('操作已过期');
       lastAction=req.action;const x=req.intent,b=grant;
-      if(!b||req.grant!==b.id||b.expires<=now()||x?.scope!==b.scope||x.uid!==b.uid||!P.ITEMS.includes(x.key))return fail('无有效糖果授权');
+      if(!b||req.grant!==b.id||b.expires<=now()||x?.scope!==b.scope||x.uid!==b.uid)return fail('无有效糖果授权');
+      if(x.recipe!==undefined)return actRecipe(x,b,c);
+      if(!P.ITEMS.includes(x.key))return fail('无有效糖果授权');
       const live=status(x,c),key=P.ITEMS.find(k=>b.remaining[k]>0);
       if(!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)||x.key!==key||!b.remaining[key]){grant=null;return fail('现场状态、名单或剩余授权已变化');}
       const count=x.count??1;if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>b.remaining[key]){grant=null;return fail('批量数量超过确认授权');}

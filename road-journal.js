@@ -59,14 +59,15 @@
       sync(save);
       if (!track || track.scope !== scope) return;
       const key = track.id + ':' + track.K, a = save.adv || {};
-      const current = { key, chapter: a.chapter, targetChapter: track.chId, restarted: !!track.restarted,
+      const current = { key, chapter: a.chapter, targetChapter: track.chId, restarted: !!track.restarted, retry:!!track.landingRecoveryUsed,
         failure: track.failure || '', state: state?.state, reason: state?.reason || '' };
       if (!previous || previous.key !== key) record('selected', (track.manual ? '手动选择目标：' : '自动选择目标：') + (root.PC_DATA[track.id]?.n || '#' + track.id), track, save);
       else {
         if (previous.targetChapter !== current.targetChapter) record('route', '目标路线重新规划', track, save);
         if (previous.chapter !== current.chapter) record(current.restarted ? 'route' : 'source',
           current.restarted ? '已确认进入目标章节，不再自动重开本轮' : '观察到来源章节变化，是否可继续以追踪复核为准', track, save);
-        if (!previous.restarted && current.restarted) record('landing', '原生进图落点已通过核对', track, save);
+        if (!previous.retry&&current.retry)record('landing','实地图 '+(track.landingRoute??'未知')+' 与计划 '+(track.expectedRoute??'未知')+' 不同；仅一次改用同目标下一入口 K '+track.entryK,track,save);
+        if (!previous.restarted && current.restarted) record('landing', (track.landingUnverified?'原生进图已发生，实际地图落点未通过物种核对':'实际地图落点已通过核对')+' · 计划 '+(track.expectedRoute??'未知')+' / 实际 '+(track.landingRoute??'未知')+' · 节点 '+(track.landingIndex??'未知')+' · '+(track.landingPhase??'未知时段')+'/'+(track.landingWeather??'无天气或未知')+' · 预计物种 '+(track.landingSpecies?.join(',')||'未知'), track, save);
         if (current.failure && previous.failure !== current.failure) record('state', current.failure, track, save);
         if (state && (previous.state !== current.state || previous.reason !== current.reason))
           record('state', current.reason || root.PCG_ROAD_JOURNAL.stateName(current.state), track, save);
@@ -85,7 +86,7 @@
       previous = current;
       const b = a.battle, enemy = b?.enemies?.find(e => e?.shiny);
       if (enemy && (b.wk === track.K || enemy.wk === track.K))
-        record('encounter', enemy.id === track.id ? '实遇目标异色；等待结算入包证据' : '实遇异色与所选物种不一致，保留实际阶段记录', track, save, { enemy: enemy.id });
+        record('encounter', (enemy.id === track.id ? '实遇目标异色；等待结算入包证据' : '实遇异色与所选物种不一致，保留实际阶段记录')+' · 原生捕获率 '+(b.rate??'未知')+' · 捕获开关 '+(a.capture?.on===true?'开':a.capture?.on===false?'关':'未知')+' / 异色优先 '+(a.capture?.shiny===true?'开':a.capture?.shiny===false?'关':'未知'), track, save, { enemy: enemy.id });
     }
     function navigation(track, save, text) {
       if (!track || !save || !text || track.restarted) return;

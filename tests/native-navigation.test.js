@@ -190,7 +190,7 @@ test('追踪器使用实时序号与逐帧观察完成进章，存档未更新�
   const track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 98, entryK: 100,
     entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(s) };
   h.isolated.PCG_TRACKING.evaluate = (t, state, base) => ({ state: t.entries.includes(base) ? 'ready' : 'pending' });
-  h.isolated.PCG_TRACKING.landing = (t, state, base) => ({ entryK: base, j: t.K - base });
+  h.isolated.PCG_TRACKING.landed = h.isolated.PCG_TRACKING.landing = (t, state, base) => ({ entryK: base, j: t.K - base });
   const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => true, busy: () => false, lock() {} });
   runner.pulse();
   await new Promise(resolve => setImmediate(resolve));
@@ -215,7 +215,7 @@ test('原生逐帧回调遇停止、换目标、后台、换号、果子互斥�
     let track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 98, entryK: 100,
       entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(h.bridge.read()) };
     h.isolated.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
-    h.isolated.PCG_TRACKING.landing = (t, s, base) => ({ entryK: base });
+    h.isolated.PCG_TRACKING.landed = h.isolated.PCG_TRACKING.landing = (t, s, base) => ({ entryK: base });
     const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track,
       enabled: () => enabled, busy: () => busy, lock() {} });
     runner.pulse(); await new Promise(resolve => setImmediate(resolve));
@@ -269,7 +269,7 @@ test('双世界快照通道故障回退真实地图适配层，进章回复丢�
     const track = { id: 25, K: 110, chId: 0, tier: 0, lastBase: 100, entryK: 100,
       entries: [100, 101], probability: 1, safe: true, scope: h.isolated.PCG_BERRIES.scope(h.get()) };
     h.isolated.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
-    h.isolated.PCG_TRACKING.landing = (target, s, base) => ({ entryK: base });
+    h.isolated.PCG_TRACKING.landed = h.isolated.PCG_TRACKING.landing = (target, s, base) => ({ entryK: base });
     const runner = h.isolated.PCG_TRACKING_RUNNER.create({ getTrack: () => track,
       enabled: () => true, busy: () => false, lock() {} });
     runner.pulse(); await new Promise(resolve => setImmediate(resolve));

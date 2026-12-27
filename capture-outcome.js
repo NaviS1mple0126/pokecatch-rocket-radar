@@ -58,5 +58,22 @@
     return [...(root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []), ...proven].find(m => m.uid &&
       m.id === before.id && m.shiny && m.wk === before.K && !before.uids.includes(m.uid)) || null;
   }
-  root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement, confirmed };
+  function observeEncounter(track, save) {
+    if(!track || root.PCG_BERRIES.scope(save)!==track.scope)return;
+    const battle=save.adv?.battle, enemies=battle?.enemies?.filter(e=>e?.shiny&&(e.wk===track.K||battle.wk===track.K))||[], enemy=enemies.find(e=>e.id===track.id)||enemies[0];
+    if(enemy&&Number.isSafeInteger(enemy.id)&&enemy.id>0)track.actualEncounter={id:enemy.id,K:track.K};
+  }
+  function roundResult(track,save,evidence) {
+    const caughtTarget=confirmed(track.captureBefore,save,evidence?.(track));
+    if(caughtTarget)return {stop:false,text:'已核实异色入包'};
+    const actual=track.actualEncounter;
+    if(actual&&actual.id!==track.id){
+      const before=track.captureBefore&&{...track.captureBefore,id:actual.id};
+      const caught=confirmed(before,save,evidence?.({...track,id:actual.id}));
+      const name=root.PC_DATA[actual.id]?.n||'#'+actual.id;
+      return {stop:true,text:'实遇 '+name+'（非目标）'+(caught?'：已核实异色入包':'：捕获结果待核实')+'，已暂停追踪'};
+    }
+    return {stop:true,text:settlement(track.captureBefore,save,null)};
+  }
+  root.PCG_CAPTURE_OUTCOME = { evaluate, priority, snapshot, settlement, confirmed, observeEncounter, roundResult };
 })(typeof window !== 'undefined' ? window : globalThis);

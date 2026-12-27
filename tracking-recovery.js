@@ -11,7 +11,7 @@
     function reset() { current = null; since = null; previous = null; unsafe = false; highest = null; }
     function pause() { since = null; previous = null; }
     function observe({ enabled, track, save, base, checked, blocked, settling = false, seconds = 30 }) {
-      if (!enabled || !track) { reset(); return { ready: false, message: '' }; }
+      if (!enabled || !track || track.landingRecoveryUsed) { reset(); return { ready: false, message: '' }; }
       if (current !== track) { reset(); current = track; }
       if (!save || !Number.isSafeInteger(base)) { pause(); return { ready: false, message: '等待实时进度' }; }
       const now = clock();
@@ -52,7 +52,7 @@
     return true;
   }
   function choose({ track, checked, rows, includeNonBonusForms, save, base, K, tier, engine, odds, lead = 5 }) {
-    if (!track || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
+    if (!track || track.landingRecoveryUsed || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
       track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
     const origin = track.origin, adv = save.adv || {};
     if (origin && !root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return null;

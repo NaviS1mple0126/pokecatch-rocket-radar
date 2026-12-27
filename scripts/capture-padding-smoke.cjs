@@ -88,7 +88,7 @@ module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
         handoff:()=>{target.handoffPending=false}});
       const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,busy:()=>locked,lock:on=>locked=on});
       window.__freshPad={pad,runner,target,dispatch:document.dispatchEvent,
-        evaluate:PCG_TRACKING.evaluate,landing:PCG_TRACKING.landing};
+        evaluate:PCG_TRACKING.evaluate,landing:PCG_TRACKING.landing,landed:PCG_TRACKING.landed};
       pad.pulse();return true})()`);
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(await game('__navigationTest.calls.length'), start + 1);
@@ -107,7 +107,7 @@ module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
     await inspect('document.dispatchEvent=__freshPad.dispatch;__freshPad.runner.pulse();true');
     assert.equal(await inspect('__freshPad.target.lastBase'), 121);
     await inspect(`__freshPad.target.deferred=false;PCG_TRACKING.evaluate=()=>({state:'ready'});
-      PCG_TRACKING.landing=(track,save,base)=>track.entries.includes(base)?{entryK:base}:null;true`);
+      PCG_TRACKING.landed=PCG_TRACKING.landing=(track,save,base)=>track.entries.includes(base)?{entryK:base}:null;true`);
     await game('__navigationTest.save.wildN=134;__navigationTest.save.adv.node=3;true');
     await inspect('__freshPad.runner.pulse();true');
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -117,7 +117,7 @@ module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
     assert.equal(await inspect('__freshPad.target.failure||null'), null);
   } finally {
     await inspect(`__freshPad.pad.cancel();__freshPad.runner.cancel();document.dispatchEvent=__freshPad.dispatch;
-      PCG_TRACKING.evaluate=__freshPad.evaluate;PCG_TRACKING.landing=__freshPad.landing;delete window.__freshPad;true`);
+      PCG_TRACKING.evaluate=__freshPad.evaluate;PCG_TRACKING.landing=__freshPad.landing;PCG_TRACKING.landed=__freshPad.landed;delete window.__freshPad;true`);
     await game('__navigationTest.save=__freshBefore;delete globalThis.__freshBefore;true');
   }
 };
