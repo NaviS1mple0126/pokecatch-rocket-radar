@@ -85,3 +85,32 @@
 #pc-hud #pc-candy-settings-view #pc-candy-reserve{margin:8px 0;padding:8px;border:1px solid #463b47;background:#27242d;border-radius:6px}
 #pc-hud #pc-candy-settings-view #pc-candy-reserve>label{min-height:36px;padding-block:5px}
 #pc-hud #pc-candy-budget .pc-candy-estimate{color:#f5d497;font-size:11px;margin-top:5px}
+/* 6.5.1 roster: inventory/filter on demand, two primary scopes, compact actionable rows. */
+#pc-hud .pc-candy-top b{font-size:13px;color:#ece8ef}
+#pc-hud #pc-candy-inventory-open,#pc-hud #pc-candy-filter-open{min-height:30px;font-size:12px;padding:3px 8px;white-space:nowrap}
+#pc-hud #pc-candy-inventory-panel{display:grid;gap:5px}
+#pc-hud #pc-candy-refresh{justify-self:end;min-height:28px;font-size:12px}
+#pc-hud .pc-candy-picker-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-bottom:5px}
+#pc-hud .pc-candy-picker-tools input[type=search]{min-width:0;width:100%;height:32px}
+#pc-hud #pc-candy-filter-panel{background:#25232e;border:1px solid #46404c;border-radius:5px;padding:5px;margin-block:4px}
+#pc-hud #pc-candy-filter-clear,#pc-hud #pc-candy-roster-retry{min-height:28px;font-size:12px;padding:3px 6px}
+#pc-hud .pc-candy-uid-label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;font-size:11px;margin-top:4px}
+#pc-hud .pc-candy-uid-label input{min-width:0}
+#pc-hud #pc-candy-sort-wrap{display:flex;justify-content:flex-end;margin-bottom:5px;font-size:12px}
+#pc-hud #pc-candy-sort{max-width:100%;min-height:25px}
+#pc-hud #pc-candy-search-all{width:100%;min-height:31px;margin-bottom:3px;color:#f4ca91}
+#pc-hud .pc-candy-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;background:#2b2530;border:1px solid #51434f;border-radius:6px;min-height:45px;padding:4px 6px;color:#fff}
+#pc-hud .pc-candy-row:not(:disabled):hover,#pc-hud .pc-candy-row.pc-candy-selected{background:#49303e;border-color:#e06f8c}
+#pc-hud .pc-candy-row .pc-candy-row-main{min-width:0;overflow-wrap:anywhere;line-height:1.2}
+#pc-hud .pc-candy-row-main b{font-size:13px;color:#f2eef2}
+#pc-hud .pc-candy-row-main small{font-size:11px;overflow-wrap:anywhere}
+#pc-hud .pc-candy-row .pc-candy-row-level{text-align:right;white-space:nowrap;font-size:13px;font-weight:600;min-width:48px;color:#fff}
+#pc-hud .pc-candy-row-level small{font-weight:400;font-size:10px;color:#bdc6d2}
+#pc-hud .pc-candy-arrow{font-size:20px;color:#e9a0ae;line-height:1}
+#pc-hud .pc-candy-row.pc-candy-unavailable{background:#25252a;border-color:#3b3b42;opacity:.58;cursor:not-allowed}
+#pc-hud .pc-candy-full-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:5px;padding:5px 7px;background:#2b2a30;border-color:#474650;color:#b9b9c1;font-size:12px;min-height:29px}
+#pc-hud #pc-candy-roster-details,#pc-hud #pc-candy-member-identity{font-size:11px;color:#b6bac5;margin-top:3px}
+#pc-hud #pc-candy-roster-details summary,#pc-hud #pc-candy-member-identity summary{cursor:pointer;padding:2px 0}
+#pc-hud #pc-candy-member-uid{overflow-wrap:anywhere;word-break:break-all;color:#f0d3c4}
+#pc-hud #pc-candy-list{max-height:min(55vh,500px)}
+@media(max-width:420px){#pc-hud .pc-candy-row{min-height:43px;gap:4px;padding:3px 5px}#pc-hud .pc-candy-row-main b{font-size:12px}#pc-hud .pc-candy-row-main small{font-size:10px}}
