@@ -39,3 +39,49 @@
 #pc-hud .pc-candy-pagination button{min-width:30px;min-height:27px;font-size:15px;padding:2px 6px}
 #pc-hud :is(#pc-candy-availability,#pc-candy-rank,#pc-candy-status):empty{display:none}
 #pc-hud #pc-candy-list{max-height:min(45vh,410px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-inline:2px}
+/* Compact decision screen, details disclosed only on request. */
+#pc-hud .pc-candy-list-tabs,#pc-hud .pc-candy-head,#pc-hud .pc-candy-head-tools{display:flex;gap:4px;align-items:center}
+#pc-hud .pc-candy-head{justify-content:space-between}
+#pc-hud .pc-candy-head button{min-height:29px;padding:3px 7px}
+#pc-hud .pc-candy-list-tabs{margin-bottom:5px}
+#pc-hud .pc-candy-list-tabs button{flex:1;min-width:0;padding:5px 4px;font-size:12px;min-height:30px;white-space:nowrap}
+#pc-hud .pc-candy-list-tabs button[aria-pressed=true]{background:#5a293c;border-color:#e37291;color:#ffdbe5}
+#pc-hud .pc-candy-member{margin-block:5px}
+#pc-hud .pc-candy-inline{display:inline!important;color:#aeb7c6;font-weight:400}
+#pc-hud .pc-candy-row.pc-candy-unavailable{opacity:.65;cursor:default}
+#pc-hud .pc-candy-strategy{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:center;margin-top:5px;min-width:0}
+#pc-hud #pc-candy-policy-open{justify-self:end;width:100%;min-height:33px;padding:4px 8px}
+#pc-hud #pc-candy-policy-panel{position:absolute;top:100%;right:0;z-index:30;width:min(100%,400px);max-height:min(45vh,360px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:6px;background:#251e29;border:1px solid #ab6173;border-radius:8px;box-shadow:0 10px 24px #09080b88}
+#pc-hud #pc-candy-policy-panel .pc-candy-strategy-option{display:grid;gap:2px;width:100%;text-align:left;padding:6px;margin-bottom:4px;min-width:0}
+#pc-hud #pc-candy-policy-panel .pc-candy-strategy-option[aria-pressed=true]{border-color:#ee647f;background:#4a2c3a}
+#pc-hud #pc-candy-policy-panel .pc-candy-strategy-option small{color:#d4dce8;font-size:12px;overflow-wrap:anywhere}
+#pc-hud #pc-candy-policy-panel summary{cursor:pointer;padding:4px;color:#d2c9d3}
+#pc-hud #pc-candy-policy-close{width:100%;min-height:30px}
+#pc-hud #pc-candy-budget{margin-block:7px;padding:7px}
+#pc-hud .pc-candy-goal-line{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:12px;color:#ffd79a}
+#pc-hud .pc-candy-goal-line b{font-size:18px;color:#f3eef3}
+#pc-hud .pc-candy-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
+#pc-hud .pc-candy-totals>div{background:#393039;border-radius:5px;padding:5px;min-width:0}
+#pc-hud .pc-candy-totals>div>b{font-size:18px;line-height:1.2;color:#ffd9a3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#pc-hud .pc-candy-totals small{font-size:11px!important;overflow-wrap:anywhere}
+#pc-hud #pc-candy-reserve-impact{font-size:12px;min-height:27px;background:#49352d;border-color:#927658;color:#f5d497;margin-bottom:3px}
+#pc-hud .pc-candy-checkout{position:sticky;top:var(--pc-subtab-height,51px);z-index:12;background:#211e29;padding:4px 0;border-radius:5px}
+#pc-hud #pc-candy-run-status,#pc-hud #pc-candy-receipt{margin:2px 0 6px;padding:4px 6px;background:#302933;border-radius:5px;font-size:12px;overflow-wrap:anywhere}
+#pc-hud #pc-candy-receipt small{display:block;color:#c7ceda}
+#pc-hud #pc-candy-start:not(:disabled),#pc-hud #pc-candy-next-mon:not(:disabled){background:#b92745;color:white;border-color:#dc6276}
+#pc-hud #pc-candy-stop{background:#613746;border-color:#b66a7e;color:#ffdfeb;min-height:36px}
+#pc-hud #pc-candy-breakdown,#pc-hud #pc-candy-reserve{font-size:12px;margin:5px 0;border-top:1px solid #463b47;padding-top:4px}
+#pc-hud #pc-candy-breakdown summary,#pc-hud #pc-candy-reserve summary{cursor:pointer;padding:5px;color:#d2c8d5}
+#pc-hud #pc-candy-breakdown-body small{color:#c4cad6}
+#pc-hud #pc-candy-reserve small{display:block;margin-top:4px;color:#c4cad6}
+#pc-hud #pc-candy-reset-settings{font-size:12px;min-height:28px;margin-top:5px}
+#pc-hud #pc-candy-default-policy{max-width:62%;min-width:0}
+
+/* On compact windows the selected member's return bar replaces the secondary
+   navigation. Sticking the checkout below the remaining nav keeps pause usable. */
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-panel:has(> #pc-growth-candy-body:not([hidden]) #pc-candy-detail:not([hidden]))>.pc-growth-tabs{display:none}
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-growth-candy-body:not([hidden]) #pc-candy-detail:not([hidden])){--pc-subtab-height:0px}
+
+#pc-hud #pc-candy-settings-view #pc-candy-reserve{margin:8px 0;padding:8px;border:1px solid #463b47;background:#27242d;border-radius:6px}
+#pc-hud #pc-candy-settings-view #pc-candy-reserve>label{min-height:36px;padding-block:5px}
+#pc-hud #pc-candy-budget .pc-candy-estimate{color:#f5d497;font-size:11px;margin-top:5px}

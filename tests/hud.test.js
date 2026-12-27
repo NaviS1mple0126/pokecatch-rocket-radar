@@ -238,7 +238,7 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
 });
 
 test('垫步与智能树果保留唯一控制入口与原授权', () => {
-  const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-road-settings"'));
+  const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-padding-fields"'));
   assert.match(toolbar, /pc-auto-track/);
   assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="giant".*value="custom"/);
   assert.doesNotMatch(ui.markup, /pc-fast-padding|吃果范围|pc-padding-mode-label/);
@@ -259,14 +259,22 @@ test('智能用果单开关，关闭清除额外授权', () => {
   assert.deepEqual(changes, [[true, false], [false, true]]);
 });
 
-test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {
-  const main = ui.markup.match(/<div class="pc-road-overview">([\s\S]*?)<div class="pc-list-title">/)[1];
-  for (const id of ['pc-road-scope', 'pc-road-sort', 'pc-road-rarity', 'pc-road-search', 'pc-road-filter-clear', 'pc-road-find']) assert.ok(main.includes('id="' + id + '"'), id);
-  assert.doesNotMatch(main, /pc-help|pc-metrics-details/);
-  assert.match(ui.markup, /pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"[\s\S]*?<\/details>/);
-  const settings = ui.markup.slice(ui.markup.indexOf('id="pc-road-settings"'), ui.markup.indexOf('class="pc-road-overview"'));
-  assert.doesNotMatch(settings, /id="pc-status-details"|class="pc-candidate-filters"/);
-  assert.match(settings, /class="pc-help"/);
+test('首页单搜索与浏览筛选、设置、运行诊断四个独立页', () => {
+  const markup=ui.markup,home=markup.slice(markup.indexOf('id="pc-road-home"'),markup.indexOf('id="pc-road-browser"')),
+    browser=markup.slice(markup.indexOf('id="pc-road-browser"'),markup.indexOf('id="pc-road-settings-page"')),
+    settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"')),
+    detail=markup.slice(markup.indexOf('id="pc-road-detail"'),markup.indexOf('id="pc-offline-panel"'));
+  for(const id of ['pc-road-search','pc-road-suggestions','pc-road-recent','pc-road-target-results','pc-road-query-count','pc-road-query-status','pc-road-auto-recommend','pc-road-browse-all','pc-track','pc-road-task-eta','pc-capture-last'])assert.ok(home.includes('id="'+id+'"'),id);
+  assert.equal((home.match(/type="search"/g)||[]).length,1);
+  const shared=markup.slice(markup.indexOf('id="pc-road-panel"'),markup.indexOf('id="pc-road-home"'));
+  assert.match(shared,/id="pc-road-task-actions"[^>]*hidden/);
+  for(const id of ['pc-road-task-pause','pc-road-task-stop','pc-road-task-change'])assert.ok(shared.includes('id="'+id+'"'),id);
+  for(const id of ['pc-road-query-random','pc-road-query-fruit','pc-road-query-save'])assert.ok(new RegExp('<button id="'+id+'" type="button" hidden>').test(home),id);
+  assert.match(home,/id="pc-road-query-count-label" hidden/);assert.match(home,/id="pc-road-target-results"[^>]*hidden/);
+  for(const id of ['pc-road-rarity','pc-road-browse-search','pc-road-browse-clear','pc-road-browse-find','pc-road-prev','pc-road-next','pc-list'])assert.ok(browser.includes('id="'+id+'"'),id);
+  for(const id of ['pc-road-scope','pc-road-sort','pc-padding-mode','pc-track-berry','pc-target-capture','pc-target-shiny'])assert.ok(settings.includes('id="'+id+'"'),id);
+  assert.ok(detail.includes('id="pc-road-task-k"')&&detail.includes('id="pc-pace"'));assert.match(detail,/pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"/);
+  assert.match(settings,/class="pc-help"/);assert.doesNotMatch(home,/id="pc-road-scope"|id="pc-road-rarity"|id="pc-list"|id="pc-status-details"/);
 });
 
 test('收集任务及指定队列、刷新恢复入口彻底移除', () => {
@@ -342,9 +350,19 @@ test('路闪候选、当前目标与树果预演显示精确异色形态的原�
 });
 
 test('路闪默认主视图精简：诊断收入最近闪点详情，快捷搜索和追踪开关仍可直接使用', () => {
-  const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('class="pc-road-toolbar"'));
+  const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('id="pc-offline-panel"'));
   assert.match(block,/class="pc-metrics-details"[\s\S]*?id="pc-status-details"[\s\S]*?id="pc-nearest-diagnostic"[\s\S]*?<\/details>\s*<\/details>/);
   assert.doesNotMatch(block,/details[^>]*\bopen(?:=|\s|>)/);
-  assert.match(ui.markup,/id="pc-road-find"[^>]*>找闪点<\/button>/);
+  assert.match(ui.markup,/id="pc-road-find"[^>]*>搜索<\/button>/);
   assert.match(ui.markup,/可追踪候选/);
+});
+
+test('指定目标显示追踪/改追的明确行动，保留距离、禁用行不宣称执行',()=>{
+ const row={id:25,name:'皮卡丘',rate:255,probability:1,captureOutcome:{state:'catch',label:'预计投球通过'},routePlan:{safe:true}};
+ const opts={hasShiny:false,chapter:'常磐森林',need:12,active:false,actionLabel:'改追 皮卡丘'};
+ let html=ui.candidate(row,opts);assert.match(html,/再遇 12 场/);assert.match(html,/pc-row-start">改追 皮卡丘/);assert.match(html,/无需额外用果/);
+ html=ui.candidate(row,{...opts,readOnly:true});assert.match(html,/disabled aria-disabled="true"/);assert.doesNotMatch(html,/改追 皮卡丘/);
+ const fruit={...row,fruitPlan:{keys:['enigma-berry']},fruitReason:'仅预演 · 可本次用果并追踪'};
+ html=ui.candidate(fruit,opts);assert.match(html,/本次用果并改追/);assert.match(html,/需谜芝果/);assert.doesNotMatch(html,/无需额外用果/);
+ html=ui.candidate(fruit,{...opts,readOnly:true});assert.doesNotMatch(html,/本次用果并改追/);assert.match(html,/未实际生效/);
 });
