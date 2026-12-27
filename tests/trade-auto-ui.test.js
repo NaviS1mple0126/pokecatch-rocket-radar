@@ -189,3 +189,18 @@ test('中需求付费复核可放行，但零收益、未知行情、低需求�
  project.stock.dex={...project.stock.dex,422:{shiny:1},423:{shiny:1}};const form={...job,receive:42201,want:42201};order.want=42201;
  assert.match(h.api.reviewWithdraw(form,s,order.id,plan,ctx).reason,/无属性/);
 });
+
+test('自动双开仍能就地继续同账号旧单次任务，不把暂停挂单报作执行中、不开新单',async()=>{
+ const h=make(),{scope,day}=h.s,cfg={v:1,accept:true,post:true,speed:true,attempts:5,budget:null,loss:5000000,timing:'now'};
+ let time=Date.now(),resumed=0,dispatched=0,scans=0;
+ const st={scope,day,resumeAvailable:true,active:false,jobs:[{kind:'post',state:'queued',uid:'a',tries:[]}]};
+ const n={...h.s,slots:3,quotas:[{tier:0,available:3},{tier:1,available:2},{tier:2,available:0}]};
+ const sess={state:()=>st,restore:async()=>true,daily:()=>({success:150000,loss:2475000,net:2625000,keys:[]}),pulse:async()=>{},dispatch:async()=>{dispatched++;},resume:async()=>{resumed++;st.active=true;st.resumeAvailable=false;return true;}};
+ const ui=h.api.bind(id=>h.get(id.slice(9)),{session:sess,prefs:{read:async()=>cfg,use(){}},scopeRead:()=>scope,readPlan:()=>h.source,readFresh:()=>{scans++;return h.source;},readStatus:()=>n,clock:()=>time});
+ ui.render();await settle();ui.tick();await settle();const btn=h.get('resume-once');
+ for(const k of ['post','accept'])assert.match(h.get('mode-'+k+'-state').textContent,/原单次任务已暂停/);
+ assert.equal(btn.hidden,false);assert.equal(scans,0);assert.equal(dispatched,0);assert.equal(resumed,0);
+ await btn.onclick({isTrusted:false});assert.equal(resumed,0);
+ st.pending={index:0};await btn.onclick({isTrusted:true});assert.equal(resumed,0);assert.equal(btn.hidden,true);
+ st.pending=null;ui.render();await btn.onclick({isTrusted:true});assert.equal(resumed,1);assert.equal(btn.hidden,true);assert.equal(h.get('pause').hidden,false);
+});

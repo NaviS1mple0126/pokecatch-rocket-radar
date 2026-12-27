@@ -129,7 +129,7 @@
 #pc-hud #pc-road-home .pc-road-query-buttons button[aria-pressed="true"] { border-color:#fa6485; background:#46202e; color:#fff; }
 
 /* 指定搜索 / 全部闪点：同级导航，仅预览。任务摘要始终独立于浏览方式。 */
-#pc-hud #pc-road-view-tabs { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;flex:none;margin:2px 0 5px; }
+#pc-hud #pc-road-view-tabs { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px;flex:none;margin:0 0 3px; }
 #pc-hud #pc-road-view-tabs button { min-height:35px;border:1px solid var(--pc-border);border-radius:7px;background:var(--pc-surface);color:var(--pc-text);font-weight:650;white-space:nowrap;padding:4px 8px; }
 #pc-hud #pc-road-view-tabs [aria-selected="true"] { background:var(--pc-primary-fill);border-color:#e25972;color:white; }
 #pc-hud #pc-road-view-tabs[hidden],#pc-hud #pc-road-view-tabs button[hidden] { display:none!important; }
@@ -142,6 +142,7 @@
 #pc-hud #pc-road-home .pc-road-entry-grid { grid-template-columns:minmax(0,1fr); }
 #pc-hud #pc-road-browser-context { display:flex;flex-direction:column;gap:5px;min-width:0; }
 #pc-hud #pc-road-browser-context #pc-road-current { padding:0; }
+#pc-hud #pc-road-browser-context #pc-home-padding { padding:5px; }
 #pc-hud #pc-road-browser-context .pc-track-idle,#pc-hud #pc-road-browser-context .pc-track-heading,#pc-hud #pc-road-browser-context .pc-mission-distance { display:none; }
 #pc-hud #pc-road-browser-context #pc-track:not(:has(.pc-track-card)) { display:none; }
 #pc-hud #pc-road-browser-context .pc-track-card { display:block;padding:4px 8px;background:none;border:0; }
