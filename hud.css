@@ -1805,3 +1805,20 @@
 #pc-hud #pc-today-latest-icon .pc-mon-thumb { width:100%; height:100%; }
 #pc-hud #pc-today-harvest-total { margin-inline-start:auto; }
 #pc-hud #pc-today-panel :is(.pc-today-chip,.pc-today-expanded-group,.pc-today-latest)[hidden] { display:none; }
+
+/* 最近闪点对照是只读的，正文内折叠，不固定占候选高度。 */
+#pc-hud #pc-road-near-plans { min-width:0; color:var(--pc-muted); font-size:12px; }
+#pc-hud #pc-road-near-plans[hidden] { display:none; }
+#pc-hud #pc-road-near-plans > summary { cursor:pointer;padding:4px 7px; }
+#pc-hud #pc-road-near-plan-rows { max-height:240px;overflow-y:auto;padding:3px 7px; }
+#pc-hud .pc-near-plan { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 6px;align-items:center;padding:5px 0;border-top:1px solid var(--pc-border); }
+#pc-hud .pc-near-plan > strong { display:flex;align-items:center;gap:3px;min-width:0;color:var(--pc-text);overflow-wrap:anywhere; }
+#pc-hud .pc-near-plan > strong img { width:26px;height:26px;object-fit:contain; }
+#pc-hud .pc-near-plan > small { grid-column:1/-1;overflow-wrap:anywhere; }
+#pc-hud .pc-body:has(> #pc-road-panel:not([hidden]) > #pc-road-near-plans[open]) { overflow-y:auto; }
+#pc-hud #pc-road-panel:has(> #pc-road-near-plans[open]) { flex:0 0 auto; }
+#pc-hud #pc-road-panel:has(> #pc-road-near-plans[open]) .pc-candidates { flex:0 0 auto;height:clamp(280px,48dvh,400px); }
+@media (max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px) {
+  #pc-hud #pc-road-near-plan-rows { max-height:none;overflow:visible; }
+  #pc-hud #pc-road-panel:has(> #pc-road-near-plans[open]) .pc-candidates { height:auto; }
+}

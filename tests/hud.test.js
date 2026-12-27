@@ -46,7 +46,7 @@ test('概要明确区分当前序号、目标序号与实际生效加成', () =>
   assert.match(html, /\+1,044/);
   assert.match(html, /当前 k <b>101,515/);
   assert.match(html, /目标 k <b>102,559/);
-  assert.match(html, /当前闪率 1\/512/);
+  assert.match(html, /当前路闪率 1\/512（非捕获率）/);
   assert.match(html, /地区图鉴 ×2/);
   assert.match(html, /金色蔓莓果 ×1.5（生效中）/);
   assert.match(html, /白天/);

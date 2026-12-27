@@ -87,6 +87,11 @@
       if(cfg.budget!=null&&session.daily?.(n.day)?.net>=cfg.budget)return '已开启 · 已达每日总费用上限';
       return hints[k]||(k==='accept'?'已开启 · 等待合适的 NPC 订单':'已开启 · 等待合适的挂单');
     }
+    function interfaceIssue(){
+      const s=readPlan?.();
+      if(s?.scope===scope&&s?.reason?.startsWith('交换接口未核实'))return s.reason;
+      const n=latestStatus;if(n?.scope===scope&&n.interfaceIssue?.length)return '当前游戏版本无法核实交换资格，已暂停新交易（'+(n.build||'未知构建')+' · '+n.interfaceIssue.join(', ')+'）';return '';
+    }
     function paintModes(n,st){
       const seen=new Set();
       for(const k of ['accept','post']){
@@ -94,7 +99,7 @@
         el.checked=!!cfg?.[k];el.disabled=!prefs||!scope||restoring||writing||!!prefError;
         const msg=modeText(k,n,st);
         if(hint.textContent!==msg)hint.textContent=msg;
-        hint.hidden=!el.checked||!!st?.blocked||!!st?.pending||quotaDone(n)||seen.has(msg);
+        hint.hidden=!!interfaceIssue()||!el.checked||!!st?.blocked||!!st?.pending||quotaDone(n)||seen.has(msg);
         seen.add(msg);
       }
     }
@@ -114,9 +119,11 @@
       catch{cfg=null;prefs.use(key,null);prefError='设置未能保存，自动操作已停止';return false;}
       finally{writing=false;paintModes(latestStatus,session.state());}
     }
+    const scanNeeded=n=>n?.boardReady!==true&&n?.boardState!=='partial'&&n?.boardState!=='error';
     const active=()=>{const s=session.state();return !!(s?.active||s?.working);};
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
     function proposal(s,native,post=false,auto=false){
+      if(interfaceIssue())return {ready:false,reason:interfaceIssue()};
       if(!native)return {ready:false,reason:'原生交换状态未读取，可扫描游戏市场重试'};
       if(!post&&native.boardReady!==true)return {ready:false,reason:native.boardReason||native.reason||'等待游戏市场就绪，可扫描原生市场'};
       if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
@@ -132,7 +139,7 @@
       const unused=o=>(!auto||!daily.keys.includes(post?'p:'+o.want:'a:'+o.offerId))&&!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
       const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>(!auto||!daily.keys.includes('p:'+t.want))&&!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
       const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
-      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&!snap.immediate.length?(native.boardReason||'暂无匹配的 NPC 订单'):batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
+      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&!snap.immediate.length?(native.boardReason||'暂无匹配的 NPC 订单'):post&&s.quoteFailures>0?'部分挂单资格或报价待核实，暂无可安全挂出的订单':batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
       const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost+loss:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
       const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:speed,...(speed?{speedMode:true}:{}),jobs:batch.steps};
@@ -167,10 +174,10 @@
       get('history-count').textContent=jobs?String(state.jobs?.length??0):'';
       if(get('job').innerHTML!==jobs)get('job').innerHTML=jobs;
       const standing=!!(cfg?.accept||cfg?.post),show=available&&!starting&&!restoring&&!standing;
-      get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次'+(posting.plan.speedMode?' · 省时额外最多 '+money(posting.plan.maxLoss):''):posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
+      get('post-summary').textContent=interfaceIssue()&&!wait?'新挂单暂停':wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次'+(posting.plan.speedMode?' · 省时额外最多 '+money(posting.plan.maxLoss):''):posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
       get('post-start').disabled=!show||!posting.ready||!!wait;
       get('auto-summary').innerHTML=available&&current.ready&&!wait&&!scanScope&&!scanMessage&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
-        '<span>'+esc(scanScope||scanMessage?scanMessage:feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
+        '<span>'+esc(interfaceIssue()&&!wait?'新交易暂停':scanScope||scanMessage?scanMessage:feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
       const html=available&&current.ready?cards(batch.steps):'';
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
@@ -184,7 +191,7 @@
         speedState.hidden=!reason;if(speedState.textContent!==reason)speedState.textContent=reason;}
       const exhausted=quotaDone(native),resume=currentKey==='resume',busy=isActive&&!available;
       const progress=state?.counts?.total?' · 已成交 '+state.counts.success+' / '+state.counts.total:'';
-      const message=prefError||wait||(clock()<feedbackUntil&&feedback)||
+      const message=prefError||wait||interfaceIssue()||(clock()<feedbackUntil&&feedback)||
         (isActive&&currentScope?(state.text||'交换进行中')+progress:resume&&!standing?'已暂停，展开手动交换可继续':
           exhausted?'今日额度已用尽'+(standing?'，重置后自动继续':''):
           !standing&&native?.ready===false?native.reason:
@@ -196,7 +203,7 @@
       get('once').hidden=busy||exhausted&&!resume;
       get('counts').textContent=resume?'· 已暂停':standing?'· 关闭自动托管后可手动执行':
         [current.ready?'即时 '+batch.steps.length+' 笔':'',posting.ready?'挂单 '+posting.batch.steps.length+' 笔':''].filter(Boolean).join(' · ');
-      get('open-native').hidden=isActive||resume||native?.boardReady===true&&source?.complete===true&&native.scope===source.scope&&native.day===source.day;
+      get('open-native').hidden=!!interfaceIssue()||isActive||resume||!scanNeeded(native);
       get('start').hidden=get('start').disabled;
       get('post-start').hidden=get('post-start').disabled;
       get('instant').hidden=!resume&&!current.ready&&get('open-native').hidden&&posting.ready&&!current.reason;
@@ -209,9 +216,9 @@
       try{latestStatus=readStatus?.()||null;}catch{latestStatus=null;}
       if(latestStatus)void restore(latestStatus);
       if(scanScope){
-        if(active()||starting||!visible()){scanScope='';scanMessage='';}
+        if(interfaceIssue()||active()||starting||!visible()){scanScope='';scanMessage='';}
         else if(scanAccount()!==scanScope||latestStatus?.scope&&latestStatus.scope!==scanScope){scanScope='';scanMessage='游戏账号已变化，请重新扫描';}
-        else if(latestStatus?.scope===scanScope&&latestStatus.boardReady===true){scanScope='';scanMessage='';refresh();}
+        else if(latestStatus?.scope===scanScope&&!scanNeeded(latestStatus)){scanScope='';scanMessage='';refresh();}
         else if(clock()>=scanUntil){scanScope='';scanMessage='扫描超时 · '+(scanReason||'游戏没有返回订单，请打开原生交换页重试');}
         else {
           let result;if(!scanOpened)try{result=open?.(scanScope);}catch{/* bridge may be temporarily unavailable */}
@@ -225,9 +232,11 @@
       if(!cfg||!scope||writing||starting||restoring||(!cfg.accept&&!cfg.post)||clock()-lastScan<15000||scopeRead?.()!==scope)return;
       if(!cfg.accept&&clock()<nextScan)return; // Post-only wait: no extra full market/native probe.
       lastScan=clock();const st=session.state();if(st.blocked||st.pending||st.scope&&st.scope!==scope||!guard(false))return;
+      if(interfaceIssue())return;
       const n=readStatus?.();if(!n||n.scope!==scope)return;latestStatus=n;
       if(!n.ready||quotaDone(n)||!n.quotas?.some(q=>q.available>0))return;
-      if(cfg.accept&&!n.boardReady&&!st.active&&!st.pending&&clock()-lastOpen>=120000&&guard(false)){
+      if(interfaceIssue())return;
+      if(cfg.accept&&scanNeeded(n)&&!st.active&&!st.pending&&clock()-lastOpen>=120000&&guard(false)){
         lastOpen=clock();const reply=open?.(scope);hints.accept=reply?.called?'已开启 · 正在读取游戏市场':'已开启 · 等待游戏市场可读取';
         if(reply?.called)return;
       }
@@ -322,7 +331,7 @@
       }catch{feedback='暂时无法挂单，请刷新再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false&&!get('pause').disabled)void Promise.resolve(session.pause()).finally(render);};
-    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=scanAccount();scanUntil=clock()+10000;scanOpened=false;scanReason='';scanMessage='';read();at=clock();render();}};
+    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled&&!interfaceIssue()){scanScope=scanAccount();scanUntil=clock()+10000;scanOpened=false;scanReason='';scanMessage='';read();at=clock();render();}};
     function todaySummary(account){
       if(!account||scope!==account)return null;const st=session.state(),same=st.scope===account,review=same&&st.phase==='blocked'&&typeof st.blocked==='string'&&!!st.blocked;
       return {scope:account,enabled:!!(cfg?.accept||cfg?.post),active:same&&st.active===true,pending:same&&!!st.pending,needsReview:review,reason:review?st.blocked.slice(0,120):''};

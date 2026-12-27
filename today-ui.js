@@ -147,7 +147,7 @@
     const compact=compactHint(id,data,state,sameDay);
     let cardHint=nextStep||compact;
     if(realtime&&['todo','in-progress'].includes(state)) {
-      if(giftCounts) cardHint='';
+      if(giftCounts) {cardHint='可送 '+number(giftCounts.sendable);meaning='';}
       else if(id==='trade'&&remaining!==null) {
         value='可换 '+number(remaining)+' 次';meaning='';
         cardHint=count(d.occupied)&&d.occupied>0?(remaining===0?'等待结算 · ':'')+'挂单占用 '+number(d.occupied):'';
@@ -158,7 +158,11 @@
           value=(id==='under'?'可派 ':id==='raid'?'待捕获 ':'剩余 ')+number(left)+(id==='raid'?' 区':' 次');meaning='';
           if(id==='candy')cardHint=d.running===true?(count(d.floor)&&d.floor>0?'进行中 · 第 '+number(d.floor)+' 层':'本轮进行中'):'';
           else if(id==='bloc')cardHint='';
-          else if(id==='under')cardHint=nextStep&&!nextStep.startsWith('剩余 ')?nextStep:compact;
+          else if(id==='under'){
+            const rewards=(count(d.waitingRewards)?d.waitingRewards:0)+(count(d.previousRewards)?d.previousRewards:0);
+            if(rewards){const exploring=[d.running,d.previousRunning].filter(count).reduce((a,b)=>a+b,0);cardHint=value+(exploring?' · 探索中 '+number(exploring):'');value='待领 '+number(rewards)+' 份';}
+            else cardHint=nextStep&&!nextStep.startsWith('剩余 ')?nextStep:compact;
+          }
           else cardHint=compact;
         }
       }
@@ -253,12 +257,13 @@
     const startKey=key?new Date(Date.parse(key+'T12:00:00Z')-6*86400000).toISOString().slice(0,10):null;
     const history=key&&raw?.day===key&&Array.isArray(raw.history)?raw.history.filter(h=>day(h?.day)&&h.day>=startKey&&h.day<=key&&count(h.total))
       .slice().sort((a,b)=>b.day.localeCompare(a.day)).slice(0,7).map(h=>({day:h.day,total:h.total,partial:h.partial===true,dex:h.dexKnown===true&&count(h.dexNew)?h.dexNew:null,sources:formatSource(h.bySource)})):[];
-    const entries=ok?ordered(raw.entries):[];
+    const candidates=ok?ordered(raw.entries):[];
     const todayEntry=e=>validMon(e?.speciesId)&&e.at&&root.PCG_TODAY_ROAD_LEDGER.dateKey(e.at)===key;
-    const recent=ok&&raw.total>0?entries.filter(todayEntry).slice(0,5):[];
+    const entries=candidates.filter(todayEntry);
+    const recent=ok&&raw.total>0?entries.slice(0,5):[];
     // Ledger entries are received individuals, unlike encounters, predictions or dex-only changes.
     const first=entries[0],latest=ok&&raw.total>0&&todayEntry(first)&&
-      !entries.some(e=>!e.at||(e.at===first.at&&e.speciesId!==first.speciesId))?first:null;
+      !candidates.some(e=>!todayEntry(e)||(e.at===first.at&&e.speciesId!==first.speciesId))?first:null;
     const value={latest,recorded:ok,partial:ok&&raw.partial===true,total:ok?raw.total:null,dex:ok&&raw.dexKnown===true&&count(raw.dexNew)?raw.dexNew:null,
       sources:ok?formatSource(raw.bySource):'',recent,entries,history};
     if(raw&&typeof raw==='object')harvestCache.set(raw,{key,value});return value;
@@ -274,7 +279,7 @@
   }
   function groupRows(tasks,events) {
     const groups={active:[],sync:[],done:[],locked:[]};
-    for(const r of [...events,...tasks.filter(t=>t.reward),...tasks.filter(t=>!t.reward&&t.priority!=='wait'),...tasks.filter(t=>!t.reward&&t.priority==='wait')]){
+    for(const r of [...events,...tasks]){
       const g=['todo','in-progress'].includes(r.state)?'active':r.state==='done'?'done':r.state==='locked'?'locked':'sync';
       groups[g].push(r.kind?'event-'+r.kind:r.id);
     }
@@ -305,7 +310,7 @@
     const pending = total - done - todo - locked;
     const confirmed = total - pending;
     return {
-      day: key ? '巴黎游戏日 · ' + key : '巴黎游戏日 · 待同步',
+      harvestDay:roadKey, day: key ? '巴黎游戏日 · ' + key : '巴黎游戏日 · 待同步',
       reset: resetAt ? '下次重置 ' + paris(resetAt, true) + '（巴黎）' : '重置时间待核实',
       resetShort: shortReset(resetAt, data, roadSnapshot, key),
       total, done, todo, locked, pending, confirmed,
@@ -392,7 +397,7 @@
   </section>
   <aside id="pc-today-alerts" class="pc-today-alerts" aria-label="优先提醒" hidden>
     <button id="pc-today-alert-first" type="button" class="pc-today-alert-link"><span id="pc-today-alert-icon" class="pc-today-alert-icon" aria-hidden="true" hidden></span><span id="pc-today-alert-text"></span></button>
-    <details id="pc-today-alert-more" hidden><summary id="pc-today-alert-count"></summary><ul id="pc-today-alert-list"></ul></details>
+
   </aside>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
@@ -411,33 +416,37 @@
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
   <section class="pc-today-harvest" aria-label="今日闪光收获">
-    <details id="pc-today-harvest-details"><summary><strong>✦ 今日闪光收获</strong><span class="pc-today-latest" id="pc-today-latest" hidden><span id="pc-today-latest-icon" aria-hidden="true"></span><span id="pc-today-latest-name"></span></span><b id="pc-today-harvest-total">等待记录</b></summary>
+    <details id="pc-today-harvest-details"><summary><strong>✦ 今日闪光收获</strong><b id="pc-today-harvest-total">等待记录</b></summary>
+      <div class="pc-harvest-nav"><button type="button" data-report="today" aria-pressed="true">今天</button><button type="button" data-report="history">近七天</button><button type="button" data-report="road-log">路闪分析</button></div>
+      <div id="pc-today-report-today">
       <div class="pc-today-filters"><label>来源 <select id="pc-today-harvest-source"><option value="">全部</option>${Object.entries(sourceNames).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}</select></label>
         <label>图鉴 <select id="pc-today-harvest-dex-filter"><option value="">全部</option><option value="new">仅新增图鉴</option></select></label></div>
       <ol class="pc-today-entries" id="pc-today-harvest-entries"></ol>
       <p id="pc-today-harvest-empty">等待记录</p>
       <div id="pc-today-harvest-pager" class="pc-today-filters" hidden><button type="button" id="pc-today-harvest-prev">上一页</button><span id="pc-today-harvest-page"></span><button type="button" id="pc-today-harvest-next">下一页</button></div>
-    </details>
     <p id="pc-today-harvest-sources" hidden></p>
-    <div id="pc-today-harvest-recent" class="pc-today-recent" hidden>${Array.from({length:5},(_,i)=>`<span role="img" id="pc-today-gain-${i}" hidden></span>`).join('')}<small id="pc-today-harvest-extra" hidden></small></div>
-    <p id="pc-today-harvest-dex"></p>
-    <details id="pc-today-history" hidden><summary>近七日收获</summary><ul id="pc-today-history-list"></ul></details>
-  </section>
-  <details id="pc-today-road-log" class="pc-today-more pc-today-road"><summary id="pc-today-road-title">路闪记录 <small id="pc-today-road-mini">等待记录</small></summary>
+    </div><div id="pc-today-history" hidden><ul id="pc-today-history-list"></ul></div>
+  <div hidden id="pc-today-road-log" class="pc-today-road">
     <div class="pc-today-heading"><span class="pc-today-state" id="pc-today-road-status" data-quality="unknown">等待记录</span></div>
     <div class="pc-today-road-metrics"><div data-kind="met"><small>遇到闪光</small><span class="pc-road-stat-value"><strong id="pc-today-road-met">—</strong><span class="pc-road-stat-unit">只</span></span></div><div data-kind="caught"><small>成功捕获</small><span class="pc-road-stat-value"><strong id="pc-today-road-caught">—</strong><span class="pc-road-stat-unit">只</span></span></div></div>
     <p id="pc-today-road-coverage">暂未记录到有效数据（北京时间）</p>
     <p id="pc-today-road-missed">错过已选目标：待核实</p>
-  </details>
+    <strong>路闪观察范围</strong><p id="pc-today-road-coverage-full">尚未建立可信观察基线，暂不显示数值。</p>
+    <p id="pc-today-road-note">脱球、转糖及错过暂未独立统计，不能以遇闪减捕获推算脱球。</p>
+    <div id="pc-today-road-gaps" hidden><strong id="pc-today-road-gap-summary">观察缺口</strong><p id="pc-today-road-gap-details"></p></div>
+    <p>路闪观察按北京时间计算，收获按实际获得的个体去重。两种统计口径不同，差额不代表漏捕或逃跑。</p>
+  </div>
+    </details>
+    <div id="pc-today-harvest-recent" class="pc-today-recent" hidden>${Array.from({length:5},(_,i)=>`<span role="img" id="pc-today-gain-${i}" hidden></span>`).join('')}<small id="pc-today-harvest-extra" hidden></small></div>
+    <p id="pc-today-harvest-dex"></p>
+  </section>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
     <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。限时活动按当前阶段计入今日待办；护盾次数用尽计为完成，进入捕获阶段重新待办。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
-    <strong>路闪观察范围</strong><p id="pc-today-road-coverage-full">尚未建立可信观察基线，暂不显示数值。</p>
-    <p id="pc-today-road-note">脱球、转糖及错过暂未独立统计，不能以遇闪减捕获推算脱球。</p>
-    <div id="pc-today-road-gaps" hidden><strong id="pc-today-road-gap-summary">观察缺口</strong><p id="pc-today-road-gap-details"></p></div>
     <p class="pc-today-footnote">任务仅展示实时游戏证据；路闪计数仅保存于本机当前账号观察记录。</p>
-  </details>`;
+  </details>
+  `;
   const bound = new WeakMap();
   function bind(host, options={}) {
     const panel = host?.querySelector?.('#pc-today-panel') || root.document?.getElementById?.('pc-today-panel');
@@ -490,28 +499,14 @@
     const doc=panel.ownerDocument||root.document;
     let alertSig=null,heldFocus=false;
     function renderAlerts(rows){
-      const sig=JSON.stringify(rows.map(a=>[a.target,a.text,a.speciesId,canNavigate(a.target)]));
+      const first=rows[0],sig=JSON.stringify([first?.target,first?.text,first?.speciesId,first&&canNavigate(first.target)]);
       if(sig===alertSig)return;
-      alertSig=sig;visible('alerts',!!rows.length);visible('alert-more',rows.length>1);
-      const primary=get('alert-first'),first=rows[0];
+      alertSig=sig;visible('alerts',!!first);
+      const primary=get('alert-first');
       if(primary){icon('alert-icon',first?.speciesId);visible('alert-icon',!!first?.speciesId);set('alert-text',first?first.text+'　›':'');primary.disabled=!first||!canNavigate(first.target);
-        primary.onclick=()=>first&&jump(first.target,()=>lastModel?.alerts.some(a=>a.target===first.target&&a.text===first.text));}
-      set('alert-count','另有 '+(Math.max(0,rows.length-1))+' 条提醒');
-      const list=get('alert-list');if(!list?.replaceChildren||!doc?.createElement)return;
-      const existing=new Map(Array.from(list.children).map(li=>[li.dataset.key,li]));
-      const keep=new Set();
-      for(const a of rows.slice(1)){
-        const key=JSON.stringify([a.target,a.id||a.text]);let li=existing.get(key);
-        if(!li){li=doc.createElement('li');li.dataset.key=key;li.appendChild(doc.createElement('button'));}
-        const button=li.firstElementChild;button.type='button';button.className='pc-today-alert-link';button.disabled=!canNavigate(a.target);
-        if(button.textContent!==a.text+'　›')button.textContent=a.text+'　›';
-        button.onclick=()=>jump(a.target,()=>lastModel?.alerts.some(row=>row.target===a.target&&row.text===a.text));
-        if(list.children[keep.size]!==li)list.insertBefore(li,list.children[keep.size]||null);
-        keep.add(li);
-      }
-      for(const li of existing.values())if(!keep.has(li))li.remove();
+        primary.onclick=()=>first&&jump(first.target,()=>lastModel?.alerts[0]?.target===first.target&&lastModel.alerts[0].text===first.text);}
     }
-    let harvestPage=0,gainsKey=null;
+    let harvestPage=0,gainsKey=null,harvestContext=null;
     const gainSource=get('harvest-source'),dexFilter=get('harvest-dex-filter'),gainDetails=get('harvest-details');
     function plainList(id,rows){
       const el=get(id);if(!el?.replaceChildren||!doc?.createElement)return;
@@ -519,32 +514,41 @@
       for(const row of rows){const li=doc.createElement('li');li.textContent=row;frag.appendChild(li);}
       el.replaceChildren(frag);
     }
+    let report='today';
+    const tabs=gainDetails?.querySelectorAll?.('[data-report]')||[];
+    function selectReport(key){
+      report=key;
+      for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.report===key));
+      visible('report-today',key==='today');
+      for(const id of ['history','road-log']){
+        const el=get(id);if(!el)continue;
+        el.hidden=key!==id;
+      }
+      if(lastModel)renderGains(lastModel.harvest);
+    }
+    for(const tab of tabs)tab.onclick=()=>selectReport(tab.dataset.report);
     function renderGains(v) {
       set('harvest-total',!v.recorded||v.partial&&v.total===0&&v.dex===null?'等待记录':v.partial?'已记录 '+number(v.total)+' 只':'共 '+number(v.total)+' 只');
       set('harvest-sources',v.sources);visible('harvest-sources',!!v.sources);
       set('harvest-dex','新增异色图鉴 '+(v.dex===null?'待核实':'+'+number(v.dex))+' · 北京时间'+(v.partial?' · 记录不完整':''));
-      visible('latest',!!v.latest);
-      icon('latest-icon',v.latest?.speciesId||null,'');
-      set('latest-name',v.latest?'最近记录 · '+monName(v.latest.speciesId):'');
-      // The highlighted acquisition is not also listed in the thumbnail strip.
-      const recent=v.latest?v.recent.filter((e,i)=>i!==0||e.speciesId!==v.latest.speciesId||e.at!==v.latest.at):v.recent;
+      const recent=v.recent;
       visible('harvest-recent',recent.length>0);
       for(let i=0;i<5;i++){const e=recent[i],id='gain-'+i,node=get(id);
         visible(id,!!e);if(!e)continue;
-        icon(id,e.speciesId, '✦');if(node){node.title=monName(e.speciesId)+' · '+sourceNames[e.source];node.setAttribute?.('aria-label',node.title);}
+        icon(id,e.speciesId, '✦');if(node){node.title=monName(e.speciesId)+' · '+sourceNames[e.source];node.setAttribute?.('aria-label',node.title);if(node.dataset)node.dataset.latest=String(i===0&&!!v.latest);}
       }
       set('harvest-extra','+'+Math.max(0,(v.total||0)-v.recent.length));visible('harvest-extra',v.recent.length>0&&v.total>v.recent.length);
-      visible('history',v.history.length>0);
-      const open=gainDetails?.open,historyOpen=get('history')?.open;
+
+      const open=gainDetails?.open,historyOpen=!!open&&report==='history';
       const source=gainSource?.value||'',onlyNew=dexFilter?.value==='new';
-      const filtered=open?v.entries.filter(e=>(!source||source===e.source)&&(!onlyNew||e.newDex===true)):[];
+      const filtered=open&&report==='today'?v.entries.filter(e=>(!source||source===e.source)&&(!onlyNew||e.newDex===true)):[];
       const pageCount=Math.ceil(filtered.length/12);harvestPage=Math.min(harvestPage,Math.max(0,pageCount-1));
       const slice=filtered.slice(harvestPage*12,harvestPage*12+12);
       const key=JSON.stringify([slice,historyOpen?v.history:[],source,onlyNew,harvestPage,open,historyOpen]);
       if(gainsKey!==key){
         gainsKey=key;
         plainList('harvest-entries',slice.map(e=>[beijing(e.at)||'时间待核实',monName(e.speciesId),sourceNames[e.source],e.newDex===true?'新图鉴':e.newDex===null?'图鉴待核实':'已收录'].join(' · ')));
-        plainList('history-list',historyOpen?v.history.map(h=>h.day.slice(5)+'　'+(h.partial?'已记录 ':'')+h.total+' 只 · '+(h.dex===null?'图鉴待核实':'新图鉴 +'+h.dex)+(h.sources?' · '+h.sources:'')):[]);
+        plainList('history-list',historyOpen&&!v.history.length?['暂无可信记录']:historyOpen?v.history.map(h=>h.day.slice(5)+'　'+(h.partial?'已记录 ':'')+h.total+' 只 · '+(h.dex===null?'图鉴待核实':'新图鉴 +'+h.dex)+(h.sources?' · '+h.sources:'')):[]);
       }
       set('harvest-empty',!v.recorded?'等待记录':v.total===0?'观察期间暂无确认收获':'没有符合条件的记录');visible('harvest-empty',!filtered.length);
       visible('harvest-pager',pageCount>1);set('harvest-page',(harvestPage+1)+' / '+pageCount);
@@ -552,7 +556,7 @@
     }
     for(const el of [gainSource,dexFilter])if(el)el.onchange=()=>{harvestPage=0;if(lastModel)renderGains(lastModel.harvest);};
     for(const [name,step] of [['prev',-1],['next',1]]){const btn=get('harvest-'+name);if(btn)btn.onclick=()=>{if(btn.disabled||!lastModel)return;harvestPage+=step;renderGains(lastModel.harvest);};}
-    for(const d of [gainDetails,get('history')])if(d)d.ontoggle=()=>{if(lastModel)renderGains(lastModel.harvest);};
+    for(const d of [gainDetails])if(d)d.ontoggle=()=>{if(lastModel)renderGains(lastModel.harvest);};
     const expanded=new Set();
     function showGroup(key,show) {
       visible('fold-'+key,show);
@@ -590,7 +594,10 @@
     function render(taskSnapshot, roadSnapshot, overview=null, scope=null) {
       const v = model(taskSnapshot, roadSnapshot, overview), key=day(taskSnapshot?.dayKey), context=key?JSON.stringify([scope,key]):null;
       if(context!==lastContext){lastContext=context;harvestPage=0;expanded.clear();previousTasks.clear();meters.clear();}
+      const gainContext=JSON.stringify([scope,v.harvestDay]);
+      const gainChanged=gainContext!==harvestContext;if(gainChanged){harvestContext=gainContext;harvestPage=0;gainsKey=null;}
       lastModel=v;
+      if(gainChanged){if(gainSource)gainSource.value='';if(dexFilter)dexFilter.value='';selectReport('today');}
       set('day', v.day); set('reset', v.reset); set('reset-short', v.resetShort);
       set('headline', v.headline); set('summary', v.compactSummary);
       meter('total-progress', v.confirmed > 0 ? { value: v.done, limit: v.total } : null,v.tasks.every(t=>t.realtime)?context:null);
@@ -605,11 +612,15 @@
         }
         const go=!!t.action&&canNavigate(t.id);
         const jumpEl=get(t.id+'-jump'),retain=!!jumpEl&&jumpEl===doc?.activeElement&&!go;
+        if(jumpEl)jumpEl.title=[t.label,t.value,t.cardHint,t.meaning].filter(Boolean).join(' · ');
         if(retain)heldFocus=true;visible(t.id+'-jump',go||retain);
         if(t.id==='raid')icon('raid-icon',t.bossId,gameIcon(...TASK_ICONS.raid));
+        const title=get(t.id+'-label');if(title)title.title=t.label;
         set(t.id + '-status', t.id === 'gifts' && t.state === 'done' ? '暂无待办' : states[t.state]); set(t.id + '-value', t.value); set(t.id + '-meaning', t.meaning);
         visible(t.id + '-meaning', !!t.meaning);
 
+        const tip=get(t.id+'-hint');
+        if(tip)tip.title=t.cardHint||t.hint||'';
         set(t.id + '-hint',t.cardHint||t.hint); visible(t.id + '-hint',!!t.cardHint);
         set(t.id + '-meta', [t.meta, t.hint, count(t.remaining)?'可交换余量 '+t.remaining+' 次':''].filter(Boolean).join(' · '));
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
@@ -618,6 +629,7 @@
       for(const kind of ['arceus','mega']){
         const row=v.events.find(e=>e.kind===kind),id='event-'+kind;visible(id,!!row);
         const el=get(id);if(el?.dataset && el.dataset.state!==(row?.state||'unknown'))el.dataset.state=row?.state||'unknown';
+        const eventJump=get(id+'-jump');if(eventJump)eventJump.title=row?[row.label,row.status,row.detail].filter(Boolean).join(' · '):'';
         visible(id+'-jump',!!row&&canNavigate('eventhub'));set(id+'-badge',row?states[row.state]:'');
         set(id+'-label',row?.label||'');set(id+'-status',row?.status||'');set(id+'-detail',row?.detail||'');
         icon(id+'-icon',row?.boss||null,gameIcon('raid','✦'),row?.shiny===true);
@@ -625,7 +637,6 @@
       arrange(v.groups); renderAlerts(v.alerts);renderGains(v.harvest);
       const noActions=!v.todo&&v.done!==v.total;
       set('idle',noActions?'暂无可操作任务':'');visible('idle',noActions);
-      set('road-mini',v.road.quality==='unknown'?'等待记录':'遇闪 '+v.road.encounters+' · 捕获 '+v.road.caught+' · 错过 '+v.road.missed+(v.road.quality==='partial'?' · 记录不完整':''));
       set('road-status', v.road.status); const roadStatus=get('road-status');if(roadStatus?.dataset)roadStatus.dataset.quality=v.road.quality; set('road-met', v.road.encounters); set('road-caught', v.road.caught);
       set('road-coverage', v.road.compactCoverage); set('road-coverage-full', v.road.coverage);
       set('road-gap-summary', '观察缺口 · ' + v.road.gapCount + ' 段');

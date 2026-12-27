@@ -53,3 +53,31 @@ test('缓存键随实际正在生效的果效/游走天气及粉蝶地区到期�
   // Ordinary natural chapter progress does not invalidate the selected tracking context.
   assert.equal(key(base),key({...base,adv:{...base.adv,chapter:base.adv.chapter+1}}));
 });
+
+test('真实遭遇引擎固定K的捕获果新增方案：复算真实路线与四次投球，比较只读且不成为自动候选',()=>{
+  const now=Date.UTC(2026,11,27,12),c=load({Date:class extends Date{static now(){return now}}});
+  const s=save({wildN:100,items:{'golden-razz-berry':2},adv:{chapter:2,unlocked:2,gifts:{},badges:[],capture:{on:true,shiny:true}}});
+  const original=JSON.stringify(s),odds=c.PCG_ACTUAL_ODDS.create(s,now),engine=c.PCG_ENCOUNTERS.create(s,now),K=2262;
+  const hit=c.PCG_ROAD_SHINY.scan(s,100).merged.find(h=>h.k===K);
+  assert.ok(hit&&odds.next({merged:[hit]}));
+  const rows=c.PCG_ROUTING.build(s,s.wildN,K,engine,ch=>odds.eligible(ch,hit.tier));
+  const preview=c.PCG_TARGET_BERRIES.createPreview();
+  let builds=0;
+  const originalBuild=c.PCG_ROUTING.build;
+  c.PCG_ROUTING.build=(...args)=>{builds++;return originalBuild(...args);};
+  const options={base:100,now,includeNonBonusForms:'all'};
+  assert.equal(preview(s,hit,rows,options).proposals.length,0);
+  const result=preview(s,hit,rows,{...options,compareCapture:true});
+  assert.equal(result.best,null);
+  assert.deepEqual(Array.from(result.proposals,p=>p.track.id).sort((a,b)=>a-b),[19,23,43,50]);
+  for(const p of result.proposals){
+    const actual=rows.find(r=>r.id===p.track.id);
+    assert.ok(c.PCG_ROUTING.selectRoute(actual,s.wildN,true));
+    assert.equal(c.PCG_CAPTURE_OUTCOME.evaluate(s,actual,K,odds).state,'flee');
+    assert.deepEqual(Array.from(p.keys),['golden-razz-berry']);
+    const projected=c.PCG_TARGET_BERRIES.project(s,p.keys,now);
+    assert.equal(c.PCG_CAPTURE_OUTCOME.evaluate(projected,p.track,K,c.PCG_ACTUAL_ODDS.create(projected,now)).state,'catch');
+  }
+  assert.equal(builds,0,'捕获果仅改变投球，不重建全图路由');
+  assert.equal(JSON.stringify(s),original);
+});

@@ -309,7 +309,7 @@
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
           <div class="pc-road-metrics"><details class="pc-metrics-details">
-            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><span class="pc-more">详情</span></summary>
+            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><span class="pc-more">详情</span></summary>
             <div id="pc-status-details"></div>
             <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
               <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
@@ -317,6 +317,8 @@
             </details>
           </details>
           </div>
+          <button id="pc-road-comparison" type="button" hidden></button>
+          <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>
           <div class="pc-road-toolbar">
             <div class="pc-road-switches">
             <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name">自动追踪</span></label>
@@ -378,7 +380,7 @@
             <div class="pc-road-overview">
             <div class="pc-candidate-filters pc-road-scope-filters" aria-label="候选范围、排序和稀有度">
               <select id="pc-road-scope" aria-label="候选范围" title="属性加成优先：含可进化补齐的已登记精灵；全部未登记：含特殊形态及可补进化图鉴；全部闪光：含已登记，可重复追踪"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select>
-              <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴优先</option><option value="rarity">稀有度优先</option></select>
+              <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select>
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
             </div>
             <div class="pc-candidate-filters pc-road-search-filters" aria-label="名称搜索">
@@ -457,7 +459,7 @@
     return `<span class="pc-summary-top"><span class="pc-next" title="普通野怪K全地图共用；此处按当前地区图鉴和实际树果加成显示最近普通野外闪点，与候选目标分别计算"><span>最近闪点</span>${nearest}</span><span class="pc-phase"><i></i>${phaseLabel}</span></span>`;
   }
   function statusDetails({ base, gap, targetK, actual }) {
-    const bonus = actual ? `<span>${escape(actual.regionLabel)} · 当前闪率 1/${number(actual.denominator)}</span><span>${escape(actual.shinyLabel)} · 地区图鉴 ×${actual.dexMult}</span><span>捕获：${escape(actual.captureLabel)}</span>` : '';
+    const bonus = actual ? `<span>${escape(actual.regionLabel)} · 当前路闪率 1/${number(actual.denominator)}（非捕获率）</span><span>${escape(actual.shinyLabel)} · 地区图鉴 ×${actual.dexMult}</span><span>捕获：${escape(actual.captureLabel)}</span>` : '';
     return `      <div class="pc-k-values"><span>当前 k <b>${number(base)}</b></span><span title="下方候选列表对应的目标，可能跳过途中其他闪光">候选目标 k <b>${number(targetK)}</b>（+${number(gap)} 场）</span></div>
       <div class="pc-tier" aria-label="当前实际加成">${bonus}</div>`;
   }
@@ -474,7 +476,11 @@
         ].map(([label, value]) => `<div class="pc-diag-stat"><span>${label}</span><strong>${number(value)}</strong></div>`).join('')}</div>
         <p class="pc-diag-line">预测 ${result.items.length} 种 · 会脱球 ${result.flee} 种 · 待核对 ${result.unknown} 种</p>
         <p class="pc-diag-line">当前筛选：${byForm(result.includeNonBonusForms) ? result.visible + ' 个实际形态' : result.visibleGroups + ' 个基础图鉴组（' + result.visible + ' 个实际形态）'}（不含保留目标）</p>
-        <details class="pc-diag-more"><summary>更多统计</summary><p>有效遭遇路线 ${result.routes} 条 · 未登记闪光 ${result.unregistered} 种<br>已登记可进化补图鉴 ${result.evolutionGain} 种 · 无新增属性加成 ${result.nonBonus} 种（仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种</p></details>`;
+        <details class="pc-diag-more"><summary>更多统计</summary><p>${result.reasons ? [
+          ['投球未通过',result.reasons.flee],['判定待核实',result.reasons.unknown],['入图窗口不可用',result.reasons.unsafe],
+          ['仅重复闪光',result.reasons.duplicate],['图鉴加成待核实',result.reasons.bonusUnknown],['不属于候选范围',result.reasons.scope],
+          ['名称／稀有度过滤',result.reasons.filter],['符合当前筛选',result.reasons.current]
+        ].filter(([,n])=>n>0).map(([label,n])=>label+' '+number(n)+' 种').join(' · ')+'<br>' : ''}有效遭遇路线 ${result.routes} 条 · 未登记闪光 ${result.unregistered} 种<br>已登记可进化补图鉴 ${result.evolutionGain} 种 · 无新增属性加成 ${result.nonBonus} 种（仅补图鉴 ${result.dexOnly} 种） · 加成待核实 ${result.bonusUnknown} 种</p></details>`;
     if (body.diagnosticMarkup !== html) {
       const open = body.querySelector?.('.pc-diag-more')?.open;
       body.innerHTML = html;
@@ -482,6 +488,28 @@
       if (more && open) more.open = true;
       body.diagnosticMarkup = html;
     }
+  }
+  function renderNearPlans(get, { plans, outside, save, authorized, allowCapture, scope, filter, active, selected=[] } = {}) {
+    const panel=get('pc-road-near-plans'), body=get('pc-road-near-plan-rows');
+    if (!panel || !body) return;
+    const shown = !!(plans?.length || outside?.length);
+    if (!shown) { panel.hidden=true;panel.open=false;if(body.nearMarkup){body.innerHTML='';body.nearMarkup='';}return; }
+    panel.hidden=false;
+    const rules=root.PCG_BERRIES, permitted=row=>displayDexPass(row,scope)&&filterCandidates([row],filter).length;
+    const rows = (plans || []).slice(0,12).map(({track,keys}) => {
+      const fruit = keys.map(key=>rules.catalog[key].name+' ×1（库存 '+rules.count(save,key)+'）').join(' ＋ ');
+      const shortage=keys.some(key=>rules.count(save,key)<1), capture=keys.some(key=>rules.catalog[key].family==='capture');
+      const conflict=keys.some(key=>selected.some(k=>rules.catalog[k]?.family===rules.catalog[key].family&&k!==key));
+      const label=!save?.items?'库存待核实':shortage?'库存不足':conflict?'同类果管理冲突 · 仅查看':!permitted(track)?'范围外 · 仅查看':capture?'捕获果方案 · '+(!allowCapture?'缺少额外授权 · ':'')+'仅试算（手动生效后重选）':
+        !authorized?'仅预演 · 未授权自动预约':'下方树果预演可预约';
+      return `<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}${escape(track.name)}</strong><span>${escape(label)}</span>
+        <small>需${escape(fruit)} · 图鉴 +${number(track.shinyGain ?? track.collection?.gain ?? 0)}${track.shinyBonusGain!=null?' · 加成 +'+number(track.shinyBonusGain):''}</small></div>`;
+    });
+    for (const row of (outside || []).slice(0,12)) rows.push(`<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(row.id,true,true)||''}${escape(row.name)}</strong><span>仅查看 · ${escape(row.exclusion==='duplicate'?'已登记无新增收益':row.exclusion==='filter'?'名称／稀有度过滤':row.exclusion==='bonusUnknown'?'属性加成待核实':'不属于当前候选范围')}</span><small>预计投球通过 · 图鉴 +${number(row.collection?.gain ?? 0)}${row.shinyBonusGain!=null?' · 加成 +'+number(row.shinyBonusGain):''}</small></div>`);
+    const html = '<p>按当前路线、果效与投球试算，不保证实际捕获，不消耗物品或切换目标。</p>'+
+      (active?' <p>当前生效：'+escape(active)+'</p>':'')+rows.join('')+
+      ((plans?.length||0)>12||(outside?.length||0)>12?'<small>仅列出前12种用果和前12种范围外候选；上方为全部统计。</small>':'');
+    if (body.nearMarkup!==html) {body.innerHTML=html;body.nearMarkup=html;}
   }
   function bindBerryMode(get, changed) {
     const modes = ['pc-berry-off', 'pc-preview-berry', 'pc-track-berry'];
@@ -511,7 +539,7 @@
     if (!proposals.length) return '<div class="pc-preview-empty">树果预演：无新增安全候选（已计入果效）</div>';
     const labels = { 'cheri-berry': '只遇常见', 'nanab-berry': '稀有 ×2', 'bluk-berry': '少见 ×2', 'enigma-berry': '未收录 ×3' };
     const rows = proposals.map(({ track, keys }, i) => {
-      const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' · ' + labels[key]).join(' ＋ ');
+      const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' ×1 · ' + labels[key]).join(' ＋ ');
       const chance = track.probability < 1 ? ' · 阶段 ' + +(track.probability * 100).toFixed(1) + '%' : '';
       return `<button type="button" data-preview="${i}" ${enabled ? '' : 'disabled'}>
         <strong class="pc-preview-mon">${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}<span>${escape(track.name)} · ${rarityLabels[rarity(track.id)]}</span></strong><span>${enabled ? '预约追踪' : '仅预演'}</span>
@@ -533,12 +561,12 @@
     const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
     const familyText = stages.length > 1 ? stages.map(p => `${root.PC_DATA[p.id]?.n || '#' + p.id} ${(p.probability * 100).toFixed(1)}%${p.veiled ? '（暂不可捕获）' : ''}`).join(' / ') : '';
     const family = familyText ? `<span class="pc-row-family" title="当前路线家族候选：${escape(familyText)}。进化阶段随机，捕获结论仅对实际出现的阶段适用。">${s.deferred ? '当前家族候选（临近复核）' : '家族候选'}：${escape(familyText)}</span>` : '';
-    const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">闪率 1/${number(s.denominator)}</span>` : '';
+    const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">路线闪率 1/${number(s.denominator)}</span>` : '';
     const rarityBadge = `<span class="pc-probability">${rarityLabels[rarity(s.id)]}</span>`;
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
       : route.natural && s.natural ? '<span class="pc-probability">当前地图 · 无需重开</span>' : route.safe && route.precise ? '<span class="pc-probability">精准入图</span>' : route.safe ? `<span class="pc-probability" title="已逐点验证入图序号，提交前仍实时复核">多落点 ${route.window ? route.window.end - route.window.start + 1 : route.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="当前不可追踪">暂不可追踪</span>';
-    const time = readOnly ? '仅查看' : s.natural && !pinned?'继续当前地图':pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '再遇 ' + number(need) + ' 场后复核' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
+    const time = readOnly ? '仅查看' : s.natural && !pinned?'继续当前地图':pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '距闪点 ' + number(need) + ' 场' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" data-outcome="${escape(provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${narrow ? '暂不可追踪，' : ''}${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
       <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
       <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
@@ -552,5 +580,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '已预约', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading">${Number.isSafeInteger(target.id)&&target.id>0?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

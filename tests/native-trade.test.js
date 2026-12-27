@@ -11,9 +11,9 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
    worldReset1912:1,worldDay:{d:day,ns:[1,0,0]},worldOuts:[{id:'private-offer-id',world:true,mon:m('offer',10),day,want:4,expires:h.native.Date.now()+3000,tx:3,tp:.5}]});
  g.DEX=Object.fromEntries([1,4,10,11,12,16,25,129,150].map(id=>[id,{}]));g.DEX[150].legendary=true;
  g.tierIndex=id=>[1,4,10,11,12,16,25,129].includes(id)?0:2;g.questTrade=(id,shiny)=>shiny;g.shinyTradeOk=()=>true;g.normalCaught=id=>id===1||id===4;
- g.reached=()=>true;g.tradeBlock=()=>null;g.tradeFee=()=>150000;g.regOf=mon=>mon.reg;g.groupOf=()=> 'from';g.onSideWild=()=>true;
+ g.reached=()=>true;g.tradeBlock=()=>null;g.tradeFee=()=>150000;g.regOf=mon=>mon.reg;g.groupOf=()=> 'from';g.walletMoney=()=>500000;g.onSideWild=()=>true;
  g.tradePreview=(id,shiny,reg,uid,level)=>{assert.equal(shiny,true);assert.equal(uid,undefined);assert.equal(reg,'kanto');assert.equal(level,20);return {id,dup:id===4};};
- ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,20,8,12]};ns.WorldTrade={caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
+ ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,20,8,12]};ns.WorldTrade={tier:g.tierIndex,caps:()=>[2,2,1],moodLevel:()=>2,mood:()=>1.25,speed:()=>2,
   shinyDemand:(mon,id)=>mon.id===129?1:3,monScore:mon=>mon.id===129?3:1,delayMin:(mon,id)=>mon.id===129?2:10,board:()=>{throw Error('不得生成挂单');},
   day:()=>{throw Error('不得初始化日额度');},shinyLeft:()=>{throw Error('不得初始化额度');}};
  ns.Cloud.trades={wants:()=>{throw Error('不得查询第三方交易');},create:()=>{throw Error('不得挂单');}};
@@ -117,7 +117,7 @@ test('真实原生等级因子抵消：同种未培养副本优先 IV 成交价�
  ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,20,8,12]};
  const iv=mon=>mon.ivs?Object.values(mon.ivs).reduce((a,b)=>a+b,0)/(31*6):.5;
  const score=mon=>9*(.9+.2*mon.level/100)*(.9+.2*iv(mon)),ratio=mon=>.84*(score(mon)/score({...mon,ivs:null}));
- ns.WorldTrade={caps:()=>[5,2,1],moodLevel:()=>2,mood:()=>1,speed:()=>1,monScore:score,shinyScore:()=>1,shinyDemand:mon=>[.45,.8,2.5].filter(v=>ratio(mon)>=v).length,delayMin:mon=>8*Math.pow(1.25/ratio(mon),2.5)};
+ ns.WorldTrade={tier:g.tierIndex,caps:()=>[5,2,1],moodLevel:()=>2,mood:()=>1,speed:()=>1,monScore:score,shinyScore:()=>1,shinyDemand:mon=>[.45,.8,2.5].filter(v=>ratio(mon)>=v).length,delayMin:mon=>8*Math.pow(1.25/ratio(mon),2.5)};
  const state={...s,team:[],pension:{...s.pension,mons:[]},under:{slots:[]},worldOuts:[],worldReset1912:1,worldDay:{d:day,ns:[0,0,0]},dex:{1:{n:1},19:{n:1,shiny:1},20:{n:1,shiny:1}}};
  function opts(mons){h.set({...state,mons});const before=JSON.stringify(h.get()),p=h.bridge.tradePlan();assert.equal(p.complete,true);assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);assert.ok(p.targets[0].options.every(x=>!('ivs' in x)));return p.targets[0].options;}
  let o=opts([low,high,fav]);assert.equal(o[0].uid,'high');assert.equal(o[0].demand,2);

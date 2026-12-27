@@ -30,22 +30,34 @@
     const UI = root.PCG_HUD_UI;
     let lookup = null, browse = null, lastBrowse = null, browseRequest = '', browseMessage = '', suppressedK = null, previousDisplayK = null, findKey = '', findAt = null;
     function rememberBrowse(k, base, id = null) {
+      if(k!==inspectK||id!==null)inspectK=null;
       lastBrowse = { k, base, id, source: 'explicit' };
       browse = id === null ? lastBrowse : null;
       browseMessage = '';
       remember();
     }
     function restore(v) {
+      inspectK=nearestK=null;
       lookup = null; browse = lastBrowse = v && Number.isSafeInteger(v.k) && Number.isSafeInteger(v.base) && v.k >= v.base ? v : null;
       browseRequest = ''; browseMessage = ''; suppressedK = previousDisplayK = findAt = null; findKey = '';
     }
     function pause(reason = '') {
-      browseRequest = '';
+      browseRequest = ''; nearestK=null; inspectK=null;
+      if(direct)direct.hidden=true;
+      const box=get('pc-road-comparison');if(box)box.hidden=true;
+      UI.renderNearPlans?.(get);
       if (reason) get('pc-road-browse-status').textContent = reason;
     }
     for (const [id, command] of [['pc-road-prev','prev'], ['pc-road-next','next'], ['pc-road-find','find'], ['pc-road-default','default']]) {
       get(id).onclick = () => { browseRequest = command; changed(); };
     }
+    let nearestK=null,inspectK=null;
+    const direct=get('pc-road-near');
+    if(direct)direct.onclick=e=>{
+      e?.preventDefault?.();e?.stopPropagation?.();
+      if(nearestK===null)return;
+      inspectK=nearestK;browseRequest='nearest';get('pc-road-comparison').dataset.opened='';changed();
+    };
     function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose, scope }) {
       const eligibleHits = (scan.merged || []).filter(hit => odds.next({ ...scan, merged: [hit] }));
       const keyOf = hit => base + hit.gap;
@@ -53,12 +65,18 @@
         .map(row => enrich({ ...row, K: keyOf(hit) }));
       const visibleAt = hit => UI.filterCandidates(UI.displayDexCandidates(rowsAt(hit), includeNonBonusForms),
         { name: candidateName, tier: candidateTier, capturableOnly: !showAll });
+      const near=eligibleHits.find(h=>keyOf(h)===nearestK);
       const request = browseRequest; browseRequest = '';
       const searchKey = JSON.stringify([scope,candidateName?.trim(),candidateTier,includeNonBonusForms,showAll]);
       if(searchKey!==findKey){findKey=searchKey;findAt=null;if(!lookup)browseMessage='';}
       if (lookup && scope && lookup.scope !== scope) { lookup = null; browseRequest = ''; }
       const matches = row => !!lookup && lookup.ids.has(row.id);
-      if (request === 'default') { lookup = browse = lastBrowse = findAt = null; browseMessage = ''; remember(); }
+      if(request&&request!=='nearest')inspectK=null;
+      if(request==='nearest'){
+        if(near){lookup=null;rememberBrowse(keyOf(near),base);}
+        else {inspectK=null;browseMessage='最近闪点已变化，请重新查看';}
+      }
+      else if (request === 'default') { lookup = browse = lastBrowse = findAt = null; browseMessage = ''; remember(); }
       else if (lookup && ['lookup','find','next','prev'].includes(request)) {
         const previous = lookup.at;
         const hits = request === 'prev' ? [...eligibleHits].reverse().filter(hit => keyOf(hit) < (previous ?? Infinity)).slice(0,4) :
@@ -152,16 +170,64 @@
       get('pc-road-browse-status').title='当前加成可用 '+eligibleHits.length+' 点 · 扫描至 K '+(scan.merged?.length?keyOf(scan.merged.at(-1)):base);
       return { view: display, invalidBrowse, status, lookup: !!lookup, matches };
     }
-    return { update, restore, pause, recommend() { lookup = browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); },
+    function compare({nearest,base,view,track,preview,options,save,scope,filter,lookup,diagnostic}){
+      nearestK=nearest?base+nearest.gap:null;
+      const box=get('pc-road-comparison');
+      if(!box||!direct)return;
+      direct.hidden=nearestK===null;
+      get('pc-road-default').textContent=browse&&track?'返回追踪':'推荐';
+      const inspecting=nearestK===inspectK&&inspectK!==null&&inspectK===view.K&&!!view.next&&!lookup;
+      const ahead=nearestK!==null&&nearestK<(track?.K??view.K)&&!lookup;
+      direct.textContent='看近点';
+      get('pc-status').onclick=e=>{if(e.target.closest?.('.pc-next'))direct.onclick(e);};
+      const openDiagnostic=()=>{
+        const diag=get('pc-nearest-diagnostic');
+        if(diag?.parentElement){diag.parentElement.open=true;diag.open=true;diag.scrollIntoView?.({block:'nearest'});}
+      };
+      if (!diagnostic || lookup || nearestK===null) {box.hidden=true;UI.renderNearPlans?.(get);return;}
+      const raw=diagnostic.raw;
+      let plans=[];
+      if (inspecting||ahead) {
+        try { plans=preview(save,nearest,raw,{...options,base,includeNonBonusForms:'all',name:'',tier:'all',compareCapture:true}).proposals; }
+        catch { /* 原目标与只读诊断保持，果子方案未核实 */ }
+      }
+      const allowed=row=>UI.displayDexPass(row,scope)&&UI.filterCandidates([row],filter).length;
+      const inside=plans.filter(p=>allowed(p.track));
+      const outside=diagnostic.items.filter(r=>r.safe&&r.captureOutcome.state==='catch'&&!allowed(r));
+      const extra=plans.filter(p=>!allowed(p.track));
+      const best=inside[0]||plans[0];
+      const caption=best?best.track.name+' · 需'+best.keys.map(k=>root.PCG_BERRIES.catalog[k].name+' ×1（有 '+root.PCG_BERRIES.count(save,k)+'）').join('、')+(inside.length?'':' · 范围外'):'';
+      const lead=track?'仍追踪'+(track.name||root.PC_DATA[track.id]?.n||'#'+track.id)+' · '+Math.max(0,track.K-base)+' 场':'仅查看，不改追';
+      const counts='范围内可直追 '+diagnostic.shown+' 种 · 用果可新增 '+inside.length+' 种（试算） · 范围外 '+(outside.length+extra.length)+' 种';
+      if(inspecting){
+        box.textContent=counts+' · '+(caption||diagnostic.short)+' ›';
+        UI.renderNearPlans?.(get,{plans,outside,save,scope,filter,authorized:options.authorized,allowCapture:options.allowCapture,selected:options.selected,
+          active:Object.keys(root.PCG_BERRIES.catalog).filter(k=>root.PCG_BERRIES.active(save,root.PCG_BERRIES.catalog[k].family,options.now)?.key===k).map(k=>root.PCG_BERRIES.catalog[k].name).join('、')});
+        if(inside.some(p=>!p.keys.some(k=>root.PCG_BERRIES.catalog[k].family==='capture'))&&options.enabled){
+          const details=get('pc-preview')?.querySelector?.('details');
+          if(details&&box.dataset.opened!==String(inspectK)){details.open=true;box.dataset.opened=String(inspectK);}
+        }
+        get('pc-road-browse-status').textContent='查看 +'+nearest.gap+' 场 · '+lead;
+        box.onclick=()=>{const panel=get('pc-road-near-plans');if(panel&&!panel.hidden){panel.open=true;panel.scrollIntoView?.({block:'nearest'});}else openDiagnostic();};
+      }else{
+        UI.renderNearPlans?.(get);box.dataset.opened='';
+        const current=diagnostic.items.find(r=>r.exclusion==='current');
+        box.textContent=(ahead?'途中 +'+nearest.gap+' 场':'最近点')+' · '+(current?current.name+' · '+counts:caption||diagnostic.short)+' ›';
+        box.onclick=direct.onclick;
+      }
+      box.hidden=false;
+
+    }
+    return { update, compare, restore, pause, recommend() { inspectK=null;lookup = browse = lastBrowse = null; browseRequest = 'default'; browseMessage = ''; remember(); },
       finish(k) { if (browse?.k !== k && lastBrowse?.k !== k) return false; if (browse?.k === k) browse = null; if (lastBrowse?.k === k) lastBrowse = null; if (!lookup && !browse) { browseRequest = 'default'; browseMessage = ''; } remember(); return true; },
       view(k, base, id = null) { lookup = null; lastBrowse = browse = { k, base, id, source:'explicit' }; browseMessage = ''; remember(); },
       selected(k,base,id=null) { lookup=null;rememberBrowse(k,base,id); },
       lookup(query) {
         if(!query?.scope||!Array.isArray(query.ids)||!query.ids.length||query.ids.some(id=>!Number.isSafeInteger(id)))return false;
         lookup={...query,ids:new Set(query.ids),at:null,k:null,base:null}; browseRequest='lookup';browseMessage='';changed();return true;
-      }, get active() { return !!browse||!!lookup; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
+      }, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
-  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, includeNonBonusForms, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
@@ -175,7 +241,7 @@
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
       const routing = routingFor(hit);
-      if (routing.species.some(row => root.PCG_ROUTING.selectRoute(row, base, true) &&
+      if ((nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species).some(row => root.PCG_ROUTING.selectRoute(row, base, true) &&
         root.PCG_HUD_UI.displayDexPass({ ...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id) }, includeNonBonusForms) &&
         root.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
         return { next: hit, routing };

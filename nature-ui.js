@@ -27,9 +27,10 @@
   const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
   const int=x=>Number.isSafeInteger(x)&&x>=0;
   const pageSize=10,defaultHorizon=10;
+  const lossLabels=q=>(q.losses||[]).map(v=>(stats[v.stat]||v.stat)+' +'+pct(v.from)+' → +'+pct(v.to));
   function recipientMarkup(m,info,q){
     const shiny=(m.shiny??info.shiny)===true,level=m.level??info.level;
-    const cost=q.resources.cost,risks=[q.needsReset?'清空原有培养':'',...(q.losses||[]).map(v=>(stats[v.stat]||v.stat)+' +'+pct(v.from)+' → +'+pct(v.to))].filter(Boolean);
+    const cost=q.resources.cost,risks=[q.needsReset?'清空原有培养':'',...lossLabels(q)].filter(Boolean);
     const thumb=root.PCG_MON_VISUALS?.thumb?.(m.id,shiny,true)||'';
     return '<span class="pc-nature-recipient-thumb">'+thumb+'</span><div><strong>'+esc(name(m.id))+(shiny?' ✦':'')+' · Lv.'+esc(level??'—')+' → '+esc(natureNames[q.up]?.[q.dn]||'未确定')+'</strong><small class="pc-nature-individual" title="'+esc(m.uid)+'">个体 '+esc(m.uid)+'</small><small class="pc-nature-pay">'+esc(cost==null?'费用待核实':cost?'购买 '+cost+' 对战点':'不花费对战点')+(risks.length?' · '+esc(risks.join('；')):' · 无加成损失')+'</small></div>';
   }
@@ -128,10 +129,25 @@
       const q=chosen!=null?rs.find(x=>x.td===chosen):(quote?.best||rs.find(x=>x.exact&&x.final));actual=q||null;
       get('target-label').textContent=has?(q&&!q.exact?'已选替代：'+label(q.up,q.dn)+' · 原目标 '+tag(t.up,t.dn):'目标：'+label(t.up,t.dn))+(role==='support'?' · 辅助路线降低速度':''):'请选择培养方向或自选性格；查看不会消耗。';
       get('target-label').hidden=has&&(q?.exact!==false||chosen==null);
-      const button=(x,title)=>'<button type="button" data-nature-td="'+x.td+'" aria-pressed="'+(chosen===x.td||(chosen==null&&x===q&&x.exact&&!x.needsReset))+'">'+esc(title)+'：'+esc(tag(x.up,x.dn))+'<small>'+esc(summary(x))+'</small></button>';
-      const alt=quote?.keep,best=quote?.best,choices=[];
-      if(alt&&!alt.exact&&alt.final)choices.push(button(alt,'保留当前减项（替代目标）'));
-      if(best&&(choices.length||best.needsReset))choices.push(button(best,best.kind==='reroll'?'改为目标性格':'补全至目标'));
+      const alt=quote?.keep,best=quote?.best||rs.find(x=>x.exact&&x.final),choices=[];
+      const compares=alt&&!alt.exact&&alt.final&&!!best&&alt.td!==best.td;
+      const aCost=alt?.resources?.cost,bCost=best?.resources?.cost;
+      // Prices are compared only when both projected purchases are known. A
+      // blocked route is still informative, never an executable offer.
+      const delta=compares&&Number.isFinite(aCost)&&Number.isFinite(bCost)?bCost-aCost:null;
+      const difference=compares?(delta===null?'价差待核实':delta===0?'购买费用相同':(delta>0?'比保留多花 ':'比保留少花 ')+Math.abs(delta)+' 点'):'';
+      const button=(x,title,extra='')=>{
+        const selectedRoute=chosen===x.td||(chosen==null&&x===q&&x.exact&&!x.needsReset);
+        const loss=lossLabels(x),warn=[x.needsReset?'重抽会清空原培养':'',...loss].filter(Boolean);
+        return '<button type="button" data-nature-td="'+x.td+'" aria-pressed="'+selectedRoute+'">'+
+          '<span class="pc-nature-choice-head"><b>'+esc(title)+'</b><strong>'+esc(summary(x))+'</strong></span>'+
+          '<span class="pc-nature-choice-result">'+esc(label(x.up,x.dn))+'</span>'+
+          (extra?'<small class="pc-nature-choice-diff">'+esc(extra)+'</small>':'')+
+          '<small class="pc-nature-choice-risk" data-loss="'+String(!!warn.length)+'">'+esc(warn.length?warn.join(' · '):'原有加成无损失')+'</small>'+
+          (!x.executable&&!x.done&&x.reason?'<small class="pc-nature-choice-blocked">暂不可培养：'+esc(x.reason)+'</small>':'')+'</button>';
+      };
+      if(alt&&!alt.exact&&alt.final)choices.push(button(alt,'保留当前减项'));
+      if(best&&(choices.length||best.needsReset||best.rainbows>0))choices.push(button(best,best.kind==='reroll'?'改为目标性格':'补全至目标',difference));
       setHtml(get('choices'),choices.join(''));get('choices').hidden=!choices.length||finishedDetail;
       get('expand').hidden=quote?.status!=='no-match'||horizon>=30;
       setHtml(get('forecast'),(get('sequence').checked?rs:rs.filter(x=>x.exact)).map(x=>'<button type="button" class="pc-nature-pred" data-nature-td="'+x.td+'"'+(x.exact?' data-recommended="true"':'')+' aria-pressed="'+(chosen===x.td)+'"'+(!x.final?' disabled':'')+'><b>'+(x.rainbows?'累计彩虹 ×'+x.rainbows:'不吃彩虹')+'</b><span>'+esc(x.final?label(x.up,x.dn):x.dn?'－'+stats[x.dn]+' · 无法达成':'尚未形成口味')+(x.final?(x.exact?' · 符合目标':' · 其他结果'):'')+'</span><small>'+esc(x.resources?colors[x.up]+' ×'+x.flavors+' · '+(x.resources.cost==null?'费用待核实':x.resources.cost?'购买 '+x.resources.cost+' 对战点':'无需购买'):x.reason||'无法达成')+'</small></button>').join('')||'当前范围没有符合目标的方案。');

@@ -112,10 +112,12 @@
       const adv = save?.adv;
       if (!scope || !adv || adv.event || adv.zone || adv.tower || adv.league || !Number.isSafeInteger(K) || K <= base) return empty;
       const combos = combinationsFor(save, options, now);
-      if (!combos.length) return empty;
+      const captureKeys = options.compareCapture && !rules.active(save, 'capture', now) ?
+        ['razz-berry','golden-razz-berry'] : [];
+      if (!combos.length && !captureKeys.length) return empty;
       const odds = root.PCG_ACTUAL_ODDS.create(save, now);
       const capture = row => root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
-      if (capture({ id: 10, rate: 255 }).state !== 'catch') return empty;
+      if (!captureKeys.length && capture({ id: 10, rate: 255 }).state !== 'catch') return empty;
       const contextKey = root.PCG_ENCOUNTERS.create(save, now).cacheKey();
       const key = JSON.stringify([scope, K, hit.tier, contextKey, combos, adv.unlocked ?? adv.chapter]);
       if (signature !== key || base < start) {
@@ -126,17 +128,17 @@
         });
         signature = key; start = base;
       }
-      const inventory = root.PCG_SHINY_INVENTORY.create(save), actual = new Map(), added = new Map();
-      const make = row => {
+      const inventory = options.inventory || root.PCG_SHINY_INVENTORY.create(save), actual = new Map(), added = new Map();
+      const make = (row, check = capture, currentOdds = odds) => {
         const route = root.PCG_ROUTING.selectRoute(row, base, true);
         if (!route) return null;
         const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base };
-        track.captureOutcome = capture(track);
+        track.captureOutcome = check(track);
         if (track.captureOutcome.state !== 'catch') return null;
         track.shinyGain = inventory.gain(track.id);
         track.shinyBonusGain = inventory.bonusGain(track.id);
         track.collection = inventory.inspect(track.id);
-        track.captureChance = odds.captureChance(track.id, track.rate);
+        track.captureChance = currentOdds.captureChance(track.id, track.rate);
         track.shinyPriority = root.PCG_CAPTURE_OUTCOME.priority(track);
         return track;
       };
@@ -144,13 +146,28 @@
         const current = make(row);
         if (current) actual.set(row.id, current);
       }
-      for (const group of projectedRows) for (const row of group.rows) {
+      const groups = projectedRows.map(group => ({...group, check: capture, odds}));
+      // 捕获果不改变遭遇物种；比较当前 K 的已有路由和遭遇果投影，不再重复扫图。
+      for (const key of captureKeys) {
+        const snapshot = project(save, [key], now), projectedOdds = root.PCG_ACTUAL_ODDS.create(snapshot, now);
+        const check = row => root.PCG_CAPTURE_OUTCOME.evaluate(snapshot, row, K, projectedOdds);
+        groups.push(...[{keys:[],rows}, ...projectedRows].map(group =>
+          ({ keys:[...group.keys,key], rows:group.rows, check, odds:projectedOdds })));
+      }
+      const affordability = keys => keys.filter(key => rules.count(save,key) <= 0 ||
+        (options.selected || []).some(k=>rules.catalog[k]?.family===rules.catalog[key].family && k!==key)).length;
+      for (const group of groups) for (const row of group.rows) {
         if (actual.has(row.id)) continue;
-        const track = make(row);
+        const track = make(row, group.check, group.odds);
         if (!track || !ui.displayDexPass(track, options.includeNonBonusForms) || track.precise&&Math.max(...track.entries)-base<=Math.max(1,options.lead||5)) continue;
         const prev = added.get(row.id);
-        if (prev && (prev.track.probability > track.probability ||
-          prev.track.probability === track.probability && prev.keys.length <= group.keys.length)) continue;
+        // 只读比较优先可用、消耗最少的果方案，再比较阶段概率；原自动预约仍保持原排序。
+        if (prev && (options.compareCapture ?
+          affordability(prev.keys) < affordability(group.keys) ||
+            affordability(prev.keys) === affordability(group.keys) && (prev.keys.length < group.keys.length ||
+              prev.keys.length === group.keys.length && prev.track.probability >= track.probability) :
+          prev.track.probability > track.probability ||
+            prev.track.probability === track.probability && prev.keys.length <= group.keys.length)) continue;
         track.origin = root.PCG_TRACKING_CONTROLLER.anchor(save, base);
         added.set(row.id, { track, keys: group.keys, scope, base, contextKey });
       }
@@ -161,7 +178,7 @@
       const improves = (a, b) => !b || (rank(a) !== rank(b) ? rank(a) > rank(b) : a.shinyPriority > b.shinyPriority + EPS);
       const current = [...actual.values()].filter(t => ui.displayDexPass(t, options.includeNonBonusForms));
       const best = proposals.find(p => ui.displayDexPass(p.track, options.includeNonBonusForms) && current.every(t => improves(p.track, t))) || null;
-      return { proposals, best };
+      return { proposals, best: options.compareCapture ? null : best };
     };
   }
   function discover(save, scan, options = {}) {
