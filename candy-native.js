@@ -47,18 +47,20 @@
         if(!raw)return failure('培育屋、地下通道或电脑的成员记录暂不可核实');
         const rows=[];let unreadable=0;
         for(const m of raw){
-          // At the game's verified MAX_LEVEL no further feeding is possible.
-          if(m.level>=100)continue;
+          // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{
-            const x=identity(e,m,false);
-            if(!x){unreadable++;continue;}
-            if(x.eligible&&x.level<x.cap)rows.push({...x,legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
+            if(m.level>=100){
+              const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
+              rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:e.s.team.includes(m.uid)?'team':'pc',rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
+            }
+            const x=identity(e,m,false);if(!x){unreadable++;continue;}
+            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
           }catch{unreadable++;}
         }
         // Place the default shiny ranked matches first so that large PCs have a
         // useful first page. The isolated UI still offers every independent filter.
-        const prime=m=>Number(m.shiny&&m.rank>0);
-        rows.sort((a,b)=>prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
+        const prime=m=>Number(m.shiny&&m.rank>0),recent=Array.isArray(req.recentUids)&&req.recentUids.length<=20&&req.recentUids.every(uid)?new Map(req.recentUids.map((u,i)=>[u,i])):new Map(),order=m=>recent.get(m.uid)??999;
+        rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||Number(b.location==='team')-Number(a.location==='team')||order(a)-order(b)||prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
         listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable};
       }
       const scan=listScan;
@@ -96,7 +98,7 @@
       if(!live?.safe||!P.same(live,cfg.snapshot))return fail('当前精灵/库存或游戏状态已变化');
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');
-      grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:cfg.options.target,remaining:{...computed.use},before:live};
+      grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live};
       return {available:true,ok:true,grant:grant.id,expires:grant.expires};
     }
     function act(req,c){

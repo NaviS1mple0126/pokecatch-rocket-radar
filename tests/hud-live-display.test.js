@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
-const { boot } = require('./hud-selection-fixture.cjs');
+const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 
 function bootShinyFruit() {
   const h = boot({ empty: true, clock: true }), ctx = h.ctx;
