@@ -121,6 +121,12 @@
         $(name==='berry'?'pc-berry-panel':'pc-growth-'+name+'-body').hidden=name!==current;
       }
       if(changed&&body)body.scrollTop=scroll[current];
+      // 只横移二级导航，避免原生详情直达性格/实力榜时激活项藏在可视区外。
+      const active=$('pc-growth-'+current),nav=active?.parentElement;
+      if(nav&&nav.scrollWidth>nav.clientWidth&&active.getBoundingClientRect&&nav.getBoundingClientRect){
+        const a=active.getBoundingClientRect(),n=nav.getBoundingClientRect();
+        if(a.left<n.left)nav.scrollLeft+=a.left-n.left;else if(a.right>n.right)nav.scrollLeft+=a.right-n.right;
+      }
     }
     for(const tab of ['nursery','berry','nature','ranking'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
     function focusRanking(target){

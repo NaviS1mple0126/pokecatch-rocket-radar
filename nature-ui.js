@@ -20,13 +20,19 @@
     const m=detail?.move,isMove=m&&['phys','spec'].includes(m.category)&&Number.isFinite(m.power)&&m.power>0;
     const moveName=isMove&&typeof m.key==='string'?(typeof m.name==='string'&&m.name||root.PCG_RANKING_DATA?.moves?.find(row=>row[0]===m.key)?.[1]):null;
     const move=isMove?'<div class="pc-nature-best-move"><b>满级主力招式</b> '+(moveName?esc(moveName)+' · ':'')+(Number.isSafeInteger(m.level)&&m.level>=0&&m.level<=m.maxLevel?' <span>'+(m.level===0?'继承招式':'Lv.'+esc(m.level)+' 学会')+'</span> · ':'')+'<strong data-category="'+m.category+'">'+(m.category==='phys'?'物攻':'特攻')+'</strong>'+(m.stab===true?' <span class="pc-nature-stab">本系</span>':'')+' · 威力 '+esc(Math.round(m.power*10)/10)+(Number.isFinite(m.accuracy)&&m.accuracy>0&&m.accuracy<=100?' · 命中 '+esc(Math.round(m.accuracy*10)/10)+'%':'')+'</div>':'';
-    return '<div class="pc-nature-recommendation" title="依据满级完整技能表、物特攻、有效威力、命中率和本系；能力值仍显示当前个体"><b class="pc-nature-section-label">1 · 选择培养方向</b><div class="pc-nature-role-toggle" role="group" aria-label="培养方向">'+tabs+'</div><span>'+esc(selected==='custom'?'选择任意目标性格，自动计算匹配方案':advice)+'</span></div><details class="pc-nature-basis"><summary>推荐依据与当前能力</summary>'+attributes+move+'</details>';
+    return '<div class="pc-nature-recommendation" title="依据满级完整技能表、物特攻、有效威力、命中率和本系；能力值仍显示当前个体"><b class="pc-nature-section-label">培养方向</b><div class="pc-nature-role-toggle" role="group" aria-label="培养方向">'+tabs+'</div><span>'+esc(selected==='custom'?'':advice)+'</span></div><details class="pc-nature-basis"><summary>推荐依据与当前能力</summary>'+attributes+move+'</details>';
   }
   const name=id=>root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||'#'+id;
   const pct=n=>Number.isFinite(n)?(n*100).toFixed(1).replace(/\.0$/,'')+'%':'—';
   const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
   const int=x=>Number.isSafeInteger(x)&&x>=0;
   const pageSize=10,defaultHorizon=10;
+  function recipientMarkup(m,info,q){
+    const shiny=(m.shiny??info.shiny)===true,level=m.level??info.level;
+    const cost=q.resources.cost,risks=[q.needsReset?'清空原有培养':'',...(q.losses||[]).map(v=>(stats[v.stat]||v.stat)+' +'+pct(v.from)+' → +'+pct(v.to))].filter(Boolean);
+    const thumb=root.PCG_MON_VISUALS?.thumb?.(m.id,shiny,true)||'';
+    return '<span class="pc-nature-recipient-thumb">'+thumb+'</span><div><strong>'+esc(name(m.id))+(shiny?' ✦':'')+' · Lv.'+esc(level??'—')+' → '+esc(natureNames[q.up]?.[q.dn]||'未确定')+'</strong><small class="pc-nature-individual" title="'+esc(m.uid)+'">个体 '+esc(m.uid)+'</small><small class="pc-nature-pay">'+esc(cost==null?'费用待核实':cost?'购买 '+cost+' 对战点':'不花费对战点')+(risks.length?' · '+esc(risks.join('；')):' · 无加成损失')+'</small></div>';
+  }
   function markup(){
     const opts=Object.keys(stats).map(k=>'<option value="'+k+'">'+colors[k]+' · '+stats[k]+'</option>').join('');
     return '<section class="pc-nature-wrap"><div class="pc-nature-header"><strong>性格预测</strong><button type="button" id="pc-nature-refresh">重新读取</button></div>'+
@@ -36,16 +42,16 @@
       '<article id="pc-nature-selected" class="pc-nature-selected" hidden><div class="pc-nature-header"><button id="pc-nature-back" type="button">‹ 返回名单</button><strong>性格培养</strong></div><div id="pc-nature-current"></div><div id="pc-nature-recommendation"></div><div id="pc-nature-mixed"></div>'+
       '<div id="pc-nature-custom" class="pc-nature-custom pc-nature-target" hidden><b class="pc-nature-section-label">我的目标性格</b><label class="pc-nature-name-field">直接选性格名称<select id="pc-nature-name"><option value="">请选择性格</option>'+Object.entries(natureNames).flatMap(([u,d])=>Object.entries(d).map(([k,n])=>'<option value="'+u+':'+k+'">'+n+'（＋'+stats[u]+'／－'+stats[k]+'）</option>')).join('')+'</select></label><label>＋ 提高属性<select id="pc-nature-flavor"><option value="">选择属性</option>'+opts+'</select></label><label>－ 降低属性<select id="pc-nature-down"><option value="">选择属性</option>'+Object.entries(stats).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><p id="pc-nature-custom-note" class="pc-nature-muted">选择名称或分别选择提高、降低属性。</p></div>'+
       '<p id="pc-nature-target-label" class="pc-nature-target-label"></p><div id="pc-nature-choices"></div><button id="pc-nature-expand" type="button" hidden>扩大到 30 次（仅预览）</button>'+
-      '<footer class="pc-nature-footer"><b class="pc-nature-section-label">2 · 本次培养确认</b><div id="pc-nature-plan" class="pc-nature-plan" role="status"></div><div class="pc-nature-actions"><button id="pc-nature-start" type="button" aria-describedby="pc-nature-plan" disabled>确认培养</button><button id="pc-nature-stop" type="button" hidden>暂停</button><button id="pc-nature-return-done" type="button" hidden>返回名单</button><button id="pc-nature-requote" type="button" hidden>重新预览剩余用量</button><button id="pc-nature-next-mon" type="button" hidden>查看下一只</button></div></footer>'+
+      '<footer class="pc-nature-footer"><b class="pc-nature-section-label">本次培养</b><div id="pc-nature-plan" class="pc-nature-plan" role="status"></div><div class="pc-nature-checkout"><div id="pc-nature-recipient" aria-live="off" hidden></div><div class="pc-nature-actions"><button id="pc-nature-start" type="button" aria-describedby="pc-nature-recipient pc-nature-plan" disabled>确认培养</button><button id="pc-nature-stop" type="button" hidden>暂停</button><button id="pc-nature-return-done" type="button" hidden>返回名单</button><button id="pc-nature-requote" type="button" hidden>重新预览剩余用量</button><button id="pc-nature-next-mon" type="button" hidden>查看下一只</button></div></div></footer>'+
       '<details id="pc-nature-more"><summary>查看其他方案</summary><div class="pc-nature-forecast-controls"><label>预测范围<select id="pc-nature-horizon"><option value="10" selected>未来10次</option><option value="15">未来15次</option><option value="30">未来30次</option><option value="64">未来64次</option></select></label><label class="pc-nature-check pc-nature-sequence-check"><input type="checkbox" id="pc-nature-sequence">完整预测</label><button id="pc-nature-review" type="button">查看本次报价 ↑</button></div><div id="pc-nature-forecast" class="pc-nature-forecast"></div></details>'+
       '<details id="pc-nature-settings"><summary>库存与保留设置</summary><div id="pc-nature-stock" class="pc-nature-stock"></div><div class="pc-nature-target"><label>彩虹保留<input id="pc-nature-reserve-rainbow" type="number" min="0" max="999999" value="0"></label><label>所选口味保留<input id="pc-nature-reserve-flavor" type="number" min="0" max="999999" value="0"></label></div></details>'+
       '</article><p id="pc-nature-status" role="status" class="pc-nature-status"></p><details id="pc-nature-history"><summary>已核实的培养记录</summary><div id="pc-nature-history-items"></div></details></section>';
   }
   function bind($,{inventoryRead,statusRead,previewRead,session,planner=root.PCG_NATURE_PLANNER,scopeRead,visible=()=>true,clock=Date.now}={}){
-    const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','start','stop','recovery','ack','clear','status','picker','back','next-mon','return-done','requote','custom','custom-note','name','down','review','choices','more','expand','sequence','mixed','history','history-items','reset-filter','recovery-label'];
+    const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','recipient','start','stop','recovery','ack','clear','status','picker','back','next-mon','return-done','requote','custom','custom-note','name','down','review','choices','more','expand','sequence','mixed','history','history-items','reset-filter','recovery-label'];
     if(!ids.every(id=>get(id)))return {pulse(){},tick(){}};
     let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,lastScan=0,lastStatus=0,lastRows='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null,retainedInfo=null,finishedDetail=false,receipt=null,resultCaptured=false;
-    let reached=false,partial=false,chosenIdentity=null,mixed=null,chosen=null,direction=null,requested=null,quote=null,actual=null,scrollY=0,listOrder=[],historyRead=0,queryBefore=null;
+    let lastRecipient='',lastBill=null,reached=false,partial=false,chosenIdentity=null,mixed=null,chosen=null,direction=null,requested=null,quote=null,actual=null,scrollY=0,listOrder=[],historyRead=0,queryBefore=null;
     const scroller=()=>get('picker').closest?.('#pc-panel-body,.pc-body,.pc-panel-body')||null;
     const layout=()=>{get('picker').hidden=!!selected;get('selected').hidden=!selected;};
     const history=async()=>{if(!scope||!session.history)return;const id=++historyRead,owner=scope;try{const h=await session.history(owner);if(owner!==scope||id!==historyRead)return;get('history-items').innerHTML=(Array.isArray(h)?h:[]).map(x=>'<p>'+esc(name(x.id))+' · '+esc(label(x.nature?.up,x.nature?.dn))+' · 彩虹 '+esc(x.quantity?.rainbow)+' / 口味 '+esc(x.quantity?.flavor)+' · '+esc(x.spentBP)+' 对战点</p>').join('')||'暂无已核实的培养记录';}catch{if(scope===owner)get('history-items').textContent='历史记录暂不可读';}};
@@ -96,7 +102,7 @@
     const target=()=>{const r=snapshot?.recommendation;return role==='custom'?requested:role==='support'?r?.support:r?.output?.kind==='mixed'?(mixed?{up:mixed,dn:mixed==='atk'?'spa':'atk'}:null):r?.output?.kind==='single'?r.output:null;};
     get('recommendation').onclick=e=>{if(busy()||finishedDetail)return;const k=pick(e,'natureRole');if(['output','support','custom'].includes(k)&&k!==role){const prev=target();if(k==='custom'&&!requested&&validTarget(prev))requested={up:prev.up,dn:prev.dn};role=k;chosen=null;renderCurrent();}};
     get('mixed').onclick=e=>{if(busy()||finishedDetail)return;const k=pick(e,'natureAttack');if(['atk','spa'].includes(k)){mixed=k;chosen=null;renderCurrent();}};
-    const summary=x=>x.resources?'彩虹 ×'+x.rainbows+' · '+colors[x.up]+' ×'+x.flavors+' · '+(x.resources.cost??'—')+' 对战点':x.reason||'无法达成';
+    const summary=x=>x.resources?(x.resources.cost==null?'费用待核实':x.resources.cost?x.resources.cost+' 对战点':'无需购买'):x.reason||'无法达成';
     function renderCurrent(){
       layout();if(!selected||!snapshot?.mon)return;const m=snapshot.mon,info=rows.get(m.uid)||retainedInfo||{},n=m.nature||planner.natureOf(m.taste)||{},readonly=snapshot.readOnly===true||m.eligible!==true;
       if(get('selected').dataset)Object.assign(get('selected').dataset,{readOnly:String(readonly),unavailable:'false',finished:String(finishedDetail)});
@@ -107,7 +113,7 @@
       setHtml(get('recommendation'),rx);if(basis&&get('recommendation').querySelector?.('details'))get('recommendation').querySelector('details').open=true;
       get('custom').hidden=role!=='custom';get('mixed').hidden=role!=='output'||r?.output?.kind!=='mixed';
       if(!get('mixed').hidden)setHtml(get('mixed'),['atk','spa'].map(k=>{const move=r.detail?.moves?.[k];return '<button type="button" data-nature-attack="'+k+'" aria-pressed="'+(mixed===k)+'">偏'+stats[k]+' · '+esc(move?.name||root.PCG_RANKING_DATA?.moves?.find(x=>x[0]===move?.key)?.[1]||'主力招式待核实')+' · 降低'+stats[k==='atk'?'spa':'atk']+'</button>';}).join(''));
-      if(role==='custom'){get('flavor').value=requested?.up||'';get('down').value=requested?.dn||'';get('name').value=has?t.up+':'+t.dn:'';get('custom-note').textContent=has?tag(t.up,t.dn)+' · 使用'+colors[t.up]+'方块，已自动查找匹配方案。':'选择性格名称即可自动填写增减项，也可分别选择两种不同属性。';}
+      if(role==='custom'){get('flavor').value=requested?.up||'';get('down').value=requested?.dn||'';get('name').value=has?t.up+':'+t.dn:'';get('custom-note').textContent=has?'使用'+colors[t.up]+'方块，已自动查找匹配方案。':'选择性格名称即可自动填写增减项，也可分别选择两种不同属性。';}
       const P=planner,stock=snapshot.stock||{},icon=key=>root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nature-item-icon')||'';
       setHtml(get('stock'),[P.RAINBOW,...Object.keys(stats).map(k=>P.ITEM[k])].map((k,i)=>'<span>'+icon(k)+(i?colors[Object.keys(stats)[i-1]]+' · '+stats[Object.keys(stats)[i-1]]:'彩虹')+' '+esc(stock[k]??'—')+'</span>').join(''));
       reached=false;latestOffer=actual=null;
@@ -121,7 +127,8 @@
       if(chosen!=null)chosenIdentity=identity;else chosenIdentity=null;
       const q=chosen!=null?rs.find(x=>x.td===chosen):(quote?.best||rs.find(x=>x.exact&&x.final));actual=q||null;
       get('target-label').textContent=has?(q&&!q.exact?'已选替代：'+label(q.up,q.dn)+' · 原目标 '+tag(t.up,t.dn):'目标：'+label(t.up,t.dn))+(role==='support'?' · 辅助路线降低速度':''):'请选择培养方向或自选性格；查看不会消耗。';
-      const button=(x,title)=>'<button type="button" data-nature-td="'+x.td+'" aria-pressed="'+(chosen===x.td)+'">'+esc(title)+'：'+esc(label(x.up,x.dn))+'<small>'+esc(summary(x))+(x.needsReset?' · 清空原培养':'')+'</small></button>';
+      get('target-label').hidden=has&&(q?.exact!==false||chosen==null);
+      const button=(x,title)=>'<button type="button" data-nature-td="'+x.td+'" aria-pressed="'+(chosen===x.td||(chosen==null&&x===q&&x.exact&&!x.needsReset))+'">'+esc(title)+'：'+esc(tag(x.up,x.dn))+'<small>'+esc(summary(x))+'</small></button>';
       const alt=quote?.keep,best=quote?.best,choices=[];
       if(alt&&!alt.exact&&alt.final)choices.push(button(alt,'保留当前减项（替代目标）'));
       if(best&&(choices.length||best.needsReset))choices.push(button(best,best.kind==='reroll'?'改为目标性格':'补全至目标'));
@@ -133,12 +140,12 @@
       if(q?.resources){
         const res=q.resources,loss=(q.losses||[]).map(v=>stats[v.stat]+' +'+pct(v.from)+' → +'+pct(v.to));
         const infoRes=(v,c,kind)=>v?'<div class="pc-nature-quantity" data-kind="'+kind+'"><b>'+esc(c+' ×'+v.need)+'</b><small>'+esc('库存 '+(v.stock??'—')+' · 保留 '+v.reserve+' · 可用 '+(v.available??'—')+(v.short?' · 缺 '+v.short+' × '+(v.price??'待核')+' 点':''))+'</small></div>':'';
-        const warning=[q.needsReset?'重抽会清空原有培养；彩虹须依次使用。':'',loss.length?'原有口味变化：'+loss.join('；'):''].filter(Boolean);
+
         const cost=res.cost==null?'购买价格尚未核实':res.cost?'购买共 '+res.cost+' 对战点 · 余额 '+(res.bp??'—')+(res.bpAfter!=null?' → '+res.bpAfter:''):'不花费对战点';
-        html='<div class="pc-nature-result"><strong>'+esc('当前 '+tag(n.up,n.dn)+' → '+label(q.up,q.dn))+'</strong><span>'+esc(stats[q.up]+' +'+pct(Math.max(0,(mult[q.up]||1)-1))+' → +20%')+'</span></div>'+
-          (warning.length?'<div class="pc-nature-loss">'+warning.map(esc).join('<br>')+'</div>':'<small class="pc-nature-no-loss">其他已有加成无损失</small>')+
+        html='<div class="pc-nature-result"><span>'+esc(stats[q.up]+' +'+pct(Math.max(0,(mult[q.up]||1)-1))+' → +20%')+'</span></div>'+
+          '<details class="pc-nature-calculation"><summary>'+esc('彩虹 ×'+q.rainbows+' · '+colors[q.up]+' ×'+q.flavors+' · 查看用量明细')+'</summary>'+
           '<div class="pc-nature-quantities">'+infoRes(res.rainbow,'彩虹','rainbow')+infoRes(res.flavor,colors[q.up]+' · '+stats[q.up],q.up)+'</div>'+
-          '<div class="pc-nature-cost"><strong>'+esc(cost)+'</strong>'+(res.bpShort?'<small>'+esc('对战点还差 '+res.bpShort)+'</small>':'')+'</div>'+(!q.executable&&q.reason?'<p class="pc-nature-plan-note">'+esc(q.reason)+'</p>':'');
+          '<div class="pc-nature-cost"><strong>'+esc(cost)+'</strong>'+(res.bpShort?'<small>'+esc('对战点还差 '+res.bpShort)+'</small>':'')+'</div></details>'+(!q.executable&&q.reason?'<p class="pc-nature-plan-note">'+esc(q.reason)+'</p>':'');
         const needPick=(q.needsReset||!q.exact)&&chosen!==q.td;
         if(needPick){html+='<p class="pc-nature-plan-note">请先选择上方路线，再确认本次消耗。</p>';action='先选择培养路线';}
         if(!readonly&&q.executable&&!needPick&&q.cfg&&q.rainbows+q.flavors>0){
@@ -148,7 +155,11 @@
         }
       }
       if((chosen==null&&quote?.status==='done')||(q?.final&&q.rainbows===0&&q.flavors===0)){reached=true;action='已达目标';html='已达目标，无需消耗。';latestOffer=null;}
-      if(readonly)html='<strong>仅可查看</strong> · '+esc(snapshot.reason||'当前位置不允许喂食')+'<br>'+html;setHtml(get('plan'),finishedDetail?esc(receipt||'已结束'):html);get('start').textContent=action;renderStatus();
+      const recipient=get('recipient'),showRecipient=!!q?.resources&&!finishedDetail&&!reached;
+      recipient.hidden=!showRecipient;const recipientHtml=showRecipient?recipientMarkup(m,info,q):'';
+      if(lastRecipient!==recipientHtml){recipient.innerHTML=lastRecipient=recipientHtml;}
+      if(readonly)html='<strong>仅可查看</strong> · '+esc(snapshot.reason||'当前位置不允许喂食')+'<br>'+html;const plan=get('plan'),bill=finishedDetail?esc(receipt||'已结束'):html;
+      if(lastBill!==bill){const calcOpen=plan.querySelector?.('.pc-nature-calculation')?.open;plan.innerHTML=lastBill=bill;const calc=plan.querySelector?.('.pc-nature-calculation');if(calc&&calcOpen)calc.open=true;}get('start').textContent=action;renderStatus();
     }
     function renderStatus(text){
       if(text!==undefined)get('status').textContent=text;
@@ -160,7 +171,7 @@
       get('start').hidden=active||finishedDetail||reached||snapshot?.readOnly===true;get('return-done').hidden=!selected||!reached||active||finishedDetail;get('requote').hidden=!finishedDetail||!partial||active||!!state.blocked;get('start').disabled=!can;if(get('start').dataset)get('start').dataset.risk=String(!!latestOffer?.risk);
       get('stop').disabled=!active;get('stop').hidden=!active;get('next-mon').hidden=!finishedDetail;get('next-mon').disabled=active||!listOrder.some(k=>k!==selected);
       get('status').hidden=!get('status').textContent||finishedDetail&&state.phase==='done';
-      if(active&&state.cfg&&selected===state.cfg.uid){const c=state.cfg,u=c.target?.up;get('plan').textContent='正在培养 '+tag(u,c.target?.dn)+' · 彩虹已核实 '+(state.spentRainbow||0)+' / '+c.maxRainbow+' · '+(colors[u]||'口味')+'已核实 '+(state.spentFlavor||0)+' / '+c.maxFlavor+' · 已花 '+(state.spentBP||0)+' 对战点 · '+(state.phase==='waiting'?'等待游戏可操作':state.spentRainbow<c.maxRainbow?'下一步：核对彩虹方块':'下一步：核对剩余口味与购买缺口');}
+      if(active&&state.cfg&&selected===state.cfg.uid){lastBill=null;const c=state.cfg,u=c.target?.up;get('plan').textContent='正在培养 '+tag(u,c.target?.dn)+' · 彩虹已核实 '+(state.spentRainbow||0)+' / '+c.maxRainbow+' · '+(colors[u]||'口味')+'已核实 '+(state.spentFlavor||0)+' / '+c.maxFlavor+' · 已花 '+(state.spentBP||0)+' 对战点 · '+(state.phase==='waiting'?'等待游戏可操作':state.spentRainbow<c.maxRainbow?'下一步：核对彩虹方块':'下一步：核对剩余口味与购买缺口');}
     }
     function scan(){
       if(!scope||complete||busy())return;
@@ -186,7 +197,7 @@
         if(valid(preview)&&preview.complete===true){
           s={...preview,mon:{...preview.mon,eligible:false},readOnly:true,reason:preview.reason||failure||'当前仅可查看；原生喂食资格待核实'};
         }else{
-          snapshot=latestOffer=quote=chosen=null;if(get('selected').dataset)get('selected').dataset.unavailable='true';get('choices').hidden=get('expand').hidden=true;get('current').textContent=name(info?.id)+' · '+(preview?.reason||failure||'所选精灵暂不可核实');get('start').disabled=true;
+          snapshot=latestOffer=quote=chosen=null;get('recipient').hidden=true;get('recipient').textContent=lastRecipient='';lastBill=null;if(get('selected').dataset)get('selected').dataset.unavailable='true';get('choices').hidden=get('expand').hidden=true;get('current').textContent=name(info?.id)+' · '+(preview?.reason||failure||'所选精灵暂不可核实');get('start').disabled=true;
           for(const id of ['forecast','stock','target-label','recommendation'])get(id).textContent='';
           get('plan').textContent=finishedDetail?receipt:'返回名单，重新读取后再试。';if(get('selected').dataset)get('selected').dataset.finished=String(finishedDetail);reached=false;renderStatus();return;
         }
@@ -210,7 +221,7 @@
       if(force||now-lastStatus>=1000){lastStatus=now;readSelected();}
     }
     function open(id){if(busy()||!rows.has(id))return false;const sc=scroller();if(!selected)scrollY=sc?.scrollTop??0;
-      selected=id;retainedInfo=rows.get(id);finishedDetail=false;receipt=null;reached=partial=false;resultCaptured=false;get('status').textContent='';snapshot=null;role='output';requested=mixed=chosen=direction=quote=null;get('more').open=false;get('settings').open=false;get('sequence').checked=false;get('horizon').value='10';layout();if(sc)sc.scrollTop=0;readSelected();get('back').focus?.({preventScroll:true});return true;}
+      selected=id;lastBill=null;retainedInfo=rows.get(id);finishedDetail=false;receipt=null;reached=partial=false;resultCaptured=false;get('status').textContent='';snapshot=null;role='output';requested=mixed=chosen=direction=quote=null;get('more').open=false;get('settings').open=false;get('sequence').checked=false;get('horizon').value='10';layout();if(sc)sc.scrollTop=0;readSelected();get('back').focus?.({preventScroll:true});return true;}
     function back(){if(busy())return;const sc=scroller();selected=snapshot=latestOffer=actual=chosen=null;finishedDetail=false;get('status').textContent='';layout();renderList();if(sc)sc.scrollTop=scrollY;renderStatus();}
     get('back').onclick=get('return-done').onclick=back;
     get('requote').onclick=()=>{if(!selected||busy()||!finishedDetail||!partial||session.state().blocked)return;

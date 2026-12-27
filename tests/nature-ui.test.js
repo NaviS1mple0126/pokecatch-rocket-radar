@@ -32,9 +32,9 @@ test('无损补满：自动匹配蓝色和现有减项，点个体后只确认�
 test('自选名称和增减双向联动、替代目标真名、清空损失与购买同时展示；预览均零消耗',async()=>{
  const m=mk(1,{h:'spe',up:{def:15},n:5,sw:{}}),f=fixture([m]),{get}=f;f.stock[P.RAINBOW]=0;f.stock[P.ITEM.spa]=0;f.state({bp:4000});f.open('m1');
  f.role('custom');f.pick('spa:atk');assert.equal(get('flavor').value,'spa');assert.equal(get('down').value,'atk');
- assert.match(get('choices').innerHTML,/保留当前减项.*冷静/);get('choices').onclick(dispatch('natureTd','2'));assert.match(get('target-label').textContent,/已选替代：冷静/);assert.match(get('plan').innerHTML,/防御.*→/);
+ assert.match(get('choices').innerHTML,/保留当前减项.*冷静/);get('choices').onclick(dispatch('natureTd','2'));assert.match(get('target-label').textContent,/已选替代：冷静/);assert.match(get('recipient').innerHTML,/防御.*→/);
  const td=get('choices').innerHTML.match(/data-nature-td="(\d+)"[^>]*>改为目标性格/)?.[1];assert.ok(td,get('choices').innerHTML);
- get('choices').onclick(dispatch('natureTd',td));assert.match(get('plan').innerHTML,/内敛.*清空原有培养.*防御.*购买共.*余额/);assert.match(get('start').textContent,/花 .+ 点购买并重抽/);
+ get('choices').onclick(dispatch('natureTd',td));assert.match(get('recipient').innerHTML,/内敛.*购买.*清空原有培养.*防御/);assert.match(get('plan').innerHTML,/购买共.*余额/);assert.match(get('start').textContent,/花 .+ 点购买并重抽/);
  get('sequence').checked=true;get('sequence').onchange();assert.ok((get('forecast').innerHTML.match(/data-nature-td=/g)||[]).length===11);
  get('down').value='spd';get('down').onchange();assert.equal(get('name').value,'spa:spd');assert.equal(f.starts.length,0);
  f.pick('spa:atk');get('choices').onclick(dispatch('natureTd',td));await get('start').onclick();assert.equal(f.starts.length,1);assert.equal(f.starts[0].target.allowTradeoff,true);assert.ok(f.starts[0].purchaseCaps);
@@ -70,7 +70,15 @@ test('已发生消费后暂停不继承授权：原位重新预览只支持同 U
 test('自选方向立即展开名称和增减项；属性冲突取消另一项且不承接旧授权，确认区早于高级预测',()=>{
  const f=fixture(),{get}=f,html=U.markup();assert.ok(html.indexOf('id="pc-nature-plan"')<html.indexOf('id="pc-nature-more"'));
  assert.match(html,/直接选性格名称/);assert.match(html,/内敛（＋特攻／－攻击）/);
- f.open('m1');f.role('custom');assert.equal(get('custom').hidden,false);assert.equal(get('name').value,'spa:atk');assert.match(get('custom-note').textContent,/内敛.*蓝色/);
+ f.open('m1');f.role('custom');assert.equal(get('custom').hidden,false);assert.equal(get('name').value,'spa:atk');assert.match(get('custom-note').textContent,/使用蓝色/);
  get('down').value='spa';get('down').onchange({currentTarget:get('down')});assert.equal(get('flavor').value,'');assert.equal(get('name').value,'');assert.equal(get('start').disabled,true);
  get('flavor').value='atk';get('flavor').onchange({currentTarget:get('flavor')});assert.equal(get('name').value,'atk:spa');assert.match(get('target-label').textContent,/固执/);assert.match(get('custom-note').textContent,/红色/);assert.equal(f.starts.length,0);
+});
+
+test('按钮旁的对象、颜色与报价绑定到当前 UID；切换同种个体不能沿用上次按下的授权',async()=>{
+ const ms=[mk(1),{...mk(2),level:76,shiny:false}],f=fixture(ms),{get}=f;
+ f.open('m1');assert.match(get('recipient').innerHTML,/#25 ✦ · Lv.52 → 内敛.*个体 m1.*不花费对战点/);
+ assert.equal(get('target-label').hidden,true);assert.equal(get('recipient').hidden,false);
+ get('start').onpointerdown({button:0});f.open('m2');assert.match(get('recipient').innerHTML,/#25 · Lv.76 → 内敛.*个体 m2/);assert.doesNotMatch(get('recipient').innerHTML,/m1|✦/);
+ await get('start').onclick();assert.equal(f.starts.length,0);get('start').onpointerdown({button:0});await get('start').onclick();assert.equal(f.starts[0].uid,'m2');
 });

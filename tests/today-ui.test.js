@@ -43,8 +43,8 @@ test('按真实动态上限和成功/已用语义显示，锁定、待同步与�
   const before=JSON.stringify(data), v=ui.model(data,null);
   assert.equal(v.headline,'1 / 6'); assert.equal(v.summary,'待做 2 · 待同步 2 · 未解锁 1');
   assert.equal(v.tasks[0].status,'次数用完'); assert.equal(v.tasks[0].meaning,'已用次数');
-  assert.equal(v.tasks[1].value,'0 / 2'); assert.equal(v.tasks[1].meaning,'已完成');
-  assert.equal(v.tasks[2].value,'3 / 8'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
+  assert.equal(v.tasks[1].value,'剩余 2 次'); assert.equal(v.tasks[1].meaning,'');
+  assert.equal(v.tasks[2].value,'可派 5 次'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
   assert.equal(v.tasks[3].state,'locked'); assert.equal(v.tasks[3].value,'—');
   assert.equal(v.tasks[4].state,'await-page'); assert.equal(v.tasks[4].hint,'请进入游戏交换所');
   assert.equal(v.tasks[4].value,'—'); assert.match(v.reset,/巴黎/); assert.equal(JSON.stringify(data),before);
@@ -96,7 +96,7 @@ test('绑定只建一次静态区域，秒级数据刷新更新独立文本和�
   const detail=get('sources'); detail.open=true; const focus=get('road-gaps'); focus.open=true;
   const data=snapshot([task('candy','todo',1,2,'used',{hint:'<测试>'})]);
   bind.render(data,{dayKey:key,encounters:1,caught:0,coverageStart:time,coverageEnd:time,confidence:'observed'});
-  assert.equal(get('candy-value').textContent,'1 / 2'); assert.equal(get('total-progress').value,0);
+  assert.equal(get('candy-value').textContent,'剩余 1 次'); assert.equal(get('total-progress').value,0);
   assert.equal(get('total-progress').max,6); assert.equal(get('total-progress').hidden,false);
   assert.equal(get('candy-hint').textContent,'<测试>'); assert.equal(get('candy-hint').hidden,true); assert.doesNotMatch(panel.html,/<测试>/);
   bind.render(snapshot([task('candy','done',2,2,'used')]),{dayKey:key,encounters:2,caught:1,coverageStart:time,coverageEnd:time,confidence:'observed'});
@@ -259,7 +259,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  view.render(make(1),null,null,'scope-a');
  assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('total-fill').style.width,'0%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
  get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
- view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('trade-value').textContent,'2 / 8');
+ view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('trade-value').textContent,'可换 3 次');
  view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');assert.equal(get('trade-jump').hidden,true);
  get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
@@ -426,4 +426,46 @@ test('运行卡优先展示经核实的测速区间、扫荡进度及续吃阻�
   const ui=ctx().PCG_TODAY_UI,v=ui.model(null,null,{road:{id:25,name:'皮卡丘',auto:true,remaining:44,eta:[64000,145000]},offline:{active:true,index:1,total:3,name:'超梦'},berry:{rows:[{shortage:true,name:'靛莓果',amount:2}]}});
   assert.match(v.quick.road,/44 场.*皮卡丘.*2–3 分钟/);assert.equal(v.quick.offlineLine,'扫荡 1/3 · 超梦');assert.equal(v.quick.berry,'靛莓果库存 2 · 无法续吃');
   assert.doesNotMatch(ui.model(null,null,{road:{remaining:4,eta:[90000,45000]}}).quick.road,/分钟/);
+});
+
+test('折叠芯片各有独立按钮和关联区域，跨组更新保留展开，同日换号清除状态',()=>{
+ const ui=ctx().PCG_TODAY_UI, nodes=new Map();
+ const panel={set innerHTML(v){this.html=v;},querySelector(sel){if(!nodes.has(sel))nodes.set(sel,{dataset:{},hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];}});return nodes.get(sel);}};
+ const view=ui.bind({querySelector:()=>panel}),get=k=>panel.querySelector('#pc-today-'+k);
+ const data=snapshot([task('candy','done',2,2,'used'),task('raid','locked',null,null)]);
+ view.render(data,null,null,'a');
+ for(const k of ['done','locked','sync']){
+   assert.ok(ui.markup.includes('id="pc-today-summary-'+k+'" aria-expanded="false" aria-controls="pc-today-fold-'+k+'"'));
+   assert.equal(get('summary-'+k).hidden,false);assert.equal(get('fold-'+k).hidden,true);
+ }
+ get('summary-done').onclick();get('summary-locked').onclick();view.render(data,null,null,'a');
+ assert.equal(get('fold-done').hidden,false);assert.equal(get('fold-locked').hidden,false);
+ get('summary-done').onclick();assert.equal(get('summary-done').attrs['aria-expanded'],'false');
+ assert.equal(get('summary-locked').attrs['aria-expanded'],'true');
+ view.render(data,null,null,'b');assert.equal(get('fold-locked').hidden,true);
+});
+
+test('只突出当日有入库证据且能确定最近物种的收获；排行、图鉴增量和并列不同种都不能冒充',()=>{
+ const ui=ctx().PCG_TODAY_UI,data={...snapshot([]),gameTime:time},d=ctx().PCG_TODAY_ROAD_LEDGER.dateKey(time);
+ const e={speciesId:133,source:'unknown',at:time},record={day:d,recorded:true,total:1,dexKnown:true,dexNew:1,recent:[e]};
+ const view=(entries,extra={})=>ui.model(data,null,{harvest:{...record,entries,...extra}}).harvest;
+ assert.equal(view([e]).latest.speciesId,133);assert.equal(view([]).latest,null);assert.equal(view([]).recent.length,0);
+ assert.equal(view([e],{day:'2026-12-23'}).latest,null);assert.equal(view([e],{total:0}).latest,null);
+ assert.equal(view([{...e,at:time-86400000}]).latest,null);assert.equal(view([{...e,at:time-86400000}]).recent.length,0);assert.equal(view([e,{...e,speciesId:25}]).latest,null);
+ assert.equal(view([e,{...e,speciesId:25,at:time-1}]).latest.speciesId,133);
+});
+
+test('暂停果效显示具体对象；培养守住靛莓库存，已有异常原因优先',()=>{
+ const ui=ctx().PCG_TODAY_UI,view=overview=>ui.model(null,null,overview).quick;
+ assert.match(view({berry:{rows:[{name:'星桃果',blocked:true}]}}).berry,/星桃果使用结果待核实，已暂停/);
+ const nursery={berryShortage:{name:'靛莓果',amount:1,reserve:1}};
+ assert.match(view({nursery}).nursery,/靛莓果已到保留量/);
+ assert.match(view({nursery:{...nursery,reason:'等待确认收蛋结果'}}).nursery,/等待确认收蛋结果/);
+});
+
+test('交换每日可换数与托管阻塞原因可同时读取，缓存不附加当前托管状态',()=>{
+ const ui=ctx().PCG_TODAY_UI,view=freshness=>ui.model(snapshot([task('trade','todo',1,8,'completed',{freshness,
+   breakdown:[{remaining:3},{remaining:1},{remaining:0}],details:{occupied:2}})]),null,{trade:{needsReview:true,reason:'上次挂单尚未核实'}}).tasks[4];
+ assert.equal(view('live').value,'可换 4 次');assert.match(view('live').cardHint,/挂单占用 2.*上次挂单尚未核实/);
+ assert.doesNotMatch(view('cached').cardHint,/托管|上次挂单/);
 });

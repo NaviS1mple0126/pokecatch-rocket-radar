@@ -153,3 +153,16 @@
   #pc-hud .pc-nature-pred { grid-template-columns:1fr; }
   #pc-hud .pc-nature-result span { width:100%; }
 }
+
+/* Keep the subject, real cost and risk beside the action, not in a sticky overlay. */
+#pc-hud .pc-nature-checkout { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; min-width:0; }
+#pc-hud #pc-nature-recipient { display:flex; flex:2 1 225px; min-width:0; gap:6px; align-items:center; line-height:1.3; }
+#pc-hud #pc-nature-recipient>div { min-width:0; display:grid; gap:2px; }
+#pc-hud #pc-nature-recipient strong { font-size:13px; }
+#pc-hud #pc-nature-recipient small { font-size:11px; }
+#pc-hud .pc-nature-individual { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pc-muted); direction:rtl; text-align:left; unicode-bidi:plaintext; }
+#pc-hud .pc-nature-recipient-thumb .pc-mon-thumb { width:30px; height:30px; flex-basis:30px; }
+#pc-hud .pc-nature-pay { color:#ffd49d; }
+#pc-hud .pc-nature-checkout .pc-nature-actions { flex:1 1 128px; }
+#pc-hud .pc-nature-calculation summary { color:var(--pc-muted); font-size:12px; cursor:pointer; }
+#pc-hud .pc-nature-recommendation>span:empty { display:none; }

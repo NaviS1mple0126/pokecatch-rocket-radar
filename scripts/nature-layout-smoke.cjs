@@ -19,7 +19,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       shop:{bp:9000,prices:P.prices},recommendation:{output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}}};};
    const ui=PCG_NATURE_UI.bind(id=>fixture.querySelector('#'+id),{scopeRead:()=>scope,planner:P,visible:()=>true,session:{state:()=>({phase:'off'}),start:()=>starts++,stop(){}},
       inventoryRead:r=>({scope,filter:r.filter,shinyOnly:r.shinyOnly,complete:true,offset:0,total:2,rows:mons,nextOffset:null}),statusRead:snap});
-   ui.pulse(true);const first=get('list').querySelector('button');first.querySelector('b').textContent='同名精灵・特别长的形态名称'.repeat(6);
+   ui.pulse(true);get('list').querySelector('[data-nature-uid="self2"]').click();const exactSecond=get('recipient').textContent.includes('self2');get('back').click();const first=get('list').querySelector('button');first.querySelector('b').textContent='同名精灵・特别长的形态名称'.repeat(6);
    const listFits=wrap.scrollWidth<=wrap.clientWidth+1&&get('list').querySelectorAll('button').length===2;first.click();
    const roleButtons=[...get('recommendation').querySelectorAll('[data-nature-role]')],rolesFit=roleButtons.length===3&&roleButtons.every(b=>b.getBoundingClientRect().height>=32);
    roleButtons.find(b=>b.dataset.natureRole==='custom').click();
@@ -53,13 +53,20 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
    const r=start.getBoundingClientRect(),focus=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),
       hit=focus===start||start.contains(focus);
+   const who=get('recipient'),whoBox=box(who),sr=box(scroll),visibleTogether=exactSecond&&!who.hidden&&!!who.querySelector('.pc-mon-thumb')&&/Lv.76.*内敛/.test(who.textContent)&&who.textContent.includes('self1')&&!who.textContent.includes('self2')&&whoBox.top>=Math.max(0,sr.top)-1&&whoBox.bottom<=Math.min(innerHeight,sr.bottom)+1;
+
+   const back=get('back'),br=box(back),backHit=document.elementFromPoint(br.left+br.width/2,br.top+br.height/2);
+   const subnav=body.closest('#pc-growth-panel').querySelector(':scope > .pc-growth-tabs');
+   const returnBar=widget.dataset.panelNarrow!=='true'
+     ?getComputedStyle(subnav).display!=='none'
+     :getComputedStyle(subnav).display==='none'&&getComputedStyle(back.parentElement).position==='sticky'&&(back===backHit||back.contains(backHit));
    const reserve=get('reserve-flavor');reserve.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
    const rr=reserve.getBoundingClientRect(),rh=document.elementFromPoint(rr.x+rr.width/2,rr.y+rr.height/2),settingsAccessible=rh===reserve||reserve.contains(rh);
    const preRefresh=state();
    // Emulate the normal UI heartbeat with a freshly read quote after layout settling.
    ui.pulse(true);const afterAction=state(),action=initialAction&&actionReady()&&afterAction.plan===bill&&afterAction.chosen===beforeAction.chosen&&afterAction.originalControllerUsesOriginal;
-   return {listFits,closed,fits,forecast,hit,rolesFit,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&bill.includes('内敛'),action,risk:bill.includes('清空')&&bill.includes('购买共')&&bill.includes('防御'),starts,
+   return {listFits,closed,fits,forecast,hit,rolesFit,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&who.textContent.includes('内敛'),visibleTogether,returnBar,action,risk:who.textContent.includes('清空')&&who.textContent.includes('购买')&&who.textContent.includes('防御'),starts,
       ...(hit&&action?{}:{diagnostic:{initialAction,beforeAction,preRefresh,afterAction,geometry:{button:rect(start),hit:rect(focus),stack:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,6).map(rect),scroll:rect(scroll),offset:scroll?.scrollTop,scrollHeight:scroll?.scrollHeight,clientHeight:scroll?.clientHeight,
         footer:rect(start.closest('.pc-nature-footer')),footerPosition:getComputedStyle(start.closest('.pc-nature-footer')).position,tabs:rect(document.querySelector('#pc-growth-panel>.pc-growth-tabs')),viewport:[innerWidth,innerHeight]}}})};
   }finally{body.replaceChildren(...saved);if(widget)widget.style.width=originalWidth||'';}
@@ -67,7 +74,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
  for(const [width,height] of [[320,640],[360,700],[390,720],[560,760],[1280,820],[1440,900],[560,400]]){
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sourceSession);await delay(150);
   const result=await controls('('+measure.toString()+')()');
-  assert.deepEqual(result,{listFits:true,closed:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
+  assert.deepEqual(result,{listFits:true,closed:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,visibleTogether:true,returnBar:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
  }
  // Real pointer hit verification of the native card bridge. The public game
  // uses a Promise-queued card with UID only on the source PC/team tile.
