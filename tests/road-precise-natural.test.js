@@ -57,3 +57,22 @@ test('原生真实草格身份字典去重，不传敌人、令牌或真实对�
  h.set({...raw,adv:{...raw.adv,chapter:0,node:0,nodes:[route,{...route,veilIds:[25]}]},wildN:100});
  const veiled=h.bridge.read(true);assert.equal(veiled.adv.routeIdentities[1].hasVeil,true);assert.equal(c.PCG_ROUTING.natural(veiled,100,101,engine),null);
 });
+
+test('K159492 热带龙静态第6草格，实际第6草格已变成Route15袋龙：落地不得声称目标已核实',()=>{
+ const c=load(),ch=83,K=159492,base=159486,data=c.PC_ENCOUNTER_DATA.chapters[ch],a=data.routes.find(r=>r.name==='Route 14'),b=data.routes.find(r=>r.name==='Route 15');
+ const asNode=r=>({...r,type:'wild',indoor:r.explicitIndoor}),nodes=c.PCG_ENCOUNTERS.create(save()).nodes(ch);
+ const engine={nodes:()=>[...Array(6).fill(a),a,b],cacheKey:()=> 'fixture',phase:'day',weather:()=>null,predict:r=>({id:r===b?115:357})};
+ const state=save({wildN:base,adv:{chapter:ch,unlocked:101,node:0,nodes:[...Array(6).fill(asNode(a)),{type:'item',phenom:true},asNode(b)]}});
+ c.PCG_ACTUAL_ODDS.create=()=>({eligible:()=>true});
+ const t={id:357,K,entries:[base,base+1],chId:ch,tier:0,probability:1,scope:c.PCG_BERRIES.scope(state),lastBase:base};
+ assert.ok(c.PCG_TRACKING.landing(t,state,base,engine)); // historical hypothetical result
+ const plan=c.PCG_TRACKING.landed(t,state,base,engine);
+ assert.equal(plan.landingUnverified,true);assert.equal(plan.expectedRoute,'Route 14');assert.equal(plan.landingRoute,'Route 15');assert.deepEqual([...plan.landingSpecies],[115]);
+ const matched=c.PCG_TRACKING.landed(t,{...state,adv:{...state.adv,nodes:[...Array(7).fill(asNode(a))]}},base,engine);
+ assert.equal(matched.landingUnverified,false);
+ c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch'});
+ const retry=c.PCG_TRACKING.landingRetry(t,plan,state,engine);assert.deepEqual([...retry.entries],[base+1]);assert.equal(retry.landingRecoveryUsed,true);
+ assert.equal(c.PCG_TRACKING.landingRetry({...t,...retry},plan,state,engine),null);
+ assert.equal(c.PCG_TRACKING.landingRetry(t,plan,{...state,adv:{...state.adv,battle:{kind:'wild'}}},engine),null);
+ assert.equal(c.PCG_TRACKING.landingRetry(t,{...plan,landingSpecies:[]},state,engine),null);
+});

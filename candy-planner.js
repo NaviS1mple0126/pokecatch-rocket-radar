@@ -93,6 +93,18 @@
     }
     return same(s,after);
   }
-  const api={EXP,RARE,ITEMS,nat,counts,eq,valid,simulate,need,cover,plan,next,proof,same,verified,verifiedBatch,BATCH_LIMIT};
+  const RECIPE_LIMIT=512;
+  const totalUse=use=>ITEMS.reduce((sum,k)=>sum+use[k],0);
+  function recipePrefix(use,limit){if(!counts(use)||!nat(limit))return null;const out={};let left=limit;for(const key of ITEMS){out[key]=Math.min(use[key],left);left-=out[key];}return out;}
+  function verifiedRecipe(before,after,requested,used){
+    if(!valid(before)||!valid(after)||!counts(requested)||!counts(used)||totalUse(requested)>RECIPE_LIMIT||!eq(recipePrefix(requested,totalUse(used)),used))return false;
+    let s=before;
+    for(const key of ITEMS)for(let i=0;i<used[key];i++){
+      const n=next(s,key);if(!n)return false;
+      s={...s,mon:{...s.mon,...n},stock:{...s.stock,[key]:s.stock[key]-1},costs:s.costs.map((cost,j)=>j<n.level?0:cost)};
+    }
+    return same(s,after);
+  }
+  const api={EXP,RARE,ITEMS,nat,counts,eq,valid,simulate,need,cover,plan,next,proof,same,verified,verifiedBatch,BATCH_LIMIT,RECIPE_LIMIT,totalUse,recipePrefix,verifiedRecipe};
   root.PCG_CANDY_PLANNER=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -28,7 +28,7 @@
     let scope='',rows=[],offset=0,total=null,complete=false,selected=null,snapshot=null,bill=null,bag=null,page=0,lastScan=0,lastRead=0,lastScopeCheck=0,reviewing=false,lastList='',requested=false,lastStock='',reviewScope='',offerKey=null,pressedKey=null,scanId=null,checked=0,unreadable=0,failures=0,scanError='',planKey=null;
     let settingsOpen=false,settingsScroll=0,pickerScroll=0,pickerOuterScroll=0,recent=[],recentOwner='',prefsLoading=false,showReceipt=false,impact=false,lastReceipt='',lastMember='',fullOpen=false,fullPage=0,inventoryOpen=false,filterTouched=false,lastSelected='',defaultPolicy='saveRare',lastRunBill='';
     let rosterLabels=new Map(),rosterRows=new Map();
-    const PAGE=30,session=root.PCG_CANDY_SESSION.create({read:r=>native.candyStatus(r),arm:c=>native.candyArm(c),act:(i,g)=>native.candyAct(i,g),disarm:g=>native.candyDisarm(g),storage,guard,waitReason,lock,unlock,batchSize:16,status:s=>{if(s.text){get('status').textContent=s.text;get('run-status').textContent=s.text;}requested=true;}});
+    const PAGE=30,session=root.PCG_CANDY_SESSION.create({read:r=>native.candyStatus(r),arm:c=>native.candyArm(c),act:(i,g)=>native.candyAct(i,g),disarm:g=>native.candyDisarm(g),storage,guard,waitReason,lock,unlock,batchSize:16,wholeRecipe:true,status:s=>{if(s.text){get('status').textContent=s.text;get('run-status').textContent=s.text;}requested=true;}});
     const busy=()=>{const s=session.state();return s.working||['running','waiting'].includes(s.phase);};
     const num=k=>String(get(k).value??'').trim()===''?NaN:Number(get(k).value);
     function options(){const policy=get('policy').value,value=Math.round(num('value')*10000);return {target:num('target'),policy,rareValue:P.nat(value)&&value>0?value:policy==='balanced'?NaN:4000000,reserve:Object.fromEntries(keys.map(k=>[k,num('reserve-'+k)]))};}
@@ -197,7 +197,7 @@
     get('start').onclick=async e=>{const pressed=pressedKey;pressedKey=null;if(e?.isTrusted===false||native.liveScope()!==scope||busy()||get('start').disabled||!snapshot||!bill||!offerKey)return;
       const seen=offerKey;if(pressed!==null&&pressed!==seen){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}readSelected();replan();
       if(seen!==offerKey||(!snapshot?.safe&&!snapshot?.waitable)){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}
-      const s=snapshot,o=options(),use={...bill.use};get('start').disabled=true;showReceipt=true;closePolicy();await session.start(s,o,use);actionState();};
+      const s=snapshot,o=options(),use={...bill.use};get('start').disabled=true;showReceipt=true;closePolicy();const accepted=await session.start(s,o,use);actionState();if(accepted&&session.state().phase==='running'&&session.state().maxRecipe>0){await session.pulse();actionState();}};
     get('stop').onclick=()=>{session.stop();pressedKey=null;
       // After the pending step settles, rebuild the actual quote before exposing
       // confirmation again. A visible enabled button must always own a quote.

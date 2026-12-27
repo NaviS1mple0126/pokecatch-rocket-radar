@@ -58,6 +58,7 @@ function harness() {
   };
   ctx.PCG_TRACKING.evaluate = () => ({ state: 'ready' });
   ctx.PCG_TRACKING.landing = (t, s, base) => t.entries.includes(base) ? { j: t.K - base, entryK: base } : null;
+  ctx.PCG_TRACKING.landed = ctx.PCG_TRACKING.landing;
   const runner = ctx.PCG_TRACKING_RUNNER.create({ getTrack: () => track, enabled: () => enabled,
     busy: () => locked, lock: value => { locked = value; }, refresh: () => { refreshes++; } });
   return { ctx, runner, doc, clicks, track, set: s => { current = freeze(s); }, get: () => current,
@@ -492,4 +493,19 @@ test('地图目标按钮在屏幕外时先滚动再命中检查，第三方遮�
     assert.equal(result.clicked, !overlay);
     assert.equal(clicks, overlay ? 0 : 1);
   }
+});
+
+test('实际落点不同只允许下一不同入口一次同目标重试，当前入口不重复调用',async()=>{
+ const h=harness(),c=h.ctx;
+ h.track.entries=[100,101,102];h.track.entryPool=[100,101,102];
+ c.PCG_ENCOUNTERS.create=()=>({cacheKey:()=> 'actual',nodes:()=>Array(12).fill({}),predict:()=>({id:25})});
+ c.PCG_ACTUAL_ODDS.create=()=>({eligible:()=>true});
+ c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch'});
+ c.PCG_TRACKING.landed=(_t,_s,b)=>({entryK:b,j:110-b,landingUnverified:true,landingIndex:9,landingSpecies:[115]});
+ h.runner.pulse();await h.ready();h.runner.pulse();
+ assert.deepEqual(h.actions||h.clicks,[0]);assert.equal(h.track.restarted,false);
+ assert.equal(h.track.id,25);assert.equal(h.track.K,110);assert.equal(h.track.entryK,102);assert.equal(h.track.paddingHandedOff,true);assert.equal(h.track.landingRecoveryUsed,true);
+ h.runner.pulse();assert.deepEqual(h.clicks,[0]);
+ // Even if another plan later identifies a mismatch, the one-shot budget is not reset.
+ assert.equal(c.PCG_TRACKING.landingRetry(h.track,{entryK:101,landingUnverified:true,landingIndex:9,landingSpecies:[115]},h.get()),null);
 });

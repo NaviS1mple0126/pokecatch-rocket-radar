@@ -167,7 +167,7 @@
         !!root.PCG_TRACKING.landing(track, fresh, baseOf(fresh));
       const result = root.PCG_MAP_ACTIONS.commit(task.prepared, validate,
         (fresh, firstWild) => root.PCG_BERRIES.scope(fresh) === track.scope &&
-          root.PCG_TRACKING.landing(track, fresh, firstWild ?? baseOf(fresh)),
+          root.PCG_TRACKING.landed(track, fresh, firstWild ?? baseOf(fresh)),
         options.collapse);
       if (!result.clicked) {
         if (result.reprepare) cancel(result.reason);
@@ -186,7 +186,12 @@
         }
         return;
       }
-      if (result.ok) Object.assign(track, result.plan, { restarted: true, lastBase: result.plan.entryK });
+      if (result.ok) {
+        const fresh=result.plan.landingUnverified&&result.plan.landingSpecies?.length?read():null;
+        const retry=fresh&&root.PCG_TRACKING.landingRetry(track,result.plan,fresh);
+        if(retry){Object.assign(track,result.plan,retry);cancel('实际地图落点与预计不符；仅在下一不同合法入口复核并重试同一目标');options.refresh?.();return;}
+        Object.assign(track, result.plan, { restarted: true, lastBase: result.plan.entryK });
+      }
       else track.failure = '原生进图后落点未通过核对，已停止旧计划；未修改游戏计数';
       cancel();
       options.refresh?.();

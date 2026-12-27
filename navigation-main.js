@@ -129,7 +129,7 @@
     const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
       phenom: !!node.phenom, event: !!node.event, way: !!node.way, special: !!node.special,
-      megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam })) : null; selected.routeIdentities=identities;
+      megaRaid: !!node.megaRaid, static: !!node.static, roam: !!node.roam||!!node.roamer })) : null; selected.routeIdentities=identities;
     const link = save.link ? { from: save.link.from, to: save.link.to, side: save.link.side } : null;
     const dex = includeDex?Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
       { n: row.n, shiny: !!row.shiny, regs: row.regs }])):null;

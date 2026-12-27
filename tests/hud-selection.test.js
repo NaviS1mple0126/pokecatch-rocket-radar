@@ -1,9 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, save, freeze, root } = require('./helpers.cjs');
-
 const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
-
 test('临近进图漏采章末仍自动接续自然来源章节，无需手动重选列表', async () => {
   const h = boot({ empty: true });
   h.setSave({ ...h.snapshot(), wildN: 180, adv: { chapter: 0, unlocked: 3, node: 1, runs: 5,
@@ -20,7 +18,6 @@ test('临近进图漏采章末仍自动接续自然来源章节，无需手动�
   assert.deepEqual(h.actions, [0]);
   assert.match(h.elements.get('pc-track').innerHTML, /已进图|已确认重新开始/);
 });
-
 test('首次打开自动选中按收益排序的第一候选，而不是数据原始第一项', () => {
   const h = boot();
   assert.equal(h.elements.get('pc-list').rows[0].dataset.id, '10');
@@ -28,7 +25,6 @@ test('首次打开自动选中按收益排序的第一候选，而不是数据�
   assert.match(h.elements.get('pc-track').innerHTML, /绿毛虫/);
   assert.deepEqual(h.actions, []);
 });
-
 test('用户手动改选后，定时刷新与实际捕获果变化均不抢回第一名', () => {
   const h = boot();
   const before = JSON.stringify(h.snapshot());
@@ -39,7 +35,6 @@ test('用户手动改选后，定时刷新与实际捕获果变化均不抢回�
   assert.deepEqual(h.selected(), ['1']);
   assert.equal(JSON.stringify({ ...h.snapshot(), buffs: {} }), before);
 });
-
 test('初始没有候选时等待，第一次出现有效候选再默认选择', () => {
   const h = boot({ empty: true });
   assert.deepEqual(h.selected(), []);
@@ -48,7 +43,6 @@ test('初始没有候选时等待，第一次出现有效候选再默认选择',
   h.tick();
   assert.deepEqual(h.selected(), ['10']);
 });
-
 test('无关章节解锁或图鉴变化只重查所选路线，不误清空选中目标', () => {
   const h = boot(), s = h.snapshot();
   h.setSave({ ...s, adv: { ...s.adv, unlocked: s.adv.unlocked - 1 } });
@@ -95,7 +89,7 @@ test('目标战斗未结算时保持本轮，结算后重读图鉴自动选择�
   h.tick();
   assert.deepEqual(h.selected(), ['10']);
   assert.match(h.elements.get('pc-track').innerHTML, /等待.*结算/);
-  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
+  h.setSave({ ...h.snapshot(), mons:[{id:10,uid:'new-round',shiny:true,wk:200}],adv: { ...h.snapshot().adv, battle: null } }); h.tick();
   assert.deepEqual(h.selected(), ['1']);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /等待.*结算/);
   assert.deepEqual(h.actions, []);
@@ -106,7 +100,7 @@ test('关闭自动追踪后，下一轮不会被定时器重新授权', () => {
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
   h.setSave({ ...h.snapshot(), wildN: 201 }); h.tick(); h.tick();
   assert.deepEqual(h.selected(), ['10']); assert.deepEqual(h.actions, []);
-  assert.match(h.elements.get('pc-track').innerHTML, /已结束/);
+  assert.match(h.elements.get('pc-track').innerHTML, /结果待确认/);
 });
 
 test('后台跨过整段入图窗口，前台不补点，目标结算后按新图鉴续追', async () => {
@@ -124,7 +118,7 @@ test('后台跨过整段入图窗口，前台不补点，目标结算后按新�
     adv: { ...h.snapshot().adv, battle: { wk: 200 } } });
   h.tick();
   assert.deepEqual(h.selected(), ['10']);
-  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } });
+  h.setSave({ ...h.snapshot(),mons:[{id:10,uid:'new-round',shiny:true,wk:200}], adv: { ...h.snapshot().adv, battle: null } });
   h.tick();
   assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.actions, []);
@@ -754,7 +748,7 @@ test('未登记但无新增属性收益的已选目标关闭开关时独立保�
 });
 test('上轮结束后补图鉴全空不再续选，全部脱球或未知不乱选', () => {
   const h = boot();
-  h.setSave({ ...h.snapshot(), wildN: 201, dex: allLit(h) }); h.tick();
+  h.setSave({ ...h.snapshot(), wildN: 201,mons:[{id:10,uid:'new-round',shiny:true,wk:200}], dex: allLit(h) }); h.tick();
   assert.deepEqual(h.selected(), []);
   const empty = boot({ empty: true });
   empty.setSave({ ...empty.snapshot(), dex: allLit(empty) });
@@ -776,8 +770,8 @@ test('进图后重复点当前或其他候选不能清掉已进图状态，原�
   h.setSave({ ...h.snapshot(), wildN: 201, adv: { ...h.snapshot().adv, battle: { kind: 'wild', wk: 200 } } });
   h.tick(); h.elements.get('pc-list').rows.find(r => r.dataset.id === '1')?.onclick(); h.tick();
   assert.deepEqual(h.actions, [0]); assert.deepEqual(h.selected(), ['10']);
-  h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } }); h.tick();
-  assert.match(h.elements.get('pc-track').innerHTML, /目标暂存|追踪中/);
+  h.setSave({ ...h.snapshot(),mons:[{id:10,uid:'new-round',shiny:true,wk:200}], adv: { ...h.snapshot().adv, battle: null } }); h.tick();
+  assert.match(h.elements.get('pc-track').innerHTML, /目标暂存|追踪中|等待安全图鉴候选/);
 });
 
 test('进图后环境键变化不再按新图重算已发生落点，果效变化提示但不重开', async () => {
@@ -991,4 +985,14 @@ test('按名称明确开始追踪的目标即使默认推荐已开也不擅自�
   h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
   assert.match(h.elements.get('pc-track').innerHTML,/妙蛙种子/); assert.deepEqual(h.actions, []);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
+});
+
+
+test('实际袋龙而非既定目标，结算未核实后自动追踪停止而不是立即开始下一轮',()=>{
+ const h=boot();const s=h.snapshot();
+ h.setSave({...s,wildN:201,adv:{...s.adv,battle:{kind:'wild',wk:200,rate:45,enemies:[{id:115,shiny:true}]}}});
+ h.tick();h.pulse();assert.deepEqual(h.selected(),['10']);assert.deepEqual(h.actions,[]);
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,battle:null}});
+ h.tick();h.pulse();h.tick();assert.deepEqual(h.actions,[]);assert.deepEqual(h.selected(),['10']);assert.equal(h.elements.get('pc-auto-track').checked,false);
+ assert.match(h.elements.get('pc-track').innerHTML,/袋[兽龙].*捕获结果待核实/);
 });

@@ -191,7 +191,7 @@
       if (installed && matches(track) && (plan?.confirmed || track.restarted) && running) return;
       get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ id: record.id, name: name(record.id)+(record.fixedTarget&&record.goal>1?' · '+record.count+'/'+record.goal:''),
         K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : !running || record.paused || plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : waitingFruit ? (eating?'preparingFruit':'reserved') : 'deferred',
-        message: !scoped(save) ? '目标账号或背包未确认' : record.paused?record.paused:!running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
+        message: !scoped(save) ? '目标账号或背包未确认' : record.paused?record.paused:plan?.state === 'expired' ? plan.reason : !running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
     }
     return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, paused, awaitNext, advanceExpiredUninstalled, advanceFixed, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
       get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || record.oneTimeTrack || record.fixedTarget || !installed); }, get record() { return record; }, get plan() { return plan; } };

@@ -438,3 +438,50 @@ test('批次意图持久化到原生调用之间自然XP变动：清除旧意图
   else{await f.step(10);assert.equal(h.calls.length,16);assert.equal(f.session.state().phase,'stopped');assert.equal(h.requests.filter(r=>r.command==='candyArm').length,1);assert.equal(!!f.session.state().blocked,mode==='clearFailure');}
  }
 });
+
+function maxRecipeFixture(delay=0,rosterSize=1){
+ const h=fixture(),m=h.g.getMon('y');Object.assign(m,{id:4,level:55,xp:0,rank:5});
+ h.s.mons=[m,...Array.from({length:rosterSize-1},(_,i)=>({uid:'max-recipe-filler-'+i,id:4,level:100,rank:5,xp:0,shiny:true}))];h.s.team=['y'];
+ h.g.capFor=()=>100;h.g.expCandyXp=k=>({'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':80})[k];h.s.items=stocks({'exp-candy-s':19,'rare-candy':30});
+ const g=h.g;g.useItem=(uid,key)=>{
+  const live=g.getMon(uid);if(!live||h.s.items[key]<=0||live.level>=100)return null;
+  h.calls.push(['candy',uid,key]);const from=live.level;
+  if(key==='rare-candy'){live.level++;live.xp=0;}else{live.xp+=g.expCandyXp(key);while(live.level<100&&live.xp>=g.xpForNext(live.level,live)){live.xp-=g.xpForNext(live.level,live);live.level++;}}
+  if(live.level===100)live.xp=0;h.s.items[key]--;if(delay)h.advance(delay);
+  return {levels:live.level-from};
+ };
+ return h;
+}
+test('Max式混合配方：当前版49颗（19经验+30神奇）只发一次真实MAIN请求，保持原生保存不受操控',async()=>{
+ const h=maxRecipeFixture(2,1376),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+ assert.equal(q.use['exp-candy-s'],19);assert.equal(q.use['rare-candy'],30);assert.ok(await f.session.start(s,o,q.use));await f.step();
+ assert.equal(h.calls.length,49);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,1);assert.equal(f.session.state().phase,'done');
+ assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);
+});
+test('Max式整配方180ms实耗上限: 正常有界让出，下一批继续，只记录真实混合前缀',async()=>{
+ const h=maxRecipeFixture(5),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,q.use));
+ await f.step();assert.equal(h.calls.length,36);assert.equal(f.session.state().phase,'running');assert.equal(f.session.state().spent['exp-candy-s'],19);assert.equal(f.session.state().spent['rare-candy'],17);
+ await f.step();assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.deepEqual(f.session.state().spent,q.use);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,2);
+});
+test('Max混合配方中途不明、库存变动、进化及原生保存失败均停止，前缀证据与原意图保留',async()=>{
+ for(const mode of ['unknown','stock','evolve','saveFailed','away']){
+  const h=maxRecipeFixture(),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16}),native=h.g.useItem;let i=0;
+  h.g.useItem=(...args)=>{i++;if(i===22&&mode==='unknown'){h.calls.push(['unknown',...args]);return null;}const r=native(...args);if(i===22&&mode==='stock')h.s.items['exp-candy-m']++;if(i===22&&mode==='evolve')r.evolve={uid:'y',to:6};if(i===22&&mode==='saveFailed')h.g.saveFailed=true;if(i===22&&mode==='away')h.s.pension.mons.push({mon:h.g.getMon('y')});return r;};
+  assert.ok(await f.session.start(s,o,q.use));await f.step(10);assert.equal(h.calls.length,22,mode);assert.equal(f.session.state().spent['exp-candy-s'],19);
+  assert.equal(f.session.state().spent['rare-candy'],mode==='evolve'?3:2);assert.equal(f.session.state().phase,mode==='evolve'?'paused':'stopped');
+  if(mode==='evolve')assert.equal(Object.values(f.memory)[0],null);else{assert.ok(f.session.state().blocked);assert.deepEqual(Object.values(f.memory)[0].recipe,q.use);}
+ }
+});
+test('Max整配方只接受原授权连续前缀，不允许换UID、改规格或多拿糖',()=>{
+ const h=maxRecipeFixture(),s=h.read(),o=opts(100),q=P.plan(s,o),arm=()=>h.bridge.candyArm({scope:h.scope,uid:'y',snapshot:s,options:o,use:q.use,wholeRecipe:true});
+ for(const modify of [x=>({...x,uid:'other'}),x=>({...x,recipe:{...x.recipe,'rare-candy':31}}),x=>({...x,recipe:stocks({'rare-candy':9})})]){
+  const g=arm();assert.equal(g.maxRecipe,P.RECIPE_LIMIT);const r=h.bridge.candyAct(modify({scope:h.scope,uid:'y',recipe:q.use,before:s}),g.grant);assert.equal(r.called,false);assert.equal(h.calls.length,0);
+ }
+});
+test('真实内容入口：可信点击一次即喂完55→100的19经验+30神奇，不等待下一轮UI定时器',async()=>{
+ const n=maxRecipeFixture(0,1376);battle(n);const f=await uiFixture(n),{el}=f;f.pick('y');
+ assert.equal(el('candy-target').value,'100');assert.equal(el('candy-start').disabled,false);
+ el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});
+ assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,49);assert.equal(n.requests.filter(r=>r.command==='candyAct').length,1);
+ assert.equal(n.s.adv.battle.kind,'wild');assert.match(el('candy-receipt').innerHTML,/经验糖 19 颗.*神奇糖果 30 颗/);
+});

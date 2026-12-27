@@ -24,6 +24,11 @@
     if (track.restarted) {
       if (save.adv?.chapter !== track.chId) return paused('已离开目标章节，本次自动进图已停止');
       const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds);
+      if(track.landingUnverified)return {state:'waiting',reason:'已进图，但实际地图未能核对目标落点；'+(capture.state==='flee'?'当前预计会脱球；':capture.label==='捕获已关闭'?'捕获开关已关闭；':'')+'保留本轮等待实遇，不自动重开'};
+      if((track.landingIndex!=null||track.contextKey!==engine.cacheKey()) && base<track.K && !root.PCG_MAP_ACTIONS.settling(save.adv)){
+        const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier));
+        if(!n?.candidates.some(c=>c.id===track.id&&c.probability>=track.probability))return {state:'waiting',reason:'已进图，实地图或遭遇条件已变化，等待本轮实遇核实，不自动重开'};
+      }
       return { state: 'waiting', reason: capture.state === 'flee'
         ? '已进图；当前实际捕获条件下预计会脱球，保留本轮等待结算，不重复重开'
         : capture.label === '捕获已关闭' ? '已进图，但游戏捕获开关已关闭，请核对游戏设置；不重复重开'
@@ -103,5 +108,32 @@
     if (!candidate || !root.PCG_ACTUAL_ODDS.create(save).eligible(track.chId, track.tier)) return null;
     return { j: track.K - base, entryK: base, probability: candidate.probability, contextKey: engine.cacheKey() };
   }
-  root.PCG_TRACKING = { evaluate, landing, resolveDeferred };
+  // Pre-click validates a hypothetical chapter. After the native call, inspect the generated route itself.
+  function landed(track, save, base, engine = root.PCG_ENCOUNTERS.create(save)) {
+    if (!(track.entries || [track.entryK]).includes(base) || save.adv?.chapter !== track.chId) return null;
+    const odds = root.PCG_ACTUAL_ODDS.create(save), nowBase = save.wildN;
+    let c, index, actual;
+    if (save.adv.battle?.kind === 'wild' && save.adv.battle.wk === track.K && nowBase === track.K + 1) {
+      c = save.adv.battle.enemies?.find(e=>e.shiny&&e.id===track.id);
+      if (c) c={probability:1};
+      index=save.adv.node;
+    } else {
+      const n = root.PCG_ROUTING.natural(save, nowBase, track.K, engine, ch=>odds.eligible(ch,track.tier)); actual=n;
+      c = n?.candidates.find(x=>x.id===track.id&&x.probability>=track.probability); index=n?.index;
+    }
+    return {j:track.K-base,entryK:base,probability:c?.probability??track.probability,contextKey:engine.cacheKey(),
+      landingIndex:index??null,landingRoute:actual?.routeName??null,landingWeather:actual?.weather??null,landingPhase:actual?.phase??null,landingSpecies:actual?.candidates.map(x=>x.id).slice(0,8)??[],expectedRoute:engine.nodes(track.chId)[track.K-base]?.name??null,landingUnverified:!c};
+  }
+  function landingRetry(track,plan,save,engine=root.PCG_ENCOUNTERS.create(save)){
+    const a=save?.adv,base=save?.wildN;
+    if(track.landingRecoveryUsed||!plan.landingUnverified||!plan.landingSpecies?.length||plan.landingIndex==null||
+       !Number.isSafeInteger(base)||a?.chapter!==track.chId||a.battle||root.PCG_MAP_ACTIONS.settling(a)||
+       base!==plan.entryK||root.PCG_BERRIES.scope(save)!==track.scope)return null;
+    const entries=(track.entryPool||track.entries||[]).filter(k=>k>base&&k<=track.K&&candidateAt(track,k,engine));
+    if(!entries.length||root.PCG_CAPTURE_OUTCOME.evaluate(save,track,track.K).state!=='catch'||
+       !root.PCG_ACTUAL_ODDS.create(save).eligible(track.chId,track.tier))return null;
+    return {landingRecoveryUsed:true,restarted:false,landingUnverified:false,natural:false,deferred:false,handoffPending:false,paddingHandedOff:true,riskPaused:false,entries,entryPool:entries,
+      entryK:entries[0],j:track.K-entries[0],lastBase:base,origin:root.PCG_TRACKING_CONTROLLER.anchor(save,base),contextKey:engine.cacheKey()};
+  }
+  root.PCG_TRACKING = { evaluate, landing, landed, landingRetry, resolveDeferred };
 })(typeof window !== 'undefined' ? window : globalThis);

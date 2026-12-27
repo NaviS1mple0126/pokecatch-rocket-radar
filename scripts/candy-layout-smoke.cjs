@@ -15,7 +15,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:i===5?208:150,legendary:i!==5,shiny:i!==4,rank:i===3?0:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));
     const full={uid:'team-full',id:150,legendary:true,shiny:true,rank:5,level:100,cap:100,xp:0,location:'team',teamSlot:6,unavailable:'已满级'};
     const candidates=[team[0],mon,...team.slice(1),full,...Array.from({length:119},(_,i)=>({uid:'fixture-'+i,id:i===1?150:208,shiny:i<2,legendary:i===1,rank:i===0?5:i===1?4:0,level:i===0?90:i===1?80:38,cap:100,xp:0,location:'pc'}))];
-    let safe=false,arms=0,actions=[],remaining=null,reads=0;
+    let safe=false,arms=0,actions=[],remaining=null,reads=0,recipeCalls=0;
     const native=window.PCG_NATIVE_NAVIGATION;
     function snapshot(input={}){
       const gate={scope,build:'fixture',sourceReady:true,safe,waitable:!safe,reason:safe?'':'队伍成员正在战斗，等待结算',observedAt:Date.now()};
@@ -27,9 +27,15 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const fake={liveScope:()=>scope,candyInventory:({offset=0,limit=100}={})=>{reads++;return {scope,complete:true,scanId:1,checked:1376,unreadable:0,teamCount:6,total:candidates.length,offset,nextOffset:offset+limit<candidates.length?offset+limit:null,rows:candidates.slice(offset,offset+limit).map(m=>({...m})),stock,values};},
       candyStatus:snapshot,candyArm(c){
         if(!safe||c.uid!==mon.uid||!P.same(c.snapshot,snapshot()))return {available:true,called:false,ok:false};
-        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000,maxBatch:P.BATCH_LIMIT};
+        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000,maxBatch:P.BATCH_LIMIT,maxRecipe:c.wholeRecipe?P.RECIPE_LIMIT:0};
       },candyAct(i,g){
-        const before=snapshot();if(!safe||i.uid!==mon.uid||g!==arms||!P.same(i.before,before)||!remaining[i.key])return {available:true,called:false,ok:false};
+        const before=snapshot();if(!safe||i.uid!==mon.uid||g!==arms||!P.same(i.before,before))return {available:true,called:false,ok:false};
+        if(i.recipe){
+          const recipe=i.recipe,n=P.totalUse(recipe);if(!n||n>P.RECIPE_LIMIT||!P.eq(recipe,P.recipePrefix(remaining,n)))return {available:true,called:false,ok:false};
+          recipeCalls++;for(const key of P.ITEMS)for(let n=0;n<recipe[key];n++){const after=P.next(snapshot(),key);Object.assign(mon,after);stock[key]--;remaining[key]--;actions.push({safe,uid:i.uid,key});}
+          return {available:true,ok:true,called:true,after:snapshot(),verifiedUse:recipe,finished:!Object.values(remaining).some(n=>n>0)};
+        }
+        if(!remaining[i.key])return {available:true,called:false,ok:false};
         const count=i.count??1;
         if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>remaining[i.key])return {available:true,called:false,ok:false};
         for(let n=0;n<count;n++){const after=P.next(snapshot(),i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});}
@@ -58,7 +64,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     sessionApi.create=(...args)=>(session=originalCreate(...args));
     try{window.PCG_NATIVE_NAVIGATION=fake;ui=PCG_CANDY_UI.mount(id=>fixture.querySelector('#'+id),{visible:()=>true,guard:()=>true,lock:()=>true,unlock(){}});}
     finally{window.PCG_NATIVE_NAVIGATION=native;sessionApi.create=originalCreate;}
-    window.__pcgCandySmoke={async drive(n,ms){await drive(n,ms);return this.state();},state(){return {arms,actions:actions.slice(),level:mon.level,status:get('status').textContent,runStatus:get('run-status').textContent,waitButton:!get('stop').hidden,reads,
+    window.__pcgCandySmoke={async drive(n,ms){await drive(n,ms);return this.state();},state(){return {arms,actions:actions.slice(),level:mon.level,status:get('status').textContent,runStatus:get('run-status').textContent,waitButton:!get('stop').hidden,reads,recipeCalls,
       phase:session?.state().phase,working:session?.state().working,startHidden:get('start').hidden,startDisabled:get('start').disabled,quote:get('budget').textContent,button:get('start').textContent,target:get('target').value,point:point(),events:events.slice()};},
       openGap(){safe=true;},closeGap(){safe=false;},point,stickyStop,async resetScreen(){get('breakdown').open=false;scroller.scrollTop=0;
         // Wait for the actual fixed/scrolling checkout geometry after collapse.
@@ -76,6 +82,13 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         safe=true;get('back').click();await drive(4);get('list').querySelector('[data-uid="'+mon.uid+'"]').click();
         get('target').value='63';get('target').dispatchEvent(new Event('input',{bubbles:true}));
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),waiting:get('start').textContent.includes('等待战斗间隙')};
+      },
+      async prepareMax(){
+        safe=true;get('back').click();Object.assign(mon,{level:55,xp:0});
+        for(const k of P.ITEMS)stock[k]=k==='exp-candy-s'?19:k==='rare-candy'?30:0;
+        values['exp-candy-s']=80;get('refresh').click();await drive(5);
+        get('list').querySelector('[data-uid="'+mon.uid+'"]').click();get('settings').click();get('reserve-rare-candy').value='0';get('reserve-rare-candy').dispatchEvent(new Event('input',{bubbles:true}));get('settings-back').click();get('target').value='100';get('target').dispatchEvent(new Event('input',{bubbles:true}));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),actions:actions.length,recipeCalls};
       },
       async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
     ui.pulse();await drive(5);
@@ -168,6 +181,8 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const ordinary=await controls('window.__pcgCandySmoke.prepareOrdinary()');assert.equal(ordinary.waiting,false);
       await click(ordinary.point);state=await controls('window.__pcgCandySmoke.drive(10)');
       assert.ok(state.level===63&&state.arms===2&&state.actions.length>oldActions&&state.actions.every(a=>a.safe&&a.uid==='candy-layout-fixture'),'普通安全状态直接批量执行 '+JSON.stringify(state));
+      const max=await controls('window.__pcgCandySmoke.prepareMax()');await click(max.point);state=await controls('window.__pcgCandySmoke.drive(2)');
+      assert.equal(state.level,100,'Max混合配方直接到确认等级');assert.equal(state.recipeCalls-max.recipeCalls,1,'整配方只发一次MAIN请求');assert.equal(state.actions.length-max.actions,49,'确认19经验+30神奇');
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
   console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（统一名单含电脑/队伍个体真实点击、360px及125%等效视窗）通过');

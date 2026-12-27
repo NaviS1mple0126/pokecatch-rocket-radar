@@ -559,3 +559,14 @@ test('截图型远期暂存：K157932、距30场、20场目标章节偏移，当
   h.set({wildN:157905});assert.equal(h.runner.pulse(),false);assert.equal(h.handoffs(),1);
   assert.equal(h.track().K,157932);assert.equal(h.track().entryK,157912);assert.equal(h.track().deferred,true);
 });
+
+test('实遇袋龙而非热带龙时据实际敌人结算，不能冒充热带龙成功或继续垫步',()=>{
+ const c=load(),K=159492,base=save({wildN:K,mons:[]}),scope=c.PCG_BERRIES.scope(base),t={id:357,K,scope,captureBefore:c.PCG_CAPTURE_OUTCOME.snapshot(base,{id:357,K})};
+ const live={...base,wildN:K+1,adv:{...base.adv,battle:{kind:'wild',wk:K,enemies:[{id:115,shiny:true}]}}};
+ c.PCG_CAPTURE_OUTCOME.observeEncounter(t,live);
+ const final={...live,adv:{...live.adv,battle:null}};
+ assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(t,final).stop,true);assert.match(c.PCG_CAPTURE_OUTCOME.roundResult(t,final).text,/袋[兽龙].*待核实/);
+ const caught={...final,mons:[{id:115,shiny:true,wk:K,uid:'new'}]};
+ assert.match(c.PCG_CAPTURE_OUTCOME.roundResult(t,caught).text,/袋[兽龙].*已核实异色入包/);assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(t,caught).stop,true);
+ assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(t,{...caught,mons:[...caught.mons,{id:357,shiny:true,wk:K,uid:'target'}]}).stop,false);
+});

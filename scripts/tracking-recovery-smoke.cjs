@@ -7,6 +7,9 @@ module.exports = async function verify(inspect) {
     let mode='initial', snapshot=JSON.parse(localStorage.getItem('gachamon-save-v1')), clicks=[];
     snapshot.adv={...snapshot.adv,chapter:0,unlocked:2,node:0};snapshot.wildN=190;
     const update=enabled=>{const box=document.getElementById('pc-auto-track');box.checked=enabled;box.dispatchEvent(new Event('change'));};
+    // Independent synthetic rounds finish with explicit matching capture evidence before rewinding the fixture.
+    // Unknown results must now stay paused, so do not reset the live counter behind an uncleared task.
+    const originalMons=snapshot.mons||[];let receipt=0;const finish=()=>{const id=Number(document.querySelector('.pc-row.active')?.dataset.id);snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null},mons:Number.isSafeInteger(id)&&id>0?[...originalMons,{uid:'smoke-recovery-'+(++receipt),id,shiny:true,wk:200}]:originalMons};update(true);};
     // 6.5+: 自动补图鉴与指定精灵是独立授权。此处验收自动模式的换图及跨物种回退。
     const startAutomatic=()=>{document.getElementById('pc-road-auto-recommend').click();
       if(document.getElementById('pc-road-task-actions').dataset.mode!=='automatic')throw Error('未进入自动补图鉴模式');};
@@ -34,16 +37,16 @@ module.exports = async function verify(inspect) {
       };
       const results=[];
       for(const scenario of ['same','fallback','none','single','off']) {
-        snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
-        update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
+        finish();
+        update(false);mode='initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0},mons:originalMons};clicks=[];
         startAutomatic();document.querySelector('.pc-row[data-id="572"]').click();
         if(scenario==='off')document.getElementById('pc-road-task-pause').click();mode=scenario==='off'?'fallback':scenario;snapshot={...snapshot,wildN:196};
         update(scenario!=='off');await new Promise(r=>setTimeout(r,30));update(scenario!=='off');
         results.push({scenario,selected:document.querySelector('.pc-row.active')?.dataset.id,
           text:document.getElementById('pc-track').textContent,clicks:[...clicks],list:document.getElementById('pc-list').textContent});
       }
-      snapshot={...snapshot,wildN:201,adv:{...snapshot.adv,battle:null}};update(true);
-      update(false);mode='risk-initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0}};clicks=[];
+      finish();
+      update(false);mode='risk-initial';snapshot={...snapshot,wildN:190,adv:{...snapshot.adv,chapter:0,node:0},mons:originalMons};clicks=[];
       startAutomatic();document.querySelector('.pc-row[data-id="572"]').click();update(true);
       if(document.querySelector('.pc-row.active')?.dataset.id!=='572'||clicks.length)
         throw Error('单点窗口到达前应保留目标，不提前进图');
