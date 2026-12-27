@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {boot}=require('./hud-selection-fixture.cjs');
+const {legacyBoot:boot}=require('./hud-selection-fixture.cjs');
 const {load,save}=require('./helpers.cjs');
 const turn=()=>new Promise(setImmediate);
 function single(h, entry=198, id=25, ch=1) {
@@ -17,7 +17,7 @@ test('跨地图单一精准入图点可执行，仍等待战斗结算，恰好�
 });
 test('真正过期的单点折叠只读，点击旧卡也不会提交旧入口',async()=>{
  const h=boot({empty:true,clock:true});single(h);const build=h.ctx.PCG_ROUTING.build;h.ctx.PCG_ROUTING.build=()=>[...build(),{id:10,chId:0,j:2,entryK:198,probability:1,name:'绿毛虫',rate:255,routes:[{id:10,chId:0,j:2,entryK:198,probability:1},{id:10,chId:0,j:1,entryK:199,probability:1}]}];h.elements.get('pc-auto-track').onchange({target:{checked:false}});
- h.setSave({...h.snapshot(),wildN:195});h.tick();const stale=h.elements.get('pc-list').rows.find(r=>r.dataset.id==='25');assert.ok(stale);assert.deepEqual(h.selected(),['10']);
+ h.setSave({...h.snapshot(),wildN:195});h.tick();const stale=h.elements.get('pc-list').rows.find(r=>r.dataset.id==='25');assert.ok(stale);assert.deepEqual(h.selected(),[],'现代空闲模式不能擅自建立目标');
  h.setSave({...h.snapshot(),wildN:199});h.tick();const folded=h.elements.get('pc-list').rows.find(r=>r.dataset.id==='25'&&!r.pressed);
  assert.match(h.elements.get('pc-list').innerHTML,/暂不可追踪（1）/);assert.ok(folded?.disabled||h.elements.get('pc-list').innerHTML.includes('aria-disabled="true"'));
  const before=h.selected();stale.onclick();h.tick();assert.deepEqual(h.selected(),before);assert.deepEqual(h.actions,[]);

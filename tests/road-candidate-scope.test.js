@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boot } = require('./hud-selection-fixture.cjs');
+const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 const { load } = require('./helpers.cjs');
 const allLit = h => Object.fromEntries(Object.keys(h.ctx.PC_DATA).map(id => [id, { shiny: true }]));
 const scope = (h, value) => { const el = h.elements.get('pc-road-scope'); el.value = value; el.onchange({target:el}); h.tick(); };
@@ -30,8 +30,8 @@ test('全图鉴时第三档自动选重复、手选跨点仍校验并可自动�
   scope(h,'all');assert.ok(h.selected().length===1);
   assert.ok(rows(h).some(r=>r.dataset.id==='25'));
   assert.match(h.elements.get('pc-list').innerHTML,/已登记 · 可重复追踪/);
-  const search=h.elements.get('pc-road-search');search.value='皮卡丘';search.oninput({target:search});
-  h.elements.get('pc-road-find').onclick();h.tick();
+  const search=h.elements.get('pc-road-browse-search');search.value='皮卡丘';search.oninput({target:search});
+  h.elements.get('pc-road-browse-find').onclick();h.tick();
   assert.match(h.elements.get('pc-road-browse-status').textContent,/已找到符合当前筛选的精灵/);
   rows(h).find(r=>r.dataset.id==='25').onclick();h.tick();
   assert.deepEqual(h.selected(),['25']);

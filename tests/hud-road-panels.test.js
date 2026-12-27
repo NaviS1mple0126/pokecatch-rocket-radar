@@ -82,9 +82,9 @@ test('智能树果与额外授权集中在路闪设置，垫步刷法同组且�
   const toolbar=markup.slice(markup.indexOf('class="pc-road-toolbar"'),markup.indexOf('id="pc-padding-fields"'));
   const fruit=['pc-track-berry','pc-target-capture','pc-target-shiny'];assert.doesNotMatch(markup,/id="pc-(?:preview-berry|berry-off)"/);
   for (const id of fruit) assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
-  const settings=toolbar.slice(toolbar.indexOf('id="pc-road-settings"'));
+  const settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"'));
   assert.ok(fruit.every(id=>settings.includes('id="'+id+'"')));
-  assert.match(toolbar,/pc-road-switches[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"[\s\S]*?id="pc-road-settings"/);
+  assert.match(toolbar,/pc-road-switches[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"/);
   assert.match(markup,/class="pc-candidate-notices"[\s\S]*?id="pc-target-berry-status"[\s\S]*?id="pc-preview"/);
   const el=Object.fromEntries(fruit.map(id=>[id,{setAttribute(){},checked:false}]));
   el['pc-extra-fruit']={hidden:true};const calls=[];
@@ -101,4 +101,17 @@ test('设置内智能树果单开关紧凑，附加授权和说明沿同列对�
   assert.match(css,/data-panel-tight="true"\] \.pc-settings-common \.pc-fruit-controls \{ grid-template-columns: minmax\(0,1fr\)/);
   const markup=load().PCG_HUD_UI.markup;
   assert.match(markup,/id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作"/);
+});
+
+test('四页真实绑定只切可见界面，各自滚动恢复，返回偏好和运行详情不更换追踪',()=>{
+ const nodes=new Map(),get=id=>{if(!nodes.has(id)){const el={id,dataset:{},hidden:false,open:false,scrollTop:0,focus(){doc.activeElement=el;}};nodes.set(id,el);}return nodes.get(id);};
+ const doc={getElementById:get,activeElement:null},body=get('pc-body'),route=get('pc-road-panel'),api=load().PCG_HUD_SHELL.bindRoadViews(doc,{dataset:{}},()=>{});
+ assert.equal(api.current,'home');assert.equal(get('pc-road-home').hidden,false);assert.equal(get('pc-road-browser').hidden,true);
+ body.scrollTop=41;get('pc-road-browse-all').onclick();assert.equal(api.current,'browser');assert.equal(body.scrollTop,0);
+ body.scrollTop=82;get('pc-list').scrollTop=120;get('pc-road-browser-settings').focus();get('pc-road-browser-settings').onclick();
+ assert.equal(api.current,'settings');assert.equal(get('pc-road-settings').open,true);body.scrollTop=19;get('pc-list').scrollTop=0;
+ get('pc-road-settings-close').onclick();assert.equal(api.current,'browser');assert.equal(body.scrollTop,82);assert.equal(get('pc-list').scrollTop,120);assert.equal(doc.activeElement.id,'pc-road-browser-settings');
+ get('pc-road-browser-back').onclick();assert.equal(api.current,'home');assert.equal(body.scrollTop,41);
+ get('pc-road-task-detail').onclick();assert.equal(api.current,'detail');assert.equal(get('pc-padding-options').open,true);assert.equal(api.escape(),true);assert.equal(body.scrollTop,41);
+ get('pc-road-task-detail').onclick();get('pc-road-task-change').onclick();assert.equal(api.current,'home');assert.equal(doc.activeElement.id,'pc-road-search');assert.equal(get('pc-road-home').hidden,false);assert.equal(route.dataset.view,'home');assert.equal(get('pc-road-task-pause').onclick,undefined,'UI壳不擅自实现停止/追踪');
 });

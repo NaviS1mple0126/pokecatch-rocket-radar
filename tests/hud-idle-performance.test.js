@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {boot}=require('./hud-selection-fixture.cjs');
+const {legacyBoot:boot}=require('./hud-selection-fixture.cjs');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 const turn=()=>new Promise(setImmediate);
 test('面板收起且无路闪目标：75ms只保留必要任务，不跨原生桥重复读；定时刷新不构建隐藏候选或诊断',()=>{
