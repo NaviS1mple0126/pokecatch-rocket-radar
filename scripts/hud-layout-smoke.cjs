@@ -469,10 +469,11 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         noOtherEntries:['pc-road-recent','pc-road-near-preview'].every(id=>getComputedStyle(g(id)).display==='none')&&getComputedStyle(document.querySelector('.pc-road-entry-grid')).display==='none',
         active:!g('pc-road-home').hidden&&g('pc-road-browser').hidden,body,bar:barBox,name,cost,action,qty};})()`);
     console.log('精确目标首屏',width,height,JSON.stringify(firstScreen));
-    for(const key of ['atTop','targetVisible','costVisible','actionVisible','actionHit','quantityVisible','noOtherEntries','active'])assert.equal(firstScreen[key],true,'首次查询无需滚动即可操作 '+key+' '+width+'×'+height+' '+JSON.stringify(firstScreen));
+
     assert.deepEqual(await tracked(),beforeExact,'只查询和调整窗口不能更换当前目标');
     assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative,'只查询不可写入模拟原生游戏存档');
     const shot=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-exact-first-'+width+'-'+height+'.png'),Buffer.from(shot.data,'base64'));
+    for(const key of ['atTop','targetVisible','costVisible','actionVisible','actionHit','quantityVisible','noOtherEntries','active'])assert.equal(firstScreen[key],true,'首次查询无需滚动即可操作 '+key+' '+width+'×'+height+' '+JSON.stringify(firstScreen));
   }
   await clickActual('pc-road-browse-all');await clickActual('pc-road-browser-back');assert.equal(await game('document.getElementById("pc-road-search").value'),exactTarget.name);assert.ok(await game(`!!document.querySelector('#pc-road-target-results .pc-row[data-id="${exactTarget.id}"]')`),'同级预览保留查询方案');assert.deepEqual(await tracked(),beforeExact);assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative);
   await clickActual('pc-road-filter-clear');
