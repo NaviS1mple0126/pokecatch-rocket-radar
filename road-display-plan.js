@@ -182,7 +182,7 @@
       ].filter(Boolean).join(' · ');
 
       get('pc-road-browse-status').title='当前加成可用 '+eligibleHits.length+' 点 · 扫描至 K '+(scan.merged?.length?keyOf(scan.merged.at(-1)):base);
-      return { view: display, invalidBrowse, status, lookup: !!lookup, matches };
+      return { view: display, invalidBrowse, status, lookup: !!lookup, lookupIds: lookup?[...lookup.ids]:[], matches };
     }
     function compare({nearest,base,view,track,preview,options,save,scope,filter,lookup:lookingUp,diagnostic}){
       nearestK=nearest?base+nearest.gap:null;
@@ -211,15 +211,13 @@
           else counts.unknown++;
         }
         let plans=[],previewFailed=false;
-        try{plans=preview(save,view.next,raw,{...options,base,targetIds:ids,includeNonBonusForms:'all',name:'',tier:'all',compareCapture:true,lookupExperiment:true}).proposals.filter(p=>lookup.ids.has(p.track.id));}
+        try{plans=options.lookupPlans||preview(save,view.next,raw,{...options,base,targetIds:ids,includeNonBonusForms:'all',name:'',tier:'all',compareCapture:true,lookupExperiment:true}).proposals.filter(p=>lookup.ids.has(p.track.id));}
         catch{previewFailed=true;}
         const reasons=[counts.direct?'当前可选 '+counts.direct+' 种':'',counts.flee?'当前预计脱球 '+counts.flee+' 种':'',
           counts.unknown?'投球待核实 '+counts.unknown+' 种':'',counts.unsafe?'入图窗口不可用 '+counts.unsafe+' 种':'',
           !actual.length?'当前果效无目标遭遇':'',plans.length?'用果试算 '+plans.length+' 种（未生效）':previewFailed?'用果方案待核实':''].filter(Boolean);
         get('pc-road-browse-status').textContent+=' · '+reasons.join(' · ');
-        UI.renderNearPlans?.(get,{plans,outside:[],save,scope:'all',filter:{},authorized:false,allowCapture:false,selected:options.selected,readOnlyLookup:true});
-        const panel=get('pc-road-near-plans'),opened=String(lookup.id)+':'+view.K;
-        if(panel&&plans.length&&panel.dataset.lookupOpened!==opened){panel.open=true;panel.dataset.lookupOpened=opened;}
+        UI.renderNearPlans?.(get); // 同一闪点的用果候选已并入主列表，不再另列。
         return;
       }
       // 默认同一点不重复占用候选空间；更近、或用户明确查看的比较复用顶部摘要控制。
@@ -240,7 +238,7 @@
       const counts='范围内可直追 '+diagnostic.shown+' 种 · 用果可新增 '+inside.length+' 种（试算） · 范围外 '+(outside.length+extra.length)+' 种';
       if(inspecting){
         box.textContent=counts+' · '+(caption||diagnostic.short)+' ›';
-        UI.renderNearPlans?.(get,{plans,outside,save,scope,filter,authorized:options.authorized,allowCapture:options.allowCapture,selected:options.selected,
+        UI.renderNearPlans?.(get,{plans:plans.filter(p=>!options.unifiedIds?.has(p.track.id)),outside,save,scope,filter,authorized:options.authorized,allowCapture:options.allowCapture,selected:options.selected,
           active:Object.keys(root.PCG_BERRIES.catalog).filter(k=>root.PCG_BERRIES.active(save,root.PCG_BERRIES.catalog[k].family,options.now)?.key===k).map(k=>root.PCG_BERRIES.catalog[k].name).join('、')});
         if(inside.some(p=>!p.keys.some(k=>root.PCG_BERRIES.catalog[k].family==='capture'))&&options.enabled){
           const details=get('pc-preview')?.querySelector?.('details');

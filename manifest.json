@@ -3,8 +3,8 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "6.4.4",
-  "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、性格培养与今日行动。",
+  "version": "6.4.5",
+  "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、糖果培养、性格培养与今日行动。",
   "permissions": [
     "storage",
     "alarms",
@@ -86,7 +86,8 @@
         "nursery.css",
         "trade-plan.css",
         "trade-page.css",
-        "nature.css"
+        "nature.css",
+        "candy.css"
       ],
       "js": [
         "data.js",
@@ -114,6 +115,9 @@
         "nature-planner.js",
         "nature-session.js",
         "nature-ui.js",
+        "candy-planner.js",
+        "candy-session.js",
+        "candy-ui.js",
         "nursery-monitor.js",
         "berries.js",
         "berry-actions.js",
@@ -178,6 +182,8 @@
         "nature-recommendation.js",
         "nature-forecast.js",
         "nature-native.js",
+        "candy-planner.js",
+        "candy-native.js",
         "trade-singleton-data.js",
         "trade-singleton.js",
         "trade-native.js",

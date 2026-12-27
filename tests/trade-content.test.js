@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches','timed-post','perf-post','attempts-setting'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','speed-standing-retry','auto-switches','timed-post','perf-post','attempts-setting'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(speed||mode==='timed-post'||mode==='legacy-bound'?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
@@ -74,6 +74,17 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='speed-standing-retry'){
+  const set=async(id,v)=>{const el=get(id);if(typeof v==='boolean')el.checked=v;else el.value=String(v);await el.onchange({isTrusted:true});};
+  await set('trade-attempts',1);await set('trade-loss',75000);await set('trade-speed',true);await set('trade-mode-post',true);
+  for(let i=0;i<40&&!calls.includes('post-confirm');i++)await next();
+  assert.equal(calls.filter(x=>x==='post-confirm').length,1,get('trade-mode-post-state').textContent);for(let i=0;i<6;i++)await next();
+  const key='pcg.trade.instant.v1:'+encodeURIComponent(scope);assert.equal(mem.get(key).jobs[0].attemptCap,1);assert.ok(!calls.includes('withdraw'));
+  await set('trade-attempts',20);await set('trade-loss',3000000);
+  for(let i=0;i<38&&!calls.includes('withdraw-confirm');i++)await next();
+  assert.equal(calls.filter(x=>x==='withdraw-confirm').length,1,get('trade-job').innerHTML);
+  assert.equal(mem.get(key).jobs[0].attemptCap,20);assert.equal(mem.get(key).jobs[0].tries[0].result.outcome,'withdrawn');return;
+ }
  if(mode==='attempts-setting'){
   const input=get('trade-attempts'),key='pcg.trade.switches.v1:'+encodeURIComponent(scope);
   input.value='20';await input.onchange({isTrusted:true});assert.equal(mem.get(key).attempts,20);

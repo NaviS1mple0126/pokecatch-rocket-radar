@@ -344,3 +344,58 @@ test('自定义20次合法，非法上限不能授权；20次也不能超额损�
  for(let i=0;i<5;i++)await y.session.pulse();
  assert.equal(y.calls.filter(c=>c[0]==='post').length,1);assert.equal(y.session.state().active,false);
 });
+
+test('已有托管失败单从1次升20次，持久化重评估；实际损失与总预算保留',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:false,speed:true,loss:75,budget:75,attempts:1};
+ let t=T.create({...h.deps,policy:()=>cfg});assert.equal(await t.dispatch({...h.plan,maxAttempts:1}),true);await t.pulse();await t.pulse();
+ assert.equal(t.state().counts.open,1);assert.equal(t.state().jobs[0].attemptCap,1);
+ await t.pulse();assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,0);
+ cfg.attempts=20;cfg.loss=3000000;await t.pulse();
+ assert.equal(t.state().jobs[0].attemptCap,20);assert.equal(t.state().counts.open,1);assert.match(t.state().text,/总费用额度不足/);
+ t=T.create({...h.deps,policy:()=>cfg});await t.restore('account');
+ assert.equal(t.state().jobs[0].attemptCap,20);
+ cfg.budget=150;for(let i=0;i<15&&t.daily('date').loss!==75;i++)await t.pulse();
+ assert.equal(t.daily('date').loss,75);assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,1);
+ cfg.attempts=1;for(let i=0;i<10;i++)await t.pulse();
+ assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,1);assert.equal(t.daily('date').loss,75);
+ assert.ok(t.state().jobs[0].attemptCap>=t.state().jobs[0].tries.length);
+});
+test('已有单提至20次不会动预计成功、未知、稀有、手动或关闭后的订单',async()=>{
+ for(const mode of ['match','unknown','rare','manual','disabled','settled']){
+  const h=fixture('post',true,mode==='rare'?2:0),cfg={post:mode!=='manual',accept:false,speed:true,loss:1000,budget:1000,attempts:1};
+  const t=T.create({...h.deps,policy:()=>cfg}),p={...h.plan,maxAttempts:1};
+  assert.equal(await (mode==='manual'?t.start(p):t.dispatch(p)),true,mode);await t.pulse();await t.pulse();
+  const o=h.s.offers.find(x=>x.id!=='manual');assert.ok(o,mode);
+  if(mode==='match'){o.speedReturn=false;o.ready=1001;}
+  if(mode==='unknown')o.speedReturn=false;
+  if(mode==='disabled'){cfg.post=false;await t.pulse();cfg.post=true;}
+  if(mode==='settled'){h.settle('success',0);await t.pulse();}
+  cfg.attempts=20;for(let i=0;i<5;i++)await t.pulse();
+  assert.equal(t.state().jobs[0].attemptCap,1,mode);
+  assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,0,mode);
+ }
+});
+
+test('刷新恢复两张确切在途失败单，同时使用新上限；缩小次数保留各单真实历史',async()=>{
+ const h=fixture('post',true);
+ const cfg={post:true,accept:false,speed:true,loss:3000000,budget:200,attempts:20};
+ const plan=T.normalize({...h.plan,maxCost:225,maxLoss:75,maxAttempts:3,allowCancel:true,speedMode:true,jobs:[job,{...job,uid:'v',give:3,want:4,receive:4}]});
+ const tries=[{id:'a1',at:900,orderId:'old-a',result:{outcome:'withdrawn',charged:75,refunded:0,retryable:true}},{id:'a2',at:970,orderId:'active-a'}];
+ const jobs=[{...plan.jobs[0],index:0,state:'open',recurring:true,issueDay:plan.day,paid:true,attemptCap:3,tries},{...plan.jobs[1],index:1,state:'open',recurring:true,issueDay:plan.day,paid:true,attemptCap:1,tries:[{id:'b1',at:990,orderId:'active-b'}]}];
+ h.deps.save('account',{v:1,id:'auto',seq:991,plan,jobs,active:true,pending:null,settingStamp:[true,75,225]});
+ h.s.owned=[];h.s.quotas[0]={tier:0,cap:5,used:0,reserved:2,available:3};
+ h.s.offers=jobs.map(j=>({id:j.tries.at(-1).orderId,uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,tier:0,day:'date',shiny:true,world:true,speedReturn:true,expires:1000+3*3600000}));
+ const t=T.create({...h.deps,policy:()=>cfg});assert.equal(await t.restore('account'),true);
+ await t.pulse();assert.deepEqual(t.state().jobs.map(j=>j.attemptCap),[20,20]);assert.equal(t.daily('date').loss,75);assert.equal(t.daily('date').locked,150);assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,0);
+ cfg.attempts=1;await t.pulse();assert.deepEqual(t.state().jobs.map(j=>j.attemptCap),[2,1]);assert.equal(t.state().jobs[0].tries.length,2);assert.equal(t.daily('date').loss,75);assert.equal(h.calls.filter(c=>c[0]==='withdraw').length,0);
+});
+
+test('关闭付费省时仍可调整已核实失败单的免费重挂次数，不主动撤单',async()=>{
+ const h=fixture('post',true),cfg={post:true,accept:false,speed:false,loss:75,budget:150,attempts:1},t=T.create({...h.deps,policy:()=>cfg});
+ await t.dispatch({...h.plan,maxAttempts:1});await t.pulse();await t.pulse();
+ const o=h.s.offers.find(o=>o.id!=='manual');o.no=true;o.speedReturn=false;o.expires=h.s.now+10*60000;
+ cfg.attempts=20;await t.pulse();assert.equal(t.state().jobs[0].attemptCap,20);
+ assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,0);
+ h.settle('restored',75,true);h.s.quotas[0].available++;h.s.quotas[0].reserved--;
+ await t.pulse();await t.pulse();assert.equal(h.calls.filter(x=>x[0]==='post').length,2);assert.equal(t.daily('date').loss,0);
+});

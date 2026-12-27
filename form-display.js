@@ -104,6 +104,7 @@
     ranking:'/assets/ui/medal-gold.png',nature:'/assets/items/mystery-candy.png',recorder:'/assets/ui/vs-recorder.png',
     calcium:'/assets/ui/calcium.png',underground:'/assets/ui/explorer-kit.png',coin:'/assets/ui/coin-case.png',
     moonStone:'/assets/items/moon-stone.png',bell:'/assets/items/soothe-bell.png',candy:'/assets/items/rare-candy.png',
+    'exp-candy-s':'/assets/items/exp-candy-s.png','exp-candy-m':'/assets/items/exp-candy-m.png','exp-candy-xl':'/assets/items/exp-candy-xl.png','exp-candy-big':'/assets/items/exp-candy-big.png',
     'rare-candy':'/assets/items/rare-candy.png','mystery-candy':'/assets/items/mystery-candy.png',
     'razz-berry':'/assets/items/razz-berry.png','golden-razz-berry':'/assets/items/golden-razz-berry.png',
     'cheri-berry':'/assets/items/cheri-berry.png','bluk-berry':'/assets/items/bluk-berry.png','nanab-berry':'/assets/items/nanab-berry.png',

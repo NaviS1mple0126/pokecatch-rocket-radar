@@ -177,3 +177,15 @@
 #pc-hud #pc-nature-choices .pc-nature-choice-risk[data-loss="false"] { color:var(--pc-muted); }
 #pc-hud #pc-nature-choices .pc-nature-choice-diff { color:#f2cf96; }
 #pc-hud #pc-nature-choices .pc-nature-choice-blocked { color:#ffb5a4; }
+/* 每种本系只显示一项最佳满级招式；说明随内容自然换行。 */
+#pc-hud .pc-nature-stab-moves{display:grid;gap:3px;margin-top:5px;min-width:0}
+#pc-hud .pc-nature-move-heading{font-size:12px;color:#f2d3a0}
+#pc-hud .pc-nature-type-move{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px;align-items:start;margin:0}
+#pc-hud .pc-nature-type-badge{font-size:11px;white-space:nowrap;padding:1px 5px;border:1px solid #666d7e;border-radius:4px;background:#353846;color:#e6e9f1}
+#pc-hud .pc-nature-type-badge[data-type="steel"]{background:#373c4b;color:#dce1f0}
+#pc-hud .pc-nature-type-badge[data-type="ground"]{background:#473a2a;color:#ffdd9d;border-color:#90764b}
+#pc-hud #pc-nature-mixed button small{display:block;margin-top:3px;color:#cbd2df;overflow-wrap:anywhere}
+#pc-hud .pc-nature-mixed-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0}
+#pc-hud .pc-nature-mixed-group>b{grid-column:1/-1;font-size:12px;color:#d7e0ee}
+#pc-hud .pc-nature-mixed-group button{overflow-wrap:anywhere}
+#pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mixed-group{grid-template-columns:minmax(0,1fr)}

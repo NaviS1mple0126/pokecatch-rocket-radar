@@ -13,7 +13,11 @@ const fixture=[
  'function mood(){}function speed(){}function atmosphere(){.SHINY_GOLDEN?.includes(temperature)}function tail(){}',
  'const{$:helper}=ui;market?.ON&&t.WorldTrade||null,matcher.worldOuts:[]',
  'function create(){posting.SHINY_TICK_FIRST};const result=order.roll>=Math.min(.95,judge);async function settle(){"world-back";receipt}function finish(){}',
- 'async function cancel(){fee;"world-withdraw";return}async function after(){}','unrelated screen'
+ 'async function cancel(){fee;"world-withdraw";return}async function after(){}','unrelated screen',
+ 'MAX_LEVEL:100,LEVEL_CAP_MARGIN:limits TIME_WEIGHTS:', 'XP_GROWTH_FROM:curve XP_SCALE:3 EXP_CANDY_MULT:.6 DUP_XP_MARGIN:',
+ 'EXP_CANDIES:{items},SHOP_QTY:', 'RANK_XP:1.5,MILESTONES:', 'levelCap(a){cap}regionCap(a,r){region}gymTeam(a,r){other}',
+ 'const candyBase=Math.floor(.8*Math.pow(2,3)),curve=a.OFFLINE_MAX_LEVELS:1/0;function level(){addXP}function afterLevel(){}',
+ 'function region(){}function shop(){}function candy(){a.EXP_CANDY_MULT??1;if(x==="rare-candy"){feed}}function afterCandy(){}'
 ].join('\n');
 // Compile a synthetic reviewed baseline in an isolated realm: only test pins differ from
 // production. Do not vendor the proprietary game or make CI fetch any external content.
@@ -32,16 +36,16 @@ function env(source=fixture,{responseUrl,worker=false,cacheMiss=false}={}){
  if(worker)e.caches={match:async()=>cacheMiss?undefined:res()};
  vm.runInNewContext(synthetic,e);return {e,build,url,data,fetches,C:e.PCG_GAME_COMPAT};
 }
-const n=()=>{};function modules(){return {Game:{pensionTick:n,hatchEgg:n,eggRate:n,fixedRoll:n,canLay:n,pensionLayers:n,isDup:n,walletMoney:n,tierIndex:n},
- CONFIG:{PENSION:{},WORLD_TRADE:{}},FORMS:{},SPECIALS:{},Cloud:{},Clock:{},WorldTrade:{mood:n,speed:n,moodLevel:n,delayMin:n,shinyDemand:n},Screens:{trade:{}}};}
+const n=()=>{};function modules(){return {Game:{pensionTick:n,hatchEgg:n,eggRate:n,fixedRoll:n,canLay:n,pensionLayers:n,isDup:n,walletMoney:n,tierIndex:n,getMon:n,bagOk:n,useItem:n,expCandyXp:n,xpForNext:n,capFor:n,capped:n,rankOf:n,itemCount:n,currentRegion:n},
+ CONFIG:{PENSION:{},WORLD_TRADE:{},EXP_CANDIES:{},UNDERGROUND:{}},STORY:{},FORMS:{},SPECIALS:{},Cloud:{},Clock:{},WorldTrade:{mood:n,speed:n,moodLevel:n,delayMin:n,shinyDemand:n},Screens:{trade:{}}};}
 async function wait(fn){for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}assert.fail('timed out waiting for local verification');}
 test('离线能力证明：无关更新继续，相关更新只暂停对应功能，不把未知机制当成相同',async()=>{
  for(const [from,to,invalid] of [
  ['unrelated screen','new artwork',[]],['breeding','new egg rule',['egg']],['fee;"world-withdraw"','newFee;"world-withdraw"',['withdraw']],
  ['posting.SHINY_TICK_FIRST','newPosting.SHINY_TICK_FIRST',['timing']],['matcher.worldOuts','newMatcher.worldOuts',['trade','timing','withdraw']],
- ['temperature','different weather',['trade','timing','withdraw']],['PENSION:{pension}','PENSION:{changed}', ['egg']]]){
+ ['temperature','different weather',['trade','timing','withdraw']],['PENSION:{pension}','PENSION:{changed}', ['egg']],['EXP_CANDY_MULT:.6','EXP_CANDY_MULT:.7',['candy']],['{feed}','{changedFeed}',['candy']]]){
   const x=env(fixture.replace(from,to)),got=await x.C.inspect(x.data,x.build);
-  for(const cap of ['egg','trade','timing','withdraw'])assert.equal(got[cap],invalid.includes(cap)?null:latest,from+' '+cap);
+  for(const cap of ['egg','trade','timing','withdraw','candy'])assert.equal(got[cap],invalid.includes(cap)?null:latest,from+' '+cap);
   assert.deepEqual(asObj(await x.C.inspect(x.data,'0123456789')),{});
  }
 });
@@ -53,7 +57,7 @@ test('同一页面只异步核实一次；不跨命名空间/运行函数复用�
  for(let i=0;i<100;i++)assert.equal(f('withdraw',ns),latest);
  ns.WorldTrade.speed=()=>.6;assert.equal(f('withdraw',ns),null);assert.match(f.reason('withdraw'),/模块已变化/);
  assert.equal(f('timing',ns),null);ns.WorldTrade.speed=n;assert.equal(f('timing',ns),null);
- assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,1);
+ assert.equal(f('egg',ns),latest);assert.equal(f('candy',ns),latest);ns.Game.useItem=()=>false;assert.equal(f('candy',ns),null);assert.match(f.reason('candy'),/模块已变化/);assert.equal(x.fetches.length,1);
  const bad=env(fixture,{cacheMiss:true,worker:true});const g=bad.C.bind(bad.url,ns);g('egg',ns);await wait(()=>/缓存/.test(g.reason('egg')));
  assert.equal(g('egg',ns),null);assert.equal(bad.fetches.length,0,'Service Worker must not intercept a request');
  const moved=env(fixture,{responseUrl:'https://other.invalid'}),r=moved.C.bind(moved.url,ns);r('trade',ns);await wait(()=>/缓存/.test(r.reason('trade')));

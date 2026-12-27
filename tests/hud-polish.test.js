@@ -31,7 +31,7 @@ test('手机果子和路闪列表由外层正文滚动，保留桌面独立列�
   assert.match(hud,/\.pc-list \{[^{}]*overflow-y: auto/);
   assert.match(hud,/#pc-road-panel \.pc-list \{[^{}]*overflow: visible/);
   assert.match(berry,/\.pc-berry-list \{[^{}]*overflow-y: auto/);
-  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-growth-panel:not\(\[hidden\]\) > #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
+  assert.match(berry,/\(max-width: 500px\)[\s\S]*?\.pc-body:has\(> #pc-berry-panel:not\(\[hidden\]\)\) \{[^{}]*overflow-y: auto/);
   assert.match(berry,/#pc-berry-panel \.pc-berry-list \{[^{}]*overflow: visible/);
 });
 
@@ -43,7 +43,7 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.equal(buttons.filter(m=>m[2]==='true').length,1);assert.match(nav,/aria-label="图鉴管理"/);
   assert.match(markup,/id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden/);
   assert.match(markup,/id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel"/);
-  assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);assert.match(markup,/id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel"/);
+  assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);assert.match(markup,/id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body"/);
   const icons=buttons.map(m=>m[3].match(/<svg class="pc-nav-icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/)?.[0]);
   assert.ok(icons.every(Boolean));assert.equal(new Set(icons).size,5);
   assert.match(markup,/class="pc-city"[^>]*aria-hidden="true"/);

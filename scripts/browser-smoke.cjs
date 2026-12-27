@@ -15,7 +15,7 @@ async function main() {
   const continueOnly = flag('title-continue'), berriesOnly = flag('berries'), updatesOnly = flag('updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout');
-  const pageTest = ['trade','nursery','nature'].find(flag), hudOnly = !!pageTest || todayOnly || flag('hud');
+  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -772,7 +772,7 @@ async function main() {
         if (scene !== 'hidden-modal') { await call('Page.navigate', { url: origin + '/' }, sourceSession); await delay(500); }
         await call('Target.activateTarget', { targetId: source });
         await until('!!document.querySelector("input[data-berry=starf-berry]:not(:disabled)")');
-        await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-growth").click();document.getElementById("pc-growth-berry").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
+        await evaluate(sourceSession, 'document.getElementById("pc-launcher").click();document.getElementById("pc-tab-road").click();document.getElementById("pc-road-berry-open").click();const box=document.querySelector("input[data-berry=starf-berry]");if(!box.checked)box.click();true');
         assert.equal(await evaluate(sourceSession, '__berryClicks'), 0);
         if (scene === 'hidden-bag') await evaluate(sourceSession,
           'const adventure=document.getElementById("screen-adventure");adventure.classList.remove("active");adventure.hidden=true;true');

@@ -669,10 +669,16 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);
     await delay(150);
     for (const tab of ['road', 'berry', 'offline']) {
-      const pathIds=tab==='berry'?['pc-tab-growth','pc-growth-berry']:['pc-tab-'+tab];
+      const pathIds=tab==='berry'?['pc-tab-road','pc-road-berry-open']:['pc-tab-'+tab];
       await game(pathIds.map(id=>'document.getElementById("'+id+'").click();').join('')+'document.getElementById("pc-body").scrollTop=0;true');
       await delay(100);
       if (tab === 'offline') await game('document.getElementById("pc-offline-tab-auto").click();true');
+      if(tab==='berry'){
+        const nav=await game(`(()=>{const road=document.getElementById('pc-road-panel'),berry=document.getElementById('pc-berry-panel'),growth=document.getElementById('pc-growth-panel'),main=document.getElementById('pc-tab-road'),open=document.getElementById('pc-road-berry-open'),back=document.getElementById('pc-road-berry-back'),control=document.getElementById('pc-auto-track'),before=control.checked;
+          const first=road.hidden&&!berry.hidden&&growth.hidden&&main.getAttribute('aria-selected')==='true';back.click();
+          const returned=!road.hidden&&berry.hidden&&control.checked===before;open.click();return {first,returned,restored:road.hidden&&!berry.hidden&&control.checked===before};})()`);
+        assert.deepEqual(nav,{first:true,returned:true,restored:true},'果子入口、返回与路闪开关保持');
+      }
       const look = await appearance();
       if (tab === 'berry' && width <= 500) {
         const touchLayout = await game(`(() => {
@@ -788,10 +794,10 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await game(`(()=>{const rarity=document.getElementById('pc-road-rarity');rarity.value='rare';
     rarity.dispatchEvent(new Event('change',{bubbles:true}));
     document.querySelector('#pc-list .pc-row:not(.active)')?.click();})();true`);
-  assert.ok(await game('document.querySelectorAll("#pc-preview [data-preview]:disabled").length>0'), '预演须展示未授权消耗的新增物种');
-  await game('document.querySelector("#pc-preview summary").click();true');
+  assert.ok(await game('document.querySelectorAll("#pc-list [data-fruit-plan]:disabled").length>0'), '预演须展示未授权消耗的新增物种');
+  await game('document.querySelector("#pc-list [data-fruit-plan]:disabled")?.scrollIntoView({block:"nearest"});true');
   await delay(1200);
-  assert.equal(await game('document.querySelector("#pc-preview details").open'), true);
+  assert.equal(await game('document.getElementById("pc-preview").hidden'), true);
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")===window.__fruitRaw'), true);
   for (const width of [560,320]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 850, deviceScaleFactor: 1, mobile: false }, session);

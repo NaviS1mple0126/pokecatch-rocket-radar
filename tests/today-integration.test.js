@@ -80,7 +80,7 @@ test('默认今日，四页签独立记忆正文位置及展开；显示真实�
   h.node('body').scrollTop = 123;
   for (const name of names.slice(1)) {
     h.tab(name).onclick();
-    if(name==='growth'){h.node('growth-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);}
+    if(name==='growth'){h.node('growth-candy').onclick();assert.equal(h.node('growth-candy-body').hidden,false);}
     assert.equal(h.node('today-panel').hidden, true);
     assert.equal(h.node(name + '-panel').hidden, false);
     assert.equal(h.tab(name).getAttribute('aria-selected'), 'true');
@@ -264,7 +264,7 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   h.node('nature-list').onclick({target:{closest:()=>({dataset:{natureUid:'y'}})}});
   assert.match(h.node('nature-recommendation').innerHTML,/输出.*固执/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/悠闲/);
 
-  h.node('growth-berry').onclick();h.advance();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
+  h.node('growth-candy').onclick();h.advance();assert.equal(h.node('growth-candy-body').hidden,false);assert.equal(h.node('growth-nature-body').hidden,true);assert.equal(h.tab('growth').getAttribute('aria-selected'),'true');
   assert.deepEqual(h.actions,[]);
 });
 
@@ -277,7 +277,10 @@ test('首页未用完交换点击进入现有交换方案，快捷只切实际�
  h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);
  h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);h.node('today-legend-card').onclick();assert.equal(h.node('offline-panel').hidden,false);
  h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);
- h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);
+ h.tab('today').onclick();h.node('today-quick-berry').onclick();assert.equal(h.node('berry-panel').hidden,false);assert.equal(h.node('road-panel').hidden,true);assert.equal(h.node('growth-panel').hidden,true);assert.equal(h.tab('road').getAttribute('aria-selected'),'true');
+ h.node('road-berry-back').onclick();assert.equal(h.node('road-panel').hidden,false);assert.equal(h.node('berry-panel').hidden,true);
+ h.node('body').scrollTop=171;h.node('road-berry-open').onclick();h.node('body').scrollTop=12;
+ h.node('road-berry-back').onclick();assert.equal(h.node('body').scrollTop,171);assert.equal(h.node('road-panel').hidden,false);
  assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });
 

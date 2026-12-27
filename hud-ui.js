@@ -62,7 +62,24 @@
       return { id: group.id, rows: ranked };
     });
   }
-  function renderCandidateGroups(list, groups, { sameTarget, selectedHtml, enrich, rowOptions, focusedId, focusedGroup, viewKey, unavailable=[], openUnavailable=false }) {
+  // Projected encounter fruit stays separate from the actual routing/recommendation data.
+  // A real candidate always wins, and experimental capture/replacement paths are read-only.
+  function fruitCandidates({proposals=[],experiments=[],actual=[],save,base,authorized,canSpend,selected=[],lead=5}){
+    const rules=root.PCG_BERRIES,real=new Set(actual.filter(row=>actionable(row,base)).map(row=>row.id)),normal=new Map(proposals.map(p=>[p.track.id,p])),out=new Map();
+    for(const p of [...proposals,...experiments]){
+      const id=p.track.id;if(real.has(id)||out.has(id))continue;
+      const standard=normal.get(id),chosen=standard||p,keys=chosen.keys,track=chosen.track;
+      const managed=keys.some(k=>selected.some(x=>rules.catalog[x]?.family===rules.catalog[k]?.family&&x!==k));
+      const active=keys.some(k=>{const a=rules.active(save,rules.catalog[k]?.family);return a&&a.key!==k;});
+      const capture=keys.some(k=>!['rare','dex'].includes(rules.catalog[k]?.family));
+      const scarce=keys.some(k=>!rules.count(save,k)||!canSpend?.(save,k));
+      const narrow=track.precise&&Math.max(...(track.entries||[track.entryK]))-base<=Math.max(1,lead);
+      const reason=capture?'捕获果条件 · 仅试算':managed||active?'同类果效冲突 · 不覆盖':scarce?'库存、保留或果效待核实':narrow?'入图窗口不足':!standard?'路线或授权条件待核实':!authorized?'仅预演 · 可开启智能吃果':'可预约 · 生效后核实路线';
+      out.set(id,{...track,fruitPlan:chosen,fruitReason:reason,fruitAvailable:!!(standard&&authorized&&!capture&&!managed&&!active&&!scarce&&!narrow)});
+    }
+    return [...out.values()].slice(0,60);
+  }
+  function renderCandidateGroups(list, groups, { sameTarget, selectedHtml, enrich, rowOptions, focusedId, focusedGroup, viewKey, unavailable=[], fruitRows=[], openUnavailable=false }) {
     // 每次重绘前记住展开状态；暂时因过滤消失的组也保留其展开状态。
     const opened = list.formGroupsOpen ||= new Set();
     for (const details of list.querySelectorAll('details[data-form-group]')) {
@@ -86,7 +103,7 @@
       return `<div class="pc-candidate-group">${primary}<details class="pc-other-forms" data-form-group="${escape(key)}">
         <summary>同基础图鉴 #${escape(key)} · 查看其他 ${others.length} 个实际形态</summary>
         <div class="pc-other-form-rows">${others.map(rowHtml).join('')}</div></details></div>`;
-    }).join('') || '<div class="pc-empty">暂无可追踪候选</div>')+(unavailable.length?'<details class="pc-unreachable"><summary>暂不可追踪（'+unavailable.length+'）</summary>'+unavailable.slice(0,60).map(row=>candidate(row,{...rowOptions(row),readOnly:true})).join('')+'</details>':'');
+    }).join('') + (fruitRows.length?'<div class="pc-fruit-candidate-heading">需用果（'+fruitRows.length+'）</div>'+fruitRows.map(row=>candidate(row,{...rowOptions(row),readOnly:!row.fruitAvailable})).join(''):'') || '<div class="pc-empty">暂无可追踪候选</div>')+(unavailable.length?'<details class="pc-unreachable"><summary>暂不可追踪（'+unavailable.length+'）</summary>'+unavailable.slice(0,60).map(row=>candidate(row,{...rowOptions(row),readOnly:true})).join('')+'</details>':'');
     // 缓存只比较实际内容，不比较浏览器对布尔属性的序列化或用户原生展开动作。
     const sameView = list.formGroupsViewKey === viewKey;
     if (!sameView || list.formGroupsMarkup !== html) {
@@ -165,8 +182,8 @@
   };
   const dexOverviewIcon=root.PCG_MON_VISUALS?.gameIcon?.('dex-overview',navFallbacks.dex,'pc-nav-icon')||navFallbacks.dex;
   const navIcons=Object.fromEntries(Object.entries(navFallbacks).map(([key,svg])=>[key,root.PCG_MON_VISUALS?.gameIcon?.(key,svg,'pc-nav-icon')||svg]));
-  const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
-          <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
+  const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-label="路闪果子管理" hidden>
+          <div class="pc-page-heading"><button type="button" id="pc-road-berry-back" aria-label="返回路闪追踪">‹ 路闪</button><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
@@ -286,7 +303,8 @@
       </div>
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
-        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
+        <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup() || ''}</section>
+        ${berryPanel}
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
           <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
             <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${dexOverviewIcon}图鉴总览</button>
@@ -326,6 +344,7 @@
               </label>
             <label class="pc-pad-mode" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
             </div>
+            <button type="button" id="pc-road-berry-open" aria-label="果子管理" title="查看果子库存和自动续吃设置">${navIcons.berry}果子</button>
             <details id="pc-road-settings" class="pc-road-settings"><summary>设置</summary>
               <div class="pc-settings-body" role="region" aria-label="路闪设置">
                 <div class="pc-road-popover-head"><strong>路闪设置</strong><button type="button" id="pc-road-settings-close" aria-label="关闭路闪设置">×</button></div>
@@ -522,7 +541,8 @@
       changed(auto, id === 'pc-preview-berry');
     };
   }
-  function renderPreview(box, proposals, enabled, choose) {
+  function renderPreview(box, proposals, enabled, choose, unified=false) {
+    if(unified){box.hidden=true;if(box.innerHTML)box.innerHTML='';box.previewMarkup='';return;}box.hidden=false;
     const details = box.querySelector?.('details');
     const html = proposals ? berryPreview(proposals, enabled) : '';
     if (box.previewMarkup !== html) {
@@ -553,8 +573,9 @@
     const outcome = s.captureOutcome || { state: 'unknown', label: '待核对', reason: '单次捕获条件尚未核对' };
     const provisional = pinned && state === 'deferred';
     const route=s.routePlan||s;
-    const narrow = !pinned && readOnly && outcome.state === 'catch';
-    const rateClass = provisional || narrow ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
+    const fruit=s.fruitPlan,fruitName=fruit?.keys.map(k=>root.PCG_BERRIES.catalog[k]?.name||k).join(' ＋ ');
+    const narrow = !fruit && !pinned && readOnly && outcome.state === 'catch';
+    const rateClass = fruit || provisional || narrow ? 'mid' : outcome.state === 'catch' ? 'hi' : outcome.state === 'flee' ? 'lo' : 'mid';
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : s.collection?.registered ? '<span class="pc-probability">已登记 · 可重复追踪</span>' : '';
     const bonus = s.shinyBonusGain === undefined ? '' : `<span class="pc-probability" title="沿进化路径可新增的闪光属性图鉴进度，已扣可进化库存；并非立即提高路闪概率">${bonusLabel(s.shinyBonusGain)}</span>`;
@@ -562,17 +583,17 @@
     const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
     const familyText = stages.length > 1 ? stages.map(p => `${root.PC_DATA[p.id]?.n || '#' + p.id} ${(p.probability * 100).toFixed(1)}%${p.veiled ? '（暂不可捕获）' : ''}`).join(' / ') : '';
     const family = familyText ? `<span class="pc-row-family" title="当前路线家族候选：${escape(familyText)}。进化阶段随机，捕获结论仅对实际出现的阶段适用。">${s.deferred ? '当前家族候选（临近复核）' : '家族候选'}：${escape(familyText)}</span>` : '';
-    const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据此路线实际生效的树果与地区图鉴">路线闪率 1/${number(s.denominator)}</span>` : '';
+    const shiny = s.denominator ? `<span class="pc-shiny-odds" title="根据路线树果与地区图鉴">${fruit?'预演':'路线'}闪率 1/${number(s.denominator)}</span>` : '';
     const rarityBadge = `<span class="pc-probability">${rarityLabels[rarity(s.id)]}</span>`;
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
       : route.natural && s.natural ? '<span class="pc-probability">当前地图 · 无需重开</span>' : route.safe && route.precise ? '<span class="pc-probability">精准入图</span>' : route.safe ? `<span class="pc-probability" title="已逐点验证入图序号，提交前仍实时复核">多落点 ${route.window ? route.window.end - route.window.start + 1 : route.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="当前不可追踪">暂不可追踪</span>';
-    const time = readOnly ? '仅查看' : s.natural && !pinned?'继续当前地图':pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '距闪点 ' + number(need) + ' 场' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
-    return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}" data-outcome="${escape(provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${narrow ? '暂不可追踪，' : ''}${escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
-      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(outcome.reason)}"><strong>${narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
-      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}
+    const time = fruit ? (readOnly?'仅查看':'可预约') : readOnly ? '仅查看' : s.natural && !pinned?'继续当前地图':pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '距闪点 ' + number(need) + ' 场' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
+    return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}"${fruit?' data-fruit-plan="1"':''} data-outcome="${escape(fruit?'fruit':provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${fruit?'需用果，'+escape(s.fruitReason):narrow?'暂不可追踪，'+escape(outcome.label):escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}">
+      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(fruit?s.fruitReason:outcome.reason)}"><strong>${fruit?'需用果':narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${fruit?'未实际生效':provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
+      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}${fruit?'<span class="pc-row-capture-note pc-fruit-candidate-note">需'+escape(fruitName)+' ×1 · '+escape(s.fruitReason)+'</span>':''}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)}${s.collection.coveredByStock ? ' · 库存可补此形态' : ''} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
-      ${outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
+      ${!fruit && outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }
@@ -581,5 +602,5 @@
     const states = { pending: '追踪中', ready: '准备进图', deferred: '目标暂存', reserved: '已预约', holding: '等待恢复', waiting: '已进图', settling: '等待结算', missed: '已错过', paused: '已暂停', completed: '已结束' };
     return `<div class="pc-track-card" data-state="${escape(target.state)}"><div class="pc-track-heading">${Number.isSafeInteger(target.id)&&target.id>0?'<span class="pc-road-track-thumb">'+(root.PCG_MON_VISUALS?.thumb?.(target.id,true,true)||'')+'</span>':'<span class="pc-mission-insignia" aria-hidden="true">R</span>'}<strong title="${escape(target.name)}">${escape(target.name)}</strong><span class="pc-track-state">${states[target.state] || '追踪中'}</span></div>${Number.isFinite(target.remaining) ? `<div class="pc-mission-distance"><span class="pc-mission-count"><span>距目标</span> <strong>${number(Math.max(0, target.remaining))}</strong> 场</span><small>目标 K ${number(target.K)}</small></div>` : ''}<p>${escape(target.message)}</p></div>`;
   }
-  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);
