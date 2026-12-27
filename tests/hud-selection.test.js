@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-const { boot } = require('./hud-selection-fixture.cjs');
+const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 
 test('临近进图漏采章末仍自动接续自然来源章节，无需手动重选列表', async () => {
   const h = boot({ empty: true });
@@ -467,14 +467,14 @@ test('基础图鉴默认合并真实形态，优先安全捕获、筛选先于�
   assert.match(list.innerHTML, /data-id="20104" aria-pressed="true"[\s\S]*data-form-group="201"/);
   h.elements.get('pc-show-all').onchange({ target: { checked: true } }); h.tick();
   assert.ok(visible().includes(20103), '显示全部捕获判定可看其它实际形态');
-  h.elements.get('pc-road-search').oninput({ target: { value: '（D）' } }); h.tick();
+  h.elements.get('pc-road-browse-search').oninput({ target: { value: '（D）' } }); h.tick();
   assert.equal(list.groups.length, 0, '筛选后只剩一个实际形态，不强制显示其它组员');
   assert.ok(visible().includes(20103)); assert.ok(!visible().includes(20102));
   assert.match(count.innerText, /0 \/ 2/);
   h.elements.get('pc-road-rarity').onchange({ target: { value: 'rare' } }); h.tick();
   assert.equal(list.groups.length, 0); assert.ok(!visible().includes(20103));
   assert.match(count.innerText, /0 \/ 2/, '稀有度过滤先于基础编号合并');
-  h.elements.get('pc-road-filter-clear').onclick(); h.tick();
+  h.elements.get('pc-road-browse-clear').onclick(); h.tick();
   assert.ok(list.groups[0].open, '暂时消失的分组恢复时保持展开');
   h.elements.get('pc-road-scope').onchange({ target: { value: 'missing' } }); h.tick();
   assert.equal(list.groups.length, 0); assert.match(count.innerText, /4 \/ 4/);
@@ -528,7 +528,7 @@ test('最近闪点诊断独立复用当前地区K，区分脱球、未知、路�
   ctx.PCG_ROUTING.build = (snapshot, base, K) => K === 110 ? (noRows ? [] : [row(25, K, safe)]) : [row(10, K, true)];
   const text = () => h.elements.get('pc-nearest-summary').textContent;
   const details = () => h.elements.get('pc-nearest-details').innerHTML;
-  const refresh = () => { h.elements.get('pc-road-search').oninput({ target: { value: '' } }); h.tick(); };
+  const refresh = () => { h.elements.get('pc-road-browse-search').oninput({ target: { value: '' } }); h.tick(); };
   // 改 K 之前已锁定的目标仍归原追踪；用基准 tick 刷新候选。
   h.tick(); assert.match(text(), /全部预计脱球/); assert.match(details(), /最近闪点 \+10 场/);
   assert.match(details(), /会脱球 1 种/); assert.deepEqual(h.selected(), ['10']);
@@ -606,7 +606,7 @@ test('自动目标捕获果失效后转向后续可捕获K，手动选择的目�
 
 test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重置恢复且不写游戏', () => {
   const h = boot(), before = JSON.stringify(h.snapshot());
-  const input = h.elements.get('pc-road-search'), tier = h.elements.get('pc-road-rarity');
+  const input = h.elements.get('pc-road-browse-search'), tier = h.elements.get('pc-road-rarity');
   input.oninput({ target: { value: '皮卡' } });
   assert.deepEqual(h.selected(), ['10']);
   assert.deepEqual(h.elements.get('pc-list').rows.map(row => row.dataset.id), ['10', '25']);
@@ -614,7 +614,7 @@ test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重�
   assert.deepEqual(h.elements.get('pc-list').rows.map(row => row.dataset.id), ['10']);
   assert.match(h.elements.get('pc-count').innerText, /0 \/ 3/);
   h.tick(); assert.deepEqual(h.selected(), ['10']);
-  h.elements.get('pc-road-filter-clear').onclick();
+  h.elements.get('pc-road-browse-clear').onclick();
   assert.equal(input.value, ''); assert.equal(tier.value, 'all');
   assert.equal(h.elements.get('pc-list').rows.length, 3);
   assert.equal(JSON.stringify(h.snapshot()), before); assert.deepEqual(h.actions, []);
@@ -712,7 +712,7 @@ function allLit(h) {
 test('首次补图鉴为空等待，不选择已有图鉴目标', () => {
   const h = boot({ empty: true });
   h.setSave({ ...h.snapshot(), wildN: 101, dex: allLit(h) });
-  h.elements.get('pc-road-search').oninput({ target: { value: '不存在的名字' } });
+  h.elements.get('pc-road-browse-search').oninput({ target: { value: '不存在的名字' } });
   h.ready(); h.setSave({ ...h.snapshot(), wildN: 102 }); h.tick();
   assert.deepEqual(h.selected(), []);
   assert.deepEqual(h.actions, []);
@@ -797,7 +797,7 @@ function interruptedBoot({ enable = true } = {}) {
   h.setSave({ ...h.snapshot(), wildN: 110, adv: { chapter: 0, unlocked: 2, node: 36, runs: 5889, nodes: Array(40).fill({}), capture: { on: true } } });
   h.tick(); h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick(); h.tick();
   if (enable) h.elements.get('pc-auto-reselect').onchange({ target: { checked: true } });
-  h.elements.get('pc-road-search').oninput({ target: { value: '皮卡丘' } });
+  h.elements.get('pc-road-browse-search').oninput({ target: { value: '皮卡丘' } });
   h.setSave({ ...h.snapshot(), wildN: 120, adv: { ...h.snapshot().adv, node: 5 } }); h.tick();
   return h;
 }
@@ -823,17 +823,17 @@ test('中断重选忽略旧手选K并重新扫描，最近50场与旧目标80场
 });
 
 test('无符合筛选的目标保持停止，关闭自动追踪或重选开关取消倒计时', () => {
-  const h = interruptedBoot(); h.elements.get('pc-road-search').oninput({ target: { value: '不存在' } });
+  const h = interruptedBoot(); h.elements.get('pc-road-browse-search').oninput({ target: { value: '不存在' } });
   h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
-  h.elements.get('pc-road-filter-clear').onclick(); h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
+  h.elements.get('pc-road-browse-clear').onclick(); h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
   h.elements.get('pc-auto-track').onchange({ target: { checked: true } });
   h.elements.get('pc-auto-reselect').onchange({ target: { checked: false } });
   h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
 });
 
 test('暂停后手选以实时进度重算，存档延迟和场次前进不吞点击，旧倒计时失效', () => {
-  const h = interruptedBoot(), saved = h.snapshot();
+  const h = interruptedBoot();h.setSave({...h.snapshot(),mons:[]}); const saved = h.snapshot();
   h.advance(5000);
   const live = { ...saved, wildN: 124 };
   h.ctx.PCG_ROAD_SHINY.scan = save => ({ ready: true, base: save.wildN, merged: [{ gap: 200 - save.wildN, tier: 0 }] });
@@ -843,7 +843,7 @@ test('暂停后手选以实时进度重算，存档延迟和场次前进不吞�
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '25').onclick();
   assert.deepEqual(h.selected(), ['25']);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /已暂停|中断重选/);
-  h.elements.get('pc-road-search').oninput({ target: { value: '妙蛙' } });
+  h.elements.get('pc-road-browse-search').oninput({ target: { value: '妙蛙' } });
   h.advance(35000); h.tick();
   assert.deepEqual(h.selected(), ['25']); assert.deepEqual(h.actions, []);
 });
@@ -981,14 +981,14 @@ test('排队手选候选路线变化后重新核验捕获与落点，不自动�
 });
 
 test('按名称明确开始追踪的目标即使默认推荐已开也不擅自换物种', async () => {
-  const h = boot(), input = h.elements.get('pc-road-search');
-  input.value = '妙蛙'; input.oninput({ target: { value: '妙蛙' } }); h.tick();
-  const row = h.elements.get('pc-list').rows.find(r => r.dataset.id === '1'); assert.ok(row); row.onclick();
+  const h = boot(), input = h.elements.get('pc-road-search');h.setSave({...h.snapshot(),mons:[]});
+  input.value = '1'; input.oninput({ target: input });h.elements.get('pc-road-find').onclick();h.tick();
+  const row = h.elements.get('pc-road-target-results').rows.find(r => r.dataset.id === '1'); assert.ok(row); row.onclick();h.tick();
   assert.deepEqual(h.selected(), ['1']);
   input.value = ''; input.oninput({ target: { value: '' } });
   replaceCandidates(h, [{ id: 25, chId: 1 }, { id: 10, chId: 2 }]);
   const before = h.snapshot(); h.setSave({ ...before, wildN: 196 });
   h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
-  assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
+  assert.match(h.elements.get('pc-track').innerHTML,/妙蛙种子/); assert.deepEqual(h.actions, []);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
 });

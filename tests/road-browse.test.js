@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boot } = require('./hud-selection-fixture.cjs');
+const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 function setup(ctx) {
   const realScan = ctx.PCG_ROAD_SHINY.scan;
@@ -53,15 +53,15 @@ test('跨 K 查看远期差不多娃娃、刷新后只读验证而不恢复旧�
 test('搜索每批最多四个后续闪点，账号变更后旧查看序号不泄露', async () => {
   const data = {}, storage = { get: async () => data, set: async changes => Object.assign(data, changes) };
   const h = boot({ storage, setup }); await settle(); fruit(h);
-  const search = h.elements.get('pc-road-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
-  click(h,'pc-road-find'); assert.match(status(h), /K 1800.*找到/);
+  const search = h.elements.get('pc-road-browse-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
+  click(h,'pc-road-browse-find'); assert.match(status(h), /K 1800.*找到/);
   const old = h.snapshot();
   h.setSave({ ...old, trainer: { ...old.trainer, id: 'other-account' } }); h.tick(); await settle();
   assert.doesNotMatch(status(h), /查看 K 1800/);
   search.value = '不可能存在的名字'; search.oninput({ target: search });
-  click(h,'pc-road-find'); assert.match(status(h), /K 2000.*本批未找到/);
-  click(h,'pc-road-find'); assert.match(status(h), /K 4000/);
-  click(h,'pc-road-find'); assert.match(status(h), /无更多/);
+  click(h,'pc-road-browse-find'); assert.match(status(h), /K 2000.*本批未找到/);
+  click(h,'pc-road-browse-find'); assert.match(status(h), /K 4000/);
+  click(h,'pc-road-browse-find'); assert.match(status(h), /无更多/);
 });
 test('旧点击与跨点查询错误不会改追；计算失败后从原点重试', async () => {
   const h = boot({ setup }); fruit(h);
@@ -70,12 +70,12 @@ test('旧点击与跨点查询错误不会改追；计算失败后从原点重�
     if (K === 1800) throw new Error('合成预测故障');
     return original(save, base, K, ...args);
   };
-  const search = h.elements.get('pc-road-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
-  click(h, 'pc-road-find');
+  const search = h.elements.get('pc-road-browse-search'); search.value = '差不多娃娃'; search.oninput({ target: search });
+  click(h, 'pc-road-browse-find');
   assert.match(status(h), /K 1800 计算失败/);
   assert.deepEqual(h.actions, []);
   h.ctx.PCG_ROUTING.build = original;
-  click(h, 'pc-road-find'); assert.match(status(h), /K 1800.*找到/);
+  click(h, 'pc-road-browse-find'); assert.match(status(h), /K 1800.*找到/);
   const stale = h.elements.get('pc-list').rows.find(row => row.dataset.id === '531').onclick;
   h.setSave({ ...h.snapshot(), wildN: 99 }); stale();
   assert.match(status(h), /进度回退/);
@@ -122,7 +122,7 @@ test('新名称从最近有效闪点找，即使浏览或推荐已在目标之�
   const h=boot({setup});fruit(h);
   for(let i=0;i<5;i++)click(h,'pc-road-next');
   assert.match(status(h),/K 3000/);
-  const search=h.elements.get('pc-road-search');search.value='差不多娃娃';search.oninput({target:search});click(h,'pc-road-find');
+  const search=h.elements.get('pc-road-browse-search');search.value='差不多娃娃';search.oninput({target:search});click(h,'pc-road-browse-find');
   assert.match(status(h),/K 1800.*已找到/);assert.ok(h.elements.get('pc-list').rows.some(row=>row.dataset.id==='531'));
   assert.deepEqual(h.actions,[]);
 });
