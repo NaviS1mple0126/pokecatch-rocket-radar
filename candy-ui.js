@@ -9,11 +9,11 @@
   const fmt=n=>Number.isSafeInteger(n)?n.toLocaleString('zh-CN'):'—',sum=(bag,items)=>items.reduce((n,k)=>n+(bag?.[k]||0),0);
   const policyOpts=()=>Object.entries(policies).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
   function markup(){
-    return '<section class="pc-candy" aria-label="糖果培养"><div id="pc-candy-top" class="pc-candy-top"><b>糖果库存</b><button type="button" id="pc-candy-refresh">刷新</button><button type="button" id="pc-candy-inventory-open" aria-expanded="true">收起</button></div>'+
+    return '<section class="pc-candy" aria-label="糖果培养"><div id="pc-candy-top" class="pc-candy-top"><button type="button" id="pc-candy-inventory-open" aria-expanded="false" aria-controls="pc-candy-inventory-panel"><b>库存</b><span id="pc-candy-stock-summary">读取中</span><span id="pc-candy-inventory-arrow" aria-hidden="true">▾</span></button><button type="button" id="pc-candy-refresh" title="刷新糖果与精灵名单" aria-label="刷新糖果与精灵名单">↻</button></div>'+
       '<div id="pc-candy-inventory-panel" hidden><div id="pc-candy-stock" class="pc-candy-stock"></div></div><div id="pc-candy-recovery" hidden><p>上次操作结果待核实，请先在游戏中检查该精灵与库存。</p><label><input id="pc-candy-ack" type="checkbox"> 已核对</label><button id="pc-candy-clear" type="button">解除保护（保持暂停）</button></div>'+
-      '<div id="pc-candy-picker"><div class="pc-candy-list-tabs" role="group" aria-label="培养名单范围"><button id="pc-candy-list-team" type="button" aria-pressed="false">我的队伍</button><button id="pc-candy-list-all" type="button" aria-pressed="true">全部精灵</button></div>'+
-      '<div class="pc-candy-picker-tools"><input type="search" id="pc-candy-search" placeholder="名称 / 图鉴编号" aria-label="搜索宝可梦"><button type="button" id="pc-candy-filter-open" aria-expanded="false">高级</button></div><div class="pc-candy-filters"><label><input id="pc-candy-ranked" type="checkbox"> 已升阶未满级</label><label><input id="pc-candy-shiny" type="checkbox"> 异色</label><label><input id="pc-candy-legend" type="checkbox"> 传说</label><button type="button" id="pc-candy-filter-clear">重置</button></div><div id="pc-candy-filter-panel" hidden><label class="pc-candy-uid-label">按完整个体编号<input type="search" id="pc-candy-uid-search" aria-label="按完整个体编号搜索" placeholder="完整编号，非图鉴号"></label></div>'+
-      '<div id="pc-candy-sort-wrap" hidden><span id="pc-candy-match-count"></span><label>排序 <select id="pc-candy-sort"><option value="default">异色、传说优先</option><option value="level">等级从高到低</option><option value="rank">阶级从高到低</option><option value="team">队伍优先</option><option value="recent" id="pc-candy-sort-recent">最近喂过糖</option></select></label></div><button type="button" id="pc-candy-search-all" hidden>在全部精灵中查看 ›</button><div class="pc-candy-page" id="pc-candy-page-wrap" hidden><span id="pc-candy-page" role="status"></span><div class="pc-candy-pagination" id="pc-candy-pagination" hidden><button type="button" id="pc-candy-prev" aria-label="上一页">‹</button><button type="button" id="pc-candy-next" aria-label="下一页">›</button></div></div><div id="pc-candy-list"></div><button type="button" id="pc-candy-roster-retry" hidden>重新读取名单</button><details id="pc-candy-roster-details" hidden><summary>名单读取详情</summary><small id="pc-candy-roster-proof"></small></details></div>'+
+      '<div id="pc-candy-picker"><div class="pc-candy-picker-tools"><input type="search" id="pc-candy-search" placeholder="名称 / 图鉴编号" title="也可输入完整个体编号，或 UID:完整编号" aria-label="搜索宝可梦名称、图鉴编号或完整个体编号"><button type="button" id="pc-candy-filter-clear" title="清除搜索及筛选">重置</button></div>'+
+      '<div class="pc-candy-filters" role="group" aria-label="培养条件"><label><input id="pc-candy-ranked" type="checkbox"> 已升阶未满级</label><label><input id="pc-candy-shiny" type="checkbox"> 异色</label><label><input id="pc-candy-legend" type="checkbox"> 传说</label></div>'+
+      '<div class="pc-candy-results-head"><span id="pc-candy-match-count"></span><div class="pc-candy-page" id="pc-candy-page-wrap" hidden><span id="pc-candy-page" role="status"></span><div class="pc-candy-pagination" id="pc-candy-pagination" hidden><button type="button" id="pc-candy-prev" aria-label="上一页">‹</button><button type="button" id="pc-candy-next" aria-label="下一页">›</button></div></div></div><div id="pc-candy-list"></div><button type="button" id="pc-candy-roster-retry" hidden>重新读取名单</button><details id="pc-candy-roster-details" hidden><summary>名单读取详情</summary><small id="pc-candy-roster-proof"></small></details></div>'+
       '<div id="pc-candy-detail" hidden><div id="pc-candy-decision"><div class="pc-candy-head"><button type="button" id="pc-candy-back">‹ 名单</button><div class="pc-candy-head-tools"><button type="button" id="pc-candy-reload">重新核实</button><button type="button" id="pc-candy-settings" aria-label="培养高级设置">⚙</button></div></div><div id="pc-candy-member" class="pc-candy-member"></div>'+
       '<div class="pc-candy-fields"><label>目标等级 <input id="pc-candy-target" type="number" min="2" max="100" step="1"></label><button type="button" id="pc-candy-max">当前上限</button></div>'+
       '<div class="pc-candy-strategy"><span>用糖方式</span><select id="pc-candy-policy" hidden aria-hidden="true" tabindex="-1">'+policyOpts()+'</select><button type="button" id="pc-candy-policy-open" aria-expanded="false" aria-controls="pc-candy-policy-panel">省神奇糖果 ▾</button><div id="pc-candy-policy-panel" role="dialog" aria-label="比较用糖策略" hidden><div id="pc-candy-policy-main"></div><details id="pc-candy-policy-more"><summary>更多策略</summary><div id="pc-candy-policy-extra"></div></details><button type="button" id="pc-candy-policy-close">返回方案</button></div></div>'+
@@ -26,7 +26,7 @@
     const get=k=>$('pc-candy-'+k),native=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local;
     if(!get('list'))return {pulse(){},tick(){},canOpen:()=>false};
     let scope='',rows=[],offset=0,total=null,complete=false,selected=null,snapshot=null,bill=null,bag=null,page=0,lastScan=0,lastRead=0,lastScopeCheck=0,reviewing=false,lastList='',requested=false,lastStock='',reviewScope='',offerKey=null,pressedKey=null,scanId=null,checked=0,unreadable=0,failures=0,scanError='',planKey=null;
-    let settingsOpen=false,settingsScroll=0,pickerScroll=0,pickerOuterScroll=0,recent=[],recentOwner='',prefsLoading=false,showReceipt=false,impact=false,lastReceipt='',lastMember='',listMode='all',modeChosen=false,teamCount=0,sortMode='default',fullOpen=false,fullPage=0,inventoryOpen=true,filterOpen=false,filterTouched=false,lastSelected='',defaultPolicy='saveRare',lastRunBill='';
+    let settingsOpen=false,settingsScroll=0,pickerScroll=0,pickerOuterScroll=0,recent=[],recentOwner='',prefsLoading=false,showReceipt=false,impact=false,lastReceipt='',lastMember='',fullOpen=false,fullPage=0,inventoryOpen=false,filterTouched=false,lastSelected='',defaultPolicy='saveRare',lastRunBill='';
     let rosterLabels=new Map(),rosterRows=new Map();
     const PAGE=30,session=root.PCG_CANDY_SESSION.create({read:r=>native.candyStatus(r),arm:c=>native.candyArm(c),act:(i,g)=>native.candyAct(i,g),disarm:g=>native.candyDisarm(g),storage,guard,waitReason,lock,unlock,batchSize:16,status:s=>{if(s.text){get('status').textContent=s.text;get('run-status').textContent=s.text;}requested=true;}});
     const busy=()=>{const s=session.state();return s.working||['running','waiting'].includes(s.phase);};
@@ -38,10 +38,10 @@
       if(!P.nat(value)||value<=0||!keys.every(k=>P.nat(o.reserve[k]))||!Object.prototype.hasOwnProperty.call(policies,defaultPolicy))return;
       try{void Promise.resolve(storage?.set({['pcg.candy.settings.v1:'+encodeURIComponent(scope)]:{policy:defaultPolicy,rareValue:value,reserve:o.reserve}})).catch(()=>{});}catch{}
     }
-    function resetList(){rows=[];rosterLabels=new Map();rosterRows=new Map();teamCount=0;fullPage=0;offset=0;total=null;scanId=null;checked=unreadable=failures=0;scanError='';complete=false;lastList='';page=0;lastScan=0;}
+    function resetList(){rows=[];rosterLabels=new Map();rosterRows=new Map();fullPage=0;offset=0;total=null;scanId=null;checked=unreadable=failures=0;scanError='';complete=false;lastList='';page=0;lastScan=0;}
     function layout(){get('picker').hidden=!!selected;get('detail').hidden=!selected;get('top').hidden=!!selected;get('inventory-panel').hidden=!!selected||!inventoryOpen;get('stock').hidden=!!selected||!inventoryOpen;get('decision').hidden=settingsOpen;get('settings-view').hidden=!settingsOpen;}
     const syncScope=next=>{
-      if(scope===next)return;if(scope&&busy())session.stop();scope=next;recent=[];recentOwner='';prefsLoading=false;showReceipt=false;pickerScroll=pickerOuterScroll=0;listMode='all';modeChosen=false;teamCount=0;sortMode='default';fullOpen=false;fullPage=0;inventoryOpen=true;filterOpen=false;filterTouched=false;lastSelected='';get('filter-panel').hidden=true;get('inventory-open').setAttribute?.('aria-expanded','true');get('inventory-open').textContent='收起';get('filter-open').setAttribute?.('aria-expanded','false');get('search').value='';get('uid-search').value='';get('ranked').checked=get('shiny').checked=get('legend').checked=false;get('sort').value='default';settingsOpen=false;settingsScroll=0;defaultSettings();
+      if(scope===next)return;if(scope&&busy())session.stop();scope=next;recent=[];recentOwner='';prefsLoading=false;showReceipt=false;pickerScroll=pickerOuterScroll=0;fullOpen=false;fullPage=0;inventoryOpen=false;filterTouched=false;lastSelected='';get('inventory-open').setAttribute?.('aria-expanded','false');get('inventory-arrow').textContent='▾';get('search').value='';get('ranked').checked=get('shiny').checked=get('legend').checked=false;settingsOpen=false;settingsScroll=0;defaultSettings();
       get('status').textContent='';get('run-status').textContent='';reviewScope='';selected=snapshot=bill=null;planKey=offerKey=null;resetList();bag=null;layout();stock();list();actionState();if(next&&!busy())reviewAccount();
     };
     function reviewAccount(){
@@ -63,9 +63,8 @@
       const uid=state.before?.mon?.uid;if(state.scope!==scope||!uid||!keys.some(k=>state.spent?.[k]>0)||recent[0]===uid)return;
       recent=[uid,...recent.filter(x=>x!==uid)].slice(0,20);const k='pcg.candy.recent.v1:'+encodeURIComponent(scope);try{void Promise.resolve(storage?.set({[k]:recent})).catch(()=>{});}catch{}
     }
-    function stock(){const v=snapshot?.stock??bag?.stock,values=snapshot?.values??bag?.values;const html=keys.map(k=>'<div class="pc-candy-stock-item" title="'+esc(labels[k])+'">'+(root.PCG_MON_VISUALS?.gameIcon?.(k,'','pc-candy-icon')||'')+'<span>'+esc(labels[k])+'</span><b>'+fmt(v?.[k])+'</b>'+(k===P.RARE?'<small>+1 级</small>':'<small>+'+fmt(values?.[k])+' XP</small>')+'</div>').join('');if(html!==lastStock){lastStock=html;get('stock').innerHTML=html;}}
-    const teamOrder=(a,b)=>(a.teamSlot??999)-(b.teamSlot??999),recOrder=(a,b)=>(recent.indexOf(a.uid)<0?999:recent.indexOf(a.uid))-(recent.indexOf(b.uid)<0?999:recent.indexOf(b.uid));
-    const groupKey=m=>JSON.stringify([name(m.id),m.level,m.rank,m.shiny,m.location]);
+    function stock(){const v=snapshot?.stock??bag?.stock,values=snapshot?.values??bag?.values;get('stock-summary').textContent=v?'经验糖 '+fmt(sum(v,P.EXP))+' · 神奇 '+fmt(v[P.RARE]):'等待核实';get('stock-summary').title=get('stock-summary').textContent;const html=keys.map(k=>'<div class="pc-candy-stock-item" title="'+esc(labels[k])+'">'+(root.PCG_MON_VISUALS?.gameIcon?.(k,'','pc-candy-icon')||'')+'<span>'+esc(labels[k])+'</span><b>'+fmt(v?.[k])+'</b>'+(k===P.RARE?'<small>+1 级</small>':'<small>+'+fmt(values?.[k])+' XP</small>')+'</div>').join('');if(html!==lastStock){lastStock=html;get('stock').innerHTML=html;}}
+    const groupKey=m=>JSON.stringify([name(m.id),m.level,m.rank,m.shiny]);
     function identityLabels(){
       const groups=new Map(),labels=new Map();
       for(const m of rows){const k=groupKey(m);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
@@ -83,33 +82,23 @@
     function identityLabel(m){const saved=rosterRows.get(m.uid),current=saved?{...saved,...m}:m;return rosterLabels.get(m.uid)||(current.location==='team'&&current.teamSlot?'队伍槽位 '+current.teamSlot:current.location==='team'?'队伍':'电脑');}
     function saveFilters(){if(!scope)return;filterTouched=true;try{void Promise.resolve(storage?.set({['pcg.candy.filters.v1:'+encodeURIComponent(scope)]:Object.fromEntries(['ranked','shiny','legend'].map(k=>[k,!!get(k).checked]))})).catch(()=>{});}catch{}}
     function list(anchor=null){
-      const query=String(get('search').value??'').trim().toLowerCase().replace(/^#(?=\d)/,''),exactUid=String(get('uid-search').value??'').trim();
-      const matches=m=>(!get('ranked').checked||(m.rank>0&&m.level<m.cap&&!m.unavailable))&&(!get('shiny').checked||m.shiny)&&(!get('legend').checked||m.legendary)&&(!query||(/^\d+$/.test(query)?String(m.id)===query:name(m.id).toLowerCase().includes(query)))&&(!exactUid||m.uid===exactUid);
-      const all=rows.filter(matches),team=all.filter(m=>m.location==='team'),filtered=(listMode==='team'?team:all).slice();
-      const defaultOrder=(a,b)=>Number(b.location==='team')-Number(a.location==='team')||(a.location==='team'&&b.location==='team'?teamOrder(a,b):0)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid);
-      const priority=(a,b)=>Number(b.shiny)-Number(a.shiny)||Number(b.legendary)-Number(a.legendary);
-      const orders={default:priority,level:(a,b)=>b.level-a.level,rank:(a,b)=>b.rank-a.rank,recent:recOrder};
-      filtered.sort(listMode==='team'?teamOrder:(a,b)=>orders[sortMode]?.(a,b)||defaultOrder(a,b));
+      const raw=String(get('search').value??'').trim(),query=raw.toLowerCase().replace(/^#(?=\d)/,''),explicitUid=/^uid:/i.test(raw)?raw.slice(4).trim():null;
+      const exactUid=explicitUid??(!/^\d+$/.test(query)&&rows.some(m=>m.uid===raw)?raw:null);
+      const matches=m=>(!get('ranked').checked||(m.rank>0&&m.level<m.cap&&!m.unavailable))&&(!get('shiny').checked||m.shiny)&&(!get('legend').checked||m.legendary)&&(explicitUid!==null||exactUid!==null?m.uid===exactUid:!query||(/^\d+$/.test(query)?String(m.id)===query:name(m.id).toLowerCase().includes(query)));
+      const filtered=rows.filter(matches).sort((a,b)=>b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
       rosterLabels=identityLabels();rosterRows=new Map(rows.map(m=>[m.uid,m]));const labels=rosterLabels,eligible=filtered.filter(m=>!m.unavailable),full=filtered.filter(m=>!!m.unavailable),pages=Math.max(1,Math.ceil(eligible.length/PAGE)),fullPages=Math.max(1,Math.ceil(full.length/PAGE));
       if(anchor){const i=eligible.findIndex(m=>m.uid===anchor),j=full.findIndex(m=>m.uid===anchor);if(i>=0)page=Math.floor(i/PAGE);if(j>=0){fullOpen=true;fullPage=Math.floor(j/PAGE);}}
       page=Math.max(0,Math.min(page,pages-1));fullPage=Math.max(0,Math.min(fullPage,fullPages-1));
-      const row=m=>'<button type="button" class="pc-candy-row'+(m.unavailable?' pc-candy-unavailable':'')+(lastSelected===m.uid?' pc-candy-selected':'')+'" data-uid="'+esc(m.uid)+'"'+(m.unavailable?' disabled aria-disabled="true"':'')+'>'+thumb(m)+'<span class="pc-candy-row-main"><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+(m.legendary?' · 传说':'')+'</b><small>'+m.rank+'阶'+(listMode==='all'?' · '+(m.location==='team'?'队伍':'电脑'):'')+(labels.has(m.uid)?' · '+esc(labels.get(m.uid)):'')+'</small></span><span class="pc-candy-row-level">Lv.'+m.level+(m.unavailable?'<small>'+esc(m.unavailable)+'</small>':' <small>/ '+m.cap+'</small>')+'</span>'+(m.unavailable?'':'<span class="pc-candy-arrow" aria-hidden="true">›</span>')+'</button>';
+      const row=m=>'<button type="button" class="pc-candy-row'+(m.unavailable?' pc-candy-unavailable':'')+(lastSelected===m.uid?' pc-candy-selected':'')+'" data-uid="'+esc(m.uid)+'"'+(m.unavailable?' disabled aria-disabled="true"':'')+'>'+thumb(m)+'<span class="pc-candy-row-main"><b>'+esc(name(m.id))+(m.shiny?' ✦':'')+(m.legendary?' · 传说':'')+'</b><small>'+m.rank+'阶'+(labels.has(m.uid)?' · '+esc(labels.get(m.uid)):'')+'</small></span><span class="pc-candy-row-level">Lv.'+m.level+(m.unavailable?'<small>'+esc(m.unavailable)+'</small>':' <small>/ '+m.cap+'</small>')+'</span>'+(m.unavailable?'':'<span class="pc-candy-arrow" aria-hidden="true">›</span>')+'</button>';
       const fullHtml=full.length?'<section class="pc-candy-full"><button type="button" class="pc-candy-full-toggle" data-list-action="toggle-full" aria-expanded="'+fullOpen+'">'+(full.some(m=>m.level<100)?'已达等级上限 ':'已满级 ')+full.length+'只 <span>'+(fullOpen?'收起 ⌃':'展开 ⌄')+'</span></button>'+(fullOpen?full.slice(fullPage*PAGE,(fullPage+1)*PAGE).map(row).join('')+(fullPages>1?'<div class="pc-candy-page"><button type="button" data-list-action="prev-full" '+(fullPage===0?'disabled':'')+'>‹</button><span>'+(fullPage+1)+' / '+fullPages+'</span><button type="button" data-list-action="next-full" '+(fullPage===fullPages-1?'disabled':'')+'>›</button></div>':''):'')+'</section>':'';
-      const html=(eligible.slice(page*PAGE,(page+1)*PAGE).map(row).join('')||(!full.length?'<p>'+(scanError?esc(scanError):!complete?'正在读取培养名单…':'没有符合条件的精灵，可重置筛选或切换范围')+'</p>':''))+fullHtml;
+      const html=(eligible.slice(page*PAGE,(page+1)*PAGE).map(row).join('')||(!full.length?'<p>'+(scanError?esc(scanError):!complete?'正在读取培养名单…':'没有符合条件的精灵，可重置筛选')+'</p>':''))+fullHtml;
       if(html!==lastList){lastList=html;get('list').innerHTML=html;}
-      get('list-team').textContent='我的队伍'+(teamCount?' '+teamCount:'');get('list-all').textContent='全部精灵';
-      for(const mode of ['team','all'])get('list-'+mode).setAttribute?.('aria-pressed',String(listMode===mode));
-      const hasRecent=recent.length>0&&(!complete||rows.some(m=>recent.includes(m.uid)));
-      get('sort-wrap').hidden=listMode!=='all';get('sort-recent').hidden=!hasRecent;get('sort-recent').disabled=!hasRecent;if(!hasRecent&&sortMode==='recent'){sortMode='default';get('sort').value='default';}
-      get('search-all').hidden=listMode!=='team'||team.length!==0||all.length===0||!complete;
-      get('filter-open').textContent=exactUid?'编号已筛选':'高级';
-      get('match-count').textContent='可培养 '+eligible.length+' 只';
-      get('search-all').textContent='在全部精灵中查看（'+all.length+' 只）';
+      get('match-count').textContent=(complete?'可培养 ':'已读取可培养 ')+eligible.length+' 只';
       get('page-wrap').hidden=complete&&pages===1;get('pagination').hidden=pages===1;
       get('page').textContent=!complete?(scanError?'名单待核实':'读取名单…'+(total!==null?' '+rows.length+'/'+total:'')):(page+1)+' / '+pages;
       get('prev').disabled=page===0;get('next').disabled=page>=pages-1;
       get('roster-retry').hidden=!scanError&&!(complete&&unreadable);
-      get('roster-details').hidden=!complete;get('roster-proof').textContent=complete?'已核实 '+checked+' 条'+(unreadable?' · '+unreadable+' 条暂未核实':''):'';
+      get('roster-details').hidden=!complete||!unreadable;get('roster-proof').textContent=complete?'已核实 '+checked+' 条'+(unreadable?' · '+unreadable+' 条暂未核实':''):'';
       if(complete&&unreadable&&!selected)get('status').textContent=unreadable+' 只成员状态暂不可核实，可重新读取';
     }
     function closePolicy(){get('policy-panel').hidden=true;get('policy-open').setAttribute?.('aria-expanded','false');}
@@ -177,13 +166,9 @@
       get('policy').value=defaultPolicy;showReceipt=false;settingsOpen=false;settingsScroll=0;get('run-status').textContent='';closePolicy();selected=id;get('target').value='';snapshot=bill=planKey=offerKey=null;layout();readSelected(true);
     }
     get('list').onclick=e=>{const action=e.target?.closest?.('[data-list-action]')?.dataset.listAction||e.target?.dataset?.listAction;if(action){if(action==='toggle-full'){fullOpen=!fullOpen;fullPage=0;}else if(action==='prev-full')fullPage--;else if(action==='next-full')fullPage++;list();return;}const uid=e.target?.closest?.('[data-uid]')?.dataset.uid||e.target?.dataset?.uid;if(uid)pick(uid);};
-    function switchMode(mode){modeChosen=true;listMode=mode;page=fullPage=0;fullOpen=false;list();get('list').scrollTop=0;}
-    for(const mode of ['team','all'])get('list-'+mode).onclick=()=>switchMode(mode);
-    get('search-all').onclick=()=>switchMode('all');get('sort').onchange=()=>{sortMode=get('sort').value==='recent'&&get('sort-recent').disabled?'default':get('sort').value;page=fullPage=0;list();get('list').scrollTop=0;};
-    get('inventory-open').onclick=()=>{inventoryOpen=!inventoryOpen;get('inventory-open').setAttribute?.('aria-expanded',String(inventoryOpen));get('inventory-open').textContent=inventoryOpen?'收起':'展开';layout();};
-    get('filter-open').onclick=()=>{filterOpen=!filterOpen;get('filter-panel').hidden=!filterOpen;get('filter-open').setAttribute?.('aria-expanded',String(filterOpen));};
-    get('filter-clear').onclick=()=>{for(const k of ['ranked','shiny','legend'])get(k).checked=false;get('uid-search').value='';get('search').value='';saveFilters();page=fullPage=0;list();get('list').scrollTop=0;};
-    for(const k of ['search','uid-search','ranked','shiny','legend'])get(k)[k.includes('search')?'oninput':'onchange']=()=>{if(!k.includes('search'))saveFilters();page=fullPage=0;list();get('list').scrollTop=0;};
+    get('inventory-open').onclick=()=>{inventoryOpen=!inventoryOpen;get('inventory-open').setAttribute?.('aria-expanded',String(inventoryOpen));get('inventory-arrow').textContent=inventoryOpen?'▴':'▾';layout();};
+    get('filter-clear').onclick=()=>{for(const k of ['ranked','shiny','legend'])get(k).checked=false;get('search').value='';saveFilters();page=fullPage=0;fullOpen=false;list();get('list').scrollTop=0;};
+    for(const k of ['search','ranked','shiny','legend'])get(k)[k==='search'?'oninput':'onchange']=()=>{if(k!=='search')saveFilters();page=fullPage=0;fullOpen=false;list();get('list').scrollTop=0;};
     get('prev').onclick=()=>{page--;list();get('list').scrollTop=0;};get('next').onclick=()=>{page++;list();get('list').scrollTop=0;};
     function back(){
       if(busy())return;recordRecent(session.state());
@@ -224,14 +209,14 @@
       if(scope&&reviewScope!==scope)reviewAccount();if(requested){requested=false;if(selected){readSelected();replan();}else actionState();}
       if(selected){if(now-lastRead>=700){lastRead=now;readSelected();}return;}
       if(!scope||prefsLoading||complete||failures>=3||now-lastScan<400)return;lastScan=now;
-      const r=native.candyInventory({scope,offset,limit:100,scanId,recentUids:[...recent]});
+      const r=native.candyInventory({scope,offset,limit:100,scanId});
       const validReply=r?.complete&&r.scope===scope&&r.offset===offset&&P.nat(r.scanId)&&Array.isArray(r.rows)&&r.rows.length<=100&&P.nat(r.total)&&r.total<=20000&&P.nat(r.checked)&&P.nat(r.unreadable)&&(!offset||r.scanId===scanId&&r.total===total)&&r.rows.every(m=>typeof m?.uid==='string'&&P.nat(m.id)&&P.nat(m.level)&&P.nat(m.rank));
       if(r?.scope===scope&&r.stock&&r.values)bag=r;
       const seen=new Set(rows.map(m=>m.uid)),duplicates=validReply&&(new Set(r.rows.map(m=>m.uid)).size!==r.rows.length||r.rows.some(m=>seen.has(m.uid)));
       if(!validReply||duplicates||r.nextOffset!==null&&(r.nextOffset!==offset+r.rows.length||r.nextOffset>=r.total)||r.nextOffset===null&&offset+r.rows.length!==r.total){
         rows=[];offset=0;total=null;scanId=null;complete=false;failures++;lastScan=now+1500;scanError=(r?.reason||'培养名单暂不可核实')+(failures>=3?'，请点击刷新':'，正在重新读取');get('status').textContent=scanError;stock();list();actionState();return;
       }
-      if(scanError)get('status').textContent='';scanError='';total=r.total;scanId=r.scanId;checked=r.checked;unreadable=r.unreadable;rows.push(...r.rows);teamCount=P.nat(r.teamCount)?r.teamCount:rows.filter(m=>m.location==='team').length;if(!modeChosen&&teamCount>0)listMode='team';
+      if(scanError)get('status').textContent='';scanError='';total=r.total;scanId=r.scanId;checked=r.checked;unreadable=r.unreadable;rows.push(...r.rows);
       if(r.nextOffset===null){complete=true;failures=0;get('status').textContent=unreadable?unreadable+' 只成员状态暂不可核实，可重新读取':'';}else offset=r.nextOffset;stock();list();actionState();
     }
     return {pulse,tick(){if(visible()&&busy()){void session.pulse();if(requested){requested=false;pulse();}}else if(busy())session.stop();else if(visible()&&(requested||!selected&&!complete&&offset>0&&failures<3&&Date.now()-lastScan>=400))pulse();},canOpen:()=>!busy()};

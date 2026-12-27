@@ -115,7 +115,7 @@
     return {scope,id:row.id,name:row.name,ids:[...row.lookupIds],regionLocked:row.regionLocked,stockState:row.stockState};
   }
   function exactLookup(row,scope){
-    if(!scope||!row||row.mode==='ordinary'||!Number.isSafeInteger(row.id)||row.id<=0)return null;
+    if(!scope||!row||row.mode==='ordinary'||!root.PCG_ENCOUNTERS.hasRoadSource(row.id))return null;
     return {scope,id:row.id,name:row.name,ids:[row.id],exact:true,regionLocked:row.regionLocked,stockState:row.stockState};
   }
   function evolutionTarget(row,scope){

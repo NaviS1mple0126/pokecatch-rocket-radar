@@ -40,12 +40,9 @@
 #pc-hud :is(#pc-candy-availability,#pc-candy-rank,#pc-candy-status):empty{display:none}
 #pc-hud #pc-candy-list{max-height:min(45vh,410px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-inline:2px}
 /* Compact decision screen, details disclosed only on request. */
-#pc-hud .pc-candy-list-tabs,#pc-hud .pc-candy-head,#pc-hud .pc-candy-head-tools{display:flex;gap:4px;align-items:center}
+#pc-hud .pc-candy-head,#pc-hud .pc-candy-head-tools{display:flex;gap:4px;align-items:center}
 #pc-hud .pc-candy-head{justify-content:space-between}
 #pc-hud .pc-candy-head button{min-height:29px;padding:3px 7px}
-#pc-hud .pc-candy-list-tabs{margin-bottom:5px}
-#pc-hud .pc-candy-list-tabs button{flex:1;min-width:0;padding:5px 4px;font-size:12px;min-height:30px;white-space:nowrap}
-#pc-hud .pc-candy-list-tabs button[aria-pressed=true]{background:#5a293c;border-color:#e37291;color:#ffdbe5}
 #pc-hud .pc-candy-member{margin-block:5px}
 #pc-hud .pc-candy-inline{display:inline!important;color:#aeb7c6;font-weight:400}
 #pc-hud .pc-candy-row.pc-candy-unavailable{opacity:.65;cursor:default}
@@ -87,18 +84,12 @@
 #pc-hud #pc-candy-budget .pc-candy-estimate{color:#f5d497;font-size:11px;margin-top:5px}
 /* 6.5.1 roster: inventory/filter on demand, two primary scopes, compact actionable rows. */
 #pc-hud .pc-candy-top b{font-size:13px;color:#ece8ef}
-#pc-hud #pc-candy-inventory-open,#pc-hud #pc-candy-filter-open{min-height:30px;font-size:12px;padding:3px 8px;white-space:nowrap}
+#pc-hud #pc-candy-inventory-open{min-height:30px;font-size:12px;padding:3px 8px;white-space:nowrap}
 #pc-hud #pc-candy-inventory-panel{display:grid;gap:5px}
 #pc-hud #pc-candy-refresh{justify-self:end;min-height:28px;font-size:12px}
 #pc-hud .pc-candy-picker-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-bottom:5px}
 #pc-hud .pc-candy-picker-tools input[type=search]{min-width:0;width:100%;height:32px}
-#pc-hud #pc-candy-filter-panel{background:#25232e;border:1px solid #46404c;border-radius:5px;padding:5px;margin-block:4px}
 #pc-hud #pc-candy-filter-clear,#pc-hud #pc-candy-roster-retry{min-height:28px;font-size:12px;padding:3px 6px}
-#pc-hud .pc-candy-uid-label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;font-size:11px;margin-top:4px}
-#pc-hud .pc-candy-uid-label input{min-width:0}
-#pc-hud #pc-candy-sort-wrap{display:flex;justify-content:flex-end;margin-bottom:5px;font-size:12px}
-#pc-hud #pc-candy-sort{max-width:100%;min-height:25px}
-#pc-hud #pc-candy-search-all{width:100%;min-height:31px;margin-bottom:3px;color:#f4ca91}
 #pc-hud .pc-candy-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;background:#2b2530;border:1px solid #51434f;border-radius:6px;min-height:45px;padding:4px 6px;color:#fff}
 #pc-hud .pc-candy-row:not(:disabled):hover,#pc-hud .pc-candy-row.pc-candy-selected{background:#49303e;border-color:#e06f8c}
 #pc-hud .pc-candy-row .pc-candy-row-main{min-width:0;overflow-wrap:anywhere;line-height:1.2}
@@ -123,7 +114,6 @@
 #pc-hud #pc-candy-picker .pc-candy-filters { gap:4px; margin-bottom:5px; font-size:12px; }
 #pc-hud #pc-candy-picker .pc-candy-filters label { min-height:30px; cursor:pointer; color:var(--pc-muted); }
 #pc-hud #pc-candy-picker .pc-candy-filters label:has(:checked) { color:#ffb9cb; }
-#pc-hud #pc-candy-sort-wrap { justify-content:space-between; align-items:center; flex-wrap:wrap; }
 #pc-hud #pc-candy-match-count { color:var(--pc-muted); }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item { display:flex; flex-direction:column; align-items:center; }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-candy-stock .pc-candy-stock-item .pc-game-icon { display:none; }
@@ -137,3 +127,22 @@
   #pc-hud #pc-candy-picker .pc-candy-filters { gap:2px; margin-bottom:2px; }
   #pc-hud #pc-candy-filter-clear { padding:2px 4px; min-height:26px; }
 }
+
+/* 统一名单：库存只占一行，三个常用条件与单一搜索直接操作。 */
+#pc-hud .pc-candy-top { display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:5px; }
+#pc-hud #pc-candy-inventory-open { display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:32px;padding:4px 8px;background:var(--pc-card-fill);color:var(--pc-muted);border:1px solid var(--pc-border);border-radius:6px;min-width:0; }
+#pc-hud #pc-candy-inventory-open b { margin:0;color:var(--pc-text);font-size:12px; }
+#pc-hud #pc-candy-stock-summary { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px; }
+#pc-hud #pc-candy-inventory-arrow { color:var(--pc-muted);font-size:11px; }
+#pc-hud #pc-candy-refresh { min-height:32px;width:100%;font-size:16px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-card-fill);color:var(--pc-text); }
+#pc-hud #pc-candy-picker .pc-candy-picker-tools { margin:0;gap:6px; }
+#pc-hud #pc-candy-picker .pc-candy-picker-tools input { margin:0;min-height:36px;background:var(--pc-surface);color:var(--pc-text);border:1px solid var(--pc-border);border-radius:7px;padding:5px 9px; }
+#pc-hud #pc-candy-filter-clear { min-height:36px;padding:4px 8px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-card-fill);color:var(--pc-muted); }
+#pc-hud #pc-candy-picker .pc-candy-filters { display:grid;grid-template-columns:1.65fr 1fr 1fr;gap:5px;margin:6px 0;font-size:12px; }
+#pc-hud #pc-candy-picker .pc-candy-filters label { justify-content:center;min-height:32px;min-width:0;padding:3px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-card-fill);color:var(--pc-muted);white-space:nowrap; }
+#pc-hud #pc-candy-picker .pc-candy-filters label:has(:checked) { background:#482530;border-color:#d95673;color:#fff; }
+#pc-hud .pc-candy-results-head { display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:28px;font-size:12px; }
+#pc-hud .pc-candy-results-head .pc-candy-page { flex-wrap:nowrap;margin:0;padding:0; }
+#pc-hud #pc-candy-list { max-height:min(64vh,560px);padding:0 2px 0 0; }
+#pc-hud #pc-candy-list .pc-candy-row { min-height:45px;margin-block:2px;border-color:var(--pc-border);background:var(--pc-card-fill); }
+#pc-hud #pc-candy-list .pc-candy-row:is(:hover,.pc-candy-selected):not(:disabled) { border-color:#e06f8c;background:#49303e; }

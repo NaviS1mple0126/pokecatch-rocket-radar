@@ -79,6 +79,45 @@
   }
   const zoneMatches = (zone, key) => zone === key || !!key?.startsWith(zone + '|');
 
+  // Static encounter sources across all chapters, not the Pokédex or today's unlocked routes.
+  // This is a search filter; the live predictor still decides exact K, weather, level and eligibility.
+  const excludedMethod = (method, allStatic) => /gift|static|npc-trade|pokeflute|squirt-bottle|roaming|honey-tree|pokemon-ranger|feebas-tile/.test(method) && !/walk|surf|rod/.test(method) && !(allStatic && /static/.test(method));
+  let searchable;
+  function hasRoadSource(id) {
+    if (!Number.isSafeInteger(id) || id <= 0 || isLegend(id)) return false;
+    if (!searchable) {
+      const ids = new Set(), add = n => { if (Number.isSafeInteger(n) && n > 0 && !isLegend(n)) ids.add(n); };
+      const weights = table => { for (const [k,w] of Object.entries(table || {})) if (+w > 0) add(+k); };
+      for (const chapter of data.chapters) for (const route of chapter.routes) {
+        if (!route.wild) continue;
+        const h = raw.habitats[habitatKey(route)];
+        for (const [k,v] of Object.entries(h || {})) if (k !== 'lv' && k !== 'allow' && !k.startsWith('quest:')) weights(v);
+        (route.species || []).filter(i=>!babies.has(i)).forEach(add);
+        for (const area of route.areas || []) {
+          const entries = raw.enc[area] || [], allStatic = entries.every(e=>/static/.test(e[4]));
+          for (const [n,,max,w,method,times] of entries) {
+            if (max >= 100 || babies.has(n) || !(w > 0 || times?.some(v=>v>0))) continue;
+            if (excludedMethod(method, allStatic)) continue;
+            add(n);
+          }
+          for (const e of raw.rare[area] || []) add(e.id ?? e);
+        }
+      }
+      for (const e of [...data.dailySpots,...Object.values(data.zoneExtras)]) {
+        add(e.id); weights(e.pool); Object.values(e.when || {}).forEach(weights);
+      }
+      if ([...data.dailySpots,...Object.values(data.zoneExtras)].some(e=>e.id===412||e.pool?.[412]>0)) { add(41201); add(41202); }
+      for (const r of raw.cw) for (const [n,w] of r.ad || []) if (w > 0) add(n);
+      // Native pool also emits level-evolution stages, female forms and regional Vivillon patterns.
+      for (const n of [...ids]) { let p=n; while (prevo[p] && !babies.has(prevo[p])) { p=prevo[p]; add(p); } }
+      for (const n of ids) for (const e of data.evolutions[n] || []) if (e.level > 0 && e.level <= 100) add(e.to);
+      for (const f of data.forms) if (f.female && ids.has(f.base)) add(f.id);
+      if (ids.has(666)) for (let i=1;i<=19;i++) if (i!==4&&i!==13) add(66600+i);
+      searchable=ids;
+    }
+    return searchable.has(id);
+  }
+
   function create(save, now = Date.now()) {
     const date = new Date(now), hour = date.getHours();
     const adv = save.adv || {};
@@ -168,7 +207,7 @@
       for (const area of areas || []) {
         const entries = raw.enc[area] || [], allStatic = entries.every(e => /static/.test(e[4]));
         for (const [id, min, max, weight, method, times] of entries) {
-          if (/gift|static|npc-trade|pokeflute|squirt-bottle|roaming|honey-tree|pokemon-ranger|feebas-tile/.test(method) && !/walk|surf|rod/.test(method) && !(allStatic && /static/.test(method)) || max >= 100 || isLegend(id) || babies.has(id)) continue;
+          if (excludedMethod(method, allStatic) || max >= 100 || isLegend(id) || babies.has(id)) continue;
           let w = indoorRE.test(area) ? times ? Math.max(...times) : weight : times ? times[phaseIndex] : weight * (raw.tw[id]?.[phaseIndex] ?? 1);
           if (!w) continue;
           let hi = max;
@@ -373,5 +412,5 @@
     }
     return { phase, season, day, slot, indoor, weather, nodes, pool, predict, habitat, habitatPool, rawPool, evolveChain, cacheKey };
   }
-  root.PCG_ENCOUNTERS = { create, indoor, habitatKey, spotOn, parisDay, baseOf, typesOf };
+  root.PCG_ENCOUNTERS = { create, hasRoadSource, indoor, habitatKey, spotOn, parisDay, baseOf, typesOf };
 })(typeof window !== 'undefined' ? window : globalThis);

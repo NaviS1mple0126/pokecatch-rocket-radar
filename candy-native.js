@@ -57,10 +57,8 @@
             if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
           }catch{unreadable++;}
         }
-        // Place the default shiny ranked matches first so that large PCs have a
-        // useful first page. The isolated UI still offers every independent filter.
-        const prime=m=>Number(m.shiny&&m.rank>0),recent=Array.isArray(req.recentUids)&&req.recentUids.length<=20&&req.recentUids.every(uid)?new Map(req.recentUids.map((u,i)=>[u,i])):new Map(),order=m=>recent.get(m.uid)??999;
-        rows.sort((a,b)=>Number(b.location==='team')-Number(a.location==='team')||(a.location==='team'&&b.location==='team'?a.teamSlot-b.teamSlot:0)||Number(b.eligible)-Number(a.eligible)||order(a)-order(b)||prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
+        // Single roster ordering is independent of team/PC location.
+        rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
         listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable,teamCount:rows.filter(m=>m.location==='team').length};
       }
       const scan=listScan;

@@ -218,18 +218,15 @@ async function uiFixture(native,store={}){
  el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();for(let i=0;i<3;i++)await step();
  return {h,el,step,fast,flush,store,pick:uid=>el('candy-list').onclick({target:{closest:()=>({dataset:{uid}})}})};
 }
-test('真实简化入口：队伍先、近期、同名按唯一UID；保留限制和同配方比较，明确只升可达级，完成后回原名单',async()=>{
+test('统一名单入口：不按队伍分类，按唯一UID；保留限制和同配方比较，明确只升可达级，完成后回原名单',async()=>{
  const native=fixture(),target=native.g.getMon('y'),peer={uid:'peer-00000001',id:4,rank:2,level:12,xp:0,shiny:true};
  native.s.team=['y'];native.s.mons=[target,peer,{uid:'full-00000001',id:4,rank:5,level:100,xp:0,shiny:true}];
  const key='pcg.candy.settings.v1:'+encodeURIComponent(native.scope),recentKey='pcg.candy.recent.v1:'+encodeURIComponent(native.scope);
  const f=await uiFixture(native,{[key]:{policy:'saveRare',rareValue:4000000,reserve:stocks()},[recentKey]:[peer.uid]}),{el}=f;
- assert.equal(el('candy-list-team').getAttribute('aria-pressed'),'true');assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="peer/);
- el('candy-list-all').onclick();assert.ok(el('candy-list').innerHTML.indexOf('data-uid="y"')<el('candy-list').innerHTML.indexOf('data-uid="'+peer.uid+'"'));
+ assert.equal(el('candy-list-team'),undefined);assert.equal(el('candy-sort'),undefined);assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.match(el('candy-list').innerHTML,/data-uid="peer/);assert.ok(el('candy-list').innerHTML.indexOf('data-uid="'+peer.uid+'"')<el('candy-list').innerHTML.indexOf('data-uid="y"'));
  assert.match(el('candy-list').innerHTML,/已满级 1只/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="full/);
  el('candy-list').onclick({target:{closest:()=>({dataset:{listAction:'toggle-full'}})}});assert.match(el('candy-list').innerHTML,/data-uid="full-00000001"[^>]* disabled.*已满级/);
- el('candy-sort').value='recent';el('candy-sort').onchange();assert.ok(el('candy-list').innerHTML.indexOf('data-uid="'+peer.uid+'"')<el('candy-list').innerHTML.indexOf('data-uid="y"'));
- el('candy-list-team').onclick();assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="peer/);
- el('candy-list-all').onclick();el('candy-uid-search').value=peer.uid;el('candy-uid-search').oninput();assert.match(el('candy-list').innerHTML,/data-uid="peer-00000001"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="y"/);
+ el('candy-search').value=peer.uid;el('candy-search').oninput();assert.match(el('candy-list').innerHTML,/data-uid="peer-00000001"/);assert.doesNotMatch(el('candy-list').innerHTML,/data-uid="y"/);
  el('candy-list').scrollTop=42;f.pick(peer.uid);assert.equal(el('candy-member').title,'个体编号 '+peer.uid);assert.equal(el('candy-target').value,'16');assert.equal(el('candy-stock').hidden,true);
  el('candy-reserve-rare-candy').value='3';el('candy-reserve-exp-candy-s').value='20';el('candy-reserve-exp-candy-m').value='1';el('candy-reserve-exp-candy-m').oninput();
  assert.match(el('candy-budget').innerHTML,/目标 Lv.16 · 最多 Lv.13/);assert.match(el('candy-start').textContent,/确认只升到 Lv.13/);assert.equal(el('candy-reserve-impact').hidden,false);
@@ -241,8 +238,8 @@ test('真实简化入口：队伍先、近期、同名按唯一UID；保留限�
  await el('candy-start').onclick();await f.flush();for(let i=0;i<15;i++)await f.fast();
  assert.equal(native.g.getMon(peer.uid).level,13);assert.equal(target.level,10);assert.deepEqual(native.calls,[['candy',peer.uid,'exp-candy-m']]);
  assert.match(el('candy-receipt').innerHTML,/已核实完成.*Lv.13.*经验糖 1 颗/);assert.equal(el('candy-next-mon').hidden,false);
- el('candy-next-mon').onclick();assert.equal(el('candy-uid-search').value,'peer-00000001');assert.match(el('candy-list').innerHTML,/pc-candy-selected[^>]+data-uid="peer-00000001".*Lv.13/);assert.equal(el('candy-list').scrollTop,42);
- el('candy-uid-search').value='';el('candy-uid-search').oninput();f.pick('y');assert.equal(el('candy-policy').value,'balanced');el('candy-settings').onclick();el('candy-reset-settings').onclick();el('candy-settings-back').onclick();await f.flush();assert.equal(f.store[key].policy,'saveRare');assert.equal(f.store[key].reserve[P.RARE],0);assert.equal(f.store[key].rareValue,4000000);
+ el('candy-next-mon').onclick();assert.equal(el('candy-search').value,'peer-00000001');assert.match(el('candy-list').innerHTML,/pc-candy-selected[^>]+data-uid="peer-00000001".*Lv.13/);assert.equal(el('candy-list').scrollTop,42);
+ el('candy-search').value='';el('candy-search').oninput();f.pick('y');assert.equal(el('candy-policy').value,'balanced');el('candy-settings').onclick();el('candy-reset-settings').onclick();el('candy-settings-back').onclick();await f.flush();assert.equal(f.store[key].policy,'saveRare');assert.equal(f.store[key].reserve[P.RARE],0);assert.equal(f.store[key].rareValue,4000000);
  assert.equal(native.calls.length,1);
 });
 test('真实入口已消费一步后未知结果：收据仅列已核实一颗，待核实保护可见且不会自动重试',async()=>{
@@ -276,27 +273,25 @@ test('真实内容入口：等待取消后，同一报价需重新明确点击�
  await click();await f.step();assertWaiting();
  safeGap(native);for(let i=0;i<35;i++)await f.fast();assert.equal(native.g.getMon('y').level,11);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,1);
 });
-test('6.5.1 名单默认原生队伍槽序，无默认筛选；同尾编号只在碰撞时显示，精确高级UID，跨范围不暗切',async()=>{
+test('统一名单默认按阶级等级，不区分队伍；碰撞身份与精确UID搜索，库存按需展开',async()=>{
  const native=fixture(),original=native.g.getMon('y'),mon=(uid,id=4,level=10,rank=0,shiny=false)=>({uid,id,level,rank,shiny,xp:0});
  const peers=[mon('abcdefgh-P1-tail1234'),mon('abcdefgh-P2-tail1234'),mon('abcdefgh-P3-tail1234')];
  const others=[mon('team-1'),mon('team-2'),mon('team-3'),mon('team-4'),mon('team-5'),mon('team-6',4,100,5,true)];
  native.s.mons=[original,...peers,...others];native.s.team=['team-4','team-1','team-3','team-5','team-2','team-6'];
  const f=await uiFixture(native),{el}=f;const list=()=>el('candy-list').innerHTML;
- assert.equal(el('candy-list-team').getAttribute('aria-pressed'),'true');assert.equal(el('candy-list-team').textContent,'我的队伍 6');
+ assert.equal(el('candy-list-team'),undefined);assert.equal(el('candy-list-all'),undefined);assert.equal(el('candy-sort'),undefined);assert.equal(el('candy-filter-open'),undefined);
  for(const k of ['ranked','shiny','legend'])assert.equal(el('candy-'+k).checked,false);
- assert.equal(el('candy-page-wrap').hidden,true);assert.equal(el('candy-sort-recent').hidden,true);assert.equal(el('candy-inventory-panel').hidden,false);
- const teamIds=[...list().matchAll(/data-uid="([^"]+)"/g)].map(x=>x[1]);assert.deepEqual(teamIds,native.s.team.slice(0,5));assert.match(list(),/队伍槽位 1/);assert.match(list(),/已满级 1只/);assert.doesNotMatch(list(),/data-uid="team-6"/);
- el('candy-inventory-open').onclick();assert.equal(el('candy-inventory-panel').hidden,true);el('candy-inventory-open').onclick();assert.equal(el('candy-inventory-panel').hidden,false);
- el('candy-uid-search').value=peers[1].uid;el('candy-uid-search').oninput();assert.equal(el('candy-search-all').hidden,false);assert.equal(el('candy-list-team').getAttribute('aria-pressed'),'true');
- el('candy-search-all').onclick();assert.equal(el('candy-list-all').getAttribute('aria-pressed'),'true');assert.match(list(),/data-uid="abcdefgh-P2-tail1234"/);assert.doesNotMatch(list(),/data-uid="abcdefgh-P1/);
+ assert.equal(el('candy-page-wrap').hidden,true);assert.equal(el('candy-inventory-panel').hidden,true);assert.match(el('candy-stock-summary').textContent,/经验糖.*神奇/);
+ const ids=[...list().matchAll(/data-uid="([^"]+)"/g)].map(x=>x[1]);assert.equal(ids[0],original.uid);assert.equal(ids.length,9);assert.ok(peers.every(m=>ids.includes(m.uid)));assert.ok(others.slice(0,5).every(m=>ids.includes(m.uid)));assert.match(list(),/队伍槽位 1/);assert.match(list(),/已满级 1只/);assert.doesNotMatch(list(),/data-uid="team-6"/);
+ el('candy-inventory-open').onclick();assert.equal(el('candy-inventory-panel').hidden,false);el('candy-inventory-open').onclick();assert.equal(el('candy-inventory-panel').hidden,true);
+ el('candy-search').value='UID:'+peers[1].uid;el('candy-search').oninput();assert.match(list(),/data-uid="abcdefgh-P2-tail1234"/);assert.doesNotMatch(list(),/data-uid="abcdefgh-P1/);
  el('candy-search').value='1234';el('candy-search').oninput();assert.doesNotMatch(list(),/data-uid="abcdefgh/);el('candy-search').value='';el('candy-search').oninput();
- el('candy-uid-search').value='';el('candy-uid-search').oninput();assert.match(list(),/个体 1 · tail1234/);assert.match(list(),/个体 2 · tail1234/);assert.match(list(),/个体 3 · tail1234/);
+ assert.match(list(),/个体 1 · tail1234/);assert.match(list(),/个体 2 · tail1234/);assert.match(list(),/个体 3 · tail1234/);
  assert.doesNotMatch(list(),/title="个体编号|#4| ID /);
  f.pick(peers[1].uid);assert.equal(el('candy-member-uid').textContent,peers[1].uid);assert.match(el('candy-member').innerHTML,/个体 2 · tail1234/);el('candy-target').value='11';el('candy-target').oninput();
  await el('candy-start').onclick();for(let i=0;i<25;i++)await f.fast();
  assert.ok(native.calls.length>0);assert.ok(native.calls.every(c=>c[1]===peers[1].uid));assert.equal(peers[0].level,10);assert.equal(peers[2].level,10);
- el('candy-next-mon').onclick();assert.match(list(),/pc-candy-selected[^>]+data-uid="abcdefgh-P2-tail1234".*Lv.11/);assert.equal(el('candy-sort-recent').hidden,false);
- el('candy-sort').value='recent';el('candy-sort').onchange();assert.equal([...list().matchAll(/data-uid="([^"]+)"/g)][0][1],peers[1].uid);
+ el('candy-next-mon').onclick();assert.match(list(),/pc-candy-selected[^>]+data-uid="abcdefgh-P2-tail1234".*Lv.11/);assert.equal(el('candy-sort'),undefined);
  assert.equal(f.store['pcg.candy.recent.v1:'+encodeURIComponent(native.scope)][0],peers[1].uid);
 });
 test('筛选仅记明确选择并按账号隔离；旧策略/估值/保留和近期UID保持',async()=>{
@@ -305,16 +300,15 @@ test('筛选仅记明确选择并按账号隔离；旧策略/估值/保留和近
  assert.equal(el('candy-ranked').checked,true);assert.equal(el('candy-shiny').checked,false);assert.equal(el('candy-legend').checked,true);
  el('candy-filter-clear').onclick();await f.flush();assert.deepEqual(f.store[key],{ranked:false,shiny:false,legend:false});assert.equal(f.store[pref].rareValue,3210000);assert.deepEqual(f.store[recent],['y']);
  el('candy-shiny').checked=true;el('candy-shiny').onchange();await f.flush();assert.equal(f.store[key].shiny,true);
- native.s.trainer.id++;for(let i=0;i<5;i++)await f.step();assert.equal(el('candy-shiny').checked,false);assert.equal(el('candy-sort-recent').hidden,true);assert.equal(f.store[key].shiny,true);
+ native.s.trainer.id++;for(let i=0;i<5;i++)await f.step();assert.equal(el('candy-shiny').checked,false);assert.equal(el('candy-sort'),undefined);assert.equal(f.store[key].shiny,true);
 });
 
 test('糖果快速筛选按当前上限判断，可叠加异色、传说并重置',async()=>{
  const n=fixture(),m=n.g.getMon('y');n.g.DEX[6].legendary=true;
  n.s.mons=[m,{...m,uid:'limited',level:16},{...m,uid:'basic',rank:0},{...m,uid:'legend',id:6},{...m,uid:'normal',id:6,shiny:false}];
  n.s.team=['y'];const {el}=await uiFixture(n);
- el('candy-list-all').onclick();
  const ids=()=>[...el('candy-list').innerHTML.matchAll(/data-uid="([^"]+)"/g)].map(x=>x[1]);
- assert.equal(ids()[0],'legend');
+ assert.ok(ids().includes('legend')&&ids().includes('y'));
  for(const key of ['ranked','shiny','legend']){
   const box=el('candy-'+key);box.checked=true;box.onchange();
   assert.ok(!ids().includes('basic')&&!ids().includes('limited'));
@@ -323,12 +317,12 @@ test('糖果快速筛选按当前上限判断，可叠加异色、传说并重�
  assert.deepEqual(n.calls,[]);
 });
 
-test('数字只按完整图鉴号查询；默认展示所有个体，幻之按传说口径参与排序与筛选',async()=>{
+test('数字只按完整图鉴号查询；默认所有个体，幻之按传说口径筛选',async()=>{
  const n=fixture(),m=n.g.getMon('y');n.g.DEX[6].mythical=true;n.g.DEX[25].legendary=true;n.g.DEX[22]={};
  const row=(uid,id,shiny,rank=2)=>({...m,uid,id,shiny,rank});
  n.s.mons=[row('dual',6,true),row('white',25,false),row('shiny',4,true),row('normal',22,false),row('myth',6,false)];
  n.s.team=['normal'];const f=await uiFixture(n),{el}=f,ids=()=>[...el('candy-list').innerHTML.matchAll(/data-uid="([^"]+)"/g)].map(x=>x[1]);
- el('candy-list-all').onclick();assert.deepEqual(ids().slice(0,2),['dual','shiny']);assert.equal(ids().at(-1),'normal');
+ assert.deepEqual(ids(),['shiny','dual','myth','normal','white']);
  el('candy-legend').checked=true;el('candy-legend').onchange();assert.deepEqual(new Set(ids()),new Set(['dual','white','myth']));
  el('candy-filter-clear').onclick();
  // A localized species name containing a digit must not make a bare number a fuzzy ID lookup.

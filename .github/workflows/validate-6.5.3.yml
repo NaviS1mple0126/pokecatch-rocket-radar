@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '17bc0669308187eb18fa5b9e8d80c918907ab8ea'
+          ref: 'cadb3544dd28e3da6344ff0da1999d22d76936ed'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '17bc0669308187eb18fa5b9e8d80c918907ab8ea') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'b13bf99f29609055aa5016d0d02fa229ed54a14d') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'cadb3544dd28e3da6344ff0da1999d22d76936ed') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '9449e95bf221e4271111354846e78c4177626bd2') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
@@ -48,6 +48,7 @@ jobs:
           $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
           $env:TEMP=$env:RUNNER_TEMP
           $env:TMP=$env:RUNNER_TEMP
+          $env:PCG_CANDY_SCREENSHOTS=Join-Path $env:RUNNER_TEMP 'candy-shots'
           node scripts/browser-smoke.cjs --${{ matrix.task }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -60,4 +61,12 @@ jobs:
           path: |
             dist/火箭队-6.5.3.zip
             dist/火箭队-6.5.3.zip.sha256
+          retention-days: 7
+
+      - name: Keep synthetic candy layout screenshots
+        if: matrix.task == 'candy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocket-team-6.5.3-candy-layout
+          path: ${{ runner.temp }}/candy-shots
           retention-days: 7
