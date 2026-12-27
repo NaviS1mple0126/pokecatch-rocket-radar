@@ -149,14 +149,19 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.equal(await game('document.getElementById('+JSON.stringify(id)+').disabled'),false,'不可点击禁用控件 '+id);
     for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:r.left+r.width/2,y:r.top+r.height/2,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},session);
   };
-  // Native disclosure clicks must target their summary, not a nested route-comparison button.
+  // 最近闪点文字本身是“看近点”入口。测试原生折叠必须点击独立的“详情”文字/图标。
   const setDisclosure=async (selector,open=true)=>{
     const current=await game('document.querySelector('+JSON.stringify(selector)+').open');
     if(current===open)return;
-    const hit=await game(`(()=>{const d=document.querySelector(${JSON.stringify(selector)}),s=d.querySelector('summary');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect(),e=document.elementFromPoint(r.left+8,r.top+r.height/2);return {x:r.left+8,y:r.top+r.height/2,ok:e?.closest('summary')===s&&!e.closest('button'),rect:r.toJSON(),node:e?.id||e?.tagName,open:d.open,page:document.getElementById('pc-road-panel').dataset.view}})()`);
-    assert.ok(hit.ok,'真实详情摘要命中 '+selector+' '+JSON.stringify(hit));
+    const hit=await game(`(()=>{const d=document.querySelector(${JSON.stringify(selector)}),s=d.querySelector('summary'),h=s.querySelector('.pc-more,#pc-nearest-summary')||s;h.scrollIntoView({block:'center'});
+      const rect=h.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2,e=document.elementFromPoint(x,y);
+      return {x,y,ok:e?.closest('summary')===s&&!e.closest('button,#pc-status')&&(h===s||h.contains(e)),rect:rect.toJSON(),summary:s.getBoundingClientRect().toJSON(),node:e?.id||e?.className?.baseVal||e?.className||e?.tagName,tag:e?.tagName,open:d.open,page:document.getElementById('pc-road-panel').dataset.view};})()`);
+    assert.ok(hit.ok,'真实详情摘要无冲突热点 '+selector+' '+JSON.stringify(hit));
     for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:hit.x,y:hit.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},session);
-    assert.equal(await game('document.querySelector('+JSON.stringify(selector)+').open'),open,'原生详情真实展开/收起 '+selector);
+    await delay(100);
+    const observed=await game(`(()=>{const d=document.querySelector(${JSON.stringify(selector)}),e=document.elementFromPoint(${hit.x},${hit.y});return {open:d.open,page:document.getElementById('pc-road-panel').dataset.view,hit:e?.id||e?.className?.baseVal||e?.className||e?.tagName,focused:document.activeElement?.id||document.activeElement?.tagName,bodyScroll:document.getElementById('pc-body').scrollTop};})()`);
+    console.log('原生运行详情点击',selector,JSON.stringify({before:hit,after:observed,expected:open}));
+    assert.equal(observed.open,open,'原生详情真实展开/收起 '+selector+' '+JSON.stringify({before:hit,after:observed}));
   };
   const detailSnapshot=()=>game(`(()=>{const m=document.querySelector('.pc-metrics-details'),n=document.getElementById('pc-nearest-diagnostic'),p=document.getElementById('pc-road-detail'),r=document.getElementById('pc-road-panel'),s=m.querySelector('summary').getBoundingClientRect();
     return {metrics:m.open,nearest:n.open,detailVisible:!p.hidden&&!r.hidden,view:r.dataset.view,summary:s.toJSON(),sameMetrics:!window.__smokeMetrics||window.__smokeMetrics===m,sameNearest:!window.__smokeNearest||window.__smokeNearest===n};})()`);
@@ -402,7 +407,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     fs.writeFileSync(path.join(temp, `hud-layout-${width}-${height}.png`), Buffer.from(png.data, 'base64'));
     if ((width === 1280 && height === 740) || width === 320) {
       await roadView('detail');
-      await setDisclosure('.pc-metrics-details');await setDisclosure('#pc-nearest-diagnostic');await delay(1200);
+      // 用已打开的原生 details 建立几何与重绘回归初始状态；真实鼠标展开核对在后续独立运行详情。
+      await game('document.querySelector(".pc-metrics-details").open=true;document.getElementById("pc-nearest-diagnostic").open=true;true');await delay(1200);
       const expanded=await game(`(()=>{const body=document.getElementById('pc-body'),d=document.getElementById('pc-nearest-details');d.scrollIntoView({block:'center'});const a=d.getBoundingClientRect(),b=body.getBoundingClientRect();return {both:document.querySelector('.pc-metrics-details').open&&document.getElementById('pc-nearest-diagnostic').open,bodyOverflow:getComputedStyle(body).overflowY,detailVisible:a.height>0&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top),detailOverflow:getComputedStyle(d).overflowY,detailInner:d.scrollHeight-d.clientHeight};})()`);
       assert.ok(expanded.both&&expanded.bodyOverflow==='auto'&&expanded.detailVisible,'独立运行详情完整可浏览 '+JSON.stringify(expanded));
       if(width<=500)assert.ok(expanded.detailOverflow==='visible'&&expanded.detailInner<=1,'手机诊断仍只用正文滚动');
@@ -745,6 +751,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await setDisclosure('.pc-metrics-details',false);await game('delete window.__smokeMetrics;delete window.__smokeNearest;true');
   await delay(100);
   assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), false, '关闭最近闪点详情同步收起诊断');
+  await setDisclosure('.pc-metrics-details',true);await setDisclosure('.pc-metrics-details',false);
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-manual").click();true');await delay(100);
   const shortManual=await game('document.getElementById("pc-panel").clientHeight');
