@@ -1764,7 +1764,7 @@
   grid-template-columns: repeat(5,minmax(0,1fr)); gap:3px; padding:4px 5px 6px;
 }
 #pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button {
-  min-height:43px; min-width:0; gap:1px; padding:3px 1px; font-size:12px; line-height:1.1;
+  min-height:43px; min-width:0; gap:1px; padding:3px 1px; font-size:14px; line-height:1.1;
 }
 #pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button>.pc-game-icon {
   display:inline-grid; width:23px; height:23px; flex:0 0 23px;
