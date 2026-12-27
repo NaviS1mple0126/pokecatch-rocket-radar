@@ -131,7 +131,7 @@
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
     let applyPending = false, decision = null, speedPolicy = 'opening';
-    let watching = null, benchmarkTarget=null;
+    let watching = null, benchmarkTarget=null,cutDenied='';
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
     const returner = createReturn({ ...options, read }, meter);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
@@ -247,6 +247,14 @@
       }
       return leadProof.ok ? adaptive : legacy;
     }
+    // 9cd 原生 setChapter 只会回退活动 wild 的 wk；已授权刷法截点后的普通训练家/馆主不消耗野遇序号。
+    function canCutBattle(adv,policy) {
+      const b=adv?.battle,n=adv?.nodes?.[adv.node];
+      if(adv?.paddingBattleCut!==true||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||
+        n?.type!==b.kind||b.wk!=null||root.PCG_MAP_ACTIONS.settling(adv)||n.phenom||n.event||n.way||n.special||n.megaRaid||n.static||n.roam)return false;
+      const section=root.PCG_PADDING_STRATEGY.segment(adv.nodes,policy);
+      return section.count>0&&adv.node>section.end;
+    }
     function allowed(job, save) {
       const track = options.getTrack(), base = save?.wildN;
       return task === job && track === job.track && options.enabled() && !track.failure && !track.restarted &&
@@ -356,8 +364,10 @@
         cancel('垫步地图准备超时，稍后复核'); retryAt = clock() + 1200; return true;
       }
       if (!meter.cycling && adv.node === 0) { meter.begin(observation, policy); applyPending = false; }
-      // 最后一草逐帧只读观察结算间隙；原生重开仍不打断活动战斗，也不强制切页面。
-      if (adv.battle) {
+      // 优先观察野战结算；只有已授权截点外的普通训练家/馆主允许原生重开。
+      const cutKey=[track.scope,adv.chapter,adv.node,base,adv.battle?.kind].join('|');
+      const cutBattle=canCutBattle(adv,policy)&&buttonFallback!==track&&(!task?.prepared||task.prepared.native)&&cutDenied!==cutKey;
+      if (adv.battle && !cutBattle) {
         message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算';
         if ((policy === 'opening' || policy === 'grass') && ordinary(adv.nodes[adv.node]) &&
           adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy).end) watchBoundary(track, save);
@@ -406,14 +416,15 @@
       const job = task;
       if (!job.prepared) return true;
       if (job.chId !== chId || !allowed(job, save)) { cancel(); return true; }
-      const result = root.PCG_MAP_ACTIONS.commit(job.prepared, fresh => allowed(job, fresh) && !fresh.adv?.battle &&
+      const result = root.PCG_MAP_ACTIONS.commit(job.prepared, fresh => allowed(job, fresh) && (!fresh.adv?.battle || job.prepared.native&&canCutBattle(fresh.adv,policy)) &&
         !options.busy() && fresh.wildN === base,
       (fresh, firstWild) => {
         const entry = firstWild ?? fresh.wildN;
         return entry === base && fresh.wildN >= base && fresh.wildN <= base + 1 &&
           root.PCG_BERRIES.scope(fresh) === track.scope ? { entryK: entry } : null;
-      }, options.collapse);
+      }, options.collapse,policy);
       if (!result.clicked) {
+        if(cutBattle&&!result.unavailable&&!result.reprepare){cutDenied=cutKey;cancel('截点外战斗未获原生确认，等待本战斗结算');return true;}
         if (/章节.*(?:未开放|未解锁)|Mega|mega|超级进化/.test(result.reason || '')) skipChapter(chId);
         else if (result.reprepare || result.unavailable) {
           if (result.unavailable) buttonFallback = track;
@@ -428,7 +439,7 @@
         root.PCG_BERRIES.scope(fresh) !== track.scope) {
         fail(track, '垫步进图状态未能确认，已停止；请重新选择目标'); return false;
       }
-      if (meter.cycling) meter.finish(observation, policy,adv.chapter,segment.count);
+      if (meter.cycling) meter.finish(cutBattle?{...observation,adv:{...observation.adv,battle:null}}:observation, policy,adv.chapter,segment.count);
       speedPolicy = routePolicy;
       meter.begin(measured(fresh), routePolicy);
       applyPending = false; routeSave = null;
@@ -454,7 +465,7 @@
       const isLeader = n => n?.type === 'gym' || n?.type === 'boss';
       const leaders = nodes?.reduce((indices,n,i)=>(isLeader(n)?[...indices,i]:indices),[]) || [];
       const boundary = !nodes ? '当前路线待核实' : policy === 'income' ? '不跳过馆主' : !segment?.count ? '无可刷草段'
-        : isLeader(node) && adv.battle ? '馆主战已开始，必须等待结算'
+        : isLeader(node) && adv.battle ? (canCutBattle(adv,policy)?'尾部普通馆主在刷法截点之外，可原生重开':'馆主战处于需保留范围，等待结算')
           : isLeader(node) && adv.node <= segment.end ? '中段馆主后仍有目标草段，按刷法保留'
             : leaders.some(i=>i>segment.end) ? '尾部馆主在截点之后；结算后尝试安全重开，非强制跳过'
               : leaders.length ? '馆主位于刷法截点内，正常结算' : '路线未标记馆主';

@@ -87,6 +87,19 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     assert.equal(await inspect('__openingPad.pad.meter.stats(1,"opening").rounds'),1);
     assert.equal(await inspect('__openingPad.pad.meter.testing'),true);
     assert.equal(await inspect('__openingPad.target.K'),565);
+    // 当前原生构建允许放弃截点外普通训练家，不能为前段草强等整场。
+    await inspect('__openingPad.pad.cancel();true');
+    await game('__navigationTest.save.adv.node=2;__navigationTest.save.adv.battle={kind:"trainer",enemies:[{id:25,shiny:false}]};true');
+    await inspect(`(()=>{const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
+      const target={id:619,K:base+463,j:6,entryK:base+457,entries:[base+457],safe:true,deferred:true,
+        scope:PCG_BERRIES.scope(state),lastBase:base};
+      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
+      window.__openingPad={target,pad};pad.pulse();return true;})()`);
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(await game('__navigationTest.calls.length'),start+4);
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'),['restart',1]);
+    assert.equal(await game('__navigationTest.save.wildN'),104);
+    assert.equal(await game('__navigationTest.save.adv.battle'),null);
   } finally {
     await inspect('__openingPad.pad.cancel();delete window.__openingPad;true');
     await game('__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');
@@ -175,5 +188,75 @@ module.exports.verifySwitch = async function verifySwitch(inspect, game) {
   } finally {
     await inspect('__switchPad.pad.cancel();delete window.__switchPad;true');
     await game('__navigationTest.save=__switchBefore;delete globalThis.__switchBefore;true');
+  }
+};
+
+// 仅注入 navigation-only 的本地合成游戏脚本。原生批量保存指纹与当前构建一致，
+// 但保存只记内存计数，不触碰真实游戏或测试页的 localStorage。
+module.exports.growthFixture = function growthFixture(source,fixture){
+  let original=null;
+  fixture.setupGrowth=kind=>{
+    if(original)throw Error('合成训练未恢复');
+    original={save:fixture.save,source:{...source}};
+    const prefix=kind==='candy'?'c:':'t:',uid='growth-original';
+    const mon={uid,id:716,level:5,xp:0,rank:5,shiny:true,reg:'kanto',taste:null,td:0};
+    const clone={...mon,uid:prefix+uid,src:uid},p=fixture.save={...original.save,mons:[mon],team:[uid],road:[uid],pension:{mons:[]},
+      items:{'exp-candy-big':0,'exp-candy-xl':0,'exp-candy-m':0,'exp-candy-s':114,'rare-candy':3,'mystery-candy':1,
+        'taste-spicy':30,'taste-sour':30,'taste-dry':30,'taste-bitter':30,'taste-sweet':30},
+      [kind]:{run:{floor:7,mons:[clone]}},adv:{...original.save.adv,node:0,nodes:[{type:'trainer',tower:7,candy:kind==='candy'}],tower:{kind},
+        battle:{kind:'trainer',tower:7,allies:[null,clone.uid],enemies:[{uid:'enemy',id:25,shiny:false}]}}};
+    const t=source,g={get S(){return fixture.save;}},values={'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':81};
+    let ct=false,Me=false,T=false,et=false,It=Date.now()-1000,saves=0,headers=0,refreshes=0,actions=[];
+    const He=m=>{ct=m};function me(){}function Le(){saves++;return true;}
+    function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}
+    const ITEM={atk:'taste-spicy',def:'taste-sour',spa:'taste-dry',spd:'taste-bitter',spe:'taste-sweet'};
+    const draw=(old,roll)=>{roll();roll();return {h:'atk',up:{spe:9.0377},sw:{},n:0};};
+    t.Game=g;t.__pcgGrowthSmoke=false;fixture.allowGrowthCompat=()=>{t.__pcgGrowthSmoke=true;};t.TabLock={lost:false,mine:()=>true};t.Clock={sure:true};t.Cloud={checking:false,touch(){}};t.App={current:'adventure',refreshHeader(){headers++;},refresh(){refreshes++;}};
+    t.CONFIG={MAX_LEVEL:100,EXP_CANDIES:Object.fromEntries(Object.keys(values).map(k=>[k,{}])),TASTES:{MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2}};
+    t.FORMS={baseOf:id=>id};t.TASTES={ORDER:Object.keys(ITEM),ITEM,draw,feed:(old,stat)=>({t:old,no:stat===old?.h})};
+    Object.assign(g,{DEX:{716:{legendary:true},25:{}},getMon:id=>id===clone.uid?clone:p.mons.find(m=>m.uid===id),bagOk:()=>null,
+      capFor:()=>100,capped:m=>m.level>=100,rankOf:m=>m.rank,xpForNext:()=>100,expCandyXp:k=>values[k],itemCount:k=>p.items[k]??0,
+      currentRegion:()=>({key:'kanto'}),holdSave:He,save:Oe,tastesOpen:()=>true,fixedRoll:(type,key,i)=>i===0?.1:.8,
+      useItem(id,key){const m=g.getMon(id);if(!m||m.level>=100||!g.itemCount(key))return null;const before=m.level;
+        if(key==='rare-candy'){m.level++;m.xp=0;}else if(values[key]){m.xp+=values[key];while(m.level<100&&m.xp>=100){m.level++;m.xp-=100;}}else return null;
+        if(m.level===100)m.xp=0;p.items[key]--;actions.push([id,key]);g.save();return {levels:m.level-before};},
+      useMystery(id){const m=g.getMon(id);if(!m||!g.itemCount('mystery-candy'))return null;const before=m.taste;let i=0;m.taste=draw(before,()=>g.fixedRoll('taste',id+':'+m.td,i++));m.td++;p.items['mystery-candy']--;actions.push([id,'mystery-candy']);g.save();return {taste:m.taste,before,trim:null};},
+      feedTaste(){throw Error('未授权普通颜色');}});
+    Object.defineProperties(g,{savedAt:{get:()=>It},saveFailed:{get:()=>et}});
+    fixture.growthResult=()=>({level:mon.level,td:mon.td,stock:{...p.items},actions:actions.slice(),saves,headers,refreshes,held:ct,
+      proof:JSON.stringify([p.adv,p[kind],p.team,p.road])});
+    return fixture.growthResult();
+  };
+  fixture.restoreGrowth=()=>{if(!original)return;fixture.save=original.save;for(const k of Object.keys(source))if(!(k in original.source))delete source[k];Object.assign(source,original.source);original=null;delete fixture.growthResult;};
+};
+module.exports.verifyGrowth=async function verifyGrowth(inspect,game){
+  const assert=require('node:assert/strict');
+  for(const kind of ['candy','tower']){
+    const before=await game(`__navigationTest.setupGrowth(${JSON.stringify(kind)})`);
+    try{
+      const unverified=await inspect(`(()=>{const n=PCG_NATIVE_NAVIGATION;return n.candyStatus({scope:n.liveScope(),uid:'growth-original',gateOnly:true});})()`);
+      assert.equal(unverified.safe,false,'合成 bundle 未授权时仍保持真实兼容保护');assert.equal(unverified.build,null);
+      await game('__navigationTest.allowGrowthCompat();true');
+      const result=await inspect(`(async()=>{
+        const N=PCG_NATIVE_NAVIGATION,P=PCG_CANDY_PLANNER,Q=PCG_NATURE_PLANNER,uid='growth-original',scope=N.liveScope(),options={target:100,policy:'saveRare',reserve:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};
+        let s=N.candyStatus({scope,uid});if(!s?.safe)return {error:'糖果状态 '+JSON.stringify(s)};
+        const plan=P.plan(s,options),use=plan?.use;if(!use||use['exp-candy-s']!==114||use['rare-candy']!==3)return {error:'配方 '+JSON.stringify(plan)};
+        const arm=N.candyArm({scope,uid,snapshot:s,options,use,wholeRecipe:true});if(!arm.ok||!arm.maxRecipe)return {error:'批量授权 '+JSON.stringify(arm)};
+        const remainder={...use};for(let i=0;i<20&&P.totalUse(remainder);i++){
+          const recipe=P.recipePrefix(remainder,Math.min(arm.maxRecipe,P.totalUse(remainder))),r=N.candyAct({scope,uid,before:s,recipe},arm.grant);
+          if(!r.ok){if(r.retryable){await new Promise(resolve=>setTimeout(resolve,10));continue;}return {error:'批量结果 '+JSON.stringify(r)};}
+          for(const k of P.ITEMS)remainder[k]-=r.verifiedUse[k];s=r.after;if(r.finished)break;await new Promise(resolve=>setTimeout(resolve,10));
+        }
+        if(P.totalUse(remainder)||s.mon.level!==100)return {error:'等级 '+JSON.stringify(s)};
+        const n=N.natureStatus({scope,uid,horizon:1});if(!n?.safe||!n.forecast?.length)return {error:'性格状态 '+JSON.stringify(n)};
+        const target=Q.natureOf(n.forecast[0].taste),cfg={enabled:true,scope,uid,target:{up:target.up,dn:target.dn,td:n.mon.td+1,boost:null},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:128,reserveRainbow:0,reserveFlavor:0,spentRainbow:0,spentFlavor:0};
+        const np=Q.plan(cfg,n,{now:Date.now()}),ng=N.natureArm(cfg);if(np.kind!=='rainbow'||!ng.ok)return {error:'性格授权 '+JSON.stringify([np,ng])};
+        const nr=N.natureAct(np.intent,ng.grant),prefix=${JSON.stringify(kind==='candy'?'c:':'t:')};
+        return {level:s.mon.level,natureOk:nr.ok,td:nr.after?.mon?.td,natureReason:nr.reason,candyClone:N.candyStatus({scope,uid:prefix+uid}),natureClone:N.natureStatus({scope,uid:prefix+uid})?.mon};
+      })()`);
+      assert.equal(result.error,undefined,kind+' '+result.error);assert.equal(result.level,100);assert.equal(result.natureOk,true,kind+' '+result.natureReason);assert.equal(result.td,1);assert.equal(result.candyClone,null);assert.equal(result.natureClone,null);
+      const after=await game('__navigationTest.growthResult()');
+      assert.equal(after.proof,before.proof,kind+' 战斗副本、队伍、路线不变');assert.equal(after.level,100);assert.equal(after.td,1);assert.equal(after.actions.length,118);assert.ok(after.actions.every(([uid])=>uid==='growth-original'));assert.equal(after.stock['exp-candy-s'],0);assert.equal(after.stock['rare-candy'],0);assert.equal(after.stock['mystery-candy'],0);assert.equal(after.held,false);assert.ok(after.saves>=3);assert.ok(after.headers>0);assert.equal(after.refreshes,0);
+    }finally{await game('__navigationTest.restoreGrowth();true');}
   }
 };

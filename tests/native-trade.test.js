@@ -199,3 +199,16 @@ test('独立糖果工厂/对战塔可从冒险页打开原生交换，楼层、�
   }
  }
 });
+
+test('独立塔原生 last 指向 c:/t: 战斗复制体，不误指旧冒险原始成员',()=>{
+ for(const kind of ['candy','tower']){
+  const h=nurseryHarness(),s=h.get(),prefix=kind==='candy'?'c:':'t:',floor=7;
+  const mon=s.mons[0];s.road=[mon.uid];mon.hp=20;
+  const last=h.native.PCG_TRADE_NATIVE.readOnlyLast;
+  assert.equal(last(s),mon.uid);
+  s[kind]={run:{floor,mons:[{uid:prefix+mon.uid,src:mon.uid,id:mon.id,hp:20}]}};
+  Object.assign(s.adv,{tower:{kind},node:0,nodes:[{type:'trainer',tower:floor,candy:kind==='candy'}],battle:{kind:'trainer',tower:floor,enemies:[{id:16}]}});
+  assert.equal(last(s),null);assert.deepEqual(Array.from(s.road),[mon.uid]);
+  s.adv.battle.tower++;assert.equal(last(s),mon.uid);
+ }
+});

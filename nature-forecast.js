@@ -52,7 +52,8 @@
   // eventTeams 与 link.stash.team 保存历史/其他地区配队，并不等同当前在场。
   // Game.activeTeam() 会改写 road，因此仅按原生当前路线、战斗和活动的实际成员作只读核对。
   function occupiedUids(save) {
-    const adv=save?.adv,lists=[save?.team,save?.road,adv?.battle?.allies,adv?.league?.team];
+    // 原生送出槽位允许中间 null，非空 UID 仍严格核实。
+    const adv=save?.adv,allies=adv?.battle?.allies,lists=[save?.team,save?.road,Array.isArray(allies)?allies.filter(u=>u!==null):allies,adv?.league?.team];
     const eventKeys=[];
     if(adv?.event&&!adv.event.raid&&adv.event.id!=null)eventKeys.push(String(adv.event.id));
     if(adv?.league?.reg!=null)eventKeys.push('league:'+adv.league.reg);

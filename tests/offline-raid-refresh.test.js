@@ -600,3 +600,22 @@ test('预测捕获时刻过于接近活动截止，保留任务而非自动跨�
  assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
  assert.match(h.data[JOB].error,/无法留足结算余量/);
 });
+
+test('原生普通神兽已登记但失去真实个体后再次进入捕获区，允许一次新任务，不被旧回执永久锁死',async()=>{
+ const DONE='pcg.offlineAutoReceipt.v1',t={kind:'zone',id:380,normal:true,foe:380};
+ for(const mode of ['lost','backpack','nursery','underground','lent','trade','unknown','rollback']){
+  const data={[CFG]:{on:true,limit:0},[JOB]:null,[DONE]:{owner:'[42,17]',side:null,target:t,tick:80000}};
+  const h=harness({noJob:true,title:false,data});
+  const s={...h.save(),lastTick:99000,dex:{380:{n:1}},mons:[],pension:{mons:[]},under:{slots:[]},zoneWins:{380:{at:90000}},adv:{zone:{id:380,foe:380}}};
+  if(mode==='backpack')s.mons=[{id:380}];if(mode==='nursery')s.pension.mons=[{mon:{id:380}}];
+  if(mode==='underground')s.under.slots=[{mons:[{id:380}]}];if(mode==='lent')s.under.slots=[{mons:[{id:380,lent:true}]}];
+  if(mode==='trade')s.worldOuts=[{mon:{id:380}}];if(mode==='unknown')s.under.slots=[{mons:['unknown-uid']}];
+  if(mode==='rollback'){s.lastTick=80000;delete s.zoneWins;}
+  h.setSave(s);const work=h.c.PCG_OFFLINE_AUTO_V2_API.tick();for(let i=0;i<12;i++)await flush();
+  const allowed=['lost','lent','trade'].includes(mode);
+  assert.equal(h.stats().reloads,allowed?1:0,mode);
+  if(allowed){assert.equal(h.data[JOB].target.foe,380);assert.equal(h.data[JOB].normalBaseline,90000);h.events.pagehide();}
+  else assert.equal(h.data[JOB],null,mode);
+  await h.runTick();await work;
+ }
+});

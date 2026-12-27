@@ -322,10 +322,25 @@ test('原生独立塔战可给自有 PC 原个体喂方块，不能喂塔内副�
  }
 });
 
-test('当前已核实糖果工厂原生浏览屏允许无关电脑性格方块，独立副本和战斗不变',()=>{
- const h=fixture(null,0,'9cd34683c1'),s=h.get(),floor=7;h.namespace.App.current='candy';
- s.candy={run:{floor,mons:[{uid:'c:t',src:'t',id:25}]}};
- s.adv={chapter:1,node:0,nodes:[{type:'trainer',tower:floor,candy:true}],tower:{kind:'candy'},battle:{kind:'trainer',tower:floor,allies:['c:t'],enemies:[{id:25,shiny:false}]}};
- const proof=JSON.stringify([s.adv,s.candy,s.team,s.road]),p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(a.ok,true,a.reason);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
- assert.deepEqual(h.calls,[['rainbow','y']]);assert.equal(JSON.stringify([s.adv,s.candy,s.team,s.road]),proof);
+test('当前原生糖果工厂与对战塔：队伍原体、复制源、电脑均可喂方块，副本和战斗不变',()=>{
+ for(const kind of ['candy','tower'])for(const team of [false,true]){
+  const h=fixture(null,0,'9cd34683c1'),s=h.get(),floor=7,source=team?'y':'t',prefix=kind==='candy'?'c:':'t:',copy=prefix+source;h.namespace.App.current=kind;
+  if(team){s.team=['y'];s.road=['y'];}h.g.DEX[25]={};s[kind]={run:{floor,mons:[{uid:copy,src:source,id:4,taste:null}]}};
+  const get=h.g.getMon;h.g.getMon=u=>u===copy?s[kind].run.mons[0]:get(u);
+  s.adv={chapter:1,node:0,nodes:[{type:'trainer',tower:floor,candy:kind==='candy'}],tower:{kind},battle:{kind:'trainer',tower:floor,allies:[null,copy],enemies:[{id:25,shiny:false}]}};
+  const proof=JSON.stringify([s.adv,s[kind],s.team,s.road]),p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(p.kind,'rainbow');assert.equal(a.ok,true,a.reason);assert.equal(h.bridge.natureStatus({uid:copy}).mon,null);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
+  assert.deepEqual(h.calls,[['rainbow','y']]);assert.equal(JSON.stringify([s.adv,s[kind],s.team,s.road]),proof);
+ }
+});
+
+test('已核实交易市场赌场浏览允许方块，真实模态仍暂停',()=>{
+ for(const screen of ['trade','market','casino']){
+  const h=fixture(null,0,'9cd34683c1');h.namespace.App.current=screen;const p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(p.kind,'rainbow');assert.equal(a.ok,true);
+  h.setModal(true);assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);h.setModal(false);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
+ }
+});
+
+test('已确定原生礼物选择仍可直接喂食，不跳过礼物；未知状态不执行',()=>{
+ const h=fixture(null,0,'9cd34683c1'),s=h.get(),gift={key:'gift1',items:['poke-ball']};s.adv={chapter:1,node:0,nodes:[{type:'gift',gift}],pending:{type:'gift',node:0,gift}};
+ const p=h.plan(),a=h.bridge.natureArm(h.cfg),before=JSON.stringify(s.adv);assert.equal(p.kind,'rainbow');assert.equal(a.ok,true);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.equal(JSON.stringify(s.adv),before);
 });

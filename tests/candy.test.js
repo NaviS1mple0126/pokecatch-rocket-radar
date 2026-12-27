@@ -180,7 +180,7 @@ test('等待中原报价变化、账号切换、明确暂停、超时均取消�
   const h=fixture('c66a5bfb29'),f=sessionFixture(h);battle(h);const s=h.read(),o=opts(11),q=P.plan(s,o);assert.ok(await f.session.start(s,o,q.use));
   if(cancel==='stop')f.session.stop();else h.advance(45001);safeGap(h);await f.step(10);assert.equal(f.session.state().phase,'paused');assert.equal(h.calls.length,0);
  }
- const h=fixture(),f=sessionFixture(h);battle(h);h.s.adv.battle.enemies[0].shiny=true;const s=h.read(),o=opts(11),q=P.plan(s,o);assert.equal(s.waitable,false);assert.equal(await f.session.start(s,o,q.use),false);
+ const h=fixture(),f=sessionFixture(h);battle(h);h.s.adv.pending={id:25};const s=h.read(),o=opts(11),q=P.plan(s,o);assert.equal(s.waitable,false);assert.equal(await f.session.start(s,o,q.use),false);
 });
 test('真实内容入口：当前队伍战斗状态快速变化，确认按钮不灰、同报价不重复重绘；离开糖果页取消',async()=>{
  const {boot}=require('./hud-selection-fixture.cjs'),native=fixture('c66a5bfb29'),store={},storage={get:async k=>typeof k==='string'?{[k]:structuredClone(store[k])}:structuredClone(store),set:async m=>Object.assign(store,structuredClone(m))};
@@ -395,13 +395,17 @@ test('已核实当前原生普通野怪/训练家/馆主: 战斗一直存在仍�
   assert.equal(h.requests.filter(r=>r.command==='candyAct').length,1);
  }
 });
-test('当前构建亦禁止异色、特殊/未知战斗、缺失敌人证据、离线、弹窗、捕获结算；普通战斗突然变特殊不再喂糖',async()=>{
- const variants=[h=>{h.s.adv.battle.enemies[0].shiny=true;},h=>{delete h.s.adv.battle.enemies[0].shiny;},h=>{h.g.DEX[25].legendary=true;},h=>{h.s.adv.battle.kind='unknown';},h=>{h.s.adv.nodes[0].type='static';},h=>{h.s.adv.battle.boss=true;},h=>{h.s.adv.battle.elite=1;},h=>{h.s.adv.nodes[0].phenom=true;},h=>{h.s.adv.pending={id:25};},h=>{h.s.adv.reward={};},h=>{h.s.adv.zone={id:25};},h=>{h.s.adv.tower={};},h=>{h.setModal(true);},h=>{h.namespace.Adventure.simulating=true;}];
+test('当前原生特殊战斗直接允许糖果，未知身份、离线、弹窗、捕获结算不执行',async()=>{
+ for(const change of [h=>{h.s.adv.battle.enemies[0].shiny=true;},h=>{h.g.DEX[25].legendary=true;},h=>{h.s.adv.battle.boss=true;},h=>{h.s.adv.battle.elite=1;},h=>{h.s.adv.nodes[0].phenom=true;},h=>{h.s.adv.zone={id:25};},h=>{h.s.adv.battle.kind=h.s.adv.nodes[0].type='static';}]){
+  const h=fixture();battle(h);change(h);const s=h.read(),o=opts(11),f=sessionFixture(h,{}, {batchSize:16}),proof=JSON.stringify(h.s.adv);
+  assert.equal(s.safe,true,s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step();assert.equal(h.calls.length,9);assert.equal(JSON.stringify(h.s.adv),proof);
+ }
+ const variants=[h=>{h.s.adv.battle.enemies[0].id=999;},h=>{h.s.adv.battle.allies=['ghost'];},h=>{h.s.adv.battle.kind='unknown';},h=>{h.s.adv.nodes[0].type='static';},h=>{h.s.adv.pending={id:25};},h=>{h.s.adv.reward={};},h=>{h.s.adv.tower={};},h=>{h.setModal(true);},h=>{h.namespace.Adventure.simulating=true;}];
  for(const change of variants){
   const h=fixture();battle(h);change(h);const s=h.read(),o=opts(11);assert.ok(!s?.safe&&!s?.waitable,JSON.stringify({battle:h.s.adv.battle,reason:s?.reason}));
   const f=sessionFixture(h,{}, {batchSize:16});assert.equal(await f.session.start(s,o,s?P.plan(s,o)?.use:null),false);assert.equal(h.calls.length,0);
  }
- const h=fixture();battle(h);const s=h.read(),f=sessionFixture(h,{}, {batchSize:16}),o=opts(11);assert.ok(await f.session.start(s,o,P.plan(s,o).use));h.s.adv.battle.enemies[0].shiny=true;await f.step(10);assert.equal(h.calls.length,0);
+ const h=fixture();battle(h);const s=h.read(),f=sessionFixture(h,{}, {batchSize:16}),o=opts(11);assert.ok(await f.session.start(s,o,P.plan(s,o).use));h.s.adv.pending={id:25};await f.step(10);assert.equal(h.calls.length,0);
 });
 test('普通战斗批次后自然经验可减少原配方，重新授权也不扩大每种糖上限',async()=>{
  const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});
@@ -548,32 +552,32 @@ test('糖果工厂当前战斗中无关电脑哲尔尼亚斯可直接喂114经�
  assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,117);assert.equal(JSON.stringify([n.s.adv,n.s.candy,n.s.team,n.s.road]),proof);assert.match(el('candy-receipt').innerHTML,/经验糖 114 颗.*神奇糖果 3 颗/);
  assert.equal(n.saveControl.refreshes(),0);assert.ok(n.headers()>0);assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');
 });
-test('工厂与对战塔明确无关电脑可喂，其他浏览屏没有误阻；参与原体、伪副本/楼层、结算、异色敌人仍保护',async()=>{
+test('工厂与对战塔原体可喂，其他浏览屏没有误阻；伪副本/楼层、结算仍保护',async()=>{
  for(const [kind,screen] of [['candy','candy'],['tower','tower'],['candy','team']]){
   const h=factoryPc(kind,screen),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
   assert.equal(s.safe,true,kind+' '+screen+':'+s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(12);assert.equal(h.g.getMon('y').level,100);assert.equal(h.calls.length,117);assert.ok(h.saveControl.refreshes()>0);
  }
- for(const change of [h=>{h.s.team.push('y');},h=>{h.s.candy.run.mons.push({uid:'c:y',src:'y',id:716});},h=>{h.s.candy.run.mons[0].uid='wrong';},h=>{h.s.adv.battle.allies=['c:ghost'];},h=>{h.s.adv.battle.tower=8;},h=>{h.s.adv.pending={id:25};},h=>{h.s.adv.reward={};},h=>{h.s.adv.battle.enemies[0].shiny=true;},h=>{h.setModal(true);},h=>{h.namespace.Cloud.checking=true;}]){
+ for(const change of [h=>{h.s.candy.run.mons[0].uid='wrong';},h=>{h.s.adv.battle.allies=['c:ghost'];},h=>{h.s.adv.battle.tower=8;},h=>{h.s.adv.pending={id:25};},h=>{h.s.adv.reward={};},h=>{h.setModal(true);},h=>{h.namespace.Cloud.checking=true;}]){
   const h=factoryPc();change(h);const s=h.read();assert.ok(!s?.safe&&!s?.waitable,JSON.stringify({reason:s?.reason,battle:h.s.adv.battle}));assert.equal(h.calls.length,0);
  }
 });
-test('方块工厂播放动画时，仅已核实无关电脑允许培养，实际参战UID不动且不重建动画',async()=>{
+test('方块工厂已结算播放动画时原体可以培养且不重建动画',async()=>{
  const h=maxRecipeFixture();h.s.team=['t'];h.s.road=['t'];h.s.bloc={last:{team:['t']}};
  h.namespace.App.current='bloc';h.namespace.Screens.bloc={playing:()=>true};let headers=0;h.namespace.App.refreshHeader=()=>{headers++;};
  const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.equal(s.safe,true,s.reason);
  assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);assert.equal(h.g.getMon('y').level,100);assert.equal(h.saveControl.refreshes(),0);assert.ok(headers>0);assert.equal(h.namespace.Screens.bloc.playing(),true);
- const n=fixture();n.namespace.App.current='bloc';n.namespace.Screens.bloc={playing:()=>true};n.s.bloc={last:{team:['y']}};assert.equal(n.read().safe,false);
+ const n=fixture();n.namespace.App.current='bloc';n.namespace.Screens.bloc={playing:()=>true};n.s.bloc={last:{team:['y']}};n.s.team.push('y');assert.equal(n.read().safe,true);
 });
-test('已核实原生浏览 candy/bloc/fete/megaRaid/noel 不误阻，交易市场等页面及未知动画保持只读',()=>{
- for(const screen of ['candy','bloc','fete','megaRaid','noel','tower','team','pokedex','pension','map','shop','achievements','gems','underground','event','raid','friends','adventure']){
+test('已核实原生浏览 candy/bloc/fete/megaRaid/noel 不误阻，未知页面及未知动画保持只读',()=>{
+ for(const screen of ['candy','bloc','fete','megaRaid','noel','trade','market','casino','tower','team','pokedex','pension','map','shop','achievements','gems','underground','event','raid','friends','adventure']){
   const h=fixture();h.namespace.App.current=screen;if(screen==='bloc')h.namespace.Screens.bloc={playing:()=>false};assert.equal(h.read().safe,true,screen+':'+h.read().reason);
  }
- for(const screen of ['trade','market','casino','admin','unknown','bloc']){
+ for(const screen of ['admin','unknown','bloc']){
   const h=fixture();h.namespace.App.current=screen;assert.equal(h.read().safe,false,screen);
  }
 });
 
-test('已核实联赛训练战/精英馆主以及普通活动战只允许无关电脑个体，参战、未知节点和结算仍阻断',async()=>{
+test('已核实联赛训练战/精英馆主以及普通活动战允许原体，未知节点和结算仍阻断',async()=>{
  function setup(kind){
   const h=factoryPc(),a=h.s.adv;delete a.tower;delete h.s.candy;
   const gym=kind==='elite',event=kind==='event';a.nodes=[{type:gym?'gym':'trainer',...(event?{event:true}:gym?{leagueElite:1}:{league:true})}];
@@ -584,8 +588,33 @@ test('已核实联赛训练战/精英馆主以及普通活动战只允许无关�
  for(const kind of ['league','elite','event']){
   const h=setup(kind),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16}),proof=JSON.stringify([h.s.adv,h.s.team,h.s.road]);
   assert.equal(s.safe,true,kind+': '+s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(12);assert.equal(h.g.getMon('y').level,100);assert.equal(JSON.stringify([h.s.adv,h.s.team,h.s.road]),proof);
-  for(const change of [x=>{x.s.adv.battle.allies=['y'];}, x=>{x.s.adv.nodes[0]={type:'wild'};}, x=>{x.s.adv.pending={};},x=>{x.s.adv.battle.enemies[0].shiny=true;}]){
+  for(const change of [x=>{x.s.adv.battle.allies=['ghost'];}, x=>{x.s.adv.nodes[0]={type:'wild'};}, x=>{x.s.adv.pending={};}]){
    const n=setup(kind);change(n);assert.equal(n.read().safe,false,kind);assert.deepEqual(n.calls,[]);
   }
+ }
+});
+
+test('真实养成入口：糖果工厂/对战塔原始队伍成员也是当前战斗副本来源，原体117颗培养不改变副本',async()=>{
+ for(const kind of ['candy','tower']){
+  const n=factoryPc(kind),prefix=kind==='candy'?'c:':'t:';n.s.team=['y'];n.s.road=['y'];n.s[kind].run.mons=[{uid:prefix+'y',src:'y',id:716,level:5,xp:0,shiny:true}];n.s.adv.battle.allies=[null,prefix+'y'];
+  const proof=JSON.stringify([n.s.adv,n.s[kind],n.s.team,n.s.road]),f=await uiFixture(n),{el}=f;f.pick('y');
+  assert.equal(n.read().safe,true,n.read().reason);assert.equal(el('candy-start').disabled,false);assert.equal(n.bridge.candyStatus({scope:n.scope,uid:prefix+'y'}),null);
+  el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});for(let i=0;i<12&&n.g.getMon('y').level<100;i++)await f.fast();
+  assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,117);assert.equal(JSON.stringify([n.s.adv,n.s[kind],n.s.team,n.s.road]),proof);assert.equal(n.saveControl.refreshes(),0);assert.ok(n.headers()>0);
+ }
+});
+
+test('已核实原生交易市场赌场浏览页可喂原体，真实弹窗仍阻止，完成仅刷新头部',async()=>{
+ for(const screen of ['trade','market','casino']){
+  const h=maxRecipeFixture();h.namespace.App.current=screen;let header=0;h.namespace.App.refreshHeader=()=>{header++;};
+  h.setModal(true);assert.equal(h.read().safe,false);h.setModal(false);const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+  assert.equal(s.safe,true,s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);assert.equal(h.g.getMon('y').level,100);assert.equal(h.saveControl.refreshes(),0);assert.ok(header>0);
+ }
+});
+
+test('原生已确定礼物/谜题待选择且无模态：喂糖不跳过选择、不重建页面；未知待确认仍阻断',async()=>{
+ for(const type of ['gift','riddle']){
+  const h=maxRecipeFixture(),a=h.s.adv,field=type==='gift'?{key:'gift1',items:['poke-ball','great-ball']}:{key:'riddle1'};Object.assign(a,{battle:null,node:0,nodes:[{type,[type]:field}],pending:{type,node:0,[type]:field}});h.namespace.App.current='adventure';let header=0;h.namespace.App.refreshHeader=()=>header++;
+  const pending=JSON.stringify(a.pending),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.equal(s.safe,true,s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);assert.equal(h.g.getMon('y').level,100);assert.equal(JSON.stringify(a.pending),pending);assert.equal(h.saveControl.refreshes(),0);assert.ok(header>0);
  }
 });
