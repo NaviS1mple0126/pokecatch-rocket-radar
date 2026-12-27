@@ -27,11 +27,13 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const fake={liveScope:()=>scope,candyInventory:({offset=0,limit=100}={})=>{reads++;return {scope,complete:true,scanId:1,checked:1376,unreadable:0,teamCount:6,total:candidates.length,offset,nextOffset:offset+limit<candidates.length?offset+limit:null,rows:candidates.slice(offset,offset+limit).map(m=>({...m})),stock,values};},
       candyStatus:snapshot,candyArm(c){
         if(!safe||c.uid!==mon.uid||!P.same(c.snapshot,snapshot()))return {available:true,called:false,ok:false};
-        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000};
+        arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000,maxBatch:P.BATCH_LIMIT};
       },candyAct(i,g){
         const before=snapshot();if(!safe||i.uid!==mon.uid||g!==arms||!P.same(i.before,before)||!remaining[i.key])return {available:true,called:false,ok:false};
-        const after=P.next(before,i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});
-        return {available:true,ok:true,called:true,after:snapshot(),finished:!Object.values(remaining).some(n=>n>0)};
+        const count=i.count??1;
+        if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>remaining[i.key])return {available:true,called:false,ok:false};
+        for(let n=0;n<count;n++){const after=P.next(snapshot(),i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});}
+        return {available:true,ok:true,called:true,after:snapshot(),verifiedCount:count,finished:!Object.values(remaining).some(n=>n>0)};
       },candyDisarm(){}};
     async function drive(n=6,ms=160){for(let i=0;i<n;i++){ui.tick();await new Promise(r=>setTimeout(r,ms));ui.pulse();}}
     const scroller=fixture.closest('.pc-body');
@@ -70,6 +72,11 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return point();
       },
       changedInventory(){stock['rare-candy']++;safe=true;},
+      async prepareOrdinary(){
+        safe=true;get('back').click();await drive(4);get('list').querySelector('[data-uid="'+mon.uid+'"]').click();
+        get('target').value='63';get('target').dispatchEvent(new Event('input',{bubbles:true}));
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),waiting:get('start').textContent.includes('等待战斗间隙')};
+      },
       async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
     ui.pulse();await drive(5);
     const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
@@ -153,6 +160,9 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       state=await controls('window.__pcgCandySmoke.drive(3)');assert.ok(state.waitButton&&state.arms===1&&state.actions.length===oldActions);
       await controls('window.__pcgCandySmoke.changedInventory()');state=await controls('window.__pcgCandySmoke.drive(5)');
       assert.ok(!state.waitButton&&state.arms===1&&state.actions.length===oldActions&&/变化/.test(state.status),'变化取消原报价 '+JSON.stringify(state));
+      const ordinary=await controls('window.__pcgCandySmoke.prepareOrdinary()');assert.equal(ordinary.waiting,false);
+      await click(ordinary.point);state=await controls('window.__pcgCandySmoke.drive(10)');
+      assert.ok(state.level===63&&state.arms===2&&state.actions.length>oldActions&&state.actions.every(a=>a.safe&&a.uid==='candy-layout-fixture'),'普通安全状态直接批量执行 '+JSON.stringify(state));
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
   console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（队伍第二槽真实点击、360px及125%等效视窗）通过');

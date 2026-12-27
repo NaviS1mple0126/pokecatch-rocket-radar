@@ -2,7 +2,7 @@
 // any unresolved result blocks future cooking until the player reviews in-game.
 (function(root){
   'use strict';
-  function create({read,arm,act,disarm,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},clock=Date.now,status=()=>{},planner=root.PCG_CANDY_PLANNER}){
+  function create({read,arm,act,disarm,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},clock=Date.now,batchSize=1,status=()=>{},planner=root.PCG_CANDY_PLANNER}){
     const WAIT_MS=45000;let phase='off',cfg=null,grant=null,working=false,stopped=false,pending=null,blocked=null,nextAt=0,reviewId=0,lastNotice='';
     const key=s=>'pcg.candy.pending.v1:'+encodeURIComponent(s),P=planner,copy=x=>JSON.parse(JSON.stringify(x));
     const emit=text=>{const k=JSON.stringify([phase,text,blocked?.scope,cfg?.spent]);if(k===lastNotice)return;lastNotice=k;status({phase,text,working,blocked,spent:cfg?.spent??{}});};
@@ -37,7 +37,7 @@
       finally{working=false;}
       return ok;
     }
-    // Prior to the first grant only: natural progress may reduce the agreed cost.
+    // Before a grant or after a fully verified batch releases its old grant: natural progress may reduce the agreed cost.
     // Compare invariant identity/economy and overlapping level-cost table, then
     // re-run the unchanged strategy within the ORIGINAL per-item authorized caps.
     function reconcileWaiting(s){
@@ -47,9 +47,9 @@
         ['uid','id','rank','cap','location','shiny'].every(k=>a[k]===b?.[k])&&P.eq(before.stock,s.stock)&&P.eq(before.values,s.values)&&
         b.level>=a.level&&(b.level>a.level||b.xp>=a.xp)&&P.eq(before.costs.slice(b.level),s.costs.slice(b.level));
       if(!compatible){end('等待期间账号、精灵或库存已变化，请重新确认');return false;}
-      if(b.level>=cfg.initialEnd){cfg.before=s;end('战斗已自然达到确认目标，本次没有消耗糖果','done');return false;}
+      if(b.level>=cfg.initialEnd){cfg.before=s;end(P.ITEMS.some(k=>cfg.spent[k]>0)?'战斗已自然达到确认目标，已核实用量保留，不再喂糖':'战斗已自然达到确认目标，本次没有消耗糖果','done');return false;}
       const constrained={...cfg.options,target:cfg.initialEnd},q=P.plan(s,constrained);
-      if(!q||q.end!==cfg.initialEnd||!P.ITEMS.every(k=>P.nat(q.use[k])&&q.use[k]<=cfg.initialUse[k])||!Object.values(q.use).some(n=>n>0)){
+      if(!q||q.end!==cfg.initialEnd||!P.ITEMS.every(k=>P.nat(q.use[k])&&q.use[k]<=cfg.initialUse[k]-cfg.spent[k]&&q.use[k]<=cfg.remaining[k])||!Object.values(q.use).some(n=>n>0)){
         end('自然经验已变化，新的配方不在原确认用量内，请重新确认');return false;
       }
       cfg.adjusted=true;cfg.before=s;cfg.armOptions=constrained;cfg.remaining=copy(q.use);emit('已核实自然获得的经验，按原确认用量上限重新预算');return true;
@@ -60,7 +60,7 @@
       if(!s.safe||!guard(false))return true;
       const reply=arm({scope:cfg.scope,uid:cfg.uid,snapshot:s,options:cfg.armOptions,use:cfg.remaining});
       if(!reply?.ok||!Number.isSafeInteger(reply.grant)||!Number.isSafeInteger(reply.expires)||reply.expires<=clock()){end(reply?.reason||'原生糖果授权未确认');return false;}
-      grant={id:reply.grant,expires:reply.expires};cfg.before=s;phase='running';nextAt=0;emit(cfg.adjusted?'已计入自然获得经验，使用不超过原确认数量的方案开始培养':'已确认，开始培养');return true;
+      grant={id:reply.grant,expires:reply.expires,maxBatch:Math.max(1,Math.min(P.BATCH_LIMIT,Number.isSafeInteger(batchSize)?batchSize:1,Number.isSafeInteger(reply.maxBatch)?reply.maxBatch:1))};cfg.before=s;phase='running';nextAt=0;emit(cfg.adjusted?'已计入自然获得经验，使用不超过原确认数量的方案开始培养':'已确认，开始培养');return true;
     }
     function waitMore(reason){nextAt=clock()+150;emit((reason||'等待安全时机')+' · 可随时取消');}
     function stop(){
@@ -89,24 +89,46 @@
       if(!gate?.sourceReady||gate.scope!==cfg.scope||gate.build!==cfg.before.build)return end('账号或游戏版本已变化，请重新确认');
       if(!gate.safe){if(gate.waitable){waitMore(gate.reason);return;}return end(gate.reason||'现场条件已变化，请重新确认');}
       const s=readNow();
-      if(!fresh(s)||!P.same(s,cfg.before))return end('账号、精灵、经验、等级上限或库存已变化；请重新确认');
+      if(!fresh(s))return end('实时状态暂不可核实；请重新确认');
+      if(!P.same(s,cfg.before)){
+        // Re-arm only after a proved batch was completely journaled and no
+        // unresolved operation remains. Never extend per-item authority.
+        if(grant.maxBatch<=1||pending||blocked||!P.ITEMS.some(k=>cfg.spent[k]>0))
+          return end('账号、精灵、经验、等级上限或库存已变化；请重新确认');
+        revoke();phase='waiting';
+        if(!reconcileWaiting(s)||!tryArm(s)||phase!=='running')return;
+        // Recomputed denomination/order may differ only within the narrower cap.
+        // Enter the normal fresh read/lock path on the next pulse.
+        return;
+      }
       if(!s.safe||!guard(false)){if(s.waitable||s.safe){waitMore(s.reason||waitReason(false));return;}return end(s.reason||'现场条件已变化，请重新确认');}
       working=true;let held=false,sent=false;
       try{
         const previous=await get(cfg.scope);if(previous){blocked={scope:cfg.scope,record:previous};end('存在待确认糖果记录，停止');return;}
         if(stopped||!guard(false)){if(stopped)end('已暂停','paused');return;}
-        pending={v:1,scope:cfg.scope,uid:cfg.uid,key,before:P.proof(s),at:clock()};
+        const count=Math.min(grant.maxBatch,cfg.remaining[key]);pending={v:1,scope:cfg.scope,uid:cfg.uid,key,count,before:P.proof(s),at:clock()};
         await put(cfg.scope,pending);
         if(stopped||!guard(false)||!lock()){await put(cfg.scope,null);pending=null;if(stopped)end('已暂停','paused');return;}
         held=true;
         const live=readNow();
-        if(stopped||!fresh(live)||!P.same(live,s)){await put(cfg.scope,null);pending=null;end('原生条件已变化，未喂食');return;}
+        if(stopped||!fresh(live)||!P.same(live,s)){
+          await put(cfg.scope,null);pending=null;
+          // This intent was durably cleared and the native call has not run.
+          // Release the old grant, re-budget only proven natural XP and let
+          // the next pulse arm after this lock has been released.
+          if(!stopped&&fresh(live)&&live.safe&&guard(true)&&grant.maxBatch>1){
+            revoke();phase='waiting';reconcileWaiting(live);return;
+          }
+          end('原生条件已变化，未喂食');return;
+        }
         if(!live.safe||!guard(true)){await put(cfg.scope,null);pending=null;if(live.waitable||live.safe&&!guard(true)){waitMore(live.reason||waitReason(true));return;}end('原生条件已变化，未喂食');return;}
         sent=true;
-        const reply=act({scope:cfg.scope,uid:cfg.uid,key,before:live},grant.id);
+        const reply=act({scope:cfg.scope,uid:cfg.uid,key,count,before:live},grant.id);
         if(reply?.called===false&&reply.available===true){await put(cfg.scope,null);pending=null;end(reply.reason||'明确未调用，请重新确认');return;}
-        if(reply?.called!==true||reply.ok!==true||!fresh(reply.after)||!P.verified(live,reply.after,key)){blocked={scope:cfg.scope,record:pending};end('喂食结果待核实，禁止重试');return;}
-        cfg.remaining[key]--;cfg.spent[key]++;cfg.before=reply.after;cfg.idleDeadline=clock()+WAIT_MS;
+        const n=reply?.verifiedCount??(count===1&&reply?.ok===true?1:-1);
+        const verified=reply?.called===true&&P.nat(n)&&n<=count&&fresh(reply.after)&&(n===1?P.verified(live,reply.after,key):P.verifiedBatch(live,reply.after,key,n));
+        if(verified&&n>0){cfg.remaining[key]-=n;cfg.spent[key]+=n;cfg.before=reply.after;cfg.idleDeadline=clock()+WAIT_MS;}
+        if(!verified||reply.ok!==true||reply.unknown===true||n===0||n!==count&&!reply.finished&&reply.yielded!==true){blocked={scope:cfg.scope,record:pending};end('喂食结果待核实，禁止重试');return;}
         await put(cfg.scope,null);pending=null;
         if(reply.evolution){end('已核实喂食；有进化条件，请在游戏中处理后重新培养','paused');return;}
         const hasRemaining=Object.values(cfg.remaining).some(n=>n>0);
@@ -116,7 +138,7 @@
           else end('原生提前结束或实际等级未达确认等级，已核实消耗保留，请重新确认','paused');
         }else emit('已核实 Lv.'+reply.after.mon.level+'，继续培养');
       }catch{if(pending){blocked={scope:cfg.scope,record:pending};}end(sent?'操作结果或记录未确认，禁止重试':'存储核验失败，未喂食');}
-      finally{if(held)unlock();working=false;nextAt=clock()+100;}
+      finally{if(held)unlock();working=false;nextAt=clock()+(grant?.maxBatch>1?0:100);}
     }
     return {start,stop,pulse,review,clear,state:()=>({phase,working,blocked,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null,target:cfg?.initialEnd??null,requested:cfg?.options?.target??null,remaining:cfg?.remaining??null})};
   }

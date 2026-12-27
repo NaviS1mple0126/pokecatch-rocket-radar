@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,uid=x=>typeof x==='string'&&x.length>0&&x.length<=128&&!/^(?:c|t|f):/.test(x);
-  function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getActualBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
@@ -72,9 +72,19 @@
     // scope, compatibility, battle/modal and current active identities, not the PC.
     function availability(e,target){
       const occupied=root.PCG_NATURE_FORECAST?.occupiedUids?.(e.s),build=getBuild()||null,b=e.c.adv?.battle;
-      const inBattle=!!(b&&occupied?.has(target)),other=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null);
-      const reason=other||(inBattle?'队伍成员正在战斗，等待结算':'');
-      return {build,safe:!reason,waitable:!other&&inBattle&&['wild','trainer','gym'].includes(b.kind),reason};
+      const adv=e.c.adv,normalKinds=['wild','trainer','gym'],node=Array.isArray(adv.nodes)&&P.nat(adv.node)?adv.nodes[adv.node]:null;
+      const special=['roam','roamer','megaRaid','boss','raid','special','phenom','static','event','zone','tower','league','shiny','mask','veiled','spirit','elite','leagueElite','legendary','mythical','mega','unique'];
+      // 9cd34683c1 官方个体详情的糖果/Max按钮不限制普通战斗，原生 useItem 自行处理升级、HP及库存。
+      // 只有已静态核实的实际构建允许在普通战斗内操作；等价/历史构建仍沿用安全间隙模式。
+      const protectedStage=['pending','reward','event','zone','league','tower'].some(k=>adv[k]);
+      const ordinary=!!b&&normalKinds.includes(b.kind)&&node?.type===b.kind&&!special.some(k=>b[k]||node[k])&&!protectedStage&&
+        Array.isArray(b.enemies)&&b.enemies.length>0&&b.enemies.every(m=>m&&P.nat(m.id)&&m.id>0&&m.shiny===false&&!special.some(k=>m[k])&&e.g.DEX?.[m.id]&&
+          !['legendary','mythical','mega','unique'].some(k=>e.g.DEX[m.id][k]));
+      const inBattle=!!(b&&occupied?.has(target)),verifiedOrdinary=ordinary&&build==='9cd34683c1'&&getActualBuild()==='9cd34683c1';
+      const other=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null)||
+        (protectedStage||b&&!ordinary?'等待特殊或未核实战斗结算':'');
+      const waiting=inBattle&&!verifiedOrdinary,reason=other||(waiting?'队伍成员正在战斗，等待结算':'');
+      return {build,safe:!reason,waitable:!other&&waiting,reason};
     }
     function status(req,c){
       const e=env(c);if(!e?.ready||req.scope!==e.scope||!uid(req.uid))return null;
@@ -86,8 +96,8 @@
       for(let l=mon.level;l<mon.cap;l++)costs[l]=e.g.xpForNext(l,raw);
       let rankBudget=null;
       try{const r=e.ns.Underground?.rankOf?.(raw);if(mon.rank<5&&r?.next===mon.rank+1&&r.need===r.next&&nat(r.have)&&Array.isArray(r.kinds)&&r.kinds.every(x=>typeof x.key==='string'&&/^[a-z]+:[0-4]$/.test(x.key)&&nat(x.have))&&r.kinds.reduce((n,x)=>n+x.have,0)===r.have)rankBudget={next:r.next,need:r.need,have:r.have,kinds:r.kinds.map(x=>({key:x.key,have:x.have}))};}catch{}
-      // Avoid adjusting an active fighter's stats mid-battle. No useItem during a
-      // special/unknown battle or any modal; PC-only members may safely be fed.
+      // Special/unknown encounters still fail closed; the verified ordinary
+      // battle path uses the same native item entry point as the game detail UI.
       const result={scope:e.scope,observedAt:now(),sourceReady:true,...gate,mon,region,costs,...values,rankBudget};
       return P.valid(result)?result:null;
     }
@@ -99,7 +109,7 @@
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');
       grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live};
-      return {available:true,ok:true,grant:grant.id,expires:grant.expires};
+      return {available:true,ok:true,grant:grant.id,expires:grant.expires,maxBatch:P.BATCH_LIMIT};
     }
     function act(req,c){
       if(!nat(req.action)||req.action<=lastAction||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('操作已过期');
@@ -107,15 +117,24 @@
       if(!b||req.grant!==b.id||b.expires<=now()||x?.scope!==b.scope||x.uid!==b.uid||!P.ITEMS.includes(x.key))return fail('无有效糖果授权');
       const live=status(x,c),key=P.ITEMS.find(k=>b.remaining[k]>0);
       if(!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)||x.key!==key||!b.remaining[key]){grant=null;return fail('现场状态、名单或剩余授权已变化');}
-      const next=P.next(live,key);if(!next||next.level>b.target){grant=null;return fail('喂食可能超过确认目标');}
-      try{
-        const e=env(c),value=e.g.useItem(b.uid,key),after=status(x,context());
-        if(!value||!after||!P.verified(live,after,key)){grant=null;return unknown('原生喂食结果待核实，禁止重试');}
-        b.remaining[key]--;b.before=after;
-        const evolution=!!value.evolve,finished=evolution||!Object.values(b.remaining).some(n=>n>0);
-        if(finished)grant=null;
-        return {available:true,called:true,ok:true,after,evolution,finished};
-      }catch{grant=null;return unknown('原生结果待核实，禁止重试');}
+      const count=x.count??1;if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>b.remaining[key]){grant=null;return fail('批量数量超过确认授权');}
+      let before=live,verifiedCount=0;const started=now();
+      const partial=(reason,ambiguous=false)=>{grant=null;return verifiedCount||ambiguous?{available:true,called:true,ok:!ambiguous,finished:true,unknown:ambiguous,after:before,verifiedCount,reason}:fail(reason);};
+      for(let i=0;i<count;i++){
+        // Each native call has its own exact before/after evidence. No native save
+        // suppression, raw XP edits, or quantity-as-evolution argument.
+        const next=P.next(before,key);if(!next||next.level>b.target)return partial('喂食可能超过确认目标');
+        try{
+          const e=env(),current=status(x,context());if(!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
+          const value=e.g.useItem(b.uid,key),after=status(x,context());
+          if(!value||!after||!P.verified(before,after,key))return partial('原生喂食结果待核实，禁止重试',true);
+          b.remaining[key]--;b.before=before=after;verifiedCount++;
+          const evolution=!!value.evolve,finished=evolution||!Object.values(b.remaining).some(n=>n>0);
+          if(finished){grant=null;return {available:true,called:true,ok:true,after,evolution,finished,verifiedCount};}
+          if(i+1<count&&now()-started>=60)return {available:true,called:true,ok:true,after,evolution:false,finished:false,yielded:true,verifiedCount};
+        }catch{return partial('原生结果待核实，禁止重试',true);}
+      }
+      return {available:true,called:true,ok:true,after:before,evolution:false,finished:false,verifiedCount};
     }
     function disarm(req){if(!req||grant?.id===req.grant)grant=null;return {available:true,ok:true};}
     return {inventory,status,arm,act,disarm};

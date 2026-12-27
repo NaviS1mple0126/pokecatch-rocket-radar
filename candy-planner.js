@@ -83,6 +83,16 @@
     const n=next(before,key);if(!n)return false;
     return eq({...before.mon,...n},after.mon)&&ITEMS.every(k=>after.stock[k]===before.stock[k]-Number(k===key));
   }
-  const api={EXP,RARE,ITEMS,nat,counts,eq,valid,simulate,need,cover,plan,next,proof,same,verified};
+  const BATCH_LIMIT=16;
+  function verifiedBatch(before,after,key,count){
+    if(!nat(count)||count>BATCH_LIMIT||!valid(before)||!valid(after))return false;
+    let s=before;
+    for(let i=0;i<count;i++){
+      const n=next(s,key);if(!n)return false;
+      s={...s,mon:{...s.mon,...n},stock:{...s.stock,[key]:s.stock[key]-1},costs:s.costs.map((cost,j)=>j<n.level?0:cost)};
+    }
+    return same(s,after);
+  }
+  const api={EXP,RARE,ITEMS,nat,counts,eq,valid,simulate,need,cover,plan,next,proof,same,verified,verifiedBatch,BATCH_LIMIT};
   root.PCG_CANDY_PLANNER=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
