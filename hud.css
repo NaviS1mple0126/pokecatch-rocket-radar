@@ -1771,14 +1771,14 @@
 }
 /* 次导航同样单行，窄窗保留完整文字与触控尺寸；溢出只滚动导航横轴。 */
 #pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs {
-  display:flex; flex-wrap:nowrap; gap:4px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin;
+  display:flex; flex-wrap:nowrap; gap:4px; padding-block:3px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin;
   overscroll-behavior-inline:contain; touch-action:pan-x pan-y;
 }
 #pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs button {
-  flex:1 0 auto; min-width:88px; max-width:none; padding-inline:8px; white-space:nowrap; min-height:42px;
+  flex:1 0 auto; min-width:88px; max-width:none; padding-inline:8px; white-space:nowrap; min-height:40px;
 }
 #pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs::-webkit-scrollbar { height:5px; }
-#pc-hud .pc-widget[data-panel-narrow="true"] #pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])) { --pc-subtab-height:57px; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])) { --pc-subtab-height:58px; }
 /* 窄窗进入独立性格个体详情后，二级导航退为详情的返回栏。
    主导航仍保留；返回名单自动恢复原二级导航及横向位置。 */
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-panel:has(> #pc-growth-nature-body:not([hidden]) #pc-nature-selected:not([hidden]))>.pc-growth-tabs { display:none; }

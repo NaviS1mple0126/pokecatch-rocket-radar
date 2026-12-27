@@ -66,7 +66,7 @@ test('养成与图鉴子导航固定在正文顶部，窄面板单行横向滚�
   assert.match(markup, /id="pc-collection-panel"[^>]*>\s*<div class="pc-growth-tabs pc-dex-tabs" role="tablist"/);
   assert.match(nursery,/\.pc-growth-tabs\{[^{}]*position:sticky;top:0;z-index:4;flex:0 0 auto;[^{}]*background:var\(--pc-bg\)/);
   assert.match(nursery,/--pc-subtab-height:51px;scroll-padding-top:var\(--pc-subtab-height\)/);
-  assert.match(hud,/data-panel-narrow="true"[^{}]*#pc-body:has[^{}]*\{ --pc-subtab-height:57px; \}/);
+  assert.match(hud,/data-panel-narrow="true"[^{}]*#pc-body:has[^{}]*\{ --pc-subtab-height:58px; \}/);
   assert.match(hud,/data-panel-narrow="true"[^{}]*>\.pc-growth-tabs \{[^{}]*display:flex; flex-wrap:nowrap;[^{}]*overflow-x:auto/);
   assert.match(nursery,/grid-auto-rows:42px;gap:6px;padding:4px 0/);
   assert.equal([...berry.matchAll(/position: sticky; top: var\(--pc-subtab-height, 0px\); z-index: 2/g)].length,2);

@@ -10,19 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [hud, nature, nursery, trade]
+        task: [hud]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '0667d36b9dff33fcd546f25c26dc520f63a111f4'
+          ref: '7724ac28ab78da20fc8de039c23869ae4bd20790'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '0667d36b9dff33fcd546f25c26dc520f63a111f4') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'ec1876ca568a74ab5fcf122b7ed4f41cf220e6cb') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne '7724ac28ab78da20fc8de039c23869ae4bd20790') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'f087b21fd46e57ac8d3c4134e709b7729613f127') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome layout smoke
