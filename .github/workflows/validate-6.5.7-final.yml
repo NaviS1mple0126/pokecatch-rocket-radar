@@ -1,0 +1,63 @@
+name: 6.5.7 candidate verification
+on:
+  push:
+    branches: [validation/6.5.7-windows-final]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [full, navigation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e0377356873fb4889c02c38fb1ec0294df4c1ac8
+          persist-credentials: false
+      - name: Verify exact source and restore bytes
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'e0377356873fb4889c02c38fb1ec0294df4c1ac8') { throw 'Wrong candidate' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Static checks, tests and package
+        if: matrix.suite == 'full'
+        shell: pwsh
+        run: |
+          node scripts/check.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/package.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: matrix.suite == 'full'
+        with:
+          name: candidate-6.5.7
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Independent local Chrome scenario
+        if: matrix.suite != 'full'
+        shell: pwsh
+        env:
+          PCG_SUITE: ${{ matrix.suite }}
+        run: |
+          $options = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
+          $chrome = $options | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $chrome) { throw 'Chrome unavailable' }
+          $env:PCG_BROWSER_EXE = $chrome
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          Write-Output "Chrome $((Get-Item -LiteralPath $chrome).VersionInfo.ProductVersion)"
+          node scripts/browser-smoke.cjs "--$env:PCG_SUITE"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
