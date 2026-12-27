@@ -1,0 +1,78 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {createHash,webcrypto}=require('node:crypto'),{nurseryHarness,advancedEggHarness}=require('./native-navigation-harness.cjs');
+const code=fs.readFileSync(require.resolve('../nursery-target-prediction.js'),'utf8'),origin='https://pokecatch-online.app';
+const hash=x=>createHash('sha256').update(x).digest('hex'),latest='9cd34683c1',asObj=x=>JSON.parse(JSON.stringify(x));
+const fixture=[
+ 't.SPECIALS=function(){special}t.KALOS={t.FORMS=function(){forms}t.CONFIG={PENSION:{pension},BERRY_BADGES:',
+ 'Object.values(a.PENSION.LAYS||{})family+a.DUP_XP_MARGIN)','{kanto2:"johto"}roster?.KALOS_PREVIEW)||',
+ '=a.PENSION,breeding=a.ONLINE_TRADE;','get eggServer(){local},async eggOpen(',
+ '.pension().mons.every(nurse});function other(){}NURSE_EGGS:','t.Clock=function(){clock}t.DayFile=',
+ 'WORLD_TRADE:{fees},MARKET:{','t.WorldTrade={exports}t.MarketFx=function(){',
+ 'function(){const a=()=>t.CONFIG.WORLD_TRADE,demand.SHINY_WAIT/1.2/abc>>>0}',
+ 'function mood(){}function speed(){}function atmosphere(){.SHINY_GOLDEN?.includes(temperature)}function tail(){}',
+ 'const{$:helper}=ui;market?.ON&&t.WorldTrade||null,matcher.worldOuts:[]',
+ 'function create(){posting.SHINY_TICK_FIRST};const result=order.roll>=Math.min(.95,judge);async function settle(){"world-back";receipt}function finish(){}',
+ 'async function cancel(){fee;"world-withdraw";return}async function after(){}','unrelated screen'
+].join('\n');
+// Compile a synthetic reviewed baseline in an isolated realm: only test pins differ from
+// production. Do not vendor the proprietary game or make CI fetch any external content.
+function fixtureCode(){
+ const f={};vm.runInNewContext(code.replace('{bind,inspect});','{bind,inspect,spans,section});'),f);
+ const C=f.PCG_GAME_COMPAT,pins=Object.fromEntries(Object.keys(C.spans).map(k=>{
+  const s=C.section(fixture,k);assert.ok(s,k);return [k,['no-fixture',hash(s)]];}));
+ return code.replace(/const pins=\{[\s\S]*?\};\nconst needs=/,'const pins='+JSON.stringify(pins)+';\nconst needs=');
+}
+const synthetic=fixtureCode();
+function env(source=fixture,{responseUrl,worker=false,cacheMiss=false}={}){
+ const build=hash(source).slice(0,10),url=origin+'/bundle/app.'+build+'.js',fetches=[],data=Buffer.from(source);
+ const res=()=>({ok:true,status:200,url:responseUrl??url,headers:{get:()=>null},body:new Blob([data]).stream()});
+ const e={URL,TextEncoder,TextDecoder,crypto:webcrypto,location:{origin},navigator:worker?{serviceWorker:{controller:{}}}:{},
+  async fetch(u,o){assert.equal(u,url);fetches.push(o);return cacheMiss?{status:504}:res();}};
+ if(worker)e.caches={match:async()=>cacheMiss?undefined:res()};
+ vm.runInNewContext(synthetic,e);return {e,build,url,data,fetches,C:e.PCG_GAME_COMPAT};
+}
+const n=()=>{};function modules(){return {Game:{pensionTick:n,hatchEgg:n,eggRate:n,fixedRoll:n,canLay:n,pensionLayers:n,isDup:n,walletMoney:n,tierIndex:n},
+ CONFIG:{PENSION:{},WORLD_TRADE:{}},FORMS:{},SPECIALS:{},Cloud:{},Clock:{},WorldTrade:{mood:n,speed:n,moodLevel:n,delayMin:n,shinyDemand:n},Screens:{trade:{}}};}
+async function wait(fn){for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}assert.fail('timed out waiting for local verification');}
+test('离线能力证明：无关更新继续，相关更新只暂停对应功能，不把未知机制当成相同',async()=>{
+ for(const [from,to,invalid] of [
+ ['unrelated screen','new artwork',[]],['breeding','new egg rule',['egg']],['fee;"world-withdraw"','newFee;"world-withdraw"',['withdraw']],
+ ['posting.SHINY_TICK_FIRST','newPosting.SHINY_TICK_FIRST',['timing']],['matcher.worldOuts','newMatcher.worldOuts',['trade','timing','withdraw']],
+ ['temperature','different weather',['trade','timing','withdraw']],['PENSION:{pension}','PENSION:{changed}', ['egg']]]){
+  const x=env(fixture.replace(from,to)),got=await x.C.inspect(x.data,x.build);
+  for(const cap of ['egg','trade','timing','withdraw'])assert.equal(got[cap],invalid.includes(cap)?null:latest,from+' '+cap);
+  assert.deepEqual(asObj(await x.C.inspect(x.data,'0123456789')),{});
+ }
+});
+test('同一页面只异步核实一次；不跨命名空间/运行函数复用，缓存失败有明确诊断',async()=>{
+ const x=env(),ns=modules(),f=x.C.bind(x.url,ns);
+ assert.equal(f('trade',{}),null);assert.equal(f('timing',ns),null);
+ assert.match(f.reason('timing'),/正在/);await wait(()=>!!f('timing',ns));
+ assert.deepEqual(x.fetches.map(o=>[o.cache,o.mode,o.redirect]),[['only-if-cached','same-origin','error']]);
+ for(let i=0;i<100;i++)assert.equal(f('withdraw',ns),latest);
+ ns.WorldTrade.speed=()=>.6;assert.equal(f('withdraw',ns),null);assert.match(f.reason('withdraw'),/模块已变化/);
+ assert.equal(f('timing',ns),null);ns.WorldTrade.speed=n;assert.equal(f('timing',ns),null);
+ assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,1);
+ const bad=env(fixture,{cacheMiss:true,worker:true});const g=bad.C.bind(bad.url,ns);g('egg',ns);await wait(()=>/缓存/.test(g.reason('egg')));
+ assert.equal(g('egg',ns),null);assert.equal(bad.fetches.length,0,'Service Worker must not intercept a request');
+ const moved=env(fixture,{responseUrl:'https://other.invalid'}),r=moved.C.bind(moved.url,ns);r('trade',ns);await wait(()=>/缓存/.test(r.reason('trade')));
+ assert.equal(r('trade',ns),null);assert.equal(r('made-up',ns),null);
+});
+test('真实玩家入口：未来构建先不显示交易预测，单次本机核实后同一份只读订单恢复预测',async()=>{
+ const x=env(fixture+'new patch'),h=nurseryHarness({build:x.build,beforeCapture(native){
+  Object.assign(native,{crypto:webcrypto,TextEncoder,TextDecoder,fetch:x.e.fetch});vm.runInContext(synthetic,native);
+ }});
+ const ns=h.namespace,start=1798252740000;
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};ns.WorldTrade={speed:()=>1,mood:()=>1};
+ ns.Screens.trade={};const o={id:'world-'+start,at:start,expires:start+7200000,world:true,mon:{id:10,uid:'give',shiny:true},
+  want:1,tx:10,tp:0,tf:0,sure:false,ready:0};h.set({...h.get(),worldOuts:[o],tradeLog:[]});const original=JSON.stringify(h.get());
+ const read=()=>h.bridge.tradeNotice().offers[0];
+ assert.equal(read().forecast,undefined);await wait(()=>read().forecast?.outcome==='return');assert.equal(read().verdict,'waiting');
+ assert.equal(JSON.stringify(h.get()),original);assert.deepEqual(h.calls,[]);assert.equal(x.fetches.length,1);
+});
+
+test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当作普通蛋领取',()=>{
+ const h=advancedEggHarness({build:'0123456789'});h.namespace.Cloud.eggServer=false;
+ assert.equal(h.bridge.nurseryCycle([],true).eggs[0].disposition,'unknown');assert.equal(h.rolls(),0);assert.deepEqual(h.calls,[]);
+});

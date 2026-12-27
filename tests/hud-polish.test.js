@@ -59,14 +59,15 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.match(treatment,/\.pc-dex-identity \.pc-mon-thumb \{ flex: 0 0 44px; width: 44px; height: 44px; \}/);
 });
 
-test('养成与图鉴子导航固定在正文顶部，窄面板两行不遮挡果子暂停操作', () => {
+test('养成与图鉴子导航固定在正文顶部，窄面板单行横向滚动且不遮挡果子暂停操作', () => {
   const nursery=read('nursery.css');
   const markup=require('./helpers.cjs').load().PCG_HUD_UI.markup;
   assert.match(markup, /id="pc-growth-panel"[^>]*>\s*<div class="pc-growth-tabs" role="tablist"/);
   assert.match(markup, /id="pc-collection-panel"[^>]*>\s*<div class="pc-growth-tabs pc-dex-tabs" role="tablist"/);
   assert.match(nursery,/\.pc-growth-tabs\{[^{}]*position:sticky;top:0;z-index:4;flex:0 0 auto;[^{}]*background:var\(--pc-bg\)/);
   assert.match(nursery,/--pc-subtab-height:51px;scroll-padding-top:var\(--pc-subtab-height\)/);
-  assert.match(nursery,/\[data-panel-tight="true"\][^{}]*#pc-growth-panel:not\(\[hidden\]\)[^{}]*\{--pc-subtab-height:99px\}/);
+  assert.match(hud,/data-panel-narrow="true"[^{}]*#pc-body:has[^{}]*\{ --pc-subtab-height:58px; \}/);
+  assert.match(hud,/data-panel-narrow="true"[^{}]*>\.pc-growth-tabs \{[^{}]*display:flex; flex-wrap:nowrap;[^{}]*overflow-x:auto/);
   assert.match(nursery,/grid-auto-rows:42px;gap:6px;padding:4px 0/);
   assert.equal([...berry.matchAll(/position: sticky; top: var\(--pc-subtab-height, 0px\); z-index: 2/g)].length,2);
 });

@@ -210,5 +210,67 @@
     return {ready:true,reason,scope:snapshot.scope,day:snapshot.day,steps,cost,byWallet:Object.fromEntries(byWallet),
       remainingQuotas:[0,1,2].map(tier=>({tier,available:quota.get(tier)??null})),remainingSlots};
   }
-  root.PCG_TRADE_PLAN={account,project,filter,batch,speciesValue};
+  // Compare complete fixed-duration listing windows, not the current hour alone.
+  // No offer ID, random draw, spend, save or game action takes part in this calculation.
+  const H=3600000,M=60000,policies=['smart','now','active'];
+  function listingTime({policy,job,market,now,resetAt,firstWait,verified}={}){
+    const go=reason=>({wait:false,reason}),later=(at,reason)=>({wait:true,at,reason});
+    if(!policies.includes(policy)||policy==='now')return go('立即挂单');
+    if(job?.kind!=='post')return go('仅对新推荐挂单择时');
+    if(job.matchSure===true||job.demand===3)return go(job.matchSure?'保底匹配，立即挂单':'高需求，优先挂单');
+    if(!Number.isFinite(now)||!Number.isFinite(resetAt)||resetAt<=now)return policy==='active'?later(null,'等待游戏时钟确认'):go('时钟未核实，按原方式挂单');
+    const deadline=resetAt-10*M,end=Math.min(deadline,(firstWait||now)+90*M);
+    if(now>=deadline)return go('即将每日重置，不再等待');
+    const valid=r=>Number.isSafeInteger(r?.start)&&Number.isInteger(r.level)&&r.level>=0&&r.level<=3&&Number.isFinite(r.speed)&&r.speed>0&&r.speed<=10;
+    const start=Math.floor(now/H)*H,rows=new Map();
+    if(valid(market)&&market.start===start&&market.end===start+H){
+      rows.set(start,market);
+      for(const [i,r] of (Array.isArray(market.future)?market.future.slice(0,6):[]).entries()){
+        if(!valid(r)||r.start!==start+(i+1)*H)break;rows.set(r.start,r);
+      }
+    }
+    const current=rows.get(start),future=[...rows.values()].slice(1);
+    if(policy==='active'){
+      if(current?.level>=2)return go('当前市场活跃，立即挂单');
+      const next=future.find(r=>r.level>=2);
+      return later(Math.min(next?.start??(start+H),deadline),current?'等待活跃市场':'氛围未核实，等待重查');
+    }
+    if(now>=end)return go('已达到本轮等待上限，立即挂单');
+    if(!current||verified!==true)return go('择时数据未核实，按原方式挂单');
+    if(current.level===3)return go('当前市场火爆，立即挂单');
+    const c=market.listing,d=job.demand,read=v=>Array.isArray(v)?v[d]:v,between=(n,a,b)=>Number.isFinite(n)&&n>=a&&n<=b;
+    if(!c||![1,2].includes(d)||!between(c.life,6,360)||!between(c.jitter,0,.95)||!between(job.demandMinutes,.001,1440))return go('有效期或需求未核实，按原方式挂单');
+    const tick=read(c.tick),min=read(c.min),slow=read(c.slow),first=read(c.first),floor=read(c.floor),target=read(c.target);
+    if(!between(tick,.1,1440)||!between(min,0,1440)||!between(slow,.01,100)||!between(first,0,1)||!between(floor,0,1)||!between(c.decay,0,1)||!between(target,0,1440)||!between(c.after,0,1))return go('匹配规则未核实，按原方式挂单');
+    // Sum each tick's native opportunity weight; this is NOT a probability of sale.
+    // Cutoff is 5 minutes before native expiry. Re-read speed at each tick's start;
+    // native first-tick jitter is unknown before posting, so require agreement
+    // across five scenarios (including both endpoints), without predicting an RNG roll.
+    function window(at,j){
+      const cutoff=at+(c.life-5)*M;
+      if(!rows.has(Math.floor(cutoff/H)*H))return null;
+      let t=at,count=0,weight=0;
+      for(let i=0;i<1000;i++){
+        const r=rows.get(Math.floor(t/H)*H);if(!r)return null;
+        t+=(i===0?Math.max(min,job.demandMinutes*slow)*(1+j*c.jitter)||tick:tick)*M/r.speed;
+        if(t>cutoff)return {count,weight};
+        count++;weight+=Math.max(floor,first*c.decay**i)*(target&&t>at+target*M?c.after:1);
+      }
+      return null;
+    }
+    const jit=[-1,-.5,0,.5,1],base=jit.map(j=>window(now,j));
+    if(base.some(x=>!x))return go('整段市场预报不足，按原方式挂单');
+    let best=null,bestGain=0;
+    for(const r of future){
+      if(r.start>=end||r.level<=current.level)continue;
+      const later=jit.map(j=>window(r.start,j));if(later.some(x=>!x))continue;
+      // Waiting costs player time: require >=2 extra attempts and a material gain
+      // in each scenario, increasing the hurdle as the wait approaches 90 min.
+      const minCount=Math.min(...later.map((x,i)=>x.count-base[i].count));
+      const gain=Math.min(...later.map((x,i)=>(x.weight-base[i].weight)/Math.max(.01,base[i].weight)));
+      if(minCount>=2&&gain>.10+(r.start-now)/H*.12&&gain>bestGain){best=r;bestGain=gain;}
+    }
+    return best?later(best.start,'稍后挂单的整段有效期有更多匹配机会'):go('现在挂单也享受后续氛围，无需等待');
+  }
+  root.PCG_TRADE_PLAN={account,project,filter,batch,speciesValue,listingTime};
 })(typeof window==='undefined'?globalThis:window);

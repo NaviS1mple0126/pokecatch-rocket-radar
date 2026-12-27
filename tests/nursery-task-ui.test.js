@@ -527,7 +527,7 @@ test('同蛋种共用目标数量、实际家族余量限制、孵化后确认�
  get('goal-qty').value='2';get('goal-save').onclick();await wait();assert.deepEqual(goal(),{id:175,quantity:2,parents:['kiss','tic'],allowNormal:false,task});
  a.projection({eggs:[...eggs,{uid:'hatch',id:175,shinyState:'shiny',parentUid:'kiss',familyKey:'family175',exactForm:true,eggIndex:10}],eggIndex:11});
  for(let i=0;i<3;i++)await advance();assert.match(get('parents').innerHTML,/待孵 1/);
- a.projection({eggs,eggIndex:11,ownedMatches:[{uid:'hatch',id:175,shiny:true}]});for(let i=0;i<3;i++)await advance();assert.match(get('parents').innerHTML,/已获 1 \/ 2/);
+ a.projection({eggs,eggIndex:11,ownedMatches:[{uid:'hatch',id:175,shiny:true}]});for(let i=0;i<3;i++)await advance();assert.match(get('parents').innerHTML,/已获 1 · 待孵 \d+ · 目标 2/);
  get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(goal().parents,['tic']);assert.equal(goal().task,task);
  get('pick').onclick();choose(get('parent-target'),'unverified');get('parent-add').onclick();await wait();assert.match(get('message').textContent,/家族余量.*待核实/);
  get('cancel').onclick();get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(memory[key].feed.breeding.targets,[]);
@@ -660,11 +660,15 @@ test('波克比家族已有两只异色并有同蛋种待孵一枚，新任务�
  a.projection({eggs:[egg]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss175');get('parent-add').onclick();await wait();
  const goal=()=>memory[queueKey(memory)].feed.breeding.targets[0];
  assert.equal(goal().quantity,2);for(let i=0;i<4;i++)await tick();
- assert.match(get('parents').innerHTML,/已获 0 \/ 2 · 待孵 1/);assert.match(get('parents').innerHTML,/家族已拥有 2 · 家族原生空位 2 · 本家族待孵闪 1 · 实际还可补 1/);assert.match(get('parents').innerHTML,/data-goal-card="175".*改目标.*data-goal-slot="175".*data-remove=/);
+ assert.match(get('parents').innerHTML,/还需产出 1 颗.*已获 0 · 待孵 1 · 目标 2/);assert.match(get('parents').innerHTML,/家族已拥有 2 · 家族原生空位 2 · 本家族待孵闪 1 · 实际还可补 1/);assert.match(get('parents').innerHTML,/data-goal-card="175".*改目标.*data-goal-slot="175".*data-remove=/);
  get('parents').onclick({target:{dataset:{goal:'175'}}});assert.equal(get('goal-qty').value,'2');assert.equal(get('goal-reload').hidden,true);assert.match(get('goal-proof').textContent,/已核实.*家族原生空位 2.*本家族待孵闪 1.*本任务 1/);assert.match(get('goal-limit').textContent,/累计目标上限 2.*实际还可补 1/);
- get('goal-qty').value='1';get('goal-qty').oninput();const orig=nav.nurseryCycle;
+ assert.match(get('parents').innerHTML,/<details data-family-proof="175"[^>]*><summary>家族详情.*家族原生空位 2/);
+ assert.equal(get('goal-needed').textContent,'还需产出 1 颗目标闪蛋');get('goal-minus').onclick();assert.equal(get('goal-qty').value,'1');assert.equal(get('goal-needed').textContent,'还需产出 0 颗目标闪蛋');assert.equal(get('goal-minus').disabled,true);
+ get('goal-plus').onclick();assert.equal(get('goal-qty').value,'2');assert.equal(get('goal-plus').disabled,true);
+ get('goal-one').onclick();get('goal-max').onclick();assert.equal(get('goal-qty').value,'2');get('goal-one').onclick();assert.equal(get('goal-qty').value,'1');assert.equal(goal().quantity,2);
+ const orig=nav.nurseryCycle;
  nav.nurseryCycle=(...args)=>{const x=orig(...args);return {...x,observedAt:x.observedAt-6000};};await tick();assert.equal(get('goal-reload').hidden,false);assert.equal(get('goal-save').disabled,true);assert.match(get('goal-proof').textContent,/未核实.*过期/);
- get('goal-reload').onclick();assert.match(get('goal-proof').textContent,/未核实.*过期/);assert.equal(goal().quantity,2);
+ get('goal-max').onclick();assert.equal(get('goal-max').disabled,true);assert.equal(get('goal-qty').value,'1');get('goal-reload').onclick();assert.match(get('goal-proof').textContent,/未核实.*过期/);assert.equal(goal().quantity,2);
  nav.nurseryCycle=orig;get('goal-reload').onclick();assert.equal(get('goal-reload').hidden,true);assert.equal(get('goal-save').disabled,false);assert.match(get('goal-proof').textContent,/已核实/);assert.equal(get('goal-qty').value,'1');assert.equal(goal().quantity,2);
  get('goal-cancel').onclick();assert.equal(goal().quantity,2);assert.equal(a.arms.length,0);
 });
@@ -683,9 +687,9 @@ test('波克比旧累计目标1已有一枚watch，第二枚同种待孵可纳�
  const egg=(uid,eggIndex)=>({uid,id:175,shinyState:'shiny',familyKey:'family175',exactForm:true,eggIndex});
  a.projection({eggs:[egg('one',8),egg('two',9)]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),m.uid);get('parent-qty').value='1';get('parent-add').onclick();await wait();
  const goal=()=>memory[queueKey(memory)].feed.breeding.targets[0];assert.equal(goal().quantity,1);for(let i=0;i<4;i++)await tick();
- assert.match(get('parents').innerHTML,/已获 0 \/ 1 · 待孵 1.*家族原生空位 2 · 本家族待孵闪 2 · 实际还可补 0/);get('parents').onclick({target:{dataset:{goal:'175'}}});
- assert.equal(get('goal-qty').value,'2');assert.equal(goal().quantity,1);assert.match(get('goal-limit').textContent,/累计目标上限 2.*实际还可补 0/);get('goal-save').onclick();await wait();assert.equal(goal().quantity,2);
- for(let i=0;i<4;i++)await tick();assert.match(get('parents').innerHTML,/已获 0 \/ 2 · 待孵 2.*实际还可补 0/);assert.equal(a.arms.length,0);
+ assert.match(get('parents').innerHTML,/等待孵化.*已获 0 · 待孵 1 · 目标 1.*家族原生空位 2 · 本家族待孵闪 2 · 实际还可补 0/);get('parents').onclick({target:{dataset:{goal:'175'}}});
+ assert.equal(get('goal-qty').value,'2');assert.equal(goal().quantity,1);assert.match(get('goal-limit').textContent,/累计目标上限 2.*实际还可补 0/);assert.equal(get('goal-needed').textContent,'还需产出 0 颗目标闪蛋');get('goal-save').onclick();await wait();assert.equal(goal().quantity,2);
+ for(let i=0;i<4;i++)await tick();assert.match(get('parents').innerHTML,/等待孵化.*已获 0 · 待孵 2 · 目标 2.*实际还可补 0/);assert.equal(a.arms.length,0);
 });
 
 test('繁育卡直接置顶、移除绑定实际UID；旧索引与个体不一致不执行',async()=>{
@@ -697,4 +701,14 @@ test('繁育卡直接置顶、移除绑定实际UID；旧索引与个体不一�
  get('parents').onclick({target:{dataset:{top:'1',uid:'other-p'}}});await wait();assert.deepEqual(list(),['other-p','parent']);
  get('parents').onclick({target:{dataset:{remove:'0',uid:'parent'}}});await wait();assert.deepEqual(list(),['other-p','parent']);
  get('parents').onclick({target:{dataset:{remove:'1',uid:'parent'}}});await wait();assert.deepEqual(list(),['other-p']);assert.equal(a.arms.length,0);
+});
+
+test('折叠卡只总结首选亲代下一枚：不借用后备亲代的自然闪预测，详情仍保留其操作',async()=>{
+ const mons=[['lead',468],['reserve',176]].map(([uid,id])=>({uid,id,eggSpecies:175,familyKey:'family175',familyRemaining:3,level:70,shiny:true,breedingEligible:true,location:'pc'}));
+ const a=page({},'native-a',true,mons),get=k=>getParent(a,k),tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
+ await tick();get('manage-parent').onclick();get('pick').onclick();for(const m of mons)choose(get('parent-target'),m.uid);get('parent-add').onclick();await wait();
+ a.projection({eggs:[],known:true,opportunities:mons.map((m,i)=>({uid:m.uid,eggId:175,classification:i?'natural':'ordinary',deterministic:true,capacity:{known:true,remaining:3,owned:1,familyKey:'family175'}}))});
+ for(let i=0;i<4;i++)await tick();const card=get('parents').innerHTML;
+ assert.match(card,/data-uid="lead".*首选亲代 · 下一枚普通.*<details data-family-proof="175"[^>]*><summary>家族详情 · 其他亲代 1.*data-uid="reserve"/);
+ assert.doesNotMatch(card,/下一枚自然闪/);assert.equal(a.arms.length,0);
 });

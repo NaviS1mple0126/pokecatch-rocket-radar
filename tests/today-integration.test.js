@@ -67,7 +67,7 @@ test('默认今日，四页签独立记忆正文位置及展开；显示真实�
   h.node('launcher').onclick();
   h.tick();
   assert.equal(h.statuses.length, 1); assert.equal(h.messages.length, 1);
-  assert.equal(h.node('today-candy-value').textContent, '1 / 3');
+  assert.equal(h.node('today-candy-value').textContent, '剩余 2 次');
   assert.equal(h.node('today-reset-short').textContent, '重置 11时');
   assert.equal(h.node('today-road-met').textContent, '—');
   assert.equal(h.messages[0].message.status.privateFixture, undefined);
@@ -96,7 +96,7 @@ test('默认今日，四页签独立记忆正文位置及展开；显示真实�
   h.node('launcher').onclick(); h.tab('today').onclick();
   assert.equal(h.node('body').scrollTop, 123);
   assert.equal(h.node('today-sources').open, true); assert.equal(panel.writes, writes);
-  assert.equal(h.node('today-candy-value').textContent, '2 / 3');
+  assert.equal(h.node('today-candy-value').textContent, '剩余 1 次');
   assert.equal(h.node('today-road-met').textContent, '4');
   assert.equal(h.node('today-road-caught').textContent, '2');
   h.tab('road').onclick(); assert.equal(h.node('body').scrollTop, 21);
@@ -369,7 +369,7 @@ test('真实今日入口：两项日常完成、护盾用完为3/7，捕获重�
   h.setLegends(make(arceus('held',0)));h.setScope('second-account');h.advance();
   assert.equal(headline(),'2 / 7');assert.equal(h.node('today-summary').textContent,'待做 4 · 待同步 1');
   assertProgress(2,7,'待做 4 · 待同步 1'); // 只画已证实的两项，不把未知活动记为完成
-  assert.equal(h.node('today-summary-sync').textContent,'待同步 1 项');assert.equal(h.node('today-event-arceus').dataset.state,'unknown');
+  assert.equal(h.node('today-summary-sync').textContent,'待同步 1');assert.equal(h.node('today-event-arceus').dataset.state,'unknown');
   h.setLegends(make(arceus('spent',0)));h.setScope('third-account');h.advance();
   assertProgress(3,7,'待做 4');
   h.setObservedOffset(-6000);h.advance();
@@ -387,9 +387,9 @@ test('真实今日入口：跨日地下待领与派遣分别统计，交换挂�
  };
  h.node('launcher').onclick();h.advance();
  const txt=id=>h.node('today-'+id).textContent,state=id=>h.node('today-'+id).dataset.state;
- assert.equal(txt('under-value'),'8 / 8');assert.equal(state('under'),'in-progress');
+ assert.equal(txt('under-value'),'可派 0 次');assert.equal(state('under'),'in-progress');
  assert.equal(txt('under-hint'),'探索中 1 · 待领 1');assert.match(txt('under-detail'),/跨日待收奖励 1/);
- assert.equal(txt('trade-value'),'7 / 8');assert.equal(state('trade'),'in-progress');
+ assert.equal(txt('trade-value'),'可换 0 次');assert.equal(state('trade'),'in-progress');
  assert.equal(txt('trade-hint'),'等待结算 · 挂单占用 1');assert.match(txt('trade-detail'),/常见.*占用 1/);
  settled=true;claimed=true;h.advance();
  assert.equal(txt('trade-value'),'8 / 8');assert.equal(state('trade'),'done');assert.doesNotMatch(txt('trade-hint'),/等待/);

@@ -236,3 +236,17 @@
 #pc-hud .pc-nursery-goal-parents{display:grid;gap:4px;min-width:0}
 #pc-hud .pc-nursery-family-card .pc-nursery-goal-editor{margin:0;padding:5px 6px}
 #pc-hud #pc-nursery-task-goal-parking:empty,#pc-hud .pc-nursery-family-card [data-goal-slot]:empty{display:none}
+#pc-hud .pc-nursery-goal>.pc-mon-thumb{flex:0 0 auto}
+#pc-hud .pc-nursery-goal strong{display:inline-block;color:#ffd98d;font-size:12px;margin-inline:6px}
+#pc-hud .pc-nursery-goal progress{display:block;width:100%;height:5px;border:0;border-radius:3px;accent-color:#fa688a;background:#171820}
+#pc-hud .pc-nursery-goal progress::-webkit-progress-bar{background:#171820;border-radius:3px}
+#pc-hud .pc-nursery-goal progress::-webkit-progress-value{background:#fa688a;border-radius:3px}
+#pc-hud .pc-goal-calculation{min-width:0;font-size:12px;color:#cbd4e3}
+#pc-hud .pc-goal-calculation summary{cursor:pointer;padding:4px}
+#pc-hud .pc-goal-calculation[open] small{display:block;padding:3px}
+#pc-hud .pc-nursery-next{padding-inline:4px;color:#cbd4e3;font-size:12px}
+#pc-hud .pc-goal-step,#pc-hud .pc-goal-presets{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#pc-hud .pc-goal-step :is(button,input){min-height:32px;text-align:center}
+#pc-hud .pc-goal-step button{min-width:32px}
+#pc-hud .pc-goal-step input::-webkit-inner-spin-button{appearance:none}
+#pc-hud #pc-nursery-task-goal-needed{font-size:13px;color:#ffd98d}

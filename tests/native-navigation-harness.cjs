@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function harness({ capture = true, clock = false, build = '123abc' } = {}) {
+function harness({ capture = true, clock = false, build = '123abc', beforeCapture } = {}) {
   let now = Date.now();
   const Clock = clock ? class extends Date { static now() { return now; } } : Date;
   const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
@@ -47,7 +47,7 @@ function harness({ capture = true, clock = false, build = '123abc' } = {}) {
     } }
   };
   if (capture) {
-    native.namespaceFixture = namespace;
+    native.namespaceFixture = namespace;beforeCapture?.(native);
     vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
   }
   const isolated = load({ document, Date: Clock, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
@@ -58,8 +58,8 @@ function harness({ capture = true, clock = false, build = '123abc' } = {}) {
     lost: value => { lost = value; }, enter: fn => { enter = fn; } };
 }
 
-function nurseryHarness({build}={}){
-  const h=harness({clock:true,build}),n=h.native,doc=h.document,g=h.namespace.Game;
+function nurseryHarness({build,beforeCapture}={}){
+  const h=harness({clock:true,build,beforeCapture}),n=h.native,doc=h.document,g=h.namespace.Game;
   const mon=(uid,id,level=20)=>({uid,id,level,candy:99999,token:'private-mon-token'}),x=mon('x',25,80),z=mon('z',1,10),y=mon('y',4,10),t=mon('t',6,30);
   h.set({...h.get(),team:['t'],mons:[y,t],pension:{mons:[{mon:x,candy:60000},{mon:z,candy:0}],open:{slots:4,eggs:2},
     egg:7200000,eggGoal:14400000,tick:600000,eggs:[{uid:'egg',laidAt:0,hatchAt:600000,id:25,shiny:true,seed:'private-egg-seed'}]},stats:{hatched:3}});
@@ -86,8 +86,8 @@ function nurseryHarness({build}={}){
   return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
 }
 
-function advancedEggHarness({resolved=false,shiny=true,duplicate=false}={}){
- const h=nurseryHarness(),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
+function advancedEggHarness({resolved=false,shiny=true,duplicate=false,build}={}){
+ const h=nurseryHarness({build}),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
  delete raw.shiny;if(resolved)raw.so=shiny?1:0;
  h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
  h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};
