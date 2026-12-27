@@ -93,3 +93,64 @@ test('断档仅补有同一已持有个体和准确时间的原生神兽成功�
   const s=h();s.observe(t,[]);A.equal(s.observe(later,[150],[x],{scope:H(2123)}).total,null);
   const z=h();A.equal(z.observe(later,[150],[x]).total,null);
 });
+
+function npcFixture(){
+  const s={mons:[],dex:{},worldTaken:[],worldOuts:[],tradeLog:[],stats:{trades:19}},scope='trainer:one|all',now=t;
+  const trainerFor=(seed,id)=>({name:'NPC-'+seed+'-'+id}),ns={Game:{S:s,time:()=>now},TabLock:{lost:false},Clock:{sure:true},WorldTrade:{trainerFor}};
+  return {s,scope,trainerFor,read(at=t){ns.Game.time=()=>at;return native.read(ns,s,scope,at);}};
+}
+function restamp(uid,id,caughtAt,ot){return {uid,id,caughtAt,shiny:true,level:26,ot,orig:{ot}};}
+test('即时交换：原生 worldTaken 仅含 id/until，收到的 UID 已重签且没有 rid；不能把购买或只刷新板面算作交换',()=>{
+  const {s,trainerFor,read}=npcFixture();const minute=Math.floor(t/60000),slot='x2',id=198;
+  const ot=trainerFor(minute+':'+slot+':'+id,id).name,m=restamp('received',id,t-1,ot);
+  // The trade actually happens after the batch opens; the order remains in worldTaken after refresh.
+  m.caughtAt=t+1000;s.mons.push(m);s.worldTaken.push({id:'world-from-'+minute+'-'+slot,until:t+20000});
+  A.equal(read(t+1100).recent[0].source,'trade');
+  s.worldTaken=[];A.equal(read(t+1200).recent[0].source,'unknown');
+  s.worldTaken=[{id:'world-from-'+minute+'-'+slot,until:t+20000}];s.mons.push({...m,uid:'same'});
+  A.deepEqual(read(t+1300).recent.map(x=>x.source),['unknown','unknown']);
+  s.mons.pop();s.mktDay={day:'2026-12-26',n:1,shiny:1};A.equal(read(t+1400).recent[0].source,'unknown');
+  s.mktDay.shiny=0;s.mons[0].ot='unrelated';A.equal(read(t+1500).recent[0].source,'unknown');
+});
+test('挂单：先记 world-done 再入库，日志是交出 UID；尾部失败、原个体退回、未消失和错误级别都不能确认',()=>{
+  const {s,trainerFor,read}=npcFixture(),id='world-'+(t-60000),uid='out',sp=252;
+  const m=restamp('in',sp,t+1,trainerFor(uid+':'+sp+':'+(t-60000),sp).name);
+  const done={at:t,step:'world-done',tid:id,uid,id:399,shiny:true,level:26};s.mons=[m];s.tradeLog=[done];
+  A.equal(read(t+100).recent[0].source,'trade');s.worldOuts=[{id,mon:{uid}}];A.equal(read(t+200).recent[0].source,'unknown');
+  s.worldOuts=[];s.mons.push({uid,id:399});A.equal(read(t+300).recent[0].source,'unknown');
+  s.mons.pop();s.tradeLog.push({...done,step:'world-fail'});A.equal(read(t+400).recent[0].source,'unknown');
+  s.tradeLog=[{...done,level:24}];A.equal(read(t+500).recent[0].source,'unknown');
+});
+test('升级后当日超两分钟的交易回执只能改已有个体来源；不造历史，不覆盖已知来源，同日账号隔离，重启仍有效',async()=>{
+  const {s,scope,trainerFor,read}=npcFixture();const id=198,minute=Math.floor(t/60000),slot='0',ot=trainerFor(minute+':'+slot+':'+id,id).name;
+  const actual=restamp('already',id,t+1000,ot);let now=t;const data={},storage={get:async k=>({[k]:structuredClone(data[k])}),set:async o=>Object.assign(data,structuredClone(o))};
+  const service=()=>B.create({storage,crypto,now:()=>now});let bg=service();
+  const sample=(at,sc=scope)=>{now=at;return bg.request({...read(at),scope:sc},1);};
+  await sample(t);s.mons=[actual];s.dex[id]={shiny:1};let out=await sample(t+5000);A.equal(out.bySource.unknown,1);
+  s.worldTaken.push({id:'world-'+minute+'-'+slot,until:t+60000});
+  const late=t+3600000;const evidence=read(late);A.deepEqual(evidence.recent,[]);A.equal(evidence.repairs[0].uid,'already');
+  await sample(late,'other:trainer|all');bg=service();out=await sample(late+1000);
+  A.deepEqual([out.total,out.dexNew,out.bySource.trade,out.bySource.unknown],[1,1,1,0]);
+  const disk=JSON.stringify(data);A.ok(!disk.includes('already'));A.ok(!disk.includes(ot));bg=service();
+  A.equal((await sample(late+2000)).bySource.trade,1);
+  A.equal(read(t+D).repairs,undefined);
+  // Backfill cannot populate an unobserved slot, even with a valid native receipt.
+  const b=await sample(late+3000,'other:trainer|all');A.ok(!b.total);A.equal(b.bySource.trade,0);
+});
+test('神秘 NPC 单：同一有效观测内唯一实际收货、唯一新已接订单、交换次数和闪光额度各+1，且无闪光购买',()=>{
+  function run(block){
+    const s={mons:[],dex:{},worldTaken:[],stats:{trades:11},worldDay:{d:'2026-12-26',ns:[1,0,0]},mktDay:{day:'2026-12-26',n:1,shiny:1}};
+    const ns={Game:{S:s,time:()=>t},Clock:{sure:true},TabLock:{lost:false},WorldTrade:{trainerFor:()=>({name:'different'})},CONFIG:{WORLD_TRADE:{ON:true}}};
+    native.read(ns,s,'one:owner|all',t);
+    s.worldTaken.push({id:'world-'+Math.floor(t/60000)+'-x1',until:t+20000});
+    s.stats.trades++;s.worldDay.ns[0]++;s.mons=[restamp('myst',198,t+500,'NPC-A')];
+    if(block==='purchase')s.mktDay={...s.mktDay,n:2,shiny:2};
+    if(block==='xp')s.mons=[];
+    if(block==='pause'){ns.TabLock.lost=true;native.read(ns,s,'one:owner|all',t+1000);ns.TabLock.lost=false;}
+    if(block==='quota')s.worldDay.ns[0]--;
+    if(block==='ambiguous')s.mons.push(restamp('other',222,t+500,'NPC-B'));
+    ns.Game.time=()=>t+2000;return native.read(ns,s,block==='switch'?'other:owner|all':'one:owner|all',t+2000).recent.map(x=>x.source);
+  }
+  A.deepEqual(run(null),['trade']);for(const bad of ['purchase','switch','pause','quota'])A.deepEqual(run(bad),['unknown']);
+  A.deepEqual(run('xp'),[]);A.deepEqual(run('ambiguous'),['unknown','unknown']);
+});

@@ -146,3 +146,14 @@ test('最新游戏时钟：普通单小数毫秒仍已排期；新旧订单、�
  ns.Clock.steady=()=>NaN;assert.equal(h.bridge.tradeNotice().offers[0].marketNow,null);
  assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
 });
+
+test('新版真实桥接：校时未完成或库存不完整也能打开 NPC 扫描页，交易资格仍待核实',()=>{
+ const h=nurseryHarness({build:'9cd34683c1'}),ns=h.namespace;
+ ns.Clock={sure:false,steady:()=>h.native.Date.now()};ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3};
+ ns.App={current:'adventure',show(screen){this.current=screen;h.calls.push(['show',screen]);}};
+ h.set({...h.get(),pension:null});const account=h.bridge.liveScope();
+ assert.ok(account);assert.equal(h.bridge.tradeStatus().ready,false);
+ const r=h.bridge.tradeAct({kind:'open',scope:account});assert.equal(r.called,true);assert.equal(ns.App.current,'trade');
+ assert.deepEqual(h.calls,[['show','trade']]);assert.equal(h.bridge.tradeStatus().ready,false);
+ h.lost(true);assert.equal(h.bridge.tradeAct({kind:'open',scope:account}).called,false);
+});

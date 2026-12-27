@@ -18,12 +18,19 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     try{
       for(const [node] of children)node.style.display='none';
       host.innerHTML=PCG_NURSERY_TASK_UI.markup();wrap.append(host);
-      await chrome.storage.local.set({[key]:{queue:[],parents:mons.map(({uid,id,shiny})=>({uid,id,shiny,ditto:false})),mode:'auto',collectEggs:false,feed:{enabled:false,fullOnly:false,fruits:{},breeding:{trainingParents:false,targets:mons.map(m=>({id:m.eggSpecies,quantity:2,parents:[m.uid],allowNormal:false,task:m.uid}))}}}});
+      await chrome.storage.local.set({[key]:{queue:[{uid:mons[0].uid,id:mons[0].id,shiny:true,target:100}],parents:mons.map(({uid,id,shiny})=>({uid,id,shiny,ditto:false})),mode:'auto',collectEggs:false,feed:{enabled:false,fullOnly:false,fruits:{},breeding:{trainingParents:false,targets:mons.map(m=>({id:m.eggSpecies,quantity:2,parents:[m.uid],allowNormal:false,task:m.uid}))}}}});
       window.PCG_NATIVE_NAVIGATION=fake;
       const ui=PCG_NURSERY_TASK_UI.bind(id=>host.querySelector('#'+id)||document.getElementById(id),{visible:()=>true,guard:()=>({offlineIdle:true,trackingIdle:true,operationIdle:false}),lock:()=>false,unlock(){}});
       window.PCG_NATIVE_NAVIGATION=original;
       const get=id=>host.querySelector('#pc-nursery-task-'+id),step=async()=>{ui.tick();await new Promise(r=>setTimeout(r,560));};
       for(let i=0;i<5;i++)await step();
+      const summaries=['standby','breeders'].map(key=>get(key)),images=summaries.map(node=>[...node.querySelectorAll('img')]);
+      if(images[0].length!==1||images[1].length!==2)throw Error('未读到训练及繁育名单预览头像');
+      // 使用真实 DOM 验证加载完成后的运行属性，不依赖游戏图片 CDN 或网络。
+      for(const img of images.flat())img.setAttribute('data-pcg-mon-ready','');
+      let writes=0;const observer=new MutationObserver(records=>{writes+=records.filter(r=>r.type==='childList').length;});summaries.forEach(node=>observer.observe(node,{childList:true}));
+      await step();await step();await step();observer.disconnect();
+      const previewsStable=writes===0&&summaries.every((node,i)=>[...node.querySelectorAll('img')].every((img,j)=>img===images[i][j]&&img.isConnected))&&images.flat().every(img=>img.hasAttribute('data-pcg-mon-ready'));
       get('manage-parent').click();const card=get('parents').querySelector('[data-goal-card="175"]'),other=get('parents').querySelector('[data-goal-card="143"]');
       if(!card||!other)throw Error('未读到模拟繁育家族');
       const btn=card.querySelector('[data-goal="175"]');btn.click();const form=get('goal-editor'),input=get('goal-qty');
@@ -33,7 +40,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       input.focus({preventScroll:true});free=3;await step();await step();
       const retained=card.isConnected&&card===get('parents').querySelector('[data-goal-card="175"]')&&card.contains(form)&&document.activeElement===input&&input.value==='1'&&input.max==='3';
       const start=get('goal-save');start.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=start.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
-      return {inline,verified,retained,folded,preset,proofOpen:card.querySelector('[data-family-proof]').open,hit:hit===start||start.contains(hit),fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
+      return {previewsStable,inline,verified,retained,folded,preset,proofOpen:card.querySelector('[data-family-proof]').open,hit:hit===start||start.contains(hit),fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
     }finally{
       window.PCG_NATIVE_NAVIGATION=original;host.remove();for(const [node,display] of children)node.style.display=display;await chrome.storage.local.remove(keys);
     }
@@ -63,7 +70,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     })()`);
     assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'px '+JSON.stringify(result));
     const family=await controls('('+cards.toString()+')('+width+')');
-    assert.deepEqual(family,{inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
+    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
   }
   console.log('培育看板、单行蛋位、双名单、批量选择入口和设置四种宽度通过');
 };

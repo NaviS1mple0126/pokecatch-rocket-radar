@@ -57,7 +57,7 @@
     for(const id of [...ids])for(const evo of ns?.EVOLUTIONS?.[id]||[])if(evo.item==='link-cable'&&positive(evo.to))ids.add(evo.to);
     return Object.fromEntries([...ids].map(id=>[id,dexCount(s,id)]));
   }
-  function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,document=root.document,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,scanReady=sourceReady,idleReason,document=root.document,now=Date.now}){
     let grant=null,pending=null,lastAction=0,lastFailure=null,observedScope=null,resetDay=null,resetAt=null;
     const watches=new Map(),receipts=new Map();
     // Count native-picker eligible copies rather than every stored same-level copy.
@@ -78,13 +78,13 @@
       const {ns,g,save}=v,w=ns.WorldTrade,day=base.day;
       if(resetDay!==day||!positive(resetAt)||marketNow>=resetAt){let lo=Math.floor(marketNow/1000),hi=lo+26*3600;while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(dayOf(m*1000)===day)lo=m;else hi=m;}resetDay=day;resetAt=hi*1000;}
       base.resetAt=resetAt;
-      if(!Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||save.worldOuts!=null&&!Array.isArray(save.worldOuts)||typeof g.walletMoney!=='function'||typeof g.groupOf!=='function'||typeof w?.caps!=='function')return base;
+      if(!Array.isArray(save.mons)||!Array.isArray(save.team)||!Array.isArray(save.pension?.mons)||save.worldOuts!=null&&!Array.isArray(save.worldOuts)||typeof g.walletMoney!=='function'||typeof g.groupOf!=='function'||typeof w?.caps!=='function'){base.reason='原生交换库存或市场接口待核实';return base;}
       const raw=[...save.mons,...save.pension.mons.map(p=>p.mon),...(save.under?.slots||[]).flatMap(s=>s?.mons||[])].filter(Boolean),team=new Set([...save.team,...(Array.isArray(save.road)?save.road:[])]);
       const outs=[save.tradeOut,...(save.worldOuts||[])].filter(Boolean),caps=w.caps(),count=root.PCG_TRADE_FORECAST.usedCounts(save,day,typeof ns.Clock?.steady==='function');
       const walletOf=mon=>{const nativeKey=g.groupOf(mon.reg);if(typeof nativeKey!=='string'&&!Number.isSafeInteger(nativeKey))return null;const walletKey=String(nativeKey);if(Object.hasOwn(base.wallets,walletKey))return walletKey;const balance=g.walletMoney(nativeKey);if(!nonnegative(balance))return null;base.wallets[walletKey]=balance;return walletKey;};
       // Preserve all individual identities for settlement evidence, including pension and underground.
       base.owned=raw.map(m=>({uid:m.uid,id:m.id,shiny:m.shiny===true,level:m.level,region:m.reg,walletKey:walletOf(m),traded:!!m.ot,caughtAt:m.caughtAt||null}));base.trades=nonnegative(save.stats?.trades)?save.stats.trades:null;base.dexCaught=save.dex?Object.fromEntries(Object.entries(save.dex).map(([id,d])=>[id,nonnegative(d?.caught)?d.caught:null])):null;base.taken=(save.worldTaken||[]).map(t=>t.id).filter(validId);
-      if(new Set(base.owned.map(m=>m.uid)).size!==base.owned.length||base.owned.some(m=>typeof m.uid!=='string'||!positive(m.id)))return base;
+      if(new Set(base.owned.map(m=>m.uid)).size!==base.owned.length||base.owned.some(m=>typeof m.uid!=='string'||!positive(m.id))){base.reason='库存个体身份待核实';return base;}
       base.offers=outs.map(o=>{
         let receive=null;if(o.mon?.shiny&&positive(o.want)&&positive(o.mon.level)&&typeof g.tradePreview==='function')try{
           const p=g.tradePreview(o.want,true,o.reg||o.mon.reg,undefined,o.mon.level);if(p?.dup===false&&positive(p.id))receive=p.id;
@@ -95,7 +95,7 @@
       base.orders=base.offers;
       base.logs=(save.tradeLog||[]).map(l=>({at:l.at,id:l.tid,orderId:l.tid,uid:l.uid,give:l.id,shiny:!!l.shiny,step:l.step}));
       base.slots=shinyPostSlots(ns.CONFIG.WORLD_TRADE,outs);
-      if(ns.Clock?.sure!==true||!Array.isArray(caps)||caps.length!==3||!Array.isArray(count)||count.length!==3||!count.every(nonnegative)||!caps.every(positive))return base;
+      if(ns.Clock?.sure!==true||!Array.isArray(caps)||caps.length!==3||!Array.isArray(count)||count.length!==3||!count.every(nonnegative)||!caps.every(positive)){base.reason='今日交换额度或游戏时钟待核实';return base;}
       base.quotas=caps.map((cap,tier)=>{const reserved=(save.worldOuts||[]).filter(o=>o.mon?.shiny&&(!o.day||o.day===day)&&w.tier(o.mon.id)===tier).length;return{tier,cap,used:count[tier],reserved,available:Math.max(0,cap-count[tier]-reserved)};});
       const blocked=sourceReady(c)!==true?'等待游戏同步':idleReason(c);
       base.reason=blocked||(!ns.CONFIG.WORLD_TRADE.SHINY_ONLINE?'当前闪光市场未开放':save.tradeIn||save.tradeSettle?'等待原生交换结算':null);
@@ -118,10 +118,10 @@
             const eligible=save.mons.filter(m=>g.tradeBlock(m,{last})===null&&(!save.link||g.groupOf(m.reg)===view&&side(m.id)));
             for(const {mon:m} of save.pension.mons){const d=g.DEX[m?.id];if(m&&d&&!d.unique&&!d.legendary&&!d.mythical&&!d.mega&&!m.fav&&g.questTrade(m.id,!!m.shiny)===true&&(!m.shiny||g.shinyTradeOk(m.id)===true)&&(!save.link||g.groupOf(m.reg)===view&&side(m.id)))eligible.push(m);}
             const ok=id=>{const d=g.DEX[id];return !!d&&!d.legendary&&!d.mythical&&!d.unique&&!d.mega&&side(id)&&(g.questTrade(id,false)===true||ns.CONFIG.SOLO&&(ns.CONFIG.ONLINE_TRADE?.QUEST||[]).includes(id)&&!(ns.CONFIG.PENSION?.ONE_ONLY||[]).includes(id)&&save.dex?.[id]?.n!==1);};
-            const rows=w.board({regs,view,ok,mine:[...new Set(eligible.map(m=>m.id))],mineShiny:[...new Set(eligible.filter(m=>m.shiny).map(m=>m.id))],wish:save.tradeWish||[],left:id=>base.quotas[w.tier(id)]?.available??0,now:at});
+            const rows=w.board({regs,view,ok,mine:[...new Set(eligible.map(m=>m.id))],mineShiny:[...new Set(eligible.filter(m=>m.shiny).map(m=>m.id))],wish:save.tradeWish||[],left:id=>base.quotas[w.tier(id)]?.available??0,now:marketNow});
             if(Array.isArray(rows)){const taken=new Set((save.worldTaken||[]).map(t=>t.id));market=[];const ids=new Set(eligible.filter(m=>m.shiny===true).map(m=>m.id));
               for(const o of rows){
-                if(o?.fake!==true||o.world!==true||o.give_shiny!==true||taken.has(o.id)||!(Date.parse(o.expires_at)>at)||!validId(o.id)||!positive(o.give_id))continue;
+                if(o?.fake!==true||o.world!==true||o.give_shiny!==true||taken.has(o.id)||!(Date.parse(o.expires_at)>marketNow)||!validId(o.id)||!positive(o.give_id))continue;
                 if(positive(o.want_id)){market.push({offerId:o.id,give:o.want_id,want:o.give_id});continue;}
                 // Native open-want offer: same rarity, not owned by this NPC, and minimum shiny score if specified.
                 if(o.want_id!==0||!Array.isArray(o.have)||!o.have.every(positive)||o.min!=null&&((!Number.isFinite(o.min)||o.min<0)||o.min>0&&typeof w.shinyScore!=='function'))continue;
@@ -308,12 +308,19 @@
     }
     function act(r,c=context()){
       if(r.kind==='advance')return tick(r,c);
-      const s=observe(c),v=e(c),k=key(r);
+      const v=e(c),k=key(r);
+      // Scan is only native navigation. It must not depend on an expensive or incomplete board/quote snapshot.
+      // Actual accepts/posts/withdrawals still require the original complete, synchronized native authorization.
       if(r.kind==='open'){
-        if(!s.ready)return {called:false,reason:s.reason||'等待游戏可操作'};
-        if(!v||r.scope!==s.scope||!positive(r.action)||r.action<=lastAction||hasModal()||typeof v.ns.App?.show!=='function')return{called:false,reason:'当前无法打开交换页'};
+        if(!v||r.scope!==v.scope||!positive(r.action)||r.action<=lastAction)return{called:false,reason:'账号或扫描请求已变化，请重新扫描'};
+        if(v.ns.CONFIG?.WORLD_TRADE?.ON!==true||v.ns.CONFIG.WORLD_TRADE.SHINY_ONLINE!==true)return{called:false,reason:'当前游戏 NPC 闪光市场未开放'};
+        if(hasModal()||pending)return{called:false,reason:'等待游戏弹窗或上次操作结束'};
+        if(scanReady(c)!==true)return{called:false,reason:'等待游戏在线、主标签页和离线结算就绪'};
+        const blocked=idleReason(c,true);if(blocked)return{called:false,reason:blocked};
+        if(typeof v.ns.App?.show!=='function')return{called:false,reason:'原生交换入口暂不可用'};
         lastAction=r.action;if(v.ns.App.current!=='trade')v.ns.App.show('trade');const shinyTab=one(document,'#screen-trade.active [data-ot-tab="1"]:not(.on)');if(active(shinyTab)&&!hasModal())shinyTab.click();return{called:true,phase:'opened'};
       }
+      const s=observe(c);
       if(r.kind==='withdraw'){
         if(!s.ready||pending||hasModal()||!positive(r.action)||r.action<=lastAction)return{called:false,reason:'等待原生市场就绪'};
         if(!withdrawalProof(v,r,s))return{called:false,skip:true,reason:'省时撤单条件不满足，等待原生退回'};
