@@ -1,4 +1,4 @@
-const test=require('node:test'),assert=require('node:assert/strict'),{nurseryHarness}=require('./native-navigation-harness.cjs');
+const test=require('node:test'),assert=require('node:assert/strict'),{nurseryHarness,advancedEggHarness}=require('./native-navigation-harness.cjs');
 function setup(retire=true){
  const h=nurseryHarness(),s=h.bridge.nurseryCycle(['x']),g=h.bridge.nurseryArm(s.scope,[{uid:'x',target:99,...(retire?{retireOnly:true}:{})}],false,[],'train');
  const intent={scope:s.scope,uid:'x',mode:'train',reason:'retire',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};return {h,g,intent};
@@ -97,5 +97,31 @@ test('独立塔战中旧冒险 road 及原塔队员源不再被当作现战队�
   const add={...intent,uid:'y',reason:'fill',residentUids:snapshot.residents.map(m=>m.uid)};
   assert.equal(h.bridge.nurseryAdd(add,next.grant).ok,true);assert.equal(JSON.stringify([s.adv,s[kind],s.team,s.road]),before);
   const q=setup();enterTower(q.h,kind);q.h.get().team=['y'];assert.ok(!q.h.bridge.nurseryCycle(['y']).candidates.some(m=>m.uid==='y'));
+ }
+});
+
+test('已核实独立塔收蛋可由原生追加同一新成员至未满原始队伍，错误名单或副本变化不报成功',()=>{
+ for(const kind of ['candy','tower'])for(const outcome of ['append','append-road','wrong-uid','reorder','clone-change','full-team']){
+  const h=advancedEggHarness({resolved:true,shiny:false}),base=h.get(),members=Array.from({length:6},(_,i)=>({uid:'battle-team-'+i,id:16,level:20,shiny:false}));
+  h.namespace.CONFIG.TEAM_SIZE=6;h.namespace.Game.DEX={...h.namespace.Game.DEX,16:{legendary:false,mythical:false}};h.namespace.App.current='adventure';
+  h.set({...base,mons:[...base.mons,...members],team:members.map(m=>m.uid)});
+  const s=h.get(),floor=7,prefix=kind==='candy'?'c:':'t:';
+  if(outcome!=='full-team')s.team.pop();
+  s.road=[...s.team];
+  s[kind]={run:{floor,mons:[{uid:prefix+s.team[0],src:s.team[0],id:16}]}};
+  Object.assign(s.adv,{tower:{kind},node:0,nodes:[{type:'trainer',tower:floor,candy:kind==='candy'}],battle:{kind:'trainer',tower:floor,enemies:[{id:16,shiny:false}]}});
+  const state=h.bridge.nurseryCycle([],true);assert.equal(state.eggActionIdle,true);
+  const grant=h.bridge.nurseryArm(state.scope,[],true),game=h.namespace.Game,original=game.hatchEgg;
+  game.hatchEgg=uid=>{
+   const result=original(uid),v=h.get();v.team.push(outcome==='wrong-uid'?'other':result.mon.uid);
+   if(outcome==='append-road')v.road.push(result.mon.uid);
+   if(outcome==='reorder')v.team.reverse();
+   if(outcome==='clone-change')v[kind].run.floor++;
+   return result;
+  };
+  const r=h.bridge.nurseryEggAction(h.intent(state,'collect'),grant.grant);
+  assert.equal(r.called,true,kind+' '+outcome);assert.equal(r.ok,['append','append-road'].includes(outcome),kind+' '+outcome);
+  assert.deepEqual(h.calls,[['collect','egg']]);
+  assert.equal(h.bridge.nurseryEggAction(h.intent(state,'collect'),grant.grant).called,false);
  }
 });

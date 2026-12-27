@@ -880,7 +880,7 @@ async function main() {
     }
     assert.equal(restored.state, 'normal', '来源关闭后应恢复最小化预测窗');
     assert.equal(restored.focused, true, '来源关闭后应前置预测窗');
-    assert.equal(await evaluate(ui, 'chrome.storage.session.get(null).then(data=>Object.keys(data).some(key=>key.startsWith("pcg.offlineWindow.v1.")))'), false);
+    assert.equal(await evaluate(ui, 'chrome.storage.session.get(null).then(data=>Object.entries(data).some(([key,entry])=>key.startsWith("pcg.offlineWindow.v1.")&&entry.windowId==='+windowRecord.windowId+'&&entry.sourceId===null))'), true, '预测窗仍存活时保留互斥登记，但不再关联已关闭来源');
     await evaluate(ui, 'chrome.windows.update(' + windowRecord.windowId + ',{state:"minimized"})');
     await delay(1200);
     assert.equal(await evaluate(ui, 'chrome.windows.get(' + windowRecord.windowId + ').then(win=>win.state)'), 'minimized', '恢复一次后用户主动最小化不应被抢回');
