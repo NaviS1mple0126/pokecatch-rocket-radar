@@ -496,9 +496,14 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       window.PCG_ROAD_VIEW.show('detail');
       const nearestLabel=box('.pc-next > span:first-child'),nearestValue=box('.pc-next strong'),nearestOneLine=Math.abs((nearestLabel.top+nearestLabel.bottom)/2-(nearestValue.top+nearestValue.bottom)/2)<8;
       window.PCG_ROAD_VIEW.show('home');window.PCG_ROAD_VIEW.show('settings');
-      const settingsControls=['pc-road-scope','pc-road-sort','pc-target-capture','pc-target-shiny'].every(id=>get(id).getBoundingClientRect().height>0);
+      // 设置改为真实分类子页：仍逐一验证原控件可见，不再错误要求四项同屏。
+      const settingBoxes={};for(const [group,ids] of [['dex',['pc-road-scope','pc-road-sort']],['fruit',['pc-target-capture','pc-target-shiny']]]){
+        get('pc-road-pref-'+group).click();for(const id of ids){const e=get(id),r=e.getBoundingClientRect();settingBoxes[id]={visible:r.height>0&&r.width>0,rect:r.toJSON(),groupVisible:!get('pc-road-pref-'+group+'-page').hidden};}
+        get('pc-road-settings-close').click();
+      }
+      const settingsControls=Object.values(settingBoxes).every(x=>x.visible&&x.groupVisible);
       window.PCG_ROAD_VIEW.show('browser');
-      const result={stacked,nearestOneLine,background,complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),scroll,listScroll,controls:browserControls&&settingsControls,horizontal,desktop};
+      const result={stacked,nearestOneLine,background,complete,visible:Math.max(0,Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)),scroll,listScroll,controls:browserControls&&settingsControls,browserControls,settingBoxes,horizontal,desktop};
       get('pc-extra-fruit').hidden=old[0];get('pc-arrival-risk').textContent=old[1];get('pc-road-browse-status').textContent=old[2];get('pc-preview').innerHTML=old[3];get('pc-track').innerHTML=old[4];get('pc-status').innerHTML=old[5];get('pc-nearest-summary').textContent=old[6];
       return result;
     })()`);
@@ -547,13 +552,19 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await roadView('browser');
   assert.equal(await game('document.getElementById("pc-padding-mode").value'),'off');
   assert.equal(await game('document.getElementById("pc-padding-fields").hidden'),true);
+  // 新版不再展示旧总开关。通过实际运行页继续，若未有目标则明确启动自动补图鉴。
+  if(!await game('document.getElementById("pc-auto-track").checked')){
+    if(await game('!document.getElementById("pc-road-task-actions").hidden&&!document.getElementById("pc-road-task-pause").disabled'))await clickActual('pc-road-task-pause');
+    else {await roadView('home');await clickActual('pc-road-auto-recommend');await roadView('browser');}
+  }
+  assert.equal(await game('document.getElementById("pc-auto-track").checked'),true,'由实际运行入口启动测试任务');
   const listHeight=await game('document.getElementById("pc-list").clientHeight');
   const scrollBefore=await game('document.getElementById("pc-list").scrollTop=110;document.getElementById("pc-list").scrollTop');
   assert.equal(await game('document.querySelector(".pc-brand-caption").textContent'),'作者 清明上河笑');
-  await game('document.getElementById("pc-body").scrollTop=0;document.getElementById("pc-auto-track").click();document.getElementById("pc-road-browser-settings").click();true');
+  await game('document.getElementById("pc-body").scrollTop=0;document.getElementById("pc-road-browser-settings").click();true');
   await prefOpen('fruit');await clickActual('pc-track-berry');await clickActual('pc-target-capture');await clickActual('pc-target-shiny');
   assert.equal(await game('document.getElementById("pc-extra-fruit").hidden'),false);
-  await game('document.getElementById("pc-track-berry").click();true');
+  await clickActual('pc-track-berry');
   assert.equal(await game('document.getElementById("pc-extra-fruit").hidden&&!document.getElementById("pc-target-capture").checked&&!document.getElementById("pc-target-shiny").checked'),true);
   await prefBack();await prefOpen('route');
   const modeChange=mode=>game(`(()=>{const el=document.getElementById('pc-padding-mode');el.value='${mode}';el.dispatchEvent(new Event('change'));return true})()`);
@@ -611,8 +622,12 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   const longRun=await game(`(()=>{const body=document.getElementById('pc-body'),c=document.querySelector('.pc-run-info'),d=document.getElementById('pc-padding-diagnostic');d.scrollIntoView({block:'end'});const b=body.getBoundingClientRect(),r=d.getBoundingClientRect();return {overflow:getComputedStyle(c).overflowY,body:getComputedStyle(body).overflowY,last:r.bottom<=b.bottom+2&&r.bottom>b.top,scroll:body.scrollHeight>body.clientHeight};})()`);
   assert.deepEqual(longRun,{overflow:'visible',body:'auto',last:true,scroll:true},'长诊断正文可阅读至末尾');
   await game('document.getElementById("pc-road-detail-back").click();document.getElementById("pc-road-browse-all").click();true');
-  await modeChange('off');await game('document.getElementById("pc-auto-track").click();document.getElementById("pc-body").scrollTop=0;true');
+  await clickActual('pc-road-browser-settings');await prefOpen('route');await modeChange('off');
   assert.equal(await game('document.getElementById("pc-padding-options").hidden'),true);
+  assert.equal(await game('document.getElementById("pc-padding-cutoff-field").getBoundingClientRect().height'),0,'关闭后隐藏刷法');
+  assert.equal(await game('document.getElementById("pc-padding-chapter-field").getBoundingClientRect().height'),0,'关闭后隐藏地图');
+  await prefBack();await prefBack();if(await game('document.getElementById("pc-auto-track").checked'))await clickActual('pc-road-task-pause');
+  assert.equal(await game('document.getElementById("pc-auto-track").checked'),false,'实际暂停保留测试目标');await game('document.getElementById("pc-body").scrollTop=0;true');
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);
   console.log('独立偏好、真实测速入口、窄屏和长诊断、垫步实际行为验证通过。');
   const selected = await game('document.querySelector("#pc-list .pc-row.active")?.dataset.id');
@@ -642,9 +657,9 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await roadView('settings');await prefOpen('interrupt');
   const delayHeight = () => game('document.querySelector(".pc-reselect-delay").offsetHeight');
   assert.equal(await delayHeight(), 0);
-  await game('document.getElementById("pc-auto-reselect").click();true');
+  await clickActual('pc-auto-reselect');
   assert.ok(await delayHeight() > 0);
-  await game('document.getElementById("pc-auto-reselect").click();true');
+  await clickActual('pc-auto-reselect');
   const settingsShot = await call('Page.captureScreenshot', { format:'png' }, session);
   fs.writeFileSync(path.join(temp, 'mode-settings.png'), Buffer.from(settingsShot.data,'base64'));
   await prefBack();await prefOpen('journal');
@@ -820,9 +835,10 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.doesNotMatch(freshReselect.state,/已暂停|中断重选/,'新任务不沿用旧暂停目标');
   const name = await game(`[...document.querySelectorAll('#pc-list .pc-row:not(.active)')].find(e=>e.textContent.includes('多落点'))?.querySelector('.pc-row-name').textContent`);
   assert.ok(name, '需要具有安全路线的合成候选');
+  await clickActual('pc-road-browser-settings');await prefOpen('interrupt');await clickActual('pc-auto-reselect');
+  await game(`(()=>{const seconds=document.getElementById('pc-reselect-seconds');seconds.value=5;seconds.dispatchEvent(new Event('change',{bubbles:true}));})();true`);
+  await prefBack();await prefBack();
   await game(`(()=>{const input=document.getElementById('pc-road-browse-search');input.value=` + JSON.stringify(name) + `;input.dispatchEvent(new Event('input',{bubbles:true}));
-    const seconds=document.getElementById('pc-reselect-seconds');seconds.value=5;seconds.dispatchEvent(new Event('change',{bubbles:true}));
-    document.getElementById('pc-auto-reselect').click();
     const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.wildN=120;save.adv.node=5;
     localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
   await delay(1200);
@@ -881,9 +897,11 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   // 只恢复测试开始前的授权状态，不把本次重选验证变成持续自动追踪。
   if(reselectBefore.auto)await clickActual('pc-road-auto-recommend');
   await clickActual('pc-road-browse-all');
-  await game(`(()=>{const box=document.getElementById('pc-auto-reselect');if(box.checked!==${reselectBefore.reselect})box.click();
-    const seconds=document.getElementById('pc-reselect-seconds');seconds.value=${JSON.stringify(reselectBefore.seconds)};seconds.dispatchEvent(new Event('change',{bubbles:true}));
-    localStorage.setItem('gachamon-save-v1',window.__reselectRaw);delete window.__reselectRaw;document.getElementById('pc-road-browse-clear').click();})();true`);
+  await clickActual('pc-road-browser-settings');await prefOpen('interrupt');
+  // 先复原等待秒数（此时开关开启且输入可见），再复原开关。
+  await game(`(()=>{const seconds=document.getElementById('pc-reselect-seconds');seconds.value=${JSON.stringify(reselectBefore.seconds)};seconds.dispatchEvent(new Event('change',{bubbles:true}));})();true`);
+  if(await game('document.getElementById("pc-auto-reselect").checked')!==reselectBefore.reselect)await clickActual('pc-auto-reselect');
+  await prefBack();await prefBack();await game(`localStorage.setItem('gachamon-save-v1',window.__reselectRaw);delete window.__reselectRaw;document.getElementById('pc-road-browse-clear').click();true`);
   assert.equal(await game('document.getElementById("pc-auto-track").checked'),reselectBefore.auto,'恢复原自动追踪授权');
   console.log('Chrome默认关闭、实际计时、节点重置后按筛选重新探测及游戏计数不变验证通过。');
   // 独立合成背包只授权预演，投影行不能作为真实可捕获行或触发消耗。
@@ -891,9 +909,9 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     (()=>{const s=JSON.parse(window.__beforeFruit);s.trainer={id:98,since:1700000000};s.wildN=100;
     s.adv={chapter:0,unlocked:101,gifts:{},badges:[],capture:{on:true}};s.dex={};s.buffs={};
     s.items={'nanab-berry':3,'enigma-berry':2,'bluk-berry':2,'cheri-berry':2};
-    window.__fruitRaw=JSON.stringify(s);localStorage.setItem('gachamon-save-v1',window.__fruitRaw);
-    if(document.getElementById('pc-track-berry').getAttribute('aria-pressed')==='true')document.getElementById('pc-track-berry').click();})();true`);
+    window.__fruitRaw=JSON.stringify(s);localStorage.setItem('gachamon-save-v1',window.__fruitRaw);})();true`);
   await delay(1800);
+  if(await game('document.getElementById("pc-track-berry").getAttribute("aria-pressed")')==='true'){await clickActual('pc-road-browser-settings');await prefOpen('fruit');await clickActual('pc-track-berry');await prefBack();await prefBack();}
   assert.equal(await game('document.getElementById("pc-track-berry").getAttribute("aria-pressed")'), 'false');
   await game(`(()=>{const rarity=document.getElementById('pc-road-rarity');rarity.value='rare';
     rarity.dispatchEvent(new Event('change',{bubbles:true}));
@@ -910,17 +928,15 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const shot = await call('Page.captureScreenshot', { format:'png' }, session);
     fs.writeFileSync(path.join(temp, 'preview-' + width + '.png'), Buffer.from(shot.data, 'base64'));
   }
-  await game('localStorage.setItem("gachamon-save-v1",window.__beforeFruit);if(document.getElementById("pc-track-berry").getAttribute("aria-pressed")==="true")document.getElementById("pc-track-berry").click();document.getElementById("pc-road-browse-clear").click();delete window.__beforeFruit;delete window.__fruitRaw;true');
-  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);
+  await game('localStorage.setItem("gachamon-save-v1",window.__beforeFruit);document.getElementById("pc-road-browse-clear").click();delete window.__beforeFruit;delete window.__fruitRaw;true');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false }, session);await delay(1200);
   console.log('树果预演独立授权、展开保留、窄屏及库存不变通过。');
   await require('./offline-auto-raid-smoke.cjs')(controls);
-  await game(`(() => {
-    const mode=document.getElementById('pc-padding-mode');mode.value='giant';mode.dispatchEvent(new Event('change'));
-    document.getElementById('pc-track-berry').click();
-    for(const id of ['pc-target-shiny','pc-target-capture','pc-show-all','pc-show-details']){
-      const box=document.getElementById(id);if(!box.checked)box.click();
-    }
-  })();true`);
+  await roadView('browser');await clickActual('pc-road-browser-settings');await prefOpen('route');await modeChange('giant');await prefBack();await prefOpen('fruit');
+  if(await game('document.getElementById("pc-track-berry").getAttribute("aria-pressed")')!=='true')await clickActual('pc-track-berry');
+  for(const id of ['pc-target-shiny','pc-target-capture'])if(!await game('document.getElementById('+JSON.stringify(id)+').checked'))await clickActual(id);
+  await prefBack();await prefOpen('display');for(const id of ['pc-show-all','pc-show-details'])if(!await game('document.getElementById('+JSON.stringify(id)+').checked'))await clickActual(id);
+  await prefBack();await prefBack();
   await delay(400);
   await call('Page.reload', {}, session);
   await delay(2200);
