@@ -43,7 +43,12 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       const proofOpen=card.querySelector('[data-family-proof]').open,clicked=hit===start||start.contains(hit);
       get('pick').click();get('parent-target').querySelector('input[value="fixture-roselia"]').click();
       const selectedProof=get('parent-qty').max==='2'&&get('parent-limit').textContent.includes('新增 1 个目标，需产闪蛋 2 颗')&&get('parent-count').textContent==='2';
-      return {previewsStable,inline,verified,retained,folded,preset,proofOpen,hit:clicked,selectedProof,fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
+      get('cancel').click();get('back').click();get('config').click();
+      get('feed-enable').click();get('feed-berry-oran').click();get('belue-enable').click();
+      const openSettings=get('feed-detail').open&&get('belue-detail').open&&wrap.scrollWidth<=wrap.clientWidth+1;
+      const reserve=get('reserve-berry-oran');reserve.focus({preventScroll:true});const keyboard=document.activeElement===reserve&&reserve.getBoundingClientRect().width>0;
+      get('close').click();get('config').click();const collapsedSettings=!get('feed-detail').open&&!get('belue-detail').open&&get('feed-enable').checked&&get('belue-enable').checked;
+      return {previewsStable,inline,verified,retained,folded,preset,proofOpen,hit:clicked,selectedProof,openSettings,keyboard,collapsedSettings,fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
     }finally{
       window.PCG_NATIVE_NAVIGATION=original;host.remove();for(const [node,display] of children)node.style.display=display;await chrome.storage.local.remove(keys);
     }
@@ -73,7 +78,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     })()`);
     assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'px '+JSON.stringify(result));
     const family=await controls('('+cards.toString()+')('+width+')');
-    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,selectedProof:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
+    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,selectedProof:true,openSettings:true,keyboard:true,collapsedSettings:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
   }
   console.log('培育看板、单行蛋位、双名单、批量选择入口和设置四种宽度通过');
 };

@@ -268,6 +268,12 @@
       sources:ok?formatSource(raw.bySource):'',recent,entries,history};
     if(raw&&typeof raw==='object')harvestCache.set(raw,{key,value});return value;
   }
+  const evolutionItems={'sachet':'香囊','whipped-dream':'泡沫奶油','link-cable':'连接绳','fire-stone':'火之石','water-stone':'水之石','thunder-stone':'雷之石','leaf-stone':'叶之石','moon-stone':'月之石','sun-stone':'日之石','shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石','metal-coat':'金属膜','king-rock':'王者之证','kings-rock':'王者之证','deep-sea-tooth':'深海之牙','deep-sea-scale':'深海鳞片','razor-claw':'锐利之爪','razor-fang':'锐利之牙','reaper-cloth':'灵界之布','up-grade':'升级数据','upgrade':'升级数据','dragon-scale':'龙之鳞片','prism-scale':'美丽鳞片','shed-shell':'美丽空壳','soothe-bell':'安抚之铃','dubious-disc':'可疑补丁','electirizer':'电力增幅器','magmarizer':'熔岩增幅器','protector':'护具','oval-stone':'浑圆之石'};
+  function evolutionView(raw){
+    const entries=Array.isArray(raw?.entries)?raw.entries.slice(0,3).filter(x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&
+      validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item'].includes(x.kind)&&(x.ready||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
+    return {entries,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null};
+  }
   const alertTargets=new Set([...TASKS.map(([id])=>id),'eventhub','quick-road','quick-offline','quick-nursery','quick-berry']);
   function alertView(raw) {
     if(!Array.isArray(raw))return [];
@@ -317,7 +323,7 @@
       headline: done || pending === 0 ? done + ' / ' + total : '— / ' + total,
       summary: [...(confirmed ? ['待做 ' + todo] : []), '待同步 ' + pending, ...(locked ? ['未解锁 ' + locked] : [])].join(' · '),
       compactSummary: [todo ? '待做 ' + todo : '', pending ? '待同步 ' + pending : '', locked ? '未解锁 ' + locked : ''].filter(Boolean).join(' · ') || '今日全部完成',
-      tasks, events, groups: groupRows(tasks,events), alerts: alertView(overview?.alerts), harvest: harvestView(overview?.harvest,roadKey), road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
+      tasks, events, groups: groupRows(tasks,events), evolution:evolutionView(overview?.evolution), alerts: alertView(overview?.alerts), harvest: harvestView(overview?.harvest,roadKey), road: roadView(roadSnapshot, roadKey), quick: quickView(overview)
     };
   }
   const meterMarkup = (id, aria) => `<div class="pc-today-meter" id="pc-today-${id}-meter" hidden>
@@ -399,6 +405,10 @@
     <button id="pc-today-alert-first" type="button" class="pc-today-alert-link"><span id="pc-today-alert-icon" class="pc-today-alert-icon" aria-hidden="true" hidden></span><span id="pc-today-alert-text"></span></button>
 
   </aside>
+  <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
+    <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
+    <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
+  </aside>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
     <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>
@@ -444,6 +454,7 @@
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
     <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。限时活动按当前阶段计入今日待办；护盾次数用尽计为完成，进入捕获阶段重新待办。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
+    <p id="pc-today-evolution-proof">进化资格待核实</p>
     <p class="pc-today-footnote">任务仅展示实时游戏证据；路闪计数仅保存于本机当前账号观察记录。</p>
   </details>
   `;
@@ -505,6 +516,24 @@
       const primary=get('alert-first');
       if(primary){icon('alert-icon',first?.speciesId);visible('alert-icon',!!first?.speciesId);set('alert-text',first?first.text+'　›':'');primary.disabled=!first||!canNavigate(first.target);
         primary.onclick=()=>first&&jump(first.target,()=>lastModel?.alerts[0]?.target===first.target&&lastModel.alerts[0].text===first.text);}
+    }
+    let evoIndex=0,evoSignature=null;
+    function renderEvolution(value){
+      const rows=value?.entries||[],sig=JSON.stringify(rows);
+      if(sig!==evoSignature){evoIndex=0;evoSignature=sig;}
+      const e=rows[evoIndex];set('evolution-proof',value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(value.count-value.readyCount)+' 种（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
+      if(!e)return;
+      icon('evolution-icon',e.to);
+
+      const item=evolutionItems[e.item]||'所需道具';
+      const hint=e.ready?(e.bonus?'可补加成 · ':'可补图鉴 · '):(e.buyable?'可购买'+item+'后进化 · ':'缺少'+item+' · 获取后进化 · ');
+      set('evolution-text',hint+monName(e.id)+' → '+monName(e.to)+(value.count>1?' · '+(evoIndex+1)+'/'+rows.length+(value.count>rows.length?'（共'+value.count+'种，图鉴查看全部）':''):'')+'　›');
+      const primary=get('evolution-first');if(primary){primary.disabled=typeof navigator.openEvolution!=='function';primary.onclick=()=>{
+        const fresh=lastModel?.evolution?.entries?.find(x=>x.uid===e.uid&&x.to===e.to&&x.scope===e.scope);
+        let result=null;if(fresh)try{result=navigator.openEvolution?.(fresh);}catch{}
+        set('nav-note',result?.ok?'':text(result?.reason)||'进化条件或个体已变化，请稍后重试');visible('nav-note',result?.ok!==true);
+      };}
+      const next=get('evolution-next');if(next)next.onclick=()=>{evoIndex=(evoIndex+1)%rows.length;renderEvolution(value);};
     }
     let harvestPage=0,gainsKey=null,harvestContext=null;
     const gainSource=get('harvest-source'),dexFilter=get('harvest-dex-filter'),gainDetails=get('harvest-details');
@@ -591,8 +620,8 @@
         set('summary-'+key,({done:'已完成',locked:'未解锁',sync:'待同步'}[key])+' '+ids.length);
       }
     }
-    function render(taskSnapshot, roadSnapshot, overview=null, scope=null) {
-      const v = model(taskSnapshot, roadSnapshot, overview), key=day(taskSnapshot?.dayKey), context=key?JSON.stringify([scope,key]):null;
+    function render(taskSnapshot, roadSnapshot, overview=null, scope=null, prepared=null) {
+      const v = prepared||model(taskSnapshot, roadSnapshot, overview), key=day(taskSnapshot?.dayKey), context=key?JSON.stringify([scope,key]):null;
       if(context!==lastContext){lastContext=context;harvestPage=0;expanded.clear();previousTasks.clear();meters.clear();}
       const gainContext=JSON.stringify([scope,v.harvestDay]);
       const gainChanged=gainContext!==harvestContext;if(gainChanged){harvestContext=gainContext;harvestPage=0;gainsKey=null;}
@@ -634,7 +663,7 @@
         set(id+'-label',row?.label||'');set(id+'-status',row?.status||'');set(id+'-detail',row?.detail||'');
         icon(id+'-icon',row?.boss||null,gameIcon('raid','✦'),row?.shiny===true);
       }
-      arrange(v.groups); renderAlerts(v.alerts);renderGains(v.harvest);
+      arrange(v.groups); renderAlerts(v.alerts);renderEvolution(v.evolution);renderGains(v.harvest);
       const noActions=!v.todo&&v.done!==v.total;
       set('idle',noActions?'暂无可操作任务':'');visible('idle',noActions);
       set('road-status', v.road.status); const roadStatus=get('road-status');if(roadStatus?.dataset)roadStatus.dataset.quality=v.road.quality; set('road-met', v.road.encounters); set('road-caught', v.road.caught);

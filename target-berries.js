@@ -96,9 +96,11 @@
   function combinationsFor(save, options, now) {
     const rules = root.PCG_BERRIES;
     const available = (family, choices) => {
-      if (rules.active(save, family, now)) return [[]];
+      const active = rules.active(save, family, now);
+      if (active && !options.lookupExperiment) return [[]];
       const managed = (options.selected || []).find(k => rules.catalog[k]?.family === family);
-      return [[], ...choices.filter(k => (!managed || k === managed) && rules.count(save, k) > 0).map(k => [k])];
+      // 独立图鉴查阅允许只读比较现有效果的替换，原自动选果仍禁止覆盖同族果效/管理偏好。
+      return [[], ...choices.filter(k => active?.key!==k && (options.lookupExperiment||!managed||k===managed) && rules.count(save, k) > 0).map(k => [k])];
     };
     return available('rare', RARE).flatMap(a => available('dex', ['enigma-berry']).map(b => [...a, ...b])).filter(a => a.length);
   }
@@ -112,24 +114,31 @@
       const adv = save?.adv;
       if (!scope || !adv || adv.event || adv.zone || adv.tower || adv.league || !Number.isSafeInteger(K) || K <= base) return empty;
       const combos = combinationsFor(save, options, now);
-      const captureKeys = options.compareCapture && !rules.active(save, 'capture', now) ?
-        ['razz-berry','golden-razz-berry'] : [];
+      const currentCapture=rules.active(save,'capture',now);
+      const captureKeys = options.compareCapture && !currentCapture ? ['razz-berry','golden-razz-berry']
+        : options.lookupExperiment&&currentCapture?.key==='razz-berry'?['golden-razz-berry']:[];
       if (!combos.length && !captureKeys.length) return empty;
       const odds = root.PCG_ACTUAL_ODDS.create(save, now);
       const capture = row => root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
       if (!captureKeys.length && capture({ id: 10, rate: 255 }).state !== 'catch') return empty;
       const contextKey = root.PCG_ENCOUNTERS.create(save, now).cacheKey();
-      const key = JSON.stringify([scope, K, hit.tier, contextKey, combos, adv.unlocked ?? adv.chapter]);
+      const targetIds=options.targetIds||[], data=root.PC_ENCOUNTER_DATA;
+      const targetReachable = ch => !targetIds.length || targetIds.some(id=>{
+        const max=data.regions.find(r=>r.key===data.chapters[ch]?.region)?.dex?.[1];
+        return !Number.isFinite(max)||root.PCG_ENCOUNTERS.baseOf(id)<=max;
+      });
+      const key = JSON.stringify([scope, K, hit.tier, contextKey, combos, adv.unlocked ?? adv.chapter,targetIds]);
       if (signature !== key || base < start) {
         projectedRows = combos.map(keys => {
           const snapshot = project(save, keys, now);
           const engine = root.PCG_ENCOUNTERS.create(snapshot, now);
-          return { keys, rows: root.PCG_ROUTING.build(snapshot, base, K, engine, ch => odds.eligible(ch, hit.tier)) };
+          return { keys, rows: root.PCG_ROUTING.build(snapshot, base, K, engine, ch => odds.eligible(ch, hit.tier)&&targetReachable(ch)) };
         });
         signature = key; start = base;
       }
       const inventory = options.inventory || root.PCG_SHINY_INVENTORY.create(save), actual = new Map(), added = new Map();
       const make = (row, check = capture, currentOdds = odds) => {
+        if(options.targetIds?.length&&!options.targetIds.includes(row.id)) return null;
         const route = root.PCG_ROUTING.selectRoute(row, base, true);
         if (!route) return null;
         const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base };
@@ -159,7 +168,7 @@
       for (const group of groups) for (const row of group.rows) {
         if (actual.has(row.id)) continue;
         const track = make(row, group.check, group.odds);
-        if (!track || !ui.displayDexPass(track, options.includeNonBonusForms) || track.precise&&Math.max(...track.entries)-base<=Math.max(1,options.lead||5)) continue;
+        if (!track || !ui.displayDexPass(track, options.includeNonBonusForms) || !options.lookupExperiment&&track.precise&&Math.max(...track.entries)-base<=Math.max(1,options.lead||5)) continue;
         const prev = added.get(row.id);
         // 只读比较优先可用、消耗最少的果方案，再比较阶段概率；原自动预约仍保持原排序。
         if (prev && (options.compareCapture ?

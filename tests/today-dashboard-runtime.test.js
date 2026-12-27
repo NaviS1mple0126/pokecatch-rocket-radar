@@ -28,11 +28,31 @@ test('真实首页 runtime 收获每20秒低频采样、账号/北京时间日�
  app.pulse();assert.equal(reads,1);assert.equal(msgs.length,1);
  const count=rendered.length;for(let i=0;i<10;i++){now+=75;app.pulse();}assert.equal(rendered.length,count);now-=750;
  now+=1000;app.pulse();assert.equal(reads,1);
- scope='2:2|all';now+=1000;app.pulse();assert.equal(reads,2);assert.equal(rendered.at(-1).o.harvest,null);
- msgs[1].resolve({day:day(),recorded:true,total:2});await flush();assert.equal(rendered.at(-1).o.harvest.total,2);
- msgs[0].resolve({day:day(),recorded:true,total:999});await flush();assert.equal(rendered.at(-1).o.harvest.total,2);
- now+=19000;app.pulse();assert.equal(reads,2);now+=1000;app.pulse();assert.equal(reads,3);
+ scope='2:2|all';now+=1000;app.pulse();assert.equal(reads,1);assert.equal(msgs.length,1);assert.equal(rendered.at(-1).o.harvest,null);
+ msgs[0].resolve({day:day(),recorded:true,total:999});await flush();assert.equal(rendered.at(-1).o.harvest,null);
+ now+=1000;app.pulse();assert.equal(msgs[1].m.evidence,null);msgs[1].resolve(null);await flush();
+ now+=1000;app.pulse();assert.equal(reads,2);msgs[2].resolve({day:day(),recorded:true,total:2});await flush();assert.equal(rendered.at(-1).o.harvest.total,2);
+ now+=19000;app.pulse();assert.equal(reads,2);now+=1000;app.pulse();assert.equal(reads,3);msgs[3].resolve(null);await flush();
  now=Date.parse('2026-12-26T16:00:00Z');app.pulse();assert.equal(reads,4);assert.equal(rendered.at(-1).o.harvest,null);
- valid=false;now+=1000;app.pulse();assert.equal(msgs.at(-1).m.evidence,null);const n=msgs.length;now+=1000;app.pulse();assert.equal(msgs.length,n);
+ msgs[4].resolve(null);await flush();valid=false;now+=1000;app.pulse();assert.equal(msgs.at(-1).m.evidence,null);const n=msgs.length;now+=1000;app.pulse();assert.equal(msgs.length,n);
  assert.equal(nav,0);
+});
+
+test('60秒真实 runtime：隐藏仅轻量计数器、20秒收获；无变化首页不重复绘制，真实数据变化及打开立即绘制',async()=>{
+ const ctx=load(),start=Date.parse('2026-12-26T12:00:00Z');let now=start,shown=true,reads=0,counters=0,harvest=0,draws=0,road=0,met=0,got=0,evo=0;
+ class Clock extends Date{static now(){return now;}}
+ ctx.Date=Clock;
+ const s=()=>({scope:'42:1|all',lost:false,clockSure:true,gameTime:now,observedAt:now,stats:{shinyMet:met,shinyGot:got},unlocked:{candy:true},limits:{candy:2},candy:{played:'2026-12-26',runs:1}});
+ ctx.PCG_NATIVE_NAVIGATION={dailyStatus:()=>{reads++;return s();},dailyCounters:()=>{counters++;const a=s();return {scope:a.scope,lost:false,clockSure:true,gameTime:now,observedAt:now,stats:a.stats};},harvestStatus:()=>{harvest++;return {...s(),recent:[],dexIds:[]};},evolutionSummary:()=>{evo++;return {scope:s().scope,observedAt:now,entries:[],count:0,readyCount:0};}};
+ ctx.PCG_TODAY_ROAD={observe:async()=>{road++;return {dayKey:'2026-12-26',encounters:met,caught:got,coverageStart:start,coverageEnd:now,confidence:'observed',gaps:[]};}};
+ ctx.chrome={runtime:{sendMessage:()=>Promise.resolve({day:'2026-12-26',total:0,recorded:true,dexKnown:true,dexNew:0})}};
+ const actual=ctx.PCG_TODAY_UI;ctx.PCG_TODAY_UI={...actual,bind:()=>({avatar(){},render(){draws++;}})};
+ const app=ctx.PCG_TODAY_RUNTIME.bind({},()=>shown);
+ for(let i=0;i<60;i++){now=start+i*1000;app.pulse();await flush();}
+ const visible={reads,draws,road,harvest,evo};assert.equal(evo,2);assert.equal(reads,60);assert.equal(road,60);assert.equal(harvest,3);assert.ok(draws<=5,JSON.stringify(visible));
+ shown=false;for(let i=60;i<120;i++){now=start+i*1000;app.pulse();await flush();}
+ const hidden={reads:reads-visible.reads,counters,draws:draws-visible.draws,road:road-visible.road,harvest:harvest-visible.harvest,evo:evo-visible.evo};
+ assert.deepEqual(hidden,{reads:0,counters:60,draws:0,road:60,harvest:3,evo:0});
+ shown=true;met=1;got=1;now+=50;app.pulse();await flush();assert.equal(reads,61);assert.equal(evo,3);assert.ok(draws>visible.draws);
+ console.log('60秒 TODAY 性能回放',JSON.stringify({visible,hidden}));
 });

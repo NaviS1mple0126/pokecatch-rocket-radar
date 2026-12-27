@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches','timed-post'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches','timed-post','perf-post','attempts-setting'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(speed||mode==='timed-post'||mode==='legacy-bound'?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
@@ -74,6 +74,45 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
+ if(mode==='attempts-setting'){
+  const input=get('trade-attempts'),key='pcg.trade.switches.v1:'+encodeURIComponent(scope);
+  input.value='20';await input.onchange({isTrusted:true});assert.equal(mem.get(key).attempts,20);
+  for(const invalid of ['', '0', '21','2.5','NaN','1e1','-1']){
+   input.value=invalid;await input.onchange({isTrusted:true});assert.equal(mem.get(key).attempts,20);
+   assert.equal(get('trade-post-start').disabled,true);assert.match(get('trade-notice').textContent,/1–20/);
+  }
+  input.value='20';await input.onchange({isTrusted:true});await next();assert.equal(get('trade-post-start').disabled,false);
+  await get('trade-post-start').onclick({isTrusted:true});
+  const journal=mem.get('pcg.trade.instant.v1:'+encodeURIComponent(scope));assert.equal(journal.plan.maxAttempts,20);assert.equal(journal.jobs[0].attemptCap,20);
+  return;
+ }
+ if(mode==='perf-post'){
+  if(get('trade-manual'))get('trade-manual').hidden=true; // mirror actual hidden markup in synthetic DOM
+  const original=ns.WorldTrade.board,delay=ns.WorldTrade.delayMin,batch=h.ctx.PCG_TRADE_PLAN.batch,project=h.ctx.PCG_TRADE_PLAN.project;
+  let boards=0,quotes=0,batches=0,projects=0;
+  ns.WorldTrade.board=(...args)=>{boards++;return original(...args);};
+  ns.WorldTrade.delayMin=(...args)=>{quotes++;return delay(...args);};
+  h.ctx.PCG_TRADE_PLAN.batch=(...args)=>{batches++;return batch(...args);};
+  h.ctx.PCG_TRADE_PLAN.project=(...args)=>{projects++;return project(...args);};
+  const metrics=()=>({boards,quotes,batches,projects});
+  const full=n.bridge.tradePlan();quotes=0;
+  const light=process.env.TRADE_PERF_BASELINE?null:n.bridge.tradePlan({summaryOnly:true});
+  if(!process.env.TRADE_PERF_BASELINE){assert.equal(light.summaryOnly,true);assert.equal(light.complete,false);assert.equal(light.giveCount,full.giveCount);assert.deepEqual(JSON.stringify(light.offers),JSON.stringify(full.offers));assert.equal(quotes,0);assert.equal(light.targets.length,0);}
+  const post=get('trade-mode-post');post.checked=true;await post.onchange({isTrusted:true});
+  for(let i=0;i<30&&!calls.includes('entry');i++)await next();
+  assert.ok(calls.includes('entry'));boards=quotes=batches=projects=0;
+  for(let i=0;i<15&&!calls.includes('post-confirm');i++)await next();
+  assert.equal(calls.filter(x=>x==='post-confirm').length,1);const pending=metrics();
+  assert.equal(n.get().money,125000);
+  boards=quotes=batches=projects=0;
+  for(let i=0;i<35;i++)await next();const idle=metrics();assert.equal(calls.filter(x=>x==='post-confirm').length,1);
+  console.log('PERF POST CONFIRM',JSON.stringify({pending,idle}));
+  if(!process.env.TRADE_PERF_BASELINE){
+    assert.equal(pending.boards,0);assert.equal(pending.batches,0);assert.equal(pending.projects,0);
+    assert.equal(idle.boards,0);assert.equal(idle.quotes,0);assert.equal(idle.batches,0);assert.equal(idle.projects,0);
+  }
+  return;
+ }
  if(mode==='timed-post'){
   const hour=3600000,start=Math.ceil(n.native.Date.now()/86400000)*86400000+11*hour,gameDay=new Date(start).toISOString().slice(0,10);
   const jump=at=>{const delta=at-n.native.Date.now();h.advance(delta);n.advance(delta);};

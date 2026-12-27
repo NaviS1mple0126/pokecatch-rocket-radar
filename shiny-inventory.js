@@ -39,8 +39,9 @@
   function create(save) {
     const { children, parent } = graph(), lit = root.PCG_SAVE.shinyDexIds(save);
     const held = new Map(), other = new Map();
-    for (const m of individuals(save)) if (m.shiny) held.set(m.id, (held.get(m.id) || 0) + 1);
-    const currentIds = new Set(individuals(save).map(m => String(m.uid)));
+    const members = individuals(save);
+    for (const m of members) if (m.shiny) held.set(m.id, (held.get(m.id) || 0) + 1);
+    const currentIds = new Set(members.map(m => String(m.uid)));
     for (const m of save?.link?.stash?.mons || []) {
       const mon = m?.mon || m;
       if (mon?.uid && mon.shiny && !currentIds.has(String(mon.uid))) other.set(mon.id, (other.get(mon.id) || 0) + 1);
@@ -51,9 +52,9 @@
       while (parent.has(id) && !seen.has(id)) { seen.add(id); id = parent.get(id); }
       return id;
     }
-    function family(id) {
+    function family(id, removeOne = false) {
       const key = familyRoot(id);
-      if (families.has(key)) return families.get(key);
+      if (!removeOne && families.has(key)) return families.get(key);
       const nodes = [], depth = new Map();
       function walk(n, d) {
         if (depth.has(n)) return;
@@ -75,7 +76,7 @@
       }
       // 下游个体先分配，避免祖先库存抢占其唯一可补的分支。
       for (const n of [...nodes].sort((a, b) => depth.get(b) - depth.get(a) || a - b)) {
-        for (let count = 0; count < Math.min(held.get(n) || 0, nodes.length); count++) {
+        for (let count = 0; count < Math.min(Math.max(0,(held.get(n) || 0) - Number(removeOne && n === id)), nodes.length); count++) {
           for (const v of bestPath(n)) covered.add(v);
         }
       }
@@ -85,7 +86,7 @@
         return Math.max(Number(!covered.has(n)), (children.get(n) || []).reduce((sum, child) => sum + demand(child, next), 0));
       }
       const result = { key, nodes, covered, need: demand(key), bestPath };
-      families.set(key, result); return result;
+      if (!removeOne) families.set(key, result); return result;
     }
     function inspect(id) {
       if (memo.has(id)) return memo.get(id);
@@ -116,7 +117,7 @@
       pathMemo.set(id, result); return result;
     }
     let plan;
-    function bonusGain(id) {
+    function bonusGain(id, removeOne = false) {
       const module = root.PCG_SHINY_BONUS;
       if (!module) return null;
       if (!plan) {
@@ -135,11 +136,16 @@
         }
         plan = bonusCache.plan;
       }
-      return plan.marginal(evolutionPaths(id)).gain;
+      const paths=evolutionPaths(id);
+      return plan.marginal(paths, removeOne && (held.get(id)||0)>0 && held.get(id)<=new Set(paths.flat()).size).gain;
     }
     // 新的显示收益异常时退为待核实，不能中断旧的补图鉴追踪链。
     const safeBonusGain = id => { try { return bonusGain(id); } catch { return null; } };
-    return { inspect, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain };
+    // The marginal loss of one exact-form individual depends on counts, not UID.
+    // Reuse this read-only snapshot's graph, registered IDs and stock plan; never include promised incoming stock in sale proof.
+    const lossMemo=new Map();
+    function safeRemoveOne(id){if(lossMemo.has(id))return lossMemo.get(id);let result=null;try{if((held.get(id)||0)>0){const f=family(id,true);result=f.bestPath(id).every(n=>f.covered.has(n))&&bonusGain(id,true)===0;}}catch{}lossMemo.set(id,result);return result;}
+    return { inspect, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain, safeRemoveOne };
   }
   root.PCG_SHINY_INVENTORY = { create, individuals, graph };
 })(typeof window !== 'undefined' ? window : globalThis);

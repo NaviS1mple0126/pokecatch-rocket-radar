@@ -16,17 +16,14 @@
     if(!inv)return {ready:false,rows:[]};
     const nativeStock=snapshot.stock,current=inv.create(nativeStock),held=new Map(nativeStock.mons.map(m=>[m.uid,m])),loss=new Map(),rows=[];
     if(held.size!==nativeStock.mons.length||nativeStock.mons.some(m=>!m||typeof m.uid!=='string'||m.shiny!==true||!integer(m.id)))return {ready:false,rows:[]};
-    const counts=new Map();for(const m of held.values())counts.set(m.id,(counts.get(m.id)||0)+1);
+    const counts=new Map(),gains=new Map();for(const m of held.values())counts.set(m.id,(counts.get(m.id)||0)+1);
     function lossOf(option){
-      if(loss.has(option.uid))return loss.get(option.uid);
-      let risk=true;
-      if(held.get(option.uid)?.id===option.give){
-        const other=inv.create({...nativeStock,mons:nativeStock.mons.filter(m=>m.uid!==option.uid)});
-        const ordinary=other.gain(option.give),bonus=other.bonusGain(option.give);
-        // 换出个体如果仍能补图鉴或属性进度，不视为富余，哪怕玩家有多只相同精灵。
-        risk=!Number.isInteger(ordinary)||ordinary!==0||bonus!==0;
+      if(held.get(option.uid)?.id!==option.give)return true;
+      if(!loss.has(option.give)){
+        // Exact same-form counts are equivalent after removing any one verified UID.
+        loss.set(option.give,current.safeRemoveOne(option.give)!==true);
       }
-      loss.set(option.uid,risk);return risk;
+      return loss.get(option.give);
     }
     for(const target of snapshot.targets){
       if(!integer(target?.want)||!Number.isInteger(target.tier)||target.tier<0||target.tier>2||!Array.isArray(target.options))continue;
@@ -36,7 +33,8 @@
         if(!integer(option?.give)||!integer(option.receive)||option.give===target.want||typeof option.uid!=='string'||
           option.tier!==target.tier||!integer(option.copyCount)||option.copyCount!==counts.get(option.give)||!integer(option.fee)||!integer(option.level)||option.level>100||
           !finite(option.demandMinutes)||option.demandMinutes<=0||lossOf(option))continue;
-        const gain=current.gain(option.receive),bonusGain=current.bonusGain(option.receive);
+        if(!gains.has(option.receive))gains.set(option.receive,{gain:current.gain(option.receive),bonusGain:current.bonusGain(option.receive)});
+        const {gain,bonusGain}=gains.get(option.receive);
         if(!Number.isInteger(gain)||gain<=0)continue;
         const balance=snapshot.wallets?Object.hasOwn(snapshot.wallets,option.walletKey)?snapshot.wallets[option.walletKey]:null:snapshot.wallet;
         const canPost=finite(balance)&&balance>=option.fee;
@@ -177,6 +175,7 @@
       for(const kind of ['instant','post'])while(steps.length<maxSteps&&(kind!=='post'||remainingSlots>0)){
         const held=new Set(actual.map(m=>m.uid)),counts=countsOf(actual);
         const current=inv.create({...source,mons:[...actual,...promises]}),safeLoss=new Map(),gains=new Map();
+        let realStock;
         const candidates=[];
         for(const row of baseOptions){
           const count=counts.get(row.give)||0,mon=original.get(row.uid),single=count===1;
@@ -188,11 +187,11 @@
           const {gain,bonusGain}=gains.get(row.receive);
           if(!integer(gain)||!ni(bonusGain)||!allDex&&!bonusGain)continue; usefulTarget=true;
           if(row.fee>budget-cost||row.fee>wallets.get(row.walletKey))continue;affordable=true;
-          if(!safeLoss.has(row.uid)){
-            const remaining=inv.create({...source,mons:actual.filter(m=>m.uid!==row.uid)});
-            safeLoss.set(row.uid,remaining.gain(row.give)===0&&remaining.bonusGain(row.give)===0);
+          if(!safeLoss.has(row.give)){
+            realStock ||= promises.length ? inv.create({...source,mons:actual}) : current;
+            safeLoss.set(row.give,realStock.safeRemoveOne(row.give)===true);
           }
-          if(!safeLoss.get(row.uid)){protectedGive=true;continue;}
+          if(!safeLoss.get(row.give)){protectedGive=true;continue;}
           const stockMode=single?'singleton':'duplicate',giveRank=single?2:row.valueLabel==='低价值重复'?0:row.valueLabel==='高潜力重复'?3:1;
           candidates.push({...row,gain,bonusGain,stockMode,giveRank,valueLabel:single?'低价值单闪':row.valueLabel});
         }

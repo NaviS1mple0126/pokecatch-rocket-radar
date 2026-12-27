@@ -69,8 +69,8 @@
         const all = new Set(options.flat());
         if (!all.size) continue;
         const key = options.map(path => path.join(',')).sort().join('|');
-        const row = grouped.get(key) || { options, all, count: 0 };
-        row.count = Math.min(row.count + 1, all.size);
+        const row = grouped.get(key) || { key, options, all, count: 0, rawCount: 0 };
+        row.rawCount++; row.count = Math.min(row.rawCount, all.size);
         grouped.set(key, row);
       }
       const groups = [...grouped.values()];
@@ -79,22 +79,23 @@
         if (!byId.has(id)) byId.set(id, []);
         byId.get(id).push(index);
       }
-      function marginal(candidatePaths = []) {
+      function marginal(candidatePaths = [], subtractOne = false) {
         const unknown = new Set(stockUnknown);
         const candidates = toOptions(candidatePaths, unknown);
         if (unknown.size) return { gain: null, reason: 'unknown-ids', unknown: [...unknown] };
-        const key = candidates.map(path => path.join(',')).sort().join('|');
+        const groupKey = candidates.map(path => path.join(',')).sort().join('|'), key = (subtractOne ? '-' : '+') + groupKey;
         if (memo.has(key)) return memo.get(key);
-        const result = compute(candidates);
+        const removed = subtractOne ? groups.findIndex(g => g.key === groupKey && g.rawCount <= g.all.size) : -1;
+        const result = compute(candidates, removed);
         if (memo.size >= 256) memo.delete(memo.keys().next().value);
         memo.set(key, result);
         return result;
       }
-      function compute(candidates) {
+      function compute(candidates, removed) {
         const relevant = new Set(candidates.flat()), connected = new Set(), queue = [...relevant];
         for (let pos = 0; pos < queue.length; pos++) {
           for (const index of byId.get(queue[pos]) || []) {
-            if (connected.has(index)) continue;
+            if (connected.has(index) || index === removed && groups[index].count === 1) continue;
             connected.add(index);
             for (const id of groups[index].all) if (!relevant.has(id)) { relevant.add(id); queue.push(id); }
           }
@@ -124,7 +125,7 @@
         let states = new Set([0n]);
         for (const index of connected) {
           const { options, count } = groups[index], choices = encoded(options);
-          for (let i = 0; i < count; i++) {
+          for (let i = 0; i < count - Number(index === removed); i++) {
             states = step(states, choices);
             if (!states) return { gain: null, reason: 'state-limit' };
           }

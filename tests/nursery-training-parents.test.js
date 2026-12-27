@@ -25,12 +25,12 @@ test('普通蛋：按训练顺序选未达标者，家族已满仍可兼任；�
  assert.equal(step(c,atGoal).uid,'d');assert.equal(step(c,atGoal).reason,'isolate');
  assert.deepEqual(C.roster(c,atGoal).target.map(x=>x.uid),['d','b']);
 });
-test('蛋位满时保留在位未达标训练成员，以队列顺序补空位；仅繁育等待，关自动收蛋提示手动',t=>{
+test('蛋位满时严格较高优先级可安全回插；一般不扰动其他训练成员，仅繁育等待',t=>{
  scenario(t);
  const members=['1','2','3','4','5'].map(u=>mon(u)),c=cfg({queue:queue(...members.map(m=>m.uid))});
  const stable=seat(members.slice(1),[members[0],d,p],full);
- assert.deepEqual(C.roster(c,stable).target.map(x=>x.uid),['2','3','4','5']);
- assert.equal(step(c,stable).kind,'wait');assert.match(step(c,stable).reason,/手动收蛋/);
+ assert.deepEqual(C.roster(c,stable).target.map(x=>x.uid),['2','3','4','1']);
+ assert.equal(step(c,stable).kind,'remove');assert.equal(step(c,stable).uid,'5');assert.equal(step(c,stable).replacement,'1');
  assert.match(step({...c,mode:'breed'},stable).reason,/手动收蛋/);
  const mixed=seat([members[4],d],[p,...members.slice(0,4)],full);
  assert.deepEqual(C.roster(c,mixed).target.map(x=>x.uid),['5','1','2','3']);
@@ -105,4 +105,61 @@ test('授权到原生完整链路：普通蛋优先训练亲代，孵化器满�
  await pulse();assert.deepEqual(h.calls,[['add','target'],['add','ditto'],['remove','ditto']],statuses.join(';'));
  assert.deepEqual(h.get().pension.mons.map(r=>r.mon.uid),['target']);
  assert.equal(executor.state().phase,'armed');assert.equal((await journal.read(snap.scope)).pending,null);
+});
+
+test('七位训练名单：第三位从100降到38后，只回插第三、退出最低优先第六，其他成员不动，纯训练亦适用',()=>{
+ const members=['1','2','3','4','5','6','7'].map(u=>mon(u,{level:u==='3'||u==='4'?100:38,id:25}));
+ const state=seat([members[0],members[1],members[4],members[5]],[members[2],members[3],members[6],d,p],full);
+ for(const mode of ['auto','train']){
+   const c=cfg({queue:members.map(m=>({uid:m.uid,target:100})),mode});
+   assert.equal(step(c,state).kind,'wait','满级时不取回其它在位成员');
+   const promoted={...state,candidates:state.candidates.map(m=>m.uid==='3'?{...m,level:38}:m)};
+   const move=step(c,promoted);assert.equal(move.kind,'remove');assert.equal(move.uid,'6');assert.equal(move.replacement,'3');
+   const vacant={...promoted,observedAt:101,residents:state.residents.filter(m=>m.uid!=='6'),candidates:[...promoted.candidates,members[5]]};
+   assert.equal(C.verify(move,promoted,vacant,101).kind,'verified');
+   assert.equal(C.verify(move,promoted,{...vacant,candidates:promoted.candidates},101).kind,'stop','不能证明被取回UID确切进入电脑时不得复用操作');
+   const fill=C.plan(c,vacant,101);assert.equal(fill.kind,'add');assert.equal(fill.uid,'3');
+   const finished={...vacant,observedAt:102,residents:[...vacant.residents,vacant.candidates.find(m=>m.uid==='3')],candidates:vacant.candidates.filter(m=>m.uid!=='3')};
+   assert.equal(C.verify(fill,vacant,finished,102).kind,'verified');assert.equal(C.plan(c,finished,102).kind,'wait');
+   for(const patch of [{switchSafe:false},{switchSafe:undefined},{pcFree:0},{pcSpaceKnown:false},
+      {candidates:promoted.candidates.map(m=>m.uid==='3'?{...m,canAdd:false}:m)},
+      {candidates:promoted.candidates.map(m=>m.uid==='3'?{...m,groupKnown:false}:m)}])assert.equal(step(c,{...promoted,...patch}).kind,'wait');
+   assert.equal(step(c,{...promoted,trackingIdle:false}).kind,'stop');
+   const conflict={...promoted,candidates:promoted.candidates.map(m=>m.uid==='3'?{...m,singleGroup:'unique'}:m),residents:promoted.residents.map(m=>m.uid==='1'?{...m,singleGroup:'unique'}:m)};
+   assert.equal(step(c,conflict).kind,'wait','与高优先在位成员的形态组冲突，不能为了回插取回不相关成员');
+   assert.equal(step({...c,parents:[...c.parents,{uid:'6'}]},promoted).uid,'5','受保护亲代不抢占');
+   assert.equal(step({...c,parents:[...c.parents,{uid:'5'},{uid:'6'}]},promoted).kind,'wait','没有低优先纯训练可退则保留');
+   const stranger={...promoted,residents:[...promoted.residents.slice(0,3),mon('unlisted')]};
+   assert.equal(step({...c,parents:[...c.parents,{uid:'5'}]},stranger).kind,'wait','名单外不取回');
+ }
+});
+test('原生入驻与独立持久授权：七位名单第三、第四逐一升阶回插，真实取回后刷新经证明确认再恢复，不重复取回',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),{nurseryHarness}=require('./native-navigation-harness.cjs');
+ const E=require('../nursery-executor'),R=require('../nursery-resume'),F=require('../nursery-feed'),h=nurseryHarness(),raw=h.get();
+ const mons=Array.from({length:7},(_,i)=>({uid:String(i+1),id:25,level:i===2||i===3?100:38}));
+ h.set({...raw,team:[],road:[],mons:[mons[2],mons[3],mons[6]],pension:{...raw.pension,mons:[mons[0],mons[1],mons[4],mons[5]].map(mon=>({mon,candy:0})),eggs:[{uid:'first',laidAt:0,hatchAt:999999,id:25},{uid:'second',laidAt:0,hatchAt:999999,id:25}]}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../nursery-targets.js'),'utf8'),h.native);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../nursery-feed.js'),'utf8'),h.native);
+ const feed=F.normalize({breeding:{trainingParents:true,targets:[]}}),q=mons.map(m=>({uid:m.uid,target:100})),parents=[],uids=q.map(x=>x.uid);
+ let held=false,seq=0;const memory={},statuses=[];
+ const journal=R.create({get:async k=>({[k]:structuredClone(memory[k])}),set:async v=>Object.assign(memory,structuredClone(v))},s=>'priority.'+s,()=>String(++seq));
+ const scope=h.bridge.nurseryCycle(uids).scope;
+ const make=()=>E.create({doc:{addEventListener(){},removeEventListener(){}},journal,read:(...args)=>h.bridge.nurseryCycle(...args),guard:own=>({operationIdle:own?held:!held,trackingIdle:true,offlineIdle:true}),lock:()=>{if(held)return false;return held=true;},unlock:()=>{held=false;},
+   arm:(...args)=>h.bridge.nurseryArm(...args),disarm:g=>h.bridge.nurseryDisarm(g),clock:()=>h.native.Date.now(),
+   addResident:(...args)=>h.bridge.nurseryAdd(...args),returnResident:(...args)=>h.bridge.nurseryReturn(...args),status:x=>statuses.push(x.text)});
+ let ex=make();const pulse=async(n=1)=>{for(let i=0;i<n;i++){h.advance(1100);ex.pulse();await new Promise(r=>setImmediate(r));}};
+ assert.equal(ex.edit(scope,q,parents,'auto',feed),true);
+ const record=await journal.enable(scope,q,false,parents,'auto',feed);assert.equal(ex.enable(scope,false,record),true);
+ await pulse(3);assert.deepEqual(h.calls,[]);
+ const raised=h.get();h.set({...raised,mons:raised.mons.map(m=>['3','4'].includes(m.uid)?{...m,level:38,rank:2}:m)});
+ await pulse();assert.equal((await journal.read(scope)).pending.intent.uid,'6');
+ await pulse();assert.deepEqual(h.calls,[['remove','6']],statuses.join(';'));
+ // Simulated process exit after the native call, before its result was settled.
+ ex.dispose();const saved=await journal.inspect(scope,q,parents,'auto',feed);assert.equal(saved.pending.intent.replacement,'3');
+ h.advance(1100);const after=h.bridge.nurseryCycle(uids);
+ assert.equal(C.verify(saved.pending.intent,saved.pending.before,after,after.observedAt).kind,'verified');
+ const settled=await journal.settle(scope,saved.session,saved.pending.id,false);assert.equal(settled.active,true);
+ ex=make();assert.equal(ex.edit(scope,q,parents,'auto',feed),true);assert.equal(ex.enable(scope,false,settled),true);
+ await pulse(12);assert.deepEqual(h.calls,[['remove','6'],['add','3'],['remove','5'],['add','4']],statuses.join(';'));assert.equal((await journal.read(scope)).pending,null);
+ assert.deepEqual(h.get().pension.mons.map(r=>r.mon.uid),['1','2','3','4']);assert.equal(h.get().mons.find(x=>x.uid==='6').level,38);
 });

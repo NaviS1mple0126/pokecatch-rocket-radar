@@ -158,3 +158,21 @@ test('我的挂单变化立即核对，不在十五秒缓存内继续展示上�
  view.pulse();view.pulse();assert.equal(calls,1);live.worldOuts=[{id:'world-2',want:1}];view.pulse();assert.equal(calls,2);
  live.worldOuts=[];s.offers=[];view.pulse();assert.equal(calls,3);assert.match(elements.get('pc-trade-offers').innerHTML,/暂无挂单/);
 });
+
+test('大库存推荐与手动投影按快照复用边际证明，不为每个换出个体重建全库存',()=>{
+ const c=context(),ids=Object.keys(c.PC_DATA).map(Number).filter(id=>id>=1&&id<=721),give=ids.filter(id=>id%4===0).slice(0,97);
+ const mons=give.flatMap(id=>[1,2].map(n=>({uid:'s'+id+'-'+n,id,shiny:true}))),dex=Object.fromEntries(ids.map(id=>[id,{n:1,shiny:give.includes(id)||id%5===0}]));
+ const targets=ids.filter(id=>!dex[id].shiny).slice(0,120).map((want,i)=>({want,tier:0,options:Array.from({length:13},(_,j)=>{
+   const id=give[(i+j)%give.length];return {give:id,uid:'s'+id+'-1',want,receive:want,tier:0,fee:75000,level:5,copyCount:2,demandMinutes:10,demand:3,region:'kanto',walletKey:'all'};
+ })}));
+ const snapshot={scope:'1:2|all',day:'2026-12-27',complete:true,mode:'world',stock:{mons,dex},targets,wallets:{all:16000000},wallet:16000000,slots:3,quotas:[{tier:0,available:4},{tier:1,available:2},{tier:2,available:0}],immediate:[],offers:[]};
+ const before=JSON.stringify(snapshot);let creates=0,plans=0;
+ const original=c.PCG_SHINY_INVENTORY.create,bonus=c.PCG_SHINY_BONUS.create;
+ c.PCG_SHINY_INVENTORY.create=(...args)=>{creates++;return original(...args);};
+ c.PCG_SHINY_BONUS.create=(...args)=>{plans++;return bonus(...args);};
+ const projected=c.PCG_TRADE_PLAN.project(snapshot);
+ assert.equal(projected.rows.length,1116);assert.equal(creates,1);assert.equal(plans,1);
+ creates=plans=0;const batch=c.PCG_TRADE_PLAN.batch(snapshot,{budget:16000000});
+ assert.equal(batch.steps.length,3);assert.equal(batch.cost,225000);
+ assert.equal(new Set(batch.steps.map(s=>s.uid)).size,3);assert.ok(creates<=6);assert.ok(plans<=6);assert.equal(JSON.stringify(snapshot),before);
+});

@@ -6,7 +6,7 @@ function fixture(kind='post',speed=false,tier=0,fee=75){
  const s={scope:'account',day:'date',resetAt:100000,now,ready:true,slots:3,wallets:{all:900},quotas:[{tier:0,available:5}],trades:0,taken:[],owned:[{uid:'u',id:1,shiny:true,level:10}],offers:[{id:'manual',uid:'other',give:3,want:4,fee:75,walletKey:'all'}],receipts:[],phase:'idle'};
  if(speed){s.resetAt=now+8*3600000;s.withdrawSupported=true;s.quotas=[{tier,cap:5,used:0,reserved:0,available:5}];}
  const calls=[];
- const deps={now:()=>now,readNative:request=>{if(request)calls.push(['recover',copy(request)]);return {...copy(s),now};},load:()=>record&&copy(record),save:(_,v)=>{record=copy(v);},lock:()=>{assert.equal(held,false);held=true;return true;},unlock:()=>{assert.equal(held,true);held=false;},guard:own=>allow&&(own?held:!held),arm:r=>{armed=true;calls.push(['arm',r.scope]);return {called:true,scope:'account'};},disarm:()=>{armed=false;},
+ const deps={now:()=>now,readNative:request=>{if(request?.recover?.length)calls.push(['recover',copy(request)]);return {...copy(s),now};},load:()=>record&&copy(record),save:(_,v)=>{record=copy(v);},lock:()=>{assert.equal(held,false);held=true;return true;},unlock:()=>{assert.equal(held,true);held=false;},guard:own=>allow&&(own?held:!held),arm:r=>{armed=true;calls.push(['arm',r.scope]);return {called:true,scope:'account'};},disarm:()=>{armed=false;},
  act:r=>{
   assert.equal(held,true);assert.equal(armed,true);assert.equal(record.pending.phase,'sent');calls.push([r.kind,r.uid??null]);
   if(reply)return reply;
@@ -168,11 +168,11 @@ test('追加较多尝试次数的独立挂单不扩大已有挂单的原授权�
  await h.session.start(first);for(let i=0;i<3;i++)await h.session.pulse();
  assert.equal(h.record().jobs[0].state,'open');
  h.s.owned.push({uid:'v',id:3,shiny:true,level:10});
- const next={...h.plan,maxAttempts:3,jobs:[{...job,uid:'v',give:3,want:5,receive:5}]};
+ const next={...h.plan,maxAttempts:20,jobs:[{...job,uid:'v',give:3,want:5,receive:5}]};
  assert.equal(await h.session.start(next),true);
- assert.equal(h.record().jobs[0].attemptCap,1);assert.equal(h.record().jobs[1].attemptCap,3);
+ assert.equal(h.record().jobs[0].attemptCap,1);assert.equal(h.record().jobs[1].attemptCap,20);
  h.settle('restored',75,true);await h.session.pulse();
- assert.equal(h.record().jobs[0].state,'failed','不能按第二批的3次重挂第一批');
+ assert.equal(h.record().jobs[0].state,'failed','不能按第二批的20次重挂第一批');
 });
 
 const storageOrder=v=>v==null||typeof v!=='object'?v:Array.isArray(v)?v.map(storageOrder):Object.fromEntries(Object.keys(v).sort().map(k=>[k,storageOrder(v[k])]));
@@ -329,4 +329,18 @@ test('持续模式原生提交待确认时修改省时设置：结算后无新�
  cfg.speed=true;assert.equal(await t.setSpeedMode(true,150,75),false,'cannot modify grant during pending native action');
  for(let i=0;i<12&&t.daily('date').loss!==75;i++)await t.pulse();
  assert.equal(t.daily('date').loss,75);assert.equal(h.calls.filter(x=>x[0]==='withdraw').length,1);
+});
+
+test('自定义20次合法，非法上限不能授权；20次也不能超额损失或重试未知回执',async()=>{
+ const x=fixture('post',true);Object.assign(x.plan,{maxAttempts:20,maxCost:150,maxLoss:75,allowCancel:true,speedMode:true});
+ assert.equal(T.normalize(x.plan).maxAttempts,20);
+ for(const invalid of [0,21,1.5,'20',NaN,Infinity])assert.equal(T.normalize({...x.plan,maxAttempts:invalid}),null);
+ await x.session.start(x.plan);
+ for(let i=0;i<30;i++)await x.session.pulse();
+ assert.equal(x.calls.filter(c=>c[0]==='withdraw').length,1);
+ assert.equal(x.session.state().fees.loss,75);
+ assert.equal(x.session.state().jobs[0].attemptCap,20);
+ const y=fixture();y.plan.maxAttempts=20;await y.session.start(y.plan);y.setReply({unknown:true});await y.session.pulse();
+ for(let i=0;i<5;i++)await y.session.pulse();
+ assert.equal(y.calls.filter(c=>c[0]==='post').length,1);assert.equal(y.session.state().active,false);
 });

@@ -12,7 +12,7 @@ function build() {
   }
   // Only capture and read-only projection; no native navigation handlers, events or mutation APIs.
   const bridge = between('  const origins =', '  const blocked =') +
-    between('  function dailyStatus(c)', '  function enter(request, c)');
+    between('  function dailyStatus(c,counters=false)', '  function enter(request, c)');
   if (/\.goChapter\s*\(|\.restartChapter\s*\(|\.dispatchEvent\s*\(|\.click\s*\(/.test(bridge)) throw Error('Unexpected action in read-only bridge');
   const modules = ['data','catch-data','prevoLevel','habitats','encounter-data','form-display','save-store','road-shiny','encounters','routing','berries','actual-odds','shiny-bonus','shiny-inventory','capture-outcome','hud-ui','today-tasks','today-road-ledger'];
   // The archived read-only iOS bundle has no isolated-world rarity bridge.

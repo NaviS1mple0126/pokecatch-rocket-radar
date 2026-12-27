@@ -10,9 +10,16 @@
   }
   function create({ storage, crypto = root.crypto, now = Date.now }) {
     let tail = Promise.resolve(), current = null, salt = null, lastFlush = 0;
-    const encoder = new TextEncoder();
+    const encoder = new TextEncoder(), identityCache=new Map();
     const hash = async input => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(input))),
       x => x.toString(16).padStart(2, '0')).join('');
+    // One tab repeatedly hashes the same account/backpack. Keep only a bounded volatile cache;
+    // no raw account is written to disk and a service-worker restart naturally discards it.
+    async function identity(input){
+      if(identityCache.has(input))return identityCache.get(input);
+      const value=await hash(input);if(identityCache.size>=16)identityCache.delete(identityCache.keys().next().value);
+      identityCache.set(input,value);return value;
+    }
     async function load() {
       if (current) return;
       const stored = (await storage.get(KEY))[KEY];
@@ -34,8 +41,8 @@
       const observedAt = fresh ? s.observedAt : received;
       const valid = fresh && s.clockSure === true && natural(s.gameTime) && !!ledger.dateKey(s.gameTime);
       const raw = typeof s.scope === 'string' && s.scope.length <= 200 && /^[^:|]+:[^:|]+\|[^|]+$/.test(s.scope) ? s.scope : null;
-      const account = raw ? await hash('road-account:' + salt + ':' + raw.slice(0, raw.indexOf('|'))) : null;
-      const scope = raw ? await hash('road-backpack:' + salt + ':' + origin + ':' + raw) : null;
+      const account = raw ? await identity('road-account:' + salt + ':' + raw.slice(0, raw.indexOf('|'))) : null;
+      const scope = raw ? await identity('road-backpack:' + salt + ':' + origin + ':' + raw) : null;
       return { account, scope, tab, observedAt, lost: s.lost === true, clockSure: valid,
         gameTime: valid ? s.gameTime : null, met: valid ? s.stats?.shinyMet : null, got: valid ? s.stats?.shinyGot : null };
     }

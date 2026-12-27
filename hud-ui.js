@@ -62,7 +62,7 @@
       return { id: group.id, rows: ranked };
     });
   }
-  function renderCandidateGroups(list, groups, { sameTarget, selectedHtml, enrich, rowOptions, focusedId, focusedGroup, viewKey, unavailable=[] }) {
+  function renderCandidateGroups(list, groups, { sameTarget, selectedHtml, enrich, rowOptions, focusedId, focusedGroup, viewKey, unavailable=[], openUnavailable=false }) {
     // 每次重绘前记住展开状态；暂时因过滤消失的组也保留其展开状态。
     const opened = list.formGroupsOpen ||= new Set();
     for (const details of list.querySelectorAll('details[data-form-group]')) {
@@ -77,7 +77,7 @@
       return candidate(actual, rowOptions(actual));
     };
     const selectedGrouped = groups.some(group => group.rows.some(sameTarget));
-    const closed=list.querySelector?.('details.pc-unreachable'); if(list.formGroupsViewKey!==viewKey)list.unreachableOpen=false;else if(closed)list.unreachableOpen=closed.open;
+    const closed=list.querySelector?.('details.pc-unreachable'); if(list.formGroupsViewKey!==viewKey)list.unreachableOpen=!!openUnavailable;else if(closed)list.unreachableOpen=closed.open;
     const html = ((selectedGrouped ? '' : selectedHtml) + groups.map(group => {
       const [first, ...others] = group.rows;
       const primary = rowHtml(first);
@@ -488,7 +488,7 @@
       body.diagnosticMarkup = html;
     }
   }
-  function renderNearPlans(get, { plans, outside, save, authorized, allowCapture, scope, filter, active, selected=[] } = {}) {
+  function renderNearPlans(get, { plans, outside, save, authorized, allowCapture, scope, filter, active, selected=[], readOnlyLookup=false } = {}) {
     const panel=get('pc-road-near-plans'), body=get('pc-road-near-plan-rows');
     if (!panel || !body) return;
     const shown = !!(plans?.length || outside?.length);
@@ -497,12 +497,14 @@
     const rules=root.PCG_BERRIES, permitted=row=>displayDexPass(row,scope)&&filterCandidates([row],filter).length;
     const rows = (plans || []).slice(0,12).map(({track,keys}) => {
       const fruit = keys.map(key=>rules.catalog[key].name+' ×1（库存 '+rules.count(save,key)+'）').join(' ＋ ');
+      const replacement=readOnlyLookup?keys.map(key=>({key,active:rules.active(save,rules.catalog[key].family)}))
+        .filter(v=>v.active&&v.active.key!==v.key).map(v=>rules.catalog[v.active.key]?.name).filter(Boolean):[];
       const shortage=keys.some(key=>rules.count(save,key)<1), capture=keys.some(key=>rules.catalog[key].family==='capture');
       const conflict=keys.some(key=>selected.some(k=>rules.catalog[k]?.family===rules.catalog[key].family&&k!==key));
       const label=!save?.items?'库存待核实':shortage?'库存不足':conflict?'同类果管理冲突 · 仅查看':!permitted(track)?'范围外 · 仅查看':capture?'捕获果方案 · '+(!allowCapture?'缺少额外授权 · ':'')+'仅试算（手动生效后重选）':
-        !authorized?'仅预演 · 未授权自动预约':'下方树果预演可预约';
+        readOnlyLookup?'图鉴查阅 · 手动生效后重选':!authorized?'仅预演 · 未授权自动预约':'下方树果预演可预约';
       return `<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}${escape(track.name)}</strong><span>${escape(label)}</span>
-        <small>需${escape(fruit)} · 图鉴 +${number(track.shinyGain ?? track.collection?.gain ?? 0)}${track.shinyBonusGain!=null?' · 加成 +'+number(track.shinyBonusGain):''}</small></div>`;
+        <small>需${escape(fruit)}${replacement.length?' · 需替换当前'+escape(replacement.join('、')):''} · 图鉴 +${number(track.shinyGain ?? track.collection?.gain ?? 0)}${track.shinyBonusGain!=null?' · 加成 +'+number(track.shinyBonusGain):''}</small></div>`;
     });
     for (const row of (outside || []).slice(0,12)) rows.push(`<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(row.id,true,true)||''}${escape(row.name)}</strong><span>仅查看 · ${escape(row.exclusion==='duplicate'?'已登记无新增收益':row.exclusion==='filter'?'名称／稀有度过滤':row.exclusion==='bonusUnknown'?'属性加成待核实':'不属于当前候选范围')}</span><small>预计投球通过 · 图鉴 +${number(row.collection?.gain ?? 0)}${row.shinyBonusGain!=null?' · 加成 +'+number(row.shinyBonusGain):''}</small></div>`);
     const html = '<p>按当前路线、果效与投球试算，不保证实际捕获，不消耗物品或切换目标。</p>'+
