@@ -486,7 +486,8 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  view.render(snapshot([]),null,overview,'a');assert.equal(get('harvest-entries').children.length,0);
  assert.equal(get('alert-text').textContent,'即将进图　›');assert.equal(get('gain-0').dataset.latest,'true');
  assert.equal(get('harvest-recent').hidden,false);
- get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
+ view.render(snapshot([]),null,{...overview,harvest:{...harvest,partial:true}},'a');assert.equal(get('harvest-total').textContent,'已记录 2 只');assert.equal(get('harvest-dex').textContent,'新增异色图鉴 +1');assert.match(get('harvest-coverage').textContent,/记录不完整.*可能低于实际收获/);assert.ok(ui.markup.slice(ui.markup.indexOf('id="pc-today-sources"')).includes('id="pc-today-harvest-coverage"'));
+ view.render(snapshot([]),null,overview,'a');get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
  get('harvest-source').value='trade';get('harvest-source').onchange();assert.equal(get('harvest-entries').children.length,1);
  tabs[1].onclick();assert.equal(get('history').hidden,false);assert.equal(get('history-list').children.length,1);assert.equal(get('road-log').hidden,true);assert.equal(get('report-today').hidden,true);
  tabs[2].onclick();assert.equal(get('road-log').hidden,false);assert.equal(get('history-list').children.length,0);

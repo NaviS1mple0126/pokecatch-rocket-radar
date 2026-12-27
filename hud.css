@@ -1847,3 +1847,11 @@
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-tabs button { min-height:40px;gap:4px; }
 
 #pc-hud .pc-row-start{font-size:12px;color:#ff889b;font-weight:650;white-space:nowrap}
+
+/* 极矮横向窗：主导航沿单行图文排列，保留两个固定子页和完整候选控件。 */
+@media (max-height:430px) and (min-width:501px) {
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav { padding-block:3px 0; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav button { flex-direction:row;min-height:38px;padding:2px 3px;gap:4px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav button > .pc-game-icon { width:22px;height:22px;flex:0 0 22px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-sort-label { display:none; }
+}
