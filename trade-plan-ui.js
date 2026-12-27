@@ -39,8 +39,8 @@
   }
   function offers(s){
     const rows=Array.isArray(s?.offers)?s.offers:[];
-    const forecast=o=>o.phase==='pending'||o.phase==='due'?o.forecast?.outcome==='match'?'预计成交':o.forecast?.outcome==='return'?'预计到期退回':null:null;
-    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(forecast(o)||phases[o.phase]||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+(forecast(o)?esc(time(o.forecast.at))+' · 以游戏结算为准':'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):''))+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
+    const forecast=o=>o.phase==='pending'||o.phase==='due'?o.forecast?.outcome==='match'?(Number.isFinite(s.marketNow)&&s.marketNow>=o.forecast.at?'预计匹配时刻已到，待游戏结算':'预计匹配'):o.forecast?.outcome==='return'?'预计到期退回':null:null;
+    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(forecast(o)||(o.mystery&&o.phase==='pending'?'神秘挂单，等待游戏判定':phases[o.phase])||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+(forecast(o)?esc(time(o.forecast.at))+' · 实际换入以游戏结算为准':'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):''))+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
   }
   function card(row){
     const demands=['暂无','较低','中等','较高'];
@@ -54,7 +54,7 @@
     const get=id=>$('pc-trade-'+id); // 与 HUD 现有 $ 按 id 的约定一致
     const keys=['summary','offers','offer-count','count','rows','tier','query','all','unique','prev','page','next','refresh'];
     if(!keys.every(key=>get(key)))return {pulse(){}};
-    let cached=null,projected=null,at=0,page=0; const auto=root.PCG_TRADE_AUTO_UI?.mount?.($,{...options,readPlan:()=>cached,refresh:()=>{at=0;pulse(true);}});
+    let cached=null,projected=null,at=0,page=0,orderKey=null; const auto=root.PCG_TRADE_AUTO_UI?.mount?.($,{...options,readPlan:()=>cached,refresh:()=>{at=0;pulse(true);}});
     function render(){
       get('summary').innerHTML=summary(cached);
       get('offers').innerHTML=offers(cached);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
@@ -76,7 +76,12 @@
       const scope=root.PCG_TRADE_PLAN.account(source?.live||source);
       if(typeof readStock==='function'&&!scope){if(cached||projected){cached=null;projected=null;at=0;page=0;}render();return;}
       if(cached&&scope&&scope!==cached.scope){cached=null;projected=null;at=0;page=0;render();}
-      if(!force&&Date.now()-at<15000)return;
+      // Only invalidate the heavy plan cache on an actual native-order change or when a
+      // previously future checkpoint crosses. Never turn the saved snapshot into a receipt.
+      const live=[source?.live,source?.stock,source].find(x=>x&&(Array.isArray(x.worldOuts)||Object.hasOwn(x,'tradeOut')));
+      const sig=live&&(Array.isArray(live.worldOuts)||Object.hasOwn(live,'tradeOut'))?JSON.stringify([live.tradeOut,...(Array.isArray(live.worldOuts)?live.worldOuts.slice(0,20):[])].filter(Boolean).slice(0,20).map(o=>[o.id,o.mon?.uid,o.want,o.no,o.ready,o.sending,o.expires])):null;
+      const elapsed=Date.now()-(cached?.wallObservedAt??at),crossed=Number.isFinite(cached?.marketNow)&&elapsed>=0&&cached?.offers?.some(o=>[o.forecast?.at,o.ready,o.expires].some(t=>t>cached.marketNow&&t<=cached.marketNow+elapsed));
+      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000)return;orderKey=sig;
       at=Date.now();
       try{cached=readNative?.()||null;projected=root.PCG_TRADE_PLAN.project(cached,source);}catch{cached=null;projected=null;}
       if(cached&&scope&&cached.scope!==scope){cached=null;projected=null;}

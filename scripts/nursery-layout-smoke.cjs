@@ -28,10 +28,12 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       if(!card||!other)throw Error('未读到模拟繁育家族');
       const btn=card.querySelector('[data-goal="175"]');btn.click();const form=get('goal-editor'),input=get('goal-qty');
       const inline=card.contains(form)&&!get('parents').hidden&&!!get('parents').querySelector('[data-goal-card="143"]')&&!form.hidden,verified=get('goal-reload').hidden&&input.value==='2';
-      input.focus({preventScroll:true});input.value='1';input.dispatchEvent(new Event('input',{bubbles:true}));free=3;await step();await step();
+      const proof=card.querySelector('[data-family-proof]');const folded=!proof.open;proof.querySelector('summary').click();
+      get('goal-one').click();const preset=input.value==='1'&&get('goal-needed').textContent==='还需产出 1 颗目标闪蛋';get('goal-max').click();get('goal-minus').click();
+      input.focus({preventScroll:true});free=3;await step();await step();
       const retained=card.isConnected&&card===get('parents').querySelector('[data-goal-card="175"]')&&card.contains(form)&&document.activeElement===input&&input.value==='1'&&input.max==='3';
       const start=get('goal-save');start.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=start.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
-      return {inline,verified,retained,hit:hit===start||start.contains(hit),fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
+      return {inline,verified,retained,folded,preset,proofOpen:card.querySelector('[data-family-proof]').open,hit:hit===start||start.contains(hit),fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
     }finally{
       window.PCG_NATIVE_NAVIGATION=original;host.remove();for(const [node,display] of children)node.style.display=display;await chrome.storage.local.remove(keys);
     }
@@ -61,7 +63,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     })()`);
     assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'px '+JSON.stringify(result));
     const family=await controls('('+cards.toString()+')('+width+')');
-    assert.deepEqual(family,{inline:true,verified:true,retained:true,hit:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
+    assert.deepEqual(family,{inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
   }
   console.log('培育看板、单行蛋位、双名单、批量选择入口和设置四种宽度通过');
 };

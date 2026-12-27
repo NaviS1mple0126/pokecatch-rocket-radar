@@ -1758,3 +1758,50 @@
   #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-road-overview { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr) auto auto; gap: 4px; }
   #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel .pc-road-overview .pc-candidate-filters { display: contents; }
 }
+
+/* 单行窄窗主导航；保留五个独立入口，桌面常规尺寸不变。 */
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav {
+  grid-template-columns: repeat(5,minmax(0,1fr)); gap:3px; padding:4px 5px 6px;
+}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button {
+  min-height:43px; min-width:0; gap:1px; padding:3px 1px; font-size:12px; line-height:1.1;
+}
+#pc-hud .pc-widget[data-panel-narrow="true"] .pc-nav button>.pc-game-icon {
+  display:inline-grid; width:23px; height:23px; flex:0 0 23px;
+}
+/* 次导航同样单行，窄窗保留完整文字与触控尺寸；溢出只滚动导航横轴。 */
+#pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs {
+  display:flex; flex-wrap:nowrap; gap:4px; padding-block:3px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin;
+  overscroll-behavior-inline:contain; touch-action:pan-x pan-y;
+}
+#pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs button {
+  flex:1 0 auto; min-width:88px; max-width:none; padding-inline:8px; white-space:nowrap; min-height:40px;
+}
+#pc-hud .pc-widget[data-panel-narrow="true"] :is(#pc-growth-panel,#pc-collection-panel)>.pc-growth-tabs::-webkit-scrollbar { height:5px; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-body:has(> :is(#pc-growth-panel,#pc-collection-panel):not([hidden])) { --pc-subtab-height:58px; }
+/* 窄窗进入独立性格个体详情后，二级导航退为详情的返回栏。
+   主导航仍保留；返回名单自动恢复原二级导航及横向位置。 */
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-panel:has(> #pc-growth-nature-body:not([hidden]) #pc-nature-selected:not([hidden]))>.pc-growth-tabs { display:none; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-nature-body:not([hidden]) .pc-nature-wrap:has(#pc-nature-selected:not([hidden]))>.pc-nature-header { display:none; }
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-nature-selected:not([hidden])>.pc-nature-header {
+  position:sticky; top:0; z-index:3; min-height:40px; padding-block:3px; background:var(--pc-card-fill);
+}
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-growth-nature-body:not([hidden]) #pc-nature-selected:not([hidden])) { --pc-subtab-height:42px; }
+/* 今日行动：三组共用一行，展开的任务仍占整行，焦点和点击位置不随展开跳动。 */
+#pc-hud #pc-today-panel .pc-today-chips { display:flex; flex-wrap:wrap; gap:4px; }
+#pc-hud #pc-today-panel .pc-today-chips:not(:has(button:not([hidden]))) { display:none; }
+#pc-hud #pc-today-panel .pc-today-chip { margin:0; padding:3px 9px; min-height:28px; line-height:1.2; font-size:12px; border:1px solid var(--pc-line); border-radius:20px; background:#24212a; cursor:pointer; }
+#pc-hud #pc-today-panel .pc-today-chip[aria-expanded="true"] { background:#392630; border-color:#d68193; }
+#pc-hud #pc-today-panel .pc-today-chip:focus-visible { outline:2px solid var(--pc-focus); outline-offset:1px; }
+#pc-hud #pc-today-panel .pc-today-expanded-group h3 { margin:3px 0; font-size:12px; }
+#pc-hud #pc-today-panel .pc-today-summary:has(#pc-today-avatar-placeholder:not([hidden])) { grid-template-columns:30px minmax(0,1fr); }
+#pc-hud #pc-today-panel .pc-today-leader:has(#pc-today-avatar-placeholder:not([hidden])) { width:30px; height:30px; }
+#pc-hud #pc-today-panel #pc-today-avatar-placeholder { font-size:16px; }
+#pc-hud #pc-today-panel #pc-today-harvest-details>summary { display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px; }
+#pc-hud #pc-today-panel #pc-today-harvest-details>summary::before { content:'▸'; }
+#pc-hud #pc-today-panel #pc-today-harvest-details[open]>summary::before { content:'▾'; }
+#pc-hud #pc-today-panel .pc-today-latest { display:inline-flex; align-items:center; gap:3px; max-width:100%; min-width:0; color:#fcd894; font-size:12px; overflow-wrap:anywhere; }
+#pc-hud #pc-today-latest-icon { display:inline-grid; place-items:center; width:28px; height:28px; flex:none; }
+#pc-hud #pc-today-latest-icon .pc-mon-thumb { width:100%; height:100%; }
+#pc-hud #pc-today-harvest-total { margin-inline-start:auto; }
+#pc-hud #pc-today-panel :is(.pc-today-chip,.pc-today-expanded-group,.pc-today-latest)[hidden] { display:none; }

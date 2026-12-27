@@ -30,13 +30,15 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         sections:[...panel.children].filter(e=>!e.hidden).map(e=>[e.id||e.className,Math.round(e.getBoundingClientRect().height)]),
         rows:[...panel.querySelectorAll('.pc-today-card')].filter(e=>e.getClientRects().length).map(e=>[e.id,Math.round(e.getBoundingClientRect().height)])};
       const done=panel.querySelector('#pc-today-fold-done'),locked=panel.querySelector('#pc-today-fold-locked'),sync=panel.querySelector('#pc-today-fold-sync');
-      const compact=!done.open&&!locked.open&&!sync.open&&Boolean(panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width);
-      done.open=true;
+      const chips=['done','locked','sync'].map(id=>panel.querySelector('#pc-today-summary-'+id)),oneRow=new Set(chips.map(e=>Math.round(e.getBoundingClientRect().top))).size===1;
+      const compact=done.hidden&&locked.hidden&&sync.hidden&&oneRow&&Boolean(panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width);
+      const remaining=panel.querySelector('#pc-today-bloc-value').textContent==='剩余 2 次'&&panel.querySelector('#pc-today-under-value').textContent==='可派 6 次';
+      chips[0].click();
       const candy=panel.querySelector('#pc-today-candy'),foldWorks=candy.parentElement===done.querySelector('ul')&&candy.getBoundingClientRect().height>0;
       const queued=panel.querySelector('#pc-today-gifts-jump');if(!queued.hidden)queued.focus({preventScroll:true});
       ${todayRender};
       const focusStable=queued.hidden||document.activeElement===queued;
-      const folded=done.open&&foldWorks;done.open=false;
+      const folded=!done.hidden&&foldWorks;chips[0].click();
       details.open=true;const before=details;
       body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
       ${todayRender};
@@ -52,7 +54,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         const button=card.querySelector('.pc-today-card-jump'),r=card.getBoundingClientRect(),hit=button?.getBoundingClientRect();
         return button && (button.hidden ? !button.getClientRects().length : hit.width>=r.width-2&&hit.height>=r.height-2);
       });
-      const result={sameSlot,coverage,focusStable,folded,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
+      const result={sameSlot,coverage,focusStable,folded,remaining,avatarSquare:Math.abs(avatarRect.width-avatarRect.height)<1,
         avatarLocal:canvas.width===80&&canvas.height===80&&!avatar.querySelector('img')&&canvas.hidden!==placeholder.hidden&&getComputedStyle(canvas).imageRendering==='pixelated',
         nav:new Set([...nav.querySelectorAll('button')].map(e=>e.offsetTop)).size,
         navFits:nav.scrollWidth<=nav.clientWidth+1 && [...nav.querySelectorAll('button')].every(e=>e.scrollWidth<=e.clientWidth+1),
@@ -66,8 +68,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     })()`);
     if (width >= 560 && height >= 850) assert.ok(check.primaryFits,'默认桌面优先事项和运行入口应在首屏：'+JSON.stringify(check.metrics));
     const { primaryFits,fitsDefault,metrics,nav,...rest }=check;
-    assert.ok(nav===1||nav===2, "五入口按面板宽度适配");
-    assert.deepEqual(rest,{sameSlot:true,coverage:true,focusStable:true,folded:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日行动',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:3,actions:8,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 6',giftValue:'待收 2',giftMeaning:'可送 3'},
+    assert.equal(nav,1, "五入口在所有面板尺寸均为单行");
+    assert.deepEqual(rest,{sameSlot:true,coverage:true,focusStable:true,folded:true,remaining:true,avatarSquare:true,avatarLocal:true,navFits:true,tabText:'今日行动',tabAria:'今日行动',heading:'今日行动',count:5,visible:true,bodyOverflow:'auto',horizontal:true,rows:3,actions:8,quick:4,legend:1,last:true,stable:true,compact:true,unknown:'—',headline:'1 / 6',giftValue:'待收 2',giftMeaning:'可送 3'},
       '今日五导航、统一卡片、未知进度与单正文滚动：'+width+'×'+height);
     const image=await call('Page.captureScreenshot',{format:'png'},session);
     fs.writeFileSync(path.join(temp,'today-'+width+'-'+height+'.png'),Buffer.from(image.data,'base64'));
@@ -82,6 +84,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         history:[{day:${JSON.stringify(todayKey)},total:14,dexNew:1,dexKnown:true,partial:true}]}};
     view.render(fixture,null,extra,'smoke');
     const live=get('alert-text').textContent.includes('即将进图')&&!get('alerts').hidden;
+    const latest=!get('latest').hidden&&get('latest-name').textContent.includes('最近记录')&&get('latest-icon').children.length>0;
     get('alert-more').open=true;get('harvest-details').open=true;get('harvest-details').ontoggle();
     const firstPage=get('harvest-entries').children.length===12;
     get('harvest-next').click();const lastPage=get('harvest-entries').children.length===2;
@@ -91,9 +94,34 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const focus=document.activeElement===filter&&get('alert-more').open&&get('harvest-details').open;
     view.render(null,null,null,'other');
     const reset=get('alerts').hidden&&!get('harvest-entries').children.length&&get('harvest-total').textContent==='等待记录';
-    get('harvest-details').open=false;get('alert-more').open=false;return {live,firstPage,lastPage,filtered,focus,reset};
+    get('harvest-details').open=false;get('alert-more').open=false;return {live,latest,firstPage,lastPage,filtered,focus,reset};
   })()`);
-  assert.deepEqual(interaction,{live:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true},'真实首页明细、提醒、筛选与账号切换');
+  assert.deepEqual(interaction,{live:true,latest:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true},'真实首页明细、提醒、筛选与账号切换');
+  // 一行主/次导航：PC 保持完整标签，窄窗可横向滑动且程序直达的活动子页自动露出。
+  for(const [width,height] of [[320,640],[390,844],[560,850],[1280,920]]) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
+    await game('document.getElementById("pc-tab-growth").click();document.getElementById("pc-growth-nursery").click();true');
+    const snapshot=await game(`(() => {
+      const main=document.getElementById('pc-nav'),tabs=document.querySelector('#pc-growth-panel>.pc-growth-tabs'),body=document.getElementById('pc-body');
+      const count=new Set([...tabs.querySelectorAll('button')].map(b=>Math.round(b.getBoundingClientRect().top))).size;
+      const height=tabs.getBoundingClientRect().height;
+      return {mainRows:new Set([...main.querySelectorAll('button')].map(b=>b.offsetTop)).size,subRows:count,height,
+        mainFits:main.scrollWidth<=main.clientWidth+1,bodyFits:body.scrollWidth<=body.clientWidth+1,
+        active:tabs.querySelector('[aria-selected=true]').id,canScroll:tabs.scrollWidth>tabs.clientWidth};
+    })()`);
+    assert.equal(snapshot.mainRows,1);assert.equal(snapshot.subRows,1);
+    assert.ok(snapshot.mainFits&&snapshot.bodyFits&&snapshot.height<=60&&snapshot.active==='pc-growth-nursery',JSON.stringify(snapshot));
+    await game('document.getElementById("pc-growth-ranking").click();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+    const reached=await game(`(() => {
+      const tab=document.getElementById('pc-growth-ranking'),nav=tab.parentElement,a=tab.getBoundingClientRect(),n=nav.getBoundingClientRect();
+      return {visible:a.left>=n.left-1&&a.right<=n.right+1,active:tab.getAttribute('aria-selected')==='true',ranking:!document.getElementById('pc-growth-ranking-body').hidden,
+        hit:document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)===tab||tab.contains(document.elementFromPoint(a.left+a.width/2,a.top+a.height/2))};
+    })()`);
+    assert.deepEqual(reached,{visible:true,active:true,ranking:true,hit:true},'窄窗程序直达也露出可点击实力榜 '+width);
+    await game('document.getElementById("pc-growth-nursery").click();document.getElementById("pc-tab-dex").click();true');
+    assert.equal(await game('new Set([...document.querySelectorAll("#pc-collection-panel>.pc-growth-tabs button")].map(b=>b.offsetTop)).size'),1,'图鉴/交换二级导航同样单行');
+  }
+  console.log('全局单行导航四种尺寸、横向活动项定位及真实点击热区通过。');
   await game('document.getElementById("pc-tab-road").click();true');
   assert.equal(await game('document.getElementById("pc-road-panel").hidden'),false,'切换路闪不受今日首页影响');
   // 三档和稀有度独立常驻：真实浏览器布局及键盘操作，合成页面不会动玩家存档。
@@ -264,7 +292,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.equal(layout.paddingVisible, true, '自动垫步须在关闭设置时仍可操作');
     assert.equal(layout.commonVisible, true, '常用筛选与K加成概览须在设置外常驻');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
-    assert.equal(layout.navRows,layout.tight?2:1,'窄面板三列两行，常规面板五列一行');
+    assert.equal(layout.navRows,1,'窄窗与常规面板均为五列单行');
     if (width > 500 && height > 700 && !layout.inline) {
       assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
       assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');

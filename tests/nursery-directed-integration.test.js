@@ -3,15 +3,15 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 const T=require('../nursery-targets'),C=require('../nursery-cycle'),F=require('../nursery-feed'),R=require('../nursery-resume'),E=require('../nursery-executor');
 const flush=()=>new Promise(r=>setImmediate(r)),GOAL=14400000;
-async function setup({mode='auto',first=40}={}){
- const h=nurseryHarness({build:'c66a5bfb29'}),g=h.namespace.Game,ns=h.namespace;
+async function setup({mode='auto',first=40,build='c66a5bfb29'}={}){
+ const h=nurseryHarness({build}),g=h.namespace.Game,ns=h.namespace;
  // Fixtures simulate the local game's documented formulas, not any player's save.
  for(const file of ['nursery-target-prediction.js','nursery-targets.js','nursery-feed.js','nursery-cycle.js'])
    vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),h.native);
  const mon=(uid,id,shiny=false)=>({uid,id,level:40,shiny,reg:'kanto'}),d=mon('d',132),a=mon('ordinary',2),b=mon('shiny',5,true),t=mon('trainee',7);
  const orig=h.get(),all=()=>[...h.get().mons,...h.get().pension.mons.map(r=>r.mon)];
  h.set({...orig,team:[],mons:[a,b,t,d],items:{'belue-berry':3,'berry-oran':2},pension:{...orig.pension,mons:[],eggs:[],laid:first,bx:0,egg:GOAL-300000,wait:[]}});
- ns.CONFIG={...ns.CONFIG,SOLO:true,PENSION:{...ns.CONFIG.PENSION,LAYS:{2:1,5:4},ONE_ONLY:[],OFFLINE_MS:28800000,SHINY_BERRY:'belue-berry',SHINY_BERRY_MAX:4,SHINY_BERRY_MULT:2,BERRIES:Object.fromEntries(F.keys.map(k=>[k,{minutes:F.durations[k]/60000}]))}};
+ ns.CONFIG={...ns.CONFIG,SOLO:true,PENSION:{...ns.CONFIG.PENSION,LAYS:{2:1,5:4},...(build==='9cd34683c1'?{SHINY_LOCK:[490]}:{}),ONE_ONLY:[],OFFLINE_MS:28800000,SHINY_BERRY:'belue-berry',SHINY_BERRY_MAX:4,SHINY_BERRY_MULT:2,BERRIES:Object.fromEntries(F.keys.map(k=>[k,{minutes:F.durations[k]/60000}]))}};
  ns.FORMS={...ns.FORMS,LIST:[],eggOf:()=>null,regionOf:()=>null,hatchForm:x=>x};
  ns.Cloud={...ns.Cloud,eggServer:false};ns.SPECIALS={noShiny:()=>false};
  const eggId=m=>ns.CONFIG.PENSION.LAYS[m.id]??m.id,head=id=>({2:1,3:1,5:4,6:4})[id]??id;
@@ -97,4 +97,10 @@ test('未来预测专用原生桥仅展示、响应绑定账号，最多12枚，
  assert.equal(r.rows[0].eggIndex,40);assert.equal(r.rows[1].eggIndex,41);assert.equal(r.rows[1].opportunities.find(x=>x.uid==='shiny').classification,'berry-only');
  assert.equal(a.h.bridge.nurseryFuture(ids,13).known,false);assert.equal(JSON.stringify(a.h.get()),before);assert.deepEqual(a.h.calls,[]);
  a.h.lost(true);assert.equal(a.h.bridge.nurseryFuture(ids).known,false);
+});
+
+test('线上新版：从培育屋入口按实际亲代预览，当前/后续预测不消费果子',async()=>{
+ const a=await setup({build:'9cd34683c1',first:41});await a.ready();
+ const view=a.read().breeding;assert.equal(view.known,true);
+ assert.ok(view.opportunities.some(x=>x.deterministic));assert.deepEqual(a.h.calls,[]);
 });

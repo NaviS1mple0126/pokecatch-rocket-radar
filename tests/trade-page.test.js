@@ -3,7 +3,7 @@ const {root}=require('./helpers.cjs');
 function context(doc){const c={Intl,Date,document:doc,PC_DATA:{10:{n:'绿毛虫'},1:{n:'妙蛙种子'}}};c.window=c;vm.createContext(c);vm.runInContext(fs.readFileSync(path.join(root,'trade-page.js'),'utf8'),c);return c.PCG_TRADE_PAGE;}
 test('行提示区分原生匹配、只读预测、真实结算，不猜未核实结果',()=>{
  const page=context(),now=Date.now();
- assert.match(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/预计成交/);
+ assert.match(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/预计匹配/);
  assert.match(page.notice({verdict:'waiting',forecast:{outcome:'return',at:now+60000}}).title,/预计到期退回/);
  assert.doesNotMatch(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/交换成功/);
  assert.match(page.notice({verdict:'waiting',ready:now}).title,/匹配中/);
@@ -54,4 +54,12 @@ test('原生 DOM 独立说明插入后幂等更新，离页换账号移除，不
  assert.match(d.screen.querySelector('.pcg-trade-notice').firstElementChild.textContent,/本次交换成功/);
  page.update(null);assert.equal(d.screen.querySelectorAll('.pcg-trade-notice').length,0);assert.equal(d.screen.querySelectorAll('.pcg-trade-history').length,0);
  assert.equal(d.button.parent,d.card);assert.equal(typeof d.button.onclick,'function');
+});
+
+test('倒计时只使用游戏快照时间；过时只是等待结算，不把预测当实际到账',()=>{
+ const page=context(),wall=Date.now(),base={verdict:'waiting',forecast:{outcome:'match',at:wall+3*60000}};
+ const future=page.notice({...base,marketNow:wall+60000});assert.match(future.detail,/剩余 2 分钟/);
+ const past=page.notice({...base,marketNow:wall+4*60000});assert.match(past.title,/已到，待游戏结算/);assert.doesNotMatch(past.title,/交换成功|已成交/);
+ const unknown=page.notice({...base,marketNow:null});assert.match(unknown.detail,/时钟待同步/);assert.doesNotMatch(unknown.detail,/剩余/);
+ assert.match(page.notice({verdict:'waiting',mystery:true}).title,/神秘挂单/);
 });

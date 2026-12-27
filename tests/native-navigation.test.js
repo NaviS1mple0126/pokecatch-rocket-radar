@@ -554,7 +554,7 @@ test('自动模式训练达标无替补时原生仍可取回，但拒绝孵化�
 });
 
 test('已就绪的服务器本地分支必须先实际确认，之后只对该 UID 使用原生本地确定结果',async()=>{
- const h=advancedEggHarness({resolved:false,shiny:true,duplicate:true}),game=h.namespace.Game,s=h.bridge.nurseryCycle([],true);
+ const h=advancedEggHarness({resolved:false,shiny:true,duplicate:true,build:'c66a5bfb29'}),game=h.namespace.Game,s=h.bridge.nurseryCycle([],true);
  game.openEgg=async uid=>{h.calls.push(['resolve',uid]);return {ok:true};};
  let rolls=0;game.fixedRoll=(family,k,part)=>{assert.equal(family,'egg');assert.equal(k,17);assert.equal(part,0);rolls++;return .1;};
  assert.equal(s.eggs[0].disposition,'resolve');assert.equal(rolls,0);
