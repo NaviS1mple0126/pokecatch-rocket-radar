@@ -88,3 +88,18 @@ test('顽皮熊猫 Lv.22 的闪光库存可补霸道熊猫，但明确显示 Lv.
  snapshot={...snapshot,mons:[{...snapshot.mons[0],level:32},snapshot.mons[1]]};ui.pulse();html=get('pc-dex-rows').innerHTML;
  assert.match(html,/夜间/);assert.doesNotMatch(html,/库存待培养|去培养/);assert.match(html,/data-dex-evolve="675">查看进化/);
 });
+
+test('库存可进化可搜索真实持有前置名称及编号，找到芳香精并打开准确粉香香，不误混普通或已登记',()=>{
+ const c=ctx(),api=c.PCG_DEX_OVERVIEW,els=new Map(),actions=[];
+ let snapshot=save({dex:{682:{shiny:true,n:1}},mons:[{uid:'spritzee-shiny',id:682,level:94,shiny:true},{uid:'normal',id:682,level:100,shiny:false}]});
+ const scope=c.PCG_BERRIES.scope(snapshot),model=api.project(snapshot);
+ for(const q of ['粉','粉香香','682','芳香精','683'])assert.equal(api.filter(model,{mode:'bonus',stock:'evolve',name:q}).some(x=>x.id===683),true,q);
+ assert.ok(!api.filter(model,{mode:'bonus',stock:'missing',name:'粉香香'}).some(x=>x.id===683));
+ const get=id=>{if(!els.has(id))els.set(id,{});return els.get(id);};
+ c.PCG_SAVE.read=()=>snapshot;c.PCG_NATIVE_NAVIGATION.read=()=>snapshot;c.PCG_NATIVE_NAVIGATION.openDexMon=q=>{actions.push(q);return {ok:true};};
+ const ui=api.connect(get,()=>assert.fail('不切路闪'),{lookup:()=>assert.fail('不查候选')});
+ get('pc-dex-mode').value='bonus';get('pc-dex-region').value='all';get('pc-dex-stock').value='evolve';get('pc-dex-search').value='粉';
+ ui.pulse();const html=get('pc-dex-rows').innerHTML;assert.match(html,/芳香精/);assert.match(html,/由 粉香香/);assert.match(html,/道具进化/);
+ get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'683'}}});assert.equal(actions.length,1);assert.equal(actions[0].uid,'spritzee-shiny');assert.equal(actions[0].scope,scope);
+ snapshot={...snapshot,dex:{...snapshot.dex,683:{shiny:true,n:1}}};get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'683'}}});assert.equal(actions.length,1);ui.pulse();assert.doesNotMatch(get('pc-dex-rows').innerHTML,/芳香精/);
+});

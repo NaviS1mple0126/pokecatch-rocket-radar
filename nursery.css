@@ -250,3 +250,17 @@
 #pc-hud .pc-goal-step button{min-width:32px}
 #pc-hud .pc-goal-step input::-webkit-inner-spin-button{appearance:none}
 #pc-hud #pc-nursery-task-goal-needed{font-size:13px;color:#ffd98d}
+/* Compact settings: primary switches always visible, rarely edited policies expandable. */
+#pc-hud .pc-nursery-settings-group{margin-top:7px;border-top:1px solid var(--pc-line);padding-top:5px;display:grid;gap:1px}
+#pc-hud .pc-nursery-settings-group>b{font-size:12px;color:#cbd4e3;padding-inline:3px}
+#pc-hud .pc-nursery-task label.pc-nursery-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 4px;margin:0;background:none;border:0;min-height:30px}
+#pc-hud .pc-nursery-setting-row>span{order:-1;min-width:0;font-weight:600}
+#pc-hud .pc-nursery-setting-row>input{flex:0 0 auto;accent-color:#d32640;width:16px;height:16px}
+#pc-hud .pc-nursery-setting-row small{display:block;color:#bfc9d8;font-weight:400;font-size:12px}
+#pc-hud #pc-nursery-task-settings .pc-nursery-feed-options{background:transparent;border:0;margin:0;padding:0 4px 4px;gap:0}
+#pc-hud #pc-nursery-task-settings .pc-nursery-feed-options details{margin:0}
+#pc-hud #pc-nursery-task-settings .pc-nursery-feed-options summary{cursor:pointer;font-size:12px;padding:3px 0}
+#pc-hud #pc-nursery-task-settings .pc-nursery-feed-fruit{border:0;border-bottom:1px solid var(--pc-line);border-radius:0;background:transparent;padding:3px 0;gap:4px}
+#pc-hud #pc-nursery-task-belue-detail .pc-nursery-feed-fruit{grid-template-columns:1fr}
+#pc-hud #pc-nursery-task-belue-detail select{min-width:0;max-width:100%;font-size:12px}
+#pc-hud #pc-nursery-task-belue-status{font-size:12px;color:#bfc9d8}

@@ -11,7 +11,7 @@
       '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
       (root.PCG_TRADE_AUTO_UI?.markup?.()||'')+
       '<details class="pc-trade-offer-box"><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
-      '<details class="pc-trade-manual" hidden><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
+      '<details id="pc-trade-manual" class="pc-trade-manual" hidden><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
       '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
       '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
       '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+
@@ -56,8 +56,10 @@
     if(!keys.every(key=>get(key)))return {pulse(){}};
     let cached=null,projected=null,at=0,page=0,orderKey=null; const auto=root.PCG_TRADE_AUTO_UI?.mount?.($,{...options,readPlan:()=>cached,refresh:()=>{at=0;pulse(true);}});
     function render(){
-      get('summary').innerHTML=summary(cached);
-      get('offers').innerHTML=offers(cached);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
+      const nextSummary=summary(cached),nextOffers=offers(cached);
+      if(get('summary').innerHTML!==nextSummary)get('summary').innerHTML=nextSummary;
+      if(get('offers').innerHTML!==nextOffers)get('offers').innerHTML=nextOffers;get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
+      if(auto&&get('manual')?.hidden===true)return;
       const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});
       const pages=Math.max(1,Math.ceil(rows.length/12));page=Math.max(0,Math.min(page,pages-1));
       const selected=get('tier').value,quotas=cached?.quotas?.filter(q=>selected==='all'||String(q.tier)===selected)||[];
@@ -81,11 +83,16 @@
       const live=[source?.live,source?.stock,source].find(x=>x&&(Array.isArray(x.worldOuts)||Object.hasOwn(x,'tradeOut')));
       const sig=live&&(Array.isArray(live.worldOuts)||Object.hasOwn(live,'tradeOut'))?JSON.stringify([live.tradeOut,...(Array.isArray(live.worldOuts)?live.worldOuts.slice(0,20):[])].filter(Boolean).slice(0,20).map(o=>[o.id,o.mon?.uid,o.want,o.no,o.ready,o.sending,o.expires])):null;
       const elapsed=Date.now()-(cached?.wallObservedAt??at),crossed=Number.isFinite(cached?.marketNow)&&elapsed>=0&&cached?.offers?.some(o=>[o.forecast?.at,o.ready,o.expires].some(t=>t>cached.marketNow&&t<=cached.marketNow+elapsed));
-      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000)return;orderKey=sig;
+      const sameOrders=sig===orderKey,full=!auto||auto.needsFullPlan?.()!==false||get('manual')?.hidden===false;
+      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000&&(!full||cached?.summaryOnly!==true))return;orderKey=sig;
       at=Date.now();
-      try{cached=readNative?.()||null;projected=root.PCG_TRADE_PLAN.project(cached,source);}catch{cached=null;projected=null;}
+      try{
+        const recent=auto?.latestPlan?.();
+        cached=(!force&&recent?.plan?.scope===scope&&Date.now()>=recent.at&&Date.now()-recent.at<1500&&recent.plan.complete&&sameOrders&&!crossed)?recent.plan:readNative?.(full?undefined:{summaryOnly:true})||null;
+        projected=!auto||get('manual')?.hidden!==true?root.PCG_TRADE_PLAN.project(cached,source):null;
+      }catch{cached=null;projected=null;}
       if(cached&&scope&&cached.scope!==scope){cached=null;projected=null;}
-      render();auto?.render?.();
+      render();auto?.render?.(force);
     }
     for(const key of ['tier','query','all','unique'])get(key)[key==='query'?'oninput':'onchange']=()=>{page=0;render();};
     get('prev').onclick=()=>{page--;render();};get('next').onclick=()=>{page++;render();};

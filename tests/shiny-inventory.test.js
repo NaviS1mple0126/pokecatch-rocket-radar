@@ -29,3 +29,18 @@ test('已有下游只补它能到的分支，不反向补初阶；形态不折�
   inv = c.PCG_SHINY_INVENTORY.create(save({ mons: [{ uid: 'f', id: 10001, shiny: true }] }));
   assert.equal(inv.gain(10001), 0); assert.ok(inv.gain(10) > 0);
 });
+
+test('批量换出边际证明与逐只移除后重建库存完全等价：家族分支、重复上限、形态与未知编号',()=>{
+  const c=load(),ids=[10,11,12,133,134,135,136,196,197,470,471,201,20101,20105,265,266,267,268,269,90025,90225,999999];
+  const mon=(id,n)=>({uid:id+'-'+n,id,shiny:true});
+  for(let k=0;k<12;k++){
+    const dex=Object.fromEntries(ids.filter((id,i)=>(i+k)%4!==0&&id!==999999).map(id=>[id,{shiny:true}]));
+    const mons=ids.filter(id=>id!==999999||k===11).flatMap((id,i)=>Array.from({length:(i+k)%5},(_,n)=>mon(id,n)));
+    const s=freeze(save({mons,dex})),before=JSON.stringify(s),inv=c.PCG_SHINY_INVENTORY.create(s);
+    for(const row of mons.filter((m,i)=>i===0||mons[i-1].id!==m.id)){
+      const removed=c.PCG_SHINY_INVENTORY.create({...s,mons:mons.filter(m=>m.uid!==row.uid)});
+      assert.equal(inv.safeRemoveOne(row.id)===true,removed.gain(row.id)===0&&removed.bonusGain(row.id)===0,'form '+row.id+' fixture '+k);
+    }
+    assert.equal(JSON.stringify(s),before);
+  }
+});

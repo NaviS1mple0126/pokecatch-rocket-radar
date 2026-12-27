@@ -16,7 +16,7 @@
     doc.dispatchEvent(new root.CustomEvent('pcg-native-navigation-request-v1', {
       detail: JSON.stringify({ ...fields, command, id })
     }));
-    return response?.id === id ? response.result : null;
+    const result = response?.id === id ? response.result : null; response = null; return result;
   }
   function read(force = false) {
     const status = request('probe'), nextBucket = Math.floor(Date.now() / 1000);
@@ -99,6 +99,11 @@
     const scope=current.trainer.since+':'+current.trainer.id+'|'+(current.link?current.link.from+'>'+current.link.to+':'+current.link.side:'all');
     return request('openDexMon',{scope,uid:target.uid,species:target.id,shiny:target.shiny,action:++action,deadline:Date.now()+500})||{ok:false,reason:'原生详情入口未确认'};
   }
+  function evolutionSummary(){return request('evolutionSummary')?.evolution??null;}
+  function openEvolution(target){
+    if(!target||typeof target.scope!=='string'||!target.uid||!Number.isSafeInteger(target.id)||!Number.isSafeInteger(target.to)||request('probe')?.state?.scope!==target.scope)return {ok:false,reason:'实时账号或进化对象未确认'};
+    return request('openDexMon',{scope:target.scope,uid:target.uid,species:target.id,shiny:true,evolutionTo:target.to,evolutionReady:target.ready,evolutionBuyable:target.buyable,action:++action,deadline:Date.now()+500})||{ok:false,reason:'原生进化详情未确认'};
+  }
   function friendOffers(save) {
     const state = request('probe')?.state;
     if (!state || state.lost || !save?.trainer) return null;
@@ -109,9 +114,10 @@
   }
   function harvestStatus(){return request('harvestStatus')?.harvest??null;}
   function dailyStatus() { return request('dailyStatus')?.daily ?? null; }
+  function dailyCounters() { return request('dailyCounters')?.daily ?? null; }
   function legendProjection() { return request('legendProjection')?.legends ?? null; }
   function legendSummary() { return request('legendSummary')?.legends ?? null; }
-  function tradePlan(exact) { return request('tradePlan',exact?{tradeExact:{uid:exact.uid,want:exact.want}}:{})?.tradePlan ?? null; }
+  function tradePlan(exact) { return request('tradePlan',exact?.summaryOnly===true?{summaryOnly:true}:exact?{tradeExact:{uid:exact.uid,want:exact.want}}:{})?.tradePlan ?? null; }
   function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
   function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
   function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }
@@ -134,5 +140,5 @@
   function natureArm(config){return request('natureArm',{config,arm:++action,deadline:Date.now()+500});}
   function natureAct(intent,grant){return request('natureAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function natureDisarm(grant){return request('natureDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, captureStatus, commit, evidence, openDexMon, friendOffers, dailyStatus, harvestStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = { read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

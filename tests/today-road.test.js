@@ -290,3 +290,17 @@ test('旧版本本地存储在真实后台启动时一次性迁移，保留盐�
   now+=1000;
   assert.deepEqual(totals(await worker().request('observe',status(103,22),1)),[3,2]);
 });
+
+test('每秒路闪后台继续真实采样，60次同账号/背包只做2次身份哈希，切账号和重启仍独立校验',async()=>{
+ let n=0,time=start,stored={};
+ const counted={getRandomValues:v=>crypto.getRandomValues(v),subtle:{digest:(...args)=>{n++;return crypto.subtle.digest(...args);}}};
+ const storage={get:async k=>({[k]:structuredClone(stored[k])}),set:async o=>{stored={...stored,...structuredClone(o)};}};
+ const service=()=>create({storage,crypto:counted,now:()=>time});
+ let w=service();
+ const status=scope=>({scope,observedAt:time,gameTime:time,clockSure:true,lost:false,stats:{shinyMet:10,shinyGot:5}});
+ for(let i=0;i<60;i++){time=start+i*1000;await w.request('observe',status('1700000000:SECRET-ACCOUNT|all'),1);}
+ assert.equal(n,2);
+ time+=1000;await w.request('observe',status('1700000000:SECOND-ACCOUNT|all'),1);assert.equal(n,4);
+ w=service();time+=1000;await w.request('observe',status('1700000000:SECOND-ACCOUNT|all'),1);assert.equal(n,6);
+ assert.ok(!JSON.stringify(stored).includes('ACCOUNT'));
+});

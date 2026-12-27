@@ -90,7 +90,7 @@
  function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate,policy=()=>null}={}){
   const reader=readNative||read;
   let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false,notifiedRecord=undefined;
-  async function source(settlementOnly=false){
+  async function source(settlementOnly=true){
    const recover=[];
    if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
     const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,...positive(p.startedMarket)?{startedMarket:p.startedMarket}:{},beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})});
@@ -297,7 +297,7 @@
    await persist({...rec,seq:action,pending});
    const locked=!pausedRequested&&lock();if(!locked){await persist({...rec,pending:null});return;}
    held=true;try{
-    const fresh=await source(),again=candidate(fresh);
+    const fresh=await source(kind!=='accept'),again=candidate(fresh);
     if(pausedRequested||!current(fresh)||!guard(true)||!again||again.j.index!==j.index||again.kind!==kind||again.orderId!==c.orderId){
      await persist({...rec,pending:null});notice('waiting','交换条件更新，等待重新核对');return;
     }
@@ -338,8 +338,8 @@
   async function pulse(){
    if(running||!rec||storageUncertain)return;running=true;
    try{
-    const onlySettling=!rec.pending&&(!rec.active||!rec.jobs.some(j=>j.state==='queued'));
-    const s=await source(onlySettling);
+    // Reconciliation and pending UI progression only use journal evidence.
+    const s=await source();
     if(!s?.scope){notice('waiting','等待实时交换账号恢复');return;}
     if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;storageUncertain=false;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
     await reconcile(s);
@@ -381,7 +381,7 @@
     await syncStandingSpeed(s);
     if(!armed&&!await rearm(s))return;
     const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待挂单结果，暂时没有其他可执行交换');return;}if(rec.jobs.some(j=>j.recurring&&j.state==='queued'&&permits(j)&&owned(s,j)&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts))){notice('waiting','等待额度、费用或空挂单位');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
-    if(c.kind==='accept'&&s.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
+    if(c.kind==='accept'&&(await source(false))?.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
     await execute(s,c);
    }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
   }

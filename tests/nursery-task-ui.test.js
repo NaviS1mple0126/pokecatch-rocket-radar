@@ -749,3 +749,27 @@ test('新增亲代勾选即按真实家族空位和待孵蛋预览，加入前�
  a.projection({eggs:[]});await advance(2500);assert.equal(get('parent-qty').max,'3');
  get('parent-qty').value='';get('parent-add').onclick();await wait();assert.equal(memory[queueKey(memory)].feed.breeding.targets[0].quantity,3);assert.equal(a.arms.length,0);
 });
+
+test('前台托管等待不重复读取展示快照，首页不循环全库，打开选择器才刷新库存',async()=>{
+ const a=page({},'native-a'),get=k=>a.get('pc-nursery-task-'+k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
+ let inventoryReads=0;const read=nav.nurseryInventory;nav.nurseryInventory=(args)=>{if(!args.uids?.length&&!args.ids?.length)inventoryReads++;return read(args);};
+ await start(a);a.nativeIdle(false);a.reads.length=0;inventoryReads=0;
+ for(let n=0;n<24;n++){a.h.advance(500);a.h.tick();await wait();}
+ assert.equal(a.reads.length,24,'健康阻塞状态下每 500ms 只读一次原生状态');assert.equal(inventoryReads,0,'首页不再周期扫描全库');
+ const before=inventoryReads;get('manage-train').onclick();get('pick').onclick();
+ assert.ok(inventoryReads>before,'确实打开选择器后立即刷新全库');
+ assert.equal(a.returns.length,0);assert.equal(a.eggCalls.length,0);
+});
+
+test('托管设置的低频细项默认折叠，开启果子时展开，重进保留策略而不是重置偏好',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();get('config').onclick();
+ assert.equal(get('feed-detail').open,false);assert.equal(get('belue-detail').open,false);
+ get('feed-enable').checked=true;get('feed-enable').onchange();assert.equal(get('feed-detail').open,true);
+ get('feed-berry-oran').checked=true;get('feed-berry-oran').onchange();get('reserve-berry-oran').value='9';get('reserve-berry-oran').onchange();
+ get('belue-enable').checked=true;get('belue-enable').onchange();assert.equal(get('belue-detail').open,true);
+ get('belue-reserve').value='4';get('belue-reserve').onchange();get('belue-policy').value='each';get('belue-policy').onchange();
+ get('close').onclick();get('config').onclick();
+ assert.equal(get('feed-detail').open,false);assert.equal(get('belue-detail').open,false);assert.equal(get('feed-enable').checked,true);assert.equal(get('belue-enable').checked,true);
+ assert.equal(get('reserve-berry-oran').value,'9');assert.equal(get('belue-reserve').value,'4');assert.equal(get('belue-policy').value,'each');assert.equal(a.arms.length,0);
+});

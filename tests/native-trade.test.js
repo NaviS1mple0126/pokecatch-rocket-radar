@@ -44,6 +44,12 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  ns.EVOLUTIONS={1:[{to:2}]};const evolved=h.bridge.tradePlan();assert.equal(evolved.targets[0].want,1);
  ns.Clock.sure=false;assert.equal(h.bridge.tradePlan().market,null);ns.Clock.sure=true;
  ns.WorldTrade.moodLevel=at=>at===next+3600000?99:3;const future=h.bridge.tradePlan().market.future;assert.equal(future[0].level,3);assert.equal(future[1],null);
+ // The shared Paris formatter/cache uses civil midnight, including the 25-hour autumn day.
+ h.advance(Date.parse('2026-10-24T22:30:00Z')-h.native.Date.now());
+ let autumn=h.bridge.tradePlan({summaryOnly:true});assert.equal(autumn.day,'2026-10-25');assert.equal(autumn.resetAt,Date.parse('2026-10-25T23:00:00Z'));
+ h.advance(20*3600000);assert.equal(h.bridge.tradePlan({summaryOnly:true}).resetAt,autumn.resetAt);
+ h.advance(5*3600000);autumn=h.bridge.tradePlan({summaryOnly:true});assert.equal(autumn.day,'2026-10-26');assert.equal(autumn.resetAt,Date.parse('2026-10-26T23:00:00Z'));
+ h.advance(Date.parse('2026-10-24T22:30:00Z')-h.native.Date.now());assert.equal(h.bridge.tradePlan({summaryOnly:true}).day,'2026-10-25');
  ns.CONFIG.WORLD_TRADE.ON=false;assert.equal(h.bridge.tradePlan().mode,'online');assert.equal(h.bridge.tradePlan().complete,false);
  h.lost(true);assert.equal(h.bridge.tradePlan().complete,false);
 });

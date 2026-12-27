@@ -54,28 +54,53 @@
       for(const id of pluginTargets[action])if(!press(node(id)))return false;
       return true;
     }
-    const ui=root.PCG_TODAY_UI.bind(host,{navigate,canNavigate});
+    function openEvolution(entry){
+      if(!visible()||!entry||!snapshot||snapshot.scope!==entry.scope||root.document?.hasFocus?.()===false||
+        root.PCG_MAP_ACTIONS?.hasModal?.()||options.beforeNative?.('evolution')!==true)return {ok:false,reason:'等待当前游戏战斗或自动化操作完成'};
+      const result=root.PCG_NATIVE_NAVIGATION?.openEvolution?.(entry)||{ok:false,reason:'实时进化资格无法核实'};
+      evoAt=-Infinity;evolution=null;
+      if(result.ok===true)options.afterNative?.('evolution',true);
+      else show(true);
+      return result;
+    }
+    const ui=root.PCG_TODAY_UI.bind(host,{navigate,canNavigate,openEvolution});
     let sampledAt = -Infinity, snapshot = null, scopeKey = null, generation = 0, wasVisible=false;
+    let signature=null,lastHarvestModel=null,lastHarvestSignature=null,paintPending=false,lastObservedAt=null,lastObservedKey=null,roadBusy=false,roadSentAt=-Infinity,roadBreak=false,harvestBusy=false,harvestSentAt=-Infinity,harvestBreak=false;
     let seq = 0, applied = 0, taskSeq = -1, taskModel = null, road = null, overview=null;
     let legends=null,legendAt=-Infinity,legendKey=null,legendGameTime=null;
+    let evolution=null,evoAt=-Infinity,evoKey=null;
     let harvest=null,harvestAt=-Infinity,harvestKey=null,harvestGeneration=0,harvestSequence=0,harvestApplied=0;
-    function show() {
+    // Compare the displayed model (not raw timestamps, ETA milliseconds or new object identity).
+    // Async receipts only schedule one paint per microtask. Scope/day invalidation and reopen are immediate.
+    function show(force=false) {
       if (!visible()) return;
       try {
         if (taskSeq !== seq) {
           taskModel = tasks.compute(snapshot);
           taskSeq = seq;
         }
-        const details={...overview,legends,harvest};details.alerts=root.PCG_TODAY_ALERTS?.build?.(taskModel,details)||[];
-        ui.render(taskModel, road, details, snapshot?.scope||null);
+        const details={...overview,legends,harvest,evolution};details.alerts=root.PCG_TODAY_ALERTS?.build?.(taskModel,details)||[];
+        const model=root.PCG_TODAY_UI.model?.(taskModel,road,details);
+        const nav=model?[...Object.keys(nativeTargets),...Object.keys(pluginTargets)].map(canNavigate):[];
+        if(model&&model.harvest!==lastHarvestModel){lastHarvestModel=model.harvest;lastHarvestSignature=JSON.stringify(model.harvest);}
+        const key=JSON.stringify([snapshot?.scope||null,model?{...model,harvest:lastHarvestSignature}:[taskModel,road,details],nav]);
+        if(force||key!==signature){ui.render(taskModel, road, details, snapshot?.scope||null,model);signature=key;}
       } catch { /* 今日显示故障不影响其他页。 */ }
+    }
+    const minute=t=>Number.isFinite(t)?Math.floor(t/60000):null;
+    const roadDisplayKey=r=>r?JSON.stringify([r.dayKey,r.encounters,r.caught,r.confidence,r.missedTargets,
+      minute(r.coverageStart),minute(r.coverageEnd),r.gaps]):null;
+    function setRoad(next){const changed=roadDisplayKey(next)!==roadDisplayKey(road);road=next;if(changed)queueShow();}
+    function queueShow(){
+      if(!visible()||paintPending)return;paintPending=true;
+      Promise.resolve().then(()=>{paintPending=false;show();});
     }
     function pulse() {
       const now = Date.now(),shown=visible(),justOpened=shown&&!wasVisible;wasVisible=shown;
-      // 高频追踪调用仅更新时间门闸；首页刚打开时立即刷新，其余最多每秒刷新一次。
-      if (now >= sampledAt && now - sampledAt < 1000) { if(justOpened)show(); return; }
+      // Hidden tabs keep only the native clock/identity/counters and genuine acquisition ledger.
+      if (!justOpened&&now >= sampledAt && now - sampledAt < 1000)return;
       sampledAt = now;
-      try { snapshot = root.PCG_NATIVE_NAVIGATION?.dailyStatus?.() ?? null; }
+      try { snapshot = (shown?root.PCG_NATIVE_NAVIGATION?.dailyStatus?.():root.PCG_NATIVE_NAVIGATION?.dailyCounters?.()) ?? null; }
       catch { snapshot = null; }
       const current = snapshot && snapshot.lost === false &&
         typeof snapshot.scope === 'string' && !!snapshot.scope && Number.isSafeInteger(snapshot.observedAt) && snapshot.observedAt >= 0 &&
@@ -87,7 +112,7 @@
         try {const value=options.overview(snapshot);if(value?.scope===snapshot.scope)overview=value;}catch{}
       }
       // 首页可见才每15秒读取当前账号的原生资格摘要；不触发离线引擎或周规则加载。
-      const legendDay=current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)?tasks.dayKey(snapshot.gameTime):null;
+      const legendDay=shown&&current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)?tasks.dayKey(snapshot.gameTime):null;
       const nextLegendKey=legendDay?JSON.stringify([snapshot.scope,legendDay]):null;
       if(nextLegendKey!==legendKey||now<legendAt||nextLegendKey&&legendGameTime!==null&&snapshot.gameTime<legendGameTime){
         legendKey=nextLegendKey;legendAt=-Infinity;legends=null;
@@ -106,22 +131,37 @@
             legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2).filter(e=>Number.isSafeInteger(e?.until)&&e.until>snapshot.gameTime):[]};
         }catch{}
       }else if(now-legendAt>=15000)legends=null;
+      // Evolution eligibility uses the normal PC roster only; never request it while hidden.
+      if(!shown||!legendDay){evolution=null;evoKey=null;evoAt=-Infinity;}
+      else {
+        const key=JSON.stringify([snapshot.scope,legendDay]);if(key!==evoKey||now<evoAt){evoKey=key;evoAt=-Infinity;evolution=null;}
+        if(now-evoAt>=30000){
+          evoAt=now;evolution=null;
+          try{const value=root.PCG_NATIVE_NAVIGATION?.evolutionSummary?.();
+            if(value?.scope===snapshot.scope&&Math.abs(value.observedAt-now)<=1000&&Array.isArray(value.entries)&&value.entries.length<=3&&
+              Number.isSafeInteger(value.count)&&value.count>=value.entries.length&&value.count<=512&&Number.isSafeInteger(value.readyCount)&&value.readyCount>=0&&value.readyCount<=value.count)evolution=value;
+          }catch{}
+        }
+      }
       // 真实收获独立于路闪计数。每20秒只读最近新增个体投影；失联/跨日立即清空显示，
       // 后台串行哈希去重，异步旧账号回复不得覆盖当前页面。
       const harvestDay=current&&snapshot.clockSure===true&&Number.isSafeInteger(snapshot.gameTime)&&ledger.dateKey(snapshot.gameTime);
       const hKey=harvestDay?JSON.stringify([snapshot.scope,harvestDay]):null,changedHarvest=hKey!==harvestKey;
       if(changedHarvest){harvestKey=hKey;harvest=null;harvestAt=-Infinity;harvestGeneration++;}
-      if(changedHarvest||hKey&&now-harvestAt>=20000){
+      if(changedHarvest&&(!hKey||harvestBusy))harvestBreak=true;
+      if(harvestBusy&&now-harvestSentAt>90000){harvest=null;harvestBreak=true;}
+      if(!harvestBusy&&(harvestBreak||changedHarvest||hKey&&now-harvestAt>=20000)){
+        const breakOnly=harvestBreak;harvestBreak=false;harvestBusy=true;harvestSentAt=now;
         harvestAt=now;const gen=harvestGeneration,request=++harvestSequence;
         try{
-          const projected=hKey?root.PCG_NATIVE_NAVIGATION?.harvestStatus?.():null;
+          const projected=!breakOnly&&hKey?root.PCG_NATIVE_NAVIGATION?.harvestStatus?.():null;
           const evidence=projected&&snapshot&&projected.scope===snapshot.scope&&Number.isSafeInteger(projected.observedAt)&&Math.abs(projected.observedAt-now)<=5000?projected:null;
-          if(!evidence&&hKey)harvest=null;
+          if(!evidence&&hKey)harvest=null;if(breakOnly&&hKey)harvestAt=-Infinity;
           Promise.resolve(root.chrome?.runtime?.sendMessage?.({type:'pcg-today-harvest-observe',evidence})).then(value=>{
-            if(gen!==harvestGeneration||request<=harvestApplied)return;harvestApplied=request;
-            harvest=hKey&&value?.day===harvestDay?value:null;show();
-          },()=>{if(gen===harvestGeneration&&request>harvestApplied){harvestApplied=request;harvest=null;show();}});
-        }catch{}
+            harvestBusy=false;if(gen!==harvestGeneration||request<=harvestApplied||Date.now()-now>90000)return;harvestApplied=request;
+            harvest=!breakOnly&&hKey&&value?.day===harvestDay?value:null;queueShow();
+          },()=>{harvestBusy=false;if(gen===harvestGeneration&&request>harvestApplied){harvestApplied=request;harvest=null;queueShow();}});
+        }catch{harvestBusy=false;}
       }
       const valid = current && snapshot.clockSure === true &&
         Number.isSafeInteger(snapshot.stats?.shinyMet) && snapshot.stats.shinyMet >= 0 &&
@@ -129,28 +169,34 @@
       const day = valid && Number.isSafeInteger(snapshot.gameTime) && snapshot.gameTime >= 0 && ledger.dateKey(snapshot.gameTime);
       const key = day ? JSON.stringify([snapshot.scope, day]) : null;
       // 账号、背包、日期或实时来源中断时，立即清旧数字；异步回包不得复活上个来源。
-      if (key !== scopeKey) {
+      const changedRoad=key!==scopeKey;
+      if (changedRoad) {
         scopeKey = key;
         generation++;
         road = null;
       }
       const order = ++seq, source = generation, expectedDay = day;
-      show();
+      show(justOpened);
+      if(!key||changedRoad&&roadBusy)roadBreak=true;
+      if(roadBusy){if(now-roadSentAt>5000){roadBreak=true;setRoad(null);}return;}
+      if(key&&key===lastObservedKey&&snapshot.observedAt===lastObservedAt&&!roadBreak)return;
+      lastObservedKey=key;lastObservedAt=snapshot?.observedAt??null;
+      roadBusy=true;roadSentAt=now;
       // 后台账本自行串行。每秒共享这一个实时投影，不等待回包或阻塞原 runner。
       try {
-        const observation = !snapshot || day ? snapshot : { scope: snapshot.scope, lost: snapshot.lost === true,
+        const breakOnly=roadBreak&&!!key;roadBreak=false;
+        const observation = breakOnly?null:!snapshot || day ? snapshot : { scope: snapshot.scope, lost: snapshot.lost === true,
           observedAt: snapshot.observedAt, gameTime: null, clockSure: false, stats: null };
         Promise.resolve(root.PCG_TODAY_ROAD.observe(observation)).then(result => {
-          if (source !== generation || order <= applied) return;
+          roadBusy=false;if (source !== generation || order <= applied||Date.now()-now>5000) return;
           applied = order;
-          road = key && result?.dayKey === expectedDay ? result : null;
-          show();
+          setRoad(!breakOnly&&key && result?.dayKey === expectedDay ? result : null);
         }, () => {
-          if (source !== generation || order <= applied) return;
-          applied = order; road = null; show();
+          roadBusy=false;if (source !== generation || order <= applied||Date.now()-now>5000) return;
+          applied = order; setRoad(null);
         });
       } catch {
-        applied = order; road = null; show();
+        roadBusy=false;applied = order; setRoad(null);
       }
     }
     return { pulse, show };

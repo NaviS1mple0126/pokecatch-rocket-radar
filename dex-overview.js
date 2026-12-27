@@ -40,7 +40,7 @@
     return away;
   }
   function project(save,stock=save){
-    const all=catalog(), graph=root.PCG_SHINY_INVENTORY.graph(), dex=save?.dex;
+    const all=catalog(), byId=new Map(all.map(row=>[row.id,row])), graph=root.PCG_SHINY_INVENTORY.graph(), dex=save?.dex;
     const stockKnown=!!stock&&Array.isArray(stock.mons)&&root.PCG_BERRIES.scope(stock)===root.PCG_BERRIES.scope(save);
     const holder={ordinary:new Map(),shiny:new Map()}, source={ordinary:new Map(),shiny:new Map()};
     const inPc={ordinary:new Map(),shiny:new Map()},away=awayUids(stock);
@@ -66,7 +66,8 @@
     function details(row,mode,ids,registered){
       const t=mode==='ordinary'?'ordinary':'shiny';
       const held=ids.reduce((n,id)=>n+(holder[t].get(id)||0),0);
-      const canEvolve=ids.some(id=>[...(source[t].get(id)||[])].some(from=>from!==id));
+      const evolveFrom=[...new Set(ids.flatMap(id=>[...(source[t].get(id)||[])].filter(from=>from!==id)))].map(id=>byId.get(id)||{id,name:'#'+id,alias:''});
+      const canEvolve=evolveFrom.length>0;
       const stockState=held?'held':canEvolve?'evolve':stockKnown?'catch':'unknown';
       const status=registered===true?'registered':registered===null?'unknown':stockState;
       const lookupIds=[...new Set(ids.flatMap(id=>[...ancestors(id,graph)]))];
@@ -87,7 +88,7 @@
       const evolveHint=hints.join(' · '),evolveAction=needsTraining?'去培养':evolveHint?'查看进化':'去进化';
       const evolveSource=target?{uid:target.uid,id:target.id,shiny:target.shiny}:null;
       const noBonus=row.contribution===null||mode==='forms'&&registered===false&&registeredBases.has(row.contribution);
-      return {...row,mode,registered,noBonus,natureOwned:!!natureIds?.has(row.id)&&holder[t].has(row.id),held:stockKnown?held:null,stockState,status,canEvolve,evolveSource,evolveHint,evolveAction,needsTraining,lookupIds,regionLocked:regionOpen(save,row.region)===false};
+      return {...row,mode,registered,noBonus,natureOwned:!!natureIds?.has(row.id)&&holder[t].has(row.id),held:stockKnown?held:null,stockState,status,canEvolve,evolveFrom,evolveSource,evolveHint,evolveAction,needsTraining,lookupIds,regionLocked:regionOpen(save,row.region)===false};
     }
     const rows={ordinary:[],forms:[],bonus:[]};
     for(const row of all){
@@ -107,7 +108,7 @@
     return (model?.rows?.[mode]||[]).filter(row=>(region==='all'||row.region===region)&&
       (stock==='all'||stock==='registered'&&row.registered===true||stock==='missing'&&row.registered===false||
         stock==='noBonus'&&row.noBonus||stock===row.stockState&&(stock!=='evolve'||row.registered===false))&&
-      (!query||String(row.id).includes(query)||row.name.toLocaleLowerCase().includes(query)||row.alias.toLocaleLowerCase().includes(query)));
+      (!query||[row,...(stock==='evolve'?row.evolveFrom||[]:[])].some(r=>String(r.id).includes(query)||r.name.toLocaleLowerCase().includes(query)||r.alias.toLocaleLowerCase().includes(query))));
   }
   function lookup(row,scope){
     if(!scope||!row||row.mode==='ordinary'||row.registered!==false||row.stockState!=='catch'||!row.lookupIds?.length)return null;
@@ -149,7 +150,7 @@
         const action=evolutionTarget(row,scope);
         const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):(row.stockState==='evolve'&&row.needsTraining?'库存待培养':stateLabels[row.stockState])+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
         return '<article class="pc-dex-row"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
-          (row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
+          (row.stockState==='evolve'&&row.registered===false&&row.evolveSource?'<span class="pc-dex-tag" data-state="unknown">由 '+escape(row.evolveFrom.find(r=>r.id===row.evolveSource.id)?.name||('#'+row.evolveSource.id))+'</span>':'')+(row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
           (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;

@@ -11,8 +11,11 @@
   const labels = { candy: '糖果工厂', bloc: '口味方块', under: '地下通道', raid: '每日异色团体战', trade: '每日闪光交换', gifts: '好友礼物' };
   const tiers = ['常见', '少见', '稀有'];
   const regionLabels = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
+  // Cache exact civil-day boundaries, not a 24-hour approximation; DST days can be 23/25h.
+  let boundary=null;
   const dayKey = time => {
     if (!timestamp(time)) return null;
+    if(boundary&&time>=boundary.start&&time<boundary.end)return boundary.day;
     const p = Object.fromEntries(fmt.formatToParts(time).map(x => [x.type, x.value]));
     return p.year + '-' + p.month + '-' + p.day;
   };
@@ -20,12 +23,13 @@
   function nextDay(time) {
     const day = dayKey(time);
     if (!validDate(day)) return null;
+    if(boundary?.day===day&&time>=boundary.start&&time<boundary.end)return boundary.end;
     let low = Math.floor(time), high = low + 26 * 3600000;
     while (high - low > 1) {
       const middle = Math.floor((low + high) / 2);
       if (dayKey(middle) === day) low = middle; else high = middle;
     }
-    return high;
+    boundary={day,start:time,end:high};return high;
   }
   function count(record, field, day, legacy = false) {
     if (record === null) return 0; // 原生未初始化的完整快照

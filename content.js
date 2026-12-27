@@ -221,7 +221,7 @@
   $('pc-tab-today').onclick = () => selectTab('today');
   const dexOverview = window.PCG_DEX_OVERVIEW.connect($, selectTab, roadBrowser, { openNature: target=>openNature(target), beforeOpen: () => { if (isActing || berryAuto.busy || targetBerryBusy || offlineHold) return false; runner?.cancel(); padding?.cancel(); return true; }, opened: () => shell.toggle(false) });
   $('pc-tab-dex').onclick = $('pc-subtab-dex').onclick = () => { selectTab('dex'); dexOverview.pulse(); };
-  const tradePage = window.PCG_TRADE_PLAN_UI?.bind($, () => window.PCG_NATIVE_NAVIGATION?.tradePlan?.(), () => { const live=readTargetBerry(),stock=window.PCG_SAVE.read(); const scope=window.PCG_BERRIES.scope(live); return {live,stock:scope&&window.PCG_BERRIES.scope(stock)===scope?stock:null}; }, {visible:()=>activeTab==='trade'&&!$('pc-panel').hidden,guard:own=>!natureWaitReason(own)&&(!autoTrack||!nurseryTrackReason()),lock:()=>{if(natureWaitReason(false)||autoTrack&&nurseryTrackReason())return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
+  const tradePage = window.PCG_TRADE_PLAN_UI?.bind($, request => window.PCG_NATIVE_NAVIGATION?.tradePlan?.(request), () => { const live=readTargetBerry(),stock=window.PCG_SAVE.read(); const scope=window.PCG_BERRIES.scope(live); return {live,stock:scope&&window.PCG_BERRIES.scope(stock)===scope?stock:null}; }, {visible:()=>activeTab==='trade'&&!$('pc-panel').hidden&&!document.hidden,guard:own=>!natureWaitReason(own)&&(!autoTrack||!nurseryTrackReason()),lock:()=>{if(natureWaitReason(false)||autoTrack&&nurseryTrackReason())return false;isActing=true;return true;},unlock:()=>{isActing=false;}});
   $('pc-subtab-trade').onclick = () => { selectTab('trade'); tradePage?.pulse(true); };
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
@@ -660,8 +660,8 @@
   let noteUntil = 0;
   function updateUI(selection = null, periodic = false) {
     const paintRoad = !periodic || activeTab === 'road' && !$('pc-panel').hidden && !document.hidden; today.pulse();
-    if (activeTab === 'dex' && !$('pc-panel').hidden) dexOverview.pulse(); if (activeTab === 'trade' && !$('pc-panel').hidden) tradePage?.pulse();
-    if (activeTab === 'growth' && !$('pc-panel').hidden) growthCenter?.pulse(); nurseryTask.tick(); natureUI?.pulse(); tradePage?.tick?.(); rankDetail?.pulse(); pulseTradeNotice();
+    if (activeTab === 'dex' && !$('pc-panel').hidden && !document.hidden) dexOverview.pulse(); if (activeTab === 'trade' && !$('pc-panel').hidden && !document.hidden) tradePage?.pulse();
+    if (activeTab === 'growth' && !$('pc-panel').hidden && !document.hidden) growthCenter?.pulse(); nurseryTask.tick(); natureUI?.pulse(); tradePage?.tick?.(); rankDetail?.pulse(); pulseTradeNotice();
     const note = $('pc-selection-note'); if (selection && (!Number.isSafeInteger(selection.id) || !Number.isSafeInteger(selection.K) || !Number.isSafeInteger(selection.base) || typeof selection.scope !== 'string')) selection = null;
     if (selection) { queuedRoadSelection = null; noteUntil = Date.now() + 5000; note.textContent = '等待实时进度或操作完成，请稍后重选'; routingCache = null; }
     else if (queuedRoadSelection && Date.now() >= queuedRoadSelection.until) { queuedRoadSelection = null; noteUntil = Date.now() + 5000; note.textContent = '等待超时，请从最新候选重新选择'; }
@@ -672,7 +672,7 @@
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
       journal.sync(save);
-      journalUI.render();
+      if (paintRoad) journalUI.render();
       if (!save) { queuedRoadSelection = null; roadBrowser.pause('实时进度未恢复，暂停验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       restoreReselect(save); roadPrefs.sync(save);
       if (selection?.deferred) { const live = window.PCG_ROAD_SHINY.wildBase(save); if (selection.scope !== window.PCG_BERRIES.scope(save) || !live.ready || !live.live || live.base < selection.base || live.base >= selection.K) { queuedRoadSelection = null; selection = null; note.textContent = '账号或实时闪点已变化，请重新选择'; } }
@@ -733,7 +733,7 @@
       avail = window.PCG_HUD_UI.sortCandidates(avail, candidateSort);
       const recoveryRows = avail;
       const { view, invalidBrowse, status, lookup, matches } = roadBrowser.update({ base, scan, odds, K, enrich, includeNonBonusForms: candidateScope, candidateName, candidateTier, showAll, scope: window.PCG_BERRIES.scope(save),
-        routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier),
+        routeFor: hit => buildRouting(save, base, base + hit.gap, engine, odds, hit.tier), lookupContext:engine.cacheKey()+'|'+save.adv?.chapter+'|'+JSON.stringify(save.adv?.capture), lookupPreview:(hit,raw,targetIds)=>nearPreview(save,hit,raw,{...opportunityOptions(),base,targetIds,inventory:inventoryFor(),includeNonBonusForms:'all',compareCapture:true,lookupExperiment:true}).proposals,
         choose: browsing => displayPlan.choose(save, base, odds, track, planned,
           () => retry.ready && !selection ? planned : planNext(save, base, scan, engine, odds, true, inventoryFor), browsing) });
       $('pc-road-browse-status').textContent = status;
@@ -770,7 +770,7 @@
       const listOptions = { name: candidateName, tier: candidateTier, capturableOnly: !showAll };
       const displayed = view.rows(recoveryRows, enrich, candidateSort);
       const displayRows = lookup ? displayed.filter(matches) : UI.displayDexCandidates(displayed, candidateScope);
-      const filtered = UI.filterCandidates(displayRows, lookup ? {capturableOnly: !showAll} : listOptions);
+      const filtered = UI.filterCandidates(displayRows, lookup ? {} : listOptions);
       // 仅对少量排序靠前的可执行候选做时间区间复核，不扩大原有闪点扫描。
       const arrivalChecked = rows => {
         const head = rows.slice(0, 8).map(s => ({ row: s, risk: arrivalRisk.assess(
@@ -901,7 +901,7 @@
         active: true, pinned: true, state }) : '';
       $('pc-outside-filter-target').hidden = !outsidePin; if (pinnedBox.innerHTML !== (outsidePin ? selectedHtml : '')) pinnedBox.innerHTML = outsidePin ? selectedHtml : '';
       UI.renderCandidateGroups(list, visible, { unavailable: filtered.filter(s=>!UI.actionable(s,base)&&!sameTarget(s)), sameTarget, selectedHtml: outsidePin ? '' : selectedHtml, enrich: () => enrich(track),
-        viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
+        viewKey: window.PCG_BERRIES.scope(save) + '|' + view.K + (lookup?'|lookup':''), openUnavailable:lookup, focusedId: document.activeElement?.closest?.('#pc-list .pc-row')?.dataset.id,
         focusedGroup: document.activeElement?.closest?.('#pc-list .pc-other-forms > summary')?.parentElement?.dataset.formGroup,
         rowOptions: s => ({ hasShiny: shinyDex.has(s.id), chapter: chNameOf(s.chId), need: s.entryK - base, active: sameTarget(s) }) });
       pinnedBox.querySelectorAll('.pc-row').forEach(el => { el.onclick = () => updateUI(); });
