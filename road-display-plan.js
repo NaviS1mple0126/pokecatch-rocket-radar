@@ -82,7 +82,7 @@
     function selectExact(id,scope,extra={}){
       if(!knownId(id)||!scope)return false;recent=[id,...recent.filter(x=>x!==id)].slice(0,8);queryText=nameOf(id);queryScope=scope;
       const input=get('pc-road-search');if(input)input.value=queryText;const box=get('pc-road-suggestions');if(box)box.hidden=true;
-      allMode=false;root.PCG_ROAD_VIEW?.show('home');remember();return startLookup({...extra,scope,id,name:queryText,ids:[id],exact:true,existingAutomation:running()});
+      allMode=false;root.PCG_ROAD_VIEW?.show('home');const body=get('pc-body');if(body)body.scrollTop=0;remember();return startLookup({...extra,scope,id,name:queryText,ids:[id],exact:true,existingAutomation:running()});
     }
     function nearPreview(diagnostic,base,scope){
       const box=get('pc-road-near-preview');if(!box)return;

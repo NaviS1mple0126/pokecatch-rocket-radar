@@ -134,3 +134,12 @@ test('旧闪点已捕获但尚未交接的预约优先真实入包计数而非�
  h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);
  assert.equal(h.api.record.count,1);assert.equal(h.captured.length,1);assert.equal(h.api.record.needsNext,true);
 });
+
+test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不自动复启',()=>{
+ const h=boot({empty:true}),get=id=>h.elements.get('pc-'+id);
+ h.tick();assert.equal(get('road-task-actions').hidden,true);
+ get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);
+ assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.match(get('road-task-stop').textContent,/停止自动补图鉴/);
+ get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.equal(get('road-task-actions').hidden,true);
+ h.ready();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+});

@@ -342,6 +342,7 @@
             <p id="pc-road-task-eta" class="pc-capture-last">预计时间尚未稳定</p>
           <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
+          <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
 
             </section>
             <div class="pc-road-entry-grid">
@@ -355,7 +356,7 @@
               <button id="pc-road-query-save" type="button" hidden>收藏这只（不授权）</button>
             </div>
             <div class="pc-road-query-tools"><label id="pc-road-query-count-label" hidden>目标数量 <input id="pc-road-query-count" type="number" min="1" max="99" value="1" step="1" aria-label="目标数量"></label><p id="pc-road-query-status" role="status"></p></div>
-            <div id="pc-road-target-results" class="pc-road-target-results" aria-live="polite"></div>
+            <div id="pc-road-target-results" class="pc-road-target-results" aria-live="polite" hidden></div>
           </section>
           <section id="pc-road-browser" class="pc-road-view" aria-label="全部闪点" hidden>
             <div class="pc-road-view-head pc-road-back-head"><button type="button" id="pc-road-browser-back">‹ 返回</button><strong>全部闪点</strong><button type="button" id="pc-road-browser-settings">偏好</button></div>
@@ -418,7 +419,7 @@
                 </div>
                 <div class="pc-settings-links">
                 <details class="pc-help"><summary><span class="pc-settings-back">‹ 返回设置</span><span>捕获与追踪说明</span></summary><div class="pc-help-body"><p><b>选择目标：</b>点击候选，开启自动追踪即可刷闪。最近闪点和推荐目标可能不同；有随机进化形态时注意概率。</p><p><b>自动追踪：</b>垫步可选速度或地图，临近目标按真实落点进图；当前地图已对准时无需重开。战斗、奖励、弹窗和果效变化会自动复核，未确认进图或存档回退需手动核对。</p><p><b>智能树果：</b>普通浏览仅预演；开启智能用果可持续辅助追踪，关闭时可单次授权目标所需遭遇果。捕获果、星桃果仍需额外授权。收起面板不停止已开启的功能。</p></div></details>
-                <details id="pc-road-journal" class="pc-road-journal"><summary><span class="pc-settings-back">‹ 返回设置</span><span>追踪记录与排查</span></summary><div class="pc-journal-body"><p role="status"></p><p id="pc-capture-last" class="pc-capture-last" role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
+                <details id="pc-road-journal" class="pc-road-journal"><summary><span class="pc-settings-back">‹ 返回设置</span><span>追踪记录与排查</span></summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
                 </div>
               </div>
             </details>
@@ -631,11 +632,11 @@
     const windowLabel = pinned && state === 'deferred' ? '<span class="pc-probability" title="接近目标时根据届时的时段与天气重新计算">临近核对路线</span>'
       : route.natural && s.natural ? '<span class="pc-probability">当前地图 · 无需重开</span>' : route.safe && route.precise ? '<span class="pc-probability">精准入图</span>' : route.safe ? `<span class="pc-probability" title="已逐点验证入图序号，提交前仍实时复核">多落点 ${route.window ? route.window.end - route.window.start + 1 : route.entries?.length || 0} 场</span>`
       : '<span class="pc-probability" title="当前不可追踪">暂不可追踪</span>';
-    const explicitAction=!readOnly&&!active&&!pinned&&actionLabel;
+    const explicitAction=!readOnly&&!active&&!pinned&&actionLabel;const noExtraFruit=explicitAction&&!fruit;
     const time = fruit ? (readOnly?'仅查看':explicitAction?(actionLabel.startsWith('改追')?'本次用果并改追':'本次用果并追踪'):s.fruitReason.startsWith('仅预演')?'本次用果并追踪':'开始追踪') : readOnly ? '仅查看' : s.natural && !pinned?'继续当前地图':pinned ? ({ paused: '追踪已暂停', holding: '等待自动恢复', completed: '本次已结束', missed: '已错过进图', waiting: '已进图等待', settling: '等待战斗结算' }[state] || (state === 'deferred' ? '距闪点 ' + number(need) + ' 场' : '本次已选')) : need === 0 ? '现在进图' : '再遇 ' + number(need) + ' 场';
     return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}"${fruit?' data-fruit-plan="1"':''} data-outcome="${escape(fruit?'fruit':provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${fruit?'需用果，'+escape(s.fruitReason):narrow?'暂不可追踪，'+escape(outcome.label):escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}${explicitAction?'，'+escape(fruit?time:actionLabel):''}">
       <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(fruit?s.fruitReason:outcome.reason)}"><strong>${fruit?'需用果':narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${fruit?'未实际生效':provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
-      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}</span>${family}${fruit?'<span class="pc-row-capture-note pc-fruit-candidate-note">需'+escape(fruitName)+' ×1 · '+escape(s.fruitReason)+'</span>':''}
+      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}${noExtraFruit?'<span class="pc-probability pc-road-no-extra-fruit">当前果效 · 无需额外用果</span>':''}</span>${family}${fruit?'<span class="pc-row-capture-note pc-fruit-candidate-note">需'+escape(fruitName)+' ×1 · '+escape(s.fruitReason)+'</span>':''}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)}${s.collection.coveredByStock ? ' · 库存可补此形态' : ''} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
       ${!fruit && outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
       <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span>${!fruit&&!readOnly&&!active&&!pinned?'<span class="pc-row-start">'+escape(explicitAction||'开始追踪')+'</span>':''}</span></span>

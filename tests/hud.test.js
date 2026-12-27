@@ -264,13 +264,13 @@ test('首页单搜索与浏览筛选、设置、运行诊断四个独立页', ()
     browser=markup.slice(markup.indexOf('id="pc-road-browser"'),markup.indexOf('id="pc-road-settings-page"')),
     settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"')),
     detail=markup.slice(markup.indexOf('id="pc-road-detail"'),markup.indexOf('id="pc-offline-panel"'));
-  for(const id of ['pc-road-search','pc-road-suggestions','pc-road-recent','pc-road-target-results','pc-road-query-count','pc-road-query-status','pc-road-auto-recommend','pc-road-browse-all','pc-track','pc-road-task-eta'])assert.ok(home.includes('id="'+id+'"'),id);
+  for(const id of ['pc-road-search','pc-road-suggestions','pc-road-recent','pc-road-target-results','pc-road-query-count','pc-road-query-status','pc-road-auto-recommend','pc-road-browse-all','pc-track','pc-road-task-eta','pc-capture-last'])assert.ok(home.includes('id="'+id+'"'),id);
   assert.equal((home.match(/type="search"/g)||[]).length,1);
   const shared=markup.slice(markup.indexOf('id="pc-road-panel"'),markup.indexOf('id="pc-road-home"'));
   assert.match(shared,/id="pc-road-task-actions"[^>]*hidden/);
   for(const id of ['pc-road-task-pause','pc-road-task-stop','pc-road-task-change'])assert.ok(shared.includes('id="'+id+'"'),id);
   for(const id of ['pc-road-query-random','pc-road-query-fruit','pc-road-query-save'])assert.ok(new RegExp('<button id="'+id+'" type="button" hidden>').test(home),id);
-  assert.match(home,/id="pc-road-query-count-label" hidden/);
+  assert.match(home,/id="pc-road-query-count-label" hidden/);assert.match(home,/id="pc-road-target-results"[^>]*hidden/);
   for(const id of ['pc-road-rarity','pc-road-browse-search','pc-road-browse-clear','pc-road-browse-find','pc-road-prev','pc-road-next','pc-list'])assert.ok(browser.includes('id="'+id+'"'),id);
   for(const id of ['pc-road-scope','pc-road-sort','pc-padding-mode','pc-track-berry','pc-target-capture','pc-target-shiny'])assert.ok(settings.includes('id="'+id+'"'),id);
   assert.ok(detail.includes('id="pc-road-task-k"')&&detail.includes('id="pc-pace"'));assert.match(detail,/pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"/);
@@ -360,9 +360,9 @@ test('路闪默认主视图精简：诊断收入最近闪点详情，快捷搜�
 test('指定目标显示追踪/改追的明确行动，保留距离、禁用行不宣称执行',()=>{
  const row={id:25,name:'皮卡丘',rate:255,probability:1,captureOutcome:{state:'catch',label:'预计投球通过'},routePlan:{safe:true}};
  const opts={hasShiny:false,chapter:'常磐森林',need:12,active:false,actionLabel:'改追 皮卡丘'};
- let html=ui.candidate(row,opts);assert.match(html,/再遇 12 场/);assert.match(html,/pc-row-start">改追 皮卡丘/);
+ let html=ui.candidate(row,opts);assert.match(html,/再遇 12 场/);assert.match(html,/pc-row-start">改追 皮卡丘/);assert.match(html,/无需额外用果/);
  html=ui.candidate(row,{...opts,readOnly:true});assert.match(html,/disabled aria-disabled="true"/);assert.doesNotMatch(html,/改追 皮卡丘/);
  const fruit={...row,fruitPlan:{keys:['enigma-berry']},fruitReason:'仅预演 · 可本次用果并追踪'};
- html=ui.candidate(fruit,opts);assert.match(html,/本次用果并改追/);assert.match(html,/需谜芝果/);
+ html=ui.candidate(fruit,opts);assert.match(html,/本次用果并改追/);assert.match(html,/需谜芝果/);assert.doesNotMatch(html,/无需额外用果/);
  html=ui.candidate(fruit,{...opts,readOnly:true});assert.doesNotMatch(html,/本次用果并改追/);assert.match(html,/未实际生效/);
 });

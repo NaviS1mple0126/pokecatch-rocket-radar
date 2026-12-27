@@ -1972,3 +1972,17 @@
 #pc-hud #pc-road-panel #pc-road-settings-page .pc-settings-common #pc-extra-fruit .pc-label { min-height:36px; }
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-road-settings-page .pc-settings-common > .pc-label,
 #pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-panel #pc-road-settings-page .pc-settings-common #pc-extra-fruit .pc-label { min-height:40px; }
+
+/* 精确搜索结果靠前：用户无需滚过旧任务、历史与入口才能看见可捕方案。 */
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-view-head { order:-100; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-searchbar { order:-90; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-suggestions { order:-85; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-query-tools { display:contents; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-query-count-label { order:-80;align-self:flex-start; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-target-results { order:-70; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-query-buttons { order:-60; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-query-status { order:-50;flex:none; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) :is(#pc-road-recent,.pc-road-entry-grid,#pc-road-near-preview) { display:none; }
+#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-current { order:10; }
+#pc-hud #pc-road-home .pc-road-target-results .pc-road-no-extra-fruit { color:var(--pc-success);white-space:normal; }
+#pc-hud #pc-road-home .pc-road-target-results .pc-row-start { white-space:normal;overflow-wrap:anywhere; }

@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'fdee90bf6dbd37ecf4039dd382904ff0d2e0c711'
+          ref: 'fecb597b92f5cb8cd7416a7e821a7d2ccbc47fbf'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne 'fdee90bf6dbd37ecf4039dd382904ff0d2e0c711') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'e4d42b46311b2fe361656cc20d1d266396ff42de') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'fecb597b92f5cb8cd7416a7e821a7d2ccbc47fbf') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'fb42ddfc6183f39284bb61af138005991e0bc12c') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source
@@ -50,3 +50,14 @@ jobs:
           $env:TMP=$env:RUNNER_TEMP
           node scripts/browser-smoke.cjs --${{ matrix.task }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep installable validation package (not a release)
+        if: matrix.task == 'full'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocket-team-6.4.7-validation
+          path: |
+            dist/火箭队-6.4.7.zip
+            dist/火箭队-6.4.7.zip.sha256
+          retention-days: 7
