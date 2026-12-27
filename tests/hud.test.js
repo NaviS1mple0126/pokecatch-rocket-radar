@@ -142,7 +142,7 @@ test('紧凑开关保留完整用途提示，常态速度和垫步仍有独立�
     assert.ok(ui.markup.includes('id="' + id + '"'));
   }
   assert.match(ui.markup, /全部未登记闪光/);
-  assert.match(ui.markup, /title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪"/);
+  assert.match(ui.markup, /垫步决定抵达目标闪点前在哪里刷，临近目标仍须核实安全入图窗口/);
   assert.ok(!ui.markup.includes('pc-control-note'));
   const text = '暂停：天气条件变化 <请复核>'.repeat(20);
   const html = ui.tracking({ name: '泡沫栗鼠', state: 'paused', message: text });
@@ -188,7 +188,7 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
 test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认勾选，自动抓取仍关闭', () => {
   const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
   assert.deepEqual(checked.map(tag => tag.match(/id="([^"]+)"/)[1]).sort(),
-    ['pc-auto-track', 'pc-candy-ranked', 'pc-candy-shiny', 'pc-sweep-ban', 'pc-sweep-borrow']);
+    ['pc-auto-track', 'pc-sweep-ban', 'pc-sweep-borrow']);
   assert.equal(ui.defaults.autoTrack, true);
   assert.equal(ui.defaults.filterDex, true);
   assert.equal(ui.defaults.includeNonBonusForms, false);
@@ -238,8 +238,9 @@ test('只看可捕获仅过滤展示，未知和脱球可主动展开，原清�
 });
 
 test('垫步与智能树果保留唯一控制入口与原授权', () => {
-  const toolbar = ui.markup.slice(ui.markup.indexOf('class="pc-road-toolbar"'), ui.markup.indexOf('id="pc-padding-fields"'));
-  assert.match(toolbar, /pc-auto-track/);
+  const toolbar = ui.markup.slice(ui.markup.indexOf('id="pc-road-pref-route-page"'), ui.markup.indexOf('id="pc-road-pref-fruit-page"'));
+  assert.match(ui.markup, /<label hidden><input type="checkbox" id="pc-auto-track"/);
+  assert.doesNotMatch(ui.markup, /class="pc-road-toolbar"/);
   assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="giant".*value="custom"/);
   assert.doesNotMatch(ui.markup, /pc-fast-padding|吃果范围|pc-padding-mode-label/);
   assert.match(ui.markup, /pc-track-berry" aria-pressed="false"/);
@@ -353,7 +354,7 @@ test('路闪默认主视图精简：诊断收入最近闪点详情，快捷搜�
   const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('id="pc-offline-panel"'));
   assert.match(block,/class="pc-metrics-details"[\s\S]*?id="pc-status-details"[\s\S]*?id="pc-nearest-diagnostic"[\s\S]*?<\/details>\s*<\/details>/);
   assert.doesNotMatch(block,/details[^>]*\bopen(?:=|\s|>)/);
-  assert.match(ui.markup,/id="pc-road-find"[^>]*>搜索<\/button>/);
+  assert.match(ui.markup,/id="pc-road-find"[^>]*>找这只<\/button>/);
   assert.match(ui.markup,/可追踪候选/);
 });
 

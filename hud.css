@@ -1986,3 +1986,64 @@
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-current { order:10; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-road-no-extra-fruit { color:var(--pc-success);white-space:normal; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-row-start { white-space:normal;overflow-wrap:anywhere; }
+
+/* 6.5.1 路闪：可读设置目录、独立分类页与单一共享任务操作。 */
+#pc-hud #pc-road-panel #pc-road-settings-page .pc-settings-body { display:flex;gap:11px;padding:1px 0 5px;border:0;background:transparent;min-height:0;height:auto; }
+#pc-hud .pc-road-settings-head { justify-content:flex-start;gap:13px;padding:0 0 4px; }
+#pc-hud #pc-road-settings-close { flex:none;min-width:74px;white-space:nowrap;min-height:36px;line-height:1.3; }
+#pc-hud .pc-road-settings-head strong { min-width:0;line-height:1.35; }
+#pc-hud .pc-road-settings-menu { display:flex;flex-direction:column;gap:10px; }
+#pc-hud .pc-road-settings-group { background:var(--pc-card-fill);border:1px solid var(--pc-border);border-radius:9px;overflow:hidden; }
+#pc-hud .pc-road-settings-group > button { display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:53px;padding:8px 12px;border:0;border-radius:0;text-align:left;background:transparent;color:var(--pc-text); }
+#pc-hud .pc-road-settings-group > button + button { border-top:1px solid var(--pc-border); }
+#pc-hud .pc-road-settings-group > button span { display:flex;flex-direction:column;gap:3px;min-width:0; }
+#pc-hud .pc-road-settings-group > button strong { font-size:15px;line-height:1.35;font-weight:700; }
+#pc-hud .pc-road-settings-group > button small { font-size:13px;line-height:1.4;color:var(--pc-muted);overflow-wrap:anywhere; }
+#pc-hud .pc-road-settings-group > button b { flex:none;font-size:21px;color:var(--pc-focus); }
+#pc-hud .pc-road-settings-note { margin:0;padding:8px 10px;color:var(--pc-muted);font-size:13px;line-height:1.55;background:var(--pc-card-fill);border-left:3px solid var(--pc-focus);border-radius:4px;overflow-wrap:anywhere; }
+#pc-hud .pc-road-pref-page { display:flex;flex-direction:column;gap:12px;min-width:0; }
+#pc-hud #pc-road-panel #pc-road-settings-page .pc-settings-common { grid-template-columns:minmax(0,1fr);gap:8px; }
+#pc-hud #pc-road-panel #pc-road-settings-page :is(.pc-road-dex-prefs,.pc-road-route-prefs) { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:start; }
+#pc-hud .pc-road-pref-page .pc-road-pref { display:flex;flex-direction:column;gap:5px;min-width:0;flex:none; }
+#pc-hud #pc-road-panel #pc-road-settings-page .pc-road-pref-page :is(select,#pc-padding-mode,#pc-padding-cutoff) { flex:none;width:100%;min-width:0;max-width:none;height:40px;min-height:40px;box-sizing:border-box;padding:5px 7px;font-size:14px; }
+#pc-hud #pc-road-panel #pc-road-pref-route-page .pc-padding-fields { padding:0;border:0;width:100%;display:block; }
+#pc-hud #pc-road-panel #pc-road-pref-route-page #pc-padding-chapter-field { display:grid;gap:5px;width:100%;max-width:none;font-size:13px; }
+#pc-hud #pc-road-panel #pc-road-pref-route-page :is(.pc-padding-fields,#pc-padding-chapter-field)[hidden] { display:none!important; }
+#pc-hud #pc-road-panel #pc-road-pref-route-page .pc-padding-fields:has(#pc-padding-chapter-field[hidden]) { display:none; }
+#pc-hud .pc-road-pref-explain { display:grid;gap:5px;color:var(--pc-muted);font-size:13px;line-height:1.55; }
+#pc-hud .pc-road-pref-explain strong { color:var(--pc-text);margin-top:5px;font-size:14px; }
+#pc-hud .pc-road-pref-explain p { margin:0; }
+#pc-hud #pc-road-panel #pc-road-pref-fruit-page .pc-fruit-controls { display:grid;grid-template-columns:minmax(0,1fr);border:0;margin:0;padding:0;gap:9px; }
+#pc-hud #pc-road-panel #pc-road-pref-fruit-page .pc-fruit-controls :is(.pc-fruit-mode,.pc-fruit-note,#pc-extra-fruit) { grid-column:1;width:100%;max-width:none; }
+#pc-hud #pc-road-panel #pc-road-pref-fruit-page .pc-mode-buttons { max-width:none; }
+#pc-hud #pc-road-panel #pc-road-pref-fruit-page #pc-extra-fruit { grid-template-columns:minmax(0,1fr);gap:4px; }
+#pc-hud #pc-road-panel #pc-road-pref-fruit-page #pc-extra-fruit .pc-label { white-space:normal;overflow-wrap:anywhere;min-height:40px; }
+#pc-hud #pc-road-settings-page .pc-reselect-delay { min-height:40px; }
+#pc-hud .pc-road-pref-page :is(.pc-help,.pc-road-journal) { min-width:0;margin:0;padding:0;background:none;border:0; }
+#pc-hud .pc-road-pref-page :is(.pc-help,.pc-road-journal)>summary { display:none; }
+#pc-hud .pc-road-pref-page :is(.pc-help-body,.pc-journal-body) { max-height:none;overflow:visible;padding:0;margin:0; }
+#pc-hud #pc-road-panel .pc-road-pref-page[hidden], #pc-hud #pc-road-panel .pc-road-settings-menu[hidden], #pc-hud #pc-road-panel #pc-road-reselect-delay[hidden] { display:none!important; }
+#pc-hud .pc-road-task-summary { display:none;min-width:0; }
+#pc-hud .pc-road-task-menu { grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 7px;background:var(--pc-card-fill);border-radius:6px; }
+#pc-hud .pc-road-task-menu small { color:var(--pc-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere; }
+#pc-hud .pc-road-task-menu[hidden],#pc-hud #pc-reservation-cancel[hidden] { display:none!important; }
+#pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-actions { grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px; }
+#pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-summary { display:flex;flex-direction:column;gap:2px; }
+#pc-hud .pc-road-task-summary strong { color:var(--pc-text);font-size:15px;overflow-wrap:anywhere; }
+#pc-hud .pc-road-task-summary small { color:var(--pc-muted);font-size:12px; }
+#pc-hud #pc-road-panel[data-view="settings"] :is(#pc-road-task-change,#pc-road-task-more,#pc-road-task-menu) { display:none!important; }
+#pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-actions:not([data-running="true"]) #pc-road-task-pause { display:none!important; }
+#pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-pause { border-color:#b7374a;color:#ffa1b0; }
+#pc-hud #pc-road-panel:not([data-view="settings"]) #pc-road-task-pause { border-color:#b7374a;background:var(--pc-primary-fill);color:#fff; }
+#pc-hud .pc-road-current { padding:7px 0 4px;background:transparent;border:0; }
+#pc-hud .pc-road-current-head { padding-inline:2px; }
+#pc-hud #pc-road-panel .pc-track-card { background:var(--pc-card-fill);border-color:#81374b; }
+#pc-hud #pc-road-panel .pc-track-heading strong { font-size:18px;font-weight:750; }
+#pc-hud #pc-road-panel .pc-track-heading .pc-track-state { font-size:12px;padding:2px 6px; }
+#pc-hud #pc-road-panel .pc-track-card .pc-mission-distance strong { font-size:28px; }
+#pc-hud #pc-road-task-eta:not(:empty) { margin:0 2px;color:var(--pc-text); }
+#pc-hud #pc-road-home .pc-road-primary { font-weight:750; }
+#pc-hud #pc-road-auto-recommend { border-color:#ad3447;background:linear-gradient(115deg,#411e28,var(--pc-card-fill) 80%); }
+#pc-hud .pc-road-settings-group button:hover { background:var(--pc-subtle); }
+/* 独立候选范围页的两个短标签在窄窗也保持同高，覆盖旧设置总览的单列回退。 */
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel #pc-road-settings-page .pc-road-dex-prefs { grid-template-columns:repeat(2,minmax(0,1fr)); }

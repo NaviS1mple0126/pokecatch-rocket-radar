@@ -326,13 +326,13 @@
           <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-subtab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-subtab-road" hidden>
-              <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><button type="button" id="pc-road-task-pause">暂停</button><button type="button" id="pc-road-task-stop">取消目标</button><button type="button" id="pc-road-task-change">更换目标</button></div>
+              <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">更换目标</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">更多 ▾</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><small>暂停保留当前目标；取消移除目标并停止追踪。</small><button type="button" id="pc-road-task-stop">取消目标</button></div></div>
           <section id="pc-road-home" class="pc-road-view" aria-label="闪光追踪">
             <div class="pc-road-view-head"><div><strong>想抓哪只闪光？</strong><small>找目标 · 预览机会 · 选定后追踪</small></div><button type="button" id="pc-road-settings-open" aria-label="路闪设置">设置</button></div>
             <div class="pc-road-searchbar" role="search">
               <input id="pc-road-search" type="search" maxlength="80" placeholder="名称 / 编号 / 形态" aria-label="查找想抓的精灵" autocomplete="off" aria-controls="pc-road-suggestions pc-road-target-results">
               <button type="button" id="pc-road-filter-clear" aria-label="清空精灵名称">×</button>
-              <button type="button" id="pc-road-find" class="pc-road-primary">搜索</button>
+              <button type="button" id="pc-road-find" class="pc-road-primary">找这只</button>
             </div>
             <div id="pc-road-suggestions" class="pc-road-choices" hidden></div>
             <div id="pc-road-recent" class="pc-road-choices pc-road-recent" aria-label="近期搜索" hidden></div>
@@ -367,8 +367,8 @@
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
                 </div>
                 <div class="pc-candidate-filters pc-road-search-filters" aria-label="候选名称筛选">
-                  <input id="pc-road-browse-search" type="search" maxlength="80" placeholder="筛选候选" aria-label="筛选当前闪点的精灵" autocomplete="off">
-                  <button type="button" id="pc-road-browse-find">找闪点</button>
+                  <input id="pc-road-browse-search" type="search" maxlength="80" placeholder="筛当前列表" aria-label="筛选当前闪点的精灵" autocomplete="off">
+                  <button type="button" id="pc-road-browse-find" title="仅预览下一批匹配当前筛选的闪点，不启动追踪">按批找点</button>
                   <button type="button" id="pc-road-browse-clear">重置</button>
                 </div>
               </div>
@@ -387,54 +387,52 @@
           <section id="pc-road-settings-page" class="pc-road-view" aria-label="路闪设置" hidden>
             <details id="pc-road-settings" class="pc-road-settings" open><summary class="pc-road-settings-native">设置</summary>
               <div class="pc-settings-body" role="region" aria-label="路闪设置">
-                <div class="pc-road-popover-head"><strong>路闪设置</strong><button type="button" id="pc-road-settings-close" aria-label="返回上一页">‹ 返回</button></div>
-                <div class="pc-settings-common">
-                <strong>自动补图鉴偏好</strong>
-                <label class="pc-road-pref">候选范围
-              <select id="pc-road-scope" aria-label="候选范围" title="属性加成优先：含可进化补齐的已登记精灵；全部未登记：含特殊形态及可补进化图鉴；全部闪光：含已登记，可重复追踪"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select>
-                </label>
-                <label class="pc-road-pref">推荐排序
-              <select id="pc-road-sort" aria-label="候选排序方式" title="高稀有度且可捕获的候选排前面"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select>
-                </label>
-                <strong>追踪</strong>
-                <label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重选</span></label>
-                <label class="pc-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label>
-                <strong>候选显示</strong>
-                <label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">查看不可捕获的候选</span></label>
-                <label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">候选详细信息</span></label>
-                <section class="pc-fruit-controls" aria-label="智能树果设置">
-                  <strong>智能树果</strong>
-                  <div class="pc-fruit-mode" role="group" aria-label="智能树果">
-                    <div class="pc-mode-buttons">
-                      <button type="button" id="pc-track-berry" aria-pressed="false" title="长期授权临近自动使用有收益的遭遇果。关闭时仍可单次明确授权所选目标。">智能用果：关</button>
-                    </div>
+                <header class="pc-road-view-head pc-road-back-head pc-road-settings-head"><button type="button" id="pc-road-settings-close" aria-label="返回上一页">‹ 返回</button><strong id="pc-road-settings-title">路闪设置</strong></header>
+                <section id="pc-road-settings-menu" class="pc-road-settings-menu" aria-label="设置分类">
+                  <p id="pc-road-settings-fixed-note" class="pc-road-settings-note" hidden>指定目标模式：仅追这只精灵。下列补图鉴偏好不会改变当前目标。</p>
+                  <div class="pc-road-settings-group">
+                    <button type="button" id="pc-road-pref-dex" aria-controls="pc-road-pref-dex-page"><span><strong>自动补图鉴</strong><small id="pc-road-pref-dex-value">读取偏好…</small></span><b aria-hidden="true">›</b></button>
+                    <button type="button" id="pc-road-pref-route" aria-controls="pc-road-pref-route-page"><span><strong>赶路方式</strong><small id="pc-road-pref-route-value">读取偏好…</small></span><b aria-hidden="true">›</b></button>
+                    <button type="button" id="pc-road-pref-fruit" aria-controls="pc-road-pref-fruit-page"><span><strong>自动用果</strong><small id="pc-road-pref-fruit-value">读取偏好…</small></span><b aria-hidden="true">›</b></button>
+                    <button type="button" id="pc-road-pref-interrupt" aria-controls="pc-road-pref-interrupt-page"><span><strong>中断处理</strong><small id="pc-road-pref-interrupt-value">读取偏好…</small></span><b aria-hidden="true">›</b></button>
+                    <button type="button" id="pc-road-pref-display" aria-controls="pc-road-pref-display-page"><span><strong>候选显示</strong><small id="pc-road-pref-display-value">读取偏好…</small></span><b aria-hidden="true">›</b></button>
                   </div>
-                  <div id="pc-extra-fruit" hidden>
-                    <span>额外授权</span>
-                    <label class="pc-label" title="允许使用蔓莓果和金色蔓莓果"><input type="checkbox" id="pc-target-capture">捕获果</label>
-                    <label class="pc-label"><input type="checkbox" id="pc-target-shiny">星桃果</label>
+                  <div class="pc-road-settings-group">
+                    <button type="button" id="pc-road-pref-journal" aria-controls="pc-road-pref-journal-page"><span><strong>追踪记录与排查</strong><small>已记录状态与脱敏导出</small></span><b aria-hidden="true">›</b></button>
+                    <button type="button" id="pc-road-pref-help" aria-controls="pc-road-pref-help-page"><span><strong>使用说明</strong><small>抓捕、赶路及用果规则</small></span><b aria-hidden="true">›</b></button>
                   </div>
-                  <small class="pc-fruit-note">关闭时仍展示用果候选；点击“本次用果并追踪”仅授权该目标。</small>
                 </section>
-                </div>
-                <div class="pc-settings-links">
-                <details class="pc-help"><summary><span class="pc-settings-back">‹ 返回设置</span><span>捕获与追踪说明</span></summary><div class="pc-help-body"><p><b>选择目标：</b>点击候选，开启自动追踪即可刷闪。最近闪点和推荐目标可能不同；有随机进化形态时注意概率。</p><p><b>自动追踪：</b>垫步可选速度或地图，临近目标按真实落点进图；当前地图已对准时无需重开。战斗、奖励、弹窗和果效变化会自动复核，未确认进图或存档回退需手动核对。</p><p><b>智能树果：</b>普通浏览仅预演；开启智能用果可持续辅助追踪，关闭时可单次授权目标所需遭遇果。捕获果、星桃果仍需额外授权。收起面板不停止已开启的功能。</p></div></details>
-                <details id="pc-road-journal" class="pc-road-journal"><summary><span class="pc-settings-back">‹ 返回设置</span><span>追踪记录与排查</span></summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details>
-                </div>
+                <section id="pc-road-pref-dex-page" class="pc-road-pref-page" aria-label="自动补图鉴" hidden>
+                  <p class="pc-road-settings-note">仅在自动补图鉴模式中生效，不会变更已经指定的追踪目标。</p>
+                  <div class="pc-settings-common pc-road-dex-prefs">
+                    <label class="pc-road-pref">优先抓哪些<select id="pc-road-scope" aria-label="候选范围"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select></label>
+                    <label class="pc-road-pref">先抓哪只<select id="pc-road-sort" aria-label="候选排序方式"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select></label>
+                  </div>
+                  <div class="pc-road-pref-explain"><strong>当前范围说明</strong><p id="pc-road-pref-scope-explain">补加成图鉴，含可进化补齐的已登记精灵。</p><strong>当前排序说明</strong><p id="pc-road-pref-sort-explain">优先按图鉴和属性加成收益。</p></div>
+                </section>
+                <section id="pc-road-pref-route-page" class="pc-road-pref-page" aria-label="赶路方式" hidden>
+                  <p class="pc-road-settings-note">垫步决定抵达目标闪点前在哪里刷，临近目标仍须核实安全入图窗口。</p>
+                  <div class="pc-road-route-prefs">
+                    <label class="pc-road-pref">垫步<select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select></label>
+                    <label class="pc-road-pref" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
+                  </div>
+                  <div class="pc-padding-fields" id="pc-padding-fields" hidden><label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label></div>
+                  <div class="pc-road-pref-explain"><p id="pc-road-pref-route-explain">关闭：留在当前路线。</p></div>
+                </section>
+                <section id="pc-road-pref-fruit-page" class="pc-road-pref-page" aria-label="自动用果" hidden>
+                  <div class="pc-settings-common"><section class="pc-fruit-controls" aria-label="智能树果设置"><strong>智能用果</strong><div class="pc-fruit-mode" role="group" aria-label="智能树果"><div class="pc-mode-buttons"><button type="button" id="pc-track-berry" aria-pressed="false" title="长期授权临近自动使用有收益的遭遇果。关闭时仍可单次明确授权所选目标。">智能用果：关</button></div></div>
+                  <div id="pc-extra-fruit" hidden><span>额外授权</span><label class="pc-label" title="允许使用蔓莓果和金色蔓莓果"><input type="checkbox" id="pc-target-capture">捕获果（蔓莓果、金色蔓莓果）</label><label class="pc-label"><input type="checkbox" id="pc-target-shiny">星桃果（异色）</label></div>
+                  <small class="pc-fruit-note">默认遭遇果：樱子果、墨莓果、蕉香果、谜芝果。关闭时仍展示用果候选；单次确认仅授权本目标，不扩大长期授权。</small></section></div>
+                </section>
+                <section id="pc-road-pref-interrupt-page" class="pc-road-pref-page" aria-label="中断处理" hidden>
+                  <div class="pc-settings-common"><label class="pc-label"><input type="checkbox" id="pc-auto-reselect"><span class="pc-control-name">中断后自动重选</span></label><label class="pc-reselect-delay" id="pc-road-reselect-delay">中断等待 <input type="number" id="pc-reselect-seconds" min="5" max="300" step="1" value="30"> 秒</label></div><p class="pc-road-settings-note">自动补图鉴可按当前偏好重选；指定追踪只会寻找同一目标。手动暂停或结果未知不会自动恢复。</p>
+                </section>
+                <section id="pc-road-pref-display-page" class="pc-road-pref-page" aria-label="候选显示" hidden><div class="pc-settings-common"><label class="pc-label"><input type="checkbox" id="pc-show-all"><span class="pc-control-name">查看不可捕获的候选</span></label><label class="pc-label"><input type="checkbox" id="pc-show-details"><span class="pc-control-name">候选详细信息</span></label></div><p class="pc-road-settings-note">只改变浏览列表的信息显示，不改变指定目标的捕获条件或用果授权。</p></section>
+                <section id="pc-road-pref-help-page" class="pc-road-pref-page" hidden><details class="pc-help"><summary>使用说明</summary><div class="pc-help-body"><p><b>选择目标：</b>找这只并选定抓捕方案才启动追踪。最近闪点和推荐目标可能不同；随机进化形态需明确允许。</p><p><b>自动追踪：</b>垫步可选速度或地图，临近目标按真实落点进图；当前地图已对准时无需重开。战斗、奖励、弹窗和果效变化会自动复核，未确认进图或存档回退需手动核对。</p><p><b>智能树果：</b>普通浏览仅预演；开启智能用果可持续辅助追踪，关闭时可单次授权目标所需树果。捕获果、星桃果仍需额外授权。收起面板不停止已开启的功能。</p></div></details></section>
+                <section id="pc-road-pref-journal-page" class="pc-road-pref-page" hidden><details id="pc-road-journal" class="pc-road-journal"><summary>追踪记录与排查</summary><div class="pc-journal-body"><p role="status"></p><div><button type="button" data-journal="export">导出脱敏记录</button><button type="button" data-journal="clear">清空记录</button></div><ol></ol></div></details></section>
               </div>
             </details>
-          <div class="pc-road-toolbar">
-            <div class="pc-road-switches">
-            <label class="pc-label" title="自动进图追踪，结算后继续追踪下一轮"><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span class="pc-control-name" id="pc-auto-track-label">自动追踪</span></label>
-              <label class="pc-pad-mode" title="按所选策略垫步，速度优先按历史或路线选图，临近目标交回精准追踪">垫步
-                <select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select>
-              </label>
-            <label class="pc-pad-mode" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
-            </div>
-          </div>
-          <div class="pc-padding-fields" id="pc-padding-fields" hidden>
-            <label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
-          </div>
+            <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
           <section id="pc-road-detail" class="pc-road-view" aria-label="运行详情" hidden>
             <div class="pc-road-view-head pc-road-back-head"><button type="button" id="pc-road-detail-back">‹ 返回</button><strong>运行详情</strong></div>
@@ -449,7 +447,7 @@
           </details>
           </div>
           <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>
-          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作">查看目标闪点</button><button type="button" id="pc-reservation-cancel">取消目标</button></div>
+          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作">查看目标闪点</button><button type="button" id="pc-reservation-cancel" hidden>取消目标</button></div>
           <div class="pc-road-progress">
             <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
               <div class="pc-run-info" role="region" aria-label="垫步运行详情">
