@@ -12,7 +12,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     ['under','in-progress',4,10,'used'],['raid','locked',null,null,'completed'],['trade','await-page',null,null,'completed'],['gifts','todo',null,null,'completed']].map(([id,state,value,limit,meaning])=>({
       id,state,progress:value===null?null:{value,limit,meaning},source:id==='trade'?'none':'live',
       sourceDay:id==='trade'?null:todayKey,observedAt:todayTime,freshness:id==='trade'?'unknown':'live',
-      hint:id==='trade'?'打开游戏交换所同步':'',...(id==='gifts'?{details:{incoming:2,sendable:3}}:{})}));
+      hint:id==='trade'?'打开游戏交换所同步':'',...(id==='gifts'?{details:{incoming:2,sendable:3}}:id==='under'?{details:{running:3,waitingRewards:12}}:{})}));
   const todayData={dayKey:todayKey,resetAt:Date.UTC(2026,11,24,23),resetZone:'Europe/Paris',generatedAt:todayTime,tasks:todayRows};
   const todayRoad={dayKey:todayKey,encounters:6,caught:4,coverageStart:todayTime-3600000,coverageEnd:todayTime,confidence:'partial',
     gaps:[{reason:'中间未持续观察',from:todayTime-1800000,to:todayTime-900000,excluded:true}],missedTargets:null};
@@ -32,14 +32,15 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const done=panel.querySelector('#pc-today-fold-done'),locked=panel.querySelector('#pc-today-fold-locked'),sync=panel.querySelector('#pc-today-fold-sync');
       const chips=['done','locked','sync'].map(id=>panel.querySelector('#pc-today-summary-'+id)),oneRow=new Set(chips.map(e=>Math.round(e.getBoundingClientRect().top))).size===1;
       const compact=done.hidden&&locked.hidden&&sync.hidden&&oneRow&&Boolean(panel.querySelector('.pc-today-leader')?.getBoundingClientRect().width);
-      const remaining=panel.querySelector('#pc-today-bloc-value').textContent==='剩余 2 次'&&panel.querySelector('#pc-today-under-value').textContent==='可派 6 次';
+      const remaining=panel.querySelector('#pc-today-bloc-value').textContent==='剩余 2 次'&&panel.querySelector('#pc-today-under-value').textContent==='待领 12 份'&&panel.querySelector('#pc-today-under-hint').textContent==='可派 6 次 · 探索中 3';
       chips[0].click();
       const candy=panel.querySelector('#pc-today-candy'),foldWorks=candy.parentElement===done.querySelector('ul')&&candy.getBoundingClientRect().height>0;
       const queued=panel.querySelector('#pc-today-gifts-jump');if(!queued.hidden)queued.focus({preventScroll:true});
       ${todayRender};
       const focusStable=queued.hidden||document.activeElement===queued;
       const folded=!done.hidden&&foldWorks;chips[0].click();
-      details.open=true;const before=details;
+      const harvest=panel.querySelector('#pc-today-harvest-details');
+      harvest.open=true;details.open=true;const before=details;
       body.scrollTop=body.scrollHeight;const footer=panel.querySelector('.pc-today-footnote').getBoundingClientRect(),view=body.getBoundingClientRect();
       ${todayRender};
       const nav=document.getElementById('pc-nav'),action=document.getElementById('pc-tab-today'),title=document.getElementById('pc-today-title');
@@ -48,7 +49,10 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const cards=[...panel.querySelectorAll('.pc-today-card')].filter(card=>card.getClientRects().length&&!card.closest('details:not([open])'));
       const sameSlot=cards.every(card=>{
         const icon=card.querySelector('.pc-today-task-icon').getBoundingClientRect(),chip=card.querySelector('.pc-today-state').getBoundingClientRect();
-        return icon.width===36&&icon.height===36&&chip.width===48&&chip.height===21;
+        const value=card.querySelector('.pc-today-task-value');
+        const hidden=card.dataset.state==='todo'||panel.clientWidth<=470&&!card.querySelector('.pc-today-task-hint').hidden;
+        return icon.width===36&&icon.height===36&&(hidden?chip.width===0:chip.width===48&&chip.height===21)&&
+          value.scrollWidth<=value.clientWidth+1&&metrics.rows.every(row=>row[1]===metrics.rows[0][1]);
       });
       const coverage=cards.every(card=>{
         const button=card.querySelector('.pc-today-card-jump'),r=card.getBoundingClientRect(),hit=button?.getBoundingClientRect();
@@ -63,8 +67,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         horizontal:body.scrollWidth<=body.clientWidth+1,rows:cards.length,
         actions:panel.querySelectorAll('button.pc-today-card-jump').length,quick:panel.querySelectorAll('.pc-today-quick').length,legend:panel.querySelectorAll('button.pc-today-legend-card').length,last:footer.bottom<=view.bottom+2&&footer.bottom>view.top,
         stable:details===before&&details.open,compact,primaryFits,fitsDefault,metrics,unknown:document.getElementById('pc-today-trade-value').textContent,
-        headline:document.getElementById('pc-today-headline').textContent,giftValue:document.getElementById('pc-today-gifts-value').textContent,giftMeaning:document.getElementById('pc-today-gifts-meaning').textContent};
-      details.open=false;body.scrollTop=0;return result;
+        headline:document.getElementById('pc-today-headline').textContent,giftValue:document.getElementById('pc-today-gifts-value').textContent,giftMeaning:document.getElementById('pc-today-gifts-hint').textContent};
+      details.open=false;harvest.open=false;body.scrollTop=0;return result;
     })()`);
     if (width >= 560 && height >= 850) assert.ok(check.primaryFits,'默认桌面优先事项和运行入口应在首屏：'+JSON.stringify(check.metrics));
     const { primaryFits,fitsDefault,metrics,nav,...rest }=check;
@@ -84,19 +88,24 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         history:[{day:${JSON.stringify(todayKey)},total:14,dexNew:1,dexKnown:true,partial:true}]}};
     view.render(fixture,null,extra,'smoke');
     const live=get('alert-text').textContent.includes('即将进图')&&!get('alerts').hidden;
-    const latest=!get('latest').hidden&&get('latest-name').textContent.includes('最近记录')&&get('latest-icon').children.length>0;
-    get('alert-more').open=true;get('harvest-details').open=true;get('harvest-details').ontoggle();
+    const latest=!get('gain-0').hidden&&get('gain-0').dataset.latest==='true'&&get('gain-0').children.length>0&&!get('latest-name');
+    get('harvest-details').open=true;get('harvest-details').ontoggle();
     const firstPage=get('harvest-entries').children.length===12;
     get('harvest-next').click();const lastPage=get('harvest-entries').children.length===2;
     const filter=get('harvest-source');filter.focus({preventScroll:true});filter.value='road';filter.dispatchEvent(new Event('change'));
     const filtered=get('harvest-entries').children.length===1&&get('harvest-entries').textContent.includes('新图鉴');
     view.render(fixture,null,extra,'smoke');
-    const focus=document.activeElement===filter&&get('alert-more').open&&get('harvest-details').open;
+    const focus=document.activeElement===filter&&get('harvest-details').open;
+    const tab=key=>get('harvest-details').querySelector('[data-report='+key+']');
+    tab('history').click();const history=!get('history').hidden&&get('report-today').hidden&&get('road-log').hidden&&get('history-list').children.length===1;
+    tab('road-log').click();const road=!get('road-log').hidden&&get('history').hidden&&get('report-today').hidden;
+    tab('today').click();const restored=!get('report-today').hidden&&get('harvest-entries').children.length===1&&get('road-log').hidden;
+    const topOnly=!get('alert-more')&&get('alerts').querySelectorAll('button').length===1;
     view.render(null,null,null,'other');
     const reset=get('alerts').hidden&&!get('harvest-entries').children.length&&get('harvest-total').textContent==='等待记录';
-    get('harvest-details').open=false;get('alert-more').open=false;return {live,latest,firstPage,lastPage,filtered,focus,reset};
+    get('harvest-details').open=false;return {live,latest,firstPage,lastPage,filtered,focus,reset,history,road,restored,topOnly};
   })()`);
-  assert.deepEqual(interaction,{live:true,latest:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true},'真实首页明细、提醒、筛选与账号切换');
+  assert.deepEqual(interaction,{live:true,latest:true,firstPage:true,lastPage:true,filtered:true,focus:true,reset:true,history:true,road:true,restored:true,topOnly:true},'真实首页明细、提醒、筛选与账号切换');
   // 一行主/次导航：PC 保持完整标签，窄窗可横向滑动且程序直达的活动子页自动露出。
   for(const [width,height] of [[320,640],[390,844],[560,850],[1280,920]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);

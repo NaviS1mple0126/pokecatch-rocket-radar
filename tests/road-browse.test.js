@@ -238,3 +238,91 @@ test('顽皮熊猫 K148618：距目标2、1、0场的三个真实落点可选，
  assert.equal(h.elements.get('pc-selection-note').textContent,'');
  assert.ok(h.selected().includes(String(id)));assert.deepEqual(h.actions,[]);
 });
+
+test('70 场近点可直接查看树果与范围外机会，原来的 500 场目标不变',async()=>{
+  const h=boot({setup(ctx){
+    setup(ctx);
+    ctx.PCG_ROAD_SHINY.scan=save=>({ready:true,base:save.wildN,merged:[170,600].map(k=>({k,gap:k-save.wildN,tier:0}))});
+    const build=ctx.PCG_ROUTING.build;
+    ctx.PCG_ROUTING.build=(save,base,k)=>k===170?[]:build(save,base,k);
+    ctx.PCG_TARGET_BERRIES.createPreview=()=>()=>({proposals:[{keys:['nanab-berry'],track:{id:531,name:'差不多娃娃',shinyBonusGain:0,collection:{registered:true,gain:0}}}],best:null});
+  }});
+  await settle();fruit(h);
+  const get=id=>h.elements.get('pc-'+id);
+  assert.match(get('road-comparison').textContent,/70 场.*差不多娃娃/);
+  const original=get('track').innerHTML,scope=get('road-scope').value;
+  assert.match(original,/500/);
+  assert.equal(get('road-comparison').dataset.inspecting,'false');
+  click(h,'pc-road-comparison');
+  assert.match(status(h),/70 场.*500 场/);
+  assert.match(get('road-comparison').textContent,/范围外/);
+  assert.equal(get('road-scope').value,scope);assert.equal(get('track').innerHTML,original);
+  click(h,'pc-road-default');assert.match(status(h),/推荐 K 600/);
+  assert.deepEqual(h.actions,[]);
+});
+
+test('70 场与 500 场真实捕获公式对照：金色蔓莓果仅试算，重复浏览缓存路由且原目标、库存、偏好不变',async()=>{
+  let builds=0,fruitCalls=0;
+  const h=boot({realCapture:true,setup(ctx){
+    ctx.PCG_ROAD_SHINY.scan=save=>({ready:true,base:save.wildN,merged:[170,600].map(k=>({gap:k-save.wildN,tier:0}))});
+    // 四次投球固定在 .94，无果与普通蔓莓果皆失败，金果才通过。远点真实判定通过。
+    ctx.PCG_ROAD_SHINY.fixedRoll=(_s,domain,k)=>domain==='wildcatch'&&k===170?.94:.2;
+    ctx.PCG_ROAD_SHINY.wildRoll=()=>0;
+    ctx.PCG_ROUTING.build=(_s,base,k)=>{
+      builds++;
+      const id=k===170?531:108,routes=[k-3,k-2].map(entryK=>({id,chId:0,j:k-entryK,probability:1,entryK}));
+      return [{...routes[0],rate:255,name:ctx.PC_DATA[id].n,routes}];
+    };
+    ctx.PCG_BERRY_ACTIONS.eat=async()=>{fruitCalls++;throw Error('只读预演禁止吃果');};
+  }});
+  await settle();
+  h.setSave({...h.snapshot(),items:{'golden-razz-berry':2,'razz-berry':2}});h.tick();
+  const get=id=>h.elements.get('pc-'+id);
+  const target=get('track').innerHTML,scope=get('road-scope').value,save=JSON.stringify(h.snapshot());
+  assert.match(target,/500/);assert.match(get('road-comparison').textContent,/70 场.*金色蔓莓果/);
+  click(h,'pc-road-near');
+  assert.match(status(h),/查看 \+70 场.*仍追踪.*500 场/);
+  assert.match(get('road-comparison').textContent,/可直追 0 种.*用果可新增 1 种/);
+  assert.match(get('road-near-plan-rows').innerHTML,/差不多娃娃.*捕获果方案.*金色蔓莓果 ×1（库存 2）/s);
+  assert.doesNotMatch(get('road-near-plan-rows').innerHTML,/data-preview|预约追踪/);
+  const calls=builds;
+  h.tick();h.tick();h.tick();
+  assert.equal(builds,calls,'近点与推荐点复用路线缓存，不因重复打开重新扫描地图');
+  assert.equal(get('track').innerHTML,target);assert.equal(get('road-scope').value,scope);assert.equal(JSON.stringify(h.snapshot()),save);
+  assert.equal(fruitCalls,0);assert.deepEqual(h.actions,[]);
+  click(h,'pc-road-default');assert.match(status(h),/推荐 K 600/);
+});
+
+test('近点独立诊断分别统计未新增图鉴、范围外和投球失败，不把锁定目标写成排除原因',()=>{
+  const {load}=require('./helpers.cjs'),ctx=load(),inventory={
+    inspect:id=>({registered:id===25,gain:id===25?0:1}),
+    bonusGain:id=>id===25?0:1
+  };
+  const rows=[25,10,531,108].map(id=>({id,name:ctx.PC_DATA[id].n,rate:255,chId:0,j:2,entryK:168,probability:1}));
+  ctx.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:row.id===108?'unknown':row.id===10?'flee':'catch'});
+  const base=100,save={trainer:{id:1,since:2},adv:{}},actual={nearest:{gap:70,tier:0},base,save,odds:{},inventory,
+    routingFor:()=>({species:rows}),targetK:600,track:{K:600},name:'差不多娃娃',tier:'all'};
+  const r=ctx.PCG_ROAD_DIAGNOSTIC.inspect({...actual,includeNonBonusForms:'bonus'});
+  assert.equal(r.reasons.duplicate,1);assert.equal(r.reasons.flee,1);assert.equal(r.reasons.unknown,1);assert.equal(r.reasons.current,1);
+  assert.equal(r.shown,1);assert.equal(r.locked,true);assert.equal(r.visible,0);
+  const all=ctx.PCG_ROAD_DIAGNOSTIC.inspect({...actual,includeNonBonusForms:'all'});
+  assert.equal(all.reasons.filter,1);assert.equal(all.reasons.duplicate,0);assert.equal(all.shown,1);
+});
+
+
+test('同点默认不新增对照行；点击最近点后才展示详细比较，返回推荐恢复紧凑',async()=>{
+  const h=boot({setup});await settle();fruit(h);
+  const get=id=>h.elements.get('pc-'+id),original=get('track').innerHTML;
+  assert.equal(get('road-comparison').hidden,true);
+  assert.equal(get('road-near').hidden,false);
+  click(h,'pc-road-near');
+  assert.equal(get('road-comparison').hidden,false);assert.equal(get('road-comparison').dataset.inspecting,'true');
+  assert.equal(get('road-near').hidden,true);
+  assert.equal(get('track').innerHTML,original);
+  click(h,'pc-road-default');
+  assert.equal(get('road-comparison').hidden,true);assert.equal(get('road-near').hidden,false);
+  assert.deepEqual(h.actions,[]);
+  const markup=h.ctx.PCG_HUD_UI.markup;
+  assert.match(markup,/<summary[^>]*>[^]*?id="pc-status"[^]*?id="pc-road-comparison"[^]*?<\/summary>/);
+  assert.equal((markup.match(/id="pc-road-comparison"/g)||[]).length,1);
+});

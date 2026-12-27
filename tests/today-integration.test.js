@@ -353,7 +353,7 @@ test('真实今日入口：两项日常完成、护盾用完为3/7，捕获重�
   h.setLegends(make(arceus('spent',0)));
   h.node('launcher').onclick();h.advance();
   assertProgress(3,7,'待做 4');
-  assert.equal(h.node('today-gifts-value').textContent,'待收 2');assert.equal(h.node('today-gifts-meaning').textContent,'可送 1');
+  assert.equal(h.node('today-gifts-value').textContent,'待收 2');assert.equal(h.node('today-gifts-hint').textContent,'可送 1');
   assert.equal(h.node('today-event-arceus').dataset.state,'done');
   h.setLegends(make(arceus('capture')));
   for(let i=0;i<15;i++)h.advance();
@@ -387,8 +387,8 @@ test('真实今日入口：跨日地下待领与派遣分别统计，交换挂�
  };
  h.node('launcher').onclick();h.advance();
  const txt=id=>h.node('today-'+id).textContent,state=id=>h.node('today-'+id).dataset.state;
- assert.equal(txt('under-value'),'可派 0 次');assert.equal(state('under'),'in-progress');
- assert.equal(txt('under-hint'),'探索中 1 · 待领 1');assert.match(txt('under-detail'),/跨日待收奖励 1/);
+ assert.equal(txt('under-value'),'待领 1 份');assert.equal(state('under'),'in-progress');
+ assert.equal(txt('under-hint'),'可派 0 次 · 探索中 1');assert.match(txt('under-detail'),/跨日待收奖励 1/);
  assert.equal(txt('trade-value'),'可换 0 次');assert.equal(state('trade'),'in-progress');
  assert.equal(txt('trade-hint'),'等待结算 · 挂单占用 1');assert.match(txt('trade-detail'),/常见.*占用 1/);
  settled=true;claimed=true;h.advance();

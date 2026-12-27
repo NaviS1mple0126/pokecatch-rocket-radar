@@ -58,9 +58,9 @@ test('原生 shortlist 有十余只高需求受保护单闪时仍给低值常见
  const h=nurseryHarness(),ns=h.namespace,s=h.get(),g=ns.Game;install(ns);
  const ids=[16,13,129,132,235,201,504,25,133,143,41,63,66,74,92,19,161,263,399];
  const mons=ids.map((id,i)=>m('uid-'+i,id,{level:20,reg:'kanto'}));
- Object.assign(g,{tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,normalCaught:id=>id===1,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:m=>m.reg,groupOf:()=>0,onSideWild:()=>true,walletMoney:()=>500000});
+ Object.assign(g,{tierIndex:()=>0,questTrade:()=>true,shinyTradeOk:()=>true,reached:()=>true,tradeBlock:()=>null,tradeFee:()=>150000,tradePreview:id=>({id,dup:false}),regOf:m=>m.reg,groupOf:()=>0,onSideWild:()=>true,walletMoney:()=>500000});
  ns.CONFIG.WORLD_TRADE={ON:true,SHINY_ONLINE:true,OFFERS:3,SHINY_SURE:[0,0,0,1],SHINY_TICK:[0,1,2,3]};
- ns.WorldTrade={caps:()=>[5,2,1],moodLevel:()=>2,mood:()=>1,speed:()=>1,monScore:()=>1,shinyDemand:mon=>[19,161,263,399].includes(mon.id)?1:3,delayMin:()=>1};
+ ns.WorldTrade={tier:id=>Math.min(2,g.tierIndex(id)),caps:()=>[5,2,1],moodLevel:()=>2,mood:()=>1,speed:()=>1,monScore:()=>1,shinyDemand:mon=>[19,161,263,399].includes(mon.id)?1:3,delayMin:()=>1};
  h.set({...s,mons,team:[],pension:{...s.pension,mons:[]},under:{slots:[]},worldOuts:[],dex:{1:{n:1},...dex(...ids,20,162,264,400)}});
  const before=JSON.stringify(h.get()),p=h.bridge.tradePlan();assert.equal(p.complete,true);
  const opts=p.targets[0].options;assert.ok(opts.some(x=>x.give===19&&x.lowSingleton));assert.ok(opts.some(x=>x.give===161&&x.lowSingleton));assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);

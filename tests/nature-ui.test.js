@@ -33,7 +33,7 @@ test('自选名称和增减双向联动、替代目标真名、清空损失与�
  const m=mk(1,{h:'spe',up:{def:15},n:5,sw:{}}),f=fixture([m]),{get}=f;f.stock[P.RAINBOW]=0;f.stock[P.ITEM.spa]=0;f.state({bp:4000});f.open('m1');
  f.role('custom');f.pick('spa:atk');assert.equal(get('flavor').value,'spa');assert.equal(get('down').value,'atk');
  assert.match(get('choices').innerHTML,/保留当前减项.*冷静/);get('choices').onclick(dispatch('natureTd','2'));assert.match(get('target-label').textContent,/已选替代：冷静/);assert.match(get('recipient').innerHTML,/防御.*→/);
- const td=get('choices').innerHTML.match(/data-nature-td="(\d+)"[^>]*>改为目标性格/)?.[1];assert.ok(td,get('choices').innerHTML);
+ const td=get('choices').innerHTML.match(/data-nature-td="(\d+)"[^>]*><span class="pc-nature-choice-head"><b>改为目标性格/)?.[1];assert.ok(td,get('choices').innerHTML);
  get('choices').onclick(dispatch('natureTd',td));assert.match(get('recipient').innerHTML,/内敛.*购买.*清空原有培养.*防御/);assert.match(get('plan').innerHTML,/购买共.*余额/);assert.match(get('start').textContent,/花 .+ 点购买并重抽/);
  get('sequence').checked=true;get('sequence').onchange();assert.ok((get('forecast').innerHTML.match(/data-nature-td=/g)||[]).length===11);
  get('down').value='spd';get('down').onchange();assert.equal(get('name').value,'spa:spd');assert.equal(f.starts.length,0);
@@ -81,4 +81,25 @@ test('按钮旁的对象、颜色与报价绑定到当前 UID；切换同种个�
  assert.equal(get('target-label').hidden,true);assert.equal(get('recipient').hidden,false);
  get('start').onpointerdown({button:0});f.open('m2');assert.match(get('recipient').innerHTML,/#25 · Lv.76 → 内敛.*个体 m2/);assert.doesNotMatch(get('recipient').innerHTML,/m1|✦/);
  await get('start').onclick();assert.equal(f.starts.length,0);get('start').onpointerdown({button:0});await get('start').onclick();assert.equal(f.starts[0].uid,'m2');
+});
+
+test('两条方案先显示不同减项、价差、损失；无可执行方案仍可对比，禁止误购买',async()=>{
+ const m=mk(1,{h:'spe',up:{def:15},n:5,sw:{}}),f=fixture([m]),{get}=f;
+ f.stock[P.RAINBOW]=0;f.stock[P.ITEM.spa]=0;f.state({bp:4000});f.open('m1');
+ const target={up:'spa',dn:'atk'},snap={scope:'1:2|all',sourceReady:true,safe:true,observedAt:4000,mon:m,stock:f.stock,
+   forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,10),shop:{bp:4000,prices:P.prices}};
+ const quote=P.proposals(snap,target,{horizon:10,reserveRainbow:0,reserveFlavor:0,now:4000});
+ const diff=quote.best.resources.cost-quote.keep.resources.cost,html=()=>get('choices').innerHTML;
+ assert.ok(diff>0);assert.match(html(),/冷静 · ＋特攻／－速度.*内敛 · ＋特攻／－攻击/);
+ assert.ok(html().includes('比保留多花 '+diff+' 点'));
+ assert.match(html(),/重抽会清空原培养 · 防御 \+.*→ \+0%/);
+ const td=String(quote.best.td);assert.equal(get('start').disabled,true);assert.equal(f.starts.length,0);
+ get('choices').onclick(dispatch('natureTd',td));assert.equal(get('start').disabled,false);
+ assert.match(get('recipient').innerHTML,/个体 m1.*购买.*防御/);
+ f.state({bp:0});f.pulse();
+ assert.match(html(),/保留当前减项.*暂不可培养：对战点不足.*改为目标性格.*暂不可培养：对战点不足/);
+ assert.equal(get('start').disabled,true);await get('start').onclick();assert.equal(f.starts.length,0);
+ f.state({bp:null});f.pulse();assert.match(html(),/价差待核实/);assert.equal(get('start').disabled,true);
+ f.stock[P.RAINBOW]=100;f.stock[P.ITEM.spa]=100;f.state({bp:4000});f.pulse();
+ assert.match(html(),/购买费用相同/);assert.match(html(),/重抽会清空原培养/);assert.equal(f.starts.length,0);
 });

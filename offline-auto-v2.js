@@ -671,13 +671,8 @@
     if (!stableGame() || !(s.lastTick > j.tick)) {
       const ok = !root.document.hidden && !conflict()&&!visibleAny('.cu-veil:not(.cu-launch)')&&s.lastTick > j.tick && recapButton();
       if (ok) {
-        // Native offline recap is displayed only after the offline simulation and its save finish.
-        // For a locked ETA, a new throw and the same active target after the predicted due time
-        // establish a definite miss; a transient save or early external continue does not.
-        if(j.plan&&!j.enteredEarly&&Date.now()>=j.plan.due&&s.lastTick>=j.plan.tick+j.plan.ms&&
-          Number.isFinite(j.plan.throws)&&Number.isFinite(s.stats?.throws)&&s.stats.throws>j.plan.throws&&same(j,s)&&!captureProof(j,s)){
-          job=j={...j,finalMiss:true};await persistBeforeAction();
-        }
+        // 在线欢迎小结只证明离线过程已返回；总投球增加并非目标捕获失败的证据。
+        // 原生仍处于同一场神兽战时必须保留锁定的预计捕获，不自动重新离线。
         ok.click();
       }
       if (j.unchangedAt) { job = { ...j, unchangedAt: null }; await saveJob(); }
@@ -692,16 +687,16 @@
     // 新存档仍处于同一确切战斗且没有赢/结束标记，才可按原授权重抽。
     if (same(j, s) && (j.target?.kind !== 'zone' || !s.adv?.zone?.won)) {
       // 原生结算存档可能先保存战斗再保存捕获；连续稳定至少 3 秒才判为未捕获。
-      if (!j.finalMiss&&!j.unchangedAt) {
+      if (!j.unchangedAt) {
         job = { ...j, unchangedAt: Date.now() }; await saveJob();
         v.setStatus('等待游戏确认本次捕获结果…'); return;
       }
-      if (!j.finalMiss&&Date.now() - j.unchangedAt < 3000) return;
-      if (j.returnPhase !== 'retry'&&!j.finalMiss) {
-        if((j.roll||0)>=j.limit){await failJob(j,'已达到重抽上限 '+j.limit+' 次仍未捕获，已停止');return;}
-        await pauseJob(j,j.enteredEarly?'检测到提前进入游戏；请关闭其他自动继续脚本，再重新核对并继续':'已锁定的预测未核实捕获；保留当前战斗，重新核对后可以继续');return;
+      if (Date.now() - j.unchangedAt < 3000) return;
+      // 旧版本可能留下 finalMiss:true；它不是原生失败凭据，不能把锁定返回升级为重抽。
+      // 仅预测阶段已经决定重抽的任务才拥有自动离开授权；锁定返回保持原战斗并继续核对。
+      if (j.returnPhase !== 'retry') {
+        await pauseJob(j,j.enteredEarly?'检测到提前进入游戏；请关闭其他自动继续脚本，再重新核对并继续':'目标仍在战斗，尚未核实捕获；保留当前战斗并等待游戏完成'+((j.roll||0)>=j.limit?'；重抽上限 '+j.limit+' 次已用完':'，确认失败后可手动重新核对'));return;
       }
-      if(j.finalMiss&&j.returnPhase!=='retry')j.roll=(j.roll||0)+1;
       if ((j.roll || 0) >= j.limit) { await failJob(j, '已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止'); return; }
       if (!cfg.on || stopped || !same(j, parse(read())) || !stableGame()) return;
       v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');

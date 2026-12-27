@@ -465,3 +465,16 @@ test('巨人优先只去巨人洞窟，未解锁不改去其他章节', async ()
   h.runner.pulse(); await tick();
   assert.deepEqual(h.actions, [83]);
 });
+
+test('巨人全部草末次奖励尚未结算只逐帧观察，安全间隙出现才重开，不启动馆主战', async()=>{
+  const h=paddingHarness({mode:'giant',cutoff:'grass'}),frames=[];
+  h.ctx.requestAnimationFrame=fn=>frames.push(fn);
+  // 最新公开构建巨人洞窟章节结构：末段洞窟先随机普通野战/训练家及掉落，最后是 Goyah 馆主。
+  const nodes=[{type:'heal'},{type:'trainer'},{type:'wild'},{type:'wild'},{type:'item'},{type:'gym'}];
+  h.set({wildN:102,adv:{...h.get().adv,chapter:83,unlocked:83,node:4,nodes,reward:{},battle:null}});
+  h.now(7000);h.runner.pulse();
+  assert.deepEqual(h.actions,[]);assert.match(h.runner.diagnostic(h.get()).boundary,/尾部馆主/);
+  assert.equal(frames.length,1);
+  h.set({adv:{...h.get().adv,reward:null}});h.now(7016);frames.shift()();await tick();
+  assert.deepEqual(h.actions,[83]);assert.equal(h.get().wildN,102);
+});

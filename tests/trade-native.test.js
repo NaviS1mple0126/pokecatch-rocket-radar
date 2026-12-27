@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(require.resolve('../trade-native.js'),'utf8');
 function harness(build="c66a5bfb29",tier=0,fee=75000){
   let time=Date.parse('2026-12-25T19:00:00Z'),modal=null,active=true,view='trade',clicks=[],money=tier===0?200000:500000;
-  let save={mons:[{uid:'u1',id:1,shiny:true,level:20,reg:'kanto'},{uid:'u2',id:1,shiny:true,level:40,reg:'kanto'}],team:[],pension:{mons:[]},under:{slots:[]},stats:{trades:0},dex:{1:{caught:2},2:{caught:1}},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:'2026-12-25',ns:[0,0,0]}};
+  let save={mons:[{uid:'u1',id:1,shiny:true,level:20,reg:'kanto'},{uid:'u2',id:1,shiny:true,level:40,reg:'kanto'}],team:[],pension:{mons:[]},under:{slots:[]},stats:{trades:0},dex:{1:{caught:2,n:1},2:{caught:1,n:1}},worldOuts:[],worldTaken:[],tradeLog:[],worldReset1912:1,worldDay:{d:'2026-12-25',ns:[0,0,0]}};
   const node=(props={})=>({isConnected:true,querySelectorAll:q=>props[q]||[],querySelector:q=>props[q]?.[0]||null,classList:{contains:()=>false},...props});
   const shiny=node(),species=(title)=>node({title,'.shiny-ico':[shiny]});
   const target=node({'.ot-box.get':[species('target')],click(){clicks.push('target');modal=individual;}});
@@ -19,7 +19,7 @@ function harness(build="c66a5bfb29",tier=0,fee=75000){
     '#screen-trade.active .ot-tile[data-oid]':[tile],
     '#screen-trade.active .ot-tile[data-oid]:not(.off):not(.wait):not(.ot-gone)':[tile]};
   const doc={querySelectorAll(q){if(q==='#modal-root.open > .modal.ot-dlg'||q==='#modal-root.open')return modal?[modal]:[];return selectors[q]||[];},querySelector(q){return this.querySelectorAll(q)[0]||null;}};
-  const g={DEX:{1:{name:'source'},2:{name:'target'}},groupOf:()=>0,walletMoney:n=>{assert.equal(n,0);return money;},tierIndex:()=>tier,tradeFee:()=>fee*2,tradeBlock:()=>null,tradePreview:id=>({id,dup:false}),normalCaught:()=>true,regOf:m=>m.reg};
+  const g={DEX:{1:{name:'source'},2:{name:'target'}},groupOf:()=>0,walletMoney:n=>{assert.equal(n,0);return money;},tierIndex:()=>tier,tradeFee:()=>fee*2,tradeBlock:()=>null,tradePreview:id=>({id,dup:false}),reached:()=>true,questTrade:()=>true,shinyTradeOk:()=>true,onSideWild:()=>true,regOf:m=>m.reg};
   const n={Game:g,CONFIG:{WORLD_TRADE:{ON:true,SHINY_ONLINE:true,OFFERS:3}},Clock:{sure:true},App:{get current(){return view;},show(value){view=value;}},WorldTrade:{speed:()=>1,mood:()=>1,caps:()=>[5,2,1],tier:()=>tier,board(){throw Error('不得生成虚拟市场');}}};
   const ctx=()=>({save});const root={};vm.runInNewContext(source,{window:root});vm.runInNewContext(fs.readFileSync(require.resolve("../trade-forecast.js"),"utf8"),{window:root});
   const api=root.PCG_TRADE_NATIVE.create({getNamespace:()=>n,getBuild:()=>build,context:ctx,scopeOf:()=> 'account',sourceReady:()=>true,idleReason:()=>active?'':'路闪优先',document:doc,now:()=>time});
@@ -267,4 +267,37 @@ test('大库存和 NPC 订单跨世界桥避免重复字段，超出上限仍返
 test('某个 NPC 报价异常时其余精灵仍可匹配，不冒充完整空市场',()=>{
  const h=harness();h.g.tradePreview=(id,shiny,reg,opt,level)=>{if(level===20)throw Error('单个预演异常');return {id,dup:false};};
  const s=h.status();assert.equal(s.boardReady,true);assert.equal(s.board.length,1);assert.equal(s.board[0].uid,'u2');assert.match(s.boardReason,/部分/);
+});
+
+test('普通登记三态与跨区实际形态：不借用近缘图鉴或库存证明资格',()=>{
+ const h=harness();h.g.DEX[10002]={name:'alternate form'};h.save.dex[10002]={n:0,shiny:1};
+ h.save.dex[2]={n:1};h.save.mons.push({uid:'form',id:10002,shiny:true,level:1,reg:'kanto'});h.save.link={side:'from'};h.g.groupOf=()=> 'from';h.g.walletMoney=()=>200000;
+ const root={};vm.runInNewContext(source,{window:root});const {normalCaught,targetQualified}=root.PCG_TRADE_NATIVE;
+ assert.equal(normalCaught(h.g,h.save,2),true);assert.equal(normalCaught(h.g,h.save,10002),false);
+ h.save.dex[10002]={n:'1'};assert.equal(normalCaught(h.g,h.save,10002),null);
+ h.save.dex[10002]={n:1};h.g.onSideWild=id=>id!==10002;
+ assert.equal(targetQualified(h.g,h.save,10002),false);assert.equal(targetQualified(h.g,h.save,2),true);
+ h.g.onSideWild=()=>undefined;assert.equal(targetQualified(h.g,h.save,2),null);
+});
+test('付费确认前普通捕获证据失效，立即终止，不扣费、不提交',()=>{
+ const h=harness();assert.equal(h.grant([h.step]).called,true);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});
+ h.save.dex[2]={n:0,shiny:1};h.advance(1000);
+ const r=h.api.act({kind:'advance',scope:'account',action:5});assert.equal(r.notSubmitted,true);assert.deepEqual(h.clicks,['entry','target','individual']);assert.equal(h.status().wallets['0'],200000);assert.equal(h.save.worldOuts.length,0);
+});
+test('授权锁定最终接收形态而非仅目标名，原生进化预演变更不能扩大交易授权',()=>{
+ const h=harness();assert.equal(h.grant([h.step]).called,true);h.g.tradePreview=()=>({id:1,dup:false});
+ assert.equal(h.api.act({...h.step,receive:1,scope:'account',action:1}).called,false);
+ assert.deepEqual(h.clicks,[]);assert.equal(h.status().wallets['0'],200000);
+});
+test('全局必要资格接口失效：不再授权新单，既有订单及原生退款仍继续核对',()=>{
+ const h=harness();assert.equal(h.grant([h.step]).called,true);h.api.act({...h.step,scope:'account',action:1});
+ for(let action=2;action<=4;action++)h.api.act({kind:'advance',scope:'account',action});
+ h.advance(1000);assert.equal(h.api.act({kind:'advance',scope:'account',action:5}).phase,'submitted');
+ const o=h.save.worldOuts[0];h.status();delete h.g.questTrade;
+ let s=h.status();assert.equal(s.ready,false);assert.ok(s.interfaceIssue.includes('Game.questTrade'));assert.equal(s.offers[0].id,o.id);
+ assert.equal(h.grant([h.step]).called,false);h.save.worldOuts=[];h.save.mons.push(o.mon);h.setMoney(200000);h.advance(1000);
+ h.save.tradeLog.push({at:h.time(),tid:o.id,uid:o.mon.uid,id:o.mon.id,shiny:true,step:'world-back'});
+ s=h.status();assert.equal(s.receipt.outcome,'restored');assert.equal(s.receipt.refunded,75000);assert.equal(s.ready,false);
+ assert.deepEqual(h.clicks,['entry','target','individual','confirm']);
 });

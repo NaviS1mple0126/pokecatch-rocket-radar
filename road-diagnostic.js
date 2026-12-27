@@ -3,7 +3,7 @@
   'use strict';
   function inspect({ nearest, base, save, odds, inventory, routingFor, targetK, track, includeNonBonusForms, name, tier, showAll }) {
     if (!nearest) return null;
-    const K = base + nearest.gap, rows = routingFor(nearest).species;
+    const K = base + nearest.gap, rows = routingFor(nearest).species.filter(row => !odds.eligible || odds.eligible(row.chId, nearest.tier));
     const items = rows.map(row => {
       const captureOutcome = root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
       const collection = inventory.inspect(row.id), shinyBonusGain = inventory.bonusGain(row.id);
@@ -22,6 +22,12 @@
     const eligible = count(r => r.safe && r.dexPass && r.captureOutcome.state === 'catch');
     const shown = count(r => r.safe && r.dexPass && r.listPass && r.captureOutcome.state === 'catch');
     const locked = !!track && track.K !== K && (!track.scope || track.scope === root.PCG_BERRIES.scope(save));
+    const cause = r => r.captureOutcome.state === 'flee' ? 'flee' : r.captureOutcome.state !== 'catch' ? 'unknown'
+      : !r.safe ? 'unsafe' : !r.dexPass ? r.collection.registered && !r.collection.gain ? 'duplicate' :
+        r.shinyBonusGain === null ? 'bonusUnknown' : 'scope' : !r.listPass ? 'filter' : 'current';
+    const reasons = Object.fromEntries(['flee','unknown','unsafe','duplicate','bonusUnknown','scope','filter','current'].map(key =>
+      [key, count(r => cause(r) === key)]));
+    items.forEach(r => { r.exclusion = cause(r); });
     let reason = '存在符合条件的可捕获候选', short = '存在可捕获候选';
     if (!items.length) { reason = '未找到当前可达路线的预测物种'; short = '无预测物种'; }
     else if (!catches) {
@@ -32,12 +38,12 @@
     else if (!eligible) {
       const bonusPending = items.some(r => r.safe && r.captureOutcome.state === 'catch' && (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain === null);
       reason = bonusPending ? '存在可捕获候选，但属性加成进度待核实或不满足当前图鉴筛选' : '存在可捕获候选，但不满足当前图鉴筛选';
-      short = bonusPending ? '图鉴加成待核实' : '图鉴筛选排除';
+      short = bonusPending ? '图鉴加成待核实' : '图鉴筛选排除'+(reasons.duplicate?'（仅重复 '+reasons.duplicate+' 种）':'');
     }
+    else if (!shown) { reason = '存在可捕获候选，但被名称或稀有度筛选隐藏'; short = '列表筛选隐藏'; }
     else if (locked) { reason = '存在可捕获候选，当前追踪目标已锁定，暂未切换'; short = '当前目标锁定'; }
     else if (targetK !== K) { reason = '存在可捕获候选，当前候选列表对应其他闪点'; short = '候选目标不同'; }
-    else if (!shown) { reason = '存在可捕获候选，但被名称或稀有度筛选隐藏'; short = '列表筛选隐藏'; }
-    return { K, gap: nearest.gap, targetK, reason, short, items, catches, flee, unknown, eligible,
+    return { raw: rows, K, gap: nearest.gap, targetK, reason, short, items, catches, flee, unknown, eligible, locked, reasons, shown,
       routes: items.reduce((sum, row) => sum + row.validRoutes, 0),
       unregistered: count(r => !r.collection.registered), gain: count(r => r.collection.gain > 0), evolutionGain: count(r => r.collection.registered && r.collection.gain > 0),
       bonusGain: count(r => (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain > 0),
@@ -51,6 +57,7 @@
     let result = null;
     try { if (options) result = inspect(options); } catch { /* 诊断暂不可用 */ }
     try { root.PCG_HUD_UI.renderNearestDiagnostic(get, result); } catch { /* 不干扰原有业务 */ }
+    return result;
   }
   root.PCG_ROAD_DIAGNOSTIC = { inspect, update };
 })(typeof window !== 'undefined' ? window : globalThis);

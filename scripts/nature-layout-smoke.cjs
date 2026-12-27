@@ -35,6 +35,8 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
    const beforeAction=state(),initialAction=actionReady();
    const footer=get('plan').closest('.pc-nature-footer'),box=e=>e.getBoundingClientRect(),
       intersects=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+   const compareCards=[...get('choices').querySelectorAll('button')];
+   const compare=compareCards.length===2&&compareCards.every(c=>c.scrollWidth<=c.clientWidth+1&&c.querySelector('.pc-nature-choice-head strong')?.getBoundingClientRect().width>0&&c.querySelector('.pc-nature-choice-result')?.getBoundingClientRect().height>0)&&/冷静.*－速度.*内敛.*－攻击/.test(get('choices').textContent)&&/价差待核实|购买费用相同|比保留[多少]花 \d+ 点/.test(get('choices').textContent)&&/重抽会清空原培养.*防御/.test(get('choices').textContent);
    const closed=!get('more').open&&get('picker').hidden&&!get('selected').hidden,bill=get('plan').textContent;
    const noCover=getComputedStyle(footer).position==='static'&&[get('custom'),get('choices'),get('target-label'),get('recommendation')].every(e=>!intersects(box(footer),box(e)));
    const quoteFits=get('plan').scrollWidth<=get('plan').clientWidth+1&&get('plan').scrollHeight<=get('plan').clientHeight+1;
@@ -66,7 +68,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
    const preRefresh=state();
    // Emulate the normal UI heartbeat with a freshly read quote after layout settling.
    ui.pulse(true);const afterAction=state(),action=initialAction&&actionReady()&&afterAction.plan===bill&&afterAction.chosen===beforeAction.chosen&&afterAction.originalControllerUsesOriginal;
-   return {listFits,closed,fits,forecast,hit,rolesFit,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&who.textContent.includes('内敛'),visibleTogether,returnBar,action,risk:who.textContent.includes('清空')&&who.textContent.includes('购买')&&who.textContent.includes('防御'),starts,
+   return {listFits,closed,compare,fits,forecast,hit,rolesFit,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&who.textContent.includes('内敛'),visibleTogether,returnBar,action,risk:who.textContent.includes('清空')&&who.textContent.includes('购买')&&who.textContent.includes('防御'),starts,
       ...(hit&&action?{}:{diagnostic:{initialAction,beforeAction,preRefresh,afterAction,geometry:{button:rect(start),hit:rect(focus),stack:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,6).map(rect),scroll:rect(scroll),offset:scroll?.scrollTop,scrollHeight:scroll?.scrollHeight,clientHeight:scroll?.clientHeight,
         footer:rect(start.closest('.pc-nature-footer')),footerPosition:getComputedStyle(start.closest('.pc-nature-footer')).position,tabs:rect(document.querySelector('#pc-growth-panel>.pc-growth-tabs')),viewport:[innerWidth,innerHeight]}}})};
   }finally{body.replaceChildren(...saved);if(widget)widget.style.width=originalWidth||'';}
@@ -74,7 +76,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
  for(const [width,height] of [[320,640],[360,700],[390,720],[560,760],[1280,820],[1440,900],[560,400]]){
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sourceSession);await delay(150);
   const result=await controls('('+measure.toString()+')()');
-  assert.deepEqual(result,{listFits:true,closed:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,visibleTogether:true,returnBar:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
+  assert.deepEqual(result,{listFits:true,closed:true,compare:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,visibleTogether:true,returnBar:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
  }
  // Real pointer hit verification of the native card bridge. The public game
  // uses a Promise-queued card with UID only on the source PC/team tile.

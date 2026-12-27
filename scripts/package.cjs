@@ -14,7 +14,7 @@ function files() {
     'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
     'habitats.js', 'hud-shell.js', 'hud-ui.js',
-    'hud.css', 'icons/rocket-128.png', 'icons/rocket-16.png',
+    'hud.css', 'dashboard.css', 'icons/rocket-128.png', 'icons/rocket-16.png',
     'icons/rocket-32.png', 'icons/rocket-48.png', 'install-auto-update.cmd',
     'installer.css', 'installer.html', 'installer.js',
     'manifest.json', 'map-actions.js', 'offline-auto-v2.js', 'legend-sweep.js', 'legend-team.js', 'elite-loader.js',

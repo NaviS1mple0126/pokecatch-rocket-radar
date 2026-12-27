@@ -7,7 +7,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     const wrap=document.getElementById('pc-growth-nursery-body'),host=document.createElement('div'),children=[...wrap.children].map(node=>[node,node.style.display]);
     const scope='nursery-card-smoke-'+width,hash=String(PCG_ROAD_SHINY.hash(scope)),key='pcg.nursery.queue.v1.'+hash,
       keys=[key,'pcg.nursery.targets.v1.'+hash,'pcg.nursery.session.v2.'+hash];
-    const mons=[{uid:'fixture-togepi',id:468,eggSpecies:175},{uid:'fixture-other',id:143,eggSpecies:143}].map(m=>({...m,familyRemaining:2,level:80,shiny:true,ditto:false,location:'pc',eligible:true,breedingEligible:true,rarity:'rare',familyKey:'family'+m.eggSpecies,groupKnown:true,singleGroup:null}));
+    const mons=[{uid:'fixture-togepi',id:468,eggSpecies:175},{uid:'fixture-other',id:143,eggSpecies:143},{uid:'fixture-roselia',id:315,eggSpecies:406}].map(m=>({...m,familyRemaining:2,level:80,shiny:true,ditto:false,location:'pc',eligible:true,breedingEligible:true,rarity:'rare',familyKey:'family'+m.eggSpecies,groupKnown:true,singleGroup:null}));
     let free=2,actions=0;
     function snapshot(uids=[],collect=false,feeding=false,opts={}){
       return {scope,sourceReady:true,activeTab:true,online:true,clockSure:true,foreground:true,modalIdle:true,settlementIdle:true,nativeActionIdle:true,snapshotComplete:true,observedAt:Date.now(),cap:4,eggCap:4,residents:[],candidates:mons,eggs:[],hatched:0,
@@ -18,7 +18,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     try{
       for(const [node] of children)node.style.display='none';
       host.innerHTML=PCG_NURSERY_TASK_UI.markup();wrap.append(host);
-      await chrome.storage.local.set({[key]:{queue:[{uid:mons[0].uid,id:mons[0].id,shiny:true,target:100}],parents:mons.map(({uid,id,shiny})=>({uid,id,shiny,ditto:false})),mode:'auto',collectEggs:false,feed:{enabled:false,fullOnly:false,fruits:{},breeding:{trainingParents:false,targets:mons.map(m=>({id:m.eggSpecies,quantity:2,parents:[m.uid],allowNormal:false,task:m.uid}))}}}});
+      await chrome.storage.local.set({[key]:{queue:[{uid:mons[0].uid,id:mons[0].id,shiny:true,target:100}],parents:mons.slice(0,2).map(({uid,id,shiny})=>({uid,id,shiny,ditto:false})),mode:'auto',collectEggs:false,feed:{enabled:false,fullOnly:false,fruits:{},breeding:{trainingParents:false,targets:mons.slice(0,2).map(m=>({id:m.eggSpecies,quantity:2,parents:[m.uid],allowNormal:false,task:m.uid}))}}}});
       window.PCG_NATIVE_NAVIGATION=fake;
       const ui=PCG_NURSERY_TASK_UI.bind(id=>host.querySelector('#'+id)||document.getElementById(id),{visible:()=>true,guard:()=>({offlineIdle:true,trackingIdle:true,operationIdle:false}),lock:()=>false,unlock(){}});
       window.PCG_NATIVE_NAVIGATION=original;
@@ -40,7 +40,10 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       input.focus({preventScroll:true});free=3;await step();await step();
       const retained=card.isConnected&&card===get('parents').querySelector('[data-goal-card="175"]')&&card.contains(form)&&document.activeElement===input&&input.value==='1'&&input.max==='3';
       const start=get('goal-save');start.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rect=start.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
-      return {previewsStable,inline,verified,retained,folded,preset,proofOpen:card.querySelector('[data-family-proof]').open,hit:hit===start||start.contains(hit),fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
+      const proofOpen=card.querySelector('[data-family-proof]').open,clicked=hit===start||start.contains(hit);
+      get('pick').click();get('parent-target').querySelector('input[value="fixture-roselia"]').click();
+      const selectedProof=get('parent-qty').max==='2'&&get('parent-limit').textContent.includes('新增 1 个目标，需产闪蛋 2 颗')&&get('parent-count').textContent==='2';
+      return {previewsStable,inline,verified,retained,folded,preset,proofOpen,hit:clicked,selectedProof,fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
     }finally{
       window.PCG_NATIVE_NAVIGATION=original;host.remove();for(const [node,display] of children)node.style.display=display;await chrome.storage.local.remove(keys);
     }
@@ -70,7 +73,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     })()`);
     assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'px '+JSON.stringify(result));
     const family=await controls('('+cards.toString()+')('+width+')');
-    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
+    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,selectedProof:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
   }
   console.log('培育看板、单行蛋位、双名单、批量选择入口和设置四种宽度通过');
 };

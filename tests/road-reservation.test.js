@@ -173,3 +173,15 @@ test('捕获预约完成时保留用户正在浏览的其他闪点，不将浏�
   a.h.setSave({...a.h.snapshot(),wildN:K+1,mons:[{uid:'new',id:446,shiny:true,wk:K}]});a.h.tick();
   assert.equal(a.h.elements.get('pc-reservation-actions').hidden,true);assert.match(a.h.elements.get('pc-road-browse-status').textContent,/查看 K 145500/);
 });
+
+test('点击已显示的树果预约前重读真实库存；旧方案不足时不能取代原目标', async()=>{
+  const a=scenario({},K-599);await start(a);
+  const old=a.preview().proposals.find(p=>p.track.id===446);
+  assert.ok(old);
+  const before=card(a.h);
+  a.h.setSave({...a.h.snapshot(),items:{}});
+  a.preview().choose(old);
+  assert.equal(card(a.h),before);
+  assert.match(a.h.elements.get('pc-target-berry-status').textContent,/库存不足|保留库存/);
+  assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
+});
