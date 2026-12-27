@@ -174,3 +174,18 @@ test('全局交换资格缺失只显示一次诊断，不扫描、不新授权�
  h.setStatus({...h.s,boardReady:false,board:[],boardState:'partial',boardReason:'部分原生 NPC 订单报价读取异常'});h.bind.render();
  assert.match(h.get('auto-summary').innerHTML,/部分原生 NPC 订单报价读取异常/);assert.equal(h.get('open-native').hidden,true);assert.equal(h.get('start').disabled,true);
 });
+
+test('中需求付费复核可放行，但零收益、未知行情、低需求或更优安全替代单都不付费',()=>{
+ const h=make(),t=Date.UTC(2026,11,25,12),hour=3600000,row=i=>({start:t+i*hour,level:1,speed:1}),market={...row(0),future:Array.from({length:6},(_,i)=>row(i+1)),listing:{verified:true,life:180,jitter:.2,tick:[0,20,8,12],min:[3,3,3,12],slow:[3,3,3,12],first:[0,.06,.13,.8],floor:[0,.009,.009,.12],target:[180,180,90,120],after:.25,decay:.82}};
+ const order={id:'old-order',uid:'sent',give:19,want:1,receive:1,shiny:true,world:true,demand:2,fee:75000,tier:0,walletKey:'all'},job={...order,kind:'post',recurring:true};
+ const s={...h.s,slots:0,now:t+1000,offers:[order]},project={...h.source,slots:1,now:t+1000,market,review:{orderId:order.id,demand:2,demandMinutes:2,matchSure:false}};
+ const plan=q=>q.benefitOnly?{...project,benefitOnly:true}:project;
+ const ctx={remaining:100000,keys:['p:1'],jobs:[]};
+ assert.equal(h.api.reviewWithdraw(job,s,order.id,plan,ctx).ok,true);
+ project.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demand:3,demandMinutes:1,matchSure:true}]}];
+ assert.match(h.api.reviewWithdraw(job,s,order.id,plan,ctx).reason,/更优/);
+ project.targets=[];project.market=null;assert.match(h.api.reviewWithdraw(job,s,order.id,plan,ctx).reason,/机会不足/);
+ order.demand=1;assert.match(h.api.reviewWithdraw(job,s,order.id,plan,ctx).reason,/低需求/);
+ project.stock.dex={...project.stock.dex,422:{shiny:1},423:{shiny:1}};const form={...job,receive:42201,want:42201};order.want=42201;
+ assert.match(h.api.reviewWithdraw(form,s,order.id,plan,ctx).reason,/无属性/);
+});

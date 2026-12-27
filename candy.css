@@ -21,3 +21,21 @@
 #pc-hud .pc-candy-hint{font-size:12px;color:#c7d1e0;margin-block:5px}
 #pc-hud .pc-candy-actions button{flex:1;min-height:34px}
 #pc-hud #pc-candy-start:not(:disabled){background:#b92745;color:#fff}
+/* Stock has one grid cell per denomination; sizing only the icon, not nested spans. */
+#pc-hud .pc-candy-top{justify-content:space-between;gap:8px}
+#pc-hud .pc-candy-stock{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:4px}
+#pc-hud .pc-candy-stock .pc-candy-stock-item{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:2px 3px;padding:4px 5px;background:#30323b;border-radius:5px;min-width:0}
+#pc-hud .pc-candy-stock .pc-candy-stock-item span{background:none;padding:0;border-radius:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pc-hud .pc-candy-stock .pc-candy-stock-item>span:not(.pc-game-icon){grid-column:2}
+#pc-hud .pc-candy-stock .pc-candy-stock-item>b{grid-column:1/-1;font-size:15px;line-height:1.2;font-variant-numeric:tabular-nums}
+#pc-hud .pc-candy-stock .pc-candy-stock-item>small{grid-column:1/-1;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pc-hud .pc-candy-picker-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#pc-hud .pc-candy-picker-tools input[type=search]{flex:1 1 140px;min-width:100px;margin:0}
+#pc-hud .pc-candy-picker-tools .pc-candy-filters{justify-content:flex-start;gap:6px;flex:0 1 auto;font-size:12px}
+#pc-hud .pc-candy-filters label{display:flex;align-items:center;gap:3px;white-space:nowrap}
+#pc-hud .pc-candy-filters label input{margin:0;accent-color:#e94a6f}
+#pc-hud .pc-candy-page{justify-content:space-between;gap:6px;margin:5px 0;color:#cbd4de;font-size:12px}
+#pc-hud .pc-candy-pagination{display:flex;gap:4px;flex:0 0 auto}
+#pc-hud .pc-candy-pagination button{min-width:30px;min-height:27px;font-size:15px;padding:2px 6px}
+#pc-hud :is(#pc-candy-availability,#pc-candy-rank,#pc-candy-status):empty{display:none}
+#pc-hud #pc-candy-list{max-height:min(45vh,410px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-inline:2px}

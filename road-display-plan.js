@@ -58,7 +58,7 @@
       if(nearestK===null)return;
       inspectK=nearestK;browseRequest='nearest';get('pc-road-comparison').dataset.opened='';changed();
     };
-    function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose, scope, lookupPreview, lookupContext }) {
+    function update({ base, scan, odds, K, routeFor, enrich, includeNonBonusForms, candidateName, candidateTier, showAll, choose, scope, lookupPreview, lookupContext, findPreview }) {
       const eligibleHits = (scan.merged || []).filter(hit => odds.next({ ...scan, merged: [hit] }));
       const keyOf = hit => base + hit.gap;
       const rowsAt = hit => routeFor(hit).species.filter(row => odds.eligible(row.chId, hit.tier))
@@ -121,7 +121,7 @@
           let found = null, last = null, failed = null;
           for (const hit of hits) {
             try {
-              const match = visibleAt(hit).some(row => root.PCG_ROUTING.selectRoute(row, base, true));
+              const match = visibleAt(hit).some(row => UI.actionable(row,base)) || findPreview?.(hit,routeFor(hit).species)?.some(p=>p.track?.safe);
               last = hit;
               if (match) { found = hit; break; }
             } catch { failed = hit; break; }
@@ -266,7 +266,7 @@
       lookup(query) {
         if(!query?.scope||!Array.isArray(query.ids)||!query.ids.length||query.ids.some(id=>!Number.isSafeInteger(id)))return false;
         lookup={...query,ids:new Set(query.ids),at:null,k:null,base:null,followNearest:true}; browseRequest='lookup';browseMessage='';changed();return true;
-      }, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null||!!lookup; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
+      }, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null||!!lookup||browse?.source==='explicit' && browse.id==null; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
   function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
     const first = odds.next(scan);

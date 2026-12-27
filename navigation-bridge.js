@@ -117,7 +117,7 @@
   function dailyCounters() { return request('dailyCounters')?.daily ?? null; }
   function legendProjection() { return request('legendProjection')?.legends ?? null; }
   function legendSummary() { return request('legendSummary')?.legends ?? null; }
-  function tradePlan(exact) { return request('tradePlan',exact?.summaryOnly===true?{summaryOnly:true}:exact?{tradeExact:{uid:exact.uid,want:exact.want}}:{})?.tradePlan ?? null; }
+  function tradePlan(exact) { return request('tradePlan',{...(exact?.summaryOnly===true?{summaryOnly:true}:{}),...(exact?.benefitOnly===true?{benefitOnly:true}:{}),...(exact?.automatic===true?{automatic:true}:{}),...(exact?.reviewOrder?{reviewOrder:exact.reviewOrder}:{}),...(exact?.uid!=null?{tradeExact:{uid:exact.uid,want:exact.want}}:{})})?.tradePlan ?? null; }
   function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
   function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
   function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }

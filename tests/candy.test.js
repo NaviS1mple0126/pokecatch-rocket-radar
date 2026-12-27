@@ -107,3 +107,94 @@ test('未知构建允许只读预算，但兼容能力未核实时禁止授权�
  const h=fixture('123abc'),s=h.read(),o=opts(11);assert.ok(P.valid(s));assert.equal(s.safe,false);assert.match(s.reason,/尚未核实/);assert.ok(P.plan(s,o));
  assert.equal(h.bridge.candyArm({scope:h.scope,uid:'y',snapshot:s,options:o,use:P.plan(s,o).use}).ok,false);assert.equal(h.calls.length,0);
 });
+
+test('大电脑首屏：1375只满级旧成员在前，已升阶异色候选仍在一次读取后可见，不对已满级执行原生查询',()=>{
+ const h=fixture();const candidate=h.g.getMon('y');h.s.mons=[...Array.from({length:1375},(_,i)=>({uid:'max-'+i,id:4,level:100,rank:5,shiny:true,xp:0})),candidate];
+ let caps=0;const cap=h.g.capFor;h.g.capFor=m=>{caps++;return cap(m);};
+ const result=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});
+ assert.equal(result.checked,1376);assert.equal(result.total,1);assert.equal(result.nextOffset,null);
+ assert.deepEqual(Array.from(result.rows,m=>m.uid),['y']);assert.equal(caps,2);assert.equal(h.calls.length,0);
+});
+test('冻结只读候选快照：实际捕获与外出导致数量/顺序变化，第二页仍稳定，无全库重读；旧UID执行前仍重新核实',()=>{
+ const h=fixture(),target=h.g.getMon('y');h.s.mons=[...Array.from({length:200},(_,i)=>({uid:'candidate-'+i,id:4,level:10,rank:0,shiny:false,xp:0})),target];
+ let caps=0;const cap=h.g.capFor;h.g.capFor=m=>{caps++;return cap(m);};
+ const first=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});assert.equal(first.total,201);assert.equal(first.rows[0].uid,'y');assert.equal(caps,402);
+ h.s.mons=h.s.mons.filter(m=>m.uid!=='candidate-199').reverse();h.s.mons.push({uid:'newly-caught',id:4,level:11,xp:0,rank:3,shiny:true});
+ const second=h.bridge.candyInventory({scope:h.scope,offset:first.nextOffset,limit:100,scanId:first.scanId});
+ const third=h.bridge.candyInventory({scope:h.scope,offset:second.nextOffset,limit:100,scanId:first.scanId});
+ assert.equal(second.total,201);assert.equal(third.nextOffset,null);assert.equal(caps,402);
+ const ids=[...first.rows,...second.rows,...third.rows].map(m=>m.uid);assert.equal(new Set(ids).size,201);assert.ok(ids.includes('candidate-199'));assert.ok(!ids.includes('newly-caught'));
+ assert.equal(h.bridge.candyStatus({scope:h.scope,uid:'candidate-199'}),null);
+ const refreshed=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});assert.notEqual(refreshed.scanId,first.scanId);assert.equal(refreshed.rows[0].uid,'newly-caught');assert.equal(h.calls.length,0);
+});
+test('单条个体数据异常不清空其余候选，名单本身异常明确显示不可核实、糖果库存仍独立可读',()=>{
+ const h=fixture();h.s.mons.push({uid:'bad-row',id:4,level:10,xp:0,rank:2,shiny:true});
+ const cap=h.g.capFor;h.g.capFor=m=>{if(m.uid==='bad-row')throw Error('原生无效成员');return cap(m);};
+ const inventory=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});assert.ok(inventory.unreadable>=1);assert.ok(inventory.rows.some(m=>m.uid==='y'));
+ h.s.under={slots:'invalid'};const blocked=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});
+ assert.equal(blocked.complete,false);assert.match(blocked.reason,/成员记录暂不可核实/);assert.equal(blocked.stock[P.RARE],3);assert.equal(h.calls.length,0);
+});
+test('真实内容入口：千只满级在前仍立即命中尾部升阶异色，列表完整后不再重复扫描',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs'),native=fixture(),target=native.g.getMon('y'),storageData={},storage={get:async k=>typeof k==='string'?{[k]:structuredClone(storageData[k])}:structuredClone(storageData),set:async m=>Object.assign(storageData,structuredClone(m))};
+ native.s.mons=[...Array.from({length:1375},(_,i)=>({uid:'max-'+i,id:4,level:100,rank:5,shiny:true,xp:0})),target];
+ const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
+ native.advance(h.ctx.Date.now()-native.native.Date.now());
+ const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();};
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();el('candy-ranked').checked=true;el('candy-shiny').checked=true;
+ await step();assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.match(el('candy-page').textContent,/1 只/);assert.doesNotMatch(el('candy-page').textContent,/读取/);
+ const reads=native.requests.filter(r=>r.command==='candyInventory').length,writes=el('candy-list').writes;
+ for(let i=0;i<18;i++)await step();assert.equal(native.requests.filter(r=>r.command==='candyInventory').length,reads);assert.equal(el('candy-list').writes,writes);
+ assert.equal(native.calls.length,0);
+});
+
+const battle=h=>{if(!h.s.team.includes('y'))h.s.team.push('y');h.s.adv={...h.s.adv,node:0,nodes:[{type:'wild'}],battle:{kind:'wild',allies:['y'],enemies:[{id:25,shiny:false}]}};};
+const safeGap=h=>{h.s.adv.battle=null;};
+test('队伍普通战斗可信确认仅登记45秒等待，轻量门槛看到真实间隙再arm/act',async()=>{
+ const h=fixture(),f=sessionFixture(h);battle(h);const s=h.read(),o=opts(11),q=P.plan(s,o);
+ assert.equal(s.safe,false);assert.equal(s.waitable,true);
+ assert.ok(await f.session.start(s,o,q.use));assert.equal(f.session.state().phase,'waiting');assert.equal(h.requests.filter(r=>r.command==='candyArm').length,0);
+ const fullBefore=h.requests.filter(r=>r.command==='candyStatus'&&!r.gateOnly).length;
+ await f.step(6);assert.equal(h.calls.length,0);assert.equal(h.requests.filter(r=>r.command==='candyStatus'&&!r.gateOnly).length,fullBefore);
+ safeGap(h);await f.step();assert.equal(h.requests.filter(r=>r.command==='candyArm').length,1);assert.equal(h.calls.length,1);
+ battle(h);await f.step(4);assert.equal(h.calls.length,1,'间隙消失后不得喂食');
+ safeGap(h);await f.step(15);assert.equal(h.g.getMon('y').level,11);assert.equal(h.calls.length,9);assert.equal(f.session.state().phase,'done');
+});
+test('等待中原报价变化、账号切换、明确暂停、超时均取消且不拿原生授权，特殊战斗不可排队',async()=>{
+ for(const change of [h=>{h.g.getMon('y').xp--;},h=>{h.s.items[P.RARE]++;},h=>{h.g.getMon('y').rank++;},h=>{h.s.trainer.id++;}]){
+  const h=fixture(),f=sessionFixture(h);battle(h);const s=h.read(),o=opts(11),q=P.plan(s,o);assert.ok(await f.session.start(s,o,q.use));change(h);safeGap(h);await f.step(8);
+  assert.equal(h.calls.length,0);assert.equal(h.requests.filter(r=>r.command==='candyArm').length,0);assert.equal(f.session.state().phase,'stopped');
+ }
+ for(const cancel of ['stop','timeout']){
+  const h=fixture(),f=sessionFixture(h);battle(h);const s=h.read(),o=opts(11),q=P.plan(s,o);assert.ok(await f.session.start(s,o,q.use));
+  if(cancel==='stop')f.session.stop();else h.advance(45001);safeGap(h);await f.step(10);assert.equal(f.session.state().phase,'paused');assert.equal(h.calls.length,0);
+ }
+ const h=fixture(),f=sessionFixture(h);battle(h);h.s.adv.battle.enemies[0].shiny=true;const s=h.read(),o=opts(11),q=P.plan(s,o);assert.equal(s.waitable,false);assert.equal(await f.session.start(s,o,q.use),false);
+});
+test('真实内容入口：当前队伍战斗状态快速变化，确认按钮不灰、同报价不重复重绘；离开糖果页取消',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs'),native=fixture(),store={},storage={get:async k=>typeof k==='string'?{[k]:structuredClone(store[k])}:structuredClone(store),set:async m=>Object.assign(store,structuredClone(m))};
+ battle(native);
+ const h=boot({clock:true,storage,setup(ctx){for(const k of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[k]=native.bridge[k];}});
+ native.advance(h.ctx.Date.now()-native.native.Date.now());
+ const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=800)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();};
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();
+ el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});el('candy-policy').value='saveRare';el('candy-value').value='4000000';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
+ assert.equal(el('candy-start').disabled,false);assert.match(el('candy-start').textContent,/等待战斗间隙/);
+ const writes=el('candy-budget').writes;
+ for(let i=0;i<4;i++){if(i%2===0)safeGap(native);else battle(native);await step();assert.equal(el('candy-start').disabled,false);}
+ assert.equal(el('candy-budget').writes,writes);
+ await el('candy-start').onclick({isTrusted:false});await step();assert.equal(native.requests.filter(r=>r.command==='candyArm').length,0);
+ await el('candy-start').onclick();await step();assert.equal(el('candy-stop').hidden,false);assert.equal(el('candy-stop').textContent,'取消等待');assert.equal(native.calls.length,0);
+ el('growth-nursery').onclick();await step();safeGap(native);await step();assert.equal(native.calls.length,0);assert.equal(native.requests.filter(r=>r.command==='candyArm').length,0);
+});
+
+test('尚未arm的普通战斗自然经验单调增加时，只能在每种糖的原确认上限内重新预算',async()=>{
+ const h=fixture(),f=sessionFixture(h);battle(h);const s=h.read(),o=opts(11),q=P.plan(s,o);
+ assert.equal(q.use['exp-candy-s'],9);assert.ok(await f.session.start(s,o,q.use));h.g.getMon('y').xp=30;safeGap(h);await f.step(30);
+ assert.equal(h.calls.length,7);assert.ok(h.calls.every(c=>c[2]==='exp-candy-s'));assert.equal(h.g.getMon('y').level,11);assert.equal(f.session.state().phase,'done');
+ const done=fixture(),df=sessionFixture(done);battle(done);const a=done.read();assert.ok(await df.session.start(a,o,P.plan(a,o).use));Object.assign(done.g.getMon('y'),{level:11,xp:0});safeGap(done);await df.step(10);assert.equal(df.session.state().phase,'done');assert.equal(done.calls.length,0);assert.equal(done.requests.filter(r=>r.command==='candyArm').length,0);
+ const switchType=fixture(),sf=sessionFixture(switchType);battle(switchType);switchType.g.getMon('y').xp=0;const b=switchType.read(),recipe=P.plan(b,o).use;
+ assert.equal(recipe['exp-candy-m'],1);assert.equal(recipe['exp-candy-s'],0);assert.ok(await sf.session.start(b,o,recipe));switchType.g.getMon('y').xp=20;safeGap(switchType);await sf.step(15);
+ assert.equal(sf.session.state().phase,'stopped');assert.equal(switchType.calls.length,0);assert.equal(switchType.requests.filter(r=>r.command==='candyArm').length,0);
+ const armed=fixture(),af=sessionFixture(armed),z=armed.read();assert.ok(await af.session.start(z,o,P.plan(z,o).use));armed.g.getMon('y').xp+=10;await af.step(10);
+ assert.equal(af.session.state().phase,'stopped');assert.equal(armed.calls.length,0,'已原生arm后的外部XP变化不得继续');
+});

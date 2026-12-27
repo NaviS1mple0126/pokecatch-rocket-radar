@@ -242,22 +242,21 @@ test('垫步与智能树果保留唯一控制入口与原授权', () => {
   assert.match(toolbar, /pc-auto-track/);
   assert.match(toolbar, /pc-padding-mode.*value="off".*value="speed".*value="giant".*value="custom"/);
   assert.doesNotMatch(ui.markup, /pc-fast-padding|吃果范围|pc-padding-mode-label/);
-  assert.match(ui.markup, /pc-berry-off" aria-pressed="true"/);
+  assert.match(ui.markup, /pc-track-berry" aria-pressed="false"/);
 });
 
-test('树果模式互斥，退出自动吃果即清除额外授权', () => {
+test('智能用果单开关，关闭清除额外授权', () => {
   const nodes = {}, get = id => nodes[id] ||= { setAttribute(k, v) { this[k] = v; } };
   const changes = [];
   ui.bindBerryMode(get, (...args) => changes.push(args));
   get('pc-track-berry').onclick();
   assert.equal(get('pc-extra-fruit').hidden, false);
   get('pc-target-shiny').checked = get('pc-target-capture').checked = true;
-  get('pc-preview-berry').onclick();
+  get('pc-track-berry').onclick();
   assert.equal(get('pc-extra-fruit').hidden, true);
   assert.equal(get('pc-target-shiny').checked || get('pc-target-capture').checked, false);
   assert.equal(get('pc-track-berry')['aria-pressed'], 'false');
-  get('pc-berry-off').onclick();
-  assert.deepEqual(changes, [[true, false], [false, true], [false, false]]);
+  assert.deepEqual(changes, [[true, false], [false, true]]);
 });
 
 test('最近闪点展开进度与加成，说明收入设置，筛选栏独立', () => {

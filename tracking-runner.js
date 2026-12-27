@@ -192,7 +192,7 @@
       options.refresh?.();
     }
     return { pulse, cancel, observeNatural, get busy() { return !!preparing; }, get critical() { return !!attempt; },
-      get lead() { return Math.max(4, Math.ceil((navigationMs + 1500) / interval)); }, get message() { return message; } };
+      get lead() { return Math.max(4, Math.ceil((navigationMs + 1500) / interval)); }, get navigationMs() { return navigationMs; }, get message() { return message; } };
   }
   root.PCG_TRACKING_RUNNER = { create };
 })(typeof window !== 'undefined' ? window : globalThis);

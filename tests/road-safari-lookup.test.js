@@ -81,7 +81,7 @@ test('实际图鉴查候选入口：金果已满8h但需谜芝遭遇方案，先
   assert.match(get('road-browse-status').textContent,/当前果效无目标遭遇.*用果试算.*未生效/);
   assert.match(get('list').innerHTML,/粉香香.*谜芝果/s);
   assert.equal(get('road-near-plans').hidden,true);assert.match(get('list').innerHTML,/data-fruit-plan=/);
-  assert.equal(get('list').rows.some(r=>r.dataset.id==='682'&&!r.disabled),false);
+  assert.equal(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled),false);
   assert.equal(JSON.stringify(h.snapshot()),actual);assert.equal(a.eats(),0);assert.deepEqual(h.actions,[]);
   // 玩家手动使果效真正生效的只读新快照，必须直接恢复实际候选，不用再找下一个闪点。
   h.setSave({...s,buffs:{...s.buffs,dex:{key:'enigma-berry',until:NOW+3600000}}});h.tick();
@@ -136,12 +136,82 @@ test('图鉴查候选与自动用果统一：点击黄色精灵才建立预约�
    h.setSave({...live,buffs:{...live.buffs,dex:{key,until:NOW+3600000}}});
    return {ok:true,clicked:true};
  };
- const readonly=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(readonly?.disabled);
+ const readonly=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(readonly&&!readonly.disabled);assert.match(get('list').innerHTML,/本次用果并追踪/);
  get('auto-track').onchange({target:{checked:true}});get('track-berry').onclick();h.tick();await new Promise(setImmediate);
  assert.deepEqual(keys,[],'只搜索和打开智能模式不应消费');
- const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(yellow&&!yellow.disabled,get('list').innerHTML);assert.match(get('list').innerHTML,/需谜芝果.*可预约/);
+ const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(yellow&&!yellow.disabled,get('list').innerHTML);assert.match(get('list').innerHTML,/需谜芝果.*追踪时自动准备/);
  assert.equal(get('preview').hidden,true);assert.equal(get('road-near-plans').hidden,true);
  yellow.onclick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
  assert.deepEqual(keys,['enigma-berry']);assert.match(get('track').innerHTML,/粉香香/);assert.ok(h.snapshot().buffs.dex);
  assert.ok(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
+});
+
+test('朋友狩猎黄色候选切页不消费，明确预约后果子管理启停续吃仍锁原K，真实扣一生效才转可追踪',async()=>{
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();
+ const get=lookup(h),before=h.snapshot(),keys=[],consumed=[];
+ let finish;
+ h.ctx.PCG_BERRY_ACTIONS.eat=(key,valid)=>new Promise(resolve=>{
+   keys.push(key);
+   finish=()=>{
+     assert.equal(valid(),true);
+     const live=h.snapshot();consumed.push(key);
+     h.setSave({...live,items:{...live.items,[key]:live.items[key]-1},
+       buffs:{...live.buffs,dex:{key,until:NOW+3600000}}});
+     resolve({ok:true,clicked:true});
+   };
+ });
+ get('auto-track').onchange({target:{checked:true}});get('track-berry').onclick();h.tick();await new Promise(setImmediate);
+ const yellow=()=>get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');
+ assert.ok(yellow()&&!yellow().disabled);assert.match(get('list').innerHTML,/需谜芝果.*追踪时自动准备/);
+ get('subtab-berry').onclick();h.tick();await new Promise(setImmediate);
+ get('berry-list').onchange({target:{dataset:{berry:'golden-razz-berry'},checked:true}});
+ assert.match(get('berry-list').innerHTML,/data-berry="golden-razz-berry" checked/);
+ get('berry-stop').onclick();
+ assert.doesNotMatch(get('berry-list').innerHTML,/data-berry="golden-razz-berry" checked/);
+ get('subtab-road').onclick();h.tick();await new Promise(setImmediate);
+ assert.ok(yellow()&&!yellow().disabled);
+ assert.deepEqual(keys,[]);assert.equal(JSON.stringify(h.snapshot()),JSON.stringify(before));
+ assert.deepEqual(h.actions,[]);
+ yellow().onclick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry']);
+ assert.match(get('track').innerHTML,/粉香香.*157,184/);
+ assert.ok(!get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
+ get('subtab-berry').onclick();
+ get('berry-list').onchange({target:{dataset:{berry:'golden-razz-berry'},checked:true}});
+ get('berry-stop').onclick();h.tick();await new Promise(setImmediate);
+ assert.equal(get('berry-panel').hidden,false);
+ assert.match(get('track').innerHTML,/粉香香.*157,184/);
+ assert.deepEqual(keys,['enigma-berry']);assert.deepEqual(consumed,[]);assert.deepEqual(h.actions,[]);
+ finish();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(get('berry-panel').hidden,false);
+ get('subtab-road').onclick();h.tick();await new Promise(setImmediate);
+ assert.match(get('track').innerHTML,/粉香香.*157,184/);
+ assert.ok(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
+ assert.deepEqual(keys,['enigma-berry']);assert.deepEqual(consumed,['enigma-berry']);
+ assert.equal(h.snapshot().items['enigma-berry'],1);
+ assert.equal(h.snapshot().items['golden-razz-berry'],8);
+ assert.equal(h.snapshot().buffs.capture.until,before.buffs.capture.until);
+ assert.deepEqual(h.actions,[]);
+});
+
+test('智能用果全局关闭时，名称查找最早可用果目标，一次明确追踪只准本次所需果、不开全局智能用果',async()=>{
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();const get=id=>h.elements.get('pc-'+id);
+ get('panel').hidden=false;get('tab-road').onclick();get('road-search').value='粉香香';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');
+ assert.ok(yellow&&!yellow.disabled,get('list').innerHTML);assert.match(get('list').innerHTML,/本次用果并追踪/);
+ assert.match(get('road-browse-status').textContent,/查看 K 157184/);assert.equal(a.eats(),0);
+ const keys=[];h.ctx.PCG_BERRY_ACTIONS.eat=async(key,valid)=>{
+   keys.push(key);assert.equal(valid(),true);const live=h.snapshot();
+   h.setSave({...live,items:{...live.items,[key]:live.items[key]-1},buffs:{...live.buffs,dex:{key,until:NOW+3600000}}});
+   return {ok:true,clicked:true};
+ };
+ yellow.onclick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry']);assert.equal(get('auto-track').checked,true);assert.equal(get('track-berry').getAttribute('aria-pressed'),'false');
+ assert.match(get('track').innerHTML,/粉香香.*157,184/);
+ assert.ok(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
+ assert.equal(h.snapshot().items['enigma-berry'],1);assert.deepEqual(h.actions,[]);
+ get('reservation-cancel').onclick();h.tick();
+ assert.equal(get('auto-track').checked,false);assert.equal(get('track-berry').getAttribute('aria-pressed'),'false');
+ assert.match(get('road-browse-status').textContent,/查看 K 157184/);
+ assert.deepEqual(keys,['enigma-berry']);
 });

@@ -67,7 +67,7 @@
     const get=id=>$('pc-trade-'+id);
     if(!session||!['post-start','post-summary','advice','auto-summary','auto-plan','open-native','budget','attempts','speed','loss','loss-row','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
     let managedSpeed=false,managedLimit=null,current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,scanOpened=false,scanReason='',scanMessage='',feedback='',feedbackUntil=0;
-    let cfg=null,writing=false,generation=0,lastScan=-Infinity,lastOpen=-Infinity,turn='accept',hints={},prefError='';
+    let cfg=null,writing=false,generation=0,lastScan=-Infinity,lastOpen=-Infinity,hints={},prefError='';
     let lastAutoPlan=null;let anchor=null,nextScan=0,clockStoreOK=true,statusAt=-Infinity,boardAt=-Infinity,readBoard=false,manualCache=null;
     const timeLabel=at=>new Date(at).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false});
     function modeText(k,n,st){
@@ -139,9 +139,10 @@
       if(speed&&(!Number.isSafeInteger(loss)||loss<=0))return {ready:false,reason:'请填写有效的额外损失上限'};
       const old=session.state(),retained=old?.scope===s.scope?(old.jobs||[]).filter(j=>j.state==='open'||j.state==='queued'&&(j.issueDay||old.day)===native.day):[];
       if(!auto&&post&&old?.scope===s.scope&&old.day===native.day&&old.speedMode&&old.counts?.open>0)return {ready:false,reason:'省时挂单进行中，结算后可添加新挂单'};
-      const unused=o=>(!auto||!daily.keys.includes(post?'p:'+o.want:'a:'+o.offerId))&&!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
-      const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>(!auto||!daily.keys.includes('p:'+t.want))&&!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
-      const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
+      const replan=(o,want)=>!!(auto&&post&&daily.replacements?.some(r=>r.want===want&&r.uid===o.uid&&r.give===o.give&&r.receive===o.receive&&r.fee===o.fee&&r.walletKey===o.walletKey));
+      const unused=(o,want)=> (!auto||!daily.keys.includes(post?'p:'+want:'a:'+o.offerId)||replan(o,want))&&!retained.some(j=>j.uid===o.uid||j.want===want||j.offerId&&j.offerId===o.offerId);
+      const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(o=>unused(o,o.want)),targets:post?s.targets.filter(t=>!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(o=>unused(o,t.want))})):[]};
+      const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget,allDex:!auto,automatic:auto,...(auto?{maxSteps:1}:{})});
       if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&!snap.immediate.length?(native.boardReason||'暂无匹配的 NPC 订单'):post&&s.quoteFailures>0?'部分挂单资格或报价待核实，暂无可安全挂出的订单':batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
       const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost+loss:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
@@ -258,8 +259,8 @@
         if(reply?.called)return;
       }
       if(!cfg.accept&&(!n.slots||clock()<nextScan))return;
-      const sch=readFresh?.();if(!sch||sch.scope!==scope||sch.day!==n.day)return;lastAutoPlan={plan:sch,at:clock()};
-      const order=turn==='accept'?['accept','post']:['post','accept'];
+      const sch=readFresh?.({automatic:true});if(!sch||sch.scope!==scope||sch.day!==n.day)return;lastAutoPlan={plan:sch,at:clock()};
+      const order=['accept','post'];
       for(const k of order){
         if(!cfg?.[k]||k==='post'&&(!n.slots||clock()<nextScan))continue;
         const candidate=proposal(sch,n,k==='post',true);
@@ -282,7 +283,7 @@
         // Native module resolves the exact UID, trade grant and current conditions
         // again under the operation lock before each individual game click.
         const ok=await session.dispatch({...candidate.plan,jobs:[candidate.plan.jobs[0]]});
-        if(ok){hints[k]=k==='post'?hints.post+' · 正在挂单':'已开启 · 正在执行';if(k==='post'&&anchor){anchor=null;try{await waitStore?.write(n.scope,null);}catch{/* An earlier deadline can only shorten future waits. */}}turn=k==='accept'?'post':'accept';return;}
+        if(ok){hints[k]=k==='post'?hints.post+' · 正在挂单':'已开启 · 正在执行';if(k==='post'&&anchor){anchor=null;try{await waitStore?.write(n.scope,null);}catch{/* An earlier deadline can only shorten future waits. */}}return;}
       }
     }
     function tick(){
@@ -366,7 +367,47 @@
     }
     return {render(force=true){const st=session.watchState?.()||session.state();read(!!scanScope||!cfg?.accept&&!cfg?.post&&!st?.pending&&(!st?.active||session.state().appendAvailable),force);render();},renderState(){if(!loading)render();},tick,todaySummary,needsFullPlan(){const st=session.watchState?.()||session.state();return !cfg?.accept&&!cfg?.post&&(!st?.active||session.state().appendAvailable)&&!st?.pending&&!st?.working;},latestPlan(){return lastAutoPlan;},externalPrefs(id,value){if(!prefs||scope!==id||writing)return;try{installPrefs(checkedPrefs(value));prefError='';}catch{installPrefs(null);prefError='设置无法核实，自动操作已停止';}hints={};nextScan=0;lastScan=-Infinity;if(visible())render();}};
   }
-  function validateJob(job,native,readPlan){
+  function checkBenefit(job,native,readPlan,orderId=null){
+    if(!job?.recurring)return {ok:true};
+    if(!native?.ready||!Array.isArray(native.offers))return {wait:true,reason:'等待游戏数据'};
+    const p=readPlan?.({benefitOnly:true});
+    if(!p?.benefitOnly||p.scope!==native.scope||p.day!==native.day||!p.stock||!Array.isArray(p.stock.mons)||!p.stock.dex)return {wait:true,reason:'属性收益待核实'};
+    try{
+      const mons=[...p.stock.mons],seen=new Set(mons.map(m=>m.uid));if(seen.size!==mons.length)return {wait:true,reason:'库存身份待核实'};
+      let serial=0,matched=!orderId;
+      for(const o of native.offers||[]){
+        if(orderId&&(o.id===orderId||o.orderId===orderId)&&o.uid===job.uid&&o.want===job.want&&o.give===job.give){matched=true;continue;}
+        if(o.shiny===false||o.no===true||o.phase==='returning')continue;
+        if(o.shiny!==true||!Number.isSafeInteger(o.receive)||o.receive<=0)return {wait:true,reason:'其他在途异色接收目标待核实'};
+        let uid;do{uid='pcg-preview-benefit:'+serial++;}while(seen.has(uid));seen.add(uid);mons.push({uid,id:o.receive,shiny:true});
+      }
+      if(!matched)return {wait:true,reason:'原挂单身份待核实'};
+      const gain=root.PCG_SHINY_INVENTORY?.create({...p.stock,mons}).bonusGain(job.receive);
+      return Number.isSafeInteger(gain)?gain>0?{ok:true,gain}:{reason:'目标已无属性加成收益，等待自然结算或跳过本笔'}:{wait:true,reason:'属性收益待核实'};
+    }catch{return {wait:true,reason:'属性收益待核实'};}
+  }
+  function alternativePlan(p,native,job,context,review=false){
+    const keys=new Set(context?.keys||[]),other=context?.jobs||[],unused=(o,want)=>!other.some(j=>j.uid===o.uid||j.want===want)&&(!keys.has('p:'+want)||want===job.want);
+    const targets=p.targets?.filter(t=>!keys.has('p:'+t.want)||t.want===job.want).map(t=>({...t,options:t.options.filter(o=>unused(o,t.want)&&o.uid!==job.uid)}))||[];
+    const snap={...p,targets,immediate:[],offers:(native.offers||[]).filter(o=>!review||o.id!==p.review?.orderId),quotas:review?p.quotas:native.quotas,slots:review?p.slots:native.slots,wallets:{...p.wallets,...native.wallets}};
+    const limit=context?.remaining??job.fee;
+    const batch=root.PCG_TRADE_PLAN.batch(snap,{budget:Math.min(Number.MAX_SAFE_INTEGER,Math.max(job.fee,limit)),allDex:false,automatic:true,maxSteps:1});return batch;
+  }
+  function reviewWithdraw(job,native,orderId,readPlan,context){
+    if(!job?.recurring)return {ok:true};
+    const benefit=checkBenefit(job,native,readPlan,orderId);if(!benefit.ok)return {...benefit,wait:false};
+    const order=native.offers?.find(o=>o.id===orderId&&o.uid===job.uid);
+    if(!order||order.demand!==2)return {reason:order?.demand===1?'低需求挂单等待免费退回，不再付费重试':'原挂单需求或预期结果待核实，等待免费结算'};
+    const p=readPlan?.({automatic:true,reviewOrder:{orderId,uid:job.uid,want:job.want}});
+    if(!p?.complete||p.scope!==native.scope||p.day!==native.day||p.review?.orderId!==orderId)return {reason:'安全替代方案待核实，等待免费结算'};
+    const old={...p.review,bonusGain:benefit.gain};old.opportunity=root.PCG_TRADE_PLAN.listingOpportunity(old,p.market,p.marketNow??p.now);
+    if(p.review.demand<2||!old.opportunity||old.opportunity.chanceLow<.35||old.opportunity.occupied>150)return {reason:'重挂的匹配机会不足，等待免费退回'};
+    const next=alternativePlan(p,native,job,context,true);
+    if(!next?.ready)return {reason:'安全替代方案待核实，等待免费结算'};
+    if(next.steps.some(row=>root.PCG_TRADE_PLAN.compareOpportunity(old,row)>0))return {reason:'已有更优安全交换方案，原单等待免费退回'};
+    return {ok:true};
+  }
+  function validateJob(job,native,readPlan,context){
     if(!job||!native?.ready)return {wait:true,reason:'等待游戏数据'};
     const p=readPlan?.(job);if(!p?.complete||p.scope!==native.scope||p.day!==native.day)return {wait:true,reason:'正在更新库存'};
     const exact=o=>o?.uid===job.uid&&o.give===job.give&&o.receive===job.receive&&o.tier===job.tier&&o.fee===job.fee&&o.walletKey===job.walletKey;
@@ -374,8 +415,17 @@
     const targets=instant?[]:p.targets.filter(t=>t.want===job.want).map(t=>({...t,options:t.options.filter(exact)})).filter(t=>t.options.length);
     const immediate=instant?(native.board||[]).filter(o=>exact(o)&&o.offerId===job.offerId&&o.want===job.want):[];
     const snap={...p,targets,immediate,offers:native.offers||p.offers,quotas:native.quotas||p.quotas,slots:native.slots??p.slots,wallets:{...p.wallets,...native.wallets}};
-    const checked=root.PCG_TRADE_PLAN?.batch?.(snap,{budget:job.fee,maxSteps:1});
-    return checked?.ready===true&&checked.steps?.length===1&&exact(checked.steps[0])&&checked.steps[0].want===job.want&&(checked.steps[0].stockMode||'duplicate')===(job.stockMode||'duplicate');
+    const checked=root.PCG_TRADE_PLAN?.batch?.(snap,{budget:job.fee,maxSteps:1,allDex:!job.recurring,automatic:!!job.recurring});
+    const ok=checked?.ready===true&&checked.steps?.length===1&&exact(checked.steps[0])&&checked.steps[0].want===job.want&&(checked.steps[0].stockMode||'duplicate')===(job.stockMode||'duplicate');
+    if(!ok)return job.recurring?{reason:'目标属性收益、库存或原生报价已变化，跳过本笔'}:false;
+    if(job.recurring&&job.kind==='post'&&job.tries?.length){
+      const fresh=readPlan?.({automatic:true});
+      if(!fresh?.complete||fresh.scope!==native.scope||fresh.day!==native.day)return {wait:true,reason:'重挂前等待安全替代方案核实'};
+      const alternative=alternativePlan(fresh,native,job,context),original=checked.steps[0];
+      if(!alternative?.ready)return {wait:true,reason:'安全替代方案待核实'};
+      const better=alternative.steps.find(row=>root.PCG_TRADE_PLAN.compareOpportunity(original,row)>0);if(better)return {reason:'本单已退回，优先其他更合适的属性交换',...(better.want===job.want?{replacement:better}:{})};
+    }
+    return true;
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,sessionFactory=root.PCG_TRADE_SESSION;
@@ -385,7 +435,9 @@
     const prefKey=id=>'pcg.trade.switches.v1:'+encodeURIComponent(id);
     const prefs={use(id,p){policyScope=id;policyValue=p;},async read(id){const k=prefKey(id);return (await storage.get(k))?.[k];},async write(id,p){await storage.set({[prefKey(id)]:p});const raw=await this.read(id);if(!raw)throw Error('设置未保存');const v=checkedPrefs(raw);if(Object.keys(p).some(k=>v[k]!==p[k]))throw Error('未保存');}};
     const session=sessionFactory.create({readNative:request=>nav.tradeStatus(request),arm:r=>nav.tradeArm(r),act:r=>nav.tradeAct(r),disarm:r=>nav.tradeDisarm(r),
-      policy:id=>id===policyScope?policyValue:null,lock:options.lock,unlock:options.unlock,guard:options.guard,validate:(job,snapshot)=>validateJob(job,snapshot,j=>nav.tradePlan(j.kind==='post'?j:undefined)),
+      policy:id=>id===policyScope?policyValue:null,lock:options.lock,unlock:options.unlock,guard:options.guard,validate:(job,snapshot,context)=>validateJob(job,snapshot,j=>nav.tradePlan(j?.uid&&j.kind==='post'?{...j,automatic:!!job.recurring}:j?.automatic===true?j:{automatic:!!job.recurring}),context),
+      validateBenefit:(job,snapshot,orderId)=>checkBenefit(job,snapshot,req=>nav.tradePlan(req),orderId),
+      validateWithdraw:(job,snapshot,orderId,context)=>reviewWithdraw(job,snapshot,orderId,req=>nav.tradePlan(req),context),
       load:async scope=>{
         const current=(await storage.get(key(scope)))?.[key(scope)];if(current!=null)return current;
         const old=(await storage.get(legacy(scope)))?.[legacy(scope)];
@@ -400,9 +452,9 @@
       refresh:()=>options.refresh?.(),status:()=>{if(options.visible?.())ui?.renderState?.();}});
     const waitKey=id=>'pcg.trade.market-wait.v1:'+encodeURIComponent(id);
     const waitStore={async read(id){const k=waitKey(id);return (await storage.get(k))?.[k];},async write(id,v){await storage.set({[waitKey(id)]:v});}};
-    ui=bind($,{...options,prefs,waitStore,session,readStatus:request=>nav.tradeStatus({scanView:true,...request}),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
+    ui=bind($,{...options,prefs,waitStore,session,readStatus:request=>nav.tradeStatus({scanView:true,...request}),readFresh:req=>nav.tradePlan(req),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
     root.chrome?.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!policyScope)return;const id=policyScope,key=prefKey(id);if(Object.hasOwn(changes,key))ui?.externalPrefs?.(id,changes[key].newValue);});
     return ui;
   }
-  root.PCG_TRADE_AUTO_UI={markup,cards,jobMarkup,validateJob,bind,mount};
+  root.PCG_TRADE_AUTO_UI={markup,cards,jobMarkup,validateJob,checkBenefit,reviewWithdraw,bind,mount};
 })(typeof window==='undefined'?globalThis:window);

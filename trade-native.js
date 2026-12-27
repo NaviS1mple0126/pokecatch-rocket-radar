@@ -68,7 +68,8 @@
     const count=p.copies(v.save,m.id);
     return mode==='singleton'?count===1&&p.nativeEligible(v.ns,v.save,m,{fresh}):count>1;
   }
-  function collectionProof(v,give,receive){
+  function collectionProof(v,give,receive,strict=false){
+    if(strict)return JSON.stringify([Object.keys(v.save.dex||{}).filter(n=>v.save.dex[n]?.shiny).sort(),stockOf(v.save).filter(m=>m.shiny).map(m=>[m.uid,m.id,!!m.lent,m.reg]).sort(),[v.save.tradeOut,...(v.save.worldOuts||[])].filter(o=>o?.mon?.shiny).map(o=>[o.id,o.mon.uid,o.want,o.no??null,o.ready??null]).sort()]);
     // This inexpensive fingerprint is taken only before preparing and once at
     // the final consent click. Unrelated captures do not invalidate a prepared order.
     const e=v.ns.EVOLUTIONS||{},family=new Set([give,receive]);let changed=true;
@@ -144,7 +145,7 @@
           const p=g.tradePreview(o.want,true,o.reg||o.mon.reg,undefined,o.mon.level);if(p?.dup===false&&positive(p.id))receive=p.id;
         }catch{}
         const tier=o.mon&&g.tierIndex?.(o.mon.id),speedReturn=root.PCG_TRADE_FORECAST?.speedyReturn(o,w,getBuild(),withdrawalTime(ns,at),tier)===true;
-        return{id:o.id,uid:o.mon?.uid,giveUid:o.mon?.uid,give:o.mon?.id,want:o.want,receive,fee:o.paid??0,paid:o.paid??0,walletKey:o.mon&&walletOf(o.mon),region:o.reg||o.mon?.reg,shiny:o.mon?.shiny===true,no:o.no??null,world:o.world===true,day:o.day||day,ready:o.ready||null,expires:o.expires||null,level:o.mon?.level,tier,speedReturn};
+        return{id:o.id,uid:o.mon?.uid,giveUid:o.mon?.uid,give:o.mon?.id,want:o.want,receive,fee:o.paid??0,paid:o.paid??0,walletKey:o.mon&&walletOf(o.mon),region:o.reg||o.mon?.reg,shiny:o.mon?.shiny===true,no:o.no??null,world:o.world===true,day:o.day||day,ready:o.ready||null,expires:o.expires||null,level:o.mon?.level,tier,demand:Number.isInteger(o.dem)?o.dem:null,speedReturn};
       });
       base.orders=base.offers;
       base.logs=view?[]:(save.tradeLog||[]).map(l=>({at:l.at,id:l.tid,orderId:l.tid,uid:l.uid,give:l.id,shiny:!!l.shiny,step:l.step}));
@@ -300,7 +301,7 @@
       const {g,save}=v;
       if(p.kind==='withdraw'){
         const verified=withdrawalProof(v,p,snapshot(c,{board:false}));
-        if(!verified||p.collectionProof!==collectionProof(v,p.give,p.receive))return stop('省时撤单条件已变化，等待原生退回',true);
+        if(!verified||p.collectionProof!==collectionProof(v,p.give,p.receive,p.strictBonus===true))return stop('省时撤单条件已变化，等待原生退回',true);
         if(p.phase==='withdrawListing'){
           const b=all(document,'#screen-trade.active [data-wd]').find(x=>x.dataset?.wd===p.offerId);
           if(active(b)){p.phase='withdrawConfirm';p.confirmAt=now();b.click();p.ownBox=modal();}
@@ -354,7 +355,7 @@
           if(box!==p.confirmBox){p.confirmBox=box;p.confirmAt=now();return{called:true,phase:p.phase};}
           if(button&&price&&Number(price[1].replace(/[^0-9]/g,''))===p.fee&&now()-p.confirmAt>=900&&g.walletMoney(g.groupOf(m.reg))>=p.fee){
             const latest=snapshot(c,{board:p.kind==='accept'}),preview=g.tradePreview(p.want,true,g.regOf(m),undefined,m.level);
-            if(!maySend(v,m,p.stockMode||'duplicate',{fresh:true})||p.collectionProof!==collectionProof(v,p.give,p.receive))return stop('交换库存或图鉴已变化，未提交本笔',true);
+            if(!maySend(v,m,p.stockMode||'duplicate',{fresh:true})||p.collectionProof!==collectionProof(v,p.give,p.receive,p.strictBonus===true))return stop('交换库存或图鉴已变化，未提交本笔',true);
             if(targetQualified(g,save,p.want)!==true||!latest.ready||grant.spent+p.fee>grant.maxCost||!latest.quotas[g.tierIndex(m.id)]?.available||p.kind==='post'&&!latest.slots||Math.round(g.tradeFee(m)/2)!==p.fee||String(g.groupOf(m.reg))!==p.walletKey||preview?.dup!==false||preview.id!==p.receive)return stop('额度、余额、费用或接收目标已变化');
             if(p.kind==='post'&&(!named(box,'get',p.want)||!named(box,'give',p.give))){return stop('原生确认精灵不符，跳过本笔',true);}
             if(p.kind==='accept'){
@@ -392,7 +393,7 @@
         let b=all(document,'#screen-trade.active [data-wd]').find(x=>x.dataset?.wd===r.offerId),phase='withdrawConfirm';
         if(!active(b)){b=one(document,'#screen-trade.active [data-ot-tab="mine"]:not(.on)');phase='withdrawListing';}
         if(!active(b))return{called:false,skip:true,reason:'原生撤单入口不可用，等待免费退回'};
-        lastAction=r.action;lastFailure=null;pending={...r,phase,collectionProof:collectionProof(v,r.give,r.receive),until:now()+30000,confirmAt:now()};b.click();if(phase==='withdrawConfirm')pending.ownBox=modal();return{called:true,phase};
+        lastAction=r.action;lastFailure=null;pending={...r,phase,collectionProof:collectionProof(v,r.give,r.receive,r.strictBonus===true),until:now()+30000,confirmAt:now()};b.click();if(phase==='withdrawConfirm')pending.ownBox=modal();return{called:true,phase};
       }
       if(!v||!grant||r.scope!==grant.scope||s.scope!==grant.scope||s.day!==grant.day||s.resetAt!==grant.resetAt||!s.ready||!grant.keys.has(k)||pending||!positive(r.action)||r.action<=lastAction||grant.spent+r.fee>grant.maxCost)return{called:false,reason:s.reason||'交换授权或预算待核实'};
       const kind=r.kind==='instant'?'accept':r.kind,m=v.save.mons.find(x=>x.uid===r.uid),g=v.g;
@@ -412,7 +413,7 @@
       }
       if(!active(button))return{called:false,reason:'原生交换入口不可用'};
       if(watches.has(k))return{called:false,reason:'上一笔结果待确认'};
-      lastAction=r.action;lastFailure=null;pending={...r,kind,key:k,collectionProof:collectionProof(v,r.give,r.receive),openWant:kind==='accept'&&s.board.find(x=>x.offerId===r.offerId&&x.uid===r.uid)?.openWant===true,level:m.level,receive:receive.id,scope:s.scope,phase:kind==='post'?(postListing?'postListing':'target'):listing?'listing':'individual',started:s.now,until:s.now+30000,confirmAt:kind==='accept'?s.now:null,beforeTrades:s.trades,beforeOwned:new Set(s.owned.map(x=>x.uid)),beforeIds:new Set(s.offers.map(x=>x.id)),beforeTaken:new Set((v.save.worldTaken||[]).map(x=>x.id))};
+      lastAction=r.action;lastFailure=null;pending={...r,kind,key:k,collectionProof:collectionProof(v,r.give,r.receive,r.strictBonus===true),openWant:kind==='accept'&&s.board.find(x=>x.offerId===r.offerId&&x.uid===r.uid)?.openWant===true,level:m.level,receive:receive.id,scope:s.scope,phase:kind==='post'?(postListing?'postListing':'target'):listing?'listing':'individual',started:s.now,until:s.now+30000,confirmAt:kind==='accept'?s.now:null,beforeTrades:s.trades,beforeOwned:new Set(s.owned.map(x=>x.uid)),beforeIds:new Set(s.offers.map(x=>x.id)),beforeTaken:new Set((v.save.worldTaken||[]).map(x=>x.id))};
       button.click();return{called:true,phase:'preparing'};
     }
     return{status:observe,arm,act,disarm};
