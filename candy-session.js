@@ -25,7 +25,7 @@
     async function start(snapshot,options,recipe){
       if(working||['running','waiting'].includes(phase)||!fresh(snapshot)||(!snapshot.safe&&!snapshot.waitable))return false;const expected=P.plan(snapshot,options);if(!expected||!P.eq(expected.use,recipe)||!Object.values(recipe).some(n=>n>0))return false;
       working=true;stopped=false;let ok=false;++reviewId;
-      cfg={scope:snapshot.scope,uid:snapshot.mon.uid,before:copy(snapshot),options:copy(options),remaining:copy(recipe),initialUse:copy(recipe),initialEnd:expected.end,adjusted:false,idleDeadline:clock()+WAIT_MS,spent:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};
+      cfg={scope:snapshot.scope,uid:snapshot.mon.uid,before:copy(snapshot),options:copy(options),armOptions:copy(options),remaining:copy(recipe),initialUse:copy(recipe),initialEnd:expected.end,adjusted:false,idleDeadline:clock()+WAIT_MS,spent:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};
       try{
         const old=await get(cfg.scope);if(old){blocked={scope:cfg.scope,record:old};end('上次结果待核实，未开始');return false;}
         blocked=null;const s=readNow();
@@ -47,18 +47,18 @@
         ['uid','id','rank','cap','location','shiny'].every(k=>a[k]===b?.[k])&&P.eq(before.stock,s.stock)&&P.eq(before.values,s.values)&&
         b.level>=a.level&&(b.level>a.level||b.xp>=a.xp)&&P.eq(before.costs.slice(b.level),s.costs.slice(b.level));
       if(!compatible){end('等待期间账号、精灵或库存已变化，请重新确认');return false;}
-      if(b.level>=cfg.options.target){cfg.before=s;end('战斗已自然达到确认目标，本次没有消耗糖果','done');return false;}
-      const q=P.plan(s,cfg.options);
-      if(!q||q.end<cfg.initialEnd||q.end>cfg.options.target||!P.ITEMS.every(k=>P.nat(q.use[k])&&q.use[k]<=cfg.initialUse[k])||!Object.values(q.use).some(n=>n>0)){
+      if(b.level>=cfg.initialEnd){cfg.before=s;end('战斗已自然达到确认目标，本次没有消耗糖果','done');return false;}
+      const constrained={...cfg.options,target:cfg.initialEnd},q=P.plan(s,constrained);
+      if(!q||q.end!==cfg.initialEnd||!P.ITEMS.every(k=>P.nat(q.use[k])&&q.use[k]<=cfg.initialUse[k])||!Object.values(q.use).some(n=>n>0)){
         end('自然经验已变化，新的配方不在原确认用量内，请重新确认');return false;
       }
-      cfg.adjusted=true;cfg.before=s;cfg.remaining=copy(q.use);emit('已核实自然获得的经验，按原确认用量上限重新预算');return true;
+      cfg.adjusted=true;cfg.before=s;cfg.armOptions=constrained;cfg.remaining=copy(q.use);emit('已核实自然获得的经验，按原确认用量上限重新预算');return true;
     }
     function tryArm(s){
       if(stopped||clock()>=cfg.idleDeadline){end('等待已取消或超时，请重新确认','paused');return false;}
       if(!fresh(s)){end('实时状态暂不可核实，请重新确认');return false;}if(!reconcileWaiting(s))return false;
       if(!s.safe||!guard(false))return true;
-      const reply=arm({scope:cfg.scope,uid:cfg.uid,snapshot:s,options:cfg.options,use:cfg.remaining});
+      const reply=arm({scope:cfg.scope,uid:cfg.uid,snapshot:s,options:cfg.armOptions,use:cfg.remaining});
       if(!reply?.ok||!Number.isSafeInteger(reply.grant)||!Number.isSafeInteger(reply.expires)||reply.expires<=clock()){end(reply?.reason||'原生糖果授权未确认');return false;}
       grant={id:reply.grant,expires:reply.expires};cfg.before=s;phase='running';nextAt=0;emit(cfg.adjusted?'已计入自然获得经验，使用不超过原确认数量的方案开始培养':'已确认，开始培养');return true;
     }
@@ -109,12 +109,16 @@
         cfg.remaining[key]--;cfg.spent[key]++;cfg.before=reply.after;cfg.idleDeadline=clock()+WAIT_MS;
         await put(cfg.scope,null);pending=null;
         if(reply.evolution){end('已核实喂食；有进化条件，请在游戏中处理后重新培养','paused');return;}
-        if(stopped||!Object.values(cfg.remaining).some(n=>n>0)||reply.finished)end(stopped?'已暂停，已确认消耗保留':'本次培养完成',stopped?'paused':'done');
-        else emit('已核实 Lv.'+reply.after.mon.level+'，继续培养');
+        const hasRemaining=Object.values(cfg.remaining).some(n=>n>0);
+        if(stopped)end('已暂停，已确认消耗保留','paused');
+        else if(!hasRemaining||reply.finished){
+          if(!hasRemaining&&cfg.before.mon.level===cfg.initialEnd)end('本次培养完成','done');
+          else end('原生提前结束或实际等级未达确认等级，已核实消耗保留，请重新确认','paused');
+        }else emit('已核实 Lv.'+reply.after.mon.level+'，继续培养');
       }catch{if(pending){blocked={scope:cfg.scope,record:pending};}end(sent?'操作结果或记录未确认，禁止重试':'存储核验失败，未喂食');}
       finally{if(held)unlock();working=false;nextAt=clock()+100;}
     }
-    return {start,stop,pulse,review,clear,state:()=>({phase,working,blocked,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null})};
+    return {start,stop,pulse,review,clear,state:()=>({phase,working,blocked,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null,target:cfg?.initialEnd??null,requested:cfg?.options?.target??null,remaining:cfg?.remaining??null})};
   }
   const api={create};root.PCG_CANDY_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
