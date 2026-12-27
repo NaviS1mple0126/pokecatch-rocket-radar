@@ -72,7 +72,6 @@
     function pause(reason = '') {
       browseRequest = ''; nearestK=null; inspectK=null;
       if(direct)direct.hidden=true;
-      const quick=get('pc-home-nearest');if(quick)quick.hidden=true;
       const box=get('pc-road-comparison');if(box)box.hidden=true;
       UI.renderNearPlans?.(get);
       if (reason) get('pc-road-browse-status').textContent = reason;
@@ -375,15 +374,8 @@
     }
     function compare({nearest,base,view,track,preview,options,save,scope,filter,lookup:lookingUp,diagnostic}){
       nearestK=nearest?base+nearest.gap:null;
-      const box=get('pc-road-comparison'),quick=get('pc-home-nearest');
+      const box=get('pc-road-comparison');
       if(!box||!direct)return;
-      if(quick){
-        quick.hidden=nearestK===null||nearestK===track?.K;
-        if(!quick.hidden){
-          quick.textContent='最近闪点 · '+nearest.gap.toLocaleString('zh-CN')+' 场后　查看候选 ›';
-          quick.onclick=()=>direct.onclick();
-        }
-      }
       direct.hidden=nearestK===null;
       get('pc-road-default').textContent=browse&&track?'返回追踪':'推荐';
       const inspecting=nearestK===inspectK&&inspectK!==null&&inspectK===view.K&&!!view.next&&!lookingUp;
@@ -392,7 +384,7 @@
       get('pc-status').onclick=e=>{if(e.target.closest?.('.pc-next'))direct.onclick(e);};
       const openDiagnostic=()=>{
         const diag=get('pc-nearest-diagnostic');
-        if(diag?.parentElement){diag.parentElement.open=true;diag.open=true;diag.scrollIntoView?.({block:'nearest'});}
+        if(diag){const metrics=get('pc-status')?.closest?.('.pc-metrics-details');if(metrics)metrics.open=true;diag.open=true;diag.scrollIntoView?.({block:'nearest'});}
       };
       if (lookingUp) {
         box.hidden=true;

@@ -66,6 +66,27 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     assert.equal(await game('__navigationTest.save.wildN'), 102);
     assert.equal(await inspect('__openingPad.pageSwitches'), 0);
     assert.equal(await inspect('__openingPad.target.failure||null'), null);
+    // 远处固定预约只有赶路边界、没有真实物种路线，开启测速也必须按前段草重开。
+    await inspect('__openingPad.pad.cancel();true');
+    await game('__navigationTest.save.adv.node=2;true');
+    await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
+      const target={id:619,K:base+463,j:40,entryK:base+423,entries:[base+423],safe:false,routeUnknown:true,queueTarget:true,deferred:true,paddingHandedOff:true,
+        scope:PCG_BERRIES.scope(state),lastBase:base,origin:PCG_TRACKING_CONTROLLER.anchor(state,base)};
+      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
+      window.__openingPad={pad,target};pad.benchmark(false);pad.pulse();return true;})()`);
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(await game('__navigationTest.calls.length'),start+2);
+    assert.equal(await inspect('__openingPad.pad.meter.testing'),true);
+    assert.equal(await inspect('__openingPad.target.safe'),false);
+    assert.equal(await inspect('__openingPad.target.K'),565);
+    await new Promise(resolve=>setTimeout(resolve,1100));
+    await game('__navigationTest.save.wildN=104;__navigationTest.save.adv.node=2;true');
+    await inspect('__openingPad.pad.pulse();true');await new Promise(resolve=>setTimeout(resolve,100));
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'),['restart',1]);
+    assert.equal(await game('__navigationTest.calls.length'),start+3);
+    assert.equal(await inspect('__openingPad.pad.meter.stats(1,"opening").rounds'),1);
+    assert.equal(await inspect('__openingPad.pad.meter.testing'),true);
+    assert.equal(await inspect('__openingPad.target.K'),565);
   } finally {
     await inspect('__openingPad.pad.cancel();delete window.__openingPad;true');
     await game('__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');

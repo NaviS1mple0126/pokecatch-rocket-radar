@@ -139,7 +139,7 @@ test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不�
  const h=boot({empty:true}),get=id=>h.elements.get('pc-'+id);
  h.tick();assert.equal(get('road-task-actions').hidden,true);
  get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);
- assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.match(get('road-task-stop').textContent,/停止自动补图鉴/);
+ assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.equal(get('road-task-more').textContent,'停止补图鉴');assert.equal(get('road-task-stop').textContent,'确认停止');assert.match(get('road-task-confirm-message').textContent,/确认停止自动补图鉴/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.equal(get('road-task-actions').hidden,true);
  h.ready();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });

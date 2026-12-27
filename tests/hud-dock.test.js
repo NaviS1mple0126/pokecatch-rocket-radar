@@ -359,10 +359,10 @@ test('实际空间不足才切换为单正文候选模式，拉高后自动恢�
   const panel = { hidden: false, dataset: {}, style: { width: '560px', height: '850px' } };
   const measure = c.PCG_HUD_SHELL.bindCandidateSpace(doc,panel);
   measure(); assert.notEqual(panel.dataset.candidateInline, 'true');
-  top = 650; measure(); assert.equal(panel.dataset.candidateInline, 'true');
+  top = 655; measure(); assert.equal(panel.dataset.candidateInline, 'true');
   // 用户在正文滚动，列表的绝对位置变化而实际可用空间不变。
   body.scrollTop = 240; top -= 240; measure(); assert.equal(panel.dataset.candidateInline, 'true');
-  body.clientHeight = 780; top = 425; measure(); assert.equal(panel.dataset.candidateInline, 'true');
+  body.clientHeight = 770; top = 425; measure(); assert.equal(panel.dataset.candidateInline, 'true');
   body.clientHeight = 850; measure(); assert.equal(panel.dataset.candidateInline, 'false');
   assert.deepEqual(panel.style, { width: '560px', height: '850px' });
 });

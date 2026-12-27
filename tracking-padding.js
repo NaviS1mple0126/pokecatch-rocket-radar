@@ -131,7 +131,7 @@
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
     let applyPending = false, decision = null, speedPolicy = 'opening';
-    let watching = null;
+    let watching = null, benchmarkTarget=null;
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
     const returner = createReturn({ ...options, read }, meter);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
@@ -189,7 +189,8 @@
       const raw = track.entries || [track.entryK], valid = k => Number.isSafeInteger(k) && k >= 0 && k <= track.K;
       const entries = Array.isArray(raw) ? [...new Set(raw.filter(valid))].sort((a, b) => a - b) : [];
       const future = entries.filter(k => k >= base), next = future[0];
-      const routeLength = Math.max(track.j || 0, track.entryK == null ? 0 : track.K - track.entryK,
+      const unknownLength=track.riskPaused?root.PCG_PADDING_STRATEGY.maxRouteWild():0;
+      const routeLength = Math.max(unknownLength,track.j || 0, track.entryK == null ? 0 : track.K - track.entryK,
         next == null ? 0 : track.K - next);
       const pace = options.pace?.state(remaining), interval = pace?.interval;
       const speedMargin = interval ? Math.ceil(5000 / interval) : 8;
@@ -275,10 +276,17 @@
       }
       if (task === job) pulse();
     }
+    function syncSettings(config) {
+      const nextSettingKey=JSON.stringify(config);
+      if(settingKey===nextSettingKey)return;
+      cancel();meter.reset();routeSave=null;previous=null;incomeChapter=null;
+      applyPending=true;decision=null;speedPolicy=config.cutoff;settingKey=nextSettingKey;
+    }
+    const travelOnly=t=>t?.safe!==true&&(t?.routeUnknown===true&&t.queueTarget===true||t?.riskPaused===true&&!!t.origin);
     function pulse() {
       if (returner.pulse()) return true;
       const track = options.getTrack();
-      if (!options.enabled() || !track?.safe || track.natural || track.failure || track.restarted || track.riskPaused) {
+      if (!options.enabled() || !(track?.safe||travelOnly(track)) || track.natural || track.failure || track.restarted || track.riskPaused&&!travelOnly(track)) {
         if (track && track === tracked && engaged && !handedOff && !track.natural && !track.failure && !track.restarted) {
           const save = read();
           if (root.PCG_TRACKING_CONTROLLER.source(track, save, save?.wildN)) {
@@ -289,8 +297,16 @@
         }
         cancel(); return false;
       }
-      if (track?.paddingHandedOff) { cancel(); return false; }
-      if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(); previous = null; incomeChapter = null; }
+      if (track?.paddingHandedOff) {
+        const live=read(),base=live?.wildN;
+        // Old handoff reflects an earlier route, not perpetual lock. Resume only far
+        // outside the conservative window with the same authorized target and source.
+        if(track.landingRecoveryUsed||options.trackingCritical?.()||
+          !Number.isSafeInteger(base)||!root.PCG_TRACKING_CONTROLLER.source(track,live,base)||
+          track.K-base<=lead(track,live)+30){cancel();return false;}
+        track.paddingHandedOff=false;track.handoffPending=false;handedOff=false;applyPending=true;routeSave=null;
+      }
+      if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(benchmarkTarget===track&&meter.testing); previous = null; incomeChapter = null; }
       const save = read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
@@ -301,16 +317,14 @@
               : `节点重置 ${track.origin?.node}→${adv.node}，轮次 ${track.origin?.runs}→${adv.runs}`;
         fail(track, '垫步来源核对未通过（' + why + '），已停止；请重新选择目标'); return false;
       }
-      if(track.K-base<(adv.nodes?.length||0)&&!track.queueTarget&&(naturalSeen!==save||naturalTarget!==track)){
+      if(track.K-base<(adv.nodes?.length||0)&&!track.queueTarget&&!travelOnly(track)&&(naturalSeen!==save||naturalTarget!==track)){
         naturalSeen=save;naturalTarget=track;
         const e=root.PCG_ENCOUNTERS.create(save),o=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,track.K,e,ch=>o.eligible(ch,track.tier));
         if(n?.candidates.some(c=>c.id===track.id&&c.probability>=track.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...track,chId:n.chId},track.K,o).state==='catch'){
           cancel();track.handoffPending=true;track.paddingHandedOff=true;options.handoff?.(track);return false;
         }
       }
-      const config = settings(), nextSettingKey = JSON.stringify(config);
-      if (settingKey !== nextSettingKey) { cancel(); meter.reset(); routeSave = null; previous = null; incomeChapter = null;
-        applyPending = true; decision = null; speedPolicy = config.cutoff; settingKey = nextSettingKey; }
+      const config = settings(); syncSettings(config);
       incomeChapter ??= adv.chapter;
       const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
       const observation = measured(save);
@@ -318,7 +332,7 @@
       if (config.mode === 'speed' && adv.nodes?.length) meter.observeLayout(adv.chapter, adv.nodes);
       if (previous && adv.runs === previous.adv.runs + 1) {
         const oldBase = adv.battle?.kind === 'wild' && Number.isInteger(adv.battle.wk) ? adv.battle.wk : base;
-        meter.finish({ ...observation, wildN: oldBase, adv: { ...previous.adv, battle: null } }, policy);
+        if(policy==='income')meter.finish({ ...observation, wildN: oldBase, adv: { ...previous.adv, battle: null } }, policy);else meter.discardCycle();
       }
       track.lastBase = base;
       track.origin = anchor(save, base);
@@ -328,7 +342,7 @@
       handedOff = false; engaged = true;
       owner = true;
       if (root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv)) {
-        meter.reset(); cancel('垫步等待游戏回前台、弹窗或事件结算');
+        if(root.PCG_MAP_ACTIONS.isBlocked()||adv.event||adv.zone||adv.league||adv.tower)meter.discardCycle(); cancel('垫步等待游戏回前台、弹窗或事件结算');
         // 最后一草后的待领奖励也可能占据安全重开窗口；仅观察普通路线结算结束，不抢走已开启的馆主战。
         if (!root.PCG_MAP_ACTIONS.isBlocked() && !adv.event && !adv.zone && !adv.league && !adv.tower &&
           (adv.pending || adv.reward) && ['opening','grass','items'].includes(policy) && Array.isArray(adv.nodes)) {
@@ -414,7 +428,7 @@
         root.PCG_BERRIES.scope(fresh) !== track.scope) {
         fail(track, '垫步进图状态未能确认，已停止；请重新选择目标'); return false;
       }
-      if (meter.cycling) meter.finish(observation, policy);
+      if (meter.cycling) meter.finish(observation, policy,adv.chapter,segment.count);
       speedPolicy = routePolicy;
       meter.begin(measured(fresh), routePolicy);
       applyPending = false; routeSave = null;
@@ -451,8 +465,8 @@
       const chapter = Number.isSafeInteger(adv?.chapter) && adv.chapter >= 0
         ? chapterName(adv.chapter) + '（章节索引 ' + adv.chapter + '）' : '未知章节';
       const reason = !options.enabled() ? options.disabledReason?.() || '自动垫步未启用'
-        : track?.failure ? '追踪已暂停：' + track.failure : !track?.safe ? '等待安全目标'
-          : track.riskPaused ? '等待安全路线' : track.natural ? '当前地图可追踪，无需垫步' : track.restarted ? '目标已进图，等待结算'
+        : track?.failure ? '追踪已暂停：' + track.failure : !(track?.safe||travelOnly(track)) ? '等待安全目标'
+          : track.riskPaused&&!travelOnly(track) ? '等待安全路线' : track.natural ? '当前地图可追踪，无需垫步' : track.restarted ? '目标已进图，等待结算'
             : track.paddingHandedOff || track.handoffPending ? '临近目标，已交回精确追踪'
               : !adv ? '等待实时数据' : !nodes ? '未读到当前路线'
                 : root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv) ? '等待前台、弹窗或事件结算'
@@ -470,24 +484,29 @@
         preparation, reason, boundary
       };
     }
-    return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
+    return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
+        if(clear){benchmarkTarget=null;meter.clear();return;}if(meter.testing){benchmarkTarget=null;meter.toggleTest();return;}
+        if(!options.enabled()||!(track?.safe||travelOnly(track))||track.failure||track.restarted||track.natural||track.landingRecoveryUsed||
+          !root.PCG_TRACKING_CONTROLLER.source(track,save,save?.wildN)||track.K-save.wildN<=lead(track,save)+30){message='等待远距离已授权目标后测速，临近目标优先精确追踪';return;}
+        benchmarkTarget=track;meter.toggleTest();meter.discardCycle();applyPending=true;
+      }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
         const current = options.getTrack();
         const save = read(), base = save?.wildN;
-        if (current && !current.failure && !current.restarted &&
+        if (current && !current.failure && !current.restarted && !current.landingRecoveryUsed &&
           (!Number.isSafeInteger(base) || current.K - base > lead(current, save))) current.paddingHandedOff = false;
         handedOff = false; },
       describe() {
         const track = options.getTrack();
         if (!options.enabled()) return options.disabledReason?.() || '自动垫步未启用，所选策略将在启用后执行';
-        if (!track?.safe) return '等待可自动追踪的安全目标';
+        if (!(track?.safe||travelOnly(track))) return '等待可自动追踪的安全目标';
         if (track.failure) return '追踪已暂停：' + track.failure;
-        if (track.riskPaused) return '等待安全路线后自动恢复精确追踪';
+        if (track.riskPaused&&!travelOnly(track)) return '等待安全路线后自动恢复精确追踪';
         if (track.natural) return '当前地图可追踪，无需垫步';
         if (track.restarted) return '目标已进图，等待本轮结算';
         if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         const s = read();
-        return s ? (message || '策略已切换，正在核对实时进度') + '。' +
+        return s ? (travelOnly(track)?'已锁目标，暂仅垫步赶路、不进目标图 · ':'')+(message || '策略已切换，正在核对实时进度') + '。' +
           meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().mode === 'speed' ? speedPolicy : settings().cutoff) : '等待实时数据';
       },
       comparison() { const s = read(), config = settings(); return s ? meter.comparison(s.adv.chapter,

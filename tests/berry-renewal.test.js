@@ -164,15 +164,15 @@ test('离线返回时已过期，结算关闭后背包迟到，按钮就绪后�
   assert.equal(h.read().items['starf-berry'], 1);
 });
 
-test('果子管理迁入路闪：旧续吃配置随账号保留，往返路闪及糖果培养不会重置或提前消耗', async () => {
+test('果子管理迁回养成：旧续吃配置随账号保留，往返路闪及糖果培养不会重置或提前消耗', async () => {
   const h=boot({selected:true});await h.ready();
   const get=id=>h.elements.get('pc-'+id);
   get('tab-road').onclick();get('body').scrollTop=99;
-  get('subtab-berry').onclick();assert.equal(get('berry-panel').hidden,false);assert.equal(get('road-panel').hidden,true);
+  get('tab-growth').onclick();get('growth-berry').onclick();assert.equal(get('berry-panel').hidden,false);assert.equal(get('road-panel').hidden,true);
   assert.match(get('berry-list').innerHTML,/data-berry="starf-berry" checked/);
-  get('subtab-road').onclick();assert.equal(get('road-panel').hidden,false);assert.equal(get('body').scrollTop,99);
+  get('tab-road').onclick();assert.equal(get('road-panel').hidden,false);assert.equal(get('body').scrollTop,99);
   get('tab-growth').onclick();get('growth-candy').onclick();assert.equal(get('growth-candy-body').hidden,false);assert.equal(get('berry-panel').hidden,true);
   assert.deepEqual(h.clicks,[]);h.expire();await h.tick();assert.deepEqual(h.clicks,['berry']);
-  get('tab-road').onclick();get('subtab-berry').onclick();assert.match(get('berry-list').innerHTML,/data-berry="starf-berry" checked/);
+  get('tab-road').onclick();get('tab-growth').onclick();get('growth-berry').onclick();assert.match(get('berry-list').innerHTML,/data-berry="starf-berry" checked/);
   await h.tick();assert.equal(h.read().items['starf-berry'],1);
 });

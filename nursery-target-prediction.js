@@ -272,12 +272,12 @@ function project(c){
 }
 // Folded table only. Every row assumes one ordinary production event, the same
 // available parents and no newly queued fruit/gift. Nothing here participates in routing.
-function future(c,horizon=12){
+function future(c,horizon=12,observed=null){
  const failure=(reason,observed={})=>({known:false,reason,source:observed.source??'unknown',
   eggIndex:observed.eggIndex??null,boostQueued:observed.boostQueued??null,horizon:nn(horizon)&&horizon<=12?horizon:0,conditional:true,rows:[]});
  if(!nn(horizon)||horizon<1||horizon>12)return failure('预览最多 12 枚蛋');
  try{
-  const current=project({...c,watchUids:[]});
+  const current=observed||project({...c,watchUids:[]});
   if(current.known!==true||current.source!=='native-local'||!nn(current.eggIndex)||!nn(current.boostQueued)||
      !nn(current.eggIndex+(horizon-1)))return failure(current.reason||'原生未来预测待确认',current);
   const {game:g,save}=c,selected=new Set(c.parentUids),roster=new Map();
@@ -327,6 +327,26 @@ function future(c,horizon=12){
   return {known:true,reason:null,source:current.source,eggIndex:current.eggIndex,boostQueued:current.boostQueued,horizon,conditional:true,rows};
  }catch{return failure('未来蛋预览暂不可读');}
 }
-const api=Object.freeze({project,family,future});root.PCG_NURSERY_TARGET_PREDICTION=api;
+function bridges(c,current){
+ if(current?.known!==true||current.source!=='native-local'||current.boostQueued!==0||!nn(current.eggIndex))return [];
+ // Preview only candidates with proven remaining family capacity and a non-shiny current egg.
+ const candidates=current.opportunities.filter(o=>o.deterministic===true&&o.shiny===false&&o.capacity?.known===true&&o.capacity.remaining>0);
+ if(!candidates.length)return [];
+ const next=future({...c,parentUids:candidates.map(o=>o.uid)},12,{...current,opportunities:candidates});
+ if(next.known!==true||next.eggIndex!==current.eggIndex)return [];
+ const out=[];
+ for(const o of candidates){
+  let natural=null,berry=null;
+  for(const r of next.rows.slice(1)){
+   const x=r.opportunities.find(p=>p.uid===o.uid);
+   if(x?.deterministic!==true||x.eggId!==o.eggId)break;
+   if(x.shiny===true){natural=r.offset;break;}
+   if(x.withBerry===true&&berry===null)berry=r.offset;
+  }
+  if(natural!==null||berry!==null)out.push({uid:o.uid,eggId:o.eggId,eggIndex:current.eggIndex,natural,berry});
+ }
+ return out;
+}
+const api=Object.freeze({project,family,future,bridges});root.PCG_NURSERY_TARGET_PREDICTION=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

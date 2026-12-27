@@ -163,3 +163,17 @@ test('原生入驻与独立持久授权：七位名单第三、第四逐一升�
  await pulse(12);assert.deepEqual(h.calls,[['remove','6'],['add','3'],['remove','5'],['add','4']],statuses.join(';'));assert.equal((await journal.read(scope)).pending,null);
  assert.deepEqual(h.get().pension.mons.map(r=>r.mon.uid),['1','2','3','4']);assert.equal(h.get().mons.find(x=>x.uid==='6').level,38);
 });
+
+test('自动轮换四名训练成员、孵化器空、PC异色百变怪和授权异色亲代：必要普通蛋预约应切换；满蛋后回训练',()=>{
+ globalThis.PCG_NURSERY_TARGETS=require('../nursery-targets');
+ const students=['s1','s2','s3','s4'].map(uid=>mon(uid)),parents=[{uid:'d',autoDitto:true},{uid:'p'}];
+ const c=cfg({queue:queue(...students.map(x=>x.uid)),parents,feed:{breeding:{trainingParents:false,targets:[{id:25,quantity:3,parents:['p'],allowNormal:false}]}}});
+ const proof={known:true,source:'native-local',eggs:[],eggIndex:80,boostQueued:0,opportunities:[{uid:'p',eggId:25,shiny:false,withBerry:false,classification:'ordinary',deterministic:true,capacity:{known:true,remaining:3,familyKey:'f'}}],bridges:[{uid:'p',eggId:25,eggIndex:80,natural:6,berry:null}],progress:[{id:25,obtained:0,reserved:0,remaining:3,maxQuantity:3,actualAvailable:3,unknown:false,mismatch:false}]};
+ const initial={...seat(students,[{...d,shiny:true},{...p,shiny:true}]),eggCap:4,breeding:proof};
+ const selected=C.roster(c,initial);assert.equal(selected.mode,'breed');assert.deepEqual(selected.target.map(m=>m.uid),['d','p']);assert.equal(selected.decision.opportunity,'bridge');
+ assert.equal(step(c,initial).kind,'remove');assert.equal(step(c,initial).mode,'breed');assert.ok(students.some(m=>m.uid===step(c,initial).uid));
+ assert.equal(C.roster({...c,mode:'train'},initial).mode,'train');assert.equal(C.roster(c,{...initial,breeding:{...proof,bridges:[]}}).mode,'train');
+ const full={...seat([p,d],students,Array.from({length:4},(_,i)=>({uid:'e'+i,ready:false}))),eggCap:4,breeding:proof};
+ assert.deepEqual(C.roster(c,full).target.map(m=>m.uid),students.map(m=>m.uid));
+ assert.equal(step(c,full).uid,'d');assert.equal(step(c,full).kind,'remove');
+});

@@ -17,10 +17,11 @@
     if(dialogs.length!==1||dialogs[0]!==card)return false;
     return !hasModal(x=>x===parent||x===card||card.contains(x));
   }
-  function idleReason(c,{namespace,sourceReady,hasModal,pointers}){
+  function idleReason(c,{namespace,sourceReady,hasModal,pointers,extraScreens=[]}){
     const doc=root.document,{adv}=c;
     if(!sourceReady())return '等待游戏同步';
     if(adv.pending||adv.reward)return '等待捕获或奖励结算';
+    if(adv.tower&&(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
     const b=adv.battle;
     if(b){
       const special=['roam','roamer','megaRaid','boss','raid','special','phenom','static'];
@@ -33,7 +34,7 @@
     if(hasModal()&&!natureDetailOnly(doc,hasModal))return '等待游戏弹窗关闭';
     if(Array.from(doc.querySelectorAll?.('.mon-sorting,.lk-fx')||[]).some(el=>!el.hidden&&el.isConnected!==false&&(!el.getClientRects||el.getClientRects().length)))return '等待精灵调整完成';
     // 地下通道、活动入口及其他不涉及交易的浏览页不妨碍独立喂食。
-    return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends'].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
+    return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends',...extraScreens].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
   }
   function create({getNamespace,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0;
@@ -132,7 +133,7 @@
       return {available:true,ok:true,grant:grant.id,expires:grant.expires};
     }
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
-    const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road]);
+    const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road,c?.adv?.tower&&c.save[c.adv.tower.kind??'tower']?.run]);
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
     // Use only the native shop's real purchase button, including its own
     // BP transaction and saving. Never replicate debit/addItem/save.

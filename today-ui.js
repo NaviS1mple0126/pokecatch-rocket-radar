@@ -271,8 +271,8 @@
   const evolutionItems={'sachet':'香囊','whipped-dream':'泡沫奶油','link-cable':'连接绳','fire-stone':'火之石','water-stone':'水之石','thunder-stone':'雷之石','leaf-stone':'叶之石','moon-stone':'月之石','sun-stone':'日之石','shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石','metal-coat':'金属膜','king-rock':'王者之证','kings-rock':'王者之证','deep-sea-tooth':'深海之牙','deep-sea-scale':'深海鳞片','razor-claw':'锐利之爪','razor-fang':'锐利之牙','reaper-cloth':'灵界之布','up-grade':'升级数据','upgrade':'升级数据','dragon-scale':'龙之鳞片','prism-scale':'美丽鳞片','shed-shell':'美丽空壳','soothe-bell':'安抚之铃','dubious-disc':'可疑补丁','electirizer':'电力增幅器','magmarizer':'熔岩增幅器','protector':'护具','oval-stone':'浑圆之石'};
   function evolutionView(raw){
     const entries=Array.isArray(raw?.entries)?raw.entries.slice(0,3).filter(x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&
-      validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item'].includes(x.kind)&&(x.ready||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
-    return {entries,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null};
+      validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item','training'].includes(x.kind)&&(x.kind!=='training'&&x.ready||x.kind==='training'&&!x.ready&&x.bonus===true&&count(x.level)&&x.level>0&&count(x.required)&&x.required>x.level&&x.required<=100&&['day','night'].includes(x.when)||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
+    return {entries,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null,trainingCount:count(raw?.trainingCount)?raw.trainingCount:0};
   }
   const alertTargets=new Set([...TASKS.map(([id])=>id),'eventhub','quick-road','quick-offline','quick-nursery','quick-berry']);
   function alertView(raw) {
@@ -522,13 +522,13 @@
     function renderEvolution(value){
       const rows=value?.entries||[],sig=JSON.stringify(rows);
       if(sig!==evoSignature){evoIndex=0;evoSignature=sig;}
-      const e=rows[evoIndex];set('evolution-proof',value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(value.count-value.readyCount)+' 种（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
+      const e=rows[evoIndex];set('evolution-proof',value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(Math.max(0,value.count-value.readyCount-value.trainingCount))+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+'（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
       if(!e)return;
       icon('evolution-icon',e.to);
 
       const item=evolutionItems[e.item]||'所需道具';
-      const hint=e.ready?(e.bonus?'可补加成 · ':'可补图鉴 · '):(e.buyable?'可购买'+item+'后进化 · ':'缺少'+item+' · 获取后进化 · ');
-      set('evolution-text',hint+monName(e.id)+' → '+monName(e.to)+(value.count>1?' · '+(evoIndex+1)+'/'+rows.length+(value.count>rows.length?'（共'+value.count+'种，图鉴查看全部）':''):'')+'　›');
+      const hint=e.kind==='training'?'去培养 · ':e.ready?(e.bonus?'查看进化 · 可补加成 · ':'查看进化 · 可补图鉴 · '):(e.buyable?'可购买'+item+'后进化 · ':'缺少'+item+' · 获取后进化 · ');
+      set('evolution-text',hint+monName(e.id)+(e.kind==='training'?' Lv.'+e.level+'→'+e.required+' · '+(e.when==='night'?'夜间':'白天'):'')+' → '+monName(e.to)+(value.count>1?' · '+(evoIndex+1)+'/'+rows.length+(value.count>rows.length?'（共'+value.count+'种，图鉴查看全部）':''):'')+'　›');
       const primary=get('evolution-first');if(primary){primary.disabled=typeof navigator.openEvolution!=='function';primary.onclick=()=>{
         const fresh=lastModel?.evolution?.entries?.find(x=>x.uid===e.uid&&x.to===e.to&&x.scope===e.scope);
         let result=null;if(fresh)try{result=navigator.openEvolution?.(fresh);}catch{}

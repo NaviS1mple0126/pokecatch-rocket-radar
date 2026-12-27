@@ -26,6 +26,12 @@ for (const file of files) {
   if (production.includes(file)) {
     assert.ok(!/\b(?:localStorage|sessionStorage)\s*(?:\.\s*(?:setItem|removeItem|clear)\s*\(|\[[^\]]+\]\s*=)/.test(text), file + ' 包含存储写入');
     assert.ok(!/\b(?:unsafeWindow|wrappedJSObject)\b|\bGame\s*\.\s*(?:S|save|setChapter)\b/.test(text), file + ' 越过只读边界');
+    // 糖果原生保存唯一许可：实际构建和钩子指纹校验后，预检官方保存，
+    // 同步持有/释放及提交保存；不允许直接存档写入或其他保存入口。
+    if(file==='candy-native.js'){
+      assert.deepEqual(text.match(/\bnative(?:Hold|Save)\.call\(g(?:,(?:true|false))?\)/g),['nativeSave.call(g)','nativeHold.call(g,true)','nativeHold.call(g,false)','nativeSave.call(g)'],'糖果批量保存入口与范围变化');
+      assert.ok(!/\.\s*(?:writeSave|stopSaving|holdSave|save)\s*\(/.test(text),'糖果包含未授权的保存入口');
+    }
   }
 }
 const formatted = ['actual-odds.js', 'tracking.js', 'hud-shell.js', 'content.js', 'encounters.js', 'routing.js', 'map-actions.js', 'form-display.js', 'hud-ui.js', 'hud.css',    'berries.js', 'berry-actions.js', 'berry-auto.js', 'berry-ui.js', 'berry.css', ...testFiles.filter(f => /encounters|integration|hud|berries/.test(f)), 'tests/helpers.cjs', 'tests/native-navigation-harness.cjs', 'tests/hud-selection-fixture.cjs', 'scripts/check.cjs'];

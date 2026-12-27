@@ -114,8 +114,8 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /<span class="pc-nav-long">今日行动<\/span><span class="pc-nav-short" aria-hidden="true">今日<\/span><\/button>/);
   assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
-  assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-subtab-road" hidden/);
-  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-subtab-berry"/);assert.match(markup,/id="pc-subtab-road"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
+  assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
+  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup,/id="pc-(?:road-tabs|subtab-(?:road|berry))"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,8);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);

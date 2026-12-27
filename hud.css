@@ -1836,30 +1836,24 @@
 #pc-hud .pc-row[data-outcome="fruit"] .pc-capture-result strong,#pc-hud .pc-fruit-candidate-note{color:#ffd694}
 #pc-hud .pc-row[data-outcome="fruit"]:disabled{opacity:.78;cursor:default}
 
-/* 路闪的两个等宽子页复用养成/图鉴材质，固定在正文之前；常规桌面为候选保留最大可见高度。 */
-#pc-hud #pc-road-tabs { position:static;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:36px;min-width:0;padding:0 8px 3px;gap:5px;flex:0 0 auto; }
-#pc-hud #pc-road-tabs button { min-width:0;min-height:36px;gap:6px;white-space:nowrap; }
-#pc-hud #pc-road-tabs button :is(.pc-game-icon,.pc-nav-icon) { display:inline-grid;width:22px;height:22px;flex:0 0 22px; }
-#pc-hud .pc-widget:has(> #pc-road-tabs:not([hidden])) > .pc-nav { padding-bottom:0; }
+/* 路闪主标签直达追踪正文。 */
 #pc-hud .pc-body:has(> #pc-road-panel:not([hidden])) { padding-top:0; }
 #pc-hud #pc-road-panel { gap:3px; }
-#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-tabs { grid-auto-rows:40px;padding-inline:5px; }
-#pc-hud .pc-widget[data-panel-narrow="true"] #pc-road-tabs button { min-height:40px;gap:4px; }
 
 #pc-hud .pc-row-start{font-size:12px;color:#ff889b;font-weight:650;white-space:nowrap}
 
-/* 极矮横向窗：主导航沿单行图文排列，保留两个固定子页和完整候选控件。 */
+/* 极矮横向窗：主导航沿单行图文排列，保留完整候选控件。 */
 @media (max-height:430px) and (min-width:501px) {
-  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav { padding-block:3px 0; }
-  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav button { flex-direction:row;min-height:38px;padding:2px 3px;gap:4px; }
-  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-nav button > .pc-game-icon { width:22px;height:22px;flex:0 0 22px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> .pc-body > #pc-road-panel:not([hidden])) > .pc-nav { padding-block:3px 0; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> .pc-body > #pc-road-panel:not([hidden])) > .pc-nav button { flex-direction:row;min-height:38px;padding:2px 3px;gap:4px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> .pc-body > #pc-road-panel:not([hidden])) > .pc-nav button > .pc-game-icon { width:22px;height:22px;flex:0 0 22px; }
   #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-sort-label { display:none; }
 }
 
 /* 超矮横屏：缩短仅装饰性的顶栏留白；候选采用左右同起点布局，
    左侧完整保留筛选、浏览与提示，右侧候选由同一正文自然滚动。 */
 @media (max-height:430px) and (min-width:501px) {
-  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> #pc-road-tabs:not([hidden])) > .pc-header { padding-block:3px; }
+  #pc-hud .pc-widget[data-panel-narrow="false"]:has(> .pc-body > #pc-road-panel:not([hidden])) > .pc-header { padding-block:3px; }
   #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser > .pc-candidates {
     display:grid;grid-template-columns:minmax(152px,34%) minmax(0,1fr);grid-template-rows:auto auto 1fr;
     align-items:start;column-gap:8px;row-gap:5px;min-width:0;
@@ -1953,13 +1947,7 @@
  #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser #pc-road-browse-search { grid-column:1/-1; }
 }
 
-#pc-hud #pc-road-home .pc-mission-distance small { display:none; }
 
-/* 全路闪页共用任务动作，任务关闭时不占空间；短屏与长详情滚动仍保持可点。 */
-#pc-hud #pc-road-panel > .pc-road-task-actions {
-  position:sticky;top:0;z-index:6;flex:none;padding:3px 0 4px;background:var(--pc-bg);
-  border-bottom:1px solid var(--pc-border);
-}
 #pc-hud .pc-road-query-buttons { display:flex;flex-wrap:wrap;gap:5px;min-width:0;align-items:stretch; }
 #pc-hud .pc-road-query-buttons:not(:has(button:not([hidden]))) { display:none; }
 #pc-hud .pc-road-query-buttons button { min-width:0;min-height:36px;padding:5px 10px;color:var(--pc-text);border:1px solid var(--pc-border);border-radius:7px;background:var(--pc-surface);text-align:left;white-space:normal;overflow-wrap:anywhere; }
@@ -1983,7 +1971,6 @@
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-query-buttons { order:-60; }
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-query-status { order:-50;flex:none; }
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) :is(#pc-road-recent,.pc-road-entry-grid,#pc-road-near-preview) { display:none; }
-#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-current { order:10; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-road-no-extra-fruit { color:var(--pc-success);white-space:normal; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-row-start { white-space:normal;overflow-wrap:anywhere; }
 

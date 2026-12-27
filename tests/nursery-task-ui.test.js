@@ -773,3 +773,15 @@ test('托管设置的低频细项默认折叠，开启果子时展开，重进�
  assert.equal(get('feed-detail').open,false);assert.equal(get('belue-detail').open,false);assert.equal(get('feed-enable').checked,true);assert.equal(get('belue-enable').checked,true);
  assert.equal(get('reserve-berry-oran').value,'9');assert.equal(get('belue-reserve').value,'4');assert.equal(get('belue-policy').value,'each');assert.equal(a.arms.length,0);
 });
+
+test('自动轮换目标超出可信未来范围时：首页直达目标设置，不偷偷开启训练兼任或普通自由繁育',async()=>{
+ const memory={},a=page(memory,'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);
+ a.seatOther();a.seatAuto();await wait();a.h.advance(1600);a.h.tick();await wait();
+ get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'parent');get('parent-qty').value='2';get('parent-add').onclick();await wait();
+ a.projection({eggs:[],known:true,source:'native-local',eggIndex:10,boostQueued:0,opportunities:[{uid:'parent',eggId:1,shiny:false,withBerry:false,deterministic:true,seated:true,classification:'ordinary',capacity:{known:true,remaining:3,familyKey:'family1'}}],bridges:[]});
+ get('back').onclick();await wait();get('auto').onclick();await get('start').onclick();await wait();
+ for(let i=0;i<3;i++){a.h.advance(1500);a.h.tick();await wait();}
+ const button=get('ordinary-setting');assert.equal(button.hidden,false);assert.match(button.textContent,/未来闪蛋未核实.*管理目标/);
+ const key=queueKey(memory);assert.equal(memory[key].feed.breeding.trainingParents,false);assert.equal(memory[key].feed.breeding.targets[0].allowNormal,false);
+ button.onclick();assert.match(get('parents').innerHTML,/改目标/);assert.equal(memory[key].feed.breeding.targets[0].allowNormal,false);
+});

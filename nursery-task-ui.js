@@ -80,7 +80,7 @@
         <b id="pc-nursery-task-goal-title" tabindex="-1"></b><div class="pc-goal-step"><label for="pc-nursery-task-goal-qty">累计目标</label><button type="button" id="pc-nursery-task-goal-minus" aria-label="减少目标">−</button><input id="pc-nursery-task-goal-qty" type="number" min="1" step="1" value="1"><button type="button" id="pc-nursery-task-goal-plus" aria-label="增加目标">＋</button></div>
         <div class="pc-goal-presets">${btn('goal-one','只要1只')}${btn('goal-max','补满家族')}</div><b id="pc-nursery-task-goal-needed" role="status"></b>
         <details class="pc-goal-calculation"><summary>目标怎么算？</summary><small>累计目标包括本任务已获得和可计入的待孵闪蛋。</small><small id="pc-nursery-task-goal-proof"></small><small id="pc-nursery-task-goal-limit"></small></details><small id="pc-nursery-task-goal-error" role="status"></small>
-        <label><input id="pc-nursery-task-goal-normal" type="checkbox">没有定向机会时允许产普通蛋</label>
+        <label><input id="pc-nursery-task-goal-normal" type="checkbox">无已核实定向机会时也允许产普通蛋</label>
         <div class="pc-nursery-bar">${btn('goal-save','保存目标')}${btn('goal-reload','重新核实')}${btn('goal-cancel','取消')}</div>
       </div></div>
       <div id="pc-nursery-task-parents"></div>
@@ -163,7 +163,7 @@
     get('goal-home').onclick=()=>navigate('manager','parent');
     get('back').onclick=get('close').onclick=()=>navigate('home');
     get('options').onclick=get('config').onclick=()=>navigate('settings');
-    get('ordinary-setting').onclick=()=>{navigate('settings');get('training-parents').focus?.();};
+    get('ordinary-setting').onclick=()=>{if(get('ordinary-setting').dataset.goal==='true'){navigate('manager','parent');return;}navigate('settings');get('training-parents').focus?.();};
     get('pick').onclick=()=>navigate('picker');
     get('cancel').onclick=()=>navigate('manager');
     get('clear').onclick=()=>{clearChoices();render();};
@@ -286,7 +286,7 @@
       const trainStill=canTrainBreed&&train.some(q=>!(rows.get(q.uid)?.level>=q.target));
       let selection=null;
       if(working&&mode!=='train'&&feed.breeding)try{selection=root.PCG_NURSERY_CYCLE?.roster({queue,parents,mode,feed},view);}catch{}
-      get('ordinary-setting').hidden=page!=='home'||feed.breeding?.trainingParents===true||!selection?.decision?.reason?.includes('等待训练兼任');
+      const ordinaryGoal=selection?.decision?.reason?.includes('目标设置允许普通产蛋')===true;get('ordinary-setting').dataset.goal=String(ordinaryGoal);get('ordinary-setting').textContent=ordinaryGoal?'未来闪蛋未核实 · 管理目标／允许普通产蛋 ›':'暂无匹配闪蛋 · 设置训练兼任 ›';get('ordinary-setting').hidden=page!=='home'||(!ordinaryGoal&&(feed.breeding?.trainingParents===true||!selection?.decision?.reason?.includes('等待训练兼任')));
       const settled=selection?.mode==='breed'&&selection.target?.length>=2&&selection.target.every(m=>seated.has(m.uid));
       const breedActive=!!(working&&(pending&&workMode==='breed'||settled));
       const breeding=mode==='train'||!active?'未开启':breedActive?'运行中':goalComplete&&!trainStill?'已完成':'等待条件';
@@ -311,7 +311,7 @@
       }
       if(active&&!pending&&!recovery&&!waiting&&/^(已启用|后台监测中|已恢复上次|训练名单已就位|新托管方案已应用)/.test(hint.textContent)){
         if(breedActive&&selection?.decision?.kind==='parent'){
-          const d=selection.decision,m=rows.get(d.uid),action=d.opportunity==='natural'?'预计自然闪':d.opportunity==='preloaded'?'预计预存加成可闪':d.useBerry?'计划智能喂靛莓果':'预计普通蛋';
+          const d=selection.decision,m=rows.get(d.uid),action=d.opportunity==='natural'?'预计自然闪':d.opportunity==='preloaded'?'预计预存加成可闪':d.useBerry?'计划智能喂靛莓果':d.opportunity==='bridge'?'推进蛋序 · 预计 '+d.distance+' 枚后可闪':'预计普通蛋';
           hint.textContent=(m?name(m.id)+' · ':'')+(d.targetId?'定向繁育':'兼任亲代')+' · '+action;
         }else if(training==='运行中')hint.textContent=mode==='auto'&&view.eggs?.length===view.eggCap?'蛋位已满，正在训练，等待孵化':'正在训练，达到目标等级后轮换';
         else if(breeding==='运行中')hint.textContent='亲代已就位，等待产蛋';

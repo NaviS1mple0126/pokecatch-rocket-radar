@@ -8,6 +8,15 @@
   const all=(el,q)=>Array.from(el?.querySelectorAll?.(q)||[]), one=(el,q)=>{const a=all(el,q);return a.length===1?a[0]:null;};
   const active=x=>x&&x.isConnected!==false&&!x.disabled&&!x.hidden&&(!x.getClientRects||x.getClientRects().length>0);
   const stockPolicy=()=>root.PCG_TRADE_SINGLETON;
+  // 原生糖果工厂/对战塔采用独立 c:/t: 战斗副本。提交前仍核对真实楼层、
+  // 结算和副本来源，不因用户打开交换页面而越过同一安全条件。
+  function idleReason(c,scan,{sourceReady,pointers,namespace,settlement}){
+    if(!sourceReady(!scan))return '等待游戏同步';
+    if(pointers.size)return '等待手动操作';
+    const {adv}=c;
+    if(adv.tower||adv.pending||adv.reward||adv.event||adv.zone||adv.league)return settlement(c,false,true);
+    return namespace.App?.current==='trade'&&(!adv.battle||Array.isArray(adv.battle.enemies)&&adv.battle.enemies.every(m=>m&&!m.shiny&&!m.mask&&!m.veiled))?'':settlement(c,false,false);
+  }
   // 原生 registerDex 按实际形态记录普通捕获 n，单独的 shiny 标识不能替代它。
   function normalCaught(game,save,id){
     try{
@@ -438,5 +447,5 @@
     const s=result?.tradePlan;
     return encode({available:true,tradePlan:{scope:s?.scope,day:s?.day,mode:s?.mode,complete:false,reason:'交换方案记录超过安全读取上限',targets:[],offers:s?.offers||[],quotas:s?.quotas||[]}});
   }
-  root.PCG_TRADE_NATIVE={normalCaught,targetQualified,interfaceMissing,marketSnapshot,pickerCounts,bridgeReply,create,shinyPostSlots,readOnlyLast,postReceived,targetCounts,stockOf};
+  root.PCG_TRADE_NATIVE={idleReason,normalCaught,targetQualified,interfaceMissing,marketSnapshot,pickerCounts,bridgeReply,create,shinyPostSlots,readOnlyLast,postReceived,targetCounts,stockOf};
 })(typeof window==='undefined'?globalThis:window);

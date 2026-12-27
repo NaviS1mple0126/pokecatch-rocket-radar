@@ -50,7 +50,24 @@
     const fallback=[...training,...regularPool],plain=fallback.find(m=>byUid.get(m.uid)?.shiny===false);
     if(plain){const o=byUid.get(plain.uid);return decision({...o,eggIndex:b.eggIndex},null,false);}
     if(all.some(m=>!byUid.has(m.uid)))return unknown('部分亲代或蛋种结果待核实');
-    return unknown(demand.length?'当前无匹配闪蛋，等待训练兼任或允许普通繁育':'定向目标已完成，暂无训练亲代');
+    // 自动轮换中的定向任务可推进到已经核实的未来闪蛋（最多 11 个普通过渡蛋）。
+    // allowNormal=false 仍禁止无明确目的的普通繁育；训练兼任开关不变。
+    if(cfg.mode==='auto'&&b.source==='native-local'&&b.boostQueued===0&&Array.isArray(b.bridges)){
+      const plans=[];
+      for(const t of demand){
+        const p=progress.get(t.id);
+        if(!int(p?.actualAvailable)||p.actualAvailable<=0||!(capacityForGoal(t,b)?.actualAvailable>0))continue;
+        for(const o of matching(t,o=>!o.shiny)){
+          const x=b.bridges.find(x=>x.uid===o.uid&&x.eggId===t.id&&x.eggIndex===b.eggIndex);
+          if(!x)continue;
+          const offsets=[x.natural,availableBerry?x.berry:null].filter(n=>int(n)&&n>=1&&n<=11);
+          if(offsets.length)plans.push({o,t,distance:Math.min(...offsets)});
+        }
+      }
+      plans.sort((a,b)=>a.distance-b.distance||Number(b.o.seated)-Number(a.o.seated));
+      if(plans.length){const {o,t,distance}=plans[0];return {...decision({...o,eggIndex:b.eggIndex},t,false),opportunity:'bridge',distance};}
+    }
+    return unknown(demand.length?(cfg.mode==='auto'&&b.source==='native-local'?'当前未核实后续 12 枚内的可执行闪蛋；可在目标设置允许普通产蛋继续推进':'当前无匹配闪蛋，等待训练兼任或允许普通繁育'):'定向目标已完成，暂无训练亲代');
   }
   const state=(scope)=>({v:1,scope,goals:[]});
   const cleanRecord=(raw,scope)=>{

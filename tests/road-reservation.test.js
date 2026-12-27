@@ -200,3 +200,20 @@ test('明确开始一次普通追踪：原先关闭，取消和实际捕获结�
   assert.deepEqual(a.attempts,[]);assert.deepEqual(h.actions,[]);
  }
 });
+
+test('截图型固定目标暂存463场且当前天气完全无法复现预约精灵：仅构建同账号同K赶路边界，禁用目标进图及消费',()=>{
+ const {load,save}=require('./helpers.cjs'),c=load(),nodes=[{type:'heal'},{type:'wild'},{type:'wild'},{type:'trainer'}],state=save({wildN:100,adv:{chapter:83,unlocked:83,node:3,nodes,runs:0}});
+ const scope=c.PCG_BERRIES.scope(state),K=563,record={id:619,scope,K,base:100,lastBase:100,tier:0,keys:[],fixedTarget:true,before:[]};
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
+ let live=true,plan={state:'waiting',reason:'当前时段、天气或路线暂无法复现预约精灵，等待重新复核',ready:false,confirmed:false};
+ c.PCG_ROAD_SHINY.wildBase=s=>({ready:true,live,base:s.wildN});c.PCG_TARGET_BERRIES.createReservationPlanner=()=>()=>plan;
+ const r=c.PCG_ROAD_RESERVATION.create({get,remember(){},clearTrack(){},changed(){},view(){},current(){return {save:state,base:100};},canChange:()=>true});
+ r.restore(record);r.evaluate(state,{},null);
+ assert.equal(r.record.id,619);assert.equal(r.record.K,K);assert.equal(r.paddingTrack.scope,scope);assert.equal(r.paddingTrack.K,K);
+ assert.equal(r.paddingTrack.routeUnknown,true);assert.equal(r.paddingTrack.safe,false);assert.equal(r.paddingTrack.queueTarget,true);
+ assert.ok(r.paddingTrack.entryK<K&&r.paddingTrack.entryK>100);assert.equal(r.canRun(state,null),false);assert.equal(r.activate(state,100,()=>{throw Error('never authorize target entry');}),false);
+ live=false;r.evaluate(state,{},null);assert.equal(r.plan.state,'blocked');assert.equal(r.canRun(state,null),false);
+ live=true;r.evaluate({...state,wildN:K-1},{},null);assert.equal(r.paddingTrack,null);assert.equal(r.record.K,K);
+ r.restore(record);plan={state:'blocked',reason:'授权树果库存不足'};r.evaluate(state,{},null);assert.equal(r.paddingTrack,null);
+ r.restore(record);r.evaluate({...state,trainer:{id:999,since:1}},{},null);assert.equal(r.paddingTrack,null);
+});

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
-    'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-subtab-berry']};
+    'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
   const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],gifts:['friends'],eventhub:['raid','home']};
   function bind(host, visible, options={}) {
     const tasks = root.PCG_TODAY_TASKS, ledger = root.PCG_TODAY_ROAD_LEDGER;
@@ -139,7 +139,7 @@
           evoAt=now;evolution=null;
           try{const value=root.PCG_NATIVE_NAVIGATION?.evolutionSummary?.();
             if(value?.scope===snapshot.scope&&Math.abs(value.observedAt-now)<=1000&&Array.isArray(value.entries)&&value.entries.length<=3&&
-              Number.isSafeInteger(value.count)&&value.count>=value.entries.length&&value.count<=512&&Number.isSafeInteger(value.readyCount)&&value.readyCount>=0&&value.readyCount<=value.count)evolution=value;
+              Number.isSafeInteger(value.count)&&value.count>=value.entries.length&&value.count<=512&&Number.isSafeInteger(value.readyCount)&&value.readyCount>=0&&value.readyCount<=value.count&&(value.trainingCount===undefined||Number.isSafeInteger(value.trainingCount)&&value.trainingCount>=0&&value.trainingCount<=value.count-value.readyCount))evolution=value;
           }catch{}
         }
       }

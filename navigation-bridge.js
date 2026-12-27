@@ -102,7 +102,7 @@
   function evolutionSummary(){return request('evolutionSummary')?.evolution??null;}
   function openEvolution(target){
     if(!target||typeof target.scope!=='string'||!target.uid||!Number.isSafeInteger(target.id)||!Number.isSafeInteger(target.to)||request('probe')?.state?.scope!==target.scope)return {ok:false,reason:'实时账号或进化对象未确认'};
-    return request('openDexMon',{scope:target.scope,uid:target.uid,species:target.id,shiny:true,evolutionTo:target.to,evolutionReady:target.ready,evolutionBuyable:target.buyable,action:++action,deadline:Date.now()+500})||{ok:false,reason:'原生进化详情未确认'};
+    return request('openDexMon',{scope:target.scope,uid:target.uid,species:target.id,shiny:true,evolutionTo:target.to,evolutionReady:target.ready,evolutionBuyable:target.buyable,...(target.kind==='training'?{evolutionKind:'training',evolutionLevel:target.level,evolutionRequired:target.required,evolutionWhen:target.when}:{}),action:++action,deadline:Date.now()+500})||{ok:false,reason:'原生进化详情未确认'};
   }
   function friendOffers(save) {
     const state = request('probe')?.state;

@@ -27,7 +27,7 @@
     if(!get('list'))return {pulse(){},tick(){},canOpen:()=>false};
     let scope='',rows=[],offset=0,total=null,complete=false,selected=null,snapshot=null,bill=null,bag=null,page=0,lastScan=0,lastRead=0,lastScopeCheck=0,reviewing=false,lastList='',requested=false,lastStock='',reviewScope='',offerKey=null,pressedKey=null,scanId=null,checked=0,unreadable=0,failures=0,scanError='',planKey=null;
     let settingsOpen=false,settingsScroll=0,pickerScroll=0,pickerOuterScroll=0,recent=[],recentOwner='',prefsLoading=false,showReceipt=false,impact=false,lastReceipt='',lastMember='',fullOpen=false,fullPage=0,inventoryOpen=false,filterTouched=false,lastSelected='',defaultPolicy='saveRare',lastRunBill='';
-    let rosterLabels=new Map(),rosterRows=new Map();
+    let rosterLabels=new Map(),rosterRows=new Map(),projectedBefore=null;
     const PAGE=30,session=root.PCG_CANDY_SESSION.create({read:r=>native.candyStatus(r),arm:c=>native.candyArm(c),act:(i,g)=>native.candyAct(i,g),disarm:g=>native.candyDisarm(g),storage,guard,waitReason,lock,unlock,batchSize:16,wholeRecipe:true,status:s=>{if(s.text){get('status').textContent=s.text;get('run-status').textContent=s.text;}requested=true;}});
     const busy=()=>{const s=session.state();return s.working||['running','waiting'].includes(s.phase);};
     const num=k=>String(get(k).value??'').trim()===''?NaN:Number(get(k).value);
@@ -41,7 +41,7 @@
     function resetList(){rows=[];rosterLabels=new Map();rosterRows=new Map();fullPage=0;offset=0;total=null;scanId=null;checked=unreadable=failures=0;scanError='';complete=false;lastList='';page=0;lastScan=0;}
     function layout(){get('picker').hidden=!!selected;get('detail').hidden=!selected;get('top').hidden=!!selected;get('inventory-panel').hidden=!!selected||!inventoryOpen;get('stock').hidden=!!selected||!inventoryOpen;get('decision').hidden=settingsOpen;get('settings-view').hidden=!settingsOpen;}
     const syncScope=next=>{
-      if(scope===next)return;if(scope&&busy())session.stop();scope=next;recent=[];recentOwner='';prefsLoading=false;showReceipt=false;pickerScroll=pickerOuterScroll=0;fullOpen=false;fullPage=0;inventoryOpen=false;filterTouched=false;lastSelected='';get('inventory-open').setAttribute?.('aria-expanded','false');get('inventory-arrow').textContent='▾';get('search').value='';get('ranked').checked=get('shiny').checked=get('legend').checked=false;settingsOpen=false;settingsScroll=0;defaultSettings();
+      if(scope===next)return;if(scope&&busy())session.stop();scope=next;recent=[];recentOwner='';prefsLoading=false;showReceipt=false;projectedBefore=null;pickerScroll=pickerOuterScroll=0;fullOpen=false;fullPage=0;inventoryOpen=false;filterTouched=false;lastSelected='';get('inventory-open').setAttribute?.('aria-expanded','false');get('inventory-arrow').textContent='▾';get('search').value='';get('ranked').checked=get('shiny').checked=get('legend').checked=false;settingsOpen=false;settingsScroll=0;defaultSettings();
       get('status').textContent='';get('run-status').textContent='';reviewScope='';selected=snapshot=bill=null;planKey=offerKey=null;resetList();bag=null;layout();stock();list();actionState();if(next&&!busy())reviewAccount();
     };
     function reviewAccount(){
@@ -141,6 +141,7 @@
         const use=state.phase==='done'?state.spent:state.remaining||{},remaining=Object.fromEntries(keys.map(k=>[k,state.before.stock[k]-(state.phase==='done'?0:use[k]||0)]));
         const html=totals(state.before.mon,state.requested,state.phase==='done'?state.before.mon.level:state.target,use,remaining,state.phase==='done'?'实际完成':'已确认目标 Lv.'+state.target+' · 剩余计划');
         if(lastRunBill!==html){lastRunBill=html;get('budget').innerHTML=html;}
+        if(state.phase==='done')get('breakdown-body').innerHTML='<div class="pc-candy-table"><span>糖果</span><span>原库存</span><span>实耗</span><span>剩余</span>'+keys.map(k=>'<span>'+esc(labels[k])+'</span><span>'+fmt(state.before.stock[k]+use[k])+'</span><b>'+fmt(use[k])+'</b><span>'+fmt(state.before.stock[k])+'</span>').join('')+'</div>';
         get('reserve-impact').hidden=true;offerKey=null;planKey=null;availabilityView();return;
       }
       if(planKey===key){availabilityView();return;}planKey=key;offerKey=null;lastRunBill='';
@@ -163,17 +164,28 @@
     const outer=()=>get('detail').closest?.('#pc-body,.pc-body,.pc-panel-body')||$('pc-body');
     function pick(id){
       if(busy()||!rows.some(m=>m.uid===id&&!m.unavailable))return;pickerScroll=get('list').scrollTop||0;const scroller=outer();pickerOuterScroll=scroller?.scrollTop||0;if(scroller)scroller.scrollTop=0;
-      get('policy').value=defaultPolicy;showReceipt=false;settingsOpen=false;settingsScroll=0;get('run-status').textContent='';closePolicy();selected=id;get('target').value='';snapshot=bill=planKey=offerKey=null;layout();readSelected(true);
+      get('policy').value=defaultPolicy;showReceipt=false;settingsOpen=false;settingsScroll=0;get('run-status').textContent='';closePolicy();selected=id;projectedBefore=null;get('target').value='';snapshot=bill=planKey=offerKey=null;layout();readSelected(true);
     }
     get('list').onclick=e=>{const action=e.target?.closest?.('[data-list-action]')?.dataset.listAction||e.target?.dataset?.listAction;if(action){if(action==='toggle-full'){fullOpen=!fullOpen;fullPage=0;}else if(action==='prev-full')fullPage--;else if(action==='next-full')fullPage++;list();return;}const uid=e.target?.closest?.('[data-uid]')?.dataset.uid||e.target?.dataset?.uid;if(uid)pick(uid);};
     get('inventory-open').onclick=()=>{inventoryOpen=!inventoryOpen;get('inventory-open').setAttribute?.('aria-expanded',String(inventoryOpen));get('inventory-arrow').textContent=inventoryOpen?'▴':'▾';layout();};
     get('filter-clear').onclick=()=>{for(const k of ['ranked','shiny','legend'])get(k).checked=false;get('search').value='';saveFilters();page=fullPage=0;fullOpen=false;list();get('list').scrollTop=0;};
     for(const k of ['search','ranked','shiny','legend'])get(k)[k==='search'?'oninput':'onchange']=()=>{if(k!=='search')saveFilters();page=fullPage=0;fullOpen=false;list();get('list').scrollTop=0;};
     get('prev').onclick=()=>{page--;list();get('list').scrollTop=0;};get('next').onclick=()=>{page++;list();get('list').scrollTop=0;};
+    // The receipt contains a fresh, exact native snapshot. Commit it to both
+    // views at the end of the same action, not on the next polling interval.
+    function syncVerifiedState(){
+      const state=session.state(),next=state.before;
+      if(!showReceipt||state.blocked||!P.valid(next)||state.scope!==scope||next.mon.uid!==selected||next===projectedBefore||native.liveScope()!==scope)return false;
+      projectedBefore=next;snapshot=next;bag={...(bag||{}),stock:{...next.stock},values:{...next.values}};
+      const i=rows.findIndex(m=>m.uid===selected),m=next.mon;
+      if(i>=0)rows[i]={...rows[i],...m,eligible:m.level<m.cap,unavailable:m.level>=m.cap?(m.level>=100?'已满级':'已达当前等级上限'):undefined};
+      get('target').min=String(Math.min(m.cap,m.level+1));get('target').max=String(m.cap);
+      stock();replan();return true;
+    }
     function back(){
-      if(busy())return;recordRecent(session.state());
+      if(busy())return;syncVerifiedState();recordRecent(session.state());
       const final=session.state().before,latest=snapshot?.mon?.uid===selected?snapshot.mon:final?.scope===scope&&final.mon?.uid===selected?final.mon:null;if(latest){const i=rows.findIndex(m=>m.uid===selected),m=latest;if(i>=0)rows[i]={...rows[i],...m,unavailable:m.level>=m.cap?(m.level>=100?'已满级':'已达当前等级上限'):undefined};}
-      const focus=selected;lastSelected=focus;selected=snapshot=bill=planKey=offerKey=null;showReceipt=false;settingsOpen=false;settingsScroll=0;closePolicy();layout();list(focus);get('list').scrollTop=pickerScroll;const scroller=outer();if(scroller)scroller.scrollTop=pickerOuterScroll;
+      const focus=selected;lastSelected=focus;selected=snapshot=bill=planKey=offerKey=null;showReceipt=false;projectedBefore=null;settingsOpen=false;settingsScroll=0;closePolicy();layout();stock();list(focus);get('list').scrollTop=pickerScroll;const scroller=outer();if(scroller)scroller.scrollTop=pickerOuterScroll;
       if(focus)Array.from(get('list').querySelectorAll?.('[data-uid]')||[]).find(el=>el.dataset.uid===focus)?.focus?.({preventScroll:true});actionState();
     }
     get('back').onclick=get('next-mon').onclick=back;get('refresh').onclick=get('roster-retry').onclick=()=>{if(!busy()){resetList();list();pulse();}};get('reload').onclick=()=>{if(!busy())readSelected();};
@@ -197,7 +209,7 @@
     get('start').onclick=async e=>{const pressed=pressedKey;pressedKey=null;if(e?.isTrusted===false||native.liveScope()!==scope||busy()||get('start').disabled||!snapshot||!bill||!offerKey)return;
       const seen=offerKey;if(pressed!==null&&pressed!==seen){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}readSelected();replan();
       if(seen!==offerKey||(!snapshot?.safe&&!snapshot?.waitable)){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}
-      const s=snapshot,o=options(),use={...bill.use};get('start').disabled=true;showReceipt=true;closePolicy();const accepted=await session.start(s,o,use);actionState();if(accepted&&session.state().phase==='running'&&session.state().maxRecipe>0){await session.pulse();actionState();}};
+      const s=snapshot,o=options(),use={...bill.use};get('start').disabled=true;showReceipt=true;closePolicy();const accepted=await session.start(s,o,use);actionState();if(accepted&&session.state().phase==='running'&&session.state().maxRecipe>0){await session.pulse();if(!syncVerifiedState())actionState();}};
     get('stop').onclick=()=>{session.stop();pressedKey=null;
       // After the pending step settles, rebuild the actual quote before exposing
       // confirmation again. A visible enabled button must always own a quote.
@@ -205,7 +217,7 @@
     };
     function pulse(){
       if(!visible()){if(busy())session.stop();return;}const now=Date.now();if(now-lastScopeCheck>=500){lastScopeCheck=now;const current=native.liveScope();if(current!==scope)syncScope(current||'');}
-      if(busy()){const s=session.state();if(s.before&&P.valid(s.before)&&(!snapshot||!P.same(snapshot,s.before))){snapshot=s.before;stock();}replan();return;}
+      if(busy()){if(!syncVerifiedState())replan();return;}
       if(scope&&reviewScope!==scope)reviewAccount();if(requested){requested=false;if(selected){readSelected();replan();}else actionState();}
       if(selected){if(now-lastRead>=700){lastRead=now;readSelected();}return;}
       if(!scope||prefsLoading||complete||failures>=3||now-lastScan<400)return;lastScan=now;
@@ -219,7 +231,7 @@
       if(scanError)get('status').textContent='';scanError='';total=r.total;scanId=r.scanId;checked=r.checked;unreadable=r.unreadable;rows.push(...r.rows);
       if(r.nextOffset===null){complete=true;failures=0;get('status').textContent=unreadable?unreadable+' 只成员状态暂不可核实，可重新读取':'';}else offset=r.nextOffset;stock();list();actionState();
     }
-    return {pulse,tick(){if(visible()&&busy()){void session.pulse();if(requested){requested=false;pulse();}}else if(busy())session.stop();else if(visible()&&(requested||!selected&&!complete&&offset>0&&failures<3&&Date.now()-lastScan>=400))pulse();},canOpen:()=>!busy()};
+    return {pulse,tick(){if(visible()&&busy()){void session.pulse().then(()=>{if(visible())syncVerifiedState();});if(requested){requested=false;pulse();}}else if(busy())session.stop();else if(visible()&&(requested||!selected&&!complete&&offset>0&&failures<3&&Date.now()-lastScan>=400))pulse();},canOpen:()=>!busy()};
   }
   root.PCG_CANDY_UI={markup,mount};
 })(typeof window==='undefined'?globalThis:window);

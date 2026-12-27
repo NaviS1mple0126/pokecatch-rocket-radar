@@ -1,6 +1,7 @@
 /* 暖白库存卡与清晰正文；红色强调授权开关和暂停操作。 */
-#pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) { flex:1 1 auto; overflow: hidden; }
-#pc-hud .pc-widget:has(> .pc-body > #pc-berry-panel:not([hidden])){height:min(860px,var(--pc-fit-height,calc(var(--pc-view-height,100dvh) - 24px)))}
+#pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) { flex:1 1 auto; overflow: hidden; }
+#pc-hud .pc-widget:has(> .pc-body > #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])){height:min(860px,var(--pc-fit-height,calc(var(--pc-view-height,100dvh) - 24px)))}
+#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])) { display:flex;flex-direction:column;flex:1 1 auto;min-height:0; }
 #pc-hud #pc-berry-panel { display:flex;flex-direction:column;min-height: 0; flex: 1 1 auto; gap: 12px; }
 #pc-hud #pc-berry-panel .pc-page-heading { flex: 0 0 auto; }
 #pc-hud #pc-berry-panel .pc-page-heading strong { color: var(--pc-text); font-size: 18px; font-weight: 700; }
@@ -65,12 +66,12 @@
 }
 /* 手机同路闪、今日一致，手指只滚动正文；桌面仍保留库存独立列表。 */
 @media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
-  #pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) {
+  #pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
     overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom;
     overscroll-behavior-y: contain; overflow-anchor: none;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
-  #pc-hud #pc-berry-panel { flex: none; min-width: 0; }
+  #pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])),#pc-hud #pc-berry-panel { flex: none; min-width: 0; }
   #pc-hud #pc-berry-panel .pc-berry-list { flex: none; max-height: none; overflow: visible; padding-right: 0; overscroll-behavior: auto; }
   #pc-hud #pc-berry-panel .pc-berry-row { touch-action: pan-y pinch-zoom; }
   #pc-hud #pc-berry-panel .pc-berry-footer button { min-height: 40px; }
@@ -79,10 +80,10 @@
 /* 暂停属于全局库存操作，放在清单前；紧凑面板不能把操作裁到不可见。 */
 #pc-hud .pc-berry-footer { padding: 0 0 10px; border-top: 0; border-bottom: 1px solid var(--pc-border); }
 #pc-hud .pc-berry-footer > span { min-width: 0; overflow-wrap: anywhere; }
-#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-berry-panel:not([hidden])) {
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
   overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
 }
-#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel { flex: 0 0 auto; min-width: 0; }
+#pc-hud .pc-widget[data-road-panels-inline="true"] :is(#pc-growth-panel:has(> #pc-berry-panel:not([hidden])),#pc-berry-panel) { flex: 0 0 auto; min-width: 0; }
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel .pc-berry-list {
   flex: none; max-height: none; overflow: visible; padding-right: 0; overscroll-behavior: auto;
 }

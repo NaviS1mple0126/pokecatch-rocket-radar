@@ -5,8 +5,8 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const P=require('../nature-planner.js');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
-function fixture(taste=null,td=0){
-  const h=nurseryHarness(),g=h.namespace.Game;
+function fixture(taste=null,td=0,build){
+  const h=nurseryHarness({build}),g=h.namespace.Game;
   for(const name of ['nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
   const s=h.get();s.mons.find(m=>m.uid==='y').taste=taste;s.mons.find(m=>m.uid==='y').td=td;
   s.items=Object.fromEntries(P.ITEMS.map(k=>[k,30]));
@@ -306,4 +306,26 @@ test('授权两颗且预测完全一致时依次执行，第二颗照常核实�
  for(let i=0;i<40&&a.state().phase==='running';i++){await a.pulse();h.advance(200);}
  assert.equal(a.state().phase,'done');assert.equal(h.snapshot().mon.td,2);assert.equal(a.state().spentRainbow,2);
  assert.equal((await a.history(cfg.scope))[0].quantity.rainbow,2);
+});
+
+test('原生独立塔战可给自有 PC 原个体喂方块，不能喂塔内副本且楼层变化阻止消耗',()=>{
+ for(const kind of ['candy','tower']){
+  const h=fixture(),s=h.get(),floor=7,candy=kind==='candy',copy=(candy?'c:':'t:')+'y';
+  h.namespace.App.current='tower';
+  s[kind]={run:{floor,mons:[{uid:copy,src:'y',id:4}]}};
+  s.adv={chapter:1,node:0,nodes:[{type:'trainer',tower:floor,candy}],tower:candy?{kind}:{},battle:{kind:'trainer',tower:floor,enemies:[{id:25,shiny:false}]}};
+  const p=h.plan(),a=h.bridge.natureArm(h.cfg),route=JSON.stringify([s.adv,s[kind],s.team,s.road]);
+  assert.equal(p.kind,'rainbow');assert.equal(a.ok,true);assert.equal(h.bridge.natureStatus({uid:copy}).mon,null);
+  s.adv.battle.tower++;assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);
+  s.adv.battle.tower=floor;assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
+  assert.equal(JSON.stringify([s.adv,s[kind],s.team,s.road]),route);
+ }
+});
+
+test('当前已核实糖果工厂原生浏览屏允许无关电脑性格方块，独立副本和战斗不变',()=>{
+ const h=fixture(null,0,'9cd34683c1'),s=h.get(),floor=7;h.namespace.App.current='candy';
+ s.candy={run:{floor,mons:[{uid:'c:t',src:'t',id:25}]}};
+ s.adv={chapter:1,node:0,nodes:[{type:'trainer',tower:floor,candy:true}],tower:{kind:'candy'},battle:{kind:'trainer',tower:floor,allies:['c:t'],enemies:[{id:25,shiny:false}]}};
+ const proof=JSON.stringify([s.adv,s.candy,s.team,s.road]),p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(a.ok,true,a.reason);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);
+ assert.deepEqual(h.calls,[['rainbow','y']]);assert.equal(JSON.stringify([s.adv,s.candy,s.team,s.road]),proof);
 });

@@ -79,7 +79,7 @@
       if(record.fixedTarget&&record.needsNext)return plan=wait('waiting','同一目标已保留，正在查找下一闪点');
       if (!scoped(save)) return plan = wait('blocked', '等待原账号实时进度');
       const progress = root.PCG_ROAD_SHINY.wildBase(save);
-      if (!progress.ready || !progress.live) return plan = wait('waiting', '等待有效实时遇敌计数，预约保留');
+      if (!progress.ready || !progress.live) return plan = wait('blocked', '等待有效实时遇敌计数，预约保留');
       const base = progress.base;
       if (matches(track) && track.restarted) {
         if (!record.entered) { record.entered = true; remember(); }
@@ -103,13 +103,21 @@
       plan = planReservation(record, save, options);
       if(record.fixedTarget&&!record.allowRandom&&plan?.track?.safe){
         const exact=root.PCG_ROAD_DISPLAY_PLAN.exactRow(plan.track,base,false);
-        if(!exact)return plan=wait('waiting','当前只有随机阶段方案，未授权放宽，等待同形态路线');
-        if(plan.row){const row=root.PCG_ROAD_DISPLAY_PLAN.exactRow(plan.row,base,false);if(!row)return plan=wait('waiting','当前实际果效尚不能确认目标形态');plan={...plan,row,track:exact};}
+        if(!exact)plan=wait('waiting','当前只有随机阶段方案，未授权放宽，等待同形态路线');
+        else if(plan.row){const row=root.PCG_ROAD_DISPLAY_PLAN.exactRow(plan.row,base,false);if(!row)plan=wait('waiting','当前实际果效尚不能确认目标形态');else plan={...plan,row,track:exact};}
         else plan={...plan,track:exact};
       }
-      if (!installed && ['waiting','ready'].includes(plan.state) && plan.track?.safe) {
-        if (!paddingTrack) paddingTrack = { ...plan.track };
-        else { const origin = paddingTrack.origin; Object.assign(paddingTrack, plan.track, { origin }); }
+      // 预约物种暂时无法复现不代表绝对闪点消失。只向垫步提供保守的赶路边界，
+      // 不当作已验证捕获路线，不交给进图执行器，不授权任何果子。
+      const widest = root.PCG_PADDING_STRATEGY.maxRouteWild();
+      const boundary = record.K - widest;
+      const travel = plan.track?.safe ? {...plan.track,entryPool:plan.track.entries,routeUnknown:false,queueTarget:true,natural:false,riskPaused:false,restarted:false} :
+        plan.state==='waiting' && /暂无法复现预约精灵|实际路线预计无法保持|当前只有随机阶段方案|当前实际果效尚不能确认目标形态/.test(plan.reason||'') && Number.isSafeInteger(base) && boundary>base && widest>0
+        ? {id:record.id,K:record.K,scope:record.scope,tier:record.tier,safe:false,queueTarget:true,deferred:true,
+           routeUnknown:true,natural:false,riskPaused:false,restarted:false,chId:null,contextKey:null,probability:0,routes:[],j:widest,entryK:boundary,entries:[boundary],entryPool:[boundary],lastBase:base} : null;
+      if (!installed && ['waiting','ready'].includes(plan.state) && travel) {
+        if (!paddingTrack) paddingTrack = travel;
+        else { const origin = paddingTrack.origin; Object.assign(paddingTrack, travel, { origin }); }
       } else if (!installed) paddingTrack = null;
       return plan;
     }

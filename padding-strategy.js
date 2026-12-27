@@ -15,6 +15,7 @@
     }
     return { end, count };
   }
+  let widestRoute;function maxRouteWild(){return widestRoute??=Math.max(0,...root.PC_ENCOUNTER_DATA.chapters.map(c=>(c.routes||[]).reduce((n,r)=>n+(r.wild||0),0)));}
   function normalize(value = {}) {
     const mode = ['income', 'speed', 'custom', 'giant'].includes(value.mode) ? value.mode : 'speed';
     return { mode,
@@ -109,12 +110,12 @@
         xp: xp(save), levels: (save.team || []).map(uid => save.mons?.find(m => m.uid === uid)?.level).join(','),
         policy, runs: save.adv.runs };
     }
-    function finish(save, policy, chapter = save.adv?.chapter) {
+    function finish(save, policy, chapter = save.adv?.chapter, expected) {
       sync(save);
       const current = cycle; cycle = null;
       if (!current || current.chapter !== chapter || current.policy !== policy ||
         save.adv?.battle || root.PCG_MAP_ACTIONS.settling(save.adv) || clock() - current.at < 1000 ||
-        save.wildN - current.base < 1 || clock() - current.at > 600000) return false;
+        save.wildN - current.base < 1 || Number.isSafeInteger(expected)&&save.wildN-current.base!==expected || clock() - current.at > 600000) return false;
       const elapsed = clock() - current.at;
       const count = save.wildN - current.base, experience = xp(save);
       const levels = (save.team || []).map(uid => save.mons?.find(m => m.uid === uid)?.level).join(',');
@@ -151,7 +152,7 @@
         .filter(s => s.chapter !== ch || s.policy !== policy).map(s => ({ ...s,
           savedSeconds: current.ready ? remaining * 60 * (1 / current.perMinute - 1 / s.perMinute) : null }));
     }
-    return { sync, begin, finish, stats, describe, comparison, fastest, clear,
+    return { sync, begin, finish, stats, describe, comparison, fastest, clear, discardCycle:()=>{cycle=null;},
       get testing() { return testing; },
       toggleTest() { testing = !testing; pool = null; if (testing) samples.clear(); },
       records(policy) { return Object.entries(history).filter(([k]) => k.endsWith(':' + policy))
@@ -162,8 +163,8 @@
         layouts.set(ch, { nodes, opening: segment(nodes), grass: segment(nodes, 'grass') });
         if (layouts.size > 24) layouts.delete(layouts.keys().next().value);
       },
-      reset: () => { cycle = null; pool = null; ranking = null; testing = false; },
+      reset: (preserveTest=false) => { cycle = null; pool = null; ranking = null; if(!preserveTest)testing = false; },
       get cycling() { return !!cycle; } };
   }
-  root.PCG_PADDING_STRATEGY = { defaults, normalize, available, candidates, ordinary, segment, create };
+  root.PCG_PADDING_STRATEGY = { defaults, maxRouteWild, normalize, available, candidates, ordinary, segment, create };
 })(typeof window !== 'undefined' ? window : globalThis);

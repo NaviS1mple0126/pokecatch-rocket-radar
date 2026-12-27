@@ -52,7 +52,7 @@
         const rules=ns.EVOLUTIONS[m.id];if(!Array.isArray(rules)||!rules.length||rules.length>12)continue;
         // Avoid invoking native eligibility for any candidate with unknown/special branch or no potential gain.
         const possible=rules.filter(e=>obj(e)&&pos(e.to)&&!variable.has(e.to)&&forms.baseOf(e.to)===e.to&&g.DEX?.[e.to]&&dexMissing(s,e.to)&&
-          ((pos(e.level)&&m.level>=e.level)||typeof e.item==='string'&&/^[\w-]{1,64}$/.test(e.item)&&nat(s.items[e.item]??0)));
+          (pos(e.level)&&(m.level>=e.level||['day','night'].includes(config.TIME_EVOLUTIONS[e.to]))||typeof e.item==='string'&&/^[\w-]{1,64}$/.test(e.item)&&nat(s.items[e.item]??0)));
         if(!possible.length)continue;candidates.push([m,rules,possible]);
       }
       // Bound the scan before entering game helpers. Very large uncertain inventories don't imply no missed candidates.
@@ -71,19 +71,31 @@
               row.item=e.item;
               if(!row.ready){const price=purchase(e.item);row.buyable=price!==null;if(row.buyable)row.price=price;}
             }
-            const old=seenTargets.get(e.to);if(!old||row.ready&&!old.ready||row.ready===old.ready&&m.uid<old.uid)seenTargets.set(e.to,row);
+            const old=seenTargets.get(e.to);if(!old||row.ready&&!old.ready||old.kind==='training'||row.ready===old.ready&&m.uid<old.uid)seenTargets.set(e.to,row);
           };
           // Native levelEvolution can invoke Xo()/team normalization for party predicates. Do not call it
           // unless all possible level branches are simple (no party/weather/flip/variable-form effects).
-          if(possible.some(e=>e.level)&&rules.every(e=>!e.level||(!e.party&&!e.weather&&!config.FLIP_EVOLUTIONS?.[e.to]&&!variable.has(e.to))))push(g.levelEvolution(m),'level');
+          const simpleLevels=rules.every(e=>!e.level||(!e.party&&!e.weather&&!config.FLIP_EVOLUTIONS?.[e.to]&&!variable.has(e.to)));
+          if(simpleLevels&&possible.some(e=>pos(e.level)&&m.level>=e.level))push(g.levelEvolution(m),'level');
+          // Current time-limited window only: verify original rank-0 individual, region/cap and
+          // native family duplicate guard. Do not call levelEvolution on a fabricated higher level.
+          if(simpleLevels&&typeof g.evoBlocked==='function'&&typeof g.reached==='function'&&typeof g.capFor==='function')for(const e of possible){
+            const when=config.TIME_EVOLUTIONS[e.to],base=forms.baseOf(e.to);
+            if(!pos(e.level)||m.level>=e.level||e.item||e.party||e.weather||!['day','night'].includes(when)||ns.DAYTIME.matches(when)!==true||
+              !contributions.has(base)||g.shinyGot(base)!==false||g.reached(e.to)!==true||g.evoBlocked(m,e.to)!==false||!pos(g.capFor(m))||g.capFor(m)<e.level||only&&only.to!==e.to)continue;
+            const row={uid:m.uid,id:m.id,to:e.to,bonus:true,kind:'training',ready:false,level:m.level,required:e.level,when};
+            const old=seenTargets.get(e.to);if(!old||old.kind==='training'&&(row.level>old.level||row.level===old.level&&m.uid<old.uid))seenTargets.set(e.to,row);
+          }
           if(possible.some(e=>e.item)&&g.bagOk(m)===null){
             const available=g.itemEvolutions(m);if(Array.isArray(available))for(const e of available)
               if(typeof e?.item==='string'){const amount=g.itemCount(e.item);if(nat(amount)&&amount===(s.items[e.item]??0))push(e,'item',amount);}
           }
         }
       });
-      const all=[...seenTargets.values()].sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(b.bonus)-Number(a.bonus)||a.to-b.to||a.uid.localeCompare(b.uid));
-      return {scope,observedAt,count:all.length,readyCount:all.filter(x=>x.ready).length,entries:all.slice(0,3)};
+      const all=[...seenTargets.values()].sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(b.kind==='training')-Number(a.kind==='training')||Number(b.bonus)-Number(a.bonus)||a.to-b.to||a.uid.localeCompare(b.uid));
+      const entries=all.slice(0,3),training=all.find(x=>x.kind==='training');
+      if(training&&!entries.some(x=>x.kind==='training'))entries[2]=training;
+      return {scope,observedAt,count:all.length,readyCount:all.filter(x=>x.ready).length,trainingCount:all.filter(x=>x.kind==='training').length,entries};
     }catch{return null;}
   }
   root.PCG_TODAY_EVOLUTION_NATIVE={read};
