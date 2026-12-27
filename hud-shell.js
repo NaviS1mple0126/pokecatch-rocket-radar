@@ -196,7 +196,7 @@
       if(!pages[next]||next===current)return false;
       closeTaskMenu();if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
-      if(next==='settings'||next==='detail'){back=current==='detail'?back:current;focusBack=source||doc.activeElement;}
+      if(next==='settings'||next==='detail'){back=current==='detail'||current==='settings'?back:current;if(back!=='home'&&back!=='browser')back='home';focusBack=source||doc.activeElement;}
       current=next;road.dataset.view=next;const mode=next==='detail'?back:next;if(mode!=='settings')placeContext(mode);syncTabs(mode);placePadding();
       for(const [key,el] of Object.entries(pages))el.hidden=key!==next&&!(next==='detail'&&key===back);
       const toggle=get('pc-road-task-detail');

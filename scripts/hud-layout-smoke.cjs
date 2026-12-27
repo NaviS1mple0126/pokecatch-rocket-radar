@@ -891,7 +891,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await roadView('home');
     for(const page of ['home','settings','detail','browser']){
       await roadView(page);
-      assert.deepEqual(await taskBarHit(),{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
+      const actionHit=await taskBarHit();if(!actionHit.controls)console.log('任务动作命中诊断',await game(`(()=>['pc-road-task-pause','pc-road-task-more','pc-road-task-change'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect(),node=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,disabled:e.disabled,rect:r.toJSON(),hit:node?.id||node?.className,view:document.getElementById('pc-road-panel').dataset.view};}))()`));assert.deepEqual(actionHit,{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
     }
     const beforeName=await game('document.querySelector("#pc-track .pc-track-heading strong")?.textContent');
     await game('document.getElementById("pc-road-task-change").click();true');
