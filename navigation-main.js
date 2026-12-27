@@ -21,7 +21,7 @@
       return value;
     }
   });
-  root.Proxy = capture; root.PCG_BIND_MON_TIERS?.(()=>namespace?.Game);
+  root.Proxy = capture; root.PCG_BIND_MON_TIERS?.(()=>namespace?.Game,()=>namespace);
   root.setTimeout(restore, 90000);
   root.addEventListener('pagehide', () => { nurseryGrant=null; restore(); }, { once: true });
   function context() {
@@ -994,6 +994,6 @@
         : request.command === 'probe' ? { available: true, state: probe(c) }
           : liveFrame(request,c);
     } catch { result = { available: false }; }
-    root.document.dispatchEvent(new root.CustomEvent(replyEvent, { detail: JSON.stringify({ id: request?.id, result }) }));
+    root.document.dispatchEvent(new root.CustomEvent(replyEvent, { detail: root.PCG_TRADE_NATIVE?.bridgeReply?.(request,result) ?? JSON.stringify({ id: request?.id, result }) }));
   });
 })(window);

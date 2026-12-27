@@ -247,3 +247,24 @@ test('NPC 市场选择和过期核实同用游戏原生时钟，不因电脑时�
  const status=h.status();assert.equal(stamp,market);assert.ok(status.board.some(r=>r.offerId===spec.id));assert.equal(status.ready,true);assert.deepEqual(h.clicks,[]);
  h.advance(2000);assert.ok(!h.status().board.some(r=>r.offerId===spec.id));
 });
+
+test('某原生候选预演异常不吞掉全部状态，保留挂单和额度、禁止即时执行',()=>{
+ const h=harness();h.g.tradePreview=()=>{throw Error('原生预演异常');};
+ const s=h.status();assert.equal(s.boardReady,false);assert.match(s.boardReason,/订单.*读取异常/);assert.equal(s.ready,true);assert.equal(s.quotas[0].available,5);assert.equal(s.board.length,0);
+});
+test('大库存和 NPC 订单跨世界桥避免重复字段，超出上限仍返回明确原因而非空响应',()=>{
+ const root={};vm.runInNewContext(source,{window:root});
+ const board=Array.from({length:18000},(_,i)=>({offerId:'world-'+i,uid:'u'+i,give:123,want:234,level:99,walletKey:'0',region:'kanto',fee:75000}));
+ const s={scope:'account',day:'2026-12-26',ready:true,boardReady:true,board,immediate:board,offers:[],orders:[],owned:[{uid:'u1'}],quotas:[{tier:0,available:5}]};
+ const request={command:'tradeStatus',id:1,scanView:true};
+ const good=JSON.parse(root.PCG_TRADE_NATIVE.bridgeReply(request,{available:true,status:{...s,board:board.slice(0,5000)}})).result.status;
+ assert.equal(good.boardReady,true);assert.equal(good.board.length,5000);assert.equal(good.immediate,undefined);assert.equal(good.owned,undefined);
+ const out=root.PCG_TRADE_NATIVE.bridgeReply(request,{available:true,status:s});assert.ok(out.length<=2097152);
+ const bad=JSON.parse(out).result.status;assert.equal(bad.boardReady,false);assert.match(bad.boardReason,/安全上限/);assert.equal(bad.quotas[0].available,5);
+ const full=JSON.parse(root.PCG_TRADE_NATIVE.bridgeReply({...request,scanView:false},{available:true,status:{...s,board:board.slice(0,5000)}})).result.status;assert.equal(full.owned[0].uid,'u1');
+});
+
+test('某个 NPC 报价异常时其余精灵仍可匹配，不冒充完整空市场',()=>{
+ const h=harness();h.g.tradePreview=(id,shiny,reg,opt,level)=>{if(level===20)throw Error('单个预演异常');return {id,dup:false};};
+ const s=h.status();assert.equal(s.boardReady,true);assert.equal(s.board.length,1);assert.equal(s.board[0].uid,'u2');assert.match(s.boardReason,/部分/);
+});

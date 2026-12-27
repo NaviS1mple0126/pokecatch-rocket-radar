@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const {load,root}=require('./helpers.cjs');
 function make(){
+ let advance=0,openReply=null;
  const c=load();
  for(const f of ['trade-plan.js','trade-auto-ui.js','trade-plan-ui.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),c);
  const api=c.PCG_TRADE_AUTO_UI;
@@ -14,8 +15,8 @@ function make(){
  const s={scope,day,resetAt:source.resetAt,ready:true,boardReady:true,board:[step],wallets:{all:100000},quotas:source.quotas,offers:[],slots:0};
  let started=[],opened=[],renderCount=0,paused=0,restored=0,state={phase:'off',scope:null},status=s;
  const session={state:()=>state,restore:async()=>{restored++;},start:async p=>{started.push(p);state={scope,active:true,phase:'running',text:'已开始',counts:{total:1,success:0,open:0},fees:{success:0,loss:0,locked:0,refunded:0},jobs:p.jobs};},pause:async()=>{paused++;state={...state,active:false,phase:'paused'};},pulse:async()=>{}};
- const bind=api.bind(id=>els.get(id),{session,readPlan:()=>source,readStatus:()=>status,readFresh:()=>source,open:scope=>opened.push(scope),visible:()=>true,clock:()=>at,refresh:()=>{renderCount++;}});
- return {c,api,html,get,bind,s,source,session,started,opened,paused:()=>paused,restored:()=>restored,renderCount:()=>renderCount,setStatus:x=>{status=x;}};
+ const bind=api.bind(id=>els.get(id),{session,readPlan:()=>source,readStatus:()=>status,readFresh:()=>source,open:scope=>{opened.push(scope);return openReply;},visible:()=>true,clock:()=>at+advance,refresh:()=>{renderCount++;}});
+ return {c,api,html,get,bind,s,source,session,started,opened,paused:()=>paused,restored:()=>restored,renderCount:()=>renderCount,setStatus:x=>{status=x;},advance:ms=>{advance+=ms;},openReply:x=>{openReply=x;}};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('真实市场即时单满挂单位仍可一键授权，默认没有主动撤单损失',async()=>{
@@ -147,4 +148,16 @@ test('扫描按钮在市场状态暂时缺失时仍向已核实账号请求打�
  h.source.complete=true;h.setStatus(h.s);h.bind.render();await settle();
  assert.ok(h.renderCount()>0,'市场就绪后立即重读方案而不是等待旧缓存过期');
  assert.equal(h.get('start').disabled,false);assert.match(h.get('auto-summary').innerHTML,/可立即交换/);
+});
+
+test('NPC 扫描十秒内明确结束，已打开市场不反复点击，推荐挂单独立展示',async()=>{
+ const h=make();h.source.slots=1;h.source.targets=[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:15}]}];
+ h.setStatus({...h.s,slots:1,boardReady:false,board:[],boardReason:'原生 NPC 订单读取异常'});
+ h.openReply({called:true,phase:'opened'});h.bind.render();await settle();
+ h.get('open-native').onclick({isTrusted:true});assert.match(h.get('auto-summary').innerHTML,/剩余 10 秒.*读取异常/);
+ assert.match(h.get('post-summary').textContent,/预计/);
+ h.advance(5000);h.bind.render();assert.match(h.get('auto-summary').innerHTML,/剩余 5 秒/);assert.equal(h.opened.length,1);
+ h.advance(5000);h.bind.render();assert.match(h.get('auto-summary').innerHTML,/扫描超时.*读取异常/);assert.equal(h.opened.length,1);
+ h.advance(15000);h.bind.render();assert.match(h.get('auto-summary').innerHTML,/扫描超时/);assert.equal(h.get('start').disabled,true);
+ h.setStatus({...h.s,slots:1});h.bind.render();assert.match(h.get('auto-summary').innerHTML,/可立即交换/);
 });

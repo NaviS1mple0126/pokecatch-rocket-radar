@@ -11,7 +11,7 @@
       .filter(id=>integer(id)&&id!==90125).sort((a,b)=>a-b).map(id=>{
         const base=root.PCG_SHINY_BONUS.baseOf(id), contribution=root.PCG_SHINY_BONUS.contribution(id);
         const region=root.PC_ENCOUNTER_DATA?.regions?.find(r=>base>=r.dex[0]&&base<=r.dex[1])?.key||'other';
-        return {id,base,region,contribution,name:root.PC_DATA?.[id]?.n||('#'+id+' 特殊形态')};
+        return {id,base,region,contribution,name:root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id+' 特殊形态'),alias:root.PC_DATA?.[id]?.n||''};
       });
   }
   function regionOpen(save,key){
@@ -72,16 +72,22 @@
       const lookupIds=[...new Set(ids.flatMap(id=>[...ancestors(id,graph)]))];
       const choices=[];
       if(registered===false&&stockState==='evolve')for(const id of ids){
-        const seen=new Set([id]);let parent=graph.parent.get(id),distance=1;
+        const seen=new Set([id]);let parent=graph.parent.get(id),distance=1,next=id;
         while(integer(parent)&&!seen.has(parent)){
-          seen.add(parent);for(const m of inPc[t].get(parent)||[])choices.push({uid:m.uid,id:m.id,shiny:!!m.shiny,level:m.level||0,distance});
-          parent=graph.parent.get(parent);distance++;
+          seen.add(parent);for(const m of inPc[t].get(parent)||[])choices.push({uid:m.uid,id:m.id,shiny:!!m.shiny,level:m.level||0,distance,next});
+          next=parent;parent=graph.parent.get(parent);distance++;
         }
       }
       choices.sort((a,b)=>a.distance-b.distance||b.level-a.level||a.uid.localeCompare(b.uid));
-      const target=choices[0];const evolveSource=target?{uid:target.uid,id:target.id,shiny:target.shiny}:null;
+      const target=choices[0],req=target?root.PCG_MON_VISUALS?.evolutionCondition?.(target.id,target.next):null;
+      const hints=[];if(target&&req?.level&&target.level<req.level)hints.push((target.level?'Lv.'+target.level+' → ':'需 ')+'Lv.'+req.level);
+      if(req?.time)hints.push(req.time==='night'?'夜间':'白天');
+      if(req?.item)hints.push('道具进化');if(req?.extra)hints.push('特殊条件');if(target?.distance>1)hints.push('多阶段');
+      const needsTraining=!!(target&&req?.level&&target.level<req.level);
+      const evolveHint=hints.join(' · '),evolveAction=needsTraining?'去培养':evolveHint?'查看进化':'去进化';
+      const evolveSource=target?{uid:target.uid,id:target.id,shiny:target.shiny}:null;
       const noBonus=row.contribution===null||mode==='forms'&&registered===false&&registeredBases.has(row.contribution);
-      return {...row,mode,registered,noBonus,natureOwned:!!natureIds?.has(row.id)&&holder[t].has(row.id),held:stockKnown?held:null,stockState,status,canEvolve,evolveSource,lookupIds,regionLocked:regionOpen(save,row.region)===false};
+      return {...row,mode,registered,noBonus,natureOwned:!!natureIds?.has(row.id)&&holder[t].has(row.id),held:stockKnown?held:null,stockState,status,canEvolve,evolveSource,evolveHint,evolveAction,needsTraining,lookupIds,regionLocked:regionOpen(save,row.region)===false};
     }
     const rows={ordinary:[],forms:[],bonus:[]};
     for(const row of all){
@@ -101,7 +107,7 @@
     return (model?.rows?.[mode]||[]).filter(row=>(region==='all'||row.region===region)&&
       (stock==='all'||stock==='registered'&&row.registered===true||stock==='missing'&&row.registered===false||
         stock==='noBonus'&&row.noBonus||stock===row.stockState&&(stock!=='evolve'||row.registered===false))&&
-      (!query||String(row.id).includes(query)||row.name.toLocaleLowerCase().includes(query)));
+      (!query||String(row.id).includes(query)||row.name.toLocaleLowerCase().includes(query)||row.alias.toLocaleLowerCase().includes(query)));
   }
   function lookup(row,scope){
     if(!scope||!row||row.mode==='ordinary'||row.registered!==false||row.stockState!=='catch'||!row.lookupIds?.length)return null;
@@ -124,7 +130,7 @@
       const snapshot=read(), id=snapshot&&root.PCG_BERRIES.scope(snapshot.live);
       if(!snapshot||!id){scope='';lastKey='';model=null;visible=[];repaint(get('summary'),'','summary');repaint(get('rows'),'','rows');get('status').textContent='等待当前账号实时图鉴';get('page').textContent='—';get('prev').disabled=get('next').disabled=true;return;}
       if(scope!==id){scope=id;notice=null;page=0;lastKey='';model=null;}
-      const key=JSON.stringify([id,Object.entries(snapshot.live.dex||{}).map(([n,r])=>[n,r?.n,r?.shiny]),snapshot.live.adv?.unlocked,snapshot.live.regionUnlocked,
+      const catalogReady=root.PCG_MON_VISUALS?.catalog?.(),key=JSON.stringify([id,root.document?.documentElement?.lang,catalogReady?.localized??null,catalogReady?.conditions?.size??0,Object.entries(snapshot.live.dex||{}).map(([n,r])=>[n,r?.n,r?.shiny]),snapshot.live.adv?.unlocked,snapshot.live.regionUnlocked,
         snapshot.stock&&Array.isArray(snapshot.stock.mons)?[root.PCG_SHINY_INVENTORY.individuals(snapshot.stock).map(m=>[m.uid,m.id,m.shiny,m.level]),
           snapshot.stock.mons.map(m=>[m?.uid,!!m?.lent]),[...awayUids(snapshot.stock)]]:null]);
       if(key!==lastKey||!model){lastKey=key;model=project(snapshot.live,snapshot.stock);}
@@ -141,10 +147,10 @@
       repaint(get('rows'),visible.map(row=>{
         const state=row.registered===null?'unknown':row.registered?'registered':row.stockState;
         const action=evolutionTarget(row,scope);
-        const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):stateLabels[row.stockState]+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
+        const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):(row.stockState==='evolve'&&row.needsTraining?'库存待培养':stateLabels[row.stockState])+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
         return '<article class="pc-dex-row"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
-          (mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
-          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">去进化</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
+          (row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
+          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':lookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">查候选</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;
     }

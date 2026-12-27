@@ -33,14 +33,40 @@
     };
   }
   // 已打包实力榜含完整 Mega 中文名；只读显示，不覆盖捕捉图鉴的进化数据。
-  let namedSource, named = new Map();
+  let namedSource, named = new Map(), nativeCatalog=null, catalogLanguage='', catalogAt=-Infinity, readingCatalog=false;
+  const zhNameFallback={675:'霸道熊猫'}; // Native Chinese label; preserve the older name as a search alias.
+  root.document?.addEventListener?.('pcg-mon-catalog-result',event=>{
+    if(!readingCatalog||typeof event.detail!=='string'||event.detail.length>400000)return;
+    try{
+      const value=JSON.parse(event.detail);
+      if(!Array.isArray(value.names)||!Array.isArray(value.conditions)||value.names.length>3000||value.conditions.length>4000)return;
+      const names=new Map(value.names.filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0])&&typeof r[1]==='string'&&r[1].length<=100&&/[\u3400-\u9fff]/.test(r[1])));
+      const conditions=new Map(value.conditions.filter(r=>Array.isArray(r)&&Number.isSafeInteger(r[0])&&Number.isSafeInteger(r[1])&&(r[2]===null||Number.isSafeInteger(r[2])&&r[2]>0)&&[null,'day','night'].includes(r[3])&&typeof r[4]==='boolean'&&typeof r[5]==='boolean').map(r=>[r[0]+':'+r[1],{level:r[2],time:r[3],item:r[4],extra:r[5]}]));
+      // Before the game localizes its dex names, retry instead of caching French labels.
+      if(names.size||conditions.size)nativeCatalog={names,conditions,localized:names.size>0};
+    }catch{}
+  });
+  function catalog(){
+    const lang=root.document?.documentElement?.lang||'';
+    if(lang!==catalogLanguage){catalogLanguage=lang;nativeCatalog=null;catalogAt=-Infinity;}
+    if((!nativeCatalog||!nativeCatalog.localized&&/^zh/i.test(lang))&&Date.now()-catalogAt>=1000&&root.document?.dispatchEvent&&typeof root.CustomEvent==='function'){
+      catalogAt=Date.now();readingCatalog=true;try{root.document.dispatchEvent(new root.CustomEvent('pcg-mon-catalog-read'));}finally{readingCatalog=false;}
+    }
+    return nativeCatalog;
+  }
+  function evolutionCondition(from,to){
+    const known=catalog()?.conditions.get(from+':'+to);if(known)return known;
+    const edge=root.PC_ENCOUNTER_DATA?.evolutions?.[from]?.find(e=>e.to===to);
+    const levels=root.PC_CATCH?.prevoLevel||{},level=edge?.level??levels[to]??null;
+    return {level,time:to===675?'night':null,item:!!edge?.item,extra:!!(edge?.party||edge?.weather)};
+  }
   function name(id) {
     const current = root.PCG_RANKING_DATA?.mons;
     if (current && current !== namedSource) {
       namedSource = current;
       named = new Map(current.filter(row => Number.isSafeInteger(row[0]) && typeof row[1] === 'string').map(row => [row[0], row[1]]));
     }
-    return root.PC_DATA?.[id]?.n || named.get(id) || (Number.isSafeInteger(id) ? '#' + id : '待核实');
+    return catalog()?.names.get(id) || zhNameFallback[id] || root.PC_DATA?.[id]?.n || named.get(id) || (Number.isSafeInteger(id) ? '#' + id : '待核实');
   }
   const ball = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h5m6 0h5"/><circle cx="12" cy="12" r="3"/></svg>';
   const tierVisuals=new Map();
@@ -158,6 +184,6 @@
       img.hidden=true;
     },true);
   }
-  root.PCG_MON_VISUALS = { name, thumb, gameIcon, fitAlpha };
+  root.PCG_MON_VISUALS = { name, catalog, evolutionCondition, thumb, gameIcon, fitAlpha };
 
 })(typeof window !== 'undefined' ? window : globalThis);

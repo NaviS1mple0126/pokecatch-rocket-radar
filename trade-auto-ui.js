@@ -64,7 +64,7 @@
   function bind($,{session,readPlan,readStatus,readFresh,scopeRead,open,visible=()=>true,clock=Date.now,refresh=()=>{},prefs,waitStore,guard=()=>true}={}){
     const get=id=>$('pc-trade-'+id);
     if(!session||!['post-start','post-summary','advice','auto-summary','auto-plan','open-native','budget','attempts','speed','loss','loss-row','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
-    let managedSpeed=false,managedLimit=null,current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,feedback='',feedbackUntil=0;
+    let managedSpeed=false,managedLimit=null,current=null,posting=null,currentKey='',postKey='',postPressed=null,latestStatus=null,scope='',loading=false,restoring=false,starting=false,at=0,pressed=null,lastPlan='',scanScope='',scanUntil=0,scanOpened=false,scanReason='',scanMessage='',feedback='',feedbackUntil=0;
     let cfg=null,writing=false,generation=0,lastScan=-Infinity,lastOpen=-Infinity,turn='accept',hints={},prefError='';
     let anchor=null,nextScan=0,clockStoreOK=true;
     const timeLabel=at=>new Date(at).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false});
@@ -118,9 +118,9 @@
     const number=(input,fallback)=>input===''?fallback:(/^\d+$/.test(String(input))&&Number.isSafeInteger(Number(input))?Number(input):null);
     function proposal(s,native,post=false,auto=false){
       if(!native)return {ready:false,reason:'原生交换状态未读取，可扫描游戏市场重试'};
+      if(!post&&native.boardReady!==true)return {ready:false,reason:native.boardReason||native.reason||'等待游戏市场就绪，可扫描原生市场'};
       if(!s?.complete)return {ready:false,reason:native.reason||s?.reason||'等待库存与图鉴数据核实，可重新扫描'};
       if(native.scope!==s.scope||native.day!==s.day)return {ready:false,reason:'游戏账号或今日日期待同步，请重新扫描'};
-      if(!post&&native.ready===false&&native.boardReady!==true)return {ready:false,reason:native.reason||'等待游戏市场就绪'};
       const daily=auto?session.daily(native.day):null;
       const budget=auto?Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-daily.net):number(get('budget').value,Number.MAX_SAFE_INTEGER),maxAttempts=post?(auto?cfg.attempts:number(get('attempts').value,3)):1;
       if(auto&&budget===0)return {ready:false,reason:'已达每日总费用上限'};
@@ -132,7 +132,7 @@
       const unused=o=>(!auto||!daily.keys.includes(post?'p:'+o.want:'a:'+o.offerId))&&!retained.some(j=>j.uid===o.uid||j.want===o.want||j.offerId&&j.offerId===o.offerId);
       const snap={...s,offers:native.offers||s.offers,quotas:native.quotas||s.quotas,slots:native.slots??s.slots,wallets:{...s.wallets,...native.wallets},immediate:post?[]:(native.board||[]).filter(unused),targets:post?s.targets.filter(t=>(!auto||!daily.keys.includes('p:'+t.want))&&!retained.some(j=>j.want===t.want)).map(t=>({...t,options:t.options.filter(unused)})):[]};
       const batch=root.PCG_TRADE_PLAN?.batch?.(snap,{budget});
-      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&native.boardReady!==true?'暂未读到 NPC 订单，可扫描原生市场':!post&&!snap.immediate.length?'暂无匹配的 NPC 订单':batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
+      if(!batch?.ready||!batch.steps?.length)return {ready:false,reason:!post&&!snap.immediate.length?(native.boardReason||'暂无匹配的 NPC 订单'):batch?.reason||(post?'暂无安全挂单':'暂无即时单')};
       const maxCost=budget===Number.MAX_SAFE_INTEGER?batch.cost+loss:budget;
       if(!Number.isSafeInteger(maxCost))return {ready:false,reason:'费用超出有效范围'};
       const plan={scope:s.scope,day:native.day,resetAt:native.resetAt,maxCost,maxLoss:loss,maxAttempts,allowCancel:speed,...(speed?{speedMode:true}:{}),jobs:batch.steps};
@@ -169,8 +169,8 @@
       const standing=!!(cfg?.accept||cfg?.post),show=available&&!starting&&!restoring&&!standing;
       get('post-summary').textContent=wait?(wait+(/持久交换记录核对失败|读取作业失败|storage/i.test(wait)?'。请刷新游戏重新核对，勿重复提交。':'')):(feedback&&clock()<feedbackUntil?feedback:posting.ready?posting.batch.steps.length+' 笔 · 预计 '+money(posting.batch.cost)+' · 退费后最多尝试 '+posting.plan.maxAttempts+' 次'+(posting.plan.speedMode?' · 省时额外最多 '+money(posting.plan.maxLoss):''):posting.reason||(canResume?'上次交易已暂停，可点继续交换':'正在执行其他交易'));
       get('post-start').disabled=!show||!posting.ready||!!wait;
-      get('auto-summary').innerHTML=available&&current.ready&&!wait&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
-        '<span>'+esc(feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
+      get('auto-summary').innerHTML=available&&current.ready&&!wait&&!scanScope&&!scanMessage&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
+        '<span>'+esc(scanScope||scanMessage?scanMessage:feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
       const html=available&&current.ready?cards(batch.steps):'';
       if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
@@ -209,13 +209,17 @@
       try{latestStatus=readStatus?.()||null;}catch{latestStatus=null;}
       if(latestStatus)void restore(latestStatus);
       if(scanScope){
-        if(active()||starting||!visible()){scanScope='';feedback='';}
-        else if(scanAccount()!==scanScope||latestStatus?.scope&&latestStatus.scope!==scanScope){scanScope='';feedback='游戏账号已变化，请重新扫描';feedbackUntil=clock()+8000;}
-        else if(clock()>scanUntil){scanScope='';feedback='扫描暂未完成，请检查游戏交换页或稍后重试';feedbackUntil=clock()+8000;}
-        else if(latestStatus?.scope===scanScope&&latestStatus.boardReady===true){scanScope='';feedback='';refresh();}
-        else {let result;try{result=open?.(scanScope);}catch{/* bridge may be temporarily unavailable */}
-          feedback=result?.called?(latestStatus?.ready===false&&latestStatus.reason?'已打开游戏市场 · '+latestStatus.reason:'正在读取 NPC 订单'):result?.reason||latestStatus?.reason||'等待原生市场响应，正在重新读取';feedbackUntil=clock()+2500;}
-      }
+        if(active()||starting||!visible()){scanScope='';scanMessage='';}
+        else if(scanAccount()!==scanScope||latestStatus?.scope&&latestStatus.scope!==scanScope){scanScope='';scanMessage='游戏账号已变化，请重新扫描';}
+        else if(latestStatus?.scope===scanScope&&latestStatus.boardReady===true){scanScope='';scanMessage='';refresh();}
+        else if(clock()>=scanUntil){scanScope='';scanMessage='扫描超时 · '+(scanReason||'游戏没有返回订单，请打开原生交换页重试');}
+        else {
+          let result;if(!scanOpened)try{result=open?.(scanScope);}catch{/* bridge may be temporarily unavailable */}
+          if(result?.called&&result.phase==='opened')scanOpened=true;
+          scanReason=latestStatus?.boardReason||latestStatus?.reason||result?.reason||(!latestStatus?'游戏交换数据未返回':scanOpened?'已打开市场，未取得订单':'等待原生市场响应');
+          scanMessage='扫描中（剩余 '+Math.max(1,Math.ceil((scanUntil-clock())/1000))+' 秒） · '+scanReason;
+        }
+      }else if(latestStatus?.boardReady===true)scanMessage='';
     }
     async function autoScan(){
       if(!cfg||!scope||writing||starting||restoring||(!cfg.accept&&!cfg.post)||clock()-lastScan<15000||scopeRead?.()!==scope)return;
@@ -255,6 +259,7 @@
       }
     }
     function tick(){
+      if(scanScope&&clock()>=scanUntil){scanScope='';scanMessage='扫描超时 · '+(scanReason||'游戏没有返回订单，请打开原生交换页重试');if(visible())render();}
       const live=visible(),state=session.watchState?.()||session.state(),isActive=!!(state?.active||state?.working);
       const follow=!!state?.pending||(state?.counts?.open??0)>0;
       if(loading||clock()-at<1000)return;at=clock();
@@ -317,7 +322,7 @@
       }catch{feedback='暂时无法挂单，请刷新再试';feedbackUntil=clock()+5000;}finally{starting=false;render();}
     };
     get('pause').onclick=e=>{if(e?.isTrusted!==false&&!get('pause').disabled)void Promise.resolve(session.pause()).finally(render);};
-    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=scanAccount();scanUntil=clock()+120000;read();at=clock();render();}};
+    get('open-native').onclick=e=>{if(e?.isTrusted!==false&&!get('open-native').disabled){scanScope=scanAccount();scanUntil=clock()+10000;scanOpened=false;scanReason='';scanMessage='';read();at=clock();render();}};
     function todaySummary(account){
       if(!account||scope!==account)return null;const st=session.state(),same=st.scope===account,review=same&&st.phase==='blocked'&&typeof st.blocked==='string'&&!!st.blocked;
       return {scope:account,enabled:!!(cfg?.accept||cfg?.post),active:same&&st.active===true,pending:same&&!!st.pending,needsReview:review,reason:review?st.blocked.slice(0,120):''};
@@ -358,7 +363,7 @@
       refresh:()=>options.refresh?.(),status:()=>{if(options.visible?.())ui?.renderState?.();}});
     const waitKey=id=>'pcg.trade.market-wait.v1:'+encodeURIComponent(id);
     const waitStore={async read(id){const k=waitKey(id);return (await storage.get(k))?.[k];},async write(id,v){await storage.set({[waitKey(id)]:v});}};
-    ui=bind($,{...options,prefs,waitStore,session,readStatus:()=>nav.tradeStatus(),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
+    ui=bind($,{...options,prefs,waitStore,session,readStatus:()=>nav.tradeStatus({scanView:true}),readFresh:()=>nav.tradePlan(),scopeRead:()=>nav.liveScope?.(),open:scope=>{if(options.guard?.(false)===false)return {called:false,reason:'等待游戏操作结束，再扫描 NPC 订单'};if(!options.lock?.())return {called:false,reason:'其他功能正在操作，稍后自动扫描'};try{return nav.tradeAct({scope,kind:'open'});}finally{options.unlock?.();}}});
     root.chrome?.storage?.onChanged?.addListener((changes,area)=>{if(area!=='local'||!policyScope)return;const id=policyScope,key=prefKey(id);if(Object.hasOwn(changes,key))ui?.externalPrefs?.(id,changes[key].newValue);});
     return ui;
   }

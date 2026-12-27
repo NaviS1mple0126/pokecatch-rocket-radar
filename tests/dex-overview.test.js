@@ -67,9 +67,24 @@ test('实际图鉴UI缺项的去进化按钮打开正确前置，已登记的迟
  c.PCG_NATIVE_NAVIGATION.openDexMon=q=>{actions.push(q);return {ok:true};};
  let collapsed=0;const ui=api.connect(get,()=>assert.fail('去进化不得跳路闪'),{lookup:()=>assert.fail('不查候选')},{opened:()=>collapsed++});
  get('pc-dex-mode').value='forms';get('pc-dex-region').value='all';get('pc-dex-stock').value='evolve';get('pc-dex-search').value='368';
- ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-evolve="368">去进化/);assert.match(get('pc-dex-rows').innerHTML,/\/assets\/pokemon\/art\/shiny\/still\/368\.png/);assert.doesNotMatch(get('pc-dex-rows').innerHTML,/查候选/);
+ ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-evolve="368">查看进化/);assert.match(get('pc-dex-rows').innerHTML,/道具进化/);assert.match(get('pc-dex-rows').innerHTML,/\/assets\/pokemon\/art\/shiny\/still\/368\.png/);assert.doesNotMatch(get('pc-dex-rows').innerHTML,/查候选/);
  get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});
  assert.equal(actions.length,1);assert.equal(actions[0].uid,'x');assert.equal(collapsed,1);
  snapshot={...snapshot,dex:{368:{shiny:true,n:0}}};get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'368'}}});assert.equal(actions.length,1);
  ui.pulse();assert.doesNotMatch(get('pc-dex-rows').innerHTML,/去进化/);
+});
+
+test('顽皮熊猫 Lv.22 的闪光库存可补霸道熊猫，但明确显示 Lv.32 夜间以及培养入口，兼容旧名搜索',()=>{
+ const c=ctx(),api=c.PCG_DEX_OVERVIEW,els=new Map(),actions=[];
+ let snapshot=save({dex:{674:{shiny:true,n:1}},mons:[{uid:'pancham-shiny',id:674,level:22,shiny:true},{uid:'other',id:674,level:50,shiny:false}]});
+ const get=id=>{if(!els.has(id))els.set(id,{});return els.get(id);};
+ c.PCG_SAVE.read=()=>snapshot;c.PCG_NATIVE_NAVIGATION.read=()=>snapshot;
+ c.PCG_NATIVE_NAVIGATION.openDexMon=q=>{actions.push(q);return {ok:true};};
+ const ui=api.connect(get,()=>assert.fail('不切路闪'),{lookup:()=>assert.fail('不查候选')});
+ get('pc-dex-mode').value='forms';get('pc-dex-region').value='all';get('pc-dex-stock').value='evolve';get('pc-dex-search').value='流氓熊猫';
+ ui.pulse();let html=get('pc-dex-rows').innerHTML;
+ assert.match(html,/霸道熊猫/);assert.match(html,/库存待培养/);assert.match(html,/Lv.22 → Lv.32 · 夜间/);assert.match(html,/data-dex-evolve="675">去培养/);
+ get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'675'}}});assert.equal(actions[0].uid,'pancham-shiny');
+ snapshot={...snapshot,mons:[{...snapshot.mons[0],level:32},snapshot.mons[1]]};ui.pulse();html=get('pc-dex-rows').innerHTML;
+ assert.match(html,/夜间/);assert.doesNotMatch(html,/库存待培养|去培养/);assert.match(html,/data-dex-evolve="675">查看进化/);
 });
