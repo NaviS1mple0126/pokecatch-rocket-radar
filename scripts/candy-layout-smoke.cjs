@@ -10,23 +10,26 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     shelf.hidden=true;shelf.style.setProperty('display','none','important');fixture.style.display='contents';shelf.append(...saved);
     fixture.innerHTML=PCG_CANDY_UI.markup();body.append(shelf,fixture);
     const get=k=>fixture.querySelector('#pc-candy-'+k),wrap=fixture.querySelector('.pc-candy'),P=PCG_CANDY_PLANNER,scope='candy-layout-'+size;
-    const mon={uid:'candy-layout-fixture',id:208,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team'};
+    const mon={uid:'candy-layout-fixture',id:208,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:2};
     const stock=Object.fromEntries(P.ITEMS.map(k=>[k,50])),values={'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':10};
-    const candidates=[mon,...Array.from({length:124},(_,i)=>({uid:'fixture-'+i,id:208,shiny:true,rank:2,level:38,cap:100,xp:0,location:'pc'}))];
+    const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:208,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));
+    const full={uid:'team-full',id:208,shiny:true,rank:5,level:100,cap:100,xp:0,location:'team',teamSlot:6,unavailable:'已满级'};
+    const candidates=[team[0],mon,...team.slice(1),full,...Array.from({length:119},(_,i)=>({uid:'fixture-'+i,id:208,shiny:true,rank:2,level:38,cap:100,xp:0,location:'pc'}))];
     let safe=false,arms=0,actions=[],remaining=null,reads=0;
     const native=window.PCG_NATIVE_NAVIGATION;
     function snapshot(input={}){
       const gate={scope,build:'fixture',sourceReady:true,safe,waitable:!safe,reason:safe?'':'队伍成员正在战斗，等待结算',observedAt:Date.now()};
       if(input.gateOnly)return gate;
-      const costs=Array.from({length:101},(_,i)=>i>=mon.level&&i<100?100:0);
-      return {...gate,mon:{...mon},stock:{...stock},values:{...values},costs,region:'kalos'};
+      const raw=input.uid?candidates.find(m=>m.uid===input.uid):mon;if(!raw||raw.unavailable)return null;
+      const costs=Array.from({length:101},(_,i)=>i>=raw.level&&i<100?100:0),{teamSlot,...individual}=raw;
+      return {...gate,mon:individual,stock:{...stock},values:{...values},costs,region:'kalos'};
     }
-    const fake={liveScope:()=>scope,candyInventory:({offset=0,limit=100}={})=>{reads++;return {scope,complete:true,scanId:1,checked:1376,unreadable:0,total:candidates.length,offset,nextOffset:offset+limit<candidates.length?offset+limit:null,rows:candidates.slice(offset,offset+limit).map(m=>({...m})),stock,values};},
+    const fake={liveScope:()=>scope,candyInventory:({offset=0,limit=100}={})=>{reads++;return {scope,complete:true,scanId:1,checked:1376,unreadable:0,teamCount:6,total:candidates.length,offset,nextOffset:offset+limit<candidates.length?offset+limit:null,rows:candidates.slice(offset,offset+limit).map(m=>({...m})),stock,values};},
       candyStatus:snapshot,candyArm(c){
-        if(!safe||!P.same(c.snapshot,snapshot()))return {available:true,called:false,ok:false};
+        if(!safe||c.uid!==mon.uid||!P.same(c.snapshot,snapshot()))return {available:true,called:false,ok:false};
         arms++;remaining={...c.use};return {available:true,ok:true,grant:arms,expires:Date.now()+60000};
       },candyAct(i,g){
-        const before=snapshot();if(!safe||g!==arms||!P.same(i.before,before)||!remaining[i.key])return {available:true,called:false,ok:false};
+        const before=snapshot();if(!safe||i.uid!==mon.uid||g!==arms||!P.same(i.before,before)||!remaining[i.key])return {available:true,called:false,ok:false};
         const after=P.next(before,i.key);Object.assign(mon,after);stock[i.key]--;remaining[i.key]--;actions.push({safe,uid:i.uid,key:i.key});
         return {available:true,ok:true,called:true,after:snapshot(),finished:!Object.values(remaining).some(n=>n>0)};
       },candyDisarm(){}};
@@ -37,7 +40,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const top=Math.max(0,clip.top,tabRect.height?tabRect.bottom:0);
       return r.height>0&&r.width>0&&r.top>=top-1&&r.bottom<=Math.min(innerHeight,clip.bottom)+1&&r.left>=Math.max(0,clip.left)-1&&r.right<=Math.min(innerWidth,clip.right)+1;
     }
-    function point(key='start'){const el=get(key),r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,clickable:!el.disabled&&inClip(el)&&r.height>=32&&(hit===el||el.contains(hit))};}
+    function point(key='start'){const el=typeof key==='string'?get(key):key,r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,clickable:!el.disabled&&inClip(el)&&r.height>=32&&(hit===el||el.contains(hit))};}
     function firstScreen(){return ['target','policy-open','budget','start'].every(k=>inClip(get(k)))&&scroller.scrollTop===0&&point().clickable;}
     async function stickyStop(){
       get('breakdown').open=true;
@@ -67,14 +70,20 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return point();
       },
       changedInventory(){stock['rare-candy']++;safe=true;},
-      async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
-    ui.pulse();await drive(4);
-    const initial=get('ranked').checked&&get('shiny').checked&&!get('legend').checked;
-    const list=get('list'),multi=/125 只.*1 \/ 5/.test(get('page').textContent)&&list.scrollHeight>list.clientHeight;
-    list.scrollTop=list.scrollHeight;get('next').click();const resetScroll=list.scrollTop===0&&/2 \/ 5/.test(get('page').textContent);get('prev').click();
-    const row=list.querySelector('[data-uid="'+mon.uid+'"]');if(!row)throw Error('未读到已升阶异色未满级的模拟个体');
-    row.click();const target=get('target');if(target.value!=='100')throw Error('目标应默认游戏当前上限');
-    target.value='62';target.dispatchEvent(new Event('input',{bubbles:true}));
+      async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
+    ui.pulse();await drive(5);
+    const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
+    const list=get('list'),teamDefault=get('list-team').getAttribute('aria-pressed')==='true'&&get('list-team').textContent==='我的队伍 6',noPaging=get('pagination').hidden&&get('page-wrap').hidden;
+    const hiddenStock=get('inventory-panel').hidden,hiddenRecent=get('sort-recent').hidden;
+    const rows=[...list.querySelectorAll('.pc-candy-row:not(:disabled)')],slotOrder=rows.map(r=>r.dataset.uid).join(',')===candidates.slice(0,5).map(m=>m.uid).join(',');
+    const fiveVisible=rows.length===5&&rows.every(r=>point(r).clickable);
+    const fullToggle=list.querySelector('[data-list-action="toggle-full"]');fullToggle.click();const disabled=list.querySelector('[data-uid="team-full"]'),gray=!!disabled?.disabled&&Number(getComputedStyle(disabled).opacity)<1&&Number(getComputedStyle(list.querySelector('.pc-candy-row:not(:disabled)')).opacity)===1;list.querySelector('[data-list-action="toggle-full"]').click();
+    get('list-all').click();const multi=/1 \/ 5/.test(get('page').textContent)&&list.scrollHeight>list.clientHeight;list.scrollTop=list.scrollHeight;get('next').click();const resetScroll=list.scrollTop===0&&/2 \/ 5/.test(get('page').textContent);get('prev').click();get('list-team').click();
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const second=list.querySelector('[data-uid="'+mon.uid+'"]');if(!second)throw Error('队伍第二槽未显示');
+    window.__pcgCandySmoke.prepareDetail=async function(){
+      const target=get('target');if(target.value!=='100'||get('member-uid').textContent!==mon.uid)throw Error('真实第二只选择未绑定正确个体');
+      target.value='62';target.dispatchEvent(new Event('input',{bubbles:true}));
     const bill=/Lv.60 → Lv.62/.test(get('budget').textContent)&&get('breakdown-body').querySelectorAll('.pc-candy-table>*').length===24&&get('budget').textContent.includes('经验糖总数');
     get('breakdown').open=true;scroller.scrollTop=scroller.scrollHeight;
     get('settings').click();const settingsSeparate=!get('settings-view').hidden&&get('decision').hidden;const reserve=get('reserve-rare-candy');reserve.value='';reserve.dispatchEvent(new Event('input',{bubbles:true}));
@@ -88,14 +97,19 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const waitingLabel=get('start').textContent.includes('等待战斗间隙');
     get('start').click();await drive(2);const syntheticSafe=arms===0&&actions.length===0;
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const p=point(),initialHotZone=firstScreen();
-    return {initial,bill,invalid,multi,resetScroll,waitingLabel,syntheticSafe,initialHotZone,settingsSeparate,settingsReturn,point:p,fits:wrap.scrollWidth<=wrap.clientWidth+1&&body.scrollWidth<=body.clientWidth+1};
+    return {bill,invalid,waitingLabel,syntheticSafe,initialHotZone,settingsSeparate,settingsReturn,point:p,fits:wrap.scrollWidth<=wrap.clientWidth+1&&body.scrollWidth<=body.clientWidth+1};};
+    return {initial,teamDefault,noPaging,hiddenStock,hiddenRecent,slotOrder,fiveVisible,gray,multi,resetScroll,rowPoint:point(second)};
+
   }
   const click=async p=>{assert.equal(p.clickable,true);for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:p.x,y:p.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},sourceSession);};
-  for(const [width,height] of [[1280,900],[560,850],[390,844],[320,640]]){
-    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sourceSession);await delay(150);
+  for(const [width,height,dpr=1] of [[1280,900],[560,850],[390,844],[360,844],[320,640],[288,676,1.25]]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:dpr,mobile:false},sourceSession);await delay(150);
     try{
-      const {point,...checks}=await controls('('+setup.toString()+')('+JSON.stringify(width+'x'+height)+')');
-      assert.deepEqual(checks,{initial:true,bill:true,invalid:true,multi:true,resetScroll:true,waitingLabel:true,syntheticSafe:true,initialHotZone:true,settingsSeparate:true,settingsReturn:true,fits:true},width+'×'+height+' '+JSON.stringify(checks));
+      const {rowPoint,...roster}=await controls('('+setup.toString()+')('+JSON.stringify(width+'x'+height+'@'+dpr)+')');
+      assert.deepEqual(roster,{initial:true,teamDefault:true,noPaging:true,hiddenStock:true,hiddenRecent:true,slotOrder:true,fiveVisible:true,gray:true,multi:true,resetScroll:true},width+'×'+height+'@'+dpr+' roster '+JSON.stringify(roster));
+      if(width===360||dpr===1.25){const image=await call('Page.captureScreenshot',{format:'png'},sourceSession);if(process.env.PCG_CANDY_SCREENSHOTS){require('node:fs').mkdirSync(process.env.PCG_CANDY_SCREENSHOTS,{recursive:true});require('node:fs').writeFileSync(require('node:path').join(process.env.PCG_CANDY_SCREENSHOTS,'candy-roster-'+width+'-scale-'+dpr+'.png'),Buffer.from(image.data,'base64'));}}
+      await click(rowPoint);const {point,...checks}=await controls('window.__pcgCandySmoke.prepareDetail()');
+      assert.deepEqual(checks,{bill:true,invalid:true,waitingLabel:true,syntheticSafe:true,initialHotZone:true,settingsSeparate:true,settingsReturn:true,fits:true},width+'×'+height+' '+JSON.stringify(checks));
       await click(point);let state=await controls('window.__pcgCandySmoke.drive(3)');
       assert.ok(state.waitButton&&state.arms===0&&state.actions.length===0,'战斗时可信点击只登记等待 '+JSON.stringify(state));
       const cancelPoint=await controls('window.__pcgCandySmoke.stickyStop()');assert.equal(cancelPoint.clickable,true,width+'×'+height+' 等待中暂停按钮应始终可点击');
@@ -114,5 +128,5 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       assert.ok(!state.waitButton&&state.arms===1&&state.actions.length===oldActions&&/变化/.test(state.status),'变化取消原报价 '+JSON.stringify(state));
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
-  console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（四种尺寸）通过');
+  console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（队伍第二槽真实点击、360px及125%等效视窗）通过');
 };

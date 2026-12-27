@@ -45,28 +45,28 @@
       if(offset===0){
         listScan=null;const raw=ownRows(e);
         if(!raw)return failure('培育屋、地下通道或电脑的成员记录暂不可核实');
-        const rows=[];let unreadable=0;
+        const rows=[],slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{
             if(m.level>=100){
               const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
-              rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:e.s.team.includes(m.uid)?'team':'pc',rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
+              rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
             }
             const x=identity(e,m,false);if(!x){unreadable++;continue;}
-            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
+            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
           }catch{unreadable++;}
         }
         // Place the default shiny ranked matches first so that large PCs have a
         // useful first page. The isolated UI still offers every independent filter.
         const prime=m=>Number(m.shiny&&m.rank>0),recent=Array.isArray(req.recentUids)&&req.recentUids.length<=20&&req.recentUids.every(uid)?new Map(req.recentUids.map((u,i)=>[u,i])):new Map(),order=m=>recent.get(m.uid)??999;
-        rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||Number(b.location==='team')-Number(a.location==='team')||order(a)-order(b)||prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
-        listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable};
+        rows.sort((a,b)=>Number(b.location==='team')-Number(a.location==='team')||(a.location==='team'&&b.location==='team'?a.teamSlot-b.teamSlot:0)||Number(b.eligible)-Number(a.eligible)||order(a)-order(b)||prime(b)-prime(a)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
+        listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable,teamCount:rows.filter(m=>m.location==='team').length};
       }
       const scan=listScan;
       if(!scan||scan.scope!==e.scope||offset!==0&&req.scanId!==scan.id||at<scan.at||at-scan.at>300000||offset>scan.rows.length)return failure('名单快照已过期，请重新读取');
       const rows=scan.rows.slice(offset,offset+limit),total=scan.rows.length;
-      return {scope:e.scope,complete:true,scanId:scan.id,checked:scan.checked,unreadable:scan.unreadable,total,offset,nextOffset:offset+limit<total?offset+limit:null,rows,...items};
+      return {scope:e.scope,complete:true,scanId:scan.id,checked:scan.checked,unreadable:scan.unreadable,teamCount:scan.teamCount,total,offset,nextOffset:offset+limit<total?offset+limit:null,rows,...items};
     }
     // Lightweight wait-only gate (never used as transaction evidence). It reads
     // scope, compatibility, battle/modal and current active identities, not the PC.
