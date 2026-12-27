@@ -1,0 +1,72 @@
+name: Validate 6.5.4 without publishing
+on:
+  push:
+    branches: ['validation/6.5.4-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [full, hud, nature, nursery, trade, candy, title-continue, navigation, berries]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '290f16b831f87e728962f407744033a487011272'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne '290f16b831f87e728962f407744033a487011272') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '009bdbc0f98b05de1f7fc4006c1c2392fa0d3b26') { throw 'Candidate tree mismatch' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source
+        if: matrix.task == 'full'
+        run: node scripts/check.cjs
+      - name: Full tests
+        if: matrix.task == 'full'
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify production package without publishing
+        if: matrix.task == 'full'
+        run: node scripts/package.cjs
+      - name: Chrome regression
+        if: matrix.task != 'full'
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          $env:PCG_CANDY_SCREENSHOTS=Join-Path $env:RUNNER_TEMP 'candy-shots'
+          node scripts/browser-smoke.cjs --${{ matrix.task }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep installable validation package (not a release)
+        if: matrix.task == 'full'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocket-team-6.5.4-validation
+          path: |
+            dist/火箭队-6.5.4.zip
+            dist/火箭队-6.5.4.zip.sha256
+          retention-days: 7
+
+      - name: Keep synthetic candy layout screenshots
+        if: matrix.task == 'candy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocket-team-6.5.4-candy-layout
+          path: ${{ runner.temp }}/candy-shots
+          retention-days: 7
