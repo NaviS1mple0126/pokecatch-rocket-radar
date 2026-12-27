@@ -86,7 +86,7 @@ test('省时挂单默认关闭，仅主动启用推荐挂单增加可自定义�
 test('三个开关常驻，设置和手动操作默认收起，核实额度后只显示一条提示',async()=>{
  const h=make(),get=h.get;
  assert.equal((h.html.match(/role="switch"/g)||[]).length,3);
- assert.match(h.html,/id="pc-trade-settings" hidden/);
+ assert.match(h.html,/id="pc-trade-settings" hidden/);assert.ok(h.html.indexOf('id="pc-trade-mode-post"')<h.html.indexOf('id="pc-trade-timing"')&&h.html.indexOf('id="pc-trade-timing"')<h.html.indexOf('id="pc-trade-speed"'));
  assert.match(h.html,/id="pc-trade-once">/);
  assert.match(h.html,/class="pc-trade-offer-box">/);
  get('settings').hidden=true;
@@ -120,4 +120,21 @@ test('本批记录与今日费用分开，暂停可见，异常无需展开，�
  h.bind.render();assert.match(get('notice').textContent,/核对失败/);
  h.setStatus({...h.s,scope:'another'});h.bind.render();
  assert.equal(get('daily').hidden,true);assert.equal(get('history').hidden,true);
+});
+
+test('智能择时刷新读回本账号等待起点；切换账号不继承他人的等待上限或授权',async()=>{
+ const h=make(),time=Date.UTC(2026,11,25,11,55),hour=Math.floor(time/3600000)*3600000,day='2026-12-25',makes=(i,l)=>({start:hour+i*3600000,level:l,speed:[.6,1,1.6,2.5][l]});
+ const cfg={v:1,post:true,accept:false,speed:false,attempts:1,budget:null,loss:150000};
+ const market={...makes(0,0),end:hour+3600000,future:[3,3,3,0,0,0].map((l,i)=>makes(i+1,l)),listing:{verified:true,life:180,jitter:.2,tick:[0,20,8,12],min:[3,3,3,12],slow:[3,3,3,12],first:[0,.06,.13,.8],floor:[0,.009,.009,.12],decay:.82,target:[180,180,90,120],after:.25}};
+ const anchors=new Map([['accountA',{day,at:time-91*60000}]]),issued=[];
+ let scope='accountB',at=time,state={scope:null},failWaitRead=false,failWaitWrite=false;
+ const snapshot=()=>({...h.source,now:at,scope,day,resetAt:time+9*3600000,slots:1,market,targets:[{want:1,tier:0,options:[{...h.s.board[0],offerId:undefined,demandMinutes:20,demand:1}]}]});
+ const native=()=>({...h.s,now:at,scope,day,resetAt:time+9*3600000,withdrawSupported:false,slots:1,board:[],ready:true});
+ const binds=()=>h.api.bind(id=>h.get(id.slice('pc-trade-'.length)),{session:{state:()=>state,restore:async s=>{state={scope:s};return true;},pulse:async()=>{},daily:()=>({keys:[],net:0,loss:0,success:0}),dispatch:async j=>{issued.push(j.scope);return true;}},prefs:{read:async()=>cfg,use(){}},waitStore:{read:async k=>{if(failWaitRead)throw Error('unavailable');return anchors.get(k);},write:async(k,x)=>{if(failWaitWrite)throw Error('unavailable');anchors.set(k,x);}},scopeRead:()=>scope,readPlan:snapshot,readFresh:snapshot,readStatus:native,clock:()=>at});
+ async function run(){const ui=binds();ui.render();await settle();ui.tick();await settle();await settle();}
+ await run();assert.deepEqual(issued,[]);assert.equal(anchors.get('accountB').at,time);
+ await run();assert.deepEqual(issued,[]);assert.equal(anchors.get('accountB').at,time);
+ scope='accountA';at+=2000;await run();assert.deepEqual(issued,['accountA']);assert.equal(anchors.get('accountA'),null);assert.equal(anchors.get('accountB').at,time);
+ scope='accountC';failWaitRead=true;await run();assert.equal(issued.at(-1),'accountC');
+ scope='accountD';failWaitRead=false;failWaitWrite=true;await run();assert.equal(issued.at(-1),'accountD');
 });

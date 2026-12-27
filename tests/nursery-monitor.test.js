@@ -66,3 +66,16 @@ test('蛋位按真实UID联结，已确认与预计闪光严格区分',()=>{
  const v=M.project(s,'same',10000,null,()=>({snapshot:snap,targets:[{id:175,parents:['q']}]}));
  assert.deepEqual(v.eggs.map(e=>[e.id,e.shinyState]),[[175,'shiny'],[25,'predicted-shiny']]);assert.match(M.render(v),/已确认闪光.*匹配定向目标.*已用靛莓果/);
 });
+
+test('窄窗程序直达子页时只横移二级导航，不挪动正文纵向滚动',()=>{
+ const previous=globalThis.PCG_RANKING,els=new Map();
+ const nav={scrollWidth:420,clientWidth:280,scrollLeft:0,getBoundingClientRect:()=>({left:0,right:280})};
+ const $=id=>{if(!els.has(id))els.set(id,{hidden:false,attrs:{},scrollTop:0,setAttribute(k,v){this.attrs[k]=v;}});return els.get(id);};
+ const rank=$('pc-growth-ranking');rank.parentElement=nav;rank.getBoundingClientRect=()=>({left:318-nav.scrollLeft,right:420-nav.scrollLeft});
+ globalThis.PCG_RANKING={bind:()=>({pulse(){},locate(){return true;}})};
+ try{
+  const center=M.centerBind($);assert.equal(center.focusRanking({id:25}),true);
+  assert.equal(nav.scrollLeft,140);assert.equal($('pc-body').scrollTop,0);
+  assert.equal(rank.attrs['aria-selected'],'true');
+ }finally{if(previous===undefined)delete globalThis.PCG_RANKING;else globalThis.PCG_RANKING=previous;}
+});

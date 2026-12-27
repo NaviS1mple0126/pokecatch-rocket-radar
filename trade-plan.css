@@ -126,3 +126,5 @@
 #pc-hud #pc-trade-panel #pc-trade-settings .pc-trade-budget{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
 #pc-hud #pc-trade-panel .pc-trade-budget :is(input,select){box-sizing:border-box}
 #pc-hud #pc-trade-panel #pc-trade-daily b{font-size:14px}
+#pc-hud #pc-trade-panel .pc-trade-timing{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:3px 0 7px;color:var(--pc-muted);font-size:13px}
+#pc-hud #pc-trade-panel .pc-trade-timing select{min-height:30px}
