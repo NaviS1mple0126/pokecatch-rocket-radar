@@ -8,7 +8,7 @@
   const clone=x=>JSON.parse(JSON.stringify(x));
   const uids=x=>Array.isArray(x)&&x.every(uid);
   // 喂食只改变所选自有个体的口味、抽取次数和方块库存；不移动队伍、不收蛋。
-  // 普通野怪、训练家和馆主战斗不阻断喂食；真正的异色/特殊捕获和事务结算仍优先。
+  // 已核实构建按原生资格操作，旧构建使用原有战斗保护。
   function natureDetailOnly(doc,hasModal){
     // The original team/PC detail modal is a view, not the native flavor-block confirmation modal.
     const card=doc.querySelector('#modal-root.open > .modal.dexcard-modal.mon-modal'),parent=card?.parentElement;
@@ -17,24 +17,50 @@
     if(dialogs.length!==1||dialogs[0]!==card)return false;
     return !hasModal(x=>x===parent||x===card||card.contains(x));
   }
-  function idleReason(c,{namespace,sourceReady,hasModal,pointers,extraScreens=[]}){
+  // 原生个体卡按原始 UID、背包、等级和道具判断；战斗并不限制喂糖/方块。
+  // 仅确认活动记录结构，塔内副本与原始队伍/来源 UID 分离，不能把原体当成副本。
+  function nativeActivity(c,namespace){
+    const {adv,save}=c,g=namespace?.Game,b=adv?.battle,node=adv?.nodes?.[adv.node];
+    if(!adv||!g||adv.reward)return false;
+    // 原生 pending 只观察 gift/riddle 栏目。直接喂食不会切换页面或回答；未知待结算状态仍拒绝。
+    if(adv.pending){
+      const p=adv.pending,key=x=>typeof x==='string'&&x.length>0;
+      if(b||!node||p.node!==adv.node||!(p.type==='riddle'&&node.type==='riddle'&&key(p.riddle?.key)&&p.riddle.key===node.riddle?.key||
+        p.type==='gift'&&['gift','static'].includes(node.type)&&key(p.gift?.key)&&p.gift.key===(node.gift??node.reward)?.key&&
+        (Array.isArray(p.gift.items)||Array.isArray(p.gift.choices))))return false;
+    }
+    if(adv.tower){
+      if(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c))return false;
+      const kind=adv.tower.kind??'tower',run=save[kind]?.run;
+      const ids=run.mons.map(m=>m.uid),sources=run.mons.map(m=>m.src);
+      if(new Set(ids).size!==ids.length||new Set(sources).size!==sources.length||sources.some(u=>!uid(u)||/^(?:c|t|f):/.test(u))||
+        b&&(!Array.isArray(b.allies)||b.allies.some(u=>u!==null&&(!ids.includes(u)||g.getMon(u)?.uid!==u))))return false;
+    }
+    if(!b)return true;
+    return ['wild','trainer','gym','static'].includes(b.kind)&&node?.type===b.kind&&
+      Array.isArray(b.enemies)&&b.enemies.length>0&&b.enemies.every(m=>int(m?.id)&&m.id>0&&g.DEX?.[m.id])&&
+      Array.isArray(b.allies)&&new Set(b.allies.filter(u=>u!==null)).size===b.allies.filter(u=>u!==null).length&&b.allies.every(u=>u===null||uid(u)&&g.getMon(u)?.uid===u);
+  }
+  function idleReason(c,{namespace,sourceReady,hasModal,pointers,extraScreens=[],nativeVerified=false}){
     const doc=root.document,{adv}=c;
     if(!sourceReady())return '等待游戏同步';
-    if(adv.pending||adv.reward)return '等待捕获或奖励结算';
-    if(adv.tower&&(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
-    const b=adv.battle;
-    if(b){
-      const special=['roam','roamer','megaRaid','boss','raid','special','phenom','static'];
-      const node=Array.isArray(adv.nodes)&&int(adv.node)?adv.nodes[adv.node]:null;
-      if(!Array.isArray(b.enemies)||!b.enemies.length||b.enemies.some(m=>!int(m?.id)||m.id<1||m.shiny===true||m.boss||m.veiled||m.mask||m.spirit)||
-        ['boss','static','raid','megaRaid','roam'].includes(b.kind)||special.some(k=>b[k])||
-        b.kind==='wild'&&(special.some(k=>node?.[k])||b.enemies.some(m=>{const dex=namespace.Game.DEX?.[m.id];return !dex||dex.legendary===true||dex.mythical===true||dex.unique||dex.mega;})))return '等待异色或特殊捕获结算';
+    if(adv.reward||adv.pending&&!nativeVerified)return '等待捕获或奖励结算';
+    if(nativeVerified){if(!nativeActivity(c,namespace))return '等待原生活动与队伍身份核实';}
+    else {
+      if(adv.tower&&(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
+      const b=adv.battle;
+      if(b){
+        const special=['roam','roamer','megaRaid','boss','raid','special','phenom','static'];
+        const node=Array.isArray(adv.nodes)&&int(adv.node)?adv.nodes[adv.node]:null;
+        if(!Array.isArray(b.enemies)||!b.enemies.length||b.enemies.some(m=>!int(m?.id)||m.id<1||m.shiny===true||m.boss||m.veiled||m.mask||m.spirit)||
+          ['boss','static','raid','megaRaid','roam'].includes(b.kind)||special.some(k=>b[k])||
+          b.kind==='wild'&&(special.some(k=>node?.[k])||b.enemies.some(m=>{const dex=namespace.Game.DEX?.[m.id];return !dex||dex.legendary===true||dex.mythical===true||dex.unique||dex.mega;})))return '等待异色或特殊捕获结算';
+      }
     }
     if(pointers.size)return '等待手动游戏操作';
     if(hasModal()&&!natureDetailOnly(doc,hasModal))return '等待游戏弹窗关闭';
     if(Array.from(doc.querySelectorAll?.('.mon-sorting,.lk-fx')||[]).some(el=>!el.hidden&&el.isConnected!==false&&(!el.getClientRects||el.getClientRects().length)))return '等待精灵调整完成';
-    // 地下通道、活动入口及其他不涉及交易的浏览页不妨碍独立喂食。
-    return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends',...extraScreens].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
+    return ['adventure','team','pension','pokedex','map','shop','achievements','gems','underground','event','raid','tower','friends',...extraScreens,...(nativeVerified?['trade','market','casino']:[])].includes(namespace.App?.current)?'':'等待交易或特殊页面操作结束';
   }
   function create({getNamespace,context,scopeOf,sourceReady,idleReason,hasModal,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0;
@@ -152,6 +178,7 @@
       function restore(){
         if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
       }
+      if(c.adv?.pending||c.adv?.reward)return fail('请先在原生活动完成当前选择，再自动购买方块',true);
       if(modal())return fail('请关闭游戏中已打开的精灵详情，再自动购买方块',true);
       try{
         if(ns.App.current!=='tower')ns.App.show('tower');
@@ -223,5 +250,5 @@
     }
     return {env,status,arm,act,disarm,reset(){grant=null;}};
   }
-  const api={create,idleReason};root.PCG_NATURE_NATIVE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={create,idleReason,nativeActivity};root.PCG_NATURE_NATIVE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

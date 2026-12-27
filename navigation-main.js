@@ -36,7 +36,7 @@
     return save.trainer.since + ':' + save.trainer.id + '|' +
       (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
-  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
+  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward); const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(namespaceBuild!=='9cd34683c1'||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
   function hasModal(ignore=null) {
     const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';
@@ -77,7 +77,7 @@
     if(!Number.isSafeInteger(request.action)||request.action<=usedDexOpen||!Number.isSafeInteger(request.deadline)||request.deadline<now||request.deadline-now>500)return fail('请求已过期');
     usedDexOpen=request.action;
     if(request.scope!==scope(c.save)||doc.hidden||doc.hasFocus?.()!==true||namespace.TabLock?.lost!==false||root.navigator?.onLine!==true||hasModal()||
-        c.adv.pending||c.adv.reward||request.evolutionTo!=null&&request.evolutionKind!=='training'&&(c.adv.event||c.adv.zone||c.adv.league||c.adv.tower))return fail('等待当前账号前台及结算完成');
+        c.adv.pending||c.adv.reward)return fail('等待当前账号前台及结算完成');
     if(typeof request.uid!=='string'||!request.uid.length||request.uid.length>128||!Number.isSafeInteger(request.species)||request.species<1||typeof request.shiny!=='boolean'||
       !Array.isArray(c.save.mons)||typeof game.getMon!=='function'||typeof namespace.App?.show!=='function'||typeof namespace.UI?.monDetail!=='function')return fail('个体或原生详情入口待核实');
     const matches=c.save.mons.filter(m=>m?.uid===request.uid);
@@ -124,7 +124,7 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
-    selected.battle = battleView(adv.battle);
+    selected.battle = battleView(adv.battle); selected.paddingBattleCut = namespaceBuild==='9cd34683c1'&&nurserySourceReady(false);
     // 普通草格只投影预测字段。相同路线身份去重，节点仅存短编号；不传原生引用、敌人或队伍。
     const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
@@ -256,7 +256,7 @@
         return nurseryInt(m?.id)&&m.id>0&&m.shiny===false&&!m.veiled&&!m.mask&&!m.boss&&!m.elite&&!m.spirit&&!m.nocatch&&knownOrdinary&&!dex.unique&&!dex.mega;
       })))return '等待特殊、异色或未知战斗结算';
     if(!collect)return ''; // 电脑入驻、取回与催蛋不会走孵化后自动入队的原生路径。
-    if(namespace.CONFIG?.TEAM_SIZE!==6||!Array.isArray(save.team)||save.team.length!==6||new Set(save.team).size!==6||
+    if(namespace.CONFIG?.TEAM_SIZE!==6||!Array.isArray(save.team)||(adv.tower?save.team.length>6:save.team.length!==6)||new Set(save.team).size!==save.team.length||
       !Array.isArray(save.mons)||!save.team.every(uid=>nurseryUid(uid)&&save.mons.some(m=>m?.uid===uid&&!m.lent)))return '队伍未满或无法核实，等待战斗结束后收蛋';
     return '';
   }
@@ -332,9 +332,9 @@
     if(typeof game.hatchEgg!=='function')return reject('原生孵化入口不可用');
     // 与原按钮相同的原生孵化业务函数；在同步重核对之后调用一次，跳过纯展示动画而非奖励/保存。
     try{
-      const route=nurseryRouteProof(c);
+      const route=nurseryRouteProof(c),oldMonUids=c.adv.tower?c.save.mons.map(m=>m.uid):null;
       const result=game.hatchEgg(request.uid),after=context(),remaining=after?.save?.pension?.eggs?.map(e=>e.uid);
-      const intact=nurseryRouteIntact(route,after);
+      const intact=nurseryRouteIntact(route,after)||root.PCG_NURSERY_CYCLE?.hatchTowerRosterIntact(route,nurseryRouteProof(after),after,result,oldMonUids);
       const exact=!!result&&!result.error&&after&&intact&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
         Array.isArray(remaining)&&remaining.length<=4&&remaining.every(nurseryUid)&&new Set(remaining).size===remaining.length&&!remaining.includes(request.uid)&&
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
@@ -548,7 +548,7 @@
     const {save,adv}=c,road=save.road;
     if(road==null)return false; // Team members already excluded.
     if(!Array.isArray(road)||!road.every(nurseryUid))return true;
-    if(!road.includes(uid))return false;
+    if(!road.includes(uid)||root.PCG_NURSERY_CYCLE?.independentTower(c))return false;
     if(adv.battle)return true;
     // Native roadLast() invokes activeTeam() which normalizes save.road. Never use it in a read-only snapshot.
     return !road.some(u=>u!==uid&&save.mons.some(m=>m?.uid===u&&!m.lent&&Number.isFinite(m.hp)&&m.hp>0));
@@ -569,7 +569,7 @@
     const selected = new Set(request.uids),away=nurseryAway(save),team=new Set(save.team);
     const residents=p.mons.map(x=>away.has(x?.mon?.uid)||team.has(x?.mon?.uid)?null:nurseryMon(x?.mon,c));
     // 只允许已明确授权候选，原生接口无视 PC 网格筛选和虚拟滚动。队伍个体先手动撤离。
-    if(adv.battle){if(save.road!=null&&(!Array.isArray(save.road)||!save.road.every(nurseryUid)))return fail();for(const u of save.road||[])team.add(u);}
+    if(adv.battle&&!root.PCG_NURSERY_CYCLE?.independentTower(c)){if(save.road!=null&&(!Array.isArray(save.road)||!save.road.every(nurseryUid)))return fail();for(const u of save.road||[])team.add(u);}
     const candidates=save.mons.filter(m=>selected.has(m?.uid)&&!away.has(m.uid)&&!team.has(m.uid)&&!m.lent).map(m=>{
       const x=nurseryMon(m,c);
       return x&&{...x,eligible:true,canAdd:typeof game.toPension==='function'&&typeof game.getMon==='function'&&game.getMon(x.uid)===m&&!nurseryRoadProtected(x.uid,c)};
@@ -951,7 +951,7 @@
       !Number.isFinite(request.deadline) || Date.now() > request.deadline || request.deadline - Date.now() > 1000 ||
       request.minute !== Math.floor(Date.now() / 60000) ||
       state.scope !== request.scope || state.chapter !== request.fromChapter ||
-      state.wildN !== request.entryK || state.blocked) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
+      state.wildN !== request.entryK || state.blocked && !(paddingBattleCut(c.adv,request.paddingPolicy)&&nurserySourceReady(false))) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
     // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
     if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };
     usedCommit = request.action;
@@ -966,8 +966,8 @@
   }
   let candyNativeInstance=null,natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>root.PCG_TRADE_NATIVE.idleReason(c,scan,{sourceReady:nurserySourceReady,pointers:nurseryPointers,namespace,settlement:nurserySettlementReason}),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,extraScreens:namespaceBuild==='9cd34683c1'?['candy']:[]})});}
-  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:namespaceBuild==='9cd34683c1',extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});}
+  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:namespaceBuild==='9cd34683c1',extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
   root.document.addEventListener(requestEvent, event => {
     let request, result;
     try {

@@ -509,3 +509,28 @@ test('实际落点不同只允许下一不同入口一次同目标重试，当�
  // Even if another plan later identifies a mismatch, the one-shot budget is not reset.
  assert.equal(c.PCG_TRACKING.landingRetry(h.track,{entryK:101,landingUnverified:true,landingIndex:9,landingSpecies:[115]},h.get()),null);
 });
+
+test('原生9cd：普通训练家/尾馆主在授权刷法截点外可直接重开，K不回退',()=>{
+ const {harness}=require('./native-navigation-harness.cjs');
+ for(const kind of ['trainer','gym']){
+  const h=harness({build:'9cd34683c1'});h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});const state=h.get(),nodes=[{type:'wild'},{type:kind}];
+  h.set({...state,adv:{...state.adv,chapter:1,node:1,nodes,battle:{kind,enemies:[{id:25,shiny:false}]}}});
+  h.enter(()=>h.set({...h.get(),adv:{...h.get().adv,chapter:1,node:0,battle:null}}));
+  const c=h.bridge.commit(1,()=>true,(s,wk)=>({entryK:wk??s.wildN}),'opening');
+  assert.equal(c.ok,true,kind);assert.deepEqual(h.calls,[['restart',1]]);assert.equal(h.get().wildN,state.wildN);
+ }
+});
+test('其他原生活动/野战/截点内/收益模式/未知构建及账号失权仍不得借垫步用途跳过',()=>{
+ const {harness}=require('./native-navigation-harness.cjs');
+ for(const mode of ['wild','middle','pending','event','reward','special','wk','unknown','income','none','lost','cloud','unknownSync']){
+  const h=harness({build:mode==='unknown'?'123abc':'9cd34683c1'}),s=h.get(),kind=mode==='wild'?'wild':'trainer';h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});if(mode==='unknownSync')delete h.namespace.CatchUp.pending;
+  const nodes=[{type:'wild'},{type:kind}];if(mode==='middle')nodes.push({type:'wild'});
+  const a={...s.adv,chapter:1,node:1,nodes,battle:{kind}};
+  if(['pending','event','reward'].includes(mode))a[mode]={};if(mode==='special')nodes[1].special=true;
+  if(mode==='wk')a.battle.wk=s.wildN-1;
+  if(mode==='lost')h.lost(true);if(mode==='cloud')h.namespace.Cloud={checking:true};
+  h.set({...s,adv:a});
+  const result=h.bridge.commit(1,()=>true,()=>true,mode==='income'?'income':mode==='none'?null:mode==='middle'?'grass':'opening');
+  assert.equal(result.clicked,false,mode);assert.equal(h.calls.length,0,mode);
+ }
+});

@@ -59,7 +59,7 @@
   function liveScope(){const r=request('probe');return r?.available===true&&r.state?.lost===false&&typeof r.state.scope==='string'?r.state.scope:'';}
   function available() { return !!request('probe')?.available; }
   function captureStatus(){const s=request('probe')?.state;return s?{scope:s.scope,lost:s.lost,...s.captureSync}:null;}
-  function commit(chId, validate, confirm) {
+  function commit(chId, validate, confirm, paddingPolicy = null) {
     const checkedMinute = Math.floor(Date.now() / 60000);
     const result = request('snapshot');
     if (!result?.available || !result.save) return connected
@@ -69,7 +69,7 @@
     const entered = request('enter', { chapter: chId, fromChapter: fresh.adv.chapter, entryK: fresh.wildN,
       scope: fresh.trainer.since + ':' + fresh.trainer.id + '|' + (fresh.link ?
         fresh.link.from + '>' + fresh.link.to + ':' + fresh.link.side : 'all'),
-      proof: JSON.stringify(fresh), minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
+      proof: JSON.stringify(fresh), paddingPolicy, minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
     if (!entered) return { clicked: true, ok: false };
     if (entered.called !== true && entered.called !== false) return { clicked: true, ok: false };
     if (!entered.called) return { clicked: false, reason: entered.reason || '原生入口尚未就绪' };

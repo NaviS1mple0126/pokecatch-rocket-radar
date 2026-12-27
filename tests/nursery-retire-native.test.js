@@ -86,3 +86,16 @@ test('塔页独立战斗已核实可进行培育屋 roster，楼层变化仍禁�
   h.get().adv.battle.tower++;assert.equal(h.bridge.nurseryCycle(['x']).nativeActionIdle,false);
  }
 });
+
+test('独立塔战中旧冒险 road 及原塔队员源不再被当作现战队伍，真实队伍仍不能入驻',()=>{
+ for(const kind of ['candy','tower']){
+  const {h,g,intent}=setup();enterTower(h,kind);
+  const s=h.get();s.road=['y'];s[kind].run.mons[0].uid=(kind==='candy'?'c:':'t:')+'y';s[kind].run.mons[0].src='y';
+  const before=JSON.stringify([s.adv,s[kind],s.team,s.road]);assert.equal(h.bridge.nurseryReturn(intent,99,g.grant).ok,true);
+  const snapshot=h.bridge.nurseryCycle(['y']);assert.ok(snapshot.candidates.some(m=>m.uid==='y'&&m.canAdd));
+  const next=h.bridge.nurseryArm(snapshot.scope,[{uid:'y',target:99}],false,[],'train');
+  const add={...intent,uid:'y',reason:'fill',residentUids:snapshot.residents.map(m=>m.uid)};
+  assert.equal(h.bridge.nurseryAdd(add,next.grant).ok,true);assert.equal(JSON.stringify([s.adv,s[kind],s.team,s.road]),before);
+  const q=setup();enterTower(q.h,kind);q.h.get().team=['y'];assert.ok(!q.h.bridge.nurseryCycle(['y']).candidates.some(m=>m.uid==='y'));
+ }
+});

@@ -23,6 +23,18 @@
     const residents=new Set(save.pension.mons.map(r=>r?.mon?.uid));
     return run.mons.every(m=>uid(m?.src)&&m.uid===prefix+m.src&&!residents.has(m.uid));
   }
+  // 原生孵化允许自动补进原始队伍，塔内实际战斗仍使用独立副本。
+  // 只确认本次原生返回的新成员追加；不接受其它队伍、顺序或战斗变化。
+  function hatchTowerRosterIntact(before,after,c,result,oldUids){
+    if(!before||!after||!c||!independentTower(c)||!Array.isArray(oldUids)||!result?.mon||result.duplicate)return false;
+    const mon=result.mon,id=mon.uid;
+    if(!uid(id)||oldUids.includes(id)||!/^(?![cft]:)/.test(id)||c.save.mons.filter(m=>m?.uid===id).length!==1||!c.save.mons.includes(mon))return false;
+    const a=JSON.parse(before),b=JSON.parse(after),eq=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+    if(a.length!==8||b.length!==8||!a[6]||!b[6]||!a[7]||!b[7]||
+      !a.every((v,i)=>i===4||i===5||eq(v,b[i])))return false;
+    const appended=(old,next)=>Array.isArray(old)&&old.length<6&&!old.includes(id)&&eq([...old,id],next);
+    return appended(a[4],b[4])&&(eq(a[5],b[5])||appended(a[5],b[5]));
+  }
   function eggKind(cfg,s){
     if(cfg?.collectEggs!==true||!int(s?.hatched)||!eggRows(s.eggs))return null;
     return s.eggs.find(e=>e.ready&&['collect','resolve'].includes(e.disposition))?.disposition||null;
@@ -292,5 +304,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={independentTower,guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

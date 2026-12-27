@@ -87,6 +87,19 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     assert.equal(await inspect('__openingPad.pad.meter.stats(1,"opening").rounds'),1);
     assert.equal(await inspect('__openingPad.pad.meter.testing'),true);
     assert.equal(await inspect('__openingPad.target.K'),565);
+    // 当前原生构建允许放弃截点外普通训练家，不能为前段草强等整场。
+    await inspect('__openingPad.pad.cancel();true');
+    await game('__navigationTest.save.adv.node=2;__navigationTest.save.adv.battle={kind:"trainer",enemies:[{id:25,shiny:false}]};true');
+    await inspect(`(()=>{const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
+      const target={id:619,K:base+463,j:6,entryK:base+457,entries:[base+457],safe:true,deferred:true,
+        scope:PCG_BERRIES.scope(state),lastBase:base};
+      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
+      window.__openingPad={target,pad};pad.pulse();return true;})()`);
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(await game('__navigationTest.calls.length'),start+4);
+    assert.deepEqual(await game('__navigationTest.calls.at(-1)'),['restart',1]);
+    assert.equal(await game('__navigationTest.save.wildN'),104);
+    assert.equal(await game('__navigationTest.save.adv.battle'),null);
   } finally {
     await inspect('__openingPad.pad.cancel();delete window.__openingPad;true');
     await game('__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');

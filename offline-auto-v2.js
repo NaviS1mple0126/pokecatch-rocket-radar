@@ -66,7 +66,7 @@
         || foe === +t.id || (Array.isArray(s.mons) && s.mons.some(mon => mon.uid === m.uid && +mon.id === foe && (!t.chroma || mon.shiny === true))));
     }
     // 普通捕获：原生 record 在该关卡成功捕获才写 zoneWins；同时要求确切目标图鉴。
-    return !!t.normal && fresh(s.zoneWins?.[t.id]?.at) && !!s.dex?.[foe];
+    return !!t.normal && fresh(s.zoneWins?.[t.id]?.at) && (!Number.isFinite(j.normalBaseline)||s.zoneWins[t.id].at>j.normalBaseline) && !!s.dex?.[foe];
   }
   function stableGame() {
     if(root.document.hidden||button()||visibleAny('.title-fx,.sleep-fx,.cu-veil,.modal,.cl-modal')||!root.document.querySelector('button[data-screen].active,#screen-adventure.active'))return false;
@@ -117,6 +117,15 @@
   }
   const minutes = n => ((n || 0) / 60000).toFixed(1) + ' 分钟';
 
+  // 9cd 原生 LegendZones.state：普通神兽须图鉴已登记且仍实际持有才结束；Game.owns 不包含市场/交易挂单，地下借用也不算。
+  function ownsNormal(s,id){
+    if(!Array.isArray(s?.mons))return null;
+    const pension=s.pension==null?[]:s.pension.mons,slots=s.under?.slots??[];
+    if(!Array.isArray(pension)||!Array.isArray(slots)||slots.some(x=>!x||x.mons!=null&&!Array.isArray(x.mons)))return null;
+    const owned=[...s.mons,...pension.map(x=>x?.mon),...slots.flatMap(x=>x.mons||[]).filter(x=>!x?.lent)];
+    if(owned.some(m=>!Number.isSafeInteger(m?.id)||m.id<1))return null;
+    return owned.some(m=>m.id===id);
+  }
   // 目标识别（按游戏真实字段区分可捕获战斗）
   function target(s) {
     const a = s?.adv, z = a?.zone, r = a?.event;
@@ -130,7 +139,7 @@
     if (z && (z.mcap || z.mega) && !z.won) return { kind: 'zone', id: +z.id, mega: true, foe: +(z.foe || z.id) };
     if (z && !z.elite && !z.chroma && !z.riddle && !z.mch && !z.mcap && !z.won && !z.mega) {
       const foe = +z.foe || +z.id, dex = s.dex || {};
-      if (!dex[foe]) return { kind: 'zone', id: +z.id, normal: true, foe };
+      if (!dex[foe] || ownsNormal(s,foe)===false) return { kind: 'zone', id: +z.id, normal: true, foe };
     }
     return null;
   }
@@ -318,6 +327,15 @@
   function receiptMatches(t, s) {
     return !!receipt && sameAccount(receipt, s) && storageJSON(receipt.target) === storageJSON(t);
   }
+  function alreadyFinished(t,s) {
+    const matched=receiptMatches(t,s),proven=captureProof({id:t.id,owner:owner(s),side:side(s),target:t,tick:-1},s);
+    if(!matched&&!proven)return false;
+    // 已登记但确实失去个体的新一轮普通神兽，不能被历史捕获记录永久锁死。
+    // 如有插件回执，必须能证明当前存档已越过此前任务的真实捕获记录，而非回退到未捕获旧存档。
+    if(t.kind==='zone'&&t.normal&&s.dex?.[t.foe]&&ownsNormal(s,t.foe)===false&&
+       (!matched||Number.isFinite(s.zoneWins?.[t.id]?.at)&&s.zoneWins[t.id].at>receipt.tick&&s.lastTick>receipt.tick))return false;
+    return true;
+  }
   async function persistReceipt(j) {
     const value = { owner: j.owner, side: j.side ?? side(parse(read())), target: j.target, tick: j.tick };
     await storageSet({ [DONE_KEY]: value });
@@ -423,7 +441,8 @@
     if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
     const before = parse(read());
     job = { ...j, phase: 'away', plan: null, attemptKey:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
-      ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}) };
+      ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
+      ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null}:{}) };
     await persistBeforeAction();
     if(!cfg.on||stopped)return;
     const waitUntil=Date.now()+15000;
@@ -433,7 +452,7 @@
     if(!transitionAllowed()){await pauseJob(job,'当前游戏操作尚未完成，已保留离线任务，请重新核对');return;}
     if(!await stillCurrent(job))return;
     if(conflict()){await pauseConflict(job);return;}
-    if(!same(j,parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
+    if(!same(j,parse(read()))||j.normal&&!target(parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
     setHold(true);
     ensureView().setStatus('已自动离开游戏，准备离线模拟…');
     reloadPage();
@@ -769,7 +788,7 @@
       if (button() || root.document.querySelector('.title-fx,.sleep-fx') ||
         !root.document.querySelector('button[data-screen].active,#screen-adventure.active')) return;
       const t = target(s);
-      if (!t || receiptMatches(t, s) || captureProof({ id: t.id, owner: owner(s), side: side(s), target: t, tick: -1 }, s)) {
+      if (!t || alreadyFinished(t,s)) {
         if(view)view.close();if(holdValue===true)setHold(false);return;
       }
       const z = s.adv?.zone;
@@ -782,7 +801,7 @@
         await root.navigator.locks.request(LOCK,{ifAvailable:true},async lock=>{
           if(!lock)return;await loadState();
           const current=parse(read());
-          if(!cfg.on||job||uncertain||!same(j,current)||receiptMatches(j.target,current)||captureProof({...j,tick:-1},current))return;
+          if(!cfg.on||job||uncertain||!same(j,current)||j.normal&&!target(current)||alreadyFinished(j.target,current))return;
           if(conflict()){await pauseConflict(null,false);return;}
           if(!stableGame())return;
           try{await leave(j);}catch(e){await recoverLocked(j,e);}

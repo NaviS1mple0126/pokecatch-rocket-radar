@@ -594,3 +594,18 @@ test('远端只赶路目标不具备安全捕获资格也能垫步；近点、�
  Object.assign(h.track(),{K:600,entryK:594,entries:[594,595],landingRecoveryUsed:true,paddingHandedOff:true});
  h.runner.resetSettings();h.runner.pulse();await tick();assert.equal(h.track().paddingHandedOff,true);assert.deepEqual(h.actions,[1]);
 });
+
+test('明确前段草在原生允许的截点外普通战斗中立即重开；保留中段训练家/捕获/奖励和近点',async()=>{
+ for(const mode of ['trainer','gym','middle','wild','reward','near','unknown']){
+  const h=paddingHarness({mode:'giant',cutoff:mode==='middle'?'grass':'opening'}),kind=mode==='gym'?'gym':mode==='wild'?'wild':'trainer';
+  h.ctx.PCG_MAP_ACTIONS.prepare=chId=>Promise.resolve({chId,native:true});
+  const nodes=[{type:'wild'},{type:'wild'},{type:kind}];if(mode==='middle')nodes.push({type:'wild'});
+  h.set({adv:{...h.get().adv,chapter:83,unlocked:83,node:0,nodes,paddingBattleCut:mode!=='unknown'}});
+  h.runner.pulse();await tick();assert.deepEqual(h.actions,[]);
+  h.now(7000);const adv={...h.get().adv,node:2,battle:{kind}};
+  if(mode==='reward')adv.reward={};if(mode==='wild')adv.battle.wk=101;
+  h.set({wildN:mode==='near'?295:102,adv});h.runner.pulse();await tick();
+  if(['trainer','gym'].includes(mode)){assert.deepEqual(h.actions,[83]);assert.equal(h.get().wildN,102);assert.equal(h.runner.meter.stats(83,'opening').rounds,1);}
+  else assert.deepEqual(h.actions,[],mode);
+ }
+});

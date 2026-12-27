@@ -82,12 +82,12 @@
     return allowed() ? { chId } : null;
   }
   // 最后重读、校验、点击和确认在同一同步任务中完成，中途不让出执行权。
-  function commit(prepared, validate, confirm, collapse) {
+  function commit(prepared, validate, confirm, collapse, paddingPolicy = null) {
     const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
     if (isBlocked()) return blocked('游戏在后台或有弹窗，等待恢复');
     if (prepared.native) {
-      const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm);
+      const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm, paddingPolicy);
       if (native && !native.unavailable) return native;
       return { ...blocked('原生通道未就绪，改用地图按钮'), unavailable: true };
     }

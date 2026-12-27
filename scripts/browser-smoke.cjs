@@ -59,16 +59,16 @@ async function main() {
     if (navigationOnly && req.url === '/') {
       res.end('<!doctype html><html><body><h1>原生进章合成验证</h1><div id="modal-root"></div><script>' +
         'localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ')</script>' +
-        '<script src="/bundle/app.123abc.js"></script></body></html>');
+        '<script src="/bundle/app.9cd34683c1.js"></script></body></html>');
       return;
     }
-    if (navigationOnly && req.url === '/bundle/app.123abc.js') {
+    if (navigationOnly && req.url === '/bundle/app.9cd34683c1.js') {
       res.end('window.__navigationTest={calls:[],save:' + fixture + '};' +
         'const fixture=window.__navigationTest;fixture.save.adv.unlocked=2;fixture.save.adv.chapter=1;fixture.save.adv.node=8;' +
-        'const screen={goChapter(ch){fixture.calls.push(["go",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0},' +
-        'restartChapter(ch){fixture.calls.push(["restart",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0}};' +
+        'const screen={goChapter(ch){fixture.calls.push(["go",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0;fixture.save.adv.battle=null},' +
+        'restartChapter(ch){fixture.calls.push(["restart",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0;fixture.save.adv.battle=null}};' +
         'const source={Game:{get S(){return fixture.save}},STORY:{CHAPTERS:[{},{},{}],regionOf:()=>({open:true})},' +
-        'Screens:{adventure:screen},TabLock:{lost:false}};' +
+        'Screens:{adventure:screen},TabLock:{lost:false},Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}};' +
         'new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});');
       return;
     }
@@ -576,7 +576,7 @@ async function main() {
       console.log('PADDING 草段重开后提前交接、快照暂缺不误判回退、恢复后单次精准进图通过。');
       assert.equal(await evaluate(sourceSession, 'localStorage.getItem("gachamon-save-v1")'), fixture);
       assert.deepEqual(await evaluate(sourceSession, '__navigationTest.save.team'), JSON.parse(fixture).team);
-      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.123abc.js'].includes(r)), []);
+      assert.deepEqual(requests.filter(r => !['/', '/favicon.ico', '/bundle/app.9cd34683c1.js'].includes(r)), []);
       assert.deepEqual(errors, []);
       await call('Browser.close'); console.log('Chrome 原生进章、隐藏/真实模态框、准备超时、取消与迟到回调隔离及存档不变验证通过。'); return;
     }

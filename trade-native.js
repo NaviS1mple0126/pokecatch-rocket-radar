@@ -97,7 +97,7 @@
   }
   // Calling Game.roadLastUid() invokes activeTeam(), which normalizes save.road in place.
   // Supply the explicit 'last' argument; never offer a member of the active road roster.
-  function readOnlyLast(save){const roster=Array.isArray(save.road)&&save.road.length?save.road:save.team||[];
+  function readOnlyLast(save){if(root.PCG_NURSERY_CYCLE?.independentTower({adv:save.adv||{},save}))return null;const roster=Array.isArray(save.road)&&save.road.length?save.road:save.team||[];
     const live=roster.filter(uid=>{const m=save.mons.find(x=>x.uid===uid);return m&&!m.lent&&(m.hp==null||m.hp>0);});return live.length===1?live[0]:null;}
   // Native NPC successful putInMon writes the exact recipient, or, for a
   // duplicate converted to XP, increments dex[recipient].caught before saving.

@@ -49,7 +49,14 @@ test('原生桥：只读扫描和显式原生详情点击，删除道具/白天/
  let screen='adventure';native.namespace.App={get current(){return screen;},show(k){native.calls.push(['show',k]);screen=k;}};
  native.namespace.UI={monDetail(uid){native.calls.push(['detail',uid]);}};
  const report=native.bridge.evolutionSummary();A.ok(report);A.equal(report.entries.length,2);
- const row={...report.entries[0],scope:report.scope};fixture.night(false);
+ const row={...report.entries[0],scope:report.scope};
+ // Opening details is read-only even in a stable factory battle; native evolution remains manual.
+ s.adv.tower={kind:'candy'};s.adv.battle={kind:'trainer',tower:7};
+ A.equal(native.bridge.openEvolution(row).ok,true);
+ A.deepEqual(native.calls,[['show','team'],['detail','pan']]);native.calls.length=0;
+ s.adv.pending={};A.equal(native.bridge.openEvolution(row).ok,false);A.deepEqual(native.calls,[]);delete s.adv.pending;
+ delete s.adv.tower;delete s.adv.battle;
+ fixture.night(false);
  A.equal(native.bridge.openEvolution(row).ok,false);A.deepEqual(native.calls,[]);
  fixture.night(true);A.equal(native.bridge.openEvolution(row).ok,true);A.deepEqual(native.calls,[['show','team'],['detail','pan']]);
  const item={...report.entries[1],scope:report.scope};s.items.sachet=0;A.equal(native.bridge.openEvolution(item).ok,false);A.equal(native.calls.length,2);

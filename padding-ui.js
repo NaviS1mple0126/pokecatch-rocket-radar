@@ -21,7 +21,7 @@
       if (!enabled) { $('pc-padding-options').open = false; return; }
       $('pc-padding-cutoff').value = config.cutoff;
       $('pc-padding-tip').textContent = config.mode === 'giant'
-        ? '固定刷巨人洞窟。全部草刷至最后一草，安全时重开；已开馆主战仍等待结算。临近目标交回精准追踪。'
+        ? '固定刷巨人洞窟。全部草刷至最后一草，安全时重开；截点外普通馆主也可原生重开，野战和奖励仍等待结算。临近目标交回精准追踪。'
         : config.mode === 'speed' ? '按历史速度或地图结构选图。智能测速会按当前刷法实测比较最多三张图。'
           : '循环指定地图，等待战斗、捕获与奖励结算后再重开。';
       $('pc-padding-compare').hidden = config.mode !== 'speed';
