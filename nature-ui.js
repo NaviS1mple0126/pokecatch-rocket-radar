@@ -138,7 +138,7 @@
       reached=false;latestOffer=actual=null;
       const horizon=Number(get('horizon').value)||10,rr=Number(get('reserve-rainbow').value),rf=Number(get('reserve-flavor').value),validRes=int(rr)&&int(rf)&&rr<=999999&&rf<=999999;
       const signature=stable({scope,m:[m.uid,m.id,m.baseId,m.location,m.td,m.taste],stock,shop:snapshot.shop,forecast:snapshot.forecast,t,rr,rf,horizon,readonly,fresh:int(snapshot.observedAt)&&snapshot.observedAt<=clock()&&clock()-snapshot.observedAt<=1500});
-      if(!has||!validRes||finishedDetail||!P.proposals){direction=quote=null;}
+      if(!has||!validRes||finishedDetail||snapshot.compatibilityUnknown===true||!P.proposals){direction=quote=null;}
       else if(direction!==signature){direction=signature;quote=P.proposals({...snapshot,safe:true},t,{horizon,reserveRainbow:rr,reserveFlavor:rf,now:clock()});}
       const rs=quote?.rows||[];
       const identity=chosen!=null?stable({scope,uid:m.uid,id:m.id,td:m.td,taste:m.taste,t,step:rs.find(x=>x.td===chosen)?.final}):null;

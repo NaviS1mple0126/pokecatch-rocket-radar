@@ -80,3 +80,23 @@ test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当�
  const h=advancedEggHarness({build:'0123456789'});h.namespace.Cloud.eggServer=false;
  assert.equal(h.bridge.nurseryCycle([],true).eggs[0].disposition,'unknown');assert.equal(h.rolls(),0);assert.deepEqual(h.calls,[]);
 });
+
+test('v0.6.35 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
+ const ns=modules(),x=env();
+ ns.Adventure={setChapter:n,buildChapter:n};ns.Screens.adventure={goChapter:n,restartChapter:n};
+ Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
+ Object.assign(ns,{CandyRun:{},Tower:{},App:{refresh:n,refreshHeader:n,show:n},TASTES:{feed:n,draw:n},EVOLUTIONS:{},DAYTIME:{matches:n}});
+ Object.assign(ns.CONFIG,{TASTES:{},TOWER:{},TIME_EVOLUTIONS:{}});ns.FORMS.baseOf=n;ns.Screens.bloc={};ns.STORY.CHAPTERS=[];
+ const g=x.C.bind(origin+'/bundle/app.cd5ebdd3b7.js',ns);
+ for(const cap of ['egg','trade','timing','withdraw','padding','candy','growth','nature','evolution'])assert.equal(g(cap,ns),'cd5ebdd3b7',cap);
+ assert.equal(g('egg',{}),null);assert.equal(x.fetches.length,0);
+ ns.Game.eggRate=()=>1;
+ assert.equal(g('egg',ns),null);assert.match(g.reason('egg'),/模块已变化/);
+ for(const cap of ['trade','timing','withdraw','padding'])assert.equal(g(cap,ns),'cd5ebdd3b7',cap);
+ ns.Adventure.setChapter=()=>false;assert.equal(g('padding',ns),null);
+ ns.Game.useItem=()=>false;assert.equal(g('growth',ns),null);assert.equal(g('candy',ns),null);
+ assert.equal(g('nature',ns),'cd5ebdd3b7');assert.equal(g('evolution',ns),'cd5ebdd3b7');
+ ns.Game.feedTaste=()=>false;assert.equal(g('nature',ns),null);assert.equal(g('evolution',ns),'cd5ebdd3b7');
+ ns.Game.evoScan=()=>false;assert.equal(g('evolution',ns),null);
+ assert.equal(g('trade',ns),'cd5ebdd3b7');
+});

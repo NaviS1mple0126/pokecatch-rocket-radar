@@ -33,7 +33,7 @@ test('高需求保底匹配、旧 ask/roll 判据与未确认原生版本的保�
   assert.equal(estimate(d,{speed:()=>-1},build),null);
 });
 test('真实原生桥挂单投影：仅匹配已核实版本、预测不改变原生 verdict 或交易数据',()=>{
-  for(const version of [build,'9cd34683c1','123abc']){
+  for(const version of [build,'9cd34683c1','cd5ebdd3b7','123abc']){
     const h=nurseryHarness({build:version});h.namespace.App.current='trade';
     h.namespace.CONFIG.WORLD_TRADE={ON:true};h.namespace.WorldTrade=market;
     const d=order(0),before={...h.get(),worldOuts:[d],tradeLog:[]};h.set(before);
@@ -60,23 +60,58 @@ test('省时撤单仅限经验证的未保底常见少见异色世界订单，�
 });
 
 test('新版普通异色可预判；神秘单、无有效速度不能预测或以预测撤单',()=>{
- const o={...order(1),dem:2,sure:false},version='9cd34683c1';assert.ok(speedyReturn(o,market,version,o.at,0));
+ for(const version of ['9cd34683c1','cd5ebdd3b7']){const o={...order(1),dem:2,sure:false};assert.ok(speedyReturn(o,market,version,o.at,0));
  for(const no of [true,null]){const m={...o,myst:true,no};assert.equal(estimate(m,market,version),null);assert.equal(speedyReturn(m,market,version,o.at,0),false);}
  for(const v of [NaN,0,undefined])assert.equal(estimate(o,{speed:()=>v},version),null);
- for(const bad of [{at:o.at+1},{want:0},{id:'world-invalid'},{expires:o.at-1}])assert.equal(speedyReturn({...o,no:true,...bad},market,version,o.at,0),false);
+ for(const bad of [{at:o.at+1},{want:0},{id:'world-invalid'},{expires:o.at-1}])assert.equal(speedyReturn({...o,no:true,...bad},market,version,o.at,0),false);}
 });
 // Optional offline differential for both reviewed official builds. No account, market access,
 // packaging of third-party code or real orders: the native matcher acts only on fixture copies.
 if(process.env.PCG_TRADE_NATIVE_BUNDLE)test('真实原生普通异色撮合函数：未来逐次市场变化与退回/成交结果一致',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),src=fs.readFileSync(process.env.PCG_TRADE_NATIVE_BUNDLE,'utf8');
- const sum=crypto.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
- assert.ok(current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734');
- const i=src.indexOf(current?'ht=n=>{let O=2166136261;':'Pe=d=>{let Le=2166136261;'),j=src.indexOf(current?'const tt=()=>Array.isArray($.S.worldOuts)':'const Z=()=>Array.isArray(S.S.worldOuts)',i);
+ const sum=crypto.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b',latest=sum==='cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba';
+ assert.ok(latest||current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734');
+ const i=src.indexOf(latest?'kt=o=>{let q=2166136261;':current?'ht=n=>{let O=2166136261;':'Pe=d=>{let Le=2166136261;'),j=src.indexOf(latest?'const ot=()=>Array.isArray(A.S.worldOuts)':current?'const tt=()=>Array.isArray($.S.worldOuts)':'const Z=()=>Array.isArray(S.S.worldOuts)',i);
  assert.ok(i>0&&j>i&&j-i<2200);
- const matcher=vm.runInNewContext('const '+src.slice(i,j)+';'+(current?'ee':'lt'),{zt:()=>market},{timeout:300,contextCodeGeneration:{strings:false,wasm:false}});
+ const matcher=vm.runInNewContext('const '+src.slice(i,j)+';'+(latest?'se':current?'ee':'lt'),{zt:()=>market,Xe:()=>market},{timeout:300,contextCodeGeneration:{strings:false,wasm:false}});
  const outcomes=new Set();
  for(let i=0;i<128;i++){const data=order(i),copy=structuredClone(data);matcher(copy,data.expires);
   const oracle=copy.no?{outcome:'return',at:copy.expires}:{outcome:'match',at:copy.ready};
   assert.deepEqual(estimate(data,market,sum.slice(0,10)),oracle);outcomes.add(oracle.outcome);}
  assert.equal(outcomes.size,2);
+});
+
+// Optional offline paired check of the actual public world market closures.
+// Only fixture data is supplied and no board, order, save or network action is invoked.
+if(process.env.PCG_TRADE_NATIVE_OLD_BUNDLE&&process.env.PCG_TRADE_NATIVE_BUNDLE)test('两版原生指定目标需求、评分、六小时行情与额度一致；神秘订单规则不作兼容',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
+ const fixture=(file,expected,alias)=>{
+  const raw=fs.readFileSync(file,'utf8');assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),expected);
+  const vmOpts={timeout:500,contextCodeGeneration:{strings:false,wasm:false}},start=raw.indexOf('WORLD_TRADE:{'),end=raw.indexOf(',MARKET:{',start);
+  assert.ok(start>0&&end>start&&end-start<3000);
+  const config=vm.runInNewContext('({'+raw.slice(start,end)+'})',{},vmOpts);
+  const stats=(hp)=>({hp,atk:hp,def:hp,spa:hp,spd:hp,spe:hp});
+  const game={DEX:{10:{stats:stats(50)},25:{stats:stats(70)},26:{stats:stats(90)}},S:{adv:{badges:[]}},regionOfDex:()=> 'kanto',tierIndex:()=>0};
+  const ns={CONFIG:config,Game:game,FORMS:{baseOf:x=>x},STORY:{REGIONS:[{key:'kanto',dex:[10,25,26]}],firstChapterOf:()=>0},Clock:{steady:()=>1798252740000},HABITATS:{a:{base:{10:1,25:2,26:3}}},EVOLUTIONS:{25:[{to:26}]}};
+  const i=raw.indexOf('function(){const a=()=>t.CONFIG.WORLD_TRADE,'),j=raw.indexOf(alias+'.MarketFx=',i);
+  assert.ok(i>0&&j>i&&j-i<100000);
+  vm.runInNewContext('('+raw.slice(i,j-1)+')',{t:ns,Rs:ns},vmOpts);
+  return {game,config,market:ns.WorldTrade};
+ };
+ const old=fixture(process.env.PCG_TRADE_NATIVE_OLD_BUNDLE,'9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b','t'),
+  modern=fixture(process.env.PCG_TRADE_NATIVE_BUNDLE,'cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','Rs');
+ for(const a of [old,modern])assert.equal(typeof a.market.shinyDemand,'function');
+ for(let i=0;i<168;i++){const time=1798252740000+i*3600000;for(const method of ['mood','moodLevel','speed'])assert.equal(old.market[method](time),modern.market[method](time));}
+ for(const id of [10,25,26])for(const want of [10,25,26])for(const level of [1,20,100])for(const iv of [0,15,31])for(const shiny of [true,false]){
+  const mon={id,level,ivs:{hp:iv,atk:iv},shiny};
+  for(const [method,args] of [['monScore',[mon]],['shinyDemand',[mon,want]],['delayMin',[mon,want]]])assert.equal(old.market[method](...args),modern.market[method](...args));
+ }
+ for(const badges of [[],['Maître Johto'],['Maître Johto','Maître Sinnoh','Maître Kalos']]){
+  old.game.S.adv.badges=badges;modern.game.S.adv.badges=badges;
+  assert.deepEqual(Array.from(old.market.caps()),Array.from(modern.market.caps()));
+ }
+ const config=(x)=>JSON.parse(JSON.stringify(x.config));const a=config(old),b=config(modern);
+ assert.notDeepEqual(a.WORLD_TRADE.SHINY_MYST.POP,b.WORLD_TRADE.SHINY_MYST.POP);
+ delete a.WORLD_TRADE.SHINY_MYST.POP;delete b.WORLD_TRADE.SHINY_MYST.POP;assert.deepEqual(a,b);
+ const myst={...order(1),myst:true,no:true,dem:1};assert.equal(estimate(myst,market,'cd5ebdd3b7'),null);assert.equal(speedyReturn(myst,market,'cd5ebdd3b7',myst.at,0),false);
 });

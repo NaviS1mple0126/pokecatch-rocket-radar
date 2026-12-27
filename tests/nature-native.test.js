@@ -5,7 +5,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const P=require('../nature-planner.js');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
-function fixture(taste=null,td=0,build){
+function fixture(taste=null,td=0,build='c66a5bfb29'){
   const h=nurseryHarness({build}),g=h.namespace.Game;
   for(const name of ['nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
   const s=h.get();s.mons.find(m=>m.uid==='y').taste=taste;s.mons.find(m=>m.uid==='y').td=td;
@@ -19,7 +19,7 @@ function fixture(taste=null,td=0,build){
     m.taste=h.namespace.TASTES.draw(before,()=>g.fixedRoll('taste',`${m.uid}:${old}`,sub++));m.td++;h.get().items[P.RAINBOW]--;return {taste:m.taste,before,trim:null};};
   g.feedTaste=(target,stat)=>{h.calls.push(['flavor',target,stat]);const m=g.getMon(target);m.taste=P.feed(m.taste,stat);h.get().items[P.ITEM[stat]]--;return {t:m.taste,trim:null};};
   const snapshot=(horizon=15)=>h.bridge.natureStatus({uid:'y',horizon}),initial=snapshot();
-  const targetNature=P.natureOf(initial.forecast[0].taste);
+  const targetNature=initial.forecast[0]?P.natureOf(initial.forecast[0].taste):{up:'atk',dn:'def'};
   const cfg={enabled:true,scope:initial.scope,uid:'y',target:{up:targetNature.up,dn:targetNature.dn,td:initial.mon.td+1,boost:null},
     allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:128,reserveRainbow:1,reserveFlavor:1,spentRainbow:0,spentFlavor:0};
   return {...h,g,snapshot,cfg,plan:(c=cfg)=>P.plan(c,snapshot(),{now:h.native.Date.now()})};
@@ -323,8 +323,8 @@ test('原生独立塔战可给自有 PC 原个体喂方块，不能喂塔内副�
 });
 
 test('当前原生糖果工厂与对战塔：队伍原体、复制源、电脑均可喂方块，副本和战斗不变',()=>{
- for(const kind of ['candy','tower'])for(const team of [false,true]){
-  const h=fixture(null,0,'9cd34683c1'),s=h.get(),floor=7,source=team?'y':'t',prefix=kind==='candy'?'c:':'t:',copy=prefix+source;h.namespace.App.current=kind;
+ for(const build of ['9cd34683c1','cd5ebdd3b7'])for(const kind of ['candy','tower'])for(const team of [false,true]){
+  const h=fixture(null,0,build),s=h.get(),floor=7,source=team?'y':'t',prefix=kind==='candy'?'c:':'t:',copy=prefix+source;h.namespace.App.current=kind;
   if(team){s.team=['y'];s.road=['y'];}h.g.DEX[25]={};s[kind]={run:{floor,mons:[{uid:copy,src:source,id:4,taste:null}]}};
   const get=h.g.getMon;h.g.getMon=u=>u===copy?s[kind].run.mons[0]:get(u);
   s.adv={chapter:1,node:0,nodes:[{type:'trainer',tower:floor,candy:kind==='candy'}],tower:{kind},battle:{kind:'trainer',tower:floor,allies:[null,copy],enemies:[{id:25,shiny:false}]}};
@@ -344,3 +344,5 @@ test('已确定原生礼物选择仍可直接喂食，不跳过礼物；未知�
  const h=fixture(null,0,'9cd34683c1'),s=h.get(),gift={key:'gift1',items:['poke-ball']};s.adv={chapter:1,node:0,nodes:[{type:'gift',gift}],pending:{type:'gift',node:0,gift}};
  const p=h.plan(),a=h.bridge.natureArm(h.cfg),before=JSON.stringify(s.adv);assert.equal(p.kind,'rainbow');assert.equal(a.ok,true);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.equal(JSON.stringify(s.adv),before);
 });
+
+test('未知性格原生构建仍可只读预览，但不能取得消耗授权',()=>{const h=fixture(null,0,'abcdef1234');let draws=0;Object.assign(h.namespace.TASTES,{draw(){draws++;throw Error('未知构建不得预测');},valid:()=>true,natureOf:()=>null,mult:()=>1});const s=h.snapshot(),p=h.bridge.natureForecast({uid:'y',readOnly:true});assert.equal(s.safe,false);assert.equal(s.readOnly,true);assert.deepEqual(Array.from(s.forecast),[]);assert.ok(s.stock&&s.mon.uid==='y');assert.equal(p.complete,true);assert.ok(p.mon.uid==='y'&&p.stock);assert.deepEqual(Array.from(p.forecast),[]);assert.equal(draws,0);assert.equal(h.bridge.natureArm(h.cfg).ok,false);assert.deepEqual(h.calls,[]);});

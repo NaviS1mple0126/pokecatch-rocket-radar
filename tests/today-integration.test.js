@@ -192,7 +192,7 @@ test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰�
 });
 
 test('性格预测是养成基地独立子页，只在打开时读取自有库存，不占据其他主导航',()=>{
-  const h=dailyFixture(),native=require('./native-navigation-harness.cjs').nurseryHarness(),vm=require('node:vm'),fs=require('node:fs');
+  const h=dailyFixture(),native=require('./native-navigation-harness.cjs').nurseryHarness({build:'cd5ebdd3b7'}),vm=require('node:vm'),fs=require('node:fs');
   for(const file of ['nature-forecast.js','nature-planner.js','nature-recommendation.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
   const P=native.native.PCG_NATURE_PLANNER,ns=native.namespace,s=native.get(),g=ns.Game;
   ns.CONFIG.UNDERGROUND={RANK_MAX:5};g.rankOf=m=>Math.min(5,Math.max(0,Math.floor(+m?.rank||0)));

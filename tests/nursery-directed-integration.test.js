@@ -4,18 +4,20 @@ const {nurseryHarness}=require('./native-navigation-harness.cjs');
 const T=require('../nursery-targets'),C=require('../nursery-cycle'),F=require('../nursery-feed'),R=require('../nursery-resume'),E=require('../nursery-executor');
 const flush=()=>new Promise(r=>setImmediate(r)),GOAL=14400000;
 async function setup({mode='auto',first=40,build='c66a5bfb29',onlyShiny=false}={}){
- const h=nurseryHarness({build}),g=h.namespace.Game,ns=h.namespace;
+ const h=nurseryHarness({build,...(build==='cd5ebdd3b7'?{beforeCapture(native){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'..','nursery-target-prediction.js'),'utf8'),native);
+ }}:{})}),g=h.namespace.Game,ns=h.namespace;
  // Fixtures simulate the local game's documented formulas, not any player's save.
  for(const file of ['nursery-target-prediction.js','nursery-targets.js','nursery-feed.js','nursery-cycle.js'])
    vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),h.native);
  const mon=(uid,id,shiny=false)=>({uid,id,level:40,shiny,reg:'kanto'}),d=mon('d',132),a=mon('ordinary',2),b=mon('shiny',5,true),t=mon('trainee',7);
  const orig=h.get(),all=()=>[...h.get().mons,...h.get().pension.mons.map(r=>r.mon)];
  h.set({...orig,team:[],mons:[a,b,t,d],items:{'belue-berry':3,'berry-oran':2},pension:{...orig.pension,mons:[],eggs:[],laid:first,bx:0,egg:GOAL-300000,wait:[]}});
- ns.CONFIG={...ns.CONFIG,SOLO:true,PENSION:{...ns.CONFIG.PENSION,LAYS:{2:1,5:4},...(build==='9cd34683c1'?{SHINY_LOCK:[490]}:{}),ONE_ONLY:[],OFFLINE_MS:28800000,SHINY_BERRY:'belue-berry',SHINY_BERRY_MAX:4,SHINY_BERRY_MULT:2,BERRIES:Object.fromEntries(F.keys.map(k=>[k,{minutes:F.durations[k]/60000}]))}};
+ ns.CONFIG={...ns.CONFIG,SOLO:true,PENSION:{...ns.CONFIG.PENSION,LAYS:{2:1,5:4},...(['9cd34683c1','cd5ebdd3b7'].includes(build)?{SHINY_LOCK:[490]}:{}),ONE_ONLY:[],OFFLINE_MS:28800000,SHINY_BERRY:'belue-berry',SHINY_BERRY_MAX:4,SHINY_BERRY_MULT:2,BERRIES:Object.fromEntries(F.keys.map(k=>[k,{minutes:F.durations[k]/60000}]))}};
  ns.FORMS={...ns.FORMS,LIST:[],eggOf:()=>null,regionOf:()=>null,hatchForm:x=>x};
  ns.Cloud={...ns.Cloud,eggServer:false};ns.SPECIALS={noShiny:()=>false};
  const eggId=m=>ns.CONFIG.PENSION.LAYS[m.id]??m.id,head=id=>({2:1,3:1,5:4,6:4})[id]??id;
- Object.assign(g,{DEX:Object.fromEntries([1,2,3,4,5,6,7,132].map(id=>[id,{}])),regOf:m=>m.reg,groupOf:()=> 'all',homeKey:x=>x,famHead:head,famRoot:head,
+ Object.assign(g,{pensionTick:()=>{throw Error('read only fixture');},hatchEgg:()=>{throw Error('read only fixture');},DEX:Object.fromEntries([1,2,3,4,5,6,7,132].map(id=>[id,{}])),regOf:m=>m.reg,groupOf:()=> 'all',homeKey:x=>x,famHead:head,famRoot:head,
  famPlaces:id=>head(id)===1?[1,2,3]:head(id)===4?[4,5,6]:[id],
  famPool:(home,shiny)=>all().filter(m=>m.shiny===shiny),
  famFree:(id,pool)=>Math.max(0,4-pool.filter(m=>head(m.id)===head(id)).length),
@@ -115,4 +117,14 @@ test('未开启训练兼任及普通自由繁育时，确认未来闪蛋可经�
  assert.equal(a.h.get().pension.eggs[0].pa.uid,'shiny');assert.equal(a.h.get().items['belue-berry'],3);
  assert.ok(a.h.calls.some(c=>c[0]==='feed'&&c[1]==='berry-oran'));assert.ok(!a.h.calls.some(c=>c[0]==='feed'&&c[1]==='belue-berry'));
  await a.ready();assert.equal(a.read().breeding.progress[0].reserved,0);assert.equal(a.read().breeding.bridges.find(x=>x.uid==='shiny').natural,5);
+});
+
+test('v0.6.35 已审核培育屋：名单家族余量、即时预测、12 枚未来蛋与实际授权一致',async()=>{
+ const a=await setup({build:'cd5ebdd3b7',first:41});await a.ready();
+ const before=JSON.stringify(a.h.get()),inventory=a.h.bridge.nurseryInventory({uids:['ordinary','shiny']});
+ assert.equal(inventory.complete,true);assert.deepEqual(Array.from(inventory.rows,m=>[m.uid,m.familyRemaining]),[['ordinary',1],['shiny',1]]);
+ const r=a.read().breeding;assert.equal(r.known,true);assert.equal(r.opportunities.find(o=>o.uid==='shiny').classification,'berry-only');
+ const future=a.h.bridge.nurseryFuture(['ordinary','shiny'],12);assert.equal(future.known,true);assert.equal(future.rows.length,12);
+ assert.equal(JSON.stringify(a.h.get()),before);assert.deepEqual(a.h.calls,[]);
+ await a.enable();await a.pulse(22);assert.ok(a.h.get().pension.eggs.some(e=>e.id===4));assert.equal(a.h.get().items['belue-berry'],2);
 });

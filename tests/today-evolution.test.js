@@ -160,3 +160,5 @@ test('紧凑首页最多三个机会：四个可立即进化时保留一个当�
  const value=h.read();A.equal(value.entries.length,3);A.equal(value.readyCount,5);A.equal(value.trainingCount,1);A.equal(value.entries[2].kind,'training');A.equal(value.entries[2].uid,'pan');A.ok(value.entries.slice(0,2).every(x=>x.ready));
  h.pan.level=32;const done=h.read();A.equal(done.trainingCount,0);A.ok(done.entries.every(x=>x.ready));A.equal(done.count,6);
 });
+
+test('v0.6.35进化资格与旧版适配等价：夜间条件及香囊库存均使用原生查询，未验证 profile 拒绝',()=>{const h=game();h.night(true);const before=JSON.stringify(h.s);A.deepEqual(h.read(null,'cd5ebdd3b7'),h.read());h.s.items.sachet=0;A.deepEqual(h.read(null,'cd5ebdd3b7'),h.read());A.equal(h.read(null,'unknown'),null);A.equal(JSON.stringify(h.s),before.replace('"sachet":1','"sachet":0'));});

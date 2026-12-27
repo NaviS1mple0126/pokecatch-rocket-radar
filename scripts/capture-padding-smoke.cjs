@@ -90,6 +90,8 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     // 当前原生构建允许放弃截点外普通训练家，不能为前段草强等整场。
     await inspect('__openingPad.pad.cancel();true');
     await game('__navigationTest.save.adv.node=2;__navigationTest.save.adv.battle={kind:"trainer",enemies:[{id:25,shiny:false}]};true');
+    assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read(true).adv.paddingBattleCut'),false,'合成脚本未核实不得放弃普通战斗');
+    await game('__navigationTest.allowPaddingCompat(true);true');assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read(true).adv.paddingBattleCut'),true);
     await inspect(`(()=>{const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
       const target={id:619,K:base+463,j:6,entryK:base+457,entries:[base+457],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:base};
@@ -102,7 +104,7 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     assert.equal(await game('__navigationTest.save.adv.battle'),null);
   } finally {
     await inspect('__openingPad.pad.cancel();delete window.__openingPad;true');
-    await game('__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');
+    await game('__navigationTest.allowPaddingCompat(false);__navigationTest.save=__openingBefore;delete globalThis.__openingBefore;true');
   }
 };
 
