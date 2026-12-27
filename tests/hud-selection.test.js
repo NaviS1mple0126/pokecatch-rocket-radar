@@ -979,3 +979,16 @@ test('排队手选候选路线变化后重新核验捕获与落点，不自动�
   h.ctx.PCG_ROUTING.build=(...args)=>original(...args).map(row=>row.id!==1?row:{...row,routes:[{...row.routes[0],entryK:99,j:101}]});
   busy(false);h.tick();assert.deepEqual(h.selected(),['10']);assert.match(note(),/暂不可追踪/);assert.deepEqual(h.actions,[]);
 });
+
+test('按名称明确开始追踪的目标即使默认推荐已开也不擅自换物种', async () => {
+  const h = boot(), input = h.elements.get('pc-road-search');
+  input.value = '妙蛙'; input.oninput({ target: { value: '妙蛙' } }); h.tick();
+  const row = h.elements.get('pc-list').rows.find(r => r.dataset.id === '1'); assert.ok(row); row.onclick();
+  assert.deepEqual(h.selected(), ['1']);
+  input.value = ''; input.oninput({ target: { value: '' } });
+  replaceCandidates(h, [{ id: 25, chId: 1 }, { id: 10, chId: 2 }]);
+  const before = h.snapshot(); h.setSave({ ...before, wildN: 196 });
+  h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
+  assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
+  assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
+});

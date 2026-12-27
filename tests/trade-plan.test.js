@@ -176,3 +176,25 @@ test('大库存推荐与手动投影按快照复用边际证明，不为每个�
  assert.equal(batch.steps.length,3);assert.equal(batch.cost,225000);
  assert.equal(new Set(batch.steps.map(s=>s.uid)).size,3);assert.ok(creates<=6);assert.ok(plans<=6);assert.equal(JSON.stringify(snapshot),before);
 });
+
+test('自动交换严格排除零属性的东海无壳海兔，手动补形态仍保留',()=>{
+ const c=context(),{f,opt}=batchFixture(),shiny={n:1,shiny:true};
+ f.immediate=[];f.stock.dex[422]=shiny;f.stock.dex[423]=shiny;
+ f.targets=[{want:42201,tier:0,options:[opt('rat-a',19,42201,'to')]}];
+ const manual=c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1});assert.equal(manual.steps.length,1);assert.equal(manual.steps[0].bonusGain,0);
+ const automatic=c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true});assert.equal(automatic.steps.length,0);
+ f.immediate=[{...f.targets[0].options[0],offerId:'form-only'}];f.targets=[];assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000,automatic:true}).steps.length,0);
+});
+test('同属性收益自动优先原生保底、完整窗口机会，手动保留库存原排序',()=>{
+ const c=context(),{f,opt}=batchFixture();f.immediate=[];const t=Date.UTC(2026,11,25,12),h=3600000;
+ f.now=t+1000;f.marketNow=f.now;
+ const row=i=>({start:t+i*h,level:1,speed:1});
+ f.market={...row(0),end:t+h,future:Array.from({length:6},(_,i)=>row(i+1)),listing:{verified:true,life:180,jitter:.2,tick:[0,20,8,12],min:[3,3,3,12],slow:[3,3,3,12],first:[0,.06,.13,.8],floor:[0,.009,.009,.12],target:[180,180,90,120],after:.25,decay:.82}};
+ f.targets=[{want:4,tier:0,options:[opt('rat-a',19,4,'to',75000,{demand:1,demandMinutes:50}),opt('bird-a',16,4,'from',75000,{demand:3,demandMinutes:2,matchSure:true})]}];
+ const p=c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true});assert.equal(p.steps[0].uid,'bird-a');assert.equal(p.steps[0].matchSure,true);
+ const old=c.PCG_TRADE_PLAN.listingOpportunity(f.targets[0].options[0],f.market,f.now),good=c.PCG_TRADE_PLAN.listingOpportunity({...f.targets[0].options[1],demand:2,matchSure:false},f.market,f.now);
+ assert.ok(old.chanceLow<good.chanceLow);assert.ok(old.occupied>good.occupied);
+ f.targets[0].options[1].demand=2;f.targets[0].options[1].matchSure=false;
+ assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true}).steps[0].uid,'bird-a');
+ f.market=null;assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true}).steps[0].uid,'bird-a');
+});

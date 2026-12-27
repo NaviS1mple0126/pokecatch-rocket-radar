@@ -455,6 +455,7 @@
     <ul>${TASKS.map(([id,label]) => `<li><strong>${label}</strong><p id="pc-today-${id}-meta">来源待核实</p><p id="pc-today-${id}-detail" hidden></p></li>`).join('')}</ul>
     <p>待同步并非零次。神兽每15秒核实当前原生开放且未完成的普通/异色入口，不是理论捕获数或胜率；≥ 表示已核实的最低数量。限时活动按当前阶段计入今日待办；护盾次数用尽计为完成，进入捕获阶段重新待办。日常任务仅显示已读到的游戏数据，不会自动开始、领奖或交换。</p>
     <p id="pc-today-evolution-proof">进化资格待核实</p>
+    <p id="pc-today-harvest-coverage">闪光收获按北京时间统计，等待有效记录。</p>
     <p class="pc-today-footnote">任务仅展示实时游戏证据；路闪计数仅保存于本机当前账号观察记录。</p>
   </details>
   `;
@@ -559,7 +560,8 @@
     function renderGains(v) {
       set('harvest-total',!v.recorded||v.partial&&v.total===0&&v.dex===null?'等待记录':v.partial?'已记录 '+number(v.total)+' 只':'共 '+number(v.total)+' 只');
       set('harvest-sources',v.sources);visible('harvest-sources',!!v.sources);
-      set('harvest-dex','新增异色图鉴 '+(v.dex===null?'待核实':'+'+number(v.dex))+' · 北京时间'+(v.partial?' · 记录不完整':''));
+      set('harvest-dex','新增异色图鉴 '+(v.dex===null?'待核实':'+'+number(v.dex)));
+      set('harvest-coverage',!v.recorded?'闪光收获按北京时间统计，等待有效记录。':v.partial?'闪光收获按北京时间统计；记录不完整，已记录数量可能低于实际收获。':'闪光收获按北京时间统计，仅计入本机已确认取得的异色个体。');
       const recent=v.recent;
       visible('harvest-recent',recent.length>0);
       for(let i=0;i<5;i++){const e=recent[i],id='gain-'+i,node=get(id);

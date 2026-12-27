@@ -80,7 +80,7 @@ test('新的运行详情保持原测速/清除事件入口，精简状态与完�
 test('智能树果与额外授权集中在路闪设置，垫步刷法同组且不仅预演仍在主候选区',()=>{
   const ui=load().PCG_HUD_UI,markup=ui.markup;
   const toolbar=markup.slice(markup.indexOf('class="pc-road-toolbar"'),markup.indexOf('id="pc-padding-fields"'));
-  const fruit=['pc-berry-off','pc-preview-berry','pc-track-berry','pc-target-capture','pc-target-shiny'];
+  const fruit=['pc-track-berry','pc-target-capture','pc-target-shiny'];assert.doesNotMatch(markup,/id="pc-(?:preview-berry|berry-off)"/);
   for (const id of fruit) assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   const settings=toolbar.slice(toolbar.indexOf('id="pc-road-settings"'));
   assert.ok(fruit.every(id=>settings.includes('id="'+id+'"')));
@@ -91,15 +91,14 @@ test('智能树果与额外授权集中在路闪设置，垫步刷法同组且�
   ui.bindBerryMode(id=>el[id],(auto,preview)=>calls.push([auto,preview]));
   el['pc-track-berry'].onclick();assert.equal(el['pc-extra-fruit'].hidden,false);
   el['pc-target-capture'].checked=el['pc-target-shiny'].checked=true;
-  el['pc-preview-berry'].onclick();assert.equal(el['pc-extra-fruit'].hidden,true);
-  el['pc-berry-off'].onclick();assert.deepEqual(calls,[[true,false],[false,true],[false,false]]);
+  el['pc-track-berry'].onclick();assert.equal(el['pc-extra-fruit'].hidden,true);assert.deepEqual(calls,[[true,false],[false,true]]);
 });
 
-test('设置内智能树果三段控件紧凑等宽，附加授权和说明沿同列对齐，预约查看语义清晰',()=>{
+test('设置内智能树果单开关紧凑，附加授权和说明沿同列对齐，预约查看语义清晰',()=>{
   assert.match(css,/\.pc-fruit-controls \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: 64px minmax\(0,264px\); justify-content: start/);
-  assert.match(css,/\.pc-mode-buttons \{ display: grid; grid-template-columns: repeat\(3,minmax\(0,1fr\)\); width: 100%; max-width: 264px/);
+  assert.match(css,/\.pc-mode-buttons \{ display: grid; grid-template-columns:minmax\(0,1fr\); width: 100%; max-width: 264px/);
   assert.match(css,/\.pc-settings-common #pc-extra-fruit \{ display: grid; grid-column: 1 \/ -1; grid-template-columns: 64px max-content max-content; justify-content: start/);
   assert.match(css,/data-panel-tight="true"\] \.pc-settings-common \.pc-fruit-controls \{ grid-template-columns: minmax\(0,1fr\)/);
   const markup=load().PCG_HUD_UI.markup;
-  assert.match(markup,/id="pc-reservation-view" title="仅切换候选浏览到预约K，不改变预约或自动操作" aria-label="查看预约闪点：仅切换候选浏览到预约K，不改变预约或自动操作"/);
+  assert.match(markup,/id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作"/);
 });

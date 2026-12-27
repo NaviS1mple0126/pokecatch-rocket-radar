@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','speed-standing-retry','auto-switches','timed-post','perf-post','attempts-setting'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','speed-standing-retry','speed-standing-mid','auto-switches','timed-post','perf-post','attempts-setting','auto-zero-bonus','auto-benefit-changed'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(speed||mode==='timed-post'||mode==='legacy-bound'?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
@@ -17,7 +17,7 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
  const entry=el({click(){posting=true;calls.push('entry');modal=targetModal;}});
  const target=el({'.ot-box.get':[species('妙蛙种子')],click(){calls.push('target');modal=individual;}});
  const chosen=el({'.ot-box.give':[species(firstName)],'.ot-cell-l':[el({textContent:'Lv. 20'})],click(){calls.push('individual');modal=confirm;}});
- const final=el({textContent:'交换 · 75 000 ₽',click(){calls.push(posting?'post-confirm':'confirm');modal=null;const save=n.get();if(posting){const own=save.mons.find(x=>x.uid===m.uid);n.set({...save,money:save.money-75000,mons:save.mons.filter(x=>x.uid!==m.uid),worldOuts:[{id:'world-'+n.native.Date.now(),world:true,mon:own,want:1,paid:75000,day,expires:n.native.Date.now()+(speed?180*60000:600000),...(speed?{at:n.native.Date.now(),dem:1,sure:false,ready:0,tx:20,tp:0,tf:0,tr:.82,tt:180,ta:.25,t0:10}:{})}]});return;}n.set({...save,stats:{trades:1},money:save.money-75000,mons:[...save.mons.filter(x=>x.uid!==(postFirst?second.uid:m.uid)),{uid:'received',id:postFirst?4:1,shiny:true,level:20,reg:'kanto'}],worldTaken:[{id:'world-test-1'}]});}});
+ const final=el({textContent:'交换 · 75 000 ₽',click(){calls.push(posting?'post-confirm':'confirm');modal=null;const save=n.get();if(posting){const own=save.mons.find(x=>x.uid===m.uid);n.set({...save,money:save.money-75000,mons:save.mons.filter(x=>x.uid!==m.uid),worldOuts:[{id:'world-'+n.native.Date.now(),world:true,mon:own,want:1,paid:75000,day,expires:n.native.Date.now()+(speed?180*60000:600000),...(speed?{at:n.native.Date.now(),dem:mode==='speed-standing-mid'?2:1,sure:false,ready:0,tx:20,tp:0,tf:0,tr:.82,tt:180,ta:.25,t0:10}:{})}]});return;}n.set({...save,stats:{trades:1},money:save.money-75000,mons:[...save.mons.filter(x=>x.uid!==(postFirst?second.uid:m.uid)),{uid:'received',id:postFirst?4:1,shiny:true,level:20,reg:'kanto'}],worldTaken:[{id:'world-test-1'}]});}});
  const banner=id=>el({'.shiny-ico':[shiny],'.ot-bn-mon img.art':[el({getAttribute:()=>'/'+id})]});
  const group=el({dataset:{k:postFirst?'4:1':'1:1'},click(){posting=false;calls.push('group');selected=true;}});
  const tile=el({dataset:{oid:'world-test-1'},'.ot-box.get':[species(postFirst?'小火龙':'妙蛙种子')],'.ot-box.give':[el({classList:{contains:k=>k==='any'},'.shiny-ico':[shiny]})],click(){calls.push('tile');modal=individual;}});
@@ -74,7 +74,25 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
  await next();get('trade-attempts').onchange();assert.equal(get('trade-start').disabled,true,get('trade-auto-summary').innerHTML);
- if(mode==='speed-standing-retry'){
+ if(mode==='auto-zero-bonus'){
+  g.DEX[42201]={name:'无壳海兔（东海形态）'};g.DEX[422]={name:'无壳海兔'};g.DEX[423]={name:'海兔兽'};g.normalCaught=id=>id===42201;ns.STORY.REGIONS=[{open:true,dex:[42201]}];
+  n.set({...n.get(),dex:{...n.get().dex,422:{n:1,shiny:1},423:{n:1,shiny:1},42201:{n:1}}});await next();get('trade-refresh').onclick();await next();
+  assert.match(get('trade-advice').innerHTML,/无壳海兔/);assert.match(get('trade-advice').innerHTML,/加成 \+0/);assert.equal(get('trade-post-start').disabled,false);
+  get('trade-mode-post').checked=true;await get('trade-mode-post').onchange({isTrusted:true});get('trade-mode-accept').checked=true;await get('trade-mode-accept').onchange({isTrusted:true});
+  market=[{id:'world-form-only',fake:true,world:true,give_shiny:true,give_id:42201,want_id:firstId,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
+  for(let i=0;i<35;i++)await next();assert.ok(!calls.includes('post-confirm')&&!calls.includes('confirm'));assert.equal(n.get().money,200000);assert.equal(n.get().worldOuts.length,0);return;
+ }
+ if(mode==='auto-benefit-changed'){
+  get('trade-mode-post').checked=true;await get('trade-mode-post').onchange({isTrusted:true});
+  for(let i=0;i<30&&!calls.includes('individual');i++)await next();assert.ok(calls.includes('individual'));
+  const current=n.get();n.set({...current,dex:{...current.dex,1:{n:1,shiny:1},2:{n:1,shiny:1},3:{n:1,shiny:1}}});await next();for(let i=0;i<10;i++)await next();
+  assert.equal(calls.filter(x=>x==='post-confirm').length,0);assert.equal(n.get().money,200000);return;
+ }
+ if(mode==='speed-standing-retry'||mode==='speed-standing-mid'){
+  if(mode==='speed-standing-mid'){
+   Object.assign(ns.CONFIG.WORLD_TRADE,{SHINY_TICK:[0,20,8,12],SHINY_SLOW:[3,3,3,12],SHINY_MIN:[3,3,3,12],SHINY_LIFE:180,SHINY_TARGET:[180,180,90,120],SHINY_AFTER:.25,SHINY_TICK_P:[0,.009,.009,.12],SHINY_TICK_FIRST:[0,.06,.13,.8],SHINY_TICK_DECAY:.82,SHINY_SURE:[0,0,0,1],JITTER:.2});
+   ns.WorldTrade.shinyDemand=()=>2;ns.WorldTrade.delayMin=()=>2;
+  }
   const set=async(id,v)=>{const el=get(id);if(typeof v==='boolean')el.checked=v;else el.value=String(v);await el.onchange({isTrusted:true});};
   await set('trade-attempts',1);await set('trade-loss',75000);await set('trade-speed',true);await set('trade-mode-post',true);
   for(let i=0;i<40&&!calls.includes('post-confirm');i++)await next();
@@ -82,8 +100,9 @@ for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-
   const key='pcg.trade.instant.v1:'+encodeURIComponent(scope);assert.equal(mem.get(key).jobs[0].attemptCap,1);assert.ok(!calls.includes('withdraw'));
   await set('trade-attempts',20);await set('trade-loss',3000000);
   for(let i=0;i<38&&!calls.includes('withdraw-confirm');i++)await next();
-  assert.equal(calls.filter(x=>x==='withdraw-confirm').length,1,get('trade-job').innerHTML);
-  assert.equal(mem.get(key).jobs[0].attemptCap,20);assert.equal(mem.get(key).jobs[0].tries[0].result.outcome,'withdrawn');return;
+  assert.equal(mem.get(key).jobs[0].attemptCap,20);
+  if(mode==='speed-standing-mid'){assert.equal(calls.filter(x=>x==='withdraw-confirm').length,1,get('trade-job').innerHTML);assert.equal(mem.get(key).jobs[0].tries[0].result.outcome,'withdrawn');return;}
+  assert.equal(calls.filter(x=>x==='withdraw-confirm').length,0,get('trade-job').innerHTML);assert.equal(mem.get(key).jobs[0].state,'open');assert.match(get('trade-job').innerHTML,/低需求挂单等待免费退回/);assert.equal(n.get().money,125000);return;
  }
  if(mode==='attempts-setting'){
   const input=get('trade-attempts'),key='pcg.trade.switches.v1:'+encodeURIComponent(scope);

@@ -84,11 +84,11 @@
       const sig=live&&(Array.isArray(live.worldOuts)||Object.hasOwn(live,'tradeOut'))?JSON.stringify([live.tradeOut,...(Array.isArray(live.worldOuts)?live.worldOuts.slice(0,20):[])].filter(Boolean).slice(0,20).map(o=>[o.id,o.mon?.uid,o.want,o.no,o.ready,o.sending,o.expires])):null;
       const elapsed=Date.now()-(cached?.wallObservedAt??at),crossed=Number.isFinite(cached?.marketNow)&&elapsed>=0&&cached?.offers?.some(o=>[o.forecast?.at,o.ready,o.expires].some(t=>t>cached.marketNow&&t<=cached.marketNow+elapsed));
       const sameOrders=sig===orderKey,full=!auto||auto.needsFullPlan?.()!==false||get('manual')?.hidden===false;
-      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000&&(!full||cached?.summaryOnly!==true))return;orderKey=sig;
+      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000&&(!full||cached?.summaryOnly!==true&&cached?.autoProjection!==true))return;orderKey=sig;
       at=Date.now();
       try{
         const recent=auto?.latestPlan?.();
-        cached=(!force&&recent?.plan?.scope===scope&&Date.now()>=recent.at&&Date.now()-recent.at<1500&&recent.plan.complete&&sameOrders&&!crossed)?recent.plan:readNative?.(full?undefined:{summaryOnly:true})||null;
+        cached=(!full&&!force&&recent?.plan?.scope===scope&&Date.now()>=recent.at&&Date.now()-recent.at<1500&&recent.plan.complete&&sameOrders&&!crossed)?recent.plan:readNative?.(full?undefined:{summaryOnly:true})||null;
         projected=!auto||get('manual')?.hidden!==true?root.PCG_TRADE_PLAN.project(cached,source):null;
       }catch{cached=null;projected=null;}
       if(cached&&scope&&cached.scope!==scope){cached=null;projected=null;}

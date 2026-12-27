@@ -41,9 +41,11 @@
       root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
       return paused('当前实际加成下本 K 会脱球，重新选择可捕获路线', true);
     }
-    if (track.deferred) return { state: 'deferred', reason: '目标暂存，约再遇 ' +
-      Math.max(0, track.K - base - (root.PCG_TRACKING_RUNNER?.lead || 5)) +
-      ' 场后重新核对时段、天气和路线' };
+    if (track.deferred) {
+      const future = (Array.isArray(track.entries) ? track.entries : [track.entryK]).filter(k => Number.isSafeInteger(k) && k >= base && k <= track.K);
+      const distance = future.length ? Math.min(...future) - base : null;
+      return { state: 'deferred', reason: '目标暂存，' + (distance == null ? '入图窗口待核实' : '最近已知入图点距 ' + distance + ' 场') + '；临近重新核对时段、天气和路线' };
+    }
     const entries = track.entryPool || track.entries || [track.entryK];
     if (!track.restarted && base > Math.max(...entries)) return { state: 'missed' };
     if (track.chId > (save.adv?.unlocked ?? save.adv?.chapter ?? 0)) return paused('目标章节尚未解锁，等待可执行路线', true);

@@ -1,7 +1,7 @@
 // 账号隔离的预约仅保存选择意图；路线始终从实时存档重建。
 (function (root) {
   'use strict';
-  function create({ get, remember, changed, clearTrack, view, current, canChange, cancelled, captured }) {
+  function create({ get, remember, changed, clearTrack, view, current, canChange, cancelled, captured, completed }) {
     let record = null, plan = null, installed = false, paddingTrack = null, planReservation = null;
     const wait = (state, reason) => ({ state, reason, ready: false, confirmed: false });
     const name = id => root.PC_DATA[id]?.n || root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(id)]?.n || '#' + id;
@@ -10,7 +10,7 @@
       record = value && Number.isSafeInteger(value.id) && Number.isSafeInteger(value.K) &&
         Number.isSafeInteger(value.base) && value.K >= value.base && [0, 1, 2].includes(value.tier) &&
         typeof value.scope === 'string' && Array.isArray(value.keys) && value.keys.every(key => root.PCG_BERRIES.catalog[key]) ?
-        { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
+        { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], oneTimeFruit:value.oneTimeFruit===true, oneTimeTrack:value.oneTimeTrack===true,fixedTarget:value.fixedTarget===true, scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
       plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = !record;
     }
     function select(proposal, save, base, show=true) {
@@ -20,13 +20,13 @@
       if ((p.scope && p.scope !== scope) || !scope || !Number.isSafeInteger(p.K) || p.K < base ||
         !Number.isSafeInteger(p.id) || (proposal.base != null && base < proposal.base)) return false;
       const keys = [...(proposal.keys || [])];
-      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) return true;
-      record = { id: p.id, K: p.K, tier: p.tier || 0, keys, scope, base, lastBase: base };
+      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(proposal.fixedTarget===true&&!record.fixedTarget){record.fixedTarget=true;remember();}return true; }
+      record = { id: p.id, K: p.K, tier: p.tier || 0, keys, oneTimeFruit:proposal.oneTimeFruit===true,oneTimeTrack:proposal.oneTimeTrack===true||record?.oneTimeTrack===true,fixedTarget:proposal.fixedTarget===true, scope, base, lastBase: base };
       plan = paddingTrack = null; installed = false; clearTrack(); remember(); if (show) view(record, base); return true;
     }
     function scoped(save) { return record && root.PCG_BERRIES.scope(save) === record.scope; }
     function matches(track) { return !!record && track?.id === record.id && track?.K === record.K && track?.scope === record.scope; }
-    function complete() { record = plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = true; remember(); }
+    function complete() { const previous=record; record = plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = true; completed?.(previous); remember(); }
     function cancel() {
       const live = current();
       if (record && !canChange(live.save, live.base)) return false;
@@ -99,7 +99,7 @@
       if (captureOutcome.state !== 'catch' || choose({ ...plan.row, captureOutcome }, record.K, plan.contextKey, record.tier, save, base, true, true) === false) return false;
       installed = true; paddingTrack = null; view(record, base); return true;
     }
-    function activateOrdinary(row, K, contextKey, tier, save, base, choose) {
+    function activateOrdinary(row, K, contextKey, tier, save, base, choose,single=false,fixedTarget=false) {
       if (record?.keys.length && record.id === row.id && record.K === K && record.tier === tier && scoped(save)) {
         // 同一个预约重新点选：只有已明确变化的来源可重新验证；未知进图、回退不可借此重试。
         const progress = root.PCG_ROAD_SHINY.wildBase(save);
@@ -112,9 +112,9 @@
           record = { ...record, base, lastBase: base, paused: '' };
           plan = paddingTrack = null; installed = false; clearTrack(); remember();
         }
-        view(record, base); return true;
+        if(single&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}view(record, base); return true;
       }
-      if (!select({ ...row, K, tier }, save, base, false)) return false;
+      if (!select({ ...row, K, tier, oneTimeTrack:single, fixedTarget }, save, base, false)) return false;
       if (choose(row, K, contextKey, tier, save, base, true, true) === false) return false;
       installed = true; plan = { state: 'confirmed', confirmed: true, ready: false }; return true;
     }
@@ -128,10 +128,10 @@
       const odds = root.PCG_ACTUAL_ODDS.create(save);
       return odds.eligible(track.chId, record.tier) && root.PCG_CAPTURE_OUTCOME.evaluate(save, track, record.K, odds).state === 'catch';
     }
-    function render(save, base, track, running) {
+    function render(save, base, track, running, eating=false) {
       get('pc-reservation-actions').hidden = !record;
       if (!record) return;
-      const waitingFruit = record.keys.length > 0 && !installed, label = waitingFruit ? '预约' : '目标';
+      const waitingFruit = record.keys.length > 0 && !installed, label = '目标';
       const viewButton = get('pc-reservation-view'), cancelButton = get('pc-reservation-cancel');
       viewButton.textContent = '查看' + label + '闪点'; cancelButton.textContent = '取消' + label;
       viewButton.title = '仅切换候选浏览，不改变当前追踪或自动操作'; viewButton.setAttribute?.('aria-label', viewButton.textContent + '：' + viewButton.title);
@@ -139,11 +139,11 @@
       if (!root.PCG_ROAD_SHINY.wildBase(save).live) base = record.lastBase;
       if (installed && matches(track) && (plan?.confirmed || track.restarted) && running) return;
       get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ name: name(record.id),
-        K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : record.keys.length ? 'reserved' : 'deferred',
-        message: !scoped(save) ? '预约账号或背包未确认' : !running ? '预约已保留，自动追踪暂停' : '预约追踪 · ' + (plan?.reason || '等待实时复核') });
+        K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : waitingFruit ? (eating?'preparingFruit':'reserved') : 'deferred',
+        message: !scoped(save) ? '目标账号或背包未确认' : !running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
     }
-    return { restore, select, cancel, complete, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
-      get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || !installed); }, get record() { return record; }, get plan() { return plan; } };
+    return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
+      get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || record.oneTimeTrack || record.fixedTarget || !installed); }, get record() { return record; }, get plan() { return plan; } };
   }
   root.PCG_ROAD_RESERVATION = { create };
 })(typeof window !== 'undefined' ? window : globalThis);

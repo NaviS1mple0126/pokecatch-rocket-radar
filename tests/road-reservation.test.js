@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { boot } = require('./hud-selection-fixture.cjs');
 const wait = () => new Promise(resolve => setImmediate(resolve));
 const K = 143340, OTHER = 145500;
-function scenario(data, base, buffs = {}, id = 42) {
+function scenario(data, base, buffs = {}, id = 42, nextId=669) {
   const clone = value => JSON.parse(JSON.stringify(value));
   const storage = { get: async () => clone(data), set: async changes => Object.assign(data, clone(changes)) };
   let preview, attempts = [];
@@ -13,7 +13,7 @@ function scenario(data, base, buffs = {}, id = 42) {
       eta: gap > 100 ? [3100000,3400000] : [10000,15000] }) }; };
     ctx.PCG_ROAD_SHINY.wildRoll = () => 0;
     ctx.PCG_ROAD_SHINY.scan = save => ({ ready: true, base: save.wildN, merged: [K, OTHER].filter(k => k >= save.wildN).map(k => ({ gap: k-save.wildN, tier: 0 })) });
-    const ids = (save,k) => (save.buffs?.dex?.key === 'enigma-berry' || save.buffs?.rare?.key === 'nanab-berry') && k === K ? [669,446] : [669];
+    const ids = (save,k) => k===OTHER?[nextId]:(save.buffs?.dex?.key === 'enigma-berry' || save.buffs?.rare?.key === 'nanab-berry') && k === K ? [669,446] : [669];
     ctx.PCG_ROUTING.build = (save,base,k) => ids(save,k).map(id => ({
       id, name: ctx.PC_DATA[id]?.n, rate: 255, chId: 0, j: 2, entryK: k-2, probability: 1,
       routes: [k-3,k-2].map(entryK => ({ id, chId: 0, probability: 1, j: k-entryK, entryK }))
@@ -184,4 +184,19 @@ test('点击已显示的树果预约前重读真实库存；旧方案不足时�
   assert.equal(card(a.h),before);
   assert.match(a.h.elements.get('pc-target-berry-status').textContent,/库存不足|保留库存/);
   assert.deepEqual(a.attempts,[]);assert.deepEqual(a.h.actions,[]);
+});
+
+test('明确开始一次普通追踪：原先关闭，取消和实际捕获结算后恢复关闭；原先开启则保持推荐',async()=>{
+ for(const prior of [false,true])for(const end of ['cancel','capture']){
+  const data={},a=scenario(data,K-599,{},42,25),h=a.h,get=id=>h.elements.get('pc-'+id);await wait();h.tick();get('panel').hidden=false;get('tab-road').onclick();
+  get('auto-track').onchange({target:{checked:prior}});h.tick();
+  const r=get('list').rows.find(x=>x.dataset.id==='669'&&!x.disabled&&!x.dataset.fruitPlan);assert.ok(r);r.onclick();h.tick();
+  assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/花蓓蓓/);
+  if(end==='cancel')get('reservation-cancel').onclick();
+  else{h.setSave({...h.snapshot(),wildN:K+1,mons:[{uid:'single-caught',id:669,shiny:true,wk:K}]});h.tick();}
+  assert.equal(get('auto-track').checked,prior);assert.equal(get('reservation-actions').hidden,true);
+  if(end==='cancel')assert.match(get('road-browse-status').textContent,/查看 K 143340/);
+  else if(prior)assert.match(get('track').innerHTML,/145,500/);else assert.equal(get('auto-track-label').textContent,'自动追踪');
+  assert.deepEqual(a.attempts,[]);assert.deepEqual(h.actions,[]);
+ }
 });

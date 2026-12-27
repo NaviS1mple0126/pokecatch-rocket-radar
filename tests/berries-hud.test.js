@@ -53,7 +53,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     assert.deepEqual(attempts, ['enigma-berry'], nodes.get('pc-target-berry-status').textContent + '；' + nodes.get('pc-status').innerText);
     timers[0](); timers[1]();
     assert.equal(clicks, 0, '吃果确认期间不进图');
-    if (cancel) nodes.get('pc-berry-off').onclick();
+    if (cancel) nodes.get('pc-track-berry').onclick();
     finish();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(!!current.buffs.dex, !cancel);
@@ -108,8 +108,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     ctx.PCG_MAP_ACTIONS.prepare = async () => null;
     vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
-    nodes.get('pc-tab-road').onclick();
-    nodes.get('pc-preview-berry').onclick();
+    nodes.get('pc-panel').hidden=false;nodes.get('pc-tab-road').onclick();
     assert.match(nodes.get('pc-list').innerHTML, /百变怪/);
     assert.match(nodes.get('pc-list').innerHTML, /仅预演/);
     assert.match(nodes.get('pc-list').innerHTML, /蕉香果/);
@@ -131,7 +130,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
       if (finish) finish();
     } else {
       assert.deepEqual(attempts, ['nanab-berry']);
-      if (mode === 'stop') nodes.get('pc-preview-berry').onclick();
+      if (mode === 'stop') nodes.get('pc-track-berry').onclick();
       finish(); await new Promise(resolve => setImmediate(resolve)); timers[0]();
       if (mode === 'failed') {
         assert.match(nodes.get('pc-target-berry-status').textContent, /未确认库存减少/);

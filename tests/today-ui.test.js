@@ -114,8 +114,8 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /<span class="pc-nav-long">今日行动<\/span><span class="pc-nav-short" aria-hidden="true">今日<\/span><\/button>/);
   assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
-  assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
-  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-road-berry-open"/);assert.doesNotMatch(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
+  assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-subtab-road" hidden/);
+  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-subtab-berry"/);assert.match(markup,/id="pc-subtab-road"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,8);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
@@ -486,7 +486,8 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  view.render(snapshot([]),null,overview,'a');assert.equal(get('harvest-entries').children.length,0);
  assert.equal(get('alert-text').textContent,'即将进图　›');assert.equal(get('gain-0').dataset.latest,'true');
  assert.equal(get('harvest-recent').hidden,false);
- get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
+ view.render(snapshot([]),null,{...overview,harvest:{...harvest,partial:true}},'a');assert.equal(get('harvest-total').textContent,'已记录 2 只');assert.equal(get('harvest-dex').textContent,'新增异色图鉴 +1');assert.match(get('harvest-coverage').textContent,/记录不完整.*可能低于实际收获/);assert.ok(ui.markup.slice(ui.markup.indexOf('id="pc-today-sources"')).includes('id="pc-today-harvest-coverage"'));
+ view.render(snapshot([]),null,overview,'a');get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
  get('harvest-source').value='trade';get('harvest-source').onchange();assert.equal(get('harvest-entries').children.length,1);
  tabs[1].onclick();assert.equal(get('history').hidden,false);assert.equal(get('history-list').children.length,1);assert.equal(get('road-log').hidden,true);assert.equal(get('report-today').hidden,true);
  tabs[2].onclick();assert.equal(get('road-log').hidden,false);assert.equal(get('history-list').children.length,0);
