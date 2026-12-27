@@ -211,7 +211,7 @@ module.exports.growthFixture = function growthFixture(source,fixture){
     function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}
     const ITEM={atk:'taste-spicy',def:'taste-sour',spa:'taste-dry',spd:'taste-bitter',spe:'taste-sweet'};
     const draw=(old,roll)=>{roll();roll();return {h:'atk',up:{spe:9.0377},sw:{},n:0};};
-    t.Game=g;t.TabLock={lost:false,mine:()=>true};t.Clock={sure:true};t.Cloud={checking:false,touch(){}};t.App={current:'adventure',refreshHeader(){headers++;},refresh(){refreshes++;}};
+    t.Game=g;t.__pcgGrowthSmoke=false;fixture.allowGrowthCompat=()=>{t.__pcgGrowthSmoke=true;};t.TabLock={lost:false,mine:()=>true};t.Clock={sure:true};t.Cloud={checking:false,touch(){}};t.App={current:'adventure',refreshHeader(){headers++;},refresh(){refreshes++;}};
     t.CONFIG={MAX_LEVEL:100,EXP_CANDIES:Object.fromEntries(Object.keys(values).map(k=>[k,{}])),TASTES:{MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2}};
     t.FORMS={baseOf:id=>id};t.TASTES={ORDER:Object.keys(ITEM),ITEM,draw,feed:(old,stat)=>({t:old,no:stat===old?.h})};
     Object.assign(g,{DEX:{716:{legendary:true},25:{}},getMon:id=>id===clone.uid?clone:p.mons.find(m=>m.uid===id),bagOk:()=>null,
@@ -234,6 +234,9 @@ module.exports.verifyGrowth=async function verifyGrowth(inspect,game){
   for(const kind of ['candy','tower']){
     const before=await game(`__navigationTest.setupGrowth(${JSON.stringify(kind)})`);
     try{
+      const unverified=await inspect(`(()=>{const n=PCG_NATIVE_NAVIGATION;return n.candyStatus({scope:n.liveScope(),uid:'growth-original',gateOnly:true});})()`);
+      assert.equal(unverified.safe,false,'合成 bundle 未授权时仍保持真实兼容保护');assert.equal(unverified.build,null);
+      await game('__navigationTest.allowGrowthCompat();true');
       const result=await inspect(`(async()=>{
         const N=PCG_NATIVE_NAVIGATION,P=PCG_CANDY_PLANNER,Q=PCG_NATURE_PLANNER,uid='growth-original',scope=N.liveScope(),options={target:100,policy:'saveRare',reserve:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};
         let s=N.candyStatus({scope,uid});if(!s?.safe)return {error:'糖果状态 '+JSON.stringify(s)};
