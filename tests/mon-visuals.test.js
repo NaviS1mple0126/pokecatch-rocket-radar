@@ -117,3 +117,16 @@ test('养成基地培育屋入口：原生分级按精灵查询、缓存；异�
  assert.doesNotMatch(ctx.PCG_MON_VISUALS.thumb(133,true),/tglow/);
  render();assert.deepEqual(queried,[25,132]);assert.equal(h.calls.length,0);
 });
+
+test('批量原生图鉴中文名称与进化条件只读同步，不查询存档，稳定缓存并保留旧中文后备',()=>{
+ const h=require('./native-navigation-harness.cjs').harness({clock:true}),ns=h.namespace,c=h.isolated;
+ h.document.documentElement={lang:'zh'};
+ ns.Game.DEX={674:{name:'顽皮熊猫'},675:{name:'霸道熊猫'},25:{name:'皮卡丘原生'},1:{name:'Bulbizarre'}};
+ ns.EVOLUTIONS={674:[{to:675,level:32}]};ns.CONFIG={TIME_EVOLUTIONS:{675:'night'}};
+ vm.runInContext(source('form-display.js'),c);
+ assert.equal(c.PCG_MON_VISUALS.name(675),'霸道熊猫');assert.equal(c.PCG_MON_VISUALS.name(25),'皮卡丘原生');
+ assert.equal(c.PCG_MON_VISUALS.name(1),'妙蛙种子');
+ const r=c.PCG_MON_VISUALS.evolutionCondition(674,675);assert.equal(r.level,32);assert.equal(r.time,'night');
+ const first=c.PCG_MON_VISUALS.catalog();h.advance(5000);assert.equal(c.PCG_MON_VISUALS.catalog(),first);
+ assert.equal(h.calls.length,0);
+});

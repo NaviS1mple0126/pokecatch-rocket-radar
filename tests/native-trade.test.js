@@ -157,3 +157,17 @@ test('新版真实桥接：校时未完成或库存不完整也能打开 NPC 扫
  assert.deepEqual(h.calls,[['show','trade']]);assert.equal(h.bridge.tradeStatus().ready,false);
  h.lost(true);assert.equal(h.bridge.tradeAct({kind:'open',scope:account}).called,false);
 });
+
+test('大批 NPC 订单通过真实导航事件桥读取，超限或异常明确拒绝而非无限读取',()=>{
+ const h=nurseryHarness(), root=h.native,scope=h.bridge.liveScope(),day='2026-12-26';
+ const board=Array.from({length:8000},(_,i)=>({offerId:'world-'+i,uid:'mon-uid-'+i,give:123,want:234,level:90,walletKey:'0',region:'kanto',fee:75000,copyCount:2,autoEligible:true}));
+ const report={scope,day,ready:true,boardReady:true,board,immediate:board,offers:[],orders:[],owned:[{uid:'test'}]};
+ assert.ok(JSON.stringify({id:1,result:{available:true,status:report}}).length>2097152,'旧版重复订单字段超过接收上限');
+ let status=report;
+ root.PCG_TRADE_NATIVE.create=()=>({status:()=>status});
+ const read=h.bridge.tradeStatus({scanView:true});
+ assert.equal(read.boardReady,true);assert.equal(read.board.length,8000);assert.equal(read.owned,undefined);
+ status={...report,board:[...board,...board,...board]};
+ const limited=h.bridge.tradeStatus({scanView:true});
+ assert.equal(limited.boardReady,false);assert.match(limited.boardReason,/安全上限/);assert.equal(limited.scope,scope);
+});

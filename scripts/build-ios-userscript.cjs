@@ -17,7 +17,10 @@ function build() {
   const modules = ['data','catch-data','prevoLevel','habitats','encounter-data','form-display','save-store','road-shiny','encounters','routing','berries','actual-odds','shiny-bonus','shiny-inventory','capture-outcome','hud-ui','today-tasks','today-road-ledger'];
   // The archived read-only iOS bundle has no isolated-world rarity bridge.
   // Keep its previous neutral icon rendering and never include the desktop event channel.
-  const form = read('form-display.js'), start=form.indexOf('  const tierVisuals='), end=form.indexOf('  function thumb(',start);
+  const desktopForm = read('form-display.js'), catalogStart=desktopForm.indexOf('  let namedSource, named = new Map(), nativeCatalog='), catalogEnd=desktopForm.indexOf('  function name(id)',catalogStart);
+  if(catalogStart<0||catalogEnd<0)throw Error('Review mobile catalogue adapter');
+  const form=desktopForm.slice(0,catalogStart)+"  let namedSource, named = new Map(); const catalog=()=>null, evolutionCondition=()=>null, zhNameFallback={};\n"+desktopForm.slice(catalogEnd);
+  const start=form.indexOf('  const tierVisuals='), end=form.indexOf('  function thumb(',start);
   if(start<0||end<0)throw Error('Review mobile visual adapter');
   const mobileForm=form.slice(0,start)+"  const glow=()=>'';\n"+form.slice(end);
   const hosts = manifest.content_scripts[0].matches;
