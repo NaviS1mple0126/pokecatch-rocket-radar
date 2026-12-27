@@ -94,3 +94,20 @@ test('向已有目标追加亲代时同蛋种同余量也不能跨家族借用�
  assert.equal(T.pickerLimits([{uid:'old',eggSpecies:175,familyRemaining:3,eggFamily:'family175'},m],b).get(175),null);
  b.opportunities.pop();assert.equal(T.quotaFor(m,b,t),null);
 });
+
+test('自动轮换仅推进已核实的定向普通过渡蛋：未授权兼任时仍可达未来闪蛋；满家族、未知、仅训练／仅繁育不隐式扩权',()=>{
+ const cfg={mode:'auto',feed:{breeding:{trainingParents:false,targets:[goal(4,['c'])]},shinyReserve:1,shinyPolicy:'smart'}};
+ const pool={...pools,trainingPool:[],targetPool:[mon('c',true)]};
+ const s=fixture([op('c',4,false,false)], [p(4,1,{actualAvailable:1})]);
+ Object.assign(s.breeding,{source:'native-local',eggs:[],bridges:[{uid:'c',eggId:4,eggIndex:150,natural:6,berry:null}]});
+ const a=T.choose(cfg,s,pool);assert.equal(a.uid,'c');assert.equal(a.targetId,4);assert.equal(a.distance,6);assert.equal(a.opportunity,'bridge');assert.equal(a.useBerry,false);
+ for(const mode of ['train','breed'])assert.equal(T.choose({...cfg,mode},s,pool).kind,'unknown');
+ assert.equal(T.choose(cfg,{...s,breeding:{...s.breeding,boostQueued:1}},pool).kind,'unknown');
+ assert.equal(T.choose(cfg,{...s,breeding:{...s.breeding,progress:[p(4,0,{actualAvailable:0})]}},pool).kind,'unknown');
+ const fruit={...s,breeding:{...s.breeding,bridges:[{uid:'c',eggId:4,eggIndex:150,natural:null,berry:6}],berryStock:1}};
+ assert.equal(T.choose(cfg,fruit,pool).kind,'unknown');fruit.breeding.berryStock=2;assert.equal(T.choose(cfg,fruit,pool).opportunity,'bridge');
+ for(const patch of [{eggIndex:151},{eggId:5},{uid:'other'},{natural:12}]){
+   const changed={...s,breeding:{...s.breeding,bridges:[{...s.breeding.bridges[0],...patch}]}};
+   assert.equal(T.choose(cfg,changed,pool).kind,'unknown');
+ }
+});

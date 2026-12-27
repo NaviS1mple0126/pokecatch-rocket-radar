@@ -65,7 +65,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     try{window.PCG_NATIVE_NAVIGATION=fake;ui=PCG_CANDY_UI.mount(id=>fixture.querySelector('#'+id),{visible:()=>true,guard:()=>true,lock:()=>true,unlock(){}});}
     finally{window.PCG_NATIVE_NAVIGATION=native;sessionApi.create=originalCreate;}
     window.__pcgCandySmoke={async drive(n,ms){await drive(n,ms);return this.state();},state(){return {arms,actions:actions.slice(),level:mon.level,status:get('status').textContent,runStatus:get('run-status').textContent,waitButton:!get('stop').hidden,reads,recipeCalls,
-      phase:session?.state().phase,working:session?.state().working,startHidden:get('start').hidden,startDisabled:get('start').disabled,quote:get('budget').textContent,button:get('start').textContent,target:get('target').value,point:point(),events:events.slice()};},
+      phase:session?.state().phase,working:session?.state().working,startHidden:get('start').hidden,startDisabled:get('start').disabled,quote:get('budget').textContent,member:get('member').textContent,receipt:get('receipt').textContent,stockSummary:get('stock-summary').textContent,button:get('start').textContent,target:get('target').value,point:point(),events:events.slice()};},
       openGap(){safe=true;},closeGap(){safe=false;},point,stickyStop,async resetScreen(){get('breakdown').open=false;scroller.scrollTop=0;
         // Wait for the actual fixed/scrolling checkout geometry after collapse.
         // Keep the no-scroll hot-zone assertion and real pointer input.
@@ -90,6 +90,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
         get('list').querySelector('[data-uid="'+mon.uid+'"]').click();get('settings').click();get('reserve-rare-candy').value='0';get('reserve-rare-candy').dispatchEvent(new Event('input',{bubbles:true}));get('settings-back').click();get('target').value='100';get('target').dispatchEvent(new Event('input',{bubbles:true}));
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {point:point(),actions:actions.length,recipeCalls};
       },
+      doneRoster(){const row=get('list').querySelector('[data-uid="'+mon.uid+'"]');return {row:row?.textContent,disabled:row?.disabled,stock:get('stock-summary').textContent};},
       async cleanup(){try{get('stop').click();await drive(2);await chrome.storage.local.remove(['pcg.candy.pending.v1:','pcg.candy.recent.v1:','pcg.candy.settings.v1:','pcg.candy.filters.v1:'].map(k=>k+encodeURIComponent(scope)));}finally{window.PCG_NATIVE_NAVIGATION=native;body.replaceChildren(...saved);delete window.__pcgCandySmoke;}}};
     ui.pulse();await drive(5);
     const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
@@ -181,8 +182,14 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
       const ordinary=await controls('window.__pcgCandySmoke.prepareOrdinary()');assert.equal(ordinary.waiting,false);
       await click(ordinary.point);state=await controls('window.__pcgCandySmoke.drive(10)');
       assert.ok(state.level===63&&state.arms===2&&state.actions.length>oldActions&&state.actions.every(a=>a.safe&&a.uid==='candy-layout-fixture'),'普通安全状态直接批量执行 '+JSON.stringify(state));
-      const max=await controls('window.__pcgCandySmoke.prepareMax()');await click(max.point);state=await controls('window.__pcgCandySmoke.drive(2)');
+      const max=await controls('window.__pcgCandySmoke.prepareMax()');await click(max.point);
+      // No UI drive/poll: the click's native verified result must update the
+      // current detail, receipt, stock summary and roster immediately.
+      for(let i=0;i<20;i++){state=await controls('window.__pcgCandySmoke.state()');if(state.phase==='done'&&!state.working)break;await delay(25);}
       assert.equal(state.level,100,'Max混合配方直接到确认等级');assert.equal(state.recipeCalls-max.recipeCalls,1,'整配方只发一次MAIN请求');assert.equal(state.actions.length-max.actions,49,'确认19经验+30神奇');
+      assert.match(state.member,/Lv.100 \/ 100/);assert.match(state.receipt,/经验糖 19 颗.*神奇糖果 30 颗/);assert.equal(state.stockSummary,'经验糖 0 · 神奇 0');
+      await click(await controls('window.__pcgCandySmoke.point("next-mon")'));
+      const updatedRoster=await controls('window.__pcgCandySmoke.doneRoster()');assert.ok(updatedRoster.disabled&&/Lv.100/.test(updatedRoster.row),'无需刷新名单就显示满级');assert.equal(updatedRoster.stock,'经验糖 0 · 神奇 0');
     }finally{await controls('window.__pcgCandySmoke?.cleanup()');}
   }
   console.log('糖果培养多页与独立滚动、原生上限、保留量、真实点击、首屏无需滚动确认、滚动时仍可暂停、战斗等待及时机核对（统一名单含电脑/队伍个体真实点击、360px及125%等效视窗）通过');

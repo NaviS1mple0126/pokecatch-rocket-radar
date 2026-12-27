@@ -81,3 +81,11 @@ test('靛莓果独立于催产授权，每枚蛋仅补一颗；保留库存和�
  assert.equal(F.verifyNative(i,s,after,{},now+10).kind,'stop');
  for(const bad of [ready(0,2),ready(1,3),ready(2,2),ready(1,1)])assert.equal(F.verify(i,s,{...bad,observedAt:now+10},now+10).kind,'stop');
 });
+
+test('已核实普通桥接蛋：即便用户旧策略为每蛋靛莓果也不浪费异色果；催蛋果仍按库存保留',()=>{
+ const s=state();s.feed.belue={waiting:0,stock:5};const decision={kind:'parent',uid:'p',targetId:25,eggIndex:3,opportunity:'bridge',useBerry:false};
+ const auto={...cfg,mode:'auto',feed:{...cfg.feed,shinyReserve:2}};
+ assert.equal(F.plan(auto,s,now,s.residents,decision).berry,'berry-pecha');
+ assert.equal(F.plan({...auto,feed:{...auto.feed,fruits:{...stock}}},s,now,s.residents,decision).kind,'wait');
+ assert.equal(F.plan({...auto,feed:{shinyReserve:2}},s,now,s.residents,decision).kind,'wait');
+});

@@ -117,15 +117,34 @@
     // A whole recipe is one synchronous event. Before/after the event require
     // full ownership proof, inside it recheck the original native individual,
     // scope, inventory, status and next native XP cost without rescanning the PC.
-    // Never disable or alter the application's save machinery.
+    // 9cd34683c1 native Max/Spider transaction: prove save unheld via the
+    // official savedAt/saveFailed getters, synchronize item calls, restore only
+    // the acquired hold in finally, then flush via native save. No storage writes.
+    function saveHooks(g){
+      const nativeHold=g.holdSave,nativeSave=g.save,source=Function.prototype.toString;
+      if(typeof nativeHold!=='function'||typeof nativeSave!=='function')return null;
+      try{
+        if(source.call(nativeHold)!=='m=>{ct=m}'||source.call(nativeSave)!=='function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}')return null;
+      }catch{return null;}
+      return {nativeHold,nativeSave};
+    }
     function actRecipe(x,b,c){
       const recipe=P.counts(x.recipe),count=recipe&&P.totalUse(recipe);
       if(!b.maxRecipe||getActualBuild()!=='9cd34683c1'||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
       const live=status(x,c),e=env(c);
       if(!e||e.g.saveFailed===true||!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)){grant=null;return fail('现场状态、保存、名单或剩余授权已变化');}
-      const raw=e.g.getMon(b.uid),roster=e.s.mons,index=roster.indexOf(raw),items=Object.fromEntries(P.ITEMS.map(k=>[k,0])),start=now(),entry=e.g.useItem;
+      const g=e.g,hooks=saveHooks(g),stamp=g.savedAt,at=now();
+      if(!hooks||!P.nat(stamp)||stamp>at||g.saveFailed!==false||e.ns.TabLock?.mine?.()!==true){grant=null;return fail('原生批量保存入口或存档状态未核实，请刷新游戏');}
+      if(stamp===at)return {...fail('刚完成原生保存，等待下一次核实'),retryable:true};
+      const {nativeHold,nativeSave}=hooks;
+      // Native save only sets savedAt after a successful local write. If the
+      // native/third-party holder still has ct=true it is a no-op: never unlock it.
+      try{nativeSave.call(g);}catch{grant=null;return fail('原生保存预检失败，未喂食');}
+      const saved=g.savedAt,verified=status(x,context());
+      if(!P.nat(saved)||saved<=stamp||g.saveFailed!==false||!verified?.safe||!P.same(live,verified)||g.holdSave!==nativeHold||g.save!==nativeSave){grant=null;return fail('当前原生保存仍被占用或状态变化，未喂食');}
+      const raw=g.getMon(b.uid),roster=e.s.mons,index=roster.indexOf(raw),items=Object.fromEntries(P.ITEMS.map(k=>[k,0])),start=now(),entry=g.useItem;
       if(index<0){grant=null;return fail('所选个体不在已核实名单');}
-      let before=live,evolution=false,ambiguous=false,reason='',yielded=false;
+      let before=verified,evolution=false,ambiguous=false,reason='',yielded=false,held=false,attempted=false,saveConfirmed=false,refreshFailed=false;
       const length=roster.length,known=()=>P.totalUse(items)>0;
       function fast(expected){
         const current=env();if(!current||current.g!==e.g||current.s!==e.s||current.scope!==b.scope||current.s.mons!==roster||roster.length!==length||roster[index]!==raw||raw.uid!==b.uid||raw.lent||current.g.useItem!==entry)return null;
@@ -138,12 +157,15 @@
           mon.level<mon.cap&&current.g.xpForNext(mon.level,raw)!==costs[mon.level])return null;
         return {scope:current.scope,observedAt:now(),sourceReady:current.ready,...gate,mon,region,costs,...v};
       }
-      outer:for(const key of P.ITEMS)for(let i=0;i<recipe[key];i++){
+      // No await, bridge, storage, refresh or external action while held.
+      try{
+        held=true;nativeHold.call(g,true);
+        outer:for(const key of P.ITEMS)for(let i=0;i<recipe[key];i++){
         const n=P.next(before,key);if(!n||n.level>b.target){reason='喂食可能超过确认目标';break outer;}
         if(!before.safe){reason=before.reason||'批次内现场条件已变化';break outer;}
         const expected={...before,mon:{...before.mon,...n},stock:{...before.stock,[key]:before.stock[key]-1},costs:before.costs.map((value,j)=>j<n.level?0:value)};
         try{
-          const value=e.g.useItem(b.uid,key),after=fast(expected);
+          attempted=true;const value=g.useItem(b.uid,key),after=fast(expected);
           if(e.g.saveFailed===true){ambiguous=true;reason='原生保存失败，喂食结果待核实';break outer;}
           if(!value||!after){ambiguous=true;reason='原生喂食结果待核实，禁止重试';break outer;}
           b.remaining[key]--;items[key]++;b.before=before=after;
@@ -151,18 +173,40 @@
           if(evolution||!P.totalUse(b.remaining))break outer;
           if(P.totalUse(items)<count&&now()-start>=180){yielded=true;break outer;}
         }catch{ambiguous=true;reason='原生结果待核实，禁止重试';break outer;}
+        }
+      }catch{ambiguous=true;reason='原生批量保存操作异常，禁止重试';}
+      finally{
+        // We acquired the hold only after the successful preflight. Restore
+        // the exact captured native setter even when a native item throws.
+        if(held)try{nativeHold.call(g,false);held=false;}catch{ambiguous=true;reason='原生保存暂停无法确认解除，禁止重试';}
+        if(attempted&&!held){
+          try{
+            const current=env();
+            if(!current?.ready||current.g!==g||current.s!==e.s||current.scope!==b.scope||current.ns.TabLock?.mine?.()!==true||g.save!==nativeSave||g.holdSave!==nativeHold)throw Error('原生存档身份变更');
+            const flushAt=now();nativeSave.call(g);
+            // The same synchronous native setter was restored. savedAt is only
+            // advanced by native successful writes; a final same-ms value is
+            // acceptable only after a proved, strictly advancing preflight.
+            saveConfirmed=g.saveFailed===false&&P.nat(g.savedAt)&&g.savedAt>=saved&&g.savedAt>=flushAt;
+            if(!saveConfirmed)throw Error('原生保存未确认');
+          }catch{ambiguous=true;reason='原生批量保存结果待核实，禁止重试';}
+        }
       }
-      // Even after an unexpected native response, no new native operation.
-      // The known prefix is returned solely for the receipt/unknown-result log.
-      if(!ambiguous&&known()){
+      // After durable native save, verify the exact full snapshot once, then
+      // refresh the actual game screen/header/team just as its native UI does.
+      if(!ambiguous&&known()&&saveConfirmed){
         const final=status(x,context());
         if(!final||!P.same(before,final)){ambiguous=true;reason='批次结束原生身份或库存待核实，禁止重试';}
-        else b.before=before=final;
+        else{
+          b.before=before=final;
+          listScan=null;
+          if(final.safe)try{if(typeof e.ns.App?.refresh!=='function')throw Error('原生刷新不可用');e.ns.App.refresh();}catch{refreshFailed=true;}else refreshFailed=true;
+        }
       }
       const finished=evolution||!P.totalUse(b.remaining)||!!reason||ambiguous;
       if(finished)grant=null;
       if(!known()&&!ambiguous)return fail(reason||'无可执行配方');
-      return {available:true,called:true,ok:!ambiguous,after:before,evolution,finished,yielded,unknown:ambiguous,verifiedUse:items,reason};
+      return {available:true,called:true,ok:!ambiguous,after:before,evolution,finished,yielded,unknown:ambiguous,verifiedUse:items,reason,refreshFailed};
     }
     function act(req,c){
       if(!nat(req.action)||req.action<=lastAction||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('操作已过期');

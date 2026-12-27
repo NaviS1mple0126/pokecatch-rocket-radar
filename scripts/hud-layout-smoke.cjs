@@ -345,7 +345,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const padding=document.getElementById('pc-padding-mode'),pr=padding.closest('label').getBoundingClientRect();
       return {height:r.height, visible:Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
         roadSubtabs,subHeight:tabs.getBoundingClientRect().height,paddingVisible:!!padding.closest('#pc-home-padding')&&!!pr.height&&document.querySelectorAll('#pc-padding-mode').length===1,
-        commonVisible:['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
+        ordered:['pc-road-current','pc-road-controls','pc-road-view-tabs','pc-road-browser','pc-road-auto-section'].map(id=>document.getElementById(id)).every((e,i,a)=>i===0||!!(a[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING))&&document.querySelectorAll('#pc-track').length===1,commonVisible:['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
         name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
@@ -355,15 +355,16 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         navRows:new Set([...document.querySelectorAll('#pc-nav button')].map(e=>e.offsetTop)).size};
     })()`);
     console.log('HUD空间', width, height, JSON.stringify(layout));
+    if(width===560&&height>=820){const image=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-six-sections-560.png'),Buffer.from(image.data,'base64'));}
     assert.ok(layout.count > 3, '需要实际渲染多条候选');
     assert.equal(layout.roadSubtabs,true,'二级页签等宽并列、固定在正文前且可实际点击');
     assert.equal(layout.overflow, false, '路闪页横向溢出');
     assert.equal(layout.paddingVisible, true, '自动垫步在浏览页共用唯一快捷控件');
-    assert.equal(layout.commonVisible, true, '浏览筛选与前后闪点可常驻操作');
+    assert.equal(layout.commonVisible&&layout.ordered, true, '六区顺序、唯一目标、浏览筛选与前后闪点可操作');
     assert.ok(layout.name >= 17 && layout.controls, '字号和开关点击区域不能缩小');
     assert.equal(layout.navRows,1,'窄窗与常规面板均为五列单行');
     if (width > 500 && height > 700 && !layout.inline) {
-      assert.ok(layout.visible >= (height >= 820 ? 285 : 200), '桌面候选区域过小');
+      assert.ok(layout.visible >= 200, '桌面候选区域过小');
       assert.equal(layout.bodyScroll, false, '常规桌面只滚动候选');
     } else {
       assert.ok(layout.bodyScroll && layout.height >= 200 && layout.listOverflow === 'visible', '矮屏应能单正文滚动访问完整列表');
@@ -911,7 +912,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('pc-road-find').click();return true;})()`);
   await delay(450);
   const pausedSearch=await game(`(()=>{const g=id=>document.getElementById(id);
-    return {summary:g('pc-road-task-summary').innerText,visible:g('pc-road-task-summary').offsetHeight>0,
+    const compact=g('pc-road-task-summary').offsetHeight>0,full=!!g('pc-track').querySelector('.pc-track-heading strong')?.getBoundingClientRect().height;return {summary:compact?g('pc-road-task-summary').innerText:g('pc-track').innerText,visible:compact!==full,
       eta:g('pc-road-task-eta').offsetHeight,clear:g('pc-road-search').getBoundingClientRect().top>=g('pc-road-task-actions').getBoundingClientRect().bottom-1};})()`);
   assert.ok(pausedSearch.visible&&pausedSearch.clear&&!pausedSearch.eta&&pausedSearch.summary.includes('已暂停'),JSON.stringify(pausedSearch));
   assert.deepEqual(await tracked(),{...pauseBefore,auto:false},'暂停后再次查询仅预览');

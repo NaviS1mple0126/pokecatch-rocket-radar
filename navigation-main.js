@@ -489,7 +489,7 @@
     const P=root.PCG_NURSERY_TARGET_PREDICTION,T=root.PCG_NURSERY_TARGETS,g=nurseryGrant?.scope===scope(c.save)?nurseryGrant:null,b=g?.feed?.breeding;
     const preview=request.preview===true||g?.mode!=='train'&&(b?.trainingParents===true||b?.targets?.length||g?.feed?.shinyPolicy==='smart');if(!P||!preview&&!(Array.isArray(request.watchUids)&&request.watchUids.length))return {};
     const projection=P.project({...targetContext(c),parentUids:preview?request.uids:[],watchUids:request.watchUids||[]});
-    return {breeding:{...projection,...(b&&T?.validProgress(request.progress,b)?{progress:request.progress}:{})}};
+    return {breeding:{...projection,...(preview&&g?.mode==='auto'&&b?.targets?.length?{bridges:P.bridges?.(targetContext(c),{...projection,opportunities:projection.opportunities.filter(o=>b.targets.some(t=>t.parents.includes(o.uid)&&t.id===o.eggId))})||[]}:{}),...(b&&T?.validProgress(request.progress,b)?{progress:request.progress}:{})}};
   }
   function nurseryFuture(request,c){const P=root.PCG_NURSERY_TARGET_PREDICTION;return {available:true,forecast:{scope:scope(c.save),...((nurserySourceReady()?P?.future?.({...targetContext(c),parentUids:request.uids},request.horizon):null)??{known:false,reason:'未来蛋预测暂不可用',rows:[]})}};}
   function nurseryRarity(id,c){

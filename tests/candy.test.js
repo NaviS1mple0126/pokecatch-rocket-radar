@@ -11,6 +11,18 @@ test('当前等级上限及部分经验按原生数值，最小神奇消耗，�
  const large={...s,stock:stocks({'exp-candy-big':1,[P.RARE]:1})};const custom=P.plan(large,opts(12));assert.equal(custom.use['exp-candy-big'],0);assert.equal(custom.end,11);assert.equal(custom.use[P.RARE],1);assert.equal(custom.gapXp,100);
  assert.equal(P.plan(large,opts(16)).end,16);
 });
+// Same public native hook bodies as verified 9cd34683c1. Writes are simulated
+// counters only; no actual localStorage or game account is accessed.
+function mockNativeSave(h,g){
+ const Date=h.native.Date,t={TabLock:h.namespace.TabLock},p=h.get();let ct=false,Me=false,T=false,et=false,It=Date.now()-1000,saves=0,refreshes=0,failAt=0,delay=0;
+ const He=m=>{ct=m};
+ function me(){}
+ function Le(){saves++;if(delay)h.advance(delay);return saves!==failAt;}
+ function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}
+ g.holdSave=He;g.save=Oe;Object.defineProperties(g,{savedAt:{get:()=>It},saveFailed:{get:()=>et,set:v=>{et=v;}}});
+ h.namespace.App.refresh=()=>{refreshes++;};
+ return {held:()=>ct,saves:()=>saves,refreshes:()=>refreshes,failOn:n=>{failAt=n;},delayBy:n=>{delay=n;},setStamp:n=>{It=n;}};
+}
 function fixture(build='9cd34683c1'){
  const h=nurseryHarness({build}),g=h.namespace.Game,s=h.get();
  for(const f of ['nature-forecast.js','nature-native.js','candy-planner.js','candy-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
@@ -19,9 +31,9 @@ function fixture(build='9cd34683c1'){
  g.DEX={4:{},6:{},25:{},1:{}};g.rankOf=m=>m.rank??0;g.capFor=()=>16;g.capped=m=>m.level>=g.capFor(m);g.bagOk=()=>null;g.currentRegion=()=>({key:'kanto'});
  g.xpForNext=()=>100;g.expCandyXp=k=>view.values[k];g.itemCount=k=>h.get().items[k]??0;
  g.useItem=(id,key)=>{const mon=g.getMon(id);h.calls.push(['candy',id,key]);const raw={...view,mon:{...view.mon,id:mon.id,rank:mon.rank,level:mon.level,xp:mon.xp,cap:g.capFor(mon)},stock:{...h.get().items}};
-   const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;return {levels:next.level-raw.mon.level};};
- const scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
- return {...h,g,s,scope,read,authorize};
+   const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;g.save();return {levels:next.level-raw.mon.level};};
+ const saveControl=mockNativeSave(h,g),scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
+ return {...h,g,s,scope,read,authorize,saveControl};
 }
 test('正式 MAIN bridge：仅自有确切UID，分页不泄漏原始对象，rank/cap/XP/全库存，单次原生喂食结果核实',()=>{
  const h=fixture(),inventory=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});
@@ -447,16 +459,16 @@ function maxRecipeFixture(delay=0,rosterSize=1){
   const live=g.getMon(uid);if(!live||h.s.items[key]<=0||live.level>=100)return null;
   h.calls.push(['candy',uid,key]);const from=live.level;
   if(key==='rare-candy'){live.level++;live.xp=0;}else{live.xp+=g.expCandyXp(key);while(live.level<100&&live.xp>=g.xpForNext(live.level,live)){live.xp-=g.xpForNext(live.level,live);live.level++;}}
-  if(live.level===100)live.xp=0;h.s.items[key]--;if(delay)h.advance(delay);
+  if(live.level===100)live.xp=0;h.s.items[key]--;if(delay)h.advance(delay);g.save();
   return {levels:live.level-from};
  };
  return h;
 }
-test('Max式混合配方：当前版49颗（19经验+30神奇）只发一次真实MAIN请求，保持原生保存不受操控',async()=>{
+test('Max式混合配方：当前版49颗（19经验+30神奇）只发一次真实MAIN请求，原生预检与提交各保存一次',async()=>{
  const h=maxRecipeFixture(2,1376),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
  assert.equal(q.use['exp-candy-s'],19);assert.equal(q.use['rare-candy'],30);assert.ok(await f.session.start(s,o,q.use));await f.step();
  assert.equal(h.calls.length,49);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,1);assert.equal(f.session.state().phase,'done');
- assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);
+ assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),1);assert.equal(h.saveControl.held(),false);
 });
 test('Max式整配方180ms实耗上限: 正常有界让出，下一批继续，只记录真实混合前缀',async()=>{
  const h=maxRecipeFixture(5),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,q.use));
@@ -484,4 +496,38 @@ test('真实内容入口：可信点击一次即喂完55→100的19经验+30神�
  el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});
  assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,49);assert.equal(n.requests.filter(r=>r.command==='candyAct').length,1);
  assert.equal(n.s.adv.battle.kind,'wild');assert.match(el('candy-receipt').innerHTML,/经验糖 19 颗.*神奇糖果 30 颗/);
+ assert.match(el('candy-member').innerHTML,/Lv.100 \/ 100/);assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');assert.equal(n.saveControl.refreshes(),1);assert.equal(n.saveControl.saves(),2);
+ el('candy-next-mon').onclick();assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');assert.match(el('candy-list').innerHTML,/data-uid="y"[^>]* disabled.*Lv.100/);
+});
+
+test('已有第三方保存hold时预检no-op，绝不解除他人hold、不喂糖或刷新；替换钩子亦拒绝',async()=>{
+ for(const mode of ['held','patched']){
+  const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+  assert.ok(await f.session.start(s,o,P.plan(s,o).use));if(mode==='held')h.g.holdSave(true);else h.g.holdSave=()=>{throw Error('第三方钩子');};
+  await f.step(10);assert.equal(h.calls.length,0);assert.equal(f.session.state().phase,'stopped');assert.equal(h.saveControl.held(),mode==='held');assert.equal(h.saveControl.saves(),0);assert.equal(h.saveControl.refreshes(),0);assert.equal(Object.values(f.memory)[0],null);
+ }
+});
+test('同一毫秒原生保存不能确证未持有，本次不碰hold且仅在下次安全核实后执行',async()=>{
+ const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));
+ h.saveControl.setStamp(h.native.Date.now());await f.session.pulse();assert.equal(h.calls.length,0);assert.equal(h.saveControl.saves(),0);assert.equal(h.saveControl.held(),false);assert.equal(Object.values(f.memory)[0],null);
+ await f.step(5);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),1);assert.equal(f.session.state().phase,'done');
+});
+test('批量原生useItem抛错、最终原生保存失败都必须finally解除自己的hold，持久待核实记录拒绝重试，不刷新未保存结果',async()=>{
+ for(const mode of ['throw','saveFail']){
+  const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16}),native=h.g.useItem;let i=0;
+  h.g.useItem=(...args)=>{assert.equal(h.saveControl.held(),true);if(++i===22&&mode==='throw'){h.calls.push(['unknown',...args]);throw Error('原生动作异常');}return native(...args);};
+  if(mode==='saveFail')h.saveControl.failOn(2);
+  assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(10);assert.equal(h.calls.length,mode==='throw'?22:49);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);
+  assert.equal(f.session.state().phase,'stopped');assert.ok(f.session.state().blocked);assert.deepEqual(Object.values(f.memory)[0].recipe,P.plan(s,o).use);
+  await f.step(10);assert.equal(h.calls.length,mode==='throw'?22:49);
+ }
+});
+test('预检原生保存失败不获取hold、不消耗糖，原生刷新失败只提示已保存不重复喂糖',async()=>{
+ for(const mode of ['preflightFail','refreshFail']){
+  const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+  if(mode==='preflightFail')h.saveControl.failOn(1);else h.namespace.App.refresh=()=>{throw Error('界面刷新异常');};
+  assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(10);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.saves(),mode==='preflightFail'?1:2);assert.equal(h.calls.length,mode==='preflightFail'?0:49);
+  assert.equal(f.session.state().phase,mode==='preflightFail'?'stopped':'done');assert.equal(Object.values(f.memory)[0],null);
+  if(mode==='refreshFail')assert.ok(f.status.some(s=>s.text.includes('游戏画面暂未刷新')));
+ }
 });

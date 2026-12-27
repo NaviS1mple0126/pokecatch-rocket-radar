@@ -1953,13 +1953,7 @@
  #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser #pc-road-browse-search { grid-column:1/-1; }
 }
 
-#pc-hud #pc-road-home .pc-mission-distance small { display:none; }
 
-/* 全路闪页共用任务动作，任务关闭时不占空间；短屏与长详情滚动仍保持可点。 */
-#pc-hud #pc-road-panel > .pc-road-task-actions {
-  position:sticky;top:0;z-index:6;flex:none;padding:3px 0 4px;background:var(--pc-bg);
-  border-bottom:1px solid var(--pc-border);
-}
 #pc-hud .pc-road-query-buttons { display:flex;flex-wrap:wrap;gap:5px;min-width:0;align-items:stretch; }
 #pc-hud .pc-road-query-buttons:not(:has(button:not([hidden]))) { display:none; }
 #pc-hud .pc-road-query-buttons button { min-width:0;min-height:36px;padding:5px 10px;color:var(--pc-text);border:1px solid var(--pc-border);border-radius:7px;background:var(--pc-surface);text-align:left;white-space:normal;overflow-wrap:anywhere; }
@@ -1983,7 +1977,6 @@
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-query-buttons { order:-60; }
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) #pc-road-query-status { order:-50;flex:none; }
 #pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) :is(#pc-road-recent,.pc-road-entry-grid,#pc-road-near-preview) { display:none; }
-#pc-hud #pc-road-home:has(#pc-road-target-results:not([hidden])) .pc-road-current { order:10; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-road-no-extra-fruit { color:var(--pc-success);white-space:normal; }
 #pc-hud #pc-road-home .pc-road-target-results .pc-row-start { white-space:normal;overflow-wrap:anywhere; }
 

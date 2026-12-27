@@ -82,7 +82,7 @@ test('智能树果与额外授权集中在路闪设置，垫步刷法同组且�
   const toolbar=markup.slice(markup.indexOf('id="pc-road-pref-route-page"'),markup.indexOf('id="pc-road-pref-fruit-page"'));
   const fruit=['pc-track-berry','pc-target-capture','pc-target-shiny'];assert.doesNotMatch(markup,/id="pc-(?:preview-berry|berry-off)"/);
   for (const id of fruit) assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
-  const settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"'));
+  const settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-auto-section"'));
   assert.ok(fruit.every(id=>settings.includes('id="'+id+'"')));
   assert.match(toolbar,/pc-road-route-prefs[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"/);
   assert.match(markup,/class="pc-candidate-notices"[\s\S]*?id="pc-target-berry-status"[\s\S]*?id="pc-preview"/);

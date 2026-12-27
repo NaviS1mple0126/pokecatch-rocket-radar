@@ -326,7 +326,45 @@
           <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-subtab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-subtab-road" hidden>
-              <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">更换目标</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">更多 ▾</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><small>暂停保留当前目标；取消移除目标并停止追踪。</small><button type="button" id="pc-road-task-stop">取消目标</button></div></div>
+          <section id="pc-road-current" class="pc-road-current" aria-label="当前追踪目标">
+            <div class="pc-road-current-head"><strong id="pc-road-current-label">当前目标</strong></div>
+            <div id="pc-track" aria-live="polite"></div>
+            <p id="pc-road-task-eta" class="pc-capture-last" hidden></p>
+            <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
+            <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
+            <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
+            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">更换目标</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">更多 ▾</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><small>暂停保留当前目标；取消移除目标并停止追踪。</small><button type="button" id="pc-road-task-stop">取消目标</button></div></div>
+          </section>
+          <section id="pc-road-controls" aria-label="追踪控制与状态">
+            <div id="pc-home-padding" role="group" aria-label="垫步快捷设置"><button type="button" id="pc-road-task-detail" aria-expanded="false" aria-controls="pc-road-detail">速度与详情 ▾</button></div>
+            <button type="button" id="pc-road-stop-record" hidden>查看本轮追踪记录 ›</button>
+                        <p id="pc-road-task-k" class="pc-capture-last" hidden></p><p id="pc-pace" class="pc-capture-last">正在采样实际遭遇速度</p>
+          <div class="pc-road-metrics"><details class="pc-metrics-details">
+            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><button id="pc-road-comparison" type="button" hidden></button><span class="pc-more">详情</span></summary>
+            <div id="pc-status-details"></div>
+          </details>
+            <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
+              <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
+              <div id="pc-nearest-details"></div>
+            </details>
+          </div>
+          <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>
+          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作">查看目标闪点</button><button type="button" id="pc-reservation-cancel" hidden>取消目标</button></div>
+          </section>
+          <section id="pc-road-detail" class="pc-road-view" aria-label="运行详情" hidden>
+            <div class="pc-road-view-head pc-road-back-head"><button type="button" id="pc-road-detail-back">收起 ▴</button><strong>进度与速度</strong></div>
+          <div class="pc-road-progress">
+            <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
+              <div class="pc-run-info" role="region" aria-label="垫步运行详情">
+                <div class="pc-road-popover-head"><strong>垫步测速</strong><button type="button" id="pc-road-run-close" aria-label="关闭运行详情">×</button></div>
+                <div id="pc-speed-tools"><button type="button" id="pc-speed-test">智能测速</button> <button type="button" id="pc-speed-clear">清除测速记录</button></div>
+                <div class="pc-run-section"><strong>运行状态</strong><p id="pc-padding-status" role="status"></p><p id="pc-padding-brief"></p></div>
+                <div class="pc-run-section"><strong>实际速度</strong><p id="pc-padding-measure"></p><p id="pc-padding-compare"></p></div>
+                <details class="pc-run-diagnostic"><summary>详细诊断</summary><p id="pc-padding-tip"></p><p id="pc-padding-diagnostic"></p></details>
+              </div>
+            </details>
+          </div>
+          </section>
           <div id="pc-road-view-tabs" class="pc-road-view-tabs" role="tablist" aria-label="路闪查找方式"><button type="button" id="pc-road-browser-back" role="tab" aria-selected="true" aria-controls="pc-road-home">指定精灵</button><button type="button" id="pc-road-browse-all" role="tab" aria-selected="false" aria-controls="pc-road-browser">全部闪点</button><button type="button" id="pc-road-settings-open" aria-label="路闪设置">设置</button><button type="button" id="pc-road-browser-settings" aria-label="路闪设置" hidden>设置</button></div>
           <section id="pc-road-home" class="pc-road-view" aria-label="闪光追踪">
             <div class="pc-road-searchbar" role="search">
@@ -336,21 +374,6 @@
             </div>
             <div id="pc-road-suggestions" class="pc-road-choices" hidden></div>
             <div id="pc-road-recent" class="pc-road-choices pc-road-recent" aria-label="近期搜索" hidden></div>
-            <section id="pc-road-current" class="pc-road-current" aria-label="当前追踪">
-              <div class="pc-road-current-head"><strong id="pc-road-current-label">当前目标</strong><button type="button" id="pc-road-task-detail" aria-expanded="false" aria-controls="pc-road-detail">速度与详情 ▾</button></div>
-          <div id="pc-track" aria-live="polite"></div>
-            <p id="pc-road-task-eta" class="pc-capture-last">预计时间尚未稳定</p>
-          <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
-          <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
-          <p id="pc-capture-last" class="pc-capture-last" role="status"></p><button type="button" id="pc-road-stop-record" hidden>查看本轮追踪记录 ›</button>
-
-            </section>
-            <div id="pc-home-padding" role="group" aria-label="垫步快捷设置"></div>
-            <button type="button" id="pc-home-nearest" hidden></button>
-            <div class="pc-road-entry-grid">
-              <button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>自动补图鉴</strong><small>按我的偏好自动追踪</small></button>
-
-            </div>
             <div id="pc-road-near-preview" class="pc-road-choices" aria-label="最近可抓闪光" hidden></div>
             <div class="pc-road-query-buttons" role="group" aria-label="当前查询的可选方案">
               <button id="pc-road-query-random" type="button" hidden>允许随机形态（仅预览）</button>
@@ -362,16 +385,15 @@
             <div id="pc-road-target-results" class="pc-road-target-results" aria-live="polite" hidden></div>
           </section>
           <section id="pc-road-browser" class="pc-road-view" aria-label="全部闪点" hidden>
-            <div id="pc-road-browser-context"></div>
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标</summary><div id="pc-pinned-target"></div></details>
             <section class="pc-candidates" aria-label="闪光候选">
               <div class="pc-road-overview">
                 <div class="pc-road-browse-prefs" aria-label="仅浏览偏好"><select id="pc-road-browse-scope" aria-label="仅列表范围"><option value="all">全部闪光</option><option value="bonus">补加成图鉴</option><option value="missing">全部未登记</option></select><select id="pc-road-browse-sort" aria-label="仅列表排序"><option value="dex">补图鉴优先</option><option value="rarity">稀有度优先</option><option value="near">较早入图</option></select></div>
-                <div class="pc-candidate-filters pc-road-scope-filters" aria-label="稀有度">
+                <div class="pc-candidate-filters pc-road-scope-filters" aria-label="稀有度及名称">
               <select id="pc-road-rarity" aria-label="按稀有度筛选"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select>
-                </div>
-                <div class="pc-candidate-filters pc-road-search-filters" aria-label="候选名称筛选">
                   <input id="pc-road-browse-search" type="search" maxlength="80" placeholder="筛当前列表" aria-label="筛选当前闪点的精灵" autocomplete="off">
+                </div>
+                <div class="pc-candidate-filters pc-road-search-filters" aria-label="按批找点与重置">
                   <button type="button" id="pc-road-browse-find" title="仅预览下一批匹配当前筛选的闪点，不启动追踪">按批找点</button>
                   <button type="button" id="pc-road-browse-clear">重置</button>
                 </div>
@@ -380,7 +402,7 @@
               <button type="button" id="pc-road-prev">‹ 上个</button>
               <button type="button" id="pc-road-next">下个 ›</button>
               <button type="button" id="pc-road-default">推荐</button>
-            </div><span class="pc-count" id="pc-count">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
+            </div><span class="pc-count" id="pc-count" title="当前筛选 / 当前范围可追踪总数">—</span><button type="button" id="pc-road-top" aria-label="返回路闪状态顶部">↑ 顶部</button></div>
             <div class="pc-candidate-notices"><p id="pc-road-browse-status" class="pc-capture-last" role="status" title="查看闪点不会自动切换追踪目标"></p>
             <p id="pc-target-berry-status" class="pc-capture-last" role="status"></p>
             <div class="pc-preview" id="pc-preview"></div></div>
@@ -441,31 +463,8 @@
             </details>
             <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
-          <section id="pc-road-detail" class="pc-road-view" aria-label="运行详情" hidden>
-            <div class="pc-road-view-head pc-road-back-head"><button type="button" id="pc-road-detail-back">收起 ▴</button><strong>进度与速度</strong></div>
-            <p id="pc-road-task-k" class="pc-capture-last" hidden></p><p id="pc-pace" class="pc-capture-last">正在采样实际遭遇速度</p>
-          <div class="pc-road-metrics"><details class="pc-metrics-details">
-            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><button id="pc-road-comparison" type="button" hidden></button><span class="pc-more">详情</span></summary>
-            <div id="pc-status-details"></div>
-            <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
-              <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
-              <div id="pc-nearest-details"></div>
-            </details>
-          </details>
-          </div>
-          <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>
-          <div id="pc-reservation-actions" class="pc-candidate-filters" hidden><button type="button" id="pc-reservation-view" title="仅切换候选浏览到目标K，不改变目标或自动操作" aria-label="查看目标闪点：仅切换候选浏览到目标K，不改变目标或自动操作">查看目标闪点</button><button type="button" id="pc-reservation-cancel" hidden>取消目标</button></div>
-          <div class="pc-road-progress">
-            <details class="pc-padding-options" id="pc-padding-options" hidden><summary>运行详情</summary>
-              <div class="pc-run-info" role="region" aria-label="垫步运行详情">
-                <div class="pc-road-popover-head"><strong>垫步测速</strong><button type="button" id="pc-road-run-close" aria-label="关闭运行详情">×</button></div>
-                <div id="pc-speed-tools"><button type="button" id="pc-speed-test">智能测速</button> <button type="button" id="pc-speed-clear">清除测速记录</button></div>
-                <div class="pc-run-section"><strong>运行状态</strong><p id="pc-padding-status" role="status"></p><p id="pc-padding-brief"></p></div>
-                <div class="pc-run-section"><strong>实际速度</strong><p id="pc-padding-measure"></p><p id="pc-padding-compare"></p></div>
-                <details class="pc-run-diagnostic"><summary>详细诊断</summary><p id="pc-padding-tip"></p><p id="pc-padding-diagnostic"></p></details>
-              </div>
-            </details>
-          </div>
+          <section id="pc-road-auto-section" class="pc-road-entry-grid" aria-label="自动补图鉴">
+            <button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>自动补图鉴</strong><small>按我的偏好自动追踪</small><span aria-hidden="true">›</span></button>
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
@@ -656,11 +655,11 @@
         ${probability}${family}<span class="pc-row-start">${escape(action)}</span></button>`;
     }
     return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}"${fruit?' data-fruit-plan="1"':''} data-outcome="${escape(fruit?'fruit':provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${fruit?'需用果，'+escape(s.fruitReason):narrow?'暂不可追踪，'+escape(outcome.label):escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}${explicitAction?'，'+escape(fruit?time:actionLabel):''}">
-      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(fruit?s.fruitReason:outcome.reason)}"><strong>${fruit?'需用果':narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${fruit?'未实际生效':provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
-      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${shiny}${windowLabel}${noExtraFruit?'<span class="pc-probability pc-road-no-extra-fruit">当前果效 · 无需额外用果</span>':''}</span>${family}${fruit?'<span class="pc-row-capture-note pc-fruit-candidate-note">需'+escape(fruitName)+' ×1 · '+escape(s.fruitReason)+'</span>':''}
+      <span class="pc-row-main"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(fruit?s.fruitReason:outcome.reason)}"><strong>${fruit?'需用果':narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${fruit?'未实际生效':provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-identity"><span class="pc-row-name" title="${escape(s.name)}">${root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||''}<span class="pc-row-name-text">${escape(s.name)}</span></span>
+      <span class="pc-row-badges">${gain}${bonus}${pinned ? '<span class="pc-probability">已选目标保留</span>' : ''}${probability}${rarityBadge}${noExtraFruit?'<span class="pc-probability pc-road-no-extra-fruit">当前果效 · 无需额外用果</span>':''}</span>${shiny?'<span class="pc-row-route-probability">'+shiny+'</span>':''}</span>${family}${fruit?'<span class="pc-row-capture-note pc-fruit-candidate-note">需'+escape(fruitName)+' ×1 · '+escape(s.fruitReason)+'</span>':''}
       ${s.collection ? `<span class="pc-row-collection" title="${escape(s.collection.note)}">${escape(s.collection.label)}${s.collection.coveredByStock ? ' · 库存可补此形态' : ''} · ${s.collection.familyNeed ? '家族需抓 ' + s.collection.familyNeed + ' 只' : '已有库存可补齐'}</span>` : ''}
       ${!fruit && outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
-      <span class="pc-row-meta"><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span><span class="pc-row-time">${time}</span>${!fruit&&!readOnly&&!active&&!pinned?'<span class="pc-row-start">'+escape(explicitAction||'开始追踪')+'</span>':''}</span></span>
+      <span class="pc-row-meta"><span class="pc-row-location"><span class="pc-row-route-window">${windowLabel}</span><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span></span><span class="pc-row-action"><span class="pc-row-time">${time}</span>${!fruit&&!readOnly&&!active&&!pinned?'<span class="pc-row-start">'+escape(explicitAction||'开始追踪')+'</span>':''}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
   }
   function tracking(target) {

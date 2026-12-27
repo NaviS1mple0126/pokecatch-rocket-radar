@@ -121,17 +121,12 @@
       switcher.innerHTML=Object.entries(groupNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
       switcher.onchange=()=>settingsGroup(switcher.value,false);
     }
-    const paddingHost=get('pc-home-padding');
-    paddingHost?.after?.(pages.detail);
-    const tabBar=get('pc-road-view-tabs'),context=get('pc-road-browser-context'),currentCard=get('pc-road-current'),nearButton=get('pc-home-nearest');
-    function placeContext(mode){
-      if(!context?.appendChild||!currentCard?.parentElement)return;
-      const speed=get('pc-road-task-detail'),header=currentCard.querySelector?.('.pc-road-current-head');
-      if(mode==='browser'){for(const el of [currentCard,paddingHost,pages.detail,nearButton])if(el)context.appendChild(el);if(speed)paddingHost?.appendChild(speed);}
-      else {const anchor=get('pc-road-recent');if(anchor?.after)anchor.after(currentCard,paddingHost,pages.detail,nearButton);if(speed)header?.appendChild(speed);}
-    }
+    // 两种查找模式只切换结果页。当前目标和控制区是唯一共享节点。
+    const tabBar=get('pc-road-view-tabs'), controls=get('pc-road-controls'), autoSection=get('pc-road-auto-section');
     function syncTabs(mode){
       if(tabBar)tabBar.hidden=mode==='settings';
+      if(controls)controls.hidden=mode==='settings';
+      if(autoSection)autoSection.hidden=mode==='settings';
       const browse=mode==='browser';
       get('pc-road-browse-all')?.setAttribute?.('aria-selected',String(browse));
       get('pc-road-browser-back')?.setAttribute?.('aria-selected',String(!browse));
@@ -161,7 +156,7 @@
         const state=track?.querySelector?.('.pc-track-state')?.textContent;
         const paused=state==='已暂停'||actions?.dataset?.running==='false';
         const name=track?.querySelector?.('.pc-track-heading strong')?.textContent;
-        text('pc-road-settings-target',name?'原目标 · '+name:'自动补图鉴');
+        text('pc-road-settings-target',name||'自动补图鉴');
         text('pc-road-settings-state',[track?.querySelector?.('.pc-mission-count')?.textContent?.trim(),paused?'已暂停':state||'运行中'].filter(Boolean).join(' · '));
         const same=preview&&get('pc-road-target-results')?.querySelector?.('.pc-quick-plan[aria-pressed="true"]');
         text('pc-road-current-label',same?'当前进度':preview?'原任务 · 选择新方案后才会替换':'当前目标');
@@ -197,7 +192,7 @@
       closeTaskMenu();if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
       if(next==='settings'||next==='detail'){back=current==='detail'||current==='settings'?back:current;if(back!=='home'&&back!=='browser')back='home';focusBack=source||doc.activeElement;}
-      current=next;road.dataset.view=next;const mode=next==='detail'?back:next;if(mode!=='settings')placeContext(mode);syncTabs(mode);placePadding();
+      current=next;road.dataset.view=next;const mode=next==='detail'?back:next;syncTabs(mode);placePadding();
       for(const [key,el] of Object.entries(pages))el.hidden=key!==next&&!(next==='detail'&&key===back);
       const toggle=get('pc-road-task-detail');
       if(toggle){
@@ -226,8 +221,9 @@
   }
   // 依据路闪实际剩余高度切换滚动所有权，不改用户的窗口尺寸。
   function bindCandidateSpace(doc, panel) {
-    const body = doc.getElementById('pc-body'), road = doc.getElementById('pc-road-panel'), list = doc.getElementById('pc-list');
+    const body = doc.getElementById('pc-body'), road = doc.getElementById('pc-road-panel'), list = doc.getElementById('pc-list'), card=doc.getElementById('pc-road-current');
     function measure() {
+      if(body?.style&&card?.getBoundingClientRect&&!panel.hidden&&!road?.hidden){const height=root.getComputedStyle?.(card)?.position==='sticky'?Math.ceil(card.getBoundingClientRect().height):0;body.style.setProperty('--pc-road-sticky-height',height+'px');}
       if (panel.hidden || road?.hidden || road?.dataset?.view && road.dataset.view!=='browser' || !body?.clientHeight || !list?.getBoundingClientRect) return;
       const usable = body.clientHeight - (list.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 8;
       if (!Number.isFinite(usable)) return;
@@ -320,6 +316,7 @@
       panel.dataset.panelNarrow = String(width <= 500);
       panel.dataset.panelTight = String(width <= 400);
       panel.dataset.compact = String(fit < 700 || width <= 500);
+      panel.dataset.roadShort = String(fit < 550);
       panel.dataset.roadPanelsInline = String(fit < 560 || width <= 500);
       roadPanels.measure(); measureCandidateSpace();
       const b = rect(panel);

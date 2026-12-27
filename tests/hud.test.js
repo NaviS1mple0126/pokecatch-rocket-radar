@@ -263,18 +263,18 @@ test('智能用果单开关，关闭清除额外授权', () => {
 test('首页单搜索与浏览筛选、设置、运行诊断四个独立页', () => {
   const markup=ui.markup,home=markup.slice(markup.indexOf('id="pc-road-home"'),markup.indexOf('id="pc-road-browser"')),
     browser=markup.slice(markup.indexOf('id="pc-road-browser"'),markup.indexOf('id="pc-road-settings-page"')),
-    settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"')),
-    detail=markup.slice(markup.indexOf('id="pc-road-detail"'),markup.indexOf('id="pc-offline-panel"'));
-  for(const id of ['pc-road-search','pc-road-suggestions','pc-road-recent','pc-road-target-results','pc-road-query-count','pc-road-query-status','pc-road-auto-recommend','pc-track','pc-road-task-eta','pc-capture-last'])assert.ok(home.includes('id="'+id+'"'),id);
+    settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-auto-section"')),
+    detail=markup.slice(markup.indexOf('id="pc-road-detail"'),markup.indexOf('id="pc-road-view-tabs"'));
+  for(const id of ['pc-road-search','pc-road-suggestions','pc-road-recent','pc-road-target-results','pc-road-query-count','pc-road-query-status'])assert.ok(home.includes('id="'+id+'"'),id);
   assert.equal((home.match(/type="search"/g)||[]).length,1);
   const shared=markup.slice(markup.indexOf('id="pc-road-panel"'),markup.indexOf('id="pc-road-home"'));
   assert.match(shared,/id="pc-road-task-actions"[^>]*hidden/);
-  for(const id of ['pc-road-task-pause','pc-road-task-stop','pc-road-task-change','pc-road-browse-all','pc-road-browser-back'])assert.ok(shared.includes('id="'+id+'"'),id);
+  for(const id of ['pc-track','pc-capture-last','pc-road-task-eta','pc-pace','pc-nearest-summary','pc-road-task-pause','pc-road-task-stop','pc-road-task-change','pc-road-browse-all','pc-road-browser-back'])assert.ok(shared.includes('id="'+id+'"'),id);
   for(const id of ['pc-road-query-random','pc-road-query-fruit','pc-road-query-save'])assert.ok(new RegExp('<button id="'+id+'" type="button" hidden>').test(home),id);
   assert.match(home,/id="pc-road-query-count-label" hidden/);assert.match(home,/id="pc-road-target-results"[^>]*hidden/);
   for(const id of ['pc-road-browse-scope','pc-road-browse-sort','pc-road-rarity','pc-road-browse-search','pc-road-browse-clear','pc-road-browse-find','pc-road-prev','pc-road-next','pc-list'])assert.ok(browser.includes('id="'+id+'"'),id);
   for(const id of ['pc-road-scope','pc-road-sort','pc-road-auto-name','pc-road-auto-tier','pc-padding-mode','pc-track-berry','pc-target-capture','pc-target-shiny'])assert.ok(settings.includes('id="'+id+'"'),id);
-  assert.ok(detail.includes('id="pc-road-task-k"')&&detail.includes('id="pc-pace"'));assert.match(detail,/pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"/);
+  assert.ok(shared.includes('id="pc-road-task-k"')&&shared.includes('id="pc-pace"'));assert.match(shared,/pc-metrics-details[\s\S]*?id="pc-status"[\s\S]*?id="pc-status-details"/);assert.match(detail,/id="pc-padding-options"/);assert.ok(markup.indexOf('id="pc-road-auto-recommend"')>markup.indexOf('id="pc-list"'));
   assert.match(settings,/class="pc-help"/);assert.doesNotMatch(home,/id="pc-road-scope"|id="pc-road-rarity"|id="pc-list"|id="pc-status-details"/);
 });
 
@@ -350,9 +350,9 @@ test('路闪候选、当前目标与树果预演显示精确异色形态的原�
   assert.doesNotMatch(ui.tracking({name:'等待',state:'paused'}),/data-pcg-mon-sprite/);
 });
 
-test('路闪默认主视图精简：诊断收入最近闪点详情，快捷搜索和追踪开关仍可直接使用', () => {
-  const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('id="pc-offline-panel"'));
-  assert.match(block,/class="pc-metrics-details"[\s\S]*?id="pc-status-details"[\s\S]*?id="pc-nearest-diagnostic"[\s\S]*?<\/details>\s*<\/details>/);
+test('路闪默认主视图：最近闪点诊断邻接且独立折叠，快捷搜索和追踪开关仍可直接使用', () => {
+  const block=ui.markup.slice(ui.markup.indexOf('class="pc-road-metrics"'),ui.markup.indexOf('id="pc-road-detail"'));
+  assert.match(block,/class="pc-metrics-details"[\s\S]*?id="pc-status-details"[\s\S]*?<\/details>\s*<details id="pc-nearest-diagnostic"[\s\S]*?<\/details>/);
   assert.doesNotMatch(block,/details[^>]*\bopen(?:=|\s|>)/);
   assert.match(ui.markup,/id="pc-road-find"[^>]*>找这只<\/button>/);
   assert.match(ui.markup,/可追踪候选/);

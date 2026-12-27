@@ -85,7 +85,7 @@
     const smart=feed.shinyPolicy==='smart';
     const desired=smart&&decision?.kind==='parent'&&decision.useBerry===true&&Number.isSafeInteger(decision.targetId)&&decision.eggIndex===s.breeding?.eggIndex&&p.parentUids.includes(decision.uid)&&s.breeding?.actualParentKnown===true&&s.breeding.actualParentUid===decision.uid;
     if(smart&&decision?.useBerry===true&&!desired)return wait('等待核实当前定向亲代与蛋序');
-    const shiny=reserveOk(feed.shinyReserve)&&(!smart||desired);
+    const shiny=reserveOk(feed.shinyReserve)&&decision?.opportunity!=='bridge'&&(!smart||desired);
     if(shiny&&!validBelue(p.belue))return wait('等待核实靛莓果库存和已预存数量');
     if(desired&&(p.belue.waiting===0&&p.belue.stock<=feed.shinyReserve))return wait('目标闪蛋需要靛莓果，等待保留库存以上果子');
     const berry=shiny&&p.belue.waiting===0&&p.belue.stock>feed.shinyReserve?BELUE:choose(remaining,p.stock,feed);
