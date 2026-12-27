@@ -184,7 +184,8 @@
         const diag=get('pc-nearest-diagnostic');
         if(diag?.parentElement){diag.parentElement.open=true;diag.open=true;diag.scrollIntoView?.({block:'nearest'});}
       };
-      if (!diagnostic || lookup || nearestK===null) {box.hidden=true;UI.renderNearPlans?.(get);return;}
+      // 默认同一点不重复占用候选空间；更近、或用户明确查看的比较复用顶部摘要控制。
+      if (!diagnostic || lookup || nearestK===null || (!inspecting&&!ahead)) {box.hidden=true;UI.renderNearPlans?.(get);return;}
       const raw=diagnostic.raw;
       let plans=[];
       if (inspecting||ahead) {
@@ -208,13 +209,17 @@
           if(details&&box.dataset.opened!==String(inspectK)){details.open=true;box.dataset.opened=String(inspectK);}
         }
         get('pc-road-browse-status').textContent='查看 +'+nearest.gap+' 场 · '+lead;
-        box.onclick=()=>{const panel=get('pc-road-near-plans');if(panel&&!panel.hidden){panel.open=true;panel.scrollIntoView?.({block:'nearest'});}else openDiagnostic();};
+        box.onclick=e=>{e?.preventDefault?.();e?.stopPropagation?.();const panel=get('pc-road-near-plans');if(panel&&!panel.hidden){panel.open=true;panel.scrollIntoView?.({block:'nearest'});}else openDiagnostic();};
       }else{
         UI.renderNearPlans?.(get);box.dataset.opened='';
         const current=diagnostic.items.find(r=>r.exclusion==='current');
         box.textContent=(ahead?'途中 +'+nearest.gap+' 场':'最近点')+' · '+(current?current.name+' · '+counts:caption||diagnostic.short)+' ›';
         box.onclick=direct.onclick;
       }
+      direct.hidden=true;
+      box.dataset.inspecting=String(inspecting);
+      box.title=box.textContent;
+      box.setAttribute('aria-label',box.textContent);
       box.hidden=false;
 
     }

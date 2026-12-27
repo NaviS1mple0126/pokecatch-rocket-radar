@@ -252,7 +252,7 @@ test('持久化零次上限保留至首个自动任务，未捕获结算不触�
   assert.equal(h.stats().clicks, 1, '核实首次离线结算');
   assert.equal(h.stats().reloads, 0, '额度0禁止实际重抽');
   assert.equal(h.stats().replacements, 0);
-  assert.equal(h.data[JOB].phase, 'failed');
+  assert.equal(h.data[JOB].phase, 'recheck'); // 配额耗尽也不抛弃当前锁定战斗，仍可等待准确捕获回执。
   assert.match(h.data[JOB].error, /重抽上限 0 次/);
   for (let i = 0; i < 3; i++) await h.c.PCG_OFFLINE_AUTO_V2_API.tick();
   assert.deepEqual(h.stats(), { reloads: 0, replacements: 0, clicks: 1 });
@@ -459,7 +459,7 @@ test('预测刚好等于30分钟仍为可用时间线，不是重抽',async()=>{
  await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB],null);
 });
 
-test('达到预定时间且原生结算小结已落盘、实际新增投球同目标未捕获，可自动再尝试',async()=>{
+test('锁定捕获时间返回，原生小结及总投球增加但目标仍在战斗，不能自动重抽',async()=>{
  let recap=false;
  const h=harness({stage:2,ms:2000,job:{cutMs:30*60000},afterClick(s){recap=true;s.stats.throws++;return s;}});
  h.save().stats={throws:7};
@@ -470,9 +470,11 @@ test('达到预定时间且原生结算小结已落盘、实际新增投球同�
  h.c.document.elementsFromPoint=()=>[{closest:s=>s==='#pc-offline-auto-v2-overlay'?{}:null},btn];
  h.c.document.querySelector=sel=>sel==='#modal-root.open > .modal.dexcard-modal.oc-modal'?(recap?modal:null):query(sel);
  h.c.document.querySelectorAll=sel=>recap&&sel.includes('.modal')?[modal]:all(sel);
- await h.runTick();assert.equal(h.data[JOB].finalMiss,true);assert.equal(h.stats().reloads,0);
+ await h.runTick();assert.equal(h.data[JOB].finalMiss,false);assert.equal(h.stats().reloads,0);
  await h.runTick();h.elapse(4000);await h.runTick();
- assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].roll,1);
+ assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB].roll||0,0);assert.equal(h.data[JOB].phase,'recheck');
+ h.save().raids={done:{'kanto|2026-12-22':h.c.Date.now()},doneBoss:{'kanto|2026-12-22':132}};await h.runTick();
+ assert.equal(h.data[JOB],null);assert.equal(h.stats().reloads,0);assert.equal(h.stats().clicks,1);
 });
 
 test('标题等待出现存档冲突有明确暂停，确认解决后恢复原计划，不重复模拟或刷新',async()=>{
@@ -568,4 +570,17 @@ test('进度卡停止全自动先持久关闭再清任务，刷新不会再自�
  await h.get('#stop').onclick();assert.equal(h.data[CFG].on,false);assert.equal(h.data[JOB],null);
  for(let i=0;i<10;i++)await h.advance();await running.promise;
  const resumed=harness({data:h.data,title:false});await resumed.runTick();assert.equal(resumed.stats().reloads,0);
+});
+
+test('异色凤王5分钟锁定返回依然战斗，旧 finalMiss 也不会自动重抽，稍后捕获可自动确认',async()=>{
+ const target={kind:'zone',id:250,foe:250,chroma:true};
+ const h=harness({title:false,stage:2,adv:{event:null,zone:{id:250,foe:250,chroma:2}},
+  job:{id:250,foe:250,name:'异色凤王',target,phase:'settle',returnPhase:'return',continueIssued:true,tick:99000,roll:33,limit:100,finalMiss:true}});
+ h.save().lastTick=100000;h.save().stats={throws:8};
+ await h.runTick();h.elapse(4000);await h.runTick();
+ assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.data[JOB].roll,33);assert.equal(h.stats().reloads,0);
+ h.elapse(20000);await h.runTick();assert.equal(h.stats().reloads,0);
+ h.save().elite={250:{cx:{uid:'ho-oh-shiny',caught:h.c.Date.now()}}};
+ h.save().lastTick=h.c.Date.now();await h.runTick();
+ assert.equal(h.data[JOB],null);assert.equal(h.stats().reloads,0);
 });

@@ -309,7 +309,7 @@
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标</summary><div id="pc-pinned-target"></div></details>
           <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
           <div class="pc-road-metrics"><details class="pc-metrics-details">
-            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><span class="pc-more">详情</span></summary>
+            <summary title="进度与实际加成" aria-label="最近闪点，展开或收起进度与实际加成"><span class="pc-status-box" id="pc-status">正在读取预测…</span><button type="button" id="pc-road-near" hidden>看近点</button><button id="pc-road-comparison" type="button" hidden></button><span class="pc-more">详情</span></summary>
             <div id="pc-status-details"></div>
             <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
               <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
@@ -317,7 +317,6 @@
             </details>
           </details>
           </div>
-          <button id="pc-road-comparison" type="button" hidden></button>
           <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>
           <div class="pc-road-toolbar">
             <div class="pc-road-switches">

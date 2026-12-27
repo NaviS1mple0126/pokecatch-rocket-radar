@@ -252,7 +252,8 @@ test('70 场近点可直接查看树果与范围外机会，原来的 500 场目
   assert.match(get('road-comparison').textContent,/70 场.*差不多娃娃/);
   const original=get('track').innerHTML,scope=get('road-scope').value;
   assert.match(original,/500/);
-  click(h,'pc-road-near');
+  assert.equal(get('road-comparison').dataset.inspecting,'false');
+  click(h,'pc-road-comparison');
   assert.match(status(h),/70 场.*500 场/);
   assert.match(get('road-comparison').textContent,/范围外/);
   assert.equal(get('road-scope').value,scope);assert.equal(get('track').innerHTML,original);
@@ -306,4 +307,22 @@ test('近点独立诊断分别统计未新增图鉴、范围外和投球失败�
   assert.equal(r.shown,1);assert.equal(r.locked,true);assert.equal(r.visible,0);
   const all=ctx.PCG_ROAD_DIAGNOSTIC.inspect({...actual,includeNonBonusForms:'all'});
   assert.equal(all.reasons.filter,1);assert.equal(all.reasons.duplicate,0);assert.equal(all.shown,1);
+});
+
+
+test('同点默认不新增对照行；点击最近点后才展示详细比较，返回推荐恢复紧凑',async()=>{
+  const h=boot({setup});await settle();fruit(h);
+  const get=id=>h.elements.get('pc-'+id),original=get('track').innerHTML;
+  assert.equal(get('road-comparison').hidden,true);
+  assert.equal(get('road-near').hidden,false);
+  click(h,'pc-road-near');
+  assert.equal(get('road-comparison').hidden,false);assert.equal(get('road-comparison').dataset.inspecting,'true');
+  assert.equal(get('road-near').hidden,true);
+  assert.equal(get('track').innerHTML,original);
+  click(h,'pc-road-default');
+  assert.equal(get('road-comparison').hidden,true);assert.equal(get('road-near').hidden,false);
+  assert.deepEqual(h.actions,[]);
+  const markup=h.ctx.PCG_HUD_UI.markup;
+  assert.match(markup,/<summary[^>]*>[^]*?id="pc-status"[^]*?id="pc-road-comparison"[^]*?<\/summary>/);
+  assert.equal((markup.match(/id="pc-road-comparison"/g)||[]).length,1);
 });

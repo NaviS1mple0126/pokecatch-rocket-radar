@@ -55,9 +55,21 @@ test('缓存键随实际正在生效的果效/游走天气及粉蝶地区到期�
 });
 
 test('真实遭遇引擎固定K的捕获果新增方案：复算真实路线与四次投球，比较只读且不成为自动候选',()=>{
-  const now=Date.UTC(2026,11,27,12),c=load({Date:class extends Date{static now(){return now}}});
+  // Game encounter phases/seasons follow browser-local date fields; fix those as well as the absolute weather slot.
+  const now=Date.UTC(2026,11,27,12);
+  class FixedUTCDate extends Date {
+    static now(){return now;}
+    constructor(...args){super(...(args.length?args:[now]));}
+    getHours(){return this.getUTCHours();}
+    getDate(){return this.getUTCDate();}
+    getMonth(){return this.getUTCMonth();}
+    getFullYear(){return this.getUTCFullYear();}
+    getDay(){return this.getUTCDay();}
+  }
+  const c=load({Date:FixedUTCDate});
   const s=save({wildN:100,items:{'golden-razz-berry':2},adv:{chapter:2,unlocked:2,gifts:{},badges:[],capture:{on:true,shiny:true}}});
   const original=JSON.stringify(s),odds=c.PCG_ACTUAL_ODDS.create(s,now),engine=c.PCG_ENCOUNTERS.create(s,now),K=2262;
+  assert.equal(engine.phase,'day');assert.equal(engine.season,'autumn');assert.equal(engine.slot,499548);
   const hit=c.PCG_ROAD_SHINY.scan(s,100).merged.find(h=>h.k===K);
   assert.ok(hit&&odds.next({merged:[hit]}));
   const rows=c.PCG_ROUTING.build(s,s.wildN,K,engine,ch=>odds.eligible(ch,hit.tier));
@@ -69,7 +81,12 @@ test('真实遭遇引擎固定K的捕获果新增方案：复算真实路线与�
   assert.equal(preview(s,hit,rows,options).proposals.length,0);
   const result=preview(s,hit,rows,{...options,compareCapture:true});
   assert.equal(result.best,null);
-  assert.deepEqual(Array.from(result.proposals,p=>p.track.id).sort((a,b)=>a-b),[19,23,43,50]);
+  // Independently calculate the four-ball threshold per exact route, not from the preview result.
+  const required=Math.max(...[0,1,2,3].map(i=>c.PCG_ROAD_SHINY.fixedRoll(s,'wildcatch',K,i)))**4;
+  const candidates=Array.from(rows).filter(row=>c.PCG_ROUTING.selectRoute(row,s.wildN,true)&&
+    (row.rate/255)*.6<=required&&(row.rate/255)*.6*1.5>required).map(row=>row.id).sort((a,b)=>a-b);
+  assert.deepEqual(candidates,[10,16,19,21,50]);
+  assert.deepEqual(Array.from(result.proposals,p=>p.track.id).sort((a,b)=>a-b),candidates);
   for(const p of result.proposals){
     const actual=rows.find(r=>r.id===p.track.id);
     assert.ok(c.PCG_ROUTING.selectRoute(actual,s.wildN,true));

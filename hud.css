@@ -1822,3 +1822,13 @@
   #pc-hud #pc-road-near-plan-rows { max-height:none;overflow:visible; }
   #pc-hud #pc-road-panel:has(> #pc-road-near-plans[open]) .pc-candidates { height:auto; }
 }
+
+/* 近点与当前目标不同时，机会摘要与最近K共用同一行；只有明确查看时展开完整摘要。 */
+#pc-hud #pc-road-panel #pc-road-comparison:not([data-inspecting="true"]) {
+  display:block;flex:0 1 36%;min-width:0;max-width:220px;min-height:30px;width:auto;padding-inline:6px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#pc-hud #pc-road-panel #pc-road-comparison[hidden] { display:none; }
+#pc-hud #pc-road-panel .pc-metrics-details > summary:has(#pc-road-comparison[data-inspecting="true"]:not([hidden])) { flex-wrap:wrap; }
+#pc-hud #pc-road-panel #pc-road-comparison[data-inspecting="true"] { order:2;flex:1 0 100%;white-space:normal;overflow-wrap:anywhere; }
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel .pc-metrics-details > summary:has(#pc-road-comparison:not([hidden]):not([data-inspecting="true"])) .pc-phase { display:none; }
