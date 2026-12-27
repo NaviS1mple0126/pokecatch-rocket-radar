@@ -313,9 +313,13 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     } else {
       assert.ok(layout.bodyScroll && layout.height >= 200 && layout.listOverflow === 'visible', '矮屏应能单正文滚动访问完整列表');
       await game('document.querySelector(".pc-candidates").scrollIntoView({block:"start"});true');
-      const visible = await game(`(() => {const a=document.getElementById('pc-list').getBoundingClientRect(),
-        b=document.getElementById('pc-body').getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)})()`);
-      assert.ok(visible > 90, '矮屏列表不可达');
+      const afterScroll = await game(`(() => {
+        const box=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height,width:r.width,display:s.display,flex:s.flex,overflowY:s.overflowY,paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,gridTemplateColumns:s.gridTemplateColumns,gridRow:s.gridRow,scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight}};
+        const list=box(document.getElementById('pc-list')),body=box(document.getElementById('pc-body'));
+        return {visible:Math.min(list.bottom,body.bottom)-Math.max(list.top,body.top),body,list,candidate:box(document.querySelector('.pc-candidates')),overview:box(document.querySelector('.pc-road-overview')),title:box(document.querySelector('.pc-list-title')),notices:box(document.querySelector('.pc-candidate-notices')),header:box(document.getElementById('pc-header')),nav:box(document.getElementById('pc-nav')),navButton:box(document.querySelector('#pc-nav button')),subtabs:box(document.getElementById('pc-road-tabs'))};
+      })()`);
+      console.log('HUD矮屏滚动后',width,height,JSON.stringify(afterScroll));
+      assert.ok(afterScroll.visible > 90, '矮屏列表不可达');
     }
     const scrollId = width <= 500 || height <= 700 || layout.inline ? 'pc-body' : 'pc-list';
     await game(`document.getElementById("${scrollId}").scrollTop=120;true`);
