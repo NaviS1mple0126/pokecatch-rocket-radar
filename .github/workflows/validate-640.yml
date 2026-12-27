@@ -1,0 +1,36 @@
+name: Validate 6.4.0 UI stage without publishing
+on:
+  push:
+    branches: ['validation/6.4.0-windows']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [hud, nature, nursery, trade]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '0667d36b9dff33fcd546f25c26dc520f63a111f4'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne '0667d36b9dff33fcd546f25c26dc520f63a111f4') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'ec1876ca568a74ab5fcf122b7ed4f41cf220e6cb') { throw 'Candidate tree mismatch' }
+          node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome layout smoke
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:PCG_BROWSER_EXE='C:/Program Files/Google/Chrome/Application/chrome.exe'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/browser-smoke.cjs --${{ matrix.task }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
