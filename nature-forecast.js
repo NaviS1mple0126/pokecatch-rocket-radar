@@ -206,8 +206,9 @@
       const mon=raw&&pcMon(env,raw,own?.location??(env.save.team.includes(raw.uid)?'team':occupiedUids(env.save)?.has(raw.uid)?'reserved':'pc'));
       if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的自有库存');
       const stock=stockOf(env);if(!stock&&!readOnly)return fail('当前背包方块库存待核实');
-      if(Object.hasOwn(env,'build')&&!env.build)return {...head,complete:true,mon:{...mon,eligible:false},stock,forecast:[],rows:[],plan:null,readOnly:true,compatibilityUnknown:true,reason:env.unsafeReason||'性格培养尚未核实当前游戏版本'};
-      if(readOnly)mon.eligible=false;
+      if(Object.hasOwn(env,'build')&&!env.build&&env.readVerified!==true)return {...head,complete:true,mon:{...mon,eligible:false},stock,forecast:[],rows:[],plan:null,readOnly:true,compatibilityUnknown:true,reason:env.unsafeReason||'性格培养尚未核实当前游戏版本'};
+      const predictionOnly=Object.hasOwn(env,'build')&&!env.build;
+      if(readOnly||predictionOnly)mon.eligible=false;
       const forecast=[],rows=[];let current=copy(mon.taste),plan=null;
       for(let i=0;i<=horizon;i++){
         if(i>0){
@@ -237,7 +238,7 @@
       }
       let recommendation;
       if(req.recommendation===true)try{recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(env,copy(raw))??null;}catch{recommendation=null;}
-      return {...head,complete:true,mon,stock,forecast,rows,plan,readOnly,reason:mon.reason,...(req.recommendation===true?{recommendation}:{})};
+      return {...head,complete:true,mon,stock,forecast,rows,plan:predictionOnly?null:plan,readOnly:readOnly||predictionOnly,reason:predictionOnly?'只读性格预测已核实；自动培养规则待核实':mon.reason,...(req.recommendation===true?{recommendation}:{})};
     }catch{return fail('原生口味预览无法核实，本次不显示预测');}
   }
   const api={inventory,preview,normalizeTaste,projectedNature,flavorPlan,occupiedUids};

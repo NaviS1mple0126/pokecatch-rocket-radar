@@ -236,7 +236,10 @@ async function inspect(bytes,build){
     if(!checked[k]){match=false;break;}}
    profiles[cap]=match?version:null;
   }
- }return profiles;
+ }
+ // A separate read-only proof tolerates minifier renaming even when no write profile matches.
+ if(!profiles.egg){const read=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg(source);if(read)profiles.eggRead=read;}
+ return profiles;
 }
 async function cachedBytes(env,url){
  // only-if-cached cannot fall back to network. With a controlling Service Worker it could
@@ -258,8 +261,8 @@ function bind(url,ns){
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
  let profiles=null,started=false,problem=null;const seen=new Map(),changed=new Set(),missing=new Set();
- const supported=cap=>Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
- const reviewed=cap=>refs.includes(build)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[build]?.needs||{},cap);
+ const supported=cap=>cap==='eggRead'||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>{const k=cap==='eggRead'?'egg':cap;return refs.includes(build)&&Object.hasOwn(needs,k)||Object.hasOwn(extraProfiles[build]?.needs||{},k);};
  const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:problem||(profiles?profiles[cap]?null:'本功能的游戏规则与已验证版本不同，需更新插件核实':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  const resolve=(cap,current)=>{
   if(ns!==current||!supported(cap)||changed.has(cap))return null;
@@ -273,15 +276,16 @@ function bind(url,ns){
   // Scope is the captured namespace and actual module instances, NOT the user's save or
   // calendar. A replaced native module/function invalidates authorization for this document.
   try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
+   if(cap==='eggRead'&&!known&&Object.entries(profiles.eggRead||{}).some(([k,n])=>typeof g?.[k]!=='function'||g[k].name!==n)){missing.add(cap);return null;}
    const values=cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
-    cap==='egg'?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
+    ['egg','eggRead'].includes(cap)?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,c?.TOWER,ns.TASTES,ns.FORMS,ns.STORY,ns.Tower,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
     cap==='evolution'?[g,c?.TIME_EVOLUTIONS,ns.EVOLUTIONS,ns.FORMS,ns.DAYTIME,ns.STORY,g?.getMon,g?.rankOf,g?.evoScan,g?.levelEvolution,g?.itemEvolutions,g?.itemCount,g?.bagOk,g?.shinyDexIds,g?.shinyGot,g?.evoBlocked,g?.reached,g?.capFor,g?.shopUnlocked,g?.shopPrice,ns.FORMS?.baseOf,ns.DAYTIME?.matches]:
     cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
    if(values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old)seen.set(cap,values);return known?build:profiles[cap];
+   if(!old)seen.set(cap,values);return known?build:cap==='eggRead'?'native-read-v1':profiles[cap];
   }catch{missing.add(cap);return null;}
  };
  return Object.freeze(Object.assign(resolve,{reason}));
@@ -297,7 +301,10 @@ const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb']), nn=
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
 function locks(c){const a=c?.config?.PENSION?.SHINY_LOCK;return a===undefined&&c?.expectedBuild==='c66a5bfb29'||Array.isArray(a)&&a.length<=256&&a.every(id);}
-function common(c){return !!c&&builds.has(c.expectedBuild)&&locks(c)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
+const canExecute=c=>builds.has(c?.expectedBuild);
+const canReadFamily=c=>canExecute(c)||c?.readFamily===true;
+const canPredict=c=>canExecute(c)||c?.readPrediction===true;
+function common(c){return !!c&&locks(c)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
 // canLay may bootstrap mega inventory for Audino. Never let a read initialize that ledger.
 function canInspect(c,m){
  const base=c.forms?.baseOf?.(m.id)??m.id;
@@ -309,9 +316,18 @@ function spiky(c,m,e){const rule=c.config.PENSION.SPIKY_PICHU;return rule&&rule.
 function stable(c,e){return Array.isArray(c.forms.LIST)&&!c.forms.LIST.some(f=>f?.base===e&&(f.female||f.weather?.length));}
 // Full native regional shiny pool includes held and escrow Pokémon. Count legal identical
 // offspring by appending to a detached pool, not by mutating ownedMons or merely counting dex slots.
-function family(c,m,exactEggId){
+// 同一次同步投影共享原生地区索引。不会跨账号、存档或时刻缓存。
+function familyPoolReader(g){
+ const regions=new Map();return (home,head)=>{
+  if(!regions.has(home)){const raw=g.famPool(home,true),byRoot=Array.isArray(raw)?new Map():null;
+   if(byRoot)for(const mon of raw){const root=g.famRoot(mon.id);if(!byRoot.has(root))byRoot.set(root,[]);byRoot.get(root).push(mon);}
+   regions.set(home,byRoot);}
+  return regions.get(home)?.get(head)||(regions.get(home)?[]:null);
+ };
+}
+function family(c,m,exactEggId,readPool){
  try{
- if(!common(c))return bad(c?.compatReason||'当前游戏版本或培育屋状态未核实');
+ if(!common(c)||!canReadFamily(c))return bad(c?.compatReason||'当前游戏版本或培育屋状态未核实');
  if(!uid(m?.uid)||m.lent||!id(m.id)||m.id===c.game.DITTO)return bad('原生亲代不可用');
  const g=c.game,usual=species(c,m);if(!usual||!canInspect(c,m)||g.canLay(m)!==true)return bad('亲代当前不可产蛋',usual);
  const alt=spiky(c,m,usual),e=exactEggId??usual;
@@ -320,21 +336,22 @@ function family(c,m,exactEggId){
  if(!stable(c,e)||!g.DEX[e]||c.specials?.noShiny?.(e)!==false||g.DEX[e].unique||g.DEX[e].legendary||g.DEX[e].mythical)return bad('孵化形态或异色资格待确认',e);
  const orig=g.homeKey(g.regOf(m)),home=g.homeKey(c.forms.regionOf(e)||orig);
  if(!uid(orig)||!uid(home)||!uid(g.groupOf(home))||g.groupOf(orig)!==g.groupOf(home))return bad('地区归属待确认',e);
- const raw=g.famPool(home,true),head=g.famRoot(e);
- if(!Array.isArray(raw)||!id(head))return bad('家族库存不可读',e);
- const pool=raw.filter(x=>g.famRoot(x.id)===head);
+ const head=g.famRoot(e),raw=readPool?null:g.famPool(home,true);
+ const pool=readPool?readPool(home,head):Array.isArray(raw)?raw.filter(x=>g.famRoot(x.id)===head):null;
+ if(!Array.isArray(pool)||!id(head))return bad('家族库存不可读',e);
  if(pool.some(x=>x.shiny!==true||!uid(x.uid))||new Set(pool.map(x=>x.uid)).size!==pool.length)return bad('家族个体身份不完整',e);
- const each={id:e,reg:home,shiny:true},origCount=pool.length,places=g.famPlaces(e),free=g.famFree(e,pool);
+ const shadow=pool.map(x=>({id:x.id,reg:x.reg,uid:x.uid,shiny:x.shiny}));
+ const each={id:e,reg:home,shiny:true},origCount=pool.length,places=g.famPlaces(e),free=g.famFree(e,shadow);
  if(!Array.isArray(places)||!places.every(id)||!nn(free)||free>places.length+1||places.length>128)return bad('家族容量未核实',e);
  const cfg=c.config.PENSION;
  if(cfg.ONE_ONLY!=null&&!Array.isArray(cfg.ONE_ONLY))return bad('特殊家族容量待确认',e);
  const special=Object.values(cfg.LAYS).includes(e)||cfg.ONE_ONLY?.includes(e)===true;
- const shadow=pool.slice();let remaining=0;
+ let remaining=0;
  for(let i=0;i<=places.length+2;i++){
   const same=shadow.some(x=>x.id===e),before=g.unplaced(e,shadow),after=g.unplaced(e,[...shadow,each]);
   if(!nn(before)||!nn(after)||after<before)return bad('家族名额判断异常',e);
   const duplicate=same&&(special||after!==before);
-  if(i===0&&(g.isDup(each,home)!==duplicate||g.isDup(each,orig)!==duplicate))return bad('原生重复判断不一致',e);
+  if(i===0&&(g.isDup(each,home)!==duplicate||home!==orig&&g.isDup(each,orig)!==duplicate))return bad('原生重复判断不一致',e);
   if(duplicate)return {known:true,eggId:e,familyKey:JSON.stringify([g.groupOf(home),head]),owned:origCount,cap:origCount+remaining,remaining,reason:null};
   shadow.push(each);remaining++;
  }
@@ -343,7 +360,7 @@ function family(c,m,exactEggId){
 }
 function eggRow(c,e,local,time){
  if(!uid(e?.uid)||!id(e.id)||!c.game.DEX?.[e.id]||!nn(e.laidAt)||!nn(e.hatchAt)||e.hatchAt<e.laidAt)return null;
- const ready=nn(time)&&time>=e.hatchAt,exactForm=stable(c,e.id);let state='unknown';
+ const ready=nn(time)&&time>=e.hatchAt,verifiedFamily=canReadFamily(c),exactForm=verifiedFamily&&stable(c,e.id);let state='unknown';
  // A shiny-locked species ignores even an old server 'so'. Native explicit gift
  // shininess wins over that lock; malformed evidence is never promoted to a shiny.
  if(c.config.PENSION.SHINY_LOCK?.includes(e.id))state=!('shiny' in e)||e.shiny===false?'ordinary':e.shiny===true?'shiny':'unknown';
@@ -353,7 +370,7 @@ function eggRow(c,e,local,time){
   const roll=c.game.fixedRoll('egg',e.k,0),rate=c.game.eggRate(e);
   if(prob(roll)&&roll<1&&prob(rate))state=roll<rate?'predicted-shiny':'predicted-ordinary';
  }
- if(['shiny','predicted-shiny'].includes(state)&&(!exactForm||c.specials?.noShiny?.(e.id)!==false))state='unknown';
+ if(['shiny','predicted-shiny'].includes(state)&&verifiedFamily&&(!exactForm||c.specials?.noShiny?.(e.id)!==false))state='unknown';
  let familyKey=null;
  if(exactForm){try{
   // Missing region of a gift may depend on a story chapter: do not assign today's region.
@@ -388,26 +405,26 @@ function project(c){
  if(!common(c)||!uid(c.scope))return unknown(c?.compatReason||'当前游戏版本或培育屋状态未核实');
  const {save,game:g}=c,p=save.pension,local=c.config?.SOLO===true&&c.cloud?.eggServer===false,
  next=nn(p.laid)?p.laid:null,queue=p.bx??0,gifts=p.wait??[],parents=c.parentUids;
- const time=c.clockSure===true?g.time():null,eggs=p.eggs.map(e=>eggRow(c,e,local,time));
+ const time=c.clockSure===true?g.time():null,eggs=p.eggs.map(e=>eggRow(c,e,local&&canPredict(c),time));
  if(eggs.some(e=>!e)||new Set(eggs.map(e=>e.uid)).size!==eggs.length)return unknown('蛋位记录不完整');
- const base={...ownedWatch(save,c.watchUids),eggIndex:next,boostQueued:nn(queue)&&queue<=4?queue:null,berryStock:berryStock(c),eggs,opportunities:[],source:local?'native-local':'native-unconfirmed'};
+ const base={...ownedWatch(save,c.watchUids),executionVerified:canExecute(c),eggIndex:next,boostQueued:nn(queue)&&queue<=4?queue:null,berryStock:berryStock(c),eggs,opportunities:[],source:local?'native-local':'native-unconfirmed'};
  if(!Array.isArray(parents)||parents.length>128||parents.some(x=>!uid(x))||new Set(parents).size!==parents.length)return unknown('繁育名单身份冲突',base);
  const seated=new Set(p.mons.map(x=>x?.mon?.uid)),roster=new Map(),selected=new Set(parents);
  for(const m of [...save.mons,...p.mons.map(x=>x?.mon)])if(selected.has(m?.uid))roster.set(m.uid,roster.has(m.uid)?null:m);
- const capacities=new Map(),capacityFor=(m,e)=>{
+ const capacities=new Map(),readPool=familyPoolReader(g),capacityFor=(m,e)=>{
   // Memo exists for one frozen reading only; never reuse across native save changes.
   const key=JSON.stringify([m.id,m.shiny===true,g.regOf(m),e]);
-  if(!capacities.has(key))capacities.set(key,family(c,m,e));return {...capacities.get(key)};
+  if(!capacities.has(key))capacities.set(key,family(c,m,e,readPool));return {...capacities.get(key)};
  };
  let draw,kindDraw;
  
- let reason=!local?'异色由游戏确认，暂不能预判':next==null?'等待真实产蛋序号':!Array.isArray(gifts)||gifts.length?'前方有待入槽的赠礼蛋':base.boostQueued==null?'已喂靛莓果队列不明':null;
+ let reason=!canPredict(c)?(c.compatReason||'下一枚蛋的原生预测合同待核实'):!local?'异色由游戏确认，暂不能预判':next==null?'等待真实产蛋序号':!Array.isArray(gifts)||gifts.length?'前方有待入槽的赠礼蛋':base.boostQueued==null?'已喂靛莓果队列不明':null;
  if(!reason&&(save.trainer?.id==null||save.trainer?.since==null))reason='账号身份未核实';
  if(!reason&&eggs.some(e=>e.eggIndex!=null&&e.eggIndex>=next))reason='蛋序号与现有蛋不一致';
  // Counterfactual parent outcomes do not imply that the current roster will select that parent.
  // Prerequisite helpers run only when the pension already exists; order is exactly native layer order.
  base.actualParentKnown=false;base.actualParentUid=null;
- if(!reason&&p.mons.every(x=>uid(x?.mon?.uid)&&canInspect(c,x.mon))&&typeof g.pensionLayers==='function'&&typeof g.pensionDitto==='function'){
+ if(!reason&&canReadFamily(c)&&p.mons.every(x=>uid(x?.mon?.uid)&&canInspect(c,x.mon))&&typeof g.pensionLayers==='function'&&typeof g.pensionDitto==='function'){
   const ditto=g.pensionDitto(),layers=g.pensionLayers();
   if(ditto&&ditto.id===g.DITTO&&p.mons.some(x=>x.mon===ditto)&&Array.isArray(layers)&&layers.length>0&&layers.length<4&&layers.every(x=>p.mons.includes(x))&&new Set(layers.map(x=>x.mon.uid)).size===layers.length&&layers.every(x=>x.mon!==ditto)){
    const r=g.fixedRoll('egg',next,1);
@@ -421,6 +438,7 @@ function project(c){
   base.opportunities.push(row);
   try{
    const m=roster.get(u);
+   if(!canReadFamily(c)){row.reason='亲代家族接口待核实';continue;}
    if(!id(m?.id)||m.lent||m.id===g.DITTO||!canInspect(c,m)||g.canLay(m)!==true){row.reason='亲代当前不可产蛋';continue;}
    const regular=species(c,m),alt=spiky(c,m,regular);
    row.eggId=regular;row.capacity=capacityFor(m);
@@ -450,7 +468,7 @@ function future(c,horizon=12,observed=null){
      !nn(current.eggIndex+(horizon-1)))return failure(current.reason||'原生未来预测待确认',current);
   const {game:g,save}=c,selected=new Set(c.parentUids),roster=new Map();
   for(const m of [...save.mons,...save.pension.mons.map(x=>x?.mon)])if(selected.has(m?.uid))roster.set(m.uid,roster.has(m.uid)?null:m);
-  const prepared=new Map(),forms=new Map();
+  const prepared=new Map(),forms=new Map(),readPool=familyPoolReader(g);
   for(const row of current.opportunities){
    const m=roster.get(row.uid);if(!m||!id(m.id)||m.lent){prepared.set(row.uid,null);continue;}
    try{
@@ -461,7 +479,7 @@ function future(c,horizon=12,observed=null){
     for(const e of new Set(alt?[usual,alt.form]:[usual])){
      const key=JSON.stringify([m.id,m.shiny===true,reg,e]);
      if(!forms.has(key)){
-      const cap=row.eggId===e&&row.capacity.known?row.capacity:family(c,m,e);
+      const cap=row.eggId===e&&row.capacity.known?row.capacity:family(c,m,e,readPool);
       let normal=null,boosted=null;
       if(cap.known){
        const spec={id:e,reg,...(m.shiny?{sp:2}:{})},a=g.eggRate(spec),b=g.eggRate({...spec,bx:1});
@@ -496,7 +514,7 @@ function future(c,horizon=12,observed=null){
  }catch{return failure('未来蛋预览暂不可读');}
 }
 function bridges(c,current){
- if(current?.known!==true||current.source!=='native-local'||current.boostQueued!==0||!nn(current.eggIndex))return [];
+ if(current?.executionVerified===false||current?.known!==true||current.source!=='native-local'||current.boostQueued!==0||!nn(current.eggIndex))return [];
  // Preview only candidates with proven remaining family capacity and a non-shiny current egg.
  const candidates=current.opportunities.filter(o=>o.deterministic===true&&o.shiny===false&&o.capacity?.known===true&&o.capacity.remaining>0);
  if(!candidates.length)return [];
@@ -515,6 +533,6 @@ function bridges(c,current){
  }
  return out;
 }
-const api=Object.freeze({project,family,future,bridges});root.PCG_NURSERY_TARGET_PREDICTION=api;
+const api=Object.freeze({project,family,familyPoolReader,future,bridges});root.PCG_NURSERY_TARGET_PREDICTION=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

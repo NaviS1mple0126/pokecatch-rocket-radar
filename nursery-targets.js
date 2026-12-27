@@ -31,6 +31,7 @@
     if(!options)return {kind:'ordinary'};
     const goals=options.targets||[],training=options.trainingParents===true?trainingPool:[],all=[...targetPool,...training];
     if(!ditto||!all.length)return {kind:'ordinary'};
+    if(b?.executionVerified===false)return unknown('只读蛋闪预测已核实；自动繁育规则待核实');
     if(b?.known!==true||!int(b.eggIndex)||!Array.isArray(b.opportunities))return unknown(b?.reason||'下一枚蛋结果待核实');
     const eligible=new Map(all.map(m=>[m.uid,m])),ops=b.opportunities.filter(o=>eligible.has(o.uid)&&freshOp(o));
     const byUid=new Map(ops.map(o=>[o.uid,o])),progress=new Map((Array.isArray(b.progress)?b.progress:[]).map(p=>[p.id,p]));
@@ -114,7 +115,7 @@
         if(actual){if(actual.exactForm&&(actual.id!==g.id||['ordinary','predicted-ordinary'].includes(actual.shinyState)))g.mismatch=true;g.expected=null;}
         else if(int(b.eggIndex)&&b.eggIndex!==g.expected.eggIndex)g.expected=null;
       }
-      if(int(b.eggIndex)&&b.actualParentKnown===true&&t.parents.includes(b.actualParentUid)&&g.acquired.length+g.watch.length<t.quantity){
+      if(b.executionVerified!==false&&int(b.eggIndex)&&b.actualParentKnown===true&&t.parents.includes(b.actualParentUid)&&g.acquired.length+g.watch.length<t.quantity){
         const o=b.opportunities?.find(o=>o.uid===b.actualParentUid&&o.eggId===g.id&&freshOp(o)&&o.shiny===true);
         if(o)g.expected={eggIndex:b.eggIndex,parentUid:o.uid};
       }

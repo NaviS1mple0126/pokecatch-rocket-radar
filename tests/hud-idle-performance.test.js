@@ -59,3 +59,13 @@ test('追踪日志同一秒同一原生快照只做一次预计投球计算，�
  now+=1000;journal.observe(track,battle);assert.equal(calls,3);
  assert.ok(journal.list().some(r=>r.type==='encounter'));
 });
+
+test('果子管理从真实养成子页入口打开立即重绘库存，不依赖周期计时或触发消费',async()=>{
+ const h=boot({empty:true,clock:true});const els=h.elements,list=els.get('pc-berry-list');
+ list.closest=s=>s==='[hidden]'&&(els.get('pc-panel').hidden||els.get('pc-growth-panel').hidden||els.get('pc-berry-panel').hidden)?{}:null;
+ els.get('pc-panel').hidden=false;
+ h.setSave({...h.snapshot(),items:{'golden-razz-berry':8}});h.advance(1000);h.periodic();
+ const before=list.writes;h.setSave({...h.snapshot(),items:{'golden-razz-berry':7}});
+ els.get('pc-tab-growth').onclick();assert.equal(list.writes,before);
+ els.get('pc-growth-berry').onclick();assert.ok(list.writes>before);assert.match(list.innerHTML,/×7/);assert.deepEqual(h.actions,[]);
+});

@@ -68,9 +68,9 @@
     function env(c=context()){
       const ns=getNamespace(),save=c?.save;
       if(!save||!ns?.Game)return null;
-      const ready=sourceReady(c)===true,build=getBuild(),reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
+      const ready=sourceReady(c)===true,build=getBuild(),readVerified=!!build||ready&&root.PCG_NATIVE_PREDICTION_CONTRACT?.taste(ns)===true,reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
       return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,moves:ns.MOVES,namespace:ns,save,scope:scopeOf(save),observedAt:now(),
-        sourceReady:ready,build,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
+        sourceReady:ready,build,readVerified,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
     }
     function rules(e){
       const t=e?.config?.TASTES,p=P(),native=e?.tastes;
@@ -134,8 +134,9 @@
       if(!rules(e))return {...out,reason:'原生性格规则待核实'};
       const current=resolve(e,target),s=stock(e);if(!current)return {...out,selectionUnavailable:true,reason:'目标位置或原生喂食资格暂不可核实'};if(!s)return {...out,reason:'当前方块库存待核实'};
       out.mon={uid:target,id:current.mon.id,baseId:current.baseId,td:current.td,taste:current.taste,location:current.location,eligible:!!e.build};out.stock=s;
-      if(!e.build)return {...out,readOnly:true,compatibilityUnknown:true,reason:e.unsafeReason||'性格培养尚未核实当前游戏版本'};
-      try{out.shop=shop(e);}catch{out.shop=null;}
+      if(!e.readVerified)return {...out,readOnly:true,compatibilityUnknown:true,reason:e.unsafeReason||'性格预测规则待核实'};
+      if(!e.build){out.readOnly=true;out.reason='只读性格预测已核实；自动培养规则待核实';}
+      if(e.build)try{out.shop=shop(e);}catch{out.shop=null;}
       if(request?.recommendation===true)try{out.recommendation=root.PCG_NATURE_RECOMMENDATION?.recommend(e,clone(current.mon))??null;}catch{out.recommendation=null;}
       let taste=current.taste;
       for(let i=0;i<horizon;i++){taste=draw(e,target,current.td+i,taste);if(!taste)return {...out,forecast:null,reason:'原生性格预测结果待核实'};out.forecast.push({td:current.td+i+1,taste});}

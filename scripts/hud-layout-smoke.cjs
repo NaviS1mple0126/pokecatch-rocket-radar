@@ -489,6 +489,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.deepEqual(await tracked(),beforeExact,'清空查询并返回全部闪点不改变原目标');
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative,'查询结束模拟原生存档不变');
 
+  await require('./road-track-render-smoke.cjs')({ controls });
+
   // 用户反馈场景：560px面板，授权、风险、跨点浏览与果效说明同时存在。
   for (const [width,height] of [[1280,920],[560,850],[1280,560],[390,700]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);

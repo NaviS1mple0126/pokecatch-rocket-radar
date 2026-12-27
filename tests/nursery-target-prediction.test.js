@@ -160,7 +160,7 @@ test('stock matches native inventory without a seated parent, watch echoes only 
 test('large configured list shares one current egg roll and one family check per equivalent parent, no roll scan',()=>{
  const c=setup(),m=c.save.mons[0];c.save.mons=Array.from({length:128},(_,i)=>({...m,uid:'m'+i}));c.parentUids=c.save.mons.map(m=>m.uid);
  let draws=0,checks=0;c.game.fixedRoll=()=>{draws++;return 0};const real=c.game.famPool;c.game.famPool=(...args)=>{checks++;return real(...args)};
- const p=P.project(c);assert.ok(p.known);assert.equal(p.opportunities.length,128);assert.equal(draws,1);assert.equal(checks,3);
+ const p=P.project(c);assert.ok(p.known);assert.equal(p.opportunities.length,128);assert.equal(draws,1);assert.equal(checks,2);
 });
 test('folded future table begins at actual next serial; queue is consumed only in the hypothesis, never in save',()=>{
  const c=setup();c.save.pension.bx=2;c.game.fixedRoll=(kind,index,slot)=>slot===0?.08:.5;
@@ -194,4 +194,30 @@ test('新版锁闪蛋以游戏规则为准：忽略旧 so，保留强制闪赠�
  const r=P.project(c);assert.equal(r.known,true);assert.deepEqual(r.eggs.map(e=>e.shinyState),['ordinary','shiny']);
  assert.ok(r.opportunities.every(x=>!x.deterministic));assert.ok(!P.family(c,c.save.mons[0]).known);
  for(const broken of [undefined,'490',[0]]){c.config.PENSION.SHINY_LOCK=broken;assert.equal(P.project(c).known,false);}
+});
+
+test('未知构建家族和已确认蛋位独立显示；仅在原生预测合同通过时显示未来蛋，不授予繁育操作',()=>{
+ const c=setup(),m=c.save.mons[0];c.expectedBuild=null;c.config.PENSION.SHINY_LOCK=[490];c.readFamily=true;
+ c.save.pension.eggs=[{uid:'confirmed',id:1,k:40,reg:'kanto',shiny:true,laidAt:0,hatchAt:100}];
+ const before=JSON.stringify(c.save);
+ assert.equal(P.family(c,m).remaining,3);let r=P.project(c);
+ assert.equal(r.known,false);assert.equal(r.executionVerified,false);assert.equal(r.eggs[0].shinyState,'shiny');assert.equal(r.opportunities[0].capacity.remaining,3);
+ assert.equal(P.future(c).known,false);
+ c.readPrediction=true;r=P.project(c);
+ assert.equal(r.known,true);assert.equal(r.executionVerified,false);assert.equal(r.opportunities[1].classification,'berry-only');assert.equal(P.future(c).known,true);assert.deepEqual(P.bridges(c,r),[]);
+ const T=require('../nursery-targets');const plan=T.choose({mode:'auto',feed:{breeding:{trainingParents:false,targets:[{id:1,quantity:1,parents:['spark'],allowNormal:false}]}}},{breeding:r},{ditto:{},targetPool:[{uid:'spark',shiny:true}]});
+ assert.equal(plan.kind,'unknown');assert.match(plan.reason,/自动繁育/);assert.equal(JSON.stringify(c.save),before);
+});
+
+test('single projection indexes each native region once; new projection immediately observes inventory change',()=>{
+ const c=setup(),g=c.game,families=40,extra=Array.from({length:1200},(_,i)=>({uid:'pc'+i,id:200+i%families,reg:'kanto',shiny:true}));
+ c.save.mons=Array.from({length:families},(_,i)=>({uid:'parent'+i,id:200+i,reg:'kanto',shiny:false})).concat(extra);
+ c.parentUids=c.save.mons.slice(0,families).map(m=>m.uid);g.famHead=x=>x;g.DEX=Object.fromEntries(c.parentUids.map((_,i)=>[200+i,{}]));
+ let pools=0,roots=0,dups=0;g.famPool=()=>{pools++;return c.save.mons.filter(m=>m.shiny)};g.famRoot=x=>{roots++;return x};
+ g.famPlaces=()=>[1,2,3];g.famFree=(e,p)=>Math.max(4-p.length,0);g.unplaced=(e,p)=>Math.max(0,p.length-4);g.isDup=()=>{dups++;return true};
+ const r=P.project(c);assert.equal(r.opportunities.length,families);assert.ok(r.opportunities.every(x=>x.capacity.known&&x.capacity.remaining===0));
+ assert.equal(pools,1);assert.equal(dups,families);assert.equal(roots,1200+families);
+ c.save.mons=c.save.mons.filter(m=>m.id!==200||!m.shiny);g.isDup=m=>m.id!==200;
+ const fresh=P.project(c);assert.equal(pools,2);assert.equal(fresh.opportunities[0].capacity.known,true);
+ assert.equal(fresh.opportunities[0].capacity.remaining,4);assert.equal(fresh.opportunities[1].capacity.remaining,0);
 });

@@ -5,7 +5,7 @@
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
   let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
-  let compat=null;const verified=cap=>compat?compat(cap,namespace):(['c66a5bfb29','9cd34683c1'].includes(namespaceBuild)||['cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild)&&['egg','trade','timing','withdraw','candy','growth','nature','evolution','padding'].includes(cap))?namespaceBuild:null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>compat?!!verified('padding'):['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild);const OriginalProxy = root.Proxy;
+  let compat=null;const verified=cap=>compat?compat(cap,namespace):(['c66a5bfb29','9cd34683c1'].includes(namespaceBuild)||['cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild)&&['egg','eggRead','trade','timing','withdraw','candy','growth','nature','evolution','padding'].includes(cap))?namespaceBuild:null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>compat?!!verified('padding'):['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild);const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
     construct(target, args) {
@@ -480,9 +480,9 @@
       return typeof value==='number'&&Number.isFinite(value)&&value>0?{eggSpecies:id,eggRarity:rarity,marketValue:value,eggReference:'usual-species'}:unavailable;
     }catch{return unavailable;}
   }
-  const targetContext=c=>({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('egg'),compatReason:compatReason('egg'),clockSure:namespace.Clock?.sure===true});
+  const targetContext=c=>c.nurseryPredictionContext??=({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('egg'),readFamily:root.PCG_NATIVE_PREDICTION_CONTRACT?.family(namespace,c.save)===true,readPrediction:!!verified('eggRead'),compatReason:compatReason('eggRead')||compatReason('egg'),clockSure:namespace.Clock?.sure===true});
   function targetFamily(mon,c){
-    const P=root.PCG_NURSERY_TARGET_PREDICTION;if(!P)return {};try{const memo=c.nurseryTargetFamilies??=new Map(),key=JSON.stringify([mon.id,namespace.Game.regOf?.(mon)]);if(!memo.has(key))memo.set(key,P.family(targetContext(c),mon));const f=memo.get(key);
+    const P=root.PCG_NURSERY_TARGET_PREDICTION;if(!P)return {};try{const memo=c.nurseryTargetFamilies??=new Map(),key=JSON.stringify([mon.id,namespace.Game.regOf?.(mon)]);if(!memo.has(key))memo.set(key,P.family(targetContext(c),mon,undefined,c.nurseryReadPool??=P.familyPoolReader?.(namespace.Game)));const f=memo.get(key);
     return {...(nurseryInt(f.eggId)&&f.eggId>0?{eggSpecies:f.eggId}:{}),familyRemaining:f.known?f.remaining:null,eggFamily:f.known?f.familyKey:null};}catch{return {familyRemaining:null,eggFamily:null};}
   }
   function targetPreview(request,c){
