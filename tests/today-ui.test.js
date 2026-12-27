@@ -207,6 +207,9 @@ test('当前账号像素头像只绘制确切的已加载原生图；切号/切�
   assert.deepEqual(draws[0].slice(1), [13, 0, 53, 80]);
   view.avatar(active); view.render(null, null);
   assert.equal(draws.length, 1, '原图无变化不重绘');
+  img=null;view.avatar(active);assert.equal(canvas.hidden,false,'同账号原生头像暂时重绘不闪回标识');
+  img=source('https://pokecatch-online.app/assets/trainers/still/red.png',{complete:false});view.avatar(active);assert.equal(canvas.hidden,false);
+  img=source('https://pokecatch-online.app/assets/trainers/still/red.png');view.avatar(active);assert.equal(draws.length,1,'原生节点更换但素材不变无需重绘');
   view.avatar({ ...active, scope: '2:2|all' });
   assert.equal(draws.length, 2, '同款但新账号也需清旧并核验后重绘');
   view.avatar({ ...active, sprite: 'rocketgrunt-hgss' });

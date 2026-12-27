@@ -92,8 +92,8 @@
     // 原生像素战斗图有大量透明边缘，所有小卡片可优先使用同形态、同闪光状态的静态立绘。
     const image = valid && art === true ? '/assets/pokemon/art/' + (shiny === true ? 'shiny/' : '') + 'still/' + id + '.png?i=2012' : path;
     const fallback = image !== path ? ' data-pcg-mon-art data-pcg-mon-fallback="'+path+'"' : '';
-    return '<span class="pc-mon-thumb" aria-hidden="true">' + (valid?glow(id):'') + ball + (image ?
-      '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite'+fallback+'>' : '') + '</span>';
+    return '<span class="pc-mon-thumb" aria-hidden="true"'+(image?' data-pcg-key="mon:'+image+'"':'')+'>' + (valid?glow(id):'') + ball + (image ?
+      '<img src="' + image + '" alt="" loading="'+(art===true?'eager':'lazy')+'" decoding="async" data-pcg-mon-sprite data-pcg-image-key="'+image+'"'+fallback+'>' : '') + '</span>';
   }
   // Explicit original game item/UI sprite paths (native bundle references and verified PNG files).
   // Only a bundled key can create an image. Never accept URLs or save-derived image paths.
@@ -118,8 +118,8 @@
   function gameIcon(key,fallback='',className='pc-nav-icon'){
     if(typeof fallback!=='string')fallback='';
     if(typeof key!=='string'||!Object.prototype.hasOwnProperty.call(gameIcons,key)||typeof className!=='string'||!/^[-\w ]{1,96}$/.test(className))return fallback;
-    return '<span class="'+className+' pc-game-icon" aria-hidden="true"><span class="pc-game-icon-fallback">'+fallback+
-      '</span><img src="'+gameIcons[key]+'" alt="" decoding="async" data-pcg-game-icon="'+key+'" hidden></span>';
+    return '<span class="'+className+' pc-game-icon" aria-hidden="true" data-pcg-key="icon:'+key+'"><span class="pc-game-icon-fallback">'+fallback+
+      '</span><img src="'+gameIcons[key]+'" alt="" decoding="async" data-pcg-image-key="'+gameIcons[key]+'" data-pcg-game-icon="'+key+'" hidden></span>';
   }
   // 原生素材往往包含大块透明留白。只测已经加载的同源图片，按实际不透明像素居中适配，
   // 不修改图片或发起额外请求；采样与缓存受限，读取失败时保留 CSS 的尺寸后备。
@@ -185,6 +185,72 @@
       img.hidden=true;
     },true);
   }
-  root.PCG_MON_VISUALS = { name, catalog, evolutionCondition, thumb, gameIcon, fitAlpha };
+  // 动态图片区域只更新变化的 DOM；模板处于 inert document，不会为每次刷新加载图片。
+  // key 来自插件自己的结构标记，而非图片 URL 之外的外部资源。无真实 DOM 的测试环境保留旧行为。
+  const htmlCache=new WeakMap();
+  const identityAttrs=['data-pcg-key','id','data-goal-card','data-goal-slot','data-family-proof','data-form-group','data-rank-id','data-nature-uid','data-uid','data-road-query','data-target-id','data-egg-slot','data-berry','data-berry-duration','data-berry-reserve','data-berry-reset','data-id'];
+  function identity(node){
+    if(node.nodeType!==1)return node.nodeType===3?'text':node.nodeType===8?'comment':'node:'+node.nodeType;
+    const tag=node.namespaceURI+':'+node.localName;
+    const image=node.getAttribute('data-pcg-image-key');
+    if(image)return tag+':image:'+image;
+    for(const key of identityAttrs){const v=node.getAttribute(key);if(v!==null)return tag+':'+key+':'+v+(key==='data-id'?':'+(node.getAttribute('data-fruit-plan')||''):'');}
+    // 同类型、同基本类名的结构节点可继续承载变化的文本和状态类。
+    return tag+':'+(node.getAttribute('class')||'').trim().split(/\s+/)[0];
+  }
+  const imageStateAttrs=new Set(['src','hidden','style','data-pcg-mon-ready','data-pcg-game-ready','data-pcg-mon-art','data-pcg-mon-fallback']);
+  function patchNode(old,next,preserve){
+    if(old.nodeType!==1){if(old.nodeValue!==next.nodeValue)old.nodeValue=next.nodeValue;return;}
+    const image=old.localName==='img'&&old.getAttribute('data-pcg-image-key')!==null&&old.getAttribute('data-pcg-image-key')===next.getAttribute('data-pcg-image-key');
+    // 已解码图、失败降级后的同形态像素图、隐藏状态及实际测量样式属于运行时，不被模板重置。
+    const keep=name=>image&&imageStateAttrs.has(name)||old.localName==='details'&&name==='open'&&!next.hasAttribute('open');
+    for(const attr of [...old.attributes])if(!keep(attr.name)&&!next.hasAttributeNS(attr.namespaceURI,attr.localName))old.removeAttributeNS(attr.namespaceURI,attr.localName);
+    for(const attr of [...next.attributes])if(!keep(attr.name)&&old.getAttributeNS(attr.namespaceURI,attr.localName)!==attr.value)old.setAttributeNS(attr.namespaceURI,attr.name,attr.value);
+    const value=next.value,checked=next.checked;
+    if(!image&&!preserve?.(old,next))patchChildren(old,next,preserve);
+    // 布尔属性和真正的表单值可能因玩家点击而与 HTML attribute 不同。
+    // 用户正在编辑文本/数值时不擦除输入；其余受模板约束的控件继续跟随模型。
+    if(old.localName==='input'){
+      if(['checkbox','radio'].includes(old.type)&&old.checked!==checked)old.checked=checked;
+      if(root.document?.activeElement!==old&&old.type!=='file'&&old.value!==value)old.value=value;
+    }else if(['textarea','select'].includes(old.localName)&&root.document?.activeElement!==old&&old.value!==value)old.value=value;
+  }
+  function patchChildren(parent,template,preserve){
+    const old=[...parent.childNodes],pool=new Map(),used=new Set();
+    for(const node of old){const key=identity(node);if(!pool.has(key))pool.set(key,[]);pool.get(key).push(node);}
+    let cursor=parent.firstChild;
+    for(const next of [...template.childNodes]){
+      const items=pool.get(identity(next)),node=items?.shift()||next;
+      if(node!==next){used.add(node);patchNode(node,next,preserve);}
+      // 原顺序下不重新挂载任何节点；过滤、排序或真正的新项只移动必要的节点。
+      if(node!==cursor){
+        // 新版浏览器提供原位移动以保留解码、焦点和动画状态；旧版仅在确有排序变化时移动。
+        if(node.parentNode===parent&&typeof parent.moveBefore==='function'){
+          try{parent.moveBefore(node,cursor);}catch{parent.insertBefore(node,cursor);}
+        }else parent.insertBefore(node,cursor);
+      }
+      cursor=node.nextSibling;
+    }
+    for(const node of old)if(!used.has(node)&&node.parentNode===parent)node.remove();
+  }
+  function patchHTML(container,html,preserve){
+    if(!container)return true;
+    html=String(html??'');
+    const last=htmlCache.get(container);
+    if(last&&last.html===html&&container.childNodes?.length===last.length&&container.firstChild===last.first&&container.lastChild===last.last)return true;
+    const template=container.ownerDocument?.createElement?.('template');
+    if(!template?.content||!container.childNodes||typeof container.insertBefore!=='function'){
+      if(container.innerHTML!==html)container.innerHTML=html;return true;
+    }
+    template.innerHTML=html;
+    // 本入口只接收插件内部生成的展示 HTML；不将脚本或可执行嵌入节点从模板移到页面。
+    if(template.content.querySelector('script,iframe,object,embed'))return true;
+    const focus=container.ownerDocument.activeElement,hadFocus=focus&&container.contains(focus);
+    patchChildren(container,template.content,preserve);
+    if(hadFocus&&container.contains(focus)&&container.ownerDocument.activeElement!==focus)focus.focus?.({preventScroll:true});
+    htmlCache.set(container,{html,length:container.childNodes.length,first:container.firstChild,last:container.lastChild});
+    return true;
+  }
+  root.PCG_MON_VISUALS = { name, catalog, evolutionCondition, thumb, gameIcon, fitAlpha, patchHTML };
 
 })(typeof window !== 'undefined' ? window : globalThis);

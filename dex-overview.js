@@ -1,6 +1,7 @@
 // 图鉴总览投影实际登记与当前账户库存；查找与原生详情导航均不修改图鉴或库存。
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const labels={kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯',other:'特殊'};
   const stateLabels={registered:'已登记',held:'已持有',evolve:'库存可进化',catch:'需捕获',unknown:'库存待核实'};
   const integer=x=>Number.isSafeInteger(x)&&x>0;
@@ -124,7 +125,7 @@
   }
   function connect($,selectTab,roadBrowser,actions={}){
     const controls=['mode','region','stock','search'], get=id=>$('pc-dex-'+id);let page=0,lastKey='',model=null,lastSummary='',lastRows='',visible=[],scope='',notice=null,noticeUntil=0;
-    const repaint=(el,html,kind)=>{if(!el)return;if(kind==='summary'){if(html===lastSummary)return;lastSummary=html;}else{if(html===lastRows)return;lastRows=html;}el.innerHTML=html;};
+    const repaint=(el,html,kind)=>{if(!el)return;if(kind==='summary'){if(html===lastSummary)return;lastSummary=html;}else{if(html===lastRows)return;lastRows=html;}patch(el,html);};
     function read(){
       const local=root.PCG_SAVE.read(),native=root.PCG_NATIVE_NAVIGATION?.read?.(),live=native||local;
       if(root.PCG_NATIVE_NAVIGATION&&!native)return null;
@@ -153,7 +154,7 @@
         const state=row.registered===null?'unknown':row.registered?'registered':row.stockState;
         const action=evolutionTarget(row,scope);
         const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):(row.stockState==='evolve'&&row.needsTraining?'库存待培养':stateLabels[row.stockState])+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
-        return '<article class="pc-dex-row"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
+        return '<article class="pc-dex-row" data-pcg-key="dex:'+row.id+'"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
           (row.stockState==='evolve'&&row.registered===false&&row.evolveSource?'<span class="pc-dex-tag" data-state="unknown">由 '+escape(row.evolveFrom.find(r=>r.id===row.evolveSource.id)?.name||('#'+row.evolveSource.id))+'</span>':'')+(row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
           (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':'')+(exactLookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">找这只</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');

@@ -1,6 +1,7 @@
 // 展示函数只接收实际计算结果，不访问或修改游戏状态。
 (function (root) {
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const defaults = Object.freeze({ autoTrack: true, filterDex: true, includeNonBonusForms: false, candidateScope: 'bonus' });
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const number = value => Number(value).toLocaleString('en-US');
@@ -100,7 +101,7 @@
       const primary = rowHtml(first);
       if (!others.length) return primary;
       const key = String(group.id);
-      return `<div class="pc-candidate-group">${primary}<details class="pc-other-forms" data-form-group="${escape(key)}">
+      return `<div class="pc-candidate-group" data-pcg-key="group:${escape(key)}">${primary}<details class="pc-other-forms" data-form-group="${escape(key)}">
         <summary>同基础图鉴 #${escape(key)} · 查看其他 ${others.length} 个实际形态</summary>
         <div class="pc-other-form-rows">${others.map(rowHtml).join('')}</div></details></div>`;
     }).join('') + (fruitRows.length?'<div class="pc-fruit-candidate-heading">需用果（'+fruitRows.length+'）</div>'+fruitRows.map(row=>candidate(row,{...rowOptions(row),readOnly:!row.fruitAvailable})).join(''):'') || '<div class="pc-empty">暂无可追踪候选</div>')+(unavailable.length?'<details class="pc-unreachable"><summary>暂不可追踪（'+unavailable.length+'）</summary>'+unavailable.slice(0,60).map(row=>candidate(row,{...rowOptions(row),readOnly:true})).join('')+'</details>':'');
@@ -108,7 +109,7 @@
     const sameView = list.formGroupsViewKey === viewKey;
     if (!sameView || list.formGroupsMarkup !== html) {
       const scrollTop = list.scrollTop;
-      list.innerHTML = html; list.formGroupsMarkup = html; list.formGroupsViewKey = viewKey;
+      patch(list,html); list.formGroupsMarkup = html; list.formGroupsViewKey = viewKey;
       for (const details of list.querySelectorAll('details[data-form-group]')) {
         const key = details.dataset?.formGroup;
         if (key == null) continue;
@@ -564,14 +565,14 @@
       const conflict=keys.some(key=>selected.some(k=>rules.catalog[k]?.family===rules.catalog[key].family&&k!==key));
       const label=!save?.items?'库存待核实':shortage?'库存不足':conflict?'同类果管理冲突 · 仅查看':!permitted(track)?'范围外 · 仅查看':capture?'捕获果方案 · '+(!allowCapture?'缺少额外授权 · ':'')+'仅试算（手动生效后重选）':
         readOnlyLookup?'图鉴查阅 · 手动生效后重选':!authorized?'仅预演 · 未授权自动预约':'下方树果预演可预约';
-      return `<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}${escape(track.name)}</strong><span>${escape(label)}</span>
+      return `<div class="pc-near-plan" data-pcg-key="fruit:${track.id}:${escape(keys.join(','))}"><strong>${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}${escape(track.name)}</strong><span>${escape(label)}</span>
         <small>需${escape(fruit)}${replacement.length?' · 需替换当前'+escape(replacement.join('、')):''} · 图鉴 +${number(track.shinyGain ?? track.collection?.gain ?? 0)}${track.shinyBonusGain!=null?' · 加成 +'+number(track.shinyBonusGain):''}</small></div>`;
     });
-    for (const row of (outside || []).slice(0,12)) rows.push(`<div class="pc-near-plan"><strong>${root.PCG_MON_VISUALS?.thumb?.(row.id,true,true)||''}${escape(row.name)}</strong><span>仅查看 · ${escape(row.exclusion==='duplicate'?'已登记无新增收益':row.exclusion==='filter'?'名称／稀有度过滤':row.exclusion==='bonusUnknown'?'属性加成待核实':'不属于当前候选范围')}</span><small>预计投球通过 · 图鉴 +${number(row.collection?.gain ?? 0)}${row.shinyBonusGain!=null?' · 加成 +'+number(row.shinyBonusGain):''}</small></div>`);
+    for (const row of (outside || []).slice(0,12)) rows.push(`<div class="pc-near-plan" data-pcg-key="outside:${row.id}"><strong>${root.PCG_MON_VISUALS?.thumb?.(row.id,true,true)||''}${escape(row.name)}</strong><span>仅查看 · ${escape(row.exclusion==='duplicate'?'已登记无新增收益':row.exclusion==='filter'?'名称／稀有度过滤':row.exclusion==='bonusUnknown'?'属性加成待核实':'不属于当前候选范围')}</span><small>预计投球通过 · 图鉴 +${number(row.collection?.gain ?? 0)}${row.shinyBonusGain!=null?' · 加成 +'+number(row.shinyBonusGain):''}</small></div>`);
     const html = '<p>按当前路线、果效与投球试算，不保证实际捕获，不消耗物品或切换目标。</p>'+
       (active?' <p>当前生效：'+escape(active)+'</p>':'')+rows.join('')+
       ((plans?.length||0)>12||(outside?.length||0)>12?'<small>仅列出前12种用果和前12种范围外候选；上方为全部统计。</small>':'');
-    if (body.nearMarkup!==html) {body.innerHTML=html;body.nearMarkup=html;}
+    if (body.nearMarkup!==html) {patch(body,html);body.nearMarkup=html;}
   }
   function bindBerryMode(get, changed) {
     const toggle=get('pc-track-berry');let enabled=false;
@@ -589,7 +590,7 @@
     const html = proposals ? berryPreview(proposals, enabled) : '';
     if (box.previewMarkup !== html) {
       const scroll = box.scrollTop;
-      box.innerHTML = html;
+      patch(box,html);
       if (details?.open && proposals?.length) box.querySelector('details').open = true;
       box.previewMarkup = html;
       box.scrollTop = scroll;
@@ -604,7 +605,7 @@
     const rows = proposals.map(({ track, keys }, i) => {
       const berries = keys.map(key => root.PCG_BERRIES.catalog[key].name + ' ×1 · ' + labels[key]).join(' ＋ ');
       const chance = track.probability < 1 ? ' · 阶段 ' + +(track.probability * 100).toFixed(1) + '%' : '';
-      return `<button type="button" data-preview="${i}" ${enabled ? '' : 'disabled'}>
+      return `<button type="button" data-pcg-key="preview:${track.id}:${escape(keys.join(','))}" data-preview="${i}" ${enabled ? '' : 'disabled'}>
         <strong class="pc-preview-mon">${root.PCG_MON_VISUALS?.thumb?.(track.id,true,true)||''}<span>${escape(track.name)} · ${rarityLabels[rarity(track.id)]}</span></strong><span>${enabled ? '预约追踪' : '仅预演'}</span>
         <small>目标 K ${number(track.K)} · 剩余 ${number(Math.max(0,track.K - (track.lastBase ?? track.K)))} 场 · 需${escape(berries)}</small><small>预计投球通过 · 可补图鉴 ${track.shinyGain} 项${chance}</small></button>`;
     }).join('');
@@ -674,7 +675,7 @@
     const card=box.querySelector?.('.pc-track-card');
     if(!target && box.querySelector?.('.pc-track-idle'))return;
     if(!target||!card||card.dataset.targetId!==trackId(target)){
-      const html=tracking(target);if(box.innerHTML!==html)box.innerHTML=html;return;
+      const html=tracking(target);patch(box,html);return;
     }
     // 距离、阶段和提示独立刷新；保留当前精灵已解码的图片、原生稀有度光效和失败降级状态。
     const text=(node,value)=>{const next=String(value??'');if(node.textContent!==next)node.textContent=next;};

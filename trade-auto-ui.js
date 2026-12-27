@@ -1,6 +1,7 @@
 // Independent per-account standing permissions; every generated job still requires an exact native grant.
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('zh-CN')+' ₽':'—';
   const name=id=>esc(root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id));
@@ -54,7 +55,7 @@
     </section>`;
   }
   function cards(steps){
-    return steps.map((s,i)=>'<article class="pc-trade-card pc-trade-step" data-kind="'+esc(s.kind)+'"><div class="pc-trade-step-head"><b>'+stepLabel(s.kind)+'</b><span>'+money(s.fee)+'</span></div><div class="pc-trade-pair-names">'+mon(s.give)+'<span class="pc-trade-arrow">→</span>'+mon(s.want)+'</div><div class="pc-trade-step-meta">补图鉴 '+esc(s.gain)+' 项 · 加成 +'+esc(s.bonusGain)+(s.valueLabel?' · '+esc(s.valueLabel):'')+(s.kind==='post'?(s.matchSure?' · 高需求·保底匹配':s.demand?' · 需求 '+esc(['','低','中','高'][s.demand]||'未知'):''):'')+(s.receive!==s.want?' · 实际接收 '+name(s.receive):'')+'</div></article>').join('');
+    return steps.map((s,i)=>'<article class="pc-trade-card pc-trade-step" data-kind="'+esc(s.kind)+'" data-pcg-key="step:'+esc(s.uid??s.give)+':'+esc(s.want)+':'+esc(s.kind)+'"><div class="pc-trade-step-head"><b>'+stepLabel(s.kind)+'</b><span>'+money(s.fee)+'</span></div><div class="pc-trade-pair-names">'+mon(s.give)+'<span class="pc-trade-arrow">→</span>'+mon(s.want)+'</div><div class="pc-trade-step-meta">补图鉴 '+esc(s.gain)+' 项 · 加成 +'+esc(s.bonusGain)+(s.valueLabel?' · '+esc(s.valueLabel):'')+(s.kind==='post'?(s.matchSure?' · 高需求·保底匹配':s.demand?' · 需求 '+esc(['','低','中','高'][s.demand]||'未知'):''):'')+(s.receive!==s.want?' · 实际接收 '+name(s.receive):'')+'</div></article>').join('');
   }
   function jobMarkup(state){
     if(!state||!state.scope)return '';
@@ -178,7 +179,7 @@
       if(!manualCache||manualCache.source!==source||manualCache.stamp!==stamp){manualCache={source,stamp,current:manual&&(!canResume||state?.appendAvailable)?proposal(source,native):{ready:false},posting:manual&&(!canResume||state?.appendAvailable)?proposal(source,native,true):{ready:false}};}
       current=manualCache.current;currentKey=canResume&&!state?.appendAvailable?'resume':current.key||'';posting=manualCache.posting;postKey=posting.key||'';
       const batch=current.batch,wait=state?.blocked||(state?.pending?(state.text||'上一笔交易正在核实'):null);
-      const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[]);if(advice.innerHTML!==html)advice.innerHTML=html;}
+      const advice=get('advice');if(advice){const html=cards(posting.batch?.steps||[]);patch(advice,html);}
       const currentScope=!!native?.scope&&state?.scope===native.scope;
       const daily=currentScope&&native.day&&session.daily?.(native.day);
       const jobs=currentScope?jobMarkup(daily&&cfg&&state.jobs?.some(j=>j.recurring)?{...state,dailyRemaining:Math.max(0,cfg.loss-daily.loss)}:state):'';
@@ -195,7 +196,7 @@
       get('auto-summary').innerHTML=available&&current.ready&&!wait&&!scanScope&&!scanMessage&&!(feedback&&clock()<feedbackUntil)?'<strong>'+esc(batch.steps.length)+' 笔可立即交换</strong><span>预计费用 '+money(batch.cost)+(current.plan.maxCost!==batch.cost?' · 上限 '+money(current.plan.maxCost):'')+'</span>':
         '<span>'+esc(interfaceIssue()&&!wait?'新交易暂停':scanScope||scanMessage?scanMessage:feedback&&clock()<feedbackUntil?feedback:wait||isActive?wait||state.text||'交换进行中':restoring?'读取上次交易':canResume?'已暂停，可继续交换':state?.blocked||current.reason||'等待操作')+'</span>';
       const html=available&&current.ready?cards(batch.steps):'';
-      if(html!==lastPlan){get('auto-plan').innerHTML=html;lastPlan=html;}
+      if(html!==lastPlan){patch(get('auto-plan'),html);lastPlan=html;}
       get('start').textContent=currentKey==='resume'?'继续交换':batch?.steps?.length?'一键即时交换 '+batch.steps.length+' 笔':'一键即时交换';
       get('start').disabled=!show||(!current.ready&&currentKey!=='resume')||!!state?.blocked||!!state?.pending;
       shownRecovery=standing&&!starting&&!restoring&&!interfaceIssue()?recoveryKey(state,native):'';

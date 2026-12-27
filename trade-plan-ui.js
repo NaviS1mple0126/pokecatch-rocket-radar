@@ -1,5 +1,6 @@
 (function(root){
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const names=['常见','少见','稀有'],moods=['冷清','平稳','活跃','火爆'],phases={sending:'发布中',returning:'待原生退回',due:'等待原生结算',accepted:'已匹配',pending:'匹配中'};
   const mon=id=>esc(id==null?'任意闪光':root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||('#'+id));
@@ -40,11 +41,11 @@
   function offers(s){
     const rows=Array.isArray(s?.offers)?s.offers:[];
     const forecast=o=>o.phase==='pending'||o.phase==='due'?o.forecast?.outcome==='match'?(Number.isFinite(s.marketNow)&&s.marketNow>=o.forecast.at?'预计匹配时刻已到，待游戏结算':'预计匹配'):o.forecast?.outcome==='return'?'预计到期退回':null:null;
-    return rows.length?rows.map(o=>'<div class="pc-trade-offer"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(forecast(o)||(o.mystery&&o.phase==='pending'?'神秘挂单，等待游戏判定':phases[o.phase])||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+(forecast(o)?esc(time(o.forecast.at))+' · 实际换入以游戏结算为准':'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):''))+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
+    return rows.length?rows.map(o=>'<div class="pc-trade-offer" data-pcg-key="offer:'+esc(o.id??(o.give+':'+o.want))+'"><strong class="pc-trade-pair-names">'+pair(o.give,o.want,o.shiny===true)+'</strong><span>'+esc(forecast(o)||(o.mystery&&o.phase==='pending'?'神秘挂单，等待游戏判定':phases[o.phase])||'待核实')+'</span><small>'+(o.shiny?'异色 · ':'')+(forecast(o)?esc(time(o.forecast.at))+' · 实际换入以游戏结算为准':'到期 '+esc(time(o.expires))+(o.ready?' · 已记录匹配时间 '+esc(time(o.ready)):''))+'</small></div>').join(''):'<div class="pc-trade-muted">'+(s?.mode==='world'&&s?.slots!=null?'暂无挂单':'挂单待核实')+'</div>';
   }
   function card(row){
     const demands=['暂无','较低','中等','较高'];
-    return '<article class="pc-trade-card"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand]??'待核实')+(row.matchSure?' · 保底匹配':'')+'</span></div>'+
+    return '<article class="pc-trade-card" data-pcg-key="plan:'+esc(row.uid??row.give)+':'+esc(row.want)+'"><div class="pc-trade-pair"><strong class="pc-trade-pair-names">'+pair(row.give,row.want,true)+'</strong><span class="pc-trade-demand">需求 '+esc(demands[row.demand]??'待核实')+(row.matchSure?' · 保底匹配':'')+'</span></div>'+
       (row.receive!==row.want?'<small class="pc-trade-muted">游戏预演接收：'+mon(row.receive)+'</small>':'')+
       (Number.isInteger(row.alternativeCount)&&row.alternativeCount>0?'<small class="pc-trade-muted">同一换出精灵还有 '+esc(row.alternativeCount)+' 个备选目标，可搜索查看。</small>':'')+
       '<div class="pc-trade-tags"><span>'+names[row.tier]+'</span><span>'+(row.evolutionOnly?'进化可补 ':'可补图鉴 ')+esc(row.gain)+'</span><span>属性进度 '+esc(row.bonusGain??'待核实')+'</span><span>'+esc(row.unique?'唯一闪':row.valueLabel||'有保留副本')+'</span></div>'+
@@ -58,7 +59,7 @@
     function render(){
       const nextSummary=summary(cached),nextOffers=offers(cached);
       if(get('summary').innerHTML!==nextSummary)get('summary').innerHTML=nextSummary;
-      if(get('offers').innerHTML!==nextOffers)get('offers').innerHTML=nextOffers;get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
+      patch(get('offers'),nextOffers);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
       if(auto&&get('manual')?.hidden===true)return;
       const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});
       const pages=Math.max(1,Math.ceil(rows.length/12));page=Math.max(0,Math.min(page,pages-1));
@@ -67,8 +68,8 @@
       const reserved=!exhausted&&quotas.length>0&&quotas.every(q=>q.available===0);
       const noSlots=cached?.slots===0;
       const empty=projected?.ready?(exhausted?'今日该稀有度交换额度已用尽，重置后恢复推荐。':reserved?'剩余额度已被挂单占用，结算释放后恢复推荐。':noSlots?'当前挂单已满，结算后恢复推荐。':'暂无符合条件的方案；可调整补图鉴范围或谨慎查看唯一闪。'):'等待原生交换资格及真实库存核实。';
-      get('count').textContent=rows.length+' 个方案';get('rows').innerHTML=rows.slice(page*12,page*12+12).map(card).join('')||
-        '<div class="pc-trade-empty">'+empty+'</div>';
+      get('count').textContent=rows.length+' 个方案';patch(get('rows'),rows.slice(page*12,page*12+12).map(card).join('')||
+        '<div class="pc-trade-empty">'+empty+'</div>');
       if(cached?.limited)get('count').textContent+='（部分换出候选）';
       get('page').textContent=(page+1)+' / '+pages;get('prev').disabled=page===0;get('next').disabled=page===pages-1;
     }

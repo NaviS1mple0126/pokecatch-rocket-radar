@@ -1,6 +1,7 @@
 // 今日首页只读展示：接收当天原生任务与本地观察结果，不访问游戏、网络或存储。
 (function (root) {
   'use strict';
+  const patch=(node,html,keep)=>root.PCG_MON_VISUALS?.patchHTML?.(node,html,keep)??(node.innerHTML=html);
   const TASKS = Object.freeze([
     ['candy', '糖果工厂'], ['bloc', '口味方块'], ['under', '地下通道'],
     ['raid', '每日异色团体战'], ['trade', '每日闪光交换'], ['gifts', '好友礼物']
@@ -370,15 +371,16 @@
         if (shown && (shown.scope !== value.scope || shown.sprite !== value.sprite)) clear();
         const img = root.document?.querySelector?.('#trainer-btn .side-av .tr-win img');
         const raw = img?.currentSrc || img?.src;
-        if (!img?.complete || typeof raw !== 'string' || !raw ||
-          !Number.isSafeInteger(img.naturalWidth) || img.naturalWidth < 1 ||
-          !Number.isSafeInteger(img.naturalHeight) || img.naturalHeight < 1 || !root.location?.origin) { clear(); return; }
+        // 原生侧栏可能重绘同一账号头像。暂未加载不代表头像改变，保留已核实的画布。
+        if(!root.location?.origin){clear();return;}
+        if(!img||typeof raw!=='string'||!raw){if(!shown)clear();return;}
         const url = new URL(raw, root.location.href || root.location.origin + '/');
         const match = /^\/assets\/trainers\/still\/([A-Za-z0-9_-]{1,80})\.png$/.exec(url.pathname);
         if (url.origin !== root.location.origin || url.username || url.password || url.hash ||
           (url.search && !/^\?v=\d{1,12}$/.test(url.search)) || match?.[1] !== value.sprite) { clear(); return; }
-        if (shown && shown.img === img && shown.url === url.href &&
-          shown.width === img.naturalWidth && shown.height === img.naturalHeight) return;
+        if(!img.complete||!Number.isSafeInteger(img.naturalWidth)||img.naturalWidth<1||
+          !Number.isSafeInteger(img.naturalHeight)||img.naturalHeight<1){if(!shown)clear();return;}
+        if (shown && shown.url === url.href && shown.width === img.naturalWidth && shown.height === img.naturalHeight) return;
         clear();
         const ctx = canvas.getContext?.('2d');
         if (!ctx) return;
@@ -487,7 +489,7 @@
     function icon(id,species,fallback='',shiny=true) {
       const el=get(id),key=species?species+':'+shiny:species;if(!el||icons.get(id)===key)return;
       icons.set(id,key);
-      el.innerHTML=species?root.PCG_MON_VISUALS?.thumb?.(species,shiny,true)||fallback:fallback;
+      patch(el,species?root.PCG_MON_VISUALS?.thumb?.(species,shiny,true)||fallback:fallback);
 
     }
     const set = (id, value) => { const el = get(id); if (el && el.textContent !== value) el.textContent = value; };

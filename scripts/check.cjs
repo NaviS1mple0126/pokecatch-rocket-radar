@@ -10,7 +10,7 @@ const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWit
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'today-harvest-ledger.js', 'today-harvest-background.js');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs', 'scripts/trade-layout-smoke.cjs');
-testFiles.push('scripts/build-native-execution-compat.cjs','scripts/berry-browser-smoke.cjs','scripts/road-track-render-smoke.cjs','scripts/hud-layout-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/candy-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
+testFiles.push('scripts/build-native-execution-compat.cjs','scripts/berry-browser-smoke.cjs','scripts/road-track-render-smoke.cjs','scripts/visual-stability-smoke.cjs','scripts/hud-layout-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/candy-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs', 'scripts/build-trade-singleton-data.cjs', 'tests/fixtures/trade-native-catalogue.cjs');
 const packaged=new Set(require('./package.cjs').files());
 assert.ok(manifest.content_scripts.every(entry=>[...(entry.js||[]),...(entry.css||[])].every(file=>packaged.has(file))), 'manifest 引用的运行脚本须全部打包');
 assert.equal(require('./build-trade-singleton-data.cjs').generate(),fs.readFileSync(path.join(root,'trade-singleton-data.js'),'utf8'),'低价值单闪数据须可重现');
