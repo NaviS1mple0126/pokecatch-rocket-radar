@@ -57,6 +57,26 @@ module.exports = async function checkTradeLayout({call,game,controls,sourceSessi
     assert.deepEqual(await controls('window.__scanSmoke.report()'),{calls:['fixture-scan','fixture-scan'],refresh:1,spent:0,start:true,scanHidden:true},'市场就绪后重读、显示匹配订单但不自动付费');
   }finally{await controls('window.__scanSmoke.cleanup();delete window.__scanSmoke;true');}
   console.log('真实鼠标扫描：暂缺市场数据仍调用原生入口，数据就绪刷新方案，不自动交换。');
+  await controls(`(async()=>{const panel=document.getElementById('pc-trade-panel'),host=document.createElement('div'),children=[...panel.children].map(e=>[e,e.style.display]);
+    for(const [e] of children)e.style.display='none';host.id='pcg-trade-resume-smoke';host.innerHTML=PCG_TRADE_AUTO_UI.markup();panel.append(host);
+    const scope='fixture-paused',day='2026-12-27',at=Date.now(),get=id=>host.querySelector('#pc-trade-'+id);
+    const native={scope,day,resetAt:at+100000,ready:true,boardReady:true,board:[],offers:[],wallets:{all:10000000},quotas:[{tier:0,available:3},{tier:1,available:2},{tier:2,available:0}],slots:3,withdrawSupported:true};
+    const st={scope,day,resumeAvailable:true,active:false,jobs:[{kind:'post',state:'queued',uid:'old',tries:[]}]};let resumed=0,spent=0;
+    const sess={state:()=>st,restore:async()=>true,pulse:async()=>{},daily:()=>({success:150000,loss:2475000,net:2625000,keys:[]}),dispatch:async()=>{spent++;},resume:async()=>{resumed++;st.active=true;st.resumeAvailable=false;return true;}};
+    const ui=PCG_TRADE_AUTO_UI.bind(id=>host.querySelector('#'+id),{session:sess,prefs:{read:async()=>({v:1,accept:true,post:true,speed:true,attempts:5,budget:null,loss:5000000,timing:'now'}),use(){}},scopeRead:()=>scope,readPlan:()=>null,readStatus:()=>native,readFresh:()=>null,clock:()=>at,visible:()=>true});
+    ui.render();await new Promise(r=>setTimeout(r,50));ui.tick();await new Promise(r=>setTimeout(r,50));ui.render();
+    window.__tradeResume={report:()=>({resumed,spent,hidden:get('resume-once').hidden,disabled:get('resume-once').disabled,accept:get('mode-accept-state').textContent,post:get('mode-post-state').textContent}),cleanup:()=>{host.remove();for(const [e,d] of children)e.style.display=d;}};return true;})()`);
+  try{
+    const before=await controls('window.__tradeResume.report()');assert.equal(before.hidden,false);assert.equal(before.disabled,false);assert.match(before.accept,/原单次任务已暂停/);assert.match(before.post,/原单次任务已暂停/);assert.equal(before.resumed+before.spent,0);
+    for(const width of [560,320]){
+      await call('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:false},sourceSession);await delay(120);
+      const b=await game(`(()=>{const e=document.querySelector('#pcg-trade-resume-smoke #pc-trade-resume-once');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:document.elementFromPoint(x,y)===e,height:r.height};})()`);assert.ok(b.hit&&b.height>=36,'暂停单次任务可就地继续 '+width);
+      if(width===320){for(const type of ['mousePressed','mouseReleased'])await call('Input.dispatchMouseEvent',{type,x:b.x,y:b.y,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1},sourceSession);await delay(100);}
+    }
+    const after=await controls('window.__tradeResume.report()');assert.equal(after.resumed,1);assert.equal(after.spent,0);assert.equal(after.hidden,true);
+  }finally{await controls('window.__tradeResume.cleanup();delete window.__tradeResume;true');}
+  console.log('真实点击：双托管等待暂停单次任务，可直接继续原任务，无新挂单或重复消费。');
+
   await game('document.getElementById("pc-subtab-dex").click();true');
   await controls(`(() => {
     const panel=document.getElementById('pc-dex-panel'),host=document.createElement('div'),children=[...panel.children].map(e=>[e,e.style.display]);

@@ -126,8 +126,9 @@
     const tabBar=get('pc-road-view-tabs'),context=get('pc-road-browser-context'),currentCard=get('pc-road-current'),nearButton=get('pc-home-nearest');
     function placeContext(mode){
       if(!context?.appendChild||!currentCard?.parentElement)return;
-      if(mode==='browser'){for(const el of [currentCard,paddingHost,pages.detail,nearButton])if(el)context.appendChild(el);}
-      else {const anchor=get('pc-road-recent');if(anchor?.after)anchor.after(currentCard,paddingHost,pages.detail,nearButton);}
+      const speed=get('pc-road-task-detail'),header=currentCard.querySelector?.('.pc-road-current-head');
+      if(mode==='browser'){for(const el of [currentCard,paddingHost,pages.detail,nearButton])if(el)context.appendChild(el);if(speed)paddingHost?.appendChild(speed);}
+      else {const anchor=get('pc-road-recent');if(anchor?.after)anchor.after(currentCard,paddingHost,pages.detail,nearButton);if(speed)header?.appendChild(speed);}
     }
     function syncTabs(mode){
       if(tabBar)tabBar.hidden=mode==='settings';
@@ -170,7 +171,7 @@
 
       const selected=id=>get(id)?.selectedOptions?.[0]?.textContent?.trim()||'待同步';
       const checked=id=>!!get(id)?.checked;const on=get('pc-track-berry')?.getAttribute('aria-pressed')==='true';
-      text('pc-road-pref-dex-value',selected('pc-road-scope')+' · '+selected('pc-road-sort'));
+      text('pc-road-pref-dex-value',selected('pc-road-scope')+' · '+selected('pc-road-sort')+(get('pc-road-auto-name')?.value||get('pc-road-auto-tier')?.value&&get('pc-road-auto-tier')?.value!=='all'?' · 有范围限制':''));
       text('pc-road-pref-scope-explain',({bonus:'补加成图鉴，含可进化补齐的已登记精灵。',missing:'含未登记特殊形态及可补进化图鉴。',all:'包括已登记精灵，可重复追踪。'})[get('pc-road-scope')?.value]||'等待偏好同步。');
       text('pc-road-pref-sort-explain',({dex:'优先按图鉴和属性加成收益。',near:'优先较近可执行的闪点。',rarity:'同等收益中优先高稀有度。'})[get('pc-road-sort')?.value]||'等待偏好同步。');
       const mode=get('pc-padding-mode')?.value;

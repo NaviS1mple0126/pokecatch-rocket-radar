@@ -797,7 +797,7 @@ function interruptedBoot({ enable = true } = {}) {
   h.setSave({ ...h.snapshot(), wildN: 110, adv: { chapter: 0, unlocked: 2, node: 36, runs: 5889, nodes: Array(40).fill({}), capture: { on: true } } });
   h.tick(); h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick(); h.tick();
   if (enable) h.elements.get('pc-auto-reselect').onchange({ target: { checked: true } });
-  h.elements.get('pc-road-browse-search').oninput({ target: { value: '皮卡丘' } });
+  h.elements.get('pc-road-auto-name').oninput({ target: { value: '皮卡丘' } });h.elements.get('pc-road-browse-search').oninput({ target: { value: '皮卡丘' } });
   h.setSave({ ...h.snapshot(), wildN: 120, adv: { ...h.snapshot().adv, node: 5 } }); h.tick();
   return h;
 }
@@ -823,10 +823,10 @@ test('中断重选忽略旧手选K并重新扫描，最近50场与旧目标80场
 });
 
 test('无符合筛选的目标保持停止，关闭自动追踪或重选开关取消倒计时', () => {
-  const h = interruptedBoot(); h.elements.get('pc-road-browse-search').oninput({ target: { value: '不存在' } });
+  const h = interruptedBoot(); h.elements.get('pc-road-auto-name').oninput({ target: { value: '不存在' } });
   h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
   h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
-  h.elements.get('pc-road-browse-clear').onclick(); h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
+  h.elements.get('pc-road-auto-name').oninput({target:{value:''}});h.elements.get('pc-road-browse-clear').onclick(); h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);
   h.elements.get('pc-auto-track').onchange({ target: { checked: true } });
   h.elements.get('pc-auto-reselect').onchange({ target: { checked: false } });
   h.advance(60000); h.tick(); assert.deepEqual(h.selected(), ['1']);

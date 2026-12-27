@@ -473,6 +473,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative,'只查询不可写入模拟原生游戏存档');
     const shot=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(temp,'road-exact-first-'+width+'-'+height+'.png'),Buffer.from(shot.data,'base64'));
   }
+  await clickActual('pc-road-browse-all');await clickActual('pc-road-browser-back');assert.equal(await game('document.getElementById("pc-road-search").value'),exactTarget.name);assert.ok(await game(`!!document.querySelector('#pc-road-target-results .pc-row[data-id="${exactTarget.id}"]')`),'同级预览保留查询方案');assert.deepEqual(await tracked(),beforeExact);assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),beforeNative);
   await clickActual('pc-road-filter-clear');
   assert.equal(await game('document.getElementById("pc-road-recent").hidden'),true);
   await clickActual('pc-road-search');
@@ -860,7 +861,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await clickActual('pc-road-browser-settings');await prefOpen('interrupt');await clickActual('pc-auto-reselect');
   await game(`(()=>{const seconds=document.getElementById('pc-reselect-seconds');seconds.value=5;seconds.dispatchEvent(new Event('change',{bubbles:true}));})();true`);
   await prefBack();await prefBack();
-  await game(`(()=>{const input=document.getElementById('pc-road-browse-search');input.value=` + JSON.stringify(name) + `;input.dispatchEvent(new Event('input',{bubbles:true}));
+  await game(`(()=>{const auto=document.getElementById('pc-road-auto-name');auto.value=`+JSON.stringify(name)+`;auto.dispatchEvent(new Event('input',{bubbles:true}));const input=document.getElementById('pc-road-browse-search');input.value=` + JSON.stringify(name) + `;input.dispatchEvent(new Event('input',{bubbles:true}));
     const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.wildN=120;save.adv.node=5;
     localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
   await delay(1200);
@@ -869,7 +870,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.equal(await game('document.querySelector("#pc-list .pc-row.active .pc-row-name").textContent'), name);
   assert.match(await game('document.getElementById("pc-track").textContent'), /中断后已重新探测/);
   assert.equal(await game('JSON.parse(localStorage.getItem("gachamon-save-v1")).wildN'), 120);
-  await game(`document.getElementById("pc-road-browse-clear").click();
+  await game(`const auto=document.getElementById('pc-road-auto-name');auto.value='';auto.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById("pc-road-browse-clear").click();
     (()=>{const save=JSON.parse(localStorage.getItem('gachamon-save-v1'));save.adv.node=1;save.wildN=121;
     localStorage.setItem('gachamon-save-v1',JSON.stringify(save));})();true`);
   await delay(1200);

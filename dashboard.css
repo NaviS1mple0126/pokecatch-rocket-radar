@@ -153,3 +153,13 @@
 #pc-hud #pc-road-browser .pc-road-browse-prefs select { min-height:35px;width:100%;min-width:0;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text); }
 #pc-hud #pc-road-stop-record { min-height:34px;color:#ffd694;border:1px solid #9c7443;background:var(--pc-surface);border-radius:6px;text-align:left; }
 #pc-hud #pc-road-stop-record[hidden] { display:none!important; }
+#pc-hud #pc-road-panel .pc-road-auto-filter { border:1px solid var(--pc-border);border-radius:7px;padding:6px 8px;color:var(--pc-muted); }
+#pc-hud #pc-road-panel .pc-road-auto-filter summary { min-height:32px;cursor:pointer;line-height:32px; }
+#pc-hud #pc-road-panel #pc-road-auto-name { min-width:0;width:100%;min-height:36px;background:var(--pc-surface);color:var(--pc-text);border:1px solid var(--pc-border);border-radius:6px;padding:4px 7px; }
+/* 全部闪点直接在垫步旁展开测速，避免再占一整行候选空间。 */
+#pc-hud #pc-road-browser-context .pc-road-current-head { display:none; }
+#pc-hud #pc-road-browser-context .pc-road-current { gap:3px; }
+#pc-hud #pc-road-browser-context #pc-road-current:not(:has(.pc-track-card)) #pc-road-task-eta { display:none; }
+#pc-hud #pc-road-browser-context #pc-home-padding { display:flex;align-items:center;gap:5px;flex-wrap:wrap; }
+#pc-hud #pc-road-browser-context #pc-route-controls { flex:1 1 180px;min-width:0;order:1; }
+#pc-hud #pc-road-browser-context #pc-road-task-detail { flex:0 0 auto;order:2;min-height:36px;padding:4px 7px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text);white-space:nowrap; }

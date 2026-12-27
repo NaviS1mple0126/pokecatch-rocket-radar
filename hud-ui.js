@@ -412,6 +412,7 @@
                     <label class="pc-road-pref">优先抓哪些<select id="pc-road-scope" aria-label="候选范围"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select></label>
                     <label class="pc-road-pref">先抓哪只<select id="pc-road-sort" aria-label="候选排序方式"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select></label>
                   </div>
+                  <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>仅用于自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
                   <div class="pc-road-pref-explain"><strong>当前范围说明</strong><p id="pc-road-pref-scope-explain">补加成图鉴，含可进化补齐的已登记精灵。</p><strong>当前排序说明</strong><p id="pc-road-pref-sort-explain">优先按图鉴和属性加成收益。</p></div>
                 </section>
                 <section id="pc-road-pref-route-page" class="pc-road-pref-page" aria-label="赶路方式" hidden>
