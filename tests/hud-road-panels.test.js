@@ -7,12 +7,12 @@ test('设置和运行详情保留唯一原生控件，测速按钮位于诊断�
   const markup=load().PCG_HUD_UI.markup;
   for(const id of ['pc-padding-cutoff','pc-auto-reselect','pc-reselect-seconds','pc-road-scope','pc-show-all','pc-show-details','pc-road-journal','pc-speed-test','pc-speed-clear','pc-padding-diagnostic'])
     assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
-  assert.match(markup,/pc-settings-links[\s\S]*?data-journal="export"[\s\S]*?data-journal="clear"/);
+  assert.match(markup,/id="pc-road-pref-journal-page"[\s\S]*?data-journal="export"[\s\S]*?data-journal="clear"/);
   assert.match(markup,/pc-run-info[\s\S]*?id="pc-speed-test"[\s\S]*?id="pc-speed-clear"[\s\S]*?id="pc-padding-status"[\s\S]*?class="pc-run-diagnostic"[\s\S]*?id="pc-padding-diagnostic"/);
   assert.match(css,/#pc-padding-cutoff \{ flex: 0 1 106px; width: 106px; max-width: 106px; \}/);
   assert.match(css,/:is\(\.pc-settings-body,\.pc-run-info\) \{[\s\S]*?position: absolute; inset: 116px 14px auto;[\s\S]*?max-height: none; overflow: visible;/);
   assert.match(css,/data-road-panels-inline="true"[\s\S]*?position: static; inset: auto; min-height: 0; height: auto; overflow: visible/);
-  assert.match(css,/\.pc-settings-links :is\(\.pc-help-body,\.pc-journal-body\) \{[\s\S]*?overflow-y: auto/);
+  assert.match(css,/\.pc-road-pref-page :is\(\.pc-help-body,\.pc-journal-body\) \{[\s\S]*?overflow:visible/);
 });
 test('原生详情互斥、关闭/切页无残留、Escape逐层返回、超长运行详情回退稳定',()=>{
   let active=null;
@@ -79,12 +79,12 @@ test('新的运行详情保持原测速/清除事件入口，精简状态与完�
 
 test('智能树果与额外授权集中在路闪设置，垫步刷法同组且不仅预演仍在主候选区',()=>{
   const ui=load().PCG_HUD_UI,markup=ui.markup;
-  const toolbar=markup.slice(markup.indexOf('class="pc-road-toolbar"'),markup.indexOf('id="pc-padding-fields"'));
+  const toolbar=markup.slice(markup.indexOf('id="pc-road-pref-route-page"'),markup.indexOf('id="pc-road-pref-fruit-page"'));
   const fruit=['pc-track-berry','pc-target-capture','pc-target-shiny'];assert.doesNotMatch(markup,/id="pc-(?:preview-berry|berry-off)"/);
   for (const id of fruit) assert.equal((markup.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   const settings=markup.slice(markup.indexOf('id="pc-road-settings-page"'),markup.indexOf('id="pc-road-detail"'));
   assert.ok(fruit.every(id=>settings.includes('id="'+id+'"')));
-  assert.match(toolbar,/pc-road-switches[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"/);
+  assert.match(toolbar,/pc-road-route-prefs[\s\S]*?id="pc-padding-mode"[\s\S]*?id="pc-padding-cutoff-field"/);
   assert.match(markup,/class="pc-candidate-notices"[\s\S]*?id="pc-target-berry-status"[\s\S]*?id="pc-preview"/);
   const el=Object.fromEntries(fruit.map(id=>[id,{setAttribute(){},checked:false}]));
   el['pc-extra-fruit']={hidden:true};const calls=[];
@@ -115,3 +115,20 @@ test('四页真实绑定只切可见界面，各自滚动恢复，返回偏好�
  get('pc-road-task-detail').onclick();assert.equal(api.current,'detail');assert.equal(get('pc-padding-options').open,true);assert.equal(api.escape(),true);assert.equal(body.scrollTop,41);
  get('pc-road-task-detail').onclick();get('pc-road-task-change').onclick();assert.equal(api.current,'home');assert.equal(doc.activeElement.id,'pc-road-search');assert.equal(get('pc-road-home').hidden,false);assert.equal(route.dataset.view,'home');assert.equal(get('pc-road-task-pause').onclick,undefined,'UI壳不擅自实现停止/追踪');
 });
+
+ test('设置目录真实子页返回保留滚动和焦点，切页不改任何授权或目标',()=>{
+  const nodes=new Map(),get=id=>{if(!nodes.has(id)){const el={id,dataset:{},hidden:false,open:false,scrollTop:0,textContent:'',checked:false,value:'',selectedOptions:[{textContent:'选项'}],attributes:{},
+    addEventListener(){},setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k]},removeAttribute(k){delete this.attributes[k]},querySelector(sel){return get(sel)},focus(){doc.activeElement=el;}};nodes.set(id,el);}return nodes.get(id);};
+  const doc={getElementById:get,activeElement:null},body=get('pc-body'),raw={track:false,fruit:false,target:'粉香香'};
+  get('pc-auto-track').checked=raw.track;get('pc-track-berry').setAttribute('aria-pressed','false');get('pc-track').querySelector('.pc-track-heading strong').textContent=raw.target;
+  const actions=get('pc-road-task-actions');actions.dataset.mode='fixed';actions.dataset.running='false';
+  const api=load().PCG_HUD_SHELL.bindRoadViews(doc,{dataset:{}},()=>{});
+  get('pc-road-settings-open').onclick();assert.ok(!get('pc-road-settings-menu').hidden);assert.equal(get('pc-road-settings-fixed-note').hidden,false);
+  assert.equal(get('pc-road-settings-target').textContent,raw.target);assert.equal(get('pc-road-settings-state').textContent,'已暂停 · 目标保留');
+  body.scrollTop=91;get('pc-road-pref-dex').onclick();assert.ok(!get('pc-road-pref-dex-page').hidden);assert.equal(get('pc-road-settings-menu').hidden,true);assert.equal(body.scrollTop,0);
+  assert.equal(get('pc-road-settings-title').textContent,'自动补图鉴');get('pc-road-settings-close').onclick();assert.equal(body.scrollTop,91);assert.equal(doc.activeElement.id,'pc-road-pref-dex');
+  get('pc-road-pref-interrupt').onclick();assert.equal(get('pc-road-reselect-delay').hidden,true);get('pc-auto-reselect').checked=true;api.refreshSettings();assert.equal(get('pc-road-reselect-delay').hidden,false);
+  api.escape();get('pc-road-pref-journal').onclick();assert.equal(get('pc-road-journal').open,true);api.escape();assert.equal(get('pc-road-journal').open,false);
+  get('pc-road-settings-close').onclick();assert.equal(api.current,'home');assert.equal(get('pc-auto-track').checked,raw.track);assert.equal(get('pc-track-berry').getAttribute('aria-pressed'),'false');assert.equal(get('pc-track').querySelector('.pc-track-heading strong').textContent,raw.target);
+  const more=get('pc-road-task-more');more.onclick();assert.equal(get('pc-road-task-menu').hidden,false);api.escape();assert.equal(get('pc-road-task-menu').hidden,true);
+ });

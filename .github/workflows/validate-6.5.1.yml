@@ -10,19 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [candy]
+        task: [full, hud, nature, nursery, trade, candy, title-continue]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '810b7c1f9c6f595675162d1f1193b8420c67656f'
+          ref: 'f39a2faf18fcc5d033b59d072d5c2fa8dbe0b813'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '810b7c1f9c6f595675162d1f1193b8420c67656f') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '21a39c40a9acde5380dfe1acc28ac07c2be067fd') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne 'f39a2faf18fcc5d033b59d072d5c2fa8dbe0b813') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '1168d5cb71c721754397af9f26589c028d8da201') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source

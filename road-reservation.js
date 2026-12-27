@@ -189,7 +189,7 @@
       cancelButton.title = '解除当前' + label + '，保留尚未过期的原闪点';
       if (!root.PCG_ROAD_SHINY.wildBase(save).live) base = record.lastBase;
       if (installed && matches(track) && (plan?.confirmed || track.restarted) && running) return;
-      get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ name: name(record.id)+(record.fixedTarget&&record.goal>1?' · '+record.count+'/'+record.goal:''),
+      get('pc-track').innerHTML = root.PCG_HUD_UI.tracking({ id: record.id, name: name(record.id)+(record.fixedTarget&&record.goal>1?' · '+record.count+'/'+record.goal:''),
         K: record.K, remaining: record.K - base, state: plan?.state === 'expired' ? 'missed' : plan?.state === 'invalid' || plan?.state === 'blocked' ? 'paused' : waitingFruit ? (eating?'preparingFruit':'reserved') : 'deferred',
         message: !scoped(save) ? '目标账号或背包未确认' : record.paused?record.paused:!running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
     }
