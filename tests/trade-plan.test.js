@@ -137,7 +137,7 @@ test('推荐挂单先选游戏保底匹配的安全重复闪，非保底仍可�
   {want:7,tier:0,options:[opt('rat-a',19,7,'to',75000,{demand:3,matchSure:true,demandMinutes:80})]}];
  const p=c.PCG_TRADE_PLAN.batch(f,{budget:75000});assert.equal(p.steps[0].uid,'rat-a');assert.equal(p.steps[0].matchSure,true);
  const card=c.PCG_TRADE_PLAN_UI.offers({mode:'world',offers:[{give:19,want:7,phase:'pending',forecast:{outcome:'match',at:1798254832500}}]});
- assert.match(card,/预计成交/);assert.doesNotMatch(card,/已成交/);
+ assert.match(card,/预计匹配/);assert.doesNotMatch(card,/已成交/);
  f.targets=f.targets.slice(0,1);assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000}).steps[0].matchSure,false);
 });
 
@@ -149,4 +149,12 @@ test('同等图鉴和安全库存中先选真实需求，再选匹配更快的�
  assert.equal(plan().uid,'sentret-a');
  f.targets[0].options[0].demand=3;assert.equal(plan().uid,'rat-a');
  f.targets[0].options[0].matchSure=true;f.targets[0].options[1].demand=3;assert.equal(plan().uid,'rat-a');
+});
+
+test('我的挂单变化立即核对，不在十五秒缓存内继续展示上一单的预测；不增加平时的读取',()=>{
+ const c=context(),s=fixture(),u=c.PCG_TRADE_PLAN_UI,elements=new Map([...u.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',innerHTML:'',textContent:''}]));
+ const live={trainer:{since:1,id:2},worldOuts:[{id:'world-1',want:1}]};let calls=0;
+ const view=u.bind(id=>elements.get(id),()=>{calls++;return s;},()=>live);
+ view.pulse();view.pulse();assert.equal(calls,1);live.worldOuts=[{id:'world-2',want:1}];view.pulse();assert.equal(calls,2);
+ live.worldOuts=[];s.offers=[];view.pulse();assert.equal(calls,3);assert.match(elements.get('pc-trade-offers').innerHTML,/暂无挂单/);
 });

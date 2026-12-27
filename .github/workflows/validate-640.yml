@@ -1,4 +1,4 @@
-name: Validate 6.4.0 UI stage without publishing
+name: Validate 6.4.0 without publishing
 on:
   push:
     branches: ['validation/6.4.0-windows']
@@ -10,22 +10,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [hud]
+        task: [full, hud, nature, nursery, trade, title-continue]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '7724ac28ab78da20fc8de039c23869ae4bd20790'
+          ref: '4babb5a2b755eec5033c6884e4f0f5ed2b3344d7'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify exact candidate
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '7724ac28ab78da20fc8de039c23869ae4bd20790') { throw 'Candidate SHA mismatch' }
-          if ((git rev-parse 'HEAD^{tree}').Trim() -ne 'f087b21fd46e57ac8d3c4134e709b7729613f127') { throw 'Candidate tree mismatch' }
+          if ((git rev-parse HEAD).Trim() -ne '4babb5a2b755eec5033c6884e4f0f5ed2b3344d7') { throw 'Candidate SHA mismatch' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne '80d7f5534acea2420305ecb2ed787f93e23580a0') { throw 'Candidate tree mismatch' }
           node -e "console.log(require('./scripts/restore-source-bytes.cjs').restore(process.cwd(), 'HEAD'))"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Chrome layout smoke
+      - name: Check source
+        if: matrix.task == 'full'
+        run: node scripts/check.cjs
+      - name: Full tests
+        if: matrix.task == 'full'
+        shell: pwsh
+        run: |
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          & node --test --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify production package without publishing
+        if: matrix.task == 'full'
+        run: node scripts/package.cjs
+      - name: Chrome regression
+        if: matrix.task != 'full'
         shell: pwsh
         timeout-minutes: 8
         run: |

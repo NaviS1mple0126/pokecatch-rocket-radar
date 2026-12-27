@@ -122,11 +122,17 @@
       }
       if(changed&&body)body.scrollTop=scroll[current];
       // 只横移二级导航，避免原生详情直达性格/实力榜时激活项藏在可视区外。
-      const active=$('pc-growth-'+current),nav=active?.parentElement;
-      if(nav&&nav.scrollWidth>nav.clientWidth&&active.getBoundingClientRect&&nav.getBoundingClientRect){
-        const a=active.getBoundingClientRect(),n=nav.getBoundingClientRect();
-        if(a.left<n.left)nav.scrollLeft+=a.left-n.left;else if(a.right>n.right)nav.scrollLeft+=a.right-n.right;
+      function reveal(){
+        if(current!==tab)return;
+        const active=$('pc-growth-'+current),nav=active?.parentElement;
+        if(!nav||nav.scrollWidth<=nav.clientWidth||!active.getBoundingClientRect||!nav.getBoundingClientRect)return;
+        const a=active.getBoundingClientRect(),n=nav.getBoundingClientRect(),left=n.left+(nav.clientLeft||0),right=left+nav.clientWidth;
+        const delta=a.left<left?a.left-left-4:a.right>right?a.right-right+4:0;
+        if(!delta)return;
+        const x=Math.max(0,Math.min(nav.scrollWidth-nav.clientWidth,nav.scrollLeft+delta));
+        if(typeof nav.scrollTo==='function')nav.scrollTo({left:x,behavior:'instant'});else nav.scrollLeft=x;
       }
+      reveal();root.requestAnimationFrame?.(reveal);
     }
     for(const tab of ['nursery','berry','nature','ranking'])$('pc-growth-'+tab).onclick=()=>{choose(tab);pulse(true);};
     function focusRanking(target){

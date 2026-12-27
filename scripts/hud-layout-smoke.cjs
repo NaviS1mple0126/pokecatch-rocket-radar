@@ -111,7 +111,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     })()`);
     assert.equal(snapshot.mainRows,1);assert.equal(snapshot.subRows,1);
     assert.ok(snapshot.mainFits&&snapshot.bodyFits&&snapshot.height<=60&&snapshot.active==='pc-growth-nursery',JSON.stringify(snapshot));
-    await game('document.getElementById("pc-growth-ranking").click();true');
+    await game('document.getElementById("pc-growth-ranking").click();new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
     const reached=await game(`(() => {
       const tab=document.getElementById('pc-growth-ranking'),nav=tab.parentElement,a=tab.getBoundingClientRect(),n=nav.getBoundingClientRect();
       return {visible:a.left>=n.left-1&&a.right<=n.right+1,active:tab.getAttribute('aria-selected')==='true',ranking:!document.getElementById('pc-growth-ranking-body').hidden,

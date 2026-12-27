@@ -218,3 +218,14 @@ test('少见自定义损失上限允许提前撤单；稀有即使授权更高�
   else assert.equal(h.save.worldOuts.length,1);
  }
 });
+
+test('新版未绑定订单恢复：ID 用游戏时钟、日志和收取时间用本机时钟；另一笔或缺基准不认成功',()=>{
+ function tryIt(shift,baseline=true,stampDelay=50){
+  const h=harness('9cd34683c1');h.n.Clock.steady=()=>h.time()+shift;const s=h.status(),stamp=s.marketNow+stampDelay,id='world-'+stamp;
+  h.n.WorldTrade.trainerFor=()=>({name:'Trader'});const t=h.time()+1000,q={...h.step,scope:'account',started:h.time(),...(baseline?{startedMarket:s.marketNow}:{}),beforeTrades:0,level:20,beforeOwned:s.owned.map(m=>m.uid),beforeIds:[],beforeTaken:[]};
+  h.advance(1500);h.save.mons.shift();h.save.mons.push({id:2,uid:'received',level:20,shiny:true,caughtAt:t,ot:'Trader'});
+  h.save.tradeLog=[{at:t,tid:id,uid:'u1',id:1,shiny:true,level:20,step:'world-done'}];const r=h.api.status(undefined,{recover:[q]});assert.deepEqual(h.clicks,[]);return r.receipt?.outcome;
+ }
+ assert.equal(tryIt(90000),'success');assert.equal(tryIt(-90000),'success');
+ assert.equal(tryIt(90000,false),undefined);assert.equal(tryIt(90000,true,120000),undefined);
+});

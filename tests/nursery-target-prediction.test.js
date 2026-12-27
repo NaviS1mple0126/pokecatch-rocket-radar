@@ -56,13 +56,18 @@ test('spiky/native extra slot and uncertain forms, neither inherited nature nor 
 // no real save, player credentials, network, signed outcome or server call participates.
 if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('pinned game native lay + result match every projected species, serial and berry outcome',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),hash=require('node:crypto'),src=fs.readFileSync(process.env.PCG_NURSERY_NATIVE_BUNDLE,'utf8');
- assert.equal(hash.createHash('sha256').update(src).digest('hex'),'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734');
+ const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
+ assert.ok(current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
  const part=(a,b)=>{let x=src.indexOf(a),y=src.indexOf(b,x);assert.ok(x>=0&&y>x);return src.slice(x,y);};
- const source=part('const Oe=h=>Ne.SHINY_RATE,pt=','function Ls(){return Number.isFinite(c.wildN')+
+ const source=current?part('const Ts=m=>O.SHINY_RATE,Zo=','function cr(){return Number.isFinite(p.wildN')+
+ part('function zr(m){return"shiny"in m?',',Gr=(m,xe=Ge())')+';'+
+ part('function is(m,xe=Ge()){const ft=Vn()', 'const Zs=()=>+ie().bx||0;')+';({lay:is,outcome:zr,rate:Pr,roll:lo})':
+ part('const Oe=h=>Ne.SHINY_RATE,pt=','function Ls(){return Number.isFinite(c.wildN')+
  part('function Hn(h){return"shiny"in h?',',mo=(h,Ee=Ie())')+';'+
  part('function er(h,Ee=Ie()){const gt=Qs()', 'const eo=()=>+_e().bx||0;')+';({lay:er,outcome:Hn,rate:Xo,roll:nn})';
  const c=setup();Object.assign(c.config.PENSION,{SHINY_RATE:1/512,SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,HATCH_MIN:240,SPIKY_PICHU:{egg:1,parents:[2],form:25,rate:.25}});
  const fake={...c.save,pension:{laid:0,eggs:[]}},sandbox={c:fake,t:{FORMS:c.forms},Ne:c.config.PENSION,_e:()=>fake.pension,Je:()=>'fixture-egg',Mi:()=>1,Ir:m=>m.reg,li:m=>({uid:m.uid}),Ie:()=>0};
+ if(current){c.expectedBuild=sum.slice(0,10);c.config.PENSION.SHINY_LOCK=[490];Object.assign(sandbox,{p:fake,O:c.config.PENSION,ie:sandbox._e,tt:sandbox.Je,Ai:sandbox.Mi,Fr:sandbox.Ir,Oa:sandbox.li,Ge:sandbox.Ie});}
  const native=vm.runInNewContext(source,sandbox,{timeout:400,contextCodeGeneration:{strings:false,wasm:false}});c.game.fixedRoll=native.roll;c.game.eggRate=native.rate;
  const observed=new Set();
  for(let k=0;k<1024;k++)for(const [i,m] of c.save.mons.entries())for(const bx of [0,1,3]){
@@ -102,7 +107,8 @@ test('laid egg prediction, actual confirmed shiny and exact individual are disti
 });
 if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('family budget matches published native duplicate and branch placement over 128 synthetic family pools',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),hash=require('node:crypto'),src=fs.readFileSync(process.env.PCG_NURSERY_NATIVE_BUNDLE,'utf8');
- assert.equal(hash.createHash('sha256').update(src).digest('hex'),'c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734');
+ const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
+ assert.ok(current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
  const part=(a,b)=>{const x=src.indexOf(a),y=src.indexOf(b,x);assert.ok(x>=0&&y>x);return src.slice(x,y);},source=part('function bn(h,Ee,gt=!1){const Jt=Pn(h)','const Tn=h=>Pn(h)')+
  part('function ro(h,Ee){const gt=Ms(Ee||h.reg,h.shiny)','const Me=(h,Ee)=>')+
  'const '+part('Ct=(h,Ee)=>(Re(h.id)||!Ma(h.id)&&!ro(h,Ee))',',We=(h,Ee)=>!h.shiny')+';({dup:Ct,unplaced:bn})';
@@ -155,4 +161,12 @@ test('future preview special form handled per serial, keeps derivation independe
  assert.deepEqual(p.rows.slice(0,4).map(r=>r.opportunities.map(o=>o.eggId)),[[25,25],[1,1],[25,25],[1,1]]);
  assert.equal(rolls.length,24);assert.equal(new Set(rolls.map(JSON.stringify)).size,24);
  assert.equal(P.project(c).eggIndex,42);
+});
+
+test('新版锁闪蛋以游戏规则为准：忽略旧 so，保留强制闪赠礼；坏配置不能授权',()=>{
+ const c=setup();c.expectedBuild='9cd34683c1';c.config.PENSION.SHINY_LOCK=[1];c.game.fixedRoll=()=>0;
+ c.save.pension.eggs=[{uid:'locked',k:40,id:1,so:1,laidAt:1,hatchAt:10},{uid:'gift',k:41,id:1,so:0,shiny:true,laidAt:1,hatchAt:10}];
+ const r=P.project(c);assert.equal(r.known,true);assert.deepEqual(r.eggs.map(e=>e.shinyState),['ordinary','shiny']);
+ assert.ok(r.opportunities.every(x=>!x.deterministic));assert.ok(!P.family(c,c.save.mons[0]).known);
+ for(const broken of [undefined,'490',[0]]){c.config.PENSION.SHINY_LOCK=broken;assert.equal(P.project(c).known,false);}
 });

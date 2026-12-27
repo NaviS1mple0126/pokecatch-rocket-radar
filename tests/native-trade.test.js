@@ -42,7 +42,7 @@ test('交换方案读取实际挂单、巴黎日额度、原生预演与手续�
  const registered=h.bridge.tradePlan();assert.equal(registered.complete,true);assert.equal(registered.stock.dex[1].shiny,true);
  assert.equal(registered.stock.dex[10].shiny,true);assert.equal(registered.targets.length,0);
  ns.EVOLUTIONS={1:[{to:2}]};const evolved=h.bridge.tradePlan();assert.equal(evolved.targets[0].want,1);
- ns.Clock.sure=false;assert.deepEqual(Array.from(h.bridge.tradePlan().market.future),[]);ns.Clock.sure=true;
+ ns.Clock.sure=false;assert.equal(h.bridge.tradePlan().market,null);ns.Clock.sure=true;
  ns.WorldTrade.moodLevel=at=>at===next+3600000?99:3;const future=h.bridge.tradePlan().market.future;assert.equal(future[0].level,3);assert.equal(future[1],null);
  ns.CONFIG.WORLD_TRADE.ON=false;assert.equal(h.bridge.tradePlan().mode,'online');assert.equal(h.bridge.tradePlan().complete,false);
  h.lost(true);assert.equal(h.bridge.tradePlan().complete,false);
@@ -57,7 +57,7 @@ test('原生交换行仅显示确切自身报价及原生已记录的成功/退�
  const before=JSON.stringify(h.get()),v=h.bridge.tradeNotice();
  assert.equal(v.active,true);assert.equal(v.legacyId,'world-1');
  assert.deepEqual(Array.from(v.offers,o=>[o.id,o.verdict]),[['world-1','accepted'],['world-2','accepted'],['world-3','returning']]);
- assert.ok(v.offers.every(o=>Object.keys(o).sort().join(',')==='expires,id,ready,verdict'));
+ assert.ok(v.offers.every(o=>Object.keys(o).sort().join(',')==='expires,id,marketNow,mystery,ready,verdict'));
  assert.ok(!JSON.stringify(v).includes('private-'));assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
  ns.App.current='pension';assert.equal(h.bridge.tradeNotice().active,false);
 });
@@ -132,4 +132,17 @@ test('真实原生等级因子抵消：同种未培养副本优先 IV 成交价�
  // An unfamiliar implementation accepting only live mon references falls back to ordinary safe ranking.
  ns.WorldTrade.monScore=mon=>h.get().mons.includes(mon)?score(mon):NaN;
  o=opts([low,high]);assert.equal(o[0].uid,'low');assert.equal(o[0].demand,1);
+});
+
+test('最新游戏时钟：普通单小数毫秒仍已排期；新旧订单、额度读取不动存档',()=>{
+ const h=nurseryHarness({build:'9cd34683c1'}),ns=h.namespace,g=ns.Game,wall=h.native.Date.now(),at=wall-3600000;
+ ns.Clock.steady=()=>at;ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true,OFFERS:3};
+ ns.WorldTrade={speed:()=>1,mood:()=>1,moodLevel:()=>1,caps:()=>[5,2,1]};g.tierIndex=()=>0;g.DEX={10:{}};
+ const o={id:'world-'+(at-2000),world:true,mon:{uid:'normal',id:10},want:1,ready:at+800.25,expires:at+1800000};
+ h.set({...h.get(),worldOuts:[o],worldReset1912:1,worldDay:{d:'2099-01-01',ns:[4,0,0]}});
+ const before=JSON.stringify(h.get()),r=h.bridge.tradeNotice().offers[0],p=h.bridge.tradePlan();
+ assert.equal(r.verdict,'accepted');assert.equal(r.ready,o.ready);assert.equal(r.marketNow,at);
+ assert.equal(p.offers[0].phase,'accepted');assert.equal(p.marketNow,at);assert.equal(p.quotas[0].used,4);
+ ns.Clock.steady=()=>NaN;assert.equal(h.bridge.tradeNotice().offers[0].marketNow,null);
+ assert.equal(JSON.stringify(h.get()),before);assert.deepEqual(h.calls,[]);
 });

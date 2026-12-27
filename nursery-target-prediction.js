@@ -1,12 +1,131 @@
+// Capability verification for a future content-addressed game build. A known version is the
+// offline fast path. For a new version the only permissible source is this page's ALREADY
+// loaded, same-origin bundle: never fetch over the network, evaluate it, or touch a save.
+(function(root){
+'use strict';
+const refs=['c66a5bfb29','9cd34683c1'],origins=['https://pokecatch-online.app','https://pokecatch-online.netlify.app','https://pokecatch-online.pages.dev'];
+const spans={"special":["t.SPECIALS=function(){","t.KALOS={"],
+"forms":["t.FORMS=function(){","t.CONFIG={"],
+"pension":["PENSION:{",",BERRY_BADGES:"],
+"family":["Object.values(a.PENSION.LAYS||{})","+a.DUP_XP_MARGIN)"],
+"roster":["{kanto2:\"johto\"}","?.KALOS_PREVIEW)||"],
+"breeder":["=a.PENSION,","=a.ONLINE_TRADE;"],
+"local":["get eggServer(){",",async eggOpen("],
+"clock":["t.Clock=function(){","t.DayFile="],
+"tradeConfig":["WORLD_TRADE:{",",MARKET:{"],
+"market":["t.WorldTrade={","t.MarketFx=function(){"],
+"match":["?.ON&&t.WorldTrade||null,",".worldOuts:[]"],
+"create":[".SHINY_TICK_FIRST",".roll>=Math.min(.95,"],
+"settle":[".roll>=Math.min(.95,","\"world-back\""],
+"withdraw":["\"world-withdraw\"","\"world-withdraw\""],
+"climate":[".SHINY_GOLDEN?.includes(",".SHINY_GOLDEN?.includes("],
+"demand":["function(){const a=()=>t.CONFIG.WORLD_TRADE,",".SHINY_WAIT/1.2/"],
+"ask":[".roll>=Math.min(.95,",".roll>=Math.min(.95,"],
+"nurse":[".pension().mons.every(","NURSE_EGGS:"]};
+// Wider than just exported signatures: includes the private layer/egg producer, hatch, family
+// helpers, and actual matcher, native order projection, fee and cancellation logic. If the
+// minifier renames variables, conservatively report unknown rather than guess equivalence.
+const pins={"special":["6a9fbdb2a524363439d6a3dea3ec1e3dfc0025ac473f68fead0fc281b3d25100","921cae3485a110b02999ce76fcb103d655519b5f29f5ee8156b8908ac4fcda62"],
+"forms":["22277c4f86b497042057f6e506b0ec4695251704bd6062363b27871f3392fa16","3081bfdb02aee52ef3b1823d5567474589c13ce253617926b57c4f06042cf0e5"],
+"pension":["fa13c51b5d079a03d3f9eab6104f55ffaeed4bb3e0a24d459e92fef91d5750c8","b4771e60877611d67457a1525e0757d3d22c555d9a1500b28be6aa9066ca94eb"],
+"family":["d3aae54d510d8001cbadd527da4ddb9f1b6f59711ca5d9a41f4247a696bef19e","c9a27d1bbc3adb38308b758f13f9d13d419b63a4526beb976202246ba4c13bb2"],
+"roster":["8f3230e4f8840829eaf3503bb091e455731a4b1d8a42041e501be91f2da7fe9d","0c3edbc9be16e3a5b388f630570c6ef17d330cfca1efda0e93739440ed04fb0b"],
+"breeder":["e359c98d4d836620b36992bf004c7b85253867166f8eb8e463f40e8a38ad7813","2f81a6ee611208cdbfba3b17f609974efd91fdb6203e273c1932c3dbeffb0215"],
+"local":["63f1250874d214cae0c79289003179ba1dd226dc72b308565a533ee17b8e079a","f8b0ed46e490931b49ca820ce07f36109355ded4212faca31975a19d00124fed"],
+"clock":["7c831d85172f2adfbecc3c93f47fa5f45041a77775981b3549a6f8780a4258f5","7ab79d743c82fe017c46c2173ee5c58e07c3ec1e9cbb43817691fe0f6c2adc76"],
+"tradeConfig":["d45aa7e230cfe160e550694a3b7a790727b9618d341d09c5f728660967eef140","02e38b6efe94de8bb21e65984fb6587a81d3d65a586b15a2d5e7406c75c4a760"],
+"market":["d916b8ce2ca514069986af5333ecb42d847e57dac4faa74ce9193ff8ba426680","51c8bee8b808b37068dfceab84b79b3c6593b16ea1156070c730d44f4ae28345"],
+"match":["0530df99f9ced09026333e6a7367c6c4e073d9fcfce956db72fccc90bae7ce0e","ddb6076b48aa2e4959effae400aa55e4660862748da3d18ff14a3ace65dc343a"],
+"create":["5c9229e33af30aede619b747b439fcac51c90210951d3375f92430b5f5fe697a","986b6ee8c4750048915011214455e30565d6bc7eb53815508451c5558ee3efde"],
+"settle":["c07e4e3700c8e29d25d62bd17b742df1dc3efb183d176575c18e9395b9992133","1228fb7422d36bd5fa1a5860b5197233b449a5d37476745c1c96d6dc681daf5a"],
+"withdraw":["73d50fa04182f00ea72fca3a78f4301ad90e9a8f29be8019c1d5d4d2e2003076","cd306ad76cbb7ca1c144cff0d472813af9dbcbb6e704ada983eb3a6596477b4e"],
+"climate":["b27909efe15599978877b3e6c2686e30895af83e1d8527dd42d2effcb4a85621","17afc6390f6e2891764621bf4c3115ea69bb4701ce4b9794770e6031bdf5fadb"],
+"demand":["6dc3c1febbb31fe2b35cb8bf7f5f5496fec00ee02b740b77975f40cc10ec1eed","a60e59e072c31241c2b0a0f92408c916e1cd3b6e5ecebe2915789e14bcf0f962"],
+"ask":["a9059b05125e260c4eef4a58db68c36e12aeec9233f09163481b9d8d35c6881e","1fd12cc32ca03a86d85e7a96b9ae4c744661fca11c73c05aa0876349761ba7e8"],
+"nurse":["d41e397ec7087d1e1712709e83983502558a8d809f4fec917140d5e53a09c7d3","609b00da46bbd50c85cef25c62a14c771beb524b1ae28d33c3b626318f7c78a4"]};
+const needs={egg:['family','roster','breeder','pension','forms','special','nurse','local'],
+ trade:['clock','market','climate','match','ask'],timing:['clock','market','climate','demand','match','create','tradeConfig'],
+ withdraw:['clock','market','climate','match','ask','tradeConfig','settle','withdraw']};
+const hex=buf=>Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
+function section(source,key){
+ const [first,last]=spans[key];let a=source.indexOf(first),b=source.indexOf(last);
+ if(a<0||b<a||source.indexOf(first,a+1)>=0||source.indexOf(last,b+1)>=0)return null;
+ if(key==='match'){const start=source.lastIndexOf('const{$:',a);if(start<0||a-start>1000)return null;a=start;}
+ if(key==='create'){a=source.lastIndexOf('function ',a);b=source.indexOf('async function ',b);}
+ if(key==='settle'){a=source.indexOf('async function ',a);b=source.indexOf('function ',b);}
+ if(key==='withdraw'){a=source.lastIndexOf('async function ',a);b=source.indexOf('async function ',b);}
+ if(key==='ask'){a=source.lastIndexOf('const ',a);b=source.indexOf('async function ',b);}
+ if(key==='climate'){for(let i=0;i<3;i++)a=source.lastIndexOf('function ',a-1);b=source.indexOf('function ',b);}
+ if(key==='demand'){b=source.indexOf('>>>0}',b);if(b<0)return null;b+=5;}
+ if(key==='nurse'){const end=source.indexOf('});function ',a);if(end>=0&&end<b)b=end;}
+ if(a<0||b<=a||b-a>128*1024)return null;
+ return source.slice(a,b);
+}
+const MAX=12*1024*1024;
+async function inspect(bytes,build){
+ if(!/^[a-f0-9]{10}$/.test(build)||!bytes?.byteLength||bytes.byteLength>MAX)return {};
+ const hash=async x=>hex(await root.crypto.subtle.digest('SHA-256',x));
+ if(!(await hash(bytes)).startsWith(build))return {};
+ const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes),enc=new TextEncoder();
+ // Yield to the browser after each component instead of synchronously scanning the whole
+ // source for every marker on a single frame. Only result strings survive this verification.
+ const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
+ return Object.fromEntries(Object.entries(needs).map(([cap,keys])=>[cap,refs.find((_,i)=>keys.every(k=>actual[k]===pins[k][i]))||null]));
+}
+async function cachedBytes(env,url){
+ // only-if-cached cannot fall back to network. With a controlling Service Worker it could
+ // still be intercepted, so use only an explicit local Cache Storage hit in that situation.
+ let r;
+ if(env.caches?.match)try{r=await env.caches.match(url);}catch{/* Cache Storage unavailable */}
+ if(!r&&!env.navigator?.serviceWorker?.controller&&env.fetch)
+  r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});
+ if(!r?.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)return null;
+ const reader=r.body?.getReader();if(!reader)return null;
+ const chunks=[];let size=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;
+   if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();return null;}chunks.push(value);}}
+ finally{reader.releaseLock();}
+ const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}return data;
+}
+function bind(url,ns){
+ let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
+ const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
+ if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
+ let profiles=null,started=false,problem=null;const seen=new Map(),changed=new Set();
+ const reason=cap=>refs.includes(build)?null:changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':problem||(profiles?profiles[cap]?null:'本功能的游戏规则与已验证版本不同，需更新插件核实':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
+ const resolve=(cap,current)=>{
+  if(ns!==current||!Object.hasOwn(needs,cap))return null;
+  if(refs.includes(build))return build;
+  if(!profiles){
+   if(!started){started=true;if(!root.crypto?.subtle){profiles={};problem='浏览器无法验证本机游戏规则';}
+    else cachedBytes(root,url).then(b=>{if(b)return inspect(b,build);problem='未找到本机已缓存的游戏代码，正常刷新游戏后可重新核实';return {};}).then(p=>{profiles=p;},()=>{profiles={};problem='无法读取本机游戏缓存，正常刷新游戏后可重新核实';});}
+   return null;
+  }
+  if(!profiles[cap])return null;
+  // Scope is the captured namespace and actual module instances, NOT the user's save or
+  // calendar. A replaced native module/function invalidates authorization for this document.
+  try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
+   const values=cap==='egg'?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
+    [m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
+   if(values.some(x=>x==null))return null;
+   const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);profiles[cap]=null;return null;}
+   if(!old)seen.set(cap,values);return profiles[cap];
+  }catch{return null;}
+ };
+ return Object.freeze(Object.assign(resolve,{reason}));
+}
+root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
+})(typeof globalThis==='undefined'?this:globalThis);
 // Read-only adapter for the verified native breeder. No game state, roll inputs or receipts
 // are persisted. Never call tick/lay/open/hatch; server outcomes stay unknown until confirmed.
 (function(root){
 'use strict';
-const builds=new Set(['c66a5bfb29']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
+const builds=new Set(['c66a5bfb29','9cd34683c1']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
  uid=s=>typeof s==='string'&&s.length>0&&s.length<=128, prob=n=>Number.isFinite(n)&&n>=0&&n<=1,
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
-function common(c){return !!c&&builds.has(c.expectedBuild)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
+function locks(c){const a=c?.config?.PENSION?.SHINY_LOCK;return a===undefined&&c?.expectedBuild==='c66a5bfb29'||Array.isArray(a)&&a.length<=256&&a.every(id);}
+function common(c){return !!c&&builds.has(c.expectedBuild)&&locks(c)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
 // canLay may bootstrap mega inventory for Audino. Never let a read initialize that ledger.
 function canInspect(c,m){
  const base=c.forms?.baseOf?.(m.id)??m.id;
@@ -24,6 +143,7 @@ function family(c,m,exactEggId){
  const g=c.game,usual=species(c,m);if(!usual||!canInspect(c,m)||g.canLay(m)!==true)return bad('亲代当前不可产蛋',usual);
  const alt=spiky(c,m,usual),e=exactEggId??usual;
  if(!id(e)||e!==usual&&e!==alt?.form||exactEggId==null&&alt)return bad('实际蛋种待确认',usual);
+ if(c.config.PENSION.SHINY_LOCK?.includes(e))return bad('游戏限定该蛋种不能自然产出异色',e);
  if(!stable(c,e)||!g.DEX[e]||c.specials?.noShiny?.(e)!==false||g.DEX[e].unique||g.DEX[e].legendary||g.DEX[e].mythical)return bad('孵化形态或异色资格待确认',e);
  const orig=g.homeKey(g.regOf(m)),home=g.homeKey(c.forms.regionOf(e)||orig);
  if(!uid(orig)||!uid(home)||!uid(g.groupOf(home))||g.groupOf(orig)!==g.groupOf(home))return bad('地区归属待确认',e);
@@ -51,7 +171,10 @@ function family(c,m,exactEggId){
 function eggRow(c,e,local,time){
  if(!uid(e?.uid)||!id(e.id)||!c.game.DEX?.[e.id]||!nn(e.laidAt)||!nn(e.hatchAt)||e.hatchAt<e.laidAt)return null;
  const ready=nn(time)&&time>=e.hatchAt,exactForm=stable(c,e.id);let state='unknown';
- if(e.so===0||e.so===1)state=e.so?'shiny':'ordinary';
+ // A shiny-locked species ignores even an old server 'so'. Native explicit gift
+ // shininess wins over that lock; malformed evidence is never promoted to a shiny.
+ if(c.config.PENSION.SHINY_LOCK?.includes(e.id))state=!('shiny' in e)||e.shiny===false?'ordinary':e.shiny===true?'shiny':'unknown';
+ else if(e.so===0||e.so===1)state=e.so?'shiny':'ordinary';
  else if(!('so' in e)&&typeof e.shiny==='boolean')state=e.shiny?'shiny':'ordinary';
  else if(local&&!('so' in e)&&!('shiny' in e)&&nn(e.k)){
   const roll=c.game.fixedRoll('egg',e.k,0),rate=c.game.eggRate(e);
@@ -89,7 +212,7 @@ function berryStock(c){
 }
 function project(c){
  try{
- if(!common(c)||!uid(c.scope))return unknown('当前游戏版本或培育屋状态未核实');
+ if(!common(c)||!uid(c.scope))return unknown(c?.compatReason||'当前游戏版本或培育屋状态未核实');
  const {save,game:g}=c,p=save.pension,local=c.config?.SOLO===true&&c.cloud?.eggServer===false,
  next=nn(p.laid)?p.laid:null,queue=p.bx??0,gifts=p.wait??[],parents=c.parentUids;
  const time=c.clockSure===true?g.time():null,eggs=p.eggs.map(e=>eggRow(c,e,local,time));

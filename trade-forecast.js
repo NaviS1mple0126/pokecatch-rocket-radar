@@ -2,8 +2,10 @@
 // authorization to withdraw/repost. Verified against game 0.6.332 (c66a5bfb29).
 (function(root){
   'use strict';
-  const builds=new Set(['c66a5bfb29']);
+  const builds=new Set(['c66a5bfb29','9cd34683c1']);
   const finite=n=>typeof n==='number'&&Number.isFinite(n), positive=n=>finite(n)&&n>0, nat=n=>finite(n)&&n>=0;
+  const recorded=o=>{if(typeof o?.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||!(Number.isSafeInteger(o.want)&&o.want>0||o.want===0&&Number.isSafeInteger(o.anyId)&&o.anyId>0))return false;
+    const start=Number(o.id.slice(6));return Number.isSafeInteger(start)&&start>0&&positive(o.expires)&&o.expires>start&&o.expires-start<=7*86400000&&(o.at==null||o.at===start);};
   const result=(outcome,at)=>({outcome,at:Math.round(at)});
   // The game fixes the per-offer draw by its actual ID and tick index.
   function roll(id,index){
@@ -13,9 +15,8 @@
     return (h>>>0)/4294967296;
   }
   function estimate(o,market,build){
-    if(!builds.has(build)||o?.world!==true||o.sending||o.no!=null||typeof o.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||!positive(o.expires))return null;
+    if(!builds.has(build)||o?.world!==true||o.myst||o.sending||o.no!=null||!recorded(o))return null;
     const posted=Number(o.id.slice(6));
-    if(!Number.isSafeInteger(posted)||o.expires<=posted||o.expires-posted>7*86400000)return null;
     // Older native offers may already contain a fixed ask/roll and a ready time.
     if(o.ask!=null&&positive(o.ready)&&o.ready<=o.expires){
       if(!nat(o.ask)||!nat(o.roll)||o.roll>=1||typeof market?.mood!=='function')return null;
@@ -25,7 +26,7 @@
     }
     // New shiny offers advance a deterministic tick schedule. Use the native,
     // read-only market speed at each tick, not a fixed current-hour speed.
-    if(o.mon?.shiny!==true||o.ready||o.at!==posted||!positive(o.tx)||!nat(o.tp)||
+    if(o.mon?.shiny!==true||typeof o.sure!=='boolean'||o.ready||o.at!==posted||!positive(o.tx)||!nat(o.tp)||
       o.tf!=null&&!nat(o.tf)||o.tr!=null&&!nat(o.tr)||o.t0!=null&&!nat(o.t0)||
       o.tt!=null&&!nat(o.tt)||o.ta!=null&&!nat(o.ta)||typeof market?.speed!=='function')return null;
     const cutoff=o.expires-5*60000;
@@ -34,7 +35,7 @@
     let stamp=posted;
     try{
       for(let i=0;i<1000;i++){
-        const speed=market.speed(stamp)||1;
+        const speed=market.speed(stamp);
         if(!positive(speed))return null;
         const next=stamp+((i===0&&o.t0)||o.tx)*60000/speed;
         if(!finite(next)||next<=stamp)return null;
@@ -50,11 +51,11 @@
     return null;
   }
   // Paid withdrawal is a separate opt-in action. Only this verified native
-  // build's own low/mid-demand COMMON or UNCOMMON shiny world order is eligible, and never
+  // profile's own low/mid-demand COMMON or UNCOMMON shiny world order is eligible, and never
   // a guaranteed/matched offer or one close to a free return.
   const speedyRemaining=30*60000, speedLoss=150000;
   function speedyReturn(o,market,build,at,tier){
-    if(!builds.has(build)||![0,1].includes(tier)||o?.world!==true||o.mon?.shiny!==true||o.sending||
+    if(!builds.has(build)||![0,1].includes(tier)||o?.world!==true||!recorded(o)||!Number.isSafeInteger(o.want)||o.want<=0||o.myst||o.no!=null&&typeof o.no!=='boolean'||o.mon?.shiny!==true||o.sending||
       ![1,2].includes(o.dem)||o.sure!==false||o.no===false||o.no==null&&positive(o.ready)||
       !positive(o.expires)||!positive(at)||o.expires-at<speedyRemaining)return false;
     if(o.no===true)return true;
@@ -62,6 +63,17 @@
     return f?.outcome==='return'&&f.at===Math.round(o.expires);
   }
   const knownBuild=build=>builds.has(build);
-  root.PCG_TRADE_FORECAST={estimate,speedyReturn,knownBuild,speedyRemaining,speedLoss};
-  if(typeof module==='object'&&module.exports)module.exports={estimate,speedyReturn,knownBuild,speedyRemaining,speedLoss};
+  // Native log.at and monster.caughtAt use Date.now in BOTH versions. Order IDs,
+  // matching, daily quotas and countdowns use steady() in the newer mechanics only.
+  function marketTime(ns,wall,profile){
+    if(!Number.isSafeInteger(wall)||wall<=0||ns?.Clock?.sure!==true)return null;
+    if(profile==='c66a5bfb29')return wall;
+    try{if(typeof ns.Clock.steady!=='function')return profile==='9cd34683c1'?null:wall;
+      const t=ns.Clock.steady();return Number.isSafeInteger(t)&&t>0?t:null;}catch{return null;}
+  }
+  function usedCounts(save,day,modern){const d=save.worldDay?.d;
+    return !save.worldReset1912||!d||day>d||!modern&&day!==d?[0,0,0]:save.worldDay.ns;
+  }
+  root.PCG_TRADE_FORECAST={estimate,speedyReturn,knownBuild,marketTime,usedCounts,speedyRemaining,speedLoss};
+  if(typeof module==='object'&&module.exports)module.exports={estimate,speedyReturn,knownBuild,marketTime,usedCounts,speedyRemaining,speedLoss};
 })(typeof window==='undefined'?globalThis:window);

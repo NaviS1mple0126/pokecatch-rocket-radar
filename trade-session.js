@@ -37,7 +37,7 @@
  const orderId=o=>o?.orderId??o?.id;
  const knownIds=(s,records)=>[...new Set([...offers(s).map(orderId),...receipts(s).map(orderId),...(records??[]).flatMap(j=>j.tries.map(t=>t.orderId))].filter(uid))];
  const idList=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
- const capture=(s,j)=>({beforeOwned:[...new Set((s?.owned||[]).map(m=>m?.uid).filter(uid))],beforeTaken:[...new Set((s?.taken||s?.beforeTaken||[]).map(x=>typeof x==='string'?x:x?.id).filter(uid))],beforeTrades:nat(s?.trades)?s.trades:nat(s?.beforeTrades)?s.beforeTrades:null,level:s?.owned?.find(m=>m.uid===j.uid)?.level??null,receive:j.receive,...(s?.dexCaught?{beforeDex:{[j.want]:Object.hasOwn(s.dexCaught,j.want)?s.dexCaught[j.want]:0,[j.receive]:Object.hasOwn(s.dexCaught,j.receive)?s.dexCaught[j.receive]:0}}:{})});
+ const capture=(s,j)=>({...positive(s?.marketNow)?{startedMarket:s.marketNow}:{},beforeOwned:[...new Set((s?.owned||[]).map(m=>m?.uid).filter(uid))],beforeTaken:[...new Set((s?.taken||s?.beforeTaken||[]).map(x=>typeof x==='string'?x:x?.id).filter(uid))],beforeTrades:nat(s?.trades)?s.trades:nat(s?.beforeTrades)?s.beforeTrades:null,level:s?.owned?.find(m=>m.uid===j.uid)?.level??null,receive:j.receive,...(s?.dexCaught?{beforeDex:{[j.want]:Object.hasOwn(s.dexCaught,j.want)?s.dexCaught[j.want]:0,[j.receive]:Object.hasOwn(s.dexCaught,j.receive)?s.dexCaught[j.receive]:0}}:{})});
  const validWatch=w=>w&&idList(w.beforeOwned)&&idList(w.beforeTaken)&&nat(w.beforeTrades)&&positive(w.level)&&w.level<=100&&positive(w.receive)&&idList(w.beforeIds);
 
  const matches=(o,j)=>uid(orderId(o))&&(o.uid??o.giveUid)===j.uid&&o.give===j.give&&o.want===j.want&&o.fee===j.fee&&o.walletKey===j.walletKey;
@@ -93,7 +93,7 @@
   async function source(settlementOnly=false){
    const recover=[];
    if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
-    const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})});
+    const p=rec.pending,j=p&&rec.jobs[p.index];if(p?.phase==='sent'&&p.kind!=='withdraw'&&validWatch(p))recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:j.kind==='accept'?j.offerId:null,started:p.at,...positive(p.startedMarket)?{startedMarket:p.startedMarket}:{},beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})});
    }
    return reader(recover.length||settlementOnly?{...(recover.length?{recover}:{}),...(settlementOnly?{settlementOnly:true}:{})}:undefined);
   }
@@ -116,7 +116,8 @@
    }catch(e){storageUncertain=true;throw e;}
    rec=desired;
   }
-  function proof(s,plan){return !!s&&s.scope===plan.scope&&nat(s.now)&&nat(s.resetAt)&&uid(s.day)&&s.day===plan.day&&s.resetAt===plan.resetAt&&now()<plan.resetAt&&s.now<plan.resetAt;}
+  const marketTime=s=>s&&Object.hasOwn(s,'marketNow')?s.marketNow:s?.now;
+  function proof(s,plan){return !!s&&s.scope===plan.scope&&nat(s.now)&&nat(s.resetAt)&&uid(s.day)&&s.day===plan.day&&s.resetAt===plan.resetAt&&positive(marketTime(s))&&marketTime(s)<plan.resetAt;}
   function current(s){return proof(s,rec.plan)&&s.ready===true;}
   function permits(j,kind=j?.kind){if(!j?.recurring)return true;const cfg=policy(rec.plan.scope);return !!(cfg&&cfg[j.kind]===true&&(kind!=='withdraw'||cfg.speed===true));}
   function budgetOK(j,kind){if(!j?.recurring&&!j?.boundedDay)return true;const cfg=policy(rec.plan.scope),d=dayState(rec,rec.plan.day);return !!cfg&&d.net+j.fee<=(cfg.budget??Number.MAX_SAFE_INTEGER)&&(kind!=='withdraw'||d.loss+j.fee<=cfg.loss);}
@@ -235,7 +236,7 @@
     if(p.kind==='post'){
      const rows=offers(s).filter(o=>matches(o,j)&&!p.beforeIds.includes(orderId(o)));
      if(rows.length===1&&!owned(s,j)){
-      j.tries.push({id:p.id,at:p.at,orderId:orderId(rows[0]),proof:validWatch(p)?{beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})}:null,result:null});j.state='open';next.pending=null;changed=true;
+      j.tries.push({id:p.id,at:p.at,orderId:orderId(rows[0]),proof:validWatch(p)?{...positive(p.startedMarket)?{startedMarket:p.startedMarket}:{},beforeOwned:p.beforeOwned,beforeTaken:p.beforeTaken,beforeTrades:p.beforeTrades,beforeIds:p.beforeIds,level:p.level,receive:p.receive,...(p.beforeDex?{beforeDex:p.beforeDex}:{})}:null,result:null});j.state='open';next.pending=null;changed=true;
      }else{
       const found=receipts(s).filter(r=>matches(r,j)&&!p.beforeIds.includes(orderId(r))&&nat(r.at)&&r.at>=p.at);
       if(found.length===1){const result=matchingReceipt(s,j,orderId(found[0]),p.at);if(result){const t={id:p.id,at:p.at,orderId:orderId(found[0]),result:null};j.tries.push(t);recordResult(j,t,result,s);next.pending=null;changed=true;}}
@@ -280,10 +281,10 @@
        !s.quotas?.some(q=>q.tier===j.tier&&q.available>0)||j.kind==='post'&&!(s.slots>0))continue;
     return {j,kind:j.kind};
    }
-   if(p.allowCancel&&p.speedMode===true&&s.withdrawSupported===true&&s.now+5*60000<p.resetAt){
+   if(p.allowCancel&&p.speedMode===true&&s.withdrawSupported===true&&positive(marketTime(s))&&marketTime(s)+5*60000<p.resetAt){
     for(const j of rec.jobs){const t=j.state==='open'&&j.kind==='post'&&!j.noRetry&&j.tries.length<(j.attemptCap??p.maxAttempts)&&j.tries.at(-1),o=t&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
      const q=s.quotas?.find(q=>q.tier===j.tier);
-     if(!(j.notBefore>now())&&permits(j,'withdraw')&&budgetOK(j,'withdraw')&&j.paid!==false&&[0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-s.now>=30*60000&&j.speedSkipOrder!==t.orderId&&
+     if(!(j.notBefore>now())&&permits(j,'withdraw')&&budgetOK(j,'withdraw')&&j.paid!==false&&[0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-marketTime(s)>=30*60000&&j.speedSkipOrder!==t.orderId&&
        q&&nat(q.reserved)&&q.reserved>0&&q.cap-q.used-q.reserved+1>0&&nat(s.wallets?.[j.walletKey])&&s.wallets[j.walletKey]>=j.fee&&net+j.fee<=p.maxCost&&fees.loss+j.fee<=p.maxLoss)return {j,kind:'withdraw',orderId:t.orderId};
     }
    }
@@ -374,7 +375,7 @@
      const next=clone(rec);for(const j of next.jobs)if(j.recurring&&!permits(j)){if(j.state==='queued'){j.state='failed';j.skipReason='本模式已关闭';}if(j.state==='open')j.noRetry=true;}
      await revoke();await persist(next);
     }
-    if(!proof(s,rec.plan)){if(now()>=rec.plan.resetAt||s.day&&s.day!==rec.plan.day){await persist({...rec,active:false});await revoke();notice('done','今日交换结束');}else notice('waiting','等待游戏交换数据恢复');return;}
+    if(!proof(s,rec.plan)){if(positive(marketTime(s))&&(marketTime(s)>=rec.plan.resetAt||s.day&&s.day!==rec.plan.day)){await persist({...rec,active:false});await revoke();notice('done','今日交换结束');}else notice('waiting','等待游戏交换数据恢复');return;}
     if(rec.jobs.every(j=>['success','failed'].includes(j.state))){await persist({...rec,active:false});await revoke();notice('done','今日已确认交换作业结束');return;}
     if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待当前游戏操作完成');return;}
     await syncStandingSpeed(s);
