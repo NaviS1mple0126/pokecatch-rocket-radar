@@ -22,7 +22,7 @@
           <label id="pc-trade-loss-row">每日额外损失上限 (₽)<input id="pc-trade-loss" type="number" min="1" step="1" value="150000"></label>
           <label>挂单最多尝试 (1–20 次)<input id="pc-trade-attempts" type="number" min="1" max="20" step="1" value="3" inputmode="numeric" aria-describedby="pc-trade-attempts-note"></label>
         </div>
-        <p id="pc-trade-attempts-note">次数仅影响之后的新挂单，已有挂单沿用原上限。</p>
+        <p id="pc-trade-attempts-note">次数调整也会重新评估当前托管的常见、少见失败挂单；手动挂单、稀有或未核实订单不会增加次数。</p>
         <p>择时只影响自动推荐的新挂单。高需求、保底或距重置不足 10 分钟时不等；不会为等行情撤单。</p>
         <p>省时挂单仅处理常见、少见的失败单，撤单重试可能产生额外损失。</p>
       </div>
@@ -320,6 +320,7 @@
       const state=session.state(),enabled=get('speed').checked;
       if(prefs&&cfg){const limit=number(get('loss').value,150000);if(enabled&&(!Number.isSafeInteger(limit)||limit<=0)){feedback='请填写有效的每日额外损失上限';feedbackUntil=clock()+5000;render();return;}if(!await savePrefs({speed:enabled,...(limit>0?{loss:limit}:{})})){render();return;}}
       if(fromLoss&&!enabled){render();return;}
+      if(cfg?.post){render();return;} // Standing changes reconcile their own persisted jobs via session pulse.
       if(state?.canSetSpeed&&state.scope===latestStatus?.scope){
         const budget=number(get('budget').value,null),limit=number(get('loss').value,150000);
         if(get('budget').value!==''&&budget==null){feedback='请核对总费用上限';feedbackUntil=clock()+5000;render();return;}

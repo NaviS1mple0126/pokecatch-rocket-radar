@@ -39,7 +39,7 @@ test('当前能力值保持真实面板；满级主力招式忽略当前等级�
  env.namespace.MOVES.frost={cat:'phys',type:'dragon',power:140,acc:82};
  env.game.learnAllOf=m=>{assert.equal(m.level,100);assert.deepEqual(m.ban,[]);return [[1,'claw'],[94,'frost'],[101,'future']];};
  let r=R.recommend(env,mon);
- assert.deepEqual(r.detail,{stats:{hp:999,atk:310,def:180,spa:250,spd:190,spe:177},move:{key:'frost',category:'phys',power:140,accuracy:82,stab:true,level:94,maxLevel:100}});
+ assert.deepEqual(r.detail.stats,{hp:999,atk:310,def:180,spa:250,spd:190,spe:177});assert.deepEqual(r.detail.move,{key:'frost',category:'phys',power:140,accuracy:82,stab:true,level:94,maxLevel:100});assert.deepEqual(r.detail.stabMoves,[{type:'dragon',move:r.detail.move},{type:'flying',move:null}]);
  assert.match(U.recommendationMarkup(r),/满级主力招式.*Lv\.94 学会.*物攻.*本系.*威力 140/);
  env.namespace.MOVES.frost.type='water';
  r=R.recommend(env,mon);assert.equal(r.detail.move.key,'claw','不因面板威力大而忽略本系与命中');
@@ -62,4 +62,29 @@ test('暗黑酋雷姆 Lv.52：未来冰冻伏特是满级主力，交错闪电�
  assert.match(U.recommendationMarkup(r),/满级主力招式.*Lv\.94 学会.*物攻.*本系.*威力 140.*命中 81.8%/);
  assert.equal(JSON.stringify(mon),before);
  delete species.learnAll;assert.equal(R.recommend(env,mon).detail.move,null,'缺少完整表时不可将当前招式伪装成满级主力');
+});
+
+
+test('超级大钢蛇两个本系独立选满级最佳招式，统一物攻推荐，不遗漏较早学会的铁尾',()=>{
+ const mon={uid:'mega-steelix',id:72081,level:60},moves={
+  'earthquake':{cat:'phys',type:'ground',power:100,acc:89.090909},
+  'iron-tail':{cat:'phys',type:'steel',power:100,acc:89.090909},
+  'iron-head':{cat:'phys',type:'steel',power:80,acc:92.72727},
+  'mud-slap':{cat:'spec',type:'ground',power:20,acc:100}
+ };
+ const species={types:['steel','ground'],stats:{atk:125,spa:55},learnAll:[[69,'earthquake'],[88,'iron-tail'],[20,'iron-head'],[1,'mud-slap']]};
+ const env={config:{MAX_LEVEL:100,MOVE_BLACKLIST:[]},moves,game:{DEX:{72081:species},statsOf:()=>({atk:255,spa:115,def:465,spd:195}),cardStats:()=>({hp:715,atk:255,def:465,spa:115,spd:195,spe:65}),movePower:key=>moves[key].power,moveAcc:key=>moves[key].acc}};
+ const before=JSON.stringify(mon),r=R.recommend(env,mon);assert.deepEqual(r.output,{kind:'single',up:'atk',dn:'spa'});assert.deepEqual(r.detail.stabMoves.map(x=>[x.type,x.move.key,x.move.category]),[['steel','iron-tail','phys'],['ground','earthquake','phys']]);
+ const html=U.recommendationMarkup(r,'output',mon.level);assert.match(html,/钢系.*iron-tail.*尚未达到学习等级.*地面系.*earthquake.*尚未达到学习等级/);assert.equal((html.match(/尚未达到学习等级/g)||[]).length,2);assert.match(html,/固执/);assert.equal(JSON.stringify(mon),before);
+});
+test('双本系分类不同还需能力值与有效输出接近；明显物攻优势只推荐固执，两系仍展示',()=>{
+ const {mon,env,stats}=fixture();env.namespace.MOVES.air={cat:'spec',type:'flying',power:120,acc:100};env.game.learnAllOf=()=>[[1,'claw'],[45,'air']];
+ env.game.DEX[373].stats.spa=135;stats.spa=300;env.namespace.MOVES.air.power=90;
+ const r=R.recommend(env,mon);assert.deepEqual(r.output,{kind:'mixed'});assert.equal(r.detail.splitStab,true);assert.deepEqual([r.detail.moves.atk.key,r.detail.moves.spa.key],['claw','air']);
+ assert.match(U.recommendationMarkup(r),/双本系物特分歧.*龙系.*claw.*物攻.*飞行系.*air.*特攻/);
+ // Even a powerful special move that compensates for weak special attack
+ // does not qualify as two equal directions when the stat itself is far lower.
+ stats.spa=150;env.namespace.MOVES.air.power=180;const strong=R.recommend(env,mon);assert.deepEqual(strong.output,{kind:'single',up:'atk',dn:'spa'});assert.equal(strong.detail.splitStab,undefined);assert.equal(strong.detail.stabMoves.length,2);assert.match(U.recommendationMarkup(strong),/固执.*龙系.*claw.*飞行系.*air/);
+ stats.spa=300;env.namespace.MOVES.air.power=45;assert.equal(R.recommend(env,mon).output.up,'atk','能力接近但另一系输出差距大，仍只给优势方向');
+ env.game.learnAllOf=()=>[[1,'claw'],[45,'absent']];assert.equal(R.recommend(env,mon),null);
 });

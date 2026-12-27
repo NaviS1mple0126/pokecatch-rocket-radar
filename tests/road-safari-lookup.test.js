@@ -79,8 +79,8 @@ test('实际图鉴查候选入口：金果已满8h但需谜芝遭遇方案，先
   assert.equal(engine.predict(route,101,K).id,684);
   const actual=JSON.stringify(s),get=lookup(h);
   assert.match(get('road-browse-status').textContent,/当前果效无目标遭遇.*用果试算.*未生效/);
-  assert.match(get('road-near-plan-rows').innerHTML,/粉香香.*谜芝果/s);
-  assert.doesNotMatch(get('road-near-plan-rows').innerHTML,/data-preview|预约追踪/);
+  assert.match(get('list').innerHTML,/粉香香.*谜芝果/s);
+  assert.equal(get('road-near-plans').hidden,true);assert.match(get('list').innerHTML,/data-fruit-plan=/);
   assert.equal(get('list').rows.some(r=>r.dataset.id==='682'&&!r.disabled),false);
   assert.equal(JSON.stringify(h.snapshot()),actual);assert.equal(a.eats(),0);assert.deepEqual(h.actions,[]);
   // 玩家手动使果效真正生效的只读新快照，必须直接恢复实际候选，不用再找下一个闪点。
@@ -97,7 +97,7 @@ test('图鉴查候选遇到最早投球失败或未知时保留只读个体，�
   const get=lookup(h);assert.match(get('road-browse-status').textContent,expected);
   const row=get('list').rows.find(r=>r.dataset.id==='682');
   assert.ok(row?.disabled);row.onclick?.();assert.equal(a.eats(),0);assert.deepEqual(h.actions,[]);
-  if(id===23192&&!gold)assert.match(get('road-near-plan-rows').innerHTML,/金色蔓莓果/);
+  if(id===23192&&!gold)assert.match(get('list').innerHTML,/金色蔓莓果/);
  }
 });
 
@@ -115,4 +115,33 @@ test('图鉴查找本批未命中留在远K后，真实遭遇条件变化回核�
  environment='B';assert.equal(update().view.K,K);
  get('pc-road-next').onclick();assert.equal(update().view.K,BASE+400);
  environment='A';assert.equal(update().view.K,BASE+400);
+});
+
+test('普通智能吃果也能识别朋友狩猎 K+6 粉香香谜芝果方案，不依赖只读图鉴预演',()=>{
+ const c=load({Date:BeijingDate}),s=fixture(58225),engine=c.PCG_ENCOUNTERS.create(s,NOW),odds=c.PCG_ACTUAL_ODDS.create(s,NOW),before=JSON.stringify(s);
+ const hit={gap:K-BASE,k:K,tier:c.PCG_ROAD_SHINY.tierOf(c.PCG_ROAD_SHINY.wildRoll(s,K))},rows=c.PCG_ROUTING.build(s,BASE,K,engine,ch=>odds.eligible(ch,hit.tier));
+ const opt={base:BASE,now:NOW,includeNonBonusForms:'bonus',mode:'bonus',name:'',tier:'all',selected:['golden-razz-berry'],lead:5,etaFor:()=>[10000,20000],retryAt:{}};
+ const regular=c.PCG_TARGET_BERRIES.createPreview()(s,hit,rows,opt),discovery=c.PCG_TARGET_BERRIES.discover(s,{ready:true,base:BASE,merged:[hit]},opt);
+ for(const p of [regular.best,discovery]){
+   assert.equal(p?.track?.id,682);assert.deepEqual(Array.from(p.keys),['enigma-berry']);assert.equal(p.track.entryK,K-4);
+   const plan=c.PCG_TARGET_BERRIES.opportunityPlan(p,s,opt);assert.equal(plan.ready,true);assert.equal(plan.key,'enigma-berry');
+ }
+ assert.equal(JSON.stringify(s),before);
+});
+
+test('图鉴查候选与自动用果统一：点击黄色精灵才建立预约，实际果效生效后转为普通追踪',async()=>{
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();
+ const get=lookup(h),keys=[];h.ctx.PCG_BERRY_ACTIONS.eat=async(key,valid)=>{
+   keys.push(key);assert.equal(valid(),true);const live=h.snapshot();
+   h.setSave({...live,buffs:{...live.buffs,dex:{key,until:NOW+3600000}}});
+   return {ok:true,clicked:true};
+ };
+ const readonly=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(readonly?.disabled);
+ get('auto-track').onchange({target:{checked:true}});get('track-berry').onclick();h.tick();await new Promise(setImmediate);
+ assert.deepEqual(keys,[],'只搜索和打开智能模式不应消费');
+ const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(yellow&&!yellow.disabled,get('list').innerHTML);assert.match(get('list').innerHTML,/需谜芝果.*可预约/);
+ assert.equal(get('preview').hidden,true);assert.equal(get('road-near-plans').hidden,true);
+ yellow.onclick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry']);assert.match(get('track').innerHTML,/粉香香/);assert.ok(h.snapshot().buffs.dex);
+ assert.ok(get('list').rows.some(r=>r.dataset.id==='682'&&!r.dataset.fruitPlan&&!r.disabled));
 });

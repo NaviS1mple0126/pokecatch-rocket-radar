@@ -264,3 +264,17 @@
 #pc-hud #pc-nursery-task-belue-detail .pc-nursery-feed-fruit{grid-template-columns:1fr}
 #pc-hud #pc-nursery-task-belue-detail select{min-width:0;max-width:100%;font-size:12px}
 #pc-hud #pc-nursery-task-belue-status{font-size:12px;color:#bfc9d8}
+
+/* 名单选择页：按实际面板高度分配空间，候选列表负责滚动，确认区不随列表移动。
+   极矮窗口保留外层滚动作为兜底，不裁切搜索、恢复操作或确认按钮。 */
+#pc-hud .pc-widget:has(#pc-growth-panel:not([hidden]) #pc-growth-nursery-body:not([hidden]) #pc-nursery-task-picker:not([hidden])){height:min(860px,var(--pc-fit-height,calc(var(--pc-view-height,100dvh) - 24px)))}
+#pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) #pc-growth-nursery-body:not([hidden]) #pc-nursery-task-picker:not([hidden])){flex:1 1 auto}
+#pc-hud :is(#pc-growth-panel,#pc-growth-nursery-body,.pc-nursery-task):has(#pc-nursery-task-picker:not([hidden])),
+#pc-hud #pc-nursery-task-picker:not([hidden]),
+#pc-hud #pc-nursery-task-picker :is(#pc-nursery-task-pick-train,#pc-nursery-task-pick-parent):not([hidden]){display:flex;flex:1 1 auto;flex-direction:column;min-height:0;min-width:0}
+#pc-hud #pc-nursery-task-picker :is(.pc-nursery-bar,.pc-nursery-filters,.pc-nursery-market-controls,.pc-nursery-picker-pages),
+#pc-hud .pc-nursery-task:has(#pc-nursery-task-picker:not([hidden]))>:is(.pc-nursery-master,#pc-nursery-task-message,.pc-nursery-recovery){flex-shrink:0}
+#pc-hud #pc-nursery-task-picker .pc-nursery-choices{flex:1 1 0;min-height:72px;max-height:none}
+#pc-hud #pc-nursery-task-picker .pc-nursery-picker-footer{flex:0 0 auto;position:sticky;bottom:0;z-index:2;background:var(--pc-card);border-top:1px solid var(--pc-line);padding:7px 0 2px;margin:0;justify-content:space-between}
+#pc-hud .pc-nursery-picker-footer button{min-height:34px}
+#pc-hud #pc-nursery-task-parent-limit{flex:0 0 100%;min-width:0;overflow-wrap:anywhere;font-size:12px;color:var(--pc-muted)}

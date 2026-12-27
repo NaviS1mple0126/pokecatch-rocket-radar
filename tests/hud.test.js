@@ -188,7 +188,7 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
 test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认勾选，自动抓取仍关闭', () => {
   const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
   assert.deepEqual(checked.map(tag => tag.match(/id="([^"]+)"/)[1]).sort(),
-    ['pc-auto-track', 'pc-sweep-ban', 'pc-sweep-borrow']);
+    ['pc-auto-track', 'pc-candy-ranked', 'pc-candy-shiny', 'pc-sweep-ban', 'pc-sweep-borrow']);
   assert.equal(ui.defaults.autoTrack, true);
   assert.equal(ui.defaults.filterDex, true);
   assert.equal(ui.defaults.includeNonBonusForms, false);

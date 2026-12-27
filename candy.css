@@ -1,0 +1,23 @@
+#pc-hud .pc-candy{display:grid;gap:7px;min-width:0;padding:5px}
+#pc-hud .pc-candy [hidden]{display:none!important}
+#pc-hud .pc-candy-top,#pc-hud .pc-candy-fields,#pc-hud .pc-candy-actions,#pc-hud .pc-candy-page,#pc-hud .pc-candy-filters{display:flex;align-items:center;flex-wrap:wrap;gap:5px;justify-content:space-between}
+#pc-hud .pc-candy-stock{display:flex;flex-wrap:wrap;gap:4px}
+#pc-hud .pc-candy-stock span{font-size:12px;background:#30323b;padding:4px 6px;border-radius:5px}
+#pc-hud .pc-candy-stock small,#pc-hud .pc-candy-member small,#pc-hud .pc-candy-row small,#pc-hud #pc-candy-budget small{display:block;font-size:12px;color:#bfcbd8}
+#pc-hud .pc-candy-icon{width:18px;height:18px;vertical-align:middle;object-fit:contain}
+#pc-hud .pc-candy input[type=search]{width:100%;margin:4px 0;min-width:0}
+#pc-hud .pc-candy input[type=number]{width:85px;max-width:100%;min-width:0}
+#pc-hud .pc-candy-fields label{min-width:0;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#pc-hud .pc-candy-fields select{max-width:100%}
+#pc-hud .pc-candy-row{display:flex;align-items:center;gap:7px;width:100%;text-align:left;margin:3px 0;padding:5px;min-height:36px}
+#pc-hud .pc-candy-row>span:not(.pc-mon-thumb),#pc-hud .pc-candy-member>span:not(.pc-mon-thumb){flex:1;min-width:0;overflow-wrap:anywhere}
+#pc-hud .pc-candy-member{display:flex;align-items:center;gap:8px;margin-block:7px}
+#pc-hud #pc-candy-reserve{margin-block:8px;color:#c9d2df}
+#pc-hud #pc-candy-reserve label{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:3px}
+#pc-hud #pc-candy-budget{border-left:3px solid #e46282;padding:7px;background:#2d2731;margin-block:6px;overflow-wrap:anywhere}
+#pc-hud .pc-candy-table{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,.8fr));gap:3px;font-size:12px;text-align:right;margin:7px 0}
+#pc-hud .pc-candy-table>:nth-child(4n+1){text-align:left}
+#pc-hud .pc-candy-table b{color:#ffd58e}
+#pc-hud .pc-candy-hint{font-size:12px;color:#c7d1e0;margin-block:5px}
+#pc-hud .pc-candy-actions button{flex:1;min-height:34px}
+#pc-hud #pc-candy-start:not(:disabled){background:#b92745;color:#fff}

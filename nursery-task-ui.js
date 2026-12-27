@@ -91,13 +91,13 @@
       <div id="pc-nursery-task-pick-train">
         ${filters('train-','训练',true)}${pages('train-')}
         <div id="pc-nursery-task-target" class="pc-nursery-choices"></div>
-        <div class="pc-nursery-bar"><label>目标等级 <input type="number" id="pc-nursery-task-level" min="1" max="100" value="100"></label>${btn('add','加入训练名单')}</div>
+        <div class="pc-nursery-bar pc-nursery-picker-footer"><label>目标等级 <input type="number" id="pc-nursery-task-level" min="1" max="100" value="100"></label>${btn('add','加入训练名单')}</div>
       </div>
       <div id="pc-nursery-task-pick-parent">
         ${filters('parent-','蛋亲代')}
         <div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option></select><small>常规蛋种参考价值</small></div>
         ${pages('parent-')}<div id="pc-nursery-task-parent-target" class="pc-nursery-choices"></div>
-        <div class="pc-nursery-bar"><label>目标数量 <input type="number" id="pc-nursery-task-parent-qty" min="1" step="1" placeholder="各自上限" aria-label="新蛋种统一自定义目标数量（留空各自上限）"> 只</label><small id="pc-nursery-task-parent-limit"></small>${btn('parent-add','加入繁育名单')}</div>
+        <div class="pc-nursery-bar pc-nursery-picker-footer"><label>目标数量 <input type="number" id="pc-nursery-task-parent-qty" min="1" step="1" placeholder="各自上限" aria-label="新蛋种统一自定义目标数量（留空各自上限）"> 只</label>${btn('parent-add','加入繁育名单')}<small id="pc-nursery-task-parent-limit"></small></div>
       </div>
     </div>
     <div id="pc-nursery-task-settings" hidden>

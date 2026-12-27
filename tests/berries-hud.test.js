@@ -15,8 +15,8 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
         classList: { contains: () => false, toggle() {} }, setAttribute() {}, querySelectorAll: () => el.rows,
         get innerHTML() { return el.html || ''; }, set innerHTML(html) {
           el.html = html;
-          if (id === 'pc-list') el.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)]
-            .map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+          if (id === 'pc-list') el.rows = [...html.matchAll(/<button[^>]*?data-id="(\d+)" aria-pressed="(true|false)"[^>]*>/g)]
+            .map(m => ({ dataset: { id: m[1], ...(/data-fruit-plan="1"/.test(m[0])?{fruitPlan:'1'}:{}) }, active: m[2] === 'true', disabled:/\sdisabled(?:\s|=)/.test(m[0]) }));
           else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], element(m[1]));
         } };
       return el;
@@ -75,7 +75,7 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
         get innerHTML() { return e.html || ''; }, set innerHTML(html) {
           e.html = html;
           if (id === 'pc-preview') e.rows = [...html.matchAll(/data-preview="(\d+)"/g)].map(m => ({ dataset: { preview: m[1] } }));
-          else if (id === 'pc-list') e.rows = [...html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g)].map(m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+          else if (id === 'pc-list') e.rows = [...html.matchAll(/<button[^>]*?data-id="(\d+)" aria-pressed="(true|false)"[^>]*>/g)].map(m => ({ dataset: { id: m[1], ...(/data-fruit-plan="1"/.test(m[0])?{fruitPlan:'1'}:{}) }, active: m[2] === 'true', disabled:/\sdisabled(?:\s|=)/.test(m[0]) }));
           else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], el(m[1]));
         } };
       return e;
@@ -110,21 +110,20 @@ test('遭遇果拓展从无目标到百变怪，管理冲突或人工停止取�
     await new Promise(resolve => setImmediate(resolve)); timers[0]();
     nodes.get('pc-tab-road').onclick();
     nodes.get('pc-preview-berry').onclick();
-    assert.match(nodes.get('pc-preview').innerHTML, /百变怪/);
-    assert.match(nodes.get('pc-preview').innerHTML, /仅预演/);
-    assert.match(nodes.get('pc-preview').innerHTML, /蕉香果/);
+    assert.match(nodes.get('pc-list').innerHTML, /百变怪/);
+    assert.match(nodes.get('pc-list').innerHTML, /仅预演/);
+    assert.match(nodes.get('pc-list').innerHTML, /蕉香果/);
     timers[0](); assert.deepEqual(attempts, []);
     if (mode === 'preview') continue;
     if (mode === 'managed') nodes.get('pc-berry-list').onchange({ target: { dataset: { berry: 'bluk-berry' }, checked: true } });
     nodes.get('pc-track-berry').onclick();
-    assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'));
+    assert.ok(!nodes.get('pc-list').rows.some(row => row.dataset.id === '132'&&!row.dataset.fruitPlan));
     if (mode === 'manual' || mode === 'failed') {
       nodes.get('pc-panel').hidden = false;
       nodes.get('pc-preview').querySelector = sel => sel === 'details[open]' ? { open: true } : null;
       timers[0](); assert.deepEqual(attempts, []);
-      nodes.get('pc-preview').rows[0].onclick();
-      nodes.get('pc-preview').rows[0].onclick();
-      assert.equal(nodes.get('pc-preview').inert, true);
+      const row=nodes.get('pc-list').rows.find(r=>r.dataset.fruitPlan==='1'&&!r.disabled);assert.ok(row);row.onclick();row.onclick();
+      assert.equal(attempts.length,1);
     }
     timers[0]();
     if (mode === 'managed') {
@@ -158,7 +157,7 @@ test('星桃果到期续吃期间暂停进图，生效确认后保留追踪并�
       get innerHTML() { return el.html || ''; },
       set innerHTML(html) {
         el.html = html;
-        if (id === 'pc-list') el.rows = Array.from(html.matchAll(/data-id="(\d+)" aria-pressed="(true|false)"/g), m => ({ dataset: { id: m[1] }, active: m[2] === 'true' }));
+        if (id === 'pc-list') el.rows = Array.from(html.matchAll(/<button[^>]*?data-id="(\d+)" aria-pressed="(true|false)"[^>]*>/g), m => ({ dataset: { id: m[1], ...(/data-fruit-plan="1"/.test(m[0])?{fruitPlan:'1'}:{}) }, active: m[2] === 'true', disabled:/\sdisabled(?:\s|=)/.test(m[0]) }));
         else for (const m of html.matchAll(/id="([^"]+)"/g)) if (!nodes.has(m[1])) nodes.set(m[1], element(m[1]));
       }
     };

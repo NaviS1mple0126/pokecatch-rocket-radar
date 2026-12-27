@@ -13,16 +13,23 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
   const get=id=>fixture.querySelector('#pc-nature-'+id),wrap=fixture.querySelector('.pc-nature-wrap');
   if(document.getElementById('pc-nature-start')===get('start'))throw Error('真实控制器与合成性格测试未隔离');
   const scope='123:55|all',P=PCG_NATURE_PLANNER,mons=['self1','self2'].map(uid=>({uid,id:373,baseId:373,td:4,level:76,rank:3,shiny:true,eligible:true,location:'pc',taste:{h:'spe',up:{def:15},n:6,sw:{}},needsTopUp:true}));
-  let starts=0;
+  let starts=0,split=false;
   try{
    const snap=({uid,horizon})=>{const m=mons.find(x=>x.uid===uid);return {scope,observedAt:Date.now(),safe:true,sourceReady:true,mon:m,stock:Object.fromEntries(P.ITEMS.map(k=>[k,0])),forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,horizon),
-      shop:{bp:9000,prices:P.prices},recommendation:{output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}}};};
+      shop:{bp:9000,prices:P.prices},recommendation:{output:split?{kind:'mixed'}:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'},detail:{...(split?{splitStab:true,moves:{atk:{name:'地震',category:'phys'},spa:{name:'流星群',category:'spec'}}}:{}),stats:{hp:400,atk:210,def:180,spa:260,spd:200,spe:180},stabMoves:[{type:'dragon',move:{key:'draco-meteor',name:'流星群',category:'spec',power:130,accuracy:83.6,stab:true,level:95,maxLevel:100}},{type:'flying',move:{key:split?'earthquake':'hurricane',name:split?'地震':'暴风',category:split?'phys':'spec',power:110,accuracy:80,stab:true,level:90,maxLevel:100}}]}}};};
    const ui=PCG_NATURE_UI.bind(id=>fixture.querySelector('#'+id),{scopeRead:()=>scope,planner:P,visible:()=>true,session:{state:()=>({phase:'off'}),start:()=>starts++,stop(){}},
       inventoryRead:r=>({scope,filter:r.filter,shinyOnly:r.shinyOnly,complete:true,offset:0,total:2,rows:mons,nextOffset:null}),statusRead:snap});
    ui.pulse(true);get('list').querySelector('[data-nature-uid="self2"]').click();const exactSecond=get('recipient').textContent.includes('self2');get('back').click();const first=get('list').querySelector('button');first.querySelector('b').textContent='同名精灵・特别长的形态名称'.repeat(6);
    const listFits=wrap.scrollWidth<=wrap.clientWidth+1&&get('list').querySelectorAll('button').length===2;first.click();
    const roleButtons=[...get('recommendation').querySelectorAll('[data-nature-role]')],rolesFit=roleButtons.length===3&&roleButtons.every(b=>b.getBoundingClientRect().height>=32);
-   roleButtons.find(b=>b.dataset.natureRole==='custom').click();
+   const basis=get('recommendation').querySelector('details');basis.open=true;const typedRows=[...basis.querySelectorAll('.pc-nature-type-move')];
+   const twoTypes=typedRows.length===2&&typedRows.every(e=>e.getBoundingClientRect().height>0&&e.scrollWidth<=e.clientWidth+1&&e.textContent.includes('尚未达到学习等级'))&&/龙系.*流星群.*飞行系.*暴风/.test(basis.textContent);
+   basis.open=false;
+   split=true;get('back').click();get('list').querySelector('button').click();
+   const mixed=get('mixed'),dualButtons=[...mixed.querySelectorAll('[data-nature-attack]')],dualInitial=dualButtons.length===4&&get('start').disabled&&dualButtons.every(b=>b.scrollWidth<=b.clientWidth+1);
+   mixed.querySelector('[data-nature-attack="atk:spe"]').click();
+   const dual=dualInitial&&/勇敢.*攻击.*速度/.test(get('target-label').textContent)&&mixed.querySelector('[data-nature-attack="atk:spe"]').getAttribute('aria-pressed')==='true';
+   split=false;get('back').click();get('list').querySelector('button').click();get('recommendation').querySelector('[data-nature-role="custom"]').click();
    const select=(k,value)=>{get(k).value=value;get(k).dispatchEvent(new Event('change',{bubbles:true}));};
    select('name','spa:def');
    const byName=get('flavor').value==='spa'&&get('down').value==='def'&&get('target-label').textContent.includes('慢吞吞');
@@ -68,7 +75,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
    const preRefresh=state();
    // Emulate the normal UI heartbeat with a freshly read quote after layout settling.
    ui.pulse(true);const afterAction=state(),action=initialAction&&actionReady()&&afterAction.plan===bill&&afterAction.chosen===beforeAction.chosen&&afterAction.originalControllerUsesOriginal;
-   return {listFits,closed,compare,fits,forecast,hit,rolesFit,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&who.textContent.includes('内敛'),visibleTogether,returnBar,action,risk:who.textContent.includes('清空')&&who.textContent.includes('购买')&&who.textContent.includes('防御'),starts,
+   return {listFits,closed,compare,fits,forecast,hit,rolesFit,twoTypes,dual,cardRows,checkAligned,noCover,advancedNotCovered,desktopWidth,settingsAccessible,quoteFits,custom:custom&&bill.includes('蓝色')&&who.textContent.includes('内敛'),visibleTogether,returnBar,action,risk:who.textContent.includes('清空')&&who.textContent.includes('购买')&&who.textContent.includes('防御'),starts,
       ...(hit&&action?{}:{diagnostic:{initialAction,beforeAction,preRefresh,afterAction,geometry:{button:rect(start),hit:rect(focus),stack:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,6).map(rect),scroll:rect(scroll),offset:scroll?.scrollTop,scrollHeight:scroll?.scrollHeight,clientHeight:scroll?.clientHeight,
         footer:rect(start.closest('.pc-nature-footer')),footerPosition:getComputedStyle(start.closest('.pc-nature-footer')).position,tabs:rect(document.querySelector('#pc-growth-panel>.pc-growth-tabs')),viewport:[innerWidth,innerHeight]}}})};
   }finally{body.replaceChildren(...saved);if(widget)widget.style.width=originalWidth||'';}
@@ -76,7 +83,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
  for(const [width,height] of [[320,640],[360,700],[390,720],[560,760],[1280,820],[1440,900],[560,400]]){
   await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sourceSession);await delay(150);
   const result=await controls('('+measure.toString()+')()');
-  assert.deepEqual(result,{listFits:true,closed:true,compare:true,fits:true,forecast:11,hit:true,rolesFit:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,visibleTogether:true,returnBar:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
+  assert.deepEqual(result,{listFits:true,closed:true,compare:true,fits:true,forecast:11,hit:true,rolesFit:true,twoTypes:true,dual:true,cardRows:true,checkAligned:true,noCover:true,advancedNotCovered:true,desktopWidth:true,settingsAccessible:true,quoteFits:true,custom:true,visibleTogether:true,returnBar:true,action:true,risk:true,starts:0},width+'×'+height+' '+JSON.stringify(result));
  }
  // Real pointer hit verification of the native card bridge. The public game
  // uses a Promise-queued card with UID only on the source PC/team tile.

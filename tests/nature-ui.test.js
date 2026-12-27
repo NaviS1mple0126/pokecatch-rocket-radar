@@ -103,3 +103,11 @@ test('两条方案先显示不同减项、价差、损失；无可执行方案�
  f.stock[P.RAINBOW]=100;f.stock[P.ITEM.spa]=100;f.state({bp:4000});f.pulse();
  assert.match(html(),/购买费用相同/);assert.match(html(),/重抽会清空原培养/);assert.equal(f.starts.length,0);
 });
+
+test('满足双本系双攻条件时，优先展示减速保留双攻的勇敢、冷静，同时保留单攻专精；确认绑定所选减项',async()=>{
+ const m=mk(1,{h:'spe',up:{atk:23},n:8,sw:{}}),rec={output:{kind:'mixed'},detail:{splitStab:true,moves:{atk:{name:'地震',category:'phys'},spa:{name:'流星群',category:'spec'}},stabMoves:[{type:'ground',move:{name:'地震',category:'phys'}},{type:'dragon',move:{name:'流星群',category:'spec'}}]}};
+ const f=fixture([m],rec),{get}=f;f.open('m1');assert.match(get('mixed').innerHTML,/保留双攻.*勇敢.*冷静.*单攻专精.*固执.*内敛/);assert.equal(get('start').disabled,true);
+ get('mixed').onclick(dispatch('natureAttack','spa:spe'));assert.match(get('target-label').textContent,/冷静.*特攻.*速度/);assert.equal(f.starts.length,0);
+ get('mixed').onclick(dispatch('natureAttack','atk:spe'));assert.match(get('target-label').textContent,/勇敢.*攻击.*速度/);assert.match(get('start').textContent,/确认补满攻击/);assert.equal(f.starts.length,0);
+ await get('start').onclick();assert.equal(f.starts.length,1);assert.equal(f.starts[0].target.up,'atk');assert.equal(f.starts[0].target.dn,'spe');
+});

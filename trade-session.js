@@ -199,7 +199,7 @@
     if(!plan)return false;
     await revoke();if(policy(p.scope)?.[j.kind]!==true)return false;
     pausedRequested=false;
-    await persist({v:1,id:prior?.id||String(now())+'-auto',ledger,plan,jobs:rows,settingStamp:[!!speed,cfg.loss,cfg.budget??null],seq:prior?.seq??0,active:true,pending:null});
+    await persist({v:1,id:prior?.id||String(now())+'-auto',ledger,plan,jobs:rows,settingStamp:[!!speed,cfg.loss,cfg.budget??null,cfg.attempts??null],seq:prior?.seq??0,active:true,pending:null});
     return true;
    }catch(e){await protect(e.message||'自动交换记录核实失败');return false;}finally{running=false;}
   }
@@ -276,7 +276,7 @@
    if(!s)return null;
    const p=rec.plan,{fees}=tally(rec),net=fees.success+fees.loss+fees.locked;
    for(const j of rec.jobs){
-    if(j.state!=='queued'||j.notBefore>now()||!permits(j)||!budgetOK(j,j.kind)||!owned(s,j)||j.tries.length>=(j.attemptCap??p.maxAttempts)||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
+    if(j.state!=='queued'||j.notBefore>now()||!permits(j)||!standingAttemptAllows(j,j.kind)||!budgetOK(j,j.kind)||!owned(s,j)||j.tries.length>=(j.attemptCap??p.maxAttempts)||!nat(s.wallets?.[j.walletKey])||s.wallets[j.walletKey]<j.fee||
        net+j.fee>p.maxCost||fees.loss>p.maxLoss||
        !s.quotas?.some(q=>q.tier===j.tier&&q.available>0)||j.kind==='post'&&!(s.slots>0))continue;
     return {j,kind:j.kind};
@@ -284,7 +284,7 @@
    if(p.allowCancel&&p.speedMode===true&&s.withdrawSupported===true&&positive(marketTime(s))&&marketTime(s)+5*60000<p.resetAt){
     for(const j of rec.jobs){const t=j.state==='open'&&j.kind==='post'&&!j.noRetry&&j.tries.length<(j.attemptCap??p.maxAttempts)&&j.tries.at(-1),o=t&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
      const q=s.quotas?.find(q=>q.tier===j.tier);
-     if(!(j.notBefore>now())&&permits(j,'withdraw')&&budgetOK(j,'withdraw')&&j.paid!==false&&[0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-marketTime(s)>=30*60000&&j.speedSkipOrder!==t.orderId&&
+     if(!(j.notBefore>now())&&permits(j,'withdraw')&&standingAttemptAllows(j,'withdraw')&&budgetOK(j,'withdraw')&&j.paid!==false&&[0,1].includes(j.tier)&&o?.speedReturn===true&&o.tier===j.tier&&o.shiny===true&&o.world===true&&o.day===p.day&&o.expires-marketTime(s)>=30*60000&&j.speedSkipOrder!==t.orderId&&
        q&&nat(q.reserved)&&q.reserved>0&&q.cap-q.used-q.reserved+1>0&&nat(s.wallets?.[j.walletKey])&&s.wallets[j.walletKey]>=j.fee&&net+j.fee<=p.maxCost&&fees.loss+j.fee<=p.maxLoss)return {j,kind:'withdraw',orderId:t.orderId};
     }
    }
@@ -317,23 +317,63 @@
     else notice('running','已核对本次原生交易');
    }finally{release();}
   }
-  // Apply changed settings after a pending native UI transaction settles. This
-  // also works when no new recommendation exists, including restores. No
-  // original per-UID attempt limit is enlarged; all grants stay day-bounded.
+  // Standing settings are durable, account-scoped authorization. Only active
+  // jobs from that same standing mode/day can use it. Never resurrect a settled
+  // or paused job, and never increase a manual order's per-UID grant.
+  function revisedAttempts(j,s,p,cfg){
+   const prior=j.attemptCap??p.maxAttempts,desired=cfg?.attempts;
+   if(!j.recurring||j.kind!=='post'||!cfg?.post||j.noRetry||(j.issueDay||p.day)!==p.day||
+      !['open','queued'].includes(j.state)||!positive(desired)||desired>20)return prior;
+   // A lower cap means no more new attempts, not erasing actual paid attempts.
+   if(desired<=prior)return Math.max(j.tries.length,desired);
+   if(![0,1].includes(j.tier))return prior;
+   if(j.state==='queued'){
+    const last=j.tries.at(-1);
+    return owned(s,j)&&(!last||last.result?.retryable===true&&['restored','withdrawn'].includes(last.result.outcome))?desired:prior;
+   }
+   const t=j.tries.at(-1),o=t&&!t.result&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
+   // Widen only the same exact still-open order when the native failure forecast
+   // authorizes reconsideration; all payment/collection rechecks remain native.
+   return s.withdrawSupported===true&&o&&(o.no===true||o.speedReturn===true&&o.expires-marketTime(s)>=30*60000)&&!o.ready&&o.no!==false&&o.world===true&&o.shiny===true&&o.day===p.day&&o.tier===j.tier&&j.speedSkipOrder!==t.orderId?desired:prior;
+  }
+  const standingAttemptAllows=(j,kind)=>{const cfg=j?.recurring&&policy(rec.plan.scope),n=cfg?.attempts;return !['post','withdraw'].includes(kind)||n==null||positive(n)&&n<=20&&j.tries.length<n;};
   async function syncStandingSpeed(s){
    const p=rec.plan,cfg=policy(p.scope);if(!cfg||!proof(s,p)||!rec.jobs.some(j=>j.recurring&&j.kind==='post'&&!j.noRetry&&['open','queued'].includes(j.state)))return;
-   const want=cfg.post&&cfg.speed&&s.withdrawSupported===true&&rec.jobs.some(j=>j.recurring&&j.kind==='post'&&(j.attemptCap??p.maxAttempts)>1&&!j.noRetry);
-   const stamp=[!!want,cfg.loss,cfg.budget??null];if(eq(stamp,rec.settingStamp))return;
+   let rows=rec.jobs.map(j=>j.recurring&&j.kind==='post'?{...j,attemptCap:revisedAttempts(j,s,p,cfg)}:j);
+   const want=cfg.post&&cfg.speed&&s.withdrawSupported===true&&rows.some(j=>j.recurring&&j.kind==='post'&&['open','queued'].includes(j.state)&&(j.issueDay||p.day)===p.day&&(j.attemptCap??p.maxAttempts)>1&&!j.noRetry);
+   rows=rows.map(j=>j.recurring&&j.kind==='post'&&['open','queued'].includes(j.state)&&(j.issueDay||p.day)===p.day&&!j.noRetry?{...j,paid:!!want}:j);
+   const stamp=[!!want,cfg.loss,cfg.budget??null,cfg.attempts??null];
+   if(eq(stamp,rec.settingStamp)&&eq(rows,rec.jobs))return;
    const fees=tally(rec).fees,prev=tally({jobs:rec.jobs.filter(j=>j.issueDay&&j.issueDay!==p.day)}).fees,base=archived(rec,p.day),d=dayState(rec,p.day);
    const spent=fees.success+fees.loss+fees.locked,oldDay=prev.success+prev.loss+prev.locked;
    const remaining=Math.max(0,(cfg.budget??Number.MAX_SAFE_INTEGER)-base.success-base.loss);
-   const bound=spent+rec.jobs.reduce((n,j)=>n+(j.state==='queued'?j.fee:0),0)+(want?Math.max(0,cfg.loss-d.loss):0);
-   // A tighter cap cannot invalidate already-accounted steps. The per-action
-   // day guard takes precedence when historical steps exceed the new setting.
+   const bound=spent+rows.reduce((n,j)=>n+(j.state==='queued'?j.fee:0),0)+(want?Math.max(0,cfg.loss-d.loss):0);
+   // The per-action daily guard is still authoritative when already-accounted
+   // steps exceed a newly lowered budget. Never reset the historical ledger.
    const maxCost=Math.max(spent,p.jobs.reduce((n,j)=>n+j.fee,0),Math.min(Number.MAX_SAFE_INTEGER,remaining+oldDay,bound));
    const maxLoss=Math.max(fees.loss,want?prev.loss+cfg.loss-base.loss:0);
-   const plan=normalize({...p,maxCost,maxLoss,speedMode:!!want&&maxLoss>0,allowCancel:!!want&&maxLoss>0});
-   if(!plan)return;await revoke();await persist({...rec,settingStamp:stamp,plan,jobs:rec.jobs.map(j=>j.recurring&&j.kind==='post'?{...j,paid:!!want}:j)});
+   const maxAttempts=Math.max(p.maxAttempts,...rows.map(j=>j.attemptCap??p.maxAttempts));
+   const plan=normalize({...p,maxCost,maxLoss,maxAttempts,speedMode:!!want&&maxLoss>0,allowCancel:!!want&&maxLoss>0});
+   if(!plan)return;await revoke();await persist({...rec,settingStamp:stamp,plan,jobs:rows});
+  }
+  function openWaitReason(s){
+   const cfg=policy(rec.plan.scope),p=rec.plan,d=dayState(rec,p.day);
+   if(!cfg?.post||!cfg.speed)return '等待挂单结果，暂时没有其他可执行交换';
+   const reasons=new Set();
+   for(const j of rec.jobs.filter(j=>j.state==='open'&&j.kind==='post'&&j.recurring)){
+    const t=j.tries.at(-1),o=t&&offers(s).find(o=>orderId(o)===t.orderId&&matches(o,j));
+    if(!o||o.world!==true||o.shiny!==true||o.day!==p.day){reasons.add('订单身份或状态待核实');continue;}
+    if(![0,1].includes(j.tier)){reasons.add('稀有挂单等待自然结算');continue;}
+    if(j.noRetry||j.speedSkipOrder===t.orderId){reasons.add('此单不再主动重试');continue;}
+    if(o.expires-marketTime(s)<30*60000){reasons.add('临近到期，等待免费结算');continue;}
+    if(o.speedReturn!==true){reasons.add('预计成交或省时条件未核实');continue;}
+    if(j.tries.length>=(j.attemptCap??p.maxAttempts)){reasons.add('已达该单尝试上限');continue;}
+    if(d.loss+j.fee>cfg.loss){reasons.add('额外损失额度不足');continue;}
+    if(d.net+j.fee>(cfg.budget??Number.MAX_SAFE_INTEGER)){reasons.add('每日总费用额度不足');continue;}
+    if(!(s.wallets?.[j.walletKey]>=j.fee)){reasons.add('地区余额不足');continue;}
+    reasons.add('原生额度或安全条件待核实');
+   }
+   return reasons.size?'等待挂单结算 · '+[...reasons].join('；'):'等待挂单结果，暂时没有其他可执行交换';
   }
   async function pulse(){
    if(running||!rec||storageUncertain)return;running=true;
@@ -346,9 +386,9 @@
     if(rec.pending?.phase==='sent'){
      const p=rec.pending;
      if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){await finishUnsubmitted(permits(rec.jobs[p.index],p.kind)?s.unsubmitted.reason:'本模式已关闭',s.unsubmitted.skip===true||!permits(rec.jobs[p.index],p.kind));return;}
-     if(!permits(rec.jobs[p.index],p.kind)){
-      const reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p))await finishUnsubmitted('本模式已关闭',true);
-      else if(rec.active)await protect('本模式已关闭，等待原生交易结果，不重复执行');
+     if(!permits(rec.jobs[p.index],p.kind)||!standingAttemptAllows(rec.jobs[p.index],p.kind)){
+      const enabled=permits(rec.jobs[p.index],p.kind),reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p))await finishUnsubmitted(enabled?'尝试上限已调整，本笔未提交':'本模式已关闭',!enabled);
+      else if(rec.active)await protect('托管设置已关闭或尝试上限已调整，等待原生交易结果，不重复执行');
       return;
      }
      // Advance only one native click per actively guarded pulse. Never hold the
@@ -357,7 +397,7 @@
       held=true;
       try{
        const fresh=await source();
-       if(!pausedRequested&&permits(rec.jobs[p.index],p.kind)&&budgetOK(rec.jobs[p.index],p.kind)&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
+       if(!pausedRequested&&permits(rec.jobs[p.index],p.kind)&&standingAttemptAllows(rec.jobs[p.index],p.kind)&&budgetOK(rec.jobs[p.index],p.kind)&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
         const reply=await act({scope:rec.plan.scope,action:p.action,kind:'advance'});
         // Persist the native order/receipt as soon as its confirmation resolves;
         // do not leave a full scheduler interval for a refresh to erase the binding.
@@ -380,7 +420,7 @@
     if(!current(s)||!guard(false)){notice('waiting',s.reason||'等待当前游戏操作完成');return;}
     await syncStandingSpeed(s);
     if(!armed&&!await rearm(s))return;
-    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting','等待挂单结果，暂时没有其他可执行交换');return;}if(rec.jobs.some(j=>j.recurring&&j.state==='queued'&&permits(j)&&owned(s,j)&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts))){notice('waiting','等待额度、费用或空挂单位');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
+    const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting',openWaitReason(s));return;}if(rec.jobs.some(j=>j.recurring&&j.state==='queued'&&permits(j)&&owned(s,j)&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts))){notice('waiting','等待额度、费用或空挂单位');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
     if(c.kind==='accept'&&(await source(false))?.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
     await execute(s,c);
    }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}

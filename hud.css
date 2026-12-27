@@ -1832,3 +1832,9 @@
 #pc-hud #pc-road-panel .pc-metrics-details > summary:has(#pc-road-comparison[data-inspecting="true"]:not([hidden])) { flex-wrap:wrap; }
 #pc-hud #pc-road-panel #pc-road-comparison[data-inspecting="true"] { order:2;flex:1 0 100%;white-space:normal;overflow-wrap:anywhere; }
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel .pc-metrics-details > summary:has(#pc-road-comparison:not([hidden]):not([data-inspecting="true"])) .pc-phase { display:none; }
+
+/* Projected encounter fruit is a distinct state in the ordinary candidate list. */
+#pc-hud .pc-fruit-candidate-heading{color:#ffd694;font-size:12px;font-weight:700;margin:3px 0 1px}
+#pc-hud .pc-row[data-outcome="fruit"]{border-left:3px solid #dda64e}
+#pc-hud .pc-row[data-outcome="fruit"] .pc-capture-result strong,#pc-hud .pc-fruit-candidate-note{color:#ffd694}
+#pc-hud .pc-row[data-outcome="fruit"]:disabled{opacity:.78;cursor:default}

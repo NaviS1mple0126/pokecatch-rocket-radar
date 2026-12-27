@@ -1,0 +1,109 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const P=require('../candy-planner.js'),S=require('../candy-session.js'),{nurseryHarness}=require('./native-navigation-harness.cjs');
+const stocks=(over={})=>({...Object.fromEntries(P.ITEMS.map(k=>[k,0])),...over});
+const opts=(target,over={})=>({target,reserve:stocks(),policy:'saveRare',...over});
+const sample=()=>({scope:'account',region:'kanto',mon:{uid:'y',id:4,shiny:true,location:'pc',rank:2,level:10,cap:16,xp:10},stock:stocks({'exp-candy-s':20,'exp-candy-m':2,'rare-candy':3}),values:{'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':10},costs:Array.from({length:17},(_,i)=>i>=10&&i<16?100:0),observedAt:1000,safe:true,sourceReady:true});
+test('当前等级上限及部分经验按原生数值，最小神奇消耗，经验糖分组尽量低溢出；目标不超限',()=>{
+ const s=sample(),q=P.plan(s,opts(12));assert.equal(q.end,12);assert.equal(q.use[P.RARE],0);assert.equal(q.amount,190);assert.equal(q.use['exp-candy-m'],1);assert.equal(q.use['exp-candy-s'],9);
+ assert.equal(P.plan(s,opts(17)),null);const save=P.plan(s,opts(16,{reserve:stocks({[P.RARE]:2})}));assert.equal(save.use[P.RARE],1);assert.equal(save.end,15);assert.equal(save.gap,1);
+ const noRare=P.plan(s,opts(16,{policy:'expOnly'}));assert.equal(noRare.use[P.RARE],0);assert.equal(noRare.end,14);
+ const large={...s,stock:stocks({'exp-candy-big':1,[P.RARE]:1})};const custom=P.plan(large,opts(12));assert.equal(custom.use['exp-candy-big'],0);assert.equal(custom.end,11);assert.equal(custom.use[P.RARE],1);assert.equal(custom.gapXp,100);
+ assert.equal(P.plan(large,opts(16)).end,16);
+});
+function fixture(build='9cd34683c1'){
+ const h=nurseryHarness({build}),g=h.namespace.Game,s=h.get();
+ for(const f of ['nature-forecast.js','nature-native.js','candy-planner.js','candy-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
+ const view=sample(),m=g.getMon('y');Object.assign(m,{id:4,rank:2,xp:10,shiny:true,level:10});Object.assign(g.getMon('t'),{xp:0,rank:0,shiny:false});
+ s.items={...view.stock};h.namespace.CONFIG.EXP_CANDIES=Object.fromEntries(P.EXP.map(k=>[k,{xp:view.values[k]}]));
+ g.DEX={4:{},6:{},25:{},1:{}};g.rankOf=m=>m.rank??0;g.capFor=()=>16;g.capped=m=>m.level>=g.capFor(m);g.bagOk=()=>null;g.currentRegion=()=>({key:'kanto'});
+ g.xpForNext=()=>100;g.expCandyXp=k=>view.values[k];g.itemCount=k=>h.get().items[k]??0;
+ g.useItem=(id,key)=>{const mon=g.getMon(id);h.calls.push(['candy',id,key]);const raw={...view,mon:{...view.mon,id:mon.id,rank:mon.rank,level:mon.level,xp:mon.xp,cap:g.capFor(mon)},stock:{...h.get().items}};
+   const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;return {levels:next.level-raw.mon.level};};
+ const scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
+ return {...h,g,s,scope,read,authorize};
+}
+test('正式 MAIN bridge：仅自有确切UID，分页不泄漏原始对象，rank/cap/XP/全库存，单次原生喂食结果核实',()=>{
+ const h=fixture(),inventory=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});
+ assert.deepEqual(Array.from(inventory.rows,m=>m.uid),['y']);assert.equal(h.bridge.candyStatus({scope:h.scope,uid:'x'}),null);
+ const {snapshot,grant,use}=h.authorize();assert.equal(grant.ok,true,JSON.stringify(grant));assert.equal(use['exp-candy-m'],1);
+ const result=h.bridge.candyAct({scope:h.scope,uid:'y',key:'exp-candy-m',before:snapshot},grant.grant);assert.equal(result.ok,true,JSON.stringify(result));
+ assert.equal(result.after.mon.level,11);assert.equal(result.after.mon.xp,10);assert.equal(result.after.stock['exp-candy-m'],1);assert.deepEqual(h.calls,[['candy','y','exp-candy-m']]);
+ assert.equal(h.bridge.candyAct({scope:h.scope,uid:'y',key:'exp-candy-m',before:snapshot},grant.grant).called,false);
+ assert.equal(h.calls.length,1);
+});
+test('原生锁内变更、库存被改、跨账号、借用、背包不符、错道具、未授权一律拒绝，无副作用',()=>{
+ for(const change of [h=>{h.s.items[P.RARE]++;},h=>{h.g.getMon('y').xp++;},h=>{h.g.getMon('y').rank++;},h=>{h.g.capFor=()=>15;},h=>{h.g.getMon('y').lent=true;},h=>h.g.bagOk=()=> 'region',h=>{h.s.trainer.id++;},h=>h.setModal(true),h=>h.lost(true)]){
+  const h=fixture(),{snapshot,grant}=h.authorize();assert.equal(grant.ok,true);change(h);
+  assert.notEqual(h.bridge.candyAct({scope:h.scope,uid:'y',key:'exp-candy-m',before:snapshot},grant.grant)?.called,true);assert.equal(h.calls.length,0);
+ }
+ const h=fixture(),{snapshot,grant}=h.authorize();
+ assert.equal(h.bridge.candyAct({scope:h.scope,uid:'t',key:'exp-candy-m',before:snapshot},grant.grant).called,false);
+ assert.equal(h.bridge.candyAct({scope:h.scope,uid:'y',key:'rare-candy',before:snapshot},grant.grant).called,false);
+ assert.equal(h.calls.length,0);
+});
+function sessionFixture(h,memory={},over={}){
+ const status=[],storage={get:async key=>({[key]:structuredClone(memory[key])}),set:async row=>Object.assign(memory,structuredClone(row))};let held=false,safe=true;
+ const session=S.create({planner:P,storage,read:h.bridge.candyStatus,arm:h.bridge.candyArm,act:h.bridge.candyAct,disarm:h.bridge.candyDisarm,
+   guard:own=>safe&&(own?held:!held),lock:()=>{if(held)return false;return held=true;},unlock:()=>{held=false;},clock:()=>h.native.Date.now(),status:s=>status.push(s),...over});
+ return {session,status,memory,setSafe:b=>safe=b,async step(n=1){for(let i=0;i<n;i++){h.advance(150);await session.pulse();}}};
+}
+test('真实原生桥+本地安全会话：临近路闪等待，实际到目标停止，暂停不重启，持久记录已清理',async()=>{
+ const h=fixture(),f=sessionFixture(h),snapshot=h.read(),o=opts(11),q=P.plan(snapshot,o);
+ assert.ok(await f.session.start(snapshot,o,q.use));f.setSafe(false);await f.step(8);assert.equal(h.calls.length,0);
+ f.setSafe(true);await f.step(20);assert.equal(h.g.getMon('y').level,11);assert.equal(h.calls.length,9);assert.equal(f.session.state().phase,'done');assert.equal(Object.values(f.memory)[0],null);
+ const before=h.calls.length;await f.step(5);assert.equal(h.calls.length,before);
+});
+test('原生不明确结果跨刷新层保护，核对前不可继续；已确认进化提示暂停',async()=>{
+ const h=fixture(),f=sessionFixture(h),s=h.read(),o=opts(11),q=P.plan(s,o);
+ assert.ok(await f.session.start(s,o,q.use));h.g.useItem=(uid,k)=>{h.calls.push(['unknown',uid,k]);return null;};
+ await f.step(2);assert.equal(f.session.state().phase,'stopped');assert.ok(f.session.state().blocked);assert.equal(h.calls.length,1);
+ const newer=sessionFixture(h,f.memory);assert.ok(await newer.session.review(h.scope));assert.equal(await newer.session.start(h.read(),o,q.use),false);await newer.step(5);assert.equal(h.calls.length,1);
+ assert.equal(await newer.session.clear(h.scope,false),false);assert.equal(await newer.session.clear(h.scope,true),true);
+ const n=fixture(),f2=sessionFixture(n),before=n.read(),q2=P.plan(before,o),base=n.g.useItem;n.g.useItem=(...args)=>({...base(...args),evolve:{uid:'y',from:4,to:5}});
+ assert.ok(await f2.session.start(before,o,q2.use));await f2.step(20);assert.equal(n.calls.length,1);assert.equal(f2.session.state().phase,'paused');
+});
+
+test('真实内容入口：养成基地糖果培养，选择精准UID，按确认目标喂食并停止',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs'),native=fixture(),storageData={},storage={get:async k=>typeof k==='string'?{[k]:structuredClone(storageData[k])}:structuredClone(storageData),set:async m=>Object.assign(storageData,structuredClone(m))};
+ const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
+ native.advance(h.ctx.Date.now()-native.native.Date.now());
+ const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();},fast=async()=>{h.advance(150);native.advance(150);h.pulse();await flush();await flush();};
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
+ assert.match(el('candy-list').innerHTML,/小火龙|#4/);
+ el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});
+ assert.equal(el('candy-detail').hidden,false);assert.equal(el('candy-target').value,'16');el('candy-policy').value='saveRare';el('candy-value').value='4000000';for(const k of P.ITEMS)el('candy-reserve-'+k).value='0';el('candy-target').value='11';el('candy-target').oninput();
+ assert.match(el('candy-budget').innerHTML,/Lv.10 → Lv.11/);assert.equal(el('candy-start').disabled,false);
+ await el('candy-start').onclick({isTrusted:false});await flush();assert.equal(native.calls.length,0);
+ el('candy-reserve-rare-candy').value='';el('candy-reserve-rare-candy').oninput();assert.equal(el('candy-start').disabled,true);
+ el('candy-reserve-rare-candy').value='0';el('candy-reserve-rare-candy').oninput();el('candy-start').onpointerdown({button:0,isTrusted:true});
+ el('candy-target').value='12';el('candy-target').oninput();await el('candy-start').onclick();assert.match(el('candy-status').textContent,/方案已变化/);assert.equal(native.calls.length,0);
+ el('candy-target').value='11';el('candy-target').oninput();await el('candy-start').onclick();await flush();
+ for(let i=0;i<30;i++){await fast();if(native.g.getMon('y').level===11)break;}
+ assert.equal(native.g.getMon('y').level,11,el('candy-status').textContent);assert.equal(native.calls.length,9);assert.ok(native.calls.every(c=>c[0]==='candy'&&c[1]==='y'));
+ for(let i=0;i<5;i++)await fast();assert.equal(native.calls.length,9);
+});
+
+test('原生临时等级上限/离线模拟不可授权，若使用后出现未证实上限变化保持待核实，不重复',async()=>{
+ const h=fixture();const original=h.g.capped;h.g.capped=()=>true;assert.equal(h.read(),null);h.g.capped=original;
+ h.namespace.CatchUp.held=true;assert.equal(h.read(),null);h.namespace.CatchUp.held=false;
+ const f=sessionFixture(h),s=h.read(),o=opts(11),q=P.plan(s,o);assert.ok(await f.session.start(s,o,q.use));
+ const old=h.g.useItem;h.g.useItem=(...args)=>{const value=old(...args);h.g.capped=()=>true;return value;};
+ await f.step(10);assert.equal(h.calls.length,1);assert.equal(f.session.state().phase,'stopped');assert.ok(f.session.state().blocked);
+});
+test('有界组合在小库存精确匹配穷举最少溢出、同溢出最少颗数',()=>{
+ for(let required=1;required<=50;required++){
+   const values=Object.fromEntries(P.EXP.map((k,i)=>[k,[13,7,4,2][i]])),limits=Object.fromEntries(P.EXP.map((k,i)=>[k,[2,3,2,4][i]])),max=required+5;
+   let best=null;
+   for(let a=0;a<=2;a++)for(let b=0;b<=3;b++)for(let c=0;c<=2;c++)for(let d=0;d<=4;d++){
+     let amount=a*13+b*7+c*4+d*2,count=a+b+c+d;if(amount<required||amount>max)continue;
+     if(!best||amount<best.amount||amount===best.amount&&count<best.count)best={amount,count};
+   }
+   const cover=P.cover(required,max,limits,values);if(!best)assert.equal(cover,null);else{assert.equal(cover.amount,best.amount);assert.equal(Object.values(cover.use).reduce((a,b)=>a+b,0),best.count);assert.equal(cover.exact,true);}
+ }
+});
+
+test('未知构建允许只读预算，但兼容能力未核实时禁止授权和调用',()=>{
+ const h=fixture('123abc'),s=h.read(),o=opts(11);assert.ok(P.valid(s));assert.equal(s.safe,false);assert.match(s.reason,/尚未核实/);assert.ok(P.plan(s,o));
+ assert.equal(h.bridge.candyArm({scope:h.scope,uid:'y',snapshot:s,options:o,use:P.plan(s,o).use}).ok,false);assert.equal(h.calls.length,0);
+});

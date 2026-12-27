@@ -1,6 +1,6 @@
 /* 暖白库存卡与清晰正文；红色强调授权开关和暂停操作。 */
-#pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) { overflow: hidden; }
-#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){min-height:0;flex:1 1 auto}
+#pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) { flex:1 1 auto; overflow: hidden; }
+#pc-hud .pc-widget:has(> .pc-body > #pc-berry-panel:not([hidden])){height:min(860px,var(--pc-fit-height,calc(var(--pc-view-height,100dvh) - 24px)))}
 #pc-hud #pc-berry-panel { display:flex;flex-direction:column;min-height: 0; flex: 1 1 auto; gap: 12px; }
 #pc-hud #pc-berry-panel .pc-page-heading { flex: 0 0 auto; }
 #pc-hud #pc-berry-panel .pc-page-heading strong { color: var(--pc-text); font-size: 18px; font-weight: 700; }
@@ -65,7 +65,7 @@
 }
 /* 手机同路闪、今日一致，手指只滚动正文；桌面仍保留库存独立列表。 */
 @media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
-  #pc-hud .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
+  #pc-hud .pc-body:has(> #pc-berry-panel:not([hidden])) {
     overflow-x: hidden; overflow-y: auto; touch-action: pan-y pinch-zoom;
     overscroll-behavior-y: contain; overflow-anchor: none;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
@@ -79,7 +79,7 @@
 /* 暂停属于全局库存操作，放在清单前；紧凑面板不能把操作裁到不可见。 */
 #pc-hud .pc-berry-footer { padding: 0 0 10px; border-top: 0; border-bottom: 1px solid var(--pc-border); }
 #pc-hud .pc-berry-footer > span { min-width: 0; overflow-wrap: anywhere; }
-#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-growth-panel:not([hidden]) > #pc-berry-panel:not([hidden])) {
+#pc-hud .pc-widget[data-road-panels-inline="true"] .pc-body:has(> #pc-berry-panel:not([hidden])) {
   overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
 }
 #pc-hud .pc-widget[data-road-panels-inline="true"] #pc-berry-panel { flex: 0 0 auto; min-width: 0; }
@@ -106,10 +106,17 @@
 #pc-hud .pc-berry-row.selected{background:linear-gradient(130deg,#421f30,var(--pc-surface) 90%);box-shadow:inset 3px 0 #e34f67,inset 0 1px #ffffff12,0 2px 7px #08080c54}
 #pc-hud .pc-berry-stock,#pc-hud .pc-berry-timer{box-shadow:inset 0 1px #ffffff0f}
 
-@media(max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px){#pc-hud #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}}
-#pc-hud .pc-widget[data-road-panels-inline="true"] #pc-growth-panel:has(> #pc-berry-panel:not([hidden])){flex:none}
 
 #pc-hud .pc-berry-heading strong{font-size:18px}
 #pc-hud .pc-berry-config label{font-size:13px}
 #pc-hud .pc-berry-config :is(select,input,button){font-size:14px;min-height:32px}
 #pc-hud .pc-berry-footer button{font-size:15px}
+
+/* 果子是路闪的独立辅助页：保留主路闪滚动位置，不改变自动续吃或追踪授权。 */
+#pc-hud #pc-road-berry-open{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;min-height:28px;padding:2px 5px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text);font-size:12px;white-space:nowrap}
+#pc-hud #pc-road-berry-open .pc-nav-icon{width:17px;height:17px;flex:0 0 17px}
+#pc-hud #pc-road-berry-back{flex:0 0 auto;min-height:32px;padding:4px 7px;border:1px solid var(--pc-border);border-radius:6px;background:var(--pc-surface);color:var(--pc-text)}
+#pc-hud #pc-berry-panel .pc-page-heading{flex-wrap:wrap;gap:6px}
+#pc-hud #pc-berry-panel .pc-page-heading>div{flex:1;min-width:0}
+
+#pc-hud .pc-widget[data-panel-tight="true"] #pc-road-berry-open>span:not(.pc-nav-icon){display:none}

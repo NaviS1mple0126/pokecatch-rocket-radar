@@ -7,7 +7,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     const wrap=document.getElementById('pc-growth-nursery-body'),host=document.createElement('div'),children=[...wrap.children].map(node=>[node,node.style.display]);
     const scope='nursery-card-smoke-'+width,hash=String(PCG_ROAD_SHINY.hash(scope)),key='pcg.nursery.queue.v1.'+hash,
       keys=[key,'pcg.nursery.targets.v1.'+hash,'pcg.nursery.session.v2.'+hash];
-    const mons=[{uid:'fixture-togepi',id:468,eggSpecies:175},{uid:'fixture-other',id:143,eggSpecies:143},{uid:'fixture-roselia',id:315,eggSpecies:406}].map(m=>({...m,familyRemaining:2,level:80,shiny:true,ditto:false,location:'pc',eligible:true,breedingEligible:true,rarity:'rare',familyKey:'family'+m.eggSpecies,groupKnown:true,singleGroup:null}));
+    const mons=[{uid:'fixture-togepi',id:468,eggSpecies:175},{uid:'fixture-other',id:143,eggSpecies:143},{uid:'fixture-roselia',id:315,eggSpecies:406},...Array.from({length:72},(_,i)=>({uid:'fixture-extra-'+i,id:600,eggSpecies:599}))].map(m=>({...m,familyRemaining:2,level:80,shiny:true,ditto:false,location:'pc',eligible:true,breedingEligible:true,rarity:'rare',familyKey:'family'+m.eggSpecies,groupKnown:true,singleGroup:null}));
     let free=2,actions=0;
     function snapshot(uids=[],collect=false,feeding=false,opts={}){
       return {scope,sourceReady:true,activeTab:true,online:true,clockSure:true,foreground:true,modalIdle:true,settlementIdle:true,nativeActionIdle:true,snapshotComplete:true,observedAt:Date.now(),cap:4,eggCap:4,residents:[],candidates:mons,eggs:[],hatched:0,
@@ -17,7 +17,7 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
     const original=window.PCG_NATIVE_NAVIGATION;
     try{
       for(const [node] of children)node.style.display='none';
-      host.innerHTML=PCG_NURSERY_TASK_UI.markup();wrap.append(host);
+      host.style.display='contents';host.innerHTML=PCG_NURSERY_TASK_UI.markup();wrap.append(host);
       await chrome.storage.local.set({[key]:{queue:[{uid:mons[0].uid,id:mons[0].id,shiny:true,target:100}],parents:mons.slice(0,2).map(({uid,id,shiny})=>({uid,id,shiny,ditto:false})),mode:'auto',collectEggs:false,feed:{enabled:false,fullOnly:false,fruits:{},breeding:{trainingParents:false,targets:mons.slice(0,2).map(m=>({id:m.eggSpecies,quantity:2,parents:[m.uid],allowNormal:false,task:m.uid}))}}}});
       window.PCG_NATIVE_NAVIGATION=fake;
       const ui=PCG_NURSERY_TASK_UI.bind(id=>host.querySelector('#'+id)||document.getElementById(id),{visible:()=>true,guard:()=>({offlineIdle:true,trackingIdle:true,operationIdle:false}),lock:()=>false,unlock(){}});
@@ -43,18 +43,34 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       const proofOpen=card.querySelector('[data-family-proof]').open,clicked=hit===start||start.contains(hit);
       get('pick').click();get('parent-target').querySelector('input[value="fixture-roselia"]').click();
       const selectedProof=get('parent-qty').max==='2'&&get('parent-limit').textContent.includes('新增 1 个目标，需产闪蛋 2 颗')&&get('parent-count').textContent==='2';
+      // The confirmation must be clickable before any outer scroll, and stay put while a long inventory scrolls.
+      const verifyPicker=async(list,button,quantity)=>{
+        const body=document.getElementById('pc-body');
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        const choices=get(list),confirm=get(button),qty=get(quantity),before=confirm.getBoundingClientRect(),outer=body.scrollTop;
+        const hit=node=>{const r=node.getBoundingClientRect(),b=body.getBoundingClientRect(),e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return r.top>=b.top&&r.bottom<=b.bottom&&!!e&&(e===node||node.contains(e));};
+        const initial=hit(confirm)&&hit(qty)&&choices.scrollHeight>choices.clientHeight;
+        choices.scrollTop=choices.scrollHeight;await new Promise(r=>requestAnimationFrame(r));
+        const result=initial&&choices.scrollTop>0&&body.scrollTop===outer&&Math.abs(confirm.getBoundingClientRect().top-before.top)<1&&hit(confirm)&&hit(qty);
+        if(!result)throw Error('选择页底部操作不可见 '+JSON.stringify({list,initial,outer,after:body.scrollTop,scroll:choices.scrollTop,view:choices.clientHeight,body:body.clientHeight,rect:before.toJSON(),current:confirm.getBoundingClientRect().toJSON()}));
+        return result;
+      };
+      const parentFooter=await verifyPicker('parent-target','parent-add','parent-qty');
+      get('cancel').click();get('list-train').click();get('pick').click();
+      const trainFooter=await verifyPicker('target','add','level');
       get('cancel').click();get('back').click();get('config').click();
       get('feed-enable').click();get('feed-berry-oran').click();get('belue-enable').click();
       const openSettings=get('feed-detail').open&&get('belue-detail').open&&wrap.scrollWidth<=wrap.clientWidth+1;
       const reserve=get('reserve-berry-oran');reserve.focus({preventScroll:true});const keyboard=document.activeElement===reserve&&reserve.getBoundingClientRect().width>0;
       get('close').click();get('config').click();const collapsedSettings=!get('feed-detail').open&&!get('belue-detail').open&&get('feed-enable').checked&&get('belue-enable').checked;
-      return {previewsStable,inline,verified,retained,folded,preset,proofOpen,hit:clicked,selectedProof,openSettings,keyboard,collapsedSettings,fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
+      return {previewsStable,inline,verified,retained,folded,preset,proofOpen,hit:clicked,selectedProof,parentFooter,trainFooter,openSettings,keyboard,collapsedSettings,fits:wrap.scrollWidth<=wrap.clientWidth+1,actions};
     }finally{
       window.PCG_NATIVE_NAVIGATION=original;host.remove();for(const [node,display] of children)node.style.display=display;await chrome.storage.local.remove(keys);
     }
   }
-  for(const width of [1280,560,360,320]){
-    await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false},sourceSession);
+  for(const [width,height] of [[1280,900],[1280,720],[560,900],[360,900],[320,900]]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sourceSession);
     await delay(200);
     const result=await controls(`(()=>{
       const get=id=>document.getElementById('pc-nursery-task-'+id);
@@ -76,9 +92,9 @@ module.exports=async function checkNursery({call,game,controls,sourceSession,del
       get('close').click();
       return {home,row,manager,train,parent,settings,back:fits('home')};
     })()`);
-    assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'px '+JSON.stringify(result));
-    const family=await controls('('+cards.toString()+')('+width+')');
-    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,selectedProof:true,openSettings:true,keyboard:true,collapsedSettings:true,fits:true,actions:0},width+'px '+JSON.stringify(family));
+    assert.deepEqual(result,{home:true,row:1,manager:true,train:true,parent:true,settings:true,back:true},width+'x'+height+' '+JSON.stringify(result));
+    const family=await controls('('+cards.toString()+')('+JSON.stringify(width+'x'+height)+')');
+    assert.deepEqual(family,{previewsStable:true,inline:true,verified:true,retained:true,folded:true,preset:true,proofOpen:true,hit:true,selectedProof:true,parentFooter:true,trainFooter:true,openSettings:true,keyboard:true,collapsedSettings:true,fits:true,actions:0},width+'x'+height+' '+JSON.stringify(family));
   }
-  console.log('培育看板、单行蛋位、双名单、批量选择入口和设置四种宽度通过');
+  console.log('培育看板、单行蛋位、双名单、批量选择长列表独立滚动、固定确认区和设置五种窗口尺寸通过');
 };

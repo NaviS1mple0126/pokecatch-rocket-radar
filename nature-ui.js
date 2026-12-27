@@ -6,20 +6,29 @@
   const colors={atk:'红色',def:'绿色',spa:'蓝色',spd:'黄色',spe:'粉红色'};
   const natureNames={atk:{def:'怕寂寞',spa:'固执',spd:'顽皮',spe:'勇敢'},def:{atk:'大胆',spa:'淘气',spd:'乐天',spe:'悠闲'},spa:{atk:'内敛',def:'慢吞吞',spd:'马虎',spe:'冷静'},spd:{atk:'温和',def:'温顺',spa:'慎重',spe:'自大'},spe:{atk:'胆小',def:'急躁',spa:'爽朗',spd:'天真'}};
   const label=(up,dn)=>natureNames[up]?.[dn]?natureNames[up][dn]+' · ＋'+stats[up]+'／－'+stats[dn]:'未确定性格';
-  function recommendationMarkup(rec,role='output'){
+  const types={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
+  const typeName=type=>Object.hasOwn(types,type)?types[type]+'系':'属性待核实';
+  const moveName=m=>typeof m?.name==='string'&&m.name||root.PCG_RANKING_DATA?.moves?.find(x=>x[0]===m?.key)?.[1]||m?.key||'招式待核实';
+  function moveMarkup(m,monLevel){
+    if(!m||!['phys','spec'].includes(m.category)||!Number.isFinite(m.power)||m.power<=0)return '';
+    const learn=Number.isSafeInteger(m.level)&&m.level>=0&&m.level<=m.maxLevel;
+    return '<b>'+esc(moveName(m))+'</b> · '+(learn?'<span>'+(m.level===0?'继承招式':'Lv.'+esc(m.level)+' 学会'+(Number.isFinite(monLevel)&&m.level>monLevel?'（尚未达到学习等级）':''))+'</span> · ':'')+'<strong data-category="'+m.category+'">'+(m.category==='phys'?'物攻':'特攻')+'</strong>'+(m.stab===true?' <span class="pc-nature-stab">本系</span>':'')+' · 威力 '+esc(Math.round(m.power*10)/10)+(Number.isFinite(m.accuracy)&&m.accuracy>0&&m.accuracy<=100?' · 命中 '+esc(Math.round(m.accuracy*10)/10)+'%':'');
+  }
+  function recommendationMarkup(rec,role='output',monLevel){
     if(!rec)return '';
     const output=rec.output,support=rec.support,detail=rec.detail,selected=role;
     let advice='暂无输出建议';
     if(selected==='support')advice=support&&['def','spd'].includes(support.up)&&support.dn==='spe'?label(support.up,support.dn):'暂无辅助建议';
-    else if(output?.kind==='mixed')advice='双攻接近，按主力招式选择';
+    else if(output?.kind==='mixed')advice=detail?.splitStab?'双本系物特分歧，优先保留双攻，也可专攻':'双攻接近，按主力招式选择';
     else if(output?.kind==='single'&&natureNames[output.up]?.[output.dn])advice=label(output.up,output.dn);
     const tabs=['output','support','custom'].map(k=>'<button type="button" data-nature-role="'+k+'" aria-pressed="'+String(k===selected)+'">'+(k==='output'?'输出':k==='support'?'辅助':'自选性格')+'</button>').join('');
     const names={hp:'HP',...stats},values=detail?.stats;
     const attributes=values&&Object.keys(names).every(k=>Number.isFinite(values[k])&&values[k]>0)?
       '<div class="pc-nature-attributes" aria-label="当前能力">'+Object.entries(names).map(([k,v])=>'<span><small>'+v+'</small><b>'+esc(Math.round(values[k]))+'</b></span>').join('')+'</div>':'';
-    const m=detail?.move,isMove=m&&['phys','spec'].includes(m.category)&&Number.isFinite(m.power)&&m.power>0;
-    const moveName=isMove&&typeof m.key==='string'?(typeof m.name==='string'&&m.name||root.PCG_RANKING_DATA?.moves?.find(row=>row[0]===m.key)?.[1]):null;
-    const move=isMove?'<div class="pc-nature-best-move"><b>满级主力招式</b> '+(moveName?esc(moveName)+' · ':'')+(Number.isSafeInteger(m.level)&&m.level>=0&&m.level<=m.maxLevel?' <span>'+(m.level===0?'继承招式':'Lv.'+esc(m.level)+' 学会')+'</span> · ':'')+'<strong data-category="'+m.category+'">'+(m.category==='phys'?'物攻':'特攻')+'</strong>'+(m.stab===true?' <span class="pc-nature-stab">本系</span>':'')+' · 威力 '+esc(Math.round(m.power*10)/10)+(Number.isFinite(m.accuracy)&&m.accuracy>0&&m.accuracy<=100?' · 命中 '+esc(Math.round(m.accuracy*10)/10)+'%':'')+'</div>':'';
+    const entries=Array.isArray(detail?.stabMoves)?detail.stabMoves:[],overall=moveMarkup(detail?.move,monLevel);
+    const rows=entries.map(({type,move})=>'<div class="pc-nature-best-move pc-nature-type-move"><span class="pc-nature-type-badge" data-type="'+esc(type)+'">'+esc(typeName(type))+'</span><span>'+ (moveMarkup(move,monLevel)||'暂无已核实的伤害招式')+'</span></div>').join('');
+    const extra=overall&&!entries.some(x=>x?.move?.key===detail?.move?.key)?'<div class="pc-nature-best-move"><b>其他主力招式</b> '+overall+'</div>':'';
+    const move=rows?'<div class="pc-nature-stab-moves"><b class="pc-nature-move-heading">满级主力招式 · 每种本系</b>'+rows+extra+'</div>':overall?'<div class="pc-nature-best-move"><b>满级主力招式</b> '+overall+'</div>':'';
     return '<div class="pc-nature-recommendation" title="依据满级完整技能表、物特攻、有效威力、命中率和本系；能力值仍显示当前个体"><b class="pc-nature-section-label">培养方向</b><div class="pc-nature-role-toggle" role="group" aria-label="培养方向">'+tabs+'</div><span>'+esc(selected==='custom'?'':advice)+'</span></div><details class="pc-nature-basis"><summary>推荐依据与当前能力</summary>'+attributes+move+'</details>';
   }
   const name=id=>root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||'#'+id;
@@ -100,9 +109,15 @@
     const tag=(u,d)=>natureNames[u]?.[d]||'未确定';
     const pick=(e,k)=>e.target?.closest?.('[data-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')?.dataset?.[k];
     const validTarget=t=>!!natureNames[t?.up]?.[t?.dn];
-    const target=()=>{const r=snapshot?.recommendation;return role==='custom'?requested:role==='support'?r?.support:r?.output?.kind==='mixed'?(mixed?{up:mixed,dn:mixed==='atk'?'spa':'atk'}:null):r?.output?.kind==='single'?r.output:null;};
+    const mixedTarget=(value,r)=>{
+      if(r?.output?.kind!=='mixed')return null;
+      if(value==='atk'||value==='spa')return {up:value,dn:value==='atk'?'spa':'atk'};
+      if(r.detail?.splitStab===true&&(value==='atk:spe'||value==='spa:spe'))return {up:value.slice(0,3),dn:'spe'};
+      return null;
+    };
+    const target=()=>{const r=snapshot?.recommendation;return role==='custom'?requested:role==='support'?r?.support:r?.output?.kind==='mixed'?mixedTarget(mixed,r):r?.output?.kind==='single'?r.output:null;};
     get('recommendation').onclick=e=>{if(busy()||finishedDetail)return;const k=pick(e,'natureRole');if(['output','support','custom'].includes(k)&&k!==role){const prev=target();if(k==='custom'&&!requested&&validTarget(prev))requested={up:prev.up,dn:prev.dn};role=k;chosen=null;renderCurrent();}};
-    get('mixed').onclick=e=>{if(busy()||finishedDetail)return;const k=pick(e,'natureAttack');if(['atk','spa'].includes(k)){mixed=k;chosen=null;renderCurrent();}};
+    get('mixed').onclick=e=>{if(busy()||finishedDetail)return;const k=pick(e,'natureAttack');if(mixedTarget(k,snapshot?.recommendation)){mixed=k;chosen=null;renderCurrent();}};
     const summary=x=>x.resources?(x.resources.cost==null?'费用待核实':x.resources.cost?x.resources.cost+' 对战点':'无需购买'):x.reason||'无法达成';
     function renderCurrent(){
       layout();if(!selected||!snapshot?.mon)return;const m=snapshot.mon,info=rows.get(m.uid)||retainedInfo||{},n=m.nature||planner.natureOf(m.taste)||{},readonly=snapshot.readOnly===true||m.eligible!==true;
@@ -110,10 +125,13 @@
       const mult=m.nature?.multipliers||planner.multipliers?.(m.taste)||{},positives=Object.keys(stats).filter(k=>mult[k]>1.000001);
       setHtml(get('current'),'<div class="pc-nature-current"><span>'+(root.PCG_MON_VISUALS?.thumb?.(m.id,(m.shiny??info.shiny)===true,true)||'')+'</span><div><b>'+esc(name(m.id))+((m.shiny??info.shiny)?' ✦':'')+'</b><small> Lv.'+esc(m.level??info.level??'—')+' · R'+esc(info.rank??'—')+' · '+esc(locations[m.location||info.location]||'位置待核实')+'</small><p>当前 '+esc(label(n.up,n.dn))+'</p><small>'+(positives.map(k=>stats[k]+' ＋'+pct(mult[k]-1)).join(' · ')||'尚未形成口味')+'</small><details><summary>个体编号</summary>'+esc(m.uid)+'</details></div></div>');
       const t=target(),has=validTarget(t),r=snapshot.recommendation,basis=get('recommendation').querySelector?.('details')?.open===true;
-      let rx=recommendationMarkup(r||{output:null},role);if(r?.detail?.move?.level>(m.level??info.level))rx=rx.replace(' 学会',' 学会（尚未达到学习等级）');
+      const rx=recommendationMarkup(r||{output:null},role,m.level??info.level);
       setHtml(get('recommendation'),rx);if(basis&&get('recommendation').querySelector?.('details'))get('recommendation').querySelector('details').open=true;
       get('custom').hidden=role!=='custom';get('mixed').hidden=role!=='output'||r?.output?.kind!=='mixed';
-      if(!get('mixed').hidden)setHtml(get('mixed'),['atk','spa'].map(k=>{const move=r.detail?.moves?.[k];return '<button type="button" data-nature-attack="'+k+'" aria-pressed="'+(mixed===k)+'">偏'+stats[k]+' · '+esc(move?.name||root.PCG_RANKING_DATA?.moves?.find(x=>x[0]===move?.key)?.[1]||'主力招式待核实')+' · 降低'+stats[k==='atk'?'spa':'atk']+'</button>';}).join(''));
+      if(!get('mixed').hidden){
+        const choices=preserve=>['atk','spa'].map(k=>{const move=r.detail?.moves?.[k],other=k==='atk'?'spa':'atk',dn=preserve?'spe':other,key=preserve?k+':spe':k,matched=r.detail?.stabMoves?.filter(x=>x.move?.category===(k==='atk'?'phys':'spec')).map(x=>typeName(x.type)).join(' / ');return '<button type="button" data-nature-attack="'+key+'" aria-pressed="'+(mixed===key)+'">'+esc(label(k,dn))+'<small>'+esc(matched?matched+' · ':'')+esc(moveName(move))+'</small></button>';}).join('');
+        setHtml(get('mixed'),r.detail?.splitStab?'<div class="pc-nature-mixed-group"><b>保留双攻 · 降低速度</b>'+choices(true)+'</div><div class="pc-nature-mixed-group"><b>单攻专精 · 保留速度</b>'+choices(false)+'</div>':choices(false));
+      }
       if(role==='custom'){get('flavor').value=requested?.up||'';get('down').value=requested?.dn||'';get('name').value=has?t.up+':'+t.dn:'';get('custom-note').textContent=has?'使用'+colors[t.up]+'方块，已自动查找匹配方案。':'选择性格名称即可自动填写增减项，也可分别选择两种不同属性。';}
       const P=planner,stock=snapshot.stock||{},icon=key=>root.PCG_MON_VISUALS?.gameIcon?.(key,'','pc-nature-item-icon')||'';
       setHtml(get('stock'),[P.RAINBOW,...Object.keys(stats).map(k=>P.ITEM[k])].map((k,i)=>'<span>'+icon(k)+(i?colors[Object.keys(stats)[i-1]]+' · '+stats[Object.keys(stats)[i-1]]:'彩虹')+' '+esc(stock[k]??'—')+'</span>').join(''));
