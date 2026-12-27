@@ -125,6 +125,52 @@
     const familyOwned=int(c.owned)&&caps.every(o=>o.capacity.owned===c.owned)?c.owned:null;
     return {familyOwned,familyFree:c.remaining,familyPending:pending.length,adoptable,reserved,obtained,maxQuantity:obtained+room,actualAvailable:Math.max(0,c.remaining-pending.length)};
   }
+  // One shared quota rule for the picker and final authorisation. Native family
+  // slots are not interchangeable with the extra eggs still needing production.
+  function newGoalCapacity(m,b){
+    if(!id(m?.eggSpecies)||!int(m.familyRemaining)||!Array.isArray(b?.eggs))return null;
+    const c=capacityForGoal({id:m.eggSpecies,parents:[m.uid]},b);
+    const op=b.opportunities?.find(o=>o.uid===m.uid&&o.eggId===m.eggSpecies);
+    return c&&c.familyFree===m.familyRemaining&&uid(op?.capacity?.familyKey)&&(!uid(m.eggFamily)||op.capacity.familyKey===m.eggFamily)?{...c,familyKey:op.capacity.familyKey}:null;
+  }
+  function quotaFor(m,b,target){
+    if(!id(m?.eggSpecies)||!int(m.familyRemaining)||!Array.isArray(b?.eggs))return null;
+    if(target){
+      const stat=b.progress?.find(p=>p.id===m.eggSpecies),op=b.opportunities?.find(o=>o.uid===m.uid&&o.eggId===m.eggSpecies);
+      const known=b.opportunities?.filter(o=>target.parents.includes(o.uid)&&o.eggId===m.eggSpecies&&o.capacity?.known===true)||[];
+      if(!stat||stat.unknown||!int(stat.obtained)||!int(stat.reserved)||!int(stat.maxQuantity)||stat.familyFree!==m.familyRemaining||
+         op?.capacity?.known!==true||op.capacity.remaining!==m.familyRemaining||!uid(op.capacity.familyKey)||!known.length||
+         uid(m.eggFamily)&&m.eggFamily!==op.capacity.familyKey||known.some(o=>o.capacity.familyKey!==op.capacity.familyKey||o.capacity.remaining!==m.familyRemaining))return null;
+      return Math.min(stat.obtained+m.familyRemaining,stat.maxQuantity);
+    }
+    return newGoalCapacity(m,b)?.maxQuantity??null;
+  }
+  // Read selected, not only already-authorised, parents. No game actions, ledger
+  // writes or changes to the executor's snapshot. Re-read only while the picker
+  // is visible and at most every two seconds for an unchanged selection.
+  function createPickerProof(read){
+    let key='',at=0,proof=null;
+    return (scope,members,watch,now,visible)=>{
+      if(!visible||!uid(scope)||!members.length||members.length>128){key='';proof=null;return null;}
+      const uids=members.map(m=>m.uid),next=JSON.stringify([scope,members.map(m=>[m.uid,m.eggSpecies,m.familyRemaining,m.eggFamily]),watch]);
+      if(uids.some(u=>!uid(u))||new Set(uids).size!==uids.length){key='';proof=null;return null;}
+      if(key===next&&now>=at&&now-at<2000)return proof;
+      key=next;at=now;proof=null;
+      try{
+        const s=read(uids,watch);
+        if(s?.scope===scope&&s.snapshotComplete===true&&s.sourceReady===true&&int(s.observedAt)&&s.observedAt<=now+1000&&now-s.observedAt<=5000&&s.breeding)proof=s.breeding;
+      }catch{}
+      return proof;
+    };
+  }
+  function pickerLimits(members,b){
+    const result=new Map();
+    for(const m of members){
+      const c=newGoalCapacity(m,b),prior=result.get(m.eggSpecies);
+      result.set(m.eggSpecies,!c||prior===null||prior&&prior.familyKey!==c.familyKey?null:{max:Math.min(999,c.maxQuantity,prior?.max??999),actual:Math.min(c.actualAvailable,prior?.actual??999),familyKey:c.familyKey});
+    }
+    return result;
+  }
   function progress(record,config,b,known=true){
     const goals=config?.targets||[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
     return goals.map(t=>{
@@ -167,6 +213,6 @@
     }
     return {watch,observe};
   }
-  const api={normalize,validConfig,choose,state,cleanRecord,watchableEgg,capacityForGoal,reconcile,progress,validProgress,createLedger};
+  const api={normalize,validConfig,choose,state,cleanRecord,watchableEgg,capacityForGoal,newGoalCapacity,quotaFor,createPickerProof,pickerLimits,reconcile,progress,validProgress,createLedger};
   root.PCG_NURSERY_TARGETS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

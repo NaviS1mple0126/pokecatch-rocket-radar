@@ -730,3 +730,22 @@ test('名单预览在原生图片完成加载、裁切或降级后不再重建�
  assert.match(train.innerHTML,/候补 2.*still\/25\.png/);assert.equal(train.writes,before[0]+1);
  assert.equal(breed.writes,before[1],'训练名单更新不影响繁育头像');
 });
+
+test('新增亲代勾选即按真实家族空位和待孵蛋预览，加入前不授权也不修改名单',async()=>{
+ const memory={},a=page(memory,'native-a',true,[{uid:'roselia',id:315,eggSpecies:406,eggFamily:'family406',familyRemaining:3,level:100,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>a.get('pc-nursery-task-'+k);
+ a.get('pc-panel').hidden=false;a.get('pc-growth-panel').hidden=false;a.get('pc-growth-nursery-body').hidden=false;
+ const advance=async(ms=1600)=>{await wait();a.h.advance(ms);a.h.tick();await wait();};
+ await advance();a.projection({eggs:[{uid:'existing',id:406,shinyState:'shiny',familyKey:'family406',exactForm:true,eggIndex:8},{uid:'other',id:407,shinyState:'shiny',familyKey:'family406',exactForm:true,eggIndex:9}]});
+ get('manage-parent').onclick();get('pick').onclick();assert.match(get('parent-target').innerHTML,/家族空位 3 只/);
+ choose(get('parent-target'),'roselia');
+ assert.equal(get('parent-qty').max,'2');assert.match(get('parent-limit').textContent,/2 只.*新增 1 个目标，需产闪蛋 1 颗/);
+ assert.equal(get('parent-count').textContent,'0');assert.equal(a.arms.length,0);assert.equal(a.eggCalls.length,0);
+ const previewReads=()=>a.reads.filter(x=>x.includes('roselia')).length,count=previewReads();
+ await advance(500);assert.equal(previewReads(),count); // unchanged selection doesn't poll at every UI tick
+ get('parent-qty').value='1';get('parent-qty').oninput();assert.match(get('parent-limit').textContent,/需产闪蛋 0 颗/);
+ a.projection({eggs:[{uid:'unknown',id:406,shinyState:'unknown',familyKey:'family406',exactForm:true,eggIndex:8}]});await advance(2500);
+ assert.equal(get('parent-qty').max,'');assert.match(get('parent-limit').textContent,/家族余量待核实/);
+ get('parent-add').onclick();await wait();assert.equal(get('parent-count').textContent,'0');assert.match(get('message').textContent,/家族余量.*待核实/);
+ a.projection({eggs:[]});await advance(2500);assert.equal(get('parent-qty').max,'3');
+ get('parent-qty').value='';get('parent-add').onclick();await wait();assert.equal(memory[queueKey(memory)].feed.breeding.targets[0].quantity,3);assert.equal(a.arms.length,0);
+});

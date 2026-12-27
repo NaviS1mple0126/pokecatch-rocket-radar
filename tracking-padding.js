@@ -269,7 +269,14 @@
       handedOff = false; engaged = true;
       owner = true;
       if (root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv)) {
-        meter.reset(); cancel('垫步等待游戏回前台、弹窗或事件结算'); return true;
+        meter.reset(); cancel('垫步等待游戏回前台、弹窗或事件结算');
+        // 最后一草后的待领奖励也可能占据安全重开窗口；仅观察普通路线结算结束，不抢走已开启的馆主战。
+        if (!root.PCG_MAP_ACTIONS.isBlocked() && !adv.event && !adv.zone && !adv.league && !adv.tower &&
+          (adv.pending || adv.reward) && ['opening','grass','items'].includes(policy) && Array.isArray(adv.nodes)) {
+          const end = root.PCG_PADDING_STRATEGY.segment(adv.nodes,policy);
+          if (end.count && adv.node >= end.end) watchBoundary(track,save);
+        }
+        return true;
       }
       if (!Array.isArray(adv.nodes) || !adv.nodes.length) { cancel('未读到当前路线，等待原生路线载入'); return true; }
       if (task && clock() - task.started > 5000 && !task.prepared) {
@@ -372,6 +379,12 @@
         if (ordinary(nodes[i])) { lastGrass = i; break; }
       }
       const isLeader = n => n?.type === 'gym' || n?.type === 'boss';
+      const leaders = nodes?.reduce((indices,n,i)=>(isLeader(n)?[...indices,i]:indices),[]) || [];
+      const boundary = !nodes ? '当前路线待核实' : policy === 'income' ? '不跳过馆主' : !segment?.count ? '无可刷草段'
+        : isLeader(node) && adv.battle ? '馆主战已开始，必须等待结算'
+          : isLeader(node) && adv.node <= segment.end ? '中段馆主后仍有目标草段，按刷法保留'
+            : leaders.some(i=>i>segment.end) ? '尾部馆主在截点之后；结算后尝试安全重开，非强制跳过'
+              : leaders.length ? '馆主位于刷法截点内，正常结算' : '路线未标记馆主';
       const kind = n => !n?.type ? '未知' : ordinary(n) ? '普通野怪（wild）'
         : n.type === 'gym' ? '馆主（gym）' : n.type === 'boss' ? 'Boss（boss）'
           : n.type === 'wild' ? '特殊野怪（wild）' : n.type === 'trainer' ? '训练家（trainer）' : String(n.type);
@@ -395,7 +408,7 @@
         start, lastGrass, end: segment?.count ? segment.end : null, routeKnown: !!nodes, fullRoute: policy === 'income',
         leaderHere: !node?.type ? '未知' : isLeader(node) ? '是' : '未标记',
         leaderInRoute: !nodes ? '未知' : nodes.some(isLeader) ? '已检测' : '未检测',
-        preparation, reason
+        preparation, reason, boundary
       };
     }
     return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null; if (clear) meter.clear(); else meter.toggleTest(); }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },

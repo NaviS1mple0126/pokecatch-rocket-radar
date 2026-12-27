@@ -1,14 +1,19 @@
 // A lane accepts one command at a time. Snapshot reuse is local to this worker.
-let runtime,currentSave,loaded
+let runtime,currentSave,loaded,currentSource,currentDayfile,used=false
 async function dispatch({name,args,source,save,dayfile}){
   if(name==='init'){
-    loaded=null
+    loaded=null;used=false;currentSource=source;currentDayfile=dayfile
     runtime=boot(source,save,dayfile)
     currentSave=save
     return true
   }
   if(!runtime)throw Error('模拟线程尚未就绪')
   if(save!==undefined)currentSave=save
+  // Native Adventure owns a closure-local last live step/away RNG anchor.
+  // Game.load() alone cannot reset it: a prior task may have stepped the zone.
+  // Every subsequent away task gets a genuinely fresh isolated game instance.
+  if(name==='away'&&used){runtime=boot(currentSource,currentSave,currentDayfile);loaded=null}
+  used=true
   runtime.clock.raidTime=null
   // Load once per identical batch context. Rewind the full save before
   // constructing a new team, never the trimmed previous fight. An independent
@@ -48,13 +53,14 @@ async function dispatch({name,args,source,save,dayfile}){
       return {ms,checkedMs,span,end,label,prob,attempts,baseline:mean(1/prob),
         adjusted:pity?mean((1-(1-prob)**pity)/prob):null,pity}
     }
-    runtime.clock.raidTime=tick+span-(T.Clock?.skew||0)
+    runtime.clock.raidTime=tick+span
     try{
+      if(T.Game.time()!==tick+span)throw Error('离线模拟时钟未对齐存档，无法确认预测')
       const sim=T.Adventure.offline(span)
       for(let i=0;i<210000;i++){
         sim.run(0)
         if(sim.failed)throw Error('离线模拟失败')
-        const ms=Math.ceil(span*sim.progress)
+        const ms=elapsedFromProgress(span,sim.progress)
         const n=(s.stats?.throws||0)-initial
         if(n>attempts){if(!attempts)first=ms;last=ms;attempts=n}
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
@@ -106,6 +112,13 @@ async function dispatch({name,args,source,save,dayfile}){
     case 'zone':return simulate(args,runtime,currentSave)
     default:throw Error('未知模拟任务')
   }
+}
+// The native progress fraction is calculated as 1 - remaining/span.
+// Its floating-point roundoff must not add a spurious millisecond depending on
+// which horizon was requested; still round genuinely fractional milliseconds up.
+function elapsedFromProgress(span,progress){
+  if(!Number.isFinite(span)||!Number.isFinite(progress)||progress<0||progress>1)throw Error('离线模拟进度无法核实')
+  return Math.max(0,Math.ceil(span*progress-1e-6))
 }
 function nextParisDay(tick){
   const format=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'})

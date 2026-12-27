@@ -166,3 +166,14 @@
 #pc-hud .pc-nature-checkout .pc-nature-actions { flex:1 1 128px; }
 #pc-hud .pc-nature-calculation summary { color:var(--pc-muted); font-size:12px; cursor:pointer; }
 #pc-hud .pc-nature-recommendation>span:empty { display:none; }
+/* Compare the two real outcomes before showing the full inventory quotation. */
+#pc-hud #pc-nature-choices button { display:grid; gap:3px; }
+#pc-hud .pc-nature-choice-head { display:flex; justify-content:space-between; align-items:baseline; gap:3px 9px; flex-wrap:wrap; min-width:0; }
+#pc-hud .pc-nature-choice-head b { flex:1 1 auto; }
+#pc-hud .pc-nature-choice-head strong { font-variant-numeric:tabular-nums; white-space:nowrap; color:#ffe5ad; }
+#pc-hud .pc-nature-choice-result { color:#a3e5d0; font-weight:600; }
+#pc-hud #pc-nature-choices button small { margin-top:0; }
+#pc-hud #pc-nature-choices .pc-nature-choice-risk[data-loss="true"] { color:#ffb5a4; font-weight:600; }
+#pc-hud #pc-nature-choices .pc-nature-choice-risk[data-loss="false"] { color:var(--pc-muted); }
+#pc-hud #pc-nature-choices .pc-nature-choice-diff { color:#f2cf96; }
+#pc-hud #pc-nature-choices .pc-nature-choice-blocked { color:#ffb5a4; }

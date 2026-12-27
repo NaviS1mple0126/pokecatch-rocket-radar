@@ -44,7 +44,7 @@ test('按真实动态上限和成功/已用语义显示，锁定、待同步与�
   assert.equal(v.headline,'1 / 6'); assert.equal(v.summary,'待做 2 · 待同步 2 · 未解锁 1');
   assert.equal(v.tasks[0].status,'次数用完'); assert.equal(v.tasks[0].meaning,'已用次数');
   assert.equal(v.tasks[1].value,'剩余 2 次'); assert.equal(v.tasks[1].meaning,'');
-  assert.equal(v.tasks[2].value,'可派 5 次'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
+  assert.equal(v.tasks[2].value,'待领 1 份');assert.equal(v.tasks[2].cardHint,'可派 5 次 · 探索中 3'); assert.match(v.tasks[2].detail,/本日探索中 2.*跨日探索中 1/);
   assert.equal(v.tasks[3].state,'locked'); assert.equal(v.tasks[3].value,'—');
   assert.equal(v.tasks[4].state,'await-page'); assert.equal(v.tasks[4].hint,'请进入游戏交换所');
   assert.equal(v.tasks[4].value,'—'); assert.match(v.reset,/巴黎/); assert.equal(JSON.stringify(data),before);
@@ -158,7 +158,7 @@ test('当前游戏账号方形像素头像，数据来源默认折叠，通用�
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const details=html.indexOf('<details id="pc-today-sources"');
   assert.ok(details>html.indexOf('id="pc-today-road-caught"'));
-  for(const id of ['fold-sync','fold-done','fold-locked','sources','harvest-details','road-log','alert-more','history'])assert.ok(html.includes('id="pc-today-'+id+'"'));
+  for(const id of ['fold-sync','fold-done','fold-locked','sources','harvest-details','road-log','alert-first','history'])assert.ok(html.includes('id="pc-today-'+id+'"'));
   assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
   assert.match(html, /id="pc-today-leader" class="pc-today-leader" role="img" aria-label="当前游戏账号头像"/);
   assert.match(html, /<canvas id="pc-today-avatar-canvas" width="80" height="80" hidden/);
@@ -169,8 +169,8 @@ test('当前游戏账号方形像素头像，数据来源默认折叠，通用�
   assert.match(css, /\.pc-today-leader \{[^}]*width: 56px; height: 56px;/);
   assert.match(css, /#pc-today-avatar-canvas \{[^}]*image-rendering: pixelated/);
   assert.doesNotMatch(html, /(?:src|href)="https?:/);
-  assert.doesNotMatch(html.slice(0,details), /脱球、转糖|数据来源与统计口径|巴黎游戏日/);
-  assert.match(html.slice(details), /脱球、转糖/);
+  assert.doesNotMatch(html.slice(0,details), /数据来源与统计口径|巴黎游戏日/);
+  assert.match(html.slice(html.indexOf('id="pc-today-road-log"'),details), /脱球、转糖/);
   assert.match(css, /\.pc-widget:has\(#pc-today-panel:not\(\[hidden\]\)\) \{ height: auto; \}/);
 });
 
@@ -394,13 +394,13 @@ test('限时和日常共用 36px 图标槽、定宽状态列和单个原生整�
   get('event-mega-jump').onclick();assert.deepEqual(calls,['eventhub','eventhub']);
 });
 
-test('待处理优先：活动、领奖、可操作、等待；完成、待同步和锁定独立，首页只有一条总进度条',()=>{
+test('待处理固定顺序：活动、日常；完成、待同步和锁定独立，首页只有一条总进度条',()=>{
   const ui=ctx().PCG_TODAY_UI,data={...snapshot([
     task('candy','in-progress',0,2,'used',{priority:'wait'}),task('bloc','todo',0,2),
     task('under','in-progress',10,10,'used',{priority:'claim',nextStep:'待领 2',details:{previousRewards:2}}),
     task('raid','locked',null,null),task('trade','done',8,8)]),gameTime:time};
   const model=ui.model(data,null,{legends:{events:[{kind:'arceus',phase:'capture',boss:493,until:time+60000}]}});
-  assert.deepEqual(plain(model.groups),{active:['event-arceus','under','bloc','candy'],done:['trade'],locked:['raid'],sync:['gifts']});
+  assert.deepEqual(plain(model.groups),{active:['event-arceus','candy','bloc','under'],done:['trade'],locked:['raid'],sync:['gifts']});
   assert.equal(model.tasks[2].nextStep,'待领 2');
   assert.equal((ui.markup.match(/<progress /g)||[]).length,1);
   assert.ok(ui.markup.indexOf('运行状态')<ui.markup.indexOf('今日闪光收获'));
@@ -413,11 +413,11 @@ test('提醒按可信优先级/期限稳定去重，仅允许已知跳转，列�
 });
 test('收获使用独立北京日期、缺失/部分记录、未知图鉴分别表示，不从路闪计数反推',()=>{
   const ui=ctx().PCG_TODAY_UI,data={...snapshot([]),gameTime:Date.parse('2026-12-24T19:00:00Z')},d='2026-12-25';
-  const rows=[{speciesId:25,at:time+20,source:'trade',newDex:null},{speciesId:133,at:time+30,source:'nursery',newDex:true}];
+  const rows=[{speciesId:25,at:data.gameTime-2000,source:'trade',newDex:null},{speciesId:133,at:data.gameTime-1000,source:'nursery',newDex:true}];
   const overview={harvest:{day:d,recorded:true,partial:true,total:2,dexNew:0,dexKnown:false,bySource:{trade:1,nursery:1},entries:rows,history:[{day:d,total:2,dexKnown:false,partial:true}]}};
   const h=ui.model(data,null,overview).harvest;
   assert.deepEqual([h.total,h.dex,h.partial,h.entries[0].speciesId,h.entries[1].newDex],[2,null,true,133,null]);
-  assert.equal(h.sources,'孵化 1 · 交换 1');assert.equal(h.history.length,1);
+  assert.equal(h.sources,'孵化 1 · 交换 1');assert.equal(ui.model(data,null,{harvest:{...overview.harvest,entries:[...rows,{...rows[0],at:time-86400000}]}}).harvest.entries.length,2);assert.equal(h.history.length,1);
   assert.equal(ui.model(data,null,{harvest:{...overview.harvest,day:key}}).harvest.total,null);
   assert.equal(ui.model(data,null,{harvest:{...overview.harvest,recorded:false,total:0}}).harvest.total,null);
 });
@@ -468,4 +468,32 @@ test('交换每日可换数与托管阻塞原因可同时读取，缓存不附�
    breakdown:[{remaining:3},{remaining:1},{remaining:0}],details:{occupied:2}})]),null,{trade:{needsReview:true,reason:'上次挂单尚未核实'}}).tasks[4];
  assert.equal(view('live').value,'可换 4 次');assert.match(view('live').cardHint,/挂单占用 2.*上次挂单尚未核实/);
  assert.doesNotMatch(view('cached').cardHint,/托管|上次挂单/);
+});
+
+test('收获详情三视图按需渲染，保持筛选与单一首页入口，换号/北京零点清理旧分栏与筛选',()=>{
+ const ui=ctx().PCG_TODAY_UI,nodes=new Map(),make=()=>({dataset:{},hidden:false,open:false,value:'',textContent:'',children:[],
+   setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},removeAttribute(){},appendChild(e){this.children.push(e);},replaceChildren(f){this.children=f.children;}});
+ const tabs=['today','history','road-log'].map(report=>({...make(),dataset:{report}}));
+ const doc={createElement:make,createDocumentFragment:make};
+ const panel={ownerDocument:doc,innerHTML:'',querySelector(k){
+   if(!nodes.has(k))nodes.set(k,make());return nodes.get(k);
+ }};
+ const get=k=>panel.querySelector('#pc-today-'+k);get('harvest-details').querySelectorAll=()=>tabs;
+ const view=ui.bind({querySelector:()=>panel}),harvest={day:key,recorded:true,total:2,dexKnown:true,dexNew:1,
+   bySource:{trade:1,road:1},entries:[{speciesId:25,at:time-20,source:'trade',newDex:true},{speciesId:133,at:time-40,source:'road',newDex:false}],
+   history:[{day:key,total:2,dexKnown:true,dexNew:1}]};
+ const overview={harvest,alerts:[{id:'near',target:'quick-road',text:'即将进图',priority:1},{id:'later',target:'under',text:'待领',priority:4}]};
+ view.render(snapshot([]),null,overview,'a');assert.equal(get('harvest-entries').children.length,0);
+ assert.equal(get('alert-text').textContent,'即将进图　›');assert.equal(get('gain-0').dataset.latest,'true');
+ assert.equal(get('harvest-recent').hidden,false);
+ get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
+ get('harvest-source').value='trade';get('harvest-source').onchange();assert.equal(get('harvest-entries').children.length,1);
+ tabs[1].onclick();assert.equal(get('history').hidden,false);assert.equal(get('history-list').children.length,1);assert.equal(get('road-log').hidden,true);assert.equal(get('report-today').hidden,true);
+ tabs[2].onclick();assert.equal(get('road-log').hidden,false);assert.equal(get('history-list').children.length,0);
+ tabs[0].onclick();assert.equal(get('report-today').hidden,false);assert.equal(get('harvest-entries').children.length,1);
+ view.render(snapshot([]),null,overview,'a');assert.equal(get('harvest-source').value,'trade');
+ tabs[1].onclick();view.render(snapshot([]),null,null,'b');assert.equal(get('history').hidden,true);assert.equal(get('harvest-source').value,'');assert.equal(get('harvest-entries').children.length,0);
+ tabs[1].onclick();assert.equal(get('history-list').children[0].textContent,'暂无可信记录');
+ assert.equal(tabs[1].disabled,undefined);assert.equal(get('harvest-total').textContent,'等待记录');
+ assert.doesNotMatch(ui.markup,/id="pc-today-alert-more"|id="pc-today-latest-name"/);
 });

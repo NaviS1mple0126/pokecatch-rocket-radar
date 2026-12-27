@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续时刻一致', async () => {
-  let now = 100000, serial = 0, clickedAt = null, title = true;
+test('预计0.7分钟时倒计时加结算余量，设备时钟跳变不提前点击继续', async () => {
+  let now = 100000, wallJump=0, serial = 0, clickedAt = null, title = true;
   const timers = new Map(), elements = new Map(), samples = [];
-  class Clock extends Date { static now() { return now; } }
+  class Clock extends Date { static now() { return now + wallJump; } }
   const get = id => {
     if (!elements.has(id)) elements.set(id, { hidden: true, textContent: '', innerHTML: '' });
     return elements.get(id);
@@ -19,7 +19,7 @@ test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续�
   const button = { disabled: false, textContent: '继续', getClientRects: () => [1], click() {
     clickedAt = now; title = false; save.lastTick = now;
   } };
-  const context = { Date: Clock, setInterval() {},
+  const context = { Date: Clock, performance:{now:()=>now-100000}, setInterval() {},
     setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; },
     clearTimeout: id => timers.delete(id),
     localStorage: { getItem: () => JSON.stringify(save) },
@@ -41,14 +41,14 @@ test('预计0.7分钟时倒计时按剩余秒递减，进度条与自动继续�
     if (get('#time').textContent && clickedAt === null) samples.push({ time: get('#time').textContent,
       value: get('#bar').value, max: get('#bar').max });
     const next = [...timers.entries()].sort((a, b) => a[1].due - b[1].due)[0];
-    if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); }
+    if (next) { now = next[1].due; if(now>=110000)wallJump=300000; timers.delete(next[0]); next[1].fn(); }
   }
   assert.equal(done, true);
   await run;
-  assert.equal(samples[0].time, '00:00:48', '42秒预测加6秒缓冲，显示真实剩余时间');
-  assert.ok(samples.some(s => s.time === '00:00:47'));
-  assert.ok(samples[0].value < 1000 && samples[0].max === 48000, '开始时进度不能接近走满');
-  assert.ok(clickedAt >= 148000 && clickedAt < 149000, '到点后下一次每秒检查才继续，不能提前点击');
+  assert.equal(samples[0].time, '00:01:12', '42秒预测加30秒结算余量，显示真实剩余时间');
+  assert.ok(samples.some(s => s.time === '00:01:11'));
+  assert.ok(samples[0].value < 1000 && samples[0].max === 72000, '开始时进度不能接近走满');
+  assert.ok(clickedAt >= 172000 && clickedAt < 173000, '到点后下一次每秒检查才继续，不能提前点击');
 });
 
 test('自动版关闭且未持有任务时，不解除手动预测的暂停', async () => {

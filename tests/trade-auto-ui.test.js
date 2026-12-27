@@ -161,3 +161,16 @@ test('NPC 扫描十秒内明确结束，已打开市场不反复点击，推荐�
  h.advance(15000);h.bind.render();assert.match(h.get('auto-summary').innerHTML,/扫描超时/);assert.equal(h.get('start').disabled,true);
  h.setStatus({...h.s,slots:1});h.bind.render();assert.match(h.get('auto-summary').innerHTML,/可立即交换/);
 });
+
+test('全局交换资格缺失只显示一次诊断，不扫描、不新授权；已读空市场与单笔异常分开',async()=>{
+ const h=make();h.source.complete=false;h.source.reason='交换接口未核实（9cd34683c1 · Game.questTrade），暂停新交易';
+ h.setStatus({...h.s,ready:false,boardReady:false,board:[],interfaceIssue:['Game.questTrade']});h.bind.render();await settle();
+ assert.match(h.get('notice').textContent,/9cd34683c1.*Game.questTrade/);
+ assert.equal(h.get('open-native').hidden,true);assert.equal(h.get('start').disabled,true);assert.equal(h.get('post-start').disabled,true);
+ assert.doesNotMatch(h.get('auto-summary').innerHTML,/Game.questTrade/);assert.doesNotMatch(h.get('post-summary').textContent,/Game.questTrade/);
+ h.get('open-native').onclick({isTrusted:true});assert.deepEqual(h.opened,[]);assert.deepEqual(h.started,[]);
+ h.source.complete=true;h.source.reason=null;h.setStatus({...h.s,boardReady:true,board:[],boardState:'empty'});h.bind.render();
+ assert.match(h.get('auto-summary').innerHTML,/暂无匹配的 NPC 订单/);assert.equal(h.get('open-native').hidden,true);
+ h.setStatus({...h.s,boardReady:false,board:[],boardState:'partial',boardReason:'部分原生 NPC 订单报价读取异常'});h.bind.render();
+ assert.match(h.get('auto-summary').innerHTML,/部分原生 NPC 订单报价读取异常/);assert.equal(h.get('open-native').hidden,true);assert.equal(h.get('start').disabled,true);
+});

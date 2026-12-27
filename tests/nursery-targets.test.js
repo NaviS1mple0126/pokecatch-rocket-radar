@@ -71,3 +71,26 @@ test('同种未watch的已存在蛋仍可纳入累计目标，但生产需求只
  assert.equal(T.capacityForGoal(t,{...b,eggs:[{...b.eggs[0],familyKey:null}]}),null);
  assert.equal(T.capacityForGoal(t,{...b,eggs:[{...b.eggs[0],shinyState:'unknown'}]}),null);
 });
+
+test('亲代余量预览只读取选中的 UID，按选择、账号、家族快照失效并限制轮询',()=>{
+ const m={uid:'p',eggSpecies:175,eggFamily:'family175',familyRemaining:3},watch=['claimed'],reads=[];
+ let now=1000,scope='A',sourceReady=true,projection={eggs:[],opportunities:[op('p',175,false,false)]};
+ const read=T.createPickerProof((uids,watched)=>{reads.push([uids,watched]);return {scope,snapshotComplete:true,sourceReady,observedAt:now,breeding:projection};});
+ assert.equal(read('A',[m],watch,now,false),null);assert.equal(reads.length,0);
+ assert.equal(T.pickerLimits([m],read('A',[m],watch,now,true)).get(175).max,3);
+ now+=500;read('A',[m],watch,now,true);assert.equal(reads.length,1);assert.deepEqual(reads[0],[['p'],watch]);
+ assert.equal(read('B',[m],watch,now,true),null);assert.equal(reads.length,2);
+ scope='B';sourceReady=false;now+=2000;assert.equal(read('B',[m],watch,now,true),null);
+ sourceReady=true;now+=2000;projection={eggs:[],opportunities:[{...op('p',175,false,false),capacity:{known:true,remaining:3,familyKey:'wrong'}}]};
+ assert.equal(T.pickerLimits([m],read('B',[m],watch,now,true)).get(175),null);
+});
+
+test('向已有目标追加亲代时同蛋种同余量也不能跨家族借用已有进度',()=>{
+ const t=goal(175,['old'],2),b={eggs:[],progress:[p(175,1,{familyFree:3,maxQuantity:3})],opportunities:[op('old',175,true,true),op('new',175,true,true)]};
+ const m={uid:'new',eggSpecies:175,familyRemaining:3,eggFamily:'family175'};
+ assert.equal(T.quotaFor(m,b,t),3);
+ b.opportunities[1].capacity.familyKey='other-region';m.eggFamily='other-region';
+ assert.equal(T.quotaFor(m,b,t),null);
+ assert.equal(T.pickerLimits([{uid:'old',eggSpecies:175,familyRemaining:3,eggFamily:'family175'},m],b).get(175),null);
+ b.opportunities.pop();assert.equal(T.quotaFor(m,b,t),null);
+});

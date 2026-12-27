@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const {install:installCatalogue}=require('./fixtures/trade-native-catalogue.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
-for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches','timed-post'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
+for(const mode of ['compat','instant','post','upgrade','legacy-unknown','legacy-bound','single-instant','single-post','single-stale-team','single-stale-dex','speed-post','speed-existing','auto-switches','timed-post'])test('manifest + content Chrome 存储重排、模式 '+mode,async()=>{
  const speed=mode.startsWith('speed-'),singleton=mode.startsWith('single-'),postFirst=mode!=='instant'&&mode!=='single-instant',firstId=singleton?(postFirst?161:19):10,secondId=singleton?19:13,firstName=singleton?(postFirst?'尾立':'小拉达'):'绿毛虫',secondName=singleton?'小拉达':'独角虫';
  const n=nurseryHarness(speed||mode==='timed-post'||mode==='legacy-bound'?{build:'c66a5bfb29'}:{}),ns=n.namespace,g=ns.Game,s=n.get(),scope=s.trainer.since+':'+s.trainer.id+'|all';
  vm.runInContext(fs.readFileSync(require.resolve('../trade-native.js'),'utf8'),n.native);
@@ -48,6 +48,28 @@ for(const mode of ['instant','post','upgrade','legacy-unknown','legacy-bound','s
     stats:{trades:1},tradeLog:[{at:posted,uid:m.uid,id:m.id,tid,shiny:true,level:20,step:'world-done'}]});h.setSave(n.get());
  }
  mem.set('pcg.trade.'+(mode==='upgrade'?'instant':'session')+'.v1:'+encodeURIComponent(native.scope),ordered(rec));
+ }
+ if(mode==='compat'){
+  delete g.normalCaught;
+  market=[{id:'world-test-1',fake:true,world:true,give_shiny:true,give_id:1,want_id:10,expires_at:new Date(n.native.Date.now()+600000).toISOString()}];
+  const plan=n.bridge.tradePlan();
+  assert.equal(plan.complete,true);assert.ok(plan.targets.some(t=>t.want===1));
+  assert.ok(n.bridge.tradeStatus().board.length>0);
+  for(const row of [{shiny:1,n:0},{shiny:1},{n:'1'}]){
+   n.set({...n.get(),dex:{...n.get().dex,1:row}});
+   assert.equal(n.bridge.tradeStatus().board.length,0);
+   assert.ok(!n.bridge.tradePlan().targets.some(t=>t.want===1));
+  }
+  // Real bundle has no normalCaught method. The exact registered form is not interchangeable.
+  n.set({...n.get(),dex:{...n.get().dex,1:{n:0,shiny:1},4:{n:1}}});
+  assert.equal(n.bridge.tradeStatus().board.length,0);
+  n.set({...n.get(),dex:{...n.get().dex,1:{n:1},4:{n:1}}});
+  const preview=g.tradePreview;g.tradePreview=id=>{if(id===1)throw Error('single native quote');return preview(id);};
+  const partial=n.bridge.tradePlan();assert.equal(partial.complete,true);assert.ok(partial.quoteFailures>0);assert.ok(partial.targets.some(x=>x.want===4));assert.ok(!partial.targets.some(x=>x.want===1));
+  g.tradePreview=preview;
+  market=[];const empty=n.bridge.tradeStatus();assert.equal(empty.boardReady,true);assert.equal(empty.boardState,'empty');assert.equal(empty.board.length,0);
+  delete g.questTrade;const unsupported=n.bridge.tradeStatus();assert.equal(unsupported.ready,false);assert.ok(unsupported.interfaceIssue.includes('Game.questTrade'));assert.match(n.bridge.tradePlan().reason,/交换接口未核实/);
+  assert.deepEqual(calls,[]);return;
  }
  const next=async()=>{h.advance(1100);n.advance(1100);h.setSave(n.get());h.tick();await flush();await flush();};
  get('auto-track').onchange({target:{checked:false}});await next();get('launcher').onclick();get('subtab-trade').onclick();get('trade-attempts').value='2';get('trade-budget').value='';get('trade-loss').value='0';
