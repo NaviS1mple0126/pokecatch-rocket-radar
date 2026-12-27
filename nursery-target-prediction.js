@@ -4,6 +4,148 @@
 (function(root){
 'use strict';
 const refs=['c66a5bfb29','9cd34683c1'],origins=['https://pokecatch-online.app','https://pokecatch-online.netlify.app','https://pokecatch-online.pages.dev'];
+// v0.6.35 仅核实培育屋能力；不将新构建自动视为交易、糖果或其他原生权限已适配。
+const currentBuild='cd5ebdd3b7';
+const currentPins={
+ special:['Rs.SPECIALS=function(){','Rs.KALOS={','af5258275cf5b13e5325fd51111b6b49c4b550307ffa3801d4d3358a14499377'],
+ forms:['Rs.FORMS=function(){','Rs.CONFIG={','4d9433743e519eb10e0fe5116e5e275cb5e72bbebb4fb00de70f1a42ccde2521'],
+ pension:['PENSION:{',',BERRY_BADGES:','b4771e60877611d67457a1525e0757d3d22c555d9a1500b28be6aa9066ca94eb'],
+ root:['function Qa(h){let he=Ss.get(h);','const Is=h=>ca(h)?0:','f87a3a11172a14af8eaa85eb21e9a257e7e8b1683fc066f3be3a3903d2d47c70'],
+ family:['Object.values(a.PENSION.LAYS||{})','+a.DUP_XP_MARGIN)','18118fa3e75ce3bbda712c8ceea7591c4eb5dc8e1b8e0fb38f62f4e0272f6f2a'],
+ roster:['{kanto2:"johto"}','?.KALOS_PREVIEW)||','46b81ca36660d70a796290e57e773353d915c849dbedd35be015dfc53ca702ba'],
+ breeder:['=a.PENSION,','=a.ONLINE_TRADE;','57b72e1d27fed91f65e0bdedb915e2f87333347249383080f93323c76174cc0d'],
+ local:['get eggServer(){',',async eggOpen(','cee09619acca1dd29b60a4ed16f47b8176888801bc3722a1adc168512fa21082'],
+ nurse:['.pension().mons.every(','NURSE_EGGS:','210729168340cb56a2356120b247290a02a0d52305ab96c18b14fa3a82125be4'],
+ paddingChapter:['','','3ca6603d727d095ae2b4020badf3e79361c4572cddb7cfa53fc606de979cf473'],
+ paddingScreen:['goChapter(s){','goLeague(s,oe){','af9b0715e61c779e988abf65e6965562570e5cb746c7bf46b871f758f60fea4a'],
+ clock:["Rs.Clock=function(){","Rs.DayFile=","241cbc429f3d7f56b8bc988a888b13915a8cca13f864870829d79eea32d0ffca"],
+ tradeConfig:["WORLD_TRADE:{",",MARKET:{","f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a"],
+ market:["Rs.WorldTrade={","Rs.MarketFx=function(){","8d43c3af43628f1a5e5c2b646fc716ea59156a7ad9ac71fdce9076f376014d1f"],
+ match:["?.ON&&t.WorldTrade||null,",".worldOuts:[]","f738d514abbe72f0e71f453c85cc9cb9b63b73f2c63500344add93e78e6638d0"],
+ create:[".SHINY_TICK_FIRST",".roll>=Math.min(.95,","8a67ebbc1334cc66c8d27600ab46d9d67bb7352a75fc42327a4649edcc294316"],
+ settle:[".roll>=Math.min(.95,","\"world-back\"","7fca23bd3893968b536d098a00ffb6ff3ea574c6759df9edb475245056cbf154"],
+ withdraw:["\"world-withdraw\"","\"world-withdraw\"","eeefd9f4f3916742a1dd47316fd50bf17af602b73b279fd4624598932fc0fa37"],
+ climate:[".SHINY_GOLDEN?.includes(",".SHINY_GOLDEN?.includes(","7f687b1fb6cb29ada514caac4adafa1994230a5a28d6d43ef3431200234643db"],
+ demand:["function(){const a=()=>t.CONFIG.WORLD_TRADE,",".SHINY_WAIT/1.2/","0f9a9aae6c6d254fca9aef1eb42badcb224a67950c56614b88d485ee4f171408"],
+ ask:[".roll>=Math.min(.95,",".roll>=Math.min(.95,","fbabbb063841ece508043a271aa1ac4846ef86f5562e4eea452e13412f85555f"],
+ growthSave:["function Ot(h){const he=_t=>{try{return ","function Ct(){return l=Pe(),ze(),l}","faeaad712f45d86fe8ca8148a9e56888b2aab2dddecc525dfde9e2bcca2e81ef"],
+ growthSaveGetters:[".Game={get S(){return l},get savedAt()","reset:Ct,sandbox:Ie,","65de0e863ab71fc328f2eb6eb829d49117745ca421fbd74c8470dbf3db7e216c"],
+ growthRoster:["Bo=h=>{const he=typeof h==\"string\"&&h[1]===\":\"","function pi(h,{home:","c188cdde0976a9c7d52aaebd8f766732c957dc8980e3d45890cf21d4a9315dec"],
+ growthFactory:["uid:\"c:\"","const Xt=()=>$(),Rt=N=>n().get(N)","ef03d2423ef9b902d8a83c8b3c54fca918089d1644bac9ed8d17d4a222e56acd"],
+ growthTower:["uid:\"t:\"","function W(xt,aa){const Da=new Set(xt.log","bf67e2fa19616177de57b609cdc11d5c9bcbe71d1da3f37fbed22f619b72aca5"],
+ growthAdventure:["function bn(d){const S=G(),We=S.tower?null:",".Adventure={ensure:U,questStarts:it,","10fd87f511f9357c8df3d22b316aeddb03df28fad5bf3c3494983cc47c55e53d"],
+ growthRefresh:["function De(){a(\"#money\").textContent=ot()?","function Ue(ua){Rs.scrollTo","34316899c691e4e94323e85f372a4c4d0770ad512e878971b8a281cda9708f57"],
+ growthUI:["function fe(ie,lt,ea=!1){const Ht=i.getMon(ie)","const Ur=r(\".dc-buddy\",_n)","48a7a9197127cc8a88c0dc4ad8da36881468dbb620e7cf4c20455341ba9dc427"],
+ tasteConfig:["TASTES:{MAX:",",CANDY_RUN:{MORE:","31ac1ea693b34e77551db79c595b66b322317b7191adaf116c7302836f0b1458"],
+ tasteRules:["=t.CONFIG.TASTES",".SaveWire=function(){","b423602c15561329400f5584fee6f966d3ea932d4d81538560b9ae3a893e637a"],
+ tasteNative:["const Es=()=>!!t.STORY.regionUnlocked(\"unova\",","const Jn=132,Vn=a.PENSION","45d9cebcbf31257790460a1bb469f5e315b80ede821a0a2f94675e637d6316ea"],
+ tasteRoll:["xi=(h,he,pt=0)=>Fi(","function Vi(){const h=ws()","f2ab4f4ce2ee37d239cc26dc0af74acd6bcc2aa7932c7037511ca630ee83d212"],
+ tasteTowerConfig:["TOWER:{","TASTES:{MAX:","8b0202c878b1645fb20dcfb78c08d1b00dcc2f671bf606c0219f93a63f097624"],
+ evoConfig:["FLIP_EVOLUTIONS:",",WEATHER:{SLOT_MS:","7798288369acc8dc688be755de42ed11a902718931f8e617deb6a6f8d7ede535"],
+ evoCatalog:[".EVOLUTIONS={","},Rs.MOVES=","ae8aa4fbc72c8afca0b80697b00a0ce22639b447f6463d26f9891caa9ad9e32a"],
+ evoTime:[".DAYTIME=function(){","}}}(),Rs.WEATHER=function(){","0314218e399b2b0bff88590db52d243801d1ce2f5676b0737af237ca97cf606b"],
+ evoRules:["const Oo=h=>{if(qn)return h();","function Ia(h,he){const pt={levels:0,evolve:null}","8ca5523e3ca2946660df70ccae79673f5574fd601bb41f87f4449cb48f71966d"],
+ evoDex:["Xa=h=>{const he=new Set(a.ONLINE_TRADE?.QUEST||[])","function Ua(h){if(ps!==va()","c03b4b3dbdd4ea09768e9d42d08ed9ff300093e8225deb2820609e2dac2c7a54"],
+ evoReached:["$i=h=>(h=t.FORMS?.baseOf(h)","function ki(h){for(h=t.FORMS?.baseOf(h)","2fe3698f052ee80a38ac8203f97368a636435036663000a10260c146783171d0"],
+ evoShop:["xe=h=>a.EXP_CANDIES[h.id]","function ga(h){const he=t.STORY","43b7329087279a0224ecea8f97aa724ec5f3d8a425be280f936a03f82ccb669b"],
+ candyLimits:["MAX_LEVEL:100,LEVEL_CAP_MARGIN:","TIME_WEIGHTS:","06e9b3a17a09263f155173273d86d7b8068ffef8aa13c0183111ce6de07d32ac"],
+ candyXPConfig:["XP_GROWTH_FROM:","DUP_XP_MARGIN:","747d767cb85ec25c632a2b667df1b85ead0861cee7892ecf158909c67081e3e5"],
+ candyItems:["EXP_CANDIES:{","SHOP_QTY:","c6ad79636c431ecf511e144aeda9f4edd792c4e888a64eab5e2c5459b5d6ec41"],
+ candyRank:["RANK_XP:","MILESTONES:","437555a1e7c6f95a1ffeec7e20cae7270ca68da30b34bc8b706a063865e953fb"],
+ candyCurve:["Math.floor(.8*Math.pow(","a.OFFLINE_MAX_LEVELS:1/0","1dc5852dee8f28b4b574ae4db1e2f03ad8bdc071ebc15ceeeca17db1fbbdc73c"],
+ candyNative:["a.EXP_CANDY_MULT??1","===\"rare-candy\"){","bcaf51450510e5f4717bab7bde8afc1cf5e6dd9a3e03082f414fd7e0790bd298"],
+ candyRegion:["levelCap(a)","gymTeam(a","5572bb33391e8647ea00b27417fa0eb9bc35a37b4f09e9f3126d056a42f2bb0d"]
+};
+// Each profile authorizes only the listed abilities. A future bundle inherits a profile
+// only if every relevant source section is byte-identical, independently of unrelated code.
+const currentNeeds={egg:['special','forms','pension','root','family','roster','breeder','local','nurse'],padding:['paddingChapter','paddingScreen'],
+ trade:['clock','market','climate','match','ask'],timing:['clock','market','climate','demand','match','create','tradeConfig'],
+ withdraw:['clock','market','climate','match','ask','tradeConfig','settle','withdraw'],growth:["candyLimits","candyXPConfig","candyItems","candyRank","candyCurve","candyNative","candyRegion","growthSave","growthSaveGetters","growthRoster","growthFactory","growthTower","growthAdventure","growthRefresh","growthUI"],nature:["growthRoster","growthFactory","growthTower","growthAdventure","growthSave","growthSaveGetters","tasteConfig","tasteRules","tasteNative","tasteRoll","tasteTowerConfig","growthUI"],evolution:["growthRoster","evoConfig","evoCatalog","evoTime","evoRules","evoDex","evoReached","evoShop","forms","candyRegion"],candy:["candyLimits","candyXPConfig","candyItems","candyRank","candyCurve","candyNative","candyRegion"]};
+const olderPins={
+ paddingChapter:['','','35b2e4081bbc1a4c5a1668340815604f2dfd8c3c50637855c72e5c3c96379654'],
+ paddingScreen:['goChapter(s){','goLeague(s,oe){','91cd0deb88cd969e0da5c2ba9e68b284236399fbf4e63016275c1ba0a513ff3b'],
+ growthSave:["function Le(m){const xe=Xt=>{try{return ","function sa(){return p=De(),Oe(),p}","0257471a2d302bc000458a961caab5f0cc69ef4fad0587244d664ff65bfd4403"],
+ growthSaveGetters:[".Game={get S(){return p},get savedAt()","reset:sa,sandbox:Re,","cb41244500ea23b0ff0a99a4acf4005db64b50552a4292cefcce34057394d10c"],
+ growthRoster:["ur=m=>String(m).startsWith(\"t:\")","function br(m,{home:","b5789663fb341b0f2fcdf244361638932364c0251633c062e8c4da8f21f9a22b"],
+ growthFactory:["uid:\"c:\"","const ya=()=>C(),At=T=>r().get(T)","3b0176fa2eb4517b64ba0575bd962d84db3bc064760ab68218805a9bcda2e2fb"],
+ growthTower:["uid:\"t:\"","function Y($t,na){const xa=new Set($t.log","63f80f8d39151005f55645ada4e953e4ded46e9e282ab87d4a691b1abd62ecba"],
+ growthAdventure:["function Cs(c){const w=z(),Ve=w.tower?null:",".Adventure={ensure:Rt,questStarts:fe,","11855a5af025f577a1c4a349b12b228fb6194909dffab3492ded9ee3857c0a8e"],
+ growthRefresh:["function De(){a(\"#money\").textContent=tt()?","function ze(Ct){Ce!==Ct","a4dd1c4f12782e7eeee38008a9b3b8b5b34c483fe6760085a4bdea2bfd9c3fcd"],
+ growthUI:["function co(he,qe,Ht=!1){const Et=i.getMon(he)","const fa=o(\".dc-buddy\",Eo)","2d6b536cfbf08c6a1a84de6ff75ce5b86948c09dbe19277e589ef6d302975ac0"],
+ tasteConfig:["TASTES:{MAX:",",CANDY_RUN:{MORE:","31ac1ea693b34e77551db79c595b66b322317b7191adaf116c7302836f0b1458"],
+ tasteRules:["=t.CONFIG.TASTES",".SaveWire=function(){","555fbe5ebed294572dca2356dc1095397ccf9b60ee11238862e3ca8cee756949"],
+ tasteNative:["const Dn=()=>!!t.STORY.regionUnlocked(\"unova\",","const n=132,O=a.PENSION","4179c4938c8b51ed056ea8ef87c2f7cc9bb22d3050e3e15e76807aa511f32c78"],
+ tasteRoll:["lo=(m,xe,ft=0)=>Io(","function Vn(){const m=ie()","144d66226c4041e0de12ef5c5361c1c879ec32ee63c5039a1ab4c3e1c33c2682"],
+ tasteTowerConfig:["TOWER:{","TASTES:{MAX:","8b0202c878b1645fb20dcfb78c08d1b00dcc2f671bf606c0219f93a63f097624"],
+ evoConfig:["FLIP_EVOLUTIONS:",",WEATHER:{SLOT_MS:","7798288369acc8dc688be755de42ed11a902718931f8e617deb6a6f8d7ede535"],
+ evoCatalog:[".EVOLUTIONS={","},t.MOVES=","ae8aa4fbc72c8afca0b80697b00a0ce22639b447f6463d26f9891caa9ad9e32a"],
+ evoTime:[".DAYTIME=function(){","}}}(),t.WEATHER=function(){","78e275404f16fa0052fc1168a339e483440f211bc49de6daf6cce7d23efa4279"],
+ evoRules:["const Uo=m=>{if(Mo)return m();","function ue(m,xe){const ft={levels:0,evolve:null}","fc8309671f217619e76cbbf5309e57b33b0f02b642532d8a237da3353636d0fd"],
+ evoDex:["Ra=m=>{const xe=new Set(a.ONLINE_TRADE?.QUEST||[])","function Kt(m){if(ps!==Ma()","0bd0407de550093d0b4117880b7ca2f5039c4656a7164013fa22b1ba9e5c36f5"],
+ evoReached:["Ci=m=>(m=t.FORMS?.baseOf(m)","function Ai(m){for(m=t.FORMS?.baseOf(m)","b7b3e0c6b9326a032ba818cc517960a5e925cac5f7b2b993530241c241af4c3c"],
+ evoShop:["kt=m=>a.EXP_CANDIES[m.id]","function Vt(m){const xe=t.STORY","7ae7f6e84239885a66e36a44b1970f016691c4297a346507d1d04c9100545197"],
+ candyLimits:["MAX_LEVEL:100,LEVEL_CAP_MARGIN:","TIME_WEIGHTS:","06e9b3a17a09263f155173273d86d7b8068ffef8aa13c0183111ce6de07d32ac"],
+ candyXPConfig:["XP_GROWTH_FROM:","DUP_XP_MARGIN:","747d767cb85ec25c632a2b667df1b85ead0861cee7892ecf158909c67081e3e5"],
+ candyItems:["EXP_CANDIES:{","SHOP_QTY:","c6ad79636c431ecf511e144aeda9f4edd792c4e888a64eab5e2c5459b5d6ec41"],
+ candyRank:["RANK_XP:","MILESTONES:","437555a1e7c6f95a1ffeec7e20cae7270ca68da30b34bc8b706a063865e953fb"],
+ candyCurve:["Math.floor(.8*Math.pow(","a.OFFLINE_MAX_LEVELS:1/0","2156ede2dd9970ed3b145b763309f44f8f04f5b1add568c8d586de43fe6ce422"],
+ candyNative:["a.EXP_CANDY_MULT??1","===\"rare-candy\"){","1fdb3785128cf21247a5274a3c0499c152b27e971f12a85c0e2beac593fdc9ac"],
+ candyRegion:["levelCap(a)","gymTeam(a","e27c3248c06aa02283140d8d053c0e1a81aade906c42c317f9389f112061eec0"],
+ forms:["t.FORMS=function(){","t.CONFIG={","3081bfdb02aee52ef3b1823d5567474589c13ce253617926b57c4f06042cf0e5"]
+};
+const olderNeeds={padding:['paddingChapter','paddingScreen'],growth:["candyLimits","candyXPConfig","candyItems","candyRank","candyCurve","candyNative","candyRegion","growthSave","growthSaveGetters","growthRoster","growthFactory","growthTower","growthAdventure","growthRefresh","growthUI"],nature:["growthRoster","growthFactory","growthTower","growthAdventure","growthSave","growthSaveGetters","tasteConfig","tasteRules","tasteNative","tasteRoll","tasteTowerConfig","growthUI"],evolution:["growthRoster","evoConfig","evoCatalog","evoTime","evoRules","evoDex","evoReached","evoShop","forms","candyRegion"]};
+const nextBuild='60316f0bbb';
+const nextPins={...currentPins,
+ special:[...currentPins.special.slice(0,2),'713a65dda7161ed034c5ce7223e942807d491510339a057bff5041d40c336668'],
+ forms:[...currentPins.forms.slice(0,2),'8e3d87b82f01639f54322b3805d7c004272e097658f7a7e4f0616ab5f28ed841'],
+ pension:[...currentPins.pension.slice(0,2),'b4771e60877611d67457a1525e0757d3d22c555d9a1500b28be6aa9066ca94eb'],
+ root:["function Qa(h){let me=Ss.get(h);","const Is=h=>ca(h)?0:","ff70158107e02c20b0848dd5e8c3088f2904f05e395522828e4f365027e2969e"],
+ family:[...currentPins.family.slice(0,2),'ef848bf54e7f30ec49596e288f43842bcec667b48b7142a5a1234105d7af1aa0'],
+ roster:[...currentPins.roster.slice(0,2),'760f67b3b700f195e9266f7ae19ea2f797c9e78e89dea27b4ab7e2949b6befc9'],
+ breeder:[...currentPins.breeder.slice(0,2),'d9393705839b1cd21ecfc9dc2e59b87dbab875601a3f3bd45ff36e19b1e634dd'],
+ local:[...currentPins.local.slice(0,2),'6a9e60f87975e40f017f20f44f143b5caf5a09b718971322100647306fe69d66'],
+ nurse:[...currentPins.nurse.slice(0,2),'3b2ad6b4e3f82b7286742984553410f0348fd591e6fb8fa965d9366aefd458af'],
+ paddingChapter:[...currentPins.paddingChapter.slice(0,2),'5f0b7b16fe161ac33596552bf010b8ad70490876ba7bcbb5971cd325ff90a8c4'],
+ paddingScreen:[...currentPins.paddingScreen.slice(0,2),'7b528f1b8ce91e20f9dd4faa59ea92955a0d993df4a2e2ea19f26273e64daf88'],
+ clock:[...currentPins.clock.slice(0,2),'428a1fd4cccf7c55b31fbf5cbef3b81505d4629fdec8e32738918bab3576d175'],
+ tradeConfig:[...currentPins.tradeConfig.slice(0,2),'f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a'],
+ market:[...currentPins.market.slice(0,2),'c5dbb8ac93af988f054fa52a75fbf866752aba451d24bc34999331b81b4e435e'],
+ match:[...currentPins.match.slice(0,2),'423ac6ed05fa97e30962195a7d46ea996da7492ba526fe7c6878bcbbd640be21'],
+ create:[...currentPins.create.slice(0,2),'f15f5e07aa0fd4b513c8098e7f3679706a3b39212386070ab57ccdbaa4ecbea3'],
+ settle:[...currentPins.settle.slice(0,2),'8353d5d9ca1cd6ec8268023f4e1c86460d522c642600809a01a54d3eaa058c78'],
+ withdraw:[...currentPins.withdraw.slice(0,2),'f482b45dbf038548f725f17021c39369e3af97ff715d59a36e3afe16813fcf36'],
+ climate:[...currentPins.climate.slice(0,2),'b035e9e358b883788c5cb86f88547b03e9646576cae66b4f5383a309baa90209'],
+ demand:[...currentPins.demand.slice(0,2),'5e03f11a4af23dbaef53306bfd4b09c7622d2c601914421192039a94c3706f31'],
+ ask:[...currentPins.ask.slice(0,2),'ef3b149e799608f3a3e6df2fe3510682b8970e9e4bfbef3e2d7d78cb5b5614eb'],
+ candyLimits:[...currentPins.candyLimits.slice(0,2),'06e9b3a17a09263f155173273d86d7b8068ffef8aa13c0183111ce6de07d32ac'],
+ candyXPConfig:[...currentPins.candyXPConfig.slice(0,2),'747d767cb85ec25c632a2b667df1b85ead0861cee7892ecf158909c67081e3e5'],
+ candyItems:[...currentPins.candyItems.slice(0,2),'c6ad79636c431ecf511e144aeda9f4edd792c4e888a64eab5e2c5459b5d6ec41'],
+ candyRank:[...currentPins.candyRank.slice(0,2),'437555a1e7c6f95a1ffeec7e20cae7270ca68da30b34bc8b706a063865e953fb'],
+ candyCurve:[...currentPins.candyCurve.slice(0,2),'e876ef2bb0fb8470a2c043e24cebde49c676a3c6160ed019da4bb314951b8220'],
+ candyNative:[...currentPins.candyNative.slice(0,2),'dcd5042aa1dcc2e2486bed7df40b37ff97368fc6e5421636a8e641beedac70c8'],
+ candyRegion:[...currentPins.candyRegion.slice(0,2),'5572bb33391e8647ea00b27417fa0eb9bc35a37b4f09e9f3126d056a42f2bb0d'],
+ growthSave:["function Pt(h){const me=jt=>{try{return ","function Ct(){return l=Pe(),ze(),l}","ad77075f7409fc23c0b09b5e04778be2415e0a03c1f4981c9e75292a8ce80225"],
+ growthSaveGetters:[".Game={get S(){return l},get savedAt()","reset:Ct,sandbox:Ie,","f15393b970b585cbfd79ef6b31945bb92bd612c60057fbb4863b4d606390ede0"],
+ growthRoster:["Bo=h=>{const me=typeof h==\"string\"&&h[1]===\":\"","function pi(h,{home:","069413b2892eceac7d3fcac59cf18a44d623d3a3511babc5e542e6336ce5cfc4"],
+ growthFactory:["uid:\"c:\"","const Xt=()=>$(),Et=N=>n().get(N)","c0349b4439d8d3eb6ff970ef81a229428b7d884876d6a048cf0e0f6c09508bf7"],
+ growthTower:["uid:\"t:\"","function W(xt,aa){const Da=new Set(xt.log","e23efb7e3c35c4ff62801e2104684c67d4ff702d57143b9b045281c22d101d08"],
+ growthAdventure:["function bn(d){const S=G(),We=S.tower?null:",".Adventure={ensure:U,questStarts:lt,","77c3b5cb88f7a91425fcfd9e7120388255a8ac41b177e772ee9f6c06b121e9dc"],
+ growthRefresh:["function Le(){a(\"#money\").textContent=nt()?","function Ue(ua){Rs.scrollTo","f28652e675eda1eac508b2e0004e3e6715106bba3395a6b627c8d8d918349a6e"],
+ growthUI:["function fe(ie,it,ea=!1){const Ht=i.getMon(ie)","const Hr=r(\".dc-buddy\",_n)","9cd35f07c87ccfcaf6b67dfc27edd5771b76ab731dfc24f461efa57861674354"],
+ tasteConfig:["TASTES:{MAX:",",CANDY_RUN:{MORE:","31ac1ea693b34e77551db79c595b66b322317b7191adaf116c7302836f0b1458"],
+ tasteRules:["=t.CONFIG.TASTES",".SaveWire=function(){","cdc17fb3b1f79fc6474f0a691142c8b9bd9fe828a37cbc06bd66529a387e35c7"],
+ tasteNative:["const Es=()=>!!t.STORY.regionUnlocked(\"unova\",","const Zn=132,Jn=a.PENSION","2157e6088f49fc455ed5e9a4c38fc3a17c3996a786f3d878d0a610cfe4b1ccc2"],
+ tasteRoll:["hi=(h,me,pt=0)=>Di(","function Wi(){const h=vs()","66186f28e9186c2614c2760e42c6bd6fe993c4f0b93fbc716e36e4c0af91234e"],
+ tasteTowerConfig:["TOWER:{","TASTES:{MAX:","8b0202c878b1645fb20dcfb78c08d1b00dcc2f671bf606c0219f93a63f097624"],
+ evoConfig:["FLIP_EVOLUTIONS:",",WEATHER:{SLOT_MS:","7798288369acc8dc688be755de42ed11a902718931f8e617deb6a6f8d7ede535"],
+ evoCatalog:[".EVOLUTIONS={","},Rs.MOVES=","ae8aa4fbc72c8afca0b80697b00a0ce22639b447f6463d26f9891caa9ad9e32a"],
+ evoTime:[".DAYTIME=function(){","}}}(),Rs.WEATHER=function(){","778374d0578f31f61fa719a7981d2ffb3bbe582bd6e3f48c4912ef320c87bec3"],
+ evoRules:["const Oo=h=>{if(qn)return h();","function Ia(h,me){const pt={levels:0,evolve:null}","31e1ef634cd04b6a6440755024936a95fd67e1d4bb0aa3832166e95c4771f9ab"],
+ evoDex:["Xa=h=>{const me=new Set(a.ONLINE_TRADE?.QUEST||[])","function Ua(h){if(ps!==va()","95c30d9d33a692d2bc15f41a779e14d4ae584a0440699514d88464c567cd3cc9"],
+ evoReached:["Si=h=>(h=t.FORMS?.baseOf(h)","function bi(h){for(h=t.FORMS?.baseOf(h)","3e40a02f38c639fa714df8a7b60f907c4310bdcda9288d11a5f4b884b57656cc"],
+ evoShop:["xe=h=>a.EXP_CANDIES[h.id]","function ga(h){const me=t.STORY","43b7329087279a0224ecea8f97aa724ec5f3d8a425be280f936a03f82ccb669b"]
+};
+const extraProfiles={'9cd34683c1':{pins:olderPins,needs:olderNeeds},[currentBuild]:{pins:currentPins,needs:currentNeeds},[nextBuild]:{pins:nextPins,needs:currentNeeds}};
 const spans={"special":["t.SPECIALS=function(){","t.KALOS={"],
 "forms":["t.FORMS=function(){","t.CONFIG={"],
 "pension":["PENSION:{",",BERRY_BADGES:"],
@@ -50,8 +192,17 @@ const needs={egg:['family','roster','breeder','pension','forms','special','nurse
  withdraw:['clock','market','climate','match','ask','tradeConfig','settle','withdraw'],
  candy:["candyLimits","candyXPConfig","candyItems","candyRank","candyCurve","candyNative","candyRegion"]};
 const hex=buf=>Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
-function section(source,key){
- const [first,last]=spans[key];let a=source.indexOf(first),b=source.indexOf(last);
+function section(source,key,markers=spans[key]){
+ if(key==='paddingChapter'){
+  const matches=[...source.matchAll(/setChapter:([\w$]+),simulate:[\w$]+,buildChapter:([\w$]+),/g)];
+  if(matches.length!==1)return null;
+  const [_,set,build]=matches[0],setAt=source.indexOf('function '+set+'(');
+  if(setAt<0)return null;
+  const start=source.indexOf('function '+build+'(',Math.max(0,setAt-6000)),resetAt=source.indexOf('function ',setAt+9),end=source.indexOf('function ',resetAt+9);
+  if(start<0||start>=setAt||resetAt<=setAt||end<=resetAt||end-start>6000)return null;
+  return source.slice(start,end);
+ }
+ const [first,last]=markers;let a=source.indexOf(first),b=source.indexOf(last);
  if(a<0||b<a||source.indexOf(first,a+1)>=0||source.indexOf(last,b+1)>=0)return null;
  if(key==='match'){const start=source.lastIndexOf('const{$:',a);if(start<0||a-start>1000)return null;a=start;}
  if(key==='create'){a=source.lastIndexOf('function ',a);b=source.indexOf('async function ',b);}
@@ -75,7 +226,17 @@ async function inspect(bytes,build){
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
  const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
- return Object.fromEntries(Object.entries(needs).map(([cap,keys])=>[cap,refs.find((_,i)=>keys.every(k=>actual[k]===pins[k][i]))||null]));
+ const profiles=Object.fromEntries(Object.entries(needs).map(([cap,keys])=>[cap,refs.find((_,i)=>keys.every(k=>actual[k]===pins[k][i]))||null]));
+ for(const [version,profile] of Object.entries(extraProfiles)){
+  const checked={};
+  for(const [cap,keys] of Object.entries(profile.needs)){
+   if(profiles[cap])continue;let match=true;
+   for(const k of keys){if(!Object.hasOwn(checked,k)){const markers=profile.pins[k],part=section(source,k,markers);
+      checked[k]=part!==null&&await hash(enc.encode(part))===markers[2];}
+    if(!checked[k]){match=false;break;}}
+   profiles[cap]=match?version:null;
+  }
+ }return profiles;
 }
 async function cachedBytes(env,url){
  // only-if-cached cannot fall back to network. With a controlling Service Worker it could
@@ -96,11 +257,13 @@ function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
- let profiles=null,started=false,problem=null;const seen=new Map(),changed=new Set();
- const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':refs.includes(build)?null:problem||(profiles?profiles[cap]?null:'本功能的游戏规则与已验证版本不同，需更新插件核实':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
+ let profiles=null,started=false,problem=null;const seen=new Map(),changed=new Set(),missing=new Set();
+ const supported=cap=>Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>refs.includes(build)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[build]?.needs||{},cap);
+ const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:problem||(profiles?profiles[cap]?null:'本功能的游戏规则与已验证版本不同，需更新插件核实':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  const resolve=(cap,current)=>{
-  if(ns!==current||!Object.hasOwn(needs,cap)||changed.has(cap))return null;
-  const known=refs.includes(build);if(known&&cap!=='candy')return build;
+  if(ns!==current||!supported(cap)||changed.has(cap))return null;
+  const known=reviewed(cap);if(known&&cap!=='candy'&&refs.includes(build)&&Object.hasOwn(needs,cap))return build;
   if(!known&&!profiles){
    if(!started){started=true;if(!root.crypto?.subtle){profiles={};problem='浏览器无法验证本机游戏规则';}
     else cachedBytes(root,url).then(b=>{if(b)return inspect(b,build);problem='未找到本机已缓存的游戏代码，正常刷新游戏后可重新核实';return {};}).then(p=>{profiles=p;},()=>{profiles={};problem='无法读取本机游戏缓存，正常刷新游戏后可重新核实';});}
@@ -110,12 +273,16 @@ function bind(url,ns){
   // Scope is the captured namespace and actual module instances, NOT the user's save or
   // calendar. A replaced native module/function invalidates authorization for this document.
   try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
-   const values=cap==='egg'?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
+   const values=cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
+    cap==='egg'?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
+    cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,ns.App?.refresh,ns.App?.refreshHeader]:
+    cap==='nature'?[g,c?.TASTES,c?.TOWER,ns.TASTES,ns.FORMS,ns.STORY,ns.Tower,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
+    cap==='evolution'?[g,c?.TIME_EVOLUTIONS,ns.EVOLUTIONS,ns.FORMS,ns.DAYTIME,ns.STORY,g?.getMon,g?.rankOf,g?.evoScan,g?.levelEvolution,g?.itemEvolutions,g?.itemCount,g?.bagOk,g?.shinyDexIds,g?.shinyGot,g?.evoBlocked,g?.reached,g?.capFor,g?.shopUnlocked,g?.shopPrice,ns.FORMS?.baseOf,ns.DAYTIME?.matches]:
     cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
-   if(values.some(x=>x==null))return null;
+   if(values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
    if(!old)seen.set(cap,values);return known?build:profiles[cap];
-  }catch{return null;}
+  }catch{missing.add(cap);return null;}
  };
  return Object.freeze(Object.assign(resolve,{reason}));
 }
@@ -125,7 +292,7 @@ root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 // are persisted. Never call tick/lay/open/hatch; server outcomes stay unknown until confirmed.
 (function(root){
 'use strict';
-const builds=new Set(['c66a5bfb29','9cd34683c1']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
+const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
  uid=s=>typeof s==='string'&&s.length>0&&s.length<=128, prob=n=>Number.isFinite(n)&&n>=0&&n<=1,
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
@@ -144,7 +311,8 @@ function stable(c,e){return Array.isArray(c.forms.LIST)&&!c.forms.LIST.some(f=>f
 // offspring by appending to a detached pool, not by mutating ownedMons or merely counting dex slots.
 function family(c,m,exactEggId){
  try{
- if(!common(c)||!uid(m?.uid)||m.lent||!id(m.id)||m.id===c.game.DITTO)return bad('原生亲代不可用');
+ if(!common(c))return bad(c?.compatReason||'当前游戏版本或培育屋状态未核实');
+ if(!uid(m?.uid)||m.lent||!id(m.id)||m.id===c.game.DITTO)return bad('原生亲代不可用');
  const g=c.game,usual=species(c,m);if(!usual||!canInspect(c,m)||g.canLay(m)!==true)return bad('亲代当前不可产蛋',usual);
  const alt=spiky(c,m,usual),e=exactEggId??usual;
  if(!id(e)||e!==usual&&e!==alt?.form||exactEggId==null&&alt)return bad('实际蛋种待确认',usual);

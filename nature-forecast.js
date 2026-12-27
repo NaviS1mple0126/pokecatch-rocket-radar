@@ -97,10 +97,10 @@
     const nature=projectedNature(taste,tastes);
     if(!nature)return null;
     const unlocked=game.tastesOpen()===true,bagBlocked=local&&game.bagOk(mon)!==null,trimRisk=baseId===676||mon.id===676;
-    const eligible=local&&unlocked&&!bagBlocked&&!trimRisk,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
+    const unknown=Object.hasOwn(env,'build')&&!env.build,eligible=local&&unlocked&&!bagBlocked&&!trimRisk&&!unknown,tasteInvested=(taste?.n??0)>0,boostTotal=nature.boostTotal;
     return {uid:mon.uid,id:mon.id,baseId,level:mon.level,location,shiny:mon.shiny===true,td:tdOf(mon),taste,nature,
       eligible,tasteInvested,boostTotal,positiveStats:nature.positiveStats,allowedFlavorStats:taste?stats.filter(k=>k!==taste.h):[],needsTopUp:eligible&&tasteInvested&&boostTotal<cap-1e-7,
-      reason:!local?'此位置的精灵当前仅可查看':!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
+      reason:unknown?(env.unsafeReason||'性格培养尚未核实当前游戏版本'):!local?'此位置的精灵当前仅可查看':!unlocked?'尚未解锁口味方块':bagBlocked?'当前地区背包不能对该精灵喂食':trimRisk?'方块可能改变多丽米亚形态，自动喂食暂不开放':null};
   }
   function stockOf(env) {
     if(!object(env.save.items))return null;
@@ -206,6 +206,7 @@
       const mon=raw&&pcMon(env,raw,own?.location??(env.save.team.includes(raw.uid)?'team':occupiedUids(env.save)?.has(raw.uid)?'reserved':'pc'));
       if(!mon||mon.td>Number.MAX_SAFE_INTEGER-horizon)return fail('当前选择已不在可核实的自有库存');
       const stock=stockOf(env);if(!stock&&!readOnly)return fail('当前背包方块库存待核实');
+      if(Object.hasOwn(env,'build')&&!env.build)return {...head,complete:true,mon:{...mon,eligible:false},stock,forecast:[],rows:[],plan:null,readOnly:true,compatibilityUnknown:true,reason:env.unsafeReason||'性格培养尚未核实当前游戏版本'};
       if(readOnly)mon.eligible=false;
       const forecast=[],rows=[];let current=copy(mon.taste),plan=null;
       for(let i=0;i<=horizon;i++){

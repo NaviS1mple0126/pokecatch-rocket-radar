@@ -2,7 +2,7 @@
 // authorization to withdraw/repost. Verified against game 0.6.332 (c66a5bfb29).
 (function(root){
   'use strict';
-  const builds=new Set(['c66a5bfb29','9cd34683c1']);
+  const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb']);
   const finite=n=>typeof n==='number'&&Number.isFinite(n), positive=n=>finite(n)&&n>0, nat=n=>finite(n)&&n>=0;
   const recorded=o=>{if(typeof o?.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||!(Number.isSafeInteger(o.want)&&o.want>0||o.want===0&&Number.isSafeInteger(o.anyId)&&o.anyId>0))return false;
     const start=Number(o.id.slice(6));return Number.isSafeInteger(start)&&start>0&&positive(o.expires)&&o.expires>start&&o.expires-start<=7*86400000&&(o.at==null||o.at===start);};
@@ -68,7 +68,7 @@
   function marketTime(ns,wall,profile){
     if(!Number.isSafeInteger(wall)||wall<=0||ns?.Clock?.sure!==true)return null;
     if(profile==='c66a5bfb29')return wall;
-    try{if(typeof ns.Clock.steady!=='function')return profile==='9cd34683c1'?null:wall;
+    try{if(typeof ns.Clock.steady!=='function')return builds.has(profile)?null:wall;
       const t=ns.Clock.steady();return Number.isSafeInteger(t)&&t>0?t:null;}catch{return null;}
   }
   function usedCounts(save,day,modern){const d=save.worldDay?.d;

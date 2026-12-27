@@ -1,8 +1,9 @@
 // MAIN: native useItem only, exact ownership/quote/action proof, no purchases or rank actions.
 (function(root){
   'use strict';
+  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb']);
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,uid=x=>typeof x==='string'&&x.length>0&&x.length<=128&&!/^(?:c|t|f):/.test(x);
-  function create({getNamespace,getBuild=()=>null,getActualBuild=()=>null,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
@@ -86,7 +87,7 @@
       const ordinary=!!b&&normalKinds.includes(b.kind)&&node?.type===b.kind&&!special.some(k=>b[k]||node[k])&&!protectedStage&&
         Array.isArray(b.enemies)&&b.enemies.length>0&&b.enemies.every(m=>m&&P.nat(m.id)&&m.id>0&&m.shiny===false&&!special.some(k=>m[k])&&e.g.DEX?.[m.id]&&
           !['legendary','mythical','mega','unique'].some(k=>e.g.DEX[m.id][k]));
-      const knownBuild=build==='9cd34683c1'&&getActualBuild()==='9cd34683c1',inBattle=!!(b&&occupied?.has(target)),verifiedOrdinary=ordinary&&knownBuild;
+      const knownBuild=profiles.has(build)&&getGrowthBuild()===build,inBattle=!!(b&&occupied?.has(target)),verifiedOrdinary=ordinary&&knownBuild;
       const verifiedActivity=knownBuild&&root.PCG_NATURE_NATIVE?.nativeActivity(e.c,e.ns),playing=blocPlayback(e);
       // 方块工厂先保存实际结算，随后只播放动画；无须阻止原生允许的队伍成员喂糖。
       const blocAllowed=playing===false||playing===true&&knownBuild;
@@ -119,7 +120,7 @@
       if(!live?.safe||!P.same(live,cfg.snapshot))return fail('当前精灵/库存或游戏状态已变化');
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');
-      const maxRecipe=cfg.wholeRecipe===true&&live.build==='9cd34683c1'&&getActualBuild()==='9cd34683c1'?P.RECIPE_LIMIT:0;
+      const maxRecipe=cfg.wholeRecipe===true&&profiles.has(live.build)&&getGrowthBuild()===live.build?P.RECIPE_LIMIT:0;
       grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live,maxRecipe};
       return {available:true,ok:true,grant:grant.id,expires:grant.expires,maxBatch:P.BATCH_LIMIT,maxRecipe};
     }
@@ -129,20 +130,21 @@
     // 9cd34683c1 native Max/Spider transaction: prove save unheld via the
     // official savedAt/saveFailed getters, synchronize item calls, restore only
     // the acquired hold in finally, then flush via native save. No storage writes.
-    function saveHooks(g){
+    function saveHooks(g,build){
       const nativeHold=g.holdSave,nativeSave=g.save,source=Function.prototype.toString;
       if(typeof nativeHold!=='function'||typeof nativeSave!=='function')return null;
       try{
-        if(source.call(nativeHold)!=='m=>{ct=m}'||source.call(nativeSave)!=='function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}')return null;
+        const hooks=build==='9cd34683c1'?['m=>{ct=m}','function Oe(m){ct||Me||T||t.TabLock?.mine()===!1||(me(),t.FriendLend?.keep(),t.Cloud?.touch(m?.idle===!0),et=!Le(p),et||(It=Date.now()))}']:build==='cd5ebdd3b7'?['h=>{Ne=h}','function ze(h){Ne||N||pe||t.TabLock?.mine()===!1||(Ue(),t.FriendLend?.keep(),t.Cloud?.touch(h?.idle===!0),$t=!Ot(l),$t||(at=Date.now()))}']:build==='60316f0bbb'?['h=>{De=h}','function ze(h){De||N||ue||t.TabLock?.mine()===!1||(Ue(),t.FriendLend?.keep(),t.Cloud?.touch(h?.idle===!0),$t=!Pt(l),$t||(st=Date.now()))}']:null;
+        if(!hooks||source.call(nativeHold)!==hooks[0]||source.call(nativeSave)!==hooks[1])return null;
       }catch{return null;}
       return {nativeHold,nativeSave};
     }
     function actRecipe(x,b,c){
       const recipe=P.counts(x.recipe),count=recipe&&P.totalUse(recipe);
-      if(!b.maxRecipe||getActualBuild()!=='9cd34683c1'||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
+      if(!b.maxRecipe||!profiles.has(getBuild())||getGrowthBuild()!==getBuild()||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
       const live=status(x,c),e=env(c);
       if(!e||e.g.saveFailed===true||!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)){grant=null;return fail('现场状态、保存、名单或剩余授权已变化');}
-      const g=e.g,hooks=saveHooks(g),stamp=g.savedAt,at=now();
+      const g=e.g,hooks=saveHooks(g,live.build),stamp=g.savedAt,at=now();
       if(!hooks||!P.nat(stamp)||stamp>at||g.saveFailed!==false||e.ns.TabLock?.mine?.()!==true){grant=null;return fail('原生批量保存入口或存档状态未核实，请刷新游戏');}
       if(stamp===at)return {...fail('刚完成原生保存，等待下一次核实'),retryable:true};
       const {nativeHold,nativeSave}=hooks;

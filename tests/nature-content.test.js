@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./native-navigation-harness.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
 for(const buy of [false,true])test('真实内容页队伍椰蛋树'+(buy?'先精确购买缺口再':'')+'逐颗喂满，保留完成详情',async()=>{
- const native=nurseryHarness(),ns=native.namespace,s=native.get(),g=ns.Game;
+ const native=nurseryHarness({build:'cd5ebdd3b7'}),ns=native.namespace,s=native.get(),g=ns.Game;
  for(const file of ['nature-forecast.js','nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
  const P=native.native.PCG_NATURE_PLANNER;
  ns.CONFIG.UNDERGROUND={RANK_MAX:5};ns.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};

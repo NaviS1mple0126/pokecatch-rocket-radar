@@ -5,7 +5,7 @@
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
   let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
-  let compat=null;const verified=cap=>compat?compat(cap,namespace):['c66a5bfb29','9cd34683c1'].includes(namespaceBuild)?namespaceBuild:null,compatReason=cap=>compat?.reason?.(cap)||null;const OriginalProxy = root.Proxy;
+  let compat=null;const verified=cap=>compat?compat(cap,namespace):(['c66a5bfb29','9cd34683c1'].includes(namespaceBuild)||['cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild)&&['egg','trade','timing','withdraw','candy','growth','nature','evolution','padding'].includes(cap))?namespaceBuild:null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>compat?!!verified('padding'):['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(namespaceBuild);const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
     construct(target, args) {
@@ -36,7 +36,7 @@
     return save.trainer.since + ':' + save.trainer.id + '|' +
       (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
-  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward); const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(namespaceBuild!=='9cd34683c1'||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
+  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward); const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
   function hasModal(ignore=null) {
     const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';
@@ -85,7 +85,7 @@
     for(const slot of Array.isArray(c.save.under?.slots)?c.save.under.slots:[])for(const m of Array.isArray(slot?.mons)?slot.mons:[])away.add(m?.uid||m);
     for(const x of [c.save.tradeOut,c.save.tradeIn,...(Array.isArray(c.save.worldOuts)?c.save.worldOuts:[]),...(Array.isArray(c.save.mktOut)?c.save.mktOut:[])])if(x?.mon?.uid)away.add(x.mon.uid);
     if(matches.length!==1||mon.id!==request.species||!!mon.shiny!==request.shiny||mon.lent||away.has(mon.uid)||game.getMon(mon.uid)!==mon)return fail('现有个体位置或形态已变化，请重新筛选');
-    const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),namespaceBuild,Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
+    const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution'),Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
     if(request.evolutionTo!=null&&(!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('现在未满足进化条件，已重新核实，请稍后查看');
     try {
       namespace.App.show('team');
@@ -124,7 +124,7 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
-    selected.battle = battleView(adv.battle); selected.paddingBattleCut = namespaceBuild==='9cd34683c1'&&nurserySourceReady(false);
+    selected.battle = battleView(adv.battle); selected.paddingBattleCut = paddingVerified()&&nurserySourceReady(false);
     // 普通草格只投影预测字段。相同路线身份去重，节点仅存短编号；不传原生引用、敌人或队伍。
     const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
@@ -965,9 +965,9 @@
     }
   }
   let candyNativeInstance=null,natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>root.PCG_TRADE_NATIVE.idleReason(c,scan,{sourceReady:nurserySourceReady,pointers:nurseryPointers,namespace,settlement:nurserySettlementReason}),document:root.document,now:Date.now});
-  function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:namespaceBuild==='9cd34683c1',extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});}
-  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:namespaceBuild==='9cd34683c1',extraScreens:namespaceBuild==='9cd34683c1'?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
+  function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('nature'),compatReason:()=>compatReason('nature'),context,scopeOf:scope,
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
+  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
   root.document.addEventListener(requestEvent, event => {
     let request, result;
     try {
@@ -987,7 +987,7 @@
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)
         : request.command === 'nurseryAdd' ? nurseryAdd(request,c) : request.command === 'nurseryEggAction' ? nurseryEggAction(request,c) : request.command === 'nurseryDismiss' ? nurseryDismiss(request,c)
         : request.command === 'nurseryFeed' ? nurseryFeed(request,c)
-        : request.command === 'evolutionSummary' ? {available:true,evolution:nurserySourceReady()&&!root.document.hidden?root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),namespaceBuild,Date.now()):null}
+        : request.command === 'evolutionSummary' ? {available:true,evolution:nurserySourceReady()&&!root.document.hidden?root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution'),Date.now()):null}
         : request.command === 'openDexMon' ? openDexMon(request,c)
         : request.command === 'friendOffers' ? friendOffers(request, c)
         : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)

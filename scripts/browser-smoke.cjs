@@ -69,7 +69,7 @@ async function main() {
         'restartChapter(ch){fixture.calls.push(["restart",ch]);fixture.save.adv.chapter=ch;fixture.save.adv.node=0;fixture.save.adv.battle=null}};' +
         'const source={Game:{get S(){return fixture.save}},STORY:{CHAPTERS:[{},{},{}],regionOf:()=>({open:true})},' +
         'Screens:{adventure:screen},TabLock:{lost:false},Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}};' +
-        'new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});' + '(' + require('./capture-padding-smoke.cjs').growthFixture.toString() + ')(source,fixture);');
+        'fixture.allowPaddingCompat=on=>{source.__pcgPaddingSmoke=on===true;};new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});' + '(' + require('./capture-padding-smoke.cjs').growthFixture.toString() + ')(source,fixture);');
       return;
     }
     if (berriesOnly && req.url === '/') {
@@ -99,7 +99,7 @@ async function main() {
   if (navigationOnly) {
     const nativePath = path.join(extension, 'navigation-main.js');
     fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [', 'const origins = [' + JSON.stringify(origin) + ', ') // 仅本地合成已核实构建桩；真实 bundle 签名由 game-compat 专项验证。
-      .replace('const verified=cap=>compat?', 'const verified=cap=>cap===\'candy\'&&root.location.origin==='+JSON.stringify(origin)+'&&namespaceBuild===\'9cd34683c1\'&&namespace?.__pcgGrowthSmoke===true?namespaceBuild:compat?'), 'utf8');
+      .replace('const verified=cap=>compat?', 'const verified=cap=>([\'candy\',\'growth\',\'nature\'].includes(cap)&&namespace?.__pcgGrowthSmoke===true||cap===\'padding\'&&namespace?.__pcgPaddingSmoke===true)&&root.location.origin==='+JSON.stringify(origin)+'&&namespaceBuild===\'9cd34683c1\'?namespaceBuild:compat?'), 'utf8');
   }
   const hostBackground=path.join(extension,'raidlab-background.js');
   // 临时浏览器端到端验证只授权本地合成游戏页；正式代码仍仅接受游戏官方域名。

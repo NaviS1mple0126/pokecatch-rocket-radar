@@ -3,7 +3,7 @@
   'use strict';
   const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),nat=x=>Number.isSafeInteger(x)&&x>=0,pos=x=>nat(x)&&x>0;
   const uidOK=x=>typeof x==='string'&&/^[\w:-]{1,128}$/.test(x)&&!/^(?:f|c|t):/.test(x);
-  const builds=new Set(['9cd34683c1']); // reviewed Game.levelEvolution/itemEvolutions/evoScan implementations
+  const builds=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb']); // reviewed Game.levelEvolution/itemEvolutions/evoScan implementations
   function ready(ns,s,build){
     const g=ns?.Game,config=ns?.CONFIG;
     // The actual evoBlocked implementation calls ownedMons -> pension(), which initializes missing pension.

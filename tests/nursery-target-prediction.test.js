@@ -56,10 +56,16 @@ test('spiky/native extra slot and uncertain forms, neither inherited nature nor 
 // no real save, player credentials, network, signed outcome or server call participates.
 if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('pinned game native lay + result match every projected species, serial and berry outcome',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),hash=require('node:crypto'),src=fs.readFileSync(process.env.PCG_NURSERY_NATIVE_BUNDLE,'utf8');
- const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
- assert.ok(current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
+ const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b',latest=sum==='cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba',fresh=sum==='60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9';
+ assert.ok(fresh||latest||current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
  const part=(a,b)=>{let x=src.indexOf(a),y=src.indexOf(b,x);assert.ok(x>=0&&y>x);return src.slice(x,y);};
- const source=current?part('const Ts=m=>O.SHINY_RATE,Zo=','function cr(){return Number.isFinite(p.wildN')+
+ const source=fresh?part('const ai=h=>Jn.SHINY_RATE,Vi=','function Ni(){return Number.isFinite(l.wildN')+
+ part('function Xi(h){return"shiny"in h?',',ir=(h,me=ye())')+';'+
+ part('function ol(h,me=ye()){const pt=Wi()', 'const Bi=()=>+vs().bx||0;')+';({lay:ol,outcome:Xi,rate:Ki,roll:hi})':
+ latest?part('const Jr=h=>Vn.SHINY_RATE,Yi=','function Ri(){return Number.isFinite(l.wildN')+
+ part('function Ji(h){return"shiny"in h?',',ir=(h,he=ye())')+';'+
+ part('function ol(h,he=ye()){const pt=Vi()', 'const Bi=()=>+ws().bx||0;')+';({lay:ol,outcome:Ji,rate:Wi,roll:xi})':
+ current?part('const Ts=m=>O.SHINY_RATE,Zo=','function cr(){return Number.isFinite(p.wildN')+
  part('function zr(m){return"shiny"in m?',',Gr=(m,xe=Ge())')+';'+
  part('function is(m,xe=Ge()){const ft=Vn()', 'const Zs=()=>+ie().bx||0;')+';({lay:is,outcome:zr,rate:Pr,roll:lo})':
  part('const Oe=h=>Ne.SHINY_RATE,pt=','function Ls(){return Number.isFinite(c.wildN')+
@@ -68,6 +74,8 @@ if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('pinned game native lay + result m
  const c=setup();Object.assign(c.config.PENSION,{SHINY_RATE:1/512,SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,HATCH_MIN:240,SPIKY_PICHU:{egg:1,parents:[2],form:25,rate:.25}});
  const fake={...c.save,pension:{laid:0,eggs:[]}},sandbox={c:fake,t:{FORMS:c.forms},Ne:c.config.PENSION,_e:()=>fake.pension,Je:()=>'fixture-egg',Mi:()=>1,Ir:m=>m.reg,li:m=>({uid:m.uid}),Ie:()=>0};
  if(current){c.expectedBuild=sum.slice(0,10);c.config.PENSION.SHINY_LOCK=[490];Object.assign(sandbox,{p:fake,O:c.config.PENSION,ie:sandbox._e,tt:sandbox.Je,Ai:sandbox.Mi,Fr:sandbox.Ir,Oa:sandbox.li,Ge:sandbox.Ie});}
+ if(latest){c.expectedBuild=sum.slice(0,10);c.config.PENSION.SHINY_LOCK=[490];Object.assign(sandbox,{l:fake,Vn:c.config.PENSION,ws:sandbox._e,Ye:sandbox.Je,ki:sandbox.Mi,cr:sandbox.Ir,Vo:sandbox.li,ye:sandbox.Ie});}
+ if(fresh){c.expectedBuild=sum.slice(0,10);c.config.PENSION.SHINY_LOCK=[490];Object.assign(sandbox,{l:fake,Jn:c.config.PENSION,vs:sandbox._e,Ye:sandbox.Je,bi:sandbox.Mi,cr:sandbox.Ir,Vo:sandbox.li,ye:sandbox.Ie});}
  const native=vm.runInNewContext(source,sandbox,{timeout:400,contextCodeGeneration:{strings:false,wasm:false}});c.game.fixedRoll=native.roll;c.game.eggRate=native.rate;
  const observed=new Set();
  for(let k=0;k<1024;k++)for(const [i,m] of c.save.mons.entries())for(const bx of [0,1,3]){
@@ -107,14 +115,31 @@ test('laid egg prediction, actual confirmed shiny and exact individual are disti
 });
 if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('family budget matches published native duplicate and branch placement over 128 synthetic family pools',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),hash=require('node:crypto'),src=fs.readFileSync(process.env.PCG_NURSERY_NATIVE_BUNDLE,'utf8');
- const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b';
- assert.ok(current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
- const part=(a,b)=>{const x=src.indexOf(a),y=src.indexOf(b,x);assert.ok(x>=0&&y>x);return src.slice(x,y);},source=part('function bn(h,Ee,gt=!1){const Jt=Pn(h)','const Tn=h=>Pn(h)')+
+ const sum=hash.createHash('sha256').update(src).digest('hex'),current=sum==='9cd34683c1bceb74f19f53de068e52e0629d502dc4a2f80499b1b9dacac8727b',latest=sum==='cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba',fresh=sum==='60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9';
+ assert.ok(fresh||latest||current||sum==='c66a5bfb2905558a9461b7262ca97c0689b6693031aa5c8d346c11de140b5734','仅运行已审查的官方构建');
+ const part=(a,b)=>{const x=src.indexOf(a),y=src.indexOf(b,x);assert.ok(x>=0&&y>x);return src.slice(x,y);},source=fresh?
+ part('function zt(h,me,pt=!1){','const Ut=h=>O(h)')+
+ part('function Za(h,me){','const _a=(h,me)=>')+
+ 'const '+part('Eo=(h,me)=>',',no=(h,me)=>')+';({dup:Eo,unplaced:zt})':
+ latest?
+ part('function zt(h,he,pt=!1){','const Ut=h=>O(h)')+
+ part('function Za(h,he){','const _a=(h,he)=>')+
+ 'const '+part('Eo=(h,he)=>',',no=(h,he)=>')+';({dup:Eo,unplaced:zt})':
+ current?part('function pn(m,xe,ft=!1){','const an=m=>Ua(m)')+
+ part('function be(m,xe){','const wt=(m,xe)=>')+
+ 'const '+part('Ke=(m,xe)=>',',xt=(m,xe)=>')+';({dup:Ke,unplaced:pn})':
+ part('function bn(h,Ee,gt=!1){const Jt=Pn(h)','const Tn=h=>Pn(h)')+
  part('function ro(h,Ee){const gt=Ms(Ee||h.reg,h.shiny)','const Me=(h,Ee)=>')+
  'const '+part('Ct=(h,Ee)=>(Re(h.id)||!Ma(h.id)&&!ro(h,Ee))',',We=(h,Ee)=>!h.shiny')+';({dup:Ct,unplaced:bn})';
  for(let n=0;n<128;n++){
   const c=setup(),tree={1:[2,3],2:[],3:[]},pool=[],v={Pn:()=>1,xt:id=>tree[id]??[],Ws:()=>false,hn:()=>[],$n:()=>false,ci:()=>true,fn:1,
    Re:id=>n>=64&&id===1,Ma:()=>false,Ms:()=>pool,Tn:()=>false};
+  if(fresh||latest||current){
+   c.expectedBuild=sum.slice(0,10);c.config.PENSION.SHINY_LOCK=[490];
+   if(fresh)Object.assign(v,{O:v.Pn,be:v.Ws,sr:v.xt,Wn:v.hn,jo:v.$n,Si:v.ci,J:v.fn,ho:v.Re,Va:v.Ma,_e:v.Ms,Ut:v.Tn});
+   else if(latest)Object.assign(v,{O:v.Pn,be:v.Ws,ar:v.xt,Kn:v.hn,jo:v.$n,$i:v.ci,J:v.fn,ho:v.Re,Wa:v.Ma,_e:v.Ms,Ut:v.Tn});
+   else Object.assign(v,{Ua:v.Pn,qn:v.Ws,$a:v.xt,xn:v.hn,Hs:v.$n,Ci:v.ci,Is:v.fn,Ot:v.Re,La:v.Ma,Mn:v.Ms,an:v.Tn});
+  }
   const native=vm.runInNewContext(source,v,{timeout:450,contextCodeGeneration:{strings:false,wasm:false}});
   for(let i=0;i<3;i++)for(let j=0;j<((n>>(2*i))&3);j++)pool.push({uid:'owned'+i+'_'+j,id:i+1,shiny:true,reg:'kanto'});
   c.config.PENSION.ONE_ONLY=n>=64?[1]:[];c.game.unplaced=native.unplaced;c.game.isDup=native.dup;c.game.famPool=()=>pool;
