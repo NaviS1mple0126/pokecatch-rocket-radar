@@ -1,11 +1,11 @@
 /* 火箭队任务终端：暗色金属外壳 · 红色识别条 · 中性色内容面板，仅作用于插件。 */
 #pc-hud {
   --pc-bg: #111116;
-  --pc-surface: #1d1f27;
+  --pc-surface: #1b2534;
   --pc-subtle: #2b2d37;
-  --pc-border: #535563;
+  --pc-border: #526474;
   --pc-text: #f8f8fc;
-  --pc-muted: #bfc2cf;
+  --pc-muted: #b7c4d4;
   --pc-accent: #e03b50;
   --pc-ink: #0b0c10;
   --pc-paper: #ffffff;
@@ -2059,6 +2059,53 @@
 #pc-hud .pc-widget[data-layout="wide"]>.pc-nav button{flex:0 0 auto;min-height:56px}
 #pc-hud .pc-widget[data-layout="wide"]>.pc-task-status{grid-column:2;grid-row:2}
 #pc-hud .pc-widget[data-layout="wide"]>.pc-body{grid-column:2;grid-row:3;min-width:0;min-height:0}
-#pc-hud .pc-widget[data-layout="narrow"]>.pc-nav{order:20;flex-shrink:0;padding-bottom:max(4px,env(safe-area-inset-bottom));border-top:1px solid var(--pc-line)}
+#pc-hud .pc-widget[data-layout="narrow"]>.pc-nav{order:20;flex-shrink:0;padding-left:30px;padding-bottom:max(4px,env(safe-area-inset-bottom));border-top:1px solid var(--pc-line)}
 #pc-hud .pc-widget[data-layout="narrow"]>.pc-nav button{min-height:44px}
 #pc-hud .pc-widget[data-layout="narrow"]>.pc-task-status>summary{min-height:44px}
+
+/* 导航和业务区共用深蓝底色，红色指示当前功能，青色表示进度。 */
+#pc-hud #pc-panel {
+  --pc-card:#192b40; --pc-card-shadow:none; border:1px solid #40556d; border-radius:16px;
+}
+#pc-hud #pc-panel .pc-header { background:linear-gradient(115deg,#35192c,#151f34 57%); padding-block:9px; }
+#pc-hud #pc-panel .pc-header::before { background:#ff4563; height:3px; }
+#pc-hud #pc-panel .pc-nav { background:#101d30; border-color:#2b435f; gap:5px; }
+#pc-hud #pc-panel .pc-nav button { background:transparent; border:1px solid transparent; border-radius:10px; color:#b3c7dc; box-shadow:none; }
+#pc-hud #pc-panel .pc-nav button:hover { background:#233a54; color:white; }
+#pc-hud #pc-panel .pc-nav button[aria-selected=true] { color:white; background:#3f2338; border-color:#aa4963; box-shadow:inset 0 -3px #ff526f; }
+#pc-hud #pc-panel[data-layout=wide] .pc-nav button[aria-selected=true] { box-shadow:inset 3px 0 #ff526f; }
+#pc-hud #pc-panel .pc-body { background:#0e1929; }
+#pc-hud #pc-panel .pc-body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select) { border-radius:8px; }
+
+#pc-hud #pc-panel { --pc-subtle:#202c3b; --pc-line:#384556; --pc-card-fill:#1b2534; --pc-card-hover:#263547; background:#10141d; }
+#pc-hud #pc-panel .pc-body { background:#10141d; }
+#pc-hud #pc-panel .pc-nav { background:#0b1018; }
+#pc-hud #pc-panel .pc-nav button[aria-selected=true] { color:white; background:#84213b; border-color:#dc5572; }
+#pc-hud #pc-more-panel h3 { color:#f3f6fb; margin:12px 0 6px; font-size:17px; }
+#pc-hud .pc-hub-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#pc-hud .pc-hub-links>button { display:flex; align-items:center; gap:10px; min-height:48px; padding:10px; text-align:left; color:#f3f6fb; background:var(--pc-surface); border:1px solid var(--pc-line); border-radius:8px; }
+#pc-hud .pc-hub-links small { display:block; margin-top:3px; font-size:12px; color:var(--pc-muted); }
+#pc-hud #pc-panel[data-layout=narrow] .pc-hub-links { grid-template-columns:minmax(0,1fr); }
+#pc-hud #pc-panel :is(button,summary,input,select):focus-visible { outline:2px solid #86dfdc; outline-offset:-2px; }
+
+#pc-hud .pc-section-name { margin:12px 0 6px; font-size:15px; color:#f3f6fb; }
+#pc-hud .pc-dex-regions { margin:6px 0; color:var(--pc-muted); }
+#pc-hud .pc-dex-regions>summary,#pc-hud #pc-compat-details>summary { cursor:pointer; min-height:40px; align-content:center; }
+#pc-hud #pc-general-settings:has(#pc-compat-details[open]) { max-height:min(75vh,550px); overflow:auto; }
+#pc-hud #pc-compat-list { list-style:none; padding:0; margin:8px 0; }
+#pc-hud #pc-compat-list li { padding:6px 0; border-bottom:1px solid var(--pc-line); }
+#pc-hud #pc-compat-list small { display:block; color:var(--pc-muted); overflow-wrap:anywhere; }
+#pc-hud #pc-compat-list li[data-state=paused] strong { color:#ffd084; }
+#pc-hud .pc-compat-actions { display:flex; gap:8px; flex-wrap:wrap; }
+#pc-hud .pc-compat-actions button { min-height:40px; }
+
+#pc-hud #pc-tasks-next { flex:1 1 100px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--pc-muted); font-size:12px; }
+#pc-hud #pc-tasks-next:empty { display:none; }
+
+#pc-hud .pc-general-group { margin:10px 0 6px; color:var(--pc-muted); font-size:13px; }
+#pc-hud .pc-dex-query { display:flex; gap:6px; margin:8px 0; }
+#pc-hud .pc-dex-query input { min-height:44px; flex:1; min-width:0; padding:0 10px; color:#f3f6fb; background:#1b2534; border:1px solid var(--pc-border); }
+#pc-hud .pc-dex-choices:not([hidden]) { display:flex; gap:4px; margin:6px 0; }
+#pc-hud .pc-dex-choices button { flex:1; min-width:0; min-height:44px; background:var(--pc-surface); color:#dce5ef; border:1px solid var(--pc-line); }
+#pc-hud .pc-dex-choices button[aria-pressed=true] { color:white; border-color:#d85873; background:#84213b; }
+#pc-hud #pc-dex-stock[hidden] { display:none; }

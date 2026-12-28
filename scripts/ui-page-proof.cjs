@@ -1,0 +1,42 @@
+// 同一驱动可对 7.1.1 基线与候选重复运行。只操作隔离游戏页的浏览入口，不模拟消费。
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+module.exports=async({call,game,session,temp})=>{
+  const folder=process.env.PCG_UI_EVIDENCE||path.join(temp,'ui-evidence');
+  fs.mkdirSync(folder,{recursive:true});
+  const initial=await game('localStorage.getItem("gachamon-save-v1")');
+  const modern=await game('!!document.getElementById("pc-tab-more")');
+  const visible=async id=>game(`(()=>{const e=document.getElementById(${JSON.stringify(id)});return !!(e&&!e.disabled&&e.getClientRects().length&&!e.closest('[hidden],[inert]'));})()`);
+  const click=async id=>{
+    assert(await visible(id),'玩家不可见或不能点击：'+id);
+    const p=await game(`(async()=>{const e=document.getElementById(${JSON.stringify(id)});e.scrollIntoView({block:'nearest'});await new Promise(r=>requestAnimationFrame(r));const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;return {x,y,hit:e.contains(document.elementFromPoint(x,y))};})()`);
+    assert(p.hit,'玩家点击位置被遮挡：'+id);
+    await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',clickCount:1},session);
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1},session);
+  };
+  const routes={today:['pc-tab-today'],road:['pc-tab-road'],candidates:['pc-tab-road','pc-road-browse-all'],
+    dex:[...(modern?['pc-tab-more']:[]),'pc-tab-dex'],offline:['pc-tab-offline'],
+    trade:modern?['pc-tab-more','pc-tab-trade']:['pc-tab-dex','pc-subtab-trade'],
+    ...Object.fromEntries(['nursery','berry','candy','nature','ranking'].map(k=>[k,['pc-tab-growth','pc-growth-'+k]])),
+    settings:['pc-general-open'],...(modern?{more:['pc-tab-more']}: {})};
+  const rows=[],failures=[];
+  // 同尺寸、同合成存档、同浏览器、相同面板默认大小。证据覆盖各业务首屏。
+  for(const [w,h] of [[1366,768],[360,800],[800,360],[768,1024],[1920,1080]]){
+    await call('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false},session);
+    await game(`document.getElementById('pc-panel-scale').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));true`);
+    for(const [name,ids] of Object.entries(routes)){
+      try{
+        if(await visible('pc-general-close'))await click('pc-general-close');
+        if(name==='candidates'&&await visible('pc-road-browser')&&!await visible('pc-road-browse-all'))await click('pc-road-browser-back');
+        for(const id of ids)await click(id);
+        await game('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        const v=await game(`(()=>{const p=document.getElementById('pc-panel'),r=p.getBoundingClientRect(),b=document.getElementById('pc-body');return {panel:[r.x,r.y,r.width,r.height].map(Math.round),layout:p.dataset.layout,overflow:p.scrollWidth-p.clientWidth,bodyOverflow:b.scrollWidth-b.clientWidth,selected:[...p.querySelectorAll('#pc-nav button[aria-selected=true]')].map(e=>e.id)};})()`);
+        assert.equal(v.selected.length,1,'主导航选择不唯一');assert(v.overflow<=1&&v.bodyOverflow<=2,'面板或正文横向溢出 '+JSON.stringify(v));
+        const filename=w+'x'+h+'-'+name+'.png';const png=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(folder,filename),Buffer.from(png.data,'base64'));
+        rows.push({viewport:[w,h],name,route:ids,clicks:ids.length,...v,filename});
+      }catch(e){failures.push({viewport:[w,h],name,error:String(e)});}
+    }
+  }
+  const saveUnchanged=await game('localStorage.getItem("gachamon-save-v1")')===initial;
+  fs.writeFileSync(path.join(folder,'report.json'),JSON.stringify({modern,fixture:'isolated synthetic save, no live player',rows,failures,saveUnchanged},null,2));
+  assert(saveUnchanged,'浏览修改了游戏存档');assert.equal(failures.length,0,JSON.stringify(failures));console.log('UI_PROOF',folder,rows.length);
+};

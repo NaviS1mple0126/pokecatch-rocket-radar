@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../nursery-executor.js'),R=require('../nursery-resume.js');
 const wait=()=>new Promise(r=>setImmediate(r));
 const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
-function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[],coordinated=false}={}){
+function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[],coordinated=false,armHook=null}={}){
   const scope=coordinated?'42:123|all':'test-account';let now=1000,data={scope,cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
   const actions=[],notices=[],disarmed=[];let locked=false,n=0,readDelay=0,readLag=0;
   const storage={get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},key=s=>coordinated?'pcg.nursery.session.v2.'+String(require('../road-shiny.js').hash(s)):'v2.'+s;
@@ -14,7 +14,7 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
   const screen={querySelectorAll(selector){element=selector.includes('pen-eggs')?make(data.eggs.find(x=>x.ready)?.uid,'egg'):make(data.candidates[0]?.uid,'add');return duplicates?[element,element]:[element];}};
   const doc={defaultView:{innerWidth:100,innerHeight:100},addEventListener(){},removeEventListener(){},querySelector:()=>screen,elementFromPoint:()=>element};
   const executor=E.create({doc,journal,coordinate,read:()=>{now+=readDelay;return {...data,observedAt:now-readLag};},guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
-    arm:()=>({ok:true,grant:12,expires:now+60000}),disarm:g=>disarmed.push(g),clock:()=>now,status:r=>notices.push(r),
+    arm:()=>armHook?armHook(now):({ok:true,grant:12,expires:now+60000}),disarm:g=>disarmed.push(g),clock:()=>now,status:r=>notices.push(r),
     eggAction(intent){if(eggRejects.length)return eggRejects.shift();actions.push([intent.kind,intent.uid]);
       if(intent.kind==='resolve'&&!unresolved)data={...data,eggs:data.eggs.map(e=>e.uid===intent.uid?{...e,disposition:'collect'}:e)};
       else if(intent.kind==='collect')data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(e=>e.uid!==intent.uid)};
@@ -306,4 +306,16 @@ test('明确收蛋授权仍有效，蛋位或就绪条件在原生调用前变�
  h.set({...initial,pension:{...initial.pension,eggs:[...initial.pension.eggs,{...initial.pension.eggs[0],uid:'new-ready',k:99}]}});
  const rejected=h.bridge.nurseryEggAction(h.intent(old,'collect'),g.grant);assert.equal(rejected.called,false);assert.equal(rejected.retryable,true);assert.deepEqual(h.calls,[]);
  h.set(initial);const live=h.bridge.nurseryCycle([],true);assert.equal(h.bridge.nurseryEggAction(h.intent(live,'collect'),g.grant).ok,true);assert.deepEqual(h.calls,[['collect','egg']]);
+});
+
+test('规则重核时保留培育意图，恢复须重新向原账号账本核验并签发新凭据；手动暂停不复活',async()=>{
+ for(const stopped of [false,true]){
+  let arms=0,ok=false;const h=fixture({armHook:now=>({ok:true,grant:++arms,readOnly:!ok,expires:now+3600000})}),queue=[{uid:'x',target:50},{uid:'y',target:100}];
+  h.mutate({executionReady:false});assert.equal(await h.enable(queue),true);await h.advance(2000);
+  assert.deepEqual(h.actions,[]);assert.equal(arms,1);assert.equal((await h.journal.read(h.scope)).pending,null);
+  if(stopped)await h.executor.disable();ok=true;h.mutate({executionReady:true});await h.advance(16000);
+  if(stopped){assert.equal(arms,1);assert.deepEqual(h.actions,[]);continue;}
+  assert.equal(arms,2);assert.deepEqual(h.actions,[]);await h.advance(1600);await h.advance(1600);await h.advance(1600);
+  assert.equal(h.actions.filter(x=>x[0]==='remove').length,1);
+ }
 });

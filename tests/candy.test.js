@@ -653,7 +653,7 @@ test('v0.6.35：新原生保存签名、塔/工厂队伍原体117颗确认并保
 });
 
 test('已核实完整增长能力下，全新局部命名的原生批量钩子可行；其他插件hold仍不能被解除',async()=>{
- for(const build of ['60316f0bbb','443c0fff1a','a01ad7ce1a'])for(const preheld of [false,true]){
+ for(const build of ['60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])for(const preheld of [false,true]){
   const h=maxRecipeFixture(0,1,build,true);if(preheld)h.g.holdSave(true);
   const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
   if(preheld){assert.equal(h.calls.length,0);assert.equal(h.saveControl.held(),true);assert.equal(h.saveControl.saves(),0);}

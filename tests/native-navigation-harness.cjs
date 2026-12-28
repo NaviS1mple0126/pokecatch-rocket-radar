@@ -30,6 +30,9 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   const native = { document, URL, Date: Clock, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
     addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
     sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
+  // 单业务夹具只装载对应业务模块。生产桥不再允许缺失验证器时凭 URL 放行；
+  // 这里显式提供“夹具已经审查”的证据。兼容夹具在 beforeCapture 加载真实验证器覆盖它。
+  native.PCG_GAME_COMPAT={bind:()=>cap=>cap==='nurseryExecute'&&build==='123abc'?'synthetic-nursery':['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(build)&&!(build==='c66a5bfb29'&&cap==='padding')?build:null};
   native.window = native; native.top = native;
   vm.createContext(native);
   for(const f of ['trade-singleton-data.js','trade-singleton.js','trade-native.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),native);

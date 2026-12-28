@@ -59,13 +59,13 @@ function runtime(ns,proof){
 // 全局混淆重命名由共享的完整语义等价合同处理，不能用只读模板授权写操作。
 function executionRegions(source){
  const one=re=>{const m=[...source.matchAll(re)];return m.length===1?m[0]:null;},span=(a,b,limit)=>Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>a&&b-a<=limit?source.slice(a,b):null;
- const changelog=one(/(?:t|Rs|Es|Os)\.CHANGELOG=/g),clock=one(/(?:t|Rs|Es|Os)\.Clock=function\(\)\{/g),day=one(/(?:t|Rs|Es|Os)\.DayFile=/g),
-  world=one(/function\(\)\{const [A-Za-z_$][\w$]*=\(\)=>t\.CONFIG\.WORLD_TRADE,/g),market=one(/(?:t|Rs|Es|Os)\.MarketFx=function\(\)\{/g),
-  game=one(/function\(\)\{const [A-Za-z_$][\w$]*=t\.CONFIG,[A-Za-z_$][\w$]*=\{\};for\(/g),mega=one(/(?:t|Rs|Es|Os)\.Mega=function\(\)\{/g);
+ const changelog=one(/(?:t|Rs|Es|Os|As)\.CHANGELOG=/g),clock=one(/(?:t|Rs|Es|Os|As)\.Clock=function\(\)\{/g),day=one(/(?:t|Rs|Es|Os|As)\.DayFile=/g),
+  world=one(/function\(\)\{const [A-Za-z_$][\w$]*=\(\)=>t\.CONFIG\.WORLD_TRADE,/g),market=one(/(?:t|Rs|Es|Os|As)\.MarketFx=function\(\)\{/g),
+  game=one(/function\(\)\{const [A-Za-z_$][\w$]*=t\.CONFIG,[A-Za-z_$][\w$]*=\{\};for\(/g),mega=one(/(?:t|Rs|Es|Os|As)\.Mega=function\(\)\{/g);
  const marker=uniqueIndex(source,'?.ON&&t.WorldTrade||null,'),screenStart=marker<0?-1:source.lastIndexOf('function(){(()=>{const ',marker);
  const terminal='"Ton offre a été acceptée !")}}(),',screenEnd=uniqueIndex(source,terminal+'function(){');
  const cfg=uniqueIndex(source,'WORLD_TRADE:{'),cfgEnd=uniqueIndex(source,',MARKET:{');
- const app=one(/(?:t|Rs|Es|Os)\.App=\{refresh:([\w$]+),refreshHeader:([\w$]+),show:([\w$]+),/g);
+ const app=one(/(?:t|Rs|Es|Os|As)\.App=\{refresh:([\w$]+),refreshHeader:([\w$]+),show:([\w$]+),/g);
  const showStart=app?source.lastIndexOf('function '+app[3]+'(',app.index):-1;
  const showEnd=showStart<0?null:oneIn(source.slice(showStart,showStart+2000),/}const [A-Za-z_$][\w$]*=\{raid:/g);
  return {namespace:span(0,changelog?.index,20000),clock:span(clock?.index,day?.index,12000),
@@ -75,6 +75,7 @@ function executionRegions(source){
 }
 function oneIn(s,re){const m=[...s.matchAll(re)];return m.length===1?m[0]:null;}
 const executionPins={
+ "a8d6877e98":{"namespace":"1a83ea476a9ea7ea3fb5147b2ebf49c60811070671d240501b6e35f74289c708","clock":"752fbc8463dd025756888d77d5b8779044008dfc03a2e4477d74fcc2d947959d","world":"9e0b7ce663c1f78118c810325c11f19f099573e59ec18acd6f7d07d13035efa4","game":"dd46933007a9d27ac7ad469de7f794029729a00f3e1453f09172957d73575867","screen":"fff6a2e20ceac4268a734bb83eb552262efec36865ba49c268b97c3be6de48c0","config":"f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a","navigation":"4f622626c88f673b99d0e90c88aec3ad48e2e82df6997108ff916c46cffa854c"},
  "a01ad7ce1a":{"namespace":"122fe14d16c97e2c44c31d6b6d3f364589870412988ac60e32dd54eeb5cd89a1","clock":"dd42967809c5d11ae6e82fcddcead72fc6599c10f79dc0c66b56a9171922a334","world":"b7c1a193a41f7f2b8de8faf06f91d47c23ded500f4ad033a8fe6bbe2a81c1084","game":"327a85a5196c5735343cb10aa933a1ef853430ef0e15367c945b040194629c11","screen":"b93c1b106d82082da27688f51074969dc597882c00da512495f08ed0641228b2","config":"f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a","navigation":"2eee8bf40eb32e03bdf4f3e223cecda108f62d6e0381a50b612602f2f91c17a0"},
  "443c0fff1a":{"namespace":"23dadc8f4f5c055b7c708ec9ab1b196ba5584483b730e8f29578a4289aec46b7","clock":"0411451bca4bc9a3ff353f4aed17df86951396905c29e6c06bb602c1879670ab","world":"41a38840d451faec48351e207487b0bf402b3bfc64392d5b72d758661b372a34","game":"2a2074fe674bdc6853afdfd180775a081c6dcdebedae6bbf9bab37ba6ed87950","screen":"965560ed852c53d5ca039e57fa9f73dffdc1f412e148ee5dae9b9749a10b1ddd","config":"f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a","navigation":"52448c41501d767163603382a7246532d5cef60972f9c753155c01658c2b9694"},
  "9cd34683c1": {
@@ -123,6 +124,7 @@ function timingRegions(source){
   config:configStart>=0&&configEnd>configStart&&configEnd-configStart<10000?source.slice(configStart,configEnd+1):null};
 }
 const timingPins={
+ "a8d6877e98":{"namespace":"1a83ea476a9ea7ea3fb5147b2ebf49c60811070671d240501b6e35f74289c708","clock":"752fbc8463dd025756888d77d5b8779044008dfc03a2e4477d74fcc2d947959d","world":"9e0b7ce663c1f78118c810325c11f19f099573e59ec18acd6f7d07d13035efa4","create":"dbe1a5731ac59fdbc2a693655540a4843b85ab96817abff00e3ab7879437f952","config":"13962ecfe4e16b99b8959dbf340036f65e1bd0287f7dfdb4261288cdf696498a"},
  "a01ad7ce1a":{"namespace":"122fe14d16c97e2c44c31d6b6d3f364589870412988ac60e32dd54eeb5cd89a1","clock":"dd42967809c5d11ae6e82fcddcead72fc6599c10f79dc0c66b56a9171922a334","world":"b7c1a193a41f7f2b8de8faf06f91d47c23ded500f4ad033a8fe6bbe2a81c1084","create":"8a8799c149f9dab465dd43427083d16a38de5026d01e4e494fd7a0dd37a552ff","config":"13962ecfe4e16b99b8959dbf340036f65e1bd0287f7dfdb4261288cdf696498a"},
  "443c0fff1a":{"namespace":"23dadc8f4f5c055b7c708ec9ab1b196ba5584483b730e8f29578a4289aec46b7","clock":"0411451bca4bc9a3ff353f4aed17df86951396905c29e6c06bb602c1879670ab","world":"41a38840d451faec48351e207487b0bf402b3bfc64392d5b72d758661b372a34","create":"20361f8574f0c7c01cf30fa369f48990171fbf5f27b068bcc05fbbf51cb2a094","config":"13962ecfe4e16b99b8959dbf340036f65e1bd0287f7dfdb4261288cdf696498a"},
  "9cd34683c1": {

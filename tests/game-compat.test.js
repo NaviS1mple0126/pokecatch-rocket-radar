@@ -102,7 +102,7 @@ test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当�
  assert.equal(h.bridge.nurseryCycle([],true).eggs[0].disposition,'unknown');assert.equal(h.rolls(),0);assert.deepEqual(h.calls,[]);
 });
 
-for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'])test('原生构建 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
+for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])test('原生构建 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
  const ns=modules(),x=env();
  ns.Adventure={setChapter:n,buildChapter:n};ns.Screens.adventure={goChapter:n,restartChapter:n};
  Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,writeSave:n,stampMoney:n,moneyHeld:n,coinsHeld:n,itemsHeld:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});

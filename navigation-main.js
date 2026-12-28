@@ -5,7 +5,7 @@
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
   let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
-  let compat=null;const verified=cap=>compat?compat(cap,namespace):(['c66a5bfb29','9cd34683c1'].includes(namespaceBuild)||['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(namespaceBuild)&&['egg','eggRead','trade','tradeExecute','timing','withdraw','candy','growth','nature','naturePurchase','evolution','padding'].includes(cap))?namespaceBuild:null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>compat?!!verified('padding'):['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(namespaceBuild);const OriginalProxy = root.Proxy;
+  let compat=null;const verified=cap=>compat?.(cap,namespace)||null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>!!verified('padding');const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
     construct(target, args) {
@@ -23,7 +23,7 @@
   });
   root.Proxy = capture; root.PCG_BIND_MON_TIERS?.(()=>namespace?.Game,()=>namespace);
   root.setTimeout(restore, 90000);
-  root.addEventListener('pagehide', () => { nurseryGrant=null; restore(); }, { once: true });
+  root.addEventListener('pagehide', () => { nurseryGrant=null;compat?.dispose?.();restore(); }, { once: true });
   function context() {
     const game = namespace?.Game, save = game?.S, adv = save?.adv, screen = namespace?.Screens?.adventure;
     if (!save?.trainer || save.trainer.id == null || save.trainer.since == null || !adv ||
@@ -277,7 +277,7 @@
   }
   function nurseryNativeIdle(c,action='strict'){return !nurseryIdleReason(c,action);}
   function nurseryGrantIdentity(request,c,now=Date.now()){
-    return nurseryGrant&&request.grant===nurseryGrant.id&&request.scope===nurseryGrant.scope&&scope(c.save)===request.scope&&now<nurseryGrant.expires&&
+    return nurseryGrant?.profile&&nurseryGrant.profile===verified('nurseryExecute')&&request.grant===nurseryGrant.id&&request.scope===nurseryGrant.scope&&scope(c.save)===request.scope&&now<nurseryGrant.expires&&
       namespace.TabLock?.lost===false&&typeof namespace.TabLock?.mine==='function'&&namespace.TabLock.mine()===true;
   }
   function nurseryGrantValid(request,c,now=Date.now()){
@@ -480,7 +480,7 @@
       return typeof value==='number'&&Number.isFinite(value)&&value>0?{eggSpecies:id,eggRarity:rarity,marketValue:value,eggReference:'usual-species'}:unavailable;
     }catch{return unavailable;}
   }
-  const targetContext=c=>c.nurseryPredictionContext??=({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('egg'),readFamily:root.PCG_NATIVE_PREDICTION_CONTRACT?.family(namespace,c.save)===true,readPrediction:!!verified('eggRead'),compatReason:compatReason('eggRead')||compatReason('egg'),clockSure:namespace.Clock?.sure===true});
+  const targetContext=c=>c.nurseryPredictionContext??=({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('nurseryExecute')&&verified('egg'),readFamily:root.PCG_NATIVE_PREDICTION_CONTRACT?.family(namespace,c.save)===true,readPrediction:!!verified('eggRead'),compatReason:compatReason('eggRead')||compatReason('egg'),clockSure:namespace.Clock?.sure===true});
   function targetFamily(mon,c){
     const P=root.PCG_NURSERY_TARGET_PREDICTION;if(!P)return {};try{const memo=c.nurseryTargetFamilies??=new Map(),key=JSON.stringify([mon.id,namespace.Game.regOf?.(mon)]);if(!memo.has(key))memo.set(key,P.family(targetContext(c),mon,undefined,c.nurseryReadPool??=P.familyPoolReader?.(namespace.Game)));const f=memo.get(key);
     return {...(nurseryInt(f.eggId)&&f.eggId>0?{eggSpecies:f.eggId}:{}),familyRemaining:f.known?f.remaining:null,eggFamily:f.known?f.familyKey:null};}catch{return {familyRemaining:null,eggFamily:null};}
@@ -557,7 +557,7 @@
     const {save,adv} = c, game = namespace.Game, doc = root.document, p = save.pension;
     const now = Date.now(), screen = doc.querySelector('#screen-pension.active');
     const eggActionReason=nurseryIdleReason(c,'collect'),nativeActionReason=nurseryIdleReason(c,'roster');
-    const base = { scope:scope(save), observedAt:now, foreground:doc.hidden === false && doc.hasFocus?.() === true,
+    const base = { scope:scope(save),executionReady:!!verified('nurseryExecute'), observedAt:now, foreground:doc.hidden === false && doc.hasFocus?.() === true,
       online:root.navigator?.onLine === true, activeTab:namespace.TabLock?.lost === false, nurseryScreen:!!screen,
       clockSure:namespace.Clock?.sure === true, settlementIdle:!nurserySettlementReason(c,false), modalIdle:!hasModal(),sourceReady:nurserySourceReady(),nativeActionIdle:!nativeActionReason,nativeActionReason:nativeActionReason||null,
       eggSettlementIdle:!nurserySettlementReason(c),eggActionIdle:!eggActionReason,eggActionReason:eggActionReason||null,snapshotComplete:false };
@@ -611,14 +611,14 @@
     const now=Date.now(), q=request.queue, parents=request.parents??[],mode=request.mode??'train',max=namespace.CONFIG?.MAX_LEVEL;
     const feed=root.PCG_NURSERY_FEED?.normalize(request.feed);
     if(request.feed!=null&&(!feed||JSON.stringify(feed)!==JSON.stringify(request.feed))||feed?.breeding&&root.PCG_NURSERY_TARGETS?.validConfig?.(feed.breeding,parents)!==true)return {available:true,ok:false};
-    if (!nurseryInt(request.arm)||request.arm<=usedNurseryGrant) return {available:true,ok:false};
+    if (!compat||!nurseryInt(request.arm)||request.arm<=usedNurseryGrant) return {available:true,ok:false};
     usedNurseryGrant=request.arm; nurseryGrant=null;
     if (!nurseryInt(max)||!max||!Array.isArray(q)||q.length>128||q.some(x=>!x||!nurseryUid(x.uid)||!nurseryInt(x.target)||x.target<1||x.target>max||x.retireOnly&&x.retireOnly!==true)||new Set(q.map(x=>x.uid)).size!==q.length||
       !Array.isArray(parents)||parents.length>128||parents.some(x=>!nurseryUid(x?.uid)||x.autoDitto&&x.autoDitto!==true||x.manualDitto&&x.manualDitto!==true||x.retireOnly&&x.retireOnly!==true||Number(!!x.autoDitto)+Number(!!x.manualDitto)+Number(!!x.retireOnly)>1)||new Set(parents.map(x=>x.uid)).size!==parents.length||parents.filter(x=>x.autoDitto||x.manualDitto).length>1||parents.filter(x=>x.retireOnly).length>Number(parents.some(x=>x.autoDitto||x.manualDitto))||
       q.some(x=>x.retireOnly&&parents.some(p=>p.uid===x.uid))||!['auto','train','breed'].includes(mode)||new Set([...q.map(x=>x.uid),...parents.map(x=>x.uid)]).size>128||
       scope(c.save)!==request.scope||root.document.prerendering===true||namespace.TabLock?.lost!==false||typeof namespace.TabLock?.mine!=='function'||namespace.TabLock.mine()!==true||root.navigator?.onLine!==true) return {available:true,ok:false};
-    nurseryGrant={id:request.arm,scope:request.scope,expires:now+8*3600000,targets:new Map(q.map(x=>[x.uid,x.target])),queue:q.map(x=>({uid:x.uid,target:x.target,...(x.retireOnly===true?{retireOnly:true}:{})})),parents:parents.map(x=>({uid:x.uid,...(x.autoDitto===true?{autoDitto:true}:{}),...(x.manualDitto===true?{manualDitto:true}:{}),...(x.retireOnly===true?{retireOnly:true}:{})})),mode,collectEggs:request.collectEggs===true,feed:feed||{enabled:false,fruits:{},fullOnly:false}};
-    return {available:true,ok:true,grant:nurseryGrant.id,expires:nurseryGrant.expires};
+    nurseryGrant={id:request.arm,profile:verified('nurseryExecute'),scope:request.scope,expires:now+8*3600000,targets:new Map(q.map(x=>[x.uid,x.target])),queue:q.map(x=>({uid:x.uid,target:x.target,...(x.retireOnly===true?{retireOnly:true}:{})})),parents:parents.map(x=>({uid:x.uid,...(x.autoDitto===true?{autoDitto:true}:{}),...(x.manualDitto===true?{manualDitto:true}:{}),...(x.retireOnly===true?{retireOnly:true}:{})})),mode,collectEggs:request.collectEggs===true,feed:feed||{enabled:false,fruits:{},fullOnly:false}};
+    return {available:true,ok:true,readOnly:!nurseryGrant.profile,grant:nurseryGrant.id,expires:nurseryGrant.expires};
   }
   function nurseryDisarm(request){ if(nurseryGrant?.id===request.grant)nurseryGrant=null; return {available:true,ok:true}; }
   // The page and isolated world recompute the same policy on their own fresh
@@ -791,7 +791,7 @@
   }
   // 原生交换报价条只读提示：不触发结算、不重算随机接取、不读取别人的交易。
   let tradeNoticeScope=null,tradeNoticeFloor=0;const tradeNoticeWatch=new Map(),tradeNoticeRecent=new Map();
-  function tradeNoticeClear(){tradeNoticeScope=null;tradeNoticeWatch.clear();tradeNoticeRecent.clear();}
+  function tradeNoticeClear(){compat?.observeTrade?.(null);tradeNoticeScope=null;tradeNoticeWatch.clear();tradeNoticeRecent.clear();}
   function tradeNotice(c){
     const {save}=c,account=scope(save),now=Date.now(),positive=n=>Number.isSafeInteger(n)&&n>0;
     const inactive=()=>({available:true,tradeNotice:{scope:account,active:false,offers:[],recent:[],legacyId:null}});
@@ -810,7 +810,7 @@
       const want=positive(o.want)?o.want:positive(o.anyId)?o.anyId:null,old=tradeNoticeWatch.get(o.id),same=old?.uid===o.mon.uid&&old.give===o.mon.id&&old.want===want;
       tradeNoticeWatch.set(o.id,{id:o.id,uid:o.mon.uid,give:o.mon.id,want,shiny:!!o.mon.shiny,level:o.mon.level,npc:o.npc?.name,paid:same?old.paid:o.paid,at:same?old.at:now,beforeDex:same&&(save.tradeLog||[]).some(l=>l.tid===o.id&&l.uid===o.mon.uid&&l.at>=old.at)?old.beforeDex:root.PCG_TRADE_NATIVE?.targetCounts(namespace,save,{want}),lastSeen:now});
     }
-    const stock=new Map((root.PCG_TRADE_NATIVE?.stockOf(save)||[]).filter(m=>nurseryUid(m?.uid)).map(m=>[m.uid,m]));
+    if(compat?.observeTrade?.(account,raw.filter(o=>o.world),own,namespace.CONFIG.WORLD_TRADE))for(const row of own){delete row.forecast;row.forecastReason=compatReason('trade');} const stock=new Map((root.PCG_TRADE_NATIVE?.stockOf(save)||[]).filter(m=>nurseryUid(m?.uid)).map(m=>[m.uid,m]));
     const logs=(Array.isArray(save.tradeLog)?save.tradeLog:[]).slice(-8);
     const tails=new Map();for(const l of logs)if(offerId(l?.tid)&&positive(l.at)&&l.at<=now&&nurseryUid(l.uid)&&positive(l.id))tails.set(l.tid,l);
     for(const [id,l] of tails){
@@ -966,17 +966,17 @@
   }
   let candyNativeInstance=null,natureNativeInstance=null,tradeNativeInstance=null; const tradeNative=()=>tradeNativeInstance||=root.PCG_TRADE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('withdraw'),getExecutionBuild:()=>verified('tradeExecute'),getReadBuild:()=>verified('trade'),getActualBuild:()=>namespaceBuild,compatReason:()=>compatReason('withdraw'),context,scopeOf:scope,sourceReady:nurserySourceReady,scanReady:()=>nurserySourceReady(false),idleReason:(c,scan=false)=>root.PCG_TRADE_NATIVE.idleReason(c,scan,{sourceReady:nurserySourceReady,pointers:nurseryPointers,namespace,settlement:nurserySettlementReason}),document:root.document,now:Date.now});
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('nature'),getPurchaseBuild:()=>verified('naturePurchase'),compatReason:()=>compatReason('nature'),context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
-  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
+  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getOwnedRead:()=>!!verified('ownedRoster'),getXpRead:()=>!!verified('xpRead'),getUseBuild:()=>verified('candyUse'),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();tradeNativeInstance?.disarm();candyNativeInstance?.disarm();},{once:true});
   root.document.addEventListener(requestEvent, event => {
     let request, result;
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradePlan', 'tradeNotice', 'tradeStatus', 'tradeArm', 'tradeAct', 'tradeDisarm', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm'].includes(request.command)) return;
       const c = context();
       if(!c&&request.command==='tradeNotice')tradeNoticeClear();
-      result = request.command==='tradeDisarm'?tradeNative()?.disarm(request) : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : !c ? { available: false }
+      result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='tradeDisarm'?tradeNative()?.disarm(request) : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : !c ? { available: false }
         : request.command==='tradeStatus'?{available:true,status:tradeNative()?.status(c,request)}:request.command==='tradeArm'?tradeNative()?.arm(request,c):request.command==='tradeAct'?tradeNative()?.act(request,c): request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}

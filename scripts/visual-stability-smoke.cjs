@@ -49,7 +49,7 @@ module.exports=async function({controls,call,session}){
       for(let i=0;i<5;i++){need--;renderRoad();}
       const roadStable=same(road,roadBefore)&&!roadObserver()&&road.textContent.includes('再遇 35 场')&&fallback.getAttribute('src')==='/assets/pokemon/shiny/74.png?i=2012'&&!fallback.hasAttribute('data-pcg-mon-art');
       groups.reverse();renderRoad();
-      const roadReorder=same(road,roadBefore)&&road.firstElementChild.dataset.id==='74';
+      const roadReorder=same(road,roadBefore)&&road.firstElementChild.querySelector('.pc-row')?.dataset.id==='74'&&road.firstElementChild.contains(fallback);
       groups=[{id:10,rows:[{...r1,id:10,name:'绿毛虫'}]},groups[0]];renderRoad();await loaded(road);
       const roadChanged=!road.contains(roadBefore[0].i)&&road.contains(fallback)&&road.querySelector('img[data-pcg-image-key*="/10.png"]');
 

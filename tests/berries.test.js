@@ -365,3 +365,23 @@ test('刷新后的共享待核实果子在原名单外也显示；未授权重�
  assert.equal(await h.manager.reset('starf-berry',true),true);assert.equal(clears,1);
  await h.manager.tick();assert.equal(h.calls.length,0);
 });
+
+test('批量保留以同一账号一次落盘，不自动授权或用果，发现无效目标整批拒绝',async()=>{
+  const c=load(),s=save({items:{'nanab-berry':5,'starf-berry':8}});let live=s,writes=0,used=0,data={};
+  const manager=c.PCG_BERRY_AUTO.create({read:()=>live,storage:{get:async()=>data,set:async value=>{data=value;writes++;}},use:async()=>{used++;}});
+  await manager.sync(s);const scope=c.PCG_BERRIES.scope(s),before=writes;
+  assert.equal(await manager.reserveBatch(['nanab-berry','starf-berry'],2,scope),true);await manager.saved();
+  assert.equal(writes,before+1);const model=manager.state(s);assert.equal(model.prefs['starf-berry'].reserve,2);
+  assert.equal(model.prefs['nanab-berry'].reserve,2);assert.equal(model.selected.length,0);assert.equal(used,0);
+  assert.equal(await manager.reserveBatch(['nanab-berry','unknown'],0,scope),false);
+  assert.equal(await manager.reserveBatch(['nanab-berry'],-1,scope),false);
+  live=null;assert.equal(await manager.reserveBatch(['nanab-berry'],0,scope),false);await manager.saved();assert.equal(writes,before+1);
+});
+
+test('批量保留回读旧值或存储拒绝：不得提前应用或把未知报告为成功',async()=>{
+ const c=load(),s=save({items:{'nanab-berry':4}});let throws=false;
+ const manager=c.PCG_BERRY_AUTO.create({read:()=>s,storage:{get:async()=>({}),set:async()=>{if(throws)throw Error('denied');}}});
+ await manager.sync(s);const scope=c.PCG_BERRIES.scope(s);
+ for(const fail of [false,true]){throws=fail;assert.equal(await manager.reserveBatch(['nanab-berry'],3,scope),false);
+ assert.equal(manager.state(s).rows.find(r=>r.key==='nanab-berry').config.reserve,0);}
+});

@@ -273,7 +273,9 @@
       switch (event.key) {
         case 'Home': next = 0; break;
         case 'End': next = available.length - 1; break;
+        case 'ArrowUp': if (nav.closest?.('#pc-panel')?.dataset.layout !== 'wide') return;
         case 'ArrowLeft': next = (index + available.length - 1) % available.length; break;
+        case 'ArrowDown': if (nav.closest?.('#pc-panel')?.dataset.layout !== 'wide') return;
         case 'ArrowRight': next = (index + 1) % available.length; break;
         default: return;
       }
@@ -284,9 +286,36 @@
     sync();
     return sync;
   }
+  // 仅按需读取兼容状态。复制使用白名单字段，不导出原因原文、存档、帐号和 URL。
+  function bindDiagnostics(doc){
+    const by=id=>doc.getElementById('pc-compat-'+id),box=by('details');
+    if(!box?.addEventListener||!doc.createElement)return;
+    const states={verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
+    const names={candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
+    const read=()=>{try{return root.PCG_NATIVE_NAVIGATION?.compatStatus?.()||null;}catch{return null;}};
+    function paint(){
+      const snap=read(),rows=Array.isArray(snap?.capabilities)?snap.capabilities.slice(0,64):[],build=typeof snap?.build==='string'&&/^[a-f0-9]{6,64}$/i.test(snap.build)?snap.build:'待核验';
+      by('build').textContent='游戏构建：'+build+(rows.length?'':' · 未取得能力记录，不代表已兼容');by('list').replaceChildren();
+      const lines=['游戏构建：'+build];
+      for(const row of rows){if(!row||!Object.hasOwn(states,row.state))continue;
+        const key=typeof row.capability==='string'&&/^[a-z][a-zA-Z0-9.-]{0,64}$/.test(row.capability)?row.capability:'unknown';
+        const li=doc.createElement('li'),label=doc.createElement('strong'),note=doc.createElement('small');
+        const when=Number.isSafeInteger(row.verifiedAt)&&row.verifiedAt>0&&row.verifiedAt<=Date.now()+60000?new Date(row.verifiedAt).toLocaleString('zh-CN',{hour12:false}):'暂无核验时间';
+        const name=Object.hasOwn(names,key)?names[key]:key;
+        label.textContent=name+' · '+states[row.state];note.textContent=[row.reason,row.nextStep,when].filter(x=>typeof x==='string'&&x).join(' · ').slice(0,280);
+        li.dataset.state=row.state;li.append(label,note);by('list').append(li);
+        lines.push(name+'：'+states[row.state]+' · '+when);
+      }
+      return lines.join('\n');
+    }
+    box.addEventListener('toggle',()=>{if(box.open){by('feedback').textContent='';paint();}});
+    by('refresh').onclick=async()=>{const btn=by('refresh'),msg=by('feedback');btn.disabled=true;try{const recheck=root.PCG_NATIVE_NAVIGATION?.compatRecheck;if(typeof recheck==='function'){await recheck();msg.textContent='已请求重新核验，以下为当前状态';}else msg.textContent='本版没有主动核验接口，已重新读取诊断状态';paint();}catch{msg.textContent='核验请求失败，未改变任何授权';}finally{btn.disabled=false;}};
+    by('copy').onclick=async()=>{const msg=by('feedback');try{await root.navigator.clipboard.writeText(paint());msg.textContent='已复制构建、能力状态与时间';}catch{msg.textContent='复制受限，请手动查看诊断';}};
+  }
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    bindDiagnostics(doc);
     const syncNavigation = bindNavigation(doc);
     const roadPanels = bindRoadPanels(doc, panel), measureCandidateSpace = bindCandidateSpace(doc, panel);
     const roadViews = bindRoadViews(doc,panel,measureCandidateSpace); if(roadViews)root.PCG_ROAD_VIEW=roadViews;
@@ -530,5 +559,5 @@
     }).catch(() => {});
     return { placePanel, toggle, syncNavigation, closeRoadPanels: roadPanels.closeAll, roadView:roadViews, get locked() { return locked; } };
   }
-  root.PCG_HUD_SHELL = { bind, bindRoadPanels, bindRoadViews, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
+  root.PCG_HUD_SHELL = { bind, bindDiagnostics, bindRoadPanels, bindRoadViews, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

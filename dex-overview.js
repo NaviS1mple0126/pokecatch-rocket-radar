@@ -132,8 +132,17 @@
       const stock=local&&root.PCG_BERRIES.scope(local)===root.PCG_BERRIES.scope(live)?local:null;
       return live?{live,stock}:null;
     }
+    const group=get('stock-choices'),chips=group?.querySelectorAll?.('[data-dex-stock]')||[],resetButton=get('filter-reset');
+    function syncFilters(){
+      for(const chip of chips){const on=chip.dataset.dexStock===(get('stock').value||'missing');
+        if(chip.getAttribute('aria-pressed')!==String(on))chip.setAttribute('aria-pressed',String(on));}
+      if(resetButton)resetButton.hidden=!(get('search').value||get('region').value&&get('region').value!=='all'||get('mode').value&&get('mode').value!=='bonus'||get('stock').value&&get('stock').value!=='missing');
+    }
+    if(chips.length){group.hidden=false;get('stock').hidden=true;
+      for(const chip of chips)chip.onclick=()=>{get('stock').value=chip.dataset.dexStock;page=0;pulse();};}
+    if(resetButton)resetButton.onclick=()=>{get('search').value='';get('region').value='all';get('mode').value='bonus';get('stock').value='missing';page=0;pulse();get('search').focus?.({preventScroll:true});};
     function pulse(){
-      const snapshot=read(), id=snapshot&&root.PCG_BERRIES.scope(snapshot.live);
+      syncFilters();const snapshot=read(), id=snapshot&&root.PCG_BERRIES.scope(snapshot.live);
       if(!snapshot||!id){scope='';lastKey='';model=null;visible=[];repaint(get('summary'),'','summary');repaint(get('rows'),'','rows');get('status').textContent='等待当前账号实时图鉴';get('page').textContent='—';get('prev').disabled=get('next').disabled=true;return;}
       if(scope!==id){scope=id;notice=null;page=0;lastKey='';model=null;}
       const catalogReady=root.PCG_MON_VISUALS?.catalog?.(),key=JSON.stringify([id,root.document?.documentElement?.lang,catalogReady?.localized??null,catalogReady?.conditions?.size??0,Object.entries(snapshot.live.dex||{}).map(([n,r])=>[n,r?.n,r?.shiny]),snapshot.live.adv?.unlocked,snapshot.live.regionUnlocked,

@@ -70,10 +70,10 @@
       return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="'+rowKey('egg',e,i)+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
     });
     while(eggs.length<v.incubator)eggs.push('<article class="pc-nursery-slot vacant">空蛋位</article>');
-    return '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
-      '<h4>孵化器 '+v.eggs.length+' / '+v.incubator+'<span>已就绪 '+(v.clock?v.eggs.filter(e=>e.ready).length:'—')+'</span></h4>'+
+    return '<h4>孵化器 '+v.eggs.length+' / '+v.incubator+'<span>已就绪 '+(v.clock?v.eggs.filter(e=>e.ready).length:'—')+'</span></h4>'+
       '<div class="pc-nursery-eggs">'+eggs.join('')+'</div>'+(expanded&&v.eggs.some(e=>e.uid===expanded)?'<p class="pc-nursery-slot-detail">'+escape(v.eggs.find(e=>e.uid===expanded).detail||'等待游戏确认')+'</p>':'')+
       (v.breedingActive||v.eggWait>0?'<div class="pc-nursery-egg-progress"><b>'+(v.breedingActive?'繁育进度':'待领取蛋')+'</b><small>'+(v.breedingActive?escape(v.eggProgressText)+(v.eggWait>0?' · 待领取 '+v.eggWait:''):v.eggWait+' 颗')+'</small>'+meter(v.eggProgress,'已记录繁育进度')+'</div>':'')+
+      '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
       (v.clock?'':'<p class="pc-nursery-message">时钟未确认，孵化时间待核实。</p>');
   }
   function bind($,targetFor,breedingFor){

@@ -247,7 +247,57 @@ const updatePins={
  candyNative:["a.EXP_CANDY_MULT??1","===\"rare-candy\"){","e0383a50170df1375ff6d79bb20531dbe314d3ba77466811b0388deae0f9b9a9"],
  candyRegion:["levelCap(a)","gymTeam(a","f24bcf045a5e72ccd66025478f3754118a3eeea006382b09653037006ac87198"]
 };
-const extraProfiles={'a01ad7ce1a':{pins:updatePins,needs:currentNeeds},'9cd34683c1':{pins:olderPins,needs:olderNeeds},[currentBuild]:{pins:currentPins,needs:currentNeeds},[nextBuild]:{pins:nextPins,needs:currentNeeds},[latestBuild]:{pins:latestPins,needs:currentNeeds}};
+const pins353={
+ special:["As.SPECIALS=function(){","As.KALOS={","eaee3320a8b29bf10648350dc86da17ff9be9b5d19d828ac294de62ad0823f1c"],
+ forms:["As.FORMS=function(){","As.CONFIG={","a5e813bf6310e2929588b452b5b6ae3c7f69aa5e0bc1ac98919ac013e2119965"],
+ pension:["PENSION:{",",BERRY_BADGES:","b4771e60877611d67457a1525e0757d3d22c555d9a1500b28be6aa9066ca94eb"],
+ root:["function ga(d){let K=Pa.get(d);","const us=d=>Ut(d)?0:","f75b8b1570f011e28ee9aa883a541935884c64e13497fd85f99ae0432ff8ce69"],
+ family:["Object.values(a.PENSION.LAYS||{})","+a.DUP_XP_MARGIN)","e6c1358656278824ffae7426b437b4c137348e1910b7dc33ea61196a93dedb40"],
+ roster:["{kanto2:\"johto\"}","?.KALOS_PREVIEW)||","e823ac56514661d2b9c5d5f60a697a91771366c8ea1da569b6b2caca6cc0ff58"],
+ breeder:["=a.PENSION,","=a.ONLINE_TRADE;","2d90b555ab52a4099db7db7985b81c1d6edf0d37f8b847e0b0886392511950b8"],
+ local:["get eggServer(){",",async eggOpen(","779896174bb0b672402472fbfdc92277d72b553ec4704cfec99fe8de35c9037c"],
+ nurse:[".pension().mons.every(","NURSE_EGGS:","7d6314f029ed7c47e2a0a112b4f9d2dcd30875d4f6b5604c9d5d9fff68c6734f"],
+ paddingChapter:["","","f684c65b44d8d3c00f6d0becc5d38945ecc680349bd78a44b3c90d82aff4a706"],
+ paddingScreen:["goChapter(n){","goLeague(n,ne){","570ed5689153afea37a50c75302455f0ca3a7e2d57afee90bc7c3061c241701d"],
+ clock:["As.Clock=function(){","As.DayFile=","752fbc8463dd025756888d77d5b8779044008dfc03a2e4477d74fcc2d947959d"],
+ tradeConfig:["WORLD_TRADE:{",",MARKET:{","f9b4ef90777d5c3a25bf42b1d6c309638fb154a24df39fbddc4ebded91c2931a"],
+ market:["As.WorldTrade={","As.MarketFx=function(){","f225018344db1afbd81db0061f4ea5b41473d92abafbea531e26bbc6ca4b03c9"],
+ match:["?.ON&&t.WorldTrade||null,",".worldOuts:[]","9566c31b4eeaa40b60fd32cb73ecb6943dcda57cf325e26a787e4b91099528a3"],
+ create:[".SHINY_TICK_FIRST",".roll>=Math.min(.95,","dbe1a5731ac59fdbc2a693655540a4843b85ab96817abff00e3ab7879437f952"],
+ settle:[".roll>=Math.min(.95,","\"world-back\"","06f4e861d22612c1c1d7a5f871d13216c1e4b0522869b940aa0bf9b6a42744cf"],
+ withdraw:["\"world-withdraw\"","\"world-withdraw\"","c7476d6ad0bb0aae8fe5e70a53b83b14a8347f912fd7618ece357858c60f0dd2"],
+ climate:[".SHINY_GOLDEN?.includes(",".SHINY_GOLDEN?.includes(","6e516c1ae3b88116e927ff968238deb574a8c914d201c27e6247bec61e0dd063"],
+ demand:["function(){const a=()=>t.CONFIG.WORLD_TRADE,",".SHINY_WAIT/1.2/","dda0f465f98fc0ae6052e241abdc1671c948a86d42fd978c2cce511fe9318661"],
+ ask:[".roll>=Math.min(.95,",".roll>=Math.min(.95,","98a79cbd7f88133f40860ed88ad8bba2eb224565d6fdc42a87b477bf7871c30f"],
+ growthSave:["function Tt(d){const K=gt=>{try{return ","function Nt(){return i=Ae(),De(),i}","78526f2d734820984a8dc42feaf8107b7e462c317698d3a3cdd791a144360f2f"],
+ growthSaveGetters:[".Game={get S(){return i},get savedAt()","reset:Nt,sandbox:Le,","77683c0ab7b976523b94dbd44484d2420671c79e52e1b92d892e45f4de86e16c"],
+ growthRoster:["Yo=d=>{const K=typeof d==\"string\"&&d[1]===\":\"","function jr(d,{home:","73ba6cfd60e9488bcbdb4a049982cf22d83a88f9bad484d939fd861b2b052ab9"],
+ growthFactory:["uid:\"c:\"","const Ht=()=>N(),Ot=q=>s().get(q)","16869c79a6c317f7a656712a4b66ae17fcb566408e3dc143814fce5288e7c0c7"],
+ growthTower:["uid:\"t:\"","function U(St,ra){const Ca=new Set(St.log","f51670ae07fbbc1012d090f938b60442798e5d9cc0ab9e325eafedd779305451"],
+ growthAdventure:["function mn(u){const S=z(),Je=S.tower?null:",".Adventure={ensure:j,questStarts:lt,","fefc5581f84a81747612f8a6bd43d74b2047f4be9ddc63fdff8b2521b1de079d"],
+ growthRefresh:["function i(){a(\"#money\").textContent=ge()?","function Q(Ce){As.scrollTo","64d981cd237bf3dc74c33218da4603299ee0a6ffb61030de9ee82103ae7f8064"],
+ growthUI:["function Ma(oe,ct,oa=!1){const Vt=r.getMon(oe)","const Nr=o(\".dc-buddy\",Vn)","c1fbd1bcafa8f70dcbc72c0cbf49d02d167ffe187dc9884ef57645f34893d695"],
+ tasteConfig:["TASTES:{MAX:",",CANDY_RUN:{MORE:","31ac1ea693b34e77551db79c595b66b322317b7191adaf116c7302836f0b1458"],
+ tasteRules:["=t.CONFIG.TASTES",".SaveWire=function(){","a41fbbbb4c85e82dd7dc7b79930c81f545ab78d361b5f3f06765ae9c2e783218"],
+ tasteNative:["const Ks=()=>!!t.STORY.regionUnlocked(\"unova\",","const ks=132,Ns=a.PENSION","4ff414d9b15b5ef9bd0d45b55f082af8c575e3c11706d9669f5090ed090ec167"],
+ tasteRoll:["qi=(d,K,Fe=0)=>Wr(","function wi(){const d=kn()","b80f8d0576837c5c01f90166179d677be47704fe68746c02ec72e0ec5ed88bf1"],
+ tasteTowerConfig:["TOWER:{","TASTES:{MAX:","8b0202c878b1645fb20dcfb78c08d1b00dcc2f671bf606c0219f93a63f097624"],
+ evoConfig:["FLIP_EVOLUTIONS:",",WEATHER:{SLOT_MS:","7798288369acc8dc688be755de42ed11a902718931f8e617deb6a6f8d7ede535"],
+ evoCatalog:[".EVOLUTIONS={","},As.MOVES=","ae8aa4fbc72c8afca0b80697b00a0ce22639b447f6463d26f9891caa9ad9e32a"],
+ evoTime:[".DAYTIME=function(){","}}}(),As.WEATHER=function(){","9fb32454a638714084464f53efb1d85b73208fdc44b7e79bff833d12523f0dfc"],
+ evoRules:["const Io=d=>{if(No)return d();","function pa(d,K){const Fe={levels:0,evolve:null}","d1dd7ceabd6cade69171fd794993bb16be5cab592c60636d229ee0a97b3f750d"],
+ evoDex:["Va=d=>{const K=new Set(a.ONLINE_TRADE?.QUEST||[])","function Rs(d){if(fs!==va()","614fefd69dc869bb96a4d461627ddaa7dfec23026aad562c703fed5f14f46063"],
+ evoReached:["ar=d=>(d=t.FORMS?.baseOf(d)","function tr(d){for(d=t.FORMS?.baseOf(d)","46a181f38a753114955a91f5808692306f4610952e60156a54597014c854bee8"],
+ evoShop:["p=d=>a.EXP_CANDIES[d.id]","function $t(d){const K=t.STORY","0047ff4808fa8d676651431e44862aadbf596e5709da61d45f47e93a075727c7"],
+ candyLimits:["MAX_LEVEL:100,LEVEL_CAP_MARGIN:","TIME_WEIGHTS:","06e9b3a17a09263f155173273d86d7b8068ffef8aa13c0183111ce6de07d32ac"],
+ candyXPConfig:["XP_GROWTH_FROM:","DUP_XP_MARGIN:","747d767cb85ec25c632a2b667df1b85ead0861cee7892ecf158909c67081e3e5"],
+ candyItems:["EXP_CANDIES:{","SHOP_QTY:","c6ad79636c431ecf511e144aeda9f4edd792c4e888a64eab5e2c5459b5d6ec41"],
+ candyRank:["RANK_XP:","MILESTONES:","437555a1e7c6f95a1ffeec7e20cae7270ca68da30b34bc8b706a063865e953fb"],
+ candyCurve:["Math.floor(.8*Math.pow(","a.OFFLINE_MAX_LEVELS:1/0","6dfafbdf8824c3631488f105b54bdc2d9d3f6b2ac2e5029b9c021ce25b4d283b"],
+ candyNative:["a.EXP_CANDY_MULT??1","===\"rare-candy\"){","74b35f492c15a18ae9d4beddfafc56a2544fc60d19e9b9dee77cda13cf49612c"],
+ candyRegion:["levelCap(a)","gymTeam(a","0764c87baa438f94b0281208a92634253ee74ba526caab78836e8a830dccca0c"]
+};
+const extraProfiles={'a8d6877e98':{pins:pins353,needs:currentNeeds},'a01ad7ce1a':{pins:updatePins,needs:currentNeeds},'9cd34683c1':{pins:olderPins,needs:olderNeeds},[currentBuild]:{pins:currentPins,needs:currentNeeds},[nextBuild]:{pins:nextPins,needs:currentNeeds},[latestBuild]:{pins:latestPins,needs:currentNeeds}};
 const spans={"special":["t.SPECIALS=function(){","t.KALOS={"],
 "forms":["t.FORMS=function(){","t.CONFIG={"],
 "pension":["PENSION:{",",BERRY_BADGES:"],
@@ -353,6 +403,7 @@ async function inspect(bytes,build,onPartial){
   for(const cap of required)if(!profiles[cap]&&profileHas(profile,cap))profiles[cap]=profile;
   profiles.tradeExecute||=profile;
   if(profileHas(profile,'nature'))profiles.naturePurchase||=profile;
+  if(profileHas(profile,'egg'))profiles.nurseryExecute||=profile;
  }};
  // 素材合同精确核对了全部执行代码，只允许安全图片数据和尾注释变化。
  inherit(cosmetic);
@@ -362,6 +413,8 @@ async function inspect(bytes,build,onPartial){
  // 已核实的预测无需等待较重的全包等价分析；此处没有自动消费授权。
  if(profiles.egg)profiles.eggRead=profiles.egg;
  else {const read=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg(source);if(read)profiles.eggRead=read;}
+ const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)profiles.ownedRoster=owned;
+ const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)profiles.xpRead=xp;
  if(typeof onPartial==='function')onPartial({...profiles});
  // 当前文件摘要与已审查参考版本分离；仅恢复参考版本确实覆盖的能力。
  let equivalent=null;
@@ -389,43 +442,35 @@ function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
- let profiles=null,started=false,finished=false,problem=null;const seen=new Map(),changed=new Set(),missing=new Set();
- const supported=cap=>['eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
- const reviewed=cap=>cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
+ let profiles=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
+ const supported=cap=>['xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
  const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:null);
- const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
+ const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
+ const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。仅在功能再次请求时重查，所有能力共用一次读取。
  let retryAt=0,misses=0;
  async function verifyLocal(){
-  started=true;problem=null;
+  const round=++epoch;started=true;problem=null;captureEpoch();
   if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';return;}
   let bytes;
   try{bytes=await cachedBytes(root,url);}catch{problem='无法读取本机游戏缓存';}
+  if(disposed||round!==epoch)return;
   if(!bytes){
    problem=(problem||'等待本机游戏缓存')+'，稍后自动复查';
    retryAt=Date.now()+[5000,30000,120000,300000][Math.min(misses++,3)];
    started=false;return;
   }
   // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
-  try{profiles=await inspect(bytes,build,p=>{profiles=p;});}
+  try{const result=await inspect(bytes,build,p=>{if(!disposed&&round===epoch)profiles=p;});if(disposed||round!==epoch)return;profiles=result;}
   catch{profiles||={};problem='本机游戏规则核验失败，相关功能暂时停用';}
   finished=true;
  }
- const resolve=(cap,current)=>{
-  if(ns!==current||!supported(cap)||changed.has(cap))return null;
-  const known=reviewed(cap);if(known&&cap!=='candy'&&refs.includes(build)&&Object.hasOwn(needs,cap))return build;
-  if(!known&&!profiles){
-   if(!started&&Date.now()>=retryAt)void verifyLocal();
-   return null;
-  }
-  if(!known&&!activeProfile(cap))return null;
-  // Scope is the captured namespace and actual module instances, NOT the user's save or
-  // calendar. A replaced native module/function invalidates authorization for this document.
-  try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
-   if(cap==='eggRead'&&!known&&typeof profiles.eggRead==='object'&&Object.entries(profiles.eggRead||{}).some(([k,n])=>typeof g?.[k]!=='function'||g[k].name!==n)){missing.add(cap);return null;}
-   if(cap==='trade'&&!known&&!profiles.trade&&!seen.has(cap)&&root.PCG_NATIVE_TRADE_CONTRACT?.runtime(ns,profiles.tradeRead)!==true){missing.add(cap);return null;}
-   const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):
-    cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
+ // 单轮核验跨异步读取期间冻结已初始化的接口身份；缺失接口可以首次初始化，已出现的不可偷偷换包。
+ const epochRefs=new Map();
+ function references(cap){
+  const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
+  return cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
     ['egg','eggRead'].includes(cap)?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup]:
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,g?.writeSave,g?.stampMoney,g?.moneyHeld,g?.coinsHeld,g?.itemsHeld,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,c?.TOWER,ns.TASTES,ns.FORMS,ns.STORY,ns.Tower,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
@@ -434,12 +479,66 @@ function bind(url,ns){
     cap==='tradeExecute'?[g,m,c?.WORLD_TRADE,c?.ONLINE_TRADE,ns.Screens?.trade,ns.App,ns.App?.show,ns.Clock,ns.Clock?.steady??false,
       g?.getMon,g?.tradeFee,g?.tradeBlock,g?.tradePreview,g?.questTrade,g?.shinyTradeOk,g?.reached,g?.normalCaught??false,g?.tierIndex,g?.regOf,g?.groupOf,g?.onSideWild,g?.walletMoney,g?.takeOutMon,g?.putInMon,g?.save,m?.board,m?.caps,m?.tier,m?.speed,m?.mood]:
     cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
+ }
+ function captureEpoch(){
+  for(const cap of Object.keys(root.PCG_NATIVE_CAPABILITIES?.registry||{})){
+   if(cap==='candyUse')continue;
+   try{epochRefs.set(cap,references(cap));}catch{/* 缺少完整引用时仍在运行调用时失败关闭。 */}
+  }
+ }
+ function staleEpoch(cap){
+  const before=epochRefs.get(cap);
+  if(!before)return false;
+  try{const now=references(cap);return before.some((v,i)=>v!=null&&v!==false&&now[i]!==v);}
+  catch{return true;}
+ }
+ const resolve=(cap,current)=>{
+  if(disposed||disputed.has(cap)||ns!==current||!supported(cap)||changed.has(cap))return null;
+  if(root.PCG_NATIVE_CAPABILITIES?.rollout?.[cap]===false)return null;
+  if(staleEpoch(cap)){changed.add(cap);return null;}
+  // 只有实际消费入口使用此组合判定；浏览和预算仍可单独使用。两种证据必须来自同一已审查语义。
+  if(cap==='candyUse'){const curve=resolve('candy',current);if(!curve)return null;
+   if(reviewed(cap)&&refs.includes(build))return curve;
+   return resolve('growth',current)===curve?curve:null;
+  }
+  const known=reviewed(cap);
+  if(!known&&!profiles){
+   if(!started&&Date.now()>=retryAt)void verifyLocal();
+   return null;
+  }
+  if(!known&&!activeProfile(cap))return null;
+  // Scope is the captured namespace and actual module instances, NOT the user's save or
+  // calendar. A replaced native module/function invalidates authorization for this document.
+  try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
+   if(cap==='xpRead'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.xpRuntime(ns,profiles.xpRead)){missing.add(cap);return null;}
+   if(cap==='ownedRoster'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.ownedRuntime(ns,profiles.ownedRoster)){missing.add(cap);return null;}
+   if(cap==='eggRead'&&!known&&typeof profiles.eggRead==='object'&&Object.entries(profiles.eggRead||{}).some(([k,n])=>typeof g?.[k]!=='function'||g[k].name!==n)){missing.add(cap);return null;}
+   if(cap==='trade'&&!known&&!profiles.trade&&!seen.has(cap)&&root.PCG_NATIVE_TRADE_CONTRACT?.runtime(ns,profiles.tradeRead)!==true){missing.add(cap);return null;}
+   const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old)seen.set(cap,values);return known?build:cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
+   if(!old){epochRefs.delete(cap);seen.set(cap,values);verifiedAt.set(cap,Date.now());}return known?build:cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
- return Object.freeze(Object.assign(resolve,{reason}));
+ // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。
+ const snapshot=()=>{
+  const capabilities=Object.entries(root.PCG_NATIVE_CAPABILITIES?.registry||{}).map(([capability,meta])=>{
+   const proof=resolve(capability,ns),why=reason(capability);
+   const state=proof?'verified':disposed||disputed.has(capability)||changed.has(capability)||finished&&!missing.has(capability)?'paused':started&&!finished?'checking':'pending';
+   return {capability,state,reason:proof?'规则和当前接口已核实':why||'等待原生证据',nextStep:proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':'等待本机缓存或游戏接口',verifiedAt:proof?verifiedAt.get(capability==='candyUse'?'candy':capability)??null:null,build};
+  });return {build,capabilities};
+ };
+ const dispose=()=>{disposed=true;epoch++;profiles=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
+ // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。
+ const recheck=()=>{if(!disposed&&!finished&&!started&&misses>0&&Date.now()>=retryAt){void verifyLocal();}return snapshot();};
+ const observeTrade=(account,raw,views,cfg)=>{
+  if(disposed||!observations)return false;
+  if(!account){observations.reset();return false;}
+  if(!resolve('trade',ns)||!observations.read(account,build,raw,views,cfg))return false;
+  for(const cap of ['trade','timing','withdraw','tradeExecute'])disputed.add(cap);
+  return true;
+ };
+ return Object.freeze(Object.assign(resolve,{reason,snapshot,recheck,dispose,observeTrade}));
 }
 root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 })(typeof globalThis==='undefined'?this:globalThis);
@@ -447,7 +546,7 @@ root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 // are persisted. Never call tick/lay/open/hatch; server outcomes stay unknown until confirmed.
 (function(root){
 'use strict';
-const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
+const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
  uid=s=>typeof s==='string'&&s.length>0&&s.length<=128, prob=n=>Number.isFinite(n)&&n>=0&&n<=1,
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});

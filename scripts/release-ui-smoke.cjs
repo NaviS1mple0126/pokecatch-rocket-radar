@@ -8,7 +8,7 @@ module.exports=async({controls,call,game,session,temp})=>{
     await game(`(()=>{const grip=document.getElementById('pc-panel-scale');grip.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
       if(innerWidth>=1000)for(let i=0;i<30;i++)grip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));return true;})()`);
     await new Promise(r=>setTimeout(r,120));
-    for(const tab of ['today','road','offline','dex','growth']){
+    for(const tab of ['today','road','offline','growth','more']){
       await game('document.getElementById("pc-tab-'+tab+'").click();true');
       const v=await game(`(()=>{const p=document.getElementById('pc-panel'),b=document.getElementById('pc-body'),n=document.getElementById('pc-nav'),r=p.getBoundingClientRect();
         return {tab:${JSON.stringify(tab)},layout:p.dataset.layout,width:r.width,height:r.height,body:b.clientHeight,overflow:p.scrollWidth>p.clientWidth+1,
@@ -24,7 +24,7 @@ module.exports=async({controls,call,game,session,temp})=>{
     for(let i=0;i<50;i++){const at=performance.now();el.value=i%2?'皮':'';el.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));samples.push(performance.now()-at);}return samples;})()`);
   const sorted=[...timings].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1];assert(p95<=150,'筛选绘制 p95 超过150ms '+p95);
   const interactions=await game(`(async()=>{const result={navigation:[],growth:[],disclosure:[]},frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    for(let i=0;i<50;i++){let at=performance.now();document.getElementById('pc-tab-'+['today','road','offline','dex','growth'][i%5]).click();await frame();result.navigation.push(performance.now()-at);}
+    for(let i=0;i<50;i++){let at=performance.now();document.getElementById('pc-tab-'+['today','road','offline','growth','more'][i%5]).click();await frame();result.navigation.push(performance.now()-at);}
     document.getElementById('pc-tab-growth').click();
     for(let i=0;i<50;i++){const at=performance.now();document.getElementById('pc-growth-'+['nursery','candy','nature','berry','ranking'][i%5]).click();await frame();result.growth.push(performance.now()-at);}
     document.getElementById('pc-tab-today').click();const details=document.getElementById('pc-today-sources');if(!details)throw Error('缺少实际今日详情入口');
@@ -38,6 +38,13 @@ module.exports=async({controls,call,game,session,temp})=>{
     const ok=before.includes('核验 1')&&before.includes('暂停 1')&&opens.join(',')==='trade'&&!get('pc-tasks').open;
     model={scope:'other',trade:{scope:'release',pending:true}};ui.pulse();const cleared=get('pc-tasks').hidden;box.remove();return {ok,cleared};})()`);
   assert.deepEqual(task,{ok:true,cleared:true});
+  for(const id of ['trade','candy','nature','ranking','dex']){
+    const target=id==='trade'?'pc-subtab-trade':id==='dex'?'pc-subtab-dex':'pc-growth-'+id;
+    const selected=await game(`(()=>{const el=id=>document.getElementById(id);
+      el('pc-tab-today').click();el('pc-today-tool-${id}').click();
+      return el('${target}').getAttribute('aria-selected');})()`);
+    assert.equal(selected,'true','今日直达 '+id);
+  }
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),save,'浏览和筛选不得写入真实存档键');
   const result={views,timings,p95,interactions,interactionP95,task};fs.writeFileSync(path.join(temp,'release-ui.json'),JSON.stringify(result,null,2));
   console.log('RELEASE_UI',JSON.stringify({views:views.length,filterSamples:50,p95,interactionP95,task}));

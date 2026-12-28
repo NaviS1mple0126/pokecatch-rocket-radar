@@ -44,7 +44,7 @@
       }
       revoke();let reply;try{reply=arm(scope,cfg.queue,collectEggs===true,cfg.parents,cfg.mode,cfg.feed);}catch{return false;}
       if(!reply?.ok||!Number.isSafeInteger(reply.grant)||!Number.isFinite(reply.expires)||reply.expires<=clock())return false;
-      rejects.clear();retryAt=0;session=record.session;grant={id:reply.grant,expires:reply.expires};cfg={...cfg,enabled:true,collectEggs:collectEggs===true};phase='armed';lastUser=clock();notice('已启用，后台监测训练与收蛋');return true;
+      rejects.clear();retryAt=0;session=record.session;grant={id:reply.grant,expires:reply.expires,readOnly:reply.readOnly===true};cfg={...cfg,enabled:true,collectEggs:collectEggs===true};phase='armed';lastUser=clock();notice('已启用，后台监测训练与收蛋');return true;
     }
     function disable(){
       cfg={...cfg,enabled:false,collectEggs:false};revoke();const saved=persistPause();
@@ -96,7 +96,7 @@
         if(fresh?.scope&&fresh.scope!==same.scope)return stop('账号已变化，暂停托管');
         if(!freshView(fresh)||fresh.sourceReady!==true||fresh.activeTab!==true||fresh.online!==true||fresh.snapshotComplete!==true)return;
         const reply=arm(same.scope,same.queue,same.collectEggs,same.parents,same.mode,same.feed);
-        if(reply?.ok===true&&Number.isSafeInteger(reply.grant)&&Number.isFinite(reply.expires)&&reply.expires>clock()){grant={id:reply.grant,expires:reply.expires};rejects.clear();retryAt=0;notice('托管已续接，继续后台监测');}
+        if(reply?.ok===true&&Number.isSafeInteger(reply.grant)&&Number.isFinite(reply.expires)&&reply.expires>clock()){grant={id:reply.grant,expires:reply.expires,readOnly:reply.readOnly===true};rejects.clear();retryAt=0;notice('托管已续接，继续后台监测');}
       }).catch(()=>{if(cfg===same&&!closed)notice('等待托管授权存储恢复');}).finally(()=>{renewing=false;});
     }
     function stage(proposal,initial){
@@ -248,6 +248,8 @@
       const initial=snapshot(false),checkedAt=clock();
       if(initial?.scope&&initial.scope!==cfg.scope)return stop('账号已变化，暂停托管');
       if(!freshView(initial,checkedAt)){notice('后台监测中，等待实时数据恢复');return;}
+      if(initial.executionReady===false){grant.readOnly=true;retryAt=checkedAt+LONG_RETRY_MS;notice('保留托管意图，等待本轮培育执行规则核实');return;}
+      if(grant.readOnly){if(initial.executionReady===true)return renew();notice('等待本轮培育操作凭证');return;}
       const idleReason=C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
       if((!safeView(initial,C.eggKind(cfg,initial),checkedAt)&&!safeView(initial,null,checkedAt))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
       const proposal=C.plan(cfg,initial,checkedAt);

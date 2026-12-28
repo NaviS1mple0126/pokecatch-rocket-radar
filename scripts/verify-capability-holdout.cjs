@@ -1,0 +1,86 @@
+// 仅执行本仓库核验器；游戏文件只作为 UTF-8 数据。完整 SHA 不符立即失败。
+// node scripts/verify-capability-holdout.cjs <443 原版文件> <a01 原版文件>
+// 需要含 v7.1.0 的交接 Git 历史；也可仅复跑新检查（环境变量 PCG_NO_HISTORY=1）。
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),path=require('node:path'),cp=require('node:child_process');
+const repo=path.join(__dirname,'..'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const expected=['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4'];
+const files=['native-capabilities.js','native-execution-compat-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','nursery-target-prediction.js'];
+function realm(mode){
+ const e=vm.createContext({crypto:crypto.webcrypto,URL,TextEncoder,TextDecoder,atob,setTimeout});
+ for(const f of files){
+  const rev=mode==='old'?'v7.1.0':mode==='baselineHoldout'?'a457590ad590a9c9feea47eef28631740afd1021':null;
+  if(rev&&f==='native-capabilities.js')continue;
+  let s=rev?cp.execFileSync('git',['show',rev+':'+f],{cwd:repo,encoding:'utf8',maxBuffer:20*1024*1024}):fs.readFileSync(path.join(repo,f),'utf8');
+  if(mode==='holdout'||mode==='baselineHoldout'){
+   // 全部目标版本专用入口和产物在隔离的插件夹具中去除，包括实际执行合同的逐片与整包签名。
+   for(const [id,pins] of [['a01ad7ce1a','updatePins'],['a8d6877e98','pins353']]){
+    if(f==='nursery-target-prediction.js'){
+     s=s.replace("'"+id+"':{pins:"+pins+",needs:currentNeeds},",'').replaceAll(",'"+id+"'",'');
+    }else if(['native-execution-compat-data.js','native-padding-contract.js','native-trade-contract.js'].includes(f)){
+     s=s.split('\n').filter(line=>!line.includes('"'+id+'"')).join('\n');
+    }
+    assert.ok(!s.includes(id),'留出仍含目标专用记录：'+f);
+   }
+  }
+  vm.runInContext(s,e,{filename:f});
+ }
+ return e;
+}
+const tests=[['局部变量改名','symmetric'],['无关文案','ui'],['素材','asset'],['无关统计','stats'],['好友模拟查找变化','borrow'],['自有 UID 比对','uid'],['经验道具倍率','xp'],['等级经验系数','scale'],['阶级经验系数','rank'],['商店价格','price'],['锁闪','lock'],['撮合','match'],['撤单费标记','fee'],['在线交换费','feeRate'],['章节回退','padding']];
+function vary(s,k){
+ const change=(a,b)=>{assert.ok(s.includes(a),'变异锚点缺失 '+k);const out=s.replace(a,b);assert.notEqual(out,s);return out;};
+ switch(k){
+  case 'ui':return change('Ton offre a été acceptée !','Ton offre a été acceptée.');
+  case 'stats':return change('moneySeen=','moneySeenV2=');
+  case 'borrow':return change('qt&&Ur(u)||t.FriendLend?.mon(u)','t.FriendLend?.mon(u)');
+  case 'uid':return change('Ze!==void 0&&Ze.uid===u','Ze!==void 0&&Ze.id===u');
+  case 'xp':return change('EXP_CANDY_MULT:.6','EXP_CANDY_MULT:.7');
+  case 'scale':return change('XP_SCALE:3','XP_SCALE:4');
+  case 'rank':return change('RANK_MAX:5,RANK_STAT:1.15,RANK_XP:1.5','RANK_MAX:5,RANK_STAT:1.15,RANK_XP:2');
+  case 'price':return change('id:"mystery-candy",price:150,region:"unova"','id:"mystery-candy",price:151,region:"unova"');
+  case 'lock':return change('SHINY_LOCK:[490]','SHINY_LOCK:[490,1]');
+  case 'match':return change('.tf??','.tAltered??');
+  case 'feeRate':return change('SHINY_FEE:5,SHINY_BASE:!1','SHINY_FEE:6,SHINY_BASE:!1');
+  case 'fee':return change('"world-withdraw"','"world-withdraw-altered"');
+  case 'padding':return change('wk+1','wk+2');
+ }
+}
+function mutate(s,k){
+ if(k==='asset'){const m=s.match(/\.ICON_REV="\?i=(\d{1,12})"/);assert.ok(m);return s.replace(m[0],'.ICON_REV="?i='+String(+m[1]+1)+'"');}
+ if(k==='symmetric'){const from='const oe=Ar.get(u),Ze=oe===void 0?void 0:i.mons[oe]';assert.equal(s.split(from).length,2);return s.replace(from,from.replaceAll('oe','ownedCacheIndex'));}
+ return vary(s,k);
+}
+(async()=>{
+ const samples=process.argv.slice(2).map(f=>fs.readFileSync(f));if(samples.length===3)expected.push('a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623');
+ assert.deepEqual(samples.map(sha),expected);
+ const caps='ownedRoster xpRead nurseryExecute eggRead egg trade tradeRead timing withdraw tradeExecute candy growth nature naturePurchase evolution padding'.split(' ');
+ const print=(mode,name,b,p,start)=>{console.log(JSON.stringify({mode,name,sha256:sha(b),ms:Math.round(performance.now()-start),
+  basis:'静态规则核验；未执行游戏，无提交与回读',capabilities:Object.fromEntries(caps.map(k=>[k,typeof p[k]==='object'&&p[k]?'scoped-read':p[k]||null]))}));};
+ for(const mode of [...(process.env.PCG_NO_HISTORY==='1'?[]:['old','baselineHoldout']),'known','holdout']){
+  const e=realm(mode);for(const [i,b] of samples.entries()){
+   const start=performance.now(),p=await e.PCG_GAME_COMPAT.inspect(b,sha(b).slice(0,10));print(mode,'original',b,p,start);
+   // 已完整核实 trade 时不再生成只读降级证据 tradeRead。
+   if(i>=1&&mode==='known')assert.ok(caps.every(k=>k==='tradeRead'?p.trade:p[k]));
+   if(i>=1&&mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.eggRead&&p.tradeRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase);}
+   if(i>=1&&['old','baselineHoldout'].includes(mode))assert.ok(!p.ownedRoster&&!p.xpRead&&!p.growth&&!p.evolution&&p.eggRead&&p.tradeRead);
+  }
+ }
+ const e=realm('holdout'),source=samples[1].toString();
+ const full=realm('known'); // 不删任何生产记录，新内容按自己的完整摘要进入实际 inspect。
+ for(const [label,k] of [['经验证无关文案','ui'],['经验系数变化','scale'],['实际物价变化','price'],['撮合字段变化','match'],['实际在线交换费变化','feeRate']]){
+  const b=Buffer.from(mutate(source,k)),h=sha(b);assert.ok(!expected.includes(h));
+  const start=performance.now(),p=await full.PCG_GAME_COMPAT.inspect(b,h.slice(0,10));print('unregistered-inspect',label,b,p,start);
+  assert.ok(p.ownedRoster);if(k==='scale'){assert.ok(!p.xpRead);assert.ok(!p.candy&&!p.growth);}else assert.ok(p.xpRead);
+  if(k==='price')assert.ok(!p.naturePurchase);
+  if(k==='match')assert.ok(!p.trade&&!p.tradeRead&&!p.tradeExecute);
+  if(k==='feeRate')assert.ok(!p.tradeExecute);
+ }
+ // 变异只测局部合同本身；与上面的真实整包入口证据、下方单测的运行桥零提交证据区分。
+ for(const [title,k] of tests){
+  const s=mutate(source,k);assert.notEqual(s,source);const start=performance.now(),owned=e.PCG_NATIVE_CAPABILITIES.ownedProof(s),
+    xp=e.PCG_NATIVE_CAPABILITIES.xpProof(s),egg=e.PCG_NATIVE_PREDICTION_CONTRACT.egg(s),trade=e.PCG_NATIVE_TRADE_CONTRACT.forecast(s);
+  assert.equal(!!owned,k!=='uid');assert.equal(!!xp,!['scale','rank'].includes(k));if(k==='match')assert.equal(trade,null);else assert.ok(trade);
+  console.log(JSON.stringify({mode:'scoped-mutation',name:title,sha256:sha(s),ms:Math.round(performance.now()-start),ownedRoster:!!owned,xpRead:!!xp,eggRead:!!egg,tradeRead:!!trade,basis:'局部静态核验，未执行游戏'}));
+ }
+})().catch(e=>{console.error(e.message);process.exitCode=1;});

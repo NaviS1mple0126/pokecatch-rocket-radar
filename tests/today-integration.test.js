@@ -56,9 +56,9 @@ function dailyFixture() {
     setLost: v => { lost = v; }, setDay: time => { dayTime = time; }, setObservedOffset: offset => { observedOffset = offset; }, setSprite: v => { sprite = v; },
     setImage: v => { sourceImage = v; }, setClockSure: v => { clockSure = v; } };
 }
-test('默认今日，四页签独立记忆正文位置及展开；显示真实动态任务，隐藏页与面板仍每秒一次观察', async () => {
+test('默认今日，五区导航独立记忆正文位置及展开；显示真实动态任务，隐藏页与面板仍每秒一次观察', async () => {
   const h = dailyFixture();
-  const names = ['today', 'road', 'growth', 'offline'];
+  const names = ['today', 'road', 'growth', 'offline', 'more'];
   assert.equal(h.statuses.length, 1); assert.equal(h.messages.length, 1);
   assert.equal(h.node('panel').hidden, true);
   for (const name of names) {
@@ -78,7 +78,7 @@ test('默认今日，四页签独立记忆正文位置及展开；显示真实�
   h.node('today-sources').open = true;
   const panel = h.node('today-panel'), writes = panel.writes;
   h.node('body').scrollTop = 123;
-  for (const name of names.slice(1)) {
+  for (const name of names.slice(1,4)) {
     h.tab(name).onclick();
     if(name==='growth'){h.node('growth-candy').onclick();assert.equal(h.node('growth-candy-body').hidden,false);}
     assert.equal(h.node('today-panel').hidden, true);
@@ -180,13 +180,20 @@ test('真实 content 入口头像用当前侧栏像素，时钟未知仍可显�
   assert.deepEqual(h.network, []); assert.deepEqual(h.actions, []);
 });
 
-test('图鉴主入口包含两个子页，保留各自滚动位置且不干扰其他主导航',()=>{
+test('更多打开图鉴和交换，离线为独立主入口，保留各自滚动位置且不干扰其他主导航',()=>{
   const h=dailyFixture(),tab=h.tab('dex'),body=h.node('body'),panel=h.node('collection-panel'),dex=h.node('dex-panel'),trade=h.node('trade-panel'),d=h.node('subtab-dex'),t=h.node('subtab-trade');
-  assert.equal(panel.hidden,true);assert.equal(tab.getAttribute('aria-selected'),'false');
+  const more=h.tab('more'),exchange=h.tab('trade');
+  assert.equal(panel.hidden,true);assert.equal(more.getAttribute('aria-selected'),'false');
+  more.onclick();assert.equal(h.node('more-panel').hidden,false);
+  h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
+  assert.equal(h.tab('offline').getAttribute('aria-selected'),'true');
+  assert.equal(more.getAttribute('aria-selected'),'false');
+  more.onclick();assert.equal(h.node('offline-panel').hidden,true);
   tab.onclick();assert.equal(panel.hidden,false);assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(d.getAttribute('aria-selected'),'true');
-  body.scrollTop=79;t.onclick();assert.equal(tab.getAttribute('aria-selected'),'true');assert.equal(dex.hidden,true);assert.equal(trade.hidden,false);assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(d.getAttribute('aria-selected'),'false');
-  body.scrollTop=41;d.onclick();assert.equal(body.scrollTop,79);t.onclick();assert.equal(body.scrollTop,41);
-  h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(tab.getAttribute('aria-selected'),'false');
+  assert.equal(more.getAttribute('aria-controls'),'pc-dex-panel');
+  body.scrollTop=79;exchange.onclick();assert.equal(more.getAttribute('aria-controls'),'pc-trade-panel');assert.equal(more.getAttribute('aria-selected'),'true');assert.equal(dex.hidden,true);assert.equal(trade.hidden,false);assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(d.getAttribute('aria-selected'),'false');
+  body.scrollTop=41;d.onclick();assert.equal(more.getAttribute('aria-selected'),'true');assert.equal(body.scrollTop,79);t.onclick();assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(body.scrollTop,41);
+  h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(t.getAttribute('aria-selected'),'false');assert.equal(more.getAttribute('aria-selected'),'false');
   tab.onclick();assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(body.scrollTop,79);
   assert.deepEqual(h.actions,[]);
 });

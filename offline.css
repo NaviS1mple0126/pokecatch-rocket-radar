@@ -1,11 +1,11 @@
 /* 与主HUD一致的任务终端令牌；仅用于独立预测窗。 */
 :root {
   --pc-bg: #111116;
-  --pc-surface: #1d1f27;
+  --pc-surface: #1b2534;
   --pc-subtle: #2b2d37;
-  --pc-border: #535563;
+  --pc-border: #526474;
   --pc-text: #f8f8fc;
-  --pc-muted: #bfc2cf;
+  --pc-muted: #b7c4d4;
   --pc-accent: #e03b50;
   --pc-ink: #0b0c10;
   --pc-paper: #ffffff;
@@ -78,3 +78,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pc-focus); 
 /* Independent prediction window: readable results, unchanged sticky actions and scroll. */
 .note,#meta,.target p{font-size:15px}
 .result strong{font-size:20px}
+
+.forecast-method { margin:12px 0; padding:0 10px; border:1px solid var(--pc-border); border-radius:6px; }
+.forecast-method summary { cursor:pointer; min-height:44px; align-content:center; color:var(--pc-text); }
+.forecast-method summary:focus-visible { outline:2px solid var(--pc-focus); outline-offset:2px; }

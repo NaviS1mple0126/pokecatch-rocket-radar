@@ -38,11 +38,14 @@
         } else { enabled=false;status('等待读取当前存档'); }
       } catch { status('读取设置失败，稍后重试'); }
     }
+    let returnFocus=null;
     function show(value) {
       panel.hidden=!value;open.setAttribute('aria-expanded',String(value));
-      if(value)refresh();
+      if(value){returnFocus=doc.activeElement;refresh();close.focus?.({preventScroll:true});}
+      else{const target=returnFocus?.isConnected&&!returnFocus.closest?.('[hidden]')?returnFocus:open;returnFocus=null;target.focus?.({preventScroll:true});}
     }
     open.onclick=()=>show(panel.hidden);close.onclick=()=>show(false);
+    panel.addEventListener?.('keydown',e=>{if(e.key==='Escape'){e.preventDefault?.();e.stopPropagation?.();show(false);}});
     box.onchange=async()=>{
       const k=key,on=box.checked===true;
       if(!k||k!==account()||writes){await refresh();return;}

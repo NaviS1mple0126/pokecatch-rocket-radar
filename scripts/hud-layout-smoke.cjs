@@ -275,7 +275,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await delay(220);
   const onShot = await call('Page.captureScreenshot', { format:'png' }, session);
   fs.writeFileSync(path.join(temp, 'enabled.png'), Buffer.from(onShot.data, 'base64'));
-  assert.equal(await game('document.querySelector("#pc-tab-trade")'), null);
+  assert.equal(await game('document.querySelector("#pc-nav #pc-tab-offline").getAttribute("aria-selected")'), 'true');
   await game('document.getElementById("pc-offline-auto-v2").closest("label").click();true');
   await delay(100);
   assert.deepEqual(await controls('window.__autoCalls'), [true, false]);
@@ -334,7 +334,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await delay(150);
     const layout = await game(`(() => {
       const body=document.getElementById('pc-body'), road=document.getElementById('pc-road-panel');
-      const list=document.getElementById('pc-list'), rows=[...list.querySelectorAll('.pc-row')];
+      const list=document.getElementById('pc-list'), rows=[...list.querySelectorAll('.pc-candidate-peek>summary,.pc-row.active')].filter(e=>e.getClientRects().length);
       const r=list.getBoundingClientRect(), b=body.getBoundingClientRect();
       const first=rows[0]?.getBoundingClientRect();
       const roadDirect=!document.getElementById('pc-road-tabs')&&!road.hidden&&document.getElementById('pc-tab-road').getAttribute('aria-selected')==='true';
@@ -343,7 +343,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         roadDirect,paddingVisible:!!padding.closest('#pc-home-padding')&&!!pr.height&&document.querySelectorAll('#pc-padding-mode').length===1,
         ordered:['pc-road-current','pc-road-controls','pc-road-view-tabs','pc-road-browser','pc-road-auto-section'].map(id=>document.getElementById(id)).every((e,i,a)=>i===0||!!(a[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING))&&document.querySelectorAll('#pc-track').length===1,commonVisible:['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>{const e=document.getElementById(id);return !e.closest('#pc-road-settings')&&e.getBoundingClientRect().height>0;}),
         row:first?.height, count:rows.length, overflow:road.scrollWidth>road.clientWidth,
-        name:parseFloat(getComputedStyle(rows[0].querySelector('.pc-row-name')).fontSize),
+        name:parseFloat(getComputedStyle(rows[0].querySelector('strong,.pc-row-name')).fontSize),
         controls:[...road.querySelectorAll('.pc-label')].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getBoundingClientRect().height>=32),
         bodyScroll:body.scrollHeight>body.clientHeight+1, listOverflow:getComputedStyle(list).overflowY,
         inline:document.getElementById('pc-panel').dataset.candidateInline==='true',
@@ -391,7 +391,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       await game('document.getElementById("pc-body").scrollTop=document.getElementById("pc-body").scrollHeight;true');
       const bottom = await game(`(() => {
         const body=document.getElementById('pc-body').getBoundingClientRect();
-        const last=[...document.querySelectorAll('#pc-list .pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).at(-1).getBoundingClientRect();
+        const last=[...document.querySelectorAll('#pc-list .pc-candidate-peek>summary,#pc-list .pc-row.active')].filter(e=>e.getClientRects().length).at(-1).getBoundingClientRect();
         return {top:last.top,bottom:last.bottom,viewTop:body.top,viewBottom:body.bottom};
       })()`);
       assert.ok(bottom.bottom<=bottom.viewBottom+2 && bottom.bottom>bottom.viewTop && bottom.top<bottom.viewBottom,
@@ -408,7 +408,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
         assert.ok(group.open && group.summaryHeight>=40, '手机展开形态组必须提供独立、易触控入口');
         await delay(1200);
         const alternative = await game(`(() => {const detail=[...document.querySelectorAll('#pc-list details[data-form-group]')].find(e=>e.dataset.formGroup===${JSON.stringify(groupId)});
-          const row=detail?.querySelector('.pc-row');if(!detail?.open||!row)return false;row.scrollIntoView({block:'center'});
+          const row=detail?.querySelector('.pc-candidate-peek>summary,.pc-row.active');if(!detail?.open||!row)return false;row.scrollIntoView({block:'center'});
           const r=row.getBoundingClientRect(),b=document.getElementById('pc-body').getBoundingClientRect();
           return r.height>0 && r.bottom>b.top && r.top<b.bottom;
         })()`);
@@ -506,7 +506,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       get('pc-preview').innerHTML=window.PCG_HUD_UI.berryPreview([],false);
       window.PCG_ROAD_VIEW.show('browser');body.scrollTop=0;list.scrollTop=0;
       const b=body.getBoundingClientRect(), r=list.getBoundingClientRect(), desktop=${width}>500&&${height}>=850;
-      const complete=[...list.querySelectorAll('.pc-row')].filter(e=>e.getClientRects().length&&!e.closest('details:not([open])')).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
+      const complete=[...list.querySelectorAll('.pc-candidate-peek>summary,.pc-row.active')].filter(e=>e.getClientRects().length).filter(e=>{const a=e.getBoundingClientRect();return a.top>=Math.max(b.top,r.top)-1&&a.bottom<=Math.min(b.bottom,r.bottom)+1}).length;
       const browserControls=['pc-road-rarity','pc-road-browse-search','pc-road-browse-find','pc-road-browse-clear','pc-road-prev','pc-road-next','pc-road-default'].every(id=>get(id).getBoundingClientRect().height>0),scroll=getComputedStyle(body).overflowY,listScroll=getComputedStyle(list).overflowY;
       const horizontal=body.scrollWidth<=body.clientWidth+1;
       window.PCG_ROAD_VIEW.show('home');get('pc-track').innerHTML=window.PCG_HUD_UI.tracking({name:'花蓓蓓（黄花）',state:'deferred',remaining:651,K:143340,message:'目标暂存，临近时复核天气与路线。'});
@@ -538,7 +538,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     await delay(180);
     const start = await game(`(() => {
       const body=document.getElementById('pc-body');
-      const row=[...document.querySelectorAll('#pc-list .pc-row:not(.active)')].find(e=>e.getClientRects().length&&!e.closest('details:not([open])'));
+      const row=[...document.querySelectorAll('#pc-list .pc-candidate-peek>summary')].find(e=>e.getClientRects().length);
       row.scrollIntoView({block:'center'});
       const b=body.getBoundingClientRect(), r=row.getBoundingClientRect();
       const header=document.querySelector('.pc-list-title').getBoundingClientRect();

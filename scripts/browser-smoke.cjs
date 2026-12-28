@@ -16,7 +16,7 @@ async function main() {
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout'), visualsOnly = flag('visuals');
   const coordinationOnly=flag('coordination'),soakOnly=flag('release-soak'),releaseUI=flag('release-ui'),startupOnly=flag('release-startup'),upgradeOnly=flag('release-upgrade');
-  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('hud');
+  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -109,7 +109,7 @@ async function main() {
   if (navigationOnly || berriesOnly) {
     const nativePath = path.join(extension, 'navigation-main.js');
     fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [', 'const origins = [' + JSON.stringify(origin) + ', ') // 仅本地合成已核实构建桩；真实 bundle 签名由 game-compat 专项验证。
-      .replace('const verified=cap=>compat?', 'const verified=cap=>([\'candy\',\'growth\',\'nature\'].includes(cap)&&namespace?.__pcgGrowthSmoke===true||cap===\'padding\'&&namespace?.__pcgPaddingSmoke===true)&&root.location.origin==='+JSON.stringify(origin)+'&&namespaceBuild===\'9cd34683c1\'?namespaceBuild:compat?'), 'utf8');
+      .replace('const verified=cap=>compat?.(cap,namespace)', 'const verified=cap=>([\'candy\',\'candyUse\',\'growth\',\'nature\'].includes(cap)&&namespace?.__pcgGrowthSmoke===true||cap===\'padding\'&&namespace?.__pcgPaddingSmoke===true)&&root.location.origin==='+JSON.stringify(origin)+'&&namespaceBuild===\'9cd34683c1\'?namespaceBuild:compat?.(cap,namespace)'), 'utf8');
   }
   const hostBackground=path.join(extension,'raidlab-background.js');
   // 临时浏览器端到端验证只授权本地合成游戏页；正式代码仍仅接受游戏官方域名。
@@ -399,6 +399,7 @@ async function main() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
+      if(flag('ui-proof')){await require('./ui-page-proof.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
       if(coordinationOnly){await require('./operation-browser-smoke.cjs')({controls,call,session:sourceSession,temp});await call('Browser.close');return;}
       if(soakOnly){await require('./release-soak-smoke.cjs')({controls,call,game,session:sourceSession,temp,root,exceptions,extensionId:await controls('chrome.runtime.id')});await call('Browser.close');return;}
@@ -408,7 +409,7 @@ async function main() {
       if (pageTest) return await require('./'+pageTest+'-layout-smoke.cjs')({call,game,controls,sourceSession,delay,temp});
       assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
       await game('document.getElementById("pc-tab-today").focus();true');
-      for(const [key,id] of [['ArrowLeft','growth'],['ArrowRight','today'],['End','growth'],['Home','today']]){
+      for(const [key,id] of [['ArrowLeft','more'],['ArrowRight','today'],['ArrowRight','road'],['ArrowRight','offline'],['ArrowRight','growth'],['End','more'],['Home','today']]){
         for(const type of ['keyDown','keyUp'])await call('Input.dispatchKeyEvent',{type,key,code:key},sourceSession);
         assert.equal(await game('document.activeElement.id'), 'pc-tab-'+id);
         assert.equal(await game('document.querySelector("#pc-nav [aria-selected=true]").id'), 'pc-tab-'+id);

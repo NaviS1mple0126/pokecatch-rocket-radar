@@ -10,17 +10,17 @@
   const stages={ready:'待执行',queued:'待执行',pending:'核实中',sent:'核实中',open:'等待成交',success:'已成交',failed:'失败',refunded:'已退费',returned:'已退费',stopped:'已停止',unknown:'结果待确认',cancelled:'已撤单'};
   function markup(){
     return `<section class="pc-trade-auto">
+      <p id="pc-trade-notice" class="pc-trade-auto-state" role="status" hidden></p>
+      <button type="button" id="pc-trade-pause" hidden disabled>停止剩余方案</button>
       <div class="pc-trade-head"><strong>推荐方案</strong><button id="pc-trade-open-native" type="button">扫描 NPC 订单</button></div>
       <div id="pc-trade-daily" class="pc-trade-costs" hidden></div>
       <div id="pc-trade-auto-summary" class="pc-trade-auto-summary" aria-live="polite"></div>
+      <div id="pc-trade-auto-plan"></div>
       <details class="pc-trade-settings"><summary>费用限制</summary>
         <label>本批费用上限 (₽)<input id="pc-trade-budget" type="number" min="0" step="1" placeholder="不限"></label>
         <p>只提交本批明确选择的交换，每笔一次，不自动撤单或重挂。</p>
       </details>
       <button type="button" id="pc-trade-start" disabled>一键应用推荐</button>
-      <button type="button" id="pc-trade-pause" hidden disabled>停止剩余方案</button>
-      <p id="pc-trade-notice" class="pc-trade-auto-state" role="status" hidden></p>
-      <div id="pc-trade-auto-plan"></div>
       <details class="pc-trade-history-jobs" id="pc-trade-history" hidden>
         <summary>订单记录 <span id="pc-trade-history-count"></span></summary>
         <div id="pc-trade-job" class="pc-trade-job"></div>

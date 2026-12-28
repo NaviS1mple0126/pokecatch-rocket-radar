@@ -92,9 +92,8 @@
   }
   const typeOptions=()=>D?.types.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')||'';
   function markup(){return '<section class="pc-rank-panel" aria-label="本系威力与综合实力榜"><div class="pc-rank-top"><strong>实力榜</strong><small>理论 Lv.100 · 每系第一名 100</small></div>'+
-    '<div class="pc-rank-filters"><label><span>属性</span><select id="pc-rank-type" aria-label="属性">'+typeOptions()+'</select></label>'+
+    '<div class="pc-rank-filters"><input id="pc-rank-search" aria-label="搜索精灵名称或编号" placeholder="名称 / 编号"><label><span>属性</span><select id="pc-rank-type" aria-label="属性">'+typeOptions()+'</select></label>'+
     '<label><span>排序</span><select id="pc-rank-mode" aria-label="排序"><option value="power">本系威力</option><option value="combined">综合实力</option></select></label>'+
-    '<input id="pc-rank-search" aria-label="搜索精灵名称或编号" placeholder="名称 / 编号">'+
     '<label class="pc-rank-owned"><input id="pc-rank-owned" type="checkbox"> 仅当前持有</label></div>'+
     '<p id="pc-rank-status" role="status"></p><div class="pc-rank-head"><span>排名</span><span>精灵 / 本系招式</span><span>威力</span><span>综合</span></div>'+
     '<div id="pc-rank-rows"></div><div class="pc-rank-pages"><button type="button" id="pc-rank-prev">上一页</button><span id="pc-rank-page"></span><button type="button" id="pc-rank-next">下一页</button></div>'+

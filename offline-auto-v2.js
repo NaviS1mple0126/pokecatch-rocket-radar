@@ -224,7 +224,7 @@
     host.style.cssText=normalStyle;
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' +
-      ':host{all:initial;color-scheme:dark;--pc-bg:#111116;--pc-surface:#1d1f27;--pc-border:#535563;--pc-text:#f8f8fc;--pc-muted:#bfc2cf;--pc-warning:#ffda89;--pc-focus:#ffb0bc}' +
+      ':host{all:initial;color-scheme:dark;--pc-bg:#111116;--pc-surface:#1b2534;--pc-border:#526474;--pc-text:#f8f8fc;--pc-muted:#b7c4d4;--pc-warning:#ffda89;--pc-focus:#ffb0bc}' +
       'article{width:100%;box-sizing:border-box;border:1px solid #d25165;border-radius:12px;background:var(--pc-surface);box-shadow:0 12px 40px #000b,0 2px 6px #0006,inset 0 0 0 1px #ff536914;color:var(--pc-text);font:500 14px/1.6 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC",system-ui,sans-serif;padding:0;display:flex;flex-direction:column;gap:0;overflow:hidden}' +
       'header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px;border-bottom:1px solid #f44f64;background:linear-gradient(125deg,transparent 0 78%,#ffffff0b 78% 82%,transparent 82% 87%,#ffffff08 87%),linear-gradient(135deg,#351e29,#14151b);min-width:0}' +
       'header strong{color:#fff;font-size:15px;font-weight:700;min-width:0;overflow-wrap:anywhere}' +

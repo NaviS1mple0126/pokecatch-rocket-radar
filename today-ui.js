@@ -8,8 +8,9 @@
   ]);
   const FOLDS = [['done','已完成'],['sync','待同步'],['locked','未解锁']];
   const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换', gifts:'去好友' };
+  const TOOLS = [['trade','交换方案'],['candy','糖果培养'],['nature','性格培养'],['ranking','精灵排行'],['dex','图鉴总览']];
   const QUICK = [['road','路闪追踪','✦','road'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
-  const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-nav-icon')||fallback;
+  const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-today-symbol')||fallback;
   const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄'],gifts:['gift','✉']};
   const states = { done: '已完成', todo: '待做', 'in-progress': '进行中', unknown: '待核实',
     locked: '未解锁', 'await-page': '待同步', loading: '读取中', stale: '需更新' };
@@ -412,14 +413,7 @@
     <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
   </aside>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
-  <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
-    <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>
-    <p id="pc-today-idle" class="pc-today-quiet" hidden></p>
-    <ul class="pc-today-tasks" id="pc-today-group-active" aria-label="待处理任务">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}${TASKS.map(rowMarkup).join('')}</ul>
-    <div class="pc-today-chips" role="group" aria-label="其他任务分组">${FOLDS.map(([id,label])=>`<button type="button" class="pc-today-chip" id="pc-today-summary-${id}" aria-expanded="false" aria-controls="pc-today-fold-${id}" hidden>${label}</button>`).join('')}</div>
-    ${FOLDS.map(([id,label])=>`<section class="pc-today-expanded-group" id="pc-today-fold-${id}" aria-labelledby="pc-today-summary-${id}" hidden><h3>${label}</h3><ul class="pc-today-tasks" id="pc-today-group-${id}"></ul></section>`).join('')}
-  </section>
-  <h2 class="pc-today-subhead">运行状态</h2>
+  <h2 class="pc-today-subhead">常用功能</h2>
   <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
     <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
       <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong id="pc-today-quick-${id}-label">${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
@@ -427,6 +421,16 @@
       <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
+  <div class="pc-launch" role="group" aria-label="养成与交换快捷入口">
+    ${TOOLS.map(([id,label])=>`<button type="button" id="pc-today-tool-${id}">${label}</button>`).join('')}
+  </div>
+  <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
+    <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>
+    <p id="pc-today-idle" class="pc-today-quiet" hidden></p>
+    <ul class="pc-today-tasks" id="pc-today-group-active" aria-label="待处理任务">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}${TASKS.map(rowMarkup).join('')}</ul>
+    <div class="pc-today-chips" role="group" aria-label="其他任务分组">${FOLDS.map(([id,label])=>`<button type="button" class="pc-today-chip" id="pc-today-summary-${id}" aria-expanded="false" aria-controls="pc-today-fold-${id}" hidden>${label}</button>`).join('')}</div>
+    ${FOLDS.map(([id,label])=>`<section class="pc-today-expanded-group" id="pc-today-fold-${id}" aria-labelledby="pc-today-summary-${id}" hidden><h3>${label}</h3><ul class="pc-today-tasks" id="pc-today-group-${id}"></ul></section>`).join('')}
+  </section>
   <section class="pc-today-harvest" aria-label="今日闪光收获">
     <details id="pc-today-harvest-details"><summary><strong>✦ 今日闪光收获</strong><b id="pc-today-harvest-total">等待记录</b></summary>
       <div class="pc-harvest-nav"><button type="button" data-report="today" aria-pressed="true">今天</button><button type="button" data-report="history">近七天</button><button type="button" data-report="road-log">路闪分析</button></div>
@@ -483,6 +487,7 @@
       set('nav-note',result?'':'当前操作尚未完成或页面未就绪，请稍后再试');visible('nav-note',!result);
     }
     for(const [id] of TASKS){const button=get(id+'-jump');if(button)button.onclick=()=>jump(id,()=>!!lastModel?.tasks.find(t=>t.id===id)?.action);}
+    for(const [id] of TOOLS){const button=get('tool-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
     for(const [id] of QUICK){const button=get('quick-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
     const legendButton=get('legend-card');if(legendButton)legendButton.onclick=()=>jump('quick-offline',()=>true);
     for(const kind of ['arceus','mega']){const button=get('event-'+kind+'-jump');if(button)button.onclick=()=>jump('eventhub',()=>!!lastModel?.events.some(e=>e.kind===kind));}

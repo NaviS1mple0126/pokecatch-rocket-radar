@@ -69,3 +69,17 @@ test('果子管理从真实养成子页入口打开立即重绘库存，不依�
  els.get('pc-tab-growth').onclick();assert.equal(list.writes,before);
  els.get('pc-growth-berry').onclick();assert.ok(list.writes>before);assert.match(list.innerHTML,/×7/);assert.deepEqual(h.actions,[]);
 });
+
+test('切入路闪与连续筛选立即绘制，不额外推进培育托管或自动进图',async()=>{
+ let ticks=0;
+ const h=boot({empty:true,clock:true,setup(c,els,doc){
+  doc.hidden=false;const bind=c.PCG_NURSERY_TASK_UI.bind;
+  c.PCG_NURSERY_TASK_UI.bind=(...args)=>{const result=bind(...args),original=result.tick;
+    result.tick=(...rest)=>{ticks++;return original(...rest);};return result;};
+ }});
+ await turn();h.elements.get('pc-panel').hidden=false;
+ const before=ticks,actions=h.actions.length,save=JSON.stringify(h.snapshot());
+ h.elements.get('pc-tab-road').onclick();const field=h.elements.get('pc-road-browse-search');
+ for(const q of ['皮','25',''])field.oninput({target:{value:q}});
+ assert.equal(ticks,before);assert.equal(h.actions.length,actions);assert.equal(JSON.stringify(h.snapshot()),save);
+});

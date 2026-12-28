@@ -1,7 +1,10 @@
 // 今日首页独立低频只读刷新；共享原生投影，不进入精准追踪的75ms循环。
 (function (root) {
   'use strict';
-  const pluginTargets={trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
+  const pluginTargets={
+    'quick-dex':['pc-tab-dex'],'quick-trade':['pc-tab-trade'],'quick-candy':['pc-tab-growth','pc-growth-candy'],
+    'quick-nature':['pc-tab-growth','pc-growth-nature'],'quick-ranking':['pc-tab-growth','pc-growth-ranking'],
+    trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
     'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
   const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],gifts:['friends'],eventhub:['raid','home']};
   function bind(host, visible, options={}) {
@@ -51,7 +54,9 @@
         if(complete)options.afterNative?.(action,true);
         return complete;
       }
-      for(const id of pluginTargets[action])if(!press(node(id)))return false;
+      const dest=pluginTargets[action];
+      if(dest[0]==='pc-tab-growth'&&typeof options.openGrowth==='function')return options.openGrowth(dest[1].slice('pc-growth-'.length))===true;
+      for(const id of dest)if(!press(node(id)))return false;
       return true;
     }
     function openEvolution(entry){

@@ -1,0 +1,181 @@
+// 已核实的“读取”和“可以提交”是不同证据。这个表用于诊断，不持有游戏状态和操作授权。
+(function(root){
+'use strict';
+const rows=[
+ ['ownedRoster','read','自有库存','唯一自有 UID、电脑与队伍、道具账本','只读浏览，不计算未核实的经验或上限'],
+ ['xpRead','read','本级经验','等级曲线、地区、属性参数和阶级','查看当前经验与下一级阈值，不使用物品'],
+ ['eggRead','read','蛋闪预测','产蛋序列、锁闪、亲代、孵化规则','查看预测，不提交孵化'],
+ ['nurseryExecute','write','培育屋执行','完整原生写链、账户授权、动作回读','重新申请当页授权，不重放待核实操作'],
+ ['egg','read','培育屋规则','亲代家族、蛋位、名单、收蛋授权与回读','复核蛋位、蛋 UID、亲代和库存'],
+ ['trade','read','交换预测','普通撮合、市场时钟、行情和报价','查看普通挂单预计匹配'],
+ ['timing','read','挂单择时','新单参数、需求、行情、时钟','查看时段推荐'],
+ ['withdraw','write','付费撤单','费用、剩余额度、结算与订单','复核原订单及余额，重新确认价格'],
+ ['tradeExecute','write','手动交换','对象、库存、订单、地区、费用和提交凭据','仅重新确认，不自动恢复换单'],
+ ['candy','write','喂糖','物品效果、身份、等级上限、普通/神奇糖','核对等级、经验及库存，再重新规划'],
+ ['candyUse','write','确认喂糖','经验与物品合同、持有个体、保存和战斗前提','确认同一方案并逐笔核对消耗'],
+ ['growth','write','批量培养','喂糖、战斗、占用、自有库存与保存','核对保存凭据，不重发结果不明的操作'],
+ ['nature','write','性格培养','口味、队伍、塔、材料及个体','核对口味与材料库存'],
+ ['naturePurchase','write','性格材料购买','购买价格、塔状态、货币与背包','核对已购入材料，禁止重复买入'],
+ ['evolution','read','可进化提示','进化种类、昼夜、地区、库存、图鉴','查看条件，打开游戏详情而非自动进化'],
+ ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开']
+];
+const rollout=Object.freeze({ownedRoster:true,xpRead:true});
+const registry=Object.freeze(Object.fromEntries(rows.map(([key,kind,label,dependencies,nextStep])=>
+ [key,Object.freeze({kind,label,dependencies,nextStep})])));
+const word='[A-Za-z_$][\\w$]*',escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function one(s,pattern){
+ const r=new RegExp(pattern,'g'),m=r.exec(s);
+ return m&&!r.exec(s)?m:null;
+}
+function match(s,pattern,env={}){
+ const seen=new Set(),names=new Set();
+ const re=pattern.split(/(@[a-zA-Z]+)/).map(p=>{
+  if(!p.startsWith('@'))return escape(p);
+  const k=p.slice(1);names.add(k);
+  if(Object.hasOwn(env,k))return escape(env[k]);
+  if(seen.has(k))return '\\k<'+k+'>';seen.add(k);return '(?<'+k+'>'+word+')';
+ }).join('');
+ const m=one(s,re);if(!m)return null;
+ const ids={...env,...m.groups},vals=[...names].map(k=>ids[k]);
+ if(new Set(vals).size!==vals.length||vals.some(x=>['undefined','Map','Object','String','null','this','new','return','NaN'].includes(x)))return null;
+ return {ids,text:m[0],end:m.index+m[0].length};
+}
+// 两个可复用的结构合同。限定为自有唯一键时，借用是不可达分支；这里既不模拟、也不调用借用、Raid 等提供者。
+const lookup='@get=@uid=>{const @kind=typeof @uid=="string"&&@uid[1]===":"?@uid[0]:"";return @kind==="t"?@ns.Tower?.runMon(@uid):@kind==="c"?@ns.CandyRun?.runMon(@uid):@kind==="f"?';
+const index=',@cache=new Map;function @find(@uid){const @at=@cache.get(@uid),@mon=@at===void 0?void 0:@save.mons[@at];if(@mon!==void 0&&@mon.uid===@uid)return @mon;const @pos=@save.mons.findIndex(@each=>@each.uid===@uid);if(@pos<0){@cache.delete(@uid);return}return @cache.size>5e3&&@cache.clear(),@cache.set(@uid,@pos),@save.mons[@pos]}';
+function ownedProof(source){
+ try{
+  if(typeof source!=='string'||source.length>12*1024*1024)return null;
+  const exp=one(source,'\\.Game=\\{get S\\(\\)\\{return ('+word+')\\},get savedAt');
+  if(!exp)return null;
+  const start=one(source,'function\\(\\)\\{const '+word+'=t\\.CONFIG,'+word+'=\\{\\};for\\('),begin=start?.index??-1,tail=source.slice(exp.index,exp.index+24000);
+  const end=one(tail,',useMystery:'+word+'\\}\\}\\(\\),');
+  if(!end||begin<0||exp.index<=begin||exp.index-begin>200000)return null;
+  const exports=tail.slice(0,end.index),body=source.slice(begin,exp.index);
+  const get=one(exports,',getMon:('+word+'),'),item=one(exports,',itemCount:('+word+'),');
+  if(!get||!item)return null;
+  const env={get:get[1],save:exp[1]};
+  const itemShape=match(body,'const @item=@key=>@save.items[@key]||0,',{save:env.save,item:item[1]});
+  if(!itemShape)return null;
+  for(const borrow of ['@ns.FriendLend?.mon(@uid)','@sim&&@find(@uid)||@ns.FriendLend?.mon(@uid)']){
+   const head=match(body,lookup+borrow+':@find(@uid)||@ns.Raids?.allyMon(@uid)}',env);
+   if(!head)continue;
+   const tailMatch=match(body.slice(head.end,head.end+650),index,head.ids);
+   if(!tailMatch||tailMatch.end!==tailMatch.text.length)continue;
+   return Object.freeze({get:head.text.slice(head.text.indexOf('=')+1),item:itemShape.text.slice(itemShape.text.indexOf('=')+1,-1),save:'get S(){return '+env.save+'}'});
+  }
+ }catch{}
+ return null;
+}
+function ownedRuntime(ns,proof){
+ try{
+  if(!proof)return false;
+  const g=ns.Game,d=Object.getOwnPropertyDescriptor(g,'S'),src=Function.prototype.toString;
+  return !d.set&&src.call(d.get)===proof.save&&src.call(g.getMon)===proof.get&&src.call(g.itemCount)===proof.item;
+ }catch{return false;}
+}
+// 静态证明从导出的每级经验函数一直追到阶级、曲线、地区与参数；不因借用、战斗和保存路径变化而丢失只读进度。
+const baseCurve='@base=@lv=>Math.floor(.8*Math.pow(@lv,2.4)+10),@steps=()=>[{from:@cfg.XP_GROWTH_FROM,step:@ns.STORY.REGIONS[0].ace[1]},...@ns.STORY.REGIONS.filter(@lv=>@lv.base).map(@lv=>({from:@lv.base,step:@lv.ace[1]})).sort((@lv,@reg)=>@lv.from-@reg.from)];';
+const growthFn='function @growth(@lv){const @list=@steps();let @weight=1,@start=1;return @list.forEach((@entry,@idx)=>{const @end=Math.min(@lv,@list[@idx+1]?.from??1/0);@end>@entry.from&&(@weight*=(@cfg.CHAPTER_TIME_RATIO**(1/@entry.step)*@cfg.XP_GROWTH_EXTRA)**(@end-@entry.from)),@lv>=@entry.from&&@idx&&(@start=@weight/(@cfg.CHAPTER_TIME_RATIO**(1/@entry.step)*@cfg.XP_GROWTH_EXTRA)**(@lv-@entry.from))}),{g:@weight,start:@start}}';
+const xpFns='const @startAt=@lv=>@base(@lv)*@growth(@lv).start,@factor=@lv=>@cfg.REGION_XP?.[@lv.key]??@lv.xp??1,@rank=@lv=>Math.min(@cfg.UNDERGROUND.RANK_MAX,Math.max(0,Math.floor(+@lv?.rank||0))),@xp=(@lv,@mon)=>Math.floor(@base(@lv)*@growth(@lv).g*@cfg.XP_SCALE*@factor(@region())*@cfg.UNDERGROUND.RANK_XP**@rank(@mon)),';
+const currentRegion='function @region(){if(@save.link?.side==="from")return @ns.STORY.REGIONS.find(@r=>@r.key===@save.link.from);let @n=@save.adv?.unlocked||0;for(;@n>0&&!@ns.STORY.regionOf(@n).open;)@n--;return @ns.STORY.regionOf(@n)}';
+const byChapter='regionOf(@n){const @key=this.CHAPTERS[@n]?.reg||"kanto",@index=@cache(this);return @index.region.has(@key)?@index.region.get(@key):@index.region.set(@key,this.REGIONS.find(@r=>@r.key===@key)).get(@key)}';
+const regionCache='const @cache=@story=>@record?.of===@story.CHAPTERS&&@record.n===@story.CHAPTERS.length?@record:@record={of:@story.CHAPTERS,n:@story.CHAPTERS.length,region:new Map,chapters:new Map,ace:new Map,cap:new Map,gyms:new Map};';
+const pace='get CHAPTER_TIME_RATIO(){return(this.PACE.lastMin/this.PACE.firstMin)**(1/(this.PACE.chapters-1))}';
+function xpProof(s){
+ try{
+  if(typeof s!=='string'||s.length>12*1024*1024)return null;
+  const start=one(s,'function\\(\\)\\{const ('+word+')=t\\.CONFIG,'+word+'=\\{\\};for\\('),exp=one(s,'\\.Game=\\{get S\\(\\)\\{return ('+word+')\\},get savedAt');
+  if(!start||!exp||exp.index<=start.index||exp.index-start.index>200000)return null;
+  const body=s.slice(start.index,exp.index),tail=s.slice(exp.index,exp.index+24000),end=one(tail,',useMystery:'+word+'\\}\\}\\(\\),');if(!end)return null;
+  const exported=tail.slice(0,end.index),bindings={cfg:start[1],save:exp[1],ns:'t'};
+  for(const [k,field] of [['xp','xpForNext'],['rank','rankOf'],['region','currentRegion']]){
+   const m=one(exported,','+field+':('+word+'),');if(!m)return null;bindings[k]=m[1];
+  }
+  const first=match(body,baseCurve,bindings);if(!first)return null;
+  const grow=match(body.slice(first.end,first.end+1300),growthFn,first.ids);
+  if(!grow||grow.end!==grow.text.length)return null;
+  const funcs=match(body.slice(first.end+grow.end,first.end+grow.end+1200),xpFns,grow.ids);
+  if(!funcs||funcs.end!==funcs.text.length)return null;
+  const region=match(body,currentRegion,bindings),mapping=match(s,byChapter);
+  if(!region||!mapping||!match(s,regionCache,{cache:mapping.ids.cache})||!one(s,escape(pace)))return null;
+  const expectedConfig='XP_GROWTH_FROM:10,XP_SCALE:3,REGION_XP:{johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35},XP_GROWTH_EXTRA:1,';
+  if(!one(s,escape(expectedConfig))||!one(s,escape('RANK_MAX:5,RANK_STAT:1.15,RANK_XP:1.5,'))||!one(s,escape('PACE:{firstMin:10,lastMin:400,chapters:14},'+pace)))return null;
+  const id=funcs.ids,part=(key,end)=>funcs.text.slice(funcs.text.indexOf(','+id[key]+'=')+id[key].length+2,end?funcs.text.indexOf(','+id[end]+'='):-1);
+  return Object.freeze({xp:part('xp'),rank:part('rank','xp'),region:region.text,mapping:mapping.text,save:'get S(){return '+bindings.save+'}'});
+ }catch{return null;}
+}
+function xpRuntime(ns,proof){
+ try{
+  const g=ns.Game,src=Function.prototype.toString,d=Object.getOwnPropertyDescriptor(g,'S');
+  return !!proof&&!d.set&&src.call(d.get)===proof.save&&src.call(g.xpForNext)===proof.xp&&src.call(g.rankOf)===proof.rank&&
+   src.call(g.currentRegion)===proof.region&&src.call(ns.STORY.regionOf)===proof.mapping&&src.call(Object.getOwnPropertyDescriptor(ns.CONFIG,'CHAPTER_TIME_RATIO').get)===pace;
+ }catch{return false;}
+}
+// 仅读取当前账户的有限只读参数。只给出本级经验，不推断是否可升级、地区上限或所需道具。
+function xpReader(ns,save){
+ try{
+  // 存档身份由库存桥在进入本次只读计算前核对；这里不再访问原生存档 getter。
+  if(!save||typeof save!=='object')return null;
+  const c=ns.CONFIG,story=ns.STORY,regs=story.REGIONS,chs=story.CHAPTERS,nat=Number.isSafeInteger;
+  if(!Array.isArray(regs)||!regs.length||regs.length>128||!Array.isArray(chs)||!chs.length||chs.length>2000||!save.adv||
+   !nat(save.adv.unlocked)||save.adv.unlocked<0||save.adv.unlocked>chs.length||c.XP_GROWTH_FROM!==10||c.XP_SCALE!==3||c.XP_GROWTH_EXTRA!==1||
+   c.UNDERGROUND?.RANK_MAX!==5||c.UNDERGROUND.RANK_XP!==1.5||c.PACE?.firstMin!==10||c.PACE.lastMin!==400||c.PACE.chapters!==14)return null;
+  const required={johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35};
+  if(!c.REGION_XP||Object.keys(c.REGION_XP).length!==Object.keys(required).length||!Object.entries(required).every(([k,v])=>c.REGION_XP[k]===v))return null;
+  const region=new Map();
+  for(const r of regs){if(!r||typeof r.key!=='string'||region.has(r.key)||(r===regs[0]||r.base)&&(!Array.isArray(r.ace)||!Number.isFinite(r.ace[1])||r.ace[1]<=0)||
+    r.base!=null&&(!nat(r.base)||r.base<0)||r.xp!=null&&(!Number.isFinite(r.xp)||r.xp<=0))return null;region.set(r.key,r);}
+  let active;if(save.link?.side==='from')active=region.get(save.link.from);
+  else{let n=save.adv.unlocked;const at=i=>region.get(chs[i]?.reg||'kanto');while(n>0){const here=at(n);if(!here)return null;if(here.open)break;n--;}active=at(n);}
+  if(!active)return null;
+  const factor=c.REGION_XP[active.key]??active.xp??1,steps=[{from:10,step:regs[0].ace[1]},...regs.filter(r=>r.base).map(r=>({from:r.base,step:r.ace[1]})).sort((x,y)=>x.from-y.from)];
+  const ratio=(400/10)**(1/13),memo=new Map();
+  return mon=>{
+   const rank=mon.rank??0,l=mon.level,xp=mon.xp;if(!nat(rank)||rank<0||rank>5||!nat(l)||l<1||l>=100||!nat(xp)||xp<0)return null;
+   const key=l*6+rank;let threshold=memo.get(key);
+   if(threshold===undefined){let g=1;steps.forEach((s,i)=>{const end=Math.min(l,steps[i+1]?.from??Infinity);if(end>s.from)g*=(ratio**(1/s.step))**(end-s.from);});
+    threshold=Math.floor(Math.floor(.8*Math.pow(l,2.4)+10)*g*3*factor*1.5**rank);memo.set(key,threshold);}
+   if(!nat(threshold)||threshold<=0||xp>=threshold)return null;
+   return {rank,xp,threshold,remaining:threshold-xp};
+  };
+ }catch{return null;}
+}
+
+// 仅比较已存在的、自带完整确定性 tick 参数的普通挂单；成交、余额或撤单结果不是撮合回读。
+function marketObservations(){
+ let owner=null,build=null;const pending=new Map(),nat=n=>Number.isSafeInteger(n)&&n>=0;
+ function reset(){owner=build=null;pending.clear();}
+ function read(account,version,orders,views,cfg){
+  if(account!==owner||version!==build){reset();owner=account;build=version;}
+  if(!account||!version||!Array.isArray(orders)||!Array.isArray(views)||orders.length!==views.length||orders.length>20){reset();return false;}
+  const mood=cfg?.SHINY_MOOD,golden=cfg?.SHINY_GOLDEN||[];
+  if(!Array.isArray(mood)||mood.length!==4||mood.some(a=>!Array.isArray(a)||a.length!==3||a.some(n=>!Number.isFinite(n)))||
+     !Array.isArray(golden)||golden.length>1024||golden.some(x=>typeof x!=='string'||x.length!==13)){reset();return false;}
+  const cfgKey=JSON.stringify([mood,golden]),active=new Set(),uids=new Set();let mismatch=false;
+  for(const o of orders){if(!o||active.has(o.id)||uids.has(o.mon?.uid)){reset();return false;}active.add(o.id);uids.add(o.mon?.uid);}
+  for(const id of pending.keys())if(!active.has(id))pending.delete(id);
+  for(let i=0;i<orders.length;i++){
+   const o=orders[i],v=views[i],old=pending.get(o.id);
+   if(!v||typeof o.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||v.id!==o.id||o.world!==true||o.mon?.shiny!==true||!nat(o.mon.id)||
+    typeof o.mon.uid!=='string'||!o.mon.uid||o.mon.uid.length>128||o.myst||o.sending||o.ask!=null||o.roll!=null||
+    o.at!==Number(o.id.slice(6))||!nat(o.at)||!nat(o.expires)||!nat(v.marketNow)||typeof o.sure!=='boolean'||
+    !Number.isFinite(o.tx)||o.tx<=0||!Number.isFinite(o.tp)||o.tp<0||
+    [o.tf,o.tr,o.t0,o.tt,o.ta].some(x=>x!=null&&(!Number.isFinite(x)||x<0))){pending.delete(o.id);continue;}
+   const key=JSON.stringify([o.mon.uid,o.mon.id,o.want,o.anyId,o.at,o.expires,o.sure,o.tx,o.tp,o.tf,o.tr,o.t0,o.tt,o.ta]);
+   if(v.verdict==='waiting'&&v.forecast&&['match','return'].includes(v.forecast.outcome)&&nat(v.forecast.at)){
+    pending.set(o.id,{key,cfgKey,outcome:v.forecast.outcome,at:v.forecast.at,observed:v.marketNow});continue;
+   }
+   pending.delete(o.id);
+   if(!old||old.key!==key||old.cfgKey!==cfgKey||v.marketNow<old.observed)continue;
+   if(v.verdict==='accepted'&&nat(v.ready)&&v.ready>0&&v.marketNow>=v.ready)mismatch||=old.outcome!=='match'||old.at!==v.ready;
+   else if(v.verdict==='returning'&&!v.ready&&o.no===true&&v.marketNow>=o.expires-300000)mismatch||=old.outcome!=='return';
+  }
+  return mismatch;
+ }
+ return Object.freeze({read,reset});
+}
+const api=Object.freeze({registry,rollout,ownedProof,ownedRuntime,xpProof,xpRuntime,xpReader,marketObservations});
+root.PCG_NATIVE_CAPABILITIES=api;
+if(typeof module==='object'&&module.exports)module.exports=api;
+})(globalThis);

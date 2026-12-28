@@ -323,7 +323,7 @@ test('原生独立塔战可给自有 PC 原个体喂方块，不能喂塔内副�
 });
 
 test('当前原生糖果工厂与对战塔：队伍原体、复制源、电脑均可喂方块，副本和战斗不变',()=>{
- for(const build of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'])for(const kind of ['candy','tower'])for(const team of [false,true]){
+ for(const build of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])for(const kind of ['candy','tower'])for(const team of [false,true]){
   const h=fixture(null,0,build),s=h.get(),floor=7,source=team?'y':'t',prefix=kind==='candy'?'c:':'t:',copy=prefix+source;h.namespace.App.current=kind;
   if(team){s.team=['y'];s.road=['y'];}h.g.DEX[25]={};s[kind]={run:{floor,mons:[{uid:copy,src:source,id:4,taste:null}]}};
   const get=h.g.getMon;h.g.getMon=u=>u===copy?s[kind].run.mons[0]:get(u);

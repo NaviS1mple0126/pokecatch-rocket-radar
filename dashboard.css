@@ -244,3 +244,29 @@
 #pc-hud #pc-road-current #pc-road-task-menu[hidden] { display:none!important; }
 #pc-hud #pc-road-current #pc-road-task-menu small { flex:1 1 170px;font-size:12px; }
 #pc-hud #pc-road-current #pc-road-task-keep { margin-left:auto; }
+
+/* 今日先展示需要处理的提醒和常用入口，再列出每日待办与统计。 */
+#pc-hud #pc-today-panel .pc-today-summary {
+  background:linear-gradient(115deg,#1d4355,#1d2c46 70%); border:1px solid #375970;
+  padding:12px; border-radius:14px; box-shadow:none;
+}
+#pc-hud #pc-today-panel #pc-today-headline { color:#85f2d3; font-size:24px; font-variant-numeric:tabular-nums; }
+#pc-hud #pc-today-panel .pc-today-subhead { margin:10px 0 4px; font-size:15px; color:#eff6ff; letter-spacing:.04em; }
+#pc-hud #pc-today-panel .pc-today-quick-grid { gap:7px; }
+#pc-hud #pc-today-panel button.pc-today-quick { background:var(--pc-card-fill); border:1px solid #304c68; border-radius:12px; padding:7px; box-shadow:none; }
+#pc-hud #pc-today-panel .pc-launch { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin-block:6px; }
+#pc-hud #pc-today-panel .pc-launch button { min-height:44px; padding:4px 1px; color:#daf2ff; font-size:13px; font-weight:600; border:1px solid #375670; border-radius:9px; background:#182c42; }
+#pc-hud #pc-today-panel :is(.pc-launch button,button.pc-today-quick):hover { background:#25445e; border-color:#78b7cd; }
+#pc-hud #pc-today-panel .pc-today-task.pc-today-card { background:#162437; border:1px solid #2c4159; border-radius:10px; box-shadow:none; }
+#pc-hud #pc-panel[data-panel-tight=true] .pc-launch { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+#pc-hud .pc-candidate-peek { background:var(--pc-card-fill); color:#f3f6fb; border:1px solid var(--pc-line); border-radius:8px; margin-bottom:4px; }
+#pc-hud .pc-candidate-peek>summary { display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px;cursor:pointer;list-style:none; }
+#pc-hud .pc-candidate-peek>summary::-webkit-details-marker {display:none;}
+#pc-hud .pc-candidate-peek>summary>span:not(.pc-mon-thumb) {min-width:0;}
+#pc-hud .pc-candidate-peek>summary strong {font-size:17px;overflow-wrap:anywhere;}
+#pc-hud .pc-candidate-peek>summary small {display:block;color:var(--pc-muted);overflow-wrap:anywhere;}
+#pc-hud .pc-candidate-peek>summary>b {margin-left:auto;white-space:nowrap;color:#b9e9de;}
+#pc-hud .pc-candidate-peek[open] {border-color:#688395;}
+#pc-hud .pc-candidate-decision {padding:4px 8px 8px;}
+#pc-hud .pc-candidate-decision>small {display:block;margin:3px 0;color:var(--pc-muted);}

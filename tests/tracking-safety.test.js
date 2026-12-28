@@ -512,7 +512,7 @@ test('实际落点不同只允许下一不同入口一次同目标重试，当�
 
 test('原生9cd/cd5：普通训练家/尾馆主在授权刷法截点外可直接重开，K不回退',()=>{
  const {harness}=require('./native-navigation-harness.cjs');
- for(const build of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a'])for(const kind of ['trainer','gym']){
+ for(const build of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])for(const kind of ['trainer','gym']){
   const h=harness({build});h.native.navigator={onLine:true};Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});const state=h.get(),nodes=[{type:'wild'},{type:kind}];
   h.set({...state,adv:{...state.adv,chapter:1,node:1,nodes,battle:{kind,enemies:[{id:25,shiny:false}]}}});
   h.enter(()=>h.set({...h.get(),adv:{...h.get().adv,chapter:1,node:0,battle:null}}));

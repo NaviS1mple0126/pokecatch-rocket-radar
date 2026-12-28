@@ -114,6 +114,7 @@ function references(ns){
 // 所有游戏/界面闭包、全局别名、配置、调用关系与函数严格按原字节核实；
 // 仅允许被实际原生代码用于图像构图的三个数据字面量和文件尾注释变化。
 const cosmeticPins=Object.freeze({
+  "893609096067a767ba85a994f0aaf955d06b48babfcd206bb3e46f66a025a931":"a8d6877e98",
   "69ec21b6585b1feca175bab1b6858e738e5987f49b211d2ba83beb4a83094218":"a01ad7ce1a",
   "cb85fb43ec60fe2e12fb74e15f0f6aefde91557922d4f5d7bb05bbcd21b941ac":"443c0fff1a",
   c7170c4e39f34d39f91c5b8b4d81ae360a93733b1e9ae155f13132e47e9bc5d1:'9cd34683c1',

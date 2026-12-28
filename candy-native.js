@@ -1,9 +1,9 @@
 // MAIN: native useItem only, exact ownership/quote/action proof, no purchases or rank actions.
 (function(root){
   'use strict';
-  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a']);
+  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98']);
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
-  function create({getNamespace,getBuild=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
@@ -53,9 +53,16 @@
     // the native state used by status/arm/act. A new capture or nursery move must
     // not shift the later page or reset all previous pages.
     function inventory(req,c){
-      const e=env(c),offset=req.offset??0,limit=req.limit??100,at=now();
+      // 未知构建先证明“唯一自有个体 + 道具库存”。无经验/战斗/保存证明时仍可浏览，
+      // 但绝不调用尚未核实的 capFor、bagOk、expCandyXp 等帮助函数，也不提供操作入口。
+      const partial=getOwnedRead!==null&&!getBuild()&&getOwnedRead();
+      const s=c?.save,partialScope=s&&scopeOf(s);
+      const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&sourceReady()===true&&getNamespace()?.Game?.S===s}:env(c);
+      const offset=req.offset??0,limit=req.limit??100,at=now();
       if(!e?.ready||req.scope&&req.scope!==e.scope||!nat(offset)||!nat(limit)||limit<1||limit>100){listScan=null;return null;}
-      const items=stock(e);if(!items)return null;
+      const counts=partial&&e.s.items&&typeof e.s.items==='object'&&!Array.isArray(e.s.items)?P.counts(Object.fromEntries(P.ITEMS.map(k=>[k,e.s.items[k]??0]))):null;
+      const xp=partial&&getXpRead()?root.PCG_NATIVE_CAPABILITIES?.xpReader(getNamespace(),e.s):null;
+      const items=partial?(counts?{stock:counts,values:{},readOnly:true}:null):stock(e);if(!items)return null;
       const failure=reason=>({scope:e.scope,complete:false,total:0,offset,nextOffset:null,rows:[],...items,reason});
       if(offset===0){
         listScan=null;let reason='当前库存';const raw=ownRows(e,text=>{reason=text;});
@@ -64,6 +71,11 @@
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{
+            if(partial){
+              if(m.uid[1]===':'||typeof m.shiny!=='boolean'){unreadable++;continue;}
+              rows.push({uid:m.uid,id:m.id,shiny:m.shiny,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,
+                level:m.level,rank:null,...(xp?.(m)||{}),cap:null,eligible:false,readOnly:true,unavailable:'培养规则待核实'});continue;
+            }
             if(m.level>=100){
               const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
@@ -74,10 +86,10 @@
         }
         // Single roster ordering is independent of team/PC location.
         rows.sort((a,b)=>Number(b.eligible)-Number(a.eligible)||b.rank-a.rank||b.level-a.level||a.id-b.id||a.uid.localeCompare(b.uid));
-        listScan={id:++listId,scope:e.scope,at,rows,checked:raw.length,unreadable,teamCount:rows.filter(m=>m.location==='team').length};
+        listScan={id:++listId,scope:e.scope,partial,xp:!!xp,at,rows,checked:raw.length,unreadable,teamCount:rows.filter(m=>m.location==='team').length};
       }
       const scan=listScan;
-      if(!scan||scan.scope!==e.scope||offset!==0&&req.scanId!==scan.id||at<scan.at||at-scan.at>300000||offset>scan.rows.length)return failure('名单快照已过期，请重新读取');
+      if(!scan||scan.xp!==!!xp||scan.partial!==partial||scan.scope!==e.scope||offset!==0&&req.scanId!==scan.id||at<scan.at||at-scan.at>300000||offset>scan.rows.length)return failure('名单快照已过期，请重新读取');
       const rows=scan.rows.slice(offset,offset+limit),total=scan.rows.length;
       return {scope:e.scope,complete:true,scanId:scan.id,checked:scan.checked,unreadable:scan.unreadable,teamCount:scan.teamCount,total,offset,nextOffset:offset+limit<total?offset+limit:null,rows,...items};
     }
@@ -101,7 +113,7 @@
       const verifiedActivity=knownBuild&&root.PCG_NATURE_NATIVE?.nativeActivity(e.c,e.ns),playing=blocPlayback(e);
       // 方块工厂先保存实际结算，随后只播放动画；无须阻止原生允许的队伍成员喂糖。
       const blocAllowed=playing===false||playing===true&&knownBuild;
-      const other=e.reason||(!build?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null)||
+      const other=e.reason||(!getUseBuild()?(compatReason()||'糖果培养尚未核实当前游戏版本'):null)||(!occupied?'等待队伍身份核实':null)||
         (adv.reward||adv.pending&&!knownBuild?'等待捕获或奖励结算':'')||(!blocAllowed?'等待方块工厂动画核实':'')||
         (knownBuild&&!verifiedActivity?'等待原生活动与队伍身份核实':'')||
         (!knownBuild&&(protectedStage||b&&!ordinary)?'等待特殊战斗结算':'');
@@ -126,7 +138,7 @@
     const fail=reason=>({available:true,called:false,ok:false,reason}),unknown=reason=>({available:true,called:true,ok:false,reason});
     function arm(req,c){
       if(!nat(req.arm)||req.arm<=lastArm||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('授权已失效');
-      lastArm=req.arm;grant=null;const cfg=req.config,live=cfg&&status({uid:cfg.uid,scope:cfg.scope},c);
+      lastArm=req.arm;grant=null;if(!getUseBuild())return fail('培养执行规则尚未核实');const cfg=req.config,live=cfg&&status({uid:cfg.uid,scope:cfg.scope},c);
       if(!live?.safe||!P.same(live,cfg.snapshot))return fail('当前精灵/库存或游戏状态已变化');
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');

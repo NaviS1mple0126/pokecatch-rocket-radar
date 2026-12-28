@@ -39,8 +39,8 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   const markup = require('./helpers.cjs').load().PCG_HUD_UI.markup;
   const nav = markup.slice(markup.indexOf('<nav class="pc-nav"'), markup.indexOf('</nav>'));
   const buttons = [...nav.matchAll(/<button[^>]*id="pc-tab-([^"]+)"[^>]*role="tab"[^>]*aria-selected="(true|false)"[^>]*aria-controls="pc-[^"]+"[^>]*aria-label="[^"]+"[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.deepEqual(buttons.map(m=>m[1]),['today','road','offline','dex','growth']);
-  assert.equal(buttons.filter(m=>m[2]==='true').length,1);assert.match(nav,/aria-label="图鉴管理"/);
+  assert.deepEqual(buttons.map(m=>m[1]),['today','road','offline','growth','more']);
+  assert.equal(buttons.filter(m=>m[2]==='true').length,1);assert.match(nav,/aria-label="更多工具"/);
   assert.match(markup,/id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden/);
   assert.match(markup,/id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel"/);
   assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);assert.match(markup,/id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body"/);
@@ -104,4 +104,26 @@ test('离线模式提示靠近切换按钮，只有实际进度和错误才显�
  assert.match(hud,/#pc-hud #pc-offline-message:empty \{ display: none; \}/);
  assert.match(hud,/\.pc-offline-mode-head:has\(#pc-offline-tab-auto\[aria-selected="true"\]\) \.pc-offline-hint-auto \{ display: inline; \}/);
  assert.doesNotMatch(hud,/#pc-hud #pc-offline-message \{ min-height: 64px/);
+});
+
+test('五区映射：视图互斥，路闪和离线神兽直达，图鉴和交易归属更多，不隐式执行',()=>{
+  const ui=require('./helpers.cjs').load().PCG_HUD_UI,els=new Map();
+  const $=id=>{if(!els.has(id))els.set(id,{attrs:{},setAttribute(k,v){this.attrs[k]=v;}});return els.get(id);};
+  for(const tab of ['today','road','growth','trade','more','offline','dex']){
+    ui.showPage($,tab);
+    const active=['today','road','offline','growth','more'].filter(id=>$('pc-tab-'+id).attrs['aria-selected']==='true');
+    assert.deepEqual(active,[['trade','dex'].includes(tab)?'more':tab]);
+    assert.deepEqual(['today','road','growth','trade','more','offline','dex'].filter(id=>!$('pc-'+id+'-panel').hidden),[tab]);
+  }
+});
+test('兼容诊断仅在展开时读取，未取得证据不展示已兼容；复制不包含原因、账号与原始报文',async()=>{
+  const ctx=require('./helpers.cjs').load(),els=new Map();let saved='',reads=0,checks=0,snap=null;
+  const make=()=>({dataset:{},kids:[],events:{},textContent:'',addEventListener(k,fn){this.events[k]=fn;},append(...x){this.kids.push(...x);},replaceChildren(){this.kids=[];}});
+  const get=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
+  ctx.PCG_NATIVE_NAVIGATION={compatStatus:()=>{reads++;return snap;},compatRecheck:()=>{checks++;}};
+  ctx.navigator={clipboard:{writeText:async x=>{saved=x;}}};
+  ctx.PCG_HUD_SHELL.bindDiagnostics({createElement:make,getElementById:get});
+  assert.equal(reads,0);let box=get('pc-compat-details');box.open=true;box.events.toggle();assert.match(get('pc-compat-build').textContent,/未取得/);
+  snap={build:'a123456789',capabilities:[{capability:'candy',state:'paused',reason:'private save path /profiles/user777',scope:'secret account',verifiedAt:0}]};
+  await get('pc-compat-refresh').onclick();assert.equal(checks,1);await get('pc-compat-copy').onclick();assert.match(saved,/糖果：已暂停/);assert.doesNotMatch(saved,/secret|private|user777/);
 });
