@@ -94,3 +94,11 @@ test('中需求付费复核可放行，但零收益、未知行情、低需求�
  assert.match(h.api.reviewWithdraw(form,s,order.id,plan,ctx).reason,/无属性/);
 });
 
+
+test('交易恢复协调暂不可用不永久锁住推荐，限频重试且不自动下单',async()=>{
+ const h=make();let reads=0;h.session.restore=async()=>++reads===1?null:false;
+ h.bind.render();await settle();assert.equal(h.get('start').disabled,true);assert.equal(reads,1);
+ h.advance(1000);h.bind.tick();await settle();assert.equal(reads,1);
+ h.advance(1000);h.bind.tick();await settle();assert.equal(reads,2);
+ assert.equal(h.get('start').disabled,false);assert.equal(h.started.length,0);
+});

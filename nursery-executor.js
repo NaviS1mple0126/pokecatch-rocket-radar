@@ -68,7 +68,7 @@
     function rejectBeforeCall(p,reply){
       const reason=typeof reply?.reason==='string'?reply.reason.slice(0,120):'原生条件变化';
       const retryable=reply?.available===true&&reply.called===false&&reply.retryable===true&&reply.ok!==true&&
-        ['resolve','collect','remove','add','feed'].includes(p.intent.kind)&&grant&&clock()<grant.expires;
+        ['resolve','collect','remove','add','feed'].includes(p.intent.kind);
       if(!retryable)return settle(p,true,()=>stop(reason+'，本次明确未执行；可重新开始托管'));
       const key=JSON.stringify([p.intent.scope,p.intent.kind,p.intent.uid]),count=Math.min(MAX_REJECTS,(rejects.get(key)||0)+1);
       rejects.set(key,count);
@@ -90,7 +90,8 @@
       const same=cfg,oldSession=session;renewing=true;retryAt=clock()+RETRY_MS;
       journal.inspect(same.scope,same.queue,same.parents,same.mode,same.feed).then(rec=>{
         if(closed||cfg!==same||session!==oldSession||pending||!cfg.enabled)return;
-        if(!rec?.active||rec.pending||rec.session!==oldSession||rec.scope!==same.scope||rec.collectEggs!==same.collectEggs)return stop('持久托管授权已变化');
+        if(!rec?.active||rec.session!==oldSession||rec.scope!==same.scope||rec.collectEggs!==same.collectEggs)return stop('持久托管授权已变化');
+        if(rec.pending){notice('等待同账号上次任务核实再续接托管');return;}
         const fresh=snapshot(false);
         if(fresh?.scope&&fresh.scope!==same.scope)return stop('账号已变化，暂停托管');
         if(!freshView(fresh)||fresh.sourceReady!==true||fresh.activeTab!==true||fresh.online!==true||fresh.snapshotComplete!==true)return;
@@ -119,7 +120,19 @@
         const record=await journal.prepare(p.intent.scope,p.session,p.intent,p.before,p.lease);
         if(pending!==p||closed){await releaseOperation(p);return;}p.id=record.id;p.stage='ready';
       };
-      prepare().catch(()=>{if(pending===p&&!closed)stop('操作记录未能保存，未执行');else void releaseOperation(p);});
+      prepare().catch(async()=>{
+        if(pending!==p||closed){await releaseOperation(p);return;}
+        // 尚未进入原生调用。只有回读证实原授权仍在、确无未决记录，才继续等待重算。
+        await releaseOperation(p);if(pending!==p||closed)return;
+        try{
+          const rec=await journal.read(p.intent.scope);
+          if(pending!==p||closed)return;
+          if(rec?.active&&rec.session===p.session&&!rec.pending&&rec.signature===R.signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed)&&rec.collectEggs===cfg.collectEggs&&cfg.enabled&&!p.cancel){
+            pending=null;release();retryAt=clock()+RETRY_MS;notice('后台记录暂未保存，本次未执行，继续等待核实');return;
+          }
+        }catch{/* 不能证实无待核实记录，保持严格保护 */}
+        if(pending===p&&!closed)stop('操作记录未能保存，未执行');
+      });
     }
     function execute(p){
       if(p.lease&&!p.lease.alive())return stop('后台操作凭证中断，保留待核实记录');
@@ -139,7 +152,7 @@
         const latest=snapshot(false);
         if(!safeView(latest,p.intent.kind)||!latest.operationIdle||!latest.trackingIdle||!latest.offlineIdle||!latest.userIdle){p.stage='ready';return;}
         commit(p);
-      }).catch(()=>{if(pending===p&&!closed)stop('操作授权无法重新核对，未执行');});
+      }).catch(()=>{if(pending===p&&!closed){if(p.lease&&!p.lease.alive())stop('后台操作凭证中断，保留待核实记录');else {p.stage='ready';notice('操作授权暂不可读，本次尚未执行，继续核实');}}});
     }
     function commit(p){
       if(!grant||clock()>=grant.expires)return settle(p,false,()=>notice('本次尚未执行，等待续接托管授权'));
@@ -168,7 +181,7 @@
           p.stage='sent';const reply=returnResident(intent,target,grant.id);
           if(reply?.called===false)return rejectBeforeCall(p,reply);
           if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生取回未确认，禁止重试');
-          notice(intent.reason==='retire'?'正在取回已移出训练名单的成员':intent.reason==='idle-clear'?'蛋位已满，无待训练成员，正在取回':'正在核实原生取回');return;
+          notice(intent.reason==='retire'?'正在取回已移出训练名单的成员':intent.reason==='idle-clear'?'蛋位已满，无待训练成员，正在取回':intent.reason==='completed-blocker'?'名单外满级成员占位，正在取回至电脑':'正在核实原生取回');return;
         }
         if(['resolve','collect'].includes(intent.kind)){
           if(typeof eggAction!=='function')return settle(p,true,()=>stop('原生收蛋入口不可用，未执行'));

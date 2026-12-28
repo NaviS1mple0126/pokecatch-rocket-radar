@@ -860,8 +860,8 @@
       ticking = true;
       try { await tick(background); }
       catch (error) {
-        const panel = ensureView();
-        panel.setStatus('自动抓取已暂停，请核对扩展存储后刷新页面');
+        stateDirty=true;const panel = ensureView();
+        panel.setStatus('本轮自动抓取待核实，保留原任务，稍后检查；未确认动作不会重复');
         panel.setError(error.message || String(error));
       } finally {
         ticking = false;refreshFastTimer();

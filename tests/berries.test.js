@@ -237,7 +237,7 @@ test('旧账号迟到的选项读取不会替换新账号选择或授权消费',
   await h.manager.tick(); assert.deepEqual(h.calls, ['golden-razz-berry']);
 });
 
-test('扩展存储不可用时仍可手动选择，账号切换保留本页记忆且不崩溃', async () => {
+test('扩展存储不可用时仍可手动选择，切号后缓存只供展示，等待授权核实', async () => {
   const h = harness({ storage: {
     get: async () => { throw new Error('读取失败'); },
     set: async () => { throw new Error('写入失败'); }
@@ -253,7 +253,7 @@ test('扩展存储不可用时仍可手动选择，账号切换保留本页记�
   assert.deepEqual(plain(h.manager.state().selected), []);
   h.setSave(first); await h.manager.sync(first);
   assert.deepEqual(plain(h.manager.state().selected), ['starf-berry']);
-  await h.manager.tick(); assert.deepEqual(h.calls, ['starf-berry']);
+  await h.manager.tick(); assert.deepEqual(h.calls, []);
 });
 
 test('果子卡片分开呈现库存、效果和真实剩余时间，开关可访问且渲染不消费', () => {

@@ -117,6 +117,19 @@
     const target=mode==='breed'?[ditto,...breeders]:(preference==='breed'?[]:train);
     return {mode,preference,target,authorized,active,parentIds,train,decision,breedingPossible,incubKnown,fixed,hasDitto:d.length>0,hasBreeder:parentSource.length>0,fullParents:regularPool.length?0:targetPool.filter(m=>!directedOnly.has(m.uid)&&m.familyState==='full').length};
   }
+  // 自动轮换仅释放确实挡住已授权训练/繁育任务的名单外满级成员。
+  // 未满级、原亲代、百变怪和无实际候补的情况均不授予取回权。
+  function completedBlocker(cfg,s,current=roster(cfg,s)){
+    if(cfg.mode!=='auto'||!rowsOk(s.residents,4)||!rowsOk(s.candidates,128)||!eggRows(s.eggs))return null;
+    const finished=current.fixed.filter(m=>m.level===100&&!m.ditto&&!cfg.parents?.some(p=>p.uid===m.uid)&&!cfg.queue?.some(q=>q.uid===m.uid));
+    if(!finished.length||!current.incubKnown||current.mode==='breed')return null;
+    const without=xs=>roster(cfg,{...s,residents:s.residents.filter(m=>!xs.some(x=>x.uid===m.uid))});
+    const next=without(finished);
+    if(next.mode==='breed'&&next.breedingPossible)return finished.find(m=>m.breedingEligible!==false)||finished[0];
+    if(s.residents.length<s.cap)return null;
+    const wanted=new Set(current.target.map(m=>m.uid)),seated=new Set(s.residents.map(m=>m.uid));
+    return finished.find(m=>without([m]).target.some(t=>!wanted.has(t.uid)&&!seated.has(t.uid)&&t.canAdd===true))||null;
+  }
   // In automatic breeding/training rotation, full incubators and an explicitly empty
   // training list mean the resident slots should be empty, not silently fixed.
   // A collect-only or train-only authorization does not grant this exception.
@@ -176,6 +189,9 @@
         if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('等待电脑有可用空位后取回');
         return action('remove',done.uid,{mode,reason:'done'});}
     }
+    const blocker=completedBlocker(cfg,s,selection);
+    if(blocker){if(s.switchSafe!==true||!actionIdle(s,null))return wait('名单外满级成员占位，等待培养结算后取回');if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('名单外满级成员占位，等待电脑空位');
+      return action('remove',blocker.uid,{mode:'train',reason:'completed-blocker'});}
     const here=new Set(s.residents.map(m=>m.uid)),want=new Set(target.map(m=>m.uid));
     const missing=target.filter(m=>!here.has(m.uid));
     // Native egg production can tick between each operation: establish the exact
@@ -304,5 +320,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={independentTower,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

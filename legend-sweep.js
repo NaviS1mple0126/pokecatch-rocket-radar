@@ -300,7 +300,8 @@
     if (!readSave()?.trainer?.id) return null;
     if (saved.owner !== scope(readSave())) return null;
     const config = (await storage.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
-    if (!config?.on) { queue = saved; await stop(); return null; }
+    if (config?.on === false) { queue = saved; await stop(); return null; }
+    if (config?.on !== true) return null;
     if (blocked() || root.PCG_OFFLINE_AUTO_V2_API?.busy) return null;
     sweepList = saved.list;
     saved.borrow = saved.borrow === true && config.borrow !== false;

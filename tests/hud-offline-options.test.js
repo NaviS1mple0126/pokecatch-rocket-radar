@@ -73,3 +73,36 @@ test('手动预测窗关闭不能解除独立的离线自动结算保护', async
   closed = true; events.get('focus')();
   assert.equal(held(), false);
 });
+
+test('离线自动开关读取临时失败不落盘默认关闭，后续心跳恢复原开关',async()=>{
+  let reads=0,writes=0;
+  const data={[CFG]:{on:true,limit:25,cutMs:480000}};
+  const h=boot({clock:true,storage:{async get(key){if(key===CFG&&++reads===1)throw Error('暂时不可用');return {[key]:structuredClone(data[key])};},
+    async set(row){if(Object.hasOwn(row,CFG))writes++;Object.assign(data,structuredClone(row));}}});
+  const box=h.elements.get('pc-offline-auto-v2');box.nextElementSibling={};
+  await flush();assert.equal(box.disabled,true);assert.match(h.elements.get('pc-auto-state').textContent,/待重试/);
+  h.advance(2000);h.periodic();await flush();assert.equal(box.checked,true);assert.equal(box.disabled,false);assert.equal(writes,0);
+});
+
+test('固定路闪授权在手动预测与自动离线互斥期间保留，手停后解除互斥不重新开启',async()=>{
+  const data={},events=new Map();let scope,closed=false,reservation;
+  const h=boot({storage:{async get(key){if(typeof key==='string'&&key.startsWith('pcg.roadPreferences.v1.')){
+    const record={id:1,K:200,base:100,lastBase:100,tier:0,keys:[],scope,fixedTarget:true,before:[]};
+    return {[key]:data[key]||{autoTrack:true,roadMode:'fixed',reservation:record}};}
+    return {[key]:data[key]};},async set(row){Object.assign(data,structuredClone(row));}},setup(ctx){
+    scope=ctx.PCG_BERRIES.scope(ctx.PCG_SAVE.read(true));
+    ctx.addEventListener=(name,fn)=>events.set(name,fn);
+    const create=ctx.PCG_ROAD_RESERVATION.create;
+    ctx.PCG_ROAD_RESERVATION.create=opts=>reservation=create(opts);
+    ctx.PCG_OFFLINE_LAUNCHER={open:()=>{closed=false;return true;},get closed(){return closed;}};
+  }});
+  h.elements.get('pc-offline-auto-v2').nextElementSibling={};
+  await flush();h.tick();const box=h.elements.get('pc-auto-track');
+  assert.equal(reservation.record?.fixedTarget,true);assert.equal(box.checked,true);
+  h.elements.get('pc-offline-open').onclick();assert.equal(box.checked,true);assert.deepEqual(h.actions,[]);
+  closed=true;events.get('focus')();assert.equal(box.checked,true);
+  const auto=detail=>events.get('pcg-offline-auto-hold')({detail});
+  auto(true);assert.equal(box.checked,true);
+  box.checked=false;box.onchange({target:box});auto(false);
+  assert.equal(box.checked,false);assert.equal(reservation.record?.id,1);assert.deepEqual(h.actions,[]);
+});

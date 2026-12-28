@@ -62,6 +62,7 @@
     const get=id=>$('pc-nature-'+id),ids=['refresh','search','filter','shiny','inventory-note','list','prev','next','page','selected','current','recommendation','flavor','horizon','target-label','forecast','stock','reserve-rainbow','reserve-flavor','plan','recipient','start','stop','recovery','ack','clear','status','picker','back','next-mon','return-done','requote','custom','custom-note','name','down','review','choices','more','expand','sequence','mixed','history','history-items','reset-filter','recovery-label'];
     if(!ids.every(id=>get(id)))return {pulse(){},tick(){}};
     let scope='',rows=new Map(),offset=0,complete=false,total=null,page=0,selected=null,snapshot=null,lastScan=0,lastStatus=0,lastRows='',latestOffer=null,pressedOfferKey=null,starting=false,readIssue='',skipped=0,role='output',run=null,wantedPage=null,retainedInfo=null,finishedDetail=false,receipt=null,resultCaptured=false;
+    let reviewedScope='',reviewing=false,reviewRetryAt=0;
     let lastRecipient='',lastBill=null,reached=false,partial=false,chosenIdentity=null,mixed=null,chosen=null,direction=null,requested=null,quote=null,actual=null,scrollY=0,listOrder=[],historyRead=0,queryBefore=null;
     const scroller=()=>get('picker').closest?.('#pc-panel-body,.pc-body,.pc-panel-body')||null;
     const layout=()=>{get('picker').hidden=!!selected;get('selected').hidden=!selected;};
@@ -77,7 +78,7 @@
       skipped=0;readIssue=scope?'':'等待游戏账号或背包就绪';
       renderList();renderStatus();
     }
-    function resetScope(next){if(scope!==next){if(scope)session.stop();role='output';}const changed=scope!==next;scope=next;run=null;resetInventory();if(changed){if(scope&&session.review)void Promise.resolve(session.review(scope)).then(()=>renderStatus()).catch(()=>{});get('history-items').textContent='';if(get('history').open)void history();}}
+    function resetScope(next){if(scope!==next){if(scope)session.stop();role='output';}const changed=scope!==next;scope=next;run=null;resetInventory();if(changed){reviewedScope='';reviewRetryAt=0;reviewAccount();get('history-items').textContent='';if(get('history').open)void history();}}
     // Only refresh after a terminal result from this exact UI-started session, not per individual block.
     function refreshAfterRun(){
       if(!run||starting)return false;
@@ -198,7 +199,7 @@
     }
     function renderStatus(text){
       if(text!==undefined)get('status').textContent=text;
-      const state=session.state(),active=busy(),can=!!latestOffer&&!!snapshot&&!active&&!state.blocked&&!finishedDetail;
+      const state=session.state(),active=busy(),verified=!session.review||!scope||reviewedScope===scope,can=!!latestOffer&&!!snapshot&&!active&&!state.blocked&&!finishedDetail&&verified;
       get('recovery').hidden=!state.blocked;get('clear').disabled=active||!get('ack').checked||state.blocked?.kind!=='pending';
       if(state.blocked)get('recovery-label').textContent='上次操作待核实 · '+(state.blocked.uid||'个体未核实')+' · '+({purchase:'购买方块',flavor:'使用口味方块',rainbow:'使用彩虹方块'}[state.blocked.record?.intent?.kind]||'操作待核对')+'。请核对实际性格与库存。';
       for(const id of ['refresh','search','filter','shiny','back','name','flavor','down','horizon','sequence','expand','reserve-rainbow','reserve-flavor'])get(id).disabled=active;
@@ -245,10 +246,11 @@
     const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
     // Fast scheduler only advances an already-authorized session. Inventory and
     // recommendation reads remain on the regular UI cadence.
+    function reviewAccount(){const owner=scope;if(!owner||!session.review||reviewing||reviewedScope===owner||busy()||clock()<reviewRetryAt)return;reviewing=true;void Promise.resolve(session.review(owner)).then(ok=>{if(owner===scope){if(ok===false)reviewRetryAt=clock()+1500;else reviewedScope=owner;}}).catch(()=>{reviewRetryAt=clock()+1500;}).finally(()=>{reviewing=false;renderStatus();});}
     function tick(){if(['running','waiting'].includes(session.state().phase))void session.pulse();}
     function pulse(force=false){
       if(!force&&!visible()&&!busy()&&!run)return;
-      const now=clock(),next=scopeRead?.()||'';if(next!==scope)resetScope(next);
+      const now=clock(),next=scopeRead?.()||'';if(next!==scope)resetScope(next);reviewAccount();
       tick();const refreshed=refreshAfterRun();renderStatus();
       if(!visible()||busy())return;
       if(!scope){readIssue='等待游戏账号或背包就绪';renderList();return;}
@@ -278,7 +280,7 @@
     get('expand').onclick=()=>{if(busy()||finishedDetail)return;get('horizon').value='30';get('horizon').onchange();};
     for(const id of ['horizon','reserve-rainbow','reserve-flavor','sequence'])get(id).onchange=()=>{if(busy()||finishedDetail)return;if(id==='horizon'){chosen=null;readSelected();}else renderCurrent();};
     async function startOffer(offer){
-      if(!offer||offer!==latestOffer||!snapshot||busy()||session.state().blocked)return;
+      if(!offer||offer!==latestOffer||!snapshot||busy()||session.state().blocked||session.review&&reviewedScope!==scope)return;
       run={scope:offer.cfg.scope,uid:offer.cfg.uid};starting=true;renderStatus();
       try{await session.start(offer.cfg,snapshot);}finally{
         starting=false;const refreshed=refreshAfterRun();

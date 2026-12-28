@@ -42,7 +42,7 @@
     const get=id=>$('pc-trade-'+id);
     if(!session||!['auto-summary','auto-plan','open-native','budget','start','pause','job'].every(k=>get(k)))return {render(){},tick(){}};
     let scope='',restoring=false,starting=false,loading=false,at=-Infinity,latest=null,statusAt=-Infinity,boardAt=-Infinity,
-      scanScope='',scanUntil=0,scanOpened=false,scanNote='',feedback='',feedbackUntil=0,shown=null,pressed=null,cache=null;
+      scanScope='',scanUntil=0,scanOpened=false,scanNote='',feedback='',feedbackUntil=0,restoreRetryAt=0,restoreOwner='',shown=null,pressed=null,cache=null;
     const account=()=>{try{return (typeof scopeRead==='function'?scopeRead()||'':readPlan?.()?.scope||'');}catch{return ''; }};
     const interfaceIssue=()=>{const p=readPlan?.();return p?.scope===scope&&p.reason?.startsWith('交换接口未核实')?p.reason:
       latest?.scope===scope&&latest.interfaceIssue?.length?'交换接口未核实，暂停新方案':'';};
@@ -67,10 +67,10 @@
       return {ready:true,batch,plan,key};
     }
     async function restore(next){
-      if(!next||next===scope||restoring||starting)return;
-      restoring=true;shown=null;cache=null;pressed=null;
-      try{if(await session.restore(next)!==null&&account()===next)scope=next;}
-      catch{feedback='交换记录暂不可核实';feedbackUntil=clock()+5000;}
+      if(!next||next===scope||restoring||starting||next===restoreOwner&&clock()<restoreRetryAt)return;
+      restoreOwner=next;restoring=true;shown=null;cache=null;pressed=null;
+      try{if(await session.restore(next)!==null&&account()===next){scope=next;restoreRetryAt=0;}else restoreRetryAt=clock()+1500;}
+      catch{feedback='交换记录暂不可核实';feedbackUntil=clock()+5000;restoreRetryAt=clock()+1500;}
       finally{restoring=false;if(visible())render();}
     }
     function render(){

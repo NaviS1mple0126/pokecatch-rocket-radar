@@ -19,7 +19,7 @@ test('真实 UI、方案规划、session 三层串联：购买后暂停，再确
    inventoryRead:r=>({...r,complete:true,total:1,nextOffset:null,rows:[mon]}),statusRead:r=>read(r.uid,r.horizon)});
  const dispatch=(key,value)=>({target:{closest:()=>({dataset:{[key]:value}})}}),step=async()=>{time+=250;await session.pulse();ui.pulse(true);};
  const choose=()=>{const td=g('choices').innerHTML.match(/data-nature-td="(\d+)"[^>]*><span class="pc-nature-choice-head"><b>改为目标性格/)?.[1];A.ok(td);g('choices').onclick(dispatch('natureTd',td));};
- ui.pulse(true);g('list').onclick(dispatch('natureUid','m1'));A.equal(arms,0);A.equal(g('start').disabled,true);
+ ui.pulse(true);await new Promise(resolve=>setImmediate(resolve));g('list').onclick(dispatch('natureUid','m1'));A.equal(arms,0);A.equal(g('start').disabled,true);
  choose();A.match(g('recipient').innerHTML,/购买 470 对战点.*清空原有培养.*防御/);A.match(g('plan').innerHTML,/购买共 470 对战点/);
  await g('start').onclick();A.equal(arms,1);await step();A.equal(steps[0][0],'purchase');A.equal(shop.bp,850);
  g('stop').onclick();ui.pulse(true);A.equal(session.state().phase,'off');

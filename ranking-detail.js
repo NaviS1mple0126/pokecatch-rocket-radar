@@ -74,11 +74,16 @@
       const metric='<span class="pcg-rank-detail-metric">'+name+'</span>';
       if(!Number.isSafeInteger(n)||n<1||!Number.isFinite(score))return '<span class="pcg-rank-detail-missing" aria-label="'+label+'暂无">'+metric+'<span>暂无</span></span>';
       return '<button type="button" class="pcg-rank-detail-chip" data-rank-mode="'+mode+'" data-rank-type="'+esc(r.type)+'" title="'+label+'第'+n+'名 · 理论分 '+score.toFixed(1)+' · 点击打开实力榜" aria-label="'+label+'第'+n+'名，打开理论实力榜">'+metric+'<b>第'+n+'名</b></button>';};
+    // 仅当原生属性徽章颜色齐全且互异，才按上方徽章顺序省略重复属性名。
+    const colorOf=r=>{let v=colors.get(r.type);if(!/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(v||''))return null;
+      v=v.toLowerCase();return v.length===4?'#'+[...v.slice(1)].map(c=>c+c).join(''):v;};
+    const nativeOrder=[...colors.keys()],colorsReady=species.types.every(r=>colorOf(r)&&nativeOrder.includes(r.type));
+    const compact=colorsReady&&new Set(species.types.map(colorOf)).size===species.types.length;
+    const ordered=compact?[...species.types].sort((a,b)=>nativeOrder.indexOf(a.type)-nativeOrder.indexOf(b.type)):species.types;
     const row=r=>{const {accent,ink,highlight}=rankPalette(colors.get(r.type)),style=' style="--pcg-rank-accent:'+accent+';--pcg-rank-ink:'+ink+';--pcg-rank-highlight:'+highlight+'"';
-      return '<div class="pcg-rank-detail-row"'+style+'><span class="pcg-rank-detail-type">'+esc(r.label)+'</span>'+rank(r,'power')+rank(r,'combined')+'</div>';};
-    // 属性名只显示一次，固定威力/综合两列；按钮仍使用原属性与模式定位实力榜。
+      return '<div class="pcg-rank-detail-row" role="group" aria-label="'+esc(r.label)+'属性排名"'+style+'>'+(compact?'':'<span class="pcg-rank-detail-type">'+esc(r.label)+'</span>')+rank(r,'power')+rank(r,'combined')+'</div>';};
     const typeWidth=Math.min(5.2,Math.max(2.1,...species.types.map(r=>Array.from(String(r.label??'')).length+.8))).toFixed(1);
-    return '<div class="pcg-rank-detail-matrix" role="group" aria-label="理论属性排名" style="--pcg-rank-type-width:'+typeWidth+'em">'+species.types.map(row).join('')+'</div>';
+    return '<div class="pcg-rank-detail-matrix" role="group" aria-label="理论属性排名" data-compact="'+compact+'" style="--pcg-rank-type-width:'+typeWidth+'em">'+ordered.map(row).join('')+'</div>';
   }
   function bind(openRank,{doc=root.document,scopeReader=readScope,origin=root.location?.origin,openNature}={}){
     let panel=null,active=null,observer=null,observed=null,timer=null,last='',disposed=false,originProof=null,clickSeq=0,note='';

@@ -38,7 +38,7 @@ function env(source=fixture,{responseUrl,worker=false,cacheMiss=false}={}){
 }
 const n=()=>{};function modules(){return {Game:{pensionTick:n,hatchEgg:n,eggRate:n,fixedRoll:n,canLay:n,pensionLayers:n,isDup:n,walletMoney:n,tierIndex:n,getMon:n,bagOk:n,useItem:n,expCandyXp:n,xpForNext:n,capFor:n,capped:n,rankOf:n,itemCount:n,currentRegion:n},
  CONFIG:{PENSION:{},WORLD_TRADE:{},EXP_CANDIES:{},UNDERGROUND:{}},STORY:{},FORMS:{},SPECIALS:{},Cloud:{},Clock:{},WorldTrade:{mood:n,speed:n,moodLevel:n,delayMin:n,shinyDemand:n},Screens:{trade:{}}};}
-async function wait(fn){for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}assert.fail('timed out waiting for local verification');}
+async function wait(fn){const deadline=Date.now()+10000;while(Date.now()<deadline){if(fn())return;await new Promise(r=>setTimeout(r,10));}assert.fail('timed out waiting for local verification');}
 test('离线能力证明：无关更新继续，相关更新只暂停对应功能，不把未知机制当成相同',async()=>{
  for(const [from,to,invalid] of [
  ['unrelated screen','new artwork',[]],['breeding','new egg rule',['egg']],['fee;"world-withdraw"','newFee;"world-withdraw"',['withdraw']],

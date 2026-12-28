@@ -27,7 +27,7 @@
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
-    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear'].includes(p.intent.reason))&&
+    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear','completed-blocker'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
     (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
   function parseRecord(v,scope){
@@ -58,7 +58,12 @@
       if(!uid(scope)||!storage?.get)throw err('STORAGE','配置存储不可用');
       try{return coordinate?.alive(scope)?(await coordinate.load(scope))??undefined:(await storage.get(loc(scope)))?.[loc(scope)];}catch{throw err('STORAGE','无法读取授权存储');}
     }
-    async function read(scope){return parseRecord(await raw(scope),scope);}
+    const pauseKey=s=>loc(s)+'.manual-pause';
+    async function read(scope){
+      const v=parseRecord(await raw(scope),scope);if(!v?.active)return v;
+      let marker;try{marker=(await storage.get(pauseKey(scope)))?.[pauseKey(scope)];}catch{throw err('STORAGE','无法核实手动暂停记录');}
+      return marker?.scope===scope&&marker.session===v.session?{...v,active:false}:v;
+    }
     const serial=fn=>{const run=chain.then(fn);chain=run.catch(()=>{});return run;};
     function mutate(scope,fn,lease=null){return serial(async()=>{
       if(lease&&!lease.alive())throw err('STORAGE','原操作凭证已失效');
@@ -109,9 +114,18 @@
       if(feed?.enabled&&!Object.keys(feed.fruits).length&&feed.shinyReserve===undefined)throw err('FRUIT','请选择至少一种催产果子');
       if(!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('CONFIG','名单或托管授权无效');
       const old=await read(scope);if(old?.pending)throw err('PENDING','上次操作结果待核实');
-      return put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
+      let session=id();if(session===old?.session)session=id();if(!uid(session)||session===old?.session)throw err('CONFIG','新托管会话无法确认');
+      return put(scope,{v:4,scope,session,signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
     function pause(scope,session){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session)return false;await put(scope,{...v,active:false});return true;});}
     function pauseCurrent(scope){return mutate(scope,async()=>{const v=await read(scope);if(!v)return false;if(v.active)await put(scope,{...v,active:false});return true;});}
+    // 玩家明确关闭时先持久记下当前会话的停机指令，即使其它自动化占锁、刷新也不能复活旧授权。
+    async function manualPause(scope,session){
+      if(!uid(session))session=(await read(scope))?.session;if(!uid(session))return false;
+      const key=pauseKey(scope),marker={scope,session};
+      try{await storage.set({[key]:marker});if(!equal((await storage.get(key))?.[key],marker))throw Error('暂停记录未一致');}catch{throw err('STORAGE','手动暂停记录无法保存');}
+      try{await pause(scope,session);}catch(e){if(!['BUSY','STORAGE'].includes(e?.code))throw e;}
+      return true;
+    }
     function check(scope,session,pendingId){return serial(async()=>{const v=await read(scope);return !!v&&v.active&&v.session===session&&v.pending?.id===pendingId;});}
     function prepare(scope,session,intent,before,lease=null){return mutate(scope,async()=>{
       const v=await read(scope),cfg=v&&JSON.parse(v.signature);
@@ -139,7 +153,9 @@
           C?.idleClear(cfg,before)?.uid===intent.uid&&before.switchSafe===true&&before.pcSpaceKnown===true&&integer(before.pcFree)&&before.pcFree>0&&
           before.hatched===intent.hatched&&equal(before.eggs.map(e=>e.uid),intent.eggUids);
         if(intent.reason==='idle-clear'&&!clearing)throw Error('空训练名单取回条件未确认');
-        const replace=clearing||list.some(x=>x.uid===intent.uid);
+        const completed=intent.reason==='completed-blocker'&&intent.kind==='remove'&&intent.mode==='train'&&C?.completedBlocker(cfg,before)?.uid===intent.uid&&before.switchSafe===true&&before.pcSpaceKnown===true&&integer(before.pcFree)&&before.pcFree>0&&before.hatched===intent.hatched&&equal(before.eggs.map(e=>e.uid),intent.eggUids);
+        if(intent.reason==='completed-blocker'&&!completed)throw Error('名单外满级占位取回条件未确认');
+        const replace=clearing||completed||list.some(x=>x.uid===intent.uid);
         if(intent.reason==='retire'&&!(intent.kind==='remove'&&cfg.queue.some(x=>x.uid===intent.uid&&x.retireOnly)&&!cfg.parents.some(x=>x.uid===intent.uid)&&before.residents.some(m=>m.uid===intent.uid&&!m.ditto)))throw Error('取回已移除成员授权无效');
         if(intent.reason!=='retire'&&cfg.queue.some(x=>x.uid===intent.uid&&x.retireOnly))throw Error('已移除成员仅允许取回');
         if(intent.reason==='isolate'&&!(intent.kind==='remove'&&cfg.parents.some(x=>x.uid===intent.uid&&!x.retireOnly)&&before.residents.some(m=>m.uid===intent.uid&&m.ditto===true)))throw Error('暂退百变怪授权无效');
@@ -154,9 +170,14 @@
         before:{scope,observedAt:before.observedAt,residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
       if(!validPending(p,scope))throw Error('操作证明不完整');await put(scope,{...v,pending:p});return p;
     },lease);}
-    function settle(scope,session,pendingId,pause=false,lease=null){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw Error('操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});},lease);}
-    function inspect(scope,queue,parents=[],mode='train',feed){return mutate(scope,async()=>{const v=await read(scope);if(!v)return null;if(v.signature!==signature(queue,parents,mode,feed)){if(v.active)return put(scope,{...v,active:false});return v;}return v;});}
-    return {read,enable,pause,pauseCurrent,check,prepare,settle,inspect,diagnose,acknowledge};
+    function settle(scope,session,pendingId,pause=false,lease=null){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw err('CHANGED','操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});},lease);}
+    // 同名单的恢复只是读取，不需要抢其它模块的动作互斥凭证；真正失配才在锁内重读并暂停。
+    async function inspect(scope,queue,parents=[],mode='train',feed){
+      const sig=signature(queue,parents,mode,feed),v=await serial(()=>read(scope));
+      if(!v?.active||v.signature===sig)return v;
+      return mutate(scope,async()=>{const current=await read(scope);return current?.active&&current.signature!==sig?put(scope,{...current,active:false}):current;});
+    }
+    return {read,enable,pause,pauseCurrent,manualPause,check,prepare,settle,inspect,diagnose,acknowledge};
   }
   const api={create,signature,validConfig,validRecord};root.PCG_NURSERY_RESUME=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

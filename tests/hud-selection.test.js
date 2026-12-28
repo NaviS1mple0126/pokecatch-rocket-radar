@@ -286,7 +286,7 @@ test('巨人洞窟未解锁保持当前图，策略改变和定时刷新不修�
 });
 
 test('界面中途切换速度策略后按新策略执行，显示真实等待和运行状态', async () => {
-  const h = boot();
+  const h = boot({clock:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], battle: { kind: 'wild', wk: 99 } } });
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();

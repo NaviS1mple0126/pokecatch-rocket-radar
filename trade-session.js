@@ -251,7 +251,7 @@
      return true;
     }
     notice(rec.active?'waiting':'paused',rec.active?'已恢复今日已确认作业':'托管已暂停');return true;
-   }catch(e){storageUncertain=true;blocked=e.message||'读取作业失败';notice('blocked',blocked);return false;}finally{running=false;}
+   }catch(e){storageUncertain=true;blocked=e.message||'读取作业失败';notice('blocked',blocked);return null;}finally{running=false;}
   }
   function matchingReceipt(s,j,id,at){
    const found=receipts(s).filter(r=>matches(r,j)&&orderId(r)===id&&terminal.has(r.outcome)&&nat(r.charged)&&nat(r.refunded)&&r.charged<=j.fee&&r.refunded<=r.charged&&(!nat(r.at)||r.at>=at));

@@ -292,21 +292,21 @@
   }
   function nurseryEggAction(request,c){
     const game=namespace.Game,{save}=c,doc=root.document,p=save.pension,now=Date.now();
-    const reject=reason=>({available:true,called:false,reason});
+    const reject=reason=>({available:true,called:false,reason}),retry=reason=>({available:true,called:false,retryable:true,reason});
     if(!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
     usedNurseryReturn=request.action;
-    if(!nurseryGrantIdentity(request,c,now)||!nurseryGrant.collectEggs||!['resolve','collect'].includes(request.kind)||
-      !nurseryUid(request.uid)||!Array.isArray(p?.eggs)||!Array.isArray(p?.mons)||typeof game.time!=='function'||
-      typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)return reject('收蛋授权或原生状态已变化');
+    if(!nurseryGrantIdentity(request,c,now)||!nurseryGrant.collectEggs||!['resolve','collect'].includes(request.kind)||!nurseryUid(request.uid)||
+      typeof game.time!=='function'||typeof game.pensionUnlocked!=='function')return reject('收蛋授权或原生入口已变化');
+    if(!Array.isArray(p?.eggs)||!Array.isArray(p?.mons)||game.pensionUnlocked()!==true)return retry('等待蛋位或培育屋状态恢复');
     const idleReason=nurseryIdleReason(c,'collect');
     if(idleReason)return {...reject(idleReason),retryable:true}; // 已确认当前授权、未调用任何原生动作。
     const time=game.time(),previous=p.mons.map(x=>x?.mon?.uid),oldEggs=p.eggs.map(e=>e?.uid),hatched=save.stats?.hatched;
     if(!nurseryInt(hatched)||hatched!==request.hatched||
       !previous.every(nurseryUid)||new Set(previous).size!==previous.length||oldEggs.length>4||!oldEggs.every(nurseryUid)||new Set(oldEggs).size!==oldEggs.length||
-      JSON.stringify(request.proof)!==JSON.stringify(previous)||JSON.stringify(request.eggUids)!==JSON.stringify(oldEggs))return reject('蛋位或培养成员已变化');
+      JSON.stringify(request.proof)!==JSON.stringify(previous)||JSON.stringify(request.eggUids)!==JSON.stringify(oldEggs))return retry('蛋位或培养成员已变化');
     const egg=p.eggs.find(e=>e.uid===request.uid);
-    if(!egg||!nurseryInt(egg.laidAt)||!nurseryInt(egg.hatchAt)||!nurseryInt(time)||time<egg.hatchAt||egg.hatchAt<egg.laidAt)return reject('目标蛋未就绪'); const disposition=nurseryEggDisposition(egg,c,time);
-    if(disposition!==(request.kind==='resolve'?'resolve':'collect'))return reject('实际处理条件已变化');
+    if(!egg||!nurseryInt(egg.laidAt)||!nurseryInt(egg.hatchAt)||!nurseryInt(time)||time<egg.hatchAt||egg.hatchAt<egg.laidAt)return retry('目标蛋未就绪'); const disposition=nurseryEggDisposition(egg,c,time);
+    if(disposition!==(request.kind==='resolve'?'resolve':'collect'))return retry('实际处理条件已变化');
     if(request.kind==='resolve'){
       if(typeof game.openEgg!=='function')return reject('原生就绪蛋确认入口不可用');
       const key=JSON.stringify([request.scope,request.uid]),token={key,scope:request.scope,uid:request.uid,k:egg.k,id:egg.id,laidAt:egg.laidAt,hatchAt:egg.hatchAt,hatched,previous,oldEggs,grant:request.grant};
@@ -631,7 +631,7 @@
     usedNurseryReturn=request.action;
     const max=namespace.CONFIG?.MAX_LEVEL;
     if (!nurseryGrantIdentity(request,c,now)||!nurseryUid(request.uid)||!nurseryInt(max)||
-      !(request.reason==='idle-clear'||nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid)))return reject('授权范围无效');
+      !(request.reason==='idle-clear'||request.reason==='completed-blocker'||nurseryGrant.targets.has(request.uid)||nurseryGrant.parents.some(x=>x.uid===request.uid)))return reject('授权范围无效');
     if(!nurseryNativeIdle(c,'roster'))return retry('原生状态已变化');
     if (!Array.isArray(p?.mons)||p.mons.length>4||!Array.isArray(save.mons)||!Array.isArray(save.team)||!nurseryUnderValid(save)||typeof game.fromPension!=='function'||typeof game.storageFull!=='function'||typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true||game.storageFull()!==false)return retry('原生数据或PC容量待核实');
     const old=p.mons.map(x=>x?.mon);
@@ -648,14 +648,15 @@
     // settlement can advance the counter even when the same UIDs remain seated.
     if(nurseryGrant.feed?.breeding&&request.eggIndex!=null){const view=observe();if(view?.breeding?.eggIndex!==request.eggIndex)return retry('当前蛋序已变化');}
     if(purpose==='retire'){const r=observe();if(!r?.snapshotComplete||r.switchSafe!==true||target.id===game.DITTO||!nurseryGrant.queue.some(q=>q.uid===target.uid&&q.retireOnly)||nurseryGrant.parents.some(p=>p.uid===target.uid)||mode!==(nurseryGrant.mode==='breed'?'breed':'train'))return retry('取回已移除训练成员条件变化');}else if(nurseryGrant.queue.some(q=>q.uid===target.uid&&q.retireOnly))return reject('已移除训练成员仅允许取回');else if(purpose==='done'){
-      if(mode!=='train'||!['train','auto'].includes(nurseryGrant.mode)||nurseryGrant.targets.get(request.uid)!==request.target||!nurseryInt(request.target)||request.target<1||request.target>max||
-        target.level<request.target||old.some(m=>m.id===game.DITTO))return reject('原生达标条件未确认');
+      if(mode!=='train'||!['train','auto'].includes(nurseryGrant.mode)||nurseryGrant.targets.get(request.uid)!==request.target||!nurseryInt(request.target)||request.target<1||request.target>max)return reject('训练达标授权不符');
+      if(target.level<request.target||old.some(m=>m.id===game.DITTO))return retry('原生达标条件已变化');
       if(nurseryGrant.mode==='auto'){
         const roster=observe();
         if(!roster?.snapshotComplete||!Array.isArray(request.eggUids)||JSON.stringify(request.eggUids)!==JSON.stringify(p.eggs?.map(e=>e.uid))||request.hatched!==save.stats?.hatched)return retry('孵化槽或名单状态变化');
         const selection=nurseryRoster(nurseryGrant,roster);
         if(selection.mode!=='train'||nurseryGrant.parents.length&&!selection.incubKnown)return retry('当前原生条件已切换至繁育');
       }
+    }else if(purpose==='completed-blocker'){const r=observe(),first=r?.snapshotComplete&&root.PCG_NURSERY_CYCLE.completedBlocker(nurseryGrant,r);if(mode!=='train'||nurseryGrant.mode!=='auto'||r?.switchSafe!==true||target.level!==max||target.id===game.DITTO||first?.uid!==target.uid)return retry('名单外满级占位或实际轮换条件变化');
     }else if(purpose==='idle-clear'){const r=observe(),first=r?.snapshotComplete&&root.PCG_NURSERY_CYCLE.idleClear(nurseryGrant,r);
       if(mode!=='train'||nurseryGrant.mode!=='auto'||!nurseryGrant.parents.some(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto)||nurseryGrant.queue.some(q=>!q.retireOnly)||!r?.snapshotComplete||r.switchSafe!==true||!nurseryInt(r.eggCap)||r.eggCap<1||r.eggCap>4||!Array.isArray(r.eggs)||r.eggs.length!==r.eggCap||first?.uid!==target.uid)return retry('蛋位或空训练名单条件已变化');
     }else if(purpose==='isolate'){const r=observe(),selection=r?.snapshotComplete&&nurseryRoster(nurseryGrant,r),wanted=new Set(selection?.target?.map(m=>m.uid)),idleMixed=selection?.incubKnown&&!selection.breedingPossible&&r.eggs.length<r.eggCap&&r.residents.some(m=>!m.ditto&&m.breedingEligible===true);if(!selection||selection.decision?.kind==='unknown'&&!selection.target.length||r.switchSafe!==true||target.id!==game.DITTO||!nurseryGrant.parents.some(x=>x.uid===target.uid&&!x.retireOnly)||(nurseryGrant.mode==='breed'?'breed':selection.mode)!==mode||!(idleMixed||selection.target.length>0&&(mode==='train'||mode==='breed'&&wanted.has(target.uid)&&(r.residents.some(m=>!m.ditto&&!wanted.has(m.uid)&&m.breedingEligible!==false)||selection.target.some(m=>!m.ditto&&!r.residents.some(x=>x.uid===m.uid))))))return retry('暂退百变怪的混养条件已变化');

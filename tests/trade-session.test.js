@@ -467,3 +467,12 @@ test('暂停发生于原生调用返还前：持锁至本笔对账结束，避�
  assert.equal(h.calls.filter(([kind])=>kind==='post').length,1);
  assert.equal(h.calls.some(([kind])=>kind==='advance'),false);
 });
+
+test('交换只读恢复短暂失联返回待重试，而非无记录；恢复旧手动订单不提交新单',async()=>{
+ const h=fixture();await h.session.start(h.plan);for(let i=0;i<3;i++)await h.session.pulse();
+ const original=h.record(),before=h.calls.filter(x=>x[0]==='post').length;
+ let reads=0;const restored=T.create({...h.deps,manualOnly:true,actor:'new-page',load:()=>{if(++reads===1)throw Error('暂时不可用');return h.record();}});
+ assert.equal(await restored.restore('account'),null);assert.equal(restored.state().scope,null);assert.deepEqual(h.record(),original);
+ assert.equal(await restored.restore('account'),true);await restored.pulse();
+ assert.equal(h.calls.filter(x=>x[0]==='post').length,before);assert.equal(restored.state().counts.open,1);
+});

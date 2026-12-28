@@ -200,3 +200,24 @@ test('四个训练位占满而孵化器仅1/4：已离开库存的首亲代不�
  const move=C.plan(config,s,1000);assert.equal(move.kind,'remove');assert.equal(move.mode,'breed');assert.ok(residents.some(m=>m.uid===move.uid));assert.equal(move.replacement,parent.uid);
  assert.notEqual(C.plan(config,{...s,switchSafe:false},1000).kind,'remove');
 });
+
+test('自动轮换名单外满级暴飞龙卡位：满蛋有候补取回，空蛋且真实繁育可行也取回',()=>{
+ const max=mon('salamence',100,{breedingEligible:true}),training=[mon('r1',67,{breedingEligible:true}),mon('r2',71,{breedingEligible:true}),mon('r3',33,{breedingEligible:true})],
+  candidate=mon('next',83,{breedingEligible:true}),d=mon('ditto',100,{ditto:true}),p=mon('parent',100,{breedingEligible:true});
+ const config=cfg([...training,candidate].map(m=>({uid:m.uid,target:100})),{mode:'auto',parents:[{uid:d.uid},{uid:p.uid}]});
+ const s={...orig(),residents:[max,...training],candidates:[candidate,d,p],eggCap:4,eggs:Array.from({length:4},(_,i)=>({uid:'e'+i,ready:false})),switchSafe:true};
+ for(const snap of [s,{...s,eggs:s.eggs.slice(0,3)}]){
+  const intent=C.plan(config,snap,1000);assert.equal(intent.kind,'remove');assert.equal(intent.uid,max.uid);assert.equal(intent.reason,'completed-blocker');
+  assert.equal(C.plan(config,{...snap,pcFree:0},1000).kind,'wait');
+  assert.notEqual(C.plan({...config,mode:'train'},snap,1000).reason,'completed-blocker');
+  assert.notEqual(C.plan(config,{...snap,residents:[{...max,level:99},...training]},1000).reason,'completed-blocker');
+  assert.notEqual(C.plan({...config,parents:[...config.parents,{uid:max.uid}]},snap,1000).reason,'completed-blocker');
+  assert.notEqual(C.plan(config,{...snap,eggCap:null},1000).reason,'completed-blocker');
+ }
+ const after={...s,residents:training,candidates:[...s.candidates,max]};
+ assert.equal(C.plan(config,after,1000).uid,candidate.uid);
+ const breedPlan=C.plan(config,{...after,eggs:after.eggs.slice(0,3)},1000);
+ assert.equal(breedPlan.mode,'breed');assert.notEqual(breedPlan.uid,max.uid);
+ const noNeed={...config,queue:training.map(m=>({uid:m.uid,target:100})),parents:[]};
+ assert.notEqual(C.plan(noNeed,s,1000).reason,'completed-blocker');
+});

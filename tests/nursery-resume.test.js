@@ -112,3 +112,35 @@ test('训练移除标记随账号授权跨刷新，禁止再次入驻或达标�
  await assert.rejects(a.service.prepare(scope,r.session,{...proof,kind:'add',reason:'fill',mode:'train'},before));await assert.rejects(a.service.prepare(scope,r.session,{...proof,reason:'done',mode:'train'},before));
  const p=await a.service.prepare(scope,r.session,{...proof,reason:'retire',mode:'train'},before);assert.equal(p.intent.reason,'retire');
 });
+
+
+test('同名单只读恢复不需要后台排他锁，名单真失配必须重新取锁并暂停',async()=>{
+ const a=fixture(),scope='42:123|all',key=s=>'pcg.nursery.session.v2.'+String(require('../road-shiny.js').hash(s));
+ const runtime=require('./operation-port-fixture.cjs').runtime(a.storage),C=require('../operation-client.js'),service=R.create(a.storage,key,()=> 'one',C.create(runtime,{module:'nursery'})),other=C.create(runtime,{module:'candy'});
+ const r=await service.enable(scope,queue,true),lease=await other.hold(scope);assert.equal(lease.acquired,true);
+ assert.equal((await service.inspect(scope,queue)).session,r.session);assert.equal((await service.inspect(scope,queue)).active,true);
+ await assert.rejects(service.inspect(scope,[{uid:'x',target:51}]),{code:'BUSY'});assert.equal((await service.read(scope)).active,true);
+ await lease.release();assert.equal((await service.inspect(scope,[{uid:'x',target:51}])).active,false);
+});
+
+
+test('其他模块持锁时玩家手停先独立持久记录，刷新不恢复，旧会话禁止调用，新授权才允许',async()=>{
+ const a=fixture(),scope='42:123|all',key=s=>'pcg.nursery.session.v2.'+String(require('../road-shiny.js').hash(s));
+ const runtime=require('./operation-port-fixture.cjs').runtime(a.storage),C=require('../operation-client.js');let next=0;const service=R.create(a.storage,key,()=>String(++next),C.create(runtime,{module:'nursery'})),other=C.create(runtime,{module:'candy'});
+ const original=await service.enable(scope,queue,true),lease=await other.hold(scope);assert.equal(lease.acquired,true);assert.equal(await service.manualPause(scope,original.session),true);
+ assert.equal((await service.inspect(scope,queue)).active,false);assert.equal(a.memory[key(scope)].active,true,'原账本等待互斥锁，但明确手停已持久化');
+ await lease.release();const old={...proof,scope},snapshot={...before,scope};await assert.rejects(service.prepare(scope,original.session,old,snapshot));
+ const current=await service.enable(scope,queue,true);assert.notEqual(current.session,original.session);assert.equal((await service.inspect(scope,queue)).active,true);
+});
+
+test('满级占位取回只写入可证明的同账号单次日志，其他名单外居民不取得权限',async()=>{
+ const a=fixture(),q=[{uid:'next',target:100}],r=await a.service.enable(scope,q,false,[],'auto');
+ const m=(uid,level)=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,breedingEligible:true});
+ const snap={scope,observedAt:10,residents:[m('max',100),m('unlisted',99)],candidates:[m('next',40)],cap:2,eggs:[],eggCap:4,hatched:0,switchSafe:true,pcSpaceKnown:true,pcFree:1};
+ const intent={kind:'remove',uid:'max',scope,observedAt:10,residentUids:['max','unlisted'],hatched:0,eggUids:[],mode:'train',reason:'completed-blocker'};
+ await assert.rejects(a.service.prepare(scope,r.session,{...intent,uid:'unlisted'},snap));
+ await assert.rejects(a.service.prepare(scope,r.session,intent,{...snap,pcFree:0}));
+ const p=await a.service.prepare(scope,r.session,intent,snap);
+ const recovered=await fixture(a.memory).service.inspect(scope,q,[],'auto');assert.equal(recovered.pending.id,p.id);assert.equal(recovered.pending.intent.reason,'completed-blocker');
+ await assert.rejects(a.service.prepare(scope,r.session,intent,snap));
+});

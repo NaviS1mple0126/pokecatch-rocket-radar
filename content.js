@@ -257,11 +257,11 @@
   $('pc-offline-open').onclick = () => {
     if (!riskAccepted()||actions.busy || berryAuto.busy || autoOfflineHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
-    manualOfflineHold = offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();if(reservation.record?.fixedTarget){autoTrack=$('pc-auto-track').checked=false;roadPrefs.remember();}
+    manualOfflineHold = offlineHold = true; runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
   };
   // 手动/自动模式切换
-  const selectOfflineMode = mode => {
+  const selectOfflineMode = (mode,persist=true) => {
     const manual = mode !== 'auto';
     $('pc-offline-tab-manual').classList.toggle('on', manual);
     $('pc-offline-tab-auto').classList.toggle('on', !manual);
@@ -269,7 +269,7 @@
     $('pc-offline-tab-auto').setAttribute('aria-selected', String(!manual));
     $('pc-offline-manual-view').hidden = !manual;
     $('pc-offline-auto-view').hidden = manual;
-    try { chrome.storage.local.set({ 'pcg.offlineMode.v1': mode }); } catch {}
+    if(persist)try { chrome.storage.local.set({ 'pcg.offlineMode.v1': mode }); } catch {}
   };
   $('pc-offline-tab-manual').onclick = () => selectOfflineMode('manual');
   $('pc-offline-tab-auto').onclick = () => selectOfflineMode('auto');
@@ -281,17 +281,16 @@
     return { on: $('pc-offline-auto-v2').checked, cutMs: cut * 60000, limit, winRate,
       borrow: $('pc-sweep-borrow').checked, autoBan: $('pc-sweep-ban').checked };
   };
+  let offlinePrefsReady=false,offlinePrefsFlight=null,offlinePrefsRetryAt=0;
   const saveOfflineAutoCfg = async () => {
-    const c = offlineAutoCfg();
+    if(!offlinePrefsReady){$('pc-auto-state').textContent='正在恢复设置';return false;} const c = offlineAutoCfg();
     $('pc-auto-state').textContent = c.on ? '已启用' : '未启用';
     $('pc-auto-state').dataset.on = String(c.on);
     $('pc-offline-auto-v2').nextElementSibling.textContent = c.on ? '停止自动抓取' : '启用自动抓取';
-    try { await chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); } catch {}
-    try { await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch {}
-    updateUI();
+    try { await chrome.storage.local.set({ 'pcg.offlineAutoCfg.v1': c }); await window.PCG_OFFLINE_AUTO_V2_API?.setOn(c.on); } catch { $('pc-auto-state').textContent='设置保存待核实';return false; }
+    updateUI();return true;
   };
   if ($('pc-offline-auto-v2')) $('pc-offline-auto-v2').onchange = () => { saveOfflineAutoCfg(); };
-  // 地区中文名映射
   const REGIONS = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
   const REG_ORDER = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova', 'kalos'];
   // 胜率阈值：按钮组替代数字输入
@@ -312,19 +311,17 @@
     }
   };
   bindWinrateBtns();
-  // 勾选集合 + 持久化
   const SWEEP_SEL_KEY = 'pcg.sweepLegends.v1';
-  const sweepSelectedLegends = new Set();
+  const sweepSelectedLegends = new Set();let sweepSelectionReady=false,sweepSelectionFlight=null,sweepSelectionRetryAt=0,sweepSelectionRevision=0;
   const saveSweepSelection = () => {
-    try { chrome.storage.local.set({ [SWEEP_SEL_KEY]: [...sweepSelectedLegends] }); } catch {}
+    sweepSelectionRevision++;sweepSelectionReady=true;try { chrome.storage.local.set({ [SWEEP_SEL_KEY]: [...sweepSelectedLegends] }); } catch {}
   };
-  const loadSweepSelection = async () => {
+  const loadSweepSelection = () => {if(sweepSelectionReady||sweepSelectionFlight||Date.now()<sweepSelectionRetryAt)return sweepSelectionFlight;const rev=sweepSelectionRevision;return sweepSelectionFlight=(async()=>{
     try {
       const arr = (await chrome.storage.local.get(SWEEP_SEL_KEY))[SWEEP_SEL_KEY];
-      if (Array.isArray(arr)) { sweepSelectedLegends.clear(); for (const k of arr) if (typeof k === 'string') sweepSelectedLegends.add(k); }
-    } catch {}
-  };
-  // 扫荡按钮动态文本
+      if(rev!==sweepSelectionRevision)return;if (Array.isArray(arr)) { sweepSelectedLegends.clear(); for (const k of arr) if (typeof k === 'string') sweepSelectedLegends.add(k); }sweepSelectionReady=true;updateSweepStartLabel();if(catchableItems.length)renderSweepList($('pc-offline-catchable-list'));
+    } catch {sweepSelectionRetryAt=Date.now()+1500;}
+  })().finally(()=>{sweepSelectionFlight=null;});};
   function updateSweepStartLabel() {
     $('pc-sweep-ban').disabled = $('pc-sweep-borrow').disabled = !!window.PCG_LEGEND_SWEEP_API?.sweeping;
     const btn = $('pc-offline-sweep');
@@ -335,7 +332,6 @@
     btn.textContent = total ? `一键扫荡（已选 ${total} · 胜率 ≥ ${currentWinRate}%）` : '请先勾选扫荡目标';
     btn.disabled = !total;
   }
-  // 可抓神兽列表 + 按地区分组渲染
   let catchableItems = [];
   let pendingCatchable = null;
   function refreshCatchable() {
@@ -486,7 +482,7 @@
     if (!window.PCG_OFFLINE_AUTO_V2_API) { $('pc-offline-message').textContent = '自动版引擎未加载'; return; }
     // 开启自动版 + 扫荡
     $('pc-offline-auto-v2').checked = true;
-    await saveOfflineAutoCfg();
+    if(!await saveOfflineAutoCfg())return;
     api.setSweepList(selectedItems);
     const winRate = currentWinRate;
     const cutMs = Math.max(1, Math.min(120, Number($('pc-offline-auto-cut').value) || 8)) * 60000;
@@ -522,7 +518,7 @@
   // 自动版先完成原生结算，再恢复持久化队列；不依赖用户重新打开面板。
   const restoreSweep = async () => {
     const api = window.PCG_LEGEND_SWEEP_API;
-    if (!riskAccepted()||sweepRestorePending || !api?.resume || api.restoreIdle || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
+    void loadOfflinePrefs();void loadSweepSelection();if (!riskAccepted()||sweepRestorePending || !api?.resume || api.restoreIdle || api.sweeping || window.PCG_OFFLINE_AUTO_V2_API?.busy) return;
     const save = window.PCG_SAVE.read(true);
     if (!save?.trainer?.id || !document.querySelector('#screen-adventure.active,button[data-screen].active') ||
       [...document.querySelectorAll('.title-fx,.sleep-fx,.modal')].some(el => el.getClientRects().length)) return;
@@ -537,16 +533,18 @@
       });
       if (r?.ok) $('pc-offline-message').textContent = sweepResult(r);
     } catch (error) {
-      $('pc-offline-message').textContent = '扫荡已停止：' + (error.message || error);
+      $('pc-offline-message').textContent = '扫荡恢复待核实：' + (error.message || error);
     } finally {
       sweepRestorePending = false;
       if (!api.sweeping) { $('pc-offline-sweep').classList.remove('stop'); updateSweepStartLabel(); }
     }
   };
-  (async () => {
+  const loadOfflinePrefs=()=>{if(offlinePrefsReady||offlinePrefsFlight||Date.now()<offlinePrefsRetryAt)return offlinePrefsFlight;
+    $('pc-offline-auto-v2').disabled=true;$('pc-auto-state').textContent='正在恢复设置';
+    return offlinePrefsFlight=(async()=>{
     try {
       const m = (await chrome.storage.local.get('pcg.offlineMode.v1'))['pcg.offlineMode.v1'];
-      selectOfflineMode(m === 'auto' ? 'auto' : 'manual');
+      selectOfflineMode(m === 'auto' ? 'auto' : 'manual',false);
     } catch {}
     try {
       const cfg = (await chrome.storage.local.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
@@ -565,11 +563,10 @@
           for (const b of getWinrateBtns()) b.setAttribute('aria-pressed', String(Number(b.dataset.winrate) === currentWinRate));
         }
       }
-    } catch {}
-    // 恢复勾选状态
-    await loadSweepSelection();
-    updateSweepStartLabel();
-  })();
+      offlinePrefsReady=true;$('pc-offline-auto-v2').disabled=false;if(!cfg)$('pc-auto-state').textContent='未启用';
+    } catch {$('pc-auto-state').textContent='恢复设置待重试';offlinePrefsRetryAt=Date.now()+1500;return;}
+    await loadSweepSelection();updateSweepStartLabel();
+    })().finally(()=>{offlinePrefsFlight=null;});};void loadOfflinePrefs();
   function resumeOnline() {
     if (!manualOfflineHold) return;
     manualOfflineHold = false; offlineHold = autoOfflineHold; if (offlineHold) return;
@@ -685,7 +682,7 @@
       if (!save) { queuedRoadSelection = null; roadBrowser.pause('实时进度未恢复，暂停验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       restoreReselect(save); roadPrefs.sync(save);
       if (selection?.deferred) { const live = window.PCG_ROAD_SHINY.wildBase(save); if (selection.scope !== window.PCG_BERRIES.scope(save) || !live.ready || !live.live || live.base < selection.base || live.base >= selection.K) { queuedRoadSelection = null; selection = null; note.textContent = '账号或实时闪点已变化，请重新选择'; } }
-      if (!roadPrefs.ready) { queuedRoadSelection = null; roadBrowser.pause('读取当前账号设置中'); window.PCG_ROAD_DIAGNOSTIC.update($); return; }
+      if (!roadPrefs.ready) { if(selection&&selection.scope!==window.PCG_BERRIES.scope(save))note.textContent='账号或背包已变化，请重新选择';queuedRoadSelection = null; roadBrowser.pause('读取当前账号设置中'); window.PCG_ROAD_DIAGNOSTIC.update($); return; }
       reservation.settleCaptured(save, track);syncRoadActions();
       if (updateBerries(saved || save, selection, save)) { if (paintRoad && reservation.locked) reservation.render(save, window.PCG_ROAD_SHINY.wildBase(save).base, track, autoTrack && !offlineHold, targetBerryBusy); if (selection && (berryAuto.busy || targetBerryBusy)) { const live = window.PCG_ROAD_SHINY.wildBase(save); if (selection.scope !== window.PCG_BERRIES.scope(save) || !live.ready || !live.live || live.base < selection.base || live.base >= selection.K) { queuedRoadSelection = null; note.textContent = '账号或实时闪点已变化，请重新选择'; } else if (track?.restarted && window.PCG_TRACKING_CONTROLLER.round(track, save, live.base) !== 'ended') { queuedRoadSelection = null; note.textContent = '已进图，本轮结算前不能切换目标'; } else { queuedRoadSelection = {...selection, deferred:true, until:selection.until ?? Date.now()+30000}; note.textContent = '已记下选择，树果操作完成后自动复核'; } } roadBrowser.pause(); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
       queuedRoadSelection = null; if (!paintRoad && !selection && !track && !reservation.active && (!autoTrack || offlineHold)) return;
@@ -993,5 +990,5 @@
       padding.cancel(); pace.reset();
     }
   });
-  window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { runner?.cancel(); padding?.cancel();if(reservation.record?.fixedTarget){autoTrack=$('pc-auto-track').checked=false;roadPrefs.remember();} } updateUI(); });
+  window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { runner?.cancel(); padding?.cancel();pace.reset(); } updateUI(); });
 })();

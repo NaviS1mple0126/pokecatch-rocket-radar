@@ -125,3 +125,14 @@ test('已核实独立塔收蛋可由原生追加同一新成员至未满原始�
   assert.equal(h.bridge.nurseryEggAction(h.intent(state,'collect'),grant.grant).called,false);
  }
 });
+
+test('原生自动轮换独立复核满级名单外卡位、真实候补和电脑容量，拒绝未满级或名单内亲代',()=>{
+ for(const [level,mode,parent,full,allowed] of [[100,'auto',false,false,true],[99,'auto',false,false,false],[100,'train',false,false,false],[100,'auto',true,false,false],[100,'auto',false,true,false]]){
+  const h=nurseryHarness(),old=h.get();h.set({...old,pension:{...old.pension,open:{...old.pension.open,slots:2},mons:old.pension.mons.map(x=>x.mon.uid==='x'?{...x,mon:{...x.mon,level}}:x)}});h.setFull(full);
+  const s=h.bridge.nurseryCycle(['y']),g=h.bridge.nurseryArm(s.scope,[{uid:'y',target:100}],false,parent?[{uid:'x'}]:[],mode);
+  assert.equal(g.ok,true);
+  const intent={scope:s.scope,uid:'x',mode:'train',reason:'completed-blocker',residentUids:Array.from(s.residents,m=>m.uid),eggUids:Array.from(s.eggs,e=>e.uid),hatched:s.hatched};
+  assert.equal(h.bridge.nurseryReturn(intent,null,g.grant).called,allowed,JSON.stringify({level,mode,parent,full}));
+  assert.deepEqual(h.calls,allowed?[['remove','x']]:[]);
+ }
+});

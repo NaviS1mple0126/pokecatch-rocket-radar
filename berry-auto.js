@@ -38,7 +38,7 @@
           if (token !== generation) return;
           if (storage?.get) persistent = true;
           const value = stored?.[STORAGE_KEY];
-          settings = value && typeof value === 'object' && !Array.isArray(value) ? value : settings;
+          settings = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
           restore(settings[target]);
         } catch {
           if (token === generation) {
@@ -128,7 +128,7 @@
       selected = []; generation++; message = '已暂停所有自动续吃'; persist();
     }
     function candidates(save, now) {
-      if (!loaded || currentScope !== rules.scope(save) || shared) return [];
+      if (!loaded || reloadAt || currentScope !== rules.scope(save) || shared) return [];
       checkBlocked(save);
       return rules.due(save, selected, now, prefs).filter(key => !blocked[key] && now >= (retryAt.get(key) || 0) && options.allowKey?.(key, save, rules.plan(save,key,prefs[key],now)) !== false);
     }
@@ -144,7 +144,7 @@
       const valid = () => {
         const fresh = read();
         const current=rules.plan(fresh,key,prefs[key],clock());
-        return token === generation && account === rules.scope(fresh) && selected.includes(key) && !blocked[key] && current && current.stack===action?.stack;
+        return token === generation && !reloadAt && account === rules.scope(fresh) && selected.includes(key) && !blocked[key] && current && current.stack===action?.stack;
       };
       busy = true; message = '正在使用 ' + rules.catalog[key].name + '…';
       // 点击结果未确认时也保留冷却，避免存档延迟造成连续消耗。

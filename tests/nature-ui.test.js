@@ -1,11 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),P=require('../nature-planner.js'),U=require('../nature-ui.js');
 const dispatch=(key,value)=>({target:{closest:()=>({dataset:{[key]:value}})}});
 const mk=(i,taste={h:'atk',up:{spa:23},n:8,sw:{}})=>({uid:'m'+i,id:25,baseId:25,location:'pc',level:52,rank:3,shiny:true,td:2,taste,eligible:true,needsTopUp:!!taste});
-function fixture(ms=[mk(1)],rec={output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}}){
+function fixture(ms=[mk(1)],rec={output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}},review=null){
  let time=4000,scope='1:2|all',phase='off',working=false,blocked=null,cfg=null,spentFlavor=0,bp=500;
  const sc={scrollTop:0},el=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',checked:false,hidden:false,disabled:false,dataset:{},closest:()=>sc,innerHTML:'',textContent:''}]));
  const get=id=>el.get('pc-nature-'+id),starts=[],scans=[],status=[],stock=Object.fromEntries(P.ITEMS.map(k=>[k,100]));
  const sess={state:()=>({phase,working,blocked,cfg,spentRainbow:0,spentFlavor,spentBP:0}),pulse(){},stop(){phase='off';},async start(c){starts.push(c);cfg=c;phase='running';},async acknowledge(_,yes){if(yes)blocked=null;return !!yes;}};
+ if(review)sess.review=review;
  const snap=req=>{status.push(req);const m=ms.find(m=>m.uid===req.uid);if(!m)return {reason:'个体已离开'};
    return {scope,sourceReady:true,safe:true,observedAt:time,mon:m,stock,forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,req.horizon),recommendation:rec,shop:{bp,prices:P.prices}};};
  const bound=U.bind(id=>el.get(id),{session:sess,planner:P,clock:()=>time,scopeRead:()=>scope,visible:()=>true,
@@ -110,4 +111,11 @@ test('满足双本系双攻条件时，优先展示减速保留双攻的勇敢�
  get('mixed').onclick(dispatch('natureAttack','spa:spe'));assert.match(get('target-label').textContent,/冷静.*特攻.*速度/);assert.equal(f.starts.length,0);
  get('mixed').onclick(dispatch('natureAttack','atk:spe'));assert.match(get('target-label').textContent,/勇敢.*攻击.*速度/);assert.match(get('start').textContent,/确认补满攻击/);assert.equal(f.starts.length,0);
  await get('start').onclick();assert.equal(f.starts.length,1);assert.equal(f.starts[0].target.up,'atk');assert.equal(f.starts[0].target.dn,'spe');
+});
+
+test('性格操作记录首次读取失败后自动核实，不自动提交方块',async()=>{
+ let reads=0;const f=fixture([mk(1)],undefined,async()=>++reads>1);
+ const flush=()=>new Promise(r=>setImmediate(r));await flush();f.open('m1');assert.equal(f.get('start').disabled,true);
+ for(let i=0;i<16;i++){f.pulse();await flush();}
+ assert.equal(reads,2);assert.equal(f.get('start').disabled,false);assert.equal(f.starts.length,0);
 });

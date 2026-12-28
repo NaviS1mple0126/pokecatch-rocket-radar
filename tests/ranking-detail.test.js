@@ -137,7 +137,7 @@ test('native rank pill insertion is immediately after exact type/rarity badge ro
  assert.doesNotMatch(html,/background:url/);assert.match(html,/飞行系威力/);
  const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8'),native=css.split('/* 原生个体详情：按属性分行')[1].split('#pc-hud .pc-rank-row')[0];
  assert.match(native,/> \.dc-top > \.dc-id > \.pcg-rank-detail-link/);
- assert.match(native,/grid-template-columns:var\(--pcg-rank-type-width,3\.8em\) repeat\(2,minmax\(0,1fr\)\)/);assert.match(native,/width:fit-content/);assert.match(native,/max-width:min\(100%,18\.5em\)/);assert.match(native,/border-radius:6px/);assert.match(native,/font-size:14px/);assert.match(native,/color:var\(--pcg-rank-highlight/);assert.match(native,/background:var\(--pcg-rank-accent,#aab5c9\)/);assert.match(native,/background:transparent;border:0/);
+ assert.match(native,/grid-template-columns:var\(--pcg-rank-type-width,3\.8em\) repeat\(2,minmax\(0,1fr\)\)/);assert.match(native,/width:fit-content/);assert.match(native,/max-width:min\(100%,18\.5em\)/);assert.match(native,/border-radius:5px/);assert.match(native,/min-height:22px/);assert.match(native,/font-size:13px/);assert.match(native,/color:var\(--pcg-rank-highlight/);assert.match(native,/background:var\(--pcg-rank-accent,#aab5c9\)/);assert.match(native,/background:transparent;border:0/);
 });
 
 test('computer rank chips use Chinese labels and uniform native attribute colors',()=>{
@@ -146,14 +146,14 @@ test('computer rank chips use Chinese labels and uniform native attribute colors
 });
 
 
-test('长短属性统一分行与威力/综合两列，名次按钮保留完整无障碍名称和原跳转参数',()=>{
+test('原生属性色齐全时按徽章次序紧凑两行，名次按钮保留完整无障碍名称和原跳转参数',()=>{
  const D=runtime().PCG_RANK_DETAIL,types=[{type:'psychic',label:'超能力',powerRank:17,powerScore:150,combinedRank:31,combinedScore:180},{type:'fairy',label:'妖精',powerRank:8,powerScore:170,combinedRank:16,combinedScore:190}];
  const html=D.markup({types},'',new Map([['psychic','#ff0066'],['fairy','#ffaacc']]));
  assert.doesNotMatch(html,/pcg-rank-detail-head|<span>属性<\/span>/);assert.equal((html.match(/class="pcg-rank-detail-row"/g)||[]).length,2);
- assert.match(html,/--pcg-rank-type-width:3\.8em/);assert.equal((html.match(/class="pcg-rank-detail-type"/g)||[]).length,2);assert.match(html,/<span class="pcg-rank-detail-type">超能力<\/span>/);
+ assert.match(html,/data-compact="true"/);assert.doesNotMatch(html,/class="pcg-rank-detail-type"/);assert.match(html,/aria-label="超能力属性排名"/);
  for(const [type,label,mode,rank] of [['psychic','超能力','power',17],['psychic','超能力','combined',31],['fairy','妖精','power',8],['fairy','妖精','combined',16]]){
  const key=mode==='power'?'威力':'综合';assert.match(html,new RegExp('data-rank-mode="'+mode+'" data-rank-type="'+type+'"[^>]*aria-label="'+label+'系'+key+'第'+rank+'名，打开理论实力榜"><span class="pcg-rank-detail-metric">'+key+'</span><b>第'+rank+'名</b>'));}
- const one=D.markup({types:[{type:'ice',label:'冰',powerRank:2,powerScore:10,combinedRank:null,combinedScore:null}]});assert.match(one,/--pcg-rank-type-width:2\.1em/);assert.match(one,/冰系综合暂无/);assert.equal((one.match(/data-rank-mode=/g)||[]).length,1);
+ const one=D.markup({types:[{type:'ice',label:'冰',powerRank:2,powerScore:10,combinedRank:null,combinedScore:null}]});assert.match(one,/data-compact="false"/);assert.match(one,/<span class="pcg-rank-detail-type">冰<\/span>/);assert.match(one,/冰系综合暂无/);assert.equal((one.match(/data-rank-mode=/g)||[]).length,1);
 });
 
 
@@ -165,4 +165,12 @@ test('排名行使用真实原生底色，不压暗；亮色与暗色均选择4.
    const p=D.rankPalette(color);for(const fg of [p.ink,p.highlight]){const a=lum(p.accent),b=lum(fg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,color+' / '+fg);}
  }
  assert.equal(D.rankPalette('background:url(bad)').accent,'#aab5c9');
+});
+
+test('双色顺序与真正的原生徽章一致；颜色缺失或同色则保留属性名',()=>{
+ const D=runtime().PCG_RANK_DETAIL,types=[{type:'psychic',label:'超能力',powerRank:17,powerScore:150,combinedRank:31,combinedScore:180},{type:'fairy',label:'妖精',powerRank:8,powerScore:170,combinedRank:16,combinedScore:190}];
+ const ordered=D.markup({types},'',new Map([['fairy','#da83ae'],['psychic','#f34a87']]));
+ assert.ok(ordered.indexOf('妖精属性排名')<ordered.indexOf('超能力属性排名'));assert.match(ordered,/data-compact="true"/);
+ const fallback=D.markup({types},'',new Map([['psychic','#abc'],['fairy','#aabbcc']]));
+ assert.match(fallback,/data-compact="false"/);assert.match(fallback,/<span class="pcg-rank-detail-type">超能力<\/span>/);
 });

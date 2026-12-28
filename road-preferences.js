@@ -25,26 +25,30 @@
     }
     return result;
   }
-  function create({ read, apply, changed, storage = root.chrome?.storage?.local }) {
-    let key = '', revision = 0, ready = false;
+  function create({ read, apply, changed, storage = root.chrome?.storage?.local, clock = Date.now }) {
+    let key = '', revision = 0, ready = false, loading = false, retryAt = 0;
     const defaults = read();
     async function sync(save) {
       const scope = root.PCG_BERRIES.scope(save), next = scope && 'pcg.roadPreferences.v1.' + scope;
-      if (!next || next === key) return;
-      key = next; ready = false;
-      const rev = ++revision;
-      apply(JSON.parse(JSON.stringify(defaults)));
+      if (!next || (next === key && (ready || loading || clock() < retryAt))) return;
+      if (next !== key) {
+        key = next; ready = false; retryAt = 0;
+        apply(JSON.parse(JSON.stringify(defaults)));
+      }
+      const rev = ++revision; loading = true;
       try {
         const data = await storage.get(next);
         if (key !== next || rev !== revision) return;
         const restored = restoreOptions(defaults, data[next]);
         if (restored) apply(restored);
-        ready = true; changed();
-      } catch { if (key === next && rev === revision) { ready = true; changed(); } }
+        ready = true; loading = false; retryAt = 0; changed();
+      } catch {
+        if (key === next && rev === revision) { loading = false; retryAt = clock() + 1500; changed(); }
+      }
     }
     function remember() {
       if (!key) return;
-      revision++; ready = true;
+      revision++; ready = true; loading = false; retryAt = 0;
       const snapshot = read();
       return storage?.set?.({ [key]: snapshot })?.catch?.(() => {});
     }
@@ -73,20 +77,31 @@
     }
     return state;
   }
-  function reselect({ get, reset, apply, changed, storage = root.chrome?.storage?.local }) {
-    let key = '', revision = 0;
+  function reselect({ get, reset, apply, changed, storage = root.chrome?.storage?.local, clock = Date.now }) {
+    let key = '', revision = 0, ready = false, loading = false, retryAt = 0;
     return {
-      sync(save) {
+      async sync(save) {
         const scope = root.PCG_BERRIES.scope(save), next = scope && 'pcg.reselect.' + scope;
-        if (!next || next === key) return;
-        key = next; const rev = ++revision;
-        apply({ enabled: false, seconds: 30 }); reset();
-        Promise.resolve(storage?.get(next)).then(data => {
-          if (revision !== rev || key !== next || !data?.[next]) return;
-          apply(data[next]); changed();
-        }).catch(() => {});
+        if (!next || (next === key && (ready || loading || clock() < retryAt))) return;
+        if (next !== key) {
+          key = next; ready = false; retryAt = 0;
+          apply({ enabled: false, seconds: 30 }); reset();
+        }
+        const rev = ++revision; loading = true;
+        try {
+          const data = await storage.get(next);
+          if (revision !== rev || key !== next) return;
+          if (data?.[next]) apply(data[next]);
+          ready = true; loading = false; retryAt = 0; changed();
+        } catch {
+          if (revision === rev && key === next) { loading = false; retryAt = clock() + 1500; }
+        }
       },
-      remember() { revision++; if (key) storage?.set({ [key]: get() })?.catch?.(() => {}); reset(); changed(); }
+      remember() {
+        revision++; ready = true; loading = false; retryAt = 0;
+        if (key) storage?.set({ [key]: get() })?.catch?.(() => {});
+        reset(); changed();
+      }
     };
   }
   root.PCG_ROAD_PREFERENCES = { create, bind, reselect };

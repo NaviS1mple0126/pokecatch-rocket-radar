@@ -100,8 +100,8 @@ test('主入口明确选取目标后暂停和取消不能偷偷恢复自动补�
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
 
-test('空闲浏览全部闪点手选一次后只运行该形态，不开启持续自动补图鉴',()=>{
- const h=boot(),get=id=>h.elements.get('pc-'+id);assert.equal(get('auto-track').checked,false);
+test('空闲浏览全部闪点手选一次后只运行该形态，不开启持续自动补图鉴',async()=>{
+ const h=boot({storage:{get:async()=>({}),set:async()=>{}}}),get=id=>h.elements.get('pc-'+id);await new Promise(setImmediate);h.tick();assert.equal(get('auto-track').checked,false);
  get('road-browse-all').onclick();h.tick();const row=get('list').rows.find(r=>r.dataset.id==='25');assert.ok(row&&!row.disabled);row.onclick();h.tick();
  assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
@@ -135,9 +135,9 @@ test('旧闪点已捕获但尚未交接的预约优先真实入包计数而非�
  assert.equal(h.api.record.count,1);assert.equal(h.captured.length,1);assert.equal(h.api.record.needsNext,true);
 });
 
-test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不自动复启',()=>{
- const h=boot({empty:true}),get=id=>h.elements.get('pc-'+id);
- h.tick();assert.equal(get('road-task-actions').hidden,true);
+test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不自动复启',async()=>{
+ const h=boot({empty:true,storage:{get:async()=>({}),set:async()=>{}}}),get=id=>h.elements.get('pc-'+id);
+ await new Promise(setImmediate);h.tick();assert.equal(get('road-task-actions').hidden,true);
  get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);
  assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.equal(get('road-task-more').textContent,'停止补图鉴');assert.equal(get('road-task-stop').textContent,'确认停止');assert.match(get('road-task-confirm-message').textContent,/确认停止自动补图鉴/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.equal(get('road-task-actions').hidden,true);

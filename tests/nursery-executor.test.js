@@ -291,3 +291,19 @@ test('持久准备后或原生发送后断开：保留本次意图，不重做�
   await h.advance(5000);assert.equal(h.actions.length,send?1:0);
  }
 });
+
+
+test('原生调用前写入一时失败且回读原授权无待核实动作：保留运行，重新核对后只执行一次',async()=>{
+ const h=fixture({coordinated:true,residents:[],candidates:[],eggs:[{uid:'egg',ready:true,disposition:'collect'}]});await h.enable([],true);
+ const prepare=h.journal.prepare;let failures=1;h.journal.prepare=(...a)=>failures-- >0?Promise.reject(Error('暂时写入失败')):prepare(...a);
+ await h.advance();await wait();assert.equal(h.executor.phase,'armed');assert.equal((await h.journal.read(h.scope)).pending,null);assert.equal((await h.journal.read(h.scope)).active,true);assert.deepEqual(h.actions,[]);
+ for(let i=0;i<6;i++)await h.advance(1500);assert.deepEqual(h.actions,[['collect','egg']]);assert.equal(h.executor.phase,'armed');assert.equal((await h.journal.read(h.scope)).pending,null);
+});
+
+
+test('明确收蛋授权仍有效，蛋位或就绪条件在原生调用前变化只重规划；账号变化不重试',()=>{
+ const {advancedEggHarness}=require('./native-navigation-harness.cjs');const h=advancedEggHarness({resolved:true,shiny:false}),old=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(old.scope,[],true),initial=h.get();
+ h.set({...initial,pension:{...initial.pension,eggs:[...initial.pension.eggs,{...initial.pension.eggs[0],uid:'new-ready',k:99}]}});
+ const rejected=h.bridge.nurseryEggAction(h.intent(old,'collect'),g.grant);assert.equal(rejected.called,false);assert.equal(rejected.retryable,true);assert.deepEqual(h.calls,[]);
+ h.set(initial);const live=h.bridge.nurseryCycle([],true);assert.equal(h.bridge.nurseryEggAction(h.intent(live,'collect'),g.grant).ok,true);assert.deepEqual(h.calls,[['collect','egg']]);
+});

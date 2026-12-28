@@ -246,8 +246,8 @@ test('原生finished提前返回时即使本步骤已核实也不能显示完成
  const h=fixture(),f=sessionFixture(h,{}, {act:(i,g)=>({...h.bridge.candyAct(i,g),finished:true})}),s=h.read(),o=opts(11),q=P.plan(s,o);
  assert.ok(await f.session.start(s,o,q.use));await f.step(8);assert.equal(h.calls.length,1);assert.equal(f.session.state().phase,'paused');assert.equal(f.session.state().spent['exp-candy-s'],1);assert.equal(f.session.state().before.mon.level,10);
 });
-async function uiFixture(native,store={}){
- const {boot}=require('./hud-selection-fixture.cjs'),storage={get:async k=>typeof k==='string'?{[k]:structuredClone(store[k])}:structuredClone(store),set:async m=>Object.assign(store,structuredClone(m))};
+async function uiFixture(native,store={},beforeRead=()=>{}){
+ const {boot}=require('./hud-selection-fixture.cjs'),storage={get:async k=>{beforeRead(k);return typeof k==='string'?{[k]:structuredClone(store[k])}:structuredClone(store);},set:async m=>Object.assign(store,structuredClone(m))};
  const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
  native.advance(h.ctx.Date.now()-native.native.Date.now());
  const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();},fast=async()=>{h.advance(150);native.advance(150);h.pulse();await flush();await flush();};
@@ -702,4 +702,13 @@ test('真实糖果培养界面：等待领奖的地下通道记录不使名单�
  el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
  assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.equal(el('candy-page-wrap').hidden,true);assert.doesNotMatch(el('candy-status').textContent,/名单待核实|成员记录暂不可核实/);
  el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});assert.equal(el('candy-detail').hidden,false);assert.match(el('candy-budget').innerHTML,/Lv\.10/);assert.equal(native.calls.length,0);
+});
+
+test('糖果保留设置短暂读取失败后恢复原值，核实完成前不扣糖',async()=>{
+ const native=fixture(),key='pcg.candy.settings.v1:'+encodeURIComponent(native.scope);
+ let unavailable=true,reads=0;
+ const reserve={...stocks(),'rare-candy':3},f=await uiFixture(native,{[key]:{policy:'saveRare',rareValue:4000000,reserve}},k=>{if(k===key){reads++;if(unavailable)throw Error('暂时不可用');}});
+ f.pick('y');assert.equal(f.el('candy-start').disabled,true);assert.equal(native.calls.length,0);
+ unavailable=false;for(let i=0;i<5;i++)await f.step(600);
+ assert.ok(reads>=2);assert.equal(String(f.el('candy-reserve-rare-candy').value),'3');assert.equal(native.calls.length,0);
 });

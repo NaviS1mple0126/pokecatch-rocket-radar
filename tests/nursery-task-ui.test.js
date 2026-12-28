@@ -16,9 +16,10 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
       capacity:{known:m.familyRemaining!==null,remaining:m.familyRemaining===undefined?3:m.familyRemaining,owned:m.familyOwned??2,familyKey:'family'+(m.eggSpecies??m.id)}}));
     return {known:false,eggIndex:10,opportunities,ownedMatchesKnown:true,ownedMatches:[],watchedUids:Array.from(options?.watchUids||[]),...breedingProjection};
   };
-  const storage={get:async k=>k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory)),set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
+  const storage={get:async k=>{if(typeof k==='string'&&k.startsWith('pcg.nursery.queue.v1.')&&paddingHooks?.failQueueRead>0){paddingHooks.failQueueRead--;throw Error('模拟暂时存储失联');}return k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory));},set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
     if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
+    if(paddingHooks?.runtime)ctx.chrome.runtime=paddingHooks.runtime;
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
     ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false,feeding=false,options)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,breeding:projection(uids,options),switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
@@ -26,7 +27,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
       const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({eggSpecies:m.id,familyRemaining:3,...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>(!uids.length||uids.includes(m.uid))&&(!ids.length||ids.includes(m.id)));
       const slice=rows.slice(offset,offset+limit);return {scope,complete:true,unlocked:true,rows:slice,total:rows.length,offset,nextOffset:offset+slice.length<rows.length?offset+slice.length:null};
     };
-    ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryArm=(s,queue,eggs,parents,mode,feed)=>{arms.push({scope:s,queue:JSON.parse(JSON.stringify(queue)),eggs,parents:JSON.parse(JSON.stringify(parents)),mode,feed:JSON.parse(JSON.stringify(feed||{enabled:false,fruits:{},fullOnly:false}))});if(paddingHooks?.armRejects>0){paddingHooks.armRejects--;return {ok:false};}return {ok:true,grant:1,expires:ctx.Date.now()+60000};};
     ctx.PCG_NATIVE_NAVIGATION.nurseryDisarm=()=>({ok:true});
     ctx.PCG_NATIVE_NAVIGATION.nurseryEggAction=intent=>{eggCalls.push(intent.uid);eggs=eggs.filter(e=>e.uid!==intent.uid);hatched++;return {called:true,ok:true,uid:intent.uid};};
     ctx.PCG_NATIVE_NAVIGATION.nurseryReturn=intent=>{const m=residents.find(x=>x.uid===intent.uid);if(!m)return {called:false,retryable:true};returns.push({uid:intent.uid,reason:intent.reason});residents=residents.filter(x=>x.uid!==m.uid);candidates=[...candidates,m];return {called:true,ok:true,uid:m.uid};};
@@ -831,4 +832,36 @@ test('繁育名单实时核对 UID：交换离开的旧亲代不显示旧电脑�
  a.projection({eggs:[],opportunities:[{uid:'togepi-old',eggId:null,reason:'亲代不在当前背包或培育屋',capacity:{known:false,reason:'亲代不在当前背包或培育屋'}}]});
  await tick(2200);assert.match(get('parents').innerHTML,/亲代不在当前库存/);assert.match(get('parents').innerHTML,/不在当前库存/);assert.doesNotMatch(get('parents').innerHTML,/Lv\.20 · 亲代 · 电脑/);
  get('pick').onclick();assert.match(get('parent-target').innerHTML,/togekiss-new/);assert.doesNotMatch(get('parent-target').innerHTML,/togepi-old/);
+});
+
+
+test('刷新时另一模块持有同账号后台凭证：读取原托管授权不抢锁，后续保持开启',async()=>{
+ const memory={},scope='42:123|all',storage={get:async k=>typeof k==='string'?{[k]:structuredClone(memory[k])}:Object.fromEntries(k.map(x=>[x,structuredClone(memory[x])])),set:async v=>Object.assign(memory,structuredClone(v))};
+ const runtime=require('./operation-port-fixture.cjs').runtime(storage),client=require('../operation-client.js').create(runtime,{module:'candy'}),a=page(memory,scope,true,[],{runtime});
+ await start(a);a.h.lifecycle('pagehide',{persisted:false});await wait();const key=Object.keys(memory).find(k=>k.startsWith('pcg.nursery.session.v2.')),session=memory[key].session;
+ const held=await client.hold(scope);assert.equal(held.acquired,true);
+ const b=page(memory,scope,true,[],{runtime}),get=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.equal(memory[key].active,true);assert.equal(memory[key].session,session);assert.match(get('start').textContent,/自动托管 · 开/);assert.deepEqual(b.returns,[]);
+ await held.release();for(let i=0;i<4;i++){b.h.advance(1500);b.h.tick();await wait();}assert.equal(b.arms.length,1);assert.equal(memory[key].active,true);assert.equal(memory[key].session,session);
+});
+
+test('普通刷新名单存储一时读取失败或原生授权临时拒绝：保留旧会话，恢复后自动接管；人工暂停不恢复',async()=>{
+ const memory={},scope='42:123|all',a=page(memory,scope);await start(a);a.h.lifecycle('pagehide',{persisted:false});await wait();
+ const key=Object.keys(memory).find(k=>k.startsWith('pcg.nursery.session.v2.')),session=memory[key].session;
+ const b=page(memory,scope,true,[],{failQueueRead:1,armRejects:1}),get=k=>b.get('pc-nursery-task-'+k);await wait();
+ for(let i=0;i<8;i++){b.h.advance(1700);b.h.tick();await wait();assert.equal(memory[key].active,true);assert.equal(memory[key].session,session);}
+ assert.equal(b.arms.length,2);assert.match(get('start').textContent,/自动托管 · 开/);assert.match(get('queue').innerHTML,/小火龙.*55/);
+ get('start').onclick();await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(memory[key].active,false);
+ const c=page(memory,scope);await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.arms.length,0);
+});
+
+
+test('恢复过程中同账号后台占锁，明确点击暂停立即持久化，刷新后不得自行复活',async()=>{
+ const memory={},scope='42:123|all',storage={get:async k=>typeof k==='string'?{[k]:structuredClone(memory[k])}:Object.fromEntries(k.map(x=>[x,structuredClone(memory[x])])),set:async v=>Object.assign(memory,structuredClone(v))};
+ const runtime=require('./operation-port-fixture.cjs').runtime(storage),client=require('../operation-client.js').create(runtime,{module:'candy'}),a=page(memory,scope,true,[],{runtime});
+ await start(a);a.h.lifecycle('pagehide',{persisted:false});await wait();const lease=await client.hold(scope);assert.equal(lease.acquired,true);
+ const b=page(memory,scope,true,[],{runtime,armRejects:5}),get=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1500);b.h.tick();await wait();assert.match(get('start').textContent,/自动托管 · 开/);
+ get('start').onclick();await wait();assert.match(get('start').textContent,/自动托管 · 关/);b.h.lifecycle('pagehide',{persisted:false});
+ const c=page(memory,scope,true,[],{runtime});await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.arms.length,0);
+ await lease.release();for(let i=0;i<4;i++){c.h.advance(1500);c.h.tick();await wait();}assert.equal(c.arms.length,0);assert.match(c.get('pc-nursery-task-start').textContent,/自动托管 · 关/);
 });

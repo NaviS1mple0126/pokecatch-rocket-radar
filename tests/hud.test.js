@@ -387,3 +387,21 @@ test('指定目标显示追踪/改追的明确行动，保留距离、禁用行�
  html=ui.candidate(fruit,opts);assert.match(html,/本次用果并改追/);assert.match(html,/需谜芝果/);assert.doesNotMatch(html,/无需额外用果/);
  html=ui.candidate(fruit,{...opts,readOnly:true});assert.doesNotMatch(html,/本次用果并改追/);assert.match(html,/未实际生效/);
 });
+
+test('路闪与中断重选首次读取失败按同账号重试，保留旧授权并尊重手停', async () => {
+  for (const mode of ['road','reselect']) {
+    const h=load(), save={trainer:{id:42,since:17}};
+    let time=0, reads=0, writes=0, state=mode==='road'?{autoTrack:false,roadMode:'idle'}:{enabled:false,seconds:30};
+    const enabled=mode==='road'?{autoTrack:true,roadMode:'automatic'}:{enabled:true,seconds:60};
+    const opts={read:()=>state,get:()=>state,apply:value=>{state=value;},changed(){},reset(){},clock:()=>time,
+      storage:{get:async key=>{if(++reads===1)throw Error('短暂失联');return {[key]:enabled};},set:async()=>{writes++;}}};
+    const prefs=mode==='road'?h.PCG_ROAD_PREFERENCES.create(opts):h.PCG_ROAD_PREFERENCES.reselect(opts);
+    await prefs.sync(save);
+    if(mode==='road')assert.equal(prefs.ready,false);
+    await prefs.sync(save);assert.equal(reads,1);
+    time+=1500;await prefs.sync(save);
+    assert.equal(mode==='road'?state.autoTrack:state.enabled,true);assert.equal(writes,0);
+    state=mode==='road'?{autoTrack:false,roadMode:'idle'}:{enabled:false,seconds:60};await prefs.remember();
+    time+=1500;await prefs.sync(save);assert.equal(mode==='road'?state.autoTrack:state.enabled,false);assert.equal(reads,2);assert.equal(writes,1);
+  }
+});
