@@ -16,7 +16,7 @@
     const waiting=(reason,pending)=>({ok:false,clicked:false,reason,...(pending?{pending}:{})});
     async function peek(save=read()){
       if(coordinate?.busy)return undefined;
-      const scope=scopeOf(save);if(!scope||!storage?.get)return null;
+      if(!storage?.get)return null;const scope=scopeOf(save);if(!scope)return null;
       try{
         const rec=(await storage.get(journalKey(scope)))?.[journalKey(scope)]??null;
         if(coordinate?.busy)return undefined;

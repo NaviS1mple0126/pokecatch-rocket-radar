@@ -34,6 +34,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
     ctx.PCG_NATIVE_NAVIGATION.nurseryDismiss=()=>({ok:true});
   }});
   const get=id=>h.elements.get(id);
+  h.ctx.PCG_NURSERY_MONITOR.materialize(get);
   for(const k of ['type','mode','search','owned','prev','next'])get('pc-rank-'+k).addEventListener=()=>{};
   get('pc-rank-rows').getClientRects=()=>[];get('pc-nursery-body').getClientRects=()=>[{}];get('pc-nursery-task-queue').getClientRects=()=>[{}];
   if(openGrowth)get('pc-tab-growth').onclick();

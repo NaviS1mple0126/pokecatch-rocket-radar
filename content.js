@@ -95,6 +95,7 @@
     $('pc-target-berry-status').textContent = targetBerryFeedback = message;
   }
   function targetBerryPlan(save = readTargetBerry(), now = Date.now()) {
+    if(roadPrefs.issue)return {ready:false,reason:roadPrefs.issue};
     if(berryAuto.state(save).pending)return {ready:false,reason:'上次用果结果待核实，请在果子管理核对'};
     const result=rawTargetBerryPlan(save,now);
     return result.ready&&!berryAuto.canSpend(save,result.key)?{...result,ready:false,reason:'已达保底库存、使用待核实或背包尚未就绪'}:result;
@@ -229,7 +230,7 @@
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
   function nurseryTrackReason() {
-    if (!riskAccepted()) return '请先确认版本使用风险'; if (!roadPrefs.ready) return '正在读取路闪账号设置';
+    if (!riskAccepted()) return '请先确认版本使用风险'; if (!roadPrefs.ready) return roadPrefs.issue||'正在核实路闪账号设置';
     if (runner?.critical || runner?.busy || padding?.busy || padding?.returner.active) return '路闪正在准备进图或垫步交接';
     if (!autoTrack) return '';
     if (targetBerryPending()) return '路闪目标树果操作优先';
@@ -249,10 +250,11 @@
     lock: scope => !waitReason(false) && actions.acquire(owner,scope),
     unlock: lease => actions.release(lease)
   });
-  const natureUI = window.PCG_NATURE_UI?.mount($, growthOptions('nature'));
-  const candyUI = window.PCG_CANDY_UI?.mount($, growthOptions('candy'));
-  const growth=()=>growthCenter ||= window.PCG_NURSERY_MONITOR.centerBind($,{task:nurseryTask,candy:candyUI,openNature,refreshBerry:()=>window.PCG_BERRY_UI.update($('pc-berry-list'),berryAuto.state(window.PCG_BERRIES.read()))}), openNature=target=>{const scope=window.PCG_RANKING?.nativeScope?.(target.scope);if(!scope||!natureUI?.canOpen?.())return false;shell.toggle(true);selectTab('growth');growth().showNature();return natureUI.openTarget?.({...target,scope})===true;}; $('pc-tab-growth').onclick = () => { selectTab('growth'); growth().pulse(true); nurseryTask.tick(); };
+  let natureUI=null,candyUI=null;
+  const growth=()=>{if(!growthCenter){window.PCG_NURSERY_MONITOR.materialize($);natureUI=window.PCG_NATURE_UI?.mount($,growthOptions('nature'));candyUI=window.PCG_CANDY_UI?.mount($,growthOptions('candy'));growthCenter=window.PCG_NURSERY_MONITOR.centerBind($,{task:nurseryTask,candy:candyUI,openNature,refreshBerry:()=>window.PCG_BERRY_UI.update($('pc-berry-list'),berryAuto.state(window.PCG_BERRIES.read()))});}return growthCenter;};
+  const openNature=target=>{const scope=window.PCG_RANKING?.nativeScope?.(target.scope);if(!scope)return false;growth();if(!natureUI?.canOpen?.())return false;shell.toggle(true);selectTab('growth');growth().showNature();return natureUI.openTarget?.({...target,scope})===true;}; $('pc-tab-growth').onclick = () => { selectTab('growth'); growth().pulse(true); nurseryTask.tick(); };
   const rankDetail = window.PCG_RANK_DETAIL?.bind(target => { shell.toggle(true); $('pc-tab-growth').onclick(); return growthCenter?.focusRanking(target) === true; }, {openNature});
+  const taskStatus=window.PCG_TASK_STATUS.bind($,{visible:()=>!$('pc-panel').hidden&&!document.hidden,open:id=>{if(id==='road'||id==='settings')$('pc-tab-road').onclick();else if(id==='trade')$('pc-subtab-trade').onclick();else if(id==='offline')$('pc-tab-offline').onclick();else{$('pc-tab-growth').onclick();growth().show(id==='nursery'?'nursery':id);}},read:save=>{if(!save)return null;const scope=window.PCG_TRADE_PLAN.account(save),b=berryAuto.state(save),target=reservation.record||track,region=window.PCG_BERRIES.scope(save),scoped=roadPrefs.scope===region;return {scope,settings:(scoped&&roadPrefs.issue)||(reselectPrefs.scope===region&&reselectPrefs.issue),road:scoped&&(autoTrack||target?.scope===region&&roadMode!=='idle')?{enabled:autoTrack,target:!!target,issue:roadPrefs.issue||target?.failure,waiting:offlineHold||!roadPrefs.canExecute||track?.riskPaused,reason:offlineHold?'等待离线任务结束':padding?.active?'快速垫步中':target?.name}:null,berry:b.loaded&&b.scope===region&&b.rows.some(r=>r.selected)?{enabled:b.enabled,needsReview:!!b.pending,reason:b.pending?'上次用果结果待核实':''}:null,nursery:nurseryTask.todaySummary(scope),candy:candyUI?.taskSummary?.(scope),nature:natureUI?.taskSummary?.(scope),trade:tradePage?.todaySummary?.(scope),offline:window.PCG_OFFLINE_AUTO_V2_API?.todaySummary?.(save)||window.PCG_LEGEND_SWEEP_API?.todaySummary?.(window.PCG_BERRIES.scope(save))};}});
   $('pc-tab-road').onclick = () => { selectTab('road'); updateUI(); }; $('pc-tab-offline').onclick = () => selectTab('offline');
   $('pc-offline-open').onclick = () => {
     if (!riskAccepted()||actions.busy || berryAuto.busy || autoOfflineHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
@@ -677,12 +679,13 @@
       if (selection && !targetBerryBusy) { berryOpportunity = null; opportunityScanKey = ''; }
       const saved = window.PCG_SAVE && window.PCG_SAVE.read(true);
       const save = window.PCG_NATIVE_NAVIGATION ? window.PCG_NATIVE_NAVIGATION.read() : saved;
+      taskStatus.pulse(save);
       journal.sync(save);roadRecovery.sync(save);
       if (paintRoad) journalUI.render();
       if (!save) { queuedRoadSelection = null; roadBrowser.pause('实时进度未恢复，暂停验证闪点'); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); $('pc-status').innerText = '等待实时进度恢复，暂不切图'; return; }
       restoreReselect(save); roadPrefs.sync(save);
       if (selection?.deferred) { const live = window.PCG_ROAD_SHINY.wildBase(save); if (selection.scope !== window.PCG_BERRIES.scope(save) || !live.ready || !live.live || live.base < selection.base || live.base >= selection.K) { queuedRoadSelection = null; selection = null; note.textContent = '账号或实时闪点已变化，请重新选择'; } }
-      if (!roadPrefs.ready) { if(selection&&selection.scope!==window.PCG_BERRIES.scope(save))note.textContent='账号或背包已变化，请重新选择';queuedRoadSelection = null; roadBrowser.pause('读取当前账号设置中'); window.PCG_ROAD_DIAGNOSTIC.update($); return; }
+      if (!roadPrefs.ready) { if(selection&&selection.scope!==window.PCG_BERRIES.scope(save))note.textContent='账号或背包已变化，请重新选择';queuedRoadSelection = null; roadBrowser.pause(roadPrefs.issue||'正在核实当前账号设置'); window.PCG_ROAD_DIAGNOSTIC.update($);$('pc-status').innerText=roadPrefs.issue||'正在核实当前账号设置'; return; }
       reservation.settleCaptured(save, track);syncRoadActions();
       if (updateBerries(saved || save, selection, save)) { if (paintRoad && reservation.locked) reservation.render(save, window.PCG_ROAD_SHINY.wildBase(save).base, track, autoTrack && !offlineHold, targetBerryBusy); if (selection && (berryAuto.busy || targetBerryBusy)) { const live = window.PCG_ROAD_SHINY.wildBase(save); if (selection.scope !== window.PCG_BERRIES.scope(save) || !live.ready || !live.live || live.base < selection.base || live.base >= selection.K) { queuedRoadSelection = null; note.textContent = '账号或实时闪点已变化，请重新选择'; } else if (track?.restarted && window.PCG_TRACKING_CONTROLLER.round(track, save, live.base) !== 'ended') { queuedRoadSelection = null; note.textContent = '已进图，本轮结算前不能切换目标'; } else { queuedRoadSelection = {...selection, deferred:true, until:selection.until ?? Date.now()+30000}; note.textContent = '已记下选择，树果操作完成后自动复核'; } } roadBrowser.pause(); window.PCG_ROAD_DIAGNOSTIC.update($); reselect.pause(); return; }
       queuedRoadSelection = null; if (!paintRoad && !selection && !track && !reservation.active && (!autoTrack || offlineHold)) return;
@@ -696,7 +699,7 @@
       if (autoTrack && !selection && track && !track.manual && !track.restarted && !track.failure && !track.handoffPending && !track.paddingHandedOff && !reservation.active && !offlineHold && !actions.busy && !runner?.busy && !runner?.critical && !padding?.active && !window.PCG_MAP_ACTIONS.settling(save.adv) && track.scope === window.PCG_BERRIES.scope(save) && base >= track.lastBase && base < track.K) {
         const inv = inventoryFor(); if (!UI.displayDexPass({...track, collection: inv.inspect(track.id), shinyBonusGain: inv.bonusGain(track.id)}, candidateScope)) { runner?.cancel(); padding?.cancel(); track = berryOpportunity = null; hasChosenTarget = false; displayPlan.reset(); }
       }
-      const retry = reselect.observe({ enabled: autoReselect && autoTrack && !offlineHold && !reservation.locked, track, save, base,
+      const retry = reselect.observe({ enabled: reselectPrefs.ready&&!reselectPrefs.issue&&autoReselect && autoTrack && !offlineHold && !reservation.locked, track, save, base,
         checked: window.PCG_TRACKING.evaluate(track, save, base, engine, odds),
         blocked: document.hidden || actions.busy || berryAuto.busy || window.PCG_MAP_ACTIONS.isBlocked(),
         settling: window.PCG_MAP_ACTIONS.settling(save.adv),
@@ -945,7 +948,7 @@
       window.PCG_ROAD_DIAGNOSTIC.update($); $('pc-status').innerText = '计算异常: ' + (err && err.message ? err.message : err); const list = $('pc-list'); list.innerHTML = '<div class="pc-empty">候选重新核对中，请稍候</div>'; list.formGroupsMarkup = null;
     }
   }
-  runner = window.PCG_TRACKING_RUNNER.create({ coordinator:roadCoord,getTrack: () => track, enabled: () => !roadRecovery.blocked&&riskAccepted() && autoTrack && !offlineHold && !padding?.active && !padding?.returner.active && !berryOpportunity?.manual && reservationCanRun(),
+  runner = window.PCG_TRACKING_RUNNER.create({ coordinator:roadCoord,getTrack: () => track, enabled: () => roadPrefs.canExecute&&!roadRecovery.blocked&&riskAccepted() && autoTrack && !offlineHold && !padding?.active && !padding?.returner.active && !berryOpportunity?.manual && reservationCanRun(),
     busy: () => actions.busy || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending(),
     collapse: () => shell.toggle(false),
     lock: (value,leaseOrScope) => {
@@ -956,8 +959,8 @@
   padding = window.PCG_TRACKING_PADDING.create({ coordinator:roadCoord,getTrack: () => reservation.active && !reservation.installed ? reservation.paddingTrack : track,
     chapterName, disabledReason: () => offlineHold ? '离线预测期间暂停垫步，所选策略已保留'
       : !autoTrack ? '自动追踪已关闭，所选策略已保留' : '请开启自动垫步后执行所选策略',
-    returnEnabled: () => riskAccepted() && autoTrack && !offlineHold, returnBusy: () => actions.busy || berryAuto.busy || targetBerryBusy, settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
-    enabled: () => !roadRecovery.blocked&&riskAccepted() && fastPadding && autoTrack && !offlineHold && (reservationCanRun() || !!reservation.paddingTrack && ['waiting','ready'].includes(reservation.plan?.state)),
+    returnEnabled: () => roadPrefs.canExecute&&riskAccepted() && autoTrack && !offlineHold, returnBusy: () => actions.busy || berryAuto.busy || targetBerryBusy, settings: () => paddingUI.settings(), metricsSave: () => window.PCG_SAVE.read(true),
+    enabled: () => roadPrefs.canExecute&&!roadRecovery.blocked&&riskAccepted() && fastPadding && autoTrack && !offlineHold && (reservationCanRun() || !!reservation.paddingTrack && ['waiting','ready'].includes(reservation.plan?.state)),
     busy: () => actions.busy || berryAuto.busy || berryAuto.shouldHold(window.PCG_BERRIES.read()) || !!targetBerryPending() || (nurseryTask.pending && !nurseryTrackReason()),
     lock: (value,leaseOrScope) => value ? actions.acquire('padding',leaseOrScope) : actions.release(leaseOrScope), trackingCritical:()=>runner?.critical||runner?.busy, lead: () => runner.lead, navigationMs: () => runner.navigationMs, reservationPending: () => reservation.active && !reservation.installed, pace,
     collapse: () => shell.toggle(false),

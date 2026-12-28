@@ -10,6 +10,7 @@ test('用户主动喂糖、性格及今日入口不由尚未执行的路闪近�
     const t=c.PCG_TODAY_RUNTIME.bind;c.PCG_TODAY_RUNTIME.bind=(host,visible,options)=>{today=options;return t(host,visible,options);};
   }});
   await wait();h.tick();h.elements.get('pc-road-auto-recommend').onclick();h.setSave({...h.snapshot(),wildN:165});h.tick();
+  h.elements.get('pc-tab-growth').onclick();
   assert.match(nursery.guard(false).trackingReason,/路闪临近入图窗口/);
   assert.equal(candy.guard(false),true,'手动喂糖不能因尚未开始进图而阻断');
   assert.equal(nature.guard(false),true);

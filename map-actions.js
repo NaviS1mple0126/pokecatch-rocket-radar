@@ -13,7 +13,7 @@
     const refuse=reason=>({ok:false,reason});
     async function peek(save=read()){
       if(coordinate?.busy)return undefined;
-      const scope=scopeOf(save);if(!scope||!storage?.get)return null;
+      if(!storage?.get)return null;const scope=scopeOf(save);if(!scope)return null;
       try{const r=(await storage.get(journalKey(scope)))?.[journalKey(scope)]??null;if(coordinate?.busy)return undefined;return r===null?null:validRecord(r,scope)?r:{invalid:true};}catch{return {invalid:true};}
     }
     const sameRecord=(r,expected,scope)=>validRecord(r,scope)&&r.id===expected.id&&!['kind','K','chId','base','chapter','node','at','legacyScope'].some(k=>r[k]!==expected[k]);

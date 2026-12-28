@@ -13,7 +13,13 @@
   const DEFAULTS = Object.freeze({ on: false, cutMs: 8 * 60000, limit: 100, winRate: 75 });
   const LOCK = 'pcg.offline.catch', PREDICTION_CLOCK_MODEL = 2, RETURN_MARGIN = 30000;
   const storage = root.chrome?.storage?.local;
-  const coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'offline'}),coordRequired=!!root.PCG_OPERATION_CLIENT||!!root.chrome?.runtime?.connect;
+  let coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'offline'});
+  const coordRequired=!!root.PCG_OPERATION_CLIENT||!!root.chrome?.runtime?.connect;
+  function coordinator(){
+    // 两组 document_idle 脚本可能先后就绪，暂缺的客户端不能固化为永久不可用。
+    if(!coordinate&&root.PCG_OPERATION_CLIENT?.create)coordinate=root.PCG_OPERATION_CLIENT.create(undefined,{module:'offline'});
+    return coordinate;
+  }
   let executionScope=null;
 
   let cfg = { ...DEFAULTS };
@@ -49,8 +55,10 @@
   function samePage(j){try{return !j?.url||new URL(j.url).origin===root.location.origin;}catch{return false;}}
   async function withExecution(s,fn){
     if(!coordRequired)return fn();
-    const scope=scopeOf(s);if(!scope||!coordinate){ensureView().setStatus('原账号或后台离线协调暂不可用');return;}
-    const r=await coordinate.longRun(scope,async()=>{executionScope=scope;try{return await fn();}finally{executionScope=null;}});
+    const scope=scopeOf(s);
+    if(!scope){ensureView().setStatus(s?.trainer?.since==null||s?.trainer?.id==null?'等待当前账号恢复，任务已保留':'当前账号与实时游戏不一致，等待同步');return;}
+    const client=coordinator();if(!client){ensureView().setStatus('后台离线协调正在恢复，任务已保留并自动重试');return;}
+    const r=await client.longRun(scope,async()=>{executionScope=scope;try{return await fn();}finally{executionScope=null;}});
     if(!r.acquired){ensureView().setStatus(r.reason||'等待后台操作协调，任务已保留');return;}
     return r.value;
   }

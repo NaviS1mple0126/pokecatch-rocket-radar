@@ -50,7 +50,7 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.match(markup,/class="pc-brand-icon"/);
   assert.match(hud,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(hud,/\.pc-nav button\{flex-direction:column/);
-  const treatment=hud.slice(hud.indexOf('/* R 终端机壳'));
+  const treatment=hud.slice(hud.indexOf('/* R 终端机壳'),hud.indexOf('/* 公共任务入口'));
   // 机壳层不重定义面板宽高、正文滚动、层叠优先级和按钮命中/拖动方式。
   assert.doesNotMatch(treatment,/\.pc-widget\s*\{[^}]*(?:width|height|grid-template-columns|position|overflow)\s*:/);
   assert.doesNotMatch(treatment,/\.pc-body\s*\{|(?:touch-action|overflow-y)\s*:/);

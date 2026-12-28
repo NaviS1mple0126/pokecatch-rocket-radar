@@ -9,7 +9,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     const saved=[...body.childNodes],shelf=document.createElement('div'),fixture=document.createElement('div');
     shelf.hidden=true;shelf.style.setProperty('display','none','important');fixture.style.display='contents';shelf.append(...saved);
     fixture.innerHTML=PCG_CANDY_UI.markup();body.append(shelf,fixture);
-    const get=k=>fixture.querySelector('#pc-candy-'+k),wrap=fixture.querySelector('.pc-candy'),P=PCG_CANDY_PLANNER,scope='candy-layout-'+size;
+    const get=k=>fixture.querySelector('#pc-candy-'+k),wrap=fixture.querySelector('.pc-candy'),P=PCG_CANDY_PLANNER,scope='123:'+size+'|all';
     const mon={uid:'candy-layout-fixture',id:150,legendary:true,shiny:true,rank:5,level:60,cap:100,xp:8,location:'team',teamSlot:2};
     const stock=Object.fromEntries(P.ITEMS.map(k=>[k,50])),values={'exp-candy-big':2000,'exp-candy-xl':500,'exp-candy-m':100,'exp-candy-s':10};
     const team=[1,3,4,5].map(i=>({uid:'team-fixture-'+i,id:i===5?208:150,legendary:i!==5,shiny:i!==4,rank:i===3?0:5,level:60,cap:100,xp:8,location:'team',teamSlot:i}));

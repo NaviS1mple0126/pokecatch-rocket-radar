@@ -50,7 +50,7 @@ function harness(options = {}) {
   if(options.coordinated){
     runtime=options.runtime||require('./operation-port-fixture.cjs').runtime(c.chrome.storage.local);
     c.chrome.runtime=runtime;c.URL=URL;
-    c.PCG_OPERATION_CLIENT={create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
+    if(!options.lateCoordinator)c.PCG_OPERATION_CLIENT={create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
     c.PCG_BERRIES={scope:s=>String(require('../road-shiny.js').hash(s.trainer.since+':'+s.trainer.id))+'|all'};
   }
   c.window = c; vm.createContext(c); vm.runInContext(script, c);
@@ -647,4 +647,23 @@ test('跨镜像离线凭证被占用时不预测、不点击；持久 continueIs
  assert.equal(b.stats().clicks,0);assert.equal(b.data[JOB].continueIssued,true,JSON.stringify({job:b.data[JOB],error:b.get('#error').textContent,status:b.get('#status').textContent}));
  const next=harness({coordinated:true,data:b.data,runtime:b.runtime});const after=await next.runTick();assert.equal(after.done,true);await after.promise;
  assert.equal(next.stats().clicks,0);assert.ok(next.data[JOB]);
+});
+
+test('离线协调脚本迟到后重新绑定，等待期间不消费且同账号恢复只继续一次',async()=>{
+ const h=harness({coordinated:true,lateCoordinator:true});
+ await h.runTick();assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);
+ assert.match(h.get('#status').textContent,/协调/);
+ h.c.PCG_OPERATION_CLIENT={create:(r,o)=>require('../operation-client.js').create(r??h.runtime,o)};
+ const work=await h.runTick();assert.equal(work.done,true);await work.promise;
+ assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
+ await h.runTick();assert.equal(h.stats().clicks,1);
+});
+
+test('原生账号与离线存档冲突时等待同步，恢复前零调用且保留原任务',async()=>{
+ const h=harness({coordinated:true}),status=h.c.PCG_NATIVE_NAVIGATION.captureStatus;
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:99|all'});
+ await h.runTick();assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);assert.ok(h.data[JOB]);
+ assert.match(h.get('#status').textContent,/账号.*不一致/);
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:42|all'});
+ const work=await h.runTick();await work.promise;assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
 });

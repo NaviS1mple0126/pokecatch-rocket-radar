@@ -46,7 +46,7 @@ function page(shared, withEvents=false, coordinated=false) {
     shared.runtime??=require('./operation-port-fixture.cjs').runtime(storage);runtime=shared.runtime;context.chrome.runtime=runtime;
     const hash=require('../road-shiny.js').hash;
     context.PCG_ROAD_SHINY={hash};context.PCG_BERRIES={scope:s=>String(hash(s.trainer.since+':'+s.trainer.id))+'|all'};
-    context.PCG_OPERATION_CLIENT={verifiedScope:require('../operation-client.js').verifiedScope,create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
+    if(coordinated!=='late')context.PCG_OPERATION_CLIENT={verifiedScope:require('../operation-client.js').verifiedScope,create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
     context.PCG_NATIVE_NAVIGATION={liveScope:()=>shared.save.trainer.since+':'+shared.save.trainer.id+'|all'};
   }
   if(withEvents)context.chrome.storage.onChanged={addListener(fn){storageListeners.push(fn);}};
@@ -349,4 +349,14 @@ test('扫荡准备期间后台断开，队员动作失去授权，不推进下�
  p.api.setSweepList(items);const r=await p.api.sweep(null,75,60000).catch(e=>e);
  assert.match(r.message,/待核实/);assert.deepEqual(s.entered,[]);assert.equal(s.data[queueKey].index,0);
  assert.ok(['entering','stopped'].includes(s.data[queueKey].phase));
+});
+
+test('扫荡脚本先载入而协调器后就绪时可重新绑定，仍经过后台原账号锁',async()=>{
+ const s=shared(),p=page(s,false,'late'),module=require('../operation-client.js');
+ p.context.PCG_OPERATION_CLIENT={verifiedScope:module.verifiedScope,create:(r,o)=>module.create(r??p.runtime,o)};
+ p.api.setSweepList([items[0]]);const running=p.api.sweep(null,75,60000);
+ await p.pumpUntil(()=>s.entered.length===1);assert.deepEqual(s.entered,[380]);
+ const other=module.create(p.runtime,{module:'candy'});
+ assert.equal((await other.run('17:42|all',()=>assert.fail('扫荡队列仍在运行'))).acquired,false);
+ await p.api.stop();await p.pumpUntil(()=>!p.api.sweeping);await running;p.close();
 });

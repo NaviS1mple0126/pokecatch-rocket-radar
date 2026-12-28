@@ -2038,3 +2038,27 @@
 #pc-hud .pc-road-settings-group button:hover { background:var(--pc-subtle); }
 /* 独立候选范围页的两个短标签在窄窗也保持同高，覆盖旧设置总览的单列回退。 */
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel #pc-road-settings-page .pc-road-dex-prefs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+/* 公共任务入口与按面板宽度布局，仅作用于扩展外壳。 */
+#pc-hud .pc-task-status{position:relative;flex:0 0 auto;margin:0 12px;border-bottom:1px solid var(--pc-line);color:var(--pc-muted);font-size:12.5px}
+#pc-hud .pc-task-status>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;cursor:pointer;list-style:none}
+#pc-hud .pc-task-status>summary::-webkit-details-marker{display:none}
+#pc-hud .pc-task-status>summary>b{font-weight:550;text-align:right}
+#pc-hud .pc-task-status-list{position:absolute;z-index:90;top:100%;left:0;right:0;max-height:min(50dvh,320px);overflow:auto;padding:6px;border:1px solid var(--pc-border);border-radius:8px;background:var(--pc-surface);box-shadow:0 8px 22px #0009}
+#pc-hud .pc-task-status-list>button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:8px;border:0;border-radius:6px;background:transparent;color:var(--pc-text);text-align:left;cursor:pointer}
+#pc-hud .pc-task-status-list>button:hover{background:var(--pc-card-hover)}
+#pc-hud .pc-task-status-list>button>span{display:grid;gap:4px;min-width:0}
+#pc-hud .pc-task-status-list small{overflow:hidden;color:var(--pc-muted);font-size:12.5px;text-overflow:ellipsis;white-space:nowrap}
+#pc-hud .pc-task-status-list strong{flex-shrink:0;font-size:12.5px;font-weight:550;color:var(--pc-success)}
+#pc-hud .pc-task-status-list [data-state="verify"]>strong,#pc-hud .pc-task-status-list [data-state="waiting"]>strong{color:var(--pc-warning)}
+#pc-hud .pc-task-status-list [data-state="paused"]>strong{color:var(--pc-muted)}
+#pc-hud .pc-task-status-list>p{margin:8px;font-size:13px}
+#pc-hud .pc-widget[data-layout="wide"]{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+#pc-hud .pc-widget[data-layout="wide"]>.pc-header{grid-column:1/-1;grid-row:1}
+#pc-hud .pc-widget[data-layout="wide"]>.pc-nav{grid-column:1;grid-row:2/4;display:flex;flex-direction:column;justify-content:flex-start;gap:6px;padding:10px 6px;border-right:1px solid var(--pc-line)}
+#pc-hud .pc-widget[data-layout="wide"]>.pc-nav button{flex:0 0 auto;min-height:56px}
+#pc-hud .pc-widget[data-layout="wide"]>.pc-task-status{grid-column:2;grid-row:2}
+#pc-hud .pc-widget[data-layout="wide"]>.pc-body{grid-column:2;grid-row:3;min-width:0;min-height:0}
+#pc-hud .pc-widget[data-layout="narrow"]>.pc-nav{order:20;flex-shrink:0;padding-bottom:max(4px,env(safe-area-inset-bottom));border-top:1px solid var(--pc-line)}
+#pc-hud .pc-widget[data-layout="narrow"]>.pc-nav button{min-height:44px}
+#pc-hud .pc-widget[data-layout="narrow"]>.pc-task-status>summary{min-height:44px}

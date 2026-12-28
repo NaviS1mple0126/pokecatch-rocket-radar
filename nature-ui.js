@@ -319,7 +319,7 @@
       }
       return true;
     }
-    return {pulse,tick,status:renderStatus,canOpen:()=>!busy(),openTarget,openSpecies:ref=>openTarget({scope:ref?.scope,id:ref?.id}),focusMon:openTarget};
+    return {pulse,tick,status:renderStatus,canOpen:()=>!busy(),openTarget,openSpecies:ref=>openTarget({scope:ref?.scope,id:ref?.id}),focusMon:openTarget,taskSummary(id){const s=session.state();return s.cfg?.scope===id?{scope:id,phase:s.phase,blocked:s.blocked}:null;}};
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,scopeRead=()=>nav?.liveScope?.()||'';

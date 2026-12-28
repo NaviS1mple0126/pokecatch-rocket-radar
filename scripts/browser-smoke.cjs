@@ -15,12 +15,13 @@ async function main() {
   const continueOnly = flag('title-continue'), berriesOnly = flag('berries'), updatesOnly = flag('updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout'), visualsOnly = flag('visuals');
-  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || flag('hud');
+  const coordinationOnly=flag('coordination'),soakOnly=flag('release-soak'),releaseUI=flag('release-ui'),startupOnly=flag('release-startup'),upgradeOnly=flag('release-upgrade');
+  const pageTest = ['trade','nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
   // 只装载正式运行清单，排除工作目录的临时脚本和代理文件。
-  for (const file of require('./package.cjs').files(root))
+  for (const file of require(path.join(root,'scripts/package.cjs')).files(root))
     fs.cpSync(path.join(root, file),path.join(extension, file));
   const publicOrigin = 'https://pokecatch-online.app', resources = new Map(), requests = [];
   const boot = continueOnly || berriesOnly || updatesOnly || navigationOnly || hudOnly || eliteOnly ? '' : await (await fetch(publicOrigin + '/boot.js', { credentials: 'omit', redirect: 'error' })).text();
@@ -42,6 +43,7 @@ async function main() {
   const dayFixture = JSON.stringify({ v: 1, day: `${dayParts.year}-${dayParts.month}-${dayParts.day}`, raids: {} });
   const berryFixture = { ...JSON.parse(fixture), items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: Date.now() + 3600000 } } };
   let returningFromOffline = false, sourceHudImages = true;
+  const startupMark=startupOnly?'<script>window.__pcgPageReady=performance.now();const startupObserver=new MutationObserver(()=>{if(document.getElementById("pc-hud")){window.__pcgHudReady=performance.now()-window.__pcgPageReady;startupObserver.disconnect();}});startupObserver.observe(document.body,{childList:true});</script>':'';
   const berryPage = '<!doctype html><html><body><h1>树果合成库存验证</h1>' +
     '<section id="screen-adventure" class="active"><div id="bag-panel"><button class="bag-cell berry" data-k="starf-berry" id="native-berry">模拟原树果按钮</button></div></section>' +
     '<div id="native-modal" class="modal" hidden style="position:fixed;inset:0;z-index:2147483647;background:#0008">模拟游戏弹窗</div>' +
@@ -54,7 +56,7 @@ async function main() {
       if(req.url.includes('/art/shiny/still/74.png')||req.url.includes('/enigma-berry.png'))return res.writeHead(404).end();
       return res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}).end(fs.readFileSync(path.join(root,'icons/rocket-32.png')));
     }
-    if ((hudOnly || updatesOnly || navigationOnly || berriesOnly || targetScenario && sourceHudImages) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
+    if (sourceHudImages && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {
@@ -89,7 +91,7 @@ async function main() {
         JSON.stringify(JSON.stringify({ ...berryFixture, buffs: { shiny: null } }))).replace('</body>', lateBag + '</body>') : berryPage);
       return;
     }
-    if (req.url === '/') res.end('<!doctype html><html><body><h1>合成存档验证</h1><script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ');localStorage.setItem("pokecatch.dayfile",' + JSON.stringify(dayFixture) + ')</script></body></html>');
+    if (req.url === '/') res.end('<!doctype html><html><body><h1>合成存档验证</h1>'+startupMark+'<script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(fixture) + ');localStorage.setItem("pokecatch.dayfile",' + JSON.stringify(dayFixture) + ')</script></body></html>');
     else if (req.url === '/boot.js') res.end(boot.replaceAll(publicOrigin, origin));
     else if (resources.has(req.url)) res.end(resources.get(req.url));
     else { res.statusCode = 404; res.end(''); }
@@ -113,8 +115,11 @@ async function main() {
   // 临时浏览器端到端验证只授权本地合成游戏页；正式代码仍仅接受游戏官方域名。
   fs.writeFileSync(hostBackground,fs.readFileSync(hostBackground,'utf8').replace("game.test(sender.url||'')","(game.test(sender.url||'')||sender.url?.startsWith("+JSON.stringify(origin+'/')+"))"));
   const operationBackground=path.join(extension,'operation-coordinator.js');
-  fs.writeFileSync(operationBackground,fs.readFileSync(operationBackground,'utf8').replace("const origins=new Set([","const origins=new Set(["+JSON.stringify(origin)+","));
-  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js','raidlab-background.js','trade-session.js','candy-planner.js','candy-session.js','nature-session.js','road-shiny.js','nursery-targets.js','nursery-feed.js','nursery-resume.js','berry-actions.js','map-actions.js','title-continue.js','operation-coordinator.js');\n", 'utf8');
+  if(fs.existsSync(operationBackground)){
+    fs.writeFileSync(operationBackground,fs.readFileSync(operationBackground,'utf8').replace("const origins=new Set([","const origins=new Set(["+JSON.stringify(origin)+","));
+    const imports=['offline-window-background.js','raidlab-background.js','trade-session.js','candy-planner.js','candy-session.js','nature-session.js','road-shiny.js','nursery-targets.js','nursery-feed.js','nursery-resume.js','berry-actions.js','map-actions.js','title-continue.js','operation-coordinator.js'];
+    fs.writeFileSync(path.join(extension,'smoke-background.js'),'importScripts('+imports.map(x=>JSON.stringify(x)).join(',')+');','utf8');
+  }else fs.writeFileSync(path.join(extension,'smoke-background.js'),"importScripts('offline-window-background.js','raidlab-background.js');\n",'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
@@ -153,7 +158,7 @@ async function main() {
     socket = new WebSocket('ws://127.0.0.1:' + port + endpoint);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let serial = 0;
-    const pending = new Map(), errors = [], contexts = [], temporaryHosts = [];
+    const pending = new Map(), errors = [], contexts = [], temporaryHosts = [],exceptions=[];
     socket.onmessage = event => {
       const message = JSON.parse(event.data), task = pending.get(message.id);
       if (task) { pending.delete(message.id); message.error ? task.reject(new Error(message.error.message)) : task.resolve(message.result); }
@@ -161,6 +166,7 @@ async function main() {
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
       if (message.method === 'Log.entryAdded') errors.push(message.params.entry.source + ':' + message.params.entry.text);
       if (message.method === 'Runtime.executionContextCreated') contexts.push({ sessionId: message.sessionId, ...message.params.context });
+      if(message.method==='Runtime.exceptionThrown')exceptions.push(message.params.exceptionDetails);
     };
     const call = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
       const id = ++serial; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params, sessionId }));
@@ -171,7 +177,7 @@ async function main() {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     };
-    if (updatesOnly) {
+    if (updatesOnly || upgradeOnly) {
       // 临时 Chrome 首次调试加载能成功，但重载本地扩展仍需在该临时配置中开启开发者模式。
       const { targetId } = await call('Target.createTarget', { url: 'chrome://extensions/' });
       const manager = await attach(targetId);
@@ -388,11 +394,17 @@ async function main() {
       const hudContext = contexts.find(c => c.sessionId === sourceSession && c.auxData?.isDefault === false);
       assert.ok(hudContext, '需要扩展内容脚本环境验证开关事件');
       const controls = async expression => {
-        const result = await call('Runtime.evaluate', { contextId: hudContext.id, expression, returnByValue: true, awaitPromise: true }, sourceSession);
+        const current=contexts.findLast(c=>c.sessionId===sourceSession&&c.auxData?.isDefault===false)||hudContext;
+        const result = await call('Runtime.evaluate', { contextId: current.id, expression, returnByValue: true, awaitPromise: true }, sourceSession);
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
+      if(coordinationOnly){await require('./operation-browser-smoke.cjs')({controls,call,session:sourceSession,temp});await call('Browser.close');return;}
+      if(soakOnly){await require('./release-soak-smoke.cjs')({controls,call,game,session:sourceSession,temp,root,exceptions,extensionId:await controls('chrome.runtime.id')});await call('Browser.close');return;}
+      if(releaseUI){await require('./release-ui-smoke.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
+      if(upgradeOnly){await require('./release-upgrade-smoke.cjs')({controls,call,game,session:sourceSession,temp,root,extension,origin,attach,evaluate});await call('Browser.close');return;}
+      if(startupOnly){const cold=await game('window.__pcgHudReady'),warm=[];assert(Number.isFinite(cold));const count=Number(process.argv.find(a=>a.startsWith('--startup-warm='))?.split('=')[1]||0);for(let i=0;i<count;i++){await call('Page.reload',{},sourceSession);let value;for(let k=0;k<100;k++){await delay(25);value=await game('window.__pcgHudReady');if(Number.isFinite(value))break;}assert(Number.isFinite(value));warm.push(value);}console.log('STARTUP',JSON.stringify({cold,warm}));await call('Browser.close');return;}
       if (pageTest) return await require('./'+pageTest+'-layout-smoke.cjs')({call,game,controls,sourceSession,delay,temp});
       assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
       await game('document.getElementById("pc-tab-today").focus();true');
@@ -919,7 +931,7 @@ async function main() {
             gradient: getComputedStyle(document.getElementById('retry')).backgroundImage.includes('gradient'),
             focus: style.getPropertyValue('--pc-focus').trim() };
         })()`);
-        assert.deepEqual(theme, { scheme: 'dark', bg: 'rgb(18, 19, 27)', primary: 'rgb(255, 255, 255)',
+        assert.deepEqual(theme, { scheme: 'dark', bg: 'rgb(17, 17, 22)', primary: 'rgb(255, 255, 255)',
           gradient: true, focus: '#ffb0bc' }, '独立窗黑红主题 ' + width + 'x' + height);
       }
       const png = await call('Page.captureScreenshot', { format: 'png' }, popup);

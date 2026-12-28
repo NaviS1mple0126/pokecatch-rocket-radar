@@ -37,14 +37,14 @@ test('跨 K 查看远期差不多娃娃、刷新后只读验证而不恢复旧�
   assert.match(status(a), /K 1800.*1700 场/);
   assert.ok(a.elements.get('pc-list').rows.some(row => row.dataset.id === '531'));
   assert.deepEqual(a.actions, []);
-  const b = boot({ storage, setup }); await settle(); fruit(b);
+  await settle();const b = boot({ storage, setup }); await settle(); fruit(b);
   assert.match(status(b), /K 1800.*1700 场/);
   assert.ok(b.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed));
   assert.deepEqual(b.actions, []);
   b.elements.get('pc-list').rows.find(row => row.dataset.id === '531').onclick();
   assert.deepEqual(b.selected(), ['531']);
   assert.deepEqual(b.actions, []);
-  const c = boot({ storage, setup }); await settle(); fruit(c, false);
+  await settle();const c = boot({ storage, setup }); await settle(); fruit(c, false);
   assert.match(status(c), /实际异色加成不足/);
   assert.equal(c.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed), false);
   c.setSave({ ...c.snapshot(), wildN: 1801 }); c.tick();
@@ -113,7 +113,7 @@ test('仅实际展开路闪页时保存默认推荐K，刷新后可回看且不�
   const b = boot({ storage, setup }); await settle(); fruit(b);
   assert.match(status(b), /查看 K 1800.*1700 场/);
   assert.ok(b.elements.get('pc-list').rows.some(row => row.dataset.id === '531' && !row.pressed));
-  click(b, 'pc-road-default'); b.elements.get('pc-panel').hidden = false; click(b, 'pc-tab-road'); b.tick();
+  click(b, 'pc-road-default'); b.elements.get('pc-panel').hidden = false; click(b, 'pc-tab-road'); b.tick();await settle();
   assert.match(status(b), /推荐 K 500/); assert.equal(prefs().browse, null);
   assert.deepEqual(b.actions, []);
 });

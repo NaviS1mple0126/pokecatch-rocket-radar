@@ -50,6 +50,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
     const result=await storage.get(key);
     return typeof key==='string'&&key.startsWith('pcg.roadPreferences.v1.')&&!result?.[key]?{...result,[key]:{autoTrack:true,roadMode:'automatic'}}:result;
   }} : storage } };
+  else{const data={},memory={get:async key=>Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]])),set:async values=>Object.assign(data,structuredClone(values))};for(const method of ['bind','reselect']){const original=ctx.PCG_ROAD_PREFERENCES[method];ctx.PCG_ROAD_PREFERENCES[method]=opts=>original({...opts,storage:memory});}}
   ctx.PCG_SAVE.read = () => current;
   if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;

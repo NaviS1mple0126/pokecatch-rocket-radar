@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {legacyBoot:boot}=require('./hud-selection-fixture.cjs');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 const turn=()=>new Promise(setImmediate);
-test('面板收起且无路闪目标：75ms只保留必要任务，不跨原生桥重复读；定时刷新不构建隐藏候选或诊断',()=>{
+test('面板收起且无路闪目标：75ms只保留必要任务，不跨原生桥重复读；定时刷新不构建隐藏候选或诊断',async()=>{
   let reads=0,diagnostics=0,renders=0,natureScope=0;
   const h=boot({empty:true,clock:true,setup(ctx,els,doc){
     doc.hidden=false;ctx.PCG_NATIVE_NAVIGATION.read=()=>{reads++;return ctx.PCG_SAVE.read();};
@@ -11,7 +11,7 @@ test('面板收起且无路闪目标：75ms只保留必要任务，不跨原生�
       const orig=mod[key];mod[key]=(...args)=>{increment();return orig(...args);};
     }
   }});
-  reads=diagnostics=renders=natureScope=0;
+  await turn();reads=diagnostics=renders=natureScope=0;
   for(let i=1;i<=40;i++){h.advance(75);h.pulse();}
   assert.equal(reads,0,'空闲心跳不得读取路闪');
   for(let i=0;i<3;i++){h.advance(1000);h.periodic();}

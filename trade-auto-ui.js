@@ -84,7 +84,7 @@
       get('auto-summary').innerHTML=batch?'<strong>'+batch.steps.length+' 笔推荐 · '+money(batch.cost)+'</strong><span>仅初始阶段 · 属性补全优先 · 每笔一次</span>':
         '<span>'+esc(available?(shown?.reason||'等待推荐'):(starting?'正在核实本批方案':wait||'等待当前交换结束'))+'</span>';
       patch(get('auto-plan'),batch?cards(batch.steps):'');
-      const apply=get('start');apply.textContent=batch?'一键应用 '+batch.steps.length+' 笔':'一键应用推荐';apply.disabled=!available||!shown?.ready||n?.ready!==true||!guard(false);
+      const apply=get('start');apply.textContent=batch?'一键应用 '+batch.steps.length+' 笔 · '+money(batch.cost):'一键应用推荐';apply.disabled=!available||!shown?.ready||n?.ready!==true||!guard(false);
       const stop=get('pause');stop.hidden=stop.disabled=!(same&&(st.active||st.foreignActive||st.working)&&!starting);
       get('budget').disabled=!!starting||!!restoring;
       get('open-native').disabled=starting||restoring||!liveAccount||!!interfaceIssue()||!!(same&&stillBusy(st));get('open-native').hidden=!!interfaceIssue();
@@ -134,6 +134,7 @@
         const freshN=readStatus?.({settlementOnly:false}),fresh=proposal(readFresh?.()||readPlan?.(),freshN,session.state());
         if(!fresh.ready||fresh.key!==selected||freshN?.ready!==true){feedback='方案或库存已变化，请重新确认';feedbackUntil=clock()+5000;refresh();return;}
         if(!await session.start(fresh.plan)){feedback=session.state()?.text||'本批未开始，请核对后重试';feedbackUntil=clock()+5000;}
+        else get('history').open=true;
       }catch{feedback='未确认本批提交，请核对后重试';feedbackUntil=clock()+5000;}
       finally{starting=false;cache=null;render();}
     };

@@ -1,3 +1,47 @@
+// 各业务只读摘要的公共视图。定位任务不会新建授权、改变追踪或提交原生动作。
+(function(root){
+  'use strict';
+  const clean=v=>typeof v==='string'?v.slice(0,160):'';
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const titles={road:'路闪追踪',berry:'果子续吃',nursery:'培育屋',candy:'糖果培养',nature:'性格培养',trade:'交换方案',offline:'离线神兽',settings:'设置保存'};
+  const states={running:'运行中',waiting:'等待条件',verify:'等待核验',paused:'已暂停'};
+  function project(input){
+    if(!input?.scope)return [];
+    const rows=[],add=(id,state,reason)=>rows.push({id,title:titles[id],state,label:states[state],reason:clean(reason)});
+    if(input.settings)add('settings','verify',input.settings);
+    const road=input.road;
+    if(road&&(road.enabled||road.target))add('road',road.issue?'verify':!road.enabled?'paused':road.waiting?'waiting':'running',road.issue||road.reason||'');
+    for(const id of ['berry','nursery','candy','nature','trade','offline']){
+      const s=input[id];if(!s||s.scope&&s.scope!==input.scope)continue;
+      if(!s.enabled&&!s.active&&!s.pending&&!s.needsReview&&!s.blocked&&!s.target&&!['running','waiting','paused'].includes(s.phase))continue;
+      const state=s.needsReview||s.pending||s.blocked?'verify':s.phase==='paused'?'paused':s.phase==='waiting'||s.waiting?'waiting':s.enabled||s.active||s.phase==='running'?'running':'paused';
+      add(id,state,s.reason||s.blocked||'');
+    }
+    return rows.sort((a,b)=>['verify','running','waiting','paused'].indexOf(a.state)-['verify','running','waiting','paused'].indexOf(b.state));
+  }
+  const markup=()=>'<details class="pc-task-status" id="pc-tasks" hidden><summary aria-label="查看全部任务"><span>当前任务</span><b id="pc-tasks-summary">暂无运行任务</b></summary><div id="pc-tasks-list" class="pc-task-status-list"></div></details>';
+  function bind($,{read,open,visible=()=>true}={}){
+    const host=$('pc-tasks'),summary=$('pc-tasks-summary'),list=$('pc-tasks-list');
+    if(!host||!summary||!list)return {pulse(){}};
+    let shown=[],signature='';
+    list.onclick=e=>{const node=e.target?.closest?.('[data-task-open]'),id=node?.getAttribute('data-task-open');
+      if(!shown.some(x=>x.id===id)||!list.contains?.(node))return;
+      host.open=false;open?.(id);
+    };
+    host.onkeydown=e=>{if(e.key==='Escape'&&host.open){e.preventDefault();e.stopPropagation();host.open=false;host.querySelector?.('summary')?.focus?.();}};
+    return {pulse(save){
+      if(!visible())return;
+      let rows;try{rows=project(read(save));}catch{rows=[];}
+      const next=JSON.stringify(rows);if(next===signature)return;signature=next;shown=rows;
+      host.hidden=rows.length===0;
+      summary.textContent=rows.length?['verify','running','waiting','paused'].map(s=>{const n=rows.filter(x=>x.state===s).length;return n?states[s]+' '+n:'';}).filter(Boolean).join(' · '):'暂无运行任务';
+      const html=rows.length?rows.map(r=>'<button type="button" data-pcg-key="'+r.id+'" data-task-open="'+r.id+'" data-state="'+r.state+'"><span><b>'+r.title+'</b><small>'+esc(r.reason||'查看任务详情')+'</small></span><strong>'+r.label+'</strong></button>').join(''):'<p>当前账号没有运行或暂停的任务</p>';
+      if(root.PCG_MON_VISUALS?.patchHTML)root.PCG_MON_VISUALS.patchHTML(list,html);else list.innerHTML=html;
+    }};
+  }
+  const api={project,markup,bind};root.PCG_TASK_STATUS=api;if(typeof module==='object'&&module.exports)module.exports=api;
+})(typeof window==='undefined'?globalThis:window);
+
 // 展示函数只接收实际计算结果，不访问或修改游戏状态。
 (function (root) {
   'use strict';
@@ -232,6 +276,7 @@
         <button type="button" id="pc-tab-dex" role="tab" aria-selected="false" aria-controls="pc-collection-panel" aria-label="图鉴管理">${navIcons.dex}<span class="pc-nav-long">图鉴管理</span><span class="pc-nav-short" aria-hidden="true">图鉴</span></button>
         <button type="button" id="pc-tab-growth" role="tab" aria-selected="false" aria-controls="pc-growth-panel" aria-label="养成基地">${navIcons.growth}<span class="pc-nav-long">养成基地</span><span class="pc-nav-short" aria-hidden="true">养成</span></button>
       </nav>
+      ${root.PCG_TASK_STATUS?.markup?.()||''}
       <button type="button" id="pc-panel-scale" aria-label="调整面板宽高，方向键微调，双击或按 Home 恢复默认大小" title="拖动自由调整宽度和高度，双击恢复默认大小">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6l14 14M4 12l8 8M5 19l1 1"/></svg>
       </button>

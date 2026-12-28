@@ -100,7 +100,8 @@
   let stopRequested = false;
   const QUEUE_KEY = 'pcg.legendSweepQueue.v1';
   const storage = root.chrome?.storage?.local;
-  const coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'sweep'}),coordRequired=!!root.PCG_OPERATION_CLIENT||!!root.chrome?.runtime?.connect;
+  let coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'sweep'});
+  const coordRequired=!!root.PCG_OPERATION_CLIENT||!!root.chrome?.runtime?.connect;
   let executionScope=null,baseline=null;
   let restoreIdleUntil=0,queueChange=0;
   const events=root.chrome?.storage?.onChanged;
@@ -125,6 +126,7 @@
   const executionAlive=()=>!coordRequired||ownsOffline()||!!executionScope&&coordinate?.alive(executionScope)===true&&execScope(readSave())===executionScope;
   async function withSweep(fn){
     if(executionAlive())return fn();
+    if(!coordinate&&root.PCG_OPERATION_CLIENT?.create)coordinate=root.PCG_OPERATION_CLIENT.create(undefined,{module:'sweep'});
     const s=execScope(readSave());if(!s||!coordinate)throw Error('实时账号或后台扫荡协调暂不可用');
     const r=await coordinate.longRun(s,async()=>{executionScope=s;try{return {value:await fn()};}catch(error){return {error};}finally{executionScope=null;}});
     if(!r.acquired)throw Object.assign(Error(r.reason||'等待后台扫荡协调'),{code:r.busy?'BUSY':'STORAGE'});

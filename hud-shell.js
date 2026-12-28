@@ -359,6 +359,7 @@
       panel.style.transform = ''; // 清除旧版等比缩放。
       panel.dataset.customSize = String(!!actual);
       panel.dataset.panelNarrow = String(width <= 500);
+      panel.dataset.layout=width>=760?'wide':width<480?'narrow':'compact';
       panel.dataset.panelTight = String(width <= 400);
       panel.dataset.compact = String(fit < 700 || width <= 500);
       panel.dataset.roadShort = String(fit < 550);

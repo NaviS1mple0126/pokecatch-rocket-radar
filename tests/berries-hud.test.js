@@ -24,6 +24,7 @@ test('目标吃果采用实时进图窗口，确认前不进图，换目标取�
     const doc = { getElementById: id => nodes.get(id), createElement: () => element('host'),
       body: { appendChild: el => nodes.set(el.id, el) } };
     const ctx = load({ document: doc, setInterval: fn => timers.push(fn), addEventListener() {} });
+    const prefs={},bindPrefs=ctx.PCG_ROAD_PREFERENCES.bind;ctx.PCG_ROAD_PREFERENCES.bind=options=>bindPrefs({...options,storage:{get:async key=>({[key]:prefs[key]}),set:async values=>Object.assign(prefs,structuredClone(values))}});
     ctx.PCG_SAVE.read = () => ({ ...current, wildN: 100 });
     ctx.PCG_NATIVE_NAVIGATION.read = () => current;
     ctx.PCG_ROAD_SHINY.scan = s => ({ ready: true, base: s.wildN, merged: [{ gap: 200 - s.wildN, tier: 0 }] });
@@ -168,8 +169,9 @@ test('星桃果到期续吃期间暂停进图，生效确认后保留追踪并�
   const document = { getElementById: id => nodes.get(id), createElement: () => element('host'), body: { appendChild: el => nodes.set(el.id, el) } };
   snapshot = freeze(save({ wildN: 100, items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: time + 10 } } }));
   const blocked = () => { throw new Error('不得直接写游戏存档'); };
+  const settings={};
   ctx = load({ document, Date: Clock, addEventListener() {}, setInterval: cb => timers.push(cb), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked },
-    chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: ['starf-berry'] } }), set: async () => {} } } } });
+    chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: ['starf-berry'] },...settings }), set: async values => Object.assign(settings,structuredClone(values)) } } } });
   ctx.PCG_SAVE.read = () => snapshot;
   ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', weight: 1 });
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: true, base: snapshot.wildN, merged: [{ gap: 200 - snapshot.wildN, tier: 1 }] });

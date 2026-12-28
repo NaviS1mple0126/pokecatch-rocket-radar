@@ -4,13 +4,13 @@ const { load } = require('./helpers.cjs');
 
 test('路闪偏好刷新恢复，账号隔离且迟到读取不覆盖新操作', async () => {
   const h = load(), data = {}, pending = [];
-  let state = { mode: 'off' };
-  const storage = { get: key => new Promise(resolve => pending.push(() => resolve({ [key]: data[key] }))),
+  let state = { mode: 'off' }, defer=true;
+  const storage = { get: key => defer?new Promise(resolve => pending.push(() => resolve({ [key]: data[key] }))):Promise.resolve({[key]:data[key]}),
     set: async row => Object.assign(data, row) };
   const make = () => h.PCG_ROAD_PREFERENCES.create({ read: () => ({ ...state }), apply: value => { state = value; },
     storage, changed() {} });
   const save = { trainer: { id: 42, since: 17 } }, prefs = make();
-  const reading = prefs.sync(save); state.mode = 'auto'; await prefs.remember(); pending.shift()(); await reading;
+  const reading = prefs.sync(save); state.mode = 'auto'; defer=false;await prefs.remember();defer=true; pending.shift()(); await reading;
   assert.equal(state.mode, 'auto');
   state = { mode: 'off' };
   const next = make(), restored = next.sync(save); pending.shift()(); await restored;
@@ -393,8 +393,9 @@ test('路闪与中断重选首次读取失败按同账号重试，保留旧授�
     const h=load(), save={trainer:{id:42,since:17}};
     let time=0, reads=0, writes=0, state=mode==='road'?{autoTrack:false,roadMode:'idle'}:{enabled:false,seconds:30};
     const enabled=mode==='road'?{autoTrack:true,roadMode:'automatic'}:{enabled:true,seconds:60};
+    let saved=enabled;
     const opts={read:()=>state,get:()=>state,apply:value=>{state=value;},changed(){},reset(){},clock:()=>time,
-      storage:{get:async key=>{if(++reads===1)throw Error('短暂失联');return {[key]:enabled};},set:async()=>{writes++;}}};
+      storage:{get:async key=>{if(++reads===1)throw Error('短暂失联');return {[key]:saved};},set:async values=>{writes++;saved=Object.values(values)[0];}}};
     const prefs=mode==='road'?h.PCG_ROAD_PREFERENCES.create(opts):h.PCG_ROAD_PREFERENCES.reselect(opts);
     await prefs.sync(save);
     if(mode==='road')assert.equal(prefs.ready,false);
@@ -402,6 +403,65 @@ test('路闪与中断重选首次读取失败按同账号重试，保留旧授�
     time+=1500;await prefs.sync(save);
     assert.equal(mode==='road'?state.autoTrack:state.enabled,true);assert.equal(writes,0);
     state=mode==='road'?{autoTrack:false,roadMode:'idle'}:{enabled:false,seconds:60};await prefs.remember();
-    time+=1500;await prefs.sync(save);assert.equal(mode==='road'?state.autoTrack:state.enabled,false);assert.equal(reads,2);assert.equal(writes,1);
+    time+=1500;await prefs.sync(save);assert.equal(mode==='road'?state.autoTrack:state.enabled,false);assert.equal(reads,3);assert.equal(writes,1);
   }
+});
+
+test('路闪与重选设置写入失败保留旧记录，提示并限频重试，只恢复当前明确选择',async()=>{
+ for(const mode of ['road','reselect']){
+  const h=load(),save={trainer:{id:42,since:17}},data={};let state={enabled:false,autoTrack:false,roadMode:'idle'},time=0,reject=true,writes=0;
+  const opts={read:()=>state,get:()=>state,apply:s=>{state=s;},changed(){},reset(){},clock:()=>time,
+   storage:{get:async k=>({[k]:data[k]}),set:async values=>{writes++;if(reject)throw Error('quota');Object.assign(data,structuredClone(values));}}};
+  const prefs=mode==='road'?h.PCG_ROAD_PREFERENCES.create(opts):h.PCG_ROAD_PREFERENCES.reselect(opts);
+  await prefs.sync(save);state={...state,enabled:true,autoTrack:true,roadMode:'automatic'};await prefs.remember();
+  assert.equal(prefs.persisted,false);assert.match(prefs.issue,/未保存.*暂停/);assert.equal(Object.keys(data).length,0);
+  if(mode==='road')assert.equal(prefs.canExecute,false);
+  await prefs.sync(save);assert.equal(writes,1);
+  state={...state,enabled:false,autoTrack:false,roadMode:'idle'};await prefs.remember();assert.equal(writes,2);
+  reject=false;time=1500;await prefs.sync(save);assert.equal(prefs.persisted,true);assert.equal(prefs.issue,'');
+  const saved=Object.values(data)[0];assert.equal(saved.autoTrack,false);assert.equal(saved.enabled,false);
+ }
+});
+
+test('设置必须写后回读，存储返回旧值时保留现场并禁止以假成功恢复自动任务',async()=>{
+ const h=load(),data={},save={trainer:{id:42,since:17}};let state={autoTrack:false,roadMode:'idle'},write=false,time=0;
+ const prefs=h.PCG_ROAD_PREFERENCES.create({read:()=>state,apply:s=>{state=s;},changed(){},clock:()=>time,
+  storage:{get:async k=>({[k]:data[k]}),set:async o=>{if(write)Object.assign(data,o);}}});
+ await prefs.sync(save);state={autoTrack:true,roadMode:'automatic'};await prefs.remember();
+ assert.equal(prefs.persisted,false);assert.equal(prefs.canExecute,false);assert.equal(state.autoTrack,true);
+ write=true;time=1500;await prefs.sync(save);assert.equal(prefs.canExecute,true);assert.equal(prefs.persisted,true);
+});
+
+test('连续设置写入串行化，较早的异步保存不会覆盖最后一次选择',async()=>{
+ const h=load(),data={},save={trainer:{id:42,since:17}};let state={mode:'old'},release,held=true;
+ const prefs=h.PCG_ROAD_PREFERENCES.create({read:()=>state,apply:s=>{state=s;},changed(){},
+  storage:{get:async k=>({[k]:data[k]}),set:async o=>{if(held){held=false;await new Promise(r=>release=r);}Object.assign(data,structuredClone(o));}}});
+ await prefs.sync(save);state={mode:'first'};const a=prefs.remember();await new Promise(setImmediate);
+ state={mode:'second'};const b=prefs.remember();state={mode:'last'};const c=prefs.remember();
+ release();await Promise.all([a,b,c]);assert.equal(Object.values(data)[0].mode,'last');assert.equal(prefs.persisted,true);
+});
+
+test('切换账号后旧保存失败不能关闭新账号设置或显示其他账号错误',async()=>{
+ const h=load(),data={};let state={autoTrack:false,roadMode:'idle'},release;
+ const prefs=h.PCG_ROAD_PREFERENCES.create({read:()=>state,apply:s=>{state=s;},changed(){},
+  storage:{get:async k=>({[k]:data[k]}),set:async()=>new Promise((resolve,reject)=>{release=()=>reject(Error('旧账号失败'));})}});
+ await prefs.sync({trainer:{id:42,since:17}});state={autoTrack:true,roadMode:'automatic'};const old=prefs.remember();await new Promise(setImmediate);
+ await prefs.sync({trainer:{id:43,since:17}});release();await old;
+ assert.equal(state.autoTrack,false);assert.equal(prefs.issue,'');assert.equal(prefs.persisted,true);
+});
+
+test('糖果和性格界面首次进入养成时才绑定，反复切换不会重复初始化',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs');let candy=0,nature=0;
+ const h=boot({setup(c){for(const [key,count] of [['PCG_CANDY_UI',()=>candy++],['PCG_NATURE_UI',()=>nature++]]){const mount=c[key].mount;c[key].mount=(...args)=>{count();return mount(...args);};}}});
+ await new Promise(setImmediate);h.tick();assert.equal(candy,0);assert.equal(nature,0);assert.equal(h.elements.has('pc-candy-start'),false);assert.equal(h.elements.has('pc-nature-start'),false);
+ h.elements.get('pc-tab-growth').onclick();assert.equal(candy,1);assert.equal(nature,1);assert.equal(h.elements.has('pc-candy-start'),true);assert.equal(h.elements.has('pc-nature-start'),true);
+ h.elements.get('pc-tab-today').onclick();h.elements.get('pc-tab-growth').onclick();assert.equal(candy,1);assert.equal(nature,1);
+});
+
+test('切换账号的第一帧不显示旧账号的追踪任务，浏览候选不被当成正在运行',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs'),data={},storage={get:async()=>structuredClone(data),set:async values=>Object.assign(data,structuredClone(values))};
+ const h=boot({storage});await new Promise(setImmediate);h.elements.get('pc-panel').hidden=false;h.tick();
+ assert.doesNotMatch(h.elements.get('pc-tasks-list').innerHTML,/data-task-open="road"/);
+ h.elements.get('pc-road-auto-recommend').onclick();await new Promise(setImmediate);h.tick();assert.match(h.elements.get('pc-tasks-list').innerHTML,/data-task-open="road"/);
+ h.setSave({...h.snapshot(),trainer:{id:999,since:18}});h.tick();assert.doesNotMatch(h.elements.get('pc-tasks-list').innerHTML,/data-task-open="road"/);
 });

@@ -233,7 +233,7 @@
       if(scanError)get('status').textContent='';scanError='';total=r.total;scanId=r.scanId;checked=r.checked;unreadable=r.unreadable;rows.push(...r.rows);
       if(r.nextOffset===null){complete=true;failures=0;get('status').textContent=unreadable?unreadable+' 只成员状态暂不可核实，可重新读取':'';}else offset=r.nextOffset;stock();list();actionState();
     }
-    return {pulse,tick(){if(visible()&&busy()){void session.pulse().then(()=>{if(visible())syncVerifiedState();});if(requested){requested=false;pulse();}}else if(busy())session.stop();else if(visible()&&(requested||!selected&&!complete&&offset>0&&failures<3&&Date.now()-lastScan>=400))pulse();},canOpen:()=>!busy()};
+    return {pulse,tick(){if(visible()&&busy()){void session.pulse().then(()=>{if(visible())syncVerifiedState();});if(requested){requested=false;pulse();}}else if(busy())session.stop();else if(visible()&&(requested||!selected&&!complete&&offset>0&&failures<3&&Date.now()-lastScan>=400))pulse();},canOpen:()=>!busy(),taskSummary(id){const s=session.state();return s.scope===id?{scope:id,phase:s.phase,blocked:s.blocked}:null;}};
   }
   root.PCG_CANDY_UI={markup,mount};
 })(typeof window==='undefined'?globalThis:window);

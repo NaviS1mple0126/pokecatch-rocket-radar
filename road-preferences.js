@@ -25,14 +25,46 @@
     }
     return result;
   }
+  const same=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&
+    Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));
+  // 保留原键与可读旧配置。逐次写入并回读，较早操作不能覆盖新选择或串到另一账号。
+  function writer(storage,clock,changed){
+    let key='',generation=0,pending=null,issue='',retryAt=0,tail=Promise.resolve(),working=false;
+    function use(next){if(key!==next){key=next;generation++;pending=null;issue='';retryAt=0;}}
+    function flush(){
+      if(!pending||working||clock()<retryAt)return tail;
+      const desired=pending,rev=generation;working=true;let notify=false;
+      const work=tail.then(async()=>{
+        if(rev!==generation||desired!==pending)return false;
+        try{
+          if(!storage?.set||!storage?.get)throw Error('设置存储暂不可用');
+          await storage.set({[desired.key]:desired.value});
+          const found=(await storage.get(desired.key))?.[desired.key];
+          if(!same(found,desired.value))throw Error('设置保存未核实');
+          if(rev===generation&&pending===desired){notify=!!issue;pending=null;issue='';retryAt=0;}
+          return true;
+        }catch{
+          if(rev===generation&&pending===desired){notify=!issue;issue='设置未保存，相关自动任务已暂停，正在重试';retryAt=clock()+1500;}
+          return false;
+        }
+      });
+      tail=work.finally(()=>{working=false;if(notify)changed();if(pending&&generation!==rev)void flush();});
+      return tail;
+    }
+    return {use,flush,write(next,value){use(next);generation++;pending={key:next,value:JSON.parse(JSON.stringify(value))};retryAt=0;return working?tail.then(()=>flush()):flush();},
+      get ready(){return pending===null;},get issue(){return issue;}};
+  }
   function create({ read, apply, changed, storage = root.chrome?.storage?.local, clock = Date.now }) {
     let key = '', revision = 0, ready = false, loading = false, retryAt = 0;
     const defaults = read();
+    const persistence=writer(storage,clock,changed);
     async function sync(save) {
       const scope = root.PCG_BERRIES.scope(save), next = scope && 'pcg.roadPreferences.v1.' + scope;
+      if(next===key&&!persistence.ready){await persistence.flush();return;}
       if (!next || (next === key && (ready || loading || clock() < retryAt))) return;
       if (next !== key) {
         key = next; ready = false; retryAt = 0;
+        persistence.use(next);
         apply(JSON.parse(JSON.stringify(defaults)));
       }
       const rev = ++revision; loading = true;
@@ -50,9 +82,9 @@
       if (!key) return;
       revision++; ready = true; loading = false; retryAt = 0;
       const snapshot = read();
-      return storage?.set?.({ [key]: snapshot })?.catch?.(() => {});
+      return persistence.write(key,snapshot);
     }
-    return { sync, remember, get ready() { return ready; } };
+    return { sync, remember, get scope(){return key.slice('pcg.roadPreferences.v1.'.length);},get ready() { return ready; },get persisted(){return persistence.ready;},get canExecute(){return ready&&!persistence.issue;},get issue(){return persistence.issue;} };
   }
   function bind(options) {
     const state = create(options), get = options.get || (id => options.host.querySelector('#' + id));
@@ -79,12 +111,15 @@
   }
   function reselect({ get, reset, apply, changed, storage = root.chrome?.storage?.local, clock = Date.now }) {
     let key = '', revision = 0, ready = false, loading = false, retryAt = 0;
+    const persistence=writer(storage,clock,changed);
     return {
       async sync(save) {
         const scope = root.PCG_BERRIES.scope(save), next = scope && 'pcg.reselect.' + scope;
+        if(next===key&&!persistence.ready){await persistence.flush();return;}
         if (!next || (next === key && (ready || loading || clock() < retryAt))) return;
         if (next !== key) {
           key = next; ready = false; retryAt = 0;
+          persistence.use(next);
           apply({ enabled: false, seconds: 30 }); reset();
         }
         const rev = ++revision; loading = true;
@@ -99,9 +134,9 @@
       },
       remember() {
         revision++; ready = true; loading = false; retryAt = 0;
-        if (key) storage?.set({ [key]: get() })?.catch?.(() => {});
         reset(); changed();
-      }
+        if(key)return persistence.write(key,get());
+      },get scope(){return key.slice('pcg.reselect.'.length);},get ready(){return ready;},get persisted(){return persistence.ready;},get issue(){return persistence.issue;}
     };
   }
   root.PCG_ROAD_PREFERENCES = { create, bind, reselect };

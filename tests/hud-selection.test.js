@@ -861,6 +861,7 @@ test('重选开关与秒数按账号背包恢复，换目标保留，切号默�
   h.elements.get('pc-auto-reselect').onchange({ target: { checked: true } });
   const seconds = h.elements.get('pc-reselect-seconds');
   seconds.value = '45'; seconds.onchange({ target: seconds });
+  await new Promise(resolve => setImmediate(resolve));
   const b = boot({ storage });
   await new Promise(resolve => setImmediate(resolve));
   b.elements.get('pc-list').rows.find(r => !r.pressed).onclick();

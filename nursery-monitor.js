@@ -114,7 +114,14 @@
   }
   function centerMarkup(berryPanel='<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>',berryIcon=growthIcon('berry','<span class="pc-growth-icon" aria-hidden="true">◆</span>','pc-growth-icon berry')){
     return '<div class="pc-growth-tabs" role="tablist" aria-label="养成管理"><button type="button" id="pc-growth-nursery" role="tab" aria-selected="true" aria-controls="pc-growth-nursery-body" tabindex="0">'+eggIcon+'培育屋</button><button type="button" id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body" tabindex="-1">'+candyIcon+'糖果培养</button><button type="button" id="pc-growth-nature" role="tab" aria-selected="false" aria-controls="pc-growth-nature-body" tabindex="-1">'+natureIcon+'性格预测</button><button type="button" id="pc-growth-berry" role="tab" aria-selected="false" aria-controls="pc-berry-panel" tabindex="-1">'+berryIcon+'果子管理</button><button type="button" id="pc-growth-ranking" role="tab" aria-selected="false" aria-controls="pc-growth-ranking-body" tabindex="-1">'+trophyIcon+'实力榜</button></div>'+
-      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+'<div id="pc-growth-candy-body" role="tabpanel" aria-labelledby="pc-growth-candy" hidden>'+(root.PCG_CANDY_UI?.markup()||'<p role="status">糖果培养待加载</p>')+'</div>'+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden>'+(root.PCG_NATURE_UI?.markup()||'<p>性格预测待加载</p>')+'</div>'+berryPanel+'<div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden>'+(root.PCG_RANKING?.markup()||'')+'</div>';
+      '<div id="pc-growth-nursery-body" role="tabpanel" aria-labelledby="pc-growth-nursery">'+markup()+'</div>'+'<div id="pc-growth-candy-body" role="tabpanel" aria-labelledby="pc-growth-candy" hidden></div>'+'<div id="pc-growth-nature-body" role="tabpanel" aria-labelledby="pc-growth-nature" hidden></div>'+berryPanel+'<div id="pc-growth-ranking-body" role="tabpanel" aria-labelledby="pc-growth-ranking" hidden></div>';
+  }
+  // 只延后展示DOM。培育屋的后台托管及跨页核验仍由原执行器独立运行。
+  function materialize($){
+    for(const [name,api] of [['candy',root.PCG_CANDY_UI],['nature',root.PCG_NATURE_UI],['ranking',root.PCG_RANKING]]){
+      const body=$('pc-growth-'+name+'-body');if(!body||body.dataset.materialized==='true'||!api?.markup)continue;
+      body.innerHTML=api.markup();body.dataset.materialized='true';
+    }
   }
   function centerBind($,options){
     const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));
@@ -154,7 +161,7 @@
       if(ok!==true)pulse(true);
       return ok===true;
     }
-    return {pulse,tick:()=>task?.tick(),focusRanking,showNature:()=>choose('nature')};
+    return {pulse,tick:()=>task?.tick(),focusRanking,showNature:()=>choose('nature'),show:tab=>{if(tabs.includes(tab)){choose(tab);pulse(true);}}};
   }
-  const api={project,markup,render,bind,centerMarkup,centerBind,duration};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={project,markup,render,bind,centerMarkup,centerBind,materialize,duration};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

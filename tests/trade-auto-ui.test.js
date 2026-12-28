@@ -102,3 +102,12 @@ test('交易恢复协调暂不可用不永久锁住推荐，限频重试且不�
  h.advance(1000);h.bind.tick();await settle();assert.equal(reads,2);
  assert.equal(h.get('start').disabled,false);assert.equal(h.started.length,0);
 });
+
+test('应用入口直接显示本批数量和费用，明确点击成功后展开订单且停止后不自动追加',async()=>{
+ const h=make(),start=h.session.start;h.session.start=async p=>{await start(p);return true;};h.bind.render();await settle();
+ assert.match(h.get('start').textContent,/1 笔.*75,000 ₽/);
+ assert.equal(h.started.length,0);assert.notEqual(h.get('history').open,true);
+ await h.get('start').onclick({isTrusted:true});assert.equal(h.started.length,1);assert.equal(h.get('history').open,true);
+ h.bind.render();await settle();assert.equal(h.started.length,1);
+ await h.get('pause').onclick({isTrusted:true});h.bind.render();await settle();assert.equal(h.started.length,1);
+});
