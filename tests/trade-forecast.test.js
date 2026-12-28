@@ -33,7 +33,7 @@ test('高需求保底匹配、旧 ask/roll 判据与未确认原生版本的保�
   assert.equal(estimate(d,{speed:()=>-1},build),null);
 });
 test('真实原生桥挂单投影：仅匹配已核实版本、预测不改变原生 verdict 或交易数据',()=>{
-  for(const version of [build,'9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','123abc']){
+  for(const version of [build,'9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','123abc']){
     const h=nurseryHarness({build:version});h.namespace.App.current='trade';
     h.namespace.CONFIG.WORLD_TRADE={ON:true};h.namespace.WorldTrade=market;
     const d=order(0),before={...h.get(),worldOuts:[d],tradeLog:[]};h.set(before);
@@ -60,7 +60,7 @@ test('省时撤单仅限经验证的未保底常见少见异色世界订单，�
 });
 
 test('新版普通异色可预判；神秘单、无有效速度不能预测或以预测撤单',()=>{
- for(const version of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a']){const o={...order(1),dem:2,sure:false};assert.ok(speedyReturn(o,market,version,o.at,0));
+ for(const version of ['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a']){const o={...order(1),dem:2,sure:false};assert.ok(speedyReturn(o,market,version,o.at,0));
  for(const no of [true,null]){const m={...o,myst:true,no};assert.equal(estimate(m,market,version),null);assert.equal(speedyReturn(m,market,version,o.at,0),false);}
  for(const v of [NaN,0,undefined])assert.equal(estimate(o,{speed:()=>v},version),null);
  for(const bad of [{at:o.at+1},{want:0},{id:'world-invalid'},{expires:o.at-1}])assert.equal(speedyReturn({...o,no:true,...bad},market,version,o.at,0),false);}

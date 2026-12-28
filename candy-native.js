@@ -1,7 +1,7 @@
 // MAIN: native useItem only, exact ownership/quote/action proof, no purchases or rank actions.
 (function(root){
   'use strict';
-  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a']);
+  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a']);
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
   function create({getNamespace,getBuild=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;

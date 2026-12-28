@@ -15,7 +15,7 @@
   }
 
   function visible(el) {
-    if (!el || !el.isConnected||opts.valid?.()===false) return false;
+    if (!el || !el.isConnected) return false;
     if (el.closest('[inert]')) return false;
     const r = el.getBoundingClientRect?.();
     if (!r || r.width < 3 || r.height < 3) return false;
@@ -316,7 +316,15 @@
     const saved = await waitFor(ready, 2200);
     const loan = teamNames.find(m => m.borrowed);
     if (!valid() || !saved) return { ok: false, reason: '编队尚未保存或已变化' };
-    if (loan && saved.fl?.copies?.[loan.uid]?.id !== loan.id) return { ok: false, reason: '助战尚未保存，无法离线使用' };
+    // 模拟存档会优先命中同 UID 队员，借用副本和来源必须一致。
+    const loanMatches = snapshot => {
+      if (!loan) return true;
+      const copy = snapshot?.fl?.copies?.[loan.uid];
+      const same = m => m?.uid === loan.uid && m.id === loan.id && m.lent?.from && m.lent.u &&
+        'f:' + m.lent.from + ':' + m.lent.u === loan.uid;
+      return same(copy) && Array.isArray(snapshot.mons) && !snapshot.mons.some(m => m?.uid === loan.uid);
+    };
+    if (!loanMatches(saved)) return { ok: false, reason: '助战副本未保存或身份冲突，无法离线使用' };
     for (const member of teamNames) {
       const mon = member.borrowed ? saved.fl.copies[member.uid] : saved.mons.find(m => m.uid === member.uid);
       if (!mon || mon.id !== member.id || (member.level != null && (mon.level !== member.level ||
@@ -328,7 +336,8 @@
     // 关窗后游戏会重绘按钮；只在尚未点击时重新定位，出发后只观察落盘。
     const go = await waitFor(() => [...root.document.querySelectorAll(selector + ':not([disabled])')].find(visible), 2500);
     if (!go) return { ok: false, reason: '找不到对应捕获阶段的出发按钮' };
-    if (!valid() || !ready() || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
+    const finalSave = ready();
+    if (!valid() || !finalSave || !loanMatches(finalSave) || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
     assertNoConflict();
     go.click();
     const zone = await waitFor(() => {
