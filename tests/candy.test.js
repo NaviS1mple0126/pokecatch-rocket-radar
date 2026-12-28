@@ -681,3 +681,25 @@ test('糖果真实原生调用经过跨模块仲裁：交易占锁零消耗，�
  assert.ok(await f2.session.start(s2,o,q2.use));await f2.step(2);assert.equal(h2.calls.length,0);assert.ok(f2.session.state().blocked);assert.ok(Object.values(mem2).some(Boolean));
  await f2.step(5);assert.equal(h2.calls.length,0);
 });
+
+
+test('召回后待领奖的地下通道空槽、借用队员或外出副本不清空糖果名单；仍精确核对自有UID',()=>{
+ const h=fixture();h.s.under={slots:[null,{}, {start:1,end:2,recalled:3}, {start:1,recalled:3,mons:null}, {mons:['old', {uid:'f:away'}]}]};
+ h.s.mons.push({uid:'f:guest',id:4,level:10,xp:0,rank:0,lent:true});h.s.team.push('f:guest');
+ h.s.pension.mons.push({mon:{uid:'f:resident'}});
+ const r=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});assert.equal(r.complete,true,r.reason);assert.ok(r.rows.some(m=>m.uid==='y'));
+ assert.ok(!r.rows.some(m=>m.uid.startsWith('f:')));assert.equal(h.bridge.candyStatus({scope:h.scope,uid:'f:guest'}),null);assert.equal(h.calls.length,0);
+ h.s.team=h.s.team.filter(u=>u!=='f:guest');const s=h.read();assert.ok(s?.safe);const {snapshot,grant}=h.authorize();assert.equal(grant.ok,true);
+ h.s.under.slots.push({mons:['y']});assert.equal(h.read(),null);assert.equal(h.bridge.candyAct({scope:h.scope,uid:'y',key:'exp-candy-m',before:snapshot},grant.grant).called,false);assert.equal(h.calls.length,0);
+ h.s.under.slots.pop();h.s.under.slots.push({mons:{uid:'unknown'}});const invalid=h.bridge.candyInventory({scope:h.scope,offset:0,limit:100});assert.equal(invalid.complete,false);assert.match(invalid.reason,/地下通道成员列表/);assert.equal(h.read(),null);
+});
+
+test('真实糖果培养界面：等待领奖的地下通道记录不使名单清零，点击精灵可正常预览',async()=>{
+ const {boot}=require('./hud-selection-fixture.cjs'),native=fixture(),memory={},storage={get:async k=>({[k]:structuredClone(memory[k])}),set:async row=>Object.assign(memory,structuredClone(row))};
+ native.s.under={slots:[{start:1,end:2,recalled:3},{mons:[]}]};
+ const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
+ native.advance(h.ctx.Date.now()-native.native.Date.now());const el=k=>h.elements.get('pc-'+k),step=async()=>{h.advance(700);native.advance(700);h.tick();await new Promise(r=>setImmediate(r));};
+ el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
+ assert.match(el('candy-list').innerHTML,/data-uid="y"/);assert.equal(el('candy-page-wrap').hidden,true);assert.doesNotMatch(el('candy-status').textContent,/名单待核实|成员记录暂不可核实/);
+ el('candy-list').onclick({target:{closest:()=>({dataset:{uid:'y'}})}});assert.equal(el('candy-detail').hidden,false);assert.match(el('candy-budget').innerHTML,/Lv\.10/);assert.equal(native.calls.length,0);
+});

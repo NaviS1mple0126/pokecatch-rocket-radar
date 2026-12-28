@@ -49,19 +49,23 @@
 #pc-hud .pc-rank-row[open]{border-color:#d27589}
 #pc-hud .pc-rank-detail{background:#24252c}
 
-/* Compact native-style rank pills directly under the individual card's type/rarity badges. */
+/* 原生个体详情：按属性分行，名次独立高亮；不改变原生徽章及图片。 */
 #modal-root.open > .modal.dexcard-modal.mon-modal > .modal-body > .dexcard.v2.mon-card > .dc-top > .dc-id > .pcg-rank-detail-link{
-  display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;margin:3px 0 2px;padding:0;border:0;background:none;font-size:13px;line-height:1.3;
+  display:grid;gap:5px;min-width:0;max-width:min(100%,18.5em);width:fit-content;align-self:start;justify-self:start;box-sizing:border-box;margin:6px 0 4px;padding:0;border:0;background:none;font-size:13px;line-height:1.35;
 }
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-row{display:inline-flex;flex-wrap:wrap;gap:3px;max-width:100%;align-items:center}
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip{
-  display:inline-flex;align-items:center;gap:3px;max-width:100%;white-space:nowrap;font:inherit;font-size:13px;line-height:1.3;font-weight:700;color:color-mix(in srgb,var(--pcg-rank-accent,#aab5c9) 30%,#000);
-  background:var(--pcg-rank-accent,#aab5c9);border:0;border-radius:6px;padding:2px 9px;cursor:pointer;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--pcg-rank-accent,#aab5c9) 70%,#000);appearance:none;
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-matrix{display:grid;gap:4px;min-width:0}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-row{display:grid;grid-template-columns:var(--pcg-rank-type-width,3.8em) repeat(2,minmax(0,1fr));gap:3px;min-width:0;align-items:stretch;padding:0 3px;border:1px solid color-mix(in srgb,var(--pcg-rank-accent,#aab5c9) 70%,#000);border-radius:6px;background:var(--pcg-rank-accent,#aab5c9);color:var(--pcg-rank-ink,#211a2c);box-shadow:inset 0 1px 0 #ffffff25}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-type{display:flex;align-items:center;padding:2px 4px;color:var(--pcg-rank-ink,#211a2c);font-size:13px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link :is(.pcg-rank-detail-chip,.pcg-rank-detail-missing){
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 3px;min-width:0;max-width:100%;box-sizing:border-box;min-height:26px;text-align:center;white-space:normal;overflow-wrap:anywhere;font:inherit;font-size:13px;line-height:1.3;
+  background:transparent;border:0;border-radius:4px;padding:3px 2px;appearance:none;
 }
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip>b{font-weight:800;color:inherit}
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip:hover{filter:brightness(1.1)}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip{color:var(--pcg-rank-highlight,#360c31);cursor:pointer}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-metric{color:var(--pcg-rank-ink,#211a2c);font-size:13px;font-weight:500;white-space:nowrap}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip>b{font-weight:900;color:inherit;font-size:14px;line-height:1.25;font-variant-numeric:tabular-nums}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip:hover{background:#00000012}
 #modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-detail-chip:focus-visible{outline:2px solid #ffd1df;outline-offset:1px}
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link :is(.pcg-rank-detail-missing,.pcg-rank-detail-note){color:inherit;font-size:10px;opacity:.85}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link :is(.pcg-rank-detail-missing,.pcg-rank-detail-note){font-size:13px}
 #pc-hud .pc-rank-row[data-rank-focus="true"]{border:2px solid #ffc0a8;background:linear-gradient(130deg,#5a444b,#3b3741);box-shadow:0 0 0 2px #fbab9250}
 #pc-hud .pc-rank-row[data-rank-focus="true"] .pc-rank-number{background:#864c49;color:#ffe3a0}
 
@@ -82,9 +86,9 @@
 #pc-hud #pc-rank-rows .pc-rank-number[data-podium="3"]{--pc-medal-edge:#c48d6e;--pc-medal-fill:linear-gradient(135deg,#704b3a,#4d352c);--pc-medal-text:#ffd8bc}
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-rank-rows .pc-rank-number[data-podium]{font-size:12px}
 
-/* Explicit nature view action on the collapsed leaderboard; native detail gets one separate compact pill. */
+/* 排行列表性格入口保留；原生详情性格预测独立一行。 */
 #pc-hud .pc-rank-nature-link{align-self:flex-start;max-width:100%;border:1px solid #795360;background:#36252f;color:#ffb8cb;font-size:11px;font-weight:700;line-height:1.25;padding:3px 8px;border-radius:5px;cursor:pointer;white-space:nowrap}
 #pc-hud .pc-rank-nature-link:hover,#pc-hud .pc-rank-nature-link:focus-visible{background:#5b2c40;color:#fff;border-color:#ed85a5}
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-chip{display:inline-flex;align-items:center;max-width:100%;white-space:nowrap;color:#ffd0dc;background:#492c3c;border:1px solid #aa6680;border-radius:6px;font:inherit;font-size:12px;line-height:1.3;font-weight:700;padding:3px 9px;cursor:pointer}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-chip{display:inline-flex;align-items:center;justify-self:start;max-width:100%;white-space:normal;color:#ffd0dc;background:#492c3c;border:1px solid #aa6680;border-radius:6px;font:inherit;font-size:13px;line-height:1.3;font-weight:700;padding:4px 9px;cursor:pointer}
 #modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-chip:focus-visible{outline:2px solid #ffd1df;outline-offset:1px}
-#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-note{flex-basis:100%;font-size:11px;color:inherit}
+#modal-root.open .mon-card > .dc-top > .dc-id > .pcg-rank-detail-link .pcg-rank-nature-note{font-size:12px;color:inherit}

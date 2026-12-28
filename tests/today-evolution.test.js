@@ -175,3 +175,10 @@ test('水跃鱼 Lv.5 普通等级进化有属性收益时提醒培养；达16级
  get('#pc-today-evolution-first').onclick();A.equal(calls[0].uid,'mudkip');
  h.s.mons[0].level=16;A.equal(h.read().entries[0].ready,true);h.s.dex[259]={shiny:true};A.equal(h.read().count,0);
 });
+
+
+test('已召回待领奖槽位与真实外出旧 UID 引用分开，今日培养提醒不整体消失',()=>{
+ const h=game();h.night(true);h.s.under={slots:[null,{start:1,recalled:2},{mons:null}]};A.deepEqual(h.read().entries.map(x=>x.to),[675,683]);
+ h.s.under.slots.push({mons:['pan']});A.deepEqual(h.read().entries.map(x=>x.to),[683]);
+ h.s.under.slots.push({mons:'bad'});A.equal(h.read(),null);
+});

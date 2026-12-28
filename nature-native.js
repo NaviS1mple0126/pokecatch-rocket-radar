@@ -91,7 +91,8 @@
       if(!occupied)return null;
       const location=save.team.includes(target)?'team':occupied.has(target)?'reserved':'pc';
       if(save.pension?.mons!=null&&(!Array.isArray(save.pension.mons)||save.pension.mons.some(x=>!uid(x?.mon?.uid)||x.mon.uid===target)))return null;
-      if(save.under?.slots!=null&&(!Array.isArray(save.under.slots)||save.under.slots.some(x=>!Array.isArray(x?.mons)||x.mons.some(m=>!uid(m?.uid??m)||(m?.uid??m)===target))))return null;
+      // 空槽或只保留任务/奖励的地下通道槽位没有外出成员；实际成员仍按 UID 排除。
+      if(save.under?.slots!=null&&(!Array.isArray(save.under.slots)||save.under.slots.some(x=>x!=null&&(!object(x)||x.mons!=null&&(!Array.isArray(x.mons)||x.mons.some(m=>!uid(m?.uid??m)||(m?.uid??m)===target))))))return null;
       for(const k of ['worldOuts','mktOut'])if(save[k]!=null&&(!Array.isArray(save[k])||save[k].some(x=>x?.mon?.uid===target)))return null;
       if([save.tradeIn,save.tradeOut].some(x=>x?.mon?.uid===target))return null;
       const taste=P()?.normalizeTaste(mon.taste??null),td=mon.td??0;

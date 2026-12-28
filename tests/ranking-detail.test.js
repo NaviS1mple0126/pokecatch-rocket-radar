@@ -135,12 +135,34 @@ test('native rank pill insertion is immediately after exact type/rarity badge ro
  const second=a.section;a.hasBadges=false;h.controller.pulse();assert.equal(second.isConnected,false);assert.equal(a.section,null);
  const html=h.D.markup(h.ctx.PCG_RANKING.speciesRanks(73731),'',new Map([['flying','red; background:url(abc)']]));
  assert.doesNotMatch(html,/background:url/);assert.match(html,/飞行系威力/);
- const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8'),native=css.split('/* Compact native-style rank pills')[1].split('#pc-hud .pc-rank-row')[0];
+ const css=fs.readFileSync(path.join(repo,'ranking.css'),'utf8'),native=css.split('/* 原生个体详情：按属性分行')[1].split('#pc-hud .pc-rank-row')[0];
  assert.match(native,/> \.dc-top > \.dc-id > \.pcg-rank-detail-link/);
- assert.match(native,/flex-wrap:wrap/);assert.match(native,/border-radius:6px/);assert.match(native,/font-size:13px/);assert.match(native,/background:var\(--pcg-rank-accent/);assert.doesNotMatch(native,/padding:5px 7px/);
+ assert.match(native,/grid-template-columns:var\(--pcg-rank-type-width,3\.8em\) repeat\(2,minmax\(0,1fr\)\)/);assert.match(native,/width:fit-content/);assert.match(native,/max-width:min\(100%,18\.5em\)/);assert.match(native,/border-radius:6px/);assert.match(native,/font-size:14px/);assert.match(native,/color:var\(--pcg-rank-highlight/);assert.match(native,/background:var\(--pcg-rank-accent,#aab5c9\)/);assert.match(native,/background:transparent;border:0/);
 });
 
 test('computer rank chips use Chinese labels and uniform native attribute colors',()=>{
  const D=runtime().PCG_RANK_DETAIL,types=[1,2,3,4].map((n,i)=>({type:'water',label:'水',powerRank:n,powerScore:100-i,combinedRank:n,combinedScore:100-i}));
  const m=D.markup({types});for(const n of [1,2,3,4])assert.match(m,new RegExp('<b>第'+n+'名</b>'));assert.doesNotMatch(m,/data-medal|<b>#/);
+});
+
+
+test('长短属性统一分行与威力/综合两列，名次按钮保留完整无障碍名称和原跳转参数',()=>{
+ const D=runtime().PCG_RANK_DETAIL,types=[{type:'psychic',label:'超能力',powerRank:17,powerScore:150,combinedRank:31,combinedScore:180},{type:'fairy',label:'妖精',powerRank:8,powerScore:170,combinedRank:16,combinedScore:190}];
+ const html=D.markup({types},'',new Map([['psychic','#ff0066'],['fairy','#ffaacc']]));
+ assert.doesNotMatch(html,/pcg-rank-detail-head|<span>属性<\/span>/);assert.equal((html.match(/class="pcg-rank-detail-row"/g)||[]).length,2);
+ assert.match(html,/--pcg-rank-type-width:3\.8em/);assert.equal((html.match(/class="pcg-rank-detail-type"/g)||[]).length,2);assert.match(html,/<span class="pcg-rank-detail-type">超能力<\/span>/);
+ for(const [type,label,mode,rank] of [['psychic','超能力','power',17],['psychic','超能力','combined',31],['fairy','妖精','power',8],['fairy','妖精','combined',16]]){
+ const key=mode==='power'?'威力':'综合';assert.match(html,new RegExp('data-rank-mode="'+mode+'" data-rank-type="'+type+'"[^>]*aria-label="'+label+'系'+key+'第'+rank+'名，打开理论实力榜"><span class="pcg-rank-detail-metric">'+key+'</span><b>第'+rank+'名</b>'));}
+ const one=D.markup({types:[{type:'ice',label:'冰',powerRank:2,powerScore:10,combinedRank:null,combinedScore:null}]});assert.match(one,/--pcg-rank-type-width:2\.1em/);assert.match(one,/冰系综合暂无/);assert.equal((one.match(/data-rank-mode=/g)||[]).length,1);
+});
+
+
+test('排名行使用真实原生底色，不压暗；亮色与暗色均选择4.5:1可读文字及名次色',()=>{
+ const D=runtime().PCG_RANK_DETAIL;const light=D.rankPalette('#98d8d8'),dark=D.rankPalette('#7038f8');
+ assert.equal(light.accent,'#98d8d8');assert.equal(dark.accent,'#7038f8');assert.notEqual(light.highlight,dark.highlight);
+ const lum=h=>{let x=h.slice(1);if(x.length===3)x=[...x].map(v=>v+v).join('');return x.match(/../g).map(c=>parseInt(c,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);};
+ for(const color of ['#98d8d8','#efb0d1','#ef5b88','#7038f8','#765','#000','#fff','#777','#f5d031','#161824','#85c554','invalid']){
+   const p=D.rankPalette(color);for(const fg of [p.ink,p.highlight]){const a=lum(p.accent),b=lum(fg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,color+' / '+fg);}
+ }
+ assert.equal(D.rankPalette('background:url(bad)').accent,'#aab5c9');
 });

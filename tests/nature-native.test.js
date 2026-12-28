@@ -357,3 +357,11 @@ test('方块购买独立能力：已核实培养但购买未核实则不报价�
   if(!available){assert.match(arm.reason,/购买规则待核实/);const own=native.arm({config:{...h.c,purchaseCaps:undefined},arm:2,deadline:h.native.Date.now()+500});assert.equal(own.ok,true);assert.deepEqual(h.calls,[]);}
  }
 });
+
+
+test('地下通道已召回待领奖且无成员记录时性格仍可培养；实际外出及 malformed 继续拒绝',()=>{
+ const h=fixture();h.get().under={slots:[null,{start:1,recalled:2},{mons:null},{mons:['other']}]};
+ assert.equal(h.snapshot().mon?.uid,'y');const p=h.plan(),grant=h.bridge.natureArm(h.cfg);assert.equal(grant.ok,true);
+ h.get().under.slots.push({mons:['y']});assert.equal(h.snapshot().mon,null);assert.equal(h.bridge.natureAct(p.intent,grant.grant).called,false);assert.deepEqual(h.calls,[]);
+ h.get().under.slots.pop();h.get().under.slots.push({mons:'invalid'});assert.equal(h.snapshot().mon,null);
+});

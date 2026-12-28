@@ -23,7 +23,7 @@
     for(const key of ['worldOuts','mktOut'])if(s[key]!=null&&(!Array.isArray(s[key])||s[key].length>100))return null;
     if(s.under?.slots!=null&&(!Array.isArray(s.under.slots)||s.under.slots.length>32))return null;
     for(const x of [s.tradeOut,s.tradeIn,...s.worldOuts||[],...s.mktOut||[]])if(x?.mon?.uid)away.add(x.mon.uid);
-    for(const slot of s.under?.slots||[]){if(!Array.isArray(slot?.mons)||slot.mons.length>32)return null;for(const m of slot.mons)if(m?.uid)away.add(m.uid);}
+    for(const slot of s.under?.slots||[]){if(slot==null)continue;if(!obj(slot))return null;if(slot.mons==null)continue;if(!Array.isArray(slot.mons)||slot.mons.length>32)return null;for(const m of slot.mons){const u=typeof m==='string'?m:m?.uid;if(u)away.add(u);}}
     for(const m of s.mons){if(seen.has(m?.uid))badUid.add(m.uid);seen.add(m?.uid);}
     for(const entry of s.pension.mons)if(entry?.mon?.uid)away.add(entry.mon.uid);
     const contributions=new Set(),variable=new Set([666,...forms.LIST.filter(x=>!!x?.female).map(x=>x.base)]);

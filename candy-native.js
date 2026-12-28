@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a']);
-  const P=root.PCG_CANDY_PLANNER,nat=P.nat,uid=x=>typeof x==='string'&&x.length>0&&x.length<=128&&!/^(?:c|t|f):/.test(x);
+  const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
   function create({getNamespace,getBuild=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
@@ -14,18 +14,28 @@
     }
     // Ownership is verified independent of target selection. Exclude external/copy identities,
     // pension/underground/trade records even if a stale PC alias exists.
-    function awayUids(s){
-      const away=new Set(),mark=m=>{const u=m?.mon?.uid??m?.uid??m;if(!uid(u))return false;away.add(u);return true;};
-      if(!Array.isArray(s.mons)||s.mons.length>20000||!Array.isArray(s.team)||s.team.some(x=>!uid(x))||
-        s.pension?.mons!=null&&!Array.isArray(s.pension.mons)||s.under?.slots!=null&&!Array.isArray(s.under.slots))return null;
-      for(const x of s.pension?.mons||[])if(!mark(x))return null;
-      for(const slot of s.under?.slots||[]){if(slot==null)continue;if(!Array.isArray(slot.mons))return null;for(const x of slot.mons)if(!mark(x))return null;}
-      for(const k of ['worldOuts','mktOut']){if(s[k]!=null&&!Array.isArray(s[k]))return null;for(const x of s[k]||[])if(x?.mon&&!mark(x.mon))return null;}
-      for(const x of [s.tradeIn,s.tradeOut])if(x?.mon&&!mark(x.mon))return null;
+    function awayUids(s,report=()=>{}){
+      const away=new Set(),fail=reason=>{report(reason);return null;};
+      // 位置记录可以引用借用/活动副本；它们不能成为喂糖目标，但不应让其他自有精灵全部不可读。
+      const mark=m=>{const u=m?.mon?.uid??m?.uid??m?.mon??m;if(!refUid(u))return false;away.add(u);return true;};
+      if(!Array.isArray(s.mons)||s.mons.length>20000||!Array.isArray(s.team)||s.team.some(x=>!refUid(x)))return fail('电脑或队伍');
+      if(s.pension?.mons!=null&&!Array.isArray(s.pension.mons))return fail('培育屋');
+      for(const x of s.pension?.mons||[])if(!mark(x))return fail('培育屋成员身份');
+      if(s.under?.slots!=null&&!Array.isArray(s.under.slots))return fail('地下通道槽位');
+      for(const slot of s.under?.slots||[]){
+        if(slot==null)continue;
+        // 已召回/待领奖的槽位可保留任务记录但不再携带成员，与原生只读库存路径一致。
+        if(typeof slot!=='object'||Array.isArray(slot))return fail('地下通道槽位');
+        if(slot.mons==null)continue;
+        if(!Array.isArray(slot.mons))return fail('地下通道成员列表');
+        for(const x of slot.mons)if(!mark(x))return fail('地下通道成员身份');
+      }
+      for(const k of ['worldOuts','mktOut']){if(s[k]!=null&&!Array.isArray(s[k]))return fail('交换记录');for(const x of s[k]||[])if(x?.mon&&!mark(x.mon))return fail('交换个体身份');}
+      for(const x of [s.tradeIn,s.tradeOut])if(x?.mon&&!mark(x.mon))return fail('交换个体身份');
       return away;
     }
-    function ownRows(e){
-      const s=e.s,away=awayUids(s),counts=new Map();if(!away)return null;
+    function ownRows(e,report){
+      const s=e.s,away=awayUids(s,report),counts=new Map();if(!away)return null;
       for(const m of s.mons)if(uid(m?.uid))counts.set(m.uid,(counts.get(m.uid)||0)+1);
       return s.mons.filter(m=>uid(m?.uid)&&counts.get(m.uid)===1&&!away.has(m.uid)&&!m.lent&&nat(m.id)&&m.id>0&&nat(m.level)&&m.level>=1&&m.level<=100);
     }
@@ -48,8 +58,8 @@
       const items=stock(e);if(!items)return null;
       const failure=reason=>({scope:e.scope,complete:false,total:0,offset,nextOffset:null,rows:[],...items,reason});
       if(offset===0){
-        listScan=null;const raw=ownRows(e);
-        if(!raw)return failure('培育屋、地下通道或电脑的成员记录暂不可核实');
+        listScan=null;let reason='当前库存';const raw=ownRows(e,text=>{reason=text;});
+        if(!raw)return failure('成员记录暂不可核实：'+reason);
         const rows=[],slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
