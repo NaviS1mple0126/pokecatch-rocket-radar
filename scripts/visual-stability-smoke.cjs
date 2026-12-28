@@ -55,7 +55,7 @@ module.exports=async function({controls,call,session}){
 
       const nursery=box(),save={trainer:{id:987,since:123456}},native=PCG_NATIVE_NAVIGATION,read=native.read,oldStatus=native.nurseryStatus,oldSave=PCG_SAVE.read;
       const status={scope:'123456:987|all',observedAt:Date.now(),gameTime:600000,clockSure:true,lost:false,complete:true,unlocked:true,slots:3,incubator:2,
-        residents:[{uid:'x',id:25,level:40,shiny:true,ditto:false,candyMs:60000},{uid:'d',id:132,level:10,ditto:true,candyMs:60000}],
+        residents:[{uid:'x',id:25,level:40,shiny:true,ditto:false,candyMs:60000},{uid:'d',id:132,level:10,ditto:true,candyMs:60000},{uid:'x2',id:25,level:42,shiny:true,ditto:false,candyMs:60000}],
         eggs:[{uid:'e',id:175,shinyState:'shiny',laidAt:0,hatchAt:1200000},{uid:'f',laidAt:0,hatchAt:900000}],eggGoalMs:14400000,eggMs:7200000,breedingActive:true,candyGoalMs:300000,eggWait:0};
       const monitor=PCG_NURSERY_MONITOR.bind(()=>nursery);
       const pulse=()=>{try{native.read=()=>save;PCG_SAVE.read=()=>save;native.nurseryStatus=()=>({...status,observedAt:Date.now()});monitor.pulse(true);}finally{native.read=read;native.nurseryStatus=oldStatus;PCG_SAVE.read=oldSave;}};
@@ -63,6 +63,11 @@ module.exports=async function({controls,call,session}){
       status.residents[0].level=41;status.gameTime+=61000;status.eggMs+=61000;pulse();
       const nurseryStable=same(nursery,nBefore)&&!nObserver()&&nursery.textContent.includes('Lv.41')&&nursery.textContent.includes('0:09');
       const egg=nursery.querySelector('[data-egg-slot="0"]');egg.click();const eggClick=egg.getAttribute('aria-expanded')==='true'&&nursery.querySelector('.pc-nursery-slot-detail')!==null;
+      const residents=[...nursery.querySelectorAll('.training')],eggs=[...nursery.querySelectorAll('[data-egg-slot]')];
+      status.residents.reverse();status.eggs.reverse();pulse();
+      const nurseryDuplicates=same(nursery,nBefore)&&nursery.querySelector('.training')===residents[2]&&nursery.querySelector('[data-egg-slot="1"]')===eggs[0]&&egg.getAttribute('aria-expanded')==='true';
+      const changed=eggs[1].querySelector('img');status.eggs[0].id=25;status.eggs[0].shinyState='ordinary';pulse();await loaded(nursery);
+      const nurseryChange=nursery.querySelector('[data-egg-slot="0"]')===eggs[1]&&!nursery.contains(changed)&&eggs[1].querySelector('img').getAttribute('src').includes('/25.png');
 
       const trade=box();trade.innerHTML=PCG_TRADE_PLAN_UI.markup();
       let order={id:'world-fixture',give:25,want:74,shiny:true,phase:'pending',expires:Date.now()+60000};
@@ -98,11 +103,11 @@ module.exports=async function({controls,call,session}){
       const number=generic.querySelector('[type=number]');number.focus();number.value='9';
       V.patchHTML(generic,markup(3,true,true));
       const focusStable=document.activeElement===number&&number.value==='9'&&same(generic,gBefore);
-      return {berryStable,berryReorder,berryClick,failedIcon,roadStable,roadReorder,roadChanged:!!roadChanged,nurseryStable,eggClick,tradeStable,rankingStable,dexStable,controlsStable,focusStable};
+      return {berryStable,berryReorder,berryClick,failedIcon,roadStable,roadReorder,roadChanged:!!roadChanged,nurseryStable,eggClick,nurseryDuplicates,nurseryChange,tradeStable,rankingStable,dexStable,controlsStable,focusStable};
     }finally{fixture.remove();}
   }
   const result=await controls('('+run.toString()+')()');
   console.log('VISUAL STABILITY',JSON.stringify(result));
-  assert.deepEqual(result,{berryStable:true,berryReorder:true,berryClick:true,failedIcon:true,roadStable:true,roadReorder:true,roadChanged:true,nurseryStable:true,eggClick:true,tradeStable:true,rankingStable:true,dexStable:true,controlsStable:true,focusStable:true});
+  assert.deepEqual(result,{berryStable:true,berryReorder:true,berryClick:true,failedIcon:true,roadStable:true,roadReorder:true,roadChanged:true,nurseryStable:true,eggClick:true,nurseryDuplicates:true,nurseryChange:true,tradeStable:true,rankingStable:true,dexStable:true,controlsStable:true,focusStable:true});
   await call('Browser.close');
 };

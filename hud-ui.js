@@ -329,6 +329,7 @@
             <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
             <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
             <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
+            <div id="pc-road-execution-recovery" class="pc-candidate-filters" hidden><small id="pc-road-execution-reason" role="status"></small><button type="button" id="pc-road-execution-reset">核对后解除保护</button></div>
             <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">更换目标</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">取消目标</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><small id="pc-road-task-confirm-message">取消会移除当前目标并停止追踪。</small><button type="button" id="pc-road-task-keep">返回</button><button type="button" id="pc-road-task-stop">确认取消</button></div></div>
           </section>
           <section id="pc-road-controls" aria-label="追踪控制与状态">

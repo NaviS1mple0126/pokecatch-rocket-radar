@@ -32,7 +32,7 @@
       eggs.some(e=>!uid(e?.uid)||!int(e.laidAt)||!int(e.hatchAt)||e.hatchAt<e.laidAt)||
       new Set(mons.map(m=>m.uid)).size!==mons.length||new Set(eggs.map(e=>e.uid)).size!==eggs.length)return wait('培养成员或蛋位记录待核实');
     const clock=s.clockSure===true&&int(s.gameTime);const candyKnown=s.candyGoalMs===300000;
-    const residents=mons.map(m=>({id:m.id,level:m.level,target:targetFor?.(scope,m.uid),ditto:m.ditto,shiny:m.shiny===true,
+    const residents=mons.map(m=>({uid:m.uid,id:m.id,level:m.level,target:targetFor?.(scope,m.uid),ditto:m.ditto,shiny:m.shiny===true,
       trainingState:['estimate','max','cap','ditto','unknown'].includes(m.trainingState)?m.trainingState:'unknown',
       trainingEtaMs:clock&&num(m.trainingEtaMs)?m.trainingEtaMs:null,trainingCap:int(m.trainingCap)&&m.trainingCap<=100?m.trainingCap:null,
       candyProgress:!m.ditto&&candyKnown&&num(m.candyMs)?pct(m.candyMs,s.candyGoalMs):null,
@@ -55,19 +55,19 @@
     return root.PCG_NURSERY_TASK_UI?.markup(body)||body;
   }
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
-  function render(v,expanded=null){
+  function render(v,expanded=null,rowKey=(kind,row,i)=>kind+':'+i){
     if(v.kind!=='ready')return '<p class="pc-nursery-message" role="status">'+escape(v.why||names[v.kind]||names.wait)+'</p>';
 
     const trainingText=m=>m.ditto?'孵蛋亲代':m.level>=100?'已满级':m.trainingState==='cap'&&m.trainingCap!==null?'当前上限 Lv.'+m.trainingCap:m.trainingState==='estimate'&&m.trainingEtaMs!==null?'预计满级 '+duration(m.trainingEtaMs):'满级时间待核实';
     const slotNo=i=>'<span class="pc-nursery-index">'+String(i+1).padStart(2,'0')+'</span>';
-    const res=v.residents.map((m,i)=>'<article class="pc-nursery-slot training" data-pcg-key="resident:'+m.id+':'+!!m.shiny+'">'+slotNo(i)+thumb(m.id,m.shiny)+'<div><b>'+escape(species(m.id))+(m.shiny?' <span class="pc-growth-shiny">✦</span>':'')+'</b><small>Lv.'+m.level+(m.target?' → '+m.target:'')+' · '+trainingText(m)+'</small>'+(!m.ditto?meter(Math.min(100,m.level),'当前等级（满级100）'):'')+'</div></article>');
+    const res=v.residents.map((m,i)=>'<article class="pc-nursery-slot training" data-pcg-key="'+rowKey('resident',m,i)+'">'+slotNo(i)+thumb(m.id,m.shiny)+'<div><b>'+escape(species(m.id))+(m.shiny?' <span class="pc-growth-shiny">✦</span>':'')+'</b><small>Lv.'+m.level+(m.target?' → '+m.target:'')+' · '+trainingText(m)+'</small>'+(!m.ditto?meter(Math.min(100,m.level),'当前等级（满级100）'):'')+'</div></article>');
     for(let i=res.length;i<v.slots;i++)res.push('<article class="pc-nursery-slot vacant">'+slotNo(i)+'<div><b>空余训练位</b></div></article>');
     const eggs=v.eggs.map((e,i)=>{
       const mins=Math.ceil(e.remaining/60000);
       const time=e.ready===true?'已就绪':e.ready===null?'待核实':Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
       const text={shiny:'已确认闪光',ordinary:'已确认普通','predicted-shiny':'预测闪光','predicted-ordinary':'预测普通'}[e.shinyState]||'待游戏确认';
       const what=e.id?species(e.id):'蛋种待核实',art=e.id?thumb(e.id,e.shinyState==='shiny'):'';
-      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="egg:'+(e.id??'unknown')+':'+(e.shinyState==='shiny')+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
+      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="'+rowKey('egg',e,i)+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
     });
     while(eggs.length<v.incubator)eggs.push('<article class="pc-nursery-slot vacant">空蛋位</article>');
     return '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
@@ -78,7 +78,17 @@
   }
   function bind($,targetFor,breedingFor){
     const box=$('pc-nursery-body');let last='',lastAt=0,expanded=null,account=null,model=null;
-    function draw(){const html=render(model,expanded);if(html!==last){last=html;patch(box,html);}}
+    // 同种、同形态的两个个体也要保持各自的卡片。真实 UID 只在内存中映射，不写入展示 DOM。
+    const keys=new Map();let sequence=0;
+    const identity=(kind,row)=>kind+':'+row.uid;
+    function rowKey(kind,row){const id=identity(kind,row);if(!keys.has(id))keys.set(id,kind+':'+(++sequence));return keys.get(id);}
+    function draw(){
+      if(model.kind==='ready'){
+        const active=new Set([...model.residents.map(row=>identity('resident',row)),...model.eggs.map(row=>identity('egg',row))]);
+        for(const id of keys.keys())if(!active.has(id))keys.delete(id);
+      }
+      const html=render(model,expanded,rowKey);if(html!==last){last=html;patch(box,html);}
+    }
     function activate(e){
       const slot=e.target?.closest?.('[data-egg-slot]'),i=Number(slot?.dataset.eggSlot),egg=Number.isInteger(i)&&model?.eggs?.[i];
       if(!egg||!slot)return;expanded=expanded===egg.uid?null:egg.uid;draw();
@@ -99,7 +109,7 @@
           s=root.PCG_NATIVE_NAVIGATION.nurseryStatus();scope=nativeScope;
         }
       }catch{/* 等待新的原生数据 */}
-      if(account!==scope){account=scope;expanded=null;}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();
+      if(account!==scope){account=scope;expanded=null;keys.clear();}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();
     }};
   }
   function centerMarkup(berryPanel='<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>',berryIcon=growthIcon('berry','<span class="pc-growth-icon" aria-hidden="true">◆</span>','pc-growth-icon berry')){

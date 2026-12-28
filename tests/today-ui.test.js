@@ -262,7 +262,7 @@ test('已确认交换余量、同一账号真实进度微动效与完成高亮�
  view.render(make(1),null,null,'scope-a');
  assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('total-fill').style.width,'0%');assert.match(get('trade-meta').textContent,/可交换余量 3 次/);
  get('trade-jump').onclick();assert.deepEqual(calls,['trade']);get('quick-berry').onclick();assert.deepEqual(calls,['trade','quick-berry']);
- view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('trade-value').textContent,'可换 3 次');
+ view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');assert.equal(get('trade-value').textContent,'余 3 次额度');
  view.render(make(2),null,null,'scope-a');assert.equal(get('total-meter').dataset.motion,'none');
  view.render(make(8,'done'),null,null,'scope-a');assert.equal(get('trade').dataset.completePulse,'true');assert.equal(get('trade-jump').hidden,true);
  get('trade-jump').onclick();assert.equal(calls.length,2,'已完成不可由陈旧按钮跳转');
@@ -469,7 +469,7 @@ test('暂停果效显示具体对象；培养守住靛莓库存，已有异常�
 test('交换每日可换数与托管阻塞原因可同时读取，缓存不附加当前托管状态',()=>{
  const ui=ctx().PCG_TODAY_UI,view=freshness=>ui.model(snapshot([task('trade','todo',1,8,'completed',{freshness,
    breakdown:[{remaining:3},{remaining:1},{remaining:0}],details:{occupied:2}})]),null,{trade:{needsReview:true,reason:'上次挂单尚未核实'}}).tasks[4];
- assert.equal(view('live').value,'可换 4 次');assert.match(view('live').cardHint,/挂单占用 2.*上次挂单尚未核实/);
+ assert.equal(view('live').value,'余 4 次额度');assert.match(view('live').cardHint,/挂单占用 2.*上次挂单尚未核实/);
  assert.doesNotMatch(view('cached').cardHint,/托管|上次挂单/);
 });
 

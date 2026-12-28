@@ -309,7 +309,14 @@
       /* 用最宽的那条线判缓存是否够用(它条数最多),plain 只有它的一半左右。 */
       for (var i = 0; i < cached.both.length; i++) if (cached.both[i] >= shift) enough++;
       if (shift === 0) { /* 原样可用 */ }
-      else if (shift > 0 && shift <= cached.hi - b.base && enough > 40) cached = trimFrom(cached, b.base, acct);
+      else if (shift > 0 && b.base <= cached.hi && Number.isSafeInteger(cached.hi)) {
+        var remaining = trimFrom(cached, b.base);
+        // 低余量时补齐原本需要全扫的窗口。重叠区由账号和绝对场次唯一决定。
+        if (shift <= cached.hi - b.base && enough > 40) {
+          cached = remaining;
+          CACHE.set(acct, cached);
+        } else cached = freshScan(s, b.base, acct, remaining);
+      }
       else cached = null;
     }
     if (!cached) cached = freshScan(s, b.base, acct);
@@ -362,15 +369,15 @@
   }
 
   /* 全量扫一次:存的是 gap(base 之后的偏移量),base 变了只做平移。 */
-  function freshScan(s, base, acct) {
-    var plain = [], dex = [], both = [], hi = 0;
-    for (var k = 0; k < HORIZON; k++) {
+  function freshScan(s, base, acct, remaining) {
+    var plain = remaining ? remaining.plain : [], dex = remaining ? remaining.dex : [], both = remaining ? remaining.both : [];
+    var hi = remaining ? remaining.hi - base : -1;
+    for (var k = hi + 1; k < HORIZON && plain.length < KEEP; k++) {
       var v = wildRoll(s, base + k);
       if (v < BASE) plain.push(k);
       if (v < ONE) dex.push(k);
       if (v < BOTH) both.push(k);
       hi = k;
-      if (plain.length >= KEEP && both.length >= KEEP) break;
     }
     var out = { base: base, hi: base + hi, plain: plain, dex: dex, both: both };
     CACHE.set(acct, out);
@@ -379,16 +386,14 @@
   }
 
   /* 丢掉「已经过去」(gap < shift)的命中,剩下的 gap 统一减 shift。 */
-  function trimFrom(c, newBase, acct) {
+  function trimFrom(c, newBase) {
     var shift = newBase - c.base;
     function cut(list) {
       var out = [], i;
       for (i = 0; i < list.length; i++) if (list[i] >= shift) out.push(list[i] - shift);
       return out;
     }
-    var out = { base: newBase, hi: c.hi, plain: cut(c.plain), dex: cut(c.dex), both: cut(c.both) };
-    CACHE.set(acct, out);
-    return out;
+    return { base: newBase, hi: c.hi, plain: cut(c.plain), dex: cut(c.dex), both: cut(c.both) };
   }
 
   /* ------------------------------------------------------------------ *

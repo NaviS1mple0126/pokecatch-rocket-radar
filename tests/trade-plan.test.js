@@ -198,3 +198,30 @@ test('同属性收益自动优先原生保底、完整窗口机会，手动保�
  assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true}).steps[0].uid,'bird-a');
  f.market=null;assert.equal(c.PCG_TRADE_PLAN.batch(f,{budget:75000,maxSteps:1,automatic:true}).steps[0].uid,'bird-a');
 });
+
+test('推荐初始阶段：禁止中间、最终阶段及已补属性的特殊形态，即使原生报价可用',()=>{
+ const c=context(),s=fixture(),p=c.PCG_TRADE_PLAN;
+ s.day='2026-12-25';s.wallets={all:200000};s.immediate=[];s.quotas=[{tier:0,available:3}];
+ const option={...s.targets[0].options[0],region:'kanto',walletKey:'all',demand:3};
+ s.targets=[2,3,1,42201].map(want=>({want,tier:0,options:[{...option,receive:want}]}));
+ Object.assign(s.stock.dex,{422:{shiny:1},423:{shiny:1}});
+ const out=p.batch(s,{budget:200000,recommendation:true,allDex:false});assert.equal(out.steps.length,1);assert.equal(out.steps[0].receive,1);
+ s.targets=s.targets.filter(t=>t.want!==1);
+ assert.equal(p.batch(s,{budget:200000,recommendation:true,allDex:false}).steps.length,0);
+});
+
+test('推荐初始阶段挂单先比较保底及匹配机会，不机械优先低价值换出个体',()=>{
+ const c=context(),s=fixture(),p=c.PCG_TRADE_PLAN;
+ s.day='2026-12-25';s.wallets={all:200000};s.immediate=[];s.quotas=[{tier:0,available:1}];
+ s.stock.mons.push(mon('h',13),mon('i',13));Object.assign(s.stock.dex,{13:{shiny:1},14:{shiny:1},15:{shiny:1}});
+ const low={...s.targets[0].options[0],region:'kanto',walletKey:'all',demand:1,demandMinutes:60};
+ const high={...low,uid:'h',give:13,matchSure:true,demand:3,demandMinutes:1};
+ s.targets=[{want:1,tier:0,options:[low,high]}];
+ const r=p.batch(s,{budget:200000,recommendation:true,allDex:false});assert.equal(r.steps[0].uid,'h');
+});
+
+test('每日常见剩2但全部挂单位已满时，当前可新挂必须显示0，额度仍显示2',()=>{
+ const c=context(),s=fixture();s.slots=0;s.quotas=[{tier:0,cap:5,used:0,reserved:3,available:2},{tier:1,cap:2,used:2,reserved:0,available:0},{tier:2,cap:1,used:1,reserved:0,available:0}];
+ const html=c.PCG_TRADE_PLAN_UI.summary(s);
+ assert.match(html,/data-tier="0" data-quota="empty"><span>常见<\/span><b>0<\/b><small>当前可新挂<\/small><small>剩余额度 2 · 已成交 0\/5/);
+});

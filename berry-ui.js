@@ -41,7 +41,7 @@
       if(d.berry&&auto.select(d.berry,e.target.checked)||d.berryDuration&&auto.configure(d.berryDuration,{duration:Number(v)})||
         d.berryReserve&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0&&auto.configure(d.berryReserve,{reserve:Number(v)}))changed();
     };
-    $('pc-berry-list').onclick=e=>{const key=e.target?.dataset?.berryReset;if(key&&auto.reset(key))changed();};
+    $('pc-berry-list').onclick=e=>{const key=e.target?.dataset?.berryReset;if(key){const result=auto.reset(key,e.isTrusted===true);if(result&&typeof result.then==='function')result.then(()=>changed());else if(result)changed();}};
     $('pc-berry-stop').onclick=()=>{auto.clear();changed();};
   }
   root.PCG_BERRY_UI = { render, remaining, update, bind };

@@ -7,6 +7,10 @@ test('行提示区分原生匹配、只读预测、真实结算，不猜未核�
  assert.match(page.notice({verdict:'waiting',forecast:{outcome:'return',at:now+60000}}).title,/预计到期退回/);
  assert.doesNotMatch(page.notice({verdict:'waiting',forecast:{outcome:'match',at:now+60000}}).title,/交换成功/);
  assert.match(page.notice({verdict:'waiting',ready:now}).title,/匹配中/);
+ const pending={verdict:'waiting',forecastReason:'正在核实',expires:now+60000,marketNow:now};
+ assert.match(page.notice(pending).detail,/剩余 1 分钟.*预测暂停.*正在核实/);
+ assert.doesNotMatch(page.notice({...pending,mystery:true}).detail,/预测暂停/);
+ assert.doesNotMatch(page.notice({...pending,verdict:'accepted',ready:now}).detail,/预测暂停/);
  assert.doesNotMatch(page.notice({verdict:'waiting',ready:now}).title,/预计成功/);
  assert.match(page.notice({verdict:'accepted',ready:now}).title,/已匹配，等待结算/);
  assert.match(page.notice({verdict:'returning'}).title,/未匹配，等待退回/);

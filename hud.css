@@ -739,8 +739,12 @@
   color: var(--pc-muted); border-color: transparent;
 }
 #pc-hud .pc-nav button[aria-selected="true"] {
-  color: var(--pc-paper); background: var(--pc-primary-fill);
-  border-color: #e55368; box-shadow: inset 0 1px #ffffff22, 0 2px 5px #09091155;
+  color: var(--pc-paper); background: linear-gradient(180deg,#44212e,#311e29);
+  border-color: #a64559; box-shadow: inset 0 -3px #ff5976;
+}
+#pc-hud #pc-nav button:focus-visible { outline: 2px solid #fff1ce; outline-offset: -3px; }
+@media (pointer:coarse) {
+  #pc-hud .pc-widget #pc-nav button[role="tab"] { min-height:44px; }
 }
 
 /* 深色信息卡：主状态与选中项才使用可辨识的红色。 */

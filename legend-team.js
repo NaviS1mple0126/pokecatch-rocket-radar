@@ -15,7 +15,7 @@
   }
 
   function visible(el) {
-    if (!el || !el.isConnected) return false;
+    if (!el || !el.isConnected||opts.valid?.()===false) return false;
     if (el.closest('[inert]')) return false;
     const r = el.getBoundingClientRect?.();
     if (!r || r.width < 3 || r.height < 3) return false;
@@ -31,7 +31,7 @@
   }
   async function click(el, opts = {}) {
     assertNoConflict();
-    if (!el || !el.isConnected) return false;
+    if (!el || !el.isConnected||opts.valid?.()===false) return false;
     try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch {}
     await sleep(60);
     const r = el.getBoundingClientRect();
@@ -44,11 +44,11 @@
     }
     await sleep(opts.slow ? 140 : 70);
     assertNoConflict();
-    if (!visible(el)) return false;
+    if (!visible(el)||opts.valid?.()===false) return false;
     pointer(el, 'pointerdown', x, y);
     mouse(el, 'mousedown', x, y, 1);
     await sleep(60);
-    assertNoConflict();
+    assertNoConflict();if(opts.valid?.()===false||!visible(el))return false;
     pointer(el, 'pointerup', x, y);
     mouse(el, 'mouseup', x, y, 0);
     mouse(el, 'click', x, y, 0);
@@ -215,14 +215,14 @@
     for (let n = current.length; n > keep; n--) {
       const slots = root.document.querySelectorAll('#evt-team .slot.filled');
       if (!valid() || slots.length !== n || !visible(slots[n - 1])) return failed('编队状态已变化');
-      await click(slots[n - 1]);
+      if(!await click(slots[n - 1],{valid}))return failed('编队授权已变化');
       if (slotCount() !== n - 1) return failed('无法调整队伍');
     }
     for (let i = keep; i < want.length; i++) {
       if (!valid()) return failed('扫荡已停止或页面已变化');
       const cell = await searchCell(teamNames[i]);
       if (!cell || !valid()) return failed('找不到可上阵的' + teamNames[i].name);
-      await click(cell);
+      if(!await click(cell,{valid}))return failed('编队授权已变化');
       if (!await waitFor(() => teamState().uids[i] === want[i], 1200)) return failed('上阵身份核对失败');
     }
     setSearch('');

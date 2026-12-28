@@ -5,7 +5,9 @@ const { load, save, freeze, root } = require('./helpers.cjs');
 
 function boot({ empty = false, realCapture = false, clock = false, storage, setup, legacyAuto=false } = {}) {
   let now = Date.now();
-  const elements = new Map(), timers = [], actions = [];
+  const elements = new Map(), timers = [], actions = [], lifecycle=new Map();
+  const listen=(name,fn)=>{if(!lifecycle.has(name))lifecycle.set(name,new Set());lifecycle.get(name).add(fn);};
+  const unlisten=(name,fn)=>lifecycle.get(name)?.delete(fn);
   let current = freeze(save({mons:[]})), ready = !empty, targetPresent = true;
   function element(id) {
     const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
@@ -42,8 +44,9 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   }
   const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
   const blocked = () => { throw new Error('禁止写游戏数据'); };
-  const ctx = load({ document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener() {}, setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
-  if (storage) ctx.chrome = { storage: { local: legacyAuto ? {...storage,get:async key=>{
+  const ctx = load({ setTimeout, clearTimeout, document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener:listen,removeEventListener:unlisten,setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
+  document.defaultView=ctx;
+  if (storage) ctx.chrome = { runtime: require('./operation-port-fixture.cjs').runtime(storage), storage: { local: legacyAuto ? {...storage,get:async key=>{
     const result=await storage.get(key);
     return typeof key==='string'&&key.startsWith('pcg.roadPreferences.v1.')&&!result?.[key]?{...result,[key]:{autoTrack:true,roadMode:'automatic'}}:result;
   }} : storage } };
@@ -67,7 +70,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   const code=fs.readFileSync(path.join(root, 'content.js'), 'utf8').replace(/\}\)\(\);\s*$/, 'window.__fixtureRender=updateUI;})();');
   vm.runInContext(code, ctx, { filename: 'content.js' });
   if(legacyAuto&&!storage){const action=elements.get('pc-road-auto-recommend');if(action)action.onclick();}
-  return { ctx, document, elements, actions, snapshot: () => current, pulse: () => timers[1](), periodic: () => timers[0](), tick: () => { ctx.__fixtureRender(); timers[1](); },
+  return { ctx, document, elements, actions, lifecycle:(name,event={})=>{for(const fn of lifecycle.get(name)||[])fn(event);}, snapshot: () => current, pulse: () => timers[1](), periodic: () => timers[0](), tick: () => { ctx.__fixtureRender(); timers[1](); },
     advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
     selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows,...(elements.get('pc-road-target-results')?.rows||[])].filter(r => r.pressed).map(r => r.dataset.id) };
 }

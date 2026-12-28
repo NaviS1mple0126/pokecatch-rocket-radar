@@ -100,11 +100,13 @@
   let stopRequested = false;
   const QUEUE_KEY = 'pcg.legendSweepQueue.v1';
   const storage = root.chrome?.storage?.local;
+  const coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'sweep'}),coordRequired=!!root.PCG_OPERATION_CLIENT||!!root.chrome?.runtime?.connect;
+  let executionScope=null,baseline=null;
   let restoreIdleUntil=0,queueChange=0;
   const events=root.chrome?.storage?.onChanged;
   const markIdle=()=>{restoreIdleUntil=Date.now()+(typeof events?.addListener==='function'?60000:5000);};
   const invalidateIdle=()=>{restoreIdleUntil=0;queueChange++;};
-  events?.addListener?.((changes,area)=>{if(area==='local'&&Object.hasOwn(changes,QUEUE_KEY))invalidateIdle();});
+  events?.addListener?.((changes,area)=>{if(area!=='local')return;if(Object.hasOwn(changes,QUEUE_KEY))invalidateIdle();if(changes['pcg.offlineAutoCfg.v1']?.newValue?.on===false)stopRequested=true;});
   const scope = save => root.PCG_BERRIES?.scope(save) || JSON.stringify([save?.trainer?.id, save?.trainer?.since, save?.link?.side]);
   const page = () => root.location.origin + root.location.pathname;
   const cloudConflict = () => [...root.document.querySelectorAll('.cl-modal')].some(el => el.getClientRects().length) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
@@ -112,28 +114,58 @@
     .some(el => el.getClientRects().length);
   let queue = null;
   let writes = Promise.resolve();
+  const validQueueRecord=v=>v?.v===1&&Array.isArray(v.list)&&Number.isInteger(v.index)&&v.index>=0&&v.index<=v.list.length&&v.list.every(item=>Number.isFinite(item.id)&&Number.isFinite(item.foe));
+  const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+  function rawScope(s){const t=s?.trainer,l=s?.link;return t?.since==null||t?.id==null?null:t.since+':'+t.id+'|'+(l?l.from+'>'+l.to+':'+l.side:'all');}
+  function execScope(s){const raw=rawScope(s);if(!raw)return null;
+    if(root.PCG_OFFLINE_AUTO_V2_API?.ownsExecution?.(raw))return raw;
+    return root.PCG_OPERATION_CLIENT?.verifiedScope(s,root.PCG_NATIVE_NAVIGATION?.liveScope?.(),root.PCG_ROAD_SHINY?.hash,scope(s));
+  }
+  const ownsOffline=()=>root.PCG_OFFLINE_AUTO_V2_API?.ownsExecution?.(rawScope(readSave()))===true;
+  const executionAlive=()=>!coordRequired||ownsOffline()||!!executionScope&&coordinate?.alive(executionScope)===true&&execScope(readSave())===executionScope;
+  async function withSweep(fn){
+    if(executionAlive())return fn();
+    const s=execScope(readSave());if(!s||!coordinate)throw Error('实时账号或后台扫荡协调暂不可用');
+    const r=await coordinate.longRun(s,async()=>{executionScope=s;try{return {value:await fn()};}catch(error){return {error};}finally{executionScope=null;}});
+    if(!r.acquired)throw Object.assign(Error(r.reason||'等待后台扫荡协调'),{code:r.busy?'BUSY':'STORAGE'});
+    if(r.value?.error)throw r.value.error;return r.value?.value;
+  }
   function persist() {
     if (!storage?.set) return Promise.reject(Error('无法保存扫荡队列，未开始自动进图'));
     invalidateIdle();
-    const snapshot = JSON.parse(JSON.stringify(queue));
-    const result = writes.then(() => storage.set({ [QUEUE_KEY]: snapshot }));
+    const snapshot = JSON.parse(JSON.stringify(queue)),expected=baseline??'null';
+    const result = writes.then(()=>withSweep(async()=>{
+      if(coordRequired){
+        const current=(await storage.get(QUEUE_KEY))?.[QUEUE_KEY]??null;
+        if(!validQueueRecord(snapshot)||current!==null&&!validQueueRecord(current))throw Error('扫荡持久记录损坏，不覆盖');
+        if(current&&current.token!==snapshot.token&&(!['stopped','completed'].includes(current.phase)||current.bans?.length))throw Error('已有未决扫荡任务，不覆盖');
+        if(!executionAlive()||snapshot?.owner!==scope(readSave())||snapshot?.url!==page()||stable(current)!==expected)throw Error('扫荡授权记录已变化，禁止覆盖');
+        if(current?.owner&&current.owner!==snapshot.owner&&(!['stopped','completed'].includes(current.phase)||current.bans?.length))throw Error('另一账号的扫荡记录尚未核对');
+      }
+      await storage.set({[QUEUE_KEY]:snapshot});
+      if(coordRequired){
+        const found=(await storage.get(QUEUE_KEY))?.[QUEUE_KEY];
+        if(!executionAlive()||stable(found)!==stable(snapshot))throw Error('扫荡操作记录写入未确认');
+        baseline=stable(found);
+      }
+    }));
     writes = result.catch(() => {});
     return result;
   }
   async function loadQueue() {
     if (!storage?.get) return null;
     const value = (await storage.get(QUEUE_KEY))[QUEUE_KEY];
-    return value?.v === 1 && Array.isArray(value.list) && Number.isInteger(value.index) &&
-      value.index >= 0 && value.index <= value.list.length && value.list.every(item => Number.isFinite(item.id) && Number.isFinite(item.foe)) ? value : null;
+    if(coordRequired)baseline=stable(value??null);
+    return validQueueRecord(value)?value:null;
   }
   const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
-  const canAct = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !cloudConflict() && !stopRequested;
+  const canPrepare = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !cloudConflict() && !stopRequested;
+  const canAct=()=>canPrepare()&&executionAlive();
   async function restoreMoves() {
     if (!queue?.bans?.length) return;
     if (!sameOwner() || blocked()) throw Error('等待原账号回到游戏后恢复临时禁招');
-    await root.PCG_LEGEND_TEAM_API.syncMoves(queue.bans, true, () => sameOwner() && !cloudConflict());
-    delete queue.bans;
-    await persist();
+    await withSweep(async()=>{await root.PCG_LEGEND_TEAM_API.syncMoves(queue.bans, true, () => executionAlive()&&sameOwner() && !cloudConflict());
+      delete queue.bans;await persist();});
   }
   async function applyMoves(plan, report) {
     const changes = plan.team.filter(t => t.extra.length).map(t =>
@@ -238,10 +270,15 @@
     if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return {ok:false,reason:'请先确认版本使用风险'};
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     const run = async () => {
-      const saved = restored || await loadQueue();
+      const saved = await loadQueue();
+      if(coordRequired&&saved&&['ready','preparing','entering','waiting'].includes(saved.phase)&&(!restored||saved.token!==restored.token||saved.url!==page()))return {ok:false,reason:'已有扫荡队列，请在原页面继续或停止'};
+      if(restored&&saved){
+        if(saved.token!==restored.token||saved.index!==restored.index||saved.phase!==restored.phase)return {ok:false,reason:'扫荡进度已变化，请重新核对'};
+        restored={...saved,borrow:saved.borrow===true&&restored.borrow!==false,autoBan:saved.autoBan===true&&restored.autoBan!==false};
+      }
       if (saved?.bans?.length && (!restored || !['entering', 'waiting'].includes(saved.phase))) {
-        queue = saved;
-        await restoreMoves();
+        queue = restored||saved;
+        await restoreMoves();if(restored)restored=queue;
       }
       return runSweep(onProgress, winRate, cutMs, options, restored);
     };
@@ -261,7 +298,7 @@
     }
     if (!['ready', 'preparing', 'entering', 'waiting'].includes(saved.phase)) {if(!saved.bans?.length&&revision===queueChange)markIdle();return null;}
     if (!readSave()?.trainer?.id) return null;
-    if (saved.owner !== scope(readSave())) { queue = saved; await stop(); return null; }
+    if (saved.owner !== scope(readSave())) return null;
     const config = (await storage.get('pcg.offlineAutoCfg.v1'))['pcg.offlineAutoCfg.v1'];
     if (!config?.on) { queue = saved; await stop(); return null; }
     if (blocked() || root.PCG_OFFLINE_AUTO_V2_API?.busy) return null;
@@ -310,36 +347,33 @@
           onProgress?.({ index: i, total: sweepList.length, label, status });
         };
         report('核对当前目标与开放条件');
-        let plan, loan;
+        let plan, loan, result, enteringIntent=false;
         try {
           if (!root.PCG_WASM_ENGINE || !root.PCG_LEGEND_TEAM_API) throw Error('配队引擎未就绪');
           plan = await planTeam(item, report);
           if (!plan || stopRequested) { stopped = true; break; }
           loan = await confirmTeam(item, plan);
-          if (cloudConflict()) { i--; continue; } // 尚未修改招式或编队，处理冲突后重新计算本目标。
-          if (!canAct()) { stopped = true; break; }
-          await applyMoves(plan, report);
+          if (cloudConflict()) { i--; continue; }
+          if (!canPrepare()) { stopped = true; break; }
+          result=await withSweep(async()=>{
+            if(!canAct())return {stopped:true};
+            // 配队计算仍在锁外；实际禁招、编队、出发和结算返回在同一账号凭证内。
+            if(coordRequired)loan=await confirmTeam(item,plan);
+            await applyMoves(plan, report);
+            if(!canAct())return {stopped:true};
+            report((loan ? '借用' + loan.name + ' · ' : '自有队 · ') + '胜率 ' + percent(plan.rate)+'，配队进图中');
+            enteringIntent=true;await entering();
+            const team=plan.team.map(({mon,name,borrowed})=>{const extra=queue.bans?.find(b=>b.uid===mon.uid)?.keys||[];return {...mon,name,borrowed,ban:[...(mon.ban||[]),...extra]};});
+            return root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id,team,team.map(t=>t.uid),{chroma:!!item.chroma,megaZone:!!item.megaZone,foe:item.foe,valid:canAct});
+          });
+          if(result?.stopped||stopRequested){stopped=true;break;}
         } catch (e) {
-          if (cloudConflict()) {
-            if (queue.bans?.length) throw Error('存档冲突，已保留临时禁招记录，请先处理游戏冲突');
-            i--; continue;
-          }
-          if (queue.bans?.length) throw e;
-          if (stopRequested) { stopped = true; break; }
-          report('跳过：' + (e.message || e));
-          await advance(false);
-          continue;
+          if(enteringIntent||queue.bans?.length)throw e;
+          if(e.code==='BUSY'){report('等待同账号其他操作结束');await sleep(500);i--;continue;}
+          if(cloudConflict()){i--;continue;}
+          if(stopRequested){stopped=true;break;}
+          report('跳过：'+(e.message||e));await advance(false);continue;
         }
-        if (stopRequested) { stopped = true; break; }
-        const status = (loan ? '借用' + loan.name + ' · ' : '自有队 · ') + '胜率 ' + percent(plan.rate);
-        report(status + '，配队进图中');
-        await entering();
-        const team = plan.team.map(({ mon, name, borrowed }) => {
-          const extra = queue.bans?.find(b => b.uid === mon.uid)?.keys || [];
-          return { ...mon, name, borrowed, ban: [...(mon.ban || []), ...extra] };
-        });
-        const result = await root.PCG_LEGEND_TEAM_API.applyAndEnter(item.id, team, team.map(t => t.uid),
-          { chroma: !!item.chroma, megaZone: !!item.megaZone, foe: item.foe, valid: canAct });
         if (cloudConflict()) throw Error('编队过程中出现存档冲突，已暂停扫荡，请先手动处理');
         if (!result.ok) {
           report('跳过：' + result.reason);
@@ -356,7 +390,7 @@
       await persist();
       return result;
     } catch (error) {
-      if (queue) { queue.phase = 'stopped'; await persist(); }
+      if (queue) { queue.phase = 'stopped';try{await persist();}catch{/* 旧凭证或记录已变化：保留原持久记录，不覆盖。 */} }
       throw error;
     } finally {
       sweeping = false;
@@ -367,8 +401,8 @@
   function setSweepList(list) { sweepList = Array.isArray(list) ? list : []; }
   async function stop() {
     stopRequested = true;
-    const saved = queue || await loadQueue();
-    if (saved && saved.url === page()) { queue = saved; queue.phase = 'stopped'; await persist(); }
+    const saved = coordRequired?await loadQueue():queue || await loadQueue();
+    if (saved && saved.url === page()&&(!coordRequired||saved.owner===scope(readSave()))) { queue = saved; queue.phase = 'stopped'; await persist(); }
   }
 
   root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured, captureCommitted,

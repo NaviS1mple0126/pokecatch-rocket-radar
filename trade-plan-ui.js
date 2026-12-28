@@ -12,7 +12,7 @@
       '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
       (root.PCG_TRADE_AUTO_UI?.markup?.()||'')+
       '<details class="pc-trade-offer-box"><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
-      '<details id="pc-trade-manual" class="pc-trade-manual" hidden><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
+      '<details id="pc-trade-manual" class="pc-trade-manual"><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
       '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
       '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
       '<div id="pc-trade-rows" class="pc-trade-rows"></div><div class="pc-trade-pagination"><button id="pc-trade-prev" type="button">上一页</button><span id="pc-trade-page"></span><button id="pc-trade-next" type="button">下一页</button></div>'+
@@ -34,7 +34,7 @@
     const market=s.market,quotas=Array.isArray(s.quotas)?s.quotas:[],known=quotas.length===3&&quotas.every(q=>Number.isSafeInteger(q.used)&&Number.isSafeInteger(q.cap)&&q.cap>0),used=known?quotas.reduce((a,q)=>a+q.used,0):null,cap=known?quotas.reduce((a,q)=>a+q.cap,0):null;
     return '<div class="pc-trade-progress"><span>今日成交</span><strong>'+esc(used??'—')+' / '+esc(cap??'—')+'</strong></div>'+
       (known?'<div class="pc-trade-progress-track" role="progressbar" aria-label="今日交换进度" aria-valuenow="'+used+'" aria-valuemax="'+cap+'"><i style="width:'+Math.min(100,Math.max(0,used/cap*100))+'%"></i></div>':'')+'<div class="pc-trade-mode" data-market-level="'+(Number.isInteger(market?.level)&&market.level>=0&&market.level<4?market.level:'unknown')+'">NPC 模拟市场 <b>'+esc(market?moods[market.level]:'待核实')+'</b><span>匹配速度 '+(market?'×'+esc(market.speed):'—')+'</span></div>'+'<details class="pc-trade-market"><summary>未来6小时市场</summary>'+marketForecast(market,s.now)+'</details>'+
-      '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i);return '<div data-tier="'+i+'" data-quota="'+(q?.available===0?'empty':Number.isInteger(q?.available)&&q.available>0?'open':'unknown')+'"><span>'+name+'</span><b>'+esc(q?.available??'—')+'</b><small>可新挂 · '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+' 已用</small><small>占位 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
+      '<div class="pc-trade-quotas">'+names.map((name,i)=>{const q=quotas.find(x=>x.tier===i),postable=Number.isSafeInteger(q?.available)&&Number.isSafeInteger(s.slots)?Math.min(q.available,s.slots):null;return '<div data-tier="'+i+'" data-quota="'+(postable===0?'empty':postable>0?'open':'unknown')+'"><span>'+name+'</span><b>'+esc(postable??'—')+'</b><small>当前可新挂</small><small>剩余额度 '+esc(q?.available??'—')+' · 已成交 '+esc(q?.used??'—')+'/'+esc(q?.cap??'—')+'</small><small>预留 '+esc(q?.reserved??'—')+'</small></div>';}).join('')+'</div>'+
       '<div class="pc-trade-meta"><span>异色挂单空位 '+esc(s.slots??'—')+'</span><span>可换 '+esc(s.giveCount??'—')+' 只</span><span>重置 '+esc(time(s.resetAt))+' 北京时间</span></div>'+
       (quotas.some(q=>q.available==null)?'<small class="pc-trade-note">额度待核实，先打开原生交换页等待更新。</small>':'');
   }
@@ -84,12 +84,12 @@
       const live=[source?.live,source?.stock,source].find(x=>x&&(Array.isArray(x.worldOuts)||Object.hasOwn(x,'tradeOut')));
       const sig=live&&(Array.isArray(live.worldOuts)||Object.hasOwn(live,'tradeOut'))?JSON.stringify([live.tradeOut,...(Array.isArray(live.worldOuts)?live.worldOuts.slice(0,20):[])].filter(Boolean).slice(0,20).map(o=>[o.id,o.mon?.uid,o.want,o.no,o.ready,o.sending,o.expires])):null;
       const elapsed=Date.now()-(cached?.wallObservedAt??at),crossed=Number.isFinite(cached?.marketNow)&&elapsed>=0&&cached?.offers?.some(o=>[o.forecast?.at,o.ready,o.expires].some(t=>t>cached.marketNow&&t<=cached.marketNow+elapsed));
-      const sameOrders=sig===orderKey,full=!auto||auto.needsFullPlan?.()!==false||get('manual')?.hidden===false;
-      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000&&(!full||cached?.summaryOnly!==true&&cached?.autoProjection!==true))return;orderKey=sig;
+      const sameOrders=sig===orderKey,full=!auto||auto.needsFullPlan?.()!==false||get('manual')?.open===true;
+      if(!force&&sig===orderKey&&!crossed&&Date.now()>=at&&Date.now()-at<15000&&(!full||cached?.summaryOnly!==true))return;orderKey=sig;
       at=Date.now();
       try{
         const recent=auto?.latestPlan?.();
-        cached=(!full&&!force&&recent?.plan?.scope===scope&&Date.now()>=recent.at&&Date.now()-recent.at<1500&&recent.plan.complete&&sameOrders&&!crossed)?recent.plan:readNative?.(full?undefined:{summaryOnly:true})||null;
+        cached=(!full&&!force&&recent?.plan?.scope===scope&&Date.now()>=recent.at&&Date.now()-recent.at<1500&&recent.plan.complete&&sameOrders&&!crossed)?recent.plan:readNative?.(full?{automatic:true}:{summaryOnly:true})||null;
         projected=!auto||get('manual')?.hidden!==true?root.PCG_TRADE_PLAN.project(cached,source):null;
       }catch{cached=null;projected=null;}
       if(cached&&scope&&cached.scope!==scope){cached=null;projected=null;}

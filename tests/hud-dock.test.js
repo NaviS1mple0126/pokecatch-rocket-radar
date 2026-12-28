@@ -354,15 +354,19 @@ test('实际空间不足才切换为单正文候选模式，拉高后自动恢�
   let top = 510;
   const body = { clientHeight: 755, scrollTop: 0, getBoundingClientRect: () => ({ top: 100 }) };
   const road = { hidden: false };
-  const list = { getBoundingClientRect: () => ({ top }) };
+  const list = { scrollTop: 110, getBoundingClientRect: () => ({ top }) };
   const doc = { getElementById: id => ({ 'pc-body': body, 'pc-road-panel': road, 'pc-list': list })[id] };
   const panel = { hidden: false, dataset: {}, style: { width: '560px', height: '850px' } };
   const measure = c.PCG_HUD_SHELL.bindCandidateSpace(doc,panel);
   measure(); assert.notEqual(panel.dataset.candidateInline, 'true');
   top = 655; measure(); assert.equal(panel.dataset.candidateInline, 'true');
+  assert.equal(body.scrollTop, 110);
+  list.scrollTop = 0;
   // 用户在正文滚动，列表的绝对位置变化而实际可用空间不变。
   body.scrollTop = 240; top -= 240; measure(); assert.equal(panel.dataset.candidateInline, 'true');
   body.clientHeight = 770; top = 425; measure(); assert.equal(panel.dataset.candidateInline, 'true');
   body.clientHeight = 850; measure(); assert.equal(panel.dataset.candidateInline, 'false');
+  assert.equal(list.scrollTop, 240);
+  assert.equal(body.scrollTop, 0);
   assert.deepEqual(panel.style, { width: '560px', height: '850px' });
 });

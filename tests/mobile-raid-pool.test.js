@@ -64,11 +64,11 @@ test('自动版关闭且未持有任务时，不解除手动预测的暂停', as
   assert.equal(events.length, 0, '未拥有暂停权时不能发送解除暂停事件');
 });
 
-function harness(fetcher) {
+function harness(fetcher, initialError=null) {
   const requests = [];
   function connect() {
     let onMessage, onDisconnect;
-    const port = {onMessage:{addListener(fn){onMessage=fn;queueMicrotask(()=>fn({ready:true}));}},
+    const port = {onMessage:{addListener(fn){onMessage=fn;queueMicrotask(()=>fn(initialError?{hostError:initialError}:{ready:true}));}},
       onDisconnect:{addListener(fn){onDisconnect=fn;}},
       postMessage(data){if(!data.ping)queueMicrotask(()=>onMessage({id:data.id,token:data.token,result:true}));},
       disconnect(){const fn=onDisconnect;onDisconnect=null;fn?.();}};
@@ -130,4 +130,11 @@ test('读取可抓列表使用独立线程，关闭或超时不终止自动捕�
   assert.equal(await main.task('away', {}, '{}'), true);
   await assert.rejects(separate.task('catchableList', {}, '{}'), /模拟已停止/);
   api.disposePool();
+});
+
+
+test('模拟宿主启动错误原样到达调用方，不被断开通用文案覆盖',async()=>{
+ const h=harness(async()=>({ok:true,text:async()=> 'new Proxy(Object.create(null),{})'}),'等待旧模拟宿主退出超时，未开始本次模拟');
+ await assert.rejects(h.api.pool('{}',true),/等待旧模拟宿主退出超时/);
+ h.api.disposePool();
 });

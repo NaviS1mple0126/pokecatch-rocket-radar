@@ -11,15 +11,22 @@
     let currentScope = '', selected = [], prefs = {}, blocked = {}, loaded = false, busy = false, generation = 0;
     let loading = null, settings = {}, writeQueue = Promise.resolve(), message = '', persistent = !!storage;
     const retryAt = new Map();
-    let reloadAt = 0;
+    let reloadAt = 0,shared=null,sharedAt=-Infinity,sharedFlight=null,sharedRevision=0;
+    function refreshShared(save,force=false){
+      if(!options.peekPending||!currentScope||currentScope!==rules.scope(save))return Promise.resolve();
+      if(sharedFlight)return sharedFlight;if(!force&&clock()-sharedAt<1000)return Promise.resolve();
+      const account=currentScope,revision=sharedRevision;sharedAt=clock();
+      const flight=Promise.resolve().then(()=>options.peekPending(save)).then(record=>{if(currentScope===account&&revision===sharedRevision&&record!==undefined)shared=record;}).catch(()=>{if(currentScope===account&&revision===sharedRevision)shared={invalid:true};}).finally(()=>{if(sharedFlight===flight)sharedFlight=null;});
+      sharedFlight=flight;return flight;
+    }
     function sync(save) {
       const target = rules.scope(save);
       if (target === currentScope && (loading || (loaded && (!reloadAt || clock() < reloadAt)))) {
-        return loading || Promise.resolve();
+        return loading || refreshShared(save);
       }
       reloadAt = 0;
       loading = null;
-      currentScope = target; selected = []; prefs = {}; blocked = {}; retryAt.clear(); loaded = false; message = ''; generation++;
+      currentScope = target; selected = []; prefs = {}; blocked = {}; shared=null;sharedAt=-Infinity;sharedFlight=null;sharedRevision++;retryAt.clear(); loaded = false; message = ''; generation++;
       const token = generation;
       if (!target) { loaded = true; return Promise.resolve(); }
       loading = (async () => {
@@ -44,7 +51,7 @@
           if (token === generation) { loaded = true; loading = null; }
         }
       })();
-      return loading;
+      return loading.then(()=>refreshShared(save,true));
     }
     function decode(value) {
       const extended=value && !Array.isArray(value) && typeof value==='object';
@@ -92,14 +99,21 @@
       if (account===currentScope) { blocked={...blocked,[key]:{proof}};message='使用结果待核实，已暂停该果子';persist(); }
       else { const cfg=decode(settings[account]);cfg.blocked[key]={proof};settings={...settings,[account]:encode(cfg)};writeSettings(); }
     }
-    function reset(key) {
-      if (!loaded || currentScope!==rules.scope(read()) || !blocked[key]) return false;
-      delete blocked[key];retryAt.set(key,clock()+30000);generation++;message='已手动重置，30 秒后重新检查';persist();return true;
+    function reset(key,confirmed=false) {
+      if (!loaded || currentScope!==rules.scope(read()) || (!blocked[key]&&shared?.proof?.key!==key)) return false;
+      const finish=()=>{delete blocked[key];retryAt.set(key,clock()+30000);generation++;message='已手动重置，30 秒后重新检查';persist();return true;};
+      if(shared?.proof?.key===key&&options.resetPending){
+        if(confirmed!==true)return false;
+        const expected=shared,account=currentScope;
+        return options.resetPending(expected).then(ok=>{if(!ok||currentScope!==account||shared&&shared.id!==expected.id){message='记录已变化或其他页面仍在核实，未解除保护';return false;}
+          shared=null;sharedRevision++;return finish();}).catch(()=>false);
+      }
+      return finish();
     }
     function canSpend(save,key) {
       if (!loaded || !currentScope || currentScope!==rules.scope(save) || !rules.catalog[key]?.automatic) return false;
       checkBlocked(save);
-      return !blocked[key] && rules.count(save,key)>rules.preference(prefs[key]).reserve;
+      return !shared&&!blocked[key] && rules.count(save,key)>rules.preference(prefs[key]).reserve;
     }
     function select(key, enabled) {
       const save = read();
@@ -114,7 +128,7 @@
       selected = []; generation++; message = '已暂停所有自动续吃'; persist();
     }
     function candidates(save, now) {
-      if (!loaded || currentScope !== rules.scope(save)) return [];
+      if (!loaded || currentScope !== rules.scope(save) || shared) return [];
       checkBlocked(save);
       return rules.due(save, selected, now, prefs).filter(key => !blocked[key] && now >= (retryAt.get(key) || 0) && options.allowKey?.(key, save, rules.plan(save,key,prefs[key],now)) !== false);
     }
@@ -137,6 +151,7 @@
       retryAt.set(key, now + 30000);
       try {
         const result = await use(key, valid, action);
+        if(result?.pending&&account===currentScope){shared=result.pending;sharedRevision++;}
         const confirmed=result?.ok && rules.verified(result.proof||before,read(),clock());
         if ((result?.clicked===true || result?.ok) && !confirmed) markUnknown(key,{proof:result.proof||before},account);
         // 只有明确没点过树果按钮才快速重试。点击后或结果不明时继续防重复。
@@ -156,9 +171,10 @@
     }
     function state(save = read(), now = clock()) {
       const same = currentScope === rules.scope(save);
-      const keys = same && loaded ? selected : [];
-      return { rows: rules.inventory(save, keys, now, same?prefs:{},same?blocked:{}), selected: keys.slice(), prefs:same?{...prefs}:{}, loaded: same && loaded, busy,
-        message, persistent, enabled: keys.length, scope: rules.scope(save) };
+      const keys = same && loaded ? selected : [],pending=same?shared:null,holds=same?{...blocked}:{};
+      if(pending?.proof?.key)holds[pending.proof.key]={proof:pending.proof};
+      return { rows: rules.inventory(save, keys, now, same?prefs:{},holds), selected: keys.slice(), prefs:same?{...prefs}:{}, loaded: same && loaded, busy,
+        message:pending?(pending.invalid?'果子操作记录暂不可核实，暂停自动使用':'上次用果结果待核实，请核对库存后重置'):message,pending, persistent, enabled: keys.length, scope: rules.scope(save) };
     }
     function defer(key, until) {
       if (rules.catalog[key]?.automatic && Number.isFinite(until)) retryAt.set(key, Math.max(retryAt.get(key) || 0, until));

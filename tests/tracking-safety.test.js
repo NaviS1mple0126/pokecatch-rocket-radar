@@ -546,3 +546,84 @@ test('垫步截点外重开服从原生能力核实，而非新构建文件名',
   assert.equal(h.calls.length,expected?1:0);
  }
 });
+
+test('导航同模块旧准备回调到达时，实际公共凭证仍属于当前新准备',async()=>{
+ const h=harness(),pending=[],gate=h.ctx.PCG_TASK_RUNTIME.actionGate(),leases=[];
+ h.ctx.PCG_MAP_ACTIONS.prepare=(id,valid)=>new Promise(resolve=>pending.push({resolve,valid}));
+ const runner=h.ctx.PCG_TRACKING_RUNNER.create({getTrack:()=>h.track,enabled:()=>true,busy:()=>gate.busy,
+  lock:(on,value)=>{if(!on)return gate.release(value);const lease=gate.acquire('road',value);if(lease)leases.push(lease);return lease;}});
+ runner.pulse();assert.equal(gate.owns(leases[0]),true);
+ runner.cancel();assert.equal(gate.busy,false);
+ runner.pulse();assert.equal(gate.owns(leases[1]),true);
+ pending[0].resolve({chId:0});await new Promise(r=>setImmediate(r));
+ assert.equal(gate.owns(leases[1]),true);assert.deepEqual(h.clicks,[]);
+ runner.cancel();pending[1].resolve({chId:0});await new Promise(r=>setImmediate(r));
+ assert.equal(gate.busy,false);assert.deepEqual(h.clicks,[]);
+});
+
+// Real map adapter entry: only the native game's response is simulated; production prepare/commit and port arbitration run unchanged.
+function coordinatedMap(runtime,storage){
+  let current=freeze(save({wildN:100,adv:{chapter:0,node:3,runs:0,unlocked:20}})),calls=[],mode='ok',now=1000,valid=true;
+  const ctx=load({document:{hidden:false,querySelector:()=>null,querySelectorAll:()=>[]},setTimeout,clearTimeout});
+  const scope='1700000000:42|all';
+  ctx.PCG_SAVE.read=()=>current;
+  ctx.PCG_NATIVE_NAVIGATION.read=()=>current;ctx.PCG_NATIVE_NAVIGATION.available=()=>true;ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>scope;
+  ctx.PCG_NATIVE_NAVIGATION.commit=(ch,v,c)=>{
+    if(!v(current))return {clicked:false,reason:'落点变化'};
+    calls.push(ch);
+    if(mode==='unknown')return {clicked:true,ok:false};
+    current=freeze({...current,adv:{...current.adv,chapter:ch,node:0,runs:current.adv.runs+1}});
+    const plan=c(current);return {clicked:true,ok:!!plan,plan};
+  };
+  const client=require('../operation-client.js').create(runtime,{module:'road'}),coordinator=ctx.PCG_MAP_ACTIONS.createCoordinator({coordinate:client,storage,read:()=>current,nativeScope:()=>ctx.PCG_NATIVE_NAVIGATION.liveScope(),clock:()=>now});
+  const track={K:110,scope:ctx.PCG_BERRIES.scope(current)};
+  return {ctx,scope,client,coordinator,track,calls,setMode:v=>mode=v,change:()=>valid=false,advance:n=>now+=n,
+    prepare:(kind='road')=>ctx.PCG_MAP_ACTIONS.prepare(1,()=>valid,undefined,()=>{},true,{coordinator,kind,track}),
+    commit:p=>ctx.PCG_MAP_ACTIONS.commit(p,()=>valid,s=>({entryK:s.wildN})),current:()=>current,setSave:s=>{current=freeze(s);}};
+}
+function mapRuntime(){
+ const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}};
+ return {mem,storage,runtime:require('./operation-port-fixture.cjs').runtime(storage)};
+}
+test('路闪、垫步与返回共用写前保护，进图临界同步，无后台等待；同账号另一模块不能插入',async()=>{
+ const h=mapRuntime(),a=coordinatedMap(h.runtime,h.storage),other=require('../operation-client.js').create(h.runtime,{module:'berry'});
+ const blocker=await other.hold(a.scope);assert.equal(await a.prepare(),null);await blocker.release();
+ for(const kind of ['road','padding','return']){
+  const p=await a.prepare(kind);assert.ok(p?.operation?.alive());
+  const k=a.ctx.PCG_MAP_ACTIONS.journalKey(a.scope);assert.equal(h.mem[k].kind,kind);
+  assert.equal((await other.run(a.scope,()=>assert.fail('已有进图凭证'))).acquired,false);
+  const result=a.commit(p);assert.equal(result.ok,true);assert.equal(a.calls.at(-1),1);
+  await p.operation.close();assert.equal(h.mem[k],null);
+ }
+ assert.equal(a.calls.length,3);
+});
+test('临界条件变化和凭证过期不点击；未知结果阻止另标签重开，手动解除不自动重发',async()=>{
+ const h=mapRuntime(),a=coordinatedMap(h.runtime,h.storage),b=coordinatedMap(h.runtime,h.storage),k=a.ctx.PCG_MAP_ACTIONS.journalKey(a.scope);
+ const p=await a.prepare();a.change();assert.equal(a.commit(p).clicked,false);await p.operation.close();assert.equal(h.mem[k],null);
+ const q=await b.prepare('padding');b.advance(12001);assert.equal(b.commit(q).clicked,false);await q.operation.close();assert.equal(h.mem[k],null);assert.equal(b.calls.length,0);
+ const c=coordinatedMap(h.runtime,h.storage);c.setMode('unknown');const z=await c.prepare('return');assert.equal(c.commit(z).clicked,true);await z.operation.close();assert.ok(h.mem[k]);assert.equal(c.calls.length,1);
+ assert.equal(await b.prepare(),null);assert.equal(b.calls.length,0);
+ const rec=await b.coordinator.peek();assert.equal(rec.id,h.mem[k].id);assert.equal(await b.coordinator.reset({...rec,chId:2}),false);assert.equal(await b.coordinator.reset(rec),true);assert.equal(h.mem[k],null);assert.equal(b.calls.length,0);
+});
+test('准备后跨标签连接断开，旧凭证不进入地图、不清除另一标签记录',async()=>{
+ const h=mapRuntime(),a=coordinatedMap(h.runtime,h.storage),b=coordinatedMap(h.runtime,h.storage),k=a.ctx.PCG_MAP_ACTIONS.journalKey(a.scope);
+ const p=await a.prepare();const before=h.mem[k];await a.client.cancel();assert.equal(a.commit(p).clicked,false);await p.operation.close();assert.equal(a.calls.length,0);
+ assert.equal(h.mem[k].id,before.id);assert.equal(await b.prepare(),null);assert.equal(b.calls.length,0);
+ assert.equal(await b.coordinator.reset(before),true);
+ const q=await b.prepare();await p.operation.close();assert.equal(q.operation.alive(),true);await q.operation.close();
+});
+
+test('仅原捕获后返回的确切晚到章节证据允许清理；首页解除保护需要可信操作且保持暂停',async()=>{
+ const h=mapRuntime(),a=coordinatedMap(h.runtime,h.storage),k=a.ctx.PCG_MAP_ACTIONS.journalKey(a.scope);
+ a.setMode('unknown');const p=await a.prepare('return');assert.equal(a.commit(p).clicked,true);await p.operation.close();
+ const r=h.mem[k];assert.equal(await a.coordinator.reconcileReturn(r,101),false);
+ a.setSave({...a.current(),wildN:101,adv:{...a.current().adv,chapter:1,node:0}});
+ assert.equal(await a.coordinator.reconcileReturn({...r,id:'过期'},101),false);
+ assert.equal(await a.coordinator.reconcileReturn(r,101),true);assert.equal(h.mem[k],null);
+ const b=coordinatedMap(h.runtime,h.storage);b.setMode('unknown');const q=await b.prepare();b.commit(q);await q.operation.close();
+ const fields=Object.fromEntries(['pc-road-execution-recovery','pc-road-execution-reason','pc-road-execution-reset'].map(k=>[k,{}]));let pauses=0,changes=0;
+ const ui=b.ctx.PCG_ROAD_DIAGNOSTIC.bindExecutionRecovery(k=>fields[k],b.coordinator,{pause:()=>pauses++,notice:()=>{},changed:()=>changes++,clock:()=>2000});
+ ui.sync(b.current());await new Promise(setImmediate);assert.equal(ui.blocked,true);assert.equal(fields['pc-road-execution-recovery'].hidden,false);
+ await fields['pc-road-execution-reset'].onclick({isTrusted:false});assert.equal(pauses,0);assert.ok(h.mem[k]);
+ await fields['pc-road-execution-reset'].onclick({isTrusted:true});assert.equal(pauses,1);assert.equal(changes,1);assert.equal(ui.blocked,false);assert.equal(h.mem[k],null);assert.equal(b.calls.length,1);
+});

@@ -380,7 +380,7 @@ test('真实今日入口：跨日地下待领与派遣分别统计，交换挂�
  const txt=id=>h.node('today-'+id).textContent,state=id=>h.node('today-'+id).dataset.state;
  assert.equal(txt('under-value'),'待领 1 份');assert.equal(state('under'),'in-progress');
  assert.equal(txt('under-hint'),'可派 0 次 · 探索中 1');assert.match(txt('under-detail'),/跨日待收奖励 1/);
- assert.equal(txt('trade-value'),'可换 0 次');assert.equal(state('trade'),'in-progress');
+ assert.equal(txt('trade-value'),'余 0 次额度');assert.equal(state('trade'),'in-progress');
  assert.equal(txt('trade-hint'),'等待结算 · 挂单占用 1');assert.match(txt('trade-detail'),/常见.*占用 1/);
  settled=true;claimed=true;h.advance();
  assert.equal(txt('trade-value'),'8 / 8');assert.equal(state('trade'),'done');assert.doesNotMatch(txt('trade-hint'),/等待/);

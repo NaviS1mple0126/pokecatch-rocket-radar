@@ -2,7 +2,86 @@
 (function (root) {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const journalKey=s=>'pcg.berry.pending.v1:'+encodeURIComponent(s);
+  const keys=['razz-berry','golden-razz-berry','cheri-berry','bluk-berry','nanab-berry','enigma-berry','pinap-berry','lansat-berry','starf-berry','rowap-berry','pomeg-berry'];
+  const sameProof=(a,b)=>!!a&&!!b&&a.scope===b.scope&&a.key===b.key&&a.amount===b.amount&&a.until===b.until;
+  function validRecord(r,scope,hash=root.PCG_ROAD_SHINY?.hash){
+    if(!r||r.v!==1||r.scope!==scope||typeof r.id!=='string'||!r.id||r.id.length>128||!Number.isSafeInteger(r.at)||r.at<0||typeof hash!=='function')return false;
+    const p=r.proof,split=scope.indexOf('|');
+    return split>0&&p?.scope===String(hash(scope.slice(0,split)))+scope.slice(split)&&keys.includes(p.key)&&Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isFinite(p.until)&&p.until>=0;
+  }
+  function createCoordinator({coordinate,storage=root.chrome?.storage?.local,read=()=>root.PCG_BERRIES.read(),nativeScope=()=>root.PCG_NATIVE_NAVIGATION?.liveScope?.(),clock=Date.now,id=()=>root.crypto?.randomUUID?.()||'berry-'+Date.now()+'-'+Math.random().toString(36).slice(2)}={}){
+    const rules=()=>root.PCG_BERRIES;
+    const scopeOf=save=>root.PCG_OPERATION_CLIENT?.verifiedScope(save,nativeScope(),root.PCG_ROAD_SHINY?.hash,rules().scope(save));
+    const waiting=(reason,pending)=>({ok:false,clicked:false,reason,...(pending?{pending}:{})});
+    async function peek(save=read()){
+      if(coordinate?.busy)return undefined;
+      const scope=scopeOf(save);if(!scope||!storage?.get)return null;
+      try{
+        const rec=(await storage.get(journalKey(scope)))?.[journalKey(scope)]??null;
+        if(coordinate?.busy)return undefined;
+        if(rec===null)return null;
+        if(!validRecord(rec,scope))return {invalid:true};
+        if(rules().verified(rec.proof,save,clock())&&coordinate){
+          const r=await coordinate.run(scope,async()=>{
+            const live=await coordinate.load(scope);
+            if(live===null)return null;
+            const fresh=read();
+            if(validRecord(live,scope)&&live.id===rec.id&&sameProof(live.proof,rec.proof)&&scopeOf(fresh)===scope&&rules().verified(live.proof,fresh,clock())){await coordinate.save(scope,null);return null;}
+            return validRecord(live,scope)?live:{invalid:true};
+          });
+          if(r.acquired)return r.value;
+        }
+        return rec;
+      }catch{return {invalid:true};}
+    }
+    async function reset(expected){
+      if(!expected||!coordinate)return false;
+      const scope=scopeOf(read());if(scope!==expected.scope||!validRecord(expected,scope))return false;
+      const r=await coordinate.run(scope,async()=>{
+        const record=await coordinate.load(scope);
+        if(!validRecord(record,scope)||record.id!==expected.id||!sameProof(record.proof,expected.proof)||scopeOf(read())!==scope)return false;
+        await coordinate.save(scope,null);return true;
+      });return r.acquired===true&&r.value===true;
+    }
+    async function execute(key,valid,act){
+      const scope=scopeOf(read());
+      if(!scope||!coordinate)return waiting('实时账号或后台果子协调暂不可用');
+      let prepared=null,result=null;
+      const r=await coordinate.run(scope,async()=>{
+        const previous=await coordinate.load(scope),fresh=read();
+        if(scopeOf(fresh)!==scope||!valid())return waiting('账号或用果授权已变化');
+        if(previous!==null){
+          if(!validRecord(previous,scope))return waiting('果子操作记录损坏，禁止重复消费',{invalid:true});
+          if(rules().verified(previous.proof,fresh,clock())){await coordinate.save(scope,null);return waiting('已核实上次果效，下一轮再判断');}
+          return waiting('上次用果结果待核实，请核对库存后解除保护',previous);
+        }
+        const beforeClick=async proof=>{
+          const live=read();
+          if(prepared||!coordinate.alive(scope)||scopeOf(live)!==scope||!valid()||!sameProof(proof,rules().proof(live,key,clock())))return false;
+          prepared={v:1,id:id(),scope,at:clock(),proof:{...proof}};
+          if(!validRecord(prepared,scope))return false;
+          await coordinate.save(scope,prepared);
+          return coordinate.alive(scope)&&scopeOf(read())===scope;
+        };
+        result=await act({beforeClick,alive:()=>coordinate.alive(scope)&&scopeOf(read())===scope});
+        if(prepared){
+          if(result?.clicked===false||result?.ok===true&&rules().verified(prepared.proof,read(),clock())){
+            await coordinate.save(scope,null);prepared=null;
+          }else return {...result,ok:false,pending:prepared};
+        }
+        return result;
+      });
+      // 已写入的操作即使失去连接也不可被自动重放；若已点击保留准确的消费前证据。
+      return r.acquired?r.value:{ok:false,clicked:result?.clicked===true,reason:r.reason||'果子操作记录待核实',...(prepared?{pending:prepared,proof:prepared.proof}:{})};
+    }
+    return {execute,peek,reset};
+  }
   async function eat(key, stillValid = () => true, action = {}) {
+    if(action.coordination)return action.coordination.execute(key,stillValid,lease=>eatNative(key,stillValid,{...action,...lease}));
+    return eatNative(key,stillValid,action);
+  }
+  async function eatNative(key, stillValid = () => true, action = {}) {
     const rules = root.PCG_BERRIES, doc = root.document;
     const read = rules.read;
     const hasModal = () => root.PCG_MAP_ACTIONS?.hasModal?.() ?? !!doc.querySelector('#modal-root.open');
@@ -12,7 +91,7 @@
     const valid = () => {
       const save = read();
       const candidate=rules.plan(save,key,config);
-      return stillValid() && rules.scope(save) === firstScope && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
+      return (action.alive?.()??true) && stillValid() && rules.scope(save) === firstScope && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
     };
     const waiting = reason => ({ ok: false, clicked: false, reason });
     const click = element => {
@@ -20,12 +99,16 @@
       element.click(); return true;
     };
     let clicked = false, before = null;
-    function clickBerry(requireVisible) {
+    async function clickBerry(requireVisible) {
       const cell = doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`);
       if (!valid() || !cell || cell.disabled || cell.isConnected === false ||
         cell.getAttribute?.('aria-disabled') === 'true' || cell.classList?.contains('empty') ||
         typeof cell.click !== 'function' || requireVisible && (cell.hidden || !cell.getClientRects().length)) return null;
       before = rules.proof(read(), key);
+      if(action.beforeClick){
+        if(!await action.beforeClick(before))return false;
+        if(!valid()||!sameProof(before,rules.proof(read(),key))||doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`)!==cell||cell.disabled||cell.isConnected===false||cell.getAttribute?.('aria-disabled')==='true'||cell.classList?.contains('empty')||requireVisible&&(cell.hidden||!cell.getClientRects().length))return false;
+      }
       // 背包被页面隐藏或折叠并不代表原按钮失效；最终由原生处理器消费。
       clicked = true;
       cell.click();
@@ -42,7 +125,8 @@
     }
     try {
       if (!valid()) return waiting('等待当前效果结束、弹窗关闭或账号稳定后重试');
-      const mounted = clickBerry(false);
+      const mounted = await clickBerry(false);
+      if(mounted===false)return waiting('用果条件已变化，本次未点击');
       if (mounted !== null) return await confirm(mounted);
       if (!doc.querySelector('#screen-adventure.active')) {
         const side = doc.querySelector('#side [data-screen="adventure"]');
@@ -53,7 +137,8 @@
       if (!doc.querySelector('#screen-adventure.active')) return waiting('等待冒险页面加载');
       const fold = doc.querySelector('#bag-panel.folded .zone-head');
       if (fold) { if (!click(fold)) return waiting('等待游戏背包展开'); await wait(100); }
-      const amount = doc.querySelector('#screen-adventure.active') ? clickBerry(true) : null;
+      const amount = doc.querySelector('#screen-adventure.active') ? await clickBerry(true) : null;
+      if(amount===false)return waiting('用果条件已变化，本次未点击');
       if (amount === null) {
         return waiting('等待' + rules.catalog[key].name + '按钮就绪，随后自动续吃');
       }
@@ -62,5 +147,15 @@
       return { ok: false, clicked, proof:before, reason: clicked?'原生操作结果待核实，暂停重复使用':'游戏页面暂时不可操作，稍后重试' };
     }
   }
-  root.PCG_BERRY_ACTIONS = { eat };
+  function bindUse(coordination,{canRun,cancel,acquire,release,allowed}){
+    return async(key,valid,action)=>{
+      if(!canRun())return {ok:false,clicked:false,reason:'等待风险确认或当前操作完成'};
+      cancel();
+      const lease=acquire();if(!lease)return {ok:false,clicked:false,reason:'等待当前操作完成'};
+      try{return await root.PCG_BERRY_ACTIONS.eat(key,()=>allowed()&&valid(),{...action,coordination});}
+      finally{release(lease);}
+    };
+  }
+  root.PCG_BERRY_ACTIONS = { eat,createCoordinator,validRecord,journalKey,bindUse };
+  if(typeof module==="object"&&module.exports)module.exports=root.PCG_BERRY_ACTIONS;
 })(typeof window !== 'undefined' ? window : globalThis);

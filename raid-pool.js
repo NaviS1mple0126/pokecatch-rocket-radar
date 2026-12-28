@@ -61,16 +61,17 @@
       this.ready = new Promise((resolve,reject)=>{
         this.rejectReady=reject;
         this.port.onMessage.addListener(data=>{
+          if(typeof data?.hostError==='string'){this.dispose(data.hostError);return;}
           if(data?.ready===true){this.rejectReady=null;resolve();}
           else if(data?.token===this.token&&data.id===this.serial)this.finish?.(data);
         });
-        this.port.onDisconnect.addListener(()=>this.dispose('模拟宿主已关闭或不可用'));
+        this.port.onDisconnect.addListener(()=>{if(!this.port)return;const detail=chrome.runtime.lastError?.message;this.dispose(detail?'模拟宿主连接中断：'+String(detail).slice(0,200):'模拟宿主已关闭或不可用（'+(this.rejectReady?'尚未完成握手':'计算连接中断')+'）');});
       });
     }
     request(payload) {
       return new Promise((resolve, reject) => {
         if (!this.port) throw Error('模拟已停止');
-        const timer = setTimeout(() => this.dispose('模拟超时'), (payload.name === 'init' ? 90 : 300)*1000);
+        const timer = setTimeout(() => this.dispose(payload.name==='init'?'模拟引擎初始化超时':'离线计算超时'), (payload.name === 'init' ? 90 : 300)*1000);
         this.finish = ({result,error}) => {
           clearTimeout(timer); this.finish = null;
           if(error) reject(Error(error)); else resolve(result);

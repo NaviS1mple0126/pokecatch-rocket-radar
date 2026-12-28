@@ -111,3 +111,16 @@ test('自动轮换仅推进已核实的定向普通过渡蛋：未授权兼任�
    assert.equal(T.choose(cfg,changed,pool).kind,'unknown');
  }
 });
+
+
+test('定向繁育取得的头盖龙实际换出后自动补回进度；进化或在途占位的 UID 不误扣',()=>{
+ const goalRow={...goal(408,['parent'],2),task:'cranidos'},config={trainingParents:false,targets:[goalRow]};
+ const snapshot=(ids,remaining)=>({eggs:[],opportunities:[{...op('parent',408,false,false),capacity:{known:true,familyKey:'family408',owned:ids.length,ownedUids:ids,remaining}}],ownedMatchesKnown:true,ownedMatches:[],watchedUids:[]});
+ const r=T.state('account');r.goals=[{id:408,task:'cranidos',acquired:['egg1'],watch:[],mismatch:false,expected:null}];
+ let p=T.progress(r,config,snapshot(['parent','egg1'],1))[0];assert.equal(p.obtained,1);assert.equal(p.remaining,1);
+ p=T.progress(r,config,snapshot(['parent'],2))[0];assert.equal(p.obtained,0);assert.equal(p.remaining,2);assert.equal(p.unknown,false);
+ p=T.progress(r,config,snapshot(['parent','egg1'],1))[0];assert.equal(p.obtained,1);assert.equal(p.remaining,1);
+ assert.deepEqual(r.goals[0].acquired,['egg1'],'历史凭证不删除，当前持有实时计算');
+ const replacement={...snapshot(['parent'],2),eggs:[e('new',408,'shiny','family408')]};
+ const next=T.reconcile(r,config,replacement);assert.equal(next.goals[0].watch.length,1);assert.equal(T.progress(next,config,replacement)[0].remaining,1);
+});

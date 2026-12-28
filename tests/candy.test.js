@@ -667,3 +667,17 @@ test('443 原生提示弹窗出现后仍停止批量培养，原生授权不得�
  assert.equal(s.build,'443c0fff1a');assert.ok(await f.session.start(s,o,P.plan(s,o).use));
  h.setModal(true);await f.step(8);assert.equal(h.calls.length,0);assert.equal(h.saveControl.saves(),0);assert.equal(h.saveControl.held(),false);
 });
+
+test('糖果真实原生调用经过跨模块仲裁：交易占锁零消耗，释放后成功；后台断开保留意图不重试',async()=>{
+ const h=fixture(),memory={},storage={async get(k){return {[k]:structuredClone(memory[k])};},async set(o){Object.assign(memory,structuredClone(o));}};
+ const ports=require('./operation-port-fixture.cjs'),client=require('../operation-client.js').create,runtime=ports.runtime(storage);
+ const candy=client(runtime,{module:'candy'}),trade=client(runtime);
+ const f=sessionFixture(h,memory,{coordinate:candy}),snapshot=h.read(),o=opts(11),q=P.plan(snapshot,o);
+ let release,entered;const ready=new Promise(r=>entered=r),hold=trade.run(h.scope,async()=>{entered();await new Promise(r=>release=r);});
+ await ready;assert.ok(await f.session.start(snapshot,o,q.use));await f.step(3);assert.equal(h.calls.length,0);assert.equal(Object.keys(memory).length,0);
+ release();await hold;await new Promise(setImmediate);await f.step(30);assert.equal(f.session.state().phase,'done');assert.equal(h.g.getMon('y').level,11);
+ const h2=fixture(),mem2={},store2={async get(k){return {[k]:structuredClone(mem2[k])};},async set(o){Object.assign(mem2,structuredClone(o));if(Object.values(o).some(Boolean))void c2.cancel();}};
+ const c2=client(ports.runtime(store2),{module:'candy'}),f2=sessionFixture(h2,mem2,{coordinate:c2}),s2=h2.read(),q2=P.plan(s2,o);
+ assert.ok(await f2.session.start(s2,o,q2.use));await f2.step(2);assert.equal(h2.calls.length,0);assert.ok(f2.session.state().blocked);assert.ok(Object.values(mem2).some(Boolean));
+ await f2.step(5);assert.equal(h2.calls.length,0);
+});

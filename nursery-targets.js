@@ -115,11 +115,12 @@
         if(actual){if(actual.exactForm&&(actual.id!==g.id||['ordinary','predicted-ordinary'].includes(actual.shinyState)))g.mismatch=true;g.expected=null;}
         else if(int(b.eggIndex)&&b.eggIndex!==g.expected.eggIndex)g.expected=null;
       }
-      if(b.executionVerified!==false&&int(b.eggIndex)&&b.actualParentKnown===true&&t.parents.includes(b.actualParentUid)&&g.acquired.length+g.watch.length<t.quantity){
+      const liveObtained=capacityForGoal(t,b,next)?.obtained??g.acquired.length;
+      if(b.executionVerified!==false&&int(b.eggIndex)&&b.actualParentKnown===true&&t.parents.includes(b.actualParentUid)&&liveObtained+g.watch.length<t.quantity){
         const o=b.opportunities?.find(o=>o.uid===b.actualParentUid&&o.eggId===g.id&&freshOp(o)&&o.shiny===true);
         if(o)g.expected={eggIndex:b.eggIndex,parentUid:o.uid};
       }
-      for(const e of b.eggs){if(g.acquired.length+g.watch.length>=t.quantity)break;
+      for(const e of b.eggs){if(liveObtained+g.watch.length>=t.quantity)break;
         if(!seen.has(e.uid)&&watchableEgg(e,t,b)){g.watch.push({uid:e.uid,eggIndex:e.eggIndex,predicted:e.shinyState==='predicted-shiny'});seen.add(e.uid);}
       }
     }
@@ -139,7 +140,12 @@
     if(shinyEggs.some(e=>!uid(e.familyKey))||b.eggs.some(e=>e.shinyState==='unknown'&&(!uid(e.familyKey)||e.familyKey===c.familyKey)))return null;
     const pending=shinyEggs.filter(e=>e.familyKey===c.familyKey),reserved=pending.filter(e=>own.has(e.uid)).length;
     const adoptable=pending.filter(e=>own.has(e.uid)||!seenAll.has(e.uid)&&watchableEgg(e,t,b)).length;
-    const obtained=g?.acquired.length??0,room=Math.max(0,c.remaining-(pending.length-adoptable));
+    // 原生家族池包含当前实际持有/在途占位的个体。历史获蛋记录不等于仍持有；
+    // 进化后同 UID 仍在家族中继续计数，真正换出后自动释放任务进度。
+    const ownedIds=c.ownedUids,hasIds=caps.some(o=>Array.isArray(o.capacity.ownedUids));
+    if(hasIds&&(!Array.isArray(ownedIds)||!int(c.owned)||ownedIds.length!==c.owned||ownedIds.some(u=>!uid(u))||new Set(ownedIds).size!==ownedIds.length||
+        !caps.every(o=>Array.isArray(o.capacity.ownedUids)&&o.capacity.ownedUids.length===ownedIds.length&&new Set(o.capacity.ownedUids).size===ownedIds.length&&o.capacity.ownedUids.every(u=>ownedIds.includes(u)))))return null;
+    const actual=new Set(ownedIds||[]),obtained=hasIds?(g?.acquired||[]).filter(u=>actual.has(u)).length:g?.acquired.length??0,room=Math.max(0,c.remaining-(pending.length-adoptable));
     const familyOwned=int(c.owned)&&caps.every(o=>o.capacity.owned===c.owned)?c.owned:null;
     return {familyOwned,familyFree:c.remaining,familyPending:pending.length,adoptable,reserved,obtained,maxQuantity:obtained+room,actualAvailable:Math.max(0,c.remaining-pending.length)};
   }
@@ -192,8 +198,8 @@
   function progress(record,config,b,known=true){
     const goals=config?.targets||[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
     return goals.map(t=>{
-      const g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null)),obtained=g?.acquired.length??0,reserved=g?.watch.filter(w=>eggs.some(e=>e.uid===w.uid)).length??0;
-      const cap=capacityForGoal(t,b,record),maxQuantity=cap?.maxQuantity??null,remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,cap?.actualAvailable??0));
+      const g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null)),reserved=g?.watch.filter(w=>eggs.some(e=>e.uid===w.uid)).length??0;
+      const cap=capacityForGoal(t,b,record),obtained=cap?.obtained??g?.acquired.length??0,maxQuantity=cap?.maxQuantity??null,remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,cap?.actualAvailable??0));
       return {id:t.id,obtained,reserved,remaining,maxQuantity,actualAvailable:cap?.actualAvailable??null,familyOwned:cap?.familyOwned??null,familyFree:cap?.familyFree??null,familyPending:cap?.familyPending??null,
         unknown:!known||!g||!cap||g.watch.some(w=>!eggs.some(e=>e.uid===w.uid)),mismatch:g?.mismatch===true};
     });

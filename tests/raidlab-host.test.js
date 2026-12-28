@@ -229,8 +229,8 @@ test('隐藏宿主创建延迟取消、关闭失败时都不回退开标签或�
  h.blockClose(false);await h.retry();assert.equal(h.offCreates.length,2);assert.equal(h.calls.length,0);
  b.disconnect();await tick();assert.equal(h.docs.length,0);
 });
-test('仅明确不支持离屏才回退单标签；未知创建失败直接结算错误，不弹页',async()=>{
- for(const [error,fallback] of [['Offscreen is not supported on this platform',true],['internal create error',false]]){
+test('离屏创建明确结束且证明没有文档才回退单标签；暂时创建失败也可安全回退',async()=>{
+ for(const [error,fallback] of [['Offscreen is not supported on this platform',true],['internal create error',true]]){
   const h=browser({offscreen:true,createError:error});await tick();const a=port('pcg-raid-client',GAME,1);
   h.send(a);await tick();assert.equal(h.offCreates.length,1);
   assert.equal(h.calls.length,fallback?1:0);
@@ -342,4 +342,19 @@ test('真实自有 URL 不要求可选 documentId：重启和当次创建皆能�
  const h=browser({offscreen:true,documents:[{contextType:'OFFSCREEN_DOCUMENT',documentUrl:OFF}]});await tick();assert.equal(h.offClosed.length,1);
  const a=port('pcg-elite-client',GAME,1);h.send(a);await tick();delete h.docs[0].documentId;await h.expire(6000);assert.equal(h.offClosed.length,2);assert.equal(h.calls.length,1);a.disconnect();await tick();
  const other=browser({offscreen:true,documents:[{contextType:'OFFSCREEN_DOCUMENT',documentUrl:HOST}]});await tick();assert.equal(other.offClosed.length,0);
+});
+
+
+test('离线客户端收到具体宿主错误；握手超时和已发送后中断均不重发',async()=>{
+ const h=browser({offscreen:true});await tick();
+ const a=port('pcg-raid-client',GAME,1);h.send(a);await tick();h.pauseClose();
+ await h.expire(6000);await h.expire(8000);
+ assert.match(a.messages.at(-1).hostError,/回退失败/);assert.equal(a.dead,true);assert.equal(h.calls.length,0);
+ const b=browser({offscreen:true});await tick();
+ const c=port('pcg-raid-client',GAME,1);b.send(c);await tick();
+ const p=offPort(b.docs[0].documentId);b.send(p);await tick();
+ p.onMessage.fire({hostReady:p.messages[0].hostSetup});
+ c.onMessage.fire({name:'init',id:1,token:'client'});p.disconnect();await tick();
+ assert.match(c.messages.at(-1).hostError,/计算连接中断.*未自动重发/);assert.equal(c.dead,true);
+ assert.equal(p.messages.filter(d=>d.name==='init').length,1);assert.equal(b.calls.length,0);
 });

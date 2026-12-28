@@ -1,6 +1,30 @@
 // 只保存扩展选项，账号切换和迟到读取不能覆盖用户刚做的设置。
 (function (root) {
   'use strict';
+  // 兼容早期偏好，仅在内存中迁移。读取配置不能自行授权，旧版仍可读原键。
+  function restoreOptions(defaults, stored) {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return null;
+    const fixed = stored.reservation?.fixedTarget;
+    const roadMode = stored.roadMode ?? (fixed ? 'fixed' : stored.autoTrack === true ? 'automatic' : 'idle');
+    const result = {
+      ...defaults, ...stored,
+      roadMode: ['fixed', 'automatic', 'idle'].includes(roadMode) ? roadMode : 'idle',
+      autoName: stored.autoName ?? stored.candidateName ?? '',
+      autoTier: stored.autoTier ?? stored.candidateTier ?? 'all',
+      candidateScope: stored.candidateScope ?? (stored.includeNonBonusForms === true ? 'missing' : 'bonus')
+    };
+    for (const option of ['autoTrack', 'trackBerry', 'targetCapture', 'targetShiny']) {
+      if (option in result) result[option] = stored[option] === true;
+    }
+    if (result.roadMode === 'idle' || (result.roadMode === 'fixed' && !fixed)) result.autoTrack = false;
+    if ('padding' in defaults) {
+      const padding = stored.padding;
+      result.padding = padding && typeof padding === 'object' && !Array.isArray(padding)
+        ? { ...defaults.padding, ...padding, enabled: padding.enabled === true }
+        : { ...defaults.padding, enabled: false };
+    }
+    return result;
+  }
   function create({ read, apply, changed, storage = root.chrome?.storage?.local }) {
     let key = '', revision = 0, ready = false;
     const defaults = read();
@@ -13,9 +37,10 @@
       try {
         const data = await storage.get(next);
         if (key !== next || rev !== revision) return;
-        if (data[next] && typeof data[next] === 'object') apply({ ...defaults, ...data[next], roadMode:data[next].roadMode??(data[next].reservation?.fixedTarget?'fixed':data[next].autoTrack?'automatic':'idle'),autoName:data[next].autoName??data[next].candidateName??'',autoTier:data[next].autoTier??data[next].candidateTier??'all',candidateScope: data[next].candidateScope ?? (data[next].includeNonBonusForms === true ? 'missing' : 'bonus') });
+        const restored = restoreOptions(defaults, data[next]);
+        if (restored) apply(restored);
         ready = true; changed();
-      } catch { if (key === next) { ready = true; changed(); } }
+      } catch { if (key === next && rev === revision) { ready = true; changed(); } }
     }
     function remember() {
       if (!key) return;

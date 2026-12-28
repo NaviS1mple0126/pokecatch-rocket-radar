@@ -321,7 +321,7 @@
   }
   function mount($,options={}){
     const nav=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local,scopeRead=()=>nav?.liveScope?.()||'';
-    let ui;const session=root.PCG_NATURE_SESSION.create({planner:root.PCG_NATURE_PLANNER,storage,guard:options.guard,lock:options.lock,unlock:options.unlock,waitReason:options.waitReason,
+    let ui;const session=root.PCG_NATURE_SESSION.create({planner:root.PCG_NATURE_PLANNER,storage,coordinate:root.PCG_OPERATION_CLIENT?.create(undefined,{module:'nature'})||{alive:()=>false,run:async()=>({acquired:false,reason:'后台性格操作协调暂不可用'})},guard:options.guard,lock:options.lock,unlock:options.unlock,waitReason:options.waitReason,
       read:(uid,horizon)=>nav?.natureStatus({uid,scope:scopeRead(),horizon}),
       arm:cfg=>nav?.natureArm(cfg),act:(intent,grant)=>nav?.natureAct(intent,grant),disarm:grant=>nav?.natureDisarm(grant),
       status:s=>ui?.status(s.text)});

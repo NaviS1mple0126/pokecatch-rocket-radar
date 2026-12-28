@@ -3,8 +3,9 @@ const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 
-function bootShinyFruit() {
-  const h = boot({ empty: true, clock: true }), ctx = h.ctx;
+function bootShinyFruit(coordinated=false) {
+  const memory={},storage={async get(k){return {[k]:structuredClone(memory[k])};},async set(o){Object.assign(memory,structuredClone(o));}};
+  const h = boot({ empty: true, clock: true,...(coordinated?{storage,setup(ctx){ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TRADE_PLAN.account(ctx.PCG_SAVE.read());}}:{}) }), ctx = h.ctx;
   ctx.PCG_ROAD_SHINY.scan = load().PCG_ROAD_SHINY.scan;
   const ids = { 1455: 25, 2262: 10 };
   ctx.PCG_ROUTING.build = (s, base, K) => {
@@ -62,7 +63,7 @@ test('跨账号拒绝把旧异色候选点击套用到新存档，不清除原�
 });
 
 test('插件自动使用异色果确认实际生效后，无刷新页面重算候选，保留当前目标', async () => {
-  const h = bootShinyFruit(); const used = [];
+  const h = bootShinyFruit(true); const used = [];
   h.setSave({ ...h.snapshot(), items: { 'starf-berry': 1 } });
   const cell = { disabled: false, getClientRects: () => [{}], click() {
     used.push('starf-berry');

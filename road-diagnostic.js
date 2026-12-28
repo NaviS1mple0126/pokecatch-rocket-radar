@@ -59,5 +59,30 @@
     try { root.PCG_HUD_UI.renderNearestDiagnostic(get, result); } catch { /* 不干扰原有业务 */ }
     return result;
   }
-  root.PCG_ROAD_DIAGNOSTIC = { inspect, update };
+  function bindExecutionRecovery(get,coordinator,{pause,notice,changed,clock=Date.now}){
+    let record=null,checkedAt=0,lastScope='',flight=false;
+    function paint(){
+      const row=get('pc-road-execution-recovery'),reason=get('pc-road-execution-reason'),button=get('pc-road-execution-reset');
+      if(!row||!reason||!button)return;
+      row.hidden=!record;button.hidden=!!record?.invalid;
+      reason.textContent=record?(record.invalid?'进图操作记录暂不可核实，已暂停自动切图':'上次进图结果待核实，确认当前地图与闪点后解除；不会自动继续'):'';
+    }
+    function sync(save){
+      const scope=root.PCG_BERRIES.scope(save),now=clock();
+      if(scope!==lastScope){record=null;lastScope=scope;checkedAt=0;paint();}
+      if(!scope||flight||now-checkedAt<1000)return;
+      checkedAt=now;flight=true;
+      coordinator.peek(save).then(r=>{if(r!==undefined&&scope===lastScope){record=r;paint();}}).catch(()=>{}).finally(()=>{flight=false;});
+    }
+    const button=get('pc-road-execution-reset');
+    if(button)button.onclick=async e=>{
+      if(e?.isTrusted!==true||!record||record.invalid)return;
+      const expected=record;pause();
+      if(await coordinator.reset(expected)){if(record?.id===expected.id)record=null;notice('进图记录保护已解除，追踪保持暂停，请重新选择目标');}
+      else notice('其他页面仍在核实或记录已变化，未解除保护');
+      paint();changed();
+    };
+    return {sync,get blocked(){return !!record;}};
+  }
+  root.PCG_ROAD_DIAGNOSTIC = { inspect, update,bindExecutionRecovery };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -48,13 +48,13 @@ async function main() {
     '<script>localStorage.setItem("gachamon-save-v1",' + JSON.stringify(JSON.stringify(berryFixture)) + ');window.__berryClicks=0;' +
     'document.getElementById("native-berry").onclick=()=>{const s=JSON.parse(localStorage.getItem("gachamon-save-v1"));' +
     'if(s.items["starf-berry"]<=0||s.buffs.shiny?.until>Date.now())return;s.items["starf-berry"]--;' +
-    's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script></body></html>';
+    's.buffs.shiny={key:"starf-berry",until:Date.now()+3600000};localStorage.setItem("gachamon-save-v1",JSON.stringify(s));window.__berryClicks++};</script><script src="/bundle/app.9cd34683c1.js"></script></body></html>';
   const server = http.createServer((req, res) => {
     if(visualsOnly && require('./hud-layout-smoke.cjs').isHudImage(req)){
       if(req.url.includes('/art/shiny/still/74.png')||req.url.includes('/enigma-berry.png'))return res.writeHead(404).end();
       return res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=3600'}).end(fs.readFileSync(path.join(root,'icons/rocket-32.png')));
     }
-    if ((hudOnly || navigationOnly || berriesOnly || targetScenario && sourceHudImages) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
+    if ((hudOnly || updatesOnly || navigationOnly || berriesOnly || targetScenario && sourceHudImages) && require('./hud-layout-smoke.cjs').isHudImage(req)) return res.writeHead(404).end();
     requests.push(req.url);
     res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
     if (continueOnly && req.url === '/') {
@@ -75,6 +75,10 @@ async function main() {
         'Screens:{adventure:screen},TabLock:{lost:false},Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}};' +
         'fixture.allowPaddingCompat=on=>{source.__pcgPaddingSmoke=on===true;};new Proxy(Object.create(null),{get:(_,k)=>source[k],set:()=>true,has:()=>true,deleteProperty:()=>true});' + '(' + require('./capture-padding-smoke.cjs').growthFixture.toString() + ')(source,fixture);');
       return;
+    }
+    if (berriesOnly && req.url === '/bundle/app.9cd34683c1.js') {
+      // 真实 MAIN 桥读取合成游戏对象，与本地按钮保存使用同一实时存档；不伪造原生账号凭证。
+      res.end('const src={Game:{get S(){return JSON.parse(localStorage.getItem("gachamon-save-v1"))}},Screens:{adventure:{goChapter(){throw Error("树果测试不得切图")},restartChapter(){throw Error("树果测试不得切图")}}},TabLock:{lost:false},Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}};new Proxy(Object.create(null),{get:(_,k)=>src[k],set:()=>true,has:()=>true,deleteProperty:()=>true});');return;
     }
     if (berriesOnly && req.url === '/') {
       // 离线返回时快照已经过期，模拟先结算、再挂载背包按钮。
@@ -100,7 +104,7 @@ async function main() {
   // 仅在临时扩展中模拟 Edge 对空白页和 Blob 都未执行自动注入。
   if (fallback) manifest.content_scripts = manifest.content_scripts.filter(entry => !entry.js.includes('offline-observer.js'));
   fs.writeFileSync(manifestPath, JSON.stringify(manifest), 'utf8');
-  if (navigationOnly) {
+  if (navigationOnly || berriesOnly) {
     const nativePath = path.join(extension, 'navigation-main.js');
     fs.writeFileSync(nativePath, fs.readFileSync(nativePath, 'utf8').replace('const origins = [', 'const origins = [' + JSON.stringify(origin) + ', ') // 仅本地合成已核实构建桩；真实 bundle 签名由 game-compat 专项验证。
       .replace('const verified=cap=>compat?', 'const verified=cap=>([\'candy\',\'growth\',\'nature\'].includes(cap)&&namespace?.__pcgGrowthSmoke===true||cap===\'padding\'&&namespace?.__pcgPaddingSmoke===true)&&root.location.origin==='+JSON.stringify(origin)+'&&namespaceBuild===\'9cd34683c1\'?namespaceBuild:compat?'), 'utf8');
@@ -108,7 +112,9 @@ async function main() {
   const hostBackground=path.join(extension,'raidlab-background.js');
   // 临时浏览器端到端验证只授权本地合成游戏页；正式代码仍仅接受游戏官方域名。
   fs.writeFileSync(hostBackground,fs.readFileSync(hostBackground,'utf8').replace("game.test(sender.url||'')","(game.test(sender.url||'')||sender.url?.startsWith("+JSON.stringify(origin+'/')+"))"));
-  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js','raidlab-background.js');\n", 'utf8');
+  const operationBackground=path.join(extension,'operation-coordinator.js');
+  fs.writeFileSync(operationBackground,fs.readFileSync(operationBackground,'utf8').replace("const origins=new Set([","const origins=new Set(["+JSON.stringify(origin)+","));
+  fs.writeFileSync(path.join(extension, 'smoke-background.js'), "importScripts('offline-window-background.js','raidlab-background.js','trade-session.js','candy-planner.js','candy-session.js','nature-session.js','road-shiny.js','nursery-targets.js','nursery-feed.js','nursery-resume.js','berry-actions.js','map-actions.js','title-continue.js','operation-coordinator.js');\n", 'utf8');
   if (updatesOnly) {
     const workerPath = path.join(extension, 'update-background.js');
     const releaseName = 'rocket-team-9.0.0.zip';
@@ -169,8 +175,9 @@ async function main() {
       // 临时 Chrome 首次调试加载能成功，但重载本地扩展仍需在该临时配置中开启开发者模式。
       const { targetId } = await call('Target.createTarget', { url: 'chrome://extensions/' });
       const manager = await attach(targetId);
-      const toggle = 'document.querySelector("extensions-manager")?.shadowRoot.querySelector("extensions-toolbar")?.shadowRoot.querySelector("#devMode")';
+      const toggle = 'document.querySelector("extensions-manager")?.shadowRoot?.querySelector("extensions-toolbar")?.shadowRoot?.querySelector("#devMode")';
       for (let i = 0; i < 50 && !await evaluate(manager, '!!' + toggle); i++) await delay(100);
+      assert.ok(await evaluate(manager, '!!' + toggle), '临时 Chrome 未加载开发者模式开关');
       await evaluate(manager, 'if (!' + toggle + '.checked) ' + toggle + '.click()');
       for (let i = 0; i < 50 && !await evaluate(manager, toggle + '.checked'); i++) await delay(100);
       assert.equal(await evaluate(manager, toggle + '.checked'), true, '临时 Chrome 未开启开发者模式');
@@ -216,7 +223,7 @@ async function main() {
       await waitRisk('!document.getElementById("pc-title-continue").disabled&&document.getElementById("pc-title-continue").checked');
       await waitRisk('window.clicks===1');
       await call('Page.reload',{},sourceSession); await delay(900);
-      await waitRisk('window.clicks===1'); await delay(1800); assert.equal(await evaluate(sourceSession,'window.clicks'),1);await evaluate(sourceSession,'document.querySelector(".title-fx").remove();window.clicks=0;true');await delay(250);
+      await delay(1800);assert.equal(await evaluate(sourceSession,'window.clicks'),0,'同次存档刷新不得重复自动继续');await evaluate(sourceSession,'document.querySelector(".title-fx").remove();window.clicks=0;const save=JSON.parse(localStorage.getItem("gachamon-save-v1"));save.lastTick++;localStorage.setItem("gachamon-save-v1",JSON.stringify(save));true');await delay(250);
       await evaluate(sourceSession,`(()=>{const page=document.createElement('div');page.className='title-fx';page.style.cssText='position:fixed;inset:0;background:#12141c;z-index:950';const b=document.createElement('button');b.className='btn primary lg ti-go';b.textContent='继续';b.disabled=true;page.appendChild(b);document.body.appendChild(page);b.onclick=()=>{window.clicks++;window.titleAutoDelay=performance.now()-window.titleReadyAt;};setTimeout(()=>{window.titleReadyAt=performance.now();b.disabled=false},50);return true})()`);
       await waitRisk('window.clicks===1');const titleDelay=await evaluate(sourceSession,'window.titleAutoDelay');assert.ok(titleDelay<1400,'标题继续等待 '+titleDelay+'ms'); await delay(1700);assert.equal(await evaluate(sourceSession,'window.clicks'),1);console.log('真实扩展 UI：合成账号刷新/标题延迟挂载仅点一次，按钮可用后 '+Math.round(titleDelay)+'ms。'); return;
     }
@@ -387,6 +394,14 @@ async function main() {
       };
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
       if (pageTest) return await require('./'+pageTest+'-layout-smoke.cjs')({call,game,controls,sourceSession,delay,temp});
+      assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
+      await game('document.getElementById("pc-tab-today").focus();true');
+      for(const [key,id] of [['ArrowLeft','growth'],['ArrowRight','today'],['End','growth'],['Home','today']]){
+        for(const type of ['keyDown','keyUp'])await call('Input.dispatchKeyEvent',{type,key,code:key},sourceSession);
+        assert.equal(await game('document.activeElement.id'), 'pc-tab-'+id);
+        assert.equal(await game('document.querySelector("#pc-nav [aria-selected=true]").id'), 'pc-tab-'+id);
+        assert.equal(await game('[...document.querySelectorAll("#pc-nav button")].filter(b=>b.tabIndex===0).length'),1);
+      }
       await require('./hud-layout-smoke.cjs')({ call, game, controls, session: sourceSession, temp, delay, todayOnly });if(todayOnly)return;
       for (const [width, height] of [[1280, 820], [360, 540], [320, 640], [768, 350]]) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sourceSession);

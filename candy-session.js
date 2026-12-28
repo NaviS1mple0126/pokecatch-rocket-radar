@@ -2,14 +2,26 @@
 // any unresolved result blocks future cooking until the player reviews in-game.
 (function(root){
   'use strict';
-  function create({read,arm,act,disarm,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},clock=Date.now,batchSize=1,wholeRecipe=false,status=()=>{},planner=root.PCG_CANDY_PLANNER}){
+  const P0=root.PCG_CANDY_PLANNER||(typeof module==='object'&&module.exports?require('./candy-planner.js'):null);
+  function validRecord(r,scope){
+    const p=P0,base=r&&p&&r.scope===scope&&r.before?.scope===scope&&r.uid===r.before?.mon?.uid&&p.valid(r.before)&&p.nat(r.at);
+    if(!base)return false;
+    if(r.v===1)return p.ITEMS.includes(r.key)&&p.nat(r.count)&&r.count>0&&r.count<=p.BATCH_LIMIT;
+    const use=r.v===2&&p.counts(r.recipe);return !!use&&p.totalUse(use)>0&&p.totalUse(use)<=p.RECIPE_LIMIT;
+  }
+  function create({read,arm,act,disarm,storage,coordinate=null,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},clock=Date.now,batchSize=1,wholeRecipe=false,status=()=>{},planner=root.PCG_CANDY_PLANNER}){
     const WAIT_MS=45000;let phase='off',cfg=null,grant=null,working=false,stopped=false,pending=null,blocked=null,nextAt=0,reviewId=0,lastNotice='';
     const key=s=>'pcg.candy.pending.v1:'+encodeURIComponent(s),P=planner,copy=x=>JSON.parse(JSON.stringify(x));
     const emit=text=>{const k=JSON.stringify([phase,text,blocked?.scope,cfg?.spent]);if(k===lastNotice)return;lastNotice=k;status({phase,text,working,blocked,spent:cfg?.spent??{}});};
     const fresh=s=>P.valid(s)&&s.sourceReady===true&&Number.isSafeInteger(s.observedAt)&&s.observedAt<=clock()&&clock()-s.observedAt<=1500;
     const readNow=(gateOnly=false)=>{try{return read({scope:cfg.scope,uid:cfg.uid,...(gateOnly?{gateOnly:true}:{})});}catch{return null;}};
-    async function get(scope){if(!storage?.get)throw Error('本地记录不可用');return (await storage.get(key(scope)))?.[key(scope)]??null;}
-    async function put(scope,v){if(!storage?.set)throw Error('本地记录不可用');await storage.set({[key(scope)]:v});if(!P.eq(await get(scope),v))throw Error('本地记录核验失败');}
+    async function get(scope){if(coordinate?.alive(scope))return coordinate.load(scope);if(!storage?.get)throw Error('本地记录不可用');return (await storage.get(key(scope)))?.[key(scope)]??null;}
+    async function put(scope,v){if(coordinate){await coordinate.save(scope,v);return;}if(!storage?.set)throw Error('本地记录不可用');await storage.set({[key(scope)]:v});if(!P.eq(await get(scope),v))throw Error('本地记录核验失败');}
+    async function transaction(scope,fn,wait){
+      if(!coordinate)return fn();let entered=false;
+      const r=await coordinate.run(scope,async()=>{entered=true;return fn();});
+      if(r.acquired)return r.value;if(entered)throw Error(r.reason);return wait?.(r.reason);
+    }
     function revoke(){const g=grant;grant=null;if(g)try{disarm(g.id);}catch{}}
     function end(text,kind='stopped'){revoke();phase=kind;emit(text);}
     async function review(scope){
@@ -20,7 +32,7 @@
     }
     async function clear(scope,confirmed){
       if(!confirmed||!blocked||blocked.scope!==scope||working||['running','waiting'].includes(phase))return false;
-      try{const found=await get(scope);if(!P.eq(found,blocked.record))return false;await put(scope,null);blocked=null;end('已解除待核实保护，请重新选择方案','off');return true;}catch{return false;}
+      working=true;try{return await transaction(scope,async()=>{const found=await get(scope);if(!P.eq(found,blocked.record))return false;await put(scope,null);blocked=null;end('已解除待核实保护，请重新选择方案','off');return true;},()=>false);}catch{return false;}finally{working=false;}
     }
     async function start(snapshot,options,recipe){
       if(working||['running','waiting'].includes(phase)||!fresh(snapshot)||(!snapshot.safe&&!snapshot.waitable))return false;const expected=P.plan(snapshot,options);if(!expected||!P.eq(expected.use,recipe)||!Object.values(recipe).some(n=>n>0))return false;
@@ -103,26 +115,27 @@
       }
       if(!s.safe||!guard(false)){if(s.waitable||s.safe){waitMore(s.reason||waitReason(false));return;}return end(s.reason||'现场条件已变化，请重新确认');}
       working=true;let held=false,sent=false;
-      try{
+      try{await transaction(cfg.scope,async()=>{
+        if(stopped||!guard(false)||!(held=lock(cfg.scope))){if(stopped)end('已暂停','paused');else waitMore(waitReason(false));return;}
         const previous=await get(cfg.scope);if(previous){blocked={scope:cfg.scope,record:previous};end('存在待确认糖果记录，停止');return;}
-        if(stopped||!guard(false)){if(stopped)end('已暂停','paused');return;}
+        if(stopped||!guard(true,held)){if(stopped)end('已暂停','paused');return;}
         const recipe=grant.maxRecipe?P.recipePrefix(cfg.remaining,grant.maxRecipe):null,count=recipe?P.totalUse(recipe):Math.min(grant.maxBatch,cfg.remaining[key]);
         pending={v:recipe?2:1,scope:cfg.scope,uid:cfg.uid,...(recipe?{recipe}:{key,count}),before:P.proof(s),at:clock()};
         await put(cfg.scope,pending);
-        if(stopped||!guard(false)||!lock()){await put(cfg.scope,null);pending=null;if(stopped)end('已暂停','paused');return;}
-        held=true;
+        if(stopped||!guard(true,held)){await put(cfg.scope,null);pending=null;if(stopped)end('已暂停','paused');return;}
         const live=readNow();
         if(stopped||!fresh(live)||!P.same(live,s)){
           await put(cfg.scope,null);pending=null;
           // This intent was durably cleared and the native call has not run.
           // Release the old grant, re-budget only proven natural XP and let
           // the next pulse arm after this lock has been released.
-          if(!stopped&&fresh(live)&&live.safe&&guard(true)&&(grant.maxBatch>1||grant.maxRecipe)){
+          if(!stopped&&fresh(live)&&live.safe&&guard(true,held)&&(grant.maxBatch>1||grant.maxRecipe)){
             revoke();phase='waiting';reconcileWaiting(live);return;
           }
           end('原生条件已变化，未喂食');return;
         }
-        if(!live.safe||!guard(true)){await put(cfg.scope,null);pending=null;if(live.waitable||live.safe&&!guard(true)){waitMore(live.reason||waitReason(true));return;}end('原生条件已变化，未喂食');return;}
+        if(!live.safe||!guard(true,held)){await put(cfg.scope,null);pending=null;if(live.waitable||live.safe&&!guard(true,held)){waitMore(live.reason||waitReason(true,held));return;}end('原生条件已变化，未喂食');return;}
+        if(coordinate&&!coordinate.alive(cfg.scope))throw Error('后台凭证失效');
         sent=true;
         const reply=act({scope:cfg.scope,uid:cfg.uid,...(recipe?{recipe}:{key,count}),before:live},grant.id);
         if(reply?.called===false&&reply.available===true){await put(cfg.scope,null);pending=null;if(recipe&&reply.retryable===true&&!stopped&&grant){waitMore(reply.reason);return;}end(reply.reason||'明确未调用，请重新确认');return;}
@@ -138,10 +151,10 @@
           if(!hasRemaining&&cfg.before.mon.level===cfg.initialEnd)end(reply.refreshFailed?'本次培养已核实并保存 · 游戏画面暂未刷新':'本次培养完成','done');
           else end('原生提前结束或实际等级未达确认等级，已核实消耗保留，请重新确认','paused');
         }else emit('已核实 Lv.'+reply.after.mon.level+'，继续培养');
-      }catch{if(pending){blocked={scope:cfg.scope,record:pending};}end(sent?'操作结果或记录未确认，禁止重试':'存储核验失败，未喂食');}
-      finally{if(held)unlock();working=false;nextAt=Math.max(nextAt,clock()+(grant?.maxBatch>1||grant?.maxRecipe?0:100));}
+      },reason=>waitMore(reason));}catch{if(pending){blocked={scope:cfg.scope,record:pending};}end(sent?'操作结果或记录未确认，禁止重试':'存储核验失败，未喂食');}
+      finally{if(held)unlock(held);working=false;nextAt=Math.max(nextAt,clock()+(grant?.maxBatch>1||grant?.maxRecipe?0:100));}
     }
     return {start,stop,pulse,review,clear,state:()=>({phase,working,blocked,maxRecipe:grant?.maxRecipe??0,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null,target:cfg?.initialEnd??null,requested:cfg?.options?.target??null,remaining:cfg?.remaining??null})};
   }
-  const api={create};root.PCG_CANDY_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={create,validRecord};root.PCG_CANDY_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

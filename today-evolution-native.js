@@ -52,7 +52,7 @@
         const rules=ns.EVOLUTIONS[m.id];if(!Array.isArray(rules)||!rules.length||rules.length>12)continue;
         // Avoid invoking native eligibility for any candidate with unknown/special branch or no potential gain.
         const possible=rules.filter(e=>obj(e)&&pos(e.to)&&!variable.has(e.to)&&forms.baseOf(e.to)===e.to&&g.DEX?.[e.to]&&dexMissing(s,e.to)&&
-          (pos(e.level)&&(m.level>=e.level||['day','night'].includes(config.TIME_EVOLUTIONS[e.to]))||typeof e.item==='string'&&/^[\w-]{1,64}$/.test(e.item)&&nat(s.items[e.item]??0)));
+          (pos(e.level)||typeof e.item==='string'&&/^[\w-]{1,64}$/.test(e.item)&&nat(s.items[e.item]??0)));
         if(!possible.length)continue;candidates.push([m,rules,possible]);
       }
       // Bound the scan before entering game helpers. Very large uncertain inventories don't imply no missed candidates.
@@ -77,13 +77,13 @@
           // unless all possible level branches are simple (no party/weather/flip/variable-form effects).
           const simpleLevels=rules.every(e=>!e.level||(!e.party&&!e.weather&&!config.FLIP_EVOLUTIONS?.[e.to]&&!variable.has(e.to)));
           if(simpleLevels&&possible.some(e=>pos(e.level)&&m.level>=e.level))push(g.levelEvolution(m),'level');
-          // Current time-limited window only: verify original rank-0 individual, region/cap and
+          // 普通等级进化及当前已满足的时段限定进化：核实原始未升阶个体、地区/等级上限及
           // native family duplicate guard. Do not call levelEvolution on a fabricated higher level.
           if(simpleLevels&&typeof g.evoBlocked==='function'&&typeof g.reached==='function'&&typeof g.capFor==='function')for(const e of possible){
             const when=config.TIME_EVOLUTIONS[e.to],base=forms.baseOf(e.to);
-            if(!pos(e.level)||m.level>=e.level||e.item||e.party||e.weather||!['day','night'].includes(when)||ns.DAYTIME.matches(when)!==true||
+            if(!pos(e.level)||m.level>=e.level||e.item||e.party||e.weather||(when!=null&&!['day','night'].includes(when))||ns.DAYTIME.matches(when)!==true||
               !contributions.has(base)||g.shinyGot(base)!==false||g.reached(e.to)!==true||g.evoBlocked(m,e.to)!==false||!pos(g.capFor(m))||g.capFor(m)<e.level||only&&only.to!==e.to)continue;
-            const row={uid:m.uid,id:m.id,to:e.to,bonus:true,kind:'training',ready:false,level:m.level,required:e.level,when};
+            const row={uid:m.uid,id:m.id,to:e.to,bonus:true,kind:'training',ready:false,level:m.level,required:e.level,when:when??null};
             const old=seenTargets.get(e.to);if(!old||old.kind==='training'&&(row.level>old.level||row.level===old.level&&m.uid<old.uid))seenTargets.set(e.to,row);
           }
           if(possible.some(e=>e.item)&&g.bagOk(m)===null){

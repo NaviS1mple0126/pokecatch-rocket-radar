@@ -6,18 +6,29 @@
   const R=root.PCG_NURSERY_RESUME || (typeof require==='function'?require('./nursery-resume.js'):null);
   const validUid=u=>typeof u==='string'&&u.length>0&&u.length<=128;
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>validUid(x?.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
-  function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,clock=Date.now,status=()=>{}}){
+  function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,coordinate=null,clock=Date.now,status=()=>{}}){
     const retired=new Set(),rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3,LONG_RETRY_MS=15000;let retryAt=0,renewing=false;
     let cfg={enabled:false,collectEggs:false,scope:null,queue:[],parents:[],mode:'train',feed:F.normalize()},phase='off',pending=null,lastUser=clock(),held=false,grant=null,session=null,closed=false;
     function notice(text){status({phase,text});}
-    function release(){if(held){held=false;unlock();}}
+    function release(){if(held){const lease=held;held=false;unlock(lease);}}
     function revoke(){if(grant){const id=grant.id;grant=null;try{disarm(id);}catch{/* 无授权不继续 */}}}
-    function persistPause(){return session&&cfg.scope?journal.pause(cfg.scope,session).catch(()=>{notice('暂停状态未能持久保存，请检查扩展存储');return false;}):Promise.resolve(false);}
-    function stop(text){phase='stopped';cfg={...cfg,enabled:false,collectEggs:false};pending=null;revoke();release();notice(text);persistPause();}
+    function persistPause(s=cfg.scope,id=session){return id&&s?journal.pause(s,id).catch(()=>{notice('暂停状态未能持久保存，请检查扩展存储');return false;}):Promise.resolve(false);}
+    function releaseOperation(p){return p?.lease?.release?.()||Promise.resolve();}
+    function stop(text){
+      const p=pending,s=cfg.scope,id=session;phase='stopped';cfg={...cfg,enabled:false,collectEggs:false};pending=null;revoke();release();notice(text);
+      // 仍持有后台凭证时先原子暂停原授权，再交出账户；断开只保留已有未决记录，不重复执行。
+      if(p?.lease&&!p.lease.alive())void releaseOperation(p).then(()=>persistPause(s,id));
+      else void persistPause(s,id).finally(()=>releaseOperation(p));
+    }
     function trusted(e){if(e.isTrusted)lastUser=clock();}
     doc.addEventListener?.('pointerdown',trusted,true);doc.addEventListener?.('keydown',trusted,true);
-    const pagehide=()=>{closed=true;cfg={...cfg,enabled:false};revoke();release();};
-    doc.defaultView?.addEventListener?.('pagehide',pagehide);
+    const pagehide=()=>{
+      const p=pending;closed=true;cfg={...cfg,enabled:false,collectEggs:false};pending=null;session=null;phase='off';revoke();release();void releaseOperation(p);
+      // 只丢弃前台凭证；刷新/往返缓存必须从持久授权重新核实，不能重放旧操作。
+      void coordinate?.cancel?.();
+    };
+    const pageshow=e=>{if(e.persisted===true){closed=false;lastUser=clock();retryAt=0;}};
+    doc.defaultView?.addEventListener?.('pagehide',pagehide);doc.defaultView?.addEventListener?.('pageshow',pageshow);
     function state(){return {phase,expires:grant?.expires??null,session,pending:!!pending,retired:[...retired],config:{...cfg,queue:cfg.queue.map(q=>({...q})),parents:cfg.parents.map(q=>({...q})),feed:F.normalize(cfg.feed)}};}
     function edit(scope,queue,parents=[],mode='train',feed){
       if(pending||!validUid(scope)||!R.validConfig(queue,parents,mode,feed))return false;
@@ -41,16 +52,16 @@
       phase='off';release();notice('托管已暂停');return saved;
     }
     function snapshot(ownLock=false){
-      const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock);
+      const s=read([...new Set([...cfg.queue,...cfg.parents].map(q=>q.uid))],cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
     const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;
     const safeView=(s,kind,at=clock())=>freshView(s,at)&&C.actionIdle(s,kind)&&s.sourceReady===true&&s.activeTab===true&&s.online===true&&s.snapshotComplete===true&&s.clockSure===true&&s.modalIdle===true;
     function proofEqual(a,b){if(a?.kind==='feed'||b?.kind==='feed')return F.sameAction(a,b);return a&&b&&a.kind===b.kind&&a.uid===b.uid&&a.scope===b.scope&&JSON.stringify(a.residentUids)===JSON.stringify(b.residentUids)&&JSON.stringify(a.eggUids)===JSON.stringify(b.eggUids)&&(a.hatched??null)===(b.hatched??null)&&(a.mode??null)===(b.mode??null)&&(a.reason??null)===(b.reason??null)&&(a.replacement??null)===(b.replacement??null)&&(a.eggState??null)===(b.eggState??null)&&(a.eggIndex??null)===(b.eggIndex??null)&&JSON.stringify(a.breedingProgress??null)===JSON.stringify(b.breedingProgress??null);}
     function settle(p,pause,done){
-      p.stage='clearing';journal.settle(p.intent.scope,p.session,p.id,pause).then(()=>{
-        if(pending!==p||closed)return;pending=null;release();done();
-      }).catch(()=>stop('操作记录未能清理，停止托管'));
+      p.stage='clearing';journal.settle(p.intent.scope,p.session,p.id,pause,p.lease).then(async()=>{
+        if(pending!==p||closed){await releaseOperation(p);return;}release();await releaseOperation(p);if(pending!==p||closed)return;pending=null;done();
+      }).catch(()=>{if(pending===p&&!closed)stop('操作记录未能清理，停止托管');});
     }
     // Only the native bridge may attest a transient preflight rejection with
     // no call and still-valid grant. Never infer retryability from text.
@@ -88,11 +99,32 @@
       }).catch(()=>{if(cfg===same&&!closed)notice('等待托管授权存储恢复');}).finally(()=>{renewing=false;});
     }
     function stage(proposal,initial){
-      const p={stage:'writing',intent:proposal,before:initial,session,cancel:false};pending=p;notice('正在核对本次操作');
-      journal.prepare(cfg.scope,session,proposal,initial).then(record=>{if(pending!==p||closed)return;p.id=record.id;p.stage='ready';}).catch(()=>stop('操作记录未能保存，未执行'));
+      const p={stage:'writing',intent:proposal,before:initial,session,cancel:false,preparedAt:clock(),lease:null};pending=p;notice('正在核对本次操作');
+      const prepare=async()=>{
+        if(coordinate){
+          const lease=await coordinate.hold(proposal.scope);
+          if(pending!==p||closed){if(lease.acquired)await lease.release();return;}
+          if(!lease.acquired){pending=null;retryAt=clock()+RETRY_MS;
+            if(p.cancel||!cfg.enabled){phase='off';await persistPause(proposal.scope,p.session);}
+            notice(p.cancel?'托管已暂停':lease.reason||'等待其他账号操作');return;}
+          p.lease=lease;
+          if(p.cancel||!cfg.enabled){await persistPause(proposal.scope,p.session);await releaseOperation(p);if(pending===p){pending=null;phase='off';notice('托管已暂停');}return;}
+          const live=snapshot(false),at=clock(),replanned=safeView(live,proposal.kind,at)&&live.operationIdle&&live.trackingIdle&&live.offlineIdle&&live.userIdle?C.plan(cfg,live,at):null;
+          if(!proofEqual(replanned,proposal)){
+            await releaseOperation(p);if(pending===p){pending=null;retryAt=clock()+RETRY_MS;notice('现场条件变化，重新核对培育任务');}return;
+          }
+          // 原生投影必须在跨标签锁拿到后刷新；权限和目标仍按原选择。
+          p.before=live;p.intent=replanned;p.preparedAt=at;
+        }
+        const record=await journal.prepare(p.intent.scope,p.session,p.intent,p.before,p.lease);
+        if(pending!==p||closed){await releaseOperation(p);return;}p.id=record.id;p.stage='ready';
+      };
+      prepare().catch(()=>{if(pending===p&&!closed)stop('操作记录未能保存，未执行');else void releaseOperation(p);});
     }
     function execute(p){
+      if(p.lease&&!p.lease.alive())return stop('后台操作凭证中断，保留待核实记录');
       if(p.cancel||!cfg.enabled)return settle(p,true,()=>{phase='off';notice('托管已暂停');});
+      if(p.lease&&clock()-p.preparedAt>10000)return settle(p,false,()=>notice('本次未执行，等待重新核对'));
       if(!grant||clock()>=grant.expires)return settle(p,false,()=>notice('本次尚未执行，等待续接托管授权'));
       const initial=snapshot(false);
       if(initial?.scope&&initial.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
@@ -107,11 +139,11 @@
         const latest=snapshot(false);
         if(!safeView(latest,p.intent.kind)||!latest.operationIdle||!latest.trackingIdle||!latest.offlineIdle||!latest.userIdle){p.stage='ready';return;}
         commit(p);
-      }).catch(()=>stop('操作授权无法重新核对，未执行'));
+      }).catch(()=>{if(pending===p&&!closed)stop('操作授权无法重新核对，未执行');});
     }
     function commit(p){
       if(!grant||clock()>=grant.expires)return settle(p,false,()=>notice('本次尚未执行，等待续接托管授权'));
-      if(!lock()){p.stage='ready';return;}held=true;
+      if(!(held=lock(p.intent.scope))){p.stage='ready';return;}
       const fresh=snapshot(true),checkedAt=clock();
       if(fresh?.scope&&fresh.scope!==cfg.scope)return settle(p,true,()=>stop('账号已变化，未执行'));
       if(!safeView(fresh,p.intent.kind,checkedAt)||!fresh.operationIdle||!fresh.trackingIdle||!fresh.offlineIdle||!fresh.userIdle)
@@ -128,6 +160,7 @@
         if(intent.kind==='stop')return settle(p,true,()=>stop(intent.reason));
         return settle(p,false,()=>notice('培育条件更新，本次尚未执行，重新核对名单或蛋位'));
       }
+      if(coordinate&&!p.lease?.alive())return stop('后台操作凭证中断，未执行');
       p.deadline=clock()+(intent.kind==='resolve'?30000:12000);
       try{
         if(intent.kind==='remove'){
@@ -161,6 +194,7 @@
     function pulse(){
       if(closed)return;const now=clock();
       if(pending){
+        if(pending.lease&&!pending.lease.alive())return stop('后台操作凭证中断，保留待核实记录');
         if(pending.stage==='writing'||pending.stage==='checking'||pending.stage==='clearing')return;
         if(pending.stage==='ready')return execute(pending);
         const after=snapshot(true),checkedAt=clock();
@@ -207,7 +241,7 @@
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);
     }
-    return {get enabled(){return cfg.enabled;},get phase(){return phase;},get pending(){return !!pending;},get pendingKind(){return pending?.intent.kind||'';},get pendingMode(){return pending?.intent.mode||'';},wasRetired:uid=>retired.has(uid),state,edit,enable,disable,pulse,dispose(){doc.removeEventListener?.('pointerdown',trusted,true);doc.removeEventListener?.('keydown',trusted,true);doc.defaultView?.removeEventListener?.('pagehide',pagehide);pagehide();}};
+    return {get enabled(){return cfg.enabled;},get phase(){return phase;},get pending(){return !!pending;},get pendingKind(){return pending?.intent.kind||'';},get pendingMode(){return pending?.intent.mode||'';},wasRetired:uid=>retired.has(uid),state,edit,enable,disable,pulse,dispose(){doc.removeEventListener?.('pointerdown',trusted,true);doc.removeEventListener?.('keydown',trusted,true);doc.defaultView?.removeEventListener?.('pagehide',pagehide);doc.defaultView?.removeEventListener?.('pageshow',pageshow);pagehide();}};
   }
   const api={create};root.PCG_NURSERY_EXECUTOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -343,13 +343,29 @@ function bind(url,ns){
  const supported=cap=>['eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
  const reviewed=cap=>cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
  const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:null);
- const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则与已验证版本不同，需更新插件核实':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
+ const reason=cap=>changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
+ // 初次加载可能早于游戏缓存落盘。仅在功能再次请求时重查，所有能力共用一次读取。
+ let retryAt=0,misses=0;
+ async function verifyLocal(){
+  started=true;problem=null;
+  if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';return;}
+  let bytes;
+  try{bytes=await cachedBytes(root,url);}catch{problem='无法读取本机游戏缓存';}
+  if(!bytes){
+   problem=(problem||'等待本机游戏缓存')+'，稍后自动复查';
+   retryAt=Date.now()+[5000,30000,120000,300000][Math.min(misses++,3)];
+   started=false;return;
+  }
+  // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
+  try{profiles=await inspect(bytes,build,p=>{profiles=p;});}
+  catch{profiles||={};problem='本机游戏规则核验失败，相关功能暂时停用';}
+  finished=true;
+ }
  const resolve=(cap,current)=>{
   if(ns!==current||!supported(cap)||changed.has(cap))return null;
   const known=reviewed(cap);if(known&&cap!=='candy'&&refs.includes(build)&&Object.hasOwn(needs,cap))return build;
   if(!known&&!profiles){
-   if(!started){started=true;if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';}
-    else cachedBytes(root,url).then(b=>{if(b)return inspect(b,build,p=>{profiles=p;});problem='未找到本机已缓存的游戏代码，正常刷新游戏后可重新核实';return {};}).then(p=>{profiles=p;finished=true;},()=>{profiles||={};finished=true;problem='无法读取本机游戏缓存，正常刷新游戏后可重新核实';});}
+   if(!started&&Date.now()>=retryAt)void verifyLocal();
    return null;
   }
   if(!known&&!activeProfile(cap))return null;
@@ -424,7 +440,7 @@ function family(c,m,exactEggId,readPool){
  const head=g.famRoot(e),raw=readPool?null:g.famPool(home,true);
  const pool=readPool?readPool(home,head):Array.isArray(raw)?raw.filter(x=>g.famRoot(x.id)===head):null;
  if(!Array.isArray(pool)||!id(head))return bad('家族库存不可读',e);
- if(pool.some(x=>x.shiny!==true||!uid(x.uid))||new Set(pool.map(x=>x.uid)).size!==pool.length)return bad('家族个体身份不完整',e);
+ if(pool.length>128||pool.some(x=>x.shiny!==true||!uid(x.uid))||new Set(pool.map(x=>x.uid)).size!==pool.length)return bad('家族个体身份不完整',e);
  const shadow=pool.map(x=>({id:x.id,reg:x.reg,uid:x.uid,shiny:x.shiny}));
  const each={id:e,reg:home,shiny:true},origCount=pool.length,places=g.famPlaces(e),free=g.famFree(e,shadow);
  if(!Array.isArray(places)||!places.every(id)||!nn(free)||free>places.length+1||places.length>128)return bad('家族容量未核实',e);
@@ -437,7 +453,7 @@ function family(c,m,exactEggId,readPool){
   if(!nn(before)||!nn(after)||after<before)return bad('家族名额判断异常',e);
   const duplicate=same&&(special||after!==before);
   if(i===0&&(g.isDup(each,home)!==duplicate||home!==orig&&g.isDup(each,orig)!==duplicate))return bad('原生重复判断不一致',e);
-  if(duplicate)return {known:true,eggId:e,familyKey:JSON.stringify([g.groupOf(home),head]),owned:origCount,cap:origCount+remaining,remaining,reason:null};
+  if(duplicate)return {known:true,eggId:e,familyKey:JSON.stringify([g.groupOf(home),head]),owned:origCount,ownedUids:pool.map(x=>x.uid),cap:origCount+remaining,remaining,reason:null};
   shadow.push(each);remaining++;
  }
  return bad('未能验证家族上限',e);
@@ -524,7 +540,8 @@ function project(c){
   try{
    const m=roster.get(u);
    if(!canReadFamily(c)){row.reason='亲代家族接口待核实';continue;}
-   if(!id(m?.id)||m.lent||m.id===g.DITTO||!canInspect(c,m)||g.canLay(m)!==true){row.reason='亲代当前不可产蛋';continue;}
+   if(!m){row.reason='亲代不在当前背包或培育屋';row.capacity=bad(row.reason);continue;}
+   if(!id(m?.id)||m.lent||m.id===g.DITTO||!canInspect(c,m)||g.canLay(m)!==true){row.reason='亲代当前不可产蛋';row.capacity=bad(row.reason);continue;}
    const regular=species(c,m),alt=spiky(c,m,regular);
    row.eggId=regular;row.capacity=capacityFor(m);
    if(reason)continue;

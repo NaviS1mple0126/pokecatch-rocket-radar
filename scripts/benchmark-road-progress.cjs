@@ -1,6 +1,9 @@
 // Replays the content entry point, local game-state and native-event fixtures only. No account access or real browser timing.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const repo=path.resolve(process.argv[2] || path.join(__dirname,'..'));
+// 两版交替测试时跨过天气或时段边界会改变预测次数。只固定本脚本的合成时钟起点。
+const startAt=Date.UTC(2026,11,24,12);
+Date.now=()=>startAt;
 const {legacyBoot:boot}=require(path.join(repo,'tests/hud-selection-fixture.cjs'));
 const {harness}=require(path.join(repo,'tests/native-navigation-harness.cjs'));
 const {save}=require(path.join(repo,'tests/helpers.cjs'));
@@ -26,6 +29,6 @@ async function sample(visible) {
   }
   const used=process.cpuUsage(cpu);
   if(calls.firstBase!==101||calls.lastBase!==110)throw Error('fixture did not advance the real road scan');
-  return {roadVisible:visible,monCount:1375,encounters:10,elapsedMs:Math.round(performance.now()-start),cpuMs:Math.round((used.user+used.system)/1000),...calls,probe:native.requests.filter(r=>r.command==='probe').length,snapshot:native.requests.filter(r=>r.command==='snapshot').length,track:h.elements.get('pc-launcher').title,status:h.elements.get('pc-status').innerText};
+  return {startAt,roadVisible:visible,monCount:1375,encounters:10,elapsedMs:Math.round(performance.now()-start),cpuMs:Math.round((used.user+used.system)/1000),...calls,probe:native.requests.filter(r=>r.command==='probe').length,snapshot:native.requests.filter(r=>r.command==='snapshot').length,track:h.elements.get('pc-launcher').title,status:h.elements.get('pc-status').innerText};
 }
 (async()=>console.log(JSON.stringify([await sample(false),await sample(true)],null,2)))().catch(e=>{console.error(e);process.exitCode=1;});

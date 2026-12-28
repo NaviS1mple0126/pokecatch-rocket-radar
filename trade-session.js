@@ -72,7 +72,7 @@
   return {...a,locked,net:a.success+a.loss+locked};
  }
  function validRecord(r,scope){
-  if(!r||r.v!==1||typeof r.active!=='boolean'||!uid(r.id)||!nat(r.seq)||!Array.isArray(r.jobs))return false;
+  if(!r||r.v!==1||typeof r.active!=='boolean'||r.actor!=null&&!uid(r.actor)||!uid(r.id)||!nat(r.seq)||!Array.isArray(r.jobs))return false;
   if(r.ledger?.replacements!=null&&(!Array.isArray(r.ledger.replacements)||r.ledger.replacements.length>20||!r.ledger.replacements.every(validReplacement)||new Set(r.ledger.replacements.map(x=>x.want)).size!==r.ledger.replacements.length))return false;
   if(r.ledger&&(!uid(r.ledger.day)||!(Array.isArray(r.ledger.keys)&&r.ledger.keys.every(k=>typeof k==='string'&&k.length<=130)&&new Set(r.ledger.keys).size===r.ledger.keys.length)||r.ledger.keys.length>512||![r.ledger.success,r.ledger.loss,r.ledger.refunded,r.ledger.charged].every(nat)))return false;
   const plan=normalize(r.plan);if(!plan||plan.scope!==scope||!eq(plan,r.plan)||r.jobs.length!==plan.jobs.length)return false;
@@ -96,9 +96,17 @@
   }
   return true;
  }
- function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate,validateBenefit,validateWithdraw,policy=()=>null}={}){
+ function create({readNative,read,arm,act,disarm,lock=()=>true,unlock=()=>{},now=Date.now,load,save,refresh=()=>{},status=()=>{},guard=()=>true,validate,validateBenefit,validateWithdraw,policy=()=>null,coordinate=null,manualOnly=false,actor=null}={}){
   const reader=readNative||read;
   let rec=null,phase='off',text='尚未启用自动交换',running=false,armed=false,blocked=null,pausedRequested=false,held=false,storageUncertain=false,notifiedRecord=undefined;
+  const foreign=()=>!!(manualOnly&&rec?.actor&&rec.actor!==actor);
+  function stopRemaining(record){
+   if(!manualOnly)return {...record,active:false};
+   const next=clone(record);next.active=false;next.plan.allowCancel=false;next.plan.speedMode=false;
+   if(next.pending?.phase==='prepared')next.pending=null;
+   for(const j of next.jobs){j.noRetry=true;if(j.state==='queued'&&next.pending?.index!==j.index){j.state='failed';j.skipReason='已停止剩余方案';}}
+   return next;
+  }
   async function source(settlementOnly=true){
    const recover=[];
    if(rec){for(const j of rec.jobs){for(const t of j.tries){if(t.result||!validWatch(t.proof))continue;recover.push({...rec.plan.jobs[j.index],scope:rec.plan.scope,orderId:t.orderId,started:t.at,...t.proof});}}
@@ -106,8 +114,8 @@
    }
    return reader(recover.length||settlementOnly?{...(recover.length?{recover}:{}),...(settlementOnly?{settlementOnly:true}:{})}:undefined);
   }
-  function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true,speedMode:rec?.plan.speedMode===true,speedLimit:rec?.plan.maxLoss??0,maxCost:rec?.plan.maxCost??0,canSetSpeed:!!(rec&&!running&&!blocked&&!rec.pending&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.kind==='post'&&['open','queued'].includes(j.state))),appendAvailable:!!(rec&&!running&&!blocked&&!rec.pending&&rec.jobs.some(j=>j.state==='open')&&(!rec.jobs.some(j=>j.state==='queued')||now()>=rec.plan.resetAt)),blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
-  const watchState=()=>({active:rec?.active===true,working:running,pending:!!rec?.pending,counts:{open:rec?.jobs.filter(j=>j.state==='open').length??0}});
+  function state(){return {phase,text,scope:rec?.plan.scope??null,day:rec?.plan.day??null,resumeAvailable:!!(rec&&phase!=='done'&&!rec.active&&!rec.pending&&!blocked&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.state==='open'||j.state==='queued')),...tally(rec),active:rec?.active===true&&!foreign(),foreignActive:rec?.active===true&&foreign(),speedMode:rec?.plan.speedMode===true,speedLimit:rec?.plan.maxLoss??0,maxCost:rec?.plan.maxCost??0,canSetSpeed:!!(rec&&!running&&!blocked&&!rec.pending&&now()<rec.plan.resetAt&&rec.jobs.some(j=>j.kind==='post'&&['open','queued'].includes(j.state))),appendAvailable:!!(rec&&!running&&!blocked&&!rec.pending&&rec.jobs.some(j=>j.state==='open')&&(!rec.jobs.some(j=>j.state==='queued')||now()>=rec.plan.resetAt)),blocked,jobs:clone(rec?.jobs??[]),pending:rec?.pending?clone(rec.pending):null};}
+  const watchState=()=>({active:rec?.active===true&&!foreign(),foreignActive:rec?.active===true&&foreign(),working:running||coordinate?.busy===true,pending:!!rec?.pending,counts:{open:rec?.jobs.filter(j=>j.state==='open').length??0}});
   function notice(p,t){const changed=phase!==p||text!==t||notifiedRecord!==rec;phase=p;text=t;if(!changed)return;notifiedRecord=rec;try{status(state());}catch{/* display cannot affect execution */}}
   async function persist(next){
    // Persist exactly the JSON-safe canonical object; optional undefined fields
@@ -130,7 +138,7 @@
   function current(s){return proof(s,rec.plan)&&s.ready===true;}
   function permits(j,kind=j?.kind){if(!j?.recurring)return true;const cfg=policy(rec.plan.scope);return !!(cfg&&cfg[j.kind]===true&&(kind!=='withdraw'||cfg.speed===true));}
   function budgetOK(j,kind){if(!j?.recurring&&!j?.boundedDay)return true;const cfg=policy(rec.plan.scope),d=dayState(rec,rec.plan.day);return !!cfg&&d.net+j.fee<=(cfg.budget??Number.MAX_SAFE_INTEGER)&&(kind!=='withdraw'||d.loss+j.fee<=cfg.loss);}
-  function release(){if(held){held=false;unlock();}}
+  function release(lease=held){if(lease&&held===lease){held=false;unlock(lease);}}
   async function revoke(){if(!armed)return null;armed=false;try{return await disarm?.({scope:rec?.plan.scope});}catch{return null;}}
   async function protect(reason){
    blocked=reason;notice('blocked',reason);await revoke();release();
@@ -147,36 +155,37 @@
    if(running||rec?.pending||blocked||storageUncertain)return false;
    running=true;
    try{
-    const p=normalize(input),s=await source();if(!p||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
+    const p=normalize(input),s=await source();if(!p||manualOnly&&(!uid(actor)||p.maxAttempts!==1||p.allowCancel||p.maxLoss!==0||p.maxCost!==p.jobs.reduce((n,j)=>n+j.fee,0))||!proof(s,p)){notice('waiting','交换计划或日期待确认');return false;}
     if(policy(p.scope)?.accept||policy(p.scope)?.post)return false;
     const prior=await load(p.scope);
-    if(prior&&(!validRecord(prior,p.scope)||prior.pending)){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
+    if(prior&&(!validRecord(prior,p.scope)||prior.pending||manualOnly&&prior.active&&prior.jobs.some(j=>j.state==='queued'))){blocked='本账号还有待核实交易';notice('blocked',blocked);return false;}
     // Preserve daily spend and exact attempted target/order keys even for manual
     // bounded batches. Manual UI remains opt-in; this never grants standing consent.
     const ledger=archived(prior,p.day);
     if(prior&&!prior.jobs.some(j=>j.state==='open'))for(const j of prior.jobs)if((j.issueDay||prior.plan.day)===p.day)addToLedger(ledger,j);
-    if(prior?.jobs.some(j=>j.recurring&&['open','queued'].includes(j.state))){notice('waiting','自动模式正在跟进订单');return false;}
+    if(!manualOnly&&prior?.jobs.some(j=>j.recurring&&['open','queued'].includes(j.state))){notice('waiting','自动模式正在跟进订单');return false;}
     const bounded=p=>makeJobs(p).map(j=>policy(p.scope)?{...j,boundedDay:true}:j);
     if(prior?.jobs.some(j=>j.state==='open')){
      const expired=!proof(s,prior.plan);
      const appendInstant=prior.plan.speedMode===true&&!p.allowCancel&&p.jobs.every(j=>j.kind==='accept')&&!expired;
-     if((!expired&&prior.jobs.some(j=>j.state==='queued'))||((!expired&&prior.plan.speedMode===true)||p.allowCancel)&&!appendInstant)return false;
+     if((!expired&&(!manualOnly||prior.active)&&prior.jobs.some(j=>j.state==='queued'))||((!expired&&prior.plan.speedMode===true)||p.allowCancel)&&!appendInstant)return false;
      const combined=normalize({...p,...(appendInstant?{allowCancel:true,speedMode:true}:{}),maxCost:prior.plan.maxCost+p.maxCost,maxLoss:prior.plan.maxLoss+p.maxLoss,maxAttempts:Math.max(prior.plan.maxAttempts,p.maxAttempts),jobs:[...prior.plan.jobs,...p.jobs]});
      if(!combined){notice('waiting','新计划与已有订单重复，请重新选择');return false;}
      await revoke();
      const previous=prior.jobs.map(j=>({...j,issueDay:j.issueDay||prior.plan.day,attemptCap:j.attemptCap??prior.plan.maxAttempts,...((expired||!prior.active)&&j.state==='open'?{noRetry:true}:{}),...(expired&&j.state==='queued'?{state:'failed',skipReason:'昨日授权已过期'}:{})}));
      pausedRequested=false;
-     await persist({...prior,plan:combined,jobs:[...previous,...bounded(p).map(j=>({...j,index:j.index+previous.length}))],active:true,pending:null});
+     await persist({...prior,...(manualOnly?{actor}:{}),plan:combined,jobs:[...previous,...bounded(p).map(j=>({...j,index:j.index+previous.length}))],active:true,pending:null});
     }else{
      pausedRequested=false;const id=String(now())+'-'+String((prior?.seq??0)+1);
-     await persist({v:1,id,ledger,plan:p,jobs:bounded(p),seq:prior?.seq??0,active:true,pending:null});
+     await persist({v:1,id,...(manualOnly?{actor}:{}),ledger,plan:p,jobs:bounded(p),seq:prior?.seq??0,active:true,pending:null});
     }
     blocked=null;if(await rearm(s))notice('running','开始交换');else notice('waiting',s.reason||'等待可操作时机');return !pausedRequested;
-   }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+   }catch(e){await protect(e.message||'无法保存交换授权');return false;}finally{if(pausedRequested&&rec?.active)try{await persist(stopRemaining(rec));}catch{}running=false;}
   }
   // Standing permissions select ONE exact fresh recommendation per pass. All
   // click/receipt reconciliation is still handled by the ordinary journal.
   async function dispatch(input){
+   if(manualOnly)return false;
    if(running||rec?.pending||blocked||storageUncertain)return false;
    running=true;
    try{
@@ -221,10 +230,26 @@
     const r=await load(scope);if(!r)return false;
     if(!validRecord(r,scope)){blocked='作业记录无法核实';notice('blocked',blocked);return false;}
     rec=r;blocked=null;armed=false;pausedRequested=!r.active;
+    if(manualOnly&&!r.actor){
+     // 旧托管/旧单次任务不再授予新提交；已发送和已挂订单仍保留供真实结算核对。
+     const next=stopRemaining(r);
+     if(!eq(next,r))await persist(next);
+     pausedRequested=true;
+    }
+    if(foreign()){
+     notice('paused','另一页面或上次会话的方案，仅核实结果；可明确停止剩余任务');return true;
+    }
     // A prepared marker was persisted before the sent marker, and no native call
     // can occur until sent is confirmed. Only this phase may be cleared on reload.
-    if(r.pending?.phase==='prepared')await persist({...r,pending:null});
-    if(rec.pending?.phase==='sent'){await protect('上次交换已发起，等待原生订单或结果证据，绝不重放');return true;}
+    if(rec.pending?.phase==='prepared')await persist({...rec,pending:null});
+    if(rec.pending?.phase==='sent'){
+     const reason='上次交换已发起，等待原生订单或结果证据，绝不重放';
+     // 刷新后原生点击上下文已失效。持续托管保留原授权，只能查证，不得推进旧弹窗。
+     if(rec.active&&rec.jobs[rec.pending.index].recurring){
+      blocked=reason;notice('blocked',reason);
+     }else await protect(reason);
+     return true;
+    }
     notice(rec.active?'waiting':'paused',rec.active?'已恢复今日已确认作业':'托管已暂停');return true;
    }catch(e){storageUncertain=true;blocked=e.message||'读取作业失败';notice('blocked',blocked);return false;}finally{running=false;}
   }
@@ -277,7 +302,18 @@
      const beforeDex=capture(s,j).beforeDex;if(beforeDex&&!eq(t.proof.beforeDex,beforeDex)){t.proof.beforeDex=beforeDex;changed=true;}
     }
    }
-   if(changed){await persist(next);if(!rec.pending){release();if(blocked){blocked=null;notice('paused','上次交易已核实，可继续交换');}}try{refresh();}catch{}}
+   if(changed){
+    await persist(next);
+    if(!rec.pending){
+     release();
+     if(blocked){
+      blocked=null;
+      if(rec.active&&!pausedRequested)notice('waiting','上次交易已核实，重新检查托管条件');
+      else notice('paused','上次交易已核实，可继续交换');
+     }
+    }
+    try{refresh();}catch{}
+   }
    return changed;
   }
   function sameUnsubmitted(r,p=rec?.pending){const j=p&&rec.jobs[p.index];return !!(p&&r&&r.scope===rec.plan.scope&&r.uid===j.uid&&r.kind===p.kind&&(p.kind!=='withdraw'||r.offerId===p.orderId)&&(!r.token||r.token===p.id));}
@@ -306,11 +342,11 @@
    const {j,kind}=c,p=rec.plan;
    const action=Math.max(rec.seq+1,Math.floor(now()));if(!positive(action))return;
    const pending={phase:'prepared',id:rec.id+':'+action,index:j.index,kind,action,at:s.now,...capture(s,j),beforeIds:knownIds(s,rec.jobs),walletBefore:s.wallets[j.walletKey],...(c.orderId?{orderId:c.orderId}:{})};
-   await persist({...rec,seq:action,pending});
-   const locked=!pausedRequested&&lock();if(!locked){await persist({...rec,pending:null});return;}
-   held=true;try{
+   const locked=!pausedRequested&&lock(p.scope);if(!locked)return;
+   held=locked;try{
+    await persist({...rec,seq:action,pending});
     const fresh=await source(kind!=='accept'),again=candidate(fresh);
-    if(pausedRequested||!current(fresh)||!guard(true)||!again||again.j.index!==j.index||again.kind!==kind||again.orderId!==c.orderId){
+    if(pausedRequested||!current(fresh)||!guard(true,held)||!again||again.j.index!==j.index||again.kind!==kind||again.orderId!==c.orderId){
      await persist({...rec,pending:null});notice('waiting','交换条件更新，等待重新核对');return;
     }
     if(kind!=='withdraw'&&typeof validate==='function'){
@@ -323,15 +359,15 @@
     }
     await persist({...rec,pending:{...pending,phase:'sent',at:fresh.now,...capture(fresh,j),beforeIds:knownIds(fresh,rec.jobs),walletBefore:fresh.wallets[j.walletKey]}});
     const final=await source(),last=candidate(final);
-    if(pausedRequested||!current(final)||!guard(true)||!last||last.j.index!==j.index||last.kind!==kind||last.orderId!==c.orderId){await persist({...rec,pending:null});return;}
+    if(pausedRequested||!current(final)||!guard(true,held)||!last||last.j.index!==j.index||last.kind!==kind||last.orderId!==c.orderId){await persist({...rec,pending:null});return;}
     let reply;
-    try{reply=await act({scope:p.scope,action,kind,token:pending.id,...(j.recurring?{strictBonus:true}:{}),uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,stockMode:j.stockMode||'duplicate',offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
+    try{reply=await act({scope:p.scope,action,kind,token:pending.id,...(j.recurring||manualOnly?{strictBonus:true}:{}),uid:j.uid,give:j.give,want:j.want,fee:j.fee,walletKey:j.walletKey,receive:j.receive,tier:j.tier,stockMode:j.stockMode||'duplicate',offerId:kind==='withdraw'?c.orderId:j.offerId});}catch{}
     if(reply?.called===false){await finishUnsubmitted(reply.reason||'尚未提交，等待条件恢复',reply.skip===true);return;}
     if(reply?.called!==true){await protect('原生交换结果未知，本次不重放');return;}
     const after=await source();await reconcile(after);
     if(rec.pending)notice('waiting','已发起交易，等待订单与原生结果核实');
     else notice('running','已核对本次原生交易');
-   }finally{release();}
+   }finally{release(locked);}
   }
   // Standing settings are durable, account-scoped authorization. Only active
   // jobs from that same standing mode/day can use it. Never resurrect a settled
@@ -398,7 +434,24 @@
     const s=await source();
     if(!s?.scope){notice('waiting','等待实时交换账号恢复');return;}
     if(s.scope!==rec.plan.scope){await revoke();release();rec=null;blocked=null;storageUncertain=false;pausedRequested=false;notice('off','已切换账号，等待本账号授权记录');return;}
+    const recovering=!!(blocked&&rec.active&&rec.pending?.phase==='sent');
     await reconcile(s);
+    // 新版本不同页面实例只读核实实际订单，不推进别人的旧弹窗或队列。
+    if(foreign())return;
+    // 核验轮不发起新操作。下一轮重新检查账号、日期、开关、预算与原生权限。
+    if(recovering){
+     if(rec.pending){
+      const p=rec.pending;
+      if(!permits(rec.jobs[p.index],p.kind)||!proof(s,rec.plan)&&s.day&&s.day!==rec.plan.day){
+       await protect('原授权已失效，等待上次交易结果');return;
+      }
+      if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){
+       await finishUnsubmitted(s.unsubmitted.reason||'原生确认未提交',s.unsubmitted.skip===true);return;
+      }
+      if(now()-p.at>45000)await protect('本笔结果未确认，请查看游戏订单');
+     }
+     return;
+    }
     if(rec.pending?.phase==='sent'){
      const p=rec.pending;
      if(s.unsubmitted?.token===p.id&&sameUnsubmitted(s.unsubmitted,p)){await finishUnsubmitted(permits(rec.jobs[p.index],p.kind)?s.unsubmitted.reason:'本模式已关闭',s.unsubmitted.skip===true||!permits(rec.jobs[p.index],p.kind));return;}
@@ -409,13 +462,13 @@
      }
      // Advance only one native click per actively guarded pulse. Never hold the
      // shared game-operation lock while waiting on a server or confirmation UI.
-     if(rec.active&&!pausedRequested&&proof(s,rec.plan)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&guard(false)&&lock()){
-      held=true;
+     if(rec.active&&!pausedRequested&&proof(s,rec.plan)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&guard(false)&&(held=lock(rec.plan.scope))){
+      const lease=held;
       try{
        const fresh=await source();
-       if(!pausedRequested&&permits(rec.jobs[p.index],p.kind)&&standingAttemptAllows(rec.jobs[p.index],p.kind)&&budgetOK(rec.jobs[p.index],p.kind)&&proof(fresh,rec.plan)&&guard(true)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
+       if(!pausedRequested&&permits(rec.jobs[p.index],p.kind)&&standingAttemptAllows(rec.jobs[p.index],p.kind)&&budgetOK(rec.jobs[p.index],p.kind)&&proof(fresh,rec.plan)&&guard(true,held)&&['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(fresh.phase)){
         const j=rec.jobs[p.index];
-        if(j.recurring&&typeof validateBenefit==='function'&&['confirm','individual','withdrawConfirm'].includes(fresh.phase)){
+        if((j.recurring||manualOnly)&&typeof validateBenefit==='function'&&['confirm','individual','withdrawConfirm'].includes(fresh.phase)){
          let checked;try{checked=await validateBenefit(j,fresh,p.kind==='withdraw'?p.orderId:null);}catch{checked=false;}
          if(checked!==true&&checked?.ok!==true){
           const reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p)){await finishUnsubmitted(checked?.reason||'属性收益待核实，已停止未提交订单',true);return;}
@@ -428,7 +481,7 @@
         if(reply?.phase==='submitted'){await reconcile(await source());if(!rec.pending){notice('running','已核对本次原生交易');return;}}
         if(reply?.called===false&&reply.notSubmitted===true){await finishUnsubmitted(reply.reason||'原生未提交，继续核对',reply.skip===true);return;}
        }
-      }finally{release();}
+      }finally{release(lease);}
      }
      if(['listing','postListing','target','individual','confirm','withdrawListing','withdrawConfirm'].includes(s.phase)&&(!rec.active||pausedRequested||!proof(s,rec.plan)||!guard(false)||!s.ready)){notice('waiting',s.reason||'等待当前操作完成，本笔尚未提交');return;}
      if(now()-p.at>45000){const reply=await revoke();if(reply?.notSubmitted===true&&sameUnsubmitted(reply,p)){await finishUnsubmitted('本笔未提交，继续其他方案',true);return;}await protect('本笔结果未确认，请查看游戏订单');}
@@ -445,14 +498,15 @@
     await syncStandingSpeed(s);
     if(!armed&&!await rearm(s))return;
     const c=candidate(s);if(!c){if(rec.jobs.some(j=>j.state==='open')){notice('waiting',openWaitReason(s));return;}if(rec.jobs.some(j=>j.recurring&&j.state==='queued'&&permits(j)&&owned(s,j)&&j.tries.length<(j.attemptCap??rec.plan.maxAttempts))){notice('waiting','等待额度、费用或空挂单位');return;}const next=clone(rec);for(const j of next.jobs)if(j.state==='queued'){j.state='failed';j.skipReason='额度、费用或精灵条件不足';}await persist({...next,active:false});await revoke();notice('done','本批剩余方案未满足额度、预算或可用个体条件，未执行；可重新生成计划');return;}
-    if(c.kind==='accept'&&(await source(false))?.boardReady===false){if(lock()){held=true;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release();}}notice('waiting','正在打开闪光市场');return;}
+    if(c.kind==='accept'&&(await source(false))?.boardReady===false){const lease=lock(rec.plan.scope);if(lease){held=lease;try{await act({scope:rec.plan.scope,kind:'open'});}finally{release(lease);}}notice('waiting','正在打开闪光市场');return;}
     await execute(s,c);
-   }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist({...rec,active:false});}catch{}running=false;}
+   }catch(e){await protect(e.message||'交换作业核实失败');}finally{if(pausedRequested&&rec?.active)try{await persist(stopRemaining(rec));}catch{}running=false;}
   }
   // Explicit switch consent extends only the current managed posting batch.
   // Toggling off never resets accrued losses; toggling on again never adds a
   // second loss allowance. A typed total budget remains the hard cap.
   async function setSpeedMode(enabled,totalBudget=null,limit=150000){
+   if(manualOnly)return false;
    if(running||!rec||rec.pending||blocked||storageUncertain||typeof enabled!=='boolean'||!rec.jobs.some(j=>j.kind==='post'&&['queued','open'].includes(j.state)))return false;
    running=true;try{
     const s=await source(true);if(!proof(s,rec.plan)||enabled&&s.withdrawSupported!==true)return false;
@@ -466,13 +520,46 @@
    }catch(e){await protect(e.message||'省时挂单设置核实失败');return false;}finally{running=false;}
   }
   async function resume(){
+   if(manualOnly)return false;
    if(running||!rec||rec.pending||blocked||storageUncertain||phase==='done')return false;running=true;try{const s=await source();if(!proof(s,rec.plan)||!rec.jobs.some(j=>j.state==='open'||j.state==='queued'))return false;pausedRequested=false;await persist({...rec,active:true});notice('running','继续交换');return true;}catch(e){await protect(e.message||'无法恢复交换');return false;}finally{running=false;}
   }
   async function pause(){
-   pausedRequested=true;const reply=await revoke();release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
+   pausedRequested=true;const reply=await revoke();if(!running)release();if(rec&&!running)try{const p=rec.pending,j=p&&rec.jobs[p.index],uncalled=reply?.notSubmitted===true&&reply.scope===rec.plan.scope&&reply.uid===j?.uid&&reply.kind===p?.kind&&(p.kind!=='withdraw'||reply.offerId===p.orderId);await persist({...rec,active:false,pending:uncalled?null:p});}catch{blocked='暂停记录待核实';}
    notice('paused','停止新交易，已发起订单继续由游戏原生结算');
   }
-  return {start,dispatch,daily:day=>dayState(rec,day),restore,pulse,pause,resume,setSpeedMode,state,watchState};
+  if(!coordinate)return {start,dispatch,daily:day=>dayState(rec,day),restore,pulse,pause,resume,setSpeedMode,state,watchState};
+  async function coordinated(scope,fn,fallback){
+   if(!uid(scope))return fallback;
+   const result=await coordinate.run(scope,fn);
+   if(!result.acquired){notice('waiting',result.reason||'等待同账号操作结束');return fallback;}
+   return result.value;
+  }
+  async function coordinatedPulse(){
+   const scope=rec?.plan.scope;if(!scope)return;
+   return coordinated(scope,async()=>{
+    // 不使用另一标签或后台重启之前的旧记录来批准任何原生操作。
+    let latest;try{latest=await load(scope);}catch{notice('blocked','持久记录待核实');return;}
+    if(storageUncertain||!eq(latest,rec)){await restore(scope);return;}
+    return pulse();
+   });
+  }
+  async function coordinatedPause(){
+   pausedRequested=true;
+   if(running)return pause();
+   if(coordinate.busy)await coordinate.cancel();
+   const scope=rec?.plan.scope;
+   return coordinated(scope,async()=>{
+    const latest=await load(scope);
+    if(!eq(latest,rec))await restore(scope);
+    // 明确停止本账号剩余计划，不撤单、不重试，已发送操作继续核对。
+    if(manualOnly&&rec){const next=stopRemaining(rec);
+     await revoke();await persist(next);pausedRequested=true;notice('paused','已停止剩余交换，现有挂单继续结算');return true;}
+    return pause();
+   },false);
+  }
+  return {start:input=>coordinated(input?.scope,()=>start(input),false),dispatch:input=>coordinated(input?.scope,()=>dispatch(input),false),
+    daily:day=>dayState(rec,day),restore:scope=>coordinated(scope,()=>restore(scope),null),pulse:coordinatedPulse,pause:coordinatedPause,
+    resume:()=>coordinated(rec?.plan.scope,resume,false),setSpeedMode:(...args)=>coordinated(rec?.plan.scope,()=>setSpeedMode(...args),false),state,watchState};
  }
- const api={normalize,create,tally};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
+ const api={normalize,create,tally,validRecord};root.PCG_TRADE_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

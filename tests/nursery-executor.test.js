@@ -1,16 +1,19 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../nursery-executor.js'),R=require('../nursery-resume.js');
 const wait=()=>new Promise(r=>setImmediate(r));
 const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
-function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[]}={}){
-  let now=1000,data={scope:'test-account',cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
+function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[],coordinated=false}={}){
+  const scope=coordinated?'42:123|all':'test-account';let now=1000,data={scope,cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
   const actions=[],notices=[],disarmed=[];let locked=false,n=0,readDelay=0,readLag=0;
-  const journal=R.create({get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},s=>'v2.'+s,()=>String(++n));
+  const storage={get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},key=s=>coordinated?'pcg.nursery.session.v2.'+String(require('../road-shiny.js').hash(s)):'v2.'+s;
+  const runtime=coordinated?require('./operation-port-fixture.cjs').runtime(storage):null,client=require('../operation-client.js').create;
+  const coordinate=runtime?client(runtime,{module:'nursery'}):null,blocker=runtime?client(runtime,{module:'candy'}):null,other=runtime?R.create(storage,key,()=>String(++n),client(runtime,{module:'nursery'})):null;
+  const journal=R.create(storage,key,()=>String(++n),coordinate);
   const make=(uid,kind)=>{const e={dataset:kind==='egg'?{egg:uid}:{uid},isConnected:true,hidden:false,disabled:false,closest:()=>null,hasAttribute:()=>false,matches:()=>false,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,top:0,right:20,bottom:20,width:20,height:20}),contains:h=>h===e,
     click(){actions.push([kind,uid]);if(kind==='egg'){data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(x=>x.uid!==uid)};}else {const m=data.candidates.find(x=>x.uid===uid);data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==uid)};}}};return e;};
   let element=null;
   const screen={querySelectorAll(selector){element=selector.includes('pen-eggs')?make(data.eggs.find(x=>x.ready)?.uid,'egg'):make(data.candidates[0]?.uid,'add');return duplicates?[element,element]:[element];}};
   const doc={defaultView:{innerWidth:100,innerHeight:100},addEventListener(){},removeEventListener(){},querySelector:()=>screen,elementFromPoint:()=>element};
-  const executor=E.create({doc,journal,read:()=>{now+=readDelay;return {...data,observedAt:now-readLag};},guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
+  const executor=E.create({doc,journal,coordinate,read:()=>{now+=readDelay;return {...data,observedAt:now-readLag};},guard:own=>({operationIdle:own?locked:!locked,trackingIdle:true,offlineIdle:true}),lock:()=>{if(locked)return false;locked=true;if(lockMutation){data={...data,...lockMutation};lockMutation=null;}return true;},unlock:()=>{locked=false;},
     arm:()=>({ok:true,grant:12,expires:now+60000}),disarm:g=>disarmed.push(g),clock:()=>now,status:r=>notices.push(r),
     eggAction(intent){if(eggRejects.length)return eggRejects.shift();actions.push([intent.kind,intent.uid]);
       if(intent.kind==='resolve'&&!unresolved)data={...data,eggs:data.eggs.map(e=>e.uid===intent.uid?{...e,disposition:'collect'}:e)};
@@ -24,8 +27,8 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
     addResident(intent,grant){if(duplicates)return {called:false,ok:false};actions.push(['add',intent.uid]);if(badAdd)return {called:true,ok:false};const m=data.candidates.find(x=>x.uid===intent.uid);
       data={...data,residents:[...data.residents,m],candidates:data.candidates.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};},
     returnResident(intent,target,grant){actions.push(['remove',intent.uid,target,grant]);if(badReturn)return {called:true,ok:false};const m=data.residents.find(x=>x.uid===intent.uid);data={...data,candidates:[...data.candidates,m],residents:data.residents.filter(x=>x.uid!==intent.uid)};return {called:true,ok:true,uid:intent.uid};}});
-  return {executor,journal,memory,actions,notices,disarmed,async advance(ms=1001){now+=ms;executor.pulse();await wait();},data:()=>data,mutate:v=>{data={...data,...v};},locked:()=>locked,readTiming:(delay,lag=0)=>{readDelay=delay;readLag=lag;},
-    async enable(queue,eggs=false){executor.edit('test-account',queue);const record=await journal.enable('test-account',queue,eggs);return executor.enable('test-account',eggs,record);}};
+  return {executor,journal,memory,actions,notices,disarmed,coordinate,blocker,other,scope,async advance(ms=1001){now+=ms;executor.pulse();await wait();},data:()=>data,mutate:v=>{data={...data,...v};},locked:()=>locked,readTiming:(delay,lag=0)=>{readDelay=delay;readLag=lag;},
+    async enable(queue,eggs=false){executor.edit(scope,queue);const record=await journal.enable(scope,queue,eggs);return executor.enable(scope,eggs,record);}};
 }
 test('明确授权且先保存证明，达标取回后入驻下一只，不触碰其它个体',async()=>{
   const h=fixture(),e=h.executor,q=[{uid:'x',target:50},{uid:'y',target:100}];e.edit('test-account',q);
@@ -258,4 +261,33 @@ test('靛莓果托管与持久操作日志贯通，升级不会授予消费，�
  assert.deepEqual(h.data().feed.belue,{stock:2,waiting:1});
  h.mutate({feed:{...h.data().feed,belue:{stock:2,waiting:0}}});await h.advance();await h.advance();
  assert.equal(h.actions.length,1);assert.equal(h.executor.state().phase,'armed');
+});
+
+test('跨模块占锁时培育不准备，完整收蛋结算期间另一标签不能喂糖或清除待核实记录',async()=>{
+ const h=fixture({coordinated:true,residents:[],candidates:[],eggs:[{uid:'egg',ready:true,visible:true,disposition:'collect'}]});
+ assert.ok(await h.enable([],true));await wait();
+ const busy=await h.blocker.hold(h.scope);assert.equal(busy.acquired,true);
+ await h.advance();assert.deepEqual(h.actions,[]);assert.equal((await h.journal.read(h.scope)).pending,null);
+ await busy.release();await h.advance(2000);
+ const r=await h.journal.read(h.scope);assert.ok(r.pending);assert.equal(r.pending.intent.uid,'egg');
+ await assert.rejects(h.other.settle(h.scope,r.session,r.pending.id,true),{code:'BUSY'});
+ await assert.rejects(h.other.pauseCurrent(h.scope),{code:'BUSY'});
+ assert.equal((await h.blocker.run(h.scope,()=>assert.fail('不能跨过异步核实'))).acquired,false);
+ await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+ assert.equal((await h.blocker.run(h.scope,()=>assert.fail('不能跨过结算'))).acquired,false);
+ await h.advance();assert.equal((await h.journal.read(h.scope)).pending,null);
+ assert.equal((await h.blocker.run(h.scope,()=>true)).value,true);
+ await h.advance();assert.deepEqual(h.actions,[['collect','egg']]);
+});
+test('持久准备后或原生发送后断开：保留本次意图，不重做，另一标签不猜测恢复',async()=>{
+ for(const send of [false,true]){
+  const h=fixture({coordinated:true,residents:[],candidates:[],eggs:[{uid:'egg',ready:true,visible:true,disposition:'collect'}]});
+  await h.enable([],true);await h.advance();const before=await h.journal.read(h.scope);assert.ok(before.pending);
+  if(send){await h.advance();assert.equal(h.actions.length,1);}
+  await h.coordinate.cancel();await h.advance();await wait();
+  assert.equal(h.executor.phase,'stopped');assert.equal(h.locked(),false);
+  const latest=await h.other.read(h.scope);assert.equal(latest.pending.id,before.pending.id);assert.equal(latest.active,false);
+  await assert.rejects(h.other.enable(h.scope,[],true),{code:'PENDING'});
+  await h.advance(5000);assert.equal(h.actions.length,send?1:0);
+ }
 });

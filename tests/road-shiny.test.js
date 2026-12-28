@@ -32,6 +32,26 @@ function loadScripts() {
   return context;
 }
 
+test('低余量推进补齐窗口与冷扫描一致，回退和切号不串用命中', () => {
+  const { PCG_ROAD_SHINY: road } = loadScripts();
+  const { PCG_ROAD_SHINY: oracle } = loadScripts();
+  const save = { trainer: { since: 1700000000, id: 42 }, wildN: 100, dex: {} };
+  const first = road.scan(save, 100).cached;
+  const before = JSON.stringify(first);
+  const edge = first.hi - 10;
+  for (const [id, wildN] of [[42, edge], [42, edge + 1], [42, edge + 3], [43, edge], [42, 10], [42, 100000]]) {
+    const current = { ...save, trainer: { ...save.trainer, id }, wildN };
+    oracle._clear();
+    const actual = road.scan(current, 100), expected = oracle.scan(current, 100);
+    if (actual.cached.hi === expected.cached.hi) assert.equal(JSON.stringify(actual.cached), JSON.stringify(expected.cached));
+    else for (const tier of ['plain', 'dex', 'both']) {
+      assert.deepEqual([...actual.cached[tier]], [...expected.cached[tier]].filter(gap => gap + wildN <= actual.cached.hi));
+    }
+    if (wildN === edge) assert.equal(actual.cached.hi, expected.cached.hi);
+  }
+  assert.equal(JSON.stringify(first), before);
+});
+
 test('基础捕获率按游戏公式转换为百分比', () => {
   const { PCG_ROAD_SHINY: road } = loadScripts();
 

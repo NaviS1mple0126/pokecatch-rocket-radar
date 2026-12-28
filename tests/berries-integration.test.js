@@ -139,3 +139,37 @@ test('原生桥明确失联时不从旧存档获得消费确认或点击资格',
   assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).ok,false);
   assert.deepEqual(h.clicks,[]);
 });
+
+function coordinatedFixture(h,storage,runtime){
+  const scope='1700000000:42|all',client=require('../operation-client.js').create(runtime,{module:'berry'});
+  h.ctx.PCG_NATIVE_NAVIGATION.read=h.read;
+  h.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>scope;
+  const coordination=h.ctx.PCG_BERRY_ACTIONS.createCoordinator({coordinate:client,storage,read:h.read,nativeScope:()=>h.ctx.PCG_NATIVE_NAVIGATION.liveScope()});
+  return {scope,client,coordination,eat:()=>h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{coordination})};
+}
+test('跨模块果子消费：其他模块占用时零点击，持久记录先于实际原生按钮，确认后清账',async()=>{
+  const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup(),a=coordinatedFixture(h,storage,runtime),blocker=require('../operation-client.js').create(runtime,{module:'nursery'});
+  const lease=await blocker.hold(a.scope);assert.equal(lease.acquired,true);assert.equal((await a.eat()).clicked,false);assert.deepEqual(h.clicks,[]);
+  await lease.release();
+  const click=h.cell.click,k=h.ctx.PCG_BERRY_ACTIONS.journalKey(a.scope);
+  h.cell.click=()=>{assert.equal(mem[k].proof.amount,2);assert.equal(mem[k].scope,a.scope);click();};
+  const result=await a.eat();assert.equal(result.ok,true);assert.deepEqual(h.clicks,['berry']);assert.equal(mem[k],null);
+});
+test('目标果与续吃共享同一持久凭证：未核实结果跨标签阻止消费，明确解除仅清除对应记录',async()=>{
+  const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup(),a=coordinatedFixture(h,storage,runtime),h2=setup(),b=coordinatedFixture(h2,storage,runtime);
+  let clicked=0;h.cell.click=()=>{clicked++;h.setSave({...h.read(),items:{'starf-berry':1}});};
+  const r=await a.eat();assert.equal(r.clicked,true);assert.equal(r.ok,false);assert.equal(clicked,1);
+  const other=await b.eat();assert.equal(other.clicked,false);assert.equal(other.pending.id,r.pending.id);assert.deepEqual(h2.clicks,[]);
+  const p=await b.coordination.peek();assert.equal(p.id,r.pending.id);
+  assert.equal(await b.coordination.reset({...p,id:'旧凭证'}),false);assert.equal(await b.coordination.reset(p),true);assert.deepEqual(h2.clicks,[]);
+});
+test('果子准备写入期间后台断开：保留待核实意图无真实点击，原生账号不一致也拒绝',async()=>{
+  let a;const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));if(Object.values(v).some(Boolean))void a.client.cancel();}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup();a=coordinatedFixture(h,storage,runtime);
+  const r=await a.eat();assert.equal(r.ok,false);assert.deepEqual(h.clicks,[]);
+  const k=h.ctx.PCG_BERRY_ACTIONS.journalKey(a.scope);assert.ok(mem[k]);
+  const other=setup(),b=coordinatedFixture(other,storage,runtime);assert.equal((await b.eat()).pending.id,mem[k].id);
+  other.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>'+42:42|all';assert.equal((await b.eat()).clicked,false);assert.deepEqual(other.clicks,[]);
+});

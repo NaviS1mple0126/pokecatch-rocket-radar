@@ -4,7 +4,9 @@ const vm = require('node:vm');
 const {boot} = require('./hud-selection-fixture.cjs');
 const {save} = require('./helpers.cjs');
 const turn = () => new Promise(r=>setImmediate(r));
+const drain=async()=>{for(let i=0;i<6;i++)await turn();};
 const JOB='pcg.offlineAutoJob.v2', Q='pcg.legendSweepQueue.v1';
+let titleStamp=10000;
 function fixture(data={},options={}) {
   let pulse=null, clicks=0, title=true, overlay=false, backDialog=false, launchVeil=true, frontDialog=false, shown=true, cssHidden=false, risk=true, idle=true, locked=false, count=1, blockRead=false, bodyTitle=true;
   const listeners={},scheduled=[],observers={};const titleBox={};let timerId=0;
@@ -19,12 +21,12 @@ function fixture(data={},options={}) {
     const get=d.getElementById;d.getElementById=id=>{const el=get(id);if(id==='pc-general-settings'&&el&&el.hidden===undefined)el.hidden=true;return el;};
     vm.runInContext('top=window',ctx);ctx.name=options.name||'';ctx.location={origin:'https://pokecatch-online.app'};
     ctx.performance={getEntriesByType:()=>[{type:options.nav||'reload'}]};
-    ctx.chrome.runtime={sendMessage:async m=>m.type==='pcg-title-continue-idle'&&idle};
+    ctx.chrome.runtime={...ctx.chrome.runtime,sendMessage:async m=>m.type==='pcg-title-continue-idle'&&idle};
     ctx.PCG_UPDATE_UI.riskAccepted=()=>risk;
     const read=ctx.PCG_SAVE.read;ctx.PCG_SAVE.read=()=>blockRead?null:read();
     ctx.navigator={locks:{query:async()=>({held:locked?[{name:'pcg.offline.catch'}]:[],pending:[]})}};
     const orig=ctx.setInterval;ctx.setInterval=(fn,ms)=>{if(ms===1500&&!pulse) {pulse=fn;return 1001;} return orig(fn,ms);};
-    ctx.clearInterval=()=>{};ctx.setTimeout=(fn,delay)=>{if(fn.name==='wakeTitle')scheduled.push({fn,delay,id:++timerId});return timerId;};ctx.clearTimeout=id=>{const i=scheduled.findIndex(x=>x.id===id);if(i>=0)scheduled.splice(i,1);};
+    ctx.clearInterval=()=>{};ctx.setTimeout=(fn,delay)=>{if(fn.name==='wakeTitle'){scheduled.push({fn,delay,id:++timerId});return timerId;}return setTimeout(fn,delay);};ctx.clearTimeout=id=>{const i=scheduled.findIndex(x=>x.id===id);if(i>=0)scheduled.splice(i,1);else clearTimeout(id);};
     ctx.MutationObserver=class{constructor(fn){if(['titleChanged','bodyChanged'].includes(fn.name))observers[fn.name]=fn;}observe(){}disconnect(){}};
     d.body.classList={contains:name=>name==='titled'&&bodyTitle};
     d.querySelectorAll=s=>s==='.title-fx'?(title?[titleBox]:[]):s==='.title-fx .ti-go'?Array(count).fill(btn):s.includes('.cl-modal')&&overlay?[ov]:s.includes('.cu-veil')&&!s.includes(':not(.cu-launch)')&&launchVeil?[launch]:s.includes('role="dialog"')&&backDialog?[dialog]:[];
@@ -32,9 +34,10 @@ function fixture(data={},options={}) {
     d.addEventListener=(k,fn)=>{(listeners[k]||=[]).push(fn);};
   }});
   const box=f.elements.get('pc-title-continue'), open=f.elements.get('pc-general-open');
-  return {f,box,btn,data,scheduled, get clicks(){return clicks;},run:async()=>{await pulse?.();await pulse?.();},once:()=>pulse?.(),
-    wake:async()=>{const item=scheduled.shift();if(item)item.fn();await turn();await turn();},bodyChanged:()=>observers.bodyChanged?.(),titleChanged:()=>observers.titleChanged?.(),
-    enable:async()=>{open.onclick();await turn();box.checked=true;await box.onchange();},
+  f.setSave({...f.snapshot(),lastTick:options.stamp??++titleStamp});
+  return {f,box,btn,data,scheduled, get clicks(){return clicks;},run:async()=>{await pulse?.();await drain();await pulse?.();await drain();},once:()=>pulse?.(),
+    wake:async()=>{const item=scheduled.shift();if(item)item.fn();await drain();},bodyChanged:()=>observers.bodyChanged?.(),titleChanged:()=>observers.titleChanged?.(),
+    enable:async()=>{open.onclick();await turn();box.checked=true;await box.onchange();await drain();},
     flags:x=>{if('overlay'in x)overlay=x.overlay;if('frontDialog'in x)frontDialog=x.frontDialog;if('backDialog'in x)backDialog=x.backDialog;if('shown'in x)shown=x.shown;if('cssHidden'in x)cssHidden=x.cssHidden;if('bodyTitle'in x)bodyTitle=x.bodyTitle;if('risk'in x)risk=x.risk;if('idle'in x)idle=x.idle;
       if('locked'in x)locked=x.locked;if('count'in x)count=x.count;if('read'in x)blockRead=!x.read;if('title'in x)title=x.title;},
     user:()=>listeners.pointerdown?.find(x=>x.name==='userAction')?.({isTrusted:true,target:{closest:()=>true}})};
@@ -119,4 +122,10 @@ test('风险状态加载稍晚时只短暂回查，确认后立即继续，不�
  const data={};await fixture(data).enable();const a=fixture(data);a.flags({risk:false});
  await a.wake();assert.equal(a.clicks,0);assert.equal(a.scheduled[0]?.delay,150);
  a.flags({risk:true});await a.wake();assert.equal(a.clicks,1);
+});
+
+test('标题继续持久记录跨刷新和镜像：同一次存档只自动点击一次，新时间线才能再继续',async()=>{
+ const data={},a=fixture(data,{stamp:50000});await a.enable();await a.run();assert.equal(a.clicks,1);
+ const stale=fixture(data,{stamp:50000});await stale.run();assert.equal(stale.clicks,0);
+ const fresh=fixture(data,{stamp:50001});await fresh.run();assert.equal(fresh.clicks,1);
 });

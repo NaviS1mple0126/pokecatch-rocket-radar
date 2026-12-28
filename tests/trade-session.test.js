@@ -42,6 +42,39 @@ test('重启已经写入sent但无证据的任务，保持保护且不重放；�
  await restarted.pulse();assert.equal(restarted.state().active,false);assert.equal(restarted.state().pending.phase,'sent');
  assert.equal(h.calls.filter(x=>x[0]==='post').length,1);assert.equal(h.calls.filter(x=>x[0]==='advance').length,0);
 });
+test('持续托管刷新后只查证，不推进旧弹窗，匹配原单后按原预算恢复',async()=>{
+ const h=fixture(),cfg={post:true,loss:0,budget:150,attempts:2};
+ const make=()=>T.create({...h.deps,policy:()=>cfg});
+ const first=make();assert.equal(await first.dispatch(h.plan),true);await first.pulse();
+ const restored=make();assert.equal(await restored.restore('account'),true);
+ await restored.pulse();await restored.pulse();
+ assert.ok(restored.state().blocked);assert.equal(h.calls.some(([kind])=>kind==='advance'),false);
+ h.s.phase='idle';h.s.owned=[];h.s.wallets.all-=75;
+ h.s.offers.push({id:'new',uid:'u',give:1,want:2,fee:75,walletKey:'all'});
+ await restored.pulse();
+ assert.equal(restored.state().pending,null);assert.equal(restored.state().blocked,null);
+ assert.equal(restored.state().active,true);assert.equal(restored.state().fees.locked,75);
+ assert.equal(h.calls.filter(([kind])=>kind==='arm').length,1);
+ h.settle('success',0);await restored.pulse();
+ assert.equal(restored.state().phase,'done');assert.equal(restored.daily('date').net,75);
+ assert.equal(h.calls.filter(([kind])=>kind==='post').length,1);
+});
+test('持续托管恢复期间关闭授权、暂停、跨日或超时均不重放',async()=>{
+ for(const mode of ['off','pause','day','timeout']){
+  const h=fixture(),cfg={post:true,loss:0,budget:150,attempts:2};
+  const make=()=>T.create({...h.deps,policy:()=>cfg});
+  const first=make();await first.dispatch(h.plan);await first.pulse();
+  const restored=make();await restored.restore('account');
+  if(mode==='off')cfg.post=false;
+  if(mode==='pause')await restored.pause();
+  if(mode==='day')h.s.day='tomorrow';
+  if(mode==='timeout')h.time(48000);
+  await restored.pulse();await restored.pulse();
+  assert.equal(restored.state().active,false,mode);
+  assert.equal(h.calls.filter(([kind])=>kind==='post').length,1);
+  assert.equal(h.calls.some(([kind])=>kind==='advance'),false);
+ }
+});
 test('暂停后跟踪已实际挂出的单，收到原生退款仍不再挂；跨日未发起新交易',async()=>{
  const h=fixture();await h.session.start(h.plan);for(let i=0;i<3;i++)await h.session.pulse();
  await h.session.pause();h.settle('restored',75,true);await h.session.pulse();assert.equal(h.session.state().active,false);assert.equal(h.session.state().fees.refunded,75);assert.equal(h.calls.filter(x=>x[0]==='post').length,1);
@@ -417,4 +450,20 @@ test('同目标更优替换只在已免费退回后开放，跨其它新作业�
  assert.equal(await reload.dispatch({...h.plan,maxAttempts:3,jobs:[replacement]}),true);
  const newJob=reload.state().jobs.find(j=>j.uid==='v');assert.equal(newJob.priorAttempts,1);assert.equal(newJob.attemptCap,2);assert.equal(reload.daily('date').refunded,75);
  assert.equal(reload.daily('date').replacements.length,0);
+});
+
+test('暂停发生于原生调用返还前：持锁至本笔对账结束，避免其他任务抢跑',async()=>{
+ const h=fixture();let start,finish;
+ const called=new Promise(r=>{start=r;});
+ const t=T.create({...h.deps,act:async r=>{const value=h.deps.act(r);start();await new Promise(resolve=>{finish=resolve;});return value;}});
+ assert.equal(await t.start(h.plan),true);
+ const pulse=t.pulse();await called;
+ assert.equal(h.held(),true);
+ await t.pause();
+ assert.equal(h.held(),true,'原生回执仍在途，暂停不提前释放操作锁');
+ finish();await pulse;
+ assert.equal(h.held(),false);
+ await t.pulse();
+ assert.equal(h.calls.filter(([kind])=>kind==='post').length,1);
+ assert.equal(h.calls.some(([kind])=>kind==='advance'),false);
 });

@@ -1,16 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict'),P=require('../nature-planner.js'),S=require('../nature-session.js');
-function fixture(){
+function fixture(coordinated=false){
  let time=4000,safe=true,guard=true,held=false,calls=0,arms=0,uncertain=false,replyReject=false,writeHook=null,actualScope='42:123|all';
  const mon={uid:'one',id:25,baseId:25,td:7,taste:{h:'spa',up:{atk:23},sw:{},n:14},eligible:true};
  let current={scope:actualScope,observedAt:time,sourceReady:true,safe:true,mon,stock:Object.fromEntries(P.ITEMS.map(k=>[k,30])),forecast:[]};
  const backing=new Map(),storage={async get(k){return {[k]:backing.get(k)};},async set(v){for(const [k,x] of Object.entries(v))backing.set(k,JSON.parse(JSON.stringify(x)));for(const x of Object.values(v))writeHook?.(x);}};
  const read=()=>JSON.parse(JSON.stringify({...current,scope:actualScope,safe,observedAt:++time}));
- const notices=[],controller=S.create({read,planner:P,storage,guard:own=>guard&&(!held||own),lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;},now:()=>time,status:s=>notices.push(s.text),
+ const ports=require('./operation-port-fixture.cjs'),client=require('../operation-client.js').create,runtime=coordinated?ports.runtime(storage):null,coordinate=runtime?client(runtime,{module:'nature'}):null;
+ const notices=[],controller=S.create({read,planner:P,storage,coordinate,guard:own=>guard&&(!held||own),lock:()=>{if(held)return false;held=true;return true;},unlock:()=>{held=false;},now:()=>time,status:s=>notices.push(s.text),
   arm(){arms++;return {ok:true,grant:1,expires:time+100000};},disarm(){},
   act(intent){calls++;if(replyReject)return {available:true,called:false,retryable:true};if(uncertain)return {available:true,called:true,ok:false};
    current={...current,mon:{...current.mon,td:intent.expected.td,taste:intent.expected.taste},stock:intent.expected.stock,...(intent.expected.shop?{shop:intent.expected.shop}:{})};return {called:true,ok:true,uid:intent.uid,item:intent.item,after:read()};}});
  const cfg={enabled:true,scope:actualScope,uid:mon.uid,target:{up:'atk',dn:'spa',boost:.2,td:7},allowRainbow:false,allowFlavor:true,maxRainbow:0,maxFlavor:5,reserveRainbow:0,reserveFlavor:0};
- return {controller,read,cfg,backing,notices,calls:()=>calls,arms:()=>arms,unsafe:()=>{safe=false;},safe:()=>{safe=true;},guard:v=>{guard=v;},advance:n=>{time+=n;},unknown:()=>{uncertain=true;},reject:()=>{replyReject=true;},accept:()=>{replyReject=false;},onWrite:f=>{writeHook=f;},changeTaste:()=>{current.mon.taste.up.atk=22;},stock:(item,value)=>{current.stock[item]=value;},shop:bp=>{current.shop={bp,prices:P.prices};},held:()=>held,switchAccount:()=>{actualScope='99:123|all';}};
+ return {controller,read,cfg,backing,notices,coordinate,blocker:runtime?client(runtime,{module:'candy'}):null,calls:()=>calls,arms:()=>arms,unsafe:()=>{safe=false;},safe:()=>{safe=true;},guard:v=>{guard=v;},advance:n=>{time+=n;},unknown:()=>{uncertain=true;},reject:()=>{replyReject=true;},accept:()=>{replyReject=false;},onWrite:f=>{writeHook=f;},changeTaste:()=>{current.mon.taste.up.atk=22;},stock:(item,value)=>{current.stock[item]=value;},shop:bp=>{current.shop={bp,prices:P.prices};},held:()=>held,switchAccount:()=>{actualScope='99:123|all';}};
 }
 test('授权可以在暂不安全时排队，安全后只逐颗喂选中口味并在目标达成时停止',async()=>{
  const h=fixture();h.unsafe();assert.equal(await h.controller.start(h.cfg,h.read()),true);assert.equal(h.controller.state().phase,'waiting');
@@ -96,4 +97,14 @@ test('只读历史按范围隔离并限20条，零消耗或中断任务不写入
  assert.equal(h.backing.get(key).rows.length,20);recent[0].uid='modified';assert.equal((await h.controller.history(h.cfg.scope))[0].uid,'one');
  await run();assert.equal(h.controller.state().phase,'done');assert.equal(h.controller.state().result,null);assert.equal((await h.controller.history(h.cfg.scope))[1].uid,'previous0');
  h.backing.set(key,{...h.backing.get(key),scope:'other'});assert.deepEqual(await h.controller.history(h.cfg.scope),[]);
+});
+
+test('性格执行器同账号被糖果占锁时不喂；释放后正常执行，断开后持久记录不重发',async()=>{
+ const h=fixture(true);let release,entered;const ready=new Promise(r=>entered=r),hold=h.blocker.run(h.cfg.scope,async()=>{entered();await new Promise(r=>release=r);});
+ await ready;assert.ok(await h.controller.start(h.cfg,h.read()));await h.controller.pulse();assert.equal(h.calls(),0);assert.equal(h.backing.size,0);
+ release();await hold;await new Promise(setImmediate);h.advance(300);await h.controller.pulse();assert.equal(h.calls(),1);
+ const bad=fixture(true);bad.onWrite(r=>{if(r?.stage==='sent')void bad.coordinate.cancel();});
+ assert.ok(await bad.controller.start(bad.cfg,bad.read()));await bad.controller.pulse();assert.equal(bad.calls(),0);assert.ok(bad.controller.state().blocked);
+ assert.equal(bad.backing.get('pcg.nature.pending.v1:'+encodeURIComponent(bad.cfg.scope)).stage,'sent');
+ bad.advance(500);await bad.controller.pulse();assert.equal(bad.calls(),0);
 });

@@ -14,9 +14,9 @@
     const ordinarySource = save => !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv);
     const enabled = () => options.returnEnabled?.() === true;
     const busy = () => (options.returnBusy || options.busy)?.();
-    function release(job) { if (job?.locked) { job.locked = false; options.lock(false); } }
+    function release(job) { if (job?.locked) { job.locked = false; options.lock(false,job.lease); } }
     function cancel(reason = '') {
-      release(task); task = null; pending = null; message = reason; messageUntil = clock() + 5000;
+      release(task);void task?.prepared?.operation?.close(); task = null; pending = null; message = reason; messageUntil = clock() + 5000;
     }
     function target(save, current, job) {
       const def = root.PC_ENCOUNTER_DATA.chapters;
@@ -54,12 +54,13 @@
       return current(job, save) && ordinarySource(save) && !save.adv?.battle;
     }
     async function prepare(job, ch, key) {
-      const action = task = { job, ch, key, locked: true, at: clock() };
-      options.lock(true);
+      const lease = options.lock(true,job.scope);
+      if (lease === false) return;
+      const action = task = { job, ch, key, lease, locked: true, at: clock() };
       try {
         const result = await root.PCG_MAP_ACTIONS.prepare(ch, () => task === action && valid(job, read()) &&
-          JSON.stringify(config()) === key, options.collapse, value => { if (task === action) message = '已捕获 · ' + value; }, !job.fallback);
-        if (task !== action) return;
+          JSON.stringify(config()) === key, options.collapse, value => { if (task === action) message = '已捕获 · ' + value; }, !job.fallback,options.coordinator?{coordinator:options.coordinator,kind:'return',track:job}:null);
+        if (task !== action) {void result?.operation?.close();return;}
         if (!result) { task = null; job.retries++; job.retryAt = clock() + 400; return; }
         action.prepared = result;
       } catch {
@@ -76,7 +77,7 @@
       if (job.unknown) {
         if (scope(save) !== job.scope) { cancel('账号已变化，保留当前地图'); return false; }
         if (save.adv?.chapter === job.unknown.chapter && save.wildN >= job.unknown.base) {
-          cancel('已捕获 · 已确认返回 ' + name(job.unknown.chapter)); options.changed?.(); return false;
+          void options.coordinator?.reconcileReturn?.(job.unknown.record,job.unknown.base);cancel('已捕获 · 已确认返回 ' + name(job.unknown.chapter)); options.changed?.(); return false;
         }
         // 不重复提交未知动作；最多等15秒。只有实时账号/进度和当前地图均稳定、
         // 无活动战斗/弹窗时才能释放下一目标（不会重试这次返回）。
@@ -89,7 +90,7 @@
       }
       if (!current(job, save)) { cancel('捕获后章节或账号已变化，保留当前地图'); return false; }
       if (clock() - job.started > 60000 || job.retries >= 3) { cancel('捕获后返回未确认，保留当前图，不重复点击'); return false; }
-      if (task && clock() - task.at > 5000) { release(task); task = null; job.retries++; job.retryAt = clock() + 400; }
+      if (task && clock() - task.at > 5000) { release(task);void task?.prepared?.operation?.close(); task = null; job.retries++; job.retryAt = clock() + 400; }
       if (!valid(job, save)) { message = '已捕获 · 等待战斗、弹窗及事件结算后返回'; return true; }
       if (task?.locked || busy() || clock() < job.retryAt) return true;
       const c = config(), key = JSON.stringify(c);
@@ -97,7 +98,7 @@
       const ch = job.destination;
       if (ch == null) { cancel('已捕获 · 所选返回地图不可用，保留当前图'); return false; }
       if (save.adv.chapter === ch) { cancel('已捕获 · 当前即为返回地图：' + name(ch)); return false; }
-      if (task && (task.ch !== ch || task.key !== key)) { release(task); task = null; }
+      if (task && (task.ch !== ch || task.key !== key)) { release(task);void task?.prepared?.operation?.close(); task = null; }
       message = '已捕获 · 正在返回 ' + name(ch);
       if (!task) { void prepare(job, ch, key); return true; }
       if (!task.prepared) return true;
@@ -109,7 +110,7 @@
         (firstWild ?? fresh.wildN) === base && fresh.wildN >= base && fresh.wildN <= base + 1 ? { entryK: base } : null, options.collapse);
       if (result.clicked) {
         if (!result.ok) {
-          task = null; job.unknown = { chapter: ch, base, at: clock() };
+          job.unknown = { chapter: ch, base, at: clock(), record:task?.prepared?.operation?.record };task = null;
           message = '已捕获 · 返回动作结果待核对，不重复点击；可手动选择新目标'; return true;
         }
         cancel('已捕获 · 已返回 ' + name(ch));
@@ -117,7 +118,7 @@
       }
       if (result.unavailable || result.reprepare) {
         if (result.unavailable) job.fallback = true;
-        task = null; job.retries++; job.retryAt = clock() + 400;
+        void task?.prepared?.operation?.close();task = null; job.retries++; job.retryAt = clock() + 400;
       }
       return true;
     }
@@ -156,8 +157,8 @@
     }
     function cancel(reason = '') {
       const previous = task;
-      task = null; watching = null; owner = false; message = reason;
-      if (previous?.locked) { previous.locked = false; options.lock(false); }
+      void previous?.prepared?.operation?.close();task = null; watching = null; owner = false; message = reason;
+      if (previous?.locked) { previous.locked = false; options.lock(false,previous.lease); }
     }
     function fail(track, reason) { track.failure = reason; cancel(reason); }
     function watchBoundary(track, snapshot) {
@@ -264,12 +265,14 @@
     }
     async function prepare(track, chId) {
       const job = { track, chId, started: clock(), locked: true };
-      task = job; options.lock(true);
+      job.lease = options.lock(true,track.scope);
+      if (job.lease === false) return;
+      task = job;
       message = names[settings().mode] + ' · 正在准备 ' + chapterName(chId);
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(chId, () => allowed(job, read()),
-          options.collapse, value => { if (task === job) message = value; }, buttonFallback !== track);
-        if (task !== job) return;
+          options.collapse, value => { if (task === job) message = value; }, buttonFallback !== track,options.coordinator?{coordinator:options.coordinator,kind:'padding',track}:null);
+        if (task !== job) {void prepared?.operation?.close();return;}
         if (!prepared) {
           if (/章节.*(?:未开放|未解锁)|Mega|mega|超级进化/.test(message)) skipChapter(chId);
           else { cancel('垫步地图未就绪，稍后重新核对'); retryAt = clock() + 1200; }
@@ -280,7 +283,7 @@
       } catch {
         if (task === job) { cancel('垫步准备失败，稍后重试'); retryAt = clock() + 1200; }
       } finally {
-        if (job.locked) { job.locked = false; options.lock(false); }
+        if (job.locked) { job.locked = false; options.lock(false,job.lease); }
       }
       if (task === job) pulse();
     }
@@ -414,6 +417,7 @@
       track.origin ||= anchor(save, base);
       if (!task) { void prepare(track, chId); return true; }
       const job = task;
+      if(job.prepared?.operation&&!job.prepared.operation.alive()){cancel('垫步凭证到期，重新核对');return true;}
       if (!job.prepared) return true;
       if (job.chId !== chId || !allowed(job, save)) { cancel(); return true; }
       const result = root.PCG_MAP_ACTIONS.commit(job.prepared, fresh => allowed(job, fresh) && (!fresh.adv?.battle || job.prepared.native&&canCutBattle(fresh.adv,policy)) &&

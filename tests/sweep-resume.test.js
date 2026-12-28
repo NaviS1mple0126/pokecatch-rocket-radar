@@ -15,7 +15,7 @@ function shared() {
   return { data: { [cfgKey]: { on: true } }, entered: [], lock: null,
     save: { trainer: { id: 42, since: 17 }, mons: [{ id: 1, uid: 'one' }], adv: {} } };
 }
-function page(shared, withEvents=false) {
+function page(shared, withEvents=false, coordinated=false) {
   const storageListeners=[];
   const timers = new Map();
   let serial = 0, alive = true;
@@ -41,12 +41,20 @@ function page(shared, withEvents=false) {
     } } },
     document: { querySelectorAll: () => [] }
   };
+  let coordinate=null,runtime=null;
+  if(coordinated){
+    shared.runtime??=require('./operation-port-fixture.cjs').runtime(storage);runtime=shared.runtime;context.chrome.runtime=runtime;
+    const hash=require('../road-shiny.js').hash;
+    context.PCG_ROAD_SHINY={hash};context.PCG_BERRIES={scope:s=>String(hash(s.trainer.since+':'+s.trainer.id))+'|all'};
+    context.PCG_OPERATION_CLIENT={verifiedScope:require('../operation-client.js').verifiedScope,create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
+    context.PCG_NATIVE_NAVIGATION={liveScope:()=>shared.save.trainer.since+':'+shared.save.trainer.id+'|all'};
+  }
   if(withEvents)context.chrome.storage.onChanged={addListener(fn){storageListeners.push(fn);}};
   vm.createContext(context);
   vm.runInContext(script, context);
   const api = context.PCG_LEGEND_SWEEP_API;
-  return { context, api, storage, change(value){for(const fn of storageListeners)fn({[queueKey]:{newValue:value}},'local');},
-    close() { alive = false; timers.clear(); shared.lock = null; },
+  return { context, api, storage, coordinate,runtime, change(value){for(const fn of storageListeners)fn({[queueKey]:{newValue:value}},'local');},
+    close() { alive = false; timers.clear(); shared.lock = null;void coordinate?.cancel(); },
     async pumpUntil(check) {
       for (let i = 0; i < 100; i++) {
         await flush();
@@ -178,7 +186,7 @@ test('账号切换或关闭自动抓取后，旧队列不能恢复', async () =>
     else s.data[cfgKey].on = false;
     const next = page(s);
     assert.equal(await next.api.resume(null), null);
-    assert.equal(s.data[queueKey].phase, 'stopped');
+    assert.equal(s.data[queueKey].phase, mode==='account'?'waiting':'stopped');
     assert.deepEqual(s.entered, [380]);
     next.close();
   }
@@ -315,4 +323,30 @@ test('空闲扫荡只需一次队列读取；其他标签页更新队列后立�
  const run=p.api.resume(null);await p.pumpUntil(()=>s.entered.length===1);assert.deepEqual(s.entered,[380]);
  await p.api.stop();await p.pumpUntil(()=>!p.api.sweeping);await run;
  assert.equal(await p.api.resume(null),null);assert.equal(p.api.restoreIdle,true);p.close();
+});
+
+test('扫荡实际进图前持久队列、共同账号锁；交接离线捕获时释放锁且保持队列屏障',async()=>{
+ const s=shared(),p=page(s,false,true),scope='17:42|all',make=require('../operation-client.js').create;
+ const candy=make(p.runtime,{module:'candy'}),offline=make(p.runtime,{module:'offline'});
+ let permit,entered;
+ const start=new Promise(r=>entered=r);
+ p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async id=>{
+  assert.equal(s.data[queueKey].phase,'entering');assert.equal((await candy.run(scope,()=>assert.fail('同账号不能在配队时喂糖'))).acquired,false);
+  entered();await new Promise(r=>permit=r);s.entered.push(id);s.save.adv.zone={id};return {ok:true};
+ };
+ p.api.setSweepList([items[0]]);const running=p.api.sweep(null,75,60000);await start;permit();await p.pumpUntil(()=>s.entered.length===1);await flush();
+ assert.equal((await candy.run(scope,()=>assert.fail('扫荡结算前不能插入'))).acquired,false);
+ const job0=job(items[0]);
+ const done=await offline.run(scope,async()=>{p.context.PCG_OFFLINE_AUTO_V2_API.ownsExecution=key=>offline.alive(key);
+  job0.sweepToken=await p.api.bindJob(job0);assert.ok(job0.sweepToken);s.data[jobKey]={...job0};assert.equal(await p.api.captured(job0),true);s.data[jobKey]=null;s.save.adv.zone=null;return true;});
+ assert.equal(done.acquired,true,JSON.stringify(done));await p.pumpUntil(()=>!p.api.sweeping);
+ assert.equal((await running).done,1);assert.equal(s.data[queueKey].phase,'completed');
+ assert.equal((await candy.run(scope,()=>true)).value,true);
+});
+test('扫荡准备期间后台断开，队员动作失去授权，不推进下一只或擦除当前队列',async()=>{
+ const s=shared(),p=page(s,false,true);
+ p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async(id,team,want,opts)=>{assert.equal(opts.valid(),true);void p.coordinate.cancel();await flush();assert.equal(opts.valid(),false);throw Error('原生结果待核实');};
+ p.api.setSweepList(items);const r=await p.api.sweep(null,75,60000).catch(e=>e);
+ assert.match(r.message,/待核实/);assert.deepEqual(s.entered,[]);assert.equal(s.data[queueKey].index,0);
+ assert.ok(['entering','stopped'].includes(s.data[queueKey].phase));
 });

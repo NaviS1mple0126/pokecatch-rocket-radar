@@ -2,6 +2,72 @@
 (function (root) {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const journalKey=s=>'pcg.road.pending.v1:'+encodeURIComponent(s),nat=n=>Number.isSafeInteger(n)&&n>=0;
+  function validRecord(r,scope,hash=root.PCG_ROAD_SHINY?.hash){
+    if(!r||r.v!==1||r.scope!==scope||typeof r.id!=='string'||!r.id||r.id.length>128||!nat(r.at)||typeof hash!=='function')return false;
+    const i=scope.indexOf('|');
+    return i>0&&r.legacyScope===String(hash(scope.slice(0,i)))+scope.slice(i)&&['road','padding','return'].includes(r.kind)&&nat(r.K)&&nat(r.chId)&&nat(r.base)&&nat(r.chapter)&&nat(r.node);
+  }
+  function createCoordinator({coordinate,storage=root.chrome?.storage?.local,read=()=>root.PCG_BERRIES.read(),nativeScope=()=>root.PCG_NATIVE_NAVIGATION?.liveScope?.(),clock=Date.now,id=()=>root.crypto?.randomUUID?.()||'map-'+Date.now()+'-'+Math.random().toString(36).slice(2)}={}){
+    const scopeOf=save=>root.PCG_OPERATION_CLIENT?.verifiedScope(save,nativeScope(),root.PCG_ROAD_SHINY?.hash,root.PCG_BERRIES.scope(save));
+    const refuse=reason=>({ok:false,reason});
+    async function peek(save=read()){
+      if(coordinate?.busy)return undefined;
+      const scope=scopeOf(save);if(!scope||!storage?.get)return null;
+      try{const r=(await storage.get(journalKey(scope)))?.[journalKey(scope)]??null;if(coordinate?.busy)return undefined;return r===null?null:validRecord(r,scope)?r:{invalid:true};}catch{return {invalid:true};}
+    }
+    const sameRecord=(r,expected,scope)=>validRecord(r,scope)&&r.id===expected.id&&!['kind','K','chId','base','chapter','node','at','legacyScope'].some(k=>r[k]!==expected[k]);
+    async function reset(expected){
+      const scope=scopeOf(read());if(!scope||!coordinate||!validRecord(expected,scope))return false;
+      const result=await coordinate.run(scope,async()=>{
+        const r=await coordinate.load(scope);if(!sameRecord(r,expected,scope)||scopeOf(read())!==scope)return false;
+        await coordinate.save(scope,null);return true;
+      });return result.acquired===true&&result.value===true;
+    }
+    // 捕获已经另有入包证据；仅对原控制器明确确认的捕获后返回做延迟核销。
+    async function reconcileReturn(expected,entryBase){
+      const scope=scopeOf(read());
+      if(!scope||!coordinate||!validRecord(expected,scope)||expected.kind!=='return'||!nat(entryBase)||entryBase<expected.base)return false;
+      const confirmed=()=>{const live=read();return scopeOf(live)===scope&&live.adv?.chapter===expected.chId&&nat(live.wildN)&&live.wildN>=entryBase;};
+      if(!confirmed())return false;
+      const result=await coordinate.run(scope,async()=>{const r=await coordinate.load(scope);if(!sameRecord(r,expected,scope)||!confirmed())return false;await coordinate.save(scope,null);return true;});
+      return result.acquired===true&&result.value===true;
+    }
+    async function begin(kind,track,chId,valid){
+      const first=read(),scope=scopeOf(first);
+      if(!scope||!coordinate||track?.scope!==root.PCG_BERRIES.scope(first))return refuse('实时账号或后台进图协调暂不可用');
+      const lease=await coordinate.hold(scope);
+      if(!lease.acquired)return refuse(lease.reason||'等待同账号其他操作');
+      let rec=null,closing=null,uncertain=false;
+      const close=()=>{
+        if(closing)return closing;
+        closing=(async()=>{
+          try{if(rec&&!uncertain&&lease.alive())await coordinate.save(scope,null);}catch{/* 持久结果仍不明确时保留，禁止重放。 */}
+          finally{await lease.release();}
+        })();return closing;
+      };
+      try{
+        const old=await coordinate.load(scope),fresh=read();
+        if(old!==null){await close();return refuse('上次进图待核实，请核对后解除保护');}
+        if(!lease.alive()||scopeOf(fresh)!==scope||!valid()){await close();return refuse('现场条件已变化，未准备进图');}
+        rec={v:1,id:id(),scope,legacyScope:track.scope,kind,K:track.K,chId,base:fresh.wildN,chapter:fresh.adv?.chapter,node:fresh.adv?.node,at:clock()};
+        if(!validRecord(rec,scope)){rec=null;await close();return refuse('进图操作记录无法核实');}
+        await coordinate.save(scope,rec);
+        if(!lease.alive()||scopeOf(read())!==scope||!valid()){await close();return refuse('已取消进图准备');}
+        const alive=()=>!closing&&lease.alive()&&clock()-rec.at<=12000;
+        return {ok:true,record:Object.freeze({...rec}),alive,valid:fresh=>alive()&&scopeOf(fresh)===scope,close,commit(invoke){
+          if(!alive()||scopeOf(read())!==scope){void close();return {clicked:false,reprepare:true,reason:'进图凭证失效，重新核对'};}
+          // 此同步栈内不引入任何异步等待，原生首次遭遇的验证仍由原提交入口负责。
+          uncertain=true;
+          let result;try{result=invoke();}catch{result={clicked:true,ok:false,reason:'进图结果待核实'};}
+          if(result?.clicked===false){uncertain=false;return result;}
+          if(result?.clicked===true&&result.ok===true)uncertain=false;
+          void close();return result??{clicked:true,ok:false,reason:'进图结果待核实'};
+        }};
+      }catch{await close();return refuse('进图操作记录暂不可核实');}
+    }
+    return {begin,peek,reset,reconcileReturn};
+  }
   function visibleModal(element) {
     if (!element || element.hidden || element.isConnected === false) return false;
     const style = root.getComputedStyle?.(element);
@@ -45,8 +111,13 @@
     }
     return hit ? '按钮被遮挡，请移开浮窗' : '按钮在屏幕外，请滚动到目标位置';
   }
-  async function prepare(chId, valid = () => true, collapse, report = () => {}, useNative = true) {
-    if (useNative && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return { chId, native: true };
+  async function prepare(chId, valid = () => true, collapse, report = () => {}, useNative = true, execution=null) {
+    async function ready(prepared){
+      if(!execution)return prepared;
+      const op=await execution.coordinator.begin(execution.kind,execution.track,chId,valid);
+      if(!op.ok){report(op.reason);return null;}if(!valid()){void op.close();return null;}return {...prepared,operation:op};
+    }
+    if (useNative && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return ready({ chId, native: true });
     const find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');
@@ -79,10 +150,11 @@
       () => row()?.classList.contains('sel'), 600)) return null;
     if (tab() && !tab().classList.contains('on') && !await step('切回章节', tab(),
       () => !tab() || tab().classList.contains('on') || find('#screen-map .mp-go[data-go="' + chId + '"]:not([disabled])'), 320)) return null;
-    return allowed() ? { chId } : null;
+    return allowed() ? ready({ chId }) : null;
   }
   // 最后重读、校验、点击和确认在同一同步任务中完成，中途不让出执行权。
   function commit(prepared, validate, confirm, collapse, paddingPolicy = null) {
+    if(prepared.operation)return prepared.operation.commit(()=>commit({...prepared,operation:null},fresh=>prepared.operation.valid(fresh)&&validate(fresh),confirm,collapse,paddingPolicy));
     const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
     if (isBlocked()) return blocked('游戏在后台或有弹窗，等待恢复');
@@ -134,5 +206,6 @@
       return false;
     }
   }
-  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked, settling, showProgress };
+  root.PCG_MAP_ACTIONS = { restart, prepare, commit, hasModal, isBlocked, settling, showProgress, createCoordinator, validRecord, journalKey };
+  if(typeof module==='object'&&module.exports)module.exports=root.PCG_MAP_ACTIONS;
 })(typeof window !== 'undefined' ? window : globalThis);

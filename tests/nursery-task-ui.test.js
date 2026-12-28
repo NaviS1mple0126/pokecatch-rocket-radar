@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 function choose(box,value,checked=true){box.onchange({target:{value,checked}});}
-function page(memory,scope='native-a',openGrowth=true,extra=[],paddingHooks){
+function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
   const arms=[],reads=[],eggCalls=[],returns=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
@@ -48,17 +48,17 @@ async function start(a){
 }
 test('明确授权后同账号刷新不进插件页也自动接管；暂停和账号隔离',async()=>{
   const memory={},a=page(memory);await start(a);
-  const b=page(memory,'native-a',false);b.nativeOpen(false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);assert.deepEqual(b.eggCalls,[]);
+  const b=page(memory,'42:123|all',false);b.nativeOpen(false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);assert.deepEqual(b.eggCalls,[]);
   b.nativeIdle(true);b.foreground(false);b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,1);
-  const c=page(memory,'native-b');await wait();c.h.advance(1500);c.h.tick();await wait();assert.match(c.get('pc-nursery-task-queue').innerHTML,/尚未添加/);assert.equal(c.arms.length,0);
+  const c=page(memory,'43:123|all');await wait();c.h.advance(1500);c.h.tick();await wait();assert.match(c.get('pc-nursery-task-queue').innerHTML,/尚未添加/);assert.equal(c.arms.length,0);
   b.get('pc-nursery-task-start').onclick();await wait();
-  const d=page(memory,'native-a',false);await wait();d.h.advance(1500);d.h.tick();await wait();assert.equal(d.arms.length,0);
+  const d=page(memory,'42:123|all',false);await wait();d.h.advance(1500);d.h.tick();await wait();assert.equal(d.arms.length,0);
 });
 for(const verified of [false,true])test('刷新上次操作'+(verified?'明确确认后继续':'不明则停止，不重复执行'),async()=>{
   const memory={},a=page(memory);await start(a);
   const k=Object.keys(memory).find(k=>k.includes('nursery.session.v2')),r=memory[k],at=Date.now()-10000;
-  r.pending={id:'pending',intent:{scope:'native-a',kind:'add',uid:'chosen',observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'native-a',observedAt:at,residents:[]}};
-  const b=page(memory,'native-a',false);if(verified)b.completeAdd();await wait();b.h.advance(1500);b.h.tick();await wait();
+  r.pending={id:'pending',intent:{scope:'42:123|all',kind:'add',uid:'chosen',observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'42:123|all',observedAt:at,residents:[]}};
+  const b=page(memory,'42:123|all',false);if(verified)b.completeAdd();await wait();b.h.advance(1500);b.h.tick();await wait();
   assert.equal(b.arms.length,verified?1:0);assert.equal(memory[k].active,verified);assert.equal(memory[k].pending?.id,verified?undefined:'pending');
 });
 
@@ -76,7 +76,7 @@ test('两份名单独立、优先级上下调整、模式及连续收蛋一起�
  assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].queue.map(q=>q.uid),['second','chosen']);
  assert.deepEqual(a.arms[0].parents.map(q=>q.uid),['parent','ditto']);assert.equal(a.arms[0].mode,'auto');assert.equal(a.arms[0].eggs,true);
  assert.equal(get('parent-add').disabled,true);
- const b=page(memory,'native-a',false);await wait();b.h.advance(1500);b.h.tick();await wait();
+ const b=page(memory,'42:123|all',false);await wait();b.h.advance(1500);b.h.tick();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0],a.arms[0]);
 });
 
@@ -84,7 +84,7 @@ test('四只在训不影响亲代选择，在任意原生页面配置，安全�
  const bonus=[{uid:'team-1',id:133,level:30,shiny:true,breedingEligible:true,location:'team',eligible:false},
    {uid:'full',id:6,level:100,breedingEligible:true,location:'pc'},
    ...Array.from({length:150},(_,i)=>({uid:'pc-'+i,id:i===149?143:39,level:10,breedingEligible:true,location:'pc'}))];
- const memory={},a=page(memory,'native-a',true,bonus),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,bonus),get=k=>a.get('pc-nursery-task-'+k);
  a.fillResidents();a.nativeOpen(false);a.nativeIdle(false);await wait();a.h.advance(1500);a.h.tick();await wait();a.h.advance(1000);a.h.tick();
  assert.match(get('parent-target').innerHTML,/百变怪/);
  for(const uid of ['chosen','second','parent','fourth']){get('train-search').value=String(({chosen:4,second:25,parent:1,fourth:7})[uid]);get('train-search').oninput();choose(get('target'),uid);get('level').value='99';get('add').onclick();}
@@ -103,7 +103,7 @@ test('四只在训不影响亲代选择，在任意原生页面配置，安全�
 });
 
 test('自动喂果必须明确选择并保留库存；同账号刷新保留原授权，不要求进入培育屋',async()=>{
- const memory={},a=page(memory,'native-a'),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all'),get=k=>a.get('pc-nursery-task-'+k);
  a.nativeOpen(false);await wait();a.h.advance(1500);a.h.tick();
  assert.equal(get('feed-enable').checked,false);
  for(const u of ['ditto','parent']){choose(get('parent-target'),u);get('parent-add').onclick();}
@@ -115,14 +115,14 @@ test('自动喂果必须明确选择并保留库存；同账号刷新保留原�
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
  const task=a.arms[0].feed.breeding.targets[0].task;assert.ok(task);
  assert.deepEqual(a.arms[0].feed,{enabled:true,fruits:{'berry-oran':20,'berry-sitrus':5},fullOnly:false,breeding:{trainingParents:false,targets:[{id:1,quantity:3,parents:['parent'],allowNormal:false,task}]}});
- const b=page(memory,'native-a',false);b.nativeOpen(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ const b=page(memory,'42:123|all',false);b.nativeOpen(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
 });
 
 test('地下通道自己的合格蛋亲代满屋时仍可搜索添加，等待返回，刷新同账号保留独立授权',async()=>{
  const ug={uid:'ug-parent',id:143,level:30,shiny:true,breedingEligible:true,location:'underground',eligible:false},
        noLay={uid:'ug-no-lay',id:4,level:30,shiny:false,breedingEligible:false,location:'underground',eligible:false};
- const bonus=[ug,noLay],memory={},a=page(memory,'native-a',true,bonus),get=k=>a.get('pc-nursery-task-'+k);
+ const bonus=[ug,noLay],memory={},a=page(memory,'42:123|all',true,bonus),get=k=>a.get('pc-nursery-task-'+k);
  a.fillResidents();a.nativeOpen(false);a.nativeIdle(false);await wait();a.h.advance(1500);a.h.tick();await wait();
  get('parent-search').value='卡比兽';get('parent-search').oninput();
  assert.match(get('parent-target').innerHTML,/ug-parent.*地下通道.*等待返回/);
@@ -137,10 +137,10 @@ test('地下通道自己的合格蛋亲代满屋时仍可搜索添加，等待�
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await get('start').onclick();await wait();
  assert.equal(a.arms.length,1);a.nativeIdle(true);a.h.advance(1500);a.h.tick();await wait();await wait();
  assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents.map(m=>m.uid),['ug-parent','ditto']);
- const b=page(memory,'native-a',false,bonus);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
+ const b=page(memory,'42:123|all',false,bonus);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
  assert.match(b.get('pc-nursery-task-parents').innerHTML,/地下通道.*等待返回/);
  assert.equal(b.get('pc-nursery-task-parent-count').textContent,'2');
- const c=page(memory,'native-b',true,bonus);await wait();c.h.advance(1500);c.h.tick();await wait();
+ const c=page(memory,'43:123|all',true,bonus);await wait();c.h.advance(1500);c.h.tick();await wait();
  assert.equal(c.get('pc-nursery-task-parent-count').textContent,'0');assert.equal(c.arms.length,0);
 });
 
@@ -150,7 +150,7 @@ test('蛋亲市场价值按实际常规蛋种稀有度查找、热门前5按不�
    mk('snorlax-parent',143,143,'rare',95),mk('rare3',131,131,'rare',90),mk('rare4',115,115,'rare',85),
    mk('rare5',142,142,'rare',80),mk('rare6',127,127,'rare',70),mk('big-common',6,4,'common',500,'rare'),
    {uid:'unknown-market',id:252,level:20,breedingEligible:true,location:'pc',rarity:'rare'}];
- const a=page({},'native-a',true,extra),get=k=>a.get('pc-nursery-task-'+k);
+ const a=page({},'42:123|all',true,extra),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();a.h.advance(1000);a.h.tick();
  get('parent-rarity').value='rare';get('parent-rarity').onchange();get('parent-market').value='top5';get('parent-market').onchange();
  const opts=get('parent-target').innerHTML;
@@ -167,11 +167,11 @@ const sessionKey=memory=>Object.keys(memory).find(k=>k.includes('nursery.session
 const queueKey=memory=>Object.keys(memory).find(k=>k.includes('nursery.queue.v1'));
 function pendingAdd(memory,active=false){
  const k=sessionKey(memory),r=memory[k],at=Date.now()-10000;
- memory[k]={...r,active,pending:{id:'old-pending',intent:{scope:'native-a',kind:'add',uid:'chosen',speciesId:4,observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'native-a',observedAt:at,residents:[]}}};return k;
+ memory[k]={...r,active,pending:{id:'old-pending',intent:{scope:'42:123|all',kind:'add',uid:'chosen',speciesId:4,observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'42:123|all',observedAt:at,residents:[]}}};return k;
 }
 test('已暂停且上次结果不明，展示精确动作，核对确认后仅解除保护，必须再次开始',async()=>{
  const memory={},a=page(memory);await start(a);const k=pendingAdd(memory);
- const b=page(memory,'native-a'),get=k=>b.get('pc-nursery-task-'+k);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ const b=page(memory,'42:123|all'),get=k=>b.get('pc-nursery-task-'+k);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.equal(get('recovery').hidden,false);assert.match(get('recovery-title').textContent,/入驻.*小火龙/);
  assert.doesNotMatch(get('recovery-title').textContent,/chosen/);assert.equal(get('start').disabled,true);
  await get('recovery-release').onclick();assert.ok(memory[k].pending);assert.equal(b.arms.length,0);
@@ -185,7 +185,7 @@ test('已暂停且上次结果不明，展示精确动作，核对确认后仅�
 test('旧名单已改变的暂停记录按自身精确 UID 自动核实，不偷偷重新托管',async()=>{
  const memory={},a=page(memory);await start(a);const k=pendingAdd(memory);
  memory[queueKey(memory)]={queue:[{uid:'second',id:25,target:80,shiny:true}],parents:[],mode:'auto',feed:{enabled:false,fruits:{},fullOnly:false}};
- const b=page(memory,'native-a');b.completeAdd();await wait();b.h.advance(1500);b.h.tick();await wait();await wait();b.h.advance(2500);b.h.tick();await wait();await wait();
+ const b=page(memory,'42:123|all');b.completeAdd();await wait();b.h.advance(1500);b.h.tick();await wait();await wait();b.h.advance(2500);b.h.tick();await wait();await wait();
  assert.ok(b.reads.some(ids=>ids.length===1&&ids[0]==='chosen'),'待核实动作 UID 独立于新名单');
  assert.equal(memory[k].pending,null);assert.equal(memory[k].active,false);assert.equal(b.arms.length,0);
  const get=k=>b.get('pc-nursery-task-'+k);assert.equal(get('recovery').hidden,true);assert.match(get('queue').innerHTML,/皮卡丘/);
@@ -193,15 +193,15 @@ test('旧名单已改变的暂停记录按自身精确 UID 自动核实，不偷
 });
 test('本账号损坏记录明确核对才可解除，其他账号记录不能覆盖；未选果提示不误报日志异常',async()=>{
  const memory={},a=page(memory);await start(a);const k=sessionKey(memory);memory[k]={...memory[k],active:false,pending:{bad:true}};
- const b=page(memory,'native-a'),get=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ const b=page(memory,'42:123|all'),get=k=>b.get('pc-nursery-task-'+k);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.match(get('recovery-title').textContent,/损坏/);assert.equal(get('recovery').hidden,false);
  get('recovery-ack').checked=true;get('recovery-ack').onchange();await get('recovery-release').onclick();await wait();
  assert.equal(memory[k].pending,null);assert.equal(memory[k].active,false);assert.equal(b.arms.length,0);
  get('feed-enable').checked=true;get('feed-enable').onchange();await get('start').onclick();assert.match(get('message').textContent,/至少一种/);
- memory[k]={...memory[k],scope:'native-b'};
- const c=page(memory,'native-a'),getC=k=>c.get('pc-nursery-task-'+k);await wait();c.h.advance(1500);c.h.tick();await wait();await wait();
+ memory[k]={...memory[k],scope:'43:123|all'};
+ const c=page(memory,'42:123|all'),getC=k=>c.get('pc-nursery-task-'+k);await wait();c.h.advance(1500);c.h.tick();await wait();await wait();
  assert.match(getC('recovery-title').textContent,/账号无法确认/);assert.equal(getC('recovery-release').hidden,true);
- await getC('start').onclick();assert.equal(memory[k].scope,'native-b');assert.equal(c.arms.length,0);
+ await getC('start').onclick();assert.equal(memory[k].scope,'43:123|all');assert.equal(c.arms.length,0);
 });
 
 test('空名单仅收蛋/喂果在任意页立即登记授权；路闪临界与原生安全门独立保持，恢复后才真正收蛋',async()=>{
@@ -256,7 +256,7 @@ test('用户界面托管缺少百变怪时直接提示配置，无需误等战�
 });
 
 test('真实内容入口：远离闪点时已准备的培育动作先于下一垫步重开；进入近窗口后恢复路闪优先',async()=>{
- const hooks={},a=page({},'native-a',true,[],hooks),get=k=>a.get('pc-nursery-task-'+k);
+ const hooks={},a=page({},'42:123|all',true,[],hooks),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();a.get('pc-road-auto-recommend').onclick();
  a.readyEgg();get('collect').checked=true;get('collect').onchange();
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
@@ -290,16 +290,16 @@ test('真实内容入口：原生快照读取跨毫秒且短暂旧数据，保�
 });
 
 test('开始时自动选择可用异色百变怪，刷新保持准确个体；其他账号不继承',async()=>{
- const memory={},a=page(memory,'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();
  a.nativeIdle(false);choose(get('parent-target'),'parent');get('parent-add').onclick();
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});
  await get('start').onclick();await wait();
  assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents,[{uid:'auto-shiny',autoDitto:true},{uid:'parent'}]);
  assert.match(get('auto-ditto-note').textContent,/自动百变怪.*异色.*固定/);
- const b=page(memory,'native-a',false,[],{autoDitto:true});await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
+ const b=page(memory,'42:123|all',false,[],{autoDitto:true});await wait();b.h.advance(1500);b.h.tick();await wait();await wait();
  assert.deepEqual(b.arms[0].parents,a.arms[0].parents);
- const c=page(memory,'native-b',true,[],{autoDitto:true});await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.arms.length,0);
+ const c=page(memory,'43:123|all',true,[],{autoDitto:true});await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.arms.length,0);
 });
 test('托管运行中可更改训练和亲代、模式、收蛋与催果保留，自动重授权同方案无需暂停',async()=>{
  const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);
@@ -313,12 +313,12 @@ test('托管运行中可更改训练和亲代、模式、收蛋与催果保留�
  get('feed-enable').checked=true;get('feed-enable').onchange();assert.match(get('message').textContent,/至少一种催产果子/);
  get('feed-berry-oran').checked=true;get('feed-berry-oran').onchange();await wait();await wait();assert.equal(a.arms.at(-1).feed.enabled,true);
  get('reserve-berry-oran').value='17';get('reserve-berry-oran').onchange();await wait();await wait();assert.equal(a.arms.at(-1).feed.fruits['berry-oran'],17);
- const b=page(memory,'native-a',false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();assert.deepEqual(b.arms.at(-1),a.arms.at(-1));
+ const b=page(memory,'42:123|all',false);await wait();b.h.advance(1500);b.h.tick();await wait();await wait();assert.deepEqual(b.arms.at(-1),a.arms.at(-1));
 });
 test('编辑方案等待持久化期间点击暂停优先，不自动开启新权限',async()=>{
  const memory={},a=page(memory),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);await start(a);const count=a.arms.length;
  get('breed').onclick();get('start').onclick();await wait();await wait();
- assert.equal(a.arms.length,count);const b=page(memory,'native-a',false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,0);
+ assert.equal(a.arms.length,count);const b=page(memory,'42:123|all',false);await wait();b.h.advance(1500);b.h.tick();await wait();assert.equal(b.arms.length,0);
 });
 
 test('待原生结果核实期间只暂锁授权编辑，不锁搜索；结束后可修改并继续托管',async()=>{
@@ -334,13 +334,13 @@ test('待原生结果核实期间只暂锁授权编辑，不锁搜索；结束�
 });
 
 test('手选非异色百变怪不被可用自动异色替换',async()=>{
- const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);
+ const a=page({},'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);
  await wait();a.h.advance(1500);a.h.tick();await wait();for(const uid of ['ditto','parent']){choose(get('parent-target'),uid);get('parent-add').onclick();}
  await get('start').onclick();assert.deepEqual(a.arms.at(-1).parents,[{uid:'ditto'},{uid:'parent'}]);assert.match(get('auto-ditto-note').textContent,/手选优先/);
 });
 
 test('运行中手动选择可用普通百变怪替换已在位的自动异色，只将原精确在位Ditto纳入仅退回权限',async()=>{
- const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);
+ const a=page({},'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.nativeIdle(false);
  await wait();a.h.advance(1500);a.h.tick();await wait();choose(get('parent-target'),'parent');get('parent-add').onclick();
  await get('start').onclick();await wait();a.seatAuto();a.h.advance(1500);a.h.tick();await wait();
  choose(get('parent-target'),'ditto');get('parent-add').onclick();await wait();await wait();
@@ -377,7 +377,7 @@ test('训练名单删除同一精灵仍是蛋亲时不撤出，并保留原收�
 });
 
 test('自动收蛋偏好独立于运行授权，勾选未开始也记住，暂停不清除，取消勾选后刷新保持关闭',async()=>{
- const memory={},open=async(scope='native-a')=>{const p=page(memory,scope);await wait();p.h.advance(1500);p.h.tick();await wait();return p;};
+ const memory={},open=async(scope='42:123|all')=>{const p=page(memory,scope);await wait();p.h.advance(1500);p.h.tick();await wait();return p;};
  const a=await open(),get=(p,k)=>p.get('pc-nursery-task-'+k);
  assert.equal(get(a,'collect').checked,false);
  get(a,'collect').checked=true;get(a,'collect').onchange();await wait();
@@ -388,7 +388,7 @@ test('自动收蛋偏好独立于运行授权，勾选未开始也记住，暂�
  const c=await open();assert.equal(get(c,'collect').checked,true);assert.equal(c.arms.length,0);
  get(c,'collect').checked=false;get(c,'collect').onchange();await wait();assert.equal(memory[queueKey(memory)].collectEggs,false);
  assert.equal((await open()).get('pc-nursery-task-collect').checked,false);
- assert.equal((await open('native-b')).get('pc-nursery-task-collect').checked,false);
+ assert.equal((await open('43:123|all')).get('pc-nursery-task-collect').checked,false);
 });
 
 test('旧版收蛋授权记忆兼容；已保存偏好与活动授权冲突时不自动收蛋',async()=>{
@@ -416,7 +416,7 @@ test('新版自动模式满蛋且无训练，只取回已授权的在位成员�
 
 test('训练默认显示未满级异色，已升阶优先，切换原有筛选仍能添加其他成员',async()=>{
  const mk=(uid,level,rank,shiny)=>({uid,id:25,level,rank,shiny,breedingEligible:true,location:'pc'});
- const a=page({},'native-a',true,[mk('ready-ranked',70,2,true),mk('rank-zero',70,0,true),mk('normal-ranked',70,2,false),mk('full-ranked',100,5,true),mk('unknown-ranked',70,null,true)],{newFilters:true}),get=k=>a.get('pc-nursery-task-'+k);
+ const a=page({},'42:123|all',true,[mk('ready-ranked',70,2,true),mk('rank-zero',70,0,true),mk('normal-ranked',70,2,false),mk('full-ranked',100,5,true),mk('unknown-ranked',70,null,true)],{newFilters:true}),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();
  assert.equal(get('train-shiny').value,'shiny');assert.equal(get('train-levels').value,'unfinished');
  const choices=get('target').innerHTML;
@@ -428,7 +428,7 @@ test('训练默认显示未满级异色，已升阶优先，切换原有筛选�
  get('train-levels').value='max';get('train-levels').onchange();assert.match(get('target').innerHTML,/full-ranked/);
 });
 test('后台已授权收蛋在等待阶段不重复读展示快照，就绪后仍在隐藏页执行及核实',async()=>{
- const a=page({},'native-a');a.h.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>'native-a';
+ const a=page({},'42:123|all');a.h.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>'42:123|all';
  await wait();a.h.advance(1500);a.h.tick();await wait();
  a.get('pc-nursery-task-collect').checked=true;await a.get('pc-nursery-task-start').onclick();await wait();assert.equal(a.arms.length,1);
  a.get('pc-tab-today').onclick();a.get('pc-nursery-task-queue').getClientRects=()=>[];a.reads.length=0;
@@ -474,13 +474,13 @@ test('真实培育屋：靛莓果单独开启、设置保留数、同账号刷�
  for(const uid of ['ditto','parent']){choose(get('parent-target'),uid);get('parent-add').onclick();}
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);
  assert.deepEqual(a.arms[0].feed,{enabled:false,fruits:{},fullOnly:false,shinyReserve:2,shinyPolicy:'smart',breeding:{trainingParents:false,targets:[{id:1,quantity:3,parents:['parent'],allowNormal:false,task:a.arms[0].feed.breeding.targets[0].task}]}});
- const b=page(memory,'native-a',false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
+ const b=page(memory,'42:123|all',false);b.nativeIdle(false);await wait();b.h.advance(1500);b.h.tick();await wait();
  assert.equal(b.arms.length,1);assert.deepEqual(b.arms[0].feed,a.arms[0].feed);
 });
 
 test('优先级在分页前生效，跨页勾选只写一次名单并保留用户选择顺序',async()=>{
  const memory={},extra=Array.from({length:72},(_,i)=>({uid:'member-'+i,id:25,level:i===71?89:10,rank:i===71?2:0,shiny:true,location:'pc',breedingEligible:true}));
- const a=page(memory,'native-a',true,extra),get=k=>a.get('pc-nursery-task-'+k);
+ const a=page(memory,'42:123|all',true,extra),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();
  get('manage-train').onclick();get('pick').onclick();get('level').value='95';
  const rows=get('target').innerHTML;
@@ -515,7 +515,7 @@ test('批量核对失败不部分添加，繁育批量加入仍支持百变怪�
 
 test('同蛋种共用目标数量、实际家族余量限制、孵化后确认及重建独立任务',async()=>{
  const mk=(u,id,extra={})=>({uid:u,id,eggSpecies:175,familyKey:'family175',familyRemaining:3,level:60,shiny:true,breedingEligible:true,location:'pc',...extra});
- const memory={},a=page(memory,'native-a',true,[mk('kiss',468),mk('tic',176),mk('unverified',133,{eggSpecies:133,familyRemaining:null})]),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,[mk('kiss',468),mk('tic',176),mk('unverified',133,{eggSpecies:133,familyRemaining:null})]),get=k=>a.get('pc-nursery-task-'+k);
  const advance=async()=>{await wait();a.h.advance(1600);a.h.tick();await wait();};
  await advance();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss');choose(get('parent-target'),'tic');get('parent-add').onclick();await wait();
  const key=queueKey(memory),goal=()=>memory[key].feed.breeding.targets[0],task=goal().task;assert.ok(task);
@@ -547,7 +547,7 @@ test('未来预测默认折叠，显式打开只读取12枚授权亲代，切屏
  let eggIndex=10;
  a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=(uids,horizon)=>{
   calls.push({uids:Array.from(uids),horizon});
-  return {scope:'native-a',eggIndex,known:true,conditional:true,rows:Array.from({length:20},(_,offset)=>({offset,eggIndex:eggIndex+offset,opportunities:[{uid:'parent',eggId:1,deterministic:true,classification:offset?'berry-only':'natural'},{uid:'second',eggId:25,deterministic:true,classification:'natural'}]}))};
+  return {scope:'42:123|all',eggIndex,known:true,conditional:true,rows:Array.from({length:20},(_,offset)=>({offset,eggIndex:eggIndex+offset,opportunities:[{uid:'parent',eggId:1,deterministic:true,classification:offset?'berry-only':'natural'},{uid:'second',eggId:25,deterministic:true,classification:'natural'}]}))};
  };
  const advance=async()=>{a.h.advance(1500);a.h.tick();await wait();};
  await advance();assert.equal(calls.length,0);a.get('pc-panel').hidden=false;
@@ -567,7 +567,7 @@ test('最后一个繁育授权移除时只保留一次在位退回，不加入�
  get('parents').onclick({target:{dataset:{remove:'0'}}});await wait();assert.deepEqual(memory[key].parents,[]);assert.deepEqual(memory[key].queue.map(q=>[q.uid,q.retireOnly]),[['parent',true]]);
 });
 test('仅训练兼任可实际配置异色百变怪，并标记繁育运行中',async()=>{
- const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.seatOther();a.seatAuto();
+ const a=page({},'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);a.seatOther();a.seatAuto();
  await wait();a.h.advance(1500);a.h.tick();await wait();choose(get('target'),'parent');get('level').value='90';get('add').onclick();get('training-parents').checked=true;get('training-parents').onchange();
  a.projection({eggs:[],known:true,eggIndex:10,boostQueued:0,opportunities:[{uid:'parent',eggId:1,shiny:false,withBerry:false,deterministic:true,seated:true,classification:'ordinary',capacity:{known:true,remaining:1,familyKey:'test'}}]});
  await get('start').onclick();await wait();a.h.advance(1500);a.h.tick();await wait();assert.equal(get('breeding-state').textContent,'运行中');assert.match(get('queue').innerHTML,/兼任亲代/);
@@ -589,21 +589,21 @@ test('升级保留已启用每蛋靛莓果策略，切换智能后才改变，�
  el('belue-enable').checked=false;el('belue-enable').onchange();await wait();assert.equal(memory[key].feed.shinyPolicy,undefined);assert.equal(memory[key].feed.shinyReserve,undefined);assert.equal(b.arms.length,0);
 });
 test('仅繁育且只有训练名单，显式允许兼任才安排可用百变怪',async()=>{
- const a=page({},'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);await wait();a.h.advance(1500);a.h.tick();await wait();
+ const a=page({},'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);await wait();a.h.advance(1500);a.h.tick();await wait();
  choose(get('target'),'chosen');get('level').value='99';get('add').onclick();get('breed').onclick();get('training-parents').checked=true;get('training-parents').onchange();
  await get('start').onclick();await wait();assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents,[{uid:'auto-shiny',autoDitto:true}]);assert.equal(a.arms[0].mode,'breed');
 });
 
 test('长繁育名单中目标编辑即时打开并恢复滚动；证据缺失时就地提示，重新核实才允许保存',async()=>{
  const extra=Array.from({length:36},(_,i)=>({uid:'parent-long-'+i,id:175+i,eggSpecies:175+i,familyRemaining:3,level:60,shiny:true,breedingEligible:true,location:'pc'}));
- const memory={},a=page(memory,'native-a',true,extra),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,extra),get=k=>a.get('pc-nursery-task-'+k);
  await wait();a.h.advance(1500);a.h.tick();await wait();get('manage-parent').onclick();get('pick').onclick();
  for(const m of extra)choose(get('parent-target'),m.uid);
  get('parent-add').onclick();await wait();a.h.advance(1600);a.h.tick();await wait();
  const cfg=()=>memory[queueKey(memory)],goal=()=>cfg().feed.breeding.targets.find(t=>t.id===210);
  assert.equal(cfg().feed.breeding.targets.length,36);assert.equal(goal().quantity,3);
  const nav=a.h.ctx.PCG_NATIVE_NAVIGATION,read=nav.nurseryInventory;
- nav.nurseryInventory=r=>r.uids?.includes('parent-long-35')?{scope:'native-a',complete:false}:read(r);
+ nav.nurseryInventory=r=>r.uids?.includes('parent-long-35')?{scope:'42:123|all',complete:false}:read(r);
  const body=a.get('pc-body');body.scrollTop=1220;
  let focused=0,scrolled=0;get('goal-title').focus=()=>focused++;get('goal-editor').scrollIntoView=()=>scrolled++;
  get('parents').onclick({target:{dataset:{goal:'210'}}});assert.equal(get('goal-editor').hidden,false);assert.equal(get('parents').hidden,false);assert.equal(body.scrollTop,1220);assert.equal(focused,1);assert.equal(scrolled,1);
@@ -629,7 +629,7 @@ test('默认按各家族最大名额，待孵闪占位；本体稀有度不与�
    {uid:'unknown-rarity',id:133,eggSpecies:133,rarity:null,familyKey:'family133',familyRemaining:1},
    {uid:'full',id:172,eggSpecies:172,rarity:'common',familyKey:'family172',familyRemaining:0,familyState:'full'}
  ].map(x=>({level:70,location:'pc',shiny:true,breedingEligible:true,...x}));
- const memory={},a=page(memory,'native-a',true,rows),get=k=>getParent(a,k);
+ const memory={},a=page(memory,'42:123|all',true,rows),get=k=>getParent(a,k);
  const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
  const eggs=[{uid:'b-already-waiting',id:143,shinyState:'shiny',parentUid:null,familyKey:'family143',exactForm:true,eggIndex:9}];
  a.projection({eggs});await tick();get('manage-parent').onclick();get('pick').onclick();
@@ -654,7 +654,7 @@ test('默认按各家族最大名额，待孵闪占位；本体稀有度不与�
 
 test('波克比家族已有两只异色并有同蛋种待孵一枚，新任务累计目标2、实际还可补1；已核实不显示重试，刷新不改手填数量',async()=>{
  const parents=[{uid:'kiss175',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:90,shiny:true,breedingEligible:true,location:'pc'}];
- const memory={},a=page(memory,'native-a',true,parents),get=k=>getParent(a,k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
+ const memory={},a=page(memory,'42:123|all',true,parents),get=k=>getParent(a,k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
  const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
  const egg={uid:'old-togepi-egg',id:175,shinyState:'predicted-shiny',parentUid:'different-parent',familyKey:'family175',exactForm:true,eggIndex:9};
  a.projection({eggs:[egg]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss175');get('parent-add').onclick();await wait();
@@ -674,7 +674,7 @@ test('波克比家族已有两只异色并有同蛋种待孵一枚，新任务�
 });
 test('同族不同蛋种、同蛋种缺少精确证据不能按可接纳的现存蛋计入新目标',async()=>{
  for(const e of [{id:176,exactForm:true,eggIndex:9},{id:175,exactForm:false,eggIndex:9},{id:175,exactForm:true,eggIndex:null}]){
-  const m={uid:'kiss',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:80,shiny:true,breedingEligible:true,location:'pc'},memory={},a=page(memory,'native-a',true,[m]),get=k=>getParent(a,k);
+  const m={uid:'kiss',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:80,shiny:true,breedingEligible:true,location:'pc'},memory={},a=page(memory,'42:123|all',true,[m]),get=k=>getParent(a,k);
   a.projection({eggs:[{uid:'egg-other',familyKey:'family175',shinyState:'shiny',...e}]});await wait();a.h.advance(1500);a.h.tick();await wait();
   get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'kiss');get('parent-add').onclick();await wait();assert.equal(memory[queueKey(memory)].feed.breeding.targets[0].quantity,1);
  }
@@ -682,7 +682,7 @@ test('同族不同蛋种、同蛋种缺少精确证据不能按可接纳的现�
 
 test('波克比旧累计目标1已有一枚watch，第二枚同种待孵可纳入扩容到2且额外产蛋需求为0',async()=>{
  const m={uid:'togepi-kiss',id:468,eggSpecies:175,familyKey:'family175',familyRemaining:2,level:80,shiny:true,breedingEligible:true,location:'pc'};
- const memory={},a=page(memory,'native-a',true,[m]),get=k=>getParent(a,k);
+ const memory={},a=page(memory,'42:123|all',true,[m]),get=k=>getParent(a,k);
  const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
  const egg=(uid,eggIndex)=>({uid,id:175,shinyState:'shiny',familyKey:'family175',exactForm:true,eggIndex});
  a.projection({eggs:[egg('one',8),egg('two',9)]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),m.uid);get('parent-qty').value='1';get('parent-add').onclick();await wait();
@@ -693,7 +693,7 @@ test('波克比旧累计目标1已有一枚watch，第二枚同种待孵可纳�
 });
 
 test('繁育卡直接置顶、移除绑定实际UID；旧索引与个体不一致不执行',async()=>{
- const memory={},a=page(memory,'native-a',true,[{uid:'other-p',id:25,eggSpecies:25,familyRemaining:2,level:40,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>getParent(a,k);
+ const memory={},a=page(memory,'42:123|all',true,[{uid:'other-p',id:25,eggSpecies:25,familyRemaining:2,level:40,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>getParent(a,k);
  await wait();a.h.advance(1500);a.h.tick();await wait();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'parent');choose(get('parent-target'),'other-p');get('parent-add').onclick();await wait();
  const list=()=>memory[queueKey(memory)].parents.map(x=>x.uid);
  assert.deepEqual(list(),['parent','other-p']);assert.match(get('parents').innerHTML,/data-top="1" data-uid="other-p"/);assert.match(get('parents').innerHTML,/data-remove="0" data-uid="parent"/);
@@ -705,7 +705,7 @@ test('繁育卡直接置顶、移除绑定实际UID；旧索引与个体不一�
 
 test('折叠卡只总结首选亲代下一枚：不借用后备亲代的自然闪预测，详情仍保留其操作',async()=>{
  const mons=[['lead',468],['reserve',176]].map(([uid,id])=>({uid,id,eggSpecies:175,familyKey:'family175',familyRemaining:3,level:70,shiny:true,breedingEligible:true,location:'pc'}));
- const a=page({},'native-a',true,mons),get=k=>getParent(a,k),tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
+ const a=page({},'42:123|all',true,mons),get=k=>getParent(a,k),tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
  await tick();get('manage-parent').onclick();get('pick').onclick();for(const m of mons)choose(get('parent-target'),m.uid);get('parent-add').onclick();await wait();
  a.projection({eggs:[],known:true,opportunities:mons.map((m,i)=>({uid:m.uid,eggId:175,classification:i?'natural':'ordinary',deterministic:true,capacity:{known:true,remaining:3,owned:1,familyKey:'family175'}}))});
  for(let i=0;i<4;i++)await tick();const card=get('parents').innerHTML;
@@ -732,7 +732,7 @@ test('名单预览在原生图片完成加载、裁切或降级后不再重建�
 });
 
 test('新增亲代勾选即按真实家族空位和待孵蛋预览，加入前不授权也不修改名单',async()=>{
- const memory={},a=page(memory,'native-a',true,[{uid:'roselia',id:315,eggSpecies:406,eggFamily:'family406',familyRemaining:3,level:100,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,[{uid:'roselia',id:315,eggSpecies:406,eggFamily:'family406',familyRemaining:3,level:100,shiny:true,breedingEligible:true,location:'pc'}]),get=k=>a.get('pc-nursery-task-'+k);
  a.get('pc-panel').hidden=false;a.get('pc-growth-panel').hidden=false;a.get('pc-growth-nursery-body').hidden=false;
  const advance=async(ms=1600)=>{await wait();a.h.advance(ms);a.h.tick();await wait();};
  await advance();a.projection({eggs:[{uid:'existing',id:406,shinyState:'shiny',familyKey:'family406',exactForm:true,eggIndex:8},{uid:'other',id:407,shinyState:'shiny',familyKey:'family406',exactForm:true,eggIndex:9}]});
@@ -751,7 +751,7 @@ test('新增亲代勾选即按真实家族空位和待孵蛋预览，加入前�
 });
 
 test('前台托管等待不重复读取展示快照，首页不循环全库，打开选择器才刷新库存',async()=>{
- const a=page({},'native-a'),get=k=>a.get('pc-nursery-task-'+k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
+ const a=page({},'42:123|all'),get=k=>a.get('pc-nursery-task-'+k),nav=a.h.ctx.PCG_NATIVE_NAVIGATION;
  let inventoryReads=0;const read=nav.nurseryInventory;nav.nurseryInventory=(args)=>{if(!args.uids?.length&&!args.ids?.length)inventoryReads++;return read(args);};
  await start(a);a.nativeIdle(false);a.reads.length=0;inventoryReads=0;
  for(let n=0;n<24;n++){a.h.advance(500);a.h.tick();await wait();}
@@ -775,7 +775,7 @@ test('托管设置的低频细项默认折叠，开启果子时展开，重进�
 });
 
 test('自动轮换目标超出可信未来范围时：首页直达目标设置，不偷偷开启训练兼任或普通自由繁育',async()=>{
- const memory={},a=page(memory,'native-a',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);
+ const memory={},a=page(memory,'42:123|all',true,[],{autoDitto:true}),get=k=>a.get('pc-nursery-task-'+k);
  a.seatOther();a.seatAuto();await wait();a.h.advance(1600);a.h.tick();await wait();
  get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'parent');get('parent-qty').value='2';get('parent-add').onclick();await wait();
  a.projection({eggs:[],known:true,source:'native-local',eggIndex:10,boostQueued:0,opportunities:[{uid:'parent',eggId:1,shiny:false,withBerry:false,deterministic:true,seated:true,classification:'ordinary',capacity:{known:true,remaining:3,familyKey:'family1'}}],bridges:[]});
@@ -784,4 +784,38 @@ test('自动轮换目标超出可信未来范围时：首页直达目标设置�
  const button=get('ordinary-setting');assert.equal(button.hidden,false);assert.match(button.textContent,/未来闪蛋未核实.*管理目标/);
  const key=queueKey(memory);assert.equal(memory[key].feed.breeding.trainingParents,false);assert.equal(memory[key].feed.breeding.targets[0].allowNormal,false);
  button.onclick();assert.match(get('parents').innerHTML,/改目标/);assert.equal(memory[key].feed.breeding.targets[0].allowNormal,false);
+});
+
+
+test('繁育卡无需改目标：实际孵化后再交换出头盖龙，自动重新核实累计量及剩余；缺亲代给原因',async()=>{
+ const m={uid:'rampardos',id:409,eggSpecies:408,familyRemaining:2,familyOwned:1,level:100,shiny:true,breedingEligible:true,location:'pc'};
+ const memory={},a=page(memory,'42:123|all',true,[m]),get=k=>getParent(a,k);
+ const tick=async()=>{await wait();a.h.advance(1500);a.h.tick();await wait();};
+ const op=(ids,remaining)=>({uid:m.uid,eggId:408,classification:'ordinary',deterministic:true,capacity:{known:true,owned:ids.length,ownedUids:ids,remaining,familyKey:'family408'}});
+ const egg={uid:'egg-408',id:408,shinyState:'shiny',familyKey:'family408',exactForm:true,eggIndex:9};
+ a.projection({eggs:[egg],opportunities:[op([m.uid],2)]});await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),m.uid);get('parent-add').onclick();await wait();
+ for(let i=0;i<4;i++)await tick();
+ assert.match(get('parents').innerHTML,/还需产出 1 颗.*已获 0 · 待孵 1 · 目标 2/);
+ a.projection({eggs:[],opportunities:[op([m.uid,egg.uid],1)],watchedUids:[egg.uid],ownedMatchesKnown:true,ownedMatches:[{uid:egg.uid,id:408,shiny:true}]});
+ for(let i=0;i<4;i++)await tick();
+ assert.match(get('parents').innerHTML,/还需产出 1 颗.*已获 1 · 待孵 0 · 目标 2/);
+ a.projection({eggs:[],opportunities:[op([m.uid],2)],watchedUids:[],ownedMatchesKnown:true,ownedMatches:[]});
+ for(let i=0;i<3;i++)await tick();
+ assert.match(get('parents').innerHTML,/还需产出 2 颗.*已获 0 · 待孵 0 · 目标 2/);
+ a.projection({eggs:[],opportunities:[{uid:m.uid,eggId:null,reason:'亲代不在当前背包或培育屋',capacity:{known:false,reason:'亲代不在当前背包或培育屋'}}]});
+ await tick();assert.match(get('parents').innerHTML,/亲代不在当前库存/);assert.match(get('parents').innerHTML,/亲代不在当前背包或培育屋/);assert.equal(a.arms.length,0);
+});
+
+test('真实内容入口：往返缓存丢弃旧前台凭证，凭持久授权恢复；未决动作不重放',async()=>{
+ for(const pending of [false,true]){
+  const memory={},a=page(memory);await start(a);
+  const k=Object.keys(memory).find(k=>k.startsWith('pcg.nursery.session.v2.')),r=memory[k];
+  assert.equal(r.active,true);assert.equal(a.arms.length,1);
+  if(pending){const at=a.h.ctx.Date.now();memory[k]={...r,pending:{id:'bf-pending',intent:{scope:'42:123|all',kind:'add',uid:'chosen',observedAt:at,residentUids:[],hatched:0,eggUids:[]},before:{scope:'42:123|all',observedAt:at,residents:[]}}};}
+  a.h.lifecycle('pagehide',{persisted:true});await wait();assert.equal(memory[k].active,true);
+  a.h.advance(2000);a.h.lifecycle('pageshow',{persisted:true});await wait();
+  for(let i=0;i<4;i++){a.h.advance(1500);a.h.tick();await wait();}
+  if(pending){assert.equal(memory[k].active,false);assert.equal(memory[k].pending.id,'bf-pending');assert.equal(a.arms.length,1);}
+  else {assert.equal(memory[k].active,true);assert.equal(a.arms.length,2);}
+ }
 });

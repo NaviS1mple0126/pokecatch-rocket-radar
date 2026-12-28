@@ -785,17 +785,19 @@
         raids: project(o.raids, ['drawFrom'], () => ({ bossesToday: byRegion(todayKeys) })) })),
       trade: { on: tradeOn, caps: tradeCaps, reset1912: !!save.worldReset1912,
         day: project(save.worldDay, ['d'], o => ({ ns: Array.isArray(o.ns) ? o.ns.slice(0, 3).map(natural) : false })),
-        outs }
+        outs, postSlots:Array.isArray(outs)?root.PCG_TRADE_NATIVE?.shinyPostSlots?.(cfg?.WORLD_TRADE,[save.tradeOut,...(save.worldOuts||[])].filter(Boolean))??null:null }
     } };
   }
   // 原生交换报价条只读提示：不触发结算、不重算随机接取、不读取别人的交易。
   let tradeNoticeScope=null,tradeNoticeFloor=0;const tradeNoticeWatch=new Map(),tradeNoticeRecent=new Map();
   function tradeNoticeClear(){tradeNoticeScope=null;tradeNoticeWatch.clear();tradeNoticeRecent.clear();}
   function tradeNotice(c){
-    const {save}=c,account=scope(save),now=Date.now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(namespace,now,verified('trade'))??null,positive=n=>Number.isSafeInteger(n)&&n>0;
+    const {save}=c,account=scope(save),now=Date.now(),positive=n=>Number.isSafeInteger(n)&&n>0;
     const inactive=()=>({available:true,tradeNotice:{scope:account,active:false,offers:[],recent:[],legacyId:null}});
     if(tradeNoticeScope!==account||namespace.TabLock?.lost!==false){if(tradeNoticeScope)tradeNoticeFloor=now;tradeNoticeClear();tradeNoticeScope=account;}
     if(!account||namespace.TabLock?.lost!==false||namespace.CONFIG?.WORLD_TRADE?.ON!==true||namespace.App?.current!=='trade')return inactive();
+    const profile=verified('trade'),project=root.PCG_TRADE_FORECAST?.projectOffers?.(namespace,now,profile,profile?null:compatReason('trade'));
+    if(!project)return inactive();
     const raw=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),own=[],offerIds=new Set(),uids=new Set();
     if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||raw.length>20)return inactive();
     const offerId=id=>typeof id==='string'&&/^world-\d{1,16}$/.test(id);
@@ -803,10 +805,7 @@
       if(!o?.world)continue;
       if(!offerId(o.id)||offerIds.has(o.id)||!nurseryUid(o.mon?.uid)||uids.has(o.mon.uid)||!positive(o.mon.id))return inactive();
       offerIds.add(o.id);uids.add(o.mon.uid);
-      const expires=positive(o.expires)?o.expires:null,ready=Number.isFinite(o.ready)&&o.ready>0&&expires!=null&&o.ready<=expires?o.ready:null;
-      const verdict=o.sending?'sending':o.no===true?'returning':ready&&(o.ask==null||o.no===false)?'accepted':'waiting';
-      const forecast=verdict==='waiting'?root.PCG_TRADE_FORECAST?.estimate(o,namespace.WorldTrade,verified('trade')):null;
-      own.push({id:o.id,verdict,ready,expires,marketNow,mystery:o.myst===true,...(forecast?{forecast}:{})});
+      own.push(project(o));
       const want=positive(o.want)?o.want:positive(o.anyId)?o.anyId:null,old=tradeNoticeWatch.get(o.id),same=old?.uid===o.mon.uid&&old.give===o.mon.id&&old.want===want;
       tradeNoticeWatch.set(o.id,{id:o.id,uid:o.mon.uid,give:o.mon.id,want,shiny:!!o.mon.shiny,level:o.mon.level,npc:o.npc?.name,paid:same?old.paid:o.paid,at:same?old.at:now,beforeDex:same&&(save.tradeLog||[]).some(l=>l.tid===o.id&&l.uid===o.mon.uid&&l.at>=old.at)?old.beforeDex:root.PCG_TRADE_NATIVE?.targetCounts(namespace,save,{want}),lastSeen:now});
     }

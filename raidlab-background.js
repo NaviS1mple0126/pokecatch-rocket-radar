@@ -16,6 +16,8 @@
   let lease=null, cleanupFlight=null, offscreenClosing=null;
   const gone=e=>/no tab with id|invalid tab id|tab not found|invalid tab ID/i.test(String(e?.message||e));
   const disconnect=port=>{try{port?.disconnect();}catch{}};
+  const tell=(port,message)=>{try{port?.postMessage(message);}catch{}};
+  const issue=(port,reason)=>{if(port?.name==='pcg-raid-client')tell(port,{hostError:reason});};
   async function persist(value){
     lease=value;
     if(value)await sessionStore?.set({[key]:value});
@@ -146,10 +148,10 @@
   }
   function later(fn){if(cleanupTimer!==null)return;cleanupTimer=setTimeout(()=>{cleanupTimer=null;fn();},1000);}
   function enqueue(port,owner){
-    if(waiting){disconnect(port);return;}
+    if(waiting){issue(port,'已有模拟任务在排队，请稍后重试');disconnect(port);return;}
     const w={port,owner,dead:false,timer:null};
     waiting=w;
-    w.timer=setTimeout(()=>{if(waiting===w){waiting=null;w.dead=true;disconnect(port);}},15000);
+    w.timer=setTimeout(()=>{if(waiting===w){waiting=null;w.dead=true;issue(port,'等待旧模拟宿主退出超时，未开始本次模拟');disconnect(port);}},15000);
     port.onDisconnect.addListener(()=>{w.dead=true;if(waiting===w){waiting=null;clearTimeout(w.timer);}});
     startNext();
   }
@@ -165,22 +167,24 @@
       const {port}=w,token=(port.name==='pcg-elite-client'?'elite:':'raid:')+crypto.randomUUID();
       const s={client:port,host:null,owner:w.owner,token,tab:null,kind:null,documentId:null,ready:false,closed:false,create:null,switching:null,sent:false,close:null,readyTimer:null,handshakeTimer:null};
       active=s;
-      function close(){
+      function close(reason){
         if(s.closed)return;
-        s.closed=true;clearTimeout(s.readyTimer);clearTimeout(s.handshakeTimer);disconnect(s.host);disconnect(port);
+        s.closed=true;
+        if(typeof reason==='string')issue(port,reason);
+        clearTimeout(s.readyTimer);clearTimeout(s.handshakeTimer);disconnect(s.host);disconnect(port);
         Promise.allSettled([s.create,s.switching]).then(()=>finish(s));
       }
       s.close=close;
-      s.readyTimer=setTimeout(()=>{if(!s.ready)close();},20000);
+      s.readyTimer=setTimeout(()=>{if(!s.ready)close('模拟宿主启动或握手超时，未发送模拟请求');},20000);
       port.onDisconnect.addListener(close);
       port.onMessage.addListener(d=>{
         if(d?.ping===true)return;
         if(s.closed||!s.ready||!s.host||!(token.startsWith('elite:')?d?.name==='elite'&&['list','run'].includes(d.op):commands.has(d?.name))||!Number.isSafeInteger(d.id)||typeof d.token!=='string')return;
-        s.sent=true;try{s.host.postMessage(d);}catch{close();}
+        s.sent=true;try{s.host.postMessage(d);}catch{close('模拟请求传输中断，禁止自动重发');}
       });
       // 先落租约再创建，MV3 重启可找回已创建/正在创建的宿主。
       s.create=createHost(s);
-      s.create.catch(close);
+      s.create.catch(e=>close('模拟宿主创建失败：'+String(e?.message||e).slice(0,200)));
     }finally{starting=false;}
   }
   async function createHost(s){
@@ -202,9 +206,10 @@
         if(!s.ready&&!s.closed)s.handshakeTimer=setTimeout(()=>fallback(s),6000);
         return;
       }catch(e){
-        // 只有明确不支持且能证明没有任何离屏文档时，才降级为单一临时标签。
-        if(!s.nativeCreate?.settled||!unsupported(e)|| (await offscreenContexts()).length)throw e;
-        offscreenUnavailable=true;
+        // 创建调用已明确结束且原生上下文证明不存在离屏文档，才允许一次安全回退。
+        // 无论是平台不支持还是暂时创建失败，只要仍有文档或底层创建未结束，就绝不另开宿主。
+        if(!s.nativeCreate?.settled|| (await offscreenContexts()).length)throw e;
+        offscreenUnavailable=unsupported(e);
         // 如创建过程中端口已经关闭，finish 仍会清理租约。
       }
     }
@@ -226,7 +231,7 @@
   function fallback(s){
     if(active!==s||s.closed||s.ready||s.sent||s.kind!=='offscreen'||s.switching)return;
     clearTimeout(s.handshakeTimer);clearTimeout(s.readyTimer);
-    s.readyTimer=setTimeout(()=>{if(!s.ready)s.close();},28000);
+    s.readyTimer=setTimeout(()=>{if(!s.ready)s.close('回退模拟宿主启动超时，未发送模拟请求');},28000);
     const host=s.host;s.host=null;
     s.switching=Promise.resolve().then(async()=>{
       disconnect(host);
@@ -241,11 +246,11 @@
       offscreenUnavailable=true;s.documentId=null;
       await createTab(s);
     });
-    s.switching.catch(s.close);
+    s.switching.catch(e=>s.close('模拟宿主回退失败：'+String(e?.message||e).slice(0,200)));
   }
   function bindPort(s,port,offscreen){
     s.host=port;
-    port.onDisconnect.addListener(()=>{if(s.host!==port)return;if(offscreen&&!s.ready&&!s.sent){fallback(s);return;}s.close();});
+    port.onDisconnect.addListener(()=>{if(s.host!==port)return;if(offscreen&&!s.ready&&!s.sent){fallback(s);return;}s.close(s.sent?'模拟宿主计算连接中断，未自动重发':'模拟宿主握手连接中断');});
     let ready=!offscreen;
     function announce(){s.ready=true;clearTimeout(s.readyTimer);clearTimeout(s.handshakeTimer);s.client.postMessage({ready:true});}
     port.onMessage.addListener(d=>{

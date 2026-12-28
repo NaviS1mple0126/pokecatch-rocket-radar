@@ -150,8 +150,8 @@
     if(realtime&&['todo','in-progress'].includes(state)) {
       if(giftCounts) {cardHint='可送 '+number(giftCounts.sendable);meaning='';}
       else if(id==='trade'&&remaining!==null) {
-        value='可换 '+number(remaining)+' 次';meaning='';
-        cardHint=count(d.occupied)&&d.occupied>0?(remaining===0?'等待结算 · ':'')+'挂单占用 '+number(d.occupied):'';
+        value='余 '+number(remaining)+' 次额度';meaning='';
+        cardHint=(d.postSlots===0?'挂单已满 · ':remaining===0&&d.occupied?'等待结算 · ':'')+(count(d.occupied)&&d.occupied>0?'挂单占用 '+number(d.occupied):'');cardHint=cardHint.replace(/ · $/,'');
       } else if(p&&p.value<=p.limit&&['candy','bloc','under','raid'].includes(id)){
         if(id==='candy'&&nextStep==='可补跑') {value='可补跑';meaning='';cardHint='';}
         else {
@@ -272,7 +272,7 @@
   const evolutionItems={'sachet':'香囊','whipped-dream':'泡沫奶油','link-cable':'连接绳','fire-stone':'火之石','water-stone':'水之石','thunder-stone':'雷之石','leaf-stone':'叶之石','moon-stone':'月之石','sun-stone':'日之石','shiny-stone':'光之石','dusk-stone':'暗之石','dawn-stone':'觉醒之石','ice-stone':'冰之石','metal-coat':'金属膜','king-rock':'王者之证','kings-rock':'王者之证','deep-sea-tooth':'深海之牙','deep-sea-scale':'深海鳞片','razor-claw':'锐利之爪','razor-fang':'锐利之牙','reaper-cloth':'灵界之布','up-grade':'升级数据','upgrade':'升级数据','dragon-scale':'龙之鳞片','prism-scale':'美丽鳞片','shed-shell':'美丽空壳','soothe-bell':'安抚之铃','dubious-disc':'可疑补丁','electirizer':'电力增幅器','magmarizer':'熔岩增幅器','protector':'护具','oval-stone':'浑圆之石'};
   function evolutionView(raw){
     const entries=Array.isArray(raw?.entries)?raw.entries.slice(0,3).filter(x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&
-      validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item','training'].includes(x.kind)&&(x.kind!=='training'&&x.ready||x.kind==='training'&&!x.ready&&x.bonus===true&&count(x.level)&&x.level>0&&count(x.required)&&x.required>x.level&&x.required<=100&&['day','night'].includes(x.when)||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
+      validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item','training'].includes(x.kind)&&(x.kind!=='training'&&x.ready||x.kind==='training'&&!x.ready&&x.bonus===true&&count(x.level)&&x.level>0&&count(x.required)&&x.required>x.level&&x.required<=100&&(x.when===null||['day','night'].includes(x.when))||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
     return {entries,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null,trainingCount:count(raw?.trainingCount)?raw.trainingCount:0};
   }
   const alertTargets=new Set([...TASKS.map(([id])=>id),'eventhub','quick-road','quick-offline','quick-nursery','quick-berry']);
@@ -303,7 +303,7 @@
     const tasks = TASKS.map(([id, label]) => taskView(id, label, rows.find(r => r?.id === id), key, resetAt, !taskSnapshot));
     const trade=tasks.find(t=>t.id==='trade'),automation=overview?.trade;
     if(trade.realtime&&automation){
-      const state=automation.needsReview===true?'托管待核实':automation.pending===true?'托管等待结算':automation.active===true?'托管运行中':automation.enabled===true?'托管已开启':'';
+      const state=automation.recommendationOnly?(automation.needsReview?'交换待核实':automation.pending?'等待交换结算':automation.active?'应用方案中':''):(automation.needsReview===true?'托管待核实':automation.pending===true?'托管等待结算':automation.active===true?'托管运行中':automation.enabled===true?'托管已开启':'');
       if(state){
         trade.nextStep=[trade.nextStep||trade.compactHint,state].filter(Boolean).join(' · ');
         trade.cardHint=[trade.cardHint,automation.needsReview===true&&text(automation.reason)?state+'：'+text(automation.reason):state].filter(Boolean).join(' · ');
@@ -450,7 +450,7 @@
   </div>
     </details>
     <div id="pc-today-harvest-recent" class="pc-today-recent" hidden>${Array.from({length:5},(_,i)=>`<span role="img" id="pc-today-gain-${i}" hidden></span>`).join('')}<small id="pc-today-harvest-extra" hidden></small></div>
-    <p id="pc-today-harvest-dex"></p>
+    <p id="pc-today-harvest-dex" title="新登记图鉴含进化，仅统计已核实的新增登记，不等于新获得个体数"></p>
   </section>
   <details id="pc-today-sources" class="pc-today-more"><summary>详情 · 数据来源与统计口径</summary>
     <p><span id="pc-today-day">巴黎游戏日 · 待同步</span> · <span id="pc-today-reset">重置时间待核实</span></p>
@@ -530,7 +530,7 @@
 
       const item=evolutionItems[e.item]||'所需道具';
       const hint=e.kind==='training'?'去培养 · ':e.ready?(e.bonus?'查看进化 · 可补加成 · ':'查看进化 · 可补图鉴 · '):(e.buyable?'可购买'+item+'后进化 · ':'缺少'+item+' · 获取后进化 · ');
-      set('evolution-text',hint+monName(e.id)+(e.kind==='training'?' Lv.'+e.level+'→'+e.required+' · '+(e.when==='night'?'夜间':'白天'):'')+' → '+monName(e.to)+(value.count>1?' · '+(evoIndex+1)+'/'+rows.length+(value.count>rows.length?'（共'+value.count+'种，图鉴查看全部）':''):'')+'　›');
+      set('evolution-text',hint+monName(e.id)+(e.kind==='training'?' Lv.'+e.level+'→'+e.required+(e.when?' · '+(e.when==='night'?'夜间':'白天'):''):'')+' → '+monName(e.to)+(value.count>1?' · '+(evoIndex+1)+'/'+rows.length+(value.count>rows.length?'（共'+value.count+'种，图鉴查看全部）':''):'')+'　›');
       const primary=get('evolution-first');if(primary){primary.disabled=typeof navigator.openEvolution!=='function';primary.onclick=()=>{
         const fresh=lastModel?.evolution?.entries?.find(x=>x.uid===e.uid&&x.to===e.to&&x.scope===e.scope);
         let result=null;if(fresh)try{result=navigator.openEvolution?.(fresh);}catch{}

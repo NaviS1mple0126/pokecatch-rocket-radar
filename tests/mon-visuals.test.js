@@ -138,3 +138,7 @@ test('隐藏果子管理不生成逐秒卡片 DOM，重新打开即绘制最新�
  for(let i=0;i<3;i++)ctx.PCG_BERRY_UI.update(el,state);assert.equal(writes,0);
  hidden=false;ctx.PCG_BERRY_UI.update(el,{...state,rows:[{...state.rows[0],amount:2,remaining:1000}]});assert.equal(writes,1);assert.match(raw,/×2/);assert.match(raw,/0:00:01/);
 });
+
+test('图片加载期间只显示原有占位，成功标记后显示原生图片，失败仍保留降级逻辑',()=>{
+ assert.match(source('nursery.css'),/\.pc-mon-thumb>img:not\(\[data-pcg-mon-ready\]\)\{visibility:hidden\}/);
+});

@@ -49,6 +49,24 @@ test('离线能力证明：无关更新继续，相关更新只暂停对应功�
   assert.deepEqual(asObj(await x.C.inspect(x.data,'0123456789')),{});
  }
 });
+test('游戏缓存迟到时按需退避，读写能力共享核验，恢复无需刷新或联网',async()=>{
+ const x=env(fixture,{worker:true}),ns=modules(),f=x.C.bind(x.url,ns);
+ let now=1000,calls=0;
+ const match=x.e.caches.match;
+ x.e.Date={now:()=>now};
+ x.e.caches.match=async()=>{calls++;if(calls===1)return undefined;if(calls===2)throw Error('cache busy');return match();};
+ assert.equal(f('trade',ns),null);
+ await wait(()=>/自动复查/.test(f.reason('trade')));
+ now+=4999;for(let i=0;i<50;i++)assert.equal(f('egg',ns),null);
+ assert.equal(calls,1);now++;
+ assert.equal(f('egg',ns),null);await wait(()=>/自动复查/.test(f.reason('egg')));
+ now+=29999;assert.equal(f('trade',ns),null);assert.equal(calls,2);
+ now++;for(const cap of ['trade','timing','egg','withdraw'])assert.equal(f(cap,ns),null);
+ await wait(()=>f('trade',ns)===latest);
+ assert.equal(calls,3);assert.equal(f.reason('trade'),null);assert.equal(x.fetches.length,0);
+ ns.WorldTrade.speed=()=>0.5;now+=600000;
+ assert.equal(f('trade',ns),null);assert.match(f.reason('trade'),/模块已变化/);assert.equal(calls,3);
+});
 test('同一页面只异步核实一次；不跨命名空间/运行函数复用，缓存失败有明确诊断',async()=>{
  const x=env(),ns=modules(),f=x.C.bind(x.url,ns);
  assert.equal(f('trade',{}),null);assert.equal(f('timing',ns),null);
@@ -72,7 +90,10 @@ test('真实玩家入口：未来构建先不显示交易预测，单次本机�
  ns.Screens.trade={};const o={id:'world-'+start,at:start,expires:start+7200000,world:true,mon:{id:10,uid:'give',shiny:true},
   want:1,tx:10,tp:0,tf:0,sure:false,ready:0};h.set({...h.get(),worldOuts:[o],tradeLog:[]});const original=JSON.stringify(h.get());
  const read=()=>h.bridge.tradeNotice().offers[0];
- assert.equal(read().forecast,undefined);await wait(()=>read().forecast?.outcome==='return');assert.equal(read().verdict,'waiting');
+ const pending=read();assert.equal(pending.forecast,undefined);assert.match(pending.forecastReason,/正在/);
+ await wait(()=>read().forecast?.outcome==='return');assert.equal(read().verdict,'waiting');assert.equal(read().forecastReason,undefined);
+ ns.WorldTrade.speed=()=>0.7;
+ const changed=read();assert.equal(changed.forecast,undefined);assert.match(changed.forecastReason,/模块已变化/);
  assert.equal(JSON.stringify(h.get()),original);assert.deepEqual(h.calls,[]);assert.equal(x.fetches.length,1);
 });
 

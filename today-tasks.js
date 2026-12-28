@@ -209,8 +209,8 @@
       return row('trade', finished && !occupied ? 'done' : occupied ? 'in-progress' : 'todo',
         progress(total, limit, 'completed'), occupied ? '已成交 ' + total + ' 次，另有 ' + occupied + ' 个挂单占用额度（尚未成交）'
           : finished ? '今日交换额度已用完' : '按三个稀有度额度分别计算，成交才算完成',
-        { breakdown, details: { confirmed: total, occupied, available }, priority: waiting ? 'wait' : finished ? 'done' : 'start',
-          nextStep: waiting ? '等待结算 · 挂单占用 ' + occupied : finished ? '已完成' : '可用 ' + available + ' 次' + (occupied ? ' · 挂单占用 ' + occupied : '') });
+        { breakdown, details: { confirmed: total, occupied, available,...(natural(data.postSlots)?{postSlots:data.postSlots}:{}) }, priority: waiting ? 'wait' : finished ? 'done' : 'start',
+          nextStep: waiting ? '等待结算 · 挂单占用 ' + occupied : finished ? '已完成' : '剩余额度 ' + available + ' 次' + (occupied ? ' · 挂单占用 ' + occupied : '') });
     }
     const tasks = trusted ? [dailyRun('candy', '糖果工厂'), dailyRun('bloc', '口味方块'), under(), raid(), trade(), gifts()]
       : Object.keys(labels).map(id => unknown(id, snapshot?.lost ? '游戏活动权已丢失，等待实时来源' : '游戏时钟或实时数据待核对'));

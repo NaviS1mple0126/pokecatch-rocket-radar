@@ -162,3 +162,16 @@ test('紧凑首页最多三个机会：四个可立即进化时保留一个当�
 });
 
 test('v0.6.35进化资格与旧版适配等价：夜间条件及香囊库存均使用原生查询，未验证 profile 拒绝',()=>{const h=game();h.night(true);const before=JSON.stringify(h.s);for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a'])A.deepEqual(h.read(null,build),h.read());h.s.items.sachet=0;for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a'])A.deepEqual(h.read(null,build),h.read());A.equal(h.read(null,'unknown'),null);A.equal(JSON.stringify(h.s),before.replace('"sachet":1','"sachet":0'));});
+
+test('水跃鱼 Lv.5 普通等级进化有属性收益时提醒培养；达16级切换为可进化，已登记不重复',()=>{
+ const h=game();h.s.mons=[{uid:'mudkip',id:258,level:5,shiny:true}];
+ h.ns.EVOLUTIONS[258]=[{to:259,level:16}];h.g.DEX[258]={};h.g.DEX[259]={};
+ Object.assign(h.g,{shinyDexIds:()=>[259],capFor:()=>100,reached:()=>true,evoBlocked:()=>false,levelEvolution:m=>m.level>=16?h.ns.EVOLUTIONS[258][0]:null});
+ const v=h.read();A.deepEqual(v.entries,[{uid:'mudkip',id:258,to:259,bonus:true,kind:'training',ready:false,level:5,required:16,when:null}]);
+ const {load}=require('./helpers.cjs'),c=load(),ui=c.PCG_TODAY_UI,els=new Map(),get=id=>{if(!els.has(id))els.set(id,{dataset:{},hidden:false,textContent:'',removeAttribute(){}});return els.get(id);};
+ const calls=[],view=ui.bind({querySelector:()=>({querySelector:get})},{canNavigate:()=>true,navigate:()=>false,openEvolution:e=>{calls.push(e);return {ok:true};}});
+ view.render(null,null,{evolution:v},scope);A.equal(get('#pc-today-evolution').hidden,false);A.match(get('#pc-today-evolution-text').textContent,/去培养.*水跃鱼.*5→16.*沼跃鱼/);
+ A.doesNotMatch(get('#pc-today-evolution-text').textContent,/白天|夜间/);
+ get('#pc-today-evolution-first').onclick();A.equal(calls[0].uid,'mudkip');
+ h.s.mons[0].level=16;A.equal(h.read().entries[0].ready,true);h.s.dex[259]={shiny:true};A.equal(h.read().count,0);
+});

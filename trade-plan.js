@@ -114,7 +114,7 @@
   }
   // Pure batch preview. Promised incoming mons cover future collection targets, but never
   // justify selling an actual individual or spending money that has not arrived.
-  function batch(snapshot,{budget,allDex=true,maxSteps=8,automatic=false}={}){
+  function batch(snapshot,{budget,allDex=true,maxSteps=8,automatic=false,recommendation=false}={}){
     const empty=(reason,ready=false)=>({ready,reason,scope:snapshot?.scope??null,day:snapshot?.day??null,steps:[],cost:0,byWallet:{},remainingQuotas:[],remainingSlots:null});
     const ni=n=>Number.isSafeInteger(n)&&n>=0, text=v=>typeof v==='string'&&v.length>0&&v.length<=128;
     const source=snapshot?.stock,inv=root.PCG_SHINY_INVENTORY;
@@ -140,6 +140,8 @@
       while(graph.parent.has(id)&&!seen.has(id)){seen.add(id);id=graph.parent.get(id);}
       return id;
     };
+    // 推荐只使用真实接收物种的初始阶段；形态无显式进化边时回到其基础物种判定。
+    const initial=id=>!graph.parent.has(id)&&!graph.parent.has(root.PC_FORM_DATA?.[id]?.base??root.PC_DATA?.[id]?.b??id)&&id<70000;
     const activeFamilies=new Set(),occupiedReceive=new Set(),promises=[],usedIds=new Set(original.keys()),usedOffers=new Set();
     let serial=0;
     const promised=id=>{
@@ -183,10 +185,10 @@
           if(row.kind!==kind||!held.has(row.uid)||!count||!(quota.get(row.tier)>0)||(kind==='instant'&&usedOffers.has(row.offerId)))continue;
           if(single&&!(row.tier===0&&mon?.lowSingleton===true&&source.dex[row.give]?.shiny&&root.PCG_TRADE_SINGLETON?.lowFamily(row.give)&&mon.importantSupport!==true&&row.valueLabel==='低价值重复')){protectedGive=true;continue;}
           eligibleGive=true;
-          if(activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive))continue;
+          if(activeFamilies.has(family(row.receive))||occupiedReceive.has(row.receive)||recommendation&&!initial(row.receive))continue;
           if(!gains.has(row.receive))gains.set(row.receive,{gain:current.gain(row.receive),bonusGain:current.bonusGain(row.receive)});
           const {gain,bonusGain}=gains.get(row.receive);
-          if(!integer(gain)||!ni(bonusGain)||(!allDex||automatic)&&!bonusGain)continue; usefulTarget=true;
+          if(!integer(gain)||!ni(bonusGain)||(!allDex||automatic||recommendation)&&!bonusGain)continue; usefulTarget=true;
           if(row.fee>budget-cost||row.fee>wallets.get(row.walletKey))continue;affordable=true;
           if(!safeLoss.has(row.give)){
             realStock ||= promises.length ? inv.create({...source,mons:actual}) : current;
@@ -194,10 +196,10 @@
           }
           if(!safeLoss.get(row.give)){protectedGive=true;continue;}
           const stockMode=single?'singleton':'duplicate',giveRank=single?2:row.valueLabel==='低价值重复'?0:row.valueLabel==='高潜力重复'?3:1;
-          candidates.push({...row,gain,bonusGain,stockMode,giveRank,...(automatic&&kind==='post'?{opportunity:opportunity(row)}:{}),valueLabel:single?'低价值单闪':row.valueLabel});
+          candidates.push({...row,gain,bonusGain,stockMode,giveRank,...((automatic||recommendation)&&kind==='post'?{opportunity:opportunity(row)}:{}),valueLabel:single?'低价值单闪':row.valueLabel});
         }
-        const comparable=automatic&&kind==='post'&&candidates.every(row=>row.opportunity!=null);
-        candidates.sort((a,b)=>(automatic&&kind==='post'?compareOpportunity(a,b,comparable):0)||b.bonusGain-a.bonusGain||b.gain-a.gain||(automatic?a.fee-b.fee:0)||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0)||(a.demandMinutes??0)-(b.demandMinutes??0):0)||a.valueScore-b.valueScore||
+        const comparable=(automatic||recommendation)&&kind==='post'&&candidates.every(row=>row.opportunity!=null);
+        candidates.sort((a,b)=>((automatic||recommendation)&&kind==='post'?compareOpportunity(a,b,comparable):0)||b.bonusGain-a.bonusGain||b.gain-a.gain||((automatic||recommendation)?a.fee-b.fee:0)||a.giveRank-b.giveRank||(kind==='post'?Number(b.matchSure===true)-Number(a.matchSure===true):0)||a.fee-b.fee||(kind==='post'?(b.demand??0)-(a.demand??0)||(a.demandMinutes??0)-(b.demandMinutes??0):0)||a.valueScore-b.valueScore||
           a.want-b.want||a.uid.localeCompare(b.uid)||String(a.offerId??'').localeCompare(String(b.offerId??'')));
         const next=candidates[0];if(!next)break;
         steps.push(next);actual=actual.filter(m=>m.uid!==next.uid);promised(next.receive);
@@ -207,7 +209,7 @@
       }
     }catch{return empty('库存边际收益或进化价值待核实');}
     const reason=steps.length?'已核实可补图鉴的安全交换':![...quota.values()].some(n=>n>0)?'今日交换额度已用尽或待核实':
-      !snapshot.immediate.length&&!snapshot.slots?'挂单空位已满':!eligibleGive?(snapshot.safeGiveCount===0||protectedGive||baseOptions.length?'没有可安全换出的重复闪或低价值单闪':snapshot.usefulTargetCount===0?'暂无未补图鉴目标':'暂无可核实的安全匹配'):!usefulTarget?(automatic?'暂无可增加属性的异色交换':'暂无未补图鉴目标'):!affordable?'检查费用上限和地区余额':'没有可安全换出的重复闪或低价值单闪';
+      !snapshot.immediate.length&&!snapshot.slots?'挂单空位已满':!eligibleGive?(snapshot.safeGiveCount===0||protectedGive||baseOptions.length?'没有可安全换出的重复闪或低价值单闪':snapshot.usefulTargetCount===0?'暂无未补图鉴目标':'暂无可核实的安全匹配'):!usefulTarget?(recommendation?'暂无可增加属性的初始阶段异色目标':automatic?'暂无可增加属性的异色交换':'暂无未补图鉴目标'):!affordable?'检查费用上限和地区余额':'没有可安全换出的重复闪或低价值单闪';
     return {ready:true,reason,scope:snapshot.scope,day:snapshot.day,steps,cost,byWallet:Object.fromEntries(byWallet),
       remainingQuotas:[0,1,2].map(tier=>({tier,available:quota.get(tier)??null})),remainingSlots};
   }

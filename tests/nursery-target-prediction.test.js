@@ -34,7 +34,7 @@ test('actual UID/source distinguishes server-confirmed, unconfirmed, duplicate a
 });
 test('family capacity uses actual shiny pool including escrow, and actual target duplicate rule for special cases',()=>{
  const c=setup(),m=c.save.mons[0];
- assert.deepEqual(P.family(c,m),{known:true,eggId:1,familyKey:'["all",1]',owned:1,cap:4,remaining:3,reason:null});
+ assert.deepEqual(P.family(c,m),{known:true,eggId:1,familyKey:'["all",1]',owned:1,ownedUids:['spark'],cap:4,remaining:3,reason:null});
  c.config.PENSION.ONE_ONLY=[1];c.game.famPool=()=>[{uid:'escrow',id:1,shiny:true}];c.game.isDup=()=>true;
  assert.equal(P.family(c,m).remaining,0);
  c.forms.LIST=[{base:1,female:true}];assert.equal(P.family(c,m).known,false);
@@ -220,4 +220,11 @@ test('single projection indexes each native region once; new projection immediat
  c.save.mons=c.save.mons.filter(m=>m.id!==200||!m.shiny);g.isDup=m=>m.id!==200;
  const fresh=P.project(c);assert.equal(pools,2);assert.equal(fresh.opportunities[0].capacity.known,true);
  assert.equal(fresh.opportunities[0].capacity.remaining,4);assert.equal(fresh.opportunities[1].capacity.remaining,0);
+});
+
+
+test('亲代被交易移出当前背包时返回具体缺失原因，而不是将其当作未知闪蛋',()=>{
+ const c=setup();c.save.mons=c.save.mons.filter(m=>m.uid!=='spark');
+ const row=P.project(c).opportunities.find(o=>o.uid==='spark');
+ assert.equal(row.reason,'亲代不在当前背包或培育屋');assert.equal(row.capacity.known,false);assert.equal(row.deterministic,false);
 });

@@ -104,7 +104,7 @@ function harness(options = {}) {
   const read = () => current;
   const manager = ctx.PCG_BERRY_AUTO.create({ read, clock: () => time,
     storage: options.storage || { get: async () => ({ [ctx.PCG_BERRY_AUTO.STORAGE_KEY]: stored }), set: async value => { writes.push(value); stored = value[ctx.PCG_BERRY_AUTO.STORAGE_KEY]; } },
-    canRun: options.canRun || (() => true),
+    canRun: options.canRun || (() => true),peekPending:options.peekPending,resetPending:options.resetPending,
     use: options.use || (async (key, valid) => {
       if (!valid()) return { ok: false };
       calls.push(key);
@@ -353,4 +353,15 @@ test('未确认消费不在冷却结束后重复；库存扣一与有效期增�
   assert.equal(h.manager.canSpend(h.read(),'starf-berry'),true);
   assert.equal(second.manager.reset('starf-berry'),true);
   assert.ok(second.manager.availableAt('starf-berry')>=now+30000);
+});
+
+test('刷新后的共享待核实果子在原名单外也显示；未授权重置不清日志，明确操作后仍不立即重吃',async()=>{
+ let shared=null,clears=0;
+ const h=harness({peekPending:async()=>shared,resetPending:async r=>{assert.equal(r.id,shared.id);clears++;shared=null;return true;}});
+ shared={id:'pending',proof:rules.proof(h.read(),'starf-berry',now)};
+ await h.manager.sync(h.read());assert.equal(h.manager.state(h.read()).rows.find(x=>x.key==='starf-berry').blocked,true);
+ h.manager.select('starf-berry',true);await h.manager.tick();assert.equal(h.calls.length,0);
+ assert.equal(h.manager.reset('starf-berry'),false);assert.equal(clears,0);
+ assert.equal(await h.manager.reset('starf-berry',true),true);assert.equal(clears,1);
+ await h.manager.tick();assert.equal(h.calls.length,0);
 });

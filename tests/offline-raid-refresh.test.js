@@ -31,9 +31,9 @@ function harness(options = {}) {
   const c = { Date: Clock, setInterval(fn,ms) { intervals.push({fn,ms}); }, CustomEvent: class{constructor(type,options={}){this.type=type;this.detail=options.detail;}}, dispatchEvent:e=>{emitted.push(e);},
     setTimeout: (fn, ms) => { timers.set(++serial, { fn, due: now + ms }); return serial; }, clearTimeout: id => timers.delete(id),
     addEventListener: (name, fn) => { events[name] = fn; },
-    location: { href: 'https://pokecatch-online.app/', reload() { reloads++; }, replace() { replacements++; } },
+    location: { href: 'https://pokecatch-online.app/', origin:'https://pokecatch-online.app', pathname:'/', reload() { reloads++; }, replace() { replacements++; } },
     localStorage: { getItem: () => JSON.stringify(save) },
-    chrome: { storage: { local: { get: async key => {reads.push(key);return Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]]));}, set: async values => Object.assign(data, values) } } },
+    chrome: { storage: { local: { get: async key => {reads.push(key);return Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]]));}, set: async values => {Object.assign(data,values);options.onWrite?.(values);} } } },
     navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
     PCG_NATIVE_NAVIGATION:{captureStatus:()=>({lost:false,cloud:sync,catchup:false,simulating:false})},
     PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
@@ -46,6 +46,13 @@ function harness(options = {}) {
       querySelector: selector => selector === '.title-fx,.sleep-fx' ? title ? {} : null :
         !title && selector.includes('button[data-screen]') ? {} : null }
   };
+  let coordinate=null,runtime=null;
+  if(options.coordinated){
+    runtime=options.runtime||require('./operation-port-fixture.cjs').runtime(c.chrome.storage.local);
+    c.chrome.runtime=runtime;c.URL=URL;
+    c.PCG_OPERATION_CLIENT={create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
+    c.PCG_BERRIES={scope:s=>String(require('../road-shiny.js').hash(s.trainer.since+':'+s.trainer.id))+'|all'};
+  }
   c.window = c; vm.createContext(c); vm.runInContext(script, c);
   async function runTick() {
     let done = false;
@@ -57,7 +64,7 @@ function harness(options = {}) {
     }
     return { done, promise };
   }
-  return { c, data, tasks, elements, events, emitted, reads, intervals, runTick, get, job,
+  return { c, data, tasks, elements, events, emitted, reads, intervals, coordinate,runtime,runTick, get, job,
     advance: async () => { await flush(); const next = [...timers].sort((a, b) => a[1].due - b[1].due)[0];
       if (next) { now = next[1].due; timers.delete(next[0]); next[1].fn(); } },
     setTitle: value => { title = value; },setConflict:value=>{conflict=value;},setSync:value=>{sync=value;},finishCapture, elapse: ms => { now += ms; }, setSave: value => { save = value; }, save: () => save,
@@ -618,4 +625,26 @@ test('原生普通神兽已登记但失去真实个体后再次进入捕获区�
   else assert.equal(h.data[JOB],null,mode);
   await h.runTick();await work;
  }
+});
+
+test('跨标签每日异色团战：持久任务暂停同账号在线消费，另一账号不被误锁，真实返回才释放',async()=>{
+ const h=harness({coordinated:true}),scope='17:42|all',client=require('../operation-client.js').create;
+ const online=client(h.runtime,{module:'candy'});
+ assert.equal((await online.run(scope,()=>assert.fail('离线任务不能被在线消费穿插'))).acquired,false);
+ assert.equal((await online.run('17:99|all',()=>true)).value,true);
+ const r=await h.runTick();assert.equal(r.done,true);await r.promise;
+ assert.equal(h.stats().clicks,1,JSON.stringify({job:h.data[JOB],error:h.get('#error').textContent,status:h.get('#status').textContent}));assert.equal(h.data[JOB],null);
+ assert.equal((await online.run(scope,()=>true)).value,true);
+});
+test('跨镜像离线凭证被占用时不预测、不点击；持久 continueIssued 后断开不会重放',async()=>{
+ const h=harness({coordinated:true}),scope='17:42|all',client=require('../operation-client.js').create;
+ const other=client(h.runtime,{module:'offline'}),hold=await other.hold(scope);
+ assert.equal(hold.acquired,true);const r=await h.runTick();assert.equal(r.done,true);await r.promise;
+ assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);await hold.release();
+ let b;
+ b=harness({coordinated:true,onWrite:values=>{if(values[JOB]?.phase==='settle'&&values[JOB]?.continueIssued===true)void b.coordinate.cancel();}});
+ const run=await b.runTick();assert.equal(run.done,true);await run.promise;
+ assert.equal(b.stats().clicks,0);assert.equal(b.data[JOB].continueIssued,true,JSON.stringify({job:b.data[JOB],error:b.get('#error').textContent,status:b.get('#status').textContent}));
+ const next=harness({coordinated:true,data:b.data,runtime:b.runtime});const after=await next.runTick();assert.equal(after.done,true);await after.promise;
+ assert.equal(next.stats().clicks,0);assert.ok(next.data[JOB]);
 });

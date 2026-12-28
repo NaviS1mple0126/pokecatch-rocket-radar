@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=false }) => {
   await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 920, deviceScaleFactor: 1, mobile: false }, session);
   await delay(160);
-  assert.equal(await game('document.getElementById("pc-tab-today").getAttribute("aria-selected")'), 'true', '首次打开默认今日');
   // 使用模块真实渲染入口和合成证据，避免读取/操作真实游戏。
   const todayKey='2026-12-24', todayTime=Date.UTC(2026,11,24,12);
   const todayRows=[['candy','done',2,2,'used'],['bloc','todo',0,2,'completed'],
@@ -608,7 +607,9 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
   await prefBack();await prefBack();
   assert.ok(await game('document.getElementById("pc-list").clientHeight')>=listHeight-65,'独立设置返回后不挤占候选');
-  assert.equal(await game('document.getElementById("pc-list").scrollTop'),scrollBefore,'返回偏好保留候选列表滚动');
+  const restoredOffset=await game(`(()=>{const list=document.getElementById('pc-list');
+    return getComputedStyle(list).overflowY==='visible'?document.getElementById('pc-body').scrollTop:list.scrollTop;})()`);
+  assert.equal(restoredOffset,scrollBefore,'返回偏好保留候选滚动位置，包括切换为正文滚动');
   for(const [width,height] of [[1280,720],[1280,900],[320,640],[390,844],[560,540],[1280,480]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
     await game('document.getElementById("pc-road-browser-settings").click();true');

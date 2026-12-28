@@ -79,3 +79,21 @@ test('窄窗程序直达子页时只横移二级导航，不挪动正文纵向�
   assert.equal(rank.attrs['aria-selected'],'true');
  }finally{if(previous===undefined)delete globalThis.PCG_RANKING;else globalThis.PCG_RANKING=previous;}
 });
+
+test('同种训练成员及同蛋种换位使用独立匿名 DOM 键，切换账号不得继承旧身份',()=>{
+ const ctx=require('./helpers.cjs').load(),html={innerHTML:'',onclick:null,onkeydown:null};
+ let live={trainer:{since:100,id:200}},s=state();
+ s.residents=[{...s.residents[0],uid:'secret-a'},{...s.residents[0],uid:'secret-b',level:41}];
+ s.eggs=[{...s.eggs[0],uid:'secret-egg-a',id:25},{...s.eggs[1],uid:'secret-egg-b',id:25}];
+ const nativeScope=()=>live.trainer.since+':'+live.trainer.id+'|all';
+ ctx.PCG_SAVE.read=()=>live;ctx.PCG_NATIVE_NAVIGATION={read:()=>live,nurseryStatus:()=>({...s,scope:nativeScope(),observedAt:Date.now()})};
+ const monitor=ctx.PCG_NURSERY_MONITOR.bind(()=>html);
+ const keys=()=>[...html.innerHTML.matchAll(/data-pcg-key="(resident:[0-9]+|egg:[0-9]+)"/g)].map(m=>m[1]);
+ monitor.pulse(true);const first=keys();assert.equal(new Set(first).size,4);assert.doesNotMatch(html.innerHTML,/secret-/);
+ s.residents.reverse();s.eggs.reverse();monitor.pulse(true);
+ assert.deepEqual(keys(),[first[1],first[0],first[3],first[2]]);
+ s.eggs[0].shinyState='shiny';monitor.pulse(true);
+ assert.deepEqual(keys(),[first[1],first[0],first[3],first[2]],'实际异色变化只替换图片，不重建蛋位');
+ live={trainer:{since:100,id:201}};monitor.pulse(true);
+ assert.equal(keys().some(k=>first.includes(k)),false);
+});

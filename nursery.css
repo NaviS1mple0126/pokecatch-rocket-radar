@@ -44,6 +44,7 @@
 #pc-hud .pc-mon-thumb>img[data-pcg-mon-art]{image-rendering:auto}
 #pc-hud .pc-mon-thumb:has(img[data-pcg-mon-ready])>svg{display:none}
 #pc-hud .pc-mon-thumb>img[hidden]{display:none}
+#pc-hud .pc-mon-thumb>img:not([data-pcg-mon-ready]){visibility:hidden}
 #pc-hud .pc-nursery-slot,#pc-hud .pc-nursery-egg-progress{background:linear-gradient(135deg,#3a3c45,#303139);border-color:#646572;padding:8px}
 #pc-hud .pc-nursery-slot small,#pc-hud .pc-nursery-egg-progress small{color:#d4deed}
 #pc-hud .pc-nursery-slot{min-height:62px;gap:5px}

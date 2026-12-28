@@ -133,7 +133,7 @@
   }
   function bind($,options){
     const get=k=>$('pc-nursery-task-'+k),native=root.PCG_NATIVE_NAVIGATION,storage=root.chrome?.storage?.local;
-    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false,recovery=null,needsDiagnosis=false,recoveryAt=0,autoRestart=false,collectReady=false,collectPreference=false;
+    let scope='',queue=[],parents=[],mode='auto',feed=normalizeFeed(null),loaded=false,loadedData=false,revision=0,view=null,lastOptions='',lastRows='',lastParentOptions='',lastParents='',message='等待读取库存',write=Promise.resolve(),latest=0,restore=null,transitioning=false,recovery=null,needsDiagnosis=false,recoveryAt=0,autoRestart=false,collectReady=false,collectPreference=false,suspended=false,resync=false;
     let inventory=new Map(),scan=null,inventoryAt=0,inventoryReady=false,inventoryError=false,inventoryUnlocked=null,visibleIds={train:new Set(),parent:new Set()};
     const picker={train:{prefix:'train-',target:'target',page:0},parent:{prefix:'parent-',target:'parent-target',page:0}};
     let page='home',kind='train',sorting=false,expanded='',drag=null,goalEditor=null,futureKey='',futureAt=0;
@@ -223,7 +223,8 @@
       return rows.size===uids.length?uids.map(uid=>rows.get(uid)):null;
     }
     const key=()=>scope?'pcg.nursery.queue.v1.'+String(root.PCG_ROAD_SHINY.hash(scope)):'';
-    const journal=root.PCG_NURSERY_RESUME.create(storage,s=>'pcg.nursery.session.v2.'+String(root.PCG_ROAD_SHINY.hash(s)));
+    const coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'nursery'})||{alive:()=>false,run:async()=>({acquired:false,reason:'后台培育操作协调暂不可用'}),hold:async()=>({acquired:false,reason:'后台培育操作协调暂不可用'})};
+    const journal=root.PCG_NURSERY_RESUME.create(storage,s=>'pcg.nursery.session.v2.'+String(root.PCG_ROAD_SHINY.hash(s)),undefined,coordinate);
     const ledger=root.PCG_NURSERY_TARGETS?.createLedger(storage,s=>'pcg.nursery.targets.v1.'+String(root.PCG_ROAD_SHINY.hash(s)));
     function readCycle(uids,collect=false,feeding=false,forcePreview=false){
       const activeForecast=mode!=='train'&&(executor.enabled||restore?.active||autoRestart||transitioning)&&
@@ -234,7 +235,7 @@
       if(pulsing&&feeding){const expected=new Set(ids());if(uids.length===expected.size&&uids.every(u=>expected.has(u)))pulseSnapshot=observed;}
       return observed;
     }
-    const executor=root.PCG_NURSERY_EXECUTOR.create({doc:root.document,read:readCycle,guard:options.guard,lock:options.lock,unlock:options.unlock,journal,
+    const executor=root.PCG_NURSERY_EXECUTOR.create({doc:root.document,read:readCycle,guard:options.guard,lock:options.lock,unlock:options.unlock,journal,coordinate,
       arm:(s,q,c,p,m,f)=>native.nurseryArm(s,q,c,p,m,f),disarm:g=>native.nurseryDisarm(g),returnResident:(i,t,g)=>native.nurseryReturn(i,t,g),addResident:(i,g)=>native.nurseryAdd(i,g),eggAction:(i,g)=>native.nurseryEggAction(i,g),feedAction:(i,g)=>native.nurseryFeed(i,g),dismissResult:(i,g)=>native.nurseryDismiss(i,g),
       status:s=>{message=s.text;if(s.phase==='stopped')needsDiagnosis=true;if(!pulsing)renderStatus();}});
     const ids=()=>[...new Set([...queue,...parents].map(q=>q.uid))];
@@ -535,10 +536,12 @@
         for(const t of targets){
           const g=goalState(t),known=g&&!g.unknown&&nat(g.obtained)&&nat(g.reserved);
           const b=breedingView(),evidence=known&&nat(g.maxQuantity)&&nat(g.familyFree)&&nat(g.familyPending)&&nat(g.actualAvailable);
-          const familyInfo=evidence?'家族已拥有 '+(g.familyOwned??'待核实')+' · 家族原生空位 '+g.familyFree+' · 本家族待孵闪 '+g.familyPending+' · 实际还可补 '+g.actualAvailable:'家族当前空位待核实';
+          const familyOps=b?.opportunities?.filter(o=>t.parents.includes(o.uid))||[],missingParent=familyOps.length>0&&familyOps.every(o=>o.reason==='亲代不在当前背包或培育屋');
+          const proofReason=familyOps.find(o=>o.capacity?.known!==true)?.capacity?.reason;
+          const familyInfo=evidence?'家族已拥有 '+(g.familyOwned??'待核实')+' · 家族原生空位 '+g.familyFree+' · 本家族待孵闪 '+g.familyPending+' · 实际还可补 '+g.actualAvailable:(proofReason||'家族当前空位待核实');
           const family=parents.filter(q=>t.parents.includes(q.uid)),lead=family[0],op=b?.opportunities?.find(o=>o.uid===lead?.uid&&o.eggId===t.id&&o.deterministic===true);
           const next=({natural:'下一枚自然闪',preloaded:'下一枚已预存加成','berry-only':'下一枚用果可闪',ordinary:'下一枚普通'})[op?.classification]||'下一枚待核实';
-          const n=evidence?needed(t.quantity,g):null,tip=g?.mismatch?'预测不符 · 暂停定向':!evidence?'进度待核实':t.quantity>g.maxQuantity?'家族空位不足':n===0?(g.obtained>=t.quantity?'已达标':'等待孵化'):'还需产出 '+n+' 颗';
+          const n=evidence?needed(t.quantity,g):null,tip=g?.mismatch?'预测不符 · 暂停定向':!evidence?(missingParent?'亲代不在当前库存':'进度待核实'):t.quantity>g.maxQuantity?'家族空位不足':n===0?(g.obtained>=t.quantity?'已达标':'等待孵化'):'还需产出 '+n+' 颗';
           const bar=known?'<progress max="'+t.quantity+'" value="'+Math.min(t.quantity,g.obtained+g.reserved)+'" aria-label="已获得与待孵闪蛋合计"></progress>':'';
           p+='<section class="pc-nursery-family-card" data-goal-card="'+t.id+'"><div class="pc-nursery-goal">'+thumb(t.id,true)+
             '<div><b>'+escape(name(t.id))+' · 定向闪光</b><strong>'+tip+'</strong>'+
@@ -546,7 +549,7 @@
             '<button type="button" data-goal="'+t.id+'" aria-expanded="'+(goalEditor?.id===t.id)+'">'+(goalEditor?.id===t.id?'收起':'改目标')+'</button></div>'+
             '<div data-goal-slot="'+t.id+'"></div><div class="pc-nursery-goal-parents">'+(lead?rows([lead],true,parents):'')+
             '<small class="pc-nursery-next">首选亲代 · '+next+'</small>'+
-            '<details data-family-proof="'+t.id+'" class="pc-goal-calculation"><summary>家族详情'+(family.length>1?' · 其他亲代 '+(family.length-1):'')+'</summary><small>'+familyInfo+'</small>'+(family.length>1?rows(family.slice(1),true,parents):'')+'</details></div></section>';
+            '<details data-family-proof="'+t.id+'" class="pc-goal-calculation"><summary>家族详情'+(family.length>1?' · 其他亲代 '+(family.length-1):'')+'</summary><small>'+escape(familyInfo)+'</small>'+(family.length>1?rows(family.slice(1),true,parents):'')+'</details></div></section>';
         }
         const regular=parents.filter(q=>!assigned.has(q.uid));if(regular.length)p+='<div class="pc-nursery-group">百变怪</div>'+rows(regular,true,parents);
       }else p=rows(parents,true);
@@ -621,8 +624,8 @@
       finally{if(rev===revision&&scope===s){transitioning=false;render();}}
     }
     async function sync(s){
-      if(!s||s===scope)return;
-      const firstAccount=!scope,oldScope=scope,old=restore;
+      if(!s||s===scope&&!resync)return;
+      const firstAccount=!scope||resync&&s===scope,oldScope=scope,old=restore;resync=false;
       if(old?.active)journal.pause(oldScope,old.session).catch(()=>{});
       restore=null;transitioning=false;autoRestart=false;setRecovery(null);needsDiagnosis=false;recoveryAt=0;executor.disable();scope=s;queue=[];parents=[];mode='auto';feed=normalizeFeed(null);loaded=loadedData=false;view=null;lastOptions=lastRows=lastParentOptions=lastParents='';collectReady=collectPreference=false;get('collect').checked=false;resetInventory();
       const rev=++revision,k=key();render();await write;
@@ -672,7 +675,7 @@
     }
     function pulseForDisplay(){pulseSnapshot=null;pulsing=true;try{executor.pulse();}finally{pulsing=false;}return pulseSnapshot;}
     function tick(){
-      const now=Date.now();
+      if(suspended)return;const now=Date.now();
       // 最短复核间隔本来就是250ms；先限频，再查布局/复制托管状态。
       if(now-latest<250)return;
       const visible=typeof options.visible==='function'?options.visible():!!get('start').getClientRects?.().length||!!get('queue').getClientRects?.().length;
@@ -689,7 +692,7 @@
       // Read it first only in the ordinary armed case; fallback for restore/empty plans/async pending stages.
       const pulsed=executor.phase==='armed'&&!restore&&!transitioning&&!autoRestart&&!recovery&&!needsDiagnosis&&loaded&&collectReady&&!queue.some(x=>x.retireOnly)&&!parents.some(x=>x.retireOnly);
       const snapshot=(pulsed&&pulseForDisplay())||readCycle(ids(),false,true),next=typeof snapshot?.scope==='string'?snapshot.scope:'';
-      if(next&&next!==scope)sync(next);else view=next===scope?snapshot:null;
+      if(next&&(next!==scope||resync))sync(next);else view=next===scope?snapshot:null;
       if(goalEditor?.member&&goalEditor.scope===scope){
         const t=plan().targets.find(t=>t.id===goalEditor.id);
         // Use the native already-read snapshot; no new native scan on background refresh.
@@ -983,6 +986,8 @@
       })&&!goals.some(t=>b.progress?.some(g=>g.id===t.id&&!g.unknown&&g.remaining>0)&&b.opportunities?.some(o=>t.parents.includes(o.uid)&&o.eggId===t.id&&o.deterministic===true&&o.shiny===true))?{key:'belue-berry',name:'靛莓果',amount:stock,reserve}:null;
       return {scope,enabled,phase:executor.phase,needsReview,reason:needsReview?String(message||'上次培育操作待核实').slice(0,120):'',collectEnabled:enabled&&collectPreference,pendingCollect:executor.pending&&['collect','resolve'].includes(executor.pendingKind),...(fresh?{eggUsed:Array.isArray(view.eggs)?view.eggs.length:undefined,eggCap:nat(view.eggCap)?view.eggCap:undefined}:{}),target:focus&&p?{id:focus.id,obtained:p.obtained,quantity:focus.quantity}:null,berryShortage};
     }
+    root.addEventListener?.('pagehide',()=>{suspended=true;++revision;restore=null;autoRestart=false;transitioning=false;loaded=false;loadedData=false;collectReady=false;view=null;});
+    root.addEventListener?.('pageshow',e=>{if(e.persisted===true){suspended=false;resync=true;latest=0;tick();}});
     return {tick,todaySummary,breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};

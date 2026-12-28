@@ -3,6 +3,7 @@
   'use strict';
   const PREF = 'pcg.titleContinue.v1.', JOB = 'pcg.offlineAutoJob.v2', QUEUE = 'pcg.legendSweepQueue.v1', CFG = 'pcg.offlineAutoCfg.v1';
   const selector = '.title-fx .ti-go';
+  const validRecord=(r,s)=>r?.v===1&&r.scope===s&&Number.isFinite(r.tick)&&r.tick>0&&Number.isSafeInteger(r.at)&&r.at>0;
   const labels = /^(?:继续(?:游戏)?|繼續(?:遊戲)?|continue|continuer|continuar|fortsetzen|weiter|계속(?:하기)?|つづきから|続きから|つづける|続ける|続き)$/iu;
   const visible = node => {
     if (!node?.getClientRects?.().length || node.closest?.('[hidden],[inert]')) return false;
@@ -14,6 +15,9 @@
     const panel = $('pc-general-settings'), open = $('pc-general-open'), close = $('pc-general-close');
     const storage = root.chrome?.storage?.local, rt = root.chrome?.runtime;
     if (!box || !panel || !storage?.get || !rt?.sendMessage || !doc.querySelectorAll || root.top !== root || root.name?.startsWith('pcg_offline_rocket_')) return;
+    const coordinate=root.PCG_OPERATION_CLIENT?.create(undefined,{module:'title'});
+    const coordRequired=!!root.PCG_OPERATION_CLIENT||!!rt?.connect;
+    const nativeScope=s=>{const t=s?.trainer,l=s?.link;return t?.id!=null&&t?.since!=null?t.since+':'+t.id+'|'+(l?l.from+'>'+l.to+':'+l.side:'all'):null;};
     const status = msg => { if(note.textContent!==msg)note.textContent=msg; };
     const read = () => root.PCG_SAVE.read(true);
     function account(s=read()) {
@@ -134,10 +138,24 @@
         if(await rt.sendMessage({type:'pcg-title-continue-idle'})!==true){status('等待离线预测结束');return;}
         const locks=await root.navigator?.locks?.query?.();
         if(locks&&[...locks.held,...locks.pending].some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name))){status('等待离线神兽操作结束');return;}
-        const latest=await storage.get([k,JOB,QUEUE,CFG]);
-        if(latest[k]!==true||blocked(latest,s)||left||cancelled||writes||account()!==k||button()!==b||offlineHeld()||
-          root.PCG_OFFLINE_AUTO_V2_API?.busy||root.PCG_LEGEND_SWEEP_API?.sweeping||root.PCG_UPDATE_UI?.riskAccepted?.()!==true)return;
-        issued=true;status('已点击继续');b.click();
+        const stillValid=latest=>latest[k]===true&&!blocked(latest,s)&&!left&&!cancelled&&!writes&&account()===k&&button()===b&&!offlineHeld()&&
+          !root.PCG_OFFLINE_AUTO_V2_API?.busy&&!root.PCG_LEGEND_SWEEP_API?.sweeping&&root.PCG_UPDATE_UI?.riskAccepted?.()===true;
+        if(!coordRequired){const latest=await storage.get([k,JOB,QUEUE,CFG]);if(stillValid(latest)){issued=true;status('已点击继续');b.click();}return;}
+        const scope=nativeScope(s),stamp=s?.lastTick;
+        if(!scope||!Number.isFinite(stamp)||stamp<=0||!coordinate){status('存档时间或后台继续凭证未核实，请手动继续');return;}
+        const result=await coordinate.run(scope,async()=>{
+          const previous=await coordinate.load(scope);
+          if(previous!==null&&(!validRecord(previous,scope)||previous.tick>=stamp)){issued=true;status('本次标题已发出继续或待核实，请手动继续');return;}
+          const latest=await storage.get([k,JOB,QUEUE,CFG]);
+          if(!stillValid(latest)||read()?.lastTick!==stamp)return;
+          // 同一账号同一次落盘只允许一份自动继续，跨刷新/镜像/标签也不重发。
+          await coordinate.save(scope,{v:1,scope,tick:stamp,at:Date.now()});
+          const after=await storage.get([k,JOB,QUEUE,CFG]),idleNow=await rt.sendMessage({type:'pcg-title-continue-idle'});
+          if(!coordinate.alive(scope))return;
+          if(!stillValid(after)||idleNow!==true||read()?.lastTick!==stamp){await coordinate.save(scope,previous);return;}
+          issued=true;status('已点击继续');b.click();
+        });
+        if(!result.acquired)status(result.reason||'等待后台继续协调');
       }catch{status('暂未确认可继续，稍后重试');}
       finally{pending=false;if(retrySoon&&!issued&&!cancelled&&syncTitle()&&Date.now()<fastUntil)schedule(150);}
     }
@@ -154,5 +172,6 @@
     });
     root.setInterval(tick,1500);schedule();
   }
-  root.PCG_TITLE_CONTINUE={bind};
+  root.PCG_TITLE_CONTINUE={bind,validRecord};
+  if(typeof module==='object'&&module.exports)module.exports=root.PCG_TITLE_CONTINUE;
 })(typeof window!=='undefined'?window:globalThis);

@@ -30,38 +30,46 @@
     (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
     (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
-  function create(storage,keyFor,id=()=>root.crypto.randomUUID()){
+  function parseRecord(v,scope){
+    if(v===undefined)return null;
+    if(v?.scope!==scope)throw err('FOREIGN','记录账号无法确认');
+    try{
+      if(![2,3,4].includes(v.v)||!uid(v.session)||typeof v.signature!=='string'||typeof v.active!=='boolean'||typeof v.collectEggs!=='boolean'||
+        v.pending!==null&&!validPending(v.pending,scope))throw Error('无效');
+      const cfg=JSON.parse(v.signature);
+      if(v.v===2){
+        if(!validQueue(cfg)||!equal(cfg,JSON.parse(JSON.stringify(cfg.map(x=>({uid:x.uid,target:x.target}))))))throw Error('旧名单无效');
+        return {...v,v:4,active:false,collectEggs:false,signature:signature(cfg,[],'train')};
+      }
+      if(!cfg||!validConfig(cfg.queue,cfg.parents,cfg.mode,cfg.feed))throw Error('持久名单无效');
+      if(v.v===3||!Object.hasOwn(cfg,'feed')){
+        if(!equal(cfg,JSON.parse(legacySignature(cfg.queue,cfg.parents,cfg.mode))))throw Error('旧名单无效');
+        return {...v,v:4,active:false,signature:signature(cfg.queue,cfg.parents,cfg.mode)};
+      }
+      const canonical=signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed);
+      if(!equal(cfg,JSON.parse(canonical)))throw Error('持久名单无效');
+      return {...v,signature:canonical};
+    }catch{throw err('CORRUPT','持久授权或操作记录损坏');}
+  }
+  const validRecord=(v,scope)=>{try{return v?.v===4&&equal(parseRecord(v,scope),v);}catch{return false;}};
+  function create(storage,keyFor,id=()=>root.crypto.randomUUID(),coordinate=null){
     let chain=Promise.resolve(),ticketSeq=0;const loc=s=>keyFor(s),tickets=new Map();
     async function raw(scope){
       if(!uid(scope)||!storage?.get)throw err('STORAGE','配置存储不可用');
-      try{return (await storage.get(loc(scope)))?.[loc(scope)];}catch{throw err('STORAGE','无法读取授权存储');}
-    }
-    function parseRecord(v,scope){
-      if(v===undefined)return null;
-      if(v?.scope!==scope)throw err('FOREIGN','记录账号无法确认');
-      try{
-        if(![2,3,4].includes(v.v)||!uid(v.session)||typeof v.signature!=='string'||typeof v.active!=='boolean'||typeof v.collectEggs!=='boolean'||
-          v.pending!==null&&!validPending(v.pending,scope))throw Error('无效');
-        const cfg=JSON.parse(v.signature);
-        if(v.v===2){
-          if(!validQueue(cfg)||!equal(cfg,JSON.parse(JSON.stringify(cfg.map(x=>({uid:x.uid,target:x.target}))))))throw Error('旧名单无效');
-          return {...v,v:4,active:false,collectEggs:false,signature:signature(cfg,[],'train')};
-        }
-        if(!cfg||!validConfig(cfg.queue,cfg.parents,cfg.mode,cfg.feed))throw Error('持久名单无效');
-        if(v.v===3||!Object.hasOwn(cfg,'feed')){
-          if(!equal(cfg,JSON.parse(legacySignature(cfg.queue,cfg.parents,cfg.mode))))throw Error('旧名单无效');
-          return {...v,v:4,active:false,signature:signature(cfg.queue,cfg.parents,cfg.mode)};
-        }
-        const canonical=signature(cfg.queue,cfg.parents,cfg.mode,cfg.feed);
-        if(!equal(cfg,JSON.parse(canonical)))throw Error('持久名单无效');
-        return {...v,signature:canonical};
-      }catch{throw err('CORRUPT','持久授权或操作记录损坏');}
+      try{return coordinate?.alive(scope)?(await coordinate.load(scope))??undefined:(await storage.get(loc(scope)))?.[loc(scope)];}catch{throw err('STORAGE','无法读取授权存储');}
     }
     async function read(scope){return parseRecord(await raw(scope),scope);}
     const serial=fn=>{const run=chain.then(fn);chain=run.catch(()=>{});return run;};
+    function mutate(scope,fn,lease=null){return serial(async()=>{
+      if(lease&&!lease.alive())throw err('STORAGE','原操作凭证已失效');
+      if(!coordinate||coordinate.alive(scope))return fn();
+      const r=await coordinate.run(scope,async()=>{try{return {value:await fn()};}catch(error){return {error};}});
+      if(!r.acquired)throw err(r.busy?'BUSY':'STORAGE',r.reason||'后台操作协调不可用');
+      if(r.value?.error)throw r.value.error;return r.value?.value;
+    });}
     async function put(scope,v){
       if(!storage?.set)throw err('STORAGE','配置存储不可用');
-      try{await storage.set({[loc(scope)]:v});}catch{throw err('STORAGE','无法写入授权存储');}
+      try{if(coordinate)await coordinate.save(scope,v);else await storage.set({[loc(scope)]:v});}catch{throw err('STORAGE','无法写入授权存储');}
       const checked=await read(scope);if(!equal(checked,v))throw err('STORAGE','持久记录核验失败');return checked;
     }
     function issue(scope,v,kind){
@@ -84,7 +92,7 @@
         return {kind:'corrupt',token:issue(scope,v,'corrupt')};
       }
     });}
-    function acknowledge(scope,token,confirmed,queue,parents=[],mode='train',feed,collectEggs=false,stillSafe){return serial(async()=>{
+    function acknowledge(scope,token,confirmed,queue,parents=[],mode='train',feed,collectEggs=false,stillSafe){return mutate(scope,async()=>{
       const ticket=tickets.get(scope);
       if(confirmed!==true||!ticket||ticket.token!==token||!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('RECOVERY','解除保护未确认');
       const v=await raw(scope);
@@ -97,15 +105,15 @@
       const result=await put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:false,collectEggs:collectEggs===true,pending:null});
       tickets.delete(scope);return result;
     });}
-    function enable(scope,queue,collectEggs,parents=[],mode='train',feed){return serial(async()=>{
+    function enable(scope,queue,collectEggs,parents=[],mode='train',feed){return mutate(scope,async()=>{
       if(feed?.enabled&&!Object.keys(feed.fruits).length&&feed.shinyReserve===undefined)throw err('FRUIT','请选择至少一种催产果子');
       if(!uid(scope)||!validConfig(queue,parents,mode,feed))throw err('CONFIG','名单或托管授权无效');
       const old=await read(scope);if(old?.pending)throw err('PENDING','上次操作结果待核实');
       return put(scope,{v:4,scope,session:id(),signature:signature(queue,parents,mode,feed),active:true,collectEggs:collectEggs===true,pending:null});});}
-    function pause(scope,session){return serial(async()=>{const v=await read(scope);if(!v||v.session!==session)return false;await put(scope,{...v,active:false});return true;});}
-    function pauseCurrent(scope){return serial(async()=>{const v=await read(scope);if(!v)return false;if(v.active)await put(scope,{...v,active:false});return true;});}
+    function pause(scope,session){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session)return false;await put(scope,{...v,active:false});return true;});}
+    function pauseCurrent(scope){return mutate(scope,async()=>{const v=await read(scope);if(!v)return false;if(v.active)await put(scope,{...v,active:false});return true;});}
     function check(scope,session,pendingId){return serial(async()=>{const v=await read(scope);return !!v&&v.active&&v.session===session&&v.pending?.id===pendingId;});}
-    function prepare(scope,session,intent,before){return serial(async()=>{
+    function prepare(scope,session,intent,before,lease=null){return mutate(scope,async()=>{
       const v=await read(scope),cfg=v&&JSON.parse(v.signature);
       if(!v||v.session!==session||!v.active||v.pending||intent.scope!==scope||before.scope!==scope||!kinds.includes(intent.kind))throw Error('托管授权或操作记录已变化');
       if(['resolve','collect'].includes(intent.kind)){
@@ -145,10 +153,10 @@
           ...(integer(mon?.id)&&mon.id>0?{speciesId:mon.id}:{})},
         before:{scope,observedAt:before.observedAt,residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
       if(!validPending(p,scope))throw Error('操作证明不完整');await put(scope,{...v,pending:p});return p;
-    });}
-    function settle(scope,session,pendingId,pause=false){return serial(async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw Error('操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});});}
-    function inspect(scope,queue,parents=[],mode='train',feed){return serial(async()=>{const v=await read(scope);if(!v)return null;if(v.signature!==signature(queue,parents,mode,feed)){if(v.active)return put(scope,{...v,active:false});return v;}return v;});}
+    },lease);}
+    function settle(scope,session,pendingId,pause=false,lease=null){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw Error('操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});},lease);}
+    function inspect(scope,queue,parents=[],mode='train',feed){return mutate(scope,async()=>{const v=await read(scope);if(!v)return null;if(v.signature!==signature(queue,parents,mode,feed)){if(v.active)return put(scope,{...v,active:false});return v;}return v;});}
     return {read,enable,pause,pauseCurrent,check,prepare,settle,inspect,diagnose,acknowledge};
   }
-  const api={create,signature,validConfig};root.PCG_NURSERY_RESUME=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={create,signature,validConfig,validRecord};root.PCG_NURSERY_RESUME=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

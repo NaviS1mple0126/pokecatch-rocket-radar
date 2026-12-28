@@ -137,7 +137,7 @@ test('交换今日成交/占用/可用三组数分别来自实况；占最后额
   const s=fixture();s.trade.day.ns=[4,1,0];s.trade.outs=[{day,tier:0},{day,tier:1},{day,tier:2}];
   let r=readCopy(s).trade;assert.equal(r.priority,'wait');assert.equal(r.nextStep,'等待结算 · 挂单占用 3');
   assert.deepEqual(r.details,{confirmed:5,occupied:3,available:0});assert.equal(r.progress.value,5);assert.notEqual(r.state,'done');
-  s.trade.outs.pop();r=readCopy(s).trade;assert.equal(r.priority,'start');assert.equal(r.nextStep,'可用 1 次 · 挂单占用 2');
+  s.trade.outs.pop();r=readCopy(s).trade;assert.equal(r.priority,'start');assert.equal(r.nextStep,'剩余额度 1 次 · 挂单占用 2');
   s.trade.day.ns=[5,2,1];s.trade.outs=[];r=readCopy(s).trade;assert.equal(r.state,'done');assert.equal(r.nextStep,'已完成');
 });
 test('好友礼物保持第六项，可信待收/可送/已清与未同步分开；六项可用状态均需可信快照',()=>{

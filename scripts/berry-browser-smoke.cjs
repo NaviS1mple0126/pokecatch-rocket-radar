@@ -64,7 +64,7 @@ module.exports=async function berrySmoke({call,evaluate,sourceSession,source,ext
     if (other) { await call('Target.closeTarget', { targetId: other }); await call('Target.activateTarget', { targetId: source }); }
     console.log('BERRY', scene, '只经模拟原按钮使用1颗');
   }
-  assert.deepEqual(requests.filter(r => !['/', '/favicon.ico'].includes(r)), []);
+  assert.deepEqual(requests.filter(r => !['/', '/favicon.ico','/bundle/app.9cd34683c1.js'].includes(r)), []);
   const openPrediction = async () => {
     await evaluate(sourceSession, 'document.getElementById("pc-offline-open").click();true');
     await until('document.getElementById("pc-berry-message").textContent.includes("离线")');

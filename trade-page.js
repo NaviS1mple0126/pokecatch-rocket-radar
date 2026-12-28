@@ -11,7 +11,9 @@
     if(row?.verdict==='returning')return {kind:'returning',title:'火箭队：未匹配，等待退回',detail:due(row.expires,'到期退回',row.marketNow)};
     if(row?.forecast?.outcome==='match')return {kind:'predicted',title:Number.isFinite(row.marketNow)&&row.marketNow>=row.forecast.at?'火箭队：预计匹配时刻已到，待游戏结算':'火箭队：预计匹配',detail:due(row.forecast.at,'匹配时刻',row.marketNow)+' · 实际换入以结算为准'};
     if(row?.forecast?.outcome==='return')return {kind:'returning',title:'火箭队：预计到期退回',detail:due(row.forecast.at,'预计退回',row.marketNow)};
-    return {kind:'waiting',title:row?.mystery?'火箭队：神秘挂单，等待游戏判定':'火箭队：匹配中',detail:due(row?.expires,'到期',row?.marketNow)};
+    const deadline=due(row?.expires,'到期',row?.marketNow);
+    const reason=row?.verdict==='waiting'&&!row.mystery&&row.forecastReason;
+    return {kind:'waiting',title:row?.mystery?'火箭队：神秘挂单，等待游戏判定':'火箭队：匹配中',detail:reason?[deadline,'预测暂停 · '+reason].filter(Boolean).join(' · '):deadline};
   }
   function outcomeNotice(row){
     if(row?.outcome==='success')return {kind:'success',title:'火箭队：本次交换成功',detail:name(row.give)+' → '+name(row.want)};

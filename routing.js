@@ -38,20 +38,25 @@
   }
   // 窗口只包含逐点预测通过的落点；绝不把中间空洞当成合法序号。
   function selectRoute(row, base, safeOnly = false) {
-    const routes = row.routes || [row];
-    // Construct windows once per chapter/probability threshold, not once per occurrence of a common species.
-    const byChapter = new Map(), windows = new Map();
-    const valid = r => Number.isSafeInteger(r.entryK)&&r.entryK>=base&&Number.isSafeInteger(r.j)&&r.j>=0&&Number.isSafeInteger(r.chId)&&r.chId>=0&&r.probability>0&&(!Number.isSafeInteger(row.K)||r.entryK+r.j===row.K);
-    for (const r of routes) if (valid(r) && !r.natural) {
+    const byChapter = new Map(), windows = new Map(), routes = [];
+    const validK = Number.isSafeInteger(row.K);
+    let natural = null;
+    for (const r of row.routes || [row]) {
+      if (!Number.isSafeInteger(r.entryK) || !(r.entryK >= base) || !Number.isSafeInteger(r.j) || r.j < 0 ||
+          !Number.isSafeInteger(r.chId) || r.chId < 0 || !(r.probability > 0) || (validK && r.entryK + r.j !== row.K)) continue;
+      if (r.natural) {
+        if (!natural || r.probability > natural.probability ||
+            (r.probability === natural.probability && r.entryK < natural.entryK)) natural = r;
+        continue;
+      }
+      routes.push(r);
       if (!byChapter.has(r.chId)) byChapter.set(r.chId, []);
       byChapter.get(r.chId).push(r);
     }
-    let best = null;
-    const compare = (a,b) => Number(!!b.natural)-Number(!!a.natural) || Number(!!b.normal)-Number(!!a.normal) || b.probability - a.probability ||
-      a.entryK - b.entryK || (b.window.end - b.window.start) - (a.window.end - a.window.start);
+    if (natural) return {...natural,entries:[natural.entryK],window:{start:natural.entryK,end:natural.entryK},safe:true,normal:true,precise:false};
+    // 只为最终胜出的路线复制完整对象。相同条件下保留原始顺序。
+    let best = null, bestEntries, bestWidth = -1, bestWindow;
     for (const r of routes) {
-      if (!valid(r)) continue;
-      if(r.natural){const plan={...r,entries:[r.entryK],window:{start:r.entryK,end:r.entryK},safe:true,normal:true,precise:false};if(!best||compare(plan,best)<0)best=plan;continue;}
       if (!windows.has(r.chId)) windows.set(r.chId, new Map());
       const thresholds = windows.get(r.chId);
       if (!thresholds.has(r.probability)) {
@@ -61,10 +66,14 @@
         thresholds.set(r.probability,{entries,at});
       }
       const {entries,at}=thresholds.get(r.probability), window=at.get(r.entryK);
-      const safe=!!window, normal=window.end>window.start;
-      const plan={...r,natural:false,entries,window,safe,normal,precise:!normal}; if(!best || compare(plan,best)<0) best=plan;
+      const width = window.end - window.start;
+      const priority = !best || Number(width > 0) - Number(bestWidth > 0) ||
+        r.probability - best.probability || best.entryK - r.entryK || width - bestWidth;
+      if (priority > 0) {
+        best = r; bestEntries = entries; bestWindow = window; bestWidth = width;
+      }
     }
-    return best;
+    return best && {...best,natural:false,entries:bestEntries,window:bestWindow,safe:true,normal:bestWidth>0,precise:bestWidth===0};
   }
   // 只接受真实场景的普通草节点，并与静态遭遇身份逐字段对应。任何未知/特殊节点中断自然路线。
   function natural(save, base, K, engine, eligible=()=>true) {

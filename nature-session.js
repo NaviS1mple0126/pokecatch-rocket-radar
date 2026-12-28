@@ -8,7 +8,7 @@
   const validUid=s=>typeof s==='string'&&s.length>0&&s.length<=128;
   const flowKinds=['rainbow','flavor','purchase'];
   const validRecord=(r,s)=>r&&r.v===1&&r.scope===s&&validUid(r.uid)&&r.intent?.scope===s&&r.intent?.uid===r.uid&&flowKinds.includes(r.intent.kind)&&r.before?.scope===s&&r.before?.mon?.uid===r.uid&&['prepared','sent'].includes(r.stage);
-  function create({read,arm,act,disarm,planner,storage,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},now=Date.now,status=()=>{}}){
+  function create({read,arm,act,disarm,planner,storage,coordinate=null,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},now=Date.now,status=()=>{}}){
     let spentBP=0,startProof=null,result=null,authorizedForecast=[];
     let phase='off',cfg=null,grant=null,pending=null,working=false,cancelled=false,blocked=null,retryAt=0,refusals=0,authorizedSnapshot=null;
     const key=s=>'pcg.nature.pending.v1:'+encodeURIComponent(s);
@@ -37,8 +37,13 @@
       finish('已喂食完成','done');
     }
     function emit(text){status({phase,text,working,blocked,spentRainbow:cfg?.spentRainbow??0,spentFlavor:cfg?.spentFlavor??0});}
-    async function get(scope){if(!validScope(scope)||!storage?.get)throw Error('授权存储不可用');return (await storage.get(key(scope)))?.[key(scope)]??null;}
-    async function put(scope,value){if(!storage?.set)throw Error('授权存储不可用');await storage.set({[key(scope)]:value});if(!same(await get(scope),value))throw Error('操作记录写入核验失败');}
+    async function get(scope){if(coordinate?.alive(scope))return coordinate.load(scope);if(!validScope(scope)||!storage?.get)throw Error('授权存储不可用');return (await storage.get(key(scope)))?.[key(scope)]??null;}
+    async function put(scope,value){if(coordinate){await coordinate.save(scope,value);return;}if(!storage?.set)throw Error('授权存储不可用');await storage.set({[key(scope)]:value});if(!same(await get(scope),value))throw Error('操作记录写入核验失败');}
+    async function transaction(scope,fn,wait){
+      if(!coordinate)return fn();let entered=false;
+      const r=await coordinate.run(scope,async()=>{entered=true;return fn();});
+      if(r.acquired)return r.value;if(entered)throw Error(r.reason);return wait?.(r.reason);
+    }
     function revoke(){const g=grant;grant=null;if(g)try{disarm(g.id);}catch{}}
     function finish(text,kind='stopped'){phase=kind;revoke();emit(text);}
     function snapshot(uid){try{return read(uid,Math.min(64,Math.max(0,(cfg?.maxRainbow??15)-(cfg?.spentRainbow??0))));}catch{return null;}}
@@ -46,10 +51,10 @@
     const fresh=s=>readable(s)&&s.safe===true;
     const total=()=>((cfg?.maxRainbow??0)+(cfg?.maxFlavor??0));
     const spent=()=>((cfg?.spentRainbow??0)+(cfg?.spentFlavor??0));
-    function waitText(s,own=false){
+    function waitText(s,own=false,lease){
       if(!s?.sourceReady)return s?.unsafeReason||s?.reason||'等待游戏同步';
       if(!s.safe)return s.unsafeReason||'等待游戏操作完成';
-      return waitReason(own)||'等待实时核对';
+      return waitReason(own,lease)||'等待实时核对';
     }
     function pauseFor(s,text){retryAt=Math.max(retryAt,now()+250);emit(text||waitText(s));}
     const proof=s=>({scope:s.scope,observedAt:s.observedAt,sourceReady:s.sourceReady,safe:s.safe,mon:{uid:s.mon.uid,id:s.mon.id,baseId:s.mon.baseId,td:s.mon.td,...(s.mon.location?{location:s.mon.location}:{}),taste:clone(s.mon.taste),eligible:s.mon.eligible},stock:clone(s.stock),...(s.shop?{shop:clone(s.shop)}:{})});
@@ -99,9 +104,9 @@
     async function acknowledge(scope,confirmed){
       if(working||['running','waiting'].includes(phase)||confirmed!==true||blocked?.scope!==scope||blocked.kind!=='pending')return false;
       working=true;
-      try{const current=await get(scope);if(!validRecord(current,scope)||!same(current,blocked.record))return false;
+      try{return await transaction(scope,async()=>{const current=await get(scope);if(!validRecord(current,scope)||!same(current,blocked.record))return false;
         const live=snapshot(current.uid);if(!fresh(live)||live.scope!==scope||!guard())return false;
-        await put(scope,null);blocked=null;phase='off';emit('已解除记录保护，未补做任何操作；请重新选择计划');return true;
+        await put(scope,null);blocked=null;phase='off';emit('已解除记录保护，未补做任何操作；请重新选择计划');return true;},()=>false);
       }catch{emit('记录尚未解除，请核实扩展存储');return false;}
       finally{working=false;}
     }
@@ -158,16 +163,17 @@
         if(proposal.kind==='wait'){pauseFor(first,proposal.reason||'等待核实');return;}
         if(!flowKinds.includes(proposal.kind)||!proposal.intent){finish(proposal.reason||'计划无法核实');return;}
         // Hold the shared lock for this one verified operation only, never the whole plan.
-        if(!guard(false)||!lock()){pauseFor(first,waitReason()||'等待其他操作');return;}locked=true;
+        await transaction(cfg.scope,async()=>{
+        if(!guard(false)||!(locked=lock(cfg.scope))){pauseFor(first,waitReason()||'等待其他操作');return;}
         const old=await get(cfg.scope);if(old){blocked={scope:cfg.scope,kind:'pending',record:old};finish('发现未确认的方块操作，已停止');return;}
         if(cancelled){finish('已暂停，本次未喂食','off');return;}
         const current=snapshot(cfg.uid);if(invalidated(current)){finish(changed);return;}
         const check=planner.plan(cfg,current,{now:now()});
-        if(!fresh(current)||!guard(true)||current.scope!==cfg.scope||!planner.sameAction(check.intent,proposal.intent)) {pauseFor(current,!fresh(current)||!guard(true)?waitText(current,true):'状态变化，重新核对');return;}
+        if(!fresh(current)||!guard(true,locked)||current.scope!==cfg.scope||!planner.sameAction(check.intent,proposal.intent)) {pauseFor(current,!fresh(current)||!guard(true,locked)?waitText(current,true,locked):'状态变化，重新核对');return;}
         const intent=check.intent;
         pending={v:1,scope:cfg.scope,uid:cfg.uid,stage:'prepared',intent:clone(intent),before:proof(current)};
         await put(cfg.scope,pending);
-        if(cancelled||!guard(true)){await clearUncalled(waitReason(true)||'等待其他操作');return;}
+        if(cancelled||!guard(true,locked)){await clearUncalled(waitReason(true,locked)||'等待其他操作');return;}
         const live=snapshot(cfg.uid);if(invalidated(live)){await clearUncalled(changed,true);return;}
         // Re-read the exact pre-action state after the storage await; no action on stale inventory/monster.
         if(!fresh(live)||!sameState(live,current)||!sameQuote(live,current)||now()-intent.observedAt>1500){
@@ -175,8 +181,9 @@
         }
         pending={...pending,stage:'sent'};
         await put(cfg.scope,pending);
-        if(cancelled||!guard(true)){await clearUncalled(waitReason(true)||'等待其他操作');return;}
+        if(cancelled||!guard(true,locked)){await clearUncalled(waitReason(true,locked)||'等待其他操作');return;}
         const last=snapshot(cfg.uid);if(invalidated(last)){await clearUncalled(changed,true);return;}if(!fresh(last)||!sameState(last,current)||!sameQuote(last,current)||now()-intent.observedAt>1500){await clearUncalled('实时数据变化，重新核对');return;}
+        if(coordinate&&!coordinate.alive(cfg.scope))throw Error('后台凭证失效');
         const response=act(intent,grant.id);
         if(response?.called===false){
           // Native explicitly attests zero mutation; never retry uncertain outcomes.
@@ -196,13 +203,14 @@
         if(planner.plan(cfg,{...after,safe:true},{now:now()}).kind==='done'){await complete(after);return;}
         if(cancelled){finish('已暂停','off');return;}
         emit(proposal.kind==='purchase'?'已购买方块，继续核对缺口':'正在喂食 '+spent()+'/'+total());
+        },reason=>pauseFor(null,reason));
       }catch{
         if(pending){blocked={scope:cfg.scope,uid:cfg.uid,kind:'pending',record:pending};}
         finish('操作记录或结果待核实，已停止，禁止重复喂食');
-      }finally{if(locked)unlock();working=false;}
+      }finally{if(locked)unlock(locked);working=false;}
     }
     function stop(){cancelled=true;if(!working)finish('已暂停','off');else emit('等待本次记录核实后暂停');}
     return {start,pulse,stop,inspect:review,review,acknowledge,history,state:()=>({phase,working,blocked,result:result&&clone(result),spentBP,spentRainbow:cfg?.spentRainbow??0,spentFlavor:cfg?.spentFlavor??0,cfg})};
   }
-  root.PCG_NATURE_SESSION={create};if(typeof module==='object'&&module.exports)module.exports=root.PCG_NATURE_SESSION;
+  root.PCG_NATURE_SESSION={create,validRecord};if(typeof module==='object'&&module.exports)module.exports=root.PCG_NATURE_SESSION;
 })(typeof window==='undefined'?globalThis:window);

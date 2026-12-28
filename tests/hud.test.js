@@ -18,6 +18,26 @@ test('路闪偏好刷新恢复，账号隔离且迟到读取不覆盖新操作',
   const other = next.sync({ trainer: { id: 43, since: 17 } }); pending.shift()(); await other;
   assert.equal(state.mode, 'off');
 });
+test('迁移旧筛选项不覆盖原记录，异常配置不授权垫步、追踪和用果', async () => {
+  const h = load();
+  let state;
+  const defaults = { autoTrack: false, trackBerry: false, padding: { enabled: false, mode: 'speed' } };
+  const old = { autoTrack: true, candidateName: '皮卡丘', candidateTier: 'rare', includeNonBonusForms: true };
+  let record = old, writes = 0;
+  const prefs = h.PCG_ROAD_PREFERENCES.create({ read: () => defaults, apply: v => { state = v; }, changed() {},
+    storage: { get: async key => ({ [key]: record }), set: () => { writes++; } } });
+  const sync = id => prefs.sync({ trainer: { id, since: 17 } });
+  await sync(1);
+  assert.equal(state.autoTrack, true); assert.equal(state.autoName, '皮卡丘');
+  assert.equal(state.autoTier, 'rare'); assert.equal(state.candidateScope, 'missing');
+  record = { autoTrack: true, roadMode: 'broken', padding: { enabled: 'false' }, trackBerry: 'false', targetCapture: 1 };
+  await sync(2);
+  assert.equal(state.autoTrack, false); assert.equal(state.trackBerry, false);
+  assert.equal(state.targetCapture, false); assert.equal(state.padding.enabled, false);
+  record = { roadMode: 'fixed', autoTrack: true, padding: null };
+  await sync(3); assert.equal(state.autoTrack, false); assert.equal(state.padding.enabled, false);
+  assert.equal(writes, 0); assert.equal(old.autoName, undefined);
+});
 const ui = load().PCG_HUD_UI;
 
 test('离线全自动开关使用有效 HTML 属性，默认关闭并复用面板开关样式', () => {

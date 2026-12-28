@@ -19,10 +19,10 @@
     function release(task) {
       if (preparing !== task) return;
       preparing = null;
-      options.lock(false);
+      options.lock(false,task.lease);
     }
     function cancel(reason = '') {
-      attempt = null;
+      void attempt?.prepared?.operation?.close();attempt = null;
       if (preparing) release(preparing);
       message = reason;
       retryAt = 0;
@@ -38,16 +38,17 @@
     }
     async function navigate(track) {
       const task = { track, prepared: null, started: clock() };
+      task.lease = options.lock(true,track.scope);
+      if (task.lease === false) return;
       attempt = task;
       preparing = task;
-      options.lock(true);
       const started = clock();
       message = '正在准备地图';
       const report = value => { if (attempt === task) message = value; };
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(track.chId,
-          () => valid(task, read()), options.collapse, report, buttonFallback !== track);
-        if (attempt !== task) return;
+          () => valid(task, read()), options.collapse, report, buttonFallback !== track,options.coordinator?{coordinator:options.coordinator,kind:'road',track}:null);
+        if (attempt !== task) {void prepared?.operation?.close();return;}
         if (!prepared) {
           cancel(message || '等待地图就绪');
           retryAt = clock() + 400;
@@ -149,6 +150,7 @@
         return;
       }
       const task = attempt;
+      if (task.prepared?.operation&&!task.prepared.operation.alive()){cancel('进图凭证到期，重新核对');return;}
       if (!task.prepared || !valid(task, save)) { cancel(); return; }
       if (base !== next) {
         message = '地图已就绪，等待入图 k=' + next;

@@ -74,6 +74,22 @@
   function usedCounts(save,day,modern){const d=save.worldDay?.d;
     return !save.worldReset1912||!d||day>d||!modern&&day!==d?[0,0,0]:save.worldDay.ns;
   }
-  root.PCG_TRADE_FORECAST={estimate,speedyReturn,knownBuild,marketTime,usedCounts,speedyRemaining,speedLoss};
+  // 同一批挂单共享预测核验结果，不持有提交或撤单能力。
+  function projectOffers(ns,now,profile,reason){
+    const marketNow=marketTime(ns,now,profile);
+    return o=>{
+      const expires=Number.isSafeInteger(o.expires)&&o.expires>0?o.expires:null;
+      const ready=Number.isFinite(o.ready)&&o.ready>0&&expires!=null&&o.ready<=expires?o.ready:null;
+      const verdict=o.sending?'sending':o.no===true?'returning':ready&&(o.ask==null||o.no===false)?'accepted':'waiting';
+      const row={id:o.id,verdict,ready,expires,marketNow,mystery:o.myst===true};
+      if(verdict==='waiting'){
+        const forecast=profile&&estimate(o,ns.WorldTrade,profile);
+        if(forecast)row.forecast=forecast;
+        else if(!profile&&!row.mystery&&reason)row.forecastReason=reason;
+      }
+      return row;
+    };
+  }
+  root.PCG_TRADE_FORECAST={estimate,speedyReturn,knownBuild,marketTime,usedCounts,speedyRemaining,speedLoss,projectOffers};
   if(typeof module==='object'&&module.exports)module.exports={estimate,speedyReturn,knownBuild,marketTime,usedCounts,speedyRemaining,speedLoss};
 })(typeof window==='undefined'?globalThis:window);

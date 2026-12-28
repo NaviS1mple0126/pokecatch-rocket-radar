@@ -207,7 +207,14 @@
       if(next==='detail'){const run=doc.getElementById('pc-padding-options');if(run&&!run.hidden)run.open=true;}
       if(next==='detail')pages.detail.scrollIntoView?.({block:'nearest'});
       else body.scrollTop=scroll[next];
-      if(next==='settings'&&modern){menuScroll=scroll[next];settingsGroup('',false);}changed?.();if(mode==='home'||mode==='browser')onMode?.(mode);if(next==='browser'&&list)list.scrollTop=listScroll;
+      if(next==='settings'&&modern){menuScroll=scroll[next];settingsGroup('',false);}
+      changed?.();
+      if(mode==='home'||mode==='browser')onMode?.(mode);
+      if(next==='browser'&&list){
+        // 设置页内改变面板高度时，候选滚动可能已经交给正文。
+        list.scrollTop=listScroll;
+        if(listScroll>0&&root.getComputedStyle?.(list)?.overflowY==='visible')body.scrollTop=scroll.browser+listScroll;
+      }
       if(focus){const target=next==='browser'?'pc-road-browse-all':next==='settings'?'pc-road-settings-close':next==='detail'?'pc-road-detail-back':'pc-road-search';doc.getElementById(target)?.focus?.({preventScroll:true});}
       return true;
     }
@@ -234,8 +241,13 @@
       const inline = panel.dataset.candidateInline === 'true';
       const next = usable < (inline ? 205 : 195);
       if (next !== inline) {
+        const offset = (body.scrollTop || 0) + (list.scrollTop || 0);
         panel.dataset.candidateInline = String(next);
-        if (!next && panel.dataset.compact !== 'true') body.scrollTop = 0;
+        if (next) body.scrollTop = offset;
+        else if (panel.dataset.compact !== 'true') {
+          body.scrollTop = 0;
+          list.scrollTop = offset;
+        }
       }
     }
     if (root.ResizeObserver && body && list && road?.querySelectorAll) {
@@ -244,9 +256,38 @@
     }
     return measure;
   }
+  // 主导航使用同一条点击路径，避免键盘切换时遗漏业务页刷新。
+  function bindNavigation(doc) {
+    const nav = doc.getElementById('pc-nav');
+    if (!nav?.querySelectorAll) return () => {};
+    const tabs = Array.from(nav.querySelectorAll('button[role="tab"]'));
+    function sync() {
+      for (const tab of tabs) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    }
+    nav.addEventListener?.('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const available = tabs.filter(tab => !tab.disabled && !tab.hidden);
+      const index = available.indexOf(event.target);
+      if (index < 0) return;
+      let next;
+      switch (event.key) {
+        case 'Home': next = 0; break;
+        case 'End': next = available.length - 1; break;
+        case 'ArrowLeft': next = (index + available.length - 1) % available.length; break;
+        case 'ArrowRight': next = (index + 1) % available.length; break;
+        default: return;
+      }
+      event.preventDefault(); event.stopPropagation();
+      if (next !== index) available[next].click();
+      available[next].focus({ preventScroll: true });
+    });
+    sync();
+    return sync;
+  }
   function bind(host) {
     const doc = root.document, launcher = doc.getElementById('pc-launcher'), panel = doc.getElementById('pc-panel');
     const close = doc.getElementById('pc-close'), storage = root.chrome?.storage?.local;
+    const syncNavigation = bindNavigation(doc);
     const roadPanels = bindRoadPanels(doc, panel), measureCandidateSpace = bindCandidateSpace(doc, panel);
     const roadViews = bindRoadViews(doc,panel,measureCandidateSpace); if(roadViews)root.PCG_ROAD_VIEW=roadViews;
     const roadTop = doc.getElementById('pc-road-top'), body = doc.getElementById('pc-body');
@@ -486,7 +527,7 @@
       if (moved || !saved || !['left', 'right'].includes(saved.edge) || !Number.isFinite(saved.y)) return;
       position = { edge: saved.edge, y: clamp(saved.y, 0, 1) }; place();
     }).catch(() => {});
-    return { placePanel, toggle, closeRoadPanels: roadPanels.closeAll, roadView:roadViews, get locked() { return locked; } };
+    return { placePanel, toggle, syncNavigation, closeRoadPanels: roadPanels.closeAll, roadView:roadViews, get locked() { return locked; } };
   }
   root.PCG_HUD_SHELL = { bind, bindRoadPanels, bindRoadViews, bindCandidateSpace, STORAGE_KEY, LOCK_KEY, PANEL_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

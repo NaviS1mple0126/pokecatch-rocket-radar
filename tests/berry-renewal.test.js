@@ -48,10 +48,13 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
     } };
   const blocked = () => { throw new Error('不得直接写游戏数据或请求网络'); };
   const popup = { closed: false, focus() {} };
-  ctx = load({ document, Date: Clock, open: () => popup, addEventListener: (name, fn) => listeners.set(name, fn), setInterval: callback => timers.push(callback), setTimeout: fn => fn(),
+  const memory={},storage={async get(k){return {[k]:structuredClone(memory[k])};},async set(o){Object.assign(memory,structuredClone(o));}};
+  ctx = load({ document, Date: Clock, open: () => popup, addEventListener: (name, fn) => listeners.set(name, fn), setInterval: callback => timers.push(callback), setTimeout: (fn,ms)=>ms>=5000?setTimeout(fn,ms):fn(),clearTimeout,
     localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked }, fetch: blocked,
-    chrome: { storage: { local: { get: async () => ({ 'pcg.autoBerries.v1': { [ctx.PCG_BERRIES.scope(snapshot)]: selected ? ['starf-berry'] : [] } }), set: async () => {} } } } });
-  ctx.PCG_SAVE.read = () => snapshot;
+    chrome: { runtime:require('./operation-port-fixture.cjs').runtime(storage),storage:{local:storage} } });
+  memory['pcg.autoBerries.v1']={[ctx.PCG_BERRIES.scope(snapshot)]:selected?['starf-berry']:[]};
+  ctx.PCG_SAVE.read = () => snapshot;ctx.PCG_NATIVE_NAVIGATION.read=()=>snapshot;
+  ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TRADE_PLAN.account(snapshot);
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: false });
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
   return { ctx, document, modals, elements, clicks, popup, listeners, read: () => snapshot,
