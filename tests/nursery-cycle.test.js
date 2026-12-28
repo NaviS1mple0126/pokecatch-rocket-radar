@@ -187,3 +187,16 @@ test('自动轮换蛋满且训练名单为空时清空在位成员，先退百�
  assert.notEqual(C.plan(c,{...s,eggs:s.eggs.slice(0,1)},1000).reason,'idle-clear');
  assert.equal(C.plan(c,{...s,pcFree:0},1000).kind,'wait');
 });
+
+
+test('四个训练位占满而孵化器仅1/4：已离开库存的首亲代不阻断有效家族轮换',()=>{
+ require('../nursery-targets');
+ const residents=['t1','t2','t3','t4'].map(u=>mon(u,80,{breedingEligible:true})),d=mon('ditto',50,{ditto:true}),parent=mon('rampardos',100,{id:409,breedingEligible:true,shiny:true});
+ const feed={breeding:{trainingParents:true,targets:[{id:175,quantity:1,parents:['missing'],allowNormal:false},{id:408,quantity:1,parents:[parent.uid],allowNormal:false}]}};
+ const config=cfg(residents.map(m=>({uid:m.uid,target:100})),{mode:'auto',parents:[{uid:d.uid},{uid:'missing'},{uid:parent.uid}],feed});
+ const progress=[{id:175,obtained:0,reserved:0,remaining:0,maxQuantity:null,unknown:true,mismatch:false},{id:408,obtained:0,reserved:0,remaining:1,maxQuantity:1,unknown:false,mismatch:false}];
+ const s={...orig(),residents,candidates:[d,parent],eggCap:4,eggs:[{uid:'ordinary-egg',ready:false}],switchSafe:true,breeding:{known:true,eggIndex:80,executionVerified:true,progress,opportunities:[{uid:parent.uid,eggId:408,shiny:true,withBerry:true,deterministic:true,capacity:{known:true,remaining:1}}]}};
+ const selection=C.roster(config,s);assert.equal(selection.mode,'breed');assert.deepEqual(selection.target.map(m=>m.uid),[d.uid,parent.uid]);
+ const move=C.plan(config,s,1000);assert.equal(move.kind,'remove');assert.equal(move.mode,'breed');assert.ok(residents.some(m=>m.uid===move.uid));assert.equal(move.replacement,parent.uid);
+ assert.notEqual(C.plan(config,{...s,switchSafe:false},1000).kind,'remove');
+});

@@ -124,3 +124,22 @@ test('定向繁育取得的头盖龙实际换出后自动补回进度；进化�
  const replacement={...snapshot(['parent'],2),eggs:[e('new',408,'shiny','family408')]};
  const next=T.reconcile(r,config,replacement);assert.equal(next.goals[0].watch.length,1);assert.equal(T.progress(next,config,replacement)[0].remaining,1);
 });
+
+
+test('缺失波克比亲代不阻塞其他已核实目标；未知目标不参与普通兼任或用果，重新出现后按原目标恢复',()=>{
+ const cfg={mode:'auto',feed:{breeding:base,shinyReserve:1,shinyPolicy:'smart'}};
+ const missing=p(147,0,{unknown:true}),known=p(4);
+ const pool={...pools,trainingPool:[mon('d'),mon('t')],regularPool:[mon('d')]};
+ let s=fixture([op('d',147,true,true),op('c',4,true,true),op('t',393,false,false)],[missing,known]);
+ assert.equal(T.choose(cfg,s,pool).uid,'c');
+ s=fixture([op('d',147,true,true),op('c',4,false,true)],[missing,known]);
+ assert.equal(T.choose(cfg,s,pool).uid,'c');assert.equal(T.choose(cfg,s,pool).useBerry,true);
+ s=fixture([op('d',147,true,true),op('c',4,false,false),op('t',393,false,false)],[missing,known]);
+ assert.equal(T.choose(cfg,s,pool).uid,'t');assert.equal(T.choose(cfg,s,pool).useBerry,false);
+ s=fixture([op('d',147,true,true),op('c',4,false,false)],[missing,p(4,1,{actualAvailable:1})]);
+ Object.assign(s.breeding,{source:'native-local',eggs:[],bridges:[{uid:'c',eggId:4,eggIndex:150,natural:3,berry:null}]});
+ assert.equal(T.choose(cfg,s,pool).opportunity,'bridge');assert.equal(T.choose(cfg,s,pool).uid,'c');
+ s.breeding.progress=[missing,p(4,0,{unknown:true})];assert.equal(T.choose(cfg,s,pool).kind,'unknown');
+ s.breeding.progress=[p(147),known];assert.equal(T.choose(cfg,s,pool).uid,'d');
+ s.breeding.executionVerified=false;assert.equal(T.choose(cfg,s,pool).kind,'unknown');
+});

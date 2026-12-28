@@ -819,3 +819,16 @@ test('真实内容入口：往返缓存丢弃旧前台凭证，凭持久授权�
   else {assert.equal(memory[k].active,true);assert.equal(a.arms.length,2);}
  }
 });
+
+
+test('繁育名单实时核对 UID：交换离开的旧亲代不显示旧电脑库存，重新进入选择器立即读新增个体',async()=>{
+ const extra=[{uid:'togepi-old',id:175,eggSpecies:175,level:20,shiny:true,breedingEligible:true,location:'pc',rarity:'rare'}];
+ const memory={},a=page(memory,'42:123|all',true,extra),get=k=>getParent(a,k);
+ const tick=async(ms=1500)=>{await wait();a.h.advance(ms);a.h.tick();await wait();};
+ await tick();get('manage-parent').onclick();get('pick').onclick();choose(get('parent-target'),'togepi-old');get('parent-add').onclick();await wait();await tick();
+ assert.match(get('parents').innerHTML,/波克比.*电脑/);
+ extra.splice(0,1,{uid:'togekiss-new',id:468,eggSpecies:175,level:100,shiny:true,breedingEligible:true,location:'pc',rarity:'rare'});
+ a.projection({eggs:[],opportunities:[{uid:'togepi-old',eggId:null,reason:'亲代不在当前背包或培育屋',capacity:{known:false,reason:'亲代不在当前背包或培育屋'}}]});
+ await tick(2200);assert.match(get('parents').innerHTML,/亲代不在当前库存/);assert.match(get('parents').innerHTML,/不在当前库存/);assert.doesNotMatch(get('parents').innerHTML,/Lv\.20 · 亲代 · 电脑/);
+ get('pick').onclick();assert.match(get('parent-target').innerHTML,/togekiss-new/);assert.doesNotMatch(get('parent-target').innerHTML,/togepi-old/);
+});

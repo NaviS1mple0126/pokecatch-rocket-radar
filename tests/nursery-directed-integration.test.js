@@ -139,3 +139,20 @@ test('未知构建只读合同通过：家族列表、未来预测和现有进�
  assert.deepEqual(a.h.calls,[]);assert.equal(a.h.get().items['belue-berry'],3);
  assert.equal(a.plan().kind,'wait');assert.match(a.plan().reason,/自动繁育/);
 });
+
+
+test('真实双世界：授权名单首亲代已交换离开，另一目标仍能自动入驻、喂单颗靛莓果；原目标保留',async()=>{
+ const a=await setup({first:41}),old=a.h.get();
+ a.h.set({...old,mons:old.mons.filter(m=>m.uid!=='ordinary')});
+ await a.enable();await a.ready();let s=a.read();
+ assert.equal(s.breeding.progress.find(p=>p.id===1).unknown,true);
+ assert.equal(s.breeding.progress.find(p=>p.id===4).unknown,false);
+ assert.equal(a.plan().uid,'shiny');
+ await a.pulse(30);await a.ready();s=a.read();
+ assert.ok(a.h.calls.some(c=>c[0]==='feed'&&c[1]==='belue-berry'),a.statuses.join(';'));
+ assert.equal(a.h.get().items['belue-berry'],2);
+ assert.equal(s.breeding.progress.find(p=>p.id===1).unknown,true);
+ assert.equal(s.breeding.progress.find(p=>p.id===4).reserved,1);
+ assert.equal(a.executor.state().config.feed.breeding.targets.length,2);
+ assert.ok(a.h.calls.every(c=>c[1]!=='ordinary'));
+});

@@ -35,9 +35,13 @@
     if(b?.known!==true||!int(b.eggIndex)||!Array.isArray(b.opportunities))return unknown(b?.reason||'下一枚蛋结果待核实');
     const eligible=new Map(all.map(m=>[m.uid,m])),ops=b.opportunities.filter(o=>eligible.has(o.uid)&&freshOp(o));
     const byUid=new Map(ops.map(o=>[o.uid,o])),progress=new Map((Array.isArray(b.progress)?b.progress:[]).map(p=>[p.id,p]));
-    if(goals.length&&goals.some(t=>{const p=progress.get(t.id);return !p||p.mismatch===true||p.obtained<t.quantity&&p.unknown===true;}))
-      return unknown('定向目标进度或预测结果待核实');
-    const demand=goals.filter(t=>{const p=progress.get(t.id);return int(p?.remaining)&&p.remaining>0;});
+    // 真实蛋闪失配可能说明规则变化，保持原有全局保护；单个亲代缺失只隔离该目标。
+    if(goals.some(t=>progress.get(t.id)?.mismatch===true))return unknown('定向目标预测失配，暂停繁育和用果');
+    const blocked=goals.filter(t=>{const p=progress.get(t.id);return !p||p.unknown!==false||!int(p.remaining)||!int(p.obtained)||!int(p.reserved);});
+    if(goals.length&&blocked.length===goals.length)return unknown('定向目标进度或预测结果待核实');
+    const blockedParents=new Set(blocked.flatMap(t=>t.parents));
+    const demand=goals.filter(t=>!blocked.includes(t)&&progress.get(t.id).remaining>0);
+    const fallback=[...training,...regularPool].filter(m=>!blockedParents.has(m.uid));
     const availableBerry=cfg.feed?.shinyReserve!==undefined&&b.boostQueued===0&&int(b.berryStock??s.feed?.belue?.stock)&&(b.berryStock??s.feed?.belue?.stock)>cfg.feed.shinyReserve;
     const matching=(t,pred)=>t.parents.map(u=>byUid.get(u)).filter(o=>o&&o.eggId===t.id&&o.capacity?.known===true&&o.capacity.remaining>0&&pred(o))
       .sort((a,b)=>Number(b.seated)-Number(a.seated));
@@ -46,11 +50,9 @@
       const o=matching(t,o=>o.shiny)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,false);
     }
     if(availableBerry)for(const t of demand){const o=matching(t,o=>!o.shiny&&o.withBerry)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,true);}
-    for(const pool of [regularPool,training])for(const m of pool){const o=byUid.get(m.uid);if(o?.shiny&&o.capacity?.known===true&&o.capacity.remaining>0)return decision({...o,eggIndex:b.eggIndex},null,false);}
-    if(demand.some(t=>t.parents.some(u=>eligible.has(u)&&!byUid.has(u))))return unknown('目标亲代结果待核实');
-    const fallback=[...training,...regularPool],plain=fallback.find(m=>byUid.get(m.uid)?.shiny===false);
+    for(const m of [...regularPool,...training].filter(m=>!blockedParents.has(m.uid))){const o=byUid.get(m.uid);if(o?.shiny&&o.capacity?.known===true&&o.capacity.remaining>0)return decision({...o,eggIndex:b.eggIndex},null,false);}
+    const plain=fallback.find(m=>byUid.get(m.uid)?.shiny===false&&byUid.get(m.uid)?.capacity?.known===true);
     if(plain){const o=byUid.get(plain.uid);return decision({...o,eggIndex:b.eggIndex},null,false);}
-    if(all.some(m=>!byUid.has(m.uid)))return unknown('部分亲代或蛋种结果待核实');
     // 自动轮换中的定向任务可推进到已经核实的未来闪蛋（最多 11 个普通过渡蛋）。
     // allowNormal=false 仍禁止无明确目的的普通繁育；训练兼任开关不变。
     if(cfg.mode==='auto'&&b.source==='native-local'&&b.boostQueued===0&&Array.isArray(b.bridges)){
@@ -68,6 +70,7 @@
       plans.sort((a,b)=>a.distance-b.distance||Number(b.o.seated)-Number(a.o.seated));
       if(plans.length){const {o,t,distance}=plans[0];return {...decision({...o,eggIndex:b.eggIndex},t,false),opportunity:'bridge',distance};}
     }
+    if(blocked.length||demand.some(t=>t.parents.some(u=>eligible.has(u)&&!byUid.has(u)))||all.some(m=>!byUid.has(m.uid)))return unknown('部分亲代或定向目标待核实，其他已核实任务继续监测');
     return unknown(demand.length?(cfg.mode==='auto'&&b.source==='native-local'?'当前未核实后续 12 枚内的可执行闪蛋；可在目标设置允许普通产蛋继续推进':'当前无匹配闪蛋，等待训练兼任或允许普通繁育'):'定向目标已完成，暂无训练亲代');
   }
   const state=(scope)=>({v:1,scope,goals:[]});
