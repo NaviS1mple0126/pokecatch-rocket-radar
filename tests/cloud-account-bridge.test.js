@@ -50,3 +50,14 @@ test('原生旧蛋确认迟到时同号认证变化撤旧授权，不重发或�
  assert.equal(h.bridge.nurseryEggAction(h.intent(after,'resolve'),a.grant).called,false);
  assert.deepEqual(h.calls,[['resolve','egg']]);assert.equal(h.get().stats.hatched,3);
 });
+test('普通路线提交的旧快照在云账号切换时失效；新快照重新核对才可执行',()=>{
+ const h=nurseryHarness(),cloud=observe(h);
+ h.set({...h.get(),adv:{...h.get().adv,battle:null,pending:null}});
+ const old=h.bridge.read(true);assert.equal(old.accountRevision,0);
+ const first=h.bridge.commit(0,()=>{cloud.set('private-B');return true;},()=>true);
+ assert.equal(first.clicked,false);assert.deepEqual(h.calls,[]);
+ assert.equal(h.bridge.read(true).accountRevision,old.accountRevision+1);
+ // 新鲜提交仍按原生现有路线和落点保护；凭证作废不是永久禁用。
+ const fresh=h.bridge.commit(0,()=>true,()=>true);
+ assert.equal(fresh.clicked,true);assert.deepEqual(h.calls,[['go',0]]);
+});

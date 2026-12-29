@@ -4,6 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{historicalRoadSandbox}=require('./history-road-chrome-sandbox.cjs');
 const {historicalNurseryScenario}=require('./history-nursery-chrome-scenario.cjs');
+const {historicalGrowthScenario}=require('./history-growth-chrome-scenario.cjs');
 const root=path.resolve(__dirname,'..'),delay=ms=>new Promise(r=>setTimeout(r,ms)),digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hashes=new Set([
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
@@ -39,7 +40,7 @@ function parentHarness(){
  };
 }
 function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
- assert(['road','nursery'].includes(mode));
+ assert(['road','nursery','growth'].includes(mode));
  const vendor=readAsset(vendorPath,'vendor-supabase'),apps=appPaths.map(f=>readAsset(f,'app')),boot=fs.readFileSync(bootPath);
  assert(boot.length<1000000);const bootText=new TextDecoder('utf-8',{fatal:true}).decode(boot);
  const templates=[...bootText.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
@@ -64,7 +65,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   const dest=(list===main?'main-':'module-')+i+'.txt';fs.writeFileSync(p('history-data/'+dest),source);return dest;
  });
  fs.writeFileSync(p('history-sandbox.html'),'<!doctype html><meta charset="utf-8"><title>隔离历史路闪</title><script src="history-sandbox.js"></script>');
- fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+');');
+ fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+');');
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
  return {extension,bootSha:digest(boot),vendorSha:vendor.sha,config:{mode,vendor:vendor.name,apps:apps.map(({name,sha})=>({name,sha})),modules:copy(modules),main:copy(main)}};

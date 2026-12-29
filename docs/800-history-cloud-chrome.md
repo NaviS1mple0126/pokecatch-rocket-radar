@@ -22,3 +22,7 @@ node scripts\verify-history-cloud-chrome.cjs history\vendor-supabase.8596965fe9.
 输出 `HISTORY_CLOUD_CHROME_PREPARED` 包括临时目录；真正运行须退出 0 并为两版各输出 `HISTORY_CLOUD_CHROME_REPORT`，其中 `strict:true` 及完整断言报告。只有生成并进行 JS 语法检查不算浏览器通过。
 
 **当前实际证据：** 两固定原包和 SDK 摘要核对、临时扩展生成及生成 game.js 语法检查成功。Linux 云端 Chromium 运行尝试失败在 DevTools 端口没有启动，尚无真实标签/广播/Storage 运行报告。另用 Node 模拟全局对生成的主标签游戏脚本做开发诊断，真实 Game/Cloud 初始化和单笔消费/模拟云回执正常；Node 的浏览器对象及事件并非 Chrome，故不计入上述真实 Chrome 验收。下一步由独立 Windows CfT CI 执行完整脚本并将失败原样报告、修正夹具后复跑，禁止把未通过的浏览器场景计为通过或用于发布。
+
+## 18:31 真实 CI 验收记录
+
+[52501315369](https://github.com/NaviS1mple0126/pokecatch-rocket-radar/actions/runs/52501315369) 两个 Chrome job 均成功：ce02 162423701674，a1d 162423701980；验证分支 87b624a9d3427ec63f2acc2b878db6b60e11ef31。Windows 官方 Chrome for Testing，真实独立两个标签、真实 BroadcastChannel、真实 Storage 跨标签事件、navigator.locks、无网络请求；每版8种交错断言全部通过，包含真实5秒原生登出等待（四次约5004–5008ms），同 ID token refresh 只标识 sessionRefChanged，不标识 ownerChanged。真实原生迟到回执仍可接受新账号绑定，已知/留出两版一致。插件公开观察模块正确标记账号变化与重载（同 ID 往返同样标记），没有任何重复本地糖果消耗。两个浏览器机器报告在 800-history-cloud-chrome-results.json。真实服务器、后续云存档拉取、游戏完整 DOM 拟真仍不在此证据内；不声称实际玩家串档或云端入账成功。

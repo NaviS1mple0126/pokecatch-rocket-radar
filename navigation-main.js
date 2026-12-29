@@ -152,7 +152,7 @@
   const captureView=(reader,s)=>{try{return reader(s);}catch{return null;}};
   function probe(c) {
     const { save, adv } = c;
-    return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
+    return { scope: scope(save), accountRevision:accountEpoch?.epoch??0, wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
       battle: battleView(adv.battle), blocked: blocked(adv),
       lost: !!namespace.TabLock?.lost, captureSync: { megaCapture: capturePhase(save), chromaCapture: captureView(chromaPhase,save), normalCapture: captureView(normalPhase,save), lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
@@ -172,7 +172,7 @@
     const dex = includeDex?Object.fromEntries(Object.entries(save.dex || {}).map(([id, row]) => [id,
       { n: row.n, shiny: !!row.shiny, regs: row.regs }])):null;
     // 固定字段白名单，不传认证信息、队伍或交易记录。
-    return { trainer: { id: save.trainer.id, since: save.trainer.since }, wildN: save.wildN,
+    return { trainer: { id: save.trainer.id, since: save.trainer.since }, accountRevision:accountEpoch?.epoch??0, wildN: save.wildN,
       adv: selected, link, ...(includeDex?{dex}:{}), buffs: save.buffs || {}, items: save.items || {},
       roam: { at: save.roam?.at || {} }, vivz: save.vivz, mega: { s: save.mega?.s || {} } };
   }
@@ -899,7 +899,7 @@
     const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';
     try {
       c.screen[method](ch);
-      const after = context();
+      const after = context();syncCompatScope(after);
       return { available: true, called: true, save: after ? snapshot(after) : null };
     } catch {
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };

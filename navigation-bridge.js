@@ -82,7 +82,7 @@
     cached = null;
     const current = entered.save, adv = current?.adv, battle = adv?.battle;
     if (!adv || adv.chapter !== chId || adv.node !== 0 || root.PCG_MAP_ACTIONS.settling(adv) ||
-      root.PCG_BERRIES.scope(current) !== root.PCG_BERRIES.scope(fresh)) return { clicked: true, ok: false };
+      current.accountRevision!==fresh.accountRevision||root.PCG_BERRIES.scope(current) !== root.PCG_BERRIES.scope(fresh)) return { clicked: true, ok: false };
     if (battle && (battle.kind !== 'wild' || !Number.isInteger(battle.wk) ||
       battle.wk !== fresh.wildN || current.wildN !== battle.wk + 1)) return { clicked: true, ok: false };
     const plan = confirm(current, battle?.wk);

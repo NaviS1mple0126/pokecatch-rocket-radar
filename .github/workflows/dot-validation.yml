@@ -29,16 +29,18 @@ jobs:
           node --test --test-reporter=tap @cases
           exit $LASTEXITCODE
       - run: node scripts/package.cjs
-  cloud-native:
+  native-ui:
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
+        mode: [road, growth]
         build:
           - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
           - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
     env:
+      PCG_HISTORY_MODE: ${{ matrix.mode }}
       NATIVE_SHA: ${{ matrix.build }}
     steps:
       - uses: actions/checkout@v4
@@ -78,10 +80,17 @@ jobs:
             }
             if (!$verified) { throw "Exact native bytes unavailable: $name" }
           }
-      - name: Real Chrome SDK dual-tab cloud account epoch proof
+      - name: Native Screen and actual production operation receipt
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'native-history'
           $app = Join-Path $dir ('app.' + $env:NATIVE_SHA.Substring(0,10) + '.js')
-          node scripts/verify-history-cloud-chrome.cjs "$dir/vendor-supabase.8596965fe9.js" $app
+          $env:PCG_HISTORY_ROAD_REPORT = Join-Path $env:RUNNER_TEMP 'native-ui-report.json'
+          node --experimental-websocket scripts/verify-history-road-chrome.cjs "$dir/boot.pages.js" "$dir/vendor-supabase.8596965fe9.js" $app
           exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-ui-report-${{ matrix.mode }}-${{ matrix.build }}
+          path: ${{ runner.temp }}/native-ui-report.json
+          retention-days: 5
