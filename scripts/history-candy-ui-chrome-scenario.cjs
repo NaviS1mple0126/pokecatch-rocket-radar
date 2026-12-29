@@ -17,7 +17,8 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
  const memory={},storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){Object.assign(memory,structuredClone(v));}};
  const validRecord=(r,s)=>r?.v===1&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.before?.stock>0||r?.v===2&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.quote?.target>r.before.level&&Object.values(r.quote.use??{}).some(n=>Number.isSafeInteger(n)&&n>0);
  // 只复用生产实际后台排他及事务读写；本最小记录格式是独立实验，不是生产 candy-session 的许可。
- const service=O.create({storage,validRecord:()=>false,records:{candy:O.recordDomain('candy',validRecord)},hash:PCG_ROAD_SHINY.hash});
+ const production=data.mode==='candy-ui-production';
+ const service=O.create({storage,validRecord:()=>false,records:{candy:O.recordDomain('candy',production?PCG_CANDY_SESSION.validRecord:validRecord)},hash:PCG_ROAD_SHINY.hash});
  const runtime={connect(){const events=()=>{const rows=[];return {addListener(fn){rows.push(fn);},emit(x){for(const fn of rows)fn(x);}};};
   const a={name:O.PORT,onMessage:events(),onDisconnect:events()},b={name:O.PORT,onMessage:events(),onDisconnect:events()};let closed=false;
   const disconnect=()=>{if(closed)return;closed=true;queueMicrotask(()=>{a.onDisconnect.emit();b.onDisconnect.emit();});};
@@ -69,6 +70,31 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   return result.acquired?result.value:{called:false};
  }
  async function closeCard(){const b=document.querySelector('#modal-root.open .mon-modal .dc-x');expect(b,'原生详情关闭入口');b.click();await sleep(100);expect(!mroot(),'原生详情未关闭');}
+ // 正式 MAIN + 真实糖果会话（不是前面实验候选）端到端。独立测试确认回调模拟明确用户操作。
+ async function productionMode(){
+  expect(data.name==='app.ce02d6d06a.js','生产未知构建专项固定真实留出');
+  const session=PCG_CANDY_SESSION.create({storage,coordinate:client,guard:()=>true,lock:()=>({}),unlock(){},planner:PCG_CANDY_PLANNER});
+  game.save();expect(receipt('bulb'),'生产初始本地回执');
+  let inv;for(let i=0;i<300;i++){inv=N.candyInventory({scope,limit:100});if(inv?.rows?.some(m=>m.uid==='bulb'&&m.nativeUi===true))break;await sleep(100);}
+  expect(inv?.rows?.some(m=>m.uid==='bulb'&&m.nativeUi===true)&&inv.readOnly===true,'真实未知库存原生 UI 能力未恢复 '+JSON.stringify({rows:inv?.rows,compat:N.compatStatus()}));
+  expect(inv.rows.filter(m=>['duplicateA','duplicateB'].includes(m.uid)).length===2&&!inv.rows.some(m=>['duplicateA','duplicateB'].includes(m.uid)&&m.nativeUi===true),'真实重复物种原生候选异常');
+  const input=uid=>({scope,uid,policy:{bigFirst:false,rare:true},reserve:Object.fromEntries(itemKeys.map(k=>[k,0]))});
+  let commits=0,approvals=0;
+  const api=(phase,fields)=>{if(phase==='Commit')commits++;return N.candyUi(phase,fields);};
+  expect(N.candyUi('Begin',{input:input('duplicateA')})?.called===false&&!mroot(),'生产真实双 UID 未拒绝');
+  expect(N.candyArm({scope,uid:'bulb',use:{[key]:2}})?.ok!==true,'未知直接糖果写权限被错误恢复');
+  const ok=await session.runNative(input('bulb'),api,q=>{approvals++;return q.target>q.before.mon.level&&q.policy.bigFirst===false&&q.policy.rare===true&&Object.values(q.use).reduce((a,b)=>a+b,0)>1;});
+  const state=session.state(),record=await peek();expect(ok&&state.phase==='done'&&state.nativeQuote&&approvals===1&&commits===1&&record===null&&receipt('bulb')&&game.S.candyRare===true&&!game.S.candyBig,'生产实际未知原生MAX未确认 '+JSON.stringify({state,commits,approvals,record,live:live('bulb'),modal:mroot()?.textContent.slice(0,180)}));
+  const beforeOk=live('bulb');await sleep(250);await closeCard();game.load();game.S.adv.paused=true;expect(eq(live('bulb'),beforeOk),'生产原生MAX保存重载失效');
+  // 实际同一账号合成新库存后注入原生写盘失败；仍用正式界面桥和生产 v3 持久记录。
+  for(const k of itemKeys)game.S.items[k]=k===key?3:k==='exp-candy-s'?2:0;game.save();const beforeFail=live('squirt'),old=raw(),set=localStorage.setItem;let failed;
+  try{localStorage.setItem=(k,v)=>{if(k===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,k,v);};failed=await session.runNative(input('squirt'),api,()=>true);}
+  finally{localStorage.setItem=set;}
+  const protectedRecord=await peek();expect(failed===false&&protectedRecord?.v===3&&protectedRecord.uid==='squirt'&&session.state().blocked&&raw()===old&&eq(stored('squirt'),beforeFail)&&commits===2,'生产保存故障回执/持久保护异常 '+JSON.stringify({state:session.state(),protectedRecord,commits,stored:stored('squirt')}));
+  expect(!await session.runNative(input('squirt'),api,()=>true)&&commits===2,'生产未知原生MAX错误重放');
+  return {build:data.name,strict:true,productionBridge:true,productionCandySession:true,actualNativeMax:true,unknownDirectWriteDenied:true,duplicateUidDenied:true,explicitQuoteApprovals:approvals,confirmedClicks:commits,actualLocalReload:true,quotaFailureV3Retained:true,repeatRejected:true,limits:'正式双世界桥、持久协调和糖果会话；真实原生 Chrome DOM；测试确认回调，不冒充实际面板可信用户点击。'};
+ }
+ if(production)return await productionMode();
  // MAX 可行性候选与单颗测试独立执行：原生配置键/图标/标签完整对应，消费数量必须精确，绝不反推缩写。
  async function maxMode(){
   expect(itemKeys.length===PCG_CANDY_PLANNER.ITEMS.length&&itemKeys.every(k=>PCG_CANDY_PLANNER.ITEMS.includes(k)),'实际糖果种类不符');

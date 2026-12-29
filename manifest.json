@@ -188,6 +188,7 @@
         "nature-native.js",
         "candy-planner.js",
         "candy-native.js",
+        "candy-native-ui.js",
         "trade-native.js",
         "trade-forecast.js",
         "today-legends.js",

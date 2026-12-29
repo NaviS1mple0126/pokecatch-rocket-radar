@@ -3,14 +3,20 @@
 (function(root){
   'use strict';
   const P0=root.PCG_CANDY_PLANNER||(typeof module==='object'&&module.exports?require('./candy-planner.js'):null);
+  function validNativeQuote(q,scope){
+    const p=P0,m=q?.before?.mon,stock=p?.counts(q?.before?.stock),use=p?.counts(q?.use),reserve=p?.counts(q?.reserve);
+    return !!(q&&q.scope===scope&&typeof q.uid==='string'&&q.uid.length>0&&q.uid.length<=128&&m?.uid===q.uid&&p.nat(m.id)&&m.id>0&&typeof m.shiny==='boolean'&&p.nat(m.level)&&m.level>=1&&m.level<100&&p.nat(m.xp)&&p.nat(q.target)&&q.target>m.level&&q.target<=100&&stock&&use&&reserve&&
+      typeof q.policy?.bigFirst==='boolean'&&typeof q.policy?.rare==='boolean'&&p.totalUse(use)>0&&p.ITEMS.every(k=>use[k]<=999&&use[k]<=Math.max(0,stock[k]-reserve[k]))&&(q.policy.rare||use[p.RARE]===0));
+  }
   function validRecord(r,scope){
+    if(r?.v===3)return r.scope===scope&&r.uid===r.quote?.uid&&P0.nat(r.at)&&validNativeQuote(r.quote,scope);
     const p=P0,base=r&&p&&r.scope===scope&&r.before?.scope===scope&&r.uid===r.before?.mon?.uid&&p.valid(r.before)&&p.nat(r.at);
     if(!base)return false;
     if(r.v===1)return p.ITEMS.includes(r.key)&&p.nat(r.count)&&r.count>0&&r.count<=p.BATCH_LIMIT;
     const use=r.v===2&&p.counts(r.recipe);return !!use&&p.totalUse(use)>0&&p.totalUse(use)<=p.RECIPE_LIMIT;
   }
   function create({read,arm,act,disarm,storage,coordinate=null,guard=()=>false,waitReason=()=>'',lock=()=>false,unlock=()=>{},clock=Date.now,batchSize=1,wholeRecipe=false,status=()=>{},planner=root.PCG_CANDY_PLANNER}){
-    const WAIT_MS=45000;let phase='off',cfg=null,grant=null,working=false,stopped=false,pending=null,blocked=null,nextAt=0,reviewId=0,lastNotice='';
+    const WAIT_MS=45000;let phase='off',cfg=null,grant=null,working=false,stopped=false,pending=null,blocked=null,nextAt=0,reviewId=0,lastNotice='',cancelApproval=null;
     const key=s=>'pcg.candy.pending.v1:'+encodeURIComponent(s),P=planner,copy=x=>JSON.parse(JSON.stringify(x));
     const emit=text=>{const k=JSON.stringify([phase,text,blocked?.scope,cfg?.spent]);if(k===lastNotice)return;lastNotice=k;status({phase,text,working,blocked,spent:cfg?.spent??{}});};
     const fresh=s=>P.valid(s)&&s.sourceReady===true&&Number.isSafeInteger(s.observedAt)&&s.observedAt<=clock()&&clock()-s.observedAt<=1500;
@@ -76,9 +82,50 @@
     }
     function waitMore(reason){nextAt=clock()+150;emit((reason||'等待安全时机')+' · 可随时取消');}
     function stop(){
-      stopped=true;
+      stopped=true;cancelApproval?.();
       if(!working)end('已暂停；已确认消耗保留','paused');
       else emit('等待本次核实后暂停');
+    }
+    // 未知构建只批准明确的原生 UI 报价；复用原糖果协调、账本与恢复入口。
+    // 旧直接调用及整配方保持同步逻辑，不改变既有验证和快速路径。
+    async function runNative(input,api,approve,expected=null){
+      if(working||['running','waiting'].includes(phase)||typeof api!=='function'||!input?.scope||!input.uid||!P.counts(input.reserve)||typeof approve!=='function')return false;
+      working=true;stopped=false;++reviewId;let lease=false,token=null,sent=false,success=false;
+      cfg={scope:input.scope,uid:input.uid,before:null,spent:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};phase='waiting';emit('正在核实原生最大培养方案');
+      const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      const alive=()=>!stopped&&guard(true,lease)&&(!coordinate||coordinate.alive(cfg.scope));
+      try{await transaction(cfg.scope,async()=>{
+        if(!guard(false)||!(lease=lock(cfg.scope))){end('等待其他操作完成，未喂食');return;}
+        const old=await get(cfg.scope);if(old){blocked={scope:cfg.scope,record:old};end('上次糖果操作结果待核实');return;}
+        blocked=null;if(!alive()){end('原生操作已取消');return;}
+        const opened=api('Begin',{input});if(!opened?.ok||!P.nat(opened.token)){end(opened?.reason||'原生详情未核实，未喂食');return;}token=opened.token;
+        let reply;for(let i=0;i<60&&alive();i++){reply=api('Step',{token});if(reply?.ok||reply?.called===false||!reply?.pending)break;await sleep(100);}
+        const q=reply?.quote;if(!alive()||!reply?.ok||!validNativeQuote(q,cfg.scope)||q.uid!==cfg.uid||!P.eq(q.reserve,input.reserve)||!P.eq(q.policy,input.policy)){
+          end(reply?.reason||'原生配方未精确核实，未喂食；可在游戏中手动查看');return;}
+        cfg.nativeQuote=copy(q);cfg.before={scope:q.scope,...q.before};cfg.initialEnd=q.target;cfg.options={target:q.target};cfg.remaining={...q.use};
+        // 原玩家已确认的完整目标/配方完全相同时，不重复确认。
+        const same=expected&&expected.target===q.target&&P.eq(expected.use,q.use)&&P.eq(expected.before,q.before);
+        if(!same){
+          emit('请确认实际原生用糖数量与目标等级');let timer;
+          try{const accepted=await Promise.race([Promise.resolve().then(()=>approve(q)),new Promise(resolve=>{cancelApproval=()=>resolve(false);timer=setTimeout(()=>resolve(false),30000);})]);
+            if(accepted!==true||!alive()){end('已取消或原生方案已失效，未喂食','paused');return;}
+          }finally{clearTimeout(timer);cancelApproval=null;}
+        }
+        if(!alive()){end('原生操作已取消，未喂食');return;}
+        pending={v:3,scope:cfg.scope,uid:cfg.uid,quote:copy(q),at:clock()};await put(cfg.scope,pending);
+        if(!alive()){await put(cfg.scope,null);pending=null;end('已取消，未调用原生培养','paused');return;}
+        // commit 同步重查实际 DOM、目标、配方及本地保存，再点一次原生确认。
+        phase='running';emit('正在确认实际原生培养与本地保存');sent=true;
+        let result=api('Commit',{token,quote:q});
+        if(result?.available===true&&result.called===false){await put(cfg.scope,null);pending=null;sent=false;end(result.reason||'明确未调用，请重新确认');return;}
+        if(result?.called===true)for(let i=0;i<160&&result.pending;i++){await sleep(100);result=api('Poll',{token});}
+        const after=result?.after,used=P.counts(result?.verifiedUse),mon=after?.mon,oldMon=q.before.mon;
+        const verified=result?.called===true&&result.ok===true&&after?.scope===q.scope&&mon?.uid===q.uid&&mon.id===oldMon.id&&mon.shiny===oldMon.shiny&&mon.level===q.target&&P.nat(mon.xp)&&used&&P.eq(used,q.use)&&P.counts(after.stock)&&P.ITEMS.every(k=>q.before.stock[k]-after.stock[k]===used[k]);
+        if(!verified||coordinate&&!coordinate.alive(cfg.scope)){blocked={scope:cfg.scope,record:pending};end(result?.reason||'原生培养结果待核实，禁止重试');return;}
+        cfg.before=after;cfg.spent=used;cfg.remaining=Object.fromEntries(P.ITEMS.map(k=>[k,0]));await put(cfg.scope,null);pending=null;success=true;end('已核实原生培养及本地保存','done');
+      },reason=>end(reason||'未取得原生操作协调，未喂食'));}catch{if(pending)blocked={scope:cfg.scope,record:pending};end(sent?'原生培养或记录结果待核实，禁止重试':'原生方案或记录无法核实，未喂食');}
+      finally{cancelApproval=null;if(token!=null)try{api('Cancel',{token});}catch{}if(lease)unlock(lease);working=false;}
+      return success;
     }
     async function pulse(){
       if(!['running','waiting'].includes(phase)||working||clock()<nextAt)return;
@@ -154,7 +201,7 @@
       },reason=>waitMore(reason));}catch{if(pending){blocked={scope:cfg.scope,record:pending};}end(sent?'操作结果或记录未确认，禁止重试':'存储核验失败，未喂食');}
       finally{if(held)unlock(held);working=false;nextAt=Math.max(nextAt,clock()+(grant?.maxBatch>1||grant?.maxRecipe?0:100));}
     }
-    return {start,stop,pulse,review,clear,state:()=>({phase,working,blocked,maxRecipe:grant?.maxRecipe??0,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null,target:cfg?.initialEnd??null,requested:cfg?.options?.target??null,remaining:cfg?.remaining??null})};
+    return {start,runNative,stop,pulse,review,clear,state:()=>({phase,working,blocked,maxRecipe:grant?.maxRecipe??0,spent:cfg?.spent??{},before:cfg?.before??null,scope:cfg?.scope??null,target:cfg?.initialEnd??null,requested:cfg?.options?.target??null,remaining:cfg?.remaining??null,nativeQuote:cfg?.nativeQuote??null})};
   }
-  const api={create,validRecord};root.PCG_CANDY_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={create,validRecord,validNativeQuote};root.PCG_CANDY_SESSION=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

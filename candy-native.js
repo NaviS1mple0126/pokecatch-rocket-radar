@@ -3,7 +3,7 @@
   'use strict';
   const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417']);
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
-  function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getUiCandidates=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
@@ -68,7 +68,7 @@
       if(offset===0){
         listScan=null;let reason='当前库存';const raw=ownRows(e,text=>{reason=text;});
         if(!raw)return failure('成员记录暂不可核实：'+reason);
-        const rows=[],slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
+        const rows=[],uiCandidate=getUiCandidates(e.s),slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{
@@ -77,14 +77,14 @@
               const progress=xp?.(m);
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,
                 level:m.level,rank:null,...(progress||{}),cap:null,eligible:false,readOnly:true,
-                unavailable:progress?'距下一级 '+progress.remaining+' XP · 上限待核':'培养规则待核实'});continue;
+                ...(uiCandidate?.(m)?{nativeUi:true}:{unavailable:progress?'距下一级 '+progress.remaining+' XP · 上限待核':'培养规则待核实'})});continue;
             }
             if(m.level>=100){
               const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
             }
             const x=identity(e,m,false);if(!x){unreadable++;continue;}
-            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
+            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(uiCandidate?.(m)?{nativeUi:true}:{}),...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
           }catch{unreadable++;}
         }
         // Single roster ordering is independent of team/PC location.

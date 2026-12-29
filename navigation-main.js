@@ -936,17 +936,17 @@
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
     }
   }
-  let candyNativeInstance=null,natureNativeInstance=null;
+  let candyNativeInstance=null,natureNativeInstance=null,candyUiInstance=null;
   let activeScope=null,accountEpoch=null;
   function revokeAccountGrants(){
-    compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();
+    compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
   }
   function syncCompatScope(c){
     // 原生账号和本地存档决定临时授权世代。普通 Cloud 通知/同账号刷新不暂停长期繁育；
     // 短命消费凭证或在途孵化确认必须重新核对，避免迟到回执跨认证会话。
     accountEpoch||=root.PCG_CLOUD_ACCOUNT_EPOCH?.create({getNamespace:()=>namespace,onChange:change=>{
       if(change.cloudChanged||change.ownerChanged||change.saveChanged){revokeAccountGrants();return;}
-      if(change.sessionRefChanged){natureNativeInstance?.reset();candyNativeInstance?.disarm();if(nurseryEggPending)nurseryGrant=null;}
+      if(change.sessionRefChanged){natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();if(nurseryEggPending)nurseryGrant=null;}
     }});
     accountEpoch?.sync();
     const s=c?.save||namespace?.Game?.S,next=s?.trainer?.id!=null&&s.trainer.since!=null?scope(s):null;
@@ -955,22 +955,24 @@
   }
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('nature'),getPurchaseBuild:()=>verified('naturePurchase'),compatReason:()=>compatReason('nature'),context,scopeOf:scope,
     sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
-  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getOwnedRead:()=>!!verified('ownedRoster'),getXpRead:()=>!!verified('xpRead'),getUseBuild:()=>verified('candyUse'),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();candyNativeInstance?.disarm();});
+  const candyUi=()=>candyUiInstance||=root.PCG_CANDY_NATIVE_UI?.create({getNamespace:()=>namespace,context,scopeOf:scope,sourceReady:()=>nurserySourceReady(false),ownedRead:()=>!!(verified('ownedRoster')||verified('candy')),allow:()=>!verified('candyUse'),openDetail:openDexMon,hasModal});
+  const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getOwnedRead:()=>!!verified('ownedRoster'),getXpRead:()=>!!verified('xpRead'),getUseBuild:()=>verified('candyUse'),getUiCandidates:s=>candyUi()?.candidates(s),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();});
   root.document.addEventListener(requestEvent, event => {
     let request, result;
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel'].includes(request.command)) return;
       if(pageParked)throw Error('页面已挂起，等待恢复');
       const c = context();
       syncCompatScope(c);
       if(!c&&request.command==='tradeNotice')tradeNoticeClear();
-      result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : !c ? { available: false }
+      result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : request.command==='candyUiCancel'?candyUi()?.cancel(request) : !c ? { available: false }
         : request.command==='roadRuleStatus'?{available:true,roadRule:{verified:!!verified('roadRngRead'),reason:compatReason('roadRngRead')}}
         : request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}
+        : request.command==='candyUiBegin'?candyUi()?.begin(request,c):request.command==='candyUiStep'?candyUi()?.step(request):request.command==='candyUiCommit'?candyUi()?.commit(request):request.command==='candyUiPoll'?candyUi()?.poll(request)
         : request.command==='candyInventory'?{available:true,inventory:candyNative()?.inventory(request,c)}:request.command==='candyStatus'?{available:true,status:candyNative()?.status(request,c)}:request.command==='candyArm'?candyNative()?.arm(request,c):request.command==='candyAct'?candyNative()?.act(request,c):request.command==='natureArm'?natureNative()?.arm(request,c)
         : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendProjection' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.project(namespace,c.save,scope(c.save),Date.now())} : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'harvestStatus' ? {available:true,harvest:nurserySourceReady()?root.PCG_TODAY_HARVEST_NATIVE?.read?.(namespace,c.save,scope(c.save),Date.now())??null:null} : ['dailyStatus','dailyCounters'].includes(request.command) ? dailyStatus(c,request.command==='dailyCounters') : request.command === 'tradeNotice' ? tradeNotice(c)
         : request.command === 'nurseryStatus' ? nurseryStatus(c,request.summary===true)
