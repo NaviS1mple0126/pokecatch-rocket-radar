@@ -101,6 +101,12 @@ test('独立已入槽蛋：固定概率公式与原生账户域，替换 RNG/倍
  }
  assert.equal(JSON.stringify(save),before);
  ns.CONFIG.PENSION.SHINY_PARENT_RATE=.5;assert.equal(C.eggOutcomeRuntime(ns,proof),false);ns.CONFIG.PENSION.SHINY_PARENT_RATE=1/16;
+ const good=ns.Game.fixedRoll,wrong=vm.runInNewContext('const seed=()=>"wrong",hash=()=>0,rng=(domain,index,sub=0)=>hash(`${seed()}|${domain}|${index}|${sub}`);rng');
+ assert.equal(String(good),String(wrong));ns.Game.fixedRoll=wrong;assert.equal(C.eggOutcomeRuntime(ns,proof),false);ns.Game.fixedRoll=good;
+ const originalRate=ns.Game.eggRate;
+ ns.Game.eggRate=vm.runInNewContext('const base=reg=>.5,cfg={SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,SHINY_BERRY_MULT:2};'+String(originalRate));
+ assert.equal(String(ns.Game.eggRate),String(originalRate));assert.equal(C.eggOutcomeRuntime(ns,proof),false);ns.Game.eggRate=originalRate;
+ assert.equal(JSON.stringify(save),before);assert.equal(C.eggOutcomeRuntime(ns,proof),true);
  ns.Game.fixedRoll=function rng(){return 0;};assert.equal(C.eggOutcomeRuntime(ns,proof),false);
 });
 

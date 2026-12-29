@@ -524,7 +524,7 @@ function bind(url,ns){
     cap==='evolution'?[g,c?.TIME_EVOLUTIONS,ns.EVOLUTIONS,ns.FORMS,ns.DAYTIME,ns.STORY,g?.getMon,g?.rankOf,g?.evoScan,g?.levelEvolution,g?.itemEvolutions,g?.itemCount,g?.bagOk,g?.shinyDexIds,g?.shinyGot,g?.evoBlocked,g?.reached,g?.capFor,g?.shopUnlocked,g?.shopPrice,ns.FORMS?.baseOf,ns.DAYTIME?.matches,g?.DEX??false,g?.inSandbox??false,ns.STORY?.REGIONS??false,ns.STORY?.regionUnlocked??false,ns.FORMS?.LIST??false,c?.SHOP??false,c?.FLIP_EVOLUTIONS??false,ns.TabLock??false,ns.Clock??false,Object.getOwnPropertyDescriptor(g||{},'S')?.get??false]:
     cap==='tradeExecute'?[g,m,c?.WORLD_TRADE,c?.ONLINE_TRADE,ns.Screens?.trade,ns.App,ns.App?.show,ns.Clock,ns.Clock?.steady??false,
       g?.getMon,g?.tradeFee,g?.tradeBlock,g?.tradePreview,g?.questTrade,g?.shinyTradeOk,g?.reached,g?.normalCaught??false,g?.tierIndex,g?.regOf,g?.groupOf,g?.onSideWild,g?.walletMoney,g?.takeOutMon,g?.putInMon,g?.save,m?.board,m?.caps,m?.tier,m?.speed,m?.mood]:
-    cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
+    cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='trade'?[m?.moodLevel??false,ns.Clock?.steady??false]:[]),...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];
  }
  function captureEpoch(){
   for(const cap of Object.keys(root.PCG_NATIVE_CAPABILITIES?.registry||{})){
@@ -567,7 +567,7 @@ function bind(url,ns){
    if(cap==='xpRead'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.xpRuntime(ns,profiles.xpRead)){missing.add(cap);return null;}
    if(cap==='ownedRoster'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.ownedRuntime(ns,profiles.ownedRoster)){missing.add(cap);return null;}
    if(cap==='eggRead'&&!known&&typeof profiles.eggRead==='object'&&(!root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRuntime(ns,profiles.eggOutcome)||Object.entries(profiles.eggRead||{}).some(([k,n])=>typeof g?.[k]!=='function'||g[k].name!==n))){missing.add(cap);return null;}
-   if(cap==='trade'&&!known&&!profiles.trade&&!seen.has(cap)&&root.PCG_NATIVE_TRADE_CONTRACT?.runtime(ns,profiles.tradeRead)!==true){missing.add(cap);return null;}
+   if(cap==='trade'&&!known&&!profiles.trade&&root.PCG_NATIVE_TRADE_CONTRACT?.runtime(ns,profiles.tradeRead)!==true){missing.add(cap);return null;}
    const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}

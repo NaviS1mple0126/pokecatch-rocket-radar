@@ -177,9 +177,19 @@ function eggOutcome(source){
  }catch{return null;}
 }
 function eggOutcomeRuntime(ns,p){
- try{const c=ns.CONFIG.PENSION,h=src(ns.Game.hatchEgg),d=Object.getOwnPropertyDescriptor(ns.Game,'S');
-  return !!p&&!d.set&&src(d.get)===p.save&&src(ns.Game.fixedRoll)===p.rng&&src(ns.Game.eggRate)===p.rate&&name(ns.Game.hatchEgg)===p.hatch&&p.hatchText===h&&src(ns.FORMS.hatchForm)===p.hatchForm&&src(ns.FORMS.femaleHere)===p.femaleHere&&c.SHINY_RATE===1/512&&c.SHINY_PARENT_RATE===1/16&&c.SHINY_PARENT_RATE_OLD===.1&&c.SHINY_BERRY_MULT===2&&Array.isArray(c.SHINY_LOCK)&&c.SHINY_LOCK.length===1&&c.SHINY_LOCK[0]===490;}
- catch{return false;}
+ try{const g=ns.Game,c=ns.CONFIG.PENSION,h=src(g.hatchEgg),d=Object.getOwnPropertyDescriptor(g,'S');
+  if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.eggRate)!==p.rate||name(g.hatchEgg)!==p.hatch||p.hatchText!==h||src(ns.FORMS.hatchForm)!==p.hatchForm||src(ns.FORMS.femaleHere)!==p.femaleHere||c.SHINY_RATE!==1/512||c.SHINY_PARENT_RATE!==1/16||c.SHINY_PARENT_RATE_OLD!==.1||c.SHINY_BERRY_MULT!==2||!Array.isArray(c.SHINY_LOCK)||c.SHINY_LOCK.length!==1||c.SHINY_LOCK[0]!==490)return false;
+  // 同文不同闭包不是运行证明：核对当前训练家随机域以及合成蛋的实际无副作用概率。
+  // 不读取真实蛋列表、不调用孵化或产蛋函数，不返回训练家标识。
+  const save=g.S,t=save?.trainer,rng=g.fixedRoll,rate=g.eggRate;
+  if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||!String(t.id)||!String(t.since))return false;
+  for(const k of [0,17])for(const sub of [0,1])if(rng('egg',k,sub)!==seedHash(`${t.since}:${t.id}|egg|${k}|${sub}`))return false;
+  for(const sp of [undefined,1,2])for(const bx of [undefined,1]){
+   const egg=Object.freeze({id:1,reg:'kanto',sp,bx}),expected=(sp===2?1/16:sp===1?.1:1/512)*(bx?2:1);
+   if(rate(egg)!==expected)return false;
+  }
+  return g.S===save&&g.fixedRoll===rng&&g.eggRate===rate;
+ }catch{return false;}
 }
 function eggOutcomeRead(save,cfg,egg){
  try{

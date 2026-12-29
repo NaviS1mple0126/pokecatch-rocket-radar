@@ -1,4 +1,4 @@
-name: 8.0.0 candidate verification (no release)
+name: 8.0.0 historical compatibility (no release)
 on:
   push:
     branches: ['dot/verify-8.0.0-20261229']
@@ -8,65 +8,68 @@ concurrency:
   group: rocket-candidate-validation
   cancel-in-progress: false
 jobs:
-  windows-regression:
-    if: github.ref == 'refs/heads/dot/verify-8.0.0-20261229'
+  history-read:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Restore exact Git bytes and validate
-        run: |
-          node scripts/restore-source-bytes.cjs
-          node scripts/check.cjs
-      - name: Test complete suite and package in temporary runner only
+          node-version: '24'
+      - run: node scripts/restore-source-bytes.cjs
+      - name: Historical native read differences and full suite
         shell: pwsh
         run: |
-          $env:TEMP = $env:RUNNER_TEMP
-          $env:TMP = $env:RUNNER_TEMP
+          $dir = Join-Path $env:RUNNER_TEMP 'native-history'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $hashes = @('443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171')
+          $files = foreach ($sha in $hashes) {
+            $name = 'app.' + $sha.Substring(0,10) + '.js'
+            $dest = Join-Path $dir $name
+            $verified = $false
+            foreach ($origin in @('https://pokecatch-online.app','https://pokecatch-online.pages.dev','https://pokecatch-online.netlify.app')) {
+              try {
+                Invoke-WebRequest -Uri "$origin/bundle/$name" -OutFile $dest -MaximumRedirection 0
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLower() -eq $sha) { $verified = $true; break }
+              } catch { Write-Output "Native source unavailable from ${origin}: $name" | Out-Host }
+            }
+            if (!$verified) { throw "Exact historical bytes unavailable: $name" }
+            $dest
+          }
+          node --expose-internals scripts/verify-historical-read.cjs @files | Tee-Object -FilePath "$env:RUNNER_TEMP/history-read.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
-          & node --test --test-reporter=tap @cases | Tee-Object -FilePath "$env:RUNNER_TEMP/regression.log"
+          node --test --test-reporter=tap @cases | Tee-Object -FilePath "$env:RUNNER_TEMP/regression.log"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/package.cjs
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-test-log
-          path: ${{ runner.temp }}/regression.log
+          name: history-read-reports
+          path: |
+            ${{ runner.temp }}/history-read.jsonl
+            ${{ runner.temp }}/regression.log
           retention-days: 5
-  chrome-visual:
-    if: github.ref == 'refs/heads/dot/verify-8.0.0-20261229'
+  offline-native:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Prepare exact baseline and official Chrome for Testing
+          node-version: '24'
+      - name: Prepare exact candidate, Chrome and native bytes
         shell: pwsh
         run: |
           node scripts/restore-source-bytes.cjs
-          $baseline = Join-Path $env:RUNNER_TEMP 'rocket-baseline'
-          git worktree add --detach $baseline f19918bfc0064827df40a4144fee32ec6b4d819f
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Push-Location $baseline
-          # GITHUB_SHA points to the candidate; explicitly restore the detached baseline HEAD.
-          node -e "require('./scripts/restore-source-bytes.cjs').restore(process.cwd(),'HEAD')"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((git rev-parse HEAD) -ne 'f19918bfc0064827df40a4144fee32ec6b4d819f') { throw 'Unexpected baseline commit' }
-          foreach ($file in @('road-reservation.js','offline-auto-v2.js','content.js')) {
-            if ((git hash-object --no-filters $file) -ne (git rev-parse "HEAD:$file")) { throw "Baseline bytes mismatch: $file" }
-          }
-          Pop-Location
           $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
           $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
           if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
@@ -74,51 +77,33 @@ jobs:
           $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
           Invoke-WebRequest -Uri $chrome.url -OutFile $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $install
-          $exe = Join-Path $install 'chrome-win64\chrome.exe'
-          if (!(Test-Path -LiteralPath $exe)) { throw 'Chrome executable unavailable' }
-          "PCG_BROWSER_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "ROCKET_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Output "Chrome for Testing $($json.channels.Stable.version)"
-      - name: Baseline actual Chrome UI evidence
+          "PCG_BROWSER_EXE=$install\chrome-win64\chrome.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $dir = Join-Path $env:RUNNER_TEMP 'native-history'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $origin = 'https://pokecatch-online.app'
+          Invoke-WebRequest -Uri "$origin/boot.js" -OutFile "$dir/boot.pages.js" -MaximumRedirection 0
+          $pairs = @{'app.a1d85fb417.js'='a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f';'vendor-supabase.8596965fe9.js'='8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7'}
+          foreach ($name in $pairs.Keys) {
+            $dest = Join-Path $dir $name
+            $verified = $false
+            foreach ($source in @($origin,'https://pokecatch-online.pages.dev','https://pokecatch-online.netlify.app')) {
+              try {
+                Invoke-WebRequest -Uri "$source/bundle/$name" -OutFile $dest -MaximumRedirection 0
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLower() -eq $pairs[$name]) { $verified = $true; break }
+              } catch { Write-Output "Native source unavailable: $name" }
+            }
+            if (!$verified) { throw "Exact native bytes unavailable: $name" }
+          }
+      - name: Current native positive capture and negative challenge
         shell: pwsh
         run: |
-          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\before'
-          node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:ROCKET_BASELINE" --ui-proof
-          exit $LASTEXITCODE
-      - name: Candidate actual Chrome UI evidence
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\after'
-          node --experimental-websocket scripts/browser-smoke.cjs --ui-proof
-          exit $LASTEXITCODE
-      - name: Baseline actual waiting and recheck components in Chrome
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          $env:PCG_EXPECT_CANDIDATE = '0'
-          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-before'
-          node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:ROCKET_BASELINE" --spider-state-proof
-          exit $LASTEXITCODE
-      - name: Candidate actual waiting and recheck components in Chrome
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          $env:PCG_EXPECT_CANDIDATE = '1'
-          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-after'
-          node --experimental-websocket scripts/browser-smoke.cjs --spider-state-proof
-          exit $LASTEXITCODE
-      - name: Candidate navigation and offline functional browser scenarios
-        if: success() || failure()
-        shell: pwsh
-        run: |
-          node --experimental-websocket scripts/browser-smoke.cjs --navigation
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --experimental-websocket scripts/browser-smoke.cjs --offline-target=capture
+          $dir = Join-Path $env:RUNNER_TEMP 'native-history'
+          $env:PCG_HISTORY_REPORT = Join-Path $env:RUNNER_TEMP 'offline-history.json'
+          node --experimental-websocket scripts/offline-history-proof.cjs "$dir/boot.pages.js" "$dir/vendor-supabase.8596965fe9.js" "$dir/app.a1d85fb417.js"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chrome-ui-evidence-synthetic-only
-          path: ${{ runner.temp }}/rocket-evidence
+          name: offline-history-report
+          path: ${{ runner.temp }}/offline-history.json
           retention-days: 5

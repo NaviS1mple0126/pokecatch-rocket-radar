@@ -51,8 +51,28 @@ function forecast(source){
   return Object.freeze({profile:'60316f0bbb',mood:f(c.mood),speed:f(speed.speed),moodLevel:f(c.level)});
  }catch{return null;}
 }
+// 原生市场只读函数的闭包核对。使用真实配置值及固定时间，不查询网络、不提交挂单。
+function marketLevel(c,time){
+ const hour=Math.floor(time/3600000),arr=c.SHINY_MOOD;
+ if(c.SHINY_GOLDEN?.includes(new Date(hour*3600000).toISOString().slice(0,13)))return arr.length-1;
+ let h=2166136261;for(const ch of 'mood:'+hour)h=Math.imul(h^ch.charCodeAt(0),16777619);
+ const x=(h>>>0)+1831565813|0;let v=Math.imul(x^x>>>15,1|x);
+ v=v+Math.imul(v^v>>>7,61|v)^v;let k=((v^v>>>14)>>>0)/4294967296;
+ for(let i=0;i<arr.length;i++){if(k<arr[i][0])return i;k-=arr[i][0];}return 1;
+}
 function runtime(ns,proof){
- try{return !!proof&&['mood','speed','moodLevel'].every(k=>typeof ns?.WorldTrade?.[k]==='function'&&Function.prototype.toString.call(ns.WorldTrade[k])===proof[k])&&typeof ns.Clock?.steady==='function';}catch{return false;}
+ try{
+  const m=ns?.WorldTrade,c=ns?.CONFIG?.WORLD_TRADE,a=c?.SHINY_MOOD,g=c?.SHINY_GOLDEN??[];
+  if(!proof||!['mood','speed','moodLevel'].every(k=>typeof m?.[k]==='function'&&Function.prototype.toString.call(m[k])===proof[k])||typeof ns.Clock?.steady!=='function'||
+    !Array.isArray(a)||a.length<2||a.length>16||a.some(r=>!Array.isArray(r)||r.length!==3||r.some(x=>!Number.isFinite(x)||x<0)||r[2]<=0)||
+    !Array.isArray(g)||g.length>1024||g.some(x=>typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(x)))return false;
+  const times=[1700000000000,1700003600000,1700010800000,1700086400000,1700172800000,1798252740000];
+  if(g.length){const golden=Date.parse(g[0]+':00:00Z');if(!Number.isFinite(golden))return false;times.push(golden);}
+  for(const time of times){const level=marketLevel(c,time);
+   if(m.moodLevel(time)!==level||m.mood(time)!==a[level][1]||m.speed(time)!==a[level][2])return false;
+  }
+  return ns.WorldTrade===m&&ns.CONFIG.WORLD_TRADE===c;
+ }catch{return false;}
 }
 // 付费执行采用与只读预测独立的完整闭包证明。未知构建只有相关闭包、
 // 原生配置、时钟、命名空间初始化和 App.show 导出均逐字一致才自动适配。
