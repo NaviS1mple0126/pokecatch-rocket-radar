@@ -366,40 +366,19 @@ test('刷新后的共享待核实果子在原名单外也显示；未授权重�
  await h.manager.tick();assert.equal(h.calls.length,0);
 });
 
-test('批量保留以同一账号一次落盘，不自动授权或用果，发现无效目标整批拒绝',async()=>{
-  const c=load(),s=save({items:{'nanab-berry':5,'starf-berry':8}});let live=s,writes=0,used=0,data={};
-  const manager=c.PCG_BERRY_AUTO.create({read:()=>live,storage:{get:async()=>data,set:async value=>{data=value;writes++;}},use:async()=>{used++;}});
-  await manager.sync(s);const scope=c.PCG_BERRIES.scope(s),before=writes;
-  assert.equal(await manager.reserveBatch(['nanab-berry','starf-berry'],2,scope),true);await manager.saved();
-  assert.equal(writes,before+1);const model=manager.state(s);assert.equal(model.prefs['starf-berry'].reserve,2);
-  assert.equal(model.prefs['nanab-berry'].reserve,2);assert.equal(model.selected.length,0);assert.equal(used,0);
-  assert.equal(await manager.reserveBatch(['nanab-berry','unknown'],0,scope),false);
-  assert.equal(await manager.reserveBatch(['nanab-berry'],-1,scope),false);
-  live=null;assert.equal(await manager.reserveBatch(['nanab-berry'],0,scope),false);await manager.saved();assert.equal(writes,before+1);
-});
-
-test('批量保留回读旧值或存储拒绝：不得提前应用或把未知报告为成功',async()=>{
- const c=load(),s=save({items:{'nanab-berry':4}});let throws=false;
- const manager=c.PCG_BERRY_AUTO.create({read:()=>s,storage:{get:async()=>({}),set:async()=>{if(throws)throw Error('denied');}}});
- await manager.sync(s);const scope=c.PCG_BERRIES.scope(s);
- for(const fail of [false,true]){throws=fail;assert.equal(await manager.reserveBatch(['nanab-berry'],3,scope),false);
- assert.equal(manager.state(s).rows.find(r=>r.key==='nanab-berry').config.reserve,0);}
-});
-
-test('按当前搜索三次点按可批量设保留量；预览不授权续吃、不消耗，改变筛选或账号不提交旧选择',async()=>{
+test('全部果子直接展示，单独修改保留量不改变续吃开关',()=>{
   const ui=load().PCG_BERRY_UI,nodes=new Map(),calls=[],$=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',setAttribute(){}});return nodes.get(id);};
   const state={scope:'a',loaded:true,rows:[
     {key:'a',name:'甲果',effect:'攻击',automatic:true,selected:true,amount:0},
     {key:'b',name:'乙果',effect:'攻击',automatic:true,amount:3},
     {key:'c',name:'丙果',effect:'攻击',automatic:false,amount:4},
     {key:'d',name:'丁果',effect:'防守',automatic:true,amount:5}]};
-  ui.bind($,{reserveBatch:async(keys,n,scope)=>{calls.push([Array.from(keys),n,scope]);return true;}},()=>assert.fail('预览不能操作游戏'));
+  ui.bind($,{configure:(key,cfg)=>{calls.push([key,cfg.reserve]);return true;}},()=>{});
   const list=$('pc-berry-list');ui.update(list,state);
-  const search=$('pc-berry-search'),batch=$('pc-berry-batch'),pick=$('pc-berry-pick-visible'),apply=$('pc-berry-batch-apply');
-  search.value='攻击';search.oninput();batch.onclick();pick.onclick();assert.equal(pick.textContent,'选择当前 2 种');
-  $('pc-berry-batch-count').value='5';assert.deepEqual(calls,[]);await apply.onclick();
-  assert.deepEqual(calls,[[['a','b'],5,'a']]);assert.match($('pc-berry-batch-note').textContent,/已回读确认/);
-  pick.onclick();search.value='防守';search.oninput();assert.equal(apply.disabled,true);
-  pick.onclick();ui.update(list,{...state,scope:'b'});assert.equal(apply.disabled,true);await apply.onclick();
-  assert.equal(calls.length,1);
+  assert.deepEqual([...nodes.keys()].sort(),['pc-berry-list','pc-berry-stop']);
+  assert.equal((list.innerHTML.match(/data-berry=/g)||[]).length,4);
+  assert.doesNotMatch(list.innerHTML,/data-berry-pick/);
+  assert.deepEqual(calls,[]);
+  list.onchange({target:{dataset:{berryReserve:'b'},value:'5'}});
+  assert.deepEqual(calls,[['b',5]]);
 });

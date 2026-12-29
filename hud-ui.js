@@ -276,10 +276,6 @@
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
-          <div class="pc-berry-toolbar"><input type="search" id="pc-berry-search" aria-label="搜索果子名称或效果" placeholder="搜索果子名称或效果"><label>显示 <select id="pc-berry-filter"><option value="all">全部果子</option><option value="active">正在生效</option><option value="soon">30 分钟内到期</option><option value="selected">已开启续吃</option><option value="blocked">缺货或待核实</option></select></label>
-            <button id="pc-berry-batch" type="button" aria-expanded="false" aria-controls="pc-berry-batch-bar">批量设保留量</button></div>
-          <div id="pc-berry-batch-bar" class="pc-berry-toolbar" hidden><button type="button" id="pc-berry-pick-visible">选择当前结果</button><label>每种保留 <input id="pc-berry-batch-count" type="number" min="0" max="999999999" value="0"></label>
-            <button type="button" id="pc-berry-batch-apply" disabled>保存保留量</button><small id="pc-berry-batch-note" role="status">选择要配置的果子，不会开启续吃。</small></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
         </section>`;
   const markup = `
@@ -411,6 +407,7 @@
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
           <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-tab-dex">
           <h3>图鉴总览</h3>
+          <section class="pc-dex-regions" aria-labelledby="pc-dex-region-title"><strong id="pc-dex-region-title">各地区登记与属性加成</strong><div id="pc-dex-summary"></div></section>
           <div class="pc-dex-query"><input type="search" id="pc-dex-search" aria-label="查找图鉴" placeholder="搜索名称 / 编号"><button id="pc-dex-filter-reset" type="button" hidden>清除筛选</button></div>
           <div id="pc-dex-stock-choices" class="pc-dex-choices" role="group" aria-label="登记与库存" hidden>
             <button type="button" data-dex-stock="missing" aria-pressed="true">未登记</button><button type="button" data-dex-stock="evolve" aria-pressed="false">库存可进化</button><button type="button" data-dex-stock="registered" aria-pressed="false">已登记</button><button type="button" data-dex-stock="all" aria-pressed="false">全部</button>
@@ -418,7 +415,6 @@
           <select aria-label="地区" id="pc-dex-region"><option value="all">全部地区</option><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option><option value="other">特殊</option></select>
           <select aria-label="登记状态" id="pc-dex-stock"><option value="missing" selected>未登记</option><option value="registered">已登记</option><option value="evolve">库存可进化</option><option value="all">全部</option></select>
           </div>
-          <details class="pc-dex-regions"><summary>各地区登记与属性加成</summary><div id="pc-dex-summary"></div></details>
           <div class="pc-dex-list-head"><p id="pc-dex-status" role="status"></p><div class="pc-dex-pagination"><button id="pc-dex-prev" type="button" aria-label="上一页">‹</button><span id="pc-dex-page" aria-live="polite">1 / 1</span><button id="pc-dex-next" type="button" aria-label="下一页">›</button></div></div>
           <div id="pc-dex-rows"></div>
           </section>

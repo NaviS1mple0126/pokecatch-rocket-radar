@@ -93,26 +93,6 @@
       const value=rules.preference({...rules.preference(prefs[key]),...patch});
       prefs={...prefs,[key]:value};generation++;persist();return true;
     }
-    // 批量设置只改保留量；同一账号一次写入，不修改续吃选择或解除待核验保护。
-    let savingReserve=null;
-    async function reserveBatch(keys,reserve,expectedScope){
-      const token=generation,scope=currentScope,save=read(),valid=()=>loaded&&scope&&expectedScope===scope&&currentScope===scope&&rules.scope(read())===scope&&generation===token;
-      if(savingReserve||!valid()||!storage?.get||!storage?.set||!Array.isArray(keys)||!keys.length||!Number.isSafeInteger(reserve)||reserve<0||reserve>999999999)return false;
-      const visible=new Set(rules.inventory(save,selected,clock(),prefs,blocked).filter(r=>r.automatic).map(r=>r.key));
-      if(keys.some(key=>!visible.has(key)))return false;
-      const job={scope,keys:new Set(keys)};savingReserve=job;
-      const work=writeQueue.then(async()=>{
-        const store=(await storage.get(STORAGE_KEY))?.[STORAGE_KEY]||{};
-        if(!valid()||JSON.stringify(store[scope])!==JSON.stringify(settings[scope]))return false;
-        const next={...prefs};for(const key of job.keys)next[key]={...rules.preference(prefs[key]),reserve};
-        const entry=encode({selected,prefs:next,blocked}),patched={...store,[scope]:entry};
-        await storage.set({[STORAGE_KEY]:patched});
-        const receipt=(await storage.get(STORAGE_KEY))?.[STORAGE_KEY];
-        if(!valid()||JSON.stringify(receipt?.[scope])!==JSON.stringify(entry))return false;
-        settings=receipt;prefs=next;generation++;persistent=true;return true;
-      }).catch(()=>false);
-      writeQueue=work.then(()=>{});try{return await work;}finally{if(savingReserve===job)savingReserve=null;}
-    }
     function markUnknown(key,result,account=currentScope) {
       if (!account || !rules.catalog[key]?.automatic) return;
       const proof=result?.proof?.scope===account && result.proof.key===key?result.proof:null;
@@ -133,7 +113,7 @@
     function canSpend(save,key) {
       if (!loaded || !currentScope || currentScope!==rules.scope(save) || !rules.catalog[key]?.automatic) return false;
       checkBlocked(save);
-      return !(savingReserve?.scope===currentScope&&savingReserve.keys.has(key))&&!shared&&!blocked[key] && rules.count(save,key)>rules.preference(prefs[key]).reserve;
+      return !shared&&!blocked[key] && rules.count(save,key)>rules.preference(prefs[key]).reserve;
     }
     function select(key, enabled) {
       const save = read();
@@ -150,7 +130,7 @@
     function candidates(save, now) {
       if (!loaded || reloadAt || currentScope !== rules.scope(save) || shared) return [];
       checkBlocked(save);
-      return rules.due(save, selected, now, prefs).filter(key => !(savingReserve?.scope===currentScope&&savingReserve.keys.has(key))&&!blocked[key] && now >= (retryAt.get(key) || 0) && options.allowKey?.(key, save, rules.plan(save,key,prefs[key],now)) !== false);
+      return rules.due(save, selected, now, prefs).filter(key => !blocked[key] && now >= (retryAt.get(key) || 0) && options.allowKey?.(key, save, rules.plan(save,key,prefs[key],now)) !== false);
     }
     function shouldHold(save, now = clock()) {
       return busy || candidates(save, now).length > 0;
@@ -199,7 +179,7 @@
     function defer(key, until) {
       if (rules.catalog[key]?.automatic && Number.isFinite(until)) retryAt.set(key, Math.max(retryAt.get(key) || 0, until));
     }
-    return { sync, select, clear, configure, reserveBatch, markUnknown, reset, canSpend, tick, state, shouldHold, defer, availableAt: key => blocked[key]?Number.MAX_SAFE_INTEGER:retryAt.get(key) || 0, get busy() { return busy; }, saved: () => writeQueue };
+    return { sync, select, clear, configure, markUnknown, reset, canSpend, tick, state, shouldHold, defer, availableAt: key => blocked[key]?Number.MAX_SAFE_INTEGER:retryAt.get(key) || 0, get busy() { return busy; }, saved: () => writeQueue };
   }
   root.PCG_BERRY_AUTO = { create, STORAGE_KEY };
 })(typeof window !== 'undefined' ? window : globalThis);

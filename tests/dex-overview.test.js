@@ -103,3 +103,10 @@ test('库存可进化可搜索真实持有前置名称及编号，找到芳香�
  get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'683'}}});assert.equal(actions.length,1);assert.equal(actions[0].uid,'spritzee-shiny');assert.equal(actions[0].scope,scope);
  snapshot={...snapshot,dex:{...snapshot.dex,683:{shiny:true,n:1}}};get('pc-dex-rows').onclick({target:{dataset:{dexEvolve:'683'}}});assert.equal(actions.length,1);ui.pulse();assert.doesNotMatch(get('pc-dex-rows').innerHTML,/芳香精/);
 });
+
+test('各地区登记与属性加成始终位于图鉴查询前，无折叠开关',()=>{
+ const hud=fs.readFileSync(path.resolve(__dirname,'../hud-ui.js'),'utf8');
+ const panel=hud.slice(hud.indexOf('id="pc-dex-panel"'),hud.indexOf('id="pc-dex-search"'));
+ assert.match(panel,/各地区登记与属性加成[\s\S]*id="pc-dex-summary"/);
+ assert.doesNotMatch(panel,/<details/);
+});

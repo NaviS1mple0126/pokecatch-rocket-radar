@@ -2096,7 +2096,8 @@
 
 #pc-hud .pc-section-name { margin:12px 0 6px; font-size:15px; color:#f3f6fb; }
 #pc-hud .pc-dex-regions { margin:6px 0; color:var(--pc-muted); }
-#pc-hud .pc-dex-regions>summary,#pc-hud #pc-compat-details>summary { cursor:pointer; min-height:40px; align-content:center; }
+#pc-hud #pc-dex-region-title { display:block; margin-bottom:6px; }
+#pc-hud #pc-compat-details>summary { cursor:pointer; min-height:40px; align-content:center; }
 #pc-hud #pc-general-settings:has(#pc-compat-details[open]) { max-height:min(75vh,550px); overflow:auto; }
 #pc-hud #pc-compat-list { list-style:none; padding:0; margin:8px 0; }
 #pc-hud #pc-compat-list li { padding:6px 0; border-bottom:1px solid var(--pc-line); }

@@ -116,10 +116,3 @@
 /* 果子与闪光追踪是并列子页。子导航固定在正文外，库存列表和暂停按钮仍保有原滚动所有权。 */
 #pc-hud #pc-berry-panel .pc-page-heading { flex-wrap:wrap;gap:6px; }
 #pc-hud #pc-berry-panel .pc-page-heading>div { flex:1;min-width:0; }
-
-#pc-hud .pc-berry-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
-#pc-hud .pc-berry-toolbar[hidden] { display:none; }
-#pc-hud .pc-berry-toolbar :is(button,select,input) { min-height:40px; }
-#pc-hud .pc-berry-toolbar input { width:8ch; }
-#pc-hud .pc-berry-toolbar input[type=search] { flex:1 1 15ch; width:auto; min-width:10ch; }
-#pc-hud .pc-berry-pick { grid-column:2/-1; justify-self:start; padding:6px 0; }
