@@ -51,6 +51,16 @@
     return {readPreferences,configure,change};
   }
   function equal(a,b){return !!b&&Object.keys(a).every(k=>b[k]===a[k]);}
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create};
+  // 停过的结算只允许在实时游戏与落盘均证实同一普通 Mega 捕获阶段时，由用户重新授权一轮。
+  function restartableMega(j,s,n,scope){
+    const z=s?.adv?.zone,t=j?.target,r=n?.megaCapture,m=s?.elite?.[t?.id]?.mc;
+    return !!(j?.mega&&t?.kind==='zone'&&t.mega&&!t.normal&&!t.chroma&&z?.mcap===true&&z.elite===1&&
+      !z.won&&!z.chroma&&!z.mch&&!z.riddle&&!s.adv.pending&&!s.adv.reward&&!s.adv.event&&s.elite&&s.elite[t.id]?.got?.[1]!=="capture"&&m?.uid==null&&m?.caught==null&&
+      scope&&n?.scope===scope&&n.lockKnown===true&&n.lost===false&&n.cloud===false&&n.catchup===false&&n.simulating===false&&
+      Number.isSafeInteger(j.tick)&&Number.isSafeInteger(s.lastTick)&&s.lastTick>j.tick&&Number.isSafeInteger(r?.tick)&&r.tick>=s.lastTick&&
+      t.id===j.id&&z.id===t.id&&r.id===t.id&&r.foe===(z.foe||z.id)&&r.foe===t.foe&&Number.isSafeInteger(j.limit)&&
+      Number.isSafeInteger(j.roll??0)&&(j.roll??0)>=0&&(j.roll??0)<j.limit);
+  }
+  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

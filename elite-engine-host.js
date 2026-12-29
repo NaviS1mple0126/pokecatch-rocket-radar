@@ -67,6 +67,7 @@
       const modeCtx = modes.resolveModeContext(ctxMode, cfgSnapshot, gameData, reach);
       if (modeCtx.zoneId !== fight.zone_id || modeCtx.foeId !== fight.foe_id ||
           ((fight.mega || mode === 'legend_elite') && modeCtx.eliteTier !== tier)) throw Error('配队目标或战斗阶段不匹配');
+      if (tier === 6) modes.applyChromaFoeBonus(modeCtx, fight.foe_id, options.enemyShinyBonus);
       const importedBox = (options?.mons || []).map((mon, index) => ({
         id: mon.id, uid: 'box-' + index, level: mon.level, rank: mon.rank, shiny: mon.shiny, taste: mon.taste
       }));

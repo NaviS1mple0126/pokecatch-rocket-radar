@@ -772,3 +772,36 @@ test('标题继续按钮跨行、零宽字符和全角字母使用相同识别�
     assert.equal(h.stats().clicks,label==='继续并付费'?0:1,label);
   }
 });
+
+test('已停止的原始固拉多仅在用户核对后从新存档重启；不重发旧继续',async()=>{
+ for(const mode of ['ok','noLive','otherFoe','oldTick','cloud','lateCapture','captureAtWrite','otherScope','legacyCaught','limit','stop']){
+  const id=73831,t={kind:'zone',id,foe:id,mega:true};
+  const h=harness({coordinated:true,title:false,onWrite:v=>{if(mode==='captureAtWrite'&&v[JOB]?.phase==='away')s.elite[id]={mc:{uid:'new',caught:100001}}},job:{id,foe:id,name:'原始固拉多',mega:true,target:t,phase:'recheck',
+    stoppedPending:true,continueIssued:true,tick:99000,attemptKey:'旧继续',roll:1,limit:mode==='limit'?1:3}});
+  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe:id,mcap:true,elite:1}},elite:mode==='legacyCaught'?{[id]:{got:{1:'capture'}}}:{}};
+  h.setSave(s);
+  const status={scope:mode==='otherScope'?'18:99|all':'17:42|all',lost:false,lockKnown:true,cloud:mode==='cloud',catchup:false,simulating:false,
+    megaCapture:mode==='noLive'?null:{id,foe:mode==='otherFoe'?1:id,tick:s.lastTick}};
+  // 先在同一账号展示重核按钮，再切换实时账号，覆盖迟到的点击。
+  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status,scope:'17:42|all'});await h.runTick();
+  assert.equal(h.stats().reloads,0);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>status;
+  const check=h.get('#resume').onclick();await flush();
+  for(let i=0;i<15;i++){
+    if(i===1&&mode==='lateCapture')s.elite[id]={mc:{uid:'新个体',caught:100001}};
+    if(i===1&&mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+    await h.advance();
+  }
+  await check;assert.equal(h.stats().clicks,0,mode);assert.equal(h.stats().reloads,mode==='ok'?1:0,mode);
+  if(mode==='ok'){assert.equal(h.data[JOB].tick,100000);assert.equal(h.data[JOB].roll,2);assert.equal(h.data[JOB].limit,3);assert.equal(h.data[JOB].attemptKey,null);}
+  else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
+ }
+});
+
+test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原生旧版已捕获标记',()=>{
+ const h=require('./native-navigation-harness.cjs').harness(),id=73831;
+ const set=(z,m={},flags={})=>h.set({...h.get(),lastTick:1234,elite:{[id]:m},adv:{...h.get().adv,...flags,zone:{id,foe:id,elite:1,mcap:true,...z}}});
+ set({});assert.deepEqual(JSON.parse(JSON.stringify(h.bridge.captureStatus().megaCapture)),{id,foe:id,tick:1234});
+ for(const [z,m,flags] of [[{won:true}],[{chroma:2}],[{elite:5}],[{}, {mc:{uid:'new'}}],[{}, {got:{1:'capture'}}],[{},{},{reward:{}}]]){
+   set(z,m,flags);assert.equal(h.bridge.captureStatus().megaCapture,null);
+ }
+});

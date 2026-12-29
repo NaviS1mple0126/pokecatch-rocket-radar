@@ -112,11 +112,18 @@
     }
     return { available: true, offers };
   }
+  // 只投影仍在普通 Mega 捕获阶段且该目标没有入包回执的实时场次。
+  function capturePhase(save) {
+    const a=save.adv,z=a?.zone,m=save.elite?.[z?.id]?.mc;
+    if(!z||z.mcap!==true||z.elite!==1||z.won||z.chroma||z.mch||z.riddle||a.pending||a.reward||a.event||
+       !Number.isSafeInteger(z.id)||!Number.isSafeInteger(save.lastTick)||!save.elite||save.elite[z.id]?.got?.[1]==="capture"||m?.caught!=null||m?.uid!=null)return null;
+    return {id:z.id,foe:z.foe||z.id,tick:save.lastTick};
+  }
   function probe(c) {
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
       battle: battleView(adv.battle), blocked: blocked(adv),
-      lost: !!namespace.TabLock?.lost, captureSync: { lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
+      lost: !!namespace.TabLock?.lost, captureSync: { megaCapture: capturePhase(save), lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
   function snapshot(c,includeDex=true) {
     const { save, adv } = c;

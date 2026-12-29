@@ -188,13 +188,31 @@ function catchableList(){
     const open=megaZone&&mega?.today?.()&&mega.boss?.()===id&&LZ.eliteOpen?.(z)===true
     const step=open?mega.nextStep(id):0
     const chroma=chromaStage===2&&(megaZone?step===6:z.chromaOf?state==='done':LZ.eliteOpen?.(z)===true)
-    const normal=!chroma&&(megaZone?step===7:state==='open'&&!dex[ordinary])
+    const normal=!chroma&&(megaZone?step===7:state==='open'&&(!dex[ordinary]||G.owns?.(ordinary)===false))
     const foe=chroma||megaZone?elite:ordinary
     list.push({id,foe,normal,chroma,megaZone,state,chromaStage,region:z.region})
   }
   return list
 }
 // 以同一份游戏副本核对开放阶段、上阵限制和属性加成，不在真实账号上调用游戏方法。
+// 只在自有模拟副本核对敌方属性。旧/新构建分别是通用异色、指定 chroma 敌人的独立 sb。
+let checkedFoeSource,foeModel
+function chromaFoeBonus(id){
+  if(typeof currentSource!=='string')throw Error('无法核实当前异色精英属性规则')
+  if(checkedFoeSource!==currentSource){
+    checkedFoeSource=currentSource
+    const rule=/type==="static"\)\{const ([\w$]+)=[\w$]+\(([\w$]+)\.raid\?[\w$]+\.Raids\.formOf\(\2\.id,[\w$]+\.event\?\.reg,[\w$]+\.event\?\.date\):\2\.id,\2\.level,!!\2\.shiny\);(\2\.chroma&&\(\1\.sb=[\w$]+\.ELITE\.CHROMA\.STAT\*100,\1\.hp=[\w$]+\.maxHp\(\1\)\),)?\2\.uid&&\(\1\.uid=\2\.uid\)/g
+    const matches=[...currentSource.matchAll(rule)]
+    foeModel=matches.length===1?(matches[0][3]?'chroma':'base'):null
+  }
+  const cfg=T.CONFIG,stat=cfg.ELITE?.CHROMA?.STAT,bonus=foeModel==='chroma'?stat:foeModel==='base'&&stat===undefined?cfg.SHINY_STAT_BONUS:null
+  if(typeof bonus!=='number'||!Number.isFinite(bonus)||bonus<0||bonus>1||typeof T.Game.shinyStat!=='function')
+    throw Error('异色精英属性待核实，不使用旧胜率进图')
+  const foe={id,level:cfg.MAX_LEVEL,foe:true,shiny:true,...foeModel==='chroma'?{sb:bonus*100}:{}}
+  if(T.Game.shinyStat(foe)!==bonus||T.Game.shinyStat({...foe,shiny:false})!==0)
+    throw Error('异色精英属性回读不一致，不使用旧胜率进图')
+  return bonus
+}
 function sweepBox({target,offers}){
   const row=catchableList().find(z=>z.id===target.id&&z.foe===target.foe)
   if(!row||!!row.megaZone!==!!target.megaZone||!(target.chroma?row.chroma:row.normal))return null
@@ -226,7 +244,7 @@ function sweepBox({target,offers}){
     }
   }
   const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
-  return {mons,bonus,friends,legends}
+  return {mons,bonus,friends,legends,...row.chroma?{enemyShinyBonus:chromaFoeBonus(row.foe)}:{}}
 }
 // 原生超级团战的普通 mc / 异色 cx、cxf 均可能先写入背包，随后直接退出，未发出 zoneDone。
 // 仅用于副本预测。实际成功仍由上线后的存档回读判定。
@@ -269,6 +287,7 @@ function windowOf(t,s){
    if(!r?.raid||r.fete||+r.id!==t.id||r.reg!==t.reg||r.date!==t.date||T.Raids.dateKey(tick)!==t.date)throw Error('每日团体战已变化或跨日')
    return {end:T.Raids.nextDay(tick),label:'每日异色团体战 · '+t.reg}
  }
+ if(t.kind==='zone'&&[t.normal,t.mega,t.chroma].filter(Boolean).length>1)throw Error('捕获目标阶段矛盾，请重新核对')
  if(+z?.id!==t.id)throw Error('关卡已变化')
  if(t.foe&&+(z.foe||z.id)!==+t.foe)throw Error('神兽形态已变化')
  if(t.kind==='world'){
@@ -277,8 +296,12 @@ function windowOf(t,s){
    return {end:w.captureEnd,label:'阿尔宙斯 · 第 '+t.edition+' 期'}
  }
  /* v4.5.3：普通神兽捕获战（无 elite / 无 chroma）——每次击倒扔精灵球，次数不限，只捕获一次 */
- if(t.normal||(!t.mega&&!z.mcap&&!z.elite&&!z.chroma))return {end:null,label:'传说神兽捕获'}
+ if(t.normal||(!t.mega&&!t.chroma&&!z.mcap&&!z.elite&&!z.chroma)){
+   if(z.elite||z.chroma||z.mcap||z.mega||z.mch||z.riddle||z.won)throw Error('已离开普通神兽捕获阶段，请重新核对')
+   return {end:null,label:'传说神兽捕获'}
+ }
  if(t.mega||z.mcap){
+   if(t.chroma||z.chroma||!z.mcap||z.won)throw Error('未进入超级团战捕获阶段')
    if(!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id))throw Error('不是传说超级团体战')
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
    if(T.MegaRaid.boss?.()!==t.id)throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')

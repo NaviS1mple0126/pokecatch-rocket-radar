@@ -164,3 +164,17 @@ test('普通神兽曾登记但不再持有：副本不得把旧图鉴当成本�
   assert.equal(r.ms,1000);
   assert.equal(await vm.runInContext('dispatch({name:"catchStage",args})',h.context),3);
 });
+
+test('陈旧目标不能把异色挑战、谜题或普通 Mega 回执当成本轮捕获',async()=>{
+  for(const [target,zone] of [
+    [{normal:true},{chroma:1,elite:5}], [{normal:true},{mch:'rain'}], [{normal:true},{riddle:'x'}],
+    [{normal:true},{mcap:true}], [{chroma:true},{}], [{mega:true},{chroma:2}],
+    [{mega:true,chroma:true},{chroma:2}], [{normal:true,chroma:true},{}]
+  ]){
+    const h=engine(),id=73801;h.context.T.Game.S.adv.zone={id,...zone};
+    h.context.T.Adventure.offline=()=>assert.fail('不能启动错误阶段的预测');
+    h.context.target={kind:'zone',id,...target};
+    await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+    await assert.rejects(vm.runInContext('dispatch({name:"away",args:{target}})',h.context),/阶段|离开/);
+  }
+});

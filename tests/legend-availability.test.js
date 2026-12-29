@@ -35,16 +35,18 @@ test('凤王第六阶按当前游戏副本的地区加成、实际等阶与上�
       candy: { run: { mons: [{ src: 'candy' }] } } },
     DEX: { 409: {}, 250: {} }, can: (m, mode, id) => m.uid === 'other' || mode !== 'zone' || id !== 250,
     rankOf: m => Math.min(5, m.rank), shinyDex: key => ({ bonus: key === 'sinnoh' ? 0.18 : 0.02 }),
-    shinyStat: m => m.lent ? 0.1 : 0.18, isLegend: id => id === 250
+    shinyStat: m => m.foe ? (m.shiny ? m.sb/100 : 0) : m.lent ? 0.1 : 0.18, isLegend: id => id === 250
   };
   const zone = { id: 250, region: 'johto' };
-  const T = { Game: game, CONFIG: { MAX_LEVEL: 100 }, LegendZones: { get: () => zone, state: () => 'done', eliteOpen: () => true, chromaStage: () => 2 },
+  const T = { Game: game, CONFIG: { MAX_LEVEL: 100, ELITE:{CHROMA:{STAT:.15}} }, LegendZones: { get: () => zone, state: () => 'done', eliteOpen: () => true, chromaStage: () => 2 },
     FriendLend: { hereLock: () => null, lock: m => m.lent.from === 'used' } };
   const context = { self: {}, T, raidZones: () => [zone] };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../sandbox/raidlab-engine.js'), 'utf8'), context);
   const offers = [mon('f:ok:a'), mon('f:used:b'), { ...mon('f:ok:c'), id: 250 }];
+  vm.runInContext('currentSource='+JSON.stringify('type==="static"){const a=f(b.raid?t.Raids.formOf(b.id,u.event?.reg,u.event?.date):b.id,b.level,!!b.shiny);b.chroma&&(a.sb=c.ELITE.CHROMA.STAT*100,a.hp=g.maxHp(a)),b.uid&&(a.uid=b.uid)'),context);
   const box = context.sweepBox({ target, offers });
+  assert.equal(box.enemyShinyBonus,.15);
   assert.deepEqual(Array.from(box.mons, m => m.uid), ['own']);
   assert.equal(box.mons[0].rank, 5);
   assert.equal(box.bonus.sinnoh, 0.18);
@@ -143,7 +145,7 @@ test('自有队达到 75% 不借用，未取整的 74.67% 才逐只尝试，实�
       reads++;
       return reads > 1 && mode === 'expired' ? [] : [1, 2].map(n => ({ uid: 'f:test:' + n, id: n, shinyBonus: 0.1 }));
     } };
-    h.box = ({ offers }) => ({ mons: [own], friends: offers, bonus: { kanto: 0.18 } });
+    h.box = ({ offers }) => ({ mons: [own], friends: offers, bonus: { kanto: 0.18 },enemyShinyBonus:.15 });
     h.PCG_WASM_ENGINE = { call: async (_, args) => {
       calls.push(args);
       const candidate = args.mons[1];
@@ -156,6 +158,7 @@ test('自有队达到 75% 不借用，未取整的 74.67% 才逐只尝试，实�
     assert.equal(calls[0].boss, '250:250');
     assert.equal(calls[0].legendEliteTier, 6);
     assert.equal(calls[0].runs, 300);
+    assert.ok(calls.every(c=>c.enemyShinyBonus===.15));
     assert.equal(calls[0].bonus.kanto, 0.18);
     assert.equal(calls.length, ['own', 'disabled'].includes(mode) ? 1 : 3);
     assert.ok(calls.every(c => c.mons.length <= 2 && !c.mons.some(m => m.uid)));
@@ -261,4 +264,39 @@ test('周二传说超级团体战按游戏巴黎日、解锁、每周原生首�
    now=end;assert.deepEqual(read(),[]);
  }
  now=Date.parse('2026-12-29T08:00:00Z');unlocked=false;M.unlocked=()=>assert.fail('不可懒创建未解锁用户的 megaRaid');assert.deepEqual(read(),[]);assert.equal(S.megaRaid,undefined);
+});
+
+test('普通神兽扫荡清单：原生开放且已失去确切个体可重抓；他形态、未核实或仍持有不替代',()=>{
+ const zones=[{id:250},{id:249},{id:386,foe:38602},{id:150}];
+ const T={Game:{S:{dex:{250:{},249:{},38602:{},150:{}}},owns:id=>id===249?true:id===150?null:false},LegendZones:{state:z=>z.id===386?'locked':'open',foe:z=>z.foe||z.id,chromaStage:()=>0}};
+ const c=vm.createContext({self:{},T,raidZones:()=>zones});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../sandbox/raidlab-engine.js'),'utf8'),c);
+ assert.deepEqual(Array.from(c.catchableList().filter(x=>x.normal),r=>r.foe),[250]);
+ delete T.Game.owns;
+ assert.deepEqual(Array.from(c.catchableList().filter(x=>x.normal),r=>r.foe),[]);
+});
+
+test('异色精英属性：只承认已知敌人赋值与运行时属性都匹配，规则变更不使用旧值',()=>{
+ const head='type==="static"){const foe=make(node.raid?t.Raids.formOf(node.id,u.event?.reg,u.event?.date):node.id,node.level,!!node.shiny);';
+ const legacy=head+'node.uid&&(foe.uid=node.uid)',modern=head+'node.chroma&&(foe.sb=c.ELITE.CHROMA.STAT*100,foe.hp=g.maxHp(foe)),node.uid&&(foe.uid=node.uid)';
+ const T={CONFIG:{MAX_LEVEL:100,SHINY_STAT_BONUS:.1,ELITE:{CHROMA:{}}},Game:{shinyStat:m=>m.shiny?(m.sb===undefined?.1:m.sb/100):0}};
+ const c=vm.createContext({self:{},T});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../sandbox/raidlab-engine.js'),'utf8'),c);
+ const read=source=>{c.source=source;return vm.runInContext('currentSource=source;chromaFoeBonus(250)',c);};
+ assert.equal(read(legacy),.1);assert.throws(()=>read(modern),/待核实/);
+ T.CONFIG.ELITE.CHROMA.STAT=.15;assert.equal(read(modern),.15);
+ for(const bad of [legacy,modern.replace('*100','*50'),modern+modern])assert.throws(()=>read(bad),/待核实/);
+ T.Game.shinyStat=()=>.1;assert.throws(()=>read(modern),/不一致/);
+});
+
+
+test('异色敌方规则在配队完成后变化，不按旧胜率进图或执行禁招',async()=>{
+ const h=sweepHarness();let reads=0,calls=0,enters=0;
+ h.box=()=>({mons:[{uid:'own',id:6}],friends:[],bonus:{kanto:.20},enemyShinyBonus:++reads===1?.10:.15});
+ h.PCG_WASM_ENGINE={call:async(_,opts)=>{calls++;assert.equal(opts.enemyShinyBonus,.10);return {winRate:1,team:[{id:6,boxIndex:0}]};}};
+ h.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{enters++;return {ok:true};};
+ h.PCG_LEGEND_SWEEP_API.setSweepList([{id:250,foe:250,chroma:true}]);
+ const result=await h.PCG_LEGEND_SWEEP_API.sweep(null,75,1000);
+ assert.equal(calls,1);assert.equal(enters,0);assert.equal(result.skipped,1);
+ assert.match(result.skips[0],/精英属性已变化/);
 });

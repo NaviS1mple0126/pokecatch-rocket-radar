@@ -253,6 +253,16 @@ function findMegaChapterFightByKey(fights, rawKey) {
   return null;
 }
 
+// 只改当前计算上下文，推荐与复测共享。普通团战、玩家与助战加成不变。
+export function applyChromaFoeBonus(modeCtx, foe, bonus) {
+  const battles = modeCtx.battles;
+  if (!Number.isFinite(bonus) || bonus < 0 || bonus > 1 || modeCtx.eliteTier !== 6 ||
+      battles?.length !== 1 || battles[0].elite !== 6 || battles[0].enemies?.length !== 1 ||
+      battles[0].enemies[0].id !== foe)
+    throw Error("异色目标或精英属性未核实，不能估算胜率");
+  modeCtx.battles = [{...battles[0], enemies: [{...battles[0].enemies[0], shiny: true, shiny_bonus: bonus}]}];
+}
+
 export function isLegendChromaCapable(gameData, lf) {
   if (!lf) return false;
   if (lf.has_chroma || Number(lf.chroma_stage) > 0) return true;

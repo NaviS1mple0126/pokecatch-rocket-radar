@@ -4,7 +4,6 @@
   'use strict';
   if (root.__PCG_OFFLINE_AUTO_V2__) return;
   root.__PCG_OFFLINE_AUTO_V2__ = true;
-
   const SAVE_KEY = 'gachamon-save-v1';
   const CFG_KEY = 'pcg.offlineAutoCfg.v1';
   const JOB_KEY = 'pcg.offlineAutoJob.v2';
@@ -21,7 +20,6 @@
     return coordinate;
   }
   let executionScope=null;
-
   const rules=root.PCG_OFFLINE_PREFS;
   let cfg = { ...DEFAULTS },savedPrefs=null,prefsScope=null,mayClean=false;
   let job = null, receipt = null, uncertain = null;
@@ -43,7 +41,6 @@
   }
   root.addEventListener?.('pagehide', () => { pageLeaving = true;cancelContention();if(coordRequired){cancelCurrent?.();void coordinate?.cancel();} });
   root.addEventListener?.('pageshow', e=>{if(e.persisted===true){pageLeaving=false;stateDirty=true;stopped=false;}});
-
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const read = () => { try { return root.localStorage.getItem(SAVE_KEY); } catch { return null; } };
   let parsedRaw, parsedSnapshot;
@@ -101,7 +98,7 @@
   function captureProof(j, s) {
     if (!sameAccount(j, s) || !Number.isFinite(j.tick) || !Number.isFinite(s.lastTick) || s.lastTick < j.tick) return false;
     const t = j.target;
-    if (!t) return false;
+    if (!t || t.kind==='zone' && [t.normal,t.mega,t.chroma].filter(Boolean).length>1) return false;
     const fresh = value => typeof value === 'number' && Number.isFinite(value) && value > j.tick;
     if (t.kind === 'raid') {
       const key = t.reg + '|' + t.date;
@@ -161,7 +158,6 @@
     if (t.kind === 'world') return base + '·世界Boss';
     return base;
   };
-
   function fmtClock(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000));
     return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
@@ -209,8 +205,9 @@
       const f = s.wb?.fight;
       return !!(f && f.n === t.edition && f.fallAt === t.fall && s.wb.caught !== t.edition);
     }
-    if (j.normal) return !z.elite && !z.chroma;
-    if (j.mega) return !!z.mcap || !!z.mega;
+    if ([t?.normal,t?.mega,t?.chroma].filter(Boolean).length>1 || z.won) return false;
+    if (j.normal) return !z.elite && !z.chroma && !z.mcap && !z.mega && !z.mch && !z.riddle;
+    if (j.mega) return !!z.mcap && !z.chroma;
     return +z.chroma === 2;
   }
 
@@ -448,7 +445,13 @@
       if(online()&&captureProof(job,current)){
         await enterSettlement(job,job.plan?.tick??job.tick??job.at,false,true);v.setConflictMode(false);v.showResume(null);return;
       }
-      if(job.stoppedPending){v.setStatus('尚无确切入包记录，请先在游戏中核实；不会自动再次继续或重抽');return;}
+      if(job.stoppedPending){
+        const old=job,ready=()=>{const s=parse(read());return cfg.on&&!stopped&&!pageLeaving&&root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&executionAlive()&&online()&&stableGame()&&!conflict()&&transitionAllowed()&&same(old,s)&&!receiptMatches(old.target,s)&&rules?.restartableMega(old,s,nativeStatus(),rawScope(s));};
+        if(!ready()){v.setStatus('请返回原账号的捕获战并等游戏保存；未核实同一场或已达重抽上限，不重发继续');return;}
+        v.setStatus('正在核对同一捕获战和新存档，不会重发上次继续…');
+        for(let i=0;i<3;i++){await sleep(1000);if(!ready()){v.setStatus('捕获或同步状态已变化，任务保留，请重新核对');return;}}
+        if(await stillCurrent(old)&&ready())await leave({...old,stoppedPending:false,continueIssued:false,returnPhase:null,error:null,roll:(old.roll||0)+1},ready);return;
+      }
       if(online()&&same(job,current)&&stableGame()&&!captureProof(job,current)){
         if((job.roll||0)>=job.limit){await failJob(job,'已达到重抽上限 '+job.limit+' 次');return;}
         await leave({...job,roll:(job.roll||0)+1});return;
@@ -509,29 +512,33 @@
     uncertain={at:Date.now(),scope:executionScope||cfg.scope||null,reason:String(error?.message||error).slice(0,300)};await storageSet({[BLOCK_KEY]:uncertain});
     const v=ensureView();v.setError(uncertain.reason);v.setStatus('当前任务未能确认，已暂停；关闭自动抓取后再重新启用');
   }
-  async function leave(j) {
+  async function leave(j,recheck=null) {
+    const old=recheck&&job;let next=null,issued=false;
     if(conflict()){await pauseConflict(job||null);return;}
     if(syncBusy()){ensureView().setStatus('等待原生存档同步完成');return;}
     setHold(true);
     if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
     if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
+    if(recheck&&!recheck())return;
     const before = parse(read());
     job = { ...j, phase: 'away', plan: null, attemptKey:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
       ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null}:{}) };
-    await persistBeforeAction();
+    next=job;try{await persistBeforeAction();
     if(!cfg.on||stopped)return;
     const waitUntil=Date.now()+15000;
     while(!transitionAllowed()&&Date.now()<waitUntil&&cfg.on&&!stopped&&!conflict()){ensureView().setStatus('等待当前游戏操作完成后离线');await sleep(250);}
+    if(recheck&&!recheck())return;
     if(conflict()){await pauseConflict(job);return;}
     if(!cfg.on||stopped)return;
     if(!transitionAllowed()){await pauseJob(job,'当前游戏操作尚未完成，已保留离线任务，请重新核对');return;}
-    if(!await stillCurrent(job))return;
+    if(!await stillCurrent(job)||recheck&&!recheck())return;
     if(conflict()){await pauseConflict(job);return;}
     if(!same(j,parse(read()))||j.normal&&!target(parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
     setHold(true);
     ensureView().setStatus('已自动离开游戏，准备离线模拟…');
-    reloadPage();
+    reloadPage();issued=true;
+    }finally{if(old&&!issued&&storageJSON((await storageGet(JOB_KEY))[JOB_KEY])===storageJSON(next)){job=old;await persistBeforeAction();}}
     // 不留永不完成的 Promise；刷新未发生时 watchdog 能释放 tick 并保留任务。
     await sleep(8500);
     // Still under the same lock; no detached watchdog can overwrite a newer page's task.
@@ -686,7 +693,6 @@
       if (cancelCurrent === cancel) cancelCurrent = null;
     }
   }
-
   async function settle(j) {
     if (!root.navigator?.locks?.request) {
       ensureView().setStatus('浏览器暂不支持任务互斥，保留结算任务等待手动核对'); return;

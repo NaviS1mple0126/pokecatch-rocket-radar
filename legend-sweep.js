@@ -50,7 +50,7 @@
     const mons = roster.map(({ id, level, rank, shiny, taste, ban }) => ({ id, level, rank, shiny, taste, ban }));
     const result = await root.PCG_WASM_ENGINE.call('run', {
       mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: item.chroma ? 6 : 1,
-      boss: item.id + ':' + item.foe, mons, runs: 300, bonus: box.bonus, friendBonus: friend?.shinyBonus, autoBan: queue.autoBan
+      boss: item.id + ':' + item.foe, mons, runs: 300, bonus: box.bonus, friendBonus: friend?.shinyBonus, enemyShinyBonus: box.enemyShinyBonus, autoBan: queue.autoBan
     }, report,teamAbort?.signal);
     const rate = result.winRate;
     if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw Error('配队引擎未返回有效胜率');
@@ -62,7 +62,7 @@
     });
     if (!team.length || team.length > 6 || new Set(team.map(t => t.mon.uid)).size !== team.length) throw Error('推荐阵容不完整');
     if (team.filter(t => box.legends?.includes(t.mon.id)).length > 1) throw Error('精英战最多上阵一只传说或幻之精灵');
-    return { rate, team, bonus: box.bonus, baseRate: result.baseRate ?? rate };
+    return { rate, team, bonus: box.bonus, enemyShinyBonus: box.enemyShinyBonus, baseRate: result.baseRate ?? rate };
   }
 
   async function planTeam(item, report) {
@@ -93,6 +93,7 @@
     const loan = plan.team.find(m => m.borrowed);
     const current = await inspect(item, !!loan);
     const available = new Map([...current.mons, ...current.friends].map(m => [m.uid, m]));
+    if (item.chroma && current.enemyShinyBonus !== plan.enemyShinyBonus) throw Error('异色精英属性已变化，请重新计算胜率');
     if (JSON.stringify(current.bonus) !== JSON.stringify(plan.bonus) ||
         plan.team.some(({ mon }) => JSON.stringify(available.get(mon.uid)) !== JSON.stringify(mon))) {
       throw Error('上阵资格、助战或加成已变化');
