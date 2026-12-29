@@ -37,7 +37,9 @@ test('更新入口、安装授权、进度和自动停止/继续原控件仍唯�
   for(const id of ['resume','stop','bar','time','error','status'])
     assert.equal((overlay.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   assert.match(overlay,/showStop: \(visible, handler\)/);
-  assert.match(overlay,/showResume: handler/);
+  assert.match(overlay,/showResume: \(handler,label='重新核对并继续'\)/);
+  assert.match(overlay,/setText\('#resume',label\)/);
+  assert.match(overlay,/保留旧记录，继续当前目标/);
   assert.match(installer,/data-phase="done"\] progress::-webkit-progress-value \{ background: var\(--pc-success\)/);
   assert.match(installer,/data-phase="rollback"\] progress::-webkit-progress-value \{ background: var\(--pc-warning\)/);
 });
