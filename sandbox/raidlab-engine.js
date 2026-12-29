@@ -67,7 +67,7 @@ async function dispatch({name,args,source,save,dayfile}){
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
         if(received){
           if(received(sim.sum))return forecast(ms,ms)
-          if(done||!s.adv?.zone)throw Error('超级团战预测已结束，但缺少本次目标入包证据；实际捕获请以上线结算为准')
+          if(done||!s.adv?.zone)throw Error('超级团战副本已退出或完成，但缺少本次目标入包证据；不能据此判定活动结束或已捕获，请上线核对')
         }else if(done&&captured(t))return forecast(ms,ms)
         if(sim.done||args.cut&&ms>args.cut)return forecast(null,ms)
         if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('离线副本已退出目标战斗，未确认捕获；请核对活动开放时间与当前捕获阶段')
@@ -228,34 +228,38 @@ function sweepBox({target,offers}){
   const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
   return {mons,bonus,friends,legends}
 }
-// 原生超级团战有时先写入 mc 和背包，随后直接退出，没有发出 zoneDone。
+// 原生超级团战的普通 mc / 异色 cx、cxf 均可能先写入背包，随后直接退出，未发出 zoneDone。
 // 仅用于副本预测。实际成功仍由上线后的存档回读判定。
 function megaReceipt(t,s,tick,span){
-  if(t.kind!=='zone'||!t.mega)return null
+  const chroma=t.chroma&&T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)
+  if(t.kind!=='zone'||!t.mega&&!chroma)return null
   const zone=s.adv?.zone,foe=+(t.foe||t.id)
-  if(!zone?.mcap||zone.chroma||zone.won)throw Error('未进入超级团战捕获阶段')
+  if(+zone?.id!==t.id||+(zone.foe||zone.id)!==foe||zone.won||
+    (chroma?+zone.chroma!==2:!zone.mcap||zone.chroma))throw Error('未进入超级团战捕获阶段')
   const prior=new Set([...(s.mons||[]),...(s.pension?.mons||[]).map(row=>row?.mon)].map(m=>m?.uid))
-  const previous=s.elite?.[t.id]?.mc?.uid
+  // 原生按区域是否存在轮换形态分别写 cx / cxf，不能拿其他形态的记录替代。
+  const forms=chroma&&!!T.LegendZones.get?.(t.id)?.forms
+  const receipt=()=>{const elite=s.elite?.[t.id];return chroma?(forms?elite?.cxf?.[foe]:elite?.cx):elite?.mc}
+  const previous=receipt()?.uid
   return sum=>{
-    const record=s.elite?.[t.id]?.mc,legend=sum.legend
+    const record=receipt(),legend=sum.legend
     if(!record?.uid||record.uid===previous||prior.has(record.uid)||!Number.isFinite(record.caught)
       ||record.caught<=tick||record.caught>tick+span)return false
-    if(+legend?.zone!==t.id||+legend.id!==foe||legend.over||!sum.captures?.some(m=>+m.id===foe))return false
+    if(+legend?.zone!==t.id||+legend.id!==foe||legend.over||!sum.captures?.some(m=>+m.id===foe&&(!chroma||m.shiny===true)))return false
     const matches=s.mons?.filter(m=>m.uid===record.uid)
-    return matches?.length===1&&+matches[0].id===foe
+    return matches?.length===1&&+matches[0].id===foe&&(!chroma||matches[0].shiny===true)
   }
 }
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
  if(t.kind==='world')return T.Game.S.wb?.caught===t.edition
  if(t.mega){const L=T.Game.S?.elite?.[t.id];return !!(L?.mc?.caught||L?.got?.[1]==="capture")}
- /* v4.5.3：普通神兽捕获战（普通模式）——图鉴已获得该只（或区域状态 done）即捕获成功；
-  * 异色捕获阶段仍看 chromaStage===3。 */
+ // 原生普通神兽按确切形态的图鉴及真实持有判定，旧图鉴或其他形态的区域完成不等于本次捕获。
  if(t.normal||(!t.chroma&&!t.elite)){
-   const S=T.Game.S||{},dex=S.dex||{},foe=+(t.foe||t.id),id=+t.id
-   if(dex[foe])return true
-   try{const LZ=T.LegendZones;if(LZ&&LZ.get&&LZ.state&&LZ.state(LZ.get(id))==='done')return true}catch(e){}
-   return false
+   const S=T.Game.S||{},foe=+(t.foe||t.id)
+   if(!S.dex?.[foe])return false
+   if(typeof T.Game.owns!=='function')throw Error('当前版本无法核对普通神兽实际持有状态')
+   return T.Game.owns(foe)===true
  }
  return T.LegendZones.chromaStage(t.id,t.foe||undefined)===3
 }

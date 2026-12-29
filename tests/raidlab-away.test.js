@@ -125,3 +125,42 @@ test('原始固拉多新入包先于区域完成汇总时，保留捕获预测�
     assert.equal(h.clock.raidTime,null);
   }
 });
+
+test('异色超级团战在 zoneDone 前写入 cx/cxf 后直接退出：仅凭新确切入包和原生记录确认',async()=>{
+  for(const mode of ['exit','finalExit','won','forms','wrongForm','old','missing','wrong','nonShiny','noCapture','foreign','closed']){
+    const h=engine(),T=h.context.T,s=T.Game.S,id=73831,foe=mode==='forms'||mode==='wrongForm'?73832:id;
+    T.LegendZones.MEGA_ZONES=[{id}];T.LegendZones.get=()=>({id,forms:foe!==id});T.MegaRaid.boss=()=>id;
+    s.adv.zone={id,foe,elite:5,chroma:2};s.mons=[];
+    T.Adventure.offline=span=>({
+      progress:30240/span,done:mode==='finalExit',
+      sum:{legend:{zone:mode==='foreign'?1:id,id:foe,caught:false,over:mode==='closed'},captures:mode==='noCapture'?[]:[{id:foe,shiny:true}]},
+      run(){
+        if(mode==='won')s.adv.zone.won=true;else s.adv.zone=null;
+        const r={uid:'new',caught:mode==='old'?h.tick:h.tick+span};
+        s.elite[id]=foe!==id?{cxf:{[mode==='wrongForm'?id:foe]:r}}:{cx:r};
+        if(mode!=='missing')s.mons.push({uid:'new',id:mode==='wrong'?383:foe,shiny:mode!=='nonShiny'});
+        T.LegendZones.chromaStage=()=>3;
+      }
+    });
+    h.context.target={kind:'zone',id,foe,chroma:true};
+    await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+    const away=vm.runInContext('dispatch({name:"away",args:{target,cut:600000}})',h.context);
+    if(['won','exit','finalExit','forms'].includes(mode))assert.equal((await away).ms,30240,mode);
+    else await assert.rejects(away,/入包证据/,mode);
+    assert.equal(h.clock.raidTime,null);
+  }
+});
+
+test('普通神兽曾登记但不再持有：副本不得把旧图鉴当成本次捕获',async()=>{
+  const h=engine(),T=h.context.T,s=T.Game.S,id=250;
+  s.adv.zone={id,foe:id};s.dex={[id]:{n:1}};s.mons=[];
+  T.Game.owns=mon=>s.mons.some(m=>m.id===mon);
+  T.LegendZones.get=()=>({id});T.LegendZones.state=()=>T.Game.owns(id)?'done':'open';
+  T.Adventure.offline=span=>({progress:1000/span,done:false,run(){s.mons.push({id,uid:'new'});s.adv.zone=null;},sum:{legend:{id,caught:true}}});
+  h.context.args={id,foe:id,normal:true,target:{kind:'zone',id,foe:id,normal:true}};
+  await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+  assert.equal(await vm.runInContext('dispatch({name:"catchStage",args})',h.context),2);
+  const r=await vm.runInContext('dispatch({name:"away",args})',h.context);
+  assert.equal(r.ms,1000);
+  assert.equal(await vm.runInContext('dispatch({name:"catchStage",args})',h.context),3);
+});
