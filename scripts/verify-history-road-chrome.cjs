@@ -6,6 +6,7 @@ const {spawn}=require('node:child_process'),{historicalRoadSandbox}=require('./h
 const {historicalNurseryScenario}=require('./history-nursery-chrome-scenario.cjs');
 const {historicalGrowthScenario}=require('./history-growth-chrome-scenario.cjs');
 const {historicalEvolutionScenario}=require('./history-evolution-chrome-scenario.cjs');
+const {historicalBerryScenario}=require('./history-berry-chrome-scenario.cjs');
 const root=path.resolve(__dirname,'..'),delay=ms=>new Promise(r=>setTimeout(r,ms)),digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hashes=new Set([
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
@@ -48,7 +49,7 @@ function parentHarness(){
  };
 }
 function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
- assert(['road','nursery','growth','evolution'].includes(mode));
+ assert(['road','nursery','growth','evolution','berry'].includes(mode));
  const vendor=readAsset(vendorPath,'vendor-supabase'),apps=appPaths.map(f=>readAsset(f,'app')),boot=fs.readFileSync(bootPath);
  assert(boot.length<1000000);const bootText=new TextDecoder('utf-8',{fatal:true}).decode(boot);
  const templates=[...bootText.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
@@ -66,15 +67,17 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
  if(mode==='nursery')modules.push('form-display.js','nursery-monitor.js');
  if(mode==='evolution')modules.push('form-display.js','today-tasks.js','today-road-ledger.js','today-ui.js');
+ if(mode==='berry')modules.push('operation-client.js','berry-actions.js','operation-coordinator.js');
  const copy=(list)=>list.map((name,i)=>{
   let source=fs.readFileSync(path.join(root,name),'utf8');
   // 唯一测试改动：给同源/顶页 transport 的生产根对象绑定隔离页面代理。生产权限谓词与业务字节不变。
   if(name==='navigation-main.js'){const anchor='})(window);';assert.equal(source.split(anchor).length,2);source=source.replace(anchor,'})(window.roadTestRoot);');}
   if(name==='nursery-target-prediction.js'){const anchor="})(typeof globalThis==='undefined'?this:globalThis);";assert.equal(source.split(anchor).length,3);source=source.replace(anchor,'})(window.roadTestRoot);');}
+  if(name==='operation-coordinator.js')source='(function(module){'+source+';window.__historyOperation=module.exports;})({exports:{}});';
   const dest=(list===main?'main-':'module-')+i+'.txt';fs.writeFileSync(p('history-data/'+dest),source);return dest;
  });
  fs.writeFileSync(p('history-sandbox.html'),'<!doctype html><meta charset="utf-8"><title>隔离历史路闪</title><script src="history-sandbox.js"></script>');
- fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+','+historicalEvolutionScenario.toString()+');');
+ fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+','+historicalEvolutionScenario.toString()+','+historicalBerryScenario.toString()+');');
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
  const appConfigs=apps.map(({name,sha,source})=>{

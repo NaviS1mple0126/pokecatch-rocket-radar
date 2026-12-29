@@ -39,6 +39,7 @@ function freezeAndProbe(){
   storyCap:attempt(T.STORY,'regionCap',cap,()=>1),friendKeep:attempt(T.FriendLend,'keep',T.FriendLend.keep,()=>{}),
   cloudTouch:attempt(T.Cloud,'touch',T.Cloud.touch,()=>{}),gameUse:attempt(T.Game,'useItem',T.Game.useItem,()=>null),regionTable:attempt(region,'open',region.open,!region.open)}};
 }
+module.exports={scopes};
 if(require.main===module){
  const files=process.argv.slice(2);assert.equal(files.length,2);
  // 复用进化专项已审查的词法作用域工具；本阶段其生成器可由独立 worktree 路径提供。

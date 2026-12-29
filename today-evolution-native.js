@@ -32,16 +32,26 @@
         if(regionMap.has(r.key))return null;regionMap.set(r.key,r);
       }
       chapters.forEach((ch,i)=>{
-        if(!obj(ch)||!Array.isArray(data(ch,'steps'))||ch.steps.length>1000)throw Error('章节数据待核实');
-        const reg=data(ch,'reg')||'kanto',ace=data(ch,'ace'),up=data(ch,'aceUp')??0,margin=data(ch,'capMargin'),
-          isLeague=data(ch,'league'),steps=ch.steps.map(step=>{
-            if(!obj(step))throw Error('馆主数据待核实');
-            return {gym:data(step,'kind')==='gym',champion:!!data(step,'champion'),badge:data(step,'badge')};
-          });
-        if(typeof reg!=='string'||ace!=null&&!pos(ace)||!Number.isSafeInteger(up)||margin!=null&&!nat(margin))throw Error('章节上限待核实');
-        const row={i,reg,ace,up,margin,isLeague:!!isLeague,gym:steps.some(x=>x.gym),champions:steps.filter(x=>x.champion).map(x=>x.badge)};
+        if(!obj(ch))throw Error('章节数据待核实');
+        const reg=data(ch,'reg')||'kanto',r=regionMap.get(reg);
+        if(typeof reg!=='string')throw Error('章节地区待核实');
+        if(!r?.open||!data(r,'ace'))return;
+        const ace=data(ch,'ace'),up=data(ch,'aceUp')??0,margin=data(ch,'capMargin'),isLeague=data(ch,'league'),steps=data(ch,'steps');
+        if(ace!=null&&!pos(ace)||!Number.isSafeInteger(up)||margin!=null&&!nat(margin)||!Array.isArray(steps)||steps.length>1000)throw Error('章节上限待核实');
+        const row={i,reg,ace,up,margin,isLeague:!!isLeague,steps};
         if(!byReg.has(reg))byReg.set(reg,[]);byReg.get(reg).push(row);
       });
+      // 只在原生实际需要馆主/冠军条件时遍历路线节点；派生信息不跨查询缓存。
+      const gyms=ch=>{
+        if(ch.gyms)return ch.gyms;
+        let any=false;const champions=[];
+        for(const step of ch.steps){
+          if(!obj(step))throw Error('馆主数据待核实');
+          if(!any&&data(step,'kind')==='gym')any=true;
+          if(data(step,'champion'))champions.push(data(step,'badge'));
+        }
+        return ch.gyms={any,champions};
+      };
       for(const [reg,rows] of byReg){
         const r=regionMap.get(reg),ace=data(r||{},'ace');
         if(!ace)continue;if(!Array.isArray(ace)||ace.length!==2||!ace.every(nat))return null;
@@ -49,13 +59,13 @@
       }
       const cap=ch=>{
         const n=ch.actualAce+(ch.margin??(ch.isLeague?league:normal));
-        return ch.isLeague&&ch.margin==null&&!ch.champions.length?Math.min(n,Math.max(...byReg.get(ch.reg).filter(x=>x.isLeague).map(x=>x.actualAce))):n;
+        return ch.isLeague&&ch.margin==null&&!gyms(ch).champions.length?Math.min(n,Math.max(...byReg.get(ch.reg).filter(x=>x.isLeague).map(x=>x.actualAce))):n;
       };
       let top=0;
       for(const r of regions){
         if(!r.key||!r.open||!data(r,'ace'))continue;
         const rows=byReg.get(r.key);if(!rows?.length)return null;
-        const all=!!data(r,'everyCap'),next=rows.at(-1).i<adv.unlocked?null:rows.find(ch=>ch.i>=adv.unlocked&&(all||ch.gym)&&!ch.champions.some(x=>adv.badges.includes(x)));
+        const all=!!data(r,'everyCap'),next=rows.at(-1).i<adv.unlocked?null:rows.find(ch=>ch.i>=adv.unlocked&&(all||gyms(ch).any)&&!gyms(ch).champions.some(x=>adv.badges.includes(x)));
         if(next){const n=Math.min(max,cap(next));return pos(n)?n:null;}
         top=Math.max(top,...rows.map(cap));
       }
@@ -110,7 +120,7 @@
       for(const key of ['worldOuts','mktOut'])if(s[key]!=null){
         if(!Array.isArray(s[key])||s[key].length>100)return null;for(const entry of s[key])add(entry?.mon);}
       let capChecked=false,cap=null;const compat=root.PCG_NATIVE_EXECUTION_COMPAT;
-      const candidates=new Map(),stones=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone']);
+      const contributions=new Map(),candidates=new Map(),stones=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone']);
       for(const m of s.mons){
         for(const k of ['shiny','lent','level','rank'])data(m,k);
         if(m.shiny!==true&&m.shiny!==1||m.lent||uids.get(m.uid)!==1||special.has(m.id)||
@@ -131,13 +141,21 @@
          forms.femaleHere(e.to,probe,null)!==e.to||g.reached(e.to)!==true)continue;
         let row;
         if(!level&&!item){
-          if(!capChecked){capChecked=true;if(compat.evolutionGrowth(ns))cap=ordinaryCap(ns,s,data);}
+          if(!capChecked){
+            capChecked=true;
+            // 非链接状态下 capFor 对所有个体读取同一个实际全局上限，单次查询交叉核对一次。
+            if(compat.evolutionGrowth(ns)){const expected=ordinaryCap(ns,s,data);if(pos(expected)&&g.capFor(m)===expected)cap=expected;}
+          }
           // 真实上限与实时章节独立计算一致，并核实目标确属原生异色加成图鉴。
           // 只提供查看个体的培养提示，不授权糖果、购买或进化；不依赖虚构更高等级的个体。
           const region=regions.find(r=>r.open&&r.dex&&e.to>=r.dex[0]&&e.to<=r.dex[1]),target=catalog.get(e.to);
           const quest=c.ONLINE_TRADE?.QUEST??[];
-          if(!pos(cap)||e.level>cap||g.capFor(m)!==cap||!region||!obj(target)||target.legendary||target.mythical||
-           !Array.isArray(quest)||quest.includes(e.to)||!g.shinyDexIds(region).includes(e.to)||g.shinyGot(e.to)!==false)continue;
+          if(!pos(cap)||e.level>cap||!region||!obj(target)||target.legendary||target.mythical||!Array.isArray(quest)||quest.includes(e.to))continue;
+          if(!contributions.has(region)){
+            const native=g.shinyDexIds(region);if(!Array.isArray(native)||native.length>3000||!native.every(pos))continue;
+            contributions.set(region,new Set(native));
+          }
+          if(!contributions.get(region).has(e.to)||g.shinyGot(e.to)!==false)continue;
           row={uid:m.uid,id:m.id,to:e.to,kind:'training',ready:false,bonus:true,level:m.level,required:e.level,when};
         }else row={uid:m.uid,id:m.id,to:e.to,kind:item?'item':'level',...(item?{item:e.item}:{}),ready:true,bonus:false};
         const old=candidates.get(e.to);if(!old||row.ready&&!old.ready||row.ready===old.ready&&(row.ready?m.uid<old.uid:row.level>old.level||row.level===old.level&&m.uid<old.uid))candidates.set(e.to,row);

@@ -2,7 +2,7 @@
 // 不是未来构建许可；不能把源相似与整个 Cloud 服务相等混为一谈。
 'use strict';
 const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict'),acorn=require('internal/deps/acorn/acorn/dist/acorn'),{openHistoricalGame}=require('./historical-game-harness.cjs');
-const hashes=new Set(['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
+const hashes=new Set(['60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9','cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba','443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const pattern=/touch\(([\w$]+)\)\{([\w$]+)\(\)\.S\.updatedAt=Date\.now\(\),([\w$]+)=!0,\1\|\|([\w$]+)\(\),([\w$]+)\(\)\}/,id=x=>x?.type==='Identifier',fun=x=>['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(x?.type);
 const allowedCalls=new Set(['Date.now','JSON.parse','localStorage.getItem']);
 function rootCall(raw,name){const at=raw.indexOf('.'+name+'=');assert(at>=0);let n=acorn.parseExpressionAt(raw,at+name.length+2,{ecmaVersion:'latest'});

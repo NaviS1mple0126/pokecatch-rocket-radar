@@ -1,4 +1,4 @@
-// 五份审查过的历史包仅在独立游戏副本初始化。开发者工具，不进入发布包。
+// 固定摘要审查过的历史包仅在独立游戏副本初始化。开发者工具，不进入发布包。
 /* openHistoricalGame(file, syntheticSave, {modules:['candy-planner.js']}) 返回 {sha,runJSON}。
  * runJSON 接收测试作者提供的表达式文本；回传结构化 JSON，不回传原生函数/引用。
  * fullModules:true 复用 sourceWithoutStartup 保留真实 App/Screens，仍使用惰性 DOM，不是视觉真机测试。
@@ -9,6 +9,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const hashes=new Set([
+ '60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9',
+ 'cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba',
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
  'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
  'a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623',

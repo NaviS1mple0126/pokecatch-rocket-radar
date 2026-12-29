@@ -4,6 +4,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{openHistoricalGame}=require('./historical-game-harness.cjs');
 const training=['a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'];
 const additional=['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'];
+const componentHoldout=['60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9', 'cd5ebdd3b78b6384e06f3e8f38a896509d54ea5cdfa9539d42524a17f7c6ebba'];
 function sourceAudit(raw){
  const at=raw.indexOf('.Cloud=function(){'),end=raw.indexOf('.Gifts=function(){',at);assert(at>=0&&end>at&&end-at<100000);const s=raw.slice(at,end);
  const one=re=>{const xs=[...s.matchAll(new RegExp(re.source,'g'))];assert.equal(xs.length,1,re.source);return xs[0]},esc=x=>x.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
@@ -55,11 +56,11 @@ function local(names){
  return {out,officialFreeze:true,network:false};
 }
 if(require.main===module){
- const args=process.argv.slice(2),held=args[0]==='--additional',files=held?args.slice(1):args,checked=held?additional:training;assert.equal(files.length,checked.length);
+ const args=process.argv.slice(2),held=args[0]==='--additional',fresh=args[0]==='--component-holdout',files=held||fresh?args.slice(1):args,checked=held?additional:fresh?componentHoldout:training;assert.equal(files.length,checked.length);
  for(const [i,f] of files.entries()){
   const data=fs.readFileSync(f),sha=crypto.createHash('sha256').update(data).digest('hex');assert.equal(sha,checked[i]);const src=new TextDecoder('utf-8',{fatal:true}).decode(data);
   const proof=sourceAudit(src),names=proof.fixtureNames;delete proof.fixtureNames;
   const lab=openHistoricalGame(f,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true,officialEvolutionFreeze:true,modules:['native-execution-compat.js']});
-  console.log(JSON.stringify({sha,additionalHistoricalReplay:held,static:proof,runtime:lab.runJSON('('+local.toString()+')('+JSON.stringify(names)+')'),grants:[],scope:'签出实际公开接口与原生同步保存副作用；不验证云服务或完整 Cloud 迁移等价'}));
+  console.log(JSON.stringify({sha,additionalHistoricalReplay:held,...(fresh?{componentHoldout:true}:{}),static:proof,runtime:lab.runJSON('('+local.toString()+')('+JSON.stringify(names)+')'),grants:[],scope:'签出实际公开接口与原生同步保存副作用；不验证云服务或完整 Cloud 迁移等价'}));
  }
 }
