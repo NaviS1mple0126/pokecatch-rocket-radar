@@ -1,0 +1,119 @@
+// 测试专用脚本，序列化后在独立不透明源 Chrome 扩展沙盒执行。
+'use strict';
+function historicalRoadSandbox(){
+ const expect=(x,m)=>{if(!x)throw Error(m)},realTimeout=window.setTimeout.bind(window),
+   sleep=ms=>new Promise(r=>realTimeout(r,ms));
+ let started=false,stage='隔离',token;
+ const send=(value)=>parent.postMessage({token,...value},'*');
+ const memory=(seed={})=>{const data={...seed};return {getItem:k=>Object.hasOwn(data,k)?data[k]:null,setItem:(k,v)=>{data[k]=String(v)},removeItem:k=>delete data[k],clear:()=>{for(const k of Object.keys(data))delete data[k]},key:i=>Object.keys(data)[i]??null,get length(){return Object.keys(data).length}}};
+ const key='gachamon-save-v1',anchor=1700000000000,origin='https://pokecatch-online.netlify.app';
+ function synthetic(){return {v:2,trainer:{id:42,since:1700000000,name:'synthetic-road-history'},lastTick:anchor,stats:{battles:100},wildN:100,mons:[{id:10,uid:'starter',level:60,xp:0,rank:0,reg:'kanto',shiny:false,caughtAt:anchor-86400000}],team:['starter'],road:['starter'],items:{},money:100000,dex:{},seen:{},adv:{chapter:0,unlocked:3,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6,capture:{on:true,shiny:true}}};}
+ async function run(data){
+  let opaque=false;try{void parent.document}catch{opaque=true}
+  expect(opaque&&location.protocol==='chrome-extension:','必须是无权限不透明源沙盒');
+  const define=(obj,k,v)=>{Object.defineProperty(obj,k,{configurable:false,writable:false,value:v});expect(obj[k]===v,'隔离属性 '+k);};
+  const NativeDate=Date;
+  function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[anchor])):new NativeDate(anchor).toString();}
+  Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=()=>anchor;
+  define(window,'Date',ClockDate);
+  const seed=synthetic();define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
+  const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
+  define(window,'fetch',async()=>forbid());for(const k of ['XMLHttpRequest','WebSocket','EventSource','Worker','SharedWorker','open'])define(window,k,forbid);
+  for(const k of ['indexedDB','caches'])define(window,k,undefined);
+  define(navigator,'sendBeacon',()=>false);define(navigator,'serviceWorker',undefined);
+  define(window,'setInterval',()=>0);define(window,'requestAnimationFrame',()=>0);
+  // 与正式 offline 沙盒相同，禁主动在线主循环；先初始化真实页面组件，原生短同步动作不被替换。
+  window.LANG_PICK={pref:'fr',lang:'fr',LANGS:['fr']};window.LANG_FILES={fr:[]};window.CDN='';window.BUILD='offline-copy';
+  window.Theme={pref:'dark',resolved:()=> 'dark',set(){}};
+  stage='公开 DOM 模板';
+  const doc=new DOMParser().parseFromString(data.html,'text/html');
+  doc.querySelectorAll('script,iframe,object,embed,link,base,form').forEach(el=>el.remove());
+  doc.querySelectorAll('*').forEach(el=>{for(const attr of Array.from(el.attributes))if(/^on|^(?:src|srcset|href|action)$/i.test(attr.name))el.removeAttribute(attr.name)});
+  document.body.innerHTML=doc.body.innerHTML;
+  expect(document.querySelector('#app')&&document.querySelector('#screen-adventure'),'公开模板缺冒险页面');
+  stage='原生规则及正式桥';
+  const raw=data.app,url=origin+'/bundle/'+data.name,seen=[];
+  // 仅在测试 transport 内投影同源主页与确切历史缓存，DOM、原生 namespace、保护条件及真实桥 event 均不替换。
+  // 正式同源/顶页检查与缓存验证继续执行；fixture fetch 只返回已在宿主完整摘要核对的原始字节，不联网。
+  const actualProxy=window.Proxy,originProjection={origin,href:origin+'/',pathname:'/'};
+  const rootProxy=new actualProxy(Object.create(null),{get(_,k){
+    if(k==='top')return rootProxy;if(k==='location')return originProjection;if(k==='fetch')return async(u,o)=>{
+      expect(u===url&&o?.mode==='same-origin'&&o?.cache==='only-if-cached'&&o?.redirect==='error'&&o?.credentials==='same-origin','非历史本机缓存读取');
+      const body=new Response(raw);Object.defineProperty(body,'url',{value:url});return body;
+    };
+    const v=window[k];return typeof v==='function'&&['addEventListener','removeEventListener','setTimeout','clearTimeout','getComputedStyle','requestAnimationFrame'].includes(k)?v.bind(window):v;
+  },set(_,k,v){window[k]=v;return true;}});
+  window.roadTestRoot=rootProxy;
+  // 只适配测试包 IIFE 的 root 注入，不改一个生产判定或原生函数。
+  for(const src of data.modules)(0,eval)(src);
+  window.Proxy=new actualProxy(actualProxy,{construct(target,args){const p=Reflect.construct(target,args);if(Object.getPrototypeOf(args[0]||{})===null&&['get','set','has','deleteProperty'].every(k=>typeof args[1]?.[k]==='function'))seen.push(p);return p;}});
+  for(const src of data.main)(0,eval)(src);
+  // vendor 先载入，不把其代理误归属于历史 app 命名空间。
+  (0,eval)(data.vendor);
+  const marker=document.createElement('script');marker.src=url;
+  Object.defineProperty(document,'currentScript',{configurable:true,get:()=>marker});
+  try{(0,eval)(PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw));}finally{delete document.currentScript;}
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  const T=seen.find(p=>typeof p.Adventure?.setChapter==='function'&&typeof p.Game?.load==='function');
+  expect(T,'未捕获真实历史 namespace');
+  const game=T.Game,A=T.Adventure,N=PCG_NATIVE_NAVIGATION,U=PCG_ROUTING,B=PCG_BERRIES;
+  function restore(s){localStorage.setItem(key,JSON.stringify(s));game.load();game.setClock(null);expect(game.S.trainer.id===42,'隔离存档实际读取失败');}
+  restore(seed);
+  expect(T.TabLock?.lost===false,'原生页面活动权未就绪');
+  stage='原生 Screen 初始化';
+  // 原生启动会逐个初始化 Screen；只运行真实可用 init，不运行涉及云存档和标题的启动过程。
+  const inits=[],initErrors=[];for(const [name,screen] of Object.entries(T.Screens))if(typeof screen?.init==='function'){
+    try{screen.init();inits.push(name)}catch(error){initErrors.push({name,error:String(error.message||error)});if(name==='adventure')throw error;}
+  }
+  A.ensure();T.App.show('adventure');
+  expect(T.App.current==='adventure'&&document.querySelector('#screen-adventure.active'),'原生冒险页未激活');
+  expect(N.available()&&N.read(true)?.wildN===100&&N.liveScope(),'生产 MAIN 与隔离桥未联通');
+  const trace=[];
+  document.addEventListener('pcg-native-navigation-request-v1',e=>{const r=JSON.parse(e.detail);if(r.command==='enter')trace.push({type:'request',from:r.fromChapter,to:r.chapter,K:r.entryK,padding:r.paddingPolicy||null})});
+  document.addEventListener('pcg-native-navigation-reply-v1',e=>{const {result}=JSON.parse(e.detail);if(typeof result?.called==='boolean')trace.push({type:'reply',called:result.called,hasSave:!!result.save,reason:result.reason||null,chapter:result.save?.adv?.chapter??null,K:result.save?.wildN??null})});
+  stage='正常精准追踪原生进章';
+  // 原生放行之前使用真实实际地图与生产推荐、固定目标、原生桥的合法窗口。
+  A.setChapter(0);
+  const initial=JSON.parse(JSON.stringify(game.S)),view=N.read(true),engine=PCG_ENCOUNTERS.create(view,game.now()),odds=PCG_ACTUAL_ODDS.create(view,game.now());
+  let chosen=null;
+  for(const h of PCG_ROAD_SHINY.scan(view,100).merged.filter(h=>h.tier===0)){
+   for(const row of U.build(view,view.wildN,h.k,engine,ch=>odds.eligible(ch,0))){
+    const target={...row,K:h.k,captureOutcome:PCG_CAPTURE_OUTCOME.evaluate(view,row,h.k,odds)},routes=row.routes.filter(r=>r.chId===1&&r.probability===1),plan=U.selectRoute({...target,routes},h.k,true);
+    if(plan&&plan.entryK===h.k&&target.captureOutcome.state==='catch'){chosen={...target,...plan,routes,tier:0};break;}
+   }if(chosen)break;
+  }
+  expect(chosen,'未找到实际合法明确目标');
+  initial.wildN=chosen.entryK;initial.adv.node=initial.adv.nodes.length-1;initial.adv.battle=null;restore(initial);
+  const fresh=N.read(true),e=PCG_ENCOUNTERS.create(fresh,game.now()),entry=fresh.wildN;
+  let track={...chosen,entryPool:chosen.entries,scope:B.scope(fresh),manual:true,fixedTarget:true,restarted:false,lastBase:entry,contextKey:e.cacheKey()};
+  const els=new Map(),get=k=>{if(!els.has(k))els.set(k,{});return els.get(k);};
+  const reservation=PCG_ROAD_RESERVATION.create({get,remember(){},changed(){},clearTrack(){},view(){},current:()=>({save:N.read(),base:entry}),canChange:()=>true});
+  expect(reservation.activateOrdinary(chosen,chosen.K,e.cacheKey(),0,fresh,entry,()=>true,true,true,1,false),'固定原K目标预约失败');
+  let locked=false;
+  const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>track,enabled:()=>reservation.canRun(N.read(),track),busy:()=>false,lock(on){if(on&&locked)return false;locked=on;return true;},collapse(){},refresh(){},clock:()=>game.now()});
+  runner.pulse();for(let i=0;i<12;i++){await sleep(15);runner.pulse();}
+  const goTrace=trace.slice(),goReply=goTrace.find(x=>x.type==='reply'&&x.called&&x.hasSave),after=N.read(true);
+  let natural=U.natural(after,after.wildN,track.K,PCG_ENCOUNTERS.create(after),ch=>PCG_ACTUAL_ODDS.create(after).eligible(ch,track.tier));
+  const go={entry,K:track.K,id:track.id,trace:goTrace,chapter:after?.adv?.chapter,active:T.App.current,node:after?.adv?.node,screenActive:!!document.querySelector('#screen-adventure.active'),restarted:track.restarted,landingUnverified:!!track.landingUnverified,landingId:track.landingIndex,confirmedNatural:!!natural?.candidates.some(r=>r.id===track.id),failure:track.failure||null};
+  expect(goTrace.filter(x=>x.type==='request').length===1&&goReply&&go.chapter===1&&go.active==='adventure'&&go.screenActive&&go.node===0&&after.wildN===entry&&go.restarted&&!go.failure,'正式 runner 进章回执异常 '+JSON.stringify(go));
+  // 随机真实地图未命中时允许显示待核实，但不能伪造确认。完整正向还须同一目标实际落点。
+  expect(!go.landingUnverified&&go.confirmedNatural,'真实新地图未核实同一目标 '+JSON.stringify(go));
+  stage='原生垫步';
+  const padBuild=data.name!=='app.ce02d6d06a.js';
+  restore(seed);A.setChapter(1);const chapter=JSON.parse(JSON.stringify(game.S));
+  const lastWild=chapter.adv.nodes.map(n=>n.type).lastIndexOf('wild'),gym=chapter.adv.nodes.map(n=>n.type).lastIndexOf('gym'),trainer=chapter.adv.nodes.findIndex((n,i)=>n.type==='trainer'&&i<lastWild);
+  expect(trainer>=0&&gym>lastWild,'真实地图没有训练家/尾馆主');
+  function fight(i,kind){const s=JSON.parse(JSON.stringify(chapter));s.adv.node=i;s.adv.battle=null;restore(s);A.step();expect(game.S.adv.battle?.kind===kind&&game.S.wildN===100,'实际非野遇战斗失败');return game.S.adv.battle;}
+  const mid=fight(trainer,'trainer'),midReject=N.commit(1,()=>true,()=>true,'grass');
+  expect(!midReject.clicked&&game.S.adv.battle===mid,'前段训练家战斗错误中止');
+  const tail=fight(gym,'gym'),plain=N.commit(1,()=>true,()=>true);
+  expect(!plain.clicked&&game.S.adv.battle===tail,'普通切图绕过馆主保护');
+  const result=N.commit(1,()=>true,()=>true,'grass'),pad={reviewed:padBuild,clicked:result.clicked,ok:!!result.ok,reason:result.reason||null,K:game.S.wildN,node:game.S.adv.node,battle:game.S.adv.battle?.kind||null,midTrainerRefused:true,ordinaryGymRefused:true};
+  if(padBuild)expect(pad.clicked&&pad.ok&&pad.K===100&&pad.node===0&&!pad.battle,'已核实垫步未获得真实 Screen 回执 '+JSON.stringify(pad));
+  else expect(pad.K===100&&((!pad.clicked&&pad.battle==='gym')||(pad.ok&&!pad.battle&&pad.node===0)),'未知垫步不安全 '+JSON.stringify(pad));
+  return {build:data.name,go,pad,trace,initializedScreens:inits,initErrors,template:'当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明',nativeStorage:'原生 Game.load/save 使用独立内存存储',strict:true};
+ }
+ window.addEventListener('message',e=>{if(started||e.source!==parent||e.data?.type!=='history-road'||typeof e.data.token!=='string')return;started=true;token=e.data.token;
+  run(e.data).then(value=>send({result:value})).catch(error=>send({error:stage+'：'+error.message,stack:String(error.stack||'').slice(0,1200)}));});
+}
+module.exports={historicalRoadSandbox};

@@ -1,17 +1,21 @@
 // 使用五版完整原生 Game 和真实生产预测/收蛋回执，跨时间推进合成存档，不读取玩家信息。
 'use strict';
-const assert=require('node:assert/strict'),path=require('node:path');
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const {openHistoricalGame}=require('./historical-game-harness.cjs');
 const builds=['443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','ce02d6d06a'],t=1700000000000;
 function fixture(){
  const mon=(id,uid,shiny=false)=>({id,uid,level:40,xp:0,rank:0,reg:'kanto',shiny,caughtAt:t-86400000});
- return {v:2,trainer:{id:42,since:1700000000,name:'synthetic-history'},lastTick:t,stats:{hatched:0},mons:[mon(10,'starter'),mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto')],team:['starter'],road:['starter'],items:{'belue-berry':4,'berry-oran':9},money:100000,dex:{},seen:{},
+ return {v:2,trainer:{id:42,since:1700000000,name:'synthetic-history'},lastTick:t,wildN:100,stats:{hatched:0},mons:[mon(10,'starter'),mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto')],team:['starter'],road:['starter'],items:{'belue-berry':4,'berry-oran':9},money:100000,dex:{},seen:{},
  pension:{laid:18,open:{slots:4,eggs:2},tick:t,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]},adv:{chapter:0,unlocked:1,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6}};
 }
 function scenario(){
  const must=(ok,detail)=>{if(!ok)throw Error(build+': '+detail);};
  const g=T.Game,P=PCG_NURSERY_TARGET_PREDICTION,E=PCG_NATIVE_PREDICTION_CONTRACT,C=PCG_NURSERY_CYCLE;
  const read=!!E.egg(raw),outproof=E.eggOutcome(raw);must(read&&outproof&&E.eggOutcomeRuntime(T,outproof),'历史原生闭包没有通过');
+ // 原生只读最小能力：显式传入时间，排除默认时钟取值。严格跨越边界；不把读证明当执行授权。
+ const probeEgg=Object.freeze({hatchAt:1700000000100}),preReady=JSON.stringify(g.S);
+ const readyBoundary=[-1,0,1].map(delta=>g.eggReady(probeEgg,probeEgg.hatchAt+delta));
+ must(JSON.stringify(readyBoundary)==='[false,true,true]'&&preReady===JSON.stringify(g.S),'真实就绪边界或只读性不符');
  const rows=[];
  for(const serial of [6,18])for(const reverse of [false,true])for(const queued of [false,true]){
   const fixture=JSON.parse(save);fixture.pension.laid=serial;runtime.restore(JSON.stringify(fixture));const s=g.S,p=s.pension,keys=reverse?['squirt','bulb']:['bulb','squirt'];
@@ -20,7 +24,7 @@ function scenario(){
   const noParent=g.itemCount('berry-oran');must(g.usePensionBerry('berry-oran')===null&&g.itemCount('berry-oran')===noParent,'无亲代扣果');
   for(const who of ['ditto',...keys]){const m=g.getMon(who),r=g.toPension(who);must(r?.mon===m&&!s.mons.includes(m)&&p.mons.filter(x=>x.mon===m).length===1,'入驻回读 '+who);}
   const stock=g.itemCount('belue-berry');if(queued)must(g.feedDittoBerry()===true&&g.itemCount('belue-berry')===stock-1&&p.bx===1,'原生靛莓入队');
-  const before=JSON.stringify(s),first=P.project(ctx),forecast=P.future(ctx,2);must(first.known&&first.actualParentKnown&&forecast.known&&!first.executionVerified&&before===JSON.stringify(s),'预测未证/写入/误授权');
+  const before=JSON.stringify(s),first=P.project(ctx),forecast=globalThis.PCG_NATIVE_NAVIGATION?PCG_NATIVE_NAVIGATION.nurseryFuture(ctx.parentUids,2):P.future(ctx,2);must(first.known&&first.actualParentKnown&&forecast.known&&!first.executionVerified&&before===JSON.stringify(s),'预测未证/写入/误授权');
   const result=g.usePensionBerry('berry-oran'),one=result?.eggs?.[0];
   must(one&&p.eggs[0]===one&&one.pa.uid===first.actualParentUid&&one.k===first.eggIndex&&g.itemCount('berry-oran')===noParent-1&&!p.bx,'首枚/选亲/消费不符');
   must((one.bx===1)===queued&&g.hatchEgg(one.uid)===null&&p.eggs.includes(one),'过早收蛋');
@@ -48,13 +52,89 @@ function scenario(){
  const gifts=[];for(const egg of [a,b]){runtime.clock.raidTime=egg.hatchAt;const old=s.mons.map(m=>m.uid),r=g.hatchEgg(egg.uid);
   must(r?.mon&&C.hatchReceipt(old,s,egg,r)&&r.mon.shiny===(egg===b)&&p.eggs.every(x=>x.uid!==egg.uid),'原生锁闪赠礼真实孵化不同');
   gifts.push(r.mon.shiny);}
- return {sha:build,rows,gifts,originalDocument:true};
+ // 独立的 12 行原生连续跨槽回放：未来表只读，随后逐次用真实产蛋/孵化作为结果 oracle。
+ runtime.restore(save);const deep=g.S,pen=deep.pension,bridge=globalThis.PCG_NATIVE_NAVIGATION;
+ for(const u of ['ditto','squirt','bulb'])must(g.toPension(u)?.mon?.uid===u,'长序列入驻');
+ const ids=['bulb','squirt'],longCtx={...context,save:deep,parentUids:ids,readFamily:E.family(T,deep)};
+ const table=bridge?bridge.nurseryFuture(ids,12):P.future(longCtx,12);must(table?.known&&table.rows.length===12,'未来表12行不可读');
+ must(g.usePensionBerry('berry-oran')?.eggs.length===1,'长序列首枚');
+ const series=[];
+ for(let i=0;i<12;i++){
+  if(!pen.eggs.length){runtime.clock.raidTime+=T.CONFIG.PENSION.EGG_MIN*60000;g.pensionTick();}
+  const egg=pen.eggs[0];must(!!egg,'缺少长序列原生蛋');const r=table.rows[i],q=r.opportunities.find(x=>x.uid===egg.pa.uid);
+  runtime.clock.raidTime=egg.hatchAt;const old=deep.mons.map(m=>m.uid),result=g.hatchEgg(egg.uid);
+  must(q?.deterministic&&r.eggIndex===egg.k&&q.eggId===result?.mon?.id&&q.shiny===result.mon.shiny,'12枚预报与真实孵化不符');
+  const guarded=result.duplicate===true&&result.mon.shiny;
+  must(C.hatchReceipt(old,deep,egg,result)===!guarded,'完整长序列回执不符');
+  series.push({serial:egg.k,id:egg.id,parent:egg.pa.uid,shiny:result.mon.shiny,duplicate:result.duplicate===true});
+ }
+ let grant=null;
+ if(bridge){
+  const report=bridge.compatStatus()?.capabilities?.find(cap=>cap.capability==='nurseryExecute');
+  must(bridge.nurseryFuture([],2)?.known===true,'空名单读取失败');
+  must(bridge.nurseryFuture([],2)?.rows.every(r=>!r.opportunities.length),'空名单虚构亲代');
+  must(!!report&&report.state!=='verified','留出版本不能因只读预测获得执行授权');
+  const scope=table.scope,arm=bridge.nurseryArm(scope,[],true,[],'auto');must(arm?.ok===true&&arm.readOnly===true,'实际持久级执行用入口意外给出写授权');
+  const live=pen.eggs[0];must(!!live,'需留一个真实蛋位');runtime.clock.raidTime=live.hatchAt;
+  const old=JSON.stringify(deep),deny=bridge.nurseryEggAction({kind:'collect',uid:live.uid,scope,residentUids:pen.mons.map(x=>x.mon.uid),eggUids:pen.eggs.map(x=>x.uid),hatched:deep.stats.hatched},arm.grant);
+  must(deny?.called===false&&JSON.stringify(deep)===old,'未知版不应调用真实原生写入');bridge.nurseryDisarm(arm.grant);
+  grant={readOnly:arm.readOnly,called:deny.called,state:report.state};
+ }
+ return {sha:build,rows,gifts,readyBoundary,originalDocument:true,throughBridge:!!bridge,series,grant};
 }
-function run(dir){
+function knownScenario(){
+ const must=(v,m)=>{if(!v)throw Error(build+': '+m);},b=PCG_NATIVE_NAVIGATION,g=T.Game,c=PCG_NURSERY_CYCLE;
+ const fixture=JSON.parse(save);fixture.pension.open.slots=1;runtime.restore(JSON.stringify(fixture));const s=g.S,p=s.pension;
+ must(T.Clock.sure&&T.TabLock.mine()&&T.App.current==='adventure','未得到真实场景、原生时钟与页锁');
+ const egg=g.giftEgg(490);must(egg&&runtime.savedCopy().pension.eggs.some(x=>x.uid===egg.uid),'原生赠蛋保存');
+ const dt=egg.hatchAt-g.time();runtime.clock.raidTime+=dt;runtime.clock.time+=dt;
+ const queue=[{uid:'bulb',target:100},{uid:'squirt',target:100}],ids=queue.map(x=>x.uid),state=()=>b.nurseryCycle(ids,true);
+ const at=state(),scope=at.scope,grant=b.nurseryArm(scope,queue,true,[],'train');
+ must(grant.ok===true&&grant.readOnly===false,'没有实际写凭证 '+JSON.stringify(grant));
+ const records=[];
+ let cfg={scope,queue,parents:[],mode:'train',collectEggs:true,enabled:true,feed:PCG_NURSERY_FEED.normalize()};
+ const intent=()=>{const v=state();return c.plan(cfg,{...v,operationIdle:true,userIdle:true,trackingIdle:true,offlineIdle:true},v.observedAt);};
+ const collect=intent();must(collect.kind==='collect'&&collect.uid===egg.uid,'真实桥未计划收取 '+JSON.stringify(collect));
+ const old=s.stats.hatched,got=b.nurseryEggAction(collect,grant.grant),st=runtime.savedCopy();
+ must(got?.called&&got.ok&&got.uid===egg.uid&&st.stats.hatched===old+1&&!st.pension.eggs.some(x=>x.uid===egg.uid)&&st.mons.filter(x=>x.uid===egg.uid&&x.id===490).length===1,'收蛋或原生存储回读失败 '+JSON.stringify(got));
+ must(b.nurseryEggAction(collect,grant.grant)?.called===false&&s.stats.hatched===old+1,'重复收取进入原生');
+ records.push('collect','saved','replay-refused');
+ const add=intent();must(add.kind==='add'&&add.uid==='bulb','未计划首个入驻 '+JSON.stringify({add,v:state().candidates}));
+ const gotA=b.nurseryAdd(add,grant.grant),savedA=runtime.savedCopy();must(gotA?.called&&gotA.ok&&p.mons[0].mon.uid===add.uid&&savedA.pension.mons[0].mon.uid===add.uid&&!savedA.mons.some(m=>m.uid===add.uid),'首个入驻回读失败 '+JSON.stringify(gotA));
+ records.push('add','saved');
+ const q2=[{uid:'bulb',target:35},{uid:'squirt',target:100}];cfg={...cfg,queue:q2};
+ const next=b.nurseryArm(scope,q2,true,[],'train');must(next.ok&&!next.readOnly&&next.grant!==grant.grant,'重设目标后凭证不对');
+ const remove=intent();must(remove.kind==='remove'&&remove.uid==='bulb','未计划到级取回 '+JSON.stringify(remove));
+ const back=b.nurseryReturn(remove,35,next.grant),savedB=runtime.savedCopy();must(back?.called&&back.ok&&!savedB.pension.mons.some(x=>x.mon.uid==='bulb')&&savedB.mons.filter(m=>m.uid==='bulb').length===1,'真实取回失败 '+JSON.stringify(back));
+ const swap=intent();must(swap.kind==='add'&&swap.uid==='squirt','应轮候补 '+JSON.stringify(swap));
+ const ongoing=b.nurseryAdd(swap,next.grant),savedC=runtime.savedCopy();must(ongoing?.called&&ongoing.ok&&savedC.pension.mons[0].mon.uid==='squirt'&&!savedC.mons.some(m=>m.uid==='squirt'),'轮换候补保存失败 '+JSON.stringify(ongoing));
+ records.push('return','saved','replacement','saved');
+ b.nurseryDisarm(next.grant);runtime.restore(JSON.stringify(savedC));
+ must(g.S.pension.mons[0].mon.uid==='squirt'&&!g.S.mons.some(m=>m.uid==='squirt'),'持久化后重新载入库存不同');
+ const fresh=JSON.parse(save);fresh.pension.open.slots=2;runtime.restore(JSON.stringify(fresh));const pen=g.S.pension;
+ const parents=[{uid:'ditto'},{uid:'squirt'}],parentIds=parents.map(x=>x.uid);
+ const feed=PCG_NURSERY_FEED.normalize({enabled:true,fruits:{'berry-oran':8}});
+ const breedCfg={scope,mode:'breed',enabled:true,queue:[],parents,feed,collectEggs:true};
+ const arm=b.nurseryArm(scope,[],true,parents,'breed',feed);must(arm?.ok&&!arm.readOnly,'亲代写授权失败 '+JSON.stringify(arm));
+ const nestPlan=()=>{const x=b.nurseryCycle(parentIds,true,true);return c.plan(breedCfg,{...x,userIdle:true,operationIdle:true,trackingIdle:true,offlineIdle:true},x.observedAt);};
+ for(const uid of ['squirt','ditto']){const i=nestPlan();must(i.kind==='add'&&i.uid===uid,'真实入驻亲代顺序不符 '+JSON.stringify(i));
+  const r=b.nurseryAdd(i,arm.grant),saved=runtime.savedCopy();must(r?.ok&&r.called&&saved.pension.mons.filter(m=>m.mon.uid===uid).length===1&&!saved.mons.some(m=>m.uid===uid),'原生亲代未入驻 '+JSON.stringify(r));}
+ const before=pen.laid,i=nestPlan();must(i.kind==='feed'&&i.berry==='berry-oran','真实喂果未计划 '+JSON.stringify(i));
+ const r=b.nurseryFeed(i,arm.grant),last=runtime.savedCopy(),newEgg=pen.eggs[0];
+ must(r?.called&&r.ok&&newEgg?.pa?.uid==='squirt'&&last.pension.eggs[0]?.uid===newEgg.uid&&last.pension.laid===before+1&&last.items['berry-oran']===8,'真实催蛋及保存失败 '+JSON.stringify(r));
+ must(nestPlan().kind==='wait','达到保留库存仍未停止');
+ b.nurseryDisarm(arm.grant);runtime.restore(JSON.stringify(last));must(g.S.pension.eggs[0].uid===newEgg.uid&&g.itemCount('berry-oran')===8,'重载后蛋/库存不符');
+ records.push('save-reloaded','parent-seated','ditto-seated','feed','egg-saved','reserve-held','egg-reloaded');
+ return {grant:'生产 nurseryArm 颁发',nativeClock:T.Clock.sure,receipt:true,records};
+}
+function run(dir,bridge=false,only=null,knownWrites=false,settled=false){
  assert(dir,'需传入公开历史原包目录');
- for(const b of builds){
-  const lab=openHistoricalGame(path.join(dir,'app.'+b+'.js'),fixture(),{originalBusiness:true,fullModules:true,modules:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
-  const result=lab.runJSON('('+scenario.toString()+')()');console.log(JSON.stringify({sha256:lab.sha,...result}));
+ if(only)assert(builds.includes(only));for(const b of only?[only]:builds){
+  if(knownWrites&&b==='ce02d6d06a'){if(only)throw Error('ce02 未登记，不可测试为已审核写权限');continue;}
+  const file=path.join(dir,'app.'+b+'.js'),lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:knownWrites,modules:knownWrites?['nursery-targets.js','nursery-feed.js']:bridge?[]:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
+  const transport=bridge||knownWrites?require('./historical-bridge-harness.cjs').attach(lab,fs.readFileSync(file),{holdout:!knownWrites,...(settled?{probeExpression:'(PCG_NATIVE_NAVIGATION.nurseryFuture([],2), PCG_NATIVE_NAVIGATION.compatStatus())',ready:r=>r?.phase==='complete'}:{})}):undefined;
+  if(bridge&&!knownWrites&&!settled)assert.equal(transport.digestCount,1,'未来蛋不应等待无关执行链完成');
+  const result=lab.runJSON('('+(knownWrites?knownScenario:scenario).toString()+')()');if(settled)assert.equal(result.grant?.state,'paused','整包合同完成后仍不可写');console.log(JSON.stringify({sha256:lab.sha,transport,...result}));
  }
 }
-if(require.main===module)run(process.argv[2]);module.exports={fixture,scenario,run};
+if(require.main===module)run(process.argv[2],(process.argv.includes('--bridge')||process.argv.includes('--settled')),process.argv.find(x=>x.startsWith('--build='))?.slice(8),process.argv.includes('--known-writes'),process.argv.includes('--settled'));module.exports={fixture,scenario,run};

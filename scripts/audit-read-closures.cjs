@@ -17,7 +17,7 @@ function each(node,fn){
 }
 function walk(node,fn){if(fn(node)!==false)each(node,child=>walk(child,fn));}
 const id=n=>n?.type==='Identifier',fn=n=>['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(n?.type);
-function analyze(source,spec=groups){
+function analyze(source,spec=groups,{compareSlots=false}={}){
  assert.ok(Buffer.byteLength(source)>0&&Buffer.byteLength(source)<=12*1024*1024);
  const ast=acorn.parse(source,{ecmaVersion:'latest',sourceType:'script'}),objects=[];
  // 仅接受立即执行闭包中唯一的 Game 对象字面量；不因碰见字符串/注释或任意同名函数而命中。
@@ -118,9 +118,97 @@ function analyze(source,spec=groups){
    if(i>=450){blocks.add('依赖数量超界');break;}
    const name=pending[i],d=defs.get(name);trees.push([labels.get(name),d.kind,tree(d.node,null)]);
   }
-  return {shapeDigest:hash(JSON.stringify([roots,trees])),nodes:trees.length,boundNames:boundCount,externals:[...external].sort(),externalPaths:[...paths].sort(),unresolved:[...blocks].sort(),grants:[]};
+  // 诊断专用：对同一整组导出中重复出现的可变绑定分配一致序号。仍保留原来的严格摘要；
+  // 不把“绑定换名后相似”当作可变存档状态的等价证明，不改变任何生产合同。
+  let slotDiagnostics=null;
+  if(compareSlots){
+   const slots=new Map(),init=n=>{
+    if(!n)return '未初始化';
+    if(n.type==='Literal'&&['boolean','number','string','object'].includes(typeof n.value))return n.regex?'正则':JSON.stringify(n.value);
+    if(n.type==='UnaryExpression'&&['!','-','+'].includes(n.operator)&&n.argument.type==='Literal')return n.operator+JSON.stringify(n.argument.value);
+    if(n.type==='ObjectExpression'&&!n.properties.length)return '{}';
+    if(n.type==='ArrayExpression'&&!n.elements.length)return '[]';
+    return '未证明:'+n.type;
+   };
+   // 仅重命名 tree() 为真正的 Identifier lookup 产生的槽位。绝不重命名属性、字符串、键或其他自由名。
+   // 将槽位初值另列，便于定位 0 / null / 惰性缓存等差别；未核实初值不参与授权。
+   const change=x=>{
+    if(!Array.isArray(x))return x;
+    if(x.length===2&&x[0]==='Identifier'&&typeof x[1]==='string'&&x[1].startsWith('state:')){
+     const name=x[1].slice(6);
+     if(!slots.has(name))slots.set(name,{id:slots.size,initial:init(defs.get(name)?.node)});
+     return ['Identifier','mutable:'+slots.get(name).id];
+    }
+    return x.map(change);
+   };
+   const digest=hash(JSON.stringify([roots,change(trees)]));
+   slotDiagnostics={digest,slots:[...slots.values()]};
+  }
+  return {shapeDigest:hash(JSON.stringify([roots,trees])),...(slotDiagnostics?{slotDiagnostics}:{}),nodes:trees.length,boundNames:boundCount,externals:[...external].sort(),externalPaths:[...paths].sort(),unresolved:[...blocks].sort(),grants:[]};
  }
  return Object.fromEntries(Object.entries(spec).map(([k,v])=>[k,one(v)]));
+}
+// 粗定位整包真正超出标识符拼写的差异，不是 alpha 等价或权限证明。
+// 只接受两份固定审查原包。字段、字面值、运算与树形均保留；普通 Identifier 统一占位。
+function bundleSections(src){
+ const program=acorn.parse(src,{ecmaVersion:'latest',sourceType:'script'}),body=program.body[0]?.expression?.callee?.body;
+ assert.equal(program.body.length,1);assert.equal(body?.type,'BlockStatement');
+ const sections=[];let cloud=null;
+ function tag(n,i,j){
+  const names=new Set();
+  function scan(x){
+   if(!x)return;
+   if(x.type==='AssignmentExpression'&&x.left?.type==='MemberExpression'&&!x.left.computed){
+    const o=x.left.object,p=x.left.property.name;
+    if(o.type==='Identifier'&&['t','Os'].includes(o.name)||o.type==='MemberExpression'&&['Screens','App'].includes(o.property?.name))names.add((o.property?.name?o.property.name+'.':'')+p);
+    if(p==='Cloud'&&o.type==='Identifier')cloud=x;
+   }else if(x.type==='CallExpression'&&Array.isArray(x.callee?.body?.body)){
+    for(const st of x.callee.body.body)if(st.type==='ExpressionStatement')scan(st.expression);
+   }else if(x.type==='SequenceExpression')x.expressions.forEach(scan);
+   else if(x.type==='UnaryExpression')scan(x.argument);
+  }scan(n);return [...names].join(',')||('section:'+i+'.'+j);
+ }
+ function digest(n){
+  const out=[];
+  function visit(x,p,k){
+   if(x.type==='Identifier'){const staticKey=k==='property'&&p?.type==='MemberExpression'&&!p.computed||
+    k==='key'&&['Property','PropertyDefinition','MethodDefinition'].includes(p?.type)&&!p.computed;
+    out.push(staticKey?'property:'+x.name:'identifier');return;}
+   if(x.type==='Literal'){out.push('literal:'+typeof x.value+':'+(x.regex?x.regex.pattern+'/'+x.regex.flags:JSON.stringify(x.value)));return;}
+   out.push('('+x.type);
+   for(const [key,v] of Object.entries(x)){if(omit.has(key)||['raw','type'].includes(key))continue;
+    if(v?.type){out.push(key);visit(v,x,key);}
+    else if(Array.isArray(v)){out.push(key+'[');for(const e of v)if(e?.type)visit(e,x,key);else out.push(JSON.stringify(e));out.push(']');}
+    else out.push(key+':'+JSON.stringify(v));
+   }out.push(')');
+  }visit(n,null,null);return hash(out.join('\0'));
+ }
+ for(const [i,s] of body.body.entries()){
+  const pieces=s.expression?.type==='SequenceExpression'?s.expression.expressions:[s];
+  for(const [j,n] of pieces.entries())sections.push({position:i+'.'+j,name:tag(n,i,j),digest:digest(n)});
+ }
+ assert.ok(cloud,'缺少 Cloud 模块');const funcs=[];
+ walk(cloud,n=>{if(n.type!=='FunctionDeclaration')return;
+  const props=new Set();let moved=false,code503=false,owner=false;
+  walk(n,v=>{if(v!==n&&fn(v))return false;
+   if(v.type==='MemberExpression'&&!v.computed)props.add(v.property.name);
+   if(v.type==='BinaryExpression'&&v.operator==='!=='){
+    const left=v.left.type==='ChainExpression'?v.left.expression:v.left,key=left?.property?.name;if(key==='message'&&v.right.value==='moved')moved=true;
+    if(key==='status'&&v.right.value===503)code503=true;if(key==='id'&&v.right.type==='Identifier')owner=true;
+   }
+  });
+  if(moved&&code503&&owner&&['SAVE_SLIM','unpack','wire','pushId'].every(k=>props.has(k)))funcs.push(n.id.name);
+ });
+ let calls=0;walk(cloud,n=>{if(n.type==='CallExpression'&&n.callee.type==='Identifier'&&funcs.includes(n.callee.name))calls++;});
+ return {sections,cloudRecovery:{namedHelpers:funcs.length,callSites:calls}};
+}
+function compareSections(files){
+ const known=['a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'];
+ assert.equal(files.length,2);const [l,r]=files.map((f,i)=>{const b=fs.readFileSync(f);assert.equal(hash(b),known[i]);return bundleSections(new TextDecoder('utf-8',{fatal:true}).decode(b));});
+ assert.deepEqual(l.sections.map(x=>[x.position,x.name]),r.sections.map(x=>[x.position,x.name]),'边界变化，须人工重新定位');
+ const changes=l.sections.flatMap((x,i)=>x.digest===r.sections[i].digest?[]:[{position:x.position,name:x.name}]);
+ console.log(JSON.stringify({hashes:known,count:l.sections.length,changed:changes,cloudMoved503SameOwnerRepack:[l.cloudRecovery,r.cloudRecovery],
+  grants:[],basis:'不执行游戏。忽略普通标识符，以相同位置/导出锚点定位其他语法差异。相同不能证明绑定、回调和外部行为相同。'}));
 }
 const trainingHash='60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9';
 function run(paths){
@@ -134,5 +222,5 @@ function run(paths){
    matchedShape:proof.shapeDigest===reference[feature].shapeDigest,...proof,basis:'只读 AST 形状及依赖清单；外部模块和动态调用未审查，不授权读写，不计路径得分'}));
  }
 }
-if(require.main===module)try{run(process.argv.slice(2));}catch(e){console.error(e.message);process.exitCode=1;}
+if(require.main===module)try{process.argv[2]==='--sections'?compareSections(process.argv.slice(3)):run(process.argv.slice(2));}catch(e){console.error(e.message);process.exitCode=1;}
 module.exports={analyze};

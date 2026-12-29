@@ -126,12 +126,164 @@ function transaction(){
  g.load();check(g.getMon(uid)?.level===22&&g.itemCount(key)===0,'配方提交后内存存档未读回');
  return {profiles,called:true,used:2,level:22,repeatRejected:true,reload:true,batch:{count:batch.verifiedUse[key],unknown:batch.unknown,reload:true,refreshFailed:batch.refreshFailed}};
 }
-function test(file){
- const start={trainer:{id:42,since:1700000000,name:'synthetic-growth'},lastTick:1798000000000,money:100000,items:{},dex:{},seen:{},buffs:{},stats:{},
+function fixture(){
+ return {trainer:{id:42,since:1700000000,name:'synthetic-growth'},lastTick:1798000000000,money:100000,items:{},dex:{},seen:{},buffs:{},stats:{},
   pension:{mons:[],eggs:[]},mons:[{id:258,uid:'fixtureA',level:20,xp:3,rank:0,shiny:true}],team:['fixtureA'],
   adv:{unlocked:1,chapter:0,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6}};
- const {sha,runJSON}=openHistoricalGame(file,start,{fullModules:true,modules:['native-execution-compat.js','nature-forecast.js','nature-native.js','nursery-target-prediction.js','native-capabilities.js','candy-planner.js','candy-native.js','today-evolution-native.js']});
+}
+// 仅为诊断验证狭义只读提议，不接入插件入口，也不生成授权。
+// 真正上线前还须证明 Game/Forms 的内部索引与当前公开数据同源。
+function simpleEvolutionExperiment(){
+ const check=(v,m)=>{if(!v)throw Error(m)},g=T.Game,s=g.S,own=g.getMon('fixtureA');
+ const excluded=new Set([201,666,...T.FORMS.LIST.flatMap(f=>[f.id,f.base])]);
+ const simple=(m,special=excluded)=>{
+  if(g.S!==s||g.inSandbox()!==false||s.link||m.lent||!m.shiny||m.rank!==0||
+     s.mons.filter(x=>x.uid===m.uid).length!==1||g.getMon(m.uid)!==m||special.has(m.id))return null;
+  const rules=T.EVOLUTIONS[m.id],e=rules?.[0];
+  if(rules?.length!==1||!e||Object.keys(e).length!==2||!Number.isInteger(e.level)||e.level<1||m.level<e.level||
+     special.has(e.to)||T.CONFIG.FLIP_EVOLUTIONS[e.to]||T.CONFIG.TIME_EVOLUTIONS[e.to]||
+     !g.DEX[e.to]||s.dex[e.to]?.shiny)return null;
+  const target=g.DEX[e.to].num??e.to;
+  if(!T.STORY.REGIONS.some(r=>r.open&&r.dex&&target>=r.dex[0]&&target<=r.dex[1]))return null;
+  // Native Pn/rn no target and no link: ensure all stock sources present in the mirror.
+  const stock=[...s.mons,...s.pension.mons.map(x=>x.mon),...(s.under?.slots||[]).flatMap(x=>x.mons||[]),
+    s.tradeOut?.mon,...(s.worldOuts||[]).map(x=>x.mon),s.tradeIn?.mon,...(s.mktOut||[]).map(x=>x.mon)].filter(Boolean);
+  if(stock.some(x=>x.uid===m.uid&&x!==m||x.id===e.to))return null; // stronger than native's same side/shiny condition
+  return e.to;
+ };
+ const candidateIds=Object.keys(T.EVOLUTIONS).map(Number).filter(id=>{
+  const rs=T.EVOLUTIONS[id],e=rs?.[0];return rs?.length===1&&Object.keys(e).length===2&&Number.isInteger(e.level)&&e.level>1&&e.level<=100&&
+   !excluded.has(id)&&!excluded.has(e.to)&&!T.CONFIG.FLIP_EVOLUTIONS[e.to]&&!T.CONFIG.TIME_EVOLUTIONS[e.to]&&g.DEX[id]&&g.DEX[e.to]&&
+   T.STORY.REGIONS.some(r=>r.key&&r.dex&&(g.DEX[e.to].num??e.to)>=r.dex[0]&&(g.DEX[e.to].num??e.to)<=r.dex[1]);
+ });
+ let cases=0,positives=0;
+ for(const id of candidateIds){
+  const e=T.EVOLUTIONS[id][0];own.id=id;own.level=e.level;const region=T.STORY.REGIONS.find(r=>r.key&&r.dex&&e.to>=r.dex[0]&&e.to<=r.dex[1]);
+  if(!region)continue;
+  for(const open of [true,false])for(const level of [e.level-1,e.level,e.level+1]){
+   region.open=open;own.level=level;
+   const before=JSON.stringify(s),observed=simple(own),actual=g.levelEvolution(own)?.to??null;
+   check(observed===actual&&JSON.stringify(s)===before,'狭义等级规则差异 '+JSON.stringify({id,open,level,observed,actual}));
+   if(observed!==null)positives++;cases++;
+  }
+ }
+ // 对占用/重复/排行/复杂分支的有意保守覆盖。
+ own.id=258;own.level=20;T.STORY.REGIONS.find(r=>r.key==='hoenn').open=true;
+ check(simple(own)===259&&g.levelEvolution(own)?.to===259,'初始普通等级提示');
+ const dup={id:259,uid:'fixtureB',level:30,shiny:true},same={...own},blocked={};
+ for(const [key,source] of [['mons',[own,dup]],['pension',{mons:[{mon:dup}],eggs:[]}],['under',{slots:[{mons:[dup]}]}],
+  ['tradeOut',{mon:dup}],['tradeIn',{mon:dup}],['worldOuts',[{mon:dup}]],['mktOut',[{mon:dup}]]]){
+  const old=s[key];s[key]=source;const before=JSON.stringify(s);
+  check(simple(own)===null&&JSON.stringify(s)===before,'离开队伍的库存也必须阻断 '+key);blocked[key]=g.levelEvolution(own)?.to??null;
+  if(old===undefined)delete s[key];else s[key]=old;
+ }
+ // Waterkip's mid-stage duplicates can remain legal in the native family algorithm;
+ // the proposed subset purposely suppresses them. Conversely, terminal stage duplication can block.
+ own.id=5;own.level=40;dup.id=6;T.STORY.REGIONS.find(r=>r.key==='kanto').open=true;
+ s.mons.push(dup);const terminalDup=g.levelEvolution(own)?.to??null;
+ check(simple(own)===null&&terminalDup===null,'终阶重复禁止');s.mons.pop();own.id=258;own.level=20;
+ s.mons.push(same);check(simple(own)===null,'重复 UID 必须拒绝');s.mons.pop();
+ own.rank=1;check(simple(own)===null&&g.levelEvolution(own)===null,'升阶不可用');own.rank=0;
+ own.lent=true;check(simple(own)===null,'借出不可用');delete own.lent;
+ s.dex[259]={shiny:true};check(simple(own)===null,'已登记不可推荐');delete s.dex[259];
+ own.id=674;own.level=40;check(simple(own)===null,'时段演化不得使用狭义合同');own.id=25;check(simple(own)===null,'道具演化不得使用狭义合同');
+ // 变异：实际公表可被局部替换；原生闭包 Se/Mt 不是每次从当前 LIST 构建。
+ // 仅在隔离副本模拟元数据改动，不暗示真实前台发生过这种修改。
+ const form=T.FORMS.LIST.find(f=>f.female&&f.base===521),forms=T.FORMS.LIST;
+ check(form,'需要原生雌性形态作为留出反例');
+ T.STORY.REGIONS.find(r=>r.key==='unova').open=true;own.id=520;own.level=40;
+ let nativeFemale=null;
+ for(let i=0;i<50;i++){own.uid='form-fixture-'+i;if(g.levelEvolution(own)?.to===form.id){nativeFemale=own.uid;break;}}
+ check(nativeFemale,'需要产生一个原生雌性分支的合成 UID');
+ const method=T.FORMS.femaleHere,keysBefore=Object.keys(T.FORMS);
+ const i=forms.indexOf(form);forms.splice(i,1);
+ const freshExclusion=new Set([201,666,...forms.flatMap(f=>[f.base,f.id])]);
+ const oracle=g.levelEvolution(own)?.to,naive=simple(own,freshExclusion);
+ check(!freshExclusion.has(521)&&T.FORMS.femaleHere===method&&Object.keys(T.FORMS).join()===keysBefore.join()&&oracle===form.id&&naive===521,
+   '形态索引反例失败');
+ forms.splice(i,0,form);
+ return {candidateIds:candidateIds.length,cases,positives,blockedStockNative:blocked,terminalDup,publicListMutation:{methodUnchanged:true,publicListNoFemale:true,actualNativeTarget:oracle,naiveTarget:naive},
+   grants:[],scope:'只读实验：不是生产入口或用户存档'};
+}
+function simpleTest(file){
+ const {sha,runJSON}=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true});
+ console.log(JSON.stringify({sha,...runJSON('('+simpleEvolutionExperiment.toString()+')()')}));
+}
+function test(file){
+ const {sha,runJSON}=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,modules:['native-execution-compat.js','nature-forecast.js','nature-native.js','nursery-target-prediction.js','native-capabilities.js','candy-planner.js','candy-native.js','today-evolution-native.js']});
  const reads=runJSON('('+replay.toString()+')()');
  console.log(JSON.stringify({sha,...reads,productionFeed:runJSON('(runtime.restore(save),('+transaction.toString()+')())')}));
 }
-if(require.main===module){const args=process.argv.slice(2);assert(args.length,'须指定原包文件');for(const f of args)try{test(f)}catch(e){console.error(path.basename(f),e.message);process.exitCode=1}}
+// 仅针对内存 Storage 注入受控错误，不读写浏览器或账号存档；核对失败/恢复及各源码钩子的实效。
+function stateBoundaries(){
+ const assert=(v,m)=>{if(!v)throw Error(m)},prior=memoryStorage,key=T.CONFIG.SAVE_KEY;
+ let watch=false,drops=0,writes=0,ok=0;
+ memoryStorage=data=>{const store=prior(data);if(data.has(key)){const write=store.setItem;
+  store.setItem=(k,v)=>{if(watch&&k===key){writes++;if(drops>0){drops--;throw Error('synthetic quota');}ok++;}return write(k,v);};}return store;};
+ let rt;try{rt=boot(raw,save);rt.restore(save);}finally{memoryStorage=prior;}
+ const g=T.Game,uid='fixtureA',m=g.getMon(uid),item='rare-candy';
+ const hooks=PCG_NATIVE_EXECUTION_COMPAT.saveHooks(g);
+ assert(hooks?.nativeHold===g.holdSave&&hooks?.nativeSave===g.save,'原生保存钩子绑定未匹配');
+ const full=g.capFor(m),step=T.CONFIG.OFFLINE_MAX_LEVELS;
+ m.level=2;m.xp=0;const anchors={};g.setAway(anchors);assert(!g.capped(m)&&anchors[uid]===2,'真实离线锚点未按 UID 记录初始等级');
+ const tempCap=Math.min(full,2+step);assert(Number.isInteger(tempCap)&&tempCap>2,'原生上限非数值');
+ m.level=tempCap;assert(g.capFor(m)===full&&g.capped(m)&&anchors[uid]===2,'达到有效上限时判断错误');
+ g.S.items[item]=2;assert(g.useItem(uid,item)===null&&g.itemCount(item)===2,'封顶仍扣糖');
+ // 当前原包 OFFLINE_MAX_LEVELS 是 Infinity，锚点真实写入但不会另加有限上限。
+ g.setAway(null);m.level=2;assert(!g.capped(m),'离线结束未恢复');
+ rt.restore(save);g.S.items[item]=2;watch=true;g.holdSave(true);g.save();
+ assert(writes===0,'持有保存时意外写入');g.holdSave(false);rt.clock.raidTime++;g.load();
+ assert(g.itemCount(item)===0,'持有期间的数据竟然入账');g.S.items[item]=2;
+ // 第一次落盘失败时原生会改用打包格式；全失败则不得标记保存成功。
+ writes=ok=0;drops=1;rt.clock.raidTime++;g.save();
+ assert(writes===2&&ok===1&&g.saveFailed===false,'首次失败后原生回退行为不符');
+ g.load();assert(g.itemCount(item)===2,'回退后库存没有持久化');
+ const last=g.savedAt;g.S.items[item]=1;drops=10;writes=ok=0;rt.clock.raidTime++;g.save();
+ assert(g.saveFailed===true&&g.savedAt===last&&writes>0&&ok===0,'写入完全失败却出现成功回执');
+ const deniedWrites=writes;g.load();assert(g.itemCount(item)===2,'失败写入竟然生效');
+ drops=0;writes=ok=0;rt.clock.raidTime++;g.S.items[item]=1;g.save();g.load();
+ assert(g.saveFailed===false&&g.itemCount(item)===1&&g.savedAt>last&&ok>0,'存储恢复后原生重载未确认');
+ // 真实原生负例：同一游戏解释器的临时模拟存档、当前可见 Game.S 与闪光登记数据可来自不同对象。
+ const original=g.S;original.dex[259]={shiny:true};const shadow=JSON.parse(JSON.stringify(original));delete shadow.dex[259];
+ const synced=new Proxy(T,{get(t,k){return k==='Clock'?{sure:true}:t[k]}});
+ const inside=g.sandbox(shadow,()=>({same:g.S===shadow,shinyField:g.S.dex[259]?.shiny??false,realBonus:g.shinyGot(259),
+  inSandbox:g.inSandbox(),pluginRead:PCG_TODAY_EVOLUTION_NATIVE.read(synced,g.S,'fixture',build,1798000000000)}));
+ assert(inside.same&&inside.inSandbox&&inside.shinyField===false&&inside.realBonus&&inside.pluginRead===null&&g.S===original,
+  '进化负例：暂存状态与闪光统计没有分离');
+ // 退出原生模拟作用域并重新载入，按实际 trainer + UID + Game.S 对齐；不把模拟中的行为说成前台故障。
+ assert(g.S===original&&!g.inSandbox()&&g.shinyGot(259)===true,'退出模拟没有恢复源存档');
+ rt.restore(save);const live=g.S,trainer=JSON.parse(save).trainer,identity=live.trainer.id===trainer.id&&live.trainer.since===trainer.since&&
+  g.getMon(uid)===live.mons.find(x=>x.uid===uid);
+ assert(identity&&!g.inSandbox()&&g.shinyGot(259)===false&&!live.dex[259]?.shiny,'正常恢复后登记来源或 UID 不一致');
+ const region=T.STORY.REGIONS.find(r=>r.key==='hoenn'),open=region.open;region.open=true;
+ const scope=String(trainer.since)+':'+String(trainer.id)+'|all',hint=PCG_TODAY_EVOLUTION_NATIVE.read(synced,live,scope,build,1798000000000);
+ region.open=open;const reviewed=build!=='ce02d6d06a';
+ assert(reviewed?hint?.scope===scope&&hint.entries.some(r=>r.uid===uid&&r.from===undefined&&r.id===258&&r.to===259&&r.ready):hint===null,
+  '正常恢复后原生与生产读取不一致');
+ return {normalRestore:{identity,inSandbox:false,nativeShinyGot:false,productionHint:hint?.readyCount??null},sandboxDivergence:inside,saveHooks:true,capFor:full,awayStep:Number.isFinite(step)?step:String(step),anchorWrites:true,effectiveCap:tempCap,noUseAtCap:true,heldNoWrite:true,
+  packedFallbackAttempts:2,deniedWrites,failedSaveNotCommitted:true,recoveryReadback:true};
+}
+// 复用既有词法审查工具；此分支仅用于审查，不生成权限或生产白名单。
+function compare(paths){
+ const fs=require('node:fs'),crypto=require('node:crypto'),{analyze}=require('./audit-read-closures.cjs');
+ const keys='getMon bagOk capFor capped itemCount rankOf currentRegion xpForNext expCandyXp evoScan levelEvolution itemEvolutions shinyDexIds shinyGot evoBlocked reached shopUnlocked shopPrice useItem holdSave save writeSave stampMoney'.split(' ');
+ const spec={...Object.fromEntries(keys.map(k=>[k,[k]])),evolutionRead:['getMon','rankOf','evoScan','levelEvolution','itemEvolutions','itemCount','bagOk','shinyDexIds','shinyGot','evoBlocked','reached','capFor','shopUnlocked','shopPrice'],combined:['capped','useItem','holdSave','save','writeSave','setAway','levelCap']},seen=[];
+ for(const file of paths){
+  const {sha,runJSON}=openHistoricalGame(file,fixture(),{originalBusiness:true,modules:['native-execution-compat.js','today-evolution-native.js']}),bytes=fs.readFileSync(file);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),sha);
+  const d=runJSON('({version:T.CONFIG.VERSION,eliteStat:T.CONFIG.ELITE.CHROMA.STAT??null,cfg:T.CONFIG,evo:T.EVOLUTIONS,forms:T.FORMS.LIST,regions:T.STORY.REGIONS,chapters:T.STORY.CHAPTERS})');
+  // JSON 投影不包含函数和外部模块；相同摘要不是原生完整等价。
+  const data=Object.fromEntries(['cfg','evo','forms','regions','chapters'].map(k=>[k,crypto.createHash('sha256').update(JSON.stringify(d[k])).digest('hex')]));
+  seen.push({sha,version:d.version,eliteStat:d.eliteStat,data,stateBoundaries:runJSON('('+stateBoundaries.toString()+')()'),proof:analyze(bytes.toString('utf8'),spec,{compareSlots:true})});
+ }
+ assert.equal(seen.length,3,'按 a01、a1d、ce02 的顺序提供 3 个完整原包');
+ assert.deepEqual(seen.map(r=>r.sha.slice(0,10)),['a01ad7ce1a','a1d85fb417','ce02d6d06a']);
+ const right=seen[2];for(const l of seen.slice(0,2)){
+  console.log(JSON.stringify({reference:l.sha,candidate:right.sha,versions:[l.version,right.version],eliteChromaStat:[l.eliteStat,right.eliteStat],
+   nativeStateBoundaries:[l.stateBoundaries,right.stateBoundaries],equalJSON:Object.fromEntries(Object.keys(l.data).map(k=>[k,l.data[k]===right.data[k]])),
+   closures:Object.fromEntries(Object.keys(spec).map(k=>{const x=l.proof[k],y=right.proof[k];return [k,{same:x.shapeDigest===y.shapeDigest,sameIfMutableRenamed:x.slotDiagnostics.digest===y.slotDiagnostics.digest,initialSlotInputs:[x.slotDiagnostics.slots,y.slotDiagnostics.slots],defs:[x.nodes,y.nodes],unresolved:y.unresolved,external:y.externals,...(k==='evolutionRead'?{paths:y.externalPaths}:{})}]})),
+   grants:[],basis:'完整原包的原生静态数据投影与局部词法闭包比较；不是可变状态、外部模块、在线存档或写路径等价证明'}));
+ }
+}
+if(require.main===module){const args=process.argv.slice(2);assert(args.length,'须指定原包文件');
+ if(args[0]==='--compare')compare(args.slice(1));else for(const f of args[0]==='--simple'?args.slice(1):args)try{(args[0]==='--simple'?simpleTest:test)(f)}catch(e){console.error(path.basename(f),e.message);process.exitCode=1}}

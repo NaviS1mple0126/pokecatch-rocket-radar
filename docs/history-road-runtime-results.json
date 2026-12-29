@@ -1,0 +1,936 @@
+[
+  {
+    "sha256": "443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682",
+    "connection": {
+      "available": true,
+      "scope": "1700000000:42|all",
+      "read": 100
+    },
+    "build": "443c0fff1a",
+    "cases": 8,
+    "actual": [
+      {
+        "chapter": 0,
+        "nodes": 18,
+        "wild": 9
+      },
+      {
+        "chapter": 1,
+        "nodes": 35,
+        "wild": 13
+      },
+      {
+        "chapter": 2,
+        "nodes": 32,
+        "wild": 14
+      },
+      {
+        "chapter": 3,
+        "nodes": 29,
+        "wild": 13
+      }
+    ],
+    "outcomes": [
+      {
+        "chapter": 0,
+        "node": "Route 1",
+        "K": 4332,
+        "id": 19,
+        "level": 3,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 0,
+        "node": "Route 2",
+        "K": 4332,
+        "id": 19,
+        "level": 7,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Route 3",
+        "K": 4332,
+        "id": 27,
+        "level": 18,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Mont Sélénite",
+        "K": 4332,
+        "id": 41,
+        "level": 20,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 5",
+        "K": 4332,
+        "id": 43,
+        "level": 25,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 6",
+        "K": 4332,
+        "id": 43,
+        "level": 26,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 9",
+        "K": 4332,
+        "id": 19,
+        "level": 31,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 10",
+        "K": 4332,
+        "id": 23,
+        "level": 33,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      }
+    ],
+    "dexFilter": true,
+    "partialPreview": true,
+    "padding": {
+      "unknown": false,
+      "clicked": true,
+      "ok": false,
+      "reason": null,
+      "midTrainerRefused": true,
+      "ordinaryGymRefused": true,
+      "tailGymClicked": true,
+      "tailGymOk": false,
+      "kUnchanged": true
+    },
+    "strictPath6": false,
+    "limitations": [
+      "真实原生模块与正式候选/预约/导航桥；合成账号、惰性游戏 DOM",
+      "Screen 进章后 DOM 回执不完整；已调用结果不可重发，本轮不宣称完整路径6"
+    ],
+    "runner": {
+      "start": {
+        "K": 4332,
+        "id": 27,
+        "entry": 4331,
+        "initialRequests": 12
+      },
+      "calledOnce": true,
+      "hardStop": true,
+      "notReplayed": true,
+      "chapter": 1,
+      "K": 4331,
+      "reason": "原生进图后落点未通过核对，已停止旧计划；未修改游戏计数"
+    },
+    "targetBerry": {
+      "id": 23,
+      "K": 4977,
+      "tier": 0,
+      "redundantRefused": true,
+      "ready": true,
+      "readOnlyBefore": true,
+      "wrongAccountRefused": true,
+      "wrongTargetRefused": true,
+      "wrongKRefused": true,
+      "reserveFloorRefused": true,
+      "actualFruit": "enigma-berry",
+      "stockBefore": 2,
+      "stockAfter": 1,
+      "confirmedSameK": true,
+      "noRepeat": true
+    }
+  },
+  {
+    "sha256": "a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4",
+    "connection": {
+      "available": true,
+      "scope": "1700000000:42|all",
+      "read": 100
+    },
+    "build": "a01ad7ce1a",
+    "cases": 8,
+    "actual": [
+      {
+        "chapter": 0,
+        "nodes": 17,
+        "wild": 9
+      },
+      {
+        "chapter": 1,
+        "nodes": 35,
+        "wild": 13
+      },
+      {
+        "chapter": 2,
+        "nodes": 33,
+        "wild": 14
+      },
+      {
+        "chapter": 3,
+        "nodes": 29,
+        "wild": 13
+      }
+    ],
+    "outcomes": [
+      {
+        "chapter": 0,
+        "node": "Route 1",
+        "K": 4332,
+        "id": 19,
+        "level": 3,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 0,
+        "node": "Route 2",
+        "K": 4332,
+        "id": 19,
+        "level": 7,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Route 3",
+        "K": 4332,
+        "id": 27,
+        "level": 18,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Mont Sélénite",
+        "K": 4332,
+        "id": 41,
+        "level": 20,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 5",
+        "K": 4332,
+        "id": 43,
+        "level": 25,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 6",
+        "K": 4332,
+        "id": 43,
+        "level": 26,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 9",
+        "K": 4332,
+        "id": 19,
+        "level": 31,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 10",
+        "K": 4332,
+        "id": 23,
+        "level": 33,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      }
+    ],
+    "dexFilter": true,
+    "partialPreview": true,
+    "padding": {
+      "unknown": false,
+      "clicked": true,
+      "ok": false,
+      "reason": null,
+      "midTrainerRefused": true,
+      "ordinaryGymRefused": true,
+      "tailGymClicked": true,
+      "tailGymOk": false,
+      "kUnchanged": true
+    },
+    "strictPath6": false,
+    "limitations": [
+      "真实原生模块与正式候选/预约/导航桥；合成账号、惰性游戏 DOM",
+      "Screen 进章后 DOM 回执不完整；已调用结果不可重发，本轮不宣称完整路径6"
+    ],
+    "runner": {
+      "start": {
+        "K": 4332,
+        "id": 27,
+        "entry": 4331,
+        "initialRequests": 12
+      },
+      "calledOnce": true,
+      "hardStop": true,
+      "notReplayed": true,
+      "chapter": 1,
+      "K": 4331,
+      "reason": "原生进图后落点未通过核对，已停止旧计划；未修改游戏计数"
+    },
+    "targetBerry": {
+      "id": 23,
+      "K": 4977,
+      "tier": 0,
+      "redundantRefused": true,
+      "ready": true,
+      "readOnlyBefore": true,
+      "wrongAccountRefused": true,
+      "wrongTargetRefused": true,
+      "wrongKRefused": true,
+      "reserveFloorRefused": true,
+      "actualFruit": "enigma-berry",
+      "stockBefore": 2,
+      "stockAfter": 1,
+      "confirmedSameK": true,
+      "noRepeat": true
+    }
+  },
+  {
+    "sha256": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+    "connection": {
+      "available": true,
+      "scope": "1700000000:42|all",
+      "read": 100
+    },
+    "build": "a1d85fb417",
+    "cases": 8,
+    "actual": [
+      {
+        "chapter": 0,
+        "nodes": 18,
+        "wild": 9
+      },
+      {
+        "chapter": 1,
+        "nodes": 34,
+        "wild": 13
+      },
+      {
+        "chapter": 2,
+        "nodes": 32,
+        "wild": 14
+      },
+      {
+        "chapter": 3,
+        "nodes": 29,
+        "wild": 13
+      }
+    ],
+    "outcomes": [
+      {
+        "chapter": 0,
+        "node": "Route 1",
+        "K": 4332,
+        "id": 19,
+        "level": 3,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 0,
+        "node": "Route 2",
+        "K": 4332,
+        "id": 19,
+        "level": 7,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Route 3",
+        "K": 4332,
+        "id": 27,
+        "level": 18,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Mont Sélénite",
+        "K": 4332,
+        "id": 41,
+        "level": 20,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 5",
+        "K": 4332,
+        "id": 43,
+        "level": 25,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 6",
+        "K": 4332,
+        "id": 43,
+        "level": 26,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 9",
+        "K": 4332,
+        "id": 19,
+        "level": 31,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 10",
+        "K": 4332,
+        "id": 24,
+        "level": 33,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      }
+    ],
+    "dexFilter": true,
+    "partialPreview": true,
+    "padding": {
+      "unknown": false,
+      "clicked": true,
+      "ok": false,
+      "reason": null,
+      "midTrainerRefused": true,
+      "ordinaryGymRefused": true,
+      "tailGymClicked": true,
+      "tailGymOk": false,
+      "kUnchanged": true
+    },
+    "strictPath6": false,
+    "limitations": [
+      "真实原生模块与正式候选/预约/导航桥；合成账号、惰性游戏 DOM",
+      "Screen 进章后 DOM 回执不完整；已调用结果不可重发，本轮不宣称完整路径6"
+    ],
+    "runner": {
+      "start": {
+        "K": 4332,
+        "id": 27,
+        "entry": 4331,
+        "initialRequests": 12
+      },
+      "calledOnce": true,
+      "hardStop": true,
+      "notReplayed": true,
+      "chapter": 1,
+      "K": 4331,
+      "reason": "原生进图后落点未通过核对，已停止旧计划；未修改游戏计数"
+    },
+    "targetBerry": {
+      "id": 23,
+      "K": 4977,
+      "tier": 0,
+      "redundantRefused": true,
+      "ready": true,
+      "readOnlyBefore": true,
+      "wrongAccountRefused": true,
+      "wrongTargetRefused": true,
+      "wrongKRefused": true,
+      "reserveFloorRefused": true,
+      "actualFruit": "enigma-berry",
+      "stockBefore": 2,
+      "stockAfter": 1,
+      "confirmedSameK": true,
+      "noRepeat": true
+    }
+  },
+  {
+    "sha256": "a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623",
+    "connection": {
+      "available": true,
+      "scope": "1700000000:42|all",
+      "read": 100
+    },
+    "build": "a8d6877e98",
+    "cases": 8,
+    "actual": [
+      {
+        "chapter": 0,
+        "nodes": 17,
+        "wild": 9
+      },
+      {
+        "chapter": 1,
+        "nodes": 34,
+        "wild": 13
+      },
+      {
+        "chapter": 2,
+        "nodes": 33,
+        "wild": 14
+      },
+      {
+        "chapter": 3,
+        "nodes": 29,
+        "wild": 13
+      }
+    ],
+    "outcomes": [
+      {
+        "chapter": 0,
+        "node": "Route 1",
+        "K": 4332,
+        "id": 19,
+        "level": 3,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 0,
+        "node": "Route 2",
+        "K": 4332,
+        "id": 19,
+        "level": 7,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Route 3",
+        "K": 4332,
+        "id": 27,
+        "level": 18,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Mont Sélénite",
+        "K": 4332,
+        "id": 41,
+        "level": 20,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 5",
+        "K": 4332,
+        "id": 43,
+        "level": 25,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 6",
+        "K": 4332,
+        "id": 43,
+        "level": 26,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 9",
+        "K": 4332,
+        "id": 20,
+        "level": 31,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 10",
+        "K": 4332,
+        "id": 23,
+        "level": 33,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      }
+    ],
+    "dexFilter": true,
+    "partialPreview": true,
+    "padding": {
+      "unknown": false,
+      "clicked": true,
+      "ok": false,
+      "reason": null,
+      "midTrainerRefused": true,
+      "ordinaryGymRefused": true,
+      "tailGymClicked": true,
+      "tailGymOk": false,
+      "kUnchanged": true
+    },
+    "strictPath6": false,
+    "limitations": [
+      "真实原生模块与正式候选/预约/导航桥；合成账号、惰性游戏 DOM",
+      "Screen 进章后 DOM 回执不完整；已调用结果不可重发，本轮不宣称完整路径6"
+    ],
+    "runner": {
+      "start": {
+        "K": 4332,
+        "id": 27,
+        "entry": 4331,
+        "initialRequests": 12
+      },
+      "calledOnce": true,
+      "hardStop": true,
+      "notReplayed": true,
+      "chapter": 1,
+      "K": 4331,
+      "reason": "原生进图后落点未通过核对，已停止旧计划；未修改游戏计数"
+    },
+    "targetBerry": {
+      "id": 23,
+      "K": 4977,
+      "tier": 0,
+      "redundantRefused": true,
+      "ready": true,
+      "readOnlyBefore": true,
+      "wrongAccountRefused": true,
+      "wrongTargetRefused": true,
+      "wrongKRefused": true,
+      "reserveFloorRefused": true,
+      "actualFruit": "enigma-berry",
+      "stockBefore": 2,
+      "stockAfter": 1,
+      "confirmedSameK": true,
+      "noRepeat": true
+    }
+  },
+  {
+    "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+    "connection": {
+      "available": true,
+      "scope": "1700000000:42|all",
+      "read": 100
+    },
+    "build": "ce02d6d06a",
+    "cases": 8,
+    "actual": [
+      {
+        "chapter": 0,
+        "nodes": 16,
+        "wild": 9
+      },
+      {
+        "chapter": 1,
+        "nodes": 35,
+        "wild": 13
+      },
+      {
+        "chapter": 2,
+        "nodes": 32,
+        "wild": 14
+      },
+      {
+        "chapter": 3,
+        "nodes": 29,
+        "wild": 13
+      }
+    ],
+    "outcomes": [
+      {
+        "chapter": 0,
+        "node": "Route 1",
+        "K": 4332,
+        "id": 19,
+        "level": 3,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 0,
+        "node": "Route 2",
+        "K": 4332,
+        "id": 19,
+        "level": 7,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Route 3",
+        "K": 4332,
+        "id": 27,
+        "level": 18,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 1,
+        "node": "Mont Sélénite",
+        "K": 4332,
+        "id": 41,
+        "level": 20,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 5",
+        "K": 4332,
+        "id": 43,
+        "level": 25,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 2,
+        "node": "Route 6",
+        "K": 4332,
+        "id": 43,
+        "level": 26,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 9",
+        "K": 4332,
+        "id": 19,
+        "level": 31,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      },
+      {
+        "chapter": 3,
+        "node": "Route 10",
+        "K": 4332,
+        "id": 23,
+        "level": 33,
+        "normal": true,
+        "locked": true,
+        "exactQuery": true,
+        "captureProbMatched": true,
+        "liveCaptureGuard": true,
+        "nativeRollback": true
+      }
+    ],
+    "dexFilter": true,
+    "partialPreview": true,
+    "padding": {
+      "unknown": true,
+      "clicked": false,
+      "reason": "加速赶路规则待核验，普通追踪仍需独立复核",
+      "midTrainerRefused": true,
+      "ordinaryGymRefused": true,
+      "tailGymClicked": false,
+      "tailGymOk": null,
+      "kUnchanged": true
+    },
+    "strictPath6": false,
+    "limitations": [
+      "真实原生模块与正式候选/预约/导航桥；合成账号、惰性游戏 DOM",
+      "Screen 进章后 DOM 回执不完整；已调用结果不可重发，本轮不宣称完整路径6"
+    ],
+    "runner": {
+      "start": {
+        "K": 4332,
+        "id": 27,
+        "entry": 4331,
+        "initialRequests": 12
+      },
+      "calledOnce": true,
+      "hardStop": true,
+      "notReplayed": true,
+      "chapter": 1,
+      "K": 4331,
+      "reason": "原生进图后落点未通过核对，已停止旧计划；未修改游戏计数"
+    },
+    "targetBerry": {
+      "id": 23,
+      "K": 4977,
+      "tier": 0,
+      "redundantRefused": true,
+      "ready": true,
+      "readOnlyBefore": true,
+      "wrongAccountRefused": true,
+      "wrongTargetRefused": true,
+      "wrongKRefused": true,
+      "reserveFloorRefused": true,
+      "actualFruit": "enigma-berry",
+      "stockBefore": 2,
+      "stockAfter": 1,
+      "confirmedSameK": true,
+      "noRepeat": true
+    }
+  }
+]

@@ -16,25 +16,7 @@ function realm(mode,index=1){
   if(rev&&f==='native-capabilities.js'&&!(mode==='historicalPrior'&&index===3))continue;
   let s=rev?cp.execFileSync('git',['show',rev+':'+f],{cwd:repo,encoding:'utf8',maxBuffer:20*1024*1024}):fs.readFileSync(path.join(repo,f),'utf8');
   if(mode==='historicalPrior')assert.ok(!chronology.slice(index).some(([id])=>s.includes(id)),'当时的核验器已经包含留出记录 '+f);
-  if(mode==='holdout'||mode==='baselineHoldout'){
-   // 全部目标版本专用入口和产物在隔离的插件夹具中去除，包括实际执行合同的逐片与整包签名。
-   for(const [id,pins] of chronology.slice(index)){
-    if(f==='nursery-target-prediction.js'){
-     // 去掉实际规则体，不只是删分派入口。443 通过计算键登记，须单独处理。
-     if(id==='a1d85fb417'){
-      // 新记录是完整摘要继承以及素材摘要，不是旧版的 pins 表。
-      s=s.replace(/const reviewed354='[a-f0-9]{64}';/,'const reviewed354=null;')
-       .replace('const build354=reviewed354.slice(0,10);','const build354="disabled-for-holdout";');
-     }else s=s.replace(new RegExp('const '+pins+'=\\{[\\s\\S]*?\\n\\};'),'');
-     if(id==='443c0fff1a')s=s.replace(",[latestBuild]:{pins:latestPins,needs:currentNeeds}",'').replace("const latestBuild='443c0fff1a';",'');
-     s=s.replace("'"+id+"':{pins:"+pins+",needs:currentNeeds},",'').replaceAll(",'"+id+"'",'');
-     if(id!=='a1d85fb417')assert.ok(!s.includes('const '+pins+'='),'仍存在专用模板 '+id);
-    }else if(['native-execution-compat-data.js','native-padding-contract.js','native-trade-contract.js'].includes(f)){
-     s=s.split('\n').filter(line=>!line.includes('"'+id+'"')).join('\n');
-    }
-    assert.ok(!s.includes(id),'留出仍含目标专用记录：'+f);
-   }
-  }
+  if(mode==='holdout'||mode==='baselineHoldout')s=require('./historical-bridge-harness.cjs').maskHistorical(s,f,index);
   vm.runInContext(s,e,{filename:f});
  }
  return e;

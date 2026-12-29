@@ -410,6 +410,12 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
  const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source);if(roadRng)early.roadRngRead=roadRng;
  if(Object.keys(early).length)onPartial(early);
+ // 选亲/产蛋与结果合同独立核实后，未来表无需等待交易、垫步或整包写合同。
+ const readEgg=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source);
+ if(eggOutcome&&readEgg){early.eggRead=readEgg;onPartial(early);}
+ const trade=root.PCG_NATIVE_TRADE_CONTRACT,padding=root.PCG_NATIVE_PADDING_CONTRACT;
+ // 普通撮合是独立只读能力，不应等待其他原生写链核验完毕。
+ const readTrade=trade?.forecast?.(source);if(readTrade){early.tradeRead=readTrade;onPartial(early);}
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
  const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
@@ -425,7 +431,6 @@ async function inspectSource(bytes,sha,hash,onPartial){
   }
  }
  // 独立交易和垫步完整路径核实，局部预测绝不能授权消费。
- const trade=root.PCG_NATIVE_TRADE_CONTRACT,padding=root.PCG_NATIVE_PADDING_CONTRACT;
  try{const execution=await trade?.execution?.(source,hash);if(exactProfile(execution))profiles.tradeExecute=execution;}catch{}
  if(!profiles.timing)try{const timing=await trade?.timing?.(source,hash);if(profileHas(timing,'timing'))profiles.timing=timing;}catch{}
  // 旧两段垫步签名只包含 K 回退和屏幕入口；不能单独授权未知版本重开。
@@ -443,11 +448,9 @@ async function inspectSource(bytes,sha,hash,onPartial){
  inherit(cosmetic);
  const verifyPaddingPath=()=>{if(profiles.padding&&!profiles.paddingPath){const path=padding?.extract?.(source);if(path)profiles.paddingPath=path;else profiles.padding=null;}};
  verifyPaddingPath();
- if(!profiles.trade){const read=trade?.forecast?.(source);if(read)profiles.tradeRead=read;}
  // 已核实的预测无需等待较重的全包等价分析；此处没有自动消费授权。
- if(profiles.egg)profiles.eggRead=profiles.egg;
- else {const read=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg(source);if(read)profiles.eggRead=read;}
- Object.assign(profiles,early);
+ Object.assign(profiles,early);if(profiles.trade)delete profiles.tradeRead;
+ if(profiles.egg)profiles.eggRead=profiles.egg;else if(readEgg)profiles.eggRead=readEgg;
  if(typeof onPartial==='function')onPartial({...profiles});
  // 当前文件摘要与已审查参考版本分离；仅恢复参考版本确实覆盖的能力。
  let equivalent=null;

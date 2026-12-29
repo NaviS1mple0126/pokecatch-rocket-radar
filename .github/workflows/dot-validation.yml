@@ -56,6 +56,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-historical-berry.cjs @files | Tee-Object -FilePath "$env:RUNNER_TEMP/history-berry.jsonl"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --expose-internals scripts/verify-history-growth.cjs --simple @files | Tee-Object -FilePath "$env:RUNNER_TEMP/history-growth-simple.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --expose-internals scripts/verify-history-growth.cjs --compare $files[1] $files[3] $files[4] | Tee-Object -FilePath "$env:RUNNER_TEMP/history-growth-diff.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-historical-nursery.cjs $dir --known-writes | Tee-Object -FilePath "$env:RUNNER_TEMP/history-nursery-writes.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-historical-nursery.cjs $dir --settled | Tee-Object -FilePath "$env:RUNNER_TEMP/history-nursery-holdout.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-historical-road-runtime.cjs $dir | Tee-Object -FilePath "$env:RUNNER_TEMP/history-road-runtime.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:TEMP = $env:RUNNER_TEMP
@@ -78,6 +88,11 @@ jobs:
             ${{ runner.temp }}/history-nursery-native.jsonl
             ${{ runner.temp }}/history-trade-settlement.jsonl
             ${{ runner.temp }}/history-berry.jsonl
+            ${{ runner.temp }}/history-growth-simple.jsonl
+            ${{ runner.temp }}/history-growth-diff.jsonl
+            ${{ runner.temp }}/history-nursery-writes.jsonl
+            ${{ runner.temp }}/history-nursery-holdout.jsonl
+            ${{ runner.temp }}/history-road-runtime.jsonl
             ${{ runner.temp }}/regression.log
           retention-days: 5
   offline-native:
@@ -145,4 +160,68 @@ jobs:
         with:
           name: offline-history-report-${{ matrix.build }}
           path: ${{ runner.temp }}/offline-history.json
+          retention-days: 5
+
+  road-native:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682'
+    env:
+      NATIVE_SHA: ${{ matrix.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare exact candidate, Chrome and native bytes
+        shell: pwsh
+        run: |
+          node scripts/restore-source-bytes.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
+          if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-win64.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
+          Invoke-WebRequest -Uri $chrome.url -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $install
+          "PCG_BROWSER_EXE=$install\chrome-win64\chrome.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $dir = Join-Path $env:RUNNER_TEMP 'native-history'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $origin = 'https://pokecatch-online.app'
+          Invoke-WebRequest -Uri "$origin/boot.js" -OutFile "$dir/boot.pages.js" -MaximumRedirection 0
+          $pairs = @{'vendor-supabase.8596965fe9.js'='8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7'}
+          $app = 'app.' + $env:NATIVE_SHA.Substring(0,10) + '.js'
+          $pairs[$app] = $env:NATIVE_SHA
+          foreach ($name in $pairs.Keys) {
+            $dest = Join-Path $dir $name
+            $verified = $false
+            foreach ($source in @($origin,'https://pokecatch-online.pages.dev','https://pokecatch-online.netlify.app')) {
+              try {
+                Invoke-WebRequest -Uri "$source/bundle/$name" -OutFile $dest -MaximumRedirection 0
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLower() -eq $pairs[$name]) { $verified = $true; break }
+              } catch { Write-Output "Native source unavailable: $name" }
+            }
+            if (!$verified) { throw "Exact native bytes unavailable: $name" }
+          }
+      - name: Historical native screen navigation and positive receipt
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'native-history'
+          $env:PCG_HISTORY_ROAD_REPORT = Join-Path $env:RUNNER_TEMP 'road-history-chrome.json'
+          $app = Join-Path $dir ('app.' + $env:NATIVE_SHA.Substring(0,10) + '.js')
+          node --experimental-websocket scripts/verify-history-road-chrome.cjs "$dir/boot.pages.js" "$dir/vendor-supabase.8596965fe9.js" $app
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: road-history-report-${{ matrix.build }}
+          path: ${{ runner.temp }}/road-history-chrome.json
           retention-days: 5

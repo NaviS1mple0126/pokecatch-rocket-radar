@@ -65,7 +65,7 @@ function literal(n){switch(n.type){
 function propsData(node,keys){return Object.fromEntries(keys.map(k=>{const p=node.properties.find(p=>key(p.key)===k);assert.ok(p,'缺配置 '+k);return [k,literal(p.value)];}));}
 function partial(node,keys){assert.equal(node.type,'ObjectExpression');return Object.fromEntries(node.properties.filter(p=>keys.includes(key(p.key))).map(p=>[key(p.key),literal(p.value)]));}
 function actualChapters(story){const chapters=story.properties.find(p=>key(p.key)==='CHAPTERS').value;assert.equal(chapters.type,'ArrayExpression');return chapters.elements.map(ch=>{
- const row=partial(ch,['reg','name','day','lv','weather','region','tide','tides']);const steps=ch.properties.find(p=>key(p.key)==='steps')?.value;
+ const row=partial(ch,['reg','name','day','lv','weather','region','tide','tides','ace','aceUp','league']);const steps=ch.properties.find(p=>key(p.key)==='steps')?.value;
  assert.equal(steps.type,'ArrayExpression');row.steps=steps.elements.map(n=>{const part=partial(n,['kind','name','bg','scene','climate','indoor','habitat','species','areas','wild','trainers','lv','tide','tides','day','night','veil','special','dex','weather','ch','type']);const p=n.properties.find(p=>key(p.key)==='pool');if(part.wild>0&&p)part.pool=literal(p.value);return part;});return row;
  });}
 const SAFE_GLOBALS=new Set(['Object','Math','Set','Map','Array','Date','Number','String','Boolean','Intl','undefined','Infinity','NaN']);
@@ -111,6 +111,15 @@ function liveReadModule(source,node,native){
  }
  return vm.runInNewContext('('+source.slice(node.start,node.end)+')',inputs,{timeout:2000,contextCodeGeneration:{strings:false,wasm:false}});
 }
+function nativeStoryMethods(source,node,native){
+ const wanted=['regionOf','chaptersOf','firstChapterOf','aceOf','aceRead','bandOf','routeBand','levelAt'];
+ const props=wanted.map(k=>{const p=node.properties.find(p=>key(p.key)===k);assert.ok(p?.method,k);return p;});
+ const cacheFn=[...free(props[0].value)].filter(k=>!SAFE_GLOBALS.has(k));assert.equal(cacheFn.length,1);
+ const namespace=[...free(props.at(-1).value)].filter(k=>!SAFE_GLOBALS.has(k));assert.equal(namespace.length,1);
+ const cache={region:new Map(),chapters:new Map(),ace:new Map()},input={[cacheFn[0]]:()=>cache,[namespace[0]]:native};
+ const code='({'+props.map(p=>source.slice(p.start,p.end)).join(',')+'})';
+ return vm.runInNewContext(code,input,{timeout:2000,contextCodeGeneration:{strings:false,wasm:false}});
+}
 function stageRoots(source,mod){
  const txt=n=>source.slice(n.start,n.end),find=(label,f)=>{const defs=[...mod.defs].filter(([,d])=>f(txt(d.node),d));assert.equal(defs.length,1,label+' 不唯一');return defs[0][0];};
  // 从实际开战表达式中的三层调用定位：原生路线过滤→加权→按固定 roll 选物种和等级。
@@ -138,7 +147,7 @@ function poolCheck(source,parsed,pc){const {assignments:a,modules}=parsed,mod=mo
  const kalos=propsData(a.get('KALOS'),['forms','megas']),forms=makeClosure(source,formModule,{forms:tables[0][0]},{[formAlias[0]]:{KALOS:kalos,POKEDEX:Object.values(dex)}}).api.forms;
  for(const form of forms){if(form.evo)evolutions[form.id]=form.evo;const base=dex[form.base];if(base)dex[form.id]={...base,...form,id:form.id,types:form.types||base.types};}
  const prevo={};for(const [from,evos] of Object.entries(evolutions))for(const evo of evos)if(!(evo.to in prevo))prevo[evo.to]={...evo,from:+from};
- let checks=0,matched=0,errors=0,mismatch=0,weatherMatch=0,weatherMismatch=0,stageMatch=0,stageMismatch=0,stageSkipped=0,buffStageMatch=0,buffStageMismatch=0,buffStageSkipped=0,buffCases=0,failures=[],bindings=0;
+ let checks=0,matched=0,errors=0,mismatch=0,weatherMatch=0,weatherMismatch=0,stageMatch=0,stageMismatch=0,stageSkipped=0,nodeLevelMatch=0,nodeLevelMismatch=0,buffStageMatch=0,buffStageMismatch=0,buffStageSkipped=0,buffCases=0,failures=[],bindings=0;
  const stage=stageRoots(source,mod),game=modules.get('Game'),saveName=game.props.find(p=>key(p.key)==='S').value.body.body[0].argument.name;
 
  for(const [hour,berry] of [[7,false],[12,false],[20,false],[12,true]]){
@@ -146,7 +155,7 @@ function poolCheck(source,parsed,pc){const {assignments:a,modules}=parsed,mod=mo
   const snapshot=freeze(save({dex:caughtDex,buffs:berry?{dex:{key:'enigma-berry',until:now+3600000}}:{}})),native=oracle(pc,snapshot,now).a;
   // 旧辅助适配仅提供未抽取的动态 Game/FORM/SCENES/MEGA 方法；数据与遭遇池均来自本次原生整包。
   Object.assign(native,{CONFIG:{...native.CONFIG,...config},ENCOUNTERS:encounters,HABITATS:habitats,EVOLUTIONS:evolutions});
-  Object.assign(native.STORY,story);Object.assign(native.Game.DEX,dex);Object.assign(native.Game.PREVO,prevo);const formMap=new Map(forms.map(f=>[f.id,f]));native.FORMS.baseOf=id=>formMap.get(id)?.base??(id>20100&&id<=20127?201:id);
+  Object.assign(native.STORY,story,nativeStoryMethods(source,a.get('STORY'),native));Object.assign(native.Game.DEX,dex);Object.assign(native.Game.PREVO,prevo);const formMap=new Map(forms.map(f=>[f.id,f]));native.FORMS.baseOf=id=>formMap.get(id)?.base??(id>20100&&id<=20127?201:id);
   native.DAYTIME=liveReadModule(source,a.get('DAYTIME'),native);native.WEATHER=liveReadModule(source,a.get('WEATHER'),native);
   const aliases=[...new Set([...mod.defs.values()].filter(d=>d.node.type==='MemberExpression'&&d.node.property.name==='CONFIG').map(d=>d.node.object.name))];assert.equal(aliases.length,1);
   const raw=[...mod.defs].filter(([,d])=>d.kind==='fn'&&source.slice(d.node.start,d.node.end).includes('.ENCOUNTERS[')&&source.slice(d.node.start,d.node.end).includes('.RARE_WILD['));assert.equal(raw.length,1);
@@ -161,8 +170,9 @@ function poolCheck(source,parsed,pc){const {assignments:a,modules}=parsed,mod=mo
   const formSave={trainer:{...snapshot.trainer},vivz:null};const nativeForms=makeClosure(source,formModule,{female:exported(formModule,'femaleHere'),vivillon:exported(formModule,'vivillonHere')},{[tables[0][0]]:forms,[formAlias[0]]:{Game:{S:formSave,time:()=>now,fixedRoll:rng}}}).api;
   const engine=pc.PCG_ENCOUNTERS.create(snapshot,now);
   for(let ch=0;ch<story.CHAPTERS.length;ch++)for(const node of story.CHAPTERS[ch].steps||[])if(node.kind==='route'&&node.wild>0){
-   const normalized=pc.PC_ENCOUNTER_DATA.chapters[ch]?.routes.find(r=>r.name===node.name&&JSON.stringify(r.areas||[])===JSON.stringify(node.areas||[]));
-   const n={...node,ch,lv:node.lv||normalized?.lv};regionKey=story.CHAPTERS[ch].reg||'kanto';if(berry)buffCases++;else checks++;
+   const normalized=pc.PC_ENCOUNTER_DATA.chapters[ch]?.routes.find(r=>r.name===node.name&&r.bg===node.bg&&r.wild===node.wild&&JSON.stringify(r.areas||[])===JSON.stringify(node.areas||[]));
+   const chapterRoutes=story.CHAPTERS[ch].steps.filter(r=>r.kind==='route');const nativeLv=node.lv||native.STORY.routeBand(ch,chapterRoutes.indexOf(node),chapterRoutes.length);if(!berry){if(JSON.stringify(nativeLv)===JSON.stringify(normalized?.lv))nodeLevelMatch++;else{nodeLevelMismatch++;if(failures.length<12)failures.push({hour,ch,place:node.name,nativeLv,pluginLv:normalized?.lv});}}
+   const n={...node,ch,lv:nativeLv};regionKey=story.CHAPTERS[ch].reg||'kanto';if(berry)buffCases++;else checks++;
    try{const weather=engine.weather(n,ch),nativeWeather=native.WEATHER.current(n);if(weather===nativeWeather){if(!berry)weatherMatch++;}else{weatherMismatch++;if(failures.length<12)failures.push({hour,ch,place:n.name,weather,nativeWeather});}
     const rows=extracted.api.pool(n,ch),actual=engine.pool(n,ch);
     const clean=rows=>JSON.stringify(rows.filter(r=>r.w>0).map(({id,min,max,w})=>[id,min,max,w]));
@@ -180,7 +190,7 @@ function poolCheck(source,parsed,pc){const {assignments:a,modules}=parsed,mod=mo
    }catch(e){errors++;if(failures.length<12)failures.push({hour,ch,place:n.name,error:e.message});}
   }
  }
- return {bindings,nativeFormRows:forms.length,poolCases:checks,matched,mismatch,errors,weatherMatch,weatherMismatch,stageMatch,stageMismatch,stageSkipped,buffCases,buffStageMatch,buffStageMismatch,buffStageSkipped,mismatchesSample:failures,limitations:['原生数据、时段、天气及原生遭遇池；原生形态表与 femaleHere/vivillonHere，原生图鉴果 buff/caughtHere；Game/SCENES/MEGA/生成节点仍部分采用合成测试适配器','不计完整路闪路径']};
+ return {bindings,nativeFormRows:forms.length,poolCases:checks,matched,mismatch,errors,nodeLevelMatch,nodeLevelMismatch,weatherMatch,weatherMismatch,stageMatch,stageMismatch,stageSkipped,buffCases,buffStageMatch,buffStageMismatch,buffStageSkipped,mismatchesSample:failures,limitations:['原生数据、时段、天气及原生遭遇池；原生形态表与 femaleHere/vivillonHere，原生图鉴果 buff/caughtHere；Game/SCENES/MEGA/生成节点仍部分采用合成测试适配器','不计完整路闪路径']};
 }
 function paddingCheck(source,mod){
  const proof=Padding.extract(source);assert.ok(proof,'原生 setChapter/restart 功能合同未核实');
@@ -201,4 +211,4 @@ function run(file){const bytes=fs.readFileSync(file),sum=crypto.createHash('sha2
  for(const [label,work] of [['rng',()=>rngCheck(source,parsed.modules.get('Game'),pc)],['pool',()=>poolCheck(source,parsed,pc)],['padding',()=>paddingCheck(source,parsed.modules.get('Adventure'))]])try{output[label]=work();}catch(e){output[label]={unverified:e.message};}
  console.log(JSON.stringify(output));return output;
 }
-if(require.main===module){assert.ok(process.argv[2]);for(const file of process.argv.slice(2)){const r=run(file);if(r.rng.unverified||r.pool.unverified||r.padding.unverified||r.pool.errors||r.pool.mismatch||r.pool.weatherMismatch||r.pool.stageMismatch||r.pool.buffStageMismatch)process.exitCode=1;}}
+if(require.main===module){assert.ok(process.argv[2]);for(const file of process.argv.slice(2)){const r=run(file);if(r.rng.unverified||r.pool.unverified||r.padding.unverified||r.pool.errors||r.pool.mismatch||r.pool.weatherMismatch||r.pool.nodeLevelMismatch||r.pool.stageMismatch||r.pool.buffStageMismatch)process.exitCode=1;}}

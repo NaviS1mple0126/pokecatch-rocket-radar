@@ -155,3 +155,12 @@ test('收蛋桥不能把消失蛋位和增加的计数当作入包，同一未�
   assert.deepEqual(h.calls,[['collect','egg']]);
  }
 });
+
+test('原生收蛋有精确库存回执时，单纯页面刷新异常不应误报失败或再次执行',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ h.namespace.App.refresh=h.namespace.App.refreshHeader=()=>{throw Error('切页时旧视图已经卸载');};
+ const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);assert.equal(r.called,true);assert.equal(r.ok,true);assert.equal(r.viewRefreshPending,true);
+ assert.ok(h.get().mons.some(x=>x.uid==='egg'));assert.equal(h.get().stats.hatched,s.hatched+1);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);
+ assert.deepEqual(h.calls,[['collect','egg']]);
+});

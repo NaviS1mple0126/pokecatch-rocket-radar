@@ -15,7 +15,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -29,11 +29,19 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  if(fullModules)run(`globalThis.URLSearchParams=class{constructor(s){if(s)throw Error('此隔离验证不接受查询参数')}get(){return null}has(){return false}};
  globalThis.MessageChannel=class{constructor(){this.port1={postMessage(){},start(){},close(){}};this.port2={...this.port1}}};`);
  for(const f of ['sandbox/raidlab-runtime.js',...(fullModules?['sandbox/offline-compat.js']:[]),...modules]){
-  assert.match(f,/^[a-z][a-z0-9/-]*\.js$/);let text=read(f);
+  assert.match(f,/^[a-z][a-zA-Z0-9/-]*\.js$/);let text=read(f);
   // 孵化/调时/待确认蛋会按页面或模拟运行走不同分支。此模式仅捕获命名空间，不改原生业务。
   if(originalBusiness&&f==='sandbox/raidlab-runtime.js'){
    const a=text.match(/const full=specializeRaid\([^\r\n]+/g);assert.equal(a?.length,1,'原生隔离适配锚点已变');
    text=text.replace(a[0],'const full=source.replace(marker,"$1__raidGame=")');
+  }
+  if(clockFixture&&f==='sandbox/raidlab-runtime.js'){
+   // 仅用于合成已校时页面：给原生 Clock 自己发起的 HEAD 返回夹具时间。所有其它请求仍由 offline 拒绝。
+   // 不指定 Clock.sure、TabLock 或授权；保存证据只从同一内存 Storage 读取，不手动触发保存。
+   const fetchToken='fetch:async()=>offline(),',resultToken='return {clock,restore(text){';
+   for(const k of [fetchToken,resultToken])assert.equal(text.split(k).length,2,'历史时钟/内存读证锚点变化');
+   text=text.replace(fetchToken,'fetch:async(url,o)=>{if(o?.method!=="HEAD"||o.cache!=="no-store"||typeof url!=="string"||!url.startsWith("https://pokecatch-online.netlify.app/?clock=")||!Number.isFinite(clock.raidTime))return offline();return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()==="date"?new Date(clock.raidTime).toUTCString():null}}},')
+    .replace(resultToken,'return {clock,savedCopy:()=>JSON.parse(data.get(key)||"null"),restore(text){');
   }
   if(fullModules&&f==='sandbox/raidlab-runtime.js'){
    const anchor='if(ui){';assert.equal(text.split(anchor).length,2,'UI 裁剪锚点变化');

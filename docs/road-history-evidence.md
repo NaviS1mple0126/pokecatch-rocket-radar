@@ -17,7 +17,7 @@ node --expose-internals scripts\verify-road-history.cjs X:\public\app.443c0fff1a
 ## 证据口径
 
 - 路闪 RNG：实际原生 fixedRoll/nextWild 闭包与正式 `PCG_ROAD_SHINY.fixedRoll` 对比 400 个合成账号/场次/域/子序号，两个 nextWild 调用及由原生 roll 独立枚举的前20个真实 `scan` 命中 K/档位。
-- 路闪天气/池：每份原包 267 条真实有野遇的路线，在三个时段对照原生 DAYTIME/WEATHER 及原生遭遇池的逐物种 ID、等级区间、权重，计801个天气和801个池样本。路线缺少自身等级时采用已知合成测试的生成等级；实际完整 buildChapter 尚未执行。原生数据包括 159 条原生形态表及其进化映射。
+- 路闪天气/池：每份原包 267 条真实有野遇的路线，在三个时段对照原生 DAYTIME/WEATHER 及原生遭遇池的逐物种 ID、等级区间、权重，计801个天气和801个池样本。第二轮直接提取原生 STORY 的 regionOf/chaptersOf/firstChapterOf/aceOf/aceRead/bandOf/routeBand/levelAt 方法，以原生等级区间代替工具静态生成等级；仅缓存容器是合成适配。实际完整 buildChapter 尚未执行。原生数据包括 159 条原生形态表及其进化映射。
 - 路闪物种：每条路线两个固定 K，由实际开战入口的过滤→加权→按固定域 roll 选种/等级，再调用实际原生阶段链/概率。不调用真实开战、不控制真实随机进化阶段。只比较可核实的阶段概率，直接运行原生 femaleHere/vivillonHere 在独立合成 vivz 中核对性别与花纹。另加一组 noon 下的谜芝果、合成已登记地区场景，实际原生 buff/buffMult/caughtHere 决定权重，使用测试时钟和目标地区参数。原生函数输入仍借助合成 Game/场景适配。
 - 垫步：从真正 Adventure 导出提取原生 setChapter、reset 及其调用链。对七个合成入参运行真实 set/reset（匹配野战序号、其他野战、训练家、馆主、无战斗、负章节、未解锁章），核对 K、战斗清除及 build→heal→save 调用顺序。buildChapter/healTeam/save 为受限合成记录适配器，不运行真正游戏存档和页面刷新。生产原生导航安全门未修改，不授权未知写入。
 
@@ -41,3 +41,5 @@ node --expose-internals scripts\verify-road-history.cjs X:\public\app.443c0fff1a
 | 合计 | 2000/2000 | 10/10 | 100/100 | 4005/4005 | 4005/4005 | 8010/8010 | 2670/2670 | 35/35 |
 
 另由原生 buildChapter 读取到真实地图生成语义：随机 `PHENOMENA` 会在野遇节点加标记，且可能把本应为野战的节点转为道具节点。真实地图的有效野遇索引可能与静态章节草数不同；**仅靠表格或局部计算一致不能声明垫步或自动进图完整通过**，必须继续核对实际生成的节点、落点及原生回执。
+
+第二轮原生 STORY 等级验证：五个构建每版 801/801，共 4005/4005 对照正式路线等级；上表各项仍全部通过。Route Victoire 同名同区域两段的 wild 数分别为4与3，测试识别需区分背景、野遇数和区域；确认插件原始等级区间均正确，无实际差异。将只加文件尾注释的历史原包传给脚本，确实因完整摘要不符退出1（实验输入约束，非生产白名单）。

@@ -126,11 +126,35 @@
        !Number.isSafeInteger(z.id)||!Number.isSafeInteger(save.lastTick)||!save.elite||save.elite[z.id]?.got?.[1]==="capture"||m?.caught!=null||m?.uid!=null)return null;
     return {id:z.id,foe:z.foe||z.id,tick:save.lastTick};
   }
+  // 异色形态记录由原生关卡表决定；同一场须仍为可捕获阶段，不能把精英挑战或历史入包当作失败。
+  function chromaPhase(save) {
+    const a=save.adv,z=a?.zone,lz=namespace.LegendZones;
+    if(!z||z.chroma!==2||z.elite!==5||z.won||z.mcap||z.mch||z.riddle||a.pending||a.reward||a.event||
+       !Number.isSafeInteger(z.id)||!Number.isSafeInteger(save.lastTick)||!Array.isArray(a.nodes))return null;
+    const foe=z.foe||z.id,zone=lz?.get?.(z.id),e=save.elite?.[z.id],forms=Array.isArray(zone?.forms);
+    if(!zone||!e||!Number.isSafeInteger(foe)||lz.chromaStage?.(z.id,foe)!==2||
+       (forms?!zone.forms.includes(foe)||!!e.cx:!!e.cxf||foe!==z.id)||
+       a.nodes.filter(n=>n?.type==='static'&&n.zone===z.id&&n.id===foe&&n.chroma===2&&n.elite===5&&n.shiny===true).length!==1)return null;
+    const m=forms?e.cxf?.[foe]:e.cx;
+    if(m?.uid!=null||m?.caught!=null||m?.tries!=null&&(!Number.isSafeInteger(m.tries)||m.tries<0)||
+       m?.won!=null&&!Number.isSafeInteger(m.won))return null;
+    return {id:z.id,foe,tick:save.lastTick,forms,tries:m?.tries??0,won:m?.won??null};
+  }
+  function normalPhase(save) {
+    const a=save.adv,z=a?.zone,lz=namespace.LegendZones;
+    if(!z||z.id===493||z.elite||z.chroma||z.won||z.mcap||z.mega||z.mch||z.riddle||a.pending||a.reward||a.event||
+       !Number.isSafeInteger(z.id)||!Number.isSafeInteger(save.lastTick)||!Array.isArray(a.nodes))return null;
+    const foe=z.foe||z.id,zone=lz?.get?.(z.id);
+    if(!zone||!Number.isSafeInteger(foe)||typeof namespace.Game?.owns!=='function'||namespace.Game.owns(foe)!==false||
+       a.nodes.filter(n=>n?.type==='static'&&n.zone===z.id&&n.id===foe&&!n.elite&&!n.chroma&&!n.shiny).length!==1)return null;
+    return {id:z.id,foe,tick:save.lastTick};
+  }
+  const captureView=(reader,s)=>{try{return reader(s);}catch{return null;}};
   function probe(c) {
     const { save, adv } = c;
     return { scope: scope(save), wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
       battle: battleView(adv.battle), blocked: blocked(adv),
-      lost: !!namespace.TabLock?.lost, captureSync: { megaCapture: capturePhase(save), lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
+      lost: !!namespace.TabLock?.lost, captureSync: { megaCapture: capturePhase(save), chromaCapture: captureView(chromaPhase,save), normalCapture: captureView(normalPhase,save), lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
   function snapshot(c,includeDex=true) {
     const { save, adv } = c;
@@ -301,8 +325,8 @@
   function nurseryRefresh(){
     const app=namespace.App,doc=root.document;
     if(doc.hidden||doc.hasFocus?.()!==true)return;
-    if(['pension','team'].includes(app?.current))app.refresh?.();
-    else app?.refreshHeader?.();
+    // 原生视图可能正切换；渲染异常不能推翻库存回执，也不能成为重发动作的理由。
+    try{if(['pension','team'].includes(app?.current))app.refresh?.();else app?.refreshHeader?.();return true;}catch{return false;}
   }
   function nurseryEggAction(request,c){
     const game=namespace.Game,{save}=c,doc=root.document,p=save.pension,now=Date.now();
@@ -354,12 +378,12 @@
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
       if(!exact){nurseryGrant=null;return {available:true,called:true,ok:false};}
       const key=JSON.stringify([request.scope,request.uid]);nurseryResolvedLocal.delete(key);nurseryResolveState.delete(key);nurseryResolveWait.delete(key);
-      nurseryRefresh();
+      const viewRefreshPending=nurseryRefresh()===false;
       // 只识别本次操作后新出现、原生固定结果结构与单一 Super ! 按钮的无交易信息卡。
       const expected=result.mon?.uid===request.uid&&!result.duplicate,card=expected&&doc.querySelector('#modal-root.open .modal.dexcard-modal');
       const button=card&&nurseryResultButton(card);
       nurseryResultModal=button?{card,button,scope:request.scope,uid:request.uid,user:nurseryUser,expires:Date.now()+10000}:null;
-      return {available:true,called:true,ok:true,uid:request.uid};
+      return {available:true,called:true,ok:true,uid:request.uid,...(viewRefreshPending?{viewRefreshPending:true}:{})};
     }catch{return {available:true,called:true,ok:false};}
   }
   function nurseryResultButton(card){
