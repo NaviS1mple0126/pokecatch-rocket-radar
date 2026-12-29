@@ -14,3 +14,13 @@ $env:PCG_NURSERY_HISTORY_DIR='D:\test\pokecatch-historical'
 node --expose-internals --test --test-name-pattern=五个历史 tests/nursery-target-prediction.test.js
 node --test tests/nursery-retire-native.test.js tests/native-navigation.test.js
 ```
+
+## 追加：五版完整历史游戏与实际原生库存
+
+使用公共 `historical-game-harness` 的 `fullModules + originalBusiness`。保留实际页面业务分支（特别是 hatchEgg 内的 pensionTick），不应用战斗/缓存专用的源码改写；只观察 Game 命名空间、剥离 App 启动，环境时钟、网络及存储与玩家完全隔离。测试把合成数据作为初始档，并不替换 Game 的入驻/喂果/产蛋/孵化/入库方法。
+
+每个版本各 8 组：两种初始蛋序 × 两种真实先后次序 × 有/无预喂。逐一比较 PC 入驻与取回、库存实际扣减、双亲先后与蛋种、产蛋序、预喂只消耗一次、满位不扣果、未到时不孵、到时单 UID 真正入库（或明确原生重复）、重复调用无效。每版实际产出并孵化 16 枚；另用游戏自身赠蛋接口验证无显式闪的 490 与显式闪赠礼分开，核实排队赠礼阻断未来预测。完整数字见 [机器可读汇总](history-nursery-results.json)。**这部分运行真实版本的完整业务代码，是与 Chrome 视觉验收独立的功能证据。**
+
+同时复现一个只读阻塞：当前窗有稳定本地存档、无云切换/结算，尚未完成校时，未来蛋表却整表不可读。实际运算按蛋序、已选亲代和预喂队列，不按墙钟生成未来预测。仅这个只读表不再硬等校时；没有改孵化就绪证明、云检查、页面锁、账户身份、自动繁育写授权。生产桥回归先红后绿，并覆盖丢页锁/正在云核实仍须等待，未触发写操作。
+
+复跑：`node scripts/verify-historical-nursery.cjs <原包目录>`。以上所有历史测试均不取得未知版写授权；缺少完整“未知构建生产托管→受控原生执行→回执→断线恢复”及 Chrome 全流程签收，不能以历史 native 回放代替发布门槛。

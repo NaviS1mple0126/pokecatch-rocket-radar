@@ -15,7 +15,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -30,6 +30,11 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false}={}){
  globalThis.MessageChannel=class{constructor(){this.port1={postMessage(){},start(){},close(){}};this.port2={...this.port1}}};`);
  for(const f of ['sandbox/raidlab-runtime.js',...(fullModules?['sandbox/offline-compat.js']:[]),...modules]){
   assert.match(f,/^[a-z][a-z0-9/-]*\.js$/);let text=read(f);
+  // 孵化/调时/待确认蛋会按页面或模拟运行走不同分支。此模式仅捕获命名空间，不改原生业务。
+  if(originalBusiness&&f==='sandbox/raidlab-runtime.js'){
+   const a=text.match(/const full=specializeRaid\([^\r\n]+/g);assert.equal(a?.length,1,'原生隔离适配锚点已变');
+   text=text.replace(a[0],'const full=source.replace(marker,"$1__raidGame=")');
+  }
   if(fullModules&&f==='sandbox/raidlab-runtime.js'){
    const anchor='if(ui){';assert.equal(text.split(anchor).length,2,'UI 裁剪锚点变化');
    text=text.replace(anchor,'if(false){');

@@ -505,7 +505,8 @@
     const projection=P.project({...targetContext(c),parentUids:preview?request.uids:[],watchUids:request.watchUids||[]});
     return {breeding:{...projection,...(preview&&g?.mode==='auto'&&b?.targets?.length?{bridges:P.bridges?.(targetContext(c),{...projection,opportunities:projection.opportunities.filter(o=>b.targets.some(t=>t.parents.includes(o.uid)&&t.id===o.eggId))})||[]}:{}),...(b&&T?.validProgress(request.progress,b)?{progress:request.progress}:{})}};
   }
-  function nurseryFuture(request,c){const P=root.PCG_NURSERY_TARGET_PREDICTION;return {available:true,forecast:{scope:scope(c.save),...((nurserySourceReady()?P?.future?.({...targetContext(c),parentUids:request.uids},request.horizon):null)??{known:false,reason:'未来蛋预测暂不可用',rows:[]})}};}
+  // 条件预测仅按蛋序与亲代计算，不以校时判定就绪；执行、云核实、页锁和结算保护保持原样。
+  function nurseryFuture(request,c){const P=root.PCG_NURSERY_TARGET_PREDICTION;return {available:true,forecast:{scope:scope(c.save),...((nurserySourceReady(false)?P?.future?.({...targetContext(c),parentUids:request.uids},request.horizon):null)??{known:false,reason:'未来蛋预测暂不可用',rows:[]})}};}
   function nurseryRarity(id,c){
     try{const key=namespace.Game.tierOf?.(id)?.key;return ['common','uncommon','rare','legendary','unique','mega'].includes(key)?key:null;}catch{return null;}
   }

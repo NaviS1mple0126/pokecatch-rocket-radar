@@ -91,11 +91,47 @@ function replay(){
  check(R(ns,g.S,scope,null,at)===null,'不允许把已有审查标签带入留出模式');
  return {checked,regions:areas,xpCases:cases,receipts,budget:{target:budget.target,requiredXp:budget.requiredXp,write:false},evolution:{scenarios,nativeClosed:true,nativeOpened:true,clockGuard:true,ready:ready?.readyCount??null,training:train?.trainingCount??null,away:away?.count??null}};
 }
+function transaction(){
+ const check=(b,m)=>{if(!b)throw Error(m)};
+ const addr='https://pokecatch-online.netlify.app/bundle/app.'+build+'.js';
+ // 测试桥传入固定的本地脚本地址；实际 Game/App/Screens 和证据判断均使用生产对象。
+ const O=URL;globalThis.URL=class extends O{constructor(v){super(v);if(v===addr)this.pathname='/bundle/app.'+build+'.js'}};
+ globalThis.location={origin:'https://pokecatch-online.netlify.app'};
+ globalThis.document={hidden:false,querySelectorAll:()=>[],querySelector:()=>null};
+ const resolve=PCG_GAME_COMPAT.bind(addr,T),cap=k=>resolve(k,T,true);
+ const g=T.Game,p=PCG_CANDY_PLANNER,scope='fixture',uid='fixtureA',capture=()=>({save:g.S,adv:g.S.adv});
+ const guard=c=>PCG_NATURE_NATIVE.idleReason(c,{namespace:T,sourceReady:()=>true,hasModal:()=>false,pointers:new Set(),nativeVerified:!!cap('growth')&&cap('candy')===cap('growth')});
+ const api=PCG_CANDY_NATIVE.create({getNamespace:()=>T,getBuild:()=>cap('candy'),getUseBuild:()=>cap('candyUse'),getGrowthBuild:()=>cap('growth'),
+  context:capture,scopeOf:()=>scope,sourceReady:()=>true,idleReason:guard,now:()=>++runtime.clock.raidTime});
+ const profiles={quote:cap('candy'),use:cap('candyUse'),growth:cap('growth'),evolution:cap('evolution')},reviewed=build!=='ce02d6d06a';
+ check(!!profiles.use===reviewed&&!!profiles.evolution===reviewed,'生产适配授予状态与预期不符 '+JSON.stringify(profiles));
+ const key='rare-candy',s=g.S;s.items[key]=2;
+ const read=()=>api.status({scope,uid},capture()),req=(n,x)=>({arm:n,action:n,deadline:runtime.clock.raidTime+400,...x});
+ if(!reviewed){const before=JSON.stringify(s);check(!api.arm(req(1,{}),capture()).called&&JSON.stringify(s)===before,'未知版本意外消费');return {profiles,called:false};}
+ const snap=read();check(snap?.safe,'原生场景未能取得安全报价 '+JSON.stringify({reason:snap?.reason,guard:guard(capture()),screen:T.App?.current}));
+ const options={target:22,reserve:Object.fromEntries(p.ITEMS.map(k=>[k,0])),policy:'saveRare'},use=p.plan(snap,options)?.use;
+ check(use?.[key]===2,'应推荐两颗神奇糖果');
+ const arm=api.arm(req(1,{config:{scope,uid,snapshot:snap,options,use}}),capture());check(arm.ok,'拒绝真实报价授权 '+arm.reason);
+ const intent={scope,uid,before:snap,key,count:2};
+ const action=api.act(req(1,{grant:arm.grant,intent}),capture());
+ check(action.ok&&action.verifiedCount===2&&action.finished&&action.after.mon.level===22&&g.itemCount(key)===0,'执行回执错误 '+JSON.stringify(action));
+ const replay=api.act(req(2,{grant:arm.grant,intent}),capture());check(!replay.called,'同一笔被重复消费');
+ g.load();check(g.S.mons.find(m=>m.uid===uid)?.level===22&&g.itemCount(key)===0,'训练结果未保存');
+ runtime.restore(save);runtime.clock.raidTime=Math.max(runtime.clock.raidTime,g.savedAt)+1000;
+ g.S.items[key]=2;const batchSnap=read(),batchUse=p.plan(batchSnap,options).use;
+ const batchArm=api.arm(req(2,{config:{scope,uid,snapshot:batchSnap,options,use:batchUse,wholeRecipe:true}}),capture());
+ check(batchArm.ok&&batchArm.maxRecipe>=2,'没有取得原生批量授权');
+ const batch=api.act(req(3,{grant:batchArm.grant,intent:{scope,uid,before:batchSnap,recipe:batchUse}}),capture());
+ check(batch.ok&&batch.called&&batch.finished&&!batch.unknown&&batch.verifiedUse?.[key]===2,'完整配方未证实 '+JSON.stringify(batch));
+ g.load();check(g.getMon(uid)?.level===22&&g.itemCount(key)===0,'配方提交后内存存档未读回');
+ return {profiles,called:true,used:2,level:22,repeatRejected:true,reload:true,batch:{count:batch.verifiedUse[key],unknown:batch.unknown,reload:true,refreshFailed:batch.refreshFailed}};
+}
 function test(file){
  const start={trainer:{id:42,since:1700000000,name:'synthetic-growth'},lastTick:1798000000000,money:100000,items:{},dex:{},seen:{},buffs:{},stats:{},
   pension:{mons:[],eggs:[]},mons:[{id:258,uid:'fixtureA',level:20,xp:3,rank:0,shiny:true}],team:['fixtureA'],
   adv:{unlocked:1,chapter:0,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6}};
- const {sha,runJSON}=openHistoricalGame(file,start,{modules:['native-capabilities.js','candy-planner.js','candy-native.js','today-evolution-native.js']});
- console.log(JSON.stringify({sha,...runJSON('('+replay.toString()+')()')}));
+ const {sha,runJSON}=openHistoricalGame(file,start,{fullModules:true,modules:['native-execution-compat.js','nature-forecast.js','nature-native.js','nursery-target-prediction.js','native-capabilities.js','candy-planner.js','candy-native.js','today-evolution-native.js']});
+ const reads=runJSON('('+replay.toString()+')()');
+ console.log(JSON.stringify({sha,...reads,productionFeed:runJSON('(runtime.restore(save),('+transaction.toString()+')())')}));
 }
 if(require.main===module){const args=process.argv.slice(2);assert(args.length,'须指定原包文件');for(const f of args)try{test(f)}catch(e){console.error(path.basename(f),e.message);process.exitCode=1}}

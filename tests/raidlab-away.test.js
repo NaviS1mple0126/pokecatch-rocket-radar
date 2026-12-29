@@ -178,3 +178,26 @@ test('陈旧目标不能把异色挑战、谜题或普通 Mega 回执当成本�
     await assert.rejects(vm.runInContext('dispatch({name:"away",args:{target}})',h.context),/阶段|离开/);
   }
 });
+
+test('历史普通神兽捕获事件及新真实入包先于 zoneDone 一步，准确预测首次捕获；不以猜测缩短时间',async()=>{
+  for(const mode of ['exact','oldUid','wrongWhere','wrongSummary','oldTime','missingTries','borrowed','duplicate','notOwned','counter','oldRoll']){
+    const h=engine(),T=h.context.T,s=T.Game.S,id=150,where='Caverne Azurée';
+    T.DayFile.on=()=>false;s.adv={zone:{id,foe:id},nodes:[{type:'static',id,zone:id,name:where}]};
+    s.mons=[];s.stats={caught:0,throws:0};s.dex={};s.pension={mons:mode==='oldUid'?[{mon:{uid:'new',id}}]:[]};
+    T.Game.owns=()=>mode!=='notOwned'&&s.mons.some(m=>m.id===id);
+    T.Adventure.offline=span=>{let steps=0;const sum={legend:{id,zone:id,caught:false},captures:[]};
+      return {sum,get progress(){return (1000+(steps-1)*1120)/span},get done(){return steps>=2},run(){
+        steps++;
+        if(steps===1){s.dex[id]=true;s.stats.caught=mode==='counter'?0:1;s.stats.throws=1;
+          s.mons=[{uid:'new',id,where:mode==='wrongWhere'?'other':where,caughtAt:mode==='oldTime'?h.tick:h.tick+span,
+            shiny:false,tries:mode==='missingTries'?0:24,lent:mode==='borrowed'}];if(mode==='duplicate')s.mons.push({...s.mons[0]});
+          sum.captures.push({id,where:mode==='wrongSummary'?'other':where,shiny:false});if(mode==='oldRoll')s.legTries={[id]:1};
+        }else{sum.legend.caught=true}
+      }};
+    };
+    h.context.target={kind:'zone',id,foe:id,normal:true};
+    await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+    const result=await vm.runInContext('dispatch({name:"away",args:{target,cut:10000}})',h.context);
+    assert.equal(result.ms,mode==='exact'?1000:mode==='notOwned'?null:2120,mode);
+  }
+});
