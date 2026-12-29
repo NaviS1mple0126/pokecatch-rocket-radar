@@ -1,6 +1,6 @@
 // 真实原生单颗按钮、精确 UID 导航及持久回执的独立可行性实验。候选执行器/记录格式只用于测试。
 'use strict';
-async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initErrors}){
+async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initErrors,trustedClick}){
  const C=PCG_OPERATION_CLIENT,O=window.__historyOperation,key='rare-candy',scope=N.liveScope();
  const mroot=()=>document.querySelector('#modal-root.open'),raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY),eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const scoped=s=>s.trainer.since+':'+s.trainer.id+'|'+(s.link?s.link.from+'>'+s.link.to+':'+s.link.side:'all');
@@ -14,10 +14,10 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
  expect(O&&C&&front(),'原生页面前台/协调未就绪');T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG)&&Object.isFrozen(game.DEX),'未执行原生官方冻结');
  const fn=Function.prototype.toString.call(T.UI.monDetail);
  expect(data.app.includes(fn)&&fn.includes('"rare-candy"].map(')&&fn.includes('class="dc-candy"')&&fn.includes('.dc-candies')&&fn.includes('.detail===0&&'),'真实原生详情源与单颗点击入口不符');
- const memory={},storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){Object.assign(memory,structuredClone(v));}};
+ const memory={},journalWrites=[],storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){for(const x of Object.values(v))if(x?.v===3)journalWrites.push(structuredClone(x));Object.assign(memory,structuredClone(v));}};
  const validRecord=(r,s)=>r?.v===1&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.before?.stock>0||r?.v===2&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.quote?.target>r.before.level&&Object.values(r.quote.use??{}).some(n=>Number.isSafeInteger(n)&&n>0);
  // 只复用生产实际后台排他及事务读写；本最小记录格式是独立实验，不是生产 candy-session 的许可。
- const production=data.mode==='candy-ui-production';
+ const production=['candy-ui-production','candy-ui-panel'].includes(data.mode);
  const service=O.create({storage,validRecord:()=>false,records:{candy:O.recordDomain('candy',production?PCG_CANDY_SESSION.validRecord:validRecord)},hash:PCG_ROAD_SHINY.hash});
  const runtime={connect(){const events=()=>{const rows=[];return {addListener(fn){rows.push(fn);},emit(x){for(const fn of rows)fn(x);}};};
   const a={name:O.PORT,onMessage:events(),onDisconnect:events()},b={name:O.PORT,onMessage:events(),onDisconnect:events()};let closed=false;
@@ -83,9 +83,24 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   const api=(phase,fields)=>{if(phase==='Commit')commits++;return N.candyUi(phase,fields);};
   expect(N.candyUi('Begin',{input:input('duplicateA')})?.called===false&&!mroot(),'生产真实双 UID 未拒绝');
   expect(N.candyArm({scope,uid:'bulb',use:{[key]:2}})?.ok!==true,'未知直接糖果写权限被错误恢复');
+  if(data.mode==='candy-ui-panel'){
+   // 真正挂载生产糖果面板并用 Chrome Input 可信点击；仅扩展存储与Port transport 为隔离替身。
+   const chromeFixture={storage:{local:storage},runtime};try{Object.defineProperty(window,'chrome',{configurable:true,value:chromeFixture});}catch{Object.assign(window.chrome,chromeFixture);}
+   const host=document.createElement('section');host.id='pc-hud';host.innerHTML=PCG_CANDY_UI.markup();Object.assign(host.style,{position:'fixed',top:'8px',left:'8px',width:'420px',maxHeight:'540px',overflow:'auto',background:'#fff',zIndex:'2147483647'});document.body.append(host);
+   const get=id=>document.getElementById('pc-candy-'+id),ui=PCG_CANDY_UI.mount(id=>document.getElementById(id),{visible:()=>true,guard:()=>true,lock:()=>({}),unlock(){}});
+   const wait=async(predicate,why)=>{for(let i=0;i<100;i++){ui.pulse();ui.tick();const value=predicate();if(value)return value;await sleep(100);}throw Error(why+' '+JSON.stringify({status:get('status').textContent,availability:get('availability').textContent,run:get('run-status').textContent,list:get('list').textContent.slice(0,200),quote:get('budget').textContent.slice(0,200),stage:T.App.current,modal:mroot()?.textContent.slice(0,100)}));};
+   const row=await wait(()=>get('list').querySelector('[data-uid="bulb"]:not([disabled])'),'未知实际面板未显示可核对原生候选');
+   await trustedClick(row);const first=await wait(()=>!get('detail').hidden&&!get('start').disabled&&get('start').textContent.includes('核对原生')&&get('start'),'实际面板未开放原生报价按钮');await trustedClick(first);
+   const confirm=await wait(()=>!get('start').disabled&&get('start').textContent.includes('确认实际培养')&&get('budget').textContent.includes('游戏原生最大配方')&&get('start'),'实际面板未显示真实精确报价');
+   expect(journalWrites.length===0&&game.itemCount(key)===3,'未明确确认前已消耗或写入待核实意图');await trustedClick(confirm);
+   await wait(()=>!get('receipt').hidden&&get('receipt').textContent.includes('本次已核实完成'),'实际面板未呈现已核实完成回执');
+   const actual=live('bulb'),q=journalWrites[0]?.quote;expect(journalWrites.length===1&&q?.target===actual.level&&itemKeys.every(k=>q.before.stock[k]-actual.stocks[k]===q.use[k])&&game.S.candyRare===true&&!game.S.candyBig&&receipt('bulb')&&await peek()===null,'真实可信确认后生产MAX及v3回执错误 '+JSON.stringify({actual,q,journalWrites}));
+   game.load();game.S.adv.paused=true;expect(eq(live('bulb'),actual),'面板真实培养保存重载不符');return {build:data.name,strict:true,productionCandyUi:true,trustedPickerClick:true,trustedPreviewClick:true,trustedConfirmationClick:true,actualLocalReceipt:true,actualReload:true,exactQuote:q,productionV3Journal:true,limits:'已挂载正式内容面板、可信Chrome点击、真实MAIN及原生UI；合成账号与Port传输、无真实联网或云确认。'};
+  }
+
   const ok=await session.runNative(input('bulb'),api,q=>{approvals++;return q.target>q.before.mon.level&&q.policy.bigFirst===false&&q.policy.rare===true&&Object.values(q.use).reduce((a,b)=>a+b,0)>1;});
   const state=session.state(),record=await peek();expect(ok&&state.phase==='done'&&state.nativeQuote&&approvals===1&&commits===1&&record===null&&receipt('bulb')&&game.S.candyRare===true&&!game.S.candyBig,'生产实际未知原生MAX未确认 '+JSON.stringify({state,commits,approvals,record,live:live('bulb'),modal:mroot()?.textContent.slice(0,180)}));
-  const beforeOk=live('bulb');await sleep(250);await closeCard();game.load();game.S.adv.paused=true;expect(eq(live('bulb'),beforeOk),'生产原生MAX保存重载失效');
+  const beforeOk=live('bulb');await sleep(250);if(mroot())await closeCard();game.load();game.S.adv.paused=true;expect(eq(live('bulb'),beforeOk),'生产原生MAX保存重载失效');
   // 实际同一账号合成新库存后注入原生写盘失败；仍用正式界面桥和生产 v3 持久记录。
   for(const k of itemKeys)game.S.items[k]=k===key?3:k==='exp-candy-s'?2:0;game.save();const beforeFail=live('squirt'),old=raw(),set=localStorage.setItem;let failed;
   try{localStorage.setItem=(k,v)=>{if(k===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,k,v);};failed=await session.runNative(input('squirt'),api,()=>true);}

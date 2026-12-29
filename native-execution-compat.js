@@ -136,6 +136,19 @@ function evolutionFragments(source){
   if(!tail||gameExport.index<=game.index||gameExport.index-game.index>150000)return null;
   const gEnd=gameExport.index+tail.index+tail[0].length-1;
   const result={forms:{aliases:[owner],text:'('+owner+','+fSlice.slice(0,fTail+3)+')'},game:{aliases:[owner,timer[1]],text:'('+owner+','+timer[1]+','+source.slice(game.index,gEnd)+')'}};
+  // 性格独立模块：由同一实际原生命名空间构造并导出，绑定 CONFIG.TASTES。
+  // 只提取原生算法闭包，不引入塔商城或整块云代码。
+  const tasteStart=only(new RegExp('\\(\\(\\)=>\\{const [\\w$]+='+nsRx+'\\.CONFIG\\.TASTES,','g')),
+    tasteExport=only(new RegExp(ownerRx+'\\.TASTES=\\{ORDER:','g'));
+  const tasteAssignment=only(/([\w$]+)\.TASTES=(?!=)/g);
+  if(tasteStart&&tasteExport&&tasteAssignment?.[1]===owner&&tasteAssignment.index===tasteExport.index&&
+    !new RegExp('(?:'+ownerRx+'|'+nsRx+')\\[[\'" ]*TASTES[\'" ]*\\]=(?![=])','g').test(source)&&tasteExport.index>tasteStart.index){
+   const stop=source.indexOf('}})(),'+owner+'.SaveWire=function(){',tasteExport.index);
+   if(stop>tasteExport.index&&stop-tasteStart.index<10000){
+    const text=source.slice(tasteStart.index,stop+5);
+    result.tastes={aliases:[owner,game[2]],text:'('+owner+','+game[2]+','+text+')'};
+   }
+  }
   // 扩展能力独立提取；不匹配时不影响原有普通等级/已持有石头提示。
   const day=only(new RegExp(ownerRx+'\\.DAYTIME=function\\(\\)\\{','g')),dayEnd=day&&source.indexOf('}(),'+owner+'.WEATHER=',day.index),
    timerInterval=only(new RegExp('(?:var|let|const) [\\w$]+={setTimeout:'+escape(timer[1])+',setInterval:([\\w$]+),requestAnimationFrame:','g'));
@@ -249,7 +262,9 @@ function evolutionExports(fragment,profile,anchor,keys){
  }
  const at=fragment.indexOf(anchor);if(at<0||fragment.indexOf(anchor,at+1)>=0)return null;
  const open=ts.findIndex(t=>t.start===at+anchor.lastIndexOf('{'));if(open<0)return null;
- const body=ts.findIndex((t,i)=>t.raw==='function'&&ts[i+1]?.raw==='('&&ts[i+2]?.raw===')'&&ts[i+3]?.raw==='{')+3;
+ const body=ts.findIndex((t,i)=>anchor==='.TASTES={'?
+  t.raw==='('&&ts[i+1]?.raw===')'&&ts[i+2]?.raw==='=>'&&ts[i+3]?.raw==='{':
+  t.raw==='function'&&ts[i+1]?.raw==='('&&ts[i+2]?.raw===')'&&ts[i+3]?.raw==='{')+3;
  if(body<3||ts[body]?.raw!=='{')return null;
  const top=[levels[body][0]+1,levels[body][1],levels[body][2]],same=(i,v)=>levels[i]?.every((x,j)=>x===v[j]);
  const fields={},wanted=new Set(keys),inner=[levels[open][0]+1,levels[open][1],levels[open][2]];
@@ -297,13 +312,17 @@ const evoGrowthKeys=['capFor','shinyDexIds','shinyGot'];
 const nurseryGameKeys=['S','inSandbox','savedAt','saveFailed','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','pensionUnlocked','penOpen','storageFull','pensionTick','toPension','fromPension','hatchEgg','feedDittoBerry','usePensionBerry','itemCount','time','myrteWaiting','pensionEggGoal','pensionDitto','pensionLayers','canLay','famHead','regOf','eggRate','fixedRoll','isDup','homeHere','homeKey','rankOf','capFor','xpForNext'];
 const nurseryFormsKeys=['single','eggOf','baseOf','hatchForm','femaleHere','regionOf'];
 const nurseryGetters=new Set(['S','savedAt','saveFailed']);
+const natureGameKeys=['S','savedAt','saveFailed','inSandbox','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','itemCount','tastesOpen','bagOk','fixedRoll','useMystery','feedTaste','rankOf'];
+const natureFormsKeys=['baseOf'];
+const natureTasteKeys=['eff','finv','ups','topLv','mult','natureOf','feed','draw','valid'];
+
 
 const evoStoryKeys=['regionOf','chaptersOf','leagueOf','aceOf','aceRead','capOf','capRead','gymsOf','nextGymOf','topOf','levelCap'];
-async function evolutionModules(source,{yielding=true,onNursery}={}){
+async function evolutionModules(source,{yielding=true,onNursery,onNature}={}){
  try{
   if(!Array.isArray(evolutionData?.game)||!Array.isArray(evolutionData?.forms)||!root.crypto?.subtle)return null;
   const f=evolutionFragments(source);if(!f)return null;
-  const encoder=new TextEncoder(),out={},nursery={};
+  const encoder=new TextEncoder(),out={},nursery={},nature={};
   for(const key of ['forms','game']){
    if(!Array.isArray(evolutionData[key]))return null;
    let passed=false;
@@ -314,6 +333,7 @@ async function evolutionModules(source,{yielding=true,onNursery}={}){
      if(!fields)return null;
      // 仅对实际匹配的同一组件提取全部培育调用，任一缺项不影响其它能力。
      if(typeof onNursery==='function')nursery[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?nurseryGameKeys:nurseryFormsKeys);
+     if(typeof onNature==='function')nature[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?natureGameKeys:natureFormsKeys);
      if(key==='game'){
       out.game=Object.fromEntries(evoGameKeys.map(k=>[k,fields[k]]));
       out.growthGame=Object.fromEntries(evoGrowthKeys.map(k=>[k,fields[k]]));
@@ -324,6 +344,16 @@ async function evolutionModules(source,{yielding=true,onNursery}={}){
    if(!passed)return null;
   }
   if(nursery.game&&nursery.forms&&typeof onNursery==='function')onNursery(nursery);
+  if(nature.game&&nature.forms&&f.tastes&&Array.isArray(evolutionData.tastes)&&typeof onNature==='function'){
+   for(const p of evolutionData.tastes){
+    const canonical=await evolutionLexical(f.tastes.text,p,{yielding});
+    if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
+     const fields=evolutionExports(f.tastes.text,p,'.TASTES={',natureTasteKeys);
+     if(fields){nature.tastes=fields;onNature(nature);}break;
+    }
+   }
+  }
+
   // 仅无时段条件；matches 的首个短路分支也是实际原生规则，拒绝未核实的实现。
   const dayAt=source.indexOf('.DAYTIME=function(){'),dayEnd=source.indexOf('.WEATHER=',dayAt);
   if(dayAt<0||dayEnd<=dayAt||dayEnd-dayAt>10000)return null;
@@ -365,6 +395,24 @@ function nurseryLocalRuntime(ns,proof){
  }catch{return false;}
 }
 
+const natureValidated=new WeakMap();
+function natureLocalRuntime(ns,proof){
+ try{
+  const g=ns?.Game,forms=ns?.FORMS,tastes=ns?.TASTES,c=ns?.CONFIG;
+  if(!g||!forms||!tastes||!proof?.game||!proof.forms||!proof.tastes||
+    ![c,c?.TASTES,ns.POKEDEX,g.DEX].every(x=>x&&Object.isFrozen(x))||
+    typeof g.inSandbox!=='function'||g.inSandbox()!==false||typeof ns.SaveWire?.unpack!=='function'||typeof ns.TabLock?.mine!=='function')return false;
+  const descriptors=natureGameKeys.map(k=>nurseryGetters.has(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k]);
+  const refs=[g,forms,tastes,c,c.TASTES,g.DEX,ns.POKEDEX,tastes.ORDER,tastes.ITEM,ns.SaveWire,ns.SaveWire.unpack,ns.TabLock,ns.TabLock.mine,ns.Cloud,ns.Cloud?.touch,...descriptors,...natureFormsKeys.map(k=>forms[k]),...natureTasteKeys.map(k=>tastes[k])];
+  if(descriptors.some(x=>typeof x!=='function')||natureFormsKeys.some(k=>typeof forms[k]!=='function')||natureTasteKeys.some(k=>typeof tastes[k]!=='function')||
+     natureGameKeys.some(k=>nurseryGetters.has(k)&&Object.getOwnPropertyDescriptor(g,k)?.set))return false;
+  const prior=natureValidated.get(ns);
+  if(prior){if(prior.refs.some((v,i)=>refs[i]!==v))return false;if(prior.proof===proof)return true;}
+  if(natureGameKeys.some((k,i)=>evoSource(descriptors[i])!==proof.game[k])||natureFormsKeys.some(k=>evoSource(forms[k])!==proof.forms[k])||
+     natureTasteKeys.some(k=>evoSource(tastes[k])!==proof.tastes[k])||!saveHooks(g))return false;
+  natureValidated.set(ns,{refs,proof});return true;
+ }catch{return false;}
+}
 function evolutionRuntime(ns,proof){
  try{
   if(!ns||!proof||!ns.Game||!ns.FORMS||!ns.DAYTIME)return false;
@@ -467,7 +515,7 @@ function localReceipt(ns,save,scopeOf,project){
     game.inSandbox()===false&&scopeOf(save)===scope&&lock.lost===false&&lock.mine()===true;
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor};
 })(globalThis);

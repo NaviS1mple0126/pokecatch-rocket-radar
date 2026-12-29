@@ -57,8 +57,8 @@
       // 但绝不调用尚未核实的 capFor、bagOk、expCandyXp 等帮助函数，也不提供操作入口。
       const reviewed=getBuild(),partial=!reviewed&&getOwnedRead?.()===true;
       if(!reviewed&&!partial){listScan=null;return null;}
-      const s=c?.save,partialScope=s&&scopeOf(s);
-      const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&sourceReady()===true&&getNamespace()?.Game?.S===s}:env(c);
+      const s=c?.save,partialScope=s&&scopeOf(s),nativeCandidates=partial&&s?getUiCandidates(s):null;
+      const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&(sourceReady()===true||!!nativeCandidates)&&getNamespace()?.Game?.S===s}:env(c);
       const offset=req.offset??0,limit=req.limit??100,at=now();
       if(!e?.ready||req.scope&&req.scope!==e.scope||!nat(offset)||!nat(limit)||limit<1||limit>100){listScan=null;return null;}
       const counts=partial&&e.s.items&&typeof e.s.items==='object'&&!Array.isArray(e.s.items)?P.counts(Object.fromEntries(P.ITEMS.map(k=>[k,e.s.items[k]??0]))):null;
@@ -68,7 +68,7 @@
       if(offset===0){
         listScan=null;let reason='当前库存';const raw=ownRows(e,text=>{reason=text;});
         if(!raw)return failure('成员记录暂不可核实：'+reason);
-        const rows=[],uiCandidate=getUiCandidates(e.s),slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
+        const rows=[],uiCandidate=partial?nativeCandidates:getUiCandidates(e.s),slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{

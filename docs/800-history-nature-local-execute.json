@@ -1,0 +1,270 @@
+{
+  "basis": "实际固定公开历史 Game/FORMS/TASTES、原生旅行输入、官方冻结、生产 MAIN；合成存档/时间，不接触玩家账号或网络",
+  "positive": [
+    {
+      "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "transport": {
+        "build": "a1d85fb417",
+        "holdout": true,
+        "digestCount": 81
+      },
+      "build": "a1d85fb417",
+      "actions": [
+        "rainbow",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor"
+      ],
+      "stockOnly": true,
+      "background": true,
+      "reload": true,
+      "purchasePaused": true,
+      "fakePurchaseRefused": true,
+      "oldIntentRefused": true
+    },
+    {
+      "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "transport": {
+        "build": "ce02d6d06a",
+        "holdout": true,
+        "digestCount": 80
+      },
+      "build": "ce02d6d06a",
+      "actions": [
+        "rainbow",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor",
+        "flavor"
+      ],
+      "stockOnly": true,
+      "background": true,
+      "reload": true,
+      "purchasePaused": true,
+      "fakePurchaseRefused": true,
+      "oldIntentRefused": true,
+      "realSandboxRefused": true
+    }
+  ],
+  "faults": [
+    {
+      "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "transport": {
+        "build": "a1d85fb417",
+        "holdout": true,
+        "digestCount": 81
+      },
+      "build": "a1d85fb417",
+      "rows": [
+        {
+          "kind": "rainbow",
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": false,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        }
+      ]
+    },
+    {
+      "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "transport": {
+        "build": "ce02d6d06a",
+        "holdout": true,
+        "digestCount": 80
+      },
+      "build": "ce02d6d06a",
+      "rows": [
+        {
+          "kind": "rainbow",
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": false,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "rainbow",
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        },
+        {
+          "kind": "flavor",
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "sameMs": true,
+          "packed": true,
+          "oldIntentRefused": true,
+          "purchasePaused": true
+        }
+      ]
+    }
+  ],
+  "mutants": {
+    "nativeTasteMutationDenied": true,
+    "nativeInventoryMutationDenied": true,
+    "unrelatedCloudDoesNotBlock": true,
+    "modifiedCodeExecuted": false
+  },
+  "node": {
+    "passed": 67,
+    "failed": 0
+  },
+  "chrome": "nature-local 模式已准备，实际 Windows Chrome 待跑",
+  "unknownPurchaseGrant": false
+}

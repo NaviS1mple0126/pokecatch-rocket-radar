@@ -1,6 +1,43 @@
 // 真实原生页面与正式 MAIN 运行路径；合成账号、道具及进度，不使用真实游戏玩家资产。
 'use strict';
-async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,inits,initErrors}){
+async function historicalGrowthScenario({data,T,game,N,seed,restore,expect,sleep,advance,inits,initErrors}){
+ async function localNature(){
+  const P=PCG_NATURE_PLANNER,uid='bulb',unknown=data.name==='app.ce02d6d06a.js',read=()=>N.natureStatus({uid,horizon:10});
+  const disk=()=>{const r=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY));return T.SaveWire?.unpack(r)??r;};
+  const owner=()=>T.App.current==='adventure'&&document.querySelector('#screen-adventure.active');
+  const compact=s=>({td:s.mons.find(x=>x.uid===uid)?.td??0,taste:s.mons.find(x=>x.uid===uid)?.taste??null,
+   stock:Object.fromEntries(P.ITEMS.map(k=>[k,s.items[k]??0])),bp:s.tower.bp});
+  expect(game.tastesOpen()&&game.S.travel.to.includes('unova')&&owner()&&typeof T.App.__historyFreeze==='function','原生旅行输入/官方冻结入口未就绪');
+  T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG.TASTES)&&Object.isFrozen(game.DEX),'真实原生规则未冻结');
+  const ready=async()=>{for(let i=0;i<400;i++){const s=read(),c=N.compatStatus();if(s?.safe&&s.mon?.eligible&&c?.capabilities?.some(x=>x.capability==='nature'&&x.state==='verified'))return s;await sleep(75);}throw Error('当前真实本地性格能力未核实 '+JSON.stringify({compat:N.compatStatus(),status:read()?.unsafeReason,frozen:Object.isFrozen(T.CONFIG.TASTES)}));};
+  let initial=await ready(),target=P.natureOf(initial.forecast[0].taste),scope=initial.scope,actions=[];
+  let cfg={scope,uid,enabled:true,target:{up:target.up,dn:target.dn,td:1,boost:.2},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:25,reserveRainbow:1,reserveFlavor:1,spentRainbow:0,spentFlavor:0,
+    ...(unknown?{purchaseCaps:{[P.RAINBOW]:1,[P.ITEM[target.up]]:1}}:{})};
+  let grant=N.natureArm(cfg);expect(grant?.ok&&(!unknown||grant.purchasePaused===true&&!initial.shop),'真实本地库存授予或购买隔离失败 '+JSON.stringify(grant));
+  let oldIntent;
+  for(let i=0;i<26;i++){const s=read(),p=P.plan(cfg,s,{now:s.observedAt});if(p.kind==='done')break;
+   expect(p.kind===(i===0?'rainbow':'flavor'),'真实原生性格计划偏离 '+JSON.stringify(p));const before=compact(disk()),result=N.natureAct(p.intent,grant.grant),after=compact(disk()),item=i===0?P.RAINBOW:P.ITEM[target.up];
+   expect(result?.called&&result.ok&&owner()&&JSON.stringify(after)===JSON.stringify(compact(game.S))&&after.stock[item]===before.stock[item]-1&&after.bp===before.bp,'真实本地性格消费或保存回执失败 '+JSON.stringify(result));
+   if(i===0)expect(JSON.stringify(result.after.mon.taste)===JSON.stringify(initial.forecast[0].taste),'真实彩虹与预报不一致');
+   oldIntent=p.intent;actions.push(p.kind);cfg={...cfg,spentRainbow:result.spentRainbow,spentFlavor:result.spentFlavor};
+  }
+  expect(actions.length>1&&game.getMon(uid).taste.up[target.up]===25&&game.getMon(uid).td===1&&owner(),'本地性格未按计划培养至25');
+  expect(N.natureAct(oldIntent,grant.grant)?.called===false,'旧性格操作重复');N.natureDisarm(grant.grant);game.load();game.S.adv.paused=true;
+  expect(game.getMon(uid).taste.up[target.up]===25&&game.getMon(uid).td===1&&owner(),'真实存档重载未保留性格/UID');
+  const input=JSON.parse(JSON.stringify(seed));input.lastTick=game.time();input.pension.tick=input.lastTick;restore(input);game.S.adv.paused=true;T.App.refresh();initial=await ready();target=P.natureOf(initial.forecast[0].taste);
+  cfg={...cfg,scope:initial.scope,target:{up:target.up,dn:target.dn,td:1},spentRainbow:0,spentFlavor:0};
+  if(unknown)cfg={...cfg,purchaseCaps:{[P.RAINBOW]:1,[P.ITEM[target.up]]:1}};
+  grant=N.natureArm(cfg);expect(grant?.ok&&(!unknown||grant.purchasePaused),'恢复后真实授权失败');
+  const plan=P.plan(cfg,initial,{now:initial.observedAt}),beforeRaw=localStorage.getItem(T.CONFIG.SAVE_KEY),before=compact(disk()),set=localStorage.setItem;let result;
+  expect(plan.kind==='rainbow','真实配额故障未对准彩虹');
+  try{localStorage.setItem=(k,v)=>{if(k===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,k,v);};result=N.natureAct(plan.intent,grant.grant);}
+  finally{localStorage.setItem=set;}
+  expect(result?.called&&result.ok===false&&localStorage.getItem(T.CONFIG.SAVE_KEY)===beforeRaw&&game.saveFailed===true&&game.getMon(uid).td===before.td+1&&owner(),'真实配额失败误报成功');
+  expect(N.natureAct(plan.intent,grant.grant)?.called===false,'待核实旧意图重复');game.load();game.S.adv.paused=true;
+  expect(JSON.stringify(compact(game.S))===JSON.stringify(before)&&owner(),'真实预留库存与旧保存不一致');
+  return {build:data.name,strict:true,backgroundNature:true,actions,documentNeverOpenedTower:true,stockOnly:true,unknownPurchasePaused:unknown?true:null,actualSaveReload:true,quotaFailureNoReplay:true};
+ }
+ if(data.mode==='nature-local')return localNature();
  const Np=PCG_NATURE_PLANNER,C=PCG_CANDY_PLANNER,uid='bulb',scope=N.liveScope(),unknown=data.name==='app.ce02d6d06a.js';
  const unova=T.STORY.REGIONS.find(r=>r.key==='unova');
  // 原生 tower Screen 在这两版没有 init，使用实际 render 与公开 DOM 检查入口。

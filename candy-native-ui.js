@@ -17,9 +17,9 @@
    const isForm=src(forms.isForm).match(/^([\w$]+)=>!!([\w$]+)\[\1\]$/),base=src(forms.baseOf).match(/^([\w$]+)=>([\w$]+)\[\1\]\?\.base\?\?\1$/);
    if(!isForm||!base||isForm[2]!==base[2]||!modal.includes('class="modal ${')||!modal.includes('class="modal-actions"'))return null;
    // 原生 itemSrc/itemName 及 modal button handler 须来自这组实际 UI 函数，而不是碰巧同名的 DOM。
-   const item=src(ui.itemSrc),title=src(ui.itemName);
-   if(!/^([\w$]+)=>[\w$]+\.PENSION\.BERRIES\[\1\]\?\.src\|\|\(\1==="link-cable"\?[\w$]+:\1==="coin"\?"assets\/ui\/coin-case\.png":`assets\/items\/\$\{\1\}\.png`\)$/.test(item)||!/^([\w$]+)=>[\w$]+\.ITEM_NAMES\[\1\]\|\|\1$/.test(title))return null;
-   return {detail,text,modal,ui,forms,baseOf:forms.baseOf,isForm:forms.isForm};
+   const item=src(ui.itemSrc),title=src(ui.itemName),monName=src(ui.monName);
+   if(!/^([\w$]+)=>[\w$]+\([\w$]+\.DEX\[\1\.id\]\.name\)\+\(\1\.shiny\?" "\+[\w$]+\(\):""\)$/.test(monName)||!/^([\w$]+)=>[\w$]+\.PENSION\.BERRIES\[\1\]\?\.src\|\|\(\1==="link-cable"\?[\w$]+:\1==="coin"\?"assets\/ui\/coin-case\.png":`assets\/items\/\$\{\1\}\.png`\)$/.test(item)||!/^([\w$]+)=>[\w$]+\.ITEM_NAMES\[\1\]\|\|\1$/.test(title))return null;
+   return {detail,text,modal,modalRef:ui.modal,itemName:ui.itemName,itemSrc:ui.itemSrc,monName:ui.monName,ui,forms,baseOf:forms.baseOf,isForm:forms.isForm};
   }catch{return null;}
  }
  const display=n=>n>=1e9?`${+(n/1e9).toFixed(1)}Md`:n>=1e6?`${+(n/1e6).toFixed(1)}M`:n>=1e3?`${+(n/1e3).toFixed(1)}k`:String(n);
@@ -31,14 +31,18 @@
   return (s.pension?.mons||[]).some(check)||(s.under?.slots||[]).some(x=>x?.mons!=null&&(!Array.isArray(x.mons)||x.mons.some(check)))||[s.tradeIn,s.tradeOut,...s.worldOuts||[],...s.mktOut||[]].some(x=>x?.mon&&check(x));
  }
  function create({getNamespace,context,scopeOf,sourceReady,ownedRead,allow,openDetail,hasModal,now=Date.now}){
-  let job=null,last=0,cached=null,checked=null;
-  const doc=root.document;for(const event of ['pointerdown','keydown'])doc.addEventListener(event,e=>{if(job&&job.phase!=='sent'&&e.isTrusted===true&&!e.target?.closest?.('#pc-hud'))job=null;},true);
+  let job=null,last=0,cached=null;
+  const doc=root.document;for(const event of ['pointerdown','keydown'])doc.addEventListener(event,e=>{if(job&&e.isTrusted===true&&!e.target?.closest?.('#pc-hud')){if(job.phase==='sent')job.interacted=true;else job=null;}},true);
   const visible=el=>!!el&&el.isConnected!==false&&!el.hidden&&!!el.getClientRects?.().length&&root.getComputedStyle?.(el)?.display!=='none';
-  function proof(){const ns=getNamespace(),f=ns?.UI?.monDetail;if(!ns||!allow()||!ownedRead())return null;if(f!==checked||cached?.ui!==ns.UI){checked=f;cached=inspect(ns);}return cached;}
+  function proof(){
+   const ns=getNamespace(),f=ns?.UI?.monDetail;if(!ns||!allow()||!ownedRead())return null;
+   if(cached){if(f!==cached.detail||ns.UI!==cached.ui||ns.UI.modal!==cached.modalRef||ns.UI.itemName!==cached.itemName||ns.UI.itemSrc!==cached.itemSrc||ns.UI.monName!==cached.monName||ns.FORMS!==cached.forms||ns.FORMS.baseOf!==cached.baseOf||ns.FORMS.isForm!==cached.isForm||!Object.isFrozen(ns.CONFIG)||!Object.isFrozen(ns.Game.DEX))return null;return cached;}
+   cached=inspect(ns);return cached;
+  }
   function identity(m,ns,p){const x=monShape(m);if(!x)return null;const displayId=p.baseOf(x.id);return nat(displayId)&&displayId>0&&ns.Game.DEX?.[displayId]&&ns.Game.DEX?.[x.id]?displayId:null;}
   function candidate(m,ns,p){try{return !!monShape(m)&&!m.lent&&m.level<100&&identity(m,ns,p)!=null;}catch{return false;}}
   // 用真实 baseOf 判定所有可见图鉴号/异色的重复。读取库存时只标记这一类原生候选，不推算上限/配方。
-  function candidates(s){const p=proof(),ns=getNamespace();if(!p||!Array.isArray(s?.mons))return null;const groups=new Map();for(const m of s.mons){const id=identity(m,ns,p);if(id!=null){const k=id+':'+m.shiny;groups.set(k,(groups.get(k)||0)+1);}}return m=>candidate(m,ns,p)&&groups.get(identity(m,ns,p)+':'+m.shiny)===1;}
+  function candidates(s){const p=proof(),ns=getNamespace();if(!p||sourceReady()!==true||ns?.Game?.S!==s||ns.TabLock?.lost!==false||ns.TabLock?.mine?.()!==true||!Array.isArray(s?.mons))return null;const groups=new Map();for(const m of s.mons){const id=identity(m,ns,p);if(id!=null){const k=id+':'+m.shiny;groups.set(k,(groups.get(k)||0)+1);}}return m=>candidate(m,ns,p)&&groups.get(identity(m,ns,p)+':'+m.shiny)===1;}
   function base(c,uid){
    const ns=getNamespace(),p=proof(),g=ns?.Game,s=c?.save;
    if(!p||!s||g.S!==s||sourceReady()!==true||doc.hidden||doc.hasFocus?.()!==true||ns.TabLock?.lost!==false||ns.TabLock?.mine?.()!==true||g.inSandbox?.()!==false||g.saveFailed!==false||c.adv?.pending||c.adv?.reward)return null;
@@ -50,7 +54,10 @@
   function intact(j){const b=base(context(),j.uid);return b&&b.s===j.s&&b.g===j.g&&b.m===j.m&&b.scope===j.scope&&b.p.detail===j.p.detail&&b.p.ui===j.p.ui&&b.p.baseOf===j.p.baseOf&&eq({mon:b.mon,stock:b.stock},j.before)?b:null;}
   const modalRoot=()=>doc.querySelector('#modal-root.open');
   function oneModal(selector){const r=modalRoot(),rows=r?.querySelectorAll('.modal');if(!r||!visible(r)||rows?.length!==1||!rows[0].matches(selector)||!visible(rows[0])||hasModal(x=>x===r))return null;return rows[0];}
-  function titleOK(el,b,isMax=false){if(!el)return false;const id=isMax?b.mon.id:b.displayId;return el.textContent.trim()===b.g.DEX[id].name&&!!el.querySelector('.shiny-mk')===b.mon.shiny;}
+  function titleOK(el,b,isMax=false){
+   if(!el)return false;const template=doc.createElement('template');template.innerHTML=b.p.monName({id:isMax?b.mon.id:b.displayId,shiny:b.mon.shiny});const expected=template.content;
+   return el.textContent.trim()===expected.textContent.trim()&&!!el.querySelector('.shiny-mk')===b.mon.shiny&&!!expected.querySelector('.shiny-mk')===b.mon.shiny;
+  }
   function policyUI(box,j){
    const size=[...box.querySelectorAll('.cmax-seg > button[data-big]')],want=size.filter(b=>b.dataset.big===(j.policy.bigFirst?'1':'0')),toggles=box.querySelectorAll('.cmax-rare'),rare=toggles[0];
    if(size.length!==2||want.length!==1||!size.some(b=>b.dataset.big==='0')||!size.some(b=>b.dataset.big==='1')||size.some(b=>!j.p.text.includes(src(b.onclick))||!src(b.onclick))||toggles.length>1||!!rare!==(j.before.stock[key]>0)||j.policy.rare&&j.before.stock[key]>0&&!rare||rare&&(!src(rare.onclick)||!j.p.text.includes(src(rare.onclick))))return false;
@@ -64,8 +71,8 @@
    const size=[...box.querySelectorAll('.cmax-seg > button[data-big]')],active=size.filter(x=>x.classList.contains('on')),rare=box.querySelectorAll('.cmax-rare'),hasRare=b.stock[key]>0,allowRare=rare[0]?.getAttribute('aria-checked')==='true';
    if(size.length!==2||active.length!==1||active[0].dataset.big!==(j.policy.bigFirst?'1':'0')||rare.length!==Number(hasRare)||hasRare&&(allowRare!==j.policy.rare||rare[0].getAttribute('aria-checked')!==String(j.policy.rare))||!!b.s.candyBig!==j.policy.bigFirst||hasRare&&!!b.s.candyRare!==j.policy.rare)return null;
    const wanted=keys.filter(k=>k!==key||hasRare),rows=[...box.querySelectorAll('.cmax-list > .dc-candy')],used=Object.fromEntries(keys.map(k=>[k,0])),seen=new Set();if(rows.length!==wanted.length)return null;
-   for(const r of rows){const path=r.querySelector(':scope > img')?.getAttribute('src'),k=wanted.find(x=>path==='assets/items/'+x+'.png'),v=r.querySelector(':scope > span')?.textContent?.trim();
-    if(!k||seen.has(k)||r.title!==(b.ns.ITEM_NAMES?.[k]||k)||r.querySelector(':scope > i')?.textContent?.trim()!==display(b.stock[k])||!(v==='—'||/^−[1-9][0-9]{0,2}$/.test(v)))return null;
+   for(const r of rows){const path=r.querySelector(':scope > img')?.getAttribute('src'),k=wanted.find(x=>path===b.p.itemSrc(x)&&path==='assets/items/'+x+'.png'),v=r.querySelector(':scope > span')?.textContent?.trim();
+    if(!k||seen.has(k)||r.title!==b.p.itemName(k)||r.querySelector(':scope > i')?.textContent?.trim()!==display(b.stock[k])||!(v==='—'||/^−[1-9][0-9]{0,2}$/.test(v)))return null;
     const n=v==='—'?0:Number(v.slice(1));if(n>Math.max(0,b.stock[k]-(j.reserve[k]||0))||r.classList.contains('on')!==(n>0))return null;seen.add(k);used[k]=n;
    }
    const all=box.querySelectorAll('.modal-actions > button'),button=box.querySelector('.modal-actions > button.btn.gold');
@@ -97,6 +104,18 @@
    if(!q||q.button!==j.offer.button||!eq(req.quote,q.quote)||!eq(j.offer.quote,q.quote)||!receipt(b)){job=null;return fail('原生方案、保存或按钮已变化，未调用');}
    j.phase='sent';j.expires=now()+15000;try{q.button.click();}catch{job=null;return unknown('原生确认调用结果待核实');}return {available:true,called:true,pending:true};
   }
+  // MAX 正常返回时仅关闭本轮实际同一唯一自有卡。原生进化/其他弹窗一律保留给玩家。
+  function finishOwnCard(j,c,after){
+   try{
+    if(j.interacted||doc.hidden||doc.hasFocus?.()!==true||sourceReady()!==true||j.ns.App.current!=='team'||!proof())return {};
+    const m=oneModal('.mon-modal'),card=m?.querySelector('.mon-card'),close=card?.querySelectorAll('.dc-head .dc-x'),current={...j,mon:after.mon};
+    // 去掉已满级限制，只验证仍是同一实际拥有个体、可见同基形态的唯一卡片。
+    if(!card||m.querySelectorAll('.mon-card').length!==1||card.querySelectorAll('.dc-head > button.dc-fav').length!==1||!titleOK(card.querySelector('.dc-head h2'),current)||Number(card.querySelector('.dc-sum b')?.textContent.trim())!==j.displayId||card.querySelector('.dc-facts .lvl')?.textContent.trim()!==j.ns.I18n.t('Nv. {n}',{n:after.mon.level})||
+       c.save.mons.filter(x=>j.p.baseOf(x.id)===j.displayId&&x.shiny===after.mon.shiny).length!==1||close?.length!==1||!visible(close[0])||!src(close[0].onclick)||!j.p.text.includes(src(close[0].onclick)))return {};
+    // 只复刻本次详情自然关闭，不强行切回冒险页（可能重新启动原生战斗循环）。
+    close[0].click();return {nativeCardClosed:!modalRoot()};
+   }catch{return {};}
+  }
   function poll(req){
    const j=job;if(!j||j.id!==req.token||j.phase!=='sent')return unknown('原生培养结果待核实');
    const c=context(),ns=getNamespace(),s=c?.save,g=ns?.Game,after=s&&shape(s,j.uid),old=j.before;
@@ -104,7 +123,7 @@
    const exact=after.mon.level===j.offer.quote.target&&after.mon.id===old.mon.id&&after.mon.shiny===old.mon.shiny&&keys.every(k=>old.stock[k]-after.stock[k]===j.offer.quote.use[k]);
    if(exact&&root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(ns,s,scopeOf,save=>{const v=shape(save,j.uid),m=save.mons?.find(x=>x.uid===j.uid);return v&&m?{...v,hp:m.hp??null,rank:m.rank??null,bigFirst:!!save.candyBig,rare:!!save.candyRare}:null;})===true&&!!s.candyBig===j.policy.bigFirst&&(old.stock[key]===0||!!s.candyRare===j.policy.rare)){
     // 本地回执与原生实际库存已证实，不关闭原生详情或后续进化弹窗。
-    job=null;return {available:true,called:true,ok:true,after:{scope:j.scope,...after},verifiedUse:j.offer.quote.use};
+    const view=finishOwnCard(j,c,after);job=null;return {available:true,called:true,ok:true,after:{scope:j.scope,...after},verifiedUse:j.offer.quote.use,...view};
    }
    if(now()>j.expires){job=null;return unknown('原生本地保存结果待核实，禁止重试');}return {available:true,called:true,pending:true};
   }

@@ -81,12 +81,12 @@
     return { available: true, evidence: { id: target, K, scope: request.scope, caught } };
   }
   // 显式点击图鉴“去进化”时只打开原生队伍电脑与个体卡片，不交易、不进化、不调整队伍。
-  function openDexMon(request,c) {
+  function openDexMon(request,c,localUi=false) {
     const now=Date.now(),game=namespace.Game,doc=root.document;
     const fail=reason=>({available:true,ok:false,reason});
     if(!Number.isSafeInteger(request.action)||request.action<=usedDexOpen||!Number.isSafeInteger(request.deadline)||request.deadline<now||request.deadline-now>500)return fail('请求已过期');
     usedDexOpen=request.action;
-    if(request.scope!==scope(c.save)||doc.hidden||doc.hasFocus?.()!==true||namespace.TabLock?.lost!==false||root.navigator?.onLine!==true||hasModal()||
+    if(request.scope!==scope(c.save)||doc.hidden||doc.hasFocus?.()!==true||namespace.TabLock?.lost!==false||!localUi&&root.navigator?.onLine!==true||hasModal()||
         c.adv.pending||c.adv.reward)return fail('等待当前账号前台及结算完成');
     if(typeof request.uid!=='string'||!request.uid.length||request.uid.length>128||!Number.isSafeInteger(request.species)||request.species<1||typeof request.shiny!=='boolean'||
       !Array.isArray(c.save.mons)||typeof game.getMon!=='function'||typeof namespace.App?.show!=='function'||typeof namespace.UI?.monDetail!=='function')return fail('个体或原生详情入口待核实');
@@ -277,9 +277,9 @@
   root.document.addEventListener('pointerdown',e=>{if(e.isTrusted&&Number.isSafeInteger(e.pointerId)&&!e.target?.closest?.('#pc-hud'))nurseryPointers.add(e.pointerId);},true);
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.document.addEventListener(event,e=>{if(e.isTrusted)nurseryPointers.delete(e.pointerId);},true);
   root.addEventListener('blur',()=>nurseryPointers.clear());
-  function nurserySourceReady(requireClock=true){
+  function nurserySourceReady(requireClock=true,requireOnline=true){
     const doc=root.document,catchUp=namespace.CatchUp;
-    return doc.prerendering!==true&&root.navigator?.onLine===true&&namespace.TabLock?.lost===false&&(requireClock===false||namespace.Clock?.sure===true)&&
+    return doc.prerendering!==true&&(!requireOnline||root.navigator?.onLine===true)&&namespace.TabLock?.lost===false&&(requireClock===false||namespace.Clock?.sure===true)&&
       namespace.Cloud?.checking===false&&namespace.Adventure?.simulating===false&&catchUp?.held===false&&catchUp?.busy===false&&
       catchUp?.pending===false&&catchUp?.launching===false;
   }
@@ -954,8 +954,8 @@
     activeScope=next;
   }
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('nature'),getPurchaseBuild:()=>verified('naturePurchase'),compatReason:()=>compatReason('nature'),context,scopeOf:scope,
-    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
-  const candyUi=()=>candyUiInstance||=root.PCG_CANDY_NATIVE_UI?.create({getNamespace:()=>namespace,context,scopeOf:scope,sourceReady:()=>nurserySourceReady(false),ownedRead:()=>!!(verified('ownedRoster')||verified('candy')),allow:()=>!verified('candyUse'),openDetail:openDexMon,hasModal});
+    sourceReady:()=>nurserySourceReady(),hasModal,idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','nature-local-v1'].includes(verified('nature')),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','nature-local-v1'].includes(verified('nature'))?['candy','bloc','fete','megaRaid','noel']:[]})});}
+  const candyUi=()=>candyUiInstance||=root.PCG_CANDY_NATIVE_UI?.create({getNamespace:()=>namespace,context,scopeOf:scope,sourceReady:()=>nurserySourceReady(false,false),ownedRead:()=>!!(verified('ownedRoster')||verified('candy')),allow:()=>!verified('candyUse'),openDetail:(r,c)=>openDexMon(r,c,true),hasModal});
   const candyNative=()=>candyNativeInstance||=root.PCG_CANDY_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('candy'),getOwnedRead:()=>!!verified('ownedRoster'),getXpRead:()=>!!verified('xpRead'),getUseBuild:()=>verified('candyUse'),getUiCandidates:s=>candyUi()?.candidates(s),getGrowthBuild:()=>verified('growth'),compatReason:()=>compatReason('candy'),context,scopeOf:scope,sourceReady:()=>nurserySourceReady(),idleReason:c=>root.PCG_NATURE_NATIVE.idleReason(c,{namespace,sourceReady:nurserySourceReady,hasModal,pointers:nurseryPointers,nativeVerified:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy'),extraScreens:['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(verified('growth'))&&verified('growth')===verified('candy')?['candy','bloc','fete','megaRaid','noel']:[]})});root.addEventListener('pagehide',()=>{natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();});
   root.document.addEventListener(requestEvent, event => {
     let request, result;

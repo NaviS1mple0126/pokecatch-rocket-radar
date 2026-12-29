@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [candy-ui-production]
+        mode: [candy-ui-production, candy-ui-panel, nature-local]
         build:
           - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
     env:

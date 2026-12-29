@@ -163,13 +163,14 @@
       const cfg=P().config(raw),e=env(c);
       if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
       if(!e.build)return fail(e.unsafeReason||'性格培养尚未核实当前游戏版本');
-      if(Object.keys(raw.purchaseCaps||{}).length&&!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
+      const purchasePaused=Object.keys(raw.purchaseCaps||{}).length>0&&!e.purchaseVerified;
+      if(purchasePaused&&e.build!=='nature-local-v1')return fail('原生方块购买规则待核实；现有库存仍可培养');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),
         allowRainbow:cfg.allowRainbow,allowFlavor:cfg.allowFlavor,maxRainbow:cfg.maxRainbow,maxFlavor:cfg.maxFlavor,
-        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0,...(cfg.purchaseCaps?{purchaseCaps:clone(cfg.purchaseCaps)}:{})}};
-      return {available:true,ok:true,grant:grant.id,expires:grant.expires};
+        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0,...(cfg.purchaseCaps&&e.purchaseVerified?{purchaseCaps:clone(cfg.purchaseCaps)}:{})}};
+      return {available:true,ok:true,grant:grant.id,expires:grant.expires,...(purchasePaused?{purchasePaused:true}:{})};
     }
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
     const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road,c?.adv?.tower&&c.save[c.adv.tower.kind??'tower']?.run]);
