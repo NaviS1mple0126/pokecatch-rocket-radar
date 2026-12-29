@@ -86,6 +86,20 @@ jobs:
           $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\after'
           node --experimental-websocket scripts/browser-smoke.cjs --ui-proof
           exit $LASTEXITCODE
+      - name: Baseline actual waiting and recheck components in Chrome
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-before'
+          node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:ROCKET_BASELINE" --spider-state-proof
+          exit $LASTEXITCODE
+      - name: Candidate actual waiting and recheck components in Chrome
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-after'
+          node --experimental-websocket scripts/browser-smoke.cjs --spider-state-proof
+          exit $LASTEXITCODE
       - name: Candidate navigation and offline functional browser scenarios
         if: success() || failure()
         shell: pwsh

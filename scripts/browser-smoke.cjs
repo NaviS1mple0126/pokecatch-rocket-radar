@@ -16,7 +16,7 @@ async function main() {
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout'), visualsOnly = flag('visuals');
   const coordinationOnly=flag('coordination'),soakOnly=flag('release-soak'),releaseUI=flag('release-ui'),startupOnly=flag('release-startup'),upgradeOnly=flag('release-upgrade');
-  const pageTest = ['nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('hud');
+  const pageTest = ['nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('spider-state-proof') || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
@@ -405,6 +405,7 @@ async function main() {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
       };
+      if(flag('spider-state-proof')){await require('./spider-state-proof.cjs')({controls,call,game,session:sourceSession,temp,root});await call('Browser.close');return;}
       if(flag('ui-proof')){await require('./ui-page-proof.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
       if(coordinationOnly){await require('./operation-browser-smoke.cjs')({controls,call,session:sourceSession,temp});await call('Browser.close');return;}
