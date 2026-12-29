@@ -28,10 +28,22 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  m.taste={h:'def',up:{atk:24},sw:{},n:0};m.td=1;state.items[Np.ITEM.atk]=0;state.tower.bp=200;
  const buyCfg={...cfg,target:{up:'atk',dn:'def',td:1,boost:.2},allowRainbow:false,maxRainbow:0,maxFlavor:1,reserveFlavor:0,purchaseCaps:{[Np.ITEM.atk]:1}};
  state.tower.eggs=[{}];const pending=nature();expect(!pending.shop?.prices?.[Np.ITEM.atk]&&Np.plan(buyCfg,pending,{now:pending.observedAt}).kind!=='purchase','待领塔蛋时错误补买');
- state.tower.eggs=[];const quote=nature(),purchase=Np.plan(buyCfg,quote,{now:quote.observedAt}),grant=N.natureArm(buyCfg);
+ state.tower.eggs=[];
+ // 第一次进入原生塔商店时 Guide.tipFor 可能显示真实新手指引。应保留原生阻塞，不替玩家自动关闭。
+ let guideProtected=false;
+ if(!game.S.tips?.tower){
+  const firstQuote=nature(),firstPlan=Np.plan(buyCfg,firstQuote,{now:firstQuote.observedAt}),firstGrant=N.natureArm(buyCfg);
+  expect(firstPlan.kind==='purchase'&&firstGrant?.ok,'初次塔页购买计划未准备好');
+  const refused=N.natureAct(firstPlan.intent,firstGrant.grant),guide=document.querySelector('#modal-root.open .gd-tip-modal .gd-ok');
+  expect(refused?.called===false&&guide&&game.S.tower.bp===200&&game.itemCount(Np.ITEM.atk)===0,'原生首次塔页指引未正确保护 '+JSON.stringify({refused,screen:T.App.current,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120)}));
+  guideProtected=true;N.natureDisarm(firstGrant.grant);
+  guide.click();await sleep(100);expect(!document.querySelector('#modal-root.open'),'原生指引未正常关闭');
+  T.App.show('adventure');game.S.adv.paused=true;
+ }
+ const quote=nature(),purchase=Np.plan(buyCfg,quote,{now:quote.observedAt}),grant=N.natureArm(buyCfg);
  expect(T.App.current==='adventure'&&purchase.kind==='purchase'&&grant?.ok,'原生跨页购买未授权 '+JSON.stringify({purchase,grant,shop:quote.shop}));
- const paid=N.natureAct(purchase.intent,grant.grant);
- expect(paid?.called&&paid.ok&&game.S.tower.bp===180&&game.itemCount(Np.ITEM.atk)===1&&T.App.current==='adventure','原生真实购买/返回失败 '+JSON.stringify({paid,screen:T.App.current,bp:game.S.tower.bp,stock:game.itemCount(Np.ITEM.atk)}));
+ const routeBefore=JSON.parse(JSON.stringify(game.S.adv)),paid=N.natureAct(purchase.intent,grant.grant);
+ expect(paid?.called&&paid.ok&&game.S.tower.bp===180&&game.itemCount(Np.ITEM.atk)===1&&T.App.current==='adventure','原生真实购买/返回失败 '+JSON.stringify({paid,screen:T.App.current,bp:game.S.tower.bp,stock:game.itemCount(Np.ITEM.atk),routeChanges:Object.keys(game.S.adv).filter(k=>JSON.stringify(game.S.adv[k])!==JSON.stringify(routeBefore[k])),status:nature()?.unsafeReason,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120)}));
  const stocked=save();expect(stocked.tower.bp===180&&stocked.items[Np.ITEM.atk]===1,'原生真实塔购买无保存回执');
  const after=nature(),feed=Np.plan(buyCfg,after,{now:after.observedAt}),fed=N.natureAct(feed.intent,grant.grant),final=save();
  expect(feed.kind==='flavor'&&fed?.called&&fed.ok&&final.tower.bp===180&&final.items[Np.ITEM.atk]===0&&final.mons.find(x=>x.uid===uid)?.taste?.up?.atk===25,'原生真实补买后喂食回执失败 '+JSON.stringify(fed));
@@ -43,6 +55,6 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  expect(fedCandy?.called&&fedCandy.ok&&fedCandy.verifiedUse?.['rare-candy']===2&&saved.mons.find(x=>x.uid===uid)?.level===22&&saved.items['rare-candy']===0,'真实原生糖果批次回执失败 '+JSON.stringify(fedCandy));
  expect(N.candyAct({scope,uid,before,recipe:use},ca.grant)?.called===false,'旧糖果配方被重放');N.candyDisarm(ca.grant);
  game.load();game.S.adv.paused=true;expect(game.getMon(uid).level===22&&game.getMon(uid).taste.up.atk===25&&game.S.tower.bp===180&&game.itemCount('rare-candy')===0,'原生存档重载不一致');
- return {build:data.name,strict:true,unknown:false,realNativeTowerCrossPage:true,screenAfter:T.App.current,natureStockAndWallet:true,level:22,oldReplayRejected:true,saveReloaded:true,initializedScreens:inits,initErrors};
+ return {build:data.name,strict:true,unknown:false,guideProtected,realNativeTowerCrossPage:true,screenAfter:T.App.current,natureStockAndWallet:true,level:22,oldReplayRejected:true,saveReloaded:true,initializedScreens:inits,initErrors};
 }
 module.exports={historicalGrowthScenario};
