@@ -83,24 +83,32 @@ function historicalRoadSandbox(){
    }if(chosen)break;
   }
   expect(chosen,'未找到实际合法明确目标');
-  initial.wildN=chosen.entryK;initial.adv.node=initial.adv.nodes.length-1;initial.adv.battle=null;restore(initial);
+  initial.wildN=chosen.entryK;initial.adv.node=0;initial.adv.battle=null;restore(initial);
+  // 从真实原生 setChapter 得到无战斗起点，而不是把存档直接推进至尚未结算的尾馆主。
+  expect(A.setChapter(0)===true,'源章原生初始化拒绝');
   const fresh=N.read(true),e=PCG_ENCOUNTERS.create(fresh,game.now()),entry=fresh.wildN;
+  expect(entry===chosen.entryK&&fresh.adv.chapter===0&&fresh.adv.node===0&&!game.S.adv.battle&&!fresh.adv.battle&&!PCG_MAP_ACTIONS.settling(fresh.adv),'源章不是原生无战斗间隙 '+JSON.stringify({K:entry,native:game.S.adv.battle?.kind,live:fresh.adv.battle?.kind,pending:fresh.adv.pending}));
+  const sourceNatural=U.natural(fresh,entry,chosen.K,e,ch=>PCG_ACTUAL_ODDS.create(fresh).eligible(ch,0));
+  expect(!sourceNatural?.candidates.some(r=>r.id===chosen.id&&r.probability>=chosen.probability),'原生源章已可自然遇到该固定目标，不应触发进图');
   let track={...chosen,entryPool:chosen.entries,scope:B.scope(fresh),manual:true,fixedTarget:true,restarted:false,lastBase:entry,contextKey:e.cacheKey()};
   const els=new Map(),get=k=>{if(!els.has(k))els.set(k,{});return els.get(k);};
   const reservation=PCG_ROAD_RESERVATION.create({get,remember(){},changed(){},clearTrack(){},view(){},current:()=>({save:N.read(),base:entry}),canChange:()=>true});
   expect(reservation.activateOrdinary(chosen,chosen.K,e.cacheKey(),0,fresh,entry,()=>true,true,true,1,false),'固定原K目标预约失败');
   let locked=false;
   const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>track,enabled:()=>reservation.canRun(N.read(),track),busy:()=>false,lock(on){if(on&&locked)return false;locked=on;return true;},collapse(){},refresh(){},clock:()=>game.now()});
-  const diagnose=()=>{const v=N.read();return {hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),online:navigator.onLine,blocked:PCG_MAP_ACTIONS.isBlocked(),modals:[...document.querySelectorAll('#modal-root.open, dialog:modal, [aria-modal=\"true\"]')].map(el=>({id:el.id,cls:String(el.className),title:el.textContent.slice(0,100),rects:el.getClientRects().length,visibility:getComputedStyle(el).visibility,display:getComputedStyle(el).display})),enabled:reservation.canRun(v,track),track:{safe:track.safe,natural:track.natural,normal:track.normal,precise:track.precise,deferred:!!track.deferred,K:track.K,entries:track.entries,origin:track.origin},base:PCG_ROAD_SHINY.wildBase(v),check:PCG_TRACKING.evaluate(track,v,v.wildN,PCG_ENCOUNTERS.create(v)),landing:PCG_TRACKING.landing(track,v,v.wildN),message:runner.message,critical:runner.critical,busy:runner.busy,locked}};
+  const diagnose=()=>{const v=N.read();return {hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),online:navigator.onLine,blocked:PCG_MAP_ACTIONS.isBlocked(),modals:[...document.querySelectorAll('#modal-root.open, dialog:modal, [aria-modal=\"true\"]')].map(el=>({id:el.id,cls:String(el.className),title:el.textContent.slice(0,100),rects:el.getClientRects().length,visibility:getComputedStyle(el).visibility,display:getComputedStyle(el).display})),enabled:reservation.canRun(v,track),track:{safe:track.safe,natural:track.natural,normal:track.normal,precise:track.precise,deferred:!!track.deferred,K:track.K,entries:track.entries,origin:track.origin},base:PCG_ROAD_SHINY.wildBase(v),nativeBattle:game.S.adv.battle?.kind??null,liveBattle:v.adv.battle?.kind??null,settling:PCG_MAP_ACTIONS.settling(v.adv),check:PCG_TRACKING.evaluate(track,v,v.wildN,PCG_ENCOUNTERS.create(v)),landing:PCG_TRACKING.landing(track,v,v.wildN),message:runner.message,critical:runner.critical,busy:runner.busy,locked}};
   const initialDiagnostic=diagnose();
   // 这里只在真实前台活动页进行测试。若已有原生弹窗或其他门槛，保留真实阻塞，不伪造可见性。
-  runner.pulse();for(let i=0;i<12;i++){await sleep(35);runner.pulse();}
+  // 让生产 runner 的 Promise 正常推进，但不让原生定时器抢占这一个已核实的无战斗间隙。
+  // 不关闭游戏保护／不改变循环代码；这是独立合成副本的单次合法窗口回放。
+  runner.pulse();for(let i=0;i<24;i++){await Promise.resolve();runner.pulse();}
   const goTrace=trace.slice(),goReply=goTrace.find(x=>x.type==='reply'&&x.called&&x.hasSave),after=N.read(true);
   let natural=U.natural(after,after.wildN,track.K,PCG_ENCOUNTERS.create(after),ch=>PCG_ACTUAL_ODDS.create(after).eligible(ch,track.tier));
-  const go={entry,K:track.K,id:track.id,trace:goTrace,chapter:after?.adv?.chapter,active:T.App.current,node:after?.adv?.node,screenActive:!!document.querySelector('#screen-adventure.active'),restarted:track.restarted,landingUnverified:!!track.landingUnverified,landingId:track.landingIndex,confirmedNatural:!!natural?.candidates.some(r=>r.id===track.id),failure:track.failure||null,initialDiagnostic,finalDiagnostic:diagnose()};
-  expect(goTrace.filter(x=>x.type==='request').length===1&&goReply&&go.chapter===1&&go.active==='adventure'&&go.screenActive&&go.node===0&&after.wildN===entry&&go.restarted&&!go.failure,'正式 runner 进章回执异常 '+JSON.stringify(go));
+  const first=after?.adv?.battle,actualFirst=first?.kind==='wild'&&first.wk===entry&&after.wildN===entry+1&&first.enemies?.some(m=>m.shiny&&m.id===track.id);
+  const go={entry,K:track.K,id:track.id,trace:goTrace,chapter:after?.adv?.chapter,active:T.App.current,node:after?.adv?.node,screenActive:!!document.querySelector('#screen-adventure.active'),restarted:track.restarted,landingUnverified:!!track.landingUnverified,landingId:track.landingIndex,confirmedNatural:!!natural?.candidates.some(r=>r.id===track.id),actualFirst:!!actualFirst,failure:track.failure||null,initialDiagnostic,finalDiagnostic:diagnose()};
+  expect(goTrace.filter(x=>x.type==='request').length===1&&goReply&&go.chapter===1&&go.active==='adventure'&&go.screenActive&&go.node===0&&(after.wildN===entry||actualFirst)&&go.restarted&&!go.failure,'正式 runner 进章回执异常 '+JSON.stringify(go));
   // 随机真实地图未命中时允许显示待核实，但不能伪造确认。完整正向还须同一目标实际落点。
-  expect(!go.landingUnverified&&go.confirmedNatural,'真实新地图未核实同一目标 '+JSON.stringify(go));
+  expect(!go.landingUnverified&&(go.confirmedNatural||actualFirst),'真实新地图未核实同一目标 '+JSON.stringify(go));
   stage='原生垫步';
   const padBuild=data.name!=='app.ce02d6d06a.js';
   restore(seed);A.setChapter(1);const chapter=JSON.parse(JSON.stringify(game.S));
