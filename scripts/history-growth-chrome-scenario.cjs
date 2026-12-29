@@ -34,8 +34,10 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  if(!game.S.tips?.tower){
   const firstQuote=nature(),firstPlan=Np.plan(buyCfg,firstQuote,{now:firstQuote.observedAt}),firstGrant=N.natureArm(buyCfg);
   expect(firstPlan.kind==='purchase'&&firstGrant?.ok,'初次塔页购买计划未准备好');
+  const firstRoute=JSON.parse(JSON.stringify(game.S.adv)),beforeTeam=JSON.stringify(game.S.team),beforeRoad=JSON.stringify(game.S.road);
   const refused=N.natureAct(firstPlan.intent,firstGrant.grant),guide=document.querySelector('#modal-root.open .gd-tip-modal .gd-ok');
-  expect(refused?.called===false&&guide&&game.S.tower.bp===200&&game.itemCount(Np.ITEM.atk)===0,'原生首次塔页指引未正确保护 '+JSON.stringify({refused,screen:T.App.current,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120)}));
+  const actual=nature(),changes=Object.fromEntries([...new Set([...Object.keys(firstRoute),...Object.keys(game.S.adv)])].filter(k=>JSON.stringify(firstRoute[k])!==JSON.stringify(game.S.adv[k])).map(k=>[k,[JSON.stringify(firstRoute[k])?.slice(0,150),JSON.stringify(game.S.adv[k])?.slice(0,150)]]));
+  expect(refused?.called===false&&guide&&game.S.tower.bp===200&&game.itemCount(Np.ITEM.atk)===0,'原生首次塔页指引未正确保护 '+JSON.stringify({refused,screen:T.App.current,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120),changes,teamSame:beforeTeam===JSON.stringify(game.S.team),roadSame:beforeRoad===JSON.stringify(game.S.road),saveSame:game.S===state,actual:{safe:actual?.safe,reason:actual?.unsafeReason,shop:actual?.shop,mon:actual?.mon,stock:actual?.stock},before:{shop:firstQuote.shop,mon:firstQuote.mon,stock:firstQuote.stock}}));
   guideProtected=true;N.natureDisarm(firstGrant.grant);
   guide.click();await sleep(100);expect(!document.querySelector('#modal-root.open'),'原生指引未正常关闭');
   T.App.show('adventure');game.S.adv.paused=true;
