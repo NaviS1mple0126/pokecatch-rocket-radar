@@ -91,10 +91,13 @@ function historicalRoadSandbox(){
   expect(reservation.activateOrdinary(chosen,chosen.K,e.cacheKey(),0,fresh,entry,()=>true,true,true,1,false),'固定原K目标预约失败');
   let locked=false;
   const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>track,enabled:()=>reservation.canRun(N.read(),track),busy:()=>false,lock(on){if(on&&locked)return false;locked=on;return true;},collapse(){},refresh(){},clock:()=>game.now()});
-  runner.pulse();for(let i=0;i<12;i++){await sleep(15);runner.pulse();}
+  const diagnose=()=>{const v=N.read();return {hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),online:navigator.onLine,blocked:PCG_MAP_ACTIONS.isBlocked(),modals:[...document.querySelectorAll('#modal-root.open, dialog:modal, [aria-modal=\"true\"]')].map(el=>({id:el.id,cls:String(el.className),title:el.textContent.slice(0,100),rects:el.getClientRects().length,visibility:getComputedStyle(el).visibility,display:getComputedStyle(el).display})),enabled:reservation.canRun(v,track),track:{safe:track.safe,natural:track.natural,normal:track.normal,precise:track.precise,deferred:!!track.deferred,K:track.K,entries:track.entries,origin:track.origin},base:PCG_ROAD_SHINY.wildBase(v),check:PCG_TRACKING.evaluate(track,v,v.wildN,PCG_ENCOUNTERS.create(v)),landing:PCG_TRACKING.landing(track,v,v.wildN),message:runner.message,critical:runner.critical,busy:runner.busy,locked}};
+  const initialDiagnostic=diagnose();
+  // 这里只在真实前台活动页进行测试。若已有原生弹窗或其他门槛，保留真实阻塞，不伪造可见性。
+  runner.pulse();for(let i=0;i<12;i++){await sleep(35);runner.pulse();}
   const goTrace=trace.slice(),goReply=goTrace.find(x=>x.type==='reply'&&x.called&&x.hasSave),after=N.read(true);
   let natural=U.natural(after,after.wildN,track.K,PCG_ENCOUNTERS.create(after),ch=>PCG_ACTUAL_ODDS.create(after).eligible(ch,track.tier));
-  const go={entry,K:track.K,id:track.id,trace:goTrace,chapter:after?.adv?.chapter,active:T.App.current,node:after?.adv?.node,screenActive:!!document.querySelector('#screen-adventure.active'),restarted:track.restarted,landingUnverified:!!track.landingUnverified,landingId:track.landingIndex,confirmedNatural:!!natural?.candidates.some(r=>r.id===track.id),failure:track.failure||null};
+  const go={entry,K:track.K,id:track.id,trace:goTrace,chapter:after?.adv?.chapter,active:T.App.current,node:after?.adv?.node,screenActive:!!document.querySelector('#screen-adventure.active'),restarted:track.restarted,landingUnverified:!!track.landingUnverified,landingId:track.landingIndex,confirmedNatural:!!natural?.candidates.some(r=>r.id===track.id),failure:track.failure||null,initialDiagnostic,finalDiagnostic:diagnose()};
   expect(goTrace.filter(x=>x.type==='request').length===1&&goReply&&go.chapter===1&&go.active==='adventure'&&go.screenActive&&go.node===0&&after.wildN===entry&&go.restarted&&!go.failure,'正式 runner 进章回执异常 '+JSON.stringify(go));
   // 随机真实地图未命中时允许显示待核实，但不能伪造确认。完整正向还须同一目标实际落点。
   expect(!go.landingUnverified&&go.confirmedNatural,'真实新地图未核实同一目标 '+JSON.stringify(go));

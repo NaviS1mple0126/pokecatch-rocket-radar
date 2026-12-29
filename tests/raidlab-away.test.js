@@ -126,10 +126,10 @@ test('原始固拉多新入包先于区域完成汇总时，保留捕获预测�
   }
 });
 
-test('异色超级团战在 zoneDone 前写入 cx/cxf 后直接退出：仅凭新确切入包和原生记录确认',async()=>{
-  for(const mode of ['exit','finalExit','won','forms','wrongForm','old','missing','wrong','nonShiny','noCapture','foreign','closed']){
-    const h=engine(),T=h.context.T,s=T.Game.S,id=73831,foe=mode==='forms'||mode==='wrongForm'?73832:id;
-    T.LegendZones.MEGA_ZONES=[{id}];T.LegendZones.get=()=>({id,forms:foe!==id});T.MegaRaid.boss=()=>id;
+test('普通与超级异色神兽在 zoneDone 前写入 cx/cxf 后直接退出：仅凭新确切入包和原生记录确认',async()=>{
+  for(const mega of [true,false])for(const mode of ['exit','finalExit','won','forms','wrongForm','old','missing','wrong','nonShiny','noCapture','foreign','closed']){
+    const h=engine(),T=h.context.T,s=T.Game.S,id=mega?73831:386,foe=mode==='forms'||mode==='wrongForm'?(mega?73832:38602):id;
+    T.LegendZones.MEGA_ZONES=mega?[{id}]:[];T.LegendZones.get=()=>({id,forms:foe!==id});T.MegaRaid.boss=()=>id;
     s.adv.zone={id,foe,elite:5,chroma:2};s.mons=[];
     T.Adventure.offline=span=>({
       progress:30240/span,done:mode==='finalExit',

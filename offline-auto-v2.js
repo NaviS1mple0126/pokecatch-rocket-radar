@@ -790,7 +790,7 @@
       }
       if ((j.roll || 0) >= j.limit) {
         const n=nativeStatus(),scope=rawScope(s),proofJob={...j,roll:0,limit:1};
-        const terminal=!!(rules?.restartableMega(proofJob,s,n,scope)||rules?.restartableChroma(proofJob,s,n,scope));
+        const terminal=!!(rules?.restartableMega(proofJob,s,n,scope)||rules?.restartableChroma(proofJob,s,n,scope)||rules?.terminalNormal(proofJob,s,n,scope));
         await failJob(j, '已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止',terminal); return;
       }
       if (!cfg.on || stopped || !same(j, parse(read())) || !stableGame()) return;

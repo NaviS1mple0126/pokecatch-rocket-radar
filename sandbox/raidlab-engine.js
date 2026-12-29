@@ -44,7 +44,7 @@ async function dispatch({name,args,source,save,dayfile}){
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
     const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
-    const received=megaReceipt(t,s,tick,span),ordinaryReceived=normalReceipt(t,s,tick,span)
+    const received=zoneCaptureReceipt(t,s,tick,span),ordinaryReceived=normalReceipt(t,s,tick,span)
     const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
     function forecast(ms,checkedMs){
@@ -67,7 +67,7 @@ async function dispatch({name,args,source,save,dayfile}){
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
         if(received){
           if(received(sim.sum))return forecast(ms,ms)
-          if(done||!s.adv?.zone)throw Error('超级团战副本已退出或完成，但缺少本次目标入包证据；不能据此判定活动结束或已捕获，请上线核对')
+          if(done||!s.adv?.zone)throw Error('神兽副本已退出或完成，但缺少本次目标入包证据；不能据此判定活动结束或已捕获，请上线核对')
         }else if(ordinaryReceived?.(sim.sum)||done&&captured(t))return forecast(ms,ms)
         if(sim.done||args.cut&&ms>args.cut)return forecast(null,ms)
         if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('离线副本已退出目标战斗，未确认捕获；请核对活动开放时间与当前捕获阶段')
@@ -246,7 +246,7 @@ function sweepBox({target,offers}){
   const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
   return {mons,bonus,friends,legends,...row.chroma?{enemyShinyBonus:chromaFoeBonus(row.foe)}:{}}
 }
-// 原生超级团战的普通 mc / 异色 cx、cxf 均可能先写入背包，随后直接退出，未发出 zoneDone。
+// 原生普通异色和超级团战的 mc / cx、cxf 均可能先写入背包，随后结算，尚未发出 zoneDone。
 // 仅用于副本预测。实际成功仍由上线后的存档回读判定。
 // 较早原生离线循环在 capture 成功时只记 level，下一个 zoneDone 才置 caught。
 // 捕获摘要与实际新入包同时成立时，普通神兽不必再耗费一个结算步；缺证据仍走原 zoneDone 路径。
@@ -272,12 +272,12 @@ function normalReceipt(t,s,tick,span){
       !!sum.captures?.some(m=>+m.id===foe&&m.where===where&&m.shiny===rows[0].shiny)
   }
 }
-function megaReceipt(t,s,tick,span){
-  const chroma=t.chroma&&T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)
+function zoneCaptureReceipt(t,s,tick,span){
+  const chroma=t.chroma===true
   if(t.kind!=='zone'||!t.mega&&!chroma)return null
   const zone=s.adv?.zone,foe=+(t.foe||t.id)
   if(+zone?.id!==t.id||+(zone.foe||zone.id)!==foe||zone.won||
-    (chroma?+zone.chroma!==2:!zone.mcap||zone.chroma))throw Error('未进入超级团战捕获阶段')
+    (chroma?+zone.chroma!==2:!zone.mcap||zone.chroma))throw Error('未进入异色或超级团战捕获阶段')
   const prior=new Set([...(s.mons||[]),...(s.pension?.mons||[]).map(row=>row?.mon)].map(m=>m?.uid))
   // 原生按区域是否存在轮换形态分别写 cx / cxf，不能拿其他形态的记录替代。
   const forms=chroma&&!!T.LegendZones.get?.(t.id)?.forms

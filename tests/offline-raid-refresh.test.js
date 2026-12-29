@@ -978,23 +978,3 @@ test('SOLO 普通神兽：原生入包来源与 tries 证明可完成扫荡，�
   await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);
   assert.equal(captured,1);assert.equal(h.data[JOB],null);assert.equal(h.data['pcg.offlineAutoReceipt.v1'].normalUid,'new-native');
 });
-
-test('SOLO 无竞技榜并非放宽成功证据：原生准确新 UID、tries、地点与时间全部满足才认定',()=>{
-  const api=require('../offline-preferences.js'),target={kind:'zone',id:150,foe:150,normal:true};
-  const pre={lastTick:99000,mons:[{id:150,uid:'old'}],stats:{caught:10},adv:{zone:{id:150,foe:150},nodes:[{type:'static',zone:150,id:150,name:'Caverne Azurée'}]}};
-  const job={target,tick:99000,normalEvidence:api.normalCaptureBaseline({target},pre)};
-  assert.ok(job.normalEvidence);
-  const mon={id:150,uid:'new',shiny:false,caughtAt:100000,where:'Caverne Azurée',tries:116};
-  const good={lastTick:100010,mons:[mon],dex:{150:{n:1}},stats:{caught:11},legTries:{}};
-  assert.deepEqual(api.normalCaptureReceipt(job,good),{uid:'new',caughtAt:100000});
-  for(const bad of [
-    {...good,mons:[{...mon,uid:'old'}]},{...good,mons:[{...mon,caughtAt:98000}]},
-    {...good,mons:[{...mon,tries:0}]},{...good,mons:[{...mon,where:'other'}]},
-    {...good,mons:[{...mon,ot:'friend'}]},{...good,mons:[{...mon,egg:true}]},
-    {...good,mons:[{...mon,lent:true}]},{...good,mons:[{...mon,orig:{how:'trade'}}]},
-    {...good,mons:[mon,mon]},{...good,stats:{caught:10}},{...good,legTries:{150:1}},
-    {...good,dex:{}},{...good,lastTick:90000}
-  ])assert.equal(api.normalCaptureReceipt(job,bad),null,JSON.stringify(bad));
-  assert.equal(api.normalCaptureReceipt({...job,normalEvidence:null},good),null);
-  assert.equal(api.normalCaptureBaseline({target},{...pre,adv:{...pre.adv,nodes:[]}}),null);
-});

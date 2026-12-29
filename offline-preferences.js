@@ -137,6 +137,18 @@
     if(found.length!==1||owned.filter(m=>m?.uid===found[0].uid).length!==1)return null;
     return {uid:found[0].uid,caughtAt:found[0].caughtAt};
   }
+  // 普通神兽没有 cx/mc。仅在先前保存了精确原生捕获节点及库存基准，且新存档总捕获计数未增加时确认本轮无入包。
+  function terminalNormal(j,s,n,scope){
+    const t=j?.target,b=j?.normalEvidence,r=n?.normalCapture,fresh=normalCaptureBaseline(j,s);
+    return !!(t?.normal===true&&!t.chroma&&!t.mega&&b&&fresh&&scope&&n?.scope===scope&&
+      n.lockKnown===true&&n.lost===false&&n.cloud===false&&n.catchup===false&&n.simulating===false&&
+      Number.isSafeInteger(j.tick)&&Number.isSafeInteger(b.tick)&&b.tick<=j.tick&&fresh.tick>j.tick&&
+      Number.isSafeInteger(r?.tick)&&r.tick>=fresh.tick&&r.id===b.id&&r.foe===b.foe&&
+      fresh.id===b.id&&fresh.foe===b.foe&&fresh.where===b.where&&fresh.caught===b.caught&&
+      Array.isArray(b.prior)&&b.prior.every(v=>typeof v==='string')&&
+      JSON.stringify([...b.prior].sort())===JSON.stringify([...fresh.prior].sort())&&
+      !normalCaptureReceipt(j,s)&&(!Number.isFinite(s.zoneWins?.[t.id]?.at)||s.zoneWins[t.id].at<=j.tick));
+  }
   function captureProof(j, s, sameAccount) {
     if (!sameAccount(j, s) || !Number.isFinite(j.tick) || !Number.isFinite(s.lastTick) || s.lastTick < j.tick) return false;
     const t = j.target;
@@ -184,6 +196,6 @@
     }
     return null;
   }
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,captureProof,ownsNormal,target};
+  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

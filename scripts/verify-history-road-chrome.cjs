@@ -86,7 +86,9 @@ async function main(){
   ws.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}};
   const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++next;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,sessionId}))});
   const ext=await call('Extensions.loadUnpacked',{path:extension});assert(ext.id,'临时扩展未加载');
-  const {targetId}=await call('Target.createTarget',{url:'chrome-extension://'+ext.id+'/history.html'}),{sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
+  const {targetId}=await call('Target.createTarget',{url:'chrome-extension://'+ext.id+'/history.html',background:false}),{sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
+  // Chrome 真实前台，不改 document.hidden；避免刚创建的标签页在背景导致正常安全拦截。
+  await call('Target.activateTarget',{targetId});await call('Page.bringToFront',{},sessionId);
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
   const rows=await evaluate('runHistory('+JSON.stringify(config)+')');

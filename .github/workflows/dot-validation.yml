@@ -66,6 +66,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-historical-road-runtime.cjs $dir | Tee-Object -FilePath "$env:RUNNER_TEMP/history-road-runtime.jsonl"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-offline-chroma-native.cjs @files | Tee-Object -FilePath "$env:RUNNER_TEMP/history-chroma.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:TEMP = $env:RUNNER_TEMP
@@ -93,6 +95,7 @@ jobs:
             ${{ runner.temp }}/history-nursery-writes.jsonl
             ${{ runner.temp }}/history-nursery-holdout.jsonl
             ${{ runner.temp }}/history-road-runtime.jsonl
+            ${{ runner.temp }}/history-chroma.jsonl
             ${{ runner.temp }}/regression.log
           retention-days: 5
   offline-native:

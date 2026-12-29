@@ -10,7 +10,7 @@ const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWit
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'today-harvest-ledger.js', 'today-harvest-background.js', 'operation-coordinator.js');
 testFiles.push('scripts/historical-bridge-harness.cjs');
 testFiles.push('scripts/audit-historical-nursery.cjs');
-testFiles.push('scripts/verify-historical-nursery.cjs');
+testFiles.push('scripts/verify-historical-nursery.cjs','scripts/verify-offline-chroma-native.cjs');
 testFiles.push('tests/fixtures/history-nursery-oracle.cjs');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs');
