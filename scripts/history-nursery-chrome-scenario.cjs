@@ -33,7 +33,7 @@ async function historicalNurseryScenario({data,T,game,N,expect,sleep,advance,ini
  expect(card&&host.querySelectorAll('.pc-nursery-slot.training').length===3,'正式插件卡片未显示实际三亲代和蛋位');
  expect(nativeEggs?.children.length>0,'实际原生孵化器DOM没有蛋');
  const oldIds=new Set(game.S.mons.map(m=>m.uid)),hatchAt=egg.hatchAt;advance(hatchAt+1000);
- expect(game.time()>=hatchAt&&game.eggReady(egg),'合成时钟未走原生就绪边界');
+ expect(game.time()>=hatchAt&&game.eggReady(egg),'合成时钟未走原生就绪边界 '+JSON.stringify({time:game.time(),hatchAt,sure:T.Clock?.sure,wall:Date.now(),steady:performance.now()}));
  const result=game.hatchEgg(egg.uid);
  expect(result?.mon&&result.mon.id===wanted.eggId&&result.mon.shiny===wanted.shiny&&!game.S.pension.eggs.some(x=>x.uid===egg.uid),'真实原生孵化与预测不同 '+JSON.stringify({wanted,result}));
  expect(game.S.stats.hatched===1,'原生孵化计数错误');

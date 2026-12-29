@@ -25,7 +25,20 @@ function historicalRoadSandbox(nurseryScenario){
   }
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
-  define(window,'fetch',async()=>forbid());for(const k of ['XMLHttpRequest','WebSocket','EventSource','Worker','SharedWorker','open'])define(window,k,forbid);
+  // 培育专项同步推进合成墙钟和 steady clock；仅原生 Clock 自己的 HEAD 可读取合成日期。
+  // 其余请求继续拒绝，不绕过 Clock.sure，不替换孵化条件。
+  if(data.mode==='nursery'){
+    const actualNow=performance.now.bind(performance);
+    define(performance,'now',()=>actualNow()+testNow-anchor);
+  }
+  define(window,'fetch',async(u,o)=>{
+    if(data.mode==='nursery'&&o?.method==='HEAD'&&o.cache==='no-store'&&typeof u==='string'){
+      const target=new URL(u,location.href);
+      if(target.origin===location.origin&&target.pathname===location.pathname&&/^\?clock=[a-z0-9]+$/.test(target.search))
+        return new Response(null,{status:200,headers:{date:new NativeDate(testNow).toUTCString()}});
+    }
+    return forbid();
+  });for(const k of ['XMLHttpRequest','WebSocket','EventSource','Worker','SharedWorker','open'])define(window,k,forbid);
   for(const k of ['indexedDB','caches'])define(window,k,undefined);
   define(navigator,'sendBeacon',()=>false);define(navigator,'serviceWorker',undefined);
   define(window,'setInterval',()=>0);define(window,'requestAnimationFrame',()=>0);
@@ -64,6 +77,7 @@ function historicalRoadSandbox(nurseryScenario){
   const T=seen.find(p=>typeof p.Adventure?.setChapter==='function'&&typeof p.Game?.load==='function');
   expect(T,'未捕获真实历史 namespace');
   const game=T.Game,A=T.Adventure,N=PCG_NATIVE_NAVIGATION,U=PCG_ROUTING,B=PCG_BERRIES;
+  if(data.mode==='nursery'){await T.Clock.ready();expect(T.Clock.sure===true,'原生合成校时未确认');}
   function restore(s){localStorage.setItem(key,JSON.stringify(s));game.load();game.setClock(null);expect(game.S.trainer.id===42,'隔离存档实际读取失败');}
   restore(seed);
   expect(T.TabLock?.lost===false,'原生页面活动权未就绪');
