@@ -22,6 +22,7 @@ module.exports=async({controls,call,game,session,temp,root})=>{
   const card=get('pc-track').querySelector('.pc-track-card'),r=host.getBoundingClientRect();
   return {candidate,K,recordK:reservation.record.K,needsNext:reservation.record.needsNext,text:card.textContent,state:card.dataset.state,rect:{x:r.x,y:r.y,width:r.width,height:r.height,scale:1}};
  })()`);
+ assert.ok(['0','1'].includes(process.env.PCG_EXPECT_CANDIDATE),'必须声明预期版本');assert.equal(road.candidate,process.env.PCG_EXPECT_CANDIDATE==='1','实际 DOM 控制器版本与证据目录不符');
  assert.equal(road.recordK,road.K);assert.equal(road.needsNext,!road.candidate);if(road.candidate)assert.match(road.text,/保留原闪点/);
  assert.ok(road.rect.width>0&&road.rect.height>0);let shot=await call('Page.captureScreenshot',{format:'png',clip:road.rect},session);fs.writeFileSync(path.join(folder,'fixed-target-wait.png'),Buffer.from(shot.data,'base64'));
  await controls(`document.getElementById('pcg-proof-road-state').remove();true`);
@@ -35,7 +36,7 @@ module.exports=async({controls,call,game,session,temp,root})=>{
   const host=document.getElementById('pc-offline-auto-v2-overlay'),q=id=>host.shadowRoot.getElementById(id),r=host.getBoundingClientRect();
   return {phase:q('phase')?.textContent||null,timeHidden:q('time').hidden,status:q('status').textContent,error:q('error').textContent,resumeVisible:!q('resume').hidden,stopVisible:!q('stop').hidden,resumeColor:getComputedStyle(q('resume')).backgroundColor,stopColor:getComputedStyle(q('stop')).backgroundColor,rect:{x:r.x,y:r.y,width:r.width,height:r.height,scale:1}};
  })()`);
- assert.ok(offline.timeHidden&&offline.resumeVisible&&offline.stopVisible);assert.match(offline.error,/不会重发/);if(road.candidate)assert.match(offline.phase,/待重新核对/);
+ assert.ok(offline.timeHidden&&offline.resumeVisible&&offline.stopVisible);assert.match(offline.error,/不会重发/);if(road.candidate)assert.match(offline.phase,/待重新核对/);else assert.equal(offline.phase,null,'基线不可加载候选阶段标签');
  shot=await call('Page.captureScreenshot',{format:'png',clip:offline.rect},session);fs.writeFileSync(path.join(folder,'offline-recheck.png'),Buffer.from(shot.data,'base64'));
  await controls('document.getElementById("pc-offline-auto-v2-overlay").remove();true');
  const unchanged=await game('localStorage.getItem("gachamon-save-v1")')===original;assert.ok(unchanged);

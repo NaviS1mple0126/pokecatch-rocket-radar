@@ -59,7 +59,13 @@ jobs:
           git worktree add --detach $baseline f19918bfc0064827df40a4144fee32ec6b4d819f
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $baseline
-          node scripts/restore-source-bytes.cjs
+          # GITHUB_SHA points to the candidate; explicitly restore the detached baseline HEAD.
+          node -e "require('./scripts/restore-source-bytes.cjs').restore(process.cwd(),'HEAD')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git rev-parse HEAD) -ne 'f19918bfc0064827df40a4144fee32ec6b4d819f') { throw 'Unexpected baseline commit' }
+          foreach ($file in @('road-reservation.js','offline-auto-v2.js','content.js')) {
+            if ((git hash-object --no-filters $file) -ne (git rev-parse "HEAD:$file")) { throw "Baseline bytes mismatch: $file" }
+          }
           Pop-Location
           $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
           $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
@@ -90,6 +96,7 @@ jobs:
         if: success() || failure()
         shell: pwsh
         run: |
+          $env:PCG_EXPECT_CANDIDATE = '0'
           $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-before'
           node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:ROCKET_BASELINE" --spider-state-proof
           exit $LASTEXITCODE
@@ -97,6 +104,7 @@ jobs:
         if: success() || failure()
         shell: pwsh
         run: |
+          $env:PCG_EXPECT_CANDIDATE = '1'
           $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\states-after'
           node --experimental-websocket scripts/browser-smoke.cjs --spider-state-proof
           exit $LASTEXITCODE
