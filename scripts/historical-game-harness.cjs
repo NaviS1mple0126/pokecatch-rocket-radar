@@ -15,7 +15,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false,sdkLifecycle=null}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -43,6 +43,11 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
    text=text.replace(fetchToken,'fetch:async(url,o)=>{if(o?.method!=="HEAD"||o.cache!=="no-store"||typeof url!=="string"||!url.startsWith("https://pokecatch-online.netlify.app/?clock=")||!Number.isFinite(clock.raidTime))return offline();return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()==="date"?new Date(clock.raidTime).toUTCString():null}}},')
     .replace(resultToken,'return {clock,savedCopy:()=>JSON.parse(data.get(key)||"null"),restore(text){');
   }
+  if(sdkLifecycle&&f==='sandbox/raidlab-runtime.js'){
+   // 合成 SDK 传输和游戏定时器，仅测试真实 auth 回调/登出等待。不执行其它定时任务。
+   text=text.replace('console:blank,supabase:blank','console:blank,supabase:globalThis.sdkFacade')
+    .replace("  const scope=new Proxy(world", "  world.setTimeout=sdkTimer;world.clearTimeout=id=>sdkGameTimers.delete(id);\n  const scope=new Proxy(world");
+  }
   if(fullModules&&f==='sandbox/raidlab-runtime.js'){
    const anchor='if(ui){';assert.equal(text.split(anchor).length,2,'UI 裁剪锚点变化');
    text=text.replace(anchor,'if(false){');
@@ -51,16 +56,28 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  }
 
  c.raw=new TextDecoder('utf-8',{fatal:true}).decode(raw);c.save=JSON.stringify(fixture);c.build=sha.slice(0,10);
+ if(sdkLifecycle){
+  assert(cloudMigration&&originalBusiness&&fullModules);
+  const vendor=fs.readFileSync(sdkLifecycle);assert.equal(crypto.createHash('sha256').update(vendor).digest('hex'),'8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7');
+  c.vendor=new TextDecoder('utf-8',{fatal:true}).decode(vendor);
+  run('initSdk(vendor)');
+ }
  if(cloudMigration){
   // 只有固定 ce02 原包及原样业务副本允许该探针；本机合成账号/内存 fake client。
   // 不替换迁移、提交、回执或本地落盘逻辑。不执行实际登录或远程请求。
-  assert(sha.startsWith('ce02d6d06a')&&originalBusiness&&fullModules,'Cloud 探针仅支持已定位原包');
-  const at=c.raw.indexOf('.Cloud=function(){'),end=c.raw.indexOf('return Gi}()',at);
+  const ce=sha.startsWith('ce02d6d06a'),later=sdkLifecycle&&sha.startsWith('a1d85fb417');
+  assert((ce||later)&&originalBusiness&&fullModules,'Cloud 探针仅支持已定位原包');
+  const at=c.raw.indexOf('.Cloud=function(){'),end=c.raw.indexOf(ce?'return Gi}()':'return xl}()',at);
   assert(at>=0&&end>at&&end-at<100000,'Cloud 私有闭包锚点变化');
-  assert(c.raw.slice(at,end).includes('function un(Me,da,Ha,Bs,yn,Un,u){if(Me.error?.message!=="moved"||Me.status!==503||X?.id!==u)return Me;'),'迁移函数锚点变化');
-  c.raw=c.raw.slice(0,end)+
-   'Gi.__migrationFixture={attach:(client,id)=>{T=client;X={id};Oo=id;rt=!0;St=!0;Et=!1;dt(!1)},switchOwner:id=>{X=id?{id}:null},mode:na,recover:un,submit:dn,active:()=>!!Pt,binding:()=>({owner:X?.id??null,baseOwner:$t()?.user??null,base:$t()?.base??null})};'+
-   c.raw.slice(end);
+  if(ce){
+   assert(c.raw.slice(at,end).includes('function un(Me,da,Ha,Bs,yn,Un,u){if(Me.error?.message!=="moved"||Me.status!==503||X?.id!==u)return Me;'),'迁移函数锚点变化');
+   c.raw=c.raw.slice(0,end)+
+   'Gi.__migrationFixture={readySDK:()=>{if(!X||!T)throw Error("SDK 尚未真实登入");Oo=X.id;rt=!0;St=!0;Et=!1;dt(!1);Ma()},attach:(client,id)=>{T=client;X={id};Oo=id;rt=!0;St=!0;Et=!1;dt(!1)},switchOwner:id=>{X=id?{id}:null},mode:na,recover:un,submit:dn,active:()=>!!Pt,binding:()=>({owner:X?.id??null,baseOwner:$t()?.user??null,base:$t()?.base??null})};'+c.raw.slice(end);
+  }else{
+   assert(c.raw.slice(at,end).includes('function Mn(xe,ca,o,z,Pe,ot,Qt){if(!Wa("moved",xe.error,xe.status)||j?.id!==Qt)return xe;'),'a1d 迁移函数锚点变化');
+   c.raw=c.raw.slice(0,end)+
+   'xl.__migrationFixture={readySDK:()=>{if(!j||!C)throw Error("SDK 尚未真实登入");En=j.id;at=!0;yt=!0;Et=!1;ra(!1);wa()},mode:Kt,submit:po,active:()=>!!Ot,binding:()=>({owner:j?.id??null,baseOwner:St()?.user??null,base:St()?.base??null})};'+c.raw.slice(end);
+  }
  }
 
  run('specializeRaid=x=>x;const runtime=boot('+(fullModules?'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)':'raw')+',save);runtime.restore(save);');

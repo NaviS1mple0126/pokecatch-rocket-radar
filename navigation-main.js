@@ -28,7 +28,7 @@
   root.addEventListener('pagehide', event => {
     pageParked=true;nurseryGrant=null;restore();
     if(event.persisted===true&&!pageGone)compat?.scopeChanged?.();
-    else {pageGone=true;compat?.dispose?.();}
+    else {pageGone=true;compat?.dispose?.();accountEpoch?.dispose?.();}
   });
   root.addEventListener('pageshow', event => {if(event.persisted===true&&!pageGone)pageParked=false;});
   function context() {
@@ -352,7 +352,7 @@
       try{
         Promise.resolve(game.openEgg(request.uid)).then(reply=>{
           if(nurseryEggPending!==token)return;
-          const after=context(),q=after?.save?.pension,same=after&&scope(after.save)===token.scope&&after.save.stats?.hatched===token.hatched&&
+          const after=context();syncCompatScope(after);const q=after?.save?.pension,same=after&&scope(after.save)===token.scope&&after.save.stats?.hatched===token.hatched&&
             nurseryGrant?.id===token.grant&&namespace.TabLock?.lost===false&&Array.isArray(q?.mons)&&Array.isArray(q?.eggs)&&
             JSON.stringify(q.mons.map(x=>x?.mon?.uid))===JSON.stringify(token.previous)&&JSON.stringify(q.eggs.map(e=>e?.uid))===JSON.stringify(token.oldEggs);
           const found=same&&q.eggs.find(e=>e.uid===token.uid&&e.k===token.k&&e.id===token.id&&e.laidAt===token.laidAt&&e.hatchAt===token.hatchAt);
@@ -363,7 +363,7 @@
           }else if(found&&reply?.ok===false&&['net','off'].includes(reply.wait)&&!('so' in found)&&!('shiny' in found)){
             const at=Date.now();nurseryResolveState.set(key,'retry');nurseryResolveWait.set(key,{k:token.k,id:token.id,laidAt:token.laidAt,hatchAt:token.hatchAt,at,until:at+15000});
           }else nurseryResolveState.set(key,'failed');
-        }).catch(()=>nurseryResolveState.set(key,'failed')).finally(()=>{if(nurseryEggPending===token)nurseryEggPending=null;});
+        }).catch(()=>{if(nurseryEggPending===token)nurseryResolveState.set(key,'failed');}).finally(()=>{if(nurseryEggPending===token)nurseryEggPending=null;});
         return {available:true,called:true,ok:true,uid:request.uid};
       }catch{nurseryResolveState.set(key,'failed');nurseryEggPending=null;return {available:true,called:true,ok:false};}
     }
@@ -906,12 +906,20 @@
     }
   }
   let candyNativeInstance=null,natureNativeInstance=null;
-  let activeScope=null;
+  let activeScope=null,accountEpoch=null;
+  function revokeAccountGrants(){
+    compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();
+  }
   function syncCompatScope(c){
+    // 原生账号和本地存档决定临时授权世代。普通 Cloud 通知/同账号刷新不暂停长期繁育；
+    // 短命消费凭证或在途孵化确认必须重新核对，避免迟到回执跨认证会话。
+    accountEpoch||=root.PCG_CLOUD_ACCOUNT_EPOCH?.create({getNamespace:()=>namespace,onChange:change=>{
+      if(change.cloudChanged||change.ownerChanged||change.saveChanged){revokeAccountGrants();return;}
+      if(change.sessionRefChanged){natureNativeInstance?.reset();candyNativeInstance?.disarm();if(nurseryEggPending)nurseryGrant=null;}
+    }});
+    accountEpoch?.sync();
     const s=c?.save||namespace?.Game?.S,next=s?.trainer?.id!=null&&s.trainer.since!=null?scope(s):null;
-    if(activeScope!==null&&next!==activeScope){
-      compat?.scopeChanged?.();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();
-    }
+    if(activeScope!==null&&next!==activeScope)revokeAccountGrants();
     activeScope=next;
   }
   function natureNative(){return natureNativeInstance||=root.PCG_NATURE_NATIVE?.create({getNamespace:()=>namespace,getBuild:()=>verified('nature'),getPurchaseBuild:()=>verified('naturePurchase'),compatReason:()=>compatReason('nature'),context,scopeOf:scope,

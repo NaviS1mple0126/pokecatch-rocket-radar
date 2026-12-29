@@ -39,18 +39,20 @@ async function historicalNurseryScenario({data,T,game,N,expect,sleep,advance,ini
  expect(game.S.stats.hatched===1,'原生孵化计数错误');
  if(!result.duplicate)expect(!oldIds.has(result.mon.uid)&&game.S.mons.some(x=>x.uid===result.mon.uid),'真实原生新个体无入库回执');
  expect(game.hatchEgg(egg.uid)===null&&game.S.stats.hatched===1,'原生重复收蛋未拦截');
+ const liveEggs=game.S.pension.eggs.map(x=>x.uid),sameEggs=rows=>Array.isArray(rows)&&JSON.stringify(rows.map(x=>x.uid))===JSON.stringify(liveEggs)&&!rows.some(x=>x.uid===egg.uid);
  const raw=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY)),saved=T.SaveWire?.unpack(raw)??raw;
- expect(saved?.stats?.hatched===1&&saved.pension?.eggs?.length===0&&game.saveFailed===false,
+ // 原生 hatch 先推进 pensionTick，期间可能又产出新蛋。核对原 UID 已收取与新蛋位一致。
+ expect(saved?.stats?.hatched===1&&sameEggs(saved.pension?.eggs)&&game.saveFailed===false,
   '原生保存回执缺失 '+JSON.stringify({rawKeys:Object.keys(raw||{}).slice(0,24),savedHatched:saved?.stats?.hatched,savedEggs:saved?.pension?.eggs?.length,saveFailed:game.saveFailed,savedAt:game.savedAt,lock:T.TabLock?.mine(),time:game.time()}));
- game.load();game.S.adv.paused=true;expect(game.S.stats.hatched===1&&game.S.pension.eggs.length===0,'原生保存重载未保留孵化结果');
+ game.load();game.S.adv.paused=true;expect(game.S.stats.hatched===1&&sameEggs(game.S.pension.eggs),'原生保存重载未保留孵化结果');
  T.App.refresh();
- const next=fresh();expect(next?.complete&&next.eggs.length===0,'生产桥未刷新真实蛋位');
- host.innerHTML=M.render(M.project(next,scope,Date.now()));
- expect(!host.querySelector('[data-egg-slot="0"]'),'插件卡片保留旧蛋位');
+ const next=fresh();expect(next?.complete&&sameEggs(next.eggs),'生产桥未刷新真实蛋位');
+ const afterModel=M.project(next,scope,Date.now());host.innerHTML=M.render(afterModel);
+ expect(afterModel.kind==='ready'&&sameEggs(afterModel.eggs)&&host.querySelectorAll('[data-egg-slot]').length===liveEggs.length,'插件卡片保留旧蛋位或遗漏新蛋');
  const unchecked=data.name==='app.ce02d6d06a.js',write=cap?.capabilities?.find(r=>r.capability==='nurseryExecute')?.state??null;
  if(unchecked)expect(write==='paused','未知构建意外恢复未核实写权限');
  return {build:data.name,strict:true,actualScreen:T.App.current,initializedScreens:inits,initErrors,verifiedFutureRows:table.rows.length,
-  nativeEgg:{species:result.mon.id,shiny:result.mon.shiny,serial:wanted.eggIndex??table.eggIndex,duplicate:!!result.duplicate,saved:true},nativeScreen:true,productionCard:true,refresh:true,readOnlyUnchanged:true,
+  nativeEgg:{species:result.mon.id,shiny:result.mon.shiny,serial:wanted.eggIndex??table.eggIndex,duplicate:!!result.duplicate,saved:true},nativeScreen:true,productionCard:true,refresh:true,newEggsDuringHatch:liveEggs.length,readOnlyUnchanged:true,
   nativeRepeatRejected:true,writeCapability:write,clockSure:T.Clock?.sure===true,scopeUnchanged:next.scope===scope,
   limits:'原生合成时钟和受控直接原生动作仅生成结果 oracle，不把直接调用当作插件写授权或真实玩家操作。'};
 }

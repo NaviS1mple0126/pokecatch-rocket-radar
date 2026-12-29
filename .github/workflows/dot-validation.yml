@@ -8,6 +8,27 @@ concurrency:
   group: rocket-candidate-validation
   cancel-in-progress: false
 jobs:
+  windows-regression:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/restore-source-bytes.cjs
+      - run: node scripts/check.cjs
+      - name: Full Windows regression
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          node --test --test-reporter=tap @cases
+          exit $LASTEXITCODE
+      - run: node scripts/package.cjs
   nursery-native:
     runs-on: windows-latest
     timeout-minutes: 35
@@ -17,6 +38,9 @@ jobs:
         build:
           - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
           - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682'
+          - 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4'
+          - 'a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623'
     env:
       PCG_HISTORY_MODE: nursery
       NATIVE_SHA: ${{ matrix.build }}

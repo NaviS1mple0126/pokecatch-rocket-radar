@@ -173,6 +173,7 @@
         "native-execution-compat-data.js",
         "native-execution-compat.js",
         "native-capabilities.js",
+        "cloud-account-epoch.js",
         "native-prediction-contract.js",
         "native-padding-contract.js",
         "native-trade-contract.js",
