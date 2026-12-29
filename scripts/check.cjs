@@ -12,7 +12,7 @@ testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs');
 testFiles.push('scripts/operation-browser-smoke.cjs');
 testFiles.push('scripts/release-soak-smoke.cjs');
-testFiles.push('scripts/release-ui-smoke.cjs','scripts/ui-page-proof.cjs');
+testFiles.push('scripts/release-ui-smoke.cjs','scripts/ui-page-proof.cjs','scripts/spider-state-proof.cjs');
 testFiles.push('scripts/release-benchmark.cjs');
 testFiles.push('scripts/release-startup.cjs');
 testFiles.push('scripts/release-upgrade-smoke.cjs');
