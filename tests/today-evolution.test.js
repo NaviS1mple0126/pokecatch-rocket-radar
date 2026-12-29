@@ -190,4 +190,8 @@ test('未知构建的狭义等级提示单独标注，零条不能暗示全部�
  view.render(null,null,{evolution:partial},scope);
  A.match(get('#pc-today-evolution-proof').textContent,/普通等级\/自有进化石进化 0 种.*其他条件待核实/);A.doesNotMatch(get('#pc-today-evolution-proof').textContent,/缺道具/);
  A.equal(get('#pc-today-evolution').hidden,true);
+ view.render(null,null,{evolution:{...partial,count:1,trainingCount:1,entries:[{uid:'mudkip',id:258,to:259,kind:'training',level:5,required:16,when:null,ready:false,bonus:true}]}},scope);
+ A.equal(get('#pc-today-evolution').hidden,false);
+ A.match(get('#pc-today-evolution-proof').textContent,/进化 0 种.*待培养 1 种.*其他条件待核实/);
+ A.match(get('#pc-today-evolution-text').textContent,/去培养.*水跃鱼.*5→16/);
 });

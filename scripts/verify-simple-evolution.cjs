@@ -18,7 +18,7 @@ function compareNative(){
   const e=T.EVOLUTIONS[id][0];own.id=id;
   const region=T.STORY.REGIONS.find(r=>r.key&&r.dex&&e.to>=r.dex[0]&&e.to<=r.dex[1]);
   for(const open of [true,false])for(const level of [e.level-1,e.level,e.level+1]){
-   region.open=open;own.level=level;const before=JSON.stringify(s),v=read(),native=g.levelEvolution(own)?.to??null,plugin=v?.entries?.[0]?.to??null;
+   region.open=open;own.level=level;const before=JSON.stringify(s),v=read(),native=g.levelEvolution(own)?.to??null,plugin=v?.entries?.find(x=>x.ready)?.to??null;
    check(v?.partial===true&&native===plugin&&JSON.stringify(s)===before,'真实 MAIN 读取不匹配 '+JSON.stringify({id,open,level,native,plugin,v}));
    if(plugin!==null){check(v.entries[0].bonus===false&&v.entries[0].kind==='level'&&v.entries[0].ready,'误标属性收益或培养');positives++;}cases++;
   }

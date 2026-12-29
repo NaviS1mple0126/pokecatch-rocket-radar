@@ -2,7 +2,8 @@
 // 不是兼容放行器，不执行真实认证，不证明完整云迁移等价。
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{openHistoricalGame}=require('./historical-game-harness.cjs');
-const checked=['a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'];
+const training=['a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'];
+const additional=['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'];
 function sourceAudit(raw){
  const at=raw.indexOf('.Cloud=function(){'),end=raw.indexOf('.Gifts=function(){',at);assert(at>=0&&end>at&&end-at<100000);const s=raw.slice(at,end);
  const one=re=>{const xs=[...s.matchAll(new RegExp(re.source,'g'))];assert.equal(xs.length,1,re.source);return xs[0]},esc=x=>x.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&');
@@ -22,11 +23,12 @@ function local(names){
  const check=(v,m)=>{if(!v)throw Error(m)},prior=memoryStorage,key=T.CONFIG.SAVE_KEY;let backing,watch=false,writes=[],rt;
  memoryStorage=data=>{if(data.has(key)){backing=data;const real=data.set.bind(data);data.set=(k,v)=>{if(watch)writes.push(k);return real(k,v)}}return prior(data)};
  // 独立测试探针：保存时已签出但仍有待处理 rush 的私有输入；不替换原生 touch/提交。
- const at=raw.indexOf('.Cloud=function(){'),tail=raw.indexOf('.Gifts=function(){',at),block=raw.slice(at,tail),end=block.lastIndexOf('return ');
- const m=block.slice(end).match(/^return ([\w$]+)\}\(\)/);check(m,'原生 Cloud 导出锚点');
+ const at=raw.indexOf('.Cloud=function(){'),tail=raw.indexOf('.Gifts=function(){',at),block=raw.slice(at,tail),point=block.indexOf('get user(){');
+ check(point>=0&&block.indexOf('get user(){',point+1)<0,'原生 Cloud 导出 getter 锚点');
  const {owner,pending,ready,last,interval,client}=names;
- const probe='let __testCloudCalls=0;'+m[1]+'.__localTouchProbe={prime:()=>{if('+owner+')throw Error("非签出场景");'+client+'={rpc(){__testCloudCalls++;throw Error("测试禁止 RPC")},from(){__testCloudCalls++;throw Error("测试禁止表请求")}};'+pending+'=!0;'+ready+'=!0;'+last+'=0},state:()=>({pending:'+pending+',ready:'+ready+',last:'+last+',interval:'+interval+'(),owner:!!'+owner+',calls:__testCloudCalls})};';
- const hooked=raw.slice(0,at+end)+probe+raw.slice(at+end);
+ // 两种真实导出（return 对象字面量、命名对象）均仅插入探针属性而不改现有属性。
+ const probe='__localTouchProbe:{prime(){if('+owner+')throw Error("非签出场景");'+client+'={calls:0,rpc(){this.calls++;throw Error("测试禁止 RPC")},from(){this.calls++;throw Error("测试禁止表请求")}};'+pending+'=!0;'+ready+'=!0;'+last+'=0},state(){return {pending:'+pending+',ready:'+ready+',last:'+last+',interval:'+interval+'(),owner:!!'+owner+',calls:'+client+'?.calls??0}}},';
+ const hooked=raw.slice(0,at+point)+probe+raw.slice(at+point);
  const x=PCG_OFFLINE_COMPAT.sourceWithoutStartup(hooked),original=x.slice(0,-8)+officialFreezeHook+x.slice(-8);
  try{rt=boot(original,save);rt.restore(save)}finally{memoryStorage=prior}
  globalThis.localStorage={getItem:k=>rt.getSaveRaw(k)};
@@ -53,11 +55,11 @@ function local(names){
  return {out,officialFreeze:true,network:false};
 }
 if(require.main===module){
- const files=process.argv.slice(2);assert.equal(files.length,2);
+ const args=process.argv.slice(2),held=args[0]==='--additional',files=held?args.slice(1):args,checked=held?additional:training;assert.equal(files.length,checked.length);
  for(const [i,f] of files.entries()){
   const data=fs.readFileSync(f),sha=crypto.createHash('sha256').update(data).digest('hex');assert.equal(sha,checked[i]);const src=new TextDecoder('utf-8',{fatal:true}).decode(data);
   const proof=sourceAudit(src),names=proof.fixtureNames;delete proof.fixtureNames;
   const lab=openHistoricalGame(f,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true,officialEvolutionFreeze:true,modules:['native-execution-compat.js']});
-  console.log(JSON.stringify({sha,static:proof,runtime:lab.runJSON('('+local.toString()+')('+JSON.stringify(names)+')'),grants:[],scope:'签出实际公开接口与原生同步保存副作用；不验证云服务或完整 Cloud 迁移等价'}));
+  console.log(JSON.stringify({sha,additionalHistoricalReplay:held,static:proof,runtime:lab.runJSON('('+local.toString()+')('+JSON.stringify(names)+')'),grants:[],scope:'签出实际公开接口与原生同步保存副作用；不验证云服务或完整 Cloud 迁移等价'}));
  }
 }

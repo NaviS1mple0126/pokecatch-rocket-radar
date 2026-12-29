@@ -27,13 +27,30 @@ async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,ini
  get('evolution-first').focus({preventScroll:true});
  m.level=15;get('evolution-first').click();
  expect(clicked?.ok===false&&clicked.reason.includes('进化条件')&&T.App.current==='adventure'&&!document.querySelector('#modal-root.open'),'旧提示未真正检查条件 '+JSON.stringify({clicked,diagnose:diagnose()}));
+ async function exactDetail(row){
+  get('evolution-first').focus({preventScroll:true});const opened=N.openEvolution(row);
+  // 原生 UI.monDetail 的 Ea→wt 使用 Promise 串行模态队列，真实 DOM 在后续微任务提交。
+  let card;for(let i=0;i<30;i++){
+   card=document.querySelector('#modal-root.open .mon-modal .mon-card');
+   if(card)break;await sleep(100);
+  }
+  expect(opened?.ok&&T.App.current==='team'&&document.querySelector('#screen-team.active')&&card&&Number(card.querySelector('.dc-sum b')?.textContent.trim())===row.id,'真实原生详情未打开确切个体 '+JSON.stringify({opened,screen:T.App.current,card:card?.querySelector('.dc-sum')?.textContent,diagnose:diagnose()}));
+  return card;
+ }
+ m.level=5;expect(game.capFor(m)>=16&&game.shinyDexIds(hoenn).includes(259)&&!game.shinyGot(259),'真实水跃鱼培养上限或加成夹具不成立');
+ const training=N.evolutionSummary(),trainingModel=ui.render(null,null,{evolution:training},scope);
+ const trainingIndex=trainingModel.evolution.entries.findIndex(x=>x.uid==='waterkip'&&x.kind==='training'&&x.level===5&&x.required===16&&!x.ready&&x.bonus);
+ expect(trainingIndex>=0,'今日行动缺少真实可培养提示 '+JSON.stringify({training,cap:game.capFor(m)}));
+ for(let i=0;i<trainingIndex;i++)get('evolution-next').click();
+ expect(get('evolution-text').textContent.includes('去培养'),'实际今日行动没有显示去培养');
+ m.level=6;get('evolution-first').click();expect(clicked?.ok===false&&clicked.reason.includes('进化条件')&&T.App.current==='adventure','旧培养等级仍可打开');
+ m.level=5;const trainingFresh=ui.render(null,null,{evolution:N.evolutionSummary()},scope).evolution.entries.find(x=>x.uid==='waterkip'&&x.kind==='training');
+ const trainingCard=await exactDetail(trainingFresh);trainingCard.querySelector('.dc-x').click();await sleep(100);
+ expect(!document.querySelector('#modal-root.open'),'原生详情未能关闭');T.App.show('adventure');game.S.adv.paused=true;
  m.level=20;const current=N.evolutionSummary(),fresh=ui.render(null,null,{evolution:current},scope);
  const index=fresh.evolution.entries.findIndex(x=>x.uid==='waterkip');expect(index>=0,'目标重新核实未恢复');
- // UI 渲染签名未必变化；用直接生产入口再次复核确切UID，不能自动进化。
- const targetRow=fresh.evolution.entries[index];get('evolution-first').focus({preventScroll:true});
- const opened=N.openEvolution(targetRow);
- expect(opened?.ok&&T.App.current==='team'&&document.querySelector('#modal-root.open'),'真实原生详情未打开 '+JSON.stringify({opened,diagnose:diagnose()}));
+ await exactDetail(fresh.evolution.entries[index]);
  expect(before===ids()&&game.itemCount('moon-stone')===stock,'只读进化提示改变实际个体或进化石库存');
- return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
+ return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,actualTrainingPrompt:true,actualTrainingDetail:true,staleTrainingDenied:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
 }
 module.exports={historicalEvolutionScenario};

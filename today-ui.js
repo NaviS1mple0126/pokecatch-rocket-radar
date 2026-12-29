@@ -521,7 +521,7 @@
     function renderEvolution(value){
       const rows=value?.entries||[],sig=JSON.stringify(rows);
       if(sig!==evoSignature){evoIndex=0;evoSignature=sig;}
-      const e=rows[evoIndex];set('evolution-proof',value?.partial?'已核实的普通等级/自有进化石进化 '+value.readyCount+' 种 · 其他条件待核实':value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(Math.max(0,value.count-value.readyCount-value.trainingCount))+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+'（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
+      const e=rows[evoIndex];set('evolution-proof',value?.partial?'已核实的普通等级/自有进化石进化 '+value.readyCount+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+' · 其他条件待核实':value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(Math.max(0,value.count-value.readyCount-value.trainingCount))+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+'（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
       if(!e)return;
       icon('evolution-icon',e.to);
 

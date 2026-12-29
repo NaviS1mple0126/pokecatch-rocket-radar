@@ -8,7 +8,7 @@ a01、ce02 的完整 Cloud 模块词法对照不等价（见 800-history-candy-m
 - rush 的条件关联私有 pending、ready、last、interval A，再调用实际提交函数。提交第一处在 client 或 owner 缺失时提前返回；owner 与公开 Cloud.user getter 是同一个词法槽。没有把后续云迁移/响应当作本地 writer 的等价证据。
 - A 的计算含 CONFIG、实际 Update.leave/pushC getter、分组输入及本地Storage/日期读取，仍需证明其完整闭包及源、运行绑定、动态输入约束；本诊断只封住已识别分支，不产生生产许可。
 
-两版实际原生 Game.useItem + 公共 localReceipt 各三种交错（初始 Lv20/XP3/糖2，真实结果 Lv21/XP0/糖1，重载持久）：
+五版实际原生 Game.useItem + 公共 localReceipt 各三种交错（初始 Lv20/XP3/糖2，真实结果 Lv21/XP0/糖1，重载持久）：
 
 | 输入 | 实际本地写入/云状态 |
 |---|---|
@@ -28,4 +28,16 @@ a01、ce02 的完整 Cloud 模块词法对照不等价（见 800-history-candy-m
 
     node scripts/verify-history-cloud-local-interface.cjs history/app.a01ad7ce1a.js history/app.ce02d6d06a.js
 
-两版均退出0，证据 800-history-cloud-local-interface.jsonl。未修改生产授权和任何发布内容。
+追加历史原包回放（这些原包早已在项目历史中，并非未见盲测）：
+
+    node scripts/verify-history-cloud-local-interface.cjs --additional history/app.443c0fff1a.js history/app.a8d6877e98.js history/app.a1d85fb417.js
+
+五版合计 15 组真实原生本地回执/重载及云状态用例均退出0，证据 800-history-cloud-local-interface.jsonl；额外三版使用 additionalHistoricalReplay 标记。
+
+## Rush interval 与官方冻结后的 Update
+
+    node --expose-internals scripts/audit-history-cloud-interval.cjs history/app.*.js
+
+固定五版原包，以 Acorn 诊断原生 rush 调用的间隔计算器及其 7 个可达原生 helper（不包括后续 submit），在检测范围内没有赋值、递增、new、await、动态属性访问，外部调用仅 Date.now、JSON.parse、localStorage.getItem，成员读取与另 8 个外层值槽列在 800-history-cloud-interval.jsonl（诊断并非完整静态类型/副作用证明）。原生 getter `Update.leave/pushC` 与真正原包对应源一致、无 setter、执行原生官方冻结后 Reflect.set 未能改变。五版当前独立剥启动快照的两个 getter 都为 null，故实际间隔会采用 namespace 的 fallback，不能从此结果推断线上 Update 配置参数的新旧等价，亦不能闭合内部值槽的所有初始化或后续变化。五版仅有隔离签出状态；原生冻结不消灭 Story 的合法运行态变化、FriendLend 的内部引用行为或 Cloud 既有异步状态。因此，这些结果支持已核实原生本地回执和签出早退出的独立证据，**不支持生产未知单颗糖果授权**。仍缺独立项目未见原包、在线 Update 参数与完整外部动态依赖，且并非所有特殊状态都能安全约束；此时再造一个仅签出才能用的能力会增加维护与误用风险而非解决主要玩家使用场景。不要为通过测试而临时关闭游戏原生云、代写认证或绕过原生状态验证。
+
+未修改生产授权和任何发布内容。

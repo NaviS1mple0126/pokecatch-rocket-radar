@@ -135,7 +135,23 @@ function evolutionFragments(source){
   const tail=source.slice(gameExport.index,gameExport.index+24000).match(/,useMystery:[\w$]+\}\}\(\),/);
   if(!tail||gameExport.index<=game.index||gameExport.index-game.index>150000)return null;
   const gEnd=gameExport.index+tail.index+tail[0].length-1;
-  return {forms:{aliases:[owner],text:'('+owner+','+fSlice.slice(0,fTail+3)+')'},game:{aliases:[owner,timer[1]],text:'('+owner+','+timer[1]+','+source.slice(game.index,gEnd)+')'}};
+  const result={forms:{aliases:[owner],text:'('+owner+','+fSlice.slice(0,fTail+3)+')'},game:{aliases:[owner,timer[1]],text:'('+owner+','+timer[1]+','+source.slice(game.index,gEnd)+')'}};
+  // 扩展能力独立提取；不匹配时不影响原有普通等级/已持有石头提示。
+  const day=only(new RegExp(ownerRx+'\\.DAYTIME=function\\(\\)\\{','g')),dayEnd=day&&source.indexOf('}(),'+owner+'.WEATHER=',day.index),
+   timerInterval=only(new RegExp('(?:var|let|const) [\\w$]+={setTimeout:'+escape(timer[1])+',setInterval:([\\w$]+),requestAnimationFrame:','g'));
+  if(day&&dayEnd>day.index&&dayEnd-day.index<10000&&timerInterval){
+   const aliases=[owner,game[2],timerInterval[1]],body=source.slice(day.index+owner.length+9,dayEnd+3);
+   result.day={aliases,text:'('+aliases.join(',')+','+body+')'};
+  }
+  const story=only(new RegExp(ownerRx+'\\.STORY=\\{','g'));
+  if(story){
+   const cache=[...source.slice(Math.max(0,story.index-400),story.index).matchAll(/let ([\w$]+)=null;const ([\w$]+)=([\w$]+)=>[^;]+;$/g)];
+   const start=source.indexOf(',regionOf(',story.index),end=source.indexOf(',gymTeam(',start);
+   if(cache.length===1&&start>story.index&&start-story.index<30000&&end>start&&end-start<10000&&source.indexOf(',regionOf(',start+1)===-1){
+    const aliases=[game[2]];result.story={aliases,text:'('+aliases.join(',')+',function(){'+cache[0][0]+'return{'+source.slice(start+1,end)+'}}())'};
+   }
+  }
+  return result;
  }catch{return null;}
 }
 function readInts(encoded,delta=false){
@@ -263,6 +279,7 @@ function evolutionExports(fragment,profile,anchor,keys){
     if(ts[begin].raw==='get')fields[key]=fragment.slice(ts[begin].start,ts[end-1].end);
     else if(ts[begin+1]?.raw===':'&&end===begin+3&&ts[begin+2].kind==='identifier')fields[key]=declared(ts[begin+2].raw);
     else if(ts[begin+1]?.raw===':')fields[key]=fragment.slice(ts[begin+2].start,ts[end-1].end);
+    else if(ts[begin+1]?.raw==='(')fields[key]=fragment.slice(ts[begin].start,ts[end-1].end);
     else return null;
     if(!fields[key])return null;
    }
@@ -275,6 +292,8 @@ function evolutionExports(fragment,profile,anchor,keys){
 }
 const evoGameKeys=['S','inSandbox','getMon','rankOf','levelEvolution','itemEvolutions','itemCount','bagOk','evoBlocked','evoScan','reached','fixedRoll'];
 const evoFormsKeys=['baseOf','femaleHere','vivillonHere'];
+const evoGrowthKeys=['capFor','shinyDexIds','shinyGot'];
+const evoStoryKeys=['regionOf','chaptersOf','leagueOf','aceOf','aceRead','capOf','capRead','gymsOf','nextGymOf','topOf','levelCap'];
 async function evolutionModules(source,{yielding=true}={}){
  try{
   if(!Array.isArray(evolutionData?.game)||!Array.isArray(evolutionData?.forms)||!root.crypto?.subtle)return null;
@@ -286,8 +305,13 @@ async function evolutionModules(source,{yielding=true}={}){
    for(const p of evolutionData[key]){
     const canonical=await evolutionLexical(f[key].text,p,{yielding});
     if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
-     out[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?evoGameKeys:evoFormsKeys);
-     if(!out[key])return null;passed=true;break;
+     const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys]:evoFormsKeys);
+     if(!fields)return null;
+     if(key==='game'){
+      out.game=Object.fromEntries(evoGameKeys.map(k=>[k,fields[k]]));
+      out.growthGame=Object.fromEntries(evoGrowthKeys.map(k=>[k,fields[k]]));
+     }else out[key]=fields;
+     passed=true;break;
     }
    }
    if(!passed)return null;
@@ -298,7 +322,17 @@ async function evolutionModules(source,{yielding=true}={}){
   const day=source.slice(dayAt,dayEnd),entry=[...day.matchAll(/,matches:([\w$]+),/g)];if(entry.length!==1)return null;
   const binding=entry[0][1],daytime=[...day.matchAll(/([\w$]+)=(([\w$]+)=>!\3\|\|\3==="night"==\(([\w$]+)\(\)===2\))[,;]/g)];
   if(daytime.length!==1||daytime[0][1]!==binding)return null;
-  out.daytime=daytime[0][2];const data=evolutionRuleData(source);return data?{...out,...data}:null;
+  out.daytime=daytime[0][2];const data=evolutionRuleData(source);if(!data)return null;
+  for(const [key,keys] of [['day',['forced','matches','index','phase']],['story',evoStoryKeys]]){
+   if(!f[key]||!Array.isArray(evolutionData[key]))continue;
+   for(const p of evolutionData[key]){
+    const canonical=await evolutionLexical(f[key].text,p,{yielding});
+    if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
+     out[key]=evolutionExports(f[key].text,p,'return{',keys);break;
+    }
+   }
+  }
+  return {...out,...data};
  }catch{return null;}
 }
 const evoValidated=new WeakMap(),evoSource=fn=>typeof fn==='function'?Function.prototype.toString.call(fn):'';
@@ -326,6 +360,33 @@ function evolutionReady(ns){const p=evoValidated.get(ns);return !!p&&evolutionRu
 function evolutionRule(ns,id,actual){
  const expected=evoValidated.get(ns)?.proof?.rules?.[id];if(!expected||!actual||!Object.isFrozen(actual))return false;
  const keys=Object.keys(expected);return Object.keys(actual).length===keys.length&&keys.every(k=>{const d=Object.getOwnPropertyDescriptor(actual,k);return !!d&&'value' in d&&d.value===expected[k];});
+}
+// 扩展只读条件不扩大基础授权。当前原生时段由已核实的 forced 或章节强制状态决定；
+// 自然时钟仍不能调用 Clock.now（会校时/落盘），也不能用本地 Date 代替。
+function evolutionTime(ns,s,when){
+ try{
+  const p=evoValidated.get(ns)?.proof?.day,d=ns.DAYTIME,forced=Object.getOwnPropertyDescriptor(d,'forced');
+  if(!p||!['day','night'].includes(when)||!forced?.get||forced.set||evoSource(forced.get)!==p.forced||
+   ['matches','index','phase'].some(k=>evoSource(d[k])!==p[k]))return false;
+  if(!Array.isArray(d.PHASES)||d.PHASES.length!==3||d.PHASES.some((x,i)=>x?.key!==['morning','day','night'][i]))return false;
+  const data=(o,k)=>{const x=Object.getOwnPropertyDescriptor(o,k);return x&&'value' in x?x.value:undefined;};
+  const f=forced.get.call(d),adv=data(s,'adv');
+  if(f!=null&&!['morning','day','night'].includes(f))return false;
+  if(f==null){
+   const chapter=adv&&data(adv,'chapter'),unlocked=adv&&data(adv,'unlocked'),chapters=data(ns.STORY,'CHAPTERS'),ch=chapters&&data(chapters,chapter);
+   if(!Number.isSafeInteger(chapter)||chapter<0||!Number.isSafeInteger(unlocked)||unlocked>chapter||!ch||data(ch,'day')!==true)return false;
+  }
+  // 上述两条原生 V() 短路路径不会进入 o()/Game.now/Clock.now。
+  return d.matches(when)===true;
+ }catch{return false;}
+}
+function evolutionGrowth(ns){
+ try{
+  const p=evoValidated.get(ns)?.proof;
+  return !!(p?.growthGame&&p.story&&ns.Game&&ns.STORY&&
+   evoGrowthKeys.every(k=>evoSource(ns.Game[k])===p.growthGame[k])&&
+   evoStoryKeys.every(k=>evoSource(ns.STORY[k])===p.story[k]));
+ }catch{return false;}
 }
 // 保存钩子另做运行身份和闭包绑定复核。只在已经获得完整 growth 能力时使用，
 // 绝不从方法存在、预测合同或本函数单独授予消费权限。
@@ -377,7 +438,7 @@ function localReceipt(ns,save,scopeOf,project){
     game.inSandbox()===false&&scopeOf(save)===scope&&lock.lost===false&&lock.mine()===true;
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+const api=Object.freeze({inspect,saveHooks,localReceipt,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor};
 })(globalThis);

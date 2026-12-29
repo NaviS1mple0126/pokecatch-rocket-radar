@@ -17,6 +17,51 @@
   const dexMissing=(s,id)=>{
     const d=s.dex[id];return d==null||obj(d)&&(d.shiny==null||d.shiny===false||d.shiny===0);
   };
+  // 仅复算原生 capFor 在不链接地区时的上限；原生方法只更新派生 Map 缓存。
+  // 不进入 gainXp/capped（后者会建立离线锚点）、不读取/消费任何培养资源。
+  function ordinaryCap(ns,s,data){
+    try{
+      const story=ns.STORY,c=ns.CONFIG,adv=s.adv,chapters=story?.CHAPTERS,regions=story?.REGIONS;
+      if(!obj(adv)||!nat(data(adv,'unlocked'))||!Array.isArray(data(adv,'badges'))||!adv.badges.every(x=>typeof x==='string')||
+       !Array.isArray(chapters)||!chapters.length||chapters.length>2000||!Array.isArray(regions)||regions.length>128)return null;
+      const limits=['MAX_LEVEL','LEAGUE_DONE_CAP','LEVEL_CAP_MARGIN','LEAGUE_CAP_MARGIN'].map(k=>data(c,k));
+      if(!limits.every(nat)||!pos(limits[0])||limits[0]>100)return null;
+      const [max,done,normal,league]=limits,byReg=new Map(),regionMap=new Map();
+      for(const r of regions){
+        if(!obj(r)||typeof data(r,'key')!=='string')continue;
+        if(regionMap.has(r.key))return null;regionMap.set(r.key,r);
+      }
+      chapters.forEach((ch,i)=>{
+        if(!obj(ch)||!Array.isArray(data(ch,'steps'))||ch.steps.length>1000)throw Error('章节数据待核实');
+        const reg=data(ch,'reg')||'kanto',ace=data(ch,'ace'),up=data(ch,'aceUp')??0,margin=data(ch,'capMargin'),
+          isLeague=data(ch,'league'),steps=ch.steps.map(step=>{
+            if(!obj(step))throw Error('馆主数据待核实');
+            return {gym:data(step,'kind')==='gym',champion:!!data(step,'champion'),badge:data(step,'badge')};
+          });
+        if(typeof reg!=='string'||ace!=null&&!pos(ace)||!Number.isSafeInteger(up)||margin!=null&&!nat(margin))throw Error('章节上限待核实');
+        const row={i,reg,ace,up,margin,isLeague:!!isLeague,gym:steps.some(x=>x.gym),champions:steps.filter(x=>x.champion).map(x=>x.badge)};
+        if(!byReg.has(reg))byReg.set(reg,[]);byReg.get(reg).push(row);
+      });
+      for(const [reg,rows] of byReg){
+        const r=regionMap.get(reg),ace=data(r||{},'ace');
+        if(!ace)continue;if(!Array.isArray(ace)||ace.length!==2||!ace.every(nat))return null;
+        let count=0;for(const ch of rows){ch.actualAce=ch.ace??ace[0]+ace[1]*count+ch.up;if(ch.ace==null)count++;}
+      }
+      const cap=ch=>{
+        const n=ch.actualAce+(ch.margin??(ch.isLeague?league:normal));
+        return ch.isLeague&&ch.margin==null&&!ch.champions.length?Math.min(n,Math.max(...byReg.get(ch.reg).filter(x=>x.isLeague).map(x=>x.actualAce))):n;
+      };
+      let top=0;
+      for(const r of regions){
+        if(!r.key||!r.open||!data(r,'ace'))continue;
+        const rows=byReg.get(r.key);if(!rows?.length)return null;
+        const all=!!data(r,'everyCap'),next=rows.at(-1).i<adv.unlocked?null:rows.find(ch=>ch.i>=adv.unlocked&&(all||ch.gym)&&!ch.champions.some(x=>adv.badges.includes(x)));
+        if(next){const n=Math.min(max,cap(next));return pos(n)?n:null;}
+        top=Math.max(top,...rows.map(cap));
+      }
+      const n=Math.min(max,top?Math.max(top,done):max);return pos(n)?n:null;
+    }catch{return null;}
+  }
   // 未登记版本仅在整个 Game/FORMS 原生闭包同源、实际导出一致后开放普通等级提示。
   // 不调用 levelEvolution/itemEvolutions/evoScan/evoBlocked（复杂缓存、家族、天气路径），不购买/喂糖/进化。
   function simpleRead(ns,s,scope,observedAt=Date.now(),only=null){
@@ -64,6 +109,7 @@
       for(const key of ['tradeOut','tradeIn'])if(s[key]!=null)add(s[key].mon);
       for(const key of ['worldOuts','mktOut'])if(s[key]!=null){
         if(!Array.isArray(s[key])||s[key].length>100)return null;for(const entry of s[key])add(entry?.mon);}
+      let capChecked=false,cap=null;const compat=root.PCG_NATIVE_EXECUTION_COMPAT;
       const candidates=new Map(),stones=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone']);
       for(const m of s.mons){
         for(const k of ['shiny','lent','level','rank'])data(m,k);
@@ -72,22 +118,36 @@
         const rules=data(ns.EVOLUTIONS,m.id),e=Array.isArray(rules)?data(rules,0):null;
         if(obj(e))for(const k of ['to','level','item'])data(e,k);
         if(!Array.isArray(rules)||!Object.isFrozen(rules)||rules.length!==1||!obj(e)||!root.PCG_NATIVE_EXECUTION_COMPAT.evolutionRule(ns,m.id,e)||!pos(e.to)||special.has(e.to)||ids.has(e.to)||
-         data(c.TIME_EVOLUTIONS,e.to)!=null||data(c.FLIP_EVOLUTIONS,e.to)!=null||!catalog.has(e.to)||!reached.has(e.to)||
+         data(c.FLIP_EVOLUTIONS,e.to)!=null||!catalog.has(e.to)||!reached.has(e.to)||
          !dexMissing(s,e.to)||only&&only.to!==e.to)continue;
-        const fields=Object.keys(e).sort().join(','),level=fields==='level,to'&&pos(e.level)&&e.level<=100&&m.level>=e.level,
+        const when=data(c.TIME_EVOLUTIONS,e.to)??null;
+        if(when!==null&&!compat.evolutionTime(ns,s,when))continue;
+        const fields=Object.keys(e).sort().join(','),isLevel=fields==='level,to'&&pos(e.level)&&e.level<=100,level=isLevel&&m.level>=e.level,
           item=fields==='item,to'&&stones.has(e.item)&&pos(data(s.items,e.item))&&g.itemCount(e.item)===s.items[e.item]&&g.bagOk(m)===null;
-        if(!level&&!item)continue;
+        if(!level&&!item&&!isLevel)continue;
         // 实际导出方法描述已核实；这些分支仅访问唯一本体、固定随机域、形态索引和地区。
         // 合成 probe 保证若隐藏的雌性映射存在就会显示分支，不能凭当前 UID 随机为雄性误判。
         if(g.getMon(m.uid)!==m||g.rankOf(m)!==0||forms.baseOf(m.id)!==m.id||forms.baseOf(e.to)!==e.to||
          forms.femaleHere(e.to,probe,null)!==e.to||g.reached(e.to)!==true)continue;
-        const row={uid:m.uid,id:m.id,to:e.to,kind:item?'item':'level',...(item?{item:e.item}:{}),ready:true,bonus:false};
-        const old=candidates.get(e.to);if(!old||m.uid<old.uid)candidates.set(e.to,row);
+        let row;
+        if(!level&&!item){
+          if(!capChecked){capChecked=true;if(compat.evolutionGrowth(ns))cap=ordinaryCap(ns,s,data);}
+          // 真实上限与实时章节独立计算一致，并核实目标确属原生异色加成图鉴。
+          // 只提供查看个体的培养提示，不授权糖果、购买或进化；不依赖虚构更高等级的个体。
+          const region=regions.find(r=>r.open&&r.dex&&e.to>=r.dex[0]&&e.to<=r.dex[1]),target=catalog.get(e.to);
+          const quest=c.ONLINE_TRADE?.QUEST??[];
+          if(!pos(cap)||e.level>cap||g.capFor(m)!==cap||!region||!obj(target)||target.legendary||target.mythical||
+           !Array.isArray(quest)||quest.includes(e.to)||!g.shinyDexIds(region).includes(e.to)||g.shinyGot(e.to)!==false)continue;
+          row={uid:m.uid,id:m.id,to:e.to,kind:'training',ready:false,bonus:true,level:m.level,required:e.level,when};
+        }else row={uid:m.uid,id:m.id,to:e.to,kind:item?'item':'level',...(item?{item:e.item}:{}),ready:true,bonus:false};
+        const old=candidates.get(e.to);if(!old||row.ready&&!old.ready||row.ready===old.ready&&(row.ready?m.uid<old.uid:row.level>old.level||row.level===old.level&&m.uid<old.uid))candidates.set(e.to,row);
         if(candidates.size>512)return null;
       }
       if(g.S!==s||g.inSandbox()!==false||g.saveFailed===true||!root.PCG_NATIVE_EXECUTION_COMPAT.evolutionReady(ns))return null;
-      const all=[...candidates.values()].sort((a,b)=>a.to-b.to||a.uid.localeCompare(b.uid));
-      return {scope,observedAt,partial:true,count:all.length,readyCount:all.length,trainingCount:0,entries:all.slice(0,3)};
+      const all=[...candidates.values()].sort((a,b)=>Number(b.ready)-Number(a.ready)||a.to-b.to||a.uid.localeCompare(b.uid));
+      const entries=all.slice(0,3),training=all.find(x=>x.kind==='training');if(training&&!entries.some(x=>x.kind==='training'))entries[2]=training;
+      const readyCount=all.filter(x=>x.ready).length;
+      return {scope,observedAt,partial:true,count:all.length,readyCount,trainingCount:all.length-readyCount,entries};
     }catch{return null;}
   }
   function read(ns,s,scope,build,observedAt=Date.now(),only=null){
