@@ -667,3 +667,15 @@ test('原生账号与离线存档冲突时等待同步，恢复前零调用且�
  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:42|all'});
  const work=await h.runTick();await work.promise;assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
 });
+
+test('短暂扫荡交接完成后自动核实一次，原任务只继续一次',async()=>{
+  let hold;
+  const h=harness({coordinated:true,onTimer(){if(hold){void hold.release();hold=null;}}});
+  hold=await require('../operation-client.js').create(h.runtime,{module:'sweep'}).hold('17:42|all');
+  assert.ok(hold.acquired);
+  const result=await h.runTick();
+  assert.equal(result.done,true);
+  await result.promise;
+  assert.equal(h.stats().clicks,1);
+  assert.equal(h.data[JOB],null);
+});

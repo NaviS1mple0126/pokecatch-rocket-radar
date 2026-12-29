@@ -107,3 +107,17 @@ test('离线与扫荡长期记录跨后台重建仍按账号保护；明确关�
  assert.equal((await online.run(scope,()=>assert.fail())).acquired,false);
  mem['pcg.offlineAutoCfg.v1'].on=false;assert.equal((await online.run(scope,()=>true)).value,true);
 });
+
+test('同一账号互斥时按端口标明本页、另一标签页或未知来源，交接后再放行',async()=>{
+  const {service}=fixture();
+  const make=(tab,module)=>client({connect:()=>require('./operation-port-fixture.cjs').pair(service,tab)},{module});
+  const held=await make(7,'sweep').hold(scope);
+  assert.ok(held.acquired);
+  for(const [tab,place] of [[7,'本页'],[8,'另一标签页'],[undefined,'同账号']]){
+    const result=await make(tab,'offline').run(other,()=>assert.fail('占用期间禁止执行'));
+    assert.equal(result.busy,true);
+    assert.equal(result.reason,place+'正在核实神兽扫荡，请稍候');
+  }
+  await held.release();
+  assert.equal((await make(7,'offline').run(scope,()=>42)).value,42);
+});

@@ -47,6 +47,13 @@
       return '';
     }
     const owners=new Map();
+    const labels={offline:'离线抓取',sweep:'神兽扫荡',road:'路闪追踪',berry:'用果',trade:'交换',
+      candy:'糖果培养',nature:'性格培养',nursery:'繁育',title:'上线结算'};
+    function busyReason(holder,requester){
+      const from=holder.port.sender?.tab?.id,to=requester.sender?.tab?.id;
+      const page=Number.isInteger(from)&&Number.isInteger(to)?(from===to?'本页':'另一标签页'):'同账号';
+      return page+'正在核实'+labels[holder.type]+'，请稍候';
+    }
     let tail=Promise.resolve();
     const serial=fn=>{const next=tail.then(fn);tail=next.catch(()=>{});return next;};
     async function read(scope,domain){
@@ -56,7 +63,7 @@
     }
     function connect(port){
       let closed=false,scope=null,identity=null,expected=null,domain=null;
-      const owns=()=>!closed&&identity!==null&&owners.get(identity)===port;
+      const owns=()=>!closed&&identity!==null&&owners.get(identity)?.port===port;
       const reply=(id,value)=>{if(!closed)try{port.postMessage({id,...value});}catch{/* 已断开，不能授予前台执行 */}};
       async function handle(m){
         if(closed)return;
@@ -65,11 +72,15 @@
           const type=m.module??'trade';
           if(scope!==null||!scopeOK(m.scope)||typeof type!=='string'||!Object.hasOwn(domains,type)||!domains[type]?.lockOnly&&typeof domains[type]?.validRecord!=='function')return reply(m.id,{ok:false,reason:'操作账号或凭证无效'});
           identity=account(m.scope);
-          if(owners.has(identity)){identity=null;return reply(m.id,{ok:false,busy:true,reason:'同账号另一页面正在核实操作'});}
+          const holder=owners.get(identity);
+          if(holder){
+            identity=null;
+            return reply(m.id,{ok:false,busy:true,reason:busyReason(holder,port)});
+          }
           const blocked=await barrier(m.scope,type);
           if(closed)return;
           if(blocked){identity=null;return reply(m.id,{ok:false,busy:true,reason:blocked});}
-          scope=m.scope;domain=domains[type];owners.set(identity,port);if(domain.lockOnly)crossPageOwner=port;
+          scope=m.scope;domain=domains[type];owners.set(identity,{port,type});if(domain.lockOnly)crossPageOwner=port;
           return reply(m.id,{ok:true});
         }
         if(!owns()||m.scope!==scope)return reply(m.id,{ok:false,reason:'操作凭证已失效'});
@@ -99,7 +110,7 @@
       port.onDisconnect.addListener(()=>{
         closed=true;
         // 写入已经开始时必须等它完成/失败，再让下个页面读取，避免迟到写入覆盖新账本。
-        void serial(()=>{if(identity!==null&&owners.get(identity)===port)owners.delete(identity);if(crossPageOwner===port)crossPageOwner=null;});
+        void serial(()=>{if(identity!==null&&owners.get(identity)?.port===port)owners.delete(identity);if(crossPageOwner===port)crossPageOwner=null;});
       });
     }
     return {connect};

@@ -53,13 +53,23 @@
   const executionAlive=()=>!coordRequired||!!executionScope&&!pageLeaving&&coordinate?.alive(executionScope)===true&&scopeOf(parse(read()))===executionScope;
   const ownsExecution=scope=>coordRequired&&executionAlive()&&scope===executionScope;
   function samePage(j){try{return !j?.url||new URL(j.url).origin===root.location.origin;}catch{return false;}}
-  async function withExecution(s,fn){
+  async function withExecution(s,fn,recheckBusy=false){
     if(!coordRequired)return fn();
     const scope=scopeOf(s);
     if(!scope){ensureView().setStatus(s?.trainer?.since==null||s?.trainer?.id==null?'等待当前账号恢复，任务已保留':'当前账号与实时游戏不一致，等待同步');return;}
     const client=coordinator();if(!client){ensureView().setStatus('后台离线协调正在恢复，任务已保留并自动重试');return;}
     const r=await client.longRun(scope,async()=>{executionScope=scope;try{return await fn();}finally{executionScope=null;}});
-    if(!r.acquired){ensureView().setStatus(r.reason||'等待后台操作协调，任务已保留');return;}
+    if(!r.acquired){
+      // 只对尚未取得凭证的监测轮次重查一次。交接后重新读取账号、目标和持久任务。
+      if(r.busy&&recheckBusy){
+        await new Promise(resolve=>root.setTimeout(resolve,350));
+        if(pageLeaving||busy||scopeOf(parse(read()))!==scope)return;
+        return tick(false,false);
+      }
+      const reason=r.reason||'等待后台操作协调，任务已保留';
+      ensureView().setStatus(r.busy&&!recheckBusy&&ticking?reason+'。将自动重试':reason);
+      return;
+    }
     return r.value;
   }
   const sameAccount = (j, s) => !!s?.trainer?.id && owner(s) === j.owner &&
@@ -759,7 +769,7 @@
   }
 
   const refreshNeeded=()=>!stateLoaded||stateDirty||Date.now()-stateReadAt>=(cfg.on?15000:hasStorageEvents?60000:15000);
-  async function tick(background=false) {
+  async function tick(background=false,recheckBusy=true) {
     if(busy)return;
     if(!background||refreshNeeded())await loadState();
     if(!coordRequired)return tickCore();
@@ -780,7 +790,7 @@
         }
       }
       await tickCore();
-    });
+    },recheckBusy);
   }
   async function tickCore(){
     if (!cfg.on) {
