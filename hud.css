@@ -1186,7 +1186,6 @@
 #pc-hud .pc-road-switches > .pc-pad-mode { flex: 0 0 auto; gap: 4px; white-space: nowrap; }
 #pc-hud .pc-road-switches > .pc-pad-mode select { flex: 0 0 auto; width: 98px; }
 #pc-hud #pc-padding-cutoff { min-width: 0; width: 106px; }
-#pc-hud .pc-padding-fields:has(#pc-padding-chapter-field[hidden]) { display: none; }
 @media (max-width: 500px), (hover: none) and (pointer: coarse) and (max-width: 900px) {
   #pc-hud #pc-road-panel .pc-settings-common > .pc-label { min-height: 40px; }
   #pc-hud .pc-settings-common .pc-mode-buttons button { min-height: 40px; }
@@ -2000,7 +1999,6 @@
 #pc-hud #pc-road-panel #pc-road-pref-route-page .pc-padding-fields { padding:0;border:0;width:100%;display:block; }
 #pc-hud #pc-road-panel #pc-road-pref-route-page #pc-padding-chapter-field { display:grid;gap:5px;width:100%;max-width:none;font-size:13px; }
 #pc-hud #pc-road-panel #pc-road-pref-route-page :is(.pc-padding-fields,#pc-padding-chapter-field)[hidden] { display:none!important; }
-#pc-hud #pc-road-panel #pc-road-pref-route-page .pc-padding-fields:has(#pc-padding-chapter-field[hidden]) { display:none; }
 #pc-hud .pc-road-pref-explain { display:grid;gap:5px;color:var(--pc-muted);font-size:13px;line-height:1.55; }
 #pc-hud .pc-road-pref-explain strong { color:var(--pc-text);margin-top:5px;font-size:14px; }
 #pc-hud .pc-road-pref-explain p { margin:0; }

@@ -87,7 +87,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
  if(mode==='nursery'||mode==='nursery-ui'||mode==='nursery-direct')modules.push('form-display.js','nursery-monitor.js');
- if(mode==='padding-speed')modules.push('padding-speed-learning.js','padding-ui.js');
+ if(mode==='padding-speed')modules.push('padding-speed-learning.js','padding-ui.js','hud-shell.js');
  if(mode==='evolution')modules.push('form-display.js','today-tasks.js','today-road-ledger.js','today-ui.js');
  if(['berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode))modules.push('operation-client.js','berry-actions.js','operation-coordinator.js');
  if(['candy-ui-production','candy-ui-panel'].includes(mode))modules.push('candy-planner.js','candy-session.js');

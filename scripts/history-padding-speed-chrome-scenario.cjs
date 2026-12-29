@@ -6,15 +6,27 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  const K=500,scope=N.liveScope(),host=document.createElement('div');host.id='pc-hud';host.innerHTML=PCG_HUD_UI.markup;
  host.style.cssText='left:auto;right:16px;top:16px';document.body.append(host);host.querySelector('#pc-panel').style.cssText='left:auto;right:16px;top:16px';
  const $=id=>document.getElementById(id),check=$('pc-padding-speed-learning');
- for(const id of ['pc-panel','pc-road-panel','pc-road-settings-page','pc-road-pref-route-page'])$(id).hidden=false;
- for(const id of ['pc-road-settings-menu','pc-road-home','pc-road-current','pc-road-controls','pc-road-view-tabs','pc-today-panel'])if($(id))$(id).hidden=true;
+ for(const id of ['pc-panel','pc-road-panel'])$(id).hidden=false;
+ $('pc-today-panel').hidden=true;
  expect(check&&!check.checked,'新设置默认不是关闭');
+ const view=PCG_HUD_SHELL.bindRoadViews(document,$('pc-panel'),()=>{});
+ const visibility=el=>{const path=[];for(let n=el;n;n=n.parentElement){const style=getComputedStyle(n);path.push({id:n.id||n.tagName,hidden:n.hidden,display:style.display,visibility:style.visibility,open:n.tagName==='DETAILS'?n.open:undefined});if(n===host)break;}return {rect:el.getBoundingClientRect().toJSON(),path};};
+ const layout=()=>({view:view.current,mode:$('pc-padding-mode').value,checked:check.checked,disabled:check.disabled,chapterHidden:$('pc-padding-chapter-field').hidden,fieldsHidden:$('pc-padding-fields').hidden,status:$('pc-padding-speed-status').textContent,control:visibility(check),说明:visibility($('pc-padding-speed-status'))});
+ const visible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0;};
  const memory=new Map(),storageTrace=[],storage={get:async k=>memory.has(k)?{[k]:memory.get(k)}:{},set:async obj=>{for(const [k,v] of Object.entries(obj)){memory.set(k,structuredClone(v));storageTrace.push('persist');}},remove:async k=>{memory.delete(k);storageTrace.push('remove');}};
  const controller=PCG_PADDING_UI.bind({get:()=>null,name:()=>'',changed:()=>{},changedLearning:()=>{},
   learningOptions:{bridge:N,storage,exclusive:fn=>fn(),origin:'https://pokecatch-online.netlify.app'}});
  controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.render(null);await controller.learningReady;
- expect(!check.checked&&check.getBoundingClientRect().width>0&&$('pc-padding-speed-status').textContent.includes('默认关闭'),'实际赶路设置未显示默认关说明');
- await captureUi('default-off');await trustedInput(check);controller.render(null);expect(check.checked&&controller.settings().speedLearning,'可信点击未开启真实新设置');
+ expect(visible(check)&&visible($('pc-padding-speed-status')),'首页共享赶路控件被隐藏 '+JSON.stringify(layout()));
+ await trustedInput($('pc-road-settings-open'));await trustedInput($('pc-road-pref-route'));
+ expect(view.current==='settings'&&!$('pc-road-pref-route-page').hidden,'未通过实际设置入口进入赶路偏好 '+JSON.stringify(layout()));
+ const defaultLayouts=[];
+ for(const mode of ['giant','custom','speed']){
+  controller.restore({mode,cutoff:'opening',enabled:true,speedLearning:false});controller.render(null);view.refreshSettings();
+  const proof=layout();defaultLayouts.push(proof);
+  expect(!check.checked&&!check.disabled&&visible(check)&&visible($('pc-padding-speed-status'))&&proof.status.includes('默认关闭')&&proof.chapterHidden===(mode!=='custom'),'实际赶路设置未显示默认关说明 '+JSON.stringify(proof));
+ }
+ await captureUi('default-off');await trustedInput(check);controller.render(null);expect(check.checked&&controller.settings().speedLearning,'可信点击未开启真实新设置 '+JSON.stringify(layout()));
  await captureUi('enabled');
  const A=T.Adventure,s=game.S;expect(A.setChapter(1)===true,'实际原生普通章节初始化失败');
  // 合成路线：使用原生生成的普通草格数据重复，保证长时间观察不误进馆主/活动；原生战斗及计时函数未改。
@@ -73,7 +85,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   expect(target,'实际原生捕获动画开关未找到');await trustedInput(target);controller.learningPulse(window());controller.render(null);await sleep(200);
   expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复');
   expect(!controller.learningActive&&memory.size===0,'原生单项修改后速度任务或恢复记录未正常退出');
-  return {strict:true,speedGainVerified,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
+  return {strict:true,speedGainVerified,defaultLayouts,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
    finalK:s.wildN,prefsRestored:true,manualSingleKeyKept:'capture',storageTrace,actualGameLoop:true,fixture:'原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS',inits,initErrors};
  }finally{check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
 }
