@@ -58,7 +58,8 @@ module.exports=async({controls,call,session,temp})=>{
     overlay?.remove();go.remove();delete window.__pcgCoordinationReady;delete window.__pcgCoordinationContinue;
     return {exclusive,available,waiting,accountProtected,recovered,clicks,calls};
   }
-  const actual=source.replace("})(typeof window !== 'undefined' ? window : globalThis);",'})(offlineRoot);');
+  const prefs=fs.readFileSync(path.join(__dirname,'../offline-preferences.js'),'utf8').replace("})(typeof window!=='undefined'?window:globalThis);",'})(offlineRoot);');
+  const actual=prefs+'\n'+source.replace("})(typeof window !== 'undefined' ? window : globalThis);",'})(offlineRoot);');
   const expression='('+scenario.toString().replace('__OFFLINE_SOURCE__',()=>actual)+')()';
   const work=controls(expression);
   // 截图保留的是合成场景，不包含玩家账号、存档或登录信息。

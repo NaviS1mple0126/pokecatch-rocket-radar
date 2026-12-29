@@ -121,3 +121,18 @@ test('同一账号互斥时按端口标明本页、另一标签页或未知来�
   await held.release();
   assert.equal((await make(7,'offline').run(scope,()=>42)).value,42);
 });
+
+test('释放通知只发给同账号订阅者，取消订阅和释放另一账号都不唤醒；通知本身没有执行权',async()=>{
+  const h=fixture(),rt=runtime(h.storage,h.service),a=client(rt,{module:'offline'}),b=client(rt,{module:'sweep'});
+  const holder=await h.a.hold(scope),alien=await h.b.hold('77:88|all');let calls=0,canceled=0;
+  const close=a.watchRelease(other,()=>{calls++;assert.equal(a.alive(other),false);});
+  const off=b.watchRelease(scope,()=>{canceled++;});await flush();off();await alien.release();await flush();
+  assert.equal(calls,0);assert.equal(canceled,0);await holder.release();await flush();assert.equal(calls,1);assert.equal(canceled,0);
+  close();assert.equal((await a.run(other,()=>42)).value,42);
+});
+test('持有者早于订阅释放也会唤醒；多页醒来仍须重新申请且只有一方获得凭证',async()=>{
+  const h=fixture(),rt=runtime(h.storage,h.service),a=client(rt,{module:'offline'}),b=client(rt,{module:'sweep'});
+  const old=await h.a.hold(scope);await old.release();const second=await Promise.all([a,b].map(c=>new Promise(resolve=>{
+    c.watchRelease(scope,()=>resolve(c.hold(scope)));
+  })));assert.equal(second.filter(x=>x.acquired).length,1);await second.find(x=>x.acquired).release();
+});

@@ -14,7 +14,7 @@ function harness(options = {}) {
     event: { raid: true, id: 132, reg: 'kanto', date: '2026-12-22' }, ...(options.adv || {}) } };
   const job = { id: 132, name: '异色百变怪', owner: '[42,17]', at: now, phase: 'away',
     target: { kind: 'raid', id: 132, reg: 'kanto', date: '2026-12-22' }, cutMs: 600000, limit: 4, ...options.job };
-  const data = options.data || { [CFG]: { on: true }, [JOB]: options.noJob ? null : job };
+  const data = options.data || { [CFG]: { on: true,v:2,authScope:'17:42|all' }, [JOB]: options.noJob ? null : job };
   const get = id => {
     if (!elements.has(id)) elements.set(id, { textContent: '', hidden: true, innerHTML: '' });
     return elements.get(id);
@@ -53,7 +53,7 @@ function harness(options = {}) {
     if(!options.lateCoordinator)c.PCG_OPERATION_CLIENT={create:(r,o)=>(coordinate=require('../operation-client.js').create(r??runtime,o))};
     c.PCG_BERRIES={scope:s=>String(require('../road-shiny.js').hash(s.trainer.since+':'+s.trainer.id))+'|all'};
   }
-  c.window = c; vm.createContext(c); vm.runInContext(script, c);
+  c.PCG_OFFLINE_PREFS=require('../offline-preferences.js');c.window = c; vm.createContext(c); vm.runInContext(script, c);
   async function runTick() {
     let done = false;
     const promise = c.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
@@ -243,12 +243,12 @@ test('持续存档变动有限次重算后保留任务，账号或目标变化�
   for(let n=0;n<4;n++)await h.runTick();
   assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);
   for(const mode of ['account','target']){let changed=false;const x=harness({onTimer:(now,c,s)=>{if(now<103000||changed)return;changed=true;if(mode==='account')s.trainer.id=77;else s.adv.event.date='2026-12-23';}});
-    await x.runTick();assert.equal(x.data[JOB].phase,'failed');assert.equal(x.stats().clicks,0);}
+    await x.runTick();assert.equal(x.data[JOB].phase,mode==='account'?'away':'failed');assert.equal(x.stats().clicks,0);}
 });
 
 
 test('持久化零次上限保留至首个自动任务，未捕获结算不触发重抽或再次刷新', async () => {
-  const first = harness({ noJob: true, title: false, data: { [CFG]: { on: true, limit: 0 }, [JOB]: null } });
+  const first = harness({ noJob: true, title: false, data: { [CFG]: { on: true,v:2,authScope:'17:42|all', limit: 0 }, [JOB]: null } });
   first.c.PCG_OFFLINE_AUTO_V2_API.tick();
   for (let n = 0; n < 8; n++) await flush();
   assert.equal(first.data[JOB].limit, 0);
@@ -361,7 +361,7 @@ test('同账号但不同联区组合即使同侧仍不交接旧捕获任务',asy
  h.setSave({...h.save(),link:{from:'hoenn',to:'sinnoh',side:'a'},lastTick:101000,
    raids:{done:{'kanto|2026-12-22':101000},doneBoss:{'kanto|2026-12-22':132}}});
  const r=await h.runTick();assert.equal(r.done,true);await r.promise;
- assert.equal(h.data[JOB].phase,'confirmed');assert.match(h.data[JOB].error,/账号或地区变化/);assert.equal(h.stats().clicks,0);
+ assert.equal(h.data[JOB].phase,'confirmed');assert.equal(h.data[JOB].error,undefined,'不改写其他背包的任务');assert.match(h.get('#status').textContent,/账号或地区变化/);assert.equal(h.stats().clicks,0);
 });
 
 test('确认捕获后关闭已核实的原生离线小结，同一次轮询完成交接并立即通知扫荡', async()=>{
@@ -611,7 +611,7 @@ test('预测捕获时刻过于接近活动截止，保留任务而非自动跨�
 test('原生普通神兽已登记但失去真实个体后再次进入捕获区，允许一次新任务，不被旧回执永久锁死',async()=>{
  const DONE='pcg.offlineAutoReceipt.v1',t={kind:'zone',id:380,normal:true,foe:380};
  for(const mode of ['lost','backpack','nursery','underground','lent','trade','unknown','rollback']){
-  const data={[CFG]:{on:true,limit:0},[JOB]:null,[DONE]:{owner:'[42,17]',side:null,target:t,tick:80000}};
+  const data={[CFG]:{on:true,v:2,authScope:'17:42|all',limit:0},[JOB]:null,[DONE]:{owner:'[42,17]',side:null,target:t,tick:80000}};
   const h=harness({noJob:true,title:false,data});
   const s={...h.save(),lastTick:99000,dex:{380:{n:1}},mons:[],pension:{mons:[]},under:{slots:[]},zoneWins:{380:{at:90000}},adv:{zone:{id:380,foe:380}}};
   if(mode==='backpack')s.mons=[{id:380}];if(mode==='nursery')s.pension.mons=[{mon:{id:380}}];
@@ -678,4 +678,88 @@ test('短暂扫荡交接完成后自动核实一次，原任务只继续一次',
   await result.promise;
   assert.equal(h.stats().clicks,1);
   assert.equal(h.data[JOB],null);
+});
+
+test('等待中收到停止、离页或账号变化，迟到释放不执行；同页唤醒合并',async()=>{
+  for(const mode of ['stop','page','owner']){
+    const h=harness({coordinated:true}),holder=await require('../operation-client.js').create(h.runtime,{module:'sweep'}).hold('17:42|all');
+    const tick=h.c.PCG_OFFLINE_AUTO_V2_API.tick();await flush();assert.equal(h.elements.size,0,'尚无等待弹层');
+    await Promise.all(Array.from({length:20},()=>h.c.PCG_OFFLINE_AUTO_V2_API.tick()));
+    if(mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+    if(mode==='page')h.events.pagehide();
+    if(mode==='owner')h.setSave({...h.save(),trainer:{id:99,since:17}});
+    await holder.release();await flush();await tick;assert.equal(h.stats().clicks,0);assert.equal(h.tasks.length,0);
+    assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+  }
+});
+test('停止已发送的继续保留查账凭据；重载、重开和手动核对均不重复点击',async()=>{
+ const h=harness({coordinated:true,job:{phase:'settle',returnPhase:'retry',continueIssued:true,attemptKey:'操作一',tick:99000}});
+ await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);assert.equal(h.data[CFG].on,false);
+ assert.equal(h.data[JOB].attemptKey,'操作一');assert.equal(h.data[JOB].stoppedPending,true);assert.equal(h.data[JOB].phase,'recheck');
+ const p=harness({coordinated:true,data:h.data});await p.runTick();assert.equal(p.data[JOB].stoppedPending,true);
+ await p.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);await p.runTick();await p.get('#resume').onclick();
+ assert.equal(p.data[JOB].attemptKey,'操作一');assert.deepEqual(p.stats(),{reloads:0,replacements:0,clicks:0});assert.equal(p.tasks.length,0);
+});
+test('引擎初始化在停用后才成功：不派发迟到的模拟任务、不改写新状态',async()=>{
+ const h=harness();let release,attempts=0;
+ h.c.PCG_RAID_POOL.pool=()=>new Promise(r=>{release=()=>r([{task:async()=>{attempts++;}}]);});
+ const work=h.c.PCG_OFFLINE_AUTO_V2_API.tick();for(let i=0;i<18&&!release;i++)await h.advance();
+ assert.ok(release);await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);release();await work;
+ assert.equal(attempts,0);assert.equal(h.data[JOB],null);assert.equal(h.stats().clicks,0);
+});
+
+test('20次合成前后台唤醒和重复脚本加载：同一预测与结算复用一张进度卡，不新增间隔任务',async()=>{
+ const h=harness({coordinated:true});let attached=0;
+ h.c.document.documentElement.appendChild=()=>{attached++;};
+ const running=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+ for(let i=0;i<12&&!attached;i++)await h.advance();assert.equal(attached,1);
+ const count=h.intervals.length;
+ for(let i=0;i<20;i++){
+   h.c.document.hidden=true;vm.runInContext(script,h.c);h.c.document.hidden=false;
+   h.events.focus();h.events.pageshow({persisted:false});await flush();
+ }
+ assert.equal(h.intervals.length,count);assert.equal(attached,1);
+ let done=false;running.then(()=>{done=true;});for(let i=0;i<250&&!done;i++)await h.advance();await running;
+ assert.equal(h.stats().clicks,1);assert.equal(attached,1);assert.equal(h.tasks.length,1);
+});
+
+test('旧版全局开启但无本账号任务，正常入口不能离线；只有当前账号明确启用后才获得许可',async()=>{
+ const h=harness({title:false,data:{[CFG]:{on:true,limit:0},[JOB]:null},coordinated:true}),api=h.c.PCG_OFFLINE_AUTO_V2_API;
+ assert.equal((await api.readPreferences()).needsAuthorization,true);
+ await h.runTick();assert.equal(h.stats().reloads,0);assert.equal(h.data[JOB],null);
+ const scoped=await api.configure({on:true,limit:2,cutMs:180000},'17:42|all');
+ assert.equal(scoped.on,false);assert.equal(scoped.limit,2);assert.equal(h.data[CFG].authScope,undefined);
+ const enabled=await api.setOn(true,undefined,'17:42|all');assert.equal(enabled.scope,'17:42|all');assert.equal(enabled.on,true);
+ assert.equal(h.data[CFG].authScope,'17:42|all');
+ const off=await api.setOn(false,undefined,'17:42|all');assert.equal(off.on,false);
+ assert.equal((await api.configure({on:true,limit:0},off.scope)).on,false);assert.equal(h.data[CFG].on,false);
+});
+test('相同训练家跨地区背包，偏好分开，旧页面不能用过期scope操作另一背包',async()=>{
+ const h=harness({noJob:true,coordinated:true}),api=h.c.PCG_OFFLINE_AUTO_V2_API,s=h.save(),a='17:42|all',b='17:42|kanto>johto:to',key=require('../offline-preferences.js').key;
+ await api.configure({cutMs:180000,borrow:false},a);
+ h.setSave({...s,link:{from:'kanto',to:'johto',side:'to'}});
+ assert.equal((await api.readPreferences(b)).on,false);
+ await assert.rejects(api.configure({cutMs:600000},a),/背包/);await assert.rejects(api.setOn(false,undefined,a),/背包/);
+ await assert.rejects(api.setOn(true,undefined,b),/其他账号或背包/);
+ await api.configure({cutMs:600000},b);assert.equal(h.data[key(a)].cutMs,180000);assert.equal(h.data[key(b)].cutMs,600000);
+ h.setSave(s);const again=await api.readPreferences(a);assert.equal(again.on,true);assert.equal(again.cutMs,180000);assert.equal(again.borrow,false);
+});
+test('旧版仅允许回读本账号既有任务，任务完成即失效；其他账号不能清空任务或据此续用',async()=>{
+ const h=harness({coordinated:true});h.data[CFG]={on:true};
+ const original=structuredClone(h.data[JOB]),s=h.save(),api=h.c.PCG_OFFLINE_AUTO_V2_API;
+ h.setSave({...s,trainer:{id:10,since:17}});assert.equal((await api.readPreferences()).on,false);
+ await h.runTick();assert.deepEqual(h.data[JOB],original);await assert.rejects(api.setOn(true),/其他账号/);
+ h.setSave(s);assert.equal((await api.readPreferences()).on,true);
+ const run=await h.runTick();await run.promise;assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
+ assert.equal((await api.readPreferences()).on,false);
+});
+
+test('跨账号或换背包后释放本页遗留 hold，但原账号的未决记录与保护不被删除',async()=>{
+ for(const mode of ['account','bag']){
+  const h=harness({coordinated:true,job:{phase:'recheck',error:'上次待核实'}}),s=h.save(),holds=()=>h.emitted.filter(e=>e.type==='pcg-offline-auto-hold').map(e=>e.detail);
+  await h.runTick();const before=structuredClone(h.data[JOB]);assert.equal(holds().at(-1),true);
+  h.data[CFG]={v:2,on:true,authScope:'99:77|all'};await h.runTick();assert.equal(holds().at(-1),true,'原账号的未决结果保留保护');
+  h.setSave(mode==='account'?{...s,trainer:{since:99,id:77}}:{...s,link:{from:'kanto',to:'johto',side:'to'}});await h.runTick();
+  assert.equal(holds().at(-1),false);assert.deepEqual(h.data[JOB],before);assert.equal(h.stats().clicks,0);
+ }
 });

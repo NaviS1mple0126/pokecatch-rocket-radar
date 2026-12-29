@@ -385,3 +385,21 @@ test('批量保留回读旧值或存储拒绝：不得提前应用或把未知�
  for(const fail of [false,true]){throws=fail;assert.equal(await manager.reserveBatch(['nanab-berry'],3,scope),false);
  assert.equal(manager.state(s).rows.find(r=>r.key==='nanab-berry').config.reserve,0);}
 });
+
+test('按当前搜索三次点按可批量设保留量；预览不授权续吃、不消耗，改变筛选或账号不提交旧选择',async()=>{
+  const ui=load().PCG_BERRY_UI,nodes=new Map(),calls=[],$=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',setAttribute(){}});return nodes.get(id);};
+  const state={scope:'a',loaded:true,rows:[
+    {key:'a',name:'甲果',effect:'攻击',automatic:true,selected:true,amount:0},
+    {key:'b',name:'乙果',effect:'攻击',automatic:true,amount:3},
+    {key:'c',name:'丙果',effect:'攻击',automatic:false,amount:4},
+    {key:'d',name:'丁果',effect:'防守',automatic:true,amount:5}]};
+  ui.bind($,{reserveBatch:async(keys,n,scope)=>{calls.push([Array.from(keys),n,scope]);return true;}},()=>assert.fail('预览不能操作游戏'));
+  const list=$('pc-berry-list');ui.update(list,state);
+  const search=$('pc-berry-search'),batch=$('pc-berry-batch'),pick=$('pc-berry-pick-visible'),apply=$('pc-berry-batch-apply');
+  search.value='攻击';search.oninput();batch.onclick();pick.onclick();assert.equal(pick.textContent,'选择当前 2 种');
+  $('pc-berry-batch-count').value='5';assert.deepEqual(calls,[]);await apply.onclick();
+  assert.deepEqual(calls,[[['a','b'],5,'a']]);assert.match($('pc-berry-batch-note').textContent,/已回读确认/);
+  pick.onclick();search.value='防守';search.oninput();assert.equal(apply.disabled,true);
+  pick.onclick();ui.update(list,{...state,scope:'b'});assert.equal(apply.disabled,true);await apply.onclick();
+  assert.equal(calls.length,1);
+});

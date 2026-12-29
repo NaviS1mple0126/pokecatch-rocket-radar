@@ -67,9 +67,9 @@
         ${btn('auto','自动轮换')}${btn('train','仅训练')}${btn('breed','仅繁育')}
       </div>
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-goal-home" hidden><b>定向目标</b><span id="pc-nursery-task-goal-summary"></span>管理 ›</button>
+      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-parent"><b>繁育名单</b><span id="pc-nursery-task-breeders"></span>管理 ›</button>
       ${monitor}
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-train"><b>训练名单</b><span id="pc-nursery-task-standby"></span>管理 ›</button>
-      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-parent"><b>繁育名单</b><span id="pc-nursery-task-breeders"></span>管理 ›</button>
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-options" aria-label="管理收蛋和喂果"><span id="pc-nursery-task-flags"></span>›</button>
       <details id="pc-nursery-task-future" class="pc-nursery-future"><summary>未来蛋闪预测（条件预览）</summary><p>假设每次成功产蛋，不预设额外喂果或换位。实际结果以游戏为准。</p><div id="pc-nursery-task-future-list"></div></details>
     </div>

@@ -140,3 +140,27 @@ test('未知构建先恢复独立已核实读取；全包等价完成后才开�
  ns.Game.tradeFee=()=>1;assert.equal(f('tradeExecute',ns),null);assert.match(f.reason('tradeExecute'),/模块已变化/);
  assert.equal(f('trade',ns),latest);assert.equal(started,1);assert.equal(x.fetches.length,1);
 });
+
+test('同摘要请求共享规则扫描而非账户或运行授权；单个订阅异常、篡改结果或撤销不污染其他请求',async()=>{
+ const x=env(fixture+'parallel'),{C}=x,counts={owned:0,xp:0},source=Buffer.from(x.data);
+ let finish,heavy=0;x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>{counts.owned++;return {get:'readonly'};},xpProof:()=>{counts.xp++;return null;}};
+ x.e.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>{heavy++;return new Promise(r=>{finish=r;});}};
+ const partial=[];const requests=Array.from({length:5},(_,i)=>C.inspect(source,x.build,p=>{
+  if(p.ownedRoster){partial.push(i);p.ownedRoster.get='tampered';}if(i===0)throw Error('确认订阅互不干扰');
+ }));
+ await wait(()=>finish&&partial.length>=5);assert.deepEqual(counts,{owned:1,xp:1});assert.equal(heavy,1);
+ finish(null);const results=await Promise.all(requests);results[0].ownedRoster.get='reset';
+ for(const p of results.slice(1))assert.equal(p.ownedRoster.get,'readonly');
+ assert.equal((await C.inspect(source,x.build)).ownedRoster.get,'readonly');assert.equal(heavy,1);
+ source[0]^=1;assert.deepEqual(asObj(await C.inspect(source,x.build)),{});
+});
+
+test('已核实进化读取依赖的本地商店、地区、形态或等级来源发生替换，仅停止该提示',()=>{
+ const url=origin+'/bundle/app.443c0fff1a.js';
+ for(const replace of [ns=>{ns.Game.DEX={};},ns=>{ns.STORY.regionUnlocked=()=>false;},ns=>{ns.FORMS.LIST=[];},ns=>{ns.CONFIG.SHOP=[];}]){
+  const x=env(),ns=modules(),g=x.C.bind(url,ns);
+  Object.assign(ns.Game,{DEX:{},evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
+  Object.assign(ns,{EVOLUTIONS:{},DAYTIME:{matches:n}});Object.assign(ns.FORMS,{baseOf:n,LIST:[]});Object.assign(ns.CONFIG,{TIME_EVOLUTIONS:{},SHOP:[]});ns.STORY.regionUnlocked=n;
+  assert.equal(g('evolution',ns),'443c0fff1a');replace(ns);assert.equal(g('evolution',ns),null);assert.equal(g('trade',ns),'443c0fff1a');assert.equal(x.fetches.length,0);
+ }
+});

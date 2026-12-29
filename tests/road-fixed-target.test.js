@@ -224,3 +224,14 @@ test('指定精灵按路闪来源而非全图鉴搜索，名称、编号、旧�
  assert.ok(c.PCG_ENCOUNTERS.hasRoadSource(47901));assert.ok(!c.PCG_ENCOUNTERS.hasRoadSource(66604));
  assert.equal(c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch()({record:{id:249,scope:h.scope,fixedTarget:true,needsNext:true},scope:h.scope}),null);
 });
+
+test('精确目标：点名称仅展开详情，明确追踪按钮才绑定执行，成本与距离在折叠外仍可看',()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);
+ h.setSave({...h.snapshot(),mons:[]});h.tick();
+ const input=get('road-search');input.value='25';input.oninput({target:input});get('road-find').onclick();h.tick();
+ const html=get('road-target-results').innerHTML;
+ assert.match(html,/<details class="pc-quick-details"><summary[^>]*aria-label="查看皮卡丘路线详情"/);
+ assert.doesNotMatch(html.match(/<details class="pc-quick-details">[\s\S]*?<\/details>/)?.[0]||'',/<button|data-id=/);
+ assert.match(html,/<\/details>[\s\S]*?无需额外用果[\s\S]*?<button type="button" class="pc-row pc-quick-start" data-id="25"/);
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+});

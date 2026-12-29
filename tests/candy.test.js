@@ -139,9 +139,11 @@ test('有界组合在小库存精确匹配穷举最少溢出、同溢出最少�
  }
 });
 
-test('未知构建允许只读预算，但兼容能力未核实时禁止授权和调用',()=>{
- const h=fixture('123abc'),s=h.read(),o=opts(11);assert.ok(P.valid(s));assert.equal(s.safe,false);assert.match(s.reason,/尚未核实/);assert.ok(P.plan(s,o));
- assert.equal(h.bridge.candyArm({scope:h.scope,uid:'y',snapshot:s,options:o,use:P.plan(s,o).use}).ok,false);assert.equal(h.calls.length,0);
+test('未知构建连读取方法也未核实时，不调用原生帮助函数来凑预算或授权',()=>{
+ const h=fixture('123abc'),touched=[];
+ for(const k of ['capFor','bagOk','expCandyXp','xpForNext','rankOf','itemCount','useItem'])h.g[k]=()=>{touched.push(k);throw Error('未核实');};
+ assert.equal(h.read(),null);assert.equal(h.bridge.candyInventory({scope:h.scope,offset:0}),null);
+ assert.equal(h.bridge.candyArm({scope:h.scope,uid:'y',options:opts(11)}).ok,false);assert.deepEqual(touched,[]);assert.equal(h.calls.length,0);
 });
 
 test('大电脑首屏：1375只满级旧成员在前，已升阶异色候选仍在一次读取后可见，不对已满级执行原生查询',()=>{

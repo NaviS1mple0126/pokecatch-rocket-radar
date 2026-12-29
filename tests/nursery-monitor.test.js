@@ -97,3 +97,11 @@ test('同种训练成员及同蛋种换位使用独立匿名 DOM 键，切换账
  live={trainer:{since:100,id:201}};monitor.pulse(true);
  assert.equal(keys().some(k=>first.includes(k)),false);
 });
+
+test('只显示已核实的原生产蛋进度差，不承诺墙钟到点一定产蛋',()=>{
+ const s=state(),v=M.project(s,'same',10000);
+ assert.equal(v.eggNeed,7200000);assert.match(M.render(v),/距下一蛋还差 2小时 基础进度/);
+ for(const changed of [{eggGoalMs:1},{eggMs:null},{breedingActive:false}]){
+   const u=M.project({...s,...changed},'same',10000);assert.equal(u.eggNeed,null);assert.doesNotMatch(M.render(u),/距下一蛋还差/);
+ }
+});

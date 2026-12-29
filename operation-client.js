@@ -44,7 +44,7 @@
       port.onDisconnect.addListener(()=>disconnect(h));
       try{
         const reply=await ask(h,'acquire',{module});
-        if(h.closed||reply?.ok!==true)return {acquired:false,busy:reply?.busy===true,reason:reply?.reason||'等待后台协调'};
+        if(h.closed||reply?.ok!==true)return {acquired:false,busy:reply?.busy===true,holderBusy:reply?.holderBusy===true,reason:reply?.reason||'等待后台协调'};
         h.ready=true;
         return {acquired:true,value:await fn()};
       }catch(error){return {acquired:false,reason:error?.message||'等待后台操作核实'};}
@@ -68,13 +68,22 @@
         try{return await fn();}finally{clearInterval(timer);}
       });
     }
+    // 一次性通知端口与操作端口独立。后台断开/旧版本不支持时，由调用方的低频兜底负责。
+    function watchRelease(scope,wake){
+      let port,closed=false;
+      const close=()=>{if(closed)return;closed=true;try{port?.disconnect();}catch{}};
+      try{port=runtime.connect({name:PORT});port.onMessage.addListener(m=>{
+        if(!closed&&m?.id===1&&m.released===true){close();wake();}
+      });port.onDisconnect.addListener(close);port.postMessage({id:1,kind:'watch-release',scope,module});}catch{close();}
+      return close;
+    }
     const alive=scope=>!!active?.ready&&!active.closed&&active.scope===scope;
     async function access(kind,scope,data){
       const h=active;if(!alive(scope))throw Error('后台操作凭证已失效');
       const r=await ask(h,kind,data);if(!alive(scope)||r?.ok!==true)throw Error(r?.reason||'持久操作记录暂不可核实');
       return r;
     }
-    return {run,longRun,hold,alive,get busy(){return active!==null;},async cancel(){const h=active;if(h){disconnect(h);await h.done;}},async load(scope){return (await access('read',scope)).record??null;},
+    return {run,longRun,hold,alive,watchRelease,get busy(){return active!==null;},async cancel(){const h=active;if(h){disconnect(h);await h.done;}},async load(scope){return (await access('read',scope)).record??null;},
       async save(scope,record){await access('write',scope,{record});}};
   }
   root.PCG_OPERATION_CLIENT={create,verifiedScope};

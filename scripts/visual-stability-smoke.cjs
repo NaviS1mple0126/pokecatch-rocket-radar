@@ -35,10 +35,10 @@ module.exports=async function({controls,call,session}){
       renderBerry();await loaded(berries);
       const berriesBefore=snapshot(berries),berryObserver=observe(berries,berriesBefore),firstSwitch=berries.querySelector('input[data-berry="starf-berry"]');
       for(let i=0;i<8;i++){state.rows[0].remaining-=1000;state.rows[1].remaining-=1000;renderBerry();}
-      state.rows[0].amount=7;state.rows[0].selected=false;state.rows[0].config.reserve=2;renderBerry();
-      const berryStable=same(berries,berriesBefore)&&!berryObserver()&&berries.textContent.includes('1:59:52')&&berries.textContent.includes('×7')&&berries.querySelector('input[data-berry-reserve="starf-berry"]').value==='2'&&firstSwitch.checked===false;
-      state.rows.reverse();renderBerry();
-      const berryReorder=same(berries,berriesBefore)&&berries.firstElementChild.textContent.includes('谜芝果')&&berries.querySelector('input[data-berry="starf-berry"]')===firstSwitch;
+      state.rows[0].amount=7;state.rows[0].config.reserve=2;renderBerry();
+      const berryStable=same(berries,berriesBefore)&&!berryObserver()&&berries.textContent.includes('1:59:52')&&berries.textContent.includes('×7')&&berries.querySelector('input[data-berry-reserve="starf-berry"]').value==='2'&&firstSwitch.checked===true;
+      state.rows[0].selected=false;state.rows[2].blocked=true;state.rows.reverse();renderBerry();
+      const berryReorder=same(berries,berriesBefore)&&berries.firstElementChild.textContent.includes('谜芝果')&&berries.querySelector('input[data-berry="starf-berry"]')===firstSwitch&&!firstSwitch.checked;
       firstSwitch.click();const berryClick=calls.length===1&&calls[0][0]==='starf-berry'&&calls[0][1]===true;
       const missing=berries.querySelector('img[data-pcg-game-icon="enigma-berry"]'),failedIcon=missing.hidden&&!missing.hasAttribute('data-pcg-game-ready');
 

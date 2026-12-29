@@ -160,18 +160,31 @@
       const key=img?.getAttribute?.('data-pcg-game-icon');
       return typeof key==='string'&&Object.prototype.hasOwnProperty.call(gameIcons,key)&&img.matches?.('#pc-hud .pc-game-icon img[data-pcg-game-icon]')?key:null;
     };
+    // 直接解码即将展示的同一个 img，不创建第二个请求。换条目/降级/卸载后丢弃旧回调。
+    const pending=new WeakMap();
+    function reveal(img,src,kind){
+      const marker=kind==='mon'?'data-pcg-mon-ready':'data-pcg-game-ready';
+      if(pending.get(img)?.src===src||img.hasAttribute?.(marker))return;
+      const token={src};pending.set(img,token);
+      const settle=()=>{
+        if(pending.get(img)!==token)return false;
+        pending.delete(img);
+        return img.isConnected!==false&&img.getAttribute('src')===src&&(kind==='mon'?ours(img):gameKey(img)===kind);
+      };
+      const done=()=>{if(!settle())return;fitLoaded(img,src);img.hidden=false;img.setAttribute(marker,'');};
+      const failed=()=>{if(settle())failedImage(img);};
+      if(typeof img.decode!=='function'){done();return;}
+      try{Promise.resolve(img.decode()).then(done,failed);}catch{failed();}
+    }
     root.document.addEventListener('load', event => {
-      const img=event.target;
-      const key=gameKey(img);
+      const img=event.target,key=gameKey(img),src=img?.getAttribute?.('src');
       if(key){
-        if(img.getAttribute('src')===gameIcons[key]){fitLoaded(img,gameIcons[key]);img.hidden=false;img.setAttribute('data-pcg-game-ready','');}
-        else {img.hidden=true;img.removeAttribute('data-pcg-game-ready');}
-        return;
-      }
-      if(ours(img)){const src=img.getAttribute('src');if(/^\/assets\/pokemon\/(?:art\/(?:shiny\/)?still\/|shiny\/)?[1-9]\d{0,5}\.png\?i=2012$/.test(src||''))fitLoaded(img,src);img.hidden=false;img.setAttribute('data-pcg-mon-ready','');}
+        if(src===gameIcons[key])reveal(img,src,key);
+        else {pending.delete(img);img.hidden=true;img.removeAttribute('data-pcg-game-ready');}
+      }else if(ours(img)&&/^\/assets\/pokemon\/(?:art\/(?:shiny\/)?still\/|shiny\/)?[1-9]\d{0,5}\.png\?i=2012$/.test(src||''))reveal(img,src,'mon');
     },true);
-    root.document.addEventListener('error', event => {
-      const img = event.target;
+    function failedImage(img){
+      pending.delete(img);
       if(gameKey(img)){clearFit(img);img.hidden=true;img.removeAttribute('data-pcg-game-ready');return;}
       if(!ours(img))return;
       clearFit(img);img.removeAttribute('data-pcg-mon-ready');
@@ -183,7 +196,8 @@
         img.hidden=false;img.src=fallback;return;
       }
       img.hidden=true;
-    },true);
+    }
+    root.document.addEventListener('error',event=>{if(event.target)failedImage(event.target);},true);
   }
   // 动态图片区域只更新变化的 DOM；模板处于 inert document，不会为每次刷新加载图片。
   // key 来自插件自己的结构标记，而非图片 URL 之外的外部资源。无真实 DOM 的测试环境保留旧行为。

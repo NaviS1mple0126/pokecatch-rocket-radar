@@ -85,19 +85,20 @@ test('刷新按区域和实际对手配对，卡带独立，轮换形态不重�
 });
 
 function sweepHarness() {
-  const data = {};
+  const data = {'pcg.offlineAutoCfg.v1':{v:2,authScope:'2:1|all',on:true}};
   const context = { console, setTimeout, Date, crypto: require('node:crypto').webcrypto,
     PCG_SAVE: { raw: () => '{}', read: () => ({ trainer: { id: 1, since: 2 } }) },
     PCG_RAID_POOL: { pool: async () => [{ task: async (_, args) => context.box?.(args) }], disposePool() {} },
     PCG_LEGEND_TEAM_API: { applyAndEnter: async () => { throw Error('禁止未核实的队伍进入地图'); } },
     location: { origin: 'https://pokecatch-online.app', pathname: '/' },
     navigator: { locks: { request: async (_, options, run) => run({}) } },
-    chrome: { storage: { local: { get: async key => ({ [key]: data[key] }), set: async value => Object.assign(data, structuredClone(value)) } } },
+    chrome: { storage: { local: { get: async key=>Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]])), set: async value => Object.assign(data, structuredClone(value)) } } },
     localStorage: { getItem: () => JSON.stringify({ mons: [{ id: 1 }] }) }, document: {
     querySelector: selector => { if (selector.startsWith('#map-root')) throw Error('未开放时禁止寻找或点击进图按钮'); return null; },
     querySelectorAll: () => []
   } };
   vm.createContext(context);
+  context.PCG_OFFLINE_PREFS=require('../offline-preferences.js');
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../legend-sweep.js'), 'utf8'), context);
   context.PCG_LEGEND_SWEEP_API.setSweepList([{ id: 386, foe: 38602, chroma: true }]);
   return context;

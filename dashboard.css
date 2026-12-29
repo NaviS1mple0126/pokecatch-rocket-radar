@@ -191,13 +191,19 @@
 #pc-hud #pc-road-target-results .pc-quick-cost { color:#ffd694; }
 #pc-hud #pc-road-target-results .pc-quick-info { color:var(--pc-muted); }
 #pc-hud #pc-road-panel #pc-road-target-results .pc-quick-plan .pc-row-start { display:block;margin:2px 0 0;padding:6px;text-align:center;color:white;background:var(--pc-primary-fill);border-radius:6px;font-size:14px;font-weight:700; }
-#pc-hud #pc-road-panel #pc-road-target-results .pc-quick-plan:is(:disabled,[aria-pressed="true"]) .pc-row-start { background:var(--pc-surface);color:var(--pc-muted); }
+#pc-hud #pc-road-target-results .pc-quick-details,#pc-hud #pc-road-target-results .pc-quick-start { grid-column:1/-1;min-width:0; }
+#pc-hud #pc-road-target-results .pc-quick-title { cursor:pointer; }
+#pc-hud #pc-road-target-results .pc-quick-title::after { content:"▾";font-size:12px;color:var(--pc-muted); }
+#pc-hud #pc-road-target-results .pc-quick-details[open] .pc-quick-title::after { content:"▴"; }
+#pc-hud #pc-road-target-results .pc-quick-details small { color:var(--pc-muted); }
+#pc-hud #pc-road-panel #pc-road-target-results .pc-quick-start { display:block;width:100%;min-height:32px;padding:0;border:0;background:transparent; }
+#pc-hud #pc-road-panel #pc-road-target-results .pc-quick-start:disabled .pc-row-start { background:var(--pc-surface);color:var(--pc-muted); }
 #pc-hud #pc-road-home #pc-road-query-fruit { text-align:center;background:var(--pc-warning-bg);line-height:1.4; }
 #pc-hud #pc-road-home:has(#pc-road-query-direct:not([hidden])) .pc-road-query-buttons { order:-75; }
 #pc-hud #pc-road-home .pc-road-query-buttons button[aria-pressed] { flex:1 1 160px;font-size:13px;text-align:left; }
 #pc-hud #pc-road-home .pc-road-query-buttons button[aria-pressed="true"] { border-color:#fa6485;background:#46202e;color:#fff; }
 #pc-hud #pc-road-panel[data-view="home"]:has(#pc-road-target-results:not([hidden])) #pc-road-auto-section,#pc-hud #pc-road-panel[data-view="home"]:has(#pc-road-target-results:not([hidden])) #pc-road-current:has(.pc-track-idle):has(#pc-road-task-actions[hidden]) { display:none; }
-#pc-hud #pc-road-panel #pc-road-target-results .pc-quick-plan[aria-pressed="true"] .pc-quick-title { display:none; }
+#pc-hud #pc-road-panel #pc-road-target-results .pc-quick-plan[data-active="true"] .pc-quick-title b { color:var(--pc-muted); }
 #pc-hud #pc-road-query-status:empty,#pc-hud #pc-road-target-results .pc-fruit-candidate-heading { display:none; }
 
 /* 常规窗口列表独立滚动；展开长详情或矮窗仅正文滚动，不裁切下拉与原生详情。 */

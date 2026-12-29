@@ -142,3 +142,22 @@ test('隐藏果子管理不生成逐秒卡片 DOM，重新打开即绘制最新�
 test('图片加载期间只显示原有占位，成功标记后显示原生图片，失败仍保留降级逻辑',()=>{
  assert.match(source('nursery.css'),/\.pc-mon-thumb>img:not\(\[data-pcg-mon-ready\]\)\{visibility:hidden\}/);
 });
+
+test('实际图像等待自身 decode 后才显示，旧解码不覆盖换源、错误后备或已移除的条目',async()=>{
+ const handlers={},c={PC_DATA:{},PC_ENCOUNTER_DATA:{forms:[]},document:{addEventListener(k,fn){handlers[k]=fn;}}};
+ vm.createContext(c);vm.runInContext(source('form-display.js'),c);
+ const a='/assets/pokemon/art/shiny/still/74.png?i=2012',b='/assets/pokemon/shiny/74.png?i=2012';
+ const attrs=new Map([['src',a],['data-pcg-mon-fallback',b]]),queue=[];
+ const img={hidden:true,isConnected:true,matches:q=>q.includes('pc-mon-thumb'),getAttribute:k=>attrs.get(k),hasAttribute:k=>attrs.has(k),setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),
+   set src(s){attrs.set('src',s);},decode:()=>new Promise((ok,no)=>queue.push({ok,no}))};
+ const flush=()=>new Promise(r=>setImmediate(r));
+ handlers.load({target:img});handlers.load({target:img});assert.equal(queue.length,1);assert.equal(attrs.has('data-pcg-mon-ready'),false);
+ handlers.error({target:img});assert.equal(attrs.get('src'),b);
+ handlers.load({target:img});queue[0].ok();await flush();assert.equal(attrs.has('data-pcg-mon-ready'),false);
+ queue[1].ok();await flush();assert.equal(attrs.has('data-pcg-mon-ready'),true);
+ handlers.error({target:img});assert.equal(img.hidden,true);
+ handlers.load({target:img});img.isConnected=false;queue[2].ok();await flush();assert.equal(attrs.has('data-pcg-mon-ready'),false);
+ img.isConnected=true;attrs.set('src',a);attrs.set('data-pcg-mon-fallback',b);
+ handlers.load({target:img});queue[3].no(new Error('decode'));await flush();assert.equal(attrs.get('src'),b);
+ handlers.load({target:img});queue[4].no(new Error('decode'));await flush();assert.ok(img.hidden);assert.equal(attrs.has('data-pcg-mon-ready'),false);
+});

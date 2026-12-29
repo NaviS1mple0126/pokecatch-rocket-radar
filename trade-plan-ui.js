@@ -9,9 +9,9 @@
   const time=at=>Number.isFinite(at)&&at>0?new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'待核对';
   function markup(){
     return '<section class="pc-trade-wrap"><div class="pc-trade-head"><strong>今日交换</strong><button id="pc-trade-refresh" type="button">刷新</button></div>'+
-      '<details class="pc-trade-offer-box" open><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
-      '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
       (root.PCG_TRADE_AUTO_UI?.markup?.()||'')+
+      '<details class="pc-trade-offer-box"><summary>我的挂单 <span id="pc-trade-offer-count"></span></summary><div id="pc-trade-offers"></div></details>'+
+      '<div id="pc-trade-summary" class="pc-trade-summary" aria-live="polite"></div>'+
       '<details id="pc-trade-manual" class="pc-trade-manual"><summary>其他补图鉴方案</summary><div class="pc-trade-head pc-trade-plan-title"><strong>手动参考</strong><span id="pc-trade-count"></span></div>'+
       '<div class="pc-trade-filters"><select id="pc-trade-tier" aria-label="交换稀有度"><option value="all">全部稀有度</option><option value="0">常见</option><option value="1">少见</option><option value="2">稀有</option></select><input id="pc-trade-query" type="search" placeholder="搜索精灵名称" aria-label="搜索精灵"></div>'+
       '<div class="pc-trade-checks"><label><input id="pc-trade-all" type="checkbox">全部补图鉴</label><label><input id="pc-trade-unique" type="checkbox">可换唯一闪（谨慎）</label></div>'+
@@ -58,7 +58,8 @@
     let cached=null,projected=null,at=0,page=0,orderKey=null; const auto=root.PCG_TRADE_AUTO_UI?.mount?.($,{...options,readPlan:()=>cached,refresh:()=>{at=0;pulse(true);}});
     function render(){
       const nextSummary=summary(cached),nextOffers=offers(cached);
-      if(get('summary').innerHTML!==nextSummary)get('summary').innerHTML=nextSummary;
+      // 市场刷新时保留玩家正在查看的预测、焦点和展开状态。
+      patch(get('summary'),nextSummary);
       patch(get('offers'),nextOffers);get('offer-count').textContent=cached?.mode==='world'?String(cached?.offers?.length??'—'):'';
       if(auto&&get('manual')?.hidden===true)return;
       const rows=root.PCG_TRADE_PLAN.filter(projected,{tier:get('tier').value,unique:get('unique').checked,allDex:get('all').checked,query:get('query').value});

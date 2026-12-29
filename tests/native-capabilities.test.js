@@ -147,7 +147,14 @@ test('合成未登记构建经真实桥恢复独立经验：整包和消费均�
  Object.assign(h.namespace.Game,{getMon:base.g.getMon,itemCount:base.g.itemCount});
  const scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0}),before=JSON.stringify(s);
  h.bridge.compatStatus();await delay(()=>h.bridge.compatStatus().capabilities.find(c=>c.capability==='xpRead')?.state==='verified');
- assert.equal(read().rows[0].threshold,30);assert.equal(read().rows[0].remaining,27);assert.equal(h.bridge.candyArm({uid:'owned',scope}).ok,false);
- h.namespace.Game.xpForNext=()=>1;assert.ok(!('threshold' in read().rows[0]));assert.equal(read().stock['rare-candy'],1);
+ assert.equal(read().rows[0].threshold,30);assert.equal(read().rows[0].remaining,27);
+ const budget=target=>h.bridge.candyStatus({scope,uid:'owned',target});
+ for(const target of [2,10,100]){
+  const quote=budget(target);assert.equal(quote.cap,null);assert.equal(quote.safe,false);assert.equal(quote.readOnly,true);
+  let want=-mon.xp;for(let l=1;l<target;l++)want+=ns.Game.xpForNext(l,mon);
+  assert.equal(quote.requiredXp,want);assert.equal(quote.target,target);
+ }
+ assert.equal(budget(101),null);assert.equal(budget(1),null);assert.equal(h.bridge.candyArm({uid:'owned',scope}).ok,false);
+ h.namespace.Game.xpForNext=()=>1;assert.equal(budget(2),null);assert.ok(!('threshold' in read().rows[0]));assert.equal(read().stock['rare-candy'],1);
  assert.deepEqual(h.calls,[]);assert.equal(JSON.stringify(s),before);
 });

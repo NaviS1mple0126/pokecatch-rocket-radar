@@ -12,7 +12,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const items = [{ id: 380, foe: 380, normal: true }, { id: 381, foe: 381, chroma: true }];
 
 function shared() {
-  return { data: { [cfgKey]: { on: true } }, entered: [], lock: null,
+  return { data: { [cfgKey]: { on: true,v:2,authScope:'17:42|all' } }, entered: [], lock: null,
     save: { trainer: { id: 42, since: 17 }, mons: [{ id: 1, uid: 'one' }], adv: {} } };
 }
 function page(shared, withEvents=false, coordinated=false) {
@@ -51,6 +51,7 @@ function page(shared, withEvents=false, coordinated=false) {
   }
   if(withEvents)context.chrome.storage.onChanged={addListener(fn){storageListeners.push(fn);}};
   vm.createContext(context);
+  context.PCG_OFFLINE_PREFS=require('../offline-preferences.js');
   vm.runInContext(script, context);
   const api = context.PCG_LEGEND_SWEEP_API;
   return { context, api, storage, coordinate,runtime, change(value){for(const fn of storageListeners)fn({[queueKey]:{newValue:value}},'local');},
@@ -359,4 +360,27 @@ test('扫荡脚本先载入而协调器后就绪时可重新绑定，仍经过�
  const other=module.create(p.runtime,{module:'candy'});
  assert.equal((await other.run('17:42|all',()=>assert.fail('扫荡队列仍在运行'))).acquired,false);
  await p.api.stop();await p.pumpUntil(()=>!p.api.sweeping);await running;p.close();
+});
+
+test('停止中断等待，不必再推进500ms轮询；重复停止共享关闭过程',async()=>{
+ const s=shared(),p=page(s,false,true);p.api.setSweepList(items);
+ const work=p.api.sweep(null,75,60000);await p.pumpUntil(()=>s.entered.length===1);await flush();
+ await Promise.all([p.api.stop(),p.api.stop()]);const result=await work;
+ assert.equal(result.stopped,true);assert.equal(s.data[queueKey].phase,'stopped');assert.deepEqual(s.entered,[380]);p.close();
+});
+test('停止先于恢复的异步队列读取返回，旧恢复不进图、不重开',async()=>{
+ const s=shared(),p=page(s);s.data[queueKey]={v:1,token:'one',owner:'[42,17,null]',url:'https://pokecatch-online.app/',phase:'ready',index:0,done:0,skipped:0,list:items,winRate:75};
+ const get=p.storage.get.bind(p.storage);let resume;const before=structuredClone(s.data[queueKey]);
+ p.storage.get=key=>{if(key===queueKey&&!resume)return new Promise(r=>{resume=()=>r({[queueKey]:before});});return get(key);};
+ const work=p.api.resume();await p.api.stop();resume();assert.equal(await work,null);
+ assert.equal(s.data[queueKey].phase,'stopped');assert.deepEqual(s.entered,[]);p.close();
+});
+
+test('没有绑定账号的旧开启配置不能创建新扫荡；其他账号授权不借给已存队列',async()=>{
+ const s=shared(),p=page(s,false,true);s.data[cfgKey]={on:true};
+ p.api.setSweepList(items);const invalid=await p.api.sweep(null,75,60000);
+ assert.equal(invalid.ok,false);assert.match(invalid.reason,/授权/);assert.deepEqual(s.entered,[]);
+ s.data[queueKey]={v:1,token:'t',owner:p.context.PCG_BERRIES.scope(s.save),url:'https://pokecatch-online.app/',list:items,index:0,phase:'ready',winRate:75,cutMs:60000};
+ const previous=structuredClone(s.data[queueKey]);s.data[cfgKey]={on:true,v:2,authScope:'99:10|all'};
+ assert.equal(await p.api.resume(),null);assert.deepEqual(s.data[queueKey],previous);assert.deepEqual(s.entered,[]);
 });

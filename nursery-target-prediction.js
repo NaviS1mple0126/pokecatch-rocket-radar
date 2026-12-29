@@ -372,11 +372,39 @@ function section(source,key,markers=spans[key]){
 const MAX=12*1024*1024;
 const profileHas=(version,cap)=>refs.includes(version)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[version]?.needs||{},cap);
 const exactProfile=version=>refs.includes(version)||Object.hasOwn(extraProfiles,version);
+// 仅共享从已核实原始字节得到的静态结论；运行对象、账户、失败状态及授权留在各自 bind。
+const staticJobs=new Map(),rulesRevision='static-r2';
 async function inspect(bytes,build,onPartial){
  if(!/^[a-f0-9]{10}$/.test(build)||!bytes?.byteLength||bytes.byteLength>MAX)return {};
- const hash=async x=>hex(await root.crypto.subtle.digest('SHA-256',x));
- const sha=await hash(bytes);if(!sha.startsWith(build))return {};
+ // 固定输入，避免计算摘要后调用者改变原 Uint8Array。
+ const input=Uint8Array.from(new Uint8Array(bytes.buffer||bytes,bytes.byteOffset||0,bytes.byteLength));
+ const hash=async x=>hex(await root.crypto.subtle.digest('SHA-256',x)),sha=await hash(input);
+ if(!sha.startsWith(build))return {};
+ const key=rulesRevision+':'+sha;
+ let job=staticJobs.get(key);
+ const copy=p=>JSON.parse(JSON.stringify(p)),notify=(fn,value)=>{try{fn(copy(value));}catch{/* 诊断订阅不能影响规则核验。 */}};
+ if(!job){
+  // 不逐出进行中的工作，避免慢轮次反复排队。达到并发上限时不启动新的规则核验。
+  if(staticJobs.size>=3){const old=[...staticJobs].find(([,x])=>x.done);if(old)staticJobs.delete(old[0]);else return {};}
+  job={listeners:new Set(),partial:null,done:false};staticJobs.set(key,job);
+  job.result=inspectSource(input,sha,hash,p=>{
+   job.partial=Object.freeze({...p});for(const fn of job.listeners)notify(fn,p);
+  }).then(p=>{job.done=true;return Object.freeze({...p});},err=>{staticJobs.delete(key);throw err;}).finally(()=>job.listeners.clear());
+ }
+ if(typeof onPartial==='function'){
+  if(!job.done)job.listeners.add(onPartial);if(job.partial)notify(onPartial,job.partial);
+ }
+ const result=await job.result;
+ // bind 会按当前游戏对象撤销本地项目，不得让撤销或外部修改跨 bind 传播。
+ return copy(result);
+}
+async function inspectSource(bytes,sha,hash,onPartial){
  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes),enc=new TextEncoder();
+ // 独立读取先于写入规则处理，用于首屏显示。静态证据不会启动原生执行。
+ const early={};
+ const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)early.ownedRoster=owned;
+ const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)early.xpRead=xp;
+ if(Object.keys(early).length)onPartial(early);
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
  const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
@@ -413,8 +441,7 @@ async function inspect(bytes,build,onPartial){
  // 已核实的预测无需等待较重的全包等价分析；此处没有自动消费授权。
  if(profiles.egg)profiles.eggRead=profiles.egg;
  else {const read=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg(source);if(read)profiles.eggRead=read;}
- const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)profiles.ownedRoster=owned;
- const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)profiles.xpRead=xp;
+ Object.assign(profiles,early);
  if(typeof onPartial==='function')onPartial({...profiles});
  // 当前文件摘要与已审查参考版本分离；仅恢复参考版本确实覆盖的能力。
  let equivalent=null;
@@ -475,7 +502,7 @@ function bind(url,ns){
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,g?.writeSave,g?.stampMoney,g?.moneyHeld,g?.coinsHeld,g?.itemsHeld,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,c?.TOWER,ns.TASTES,ns.FORMS,ns.STORY,ns.Tower,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
     cap==='naturePurchase'?[g,c?.TOWER,c?.TOWER?.SHOP,ns.Tower,ns.Screens?.tower,ns.App,ns.STORY,ns.UI,g?.withWallet,g?.addItem,g?.keyHeld,g?.save,g?.regionDone,ns.Tower?.bpOut,ns.Tower?.top,ns.Tower?.catchUp,ns.Tower?.unlocked,ns.Tower?.weekKey,ns.Screens?.tower?.render,ns.STORY?.regionUnlocked,ns.App?.show,ns.App?.refresh,ns.UI?.fmt]:
-    cap==='evolution'?[g,c?.TIME_EVOLUTIONS,ns.EVOLUTIONS,ns.FORMS,ns.DAYTIME,ns.STORY,g?.getMon,g?.rankOf,g?.evoScan,g?.levelEvolution,g?.itemEvolutions,g?.itemCount,g?.bagOk,g?.shinyDexIds,g?.shinyGot,g?.evoBlocked,g?.reached,g?.capFor,g?.shopUnlocked,g?.shopPrice,ns.FORMS?.baseOf,ns.DAYTIME?.matches]:
+    cap==='evolution'?[g,c?.TIME_EVOLUTIONS,ns.EVOLUTIONS,ns.FORMS,ns.DAYTIME,ns.STORY,g?.getMon,g?.rankOf,g?.evoScan,g?.levelEvolution,g?.itemEvolutions,g?.itemCount,g?.bagOk,g?.shinyDexIds,g?.shinyGot,g?.evoBlocked,g?.reached,g?.capFor,g?.shopUnlocked,g?.shopPrice,ns.FORMS?.baseOf,ns.DAYTIME?.matches,g?.DEX??false,g?.inSandbox??false,ns.STORY?.REGIONS??false,ns.STORY?.regionUnlocked??false,ns.FORMS?.LIST??false,c?.SHOP??false,c?.FLIP_EVOLUTIONS??false,ns.TabLock??false,ns.Clock??false,Object.getOwnPropertyDescriptor(g||{},'S')?.get??false]:
     cap==='tradeExecute'?[g,m,c?.WORLD_TRADE,c?.ONLINE_TRADE,ns.Screens?.trade,ns.App,ns.App?.show,ns.Clock,ns.Clock?.steady??false,
       g?.getMon,g?.tradeFee,g?.tradeBlock,g?.tradePreview,g?.questTrade,g?.shinyTradeOk,g?.reached,g?.normalCaught??false,g?.tierIndex,g?.regOf,g?.groupOf,g?.onSideWild,g?.walletMoney,g?.takeOutMon,g?.putInMon,g?.save,m?.board,m?.caps,m?.tier,m?.speed,m?.mood]:
     cap==='candy'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion]:[m,c?.WORLD_TRADE,ns.Screens?.trade,ns.Clock,m?.speed,m?.mood,...(cap==='timing'?[m?.delayMin,m?.shinyDemand,m?.moodLevel]:[]),...(cap==='withdraw'?[g,g?.walletMoney,g?.tierIndex]:[])];

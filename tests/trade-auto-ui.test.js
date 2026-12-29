@@ -111,3 +111,11 @@ test('应用入口直接显示本批数量和费用，明确点击成功后展�
  h.bind.render();await settle();assert.equal(h.started.length,1);
  await h.get('pause').onclick({isTrusted:true});h.bind.render();await settle();assert.equal(h.started.length,1);
 });
+
+test('推荐本批及安全暂停先于挂单和市场；对象、费用和手动参考仍有入口',()=>{
+  const h=make(),pos=s=>h.html.indexOf(s);
+  assert.ok(pos('id="pc-trade-pause"')<pos('id="pc-trade-offers"'));
+  assert.ok(pos('id="pc-trade-auto-plan"')<pos('id="pc-trade-start"')&&pos('id="pc-trade-start"')<pos('id="pc-trade-offers"'));
+  assert.ok(pos('id="pc-trade-offers"')<pos('id="pc-trade-summary"'));
+  assert.match(h.html,/<details class="pc-trade-offer-box"><summary>我的挂单/);assert.match(h.html,/其他补图鉴方案/);
+});

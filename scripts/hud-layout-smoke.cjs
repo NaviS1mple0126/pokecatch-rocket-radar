@@ -265,7 +265,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     '全自动开关必须显示为已绑定事件的紧凑复选框：' + JSON.stringify(autoControl));
   // 只替换隔离副本的自动操作入口，验证标签点击与配置传递，不触发游戏操作。
   await controls(`window.__autoCalls=[];window.__originalAutoApi=window.PCG_OFFLINE_AUTO_V2_API;
-    window.PCG_OFFLINE_AUTO_V2_API={setOn:async value=>window.__autoCalls.push(value)};
+    window.PCG_OFFLINE_AUTO_V2_API={setOn:async (value,prefs,scope)=>{window.__autoCalls.push(value);return {...prefs,on:value,scope};}};
     document.getElementById('pc-offline-auto-v2').closest('label').click();true`);
   await delay(100);
   assert.equal(await game('document.getElementById("pc-offline-auto-v2").checked'), true);
@@ -291,7 +291,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     window.PCG_NATIVE_NAVIGATION.legendProjection=()=>({rows:window.__sweepStates,normal:window.__sweepStates.filter(x=>x.normal).length,chroma:0,normalUnknown:false,chromaUnknown:false});
     window.PCG_WASM_ENGINE={call:async()=>[1,2,3,4].map(id=>({zoneId:id,foeId:id,name:'测试神兽'+id,region:'hoenn',hasChroma:true}))};
     document.getElementById('pc-tab-offline').click();document.getElementById('pc-offline-tab-auto').click();
-    document.getElementById('pc-offline-list-refresh').click();true`);
+    document.getElementById('pc-offline-parameters')?.querySelector('summary')?.click();document.getElementById('pc-offline-list-refresh').click();true`);
   await delay(150);
   assert.deepEqual(await game('[...document.querySelectorAll(".pc-sweep-chip")].map(e=>e.textContent)'), ['测试神兽1普通']);
   for (const width of [560, 360, 320]) {
@@ -454,12 +454,13 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   let exactReady=false;
   for(let i=0;i<40&&!exactReady;i++){await delay(250);exactReady=await game(`!!document.querySelector('#pc-road-target-results .pc-row[data-id="${exactTarget.id}"][data-outcome="catch"]:not([disabled]):not([data-fruit-plan]) .pc-row-start')`);}
   assert.ok(exactReady,'编号查询必须实际返回确定可执行方案：'+JSON.stringify(exactTarget)+'；'+await game('document.getElementById("pc-road-query-status").textContent'));
+  await game(`document.querySelector('#pc-road-target-results .pc-quick-details>summary').click();true`);assert.deepEqual(await tracked(),beforeExact,'点行首只看详情，不应移交目标');await game(`document.querySelector('#pc-road-target-results .pc-quick-details>summary').click();true`);
   for(const [width,height] of [[560,850],[390,844],[320,640]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(160);
     await game('document.getElementById("pc-body").scrollTop=0;true');await delay(80);
     const firstScreen=await game(`(()=>{const g=id=>document.getElementById(id),box=e=>e?.getBoundingClientRect().toJSON(),body=box(g('pc-body')),bar=g('pc-road-task-actions'),barBox=box(bar),row=document.querySelector('#pc-road-target-results .pc-row[data-id="${exactTarget.id}"][data-outcome="catch"]:not([disabled])'),
       visible=r=>r&&r.height>0&&r.top>=Math.max(body.top,bar.hidden?body.top:barBox.bottom)-2&&r.bottom<=body.bottom+2,
-      name=box(row?.querySelector('.pc-row-name-text')),cost=box(row?.querySelector('.pc-road-no-extra-fruit')),action=box(row?.querySelector('.pc-row-start')),qty=box(g('pc-road-query-count'));
+      card=row?.closest('.pc-quick-plan'),name=box(card?.querySelector('.pc-row-name-text')),cost=box(card?.querySelector('.pc-road-no-extra-fruit')),action=box(row?.querySelector('.pc-row-start')),qty=box(g('pc-road-query-count'));
       const hit=action&&document.elementFromPoint(action.left+action.width/2,action.top+action.height/2)?.closest('button')===row;
       return {atTop:g('pc-body').scrollTop===0,targetVisible:!!visible(name),costVisible:!!visible(cost),actionVisible:!!visible(action),actionHit:!!hit,quantityVisible:!!visible(qty),
         noOtherEntries:['pc-road-recent','pc-road-near-preview'].every(id=>getComputedStyle(g(id)).display==='none')&&getComputedStyle(document.querySelector('.pc-road-entry-grid')).display==='none',

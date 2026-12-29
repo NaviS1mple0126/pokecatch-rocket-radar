@@ -62,12 +62,21 @@
       return {current,old,...(domain.canReplace?{exists}:{})};
     }
     function connect(port){
-      let closed=false,scope=null,identity=null,expected=null,domain=null;
+      let closed=false,scope=null,identity=null,expected=null,domain=null,watching=false,unwatch=null;
       const owns=()=>!closed&&identity!==null&&owners.get(identity)?.port===port;
       const reply=(id,value)=>{if(!closed)try{port.postMessage({id,...value});}catch{/* 已断开，不能授予前台执行 */}};
       async function handle(m){
         if(closed)return;
         if(!Number.isSafeInteger(m?.id)||m.id<1)return;
+        // 等待专用端口不授予操作权，也不读取账本。按账号监听当下持有者，避免刚释放时丢通知。
+        if(watching)return;
+        if(m.kind==='watch-release'){
+          if(scope!==null||!scopeOK(m.scope)||!['offline','sweep'].includes(m.module))return reply(m.id,{ok:false});
+          watching=true;
+          const h=owners.get(account(m.scope)),notify=()=>reply(m.id,{released:true});
+          if(!h)return notify();
+          (h.waiters??=new Set()).add(notify);unwatch=()=>h.waiters.delete(notify);return;
+        }
         if(m.kind==='acquire'){
           const type=m.module??'trade';
           if(scope!==null||!scopeOK(m.scope)||typeof type!=='string'||!Object.hasOwn(domains,type)||!domains[type]?.lockOnly&&typeof domains[type]?.validRecord!=='function')return reply(m.id,{ok:false,reason:'操作账号或凭证无效'});
@@ -75,7 +84,7 @@
           const holder=owners.get(identity);
           if(holder){
             identity=null;
-            return reply(m.id,{ok:false,busy:true,reason:busyReason(holder,port)});
+            return reply(m.id,{ok:false,busy:true,holderBusy:true,reason:busyReason(holder,port)});
           }
           const blocked=await barrier(m.scope,type);
           if(closed)return;
@@ -110,7 +119,12 @@
       port.onDisconnect.addListener(()=>{
         closed=true;
         // 写入已经开始时必须等它完成/失败，再让下个页面读取，避免迟到写入覆盖新账本。
-        void serial(()=>{if(identity!==null&&owners.get(identity)?.port===port)owners.delete(identity);if(crossPageOwner===port)crossPageOwner=null;});
+        void serial(()=>{
+          unwatch?.();const h=owners.get(identity);
+          if(h?.port!==port)return;
+          owners.delete(identity);if(crossPageOwner===port)crossPageOwner=null;
+          for(const wake of h.waiters||[])wake();
+        });
       });
     }
     return {connect};

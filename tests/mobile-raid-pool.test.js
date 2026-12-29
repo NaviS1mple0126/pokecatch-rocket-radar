@@ -33,6 +33,7 @@ test('预计0.7分钟时倒计时加结算余量，设备时钟跳变不提前�
   };
   context.window = context;
   vm.createContext(context);
+  context.PCG_OFFLINE_PREFS=require('../offline-preferences.js');
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'utf8'), context);
   let done = false;
   const run = context.PCG_OFFLINE_AUTO_V2_API.tick().then(() => { done = true; });
@@ -59,6 +60,7 @@ test('自动版关闭且未持有任务时，不解除手动预测的暂停', as
     dispatchEvent: event => events.push(event) };
   context.window = context;
   vm.createContext(context);
+  context.PCG_OFFLINE_PREFS=require('../offline-preferences.js');
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../offline-auto-v2.js'), 'utf8'), context);
   await context.PCG_OFFLINE_AUTO_V2_API.tick();
   assert.equal(events.length, 0, '未拥有暂停权时不能发送解除暂停事件');

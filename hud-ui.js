@@ -243,6 +243,27 @@
     ['more','更多工具','更多','pc-more-panel','more']
   ];
   navFallbacks.more='<svg class="pc-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="16" cy="10" r="2"/></g></svg>';
+  function renderOfflineFocus($,{target,stage,name,challenge,auto,sweep,cutMs,limit,ready}){
+    const set=(key,val)=>{const e=$('pc-offline-'+key);if(e&&e.textContent!==val)e.textContent=val;};
+    const task=auto?.active?auto:sweep?.active?sweep:null,queue=sweep?.active&&Number.isInteger(sweep.index)&&Number.isInteger(sweep.total);
+    const phase=auto?.active?({away:Number.isFinite(auto.returnAt)&&auto.returnAt>0?'已锁定返回时间':'正在核验离线预测',settle:'等待原生结算',return:'正在核对入包',confirmed:'已核实入包',failed:'已暂停',recheck:'等待重新核对'}[auto.phase]||'任务进行中'):queue?'正在扫荡':'';
+    const who=task?.name||(!task&&name)||'离线神兽';
+    const details=[];
+    if(task){
+      if(queue)details.push('队列 '+sweep.index+'/'+sweep.total);
+      if(Number.isInteger(task.attempt)&&Number.isInteger(task.limit))details.push('重抽 '+task.attempt+'/'+task.limit+' 次');
+      if(Number.isFinite(task.cutMs)&&task.cutMs>0)details.push('阈值 '+Math.round(task.cutMs/60000)+' 分钟');
+      if(Number.isFinite(task.returnAt)&&task.returnAt>0)details.push('预计返回 '+new Date(task.returnAt).toLocaleTimeString('zh-CN',{hour12:false}));
+      if(task.reason)details.push(task.reason);
+      else if(!details.length)details.push('以游戏存档结算为准');
+    }else if(challenge)details.push('先完成挑战，进入捕获阶段后再启动自动抓取。');
+    else if(target)details.push('可先打开独立预测窗，不会开始抓取。');
+    else details.push('先在游戏进入神兽捕获战，或在自动抓取中选择扫荡目标。');
+    set('focus-name',who);set('focus-phase',task?.needsReview?'等待核对':phase||stage||'尚未就绪');
+    set('focus-detail',details.join(' · '));
+    set('param-summary',ready?'重抽设置 · '+Math.round(cutMs/60000)+' 分钟 / 上限 '+limit+' 次':'重抽设置 · 正在读取');
+    return !!task;
+  }
   function showPage($,tab) {
     const primary=tab==='trade'||tab==='dex'?'more':tab;
     for(const [key] of primaryRoutes)$('pc-tab-'+key).setAttribute('aria-selected',String(primary===key));
@@ -257,9 +278,9 @@
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
-          <div class="pc-berry-toolbar"><label>显示 <select id="pc-berry-filter"><option value="all">全部果子</option><option value="active">正在生效</option><option value="soon">30 分钟内到期</option><option value="selected">已开启续吃</option><option value="blocked">缺货或待核实</option></select></label>
+          <div class="pc-berry-toolbar"><input type="search" id="pc-berry-search" aria-label="搜索果子名称或效果" placeholder="搜索果子名称或效果"><label>显示 <select id="pc-berry-filter"><option value="all">全部果子</option><option value="active">正在生效</option><option value="soon">30 分钟内到期</option><option value="selected">已开启续吃</option><option value="blocked">缺货或待核实</option></select></label>
             <button id="pc-berry-batch" type="button" aria-expanded="false" aria-controls="pc-berry-batch-bar">批量设保留量</button></div>
-          <div id="pc-berry-batch-bar" class="pc-berry-toolbar" hidden><label>每种保留 <input id="pc-berry-batch-count" type="number" min="0" max="999999999" value="0"></label>
+          <div id="pc-berry-batch-bar" class="pc-berry-toolbar" hidden><button type="button" id="pc-berry-pick-visible">选择当前结果</button><label>每种保留 <input id="pc-berry-batch-count" type="number" min="0" max="999999999" value="0"></label>
             <button type="button" id="pc-berry-batch-apply" disabled>保存保留量</button><small id="pc-berry-batch-note" role="status">选择要配置的果子，不会开启续吃。</small></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
         </section>`;
@@ -555,6 +576,7 @@
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
           <div class="pc-page-heading"><div><strong>离线神兽</strong><p>查看预测不会开始抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
+          <section class="pc-offline-focus" aria-label="当前神兽任务"><div><strong id="pc-offline-focus-name">离线神兽</strong><span id="pc-offline-focus-phase">正在核对</span></div><p id="pc-offline-focus-detail">正在读取当前账号的目标与进度。</p></section>
           <div class="pc-offline-mode-head">
             <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
               <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
@@ -569,6 +591,16 @@
           </div>
           <div id="pc-offline-auto-view" hidden>
             <div class="pc-offline-risk" role="note" aria-label="自动抓取风险提示"><span class="pc-risk-icon" aria-hidden="true">⚠</span><div><strong>自动抓取风险提示</strong><p>自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p></div></div>
+            <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
+              <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
+              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、重抽并继续结算。</p>
+              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
+              <details id="pc-offline-parameters"><summary id="pc-offline-param-summary">重抽设置 · 正在读取</summary><div class="pc-offline-auto-fields">
+                <label><span>重抽阈值</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
+                <label><span>重抽上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
+              </div>
+              <p class="pc-auto-help">预计耗时超过阈值时重抽；达到次数上限后停止。</p></details>
+            </section>
             <section class="pc-auto-card pc-offline-catchable" aria-label="批量扫荡">
               <div class="pc-auto-heading"><strong>批量扫荡</strong><span id="pc-sweep-count" class="pc-auto-state">未选择目标</span></div>
               <p class="pc-auto-copy">先用自有队伍复测 300 场，达到最低胜率再进图。</p>
@@ -591,16 +623,6 @@
               <p class="pc-auto-help">结算或停止后恢复临时禁招。助战获得友情点后，当天不能再借。</p>
 
               <details id="pc-sweep-skips" class="pc-auto-help" hidden><summary>跳过记录</summary><ol></ol></details>
-            </section>
-            <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
-              <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
-              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、重抽并继续结算。</p>
-              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
-              <div class="pc-offline-auto-fields">
-                <label><span>重抽阈值</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
-                <label><span>重抽上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
-              </div>
-              <p class="pc-auto-help">预计耗时超过阈值时重抽；达到次数上限后停止。</p>
             </section>
           </div>
         </section>
@@ -734,12 +756,12 @@
       const action = readOnly ? '暂不可追踪' : active ? actionLabel || '当前目标' : fruit ? time : actionLabel || '开始追踪';
       const hint = fruit ? s.fruitReason : readOnly ? (narrow ? '入图窗口不足' : outcome.reason || outcome.label) :
         [outcome.label, outcome.note && !outcome.note.startsWith('无需捕获果') && outcome.note].filter(Boolean).join(' · ');
-      return `<button type="button" class="pc-row pc-quick-plan" data-id="${s.id}" aria-pressed="${!!active}" data-outcome="${escape(fruit?'fruit':outcome.state)}"
-        ${fruit?'data-fruit-plan="1"':''} ${readOnly||active?'disabled aria-disabled="true"':''}>
-        <span class="pc-quick-title">${omitThumb?'':(root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||'')}<strong class="pc-row-name-text">${escape(s.name)}</strong>
-        <b>${number(Math.max(0,distance))} 场后</b></span>
+      return `<article class="pc-quick-plan" data-pcg-key="exact:${s.id}:${escape(s.K??'')}:${escape(fruit?.keys.join(',')||'route')}" data-active="${!!active}">
+        <details class="pc-quick-details"><summary class="pc-quick-title" aria-label="查看${escape(s.name)}路线详情">${omitThumb?'':(root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||'')}<strong class="pc-row-name-text">${escape(s.name)}</strong><b>${number(Math.max(0,distance))} 场后</b></summary>
+        <small>${escape(dexLabel)} · ${escape(outcome.reason||outcome.label)}</small>${probability}${family}</details>
         <span class="${fruit?'pc-quick-cost':'pc-road-no-extra-fruit'}">${escape(cost)}</span><span class="pc-quick-info">${escape([chapter,hint].filter(Boolean).join(' · '))}</span>
-        ${probability}${family}<span class="pc-row-start">${escape(action)}</span></button>`;
+        <button type="button" class="pc-row pc-quick-start" data-id="${s.id}" aria-pressed="${!!active}" data-outcome="${escape(fruit?'fruit':outcome.state)}"
+          ${fruit?'data-fruit-plan="1"':''} ${readOnly||active?'disabled aria-disabled="true"':''}><span class="pc-row-start">${escape(action)}</span></button></article>`;
     }
     return `<button type="button" ${readOnly?'disabled aria-disabled="true"':''} class="pc-row${active ? ' active' : ''}" data-id="${s.id}" aria-pressed="${!!active}" data-pinned="${pinned}"${fruit?' data-fruit-plan="1"':''} data-outcome="${escape(fruit?'fruit':provisional ? 'unknown' : narrow ? 'narrow' : outcome.state)}" aria-label="${escape(s.name)}，${fruit?'需用果，'+escape(s.fruitReason):narrow?'暂不可追踪，'+escape(outcome.label):escape(outcome.label)}，${dexLabel}${familyText ? '，家族候选：' + escape(familyText) + '，进化阶段随机' : ''}${explicitAction?'，'+escape(fruit?time:actionLabel):''}">
       <span class="pc-row-main"><span class="pc-row-identity"><span class="pc-rate pc-capture-result ${rateClass}" title="${escape(fruit?s.fruitReason:outcome.reason)}"><strong>${fruit?'需用果':narrow ? '暂不可追踪' : escape(outcome.label)}</strong><span>${fruit?'未实际生效':provisional ? '临近复核' : narrow ? '预计投球通过' : '本次预计'}</span></span><span class="pc-row-name" title="${escape(s.name)}">${omitThumb?'':(root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||'')}<span class="pc-row-name-text">${escape(s.name)}</span></span>
@@ -787,5 +809,5 @@
     if(failure){if(diagnostic)text(diagnostic.querySelector('span'),target.message);else card.insertAdjacentHTML('beforeend',trackDiagnostics(target));}
     else diagnostic?.remove();
   }
-  root.PCG_HUD_UI = { showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { renderOfflineFocus, showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

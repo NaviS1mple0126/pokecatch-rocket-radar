@@ -237,7 +237,7 @@ module.exports.verifyGrowth=async function verifyGrowth(inspect,game){
     const before=await game(`__navigationTest.setupGrowth(${JSON.stringify(kind)})`);
     try{
       const unverified=await inspect(`(()=>{const n=PCG_NATIVE_NAVIGATION;return n.candyStatus({scope:n.liveScope(),uid:'growth-original',gateOnly:true});})()`);
-      assert.equal(unverified.safe,false,'合成 bundle 未授权时仍保持真实兼容保护');assert.equal(unverified.build,null);
+      assert.equal(unverified,null,'未核实构建不能获得糖果执行状态');assert.deepEqual(await game('__navigationTest.growthResult()'),before,'核验时不改变背包与战斗');
       await game('__navigationTest.allowGrowthCompat();true');
       const result=await inspect(`(async()=>{
         const N=PCG_NATIVE_NAVIGATION,P=PCG_CANDY_PLANNER,Q=PCG_NATURE_PLANNER,uid='growth-original',scope=N.liveScope(),options={target:100,policy:'saveRare',reserve:Object.fromEntries(P.ITEMS.map(k=>[k,0]))};

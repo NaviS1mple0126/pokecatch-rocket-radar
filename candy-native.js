@@ -55,7 +55,8 @@
     function inventory(req,c){
       // 未知构建先证明“唯一自有个体 + 道具库存”。无经验/战斗/保存证明时仍可浏览，
       // 但绝不调用尚未核实的 capFor、bagOk、expCandyXp 等帮助函数，也不提供操作入口。
-      const partial=getOwnedRead!==null&&!getBuild()&&getOwnedRead();
+      const reviewed=getBuild(),partial=!reviewed&&getOwnedRead?.()===true;
+      if(!reviewed&&!partial){listScan=null;return null;}
       const s=c?.save,partialScope=s&&scopeOf(s);
       const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&sourceReady()===true&&getNamespace()?.Game?.S===s}:env(c);
       const offset=req.offset??0,limit=req.limit??100,at=now();
@@ -73,8 +74,10 @@
           try{
             if(partial){
               if(m.uid[1]===':'||typeof m.shiny!=='boolean'){unreadable++;continue;}
+              const progress=xp?.(m);
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,
-                level:m.level,rank:null,...(xp?.(m)||{}),cap:null,eligible:false,readOnly:true,unavailable:'培养规则待核实'});continue;
+                level:m.level,rank:null,...(progress||{}),cap:null,eligible:false,readOnly:true,
+                unavailable:progress?'距下一级 '+progress.remaining+' XP · 上限待核':'培养规则待核实'});continue;
             }
             if(m.level>=100){
               const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
@@ -121,6 +124,14 @@
       return {build,safe:!reason,waitable:!other&&waiting,reason,headerOnly:verifiedActivity&&(!!adv.pending||(protectedStage||b&&!ordinary)&&e.ns.App?.current==='adventure')||playing===true||knownBuild&&['trade','market','casino'].includes(e.ns.App?.current)};
     }
     function status(req,c){
+      // 即使是“只读计划”也不能调用未核实的原生函数；只读库存有自己的窄入口。
+      if(!getBuild()){
+        if(req.gateOnly||!getOwnedRead?.()||!getXpRead()||!P.nat(req.target)||req.target>100||!uid(req.uid)||req.uid[1]===':')return null;
+        const s=c?.save,ns=getNamespace();if(!s||!uid(req.scope)||scopeOf(s)!==req.scope||ns?.Game?.S!==s||sourceReady()!==true)return null;
+        const raw=ownRows({s})?.find(m=>m.uid===req.uid);if(!raw||typeof raw.shiny!=='boolean')return null;
+        const budget=root.PCG_NATIVE_CAPABILITIES?.xpReader(ns,s)?.budget(raw,req.target);
+        return budget?{scope:req.scope,uid:req.uid,level:raw.level,...budget,readOnly:true,safe:false,cap:null,reason:'仅核实经验需求，未核实等级上限和用糖配方'}:null;
+      }
       const e=env(c);if(!e?.ready||req.scope!==e.scope||!uid(req.uid))return null;
       const gate=availability(e,req.uid);if(req.gateOnly===true)return {scope:e.scope,observedAt:now(),sourceReady:true,...gate};
       const raw=ownRows(e)?.find(m=>m.uid===req.uid),m=raw&&identity(e,raw),values=stock(e),region=e.g.currentRegion()?.key;

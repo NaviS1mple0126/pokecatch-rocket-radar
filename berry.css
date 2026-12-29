@@ -121,4 +121,5 @@
 #pc-hud .pc-berry-toolbar[hidden] { display:none; }
 #pc-hud .pc-berry-toolbar :is(button,select,input) { min-height:40px; }
 #pc-hud .pc-berry-toolbar input { width:8ch; }
+#pc-hud .pc-berry-toolbar input[type=search] { flex:1 1 15ch; width:auto; min-width:10ch; }
 #pc-hud .pc-berry-pick { grid-column:2/-1; justify-self:start; padding:6px 0; }

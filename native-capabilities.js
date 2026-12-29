@@ -131,7 +131,7 @@ function xpReader(ns,save){
   if(!active)return null;
   const factor=c.REGION_XP[active.key]??active.xp??1,steps=[{from:10,step:regs[0].ace[1]},...regs.filter(r=>r.base).map(r=>({from:r.base,step:r.ace[1]})).sort((x,y)=>x.from-y.from)];
   const ratio=(400/10)**(1/13),memo=new Map();
-  return mon=>{
+  const read=mon=>{
    const rank=mon.rank??0,l=mon.level,xp=mon.xp;if(!nat(rank)||rank<0||rank>5||!nat(l)||l<1||l>=100||!nat(xp)||xp<0)return null;
    const key=l*6+rank;let threshold=memo.get(key);
    if(threshold===undefined){let g=1;steps.forEach((s,i)=>{const end=Math.min(l,steps[i+1]?.from??Infinity);if(end>s.from)g*=(ratio**(1/s.step))**(end-s.from);});
@@ -139,6 +139,16 @@ function xpReader(ns,save){
    if(!nat(threshold)||threshold<=0||xp>=threshold)return null;
    return {rank,xp,threshold,remaining:threshold-xp};
   };
+  // 与当前地区/阶级的已核实曲线相同。只计算 XP 差额，绝不把希望的等级当作原生等级上限。
+  read.budget=(mon,target)=>{
+   const start=read(mon);if(!start||!nat(target)||target<=mon.level||target>100)return null;
+   let required=start.remaining;
+   for(let level=mon.level+1;level<target;level++){
+    const next=read({level,rank:start.rank,xp:0});if(!next)return null;required+=next.threshold;if(!nat(required))return null;
+   }
+   return {target,requiredXp:required};
+  };
+  return read;
  }catch{return null;}
 }
 

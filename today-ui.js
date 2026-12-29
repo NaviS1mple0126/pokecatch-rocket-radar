@@ -396,7 +396,11 @@
     }
     return update;
   }
-  const markup = `<section class="pc-today-summary" aria-labelledby="pc-today-title">
+  const markup = `  <aside id="pc-today-alerts" class="pc-today-alerts" aria-label="优先提醒" hidden>
+    <button id="pc-today-alert-first" type="button" class="pc-today-alert-link"><span id="pc-today-alert-icon" class="pc-today-alert-icon" aria-hidden="true" hidden></span><span id="pc-today-alert-text"></span></button>
+
+  </aside>
+<section class="pc-today-summary" aria-labelledby="pc-today-title">
     ${leader}
     <div class="pc-today-brief">
       <div class="pc-today-heading"><h2 id="pc-today-title">今日行动</h2><span id="pc-today-reset-short">重置待核实</span></div>
@@ -404,14 +408,6 @@
       ${meterMarkup('total', 'max="6" aria-label="今日已完成任务数"')}
     </div>
   </section>
-  <aside id="pc-today-alerts" class="pc-today-alerts" aria-label="优先提醒" hidden>
-    <button id="pc-today-alert-first" type="button" class="pc-today-alert-link"><span id="pc-today-alert-icon" class="pc-today-alert-icon" aria-hidden="true" hidden></span><span id="pc-today-alert-text"></span></button>
-
-  </aside>
-  <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
-    <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
-    <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
-  </aside>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
   <h2 class="pc-today-subhead">常用功能</h2>
   <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
@@ -421,6 +417,10 @@
       <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
+  <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
+    <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
+    <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
+  </aside>
   <div class="pc-launch" role="group" aria-label="养成与交换快捷入口">
     ${TOOLS.map(([id,label])=>`<button type="button" id="pc-today-tool-${id}">${label}</button>`).join('')}
   </div>
@@ -518,12 +518,12 @@
     const doc=panel.ownerDocument||root.document;
     let alertSig=null,heldFocus=false;
     function renderAlerts(rows){
-      const first=rows[0],sig=JSON.stringify([first?.target,first?.text,first?.speciesId,first&&canNavigate(first.target)]);
+      const first=rows.find(row=>row.priority===2)||rows[0],sig=JSON.stringify([first?.target,first?.text,first?.speciesId,first&&canNavigate(first.target)]);
       if(sig===alertSig)return;
       alertSig=sig;visible('alerts',!!first);
       const primary=get('alert-first');
       if(primary){icon('alert-icon',first?.speciesId);visible('alert-icon',!!first?.speciesId);set('alert-text',first?first.text+'　›':'');primary.disabled=!first||!canNavigate(first.target);
-        primary.onclick=()=>first&&jump(first.target,()=>lastModel?.alerts[0]?.target===first.target&&lastModel.alerts[0].text===first.text);}
+        primary.onclick=()=>first&&jump(first.target,()=>lastModel?.alerts.some(row=>row.target===first.target&&row.text===first.text));}
     }
     let evoIndex=0,evoSignature=null;
     function renderEvolution(value){

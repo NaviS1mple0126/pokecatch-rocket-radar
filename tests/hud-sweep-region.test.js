@@ -19,6 +19,7 @@ async function fixture() {
   const rows = [1, 2, 3].map(id => ({ id, foe: id, normal: true, state: 'open', region: id <= 2 ? 'kanto' : 'johto' }));
   ctx.PCG_NATIVE_NAVIGATION = { legendProjection: () => ({ rows, normal:3, chroma:0 }) };
   ctx.PCG_WASM_ENGINE = { call: async () => rows.map(r => ({ zoneId: r.id, foeId: r.foe, region: r.region, name: '合成' + r.id })) };
+  ctx.PCG_OFFLINE_PREFS=require('../offline-preferences.js');
   vm.runInContext(fs.readFileSync(require.resolve('../legend-sweep.js'), 'utf8'), ctx);
   assert.equal(await elements.get('pc-offline-list-refresh').onclick(), true);
   const region = i => {
