@@ -260,8 +260,62 @@
 #pc-hud #pc-today-panel .pc-today-subhead { margin:10px 0 4px; font-size:15px; color:#eff6ff; letter-spacing:.04em; }
 #pc-hud #pc-today-panel .pc-today-quick-grid { gap:7px; }
 #pc-hud #pc-today-panel button.pc-today-quick { background:var(--pc-card-fill); border:1px solid #304c68; border-radius:12px; padding:7px; box-shadow:none; }
-#pc-hud #pc-today-panel .pc-launch { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; margin-block:6px; }
-#pc-hud #pc-today-panel .pc-launch button { min-height:44px; padding:4px 1px; color:#daf2ff; font-size:13px; font-weight:600; border:1px solid #375670; border-radius:9px; background:#182c42; }
+#pc-hud #pc-today-panel .pc-launch {
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);
+  gap:7px;
+  margin-block:7px;
+  container-type:inline-size;
+}
+#pc-hud #pc-today-panel .pc-launch button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-width:0;
+  min-height:44px;
+  padding:5px 2px;
+  color:#e0efff;
+  font-size:13px;
+  font-weight:600;
+  white-space:nowrap;
+  border:1px solid #334a62;
+  border-radius:10px;
+  background:linear-gradient(180deg,#1d3045,#182637);
+}
+#pc-hud #pc-today-panel .pc-launch button > span {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:22px;
+  height:22px;
+  pointer-events:none;
+}
+#pc-hud #pc-today-panel .pc-launch .pc-today-symbol {
+  width:22px;
+  height:22px;
+  object-fit:contain;
+}
+#pc-hud #pc-today-panel .pc-launch button:focus-visible {
+  outline:2px solid #80d6f2;
+  outline-offset:1px;
+}
+@container (max-width:425px) {
+  #pc-hud #pc-today-panel .pc-launch button {
+    flex-direction:column;
+    gap:3px;
+    font-size:12px;
+    min-height:58px;
+  }
+}
+@container (max-width:265px) {
+  #pc-hud #pc-today-panel .pc-launch button {
+    white-space:normal;
+    line-height:1.2;
+    text-wrap:balance;
+  }
+}
 #pc-hud #pc-today-panel :is(.pc-launch button,button.pc-today-quick):hover { background:#25445e; border-color:#78b7cd; }
 #pc-hud #pc-today-panel .pc-today-task.pc-today-card { background:#162437; border:1px solid #2c4159; border-radius:10px; box-shadow:none; }
 #pc-hud #pc-panel[data-panel-tight=true] .pc-launch { grid-template-columns:repeat(2,minmax(0,1fr)); }

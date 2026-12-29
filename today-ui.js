@@ -8,7 +8,7 @@
   ]);
   const FOLDS = [['done','已完成'],['sync','待同步'],['locked','未解锁']];
   const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换', gifts:'去好友' };
-  const TOOLS = [['candy','糖果培养'],['nature','性格培养'],['ranking','精灵排行'],['dex','图鉴总览']];
+  const TOOLS = [['candy','糖果培养','◆'],['nature','性格培养','✦'],['ranking','精灵排行','★'],['dex','图鉴总览','▤']];
   const QUICK = [['road','路闪追踪','✦','road'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
   const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-today-symbol')||fallback;
   const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄'],gifts:['gift','✉']};
@@ -413,8 +413,8 @@
     <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
     <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
   </aside>
-  <div class="pc-launch" role="group" aria-label="养成与交换快捷入口">
-    ${TOOLS.map(([id,label])=>`<button type="button" id="pc-today-tool-${id}">${label}</button>`).join('')}
+  <div class="pc-launch" role="group" aria-label="养成、排行与图鉴快捷入口">
+    ${TOOLS.map(([id,label,fallback])=>`<button type="button" id="pc-today-tool-${id}"><span aria-hidden="true">${gameIcon(id,fallback)}</span>${label}</button>`).join('')}
   </div>
   <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
     <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>

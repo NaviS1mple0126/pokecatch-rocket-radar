@@ -183,6 +183,28 @@ function towerFixture({badPrice=false,unknown=false}={}){
  const c={...h.cfg,target:{up:'atk',dn:'def',td:7},allowRainbow:false,maxRainbow:0,maxFlavor:1,reserveFlavor:0,purchaseCaps:{[P.ITEM.atk]:1}};
  return {...h,c,proposal:()=>P.plan(c,h.snapshot(),{now:h.native.Date.now()})};
 }
+test('性格补买按对战塔实际状态提示，领蛋后只恢复报价，不自动购买',()=>{
+ const h=towerFixture(),t=h.get().tower;
+ h.namespace.Tower.weekKey=()=>'week';
+ t.eggs=[{},{}];
+ assert.match(h.proposal().reason,/对战塔有 2 颗蛋待领取/);
+ t.eggs.pop();
+ assert.match(h.proposal().reason,/1 颗蛋待领取/);
+ t.eggs=[];
+ assert.equal(h.proposal().kind,'purchase');
+ t.gift={};
+ assert.match(h.proposal().reason,/未确认的奖励/);
+ delete t.gift;
+ t.best={week:'week',floor:82};
+ assert.match(h.proposal().reason,/楼层进度待结算/);
+ t.paid={week:82};
+ h.namespace.CONFIG.TOWER.STEPS={TOP:{catchup:'week'}};
+ assert.match(h.proposal().reason,/补发奖励待核实/);
+ h.namespace.Tower.weekKey=()=>null;
+ assert.match(h.proposal().reason,/无法核实对战塔周次/);
+ assert.deepEqual(h.calls,[]);
+});
+
 test('原生价格/购买额度、联动背包、缺BP和待收塔奖励：不可确认时不点击兑换；未知消费停止不重复',()=>{
  for(const modify of [h=>{h.get().tower.bp=19;},h=>{h.get().tower.gift={};},h=>{h.get().link={side:'to'};},h=>{h.namespace.CONFIG.TOWER.SHOP.find(x=>x.id===P.ITEM.atk).price=21;}]) {
   const h=towerFixture();modify(h);assert.notEqual(h.proposal().kind,'purchase');assert.deepEqual(h.calls,[]);

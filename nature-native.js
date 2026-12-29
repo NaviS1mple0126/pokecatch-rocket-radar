@@ -112,8 +112,15 @@
       const week=ns.Tower.weekKey?.();
       // Rendering the native shop also invokes Tower.catchUp(). Never initiate
       // that unrelated reward mutation through the buying flow.
-      if(t.gift||t.eggs?.length||t.best&&(!week||t.best.week===week&&t.best.floor>(t.paid?.[week]||0))||
-          week&&e.config.TOWER.STEPS?.TOP?.catchup===week&&!t.paid?.[week+':r'])return {bp:t.bp,prices,reason:'请先在对战塔查看已有奖励'};
+      if(t.eggs?.length)return {bp:t.bp,prices,reason:Array.isArray(t.eggs)
+        ?'对战塔有 '+t.eggs.length+' 颗蛋待领取，请先前往对战塔领蛋'
+        :'对战塔的蛋状态待核实，请先查看对战塔'};
+      if(t.gift)return {bp:t.bp,prices,reason:'请先前往对战塔查看未确认的奖励'};
+      if(t.best&&!week)return {bp:t.bp,prices,reason:'无法核实对战塔周次，请先查看对战塔'};
+      if(t.best&&t.best.week===week&&t.best.floor>(t.paid?.[week]||0))
+        return {bp:t.bp,prices,reason:'对战塔本周楼层进度待结算，请先打开对战塔'};
+      if(week&&e.config.TOWER.STEPS?.TOP?.catchup===week&&!t.paid?.[week+':r'])
+        return {bp:t.bp,prices,reason:'对战塔补发奖励待核实，请先打开对战塔'};
       for(const [id,price] of Object.entries(p)){
         const match=rows.filter(r=>r?.id===id),r=match[0];
         if(match.length===1&&r.price===price&&r.region==='unova'&&r.league===(id===P().RAINBOW?'unova':undefined)&&
