@@ -180,21 +180,19 @@ test('真实 content 入口头像用当前侧栏像素，时钟未知仍可显�
   assert.deepEqual(h.network, []); assert.deepEqual(h.actions, []);
 });
 
-test('更多打开图鉴和交换，离线为独立主入口，保留各自滚动位置且不干扰其他主导航',()=>{
-  const h=dailyFixture(),tab=h.tab('dex'),body=h.node('body'),panel=h.node('collection-panel'),dex=h.node('dex-panel'),trade=h.node('trade-panel'),d=h.node('subtab-dex'),t=h.node('subtab-trade');
-  const more=h.tab('more'),exchange=h.tab('trade');
+test('更多打开图鉴，离线为独立主入口，保留各自滚动位置且不干扰其他主导航',()=>{
+  const h=dailyFixture(),tab=h.tab('dex'),body=h.node('body'),panel=h.node('collection-panel'),dex=h.node('dex-panel');
+  const more=h.tab('more');
   assert.equal(panel.hidden,true);assert.equal(more.getAttribute('aria-selected'),'false');
   more.onclick();assert.equal(h.node('more-panel').hidden,false);
   h.tab('offline').onclick();assert.equal(h.node('offline-panel').hidden,false);
   assert.equal(h.tab('offline').getAttribute('aria-selected'),'true');
   assert.equal(more.getAttribute('aria-selected'),'false');
   more.onclick();assert.equal(h.node('offline-panel').hidden,true);
-  tab.onclick();assert.equal(panel.hidden,false);assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(d.getAttribute('aria-selected'),'true');
+  tab.onclick();assert.equal(panel.hidden,false);assert.equal(dex.hidden,false);
   assert.equal(more.getAttribute('aria-controls'),'pc-dex-panel');
-  body.scrollTop=79;exchange.onclick();assert.equal(more.getAttribute('aria-controls'),'pc-trade-panel');assert.equal(more.getAttribute('aria-selected'),'true');assert.equal(dex.hidden,true);assert.equal(trade.hidden,false);assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(d.getAttribute('aria-selected'),'false');
-  body.scrollTop=41;d.onclick();assert.equal(more.getAttribute('aria-selected'),'true');assert.equal(body.scrollTop,79);t.onclick();assert.equal(t.getAttribute('aria-selected'),'true');assert.equal(body.scrollTop,41);
-  h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(t.getAttribute('aria-selected'),'false');assert.equal(more.getAttribute('aria-selected'),'false');
-  tab.onclick();assert.equal(dex.hidden,false);assert.equal(trade.hidden,true);assert.equal(body.scrollTop,79);
+  body.scrollTop=79;h.tab('road').onclick();assert.equal(panel.hidden,true);assert.equal(more.getAttribute('aria-selected'),'false');
+  tab.onclick();assert.equal(dex.hidden,false);assert.equal(body.scrollTop,79);
   assert.deepEqual(h.actions,[]);
 });
 
@@ -276,12 +274,12 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   assert.deepEqual(h.actions,[]);
 });
 
-test('首页未用完交换点击进入现有交换方案，快捷只切实际插件页面而非自动动作',()=>{
+test('首页保留每日交换计数，快捷只切实际插件页面而非自动动作',()=>{
  const h=dailyFixture();h.setDay(h.ctx.Date.now());h.setTrade({on:true,caps:[5,2,1],reset1912:true,day:{d:h.ctx.PCG_TODAY_TASKS.dayKey(h.ctx.Date.now()),ns:[2,1,0]},outs:[]});
  h.advance();
  h.node('launcher').onclick();h.tab('today').onclick();
- assert.equal(h.node('today-trade-jump').hidden,false);
- h.node('today-trade-jump').onclick();assert.equal(h.node('trade-panel').hidden,false);assert.equal(h.node('subtab-trade').getAttribute('aria-selected'),'true');
+ assert.equal(h.node('today-trade-jump').hidden,true,'原生交换按钮不可用时隐藏跳转');
+ assert.ok(!h.node('trade-panel')?.onclick);
  h.tab('today').onclick();h.node('today-quick-road').onclick();assert.equal(h.node('road-panel').hidden,false);assert.equal(h.tab('road').getAttribute('aria-selected'),'true');
  h.tab('today').onclick();assert.equal(h.node('today-quick-offline'),undefined);h.node('today-legend-card').onclick();assert.equal(h.node('offline-panel').hidden,false);
  h.tab('today').onclick();h.node('today-quick-nursery').onclick();assert.equal(h.node('growth-nursery-body').hidden,false);

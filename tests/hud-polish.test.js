@@ -42,8 +42,7 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.deepEqual(buttons.map(m=>m[1]),['today','road','offline','growth','more']);
   assert.equal(buttons.filter(m=>m[2]==='true').length,1);assert.match(nav,/aria-label="更多工具"/);
   assert.match(markup,/id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden/);
-  assert.match(markup,/id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel"/);
-  assert.match(markup,/id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel"/);assert.match(markup,/id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body"/);
+  assert.doesNotMatch(markup,/pc-trade-panel|pc-tab-trade|交换方案/);assert.match(markup,/id="pc-growth-candy" role="tab" aria-selected="false" aria-controls="pc-growth-candy-body"/);
   const icons=buttons.map(m=>m[3].match(/<svg class="pc-nav-icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>/)?.[0]);
   assert.ok(icons.every(Boolean));assert.equal(new Set(icons).size,5);
   assert.match(markup,/class="pc-city"[^>]*aria-hidden="true"/);
@@ -59,11 +58,11 @@ test('五个主导航图标及分组子页保持无障碍语义与身份，机�
   assert.match(treatment,/\.pc-dex-identity \.pc-mon-thumb \{ flex: 0 0 44px; width: 44px; height: 44px; \}/);
 });
 
-test('养成与图鉴子导航固定在正文顶部，窄面板单行横向滚动且不遮挡果子暂停操作', () => {
+test('图鉴直接展示，养成子导航固定在正文顶部，窄面板单行横向滚动且不遮挡果子暂停操作', () => {
   const nursery=read('nursery.css');
   const markup=require('./helpers.cjs').load().PCG_HUD_UI.markup;
   assert.match(markup, /id="pc-growth-panel"[^>]*>\s*<div class="pc-growth-tabs" role="tablist"/);
-  assert.match(markup, /id="pc-collection-panel"[^>]*>\s*<div class="pc-growth-tabs pc-dex-tabs" role="tablist"/);
+  assert.match(markup, /id="pc-collection-panel"[^>]*>\s*<section id="pc-dex-panel"/);
   assert.match(nursery,/\.pc-growth-tabs\{[^{}]*position:sticky;top:0;z-index:4;flex:0 0 auto;[^{}]*background:var\(--pc-bg\)/);
   assert.match(nursery,/--pc-subtab-height:51px;scroll-padding-top:var\(--pc-subtab-height\)/);
   assert.match(hud,/data-panel-narrow="true"[^{}]*#pc-body:has[^{}]*\{ --pc-subtab-height:58px; \}/);
@@ -73,7 +72,7 @@ test('养成与图鉴子导航固定在正文顶部，窄面板单行横向滚�
 });
 
 test('全页主要文字提升且保留窄面板布局；交换辅助说明默认折叠',()=>{
- const nursery=read('nursery.css'),ranking=read('ranking.css'),trade=read('trade-plan.css'),offline=read('offline.css');
+ const nursery=read('nursery.css'),ranking=read('ranking.css'),offline=read('offline.css');
  assert.match(hud,/\.pc-nav button\{font-size:14px\}/);
  assert.match(hud,/\.pc-today-task-value strong\{font-size:19px\}/);
  assert.match(hud,/#pc-road-panel \.pc-row-name\{font-size:18px\}/);
@@ -83,10 +82,7 @@ test('全页主要文字提升且保留窄面板布局；交换辅助说明默�
  assert.match(nursery,/\[data-panel-tight="true"\][^{}]*article\{grid-template-columns:44px minmax\(0,1fr\) auto\}/);
  assert.match(berry,/\.pc-berry-config :is\(select,input,button\)\{font-size:14px;min-height:32px\}/);
  assert.match(ranking,/\.pc-rank-mon-text>b\{font-size:15px/);
- assert.match(trade,/\.pc-trade-pair\{flex-wrap:wrap\}/);
  assert.match(offline,/\.result strong\{font-size:20px\}/);
- const markup=require('./helpers.cjs').load().PCG_TRADE_PLAN_UI.markup();
- assert.match(markup,/<details class="pc-trade-help"><summary>交换说明<\/summary>.*不自动挂单或撤回。<\/p><\/details>/);
 });
 
 test('两组固定子导航覆盖正文左右留白，顶部与主导航衔接为不透明实底',()=>{
@@ -100,20 +96,20 @@ test('两组固定子导航覆盖正文左右留白，顶部与主导航衔接�
 test('离线模式提示靠近切换按钮，只有实际进度和错误才显示状态，风险卡独立保留',()=>{
  const markup=require('./helpers.cjs').load().PCG_HUD_UI.markup;
  assert.match(markup,/class="pc-offline-mode-head">[\s\S]*?class="pc-offline-tabs"[\s\S]*?pc-offline-hint-manual[\s\S]*?pc-offline-hint-auto[\s\S]*?id="pc-offline-message" class="pc-offline-note" role="status"><\/p>/);
- assert.match(markup,/id="pc-offline-auto-view" hidden>[\s\S]*?自动抓取风险提示/);
+ assert.match(markup,/id="pc-offline-auto-view">[\s\S]*?自动抓取风险提示/);
  assert.match(hud,/#pc-hud #pc-offline-message:empty \{ display: none; \}/);
  assert.match(hud,/\.pc-offline-mode-head:has\(#pc-offline-tab-auto\[aria-selected="true"\]\) \.pc-offline-hint-auto \{ display: inline; \}/);
  assert.doesNotMatch(hud,/#pc-hud #pc-offline-message \{ min-height: 64px/);
 });
 
-test('五区映射：视图互斥，路闪和离线神兽直达，图鉴和交易归属更多，不隐式执行',()=>{
+test('五区映射：视图互斥，路闪和离线神兽直达，图鉴归属更多，不隐式执行',()=>{
   const ui=require('./helpers.cjs').load().PCG_HUD_UI,els=new Map();
   const $=id=>{if(!els.has(id))els.set(id,{attrs:{},setAttribute(k,v){this.attrs[k]=v;}});return els.get(id);};
-  for(const tab of ['today','road','growth','trade','more','offline','dex']){
+  for(const tab of ['today','road','growth','more','offline','dex']){
     ui.showPage($,tab);
     const active=['today','road','offline','growth','more'].filter(id=>$('pc-tab-'+id).attrs['aria-selected']==='true');
-    assert.deepEqual(active,[['trade','dex'].includes(tab)?'more':tab]);
-    assert.deepEqual(['today','road','growth','trade','more','offline','dex'].filter(id=>!$('pc-'+id+'-panel').hidden),[tab]);
+    assert.deepEqual(active,[['dex'].includes(tab)?'more':tab]);
+    assert.deepEqual(['today','road','growth','more','offline','dex'].filter(id=>!$('pc-'+id+'-panel').hidden),[tab]);
   }
 });
 test('兼容诊断仅在展开时读取，未取得证据不展示已兼容；复制不包含原因、账号与原始报文',async()=>{

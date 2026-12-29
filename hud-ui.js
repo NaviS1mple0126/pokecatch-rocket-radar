@@ -3,7 +3,7 @@
   'use strict';
   const clean=v=>typeof v==='string'?v.slice(0,160):'';
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const titles={road:'路闪追踪',berry:'果子续吃',nursery:'培育屋',candy:'糖果培养',nature:'性格培养',trade:'交换方案',offline:'离线神兽',settings:'设置保存'};
+  const titles={road:'路闪追踪',berry:'果子续吃',nursery:'培育屋',candy:'糖果培养',nature:'性格培养',offline:'离线神兽',settings:'设置保存'};
   const states={running:'运行中',waiting:'等待条件',verify:'等待核验',paused:'已暂停'};
   function project(input){
     if(!input?.scope)return [];
@@ -11,7 +11,7 @@
     if(input.settings)add('settings','verify',input.settings);
     const road=input.road;
     if(road&&(road.enabled||road.target))add('road',road.issue?'verify':!road.enabled?'paused':road.waiting?'waiting':'running',road.issue||road.reason||'');
-    for(const id of ['berry','nursery','candy','nature','trade','offline']){
+    for(const id of ['berry','nursery','candy','nature','offline']){
       const s=input[id];if(!s||s.scope&&s.scope!==input.scope)continue;
       if(!s.enabled&&!s.active&&!s.pending&&!s.needsReview&&!s.blocked&&!s.target&&!['running','waiting','paused'].includes(s.phase))continue;
       const state=s.needsReview||s.pending||s.blocked?'verify':s.phase==='paused'?'paused':s.phase==='waiting'||s.waiting?'waiting':s.enabled||s.active||s.phase==='running'?'running':'paused';
@@ -231,7 +231,6 @@
     today: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4" width="14" height="13" rx="2"/><path d="M6 2v4m8-4v4M3 8h14m-11 4 2 2 4-4"/></svg>',
     road: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 1v4m0 10v4M1 10h4m10 0h4"/><circle cx="10" cy="10" r="1.5"/></svg>',
     berry: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>',
-    trade: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h14m-4-4 4 4-4 4M17 14H3m4-4-4 4 4 4"/></svg>',
     dex: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="2.5" width="14" height="15" rx="2"/><path d="M7 2.5v15M10 7h4m-4 3h4m-4 3h3"/></svg>',
     offline: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-5 2.6 1-5.5-4-3.9 5.5-.8L10 2Z"/><path d="M2 18h16"/></svg>',
     growth: '<svg class="pc-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 13h12l-1 4H5Zm6 0V9M10 9C5 9 3 6 3 3c4 0 6 2 7 6Zm0 0c0-4 3-6 7-6-1 4-3 6-7 6Z"/></svg>',
@@ -265,11 +264,10 @@
     return !!task;
   }
   function showPage($,tab) {
-    const primary=tab==='trade'||tab==='dex'?'more':tab;
+    const primary=tab==='dex'?'more':tab;
     for(const [key] of primaryRoutes)$('pc-tab-'+key).setAttribute('aria-selected',String(primary===key));
-    for(const name of ['today','road','growth','more','offline','dex','trade'])$('pc-'+name+'-panel').hidden=name!==tab;
-    $('pc-collection-panel').hidden=tab!=='dex'&&tab!=='trade';
-    for(const name of ['dex','trade'])$('pc-subtab-'+name).setAttribute('aria-selected',String(name===tab));
+    for(const name of ['today','road','growth','more','offline','dex'])$('pc-'+name+'-panel').hidden=name!==tab;
+    $('pc-collection-panel').hidden=tab!=='dex';
     $('pc-tab-more').setAttribute('aria-controls','pc-'+(primary==='more'?tab:'more')+'-panel');
   }
   const dexOverviewIcon=root.PCG_MON_VISUALS?.gameIcon?.('dex-overview',navFallbacks.dex,'pc-nav-icon')||navFallbacks.dex;
@@ -404,7 +402,6 @@
         <section id="pc-more-panel" role="tabpanel" aria-labelledby="pc-tab-more" hidden>
           <h3>图鉴与工具</h3><div class="pc-hub-links">
             <button id="pc-tab-dex" type="button" aria-controls="pc-dex-panel">${navIcons.dex}<span><strong>图鉴总览</strong><small>查登记、属性加成与进化缺口</small></span></button>
-            <button id="pc-tab-trade" type="button" aria-controls="pc-trade-panel">${navIcons.trade}<span><strong>交换方案</strong><small>查看订单、费用和手动交换方案</small></span></button>
           </div><h3>维护</h3><div class="pc-hub-links">
             <button id="pc-more-settings" type="button"><strong>通用设置</strong></button>
             <button id="pc-more-update" type="button"><strong>版本与更新</strong></button>
@@ -412,11 +409,7 @@
         </section>
         <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
         <section id="pc-collection-panel" role="tabpanel" aria-labelledby="pc-tab-dex" hidden>
-          <div class="pc-growth-tabs pc-dex-tabs" role="tablist" aria-label="图鉴与交换">
-            <button type="button" id="pc-subtab-dex" role="tab" aria-selected="true" aria-controls="pc-dex-panel">${dexOverviewIcon}图鉴总览</button>
-            <button type="button" id="pc-subtab-trade" role="tab" aria-selected="false" aria-controls="pc-trade-panel">${navIcons.trade}交换方案</button>
-          </div>
-          <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-subtab-dex">
+          <section id="pc-dex-panel" role="tabpanel" aria-labelledby="pc-tab-dex">
           <h3>图鉴总览</h3>
           <div class="pc-dex-query"><input type="search" id="pc-dex-search" aria-label="查找图鉴" placeholder="搜索名称 / 编号"><button id="pc-dex-filter-reset" type="button" hidden>清除筛选</button></div>
           <div id="pc-dex-stock-choices" class="pc-dex-choices" role="group" aria-label="登记与库存" hidden>
@@ -429,7 +422,6 @@
           <div class="pc-dex-list-head"><p id="pc-dex-status" role="status"></p><div class="pc-dex-pagination"><button id="pc-dex-prev" type="button" aria-label="上一页">‹</button><span id="pc-dex-page" aria-live="polite">1 / 1</span><button id="pc-dex-next" type="button" aria-label="下一页">›</button></div></div>
           <div id="pc-dex-rows"></div>
           </section>
-          <section id="pc-trade-panel" role="tabpanel" aria-labelledby="pc-subtab-trade" hidden>${root.PCG_TRADE_PLAN_UI?.markup() || '<p role="status">正在读取交换方案…</p>'}</section>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
           <section id="pc-road-current" class="pc-road-current" aria-label="当前追踪目标">
@@ -579,17 +571,17 @@
           <section class="pc-offline-focus" aria-label="当前神兽任务"><div><strong id="pc-offline-focus-name">离线神兽</strong><span id="pc-offline-focus-phase">正在核对</span></div><p id="pc-offline-focus-detail">正在读取当前账号的目标与进度。</p></section>
           <div class="pc-offline-mode-head">
             <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
-              <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab on" role="tab" aria-selected="true">手动预测</button>
-              <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab" role="tab" aria-selected="false">自动抓取</button>
+              <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab" role="tab" aria-selected="false">手动预测</button>
+              <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab on" role="tab" aria-selected="true">自动抓取</button>
             </div>
             <div class="pc-offline-mode-hint"><span class="pc-offline-hint-icon" aria-hidden="true">ⓘ</span><span class="pc-offline-hint-manual">预测窗开启时暂停在线追踪和续吃；关闭或刷新后恢复。</span><span class="pc-offline-hint-auto">自动抓取期间暂停在线追踪和续吃，结束后恢复。</span></div>
             <p id="pc-offline-message" class="pc-offline-note" role="status"></p>
           </div>
-          <div id="pc-offline-manual-view"><h4 class="pc-section-name">单次预测</h4>
+          <div id="pc-offline-manual-view" hidden><h4 class="pc-section-name">单次预测</h4>
             <p class="pc-offline-note">规则准备好后关闭游戏标签，保留预测窗，到点重进结算。</p>
             <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
           </div>
-          <div id="pc-offline-auto-view" hidden>
+          <div id="pc-offline-auto-view">
             <div class="pc-offline-risk" role="note" aria-label="自动抓取风险提示"><span class="pc-risk-icon" aria-hidden="true">⚠</span><div><strong>自动抓取风险提示</strong><p>自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p></div></div>
             <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
               <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>

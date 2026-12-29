@@ -22,7 +22,7 @@
     if(road.auto===true&&road.near===true&&road.needsReview!==true&&nat(road.remaining)&&idOK(road.id))
       add('road:near:'+road.id,'quick-road',(label(road.name,40)||'#'+road.id)+'还差 '+road.remaining+' 场，查看追踪',1,0,null,road.id);
     // needsReview must originate from a proved abnormal/recovery state, never from normal busy/pending or a manual stop.
-    for(const [i,[obj,target,title]] of [[road,'quick-road','路闪追踪'],[v.offline,'quick-offline','离线神兽'],[n,'quick-nursery','培育屋'],[v.trade,'trade','交换']].entries()){
+    for(const [i,[obj,target,title]] of [[road,'quick-road','路闪追踪'],[v.offline,'quick-offline','离线神兽'],[n,'quick-nursery','培育屋']].entries()){
       if(obj?.needsReview===true)add(target+':review',target,title+'：'+(label(obj.reason)||'上次操作结果待核实'),2,i);
     }
     if(Array.isArray(v.legends?.events))for(const e of v.legends.events){

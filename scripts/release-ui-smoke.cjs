@@ -32,17 +32,17 @@ module.exports=async({controls,call,game,session,temp})=>{
   const interactionP95={};for(const [name,samples] of Object.entries(interactions)){const values=[...samples].sort((a,b)=>a-b);interactionP95[name]=values[Math.ceil(values.length*.95)-1];assert(interactionP95[name]<=150,name+' p95 超过150ms '+interactionP95[name]);}
   // 公共状态组件使用真实DOM，显示和定位不能调用执行器。其他账号状态立即清除。
   const task=await controls(`(()=>{const box=document.createElement('div');box.innerHTML=PCG_TASK_STATUS.markup();document.getElementById('pc-panel').append(box);
-    let model={scope:'release',trade:{scope:'release',pending:true,reason:'等待原订单结果'},candy:{scope:'release',phase:'paused'}},opens=[];
+    let model={scope:'release',nursery:{scope:'release',pending:true,reason:'等待孵化结果'},candy:{scope:'release',phase:'paused'}},opens=[];
     const get=id=>box.querySelector('#'+id),ui=PCG_TASK_STATUS.bind(get,{read:()=>model,open:id=>opens.push(id)});
-    ui.pulse();const before=get('pc-tasks-summary').textContent;get('pc-tasks').open=true;get('pc-tasks-list').querySelector('[data-task-open=trade]').click();
-    const ok=before.includes('核验 1')&&before.includes('暂停 1')&&opens.join(',')==='trade'&&!get('pc-tasks').open;
-    model={scope:'other',trade:{scope:'release',pending:true}};ui.pulse();const cleared=get('pc-tasks').hidden;box.remove();return {ok,cleared};})()`);
+    ui.pulse();const before=get('pc-tasks-summary').textContent;get('pc-tasks').open=true;get('pc-tasks-list').querySelector('[data-task-open=nursery]').click();
+    const ok=before.includes('核验 1')&&before.includes('暂停 1')&&opens.join(',')==='nursery'&&!get('pc-tasks').open;
+    model={scope:'other',nursery:{scope:'release',pending:true}};ui.pulse();const cleared=get('pc-tasks').hidden;box.remove();return {ok,cleared};})()`);
   assert.deepEqual(task,{ok:true,cleared:true});
-  for(const id of ['trade','candy','nature','ranking','dex']){
-    const target=id==='trade'?'pc-subtab-trade':id==='dex'?'pc-subtab-dex':'pc-growth-'+id;
+  for(const id of ['candy','nature','ranking','dex']){
+    const target=id==='dex'?'pc-tab-dex':'pc-growth-'+id;
     const selected=await game(`(()=>{const el=id=>document.getElementById(id);
       el('pc-tab-today').click();el('pc-today-tool-${id}').click();
-      return el('${target}').getAttribute('aria-selected');})()`);
+      return '${id}'==='dex'?String(!el('pc-dex-panel').hidden):el('${target}').getAttribute('aria-selected');})()`);
     assert.equal(selected,'true','今日直达 '+id);
   }
   assert.equal(await game('localStorage.getItem("gachamon-save-v1")'),save,'浏览和筛选不得写入真实存档键');

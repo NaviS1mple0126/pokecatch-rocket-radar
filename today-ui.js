@@ -8,7 +8,7 @@
   ]);
   const FOLDS = [['done','已完成'],['sync','待同步'],['locked','未解锁']];
   const TASK_LINKS = { candy:'去工厂', bloc:'去方块', under:'去通道', raid:'去团战', trade:'去交换', gifts:'去好友' };
-  const TOOLS = [['trade','交换方案'],['candy','糖果培养'],['nature','性格培养'],['ranking','精灵排行'],['dex','图鉴总览']];
+  const TOOLS = [['candy','糖果培养'],['nature','性格培养'],['ranking','精灵排行'],['dex','图鉴总览']];
   const QUICK = [['road','路闪追踪','✦','road'],['nursery','培育屋','▣','egg'],['berry','果子管理','▥','berry']];
   const gameIcon=(key,fallback)=>root.PCG_MON_VISUALS?.gameIcon?.(key,fallback,'pc-today-symbol')||fallback;
   const TASK_ICONS={candy:['candy','▣'],bloc:['taste-sweet','◇'],under:['underground','⌑'],raid:['raid','✦'],trade:['trade','⇄'],gifts:['gift','✉']};
@@ -302,14 +302,6 @@
     const rows = Array.isArray(data.tasks) ? data.tasks : [];
     const resetAt = epoch(data.resetAt) && data.resetZone === 'Europe/Paris' ? data.resetAt : null;
     const tasks = TASKS.map(([id, label]) => taskView(id, label, rows.find(r => r?.id === id), key, resetAt, !taskSnapshot));
-    const trade=tasks.find(t=>t.id==='trade'),automation=overview?.trade;
-    if(trade.realtime&&automation){
-      const state=automation.recommendationOnly?(automation.needsReview?'交换待核实':automation.pending?'等待交换结算':automation.active?'应用方案中':''):(automation.needsReview===true?'托管待核实':automation.pending===true?'托管等待结算':automation.active===true?'托管运行中':automation.enabled===true?'托管已开启':'');
-      if(state){
-        trade.nextStep=[trade.nextStep||trade.compactHint,state].filter(Boolean).join(' · ');
-        trade.cardHint=[trade.cardHint,automation.needsReview===true&&text(automation.reason)?state+'：'+text(automation.reason):state].filter(Boolean).join(' · ');
-      }
-    }
     const events = key && root.PCG_TODAY_TASKS.dayKey(data.gameTime)===key ? eventView(overview?.legends?.events,data.gameTime) : [];
     const checklist = [...tasks,...events], total = checklist.length;
     const done = checklist.filter(t => t.state === 'done').length;

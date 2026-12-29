@@ -69,15 +69,6 @@ module.exports=async function({controls,call,session}){
       const changed=eggs[1].querySelector('img');status.eggs[0].id=25;status.eggs[0].shinyState='ordinary';pulse();await loaded(nursery);
       const nurseryChange=nursery.querySelector('[data-egg-slot="0"]')===eggs[1]&&!nursery.contains(changed)&&eggs[1].querySelector('img').getAttribute('src').includes('/25.png');
 
-      const trade=box();trade.innerHTML=PCG_TRADE_PLAN_UI.markup();
-      let order={id:'world-fixture',give:25,want:74,shiny:true,phase:'pending',expires:Date.now()+60000};
-      const plan=()=>({scope:'123456:987|all',complete:false,mode:'world',slots:1,offers:[order]});
-      const mount=PCG_TRADE_AUTO_UI.mount;let tradeUI;
-      try{PCG_TRADE_AUTO_UI.mount=()=>null;tradeUI=PCG_TRADE_PLAN_UI.bind(id=>trade.querySelector('#'+id),plan);}finally{PCG_TRADE_AUTO_UI.mount=mount;}
-      tradeUI.pulse(true);const offers=trade.querySelector('#pc-trade-offers');offers.closest('details').open=true;await loaded(offers);
-      const tBefore=snapshot(offers),tObserver=observe(offers,tBefore);
-      order={...order,phase:'accepted',ready:Date.now()};tradeUI.pulse(true);
-      const tradeStable=same(offers,tBefore)&&!tObserver()&&offers.textContent.includes('已匹配');
 
       const ranking=box();ranking.innerHTML=PCG_RANKING.markup();
       let rankSave={...save,mons:[]};const rankUI=PCG_RANKING.bind(id=>ranking.querySelector('#'+id),()=>rankSave);
@@ -103,11 +94,11 @@ module.exports=async function({controls,call,session}){
       const number=generic.querySelector('[type=number]');number.focus();number.value='9';
       V.patchHTML(generic,markup(3,true,true));
       const focusStable=document.activeElement===number&&number.value==='9'&&same(generic,gBefore);
-      return {berryStable,berryReorder,berryClick,failedIcon,roadStable,roadReorder,roadChanged:!!roadChanged,nurseryStable,eggClick,nurseryDuplicates,nurseryChange,tradeStable,rankingStable,dexStable,controlsStable,focusStable};
+      return {berryStable,berryReorder,berryClick,failedIcon,roadStable,roadReorder,roadChanged:!!roadChanged,nurseryStable,eggClick,nurseryDuplicates,nurseryChange,rankingStable,dexStable,controlsStable,focusStable};
     }finally{fixture.remove();}
   }
   const result=await controls('('+run.toString()+')()');
   console.log('VISUAL STABILITY',JSON.stringify(result));
-  assert.deepEqual(result,{berryStable:true,berryReorder:true,berryClick:true,failedIcon:true,roadStable:true,roadReorder:true,roadChanged:true,nurseryStable:true,eggClick:true,nurseryDuplicates:true,nurseryChange:true,tradeStable:true,rankingStable:true,dexStable:true,controlsStable:true,focusStable:true});
+  assert.deepEqual(result,{berryStable:true,berryReorder:true,berryClick:true,failedIcon:true,roadStable:true,roadReorder:true,roadChanged:true,nurseryStable:true,eggClick:true,nurseryDuplicates:true,nurseryChange:true,rankingStable:true,dexStable:true,controlsStable:true,focusStable:true});
   await call('Browser.close');
 };

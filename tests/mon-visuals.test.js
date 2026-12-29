@@ -61,7 +61,7 @@ test('原生游戏图标只允许已核实的同源资源键，加载失败确�
 
 test('主导航、子导航、果子和蛋位直接复用原生游戏图标，火箭队品牌及功能图标不替换',()=>{
  const ctx=require('./helpers.cjs').load(),markup=ctx.PCG_HUD_UI.markup;
- for(const key of ['today','road','offline','dex','growth','trade','berry','egg','nature','ranking'])assert.match(markup,new RegExp('data-pcg-game-icon="'+key+'"'));
+ for(const key of ['today','road','offline','dex','growth','berry','egg','nature','ranking'])assert.match(markup,new RegExp('data-pcg-game-icon="'+key+'"'));
  assert.equal((markup.match(/data-pc-pixel-brand="r16"/g)||[]).length,2);
  const html=ctx.PCG_BERRY_UI.render({loaded:true,scope:'x',rows:[{key:'golden-razz-berry',name:'金色蔓莓果',effect:'捕获',status:'等待',amount:3}]});
  assert.match(html,/assets\/items\/golden-razz-berry.png/);assert.match(html,/金色蔓莓果/);
@@ -77,8 +77,8 @@ test('导航使用实际游戏交换线、红色图鉴机、超梦、队伍PC及
   assert.ok(v.gameIcon(key,'?').includes('src="'+path+'"'),key);
  }
  const nav=id=>h.match(new RegExp('id="'+id+'"[^>]*>[\\s\\S]*?<\\/button>'))?.[0]||'';
- assert.match(nav('pc-tab-dex'),/pokedex-red\.png/);assert.match(nav('pc-subtab-dex'),/poke-ball\.png/);
- assert.match(nav('pc-subtab-trade'),/link-cable\.svg/);assert.match(nav('pc-tab-offline'),/pokemon\/150\.png/);
+ assert.match(nav('pc-tab-dex'),/pokedex-red\.png/);
+ assert.match(nav('pc-tab-offline'),/pokemon\/150\.png/);
  assert.match(nav('pc-tab-growth'),/box-link\.png/);assert.match(c.PCG_TODAY_UI.markup,/data-pcg-game-icon="raid"/);
 });
 test('透明边缘实际像素居中缩放，适配瘦长和异形图标，拒绝空图/超限采样',()=>{

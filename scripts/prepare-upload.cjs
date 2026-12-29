@@ -4,8 +4,8 @@ const path = require('node:path');
 const { files } = require('./package.cjs');
 const root = path.resolve(__dirname, '..');
 const names = [...files(),
-  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'scripts/ranking-source-0.6.331.json', 'tests/ranking.test.js', 'tests/ranking-detail.test.js', 'tests/trade-plan.test.js', 'tests/trade-page.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js', 'tests/nature-forecast.test.js', 'tests/nature-planner.test.js', 'tests/nature-proposals.test.js', 'tests/nature-recommendation.test.js', 'tests/nature-content.test.js', 'tests/nature-navigation.test.js', 'tests/nature-proposals-session-ui.test.js', 'tests/nature-native.test.js', 'tests/nature-session.test.js', 'tests/nature-ui.test.js',
-  'scripts/benchmark-hud-idle.cjs', 'scripts/benchmark-road-progress.cjs', 'scripts/build-trade-singleton-data.cjs',
+  'scripts/build-ranking-data.cjs', 'scripts/verify-ranking-source.cjs', 'scripts/ranking-source-0.6.331.json', 'tests/ranking.test.js', 'tests/ranking-detail.test.js', 'tests/trade-page.test.js', 'tests/dex-overview.test.js', 'tests/nursery-monitor.test.js', 'tests/nursery-eta.test.js', 'tests/nursery-feed.test.js', 'tests/mon-visuals.test.js', 'tests/nursery-cycle.test.js', 'tests/nursery-resume.test.js', 'tests/nursery-executor.test.js', 'tests/nursery-task-ui.test.js', 'tests/nature-forecast.test.js', 'tests/nature-planner.test.js', 'tests/nature-proposals.test.js', 'tests/nature-recommendation.test.js', 'tests/nature-content.test.js', 'tests/nature-navigation.test.js', 'tests/nature-proposals-session-ui.test.js', 'tests/nature-native.test.js', 'tests/nature-session.test.js', 'tests/nature-ui.test.js',
+  'scripts/benchmark-hud-idle.cjs', 'scripts/benchmark-road-progress.cjs',
   'scripts/operation-browser-smoke.cjs',
   'scripts/release-soak-smoke.cjs',
   'docs/715-ui-handoff.md', 'scripts/ui-page-proof.cjs', 'scripts/release-ui-smoke.cjs',
@@ -16,7 +16,7 @@ const names = [...files(),
   'scripts/candy-layout-smoke.cjs', 'scripts/verify-game-compat.cjs', 'scripts/verify-capability-holdout.cjs','scripts/audit-read-closures.cjs','scripts/verify-independent-build.cjs','tests/read-closure-audit.test.js', 'tests/native-capabilities.test.js', 'scripts/build-native-execution-compat.cjs',
   'tests/candy.test.js', 'tests/daily-counters.test.js', 'tests/game-compat.test.js', 'tests/native-execution-compat.test.js', 'tests/native-prediction-contract.test.js', 'tests/native-padding-contract.test.js', 'tests/native-trade-contract.test.js', 'tests/road-candidate-scope.test.js',
   'tests/road-fixed-target.test.js', 'tests/road-reservation-eta.test.js', 'tests/road-safari-lookup.test.js',
-  'tests/road-settings-safety.test.js', 'tests/road-subtabs.test.js', 'tests/today-evolution.test.js', 'tests/trade-timing.test.js',
+  'tests/road-settings-safety.test.js', 'tests/road-subtabs.test.js', 'tests/today-evolution.test.js',
   'tests/fixtures/trade-native-catalogue-0332.json', 'tests/fixtures/trade-native-catalogue.cjs',
   '.github/workflows/release.yml', '.gitignore', 'CLAUDE.md',
   'publish.cmd', 'scripts/package.cjs', 'scripts/prepare-upload.cjs', 'scripts/verify-release.cjs', 'scripts/benchmark-offline.cjs',
@@ -29,11 +29,11 @@ const names = [...files(),
   'tests/updates.test.js', 'tests/mirror-windows.test.js', 'tests/publish-mirrors.test.js', 'scripts/publish-mirrors.cjs',
   'ios/panel.js', 'scripts/build-ios-userscript.cjs', 'tests/ios-userscript.test.js', 'docs/ios-userscript.md', 'docs/p3-compat-handoff.md',
   'tests/fixtures/encounter-oracle.cjs',  'tests/publish.test.js',
-  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/native-navigation-harness.cjs', 'tests/native-trade.test.js', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
+  'tests/folder.test.js', 'tests/native-navigation.test.js', 'tests/native-navigation-harness.cjs', 'tests/mobile-updates.test.js', 'tests/offline-target.test.js',
   'tests/offline-window.test.js', 'tests/tracking-recovery.test.js', 'tests/capture-padding.test.js', 'tests/capture-return.test.js',
-  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/road-track-render-smoke.cjs','scripts/visual-stability-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/nursery-layout-smoke.cjs', 'scripts/trade-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
+  'tests/fixtures/capture-oracle.cjs', 'tests/padding-strategy.test.js', 'scripts/hud-layout-smoke.cjs', 'scripts/road-track-render-smoke.cjs','scripts/visual-stability-smoke.cjs', 'scripts/nature-layout-smoke.cjs', 'scripts/nursery-layout-smoke.cjs', 'scripts/offline-auto-raid-smoke.cjs',
   'tests/today-tasks.test.js', 'tests/today-road.test.js', 'tests/today-ui.test.js', 'tests/today-integration.test.js', 'tests/today-alerts.test.js', 'tests/today-harvest.test.js', 'tests/today-dashboard-runtime.test.js', 'tests/today-friend-gifts.test.js',
-  'tests/hud-idle-performance.test.js', 'tests/native-dex-cache.test.js', 'tests/nursery-auto-ditto.test.js', 'tests/nursery-belue-native.test.js', 'tests/nursery-directed-integration.test.js', 'tests/nursery-family.test.js', 'tests/nursery-growth-perf.test.js', 'tests/nursery-retire-native.test.js', 'tests/nursery-target-prediction.test.js', 'tests/nursery-targets.test.js', 'tests/nursery-training-parents.test.js', 'tests/offline-idle-perf.test.js', 'tests/raidlab-host.test.js', 'tests/road-precise-natural.test.js', 'tests/road-route-performance.test.js', 'tests/title-continue.test.js', 'tests/trade-auto-ui.test.js', 'tests/trade-content.test.js', 'tests/trade-forecast.test.js', 'tests/trade-native.test.js', 'tests/trade-session.test.js', 'tests/trade-singleton.test.js',
+  'tests/hud-idle-performance.test.js', 'tests/native-dex-cache.test.js', 'tests/nursery-auto-ditto.test.js', 'tests/nursery-belue-native.test.js', 'tests/nursery-directed-integration.test.js', 'tests/nursery-family.test.js', 'tests/nursery-growth-perf.test.js', 'tests/nursery-retire-native.test.js', 'tests/nursery-target-prediction.test.js', 'tests/nursery-targets.test.js', 'tests/nursery-training-parents.test.js', 'tests/offline-idle-perf.test.js', 'tests/raidlab-host.test.js', 'tests/road-precise-natural.test.js', 'tests/road-route-performance.test.js', 'tests/title-continue.test.js', 'tests/trade-forecast.test.js', 'tests/trade-session.test.js',
   'tests/hud-sweep-region.test.js', 'tests/hud-offline-options.test.js', 'tests/manual-native-permissions.test.js',
   'tests/shiny-inventory.test.js', 'tests/shiny-bonus.test.js', 'tests/berry-discovery.test.js', 'tests/road-reliability.test.js', 'tests/legend-availability.test.js', 'tests/legend-team.test.js', 'tests/raidlab-away.test.js', 'tests/offline-raid-refresh.test.js', 'tests/mobile-raid-pool.test.js', 'tests/sweep-resume.test.js'
 ];
@@ -55,6 +55,6 @@ if (require.main === module) {
   console.log('可上传源码：' + prepare(path.join(root, 'dist', 'github-upload-' + version)));
 }
 // 仅删除明确退役的受管理文件，不触及仓库中的其他文件。
-const retired = ['trade.css', 'trade-data.js', 'trade-ui.js', 'trades.js', 'tests/trades.test.js', 'tests/trade-integration.test.js', 'tests/fixtures/trade-basis.json', 'tests/fixtures/trade-oracle.cjs', 'road-queue.js', 'road-resume.js', 'road-collection.js',
+const retired = ['tests/trade-native.test.js', 'tests/trade-content.test.js','tests/trade-singleton.test.js','tests/trade-timing.test.js','scripts/build-trade-singleton-data.cjs','trade-singleton-data.js','trade-singleton.js', 'trade-plan.js','trade-plan.css','trade-plan-ui.js','trade-auto-ui.js','scripts/trade-layout-smoke.cjs','tests/trade-plan.test.js','tests/trade-auto-ui.test.js','tests/native-trade.test.js', 'trade.css', 'trade-data.js', 'trade-ui.js', 'trades.js', 'tests/trades.test.js', 'tests/trade-integration.test.js', 'tests/fixtures/trade-basis.json', 'tests/fixtures/trade-oracle.cjs', 'road-queue.js', 'road-resume.js', 'road-collection.js',
   'tests/road-collection.test.js', 'tests/road-collection-integration.test.js', 'scripts/road-collection-smoke.cjs'];
 module.exports = { prepare, names, retired };

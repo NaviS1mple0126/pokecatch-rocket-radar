@@ -15,7 +15,7 @@ test('用户主动喂糖、性格及今日入口不由尚未执行的路闪近�
   assert.equal(candy.guard(false),true,'手动喂糖不能因尚未开始进图而阻断');
   assert.equal(nature.guard(false),true);
   assert.equal(today.beforeNative('evolution'),true);
-  const lease=candy.lock(h.ctx.PCG_TRADE_PLAN.account(h.snapshot()));
+  const lease=candy.lock(h.ctx.PCG_TODAY_OVERVIEW.account(h.snapshot()));
   assert.ok(lease);
   assert.equal(candy.guard(true,lease),true);
   assert.equal(candy.guard(true,{}),false);

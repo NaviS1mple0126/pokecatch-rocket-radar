@@ -11,7 +11,7 @@ const fruit={key:'pinap-berry',name:'凰梨果',selected:true,blocked:false,amou
 const ids=(m,v)=>build(m,v).map(r=>r.id);
 test('Today sorts priorities and proven deadlines; route uses actual target; no action callbacks',()=>{
  const m={...model,tasks:[under()]},v={road:shiny,nursery:{collectEnabled:false,readyEggs:2},
-   trade:{needsReview:true,reason:'上次提交待确认'},berry:{rows:[fruit]},legends:{events:[shield,raid]}};
+   offline:{needsReview:true,reason:'上次提交待确认'},berry:{rows:[fruit]},legends:{events:[shield,raid]}};
  const before=JSON.stringify(v);const rows=build(m,v);
  assert.deepEqual(rows.map(r=>r.priority),[1,2,3,3,4,4,5]);assert.equal(rows[0].speciesId,147);
  assert.equal(rows[0].target,'quick-road');assert.match(rows[0].text,/迷你龙还差 8 场/);
@@ -27,7 +27,7 @@ test('Normal progress, user paused, disabled or restore-pending are not errors',
  const v={road:{...shiny,auto:false},nursery:{enabled:false,phase:'paused',pending:true},offline:{active:false,phase:'off'},
  trade:{blocked:false,pending:true,phase:'waiting'},berry:{rows:[{...fruit,selected:false,blocked:true}]}};
  assert.deepEqual(build(model,v),[]);
- for(const target of ['road','offline','nursery','trade'])assert.equal(build(model,{[target]:{needsReview:true}})[0].priority,2);
+ for(const target of ['road','offline','nursery'])assert.equal(build(model,{[target]:{needsReview:true}})[0].priority,2);
  assert.deepEqual(ids(model,{road:{...shiny,needsReview:true}}),['quick-road:review']);
 });
 test('No event hint for sync, closed/ineligible stage, expired date, zero shield attempts or remote deadline',()=>{

@@ -2,11 +2,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {load,save}=require('./helpers.cjs');
 const flush=()=>new Promise(r=>setImmediate(r));
 test('首页运行摘要只使用同账号、真实实时路闪，非当前账号与同类果冲突不显示提醒',()=>{
- const ctx=load(),s=save({items:{'starf-berry':1},buffs:{shiny:{key:'starf-berry',until:Date.now()+120000}}}),scope=ctx.PCG_TRADE_PLAN.account(s),region=ctx.PCG_BERRIES.scope(s);
+ const ctx=load(),s=save({items:{'starf-berry':1},buffs:{shiny:{key:'starf-berry',until:Date.now()+120000}}}),scope=ctx.PCG_TODAY_OVERVIEW.account(s),region=ctx.PCG_BERRIES.scope(s);
  const view={snapshot:{scope},save:s,base:{live:true,base:100},target:{id:10,name:'精灵',K:108,scope:region},auto:true,near:true,eta:[1000,2000],
   berry:{loaded:true,scope:region,enabled:1,rows:[{key:'starf-berry',name:'星桃果',family:'shiny',selected:true,amount:1,config:{reserve:1},remaining:120000,until:Date.now()+120000}]},
   house:{kind:'ready',residents:[{}],slots:4,eggs:[{ready:true}],incubator:4,clock:true},nursery:{scope,enabled:true,collectEnabled:false,phase:'armed'},trade:{scope:'other',needsReview:true}};
- const r=ctx.PCG_TODAY_OVERVIEW.project(view);assert.equal(r.road.remaining,8);assert.equal(r.road.near,true);assert.equal(r.berry.rows[0].shortage,true);assert.equal(r.nursery.readyEggs,1);assert.equal(r.trade,null);
+ const r=ctx.PCG_TODAY_OVERVIEW.project(view);assert.equal(r.road.remaining,8);assert.equal(r.road.near,true);assert.equal(r.berry.rows[0].shortage,true);assert.equal(r.nursery.readyEggs,1);assert.equal(r.trade,undefined);
  assert.equal(ctx.PCG_TODAY_OVERVIEW.project({...view,auto:false}).road.near,false);
  assert.equal(ctx.PCG_TODAY_OVERVIEW.project({...view,target:{...view.target,scope:'old'}}).road,null);
  assert.equal(ctx.PCG_TODAY_OVERVIEW.project({...view,snapshot:{scope:'old'}}),null);

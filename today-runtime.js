@@ -2,9 +2,9 @@
 (function (root) {
   'use strict';
   const pluginTargets={
-    'quick-dex':['pc-tab-dex'],'quick-trade':['pc-tab-trade'],'quick-candy':['pc-tab-growth','pc-growth-candy'],
+    'quick-dex':['pc-tab-dex'],'quick-candy':['pc-tab-growth','pc-growth-candy'],
     'quick-nature':['pc-tab-growth','pc-growth-nature'],'quick-ranking':['pc-tab-growth','pc-growth-ranking'],
-    trade:['pc-subtab-trade'],'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
+    'quick-road':['pc-tab-road'],'quick-offline':['pc-tab-offline'],
     'quick-nursery':['pc-tab-growth','pc-growth-nursery'],'quick-berry':['pc-tab-growth','pc-growth-berry']};
   const nativeTargets={candy:['raid','candy'],bloc:['raid','bloc'],under:['underground'],raid:['raid','chroma'],trade:['trade'],gifts:['friends'],eventhub:['raid','home']};
   function bind(host, visible, options={}) {
@@ -19,7 +19,7 @@
       }
       return null;
     }
-    const nativeAction=action=>nativeTargets[action]&&(action!=='trade'||options.nativeTrade===true);
+    const nativeAction=action=>nativeTargets[action];
     function canNavigate(action){
       if(options.canNavigate?.(action)===false)return false;
       if(nativeAction(action))return typeof options.beforeNative==='function'&&!!(root.document?.querySelector?.('#screen-'+nativeTargets[action][0]+'.active')||menu(nativeTargets[action][0]));

@@ -115,7 +115,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-tab-road" role="tab" aria-selected="false"/);
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
-  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup,/id="pc-(?:road-tabs|subtab-(?:road|berry))"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.match(markup, /id="pc-subtab-trade"/);assert.match(markup, /id="pc-tab-trade"/);
+  assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup,/id="pc-(?:road-tabs|subtab-(?:road|berry))"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.doesNotMatch(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
   assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,8);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
@@ -466,10 +466,10 @@ test('暂停果效显示具体对象；培养守住靛莓库存，已有异常�
  assert.match(view({nursery:{...nursery,reason:'等待确认收蛋结果'}}).nursery,/等待确认收蛋结果/);
 });
 
-test('交换每日可换数与托管阻塞原因可同时读取，缓存不附加当前托管状态',()=>{
+test('每日交换显示额度和挂单占用，忽略旧托管状态',()=>{
  const ui=ctx().PCG_TODAY_UI,view=freshness=>ui.model(snapshot([task('trade','todo',1,8,'completed',{freshness,
    breakdown:[{remaining:3},{remaining:1},{remaining:0}],details:{occupied:2}})]),null,{trade:{needsReview:true,reason:'上次挂单尚未核实'}}).tasks[4];
- assert.equal(view('live').value,'余 4 次额度');assert.match(view('live').cardHint,/挂单占用 2.*上次挂单尚未核实/);
+ assert.equal(view('live').value,'余 4 次额度');assert.match(view('live').cardHint,/^挂单占用 2$/);
  assert.doesNotMatch(view('cached').cardHint,/托管|上次挂单/);
 });
 

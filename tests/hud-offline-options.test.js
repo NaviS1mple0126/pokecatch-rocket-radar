@@ -5,7 +5,7 @@ const { boot } = require('./hud-selection-fixture.cjs');
 const CFG = 'pcg.offlineAutoCfg.v1';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function scopedMock(ctx,data,changes,reads=async()=>{}){
-  const scope=()=>ctx.PCG_TRADE_PLAN.account(ctx.PCG_SAVE.read(true));
+  const scope=()=>ctx.PCG_TODAY_OVERVIEW.account(ctx.PCG_SAVE.read(true));
   const current=expected=>{assert.equal(expected,scope());return {scope:expected,on:false,cutMs:480000,limit:100,winRate:75,borrow:true,autoBan:true,...data[expected]};};
   return {async readPreferences(expected){await reads(expected);return current(expected);},async configure(prefs,expected){const before=current(expected);data[expected]={...prefs,on:before.on,scope:expected};changes.push({intent:'prefs',limit:prefs.limit,scope:expected});return current(expected);},
     async setOn(on,prefs,expected){current(expected);data[expected]={...prefs,on,scope:expected};changes.push({intent:on,limit:prefs.limit,scope:expected});return current(expected);}};
@@ -14,7 +14,7 @@ async function fixture(data = {}) {
   const changes = [];
   const storage = { async get(key) { return { [key]: structuredClone(data[key]) }; },async set(value) { Object.assign(data, structuredClone(value)); } };
   const h = boot({ storage,setup(ctx){ctx.PCG_OFFLINE_AUTO_V2_API=scopedMock(ctx,data,changes);} });
-  const get = id => h.elements.get(id),scope=h.ctx.PCG_TRADE_PLAN.account(h.snapshot());
+  const get = id => h.elements.get(id),scope=h.ctx.PCG_TODAY_OVERVIEW.account(h.snapshot());
   get('pc-offline-auto-v2').nextElementSibling = {};
   await flush();
   const field = get('pc-offline-auto-limit');
@@ -128,7 +128,7 @@ test('固定路闪授权在手动预测与自动离线互斥期间保留，手�
   assert.equal(box.checked,false);assert.equal(reservation.record?.id,1);assert.deepEqual(h.actions,[]);
 });
 
-test('离线入口：当前账号有任务才默认自动页，切页不会授权、启动、保存或恢复任务',async()=>{
+test('离线入口：有无任务均默认自动页，切页不会授权、启动、保存或恢复任务',async()=>{
   const writes=[],calls=[];let task={active:true,name:'原始固拉多',phase:'settle',attempt:2,limit:100,cutMs:600000};
   const h=boot({storage:{get:async()=>({}),set:async value=>writes.push(value)},setup(ctx){
     ctx.PCG_OFFLINE_AUTO_V2_API={...scopedMock(ctx,{},calls),todaySummary:()=>task,setOn:()=>calls.push('setOn')};
@@ -139,7 +139,7 @@ test('离线入口：当前账号有任务才默认自动页，切页不会授�
   assert.equal(get('pc-offline-focus-phase').textContent,'等待原生结算');assert.match(get('pc-offline-focus-detail').textContent,/重抽 2\/100 次 · 阈值 10 分钟/);
   get('pc-offline-tab-manual').onclick();assert.equal(get('pc-offline-manual-view').hidden,false);
   task=null;get('pc-tab-today').onclick();get('pc-tab-offline').onclick();
-  assert.equal(get('pc-offline-auto-view').hidden,true);assert.doesNotMatch(get('pc-offline-focus-name').textContent,/固拉多/);
+  assert.equal(get('pc-offline-auto-view').hidden,false);assert.equal(get('pc-offline-manual-view').hidden,true);assert.doesNotMatch(get('pc-offline-focus-name').textContent,/固拉多/);
   assert.deepEqual(calls,[]);assert.deepEqual(writes,[]);assert.deepEqual(h.actions,[]);
 });
 test('挑战与捕获阶段分开；未获核实的次数、返回时间不填默认数或预测成功',async()=>{

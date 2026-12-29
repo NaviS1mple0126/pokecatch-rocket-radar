@@ -35,7 +35,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   native.PCG_GAME_COMPAT={bind:()=>cap=>cap==='nurseryExecute'&&build==='123abc'?'synthetic-nursery':['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(build)&&!(build==='c66a5bfb29'&&cap==='padding')?build:null};
   native.window = native; native.top = native;
   vm.createContext(native);
-  for(const f of ['trade-singleton-data.js','trade-singleton.js','trade-native.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),native);
+  for(const f of ['trade-native.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),native);
   vm.runInContext(fs.readFileSync(path.join(root, 'trade-forecast.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'native-dex-cache.js'), 'utf8'), native);

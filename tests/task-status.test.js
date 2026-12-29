@@ -2,8 +2,8 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const api=require('./helpers.cjs').load().PCG_TASK_STATUS,project=input=>JSON.parse(JSON.stringify(api.project(input))),bind=api.bind;
 test('公共任务状态按当前账号展示，明确区分运行、等待、核验与玩家暂停',()=>{
  const rows=project({scope:'1:2|all',road:{enabled:true,waiting:true,reason:'离线占用'},nursery:{scope:'1:2|all',enabled:true},
-  candy:{scope:'1:2|all',phase:'paused'},trade:{scope:'1:2|all',pending:true},nature:{scope:'1:3|all',phase:'running'}});
- assert.deepEqual(rows.map(r=>[r.id,r.state]),[['trade','verify'],['nursery','running'],['road','waiting'],['candy','paused']]);
+  candy:{scope:'1:2|all',phase:'paused'},offline:{scope:'1:2|all',pending:true},nature:{scope:'1:3|all',phase:'running'}});
+ assert.deepEqual(rows.map(r=>[r.id,r.state]),[['offline','verify'],['nursery','running'],['road','waiting'],['candy','paused']]);
  assert.deepEqual(project(null),[]);assert.deepEqual(project({scope:'1:2|all',candy:{scope:'1:3|all',phase:'running'}}),[]);
 });
 test('未知结果与设置未保存优先显示，已停止或完成不会伪装为后台执行',()=>{

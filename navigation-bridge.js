@@ -117,11 +117,6 @@
   function dailyCounters() { return request('dailyCounters')?.daily ?? null; }
   function legendProjection() { return request('legendProjection')?.legends ?? null; }
   function legendSummary() { return request('legendSummary')?.legends ?? null; }
-  function tradePlan(exact) { return request('tradePlan',{...(exact?.summaryOnly===true?{summaryOnly:true}:{}),...(exact?.benefitOnly===true?{benefitOnly:true}:{}),...(exact?.automatic===true?{automatic:true}:{}),...(exact?.reviewOrder?{reviewOrder:exact.reviewOrder}:{}),...(exact?.uid!=null?{tradeExact:{uid:exact.uid,want:exact.want}}:{})})?.tradePlan ?? null; }
-  function tradeStatus(input={}) { return request('tradeStatus',input)?.status??null; }
-  function tradeArm(input) { return request('tradeArm',{...input,action:++action,deadline:Date.now()+500}); }
-  function tradeAct(input) { return request('tradeAct',{...input,action:++action,deadline:Date.now()+500}); }
-  function tradeDisarm(input={}) { return request('tradeDisarm',input); }
   function tradeNotice() { return request('tradeNotice')?.tradeNotice ?? null; }
   function nurseryStatus(input={}) { return request('nurseryStatus',{summary:input.summary===true})?.nursery ?? null; }
   function nurseryInventory({offset=0,limit=100,ids=[],uids=[]}={}) { return request('nurseryInventory',{offset,limit,ids,uids})?.inventory ?? null; }
@@ -145,5 +140,5 @@
   function candyArm(config){return request('candyArm',{config,arm:++action,deadline:Date.now()+500});}
   function candyAct(intent,grant){return request('candyAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function candyDisarm(grant){return request('candyDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = {compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradePlan, tradeNotice, tradeStatus, tradeArm, tradeAct, tradeDisarm, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = {compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

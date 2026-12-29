@@ -54,7 +54,7 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
     chrome: { runtime:require('./operation-port-fixture.cjs').runtime(storage),storage:{local:storage} } });
   memory['pcg.autoBerries.v1']={[ctx.PCG_BERRIES.scope(snapshot)]:selected?['starf-berry']:[]};
   ctx.PCG_SAVE.read = () => snapshot;ctx.PCG_NATIVE_NAVIGATION.read=()=>snapshot;
-  ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TRADE_PLAN.account(snapshot);
+  ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TODAY_OVERVIEW.account(snapshot);
   ctx.PCG_ROAD_SHINY.scan = () => ({ ready: false });
   vm.runInContext(fs.readFileSync(path.join(root, 'content.js'), 'utf8'), ctx);
   return { ctx, document, modals, elements, clicks, popup, listeners, read: () => snapshot,

@@ -23,11 +23,11 @@ module.exports=async({call,game,session,temp})=>{
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1},session);
   };
   const routes={today:['pc-tab-today'],road:['pc-tab-road'],candidates:['pc-tab-road','pc-road-browse-all'],
-    dex:[...(modern?['pc-tab-more']:[]),'pc-tab-dex'],offline:['pc-tab-offline'],offlineAuto:['pc-tab-offline','pc-offline-tab-auto'],
-    trade:modern?['pc-tab-more','pc-tab-trade']:['pc-tab-dex','pc-subtab-trade'],
+    dex:[...(modern?['pc-tab-more']:[]),'pc-tab-dex'],offline:['pc-tab-offline'],offlineManual:['pc-tab-offline','pc-offline-tab-manual'],
     ...Object.fromEntries(['nursery','berry','candy','nature','ranking'].map(k=>[k,['pc-tab-growth','pc-growth-'+k]])),
     settings:['pc-general-open'],...(modern?{more:['pc-tab-more']}: {})};
   if(await game('!!document.getElementById("pc-offline-parameters")'))routes.offlineParameters=['pc-tab-offline','pc-offline-tab-auto','pc-offline-param-summary'];
+  assert(await game('!document.querySelector("#pc-trade-panel,#pc-tab-trade,#pc-subtab-trade,#pc-today-tool-trade")'),'交换方案入口仍然存在');
   const rows=[],failures=[];
   // 同尺寸、同合成存档、同浏览器、相同面板默认大小。证据覆盖各业务首屏。
   for(const [w,h] of [[1366,768],[360,800],[800,360],[768,1024],[1920,1080]]){
@@ -41,7 +41,7 @@ module.exports=async({call,game,session,temp})=>{
         if(name==='offlineParameters')await game('document.getElementById("pc-offline-parameters").open=false;true');
         for(const id of ids)await click(id);
         await game('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-        if(ids.includes('pc-offline-tab-auto'))assert(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"&&!document.getElementById("pc-offline-auto-view").hidden'),'自动抓取未选中');
+        if(name==='offline'||ids.includes('pc-offline-tab-auto'))assert(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"&&!document.getElementById("pc-offline-auto-view").hidden'),'自动抓取未选中');
         if(name==='offlineParameters')assert(await game('document.getElementById("pc-offline-parameters").open'),'重抽设置未展开');
         const v=await game(`(()=>{const p=document.getElementById('pc-panel'),r=p.getBoundingClientRect(),b=document.getElementById('pc-body');return {panel:[r.x,r.y,r.width,r.height].map(Math.round),layout:p.dataset.layout,overflow:p.scrollWidth-p.clientWidth,bodyOverflow:b.scrollWidth-b.clientWidth,selected:[...p.querySelectorAll('#pc-nav button[aria-selected=true]')].map(e=>e.id)};})()`);
         assert.equal(v.selected.length,1,'主导航选择不唯一');assert(v.overflow<=1&&v.bodyOverflow<=2,'面板或正文横向溢出 '+JSON.stringify(v));

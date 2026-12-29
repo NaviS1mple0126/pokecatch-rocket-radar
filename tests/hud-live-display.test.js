@@ -5,7 +5,7 @@ const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
 
 function bootShinyFruit(coordinated=false) {
   const memory={},storage={async get(k){return {[k]:structuredClone(memory[k])};},async set(o){Object.assign(memory,structuredClone(o));}};
-  const h = boot({ empty: true, clock: true,...(coordinated?{storage,setup(ctx){ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TRADE_PLAN.account(ctx.PCG_SAVE.read());}}:{}) }), ctx = h.ctx;
+  const h = boot({ empty: true, clock: true,...(coordinated?{storage,setup(ctx){ctx.PCG_NATIVE_NAVIGATION.read=()=>ctx.PCG_SAVE.read();ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>ctx.PCG_TODAY_OVERVIEW.account(ctx.PCG_SAVE.read());}}:{}) }), ctx = h.ctx;
   ctx.PCG_ROAD_SHINY.scan = load().PCG_ROAD_SHINY.scan;
   const ids = { 1455: 25, 2262: 10 };
   ctx.PCG_ROUTING.build = (s, base, K) => {
