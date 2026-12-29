@@ -22,7 +22,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario){
     seed.mons.push(mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto'));
     seed.pension={laid:18,open:{slots:4,eggs:2},tick:anchor,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]};
     seed.stats.hatched=0;seed.items={'belue-berry':4,'berry-oran':9};
-    if(data.mode==='growth'){seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
+    if(data.mode==='growth'){seed.mons[1].level=20;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
   }
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};

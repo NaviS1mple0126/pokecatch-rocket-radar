@@ -7,14 +7,14 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  expect(unova&&typeof T.Screens?.tower?.render==='function'&&document.querySelector('#screen-tower'),'原生合众或对战塔入口缺失');
  unova.open=true;game.S.adv.unlocked=T.STORY.firstChapterOf('unova')+1;game.S.adv.paused=true;
  expect(game.tastesOpen()===true&&T.Tower.unlocked()===true&&T.App.current==='adventure','原生培养及塔功能未开放');
- const nature=()=>N.natureStatus({uid,horizon:10}),candy=()=>N.candyStatus({uid,scope,target:42}),
-  options={target:42,reserve:Object.fromEntries(C.ITEMS.map(k=>[k,0])),policy:'saveRare'};
+ const nature=()=>N.natureStatus({uid,horizon:10}),candy=()=>N.candyStatus({uid,scope,target:22}),
+  options={target:22,reserve:Object.fromEntries(C.ITEMS.map(k=>[k,0])),policy:'saveRare'};
  let n,c,cap;for(let i=0;i<450;i++){
   n=nature();c=candy();cap=N.compatStatus();
   if(n?.forecast?.length===10&&(unknown?n.readOnly&&c?.requiredXp===null||n.readOnly&&c?.requiredXp>0:n.safe&&c?.safe))break;
   await sleep(100);
  }
- expect(n?.forecast?.length===10&&c,'原生预览未取得 '+JSON.stringify({n,c,cap}));
+ expect(n?.forecast?.length===10&&c,'原生预览未取得 '+JSON.stringify({n,c,cap,monLevel:game.getMon(uid)?.level,capFor:game.capFor(game.getMon(uid)),bag:game.bagOk(game.getMon(uid)),region:game.currentRegion()?.key}));
  const snapshot=()=>JSON.stringify(game.S);
  const target=Np.natureOf(n.forecast[0].taste),cfg={scope:n.scope,enabled:true,uid,target:{up:target.up,dn:target.dn,td:1,boost:.2},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:25,reserveRainbow:1,reserveFlavor:1,spentRainbow:0,spentFlavor:0};
  if(unknown){
@@ -40,9 +40,9 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  expect(before.safe&&use?.['rare-candy']===2&&ca?.ok,'真实糖果批次授权失败 '+JSON.stringify({before:before?.reason,use,ca}));
  advance(Date.now()+100);
  const fedCandy=N.candyAct({scope,uid,before,recipe:use},ca.grant),saved=save();
- expect(fedCandy?.called&&fedCandy.ok&&fedCandy.verifiedUse?.['rare-candy']===2&&saved.mons.find(x=>x.uid===uid)?.level===42&&saved.items['rare-candy']===0,'真实原生糖果批次回执失败 '+JSON.stringify(fedCandy));
+ expect(fedCandy?.called&&fedCandy.ok&&fedCandy.verifiedUse?.['rare-candy']===2&&saved.mons.find(x=>x.uid===uid)?.level===22&&saved.items['rare-candy']===0,'真实原生糖果批次回执失败 '+JSON.stringify(fedCandy));
  expect(N.candyAct({scope,uid,before,recipe:use},ca.grant)?.called===false,'旧糖果配方被重放');N.candyDisarm(ca.grant);
- game.load();game.S.adv.paused=true;expect(game.getMon(uid).level===42&&game.getMon(uid).taste.up.atk===25&&game.S.tower.bp===180&&game.itemCount('rare-candy')===0,'原生存档重载不一致');
- return {build:data.name,strict:true,unknown:false,realNativeTowerCrossPage:true,screenAfter:T.App.current,natureStockAndWallet:true,level:42,oldReplayRejected:true,saveReloaded:true,initializedScreens:inits,initErrors};
+ game.load();game.S.adv.paused=true;expect(game.getMon(uid).level===22&&game.getMon(uid).taste.up.atk===25&&game.S.tower.bp===180&&game.itemCount('rare-candy')===0,'原生存档重载不一致');
+ return {build:data.name,strict:true,unknown:false,realNativeTowerCrossPage:true,screenAfter:T.App.current,natureStockAndWallet:true,level:22,oldReplayRejected:true,saveReloaded:true,initializedScreens:inits,initErrors};
 }
 module.exports={historicalGrowthScenario};
