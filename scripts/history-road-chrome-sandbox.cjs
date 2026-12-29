@@ -184,7 +184,20 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   const result=N.commit(1,()=>true,()=>true,'grass'),pad={reviewed:padBuild,clicked:result.clicked,ok:!!result.ok,reason:result.reason||null,K:game.S.wildN,node:game.S.adv.node,battle:game.S.adv.battle?.kind||null,midTrainerRefused:true,ordinaryGymRefused:true};
   if(padBuild)expect(pad.clicked&&pad.ok&&pad.K===100&&pad.node===0&&!pad.battle,'已核实垫步未获得真实 Screen 回执 '+JSON.stringify(pad));
   else expect(pad.K===100&&((!pad.clicked&&pad.battle==='gym')||(pad.ok&&!pad.battle&&pad.node===0)),'未知垫步不安全 '+JSON.stringify(pad));
-  return {build:data.name,go,pad,trace,initializedScreens:inits,initErrors,template:'当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明',nativeStorage:'原生 Game.load/save 使用独立内存存储',nativeTiming:'合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改',strict:true};
+  // 独立调查：真实原生地图按钮是否允许玩家在同一普通尾馆主现场重开。
+  // 此处只回放原生用户可点入口，不改生产权限或用未知直接写代替按钮。
+  const originalTail=fight(gym,'gym');T.App.show('map');await sleep(100);
+  const row=document.querySelector('#screen-map.active .mp-row[data-ch="1"]');
+  if(row&&!row.classList.contains('sel')&&!row.classList.contains('locked'))row.click();
+  await sleep(100);
+  const btn=document.querySelector('#screen-map.active .mp-restart[data-restart="1"]');
+  const nativePaddingUI={available:!!btn&&!btn.disabled&&!btn.hidden&&btn.getClientRects().length>0&&row?.classList.contains('sel')&&!row.classList.contains('locked'),identityPreserved:game.S.adv.battle===originalTail&&game.S.wildN===100,screen:T.App.current,selected:!!row?.classList.contains('sel'),buttonFound:!!btn,disabled:btn?.disabled??null,clicked:false};
+  if(nativePaddingUI.available&&nativePaddingUI.identityPreserved&&!document.querySelector('#modal-root.open')){
+   btn.addEventListener('click',()=>{nativePaddingUI.clicked=true;},{once:true});btn.click();await sleep(100);
+   const x=N.read(true),disk=PCG_SAVE.read(true);Object.assign(nativePaddingUI,{K:x?.wildN,node:x?.adv?.node,chapter:x?.adv?.chapter,battle:x?.adv?.battle?.kind??null,screen:T.App.current,persisted:disk?.wildN===100&&disk?.adv?.chapter===1&&disk?.adv?.node===0&&!disk?.adv?.battle});
+   nativePaddingUI.verified=nativePaddingUI.clicked&&nativePaddingUI.K===100&&nativePaddingUI.chapter===1&&nativePaddingUI.node===0&&nativePaddingUI.battle===null&&nativePaddingUI.screen==='adventure'&&nativePaddingUI.persisted;
+  }
+  return {build:data.name,go,pad,nativePaddingUI,trace,initializedScreens:inits,initErrors,template:'当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明',nativeStorage:'原生 Game.load/save 使用独立内存存储',nativeTiming:'合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改',strict:true};
  }
  window.addEventListener('message',e=>{if(started||e.source!==parent||e.data?.type!=='history-road'||typeof e.data.token!=='string')return;started=true;token=e.data.token;
   run(e.data).then(value=>send({result:value})).catch(error=>send({error:stage+'：'+error.message,stack:String(error.stack||'').slice(0,1200)}));});
