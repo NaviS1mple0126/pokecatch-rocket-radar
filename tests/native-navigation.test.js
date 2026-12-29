@@ -17,17 +17,13 @@ test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴�
   assert.equal(h.get().trainer.id, 42);
 });
 test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量探针', () => {
-  const h = harness();
-  // 同秒内只探测，跨秒时允许主动刷新，避免测试依赖运行速度。
-  let now = 100000;
-  h.isolated.Date = class extends Date { static now() { return now; } };
-  const initial = h.bridge.read();
-  const snapshots = h.requests.filter(r => r.command === 'snapshot').length;
+  const h = harness({ clock: true }), initial = h.bridge.read();
+  const count = () => h.requests.filter(r => r.command === 'snapshot').length, snapshots = count();
   for (let i = 0; i < 20; i++) assert.equal(h.bridge.read(), initial);
-  assert.equal(h.requests.filter(r => r.command === 'snapshot').length, snapshots);
-  now += 1000;
+  assert.equal(count(), snapshots);
+  h.advance(1000);
   assert.notEqual(h.bridge.read(), initial);
-  assert.equal(h.requests.filter(r => r.command === 'snapshot').length, snapshots + 1);
+  assert.equal(count(), snapshots + 1);
   h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, battle: { kind: 'wild', wk: 100 } } });
   assert.equal(h.bridge.read().wildN, 101);
   assert.equal(h.bridge.read().adv.battle.wk, 100);
@@ -165,7 +161,6 @@ test('提交请求重复、过期、账号或入口序号改变不能调用原�
     assert.equal(h.calls.length, 1);
   }
 });
-
 test('原生调用报错或落点错误不回退按钮再次进章，首格野怪按真实序号核验', () => {
   for (const scenario of ['报错', '错误落点', '普通首格', '训练家首格']) {
     const h = harness();
@@ -181,7 +176,6 @@ test('原生调用报错或落点错误不回退按钮再次进章，首格野�
     assert.equal(h.calls.length, 1);
   }
 });
-
 test('未识别原生接口时无副作用回退现有存档与按钮准备流程', async () => {
   const h = harness({ capture: false });
   assert.equal(h.bridge.available(), false);
@@ -189,7 +183,6 @@ test('未识别原生接口时无副作用回退现有存档与按钮准备流�
   assert.equal(h.bridge.commit(0, () => true, () => true).unavailable, true);
   assert.equal(h.calls.length, 0);
 });
-
 test('追踪器使用实时序号与逐帧观察完成进章，存档未更新也不漏掉合法窗口', async () => {
   const h = harness();
   h.set({ ...h.get(), wildN: 98 });
@@ -213,7 +206,6 @@ test('追踪器使用实时序号与逐帧观察完成进章，存档未更新�
   assert.equal(track.entryK, 100);
   assert.equal(h.persisted.wildN, 100);
 });
-
 test('原生逐帧回调遇停止、换目标、后台、换号、果子互斥或越过窗口不进章', async () => {
   for (const scene of ['停止', '改选', '后台', '换号', '续果', '越窗']) {
     const h = harness();
