@@ -58,7 +58,7 @@ function mutate(s,k){
    const start=performance.now(),p=await e.PCG_GAME_COMPAT.inspect(b,sha(b).slice(0,10));print(mode,'original',b,p,start);
    // 已完整核实 trade 时不再生成只读降级证据 tradeRead。
    if(i>=1&&mode==='known')assert.ok(caps.every(k=>k==='tradeRead'?p.trade:p[k]));
-   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.roadRngRead&&p.eggOutcome&&p.eggRead&&p.tradeRead&&p.evolutionSimpleRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&!p.padding&&!p.evolution);}
+   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.roadRngRead&&p.eggOutcome&&p.eggRead&&p.tradeRead&&p.evolutionSimpleRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&p.padding==='native-padding-entry-v1'&&!p.evolution);}
    if(i>=1&&['old','baselineHoldout'].includes(mode))assert.ok(!p.ownedRoster&&!p.xpRead&&!p.growth&&!p.evolution&&p.eggRead&&p.tradeRead);
   }
  }

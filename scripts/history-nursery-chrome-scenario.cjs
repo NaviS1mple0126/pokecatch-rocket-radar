@@ -1,6 +1,92 @@
 // 真实历史 Screen + 生产 MAIN 桥及正式培育卡片渲染；仅合成存档，原生业务不替换。
 'use strict';
-async function historicalNurseryScenario({data,T,game,N,expect,sleep,advance,inits,initErrors}){
+async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance,inits,initErrors}){
+ async function nativeUi(){
+  const panel=()=>document.querySelector('#screen-pension.active'),raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY);
+  const persisted=()=>{const v=JSON.parse(raw());return T.SaveWire?.unpack(v)??v;};
+  const disk=()=>persisted().pension,live=()=>game.S.pension;
+  const ids=p=>p.mons.map(r=>r.mon.uid),owned=s=>s.mons.map(m=>m.uid);
+  const same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+  const compare=()=>same(ids(live()),ids(disk()))&&same(owned(game.S),owned(persisted()))&&
+    same(live().eggs.map(e=>e.uid),disk().eggs.map(e=>e.uid))&&game.S.stats.hatched===persisted().stats.hatched&&game.saveFailed===false;
+  const waitFor=async(fn,name)=>{for(let i=0;i<320;i++){const v=fn();if(v)return v;await sleep(35);}throw Error('等待原生 '+name+' 超时');};
+  const exact=(selector,attr,value)=>{const found=[...panel().querySelectorAll(selector)].filter(el=>el.getAttribute(attr)===value);
+    return found.length===1&&found[0].isConnected?found[0]:null};
+  const pc=uid=>exact('#pen-grid .pc-cell[data-uid]','data-uid',uid),resident=uid=>exact('#pen-res button.pen-res[data-uid]','data-uid',uid),
+    egg=uid=>exact('#pen-eggs button.pen-egg[data-egg]','data-egg',uid);
+  const selectTab=key=>{const tab=exact('#pen-tabs button[data-pen-tab]','data-pen-tab',key)??exact('#pen-tabs [data-pen-tab]','data-pen-tab',key);expect(tab&&!tab.disabled,'原生子页入口缺失 '+key);tab.click();};
+  const clean=()=>!document.querySelector('#modal-root.open,.mon-sorting,#screen-pension.active #pen-grid .pc-cell.picked,#screen-pension.active #pen-res .pen-res.swap,#screen-pension.active #pen-eggs .hatching');
+  const active=()=>T.App.current==='pension'&&panel()&&document.hidden===false&&document.hasFocus()===true;
+  const fixture=JSON.parse(JSON.stringify(seed));fixture.pension.open.slots=2;
+  fixture.mons.find(m=>m.uid==='bulb').level=100;
+  const spare={...fixture.mons.find(m=>m.uid==='squirt'),id:4,level:20,shiny:true};
+  fixture.mons.push({...spare,uid:'same-name-a'},{...spare,uid:'same-name-b'});
+  restore(fixture);game.S.adv.paused=true;T.App.show('pension');T.App.refresh();selectTab('res');
+  expect(active()&&clean()&&game.penOpen('slots')===2,'原生居民页面无法独占');
+  const add=async uid=>{
+    const before=ids(live()),source=await waitFor(()=>pc(uid),'PC UID '+uid),mon=game.S.mons.filter(x=>x.uid===uid);
+    expect(active()&&clean()&&mon.length===1&&source.dataset.out===undefined&&!source.classList.contains('away')&&!source.classList.contains('ug-out')&&!source.classList.contains('picked')&&
+      !panel().querySelector('#pen-grid').classList.contains('pen-full')&&before.length<game.penOpen('slots'),'原生空槽入驻前提不符 '+uid);
+    source.click();
+    await waitFor(()=>ids(live()).includes(uid)&&compare(),'真实 PC 入驻保存');
+    expect(same(ids(live()),[...before,uid])&&!owned(game.S).includes(uid),'原生空槽意外换出其他成员');
+  };
+  await add('bulb');await add('squirt');
+  expect(game.S.pension.mons.find(x=>x.mon.uid==='bulb')?.mon.level===100,'合成满级亲代未保留');
+  expect(pc('same-name-a')&&pc('same-name-b')&&panel().querySelector('#pen-grid').classList.contains('pen-full'),'真实满槽同名候补未渲染');
+  const previous=raw(),members=JSON.stringify(game.S.pension.mons),count=game.S.mons.length,
+    candidate=pc('same-name-a'),untouched=pc('same-name-b');
+  expect(clean()&&candidate!==untouched&&candidate.dataset.uid!==untouched.dataset.uid,'两个同名候补身份不独立');
+  candidate.click();
+  await waitFor(()=>pc('same-name-a')?.classList.contains('picked'),'原生满槽选择标记');
+  expect(raw()===previous&&JSON.stringify(game.S.pension.mons)===members&&
+    panel().querySelectorAll('#pen-grid .pc-cell.picked').length===1&&!pc('same-name-b').classList.contains('picked')&&
+    resident('bulb').classList.contains('swap')&&resident('squirt').classList.contains('swap')&&!document.querySelector('#modal-root.open'),
+    '满槽第一击不应执行存档或选择同名个体');
+  resident('bulb').click();
+  await waitFor(()=>same(ids(live()),['same-name-a','squirt'])&&compare(),'原生满槽双 UID 轮换保存');
+  expect(game.S.mons.length===count&&owned(game.S).includes('bulb')&&owned(game.S).includes('same-name-b')&&!owned(game.S).includes('same-name-a')&&clean(),
+   '原生满槽轮换误换同名或其它成员');
+  const old=JSON.stringify(game.S),oldRaw=raw();
+  resident('same-name-a').click();
+  const dialog=await waitFor(()=>document.querySelector('#modal-root.open .modal'),'原生单独取回确认');
+  const actions=[...dialog.querySelectorAll('.modal-actions > button')],cancel=actions.find(b=>b.classList.contains('ghost'));
+  expect(actions.length===2&&cancel&&actions.every(b=>!b.disabled)&&!dialog.querySelector('[data-uid],[data-mon],[data-egg]')&&
+    JSON.stringify(game.S)===old&&raw()===oldRaw,'原生单独取回是否有独立 UID 确认或未确认写入待核实');
+  // 此处只有测试员取消；不尝试猜测、点击不含 UID 的通用确认按钮。
+  cancel.click();await waitFor(()=>!document.querySelector('#modal-root.open'),'取消原生取回提示');
+  expect(ids(live()).includes('same-name-a')&&raw()===oldRaw&&compare(),'取消单独取回仍改变库存');
+  const breed=JSON.parse(JSON.stringify(seed));breed.pension.open.slots=2;
+  restore(breed);game.S.adv.paused=true;T.App.refresh();selectTab('res');expect(clean(),'新合成繁育名单仍残留原生选择状态');
+  await add('squirt');await add('ditto');expect(live().mons.some(r=>r.mon.uid==='squirt')&&live().mons.some(r=>r.mon.uid==='ditto'),'实际亲代未就位');
+  const forecast=await waitFor(()=>{const f=N.nurseryFuture(['squirt'],2);return f?.known&&f;},'生产未来蛋预报');expect(forecast?.known&&forecast.rows[0].opportunities.some(o=>o.uid==='squirt'),'名单条件预测缺失');
+  const stock=game.itemCount('berry-oran'),laid=live().laid,fruit=exact('#pen-berries button[data-berry]','data-berry','berry-oran');
+  expect(fruit&&!fruit.disabled&&active()&&clean()&&stock===9,'真实原生单次喂果按钮未就绪');
+  // 使用原生 detail=0 的正常按钮点击入口，不合成长按 pointerdown。
+  fruit.click();await waitFor(()=>game.itemCount('berry-oran')===stock-1&&live().laid===laid+1&&disk().laid===live().laid&&persisted().items['berry-oran']===stock-1,'原生单次催蛋保存');
+  const produced=live().eggs[0];expect(produced?.pa?.uid==='squirt'&&compare()&&produced.k===forecast.rows[0].eggIndex,'催蛋真收据或亲代不同');
+  // 原生动画结束后不抢其它界面；没有模拟或隐藏真实原生结果动画。
+  await waitFor(()=>egg(produced.uid)&&!document.querySelector('.lk-fx,.hatch-fx')&&game.itemCount('berry-oran')===8,'原生喂果动画和实际蛋位更新');
+  const gifted=game.giftEgg(490);expect(gifted?.uid&&gifted.uid!==produced.uid,'原生赠蛋 oracle 未构造');
+  const hatched=game.S.stats.hatched;T.App.refresh();selectTab('egg');
+  const notReady=egg(gifted.uid);expect(notReady?.disabled&&!notReady.classList.contains('ready'),'原生未到时蛋位错误变为可点');
+  advance(gifted.hatchAt+1000);T.App.refresh();
+  const ready=await waitFor(()=>{const e=egg(gifted.uid);return e&&!e.disabled&&e.classList.contains('ready')&&!e.classList.contains('hatching')&&e;},'原生已就绪唯一蛋按钮');
+  const eggsBefore=live().eggs.map(e=>e.uid),monIds=owned(game.S);
+  expect(active()&&!document.querySelector('#modal-root.open')&&game.eggReady(gifted),'原生就绪状态已变化');
+  ready.click();
+  await waitFor(()=>!live().eggs.some(e=>e.uid===gifted.uid)&&game.S.stats.hatched===hatched+1&&compare(),'原生同 UID 孵化及持久回执');
+  expect(!disk().eggs.some(e=>e.uid===gifted.uid)&&eggsBefore.filter(u=>u!==gifted.uid).every(u=>live().eggs.some(e=>e.uid===u))&&
+    !monIds.includes(gifted.uid)&&game.S.mons.filter(m=>m.uid===gifted.uid&&m.id===490).length===1&&persisted().mons.filter(m=>m.uid===gifted.uid&&m.id===490).length===1,'精确原生收蛋旧UID/新成员不同');
+  const arm=N.nurseryArm(N.nurseryStatus().scope,[],true);
+  if(data.name==='app.ce02d6d06a.js')expect(arm?.readOnly===true,'未知构建意外取得托管写授权');
+  N.nurseryDisarm(arm?.grant);
+  return {build:data.name,strict:true,activeNativeScreen:true,exactUidAdd:true,fullSwapTwoDistinctSameNameCandidates:true,firstSelectionReadOnly:true,
+   takebackConfirmationHasUid:false,takebackCancelledUnchanged:true,parentBeforeDitto:true,singleBerryClick:true,nativeParentEgg:true,
+   disabledBeforeReady:true,exactOrdinaryGiftUiHatch:true,persistedUid:true,productionGrantReadOnly:arm?.readOnly===true,
+   limits:'真实原生 DOM 单次操作 oracle；未授予未知插件写权限，单独取回通用异步确认不含 UID，未点击确认；未知服务器未决蛋不计；合成存档和公开公用 boot。'};
+ }
+ if(data.mode==='nursery-ui')return nativeUi();
  const panel=()=>document.getElementById('screen-pension'),M=PCG_NURSERY_MONITOR;
  const fresh=()=>N.nurseryStatus();
  const snapshot=()=>JSON.stringify(game.S);

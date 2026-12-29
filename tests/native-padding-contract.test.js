@@ -30,6 +30,17 @@ test('垫步原生调用链关联实际模块导出、当前存档 getter、K回
     const altered=modules(source);altered[module][field]=other;assert.equal(C.runtime(altered,proof),null,module+'.'+field);
   }
 });
+test('未知垫步只匹配当前原生地图允许条件、同一重开入口与实际K规则，无关模块可变化',()=>{
+  const nativeMap='function(){const{$:$}=t.UI,m=t.Game,a=t.Adventure,z=()=>t.Screens.adventure,q=()=>[];let track=0;'+
+    'function allow(first,last){const state=a.state;return state.event||state.zone||state.tower||state.league||state.chapter<first||state.chapter>last?"":`<button class="btn outline mp-restart" data-restart="${first}">${tr("Recommencer")}</button>`}'+
+    'function render(h){q(".mp-restart[data-restart]",h).forEach(el=>el.onclick=()=>{track=0,z().restartChapter(+el.dataset.restart)})}t.Screens.map={render:render}}(),';
+  const a=fixture().replace('(),0;return t})()', '(),'+nativeMap+'0;return t})()');
+  assert.ok(C.scoped(a));assert.equal(C.scoped(a).scope,'native-padding-entry-v1');
+  for(const [from,to] of [['state.tower||state.league','state.tower&&state.league'],['z().restartChapter(+el.dataset.restart)','z().goChapter(+el.dataset.restart)'],['z=()=>t.Screens.adventure','z=()=>t.Screens.friend'],['battle.wk+1','battle.wk+2']]){
+    assert.notEqual(a.replace(from,to),a);assert.equal(C.scoped(a.replace(from,to)),null);
+  }
+  assert.ok(C.scoped(a+'/* unrelated source changes */'));
+});
 test('未知构建通过完整等价门槛的合成桥可在授权刷法截点重开；实际模块替换后拒绝，普通进图保持',()=>{
   const {harness}=require('./native-navigation-harness.cjs'),source=fixture(),proof=C.extract(source);assert.ok(proof);
   let saved,calls=[],refs=null,blocked=false;

@@ -43,7 +43,28 @@
     return save.trainer.since + ':' + save.trainer.id + '|' +
       (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
-  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward); const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
+  const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
+  // 原生普通重开与云端提交区分：按游戏真实活动权、离线补算及当前存档判定。
+  const scopedPadding=()=>verified('padding')==='native-padding-entry-v1';
+  function paddingSourceReady(c){
+    if(!scopedPadding())return nurserySourceReady(false);
+    try{
+      const lock=namespace.TabLock,catchUp=namespace.CatchUp,game=namespace.Game;
+      return !!c&&game.S===c.save&&lock?.mine?.()===true&&lock.lost!==true&&!root.document.prerendering&&
+        !catchUp?.held&&!catchUp?.busy&&!catchUp?.pending&&!catchUp?.launching&&!namespace.Adventure?.simulating&&
+        !namespace.Cloud?.checking&&game.inSandbox?.()===false&&game.saveFailed===false;
+    }catch{return false;}
+  }
+  function paddingLocalReceipt(save,ch,entryK){
+    const project=s=>{
+      const a=s.adv,b=a?.battle;
+      if(!a||a.chapter!==ch||a.node!==0||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return null;
+      if(b?b.kind!=='wild'||b.wk!==entryK||s.wildN!==entryK+1:s.wildN!==entryK)return null;
+      return [ch,entryK,a.runs];
+    };
+    return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(namespace,save,scope,project)===true;
+  }
+ const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
   function hasModal(ignore=null) {
     const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';
@@ -162,7 +183,7 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
-    selected.battle = battleView(adv.battle); selected.paddingRuleVerified = paddingVerified(); selected.paddingBattleCut = selected.paddingRuleVerified&&nurserySourceReady(false);
+    selected.battle = battleView(adv.battle); selected.paddingRuleVerified = paddingVerified(); selected.paddingBattleCut = selected.paddingRuleVerified&&paddingSourceReady(c);
     // 普通草格只投影预测字段。相同路线身份去重，节点仅存短编号；不传原生引用、敌人或队伍。
     const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
@@ -905,16 +926,28 @@
       !Number.isFinite(request.deadline) || Date.now() > request.deadline || request.deadline - Date.now() > 1000 ||
       request.minute !== Math.floor(Date.now() / 60000) ||
       state.scope !== request.scope || state.chapter !== request.fromChapter ||
-      state.wildN !== request.entryK || state.blocked && !(paddingBattleCut(c.adv,request.paddingPolicy)&&nurserySourceReady(false))) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
+      state.wildN !== request.entryK || state.blocked && !(paddingBattleCut(c.adv,request.paddingPolicy)&&paddingSourceReady(c))) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
     // 加速重开独立核验；普通目标进图仍走原有实时快照、落点与互斥校验。
     if (request.paddingPolicy && !paddingVerified()) return { available: true, called: false, reason: '加速赶路规则待核验，普通追踪仍需独立复核' };
+    const scoped=request.paddingPolicy&&scopedPadding();
+    if(scoped&&(!paddingSourceReady(c)||state.blocked&&ch!==state.chapter))
+      return {available:true,called:false,reason:'等待当前原生任务稳定；切断尾段只允许原生同章重开'};
+
     // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
     if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };
     usedCommit = request.action;
     const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';
     try {
-      c.screen[method](ch);
+      // 和原生地图重开 handler 调用同一个 Adventure.setChapter；后台垫步仅更新当页所需信息，
+      // 不强制跳到战斗页面。普通精准进图仍保留原生 Screen 流程。
+      if(request.paddingPolicy&&typeof namespace.App?.current==='string'&&namespace.App.current!=='adventure'&&typeof namespace.Adventure?.setChapter==='function'){
+        const page=namespace.App.current;
+        if(namespace.Adventure.setChapter(ch)!==true)return {available:true,called:true,save:null,reason:'原生未确认重开，停止本次尝试'};
+        try{if(page==='map')namespace.App.refresh?.();else namespace.App.refreshHeader?.();}catch{/* 原生操作结果独立核实，不补发。 */}
+      }else c.screen[method](ch);
       const after = context();syncCompatScope(after);
+      if(scoped&&(!after||after.save!==c.save||!paddingLocalReceipt(after.save,ch,request.entryK)))
+        return {available:true,called:true,save:null,reason:'原生垫步本地回执待核实，不重复重开'};
       return { available: true, called: true, save: after ? snapshot(after) : null };
     } catch {
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };

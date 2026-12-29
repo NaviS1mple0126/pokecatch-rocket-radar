@@ -76,8 +76,25 @@ function extract(source){
     if(!app)return null;
     // 不携带源码之外的权限数据；这些源码前缀只用于核对真实函数的完整 toString。
     // 完整合法的 JS 函数不可能在另一函数尚未闭合时成为可调用的严格前缀。
-    return Object.freeze({Adventure:Object.freeze(A),Game:Object.freeze(G),App:Object.freeze({show:app}),
+    return Object.freeze({owner:ns,Adventure:Object.freeze(A),Game:Object.freeze(G),App:Object.freeze({show:app}),
       screen:Object.freeze({goChapter:go.source,restartChapter:restart.source}),state:advState,saveState:gameState});
+  }catch{return null;}
+}
+// 用户明确授权原生刷法时，只验证原生地图允许重开和同一实际 Screen 入口；不要求整包相同。
+// 仅匹配原生普通章节按钮的精确生成条件、handler 与 map IIFE 的真实模块绑定。
+const MAP_RESTART='function @fn(@first,@last){const @state=@adv.state;return @state.event||@state.zone||@state.tower||@state.league||@state.chapter<@first||@state.chapter>@last?"":`<button class="btn outline mp-restart" data-restart="${@first}">${@tr("Recommencer")}</button>`}';
+const MAP_CLICK='@query(".mp-restart[data-restart]",@host).forEach(@el=>@el.onclick=()=>{@state=0,@screen().restartChapter(+@el.dataset.restart)})';
+function scoped(source){
+  try{
+    const proof=extract(source);if(!proof)return null;
+    const guard=shape(source,MAP_RESTART),click=shape(source,MAP_CLICK);
+    if(!guard||!click)return null;
+    const bound=','+guard.adv+'='+proof.owner+'.Adventure,'+click.screen+'=()=>'+proof.owner+'.Screens.adventure,';
+    const at=source.indexOf(bound),start=source.lastIndexOf('function(){const{$:',at),map=source.indexOf(proof.owner+'.Screens.map={',at);
+    const guardAt=source.indexOf(guard.source),clickAt=source.indexOf(click.source);
+    if(at<0||source.indexOf(bound,at+1)>=0||start<0||map<0||map-start>180000||
+       source.indexOf(proof.owner+'.Screens.map={',map+1)>=0||!(at<guardAt&&guardAt<clickAt&&clickAt<map))return null;
+    return Object.freeze({...proof,scope:'native-padding-entry-v1'});
   }catch{return null;}
 }
 function runtime(ns,proof){
@@ -150,7 +167,7 @@ async function cosmeticProfile(source){
     return cosmeticPins[sum]||null;
   }catch{return null;}
 }
-const api=Object.freeze({extract,runtime,references,cosmeticProfile});
+const api=Object.freeze({extract,scoped,runtime,references,cosmeticProfile});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

@@ -434,12 +434,15 @@ async function inspectSource(bytes,sha,hash,onPartial){
  // 独立交易和垫步完整路径核实，局部预测绝不能授权消费。
  try{const execution=await trade?.execution?.(source,hash);if(exactProfile(execution))profiles.tradeExecute=execution;}catch{}
  if(!profiles.timing)try{const timing=await trade?.timing?.(source,hash);if(profileHas(timing,'timing'))profiles.timing=timing;}catch{}
- // 旧两段垫步签名只包含 K 回退和屏幕入口；不能单独授权未知版本重开。
- profiles.padding=null;
+ // 原生地图允许同章重开、实际 Screen/K 回退路径独立核实；不因其他游戏模块变化整体暂停。
+ // scoped 只授予已确认刷法的真实原生入口，MAIN 仍实时验证账号、现场及实际落盘。
+ const nativePadding=padding?.scoped?.(source);
+ profiles.padding=nativePadding?'native-padding-entry-v1':null;
+ if(nativePadding)profiles.paddingPath=nativePadding;
  let cosmetic=null;try{cosmetic=await padding?.cosmeticProfile?.(source);}catch{}
  const required=new Set([...Object.keys(needs),...Object.keys(currentNeeds),'tradeExecute','naturePurchase']);
  const inherit=profile=>{if(exactProfile(profile)){
-  for(const cap of required)if(!profiles[cap]&&profileHas(profile,cap))profiles[cap]=profile;
+  for(const cap of required)if((!profiles[cap]||cap==='padding'&&profiles.padding==='native-padding-entry-v1')&&profileHas(profile,cap))profiles[cap]=profile;
   profiles.tradeExecute||=profile;
   if(profileHas(profile,'nature'))profiles.naturePurchase||=profile;
   if(profileHas(profile,'egg'))profiles.nurseryExecute||=profile;
