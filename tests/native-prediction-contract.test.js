@@ -127,3 +127,48 @@ test('实际双世界培育屋：产蛋路径不明也可只读已有蛋，条�
  ns.Cloud.eggServer=true;assert.equal(read().eggs[0].shinyState,'unknown');ns.Cloud.eggServer=false;
  g.fixedRoll=function rng(){throw Error('not allowed');};assert.equal(read().eggs[0].shinyState,'unknown');assert.deepEqual(h.calls,[]);
 });
+
+function roadFixture(){
+ const raw=outcomeFixture().replace('ns.CONFIG={PENSION:', 'ns.CONFIG={SHINY_RATE:1/2048,SHINY_STAT_BONUS:.1,PENSION:')
+  .replace('const save={trainer:', 'const save={wildN:7,adv:{chapter:0,node:0,nodes:[]},trainer:')
+  .replace('function result(egg){','function nextWild(){return Number.isFinite(save.wildN)||(save.wildN=Math.max(0,Math.floor(+save.stats?.battles||0))),save.wildN++}const done=reg=>false,shinyDone=reg=>done(reg),shinyRate=reg=>Math.min(1,config.SHINY_RATE*(shinyDone(reg)?2:1)),tail=0;function result(egg){')
+  .replace('fixedRoll:rng,eggRate:rate,','fixedRoll:rng,nextWild:nextWild,shinyDone:shinyDone,shinyRate:shinyRate,eggRate:rate,');
+ return {raw,source:raw.replace('return {get S(){return save}','ns.Game={get S(){return save}')};
+}
+test('路闪独立基础合同：交叉核对实际固定随机、野遇K和基础闪率；不调用任何写函数且不依赖产蛋',()=>{
+ const {raw,source}=roadFixture(),p=C.roadRng(source);assert.ok(p);const ns=vm.runInNewContext(raw);assert.equal(C.roadRngRuntime(ns,p),true);
+ const before=JSON.stringify(ns.Game.S);assert.equal(C.roadRngRuntime(ns,p),true);assert.equal(JSON.stringify(ns.Game.S),before);
+ assert.ok(C.roadRng(source.replace('SHINY_PARENT_RATE:1/16','SHINY_PARENT_RATE:1/32')),'蛋闪概率变化不影响基础路闪序列');
+ assert.ok(C.roadRng(source.replaceAll('seed','anotherSeed').replaceAll('salts','anotherSalts')));
+ for(const [a,b] of [['24348,41597','24349,41597'],['save.trainer?.since','save.trainer?.name'],['save.wildN++','++save.wildN'],['SHINY_RATE:1/2048','SHINY_RATE:1/4096'],['?2:1)),tail','?3:1)),tail'],['nextWild:nextWild','nextWild:other']]){
+  assert.notEqual(source.replace(a,b),source);assert.equal(C.roadRng(source.replace(a,b)),null,a);
+ }
+ ns.CONFIG.SHINY_RATE=1/4096;assert.equal(C.roadRngRuntime(ns,p),false);ns.CONFIG.SHINY_RATE=1/2048;
+ const saved=ns.Game.fixedRoll;ns.Game.fixedRoll=vm.runInNewContext('const seed=()=>"wrong",hash=()=>0,rng=(domain,index,sub=0)=>hash(`${seed()}|${domain}|${index}|${sub}`);rng');
+ assert.equal(String(ns.Game.fixedRoll),String(saved));assert.equal(C.roadRngRuntime(ns,p),false);ns.Game.fixedRoll=saved;
+ ns.Game.nextWild=function nextWild(){throw Error('不得调用');};assert.equal(C.roadRngRuntime(ns,p),false);
+ assert.equal(JSON.stringify(ns.Game.S),before);
+});
+test('真实双世界路闪诊断：未知构建按需从本机字节核验，只返回布尔/说明，运行替换单独撤销',async()=>{
+ const {raw,source}=roadFixture(),data=Buffer.from(source),build=crypto.createHash('sha256').update(data).digest('hex').slice(0,10),origin='https://pokecatch-online.app',url=origin+'/bundle/app.'+build+'.js';
+ const {harness}=require('./native-navigation-harness.cjs'),fake=vm.runInNewContext(raw);let reads=0;
+ const h=harness({build,beforeCapture(native){Object.assign(native,{crypto:crypto.webcrypto,TextEncoder,TextDecoder,clearTimeout,fetch:async()=>{reads++;return {ok:true,status:200,url,headers:{get:()=>null},body:new Blob([data]).stream()};}});
+  for(const f of ['native-capabilities.js','native-prediction-contract.js','nursery-target-prediction.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),native);
+ }});Object.defineProperties(h.namespace.Game,Object.getOwnPropertyDescriptors(fake.Game));h.namespace.CONFIG=fake.CONFIG;
+ assert.equal(h.bridge.compatStatus().capabilities.find(c=>c.capability==='roadRngRead').state,'idle');assert.equal(reads,0);
+ const before=JSON.stringify(fake.Game.S);assert.equal(h.bridge.roadRuleStatus().verified,false);
+ let result;for(let i=0;i<250;i++){result=h.bridge.roadRuleStatus();if(result?.verified)break;await new Promise(resolve=>setTimeout(resolve,10));}
+ assert.equal(result.verified,true);assert.deepEqual(Object.keys(result).sort(),['reason','verified']);assert.equal(reads,1);
+ h.namespace.Game.fixedRoll=()=>0;assert.equal(h.bridge.roadRuleStatus().verified,false);assert.equal(h.bridge.compatStatus().capabilities.find(c=>c.capability==='roadRngRead').state,'paused');
+ assert.equal(JSON.stringify(fake.Game.S),before);assert.deepEqual(h.calls,[]);
+});
+// 仅静态读取事先核实的真实原包；未执行任何游戏脚本。
+if(process.env.PCG_ROAD_NATIVE_DIR)test('五份真实原包独立路闪基础静态合同，相关规则变异拒绝、无关变异继续',()=>{
+ const hashes=['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623','a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f','ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'];
+ for(const h of hashes){const bytes=fs.readFileSync(require('node:path').join(process.env.PCG_ROAD_NATIVE_DIR,'app.'+h.slice(0,10)+'.js'));assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),h);
+  const s=bytes.toString('utf8');assert.ok(C.roadRng(s),h);
+  for(const [a,b,ok] of [['24348,41597','24349,41597',false],['SHINY_RATE:1/2048','SHINY_RATE:1/4096',false],['.wildN++','++wildN',false],['SHINY_PARENT_RATE:1/16','SHINY_PARENT_RATE:1/32',true]]){
+   const variant=s.replace(a,b);assert.notEqual(variant,s);assert.equal(!!C.roadRng(variant),ok,h+' '+a);
+  }
+ }
+});

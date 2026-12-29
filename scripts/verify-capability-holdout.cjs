@@ -67,7 +67,7 @@ function mutate(s,k){
  const samples=process.argv.slice(2).map(f=>fs.readFileSync(f));if(samples.length>=3)expected.push('a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623');
  if(samples.length===4)expected.push('a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f');
  assert.deepEqual(samples.map(sha),expected);
- const caps='ownedRoster xpRead eggOutcome nurseryExecute eggRead egg trade tradeRead timing withdraw tradeExecute candy growth nature naturePurchase evolution padding'.split(' ');
+ const caps='ownedRoster xpRead roadRngRead eggOutcome nurseryExecute eggRead egg trade tradeRead timing withdraw tradeExecute candy growth nature naturePurchase evolution padding'.split(' ');
  const print=(mode,name,b,p,start)=>{console.log(JSON.stringify({mode,name,sha256:sha(b),ms:Math.round(performance.now()-start),
   basis:'静态规则核验；未执行游戏，无提交与回读',capabilities:Object.fromEntries(caps.map(k=>[k,typeof p[k]==='object'&&p[k]?'scoped-read':p[k]||null]))}));};
  for(const mode of process.env.PCG_HOLDOUT_ONLY==='1'?['holdout']:[...(process.env.PCG_NO_HISTORY==='1'?[]:['old','baselineHoldout','historicalPrior']),'known','holdout']){
@@ -75,7 +75,7 @@ function mutate(s,k){
    const start=performance.now(),p=await e.PCG_GAME_COMPAT.inspect(b,sha(b).slice(0,10));print(mode,'original',b,p,start);
    // 已完整核实 trade 时不再生成只读降级证据 tradeRead。
    if(i>=1&&mode==='known')assert.ok(caps.every(k=>k==='tradeRead'?p.trade:p[k]));
-   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.eggOutcome&&p.eggRead&&p.tradeRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&!p.padding&&!p.evolution);}
+   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.roadRngRead&&p.eggOutcome&&p.eggRead&&p.tradeRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&!p.padding&&!p.evolution);}
    if(i>=1&&['old','baselineHoldout'].includes(mode))assert.ok(!p.ownedRoster&&!p.xpRead&&!p.growth&&!p.evolution&&p.eggRead&&p.tradeRead);
   }
  }

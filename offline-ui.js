@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id), state = window.PCG_OFFLINE_STATE.create();
   let bundle = null, preparing = null, snapshot = null, job = null, attempted = -1;
   let origin = '', prepareError = '', resultMeta = '', preparingId = 0, preparation = null;
-  let resultTargets = null;
+  let resultTargets = null, build = null;
   const frames = new Map();
   const nm = id => {
     const d = window.PC_DATA?.[id];
@@ -136,6 +136,11 @@
       // about:blank 的消息来源序列化为继承的游戏源；只接受已允许的父窗。
       if (event.origin !== data.origin) return;
       origin = data.origin;
+      // 只保留来源页观测到的公开构建地址，不以最新 boot 替代实际运行版本。构建变化时旧副本立即无效。
+      const seen = data.build?.app && data.build?.vendor ? data.build : null;
+      if (JSON.stringify(seen) !== JSON.stringify(build)) {
+        build = seen; preparingId++; preparation?.abort(); preparing = null; bundle = null; prepareError = ''; attempted = -1; invalidate();
+      }
       const next = state.observe(data.raw, data.open, Date.now(), typeof data.dayRaw === 'string' ? data.dayRaw : '');
       next.context = window.PCG_OFFLINE_STATE.context(data.dayRaw, next.anchor, Date.now());
       next.ready = next.ready && next.context.ready;
@@ -145,12 +150,13 @@
       $('meta').textContent = `锚点：${new Date(next.anchor).toLocaleString('zh-CN')} · ${bundle ? '兼容自检通过 · ' + bundle.version : '正在自动核对公开规则'}` + resultMeta;
       if (prepareError) { text(prepareError); return; }
       if (next.phase === 'stopped') { text('已停止预测，点击重新计算可恢复'); return; }
+      if (!build) { text(data.open ? '等待游戏加载实际构建，请保留游戏标签…' : '未核实来源构建，请回游戏重新打开预测窗'); return; }
       if (!preparing && !bundle) {
         const token = ++preparingId;
         preparation = new AbortController();
         const signal = preparation.signal;
         text('发现游戏构建，正在自动核对离线接口与隔离能力…');
-        preparing = window.PCG_OFFLINE_ENGINE.prepare(origin, window.fetch.bind(window), signal).then(async value => {
+        preparing = window.PCG_OFFLINE_ENGINE.prepare(origin, window.fetch.bind(window), signal, build).then(async value => {
           if (token !== preparingId) return;
           text('正在用独立合成副本进行兼容自检…');
           await window.PCG_OFFLINE_ENGINE.probe(value, { host: $('sandbox-host'), signal });
@@ -183,7 +189,7 @@
       catch { destroy(); text('模拟数据无法核对，已停止本次预测'); }
     }
   });
-  $('retry').onclick = () => { destroy(); preparingId++; preparation?.abort(); preparing = null; state.resume(); attempted = -1; bundle = null; prepareError = ''; resultMeta = ''; resultTargets = null; drawTarget(); $('results').replaceChildren(); text('等待下一次只读快照，重新自动核对公开规则…'); };
+  $('retry').onclick = () => { destroy(); preparingId++; preparation?.abort(); preparing = null; state.resume(); attempted = -1; prepareError = ''; resultMeta = ''; resultTargets = null; drawTarget(); $('results').replaceChildren(); text(bundle ? '等待下一次只读快照，使用已核实的原构建重新计算…' : '等待下一次只读快照，重新自动核对公开规则…'); };
   $('stop').onclick = () => { state.stop(); preparingId++; preparation?.abort(); preparing = null; destroy(); text('已停止预测，计算副本已销毁'); };
   // 只通知父窗界面已初始化，快照和计算结果不随通知传送。
   window.parent.postMessage({ type: 'pcg-offline-mounted' }, '*');

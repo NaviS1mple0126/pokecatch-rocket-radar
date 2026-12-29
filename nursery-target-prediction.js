@@ -376,7 +376,7 @@ const build354=reviewed354.slice(0,10);
 const profileHas=(version,cap)=>version===build354&&Object.hasOwn(currentNeeds,cap)||refs.includes(version)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[version]?.needs||{},cap);
 const exactProfile=version=>version===build354||refs.includes(version)||Object.hasOwn(extraProfiles,version);
 // 仅共享从已核实原始字节得到的静态结论；运行对象、账户、失败状态及授权留在各自 bind。
-const staticJobs=new Map(),rulesRevision='static-r2';
+const staticJobs=new Map(),rulesRevision='static-r3';
 async function inspect(bytes,build,onPartial){
  if(!/^[a-f0-9]{10}$/.test(build)||!bytes?.byteLength||bytes.byteLength>MAX)return {};
  // 固定输入，避免计算摘要后调用者改变原 Uint8Array。
@@ -408,6 +408,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)early.ownedRoster=owned;
  const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)early.xpRead=xp;
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
+ const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source);if(roadRng)early.roadRngRead=roadRng;
  if(Object.keys(early).length)onPartial(early);
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
@@ -475,8 +476,8 @@ function bind(url,ns){
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
  let profiles=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
- const supported=cap=>['eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
- const reviewed=cap=>cap==='eggOutcome'?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
+ const supported=cap=>['roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>['roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
  const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
@@ -515,7 +516,7 @@ function bind(url,ns){
  const epochRefs=new Map();
  function references(cap){
   const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
-  return cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
+  return cap==='roadRngRead'?[g,c,g?.fixedRoll,g?.nextWild,g?.shinyRate,g?.shinyDone,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
     ['egg','eggRead'].includes(cap)?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup,...(cap==='eggRead'?[g?.famHead??false,g?.regOf??false,ns.FORMS?.LIST??false,ns.FORMS?.hatchForm??false,ns.FORMS?.femaleHere??false,Object.getOwnPropertyDescriptor(g||{},'S')?.get??false]:[])]:
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,g?.writeSave,g?.stampMoney,g?.moneyHeld,g?.coinsHeld,g?.itemsHeld,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,c?.TOWER,ns.TASTES,ns.FORMS,ns.STORY,ns.Tower,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
@@ -556,6 +557,12 @@ function bind(url,ns){
   // Scope is the captured namespace and actual module instances, NOT the user's save or
   // calendar. A replaced native module/function invalidates authorization for this document.
   try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
+   if(cap==='roadRngRead'){
+    const live=references(cap);if(live.some(x=>x==null)){missing.add(cap);return null;}
+    if(!root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRngRuntime?.(ns,profiles.roadRngRead)){
+     if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;
+    }
+   }
    if(cap==='eggOutcome'&&!root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRuntime(ns,profiles.eggOutcome)){missing.add(cap);return null;}
    if(cap==='xpRead'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.xpRuntime(ns,profiles.xpRead)){missing.add(cap);return null;}
    if(cap==='ownedRoster'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.ownedRuntime(ns,profiles.ownedRoster)){missing.add(cap);return null;}
@@ -564,7 +571,7 @@ function bind(url,ns){
    const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
+   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
  // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。

@@ -11,10 +11,13 @@
   let cachedGame;
   function currentURL() {
     const candidates=new Set();
-    for(const raw of [...document.scripts].map(s=>s.src).concat(performance.getEntriesByType('resource').map(e=>e.name))){
-      if(typeof raw!=='string'||!raw.includes('/bundle/app.'))continue;
-      try{const u=new URL(raw);if(/^\/bundle\/app\.[^/]+\.js$/.test(u.pathname))candidates.add(u.href);}catch{}
-    }
+    const consider=raw=>{
+      if(typeof raw!=='string'||!raw.includes('/bundle/app.'))return;
+      try{const u=new URL(raw);if(/^\/bundle\/app\.[^/]+\.js$/.test(u.pathname))candidates.add(u.href)}catch{}
+    };
+    // 与独立预测入口一致，只把可执行脚本及 script 型资源记录作为构建证据。
+    for(const s of document.scripts)if(!s.noModule&&/^(?:|module|(?:text|application)\/(?:java|ecma)script)$/i.test(s.type||''))consider(s.src);
+    for(const e of performance.getEntriesByType('resource'))if(e.initiatorType==='script')consider(e.name);
     if(candidates.size>1)throw Error('当前页面同时存在多个游戏构建，已停止模拟');
     const url=[...candidates][0];if(!url)return null;
     const u=new URL(url);if(u.origin!==location.origin||!pattern.test(u.pathname)||u.search||u.hash||u.username||u.password)throw Error('当前游戏构建地址无法核实');

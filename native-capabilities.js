@@ -18,6 +18,7 @@ const rows=[
  ['nature','write','性格培养','口味、队伍、塔、材料及个体','核对口味与材料库存'],
  ['naturePurchase','write','性格材料购买','购买价格、塔状态、货币与背包','核对已购入材料，禁止重复买入'],
  ['evolution','read','可进化提示','进化种类、昼夜、地区、库存、图鉴','查看条件，打开游戏详情而非自动进化'],
+ ['roadRngRead','read','路闪随机基础','固定随机域、账户种子、野遇序号、基础闪率','仅证明基础序列；路线池与投球仍需独立核验'],
  ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开']
 ];
 const rollout=Object.freeze({ownedRoster:true,xpRead:true});

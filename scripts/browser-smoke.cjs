@@ -134,6 +134,12 @@ async function main() {
   }
   const statePath = path.join(extension, 'offline-state.js');
   fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('const ORIGINS = [', 'const ORIGINS = [' + JSON.stringify(origin) + ', '), 'utf8');
+  // 合成来源页不运行游戏代码；用本次测试真实公开资源清单模拟来源已加载的构建地址。
+  if (resources.size) {
+    const paths = Array.from(resources.keys());
+    const build = { app: origin + paths.find(p=>p.startsWith('/bundle/app.')), vendor: origin + paths.find(p=>p.startsWith('/bundle/vendor-supabase.')) };
+    fs.appendFileSync(statePath, '\nwindow.PCG_OFFLINE_STATE.sourceBuild = () => (' + JSON.stringify(build) + ');\n');
+  }
   if (process.argv.includes('--fast-start')) fs.writeFileSync(statePath, fs.readFileSync(statePath, 'utf8').replace('>= 15000', '>= 100'), 'utf8');
   const enginePath = path.join(extension, 'offline-engine.js');
   fs.writeFileSync(enginePath, fs.readFileSync(enginePath, 'utf8').replace('https:\\/\\/', 'https?:\\/\\/'), 'utf8');

@@ -9,6 +9,17 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   let now = Date.now();
   const Clock = clock ? class extends Date { static now() { return now; } } : Date;
   const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
+  const nativePage = new Map(), isolatedPage = new Map();
+  const listen = map => (name, fn, options) => {
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push({fn, once: options?.once === true});
+  };
+  const fire = (map, name, persisted) => {
+    for (const entry of [...(map.get(name)||[])]) {
+      if (entry.once) map.set(name, map.get(name).filter(x=>x!==entry));
+      entry.fn({type:name,persisted});
+    }
+  };
   let current = save({ adv: { chapter: 1, node: 8, runs: 2, unlocked: 2, nodes: [] } });
   const persisted = freeze(JSON.parse(JSON.stringify(current)));
   let modal = false, lost = false, enter = () => {
@@ -28,7 +39,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   };
   const deny = () => { throw new Error('禁止回写存储、保存或请求网络'); };
   const native = { document, URL, Date: Clock, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
-    addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
+    addEventListener: listen(nativePage), setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
     sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
   // 单业务夹具只装载对应业务模块。生产桥不再允许缺失验证器时凭 URL 放行；
   // 这里显式提供“夹具已经审查”的证据。兼容夹具在 beforeCapture 加载真实验证器覆盖它。
@@ -53,10 +64,11 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
     native.namespaceFixture = namespace;beforeCapture?.(native);
     vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
   }
-  const isolated = load({ document, Date: Clock, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
+  const isolated = load({ document, Date: Clock, CustomEvent: Event, addEventListener: listen(isolatedPage), requestAnimationFrame: fn => frames.push(fn) });
   isolated.PCG_SAVE.read = () => persisted;
   const bridge = isolated.PCG_NATIVE_NAVIGATION;
   return { native, isolated, bridge, document, frames, timers, calls, requests, replies, persisted, namespace,
+    pageEvent: (name,persisted) => { fire(nativePage,name,persisted); fire(isolatedPage,name,persisted); },
     get: () => current, set: value => { current = value; }, advance: ms => { now += ms; }, modal: value => { modal = value; },
     lost: value => { lost = value; }, enter: fn => { enter = fn; } };
 }

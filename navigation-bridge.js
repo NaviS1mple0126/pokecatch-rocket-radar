@@ -3,14 +3,17 @@
   'use strict';
   const doc = root.document;
   let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null, dexRevision = null, dexScope = null;
-  let connected = false;
+  let connected = false, parked = false, gone = false;
   const frames = new Map();
+  const clearFrame=()=>{cached=null;signature='';bucket=-1;dexRevision=null;dexScope=null;saved=null;frames.clear();};
+  root.addEventListener?.('pagehide',event=>{parked=true;if(event.persisted!==true)gone=true;clearFrame();});
+  root.addEventListener?.('pageshow',event=>{if(event.persisted===true&&!gone){clearFrame();parked=false;}});
   doc?.addEventListener?.('pcg-native-navigation-reply-v1', event => {
     try { if (typeof event.detail === 'string' && event.detail.length <= 2097152) response = JSON.parse(event.detail); }
     catch { response = null; }
   });
   function request(command, fields = {}) {
-    if (!doc?.dispatchEvent || !root.CustomEvent) return null;
+    if (parked || !doc?.dispatchEvent || !root.CustomEvent) return null;
     const id = ++sequence;
     response = null;
     doc.dispatchEvent(new root.CustomEvent('pcg-native-navigation-request-v1', {
@@ -19,6 +22,7 @@
     const result = response?.id === id ? response.result : null; response = null; return result;
   }
   function read(force = false) {
+    if (parked) return null;
     const status = request('probe'), nextBucket = Math.floor(Date.now() / 1000);
     if (!status?.available || status.state?.lost) {
       cached = null; signature = ''; dexRevision = null; dexScope = null; frames.clear();
@@ -60,6 +64,7 @@
   function available() { return !!request('probe')?.available; }
   function captureStatus(){const s=request('probe')?.state;return s?{scope:s.scope,lost:s.lost,...s.captureSync}:null;}
   function commit(chId, validate, confirm, paddingPolicy = null) {
+    if (parked) return {clicked:false,reason:'等待页面恢复，暂不切图'};
     const checkedMinute = Math.floor(Date.now() / 60000);
     const result = request('snapshot');
     if (!result?.available || !result.save) return connected
@@ -140,5 +145,5 @@
   function candyArm(config){return request('candyArm',{config,arm:++action,deadline:Date.now()+500});}
   function candyAct(intent,grant){return request('candyAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   function candyDisarm(grant){return request('candyDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = {compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  root.PCG_NATIVE_NAVIGATION = {compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,roadRuleStatus:()=>request('roadRuleStatus')?.roadRule??null,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

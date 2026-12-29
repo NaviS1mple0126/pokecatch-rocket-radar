@@ -53,7 +53,7 @@
   }
   function choose({ track, checked, rows, includeNonBonusForms, save, base, K, tier, engine, odds, lead = 5 }) {
     if (!track || track.landingRecoveryUsed || (!track.safe && !track.riskPaused) || track.failure || track.restarted || !Number.isInteger(K) ||
-      track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K) return null;
+      track.scope !== root.PCG_BERRIES.scope(save) || base < track.lastBase || base > track.K || track.fixedTarget && K !== track.K) return null;
     const origin = track.origin, adv = save.adv || {};
     if (origin && !root.PCG_TRACKING_CONTROLLER.source(track, save, base)) return null;
     const near = base + lead >= Math.min(...(track.entryPool || track.entries || [track.entryK]));

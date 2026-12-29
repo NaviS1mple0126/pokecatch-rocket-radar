@@ -52,11 +52,22 @@
       bonusUnknown: count(r => (!r.collection.registered || r.collection.gain > 0) && r.shinyBonusGain === null), visible: count(r => r.visible),
       visibleGroups: root.PCG_HUD_UI.displayGroupCount(items.filter(r => r.visible), includeNonBonusForms), includeNonBonusForms };
   }
+  let rngScope='',rngAt=0,rngState=null;
+  function updateRng(get,options){
+    const row=get('pc-road-rng-status'),details=get('pc-nearest-diagnostic');if(!row)return;
+    const scope=root.PCG_BERRIES.scope(options?.save),now=Date.now();
+    if(scope!==rngScope){rngScope=scope;rngAt=0;rngState=null;}
+    if(!scope||root.document?.hidden||(!details?.open&&!options?.track)){row.hidden=true;return;}
+    if(!rngAt||now-rngAt>=2000){rngAt=now;rngState=root.PCG_NATIVE_NAVIGATION?.roadRuleStatus?.()||null;}
+    const text=rngState?.verified?'路闪基础随机序列已核验（不代表已核实所有路线或投球规则）':'路闪基础随机序列待独立核验；其他能力按各自状态判断';
+    row.hidden=false;if(row.textContent!==text)row.textContent=text;
+  }
   function update(get, options) {
     // 诊断故障不阻断原有主循环；等待实时数据时主动清空旧结论。
     let result = null;
     try { if (options) result = inspect(options); } catch { /* 诊断暂不可用 */ }
     try { root.PCG_HUD_UI.renderNearestDiagnostic(get, result); } catch { /* 不干扰原有业务 */ }
+    try { updateRng(get,options); } catch { /* 只读诊断失败不影响现有追踪 */ }
     return result;
   }
   function bindExecutionRecovery(get,coordinator,{pause,notice,changed,clock=Date.now}){

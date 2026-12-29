@@ -168,3 +168,16 @@ test('读取途中换构建，迟到响应不能建立旧缓存或 lane',async()
  h.context.document.scripts=[{src:'https://pokecatch-online.app/bundle/app.0123456789.js'}];
  release(resp());await assert.rejects(pending,/构建已变化/);assert.equal(h.api.identity(),null);assert.equal(h.api.source(),undefined);
 });
+
+test('并行插件只下载另一版规则不代表 game 在运行两版；只有脚本执行证据才支持无标签回退',async()=>{
+ const h=harness(async()=>resp()),other=url.replace(hash.slice(0,10),'0123456789');
+ h.context.document.scripts.push({src:other,type:'application/json'},{src:other,noModule:true});
+ h.context.performance.getEntriesByType=()=>[{initiatorType:'script',name:url},{initiatorType:'fetch',name:other},{initiatorType:'xmlhttprequest',name:other},{initiatorType:'link',name:other}];
+ assert.equal(await h.api.verify(),url+'|'+hash);
+ assert.deepEqual(h.requests.map(r=>r.url),[url]);
+ h.context.performance.getEntriesByType=()=>[{initiatorType:'script',name:other}];
+ assert.equal(h.api.identity(),null);await assert.rejects(h.api.verify(),/多个游戏构建/);
+ h.context.document.scripts=[];
+ h.context.performance.getEntriesByType=()=>[{initiatorType:'script',name:url}];assert.equal(h.api.identity(),url+'|'+hash);
+ h.context.performance.getEntriesByType=()=>[{initiatorType:'fetch',name:url}];assert.equal(h.api.identity(),null);
+});

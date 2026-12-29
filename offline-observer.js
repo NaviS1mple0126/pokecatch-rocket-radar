@@ -12,6 +12,7 @@
   const match = /^(chrome-extension:\/\/[a-p]{32})\/offline-observer\.js$/.exec(src);
   if (!match) return;
   const target = match[1], url = target + '/offline.html';
+  let build = null;
   function mount() {
     if (!document.body) { setTimeout(mount, 50); return; }
     if (document.getElementById('pcg-offline-frame')) return;
@@ -42,8 +43,10 @@
     frame.style.cssText = 'width:100%;height:100%;border:0';
     document.body.appendChild(frame);
     function poll() {
-      frame.contentWindow?.postMessage({ type: 'pcg-offline-snapshot', origin,
-        raw: window.PCG_SAVE.raw(true), dayRaw: window.PCG_SAVE.publicDayRaw(), open: !!window.opener && !window.opener.closed }, target);
+      const open = !!window.opener && !window.opener.closed;
+      if (open) build = window.PCG_OFFLINE_STATE.sourceBuild?.(window.opener, origin) || null;
+      frame.contentWindow?.postMessage({ type: 'pcg-offline-snapshot', origin, build,
+        raw: window.PCG_SAVE.raw(true), dayRaw: window.PCG_SAVE.publicDayRaw(), open }, target);
     }
     frame.addEventListener('load', poll);
     setInterval(poll, 1000);

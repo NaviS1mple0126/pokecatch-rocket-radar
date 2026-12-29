@@ -854,3 +854,40 @@ test('离线模拟途中发现新构建立即取消旧计算，保留任务且�
  await pending;assert.ok(cancelled>0);assert.equal(h.data[JOB].phase,'recheck');assert.notEqual(h.data[JOB].conflict,true);
  assert.match(h.data[JOB].error,/构建已变化/);assert.equal(h.stats().clicks,0);
 });
+
+test('标题先出现、原生离开存档稍后到达：不停止扫荡、不重复刷新，按新快照预测一次',async()=>{
+  const h=harness({job:{tick:99000}, onTimer(now,c,s){if(now>=101400&&s.lastTick===99000)s.lastTick=100400;}});
+  await h.runTick();
+  assert.equal(h.tasks.filter(t=>t.name==='away').length,1);
+  assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:1});
+  assert.equal(h.data[JOB],null);
+});
+test('离开存档迟到期间不猜结果：迟迟未落盘可重核，目标变化或冲突不继续',async()=>{
+  for(const mode of ['late','wrong','conflict','backwards']){
+    let h; h=harness({job:{tick:99000},onTimer(now,c,s){
+      if(now<101000)return;
+      if(mode==='wrong'){s.adv.event.date='other';s.lastTick=100400;}
+      if(mode==='conflict')h.setConflict(true);
+      if(mode==='backwards')s.lastTick=98000;
+    }});
+    await h.runTick();
+    assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);assert.equal(h.tasks.length,0);
+    if(mode==='late'){assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.data[JOB].roll,undefined);
+      assert.equal(h.get('#resume').hidden,false);assert.match(h.get('#error').textContent,/存档时间/);}
+    if(mode==='wrong'||mode==='backwards')assert.equal(h.data[JOB].phase,'failed');
+    if(mode==='conflict')assert.equal(h.data[JOB].conflict,true);
+  }
+});
+
+test('自动离线阶段明确区分倒计时与实际核对，预测尚未捕获不显示成功或旧倒计时',async()=>{
+  const h=harness({stage:2,ms:1000});await h.runTick();
+  assert.equal(h.stats().clicks,1);assert.equal(h.get('#time').hidden,true);
+  assert.equal(h.get('#bar').hidden,true);assert.equal(h.get('#phase').textContent,'仍在原捕获战');
+  assert.match(h.get('#status').textContent,/仍在战斗/);assert.doesNotMatch(h.get('#status').textContent,/已捕获/);
+  h.elapse(3500);await h.runTick();assert.equal(h.data[JOB].phase,'recheck');
+  assert.equal(h.get('#phase').textContent,'待重新核对');assert.equal(h.get('#time').hidden,true);
+  assert.equal(h.get('#resume').hidden,false);assert.equal(h.stats().reloads,0);
+  h.save().lastTick=h.c.Date.now();h.finishCapture(); // 同日实际捕获凭证出现后才允许自动核实
+  h.save().raids={done:{'kanto|2026-12-22':h.c.Date.now()},doneBoss:{'kanto|2026-12-22':132}};
+  await h.runTick();assert.equal(h.data[JOB],null);assert.equal(h.stats().clicks,1);
+});

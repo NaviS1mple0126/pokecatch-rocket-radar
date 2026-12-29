@@ -1,0 +1,102 @@
+name: 8.0.0 candidate verification (no release)
+on:
+  push:
+    branches: ['dot/verify-8.0.0-20261229']
+permissions:
+  contents: read
+concurrency:
+  group: rocket-candidate-validation
+  cancel-in-progress: false
+jobs:
+  windows-regression:
+    if: github.ref == 'refs/heads/dot/verify-8.0.0-20261229'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore exact Git bytes and validate
+        run: |
+          node scripts/restore-source-bytes.cjs
+          node scripts/check.cjs
+      - name: Test complete suite and package in temporary runner only
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          & node --test --test-reporter=tap @cases | Tee-Object -FilePath "$env:RUNNER_TEMP/regression.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/package.cjs
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-log
+          path: ${{ runner.temp }}/regression.log
+          retention-days: 5
+  chrome-visual:
+    if: github.ref == 'refs/heads/dot/verify-8.0.0-20261229'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare exact baseline and official Chrome for Testing
+        shell: pwsh
+        run: |
+          node scripts/restore-source-bytes.cjs
+          $baseline = Join-Path $env:RUNNER_TEMP 'rocket-baseline'
+          git worktree add --detach $baseline f19918bfc0064827df40a4144fee32ec6b4d819f
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location $baseline
+          node scripts/restore-source-bytes.cjs
+          Pop-Location
+          $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
+          if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-win64.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
+          Invoke-WebRequest -Uri $chrome.url -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $install
+          $exe = Join-Path $install 'chrome-win64\chrome.exe'
+          if (!(Test-Path -LiteralPath $exe)) { throw 'Chrome executable unavailable' }
+          "PCG_BROWSER_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ROCKET_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Chrome for Testing $($json.channels.Stable.version)"
+      - name: Baseline actual Chrome UI evidence
+        shell: pwsh
+        run: |
+          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\before'
+          node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:ROCKET_BASELINE" --ui-proof
+          exit $LASTEXITCODE
+      - name: Candidate actual Chrome UI evidence
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          $env:PCG_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'rocket-evidence\after'
+          node --experimental-websocket scripts/browser-smoke.cjs --ui-proof
+          exit $LASTEXITCODE
+      - name: Candidate navigation and offline functional browser scenarios
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          node --experimental-websocket scripts/browser-smoke.cjs --navigation
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-websocket scripts/browser-smoke.cjs --offline-target=capture
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chrome-ui-evidence-synthetic-only
+          path: ${{ runner.temp }}/rocket-evidence
+          retention-days: 5

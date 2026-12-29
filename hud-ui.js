@@ -444,6 +444,7 @@
             <details id="pc-nearest-diagnostic" class="pc-nearest-diagnostic">
               <summary><span id="pc-nearest-summary">最近闪点诊断 · 正在计算…</span></summary>
               <div id="pc-nearest-details"></div>
+              <p id="pc-road-rng-status" hidden></p>
             </details>
           </div>
           <details id="pc-road-near-plans" hidden><summary>查看近点用果及范围外详情</summary><div id="pc-road-near-plan-rows"></div></details>

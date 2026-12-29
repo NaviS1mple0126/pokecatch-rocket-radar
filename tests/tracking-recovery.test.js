@@ -236,3 +236,11 @@ test('恢复新目标遵循属性图鉴开关，不使用无加成或投球待�
   const same=h.row(572,3); same.shinyBonusGain=0; h.args.rows=[same];
   assert.equal(h.choose().track.id,572); assert.equal(h.choose().kind,'route');
 });
+
+test('定向目标即使另一个 K 有同一物种和安全节点，也不能借普通路线恢复跳写预约 K',()=>{
+ const h=fixture();h.args.track.fixedTarget=true;const row=h.row(572,1);
+ h.args.K=201;row.routes.forEach(r=>{r.j=201-r.entryK;});row.j=201-row.entryK;h.args.rows=[row];
+ assert.equal(h.choose(),null);
+ h.args.K=200;row.routes.forEach(r=>{r.j=200-r.entryK;});row.j=200-row.entryK;
+ assert.equal(h.choose().track.K,200);
+});

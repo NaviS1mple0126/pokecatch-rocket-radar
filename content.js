@@ -700,8 +700,8 @@
       if (retry.ready && !selection) routingCache = null;
       const planned = planNext(save, base, scan, engine, odds, retry.ready && !selection, inventoryFor), next = planned.next;
       const nextGap = next?.gap ?? 0, K = base + nextGap;
-      const paceTarget = reservation.active ? reservation.record : track; $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : paceTarget && paceTarget.scope !== window.PCG_BERRIES.scope(save) ? '目标账号或背包待核实，暂不估算时间' : pace.describe(paceTarget ? Math.max(0, paceTarget.K - base) : nextGap);
-      const taskEta=$('pc-road-task-eta'),taskK=$('pc-road-task-k');syncRoadActions();if(taskEta){const measured=paceTarget&&$('pc-pace').textContent.match(/^实测 .*? · (预计 .+)$/);taskEta.hidden=!measured;taskEta.textContent=measured?measured[1]:'';}if(taskK)taskK.textContent=paceTarget&&paceTarget.scope===window.PCG_BERRIES.scope(save)&&Number.isSafeInteger(paceTarget.K)?'目标 K '+paceTarget.K.toLocaleString('zh-CN'):'目标 K 待核实';
+      const paceTarget = reservation.active ? reservation.record : track; $('pc-pace').textContent = !autoTrack ? '自动追踪已关闭' : offlineHold ? '离线预测期间暂停在线追踪' : paceTarget && paceTarget.scope !== window.PCG_BERRIES.scope(save) ? '目标账号或背包待核实，暂不估算时间' : paceTarget?.needsNext ? '正在查找同目标下一闪点，暂不估算时间' : pace.describe(paceTarget ? Math.max(0, paceTarget.K - base) : nextGap);
+      const taskEta=$('pc-road-task-eta'),taskK=$('pc-road-task-k');syncRoadActions();if(taskEta){const measured=paceTarget&&$('pc-pace').textContent.match(/^实测 .*? · (预计 .+)$/);taskEta.hidden=!measured;taskEta.textContent=measured?measured[1]:'';}if(taskK)taskK.textContent=paceTarget?.needsNext?'下一闪点待核对':paceTarget&&paceTarget.scope===window.PCG_BERRIES.scope(save)&&Number.isSafeInteger(paceTarget.K)?'目标 K '+paceTarget.K.toLocaleString('zh-CN'):'目标 K 待核实';
       const routing = planned.routing;
       const shinyDex = paintRoad && window.PCG_SAVE.shinyDexIds(save), inventory = inventoryFor();
       let avail = routing.species.filter(s => odds.eligible(s.chId, next?.tier));
@@ -894,7 +894,7 @@
             const previousName = track.name;
             chooseTarget(fallback, K, contextKey, next.tier, save, base);
             track.recoveryNote = previousName + '已无可用路线，已按当前排序自动改追' + track.name;
-          } else if(track.fixedTarget&&gone&&base<track.K){runner?.cancel();padding?.cancel();reservation.awaitNext();}else {
+          } else if(!track.fixedTarget) {
             runner?.cancel();
             if (track.safe) track.deferred = true;
             track.recoveryNote = '复核后暂无同目标或可补图鉴的安全路线，保留目标并等待重新计算';
@@ -903,8 +903,8 @@
         }
       }
       if((track?.fixedTarget||track?.landingRecoveryUsed)&&track.failure&&autoTrack){if(reservation.active)reservation.paused(track.failure);autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}
-      if(autoTrack&&!offlineHold&&track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&(checked.state==='missed'||checked.recoverable&&/暂无|条件已变化|节点已变化|暂不可遇见/.test(checked.reason||''))){runner?.cancel();padding?.cancel();reservation.awaitNext();checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);}
-      if(autoTrack&&!offlineHold&&reservation.record?.needsNext){const result=fixedSearch({record:reservation.record,scope:window.PCG_BERRIES.scope(save),base,scan,odds,contextKey,routeFor:hit=>buildRouting(save,base,base+hit.gap,engine,odds,hit.tier),enrich});if(result?.unknown){reservation.paused(result.reason);autoTrack=$('pc-auto-track').checked=false;roadPrefs.remember();}else if(result?.row&&reservation.advanceFixed(result.row,result.K,contextKey,result.tier,save,base,chooseTarget)){checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);}}
+      if(autoTrack&&!offlineHold&&!roadRecovery.blocked&&!actions.busy&&!runner?.busy&&!runner?.critical&&!padding?.busy&&!padding?.returner.active&&window.PCG_ROAD_DISPLAY_PLAN.shouldHoldFixed(track,checked,base,runner?.lead||5)&&reservation.holdCurrent(save,track,base))checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);
+      if(autoTrack&&roadPrefs.canExecute&&!roadRecovery.blocked&&!offlineHold&&!document.hidden&&reservation.record?.needsNext&&reservation.plan?.state==='waiting'){const result=fixedSearch({record:reservation.record,scope:window.PCG_BERRIES.scope(save),base,scan,odds,contextKey:JSON.stringify([contextKey,save.adv?.chapter,save.adv?.runs,save.adv?.capture]),routeFor:hit=>buildRouting(save,base,base+hit.gap,engine,odds,hit.tier),enrich});if(result?.waiting)reservation.waitingNext(result.reason);else if(result?.row){if(reservation.advanceFixed(result.row,result.K,contextKey,result.tier,save,base,chooseTarget))checked=window.PCG_TRACKING.evaluate(track,save,base,engine,odds);else reservation.waitingNext('已找到同目标闪点 K '+result.K+'，等库存和追踪状态就绪后复核');}}
       if (track && window.PCG_TRACKING_RECOVERY.releaseHandoff?.(track, checked, base, runner?.lead || 5)) {
         checked = window.PCG_TRACKING.evaluate(track, save, base, engine, odds);
       }

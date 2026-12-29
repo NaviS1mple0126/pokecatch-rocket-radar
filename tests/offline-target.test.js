@@ -133,7 +133,7 @@ test('真实沙盒脚本集成：快速停止识别团战/异色焰白，挑战/
   assert.equal((await runtime('captured', false)).steps, 3);
 });
 
-async function uiResult(snapshot, report, event = { id: 164, shiny: true, legend: false, from: 1000, to: 2000 }) {
+async function uiResult(snapshot, report, event = { id: 164, shiny: true, legend: false, from: 1000, to: 2000 }, hook) {
   const nodes = new Map(), listeners = [], frames = [], parent = { postMessage() {} };
   function element(tag) {
     const node = { children: [], dataset: {}, hidden: false, checked: true,
@@ -148,18 +148,19 @@ async function uiResult(snapshot, report, event = { id: 164, shiny: true, legend
     return node;
   }
   const document = { getElementById(id) { if (!nodes.has(id)) nodes.set(id, element('div')); return nodes.get(id); }, createElement: element };
-  let serial = 0;
+  let serial = 0, prepared=0;
   const context = vm.createContext({ document, Date, parent, crypto: { randomUUID: () => String(++serial) },
     setTimeout: () => 0, clearTimeout() {}, addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); },
     AbortController, fetch() {}, PC_DATA: ctx.PC_DATA,
     PCG_OFFLINE_STATE: { ORIGINS: ['https://pokecatch-online.app'], context: () => ({ ready: true, duration: 3000 }),
-      create: () => ({ valid: () => true, observe: () => ({ save: snapshot, ready: true, anchor: 1700000000000, generation: 1 }) }) },
-    PCG_OFFLINE_ENGINE: { prepare: async () => ({ version: 'app.123abc.js' }), probe: async () => {} }
+      create: () => ({ valid: () => true, resume(){}, observe: () => ({ save: snapshot, ready: true, anchor: 1700000000000, generation: 1 }) }) },
+    PCG_OFFLINE_ENGINE: { prepare: async () => {prepared++;return { version: 'app.123abc.js' };}, probe: async () => {} }
   });
   context.window = context;
   for (const name of ['offline-target.js', 'offline-estimates.js', 'offline-ui.js']) vm.runInContext(code(name), context);
-  listeners[0]({ source: parent, origin: 'https://pokecatch-online.app', data: { type: 'pcg-offline-snapshot',
-    origin: 'https://pokecatch-online.app', raw: '{}', open: false } });
+  const build={app:'https://pokecatch-online.app/bundle/app.0123456789.js',vendor:'https://pokecatch-online.app/bundle/vendor-supabase.1234567890.js'};
+  const observe = (overrides={}) => listeners[0]({source:parent,origin:'https://pokecatch-online.app',data:{type:'pcg-offline-snapshot',origin:'https://pokecatch-online.app',raw:'{}',build,open:false,...overrides}});
+  observe();
   await new Promise(resolve => setImmediate(resolve));
   for (const frame of frames) {
     frame.load();
@@ -167,6 +168,7 @@ async function uiResult(snapshot, report, event = { id: 164, shiny: true, legend
       steps: 3, battles: 3, captures: event ? 1 : 0, target: report };
     listeners[0]({ source: frame.contentWindow, origin: 'null', data: { type: 'pcg-sim-result', token: frame.message.token, result } });
   }
+  if(hook)await hook({nodes,observe,build,count:()=>prepared,frames});
   return nodes;
 }
 
@@ -195,4 +197,17 @@ test('观察窗集成：阶段不符抑制建议，正常捕获保留时间范�
   assert.doesNotMatch(unrelated.get('results').textContent, /之后手动重进/);
   const empty = await uiResult(save(), api.create(save(), save(), legend).report(), null);
   assert.match(empty.get('target').textContent, /普通野外路线/);
+});
+
+test('独立窗来源关闭后重算使用已核实构建；构建证据消失立即清除旧结果',async()=>{
+  const snapshot=white(2), report=api.create(snapshot,snapshot,legend).report();
+  await uiResult(snapshot,report,undefined,async({nodes,observe,frames,count})=>{
+    assert.equal(count(),1); assert.equal(frames.length,2);
+    nodes.get('retry').onclick();observe();await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(count(),1,'不能用新 boot 替代已核实的原构建');
+    assert.equal(frames.length,4);
+    observe({build:null});await new Promise(resolve=>setImmediate(resolve));
+    assert.match(nodes.get('status').textContent,/未核实来源构建/);
+    assert.equal(nodes.get('results').children.length,0);
+  });
 });

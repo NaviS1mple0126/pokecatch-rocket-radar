@@ -326,3 +326,17 @@ test('同点默认不新增对照行；点击最近点后才展示详细比较�
   assert.match(markup,/<summary[^>]*>[^]*?id="pc-status"[^]*?id="pc-road-comparison"[^]*?<\/summary>/);
   assert.equal((markup.match(/id="pc-road-comparison"/g)||[]).length,1);
 });
+
+test('路闪基础核验仅在诊断打开或目标存在时低频请求，换号与暂缺保存不会显示旧结论',()=>{
+ const {load,save}=require('./helpers.cjs');let now=10000,calls=0,verified=true;
+ class Clock extends Date {static now(){return now;}}
+ const c=load({Date:Clock}),row={hidden:true,textContent:''},details={open:false},get=id=>id==='pc-road-rng-status'?row:id==='pc-nearest-diagnostic'?details:null;
+ c.PCG_NATIVE_NAVIGATION.roadRuleStatus=()=>{calls++;return {verified};};
+ const update=opts=>c.PCG_ROAD_DIAGNOSTIC.update(get,opts),s=save();
+ update({save:s});assert.equal(calls,0);assert.equal(row.hidden,true);
+ details.open=true;update({save:s});assert.equal(calls,1);assert.match(row.textContent,/已核验/);
+ for(let i=0;i<10;i++)update({save:s});assert.equal(calls,1);
+ now+=2000;verified=false;update({save:s,track:{}});assert.equal(calls,2);assert.match(row.textContent,/待独立核验/);
+ verified=true;update({save:save({trainer:{since:1700000000,id:43}})});assert.equal(calls,3);assert.match(row.textContent,/已核验/);
+ update();assert.equal(row.hidden,true);assert.equal(calls,3);
+});
