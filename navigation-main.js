@@ -46,7 +46,12 @@
   const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
   const scopedPadding=()=>verified('padding')==='native-padding-entry-v1';
   const paddingSourceReady=c=>scopedPadding()?root.PCG_NATIVE_PADDING_CONTRACT?.ready(namespace,c?.save)===true:nurserySourceReady(false);
- const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
+ const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;
+   // 与垫步控制器独立核对首草变体。仍须在截点之后，且当前战斗通过上面的普通战斗检查。
+   const first=adv.nodes[1];
+   if(adv.chapter===83&&policy==='opening'&&adv.node>1&&adv.nodes[0]?.type==='heal'&&adv.nodes[2]?.type==='trainer'&&
+      first?.phenom==='grass'&&['wild','item'].includes(first.type)&&!special({...first,phenom:false}))return true;
+   let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
   function hasModal(ignore=null) {
     const selectors = '#modal-root.open, :is(dialog:modal), [aria-modal="true"]';

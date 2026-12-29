@@ -627,3 +627,17 @@ test('仅原捕获后返回的确切晚到章节证据允许清理；首页解�
  await fields['pc-road-execution-reset'].onclick({isTrusted:false});assert.equal(pauses,0);assert.ok(h.mem[k]);
  await fields['pc-road-execution-reset'].onclick({isTrusted:true});assert.equal(pauses,1);assert.equal(changes,1);assert.equal(ui.blocked,false);assert.equal(h.mem[k],null);assert.equal(b.calls.length,1);
 });
+
+test('原生桥在巨人首草变体结算后允许前段草重开，保留全部草及特殊战斗',()=>{
+ const {harness}=require('./native-navigation-harness.cjs');
+ for(const [type,policy,event,ok] of [['wild','opening',false,true],['item','opening',false,true],['wild','grass',false,false],['wild','opening',true,false]]){
+  const h=harness({build:'a1d85fb417'});h.native.navigator={onLine:true};
+  Object.assign(h.namespace,{Cloud:{checking:false},Adventure:{simulating:false},CatchUp:{held:false,busy:false,pending:false,launching:false}});
+  h.namespace.STORY.CHAPTERS[83]={};
+  const state=h.get(),nodes=[{type:'heal'},{type,phenom:'grass'},{type:'trainer',event},{type:'wild'}];
+  h.set({...state,adv:{...state.adv,chapter:83,unlocked:83,node:2,nodes,battle:{kind:'trainer',enemies:[{id:25,shiny:false}]}}});
+  h.enter(()=>h.set({...h.get(),adv:{...h.get().adv,node:0,battle:null}}));
+  const result=h.bridge.commit(83,()=>true,s=>({entryK:s.wildN}),policy);
+  assert.equal(!!result.ok,ok,JSON.stringify(result));assert.equal(h.calls.length,Number(ok));assert.equal(h.get().wildN,state.wildN);
+ }
+});

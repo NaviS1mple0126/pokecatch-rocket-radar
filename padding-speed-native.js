@@ -200,7 +200,11 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
    }else{
     g.note='正在让游戏学习较快节奏，画面会来回切，动一下就暂停';
     if(page==='adventure'&&!b.alive&&newTick)switchTo(g,'map',c,request,now);
-    else if(page==='map'&&b.alive&&old&&changed&&old.foe===b.foe&&old.alive)switchTo(g,'adventure',c,request,now);
+    else if(page==='map'&&b.alive){
+     // 巨人洞窟首段只有一战，普通敌人确认存活后即可切页。采样仍要求同一敌人的连续战斗页步骤。
+     const a=c.adv,shortOpening=a.chapter===83&&a.node===1&&a.nodes[0]?.type==='heal'&&a.nodes[2]?.type==='trainer';
+     if(shortOpening||old&&changed&&old.foe===b.foe&&old.alive)switchTo(g,'adventure',c,request,now);
+    }
    }
   }else if(g.phase==='parked'){
    // 同一垫步目标最多两次有界学习，失败至少休息10分钟；不在其他页面抓走玩家。

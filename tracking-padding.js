@@ -251,12 +251,20 @@
       return leadProof.ok ? adaptive : legacy;
     }
     // 9cd 原生 setChapter 只会回退活动 wild 的 wk；已授权刷法截点后的普通训练家/馆主不消耗野遇序号。
+    function routeSegment(adv,policy) {
+      const nodes=adv.nodes, first=nodes[1];
+      // 巨人洞窟首草有时变成现象草或道具。保留原截点，不能把变体算成普通遭遇。
+      if (adv.chapter===83 && policy==='opening' && nodes[0]?.type==='heal' && nodes[2]?.type==='trainer' &&
+          first?.phenom && ['wild','item'].includes(first.type) && !first.event && !first.special && !first.way && !first.megaRaid && !first.static && !first.roam)
+        return {end:1,count:0,replaced:true};
+      return root.PCG_PADDING_STRATEGY.segment(nodes,policy);
+    }
     function canCutBattle(adv,policy) {
       const b=adv?.battle,n=adv?.nodes?.[adv.node];
       if(adv?.paddingBattleCut!==true||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||
         n?.type!==b.kind||b.wk!=null||root.PCG_MAP_ACTIONS.settling(adv)||n.phenom||n.event||n.way||n.special||n.megaRaid||n.static||n.roam)return false;
-      const section=root.PCG_PADDING_STRATEGY.segment(adv.nodes,policy);
-      return section.count>0&&adv.node>section.end;
+      const section=routeSegment(adv,policy);
+      return (section.count>0||section.replaced===true)&&adv.node>section.end;
     }
     function allowed(job, save) {
       const track = options.getTrack(), base = save?.wildN;
@@ -372,8 +380,8 @@
         // 最后一草后的待领奖励也可能占据安全重开窗口；仅观察普通路线结算结束，不抢走已开启的馆主战。
         if (!root.PCG_MAP_ACTIONS.isBlocked() && !adv.event && !adv.zone && !adv.league && !adv.tower &&
           (adv.pending || adv.reward) && ['opening','grass','items'].includes(policy) && Array.isArray(adv.nodes)) {
-          const end = root.PCG_PADDING_STRATEGY.segment(adv.nodes,policy);
-          if (end.count && adv.node >= end.end) watchBoundary(track,save);
+          const end = routeSegment(adv,policy);
+          if ((end.count || end.replaced) && adv.node >= end.end) watchBoundary(track,save);
         }
         return true;
       }
@@ -388,7 +396,7 @@
       if (adv.battle && !cutBattle) {
         message = names[config.mode] + (applyPending ? '策略已切换' : '') + ' · 等待当前战斗及捕获结算';
         if ((policy === 'opening' || policy === 'grass') && ordinary(adv.nodes[adv.node]) &&
-          adv.node >= root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy).end) watchBoundary(track, save);
+          adv.node >= routeSegment(adv, policy).end) watchBoundary(track, save);
         return true;
       }
       if (options.busy()) { message = names[config.mode] + ' · 等待当前操作或树果续吃完成'; return true; }
@@ -408,10 +416,10 @@
       }
       const chId = routeCh;
       if (chId == null) { owner = true; message = (config.mode === 'giant' ? '巨人洞窟' : '所选垫步地图') + '暂不可用，保持当前图等待；临近仍会交接'; return true; }
-      const segment = root.PCG_PADDING_STRATEGY.segment(adv.nodes, policy);
-      const finished = !segment.count || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > segment.end;
+      const segment = routeSegment(adv, policy);
+      const finished = (!segment.count && !segment.replaced) || adv.nodes.some(node => node?.megaRaid || node?.special) || adv.node > segment.end;
       // 策略切换后的首轮从正常重开开始计时，不把原策略已经走过的半圈当完整样本。
-      if (policy === 'opening' && !segment.count && adv.chapter === chId) { message = '当前地图没有可刷前段草，请更换刷法'; return true; }
+      if (policy === 'opening' && !segment.count && !segment.replaced && adv.chapter === chId) { message = '当前地图没有可刷前段草，请更换刷法'; return true; }
       const startSample = applyPending && decision && decision.reason !== 'distance' && !meter.cycling && adv.node > 0;
       const routePolicy = config.mode === 'speed' ? decision.policy : policy;
       if (adv.chapter === chId && !finished && !startSample) {
@@ -475,7 +483,7 @@
       const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
       const nodes = Array.isArray(adv?.nodes) && adv.nodes.length ? adv.nodes : null;
       const node = Number.isSafeInteger(adv?.node) && adv.node >= 0 ? nodes?.[adv.node] : null;
-      const segment = nodes && policy !== 'income' ? root.PCG_PADDING_STRATEGY.segment(nodes, policy) : null;
+      const segment = nodes && policy !== 'income' ? routeSegment(adv, policy) : null;
       const start = segment?.count ? nodes.findIndex(ordinary) : null;
       let lastGrass = null;
       if (segment?.count) for (let i = segment.end; i >= start; i--) {
@@ -483,7 +491,7 @@
       }
       const isLeader = n => n?.type === 'gym' || n?.type === 'boss';
       const leaders = nodes?.reduce((indices,n,i)=>(isLeader(n)?[...indices,i]:indices),[]) || [];
-      const boundary = !nodes ? '当前路线待核实' : policy === 'income' ? '不跳过馆主' : !segment?.count ? '无可刷草段'
+      const boundary = !nodes ? '当前路线待核实' : policy === 'income' ? '不跳过馆主' : segment?.replaced ? '首草变为特殊草或道具，结算后重开' : !segment?.count ? '无可刷草段'
         : isLeader(node) && adv.battle ? (canCutBattle(adv,policy)?'尾部普通馆主在刷法截点之外，可原生重开':'馆主战处于需保留范围，等待结算')
           : isLeader(node) && adv.node <= segment.end ? '中段馆主后仍有目标草段，按刷法保留'
             : leaders.some(i=>i>segment.end) ? '尾部馆主在截点之后；结算后尝试安全重开，非强制跳过'
@@ -509,7 +517,7 @@
       return {
         mode: names[config.mode], chapter, cutoff: cutoff[policy] || '未知刷法',
         node: Number.isSafeInteger(adv?.node) && adv.node >= 0 ? adv.node : null, type: kind(node),
-        start, lastGrass, end: segment?.count ? segment.end : null, routeKnown: !!nodes, fullRoute: policy === 'income',
+        start, lastGrass, end: segment?.count || segment?.replaced ? segment.end : null, routeKnown: !!nodes, fullRoute: policy === 'income',
         leaderHere: !node?.type ? '未知' : isLeader(node) ? '是' : '未标记',
         leaderInRoute: !nodes ? '未知' : nodes.some(isLeader) ? '已检测' : '未检测',
         preparation, reason, boundary

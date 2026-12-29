@@ -651,3 +651,15 @@ test('独立原生进图与加速重开隔离：未知规则拒绝加速但普�
   const pad=good.bridge.commit(0,s=>s.wildN===100,s=>({entryK:s.wildN}),'opening');
   assert.equal(pad.ok,true);assert.deepEqual(good.calls,[['go',0]]);
 });
+
+test('巨人前段草首草变体：等待特殊草或道具结算，过截点只重开一次，保留目标',async()=>{
+ for(const type of ['wild','item']){
+  const h=paddingHarness({mode:'giant',cutoff:'opening'}),nodes=[{type:'heal'},{type,phenom:true},{type:'trainer'},{type:'wild'}];
+  h.ctx.PCG_MAP_ACTIONS.prepare=chId=>Promise.resolve({chId,native:true});
+  const step=async(node,battle,pending=null)=>{h.set({adv:{...h.get().adv,chapter:83,unlocked:83,node,nodes,battle,pending,paddingBattleCut:true}});h.runner.pulse();await tick();};
+  await step(0,null);await step(1,type==='wild'?{kind:'wild',wk:99}:null);await step(2,null,true);
+  assert.deepEqual(h.actions,[]);h.now(7000);
+  await step(2,{kind:'trainer'});assert.deepEqual(h.actions,[83]);assert.equal(h.track().K,300);
+  await step(0,null);assert.deepEqual(h.actions,[83]);
+ }
+});

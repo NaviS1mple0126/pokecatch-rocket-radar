@@ -97,3 +97,11 @@ test('跨标签记录锁：两个请求竞争时第二个不得覆盖正在学�
  const persisted=Object.values(store);A.equal(persisted.length,1);A.equal(persisted[0].token,'shared-record-0');A.equal(calls.flat().filter(x=>x==='paddingSpeedBegin').length,1);A.equal(calls[1].includes('paddingSpeedBegin'),false);
  c.forEach(x=>x.stop());
 });
+
+test('巨人首草变体不参与学习，普通单草短战在确认开战后即回战斗页',t=>{
+ const f=fixture(),a=f.s.adv;t.after(()=>f.handle('Stop'));a.chapter=83;a.nodes=[{type:'heal'},{type:'wild'},{type:'trainer'}];
+ f.begin();f.handle('Pulse');A.equal(f.page,'map');a.node=1;f.foe();a.nodes[1].phenom='grass';
+ f.tick(800);A.equal(f.page,'map');delete a.nodes[1].phenom;f.foe();const k=f.s.wildN;
+ f.tick(800);A.equal(f.page,'adventure');A.equal(f.s.wildN,k);
+ f.tick(700);A.equal(f.tick(700).samples,1);f.handle('Stop');A.deepEqual(f.values,f.before);
+});
