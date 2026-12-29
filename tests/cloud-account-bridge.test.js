@@ -61,3 +61,9 @@ test('普通路线提交的旧快照在云账号切换时失效；新快照重�
  const fresh=h.bridge.commit(0,()=>true,()=>true);
  assert.equal(fresh.clicked,true);assert.deepEqual(h.calls,[['go',0]]);
 });
+test('原生模拟作用域绝不读取或确认前台本地保存',()=>{
+ const h=nurseryHarness();let reads=0;
+ h.namespace.Game.inSandbox=()=>true;h.native.localStorage.getItem=()=>{reads++;return JSON.stringify(h.get())};
+ const ack=h.native.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(h.namespace,h.get(),()=> 'fixture',s=>s.trainer.id);
+ assert.equal(ack,false);assert.equal(reads,0);
+});

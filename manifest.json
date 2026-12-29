@@ -171,6 +171,7 @@
       "js": [
         "nursery-eta.js",
         "native-execution-compat-data.js",
+        "native-evolution-proof-data.js",
         "native-execution-compat.js",
         "native-capabilities.js",
         "cloud-account-epoch.js",

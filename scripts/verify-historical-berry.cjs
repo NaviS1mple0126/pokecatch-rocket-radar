@@ -28,8 +28,8 @@ async function verify(file){
  return {consumed,blocked,cases:consumed+blocked,keys:keys.length,nativeResults};
  })()`);
  // Actual MAIN/isolated save projection and production berry coordinator.
- const lab=openHistoricalGame(file,fixture,{originalBusiness:true,fullModules:true});
- const time=lab.runJSON('(()=>{T.Game.S.items["enigma-berry"]=2;return T.Game.time()})()');
+ const lab=openHistoricalGame(file,fixture,{originalBusiness:true,fullModules:true,clockFixture:true});
+ const time=lab.runJSON('(()=>{T.Game.S.items["enigma-berry"]=2;T.Game.save();return T.Game.time()})()');
  const bridge=require('./historical-bridge-harness.cjs').attach(lab,fs.readFileSync(file),{holdout:true,modules:['save-store.js'],probeExpression:'PCG_NATIVE_NAVIGATION.read(true)',ready:x=>x?.items?.['enigma-berry']===2});
  const first=lab.runJSON('PCG_NATIVE_NAVIGATION.read(true)'),nativeScope=()=>lab.runJSON('PCG_NATIVE_NAVIGATION.liveScope()');
  let lag=false,clicks=0;const read=()=>lag?first:lab.runJSON('PCG_NATIVE_NAVIGATION.read(true)');
@@ -42,7 +42,7 @@ async function verify(file){
  }};
  class Clock extends Date{static now(){return time;}}
  const app=require('../tests/helpers.cjs').load({Date:Clock,document:{querySelector:s=>s.includes('bag-cell.berry')?cell:s==='#screen-adventure.active'?{}:null,querySelectorAll:()=>[]},setTimeout:fn=>fn(),clearTimeout});
- app.PCG_NATIVE_NAVIGATION.read=read;app.PCG_NATIVE_NAVIGATION.liveScope=nativeScope;
+ app.PCG_NATIVE_NAVIGATION.read=read;app.PCG_NATIVE_NAVIGATION.liveScope=nativeScope;app.PCG_SAVE.read=()=>lab.runJSON('T.SaveWire.unpack(runtime.savedCopy())');
  const coord=app.PCG_BERRY_ACTIONS.createCoordinator({coordinate:client,storage,read,nativeScope,clock:()=>time});
  const eat=valid=>app.PCG_BERRY_ACTIONS.eat(key,valid,{coordination:coord,reserve:1});
  assert.equal((await eat(()=>false)).clicked,false);

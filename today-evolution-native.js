@@ -17,7 +17,81 @@
   const dexMissing=(s,id)=>{
     const d=s.dex[id];return d==null||obj(d)&&(d.shiny==null||d.shiny===false||d.shiny===0);
   };
+  // 未登记版本仅在整个 Game/FORMS 原生闭包同源、实际导出一致后开放普通等级提示。
+  // 不调用 levelEvolution/itemEvolutions/evoScan/evoBlocked（复杂缓存、家族、天气路径），不购买/喂糖/进化。
+  function simpleRead(ns,s,scope,observedAt=Date.now(),only=null){
+    try{
+      const g=ns?.Game,forms=ns?.FORMS,c=ns?.CONFIG;
+      const data=(o,k)=>{const d=Object.getOwnPropertyDescriptor(o,k);if(d&&'value' in d)return d.value;if(d||k in o)throw Error('数据来源待核实');};
+      if(!root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionReady(ns)||g.S!==s||g.inSandbox()!==false||g.saveFailed===true||
+       ns.TabLock?.lost!==false||ns.Clock?.sure!==true||s.link||!pos(observedAt)||scope!==s.trainer?.since+':'+s.trainer?.id+'|all'||
+       !Array.isArray(s.mons)||s.mons.length>20000||!Array.isArray(s.pension?.mons)||!obj(s.dex)||!obj(s.items)||!obj(ns.EVOLUTIONS)||
+       !obj(c.TIME_EVOLUTIONS)||!obj(c.FLIP_EVOLUTIONS)||!Array.isArray(forms.LIST)||forms.LIST.length>1000||
+       !Array.isArray(ns.POKEDEX)||ns.POKEDEX.length>3000||!obj(g.DEX)||Object.keys(g.DEX).length!==ns.POKEDEX.length)return null;
+      const probe=root.PCG_NATIVE_PREDICTION_CONTRACT?.evolutionProbe(g,s);if(!probe)return null;
+      const special=new Set([201,666]),formById=new Map(),catalog=new Map();
+      // 公开数据与实际私有索引逐项核对；即使 LIST 原位修改、函数引用不变也不能漏出特殊形态。
+      for(const f of forms.LIST){
+        if(!obj(f)||!pos(data(f,'id'))||!pos(data(f,'base'))||formById.has(f.id)||forms.baseOf(f.id)!==f.base)return null;
+        formById.set(f.id,f.base);special.add(f.id);special.add(f.base);
+      }
+      for(const d of ns.POKEDEX){
+        if(!obj(d)||!pos(data(d,'id'))||catalog.has(d.id)||data(g.DEX,d.id)!==d||forms.baseOf(d.id)!==(formById.get(d.id)??d.id))return null;
+        if(data(d,'num')!=null){if(!pos(d.num))return null;special.add(d.id);special.add(d.num);}
+        catalog.set(d.id,d);
+      }
+      for(const [id,base] of formById)if(catalog.get(id)?.num!==base)return null;
+      const regions=ns.STORY?.REGIONS;
+      if(!Array.isArray(regions)||regions.length>128)return null;
+      const reached=new Set(),keys=new Set();
+      for(const r of regions){
+        if(!obj(r))return null;
+        if(data(r,'dex')==null){if(data(r,'open')===true)return null;continue;}
+        data(r,'key');data(r,'open');
+        if(typeof r.key!=='string'||keys.has(r.key)||typeof r.open!=='boolean'||!Array.isArray(r.dex)||r.dex.length!==2||
+         !r.dex.every(pos)||r.dex[0]>r.dex[1])return null;
+        keys.add(r.key);if(r.open)for(const id of catalog.keys())if(id>=r.dex[0]&&id<=r.dex[1])reached.add(id);
+      }
+      const uids=new Map(),ids=new Set();
+      const add=m=>{if(!obj(m)||!uidOK(data(m,'uid'))||!pos(data(m,'id')))throw Error('个体来源待核实');
+        uids.set(m.uid,(uids.get(m.uid)||0)+1);ids.add(m.id);};
+      // 原生 Pn/rn：主库存、培育屋、地下通道和全部挂单。对借用/同目标采取更窄的只读子集。
+      for(const m of s.mons)add(m);
+      if(s.pension.mons.length>32)return null;for(const entry of s.pension.mons)add(entry?.mon);
+      if(s.under?.slots!=null){if(!Array.isArray(s.under.slots)||s.under.slots.length>32)return null;
+        for(const slot of s.under.slots){if(slot==null)continue;if(!obj(slot))return null;if(slot.mons==null)continue;
+          if(!Array.isArray(slot.mons)||slot.mons.length>32)return null;for(const m of slot.mons)add(m);}}
+      for(const key of ['tradeOut','tradeIn'])if(s[key]!=null)add(s[key].mon);
+      for(const key of ['worldOuts','mktOut'])if(s[key]!=null){
+        if(!Array.isArray(s[key])||s[key].length>100)return null;for(const entry of s[key])add(entry?.mon);}
+      const candidates=new Map(),stones=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone']);
+      for(const m of s.mons){
+        for(const k of ['shiny','lent','level','rank'])data(m,k);
+        if(m.shiny!==true&&m.shiny!==1||m.lent||uids.get(m.uid)!==1||special.has(m.id)||
+         !pos(m.level)||m.level>100||m.rank!=null&&m.rank!==0||only&&(m.uid!==only.uid||m.id!==only.id))continue;
+        const rules=data(ns.EVOLUTIONS,m.id),e=Array.isArray(rules)?data(rules,0):null;
+        if(obj(e))for(const k of ['to','level','item'])data(e,k);
+        if(!Array.isArray(rules)||!Object.isFrozen(rules)||rules.length!==1||!obj(e)||!root.PCG_NATIVE_EXECUTION_COMPAT.evolutionRule(ns,m.id,e)||!pos(e.to)||special.has(e.to)||ids.has(e.to)||
+         data(c.TIME_EVOLUTIONS,e.to)!=null||data(c.FLIP_EVOLUTIONS,e.to)!=null||!catalog.has(e.to)||!reached.has(e.to)||
+         !dexMissing(s,e.to)||only&&only.to!==e.to)continue;
+        const fields=Object.keys(e).sort().join(','),level=fields==='level,to'&&pos(e.level)&&e.level<=100&&m.level>=e.level,
+          item=fields==='item,to'&&stones.has(e.item)&&pos(data(s.items,e.item))&&g.itemCount(e.item)===s.items[e.item]&&g.bagOk(m)===null;
+        if(!level&&!item)continue;
+        // 实际导出方法描述已核实；这些分支仅访问唯一本体、固定随机域、形态索引和地区。
+        // 合成 probe 保证若隐藏的雌性映射存在就会显示分支，不能凭当前 UID 随机为雄性误判。
+        if(g.getMon(m.uid)!==m||g.rankOf(m)!==0||forms.baseOf(m.id)!==m.id||forms.baseOf(e.to)!==e.to||
+         forms.femaleHere(e.to,probe,null)!==e.to||g.reached(e.to)!==true)continue;
+        const row={uid:m.uid,id:m.id,to:e.to,kind:item?'item':'level',...(item?{item:e.item}:{}),ready:true,bonus:false};
+        const old=candidates.get(e.to);if(!old||m.uid<old.uid)candidates.set(e.to,row);
+        if(candidates.size>512)return null;
+      }
+      if(g.S!==s||g.inSandbox()!==false||g.saveFailed===true||!root.PCG_NATIVE_EXECUTION_COMPAT.evolutionReady(ns))return null;
+      const all=[...candidates.values()].sort((a,b)=>a.to-b.to||a.uid.localeCompare(b.uid));
+      return {scope,observedAt,partial:true,count:all.length,readyCount:all.length,trainingCount:0,entries:all.slice(0,3)};
+    }catch{return null;}
+  }
   function read(ns,s,scope,build,observedAt=Date.now(),only=null){
+    if(build==='evolution-simple-v1')return simpleRead(ns,s,scope,observedAt,only);
     if(typeof scope!=='string'||!scope||!pos(observedAt)||!ready(ns,s,build))return null;
     const g=ns.Game,config=ns.CONFIG,forms=ns.FORMS,away=new Set(),badUid=new Set(),seen=new Set();
     for(const key of ['worldOuts','mktOut'])if(s[key]!=null&&(!Array.isArray(s[key])||s[key].length>100))return null;
@@ -98,6 +172,6 @@
       return {scope,observedAt,count:all.length,readyCount:all.filter(x=>x.ready).length,trainingCount:all.filter(x=>x.kind==='training').length,entries};
     }catch{return null;}
   }
-  root.PCG_TODAY_EVOLUTION_NATIVE={read};
-  if(typeof module==='object'&&module.exports)module.exports={read};
+  root.PCG_TODAY_EVOLUTION_NATIVE={read,simpleRead};
+  if(typeof module==='object'&&module.exports)module.exports={read,simpleRead};
 })(globalThis);

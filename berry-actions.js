@@ -5,12 +5,18 @@
   const journalKey=s=>'pcg.berry.pending.v1:'+encodeURIComponent(s);
   const keys=['razz-berry','golden-razz-berry','cheri-berry','bluk-berry','nanab-berry','enigma-berry','pinap-berry','lansat-berry','starf-berry','rowap-berry','pomeg-berry'];
   const sameProof=(a,b)=>!!a&&!!b&&a.scope===b.scope&&a.key===b.key&&a.amount===b.amount&&a.until===b.until;
+  // 实时库存变化不等于原生落盘；同一账号的果效/扣量还必须有本地保存回执。
+  const persisted=()=>root.PCG_SAVE?.read(true);
+  const savedMatch=(rules,proof,live,now=Date.now(),readSaved=persisted)=>{
+    if(!rules.verified(proof,live,now))return false;
+    try{const disk=readSaved();return rules.verified(proof,disk,now)&&sameProof(rules.proof(live,proof.key,now),rules.proof(disk,proof.key,now));}catch{return false;}
+  };
   function validRecord(r,scope,hash=root.PCG_ROAD_SHINY?.hash){
     if(!r||r.v!==1||r.scope!==scope||typeof r.id!=='string'||!r.id||r.id.length>128||!Number.isSafeInteger(r.at)||r.at<0||typeof hash!=='function')return false;
     const p=r.proof,split=scope.indexOf('|');
     return split>0&&p?.scope===String(hash(scope.slice(0,split)))+scope.slice(split)&&keys.includes(p.key)&&Number.isSafeInteger(p.amount)&&p.amount>0&&Number.isFinite(p.until)&&p.until>=0;
   }
-  function createCoordinator({coordinate,storage=root.chrome?.storage?.local,read=()=>root.PCG_BERRIES.read(),nativeScope=()=>root.PCG_NATIVE_NAVIGATION?.liveScope?.(),clock=Date.now,id=()=>root.crypto?.randomUUID?.()||'berry-'+Date.now()+'-'+Math.random().toString(36).slice(2)}={}){
+  function createCoordinator({coordinate,storage=root.chrome?.storage?.local,read=()=>root.PCG_BERRIES.read(),readSaved=persisted,nativeScope=()=>root.PCG_NATIVE_NAVIGATION?.liveScope?.(),clock=Date.now,id=()=>root.crypto?.randomUUID?.()||'berry-'+Date.now()+'-'+Math.random().toString(36).slice(2)}={}){
     const rules=()=>root.PCG_BERRIES;
     const scopeOf=save=>root.PCG_OPERATION_CLIENT?.verifiedScope(save,nativeScope(),root.PCG_ROAD_SHINY?.hash,rules().scope(save));
     const waiting=(reason,pending)=>({ok:false,clicked:false,reason,...(pending?{pending}:{})});
@@ -22,12 +28,12 @@
         if(coordinate?.busy)return undefined;
         if(rec===null)return null;
         if(!validRecord(rec,scope))return {invalid:true};
-        if(rules().verified(rec.proof,save,clock())&&coordinate){
+        if(savedMatch(rules(),rec.proof,save,clock(),readSaved)&&coordinate){
           const r=await coordinate.run(scope,async()=>{
             const live=await coordinate.load(scope);
             if(live===null)return null;
             const fresh=read();
-            if(validRecord(live,scope)&&live.id===rec.id&&sameProof(live.proof,rec.proof)&&scopeOf(fresh)===scope&&rules().verified(live.proof,fresh,clock())){await coordinate.save(scope,null);return null;}
+            if(validRecord(live,scope)&&live.id===rec.id&&sameProof(live.proof,rec.proof)&&scopeOf(fresh)===scope&&savedMatch(rules(),live.proof,fresh,clock(),readSaved)){await coordinate.save(scope,null);return null;}
             return validRecord(live,scope)?live:{invalid:true};
           });
           if(r.acquired)return r.value;
@@ -53,20 +59,20 @@
         if(scopeOf(fresh)!==scope||!valid())return waiting('账号或用果授权已变化');
         if(previous!==null){
           if(!validRecord(previous,scope))return waiting('果子操作记录损坏，禁止重复消费',{invalid:true});
-          if(rules().verified(previous.proof,fresh,clock())){await coordinate.save(scope,null);return waiting('已核实上次果效，下一轮再判断');}
+          if(savedMatch(rules(),previous.proof,fresh,clock(),readSaved)){await coordinate.save(scope,null);return waiting('已核实上次果效，下一轮再判断');}
           return waiting('上次用果结果待核实，请核对库存后解除保护',previous);
         }
         const beforeClick=async proof=>{
           const live=read();
-          if(prepared||!coordinate.alive(scope)||scopeOf(live)!==scope||!valid()||!sameProof(proof,rules().proof(live,key,clock())))return false;
+          if(prepared||!coordinate.alive(scope)||scopeOf(live)!==scope||!valid()||!sameProof(proof,rules().proof(live,key,clock()))||!sameProof(proof,rules().proof(readSaved(),key,clock())))return false;
           prepared={v:1,id:id(),scope,at:clock(),proof:{...proof}};
           if(!validRecord(prepared,scope))return false;
           await coordinate.save(scope,prepared);
           return coordinate.alive(scope)&&scopeOf(read())===scope;
         };
-        result=await act({beforeClick,alive:()=>coordinate.alive(scope)&&scopeOf(read())===scope});
+        result=await act({beforeClick,readSaved,alive:()=>coordinate.alive(scope)&&scopeOf(read())===scope});
         if(prepared){
-          if(result?.clicked===false||result?.ok===true&&rules().verified(prepared.proof,read(),clock())){
+          if(result?.clicked===false||result?.ok===true&&savedMatch(rules(),prepared.proof,read(),clock(),readSaved)){
             await coordinate.save(scope,null);prepared=null;
           }else return {...result,ok:false,pending:prepared};
         }
@@ -85,13 +91,13 @@
     const rules = root.PCG_BERRIES, doc = root.document;
     const read = rules.read;
     const hasModal = () => root.PCG_MAP_ACTIONS?.hasModal?.() ?? !!doc.querySelector('#modal-root.open');
-    const first = read(), firstScope = rules.scope(first);
+    const first = read(), firstScope = rules.scope(first),revision=first?.accountRevision,readSaved=action.readSaved||persisted;
     if (!rules.catalog[key]?.automatic || !firstScope) return { ok: false, reason: '不支持自动使用该果子' };
     const config={duration:action.stack===true?action.duration:60,reserve:action.reserve};
     const valid = () => {
       const save = read();
       const candidate=rules.plan(save,key,config);
-      return (action.alive?.()??true) && stillValid() && rules.scope(save) === firstScope && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
+      return (action.alive?.()??true) && stillValid() && rules.scope(save) === firstScope && save?.accountRevision===revision && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
     };
     const waiting = reason => ({ ok: false, clicked: false, reason });
     const click = element => {
@@ -105,9 +111,10 @@
         cell.getAttribute?.('aria-disabled') === 'true' || cell.classList?.contains('empty') ||
         typeof cell.click !== 'function' || requireVisible && (cell.hidden || !cell.getClientRects().length)) return null;
       before = rules.proof(read(), key);
+      if(!sameProof(before,rules.proof(readSaved(),key)))return false;
       if(action.beforeClick){
         if(!await action.beforeClick(before))return false;
-        if(!valid()||!sameProof(before,rules.proof(read(),key))||doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`)!==cell||cell.disabled||cell.isConnected===false||cell.getAttribute?.('aria-disabled')==='true'||cell.classList?.contains('empty')||requireVisible&&(cell.hidden||!cell.getClientRects().length))return false;
+        if(!valid()||!sameProof(before,rules.proof(read(),key))||!sameProof(before,rules.proof(readSaved(),key))||doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`)!==cell||cell.disabled||cell.isConnected===false||cell.getAttribute?.('aria-disabled')==='true'||cell.classList?.contains('empty')||requireVisible&&(cell.hidden||!cell.getClientRects().length))return false;
       }
       // 背包被页面隐藏或折叠并不代表原按钮失效；最终由原生处理器消费。
       clicked = true;
@@ -117,8 +124,8 @@
     async function confirm(proof) {
       for (let n = 0; n < 6; n++) {
         const after = read();
-        if (after && rules.scope(after) !== firstScope) return { ok: false, clicked: true, proof, reason: '背包或账号已切换，停止本次操作' };
-        if (rules.verified(proof,after)) return { ok: true, clicked: true, proof };
+        if (after && (rules.scope(after) !== firstScope||after.accountRevision!==revision)) return { ok: false, clicked: true, proof, reason: '背包或账号已切换，停止本次操作' };
+        if (savedMatch(rules,proof,after,Date.now(),readSaved)) return { ok: true, clicked: true, proof };
         await wait(200);
       }
       return { ok: false, clicked: true, proof, reason: '已点击但尚未确认库存和果效；暂停重复使用' };

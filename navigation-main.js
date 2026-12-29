@@ -92,7 +92,7 @@
     for(const slot of Array.isArray(c.save.under?.slots)?c.save.under.slots:[])for(const m of Array.isArray(slot?.mons)?slot.mons:[])away.add(m?.uid||m);
     for(const x of [c.save.tradeOut,c.save.tradeIn,...(Array.isArray(c.save.worldOuts)?c.save.worldOuts:[]),...(Array.isArray(c.save.mktOut)?c.save.mktOut:[])])if(x?.mon?.uid)away.add(x.mon.uid);
     if(matches.length!==1||mon.id!==request.species||!!mon.shiny!==request.shiny||mon.lent||away.has(mon.uid)||game.getMon(mon.uid)!==mon)return fail('现有个体位置或形态已变化，请重新筛选');
-    const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution'),Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
+    const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution')||verified('evolutionSimpleRead'),Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
     if(request.evolutionTo!=null&&(!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('现在未满足进化条件，已重新核实，请稍后查看');
     try {
       namespace.App.show('team');
@@ -304,6 +304,7 @@
   function nurseryIdleReason(c,action='strict'){
     const doc=root.document;
     if(!nurserySourceReady())return '等待原生在线、校时或存档接管';
+    if(namespace.Game?.saveFailed===true)return '原生保存失败，等待游戏恢复保存';
     if(action==='collect'||action==='roster'){const reason=nurserySettlementReason(c,action==='collect');if(reason)return reason;}
     else if(blocked(c.adv))return '等待原生战斗或奖励结算';
     if(nurseryPointers.size||hasModal()||nurseryEggPending)return '等待指针、原生提示或蛋结果确认';
@@ -312,6 +313,18 @@
        doc.querySelector('.mon-sorting,.lk-fx,.hatch-fx,#pen-eggs .hatching,#screen-pension.active #pen-grid .pc-cell.picked'))return '等待原生操作或动画结束';
     if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable="true"],[contenteditable=""]')&&doc.activeElement.closest?.('.screen.active'))return '等待原生输入结束';
     return (['adventure','team','pension','pokedex','map','shop','achievements','gems'].includes(namespace.App?.current)||namespace.App?.current==='tower'&&['collect','roster'].includes(action)&&root.PCG_NURSERY_CYCLE?.independentTower(c))?'':'等待离开交易或其他特殊页面';
+  }
+  // 本地只比较培育受影响的字段（同毫秒也可确认）；不将实际存档内容传到隔离世界。
+  function nurserySavedReceipt(save){
+    const mon=m=>[m.uid,m.id,m.level,m.xp,m.rank,!!m.shiny];
+    const tuple=s=>{
+      const p=s.pension;
+      return [s.stats?.hatched,p.laid,p.bx,p.egg,p.eggGoal,p.tick,
+        p.eggs.map(e=>[e.uid,e.id,e.k,e.laidAt,e.hatchAt,e.so,e.shiny,e.sg,e.sig,e.pa?.uid]),
+        p.mons.map(e=>[mon(e.mon),e.candy]),s.mons.map(mon),
+        ['berry-oran','berry-pecha','berry-sitrus','belue-berry'].map(k=>s.items?.[k]??0)];
+    };
+    return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(namespace,save,scope,tuple)===true;
   }
   function nurseryNativeIdle(c,action='strict'){return !nurseryIdleReason(c,action);}
   function nurseryGrantIdentity(request,c,now=Date.now()){
@@ -357,8 +370,10 @@
             JSON.stringify(q.mons.map(x=>x?.mon?.uid))===JSON.stringify(token.previous)&&JSON.stringify(q.eggs.map(e=>e?.uid))===JSON.stringify(token.oldEggs);
           const found=same&&q.eggs.find(e=>e.uid===token.uid&&e.k===token.k&&e.id===token.id&&e.laidAt===token.laidAt&&e.hatchAt===token.hatchAt);
           if(reply?.ok===true&&found&&nurseryInt(game.time())&&game.time()>=found.hatchAt){
-            // 原生内部 local 分支已实际完成确认；只有该页面本次已确认的 UID/k 才能用原生本地判定。
-            if(!(found.so===0||found.so===1)&&typeof found.shiny!=='boolean')nurseryResolvedLocal.set(key,token.k);
+            // 原生 local 回应只记当前页面中的确认集合，不发生存档写入；不能要求它保存本次未变更的存档。
+            const local=!(found.so===0||found.so===1)&&typeof found.shiny!=='boolean';
+            if(!local&&!nurserySavedReceipt(after.save)){nurseryGrant=null;nurseryResolveState.set(key,'failed');return;}
+            if(local)nurseryResolvedLocal.set(key,token.k);
             nurseryResolveState.set(key,'resolved');
           }else if(found&&reply?.ok===false&&['net','off'].includes(reply.wait)&&!('so' in found)&&!('shiny' in found)){
             const at=Date.now();nurseryResolveState.set(key,'retry');nurseryResolveWait.set(key,{k:token.k,id:token.id,laidAt:token.laidAt,hatchAt:token.hatchAt,at,until:at+15000});
@@ -376,7 +391,7 @@
       const exact=!!result&&!result.error&&after&&intact&&root.PCG_NURSERY_CYCLE?.hatchReceipt(oldMonUids,after.save,egg,result)&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
         Array.isArray(remaining)&&remaining.length<=4&&remaining.every(nurseryUid)&&new Set(remaining).size===remaining.length&&!remaining.includes(request.uid)&&
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
-      if(!exact){nurseryGrant=null;return {available:true,called:true,ok:false};}
+      if(!exact||!nurserySavedReceipt(after.save)){nurseryGrant=null;return {available:true,called:true,ok:false};}
       const key=JSON.stringify([request.scope,request.uid]);nurseryResolvedLocal.delete(key);nurseryResolveState.delete(key);nurseryResolveWait.delete(key);
       const viewRefreshPending=nurseryRefresh()===false;
       // 只识别本次操作后新出现、原生固定结果结构与单一 Super ! 按钮的无交易信息卡。
@@ -384,7 +399,7 @@
       const button=card&&nurseryResultButton(card);
       nurseryResultModal=button?{card,button,scope:request.scope,uid:request.uid,user:nurseryUser,expires:Date.now()+10000}:null;
       return {available:true,called:true,ok:true,uid:request.uid,...(viewRefreshPending?{viewRefreshPending:true}:{})};
-    }catch{return {available:true,called:true,ok:false};}
+    }catch{nurseryGrant=null;return {available:true,called:true,ok:false};}
   }
   function nurseryResultButton(card){
     const text=namespace.I18n?.t?.('Super !');
@@ -416,7 +431,7 @@
       const afterContext=context();
       if(!afterContext||!nurseryRouteIntact(route,afterContext)||scope(afterContext.save)!==plan.scope)return uncertain();
       const after=nurseryCycle({uids,feed:true},afterContext).nursery,checked=F.verifyNative(plan,before,after,result,Date.now());
-      if(checked.kind!=='verified')return uncertain();
+      if(checked.kind!=='verified'||!nurserySavedReceipt(afterContext.save))return uncertain();
       // 在原生培育屋显示中时重绘结果；后台不抢界面，结果以同账号原生读数为准。
       try{nurseryRefresh();}catch{/* 业务已核实，不重试 */}
       return {available:true,called:true,ok:true,uid:request.uid,berry:plan.berry};
@@ -708,10 +723,11 @@
         !(roster.residents.some(m=>m.uid===replacement.uid)||roster.candidates.some(m=>m.uid===replacement.uid&&m.canAdd===true)))return retry('名单切换不再符合原生条件');
     }else return reject('不支持的取回动作');
     // 原生确认后调用的同一个业务函数；由游戏结算及保存，插件不写其字段。
-    try { const route=nurseryRouteProof(c),value=game.fromPension(target.uid); nurseryRefresh();
+    try { const route=nurseryRouteProof(c),value=game.fromPension(target.uid);
       const next=game.S?.pension?.mons?.map(x=>x?.mon?.uid),pc=game.S?.mons,expected=previous.filter(u=>u!==target.uid);
-      const exact=nurseryRouteIntact(route,context())&&value?.mon?.uid===target.uid&&scope(game.S)===request.scope&&Array.isArray(next)&&next.length===expected.length&&expected.every(u=>next.includes(u))&&Array.isArray(pc)&&pc.filter(x=>x?.uid===target.uid).length===1;
+      const exact=nurseryRouteIntact(route,context())&&value?.mon?.uid===target.uid&&scope(game.S)===request.scope&&Array.isArray(next)&&next.length===expected.length&&expected.every(u=>next.includes(u))&&Array.isArray(pc)&&pc.filter(x=>x?.uid===target.uid).length===1&&nurserySavedReceipt(game.S);
       if(!exact)nurseryGrant=null;else if(purpose==='retire'){nurseryGrant.targets.delete(target.uid);nurseryGrant.queue=nurseryGrant.queue.filter(q=>q.uid!==target.uid);}
+      if(exact)nurseryRefresh();
       return {available:true,called:true,ok:exact,uid:target.uid};
     } catch { nurseryGrant=null; return {available:true,called:true,ok:false}; }
   }
@@ -743,12 +759,11 @@
     if(oldPC.some(u=>!nurseryUid(u))||new Set(oldPC).size!==oldPC.length)return retry('PC身份不完整');
     try{
       const route=nurseryRouteProof(c),value=game.toPension(target.uid);
-      nurseryRefresh();
       const fresh=game.S,next=fresh?.pension?.mons?.map(x=>x?.mon?.uid),pc=fresh?.mons?.map(m=>m?.uid),expectedPC=oldPC.filter(u=>u!==target.uid);
       const exact=nurseryRouteIntact(route,context())&&value?.mon?.uid===target.uid&&!value.out&&fresh&&scope(fresh)===request.scope&&
         Array.isArray(next)&&next.length===expectedResidents.length&&new Set(next).size===next.length&&expectedResidents.every(u=>next.includes(u))&&
-        Array.isArray(pc)&&pc.length===expectedPC.length&&new Set(pc).size===pc.length&&expectedPC.every(u=>pc.includes(u));
-      if(!exact)nurseryGrant=null;
+        Array.isArray(pc)&&pc.length===expectedPC.length&&new Set(pc).size===pc.length&&expectedPC.every(u=>pc.includes(u))&&nurserySavedReceipt(fresh);
+      if(!exact)nurseryGrant=null;else nurseryRefresh();
       return {available:true,called:true,ok:exact,uid:target.uid};
     }catch{nurseryGrant=null;return {available:true,called:true,ok:false};}
   }
@@ -947,7 +962,7 @@
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)
         : request.command === 'nurseryAdd' ? nurseryAdd(request,c) : request.command === 'nurseryEggAction' ? nurseryEggAction(request,c) : request.command === 'nurseryDismiss' ? nurseryDismiss(request,c)
         : request.command === 'nurseryFeed' ? nurseryFeed(request,c)
-        : request.command === 'evolutionSummary' ? {available:true,evolution:nurserySourceReady()&&!root.document.hidden?root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution'),Date.now()):null}
+        : request.command === 'evolutionSummary' ? {available:true,evolution:nurserySourceReady()&&!root.document.hidden?root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution')||verified('evolutionSimpleRead'),Date.now()):null}
         : request.command === 'openDexMon' ? openDexMon(request,c)
         : request.command === 'friendOffers' ? friendOffers(request, c)
         : request.command === 'evidence' ? evidence(request, c) : request.command === 'enter' ? enter(request, c)

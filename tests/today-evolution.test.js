@@ -182,3 +182,12 @@ test('已召回待领奖槽位与真实外出旧 UID 引用分开，今日培养
  h.s.under.slots.push({mons:['pan']});A.deepEqual(h.read().entries.map(x=>x.to),[683]);
  h.s.under.slots.push({mons:'bad'});A.equal(h.read(),null);
 });
+
+test('未知构建的狭义等级提示单独标注，零条不能暗示全部进化资格已核实',()=>{
+ const {load}=require('./helpers.cjs'),ui=load().PCG_TODAY_UI,els=new Map(),get=id=>{if(!els.has(id))els.set(id,{dataset:{},hidden:false,textContent:'',removeAttribute(){}});return els.get(id);};
+ const view=ui.bind({querySelector:()=>({querySelector:get})},{canNavigate:()=>true,navigate:()=>false,openEvolution:()=>({ok:true})});
+ const partial={scope,observedAt:time,partial:true,count:0,readyCount:0,trainingCount:0,entries:[]};
+ view.render(null,null,{evolution:partial},scope);
+ A.match(get('#pc-today-evolution-proof').textContent,/普通等级\/自有进化石进化 0 种.*其他条件待核实/);A.doesNotMatch(get('#pc-today-evolution-proof').textContent,/缺道具/);
+ A.equal(get('#pc-today-evolution').hidden,true);
+});

@@ -138,7 +138,7 @@
         if(coordinate&&!coordinate.alive(cfg.scope))throw Error('后台凭证失效');
         sent=true;
         const reply=act({scope:cfg.scope,uid:cfg.uid,...(recipe?{recipe}:{key,count}),before:live},grant.id);
-        if(reply?.called===false&&reply.available===true){await put(cfg.scope,null);pending=null;if(recipe&&reply.retryable===true&&!stopped&&grant){waitMore(reply.reason);return;}end(reply.reason||'明确未调用，请重新确认');return;}
+        if(reply?.called===false&&reply.available===true){await put(cfg.scope,null);pending=null;if(reply.retryable===true&&!stopped&&grant){waitMore(reply.reason);return;}end(reply.reason||'明确未调用，请重新确认');return;}
         const used=recipe?P.counts(reply?.verifiedUse):null,n=recipe?(used?P.totalUse(used):-1):reply?.verifiedCount??(count===1&&reply?.ok===true?1:-1);
         const verified=reply?.called===true&&P.nat(n)&&n<=count&&fresh(reply.after)&&(recipe?P.verifiedRecipe(live,reply.after,recipe,used):n===1?P.verified(live,reply.after,key):P.verifiedBatch(live,reply.after,key,n));
         if(verified&&n>0){for(const k of P.ITEMS){const amount=recipe?used[k]:k===key?n:0;cfg.remaining[k]-=amount;cfg.spent[k]+=amount;}cfg.before=reply.after;cfg.idleDeadline=clock()+WAIT_MS;}

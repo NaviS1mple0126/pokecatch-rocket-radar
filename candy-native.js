@@ -272,8 +272,19 @@
         // suppression, raw XP edits, or quantity-as-evolution argument.
         const next=P.next(before,key);if(!next||next.level>b.target)return partial('喂食可能超过确认目标');
         try{
-          const e=env(),current=status(x,context());if(!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
-          const value=e.g.useItem(b.uid,key),after=status(x,context());
+          const e=env(),current=status(x,context());if(grant!==b||!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
+          // 内存等级/扣量不是本地落盘。原生 writer 仅在成功后推进 savedAt；同一毫秒旧戳不能证明本次写入。
+          const stamp=e.g.savedAt,calledAt=now();
+          if(e.g.saveFailed!==false||!P.nat(stamp)||stamp>calledAt)return partial('原生存档状态未核实，未继续喂食');
+          if(stamp===calledAt){
+            // 不调用第二颗，先让原生毫秒时钟推进；保留本批已核实前缀与授权，不把等待当成异常。
+            return verifiedCount?{available:true,called:true,ok:true,after:before,evolution:false,finished:false,yielded:true,verifiedCount}:
+              {...fail('刚完成原生保存，等待下一次核实'),retryable:true};
+          }
+          const value=e.g.useItem(b.uid,key),afterContext=context(),after=status(x,afterContext),saved=e.g.savedAt;
+          if(e.g.saveFailed!==false||!P.nat(saved)||saved<=stamp||saved<calledAt||
+             grant!==b||afterContext?.save!==e.s||getNamespace()?.Game!==e.g||e.ns.TabLock?.mine?.()!==true)
+            return partial('原生本地保存结果待核实，禁止重试',true);
           if(!value||!after||!P.verified(before,after,key))return partial('原生喂食结果待核实，禁止重试',true);
           b.remaining[key]--;b.before=before=after;verifiedCount++;
           const evolution=!!value.evolve,finished=evolution||!Object.values(b.remaining).some(n=>n>0);

@@ -51,6 +51,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'native-dex-cache.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'nursery-cycle.js'), 'utf8'), native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'native-execution-compat.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
   const namespace = { Game: game, TabLock: { get lost() { return lost; } },
@@ -90,7 +91,9 @@ function nurseryHarness({build,beforeCapture}={}){
   doc.querySelector=sel=>sel==='#screen-pension.active'?(screenActive?screen:null):null;
   doc.querySelectorAll=()=>modal?[element({})]:[];
   doc.hasFocus=()=>true;n.innerWidth=1000;n.innerHeight=700;n.navigator={onLine:true};
-  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={SAVE_KEY:'synthetic-save',MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  // 此单业务夹具把成功的模拟原生结果视作已保存；实际失败/重载另由历史原包和独立存储测试覆盖。
+  g.saveFailed=false;g.inSandbox=()=>false;n.localStorage.getItem=k=>k==='synthetic-save'?JSON.stringify(h.get()):null;
   h.namespace.FORMS={single:()=>null};g.DITTO=132;g.time=()=>600001;
   g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={current:'pension',refresh(){},refreshHeader(){}};
   g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);g.canLay=m=>m.id!==132;

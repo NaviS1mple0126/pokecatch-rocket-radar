@@ -16,4 +16,20 @@ function run(dir){
   }
  }
 }
-if(require.main===module)run(process.argv[2]);module.exports={groups,run};
+// 同原生发行号的两个不同构建：重命名可变绑定仍仅是线索，不消除 Cloud、存储或动态提供者边界。
+function compareSameRelease(dir){
+ const keys=['a01ad7ce1a','ce02d6d06a'],spec={...groups,union:Object.values(groups).flat()};
+ const rows=keys.map(k=>{
+  const expected=[...hashes].find(h=>h.startsWith(k)),bytes=fs.readFileSync(path.join(dir,'app.'+k+'.js'));
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),expected);
+  return analyze(new TextDecoder('utf-8',{fatal:true}).decode(bytes),spec,{compareSlots:true});
+ });
+ for(const key of Object.keys(spec)){
+  const [a,b]=rows.map(row=>row[key]);
+  console.log(JSON.stringify({operation:key,strict:a.shapeDigest===b.shapeDigest,slotsNormalized:a.slotDiagnostics.digest===b.slotDiagnostics.digest,
+   sameSlotInitials:JSON.stringify(a.slotDiagnostics.slots)===JSON.stringify(b.slotDiagnostics.slots),slots:b.slotDiagnostics.slots.length,
+   localDefinitions:b.nodes,persistenceExternal:b.externalPaths.filter(p=>p.includes('.Cloud')||p.includes('.SaveWire')||p.includes('.TabLock')||p.includes('localStorage')),
+   unresolved:b.unresolved,grants:[],basis:'只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为'}));
+ }
+}
+if(require.main===module)process.argv.includes('--same-release')?compareSameRelease(process.argv[2]):run(process.argv[2]);module.exports={groups,run,compareSameRelease};

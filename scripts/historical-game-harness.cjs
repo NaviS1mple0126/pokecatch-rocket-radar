@@ -15,7 +15,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false,sdkLifecycle=null}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -38,10 +38,11 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
   if(clockFixture&&f==='sandbox/raidlab-runtime.js'){
    // 仅用于合成已校时页面：给原生 Clock 自己发起的 HEAD 返回夹具时间。所有其它请求仍由 offline 拒绝。
    // 不指定 Clock.sure、TabLock 或授权；保存证据只从同一内存 Storage 读取，不手动触发保存。
-   const fetchToken='fetch:async()=>offline(),',resultToken='return {clock,restore(text){';
-   for(const k of [fetchToken,resultToken])assert.equal(text.split(k).length,2,'历史时钟/内存读证锚点变化');
+   const fetchToken='fetch:async()=>offline(),',resultToken='return {clock,restore(text){',storageToken='localStorage:memoryStorage(data)';
+   for(const k of [fetchToken,resultToken,storageToken])assert.equal(text.split(k).length,2,'历史时钟/内存读证锚点变化');
    text=text.replace(fetchToken,'fetch:async(url,o)=>{if(o?.method!=="HEAD"||o.cache!=="no-store"||typeof url!=="string"||!url.startsWith("https://pokecatch-online.netlify.app/?clock=")||!Number.isFinite(clock.raidTime))return offline();return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()==="date"?new Date(clock.raidTime).toUTCString():null}}},')
-    .replace(resultToken,'return {clock,savedCopy:()=>JSON.parse(data.get(key)||"null"),restore(text){');
+    .replace(storageToken,'localStorage:{...memoryStorage(data),setItem(k,v){if(k==="gachamon-save-v1"&&(clock.saveDenied||clock.saveFailuresLeft>0&&(clock.saveFailuresLeft--,true)))throw Error("synthetic quota denial");data.set(String(k),String(v))}}')
+    .replace(resultToken,'return {clock,getSaveRaw:k=>k===key?(data.get(key)??null):null,savedCopy:()=>api.SaveWire?.unpack(JSON.parse(data.get(key)||"null"))??JSON.parse(data.get(key)||"null"),restore(text){');
   }
   if(sdkLifecycle&&f==='sandbox/raidlab-runtime.js'){
    // 合成 SDK 传输和游戏定时器，仅测试真实 auth 回调/登出等待。不执行其它定时任务。
@@ -80,7 +81,17 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
   }
  }
 
- run('specializeRaid=x=>x;const runtime=boot('+(fullModules?'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)':'raw')+',save);runtime.restore(save);');
+ if(officialEvolutionFreeze){
+  assert(originalBusiness&&fullModules&&!cloudMigration,'官方冻结仅用于原样独立副本');
+  const C=require('../native-execution-compat.js'),f=C.evolutionFragments(c.raw),lock=f&&C.evolutionFreezeAnchor(c.raw,f.game.aliases[0]);
+  assert(lock,'已审查原生冻结步骤无法定位');
+  // 捕获实际 App 闭包内的原生冻结函数，测试作者在合成资料/展示替身设置后显式调用。
+  // 不修改冻结函数或业务逻辑，不运行其余启动循环；真实玩家界面不可调用此钩子。
+  c.officialFreezeHook=','+lock.owner+'.App.__historyFreeze='+lock.lock;
+ }
+ const startup=fullModules?(officialEvolutionFreeze?'(()=>{const x=PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw);if(!x.endsWith("}()})();"))throw Error("冻结探针启动锚点变化");return x.slice(0,-8)+officialFreezeHook+x.slice(-8)})()':'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)'):'raw';
+ run('specializeRaid=x=>x;const runtime=boot('+startup+',save);runtime.restore(save);');
+ if(clockFixture)run('globalThis.localStorage={getItem:key=>runtime.getSaveRaw(key)}');
  return {sha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))},
   // Promise jobs are drained by the same isolated VM. No host callbacks/objects are supplied.
   startAsync(source){run('globalThis.__historyAsync=null;Promise.resolve().then(()=>('+source+')).then(v=>{globalThis.__historyAsync=JSON.stringify({value:v})},e=>{globalThis.__historyAsync=JSON.stringify({error:String(e?.stack||e)})})');},

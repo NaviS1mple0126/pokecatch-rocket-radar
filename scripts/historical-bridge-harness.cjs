@@ -31,9 +31,10 @@ function surface(){
  globalThis.URL=class {constructor(h){const m=/^(https?):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(h);if(!m)throw Error('URL');this.href=h;this.protocol=m[1]+':';this.host=this.hostname=m[2];this.origin=m[1]+'://'+m[2];this.pathname=m[3]||'/';this.search=m[4]||'';this.hash=m[5]||''}};
  globalThis.document={hidden:false,prerendering:false,currentScript:{src:url},hasFocus:()=>true,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>watch(listeners,n,fn),dispatchEvent:e=>{for(const fn of listeners.get(e.type)||[])fn(e);return true}};
  globalThis.CustomEvent=class{constructor(type,v){this.type=type;Object.assign(this,v)}};globalThis.addEventListener=(n,fn)=>watch(windowListeners,n,fn);
- globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};globalThis.navigator={onLine:true};
+ globalThis.setTimeout=(fn,ms)=>{if(ms===0)Promise.resolve().then(fn);return 0};globalThis.clearTimeout=()=>{};globalThis.navigator={onLine:true};
  globalThis.TextEncoder=class {encode(s){return Uint8Array.from(unescape(encodeURIComponent(s)),x=>x.charCodeAt(0))}};
  globalThis.TextDecoder=class {decode(b){const chunks=[];for(let i=0;i<b.length;i+=16000)chunks.push(String.fromCharCode(...b.subarray(i,i+16000)));return decodeURIComponent(escape(chunks.join('')))}};
+ const b64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';globalThis.atob=s=>{let z='',n=0,b=0;for(const c of s){if(c==='=')break;const i=b64.indexOf(c);if(i<0)throw Error('base64');n=n*64+i;b+=6;if(b>=8){b-=8;z+=String.fromCharCode(n>>>b&255);n&=(1<<b)-1}}return z};
  const src=new TextEncoder().encode(raw);globalThis.digestQ=[];let ix=0;
  crypto.subtle={digest(algo,b){if(algo!=='SHA-256'||b.byteLength>12000000)throw Error('unexpected digest');const bytes=b instanceof Uint8Array?b:new Uint8Array(b);return new Promise(resolve=>{digestQ.push({id:++ix,src:bytes.length===src.length&&bytes.every((v,i)=>src[i]===v),bytes,resolve});});}};
  globalThis.getDigests=()=>digestQ.map(({id,bytes,src})=>[id,src?null:[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')]);
@@ -45,7 +46,7 @@ function attach(lab,bytes,{holdout=true,modules=[],probeExpression='PCG_NATIVE_N
  const sum=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sum,lab.sha);
  const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0);
  lab.runJSON('('+surface.toString()+')()');
- for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
+ for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
   let code=fs.readFileSync(path.join(root,n),'utf8');
   if(holdout&&!modules.includes(n)&&!['navigation-main.js','navigation-bridge.js','nursery-cycle.js','nursery-feed.js'].includes(n))code=maskHistorical(code,n,index);
   lab.runJSON('(()=>{(0,eval)('+JSON.stringify(code)+');return true})()');

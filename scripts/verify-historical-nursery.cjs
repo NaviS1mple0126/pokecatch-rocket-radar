@@ -82,7 +82,7 @@ function scenario(){
  }
  return {sha:build,rows,gifts,readyBoundary,originalDocument:true,throughBridge:!!bridge,series,grant};
 }
-function knownScenario(){
+function knownScenario(packed=false){
  const must=(v,m)=>{if(!v)throw Error(build+': '+m);},b=PCG_NATIVE_NAVIGATION,g=T.Game,c=PCG_NURSERY_CYCLE;
  const fixture=JSON.parse(save);fixture.pension.open.slots=1;runtime.restore(JSON.stringify(fixture));const s=g.S,p=s.pension;
  must(T.Clock.sure&&T.TabLock.mine()&&T.App.current==='adventure','未得到真实场景、原生时钟与页锁');
@@ -95,10 +95,13 @@ function knownScenario(){
  let cfg={scope,queue,parents:[],mode:'train',collectEggs:true,enabled:true,feed:PCG_NURSERY_FEED.normalize()};
  const intent=()=>{const v=state();return c.plan(cfg,{...v,operationIdle:true,userIdle:true,trackingIdle:true,offlineIdle:true},v.observedAt);};
  const collect=intent();must(collect.kind==='collect'&&collect.uid===egg.uid,'真实桥未计划收取 '+JSON.stringify(collect));
- const old=s.stats.hatched,got=b.nurseryEggAction(collect,grant.grant),st=runtime.savedCopy();
+ if(packed)runtime.clock.saveFailuresLeft=1;
+ const old=s.stats.hatched,oldSavedAt=g.savedAt,got=b.nurseryEggAction(collect,grant.grant),st=runtime.savedCopy();
+ if(packed)must(runtime.clock.saveFailuresLeft===0&&JSON.parse(runtime.getSaveRaw(T.CONFIG.SAVE_KEY)).fmt===2&&g.saveFailed===false,'原生压缩落盘回退未实际触发');
  must(got?.called&&got.ok&&got.uid===egg.uid&&st.stats.hatched===old+1&&!st.pension.eggs.some(x=>x.uid===egg.uid)&&st.mons.filter(x=>x.uid===egg.uid&&x.id===490).length===1,'收蛋或原生存储回读失败 '+JSON.stringify(got));
  must(b.nurseryEggAction(collect,grant.grant)?.called===false&&s.stats.hatched===old+1,'重复收取进入原生');
  records.push('collect','saved','replay-refused');
+ const collectSavedAtSameMs=oldSavedAt===g.savedAt;
  const add=intent();must(add.kind==='add'&&add.uid==='bulb','未计划首个入驻 '+JSON.stringify({add,v:state().candidates}));
  const gotA=b.nurseryAdd(add,grant.grant),savedA=runtime.savedCopy();must(gotA?.called&&gotA.ok&&p.mons[0].mon.uid===add.uid&&savedA.pension.mons[0].mon.uid===add.uid&&!savedA.mons.some(m=>m.uid===add.uid),'首个入驻回读失败 '+JSON.stringify(gotA));
  records.push('add','saved');
@@ -125,16 +128,61 @@ function knownScenario(){
  must(nestPlan().kind==='wait','达到保留库存仍未停止');
  b.nurseryDisarm(arm.grant);runtime.restore(JSON.stringify(last));must(g.S.pension.eggs[0].uid===newEgg.uid&&g.itemCount('berry-oran')===8,'重载后蛋/库存不符');
  records.push('save-reloaded','parent-seated','ditto-seated','feed','egg-saved','reserve-held','egg-reloaded');
- return {grant:'生产 nurseryArm 颁发',nativeClock:T.Clock.sure,receipt:true,records};
+ return {grant:'生产 nurseryArm 颁发',nativeClock:T.Clock.sure,receipt:true,packed,collectSavedAtSameMs,records};
 }
-function run(dir,bridge=false,only=null,knownWrites=false,settled=false){
- assert(dir,'需传入公开历史原包目录');
+function persistenceFault(nativeOnly=false){
+ const must=(v,m)=>{if(!v)throw Error(build+': '+m);},b=PCG_NATIVE_NAVIGATION,g=T.Game,c=PCG_NURSERY_CYCLE;
+ const rows=[];
+ for(const kind of ['collect','add','remove','feed'])for(const failure of ['quota','held']){
+  const initial=JSON.parse(save);initial.pension.open.slots=2;runtime.clock.saveDenied=false;g.holdSave(false);runtime.restore(JSON.stringify(initial));g.save();
+  let queue=[{uid:'bulb',target:100}],parents=[],mode='train',egg=null,feed=PCG_NURSERY_FEED.normalize();
+  if(kind==='collect'){egg=g.giftEgg(490);const dt=egg.hatchAt-g.time();runtime.clock.raidTime+=dt;runtime.clock.time+=dt;}
+  if(kind==='remove'){must(g.toPension('bulb'),'准备取回');queue=[{uid:'bulb',target:35}];}
+  if(kind==='feed'){must(g.toPension('squirt')&&g.toPension('ditto'),'准备催果');queue=[];parents=[{uid:'squirt'},{uid:'ditto'}];mode='breed';feed=PCG_NURSERY_FEED.normalize({enabled:true,fruits:{'berry-oran':8}});}
+  must(T.Clock.sure&&T.TabLock.mine()&&g.saveFailed===false,'夹具未处于原生可写状态');
+  const state=()=>b.nurseryCycle([...queue,...parents].map(x=>x.uid),true,true),base=state(),scope=base.scope;
+  const arm=b.nurseryArm(scope,queue,true,parents,mode,feed);must(arm?.ok&&arm.readOnly===nativeOnly,'实际原生授权模式不符');
+  const cfg={scope,queue,parents,mode,collectEggs:true,enabled:true,feed},i=nativeOnly?{kind,uid:kind==='collect'?egg.uid:kind==='feed'?'ditto':'bulb',scope,berry:kind==='feed'?'berry-oran':undefined}:c.plan(cfg,{...base,userIdle:true,operationIdle:true,trackingIdle:true,offlineIdle:true},base.observedAt);
+  must(i.kind===kind,JSON.stringify(i));const old=JSON.stringify(runtime.savedCopy()),liveBefore=JSON.stringify(g.S);
+  if(failure==='quota')runtime.clock.saveDenied=true;else g.holdSave(true);
+  const call=()=>kind==='collect'?b.nurseryEggAction(i,arm.grant):kind==='add'?b.nurseryAdd(i,arm.grant):kind==='remove'?b.nurseryReturn(i,35,arm.grant):b.nurseryFeed(i,arm.grant);
+  let result;
+  if(nativeOnly){
+   // 独立原生 oracle 仅运行内存合成档；不能给正式插件颁发或替换写凭证。
+   must(call()?.called===false,'未登记原生写入意外获授权');
+   if(kind==='collect')result=g.hatchEgg(i.uid);
+   if(kind==='add')result=g.toPension(i.uid);
+   if(kind==='remove')result=g.fromPension(i.uid);
+   if(kind==='feed'){result=g.usePensionBerry(i.berry);g.save();}
+  }else result=call();
+  const same=JSON.stringify(runtime.savedCopy())===old;
+  must(same&&JSON.stringify(g.S)!==liveBefore,'未成功构造原生落盘故障 '+kind+'/'+failure);
+  if(failure==='quota')must(g.saveFailed===true,'原生未报告本地配额故障');
+  if(failure==='held')must(g.saveFailed===false,'持有保存与失败混淆');
+  if(nativeOnly)must(result&&!PCG_NATIVE_EXECUTION_COMPAT.localReceipt(T,g.S,s=>String(s.trainer.id),s=>s.pension),'未持久化的实际原生结果通过本地回执');
+  else must(result?.called&&result.ok===false,'实际未落盘但声明成功 '+kind+'/'+failure+' '+JSON.stringify(result));
+  must(call()?.called===false,'不能以旧凭证触发重复执行');
+  rows.push({kind,failure,called:!nativeOnly,ok:false,oracleOnly:nativeOnly,saveFailed:g.saveFailed,unchangedLocal:true});
+  runtime.clock.saveDenied=false;g.holdSave(false);runtime.restore(old);
+ }
+ return {rows};
+}
+function wireRead(){
+ const g=T.Game,wire=T.SaveWire,key=T.CONFIG.SAVE_KEY,live=JSON.stringify(g.S);
+ const raw=runtime.getSaveRaw(key),sample=JSON.parse(live),packed=wire.pack(sample),decoded=wire.unpack(JSON.parse(JSON.stringify(packed)));
+ if(packed.fmt!==2||!decoded?.trainer||decoded.trainer.id!==g.S.trainer.id||decoded.trainer.since!==g.S.trainer.since||
+    JSON.stringify(decoded.mons.map(m=>[m.uid,m.id,m.level,m.xp]))!==JSON.stringify(g.S.mons.map(m=>[m.uid,m.id,m.level,m.xp]))||
+    JSON.stringify(g.S)!==live||runtime.getSaveRaw(key)!==raw)throw Error(build+': SaveWire 本地独立解包改变存档或身份');
+ return {readOnly:true,packed:true,liveUnchanged:true,storageUnchanged:true};
+}
+function run(dir,bridge=false,only=null,knownWrites=false,settled=false,fault=false,packed=false,nativeOnly=false,wireOnly=false){
+ assert(dir,'需传入公开历史原包目录');if(nativeOnly)assert.equal(only,'ce02d6d06a','原生失败 oracle 独立针对未登记 ce02');
  if(only)assert(builds.includes(only));for(const b of only?[only]:builds){
-  if(knownWrites&&b==='ce02d6d06a'){if(only)throw Error('ce02 未登记，不可测试为已审核写权限');continue;}
-  const file=path.join(dir,'app.'+b+'.js'),lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:knownWrites,modules:knownWrites?['nursery-targets.js','nursery-feed.js']:bridge?[]:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
+  if(knownWrites&&!nativeOnly&&b==='ce02d6d06a'){if(only)throw Error('ce02 未登记，不可测试为已审核写权限');continue;}
+  const file=path.join(dir,'app.'+b+'.js'),lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:knownWrites||wireOnly,modules:knownWrites?['nursery-targets.js','nursery-feed.js']:bridge?[]:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
   const transport=bridge||knownWrites?require('./historical-bridge-harness.cjs').attach(lab,fs.readFileSync(file),{holdout:!knownWrites,...(settled?{probeExpression:'(PCG_NATIVE_NAVIGATION.nurseryFuture([],2), PCG_NATIVE_NAVIGATION.compatStatus())',ready:r=>r?.phase==='complete'}:{})}):undefined;
   if(bridge&&!knownWrites&&!settled)assert.equal(transport.digestCount,1,'未来蛋不应等待无关执行链完成');
-  const result=lab.runJSON('('+(knownWrites?knownScenario:scenario).toString()+')()');if(settled)assert.equal(result.grant?.state,'paused','整包合同完成后仍不可写');console.log(JSON.stringify({sha256:lab.sha,transport,...result}));
+  const result=lab.runJSON('('+(wireOnly?wireRead:fault?persistenceFault:knownWrites?knownScenario:scenario).toString()+')('+JSON.stringify(nativeOnly||packed)+')');if(settled)assert.equal(result.grant?.state,'paused','整包合同完成后仍不可写');console.log(JSON.stringify({sha256:lab.sha,transport,...result}));
  }
 }
-if(require.main===module)run(process.argv[2],(process.argv.includes('--bridge')||process.argv.includes('--settled')),process.argv.find(x=>x.startsWith('--build='))?.slice(8),process.argv.includes('--known-writes'),process.argv.includes('--settled'));module.exports={fixture,scenario,run};
+if(require.main===module)run(process.argv[2],(process.argv.includes('--bridge')||process.argv.includes('--settled')),process.argv.find(x=>x.startsWith('--build='))?.slice(8),(process.argv.includes('--known-writes')||process.argv.includes('--fault')||process.argv.includes('--native-fault')),process.argv.includes('--settled'),(process.argv.includes('--fault')||process.argv.includes('--native-fault')),process.argv.includes('--packed'),process.argv.includes('--native-fault'),process.argv.includes('--wire-read'));module.exports={fixture,scenario,run};

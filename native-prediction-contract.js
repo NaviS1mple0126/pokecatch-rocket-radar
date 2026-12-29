@@ -147,6 +147,22 @@ function seedHash(input){
  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);
  return (4294967296*(2097151&b)+(a>>>0))/9007199254740992;
 }
+// 进化形态索引的无副作用探针：确认当前训练家种子，并选定必入雌性分支的合成 key。
+function evolutionProbe(g,save){
+ try{
+  if(g?.S!==save)return null;const t=save?.trainer,roll=g.fixedRoll;
+  if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||
+   !String(t.id)||!String(t.since)||String(t.id).length>128||String(t.since).length>128)return null;
+  const seed=t.since+':'+t.id;let probe=null,high=false;
+  for(let i=0;i<32;i++){
+   const key='compat-evolution:'+i,expected=seedHash(seed+'|female|'+key+'|0');
+   if(roll('female',key,0)!==expected)return null;
+   if(expected<.5)probe??=key;else high=true;
+   if(probe&&high)break;
+  }
+  return probe&&high&&g.S===save&&g.fixedRoll===roll&&save.trainer===t&&t.since+':'+t.id===seed?probe:null;
+ }catch{return null;}
+}
 function roadRngRuntime(ns,p){
  try{const g=ns.Game,d=Object.getOwnPropertyDescriptor(g,'S');
   if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.nextWild)!==p.next||src(g.shinyRate)!==p.rate||name(g.shinyDone)!==p.done||ns.CONFIG.SHINY_RATE!==1/2048)return false;
@@ -215,6 +231,6 @@ function eggOutcomeRead(save,cfg,egg){
  }catch{return null;}
 }
 function egg(source){const result=eggDetails(source);return result?Object.freeze(result.exports):null;}
-const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,roadRng,roadRngRuntime});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,roadRng,roadRngRuntime,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

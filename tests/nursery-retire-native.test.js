@@ -164,3 +164,23 @@ test('原生收蛋有精确库存回执时，单纯页面刷新异常不应误�
  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);
  assert.deepEqual(h.calls,[['collect','egg']]);
 });
+
+test('本地原生保存回执独立于内存和刷新：旧存档不误报成功，不读取全量存档用于日常状态轮询',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),old=JSON.stringify(h.get());let reads=0;
+ h.native.localStorage.getItem=()=>{reads++;return old;};
+ const s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ assert.equal(reads,0);
+ const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);
+ assert.equal(r.called,true);assert.equal(r.ok,false);assert.equal(reads,1);
+ assert.ok(h.get().mons.some(x=>x.uid==='egg'));assert.equal(JSON.parse(old).mons.some(x=>x.uid==='egg'),false);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);assert.deepEqual(h.calls,[['collect','egg']]);
+});
+
+test('原生报告保存故障时明确不操作，恢复后同方案同 UID 可继续',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ h.namespace.Game.saveFailed=true;const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);
+ assert.equal(r.called,false);assert.equal(r.retryable,true);assert.deepEqual(h.calls,[]);
+ h.namespace.Game.saveFailed=false;
+ const resumed=h.bridge.nurseryEggAction(h.intent(h.bridge.nurseryCycle([],true),'collect'),g.grant);
+ assert.equal(resumed.called,true);assert.equal(resumed.ok,true);assert.deepEqual(h.calls,[['collect','egg']]);
+});

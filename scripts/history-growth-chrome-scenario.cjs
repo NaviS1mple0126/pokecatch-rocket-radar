@@ -29,7 +29,8 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  const buyCfg={...cfg,target:{up:'atk',dn:'def',td:1,boost:.2},allowRainbow:false,maxRainbow:0,maxFlavor:1,reserveFlavor:0,purchaseCaps:{[Np.ITEM.atk]:1}};
  state.tower.eggs=[{}];const pending=nature();expect(!pending.shop?.prices?.[Np.ITEM.atk]&&Np.plan(buyCfg,pending,{now:pending.observedAt}).kind!=='purchase','待领塔蛋时错误补买');
  state.tower.eggs=[];
- // 第一次进入原生塔商店时 Guide.tipFor 可能显示真实新手指引。应保留原生阻塞，不替玩家自动关闭。
+ // 合成进度打开合众后，原生展示可能补全旧徽章/任务记录或出现首次指引。
+ // 必须拒绝使用变化前旧路线凭证；之后模拟正常玩家完成查看，再提出新报价。
  let guideProtected=false;
  if(!game.S.tips?.tower){
   const firstQuote=nature(),firstPlan=Np.plan(buyCfg,firstQuote,{now:firstQuote.observedAt}),firstGrant=N.natureArm(buyCfg);
@@ -37,9 +38,10 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
   const firstRoute=JSON.parse(JSON.stringify(game.S.adv)),beforeTeam=JSON.stringify(game.S.team),beforeRoad=JSON.stringify(game.S.road);
   const refused=N.natureAct(firstPlan.intent,firstGrant.grant),guide=document.querySelector('#modal-root.open .gd-tip-modal .gd-ok');
   const actual=nature(),changes=Object.fromEntries([...new Set([...Object.keys(firstRoute),...Object.keys(game.S.adv)])].filter(k=>JSON.stringify(firstRoute[k])!==JSON.stringify(game.S.adv[k])).map(k=>[k,[JSON.stringify(firstRoute[k])?.slice(0,150),JSON.stringify(game.S.adv[k])?.slice(0,150)]]));
-  expect(refused?.called===false&&guide&&game.S.tower.bp===200&&game.itemCount(Np.ITEM.atk)===0,'原生首次塔页指引未正确保护 '+JSON.stringify({refused,screen:T.App.current,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120),changes,teamSame:beforeTeam===JSON.stringify(game.S.team),roadSame:beforeRoad===JSON.stringify(game.S.road),saveSame:game.S===state,actual:{safe:actual?.safe,reason:actual?.unsafeReason,shop:actual?.shop,mon:actual?.mon,stock:actual?.stock},before:{shop:firstQuote.shop,mon:firstQuote.mon,stock:firstQuote.stock}}));
+  const nativeProgressChanged=Object.keys(changes).length>0&&Object.keys(changes).every(k=>['badges','questFrom'].includes(k));
+  expect(refused?.called===false&&(guide||nativeProgressChanged)&&game.S.tower.bp===200&&game.itemCount(Np.ITEM.atk)===0,'原生首次塔页进度/提示未正确保护 '+JSON.stringify({refused,screen:T.App.current,modal:document.querySelector('#modal-root.open')?.textContent?.slice(0,120),changes,teamSame:beforeTeam===JSON.stringify(game.S.team),roadSame:beforeRoad===JSON.stringify(game.S.road),saveSame:game.S===state,actual:{safe:actual?.safe,reason:actual?.unsafeReason,shop:actual?.shop,mon:actual?.mon,stock:actual?.stock},before:{shop:firstQuote.shop,mon:firstQuote.mon,stock:firstQuote.stock}}));
   guideProtected=true;N.natureDisarm(firstGrant.grant);
-  guide.click();await sleep(100);expect(!document.querySelector('#modal-root.open'),'原生指引未正常关闭');
+  if(guide){guide.click();await sleep(100);expect(!document.querySelector('#modal-root.open'),'原生指引未正常关闭');}
   T.App.show('adventure');game.S.adv.paused=true;
  }
  const quote=nature(),purchase=Np.plan(buyCfg,quote,{now:quote.observedAt}),grant=N.natureArm(buyCfg);
