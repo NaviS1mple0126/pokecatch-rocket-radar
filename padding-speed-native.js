@@ -9,7 +9,7 @@ const validPrefs=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
 const same=(a,b)=>validPrefs(a)&&validPrefs(b)&&keys.every(k=>a[k]===b[k]);
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const special=x=>!x||['phenom','event','way','special','megaRaid','static','roam','roamer','league','leagueElite','zone','elite','tower','boss','raid','reward','spirit','chroma','nocatch'].some(k=>x[k]);
-function create({getNamespace,context,scopeOf,verify,authorized=()=>false,manualVerified=()=>false,sourceReady,hasModal,canShow=page=>Array.from(root.document?.querySelectorAll?.('#side [data-screen="'+page+'"]')||[]).some(el=>el.isConnected!==false&&!el.hidden&&!el.disabled&&!el.classList?.contains('locked')),clock=Date.now,mono=()=>root.performance.now(),document=root.document,listen=true}){
+function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null,authorized=()=>false,manualVerified=()=>false,sourceReady,hasModal,canShow=page=>Array.from(root.document?.querySelectorAll?.('#side [data-screen="'+page+'"]')||[]).some(el=>el.isConnected!==false&&!el.hidden&&!el.disabled&&!el.classList?.contains('locked')),clock=Date.now,mono=()=>root.performance.now(),document=root.document,listen=true}){
  let pending=null,session=null,terminal=null,activity=mono(),pointer=null,pointers=new Set(),setting=false,watchdog=null,gesture=null;
  const elapsed=()=>mono(),idle=()=>!pointers.size&&elapsed()-activity>=POLICY.idle;
  const ns=()=>getNamespace(),prefs=perf=>{
@@ -122,7 +122,7 @@ function create({getNamespace,context,scopeOf,verify,authorized=()=>false,manual
  function prepare(request,c){
   if(session)return reply('速度学习仍在运行',{active:true,token:session.token});
   if(!authorized()||!validToken(request.token)||!originOK(c,request)||!currentReady(c)||!idle()||request.allow!==true||!battle(c))
-   return reply(!verify()?'当前游戏版本速度学习规则待核实':!canShow('adventure')||!canShow('map')?'原生战斗或进度入口暂不可用':!idle()?'停手5秒后再学习':'等待普通垫步、最快速度和前台游戏');
+   return reply(!verify()?(verificationReason()||'当前游戏版本速度学习规则待核实'):!canShow('adventure')||!canShow('map')?'原生战斗或进度入口暂不可用':!idle()?'停手5秒后再学习':'等待普通垫步、最快速度和前台游戏');
   const n=ns(),before=prefs(n.Perf);if(!before)return reply('原生动画偏好待核实');
   pending={token:request.token,scope:request.scope,K:request.K,before,at:elapsed(),perf:n.Perf,get:n.Perf.get,set:n.Perf.set};
   terminal=null;return reply('已读取原生动画偏好',{prepared:true,token:request.token,before});

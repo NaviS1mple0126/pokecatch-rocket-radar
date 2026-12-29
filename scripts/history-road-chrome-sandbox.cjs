@@ -78,6 +78,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   const rootProxy=new actualProxy(Object.create(null),{get(_,k){
     if(k==='top')return rootProxy;if(k==='location')return originProjection;if(k==='fetch')return async(u,o)=>{
       expect(u===url&&o?.mode==='same-origin'&&o?.cache==='only-if-cached'&&o?.redirect==='error'&&o?.credentials==='same-origin','非历史本机缓存读取');
+      if(data.cacheMiss)return new Response(null,{status:504});
       const body=new Response(raw);Object.defineProperty(body,'url',{value:url});return body;
     };
     const v=window[k];return typeof v==='function'&&['addEventListener','removeEventListener','setTimeout','clearTimeout','getComputedStyle','requestAnimationFrame'].includes(k)?v.bind(window):v;

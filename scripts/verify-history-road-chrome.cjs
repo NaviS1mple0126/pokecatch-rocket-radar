@@ -47,7 +47,7 @@ function parentHarness(){
      finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
     };
     addEventListener('message',receive);
-    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,styles,mode:config.mode,freeze:item.freeze},'*'),{once:true});
+    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,styles,mode:config.mode,cacheMiss:config.cacheMiss,freeze:item.freeze},'*'),{once:true});
     document.body.append(frame);
    });
    rows.push(row);window.historyProgress=rows;
@@ -116,7 +116,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
   assert(freeze,'真实原生官方冻结步骤未定位');return {name,sha,freeze};
  });
- return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main),styles}};
+ return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,cacheMiss:mode==='padding-speed'&&process.env.PCG_HISTORY_CACHE_MISS==='1',vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main),styles}};
 }
 async function main(){
  const [bootPath,vendorPath,...apps]=process.argv.slice(2);assert(bootPath&&vendorPath&&apps.length,'需要公开 boot、vendor 和至少一个历史 app');
@@ -169,7 +169,7 @@ async function main(){
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
    }
   }else rows=await pendingRows;
-  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows,screenshots};
+  const report={cacheMiss:config.cacheMiss,fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows,screenshots};
   const file=process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json');fs.writeFileSync(file,JSON.stringify(report,null,2));
   console.log('HISTORY_ROAD_REPORT',file,JSON.stringify(report));await call('Browser.close');assert(rows.every(r=>r.result?.strict===true),'尚无完整历史正向证据');
  }finally{ws?.close();browser.kill();console.log('隔离测试目录：'+temp);}

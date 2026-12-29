@@ -492,7 +492,9 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  const review={id:'offline:review',target:'quick-offline',text:'离线结算待核对',priority:2};
  view.render(snapshot([]),null,{...overview,alerts:[...overview.alerts,review]},'a');
  assert.equal(get('alert-text').textContent,'离线结算待核对　›');assert.ok(ui.markup.indexOf('id="pc-today-alerts"')<ui.markup.indexOf('id="pc-today-title"'));
- assert.ok(ui.markup.indexOf('id="pc-today-legend-card"')<ui.markup.indexOf('id="pc-today-evolution"'));
+ const evolution=ui.markup.indexOf('id="pc-today-evolution"');
+ assert.ok(ui.markup.indexOf('id="pc-today-legend-card"')<ui.markup.indexOf('id="pc-today-check-title"'));
+ assert.ok(ui.markup.indexOf('id="pc-today-check-title"')<evolution&&evolution<ui.markup.indexOf('id="pc-today-idle"'));
  assert.equal(get('harvest-recent').hidden,false);
  view.render(snapshot([]),null,{...overview,harvest:{...harvest,partial:true}},'a');assert.equal(get('harvest-total').textContent,'已记录 2 只');assert.equal(get('harvest-dex').textContent,'新增异色图鉴 +1');assert.match(get('harvest-coverage').textContent,/记录不完整.*可能低于实际收获/);assert.ok(ui.markup.slice(ui.markup.indexOf('id="pc-today-sources"')).includes('id="pc-today-harvest-coverage"'));
  view.render(snapshot([]),null,overview,'a');get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);

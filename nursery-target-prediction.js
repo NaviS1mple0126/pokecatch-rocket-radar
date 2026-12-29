@@ -470,12 +470,13 @@ async function cachedBytes(env,url){
  let r;
  if(env.caches?.match)try{r=await env.caches.match(url,{ignoreVary:true});}catch{/* Cache Storage unavailable */}
  if(!r&&!env.navigator?.serviceWorker?.controller&&env.fetch)
-  r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});
- if(!r?.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)return null;
- const reader=r.body?.getReader();if(!reader)return null;
+  try{r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});}catch{return null;}
+ if(!r||r.status===504)return null;
+ if(!r.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)throw Error('本机缓存响应不匹配');
+ const reader=r.body?.getReader();if(!reader)throw Error('本机缓存缺少正文');
  const chunks=[];let size=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;
-   if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();return null;}chunks.push(value);}}
+   if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();throw Error('本机缓存长度异常');}chunks.push(value);}}
  finally{reader.releaseLock();}
  const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}return data;
 }
@@ -513,7 +514,16 @@ function bind(url,ns){
   let bytes;
   try{bytes=await cachedBytes(root,url);}catch{if(!disposed&&round===epoch)problem='无法读取本机游戏缓存';}
   if(disposed||round!==epoch)return;
-  if(!bytes){retry('cache',problem||'等待本机游戏缓存',round);return;}
+  if(problem&&profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
+  if(!bytes){
+   if(!problem&&reviewed('padding')&&!profiles?.paddingSpeed){
+    const speed=await root.PCG_NATIVE_PADDING_CONTRACT?.cachedSpeedFallback?.(ns,build);
+    if(disposed||round!==epoch)return;
+    if(speed)profiles={...profiles,paddingSpeed:speed};
+   }
+   retry('cache',problem||'等待本机游戏缓存',round);return;
+  }
+  if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
   // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
   try{const result=await inspect(bytes,build,p=>{if(!disposed&&round===epoch)profiles=p;});if(disposed||round!==epoch)return;profiles=result;}
   catch(error){if(disposed||round!==epoch)return;if(error?.code==='PCG_VERIFY_BUSY'){retry('busy','本机正在核验其他构建',round);return;}

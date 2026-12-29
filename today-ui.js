@@ -409,15 +409,15 @@
       <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
       <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
     </button>`:''}`).join('')}</section>
-  <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
-    <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
-    <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
-  </aside>
   <div class="pc-launch" role="group" aria-label="养成、排行与图鉴快捷入口">
     ${TOOLS.map(([id,label,fallback])=>`<button type="button" id="pc-today-tool-${id}"><span aria-hidden="true">${gameIcon(id,fallback)}</span>${label}</button>`).join('')}
   </div>
   <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
     <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>
+    <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
+      <button id="pc-today-evolution-first" type="button" class="pc-today-alert-link"><span id="pc-today-evolution-icon" class="pc-today-alert-icon" aria-hidden="true"></span><span id="pc-today-evolution-text"></span></button>
+      <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
+    </aside>
     <p id="pc-today-idle" class="pc-today-quiet" hidden></p>
     <ul class="pc-today-tasks" id="pc-today-group-active" aria-label="待处理任务">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}${TASKS.map(rowMarkup).join('')}</ul>
     <div class="pc-today-chips" role="group" aria-label="其他任务分组">${FOLDS.map(([id,label])=>`<button type="button" class="pc-today-chip" id="pc-today-summary-${id}" aria-expanded="false" aria-controls="pc-today-fold-${id}" hidden>${label}</button>`).join('')}</div>

@@ -244,10 +244,34 @@ async function speed(source,p){
 }
 const battleAnimations=Object.freeze(['atk','capture','evo','intro','reward','alive','banner']);
 const animationKeys=Object.freeze(['atk','capture','evo','intro','reward','weather','glint','alive','banner','bg']);
+// 仅在本地缓存缺失时使用已审查构建的运行函数摘要。顺序与历史原包回放一致，App.show 只计算一次。
+const reviewedSpeed=Object.freeze({
+ "443c0fff1a":"9b9b3058b7051eb7373389c26f2e085b0e9b669e254be5edef9ef29bd7c43223",
+ "a01ad7ce1a":"09cb54f3e6af8497aaa061c167eccce4102c95b90a9154381803db566baadec8",
+ "a8d6877e98":"2ae179c1ec0f25be5b1114ded3ef9d03db420b2a44c939f94ec69b8639d43f47",
+ "a1d85fb417":"c03ba962c9a51cfb67dc0b312ae828aa3f3116fc3eade8ec072bf60fc559c2fa"
+});
+function speedFunctions(ns){
+ const padding=references(ns);
+ return [ns.Perf.get,ns.Perf.set,ns.Perf.on,ns.App.show,Object.getOwnPropertyDescriptor(ns.App,'current').get,
+  ns.Options.open,...padding.slice(0,6),...padding.slice(7,11)];
+}
+async function cachedSpeedFallback(ns,build){
+ try{
+  if(!Object.hasOwn(reviewedSpeed,build))return null;
+  const functions=speedFunctions(ns),texts=functions.map(fn=>Function.prototype.toString.call(fn));
+  const bytes=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(texts)));
+  const digest=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+  if(digest!==reviewedSpeed[build])return null;
+  const [get,set,on,show,current,open]=texts;
+  return {functions,perf:{get,set,on},app:{name:functions[3].name,tail:show},current,manual:{name:functions[5].name,tail:open}};
+ }catch{return null;}
+}
 const speedRuntimeCache=new WeakMap();
 function speedRuntime(ns,proof){
  try{
   if(!proof||!ns?.Perf||!ns.App||!Array.isArray(ns.Perf.ANIM)||ns.Perf.ANIM.join('|')!==animationKeys.join('|'))return null;
+  if(proof.functions&&speedFunctions(ns).some((fn,i)=>fn!==proof.functions[i]))return null;
   const show=ns.App.show,getter=Object.getOwnPropertyDescriptor(ns.App,'current')?.get,toString=f=>typeof f==='function'?Function.prototype.toString.call(f):'';
   const refs=[ns.Perf,ns.Perf.get,ns.Perf.set,ns.Perf.on,ns.Perf.ANIM,ns.App,show,getter],old=speedRuntimeCache.get(ns);
   if(old&&old.proof===proof)return old.refs.every((x,i)=>x===refs[i])?refs:null;
@@ -259,7 +283,7 @@ function speedRuntime(ns,proof){
 function speedManual(ns){
  try{const p=speedRuntimeCache.get(ns)?.proof?.manual,f=ns.Options?.open;return !!(p&&typeof f==='function'&&f.name===p.name&&p.tail.startsWith(Function.prototype.toString.call(f)));}catch{return false;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile,speed,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

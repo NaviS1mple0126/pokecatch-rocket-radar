@@ -938,7 +938,7 @@
   }
   let candyNativeInstance=null,natureNativeInstance=null,paddingSpeedInstance=null,candyUiInstance=null;
   function paddingSpeedNative(){return paddingSpeedInstance||=root.PCG_PADDING_SPEED_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    verify:()=>!!verified('paddingSpeed')&&paddingVerified(),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:()=>nurserySourceReady(),hasModal});}
+    verify:()=>!!verified('paddingSpeed')&&paddingVerified(),verificationReason:()=>compatReason('paddingSpeed')||compatReason('padding'),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:()=>nurserySourceReady(),hasModal});}
   let activeScope=null,accountEpoch=null;
   function revokeAccountGrants(){
     paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();

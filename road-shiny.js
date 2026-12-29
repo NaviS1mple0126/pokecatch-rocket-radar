@@ -31,15 +31,16 @@
   /* ------------------------------------------------------------------ *
    * 0. 与游戏逐位一致的哈希(和 underground-forecast.js / content.js 同一份)
    * ------------------------------------------------------------------ */
+  var multiply32 = Math.imul;
   function hash(text) {
     var i = 1779033703 ^ (24348 << 16 | 41597);
     var k = 3144134277 ^ (15337 << 16 | 49222);
     for (var p = 0; p < text.length; p++) {
       var ch = text.charCodeAt(p);
-      i = Math.imul(i ^ ch, 2654435761); k = Math.imul(k ^ ch, 1597334677);
+      i = multiply32(i ^ ch, 2654435761); k = multiply32(k ^ ch, 1597334677);
     }
-    i = Math.imul(i ^ i >>> 16, 2246822507) ^ Math.imul(k ^ k >>> 13, 3266489909);
-    k = Math.imul(k ^ k >>> 16, 2246822507) ^ Math.imul(i ^ i >>> 13, 3266489909);
+    i = multiply32(i ^ i >>> 16, 2246822507) ^ multiply32(k ^ k >>> 13, 3266489909);
+    k = multiply32(k ^ k >>> 16, 2246822507) ^ multiply32(i ^ i >>> 13, 3266489909);
     return (4294967296 * (2097151 & k) + (i >>> 0)) / 9007199254740992;
   }
   /* 与游戏 fixedRoll("wild", k) 等价:sub 固定 0 */
