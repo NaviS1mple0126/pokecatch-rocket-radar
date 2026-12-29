@@ -20,19 +20,20 @@ test('自有个体静态合同：绑定导出/索引/道具账本；自有 UID �
  assert.ok(A.ownedProof(source.replace('sim&&find(key)||t.FriendLend','t.FriendLend')));assert.ok(A.ownedProof(source+'/* 新文案 */'));
  const same={...g,getMon:k=>g.getMon(k)};assert.equal(A.ownedRuntime({Game:same},proof),false);
 });
-function setup({defer=false}={}){
+function setup({defer=false,deferFull=false}={}){
  const account={trainer:{id:1,since:20},adv:{chapter:0},wildN:0,team:['own'],pension:{mons:[],eggs:[]},mons:[
   {uid:'own',id:4,level:5,shiny:true},{uid:'clone',id:1,level:6,shiny:false},{uid:'clone',id:2,level:6,shiny:false},
   {uid:'f:own',id:3,level:7,shiny:false},{uid:'away',id:5,level:8,shiny:false}],under:{slots:[{mons:['away']}]},items:{'rare-candy':7}};
  const {g,source}=fixture(account),bytes=Buffer.from(source),build=hash(bytes).slice(0,10);
- let savedRelease,reads=0;
+ let savedRelease,fullRelease,reads=0;
  const h=nurseryHarness({build,beforeCapture(n){
   for(const [k,v] of Object.entries({crypto:crypto.webcrypto,TextEncoder,TextDecoder}))n[k]=v;
   n.fetch=async url=>{reads++;if(defer)await new Promise(r=>{savedRelease=r;});return {ok:true,status:200,url,headers:{get:()=>null},body:new Blob([bytes]).stream()};};
   for(const f of ['native-capabilities.js','nursery-target-prediction.js','candy-planner.js','candy-native.js'])vm.runInContext(contents(f),n);
+  if(deferFull)n.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>new Promise(resolve=>{fullRelease=resolve;})};
  }});
  const ns=h.namespace;Object.defineProperties(ns.Game,Object.getOwnPropertyDescriptors(g));
- return {h,ns,account,build,reads:()=>reads,release:()=>savedRelease?.()};
+ return {h,ns,account,build,reads:()=>reads,release:()=>savedRelease?.(),releaseFull:()=>fullRelease?.(null),fullPending:()=>!!fullRelease};
 }
 test('未登记构建的真实 MAIN 桥：只恢复糖果页唯一自有库存和数量，隔离冲突，拒绝消费与寄放',async()=>{
  const x=setup(),{h}=x,scope=h.bridge.liveScope();
@@ -129,6 +130,16 @@ test('经验独立合同：两个地区、多段成长、全阶级和上限、�
  }
  const other=source.replace('sim&&find(key)||t.FriendLend','t.FriendLend');assert.ok(A.xpProof(other));assert.equal(A.ownedProof(source.replace('mon.uid===key','mon.id===key')),null);
 });
+test('原生地区表尾部的未开放世代只是装饰：不抹去糖果经验；异常条目仍不可用',()=>{
+ const {s,ns}=xpFixture(),rows=ns.STORY.REGIONS,placeholder={name:'Alola',gen:'VII',color:'#ee8130'};
+ const expected=A.xpReader(ns,s)({level:11,rank:0,xp:5});
+ rows.push(placeholder);assert.deepEqual(A.xpReader(ns,s)({level:11,rank:0,xp:5}),expected);
+ for(const malformed of [{...placeholder,base:20},{...placeholder,open:true},{...placeholder,xp:2},{...placeholder,ace:[1,2]},
+  Object.assign(Object.create({base:20}),placeholder),{},null]){
+  rows.push(malformed);assert.equal(A.xpReader(ns,s),null);rows.pop();
+ }
+ s.link={from:'Alola',side:'from'};assert.equal(A.xpReader(ns,s),null);
+});
 test('玩家的糖果名单：只读经验进度接入实际库存入口；没有培养授权，等级和道具维持原样',()=>{
  const {ns,s}=xpFixture(),model=fixture(s),mon={uid:'synthetic',id:4,rank:0,level:1,xp:3,shiny:false};
  Object.assign(s,{mons:[mon],team:[mon.uid],items:{'rare-candy':4},link:{side:'from',from:'kanto'}});
@@ -183,4 +194,37 @@ test('未登记的同作用域命名空间重命名仍可只读；配置、索�
  }
  assert.equal(A.ownedProof(renamed.replace('newNamespace.CandyRun','other.CandyRun')),null);
  assert.equal(A.xpProof(renamed.replace('newNamespace.STORY.REGIONS[0]','other.STORY.REGIONS[0]')),null);
+});
+
+test('浏览器往返缓存：页面挂起不可操作；同构建同运行实例返回后按需恢复；真实模块替换保持拒绝',async()=>{
+ const x=setup(),h=x.h,scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0});
+ // 本例是整轮静态证明已完成；部分读证明提前可用不代表其余合同均完成。
+ read();await delay(()=>h.bridge.compatStatus().phase==='complete'&&read()?.readOnly);assert.ok(h.bridge.read(true));
+ h.pageEvent('pagehide',true);assert.equal(h.bridge.read(),null);assert.equal(h.bridge.compatStatus(),null);
+ assert.equal(h.bridge.commit(0,()=>true,()=>true).clicked,false);assert.deepEqual(h.calls,[]);
+ h.pageEvent('pageshow',true);assert.ok(read()?.readOnly);assert.equal(x.reads(),1,'同源静态证明可以复用');
+ h.pageEvent('pagehide',true);assert.equal(h.bridge.read(),null);x.ns.Game.getMon=()=>null;
+ h.pageEvent('pageshow',true);assert.equal(read(),null);assert.equal(h.bridge.compatStatus().capabilities.find(c=>c.capability==='ownedRoster').state,'paused');
+ h.pageEvent('pagehide',false);h.pageEvent('pageshow',true);assert.equal(h.bridge.read(),null);assert.equal(h.bridge.compatStatus(),null);assert.deepEqual(h.calls,[]);
+});
+
+test('往返缓存中旧异步核验回包不能自动授权，返回后重新取得本轮证据',async()=>{
+ const x=setup({defer:true}),h=x.h,scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0});
+ read();await delay(()=>x.reads()===1);
+ h.pageEvent('pagehide',true);x.release();await new Promise(r=>setTimeout(r,30));
+ // 绕过隔离桥直接发送请求，MAIN 也不能在挂起时执行。
+ h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify({id:999,command:'snapshot'})}));
+ assert.equal(h.replies.at(-1).result.available,false);
+ h.pageEvent('pageshow',true);assert.equal(h.bridge.compatStatus().capabilities.find(c=>c.capability==='ownedRoster').state,'idle');
+ assert.equal(read(),null);await delay(()=>x.reads()===2);assert.equal(read(),null);x.release();
+ await delay(()=>read()?.readOnly);assert.equal(x.reads(),2);assert.deepEqual(h.calls,[]);
+});
+
+test('已实际完成的独立静态证明在未完成整轮且页面恢复后可复用，旧回包仍不能授新权限',async()=>{
+ const x=setup({deferFull:true}),h=x.h,scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0});
+ read();await delay(()=>read()?.readOnly&&x.fullPending());assert.equal(h.bridge.compatStatus().phase,'checking');
+ h.pageEvent('pagehide',true);assert.equal(h.bridge.read(),null);h.pageEvent('pageshow',true);
+ assert.ok(read()?.readOnly,'已核实静态来源被无关页面状态错误丢弃');
+ x.releaseFull();await delay(()=>h.bridge.compatStatus().phase==='complete');
+ assert.equal(h.bridge.candyArm({scope,uid:'own'}).ok,false);assert.deepEqual(h.calls,[]);
 });

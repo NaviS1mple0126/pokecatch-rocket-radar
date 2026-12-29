@@ -99,7 +99,8 @@
 #pc-hud #pc-road-controls #pc-route-controls .pc-road-route-prefs { display:flex;gap:7px; }
 #pc-hud #pc-road-controls #pc-route-controls :is(.pc-road-pref,#pc-padding-chapter-field) { display:flex;flex:1;align-items:center;min-width:0;gap:4px;white-space:nowrap;font-size:13px; }
 #pc-hud #pc-road-controls #pc-padding-fields { padding:0;margin:4px 0 0;border:0; }
-#pc-hud #pc-road-controls #pc-padding-fields:has([hidden]),#pc-hud #pc-road-controls [hidden] { display:none!important; }
+#pc-hud #pc-road-controls [hidden] { display:none!important; }
+#pc-hud #pc-road-controls #pc-padding-speed-status { flex:1 1 100%;min-width:0; }
 #pc-hud #pc-road-panel #pc-road-controls select { flex:1;min-width:0;width:100%;height:34px;min-height:34px;padding:3px 5px;border:1px solid var(--pc-line);border-radius:6px;color:var(--pc-text);background:var(--pc-bg); }
 #pc-hud #pc-road-controls #pc-road-task-detail { order:2;flex:none;min-height:34px;padding:3px 8px;border:1px solid var(--pc-line);border-radius:6px;background:var(--pc-card-fill);color:var(--pc-text);white-space:nowrap; }
 #pc-hud #pc-road-controls #pc-pace { grid-column:1;grid-row:2;min-width:0;font-size:12.5px;color:var(--pc-muted);margin:0; }

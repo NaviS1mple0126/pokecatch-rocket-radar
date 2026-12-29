@@ -1,0 +1,1658 @@
+{
+  "baseline": "正式7.1.12 f19918b",
+  "candidate": "8.0.0集成运行逻辑（候选469f560，后续仅样式/验证工具/更新器改动）",
+  "pairs": [
+    {
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2494,
+            "cpuMs": 3163,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 3310,
+            "cpuMs": 3825,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 48,
+            "cpuMs": 62
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 111,
+            "cpuMs": 446
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 4,
+            "cpuMs": 9
+          }
+        ]
+      },
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1706,
+            "cpuMs": 2241,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2821,
+            "cpuMs": 3193,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 19,
+            "cpuMs": 22
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 40,
+            "cpuMs": 109
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 15,
+            "cpuMs": 16
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1402,
+            "cpuMs": 1872,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 4011,
+            "cpuMs": 4395,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 42,
+            "cpuMs": 45
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 86,
+            "cpuMs": 188
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 4,
+            "cpuMs": 4
+          }
+        ]
+      },
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1486,
+            "cpuMs": 2001,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2911,
+            "cpuMs": 3146,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 24,
+            "cpuMs": 27
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 70,
+            "cpuMs": 211
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 7,
+            "cpuMs": 8
+          }
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1041,
+            "cpuMs": 1651,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2277,
+            "cpuMs": 2446,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 43,
+            "cpuMs": 52
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 16,
+            "cpuMs": 69
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 6,
+            "cpuMs": 7
+          }
+        ]
+      },
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 798,
+            "cpuMs": 996,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1554,
+            "cpuMs": 1726,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 23,
+            "cpuMs": 28
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 63,
+            "cpuMs": 199
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 7,
+            "cpuMs": 8
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 893,
+            "cpuMs": 1185,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2309,
+            "cpuMs": 2496,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 17,
+            "cpuMs": 22
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 18,
+            "cpuMs": 72
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 8,
+            "cpuMs": 10
+          }
+        ]
+      },
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 715,
+            "cpuMs": 987,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2271,
+            "cpuMs": 2491,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 22,
+            "cpuMs": 26
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 66,
+            "cpuMs": 252
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 4,
+            "cpuMs": 4
+          }
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 999,
+            "cpuMs": 1645,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1795,
+            "cpuMs": 1959,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 16,
+            "cpuMs": 21
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 26,
+            "cpuMs": 125
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 5,
+            "cpuMs": 9
+          }
+        ]
+      },
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 970,
+            "cpuMs": 1283,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2475,
+            "cpuMs": 2765,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 19,
+            "cpuMs": 22
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 125,
+            "cpuMs": 381
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 10,
+            "cpuMs": 11
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1498,
+            "cpuMs": 2022,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2014,
+            "cpuMs": 2284,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 14,
+            "cpuMs": 17
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 44,
+            "cpuMs": 133
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 8,
+            "cpuMs": 12
+          }
+        ]
+      },
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1033,
+            "cpuMs": 1348,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1840,
+            "cpuMs": 2067,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 18,
+            "cpuMs": 24
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 62,
+            "cpuMs": 208
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 5,
+            "cpuMs": 7
+          }
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1522,
+            "cpuMs": 1877,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1855,
+            "cpuMs": 2016,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 15,
+            "cpuMs": 21
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 45,
+            "cpuMs": 118
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 6,
+            "cpuMs": 7
+          }
+        ]
+      },
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 850,
+            "cpuMs": 1133,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1994,
+            "cpuMs": 2176,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 26,
+            "cpuMs": 31
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 17,
+            "cpuMs": 66
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 7,
+            "cpuMs": 9
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1185,
+            "cpuMs": 1584,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2194,
+            "cpuMs": 2420,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 20,
+            "cpuMs": 27
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 23,
+            "cpuMs": 116
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 7,
+            "cpuMs": 8
+          }
+        ]
+      },
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 989,
+            "cpuMs": 1343,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2668,
+            "cpuMs": 3092,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 17,
+            "cpuMs": 21
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 23,
+            "cpuMs": 57
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 4,
+            "cpuMs": 5
+          }
+        ]
+      }
+    },
+    {
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 778,
+            "cpuMs": 986,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1668,
+            "cpuMs": 1838,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 34,
+            "cpuMs": 39
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 17,
+            "cpuMs": 68
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 9,
+            "cpuMs": 10
+          }
+        ]
+      },
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1026,
+            "cpuMs": 1189,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 1807,
+            "cpuMs": 1962,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 312,
+            "cpuMs": 354
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 62,
+            "cpuMs": 214
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 14,
+            "cpuMs": 17
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 769,
+            "cpuMs": 1257,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 2083,
+            "cpuMs": 2355,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 46,
+            "cpuMs": 57
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 9,
+            "elapsedMs": 81,
+            "cpuMs": 258
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 10,
+            "cpuMs": 12
+          }
+        ]
+      },
+      "candidate": {
+        "road": [
+          {
+            "startAt": 1798113600000,
+            "roadVisible": false,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 735,
+            "cpuMs": 1155,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 10,
+            "predict": 126,
+            "probe": 173,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          },
+          {
+            "startAt": 1798113600000,
+            "roadVisible": true,
+            "monCount": 1375,
+            "encounters": 10,
+            "elapsedMs": 3319,
+            "cpuMs": 3587,
+            "scan": 10,
+            "firstBase": 101,
+            "lastBase": 110,
+            "inventory": 10,
+            "planning": 10,
+            "routeLookups": 20,
+            "candidateDOM": 10,
+            "predict": 126,
+            "probe": 193,
+            "snapshot": 19,
+            "track": "火箭队 · 小拳石｜目标暂存，最近已知入图点距 3287 场；临近重新核对时段、天气和路线",
+            "status": "正在核实当前账号设置"
+          }
+        ],
+        "hud": [
+          {
+            "scenario": "无可执行路闪目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 63,
+            "cpuMs": 75
+          },
+          {
+            "scenario": "已有可执行目标，面板收起",
+            "counts": {
+              "nativeRead": 20,
+              "diagnostic": 0,
+              "candidateDOM": 0,
+              "nurseryCycle": 9,
+              "natureScope": 0
+            },
+            "probe": 20,
+            "snapshot": 10,
+            "elapsedMs": 79,
+            "cpuMs": 212
+          },
+          {
+            "scenario": "培育屋隐藏且未托管，合成1200+库存",
+            "fullNurseryCycle": 0,
+            "lightScope": 9,
+            "elapsedMs": 3,
+            "cpuMs": 4
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": {
+    "baselineMedian": 998,
+    "candidateMedian": 1016,
+    "improvement": -0.018036072144288578,
+    "baselineRange": [
+      769,
+      1706
+    ],
+    "candidateRange": [
+      715,
+      2494
+    ]
+  },
+  "visible": {
+    "baselineMedian": 2138.5,
+    "candidateMedian": 2274,
+    "improvement": -0.06336216974514847,
+    "baselineRange": [
+      1554,
+      4011
+    ],
+    "candidateRange": [
+      1668,
+      3319
+    ]
+  },
+  "targets": {
+    "hiddenNoRegression": false,
+    "visible25Percent": false
+  },
+  "complete": true,
+  "fixture": "合成存档1375只、10次真实插件路闪推进；10组交替测量，不是玩家实机FPS"
+}

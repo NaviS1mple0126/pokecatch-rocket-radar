@@ -474,20 +474,34 @@
       lookup(query){return query?.exact?selectExact(query.id,query.scope,query):startLookup(query);},
       bindSearch, showPick, setMode, localInput, clearQuery, selectExact, suggestions, nearPreview, get allMode(){return allMode;},get recent(){return [...recent];},get savedQuery(){return savedQuery;},get exact(){return lookup?.exact===true;},get exactRunning(){return lookup?.existingAutomation===true;}, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null||!!lookup||browse?.source==='explicit' && browse.id==null; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
-  function createFixedSearch(){
-    let key='',cursor=null;
+  // 游标只越过已排除的闪点；“找到”还不代表预约已接稳该点。
+  function createFixedSearch(clock=Date.now){
+    let key='',owner=null,cursor=null,failure=null;
+    const waitFor=(K,reason)=>({waiting:true,reason:'闪点 K '+K+' '+reason+'，保留目标，稍后自动复核'});
+    function defer(K,reason) {
+      const delay=failure?.K===K?Math.min(30000,failure.delay*2):1000;
+      failure={K,reason,delay,retryAt:clock()+delay};return waitFor(K,reason);
+    }
     return ({record,scope,base,scan,odds,contextKey,routeFor,enrich})=>{
-      if(!record?.fixedTarget||record.scope!==scope||!knownId(record.id)||!record.needsNext)return null;
+      if(!record?.fixedTarget||record.scope!==scope||!knownId(record.id)||!record.needsNext||
+        record.paused||record.armed||record.entered||!Number.isSafeInteger(base)||base<record.lastBase)return null;
       const nextKey=JSON.stringify([scope,record.id,record.K,record.allowRandom,contextKey]);
-      if(nextKey!==key){key=nextKey;cursor=record.K;}
+      if(nextKey!==key||owner!==record){key=nextKey;owner=record;cursor=record.K;failure=null;}
       const hits=(scan.merged||[]).filter(h=>base+h.gap>cursor&&base+h.gap>=base&&odds.next({...scan,merged:[h]})).slice(0,4);
       for(const hit of hits){
         const K=base+hit.gap;
+        if(failure?.K===K&&clock()<failure.retryAt)return waitFor(K,failure.reason);
         try{
           const row=routeFor(hit).species.find(r=>r.id===record.id&&odds.eligible(r.chId,hit.tier)),safe=row&&exactRow(row,base,record.allowRandom===true);
-          if(safe){const checked=enrich({...safe,K});if(root.PCG_HUD_UI.actionable(checked,base)){cursor=K;return{row:checked,K,tier:hit.tier};}}
-          cursor=K;
-        }catch{return{unknown:true,reason:'同目标下一闪点计算失败，未核实，不自动切换'};}
+          if(safe){
+            const checked=enrich({...safe,K});
+            if(checked.captureOutcome?.state==='unknown')return defer(K,'的投球条件待核实');
+            if(root.PCG_HUD_UI.actionable(checked,base)){failure=null;return{row:checked,K,tier:hit.tier};}
+          }
+          cursor=K;failure=null;
+        }catch{
+          return defer(K,'的路线暂未读全');
+        }
       }
       return null;
     };
@@ -528,5 +542,10 @@
     if (cache.size > 16) cache.delete(cache.keys().next().value);
     return root.PCG_ROUTING.withNatural(result,save,base,K,engine,ch=>odds.eligible(ch,tier));
   }
-  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, recommendedRow, createFixedSearch, planNext, buildRouting };
+  // 只判定未进入的指定计划是否应复核；在途凭证与互斥由业务入口继续独立核对。
+  function shouldHoldFixed(track, checked, base, lead) {
+    return !!track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&
+      (checked.state==='missed'||checked.recoverable&&checked.state==='paused'||checked.state==='deferred'&&base+lead>=track.entryK);
+  }
+  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, recommendedRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
 })(typeof window !== 'undefined' ? window : globalThis);

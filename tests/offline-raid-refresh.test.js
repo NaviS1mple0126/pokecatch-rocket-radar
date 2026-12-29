@@ -796,7 +796,6 @@ test('已停止的原始固拉多仅在用户核对后从新存档重启；不�
   else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
  }
 });
-
 test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原生旧版已捕获标记',()=>{
  const h=require('./native-navigation-harness.cjs').harness(),id=73831;
  const set=(z,m={},flags={})=>h.set({...h.get(),lastTick:1234,elite:{[id]:m},adv:{...h.get().adv,...flags,zone:{id,foe:id,elite:1,mcap:true,...z}}});
@@ -805,7 +804,83 @@ test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原�
    set(z,m,flags);assert.equal(h.bridge.captureStatus().megaCapture,null);
  }
 });
-
+test('已停止的异色捕获可手动核对同一场，普通形态和轮换形态不重发继续',async()=>{
+ for(const [id,foe,forms] of [[721,721,false],[386,38602,true],[73831,73831,false]])for(const mode of ['ok','noLive','otherFoe','oldTick','cloud','lateCapture','captureAtWrite','otherScope','wrongForm','challenge','nodeMismatch','triesMismatch','limit','stop']){
+  const target={kind:'zone',id,foe,chroma:true};
+  const record={won:90000,tries:4},elite=forms?{cxf:{[foe]:record}}:{cx:record};
+  const h=harness({coordinated:true,title:false,onWrite:v=>{if(mode==='captureAtWrite'&&v[JOB]?.phase==='away')Object.assign(record,{uid:'new',caught:100001})},job:{id,foe,name:'异色神兽',target,phase:'recheck',
+    stoppedPending:true,continueIssued:true,tick:99000,attemptKey:'旧继续',roll:1,limit:mode==='limit'?1:3}});
+  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe,chroma:mode==='challenge'?1:2,elite:5},
+      nodes:[{id:mode==='nodeMismatch'?1:foe,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:elite}};
+  h.setSave(s);
+  const status={scope:mode==='otherScope'?'18:99|all':'17:42|all',lost:false,lockKnown:true,cloud:mode==='cloud',catchup:false,simulating:false,
+    chromaCapture:mode==='noLive'?null:{id,foe:mode==='otherFoe'?1:foe,tick:s.lastTick,forms:mode==='wrongForm'?!forms:forms,tries:mode==='triesMismatch'?3:4,won:90000}};
+  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status,scope:'17:42|all'});await h.runTick();
+  assert.equal(h.stats().reloads,0);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>status;
+  // 轮换形态的原生记录必须对应实际 cxf 子键，不能回退 cx；单形态也不得接受形态记录。
+  if(mode==='wrongForm'&&!forms)elite.cxf={[foe]:{won:90000,tries:4}};
+  const check=h.get('#resume').onclick();await flush();
+  for(let i=0;i<15;i++){
+    if(i===1&&mode==='lateCapture')Object.assign(record,{uid:'new',caught:100001});
+    if(i===1&&mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+    await h.advance();
+  }
+  await check;assert.equal(h.stats().clicks,0,id+' '+mode);assert.equal(h.stats().reloads,mode==='ok'?1:0,id+' '+mode);
+  if(mode==='ok'){assert.equal(h.data[JOB].tick,100000);assert.equal(h.data[JOB].roll,2);assert.equal(h.data[JOB].limit,3);assert.equal(h.data[JOB].attemptKey,null);}
+  else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
+ }
+});
+test('原生异色重核投影只读取精英5级捕获场，排除竞态、挑战和跨形态记录',()=>{
+ const h=require('./native-navigation-harness.cjs').harness();
+ let forms=false;h.namespace.LegendZones={get:id=>({id,...forms?{forms:[386,38602]}:{}}),chromaStage:()=>2};
+ for(const [id,foe,m] of [[721,721,{cx:{won:1000,tries:4}}],[386,38602,{cxf:{38602:{won:1000,tries:4}}}]]){
+  forms=id===386;
+  const set=(z={},e=m,flags={})=>h.set({...h.get(),lastTick:1234,elite:{[id]:e},adv:{...h.get().adv,pending:null,reward:null,event:null,...flags,
+    zone:{id,foe,elite:5,chroma:2,...z},nodes:flags.nodes||[{id:foe,zone:id,elite:5,chroma:2,shiny:true,type:'static'}]}});
+  set();assert.deepEqual(JSON.parse(JSON.stringify(h.bridge.captureStatus().chromaCapture)),{id,foe,tick:1234,forms,tries:4,won:1000});
+  for(const [z,e,flags] of [[{won:true}],[{chroma:1}],[{elite:4}],[{},forms?{cxf:{38602:{uid:'new'}}}:{cx:{uid:'new'}}],[{},{},{reward:{}}],[{},{},{nodes:[]}]]){
+   set(z,e,flags);assert.equal(h.bridge.captureStatus().chromaCapture,null);
+  }
+ }
+});
+test('异色重抽100次未捕获后停止并更换目标，已核实失败不再锁住新任务',async()=>{
+ const old={kind:'zone',id:721,foe:721,chroma:true},next={kind:'zone',id:150,foe:150,chroma:true};
+ const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'settle',returnPhase:'retry',continueIssued:true,
+   tick:99000,roll:100,limit:100,unchangedAt:96000}});
+ const stage=t=>({...h.save(),lastTick:100000,adv:{zone:{id:t.id,foe:t.foe,chroma:2,elite:5},nodes:[{id:t.foe,zone:t.id,type:'static',chroma:2,elite:5,shiny:true}]},
+   elite:{[t.id]:{cx:{won:90000,tries:100}}}});
+ h.setSave(stage(old));
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
+   chromaCapture:{id:721,foe:721,tick:100000,forms:false,won:90000,tries:100}});
+ await h.runTick();assert.equal(h.data[JOB].terminalMiss,true);assert.equal(h.data[JOB].phase,'failed');
+ await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);assert.equal(h.data[JOB],null);
+ h.setSave(stage(next));await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);
+ await h.runTick();assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,150);assert.equal(h.data[JOB].roll,0);
+});
+test('旧版已停止的异色任务只在确认换新目标时归档，不丢旧继续、不重发',async()=>{
+ for(const mode of ['ok','same','noLive','wrongScope','oldTick','challenge','race','archiveFail']){
+  const old={kind:'zone',id:721,foe:721,chroma:true},id=mode==='same'?721:150,t={kind:'zone',id,foe:id,chroma:true};
+  const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'recheck',stoppedPending:true,continueIssued:true,
+   attemptKey:'旧操作',tick:99000,roll:100,limit:100,error:'已停止；上次继续的结果待核实，只核对入包，不会重发'}});
+  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe:id,chroma:mode==='challenge'?1:2,elite:5},nodes:[{id,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:{cx:{won:90000,tries:4}}}};
+  h.setSave(s);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:mode==='wrongScope'?'18:55|all':'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
+   chromaCapture:mode==='noLive'?null:{id,foe:id,tick:s.lastTick,forms:false,won:90000,tries:4}});
+  if(mode==='archiveFail'){const set=h.c.chrome.storage.local.set;h.c.chrome.storage.local.set=async row=>{if(Object.keys(row).some(k=>k.startsWith('pcg.offlineAutoAbandoned')))throw Error('写失败');return set(row)};}
+  await h.runTick();
+  const maySwitch=['ok','race','archiveFail'].includes(mode);
+  if(maySwitch){assert.equal(h.get('#resume').textContent,'保留旧记录，继续当前目标');
+   const run=h.get('#resume').onclick();await flush();
+   for(let i=0;i<15;i++){if(mode==='race'&&i===1)s.adv.zone={...s.adv.zone,foe:999};await h.advance();}await run;
+  }
+  else assert.notEqual(h.get('#resume').textContent,'保留旧记录，继续当前目标',mode);
+  assert.equal(h.stats().clicks,0,mode);assert.equal(h.stats().reloads,0,mode);
+  const archived=h.data['pcg.offlineAutoAbandoned.v1:'+encodeURIComponent('17:42|all')];
+  if(mode==='ok'){
+   assert.equal(h.data[JOB],null);assert.equal(archived.length,1);assert.equal(archived[0].job.attemptKey,'旧操作');assert.equal(archived[0].job.target.id,721);assert.equal(archived[0].next.id,id);
+   await h.runTick();assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,id);assert.equal(h.data[JOB].roll,0);
+  }else{assert.equal(h.data[JOB].attemptKey,'旧操作',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);assert.equal(archived,undefined,mode);}
+ }
+});
 test('旧锁定计划缺构建或当前构建变化，复算同一存档而非沿用旧倒计时；失败保留',async()=>{
  for(const mode of ['unknown','changed','changedMiss']){
   const first=harness({ms:120000,steps:10});await first.runTick();const old=structuredClone(first.data[JOB]);
@@ -853,4 +928,53 @@ test('离线模拟途中发现新构建立即取消旧计算，保留任务且�
  assert.equal(typeof reject,'function');build='new-build';h.intervals.at(-1).fn();
  await pending;assert.ok(cancelled>0);assert.equal(h.data[JOB].phase,'recheck');assert.notEqual(h.data[JOB].conflict,true);
  assert.match(h.data[JOB].error,/构建已变化/);assert.equal(h.stats().clicks,0);
+});
+
+test('标题先出现、原生离开存档稍后到达：不停止扫荡、不重复刷新，按新快照预测一次',async()=>{
+  const h=harness({job:{tick:99000}, onTimer(now,c,s){if(now>=101400&&s.lastTick===99000)s.lastTick=100400;}});
+  await h.runTick();
+  assert.equal(h.tasks.filter(t=>t.name==='away').length,1);
+  assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:1});
+  assert.equal(h.data[JOB],null);
+});
+test('离开存档迟到期间不猜结果：迟迟未落盘可重核，目标变化或冲突不继续',async()=>{
+  for(const mode of ['late','wrong','conflict','backwards']){
+    let h; h=harness({job:{tick:99000},onTimer(now,c,s){
+      if(now<101000)return;
+      if(mode==='wrong'){s.adv.event.date='other';s.lastTick=100400;}
+      if(mode==='conflict')h.setConflict(true);
+      if(mode==='backwards')s.lastTick=98000;
+    }});
+    await h.runTick();
+    assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);assert.equal(h.tasks.length,0);
+    if(mode==='late'){assert.equal(h.data[JOB].phase,'recheck');assert.equal(h.data[JOB].roll,undefined);
+      assert.equal(h.get('#resume').hidden,false);assert.match(h.get('#error').textContent,/存档时间/);}
+    if(mode==='wrong'||mode==='backwards')assert.equal(h.data[JOB].phase,'failed');
+    if(mode==='conflict')assert.equal(h.data[JOB].conflict,true);
+  }
+});
+
+test('自动离线阶段明确区分倒计时与实际核对，预测尚未捕获不显示成功或旧倒计时',async()=>{
+  const h=harness({stage:2,ms:1000});await h.runTick();
+  assert.equal(h.stats().clicks,1);assert.equal(h.get('#time').hidden,true);
+  assert.equal(h.get('#bar').hidden,true);assert.equal(h.get('#phase').textContent,'仍在原捕获战');
+  assert.match(h.get('#status').textContent,/仍在战斗/);assert.doesNotMatch(h.get('#status').textContent,/已捕获/);
+  h.elapse(3500);await h.runTick();assert.equal(h.data[JOB].phase,'recheck');
+  assert.equal(h.get('#phase').textContent,'待重新核对');assert.equal(h.get('#time').hidden,true);
+  assert.equal(h.get('#resume').hidden,false);assert.equal(h.stats().reloads,0);
+  h.save().lastTick=h.c.Date.now();h.finishCapture(); // 同日实际捕获凭证出现后才允许自动核实
+  h.save().raids={done:{'kanto|2026-12-22':h.c.Date.now()},doneBoss:{'kanto|2026-12-22':132}};
+  await h.runTick();assert.equal(h.data[JOB],null);assert.equal(h.stats().clicks,1);
+});
+
+test('SOLO 普通神兽：原生入包来源与 tries 证明可完成扫荡，不依赖竞技榜 zoneWins',async()=>{
+  const t={kind:'zone',id:150,foe:150,normal:true},job={id:150,foe:150,normal:true,target:t};
+  const h=harness({job,stage:2,afterClick:s=>{
+    s.mons=[{uid:'new-native',id:150,shiny:false,caughtAt:s.lastTick,where:'Caverne Azurée',tries:116}];
+    s.stats.caught=1;s.dex={150:{n:1}};delete s.legTries;return s;
+  }});
+  const origin={...h.save(),adv:{zone:{id:150,foe:150,level:100},node:0,nodes:[{type:'static',zone:150,id:150,name:'Caverne Azurée'}]},mons:[],stats:{caught:0},dex:{}};
+  h.setSave(origin);let captured=0;h.c.PCG_LEGEND_SWEEP_API={captured:async()=>{captured++}};
+  await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);
+  assert.equal(captured,1);assert.equal(h.data[JOB],null);assert.equal(h.data['pcg.offlineAutoReceipt.v1'].normalUid,'new-native');
 });

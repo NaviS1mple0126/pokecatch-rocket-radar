@@ -1,0 +1,774 @@
+{
+  "basis": "受控本地存储/合成账号及实际历史 Game，不执行真实玩家云请求；未知 ce02 生产始终无写授权",
+  "registeredFaults": [
+    {
+      "sha256": "443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682",
+      "transport": {
+        "build": "443c0fff1a",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "rows": [
+        {
+          "kind": "collect",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "collect",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        }
+      ]
+    },
+    {
+      "sha256": "a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4",
+      "transport": {
+        "build": "a01ad7ce1a",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "rows": [
+        {
+          "kind": "collect",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "collect",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        }
+      ]
+    },
+    {
+      "sha256": "a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623",
+      "transport": {
+        "build": "a8d6877e98",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "rows": [
+        {
+          "kind": "collect",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "collect",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        }
+      ]
+    },
+    {
+      "sha256": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "transport": {
+        "build": "a1d85fb417",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "rows": [
+        {
+          "kind": "collect",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "collect",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "quota",
+          "called": true,
+          "ok": false,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "held",
+          "called": true,
+          "ok": false,
+          "saveFailed": false,
+          "unchangedLocal": true
+        }
+      ]
+    }
+  ],
+  "registeredCompressed": [
+    {
+      "sha256": "443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682",
+      "transport": {
+        "build": "443c0fff1a",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "grant": "生产 nurseryArm 颁发",
+      "nativeClock": true,
+      "receipt": true,
+      "packed": true,
+      "collectSavedAtSameMs": true,
+      "records": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ]
+    },
+    {
+      "sha256": "a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4",
+      "transport": {
+        "build": "a01ad7ce1a",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "grant": "生产 nurseryArm 颁发",
+      "nativeClock": true,
+      "receipt": true,
+      "packed": true,
+      "collectSavedAtSameMs": true,
+      "records": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ]
+    },
+    {
+      "sha256": "a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623",
+      "transport": {
+        "build": "a8d6877e98",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "grant": "生产 nurseryArm 颁发",
+      "nativeClock": true,
+      "receipt": true,
+      "packed": true,
+      "collectSavedAtSameMs": true,
+      "records": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ]
+    },
+    {
+      "sha256": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "transport": {
+        "build": "a1d85fb417",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "grant": "生产 nurseryArm 颁发",
+      "nativeClock": true,
+      "receipt": true,
+      "packed": true,
+      "collectSavedAtSameMs": true,
+      "records": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ]
+    }
+  ],
+  "ce02NativeOracle": [
+    {
+      "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "transport": {
+        "build": "ce02d6d06a",
+        "holdout": false,
+        "digestCount": 1
+      },
+      "rows": [
+        {
+          "kind": "collect",
+          "failure": "quota",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "collect",
+          "failure": "held",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "quota",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "add",
+          "failure": "held",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "quota",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "remove",
+          "failure": "held",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": false,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "quota",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": true,
+          "unchangedLocal": true
+        },
+        {
+          "kind": "feed",
+          "failure": "held",
+          "called": false,
+          "ok": false,
+          "oracleOnly": true,
+          "saveFailed": false,
+          "unchangedLocal": true
+        }
+      ]
+    }
+  ],
+  "saveWireIndependentRead": [
+    {
+      "sha256": "443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682",
+      "readOnly": true,
+      "packed": true,
+      "liveUnchanged": true,
+      "storageUnchanged": true
+    },
+    {
+      "sha256": "a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4",
+      "readOnly": true,
+      "packed": true,
+      "liveUnchanged": true,
+      "storageUnchanged": true
+    },
+    {
+      "sha256": "a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623",
+      "readOnly": true,
+      "packed": true,
+      "liveUnchanged": true,
+      "storageUnchanged": true
+    },
+    {
+      "sha256": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "readOnly": true,
+      "packed": true,
+      "liveUnchanged": true,
+      "storageUnchanged": true
+    },
+    {
+      "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "readOnly": true,
+      "packed": true,
+      "liveUnchanged": true,
+      "storageUnchanged": true
+    }
+  ],
+  "sameReleaseBindingDiagnostic": [
+    {
+      "operation": "readyRead",
+      "strict": true,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 0,
+      "localDefinitions": 2,
+      "persistenceExternal": [],
+      "unresolved": [
+        "包外绑定"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "seat",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 20,
+      "localDefinitions": 155,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:NewExpression",
+        "需专审副作用:UpdateExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "retire",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 20,
+      "localDefinitions": 152,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:NewExpression",
+        "需专审副作用:UpdateExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "open",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 6,
+      "localDefinitions": 15,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:AwaitExpression",
+        "需专审副作用:NewExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "hatch",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 22,
+      "localDefinitions": 175,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.eggServer",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:NewExpression",
+        "需专审副作用:UpdateExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "boost",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 6,
+      "localDefinitions": 17,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "accelerate",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 20,
+      "localDefinitions": 153,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:NewExpression",
+        "需专审副作用:UpdateExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    },
+    {
+      "operation": "union",
+      "strict": false,
+      "slotsNormalized": true,
+      "sameSlotInitials": true,
+      "slots": 22,
+      "localDefinitions": 189,
+      "persistenceExternal": [
+        "localStorage.removeItem",
+        "localStorage.setItem",
+        "t.Cloud",
+        "t.Cloud.eggServer",
+        "t.Cloud.touch",
+        "t.SaveWire",
+        "t.SaveWire.pack",
+        "t.TabLock",
+        "t.TabLock.mine"
+      ],
+      "unresolved": [
+        "动态索引待核",
+        "包外绑定",
+        "可变闭包状态",
+        "需专审作用域:TryStatement",
+        "需专审副作用:AssignmentExpression",
+        "需专审副作用:AwaitExpression",
+        "需专审副作用:NewExpression",
+        "需专审副作用:UpdateExpression"
+      ],
+      "grants": [],
+      "basis": "只比较绑定一致的本地诊断，不证明外部实现、模块可变写者或云行为"
+    }
+  ],
+  "nodeSuite": {
+    "passed": 306,
+    "failed": 0
+  },
+  "additionalReadGrant": "none",
+  "additionalWriteGrant": "none"
+}

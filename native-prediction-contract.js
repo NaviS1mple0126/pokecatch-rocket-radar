@@ -23,6 +23,16 @@ const TASTE_WRITE='function @fn(@uid){const @mon=@get(@uid);if(!@mon||!@open()||
 const TASTE_DRAW='function @fn(@old,@roll=Math.random){const @possible=@order.filter(@k=>@k!==@old?.h),@down=@possible[Math.floor(@roll()*@possible.length)],@others=@order.filter(@k=>@k!==@down),@up=@others[Math.floor(@roll()*@others.length)];return{h:@down,up:{[@up]:Math.round(@base()*1e6)/1e6},sw:{},n:0}}';
 const RNG='(@domain,@index,@sub=0)=>@hash(`${@key()}|${@domain}|${@index}|${@sub}`)';
 const tasteCache=new WeakMap();
+// 只读抽取域同时依赖 trainer.since/id。函数文本相同不代表闭包仍属于当前账号。
+// 两个合成索引只用于当前读取的身份复核，不读取个体、库存或实际抽取序号。
+function tasteSeed(g){
+ const state=g.S,who=state?.trainer,roll=g.fixedRoll;
+ if(!who||!['number','string'].includes(typeof who.id)||!['number','string'].includes(typeof who.since))return false;
+ const key=who.since+':'+who.id;
+ for(const [index,sub] of [['compat:0',0],['compat:11',1]])
+  if(roll('taste',index,sub)!==seedHash(key+'|taste|'+index+'|'+sub))return false;
+ return g.S===state&&g.fixedRoll===roll&&who===state.trainer&&who.since+':'+who.id===key;
+}
 function taste(ns){
  try{
   const g=ns?.Game,t=ns?.TASTES,c=ns?.CONFIG?.TASTES,P=root.PCG_NATURE_PLANNER;
@@ -31,7 +41,7 @@ function taste(ns){
   if(!Object.entries({MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2}).every(([k,v])=>c[k]===v)||
     plain(t.ORDER)!==plain(P.ORDER)||!P.ORDER.every(k=>t.ITEM?.[k]===P.ITEM[k]))return false;
   const old=tasteCache.get(ns);
-  if(old&&refs.every((x,i)=>x===old.refs[i]))return old.ok;
+  if(old&&refs.every((x,i)=>x===old.refs[i]))return old.ok&&tasteSeed(g);
   // 模块替换须重新核实；失败不保留旧证明。
   const finish=ok=>(tasteCache.set(ns,{refs,ok}),ok);
   const rng=name(g.fixedRoll),get=name(g.getMon),base=name(t.BASE);
@@ -56,7 +66,7 @@ function taste(ns){
     if(plain(detached)!==plain(input)||plain(result?.t??null)!==plain(expected))return finish(false);
    }
   }
-  return finish(true);
+  return finish(true)&&tasteSeed(g);
  }catch{return false;}
 }
 // 家族余量是当前原生只读查询的交叉核对。真实余量还由 family() 对每个家族的
@@ -113,6 +123,59 @@ const HATCH_FORM='function @hatchForm(@egg){const @weather=@ns.WEATHER?.current(
 const FEMALE_FORM='const @femaleMap=Object.fromEntries(@list.filter(@entry=>@entry.female).map(@entry=>[@entry.base,@entry.id]));function @femaleHere(@egg,@key=null,@parent=null){const @variant=@femaleMap[@egg];return!@variant||@key==null||@parent!=null&&(@femaleMap[@parent]||@index[@parent]?.female)?@egg:(@ns.Game?.fixedRoll?.("female",@key,0)??1)<.5?@variant:@egg}';
 const ROLL_TEXT='(@domain,@index,@sub=0)=>@hash(`${@seed()}|${@domain}|${@index}|${@sub}`)';
 function render(t,env){return t.replace(/@([a-zA-Z][a-zA-Z0-9]*)/g,(_,k)=>env[k]);}
+// 路闪仅核验固定随机域的底层序列、K 递增及基础闪率。地区加成实际完成值、
+// 遭遇池、天气、投球和进图不属于此合同；不可据此授权任何原生动作。
+const ROAD_RNG=EGG_RNG.slice(EGG_RNG.indexOf(',@salts='));
+const WILD_NEXT='function @next(){return Number.isFinite(@save.wildN)||(@save.wildN=Math.max(0,Math.floor(+@save.stats?.battles||0))),@save.wildN++}';
+const WILD_RATE=',@rate=@reg=>Math.min(1,@config.SHINY_RATE*(@done(@reg)?2:1)),';
+function roadRng(source){
+ try{
+  if(typeof source!=='string'||source.length>12000000)return null;
+  const ex=exportsOf(source,['fixedRoll','nextWild','shinyRate','shinyDone']);if(!ex)return null;
+  const i=source.indexOf('.Game={get S(){return'),body=source.slice(Math.max(0,i-100000),i),save=source.slice(i,i+160).match(/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)?.[1];
+  const ns=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');
+  if(!save||!ns||!shape(source,'SHINY_RATE:1/2048,SHINY_STAT_BONUS:'))return null;
+  const rng=shape(body,ROAD_RNG,{bindings:{save,rng:ex.fixedRoll}}),next=shape(body,WILD_NEXT,{bindings:{save,next:ex.nextWild}}),rate=shape(body,WILD_RATE,{bindings:{config:ns.config,rate:ex.shinyRate,done:ex.shinyDone}});
+  if(!rng||!next||!rate)return null;
+  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),next:render(WILD_NEXT,next),rate:render(WILD_RATE,rate).slice(rate.rate.length+2,-1),done:ex.shinyDone});
+ }catch{return null;}
+}
+function seedHash(input){
+ let a=1779033703^(24348<<16|41597),b=3144134277^(15337<<16|49222);
+ for(let i=0;i<input.length;i++){const v=input.charCodeAt(i);a=Math.imul(a^v,2654435761);b=Math.imul(b^v,1597334677);}
+ a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);
+ b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);
+ return (4294967296*(2097151&b)+(a>>>0))/9007199254740992;
+}
+// 进化形态索引的无副作用探针：确认当前训练家种子，并选定必入雌性分支的合成 key。
+function evolutionProbe(g,save){
+ try{
+  if(g?.S!==save)return null;const t=save?.trainer,roll=g.fixedRoll;
+  if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||
+   !String(t.id)||!String(t.since)||String(t.id).length>128||String(t.since).length>128)return null;
+  const seed=t.since+':'+t.id;let probe=null,high=false;
+  for(let i=0;i<32;i++){
+   const key='compat-evolution:'+i,expected=seedHash(seed+'|female|'+key+'|0');
+   if(roll('female',key,0)!==expected)return null;
+   if(expected<.5)probe??=key;else high=true;
+   if(probe&&high)break;
+  }
+  return probe&&high&&g.S===save&&g.fixedRoll===roll&&save.trainer===t&&t.since+':'+t.id===seed?probe:null;
+ }catch{return null;}
+}
+function roadRngRuntime(ns,p){
+ try{const g=ns.Game,d=Object.getOwnPropertyDescriptor(g,'S');
+  if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.nextWild)!==p.next||src(g.shinyRate)!==p.rate||name(g.shinyDone)!==p.done||ns.CONFIG.SHINY_RATE!==1/2048)return false;
+  const save=g.S,t=save?.trainer,k=save?.wildN;
+  if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||!Number.isSafeInteger(k)||k<0)return false;
+  // 精确匹配源代码后仅调用无副作用 fixedRoll，核对实际闭包；绝不调用 nextWild 或投球。
+  const rng=g.fixedRoll;
+  for(const domain of ['wild','wildsp','wildcatch'])for(const sub of [0,1]){
+   if(rng(domain,k,sub)!==seedHash(`${t.since}:${t.id}|${domain}|${k}|${sub}`))return false;
+  }
+  return g.S===save&&save.wildN===k&&g.fixedRoll===rng;
+ }catch{return false;}
+}
 function eggOutcome(source){
  try{
   if(typeof source!=='string'||source.length>12000000)return null;
@@ -140,9 +203,19 @@ function eggOutcome(source){
  }catch{return null;}
 }
 function eggOutcomeRuntime(ns,p){
- try{const c=ns.CONFIG.PENSION,h=src(ns.Game.hatchEgg),d=Object.getOwnPropertyDescriptor(ns.Game,'S');
-  return !!p&&!d.set&&src(d.get)===p.save&&src(ns.Game.fixedRoll)===p.rng&&src(ns.Game.eggRate)===p.rate&&name(ns.Game.hatchEgg)===p.hatch&&p.hatchText===h&&src(ns.FORMS.hatchForm)===p.hatchForm&&src(ns.FORMS.femaleHere)===p.femaleHere&&c.SHINY_RATE===1/512&&c.SHINY_PARENT_RATE===1/16&&c.SHINY_PARENT_RATE_OLD===.1&&c.SHINY_BERRY_MULT===2&&Array.isArray(c.SHINY_LOCK)&&c.SHINY_LOCK.length===1&&c.SHINY_LOCK[0]===490;}
- catch{return false;}
+ try{const g=ns.Game,c=ns.CONFIG.PENSION,h=src(g.hatchEgg),d=Object.getOwnPropertyDescriptor(g,'S');
+  if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.eggRate)!==p.rate||name(g.hatchEgg)!==p.hatch||p.hatchText!==h||src(ns.FORMS.hatchForm)!==p.hatchForm||src(ns.FORMS.femaleHere)!==p.femaleHere||c.SHINY_RATE!==1/512||c.SHINY_PARENT_RATE!==1/16||c.SHINY_PARENT_RATE_OLD!==.1||c.SHINY_BERRY_MULT!==2||!Array.isArray(c.SHINY_LOCK)||c.SHINY_LOCK.length!==1||c.SHINY_LOCK[0]!==490)return false;
+  // 同文不同闭包不是运行证明：核对当前训练家随机域以及合成蛋的实际无副作用概率。
+  // 不读取真实蛋列表、不调用孵化或产蛋函数，不返回训练家标识。
+  const save=g.S,t=save?.trainer,rng=g.fixedRoll,rate=g.eggRate;
+  if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||!String(t.id)||!String(t.since))return false;
+  for(const k of [0,17])for(const sub of [0,1])if(rng('egg',k,sub)!==seedHash(`${t.since}:${t.id}|egg|${k}|${sub}`))return false;
+  for(const sp of [undefined,1,2])for(const bx of [undefined,1]){
+   const egg=Object.freeze({id:1,reg:'kanto',sp,bx}),expected=(sp===2?1/16:sp===1?.1:1/512)*(bx?2:1);
+   if(rate(egg)!==expected)return false;
+  }
+  return g.S===save&&g.fixedRoll===rng&&g.eggRate===rate;
+ }catch{return false;}
 }
 function eggOutcomeRead(save,cfg,egg){
  try{
@@ -152,16 +225,12 @@ function eggOutcomeRead(save,cfg,egg){
    !Number.isSafeInteger(egg?.k)||egg.k<0||p.SHINY_RATE!==1/512||p.SHINY_PARENT_RATE!==1/16||p.SHINY_PARENT_RATE_OLD!==.1||p.SHINY_BERRY_MULT!==2||
    !Array.isArray(p.SHINY_LOCK)||p.SHINY_LOCK.length!==1||p.SHINY_LOCK[0]!==490||p.SHINY_LOCK.includes(egg.id)||egg.sp!=null&&![1,2].includes(egg.sp)||egg.bx!=null&&egg.bx!==1)return null;
   const input=`${trainer.since}:${trainer.id}|egg|${egg.k}|0`;
-  let a=1779033703^(24348<<16|41597),b=3144134277^(15337<<16|49222);
-  for(let i=0;i<input.length;i++){const v=input.charCodeAt(i);a=Math.imul(a^v,2654435761);b=Math.imul(b^v,1597334677);}
-  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);
-  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);
-  const roll=(4294967296*(2097151&b)+(a>>>0))/9007199254740992,
+  const roll=seedHash(input),
    rate=(egg.sp===2?p.SHINY_PARENT_RATE:egg.sp===1?p.SHINY_PARENT_RATE_OLD:p.SHINY_RATE)*(egg.bx?2:1);
   return roll<rate;
  }catch{return null;}
 }
 function egg(source){const result=eggDetails(source);return result?Object.freeze(result.exports):null;}
-const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,roadRng,roadRngRuntime,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

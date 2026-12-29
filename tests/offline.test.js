@@ -40,20 +40,26 @@ const sourceStub = '(function(){function ro(u){const seed=g.awayDice(u);g.setAwa
   'a.Adventure={ensure:e,offline:ro}}(),a.App={refresh:r,get current(){return x}},at()}()})();';
 
 test('自动发现不同构建号，只匿名下载限定静态资源；接口变化才停止', async () => {
-  const ctx = offline(), calls = [];
-  const boot = 'window.BUILD="x";const n={vendor:["https://pokecatch-online.app/bundle/vendor-supabase.123abc.js"],js:"https://pokecatch-online.app/bundle/app.2c1dc664ea.js"},d=`<div id="app"></div>`;';
-  const fetcher = async (url, options) => { calls.push({ url, options }); return { ok: true, text: async () => url.endsWith('boot.js') ? boot : sourceStub }; };
-  const result = await ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', fetcher);
-  assert.equal(result.version, 'app.2c1dc664ea.js'); assert.equal(calls.length, 3);
+  const digest = value => require('node:crypto').createHash('sha256').update(value).digest('hex').slice(0,10);
+  const ctx = offline({ crypto: require('node:crypto').webcrypto, TextDecoder }), calls = [];
+  const origin='https://pokecatch-online.app', app=src=>origin+'/bundle/app.'+digest(src)+'.js', vendor=origin+'/bundle/vendor-supabase.'+digest('vendor')+'.js';
+  const boot = (src=sourceStub) => 'window.BUILD="x";const n={vendor:["'+vendor+'"],js:"'+app(src)+'"},d=`<div id="app"></div>`;';
+  const build = { app: app(sourceStub), vendor };
+  const fetcher = async (url, options) => { calls.push({ url, options }); return { ok: true, text: async () => url.endsWith('boot.js') ? boot() : sourceStub, arrayBuffer: async()=>Buffer.from(url===vendor?'vendor':sourceStub) }; };
+  const result = await ctx.PCG_OFFLINE_ENGINE.prepare(origin, fetcher, undefined, build);
+  assert.equal(result.version, 'app.'+digest(sourceStub)+'.js'); assert.equal(calls.length, 3);
   assert.ok(calls.every(c => c.options.credentials === 'omit' && c.options.redirect === 'error'));
-  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://evil.example', fetcher), /来源/);
-  const changed = await ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async url => ({ ok: true,
-    text: async () => url.endsWith('boot.js') ? boot.replace('2c1dc664ea', '9876543210').replace(',d=`', ',renamed=`') : sourceStub }));
-  assert.equal(changed.version, 'app.9876543210.js'); assert.equal(changed.compatibility.protocol, 1);
-  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async url => ({ ok: true,
-    text: async () => url.endsWith('boot.js') ? boot : sourceStub.replace('offline:ro', 'offlineV2:ro') })), /离线接口结构不兼容/);
-  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://pokecatch-online.app', async () => ({ ok: true,
-    text: async () => boot.replace('vendor-supabase.123abc.js', '../../private.js') })), /资源清单/);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare('https://evil.example', fetcher, undefined, build), /来源/);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin, fetcher), /实际游戏构建待核实/);
+  const modified=sourceStub.replace('function ro(', 'function newOffline(').replace('offline:ro','offline:newOffline');
+  const fetched=(script, manifest=boot(script))=>async url=>({ok:true,text:async()=>url.endsWith('boot.js')?manifest:script,arrayBuffer:async()=>Buffer.from(url===vendor?'vendor':script)});
+  const changed=await ctx.PCG_OFFLINE_ENGINE.prepare(origin, fetched(modified), undefined, {...build,app:app(modified)});
+  assert.equal(changed.version,'app.'+digest(modified)+'.js');assert.equal(changed.compatibility.protocol,1);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin,fetched(modified),undefined,build),/模板与实际运行构建不一致/);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin,fetched(modified,boot()),undefined,build),/SHA-256/);
+  const broken=sourceStub.replace('offline:ro','offlineV2:ro');
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin,fetched(broken),undefined,{...build,app:app(broken)}),/离线接口结构不兼容/);
+  await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin,fetched(sourceStub,boot().replace('vendor-supabase.'+digest('vendor')+'.js','../../private.js')),undefined,build),/资源清单/);
 });
 
 test('沙盒入口缺少隔离就立即失败，不能执行传入的游戏代码', async () => {
@@ -227,7 +233,7 @@ test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只�
     const ctx = vm.createContext({ document, name: mode === '其他窗口' ? '' : 'pcg_offline_rocket_test',
       location: { protocol: 'blob:', origin: mode === '不同源' ? 'https://example.org' : origin },
       opener: mode === '无开启者' ? null : { location: { origin: mode === '错误来源' ? 'https://example.org' : origin } },
-      PCG_OFFLINE_STATE: { ORIGINS: [origin] }, PCG_SAVE: { raw: () => 'sample', publicDayRaw: () => 'day' },
+      PCG_OFFLINE_STATE: { ORIGINS: [origin], sourceBuild: () => ({app: origin+'/bundle/app.0123456789.js',vendor:origin+'/bundle/vendor-supabase.1234567890.js'}) }, PCG_SAVE: { raw: () => 'sample', publicDayRaw: () => 'day' },
       addEventListener(type, fn) { ctx.ready = fn; }, removeEventListener() {},
       setTimeout() {}, clearTimeout() {}, setInterval(fn) { timers.push(fn); } });
     ctx.window = ctx.top = ctx;
@@ -246,6 +252,7 @@ test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只�
     ctx.opener.closed = true;
     timers[0]();
     assert.deepEqual(sent.map(([msg, to]) => [msg.open, to]), [[true, target], [false, target]]);
+    assert.equal(sent[0][0].build.app,origin+'/bundle/app.0123456789.js');assert.equal(sent[1][0].build,sent[0][0].build);
   }
 });
 
@@ -309,4 +316,14 @@ test('0.6.331 native terminal boot/catch is removed as a unit; other expressions
     assert.throws(()=>api.inspect(build.replace('Ea().catch(Lt)',mutation)),/不兼容/);
   }
   assert.throws(()=>api.inspect(build.replace('parade:Bt','parade:Bt()')),/不兼容/);
+});
+
+test('手动来源构建只接受唯一同源实际脚本，普通 fetch 不扩大版本集合',()=>{
+ const api=offline().PCG_OFFLINE_STATE,origin='https://pokecatch-online.app',app=origin+'/bundle/app.0123456789.js',vendor=origin+'/bundle/vendor-supabase.1234567890.js',other=origin+'/bundle/app.1111111111.js';
+ const page={location:{origin},document:{scripts:[{src:app},{src:vendor}]},performance:{getEntriesByType:()=>[{initiatorType:'fetch',name:other}]}};
+ assert.equal(api.sourceBuild(page,origin)?.app,app);
+ page.performance.getEntriesByType=()=>[{initiatorType:'script',name:other}];assert.equal(api.sourceBuild(page,origin),null);
+ page.document.scripts=[];page.performance.getEntriesByType=()=>[{initiatorType:'script',name:app},{initiatorType:'script',name:vendor}];assert.equal(api.sourceBuild(page,origin)?.app,app);
+ page.performance.getEntriesByType=()=>[{initiatorType:'fetch',name:app},{initiatorType:'fetch',name:vendor}];assert.equal(api.sourceBuild(page,origin),null);
+ page.document.scripts=[{src:app+'?other'},{src:vendor}];assert.equal(api.sourceBuild(page,origin),null);
 });

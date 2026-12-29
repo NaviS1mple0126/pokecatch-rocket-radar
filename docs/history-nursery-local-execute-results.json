@@ -1,0 +1,168 @@
+{
+  "baseline": "未登记 ce02；实际原生官方冻结及真实生产授权和 MAIN；合成存档，不联网，不真实玩家账户",
+  "local": {
+    "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+    "transport": {
+      "build": "ce02d6d06a",
+      "holdout": false,
+      "digestCount": 16
+    },
+    "grant": "生产 nurseryArm 颁发",
+    "nativeClock": true,
+    "receipt": true,
+    "packed": false,
+    "collectSavedAtSameMs": true,
+    "records": [
+      "collect",
+      "saved",
+      "replay-refused",
+      "add",
+      "saved",
+      "return",
+      "saved",
+      "replacement",
+      "saved",
+      "save-reloaded",
+      "parent-seated",
+      "ditto-seated",
+      "feed",
+      "egg-saved",
+      "reserve-held",
+      "egg-reloaded"
+    ]
+  },
+  "packed": {
+    "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+    "transport": {
+      "build": "ce02d6d06a",
+      "holdout": false,
+      "digestCount": 16
+    },
+    "grant": "生产 nurseryArm 颁发",
+    "nativeClock": true,
+    "receipt": true,
+    "packed": true,
+    "collectSavedAtSameMs": true,
+    "records": [
+      "collect",
+      "saved",
+      "replay-refused",
+      "add",
+      "saved",
+      "return",
+      "saved",
+      "replacement",
+      "saved",
+      "save-reloaded",
+      "parent-seated",
+      "ditto-seated",
+      "feed",
+      "egg-saved",
+      "reserve-held",
+      "egg-reloaded",
+      "real-sandbox-refused",
+      "sandbox-receipt-refused",
+      "official-native-method-sealed"
+    ]
+  },
+  "fault": {
+    "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+    "transport": {
+      "build": "ce02d6d06a",
+      "holdout": false,
+      "digestCount": 16
+    },
+    "rows": [
+      {
+        "kind": "collect",
+        "failure": "quota",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": true,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "collect",
+        "failure": "held",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": false,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "add",
+        "failure": "quota",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": true,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "add",
+        "failure": "held",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": false,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "remove",
+        "failure": "quota",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": true,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "remove",
+        "failure": "held",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": false,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "feed",
+        "failure": "quota",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": true,
+        "unchangedLocal": true
+      },
+      {
+        "kind": "feed",
+        "failure": "held",
+        "called": true,
+        "ok": false,
+        "oracleOnly": false,
+        "saveFailed": false,
+        "unchangedLocal": true
+      }
+    ]
+  },
+  "staticMutants": {
+    "actualBaseline": true,
+    "changedNativeRosterDenied": true,
+    "unrelatedCloudRecoveryAllowedForLocalProof": true,
+    "modifiedSourcesExecuted": false
+  },
+  "nodeSuite": {
+    "passed": 334,
+    "failed": 0,
+    "additionalRemoteUnconfirmedRegressionPassed": 1
+  },
+  "chrome": {
+    "preparedModes": [
+      "nursery-ui",
+      "nursery-direct"
+    ],
+    "actualResult": "待集成 Windows CI；本地 Linux Chromium 无 DevTools 调试端口"
+  }
+}

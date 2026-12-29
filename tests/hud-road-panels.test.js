@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 const fs=require('node:fs'), path=require('node:path');
 const css=fs.readFileSync(path.join(__dirname,'../hud.css'),'utf8');
+test('赶路学习开关独立于指定地图字段，隐藏地图不会隐藏共享容器',()=>{
+  const markup=load().PCG_HUD_UI.markup;
+  const dashboard=fs.readFileSync(path.join(__dirname,'../dashboard.css'),'utf8');
+  assert.match(markup,/id="pc-padding-fields"[\s\S]*?id="pc-padding-chapter-field" hidden[\s\S]*?id="pc-padding-speed-learning"[\s\S]*?id="pc-padding-speed-status"/);
+  for(const sheet of [css,dashboard])assert.doesNotMatch(sheet,/(?:\.pc-padding-fields|#pc-padding-fields):has\([^)]*\[hidden\]/);
+});
 test('设置和运行详情保留唯一原生控件，测速按钮位于诊断和正文之前',()=>{
   const markup=load().PCG_HUD_UI.markup;
   for(const id of ['pc-padding-cutoff','pc-auto-reselect','pc-reselect-seconds','pc-road-scope','pc-show-all','pc-show-details','pc-road-journal','pc-speed-test','pc-speed-clear','pc-padding-diagnostic'])

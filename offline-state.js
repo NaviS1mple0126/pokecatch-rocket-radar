@@ -36,6 +36,20 @@
       !PRIVATE_KEYS.has(k.replace(/[-_]/g, '').toLowerCase()) || typeof v === 'number' || typeof v === 'boolean')
       .map(([k, v]) => [k, sanitize(v)]));
   }
+  // 只读取实际脚本地址或 script 型资源条目。下载/预加载不证明脚本属于运行构建。
+  function sourceBuild(page, origin) {
+    try {
+      if (page.location.origin !== origin) return null;
+      const urls = [...page.document.scripts].filter(s => !s.noModule && /^(?:|module|(?:text|application)\/(?:java|ecma)script)$/i.test(s.type || '')).map(s => s.src)
+        .concat(page.performance.getEntriesByType('resource').filter(e => e.initiatorType === 'script').map(e => e.name));
+      const candidates = [...new Set(urls.filter(u => typeof u === 'string' && /\/bundle\/(?:app|vendor-supabase)\.[^/]+\.js(?:[?#]|$)/.test(u)))];
+      if (candidates.length !== 2) return null;
+      const app = candidates.find(u => u.startsWith(origin + '/bundle/app.') && /^\/bundle\/app\.[a-f0-9]{10}\.js$/.test(new URL(u).pathname));
+      const vendor = candidates.find(u => u.startsWith(origin + '/bundle/vendor-supabase.') && /^\/bundle\/vendor-supabase\.[a-f0-9]{10}\.js$/.test(new URL(u).pathname));
+      return app && vendor && new URL(app).href === origin + new URL(app).pathname &&
+        new URL(vendor).href === origin + new URL(vendor).pathname ? { app, vendor } : null;
+    } catch { return null; }
+  }
   function create() {
     let raw = '', dayRaw = '', today = '', changedAt = 0, generation = 0, stopped = false;
     return {
@@ -54,5 +68,5 @@
       valid: token => token === generation
     };
   }
-  root.PCG_OFFLINE_STATE = { create, sanitize, context, dayKey, ORIGINS };
+  root.PCG_OFFLINE_STATE = { create, sanitize, context, dayKey, sourceBuild, ORIGINS };
 })(typeof window !== 'undefined' ? window : globalThis);

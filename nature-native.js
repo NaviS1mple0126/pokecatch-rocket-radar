@@ -103,10 +103,15 @@
       if(typeof e?.game?.itemCount!=='function')return null;
       return P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,e.game.itemCount(k)])))||null;
     }
+    function localShopOpen(ns,doc=root.document){
+      const rows=Array.from(doc.querySelectorAll('#screen-tower.active [data-tw-tab="shop"].on'));
+      return ns.App.current==='tower'&&rows.length===1&&rows[0].isConnected!==false&&!rows[0].hidden&&!rows[0].disabled&&rows[0].classList.contains('on');
+    }
     function shop(e){
       const ns=e?.namespace,g=e?.game,t=e?.save?.tower,rows=e?.config?.TOWER?.SHOP;
       if(!int(t?.bp)||!Array.isArray(rows)||typeof ns?.Tower?.unlocked!=='function'||typeof ns.STORY?.regionUnlocked!=='function'||typeof g.regionDone!=='function'||typeof ns.App?.show!=='function')return null;
       const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
+      if(e.build==='nature-local-v1'&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
       if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
       if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
       const week=ns.Tower.weekKey?.();
@@ -163,22 +168,38 @@
       const cfg=P().config(raw),e=env(c);
       if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
       if(!e.build)return fail(e.unsafeReason||'性格培养尚未核实当前游戏版本');
-      if(Object.keys(raw.purchaseCaps||{}).length&&!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
+      const purchasePaused=Object.keys(raw.purchaseCaps||{}).length>0&&!e.purchaseVerified;
+      if(purchasePaused&&e.build!=='nature-local-v1')return fail('原生方块购买规则待核实；现有库存仍可培养');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),
         allowRainbow:cfg.allowRainbow,allowFlavor:cfg.allowFlavor,maxRainbow:cfg.maxRainbow,maxFlavor:cfg.maxFlavor,
-        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0,...(cfg.purchaseCaps?{purchaseCaps:clone(cfg.purchaseCaps)}:{})}};
-      return {available:true,ok:true,grant:grant.id,expires:grant.expires};
+        reserveRainbow:cfg.reserveRainbow,reserveFlavor:cfg.reserveFlavor,spentRainbow:0,spentFlavor:0,...(cfg.purchaseCaps&&e.purchaseVerified?{purchaseCaps:clone(cfg.purchaseCaps)}:{})}};
+      return {available:true,ok:true,grant:grant.id,expires:grant.expires,...(purchasePaused?{purchasePaused:true}:{})};
     }
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
     const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road,c?.adv?.tower&&c.save[c.adv.tower.kind??'tower']?.run]);
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
+    // 现场后效不足以证明本地落盘；读取实际原生存档，仅投影本次精灵/全部方块库存及购买 BP。
+    // 不要求 savedAt 严格增长：同一毫秒实际落盘仍可凭磁盘与实时同值确认。
+    function localReceipt(e,target,purchase=false){
+      return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(e.namespace,e.save,scopeOf,s=>{
+        if(!Array.isArray(s.mons)||!object(s.items))return null;
+        const matches=s.mons.filter(m=>m?.uid===target),m=matches[0];
+        if(matches.length!==1||!m||m.lent||!int(m.id)||m.id<1)return null;
+        const taste=P()?.normalizeTaste(m.taste??null),td=m.td??0,
+          stock=P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,s.items[k]??0])));
+        if(taste===undefined||!int(td)||!stock||purchase&&!int(s.tower?.bp))return null;
+        return [m.uid,m.id,td,taste,stock,...(purchase?[s.tower.bp]:[])];
+      })===true;
+    }
     // Use only the native shop's real purchase button, including its own
     // BP transaction and saving. Never replicate debit/addItem/save.
     function purchase(request,c,e,before,intent,cfg){
       if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
+      const local=e.build==='nature-local-v1',control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
+      if(local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
          !cfg.purchaseCaps?.[item]||q!==shopBefore.prices[item]*n||!P().ITEMS.includes(item))return fail('购买授权或商店规则未确认');
@@ -187,7 +208,7 @@
       const one=selector=>{const rows=Array.from(doc.querySelectorAll(selector));return rows.length===1?rows[0]:null;};
       const usable=b=>!!b&&b.isConnected!==false&&!b.disabled&&!b.hidden&&typeof b.click==='function'&&typeof b.onclick==='function';
       const currentProof=()=>{const live=status({uid:cfg.uid,scope:cfg.scope,horizon:0});return {live,proof:live?{...proof(live),shop:P().shopProof(live.shop)}:null};};
-      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
+      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.save===e.save&&fe.game===e.game&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
       let called=false;
       function restore(){
         if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
@@ -202,16 +223,25 @@
         if(!tab.classList.contains('on'))tab.click();
         if(!valid()){restore();return fail('对战塔状态变化，请重新预演');}
         const qtySel='#screen-tower.active [data-tw-q="'+item+'"]';
+        if(local){
+          // 当前已打开的商店也可能残留旧 DOM。先核现有处理器，再由已证原生 render
+          // 重新绑定每个真实 item/数量，不沿用其它脚本或上次渲染留下的回调。
+          const oldQty=one(qtySel+'[data-n="'+n+'"]'),oldBuy=one('#screen-tower.active [data-tw-buy="'+item+'"]');
+          if(!usable(oldQty)||!oldBuy||!control('qty',oldQty)||!control('buy',oldBuy))return fail('原生商店回调已变化，请手动刷新后继续');
+          ns.Screens.tower.render();
+          if(!valid())return fail('原生商店刷新后状态变化，请重新核对');
+        }
         const quantity=one(qtySel+'[data-n="'+n+'"]');
-        if(!usable(quantity)){restore();return fail('原生商店数量未确认');}
+        if(!usable(quantity)||!control('qty',quantity)){restore();return fail('原生商店数量未确认');}
         if(!quantity.classList.contains('on'))quantity.click();
         const selected=one(qtySel+'.on'),button=one('#screen-tower.active [data-tw-buy="'+item+'"]');
-        if(!valid()||!selected||selected.dataset.n!==String(n)||!usable(button)||button.dataset.twBuy!==item||
+        if(!valid()||!selected||selected.dataset.n!==String(n)||!usable(button)||!control('buy',button)||button.dataset.twBuy!==item||
             typeof ns.UI?.fmt!=='function'||button.textContent.trim()!==String(ns.UI.fmt(q)).trim()){restore();return fail('原生商店价钱或数量变化，请重新预演');}
         called=true;button.click();
         const after=status({uid:cfg.uid,scope:cfg.scope,horizon:0});
         const actual=after&&{...proof(after),shop:P().shopProof(after.shop)};
         if(!identity(request,env(context()))||!eq(actual,intent.expected)||routeProof(context())!==route){restore();return revoke('方块购买结果未确认，已撤销授权');}
+        if(!localReceipt(e,cfg.uid,true)){restore();return revoke('方块购买本地保存结果未确认，已撤销授权');}
         cfg.purchaseCaps[item]-=n;
         restore();
         if(routeProof(context())!==route)return revoke('购买后路线状态变化，已停止');
@@ -258,6 +288,7 @@
         const reported=P().normalizeTaste(isRainbow?result?.taste:result?.t);
         if(!result||result.no||result.error||result.trim!=null||route!==routeProof(afterContext)||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
           !eq(reported,expectedTaste)||isRainbow&&!eq(P().normalizeTaste(result.before??null),p.taste)||!eq(actual,intent.expected))return revoke('方块原生消费或结果未确认，已撤销授权');
+        if(!identity(request,env(afterContext))||!localReceipt(freshEnv,cfg.uid))return revoke('方块消费本地保存结果未确认，已撤销授权');
         cfg[spent]++;
         return {available:true,called:true,ok:true,uid:cfg.uid,item,after,spentRainbow:cfg.spentRainbow,spentFlavor:cfg.spentFlavor};
       }catch{return revoke('方块原生动作结果未知，已撤销授权');}

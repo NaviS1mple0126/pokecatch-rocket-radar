@@ -9,6 +9,17 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   let now = Date.now();
   const Clock = clock ? class extends Date { static now() { return now; } } : Date;
   const listeners = new Map(), timers = [], frames = [], requests = [], replies = [], calls = [];
+  const nativePage = new Map(), isolatedPage = new Map();
+  const listen = map => (name, fn, options) => {
+    if (!map.has(name)) map.set(name, []);
+    map.get(name).push({fn, once: options?.once === true});
+  };
+  const fire = (map, name, persisted) => {
+    for (const entry of [...(map.get(name)||[])]) {
+      if (entry.once) map.set(name, map.get(name).filter(x=>x!==entry));
+      entry.fn({type:name,persisted});
+    }
+  };
   let current = save({ adv: { chapter: 1, node: 8, runs: 2, unlocked: 2, nodes: [] } });
   const persisted = freeze(JSON.parse(JSON.stringify(current)));
   let modal = false, lost = false, enter = () => {
@@ -28,7 +39,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   };
   const deny = () => { throw new Error('禁止回写存储、保存或请求网络'); };
   const native = { document, URL, Date: Clock, CustomEvent: Event, location: { origin: 'https://pokecatch-online.app' },
-    addEventListener() {}, setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
+    addEventListener: listen(nativePage), setTimeout: fn => timers.push(fn), localStorage: { setItem: deny, removeItem: deny },
     sessionStorage: { setItem: deny, removeItem: deny }, fetch: deny };
   // 单业务夹具只装载对应业务模块。生产桥不再允许缺失验证器时凭 URL 放行；
   // 这里显式提供“夹具已经审查”的证据。兼容夹具在 beforeCapture 加载真实验证器覆盖它。
@@ -40,6 +51,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   vm.runInContext(fs.readFileSync(path.join(root, 'mon-tier-native.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'native-dex-cache.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'nursery-cycle.js'), 'utf8'), native);
+  vm.runInContext(fs.readFileSync(path.join(root, 'native-execution-compat.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
   const namespace = { Game: game, TabLock: { get lost() { return lost; } },
@@ -53,10 +65,11 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
     native.namespaceFixture = namespace;beforeCapture?.(native);
     vm.runInContext('new Proxy(Object.create(null), { get: (_, key) => namespaceFixture[key], set: () => true, has: () => true, deleteProperty: () => true })', native);
   }
-  const isolated = load({ document, Date: Clock, CustomEvent: Event, requestAnimationFrame: fn => frames.push(fn) });
+  const isolated = load({ document, Date: Clock, CustomEvent: Event, addEventListener: listen(isolatedPage), requestAnimationFrame: fn => frames.push(fn) });
   isolated.PCG_SAVE.read = () => persisted;
   const bridge = isolated.PCG_NATIVE_NAVIGATION;
   return { native, isolated, bridge, document, frames, timers, calls, requests, replies, persisted, namespace,
+    pageEvent: (name,persisted) => { fire(nativePage,name,persisted); fire(isolatedPage,name,persisted); },
     get: () => current, set: value => { current = value; }, advance: ms => { now += ms; }, modal: value => { modal = value; },
     lost: value => { lost = value; }, enter: fn => { enter = fn; } };
 }
@@ -78,7 +91,9 @@ function nurseryHarness({build,beforeCapture}={}){
   doc.querySelector=sel=>sel==='#screen-pension.active'?(screenActive?screen:null):null;
   doc.querySelectorAll=()=>modal?[element({})]:[];
   doc.hasFocus=()=>true;n.innerWidth=1000;n.innerHeight=700;n.navigator={onLine:true};
-  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  h.namespace.Clock={sure:true};h.namespace.TabLock.mine=()=>!h.namespace.TabLock.lost;h.namespace.Cloud={checking:false};h.namespace.Adventure={simulating:false};h.namespace.CatchUp={held:false,busy:false,pending:false,launching:false};h.namespace.CONFIG={SAVE_KEY:'synthetic-save',MAX_LEVEL:100,PENSION:{SLOTS:4,INCUBATOR:4,CANDY_MIN:5,EGG_MIN:240,HATCH_MIN:240}};
+  // 此单业务夹具把成功的模拟原生结果视作已保存；实际失败/重载另由历史原包和独立存储测试覆盖。
+  g.saveFailed=false;g.inSandbox=()=>false;n.localStorage.getItem=k=>k==='synthetic-save'?JSON.stringify(h.get()):null;
   h.namespace.FORMS={single:()=>null};g.DITTO=132;g.time=()=>600001;
   g.pensionUnlocked=()=>true;g.storageFull=()=>full;h.namespace.App={current:'pension',refresh(){},refreshHeader(){}};
   g.getMon=uid=>h.get().mons.find(m=>m.uid===uid);g.canLay=m=>m.id!==132;
@@ -89,8 +104,8 @@ function nurseryHarness({build,beforeCapture}={}){
   return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
 }
 
-function advancedEggHarness({resolved=false,shiny=true,duplicate=false,build}={}){
- const h=nurseryHarness({build}),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
+function advancedEggHarness({resolved=false,shiny=true,duplicate=false,build,beforeCapture}={}){
+ const h=nurseryHarness({build,beforeCapture}),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
  delete raw.shiny;if(resolved)raw.so=shiny?1:0;
  h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
  h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};

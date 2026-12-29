@@ -1,0 +1,396 @@
+{
+  "scope": "完整历史 Game/实际原生存取、产蛋、孵化与生产预测；时间推进及库存合成，非用户存档/Chrome实机",
+  "command": "node scripts/verify-historical-nursery.cjs <五份 app 原包目录>",
+  "results": [
+    {
+      "sha256": "443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682",
+      "scenarios": 8,
+      "ordinaryOrShinyEggs": 16,
+      "shinyHatched": 2,
+      "nativeIngress": 16,
+      "lockedAndGiftShiny": [
+        false,
+        true
+      ],
+      "parentReturn": 8,
+      "holdoutBridge": true,
+      "nonOverlappingLongSequence": 12,
+      "firstReadableDigestCountBefore": 55,
+      "firstReadableDigestCountAfter": 1,
+      "unknownGrant": {
+        "readOnly": true,
+        "called": false,
+        "state": "checking"
+      },
+      "readyBoundaryMs": {
+        "deltas": [
+          -1,
+          0,
+          1
+        ],
+        "nativeResults": [
+          false,
+          true,
+          true
+        ],
+        "saveUnchanged": true
+      },
+      "registeredWrites": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ],
+      "settledHoldout": {
+        "digestCount": 55,
+        "readOnly": true,
+        "called": false,
+        "state": "paused"
+      }
+    },
+    {
+      "sha256": "a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4",
+      "scenarios": 8,
+      "ordinaryOrShinyEggs": 16,
+      "shinyHatched": 2,
+      "nativeIngress": 16,
+      "lockedAndGiftShiny": [
+        false,
+        true
+      ],
+      "parentReturn": 8,
+      "holdoutBridge": true,
+      "nonOverlappingLongSequence": 12,
+      "firstReadableDigestCountBefore": 60,
+      "firstReadableDigestCountAfter": 1,
+      "unknownGrant": {
+        "readOnly": true,
+        "called": false,
+        "state": "checking"
+      },
+      "readyBoundaryMs": {
+        "deltas": [
+          -1,
+          0,
+          1
+        ],
+        "nativeResults": [
+          false,
+          true,
+          true
+        ],
+        "saveUnchanged": true
+      },
+      "registeredWrites": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ],
+      "settledHoldout": {
+        "digestCount": 60,
+        "readOnly": true,
+        "called": false,
+        "state": "paused"
+      }
+    },
+    {
+      "sha256": "a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623",
+      "scenarios": 8,
+      "ordinaryOrShinyEggs": 16,
+      "shinyHatched": 2,
+      "nativeIngress": 16,
+      "lockedAndGiftShiny": [
+        false,
+        true
+      ],
+      "parentReturn": 8,
+      "holdoutBridge": true,
+      "nonOverlappingLongSequence": 12,
+      "firstReadableDigestCountBefore": 66,
+      "firstReadableDigestCountAfter": 1,
+      "unknownGrant": {
+        "readOnly": true,
+        "called": false,
+        "state": "checking"
+      },
+      "readyBoundaryMs": {
+        "deltas": [
+          -1,
+          0,
+          1
+        ],
+        "nativeResults": [
+          false,
+          true,
+          true
+        ],
+        "saveUnchanged": true
+      },
+      "registeredWrites": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ],
+      "settledHoldout": {
+        "digestCount": 66,
+        "readOnly": true,
+        "called": false,
+        "state": "paused"
+      }
+    },
+    {
+      "sha256": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "scenarios": 8,
+      "ordinaryOrShinyEggs": 16,
+      "shinyHatched": 2,
+      "nativeIngress": 16,
+      "lockedAndGiftShiny": [
+        false,
+        true
+      ],
+      "parentReturn": 8,
+      "holdoutBridge": true,
+      "nonOverlappingLongSequence": 12,
+      "firstReadableDigestCountBefore": 76,
+      "firstReadableDigestCountAfter": 1,
+      "unknownGrant": {
+        "readOnly": true,
+        "called": false,
+        "state": "checking"
+      },
+      "readyBoundaryMs": {
+        "deltas": [
+          -1,
+          0,
+          1
+        ],
+        "nativeResults": [
+          false,
+          true,
+          true
+        ],
+        "saveUnchanged": true
+      },
+      "registeredWrites": [
+        "collect",
+        "saved",
+        "replay-refused",
+        "add",
+        "saved",
+        "return",
+        "saved",
+        "replacement",
+        "saved",
+        "save-reloaded",
+        "parent-seated",
+        "ditto-seated",
+        "feed",
+        "egg-saved",
+        "reserve-held",
+        "egg-reloaded"
+      ],
+      "settledHoldout": {
+        "digestCount": 76,
+        "readOnly": true,
+        "called": false,
+        "state": "paused"
+      }
+    },
+    {
+      "sha256": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "scenarios": 8,
+      "ordinaryOrShinyEggs": 16,
+      "shinyHatched": 2,
+      "nativeIngress": 16,
+      "lockedAndGiftShiny": [
+        false,
+        true
+      ],
+      "parentReturn": 8,
+      "holdoutBridge": true,
+      "nonOverlappingLongSequence": 12,
+      "firstReadableDigestCountBefore": 75,
+      "firstReadableDigestCountAfter": 1,
+      "unknownGrant": {
+        "readOnly": true,
+        "called": false,
+        "state": "checking"
+      },
+      "readyBoundaryMs": {
+        "deltas": [
+          -1,
+          0,
+          1
+        ],
+        "nativeResults": [
+          false,
+          true,
+          true
+        ],
+        "saveUnchanged": true
+      },
+      "settledHoldout": {
+        "digestCount": 75,
+        "readOnly": true,
+        "called": false,
+        "state": "paused"
+      }
+    }
+  ],
+  "bridgeCommand": "node scripts/verify-historical-nursery.cjs <原包目录> --bridge",
+  "bridgeBoundary": "完整生产 MAIN 和隔离脚本，合成 DOM 事件/缓存传输，未知执行试探不进入原生操作；非真实浏览器点击。摘要数量是第一份可读结果之前的观察，非耗时。",
+  "registeredWritesCommand": "node scripts/verify-historical-nursery.cjs <原包目录> --known-writes",
+  "operationAudit": {
+    "command": "node --expose-internals scripts/audit-historical-nursery.cjs <原包目录>",
+    "rows": 35,
+    "ce02": {
+      "readyRead": {
+        "shape": "36b18868e475d8fbcdaaee72606faacc52a59d3b966ad9b38f6e96480c29c190",
+        "localDefinitions": 2,
+        "externalPathsBeyondGameS": 2,
+        "identicalShapePriorBuilds": [
+          "443c0fff1a",
+          "a01ad7ce1a",
+          "a8d6877e98",
+          "a1d85fb417"
+        ],
+        "unresolved": [
+          "包外绑定"
+        ],
+        "writeGrants": []
+      },
+      "seat": {
+        "shape": "bb04d569c705fa19230c00dfaec9dc65c6bed0acb73528123d9e30f2470733cc",
+        "localDefinitions": 155,
+        "externalPathsBeyondGameS": 64,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression",
+          "需专审副作用:NewExpression",
+          "需专审副作用:UpdateExpression"
+        ],
+        "writeGrants": []
+      },
+      "retire": {
+        "shape": "150e363ac24dc253ca841a901d865fe049def794c13bc6b4e0f0ea537d6238b1",
+        "localDefinitions": 152,
+        "externalPathsBeyondGameS": 64,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression",
+          "需专审副作用:NewExpression",
+          "需专审副作用:UpdateExpression"
+        ],
+        "writeGrants": []
+      },
+      "open": {
+        "shape": "e70e654d70889b208648f322a6e8371cf32326d897e2196824668f49664138e9",
+        "localDefinitions": 15,
+        "externalPathsBeyondGameS": 16,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression",
+          "需专审副作用:AwaitExpression",
+          "需专审副作用:NewExpression"
+        ],
+        "writeGrants": []
+      },
+      "hatch": {
+        "shape": "1794f5ddf0ba7703ef93cfc8d86f0a65d2360fe3bda77fb48a4eb24b8f0ff304",
+        "localDefinitions": 175,
+        "externalPathsBeyondGameS": 74,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression",
+          "需专审副作用:NewExpression",
+          "需专审副作用:UpdateExpression"
+        ],
+        "writeGrants": []
+      },
+      "boost": {
+        "shape": "deeeb7e82017e95a83100ecedae2bf4aaf44ba0ec2b13cb39d1d98350c5a02f3",
+        "localDefinitions": 17,
+        "externalPathsBeyondGameS": 12,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression"
+        ],
+        "writeGrants": []
+      },
+      "accelerate": {
+        "shape": "6bef9f3e495cd3db6464a92ea13b9fd39a2e33ccf9f741b03be8fe3bfc42816b",
+        "localDefinitions": 153,
+        "externalPathsBeyondGameS": 64,
+        "identicalShapePriorBuilds": [],
+        "unresolved": [
+          "动态索引待核",
+          "包外绑定",
+          "可变闭包状态",
+          "需专审作用域:TryStatement",
+          "需专审副作用:AssignmentExpression",
+          "需专审副作用:NewExpression",
+          "需专审副作用:UpdateExpression"
+        ],
+        "writeGrants": []
+      }
+    }
+  }
+}

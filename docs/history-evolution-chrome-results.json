@@ -1,0 +1,102 @@
+{
+  "run": 52509316320,
+  "source": "691353207ae008a54c772c50dd2f60cf67c94bac",
+  "reports": [
+    {
+      "job": 162450751827,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "evolution",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.a1d85fb417.js",
+          "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+          "freeze": {
+            "owner": "Rs",
+            "lock": "Ca"
+          },
+          "result": {
+            "build": "app.a1d85fb417.js",
+            "strict": true,
+            "partial": false,
+            "ordinaryCount": 3,
+            "actualNativeDetail": true,
+            "actualTodayPanel": true,
+            "actualTrainingPrompt": true,
+            "actualTrainingDetail": true,
+            "staleTrainingDenied": true,
+            "staleDenied": true,
+            "unchanged": true,
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": []
+          }
+        }
+      ]
+    },
+    {
+      "job": 162450752568,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "evolution",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "freeze": {
+            "owner": "Os",
+            "lock": "Ia"
+          },
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "partial": true,
+            "ordinaryCount": 2,
+            "actualNativeDetail": true,
+            "actualTodayPanel": true,
+            "actualTrainingPrompt": true,
+            "actualTrainingDetail": true,
+            "staleTrainingDenied": true,
+            "staleDenied": true,
+            "unchanged": true,
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": []
+          }
+        }
+      ]
+    }
+  ]
+}

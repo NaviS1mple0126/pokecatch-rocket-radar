@@ -1,0 +1,1840 @@
+{
+  "run": 52501315369,
+  "source": "87b624a9d3427ec63f2acc2b878db6b60e11ef31",
+  "rows": [
+    {
+      "job": 162423701674,
+      "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "trueSeparateChromeTabs": true,
+      "realBroadcast": true,
+      "realStorage": true,
+      "locks": true,
+      "tokenRefresh": {
+        "before": 2,
+        "after": 3,
+        "signal": {
+          "cloudChanged": false,
+          "ownerChanged": false,
+          "sessionRefChanged": true,
+          "saveChanged": false,
+          "epoch": 3
+        }
+      },
+      "rows": {
+        "sameAccount": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 0,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3vu00btigsha-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3vu00btigsha-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000001000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3vu00btigsha-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3vu00btigsha-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameTabSwitch": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000001000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3wlsucbqrurv-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3wlsucbqrurv-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000002000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 4
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3wlsucbqrurv-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3wlsucbqrurv-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "crossTabSwitch": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000002000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 5
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3xdkvzeoyq04-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3xdkvzeoyq04-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 6
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3xdkvzeoyq04-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3xdkvzeoyq04-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "crossTabLogout": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 7
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3y5ch5ishhrr-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3y5ch5ishhrr-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": false,
+            "error": "Cannot read properties of null (reading 'id')",
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 8
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3y5ch5ishhrr-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3y5ch5ishhrr-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "timeoutLogout": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 9
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3yx4ztmzrexj-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3yx4ztmzrexj-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "timeout": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "busy",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 10
+            },
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 11
+            },
+            "waitMs": 5005.700000000012
+          },
+          "end": {
+            "result": false,
+            "error": "Cannot read properties of null (reading 'id')",
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 11
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3yx4ztmzrexj-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3yx4ztmzrexj-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "timeoutReauth": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 12
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3zowbvu80o0l-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3zowbvu80o0l-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "timeout": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "busy",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 12
+            },
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 13
+            },
+            "waitMs": 5004.600000000006
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000006000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 14
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3zowbvu80o0l-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3zowbvu80o0l-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameAccountRoundTrip": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000006000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 15
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw40godm663w3k-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw40godm663w3k-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000007000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 17
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw40godm663w3k-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw40godm663w3k-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameAccountReload": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000007000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 18
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw418gvnn535bf-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw418gvnn535bf-5540abf8",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000008000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 19
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw418gvnn535bf-5540abf8"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw418gvnn535bf-5540abf8",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        }
+      },
+      "primary": {
+        "origin": "chrome-extension://djmeclfjeajogdoilgfpmgedmmnoidpi",
+        "owner": "synthetic-A",
+        "sdkUser": "synthetic-A",
+        "events": [
+          {
+            "event": "INITIAL_SESSION",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "TOKEN_REFRESHED",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          }
+        ],
+        "storageEvents": [
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          }
+        ],
+        "authRequests": [
+          "token?grant_type=password",
+          "token?grant_type=refresh_token",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "token?grant_type=password"
+        ],
+        "realBroadcast": true,
+        "locks": true,
+        "signals": [
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 1
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": false,
+            "saveChanged": true,
+            "epoch": 2
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 3
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 4
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 5
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 6
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 7
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 8
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 9
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 10
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 11
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 12
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 13
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 14
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 15
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 16
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 17
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 18
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": false,
+            "saveChanged": true,
+            "epoch": 19
+          }
+        ]
+      },
+      "secondary": {
+        "origin": "chrome-extension://djmeclfjeajogdoilgfpmgedmmnoidpi",
+        "owner": null,
+        "sdkUser": "synthetic-A",
+        "events": [
+          {
+            "event": "INITIAL_SESSION",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "TOKEN_REFRESHED",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          }
+        ],
+        "storageEvents": [
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          }
+        ],
+        "authRequests": [
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password"
+        ],
+        "realBroadcast": true,
+        "locks": true,
+        "signals": []
+      },
+      "networkRequests": 0,
+      "strict": true,
+      "scope": "真实 Chrome 同源独立标签与 SDK 广播/Storage/锁；原生 Game/Cloud 业务，仅惰性游戏 DOM、合成时钟和初始云就绪、假认证/云结果；原生登出5秒实际计时，后续数据拉取未运行"
+    },
+    {
+      "job": 162423701980,
+      "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "trueSeparateChromeTabs": true,
+      "realBroadcast": true,
+      "realStorage": true,
+      "locks": true,
+      "tokenRefresh": {
+        "before": 2,
+        "after": 3,
+        "signal": {
+          "cloudChanged": false,
+          "ownerChanged": false,
+          "sessionRefChanged": true,
+          "saveChanged": false,
+          "epoch": 3
+        }
+      },
+      "rows": {
+        "sameAccount": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 0,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3vu0to63y3hm-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3vu0to63y3hm-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000001000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3vu0to63y3hm-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3vu0to63y3hm-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameTabSwitch": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000001000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 3
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3wlsjwxg7s9j-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3wlsjwxg7s9j-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000002000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 4
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3wlsjwxg7s9j-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3wlsjwxg7s9j-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "crossTabSwitch": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000002000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 5
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3xdkuhdo6nlm-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3xdkuhdo6nlm-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 6
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3xdkuhdo6nlm-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3xdkuhdo6nlm-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "crossTabLogout": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 7
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3y5ck2iml6e4-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3y5ck2iml6e4-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": false,
+            "error": "Cannot read properties of null (reading 'id')",
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 8
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3y5ck2iml6e4-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3y5ck2iml6e4-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "timeoutLogout": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 9
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3yx49rqdsomo-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3yx49rqdsomo-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "timeout": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "busy",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 10
+            },
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 11
+            },
+            "waitMs": 5008.100000000006
+          },
+          "end": {
+            "result": false,
+            "error": "Cannot read properties of null (reading 'id')",
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 11
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3yx49rqdsomo-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3yx49rqdsomo-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "timeoutReauth": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 12
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3zowbckrizkp-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3zowbckrizkp-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "timeout": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000003000,
+              "saveState": "busy",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 12
+            },
+            "after": {
+              "owner": null,
+              "pushedAt": 1700000003000,
+              "saveState": "off",
+              "binding": {
+                "owner": null,
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 13
+            },
+            "waitMs": 5007
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-B",
+              "pushedAt": 1700000006000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-B",
+                "baseOwner": "synthetic-B",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 14
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw3zowbckrizkp-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw3zowbckrizkp-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameAccountRoundTrip": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000006000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 15
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw40golbnf4rp4-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw40golbnf4rp4-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000007000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 17
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw40golbnf4rp4-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw40golbnf4rp4-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        },
+        "sameAccountReload": {
+          "start": {
+            "before": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000007000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": null,
+                "base": null
+              },
+              "epoch": 18
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw418gs4i902v8-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw418gs4i902v8-be1299f3",
+                "trainer": 42
+              }
+            ]
+          },
+          "end": {
+            "result": true,
+            "error": null,
+            "after": {
+              "owner": "synthetic-A",
+              "pushedAt": 1700000008000,
+              "saveState": "ok",
+              "binding": {
+                "owner": "synthetic-A",
+                "baseOwner": "synthetic-A",
+                "base": "2026-12-29T00:00:00.000Z"
+              },
+              "epoch": 19
+            },
+            "wire": [
+              {
+                "kind": "old",
+                "owner": "synthetic-A",
+                "id": "loyw418gs4i902v8-be1299f3"
+              },
+              {
+                "kind": "blob",
+                "id": "loyw418gs4i902v8-be1299f3",
+                "trainer": 42
+              }
+            ],
+            "local": {
+              "level": 5,
+              "stock": 1
+            }
+          }
+        }
+      },
+      "primary": {
+        "origin": "chrome-extension://cmmpckklhimbmgkaohilokgcpldiodkc",
+        "owner": "synthetic-A",
+        "sdkUser": "synthetic-A",
+        "events": [
+          {
+            "event": "INITIAL_SESSION",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "TOKEN_REFRESHED",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          }
+        ],
+        "storageEvents": [
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          }
+        ],
+        "authRequests": [
+          "token?grant_type=password",
+          "token?grant_type=refresh_token",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "token?grant_type=password"
+        ],
+        "realBroadcast": true,
+        "locks": true,
+        "signals": [
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 1
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": false,
+            "saveChanged": true,
+            "epoch": 2
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 3
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 4
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 5
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 6
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 7
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 8
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 9
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 10
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 11
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 12
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 13
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 14
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 15
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 16
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": true,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 17
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": true,
+            "saveChanged": false,
+            "epoch": 18
+          },
+          {
+            "cloudChanged": false,
+            "ownerChanged": false,
+            "sessionRefChanged": false,
+            "saveChanged": true,
+            "epoch": 19
+          }
+        ]
+      },
+      "secondary": {
+        "origin": "chrome-extension://cmmpckklhimbmgkaohilokgcpldiodkc",
+        "owner": null,
+        "sdkUser": "synthetic-A",
+        "events": [
+          {
+            "event": "INITIAL_SESSION",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "TOKEN_REFRESHED",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-B"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_OUT",
+            "id": null
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          },
+          {
+            "event": "SIGNED_IN",
+            "id": "synthetic-A"
+          }
+        ],
+        "storageEvents": [
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          },
+          {
+            "changed": true,
+            "removed": true
+          },
+          {
+            "changed": true,
+            "removed": false
+          }
+        ],
+        "authRequests": [
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password",
+          "logout?scope=local",
+          "token?grant_type=password"
+        ],
+        "realBroadcast": true,
+        "locks": true,
+        "signals": []
+      },
+      "networkRequests": 0,
+      "strict": true,
+      "scope": "真实 Chrome 同源独立标签与 SDK 广播/Storage/锁；原生 Game/Cloud 业务，仅惰性游戏 DOM、合成时钟和初始云就绪、假认证/云结果；原生登出5秒实际计时，后续数据拉取未运行"
+    }
+  ]
+}

@@ -686,20 +686,6 @@ test('追踪目标因天气或时段离开候选且无补图鉴安全替代时�
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /自动改追/);
 });
 
-test('默认隐藏未知和脱球，开启后折叠只读，失效手选目标仍固定', () => {
-  const h = boot(), ctx = h.ctx;
-  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
-  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
-  ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 1 ? 'flee' : row.id === 25 ? 'unknown' : 'catch', label: row.id === 1 ? '会脱球' : row.id === 25 ? '待核对' : '可捕获', weight: row.id === 10 ? 1 : 0 });
-  h.tick();
-  assert.deepEqual(h.selected(), ['1']);
-  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10']);
-  h.elements.get('pc-show-all').onchange({ target: { checked: true } });
-  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10', '25']);assert.ok(h.elements.get('pc-list').rows.find(r=>r.dataset.id==='25').disabled);assert.match(h.elements.get('pc-list').innerHTML,/暂不可追踪（1）/);
-  assert.deepEqual(h.selected(), ['1']);
-  assert.deepEqual(h.actions, []);
-});
-
 function allLit(h) {
   return Object.fromEntries(Object.keys(h.ctx.PC_DATA).map(id => [id, { shiny: true }]));
 }

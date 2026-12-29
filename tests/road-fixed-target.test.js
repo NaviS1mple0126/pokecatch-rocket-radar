@@ -309,3 +309,127 @@ test('推荐只展示可达的确定形态，尊重补加成/未登记/全部范
  assert.equal(pick([{...route(25,200,.25),collection:{registered:false},shinyBonusGain:1}],base,'bonus',{}),undefined);
  assert.equal(pick(rows,201,'all',{}),undefined);
 });
+
+test('下一闪点只读失败：保留精确目标和本 K，有退避地复核，不提前扫描后一个点',()=>{
+ const c=load(),base=201,scope='fixture',record={id:25,K:200,scope,lastBase:201,fixedTarget:true,needsNext:true};
+ let now=10000,failing=true,calls=[];
+ const search=c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch(()=>now),scan={merged:[300,400].map(k=>({gap:k-base,tier:0}))};
+ const input={record,scope,base,scan,contextKey:'same',odds:{next:x=>x.merged[0],eligible:()=>true},routeFor:h=>{
+   const k=base+h.gap;calls.push(k);if(failing)throw Error('temporary data gap');return {species:[route(25,k)]};},enrich:r=>r};
+ assert.equal(search(input).waiting,true);assert.deepEqual(calls,[300]);
+ for(let i=0;i<7;i++)assert.equal(search(input).waiting,true);assert.deepEqual(calls,[300]);
+ now+=1000;assert.equal(search(input).waiting,true);assert.deepEqual(calls,[300,300]);failing=false;
+ now+=1999;assert.equal(search(input).waiting,true);now++;
+ assert.equal(search(input).K,300);assert.equal(search(input).K,300,'接手成功前不能跳过这个合法 K');
+ for(const fields of [{scope:'other'},{base:199},{record:{...record,paused:'手动暂停'}},{record:{...record,entered:true}},{record:{...record,armed:true}}]){
+   const n=calls.length;assert.equal(search({...input,...fields}),null);assert.equal(calls.length,n);
+ }
+ assert.equal(record.needsNext,true);assert.equal(record.K,200);
+});
+test('固定目标主入口：临时路线缺失不改已授权开关，库存未就绪不跳过同一 K，恢复后才接续',async()=>{
+ let reads=0,fail=true;
+ const ctx=load(),scope=ctx.PCG_BERRIES.scope(save({})),key='pcg.roadPreferences.v1.'+scope;
+ const data={[key]:{autoTrack:true,roadMode:'fixed',reservation:{id:25,K:150,base:100,lastBase:100,tier:0,scope,keys:[],oneTimeTrack:true,
+   fixedTarget:true,needsNext:true,goal:2,count:1,before:[]}}};
+ const h=boot({clock:true,storage:{get:async k=>({[k]:plain(data[k]??null)}),set:async v=>Object.assign(data,plain(v))},setup(c){
+   const make=c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch;
+   c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch=()=>{const find=make();return options=>find({...options,routeFor:hit=>{
+     reads++;if(fail)throw Error('fixture: route data pending');return options.routeFor(hit);
+   }});};
+ }});
+ const get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),wildN:155,mons:null});await new Promise(setImmediate);h.tick();
+ assert.ok(reads>0);assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/路线暂未读全/);
+ const startReads=reads;for(let i=0;i<4;i++)h.tick();assert.equal(reads,startReads);assert.deepEqual(h.actions,[]);
+ fail=false;h.advance(30000);h.tick();assert.match(get('track').innerHTML,/同目标闪点 K 200.*库存/);
+ assert.equal(data[key].reservation.K,150);assert.equal(data[key].reservation.count,1);
+ h.setSave({...h.snapshot(),mons:[]});h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(get('auto-track').checked,true);assert.equal(data[key].reservation.K,200);
+ assert.equal(data[key].reservation.id,25);assert.equal(data[key].reservation.count,1);assert.equal(data[key].reservation.needsNext,false);
+ assert.deepEqual(h.actions,[],'离临界进图还远，只重建同目标计划');
+});
+
+test('固定路闪主入口：临时关闭游戏捕获后保留原K，不跳点、不消耗；恢复条件自动重建原路线',async()=>{
+ let captureOn=true;
+ const ctx=load(),scope=ctx.PCG_BERRIES.scope(save({})),key='pcg.roadPreferences.v1.'+scope,data={};
+ const h=boot({storage:{get:async k=>({[k]:plain(data[k]??null)}),set:async v=>Object.assign(data,plain(v))},setup(c){
+   c.PCG_ROAD_SHINY.wildRoll=()=>0;
+   c.PCG_CAPTURE_OUTCOME.evaluate=()=>captureOn?{state:'catch',label:'可捕获',weight:1}:{state:'unknown',label:'捕获已关闭',weight:0};
+ }});
+ const get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),buffs:{},mons:[]});await new Promise(setImmediate);h.tick();
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ get('road-target-results').rows.find(r=>r.dataset.id==='25').onclick();h.tick();await new Promise(setImmediate);
+ assert.equal(data[key].reservation.K,200);assert.equal(get('auto-track').checked,true);
+ captureOn=false;h.setSave({...h.snapshot(),wildN:110,adv:{...h.snapshot().adv,capture:false}});h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(data[key].reservation.K,200);assert.equal(data[key].reservation.needsNext,false);assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
+ assert.deepEqual(h.actions,[]);
+ captureOn=true;h.setSave({...h.snapshot(),wildN:111,adv:{...h.snapshot().adv,capture:true}});h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(data[key].reservation.K,200);assert.equal(data[key].reservation.needsNext,false);assert.equal(get('auto-track').checked,true);
+ assert.ok(h.selected().includes('25'));assert.deepEqual(h.actions,[]);
+});
+
+test('未进图原K过期：实际入包记录短暂缺失只等核对；原生证据恢复才续查，不算捕获',()=>{
+ const h=reservationFixture(2);assert.ok(h.select());h.set({wildN:201});
+ const present=h.ctx.PCG_NATIVE_NAVIGATION.evidence;h.ctx.PCG_NATIVE_NAVIGATION.evidence=()=>null;
+ h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),false);
+ assert.equal(h.api.plan.state,'holding');assert.ok(!h.api.record.paused);assert.equal(h.api.record.K,200);assert.equal(h.api.record.needsNext,false);
+ h.ctx.PCG_NATIVE_NAVIGATION.evidence=present;h.api.evaluate(h.current(),{},null);
+ assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),true);assert.equal(h.api.record.count,0);assert.equal(h.api.record.needsNext,true);
+});
+
+test('原K等待重建不撤销已提交、结果未知、来源回退或账号切换',()=>{
+ for(const cause of ['armed','entered','restarted','landingRecoveryUsed','failure','account','rollback']){
+   const h=reservationFixture(2);const state=h.current(),row=route(h.id,h.K);
+   assert.equal(h.api.activateOrdinary(row,h.K,'ctx',0,state,state.wildN,()=>true,true,true,2),true);
+   let track={...row,scope:h.scope};
+   if(['armed','entered'].includes(cause))h.api.record[cause]=true;
+   else if(cause==='account')h.set({trainer:{...state.trainer,id:'other-account'}});
+   else if(cause==='rollback')h.set({wildN:state.wildN-1});
+   else track[cause]=true;
+   assert.equal(h.api.holdCurrent(h.current(),track,h.current().wildN),false,cause);
+   assert.equal(h.api.record.K,h.K);assert.equal(h.api.record.needsNext,false);assert.equal(h.api.installed,true);
+ }
+});
+
+test('新一轮闪点的未知投球判定不推进游标；捕获偏好变化后重新核对最近K',()=>{
+ const c=load(),base=201,scope='fixture',record={id:25,K:200,scope,lastBase:201,fixedTarget:true,needsNext:true};
+ let outcome='unknown',calls=[];const search=c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch(()=>10000);
+ const input={record,scope,base,scan:{merged:[300,400].map(k=>({gap:k-base,tier:0}))},odds:{next:x=>x.merged[0],eligible:()=>true},contextKey:'捕获关闭',routeFor:h=>{
+   const k=base+h.gap;calls.push(k);return{species:[route(25,k)]};},enrich:r=>({...r,captureOutcome:{state:outcome}})};
+ assert.match(search(input).reason,/投球条件待核实/);assert.equal(search(input).waiting,true);assert.deepEqual(calls,[300]);
+ outcome='catch';assert.equal(search({...input,contextKey:'捕获开启'}).K,300);assert.deepEqual(calls,[300,300]);
+});
+
+test('定向执行即使已安装普通无果路线，也必须与预约绝对K和形态一致',()=>{
+ const h=reservationFixture(2),state=h.current(),row=route(h.id,h.K);
+ assert.equal(h.api.activateOrdinary(row,h.K,'ctx',0,state,state.wildN,()=>true,true,true,2),true);
+ const track={...row,scope:h.scope};assert.equal(h.api.canRun(state,track),true);
+ assert.equal(h.api.canRun(state,{...track,K:h.K+1}),false);assert.equal(h.api.canRun(state,{...track,id:67002}),false);
+ assert.equal(h.api.canRun(state,null),false);
+});
+
+test('默认隐藏未知和脱球，开启后折叠只读；失效定向目标仅保留原预约，条件恢复再安装原路线', () => {
+  const h = require('./hud-selection-fixture.cjs').legacyBoot(), ctx = h.ctx;
+  ctx.PCG_ROAD_SHINY.wildRoll = () => 0;
+  h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
+  h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = (s, row) => ({ state: row.id === 1 ? 'flee' : row.id === 25 ? 'unknown' : 'catch', label: row.id === 1 ? '会脱球' : row.id === 25 ? '待核对' : '可捕获', weight: row.id === 10 ? 1 : 0 });
+  h.tick();
+  const card = () => h.elements.get('pc-track').innerHTML;
+  assert.match(card(), /data-target-id="1".*目标 K 200/);
+  assert.equal(h.elements.get('pc-auto-track').checked, true);
+  assert.deepEqual(h.selected(), [], '失效的旧执行路线已卸下，原目标仍在任务卡');
+  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['10']);
+  h.elements.get('pc-show-all').onchange({ target: { checked: true } });
+  assert.deepEqual(h.elements.get('pc-list').rows.map(r => r.dataset.id).sort(), ['1', '10', '25']);
+  for (const id of ['1','25']) assert.ok(h.elements.get('pc-list').rows.find(r=>r.dataset.id===id).disabled);
+  assert.match(h.elements.get('pc-list').innerHTML,/暂不可追踪（2）/);
+  assert.match(card(), /data-target-id="1".*目标 K 200/);
+  assert.deepEqual(h.selected(), []);
+  assert.deepEqual(h.actions, []);
+  // 真正恢复捕获条件后，只安装原 K、原形态，不能以列表里的绿毛虫替代。
+  ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state:'catch', label:'可捕获', weight:1 });
+  h.setSave({...h.snapshot(),wildN:101,buffs:{},mons:[]});h.tick();h.tick();
+  assert.match(card(), /data-target-id="1".*目标 K 200/);
+  assert.deepEqual(h.selected(), ['1']);
+  assert.deepEqual(h.actions, []);
+});

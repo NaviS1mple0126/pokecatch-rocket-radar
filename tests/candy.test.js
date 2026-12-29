@@ -55,7 +55,7 @@ function fixture(build='9cd34683c1',renamed=false){
  g.DEX={4:{},6:{},25:{},1:{}};g.rankOf=m=>m.rank??0;g.capFor=()=>16;g.capped=m=>m.level>=g.capFor(m);g.bagOk=()=>null;g.currentRegion=()=>({key:'kanto'});
  g.xpForNext=()=>100;g.expCandyXp=k=>view.values[k];g.itemCount=k=>h.get().items[k]??0;
  g.useItem=(id,key)=>{const mon=g.getMon(id);h.calls.push(['candy',id,key]);const raw={...view,mon:{...view.mon,id:mon.id,rank:mon.rank,level:mon.level,xp:mon.xp,cap:g.capFor(mon)},stock:{...h.get().items}};
-   const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;g.save();return {levels:next.level-raw.mon.level};};
+   const next=P.next(raw,key);if(!next)return null;Object.assign(mon,next);h.get().items[key]--;g.save();if(!saveControl.held())h.advance(1);return {levels:next.level-raw.mon.level};};
  const saveControl=mockNativeSave(h,g,build,renamed),scope=h.bridge.liveScope(),read=()=>h.bridge.candyStatus({scope,uid:'y'}),authorize=(target=12,options=opts(target))=>{const snapshot=read(),use=P.plan(snapshot,options).use;return {snapshot,use,grant:h.bridge.candyArm({scope,uid:'y',snapshot,options,use})};};
  return {...h,g,s,scope,read,authorize,saveControl};
 }
@@ -399,7 +399,7 @@ test('批次遇进化只记录已核实的粒数；普通战斗安全窗消失�
  const n=fixture('c66a5bfb29');battle(n);const nf=sessionFixture(n,{}, {batchSize:16}),before=n.read();assert.ok(await nf.session.start(before,o,P.plan(before,o).use));await nf.step(10);assert.equal(n.calls.length,0);safeGap(n);await nf.step();assert.equal(n.calls.length,9);
 });
 test('多批次有界执行：99颗同种糖仅7次桥接，不超过16颗/批或保留量',async()=>{
- const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;const m=h.g.getMon(uid);h.calls.push(['candy',uid,key]);Object.assign(m,next);h.s.items[key]--;return {levels:next.level-before.mon.level};};
+ const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;const m=h.g.getMon(uid);h.calls.push(['candy',uid,key]);Object.assign(m,next);h.s.items[key]--;h.g.save();h.advance(1);return {levels:next.level-before.mon.level};};
  const f=sessionFixture(h,{}, {batchSize:16}),s=h.read(),o=opts(11,{reserve:stocks({'exp-candy-s':1})}),q=P.plan(s,o);assert.equal(q.use['exp-candy-s'],99);
  assert.ok(await f.session.start(s,o,q.use));await f.step(10);assert.equal(h.calls.length,99);assert.equal(h.s.items['exp-candy-s'],1);assert.equal(f.session.state().phase,'done');assert.equal(f.session.state().spent['exp-candy-s'],99);
  const requests=h.requests.filter(r=>r.command==='candyAct');assert.equal(requests.length,7);assert.deepEqual(requests.map(r=>r.intent.count),[16,16,16,16,16,16,3]);
@@ -435,7 +435,7 @@ test('当前原生特殊战斗直接允许糖果，未知身份、离线、弹�
 });
 test('普通战斗批次后自然经验可减少原配方，重新授权也不扩大每种糖上限',async()=>{
  const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});
- h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;return {levels:next.level-before.mon.level};};
+ h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;h.g.save();h.advance(1);return {levels:next.level-before.mon.level};};
  battle(h);const s=h.read(),o=opts(11),f=sessionFixture(h,{}, {batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step();
  assert.equal(h.calls.length,16);h.g.getMon('y').xp+=20;await f.step(12);assert.equal(h.calls.length,97);assert.equal(f.session.state().phase,'done');assert.equal(f.session.state().spent['exp-candy-s'],97);assert.equal(h.requests.filter(r=>r.command==='candyArm').length,2);assert.equal(h.s.items['exp-candy-s'],3);
 });
@@ -452,7 +452,7 @@ test('真实内容入口：已核实普通战斗无需等待标签，可信确�
  for(let i=0;i<12;i++)await f.fast();assert.equal(n.g.getMon('y').level,11);assert.equal(n.s.adv.battle.kind,'wild');assert.ok(n.s.team.includes('y'));assert.equal(n.calls.length,9);assert.equal(n.requests.filter(r=>r.command==='candyAct').length,1);
 });
 test('批次自然经验变化若需要未授权规格立即停止；自然已到目标则不多吃；库存改变不得再授权',async()=>{
- const init=()=>{const h=fixture();h.g.xpForNext=()=>1000;h.g.getMon('y').xp=0;h.s.items=stocks({'exp-candy-s':50,'exp-candy-m':20});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;return {levels:next.level-before.mon.level};};battle(h);return h;};
+ const init=()=>{const h=fixture();h.g.xpForNext=()=>1000;h.g.getMon('y').xp=0;h.s.items=stocks({'exp-candy-s':50,'exp-candy-m':20});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;h.g.save();h.advance(1);return {levels:next.level-before.mon.level};};battle(h);return h;};
  for(const mode of ['newKind','target','stock']){
   const h=init(),s=h.read(),o=opts(12),q=P.plan(s,o),f=sessionFixture(h,{}, {batchSize:16});assert.equal(q.use['exp-candy-m'],20);assert.equal(q.use['exp-candy-s'],0);
   assert.ok(await f.session.start(s,o,q.use));await f.step();assert.equal(h.calls.length,16);
@@ -465,7 +465,7 @@ test('批次自然经验变化若需要未授权规格立即停止；自然已�
 });
 test('批次意图持久化到原生调用之间自然XP变动：清除旧意图后才按原上限重授权；库存竞态/清除失败均不重试',async()=>{
  for(const mode of ['xp','stock','clearFailure']){
-  const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;return {levels:next.level-before.mon.level};};
+  const h=fixture();h.g.xpForNext=()=>1000;h.s.items=stocks({'exp-candy-s':100});h.g.useItem=(uid,key)=>{const before=h.read(),next=P.next(before,key);if(!next)return null;h.calls.push(['candy',uid,key]);Object.assign(h.g.getMon(uid),next);h.s.items[key]--;h.g.save();h.advance(1);return {levels:next.level-before.mon.level};};
   battle(h);const s=h.read(),o=opts(11),memory={};let changed=false;
   const storage={get:async k=>({[k]:structuredClone(memory[k])}),set:async row=>{
     const record=Object.values(row)[0];
@@ -713,4 +713,21 @@ test('糖果保留设置短暂读取失败后恢复原值，核实完成前不�
  f.pick('y');assert.equal(f.el('candy-start').disabled,true);assert.equal(native.calls.length,0);
  unavailable=false;for(let i=0;i<5;i++)await f.step(600);
  assert.ok(reads>=2);assert.equal(String(f.el('candy-reserve-rare-candy').value),'3');assert.equal(native.calls.length,0);
+});
+
+test('逐颗喂糖：本地保存失败只保留已落盘前缀，待核实意图阻止刷新后重试',async()=>{
+ const h=fixture(),s=h.read(),o=opts(11),f=sessionFixture(h,{}, {batchSize:16});
+ h.saveControl.failOn(2);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(10);
+ assert.equal(h.calls.length,2);assert.equal(f.session.state().spent['exp-candy-s'],1);assert.ok(f.session.state().blocked);
+ const again=sessionFixture(h,f.memory,{batchSize:16});assert.ok(await again.session.review(h.scope));await again.step(10);assert.equal(h.calls.length,2);
+});
+test('逐颗喂糖：当前毫秒与已保存戳相同只返回未调用等待，下一轮保留原授权且正常完成',async()=>{
+ const h=fixture(),s=h.read(),o=opts(11);let first=true,waited=false;
+ const f=sessionFixture(h,{}, {batchSize:16,act:(intent,id)=>{
+  if(first){first=false;h.saveControl.setStamp(h.native.Date.now());const r=h.bridge.candyAct(intent,id);
+   assert.equal(r.called,false);assert.equal(r.retryable,true);waited=true;return r;}
+  return h.bridge.candyAct(intent,id);
+ }});
+ assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step();assert.equal(waited,true);assert.equal(h.calls.length,0);
+ await f.step(10);assert.equal(h.calls.length,9);assert.equal(f.session.state().phase,'done');assert.equal(h.requests.filter(r=>r.command==='candyArm').length,1);
 });

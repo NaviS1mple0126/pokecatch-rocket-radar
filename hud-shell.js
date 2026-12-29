@@ -316,7 +316,7 @@
     const by=id=>doc.getElementById('pc-compat-'+id),box=by('details');
     if(!box?.addEventListener||!doc.createElement)return;
     const states={idle:'未触发',waiting:'等待游戏接口',cache:'等待本机缓存',busy:'等待核验空位',verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
-    const names={ownedRoster:'自有精灵',xpRead:'经验读取',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'繁育规则',timing:'交换时机',withdraw:'撤单',tradeExecute:'交换执行',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'进化',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
+    const names={ownedRoster:'自有精灵',xpRead:'经验读取',roadRngRead:'路闪随机基础',eggOutcome:'已入槽蛋闪光',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'繁育规则',timing:'交换时机',withdraw:'撤单',tradeExecute:'交换执行',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'进化',evolutionSimpleRead:'普通进化提示',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',paddingSpeed:'速度学习',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
     const read=()=>{try{return root.PCG_NATIVE_NAVIGATION?.compatStatus?.()||null;}catch{return null;}};
     let timer=null,attempt=0;
     const stop=()=>{if(timer!==null)root.clearTimeout(timer);timer=null;};

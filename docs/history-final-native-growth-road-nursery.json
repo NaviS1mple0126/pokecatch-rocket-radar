@@ -1,0 +1,679 @@
+{
+  "run": 52507580046,
+  "source": "9d95f48e46f02f40c8306a3f6d2b2b37115893e6",
+  "reports": [
+    {
+      "job": 162444885307,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "growth",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "unknown": true,
+            "forecast": 10,
+            "candyRead": true,
+            "writesDenied": true,
+            "unchanged": true,
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": []
+          }
+        }
+      ]
+    },
+    {
+      "job": 162444885387,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "nursery",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.a1d85fb417.js",
+          "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+          "result": {
+            "build": "app.a1d85fb417.js",
+            "strict": true,
+            "actualScreen": "pension",
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": [],
+            "verifiedFutureRows": 12,
+            "nativeEgg": {
+              "species": 7,
+              "shiny": false,
+              "serial": 18,
+              "duplicate": false,
+              "saved": true
+            },
+            "nativeScreen": true,
+            "productionCard": true,
+            "refresh": true,
+            "newEggsDuringHatch": 1,
+            "readOnlyUnchanged": true,
+            "nativeRepeatRejected": true,
+            "writeCapability": "verified",
+            "clockSure": true,
+            "scopeUnchanged": true,
+            "limits": "原生合成时钟和受控直接原生动作仅生成结果 oracle，不把直接调用当作插件写授权或真实玩家操作。"
+          }
+        }
+      ]
+    },
+    {
+      "job": 162444885478,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "nursery",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "actualScreen": "pension",
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": [],
+            "verifiedFutureRows": 12,
+            "nativeEgg": {
+              "species": 7,
+              "shiny": false,
+              "serial": 18,
+              "duplicate": false,
+              "saved": true
+            },
+            "nativeScreen": true,
+            "productionCard": true,
+            "refresh": true,
+            "newEggsDuringHatch": 1,
+            "readOnlyUnchanged": true,
+            "nativeRepeatRejected": true,
+            "writeCapability": "paused",
+            "clockSure": true,
+            "scopeUnchanged": true,
+            "limits": "原生合成时钟和受控直接原生动作仅生成结果 oracle，不把直接调用当作插件写授权或真实玩家操作。"
+          }
+        }
+      ]
+    },
+    {
+      "job": 162444885444,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "growth",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.a1d85fb417.js",
+          "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+          "result": {
+            "build": "app.a1d85fb417.js",
+            "strict": true,
+            "unknown": false,
+            "guideProtected": true,
+            "realNativeTowerCrossPage": true,
+            "screenAfter": "adventure",
+            "natureStockAndWallet": true,
+            "level": 22,
+            "oldReplayRejected": true,
+            "saveReloaded": true,
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": []
+          }
+        }
+      ]
+    },
+    {
+      "job": 162444885522,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "road",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "go": {
+              "entry": 4332,
+              "K": 4332,
+              "id": 27,
+              "trace": [
+                {
+                  "type": "reply",
+                  "called": true,
+                  "hasSave": true,
+                  "reason": null,
+                  "chapter": 1,
+                  "K": 4332
+                },
+                {
+                  "type": "request",
+                  "from": 0,
+                  "to": 1,
+                  "K": 4332,
+                  "padding": null
+                }
+              ],
+              "chapter": 1,
+              "active": "adventure",
+              "node": 0,
+              "screenActive": true,
+              "restarted": true,
+              "landingUnverified": false,
+              "landingId": 0,
+              "confirmedNatural": true,
+              "actualFirst": false,
+              "failure": null,
+              "initialDiagnostic": {
+                "hidden": false,
+                "visibility": "visible",
+                "focus": false,
+                "online": true,
+                "blocked": false,
+                "modals": [],
+                "enabled": true,
+                "track": {
+                  "safe": true,
+                  "natural": false,
+                  "normal": false,
+                  "precise": true,
+                  "deferred": false,
+                  "K": 4332,
+                  "entries": [
+                    4332
+                  ]
+                },
+                "base": {
+                  "ready": true,
+                  "base": 4332,
+                  "from": "wildN",
+                  "live": true
+                },
+                "nativePaused": true,
+                "nativeBattle": null,
+                "liveBattle": null,
+                "settling": null,
+                "check": {
+                  "state": "ready",
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]",
+                  "probability": 1
+                },
+                "landing": {
+                  "j": 0,
+                  "entryK": 4332,
+                  "probability": 1,
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]"
+                },
+                "message": "",
+                "critical": false,
+                "busy": false,
+                "locked": false
+              },
+              "finalDiagnostic": {
+                "hidden": false,
+                "visibility": "visible",
+                "focus": false,
+                "online": true,
+                "blocked": false,
+                "modals": [],
+                "enabled": true,
+                "track": {
+                  "safe": true,
+                  "natural": false,
+                  "normal": false,
+                  "precise": true,
+                  "deferred": false,
+                  "K": 4332,
+                  "entries": [
+                    4332
+                  ],
+                  "origin": {
+                    "chapter": 0,
+                    "node": 0,
+                    "runs": 0,
+                    "base": 4332,
+                    "length": 18,
+                    "loops": [],
+                    "special": false
+                  }
+                },
+                "base": {
+                  "ready": true,
+                  "base": 4332,
+                  "from": "wildN",
+                  "live": true
+                },
+                "nativePaused": true,
+                "nativeBattle": null,
+                "liveBattle": null,
+                "settling": null,
+                "check": {
+                  "state": "waiting",
+                  "reason": "已确认进图，距目标还剩 0 场；等待实际遭遇和投球结算"
+                },
+                "landing": {
+                  "j": 0,
+                  "entryK": 4332,
+                  "probability": 1,
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]"
+                },
+                "message": "",
+                "critical": false,
+                "busy": false,
+                "locked": false
+              }
+            },
+            "pad": {
+              "reviewed": false,
+              "clicked": false,
+              "ok": false,
+              "reason": "实时状态已变化，等待重新核对",
+              "K": 100,
+              "node": 34,
+              "battle": "gym",
+              "midTrainerRefused": true,
+              "ordinaryGymRefused": true
+            },
+            "trace": [
+              {
+                "type": "reply",
+                "called": true,
+                "hasSave": true,
+                "reason": null,
+                "chapter": 1,
+                "K": 4332
+              },
+              {
+                "type": "request",
+                "from": 0,
+                "to": 1,
+                "K": 4332,
+                "padding": null
+              },
+              {
+                "type": "reply",
+                "called": false,
+                "hasSave": false,
+                "reason": "实时状态已变化，等待重新核对",
+                "chapter": null,
+                "K": null
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": "grass"
+              },
+              {
+                "type": "reply",
+                "called": false,
+                "hasSave": false,
+                "reason": "实时状态已变化，等待重新核对",
+                "chapter": null,
+                "K": null
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": null
+              },
+              {
+                "type": "reply",
+                "called": false,
+                "hasSave": false,
+                "reason": "实时状态已变化，等待重新核对",
+                "chapter": null,
+                "K": null
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": "grass"
+              }
+            ],
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": [],
+            "template": "当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明",
+            "nativeStorage": "原生 Game.load/save 使用独立内存存储",
+            "nativeTiming": "合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改",
+            "strict": true
+          }
+        }
+      ]
+    },
+    {
+      "job": 162444885551,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "road",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "rows": [
+        {
+          "name": "app.a1d85fb417.js",
+          "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+          "result": {
+            "build": "app.a1d85fb417.js",
+            "go": {
+              "entry": 4332,
+              "K": 4332,
+              "id": 27,
+              "trace": [
+                {
+                  "type": "reply",
+                  "called": true,
+                  "hasSave": true,
+                  "reason": null,
+                  "chapter": 1,
+                  "K": 4332
+                },
+                {
+                  "type": "request",
+                  "from": 0,
+                  "to": 1,
+                  "K": 4332,
+                  "padding": null
+                }
+              ],
+              "chapter": 1,
+              "active": "adventure",
+              "node": 0,
+              "screenActive": true,
+              "restarted": true,
+              "landingUnverified": false,
+              "landingId": 0,
+              "confirmedNatural": true,
+              "actualFirst": false,
+              "failure": null,
+              "initialDiagnostic": {
+                "hidden": false,
+                "visibility": "visible",
+                "focus": false,
+                "online": true,
+                "blocked": false,
+                "modals": [],
+                "enabled": true,
+                "track": {
+                  "safe": true,
+                  "natural": false,
+                  "normal": false,
+                  "precise": true,
+                  "deferred": false,
+                  "K": 4332,
+                  "entries": [
+                    4332
+                  ]
+                },
+                "base": {
+                  "ready": true,
+                  "base": 4332,
+                  "from": "wildN",
+                  "live": true
+                },
+                "nativePaused": true,
+                "nativeBattle": null,
+                "liveBattle": null,
+                "settling": null,
+                "check": {
+                  "state": "ready",
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]",
+                  "probability": 1
+                },
+                "landing": {
+                  "j": 0,
+                  "entryK": 4332,
+                  "probability": 1,
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]"
+                },
+                "message": "",
+                "critical": false,
+                "busy": false,
+                "locked": false
+              },
+              "finalDiagnostic": {
+                "hidden": false,
+                "visibility": "visible",
+                "focus": false,
+                "online": true,
+                "blocked": false,
+                "modals": [],
+                "enabled": true,
+                "track": {
+                  "safe": true,
+                  "natural": false,
+                  "normal": false,
+                  "precise": true,
+                  "deferred": false,
+                  "K": 4332,
+                  "entries": [
+                    4332
+                  ],
+                  "origin": {
+                    "chapter": 0,
+                    "node": 0,
+                    "runs": 0,
+                    "base": 4332,
+                    "length": 17,
+                    "loops": [],
+                    "special": false
+                  }
+                },
+                "base": {
+                  "ready": true,
+                  "base": 4332,
+                  "from": "wildN",
+                  "live": true
+                },
+                "nativePaused": true,
+                "nativeBattle": null,
+                "liveBattle": null,
+                "settling": null,
+                "check": {
+                  "state": "waiting",
+                  "reason": "已确认进图，距目标还剩 0 场；等待实际遭遇和投球结算"
+                },
+                "landing": {
+                  "j": 0,
+                  "entryK": 4332,
+                  "probability": 1,
+                  "contextKey": "[\"0.6495107829209643\",\"night\",\"autumn\",19675,472222,157407,3,{\"starter\":true},[\"Roche\",\"Cascade\",\"Foudre\"],null,[],{},null,[],null,true,\"UTC\",{}]"
+                },
+                "message": "",
+                "critical": false,
+                "busy": false,
+                "locked": false
+              }
+            },
+            "pad": {
+              "reviewed": true,
+              "clicked": true,
+              "ok": true,
+              "reason": null,
+              "K": 100,
+              "node": 0,
+              "battle": null,
+              "midTrainerRefused": true,
+              "ordinaryGymRefused": true
+            },
+            "trace": [
+              {
+                "type": "reply",
+                "called": true,
+                "hasSave": true,
+                "reason": null,
+                "chapter": 1,
+                "K": 4332
+              },
+              {
+                "type": "request",
+                "from": 0,
+                "to": 1,
+                "K": 4332,
+                "padding": null
+              },
+              {
+                "type": "reply",
+                "called": false,
+                "hasSave": false,
+                "reason": "实时状态已变化，等待重新核对",
+                "chapter": null,
+                "K": null
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": "grass"
+              },
+              {
+                "type": "reply",
+                "called": false,
+                "hasSave": false,
+                "reason": "实时状态已变化，等待重新核对",
+                "chapter": null,
+                "K": null
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": null
+              },
+              {
+                "type": "reply",
+                "called": true,
+                "hasSave": true,
+                "reason": null,
+                "chapter": 1,
+                "K": 100
+              },
+              {
+                "type": "request",
+                "from": 1,
+                "to": 1,
+                "K": 100,
+                "padding": "grass"
+              }
+            ],
+            "initializedScreens": [
+              "adventure",
+              "event",
+              "map",
+              "raid",
+              "achievements",
+              "gems",
+              "team",
+              "pension",
+              "pokedex",
+              "shop",
+              "casino",
+              "trade",
+              "market",
+              "friends",
+              "admin"
+            ],
+            "initErrors": [],
+            "template": "当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明",
+            "nativeStorage": "原生 Game.load/save 使用独立内存存储",
+            "nativeTiming": "合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改",
+            "strict": true
+          }
+        }
+      ]
+    }
+  ]
+}

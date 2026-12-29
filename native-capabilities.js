@@ -6,7 +6,7 @@ const rows=[
  ['xpRead','read','本级经验','等级曲线、地区、属性参数和阶级','查看当前经验与下一级阈值，不使用物品'],
  ['eggOutcome','read','已入槽蛋闪光概率','账号种子、固定随机域、概率及孵化结果表达式','仅查看已入槽蛋预测，不核实亲代或执行孵化'],
  ['eggRead','read','蛋闪预测','产蛋序列、锁闪、亲代、孵化规则','查看预测，不提交孵化'],
- ['nurseryExecute','write','培育屋执行','完整原生写链、账户授权、动作回读','重新申请当页授权，不重放待核实操作'],
+ ['nurseryExecute','write','培育屋执行','原生本地操作、账户授权、动作回读；未确认服务器蛋另行核实','重新申请当页授权，不重放待核实操作'],
  ['egg','read','培育屋规则','亲代家族、蛋位、名单、收蛋授权与回读','复核蛋位、蛋 UID、亲代和库存'],
  ['trade','read','交换预测','普通撮合、市场时钟、行情和报价','查看普通挂单预计匹配'],
  ['timing','read','挂单择时','新单参数、需求、行情、时钟','查看时段推荐'],
@@ -17,8 +17,11 @@ const rows=[
  ['growth','write','批量培养','喂糖、战斗、占用、自有库存与保存','核对保存凭据，不重发结果不明的操作'],
  ['nature','write','性格培养','口味、队伍、塔、材料及个体','核对口味与材料库存'],
  ['naturePurchase','write','性格材料购买','购买价格、塔状态、货币与背包','核对已购入材料，禁止重复买入'],
+ ['evolutionSimpleRead','read','普通进化提示','独立闭包、唯一自有个体、地区、形态索引；明确时段与培养上限另行核实','提示已达等级、自有进化石及原生上限允许的加成图鉴培养，不授权任何操作或消费'],
  ['evolution','read','可进化提示','进化种类、昼夜、地区、库存、图鉴','查看条件，打开游戏详情而非自动进化'],
- ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开']
+ ['roadRngRead','read','路闪随机基础','固定随机域、账户种子、野遇序号、基础闪率','仅证明基础序列；路线池与投球仍需独立核验'],
+ ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开'],
+ ['paddingSpeed','write','垫步速度学习','原生可见战斗节奏、动画偏好、原生页面入口','仅明确开启时临时关闭战斗动画并有界学习；不改计数或原速度档']
 ];
 const rollout=Object.freeze({ownedRoster:true,xpRead:true});
 const registry=Object.freeze(Object.fromEntries(rows.map(([key,kind,label,dependencies,nextStep])=>
@@ -130,7 +133,11 @@ function xpReader(ns,save){
   const required={johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35};
   if(!c.REGION_XP||Object.keys(c.REGION_XP).length!==Object.keys(required).length||!Object.entries(required).every(([k,v])=>c.REGION_XP[k]===v))return null;
   const region=new Map();
-  for(const r of regs){if(!r||typeof r.key!=='string'||region.has(r.key)||(r===regs[0]||r.base)&&(!Array.isArray(r.ace)||!Number.isFinite(r.ace[1])||r.ace[1]<=0)||
+  for(const r of regs){
+   // 原生地区表的尾部包含只有展示信息的未开放世代；原生 find(key) / filter(base) 均忽略它们。
+   if(r&&r!==regs[0]&&typeof r==='object'&&['key','base','ace','open','xp'].every(k=>!(k in r))&&Object.keys(r).length===3&&
+    ['name','gen','color'].every(k=>Object.hasOwn(r,k))&&typeof r.name==='string'&&typeof r.gen==='string'&&typeof r.color==='string')continue;
+   if(!r||typeof r.key!=='string'||region.has(r.key)||(r===regs[0]||r.base)&&(!Array.isArray(r.ace)||!Number.isFinite(r.ace[1])||r.ace[1]<=0)||
     r.base!=null&&(!nat(r.base)||r.base<0)||r.xp!=null&&(!Number.isFinite(r.xp)||r.xp<=0))return null;region.set(r.key,r);}
   let active;if(save.link?.side==='from')active=region.get(save.link.from);
   else{let n=save.adv.unlocked;const at=i=>region.get(chs[i]?.reg||'kanto');while(n>0){const here=at(n);if(!here)return null;if(here.open)break;n--;}active=at(n);}

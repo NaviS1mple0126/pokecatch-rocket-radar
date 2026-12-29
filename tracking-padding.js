@@ -130,7 +130,7 @@
     let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0, naturalSeen, naturalTarget;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
-    let metricSource = null, observation = null;
+    let metricSource = null, observation = null,speedMargin=Infinity;
     let applyPending = false, decision = null, speedPolicy = 'opening';
     let watching = null, benchmarkTarget=null,cutDenied='',compatibilityTrack=null;
     const compatible = save => !options.compatible || options.compatible(save) === true;
@@ -363,8 +363,8 @@
       track.lastBase = base;
       track.origin = anchor(save, base);
       previous = save;
-      const remaining = track.K - base;
-      if (remaining <= lead(track, save)) { handoff(track); return false; }
+      const remaining = track.K - base,guard=lead(track,save);speedMargin=Math.max(35,Math.ceil(guard+30));
+      if (remaining <= guard) { handoff(track); return false; }
       handedOff = false; engaged = true;
       owner = true;
       if (root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv)) {
@@ -515,7 +515,14 @@
         preparation, reason, boundary
       };
     }
-    return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
+    function speedWindow(save){
+      const t=options.getTrack(),a=save?.adv,base=save?.wildN;
+      if(!options.enabled()||t!==tracked||!engaged||!t?.safe||t.queueTarget||t.riskPaused||t.restarted||t.failure||t.natural||t.paddingHandedOff||t.handoffPending||returner.active||!a||save.link||
+       !Number.isSafeInteger(base)||!Number.isSafeInteger(speedMargin)||t.K-base<=speedMargin||!root.PCG_TRACKING_CONTROLLER.source(t,save,base)||!compatible(save))return null;
+      return {scope:save.trainer.since+':'+save.trainer.id+'|all',K:t.K,base,chapter:a.chapter,runs:a.runs,margin:speedMargin,
+        allow:owner&&!task&&!options.busy()&&!options.trackingCritical?.()&&!root.PCG_MAP_ACTIONS.isBlocked()&&!root.PCG_MAP_ACTIONS.settling(a)};
+    }
+    return { pulse, cancel, diagnostic, meter, returner,speedWindow, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
         if(clear){benchmarkTarget=null;meter.clear();return;}if(meter.testing){benchmarkTarget=null;meter.toggleTest();return;}
         if(!options.enabled()||!(track?.safe||travelOnly(track))||track.failure||track.restarted||track.natural||track.landingRecoveryUsed||
           !compatible(save)||!root.PCG_TRACKING_CONTROLLER.source(track,save,save?.wildN)||track.K-save.wildN<=lead(track,save)+30){message='等待远距离已授权目标后测速，临近目标优先精确追踪';return;}

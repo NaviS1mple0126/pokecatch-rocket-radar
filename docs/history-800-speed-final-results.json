@@ -1,0 +1,2062 @@
+{
+  "runId": 52521908652,
+  "sourceCommit": "4e439925c891ea85a0387697ba61db31d7ff8593",
+  "jobs": [
+    {
+      "id": 162493188194,
+      "report": {
+        "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+        "mode": "padding-speed",
+        "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+        "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+        "styleSha": null,
+        "rows": [
+          {
+            "name": "app.a1d85fb417.js",
+            "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+            "freeze": {
+              "owner": "Rs",
+              "lock": "Ca"
+            },
+            "result": {
+              "strict": true,
+              "speedGainVerified": true,
+              "defaultLayouts": [
+                {
+                  "view": "settings",
+                  "mode": "giant",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": true,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 330.1875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 330.1875,
+                      "right": 864,
+                      "bottom": 349.1875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 357.6875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 357.6875,
+                      "right": 1362,
+                      "bottom": 413.96875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "view": "settings",
+                  "mode": "custom",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": false,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 394.6875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 394.6875,
+                      "right": 864,
+                      "bottom": 413.6875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 422.1875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 422.1875,
+                      "right": 1362,
+                      "bottom": 478.46875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "view": "settings",
+                  "mode": "speed",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": true,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 330.1875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 330.1875,
+                      "right": 864,
+                      "bottom": 349.1875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 357.6875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 357.6875,
+                      "right": 1362,
+                      "bottom": 413.96875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "inputTrace": [
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 0
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 0
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": true,
+                  "learningChanges": 3
+                }
+              ],
+              "optionsBinding": "a(\"#options-btn\").onclick=()=>t.Options.open()",
+              "modalTrace": [
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"general\"]",
+                  "at": 2639.699951171875,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 728.515625,
+                      "width": 1377,
+                      "height": 314.65625,
+                      "top": 728.515625,
+                      "right": 1385,
+                      "bottom": 1043.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "general",
+                  "options": [
+                    "autoswitch"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 2632.5,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"anim\"]",
+                  "at": 2782.199951171875,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 275.515625,
+                      "width": 1377,
+                      "height": 712.65625,
+                      "top": 275.515625,
+                      "right": 1385,
+                      "bottom": 988.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "anim",
+                  "options": [
+                    "atk",
+                    "capture",
+                    "evo",
+                    "intro",
+                    "reward",
+                    "weather",
+                    "glint",
+                    "alive",
+                    "banner",
+                    "bg",
+                    "flash",
+                    "shake"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 2632.5,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root\",[],null]",
+                  "at": 2903.10009765625,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 359.578125,
+                      "width": 1377,
+                      "height": 0,
+                      "top": 359.578125,
+                      "right": 1385,
+                      "bottom": 359.578125,
+                      "left": 8
+                    },
+                    "children": []
+                  },
+                  "optionPage": null,
+                  "options": [],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 2632.5,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"anim\"]",
+                  "at": 43905.5,
+                  "page": "map",
+                  "K": 104,
+                  "chapter": 1,
+                  "node": 3,
+                  "battle": "wild",
+                  "paused": false,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": true,
+                  "status": "正在让游戏学习较快节奏，画面会来回切，动一下就暂停",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 691.515625,
+                      "width": 1377,
+                      "height": 712.65625,
+                      "top": 691.515625,
+                      "right": 1385,
+                      "bottom": 1404.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "anim",
+                  "options": [
+                    "atk",
+                    "capture",
+                    "evo",
+                    "intro",
+                    "reward",
+                    "weather",
+                    "glint",
+                    "alive",
+                    "banner",
+                    "bg",
+                    "flash",
+                    "shake"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 2632.5,
+                      "state": "closed"
+                    },
+                    {
+                      "trusted": true,
+                      "called": 43903.199951171875,
+                      "state": "pending"
+                    }
+                  ]
+                }
+              ],
+              "optionPromises": [
+                {
+                  "trusted": true,
+                  "called": 2632.5,
+                  "state": "closed"
+                },
+                {
+                  "trusted": true,
+                  "called": 43903.199951171875,
+                  "state": "pending"
+                }
+              ],
+              "modalPause": {
+                "durationMs": 5519,
+                "page": "map",
+                "switchDelta": 0,
+                "status": "等待普通野战、前台或垫步操作完成",
+                "visible": true
+              },
+              "syntheticNoNewPopup": true,
+              "measurements": [
+                {
+                  "stage": "原生原始后台速度",
+                  "milliseconds": 10036,
+                  "steps": 9,
+                  "medianStepMs": 1126,
+                  "wildNDelta": 1,
+                  "samples": [
+                    336,
+                    1126,
+                    1125,
+                    1131,
+                    1123,
+                    1128,
+                    1136,
+                    1126,
+                    1125
+                  ]
+                },
+                {
+                  "stage": "实际学习后后台速度",
+                  "milliseconds": 10003,
+                  "steps": 14,
+                  "medianStepMs": 730,
+                  "wildNDelta": 0,
+                  "samples": [
+                    500,
+                    731,
+                    730,
+                    731,
+                    730,
+                    731,
+                    730,
+                    730,
+                    730,
+                    729,
+                    732,
+                    729,
+                    730,
+                    730
+                  ]
+                }
+              ],
+              "switchTrace": [
+                {
+                  "page": "adventure",
+                  "K": 101,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 14486.699951171875
+                },
+                {
+                  "page": "map",
+                  "K": 102,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 24804.699951171875
+                },
+                {
+                  "page": "adventure",
+                  "K": 103,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 26648
+                },
+                {
+                  "page": "map",
+                  "K": 103,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 28307.300048828125
+                }
+              ],
+              "learned": {
+                "available": true,
+                "reason": "观察到较快战斗节奏，停在进度页",
+                "active": true,
+                "token": "3ffc7e6c-c8e5-4a52-a67e-f5e4e027c3c6",
+                "phase": "parked",
+                "observedStepMs": 724,
+                "samples": 11,
+                "stepsPerMinute": 61,
+                "switches": 4
+              },
+              "trustedPause": true,
+              "originalTargetK": 500,
+              "finalK": 105,
+              "prefsRestored": true,
+              "manualSingleKeyKept": "capture",
+              "storageTrace": [
+                "persist",
+                "remove",
+                "persist",
+                "remove"
+              ],
+              "actualGameLoop": true,
+              "fixture": "原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS",
+              "inits": [
+                "adventure",
+                "event",
+                "map",
+                "raid",
+                "achievements",
+                "gems",
+                "team",
+                "pension",
+                "pokedex",
+                "shop",
+                "casino",
+                "trade",
+                "market",
+                "friends",
+                "admin"
+              ],
+              "initErrors": []
+            }
+          }
+        ],
+        "screenshots": [
+          {
+            "label": "default-off",
+            "build": "a1d85fb417",
+            "file": "D:\\a\\_temp\\padding-speed-a1d85fb417-default-off.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          },
+          {
+            "label": "enabled",
+            "build": "a1d85fb417",
+            "file": "D:\\a\\_temp\\padding-speed-a1d85fb417-enabled.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          },
+          {
+            "label": "learning",
+            "build": "a1d85fb417",
+            "file": "D:\\a\\_temp\\padding-speed-a1d85fb417-learning.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 162493187864,
+      "report": {
+        "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+        "mode": "padding-speed",
+        "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+        "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+        "styleSha": null,
+        "rows": [
+          {
+            "name": "app.ce02d6d06a.js",
+            "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+            "freeze": {
+              "owner": "Os",
+              "lock": "Ia"
+            },
+            "result": {
+              "strict": true,
+              "speedGainVerified": true,
+              "defaultLayouts": [
+                {
+                  "view": "settings",
+                  "mode": "giant",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": true,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 330.1875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 330.1875,
+                      "right": 864,
+                      "bottom": 349.1875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 357.6875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 357.6875,
+                      "right": 1362,
+                      "bottom": 413.96875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "view": "settings",
+                  "mode": "custom",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": false,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 394.6875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 394.6875,
+                      "right": 864,
+                      "bottom": 413.6875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 422.1875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 422.1875,
+                      "right": 1362,
+                      "bottom": 478.46875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "view": "settings",
+                  "mode": "speed",
+                  "checked": false,
+                  "disabled": false,
+                  "chapterHidden": true,
+                  "fieldsHidden": false,
+                  "status": "默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。",
+                  "control": {
+                    "rect": {
+                      "x": 832,
+                      "y": 330.1875,
+                      "width": 32,
+                      "height": 19,
+                      "top": 330.1875,
+                      "right": 864,
+                      "bottom": 349.1875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-learning",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "LABEL",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  },
+                  "说明": {
+                    "rect": {
+                      "x": 832,
+                      "y": 357.6875,
+                      "width": 530,
+                      "height": 56.28125,
+                      "top": 357.6875,
+                      "right": 1362,
+                      "bottom": 413.96875,
+                      "left": 832
+                    },
+                    "path": [
+                      {
+                        "id": "pc-padding-speed-status",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-padding-fields",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-route-controls",
+                        "hidden": false,
+                        "display": "contents",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-pref-route-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "DIV",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-settings",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible",
+                        "open": true
+                      },
+                      {
+                        "id": "pc-road-settings-page",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-road-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-body",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-panel",
+                        "hidden": false,
+                        "display": "flex",
+                        "visibility": "visible"
+                      },
+                      {
+                        "id": "pc-hud",
+                        "hidden": false,
+                        "display": "block",
+                        "visibility": "visible"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "inputTrace": [
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 0
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 0
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": true,
+                  "learningChanges": 1
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": false,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "click",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "input",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": false,
+                  "learningChanges": 2
+                },
+                {
+                  "type": "change",
+                  "trusted": true,
+                  "checked": true,
+                  "preference": true,
+                  "learningChanges": 3
+                }
+              ],
+              "optionsBinding": "a(\"#options-btn\").onclick=()=>t.Options.open()",
+              "modalTrace": [
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"general\"]",
+                  "at": 3532.5,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 728.515625,
+                      "width": 1377,
+                      "height": 314.65625,
+                      "top": 728.515625,
+                      "right": 1385,
+                      "bottom": 1043.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "general",
+                  "options": [
+                    "autoswitch"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 3525.60009765625,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"anim\"]",
+                  "at": 3664.699951171875,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 275.515625,
+                      "width": 1377,
+                      "height": 712.65625,
+                      "top": 275.515625,
+                      "right": 1385,
+                      "bottom": 988.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "anim",
+                  "options": [
+                    "atk",
+                    "capture",
+                    "evo",
+                    "intro",
+                    "reward",
+                    "weather",
+                    "glint",
+                    "alive",
+                    "banner",
+                    "bg",
+                    "flash",
+                    "shake"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 3525.60009765625,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root\",[],null]",
+                  "at": 3772.89990234375,
+                  "page": "adventure",
+                  "K": 100,
+                  "chapter": 1,
+                  "node": 0,
+                  "paused": true,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": false,
+                  "status": "未开启速度学习",
+                  "root": {
+                    "className": "modal-root",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 359.578125,
+                      "width": 1377,
+                      "height": 0,
+                      "top": 359.578125,
+                      "right": 1385,
+                      "bottom": 359.578125,
+                      "left": 8
+                    },
+                    "children": []
+                  },
+                  "optionPage": null,
+                  "options": [],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 3525.60009765625,
+                      "state": "pending"
+                    }
+                  ]
+                },
+                {
+                  "stamp": "[\"modal-root open\",[{\"className\":\"modal dexcard-modal gd-modal opt-modal\",\"text\":\"\\n      Options\\n      Jeu\\n            Général\\n            Notifications\\n            LangueAffichage\\n            Graphismes\\n            Animations\\n            BatterieCompte\\n        \"}],\"anim\"]",
+                  "at": 41054.60009765625,
+                  "page": "map",
+                  "K": 104,
+                  "chapter": 1,
+                  "node": 3,
+                  "battle": "wild",
+                  "paused": false,
+                  "pending": false,
+                  "focus": true,
+                  "hidden": false,
+                  "learning": true,
+                  "status": "正在让游戏学习较快节奏，画面会来回切，动一下就暂停",
+                  "root": {
+                    "className": "modal-root open",
+                    "display": "block",
+                    "rect": {
+                      "x": 8,
+                      "y": 691.515625,
+                      "width": 1377,
+                      "height": 712.65625,
+                      "top": 691.515625,
+                      "right": 1385,
+                      "bottom": 1404.171875,
+                      "left": 8
+                    },
+                    "children": [
+                      {
+                        "className": "modal dexcard-modal gd-modal opt-modal",
+                        "text": "\n      Options\n      Jeu\n            Général\n            Notifications\n            LangueAffichage\n            Graphismes\n            Animations\n            BatterieCompte\n        "
+                      }
+                    ]
+                  },
+                  "optionPage": "anim",
+                  "options": [
+                    "atk",
+                    "capture",
+                    "evo",
+                    "intro",
+                    "reward",
+                    "weather",
+                    "glint",
+                    "alive",
+                    "banner",
+                    "bg",
+                    "flash",
+                    "shake"
+                  ],
+                  "promises": [
+                    {
+                      "trusted": true,
+                      "called": 3525.60009765625,
+                      "state": "closed"
+                    },
+                    {
+                      "trusted": true,
+                      "called": 41052.5,
+                      "state": "pending"
+                    }
+                  ]
+                }
+              ],
+              "optionPromises": [
+                {
+                  "trusted": true,
+                  "called": 3525.60009765625,
+                  "state": "closed"
+                },
+                {
+                  "trusted": true,
+                  "called": 41052.5,
+                  "state": "pending"
+                }
+              ],
+              "modalPause": {
+                "durationMs": 5536,
+                "page": "map",
+                "switchDelta": 0,
+                "status": "等待普通野战、前台或垫步操作完成",
+                "visible": true
+              },
+              "syntheticNoNewPopup": true,
+              "measurements": [
+                {
+                  "stage": "原生原始后台速度",
+                  "milliseconds": 10052,
+                  "steps": 9,
+                  "medianStepMs": 1126,
+                  "wildNDelta": 1,
+                  "samples": [
+                    101,
+                    1126,
+                    1125,
+                    1124,
+                    1130,
+                    1122,
+                    1128,
+                    1127,
+                    1126
+                  ]
+                },
+                {
+                  "stage": "实际学习后后台速度",
+                  "milliseconds": 10079,
+                  "steps": 13,
+                  "medianStepMs": 779,
+                  "wildNDelta": 1,
+                  "samples": [
+                    530,
+                    779,
+                    780,
+                    780,
+                    778,
+                    780,
+                    779,
+                    779,
+                    789,
+                    779,
+                    788,
+                    779,
+                    778
+                  ]
+                }
+              ],
+              "switchTrace": [
+                {
+                  "page": "adventure",
+                  "K": 101,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 14172.300048828125
+                },
+                {
+                  "page": "map",
+                  "K": 102,
+                  "chapter": 1,
+                  "runs": 0,
+                  "at": 25102.300048828125
+                }
+              ],
+              "learned": {
+                "available": true,
+                "reason": "观察到较快战斗节奏，停在进度页",
+                "active": true,
+                "token": "d1b7909b-743c-4c26-a85d-ed656eeece64",
+                "phase": "parked",
+                "observedStepMs": 759,
+                "samples": 10,
+                "stepsPerMinute": 55,
+                "switches": 2
+              },
+              "trustedPause": true,
+              "originalTargetK": 500,
+              "finalK": 104,
+              "prefsRestored": true,
+              "manualSingleKeyKept": "capture",
+              "storageTrace": [
+                "persist",
+                "remove",
+                "persist",
+                "remove"
+              ],
+              "actualGameLoop": true,
+              "fixture": "原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS",
+              "inits": [
+                "adventure",
+                "event",
+                "map",
+                "raid",
+                "achievements",
+                "gems",
+                "team",
+                "pension",
+                "pokedex",
+                "shop",
+                "casino",
+                "trade",
+                "market",
+                "friends",
+                "admin"
+              ],
+              "initErrors": []
+            }
+          }
+        ],
+        "screenshots": [
+          {
+            "label": "default-off",
+            "build": "ce02d6d06a",
+            "file": "D:\\a\\_temp\\padding-speed-ce02d6d06a-default-off.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          },
+          {
+            "label": "enabled",
+            "build": "ce02d6d06a",
+            "file": "D:\\a\\_temp\\padding-speed-ce02d6d06a-enabled.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          },
+          {
+            "label": "learning",
+            "build": "ce02d6d06a",
+            "file": "D:\\a\\_temp\\padding-speed-ce02d6d06a-learning.png",
+            "viewport": {
+              "width": 1440,
+              "height": 900,
+              "clientWidth": 1440,
+              "clientHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 900,
+              "dpr": 1,
+              "frame": {
+                "x": 8,
+                "y": 8,
+                "width": 1412,
+                "height": 872,
+                "top": 8,
+                "right": 1420,
+                "bottom": 880,
+                "left": 8
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "limits": "真实原生 Chrome 步骤、可信输入与合成账号；不代表真人帧率或每个游戏地图收益。"
+}

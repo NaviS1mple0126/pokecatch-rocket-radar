@@ -274,7 +274,7 @@
   function evolutionView(raw){
     const entries=Array.isArray(raw?.entries)?raw.entries.slice(0,3).filter(x=>x&&typeof x.uid==='string'&&/^[\w:-]{1,128}$/.test(x.uid)&&
       validMon(x.id)&&validMon(x.to)&&typeof x.bonus==='boolean'&&typeof x.ready==='boolean'&&['level','item','training'].includes(x.kind)&&(x.kind!=='training'&&x.ready||x.kind==='training'&&!x.ready&&x.bonus===true&&count(x.level)&&x.level>0&&count(x.required)&&x.required>x.level&&x.required<=100&&(x.when===null||['day','night'].includes(x.when))||x.kind==='item'&&/^[\w-]{1,64}$/.test(x.item)&&typeof x.buyable==='boolean')).map(x=>({...x,scope:raw.scope})): [];
-    return {entries,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null,trainingCount:count(raw?.trainingCount)?raw.trainingCount:0};
+    return {entries,partial:raw?.partial===true,verified:!!raw&&count(raw.count)&&count(raw.readyCount)&&raw.readyCount<=raw.count,count:count(raw?.count)&&raw.count>=entries.length?raw.count:null,readyCount:raw?.readyCount??null,trainingCount:count(raw?.trainingCount)?raw.trainingCount:0};
   }
   const alertTargets=new Set([...TASKS.map(([id])=>id),'eventhub','quick-road','quick-offline','quick-nursery','quick-berry']);
   function alertView(raw) {
@@ -521,7 +521,7 @@
     function renderEvolution(value){
       const rows=value?.entries||[],sig=JSON.stringify(rows);
       if(sig!==evoSignature){evoIndex=0;evoSignature=sig;}
-      const e=rows[evoIndex];set('evolution-proof',value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(Math.max(0,value.count-value.readyCount-value.trainingCount))+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+'（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
+      const e=rows[evoIndex];set('evolution-proof',value?.partial?'已核实的普通等级/自有进化石进化 '+value.readyCount+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+' · 其他条件待核实':value?.verified?'可立即进化 '+value.readyCount+' 种 · 缺道具 '+(Math.max(0,value.count-value.readyCount-value.trainingCount))+' 种'+(value.trainingCount?' · 待培养 '+value.trainingCount+' 种':'')+'（未确认的特殊条件不计入）':'进化资格待核实 · 未显示未经核实的即时进化机会');visible('evolution',!!e);visible('evolution-extra',rows.length>1);
       if(!e)return;
       icon('evolution-icon',e.to);
 

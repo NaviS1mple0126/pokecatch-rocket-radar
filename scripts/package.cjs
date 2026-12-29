@@ -9,9 +9,9 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function files() {
   return [
     'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js', 'road-display-plan.js', 'road-reservation.js',
-    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-targets.js', 'native-execution-compat-data.js', 'native-execution-compat.js', 'native-capabilities.js', 'native-prediction-contract.js', 'native-padding-contract.js', 'native-trade-contract.js', 'nursery-target-prediction.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
+    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-targets.js', 'native-execution-compat-data.js', 'native-evolution-proof-data.js', 'native-execution-compat.js', 'native-capabilities.js', 'cloud-account-epoch.js', 'native-prediction-contract.js', 'native-padding-speed-proof-data.js', 'native-padding-contract.js', 'padding-speed-native.js', 'native-trade-contract.js', 'nursery-target-prediction.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
-    'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
+    'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'padding-speed-learning.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
     'habitats.js', 'task-runtime.js', 'hud-shell.js', 'hud-ui.js',
     'hud.css', 'dashboard.css', 'icons/rocket-128.png', 'icons/rocket-16.png',
@@ -31,7 +31,7 @@ function files() {
     'sandbox/elite-assets.js', 'sandbox/elite-data.js', 'sandbox/elite-reach.js', 'save-store.js', 'sandbox/raidlab-runtime.js', 'sandbox/raidlab-roster.js',
     'sandbox/raidlab-snapshot.js', 'sandbox/raidlab-battle.js', 'sandbox/raidlab-engine.js', 'tracking-controller.js',
     'shiny-bonus.js', 'shiny-inventory.js', 'trade-native.js', 'trade-forecast.js', 'trade-session.js', 'operation-client.js', 'operation-coordinator.js', 'trade-page.js', 'trade-page.css', 'target-berries.js', 'arrival-risk.js', 'road-journal.js', 'hud-viewport.js',
-    'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'nursery-eta.js', 'nature-planner.js', 'nature-recommendation.js', 'nature-forecast.js', 'nature-native.js', 'nature-session.js', 'nature-ui.js', 'nature.css', 'candy-planner.js', 'candy-native.js', 'candy-session.js', 'candy-ui.js', 'candy.css', 'mon-tier-native.js', 'native-dex-cache.js', 'navigation-main.js', 'navigation-bridge.js',
+    'tracking-runner.js', 'tracking.js', 'tracking-recovery.js', 'nursery-eta.js', 'nature-planner.js', 'nature-recommendation.js', 'nature-forecast.js', 'nature-native.js', 'nature-session.js', 'nature-ui.js', 'nature.css', 'candy-planner.js', 'candy-native.js', 'candy-native-ui.js', 'candy-session.js', 'candy-ui.js', 'candy.css', 'mon-tier-native.js', 'native-dex-cache.js', 'navigation-main.js', 'navigation-bridge.js',
 
     'today-road-ledger.js', 'today-road-background.js', 'today-road.js', 'today-tasks.js', 'today-ui.js', 'today-overview.js', 'today-alerts.js', 'today-harvest-native.js', 'today-harvest-ledger.js', 'today-harvest-background.js', 'today-runtime.js', 'today-legends.js', 'today-evolution-native.js', 'today-friend-gifts.js',
     'update-background.js', 'update-policy.js', 'update-ui.js',
@@ -40,7 +40,7 @@ function files() {
 function pack(root = path.resolve(__dirname, '..'), output = path.join(root, 'dist')) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   require(path.join(root, 'update-policy.js')).parts(manifest.version);
-  const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-release-'));
+  const stage = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rocket-release-')));
   fs.mkdirSync(output, { recursive: true });
   const name = '火箭队-' + manifest.version + '.zip', zip = path.resolve(output, name);
   if (fs.existsSync(zip)) throw new Error('发布包已存在，请先确认版本或选择新的输出目录：' + zip);

@@ -228,3 +228,8 @@ test('亲代被交易移出当前背包时返回具体缺失原因，而不是�
  const row=P.project(c).opportunities.find(o=>o.uid==='spark');
  assert.equal(row.reason,'亲代不在当前背包或培育屋');assert.equal(row.capacity.known,false);assert.equal(row.deterministic,false);
 });
+
+// 五个原包目录由验收人提供；默认单测不下载、不持有玩家档案。
+if(process.env.PCG_NURSERY_HISTORY_DIR)test('五个历史原包：产蛋与未来12枚在真实顺序、莓果消耗和特例下逐颗差分',()=>{
+ require('./fixtures/history-nursery-oracle.cjs').run(process.env.PCG_NURSERY_HISTORY_DIR,setup,row=>console.log(JSON.stringify(row)));
+});

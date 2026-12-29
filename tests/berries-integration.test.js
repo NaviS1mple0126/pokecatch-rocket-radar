@@ -105,12 +105,13 @@ test('原按钮已点但效果延迟或处理器异常时不导航补点', async
   }
 });
 
-test('快速续吃使用实时库存与效果确认，不等待持久化保存', async () => {
+test('快速续吃实时生效但未持久化时不报告成功，也不重复点击', async () => {
   const h = setup({ onAdventure: false });
   const persisted = h.read();
   h.ctx.PCG_SAVE.read = () => persisted;
   h.ctx.PCG_NATIVE_NAVIGATION.read = () => h.read();
-  assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).ok, true);
+  const result=await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry');
+  assert.equal(result.clicked,true);assert.equal(result.ok,false);
   assert.equal(persisted.items['starf-berry'], 2);
   assert.equal(h.read().items['starf-berry'], 1);
   assert.equal((await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry')).clicked, false);
@@ -164,6 +165,20 @@ test('目标果与续吃共享同一持久凭证：未核实结果跨标签阻�
   const other=await b.eat();assert.equal(other.clicked,false);assert.equal(other.pending.id,r.pending.id);assert.deepEqual(h2.clicks,[]);
   const p=await b.coordination.peek();assert.equal(p.id,r.pending.id);
   assert.equal(await b.coordination.reset({...p,id:'旧凭证'}),false);assert.equal(await b.coordination.reset(p),true);assert.deepEqual(h2.clicks,[]);
+});
+test('原生实时果效已变化但本地未落盘时保留意图，保存确证后才清账',async()=>{
+  const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup(),a=coordinatedFixture(h,storage,runtime);
+  let disk=h.read();h.ctx.PCG_SAVE.read=()=>disk;
+  const r=await a.eat();assert.equal(r.clicked,true);assert.equal(r.ok,false);assert.ok(r.pending);
+  assert.equal(h.read().items['starf-berry'],1);assert.equal(disk.items['starf-berry'],2);
+  assert.equal((await a.coordination.peek()).id,r.pending.id);assert.equal((await a.eat()).clicked,false);assert.deepEqual(h.clicks,['berry']);
+  disk=h.read();assert.equal(await a.coordination.peek(),null);assert.deepEqual(h.clicks,['berry']);
+});
+test('实时与本地原生果子库存不同步，不发送新消费',async()=>{
+  const h=setup(),disk={...h.read(),items:{'starf-berry':1}};
+  h.ctx.PCG_NATIVE_NAVIGATION.read=h.read;h.ctx.PCG_SAVE.read=()=>disk;
+  const r=await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry');assert.equal(r.clicked,false);assert.deepEqual(h.clicks,[]);
 });
 test('果子准备写入期间后台断开：保留待核实意图无真实点击，原生账号不一致也拒绝',async()=>{
   let a;const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));if(Object.values(v).some(Boolean))void a.client.cancel();}};

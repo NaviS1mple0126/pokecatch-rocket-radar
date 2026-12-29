@@ -2,8 +2,14 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const C=require('../native-trade-contract');
 test('交易只读证明不信任被替换的实际市场函数，也不能授权执行',()=>{
  const proof={profile:'60316f0bbb',mood:'(N=he())=>f(Math.floor(N/6e4))',speed:'(N=he())=>v(Math.floor(N/6e4))',moodLevel:'(N=he())=>T(Math.floor(N/6e4))'};
- const ns={Clock:{steady:()=>1},WorldTrade:Object.fromEntries(['mood','speed','moodLevel'].map(k=>[k,vm.runInNewContext('('+proof[k]+')',{})]))};
- assert.equal(C.runtime(ns,proof),true);ns.WorldTrade.speed=()=>1;assert.equal(C.runtime(ns,proof),false);
+ const c={SHINY_MOOD:[[1,.3,.6],[0,3,2.5]],SHINY_GOLDEN:['2023-11-14T22']},config={WORLD_TRADE:c};
+ const make=wrong=>vm.runInNewContext('({mood:'+proof.mood+',speed:'+proof.speed+',moodLevel:'+proof.moodLevel+'})',{
+  he:()=>1,T:minute=>wrong?0:c.SHINY_GOLDEN.includes(new Date(Math.floor(minute/60)*36e5).toISOString().slice(0,13))?1:0,
+  f:minute=>wrong?.99:c.SHINY_MOOD[c.SHINY_GOLDEN.includes(new Date(Math.floor(minute/60)*36e5).toISOString().slice(0,13))?1:0][1],
+  v:minute=>wrong?.99:c.SHINY_MOOD[c.SHINY_GOLDEN.includes(new Date(Math.floor(minute/60)*36e5).toISOString().slice(0,13))?1:0][2]});
+ const ns={Clock:{steady:()=>1},CONFIG:config,WorldTrade:make(false)};
+ assert.equal(C.runtime(ns,proof),true);ns.WorldTrade=make(true);assert.equal(C.runtime(ns,proof),false,'同文但闭包错误拒绝');
+ ns.WorldTrade=make(false);ns.WorldTrade.speed=()=>1;assert.equal(C.runtime(ns,proof),false);
  assert.equal(C.forecast('unrelated source'),null);assert.equal(C.runtime(ns,null),false);
 });
 const directory=process.env.PCG_TRADE_NATIVE_EVIDENCE||process.env.PCG_TRADE_NATIVE_BUNDLE&&path.dirname(process.env.PCG_TRADE_NATIVE_BUNDLE);

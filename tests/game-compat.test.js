@@ -196,3 +196,22 @@ test('核验器并发已满只退避，不误报规则变化；诊断不会代�
  await wait(()=>releases.length===1);releases[0](null);await wait(()=>f.snapshot().phase==='complete');
  assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,2);
 });
+
+test('无关交易写核验尚未完成时，已有蛋结果和产蛋只读合同可先用，不继承培育屋执行权',async()=>{
+ const x=env(),source=Buffer.from(x.data),C=x.e.PCG_GAME_COMPAT,partials=[];let finish;
+ x.e.PCG_NATIVE_PREDICTION_CONTRACT={eggOutcome:()=>({hatch:'h'}),egg:()=>({pensionTick:'t'})};
+ x.e.PCG_NATIVE_TRADE_CONTRACT={execution:()=>new Promise(r=>{finish=r;})};
+ const pending=C.inspect(source,x.build,p=>partials.push(asObj(p)));
+ await wait(()=>!!finish);const before=partials.slice();finish(null);await pending;
+ assert.ok(before.some(p=>p.eggRead?.pensionTick==='t'&&p.eggOutcome?.hatch==='h'));
+ assert.ok(before.every(p=>!p.egg&&!p.nurseryExecute&&!p.tradeExecute));
+});
+
+test('普通撮合合同优先显示，不等待无关执行核验、也不授权交易提交',async()=>{
+ const x=env(),source=Buffer.from(x.data),C=x.e.PCG_GAME_COMPAT,partials=[];let finish;
+ x.e.PCG_NATIVE_TRADE_CONTRACT={forecast:()=>({profile:'60316f0bbb',speed:'nativeSpeed'}),execution:()=>new Promise(r=>{finish=r;})};
+ const pending=C.inspect(source,x.build,p=>partials.push(asObj(p)));
+ await wait(()=>!!finish);const before=partials.slice();finish(null);await pending;
+ assert.ok(before.some(p=>p.tradeRead?.speed==='nativeSpeed'));
+ assert.ok(before.every(p=>!p.tradeExecute&&!p.withdraw&&!p.timing));
+});

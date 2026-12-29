@@ -3,7 +3,7 @@
   'use strict';
   const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417']);
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
-  function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
+  function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getUiCandidates=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
     function env(c=context()){
       const ns=getNamespace(),g=ns?.Game,s=c?.save;if(!s||!uid(scopeOf(s)))return null;
@@ -57,8 +57,8 @@
       // 但绝不调用尚未核实的 capFor、bagOk、expCandyXp 等帮助函数，也不提供操作入口。
       const reviewed=getBuild(),partial=!reviewed&&getOwnedRead?.()===true;
       if(!reviewed&&!partial){listScan=null;return null;}
-      const s=c?.save,partialScope=s&&scopeOf(s);
-      const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&sourceReady()===true&&getNamespace()?.Game?.S===s}:env(c);
+      const s=c?.save,partialScope=s&&scopeOf(s),nativeCandidates=partial&&s?getUiCandidates(s):null;
+      const e=partial?s&&{s,scope:partialScope,ready:uid(partialScope)&&(sourceReady()===true||!!nativeCandidates)&&getNamespace()?.Game?.S===s}:env(c);
       const offset=req.offset??0,limit=req.limit??100,at=now();
       if(!e?.ready||req.scope&&req.scope!==e.scope||!nat(offset)||!nat(limit)||limit<1||limit>100){listScan=null;return null;}
       const counts=partial&&e.s.items&&typeof e.s.items==='object'&&!Array.isArray(e.s.items)?P.counts(Object.fromEntries(P.ITEMS.map(k=>[k,e.s.items[k]??0]))):null;
@@ -68,7 +68,7 @@
       if(offset===0){
         listScan=null;let reason='当前库存';const raw=ownRows(e,text=>{reason=text;});
         if(!raw)return failure('成员记录暂不可核实：'+reason);
-        const rows=[],slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
+        const rows=[],uiCandidate=partial?nativeCandidates:getUiCandidates(e.s),slots=new Map(e.s.team.map((u,i)=>[u,i+1]));let unreadable=0;
         for(const m of raw){
           // MAX_LEVEL rows are read-only tail entries; no costly cap queries.
           try{
@@ -77,14 +77,14 @@
               const progress=xp?.(m);
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,
                 level:m.level,rank:null,...(progress||{}),cap:null,eligible:false,readOnly:true,
-                unavailable:progress?'距下一级 '+progress.remaining+' XP · 上限待核':'培养规则待核实'});continue;
+                ...(uiCandidate?.(m)?{nativeUi:true}:{unavailable:progress?'距下一级 '+progress.remaining+' XP · 上限待核':'培养规则待核实'})});continue;
             }
             if(m.level>=100){
               const rank=e.g.rankOf(m);if(!nat(rank)||rank>5||!e.g.DEX?.[m.id]){unreadable++;continue;}
               rows.push({uid:m.uid,id:m.id,shiny:m.shiny===true,location:slots.has(m.uid)?'team':'pc',teamSlot:slots.get(m.uid)??null,rank,level:m.level,cap:100,eligible:false,unavailable:'已满级',legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});continue;
             }
             const x=identity(e,m,false);if(!x){unreadable++;continue;}
-            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
+            if(x.eligible&&x.level<x.cap||x.level===x.cap)rows.push({...x,teamSlot:slots.get(m.uid)??null,eligible:x.eligible&&x.level<x.cap,...(uiCandidate?.(m)?{nativeUi:true}:{}),...(x.level===x.cap?{unavailable:'已达当前等级上限'}:{}),legendary:!!(e.g.DEX[m.id].legendary||e.g.DEX[m.id].mythical)});
           }catch{unreadable++;}
         }
         // Single roster ordering is independent of team/PC location.
@@ -272,8 +272,19 @@
         // suppression, raw XP edits, or quantity-as-evolution argument.
         const next=P.next(before,key);if(!next||next.level>b.target)return partial('喂食可能超过确认目标');
         try{
-          const e=env(),current=status(x,context());if(!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
-          const value=e.g.useItem(b.uid,key),after=status(x,context());
+          const e=env(),current=status(x,context());if(grant!==b||!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
+          // 内存等级/扣量不是本地落盘。原生 writer 仅在成功后推进 savedAt；同一毫秒旧戳不能证明本次写入。
+          const stamp=e.g.savedAt,calledAt=now();
+          if(e.g.saveFailed!==false||!P.nat(stamp)||stamp>calledAt)return partial('原生存档状态未核实，未继续喂食');
+          if(stamp===calledAt){
+            // 不调用第二颗，先让原生毫秒时钟推进；保留本批已核实前缀与授权，不把等待当成异常。
+            return verifiedCount?{available:true,called:true,ok:true,after:before,evolution:false,finished:false,yielded:true,verifiedCount}:
+              {...fail('刚完成原生保存，等待下一次核实'),retryable:true};
+          }
+          const value=e.g.useItem(b.uid,key),afterContext=context(),after=status(x,afterContext),saved=e.g.savedAt;
+          if(e.g.saveFailed!==false||!P.nat(saved)||saved<=stamp||saved<calledAt||
+             grant!==b||afterContext?.save!==e.s||getNamespace()?.Game!==e.g||e.ns.TabLock?.mine?.()!==true)
+            return partial('原生本地保存结果待核实，禁止重试',true);
           if(!value||!after||!P.verified(before,after,key))return partial('原生喂食结果待核实，禁止重试',true);
           b.remaining[key]--;b.before=before=after;verifiedCount++;
           const evolution=!!value.evolve,finished=evolution||!Object.values(b.remaining).some(n=>n>0);

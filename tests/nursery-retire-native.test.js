@@ -136,3 +136,63 @@ test('原生自动轮换独立复核满级名单外卡位、真实候补和电�
   assert.deepEqual(h.calls,allowed?[['remove','x']]:[]);
  }
 });
+
+test('收蛋桥不能把消失蛋位和增加的计数当作入包，同一未决结果不重发',()=>{
+ for(const mode of ['ok','drop','wrong-mon','replace-old','fake-dup','dup','shiny-dup']){
+  const h=advancedEggHarness({resolved:true,shiny:mode==='shiny-dup'}),game=h.namespace.Game;
+  const s=h.bridge.nurseryCycle([],true),grant=h.bridge.nurseryArm(s.scope,[],true);
+  const native=game.hatchEgg;game.hatchEgg=uid=>{
+   const r=native(uid),v=h.get();
+   if(['drop','dup','shiny-dup'].includes(mode))v.mons=v.mons.filter(m=>m!==r.mon);
+   if(mode==='wrong-mon')r.mon={...r.mon,uid:'other'};
+   if(mode==='replace-old')v.mons.shift();
+   if(['fake-dup','dup','shiny-dup'].includes(mode))return {mon:r.mon,id:r.mon.id,duplicate:true};
+   return r;
+  };
+  const reply=h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant);
+  assert.equal(reply.called,true,mode);assert.equal(reply.ok,['ok','dup'].includes(mode),mode);
+  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant).called,false,mode);
+  assert.deepEqual(h.calls,[['collect','egg']]);
+ }
+});
+
+test('原生收蛋有精确库存回执时，单纯页面刷新异常不应误报失败或再次执行',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ h.namespace.App.refresh=h.namespace.App.refreshHeader=()=>{throw Error('切页时旧视图已经卸载');};
+ const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);assert.equal(r.called,true);assert.equal(r.ok,true);assert.equal(r.viewRefreshPending,true);
+ assert.ok(h.get().mons.some(x=>x.uid==='egg'));assert.equal(h.get().stats.hatched,s.hatched+1);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);
+ assert.deepEqual(h.calls,[['collect','egg']]);
+});
+
+test('本地原生保存回执独立于内存和刷新：旧存档不误报成功，不读取全量存档用于日常状态轮询',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),old=JSON.stringify(h.get());let reads=0;
+ h.native.localStorage.getItem=()=>{reads++;return old;};
+ const s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ assert.equal(reads,0);
+ const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);
+ assert.equal(r.called,true);assert.equal(r.ok,false);assert.equal(reads,1);
+ assert.ok(h.get().mons.some(x=>x.uid==='egg'));assert.equal(JSON.parse(old).mons.some(x=>x.uid==='egg'),false);
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant).called,false);assert.deepEqual(h.calls,[['collect','egg']]);
+});
+
+test('原生报告保存故障时明确不操作，恢复后同方案同 UID 可继续',()=>{
+ const h=advancedEggHarness({resolved:true,shiny:false}),s=h.bridge.nurseryCycle([],true),g=h.bridge.nurseryArm(s.scope,[],true);
+ h.namespace.Game.saveFailed=true;const r=h.bridge.nurseryEggAction(h.intent(s,'collect'),g.grant);
+ assert.equal(r.called,false);assert.equal(r.retryable,true);assert.deepEqual(h.calls,[]);
+ h.namespace.Game.saveFailed=false;
+ const resumed=h.bridge.nurseryEggAction(h.intent(h.bridge.nurseryCycle([],true),'collect'),g.grant);
+ assert.equal(resumed.called,true);assert.equal(resumed.ok,true);assert.deepEqual(h.calls,[['collect','egg']]);
+});
+
+test('独立本地培育执行证明不授予未确认服务器蛋请求，独立训练仍可继续',()=>{
+ const h=advancedEggHarness({resolved:false,beforeCapture:n=>{n.PCG_GAME_COMPAT={bind:()=>cap=>cap==='nurseryExecute'?'nursery-local-v1':cap==='eggOutcome'?'egg-outcome-v1':null};}});
+ const g=h.namespace.Game;h.namespace.Cloud.eggServer=true;g.openEgg=async uid=>{h.calls.push(['resolve',uid]);return {ok:true};};
+ const s=h.bridge.nurseryCycle(['y'],true),arm=h.bridge.nurseryArm(s.scope,[{uid:'y',target:100}],true,[],'train');
+ assert.equal(arm.ok,true);assert.equal(arm.readOnly,false);assert.equal(s.eggs[0].disposition,'unknown');
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),arm.grant).called,false);assert.deepEqual(h.calls,[]);
+ const fresh=h.bridge.nurseryCycle(['y'],true);
+ const cfg={scope:s.scope,queue:[{uid:'y',target:100}],parents:[],mode:'train',enabled:true,collectEggs:true,feed:{enabled:false,fruits:{},fullOnly:false}};
+ const plan=h.native.PCG_NURSERY_CYCLE.plan(cfg,{...fresh,userIdle:true,trackingIdle:true,operationIdle:true,offlineIdle:true},fresh.observedAt);
+ assert.equal(plan.kind,'add');assert.equal(plan.uid,'y');assert.equal(h.bridge.nurseryAdd(plan,arm.grant).ok,true);assert.deepEqual(h.calls,[['add','y']]);
+});

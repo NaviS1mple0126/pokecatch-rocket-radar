@@ -98,6 +98,9 @@ test('未来预测专用原生桥仅展示、响应绑定账号，最多12枚，
  const r=a.h.bridge.nurseryFuture(ids,12);assert.equal(r.scope,a.scope);assert.equal(r.known,true);assert.equal(r.rows.length,12);
  assert.equal(r.rows[0].eggIndex,40);assert.equal(r.rows[1].eggIndex,41);assert.equal(r.rows[1].opportunities.find(x=>x.uid==='shiny').classification,'berry-only');
  assert.equal(a.h.bridge.nurseryFuture(ids,13).known,false);assert.equal(JSON.stringify(a.h.get()),before);assert.deepEqual(a.h.calls,[]);
+ a.h.namespace.Clock.sure=false;assert.equal(a.h.bridge.nurseryFuture(ids,12).known,true);
+ assert.equal(a.h.bridge.nurseryCycle(ids).sourceReady,false);assert.deepEqual(a.h.calls,[]);
+ a.h.namespace.Cloud.checking=true;assert.equal(a.h.bridge.nurseryFuture(ids).known,false);a.h.namespace.Cloud.checking=false;
  a.h.lost(true);assert.equal(a.h.bridge.nurseryFuture(ids).known,false);
 });
 

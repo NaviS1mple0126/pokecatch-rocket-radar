@@ -321,7 +321,13 @@ test('每果独立保底库存与目标时长：默认到期续吃，明确设�
   assert.equal(rules.plan(s,'starf-berry',{duration:120,reserve:6},now),null);
   assert.equal(rules.plan(s,'starf-berry',{duration:120,reserve:5},now).stack,true);
   const full={...s,buffs:{shiny:{key:'starf-berry',until:now+7*3600000}}};
-  assert.equal(rules.plan(full,'starf-berry',{duration:480,reserve:0},now),null);
+  assert.equal(rules.plan(full,'starf-berry',{duration:480,reserve:0},now).stack,true,'native permits the last full hour');
+  for(const minutes of [426,475,476,480]){
+    const excess={...full,buffs:{shiny:{key:'starf-berry',until:now+minutes*60000}}};
+    assert.equal(rules.plan(excess,'starf-berry',{duration:480,reserve:0},now),null,'avoid losing more than five minutes');
+  }
+  const edge={...full,buffs:{shiny:{key:'starf-berry',until:now+425*60000}}};
+  assert.equal(rules.plan(edge,'starf-berry',{duration:480,reserve:0},now).stack,true);
   assert.equal(rules.plan({...s,buffs:{shiny:{key:'starf-berry',until:now+3*3600000}}},'starf-berry',{duration:120},now),null);
   const opposite={...s,items:{'golden-razz-berry':20},buffs:{capture:{key:'razz-berry',until:now+1000}}};
   assert.equal(rules.plan(opposite,'golden-razz-berry',{duration:480,reserve:0},now),null);

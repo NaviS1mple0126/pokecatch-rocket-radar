@@ -1,11 +1,12 @@
 // 策略设置独立于候选列表；重绘只更新文本，保留折叠状态与键盘焦点。
 (function (root) {
   'use strict';
-  function bind({ get, changed, name, document = root.document }) {
+  function bind({ get, changed, changedLearning, learningOptions, name, document = root.document }) {
     const $ = id => document.getElementById(id);
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
     // 巨人优先运行时固定使用巨人洞窟，单独保留用户上次指定的地图。
-    let enabled = false, customChapter = -1;
+    let enabled = false, customChapter = -1, speedLearning = false;
+    const learning=root.PCG_PADDING_SPEED_LEARNING?.create({bridge:root.PCG_NATIVE_NAVIGATION,...learningOptions,enabled:()=>enabled&&speedLearning});
     for (const id of ['pc-speed-test', 'pc-speed-clear']) $(id).onclick = () => {
       const controller = get();
       controller?.benchmark(id === 'pc-speed-clear');
@@ -14,10 +15,12 @@
     function render(save) {
       const custom = enabled && config.mode === 'custom';
       $('pc-padding-mode').value = enabled ? config.mode : 'off';
-      $('pc-padding-fields').hidden = !enabled;
+      $('pc-padding-fields').hidden = !enabled&&!learning?.pendingRestore;
       $('pc-padding-chapter-field').hidden = !custom;
       $('pc-padding-cutoff-field').hidden = !enabled;
       $('pc-padding-options').hidden = !enabled;
+      if($('pc-padding-speed-learning')){ $('pc-padding-speed-learning').checked=speedLearning;$('pc-padding-speed-learning').disabled=!enabled; }
+      if($('pc-padding-speed-status'))$('pc-padding-speed-status').textContent=speedLearning||learning?.pendingRestore?(learning?.message||'等待正常垫步后学习'):'默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。';
       if (!enabled) { $('pc-padding-options').open = false; return; }
       $('pc-padding-cutoff').value = config.cutoff;
       $('pc-padding-tip').textContent = config.mode === 'giant'
@@ -66,7 +69,7 @@
       $(id).onchange = event => {
         if (field === 'mode') {
           enabled = event.target.value !== 'off';
-          if (!enabled) { changed(false); return; }
+          if (!enabled) { learning?.stop();changed(false); return; }
         }
         if (field === 'chapter') customChapter = Number(event.target.value);
         config = root.PCG_PADDING_STRATEGY.normalize({
@@ -75,11 +78,14 @@
         mapKey = null; changed(enabled);
       };
     }
-    return { render, settings: () => ({ ...config, enabled, customChapter }),
+    if($('pc-padding-speed-learning'))$('pc-padding-speed-learning').onchange=event=>{speedLearning=event.target.checked===true;if(!speedLearning)learning?.stop();learning?.settingChanged();changedLearning?.();};
+    return { render,learningPulse:value=>learning?.pulse(value),stopLearning:()=>learning?.stop(),learningReady:learning?.ready,get learningActive(){return learning?.active===true;}, settings: () => ({ ...config, enabled, customChapter, speedLearning }),
       restore(value) {
         config = root.PCG_PADDING_STRATEGY.normalize(value);
         customChapter = Number.isInteger(value?.customChapter) ? value.customChapter : config.mode === 'giant' ? -1 : config.chapter;
-        enabled = value?.enabled === true;
+        enabled = value?.enabled === true;speedLearning=value?.speedLearning===true;
+        if($('pc-padding-speed-learning'))$('pc-padding-speed-learning').checked=speedLearning;
+        $('pc-padding-mode').value=enabled?config.mode:'off';
         mapKey = null;
       } };
   }

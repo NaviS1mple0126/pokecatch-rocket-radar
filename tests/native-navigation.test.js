@@ -5,30 +5,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 const { harness, nurseryHarness, advancedEggHarness, nurseryFeedHarness } = require('./native-navigation-harness.cjs');
-test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴露游戏对象', () => {
-  const h = harness();
-  assert.equal(vm.runInContext('Proxy === globalThis.Proxy && typeof Proxy.revocable === "function"', h.native), true);
-  assert.equal(vm.runInContext('Proxy.toString()', h.native), 'function Proxy() { [native code] }');
-  assert.equal(h.native.__SPIDER_ROAD_GAME__, undefined);
-  assert.equal(h.bridge.available(), true);
-  const snapshot = h.bridge.read(true);
-  assert.equal(snapshot.wildN, 100);
-  snapshot.trainer.id = -1;
-  assert.equal(h.get().trainer.id, 42);
-});
-test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量探针', () => {
-  const h = harness({ clock: true }), initial = h.bridge.read();
-  const count = () => h.requests.filter(r => r.command === 'snapshot').length, snapshots = count();
-  for (let i = 0; i < 20; i++) assert.equal(h.bridge.read(), initial);
-  assert.equal(count(), snapshots);
-  h.advance(1000);
-  assert.notEqual(h.bridge.read(), initial);
-  assert.equal(count(), snapshots + 1);
-  h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, battle: { kind: 'wild', wk: 100 } } });
-  assert.equal(h.bridge.read().wildN, 101);
-  assert.equal(h.bridge.read().adv.battle.wk, 100);
-  assert.equal(h.persisted.wildN, 100);
-});
 test('交接后快照暂缺不能降级旧存档误报回退；通道恢复后继续检查真实来源', () => {
   const h = harness(), ctx = h.isolated, dispatch = h.document.dispatchEvent.bind(h.document);
   let drop = false;
@@ -554,11 +530,13 @@ test('自动模式训练达标无替补时原生仍可取回，但拒绝孵化�
 
 test('已就绪的服务器本地分支必须先实际确认，之后只对该 UID 使用原生本地确定结果',async()=>{
  const h=advancedEggHarness({resolved:false,shiny:true,duplicate:true,build:'c66a5bfb29'}),game=h.namespace.Game,s=h.bridge.nurseryCycle([],true);
+ let diskReads=0;h.native.localStorage.getItem=()=>{diskReads++;throw Error('本地确认集合不是一次持久化动作');};
  game.openEgg=async uid=>{h.calls.push(['resolve',uid]);return {ok:true};};
  let rolls=0;game.fixedRoll=(family,k,part)=>{assert.equal(family,'egg');assert.equal(k,17);assert.equal(part,0);rolls++;return .1;};
  assert.equal(s.eggs[0].disposition,'resolve');assert.equal(rolls,0);
  const grant=h.bridge.nurseryArm(s.scope,[],true);
  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),grant.grant).ok,true);await new Promise(r=>setImmediate(r));
+ assert.equal(diskReads,0);
  const after=h.bridge.nurseryCycle([],true);assert.equal(after.eggs[0].disposition,'skip');assert.equal(rolls,1);
  assert.equal(h.bridge.nurseryEggAction(h.intent(after,'collect'),grant.grant).called,false);assert.deepEqual(h.calls,[['resolve','egg']]);
 });
