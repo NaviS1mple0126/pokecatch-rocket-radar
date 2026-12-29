@@ -197,7 +197,8 @@ test('未登记的同作用域命名空间重命名仍可只读；配置、索�
 
 test('浏览器往返缓存：页面挂起不可操作；同构建同运行实例返回后按需恢复；真实模块替换保持拒绝',async()=>{
  const x=setup(),h=x.h,scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0});
- read();await delay(()=>read()?.readOnly);assert.ok(h.bridge.read(true));
+ // 本例是整轮静态证明已完成；部分读证明提前可用不代表其余合同均完成。
+ read();await delay(()=>h.bridge.compatStatus().phase==='complete'&&read()?.readOnly);assert.ok(h.bridge.read(true));
  h.pageEvent('pagehide',true);assert.equal(h.bridge.read(),null);assert.equal(h.bridge.compatStatus(),null);
  assert.equal(h.bridge.commit(0,()=>true,()=>true).clicked,false);assert.deepEqual(h.calls,[]);
  h.pageEvent('pageshow',true);assert.ok(read()?.readOnly);assert.equal(x.reads(),1,'同源静态证明可以复用');

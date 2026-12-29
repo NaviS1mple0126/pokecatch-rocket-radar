@@ -16,19 +16,23 @@ async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,ini
  if(unknown)expect(v.partial===true,'未知仅普通条件不能冒充完整提示');
  const scope=v.scope,stock=game.itemCount('thunder-stone'),ids=()=>JSON.stringify(game.S.mons.map(x=>({uid:x.uid,id:x.id,level:x.level})));
  const before=ids(),host=document.createElement('div');host.innerHTML='<section id="pc-today-panel"></section>';document.body.append(host);
- const ui=PCG_TODAY_UI.bind(host,{openEvolution:x=>N.openEvolution(x)}),model=ui.render(null,null,{evolution:v},scope),get=id=>document.querySelector('#pc-today-'+id);
+ let clicked;const ui=PCG_TODAY_UI.bind(host,{openEvolution:x=>(clicked=N.openEvolution(x))}),model=ui.render(null,null,{evolution:v},scope),get=id=>document.querySelector('#pc-today-'+id);
  expect(model.evolution.entries.some(x=>x.uid==='waterkip'&&x.to===259)&&!get('evolution').hidden,'正式今日行动未接入原生提示');
  if(unknown)expect(get('evolution-proof').textContent.includes('其他条件待核实'),'未知提示未明确局部兼容范围');
  // 水跃鱼可能是第2项；使用正式下一种按钮选中实际 UID。
  const target=model.evolution.entries.findIndex(x=>x.uid==='waterkip');for(let i=0;i<target;i++)get('evolution-next').click();
  expect(get('evolution-text').textContent.includes('→'),'实际页面无目标演化路径');
+ const diagnose=()=>({scope:N.liveScope(),focus:document.hasFocus(),hidden:document.hidden,online:navigator.onLine,lost:T.TabLock.lost,pending:!!game.S.adv.pending,reward:!!game.S.adv.reward,modals:[...document.querySelectorAll('#modal-root.open, dialog:modal, [aria-modal=true]')].map(x=>({id:x.id,hidden:x.hidden,display:getComputedStyle(x).display,text:x.textContent.slice(0,80),rects:x.getClientRects().length}))});
+ // 模拟玩家定位原生可操作按钮，真实浏览器聚焦，不替换焦点或保护判断。
+ get('evolution-first').focus({preventScroll:true});
  m.level=15;get('evolution-first').click();
- expect(T.App.current==='adventure'&&!document.querySelector('#modal-root.open'),'旧提示误开详情');
+ expect(clicked?.ok===false&&clicked.reason.includes('进化条件')&&T.App.current==='adventure'&&!document.querySelector('#modal-root.open'),'旧提示未真正检查条件 '+JSON.stringify({clicked,diagnose:diagnose()}));
  m.level=20;const current=N.evolutionSummary(),fresh=ui.render(null,null,{evolution:current},scope);
  const index=fresh.evolution.entries.findIndex(x=>x.uid==='waterkip');expect(index>=0,'目标重新核实未恢复');
  // UI 渲染签名未必变化；用直接生产入口再次复核确切UID，不能自动进化。
- const targetRow=fresh.evolution.entries[index],opened=N.openEvolution(targetRow);
- expect(opened?.ok&&T.App.current==='team'&&document.querySelector('#modal-root.open'),'真实原生详情未打开 '+JSON.stringify(opened));
+ const targetRow=fresh.evolution.entries[index];get('evolution-first').focus({preventScroll:true});
+ const opened=N.openEvolution(targetRow);
+ expect(opened?.ok&&T.App.current==='team'&&document.querySelector('#modal-root.open'),'真实原生详情未打开 '+JSON.stringify({opened,diagnose:diagnose()}));
  expect(before===ids()&&game.itemCount('thunder-stone')===stock,'只读进化提示改变实际个体或进化石库存');
  return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
 }

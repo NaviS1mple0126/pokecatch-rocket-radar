@@ -3,15 +3,15 @@ const {boot}=require('./hud-selection-fixture.cjs'),{nurseryHarness}=require('./
 const flush=()=>new Promise(r=>setImmediate(r));
 for(const buy of [false,true])test('真实内容页队伍椰蛋树'+(buy?'先精确购买缺口再':'')+'逐颗喂满，保留完成详情',async()=>{
  const native=nurseryHarness({build:'cd5ebdd3b7'}),ns=native.namespace,s=native.get(),g=ns.Game;
- for(const file of ['nature-forecast.js','nature-planner.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
- const P=native.native.PCG_NATURE_PLANNER;
+ for(const file of ['nature-forecast.js','nature-planner.js','native-execution-compat.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),native.native);
+ const P=native.native.PCG_NATURE_PLANNER;let disk=null;const persist=()=>{disk=JSON.stringify(s)};native.native.localStorage.getItem=k=>k==='synthetic-save'?disk:null;
  ns.CONFIG.UNDERGROUND={RANK_MAX:5};ns.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};
  ns.TASTES={ORDER:P.ORDER,ITEM:P.ITEM,valid:t=>P.normalizeTaste(t)!==undefined,natureOf:P.natureOf,mult:(t,k)=>P.multipliers(t)[k],
    draw:(t,r)=>P.forecast({uid:'y',td:0,taste:t},()=>r(),1)[0].taste,feed:(t,k)=>({t:P.feed(t,k)})};
  const m=g.getMon('y');m.id=103;m.rank=5;m.level=100;m.shiny=true;s.team.push('y');s.items=Object.fromEntries(P.ITEMS.map(k=>[k,99]));
  ns.FORMS.baseOf=id=>id;g.rankOf=m=>Math.min(5,m.rank||0);g.DEX={103:{},1:{legendary:false,mythical:false}};g.bagOk=()=>null;g.tastesOpen=()=>true;g.itemCount=k=>s.items[k]??0;g.fixedRoll=(_,__,sub)=>sub===0?.1:.8;
- g.useMystery=uid=>{native.calls.push(['rainbow',uid]);const before=m.taste??null;let sub=0;m.taste=ns.TASTES.draw(before,()=>g.fixedRoll('taste',uid+':'+(m.td??0),sub++));m.td=(m.td??0)+1;s.items[P.RAINBOW]--;native.advance(1);h.advance(1);return {taste:m.taste,before,trim:null};};
- g.feedTaste=(uid,stat)=>{native.calls.push(['flavor',uid,stat]);m.taste=ns.TASTES.feed(m.taste,stat).t;s.items[P.ITEM[stat]]--;native.advance(1);h.advance(1);return {t:m.taste,trim:null};};
+ g.useMystery=uid=>{native.calls.push(['rainbow',uid]);const before=m.taste??null;let sub=0;m.taste=ns.TASTES.draw(before,()=>g.fixedRoll('taste',uid+':'+(m.td??0),sub++));m.td=(m.td??0)+1;s.items[P.RAINBOW]--;persist();native.advance(1);h.advance(1);return {taste:m.taste,before,trim:null};};
+ g.feedTaste=(uid,stat)=>{native.calls.push(['flavor',uid,stat]);m.taste=ns.TASTES.feed(m.taste,stat).t;s.items[P.ITEM[stat]]--;persist();native.advance(1);h.advance(1);return {t:m.taste,trim:null};};
  const memory=new Map(),records=[];const storage={async get(k){return {[k]:memory.get(k)};},async set(v){for(const [k,x] of Object.entries(v)){memory.set(k,JSON.parse(JSON.stringify(x)));if(k.startsWith('pcg.nature.pending'))records.push(x);}}};
  if(buy){
    s.items[P.RAINBOW]=0;s.items[P.ITEM.spa]=0;s.items[P.ITEM.atk]=0;s.tower={bp:1000};
@@ -32,7 +32,7 @@ for(const buy of [false,true])test('真实内容页队伍椰蛋树'+(buy?'先精
      if(sel.includes('data-tw-q')){const n=sel.match(/data-n="(\d+)"/)?.[1]??String(quantities[item]||1);
        return [el({twQ:item,n},String(quantities[item]||1)===n,()=>{quantities[item]=Number(n);})];}
      const qty=quantities[item]||1,cost=P.prices[item]*qty;
-     return [el({twBuy:item},false,()=>{native.calls.push(['purchase',item,qty]);s.tower.bp-=cost;s.items[item]+=qty;native.advance(1);h.advance(1);},String(cost))];
+     return [el({twBuy:item},false,()=>{native.calls.push(['purchase',item,qty]);s.tower.bp-=cost;s.items[item]+=qty;persist();native.advance(1);h.advance(1);},String(cost))];
    };
  }
  const h=boot({clock:true,storage,setup(ctx){

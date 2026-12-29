@@ -174,6 +174,19 @@
     function disarm(request){if(grant?.id===request?.grant)grant=null;return {available:true,ok:true};}
     const routeProof=c=>JSON.stringify([c?.save?.wildN,c?.adv,c?.save?.team,c?.save?.road,c?.adv?.tower&&c.save[c.adv.tower.kind??'tower']?.run]);
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
+    // 现场后效不足以证明本地落盘；读取实际原生存档，仅投影本次精灵/全部方块库存及购买 BP。
+    // 不要求 savedAt 严格增长：同一毫秒实际落盘仍可凭磁盘与实时同值确认。
+    function localReceipt(e,target,purchase=false){
+      return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(e.namespace,e.save,scopeOf,s=>{
+        if(!Array.isArray(s.mons)||!object(s.items))return null;
+        const matches=s.mons.filter(m=>m?.uid===target),m=matches[0];
+        if(matches.length!==1||!m||m.lent||!int(m.id)||m.id<1)return null;
+        const taste=P()?.normalizeTaste(m.taste??null),td=m.td??0,
+          stock=P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,s.items[k]??0])));
+        if(taste===undefined||!int(td)||!stock||purchase&&!int(s.tower?.bp))return null;
+        return [m.uid,m.id,td,taste,stock,...(purchase?[s.tower.bp]:[])];
+      })===true;
+    }
     // Use only the native shop's real purchase button, including its own
     // BP transaction and saving. Never replicate debit/addItem/save.
     function purchase(request,c,e,before,intent,cfg){
@@ -187,7 +200,7 @@
       const one=selector=>{const rows=Array.from(doc.querySelectorAll(selector));return rows.length===1?rows[0]:null;};
       const usable=b=>!!b&&b.isConnected!==false&&!b.disabled&&!b.hidden&&typeof b.click==='function'&&typeof b.onclick==='function';
       const currentProof=()=>{const live=status({uid:cfg.uid,scope:cfg.scope,horizon:0});return {live,proof:live?{...proof(live),shop:P().shopProof(live.shop)}:null};};
-      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
+      const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.save===e.save&&fe.game===e.game&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
       let called=false;
       function restore(){
         if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
@@ -212,6 +225,7 @@
         const after=status({uid:cfg.uid,scope:cfg.scope,horizon:0});
         const actual=after&&{...proof(after),shop:P().shopProof(after.shop)};
         if(!identity(request,env(context()))||!eq(actual,intent.expected)||routeProof(context())!==route){restore();return revoke('方块购买结果未确认，已撤销授权');}
+        if(!localReceipt(e,cfg.uid,true)){restore();return revoke('方块购买本地保存结果未确认，已撤销授权');}
         cfg.purchaseCaps[item]-=n;
         restore();
         if(routeProof(context())!==route)return revoke('购买后路线状态变化，已停止');
@@ -258,6 +272,7 @@
         const reported=P().normalizeTaste(isRainbow?result?.taste:result?.t);
         if(!result||result.no||result.error||result.trim!=null||route!==routeProof(afterContext)||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
           !eq(reported,expectedTaste)||isRainbow&&!eq(P().normalizeTaste(result.before??null),p.taste)||!eq(actual,intent.expected))return revoke('方块原生消费或结果未确认，已撤销授权');
+        if(!identity(request,env(afterContext))||!localReceipt(freshEnv,cfg.uid))return revoke('方块消费本地保存结果未确认，已撤销授权');
         cfg[spent]++;
         return {available:true,called:true,ok:true,uid:cfg.uid,item,after,spentRainbow:cfg.spentRainbow,spentFlavor:cfg.spentFlavor};
       }catch{return revoke('方块原生动作结果未知，已撤销授权');}

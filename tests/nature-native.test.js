@@ -7,22 +7,25 @@ const P=require('../nature-planner.js');
 const {nurseryHarness}=require('./native-navigation-harness.cjs');
 function fixture(taste=null,td=0,build='c66a5bfb29'){
   const h=nurseryHarness({build}),g=h.namespace.Game;
-  for(const name of ['nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
+  for(const name of ['nature-planner.js','nature-forecast.js','native-execution-compat.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+name),'utf8'),h.native);
   const s=h.get();s.mons.find(m=>m.uid==='y').taste=taste;s.mons.find(m=>m.uid==='y').td=td;
   s.items=Object.fromEntries(P.ITEMS.map(k=>[k,30]));
+  // 模拟独立持久化副本，不直接把当前内存当作保存；失败/持有可独立注入。
+  let disk=JSON.stringify(s),saveMode='ok';const persist=()=>{g.saveFailed=saveMode==='denied';if(saveMode==='ok')disk=JSON.stringify(h.get());};
+  h.native.localStorage.getItem=k=>k==='synthetic-save'?disk:null;
   h.namespace.FORMS.baseOf=id=>id===67601?676:id;
   g.DEX={4:{},676:{},67601:{}};g.tastesOpen=()=>true;g.bagOk=()=>null;g.itemCount=item=>h.get().items[item]??0;
   g.fixedRoll=(kind,key,sub)=>{assert.equal(kind,'taste');assert.match(key,/^y:\d+$/);return sub===0?.1:.8;};
   h.namespace.CONFIG.TASTES={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2};
   h.namespace.TASTES={ORDER:P.ORDER,ITEM:P.ITEM,draw:(before,roll)=>P.forecast({uid:'y',td:0,taste:before},()=>roll(),1)[0].taste,feed:(before,stat)=>({t:P.feed(before,stat)})};
   g.useMystery=target=>{h.calls.push(['rainbow',target]);const m=g.getMon(target),before=m.taste,old=m.td;let sub=0;
-    m.taste=h.namespace.TASTES.draw(before,()=>g.fixedRoll('taste',`${m.uid}:${old}`,sub++));m.td++;h.get().items[P.RAINBOW]--;return {taste:m.taste,before,trim:null};};
-  g.feedTaste=(target,stat)=>{h.calls.push(['flavor',target,stat]);const m=g.getMon(target);m.taste=P.feed(m.taste,stat);h.get().items[P.ITEM[stat]]--;return {t:m.taste,trim:null};};
+    m.taste=h.namespace.TASTES.draw(before,()=>g.fixedRoll('taste',`${m.uid}:${old}`,sub++));m.td++;h.get().items[P.RAINBOW]--;persist();return {taste:m.taste,before,trim:null};};
+  g.feedTaste=(target,stat)=>{h.calls.push(['flavor',target,stat]);const m=g.getMon(target);m.taste=P.feed(m.taste,stat);h.get().items[P.ITEM[stat]]--;persist();return {t:m.taste,trim:null};};
   const snapshot=(horizon=15)=>h.bridge.natureStatus({uid:'y',horizon}),initial=snapshot();
   const targetNature=initial.forecast[0]?P.natureOf(initial.forecast[0].taste):{up:'atk',dn:'def'};
   const cfg={enabled:true,scope:initial.scope,uid:'y',target:{up:targetNature.up,dn:targetNature.dn,td:initial.mon.td+1,boost:null},
     allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:128,reserveRainbow:1,reserveFlavor:1,spentRainbow:0,spentFlavor:0};
-  return {...h,g,snapshot,cfg,plan:(c=cfg)=>P.plan(c,snapshot(),{now:h.native.Date.now()})};
+  return {...h,g,snapshot,cfg,persist,saveMode:v=>saveMode=v,disk:()=>JSON.parse(disk),plan:(c=cfg)=>P.plan(c,snapshot(),{now:h.native.Date.now()})};
 }
 
 test('真实桥按明确UID/预算只执行一颗原生彩虹，准确校验td、全部库存、味道及重放',()=>{
@@ -178,7 +181,7 @@ function towerFixture({badPrice=false,unknown=false}={}){
   if(sel.includes('data-tw-tab'))return [el({twTab:'shop'},tab,()=>{tab=true;})];
   if(!tab)return [];
   if(sel.includes('data-tw-q'))return [el({twQ:P.ITEM.atk,n:'1'},true,()=>{})];
-  return [el({twBuy:P.ITEM.atk},false,()=>{h.calls.push(['purchase']);s.tower.bp-=20;if(!unknown)s.items[P.ITEM.atk]++;h.advance(1);},badPrice?'21':'20')];
+  return [el({twBuy:P.ITEM.atk},false,()=>{h.calls.push(['purchase']);s.tower.bp-=20;if(!unknown)s.items[P.ITEM.atk]++;h.persist();h.advance(1);},badPrice?'21':'20')];
  };
  const c={...h.cfg,target:{up:'atk',dn:'def',td:7},allowRainbow:false,maxRainbow:0,maxFlavor:1,reserveFlavor:0,purchaseCaps:{[P.ITEM.atk]:1}};
  return {...h,c,proposal:()=>P.plan(c,h.snapshot(),{now:h.native.Date.now()})};
@@ -397,4 +400,24 @@ test('塔奖励待处理只挡补买：材料足够可按原资格预览喂食�
  save.trainer.id=98765;h.bridge.liveScope();save.trainer.id=oldId;h.bridge.liveScope();
  assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);
  assert.equal(save.tower.eggs.length,1);assert.equal(save.items[P.ITEM.atk],1);assert.equal(save.tower.bp,100);
+});
+
+test('彩虹、口味和塔购买：原生保存失败或被持有，本地盘面未更新只返回未知并撤旧凭证',()=>{
+ for(const kind of ['rainbow','flavor','purchase'])for(const mode of ['denied','held']){
+  const h=kind==='purchase'?towerFixture():kind==='rainbow'?fixture():fixture({h:'def',up:{atk:24},sw:{},n:0},7);
+  const cfg=kind==='purchase'?h.c:kind==='rainbow'?h.cfg:{...h.cfg,target:{up:'atk',dn:'def',td:7,boost:.2},allowRainbow:false,maxRainbow:0,maxFlavor:1};
+  h.persist();const before=JSON.stringify(h.disk()),p=P.plan(cfg,h.snapshot(),{now:h.native.Date.now()}),a=h.bridge.natureArm(cfg);
+  assert.equal(p.kind,kind);assert.ok(a.ok);
+  h.saveMode(mode);const r=h.bridge.natureAct(p.intent,a.grant);
+  assert.equal(r.called,true);assert.equal(r.ok,false);assert.match(r.reason,/本地保存/);assert.equal(JSON.stringify(h.disk()),before);
+  assert.equal(h.g.saveFailed,mode==='denied');assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.equal(h.calls.length,1);
+ }
+});
+test('真实盘面未写入时保持原性格意图，刷新后既不重复购买也不重复喂食',async()=>{
+ for(const kind of ['rainbow','purchase']){
+  const h=kind==='purchase'?towerFixture():fixture(),cfg=h.c||h.cfg,memory=new Map();h.persist();
+  const ctl=nativeSession(h,memory);assert.equal(await ctl.start(cfg,h.snapshot()),true);h.saveMode('held');
+  await ctl.pulse();assert.equal(h.calls.length,1);assert.ok(ctl.state().blocked);assert.equal(ctl.state().spentBP,0);assert.equal(ctl.state().spentRainbow,0);
+  const next=nativeSession(h,memory);await next.review(cfg.scope);await next.pulse();assert.equal(h.calls.length,1);assert.ok(next.state().blocked);
+ }
 });

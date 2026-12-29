@@ -52,6 +52,7 @@ async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,init
  const after=nature(),feed=Np.plan(buyCfg,after,{now:after.observedAt}),fed=N.natureAct(feed.intent,grant.grant),final=save();
  expect(feed.kind==='flavor'&&fed?.called&&fed.ok&&final.tower.bp===180&&final.items[Np.ITEM.atk]===0&&final.mons.find(x=>x.uid===uid)?.taste?.up?.atk===25,'原生真实补买后喂食回执失败 '+JSON.stringify(fed));
  expect(N.natureAct(feed.intent,grant.grant)?.called===false,'旧性格动作被重放');N.natureDisarm(grant.grant);
+ expect(!game.levelEvolution(m),'糖果整配方夹具须使用无自动进化分支的真实个体');
  const before=candy(),use=C.plan(before,options)?.use,ca=N.candyArm({scope,uid,snapshot:before,options,use,wholeRecipe:true});
  expect(before.safe&&use?.['rare-candy']===2&&ca?.ok,'真实糖果批次授权失败 '+JSON.stringify({before:before?.reason,use,ca}));
  advance(Date.now()+100);

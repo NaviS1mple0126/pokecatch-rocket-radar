@@ -43,11 +43,11 @@ function compile(raw){
   [pg(/==="to"\?([\w$]+)\(/)]:'x=>x'
  };
  return function bind(state){
-  const c=context();c.state=state;c.saves=0;c.buys=0;c.refused=0;c.quantity=1;c.unlocked=true;c.blocked=false;c.loss=false;c.denyUse=false;
+  const c=context();c.state=state;c.saves=0;c.buys=0;c.refused=0;c.quantity=1;c.unlocked=true;c.blocked=false;c.saved=JSON.stringify(state);c.loss=false;c.denyUse=false;
   evaluate(c,'const ns={CONFIG:{TASTES:'+JSON.stringify(cfg)+'},Sfx:{buy:()=>buys++,error:()=>refused++},UI:{tween(){},toast(){},itemName:x=>x,itemSrc:x=>x},App:{refresh(){}}};const t=ns;'+(ns==='t'?'':'const '+ns+'=t;')+taste+';');
-  const native=evaluate(c,'(()=>{const '+sname+'=state;'+rngSrc+'function '+get+'(uid){return state.mons.find(m=>m.uid===uid);}const '+open+'=()=>!denyUse,'+bag+'=()=>null,'+tidy+'=()=>null,'+save+'=()=>saves++;'+invCode+feedSrc+';'+useSrc+';return {itemCount:'+count+',addItem:'+delta+',keyHeld:'+held+',withWallet:'+walletName+',getMon:'+get+',feedTaste:'+feed+',useMystery:'+use+',fixedRoll:'+rng+'};})()');
+  const native=evaluate(c,'(()=>{const '+sname+'=state;'+rngSrc+'function '+get+'(uid){return state.mons.find(m=>m.uid===uid);}const '+open+'=()=>!denyUse,'+bag+'=()=>null,'+tidy+'=()=>null,'+save+'=()=>{saves++;saved=JSON.stringify(state)};'+invCode+feedSrc+';'+useSrc+';return {itemCount:'+count+',addItem:'+delta+',keyHeld:'+held+',withWallet:'+walletName+',getMon:'+get+',feedTaste:'+feed+',useMystery:'+use+',fixedRoll:'+rng+'};})()');
   c.bag=native;
-  evaluate(c,'const items='+shopSrc+';const bpOut=(()=>{const '+bpGet+'=()=>state.tower;'+bpSrc+';return '+bo[1]+';})();const tower={top:()=>100,bpOut},wallet={S:state,keyHeld:bag.keyHeld,withWallet:bag.withWallet,addItem:(id,n)=>{if(!loss)bag.addItem(id,n);},save:()=>saves++};');
+  evaluate(c,'const items='+shopSrc+';const bpOut=(()=>{const '+bpGet+'=()=>state.tower;'+bpSrc+';return '+bo[1]+';})();const tower={top:()=>100,bpOut},wallet={S:state,keyHeld:bag.keyHeld,withWallet:bag.withWallet,addItem:(id,n)=>{if(!loss)bag.addItem(id,n);},save:()=>{saves++;saved=JSON.stringify(state)}};');
   const purchase=evaluate(c,'(()=>{'+Object.entries(shopRole).map(([n,v])=>'const '+n+'='+v+';').join('')+shopFn+';return '+click+';})()');
   return {c,native,purchase,tastes:evaluate(c,'ns.TASTES'),cfg,items:plain(evaluate(c,'items'))};
  };
@@ -60,7 +60,8 @@ async function runFixtures(raw,build){
    n.fetch=async url=>{assert.equal(url,'https://pokecatch-online.app/bundle/app.'+testBuild+'.js');return {ok:true,status:200,url,headers:{get:()=>null},body:new Blob([raw]).stream()};};
    for(const file of ['native-capabilities.js','native-execution-compat-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','nursery-target-prediction.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),n);
   }:undefined}),ns=h.namespace,g=ns.Game,s=h.get();s.tower={bp:200};s.itemSince=1;s.items=Object.fromEntries(shopRoles.map(k=>[k,36]));s.mons[0].td=0;s.mons[0].taste=null;
-  const o=make(s);for(const f of ['native-prediction-contract.js','nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
+  const o=make(s);for(const f of ['native-prediction-contract.js','nature-planner.js','nature-forecast.js','native-execution-compat.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),h.native);
+  h.native.localStorage.getItem=k=>k==='synthetic-save'?o.c.saved:null;
   Object.assign(g,o.native,{DEX:{4:{}},tastesOpen:()=>true,bagOk:()=>null,regionDone:()=>true});
   Object.assign(ns,{TASTES:o.tastes,Tower:{unlocked:()=>true},UI:{fmt:String}});ns.FORMS.baseOf=id=>id;ns.CONFIG.TASTES=o.cfg;ns.CONFIG.TOWER={SHOP:o.items};ns.STORY.regionUnlocked=()=>true;ns.App.show=page=>ns.App.current=page;
   const status=()=>h.bridge.natureStatus({uid:'y',horizon:10});
