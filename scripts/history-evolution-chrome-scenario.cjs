@@ -1,20 +1,20 @@
 // 真实 Chrome、原生详情与正式今日行动 DOM，合成拥有个体。未知只读不触发进化、購买或培养。
 'use strict';
 async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,initErrors}){
- const hoenn=T.STORY.REGIONS.find(r=>r.key==='hoenn'),m=game.getMon('waterkip'),p=game.getMon('pikachu'),unknown=data.name==='app.ce02d6d06a.js';
- expect(hoenn&&m&&p,'原生进化夹具缺少自有个体');
+ const hoenn=T.STORY.REGIONS.find(r=>r.key==='hoenn'),m=game.getMon('waterkip'),p=game.getMon('pikachu'),stone=game.getMon('stoneMon'),unknown=data.name==='app.ce02d6d06a.js';
+ expect(hoenn&&m&&p&&stone,'原生进化夹具缺少自有个体');
  hoenn.open=true;game.S.adv.paused=true;
  expect(typeof T.App.__historyFreeze==='function','未定位官方冻结');T.App.__historyFreeze();
  expect([T.CONFIG,T.EVOLUTIONS,T.POKEDEX,game.DEX].every(Object.isFrozen),'官方规则未实际冻结');
- expect(game.levelEvolution(m)?.to===259&&game.itemEvolutions(p).some(x=>x.to===26&&x.item==='thunder-stone'),'真实原生正向进化条件不成立');
+ expect(game.levelEvolution(m)?.to===259&&game.itemEvolutions(p).some(x=>x.to===26&&x.item==='thunder-stone')&&game.itemEvolutions(stone).some(x=>x.to===31&&x.item==='moon-stone'),'真实原生正向进化条件不成立');
  let v,cap;for(let i=0;i<600;i++){
   v=N.evolutionSummary();cap=N.compatStatus();
-  if(v?.entries?.some(x=>x.uid==='waterkip'&&x.to===259&&x.ready)&&v.entries.some(x=>x.uid==='pikachu'&&x.to===26&&x.ready))break;
+  if(v?.entries?.some(x=>x.uid==='waterkip'&&x.to===259&&x.ready)&&v.entries.some(x=>x.uid==='stoneMon'&&x.to===31&&x.ready))break;
   await sleep(100);
  }
- expect(v&&v.entries.some(x=>x.uid==='waterkip'&&x.to===259&&x.ready)&&v.entries.some(x=>x.uid==='pikachu'&&x.to===26&&x.ready),'真实 MAIN 进化读取未恢复 '+JSON.stringify({v,cap}));
- if(unknown)expect(v.partial===true,'未知仅普通条件不能冒充完整提示');
- const scope=v.scope,stock=game.itemCount('thunder-stone'),ids=()=>JSON.stringify(game.S.mons.map(x=>({uid:x.uid,id:x.id,level:x.level})));
+ expect(v&&v.entries.some(x=>x.uid==='waterkip'&&x.to===259&&x.ready)&&v.entries.some(x=>x.uid==='stoneMon'&&x.to===31&&x.ready),'真实 MAIN 进化读取未恢复 '+JSON.stringify({v,cap}));
+ if(unknown)expect(v.partial===true&&!v.entries.some(x=>x.uid==='pikachu'),'未知仅普通条件不能冒充完整提示或把变形个体归作普通');
+ const scope=v.scope,stock=game.itemCount('moon-stone'),ids=()=>JSON.stringify(game.S.mons.map(x=>({uid:x.uid,id:x.id,level:x.level})));
  const before=ids(),host=document.createElement('div');host.innerHTML='<section id="pc-today-panel"></section>';document.body.append(host);
  let clicked;const ui=PCG_TODAY_UI.bind(host,{openEvolution:x=>(clicked=N.openEvolution(x))}),model=ui.render(null,null,{evolution:v},scope),get=id=>document.querySelector('#pc-today-'+id);
  expect(model.evolution.entries.some(x=>x.uid==='waterkip'&&x.to===259)&&!get('evolution').hidden,'正式今日行动未接入原生提示');
@@ -33,7 +33,7 @@ async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,ini
  const targetRow=fresh.evolution.entries[index];get('evolution-first').focus({preventScroll:true});
  const opened=N.openEvolution(targetRow);
  expect(opened?.ok&&T.App.current==='team'&&document.querySelector('#modal-root.open'),'真实原生详情未打开 '+JSON.stringify({opened,diagnose:diagnose()}));
- expect(before===ids()&&game.itemCount('thunder-stone')===stock,'只读进化提示改变实际个体或进化石库存');
+ expect(before===ids()&&game.itemCount('moon-stone')===stock,'只读进化提示改变实际个体或进化石库存');
  return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
 }
 module.exports={historicalEvolutionScenario};

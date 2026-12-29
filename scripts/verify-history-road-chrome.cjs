@@ -30,7 +30,14 @@ function parentHarness(){
    const row=await new Promise(resolve=>{
     const finish=value=>{clearTimeout(timer);removeEventListener('message',receive);frame.remove();resolve({...item,...value});};
     const timer=setTimeout(()=>finish({error:'不透明沙盒超时'}),120000);
-    const receive=e=>{if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.token!==token)return;finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});};
+    const receive=e=>{if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.token!==token)return;
+     if(config.mode==='evolution'&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
+      if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0&&q.x<frame.clientWidth&&q.y<frame.clientHeight)
+       window.historyFocusRequest={token,x:r.left+frame.clientLeft+q.x,y:r.top+frame.clientTop+q.y};
+      return;
+     }
+     finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
+    };
     addEventListener('message',receive);
     frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,mode:config.mode,freeze:item.freeze},'*'),{once:true});
     document.body.append(frame);
@@ -103,7 +110,17 @@ async function main(){
   await call('Target.activateTarget',{targetId});await call('Page.bringToFront',{},sessionId);
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
-  const rows=await evaluate('runHistory('+JSON.stringify(config)+')');
+  const pendingRows=evaluate('runHistory('+JSON.stringify(config)+')');
+  let rows;
+  if(mode==='evolution'){
+   // 不替换 document.hasFocus：真实 Chrome Input 命中隔离页自带的中立焦点探针。
+   for(;;){const result=await Promise.race([pendingRows,delay(100).then(()=>null)]);if(result){rows=result;break;}
+    const q=await evaluate('window.historyFocusRequest||null');if(!q)continue;
+    await evaluate('window.historyFocusRequest=null');
+    await call('Input.dispatchMouseEvent',{type:'mousePressed',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
+   }
+  }else rows=await pendingRows;
   const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,rows};
   const file=process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json');fs.writeFileSync(file,JSON.stringify(report,null,2));
   console.log('HISTORY_ROAD_REPORT',file,JSON.stringify(report));await call('Browser.close');assert(rows.every(r=>r.result?.strict===true),'尚无完整历史正向证据');

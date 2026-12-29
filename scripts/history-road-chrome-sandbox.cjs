@@ -22,7 +22,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario)
     seed.mons.push(mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto'));
     seed.pension={laid:18,open:{slots:4,eggs:2},tick:anchor,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]};
     seed.stats.hatched=0;seed.items={'belue-berry':4,'berry-oran':9};
-    if(data.mode==='evolution'){seed.mons.push(mon(258,'waterkip',true),mon(25,'pikachu',true));seed.mons.at(-2).level=20;seed.items['thunder-stone']=1;}
+    if(data.mode==='evolution'){seed.mons[2].shiny=false;seed.mons.push(mon(258,'waterkip',true),mon(25,'pikachu',true),mon(30,'stoneMon',true));seed.mons.at(-3).level=20;seed.items['thunder-stone']=1;seed.items['moon-stone']=1;}
     if(data.mode==='growth'){seed.mons[1].id=128;seed.mons[1].level=20;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
   }
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
@@ -114,6 +114,17 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario)
   }
   if(data.mode==='evolution'){
     stage='真实原生进化提示和今日行动入口';
+    // 跨源不透明 iframe 默认并不持有浏览器焦点。使用实际测试探针及 Chrome 输入，
+    // 只在独立副本操作，不覆盖焦点谓词或绕过原生保护。
+    if(!document.hasFocus()){
+     const probe=document.createElement('button');probe.textContent='测试焦点';
+     Object.assign(probe.style,{position:'fixed',left:'8px',top:'8px',zIndex:'2147483647',width:'100px',height:'34px'});document.body.append(probe);
+     const r=probe.getBoundingClientRect();await new Promise((resolve,reject)=>{
+      const timer=realTimeout(()=>reject(Error('真实浏览器未取得测试焦点')),15000);
+      probe.addEventListener('click',e=>{if(e.isTrusted&&document.hasFocus()){clearTimeout(timer);resolve();}},{once:true});
+      send({focusProbe:{x:r.left+r.width/2,y:r.top+r.height/2}});
+     });probe.remove();expect(document.hasFocus(),'真实焦点未保留');
+    }
     return await evolutionScenario({data,T,game,N,expect,sleep,inits,initErrors});
   }
   const trace=[];
