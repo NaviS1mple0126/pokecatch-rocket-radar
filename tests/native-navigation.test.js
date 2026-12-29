@@ -17,10 +17,17 @@ test('原生命名空间捕获后立即恢复 Proxy，不依赖蛛，也不暴�
   assert.equal(h.get().trainer.id, 42);
 });
 test('实时场次与战斗状态不依赖存档落盘，每帧只请求轻量探针', () => {
-  const h = harness(), initial = h.bridge.read();
+  const h = harness();
+  // 同秒内只探测，跨秒时允许主动刷新，避免测试依赖运行速度。
+  let now = 100000;
+  h.isolated.Date = class extends Date { static now() { return now; } };
+  const initial = h.bridge.read();
   const snapshots = h.requests.filter(r => r.command === 'snapshot').length;
   for (let i = 0; i < 20; i++) assert.equal(h.bridge.read(), initial);
   assert.equal(h.requests.filter(r => r.command === 'snapshot').length, snapshots);
+  now += 1000;
+  assert.notEqual(h.bridge.read(), initial);
+  assert.equal(h.requests.filter(r => r.command === 'snapshot').length, snapshots + 1);
   h.set({ ...h.get(), wildN: 101, adv: { ...h.get().adv, battle: { kind: 'wild', wk: 100 } } });
   assert.equal(h.bridge.read().wildN, 101);
   assert.equal(h.bridge.read().adv.battle.wk, 100);
