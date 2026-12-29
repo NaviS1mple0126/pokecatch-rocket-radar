@@ -186,7 +186,80 @@ async function cosmeticProfile(source){
     return cosmeticPins[sum]||null;
   }catch{return null;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile});
+// 可选的页面速度学习：只核实原生可见战斗的平均节奏和真实 Perf 偏好入口。
+// 不读取或修改私有平均值、计时器、野遇 K 或战斗数据。
+function speedFragment(source,p=scoped(source)){
+ try{if(!p)return null;
+  const screenAt=source.indexOf('.Screens.adventure={'),start=source.lastIndexOf('function(){const{$:',screenAt);
+  if(start<0||screenAt-start>210000)return null;
+  const screen=source.slice(start,screenAt),query=one(screen,new RegExp('^function\\(\\)\\{const\\{\\$:('+id+'),','g'))?.[1];
+  if(!query)return null;
+  const bind=shape(screen,',@game=@ns.Game,@cfg=@ns.CONFIG,@story=@ns.STORY,@adv=@ns.Adventure,',{ns:p.owner});
+  if(!bind)return null;
+  const visible=shape(screen,'const @visible=()=>!!@query("#screen-adventure.active")&&!document.hidden',{query});
+  const rate=shape(screen,'const @rate=()=>@adv.speed(),',{adv:bind.adv});
+  const initial=shape(screen,'let @dirty=!1,@ema=@cfg.ACTION_MS;const @limit=15e3,@floor=@cfg.STEP_MS,',{cfg:bind.cfg});
+  if(!visible||!rate||!initial)return null;
+  const begin=shape(screen,'if(@ns.Cloud?.mark(),@game.S.lastTick=@game.time(),@query("#adv-empty").hidden=!@events.some(@ev=>@ev.type==="noTeam"),@visible()){const @began=Date.now(),@mark=@ns.UI.skipMark();',
+   {ns:p.owner,game:bind.game,query,visible:visible.visible});
+  const end=begin&&shape(screen,`await @wait(@cfg.STEP_MS*.5/@rate());const @spent=Date.now()-@began;@spent>=0&&@spent<@limit&&@mark!=null&&@ns.UI.skipMark()===@mark&&(@ema+=(@spent*@rate()-@ema)*.1)}else @before=null,@dirty=!0,@events.forEach(@update),@refresh(),@events.some(@ev=>@ev.type==="gift"||@ev.type==="waiting")&&@query('#tabs [data-screen="adventure"]').classList.add("ping"),await @wait(Math.max(@ema,@floor)/@rate())`,
+   {cfg:bind.cfg,ns:p.owner,rate:rate.rate,limit:initial.limit,ema:initial.ema,floor:initial.floor,dirty:initial.dirty,began:begin.began,mark:begin.mark,events:begin.events,query});
+  if(!end||screen.indexOf(begin.source)>=screen.indexOf(end.source)||screen.indexOf(initial.source)>=screen.indexOf(begin.source))return null;
+  const proto=one(source,new RegExp('('+id+')\\.Perf=function\\(\\)\\{','g'));
+  const app=one(source,new RegExp('('+id+')\\.App=\\{refresh:','g'));
+  const game=one(source,new RegExp('('+id+')\\.Game=\\{get S\\(\\)\\{return ','g'));
+  const timer=one(source,new RegExp('(?:var|let|const) '+id+'=\\{setTimeout:('+id+'),setInterval:'+id+',requestAnimationFrame:'+id+',performance:'+id+'\\},('+id+')=new Proxy\\(Object\\.create\\(null\\),\\{get:','g'));
+  if(!proto||!app||!game||!timer||proto[1]!==app[1]||proto[1]!==game[1]||proto[1]!==timer[2])return null;
+  const perfAt=source.indexOf('const ',proto.index),pref=[...source.slice(proto.index,proto.index+16000).matchAll(/const [\w$]+="pokecatch-perf",/g)];
+  if(pref.length!==1)return null;const a=proto.index+pref[0].index,b=source.indexOf('}(),'+proto[1]+'.EliteFrames=function(){',a);
+  if(a<perfAt||b<=a||b-a>4000)return null;
+  const aliases=[p.owner,proto[1],timer[1]],fragment='('+aliases.join(',')+',function(){'+source.slice(a,b+1)+'())';
+  const current=one(source.slice(app.index,app.index+800),/get current\(\)\{return [\w$]+\}/g)?.[0];
+  const appStart=source.lastIndexOf('function(){const{$:',app.index),appBody=source.slice(appStart,app.index);
+  const nativeTab=shape(appBody,'@list("#side [data-screen]").forEach(@button=>@button.onclick=()=>{@ns.Sfx.unlock(),!@button.classList.contains("locked")&&(@button.dataset.cat&&@ns.Screens.achievements.open(@button.dataset.cat),@show(@button.dataset.screen))})',{ns:p.owner,show:p.App.show.name});
+  if(!current||appStart<0||appBody.length>90000||!nativeTab)return null;
+  return {text:fragment,aliases,current,padding:p,manual:manualControls(source,p.owner,proto[1])};
+ }catch{return null;}
+}
+// 原生 perf 事件本身无 key。仅已核实原生 Options 实际可信点击/键盘绑定可解释具体项目。
+function manualControls(source,owner,proxy){
+ try{
+  const marker=proxy+'.Options={open:',at=source.indexOf(marker);
+  if(at<0||source.indexOf(marker,at+1)>=0)return null;
+  const region=source.slice(Math.max(0,at-35000),at),anchor=shape(region,',@perf=()=>@owner.Perf,',{owner});
+  if(!anchor)return null;const begin=region.lastIndexOf('function(){',region.indexOf(anchor.source)),text=region.slice(begin),perf=shape(text,',@perf=()=>@owner.Perf,',{owner});
+  if(!perf)return null;
+  const make=shape(text,',@make=([@key,@label,@desc,,,@hint,@icon])=>[@key,@label,@desc,()=>@perf().get(@key),()=>@perf().set(@key,!@perf().get(@key)),@hint,@icon],',{perf:perf.perf});
+  if(!make||!animationKeys.every(k=>text.includes(make.make+'(["'+k+'",')))return null;
+  const toggle=shape(text,'@query("[data-sw]",@host).forEach(@el=>{const @click=()=>{const @row=@rows.find(@v=>@v[0]===@el.dataset.sw);if(@row[4](),@refreshSet.has(@row[0]))return @render(@page,!0);const @value=@row[3]();@el.classList.toggle("on",@value),@el.setAttribute("aria-checked",@value),@game.save()};@el.onclick=@event=>{@event.target.closest(".info-tip")||@click()},@el.onkeydown=@event=>{(@event.key===" "||@event.key==="Enter")&&!@event.target.closest(".info-tip")&&(@event.preventDefault(),@click())}}),@query("[data-preset]",@host).forEach(@el=>{@el.onclick=()=>{@perf().set("preset",@el.dataset.preset),@render("perf",!0)}}),@query("[data-anim-all]",@host).forEach(@el=>{@el.onclick=()=>{@perf().set("anim",@el.dataset.animAll==="1"),@render("anim",!0)}}),@query("[data-sleep]",@host).forEach(@el=>{@el.onclick=()=>{@perf().set("sleep",+@el.dataset.sleep),@render("perf",!0)}})',{perf:perf.perf});
+  if(!toggle)return null;
+  return declaration(text,source.slice(at,at+100),'open');
+ }catch{return null;}
+}
+const speedData=(()=>{try{return JSON.parse(JSON.stringify(root.PCG_NATIVE_PADDING_SPEED_DATA||[]));}catch{return [];}})();
+async function speed(source,p){
+ const fragment=speedFragment(source,p);if(!fragment)return null;
+ const perf=await root.PCG_NATIVE_EXECUTION_COMPAT?.lexicalExports?.(fragment.text,speedData,['get','set','on']);
+ return perf?{perf,app:fragment.padding.App.show,current:fragment.current,manual:fragment.manual}:null;
+}
+const battleAnimations=Object.freeze(['atk','capture','evo','intro','reward','alive','banner']);
+const animationKeys=Object.freeze(['atk','capture','evo','intro','reward','weather','glint','alive','banner','bg']);
+const speedRuntimeCache=new WeakMap();
+function speedRuntime(ns,proof){
+ try{
+  if(!proof||!ns?.Perf||!ns.App||!Array.isArray(ns.Perf.ANIM)||ns.Perf.ANIM.join('|')!==animationKeys.join('|'))return null;
+  const show=ns.App.show,getter=Object.getOwnPropertyDescriptor(ns.App,'current')?.get,toString=f=>typeof f==='function'?Function.prototype.toString.call(f):'';
+  const refs=[ns.Perf,ns.Perf.get,ns.Perf.set,ns.Perf.on,ns.Perf.ANIM,ns.App,show,getter],old=speedRuntimeCache.get(ns);
+  if(old&&old.proof===proof)return old.refs.every((x,i)=>x===refs[i])?refs:null;
+  if(typeof show!=='function'||show.name!==proof.app.name||!proof.app.tail.startsWith(toString(show))||toString(getter)!==proof.current||
+   ['get','set','on'].some(k=>toString(ns.Perf[k])!==proof.perf[k]))return null;
+  speedRuntimeCache.set(ns,{proof,refs});return refs;
+ }catch{return null;}
+}
+function speedManual(ns){
+ try{const p=speedRuntimeCache.get(ns)?.proof?.manual,f=ns.Options?.open;return !!(p&&typeof f==='function'&&f.name===p.name&&p.tail.startsWith(Function.prototype.toString.call(f)));}catch{return false;}
+}
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile,speed,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

@@ -45,7 +45,7 @@
   const journal = window.PCG_ROAD_JOURNAL.create();
   const arrivalRisk = window.PCG_ARRIVAL_RISK.create();
   const journalUI = window.PCG_ROAD_JOURNAL.bind(host, journal);
-  const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),
+  const paddingUI = window.PCG_PADDING_UI.bind({ get: () => padding, name: ch => chapterName(ch),changedLearning:()=>{roadPrefs.remember();updateUI();},
     changed: enabled => {
       fastPadding = enabled;
       // 关闭时先交接来源，再重算候选。
@@ -976,14 +976,14 @@
       Promise.resolve().then(() => { if (track === current) updateUI(); });
     } });
   function pulseRoad() {
-    if(!riskAccepted()||document.hidden||(offlineHold&&!padding?.returner.active&&!runner?.busy&&!runner?.critical)||(!track&&!reservation.paddingTrack&&!padding?.returner.active&&!padding?.active&&!runner?.busy&&!runner?.critical))return; const observed = readTargetBerry();
+    if(!riskAccepted()||document.hidden||(offlineHold&&!padding?.returner.active&&!runner?.busy&&!runner?.critical)||(!track&&!reservation.paddingTrack&&!padding?.returner.active&&!padding?.active&&!runner?.busy&&!runner?.critical)){paddingUI.learningPulse(null);return;} const observed = readTargetBerry();
     window.PCG_CAPTURE_OUTCOME.observeEncounter(track,observed);journal.observe(track, observed); padding?.returner.observe(track, observed);
     const before=track, stamp=track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'), urgent=()=>fastPadding||padding?.returner.active||padding?.busy||runner?.busy||runner?.critical;
     const wasUrgent=urgent(); runner?.observeNatural?.(observed); const held = padding?.pulse();
     if (!held) runner?.pulse(wasUrgent || urgent() || before !== track ? undefined : observed);
     const fresh = wasUrgent||urgent()||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|'))?readTargetBerry():observed;
     if(fresh!==observed||before!==track||stamp!==(track&&[track.restarted,track.failure,track.chId,track.lastBase].join('|')))journal.observe(track, fresh);
-    journal.navigation(track, fresh, runner?.message || padding?.message || '');
+    journal.navigation(track, fresh, runner?.message || padding?.message || '');paddingUI.learningPulse(paddingUI.settings().speedLearning===true?padding?.speedWindow?.(fresh):null);
   }
   updateUI(); $('pc-launcher').addEventListener?.('click',()=>{if(!$('pc-panel').hidden){if(activeTab==='road')updateUI();else if(activeTab==='growth'&&!$('pc-berry-panel').hidden)growthCenter?.pulse(true);}});
   window.PCG_TASK_RUNTIME.start({
@@ -992,8 +992,8 @@
     road: pulseRoad, flush: () => journal.flush(), sweep: restoreSweep, resume: resumeOnline,
     suspend(hidden) {
       runner.cancel(hidden ? '游戏在后台，回到前台后自动复核' : undefined);
-      padding.cancel(); pace.reset();
+      padding.cancel();paddingUI.stopLearning(); pace.reset();
     }
   });
-  window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { runner?.cancel(); padding?.cancel();pace.reset(); } updateUI(); });
+  window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { runner?.cancel(); padding?.cancel();paddingUI.stopLearning();pace.reset(); } updateUI(); });
 })();

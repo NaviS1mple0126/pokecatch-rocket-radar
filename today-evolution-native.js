@@ -119,7 +119,7 @@
       for(const key of ['tradeOut','tradeIn'])if(s[key]!=null)add(s[key].mon);
       for(const key of ['worldOuts','mktOut'])if(s[key]!=null){
         if(!Array.isArray(s[key])||s[key].length>100)return null;for(const entry of s[key])add(entry?.mon);}
-      let capChecked=false,cap=null;const compat=root.PCG_NATIVE_EXECUTION_COMPAT;
+      let capChecked=false,cap=null,timeChecked=false,period=null;const compat=root.PCG_NATIVE_EXECUTION_COMPAT;
       const contributions=new Map(),candidates=new Map(),stones=new Set(['fire-stone','water-stone','thunder-stone','leaf-stone','moon-stone','sun-stone','shiny-stone','dusk-stone','dawn-stone','ice-stone']);
       for(const m of s.mons){
         for(const k of ['shiny','lent','level','rank'])data(m,k);
@@ -131,7 +131,7 @@
          data(c.FLIP_EVOLUTIONS,e.to)!=null||!catalog.has(e.to)||!reached.has(e.to)||
          !dexMissing(s,e.to)||only&&only.to!==e.to)continue;
         const when=data(c.TIME_EVOLUTIONS,e.to)??null;
-        if(when!==null&&!compat.evolutionTime(ns,s,when))continue;
+        if(when!==null){if(!timeChecked){timeChecked=true;period=compat.evolutionPeriod(ns,s);}if(period!==when)continue;}
         const fields=Object.keys(e).sort().join(','),isLevel=fields==='level,to'&&pos(e.level)&&e.level<=100,level=isLevel&&m.level>=e.level,
           item=fields==='item,to'&&stones.has(e.item)&&pos(data(s.items,e.item))&&g.itemCount(e.item)===s.items[e.item]&&g.bagOk(m)===null;
         if(!level&&!item&&!isLevel)continue;

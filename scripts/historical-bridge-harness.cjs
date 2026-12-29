@@ -42,17 +42,24 @@ function surface(){
  globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin')throw Error('only local historical bytes');let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
  return true;
 }
-function attach(lab,bytes,{holdout=true,modules=[],probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
+function attach(lab,bytes,{holdout=true,modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
  const sum=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sum,lab.sha);
  const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0);
  lab.runJSON('('+surface.toString()+')()');
  for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
   let code=fs.readFileSync(path.join(root,n),'utf8');
+  if(omitLocalPurchase&&n==='native-evolution-proof-data.js'){
+   const marker='Object.freeze(',a=code.indexOf(marker)+marker.length,b=code.lastIndexOf(');})(globalThis)');
+   assert(a>=marker.length&&b>a,'独立购买证据遮罩锚点缺失');
+   const d=JSON.parse(code.slice(a,b));delete d.tower;code=code.slice(0,a)+JSON.stringify(d)+code.slice(b);
+  }
+
   if(holdout&&!modules.includes(n)&&!['navigation-main.js','navigation-bridge.js','nursery-cycle.js','nursery-feed.js'].includes(n))code=maskHistorical(code,n,index);
   lab.runJSON('(()=>{(0,eval)('+JSON.stringify(code)+');return true})()');
  }
  lab.runJSON('(()=>{new Proxy(Object.create(null),{get:(_,key)=>T[key],set:()=>false,has:(_,k)=>k in T,deleteProperty:()=>false});return true})()');
  // 引发原生读取；测试副本只有这一个固定 app 可从本机缓存取到。
+ if(beforeProbeExpression)assert.equal(lab.runJSON(beforeProbeExpression),true,'隔离原生初始化前置步骤失败');
  const probe=()=>lab.runJSON(probeExpression);
  let digestCount=0;for(let i=0;i<1200;i++){
   if((i<=2||i%16===0)&&ready(probe()))return {build,holdout,digestCount};

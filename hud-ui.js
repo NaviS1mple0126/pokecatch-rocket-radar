@@ -545,7 +545,8 @@
                     <label class="pc-road-pref">加速赶路（垫步）<select id="pc-padding-mode" aria-label="自动垫步"><option value="off">正常遇敌</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select></label>
                     <label class="pc-road-pref" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
                   </div>
-                  <div class="pc-padding-fields" id="pc-padding-fields" hidden><label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label></div>
+                  <div class="pc-padding-fields" id="pc-padding-fields" hidden><label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label>
+                  <label class="pc-label"><input type="checkbox" id="pc-padding-speed-learning"><span class="pc-control-name">不看战斗打得快</span></label><p id="pc-padding-speed-status" class="pc-road-settings-note" role="status">默认关闭。临时关闭原生战斗动画，停手后学习速度，退出垫步恢复原设置。</p></div>
                   </div>
                   <div class="pc-road-pref-explain"><p id="pc-road-pref-route-explain">关闭：留在当前路线。</p></div>
                 </section>

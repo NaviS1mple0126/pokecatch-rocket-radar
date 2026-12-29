@@ -85,8 +85,8 @@ function build(file,key){
   groups:m.groups.map(g=>encode(g,true)),conflicts:encode(m.conflicts,true),fixedFree:m.fixedFree.map(([k,v])=>[k,encode(v,true)])};
 }
 if(require.main===module){
- const [first,second]=process.argv.slice(2);const out={forms:[build(first,'forms')],game:[build(first,'game'),build(second,'game')],day:[build(first,'day')],story:[build(first,'story')],tastes:[build(second,'tastes')]};
+ const [first,second]=process.argv.slice(2);const out={forms:[build(first,'forms')],game:[build(first,'game'),build(second,'game')],day:[build(first,'day')],clock:[build(first,'clock')],story:[build(first,'story')],tastes:[build(second,'tastes')],tower:[build(second,'tower')]};
  console.log('词法合同元数据字节',JSON.stringify(out).length);fs.writeFileSync(require('node:path').join(__dirname,'../native-evolution-proof-data.js'),
-  '// 由已审查原版 Game/FORMS、DAYTIME、STORY 上限和 TASTES 闭包 离线生成：仅词法位置、冲突关系和摘要，不含游戏源码。\n(function(root){\'use strict\';root.PCG_NATIVE_EVOLUTION_DATA=Object.freeze('+JSON.stringify(out)+');})(globalThis);\n');
+  '// 由已审查原版 Game/FORMS、DAYTIME、Clock、STORY 上限、TASTES 和 Tower 闭包 离线生成：仅词法位置、冲突关系和摘要，不含游戏源码。\n(function(root){\'use strict\';root.PCG_NATIVE_EVOLUTION_DATA=Object.freeze('+JSON.stringify(out)+');})(globalThis);\n');
 }
 module.exports={metadata,build};

@@ -1,52 +1,56 @@
 // 测试专用脚本，序列化后在独立不透明源 Chrome 扩展沙盒执行。
 'use strict';
-function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,berryScenario,candyUiScenario){
+function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,berryScenario,candyUiScenario,evolutionClockScenario,paddingSpeedScenario){
  const expect=(x,m)=>{if(!x)throw Error(m)},realTimeout=window.setTimeout.bind(window),
    sleep=ms=>new Promise(r=>realTimeout(r,ms));
  let started=false,stage='隔离',token;
  const send=(value)=>parent.postMessage({token,...value},'*');
- const memory=(seed={})=>{const data={...seed};return {getItem:k=>Object.hasOwn(data,k)?data[k]:null,setItem:(k,v)=>{data[k]=String(v)},removeItem:k=>delete data[k],clear:()=>{for(const k of Object.keys(data))delete data[k]},key:i=>Object.keys(data)[i]??null,get length(){return Object.keys(data).length}}};
+ const clockAudit={heads:0,clockWrites:0,saveWrites:0};
+ const memory=(seed={})=>{const data={...seed};return {getItem:k=>Object.hasOwn(data,k)?data[k]:null,setItem:(k,v)=>{if(k==='pokecatch.clock')clockAudit.clockWrites++;if(k==='gachamon-save-v1')clockAudit.saveWrites++;data[k]=String(v)},removeItem:k=>delete data[k],clear:()=>{for(const k of Object.keys(data))delete data[k]},key:i=>Object.keys(data)[i]??null,get length(){return Object.keys(data).length}}};
  const key='gachamon-save-v1',anchor=1700000000000,origin='https://pokecatch-online.netlify.app';
  function synthetic(){return {v:2,trainer:{id:42,since:1700000000,name:'synthetic-road-history'},lastTick:anchor,stats:{battles:100},wildN:100,mons:[{id:10,uid:'starter',level:60,xp:0,rank:0,reg:'kanto',shiny:false,caughtAt:anchor-86400000}],team:['starter'],road:['starter'],items:{},money:100000,dex:{},seen:{},adv:{chapter:0,unlocked:3,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:true,loops:[],runs:0,kept:{},layout:6,capture:{on:true,shiny:true}}};}
  async function run(data){
   let opaque=false;try{void parent.document}catch{opaque=true}
   expect(opaque&&location.protocol==='chrome-extension:','必须是无权限不透明源沙盒');
   const define=(obj,k,v)=>{Object.defineProperty(obj,k,{configurable:false,writable:false,value:v});expect(obj[k]===v,'隔离属性 '+k);};
-  const NativeDate=Date;let testNow=anchor;
-  function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[testNow])):new NativeDate(testNow).toString();}
-  Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=()=>testNow;
+  const NativeDate=Date;let testNow=anchor;const wallStart=NativeDate.now(),now=()=>data.mode==='padding-speed'?anchor+NativeDate.now()-wallStart:testNow;
+  function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[now()])):new NativeDate(now()).toString();}
+  Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=now;
   define(window,'Date',ClockDate);
   const seed=synthetic();
-  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','evolution','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){
+  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','nature-purchase','evolution','evolution-clock','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
     const mon=(id,uid,shiny=false)=>({id,uid,level:40,xp:0,rank:0,reg:'kanto',shiny,caughtAt:anchor-86400000});
     seed.mons.push(mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto'));
     seed.pension={laid:18,open:{slots:4,eggs:2},tick:anchor,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]};
     seed.stats.hatched=0;seed.items={'belue-berry':4,'berry-oran':9};
+    if(data.mode==='evolution-clock'){seed.mons[2].shiny=false;seed.mons.push({...mon(674,'timed-night',true),level:32,reg:'kalos'},{...mon(696,'timed-day',true),level:39,reg:'kalos'});}
     if(data.mode==='evolution'){seed.mons[2].shiny=false;seed.mons.push(mon(258,'waterkip',true),mon(25,'pikachu',true),mon(30,'stoneMon',true));seed.mons.at(-3).level=20;seed.items['thunder-stone']=1;seed.items['moon-stone']=1;}
     if(data.mode==='berry')seed.items={'enigma-berry':2,'razz-berry':2};
     if(['candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){seed.mons[1].id=128;seed.mons[2].id=115;seed.mons[2].shiny=false;seed.mons[1].level=seed.mons[2].level=20;seed.mons[1].xp=seed.mons[2].xp=3;seed.mons.push({...mon(4,'duplicateA'),level:10},{...mon(4,'duplicateB'),level:10});seed.items=data.mode==='candy-ui'?{'rare-candy':2}:{'rare-candy':3,'exp-candy-s':2};if(['candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){seed.candyRare=false;seed.candyBig=true;}}
-    if(data.mode==='nature-local'){seed.travel={to:['unova'],at:anchor};seed.adv.unlocked=67;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
+    if(['nature-local','nature-purchase'].includes(data.mode)){seed.travel={to:['unova'],at:anchor};seed.adv.unlocked=67;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
+    if(data.mode==='nature-purchase'){seed.mons[1].td=7;seed.mons[1].taste={h:'def',up:{atk:24},sw:{},n:0};seed.items['taste-spicy']=0;}
     if(data.mode==='growth'){seed.mons[1].id=128;seed.mons[1].level=20;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
   }
+  if(data.mode==='padding-speed'){seed.mons=[10,13,16,19,11,14].map((id,i)=>({id,uid:'speed-'+i,level:15,xp:0,rank:0,reg:'kanto',shiny:false,caughtAt:anchor-86400000}));seed.team=seed.mons.map(m=>m.uid);seed.road=[...seed.team];seed.adv.speed=4;seed.adv.capture={on:false,shiny:true};}
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
   // 培育专项同步推进合成墙钟和 steady clock；仅原生 Clock 自己的 HEAD 可读取合成日期。
   // 其余请求继续拒绝，不绕过 Clock.sure，不替换孵化条件。
-  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','evolution','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){
-    const actualNow=performance.now.bind(performance);
-    define(performance,'now',()=>actualNow()+testNow-anchor);
+  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','nature-purchase','evolution','evolution-clock','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
+    const actualNow=performance.now.bind(performance),perfAnchor=actualNow();
+    define(performance,'now',()=> (data.mode==='evolution-clock'?perfAnchor:actualNow())+testNow-anchor);
   }
   define(window,'fetch',async(u,o)=>{
-    if(['nursery','nursery-ui','nursery-direct','growth','nature-local','evolution','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)&&o?.method==='HEAD'&&o.cache==='no-store'&&typeof u==='string'){
+    if(['nursery','nursery-ui','nursery-direct','growth','nature-local','nature-purchase','evolution','evolution-clock','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)&&o?.method==='HEAD'&&o.cache==='no-store'&&typeof u==='string'){
       const target=new URL(u,location.href);
       if(target.origin===location.origin&&target.pathname===location.pathname&&/^\?clock=[a-z0-9]+$/.test(target.search))
-        return new Response(null,{status:200,headers:{date:new NativeDate(testNow).toUTCString()}});
+        {clockAudit.heads++;return new Response(null,{status:200,headers:{date:new NativeDate(now()).toUTCString()}});}
     }
     return forbid();
   });for(const k of ['XMLHttpRequest','WebSocket','EventSource','Worker','SharedWorker','open'])define(window,k,forbid);
   for(const k of ['indexedDB','caches'])define(window,k,undefined);
   define(navigator,'sendBeacon',()=>false);define(navigator,'serviceWorker',undefined);
-  define(window,'setInterval',()=>0);define(window,'requestAnimationFrame',()=>0);
+  define(window,'setInterval',()=>0);if(data.mode!=='padding-speed')define(window,'requestAnimationFrame',()=>0);
   // 与正式 offline 沙盒相同，禁主动在线主循环；先初始化真实页面组件，原生短同步动作不被替换。
   window.LANG_PICK={pref:'fr',lang:'fr',LANGS:['fr']};window.LANG_FILES={fr:[]};window.CDN='';window.BUILD='offline-copy';
   window.Theme={pref:'dark',resolved:()=> 'dark',set(){}};
@@ -61,6 +65,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
    expect(css.sheet&&css.sheet.cssRules.length>0,'公开 CSS 未在真实浏览器生效');
   }
 
+  if(data.mode==='padding-speed')for(const css of data.styles||[]){const el=document.createElement('style');el.textContent=css;document.head.append(el);}
   expect(document.querySelector('#app')&&document.querySelector('#screen-adventure'),'公开模板缺冒险页面');
   stage='原生规则及正式桥';
   const raw=data.app,url=origin+'/bundle/'+data.name,seen=[];
@@ -85,7 +90,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   Object.defineProperty(document,'currentScript',{configurable:true,get:()=>marker});
   try{
    let source=PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw);
-   if(['evolution','nursery-ui','nursery-direct','nature-local','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){
+   if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
     const f=data.freeze;expect(f&&[f.owner,f.lock].every(x=>/^[A-Za-z_$][\w$]*$/.test(x))&&source.endsWith('}()})();'),'原生冻结测试入口异常');
     // 只在隔离测试中暴露已由宿主校验的实际原生函数，不改变函数/规则，不运行在线启动。
     source=source.slice(0,-8)+','+f.owner+'.App.__historyFreeze='+f.lock+source.slice(-8);
@@ -96,7 +101,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   const T=seen.find(p=>typeof p.Adventure?.setChapter==='function'&&typeof p.Game?.load==='function');
   expect(T,'未捕获真实历史 namespace');
   const game=T.Game,A=T.Adventure,N=PCG_NATIVE_NAVIGATION,U=PCG_ROUTING,B=PCG_BERRIES;
-  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','evolution','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){await T.Clock.ready();expect(T.Clock.sure===true,'原生合成校时未确认');}
+  if(['nursery','nursery-ui','nursery-direct','growth','nature-local','nature-purchase','evolution','evolution-clock','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){await T.Clock.ready();expect(T.Clock.sure===true,'原生合成校时未确认');}
   function restore(s){localStorage.setItem(key,JSON.stringify(s));game.load();game.setClock(null);expect(game.S.trainer.id===42,'隔离存档实际读取失败');}
   restore(seed);
   expect(T.TabLock?.lost===false,'原生页面活动权未就绪');
@@ -122,21 +127,28 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
     return await growthScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});
   }
   if(data.mode==='berry'){stage='真实原生背包用果与持久回执';return await berryScenario({data,T,game,N,expect,sleep,inits,initErrors});}
-  if(['evolution','nursery-ui','nursery-direct','nature-local','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(data.mode)){
+  if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
     stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':data.mode==='nursery-ui'?'真实原生培育屋UI':data.mode==='nursery-direct'?'原生培育后台授权':'真实原生单颗神奇糖果UI可行性';
     // 跨源不透明 iframe 默认并不持有浏览器焦点。使用实际测试探针及 Chrome 输入，
     // 只在独立副本操作，不覆盖焦点谓词或绕过原生保护。
-    if(!document.hasFocus()){
-     const probe=document.createElement('button');probe.textContent='测试焦点';
-     Object.assign(probe.style,{position:'fixed',left:'8px',top:'8px',zIndex:'2147483647',width:'100px',height:'34px'});document.body.append(probe);
+    const trustedInput=async(target=null)=>{
+     const probe=target||document.createElement('button');if(!target){probe.textContent='测试焦点';
+     Object.assign(probe.style,{position:'fixed',left:'8px',top:'8px',zIndex:'2147483647',width:'100px',height:'34px'});document.body.append(probe);}else probe.scrollIntoView({block:'center'});
      const r=probe.getBoundingClientRect();await new Promise((resolve,reject)=>{
       const timer=realTimeout(()=>reject(Error('真实浏览器未取得测试焦点')),15000);
       probe.addEventListener('click',e=>{if(e.isTrusted&&document.hasFocus()){clearTimeout(timer);resolve();}},{once:true});
       send({focusProbe:{x:r.left+r.width/2,y:r.top+r.height/2}});
-     });probe.remove();expect(document.hasFocus(),'真实焦点未保留');
-    }
+     });if(!target)probe.remove();expect(document.hasFocus(),'真实焦点未保留');
+    };if(!document.hasFocus())await trustedInput();
+    if(data.mode==='padding-speed'){
+      const captureUi=label=>new Promise((resolve,reject)=>{const timer=realTimeout(()=>reject(Error('真实Chrome截图未确认')),10000);
+       const receive=e=>{if(e.source===parent&&e.data?.type==='history-screenshot-done'&&e.data.token===token){clearTimeout(timer);removeEventListener('message',receive);resolve();}};
+       addEventListener('message',receive);send({screenshotProbe:{label}});
+      });
+      stage='实际原生战斗节奏与速度学习';T.App.__historyFreeze();return await paddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors});}
     if(['nursery-ui','nursery-direct'].includes(data.mode)){stage='真实原生培育屋UI入口与原生回执';return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
-    if(data.mode==='nature-local'){stage='真实原生本地性格授权及原生保存';return await growthScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
+    if(['nature-local','nature-purchase'].includes(data.mode)){stage='真实原生本地性格授权及原生保存';return await growthScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
+    if(data.mode==='evolution-clock'){stage='真实原生自然昼夜与昨日/今日日界';return await evolutionClockScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},clockTrace:()=>({...clockAudit}),inits,initErrors});}
     const trustedClick=async el=>{
      el.scrollIntoView({block:'center',inline:'nearest'});await sleep(50);const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
      expect(x>=0&&x<innerWidth&&y>=0&&y<innerHeight,'实际面板控件超出可点击视区');

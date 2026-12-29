@@ -144,8 +144,9 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   await waitFor(()=>egg(produced.uid)&&!document.querySelector('.lk-fx,.hatch-fx')&&game.itemCount('berry-oran')===8,'原生喂果动画和实际蛋位更新');
   const gifted=game.giftEgg(490);expect(gifted?.uid&&gifted.uid!==produced.uid,'原生赠蛋 oracle 未构造');
   const hatched=game.S.stats.hatched;T.App.refresh();selectTab('egg');
-  const notReady=egg(gifted.uid);expect(notReady?.disabled&&!notReady.classList.contains('ready'),'原生未到时蛋位错误变为可点');
-  advance(gifted.hatchAt+1000);T.App.refresh();
+  // 原生赠蛋可能即时可收；未到时负例必须使用实际自然产出的未来蛋，而不是假设赠蛋一定等待。
+  const notReady=egg(produced.uid);expect(game.eggReady(produced)===false&&notReady?.disabled&&!notReady.classList.contains('ready'),'真实自然蛋未到时原生领取状态不符 '+JSON.stringify({producedReady:game.eggReady(produced),producedHatchAt:produced.hatchAt,giftReady:game.eggReady(gifted),giftHatchAt:gifted.hatchAt,time:game.time(),button:!!notReady,disabled:notReady?.disabled}));
+  advance(Math.max(Date.now()+1000,gifted.hatchAt+1000));T.App.refresh();
   const ready=await waitFor(()=>{const e=egg(gifted.uid);return e&&!e.disabled&&e.classList.contains('ready')&&!e.classList.contains('hatching')&&e;},'原生已就绪唯一蛋按钮');
   const eggsBefore=live().eggs.map(e=>e.uid),monIds=owned(game.S);
   expect(active()&&!document.querySelector('#modal-root.open')&&game.eggReady(gifted),'原生就绪状态已变化');

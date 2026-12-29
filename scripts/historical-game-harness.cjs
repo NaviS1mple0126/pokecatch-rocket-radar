@@ -17,7 +17,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -45,6 +45,13 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
    text=text.replace(fetchToken,'fetch:async(url,o)=>{if(o?.method!=="HEAD"||o.cache!=="no-store"||typeof url!=="string"||!url.startsWith("https://pokecatch-online.netlify.app/?clock=")||!Number.isFinite(clock.raidTime))return offline();return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()==="date"?new Date(clock.raidTime).toUTCString():null}}},')
     .replace(storageToken,'localStorage:{...memoryStorage(data),setItem(k,v){if(k==="gachamon-save-v1"&&(clock.saveDenied||clock.saveFailuresLeft>0&&(clock.saveFailuresLeft--,true)))throw Error("synthetic quota denial");data.set(String(k),String(v))}}')
     .replace(resultToken,'return {clock,getSaveRaw:k=>k===key?(data.get(key)??null):null,savedCopy:()=>api.SaveWire?.unpack(JSON.parse(data.get(key)||"null"))??JSON.parse(data.get(key)||"null"),restore(text){');
+  }
+  if(nativeClock&&f==='sandbox/raidlab-runtime.js'){
+   // 本专项保留真正原生 Clock.now/steady 和 Game.now，不使用模拟器固定时钟覆盖。
+   assert(fullModules&&originalBusiness&&clockFixture,'实际原生时钟专项仅合成原包环境');
+   const pin=/^\s*pinSimulationClock\(api,clock\)\s*$/m;assert(pin.test(text),'原生历史时钟探针定位失败');text=text.replace(pin,'');
+   text=text.replace('return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()', 'clock.clockHeads=(clock.clockHeads||0)+1;'+(nativeClock==='offline'?'return offline();':'')+'return {ok:true,status:200,headers:{get:k=>String(k).toLowerCase()');
+   text=text.replace('data.set(String(k),String(v))}}','if(k==="pokecatch.clock")clock.clockWrites=(clock.clockWrites||0)+1;if(k==="gachamon-save-v1")clock.saveWrites=(clock.saveWrites||0)+1;data.set(String(k),String(v))}}');
   }
   if(sdkLifecycle&&f==='sandbox/raidlab-runtime.js'){
    // 合成 SDK 传输和游戏定时器，仅测试真实 auth 回调/登出等待。不执行其它定时任务。

@@ -70,7 +70,7 @@ function run(file,fault){
  const lab=openHistoricalGame(file,f,{fullModules:true,originalBusiness:true,clockFixture:true,officialEvolutionFreeze:true,modules:['nature-planner.js','nature-forecast.js','nature-native.js']});
  assert(['a1d85fb417','ce02d6d06a'].some(k=>lab.sha.startsWith(k)),'仅此次独立留出 a1d/ce02');
  assert.equal(lab.runJSON('(()=>{T.App.__historyFreeze();return T.Game.tastesOpen()&&Object.isFrozen(T.CONFIG.TASTES)&&Object.isFrozen(T.Game.DEX)})()'),true,'原生旅行输入未恢复开放/官方冻结失败');
- const transport=attach(lab,fs.readFileSync(file),{holdout:true,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
+ const transport=attach(lab,fs.readFileSync(file),{holdout:true,omitLocalPurchase:true,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
   probeExpression:"(PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10}),PCG_NATIVE_NAVIGATION.compatStatus())",
   ready:r=>r?.phase==='complete'});
  const status=lab.runJSON("PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10})");

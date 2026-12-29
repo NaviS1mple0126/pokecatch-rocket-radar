@@ -35,9 +35,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [candy-ui-production, candy-ui-panel, nature-local]
-        build:
-          - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+        include:
+          - mode: road
+            build: 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - mode: road
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: nursery-direct
+            build: 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - mode: nursery-direct
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: nursery-ui
+            build: 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - mode: nursery-ui
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: candy-ui-production
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: candy-ui-panel
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: nature-local
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: growth
+            build: 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - mode: evolution-clock
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: nature-purchase
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+          - mode: padding-speed
+            build: 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
+          - mode: padding-speed
+            build: 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
     env:
       PCG_HISTORY_MODE: ${{ matrix.mode }}
       NATIVE_SHA: ${{ matrix.build }}
@@ -65,6 +91,12 @@ jobs:
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
           $origin = 'https://pokecatch-online.app'
           Invoke-WebRequest -Uri "$origin/boot.js" -OutFile "$dir/boot.pages.js" -MaximumRedirection 0
+          if ($env:PCG_HISTORY_MODE -eq 'nursery-ui') {
+            $css = Join-Path $dir 'app.a4daefb992.css'
+            Invoke-WebRequest -Uri "$origin/bundle/app.a4daefb992.css" -OutFile $css -MaximumRedirection 0
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $css).Hash.ToLower() -ne 'a4daefb99246d540b9894a181414241d09c61bb68f8595a503ea3e4cf731f87e') { throw 'Exact native CSS unavailable' }
+            "PCG_HISTORY_CSS=$css" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
           $pairs = @{'vendor-supabase.8596965fe9.js'='8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7'}
           $app = 'app.' + $env:NATIVE_SHA.Substring(0,10) + '.js'
           $pairs[$app] = $env:NATIVE_SHA
@@ -91,5 +123,65 @@ jobs:
         if: always()
         with:
           name: native-ui-report-${{ matrix.mode }}-${{ matrix.build }}
-          path: ${{ runner.temp }}/native-ui-report.json
+          path: |
+            ${{ runner.temp }}/native-ui-report.json
+            ${{ runner.temp }}/padding-speed-*.png
+          retention-days: 5
+
+  candidate-installation:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ui, upgrade, soak]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare a temporary Chrome and the immutable baseline
+        shell: pwsh
+        run: |
+          node scripts/restore-source-bytes.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
+          if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-win64.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
+          Invoke-WebRequest -Uri $chrome.url -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $install
+          "PCG_BROWSER_EXE=$install\chrome-win64\chrome.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if ('${{ matrix.mode }}' -eq 'upgrade') {
+            $baseline = Join-Path $env:RUNNER_TEMP 'rocket-baseline'
+            git worktree add --detach $baseline f19918bfc0064827df40a4144fee32ec6b4d819f
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location $baseline
+            node scripts/restore-source-bytes.cjs
+            $rc=$LASTEXITCODE
+            Pop-Location
+            if ($rc -ne 0) { exit $rc }
+            "PCG_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+      - name: Verify actual temporary installation and UI
+        shell: pwsh
+        run: |
+          if ('${{ matrix.mode }}' -eq 'upgrade') {
+            node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:PCG_BASELINE" --release-upgrade
+          } elseif ('${{ matrix.mode }}' -eq 'soak') {
+            # Explicit short smoke, not the formal two-hour soak.
+            node --experimental-websocket scripts/browser-smoke.cjs --release-soak --soak-ms=180000 "--soak-output=$env:RUNNER_TEMP\candidate-soak.json"
+          } else {
+            node --experimental-websocket scripts/browser-smoke.cjs --release-ui
+          }
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.mode == 'soak'
+        with:
+          name: candidate-short-soak
+          path: ${{ runner.temp }}/candidate-soak.json
           retention-days: 5

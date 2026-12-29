@@ -20,7 +20,8 @@ const rows=[
  ['evolutionSimpleRead','read','普通进化提示','独立闭包、唯一自有个体、地区、形态索引；明确时段与培养上限另行核实','提示已达等级、自有进化石及原生上限允许的加成图鉴培养，不授权任何操作或消费'],
  ['evolution','read','可进化提示','进化种类、昼夜、地区、库存、图鉴','查看条件，打开游戏详情而非自动进化'],
  ['roadRngRead','read','路闪随机基础','固定随机域、账户种子、野遇序号、基础闪率','仅证明基础序列；路线池与投球仍需独立核验'],
- ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开']
+ ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开'],
+ ['paddingSpeed','write','垫步速度学习','原生可见战斗节奏、动画偏好、原生页面入口','仅明确开启时临时关闭战斗动画并有界学习；不改计数或原速度档']
 ];
 const rollout=Object.freeze({ownedRoster:true,xpRead:true});
 const registry=Object.freeze(Object.fromEntries(rows.map(([key,kind,label,dependencies,nextStep])=>

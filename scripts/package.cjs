@@ -9,9 +9,9 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 function files() {
   return [
     'README.md', 'RELEASE_NOTES.md', 'actual-odds.js', 'road-preferences.js', 'road-diagnostic.js', 'road-display-plan.js', 'road-reservation.js',
-    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-targets.js', 'native-execution-compat-data.js', 'native-evolution-proof-data.js', 'native-execution-compat.js', 'native-capabilities.js', 'cloud-account-epoch.js', 'native-prediction-contract.js', 'native-padding-contract.js', 'native-trade-contract.js', 'nursery-target-prediction.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
+    'berries.js', 'berry-actions.js', 'berry-auto.js', 'ranking.js', 'ranking-detail.js', 'ranking-data.js', 'ranking.css', 'nursery-monitor.js', 'nursery-targets.js', 'native-execution-compat-data.js', 'native-evolution-proof-data.js', 'native-execution-compat.js', 'native-capabilities.js', 'cloud-account-epoch.js', 'native-prediction-contract.js', 'native-padding-speed-proof-data.js', 'native-padding-contract.js', 'padding-speed-native.js', 'native-trade-contract.js', 'nursery-target-prediction.js', 'nursery-feed.js', 'nursery-cycle.js', 'nursery-resume.js', 'nursery-executor.js', 'nursery-task-ui.js', 'nursery.css', 'dex-overview.js',
     'berry-ui.js', 'berry.css', 'catch-data.js',
-    'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
+    'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'padding-speed-learning.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
     'habitats.js', 'task-runtime.js', 'hud-shell.js', 'hud-ui.js',
     'hud.css', 'dashboard.css', 'icons/rocket-128.png', 'icons/rocket-16.png',

@@ -1,0 +1,155 @@
+{
+  "run": 52515306293,
+  "source": "c3a7de48e9df4c93b9a860f8780e8a17d5b89ece",
+  "reports": [
+    {
+      "job": 162470909164,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "nature-local",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "styleSha": null,
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "freeze": {
+            "owner": "Os",
+            "lock": "Ia"
+          },
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "backgroundNature": true,
+            "actions": [
+              "rainbow",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor",
+              "flavor"
+            ],
+            "documentNeverOpenedTower": true,
+            "stockOnly": true,
+            "unknownPurchasePaused": true,
+            "actualSaveReload": true,
+            "quotaFailureNoReplay": true
+          }
+        }
+      ]
+    },
+    {
+      "job": 162470909180,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "candy-ui-production",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "styleSha": null,
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "freeze": {
+            "owner": "Os",
+            "lock": "Ia"
+          },
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "productionBridge": true,
+            "productionCandySession": true,
+            "actualNativeMax": true,
+            "unknownDirectWriteDenied": true,
+            "duplicateUidDenied": true,
+            "explicitQuoteApprovals": 1,
+            "confirmedClicks": 2,
+            "actualLocalReload": true,
+            "quotaFailureV3Retained": true,
+            "repeatRejected": true,
+            "limits": "正式双世界桥、持久协调和糖果会话；真实原生 Chrome DOM；测试确认回调，不冒充实际面板可信用户点击。"
+          }
+        }
+      ]
+    },
+    {
+      "job": 162470909275,
+      "fixture": "真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执",
+      "mode": "candy-ui-panel",
+      "bootSha": "205f9ad10a764ecf04b72d9873289f981e40514977e8d2cfcf3c0c6f5a776087",
+      "vendorSha": "8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7",
+      "styleSha": null,
+      "rows": [
+        {
+          "name": "app.ce02d6d06a.js",
+          "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+          "freeze": {
+            "owner": "Os",
+            "lock": "Ia"
+          },
+          "result": {
+            "build": "app.ce02d6d06a.js",
+            "strict": true,
+            "productionCandyUi": true,
+            "trustedPickerClick": true,
+            "trustedPreviewClick": true,
+            "trustedConfirmationClick": true,
+            "actualLocalReceipt": true,
+            "actualReload": true,
+            "exactQuote": {
+              "scope": "1700000000:42|all",
+              "uid": "bulb",
+              "before": {
+                "mon": {
+                  "uid": "bulb",
+                  "id": 128,
+                  "shiny": false,
+                  "level": 20,
+                  "xp": 3
+                },
+                "stock": {
+                  "exp-candy-big": 0,
+                  "exp-candy-xl": 0,
+                  "exp-candy-m": 0,
+                  "exp-candy-s": 2,
+                  "rare-candy": 3
+                }
+              },
+              "policy": {
+                "bigFirst": false,
+                "rare": true
+              },
+              "target": 23,
+              "use": {
+                "exp-candy-big": 0,
+                "exp-candy-xl": 0,
+                "exp-candy-m": 0,
+                "exp-candy-s": 2,
+                "rare-candy": 3
+              },
+              "reserve": {
+                "exp-candy-big": 0,
+                "exp-candy-xl": 0,
+                "exp-candy-m": 0,
+                "exp-candy-s": 0,
+                "rare-candy": 0
+              }
+            },
+            "productionV3Journal": true,
+            "limits": "已挂载正式内容面板、可信Chrome点击、真实MAIN及原生UI；合成账号与Port传输、无真实联网或云确认。"
+          }
+        }
+      ]
+    }
+  ]
+}

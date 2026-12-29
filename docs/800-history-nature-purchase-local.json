@@ -1,0 +1,270 @@
+{
+  "basis": "真实历史原包、合法旅行输入、官方冻结、真实 Main 与原生 Screen.render/onclick；合成存档；未知仅当前原生已开商店",
+  "purchase": [
+    {
+      "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+      "transport": {
+        "build": "ce02d6d06a",
+        "holdout": true,
+        "digestCount": 81
+      },
+      "build": "ce02d6d06a",
+      "actualNativeShop": true,
+      "alreadyOpenedOnly": true,
+      "rows": [
+        {
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "packed": false,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "handlerChanged",
+          "called": false,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 200,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "handlerSameText",
+          "called": true,
+          "ok": true,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "pending",
+          "pendingBlocked": true
+        }
+      ],
+      "bulk10": true,
+      "bulkCost": 200
+    },
+    {
+      "sha": "a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f",
+      "transport": {
+        "build": "a1d85fb417",
+        "holdout": true,
+        "digestCount": 82
+      },
+      "build": "a1d85fb417",
+      "actualNativeShop": true,
+      "alreadyOpenedOnly": true,
+      "rows": [
+        {
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "packed": false,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "handlerChanged",
+          "called": false,
+          "ok": false,
+          "packed": true,
+          "live": {
+            "bp": 200,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "handlerSameText",
+          "called": true,
+          "ok": true,
+          "packed": true,
+          "live": {
+            "bp": 180,
+            "stock": 1
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "noReplay": true
+        },
+        {
+          "fault": "pending",
+          "pendingBlocked": true
+        }
+      ],
+      "bulk10": true,
+      "bulkCost": 200
+    }
+  ],
+  "staticMutants": {
+    "changedPriceDenied": true,
+    "changedWalletDenied": true,
+    "unrelatedUiCopyAllowed": true,
+    "modifiedSourceExecuted": false
+  },
+  "independentStockHoldout": {
+    "sha": "ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171",
+    "transport": {
+      "build": "ce02d6d06a",
+      "holdout": true,
+      "digestCount": 80
+    },
+    "build": "ce02d6d06a",
+    "actions": [
+      "rainbow",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor",
+      "flavor"
+    ],
+    "stockOnly": true,
+    "background": true,
+    "reload": true,
+    "purchasePaused": true,
+    "fakePurchaseRefused": true,
+    "oldIntentRefused": true,
+    "realSandboxRefused": true
+  },
+  "node": {
+    "passed": 67,
+    "failed": 0
+  },
+  "chrome": "nature-purchase 预备通过，实际 Windows CI 待验",
+  "unknownCrossPageNavigation": false
+}

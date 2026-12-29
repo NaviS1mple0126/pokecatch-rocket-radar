@@ -1,6 +1,42 @@
 // 真实原生页面与正式 MAIN 运行路径；合成账号、道具及进度，不使用真实游戏玩家资产。
 'use strict';
 async function historicalGrowthScenario({data,T,game,N,seed,restore,expect,sleep,advance,inits,initErrors}){
+ async function localPurchase(){
+  const P=PCG_NATURE_PLANNER,uid='bulb',item=P.ITEM.atk,read=()=>N.natureStatus({uid,horizon:10});
+  const raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY),disk=()=>{const v=JSON.parse(raw());return T.SaveWire?.unpack(v)??v;};
+  const screen=()=>T.App.current==='tower'&&document.querySelector('#screen-tower.active');
+  expect(data.name==='app.ce02d6d06a.js'&&game.tastesOpen()&&T.Tower.unlocked()&&typeof T.App.__historyFreeze==='function','未知购买实际原生进度未开放');
+  T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG.TOWER.SHOP)&&Object.isFrozen(game.DEX),'官方原生规则未真实冻结');
+  const ready=async()=>{for(let i=0;i<520;i++){const s=read(),c=N.compatStatus();if(s?.safe&&s.mon.eligible&&c?.capabilities?.some(x=>x.capability==='naturePurchase'&&x.state==='verified'))return s;await sleep(75);}throw Error('当前原生购买组件未核实 '+JSON.stringify({compat:N.compatStatus(),status:read()}));};
+  const cfgFor=s=>({scope:s.scope,uid,enabled:true,target:{up:'atk',dn:'def',td:7,boost:.2},allowRainbow:false,allowFlavor:true,maxRainbow:0,maxFlavor:1,reserveRainbow:0,reserveFlavor:0,spentRainbow:0,spentFlavor:0,purchaseCaps:{[item]:1}});
+  let s=await ready(),cfg=cfgFor(s),grant=N.natureArm(cfg);
+  expect(T.App.current==='adventure'&&!s.shop?.prices?.[item]&&grant?.ok,'未知购买冒险页不应自动报价');
+  const fake=P.plan(cfg,{...s,shop:{bp:200,prices:{[item]:20}}},{now:s.observedAt}),reject=N.natureAct(fake.intent,grant.grant);
+  expect(fake.kind==='purchase'&&reject?.called===false&&T.App.current==='adventure'&&game.S.tower.bp===200,'未开启原生商店仍触发未知购买或自动切页');N.natureDisarm(grant.grant);
+  // 独立测试员模拟玩家主动进入同一原生塔商店；不是插件自行跨页。
+  T.App.show('tower');expect(screen(),'真实原生塔页面未打开');await sleep(150);
+  const guide=document.querySelector('#modal-root.open .gd-tip-modal .gd-ok');
+  if(guide){guide.click();await sleep(100);expect(!document.querySelector('#modal-root.open'),'原生指引未被手动确认');}
+  const tab=document.querySelector('#screen-tower.active [data-tw-tab="shop"]');expect(tab&&!tab.disabled,'真实原生塔商店入口未出现');
+  if(!tab.classList.contains('on'))tab.click();expect(document.querySelector('#screen-tower.active [data-tw-tab="shop"].on'),'原生商店没有激活');
+  s=await ready();cfg=cfgFor(s);grant=N.natureArm(cfg);let plan=P.plan(cfg,s,{now:s.observedAt});
+  expect(s.shop?.prices?.[item]===20&&grant?.ok&&plan.kind==='purchase'&&plan.intent.cost===20,'精确原生价格/预算未核对 '+JSON.stringify({s,grant,plan}));
+  const r=N.natureAct(plan.intent,grant.grant),after=disk();
+  expect(r?.called&&r.ok&&after.tower.bp===180&&after.items[item]===1&&screen(),'真实原生购买或持久化未确认 '+JSON.stringify(r));
+  s=read();plan=P.plan(cfg,s,{now:s.observedAt});const fed=N.natureAct(plan.intent,grant.grant),last=disk();
+  expect(plan.kind==='flavor'&&fed?.called&&fed.ok&&last.tower.bp===180&&(last.items[item]??0)===0&&last.mons.find(m=>m.uid===uid).taste.up.atk===25&&screen(),'真实未知购买后口味喂食失败 '+JSON.stringify(fed));
+  expect(N.natureAct(plan.intent,grant.grant)?.called===false,'原生旧凭证重放');N.natureDisarm(grant.grant);game.load();game.S.adv.paused=true;
+  expect(game.S.tower.bp===180&&game.getMon(uid).taste.up.atk===25&&screen(),'真实购买重载不一致');
+  const input=JSON.parse(JSON.stringify(seed));input.lastTick=game.time();input.pension.tick=input.lastTick;restore(input);game.S.adv.paused=true;T.App.refresh();
+  s=await ready();cfg=cfgFor(s);grant=N.natureArm(cfg);plan=P.plan(cfg,s,{now:s.observedAt});expect(plan.kind==='purchase'&&plan.intent.cost===20&&grant?.ok&&screen(),'配额故障未构造真实购买');
+  const old=raw(),set=localStorage.setItem;let fail;
+  try{localStorage.setItem=(k,v)=>{if(k===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,k,v);};fail=N.natureAct(plan.intent,grant.grant);}
+  finally{localStorage.setItem=set;}
+  expect(fail?.called&&fail.ok===false&&game.S.tower.bp===180&&game.itemCount(item)===1&&raw()===old&&disk().tower.bp===200&&screen(),'真实未知购买盘面拒写误报 '+JSON.stringify(fail));
+  expect(N.natureAct(plan.intent,grant.grant)?.called===false,'未确认真实购买重放');game.load();game.S.adv.paused=true;expect(game.S.tower.bp===200&&game.itemCount(item)===0&&screen(),'原生旧账恢复不同');
+  return {build:data.name,strict:true,nativeTowerAlreadyOpened:true,manualGuide:!!guide,purchaseBp20:true,stockFed:true,persistedReload:true,quotaFailureNoReplay:true,noPluginCrossPage:true};
+ }
+ if(data.mode==='nature-purchase')return localPurchase();
  async function localNature(){
   const P=PCG_NATURE_PLANNER,uid='bulb',unknown=data.name==='app.ce02d6d06a.js',read=()=>N.natureStatus({uid,horizon:10});
   const disk=()=>{const r=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY));return T.SaveWire?.unpack(r)??r;};

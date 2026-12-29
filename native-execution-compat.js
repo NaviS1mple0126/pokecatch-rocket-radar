@@ -149,12 +149,26 @@ function evolutionFragments(source){
     result.tastes={aliases:[owner,game[2]],text:'('+owner+','+game[2]+','+text+')'};
    }
   }
+  const tower=only(new RegExp(ownerRx+'\\.Tower=function\\(\\)\\{','g'));
+  if(tower){
+   const stop=source.indexOf('}(),'+owner+'.CandyRun=function(){',tower.index);
+   const begin=tower.index+owner.length+7;
+   if(stop>begin&&stop-begin<30000)result.tower={aliases:[owner,game[2]],text:'('+owner+','+game[2]+','+source.slice(begin,stop+3)+')'};
+  }
   // 扩展能力独立提取；不匹配时不影响原有普通等级/已持有石头提示。
   const day=only(new RegExp(ownerRx+'\\.DAYTIME=function\\(\\)\\{','g')),dayEnd=day&&source.indexOf('}(),'+owner+'.WEATHER=',day.index),
    timerInterval=only(new RegExp('(?:var|let|const) [\\w$]+={setTimeout:'+escape(timer[1])+',setInterval:([\\w$]+),requestAnimationFrame:','g'));
   if(day&&dayEnd>day.index&&dayEnd-day.index<10000&&timerInterval){
    const aliases=[owner,game[2],timerInterval[1]],body=source.slice(day.index+owner.length+9,dayEnd+3);
    result.day={aliases,text:'('+aliases.join(',')+','+body+')'};
+  }
+  // 自然时段独立绑定实际原生 Clock IIFE 和已确认的原生定时器/performance 捕获。
+  const clock=only(new RegExp(ownerRx+'\\.Clock=function\\(\\)\\{','g')),clockEnd=clock&&source.indexOf('}(),'+owner+'.DayFile=',clock.index),
+    clockCapture=only(/const ([\w$]+)=([\w$]+)\.setTimeout\.bind\(\2\),([\w$]+)=\2\.setInterval\.bind\(\2\),([\w$]+)=\2\.requestAnimationFrame\.bind\(\2\),([\w$]+)=Object\.freeze\(\{now:\2\.performance\.now\.bind\(\2\.performance\)\}\);/g);
+  if(clock&&clockEnd>clock.index&&clockEnd-clock.index<10000&&clockCapture&&timerInterval&&clockCapture[1]===timer[1]&&clockCapture[3]===timerInterval[1]&&
+    only(new RegExp('(?:var|let|const)\\s+'+escape(clockCapture[2])+'=globalThis[,;]|,'+escape(clockCapture[2])+'=globalThis[,;]','g'))){
+   const aliases=[owner,game[2],timer[1],timerInterval[1],clockCapture[5]],body=source.slice(clock.index+owner.length+7,clockEnd+3);
+   if(new Set(aliases).size===aliases.length)result.clock={aliases,text:'('+aliases.join(',')+','+body+')'};
   }
   const story=only(new RegExp(ownerRx+'\\.STORY=\\{','g'));
   if(story){
@@ -288,10 +302,10 @@ function evolutionExports(fragment,profile,anchor,keys){
  }
  while(end<ts.length){
   if(same(end,inner)&&[',','}'].includes(ts[end].raw)){
-   const key=ts[begin].raw==='get'?ts[begin+1]?.raw:ts[begin].raw;
+   const getter=ts[begin].raw==='get'&&ts[begin+2]?.raw==='(',key=getter?ts[begin+1]?.raw:ts[begin].raw;
    if(wanted.has(key)){
     if(Object.hasOwn(fields,key))return null;
-    if(ts[begin].raw==='get')fields[key]=fragment.slice(ts[begin].start,ts[end-1].end);
+    if(getter)fields[key]=fragment.slice(ts[begin].start,ts[end-1].end);
     else if(ts[begin+1]?.raw===':'&&end===begin+3&&ts[begin+2].kind==='identifier')fields[key]=declared(ts[begin+2].raw);
     else if(ts[begin+1]?.raw===':')fields[key]=fragment.slice(ts[begin+2].start,ts[end-1].end);
     else if(ts[begin+1]?.raw==='(')fields[key]=fragment.slice(ts[begin].start,ts[end-1].end);
@@ -308,6 +322,8 @@ function evolutionExports(fragment,profile,anchor,keys){
 const evoGameKeys=['S','inSandbox','getMon','rankOf','levelEvolution','itemEvolutions','itemCount','bagOk','evoBlocked','evoScan','reached','fixedRoll'];
 const evoFormsKeys=['baseOf','femaleHere','vivillonHere'];
 const evoGrowthKeys=['capFor','shinyDexIds','shinyGot'];
+const evoTimeGameKeys=['now','time','setClock'];
+const evoClockKeys=['now','steady','ready','retry','sure','skew','kept'];
 // 培育写只复用已经核实的原生 Game/FORMS；不继承整包、塔、交易或异步云结算权限。
 const nurseryGameKeys=['S','inSandbox','savedAt','saveFailed','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','pensionUnlocked','penOpen','storageFull','pensionTick','toPension','fromPension','hatchEgg','feedDittoBerry','usePensionBerry','itemCount','time','myrteWaiting','pensionEggGoal','pensionDitto','pensionLayers','canLay','famHead','regOf','eggRate','fixedRoll','isDup','homeHere','homeKey','rankOf','capFor','xpForNext'];
 const nurseryFormsKeys=['single','eggOf','baseOf','hatchForm','femaleHere','regionOf'];
@@ -315,28 +331,77 @@ const nurseryGetters=new Set(['S','savedAt','saveFailed']);
 const natureGameKeys=['S','savedAt','saveFailed','inSandbox','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','itemCount','tastesOpen','bagOk','fixedRoll','useMystery','feedTaste','rankOf'];
 const natureFormsKeys=['baseOf'];
 const natureTasteKeys=['eff','finv','ups','topLv','mult','natureOf','feed','draw','valid'];
+const purchaseGameKeys=['S','savedAt','saveFailed','inSandbox','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','itemCount','withWallet','addItem','keyHeld','regionDone'];
+const purchaseTowerKeys=['bpOut','top','catchUp','unlocked','weekKey','gift','eggsWaiting'];
+
 
 
 const evoStoryKeys=['regionOf','chaptersOf','leagueOf','aceOf','aceRead','capOf','capRead','gymsOf','nextGymOf','topOf','levelCap'];
-async function evolutionModules(source,{yielding=true,onNursery,onNature}={}){
+// 独立原生塔商店交易处理器：只按真实源码词法绑定 item/qty/BP/wallet 和实际按钮注册。
+// 不要求无关塔 UI 舍入、动效或其它页面分支等价；实际 render 和回调必须来自当前已验原包。
+function towerPurchaseUi(source,ns){
+ try{
+  const nx=escape(ns),exported=[...source.matchAll(new RegExp(nx+'\\.Screens\\.tower=\\{render:('+ident+'),recap:('+ident+')\\}','g'))];
+  if(exported.length!==1)return null;const [entry,render,recap]=exported[0],end=exported[0].index,start=source.lastIndexOf('function(){const{$:',end);
+  if(start<0||end-start>30000)return null;
+  const body=source.slice(start,end),towerEnd=body.indexOf('.Tower,');
+  if(towerEnd<0||towerEnd>400)return null;
+  const prefix=shape(body.slice(0,towerEnd+6),'function(){const{$:@query,esc:@esc,typeBadge:@badge}=@ns.UI,@fmt=@p=>@ns.UI.fmt(@p),@game=@ns.Game,@cfg=@ns.CONFIG,@tower=()=>@ns.Tower',{ns});
+  if(!prefix)return null;
+  const at=body.indexOf('dataset.twBuy');if(at<0||body.indexOf('dataset.twBuy',at+1)>=0)return null;
+  const buyStart=body.lastIndexOf('function ',at),buyEnd=body.indexOf('}const ',at);
+  if(buyStart<0||buyEnd<=at)return null;
+  const buy=shape(body.slice(buyStart,buyEnd+1),'function @buy(@btn){const @row=@cfg.TOWER.SHOP.find(@candidate=>@candidate.id===@btn.dataset.twBuy),@n=@row&&!@row.once?@qty(@row):1;if(!@row||!@allowed(@row)||@league(@row)||@row.minFloor&&@tower().top()<@row.minFloor||@row.once&&@game.keyHeld(@row.id)>0||@cash()<@row.price*@n||!@tower().bpOut(@row.price*@n)){@ns.Sfx.error();return}@game.withWallet(@game.S.link&&"from",()=>@game.addItem(@row.id,@n)),@game.save(),@ns.Sfx.buy(),@ns.UI.tween(@btn.closest(".sh-item").querySelector(".sh-ic"),[{transform:"scale(1)"},{transform:"scale(1.2) rotate(-6deg)"},{transform:"scale(1)"}],{duration:320,easing:"cubic-bezier(.3,1.6,.5,1)"});const @label=@esc(@ns.UI.itemName(@row.id));@ns.UI.toast(@game.S.link?.side==="to"?e("{item} rangé dans le Sac des régions liées.",{item:@label}):@n>1?e("{n} × {item} achetés !",{n:@n,item:@label}):e("{item} acheté !",{item:@label}),@ns.UI.itemSrc(@row.id)),@ns.App.refresh()}',{ns,game:prefix.game,cfg:prefix.cfg,tower:prefix.tower,esc:prefix.esc});
+  if(!buy)return null;
+  const names=[prefix.game,prefix.cfg,prefix.tower,buy.buy,buy.qty,buy.allowed,buy.league,buy.cash,render];
+  if(new Set(names).size!==names.length)return null;
+  // 额度、原生地区禁止与数量闭包均为同一 const 声明组。
+  const ruleStart=body.indexOf('const '+buy.cash+'=()=>'),ruleEnd=body.indexOf(';function ',ruleStart);
+  if(ruleStart<0||ruleEnd<=ruleStart||ruleEnd>=buyStart)return null;
+  const rule=shape(body.slice(ruleStart,ruleEnd),'const @cash=()=>@game.S.tower?.bp||0,@allowed=@p=>(!@p.region||@ns.STORY.regionUnlocked(@p.region,@game.S.adv))&&(!@p.ship||!@ns.STORY.REGIONS.find(@q=>@q.key===@p.ship)?.wip)&&(!@p.roam||!!@ns.Roaming?.unlocked()),@league=@p=>@p.league&&!@game.regionDone(@p.league),@regionText=@p=>e(@ns.STORY.REGIONS.find(@q=>@q.key===@p)?.name||@p),@selection={},@qty=@p=>(@q=>@q==="max"?Math.max(1,Math.floor(@cash()/@p.price)):@q)(@selection[@p.id]||1)',{ns,game:prefix.game,cash:buy.cash,allowed:buy.allowed,league:buy.league,qty:buy.qty});
+  if(!rule)return null;
+  // 购买按钮价格用相同数量闭包，且显示值绑定同一原生物品。
+  const cardAt=body.indexOf('data-tw-buy="${'),cardEnd=body.indexOf('</button>`',cardAt);
+  const cardHead=body.slice(Math.max(ruleEnd,cardAt-380),cardAt),cardMatches=[...cardHead.matchAll(/,[\w$]+=![\w$]+\.once&&![\w$]+,/g)];
+  if(cardAt<0||cardEnd<cardAt||cardMatches.length!==1)return null;
+  const cardStart=Math.max(ruleEnd,cardAt-380)+cardMatches[0].index;
+  const card=shape(body.slice(cardStart,cardEnd+10),',@can=!@row.once&&!@locked,@amount=@can?@qty(@row):1,@selected=@selection[@row.id]||1,@html=`<button class="btn gold buy" data-tw-buy="${@row.id}" ${@locked||@cash()<@row.price*@amount?"disabled":""}><img src="${@ns.UI.itemSrc("point-card")}" alt="">${@fmt(@row.price*@amount)}</button>`',{ns,qty:buy.qty,selection:rule.selection,cash:buy.cash,fmt:prefix.fmt});
+  if(!card||cardEnd>=buyStart)return null;
+  const buyBind='querySelectorAll("[data-tw-buy]")',qBind='querySelectorAll("[data-tw-q]")',a=body.indexOf(buyBind),q=body.indexOf(qBind);
+  if(a<0||q<=a||body.indexOf(buyBind,a+1)>=0||body.indexOf(qBind,q+1)>=0)return null;
+  const loopStart=body.lastIndexOf('for(const ',a),loopEnd=body.indexOf(';for(const ',q);
+  if(loopStart<=buyEnd||loopEnd<=q)return null;
+  const bind=shape(body.slice(loopStart,loopEnd),'for(const @cell of @root.querySelectorAll("[data-tw-buy]"))@cell.onclick=()=>@buy(@cell);for(const @cell of @root.querySelectorAll("[data-tw-q]"))@cell.onclick=()=>{@selection[@cell.dataset.twQ]=@cell.dataset.n==="max"?"max":+@cell.dataset.n,@render()}',{buy:buy.buy,render,selection:rule.selection});
+  if(!bind)return null;
+  const renderStart=body.indexOf('function '+render+'(){'),renderTail=ns+'.Screens.adventure.leaveTower(),'+render+'(),'+recap+'())})}',renderEnd=body.indexOf(renderTail,loopEnd);
+  if(renderStart<buyEnd||renderStart>=loopStart||renderEnd<=loopEnd||body.indexOf('function '+render+'(){',renderStart+1)>=0)return null;
+  if([buy.buy,render].some(k=>new RegExp('(?<![\\w$.])'+escape(k)+'=(?!=|>)').test(body)))return null;
+  if([...body.matchAll(new RegExp('(?<![\\w$.])'+escape(rule.selection)+'\\[','g'))].length!==3)return null;
+  return {render:body.slice(renderStart,renderEnd+renderTail.length),buyClick:'()=>'+buy.buy+'('+bind.cell+')',
+   qtyClick:'()=>{'+rule.selection+'['+bind.cell+'.dataset.twQ]='+bind.cell+'.dataset.n==="max"?"max":+'+bind.cell+'.dataset.n,'+render+'()}'};
+ }catch{return null;}
+}
+async function evolutionModules(source,{yielding=true,onNursery,onNature,onNaturePurchase}={}){
  try{
   if(!Array.isArray(evolutionData?.game)||!Array.isArray(evolutionData?.forms)||!root.crypto?.subtle)return null;
   const f=evolutionFragments(source);if(!f)return null;
-  const encoder=new TextEncoder(),out={},nursery={},nature={};
+  const encoder=new TextEncoder(),out={},nursery={},nature={},purchase={};
   for(const key of ['forms','game']){
    if(!Array.isArray(evolutionData[key]))return null;
    let passed=false;
    for(const p of evolutionData[key]){
     const canonical=await evolutionLexical(f[key].text,p,{yielding});
     if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
-     const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys]:evoFormsKeys);
+     const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys,...evoTimeGameKeys]:evoFormsKeys);
      if(!fields)return null;
      // 仅对实际匹配的同一组件提取全部培育调用，任一缺项不影响其它能力。
      if(typeof onNursery==='function')nursery[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?nurseryGameKeys:nurseryFormsKeys);
      if(typeof onNature==='function')nature[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?natureGameKeys:natureFormsKeys);
+     if(typeof onNaturePurchase==='function'&&key==='game')purchase.game=evolutionExports(f[key].text,p,'.Game={',purchaseGameKeys);
      if(key==='game'){
       out.game=Object.fromEntries(evoGameKeys.map(k=>[k,fields[k]]));
       out.growthGame=Object.fromEntries(evoGrowthKeys.map(k=>[k,fields[k]]));
+      out.timeGame=Object.fromEntries(evoTimeGameKeys.map(k=>[k,fields[k]]));
      }else out[key]=fields;
      passed=true;break;
     }
@@ -354,6 +419,15 @@ async function evolutionModules(source,{yielding=true,onNursery,onNature}={}){
    }
   }
 
+  if(purchase.game&&f.tower&&Array.isArray(evolutionData.tower)&&typeof onNaturePurchase==='function'){
+   for(const p of evolutionData.tower){
+    const canonical=await evolutionLexical(f.tower.text,p,{yielding});
+    if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
+     const fields=evolutionExports(f.tower.text,p,'return{TYPES:',purchaseTowerKeys),ui=f.tastes&&towerPurchaseUi(source,f.tastes.aliases[1]);
+     if(fields&&ui){purchase.tower=fields;purchase.ui=ui;onNaturePurchase(purchase);}break;
+    }
+   }
+  }
   // 仅无时段条件；matches 的首个短路分支也是实际原生规则，拒绝未核实的实现。
   const dayAt=source.indexOf('.DAYTIME=function(){'),dayEnd=source.indexOf('.WEATHER=',dayAt);
   if(dayAt<0||dayEnd<=dayAt||dayEnd-dayAt>10000)return null;
@@ -361,12 +435,12 @@ async function evolutionModules(source,{yielding=true,onNursery,onNature}={}){
   const binding=entry[0][1],daytime=[...day.matchAll(/([\w$]+)=(([\w$]+)=>!\3\|\|\3==="night"==\(([\w$]+)\(\)===2\))[,;]/g)];
   if(daytime.length!==1||daytime[0][1]!==binding)return null;
   out.daytime=daytime[0][2];const data=evolutionRuleData(source);if(!data)return null;
-  for(const [key,keys] of [['day',['forced','matches','index','phase']],['story',evoStoryKeys]]){
+  for(const [key,keys] of [['day',['forced','matches','index','indexAt','phase']],['story',evoStoryKeys],['clock',evoClockKeys]]){
    if(!f[key]||!Array.isArray(evolutionData[key]))continue;
    for(const p of evolutionData[key]){
     const canonical=await evolutionLexical(f[key].text,p,{yielding});
     if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
-     out[key]=evolutionExports(f[key].text,p,'return{',keys);break;
+     out[key]=evolutionExports(f[key].text,p,key==='clock'?',{now:':'return{',keys);break;
     }
    }
   }
@@ -413,6 +487,28 @@ function natureLocalRuntime(ns,proof){
   natureValidated.set(ns,{refs,proof});return true;
  }catch{return false;}
 }
+const purchaseValidated=new WeakMap();
+function naturePurchaseRuntime(ns,proof){
+ try{
+  const g=ns?.Game,tower=ns?.Tower,screen=ns?.Screens?.tower,c=ns?.CONFIG;
+  if(!g||!tower||!screen||!proof?.game||!proof.tower||!proof.ui||
+    ![c,c?.TOWER,c?.TOWER?.SHOP].every(x=>x&&Object.isFrozen(x))||
+    !Array.isArray(c.TOWER.SHOP)||typeof g.inSandbox!=='function'||g.inSandbox()!==false||
+    typeof ns.SaveWire?.unpack!=='function'||typeof ns.TabLock?.mine!=='function'||typeof ns.UI?.fmt!=='function')return false;
+  const grefs=purchaseGameKeys.map(k=>nurseryGetters.has(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k]);
+  const refs=[g,tower,screen,c,c.TOWER,c.TOWER.SHOP,ns.UI,ns.UI.fmt,ns.SaveWire,ns.SaveWire.unpack,ns.STORY,ns.STORY?.regionUnlocked,ns.TabLock,ns.TabLock.mine,ns.Cloud,screen.render,...grefs,...purchaseTowerKeys.map(k=>tower[k])];
+  if(grefs.some(x=>typeof x!=='function')||purchaseTowerKeys.some(k=>typeof tower[k]!=='function'))return false;
+  const prior=purchaseValidated.get(ns);
+  if(prior){if(prior.refs.some((v,i)=>refs[i]!==v))return false;if(prior.proof===proof)return true;}
+  if(purchaseGameKeys.some((k,i)=>evoSource(grefs[i])!==proof.game[k])||purchaseTowerKeys.some(k=>evoSource(tower[k])!==proof.tower[k])||
+     evoSource(screen.render)!==proof.ui.render||!saveHooks(g))return false;
+  purchaseValidated.set(ns,{refs,proof});return true;
+ }catch{return false;}
+}
+function naturePurchaseControl(ns,kind,button){
+ try{const data=purchaseValidated.get(ns);return !!data&&['buy','qty'].includes(kind)&&evoSource(button?.onclick)===data.proof.ui[kind+'Click'];}
+ catch{return false;}
+}
 function evolutionRuntime(ns,proof){
  try{
   if(!ns||!proof||!ns.Game||!ns.FORMS||!ns.DAYTIME)return false;
@@ -438,25 +534,47 @@ function evolutionRule(ns,id,actual){
  const expected=evoValidated.get(ns)?.proof?.rules?.[id];if(!expected||!actual||!Object.isFrozen(actual))return false;
  const keys=Object.keys(expected);return Object.keys(actual).length===keys.length&&keys.every(k=>{const d=Object.getOwnPropertyDescriptor(actual,k);return !!d&&'value' in d&&d.value===expected[k];});
 }
-// 扩展只读条件不扩大基础授权。当前原生时段由已核实的 forced 或章节强制状态决定；
-// 自然时钟仍不能调用 Clock.now（会校时/落盘），也不能用本地 Date 代替。
-function evolutionTime(ns,s,when){
+// 自然昼夜是独立只读能力。完整 Clock + Game.now/time＋DAYTIME 实际运行引用同时匹配后，
+// 正常状态下读取同一同步任务的 Game.now 与 Clock.steady，再调用原生 indexAt；不使用本地 Date.now 推算。
+const evoTimeValidated=new WeakMap();
+function naturalTimeReady(ns,s,p){
  try{
-  const p=evoValidated.get(ns)?.proof?.day,d=ns.DAYTIME,forced=Object.getOwnPropertyDescriptor(d,'forced');
-  if(!p||!['day','night'].includes(when)||!forced?.get||forced.set||evoSource(forced.get)!==p.forced||
-   ['matches','index','phase'].some(k=>evoSource(d[k])!==p[k]))return false;
-  if(!Array.isArray(d.PHASES)||d.PHASES.length!==3||d.PHASES.some((x,i)=>x?.key!==['morning','day','night'][i]))return false;
-  const data=(o,k)=>{const x=Object.getOwnPropertyDescriptor(o,k);return x&&'value' in x?x.value:undefined;};
-  const f=forced.get.call(d),adv=data(s,'adv');
-  if(f!=null&&!['morning','day','night'].includes(f))return false;
-  if(f==null){
-   const chapter=adv&&data(adv,'chapter'),unlocked=adv&&data(adv,'unlocked'),chapters=data(ns.STORY,'CHAPTERS'),ch=chapters&&data(chapters,chapter);
-   if(!Number.isSafeInteger(chapter)||chapter<0||!Number.isSafeInteger(unlocked)||unlocked>chapter||!ch||data(ch,'day')!==true)return false;
-  }
-  // 上述两条原生 V() 短路路径不会进入 o()/Game.now/Clock.now。
-  return d.matches(when)===true;
+  const g=ns.Game,clock=ns.Clock,day=ns.DAYTIME,a=ns.Adventure,catchUp=ns.CatchUp;
+  if(!p?.clock||!p.timeGame||g.S!==s||g.inSandbox()!==false||g.saveFailed===true||ns.TabLock?.lost!==false||a?.simulating!==false||
+   catchUp?.held!==false||catchUp?.busy!==false||catchUp?.pending!==false||catchUp?.launching!==false)return false;
+  const getters=new Set(['sure','skew','kept']),runtime=evoClockKeys.map(k=>getters.has(k)?Object.getOwnPropertyDescriptor(clock,k)?.get:clock[k]);
+  if(runtime.some(f=>typeof f!=='function')||evoClockKeys.some(k=>getters.has(k)&&Object.getOwnPropertyDescriptor(clock,k)?.set)||clock.sure!==true)return false;
+  const refs=[g,clock,day,a,catchUp,day.PHASES,day.index,day.indexAt,day.matches,day.phase,...evoTimeGameKeys.map(k=>g[k]),...runtime],old=evoTimeValidated.get(ns);
+  if(old){if(old.refs.some((v,i)=>refs[i]!==v))return false;if(old.proof===p)return clock.ready()!==clock.ready();}
+  if(evoClockKeys.some((k,i)=>evoSource(runtime[i])!==p.clock[k])||evoTimeGameKeys.some(k=>evoSource(g[k])!==p.timeGame[k]))return false;
+  evoTimeValidated.set(ns,{proof:p,refs});
+  // 已证明实际 ready() 原生表达式为 pendingPromise || Promise.resolve()；同一引用意味着仍在校时。
+  // 仅观察这个公开只读接口的两次引用，不执行 retry、不等待或触发原生业务。
+  return clock.ready()!==clock.ready();
  }catch{return false;}
 }
+function evolutionPeriod(ns,s){
+ try{
+  const proof=evoValidated.get(ns)?.proof,p=proof?.day,d=ns.DAYTIME,forced=Object.getOwnPropertyDescriptor(d,'forced');
+  if(!p||!forced?.get||forced.set||evoSource(forced.get)!==p.forced||['matches','index','phase'].some(k=>evoSource(d[k])!==p[k]))return null;
+  if(!Array.isArray(d.PHASES)||d.PHASES.length!==3||d.PHASES.some((x,i)=>x?.key!==['morning','day','night'][i]))return null;
+  const data=(o,k)=>{const x=Object.getOwnPropertyDescriptor(o,k);return x&&'value' in x?x.value:undefined;};
+  const f=forced.get.call(d),adv=data(s,'adv');if(f!=null&&!['morning','day','night'].includes(f))return null;
+  if(f!=null)return d.index()===2?'night':'day'; // 实际原生 forced 短路不会进入 Clock。
+  const chapter=adv&&data(adv,'chapter'),unlocked=adv&&data(adv,'unlocked'),chapters=data(ns.STORY,'CHAPTERS'),ch=chapters&&data(chapters,chapter);
+  if(!Number.isSafeInteger(chapter)||chapter<0||!Number.isSafeInteger(unlocked)||!ch)return null;
+  if(unlocked<=chapter&&data(ch,'day')===true)return d.index()===2?'night':'day';
+  if(!naturalTimeReady(ns,s,proof)||evoSource(d.indexAt)!==p.indexAt||d.PHASES.some((x,i)=>data(x,'from')!==[8,10,20][i]))return null;
+  // Game.now 还可能携带离线/第三方临时战斗时间；与同轮官方 Clock.steady 一致才作为自然时间。
+  // Clock 的普通读数仅在实际墙钟漂移时自行发起必要校时；检测到校时偏移或跨昼夜边界，本轮不提示。
+  const skew=ns.Clock.skew,at=ns.Game.now(),steady=ns.Clock.steady();
+  if(!Number.isSafeInteger(skew)||!Number.isSafeInteger(at)||!Number.isSafeInteger(steady)||at<=0||steady<=0||Math.abs(at-steady)>250||ns.Clock.skew!==skew||!naturalTimeReady(ns,s,proof)||forced.get.call(d)!=null)return null;
+  // 使用游戏刚刚返回的实际时间戳，以及实际原生本地时区算法；不是从设备时钟估计游戏时间。
+  const atDate=new Date(at),steadyDate=new Date(steady);if(!Number.isFinite(atDate.getTime())||!Number.isFinite(steadyDate.getTime()))return null;
+  const i=d.indexAt(atDate),j=d.indexAt(steadyDate);return [0,1,2].includes(i)&&[0,1,2].includes(j)&&(i===2)===(j===2)?(i===2?'night':'day'):null;
+ }catch{return null;}
+}
+function evolutionTime(ns,s,when){return ['day','night'].includes(when)&&evolutionPeriod(ns,s)===when;}
 function evolutionGrowth(ns){
  try{
   const p=evoValidated.get(ns)?.proof;
@@ -515,7 +633,18 @@ function localReceipt(ns,save,scopeOf,project){
     game.inSandbox()===false&&scopeOf(save)===scope&&lock.lost===false&&lock.mine()===true;
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+// 独立小模块词法合同只返回源码证据，不自行授权任何原生调用。
+async function lexicalExports(fragment,profiles,keys){
+ try{
+  if(typeof fragment!=='string'||fragment.length>20000||!Array.isArray(profiles)||!root.crypto?.subtle)return null;
+  for(const profile of profiles){
+   const canonical=await evolutionLexical(fragment,profile);
+   if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)))===profile.digest)return evolutionExports(fragment,profile,'return{',keys);
+  }
+ }catch{/* 独立模块不匹配 */}
+ return null;
+}
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
-if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor};
+if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi};
 })(globalThis);

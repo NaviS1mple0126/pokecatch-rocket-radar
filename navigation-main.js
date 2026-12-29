@@ -936,10 +936,12 @@
       return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
     }
   }
-  let candyNativeInstance=null,natureNativeInstance=null,candyUiInstance=null;
+  let candyNativeInstance=null,natureNativeInstance=null,paddingSpeedInstance=null,candyUiInstance=null;
+  function paddingSpeedNative(){return paddingSpeedInstance||=root.PCG_PADDING_SPEED_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
+    verify:()=>!!verified('paddingSpeed')&&paddingVerified(),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:()=>nurserySourceReady(),hasModal});}
   let activeScope=null,accountEpoch=null;
   function revokeAccountGrants(){
-    compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
+    paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
   }
   function syncCompatScope(c){
     // 原生账号和本地存档决定临时授权世代。普通 Cloud 通知/同账号刷新不暂停长期繁育；
@@ -962,12 +964,12 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel','paddingSpeedPrepare','paddingSpeedBegin','paddingSpeedPulse','paddingSpeedStop','paddingSpeedRecover'].includes(request.command)) return;
       if(pageParked)throw Error('页面已挂起，等待恢复');
       const c = context();
       syncCompatScope(c);
       if(!c&&request.command==='tradeNotice')tradeNoticeClear();
-      result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : request.command==='candyUiCancel'?candyUi()?.cancel(request) : !c ? { available: false }
+      result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : request.command==='candyUiCancel'?candyUi()?.cancel(request) : request.command.startsWith('paddingSpeed')?paddingSpeedNative()?.handle(request,c) : !c ? { available: false }
         : request.command==='roadRuleStatus'?{available:true,roadRule:{verified:!!verified('roadRngRead'),reason:compatReason('roadRngRead')}}
         : request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}

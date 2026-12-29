@@ -6,8 +6,10 @@ const {spawn}=require('node:child_process'),{historicalRoadSandbox}=require('./h
 const {historicalNurseryScenario}=require('./history-nursery-chrome-scenario.cjs');
 const {historicalGrowthScenario}=require('./history-growth-chrome-scenario.cjs');
 const {historicalEvolutionScenario}=require('./history-evolution-chrome-scenario.cjs');
+const {historicalEvolutionClockScenario}=require('./history-evolution-clock-chrome-scenario.cjs');
 const {historicalBerryScenario}=require('./history-berry-chrome-scenario.cjs');
 const {historicalCandyUiScenario}=require('./history-candy-ui-chrome-scenario.cjs');
+const {historicalPaddingSpeedScenario}=require('./history-padding-speed-chrome-scenario.cjs');
 const root=path.resolve(__dirname,'..'),delay=ms=>new Promise(r=>setTimeout(r,ms)),digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hashes=new Set([
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
@@ -24,16 +26,20 @@ function readAsset(file,kind){
 function parentHarness(){
  window.runHistory=async function(config){
   const read=async name=>{const r=await fetch('history-data/'+name);if(!r.ok)throw Error('测试文件 '+name+' 无法读取');return await r.text();};
-  const [html,vendor,modules,main,style]=await Promise.all([read('template.txt'),read(config.vendor),Promise.all(config.modules.map(read)),Promise.all(config.main.map(read)),config.style?read(config.style):null]);
+  const [html,vendor,modules,main,style,styles]=await Promise.all([read('template.txt'),read(config.vendor),Promise.all(config.modules.map(read)),Promise.all(config.main.map(read)),config.style?read(config.style):null,Promise.all((config.styles||[]).map(read))]);
   const rows=[];
   for(const item of config.apps){
    const frame=document.createElement('iframe'),token=crypto.randomUUID(),app=await read(item.name);
    frame.setAttribute('sandbox','allow-scripts');frame.src='history-sandbox.html';frame.width='1280';frame.height='800';
    const row=await new Promise(resolve=>{
     const finish=value=>{clearTimeout(timer);removeEventListener('message',receive);frame.remove();resolve({...item,...value});};
-    const timer=setTimeout(()=>finish({error:'不透明沙盒超时'}),120000);
+    const timer=setTimeout(()=>finish({error:'不透明沙盒超时'}),config.mode==='padding-speed'?240000:120000);
     const receive=e=>{if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.token!==token)return;
-     if(['evolution','nursery-ui','nursery-direct','nature-local','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
+     if(config.mode==='padding-speed'&&['default-off','enabled','learning'].includes(e.data.screenshotProbe?.label)){
+      window.historyScreenshotRequest={token,label:e.data.screenshotProbe.label,build:item.name.split('.')[1]};
+      window.historyScreenshotDone=t=>{if(t===token)frame.contentWindow.postMessage({type:'history-screenshot-done',token},'*');};return;
+     }
+     if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
       if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0&&q.x<frame.clientWidth&&q.y<frame.clientHeight)
        window.historyFocusRequest={token,x:r.left+frame.clientLeft+q.x,y:r.top+frame.clientTop+q.y};
       return;
@@ -41,7 +47,7 @@ function parentHarness(){
      finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
     };
     addEventListener('message',receive);
-    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,mode:config.mode,freeze:item.freeze},'*'),{once:true});
+    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,styles,mode:config.mode,freeze:item.freeze},'*'),{once:true});
     document.body.append(frame);
    });
    rows.push(row);window.historyProgress=rows;
@@ -50,7 +56,7 @@ function parentHarness(){
  };
 }
 function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
- assert(['road','nursery','nursery-ui','nursery-direct','growth','nature-local','evolution','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode));
+ assert(['road','nursery','nursery-ui','nursery-direct','growth','nature-local','nature-purchase','evolution','evolution-clock','berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode));
  const vendor=readAsset(vendorPath,'vendor-supabase'),apps=appPaths.map(f=>readAsset(f,'app')),boot=fs.readFileSync(bootPath);
  assert(boot.length<1000000);const bootText=new TextDecoder('utf-8',{fatal:true}).decode(boot);
  const templates=[...bootText.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
@@ -81,12 +87,19 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
  if(mode==='nursery'||mode==='nursery-ui'||mode==='nursery-direct')modules.push('form-display.js','nursery-monitor.js');
+ if(mode==='padding-speed')modules.push('padding-speed-learning.js','padding-ui.js');
  if(mode==='evolution')modules.push('form-display.js','today-tasks.js','today-road-ledger.js','today-ui.js');
  if(['berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode))modules.push('operation-client.js','berry-actions.js','operation-coordinator.js');
  if(['candy-ui-production','candy-ui-panel'].includes(mode))modules.push('candy-planner.js','candy-session.js');
  if(mode==='candy-ui-panel')modules.push('candy-ui.js');
  const copy=(list)=>list.map((name,i)=>{
   let source=fs.readFileSync(path.join(root,name),'utf8');
+  if(mode==='nature-local'&&name==='native-evolution-proof-data.js'){
+   const marker='Object.freeze(',a=source.indexOf(marker)+marker.length,b=source.lastIndexOf(');})(globalThis)');
+   assert(a>=marker.length&&b>a,'独立购买证据留出锚点缺失');
+   const d=JSON.parse(source.slice(a,b));delete d.tower;source=source.slice(0,a)+JSON.stringify(d)+source.slice(b);
+  }
+
   // 唯一测试改动：给同源/顶页 transport 的生产根对象绑定隔离页面代理。生产权限谓词与业务字节不变。
   if(name==='navigation-main.js'){const anchor='})(window);';assert.equal(source.split(anchor).length,2);source=source.replace(anchor,'})(window.roadTestRoot);');}
   if(name==='nursery-target-prediction.js'){const anchor="})(typeof globalThis==='undefined'?this:globalThis);";assert.equal(source.split(anchor).length,3);source=source.replace(anchor,'})(window.roadTestRoot);');}
@@ -94,15 +107,16 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   const dest=(list===main?'main-':'module-')+i+'.txt';fs.writeFileSync(p('history-data/'+dest),source);return dest;
  });
  fs.writeFileSync(p('history-sandbox.html'),'<!doctype html><meta charset="utf-8"><title>隔离历史路闪</title><script src="history-sandbox.js"></script>');
- fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+','+historicalEvolutionScenario.toString()+','+historicalBerryScenario.toString()+','+historicalCandyUiScenario.toString()+');');
+ fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+','+historicalEvolutionScenario.toString()+','+historicalBerryScenario.toString()+','+historicalCandyUiScenario.toString()+','+historicalEvolutionClockScenario.toString()+','+historicalPaddingSpeedScenario.toString()+');');
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
+ const styles=mode==='padding-speed'?['hud.css','dashboard.css'].map((name,i)=>{const dest='style-'+i+'.txt';fs.writeFileSync(p('history-data/'+dest),fs.readFileSync(path.join(root,name)));return dest;}):[];
  const appConfigs=apps.map(({name,sha,source})=>{
-  if(!['evolution','nursery-ui','nursery-direct','nature-local','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode))return {name,sha};
+  if(!['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode))return {name,sha};
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
   assert(freeze,'真实原生官方冻结步骤未定位');return {name,sha,freeze};
  });
- return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main)}};
+ return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main),styles}};
 }
 async function main(){
  const [bootPath,vendorPath,...apps]=process.argv.slice(2);assert(bootPath&&vendorPath&&apps.length,'需要公开 boot、vendor 和至少一个历史 app');
@@ -131,17 +145,24 @@ async function main(){
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
   const pendingRows=evaluate('runHistory('+JSON.stringify(config)+')');
-  let rows;
-  if(['evolution','nursery-ui','nursery-direct','nature-local','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode)){
+  let rows;const screenshots=[];
+  if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode)){
    // 不替换 document.hasFocus：真实 Chrome Input 命中隔离页自带的中立焦点探针。
    for(;;){const result=await Promise.race([pendingRows,delay(100).then(()=>null)]);if(result){rows=result;break;}
+    if(mode==='padding-speed'){
+     const shot=await evaluate('window.historyScreenshotRequest||null');
+     if(shot){await evaluate('window.historyScreenshotRequest=null');const image=await call('Page.captureScreenshot',{format:'png'},sessionId),
+       file=path.join(path.dirname(process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json')),'padding-speed-'+shot.build+'-'+shot.label+'.png');
+      fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,Buffer.from(image.data,'base64'));screenshots.push({label:shot.label,build:shot.build,file});
+      await evaluate('window.historyScreenshotDone('+JSON.stringify(shot.token)+')');}
+    }
     const q=await evaluate('window.historyFocusRequest||null');if(!q)continue;
     await evaluate('window.historyFocusRequest=null');
     await call('Input.dispatchMouseEvent',{type:'mousePressed',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
    }
   }else rows=await pendingRows;
-  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows};
+  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows,screenshots};
   const file=process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json');fs.writeFileSync(file,JSON.stringify(report,null,2));
   console.log('HISTORY_ROAD_REPORT',file,JSON.stringify(report));await call('Browser.close');assert(rows.every(r=>r.result?.strict===true),'尚无完整历史正向证据');
  }finally{ws?.close();browser.kill();console.log('隔离测试目录：'+temp);}

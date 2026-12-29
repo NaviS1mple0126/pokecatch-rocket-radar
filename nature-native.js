@@ -103,10 +103,15 @@
       if(typeof e?.game?.itemCount!=='function')return null;
       return P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,e.game.itemCount(k)])))||null;
     }
+    function localShopOpen(ns,doc=root.document){
+      const rows=Array.from(doc.querySelectorAll('#screen-tower.active [data-tw-tab="shop"].on'));
+      return ns.App.current==='tower'&&rows.length===1&&rows[0].isConnected!==false&&!rows[0].hidden&&!rows[0].disabled&&rows[0].classList.contains('on');
+    }
     function shop(e){
       const ns=e?.namespace,g=e?.game,t=e?.save?.tower,rows=e?.config?.TOWER?.SHOP;
       if(!int(t?.bp)||!Array.isArray(rows)||typeof ns?.Tower?.unlocked!=='function'||typeof ns.STORY?.regionUnlocked!=='function'||typeof g.regionDone!=='function'||typeof ns.App?.show!=='function')return null;
       const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
+      if(e.build==='nature-local-v1'&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
       if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
       if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
       const week=ns.Tower.weekKey?.();
@@ -193,6 +198,8 @@
     function purchase(request,c,e,before,intent,cfg){
       if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
+      const local=e.build==='nature-local-v1',control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
+      if(local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
          !cfg.purchaseCaps?.[item]||q!==shopBefore.prices[item]*n||!P().ITEMS.includes(item))return fail('购买授权或商店规则未确认');
@@ -216,11 +223,19 @@
         if(!tab.classList.contains('on'))tab.click();
         if(!valid()){restore();return fail('对战塔状态变化，请重新预演');}
         const qtySel='#screen-tower.active [data-tw-q="'+item+'"]';
+        if(local){
+          // 当前已打开的商店也可能残留旧 DOM。先核现有处理器，再由已证原生 render
+          // 重新绑定每个真实 item/数量，不沿用其它脚本或上次渲染留下的回调。
+          const oldQty=one(qtySel+'[data-n="'+n+'"]'),oldBuy=one('#screen-tower.active [data-tw-buy="'+item+'"]');
+          if(!usable(oldQty)||!oldBuy||!control('qty',oldQty)||!control('buy',oldBuy))return fail('原生商店回调已变化，请手动刷新后继续');
+          ns.Screens.tower.render();
+          if(!valid())return fail('原生商店刷新后状态变化，请重新核对');
+        }
         const quantity=one(qtySel+'[data-n="'+n+'"]');
-        if(!usable(quantity)){restore();return fail('原生商店数量未确认');}
+        if(!usable(quantity)||!control('qty',quantity)){restore();return fail('原生商店数量未确认');}
         if(!quantity.classList.contains('on'))quantity.click();
         const selected=one(qtySel+'.on'),button=one('#screen-tower.active [data-tw-buy="'+item+'"]');
-        if(!valid()||!selected||selected.dataset.n!==String(n)||!usable(button)||button.dataset.twBuy!==item||
+        if(!valid()||!selected||selected.dataset.n!==String(n)||!usable(button)||!control('buy',button)||button.dataset.twBuy!==item||
             typeof ns.UI?.fmt!=='function'||button.textContent.trim()!==String(ns.UI.fmt(q)).trim()){restore();return fail('原生商店价钱或数量变化，请重新预演');}
         called=true;button.click();
         const after=status({uid:cfg.uid,scope:cfg.scope,horizon:0});
