@@ -15,7 +15,7 @@ const sha=x=>crypto.createHash('sha256').update(x).digest('hex');
 const id='[A-Za-z_$][\\w$]*';
 const options={ecmaVersion:'latest'};
 const context=()=>vm.createContext(Object.create(null),{codeGeneration:{strings:false,wasm:false}});
-const evaluate=(c,s)=>vm.runInContext(s,c,{timeout:2000});
+const evaluate=(c,s)=>vm.runInContext(s,c,{timeout:15000});
 function one(source,re){const hits=[...source.matchAll(new RegExp(re.source,re.flags.includes('g')?re.flags:re.flags+'g'))];assert.equal(hits.length,1,'原生片段锚点缺失或重复');return hits[0];}
 function exact(source,key){const index=source.indexOf(key);assert.ok(index>=0&&source.indexOf(key,index+key.length)<0,'原生片段锚点不唯一');return index;}
 function nodeAt(source,index){const node=acorn.parseExpressionAt(source,index,options);return node.type==='SequenceExpression'?node.expressions[0]:node;}
@@ -57,7 +57,7 @@ function eggOracle(raw){
  assert.equal(E.eggOutcomeRead(save,{SOLO:true,PENSION:cfg},{id:490,k:17}),null);
  return {cases:rows.length,shiny:native.filter(Boolean).length,lockedRejected:true};
 }
-function marketOracle(raw){
+async function marketOracle(raw,sum){
  const proof=T.forecast(raw);assert.ok(proof,'普通交易合同未通过');
  const cfg=data(raw,'WORLD_TRADE',['SHINY_MOOD','SHINY_GOLDEN']),c=context(),marker=exact(raw,'?.ON&&t.WorldTrade||null,');
  const window=raw.slice(marker,marker+2500);
@@ -81,7 +81,28 @@ function marketOracle(raw){
  const outcomes=JSON.parse(evaluate(c,'JSON.stringify('+JSON.stringify(rows)+'.map(o=>{apply(o,o.expires);return o.no?{outcome:"return",at:o.expires}:{outcome:"match",at:o.ready}}))'));
  const before=JSON.stringify(rows),pred=rows.map(o=>F.estimate(o,ns.WorldTrade,proof.profile));
  assert.deepEqual(pred,outcomes);assert.equal(JSON.stringify(rows),before);assert.ok(outcomes.some(x=>x.outcome==='match')&&outcomes.some(x=>x.outcome==='return'));
- return {cases:rows.length,matches:outcomes.filter(x=>x.outcome==='match').length,returns:outcomes.filter(x=>x.outcome==='return').length,unchanged:true,runtimeProof:true};
+ // Actual MAIN/isolated bridge from the production code. The original market methods come
+ // from the isolated oracle above; only the surrounding account, screen and cache are fixtures.
+ const {nurseryHarness}=require('../tests/native-navigation-harness.cjs'),path=require('node:path'),bytes=Buffer.from(raw),build=sum.slice(0,10),url='https://pokecatch-online.app/bundle/app.'+build+'.js';
+ let reads=0;const h=nurseryHarness({build,beforeCapture(native){
+  Object.assign(native,{crypto:crypto.webcrypto,TextEncoder,TextDecoder,clearTimeout,setTimeout,fetch:async()=>{reads++;return {ok:true,status:200,url,headers:{get:()=>null},body:new Blob([bytes]).stream()};}});
+  for(const f of ['native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-execution-compat.js','nursery-target-prediction.js'])
+   vm.runInContext(fs.readFileSync(path.resolve(__dirname,'..',f),'utf8'),native);
+ }});
+ h.namespace.App.current='trade';h.namespace.CONFIG.WORLD_TRADE={...cfg,ON:true};h.namespace.WorldTrade=ns.WorldTrade;
+ h.namespace.Clock={sure:true,steady:()=>1798252740000};h.namespace.Screens.trade={};
+ const o=structuredClone(rows[0]);h.set({...h.get(),worldOuts:[o],tradeLog:[]});
+ const beforeBridge=JSON.stringify(h.get()),read=()=>h.bridge.tradeNotice()?.offers?.[0];
+ for(let i=0;i<600&&!read()?.forecast;i++)await new Promise(r=>setTimeout(r,20));
+ const projected=read();assert.deepEqual(JSON.parse(JSON.stringify(projected?.forecast)),outcomes[0],'生产桥显示真实原包撮合结果');
+ assert.equal(projected.verdict,'waiting');assert.equal(JSON.stringify(h.get()),beforeBridge);assert.deepEqual(h.calls,[]);
+ // Native matcher accepted/returned is not settlement or a received Pokémon.
+ if(outcomes[0].outcome==='match'){o.ready=outcomes[0].at;o.no=false;}else o.no=true;
+ const terminal=read();assert.equal(terminal.verdict,outcomes[0].outcome==='match'?'accepted':'returning');assert.equal(terminal.forecast,undefined);
+ assert.deepEqual(h.calls,[]);
+ const bridgeCommands=['tradeArm','tradeAct','tradeExecute','tradeAccept','tradePost','tradeWithdraw'];
+ assert.ok(bridgeCommands.every(k=>typeof h.bridge[k]==='undefined'),'被移除的交易提交入口不得恢复');
+ return {cases:rows.length,matches:outcomes.filter(x=>x.outcome==='match').length,returns:outcomes.filter(x=>x.outcome==='return').length,unchanged:true,runtimeProof:true,bridgeReads:reads,bridgeForecast:true,retiredWritesAbsent:true};
 }
 
 async function berryOracle(raw){
@@ -132,8 +153,9 @@ async function main(){
  for(const [i,p] of input.entries()){
   const bytes=fs.readFileSync(p),sum=sha(bytes);assert.equal(sum,hashes[i]);
   const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  console.log(JSON.stringify({sha256:sum,egg:eggOracle(source),trade:marketOracle(source),berry:await berryOracle(source),basis:'实际历史原包局部闭包与生产预测、用果入口差分；独立内存合成数据，不启动完整游戏，不提交真实操作；不计完整路径'}));
+  console.log(JSON.stringify({sha256:sum,egg:eggOracle(source),trade:await marketOracle(source,sum),berry:await berryOracle(source),basis:'实际历史原包局部闭包与生产预测、用果入口差分；独立内存合成数据，不启动完整游戏，不提交真实操作；不计完整路径'}));
  }
 }
 if(require.main===module)main().catch(e=>{console.error(e.stack);process.exitCode=1;});
-module.exports={eggOracle,marketOracle,berryOracle};
+module.exports={eggOracle,marketOracle,berryOracle,hashes,sha,one,exact,def,data,context,evaluate};
+module.exports.fixtureTools={hashes,sha,context,evaluate,data,one,exact,def};

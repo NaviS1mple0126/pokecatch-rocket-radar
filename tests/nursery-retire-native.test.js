@@ -136,3 +136,22 @@ test('原生自动轮换独立复核满级名单外卡位、真实候补和电�
   assert.deepEqual(h.calls,allowed?[['remove','x']]:[]);
  }
 });
+
+test('收蛋桥不能把消失蛋位和增加的计数当作入包，同一未决结果不重发',()=>{
+ for(const mode of ['ok','drop','wrong-mon','replace-old','fake-dup','dup','shiny-dup']){
+  const h=advancedEggHarness({resolved:true,shiny:mode==='shiny-dup'}),game=h.namespace.Game;
+  const s=h.bridge.nurseryCycle([],true),grant=h.bridge.nurseryArm(s.scope,[],true);
+  const native=game.hatchEgg;game.hatchEgg=uid=>{
+   const r=native(uid),v=h.get();
+   if(['drop','dup','shiny-dup'].includes(mode))v.mons=v.mons.filter(m=>m!==r.mon);
+   if(mode==='wrong-mon')r.mon={...r.mon,uid:'other'};
+   if(mode==='replace-old')v.mons.shift();
+   if(['fake-dup','dup','shiny-dup'].includes(mode))return {mon:r.mon,id:r.mon.id,duplicate:true};
+   return r;
+  };
+  const reply=h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant);
+  assert.equal(reply.called,true,mode);assert.equal(reply.ok,['ok','dup'].includes(mode),mode);
+  assert.equal(h.bridge.nurseryEggAction(h.intent(s,'collect'),grant.grant).called,false,mode);
+  assert.deepEqual(h.calls,[['collect','egg']]);
+ }
+});

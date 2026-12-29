@@ -23,7 +23,8 @@
     if(npc&&raw.filter(m=>!prior.has(m.uid)&&m.id&&targets.has(m.id)&&m.ot===npc&&!!m.shiny===!!w.shiny&&m.level===w.level&&m.caughtAt>=log.at&&m.caughtAt<=log.at+5000).length===1)return true;
     // No individual survives a duplicate. Require an actual increment of this
     // target's native catch ledger; unrelated trades or money are not proof.
-    return allowDex&&[...targets].some(id=>nonnegative(w.beforeDex?.[id])&&nonnegative(dexCount(s,id))&&dexCount(s,id)>w.beforeDex[id]);
+    return allowDex&&nonnegative(w.beforeTrades)&&nonnegative(s?.stats?.trades)&&s.stats.trades===w.beforeTrades+1&&
+      [...targets].some(id=>nonnegative(w.beforeDex?.[id])&&nonnegative(dexCount(s,id))&&dexCount(s,id)>w.beforeDex[id]);
   }
   function targetCounts(ns,s,w){
     const ids=new Set([w.want,w.receive].filter(positive));

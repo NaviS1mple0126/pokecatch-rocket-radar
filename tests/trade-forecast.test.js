@@ -117,3 +117,26 @@ if(process.env.PCG_TRADE_NATIVE_OLD_BUNDLE&&process.env.PCG_TRADE_NATIVE_BUNDLE)
  delete a.WORLD_TRADE.SHINY_MYST.POP;delete b.WORLD_TRADE.SHINY_MYST.POP;assert.deepEqual(a,b);
  const myst={...order(1),myst:true,no:true,dem:1};assert.equal(estimate(myst,market,'cd5ebdd3b7'),null);assert.equal(speedyReturn(myst,market,'cd5ebdd3b7',myst.at,0),false);
 });
+
+test('原生退回日志先于入包：未见原 UID 时只显示待确认，不能声称已退费',()=>{
+ const h=nurseryHarness({build:'a1d85fb417'}),ns=h.namespace,at=Date.now()-60000,id='world-'+at;
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};ns.WorldTrade=market;
+ const mon={id:10,uid:'out',shiny:true,level:25},o={id,at,expires:at+7200000,world:true,mon,want:1,paid:75000,tx:10,tp:0,sure:false};
+ h.set({...h.get(),stats:{trades:2},worldOuts:[o],tradeLog:[]});assert.equal(h.bridge.tradeNotice().offers.length,1);
+ h.advance(1);const log={tid:id,step:'world-back',uid:mon.uid,id:mon.id,shiny:true,at:h.native.Date.now()};
+ h.set({...h.get(),worldOuts:[],tradeLog:[log]});assert.equal(h.bridge.tradeNotice().recent[0].outcome,'unknown');
+ h.set({...h.get(),mons:[...h.get().mons,mon]});const row=h.bridge.tradeNotice().recent[0];
+ assert.equal(row.outcome,'restored');assert.equal(row.refunded,undefined);assert.deepEqual(h.calls,[]);
+});
+test('仅有账本增长不能把其它捕获当成交；确切新个体或唯一交易计数才核实',()=>{
+ const h=nurseryHarness({build:'a1d85fb417'}),ns=h.namespace,at=Date.now()-60000,id='world-'+at;
+ ns.App.current='trade';ns.CONFIG.WORLD_TRADE={ON:true};ns.WorldTrade={...market,trainerFor:()=>({name:'NPC'})};
+ const given={id:10,uid:'out',shiny:true,level:25},o={id,at,expires:at+7200000,world:true,mon:given,want:1,tx:10,tp:0,sure:false,npc:{name:'NPC'}};
+ const old={id:1,uid:'old',shiny:true,level:25,ot:'NPC',caughtAt:h.native.Date.now()+1};
+ h.set({...h.get(),mons:[old],dex:{1:{caught:1}},stats:{trades:2},worldOuts:[o],tradeLog:[]});
+ h.bridge.tradeNotice();h.advance(1);const log={tid:id,step:'world-done',uid:given.uid,id:given.id,shiny:true,at:h.native.Date.now()};
+ h.set({...h.get(),worldOuts:[],tradeLog:[log],dex:{1:{caught:2}}});
+ assert.equal(h.bridge.tradeNotice().recent[0].outcome,'unknown','无新交易计数，旧个体和无关图鉴不能证明新交易');
+ h.set({...h.get(),stats:{trades:3}});assert.equal(h.bridge.tradeNotice().recent[0].outcome,'success');
+ assert.deepEqual(h.calls,[]);
+});

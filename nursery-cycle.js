@@ -25,6 +25,17 @@
   }
   // 原生孵化允许自动补进原始队伍，塔内实际战斗仍使用独立副本。
   // 只确认本次原生返回的新成员追加；不接受其它队伍、顺序或战斗变化。
+  // 原生可能把普通重复蛋转经验；只有实际新增同一成员或原生明确重复、且库存符合该分支，才确认。
+  function hatchReceipt(oldUids,save,egg,result){
+    const roster=save?.mons,mon=result?.mon;
+    if(!Array.isArray(roster)||!Array.isArray(oldUids)||!mon||!uid(mon.uid)||mon.id!==egg.id||typeof mon.shiny!=='boolean')return false;
+    const old=new Set(oldUids),now=new Set(roster.map(m=>m?.uid));
+    if(old.size!==oldUids.length||now.size!==roster.length||!oldUids.every(u=>uid(u)&&now.has(u))||old.has(mon.uid))return false;
+    // 若蛋 UID 已被其他库存个体占用，原生会保留新个体创建时生成的另一 UID。
+    if(!old.has(egg.uid)&&mon.uid!==egg.uid)return false;
+    if(result.duplicate===true)return mon.shiny===false&&result.id===mon.id&&now.size===old.size&&!now.has(mon.uid);
+    return result.duplicate==null&&now.size===old.size+1&&roster.includes(mon);
+  }
   function hatchTowerRosterIntact(before,after,c,result,oldUids){
     if(!before||!after||!c||!independentTower(c)||!Array.isArray(oldUids)||!result?.mon||result.duplicate)return false;
     const mon=result.mon,id=mon.uid;
@@ -320,5 +331,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={independentTower,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,hatchReceipt,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -23,6 +23,16 @@ const TASTE_WRITE='function @fn(@uid){const @mon=@get(@uid);if(!@mon||!@open()||
 const TASTE_DRAW='function @fn(@old,@roll=Math.random){const @possible=@order.filter(@k=>@k!==@old?.h),@down=@possible[Math.floor(@roll()*@possible.length)],@others=@order.filter(@k=>@k!==@down),@up=@others[Math.floor(@roll()*@others.length)];return{h:@down,up:{[@up]:Math.round(@base()*1e6)/1e6},sw:{},n:0}}';
 const RNG='(@domain,@index,@sub=0)=>@hash(`${@key()}|${@domain}|${@index}|${@sub}`)';
 const tasteCache=new WeakMap();
+// 只读抽取域同时依赖 trainer.since/id。函数文本相同不代表闭包仍属于当前账号。
+// 两个合成索引只用于当前读取的身份复核，不读取个体、库存或实际抽取序号。
+function tasteSeed(g){
+ const state=g.S,who=state?.trainer,roll=g.fixedRoll;
+ if(!who||!['number','string'].includes(typeof who.id)||!['number','string'].includes(typeof who.since))return false;
+ const key=who.since+':'+who.id;
+ for(const [index,sub] of [['compat:0',0],['compat:11',1]])
+  if(roll('taste',index,sub)!==seedHash(key+'|taste|'+index+'|'+sub))return false;
+ return g.S===state&&g.fixedRoll===roll&&who===state.trainer&&who.since+':'+who.id===key;
+}
 function taste(ns){
  try{
   const g=ns?.Game,t=ns?.TASTES,c=ns?.CONFIG?.TASTES,P=root.PCG_NATURE_PLANNER;
@@ -31,7 +41,7 @@ function taste(ns){
   if(!Object.entries({MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2}).every(([k,v])=>c[k]===v)||
     plain(t.ORDER)!==plain(P.ORDER)||!P.ORDER.every(k=>t.ITEM?.[k]===P.ITEM[k]))return false;
   const old=tasteCache.get(ns);
-  if(old&&refs.every((x,i)=>x===old.refs[i]))return old.ok;
+  if(old&&refs.every((x,i)=>x===old.refs[i]))return old.ok&&tasteSeed(g);
   // 模块替换须重新核实；失败不保留旧证明。
   const finish=ok=>(tasteCache.set(ns,{refs,ok}),ok);
   const rng=name(g.fixedRoll),get=name(g.getMon),base=name(t.BASE);
@@ -56,7 +66,7 @@ function taste(ns){
     if(plain(detached)!==plain(input)||plain(result?.t??null)!==plain(expected))return finish(false);
    }
   }
-  return finish(true);
+  return finish(true)&&tasteSeed(g);
  }catch{return false;}
 }
 // 家族余量是当前原生只读查询的交叉核对。真实余量还由 family() 对每个家族的

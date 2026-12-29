@@ -1,0 +1,44 @@
+// 五份审查过的历史包仅在独立游戏副本初始化。开发者工具，不进入发布包。
+/* openHistoricalGame(file, syntheticSave, {modules:['candy-planner.js']}) 返回 {sha,runJSON}。
+ * runJSON 接收测试作者提供的表达式文本；回传结构化 JSON，不回传原生函数/引用。
+ * fullModules:true 复用 sourceWithoutStartup 保留真实 App/Screens，仍使用惰性 DOM，不是视觉真机测试。
+ * T.Game/S、runtime.restore(JSON.stringify(fixture))、runtime.clock.raidTime 在副本内部；
+ * 宿主不应把用户存档/凭据传入。使用仓库的离线 Game 副本，非真实 DOM、云或网络。
+ * 保留环境组装/接口定位，关闭战斗加速改写。vm 本身不是通用的不可信程序安全边界，
+ * 只在无敏感权限的测试环境执行固定完整摘要的代码，绝不用于执行未知上传内容。 */
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const hashes=new Set([
+ '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
+ 'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
+ 'a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623',
+ 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
+ 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
+const root=path.resolve(__dirname,'..');
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false}={}){
+ assert(fs.statSync(file).size<12000000,'原包超过上限');
+ const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
+ const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
+ const run=(src)=>vm.runInContext(src,c,{timeout:60000,displayErrors:false});
+ const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+ // 不传入任何宿主对象/函数；测试数据和脚本均通过字符串进入，不暴露 process、require、真实存储或联网能力。
+ run(`globalThis.window=globalThis.self=globalThis;globalThis.AbortController=class{constructor(){this.signal={addEventListener(){}}}abort(){}};
+ let nonce=0;globalThis.crypto={randomUUID:()=>"00000000-0000-4000-8000-"+String(++nonce).padStart(12,"0"),getRandomValues:a=>a.fill(1)};
+ globalThis.URL=class{constructor(href){this.href=href;this.host=this.hostname='pokecatch-online.netlify.app';this.protocol='https:';this.origin=this.protocol+'//'+this.host;this.pathname='/';this.search=this.hash=''}};
+ globalThis.structuredClone=x=>JSON.parse(JSON.stringify(x));`);
+ if(fullModules)run(`globalThis.URLSearchParams=class{constructor(s){if(s)throw Error('此隔离验证不接受查询参数')}get(){return null}has(){return false}};
+ globalThis.MessageChannel=class{constructor(){this.port1={postMessage(){},start(){},close(){}};this.port2={...this.port1}}};`);
+ for(const f of ['sandbox/raidlab-runtime.js',...(fullModules?['sandbox/offline-compat.js']:[]),...modules]){
+  assert.match(f,/^[a-z][a-z0-9/-]*\.js$/);let text=read(f);
+  if(fullModules&&f==='sandbox/raidlab-runtime.js'){
+   const anchor='if(ui){';assert.equal(text.split(anchor).length,2,'UI 裁剪锚点变化');
+   text=text.replace(anchor,'if(false){');
+  }
+  run(text);
+ }
+
+ c.raw=new TextDecoder('utf-8',{fatal:true}).decode(raw);c.save=JSON.stringify(fixture);c.build=sha.slice(0,10);
+ run('specializeRaid=x=>x;const runtime=boot('+(fullModules?'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)':'raw')+',save);runtime.restore(save);');
+ return {sha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))}};
+}
+module.exports={openHistoricalGame};

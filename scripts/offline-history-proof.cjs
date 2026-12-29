@@ -68,19 +68,41 @@ function browserHarness(){
   const receipt=(save,id)=>{const m=getActual(save,id);return {received:!!m,id:m?.id??null,uid:m?.uid??null,zoneAt:save?.zoneWins?.[id]?.at??null,caughtAt:m?.caughtAt??null,where:m?.where??null,tries:m?.tries??null,caught:save?.stats?.caught??null,legTries:save?.legTries?.[id]??null}};
   const nativeReceipt=r=>r.received&&r.caughtAt>anchor&&typeof r.where==='string'&&r.tries>0&&r.caught>0&&r.legTries==null;
   function cleanNative(s){return {...s,lastTick:anchor+duration}} // 合成标题回页传输时刻；捕获/UID/zoneWins完全来自原生副本。
-  async function buildOne(name,sha,boot,vendor,app) {
+  async function buildOne(name,sha,bootTemplate,vendorBytes,appBytes,bootSrc,vendorName) {
     const result={name,sha,anchor,fixture:'普通神兽150 Lv100、6只Rank5异色非传说、自建隔离存档；挑战阶段64602负例',boot:'当前公开模板+合成历史脚本地址，不是历史 boot 原件',vendor:'当前核验 vendor、不是历史 vendor 关联证明'};
-    const bundle={version:name,html:boot,scripts:[vendor,app],compatibility:PCG_OFFLINE_COMPAT.inspect(app)};
+    let bundle;
+    const app=new TextDecoder('utf-8',{fatal:true}).decode(appBytes);
+    const appUrl=publicRoot+'/bundle/'+name,vendorUrl=publicRoot+'/bundle/'+vendorName;
+    const manifest=bootSrc.replace(/https:\/\/[^"'\s]+\/bundle\/app\.[a-f0-9]{10}\.js/g,appUrl)
+      .replace(/https:\/\/[^"'\s]+\/bundle\/vendor-supabase\.[a-f0-9]{10}\.js/g,vendorUrl);
+    const requests=[],fetcher=async(url,options)=>{
+      assert(options.credentials==='omit'&&options.redirect==='error','匿名静态资源边界失效');
+      requests.push(url);
+      if(url===publicRoot+'/boot.js')return new Response(manifest);
+      if(url===appUrl)return new Response(appBytes);
+      if(url===vendorUrl)return new Response(vendorBytes);
+      throw Error('意外资源地址 '+url);
+    };
     async function checked(section,fn){try{result[section]={ok:true,...await fn()}}catch(error){result[section]={ok:false,error:String(error?.message||error)}}}
     let oracle=null,forecast=null;
+    await checked('prepare',async()=>{
+      bundle=await PCG_OFFLINE_ENGINE.prepare(publicRoot,fetcher,undefined,{app:appUrl,vendor:vendorUrl});
+      assert(bundle.version===name&&bundle.html===bootTemplate,'来源构建或模板错误');
+      const probe=await PCG_OFFLINE_ENGINE.probe(bundle);
+      assert(probe.checked&&probe.version===name,'独立合成兼容自检未通过');
+      let refused=false;
+      try{await PCG_OFFLINE_ENGINE.prepare(publicRoot,fetcher,undefined,{app:publicRoot+'/bundle/app.1111111111.js',vendor:vendorUrl})}catch(e){refused=/构建/.test(e.message)}
+      assert(refused,'未知构建被错误允许');
+      return {version:bundle.version,protocol:bundle.compatibility.protocol,probe,requests};
+    });
     await checked('manual',async()=>{
-      const first=await manual(bundle,ordinary),second=await manual(bundle,ordinary);
+      assert(result.prepare.ok,'未核实手动准备入口');const first=await manual(bundle,ordinary),second=await manual(bundle,ordinary);
       const samples=[first,second].map(row=>({target:row.result.target,events:row.result.events.filter(e=>e.id===150),duration:row.result.duration,elapsed:row.result.elapsed,battles:row.result.battles,defeats:row.result.defeats,receipt:receipt(row.native,150)}));
       for(const row of samples)assert(row.target?.matches&&row.target.status==='captured'&&nativeReceipt(row.receipt)&&row.events.length===1&&row.battles>0,'普通神兽真实原生正向未证明 '+JSON.stringify(samples));
       oracle=first;return {samples};
     });
     await checked('negative',async()=>{
-      const row=await manual(bundle,challenge);const observation={target:row.result.target,events:row.result.events.filter(e=>e.id===64602),receipt:receipt(row.native,64602)};
+      assert(result.prepare.ok,'未核实手动准备入口');const row=await manual(bundle,challenge);const observation={target:row.result.target,events:row.result.events.filter(e=>e.id===64602),receipt:receipt(row.native,64602)};
       assert(observation.target?.matches&&!observation.receipt.received&&observation.events.length===0&&observation.target.status!=='captured','挑战不能假报捕获');
       let blocked=false,reason='';
       try{await raid(app,challenge,{id:64602,target:{kind:'zone',id:64602,foe:64602,chroma:true},cut:duration})}catch(e){blocked=true;reason=e.message}
@@ -105,16 +127,16 @@ function browserHarness(){
     return result;
   }
   window.runHistory=async config=>{
-    const bootSrc=await (await fetch('history-data/boot.txt')).text(),vendor=await (await fetch('history-data/'+config.vendor)).text();
+    const bootSrc=await (await fetch('history-data/boot.txt')).text(),vendorBytes=await (await fetch('history-data/'+config.vendor)).arrayBuffer();
     const templates=[...bootSrc.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
     assert(templates.length===1&&!templates[0][1].includes('${'),'公开模板无法核对');
     const html=templates[0][1].replace(/\\([`\\$])/g,'$1');
     const rows=[];
     for(const item of config.apps){
-      const app=await (await fetch('history-data/'+item.name)).text();
-      try{rows.push(await buildOne(item.name,item.sha,html,vendor,app))}
+      const appBytes=await (await fetch('history-data/'+item.name)).arrayBuffer();
+      try{rows.push(await buildOne(item.name,item.sha,html,vendorBytes,appBytes,bootSrc,config.vendor))}
       catch(e){rows.push({name:item.name,sha:item.sha,error:String(e?.message||e)})}
-      window.historyProgress=rows.map(row=>({name:row.name,manual:row.manual?.ok,negative:row.negative?.ok,autoNative:row.autoNative?.ok,controller:row.controller?.ok,error:row.error}));
+      window.historyProgress=rows.map(row=>({name:row.name,prepare:row.prepare?.ok,manual:row.manual?.ok,negative:row.negative?.ok,autoNative:row.autoNative?.ok,controller:row.controller?.ok,error:row.error}));
     }
     return rows;
   };
@@ -142,7 +164,7 @@ function controllerHarness(){
           querySelectorAll:sel=>sel==='button.ti-go'&&title?[go]:[],querySelector:sel=>!title&&sel.includes('button[data-screen]')?{}:null},
         Date:Clock,location:{href:url,origin:'https://pokecatch-online.app',pathname:'/',reload(){reloads++}},
         localStorage:{getItem:()=>JSON.stringify(save)},chrome:{storage:{local:storage}},
-        navigator:{locks:{request:async(n,o,run)=>run({})}},setInterval(){},clearInterval(){},setTimeout:fastTimer,clearTimeout,addEventListener(){},dispatchEvent(){},CustomEvent,
+        navigator:{locks:{request:async(n,o,run)=>run({})}},setInterval(){},clearInterval(){},setTimeout:fastTimer,clearTimeout:window.clearTimeout.bind(window),addEventListener(){},dispatchEvent(){},CustomEvent,
         PCG_SAVE:{read:()=>save,raw:()=>JSON.stringify(save)},PCG_NATIVE_NAVIGATION:{captureStatus:()=>({lost:false,cloud:false,catchup:false,simulating:false})},
         PCG_RAID_POOL:{verify:async()=>sha,identity:()=>sha,pool:async()=>[{task:async(name)=>{assert(name==='away','未知模拟调用');return forecast}}],disposePool(){}},
         PCG_UPDATE_UI:{riskAccepted:()=>true}
@@ -152,9 +174,13 @@ function controllerHarness(){
         await context.PCG_OFFLINE_AUTO_V2_API.tick();
         for(let i=0;i<4;i++){now+=1000;await context.PCG_OFFLINE_AUTO_V2_API.tick()}
         const q=data[Q],j=data[JOB];
-        assert(clicks===1&&reloads===0,'重复继续或刷新: '+mode+':'+clicks+'/'+reloads);
-        if(mode==='confirmed')assert(!j&&q?.index===1&&q.lastCapture?.id===target.id,'真实原生回执未能推进扫荡');
-        else assert(j&&q?.index===0,'未知/错账号/错目标错误推进队列');
+        const panel=document.getElementById('pc-offline-auto-v2-overlay')?.shadowRoot;
+        const diagnostic={mode,clicks,reloads,phase:j?.phase,error:j?.error||panel?.getElementById('error')?.textContent||null,
+          status:panel?.getElementById('status')?.textContent||null,buttonVisible:!!go.getClientRects().length,
+          auth:context.PCG_OFFLINE_AUTO_V2_API.cfg?.on,normalEvidence:!!j?.normalEvidence};
+        assert(clicks===1&&reloads===0,'继续未发或重复刷新: '+JSON.stringify(diagnostic));
+        if(mode==='confirmed')assert(!j&&q?.index===1&&q.lastCapture?.id===target.id,'真实原生回执未能推进扫荡 '+JSON.stringify({...diagnostic,queueIndex:q?.index}));
+        else assert(j&&q?.index===0,'未知/错账号/错目标错误推进队列 '+JSON.stringify({...diagnostic,queueIndex:q?.index}));
         reports.push({mode,clicks,reloads,phase:j?.phase||null,index:q?.index,receipt:!!data['pcg.offlineAutoReceipt.v1']});
       }finally{go.remove();document.getElementById('pc-offline-auto-v2-overlay')?.remove()}
     }
@@ -179,7 +205,7 @@ async function main(){
   const host=file('sandbox/raidlab-host.js'),h=fs.readFileSync(host,'utf8');
   assert(h.includes('port.postMessage({token,id:d.id,result});'));
   fs.writeFileSync(host,h.replace('port.postMessage({token,id:d.id,result});','port.postMessage({token,id:d.id,result,...(d.name==="away"?{native:JSON.parse(JSON.stringify(T.Game.S))}:{})});'));
-  fs.writeFileSync(file('history.html'),'<!doctype html><meta charset="utf-8"><title>历史构建离线隔离验证</title><script src="sandbox/offline-compat.js"></script><script src="history-controller.js"></script><script src="history-harness.js"></script>');
+  fs.writeFileSync(file('history.html'),'<!doctype html><meta charset="utf-8"><title>历史构建离线隔离验证</title><script src="offline-state.js"></script><script src="sandbox/offline-compat.js"></script><script src="offline-engine.js"></script><script src="history-controller.js"></script><script src="history-harness.js"></script>');
   const replaceRoot=src=>src.replace(/\}\)\(typeof window\s*!==\s*'undefined'\s*\?\s*window\s*:\s*globalThis\);\s*$/,'})(context);');
   const sources=['offline-preferences.js','legend-sweep.js','offline-auto-v2.js'].map(name=>{
     const source=fs.readFileSync(file(name),'utf8'),changed=replaceRoot(source);assert.notEqual(source,changed);return changed;
@@ -211,7 +237,7 @@ async function main(){
     const report={fixture:'独立 Chrome 扩展不透明沙盒；无真实账号，历史原包不写入结果；控制器合成标题传输',bootSha:digest(boot),vendorSha:vendor.sha,rows};
     const output=process.env.PCG_HISTORY_REPORT||path.join(temp,'report.json');
     fs.writeFileSync(output,JSON.stringify(report,null,2));console.log('HISTORY_REPORT',output,JSON.stringify(report));
-    assert(rows.every(row=>['manual','negative','autoNative','controller'].every(k=>row[k]?.ok)),'存在未通过的历史路径');
+    assert(rows.every(row=>['prepare','manual','negative','autoNative','controller'].every(k=>row[k]?.ok)),'存在未通过的历史路径');
     await call('Browser.close');
   }finally{ws?.close();browser.kill();console.log('隔离测试目录：'+temp);}
 }

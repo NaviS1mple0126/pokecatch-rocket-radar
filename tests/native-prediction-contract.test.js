@@ -2,17 +2,24 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const P=require('../nature-planner.js'),C=require('../native-prediction-contract.js');
 const config={MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2,FLAVORS:{atk:'spicy',def:'sour',spa:'dry',spd:'bitter',spe:'sweet'}};
-function tasteFixture(change=value=>value){
+function tasteFixture(change=value=>value,state={trainer:{since:7,id:41}}){
  // Deliberately synthetic functions; only draw/feed run, never the consuming handler.
- const realm={P,config},code='const order=P.ORDER,base=()=>P.forecast({uid:"test",td:0,taste:null},()=>0,1)[0].taste.up.def;'+
+ // 与生产模块独立的原生种子夹具（同文件的已审查合成样本）。不共享预期结果。
+ const algo=outcomeFixture(),hash=algo.slice(algo.indexOf('salts=['),algo.indexOf('const seed='));
+ const realm={P,config,state},code='const order=P.ORDER,base=()=>P.forecast({uid:"test",td:0,taste:null},()=>0,1)[0].taste.up.def;'+
  'function draw(old,r=Math.random){const valid=order.filter(k=>k!==old?.h),down=valid[Math.floor(r()*valid.length)],other=order.filter(k=>k!==down),up=other[Math.floor(r()*other.length)];return{h:down,up:{[up]:Math.round(base()*1e6)/1e6},sw:{},n:0}}'+
- 'const hash=()=>.2,seed=()=>"fixture",rng=(domain,index,sub=0)=>hash(`${seed()}|${domain}|${index}|${sub}`);'+
+ 'const '+hash+'const seed=()=>state.trainer.since+":"+state.trainer.id,rng=(domain,index,sub=0)=>hash(`${seed()}|${domain}|${index}|${sub}`);'+
  'function get(uid){throw Error("must not consume");}function use(uid){const mon=get(uid);if(!mon||!open()||count("mystery-candy")<=0||bag(mon))return null;const old=mon.taste||null,td=Math.max(0,Math.floor(+mon.td||0));let sub=0;mon.taste=ns.TASTES.draw(old,()=>rng("taste",`${mon.uid}:${td}`,sub++)),mon.td=td+1,spend("mystery-candy",-1);const trim=tidy(mon);return save(),{taste:mon.taste,before:old,trim:trim}}'+
- 'const ns={CONFIG:{TASTES:config},Game:{getMon:get,fixedRoll:rng,useMystery:use},TASTES:{ORDER:order,ITEM:P.ITEM,BASE:base,draw,feed:(t,k)=>({t:P.feed(t,k)}),valid:()=>true,mult:(t,k)=>P.multipliers(t)[k],natureOf:P.natureOf}};ns';
+ 'const ns={CONFIG:{TASTES:config},Game:{S:state,getMon:get,fixedRoll:rng,useMystery:use},TASTES:{ORDER:order,ITEM:P.ITEM,BASE:base,draw,feed:(t,k)=>({t:P.feed(t,k)}),valid:()=>true,mult:(t,k)=>P.multipliers(t)[k],natureOf:P.natureOf}};ns';
  return vm.runInNewContext(change(code),realm);
 }
 test('未知构建性格仅验证原生抽取合同；改名仍有效，抽取域/次数、算法/配置改变拒绝',()=>{
  const a=tasteFixture();assert.equal(C.taste(a),true);
+ // 缓存已命中后，Game.S 切换但随机源捕获了旧存档；旧写法只查函数文本。
+ const old=a.Game.S;a.Game.S={trainer:{since:3,id:'new'}};assert.equal(C.taste(a),false);
+ a.Game.S=old;assert.equal(C.taste(a),true);
+ assert.equal(C.taste(tasteFixture(s=>s.replace('hash(`${seed()}|','hash(`wrong|'))),false);
+ assert.equal(C.taste(tasteFixture(s=>s.replace('seed=()=>state.trainer.since+":"+state.trainer.id','seed=()=>"old:account"'))),false);
  assert.equal(C.taste(tasteFixture(s=>s.replaceAll('mon','individual').replaceAll('rng','dice'))),true);
  assert.equal(C.taste(tasteFixture(s=>s.replace('spend("mystery-candy",-1)','anotherSpend("mystery-candy",-1)'))),true,'与预测无关的消费处理变化不阻断只读');
  for(const [from,to] of [['"taste",`${mon.uid}','"egg",`${mon.uid}'],['sub++','++sub'],['r()*other.length','r()*valid.length'],['},sw:{},n:0','},sw:{},n:1']]){
@@ -57,12 +64,14 @@ if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('真实审核游戏构建蛋闪与
  const sys={CONFIG:{TASTES:config}},realm={t:sys,Rs:sys};
  const i=s.indexOf('=t.CONFIG.TASTES'),a=s.lastIndexOf('(()=>{const a',i),end=s.indexOf('.SaveWire=function(){',i),j=s.lastIndexOf('})()',end);vm.runInNewContext(s.slice(a,j+4),realm,{timeout:500});
  const start=s.indexOf('.Game={get S(){return'),q=k=>s.slice(start,start+4500).match(new RegExp('(?:^|,)'+k+':([\\w$]+)'))[1],rng=q('fixedRoll'),use=q('useMystery'),get=q('getMon'),ri=s.lastIndexOf(rng+'=(',start),re=s.indexOf(';function ',ri),ui=s.lastIndexOf('function '+use+'(',start),ue=s.indexOf('const ',s.indexOf('trim:',ui)+5);
- sys.Game=vm.runInNewContext('const '+s.slice(ri,re)+';'+s.slice(ui,ue)+';({fixedRoll:'+rng+',useMystery:'+use+',getMon:function '+get+'(){}})',realm,{timeout:500});
+ const root=s.slice(start,start+100).match(/get S\(\)\{return ([\w$]+)\}/)[1],salt=s.lastIndexOf('=[24348,41597,15337,49222];',ri),rs=s.lastIndexOf(',',salt-1);
+ const state={trainer:{id:'fixture',since:7}};realm[root]=state;realm.fixtureSave=state;
+ sys.Game=vm.runInNewContext('const '+s.slice(rs+1,re)+';'+s.slice(ui,ue)+';({S:fixtureSave,fixedRoll:'+rng+',useMystery:'+use+',getMon:function '+get+'(){}})',realm,{timeout:500});
  assert.equal(C.taste(sys),true);
 });
 
 test('未知构建性质预测通过实际双世界桥显示，保留个体库存且不授权自动培养',()=>{
- const {nurseryHarness}=require('./native-navigation-harness.cjs'),h=nurseryHarness({build:'13579abcde'}),ns=h.namespace,g=ns.Game,s=h.get(),fake=tasteFixture();
+ const {nurseryHarness}=require('./native-navigation-harness.cjs'),h=nurseryHarness({build:'13579abcde'}),ns=h.namespace,g=ns.Game,s=h.get(),fake=tasteFixture(undefined,s);
  for(const file of ['native-prediction-contract.js','nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),h.native);
  ns.CONFIG.TASTES={...config};ns.TASTES=fake.TASTES;ns.FORMS.baseOf=id=>id;g.DEX={4:{}};g.tastesOpen=()=>true;g.bagOk=()=>null;g.itemCount=k=>s.items[k]??0;
  g.getMon=function get(u){return s.mons.find(m=>m.uid===u);};g.fixedRoll=fake.Game.fixedRoll;g.useMystery=fake.Game.useMystery;g.feedTaste=()=>{throw Error('must not feed');};

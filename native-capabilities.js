@@ -131,7 +131,11 @@ function xpReader(ns,save){
   const required={johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35};
   if(!c.REGION_XP||Object.keys(c.REGION_XP).length!==Object.keys(required).length||!Object.entries(required).every(([k,v])=>c.REGION_XP[k]===v))return null;
   const region=new Map();
-  for(const r of regs){if(!r||typeof r.key!=='string'||region.has(r.key)||(r===regs[0]||r.base)&&(!Array.isArray(r.ace)||!Number.isFinite(r.ace[1])||r.ace[1]<=0)||
+  for(const r of regs){
+   // 原生地区表的尾部包含只有展示信息的未开放世代；原生 find(key) / filter(base) 均忽略它们。
+   if(r&&r!==regs[0]&&typeof r==='object'&&['key','base','ace','open','xp'].every(k=>!(k in r))&&Object.keys(r).length===3&&
+    ['name','gen','color'].every(k=>Object.hasOwn(r,k))&&typeof r.name==='string'&&typeof r.gen==='string'&&typeof r.color==='string')continue;
+   if(!r||typeof r.key!=='string'||region.has(r.key)||(r===regs[0]||r.base)&&(!Array.isArray(r.ace)||!Number.isFinite(r.ace[1])||r.ace[1]<=0)||
     r.base!=null&&(!nat(r.base)||r.base<0)||r.xp!=null&&(!Number.isFinite(r.xp)||r.xp<=0))return null;region.set(r.key,r);}
   let active;if(save.link?.side==='from')active=region.get(save.link.from);
   else{let n=save.adv.unlocked;const at=i=>region.get(chs[i]?.reg||'kanto');while(n>0){const here=at(n);if(!here)return null;if(here.open)break;n--;}active=at(n);}

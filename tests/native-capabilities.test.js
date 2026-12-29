@@ -129,6 +129,16 @@ test('经验独立合同：两个地区、多段成长、全阶级和上限、�
  }
  const other=source.replace('sim&&find(key)||t.FriendLend','t.FriendLend');assert.ok(A.xpProof(other));assert.equal(A.ownedProof(source.replace('mon.uid===key','mon.id===key')),null);
 });
+test('原生地区表尾部的未开放世代只是装饰：不抹去糖果经验；异常条目仍不可用',()=>{
+ const {s,ns}=xpFixture(),rows=ns.STORY.REGIONS,placeholder={name:'Alola',gen:'VII',color:'#ee8130'};
+ const expected=A.xpReader(ns,s)({level:11,rank:0,xp:5});
+ rows.push(placeholder);assert.deepEqual(A.xpReader(ns,s)({level:11,rank:0,xp:5}),expected);
+ for(const malformed of [{...placeholder,base:20},{...placeholder,open:true},{...placeholder,xp:2},{...placeholder,ace:[1,2]},
+  Object.assign(Object.create({base:20}),placeholder),{},null]){
+  rows.push(malformed);assert.equal(A.xpReader(ns,s),null);rows.pop();
+ }
+ s.link={from:'Alola',side:'from'};assert.equal(A.xpReader(ns,s),null);
+});
 test('玩家的糖果名单：只读经验进度接入实际库存入口；没有培养授权，等级和道具维持原样',()=>{
  const {ns,s}=xpFixture(),model=fixture(s),mon={uid:'synthetic',id:4,rank:0,level:1,xp:3,shiny:false};
  Object.assign(s,{mons:[mon],team:[mon.uid],items:{'rare-candy':4},link:{side:'from',from:'kanto'}});

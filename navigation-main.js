@@ -346,10 +346,10 @@
     if(typeof game.hatchEgg!=='function')return reject('原生孵化入口不可用');
     // 与原按钮相同的原生孵化业务函数；在同步重核对之后调用一次，跳过纯展示动画而非奖励/保存。
     try{
-      const route=nurseryRouteProof(c),oldMonUids=c.adv.tower?c.save.mons.map(m=>m.uid):null;
+      const route=nurseryRouteProof(c),oldMonUids=c.save.mons.map(m=>m.uid);
       const result=game.hatchEgg(request.uid),after=context(),remaining=after?.save?.pension?.eggs?.map(e=>e.uid);
       const intact=nurseryRouteIntact(route,after)||root.PCG_NURSERY_CYCLE?.hatchTowerRosterIntact(route,nurseryRouteProof(after),after,result,oldMonUids);
-      const exact=!!result&&!result.error&&after&&intact&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
+      const exact=!!result&&!result.error&&after&&intact&&root.PCG_NURSERY_CYCLE?.hatchReceipt(oldMonUids,after.save,egg,result)&&scope(after.save)===request.scope&&after.save.stats?.hatched===hatched+1&&
         Array.isArray(remaining)&&remaining.length<=4&&remaining.every(nurseryUid)&&new Set(remaining).size===remaining.length&&!remaining.includes(request.uid)&&
         oldEggs.filter(u=>u!==request.uid).every(u=>remaining.includes(u));
       if(!exact){nurseryGrant=null;return {available:true,called:true,ok:false};}
@@ -816,15 +816,21 @@
     const raw=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(Boolean),own=[],offerIds=new Set(),uids=new Set();
     if(save.worldOuts!=null&&!Array.isArray(save.worldOuts)||raw.length>20)return inactive();
     const offerId=id=>typeof id==='string'&&/^world-\d{1,16}$/.test(id);
+    const stock=new Map((root.PCG_TRADE_NATIVE?.stockOf(save)||[]).filter(m=>nurseryUid(m?.uid)).map(m=>[m.uid,m]));
+    const trades=Number.isSafeInteger(save.stats?.trades)&&save.stats.trades>=0?save.stats.trades:null;
+    const ownedById=new Map();for(const m of stock.values()){if(!ownedById.has(m.id))ownedById.set(m.id,[]);ownedById.get(m.id).push(m.uid);}
     for(const o of raw){
       if(!o?.world)continue;
       if(!offerId(o.id)||offerIds.has(o.id)||!nurseryUid(o.mon?.uid)||uids.has(o.mon.uid)||!positive(o.mon.id))return inactive();
       offerIds.add(o.id);uids.add(o.mon.uid);
       own.push(project(o));
       const want=positive(o.want)?o.want:positive(o.anyId)?o.anyId:null,old=tradeNoticeWatch.get(o.id),same=old?.uid===o.mon.uid&&old.give===o.mon.id&&old.want===want;
-      tradeNoticeWatch.set(o.id,{id:o.id,uid:o.mon.uid,give:o.mon.id,want,shiny:!!o.mon.shiny,level:o.mon.level,npc:o.npc?.name,paid:same?old.paid:o.paid,at:same?old.at:now,beforeDex:same&&(save.tradeLog||[]).some(l=>l.tid===o.id&&l.uid===o.mon.uid&&l.at>=old.at)?old.beforeDex:root.PCG_TRADE_NATIVE?.targetCounts(namespace,save,{want}),lastSeen:now});
+      const settling=same&&(save.tradeLog||[]).some(l=>l.tid===o.id&&l.uid===o.mon.uid&&l.at>=old.at);
+      const beforeDex=settling?old.beforeDex:root.PCG_TRADE_NATIVE?.targetCounts(namespace,save,{want});
+      const beforeOwned=settling?old.beforeOwned:Object.keys(beforeDex||{}).flatMap(id=>ownedById.get(+id)||[]);
+      tradeNoticeWatch.set(o.id,{id:o.id,uid:o.mon.uid,give:o.mon.id,want,shiny:!!o.mon.shiny,level:o.mon.level,npc:o.npc?.name,at:same?old.at:now,beforeDex,beforeOwned,beforeTrades:settling?old.beforeTrades:trades,lastSeen:now});
     }
-    if(compat?.observeTrade?.(account,raw.filter(o=>o.world),own,namespace.CONFIG.WORLD_TRADE))for(const row of own){delete row.forecast;row.forecastReason=compatReason('trade');} const stock=new Map((root.PCG_TRADE_NATIVE?.stockOf(save)||[]).filter(m=>nurseryUid(m?.uid)).map(m=>[m.uid,m]));
+    if(compat?.observeTrade?.(account,raw.filter(o=>o.world),own,namespace.CONFIG.WORLD_TRADE))for(const row of own){delete row.forecast;row.forecastReason=compatReason('trade');}
     const logs=(Array.isArray(save.tradeLog)?save.tradeLog:[]).slice(-8);
     const tails=new Map();for(const l of logs)if(offerId(l?.tid)&&positive(l.at)&&l.at<=now&&nurseryUid(l.uid)&&positive(l.id))tails.set(l.tid,l);
     for(const [id,l] of tails){
@@ -836,10 +842,11 @@
       // done precedes putInMon and can be followed by fail. Keep the evidence across polls
       // and navigation. Exact recipient or that species' caught ledger covers evolution/XP.
       const verified=w&&Array.isArray(save.mons)&&!m&&root.PCG_TRADE_NATIVE?.postReceived(namespace,save,w,{...l,id,step:l.step},{allowDex:![...tradeNoticeWatch.values()].some(x=>x.id!==id&&x.want===w.want)});
-      const outcome=withdraw?'withdrawn':back?'restored':verified?'success':'unknown';
+      // 原生 world-back/fail/withdraw 先记录日志，随后才真正退回；只认对应原 UID。
+      const outcome=withdraw&&returned?'withdrawn':back&&returned?'restored':!back&&!withdraw&&verified?'success':'unknown';
       // On a cold start only an observed return/withdrawal with the returned UID is certain.
       if(!w&&(l.at<=tradeNoticeFloor||!(back||withdraw)||!returned))continue;
-      tradeNoticeRecent.set(id,{id,give:l.id,want:w?.want??null,shiny:!!l.shiny,outcome,at:l.at,...(back&&positive(w?.paid)?{refunded:w.paid}:{})});
+      tradeNoticeRecent.set(id,{id,give:l.id,want:w?.want??null,shiny:!!l.shiny,outcome,at:l.at});
     }
     for(const [id,w] of tradeNoticeWatch)if(!offerIds.has(id)&&now-w.lastSeen>120000)tradeNoticeWatch.delete(id);
     for(const [id,w] of tradeNoticeRecent)if(offerIds.has(id)||now-w.at>120000)tradeNoticeRecent.delete(id);
