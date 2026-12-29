@@ -1,0 +1,53 @@
+name: 7.1.12 offline recovery hotfix validation (no release)
+on:
+  push:
+    branches: ['dot/verify-7.1.13-20261229']
+permissions:
+  contents: read
+jobs:
+  windows-regression:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/restore-source-bytes.cjs
+      - run: node scripts/check.cjs
+      - name: Full regression
+        shell: pwsh
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          node --test --test-reporter=tap @cases
+          exit $LASTEXITCODE
+      - run: node scripts/package.cjs
+  chrome-offline:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/restore-source-bytes.cjs
+      - name: Official Chrome for Testing
+        shell: pwsh
+        run: |
+          $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
+          $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
+          if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-win64.zip'
+          $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
+          Invoke-WebRequest -Uri $chrome.url -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $install
+          "PCG_BROWSER_EXE=$install\chrome-win64\chrome.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - run: node --experimental-websocket scripts/browser-smoke.cjs --offline-target=capture
+      - run: node --experimental-websocket scripts/browser-smoke.cjs --offline-target=challenge
+      - run: node --experimental-websocket scripts/browser-smoke.cjs --navigation

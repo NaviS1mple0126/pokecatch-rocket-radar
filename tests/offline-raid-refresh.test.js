@@ -806,6 +806,83 @@ test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原�
  }
 });
 
+test('已停止的异色捕获可手动核对同一场，普通形态和轮换形态不重发继续',async()=>{
+ for(const [id,foe,forms] of [[721,721,false],[386,38602,true],[73831,73831,false]])for(const mode of ['ok','noLive','otherFoe','oldTick','cloud','lateCapture','captureAtWrite','otherScope','wrongForm','challenge','nodeMismatch','triesMismatch','limit','stop']){
+  const target={kind:'zone',id,foe,chroma:true};
+  const record={won:90000,tries:4},elite=forms?{cxf:{[foe]:record}}:{cx:record};
+  const h=harness({coordinated:true,title:false,onWrite:v=>{if(mode==='captureAtWrite'&&v[JOB]?.phase==='away')Object.assign(record,{uid:'new',caught:100001})},job:{id,foe,name:'异色神兽',target,phase:'recheck',
+    stoppedPending:true,continueIssued:true,tick:99000,attemptKey:'旧继续',roll:1,limit:mode==='limit'?1:3}});
+  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe,chroma:mode==='challenge'?1:2,elite:5},
+      nodes:[{id:mode==='nodeMismatch'?1:foe,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:elite}};
+  h.setSave(s);
+  const status={scope:mode==='otherScope'?'18:99|all':'17:42|all',lost:false,lockKnown:true,cloud:mode==='cloud',catchup:false,simulating:false,
+    chromaCapture:mode==='noLive'?null:{id,foe:mode==='otherFoe'?1:foe,tick:s.lastTick,forms:mode==='wrongForm'?!forms:forms,tries:mode==='triesMismatch'?3:4,won:90000}};
+  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status,scope:'17:42|all'});await h.runTick();
+  assert.equal(h.stats().reloads,0);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>status;
+  // 轮换形态的原生记录必须对应实际 cxf 子键，不能回退 cx；单形态也不得接受形态记录。
+  if(mode==='wrongForm'&&!forms)elite.cxf={[foe]:{won:90000,tries:4}};
+  const check=h.get('#resume').onclick();await flush();
+  for(let i=0;i<15;i++){
+    if(i===1&&mode==='lateCapture')Object.assign(record,{uid:'new',caught:100001});
+    if(i===1&&mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+    await h.advance();
+  }
+  await check;assert.equal(h.stats().clicks,0,id+' '+mode);assert.equal(h.stats().reloads,mode==='ok'?1:0,id+' '+mode);
+  if(mode==='ok'){assert.equal(h.data[JOB].tick,100000);assert.equal(h.data[JOB].roll,2);assert.equal(h.data[JOB].limit,3);assert.equal(h.data[JOB].attemptKey,null);}
+  else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
+ }
+});
+test('原生异色重核投影只读取精英5级捕获场，排除竞态、挑战和跨形态记录',()=>{
+ const h=require('./native-navigation-harness.cjs').harness();
+ let forms=false;h.namespace.LegendZones={get:id=>({id,...forms?{forms:[386,38602]}:{}}),chromaStage:()=>2};
+ for(const [id,foe,m] of [[721,721,{cx:{won:1000,tries:4}}],[386,38602,{cxf:{38602:{won:1000,tries:4}}}]]){
+  forms=id===386;
+  const set=(z={},e=m,flags={})=>h.set({...h.get(),lastTick:1234,elite:{[id]:e},adv:{...h.get().adv,pending:null,reward:null,event:null,...flags,
+    zone:{id,foe,elite:5,chroma:2,...z},nodes:flags.nodes||[{id:foe,zone:id,elite:5,chroma:2,shiny:true,type:'static'}]}});
+  set();assert.deepEqual(JSON.parse(JSON.stringify(h.bridge.captureStatus().chromaCapture)),{id,foe,tick:1234,forms,tries:4,won:1000});
+  for(const [z,e,flags] of [[{won:true}],[{chroma:1}],[{elite:4}],[{},forms?{cxf:{38602:{uid:'new'}}}:{cx:{uid:'new'}}],[{},{},{reward:{}}],[{},{},{nodes:[]}]]){
+   set(z,e,flags);assert.equal(h.bridge.captureStatus().chromaCapture,null);
+  }
+ }
+});
+test('异色重抽100次未捕获后停止并更换目标，已核实失败不再锁住新任务',async()=>{
+ const old={kind:'zone',id:721,foe:721,chroma:true},next={kind:'zone',id:150,foe:150,chroma:true};
+ const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'settle',returnPhase:'retry',continueIssued:true,
+   tick:99000,roll:100,limit:100,unchangedAt:96000}});
+ const stage=t=>({...h.save(),lastTick:100000,adv:{zone:{id:t.id,foe:t.foe,chroma:2,elite:5},nodes:[{id:t.foe,zone:t.id,type:'static',chroma:2,elite:5,shiny:true}]},
+   elite:{[t.id]:{cx:{won:90000,tries:100}}}});
+ h.setSave(stage(old));
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
+   chromaCapture:{id:721,foe:721,tick:100000,forms:false,won:90000,tries:100}});
+ await h.runTick();assert.equal(h.data[JOB].terminalMiss,true);assert.equal(h.data[JOB].phase,'failed');
+ await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);assert.equal(h.data[JOB],null);
+ h.setSave(stage(next));await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);
+ await h.runTick();assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,150);assert.equal(h.data[JOB].roll,0);
+});
+test('旧版已停止的异色任务只在确认换新目标时归档，不丢旧继续、不重发',async()=>{
+ for(const mode of ['ok','same','noLive','wrongScope','oldTick','challenge','race','archiveFail']){
+  const old={kind:'zone',id:721,foe:721,chroma:true},id=mode==='same'?721:150,t={kind:'zone',id,foe:id,chroma:true};
+  const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'recheck',stoppedPending:true,continueIssued:true,
+   attemptKey:'旧操作',tick:99000,roll:100,limit:100,error:'已停止；上次继续的结果待核实，只核对入包，不会重发'}});
+  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe:id,chroma:mode==='challenge'?1:2,elite:5},nodes:[{id,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:{cx:{won:90000,tries:4}}}};
+  h.setSave(s);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:mode==='wrongScope'?'18:55|all':'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
+   chromaCapture:mode==='noLive'?null:{id,foe:id,tick:s.lastTick,forms:false,won:90000,tries:4}});
+  if(mode==='archiveFail'){const set=h.c.chrome.storage.local.set;h.c.chrome.storage.local.set=async row=>{if(Object.keys(row).some(k=>k.startsWith('pcg.offlineAutoAbandoned')))throw Error('写失败');return set(row)};}
+  await h.runTick();
+  const maySwitch=['ok','race','archiveFail'].includes(mode);
+  if(maySwitch){assert.equal(h.get('#resume').textContent,'保留旧记录，继续当前目标');
+   const run=h.get('#resume').onclick();await flush();
+   for(let i=0;i<15;i++){if(mode==='race'&&i===1)s.adv.zone={...s.adv.zone,foe:999};await h.advance();}await run;
+  }
+  else assert.notEqual(h.get('#resume').textContent,'保留旧记录，继续当前目标',mode);
+  assert.equal(h.stats().clicks,0,mode);assert.equal(h.stats().reloads,0,mode);
+  const archived=h.data['pcg.offlineAutoAbandoned.v1:'+encodeURIComponent('17:42|all')];
+  if(mode==='ok'){
+   assert.equal(h.data[JOB],null);assert.equal(archived.length,1);assert.equal(archived[0].job.attemptKey,'旧操作');assert.equal(archived[0].job.target.id,721);assert.equal(archived[0].next.id,id);
+   await h.runTick();assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,id);assert.equal(h.data[JOB].roll,0);
+  }else{assert.equal(h.data[JOB].attemptKey,'旧操作',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);assert.equal(archived,undefined,mode);}
+ }
+});
 test('旧锁定计划缺构建或当前构建变化，复算同一存档而非沿用旧倒计时；失败保留',async()=>{
  for(const mode of ['unknown','changed','changedMiss']){
   const first=harness({ms:120000,steps:10});await first.runTick();const old=structuredClone(first.data[JOB]);
@@ -853,4 +930,41 @@ test('离线模拟途中发现新构建立即取消旧计算，保留任务且�
  assert.equal(typeof reject,'function');build='new-build';h.intervals.at(-1).fn();
  await pending;assert.ok(cancelled>0);assert.equal(h.data[JOB].phase,'recheck');assert.notEqual(h.data[JOB].conflict,true);
  assert.match(h.data[JOB].error,/构建已变化/);assert.equal(h.stats().clicks,0);
+});
+
+test('一次已结算未捕获后开始全新的重抽轮次，尚未发出的继续不会继承旧已发标志',async()=>{
+ const h=harness({coordinated:true,stage:2,ms:601000,adv:{zone:{id:999,won:true}}});
+ await h.runTick();h.elapse(4000);await h.runTick();
+ assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,1);
+ assert.equal(h.data[JOB].continueIssued,false);assert.equal(h.data[JOB].returnPhase,null);
+ await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
+ assert.equal(h.data[JOB],null);assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,1);
+});
+
+test('核对归档必须完整写入回读且再次确认活动任务，否则旧记录不得撤下',async()=>{
+ const rules=require('../offline-preferences.js'),t={kind:'zone',id:150,foe:150,normal:true},scope='17:42|all';
+ for(const mode of ['ok','writeFail','wrongReadback','oldChanged','newChanged','duplicate']){
+  const old={owner:'[42,17]',target:t,tick:99000,attemptKey:'old',continueIssued:true,stoppedPending:true};
+  const target={kind:'zone',id:721,foe:721,chroma:true};let data={},cleared=0,afterWrite=false;
+  const opts={old,target,scope,ready:()=>!(mode==='newChanged'&&afterWrite),stillCurrent:async()=>!(mode==='oldChanged'&&afterWrite),
+    get:async()=>mode==='wrongReadback'&&afterWrite?{}:structuredClone(data),
+    set:async row=>{if(mode==='writeFail')throw Error('写失败');Object.assign(data,structuredClone(row));afterWrite=true;},
+    clear:async()=>{cleared++},now:()=>100000};
+  if(mode==='duplicate')data['pcg.offlineAutoAbandoned.v1:'+encodeURIComponent(scope)]=[{job:old,at:99999,next:target}];
+  if(['writeFail','wrongReadback'].includes(mode))await assert.rejects(rules.archiveAbandoned(opts));
+  else assert.equal(await rules.archiveAbandoned(opts),['ok','duplicate'].includes(mode),mode);
+  assert.equal(cleared,['ok','duplicate'].includes(mode)?1:0,mode);
+  if(mode!=='writeFail')assert.equal(data['pcg.offlineAutoAbandoned.v1:'+encodeURIComponent(scope)].length,1,mode);
+ }
+});
+test('7.1.12旧未知任务切换到普通神兽时也须有较新落盘与原生确切静态捕获场',()=>{
+ const rules=require('../offline-preferences.js'),scope='17:42|all',id=150,target={kind:'zone',id,foe:id,normal:true};
+ const old={id:721,target:{kind:'zone',id:721,foe:721,chroma:true},tick:99000,stoppedPending:true};
+ const s={lastTick:100000,adv:{zone:{id,foe:id},nodes:[{type:'static',id,zone:id}]}};
+ const h=require('./native-navigation-harness.cjs').harness();h.namespace.LegendZones={get:id=>({id})};h.namespace.Game.owns=()=>false;
+ h.set({...h.get(),...s,adv:{...h.get().adv,...s.adv}});
+ const actual=JSON.parse(JSON.stringify(h.bridge.captureStatus().normalCapture));assert.deepEqual(actual,{id,foe:id,tick:100000});
+ const live={scope,lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,normalCapture:actual};
+ assert.equal(rules.switchedCapture(old,target,s,live,scope),true);
+ for(const [save,n] of [[{...s,lastTick:99000},live],[{...s,adv:{...s.adv,zone:{...s.adv.zone,chroma:1}}},live],[s,{...live,normalCapture:null}],[s,{...live,scope:'18:43|all'}]])assert.equal(rules.switchedCapture(old,target,save,n,scope),false);
 });
