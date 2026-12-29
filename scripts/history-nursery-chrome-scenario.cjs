@@ -2,7 +2,6 @@
 'use strict';
 async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance,inits,initErrors}){
  async function backgroundDirect(){
-  const waitFor=async(fn,name)=>{for(let i=0;i<320;i++){const x=fn();if(x)return x;await sleep(35);}throw Error('等待 '+name+' 超时');};
   const saved=()=>{const data=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY));return T.SaveWire?.unpack(data)??data;};
   const current=()=>game.S.pension,raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY);
   const app=()=>T.App.current==='adventure'&&document.querySelector('#screen-adventure.active');
@@ -10,21 +9,31 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   expect(app()&&typeof T.App.__historyFreeze==='function','实际原生后台页面或冻结入口缺失');
   T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG.PENSION)&&Object.isFrozen(game.DEX),'官方规则未实际冻结');
   let status;
-  await waitFor(()=>{status=N.compatStatus();N.nurseryCycle([],true);return status?.capabilities?.some(r=>r.capability==='nurseryExecute'&&r.state==='verified');},'当前源原生培育操作证明');
-  const scope=N.nurseryCycle([],true).scope,fresh=JSON.parse(JSON.stringify(seed));fresh.pension.open.slots=1;
+  const fresh=JSON.parse(JSON.stringify(seed));fresh.pension.open.slots=1;
   restore(fresh);game.S.adv.paused=true;T.App.refresh();
+  const scope=N.nurseryCycle([],true).scope;
+  // 原生重载会改变存档对象/授权世代；上次静态证明早批发布并不代表本次源已获得写权限。
+  // 与生产执行器一样先等实际 executionReady，再申请同一当前源的独立授权。
+  const currentProof=async()=>{
+   for(let i=0;i<850;i++){
+    const v=N.nurseryCycle([],true);status=N.compatStatus();
+    if(v?.scope===scope&&v.executionReady===true&&status?.capabilities?.some(r=>r.capability==='nurseryExecute'&&r.state==='verified'))return v;
+    await sleep(35);
+   }
+   throw Error('当前原生培育重新核验未就绪 '+JSON.stringify({status,gameFrozen:Object.isFrozen(game),configFrozen:Object.isFrozen(T.CONFIG),pensionFrozen:Object.isFrozen(T.CONFIG.PENSION),dexFrozen:Object.isFrozen(game.DEX),sameApp:!!app(),sandbox:game.inSandbox(),lock:T.TabLock.mine(),clock:T.Clock.sure,scope:N.nurseryCycle([],true)?.scope}));
+  };
   let q=[{uid:'bulb',target:100},{uid:'squirt',target:100}],parents=[],mode='train',feed=F.normalize();
   const plan=()=>{const v=N.nurseryCycle([...q,...parents].map(x=>x.uid),true,true);return C.plan({scope,queue:q,parents,mode,feed,collectEggs:true,enabled:true},{...v,userIdle:true,operationIdle:true,trackingIdle:true,offlineIdle:true},v.observedAt);};
-  const authorize=()=>{const g=N.nurseryArm(scope,q,true,parents,mode,feed);expect(g?.ok&&!g.readOnly,'无真实后台写凭证 '+JSON.stringify(g));return g.grant;};
+  const authorize=async()=>{await currentProof();const g=N.nurseryArm(scope,q,true,parents,mode,feed);expect(g?.ok&&!g.readOnly,'无真实后台写凭证 '+JSON.stringify({grant:g,status:N.compatStatus(),executionReady:N.nurseryCycle([],true)?.executionReady,gameFrozen:Object.isFrozen(game),pensionFrozen:Object.isFrozen(T.CONFIG.PENSION),dexFrozen:Object.isFrozen(game.DEX)}));return g.grant;};
   const egg=game.giftEgg(490);expect(egg?.uid,'真实固定赠蛋 oracle 缺失');advance(egg.hatchAt+1000);
-  let grant=authorize(),i=plan(),old=game.S.stats.hatched;
+  let grant=await authorize(),i=plan(),old=game.S.stats.hatched;
   expect(i.kind==='collect'&&i.uid===egg.uid,'后台精确收蛋未计划 '+JSON.stringify(i));
   let result=N.nurseryEggAction(i,grant);
   expect(result?.ok&&result.called&&saved().stats.hatched===old+1&&saved().mons.some(m=>m.uid===egg.uid&&m.id===490)&&app(),'后台真实收蛋持久回执失败 '+JSON.stringify(result));
   expect(N.nurseryEggAction(i,grant)?.called===false,'后台同蛋重复调用');
   i=plan();expect(i.kind==='add'&&i.uid==='bulb','后台训练首选缺失');
   result=N.nurseryAdd(i,grant);expect(result?.called&&result.ok&&saved().pension.mons[0].mon.uid==='bulb'&&app(),'后台原生入驻失败');
-  q=[{uid:'bulb',target:35},{uid:'squirt',target:100}];grant=authorize();i=plan();
+  q=[{uid:'bulb',target:35},{uid:'squirt',target:100}];grant=await authorize();i=plan();
   expect(i.kind==='remove'&&i.uid==='bulb','后台达标取回未规划 '+JSON.stringify(i));
   result=N.nurseryReturn(i,35,grant);expect(result?.called&&result.ok&&saved().mons.some(m=>m.uid==='bulb')&&app(),'后台原生取回回执失败');
   i=plan();expect(i.kind==='add'&&i.uid==='squirt','后台候补未规划');
@@ -32,13 +41,13 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   N.nurseryDisarm(grant);
   const breed=JSON.parse(JSON.stringify(seed));breed.pension.open.slots=2;breed.lastTick=game.time();breed.pension.tick=breed.lastTick;restore(breed);game.S.adv.paused=true;T.App.refresh();
   q=[];parents=[{uid:'ditto'},{uid:'squirt'}];mode='breed';feed=F.normalize({enabled:true,fruits:{'berry-oran':8}});
-  grant=authorize();for(const uid of ['squirt','ditto']){i=plan();expect(i.kind==='add'&&i.uid===uid,'后台亲代顺序错误');result=N.nurseryAdd(i,grant);expect(result?.ok&&result.called&&saved().pension.mons.some(r=>r.mon.uid===uid),'后台亲代入驻未真实保存');}
+  grant=await authorize();for(const uid of ['squirt','ditto']){i=plan();expect(i.kind==='add'&&i.uid===uid,'后台亲代顺序错误');result=N.nurseryAdd(i,grant);expect(result?.ok&&result.called&&saved().pension.mons.some(r=>r.mon.uid===uid),'后台亲代入驻未真实保存');}
   i=plan();expect(i.kind==='feed'&&i.berry==='berry-oran','后台催蛋未计划 '+JSON.stringify(i));
   result=N.nurseryFeed(i,grant);const p=current().eggs[0];expect(result?.ok&&result.called&&p?.pa?.uid==='squirt'&&saved().pension.eggs[0].uid===p.uid&&saved().items['berry-oran']===8&&app(),'后台亲代精准喂果回执失败');
   expect(plan().kind==='wait','达到果子保底仍想重复');N.nurseryDisarm(grant);game.load();game.S.adv.paused=true;
   expect(current().eggs[0].uid===p.uid&&game.itemCount('berry-oran')===8&&app(),'后台真正重载丢失蛋位或库存');
   // 独立真实 quota 负例: 业务调用确实发生，旧本地保存不能被误清账。
-  fresh.lastTick=game.time();fresh.pension.tick=fresh.lastTick;restore(fresh);game.S.adv.paused=true;T.App.refresh();q=[{uid:'bulb',target:100}];parents=[];mode='train';feed=F.normalize();grant=authorize();i=plan();
+  fresh.lastTick=game.time();fresh.pension.tick=fresh.lastTick;restore(fresh);game.S.adv.paused=true;T.App.refresh();q=[{uid:'bulb',target:100}];parents=[];mode='train';feed=F.normalize();grant=await authorize();i=plan();
   expect(i.kind==='add'&&i.uid==='bulb','负例目标不符');const diskBefore=raw(),set=localStorage.setItem;
   try{localStorage.setItem=(key,value)=>{if(key===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,key,value)};result=N.nurseryAdd(i,grant);}
   finally{localStorage.setItem=set;}
@@ -60,7 +69,26 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
     return found.length===1&&found[0].isConnected?found[0]:null};
   const pc=uid=>exact('#pen-grid .pc-cell[data-uid]','data-uid',uid),resident=uid=>exact('#pen-res button.pen-res[data-uid]','data-uid',uid),
     egg=uid=>exact('#pen-eggs button.pen-egg[data-egg]','data-egg',uid);
-  const selectTab=key=>{const tab=exact('#pen-tabs button[data-pen-tab]','data-pen-tab',key)??exact('#pen-tabs [data-pen-tab]','data-pen-tab',key);expect(tab&&!tab.disabled,'原生子页入口缺失 '+key);tab.click();};
+  const shown=el=>!!el&&el.isConnected&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
+  const view=async el=>{expect(shown(el),'原生控件未布局/被隐藏');el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});await sleep(70);};
+  const selectTab=key=>{
+   const target=panel().querySelector(key==='res'?'#pen-res':'#pen-eggs');
+   if(shown(target))return; // 原生桌面双栏，不点击隐藏的移动端 Tab。
+   const tab=exact('#pen-tabs button[data-pen-tab]','data-pen-tab',key)??exact('#pen-tabs [data-pen-tab]','data-pen-tab',key);
+   expect(shown(tab)&&!tab.disabled,'原生子页入口缺失 '+key);tab.click();expect(shown(target),'原生子页未实际激活 '+key);
+  };
+  const nativePc=()=>T.Screens.team.sorted('pension',['team','ug','trade']);
+  const showPc=async wanted=>{
+   const rows=nativePc(),grid=panel().querySelector('#pen-grid');
+   expect(rows?.list&&wanted.every(uid=>rows.list.filter(m=>m.uid===uid).length===1&&!rows.busy.has(uid)),
+    '原生 PC 实际名单未包含/禁止指定 UID '+JSON.stringify({wanted,list:rows?.list?.map(m=>m.uid),busy:[...(rows?.busy?.keys?.()||[])],filtering:T.Screens.team.filtering?.(),owned:game.S.mons.map(m=>m.uid),resident:ids(live())}));
+   await view(grid);
+   const cols=getComputedStyle(grid).gridTemplateColumns;
+   expect(grid.clientWidth>0&&cols.split(' ').every(x=>parseFloat(x)>0),'原生 VGrid 未获得实际 CSS 列布局 '+JSON.stringify({width:grid.clientWidth,cols}));
+   try{await waitFor(()=>wanted.every(uid=>pc(uid)),'PC UID '+wanted.join(','));}catch(error){
+    throw Error(error.message+' '+JSON.stringify({width:grid.clientWidth,cols,rendered:[...grid.querySelectorAll('.pc-cell[data-uid]')].map(el=>el.dataset.uid),nativeList:rows.list.map(m=>m.uid),gridTop:grid.getBoundingClientRect().top,viewport:innerHeight}));
+   }
+  };
   const clean=()=>!document.querySelector('#modal-root.open,.mon-sorting,#screen-pension.active #pen-grid .pc-cell.picked,#screen-pension.active #pen-res .pen-res.swap,#screen-pension.active #pen-eggs .hatching');
   const active=()=>T.App.current==='pension'&&panel()&&document.hidden===false&&document.hasFocus()===true;
   const fixture=JSON.parse(JSON.stringify(seed));fixture.pension.open.slots=2;
@@ -70,7 +98,7 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   restore(fixture);game.S.adv.paused=true;T.App.show('pension');T.App.refresh();selectTab('res');
   expect(active()&&clean()&&game.penOpen('slots')===2,'原生居民页面无法独占');
   const add=async uid=>{
-    const before=ids(live()),source=await waitFor(()=>pc(uid),'PC UID '+uid),mon=game.S.mons.filter(x=>x.uid===uid);
+    await showPc([uid]);const before=ids(live()),source=pc(uid),mon=game.S.mons.filter(x=>x.uid===uid);
     expect(active()&&clean()&&mon.length===1&&source.dataset.out===undefined&&!source.classList.contains('away')&&!source.classList.contains('ug-out')&&!source.classList.contains('picked')&&
       !panel().querySelector('#pen-grid').classList.contains('pen-full')&&before.length<game.penOpen('slots'),'原生空槽入驻前提不符 '+uid);
     source.click();
@@ -79,22 +107,23 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   };
   await add('bulb');await add('squirt');
   expect(game.S.pension.mons.find(x=>x.mon.uid==='bulb')?.mon.level===100,'合成满级亲代未保留');
+  await showPc(['same-name-a','same-name-b']);
   expect(pc('same-name-a')&&pc('same-name-b')&&panel().querySelector('#pen-grid').classList.contains('pen-full'),'真实满槽同名候补未渲染');
   const previous=raw(),members=JSON.stringify(game.S.pension.mons),count=game.S.mons.length,
     candidate=pc('same-name-a'),untouched=pc('same-name-b');
   expect(clean()&&candidate!==untouched&&candidate.dataset.uid!==untouched.dataset.uid,'两个同名候补身份不独立');
   candidate.click();
-  await waitFor(()=>pc('same-name-a')?.classList.contains('picked'),'原生满槽选择标记');
+  expect(pc('same-name-a')?.classList.contains('picked'),'原生满槽第一击没有立即选择精确 UID');
   expect(raw()===previous&&JSON.stringify(game.S.pension.mons)===members&&
     panel().querySelectorAll('#pen-grid .pc-cell.picked').length===1&&!pc('same-name-b').classList.contains('picked')&&
     resident('bulb').classList.contains('swap')&&resident('squirt').classList.contains('swap')&&!document.querySelector('#modal-root.open'),
     '满槽第一击不应执行存档或选择同名个体');
-  resident('bulb').click();
+  await view(resident('bulb'));expect(resident('bulb')?.classList.contains('swap'),'滚动后原生居民换位状态已变');resident('bulb').click();
   await waitFor(()=>same(ids(live()),['same-name-a','squirt'])&&compare(),'原生满槽双 UID 轮换保存');
   expect(game.S.mons.length===count&&owned(game.S).includes('bulb')&&owned(game.S).includes('same-name-b')&&!owned(game.S).includes('same-name-a')&&clean(),
    '原生满槽轮换误换同名或其它成员');
   const old=JSON.stringify(game.S),oldRaw=raw();
-  resident('same-name-a').click();
+  await view(resident('same-name-a'));resident('same-name-a').click();
   const dialog=await waitFor(()=>document.querySelector('#modal-root.open .modal'),'原生单独取回确认');
   const actions=[...dialog.querySelectorAll('.modal-actions > button')],cancel=actions.find(b=>b.classList.contains('ghost'));
   expect(actions.length===2&&cancel&&actions.every(b=>!b.disabled)&&!dialog.querySelector('[data-uid],[data-mon],[data-egg]')&&
@@ -109,7 +138,7 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   const stock=game.itemCount('berry-oran'),laid=live().laid,fruit=exact('#pen-berries button[data-berry]','data-berry','berry-oran');
   expect(fruit&&!fruit.disabled&&active()&&clean()&&stock===9,'真实原生单次喂果按钮未就绪');
   // 使用原生 detail=0 的正常按钮点击入口，不合成长按 pointerdown。
-  fruit.click();await waitFor(()=>game.itemCount('berry-oran')===stock-1&&live().laid===laid+1&&disk().laid===live().laid&&persisted().items['berry-oran']===stock-1,'原生单次催蛋保存');
+  await view(fruit);const currentFruit=exact('#pen-berries button[data-berry]','data-berry','berry-oran');expect(currentFruit&&!currentFruit.disabled,'滚动后原生果子按钮已变');currentFruit.click();await waitFor(()=>game.itemCount('berry-oran')===stock-1&&live().laid===laid+1&&disk().laid===live().laid&&persisted().items['berry-oran']===stock-1,'原生单次催蛋保存');
   const produced=live().eggs[0];expect(produced?.pa?.uid==='squirt'&&compare()&&produced.k===forecast.rows[0].eggIndex,'催蛋真收据或亲代不同');
   // 原生动画结束后不抢其它界面；没有模拟或隐藏真实原生结果动画。
   await waitFor(()=>egg(produced.uid)&&!document.querySelector('.lk-fx,.hatch-fx')&&game.itemCount('berry-oran')===8,'原生喂果动画和实际蛋位更新');
@@ -120,7 +149,7 @@ async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,slee
   const ready=await waitFor(()=>{const e=egg(gifted.uid);return e&&!e.disabled&&e.classList.contains('ready')&&!e.classList.contains('hatching')&&e;},'原生已就绪唯一蛋按钮');
   const eggsBefore=live().eggs.map(e=>e.uid),monIds=owned(game.S);
   expect(active()&&!document.querySelector('#modal-root.open')&&game.eggReady(gifted),'原生就绪状态已变化');
-  ready.click();
+  await view(ready);const currentEgg=egg(gifted.uid);expect(currentEgg&&currentEgg.classList.contains('ready')&&!currentEgg.disabled&&!currentEgg.classList.contains('hatching'),'滚动后原生蛋未就绪');currentEgg.click();
   await waitFor(()=>!live().eggs.some(e=>e.uid===gifted.uid)&&game.S.stats.hatched===hatched+1&&compare(),'原生同 UID 孵化及持久回执');
   expect(!disk().eggs.some(e=>e.uid===gifted.uid)&&eggsBefore.filter(u=>u!==gifted.uid).every(u=>live().eggs.some(e=>e.uid===u))&&
     !monIds.includes(gifted.uid)&&game.S.mons.filter(m=>m.uid===gifted.uid&&m.id===490).length===1&&persisted().mons.filter(m=>m.uid===gifted.uid&&m.id===490).length===1,'精确原生收蛋旧UID/新成员不同');

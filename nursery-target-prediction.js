@@ -557,10 +557,9 @@ function bind(url,ns){
    if(pass&&!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return pass?curve:null;
   }
   const known=reviewed(cap);
-  if(!known&&!profiles){
-   if(!observe&&!started&&Date.now()>=retryAt)void verifyLocal();
-   return null;
-  }
+  // 同一实际运行实例已经完成的独立静态证据不因重新载入存档而失效。
+// 新账号仍重新检查实际模块和授权；尚未完成的静态队列按需续核，旧异步回包不能授权。
+  if(!known&&!observe&&!finished&&!started&&Date.now()>=retryAt)void verifyLocal();
   if(!known&&!activeProfile(cap))return null;
   // Scope is the captured namespace and actual module instances, NOT the user's save or
   // calendar. A replaced native module/function invalidates authorization for this document.
@@ -603,7 +602,7 @@ function bind(url,ns){
  // 静态证明可以共享；旧账户的时间、观察、回调和操作授权不可继承。运行模块失配不能靠切号解除。
  const scopeChanged=()=>{
   if(disposed)return;cancelRetry();epoch++;requested.clear();verifiedAt.clear();observations?.reset();
-  if(!finished){profiles=null;started=false;misses=0;retryAt=0;waitKind=null;problem=null;}
+  if(!finished){started=false;misses=0;retryAt=0;waitKind=null;problem=null;}
  };
  const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
  // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。

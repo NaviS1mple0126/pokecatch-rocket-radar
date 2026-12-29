@@ -20,19 +20,20 @@ test('自有个体静态合同：绑定导出/索引/道具账本；自有 UID �
  assert.ok(A.ownedProof(source.replace('sim&&find(key)||t.FriendLend','t.FriendLend')));assert.ok(A.ownedProof(source+'/* 新文案 */'));
  const same={...g,getMon:k=>g.getMon(k)};assert.equal(A.ownedRuntime({Game:same},proof),false);
 });
-function setup({defer=false}={}){
+function setup({defer=false,deferFull=false}={}){
  const account={trainer:{id:1,since:20},adv:{chapter:0},wildN:0,team:['own'],pension:{mons:[],eggs:[]},mons:[
   {uid:'own',id:4,level:5,shiny:true},{uid:'clone',id:1,level:6,shiny:false},{uid:'clone',id:2,level:6,shiny:false},
   {uid:'f:own',id:3,level:7,shiny:false},{uid:'away',id:5,level:8,shiny:false}],under:{slots:[{mons:['away']}]},items:{'rare-candy':7}};
  const {g,source}=fixture(account),bytes=Buffer.from(source),build=hash(bytes).slice(0,10);
- let savedRelease,reads=0;
+ let savedRelease,fullRelease,reads=0;
  const h=nurseryHarness({build,beforeCapture(n){
   for(const [k,v] of Object.entries({crypto:crypto.webcrypto,TextEncoder,TextDecoder}))n[k]=v;
   n.fetch=async url=>{reads++;if(defer)await new Promise(r=>{savedRelease=r;});return {ok:true,status:200,url,headers:{get:()=>null},body:new Blob([bytes]).stream()};};
   for(const f of ['native-capabilities.js','nursery-target-prediction.js','candy-planner.js','candy-native.js'])vm.runInContext(contents(f),n);
+  if(deferFull)n.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>new Promise(resolve=>{fullRelease=resolve;})};
  }});
  const ns=h.namespace;Object.defineProperties(ns.Game,Object.getOwnPropertyDescriptors(g));
- return {h,ns,account,build,reads:()=>reads,release:()=>savedRelease?.()};
+ return {h,ns,account,build,reads:()=>reads,release:()=>savedRelease?.(),releaseFull:()=>fullRelease?.(null),fullPending:()=>!!fullRelease};
 }
 test('未登记构建的真实 MAIN 桥：只恢复糖果页唯一自有库存和数量，隔离冲突，拒绝消费与寄放',async()=>{
  const x=setup(),{h}=x,scope=h.bridge.liveScope();
@@ -217,4 +218,13 @@ test('往返缓存中旧异步核验回包不能自动授权，返回后重新�
  h.pageEvent('pageshow',true);assert.equal(h.bridge.compatStatus().capabilities.find(c=>c.capability==='ownedRoster').state,'idle');
  assert.equal(read(),null);await delay(()=>x.reads()===2);assert.equal(read(),null);x.release();
  await delay(()=>read()?.readOnly);assert.equal(x.reads(),2);assert.deepEqual(h.calls,[]);
+});
+
+test('已实际完成的独立静态证明在未完成整轮且页面恢复后可复用，旧回包仍不能授新权限',async()=>{
+ const x=setup({deferFull:true}),h=x.h,scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0});
+ read();await delay(()=>read()?.readOnly&&x.fullPending());assert.equal(h.bridge.compatStatus().phase,'checking');
+ h.pageEvent('pagehide',true);assert.equal(h.bridge.read(),null);h.pageEvent('pageshow',true);
+ assert.ok(read()?.readOnly,'已核实静态来源被无关页面状态错误丢弃');
+ x.releaseFull();await delay(()=>h.bridge.compatStatus().phase==='complete');
+ assert.equal(h.bridge.candyArm({scope,uid:'own'}).ok,false);assert.deepEqual(h.calls,[]);
 });

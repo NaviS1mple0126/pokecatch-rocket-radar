@@ -24,7 +24,7 @@ function readAsset(file,kind){
 function parentHarness(){
  window.runHistory=async function(config){
   const read=async name=>{const r=await fetch('history-data/'+name);if(!r.ok)throw Error('测试文件 '+name+' 无法读取');return await r.text();};
-  const [html,vendor,modules,main]=await Promise.all([read('template.txt'),read(config.vendor),Promise.all(config.modules.map(read)),Promise.all(config.main.map(read))]);
+  const [html,vendor,modules,main,style]=await Promise.all([read('template.txt'),read(config.vendor),Promise.all(config.modules.map(read)),Promise.all(config.main.map(read)),config.style?read(config.style):null]);
   const rows=[];
   for(const item of config.apps){
    const frame=document.createElement('iframe'),token=crypto.randomUUID(),app=await read(item.name);
@@ -41,7 +41,7 @@ function parentHarness(){
      finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
     };
     addEventListener('message',receive);
-    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,mode:config.mode,freeze:item.freeze},'*'),{once:true});
+    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,mode:config.mode,freeze:item.freeze},'*'),{once:true});
     document.body.append(frame);
    });
    rows.push(row);window.historyProgress=rows;
@@ -63,6 +63,20 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   content_security_policy:require('../manifest.json').content_security_policy};
  fs.writeFileSync(p('manifest.json'),JSON.stringify(manifest));
  fs.writeFileSync(p('history-data/template.txt'),html);
+ // #pen-grid 的原生 VGrid 依赖浏览器 computed gridTemplateColumns，HTML-only 沙盒无法产生原生 PC 节点。
+ // 只给真实 UI 专项加载所用公开 boot 声明的、内容寻址校验过的 CSS；不造点击控件或改业务逻辑。
+ let style=null;
+ if(mode==='nursery-ui'){
+  const matches=[...bootText.matchAll(/\bcss:"https:\/\/[^"]+\/bundle\/(app\.([a-f0-9]{10})\.css)"/g)];
+  assert.equal(matches.length,1,'公开 boot 的原生样式声明缺失或冲突');
+  const [,name,short]=matches[0],file=process.env.PCG_HISTORY_CSS||path.join(path.dirname(bootPath),name);
+  assert(fs.existsSync(file),'请将公开 boot 指向的原生 CSS 放于 '+file+' 或指定 PCG_HISTORY_CSS，不用空布局代替原生 PC');
+  const bytes=fs.readFileSync(file),sha=digest(bytes);
+  // 该公开 boot 本身已用于历史原包的页面夹具；此 CSS 只对应该份公开模板，不宣称历史样式关联。
+  const verifiedStyle={'app.a4daefb992.css':'a4daefb99246d540b9894a181414241d09c61bb68f8595a503ea3e4cf731f87e'};
+  assert(sha.startsWith(short)&&verifiedStyle[name]===sha&&bytes.length<2000000,'原生 CSS 完整内容摘要或大小不符');
+  style={name,sha};fs.writeFileSync(p('history-data/'+name),bytes);
+ }
  for(const a of [vendor,...apps])fs.writeFileSync(p('history-data/'+a.name),a.source);
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
@@ -86,7 +100,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
   assert(freeze,'真实原生官方冻结步骤未定位');return {name,sha,freeze};
  });
- return {extension,bootSha:digest(boot),vendorSha:vendor.sha,config:{mode,vendor:vendor.name,apps:appConfigs,modules:copy(modules),main:copy(main)}};
+ return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main)}};
 }
 async function main(){
  const [bootPath,vendorPath,...apps]=process.argv.slice(2);assert(bootPath&&vendorPath&&apps.length,'需要公开 boot、vendor 和至少一个历史 app');
@@ -94,7 +108,7 @@ async function main(){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'pcg-history-'+mode+'-')),prepared=prepare(temp,bootPath,vendorPath,apps,mode);
  const {extension,config}=prepared;
  if(process.env.PCG_HISTORY_PREPARE_ONLY==='1'){
-  console.log('HISTORY_ROAD_PREPARED',JSON.stringify({directory:temp,config,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha}));return;
+  console.log('HISTORY_ROAD_PREPARED',JSON.stringify({directory:temp,config,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha}));return;
  }
  const executable=process.env.PCG_BROWSER_EXE||[path.join(process.env.LOCALAPPDATA||'','Google/Chrome/Application/chrome.exe'),'C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(p=>fs.existsSync(p));
  if(!executable||/msedge/i.test(executable))throw Error('请设置 PCG_BROWSER_EXE (Chrome for Testing)');
@@ -125,7 +139,7 @@ async function main(){
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
    }
   }else rows=await pendingRows;
-  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,rows};
+  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows};
   const file=process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json');fs.writeFileSync(file,JSON.stringify(report,null,2));
   console.log('HISTORY_ROAD_REPORT',file,JSON.stringify(report));await call('Browser.close');assert(rows.every(r=>r.result?.strict===true),'尚无完整历史正向证据');
  }finally{ws?.close();browser.kill();console.log('隔离测试目录：'+temp);}

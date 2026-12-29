@@ -54,6 +54,12 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   doc.querySelectorAll('script,iframe,object,embed,link,base,form').forEach(el=>el.remove());
   doc.querySelectorAll('*').forEach(el=>{for(const attr of Array.from(el.attributes))if(/^on|^(?:src|srcset|href|action)$/i.test(attr.name))el.removeAttribute(attr.name)});
   document.body.innerHTML=doc.body.innerHTML;
+  if(data.mode==='nursery-ui'){
+   expect(typeof data.style==='string'&&data.style.length>0,'真实原生 UI 缺公开 CSS');
+   const css=document.createElement('style');css.id='history-public-native-style';css.textContent=data.style;document.head.append(css);
+   expect(css.sheet&&css.sheet.cssRules.length>0,'公开 CSS 未在真实浏览器生效');
+  }
+
   expect(document.querySelector('#app')&&document.querySelector('#screen-adventure'),'公开模板缺冒险页面');
   stage='原生规则及正式桥';
   const raw=data.app,url=origin+'/bundle/'+data.name,seen=[];
@@ -116,7 +122,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   }
   if(data.mode==='berry'){stage='真实原生背包用果与持久回执';return await berryScenario({data,T,game,N,expect,sleep,inits,initErrors});}
   if(['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(data.mode)){
-    stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':'真实原生单颗神奇糖果UI可行性';
+    stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':data.mode==='nursery-ui'?'真实原生培育屋UI':data.mode==='nursery-direct'?'原生培育后台授权':'真实原生单颗神奇糖果UI可行性';
     // 跨源不透明 iframe 默认并不持有浏览器焦点。使用实际测试探针及 Chrome 输入，
     // 只在独立副本操作，不覆盖焦点谓词或绕过原生保护。
     if(!document.hasFocus()){
