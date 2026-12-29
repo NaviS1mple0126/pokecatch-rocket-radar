@@ -39,7 +39,10 @@ async function historicalNurseryScenario({data,T,game,N,expect,sleep,advance,ini
  expect(game.S.stats.hatched===1,'原生孵化计数错误');
  if(!result.duplicate)expect(!oldIds.has(result.mon.uid)&&game.S.mons.some(x=>x.uid===result.mon.uid),'真实原生新个体无入库回执');
  expect(game.hatchEgg(egg.uid)===null&&game.S.stats.hatched===1,'原生重复收蛋未拦截');
- const raw=JSON.parse(localStorage.getItem('gachamon-save-v1'));expect(raw?.stats?.hatched===1&&raw.pension.eggs.length===0,'原生保存回执缺失');
+ const raw=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY)),saved=T.SaveWire?.unpack(raw)??raw;
+ expect(saved?.stats?.hatched===1&&saved.pension?.eggs?.length===0&&game.saveFailed===false,
+  '原生保存回执缺失 '+JSON.stringify({rawKeys:Object.keys(raw||{}).slice(0,24),savedHatched:saved?.stats?.hatched,savedEggs:saved?.pension?.eggs?.length,saveFailed:game.saveFailed,savedAt:game.savedAt,lock:T.TabLock?.mine(),time:game.time()}));
+ game.load();game.S.adv.paused=true;expect(game.S.stats.hatched===1&&game.S.pension.eggs.length===0,'原生保存重载未保留孵化结果');
  T.App.refresh();
  const next=fresh();expect(next?.complete&&next.eggs.length===0,'生产桥未刷新真实蛋位');
  host.innerHTML=M.render(M.project(next,scope,Date.now()));
