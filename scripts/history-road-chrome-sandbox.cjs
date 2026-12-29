@@ -31,7 +31,10 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
     if(data.mode==='nature-purchase'){seed.mons[1].td=7;seed.mons[1].taste={h:'def',up:{atk:24},sw:{},n:0};seed.items['taste-spicy']=0;}
     if(data.mode==='growth'){seed.mons[1].id=128;seed.mons[1].level=20;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
   }
-  if(data.mode==='padding-speed'){seed.mons=[10,13,16,19,11,14].map((id,i)=>({id,uid:'speed-'+i,level:15,xp:0,rank:0,reg:'kanto',shiny:false,caughtAt:anchor-86400000}));seed.team=seed.mons.map(m=>m.uid);seed.road=[...seed.team];seed.adv.speed=4;seed.adv.capture={on:false,shiny:true};}
+  if(data.mode==='padding-speed'){seed.mons=[10,13,16,19,11,14].map((id,i)=>({id,uid:'speed-'+i,level:15,xp:0,rank:0,reg:'kanto',shiny:false,caughtAt:anchor-86400000}));seed.team=seed.mons.map(m=>m.uid);seed.road=[...seed.team];seed.adv.speed=4;
+   // 原生 Adventure.ensure 每步将 capture 还原为默认。此合成测速存档选用原生“关闭新精灵图鉴弹窗”偏好，
+   // 普通捕获仍由游戏处理，异色提示、其他原生弹窗与实际产品保护均保留。
+   seed.adv.capture={on:true,target:'new',shiny:true};seed.noNewPopup=true;}
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
   // 培育专项同步推进合成墙钟和 steady clock；仅原生 Clock 自己的 HEAD 可读取合成日期。

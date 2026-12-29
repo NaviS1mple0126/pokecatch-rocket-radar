@@ -47,6 +47,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  await captureUi('default-off');await toggleSpeed(true);
  await captureUi('enabled');
  const A=T.Adventure,s=game.S;expect(A.setChapter(1)===true,'实际原生普通章节初始化失败');
+ expect(s.noNewPopup===true,'合成存档的原生普通新图鉴提示偏好未保留');
  // 合成路线：使用原生生成的普通草格数据重复，保证长时间观察不误进馆主/活动；原生战斗及计时函数未改。
  const a=s.adv,node=a.nodes.find(n=>n.type==='wild'&&!n.phenom&&!n.event&&!n.roam&&!n.roamer&&!n.way&&!n.megaRaid&&!n.static&&!n.special);
  expect(node,'真实章节没有可重复普通草格');a.nodes=Array.from({length:60},()=>JSON.parse(JSON.stringify(node)));
@@ -151,6 +152,12 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   for(let i=0;i<140&&!controller.learningActive;i++){controller.learningPulse(window());controller.render(null);await sleep(80);}
   expect(controller.learningActive,'手动设置恢复验证的第二次学习未启动');
   const target=await openAnimation(true);
+  // 模态必须保持实际可见；即使超过真实玩家停手5秒，也不能自动切页抢走原生设置。
+  target.scrollIntoView({block:'center'});const modalPage=T.App.current,modalStart=performance.now();trace();const switchesAtOpen=switchTrace.length;
+  while(performance.now()-modalStart<5500){beat();trace();await sleep(80);
+   expect(modal.classList.contains('open')&&modal.contains(target)&&controller.learningActive&&T.App.current===modalPage&&switchTrace.length===switchesAtOpen,'等待实际原生模态期间发生切页或抢占 '+JSON.stringify(modalState()));}
+  const modalRect=modal.getBoundingClientRect(),modalPause={durationMs:Math.round(performance.now()-modalStart),page:modalPage,switchDelta:switchTrace.length-switchesAtOpen,status:replies.at(-1)?.reason||null,visible:modalRect.width>0&&modalRect.height>0&&modalRect.right>0&&modalRect.bottom>0&&modalRect.left<innerWidth&&modalRect.top<innerHeight};
+  expect(modalPause.durationMs>=5500&&modalPause.switchDelta===0&&modalPause.visible&&modalPause.status?.includes('等待普通野战'),'原生模态未证明停手后仍不抢页面 '+JSON.stringify({modalPause,current:modalState()}));
   expect(controller.learningActive&&T.Perf.get('capture')===false&&!keys.some(k=>T.Perf.get(k)!==false),'原生齿轮打开期间学习租约或临时偏好失效 '+JSON.stringify(modalState()));
   // 点击真实原生行，必须由捕获阶段可信事件及原生 Perf.set 触发恢复；不直接调用 Perf.set。
   const originalRecord=memory.size;
@@ -158,7 +165,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   for(let i=0;i<100&&(T.Perf.get('capture')!==true||controller.learningActive||memory.size!==0);i++){beat();await sleep(30);}
   expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复 '+JSON.stringify(modalState()));
   expect(originalRecord===1&&!controller.learningActive&&memory.size===0&&replies.some(r=>r.override===true&&r.done===true&&r.before?.capture===true),'原生单项修改后速度任务或恢复记录未正常退出 '+JSON.stringify({current:modalState(),replies:replies.slice(-8)}));
-  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,optionsBinding,modalTrace,optionPromises,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
+  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,optionsBinding,modalTrace,optionPromises,modalPause,syntheticNoNewPopup:s.noNewPopup===true,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
    finalK:s.wildN,prefsRestored:true,manualSingleKeyKept:'capture',storageTrace,actualGameLoop:true,fixture:'原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS',inits,initErrors};
  }finally{observe.disconnect();gear.onclick=open;check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
 }

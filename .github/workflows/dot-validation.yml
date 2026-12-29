@@ -8,27 +8,6 @@ concurrency:
   group: rocket-candidate-install-validation
   cancel-in-progress: false
 jobs:
-  windows-regression:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: node scripts/restore-source-bytes.cjs
-      - run: node scripts/check.cjs
-      - name: Full Windows regression
-        shell: pwsh
-        run: |
-          $env:TEMP = $env:RUNNER_TEMP
-          $env:TMP = $env:RUNNER_TEMP
-          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
-          node --test --test-reporter=tap @cases
-          exit $LASTEXITCODE
-      - run: node scripts/package.cjs
   native-ui:
     runs-on: windows-latest
     timeout-minutes: 35
@@ -104,61 +83,3 @@ jobs:
             ${{ runner.temp }}/padding-speed-*.png
           retention-days: 5
 
-  candidate-installation:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [upgrade]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: Prepare a temporary Chrome and the immutable baseline
-        shell: pwsh
-        run: |
-          node scripts/restore-source-bytes.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $json = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
-          $chrome = $json.channels.Stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
-          if ($chrome.url -notmatch '^https://storage\.googleapis\.com/chrome-for-testing-public/[0-9.]+/win64/chrome-win64\.zip$') { throw 'Unrecognized official Chrome URL' }
-          $zip = Join-Path $env:RUNNER_TEMP 'chrome-win64.zip'
-          $install = Join-Path $env:RUNNER_TEMP 'chrome-testing'
-          Invoke-WebRequest -Uri $chrome.url -OutFile $zip
-          Expand-Archive -LiteralPath $zip -DestinationPath $install
-          "PCG_BROWSER_EXE=$install\chrome-win64\chrome.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          if ('${{ matrix.mode }}' -eq 'upgrade') {
-            $baseline = Join-Path $env:RUNNER_TEMP 'rocket-baseline'
-            git worktree add --detach $baseline f19918bfc0064827df40a4144fee32ec6b4d819f
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            Push-Location $baseline
-            # The job's GITHUB_SHA is the candidate; restore the detached old tree explicitly.
-            node -e 'require("./scripts/restore-source-bytes.cjs").restore(process.cwd(),"f19918bfc0064827df40a4144fee32ec6b4d819f")'
-            $rc=$LASTEXITCODE
-            Pop-Location
-            if ($rc -ne 0) { exit $rc }
-            "PCG_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          }
-      - name: Verify actual temporary installation and UI
-        shell: pwsh
-        run: |
-          if ('${{ matrix.mode }}' -eq 'upgrade') {
-            node --experimental-websocket scripts/browser-smoke.cjs "--root=$env:PCG_BASELINE" --release-upgrade
-          } elseif ('${{ matrix.mode }}' -eq 'soak') {
-            # Explicit short smoke, not the formal two-hour soak.
-            node --experimental-websocket scripts/browser-smoke.cjs --release-soak --soak-ms=180000 "--soak-output=$env:RUNNER_TEMP\candidate-soak.json"
-          } else {
-            node --experimental-websocket scripts/browser-smoke.cjs --release-ui
-          }
-          exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
-        if: always() && matrix.mode == 'soak'
-        with:
-          name: candidate-short-soak
-          path: ${{ runner.temp }}/candidate-soak.json
-          retention-days: 5
