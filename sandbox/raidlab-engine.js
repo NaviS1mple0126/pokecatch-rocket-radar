@@ -36,7 +36,7 @@ async function dispatch({name,args,source,save,dayfile}){
     let t=args.target||{kind:'zone',id:Number(args.id)}
     /* v4.5.3：自动任务未带 target 时按当前存档推断——无 elite / 无 chroma 的传说区域战斗
      * 就是普通神兽捕获战（普通模式，每次击倒扔精灵球）。 */
-    if(t.kind==='zone'&&!t.normal&&!t.chroma){const zz=T.Game.S?.adv?.zone;if(zz&&!zz.elite&&!zz.chroma)t={kind:'zone',id:+zz.id,normal:true,foe:+zz.foe||+zz.id}}
+    if(t.kind==='zone'&&!t.normal&&!t.chroma&&!t.mega){const zz=T.Game.S?.adv?.zone;if(zz&&!zz.elite&&!zz.chroma&&!zz.mcap&&!zz.mega)t={kind:'zone',id:+zz.id,normal:true,foe:+zz.foe||+zz.id}}
     const s=T.Game.S,tick=s.lastTick
     const {end,label}=windowOf(t,s)
     const dayEnd=T.DayFile?.on?.()?nextParisDay(tick):Infinity
@@ -44,6 +44,7 @@ async function dispatch({name,args,source,save,dayfile}){
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
     const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
+    const received=megaReceipt(t,s,tick,span)
     const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
     function forecast(ms,checkedMs){
@@ -64,7 +65,10 @@ async function dispatch({name,args,source,save,dayfile}){
         const n=(s.stats?.throws||0)-initial
         if(n>attempts){if(!attempts)first=ms;last=ms;attempts=n}
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
-        if(done&&captured(t))return forecast(ms,ms)
+        if(received){
+          if(received(sim.sum))return forecast(ms,ms)
+          if(done||!s.adv?.zone)throw Error('超级团战预测已结束，但缺少本次目标入包证据；实际捕获请以上线结算为准')
+        }else if(done&&captured(t))return forecast(ms,ms)
         if(sim.done||args.cut&&ms>args.cut)return forecast(null,ms)
         if(t.kind==='raid'?!s.adv?.event?.raid:!s.adv?.zone)throw Error('离线副本已退出目标战斗，未确认捕获；请核对活动开放时间与当前捕获阶段')
       }
@@ -224,6 +228,23 @@ function sweepBox({target,offers}){
   const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
   return {mons,bonus,friends,legends}
 }
+// 原生超级团战有时先写入 mc 和背包，随后直接退出，没有发出 zoneDone。
+// 仅用于副本预测。实际成功仍由上线后的存档回读判定。
+function megaReceipt(t,s,tick,span){
+  if(t.kind!=='zone'||!t.mega)return null
+  const zone=s.adv?.zone,foe=+(t.foe||t.id)
+  if(!zone?.mcap||zone.chroma||zone.won)throw Error('未进入超级团战捕获阶段')
+  const prior=new Set([...(s.mons||[]),...(s.pension?.mons||[]).map(row=>row?.mon)].map(m=>m?.uid))
+  const previous=s.elite?.[t.id]?.mc?.uid
+  return sum=>{
+    const record=s.elite?.[t.id]?.mc,legend=sum.legend
+    if(!record?.uid||record.uid===previous||prior.has(record.uid)||!Number.isFinite(record.caught)
+      ||record.caught<=tick||record.caught>tick+span)return false
+    if(+legend?.zone!==t.id||+legend.id!==foe||legend.over||!sum.captures?.some(m=>+m.id===foe))return false
+    const matches=s.mons?.filter(m=>m.uid===record.uid)
+    return matches?.length===1&&+matches[0].id===foe
+  }
+}
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
  if(t.kind==='world')return T.Game.S.wb?.caught===t.edition
@@ -252,7 +273,7 @@ function windowOf(t,s){
    return {end:w.captureEnd,label:'阿尔宙斯 · 第 '+t.edition+' 期'}
  }
  /* v4.5.3：普通神兽捕获战（无 elite / 无 chroma）——每次击倒扔精灵球，次数不限，只捕获一次 */
- if(t.normal||(!z.elite&&!z.chroma))return {end:null,label:'传说神兽捕获'}
+ if(t.normal||(!t.mega&&!z.mcap&&!z.elite&&!z.chroma))return {end:null,label:'传说神兽捕获'}
  if(t.mega||z.mcap){
    if(!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id))throw Error('不是传说超级团体战')
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')

@@ -100,3 +100,28 @@ test('同一原生步长的预测时间不因短长模拟窗口浮点误差变�
     assert.equal(vm.runInContext('elapsedFromProgress(span,1-(span-2240.1)/span)',h.context),2241);
   }
 });
+
+test('原始固拉多新入包先于区域完成汇总时，保留捕获预测；旧记录和不完整证据不能确认',async()=>{
+  for(const mode of ['won','exit','stale','missing','wrong','foreign','duplicate','empty','old','late','closed','noMatch']){
+    const h=engine(),T=h.context.T,s=T.Game.S,id=73831;
+    T.LegendZones.MEGA_ZONES=[{id}];T.MegaRaid.boss=()=>id;
+    s.adv.zone={id,foe:id,elite:1,mcap:true};
+    s.mons=mode==='stale'?[{id,uid:'new'}]:[];
+    T.Adventure.offline=span=>({
+      progress:30240/span,done:mode!=='won',
+      sum:{legend:{zone:mode==='foreign'?1:id,id,caught:mode==='empty',over:mode==='closed'},captures:mode==='noMatch'?[]:[{id}]},
+      run(){
+        if(mode==='won')s.adv.zone.won=true;else s.adv.zone=null;
+        if(mode!=='empty')s.elite[id]={mc:{uid:'new',caught:mode==='old'?h.tick:h.tick+span+Number(mode==='late')}};
+        if(!['missing','stale'].includes(mode))s.mons.push({id:mode==='wrong'?383:id,uid:'new'});
+        if(mode==='duplicate')s.mons.push({id,uid:'new'});
+      }
+    });
+    h.context.target={kind:'zone',id,foe:id,mega:true};
+    await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+    const away=vm.runInContext('dispatch({name:"away",args:{target,cut:600000}})',h.context);
+    if(['won','exit'].includes(mode))assert.equal((await away).ms,30240);
+    else await assert.rejects(away,/入包证据/,mode);
+    assert.equal(h.clock.raidTime,null);
+  }
+});
