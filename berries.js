@@ -47,7 +47,9 @@
     if (!current) return { key, stack: false, reserve: p.reserve, duration: p.duration };
     if (current.key !== key || p.duration <= 60) return null;
     const left = current.until-now, target = p.duration * 60000;
-    if (left + HOUR > MAX - HEADROOM || left + HOUR > target + HEADROOM) return null;
+    // 原生剩余时长超过 7 小时 55 分钟才拒绝叠加，不应在 6 小时 55 分钟提前停止。
+    // 保留用户目标时长和五分钟余量，避免自动白白消耗果子。
+    if (left > MAX - HEADROOM || left + HOUR > target + HEADROOM) return null;
     return { key, stack: true, reserve:p.reserve, duration:p.duration };
   }
   function proof(save,key,now=Date.now()) {

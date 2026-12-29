@@ -83,13 +83,57 @@ function marketOracle(raw){
  assert.deepEqual(pred,outcomes);assert.equal(JSON.stringify(rows),before);assert.ok(outcomes.some(x=>x.outcome==='match')&&outcomes.some(x=>x.outcome==='return'));
  return {cases:rows.length,matches:outcomes.filter(x=>x.outcome==='match').length,returns:outcomes.filter(x=>x.outcome==='return').length,unchanged:true,runtimeProof:true};
 }
-function main(){
+
+async function berryOracle(raw){
+ const gameAt=exact(raw,'.Game={get S(){return'),gameStart=one(raw,/function\(\)\{const ([\w$]+)=[\w$]+\.CONFIG,[\w$]+=\{\};for\(/);
+ assert.ok(gameAt>gameStart.index&&gameAt-gameStart.index<150000);const body=raw.slice(gameStart.index,gameAt);
+ // Exact source declarations from the unique export, its inventory lookup and buff implementation.
+ const exp=raw.slice(gameAt,gameAt+20000),useName=one(exp,new RegExp('useBuffBerry:('+id+')[,}]'))[1],
+  countName=one(exp,new RegExp('itemCount:('+id+')[,}]'))[1],saveName=one(exp,/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)[1];
+ const useAt=exact(body,'function '+useName+'('),nativeUse=def(body,useAt);
+ assert.ok(nativeUse.length<1300&&nativeUse.includes('.BUFF_STACK')&&nativeUse.includes('.BUFF_MIN')&&nativeUse.includes('.Roaming?.boost?.()'));
+ const cfgName=one(nativeUse,new RegExp('=('+id+')\\.BUFF_BERRIES\\['))[1];assert.equal(cfgName,gameStart[1]);
+ const from=exact(body,'const '+countName+'='),end=useAt+nativeUse.length;
+ assert.ok(from<useAt&&end-from<2500);
+ const span=body.slice(from,end),now=one(span,new RegExp('\\.BUFF_MIN\\*6e4,'+id+'=('+id+')\\(\\)'))[1];
+ const timeFn=one(body,new RegExp(','+now+'=\\(\\)=>t\\.Clock\\?\\.now\\(\\)\\?\\?Date\\.now\\(\\),'));
+ const time=1798252740000,keys=['razz-berry','golden-razz-berry','cheri-berry','bluk-berry','nanab-berry','enigma-berry','pinap-berry','lansat-berry','starf-berry','rowap-berry','pomeg-berry'];
+ const params=one(raw,/BUFF_MIN:(\d+),BUFF_STACK:(\d+),BUFF_TOPUP:(\d+),BUFF_BERRIES:/),config={BUFF_MIN:+params[1],BUFF_STACK:+params[2],BUFF_TOPUP:+params[3],BUFF_BERRIES:data(raw,'BUFF_BERRIES',keys)};
+ assert.deepEqual([config.BUFF_MIN,config.BUFF_STACK,config.BUFF_TOPUP],[60,8,5]);
+ const c=context();
+ evaluate(c,'const t={Clock:{now:()=>'+time+'}},'+cfgName+'='+JSON.stringify(config)+';let '+saveName+';const '+timeFn[0].slice(1,-1)+';'+span+';globalThis.setup=x=>'+saveName+'=x;globalThis.snapshot=()=>JSON.stringify('+saveName+');globalThis.useNative='+useName+';');
+ const {load,save}=require('../tests/helpers.cjs');
+ let clicks=0,key='',modal=false;
+ const read=()=>JSON.parse(evaluate(c,'snapshot()')),set=s=>evaluate(c,'setup('+JSON.stringify(s)+')');
+ const cell={disabled:false,getClientRects:()=>[{}],click(){clicks++;evaluate(c,'useNative('+JSON.stringify(key)+')');}};
+ const doc={querySelector:s=>s==='#modal-root.open'&&modal?{}:s==='#screen-adventure.active'?{}:s.includes('bag-cell.berry')?cell:null,querySelectorAll:s=>s==='#modal-root.open'&&modal?[{}]:[]};
+ class Clock extends Date{static now(){return time;}}
+ const app=load({Date:Clock,document:doc,setTimeout:f=>f()});
+ app.PCG_NATIVE_NAVIGATION.read=read;
+ assert.deepEqual(JSON.parse(JSON.stringify(app.PC_ENCOUNTER_DATA.buffBerries)),config.BUFF_BERRIES);
+ let cases=0,allowed=0,blocked=0;
+ for(key of keys){
+  const family=config.BUFF_BERRIES[key].family,fixture=(amount,minutes)=>save({items:{[key]:amount},stats:{},buffs:minutes?{[family]:{key,until:time+minutes*60000}}:{}});
+  for(const [stock,minutes,reserve,success] of [[2,0,1,true],[2,420,1,true],[2,425,1,true],[2,426,1,false],[2,480,1,false],[1,0,1,false]]){
+   set(fixture(stock,minutes));const before=read(),n=clicks,
+    result=await app.PCG_BERRY_ACTIONS.eat(key,()=>true,{stack:minutes>0,duration:480,reserve});
+   assert.equal(result.ok,success,key+' '+minutes+' '+JSON.stringify(result));assert.equal(clicks-n,success?1:0);
+   const after=read();if(success){assert.equal(after.items[key],stock-1);assert.equal(after.buffs[family].until,time+Math.min((minutes||0)+60,480)*60000);allowed++;}
+   else{assert.deepEqual(after,before);blocked++;}cases++;
+  }
+  set(fixture(2,0));const before=read(),n=clicks;
+  const cancelled=await app.PCG_BERRY_ACTIONS.eat(key,()=>false,{reserve:1});assert.equal(cancelled.clicked,false);assert.equal(clicks,n);assert.deepEqual(read(),before);blocked++;cases++;
+ }
+ return {cases,allowed,blocked,actualClicks:clicks,actualNativeConsumption:true,scope:'生产 eat 入口+合成 DOM 触发实际原生消费闭包；未运行完整原生 UI 或游走副作用'};
+}
+
+async function main(){
  const input=process.argv.slice(2);assert.equal(input.length,hashes.length);
  for(const [i,p] of input.entries()){
   const bytes=fs.readFileSync(p),sum=sha(bytes);assert.equal(sum,hashes[i]);
   const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  console.log(JSON.stringify({sha256:sum,egg:eggOracle(source),trade:marketOracle(source),basis:'实际历史原包独立计算片段与生产预测差分；合成数据，不启动游戏、不提交、不成交、不孵化；不计完整路径'}));
+  console.log(JSON.stringify({sha256:sum,egg:eggOracle(source),trade:marketOracle(source),berry:await berryOracle(source),basis:'实际历史原包局部闭包与生产预测、用果入口差分；独立内存合成数据，不启动完整游戏，不提交真实操作；不计完整路径'}));
  }
 }
-if(require.main===module)try{main();}catch(e){console.error(e.stack);process.exitCode=1;}
-module.exports={eggOracle,marketOracle};
+if(require.main===module)main().catch(e=>{console.error(e.stack);process.exitCode=1;});
+module.exports={eggOracle,marketOracle,berryOracle};

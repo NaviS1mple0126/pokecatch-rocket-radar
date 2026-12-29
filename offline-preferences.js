@@ -61,6 +61,41 @@
       t.id===j.id&&z.id===t.id&&r.id===t.id&&r.foe===(z.foe||z.id)&&r.foe===t.foe&&Number.isSafeInteger(j.limit)&&
       Number.isSafeInteger(j.roll??0)&&(j.roll??0)>=0&&(j.roll??0)<j.limit);
   }
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega};
+  // SOLO 模式不写竞技榜 zoneWins；预先记录确切捕获节点与原库存，再用原生入包、tries 和计数核对。
+  function normalCaptureBaseline(j,s){
+    const t=j?.target,z=s?.adv?.zone,foe=t?.foe||t?.id,nodes=s?.adv?.nodes;
+    if(t?.kind!=='zone'||!t.normal||t.mega||t.chroma||z?.id!==t.id||(z.foe||z.id)!==foe||
+      z.elite||z.chroma||z.mcap||z.mega||z.mch||z.riddle||z.won||!Array.isArray(nodes)||!Array.isArray(s.mons)||
+      !Number.isSafeInteger(s.stats?.caught)||s.stats.caught<0||!Number.isSafeInteger(s.lastTick))return null;
+    const matches=nodes.filter(n=>n?.type==='static'&&n.zone===t.id&&n.id===foe&&!n.elite&&!n.chroma&&!n.shiny);
+    if(matches.length!==1)return null;
+    const where=matches[0].where||matches[0].name;
+    if(typeof where!=='string'||!where.trim()||where.length>160)return null;
+    const pension=s.pension==null?[]:s.pension.mons,slots=s.under?.slots??[],outs=s.worldOuts??[],market=s.mktOut??[];
+    if(!Array.isArray(pension)||!Array.isArray(slots)||!Array.isArray(outs)||!Array.isArray(market)||slots.some(row=>!row||row.mons!=null&&!Array.isArray(row.mons)))return null;
+    const owned=[...s.mons,...pension.map(row=>row?.mon),...slots.flatMap(row=>row.mons||[]).filter(m=>!m?.lent)];
+    if(owned.some(m=>!Number.isSafeInteger(m?.id)||typeof m.uid!=='string'||!m.uid))return null;
+    const pending=[s.tradeOut?.mon,s.tradeIn?.mon,...outs.map(row=>row?.mon),...market.map(row=>row?.mon)].filter(Boolean);
+    if(pending.some(m=>!Number.isSafeInteger(m?.id)||typeof m.uid!=='string'||!m.uid))return null;
+    const prior=[...new Set([...owned,...pending].filter(m=>m.id===foe).map(m=>m.uid))];
+    return {id:t.id,foe,where,tick:s.lastTick,caught:s.stats.caught,prior};
+  }
+  function normalCaptureReceipt(j,s){
+    const t=j?.target,b=j?.normalEvidence,foe=t?.foe||t?.id;
+    if(t?.kind!=='zone'||!t.normal||t.mega||t.chroma||!b||b.id!==t.id||b.foe!==foe||
+      typeof b.where!=='string'||!b.where.trim()||!Array.isArray(b.prior)||!b.prior.every(uid=>typeof uid==='string')||
+      !Number.isSafeInteger(b.caught)||!Number.isSafeInteger(b.tick)||!Number.isSafeInteger(j.tick)||b.tick>j.tick||
+      !Number.isSafeInteger(s?.stats?.caught)||s.stats.caught<=b.caught||!Number.isSafeInteger(s.lastTick)||s.lastTick<j.tick||
+      s.legTries?.[foe]!=null||!s.dex?.[foe]||!Array.isArray(s.mons))return null;
+    const found=s.mons.filter(m=>m?.id===foe&&typeof m.uid==='string'&&m.uid&&!b.prior.includes(m.uid)&&m.where===b.where&&
+      Number.isSafeInteger(m.caughtAt)&&m.caughtAt>j.tick&&m.caughtAt<=s.lastTick+60000&&Number.isSafeInteger(m.tries)&&m.tries>0&&
+      typeof m.shiny==='boolean'&&!m.ot&&!m.orig&&!m.lent&&!m.egg&&(!m.how||m.how==='wild'));
+    const pension=s.pension==null?[]:s.pension.mons,slots=s.under?.slots??[];
+    if(!Array.isArray(pension)||!Array.isArray(slots)||slots.some(row=>!row||row.mons!=null&&!Array.isArray(row.mons)))return null;
+    const owned=[...s.mons,...pension.map(row=>row?.mon),...slots.flatMap(row=>row.mons||[]).filter(m=>!m?.lent)];
+    if(found.length!==1||owned.filter(m=>m?.uid===found[0].uid).length!==1)return null;
+    return {uid:found[0].uid,caughtAt:found[0].caughtAt};
+  }
+  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,normalCaptureBaseline,normalCaptureReceipt};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

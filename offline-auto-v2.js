@@ -108,8 +108,8 @@
       return !!m?.uid && fresh(m.caught) && ((t.chroma && !!elite?.cxf)
         || foe === +t.id || (Array.isArray(s.mons) && s.mons.some(mon => mon.uid === m.uid && +mon.id === foe && (!t.chroma || mon.shiny === true))));
     }
-    // 普通捕获：原生 record 在该关卡成功捕获才写 zoneWins；同时要求确切目标图鉴。
-    return !!t.normal && fresh(s.zoneWins?.[t.id]?.at) && (!Number.isFinite(j.normalBaseline)||s.zoneWins[t.id].at>j.normalBaseline) && !!s.dex?.[foe];
+    // SOLO 不写竞技榜 zoneWins；另以预先锁定的来源、原生新 UID/tries/计数证据核对。
+    return !!t.normal&&(fresh(s.zoneWins?.[t.id]?.at)&&(!Number.isFinite(j.normalBaseline)||s.zoneWins[t.id].at>j.normalBaseline)&&!!s.dex?.[foe]||!!rules?.normalCaptureReceipt(j,s));
   }
   function stableGame() {
     if(root.document.hidden||button()||visibleAny('.title-fx,.sleep-fx,.cu-veil,.modal,.cl-modal')||!root.document.querySelector('button[data-screen].active,#screen-adventure.active'))return false;
@@ -389,11 +389,11 @@
     // 已登记但确实失去个体的新一轮普通神兽，不能被历史捕获记录永久锁死。
     // 如有插件回执，必须能证明当前存档已越过此前任务的真实捕获记录，而非回退到未捕获旧存档。
     if(t.kind==='zone'&&t.normal&&s.dex?.[t.foe]&&ownsNormal(s,t.foe)===false&&
-       (!matched||Number.isFinite(s.zoneWins?.[t.id]?.at)&&s.zoneWins[t.id].at>receipt.tick&&s.lastTick>receipt.tick))return false;
+       (!matched||Number.isFinite(receipt.normalCapturedAt)&&s.lastTick>receipt.normalCapturedAt||Number.isFinite(s.zoneWins?.[t.id]?.at)&&s.zoneWins[t.id].at>receipt.tick&&s.lastTick>receipt.tick))return false;
     return true;
   }
   async function persistReceipt(j) {
-    const value = { owner: j.owner, side: j.side ?? side(parse(read())), target: j.target, tick: j.tick };
+    const s=parse(read()),proof=rules?.normalCaptureReceipt(j,s),value={owner:j.owner,side:j.side??side(s),target:j.target,tick:j.tick,...(proof?{normalCapturedAt:proof.caughtAt,normalUid:proof.uid}:{})};
     await storageSet({ [DONE_KEY]: value });
     if (storageJSON((await storageGet(DONE_KEY))[DONE_KEY]) !== storageJSON(value))
       throw Error('捕获回执保存未确认，保留当前任务');
@@ -512,7 +512,7 @@
     const before = parse(read());
     job = { ...j, phase: 'away', plan: null, attemptKey:null,attemptBuild:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
-      ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null}:{}) };
+      ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null,normalEvidence:rules?.normalCaptureBaseline(j,before)}:{}) };
     next=job;try{await persistBeforeAction();
     if(!cfg.on||stopped)return;
     const waitUntil=Date.now()+15000;
@@ -574,6 +574,7 @@
         if(conflict()){await pauseConflict(j);return null;}
         if(!same(j,s)||!Number.isFinite(tick)||j.tick!=null&&tick<j.tick)throw Error('关卡、账号或存档时间已变化');
         if(tick===j.tick){await pauseJob(j,'离开后的存档时间仍未更新，可重新核对；不会重复刷新');return null;}
+        if(j.normal&&!j.normalEvidence&&!sentOrUnknown(j)){const proof=rules?.normalCaptureBaseline(j,s);if(proof){job=j={...j,normalEvidence:proof};await persistBeforeAction();if(!await stillCurrent(j))return null;}}
         let start = Math.min(countdownNow(), Math.max(tick, j.at || tick));
         const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
         let ms,retry,due,label;const pool=root.PCG_RAID_POOL,abort=root.AbortController?new root.AbortController():null;stopSimulation=()=>abort?.abort();const build=await pool.verify(abort?.signal);stopSimulation=null;if(cancelled||!executionAlive())return null;

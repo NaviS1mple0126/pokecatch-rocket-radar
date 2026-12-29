@@ -19,7 +19,7 @@ function browserHarness(){
   const mon=(id,index)=>({uid:'hist'+index,id,level:100,xp:0,rank:5,shiny:true,caughtAt:anchor-86400000});
   const team=[248,635,461,625,553,359].map(mon);
   const base={trainer:{id:42,since:1700000000,name:'synthetic-history'},lastTick:anchor,wildN:100,
-    money:100000,items:{},dex:{},seen:{},buffs:{},stats:{battles:100,throws:0},mons:team,team:team.map(m=>m.uid),road:team.map(m=>m.uid),
+    money:100000,items:{},dex:{},seen:{},buffs:{},stats:{battles:100,throws:0,caught:0},mons:team,team:team.map(m=>m.uid),road:team.map(m=>m.uid),
     adv:{chapter:0,unlocked:1,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,capture:{on:true,target:'new',shiny:true},loops:[],runs:0,kept:{},layout:6}};
   const ordinary={...base,adv:{...base.adv,zone:{id:150,foe:150,level:100,back:0},nodes:[{type:'static',id:150,level:100,zone:150,bg:'cave',ch:0,name:'Caverne Azurée'}]}};
   const challenge={...base,adv:{...base.adv,zone:{id:64602,foe:64602,elite:5,chroma:1,level:100,back:0},nodes:[{type:'static',id:64602,level:100,zone:64602,elite:5,chroma:1,shiny:true,bg:'cave',ch:0}]},elite:{64602:{t:5,cx:{}}}};
@@ -65,7 +65,8 @@ function browserHarness(){
     }finally{channel.port1.close();frame.remove()}
   }
   const getActual=(save,id)=>save?.mons?.find(m=>m.id===id&&m.uid&&!team.some(t=>t.uid===m.uid));
-  const receipt=(save,id)=>({received:!!getActual(save,id),id:getActual(save,id)?.id??null,zoneAt:save?.zoneWins?.[id]?.at??null});
+  const receipt=(save,id)=>{const m=getActual(save,id);return {received:!!m,id:m?.id??null,uid:m?.uid??null,zoneAt:save?.zoneWins?.[id]?.at??null,caughtAt:m?.caughtAt??null,where:m?.where??null,tries:m?.tries??null,caught:save?.stats?.caught??null,legTries:save?.legTries?.[id]??null}};
+  const nativeReceipt=r=>r.received&&r.caughtAt>anchor&&typeof r.where==='string'&&r.tries>0&&r.caught>0&&r.legTries==null;
   function cleanNative(s){return {...s,lastTick:anchor+duration}} // 合成标题回页传输时刻；捕获/UID/zoneWins完全来自原生副本。
   async function buildOne(name,sha,boot,vendor,app) {
     const result={name,sha,anchor,fixture:'普通神兽150 Lv100、6只Rank5异色非传说、自建隔离存档；挑战阶段64602负例',boot:'当前公开模板+合成历史脚本地址，不是历史 boot 原件',vendor:'当前核验 vendor、不是历史 vendor 关联证明'};
@@ -75,7 +76,7 @@ function browserHarness(){
     await checked('manual',async()=>{
       const first=await manual(bundle,ordinary),second=await manual(bundle,ordinary);
       const samples=[first,second].map(row=>({target:row.result.target,events:row.result.events.filter(e=>e.id===150),duration:row.result.duration,elapsed:row.result.elapsed,battles:row.result.battles,defeats:row.result.defeats,receipt:receipt(row.native,150)}));
-      for(const row of samples)assert(row.target?.matches&&row.target.status==='captured'&&row.receipt.received&&row.events.length===1&&row.battles>0&&row.receipt.zoneAt>anchor,'普通神兽真实原生正向未证明 '+JSON.stringify(samples));
+      for(const row of samples)assert(row.target?.matches&&row.target.status==='captured'&&nativeReceipt(row.receipt)&&row.events.length===1&&row.battles>0,'普通神兽真实原生正向未证明 '+JSON.stringify(samples));
       oracle=first;return {samples};
     });
     await checked('negative',async()=>{
@@ -90,7 +91,7 @@ function browserHarness(){
       const row=await raid(app,ordinary,{id:150,target,cut:7200000});forecast=row.result;
       assert(Number.isFinite(forecast.ms)&&forecast.ms>=0&&forecast.ms<=forecast.span&&forecast.ms<=7200000&&forecast.attempts>0,'实际自动沙盒没有捕获预测 '+JSON.stringify(forecast));
       const actual=receipt(row.native,150);
-      assert(actual.received&&actual.zoneAt>anchor,'自动预测缺真实副本入包证据 '+JSON.stringify(actual));
+      assert(nativeReceipt(actual),'自动预测缺真实副本入包证据 '+JSON.stringify(actual));
       assert(oracle,'缺独立手动原生参考，不能核对倒计时');
       const event=oracle.result.events.find(e=>e.id===150);
       // 事件在原生推进步中发生，按真实观测区间与自动预测时刻对照。
