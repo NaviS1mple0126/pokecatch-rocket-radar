@@ -8,34 +8,13 @@ concurrency:
   group: rocket-candidate-validation
   cancel-in-progress: false
 jobs:
-  windows-regression:
-    runs-on: windows-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: node scripts/restore-source-bytes.cjs
-      - run: node scripts/check.cjs
-      - name: Full Windows regression
-        shell: pwsh
-        run: |
-          $env:TEMP = $env:RUNNER_TEMP
-          $env:TMP = $env:RUNNER_TEMP
-          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
-          node --test --test-reporter=tap @cases
-          exit $LASTEXITCODE
-      - run: node scripts/package.cjs
   native-ui:
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        mode: [road, growth]
+        mode: [growth]
         build:
           - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
           - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'

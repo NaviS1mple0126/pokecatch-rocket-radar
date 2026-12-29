@@ -3,7 +3,8 @@
 async function historicalGrowthScenario({data,T,game,N,expect,sleep,advance,inits,initErrors}){
  const Np=PCG_NATURE_PLANNER,C=PCG_CANDY_PLANNER,uid='bulb',scope=N.liveScope(),unknown=data.name==='app.ce02d6d06a.js';
  const unova=T.STORY.REGIONS.find(r=>r.key==='unova');
- expect(unova&&inits.includes('tower'),'原生合众或对战塔未初始化');
+ // 原生 tower Screen 在这两版没有 init，使用实际 render 与公开 DOM 检查入口。
+ expect(unova&&typeof T.Screens?.tower?.render==='function'&&document.querySelector('#screen-tower'),'原生合众或对战塔入口缺失');
  unova.open=true;game.S.adv.unlocked=T.STORY.firstChapterOf('unova')+1;game.S.adv.paused=true;
  expect(game.tastesOpen()===true&&T.Tower.unlocked()===true&&T.App.current==='adventure','原生培养及塔功能未开放');
  const nature=()=>N.natureStatus({uid,horizon:10}),candy=()=>N.candyStatus({uid,scope,target:42}),
