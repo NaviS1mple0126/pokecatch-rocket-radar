@@ -30,7 +30,7 @@ async function scenario(){
  async function release(s){p.releaseBlob();let result,error;try{result=await s.sub}catch(e){error=String(e?.message||e)}retained();const end=state();
   const scope=monitor.sample(),same=JSON.stringify(scope)===JSON.stringify(s.scope);
   return {result:result===true,error:error||null,before:s.current,after:end,wire:p.writes.slice(),changed:end.pushedAt>s.current.pushedAt,observedEpochChanged:scope.epoch!==s.scope.epoch,observedSaveChanged:scope.saveEpoch!==s.scope.saveEpoch,
-   observerAllowsCurrentAccount:same,moduleEpochChanged:obs.sync()!==s.moduleEpoch,localAuthoritative:false,cloudConfirmed:false}} 
+   observerAllowsCurrentAccount:same,moduleEpochChanged:obs.sync()!==s.moduleEpoch,localAuthoritative:false,cloudConfirmed:false}}
  const epochSignals=[],obs=PCG_CLOUD_ACCOUNT_EPOCH.create({getNamespace:()=>T,onChange:r=>epochSignals.push(r)});
  obs.sync();const begin=obs.epoch;
  const ordinary=()=>{const n=obs.epoch;T.Cloud.touch(true);T.Cloud.touch(true);obs.sync();return obs.epoch===n};
