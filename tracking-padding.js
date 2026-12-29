@@ -132,7 +132,9 @@
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
     let metricSource = null, observation = null;
     let applyPending = false, decision = null, speedPolicy = 'opening';
-    let watching = null, benchmarkTarget=null,cutDenied='';
+    let watching = null, benchmarkTarget=null,cutDenied='',compatibilityTrack=null;
+    const compatible = save => !options.compatible || options.compatible(save) === true;
+    const compatibilityReason = '加速赶路待核验，保留目标并按普通追踪复核';
     const meter = root.PCG_PADDING_STRATEGY.create(clock);
     const returner = createReturn({ ...options, read }, meter);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
@@ -258,7 +260,7 @@
     }
     function allowed(job, save) {
       const track = options.getTrack(), base = save?.wildN;
-      return task === job && track === job.track && options.enabled() && !track.failure && !track.restarted &&
+      return task === job && track === job.track && options.enabled() && compatible(save) && !track.failure && !track.restarted &&
         root.PCG_TRACKING_CONTROLLER.source(track, save, base) &&
         !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv) &&
         track.K - base > lead(track, save, true);
@@ -308,8 +310,21 @@
         }
         cancel(); return false;
       }
+      // 不借用普通追踪的许可重开地图；只暂停加速，独立普通控制器仍重核来源、目标和落点。
+      const liveForCompatibility = options.compatible ? read() : null;
+      if (!compatible(liveForCompatibility)) {
+        const live=liveForCompatibility,base=live?.wildN;
+        if (compatibilityTrack !== track && root.PCG_TRACKING_CONTROLLER.source(track,live,base)) {
+          compatibilityTrack=track;
+          if(!track.paddingHandedOff){
+            track.origin=anchor(live,base);track.lastBase=base;track.paddingHandedOff=true;options.handoff?.(track);
+          }
+        }
+        cancel(compatibilityReason);return false;
+      }
+      compatibilityTrack=null;
       if (track?.paddingHandedOff) {
-        const live=read(),base=live?.wildN;
+        const live=liveForCompatibility||read(),base=live?.wildN;
         // Old handoff reflects an earlier route, not perpetual lock. Resume only far
         // outside the conservative window with the same authorized target and source.
         if(track.landingRecoveryUsed||options.trackingCritical?.()||
@@ -318,7 +333,7 @@
         track.paddingHandedOff=false;track.handoffPending=false;handedOff=false;applyPending=true;routeSave=null;
       }
       if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(benchmarkTarget===track&&meter.testing); previous = null; incomeChapter = null; }
-      const save = read(), base = save?.wildN, adv = save?.adv;
+      const save = liveForCompatibility||read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
         track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);
@@ -482,6 +497,7 @@
       const reason = !options.enabled() ? options.disabledReason?.() || '自动垫步未启用'
         : track?.failure ? '追踪已暂停：' + track.failure : !(track?.safe||travelOnly(track)) ? '等待安全目标'
           : track.riskPaused&&!travelOnly(track) ? '等待安全路线' : track.natural ? '当前地图可追踪，无需垫步' : track.restarted ? '目标已进图，等待结算'
+            : !compatible(save) ? compatibilityReason
             : track.paddingHandedOff || track.handoffPending ? '临近目标，已交回精确追踪'
               : !adv ? '等待实时数据' : !nodes ? '未读到当前路线'
                 : root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv) ? '等待前台、弹窗或事件结算'
@@ -502,7 +518,7 @@
     return { pulse, cancel, diagnostic, meter, returner, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
         if(clear){benchmarkTarget=null;meter.clear();return;}if(meter.testing){benchmarkTarget=null;meter.toggleTest();return;}
         if(!options.enabled()||!(track?.safe||travelOnly(track))||track.failure||track.restarted||track.natural||track.landingRecoveryUsed||
-          !root.PCG_TRACKING_CONTROLLER.source(track,save,save?.wildN)||track.K-save.wildN<=lead(track,save)+30){message='等待远距离已授权目标后测速，临近目标优先精确追踪';return;}
+          !compatible(save)||!root.PCG_TRACKING_CONTROLLER.source(track,save,save?.wildN)||track.K-save.wildN<=lead(track,save)+30){message='等待远距离已授权目标后测速，临近目标优先精确追踪';return;}
         benchmarkTarget=track;meter.toggleTest();meter.discardCycle();applyPending=true;
       }, get message() { return message; }, get busy() { return !!task; }, get active() { return owner; },
       resetSettings() { cancel('策略已切换，正在核对实时进度'); settingKey = ''; retryAt = 0; cooldown = 0;
@@ -519,8 +535,9 @@
         if (track.riskPaused&&!travelOnly(track)) return '等待安全路线后自动恢复精确追踪';
         if (track.natural) return '当前地图可追踪，无需垫步';
         if (track.restarted) return '目标已进图，等待本轮结算';
-        if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         const s = read();
+        if (!compatible(s)) return compatibilityReason;
+        if (track.paddingHandedOff) return '已交回精确追踪，临近目标时不再切图测速';
         return s ? (travelOnly(track)?'已锁目标，暂仅垫步赶路、不进目标图 · ':'')+(message || '策略已切换，正在核对实时进度') + '。' +
           meter.describe(s.adv.chapter, settings().mode === 'income' ? 'income' : settings().mode === 'speed' ? speedPolicy : settings().cutoff) : '等待实时数据';
       },

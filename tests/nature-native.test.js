@@ -387,3 +387,14 @@ test('地下通道已召回待领奖且无成员记录时性格仍可培养；�
  h.get().under.slots.push({mons:['y']});assert.equal(h.snapshot().mon,null);assert.equal(h.bridge.natureAct(p.intent,grant.grant).called,false);assert.deepEqual(h.calls,[]);
  h.get().under.slots.pop();h.get().under.slots.push({mons:'invalid'});assert.equal(h.snapshot().mon,null);
 });
+
+test('塔奖励待处理只挡补买：材料足够可按原资格预览喂食，不能因预览领蛋或购买；切换账号再回来不能用旧授权',()=>{
+ const h=towerFixture(),save=h.get(),oldId=save.trainer.id;
+ save.tower.eggs=[{}];save.items[P.ITEM.atk]=1;
+ h.namespace.Tower.catchUp=()=>assert.fail('不能代替玩家进入奖励结算');
+ const p=h.proposal();assert.equal(p.kind,'flavor');assert.equal(p.intent.stat,'atk');
+ const a=h.bridge.natureArm({...h.c,purchaseCaps:undefined});assert.equal(a.ok,true);
+ save.trainer.id=98765;h.bridge.liveScope();save.trainer.id=oldId;h.bridge.liveScope();
+ assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);
+ assert.equal(save.tower.eggs.length,1);assert.equal(save.items[P.ITEM.atk],1);assert.equal(save.tower.bp,100);
+});

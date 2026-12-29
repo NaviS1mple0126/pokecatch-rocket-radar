@@ -105,7 +105,7 @@
     const pages=Object.fromEntries(Object.entries(ids).map(([key,id])=>[key,doc.getElementById(id)]));
     const body=doc.getElementById('pc-body'),road=doc.getElementById('pc-road-panel');
     if(!pages.home||!body)return null;
-    let current='home', back='home', focusBack=null,listScroll=0,onMode=null;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
+    let current='home', back='home', focusBack=null,listScroll=0,onMode=null,onFindReturn=null;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
     const get=id=>doc.getElementById(id), groupNames={dex:'自动补图鉴',route:'赶路方式',fruit:'自动用果',interrupt:'中断处理',display:'候选显示',journal:'追踪记录与排查',help:'使用说明'};
     const menu=get('pc-road-settings-menu'), modern=!!menu?.querySelector;let group='',menuScroll=0;
     const actions=get('pc-road-task-actions'),more=get('pc-road-task-more'),taskMenu=get('pc-road-task-menu'),pause=get('pc-road-task-pause');
@@ -116,6 +116,30 @@
       if(current!=='settings')home.appendChild(controls);
       else get('pc-road-pref-route-page').insertBefore(controls,get('pc-road-pref-route-explain').parentElement);
     }
+    let switching=false, savedTaskScroll=0, taskKey='';
+    function syncTask(){
+      const has=!!actions&&!actions.hidden, key=actions?.dataset?.taskKey||'';
+      if(!has||key!==taskKey){switching=false;savedTaskScroll=0;}taskKey=key;
+      const homeMode=current==='home', search=has&&switching;
+      road.dataset.task=has?'active':'idle';road.dataset.finding=String(search);
+      if(homeMode&&has)pages.home.hidden=!search;
+      else if(homeMode)pages.home.hidden=false;else if(current==='detail'&&has&&!search)pages.home.hidden=true;
+      const banner=get('pc-road-replace-banner');if(banner)banner.hidden=!search||!['home','browser'].includes(current);
+      const label=get('pc-road-replace-label'),name=actions?.dataset?.targetName;
+      if(label){const v=name?(actions?.dataset?.running==='true'?'仍在追踪 ':'仍保留目标 ')+name:'仍保留原追踪任务';if(label.textContent!==v)label.textContent=v;}
+      const change=get('pc-road-task-change'),reason=get('pc-road-switch-reason');
+      if(reason){reason.hidden=!has||!change?.disabled||current==='settings';const v=reason.hidden?'':change.title||'本轮操作待核对，暂不能换目标';if(reason.textContent!==v)reason.textContent=v;}
+      const note=get('pc-road-auto-intent-note'),sel=id=>get(id)?.selectedOptions?.[0]?.textContent;
+      if(note&&!has){const s=sel('pc-road-scope'),t=sel('pc-road-auto-tier'),n=get('pc-road-auto-name')?.value;
+        const v=s?[s,t,n,get('pc-track-berry')?.getAttribute?.('aria-pressed')==='true'?'按已授权范围用果':'不自动用果'].filter(Boolean).join(' · '):'正在核实当前追踪偏好。';if(note.textContent!==v)note.textContent=v;}
+    }
+    function beginFind(focus=true){
+      if(current!=='home')show('home',false);
+      if(!switching)savedTaskScroll=body.scrollTop||0;
+      switching=true;syncTask();body.scrollTop=0;
+      if(focus){const el=get('pc-road-search');el?.focus?.({preventScroll:true});el?.select?.();}
+    }
+    function finishFind(){const saved=savedTaskScroll;switching=false;if(current!=='home')show('home',false);syncTask();onFindReturn?.();body.scrollTop=saved;get('pc-road-task-change')?.focus?.({preventScroll:true});}
     const switcher=get('pc-road-group-switch'),done=get('pc-road-settings-done');
     if(switcher){
       switcher.innerHTML=Object.entries(groupNames).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('');
@@ -130,6 +154,7 @@
       if(tabBar)tabBar.hidden=mode==='settings';
       if(controls)controls.hidden=mode==='settings';
       if(autoSection)autoSection.hidden=mode==='settings';
+      if(mode==='browser'&&get('pc-road-auto-intent')?.open)get('pc-road-auto-intent').open=false;
       const browse=mode==='browser';
       get('pc-road-browse-all')?.setAttribute?.('aria-selected',String(browse));
       get('pc-road-browser-back')?.setAttribute?.('aria-selected',String(!browse));
@@ -151,7 +176,7 @@
       refreshSettings();return true;
     }
     function refreshSettings(){
-      if(!modern)return;
+      syncTask();if(!modern)return;
       const text=(id,value)=>{const el=get(id);if(el&&el.textContent!==value)el.textContent=value;};
       if(current!=='settings'){
         const track=get('pc-track');
@@ -162,7 +187,7 @@
         text('pc-road-settings-target',name||'自动补图鉴');
         text('pc-road-settings-state',[track?.querySelector?.('.pc-mission-count')?.textContent?.trim(),paused?'已暂停':state||'运行中'].filter(Boolean).join(' · '));
         const same=preview&&get('pc-road-target-results')?.querySelector?.('.pc-quick-plan[aria-pressed="true"]');
-        text('pc-road-current-label',same?'当前进度':preview?'原任务 · 选择新方案后才会替换':'当前目标');
+        text('pc-road-current-label',!actions?.hidden&&!actions?.dataset?.targetName?'自动补图鉴':switching&&preview&&!same?'原任务 · 确认后才更换':'当前目标');
         if(actions?.dataset&&actions.dataset.paused!==String(paused))actions.dataset.paused=String(paused);
         return;
       }
@@ -182,7 +207,7 @@
       const fixed=get('pc-road-settings-fixed-note');if(fixed)fixed.hidden=actions?.dataset?.mode!=='fixed';
       const t=get('pc-track'),name=t?.querySelector('.pc-track-heading strong')?.textContent||'自动补图鉴',state=t?.querySelector('.pc-track-state')?.textContent;
       text('pc-road-settings-target',name);text('pc-road-settings-state',actions?.dataset?.running==='true'?(state||'寻找目标'):'已暂停 · 目标保留');
-      if(pause){if(actions?.dataset?.running==='true')pause.textContent='紧急暂停';pause.setAttribute?.('aria-label','紧急暂停：保留目标并停止自动追踪');}
+      if(pause&&actions?.dataset?.running==='true'){pause.textContent='紧急暂停';pause.setAttribute?.('aria-label','紧急暂停：保留目标并停止自动追踪');}
     }
     if(modern){const summary=get('pc-road-task-summary');if(summary)summary.hidden=false;
       for(const key of Object.keys(groupNames)){const el=get('pc-road-pref-'+key);if(el)el.onclick=()=>settingsGroup(key);}
@@ -193,12 +218,12 @@
     }
     function show(next,focus=true,source=null) {
       if(!pages[next]||next===current)return false;
-      closeTaskMenu();saveDisclosures(current);if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停':'继续追踪';}}
+      closeTaskMenu();saveDisclosures(current);if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停追踪':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
       if(next==='settings'||next==='detail'){back=current==='detail'||current==='settings'?back:current;if(back!=='home'&&back!=='browser')back='home';focusBack=source||doc.activeElement;}
       current=next;road.dataset.view=next;const mode=next==='detail'?back:next;syncTabs(mode);placePadding();restoreDisclosures(next);
       for(const [key,el] of Object.entries(pages))el.hidden=key!==next&&!(next==='detail'&&key===back);
-      const toggle=get('pc-road-task-detail');
+      syncTask();const toggle=get('pc-road-task-detail');
       if(toggle){
         toggle.setAttribute?.('aria-expanded',String(next==='detail'));
         toggle.textContent=next==='detail'?'收起详情 ▴':'速度与详情 ▾';
@@ -220,13 +245,13 @@
     }
     function returnPage(){const previous=back==='settings'||back==='detail'?'home':back;show(previous,false);focusBack?.focus?.({preventScroll:true});focusBack=null;return true;}
     const bind=(id,fn)=>{const el=doc.getElementById(id);if(el)el.onclick=fn;};
-    for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
+    for(const id of ['pc-road-settings-open','pc-road-browser-settings','pc-road-task-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
     bind('pc-road-settings-done',returnPage);
     bind('pc-road-task-detail',()=>current==='detail'?returnPage():show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
-    bind('pc-road-task-change',()=>{show('home',false);const input=doc.getElementById('pc-road-search');input?.focus?.({preventScroll:true});input?.select?.();body.scrollTop=0;});
+    bind('pc-road-task-change',()=>beginFind());bind('pc-road-replace-back',finishFind);
     bind('pc-road-browser-back',()=>{show('home',false);get('pc-road-browser-back')?.focus?.({preventScroll:true});});bind('pc-road-settings-close',()=>modern&&group?settingsGroup(''):returnPage());bind('pc-road-detail-back',returnPage);
     bind('pc-road-run-close',returnPage);
-    const view={show,refreshSettings,onMode(fn){onMode=fn;},openJournal(source){if(current!=='settings')show('settings',false,source);settingsGroup('journal',false);get('pc-road-settings-done')?.focus?.({preventScroll:true});},get current(){return current;},get mode(){return current==='settings'||current==='detail'?back:current;},escape(){if(taskMenu&&!taskMenu.hidden){closeTaskMenu();more?.focus?.();return true;}if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');return false;}};
+    const view={show,refreshSettings,beginFind,finishFind,onMode(fn){onMode=fn;},onFindReturn(fn){onFindReturn=fn;},openJournal(source){if(current!=='settings')show('settings',false,source);settingsGroup('journal',false);get('pc-road-settings-done')?.focus?.({preventScroll:true});},get current(){return current;},get mode(){return current==='settings'||current==='detail'?back:current;},escape(){if(taskMenu&&!taskMenu.hidden){closeTaskMenu();more?.focus?.();return true;}if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');if(switching){finishFind();return true;}return false;}};
     placePadding();syncTabs(current);road.dataset.view=current;for(const [key,el] of Object.entries(pages))el.hidden=key!==current;const details=doc.getElementById('pc-road-settings');if(details)details.open=false;
     return view;
   }
@@ -290,7 +315,7 @@
   function bindDiagnostics(doc){
     const by=id=>doc.getElementById('pc-compat-'+id),box=by('details');
     if(!box?.addEventListener||!doc.createElement)return;
-    const states={verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
+    const states={idle:'未触发',waiting:'等待游戏接口',cache:'等待本机缓存',busy:'等待核验空位',verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
     const names={ownedRoster:'自有精灵',xpRead:'经验读取',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'繁育规则',timing:'交换时机',withdraw:'撤单',tradeExecute:'交换执行',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'进化',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
     const read=()=>{try{return root.PCG_NATIVE_NAVIGATION?.compatStatus?.()||null;}catch{return null;}};
     let timer=null,attempt=0;
@@ -301,20 +326,21 @@
       by('build').textContent='游戏构建：'+build+(rows.length?'':' · 未取得能力记录，不代表已兼容');by('list').replaceChildren();
       const lines=['游戏构建：'+build];
       if(snap?.phase==='cache')lines.push('未读到当前构建的游戏缓存，等待复查');
+      if(snap?.phase==='busy')lines.push('其他构建正在核验，等待复查');
       if(snap?.phase==='checking')lines.push('正在核验当前游戏构建');
       if(box.open&&root.setTimeout&&root.clearTimeout&&attempt<18&&
-         (snap?.phase==='cache'||rows.some(row=>row?.state==='checking'))){
+         (['cache','busy'].includes(snap?.phase)||rows.some(row=>row?.state==='checking'))){
         attempt++;
-        timer=root.setTimeout(paint,snap?.phase==='cache'?2500:500);
+        timer=root.setTimeout(paint,['cache','busy'].includes(snap?.phase)?2500:500);
       }
       for(const row of rows){if(!row||!Object.hasOwn(states,row.state))continue;
         const key=typeof row.capability==='string'&&/^[a-z][a-zA-Z0-9.-]{0,64}$/.test(row.capability)?row.capability:'unknown';
         const li=doc.createElement('li'),label=doc.createElement('strong'),note=doc.createElement('small');
-        const when=Number.isSafeInteger(row.verifiedAt)&&row.verifiedAt>0&&row.verifiedAt<=Date.now()+60000?new Date(row.verifiedAt).toLocaleString('zh-CN',{hour12:false}):'暂无核验时间';
+        const when=Number.isSafeInteger(row.verifiedAt)&&row.verifiedAt>0&&row.verifiedAt<=Date.now()+60000?new Date(row.verifiedAt).toLocaleString('zh-CN',{hour12:false}):null;
         const name=Object.hasOwn(names,key)?names[key]:key;
         label.textContent=name+' · '+states[row.state];note.textContent=[row.reason,row.nextStep,when].filter(x=>typeof x==='string'&&x).join(' · ').slice(0,280);
         li.dataset.state=row.state;li.append(label,note);by('list').append(li);
-        lines.push(name+'：'+states[row.state]+(row.state==='verified'?' · '+when:''));
+        lines.push(name+'：'+states[row.state]+(row.state==='verified'&&when?' · '+when:''));
       }
       return lines.join('\n');
     }

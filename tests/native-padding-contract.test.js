@@ -47,7 +47,8 @@ test('未知构建通过完整等价门槛的合成桥可在授权刷法截点�
   assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,true);assert.deepEqual(calls,[1]);
   saved.adv.node=1;saved.adv.battle={kind:'trainer'};h.namespace.Game.enterRegion=function enterRegion(){throw Error('changed')};
   assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,false);assert.deepEqual(calls,[1]);
-  saved.adv.battle=null;assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,true);assert.deepEqual(calls,[1,1]);
+  saved.adv.battle=null;assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,false);assert.deepEqual(calls,[1]);
+  assert.equal(h.bridge.commit(1,()=>true,()=>true).clicked,true);assert.deepEqual(calls,[1,1]);
 });
 // 可选维护者差分审计：只读取已下载的三份公开原始文件，不执行原生函数。
 if(process.env.PCG_PADDING_NATIVE_DIR)test('三份已审核原生构建实际调用链与关键规则变异',async()=>{

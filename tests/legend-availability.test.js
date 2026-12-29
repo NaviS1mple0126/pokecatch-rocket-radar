@@ -90,7 +90,7 @@ function sweepHarness() {
   const data = {'pcg.offlineAutoCfg.v1':{v:2,authScope:'2:1|all',on:true}};
   const context = { console, setTimeout, Date, crypto: require('node:crypto').webcrypto,
     PCG_SAVE: { raw: () => '{}', read: () => ({ trainer: { id: 1, since: 2 } }) },
-    PCG_RAID_POOL: { pool: async () => [{ task: async (_, args) => context.box?.(args) }], disposePool() {} },
+    PCG_RAID_POOL: {verify:async()=> 'fixture-build',identity:()=> 'fixture-build', pool: async () => [{ task: async (_, args) => context.box?.(args) }], disposePool() {} },
     PCG_LEGEND_TEAM_API: { applyAndEnter: async () => { throw Error('禁止未核实的队伍进入地图'); } },
     location: { origin: 'https://pokecatch-online.app', pathname: '/' },
     navigator: { locks: { request: async (_, options, run) => run({}) } },

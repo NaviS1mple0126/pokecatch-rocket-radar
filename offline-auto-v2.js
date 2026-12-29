@@ -163,7 +163,6 @@
     return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
   }
   const minutes = n => ((n || 0) / 60000).toFixed(1) + ' 分钟';
-
   // 9cd 原生 LegendZones.state：普通神兽须图鉴已登记且仍实际持有才结束；Game.owns 不包含市场/交易挂单，地下借用也不算。
   function ownsNormal(s,id){
     if(!Array.isArray(s?.mons))return null;
@@ -190,7 +189,6 @@
     }
     return null;
   }
-
   function same(j, s) {
     if (!sameAccount(j, s)) return false;
     const t = j.target;
@@ -210,7 +208,6 @@
     if (j.mega) return !!z.mcap && !z.chroma;
     return +z.chroma === 2;
   }
-
   // 标题探测和提交前复核使用相同的文本规范化，提交仍需完整匹配。
   const titleLabel = b => (b.textContent||'').normalize('NFKC').replace(/[\s\u200b\u200c\u200d\ufeff]/gu,'');
   function button() {
@@ -225,7 +222,6 @@
     }
     return null;
   }
-
   // Detect the real frontmost native title button; the game's cu-launch sits behind the title.
   function actionButton(){
     const b=button();
@@ -238,7 +234,6 @@
     else if(overlays.length)return null;
     return b;
   }
-
   // 火箭队黑红主题进度卡
   function ensureView() {
     if (view && view.host.isConnected) return view;
@@ -521,7 +516,7 @@
     if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
     if(recheck&&!recheck())return;
     const before = parse(read());
-    job = { ...j, phase: 'away', plan: null, attemptKey:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
+    job = { ...j, phase: 'away', plan: null, attemptKey:null,attemptBuild:null, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
       ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null}:{}) };
     next=job;try{await persistBeforeAction();
@@ -580,9 +575,9 @@
         if (j.tick != null && tick <= j.tick) throw Error('未生成新存档时间，停止重复刷新');
         let start = Math.min(countdownNow(), Math.max(tick, j.at || tick));
         const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
-        let ms,retry,due,label;
+        let ms,retry,due,label;const pool=root.PCG_RAID_POOL,abort=root.AbortController?new root.AbortController():null;stopSimulation=()=>abort?.abort();const build=await pool.verify(abort?.signal);stopSimulation=null;if(cancelled||!executionAlive())return null;
         if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
-        if(j.plan&&j.plan.key===key&&j.plan.clockModel===PREDICTION_CLOCK_MODEL){
+        if(j.plan&&j.plan.key===key&&j.plan.clockModel===PREDICTION_CLOCK_MODEL&&j.plan.build===build){
           if(!Number.isFinite(j.plan.due)||!Number.isFinite(j.plan.ms)||j.plan.ms<0||j.plan.ms>j.cutMs){
             await pauseJob(j,'已锁定预测，但存档或规则已变化；请重新核对，不自动重抽');return null;
           }
@@ -590,23 +585,24 @@
         }else{
           v.setStatus('正在用离线存档模拟，请保留此标签页');
           v.setDetail([['追踪目标',j.name],['重抽进度',(j.roll||0)+'/'+j.limit],['重抽阈值',minutes(j.cutMs)]]);
-          let r,interrupted=false,lastNativeCheck=-Infinity;
+          let r,interrupted=false,buildChanged=false,lastNativeCheck=-Infinity;
           const monitor=root.setInterval(()=>{
-            if(interrupted)return;if(!executionAlive()){interrupted=true;stopSimulation?.();return;}const now=Date.now(),domConflict=visibleAny('.cl-modal');
+            if(interrupted||buildChanged)return;if(pool.identity()!==build){buildChanged=true;stopSimulation?.();return;}if(!executionAlive()){interrupted=true;stopSimulation?.();return;}const now=Date.now(),domConflict=visibleAny('.cl-modal');
             let nativeLost=false;if(!domConflict&&now-lastNativeCheck>=1000){lastNativeCheck=now;nativeLost=nativeStatus()?.lost===true;}
             if(domConflict||nativeLost){interrupted=true;stopSimulation?.();}
           },250);
           try{v.setStatus('正在读取当前游戏脚本并启动隔离模拟，请保留此标签页');
-            const pool=root.PCG_RAID_POOL,reader=pool.openReader?.(raw);
+            const reader=pool.openReader?.(raw);
             stopSimulation=reader?()=>reader.close():()=>pool.disposePool();
             const [lane]=await (reader?reader.ready:pool.pool(raw,true));
-            if(cancelled||interrupted||!executionAlive())return null;
+            if(cancelled||interrupted||!executionAlive())return null;if(buildChanged)throw Error('当前游戏构建已变化');
             v.setStatus('模拟宿主已就绪，正在计算本次离线捕获');
             r=await lane.task('away',{id:j.id,target:j.target,cut:j.cutMs},raw);}
-          catch(error){if(cancelled||!executionAlive())return null;if(interrupted||conflict()){await pauseConflict(job||j);return null;}throw error;}
+          catch(error){if(cancelled||!executionAlive())return null;if(buildChanged){await pauseJob(j,'当前游戏构建已变化，请重新核对');return null;}if(interrupted||conflict()){await pauseConflict(job||j);return null;}throw error;}
           finally{root.clearInterval?.(monitor);stopSimulation?.();stopSimulation=null;}
           if(cancelled||!executionAlive())return null;
           if(interrupted||conflict()){await pauseConflict(job||j);return null;}
+          if(buildChanged||pool.identity()!==build){await pauseJob(j,'当前游戏构建已变化，请重新核对');return null;}
           ms=r?.ms;label=r?.label;
           if(!Number.isFinite(j.cutMs)||j.cutMs<=0||(!(Number.isFinite(ms)&&ms>=0)&&!(ms===null&&Number.isFinite(r?.checkedMs)&&r.checkedMs>=j.cutMs))){
             await pauseJob(j,'本次预测未能确认重抽阈值内的捕获结果，请重新核对');return null;
@@ -617,7 +613,7 @@
           if(!retry&&Number.isFinite(r?.span)&&ms+RETURN_MARGIN>r.span){await pauseJob(j,'预计捕获临近活动或预测时段截止，无法留足结算余量；请手动核对');return null;}
           due=retry?countdownNow()+2500:start+Math.max(20000,ms+RETURN_MARGIN);
           if(!retry){
-            job=j={...j,plan:{tick,key,ms,due,start,clockModel:PREDICTION_CLOCK_MODEL,throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
+            job=j={...j,plan:{tick,key,ms,due,start,build,clockModel:PREDICTION_CLOCK_MODEL,throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
             await persistBeforeAction();
           }
         }
@@ -635,7 +631,8 @@
           if(conflict()){await pauseConflict(j);return null;}
           const current = parse(read());
           if (!sameAccount(j, current)) throw Error('存档账号变化或无法读取');
-          if (online()) return enterSettlement(j, tick, retry, true);
+          if (online()) return enterSettlement(j, tick, retry&&pool.identity()===build, true);
+          if(pool.identity()!==build){await pauseJob(j,'当前游戏构建已变化，请重新核对');return null;}
           if (!same(j, current)) throw Error('目标关卡或活动日期已变化，未点击继续');
           if (snapshotFingerprint(current)!==fingerprint) {
             if(j.plan&&current.lastTick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
@@ -663,10 +660,10 @@
             if(!transitionAllowed()){transitionAt??=Date.now();if(Date.now()-transitionAt>=15000){await pauseJob(j,'其他操作尚未完成，已保留预测，请重新核对');return null;}v.setStatus('等待当前游戏操作完成后继续');await sleep(250);continue;}
             if(!await stillCurrent(j))return null;
             if(conflict()){await pauseConflict(j);return null;}
-            await enterSettlement({...j,attemptKey:key},tick,retry);
+            await enterSettlement({...j,attemptKey:key,attemptBuild:build},tick,retry);
             if (cancelled || !cfg.on||!executionAlive()) return null;
             if(conflict()){await pauseConflict(job);return null;}
-            if (snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) {
+            if (pool.identity()!==build||snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) {
               job = { ...j, phase: 'away' }; await saveJob(); return null;
             }
             job = { ...job, continueIssued: true };
@@ -674,7 +671,7 @@
             if(conflict()){await pauseConflict(job);return null;}
             if(!await stillCurrent(job))return null;
             if(conflict()){await pauseConflict(job);return null;}
-            if (!cfg.on || stopped || !executionAlive()||snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) return job;
+            if (!cfg.on || stopped || !executionAlive()||pool.identity()!==build||snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) return job;
             v.setStatus('已请求继续，正在核对入包');
             actionButton()?.click();
             return job;
@@ -709,7 +706,9 @@
       if (j.phase === 'settle' && j.continueIssued === false && actionButton() &&
           same(j, current) && !captureProof(j, current) && !visibleAny('.cl-modal')) {
         if(!transitionAllowed()){ensureView().setStatus('等待当前游戏操作完成后继续');return;}
-        const expected=j.attemptKey||j.plan?.key;
+        const expected=j.attemptKey||j.plan?.key,pool=root.PCG_RAID_POOL;
+        if(!expected||!j.attemptBuild||j.attemptBuild!==await pool.verify()){if(await stillCurrent(j))await pauseJob(j,'待结算游戏构建无法核实，请重新核对');return;}
+        if(!await stillCurrent(j)||conflict()||!executionAlive()||snapshotKey(parse(read()))!==snapshotKey(current)||pool.identity()!==j.attemptBuild)return;
         if(expected&&expected!==snapshotKey(current)){await pauseJob(j,'待结算存档已改变，请重新核对');return;}
         job = j = { ...j, continueIssued: true };
         await persistBeforeAction();
@@ -717,7 +716,7 @@
         if(!await stillCurrent(j))return;
         if(conflict()){await pauseConflict(j);return;}
         const latest=parse(read());
-        if(cfg.on&&!stopped&&executionAlive()&&transitionAllowed()&&same(j,latest)&&(!expected||expected===snapshotKey(latest)))actionButton()?.click();
+        if(cfg.on&&!stopped&&executionAlive()&&pool.identity()===j.attemptBuild&&transitionAllowed()&&same(j,latest)&&(!expected||expected===snapshotKey(latest)))actionButton()?.click();
       }
       await settleCore(j);
     });
@@ -948,7 +947,7 @@
     },
     ownsExecution,get busy() { return busy || !!(cfg.on && job && ['settle','return','confirmed','recheck'].includes(job.phase)); },
     get cfg() { return cfg; },
-    todaySummary(save){if(!cfg.on||!job||job.owner!==owner(save)||job.side!==side(save))return null;const needsReview=job.conflict===true||['recheck','failed'].includes(job.phase)&&typeof job.error==='string'&&!!job.error;return {active:true,phase:job.phase,name:String(job.name||'').slice(0,60),id:Number.isSafeInteger(job.foe)?job.foe:null,attempt:Number.isSafeInteger(job.roll)&&job.roll>=0?job.roll:null,limit:Number.isSafeInteger(job.limit)&&job.limit>=0?job.limit:null,cutMs:Number.isFinite(job.cutMs)&&job.cutMs>0?job.cutMs:null,returnAt:job.phase==='away'&&job.plan?.clockModel===PREDICTION_CLOCK_MODEL&&Number.isFinite(job.plan.due)?job.plan.due:null,needsReview,reason:needsReview?String(job.conflict?'游戏存档冲突，等待手动处理':job.error||'离线任务待核实').slice(0,120):''};},
+    todaySummary(save){if(!cfg.on||!job||job.owner!==owner(save)||job.side!==side(save))return null;const needsReview=job.conflict===true||['recheck','failed'].includes(job.phase)&&typeof job.error==='string'&&!!job.error;return {active:true,phase:job.phase,name:String(job.name||'').slice(0,60),id:Number.isSafeInteger(job.foe)?job.foe:null,attempt:Number.isSafeInteger(job.roll)&&job.roll>=0?job.roll:null,limit:Number.isSafeInteger(job.limit)&&job.limit>=0?job.limit:null,cutMs:Number.isFinite(job.cutMs)&&job.cutMs>0?job.cutMs:null,returnAt:job.phase==='away'&&job.plan?.clockModel===PREDICTION_CLOCK_MODEL&&job.plan?.build&&job.plan.build===root.PCG_RAID_POOL?.identity?.()&&Number.isFinite(job.plan.due)?job.plan.due:null,needsReview,reason:needsReview?String(job.conflict?'游戏存档冲突，等待手动处理':job.error||'离线任务待核实').slice(0,120):''};},
     readPreferences:s=>preferences.readPreferences(s),
     configure:(p,s)=>preferences.configure(p,s),
     async setOn(value,p,expected=currentScope()) {

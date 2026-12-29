@@ -27,7 +27,7 @@ function page(shared, withEvents=false, coordinated=false) {
     setTimeout: fn => { timers.set(++serial, fn); return serial; }, clearTimeout: id => timers.delete(id),
     location: { origin: 'https://pokecatch-online.app', pathname: '/' },
     PCG_SAVE: { raw: () => JSON.stringify(shared.save), read: () => shared.save },
-    PCG_RAID_POOL: { pool: async () => [{ task: async () => ({ mons: shared.save.mons, bonus: {}, friends: [] }) }], disposePool() {} },
+    PCG_RAID_POOL: {verify:async()=> 'fixture-build',identity:()=> 'fixture-build', pool: async () => [{ task: async () => ({ mons: shared.save.mons, bonus: {}, friends: [] }) }], disposePool() {} },
     PCG_WASM_ENGINE: { call: async () => ({ winRate: 1, team: [{ id: 1, boxIndex: 0 }] }) },
     PCG_LEGEND_TEAM_API: { applyAndEnter: async id => {
       shared.entered.push(id); shared.save.adv.zone = { id }; return { ok: true };
@@ -230,7 +230,7 @@ test('自动版恢复结算阶段时，先交接队列再清单目标任务，�
     }) });
     p.context.document.documentElement = { appendChild() {} };
     p.context.document.querySelector = selector => selector.includes('button[data-screen]') ? {} : null;
-    p.context.PCG_RAID_POOL = { pool: async () => [{ task: async () => stage }], disposePool() {} };
+    p.context.PCG_RAID_POOL = {verify:async()=> 'fixture-build',identity:()=> 'fixture-build', pool: async () => [{ task: async () => stage }], disposePool() {} };
     p.context.setInterval = () => {};
     p.context.CustomEvent = class {};
     p.context.dispatchEvent = () => {};

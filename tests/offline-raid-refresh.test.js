@@ -36,7 +36,7 @@ function harness(options = {}) {
     chrome: { storage: { local: { get: async key => {reads.push(key);return Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]]));}, set: async values => {Object.assign(data,values);options.onWrite?.(values);} } } },
     navigator: { locks: { request: async (name, opts, run) => run(options.noLock ? null : {}) } },
     PCG_NATIVE_NAVIGATION:{captureStatus:()=>({lost:false,cloud:sync,catchup:false,simulating:false})},
-    PCG_RAID_POOL: { pool: async () => [{ task: async (name, args) => {
+    PCG_RAID_POOL: {verify:async()=> 'fixture-build',identity:()=> 'fixture-build', pool: async () => [{ task: async (name, args) => {
       tasks.push({ name, args }); if (options.error) throw Error(options.error);
       return name === 'away' ? { ms: Object.hasOwn(options,'ms') ? options.ms : 1000, checkedMs: options.checkedMs, span: options.span??3600000 } : options.stage ?? 3;
     } }], disposePool() {} },
@@ -554,7 +554,7 @@ test('标题按钮被真实原生加载层遮挡时不会点击，解除遮挡�
 
 test('模拟计算进行中出现原生冲突，短周期取消副本并保留扫荡，不等300秒',async()=>{
  const h=harness();let reject,cancelled=0,stop=0;
- h.c.PCG_RAID_POOL={pool:async()=>[{task:()=>new Promise((_,r)=>{reject=r;})}],disposePool(){cancelled++;reject?.(Error('模拟已停止'));}};
+ h.c.PCG_RAID_POOL={verify:async()=> 'fixture-build',identity:()=> 'fixture-build',pool:async()=>[{task:()=>new Promise((_,r)=>{reject=r;})}],disposePool(){cancelled++;reject?.(Error('模拟已停止'));}};
  h.c.PCG_LEGEND_SWEEP_API={stop:async()=>stop++};
  const pending=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
  for(let n=0;n<20&&!reject;n++)await h.advance();
@@ -712,7 +712,7 @@ test('20次合成前后台唤醒和重复脚本加载：同一预测与结算复
  const h=harness({coordinated:true});let attached=0;
  h.c.document.documentElement.appendChild=()=>{attached++;};
  const running=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
- for(let i=0;i<12&&!attached;i++)await h.advance();assert.equal(attached,1);
+ for(let i=0;i<35&&!h.tasks.length;i++)await h.advance();assert.equal(attached,1);
  const count=h.intervals.length;
  for(let i=0;i<20;i++){
    h.c.document.hidden=true;vm.runInContext(script,h.c);h.c.document.hidden=false;
@@ -804,4 +804,53 @@ test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原�
  for(const [z,m,flags] of [[{won:true}],[{chroma:2}],[{elite:5}],[{}, {mc:{uid:'new'}}],[{}, {got:{1:'capture'}}],[{},{},{reward:{}}]]){
    set(z,m,flags);assert.equal(h.bridge.captureStatus().megaCapture,null);
  }
+});
+
+test('旧锁定计划缺构建或当前构建变化，复算同一存档而非沿用旧倒计时；失败保留',async()=>{
+ for(const mode of ['unknown','changed','changedMiss']){
+  const first=harness({ms:120000,steps:10});await first.runTick();const old=structuredClone(first.data[JOB]);
+  assert.equal(old.plan.build,'fixture-build');first.events.pagehide();
+  if(mode==='unknown')delete old.plan.build;
+  const h=harness({ms:mode==='changedMiss'?null:1000,checkedMs:600000,job:old});
+  h.c.PCG_RAID_POOL.verify=async()=> 'new-build';h.c.PCG_RAID_POOL.identity=()=> 'new-build';
+  await h.runTick();assert.equal(h.tasks.length,1,mode);
+  if(mode==='changedMiss'){assert.equal(h.stats().clicks,0);assert.equal(h.data[JOB].phase,'recheck');}
+  else assert.equal(h.stats().clicks,1,mode);
+ }
+});
+
+test('预测中构建变化以及在发出继续前最后一刻变化，都禁止点击旧预测',async()=>{
+ for(const mode of ['during','send']){
+  let build='fixture-build';
+  const h=harness({onWrite:v=>{if(mode==='send'&&v[JOB]?.continueIssued===true)build='changed';}});
+  h.c.PCG_RAID_POOL.identity=()=>build;
+  if(mode==='during'){const orig=h.c.PCG_RAID_POOL.pool;h.c.PCG_RAID_POOL.pool=async()=>{const [lane]=await orig();return [{task:async(...args)=>{const r=await lane.task(...args);build='changed';return r;}}];};}
+  await h.runTick();assert.equal(h.stats().clicks,0,mode);
+  if(mode==='send')assert.equal(h.data[JOB].continueIssued,true);
+  else assert.equal(h.data[JOB].phase,'recheck');
+ }
+});
+
+test('跨页未发送的继续只接受已校验的相同构建与确切存档；已发送照常只查入包',async()=>{
+ let pending;const first=harness({onWrite:v=>{if(v[JOB]?.phase==='settle'&&v[JOB]?.continueIssued===false)pending=structuredClone(v[JOB]);}});
+ await first.runTick();assert.equal(pending.attemptBuild,'fixture-build');
+ for(const mode of ['same','missing','changed','sent']){
+  const copy=structuredClone(pending);if(mode==='missing')delete copy.attemptBuild;if(mode==='sent')copy.continueIssued=true;
+  const h=harness({job:copy,title:mode!=='sent'});h.c.PCG_RAID_POOL.verify=async()=>mode==='same'?'fixture-build':'other-build';
+  h.c.PCG_RAID_POOL.identity=()=>mode==='same'?'fixture-build':'other-build';
+  if(mode==='sent'){h.finishCapture();h.save().lastTick=100001;}
+  await h.runTick();assert.equal(h.stats().clicks,mode==='same'?1:0,mode);
+  if(mode==='sent')assert.equal(h.data[JOB],null);
+  else if(mode!=='same')assert.equal(h.data[JOB].phase,'recheck');
+ }
+});
+
+test('离线模拟途中发现新构建立即取消旧计算，保留任务且不误报存档冲突',async()=>{
+ const h=harness();let reject,cancelled=0,build='fixture-build';
+ h.c.PCG_RAID_POOL={verify:async()=> 'fixture-build',identity:()=> build,pool:async()=>[{task:()=>new Promise((_,r)=>{reject=r;})}],disposePool(){cancelled++;reject?.(Error('模拟已停止'));}};
+ const pending=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
+ for(let n=0;n<20&&!reject;n++)await h.advance();
+ assert.equal(typeof reject,'function');build='new-build';h.intervals.at(-1).fn();
+ await pending;assert.ok(cancelled>0);assert.equal(h.data[JOB].phase,'recheck');assert.notEqual(h.data[JOB].conflict,true);
+ assert.match(h.data[JOB].error,/构建已变化/);assert.equal(h.stats().clicks,0);
 });

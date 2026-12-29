@@ -2116,3 +2116,24 @@
 #pc-hud .pc-dex-choices button { flex:1; min-width:0; min-height:44px; background:var(--pc-surface); color:#dce5ef; border:1px solid var(--pc-line); }
 #pc-hud .pc-dex-choices button[aria-pressed=true] { color:white; border-color:#d85873; background:#84213b; }
 #pc-hud #pc-dex-stock[hidden] { display:none; }
+
+/* 首屏只回答当前目标；研究、测速和候选保持原有入口与滚动状态。 */
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-home {order:-3;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-auto-section {order:-2;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-view-tabs {order:-1;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"]:not([data-finding="true"]) :is(#pc-road-auto-section,#pc-road-view-tabs) {display:none;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"] .pc-track-idle {display:none;}
+#pc-hud #pc-road-panel[data-view="home"] #pc-road-controls > :not(#pc-home-padding) {display:none;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"] #pc-road-home .pc-road-welcome,
+#pc-hud #pc-road-panel[data-task="active"] #pc-road-auto-section {display:none;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-current:has(.pc-track-idle):not(:has(#pc-road-execution-recovery:not([hidden]))):not(:has(#pc-selection-note:not(:empty))):not(:has(#pc-capture-last:not(:empty))) {display:none;}
+#pc-hud #pc-road-replace-banner:not([hidden]) {position:sticky;top:0;z-index:1;order:-4;display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--pc-surface);padding:5px;}
+#pc-hud #pc-road-replace-label {min-width:0;overflow-wrap:anywhere;}
+#pc-hud #pc-road-replace-back {flex:none;min-height:36px;}
+#pc-hud :is(.pc-road-welcome,#pc-road-pick,#pc-road-auto-intent) p {margin:4px 0;color:var(--pc-muted);line-height:1.45;}
+#pc-hud #pc-road-pick:not([hidden]) {display:grid;gap:4px;}
+#pc-hud #pc-road-auto-intent {width:100%;padding:6px;border:1px solid var(--pc-border);border-radius:6px;}
+#pc-hud #pc-road-auto-intent summary {cursor:pointer;}
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-near-preview {display:none;}
+#pc-hud #pc-road-auto-section {grid-template-columns:minmax(0,1fr);}
+#pc-hud .pc-road-task-menu {flex-wrap:wrap;}

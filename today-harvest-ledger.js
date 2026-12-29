@@ -1,7 +1,7 @@
 // Rolling seven Beijing natural days. Receives only per-install salted keys and minimal native evidence.
 (function(root){
   'use strict';
-  const DAY=86400000,OFFSET=8*3600000, GAP=90000, LIMIT=384, SOURCES=['road','raid','legend','nursery','trade','unknown'];
+  const DAY=86400000,OFFSET=8*3600000, GAP=90000, LIMIT=384, SOURCES=['road','raid','legend','nursery','trade','tower','unknown'];
   const natural=n=>Number.isSafeInteger(n)&&n>=0, pos=n=>natural(n)&&n>0, hash=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
   const validTime=x=>pos(x)&&x<=253402271999999; // ISO calendar through 9999; no local timezone dependence.
   const day=x=>validTime(x)?new Date(x+OFFSET).toISOString().slice(0,10):null;
@@ -27,7 +27,7 @@
         x.caughtAt<=s.observedAt&&x.caughtAt>s.observedAt-120000&&SOURCES.includes(x.source)&&
         (x.settledAt==null||x.source==='legend'&&validTime(x.settledAt)&&x.settledAt<=s.gameTime&&Math.abs(x.settledAt-(x.caughtAt+s.gameTime-s.observedAt))<=5000))&&
       (s.repairs==null||Array.isArray(s.repairs)&&s.repairs.length<=32&&s.repairs.every(x=>x&&hash(x.key)&&
-        pos(x.speciesId)&&x.speciesId<=1000000&&x.source==='trade'&&validTime(x.caughtAt)&&x.caughtAt<=s.observedAt-120000&&
+        pos(x.speciesId)&&x.speciesId<=1000000&&['trade','tower'].includes(x.source)&&validTime(x.caughtAt)&&x.caughtAt<=s.observedAt-120000&&
         day(x.caughtAt+s.gameTime-s.observedAt)===day(s.gameTime)))&&
       Array.isArray(s.dexIds)&&s.dexIds.length<=4096&&s.dexIds.every(id=>pos(id)&&id<=1000000)&&new Set(s.dexIds).size===s.dexIds.length;
   }
@@ -74,13 +74,15 @@
       if(r.source==='unknown'&&(!r.scope||r.scope===scope)&&w?.scope===scope&&x&&x.source!=='unknown'&&!ambiguous.has(x.key)&&r.speciesId===x.speciesId&&
           Math.abs(x.caughtAt+(now-obs)-r.at)<=2000)v.rows[i]={...r,source:x.source};
     }
-    for(const x of unique.values()){
+    for(const x of [...unique.values(),...Array.from(repairOnly.values()).filter(r=>r.source==='tower')]){
       if(!w||ambiguous.has(x.key)||seen.has(x.key)||blocked.has(x.key)||x.caughtAt<=w.observedAt)continue;
-      // After a break, the only exception is a verified same-scope native capture settlement with its own timestamp AND acquired UID.
-      const receipt=x.source==='legend'&&validTime(x.settledAt)&&scope===w.scope&&x.settledAt>w.gameTime&&x.settledAt<=now;
+      // After a break, only direct native legendary settlements or proven tower-egg acquisitions after the same-scope watermark may count.
+      const legendReceipt=x.source==='legend'&&validTime(x.settledAt)&&scope===w.scope&&x.settledAt>w.gameTime&&x.settledAt<=now;
+      const towerReceipt=x.source==='tower'&&scope===w.scope&&day(x.caughtAt+(now-obs))===d;
+      const receipt=legendReceipt||towerReceipt;
       if(!continuous&&!receipt)continue;
       // Native caughtAt is the device time at receipt. Translate using the trusted game clock, rejecting ambiguous midnight drift.
-      const at=receipt?x.settledAt:x.caughtAt+(now-obs),before=x.caughtAt+(w.gameTime-w.observedAt),key=day(at);
+      const at=legendReceipt?x.settledAt:x.caughtAt+(now-obs),before=x.caughtAt+(w.gameTime-w.observedAt),key=day(at);
       if(at<w.gameTime||at>now||!key||key!==day(before)){v.partial=true;continue;}
       const target=ensure(key);target.verified=true;if(!continuous)target.partial=true;if(target.rows.length>=LIMIT){target.partial=true;continue;}
       const row={scope,key:x.key,speciesId:x.speciesId,at,source:x.source,newDex:dexProof&&ids.has(x.speciesId)?false:null};

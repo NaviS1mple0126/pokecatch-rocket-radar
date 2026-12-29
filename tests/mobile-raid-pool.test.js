@@ -25,7 +25,7 @@ test('预计0.7分钟时倒计时加结算余量，设备时钟跳变不提前�
     localStorage: { getItem: () => JSON.stringify(save) },
     chrome: { storage: { local: { get: async key => Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]])), set: async value => Object.assign(data, value) } } },
     navigator: { locks: { request: async (_, options, run) => run({}) } },
-    PCG_RAID_POOL: { pool: async () => [{ task: async name => name === 'away' ? { ms: 42000, span: 3600000 } : 3 }], disposePool() {} },
+    PCG_RAID_POOL: {verify:async()=> 'fixture-build',identity:()=> 'fixture-build', pool: async () => [{ task: async name => name === 'away' ? { ms: 42000, span: 3600000 } : 3 }], disposePool() {} },
     document: { documentElement: { appendChild() {} }, createElement: () => ({ style: {}, isConnected: true,
       remove() {}, attachShadow: () => ({ innerHTML: '', querySelector: get }) }),
       querySelectorAll: selector => selector === 'button.ti-go' && title ? [button] : [],
@@ -66,6 +66,9 @@ test('自动版关闭且未持有任务时，不解除手动预测的暂停', as
   assert.equal(events.length, 0, '未拥有暂停权时不能发送解除暂停事件');
 });
 
+const source='new Proxy(Object.create(null),{})',bytes=Buffer.from(source),hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+const url='https://pokecatch-online.app/bundle/app.'+hash.slice(0,10)+'.js';
+const resp=(value=source)=>({ok:true,arrayBuffer:async()=>Buffer.from(value)});
 function harness(fetcher, initialError=null) {
   const requests = [];
   function connect() {
@@ -76,11 +79,11 @@ function harness(fetcher, initialError=null) {
       disconnect(){const fn=onDisconnect;onDisconnect=null;fn?.();}};
     return port;
   }
-  const context = { URL, Blob, AbortController, setTimeout, clearTimeout,setInterval,clearInterval,
+  const context = { URL, Blob, TextDecoder, AbortController, setTimeout, clearTimeout,setInterval,clearInterval,
     crypto:require('node:crypto').webcrypto,
     navigator: { hardwareConcurrency: 2 }, matchMedia: () => ({ matches: true }),
     location: { origin: 'https://pokecatch-online.app' },
-    document: { scripts: [{ src: 'https://pokecatch-online.app/bundle/app.abcdef.js' }] },
+    document: { scripts: [{ src: url }] },
     performance: { getEntriesByType: () => [] }, chrome: { runtime: { getURL: p => 'chrome-extension://test/' + p, connect } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -91,7 +94,7 @@ function harness(fetcher, initialError=null) {
   context.window = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../raid-pool.js'), 'utf8'), context);
-  return { api: context.PCG_RAID_POOL, requests };
+  return { api: context.PCG_RAID_POOL, requests,context };
 }
 
 test('手机缓存缺失时匿名读取当前同源构建，成功后复用，不请求首页或账号接口', async () => {
@@ -99,7 +102,7 @@ test('手机缓存缺失时匿名读取当前同源构建，成功后复用，�
     if (options.cache === 'only-if-cached') throw Error('手机缓存被回收');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
-    return { ok: true, text: async () => 'new Proxy(Object.create(null),{})' };
+    return resp();
   });
   await h.api.pool('{}', true);
   h.api.disposePool();
@@ -107,23 +110,23 @@ test('手机缓存缺失时匿名读取当前同源构建，成功后复用，�
   h.api.disposePool();
   const remote = h.requests.filter(r => r.url.startsWith('https:'));
   assert.equal(remote.length, 2);
-  assert.ok(remote.every(r => r.url === 'https://pokecatch-online.app/bundle/app.abcdef.js'));
+  assert.ok(remote.every(r => r.url === url));
 });
 
 test('缓存命中时不联网；下载不兼容资源不创建可用模拟池', async () => {
   const cached = harness(async (_, options) => {
     assert.equal(options.cache, 'only-if-cached');
-    return { ok: true, text: async () => 'new Proxy(Object.create(null),{})' };
+    return resp();
   });
   await cached.api.pool('{}', true);
   cached.api.disposePool();
   assert.equal(cached.requests.filter(r => r.url.startsWith('https:')).length, 1);
-  const invalid = harness(async () => ({ ok: true, text: async () => '<html>错误页面</html>' }));
-  await assert.rejects(invalid.api.pool('{}', true), /格式不兼容/);
+  const invalid = harness(async () => (resp('<html>错误页面</html>')));
+  await assert.rejects(invalid.api.pool('{}', true), /SHA-256/);
 });
 
 test('读取可抓列表使用独立线程，关闭或超时不终止自动捕捉', async () => {
-  const { api } = harness(async () => ({ ok: true, text: async () => 'new Proxy(Object.create(null)' }));
+  const { api } = harness(async () => (resp()));
   const [main] = await api.pool('{}', true);
   const reader = api.openReader('{}');
   const [separate] = await reader.ready;
@@ -136,7 +139,32 @@ test('读取可抓列表使用独立线程，关闭或超时不终止自动捕�
 
 
 test('模拟宿主启动错误原样到达调用方，不被断开通用文案覆盖',async()=>{
- const h=harness(async()=>({ok:true,text:async()=> 'new Proxy(Object.create(null),{})'}),'等待旧模拟宿主退出超时，未开始本次模拟');
+ const h=harness(async()=>(resp()),'等待旧模拟宿主退出超时，未开始本次模拟');
  await assert.rejects(h.api.pool('{}',true),/等待旧模拟宿主退出超时/);
  h.api.disposePool();
+});
+
+test('真实字节哈希与 URL 一致才允许模拟，拒绝多个构建和跨源，不复用旧线程',async()=>{
+ const h=harness(async()=>resp());
+ const [old]=await h.api.pool('{}',true);assert.equal(h.api.identity(),url+'|'+hash);
+ h.context.document.scripts.push({src:'https://pokecatch-online.app/bundle/app.0123456789.js'});
+ await assert.rejects(old.task('away',{},'{}'),/构建已变化/);
+ await assert.rejects(h.api.pool('{}',true),/多个游戏构建/);
+ assert.equal(h.api.identity(),null);
+ h.api.disposePool();
+ const wrong=harness(async()=>resp());
+ wrong.context.document.scripts=[{src:url.replace('pokecatch-online.app','example.org')}];
+ await assert.rejects(wrong.api.pool('{}',true),/地址无法核实/);assert.equal(wrong.requests.length,0);
+ const invalid=harness(async()=>({ok:true,arrayBuffer:async()=>Buffer.from([0xff])}));
+ const badHash=require('node:crypto').createHash('sha256').update(Buffer.from([0xff])).digest('hex');
+ invalid.context.document.scripts=[{src:'https://pokecatch-online.app/bundle/app.'+badHash.slice(0,10)+'.js'}];
+ await assert.rejects(invalid.api.pool('{}',true),/UTF-8|encoded data/);
+});
+
+test('读取途中换构建，迟到响应不能建立旧缓存或 lane',async()=>{
+ let release,loading=false;
+ const h=harness(async()=>{loading=true;return new Promise(r=>release=r);});
+ const pending=h.api.pool('{}',true);while(!loading)await new Promise(r=>setImmediate(r));
+ h.context.document.scripts=[{src:'https://pokecatch-online.app/bundle/app.0123456789.js'}];
+ release(resp());await assert.rejects(pending,/构建已变化/);assert.equal(h.api.identity(),null);assert.equal(h.api.source(),undefined);
 });

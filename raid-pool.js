@@ -7,27 +7,33 @@
 
   const SANDBOX = 'sandbox/';
   const count = 1; // 单一隔离计算副本，不在游戏页面创建 Worker。
-  const pattern = /^\/bundle\/app\.[a-z0-9]+\.js$/i;
-
+  const pattern = /^\/bundle\/app\.([a-f0-9]{10})\.js$/;
   let cachedGame;
-  async function game(signal) {
-    const match = url => {
-      try { const u = new URL(url); return u.origin === location.origin && pattern.test(u.pathname); } catch { return false; }
-    };
-    let url;
-    for (let i = 0; i < 40 && !url; i++) {
-      signal.throwIfAborted();
-      url = [...document.scripts].map(s => s.src).find(match) ||
-        performance.getEntriesByType('resource').map(e => e.name).find(match);
-      if (!url) await new Promise(resolve => setTimeout(resolve, 500));
+  function currentURL() {
+    const candidates=new Set();
+    for(const raw of [...document.scripts].map(s=>s.src).concat(performance.getEntriesByType('resource').map(e=>e.name))){
+      if(typeof raw!=='string'||!raw.includes('/bundle/app.'))continue;
+      try{const u=new URL(raw);if(/^\/bundle\/app\.[^/]+\.js$/.test(u.pathname))candidates.add(u.href);}catch{}
     }
-    if (!url) throw Error('当前页面未发现游戏脚本，未请求首页');
-    if (cachedGame?.url === url) return cachedGame.source;
-    let source;
+    if(candidates.size>1)throw Error('当前页面同时存在多个游戏构建，已停止模拟');
+    const url=[...candidates][0];if(!url)return null;
+    const u=new URL(url);if(u.origin!==location.origin||!pattern.test(u.pathname)||u.search||u.hash||u.username||u.password)throw Error('当前游戏构建地址无法核实');
+    return url;
+  }
+  function currentIdentity() {
+    try{return cachedGame?.url===currentURL()?cachedGame?.identity||null:null;}catch{return null;}
+  }
+  function assertIdentity(expected){if(!expected||currentIdentity()!==expected)throw Error('当前游戏构建已变化，停止旧预测');}
+  async function game(signal) {
+    let url;
+    for(let i=0;i<40&&!url;i++){signal.throwIfAborted();url=currentURL();if(!url)await new Promise(resolve=>setTimeout(resolve,500));}
+    if(!url)throw Error('当前页面未发现游戏脚本，未请求首页');
+    if(cachedGame?.url===url)return cachedGame;
+    let bytes;
     try {
       const res = await fetch(url, { signal, credentials: 'omit', mode: 'same-origin', cache: 'only-if-cached', redirect: 'error' });
       if (!res.ok) throw Error();
-      source = await res.text();
+      bytes = await res.arrayBuffer();
     } catch (e) {
       signal.throwIfAborted();
       const controller = new AbortController();
@@ -37,7 +43,7 @@
       try {
         const res = await fetch(url, { signal: controller.signal, credentials: 'omit', mode: 'same-origin', cache: 'default', redirect: 'error', referrerPolicy: 'no-referrer' });
         if (!res.ok) throw Error('HTTP ' + res.status);
-        source = await res.text();
+        bytes = await res.arrayBuffer();
       } catch (error) {
         signal.throwIfAborted();
         throw Error('当前版本公开脚本读取失败，请检查网络后重试：' + (error.message || error));
@@ -47,9 +53,14 @@
       }
     }
     signal.throwIfAborted();
-    if (source.length > 12000000 || !source.includes('new Proxy(Object.create(null)')) throw Error('当前游戏脚本大小异常或格式不兼容');
-    cachedGame = { url, source };
-    return source;
+    if(!bytes||bytes.byteLength>12000000)throw Error('当前游戏脚本大小异常');
+    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+    signal.throwIfAborted();
+    if(!sha.startsWith(pattern.exec(new URL(url).pathname)[1]))throw Error('当前游戏脚本 SHA-256 与地址不一致');
+    const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    if(!source.includes('new Proxy(Object.create(null)'))throw Error('当前游戏脚本格式不兼容');
+    if(currentURL()!==url)throw Error('当前游戏构建已变化，停止旧预测');
+    return cachedGame={url,source,identity:url+'|'+sha};
   }
 
   class Lane {
@@ -85,10 +96,10 @@
     }
     task(name, args, save) {
       const execute = async () => {
-        const send = save !== this.lastSave;
+        assertIdentity(this.identity);const send = save !== this.lastSave;
         try {
           const result = await this.request({ name, args, ...(send ? { save } : {}) });
-          this.lastSave = save;
+          assertIdentity(this.identity);this.lastSave = save;
           return result;
         } catch (e) { this.lastSave = null; throw e; }
       };
@@ -117,9 +128,9 @@
   }
   async function build(pool, save) {
     const signal = pool.abort.signal;
-    const source = await game(signal);
+    const verified = await game(signal);
     signal.throwIfAborted();
-    pool.source = source;
+    pool.source = verified.source;pool.identity=verified.identity;
     pool.url = chrome.runtime.getURL(SANDBOX + 'raidlab.html');
     return resize(pool, save, pool.single ? 1 : count);
   }
@@ -128,7 +139,7 @@
     const original = pool.lanes.length, added = [];
     try {
       while (pool.lanes.length < size) {
-        const lane = new Lane(pool.url);
+        assertIdentity(pool.identity);const lane = new Lane(pool.url);lane.identity=pool.identity;
         added.push(lane);
         pool.lanes.push(lane);
       }
@@ -139,7 +150,7 @@
       pool.lanes.splice(original);
       if (!pool.lanes.length || pool !== active) throw e;
     }
-    return pool.lanes;
+    assertIdentity(pool.identity);return pool.lanes;
   }
   function openReader(save) {
     const session = { single: true, abort: new AbortController(), lanes: [] };
@@ -153,6 +164,7 @@
     return resize(session, save, count);
   }
   function pool(save, single = false) {
+    if(active?.identity&&active.identity!==currentIdentity())disposePool();
     if (!active) {
       const session = active = { single, abort: new AbortController(), lanes: [] };
       session.ready = build(session, save).catch(e => {
@@ -162,5 +174,5 @@
     }
     return active.ready;
   }
-  window.PCG_RAID_POOL = { source: () => active?.source, pool, openReader, disposePool, configure, count };
+  window.PCG_RAID_POOL = { source: () => active?.identity===currentIdentity()?active?.source:undefined, identity: currentIdentity, verify:async(signal=new AbortController().signal)=>(await game(signal)).identity, pool, openReader, disposePool, configure, count };
 })();

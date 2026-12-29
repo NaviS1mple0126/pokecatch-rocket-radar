@@ -26,7 +26,7 @@
           !e.recent.every(hasUid)||e.repairs!=null&&(!Array.isArray(e.repairs)||e.repairs.length>32||!e.repairs.every(hasUid)))return null;
       const account=await hash('account:'+e.scope.split('|')[0]),scope=await hash('backpack:'+origin+':'+e.scope);
       const recent=await Promise.all(e.recent.map(async x=>({key:await hash('individual:'+account+':'+x.uid),speciesId:x.speciesId,caughtAt:x.caughtAt,source:x.source,...x.source==='legend'&&natural(x.settledAt)?{settledAt:x.settledAt}:{}})));
-      const repairs=await Promise.all((e.repairs||[]).map(async x=>({key:await hash('individual:'+account+':'+x.uid),speciesId:x.speciesId,caughtAt:x.caughtAt,source:'trade'})));
+      const repairs=await Promise.all((e.repairs||[]).map(async x=>({key:await hash('individual:'+account+':'+x.uid),speciesId:x.speciesId,caughtAt:x.caughtAt,source:x.source??'trade'})));
       return {account,scope,tab,observedAt:e.observedAt,gameTime:e.gameTime,dexIds:[...e.dexIds],recent,repairs};
     }
     async function perform(e,tab,origin,received){

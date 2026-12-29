@@ -5,10 +5,10 @@ const contents=f=>fs.readFileSync(require.resolve('../'+f),'utf8'),hash=b=>crypt
 const delay=async fn=>{for(let i=0;i<400;i++){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,10));}throw Error('等待本机核验超时');};
 // 此夹具仅拼接规则识别所需的假数据，不执行游戏字节。代码主动选择与正式样本不同的变量名称。
 function fixture(s){
- const pick=key=>{const kind=typeof key=="string"&&key[1]===":"?key[0]:"";return kind==="t"?lib.Tower?.runMon(key):kind==="c"?lib.CandyRun?.runMon(key):kind==="f"?sim&&find(key)||lib.FriendLend?.mon(key):find(key)||lib.Raids?.allyMon(key)};
+ const pick=key=>{const kind=typeof key=="string"&&key[1]===":"?key[0]:"";return kind==="t"?t.Tower?.runMon(key):kind==="c"?t.CandyRun?.runMon(key):kind==="f"?sim&&find(key)||t.FriendLend?.mon(key):find(key)||t.Raids?.allyMon(key)};
  const inventory=k=>s.items[k]||0;
  const g={get S(){return s},getMon:pick,itemCount:inventory};
- const source='function(){const cfg=t.CONFIG,lib={};for(items){};const inventory='+inventory+',end=nothing;const pick='+pick+
+ const source='function(){const cfg=t.CONFIG,dex={};for(const row of t.POKEDEX)dex[row.id]=row;for(items){};const inventory='+inventory+',end=nothing;const pick='+pick+
   ',cache=new Map;function find(key){const at=cache.get(key),mon=at===void 0?void 0:s.mons[at];if(mon!==void 0&&mon.uid===key)return mon;const pos=s.mons.findIndex(each=>each.uid===key);if(pos<0){cache.delete(key);return}return cache.size>5e3&&cache.clear(),cache.set(key,pos),s.mons[pos]}'+
   'lib.Game={get S(){return s},get savedAt(){return time},getMon:pick,itemCount:inventory,after:unused,useMystery:myst}}(),';
  return {g,source};
@@ -16,8 +16,8 @@ function fixture(s){
 test('自有个体静态合同：绑定导出/索引/道具账本；自有 UID 不能被替换为种属、借用或重复观察',()=>{
  const {g,source}=fixture({}),proof=A.ownedProof(source);assert.ok(proof);assert.ok(A.ownedRuntime({Game:g},proof));
  for(const changed of [source.replace('mon.uid===key','mon.id===key'),source.replace('s.items[k]','another.items[k]'),
-  source.replace('getMon:pick','getMon:unused'),source+'lib.Game={get S(){return second},get savedAt',source.replace('find(key)||lib.Raids','lib.Raids')])assert.equal(A.ownedProof(changed),null);
- assert.ok(A.ownedProof(source.replace('sim&&find(key)||lib.FriendLend','lib.FriendLend')));assert.ok(A.ownedProof(source+'/* 新文案 */'));
+  source.replace('getMon:pick','getMon:unused'),source+'lib.Game={get S(){return second},get savedAt',source.replace('find(key)||t.Raids','t.Raids')])assert.equal(A.ownedProof(changed),null);
+ assert.ok(A.ownedProof(source.replace('sim&&find(key)||t.FriendLend','t.FriendLend')));assert.ok(A.ownedProof(source+'/* 新文案 */'));
  const same={...g,getMon:k=>g.getMon(k)};assert.equal(A.ownedRuntime({Game:same},proof),false);
 });
 function setup({defer=false}={}){
@@ -37,6 +37,8 @@ function setup({defer=false}={}){
 test('未登记构建的真实 MAIN 桥：只恢复糖果页唯一自有库存和数量，隔离冲突，拒绝消费与寄放',async()=>{
  const x=setup(),{h}=x,scope=h.bridge.liveScope();
  const snap=()=>h.bridge.compatStatus();assert.equal(snap().build,x.build);
+ assert.ok(snap().capabilities.every(c=>c.state==='idle'&&c.verifiedAt===null));assert.equal(x.reads(),0);
+ h.bridge.candyInventory({scope,offset:0});
  await delay(()=>snap().capabilities.find(c=>c.capability==='ownedRoster').state==='verified');
  const inventory=h.bridge.candyInventory({scope,offset:0});assert.ok(inventory.readOnly);assert.deepEqual(Array.from(inventory.rows,x=>x.uid),['own']);
  assert.equal(inventory.stock['rare-candy'],7);assert.equal(inventory.rows[0].rank,null);assert.equal(inventory.rows[0].eligible,false);
@@ -59,7 +61,7 @@ test('撤销核验轮次后晚回包不可恢复授权，展示不泄漏原始�
  assert.equal(f('ownedRoster',ns),null);assert.ok(f.snapshot().capabilities.every(c=>c.state==='paused'));
 });
 test('缓存读取时已有运行接口被替换，晚到的旧字节不能核准新接口，独立未变的能力单独判断',async()=>{
- const x=setup({defer:true}),h=x.h;h.bridge.compatStatus();await delay(()=>x.release);
+ const x=setup({defer:true}),h=x.h;h.bridge.candyInventory({scope:h.bridge.liveScope(),offset:0});await delay(()=>x.release);
  const previous=x.ns.Game.getMon;x.ns.Game.getMon=()=>null;x.release();
  await delay(()=>h.bridge.compatStatus().capabilities.some(c=>c.capability==='ownedRoster'&&c.state==='paused'));
  x.ns.Game.getMon=previous;
@@ -125,7 +127,7 @@ test('经验独立合同：两个地区、多段成长、全阶级和上限、�
  for(const [a,b] of [['.8*Math.pow(','.9*Math.pow('],['XP_SCALE:3','XP_SCALE:4'],['key===s.link.from','key===s.link.to'],['.RANK_XP**','.RANK_STAT**']]){
   assert.ok(source.includes(a));const changed=source.replace(a,b);assert.equal(A.xpProof(changed),null);assert.ok(A.ownedProof(changed));
  }
- const other=source.replace('sim&&find(key)||lib.FriendLend','lib.FriendLend');assert.ok(A.xpProof(other));assert.equal(A.ownedProof(source.replace('mon.uid===key','mon.id===key')),null);
+ const other=source.replace('sim&&find(key)||t.FriendLend','t.FriendLend');assert.ok(A.xpProof(other));assert.equal(A.ownedProof(source.replace('mon.uid===key','mon.id===key')),null);
 });
 test('玩家的糖果名单：只读经验进度接入实际库存入口；没有培养授权，等级和道具维持原样',()=>{
  const {ns,s}=xpFixture(),model=fixture(s),mon={uid:'synthetic',id:4,rank:0,level:1,xp:3,shiny:false};
@@ -146,7 +148,7 @@ test('合成未登记构建经真实桥恢复独立经验：整包和消费均�
  Object.assign(h.namespace,{STORY:ns.STORY,CONFIG:ns.CONFIG});Object.defineProperties(h.namespace.Game,Object.getOwnPropertyDescriptors(ns.Game));
  Object.assign(h.namespace.Game,{getMon:base.g.getMon,itemCount:base.g.itemCount});
  const scope=h.bridge.liveScope(),read=()=>h.bridge.candyInventory({scope,offset:0}),before=JSON.stringify(s);
- h.bridge.compatStatus();await delay(()=>h.bridge.compatStatus().capabilities.find(c=>c.capability==='xpRead')?.state==='verified');
+ read();await delay(()=>{read();return h.bridge.compatStatus().capabilities.find(c=>c.capability==='xpRead')?.state==='verified';});
  assert.equal(read().rows[0].threshold,30);assert.equal(read().rows[0].remaining,27);
  const budget=target=>h.bridge.candyStatus({scope,uid:'owned',target});
  for(const target of [2,10,100]){
@@ -157,4 +159,28 @@ test('合成未登记构建经真实桥恢复独立经验：整包和消费均�
  assert.equal(budget(101),null);assert.equal(budget(1),null);assert.equal(h.bridge.candyArm({uid:'owned',scope}).ok,false);
  h.namespace.Game.xpForNext=()=>1;assert.equal(budget(2),null);assert.ok(!('threshold' in read().rows[0]));assert.equal(read().stock['rare-candy'],1);
  assert.deepEqual(h.calls,[]);assert.equal(JSON.stringify(s),before);
+});
+
+test('真实 MAIN 诊断：切号放弃旧缓存回包，页面预览不能启动新核验，重新操作才取得本账本的证据',async()=>{
+ const x=setup({defer:true}),h=x.h;let scope=h.bridge.liveScope();
+ const view=()=>h.bridge.compatStatus(),row=()=>view().capabilities.find(c=>c.capability==='ownedRoster');
+ h.bridge.candyInventory({scope,offset:0});await delay(()=>x.reads()===1);
+ assert.equal(row().state,'checking');const done=x.release;
+ x.account.trainer.id=777;scope=h.bridge.liveScope();assert.equal(row().state,'idle');done();
+ await new Promise(r=>setTimeout(r,30));assert.equal(row().state,'idle');assert.equal(row().verifiedAt,null);
+ h.bridge.candyInventory({scope,offset:0});await delay(()=>x.reads()===2);x.release();await delay(()=>row().state==='verified');
+ assert.equal(h.bridge.candyInventory({scope,offset:0}).rows[0].uid,'own');assert.deepEqual(h.calls,[]);
+ const old=x.ns.Game.getMon;x.ns.Game.getMon=()=>null;assert.equal(row().state,'paused');x.account.trainer.id=1;
+ scope=h.bridge.liveScope();x.ns.Game.getMon=old;h.bridge.candyInventory({scope,offset:0});assert.equal(row().state,'paused');
+});
+
+test('未登记的同作用域命名空间重命名仍可只读；配置、索引或实际查询引用分叉即局部拒绝',()=>{
+ const {source}=xpFixture();
+ const renamed=source.replaceAll(/\bt\./g,'newNamespace.');
+ assert.ok(A.ownedProof(renamed));assert.ok(A.xpProof(renamed));
+ for(const bad of [renamed.replace('newNamespace.POKEDEX','foreign.POKEDEX'),renamed.replace('dex[row.id]=row','dex[row.uid]=row'),renamed.replace('cfg=newNamespace.CONFIG','cfg=other.CONFIG')]){
+  assert.equal(A.ownedProof(bad),null);assert.equal(A.xpProof(bad),null);
+ }
+ assert.equal(A.ownedProof(renamed.replace('newNamespace.CandyRun','other.CandyRun')),null);
+ assert.equal(A.xpProof(renamed.replace('newNamespace.STORY.REGIONS[0]','other.STORY.REGIONS[0]')),null);
 });

@@ -1,5 +1,5 @@
 // 仅执行本仓库核验器；游戏文件只作为 UTF-8 数据。完整 SHA 不符立即失败。
-// node scripts/verify-capability-holdout.cjs <443 原版> <a01 原版> <a8d 原版>；不传历史包不会下载。
+// node scripts/verify-capability-holdout.cjs <443 原版> <a01 原版> <a8d 原版> [a1d 原版]；不传历史包不会下载。
 // 需要含 v7.1.0 的交接 Git 历史；也可仅复跑新检查（环境变量 PCG_NO_HISTORY=1）。
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),path=require('node:path'),cp=require('node:child_process');
@@ -7,13 +7,13 @@ const repo=path.join(__dirname,'..'),sha=b=>crypto.createHash('sha256').update(b
 const expected=['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4'];
 const files=['native-capabilities.js','native-execution-compat-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','nursery-target-prediction.js'];
 // 正式分支首次登记各目标的前一个提交。额外重放当时的核验器，防止把后续提炼的规则称为事前预测。
-const beforeRegistration=['b816b99667c855775c9e73d7d364035d99790447','f27e9576ebd7cfbb67348c6ec44205bee7957e87','a457590ad590a9c9feea47eef28631740afd1021'];
-const chronology=[['443c0fff1a','latestPins'],['a01ad7ce1a','updatePins'],['a8d6877e98','pins353']];
+const beforeRegistration=['b816b99667c855775c9e73d7d364035d99790447','f27e9576ebd7cfbb67348c6ec44205bee7957e87','a457590ad590a9c9feea47eef28631740afd1021','2f54e3c7ec8ec389ca6a4082a0dc8dd5d65ffb8b'];
+const chronology=[['443c0fff1a','latestPins'],['a01ad7ce1a','updatePins'],['a8d6877e98','pins353'],['a1d85fb417','reviewed354']];
 function realm(mode,index=1){
  const e=vm.createContext({crypto:crypto.webcrypto,URL,TextEncoder,TextDecoder,atob,setTimeout});
  for(const f of files){
   const rev=mode==='historicalPrior'?beforeRegistration[index]:mode==='old'?'v7.1.0':mode==='baselineHoldout'?'a457590ad590a9c9feea47eef28631740afd1021':null;
-  if(rev&&f==='native-capabilities.js')continue;
+  if(rev&&f==='native-capabilities.js'&&!(mode==='historicalPrior'&&index===3))continue;
   let s=rev?cp.execFileSync('git',['show',rev+':'+f],{cwd:repo,encoding:'utf8',maxBuffer:20*1024*1024}):fs.readFileSync(path.join(repo,f),'utf8');
   if(mode==='historicalPrior')assert.ok(!chronology.slice(index).some(([id])=>s.includes(id)),'当时的核验器已经包含留出记录 '+f);
   if(mode==='holdout'||mode==='baselineHoldout'){
@@ -21,10 +21,14 @@ function realm(mode,index=1){
    for(const [id,pins] of chronology.slice(index)){
     if(f==='nursery-target-prediction.js'){
      // 去掉实际规则体，不只是删分派入口。443 通过计算键登记，须单独处理。
-     s=s.replace(new RegExp('const '+pins+'=\\{[\\s\\S]*?\\n\\};'),'');
+     if(id==='a1d85fb417'){
+      // 新记录是完整摘要继承以及素材摘要，不是旧版的 pins 表。
+      s=s.replace(/const reviewed354='[a-f0-9]{64}';/,'const reviewed354=null;')
+       .replace('const build354=reviewed354.slice(0,10);','const build354="disabled-for-holdout";');
+     }else s=s.replace(new RegExp('const '+pins+'=\\{[\\s\\S]*?\\n\\};'),'');
      if(id==='443c0fff1a')s=s.replace(",[latestBuild]:{pins:latestPins,needs:currentNeeds}",'').replace("const latestBuild='443c0fff1a';",'');
      s=s.replace("'"+id+"':{pins:"+pins+",needs:currentNeeds},",'').replaceAll(",'"+id+"'",'');
-     assert.ok(!s.includes('const '+pins+'='),'仍存在专用模板 '+id);
+     if(id!=='a1d85fb417')assert.ok(!s.includes('const '+pins+'='),'仍存在专用模板 '+id);
     }else if(['native-execution-compat-data.js','native-padding-contract.js','native-trade-contract.js'].includes(f)){
      s=s.split('\n').filter(line=>!line.includes('"'+id+'"')).join('\n');
     }
@@ -60,20 +64,22 @@ function mutate(s,k){
  return vary(s,k);
 }
 (async()=>{
- const samples=process.argv.slice(2).map(f=>fs.readFileSync(f));if(samples.length===3)expected.push('a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623');
+ const samples=process.argv.slice(2).map(f=>fs.readFileSync(f));if(samples.length>=3)expected.push('a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623');
+ if(samples.length===4)expected.push('a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f');
  assert.deepEqual(samples.map(sha),expected);
- const caps='ownedRoster xpRead nurseryExecute eggRead egg trade tradeRead timing withdraw tradeExecute candy growth nature naturePurchase evolution padding'.split(' ');
+ const caps='ownedRoster xpRead eggOutcome nurseryExecute eggRead egg trade tradeRead timing withdraw tradeExecute candy growth nature naturePurchase evolution padding'.split(' ');
  const print=(mode,name,b,p,start)=>{console.log(JSON.stringify({mode,name,sha256:sha(b),ms:Math.round(performance.now()-start),
   basis:'静态规则核验；未执行游戏，无提交与回读',capabilities:Object.fromEntries(caps.map(k=>[k,typeof p[k]==='object'&&p[k]?'scoped-read':p[k]||null]))}));};
- for(const mode of [...(process.env.PCG_NO_HISTORY==='1'?[]:['old','baselineHoldout','historicalPrior']),'known','holdout']){
+ for(const mode of process.env.PCG_HOLDOUT_ONLY==='1'?['holdout']:[...(process.env.PCG_NO_HISTORY==='1'?[]:['old','baselineHoldout','historicalPrior']),'known','holdout']){
   for(const [i,b] of samples.entries()){const e=realm(mode,i);
    const start=performance.now(),p=await e.PCG_GAME_COMPAT.inspect(b,sha(b).slice(0,10));print(mode,'original',b,p,start);
    // 已完整核实 trade 时不再生成只读降级证据 tradeRead。
    if(i>=1&&mode==='known')assert.ok(caps.every(k=>k==='tradeRead'?p.trade:p[k]));
-   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.eggRead&&p.tradeRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&!p.padding&&!p.evolution);}
+   if(mode==='holdout'){assert.ok(p.ownedRoster&&p.xpRead&&p.eggOutcome&&p.eggRead&&p.tradeRead);assert.ok(!p.growth&&!p.tradeExecute&&!p.naturePurchase&&!p.nurseryExecute&&!p.padding&&!p.evolution);}
    if(i>=1&&['old','baselineHoldout'].includes(mode))assert.ok(!p.ownedRoster&&!p.xpRead&&!p.growth&&!p.evolution&&p.eggRead&&p.tradeRead);
   }
  }
+ if(process.env.PCG_HOLDOUT_ONLY==='1')return;
  const e=realm('holdout'),source=samples[1].toString();
  const full=realm('known'); // 不删任何生产记录，新内容按自己的完整摘要进入实际 inspect。
  for(const [label,k] of [['经验证无关文案','ui'],['经验系数变化','scale'],['实际物价变化','price'],['撮合字段变化','match'],['实际在线交换费变化','feeRate']]){

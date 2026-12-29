@@ -245,8 +245,8 @@
     });
   }
   const validMon=n=>count(n)&&n>=1&&n<=999999;
-  const monName=id=>text(root.PC_DATA?.[id]?.n)||(validMon(id)?'#'+id:'精灵待核实');
-  const sourceNames=Object.freeze({road:'路闪',raid:'团体战',legend:'神兽',nursery:'孵化',trade:'交换',unknown:'来源待核实'});
+  const monName=id=>text(root.PCG_MON_VISUALS?.name?.(id))||text(root.PC_DATA?.[id]?.n)||(validMon(id)?'#'+id:'精灵待核实');
+  const sourceNames=Object.freeze({road:'路闪',raid:'团体战',legend:'神兽',nursery:'孵化',trade:'交换',tower:'对战塔异色蛋',unknown:'来源待核实'});
   const sourceOf=key=>Object.hasOwn(sourceNames,key)?key:'unknown';
   // 始终采用北京时间日键；没有记录、没有图鉴基线时，均不猜零。
   const harvestCache=new WeakMap();

@@ -3,12 +3,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { load, save, freeze, root } = require('./helpers.cjs');
 
-function boot({ empty = false, realCapture = false, clock = false, storage, setup, legacyAuto=false } = {}) {
+function boot({ empty = false, realCapture = false, clock = false, storage, setup, legacyAuto=false, paddingVerified=false } = {}) {
   let now = Date.now();
   const elements = new Map(), timers = [], actions = [], lifecycle=new Map();
   const listen=(name,fn)=>{if(!lifecycle.has(name))lifecycle.set(name,new Set());lifecycle.get(name).add(fn);};
   const unlisten=(name,fn)=>lifecycle.get(name)?.delete(fn);
-  let current = freeze(save({mons:[]})), ready = !empty, targetPresent = true;
+  // 只有明确要求模拟已核实原生构建的测试才投影加速许可；未知和撤销证据保留。
+  const scopedSave=s=>freeze(paddingVerified&&!Object.hasOwn(s.adv||{},'paddingRuleVerified')?{...s,adv:{...s.adv,paddingRuleVerified:true}}:s);
+  let current = scopedSave(save({mons:[]})), ready = !empty, targetPresent = true;
   function element(id) {
     const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
       attributes: {}, setAttribute(name, value) { el.attributes[name] = String(value); },
@@ -72,7 +74,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   vm.runInContext(code, ctx, { filename: 'content.js' });
   if(legacyAuto&&!storage){const action=elements.get('pc-road-auto-recommend');if(action)action.onclick();}
   return { ctx, document, elements, actions, lifecycle:(name,event={})=>{for(const fn of lifecycle.get(name)||[])fn(event);}, snapshot: () => current, pulse: () => timers[1](), periodic: () => timers[0](), tick: () => { ctx.__fixtureRender(); timers[1](); },
-    advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = freeze(s); },
+    advance: ms => { now += ms; }, ready: () => { ready = true; }, unavailable: () => { targetPresent = false; ready = false; }, setSave: s => { current = scopedSave(s); },
     selected: () => [...elements.get('pc-list').rows, ...elements.get('pc-pinned-target').rows,...(elements.get('pc-road-target-results')?.rows||[])].filter(r => r.pressed).map(r => r.dataset.id) };
 }
 

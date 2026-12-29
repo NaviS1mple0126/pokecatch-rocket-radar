@@ -37,3 +37,21 @@ test('全部闪点展示范围、筛选和排序与自动补图鉴规则分离�
  h.ctx.PCG_ROAD_VIEW?.show?.('home');h.tick();
  assert.equal(get('auto-track').checked,true);assert.deepEqual(h.actions,[]);
 });
+
+test('真实内容入口加速规则未知，仅保留原目标按普通路径复核，恢复后才加速',async()=>{
+ const h=require('./hud-selection-fixture.cjs').legacyBoot();
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,node:1,nodes:[{type:'wild'},{type:'wild'},{type:'gym'}]}});
+ const selected=h.selected();
+ h.elements.get('pc-padding-mode').onchange({target:{value:'custom'}});
+ h.elements.get('pc-padding-chapter').onchange({target:{value:'1'}});
+ h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(h.actions,[]);assert.deepEqual(h.selected(),selected);
+ assert.match(h.elements.get('pc-padding-status').textContent,/加速赶路待核验/);
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,paddingRuleVerified:true}});
+ h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(h.actions,[1]);assert.deepEqual(h.selected(),selected);
+ h.elements.get('pc-auto-track').onchange({target:{checked:false}});
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,paddingRuleVerified:false}});h.tick();
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,paddingRuleVerified:true}});h.tick();await new Promise(setImmediate);
+ assert.deepEqual(h.actions,[1]);
+});

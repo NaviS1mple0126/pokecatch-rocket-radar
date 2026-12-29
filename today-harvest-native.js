@@ -75,11 +75,19 @@
     frames.set(s,{scope,day,buy,obs,now,trades,quota,taken:new Set(taken.map(r=>r.id)),held:new Set(mons.map(m=>m.uid))});
     return new Set([...pairs].filter(([,ks])=>ks.size===1&&claims.get([...ks][0]).size===1).map(([u])=>u));
   }
+  // Tower.claimEgg: makeMon(shiny:true), where=Tower.PLACE, tw=week:floor, receive; duplicate has no acquired UID.
+  function towerReceipt(m){
+    const stamp=typeof m.tw==='string'&&/^(\d{4}-\d{2}-\d{2}):([1-9]\d{0,5})$/.exec(m.tw);
+    if(m.where!=='Tour de Combat'||!stamp)return false;
+    const week=new Date(stamp[1]+'T00:00:00Z');
+    return Number.isFinite(+week)&&week.toISOString().slice(0,10)===stamp[1]&&week.getUTCDay()===1&&pos(m.caughtAt)&&+week<=m.caughtAt+300000;
+  }
   function source(m,legendUids){
     // c66a5bfb29: received trades and purchases share orig+ot; original owner's catch method is not our source.
     // putInMon transfers a positive shiny rid to the new, restamped individual only on traded && !bought.
     if(m.orig&&m.ot&&pos(m.rid))return 'trade';
     if(m.ot||m.orig)return 'unknown';
+    if(towerReceipt(m))return 'tower';
     if(m.egg===true)return 'nursery';
     if(m.how==='npc')return 'trade';
     if(typeof m.where==='string'&&m.where.startsWith('Raid · '))return 'raid';
@@ -96,7 +104,7 @@
         (typeof g.inSandbox==='function'&&g.inSandbox()!==false)||typeof g.time!=='function'||typeof scope!=='string'||scope.length>200||!pos(observedAt))return null;
     const gameTime=g.time();
     if(!pos(gameTime)||Math.abs(gameTime-observedAt)>300000||!Array.isArray(save.mons)||!object(save.dex))return null;
-    const recent=new Map(),candidates=[],away=new Set(),legendUids=new Map();let count=0;
+    const recent=new Map(),candidates=[],towerRepairs=new Map(),away=new Set(),legendUids=new Map();let count=0;
     // Native LegendZones records the successful capture UID in elite.cx / cxf[form] / mc.
     // Neither winning an elite fight, a zone label, nor the species' rarity proves a capture source.
     const remember=r=>{if(pos(r?.caught)&&validUid(r.uid))legendUids.set(r.uid,r.caught);};
@@ -119,8 +127,16 @@
       const fresh=m.caughtAt>observedAt-WINDOW;
       if(!fresh&&bj(m.caughtAt+gameTime-observedAt)!==bj(gameTime))return;
       if(transfer(m)&&candidates.length<=MAX_RECENT)candidates.push(m);
-      if(!fresh)return;
       const kind=source(m,legendUids),settledAt=legendUids.get(m.uid);
+      if(!fresh){
+        if(kind==='tower'){
+          const old=towerRepairs.get(m.uid);
+          if(old&&(old.speciesId!==m.id||old.caughtAt!==m.caughtAt))return false;
+          towerRepairs.set(m.uid,{uid:m.uid,speciesId:m.id,caughtAt:m.caughtAt,source:'tower'});
+          if(towerRepairs.size>MAX_RECENT)return false;
+        }
+        return;
+      }
       const row={uid:m.uid,speciesId:m.id,caughtAt:m.caughtAt,source:kind},old=recent.get(m.uid);
       if(kind==='legend'&&pos(settledAt)&&settledAt<=gameTime&&Math.abs(settledAt-(m.caughtAt+gameTime-observedAt))<=5000)row.settledAt=settledAt;
       if(old&&(old.speciesId!==row.speciesId||old.caughtAt!==row.caughtAt))return false;
@@ -152,6 +168,9 @@
         else if(repairs.length<32)repairs.push({uid:m.uid,speciesId:m.id,caughtAt:m.caughtAt});
       }
     }else frames.delete(save);
+    // Older same-day direct receipts may repair source or confirm a new acquisition after the last verified watermark.
+    // Overflow is left unverified rather than silently selecting some competing records.
+    if(towerRepairs.size<=32-repairs.length)repairs.push(...towerRepairs.values());
     return {scope,observedAt,gameTime,recent:[...recent.values()],dexIds,...repairs.length?{repairs}:{}};
   }
   const api={read,source};root.PCG_TODAY_HARVEST_NATIVE=api;if(typeof module!=='undefined')module.exports=api;

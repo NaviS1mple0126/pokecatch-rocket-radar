@@ -28,7 +28,7 @@ module.exports=async({controls,call,session,temp})=>{
       localStorage:{getItem:()=>JSON.stringify(save)},
       navigator:{locks:{request:async(name,options,fn)=>fn({})}},
       PCG_NATIVE_NAVIGATION:{captureStatus:()=>({scope:nativeScope,lost:false,cloud:false,catchup:false,simulating:false})},
-      PCG_RAID_POOL:{pool:async()=>[{task:async()=>{calls++;return {ms:1000,span:3600000};}}],disposePool(){}},
+      PCG_RAID_POOL:{verify:async()=> 'fixture-build',identity:()=> 'fixture-build',pool:async()=>[{task:async()=>{calls++;return {ms:1000,span:3600000};}}],disposePool(){}},
       document:{hidden:false,documentElement:document.documentElement,createElement:tag=>document.createElement(tag),
         querySelectorAll:selector=>selector==='button.ti-go'&&title?[Object.assign(document.createElement('button'),{textContent:'继续',getClientRects:()=>[1],click:()=>go.click()})]:[],
         querySelector:selector=>!title&&selector.includes('button[data-screen]')?{}:null}};

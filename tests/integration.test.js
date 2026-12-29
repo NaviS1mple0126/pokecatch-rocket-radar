@@ -197,7 +197,7 @@ test('按 manifest 加载的界面显示单次捕获结论与阶段概率，开�
   elements.get('pc-road-scope').onchange({ target: { value: 'missing' } });
   elements.get('pc-auto-track').onchange({ target: { checked: false } });
   elements.get('pc-list').rows[0].onclick(); callbacks[0]();
-  assert.match(elements.get('pc-track').innerHTML, /目标暂存|手动|错过|剩/);
+  assert.match(elements.get('pc-track').innerHTML, /已暂停，仍保留|目标暂存|手动|错过|剩/);
   assert.equal(JSON.stringify({ ...snapshot, buffs: {} }), before);
 });
 

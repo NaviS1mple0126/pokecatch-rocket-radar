@@ -180,3 +180,19 @@ test('同源缓存请求头变化后自动复查，成功后无需再次调用�
  assert.equal(f('egg',ns),latest);
  assert.equal(x.fetches.length,0);
 });
+
+test('核验器并发已满只退避，不误报规则变化；诊断不会代为重新发起读取',async()=>{
+ const x=env(fixture+'active'),ns=modules(),releases=[],f=x.C.bind(x.url,ns);
+ let clock=1000,wake=null;x.e.Date={now:()=>clock};x.e.setTimeout=fn=>(wake=fn,1);x.e.clearTimeout=()=>{wake=null;};
+ x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>null,xpProof:()=>null,registry:{egg:{nextStep:'显示'},padding:{nextStep:'重开'}}};
+ x.e.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>new Promise(r=>{releases.push(r);})};
+ const scans=[1,2,3].map(i=>{const b=Buffer.from(fixture+'busy'+i);return x.C.inspect(b,hash(b).slice(0,10));});
+ await wait(()=>releases.length===3);
+ assert.equal(f('egg',ns),null);await wait(()=>!!wake);assert.equal(x.fetches.length,1);
+ assert.equal(f.snapshot().phase,'busy');assert.equal(f.snapshot().capabilities[0].state,'busy');
+ clock+=5000;f.snapshot();assert.equal(x.fetches.length,1);
+ assert.equal(f.snapshot().capabilities[1].state,'idle');assert.equal(f.snapshot().capabilities[1].verifiedAt,null);
+ releases.splice(0).forEach(finish=>finish(null));await Promise.all(scans);wake();
+ await wait(()=>releases.length===1);releases[0](null);await wait(()=>f.snapshot().phase==='complete');
+ assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,2);
+});

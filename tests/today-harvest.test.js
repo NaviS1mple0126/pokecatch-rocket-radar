@@ -154,3 +154,31 @@ test('神秘 NPC 单：同一有效观测内唯一实际收货、唯一新已接
   A.deepEqual(run(null),['trade']);for(const bad of ['purchase','switch','pause','quota'])A.deepEqual(run(bad),['unknown']);
   A.deepEqual(run('xp'),[]);A.deepEqual(run('ambiguous'),['unknown','unknown']);
 });
+
+test('对战塔实际获得的异色蛋采用原生 where+tw；待领、重复经验、转手均不作塔蛋入库',()=>{
+ const make=(uid,extra={})=>({uid,id:25,shiny:true,caughtAt:t+1000,where:'Tour de Combat',tw:'2026-12-21:10',...extra});
+ const s={mons:[make('actual'),make('bad',{tw:'2026-12-22:10'}),make('other',{where:'other'}),
+   make('transferred',{orig:{ot:'old'},ot:'old'}),make('ordinary',{shiny:false})],
+   tower:{eggs:[make('preview')],duplicate:make('dup')},dex:{25:{shiny:true}}};
+ const read=at=>native.read({Game:{S:s,time:()=>at},TabLock:{lost:false},Clock:{sure:true}},s,'a:b|all',at);
+ let v=read(t+5000);A.deepEqual(v.recent.map(m=>[m.uid,m.source]),[['actual','tower'],['bad','unknown'],['other','unknown'],['transferred','unknown']]);
+ v=read(t+150000);A.deepEqual(v.repairs,[{uid:'actual',speciesId:25,caughtAt:t+1000,source:'tower'}]);
+ A.equal(read(t+D).repairs,undefined);
+});
+
+test('同一已观测背包断档后可核实当日实际持有塔蛋；旧库存、错背包、重放不补算',async()=>{
+ const a=h();a.observe(t,[25]);
+ const egg=row(11,25,t+1000,'tower'),late=t+300000;
+ let v=a.observe(late,[25],[],{repairs:[egg,row(10,25,t-1000,'tower')]});
+ A.deepEqual([v.total,v.bySource.tower,v.partial,v.dexNew],[1,1,true,null]);
+ v=a.observe(late+20000,[25],[],{repairs:[egg]});A.equal(v.total,1);
+ v=a.observe(late+300000,[25],[],{scope:H(40),repairs:[row(12,25,late+21000,'tower')]});A.equal(v.total,1);
+ const b=h();A.equal(b.observe(late,[25],[],{repairs:[egg]}).total,null);
+ const c=h();c.observe(t,[]);c.observe(t+10000,[25],[{...egg,source:'unknown'}]);
+ v=c.observe(late,[25],[],{repairs:[egg]});A.deepEqual([v.total,v.bySource.tower,v.dexNew],[1,1,1]);
+ let now=t;const store={};const service=B.create({crypto,now:()=>now,storage:{get:async k=>({[k]:store[k]}),set:async v=>Object.assign(store,v)}});
+ const frame=(repairs=[])=>({scope:'a:b|all',observedAt:now,gameTime:now,dexIds:[25],recent:[],repairs});
+ await service.request(frame(),1);now=late;
+ v=await service.request(frame([{uid:'raw-actual',speciesId:25,caughtAt:t+1000,source:'tower'}]),1);
+ A.deepEqual([v.total,v.bySource.tower],[1,1]);A.ok(!JSON.stringify(store).includes('raw-actual'));
+});

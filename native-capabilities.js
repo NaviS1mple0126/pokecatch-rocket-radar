@@ -4,6 +4,7 @@
 const rows=[
  ['ownedRoster','read','自有库存','唯一自有 UID、电脑与队伍、道具账本','只读浏览，不计算未核实的经验或上限'],
  ['xpRead','read','本级经验','等级曲线、地区、属性参数和阶级','查看当前经验与下一级阈值，不使用物品'],
+ ['eggOutcome','read','已入槽蛋闪光概率','账号种子、固定随机域、概率及孵化结果表达式','仅查看已入槽蛋预测，不核实亲代或执行孵化'],
  ['eggRead','read','蛋闪预测','产蛋序列、锁闪、亲代、孵化规则','查看预测，不提交孵化'],
  ['nurseryExecute','write','培育屋执行','完整原生写链、账户授权、动作回读','重新申请当页授权，不重放待核实操作'],
  ['egg','read','培育屋规则','亲代家族、蛋位、名单、收蛋授权与回读','复核蛋位、蛋 UID、亲代和库存'],
@@ -40,6 +41,11 @@ function match(s,pattern,env={}){
  if(new Set(vals).size!==vals.length||vals.some(x=>['undefined','Map','Object','String','null','this','new','return','NaN'].includes(x)))return null;
  return {ids,text:m[0],end:m.index+m[0].length};
 }
+// 压缩后的命名空间可改名，但配置、图鉴索引和后续读取必须绑定在同一条已核实的入口。
+function gameStart(source){
+ const x=match(source,'function(){const @cfg=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');
+ return x&&{index:x.end-x.text.length,ns:x.ids.ns,cfg:x.ids.cfg};
+}
 // 两个可复用的结构合同。限定为自有唯一键时，借用是不可达分支；这里既不模拟、也不调用借用、Raid 等提供者。
 const lookup='@get=@uid=>{const @kind=typeof @uid=="string"&&@uid[1]===":"?@uid[0]:"";return @kind==="t"?@ns.Tower?.runMon(@uid):@kind==="c"?@ns.CandyRun?.runMon(@uid):@kind==="f"?';
 const index=',@cache=new Map;function @find(@uid){const @at=@cache.get(@uid),@mon=@at===void 0?void 0:@save.mons[@at];if(@mon!==void 0&&@mon.uid===@uid)return @mon;const @pos=@save.mons.findIndex(@each=>@each.uid===@uid);if(@pos<0){@cache.delete(@uid);return}return @cache.size>5e3&&@cache.clear(),@cache.set(@uid,@pos),@save.mons[@pos]}';
@@ -48,13 +54,13 @@ function ownedProof(source){
   if(typeof source!=='string'||source.length>12*1024*1024)return null;
   const exp=one(source,'\\.Game=\\{get S\\(\\)\\{return ('+word+')\\},get savedAt');
   if(!exp)return null;
-  const start=one(source,'function\\(\\)\\{const '+word+'=t\\.CONFIG,'+word+'=\\{\\};for\\('),begin=start?.index??-1,tail=source.slice(exp.index,exp.index+24000);
+  const start=gameStart(source),begin=start?.index??-1,tail=source.slice(exp.index,exp.index+24000);
   const end=one(tail,',useMystery:'+word+'\\}\\}\\(\\),');
   if(!end||begin<0||exp.index<=begin||exp.index-begin>200000)return null;
   const exports=tail.slice(0,end.index),body=source.slice(begin,exp.index);
   const get=one(exports,',getMon:('+word+'),'),item=one(exports,',itemCount:('+word+'),');
   if(!get||!item)return null;
-  const env={get:get[1],save:exp[1]};
+  const env={get:get[1],save:exp[1],ns:start.ns};
   const itemShape=match(body,'const @item=@key=>@save.items[@key]||0,',{save:env.save,item:item[1]});
   if(!itemShape)return null;
   for(const borrow of ['@ns.FriendLend?.mon(@uid)','@sim&&@find(@uid)||@ns.FriendLend?.mon(@uid)']){
@@ -85,10 +91,10 @@ const pace='get CHAPTER_TIME_RATIO(){return(this.PACE.lastMin/this.PACE.firstMin
 function xpProof(s){
  try{
   if(typeof s!=='string'||s.length>12*1024*1024)return null;
-  const start=one(s,'function\\(\\)\\{const ('+word+')=t\\.CONFIG,'+word+'=\\{\\};for\\('),exp=one(s,'\\.Game=\\{get S\\(\\)\\{return ('+word+')\\},get savedAt');
+  const start=gameStart(s),exp=one(s,'\\.Game=\\{get S\\(\\)\\{return ('+word+')\\},get savedAt');
   if(!start||!exp||exp.index<=start.index||exp.index-start.index>200000)return null;
   const body=s.slice(start.index,exp.index),tail=s.slice(exp.index,exp.index+24000),end=one(tail,',useMystery:'+word+'\\}\\}\\(\\),');if(!end)return null;
-  const exported=tail.slice(0,end.index),bindings={cfg:start[1],save:exp[1],ns:'t'};
+  const exported=tail.slice(0,end.index),bindings={cfg:start.cfg,save:exp[1],ns:start.ns};
   for(const [k,field] of [['xp','xpForNext'],['rank','rankOf'],['region','currentRegion']]){
    const m=one(exported,','+field+':('+word+'),');if(!m)return null;bindings[k]=m[1];
   }

@@ -17,7 +17,7 @@ function fixture(on=false,{capture=false,source=script}={}){
     localStorage:{getItem(){counts.save++;return raw;}},
     chrome:{storage:{local:{get:async keys=>{counts.storage++;return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,data[k]]));},set:async v=>Object.assign(data,v)},onChanged:{addListener:fn=>{listener=fn;}}}},
     PCG_NATIVE_NAVIGATION:{captureStatus(){counts.probe++;return {lost:false};}},
-    PCG_RAID_POOL:{pool:async()=>[{task:async()=>({ms:120000,span:3600000})}],disposePool(){}},
+    PCG_RAID_POOL:{verify:async()=> 'fixture-build',identity:()=> 'fixture-build',pool:async()=>[{task:async()=>({ms:120000,span:3600000})}],disposePool(){}},
     navigator:{locks:{request:async(name,opts,fn)=>{if(name==='pcg.offline.authorization.v2')return fn({});if(locked)return fn(null);locked=true;try{return await fn({});}finally{locked=false;}}}},
     document:{hidden:false,documentElement:{appendChild(){}},createElement:()=>({style:{},isConnected:true,remove(){},attachShadow:()=>({querySelector:el})}),
       querySelectorAll:s=>capture&&s==='button.ti-go'?[button]:[],querySelector:s=>capture?(s==='.title-fx,.sleep-fx'?{}:null):s.includes('button[data-screen]')?{}:null},location:{href:'https://pokecatch-online.app/'},CustomEvent:class{},dispatchEvent(){},addEventListener(){}

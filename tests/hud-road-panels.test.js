@@ -135,3 +135,60 @@ test('四页真实绑定只切可见界面，各自滚动恢复，返回偏好�
   get('pc-road-settings-close').onclick();assert.equal(api.current,'home');assert.equal(get('pc-auto-track').checked,raw.track);assert.equal(get('pc-track-berry').getAttribute('aria-pressed'),'false');assert.equal(get('pc-track').querySelector('.pc-track-heading strong').textContent,raw.target);
   const more=get('pc-road-task-more');more.onclick();assert.equal(get('pc-road-task-menu').hidden,false);get('pc-road-task-keep').onclick();assert.equal(get('pc-road-task-menu').hidden,true);assert.equal(doc.activeElement,more);assert.equal(get('pc-auto-track').checked,raw.track);more.onclick();api.escape();assert.equal(get('pc-road-task-menu').hidden,true);
  });
+
+test('有任务首屏只显示当前目标；换目标和返回保持原任务并恢复滚动',()=>{
+ const nodes=new Map(),get=id=>{if(!nodes.has(id)){const n={id,hidden:false,dataset:{},scrollTop:0,focus(){doc.activeElement=n;}};nodes.set(id,n);}return nodes.get(id);};
+ const doc={getElementById:get,activeElement:null},body=get('pc-body'),actions=get('pc-road-task-actions'),panel=get('pc-road-panel');
+ actions.dataset.taskKey='scope|357|891';actions.dataset.targetName='热带龙';actions.dataset.running='true';
+ const api=load().PCG_HUD_SHELL.bindRoadViews(doc,{dataset:{}},()=>{});api.refreshSettings();
+ assert.equal(panel.dataset.task,'active');assert.equal(get('pc-road-home').hidden,true);
+ body.scrollTop=83;get('pc-road-task-change').onclick();
+ assert.equal(get('pc-road-home').hidden,false);assert.equal(get('pc-road-replace-banner').hidden,false);
+ assert.equal(get('pc-road-replace-label').textContent,'仍在追踪 热带龙');assert.equal(get('pc-road-task-pause').onclick,undefined);
+ get('pc-road-replace-back').onclick();assert.equal(body.scrollTop,83);assert.equal(get('pc-road-home').hidden,true);
+ assert.equal(actions.dataset.taskKey,'scope|357|891');assert.equal(actions.dataset.running,'true');
+ actions.hidden=true;api.refreshSettings();assert.equal(panel.dataset.task,'idle');assert.equal(get('pc-road-home').hidden,false);
+});
+
+test('等待提示区分特殊地图、游戏结算、离线占用，手动暂停和未知结果不承诺自动恢复',()=>{
+ const hint=load().PCG_HUD_UI.roadTaskHint;
+ const x={target:{scope:'a'},currentScope:'a',running:true,save:{adv:{zone:83}}};
+ assert.match(hint(x),/等待离开特殊地图/);assert.match(hint({...x,save:{adv:{reward:{}}}}),/完成当前结算/);
+ assert.match(hint({...x,offline:true}),/离线神兽/);assert.match(hint({...x,currentScope:'b'}),/核对当前账号/);
+ assert.equal(hint({...x,running:false}),'');assert.match(hint({...x,manualCheck:true}),/不能重做/);
+ assert.equal(hint({...x,target:{scope:'a',restarted:true}}),'');assert.equal(hint({...x,save:{adv:{}}}),'');
+});
+
+test('换目标的实际共享 UI：高级候选来回浏览总能返回原任务，恢复滚动并终止隐藏查询',()=>{
+ const nodes=new Map(),get=id=>{if(!nodes.has(id)){const n={id,hidden:false,dataset:{},scrollTop:0,focus(){doc.activeElement=n;}};nodes.set(id,n);}return nodes.get(id);};
+ const doc={getElementById:get,activeElement:null},body=get('pc-body'),actions=get('pc-road-task-actions'),panel=get('pc-road-panel');
+ Object.assign(actions.dataset,{taskKey:'scope|357|891',targetName:'热带龙',running:'true'});
+ let returned=0,clicks=0;
+ const api=load().PCG_HUD_SHELL.bindRoadViews(doc,{dataset:{}},()=>{});api.onFindReturn(()=>returned++);api.refreshSettings();
+ const click=id=>{clicks++;get(id).onclick();};
+ body.scrollTop=77;click('pc-road-task-change');click('pc-road-browse-all');
+ assert.equal(api.current,'browser');assert.equal(get('pc-road-replace-banner').hidden,false);
+ assert.equal(get('pc-road-replace-label').textContent,'仍在追踪 热带龙');
+ body.scrollTop=164;get('pc-list').scrollTop=55;click('pc-road-replace-back');
+ assert.equal(clicks,3);assert.equal(returned,1);assert.equal(api.current,'home');
+ assert.equal(panel.dataset.finding,'false');assert.equal(get('pc-road-replace-banner').hidden,true);
+ assert.equal(get('pc-road-home').hidden,true);assert.equal(body.scrollTop,77);assert.equal(doc.activeElement.id,'pc-road-task-change');
+ assert.deepEqual(actions.dataset,{taskKey:'scope|357|891',targetName:'热带龙',running:'true'});
+ actions.dataset.running='false';api.refreshSettings();click('pc-road-task-change');assert.equal(get('pc-road-replace-label').textContent,'仍保留目标 热带龙');
+ assert.equal(api.escape(),true);assert.equal(returned,2);
+ get('pc-road-task-change').disabled=true;get('pc-road-task-change').title='本轮操作或结算待核对，暂不能换目标';api.refreshSettings();
+ assert.equal(get('pc-road-switch-reason').hidden,false);assert.match(get('pc-road-switch-reason').textContent,/结算待核对/);
+ get('pc-road-task-change').disabled=false;api.refreshSettings();assert.equal(get('pc-road-switch-reason').hidden,true);
+});
+
+test('等待文案只描述已知状态：活动结算、兼容降级、连续查找和人工核验优先',()=>{
+ const hint=load().PCG_HUD_UI.roadTaskHint;
+ const x={target:{scope:'a'},currentScope:'a',running:true,save:{adv:{}}};
+ const m='加速赶路待核验，保留目标并按普通追踪复核';
+ assert.equal(hint({...x,paddingMessage:m}),m);
+ assert.match(hint({...x,paddingMessage:m,save:{adv:{event:1}}}),/当前活动结束/);
+ assert.match(hint({...x,paddingMessage:m,manualCheck:true}),/不能重做/);
+ assert.equal(hint({...x,paddingMessage:m,running:false}),'');
+ assert.match(hint({...x,target:null}),/按当前偏好查找.*暂停或停止/);
+ assert.equal(hint({...x,target:null,running:false}),'');
+});

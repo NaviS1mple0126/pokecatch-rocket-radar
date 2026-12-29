@@ -609,3 +609,45 @@ test('明确前段草在原生允许的截点外普通战斗中立即重开；�
   else assert.deepEqual(h.actions,[],mode);
  }
 });
+
+test('加速能力未核验时仅交回原普通追踪，不重开、不改目标；复核通过且仍授权才恢复', async () => {
+  let verified=false;
+  const h=paddingHarness({mode:'speed'},{compatible:()=>verified});
+  const old=h.track(),id=old.id,K=old.K;
+  assert.equal(h.runner.pulse(),false);
+  await tick();assert.deepEqual(h.actions,[]);assert.equal(h.handoffs(),1);
+  assert.equal(old.paddingHandedOff,true);assert.equal(h.runner.active,false);
+  assert.match(h.runner.diagnostic(h.get()).reason,/加速赶路待核验/);
+  h.runner.pulse();await tick();assert.equal(h.handoffs(),1);assert.deepEqual(h.actions,[]);
+  verified=true;
+  h.runner.pulse();await tick();
+  assert.equal(h.track(),old);assert.equal(old.id,id);assert.equal(old.K,K);
+  assert.deepEqual(h.actions,[1]);
+  verified=false;h.runner.pulse();await tick();h.stop();verified=true;
+  h.runner.pulse();await tick();assert.deepEqual(h.actions,[1]);assert.equal(old.failure,undefined);
+});
+
+test('加速准备期间撤销核验证据并且旧准备迟到时绝不提交', async () => {
+  let verified=true;
+  const h=paddingHarness({mode:'speed'},{compatible:()=>verified});
+  h.delayed();h.runner.pulse();assert.equal(h.pending.length,1);
+  verified=false;assert.equal(h.runner.pulse(),false);
+  h.pending[0].resolve({chId:h.pending[0].chId});await tick();
+  assert.deepEqual(h.actions,[]);assert.equal(h.lock(),false);assert.equal(h.handoffs(),1);
+  assert.equal(h.track().K,300);assert.equal(h.track().failure,undefined);
+});
+
+test('独立原生进图与加速重开隔离：未知规则拒绝加速但普通入口仍按原规则复核', () => {
+  const { harness }=require('./native-navigation-harness.cjs');
+  const h=harness();
+  assert.equal(h.bridge.read(true).adv.paddingRuleVerified,false);
+  const invalid=h.bridge.commit(0,()=>true,()=>({}),'opening');
+  assert.equal(invalid.clicked,false);assert.match(invalid.reason,/加速赶路规则待核验/);
+  assert.equal(h.calls.length,0);
+  const normal=h.bridge.commit(0,s=>s.wildN===100,s=>({entryK:s.wildN}));
+  assert.equal(normal.ok,true);assert.deepEqual(h.calls,[['go',0]]);
+  const good=harness({build:'a1d85fb417'});
+  assert.equal(good.bridge.read(true).adv.paddingRuleVerified,true);
+  const pad=good.bridge.commit(0,s=>s.wildN===100,s=>({entryK:s.wildN}),'opening');
+  assert.equal(pad.ok,true);assert.deepEqual(good.calls,[['go',0]]);
+});

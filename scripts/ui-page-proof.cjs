@@ -36,17 +36,32 @@ module.exports=async({call,game,session,temp})=>{
     for(const [name,ids] of Object.entries(routes)){
       try{
         if(await visible('pc-general-close'))await click('pc-general-close');
-        if(name==='candidates'&&await visible('pc-road-browser')&&!await visible('pc-road-browse-all'))await click('pc-road-browser-back');
+
         // 每个状态在相同起点取证；高级设置默认收起，摘要也是键盘可用的入口。
         if(name==='offlineParameters')await game('document.getElementById("pc-offline-parameters").open=false;true');
-        for(const id of ids)await click(id);
+        const actualRoute=[];
+        for(const id of ids){
+          await click(id);actualRoute.push(id);
+          // 返回路闪时页面会保留高级列表状态，首次使用取证必须先回到首页。
+          if(id==='pc-tab-road'&&await visible('pc-road-browser')&&name==='road'){await click('pc-road-browser-back');actualRoute.push('pc-road-browser-back');}
+          if(id==='pc-tab-offline'&&name==='offline'&&await visible('pc-offline-tab-auto')&&!(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"'))){await click('pc-offline-tab-auto');actualRoute.push('pc-offline-tab-auto');}
+        }
         await game('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
         if(name==='offline'||ids.includes('pc-offline-tab-auto'))assert(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"&&!document.getElementById("pc-offline-auto-view").hidden'),'自动抓取未选中');
         if(name==='offlineParameters')assert(await game('document.getElementById("pc-offline-parameters").open'),'重抽设置未展开');
         const v=await game(`(()=>{const p=document.getElementById('pc-panel'),r=p.getBoundingClientRect(),b=document.getElementById('pc-body');return {panel:[r.x,r.y,r.width,r.height].map(Math.round),layout:p.dataset.layout,overflow:p.scrollWidth-p.clientWidth,bodyOverflow:b.scrollWidth-b.clientWidth,selected:[...p.querySelectorAll('#pc-nav button[aria-selected=true]')].map(e=>e.id)};})()`);
         assert.equal(v.selected.length,1,'主导航选择不唯一');assert(v.overflow<=1&&v.bodyOverflow<=2,'面板或正文横向溢出 '+JSON.stringify(v));
+        if(name==='road'){
+          const pick=await game(`(()=>{const card=document.querySelector('#pc-road-pick-card .pc-quick-plan');
+            if(!card)return null;
+            const btn=card.querySelector('.pc-quick-start'),b=btn.getBoundingClientRect(),title=card.querySelector('summary');
+            return {layout:getComputedStyle(card).display,title:getComputedStyle(title).display,overflow:card.scrollWidth-card.clientWidth,hit:btn.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};
+          })()`);
+          assert(pick&&pick.layout==='grid'&&pick.title==='flex'&&pick.overflow<=1,'推荐卡布局异常 '+JSON.stringify(pick));
+          if(h>=768)assert(pick.hit,'推荐追踪按钮被遮挡');
+        }
         const filename=w+'x'+h+'-'+name+'.png';const png=await call('Page.captureScreenshot',{format:'png'},session);fs.writeFileSync(path.join(folder,filename),Buffer.from(png.data,'base64'));
-        rows.push({viewport:[w,h],name,route:ids,clicks:ids.length,...v,filename});
+        rows.push({viewport:[w,h],name,route:actualRoute,clicks:actualRoute.length,...v,filename});
       }catch(e){failures.push({viewport:[w,h],name,error:String(e)});}
     }
   }

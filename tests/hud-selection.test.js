@@ -273,7 +273,7 @@ test('快速垫步开关独立默认关闭，关闭自动追踪后不执行垫�
 });
 
 test('巨人洞窟未解锁保持当前图，策略改变和定时刷新不修改游戏快照', () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, unlocked: 2, node: 0, nodes: [{ type: 'wild' }] } });
   const before = JSON.stringify(h.snapshot());
   assert.equal(h.elements.get('pc-padding-mode').value, 'off');
@@ -286,7 +286,7 @@ test('巨人洞窟未解锁保持当前图，策略改变和定时刷新不修�
 });
 
 test('界面中途切换速度策略后按新策略执行，显示真实等待和运行状态', async () => {
-  const h = boot({clock:true});
+  const h = boot({clock:true,paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }], battle: { kind: 'wild', wk: 99 } } });
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
@@ -305,7 +305,7 @@ test('界面中途切换速度策略后按新策略执行，显示真实等待�
 });
 
 test('垫步运行详情显示实时节点与全部草边界，仅更新只读文本', () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, chapter: 1, node: 1,
     nodes: [{ type: 'wild' }, { type: 'gym' }, { type: 'wild' }, { type: 'boss' }], battle: { kind: 'gym' } } });
   h.elements.get('pc-list').rows.find(r => r.pressed).onclick();
@@ -321,7 +321,7 @@ test('垫步运行详情显示实时节点与全部草边界，仅更新只读�
 });
 
 test('手动关闭垫步后自动交接，节点正常推进不误暂停，外部换章仍停止', async () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'speed' } });
@@ -350,7 +350,7 @@ test('精准单点目标环境变化后出现同物种普通路线，自动恢�
 });
 
 test('关闭垫步在重新规划之前完成来源交接，后续自动进图且不重新开启垫步', async () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
@@ -562,7 +562,7 @@ test('更早闪点可捕获但无补图鉴收益时推荐后续目标，顶部�
 });
 
 test('实际内容编排的受控垫步换章不丢目标，临近后准确交回精准追踪', async () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });
   h.elements.get('pc-padding-mode').onchange({ target: { value: 'custom' } });
@@ -615,7 +615,7 @@ test('名称及稀有度仅筛列表，隐藏的已选目标固定保留，重�
 });
 
 test('垫步提前交接重查较低概率同物种路线，不需手动重选也能到点进图', async () => {
-  const h = boot();
+  const h = boot({paddingVerified:true});
   h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, node: 1,
     nodes: [{ type: 'wild' }, { type: 'wild' }, { type: 'gym' }] } });

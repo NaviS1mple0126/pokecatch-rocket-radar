@@ -235,3 +235,77 @@ test('精确目标：点名称仅展开详情，明确追踪按钮才绑定执�
  assert.match(html,/<\/details>[\s\S]*?无需额外用果[\s\S]*?<button type="button" class="pc-row pc-quick-start" data-id="25"/);
  assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
+
+test('首屏推荐仅一个已核对的形态，详情与返回不启动，明确点击只授权单只',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id),button={};
+ get('road-pick-card').querySelector=s=>s==='.pc-quick-start'?button:null;
+ await new Promise(setImmediate);get('panel').hidden=false;get('tab-road').onclick();h.tick();
+ assert.equal(get('road-pick').hidden,false);const markup=get('road-pick-card').innerHTML;
+ assert.match(markup,/无需额外用果/);assert.match(markup,/追踪这只/);
+ assert.equal((markup.match(/class="pc-quick-start"|class="pc-row pc-quick-start"/g)||[]).length,1);
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);assert.equal(get('road-pick-card').onclick,undefined);
+ const before=h.snapshot(),id=Number(markup.match(/data-id="(\d+)"/)[1]);button.onclick();h.tick();
+ assert.equal(get('auto-track').checked,true);assert.equal(get('road-task-actions').dataset.mode,'fixed');
+ assert.match(get('track').innerHTML,new RegExp(h.ctx.PC_DATA[id].n));assert.equal(get('road-pick').hidden,true);
+ assert.deepEqual(h.snapshot().items,before.items);assert.deepEqual(h.actions,[]);
+});
+
+test('已显示的旧推荐在切号后不可开始；没有可达路线不展示启动按钮',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id),button={};get('road-pick-card').querySelector=()=>button;
+ await new Promise(setImmediate);get('panel').hidden=false;get('tab-road').onclick();h.tick();const stale=button.onclick;
+ assert.equal(typeof stale,'function');let live=h.snapshot();h.setSave({...live,trainer:{...live.trainer,id:'other-account'}});
+ stale();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+ h.unavailable();h.tick();await new Promise(setImmediate);h.tick();
+ assert.doesNotMatch(get('road-pick-card').innerHTML,/pc-quick-start/);assert.deepEqual(h.actions,[]);
+});
+
+test('实际首页推荐与高级名称/稀有度筛选隔离，恢复首页后仍一次明确启动单只',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id),btn={};let clicks=0;const click=node=>{clicks++;node.onclick();};
+ get('road-pick-card').querySelector=()=>btn;
+ await new Promise(setImmediate);get('panel').hidden=false;click(get('tab-road'));h.tick();
+ const first=get('road-pick-card').innerHTML,id=Number(first.match(/data-id="(\d+)"/)[1]),before=h.snapshot();
+ click(get('road-browse-all'));const search=get('road-browse-search');search.value='无法匹配的旧名称';search.oninput({target:search});get('road-rarity').onchange({target:{value:'rare'}});
+ assert.equal(get('list').rows.filter(r=>!r.disabled).length,0);
+ // 同一浏览/任务状态机切回首页，不清除列表筛选。
+ click(get('road-browser-back'));h.tick();
+ assert.equal(get('road-pick').hidden,false);assert.equal(get('road-pick-card').innerHTML,first);assert.equal(clicks,3);
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);assert.deepEqual(h.snapshot(),before);
+ const previous=clicks;click(btn);h.tick();assert.equal(clicks-previous,1,'看到推荐至授权只点一次');
+ assert.equal(get('auto-track').checked,true);assert.equal(get('road-task-actions').dataset.mode,'fixed');assert.match(get('track').innerHTML,new RegExp(h.ctx.PC_DATA[id].n));
+ assert.deepEqual(h.snapshot().items,before.items);assert.deepEqual(h.actions,[]);
+});
+
+test('首页推荐尊重明确追踪偏好且拒绝陈旧按钮，手动全角编号仍可精确预览',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id),btn={};get('road-pick-card').querySelector=()=>btn;
+ await new Promise(setImmediate);get('panel').hidden=false;get('tab-road').onclick();h.tick();
+ const original=Number(get('road-pick-card').innerHTML.match(/data-id="(\d+)"/)[1]),stale=btn.onclick;
+ const preferred=original===25?10:25;get('road-auto-name').oninput({target:{value:h.ctx.PC_DATA[preferred].n}});h.tick();
+ assert.match(get('road-pick-card').innerHTML,new RegExp('data-id="'+preferred+'"'));
+ stale();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+ get('road-auto-name').oninput({target:{value:'无匹配名称'}});h.tick();
+ assert.doesNotMatch(get('road-pick-card').innerHTML,/pc-quick-start/);
+ const input=get('road-search');input.value='＃２５';input.oninput({target:input});
+ assert.equal(get('road-pick').hidden,true);
+ let clicks=0;const click=node=>{clicks++;node.onclick();};click(get('road-find'));h.tick();
+ const row=get('road-target-results').rows.find(r=>r.dataset.id==='25'&&!r.disabled);assert.ok(row,'手动查找不受自动名称限制');
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+ click(row);h.tick();assert.equal(clicks,2,'输入准确编号后一次查找、一次明确追踪');
+ assert.match(get('track').innerHTML,/皮卡丘/);assert.equal(get('road-task-actions').dataset.mode,'fixed');
+ click(get('road-task-pause'));h.tick();assert.equal(get('auto-track').checked,false);
+ click(get('road-task-pause'));h.tick();assert.equal(clicks,4);assert.equal(get('auto-track').checked,true);assert.deepEqual(h.actions,[]);
+});
+
+test('推荐只展示可达的确定形态，尊重补加成/未登记/全部范围与额外果限制',()=>{
+ const ctx=load(),pick=ctx.PCG_ROAD_DISPLAY_PLAN.recommendedRow,base=100,rows=[
+  {...route(1,200),collection:{registered:false},shinyBonusGain:0},
+  {...route(10,200),collection:{registered:true,gain:0},shinyBonusGain:0},
+  {...route(25,200),collection:{registered:false},shinyBonusGain:1},
+ ];
+ assert.equal(pick(rows,base,'bonus',{}).id,25);
+ assert.equal(pick(rows.slice(0,2),base,'bonus',{}),undefined);
+ assert.equal(pick(rows.slice(0,2),base,'missing',{}).id,1);
+ assert.equal(pick(rows.slice(1,2),base,'all',{}).id,10);
+ assert.equal(pick([{...rows[2],captureOutcome:{state:'catch',dependency:'capture-fruit'}}],base,'bonus',{}),undefined);
+ assert.equal(pick([{...route(25,200,.25),collection:{registered:false},shinyBonusGain:1}],base,'bonus',{}),undefined);
+ assert.equal(pick(rows,201,'all',{}),undefined);
+});

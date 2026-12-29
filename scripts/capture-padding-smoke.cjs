@@ -1,6 +1,6 @@
 // 通过真实扩展桥接操作合成 namespace，不访问真实账号或存档。
 module.exports = async function verify(inspect, game) {
-  await game(`globalThis.__padBefore=__navigationTest.save;
+  await game(`globalThis.__padBefore=__navigationTest.save;__navigationTest.allowPaddingCompat(true);
     __navigationTest.save={...__padBefore,wildN:100,adv:{...__padBefore.adv,chapter:0,node:1,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}]}};true`);
   try {
@@ -11,7 +11,7 @@ module.exports = async function verify(inspect, game) {
       const target={id:572,K:300,chId:2,j:6,entryK:294,entries:[294,295],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:100};
       let locked=false, handoffs=0;
-      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+      const pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,
         settings:()=>({mode:'custom',chapter:1,cutoff:'grass'}),
         busy:()=>locked,lock:on=>locked=on,lead:()=>5,handoff:()=>handoffs++});
       window.__padSmoke={pad,target,handoffs:()=>handoffs};pad.pulse();
@@ -34,13 +34,13 @@ module.exports = async function verify(inspect, game) {
     return { created, first, during, second, handed };
   } finally {
     await inspect('__padSmoke.pad.cancel();delete window.__padSmoke;true');
-    await game('__navigationTest.save=__padBefore;delete globalThis.__padBefore;true');
+    await game('__navigationTest.allowPaddingCompat(false);__navigationTest.save=__padBefore;delete globalThis.__padBefore;true');
   }
 };
 
 module.exports.verifyOpening = async function verifyOpening(inspect, game) {
   const assert = require('node:assert/strict');
-  await game(`globalThis.__openingBefore=__navigationTest.save;
+  await game(`globalThis.__openingBefore=__navigationTest.save;__navigationTest.allowPaddingCompat(true);
     __navigationTest.save={...__openingBefore,wildN:100,adv:{...__openingBefore.adv,unlocked:1,chapter:1,node:0,runs:0,battle:null,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'wild'},{type:'gym'}]}};true`);
   const start = await game('__navigationTest.calls.length');
@@ -49,7 +49,7 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
       const target={K:600,j:6,entryK:594,entries:[594,595],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:100};
       window.__openingPad={target,pageSwitches:0};
-      __openingPad.pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+      __openingPad.pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,
         settings:()=>({mode:'speed'}),busy:()=>locked,lock:on=>locked=on,
         progressPage:()=>{__openingPad.pageSwitches++}});
       __openingPad.pad.pulse();return true})()`);
@@ -72,7 +72,7 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
       const target={id:619,K:base+463,j:40,entryK:base+423,entries:[base+423],safe:false,routeUnknown:true,queueTarget:true,deferred:true,paddingHandedOff:true,
         scope:PCG_BERRIES.scope(state),lastBase:base,origin:PCG_TRACKING_CONTROLLER.anchor(state,base)};
-      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
+      const pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
       window.__openingPad={pad,target};pad.benchmark(false);pad.pulse();return true;})()`);
     await new Promise(resolve=>setTimeout(resolve,100));
     assert.equal(await game('__navigationTest.calls.length'),start+2);
@@ -89,13 +89,13 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
     assert.equal(await inspect('__openingPad.target.K'),565);
     // 当前原生构建允许放弃截点外普通训练家，不能为前段草强等整场。
     await inspect('__openingPad.pad.cancel();true');
-    await game('__navigationTest.save.adv.node=2;__navigationTest.save.adv.battle={kind:"trainer",enemies:[{id:25,shiny:false}]};true');
+    await game('__navigationTest.allowPaddingCompat(false);__navigationTest.save.adv.node=2;__navigationTest.save.adv.battle={kind:"trainer",enemies:[{id:25,shiny:false}]};true');
     assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read(true).adv.paddingBattleCut'),false,'合成脚本未核实不得放弃普通战斗');
     await game('__navigationTest.allowPaddingCompat(true);true');assert.equal(await inspect('PCG_NATIVE_NAVIGATION.read(true).adv.paddingBattleCut'),true);
     await inspect(`(()=>{const state=PCG_NATIVE_NAVIGATION.read(true),base=state.wildN;let locked=false;
       const target={id:619,K:base+463,j:6,entryK:base+457,entries:[base+457],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:base};
-      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
+      const pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,settings:()=>({mode:'speed',cutoff:'opening'}),busy:()=>locked,lock:on=>locked=on});
       window.__openingPad={target,pad};pad.pulse();return true;})()`);
     await new Promise(resolve=>setTimeout(resolve,100));
     assert.equal(await game('__navigationTest.calls.length'),start+4);
@@ -111,7 +111,7 @@ module.exports.verifyOpening = async function verifyOpening(inspect, game) {
 // 使用真实双世界通道复现旧保存落后：交接后缺少快照时等待，恢复后只在合法点进章。
 module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
   const assert = require('node:assert/strict');
-  await game(`globalThis.__freshBefore=__navigationTest.save;
+  await game(`globalThis.__freshBefore=__navigationTest.save;__navigationTest.allowPaddingCompat(true);
     __navigationTest.save={...__freshBefore,wildN:100,adv:{...__freshBefore.adv,chapter:1,node:2,runs:0,battle:null,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}]}};true`);
   const start = await game('__navigationTest.calls.length');
@@ -119,7 +119,7 @@ module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
     await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true);let locked=false;
       const target={K:140,chId:2,j:6,entryK:134,entries:[134,135],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:100};
-      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,
+      const pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,
         settings:()=>({mode:'custom',chapter:1,cutoff:'grass'}),busy:()=>locked,lock:on=>locked=on,
         handoff:()=>{target.handoffPending=false}});
       const runner=PCG_TRACKING_RUNNER.create({getTrack:()=>target,enabled:()=>true,busy:()=>locked,lock:on=>locked=on});
@@ -154,14 +154,14 @@ module.exports.verifyFreshness = async function verifyFreshness(inspect, game) {
   } finally {
     await inspect(`__freshPad.pad.cancel();__freshPad.runner.cancel();document.dispatchEvent=__freshPad.dispatch;
       PCG_TRACKING.evaluate=__freshPad.evaluate;PCG_TRACKING.landing=__freshPad.landing;PCG_TRACKING.landed=__freshPad.landed;delete window.__freshPad;true`);
-    await game('__navigationTest.save=__freshBefore;delete globalThis.__freshBefore;true');
+    await game('__navigationTest.allowPaddingCompat(false);__navigationTest.save=__freshBefore;delete globalThis.__freshBefore;true');
   }
 };
 
 // 同一原生桥接会话中切换策略，验证等待结算后的真实调用与状态反馈。
 module.exports.verifySwitch = async function verifySwitch(inspect, game) {
   const assert = require('node:assert/strict');
-  await game(`globalThis.__switchBefore=__navigationTest.save;
+  await game(`globalThis.__switchBefore=__navigationTest.save;__navigationTest.allowPaddingCompat(true);
     __navigationTest.save={...__switchBefore,wildN:100,adv:{...__switchBefore.adv,chapter:1,node:1,runs:0,
       nodes:[{type:'wild'},{type:'wild'},{type:'trainer'},{type:'gym'}],battle:{kind:'wild',wk:99}}};true`);
   const start = await game('__navigationTest.calls.length');
@@ -169,7 +169,7 @@ module.exports.verifySwitch = async function verifySwitch(inspect, game) {
     await inspect(`(() => {const state=PCG_NATIVE_NAVIGATION.read(true);let locked=false,config={mode:'income'};
       const target={K:600,j:6,entryK:594,entries:[594,595],safe:true,deferred:true,
         scope:PCG_BERRIES.scope(state),lastBase:100};
-      const pad=PCG_TRACKING_PADDING.create({getTrack:()=>target,enabled:()=>true,settings:()=>config,
+      const pad=PCG_TRACKING_PADDING.create({compatible:s=>s?.adv?.paddingRuleVerified===true,getTrack:()=>target,enabled:()=>true,settings:()=>config,
         busy:()=>locked,lock:on=>locked=on,chapterName:ch=>'地图'+ch});
       window.__switchPad={pad,target,change:next=>{config=next;pad.resetSettings();pad.pulse()}};
       pad.pulse();__switchPad.change({mode:'speed'});return true})()`);
@@ -189,7 +189,7 @@ module.exports.verifySwitch = async function verifySwitch(inspect, game) {
     assert.equal(await inspect('__switchPad.target.failure||null'), null);
   } finally {
     await inspect('__switchPad.pad.cancel();delete window.__switchPad;true');
-    await game('__navigationTest.save=__switchBefore;delete globalThis.__switchBefore;true');
+    await game('__navigationTest.allowPaddingCompat(false);__navigationTest.save=__switchBefore;delete globalThis.__switchBefore;true');
   }
 };
 

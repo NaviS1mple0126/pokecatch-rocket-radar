@@ -105,7 +105,63 @@ function eggDetails(source){
   return {exports:e,lay,next,outcome,body,block};
  }catch{return null;}
 }
+// 已入槽蛋的随机域与概率读合同。不依赖产蛋、亲代列表或孵化写链。
+// 仅核实原生结果表达式、实际 RNG 闭包、训练家种子及概率函数；完全不执行源码。
+const EGG_RNG='const @base=@reg=>@cfg.SHINY_RATE,@salts=[24348,41597,15337,49222];function @hash(@text){let @a=1779033703^(@salts[0]<<16|@salts[1]),@b=3144134277^(@salts[2]<<16|@salts[3]);for(let @i=0;@i<@text.length;@i++){const @v=@text.charCodeAt(@i);@a=Math.imul(@a^@v,2654435761),@b=Math.imul(@b^@v,1597334677)}return @a=Math.imul(@a^@a>>>16,2246822507)^Math.imul(@b^@b>>>13,3266489909),@b=Math.imul(@b^@b>>>16,2246822507)^Math.imul(@a^@a>>>13,3266489909),(4294967296*(2097151&@b)+(@a>>>0))/9007199254740992}const @seed=()=>`${@save.trainer?.since??""}:${@save.trainer?.id??""}`,@rng=(@domain,@index,@sub=0)=>@hash(`${@seed()}|${@domain}|${@index}|${@sub}`);';
+const EGG_RATE='const @rate=@egg=>{const @r=@base(@egg.reg),@p=@egg.sp&&(+@egg.sp==2?@cfg.SHINY_PARENT_RATE:@cfg.SHINY_PARENT_RATE_OLD);return(@p?Math.max(@p,@r):@r)*(@egg.bx?@cfg.SHINY_BERRY_MULT:1)},';
+const HATCH_FORM='function @hatchForm(@egg){const @weather=@ns.WEATHER?.current(@ns.WEATHER.parkNode?.());return @list.find(@form=>@form.base===@egg&&@form.weather?.includes(@weather))?.id??@egg}';
+const FEMALE_FORM='const @femaleMap=Object.fromEntries(@list.filter(@entry=>@entry.female).map(@entry=>[@entry.base,@entry.id]));function @femaleHere(@egg,@key=null,@parent=null){const @variant=@femaleMap[@egg];return!@variant||@key==null||@parent!=null&&(@femaleMap[@parent]||@index[@parent]?.female)?@egg:(@ns.Game?.fixedRoll?.("female",@key,0)??1)<.5?@variant:@egg}';
+const ROLL_TEXT='(@domain,@index,@sub=0)=>@hash(`${@seed()}|${@domain}|${@index}|${@sub}`)';
+function render(t,env){return t.replace(/@([a-zA-Z][a-zA-Z0-9]*)/g,(_,k)=>env[k]);}
+function eggOutcome(source){
+ try{
+  if(typeof source!=='string'||source.length>12000000)return null;
+  const ex=exportsOf(source,['fixedRoll','eggRate','hatchEgg']);if(!ex)return null;
+  const i=source.indexOf('.Game={get S(){return'),body=source.slice(Math.max(0,i-100000),i);
+  const save=source.slice(i,i+160).match(/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)?.[1];if(!save)return null;
+  const nsStart=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');if(!nsStart)return null;
+  const rng=shape(body,EGG_RNG,{bindings:{save,rng:ex.fixedRoll}});if(!rng||!shape(body,'=132,@cfg=@config.PENSION,',{bindings:{cfg:rng.cfg,config:nsStart.config}}))return null;
+  const pension=[...source.matchAll(/PENSION:\{[^]*?\},BERRY_BADGES:/g)];if(pension.length!==1||pension[0][0].length>16000||!pension[0][0].includes('SHINY_RATE:1/512,SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,SHINY_BERRY:"belue-berry",SHINY_BERRY_MULT:2,')||!pension[0][0].includes('SHINY_LOCK:[490]'))return null;
+  const rate=shape(body,EGG_RATE,{bindings:{cfg:rng.cfg,base:rng.base,rate:ex.eggRate}}),
+   outcome=shape(body,OUTCOME,{bindings:{cfg:rng.cfg,rng:rng.rng,hash:rng.hash,rate:ex.eggRate}});
+  if(!rate||!outcome)return null;
+  const start=body.lastIndexOf('function '+ex.hatchEgg+'('),end=body.indexOf('function ',start+9);
+  if(start<0||end<0||end-start>10000||!shape(body.slice(start,end),HATCH,{bindings:{cfg:rng.cfg,result:outcome.result,ns:nsStart.ns}}))return null;
+  const fStart=source.indexOf('.FORMS=function(){'),fEnd=source.indexOf('.CONFIG={',fStart);
+  if(fStart<0||fEnd<=fStart||fEnd-fStart>100000)return null;
+  const forms=source.slice(fStart,fEnd),exported=shape(forms,'return{LIST:@list,ids:@ids,isForm:@isForm,baseOf:@baseOf,eggOf:@entry=>@index[@entry]?.egg??null,hatchForm:@hatchForm,');
+  const femaleExport=shape(forms,'femaleHere:@femaleHere,');if(!exported||!femaleExport)return null;
+  const hatchForm=shape(forms,HATCH_FORM,{bindings:{ns:nsStart.ns,list:exported.list,hatchForm:exported.hatchForm}}),
+   femaleForm=shape(forms,FEMALE_FORM,{bindings:{ns:nsStart.ns,list:exported.list,index:exported.index,femaleHere:femaleExport.femaleHere}});
+  if(!hatchForm||!femaleForm)return null;
+  const hatchBlock=body.slice(start,end),suffix=shape(hatchBlock,'}const @trade=@config.ONLINE_TRADE;',{bindings:{config:nsStart.config}});if(!suffix)return null;
+  const tail='const '+suffix.trade+'='+nsStart.config+'.ONLINE_TRADE;';if(!hatchBlock.endsWith(tail))return null;
+  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),rate:render(EGG_RATE,rate).slice(('const '+rate.rate+'=').length,-1),hatch:ex.hatchEgg,hatchText:hatchBlock.slice(0,-tail.length),hatchForm:render(HATCH_FORM,hatchForm),femaleHere:render(FEMALE_FORM,femaleForm).slice(render(FEMALE_FORM,femaleForm).indexOf('function '))});
+ }catch{return null;}
+}
+function eggOutcomeRuntime(ns,p){
+ try{const c=ns.CONFIG.PENSION,h=src(ns.Game.hatchEgg),d=Object.getOwnPropertyDescriptor(ns.Game,'S');
+  return !!p&&!d.set&&src(d.get)===p.save&&src(ns.Game.fixedRoll)===p.rng&&src(ns.Game.eggRate)===p.rate&&name(ns.Game.hatchEgg)===p.hatch&&p.hatchText===h&&src(ns.FORMS.hatchForm)===p.hatchForm&&src(ns.FORMS.femaleHere)===p.femaleHere&&c.SHINY_RATE===1/512&&c.SHINY_PARENT_RATE===1/16&&c.SHINY_PARENT_RATE_OLD===.1&&c.SHINY_BERRY_MULT===2&&Array.isArray(c.SHINY_LOCK)&&c.SHINY_LOCK.length===1&&c.SHINY_LOCK[0]===490;}
+ catch{return false;}
+}
+function eggOutcomeRead(save,cfg,egg){
+ try{
+  const p=cfg?.PENSION,trainer=save?.trainer;
+  if(cfg?.SOLO!==true||!trainer||!['string','number'].includes(typeof trainer.id)||!['string','number'].includes(typeof trainer.since)||
+   !String(trainer.id)||!String(trainer.since)||String(trainer.id).length>128||String(trainer.since).length>128||
+   !Number.isSafeInteger(egg?.k)||egg.k<0||p.SHINY_RATE!==1/512||p.SHINY_PARENT_RATE!==1/16||p.SHINY_PARENT_RATE_OLD!==.1||p.SHINY_BERRY_MULT!==2||
+   !Array.isArray(p.SHINY_LOCK)||p.SHINY_LOCK.length!==1||p.SHINY_LOCK[0]!==490||p.SHINY_LOCK.includes(egg.id)||egg.sp!=null&&![1,2].includes(egg.sp)||egg.bx!=null&&egg.bx!==1)return null;
+  const input=`${trainer.since}:${trainer.id}|egg|${egg.k}|0`;
+  let a=1779033703^(24348<<16|41597),b=3144134277^(15337<<16|49222);
+  for(let i=0;i<input.length;i++){const v=input.charCodeAt(i);a=Math.imul(a^v,2654435761);b=Math.imul(b^v,1597334677);}
+  a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);
+  b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);
+  const roll=(4294967296*(2097151&b)+(a>>>0))/9007199254740992,
+   rate=(egg.sp===2?p.SHINY_PARENT_RATE:egg.sp===1?p.SHINY_PARENT_RATE_OLD:p.SHINY_RATE)*(egg.bx?2:1);
+  return roll<rate;
+ }catch{return null;}
+}
 function egg(source){const result=eggDetails(source);return result?Object.freeze(result.exports):null;}
-const api=Object.freeze({taste,family,egg});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

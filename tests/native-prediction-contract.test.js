@@ -38,14 +38,14 @@ test('蛋闪源码合同关联实际导出，随机槽、锁闪、物种、队�
    assert.equal(C.egg(s.replace(from,to)),null,from);
  }
 });
-test('未知构建仅通过蛋闪读合同，不继承自动操作许可；替换原生函数后失效',async()=>{
+test('未知构建仅有产蛋结构与同名空函数，不冒充运行证明或继承自动操作许可',async()=>{
  const source=eggFixture(),data=Buffer.from(source),build=crypto.createHash('sha256').update(data).digest('hex').slice(0,10),origin='https://pokecatch-online.app',url=origin+'/bundle/app.'+build+'.js';
  const realm={URL,TextEncoder,TextDecoder,crypto:crypto.webcrypto,location:{origin},navigator:{},fetch:async()=>({ok:true,status:200,url,headers:{get:()=>null},body:new Blob([data]).stream()})};
  for(const file of ['native-prediction-contract.js','nursery-target-prediction.js'])vm.runInNewContext(fs.readFileSync(require.resolve('../'+file),'utf8'),realm);
  const ns={Game:{fixedRoll:function rng(){},eggRate:function rate(){},pensionLayers:function layers(){},pensionTick:function tick(){},hatchEgg:function hatch(){},famHead:function head(){},regOf:function reg(){},canLay:()=>true,isDup:()=>false},CONFIG:{PENSION:{}},FORMS:{},SPECIALS:{},Cloud:{}};
  const bind=realm.PCG_GAME_COMPAT.bind(url,ns);assert.equal(bind('eggRead',ns),null);
- for(let i=0;i<100&&!bind('eggRead',ns);i++)await new Promise(r=>setTimeout(r,5));
- assert.equal(bind('eggRead',ns),'native-read-v1');assert.equal(bind('egg',ns),null);
+ for(let i=0;i<100&&bind.snapshot().phase!=='complete';i++)await new Promise(r=>setTimeout(r,5));
+ assert.equal(bind('eggRead',ns),null);assert.equal(bind('egg',ns),null);
  ns.Game.fixedRoll=function other(){};assert.equal(bind('eggRead',ns),null);
 });
 // Optional native differential: only the pure TASTES module and function declarations
@@ -72,4 +72,58 @@ test('未知构建性质预测通过实际双世界桥显示，保留个体库�
  assert.equal(forecast.complete,true);assert.equal(forecast.forecast.length,10);assert.equal(forecast.readOnly,true);assert.equal(forecast.plan,null);
  const cfg={enabled:true,scope:status.scope,uid:'y',target:{up:'atk',dn:'def',td:1,boost:0.2},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:25,reserveRainbow:0,reserveFlavor:0,spentRainbow:0,spentFlavor:0};
  assert.equal(h.bridge.natureArm(cfg).ok,false);assert.deepEqual(h.calls,[]);assert.equal(JSON.stringify(s),before);
+});
+
+function outcomeFixture(){
+ // 人工构造的独立确定性夹具，非原包执行；真实原包仅供静态检查。
+ const source='const ns={POKEDEX:[]};ns.FORMS=function(){const list=[],index={},ids=[],isForm=value=>false,baseOf=value=>value;function hatchForm(egg){const weather=ns.WEATHER?.current(ns.WEATHER.parkNode?.());return list.find(form=>form.base===egg&&form.weather?.includes(weather))?.id??egg}const femaleMap=Object.fromEntries(list.filter(entry=>entry.female).map(entry=>[entry.base,entry.id]));function femaleHere(egg,key=null,parent=null){const variant=femaleMap[egg];return!variant||key==null||parent!=null&&(femaleMap[parent]||index[parent]?.female)?egg:(ns.Game?.fixedRoll?.("female",key,0)??1)<.5?variant:egg}return{LIST:list,ids:ids,isForm:isForm,baseOf:baseOf,eggOf:entry=>index[entry]?.egg??null,hatchForm:hatchForm,femaleHere:femaleHere,label:value=>""}}(),ns.CONFIG={PENSION:{SHINY_RATE:1/512,SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,SHINY_BERRY:"belue-berry",SHINY_BERRY_MULT:2,SHINY_LOCK:[490]},BERRY_BADGES:[],SOLO:true};'+
+ 'ns.Game=function(){const config=ns.CONFIG,dex={};for(const row of ns.POKEDEX)dex[row.id]=row;for(const noop of []){};'+
+ 'const save={trainer:{since:123,id:"test"},pension:{eggs:[]},items:{}};const ditto=132,cfg=config.PENSION,unused=0;'+
+ 'const base=reg=>cfg.SHINY_RATE,salts=[24348,41597,15337,49222];function hash(text){let a=1779033703^(salts[0]<<16|salts[1]),b=3144134277^(salts[2]<<16|salts[3]);for(let i=0;i<text.length;i++){const v=text.charCodeAt(i);a=Math.imul(a^v,2654435761),b=Math.imul(b^v,1597334677)}return a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909),b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909),(4294967296*(2097151&b)+(a>>>0))/9007199254740992}const seed=()=>`${save.trainer?.since??""}:${save.trainer?.id??""}`,rng=(domain,index,sub=0)=>hash(`${seed()}|${domain}|${index}|${sub}`);'+
+ 'function result(egg){return"shiny"in egg?!!egg.shiny:cfg.SHINY_LOCK?.includes(+egg.id)?!1:(Number.isInteger(egg.k)?rng("egg",egg.k):hash(String(egg.uid??egg.laidAt)))<rate(egg)}'+
+ 'const rate=egg=>{const r=base(egg.reg),p=egg.sp&&(+egg.sp==2?cfg.SHINY_PARENT_RATE:cfg.SHINY_PARENT_RATE_OLD);return(p?Math.max(p,r):r)*(egg.bx?cfg.SHINY_BERRY_MULT:1)},x=0;'+
+ 'function hatch(egg){egg.id=ns.FORMS?.hatchForm(egg.id)??egg.id,egg.id=ns.FORMS?.femaleHere?.(egg.id,"h"+egg.uid)??egg.id;const shiny=Number.isInteger(egg.so)&&!cfg.SHINY_LOCK?.includes(+egg.id)?egg.so===1:result(egg);return shiny}const trade=config.ONLINE_TRADE;function noop(){}'+
+ 'ns.Game={get S(){return save},fixedRoll:rng,eggRate:rate,hatchEgg:hatch,useMystery:noop};return ns.Game}(),ns.SPECIALS={};ns';
+ // 实际导出形状在真实原包中位于 IIFE 最后；夹具提取 same export 的 source-only 尾部。
+ return source.replace('ns.Game={get S(){return save},fixedRoll:rng,eggRate:rate,hatchEgg:hatch,useMystery:noop};return ns.Game}(),','return {get S(){return save},fixedRoll:rng,eggRate:rate,hatchEgg:hatch,useMystery:noop}}(),').replace('ns.Game=function(){','ns._unused=function(){').replace('ns._unused=function(){','ns.Game=function(){');
+}
+test('独立已入槽蛋：固定概率公式与原生账户域，替换 RNG/倍率/结果/绑定均拒绝',()=>{
+ // source-only contract fixture has matching export anchor, runtime object produced independently.
+ const source=outcomeFixture(),suffix=source.replace('return {get S(){return save}', 'ns.Game={get S(){return save}');
+ const proof=C.eggOutcome(suffix);assert.ok(proof);
+ for(const [a,b] of [['24348,41597','24349,41597'],['save.trainer?.since','save.trainer?.name'],['SHINY_PARENT_RATE:1/16','SHINY_PARENT_RATE:1/32'],['<rate(egg)','<=rate(egg)'],['egg.so===1','egg.so===0'],['cfg=config.PENSION','cfg=config.OTHER']]){
+  assert.notEqual(suffix.replace(a,b),suffix);assert.equal(C.eggOutcome(suffix.replace(a,b)),null,a);
+ }
+ const ns=vm.runInNewContext(source);assert.equal(C.eggOutcomeRuntime(ns,proof),true);
+ const save=ns.Game.S,before=JSON.stringify(save);
+ for(let k=0;k<500;k++)for(const sp of [undefined,1,2])for(const bx of [undefined,1]){
+  const e={id:1,k,sp,bx};assert.equal(C.eggOutcomeRead(save,ns.CONFIG,e),ns.Game.fixedRoll('egg',k,0)<ns.Game.eggRate(e));
+ }
+ assert.equal(JSON.stringify(save),before);
+ ns.CONFIG.PENSION.SHINY_PARENT_RATE=.5;assert.equal(C.eggOutcomeRuntime(ns,proof),false);ns.CONFIG.PENSION.SHINY_PARENT_RATE=1/16;
+ ns.Game.fixedRoll=function rng(){return 0;};assert.equal(C.eggOutcomeRuntime(ns,proof),false);
+});
+
+test('实际双世界培育屋：产蛋路径不明也可只读已有蛋，条件、换模块后禁用，零游戏操作',async()=>{
+ const raw=outcomeFixture(),source=raw.replace('return {get S(){return save}','ns.Game={get S(){return save}'),data=Buffer.from(source),
+  build=crypto.createHash('sha256').update(data).digest('hex').slice(0,10),origin='https://pokecatch-online.app',url=origin+'/bundle/app.'+build+'.js';
+ const {nurseryHarness}=require('./native-navigation-harness.cjs'),fake=vm.runInNewContext(raw);
+ const h=nurseryHarness({build,beforeCapture(native){
+  Object.assign(native,{crypto:crypto.webcrypto,TextEncoder,TextDecoder,clearTimeout,fetch:async()=>({ok:true,status:200,url,headers:{get:()=>null},body:new Blob([data]).stream()})});
+  for(const f of ['native-capabilities.js','native-prediction-contract.js','nursery-target-prediction.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+f),'utf8'),native);
+ }});
+ const ns=h.namespace,g=ns.Game,save=fake.Game.S;
+ // 只共享夹具对象，不执行游戏原包。所有写入口由原桥夹具拒绝或记录。
+ Object.assign(save,h.get());h.set(save);
+ Object.defineProperty(g,'S',Object.getOwnPropertyDescriptor(fake.Game,'S'));
+ g.fixedRoll=fake.Game.fixedRoll;g.eggRate=fake.Game.eggRate;g.hatchEgg=fake.Game.hatchEgg;g.DEX={25:{}};g.itemCount=k=>save.items?.[k]||0;
+ ns.CONFIG.SOLO=true;Object.assign(ns.CONFIG.PENSION,fake.CONFIG.PENSION);ns.Cloud.eggServer=false;ns.FORMS={...ns.FORMS,...fake.FORMS};ns.SPECIALS={};
+ const egg=save.pension.eggs[0];delete egg.shiny;egg.k=1;egg.sp=2;save.pension.laid=2;
+ const before=JSON.stringify(save),read=()=>h.bridge.nurseryCycle([],false,false,{preview:true})?.breeding;
+ for(let i=0;i<100&&!read()?.eggs?.[0]?.shinyState?.startsWith('predicted-');i++)await new Promise(r=>setTimeout(r,10));
+ const result=read();assert.ok(result.eggs[0].shinyState.startsWith('predicted-'));assert.equal(result.known,false);assert.equal(result.executionVerified,false);
+ assert.equal(h.bridge.nurseryFuture([],12)?.known,false);
+ assert.equal(JSON.stringify(save),before);assert.deepEqual(h.calls,[]);
+ ns.Cloud.eggServer=true;assert.equal(read().eggs[0].shinyState,'unknown');ns.Cloud.eggServer=false;
+ g.fixedRoll=function rng(){throw Error('not allowed');};assert.equal(read().eggs[0].shinyState,'unknown');assert.deepEqual(h.calls,[]);
 });

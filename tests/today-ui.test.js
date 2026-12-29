@@ -474,7 +474,8 @@ test('每日交换显示额度和挂单占用，忽略旧托管状态',()=>{
 });
 
 test('收获详情三视图按需渲染，保持筛选与单一首页入口，换号/北京零点清理旧分栏与筛选',()=>{
- const ui=ctx().PCG_TODAY_UI,nodes=new Map(),make=()=>({dataset:{},hidden:false,open:false,value:'',textContent:'',children:[],
+ const c=ctx();
+ const ui=c.PCG_TODAY_UI,nodes=new Map(),make=()=>({dataset:{},hidden:false,open:false,value:'',textContent:'',children:[],
    setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},removeAttribute(){},appendChild(e){this.children.push(e);},replaceChildren(f){this.children=f.children;}});
  const tabs=['today','history','road-log'].map(report=>({...make(),dataset:{report}}));
  const doc={createElement:make,createDocumentFragment:make};
@@ -483,7 +484,7 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  }};
  const get=k=>panel.querySelector('#pc-today-'+k);get('harvest-details').querySelectorAll=()=>tabs;
  const view=ui.bind({querySelector:()=>panel}),harvest={day:key,recorded:true,total:2,dexKnown:true,dexNew:1,
-   bySource:{trade:1,road:1},entries:[{speciesId:25,at:time-20,source:'trade',newDex:true},{speciesId:133,at:time-40,source:'road',newDex:false}],
+   bySource:{trade:1,tower:1},entries:[{speciesId:73831,at:time-20,source:'trade',newDex:true},{speciesId:70062,at:time-40,source:'tower',newDex:false}],
    history:[{day:key,total:2,dexKnown:true,dexNew:1}]};
  const overview={harvest,alerts:[{id:'near',target:'quick-road',text:'即将进图',priority:1},{id:'later',target:'under',text:'待领',priority:4}]};
  view.render(snapshot([]),null,overview,'a');assert.equal(get('harvest-entries').children.length,0);
@@ -495,6 +496,7 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  assert.equal(get('harvest-recent').hidden,false);
  view.render(snapshot([]),null,{...overview,harvest:{...harvest,partial:true}},'a');assert.equal(get('harvest-total').textContent,'已记录 2 只');assert.equal(get('harvest-dex').textContent,'新增异色图鉴 +1');assert.match(get('harvest-coverage').textContent,/记录不完整.*可能低于实际收获/);assert.ok(ui.markup.slice(ui.markup.indexOf('id="pc-today-sources"')).includes('id="pc-today-harvest-coverage"'));
  view.render(snapshot([]),null,overview,'a');get('harvest-details').open=true;get('harvest-details').ontoggle();assert.equal(get('harvest-entries').children.length,2);
+ assert.match(get('harvest-entries').children[0].textContent,/原始固拉多/);assert.match(get('harvest-entries').children[1].textContent,/超级喷火龙Y.*对战塔异色蛋/);
  get('harvest-source').value='trade';get('harvest-source').onchange();assert.equal(get('harvest-entries').children.length,1);
  tabs[1].onclick();assert.equal(get('history').hidden,false);assert.equal(get('history-list').children.length,1);assert.equal(get('road-log').hidden,true);assert.equal(get('report-today').hidden,true);
  tabs[2].onclick();assert.equal(get('road-log').hidden,false);assert.equal(get('history-list').children.length,0);

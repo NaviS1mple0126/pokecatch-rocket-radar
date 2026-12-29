@@ -110,7 +110,7 @@
   }
   // Projected encounter fruit stays separate from the actual routing/recommendation data.
   // A real candidate always wins, and experimental capture/replacement paths are read-only.
-  function fruitCandidates({proposals=[],experiments=[],actual=[],save,base,authorized,globalEnabled=false,canSpend,selected=[],lead=5}){
+  function fruitCandidates({proposals=[],experiments=[],actual=[],save,base,authorized,globalEnabled=false,canSpend,selected=[],lead=5,reserves={}}){
     const rules=root.PCG_BERRIES,real=new Set(actual.filter(row=>actionable(row,base)).map(row=>row.id)),normal=new Map(proposals.map(p=>[p.track.id,p])),out=new Map();
     for(const p of [...proposals,...experiments]){
       const id=p.track.id;if(real.has(id)||out.has(id))continue;
@@ -120,8 +120,9 @@
       const capture=keys.some(k=>!['rare','dex'].includes(rules.catalog[k]?.family));
       const scarce=keys.some(k=>!rules.count(save,k)||!canSpend?.(save,k));
       const narrow=track.precise&&Math.max(...(track.entries||[track.entryK]))-base<=Math.max(1,lead);
+      const cost=keys.map(key=>({key,stock:save?.items?rules.count(save,key):null,reserve:Number.isSafeInteger(reserves[key])?reserves[key]:null}));
       const reason=capture?'捕获果条件 · 仅试算':managed||active?'同类果效冲突 · 不覆盖':scarce?'库存、保留或果效待核实':narrow?'入图窗口不足':!standard?'路线或授权条件待核实':!authorized?'仅查看 · 当前不能开始':globalEnabled?'追踪时自动准备 · 生效后核实路线':'仅预演 · 可本次用果并追踪';
-      out.set(id,{...track,fruitPlan:chosen,fruitReason:reason,fruitAvailable:!!(standard&&authorized&&!capture&&!managed&&!active&&!scarce&&!narrow)});
+      out.set(id,{...track,fruitPlan:chosen,fruitCost:cost,fruitReason:reason,fruitAvailable:!!(standard&&authorized&&!capture&&!managed&&!active&&!scarce&&!narrow)});
     }
     return [...out.values()].slice(0,60);
   }
@@ -420,15 +421,17 @@
           </section>
         </section>
         <div id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden>
+            <div id="pc-road-replace-banner" hidden><strong id="pc-road-replace-label"></strong><button type="button" id="pc-road-replace-back">返回当前任务</button></div>
           <section id="pc-road-current" class="pc-road-current" aria-label="当前追踪目标">
             <div class="pc-road-current-head"><strong id="pc-road-current-label">当前目标</strong></div>
             <div id="pc-track" aria-live="polite"></div>
-            <p id="pc-road-task-eta" class="pc-capture-last" hidden></p>
+            <p id="pc-road-task-hint" class="pc-capture-last" role="status" hidden></p><p id="pc-road-task-eta" class="pc-capture-last" hidden></p>
             <p id="pc-arrival-risk" class="pc-capture-last" role="status"></p>
             <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
             <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
             <div id="pc-road-execution-recovery" class="pc-candidate-filters" hidden><small id="pc-road-execution-reason" role="status"></small><button type="button" id="pc-road-execution-reset">核对后解除保护</button></div>
-            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">更换目标</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">取消目标</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><small id="pc-road-task-confirm-message">取消会移除当前目标并停止追踪。</small><button type="button" id="pc-road-task-keep">返回</button><button type="button" id="pc-road-task-stop">确认取消</button></div></div>
+            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">换一只</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">取消目标</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><button type="button" id="pc-road-task-settings">追踪设置</button><small id="pc-road-task-confirm-message">取消会移除当前目标并停止追踪。</small><button type="button" id="pc-road-task-keep">返回</button><button type="button" id="pc-road-task-stop">确认取消</button></div></div>
+            <small id="pc-road-switch-reason" class="pc-capture-last" role="status" hidden></small>
           </section>
           <section id="pc-road-controls" aria-label="追踪控制与状态">
             <div id="pc-home-padding" role="group" aria-label="垫步快捷设置"><button type="button" id="pc-road-task-detail" aria-expanded="false" aria-controls="pc-road-detail">速度与详情 ▾</button></div>
@@ -460,10 +463,12 @@
             </details>
           </div>
           </section>
-          <div id="pc-road-view-tabs" class="pc-road-view-tabs" role="tablist" aria-label="路闪查找方式"><button type="button" id="pc-road-browser-back" role="tab" aria-selected="true" aria-controls="pc-road-home">指定精灵</button><button type="button" id="pc-road-browse-all" role="tab" aria-selected="false" aria-controls="pc-road-browser">全部闪点</button><button type="button" id="pc-road-settings-open" aria-label="路闪设置">设置</button><button type="button" id="pc-road-browser-settings" aria-label="路闪设置" hidden>设置</button></div>
+          <div id="pc-road-view-tabs" class="pc-road-view-tabs" role="tablist" aria-label="路闪查找方式"><button type="button" id="pc-road-browser-back" role="tab" aria-selected="true" aria-controls="pc-road-home">找一只</button><button type="button" id="pc-road-browse-all" role="tab" aria-selected="false" aria-controls="pc-road-browser">看全部机会</button><button type="button" id="pc-road-settings-open" aria-label="路闪设置">追踪设置</button><button type="button" id="pc-road-browser-settings" aria-label="路闪设置" hidden>设置</button></div>
           <section id="pc-road-home" class="pc-road-view" aria-label="闪光追踪">
+            <header class="pc-road-welcome"><strong>你想找哪只闪光精灵？</strong><p>按当前进度预测闪光遇敌机会。点击追踪才会开始，遇到不代表一定捕获。</p></header>
+            <section id="pc-road-pick" aria-label="推荐一只" hidden><strong>推荐一只</strong><div id="pc-road-pick-card"></div></section>
             <div class="pc-road-searchbar" role="search">
-              <input id="pc-road-search" type="search" maxlength="80" placeholder="名称 / 编号 / 形态" aria-label="查找想抓的精灵" autocomplete="off" aria-controls="pc-road-suggestions pc-road-target-results">
+              <input id="pc-road-search" type="search" maxlength="80" placeholder="输入名字或编号，可查形态" aria-label="查找想抓的精灵" autocomplete="off" aria-controls="pc-road-suggestions pc-road-target-results">
               <button type="button" id="pc-road-filter-clear" aria-label="清空精灵名称">×</button>
               <button type="button" id="pc-road-find" class="pc-road-primary">找这只</button>
             </div>
@@ -529,14 +534,14 @@
                     <label class="pc-road-pref">优先抓哪些<select id="pc-road-scope" aria-label="候选范围"><option value="bonus">属性加成优先</option><option value="missing">全部未登记闪光</option><option value="all">全部闪光（含重复）</option></select></label>
                     <label class="pc-road-pref">先抓哪只<select id="pc-road-sort" aria-label="候选排序方式"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select></label>
                   </div>
-                  <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>仅用于自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
+                  <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>用于首页推荐、自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
                   <div class="pc-road-pref-explain"><strong>当前范围说明</strong><p id="pc-road-pref-scope-explain">补加成图鉴，含可进化补齐的已登记精灵。</p><strong>当前排序说明</strong><p id="pc-road-pref-sort-explain">优先按图鉴和属性加成收益。</p></div>
                 </section>
                 <section id="pc-road-pref-route-page" class="pc-road-pref-page" aria-label="赶路方式" hidden>
                   <p class="pc-road-settings-note">垫步决定抵达目标闪点前在哪里刷，临近目标仍须核实安全入图窗口。</p>
                   <div id="pc-route-controls">
                   <div class="pc-road-route-prefs">
-                    <label class="pc-road-pref">垫步<select id="pc-padding-mode" aria-label="自动垫步"><option value="off">关闭</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select></label>
+                    <label class="pc-road-pref">加速赶路（垫步）<select id="pc-padding-mode" aria-label="自动垫步"><option value="off">正常遇敌</option><option value="speed">速度优先</option><option value="giant">巨人优先</option><option value="custom">指定地图</option></select></label>
                     <label class="pc-road-pref" id="pc-padding-cutoff-field" hidden>刷法<select id="pc-padding-cutoff"><option value="opening">前段草</option><option value="grass">全部草</option><option value="items">含道具</option></select></label>
                   </div>
                   <div class="pc-padding-fields" id="pc-padding-fields" hidden><label id="pc-padding-chapter-field" hidden>地图<select id="pc-padding-chapter"><option value="-1">请选择已解锁地图</option></select></label></div>
@@ -559,7 +564,7 @@
             <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
           <section id="pc-road-auto-section" class="pc-road-entry-grid" aria-label="自动补图鉴">
-            <button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>自动补图鉴</strong><small>按我的偏好自动追踪</small><span aria-hidden="true">›</span></button>
+            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>持续按当前偏好追踪，可随时暂停或停止。</small><span aria-hidden="true">›</span></button></details>
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
@@ -739,7 +744,8 @@
     if (Number.isSafeInteger(distance) && !pinned) {
       const cost = fruit ? '需' + fruit.keys.map(k => {
         const item = root.PCG_BERRIES.catalog[k];
-        return (item?.name || k) + ' ×1' + (item?.effect ? '（' + (item.minutes || 60) + ' 分钟，' + item.effect + '）' : '');
+        const detail=s.fruitCost?.find(x=>x.key===k),budget=detail?' · 库存 '+(detail.stock??'待核实')+' / 保留 '+(detail.reserve??'待核实'):'';
+        return (item?.name || k) + ' ×1' + budget + (item?.effect ? '（' + (item.minutes || 60) + ' 分钟，' + item.effect + '）' : '');
       }).join('、') : '无需额外用果';
       const action = readOnly ? '暂不可追踪' : active ? actionLabel || '当前目标' : fruit ? time : actionLabel || '开始追踪';
       const hint = fruit ? s.fruitReason : readOnly ? (narrow ? '入图窗口不足' : outcome.reason || outcome.label) :
@@ -758,6 +764,19 @@
       ${!fruit && outcome.note && !outcome.note.startsWith('无需捕获果') ? `<span class="pc-row-capture-note">${escape(outcome.note)}${provisional ? ' · 按当前加成' : ''}</span>` : ''}
       <span class="pc-row-meta"><span class="pc-row-location"><span class="pc-row-route-window">${windowLabel}</span><span class="pc-row-place" title="${escape(chapter)}">${escape(chapter)}</span></span><span class="pc-row-action"><span class="pc-row-time">${time}</span>${!fruit&&!readOnly&&!active&&!pinned?'<span class="pc-row-start">'+escape(explicitAction||'开始追踪')+'</span>':''}</span></span></span>
       <span class="pc-row-indicators"><span class="pc-choice" title="${active ? '当前追踪目标' : '点击选择追踪'}" aria-hidden="true">${active ? '✓' : ''}</span><span class="pc-dex-icon ${hasShiny ? 'have' : 'missing'}" title="${dexLabel}" aria-hidden="true">${hasShiny ? '✓' : '◇'}</span></span></button>`;
+  }
+  // 只解释能够从当前任务和同账号快照直接确认的等待；不改执行策略。
+  function roadTaskHint({target,currentScope,running,offline,save,manualCheck,paddingMessage}){
+    if(!target&&!running)return '';
+    if(!currentScope||(target&&target.scope!==currentScope))return '等待核对当前账号与目标。';
+    if(manualCheck)return '上次操作结果待核实，请先核对，不能重做该步骤。';
+    if(!running||target?.paused||target?.failure||target?.restarted||target?.entered||target?.armed)return '';
+    if(offline)return '离线神兽任务占用中。'+(target?'目标已保留，':'')+'离线操作结束后会复查。';
+    if(save?.adv?.zone||save?.adv?.tower||save?.adv?.league)return '等待离开特殊地图。'+(target?'目标已保留，':'')+'回到普通地图后会复查。';
+    if(save?.adv?.reward||save?.adv?.pending)return '等待游戏完成当前结算，随后复查。';
+    if(save?.adv?.event)return '等待游戏当前活动结束，随后复查。';
+    if(!target)return '自动补图鉴已开启，正在按当前偏好查找。可随时暂停或停止。';
+    return paddingMessage?.includes('加速赶路待核验')?paddingMessage:'';
   }
   const trackId = target => Number.isSafeInteger(target.id)&&target.id>0 ? String(target.id) : '';
   const trackFailure = target => /^垫步来源核对未通过/.test(target.message);
@@ -797,5 +816,5 @@
     if(failure){if(diagnostic)text(diagnostic.querySelector('span'),target.message);else card.insertAdjacentHTML('beforeend',trackDiagnostics(target));}
     else diagnostic?.remove();
   }
-  root.PCG_HUD_UI = { renderOfflineFocus, showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { roadTaskHint, renderOfflineFocus, showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);
