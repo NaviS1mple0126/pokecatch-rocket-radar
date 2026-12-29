@@ -63,6 +63,15 @@ test('路径穿越、Windows设备名、重复路径与符号链接不能进入�
   assert.throws(() => core.localFile(root, 'sandbox/offline.html'), /链接/);
 });
 
+test('解压只允许新建或真实空暂存目录，不可通过已有链接或文件落入其他目录', () => {
+  const root = temp(), target = temp(), linked = path.join(root, 'linked');
+  fs.symlinkSync(target, linked, 'junction');
+  assert.throws(() => core.extract('unused.zip', linked), /空的真实目录/);
+  fs.writeFileSync(path.join(target, 'keep.js'), 'unchanged');
+  assert.throws(() => core.extract('unused.zip', target), /空的真实目录/);
+  assert.equal(fs.readFileSync(path.join(target, 'keep.js'), 'utf8'), 'unchanged');
+});
+
 test('本地发布包根目录含manifest与完整运行清单，不包含代理文档和测试', { timeout: 30000 }, () => {
   const result = pack(project, temp()), stage = temp();
   core.extract(result.zip, stage);

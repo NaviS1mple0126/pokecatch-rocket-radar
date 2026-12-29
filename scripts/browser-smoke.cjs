@@ -19,7 +19,7 @@ async function main() {
   const pageTest = ['nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-')), extension = path.join(temp, 'extension');
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-'))), extension = path.join(temp, 'extension');
   // 只装载正式运行清单，排除工作目录的临时脚本和代理文件。
   for (const file of require(path.join(root,'scripts/package.cjs')).files(root))
     fs.cpSync(path.join(root, file),path.join(extension, file));
