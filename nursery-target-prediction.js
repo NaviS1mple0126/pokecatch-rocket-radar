@@ -414,9 +414,10 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const readEgg=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source);
  if(eggOutcome&&readEgg){early.eggRead=readEgg;onPartial(early);}
  const trade=root.PCG_NATIVE_TRADE_CONTRACT,padding=root.PCG_NATIVE_PADDING_CONTRACT;
+ const nativePadding=padding?.scoped?.(source);if(nativePadding){early.padding='native-padding-entry-v1';early.paddingPath=nativePadding;onPartial(early);}
  // 普通撮合是独立只读能力，不应等待其他原生写链核验完毕。
  const readTrade=trade?.forecast?.(source);if(readTrade){early.tradeRead=readTrade;onPartial(early);}
- const evolutionSimple=await root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionModules?.(source);if(evolutionSimple){early.evolutionSimpleRead=evolutionSimple;onPartial(early);}
+ const evolutionSimple=await root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionModules?.(source,{onNursery:proof=>{early.nurseryLocal=proof;onPartial(early);}});if(evolutionSimple){early.evolutionSimpleRead=evolutionSimple;onPartial(early);}
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
  const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
@@ -436,7 +437,6 @@ async function inspectSource(bytes,sha,hash,onPartial){
  if(!profiles.timing)try{const timing=await trade?.timing?.(source,hash);if(profileHas(timing,'timing'))profiles.timing=timing;}catch{}
  // 原生地图允许同章重开、实际 Screen/K 回退路径独立核实；不因其他游戏模块变化整体暂停。
  // scoped 只授予已确认刷法的真实原生入口，MAIN 仍实时验证账号、现场及实际落盘。
- const nativePadding=padding?.scoped?.(source);
  profiles.padding=nativePadding?'native-padding-entry-v1':null;
  if(nativePadding)profiles.paddingPath=nativePadding;
  let cosmetic=null;try{cosmetic=await padding?.cosmeticProfile?.(source);}catch{}
@@ -453,7 +453,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const verifyPaddingPath=()=>{if(profiles.padding&&!profiles.paddingPath){const path=padding?.extract?.(source);if(path)profiles.paddingPath=path;else profiles.padding=null;}};
  verifyPaddingPath();
  // 已核实的预测无需等待较重的全包等价分析；此处没有自动消费授权。
- Object.assign(profiles,early);if(profiles.trade)delete profiles.tradeRead;
+ const {padding:_scoped,paddingPath:_path,...earlyReads}=early;Object.assign(profiles,earlyReads);if(profiles.trade)delete profiles.tradeRead;
  if(profiles.egg)profiles.eggRead=profiles.egg;else if(readEgg)profiles.eggRead=readEgg;
  if(typeof onPartial==='function')onPartial({...profiles});
  // 当前文件摘要与已审查参考版本分离；仅恢复参考版本确实覆盖的能力。
@@ -485,7 +485,7 @@ function bind(url,ns){
  let profiles=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
  const supported=cap=>['evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
  const reviewed=cap=>['evolutionSimpleRead','roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
- const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:null);
+ const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
@@ -572,6 +572,7 @@ function bind(url,ns){
     }
    }
    if(cap==='evolutionSimpleRead'&&!root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionRuntime(ns,profiles.evolutionSimpleRead)){missing.add(cap);return null;}
+   if(cap==='nurseryExecute'&&!known&&!profiles.nurseryExecute&&!root.PCG_NATIVE_EXECUTION_COMPAT?.nurseryLocalRuntime(ns,profiles.nurseryLocal)){missing.add(cap);return null;}
    if(cap==='eggOutcome'&&!root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRuntime(ns,profiles.eggOutcome)){missing.add(cap);return null;}
    if(cap==='xpRead'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.xpRuntime(ns,profiles.xpRead)){missing.add(cap);return null;}
    if(cap==='ownedRoster'&&!known&&!seen.has(cap)&&!root.PCG_NATIVE_CAPABILITIES?.ownedRuntime(ns,profiles.ownedRoster)){missing.add(cap);return null;}
@@ -580,7 +581,7 @@ function bind(url,ns){
    const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
+   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
  // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。
@@ -627,9 +628,10 @@ const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
 function locks(c){const a=c?.config?.PENSION?.SHINY_LOCK;return a===undefined&&c?.expectedBuild==='c66a5bfb29'||Array.isArray(a)&&a.length<=256&&a.every(id);}
-const canExecute=c=>builds.has(c?.expectedBuild);
-const canReadFamily=c=>canExecute(c)||c?.readFamily===true;
-const canPredict=c=>canExecute(c)||c?.readPrediction===true;
+const exactExecute=c=>builds.has(c?.expectedBuild);
+const canExecute=c=>exactExecute(c)||c?.nativeLocalExecution===true;
+const canReadFamily=c=>exactExecute(c)||c?.readFamily===true;
+const canPredict=c=>exactExecute(c)||c?.readPrediction===true;
 function common(c){return !!c&&locks(c)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
 // canLay may bootstrap mega inventory for Audino. Never let a read initialize that ledger.
 function canInspect(c,m){

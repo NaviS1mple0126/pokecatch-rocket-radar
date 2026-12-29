@@ -82,7 +82,7 @@ function scenario(){
  }
  return {sha:build,rows,gifts,readyBoundary,originalDocument:true,throughBridge:!!bridge,series,grant};
 }
-function knownScenario(packed=false){
+function knownScenario(packed=false,localProof=false){
  const must=(v,m)=>{if(!v)throw Error(build+': '+m);},b=PCG_NATIVE_NAVIGATION,g=T.Game,c=PCG_NURSERY_CYCLE;
  const fixture=JSON.parse(save);fixture.pension.open.slots=1;runtime.restore(JSON.stringify(fixture));const s=g.S,p=s.pension;
  must(T.Clock.sure&&T.TabLock.mine()&&T.App.current==='adventure','未得到真实场景、原生时钟与页锁');
@@ -128,6 +128,23 @@ function knownScenario(packed=false){
  must(nestPlan().kind==='wait','达到保留库存仍未停止');
  b.nurseryDisarm(arm.grant);runtime.restore(JSON.stringify(last));must(g.S.pension.eggs[0].uid===newEgg.uid&&g.itemCount('berry-oran')===8,'重载后蛋/库存不符');
  records.push('save-reloaded','parent-seated','ditto-seated','feed','egg-saved','reserve-held','egg-reloaded');
+ if(localProof){
+  runtime.restore(save);const q=[{uid:'bulb',target:100}],scope2=b.nurseryCycle(['bulb']).scope;
+  const req=()=>{const s=b.nurseryCycle(['bulb']);return c.plan({scope:scope2,queue:q,parents:[],enabled:true,mode:'train',collectEggs:false,feed:PCG_NURSERY_FEED.normalize()},{...s,userIdle:true,operationIdle:true,trackingIdle:true,offlineIdle:true},s.observedAt)};
+  const plan=req(),permission=b.nurseryArm(scope2,q,false,[],'train');must(plan.kind==='add'&&permission.ok&&!permission.readOnly,'准备原生 sandbox 负例');
+  const projection=()=>JSON.stringify([g.S.trainer.id,g.S.mons,g.S.pension,g.S.items,g.S.stats.hatched]),original=g.S,before=projection(),diskBefore=runtime.getSaveRaw(T.CONFIG.SAVE_KEY);
+  const shadow=JSON.parse(JSON.stringify(g.S)),sandbox=g.sandbox(shadow,()=>({actual:g.inSandbox(),called:b.nurseryAdd(plan,permission.grant)?.called,
+   receipt:PCG_NATIVE_EXECUTION_COMPAT.localReceipt(T,g.S,s=>String(s.trainer.id),s=>s.pension)}));
+  must(sandbox.actual===true&&sandbox.called===false&&sandbox.receipt===false&&g.S===original&&projection()===before&&runtime.getSaveRaw(T.CONFIG.SAVE_KEY)===diskBefore,'真实原生模拟存档跨入写入口 '+JSON.stringify(sandbox));
+  const nextPlan=req(),rearmed=b.nurseryArm(scope2,q,false,[],'train');must(rearmed.ok&&!rearmed.readOnly&&nextPlan.kind==='add','退出正常原生模拟后未恢复独立授权');
+  let called=0;const actual=g.toPension;let sealed=false;try{g.toPension=()=>{called++;return null;};
+   if(g.toPension===actual){const d=Object.getOwnPropertyDescriptor(g,'toPension');must(!d.writable&&!d.configurable,'同名赋值未成功但原生方法并未封存');sealed=true;}
+   else must(b.nurseryAdd(nextPlan,rearmed.grant)?.called===false&&called===0&&g.S===original&&projection()===before&&runtime.getSaveRaw(T.CONFIG.SAVE_KEY)===diskBefore,'实际同名换方法仍可消费');
+  }finally{if(g.toPension!==actual)g.toPension=actual;}
+  b.nurseryDisarm(rearmed.grant);
+  records.push('real-sandbox-refused','sandbox-receipt-refused',sealed?'official-native-method-sealed':'real-method-replacement-refused');
+ }
+
  return {grant:'生产 nurseryArm 颁发',nativeClock:T.Clock.sure,receipt:true,packed,collectSavedAtSameMs,records};
 }
 function persistenceFault(nativeOnly=false){
@@ -175,14 +192,35 @@ function wireRead(){
     JSON.stringify(g.S)!==live||runtime.getSaveRaw(key)!==raw)throw Error(build+': SaveWire 本地独立解包改变存档或身份');
  return {readOnly:true,packed:true,liveUnchanged:true,storageUnchanged:true};
 }
-function run(dir,bridge=false,only=null,knownWrites=false,settled=false,fault=false,packed=false,nativeOnly=false,wireOnly=false){
- assert(dir,'需传入公开历史原包目录');if(nativeOnly)assert.equal(only,'ce02d6d06a','原生失败 oracle 独立针对未登记 ce02');
+function run(dir,bridge=false,only=null,knownWrites=false,settled=false,fault=false,packed=false,nativeOnly=false,wireOnly=false,localWrites=false){
+ assert(dir,'需传入公开历史原包目录');if(nativeOnly||localWrites)assert.equal(only,'ce02d6d06a','独立指定未登记 ce02');
  if(only)assert(builds.includes(only));for(const b of only?[only]:builds){
-  if(knownWrites&&!nativeOnly&&b==='ce02d6d06a'){if(only)throw Error('ce02 未登记，不可测试为已审核写权限');continue;}
-  const file=path.join(dir,'app.'+b+'.js'),lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:knownWrites||wireOnly,modules:knownWrites?['nursery-targets.js','nursery-feed.js']:bridge?[]:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
-  const transport=bridge||knownWrites?require('./historical-bridge-harness.cjs').attach(lab,fs.readFileSync(file),{holdout:!knownWrites,...(settled?{probeExpression:'(PCG_NATIVE_NAVIGATION.nurseryFuture([],2), PCG_NATIVE_NAVIGATION.compatStatus())',ready:r=>r?.phase==='complete'}:{})}):undefined;
+  if(knownWrites&&!nativeOnly&&!localWrites&&b==='ce02d6d06a'){if(only)throw Error('ce02 未登记，不可测试为已审核写权限');continue;}
+  const file=path.join(dir,'app.'+b+'.js'),lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:knownWrites||wireOnly,officialEvolutionFreeze:localWrites,modules:knownWrites?['nursery-targets.js','nursery-feed.js']:bridge?[]:['native-prediction-contract.js','nursery-target-prediction.js','nursery-cycle.js']});
+  if(localWrites)assert.equal(lab.runJSON('(()=>{T.App.__historyFreeze();return Object.isFrozen(T.CONFIG.PENSION)&&Object.isFrozen(T.Game.DEX)})()'),true,'官方原生冻结未实际生效');
+  const transport=bridge||knownWrites?require('./historical-bridge-harness.cjs').attach(lab,fs.readFileSync(file),{holdout:!knownWrites,...(localWrites?{modules:['native-evolution-proof-data.js'],probeExpression:'(PCG_NATIVE_NAVIGATION.nurseryCycle([],true),PCG_NATIVE_NAVIGATION.compatStatus())',ready:r=>r?.capabilities?.some(c=>c.capability==="nurseryExecute"&&c.state==="verified")||r?.phase==='complete'}:{}),...(settled?{probeExpression:'(PCG_NATIVE_NAVIGATION.nurseryFuture([],2), PCG_NATIVE_NAVIGATION.compatStatus())',ready:r=>r?.phase==='complete'}:{})}):undefined;
   if(bridge&&!knownWrites&&!settled)assert.equal(transport.digestCount,1,'未来蛋不应等待无关执行链完成');
-  const result=lab.runJSON('('+(wireOnly?wireRead:fault?persistenceFault:knownWrites?knownScenario:scenario).toString()+')('+JSON.stringify(nativeOnly||packed)+')');if(settled)assert.equal(result.grant?.state,'paused','整包合同完成后仍不可写');console.log(JSON.stringify({sha256:lab.sha,transport,...result}));
+  const result=lab.runJSON('('+(wireOnly?wireRead:fault?persistenceFault:knownWrites?knownScenario:scenario).toString()+')('+JSON.stringify(nativeOnly||packed)+','+JSON.stringify(localWrites)+')');if(settled)assert.equal(result.grant?.state,'paused','整包合同完成后仍不可写');console.log(JSON.stringify({sha256:lab.sha,transport,...result}));
  }
 }
-if(require.main===module)run(process.argv[2],(process.argv.includes('--bridge')||process.argv.includes('--settled')),process.argv.find(x=>x.startsWith('--build='))?.slice(8),(process.argv.includes('--known-writes')||process.argv.includes('--fault')||process.argv.includes('--native-fault')),process.argv.includes('--settled'),(process.argv.includes('--fault')||process.argv.includes('--native-fault')),process.argv.includes('--packed'),process.argv.includes('--native-fault'),process.argv.includes('--wire-read'));module.exports={fixture,scenario,run};
+// 只静态修改两份公开组件的隔离文本来检验合同拒绝，不运行任何变更后的游戏。
+async function localMutants(dir){
+ require('../native-evolution-proof-data.js');
+ const C=require('../native-execution-compat.js'),fs=require('node:fs'),crypto=require('node:crypto');
+ const file=path.join(dir,'app.ce02d6d06a.js'),bytes=fs.readFileSync(file);
+ assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171');
+ const source=bytes.toString('utf8');
+ // 数据需早于兼容器加载；这里使用同进程缓存中已按生产顺序加载的模块。
+ const read=async code=>{let p;await C.evolutionModules(code,{yielding:false,onNursery:proof=>p=proof});return p;};
+ const proof=await read(source);assert(proof,'真实基线未匹配');
+ const target=proof.game.toPension,changed=target.replace(/if\((\w+)\.team\.includes\((\w+)\)\)/,'if(!$1.team.includes($2))');
+ assert(changed!==target&&source.split(target).length===2);
+ assert.equal(await read(source.replace(target,changed)),undefined,'反转原生队伍限制仍可通过合同');
+ const cloud=source.indexOf('.Cloud=function(){'),end=source.indexOf('return Gi}()',cloud);
+ assert(cloud>0&&end>cloud);
+ const body=source.slice(cloud,end),newBody=body.replace('Me.error?.message!=="moved"','Me.error?.message!=="moved-test"');
+ assert.notEqual(newBody,body);
+ assert(await read(source.slice(0,cloud)+newBody+source.slice(end)),'无关云恢复分支变化不应冻结本地同步培育合同');
+ console.log(JSON.stringify({actualBaseline:true,changedNativeRosterDenied:true,unrelatedCloudRecoveryAllowedForLocalProof:true,modifiedSourcesExecuted:false}));
+}
+if(require.main===module)if(process.argv.includes('--local-mutants'))localMutants(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1;});else run(process.argv[2],(process.argv.includes('--bridge')||process.argv.includes('--settled')),process.argv.find(x=>x.startsWith('--build='))?.slice(8),(process.argv.includes('--known-writes')||process.argv.includes('--fault')||process.argv.includes('--native-fault')||process.argv.includes('--local-writes')),process.argv.includes('--settled'),(process.argv.includes('--fault')||process.argv.includes('--native-fault')),process.argv.includes('--packed'),process.argv.includes('--native-fault'),process.argv.includes('--wire-read'),process.argv.includes('--local-writes'));module.exports={fixture,scenario,run};

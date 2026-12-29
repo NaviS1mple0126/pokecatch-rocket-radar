@@ -87,13 +87,13 @@ const MAP_CLICK='@query(".mp-restart[data-restart]",@host).forEach(@el=>@el.oncl
 function scoped(source){
   try{
     const proof=extract(source);if(!proof)return null;
-    const guard=shape(source,MAP_RESTART),click=shape(source,MAP_CLICK);
+    const marker=proof.owner+'.Screens.map={',map=source.indexOf(marker),start=source.lastIndexOf('function(){const{$:',map);
+    if(map<0||start<0||map-start>180000||source.indexOf(marker,map+1)>=0)return null;
+    const body=source.slice(start,map),guard=shape(body,MAP_RESTART),click=shape(body,MAP_CLICK);
     if(!guard||!click)return null;
     const bound=','+guard.adv+'='+proof.owner+'.Adventure,'+click.screen+'=()=>'+proof.owner+'.Screens.adventure,';
-    const at=source.indexOf(bound),start=source.lastIndexOf('function(){const{$:',at),map=source.indexOf(proof.owner+'.Screens.map={',at);
-    const guardAt=source.indexOf(guard.source),clickAt=source.indexOf(click.source);
-    if(at<0||source.indexOf(bound,at+1)>=0||start<0||map<0||map-start>180000||
-       source.indexOf(proof.owner+'.Screens.map={',map+1)>=0||!(at<guardAt&&guardAt<clickAt&&clickAt<map))return null;
+    const at=body.indexOf(bound),guardAt=body.indexOf(guard.source),clickAt=body.indexOf(click.source);
+    if(at<0||body.indexOf(bound,at+1)>=0||!(at<guardAt&&guardAt<clickAt))return null;
     return Object.freeze({...proof,scope:'native-padding-entry-v1'});
   }catch{return null;}
 }
@@ -125,6 +125,25 @@ function references(ns){
     return [a.ensure,a.setChapter,a.buildChapter,g.enterRegion,g.healTeam,g.save,p.show,sc.goChapter,sc.restartChapter,
       Object.getOwnPropertyDescriptor(a,'state')?.get,Object.getOwnPropertyDescriptor(g,'S')?.get,a,g,p,sc,ns.STORY,ns.STORY.CHAPTERS];
   }catch{return null;}
+}
+
+// 不要求无关 Cloud/Clock 规则等价；只认可当前实际活动权、没有原生补算和当前非模拟存档。
+function ready(ns,save){
+  try{
+    const lock=ns.TabLock,catchUp=ns.CatchUp,g=ns.Game;
+    return g.S===save&&lock?.mine?.()===true&&lock.lost!==true&&!root.document.prerendering&&
+      !catchUp?.held&&!catchUp?.busy&&!catchUp?.pending&&!catchUp?.launching&&!ns.Adventure?.simulating&&
+      !ns.Cloud?.checking&&g.inSandbox?.()===false&&g.saveFailed===false;
+  }catch{return false;}
+}
+function receipt(ns,save,ch,entryK,scopeOf){
+  const project=s=>{
+    const a=s.adv,b=a?.battle;
+    if(!a||a.chapter!==ch||a.node!==0||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return null;
+    if(b?b.kind!=='wild'||b.wk!==entryK||s.wildN!==entryK+1:s.wildN!==entryK)return null;
+    return [ch,entryK,a.runs];
+  };
+  return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(ns,save,scopeOf,project)===true;
 }
 
 // 进图之后 App.show 会刷新多页角标、奖励和提示，不可能安全忽略整页执行代码。
@@ -167,7 +186,7 @@ async function cosmeticProfile(source){
     return cosmeticPins[sum]||null;
   }catch{return null;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,cosmeticProfile});
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

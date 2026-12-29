@@ -131,7 +131,8 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   expect(one.called&&one.ok&&maxConfirmClicks===1&&await peek()===null,'真实原生 MAX 正向消费/落盘失败 '+JSON.stringify({one,live:live('bulb'),modal:mroot()?.textContent.slice(0,160)}));
   await sleep(250);await closeReopened();game.load();game.S.adv.paused=true;expect(eq(live('bulb'),one.after),'真实 MAX 存档重载失效');
   // 第二夹具：实际大量小糖的 MAX 显示舍入。合法改变合成 Story 进度/库存；不作为生产调用。
-  const m=game.getMon('squirt');m.level=1;m.xp=0;T.STORY.REGIONS.find(r=>r.key==='kanto').open=true;
+  const m=game.getMon('squirt');m.level=1;m.xp=0;T.STORY.REGIONS.find(r=>r.key==='kanto').open=true;game.S.adv.unlocked=T.STORY.CHAPTERS.length;
+  expect(game.capFor(m)>=100,'真实 MAX 高上限合成进度未达 Lv100 '+JSON.stringify({cap:game.capFor(m),unlocked:game.S.adv.unlocked}));
   for(const k of itemKeys)game.S.items[k]=k==='exp-candy-s'?5000:0;game.S.candyRare=false;game.S.candyBig=false;game.save();
   const large=live(m.uid),largeBox=await preview(large),beforeLarge=raw(),amounts=[...largeBox?.querySelectorAll('.cmax-list > .dc-candy > span')??[]].map(x=>x.textContent.trim());
   expect(amounts.some(x=>/^−[\d.]+(?:k|M|Md)$/.test(x))&&quote(largeBox,large)===null&&maxConfirmClicks===1&&eq(live(m.uid),large)&&raw()===beforeLarge,'实际缩写用量未形成明确拒绝 '+JSON.stringify({amounts,large,quote:quote(largeBox,large)}));
@@ -149,10 +150,11 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
    limits:'隔离候选及实验账本，原生真实 MAX 按钮和确认；未验证登录云结果、玩家实际确认UI或全部特殊形态。'};
  }
  if(data.mode==='candy-max-ui')return await maxMode();
- const a=live('bulb'),b=live('squirt'),dup=live('duplicateA');expect(a?.id===128&&b?.id===115&&dup?.id===6,'原生夹具身份不符');
+ const a=live('bulb'),b=live('squirt'),dup=live('duplicateA');expect(a?.id===128&&b?.id===115&&dup?.id===4,'原生夹具身份不符');
  game.save();expect(receipt(a.uid),'初始原生保存未核实');
  // 两只相同物种/等级/异色的真实个体：拒绝候选，不以图鉴编号、顺序或相同名称猜 UID。
- expect(!unique(dup)&&!(await act(dup.uid,true)).called&&!mroot()&&clickEvents===0,'重复物种错误产生动作');
+ const duplicates=game.S.mons.filter(m=>m.id===dup.id&&m.shiny===dup.shiny).map(m=>({uid:m.uid,level:m.level,shiny:m.shiny}));expect(duplicates.length===2&&duplicates.every(m=>m.level===dup.level),'原生载入未保留真实重复个体 '+JSON.stringify(duplicates));
+ const duplicateResult=await act(dup.uid,true);expect(!unique(dup)&&duplicateResult.called===false&&!mroot()&&clickEvents===0,'重复物种错误产生动作 '+JSON.stringify({duplicates,duplicateResult,clickEvents,modal:!!mroot()}));
  expect(!(await act(a.uid,false)).called&&!mroot()&&clickEvents===0,'无明确确认仍产生动作');
  const success=await act(a.uid,true);expect(success.called&&success.ok&&success.clickDetail===0&&clickEvents===1&&await peek()===null&&live(b.uid).level===b.level,'实际单颗原生按钮回执失败 '+JSON.stringify({success,clickEvents,live:live(a.uid),disk:stored(a.uid)}));
  await sleep(250);await closeCard();game.load();game.S.adv.paused=true;expect(live(a.uid).level===a.level+1&&live(b.uid).level===b.level&&game.itemCount(key)===1,'实际保存重载失效');

@@ -104,8 +104,8 @@ function nurseryHarness({build,beforeCapture}={}){
   return {...h,pc,res,eggs,setScreen:v=>{screenActive=v;h.namespace.App.current=v?'pension':'pokedex';},setResident:v=>resident=v,setEgg:v=>egg=v,setModal:v=>modal=v,setOverlap:v=>overlap=v,setFull:v=>full=v};
 }
 
-function advancedEggHarness({resolved=false,shiny=true,duplicate=false,build}={}){
- const h=nurseryHarness({build}),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
+function advancedEggHarness({resolved=false,shiny=true,duplicate=false,build,beforeCapture}={}){
+ const h=nurseryHarness({build,beforeCapture}),g=h.namespace.Game,egg=h.get().pension.eggs[0],raw={...egg,k:17,reg:'kanto'};
  delete raw.shiny;if(resolved)raw.so=shiny?1:0;
  h.set({...h.get(),pension:{...h.get().pension,eggs:[raw,{uid:'future',id:4,laidAt:0,hatchAt:999999,k:987,seed:'private-future'}]}});
  h.setEgg(true);h.namespace.Cloud={eggServer:true,checking:false};h.namespace.FORMS={...h.namespace.FORMS,LIST:[],hatchForm:x=>x,femaleHere:x=>x,regionOf:()=>null};

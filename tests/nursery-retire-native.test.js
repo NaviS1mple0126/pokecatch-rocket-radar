@@ -184,3 +184,15 @@ test('原生报告保存故障时明确不操作，恢复后同方案同 UID 可
  const resumed=h.bridge.nurseryEggAction(h.intent(h.bridge.nurseryCycle([],true),'collect'),g.grant);
  assert.equal(resumed.called,true);assert.equal(resumed.ok,true);assert.deepEqual(h.calls,[['collect','egg']]);
 });
+
+test('独立本地培育执行证明不授予未确认服务器蛋请求，独立训练仍可继续',()=>{
+ const h=advancedEggHarness({resolved:false,beforeCapture:n=>{n.PCG_GAME_COMPAT={bind:()=>cap=>cap==='nurseryExecute'?'nursery-local-v1':cap==='eggOutcome'?'egg-outcome-v1':null};}});
+ const g=h.namespace.Game;h.namespace.Cloud.eggServer=true;g.openEgg=async uid=>{h.calls.push(['resolve',uid]);return {ok:true};};
+ const s=h.bridge.nurseryCycle(['y'],true),arm=h.bridge.nurseryArm(s.scope,[{uid:'y',target:100}],true,[],'train');
+ assert.equal(arm.ok,true);assert.equal(arm.readOnly,false);assert.equal(s.eggs[0].disposition,'unknown');
+ assert.equal(h.bridge.nurseryEggAction(h.intent(s,'resolve'),arm.grant).called,false);assert.deepEqual(h.calls,[]);
+ const fresh=h.bridge.nurseryCycle(['y'],true);
+ const cfg={scope:s.scope,queue:[{uid:'y',target:100}],parents:[],mode:'train',enabled:true,collectEggs:true,feed:{enabled:false,fruits:{},fullOnly:false}};
+ const plan=h.native.PCG_NURSERY_CYCLE.plan(cfg,{...fresh,userIdle:true,trackingIdle:true,operationIdle:true,offlineIdle:true},fresh.observedAt);
+ assert.equal(plan.kind,'add');assert.equal(plan.uid,'y');assert.equal(h.bridge.nurseryAdd(plan,arm.grant).ok,true);assert.deepEqual(h.calls,[['add','y']]);
+});

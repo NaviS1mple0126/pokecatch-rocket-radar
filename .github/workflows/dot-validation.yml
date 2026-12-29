@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [road, candy-ui, candy-max-ui, nursery-ui]
+        mode: [road, candy-ui, candy-max-ui, nursery-direct]
         build:
           - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
           - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'

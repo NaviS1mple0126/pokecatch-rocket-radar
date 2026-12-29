@@ -44,26 +44,8 @@
       (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
   const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
-  // 原生普通重开与云端提交区分：按游戏真实活动权、离线补算及当前存档判定。
   const scopedPadding=()=>verified('padding')==='native-padding-entry-v1';
-  function paddingSourceReady(c){
-    if(!scopedPadding())return nurserySourceReady(false);
-    try{
-      const lock=namespace.TabLock,catchUp=namespace.CatchUp,game=namespace.Game;
-      return !!c&&game.S===c.save&&lock?.mine?.()===true&&lock.lost!==true&&!root.document.prerendering&&
-        !catchUp?.held&&!catchUp?.busy&&!catchUp?.pending&&!catchUp?.launching&&!namespace.Adventure?.simulating&&
-        !namespace.Cloud?.checking&&game.inSandbox?.()===false&&game.saveFailed===false;
-    }catch{return false;}
-  }
-  function paddingLocalReceipt(save,ch,entryK){
-    const project=s=>{
-      const a=s.adv,b=a?.battle;
-      if(!a||a.chapter!==ch||a.node!==0||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return null;
-      if(b?b.kind!=='wild'||b.wk!==entryK||s.wildN!==entryK+1:s.wildN!==entryK)return null;
-      return [ch,entryK,a.runs];
-    };
-    return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(namespace,save,scope,project)===true;
-  }
+  const paddingSourceReady=c=>scopedPadding()?root.PCG_NATIVE_PADDING_CONTRACT?.ready(namespace,c?.save)===true:nurserySourceReady(false);
  const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;let end=-1,count=0;for(let i=0;i<adv.nodes.length;i++){const x=adv.nodes[i];if(x?.type==='wild'&&!special(x)){end=i;count++;}else if(policy==='opening'){if(count||!['heal','item','loot','chest','berry','candy'].includes(x?.type))break;}else if(policy==='items'&&['item','loot','chest'].includes(x?.type))end=i;}return count>0&&adv.node>end;};
   // 与隔离世界的地图保护保持一致：隐藏浮窗和非模态 dialog 不代表游戏正在确认操作。
   function hasModal(ignore=null) {
@@ -248,15 +230,15 @@
     if(!nurseryInt(time)||!nurseryInt(egg?.hatchAt)||time<egg.hatchAt||!nurseryUid(egg.uid)||!nurseryInt(egg.id)||egg.id<1)return 'unknown';
     const game=namespace.Game,forms=namespace.FORMS,account=scope(c.save),key=JSON.stringify([account,egg.uid]),waiting=nurseryResolveWait.get(key);
     let shiny;const locked=namespace.CONFIG?.PENSION?.SHINY_LOCK;if(locked!==undefined&&(!Array.isArray(locked)||locked.length>256||!locked.every(id=>Number.isSafeInteger(id)&&id>0)))return 'unknown';
-    if(locked?.includes(egg.id)){if(!verified('egg'))return 'unknown';if('shiny' in egg&&typeof egg.shiny!=='boolean')return 'unknown';shiny=egg.shiny===true;}else if(egg.so===0||egg.so===1)shiny=egg.so===1;
+    if(locked?.includes(egg.id)){if(!verified('egg')&&!(verified('nurseryExecute')==='nursery-local-v1'&&verified('eggOutcome')))return 'unknown';if('shiny' in egg&&typeof egg.shiny!=='boolean')return 'unknown';shiny=egg.shiny===true;}else if(egg.so===0||egg.so===1)shiny=egg.so===1;
     else if(typeof egg.shiny==='boolean')shiny=egg.shiny;
     else if('so' in egg||'shiny' in egg)return 'unknown';
     else if(Number.isSafeInteger(egg.k)&&egg.k>=0&&(namespace.Cloud?.eggServer===false||nurseryResolvedLocal.get(key)===egg.k)){
-      if(!verified('egg')||typeof game.eggRate!=='function'||typeof game.fixedRoll!=='function')return 'unknown';
+      if(!verified('egg')&&!(verified('nurseryExecute')==='nursery-local-v1'&&verified('eggOutcome'))||typeof game.eggRate!=='function'||typeof game.fixedRoll!=='function')return 'unknown';
       const rate=game.eggRate(egg),roll=game.fixedRoll('egg',egg.k,0);
       if(!Number.isFinite(rate)||rate<0||rate>1||!Number.isFinite(roll)||roll<0||roll>=1)return 'unknown';
       shiny=roll<rate;
-    }else if(Number.isSafeInteger(egg.k)&&egg.k>=0&&namespace.Cloud?.eggServer===true&&(!nurseryResolveState.has(key)||nurseryResolveState.get(key)==='retry'&&waiting?.k===egg.k&&waiting.id===egg.id&&waiting.laidAt===egg.laidAt&&waiting.hatchAt===egg.hatchAt&&Date.now()>=waiting.until))return 'resolve';
+    }else if(verified('nurseryExecute')!=='nursery-local-v1'&&Number.isSafeInteger(egg.k)&&egg.k>=0&&namespace.Cloud?.eggServer===true&&(!nurseryResolveState.has(key)||nurseryResolveState.get(key)==='retry'&&waiting?.k===egg.k&&waiting.id===egg.id&&waiting.laidAt===egg.laidAt&&waiting.hatchAt===egg.hatchAt&&Date.now()>=waiting.until))return 'resolve';
     else return 'unknown';
     // 普通蛋重复转经验是用户授权的原生收取行为；异色只允许原生明确不会重复转经验。
     if(!shiny)return 'collect';
@@ -380,6 +362,7 @@
     if(!egg||!nurseryInt(egg.laidAt)||!nurseryInt(egg.hatchAt)||!nurseryInt(time)||time<egg.hatchAt||egg.hatchAt<egg.laidAt)return retry('目标蛋未就绪'); const disposition=nurseryEggDisposition(egg,c,time);
     if(disposition!==(request.kind==='resolve'?'resolve':'collect'))return retry('实际处理条件已变化');
     if(request.kind==='resolve'){
+      if(nurseryGrant.profile==='nursery-local-v1')return reject('等待原生确认服务器蛋结果');
       if(typeof game.openEgg!=='function')return reject('原生就绪蛋确认入口不可用');
       const key=JSON.stringify([request.scope,request.uid]),token={key,scope:request.scope,uid:request.uid,k:egg.k,id:egg.id,laidAt:egg.laidAt,hatchAt:egg.hatchAt,hatched,previous,oldEggs,grant:request.grant};
       nurseryEggPending=token;nurseryResolveState.set(key,'pending');nurseryResolveWait.delete(key);
@@ -554,7 +537,7 @@
       return typeof value==='number'&&Number.isFinite(value)&&value>0?{eggSpecies:id,eggRarity:rarity,marketValue:value,eggReference:'usual-species'}:unavailable;
     }catch{return unavailable;}
   }
-  const targetContext=c=>c.nurseryPredictionContext??=({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('nurseryExecute')&&verified('egg'),readFamily:root.PCG_NATIVE_PREDICTION_CONTRACT?.family(namespace,c.save)===true,readPrediction:!!verified('eggRead'),readEggOutcome:!verified('eggRead')&&!!verified('eggOutcome'),compatReason:compatReason('eggRead')||compatReason('egg'),clockSure:namespace.Clock?.sure===true});
+  const targetContext=c=>c.nurseryPredictionContext??=({game:namespace.Game,config:namespace.CONFIG,forms:namespace.FORMS,specials:namespace.SPECIALS,cloud:namespace.Cloud,save:c.save,scope:scope(c.save),expectedBuild:verified('nurseryExecute')&&verified('egg'),nativeLocalExecution:verified('nurseryExecute')==='nursery-local-v1',readFamily:root.PCG_NATIVE_PREDICTION_CONTRACT?.family(namespace,c.save)===true,readPrediction:!!verified('eggRead'),readEggOutcome:!verified('eggRead')&&!!verified('eggOutcome'),compatReason:compatReason('eggRead')||compatReason('egg'),clockSure:namespace.Clock?.sure===true});
   function targetFamily(mon,c){
     const P=root.PCG_NURSERY_TARGET_PREDICTION;if(!P)return {};try{const memo=c.nurseryTargetFamilies??=new Map(),key=JSON.stringify([mon.id,namespace.Game.regOf?.(mon)]);if(!memo.has(key))memo.set(key,P.family(targetContext(c),mon,undefined,c.nurseryReadPool??=P.familyPoolReader?.(namespace.Game)));const f=memo.get(key);
     return {...(nurseryInt(f.eggId)&&f.eggId>0?{eggSpecies:f.eggId}:{}),familyRemaining:f.known?f.remaining:null,eggFamily:f.known?f.familyKey:null};}catch{return {familyRemaining:null,eggFamily:null};}
@@ -946,7 +929,7 @@
         try{if(page==='map')namespace.App.refresh?.();else namespace.App.refreshHeader?.();}catch{/* 原生操作结果独立核实，不补发。 */}
       }else c.screen[method](ch);
       const after = context();syncCompatScope(after);
-      if(scoped&&(!after||after.save!==c.save||!paddingLocalReceipt(after.save,ch,request.entryK)))
+      if(scoped&&(!after||after.save!==c.save||!root.PCG_NATIVE_PADDING_CONTRACT?.receipt(namespace,after.save,ch,request.entryK,scope)))
         return {available:true,called:true,save:null,reason:'原生垫步本地回执待核实，不重复重开'};
       return { available: true, called: true, save: after ? snapshot(after) : null };
     } catch {

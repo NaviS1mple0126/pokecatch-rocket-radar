@@ -33,7 +33,7 @@ function parentHarness(){
     const finish=value=>{clearTimeout(timer);removeEventListener('message',receive);frame.remove();resolve({...item,...value});};
     const timer=setTimeout(()=>finish({error:'不透明沙盒超时'}),120000);
     const receive=e=>{if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.token!==token)return;
-     if(['evolution','nursery-ui','candy-ui','candy-max-ui'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
+     if(['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
       if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0&&q.x<frame.clientWidth&&q.y<frame.clientHeight)
        window.historyFocusRequest={token,x:r.left+frame.clientLeft+q.x,y:r.top+frame.clientTop+q.y};
       return;
@@ -50,7 +50,7 @@ function parentHarness(){
  };
 }
 function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
- assert(['road','nursery','nursery-ui','growth','evolution','berry','candy-ui','candy-max-ui'].includes(mode));
+ assert(['road','nursery','nursery-ui','nursery-direct','growth','evolution','berry','candy-ui','candy-max-ui'].includes(mode));
  const vendor=readAsset(vendorPath,'vendor-supabase'),apps=appPaths.map(f=>readAsset(f,'app')),boot=fs.readFileSync(bootPath);
  assert(boot.length<1000000);const bootText=new TextDecoder('utf-8',{fatal:true}).decode(boot);
  const templates=[...bootText.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
@@ -66,7 +66,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  for(const a of [vendor,...apps])fs.writeFileSync(p('history-data/'+a.name),a.source);
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
- if(mode==='nursery'||mode==='nursery-ui')modules.push('form-display.js','nursery-monitor.js');
+ if(mode==='nursery'||mode==='nursery-ui'||mode==='nursery-direct')modules.push('form-display.js','nursery-monitor.js');
  if(mode==='evolution')modules.push('form-display.js','today-tasks.js','today-road-ledger.js','today-ui.js');
  if(['berry','candy-ui','candy-max-ui'].includes(mode))modules.push('operation-client.js','berry-actions.js','operation-coordinator.js');
  const copy=(list)=>list.map((name,i)=>{
@@ -82,7 +82,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
  const appConfigs=apps.map(({name,sha,source})=>{
-  if(!['evolution','nursery-ui','candy-ui','candy-max-ui'].includes(mode))return {name,sha};
+  if(!['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(mode))return {name,sha};
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
   assert(freeze,'真实原生官方冻结步骤未定位');return {name,sha,freeze};
  });
@@ -116,7 +116,7 @@ async function main(){
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
   const pendingRows=evaluate('runHistory('+JSON.stringify(config)+')');
   let rows;
-  if(['evolution','nursery-ui','candy-ui','candy-max-ui'].includes(mode)){
+  if(['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(mode)){
    // 不替换 document.hasFocus：真实 Chrome Input 命中隔离页自带的中立焦点探针。
    for(;;){const result=await Promise.race([pendingRows,delay(100).then(()=>null)]);if(result){rows=result;break;}
     const q=await evaluate('window.historyFocusRequest||null');if(!q)continue;

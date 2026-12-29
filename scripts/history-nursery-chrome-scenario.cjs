@@ -1,6 +1,52 @@
 // 真实历史 Screen + 生产 MAIN 桥及正式培育卡片渲染；仅合成存档，原生业务不替换。
 'use strict';
 async function historicalNurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance,inits,initErrors}){
+ async function backgroundDirect(){
+  const waitFor=async(fn,name)=>{for(let i=0;i<320;i++){const x=fn();if(x)return x;await sleep(35);}throw Error('等待 '+name+' 超时');};
+  const saved=()=>{const data=JSON.parse(localStorage.getItem(T.CONFIG.SAVE_KEY));return T.SaveWire?.unpack(data)??data;};
+  const current=()=>game.S.pension,raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY);
+  const app=()=>T.App.current==='adventure'&&document.querySelector('#screen-adventure.active');
+  const C=PCG_NURSERY_CYCLE,F=PCG_NURSERY_FEED;
+  expect(app()&&typeof T.App.__historyFreeze==='function','实际原生后台页面或冻结入口缺失');
+  T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG.PENSION)&&Object.isFrozen(game.DEX),'官方规则未实际冻结');
+  let status;
+  await waitFor(()=>{status=N.compatStatus();N.nurseryCycle([],true);return status?.capabilities?.some(r=>r.capability==='nurseryExecute'&&r.state==='verified');},'当前源原生培育操作证明');
+  const scope=N.nurseryCycle([],true).scope,fresh=JSON.parse(JSON.stringify(seed));fresh.pension.open.slots=1;
+  restore(fresh);game.S.adv.paused=true;T.App.refresh();
+  let q=[{uid:'bulb',target:100},{uid:'squirt',target:100}],parents=[],mode='train',feed=F.normalize();
+  const plan=()=>{const v=N.nurseryCycle([...q,...parents].map(x=>x.uid),true,true);return C.plan({scope,queue:q,parents,mode,feed,collectEggs:true,enabled:true},{...v,userIdle:true,operationIdle:true,trackingIdle:true,offlineIdle:true},v.observedAt);};
+  const authorize=()=>{const g=N.nurseryArm(scope,q,true,parents,mode,feed);expect(g?.ok&&!g.readOnly,'无真实后台写凭证 '+JSON.stringify(g));return g.grant;};
+  const egg=game.giftEgg(490);expect(egg?.uid,'真实固定赠蛋 oracle 缺失');advance(egg.hatchAt+1000);
+  let grant=authorize(),i=plan(),old=game.S.stats.hatched;
+  expect(i.kind==='collect'&&i.uid===egg.uid,'后台精确收蛋未计划 '+JSON.stringify(i));
+  let result=N.nurseryEggAction(i,grant);
+  expect(result?.ok&&result.called&&saved().stats.hatched===old+1&&saved().mons.some(m=>m.uid===egg.uid&&m.id===490)&&app(),'后台真实收蛋持久回执失败 '+JSON.stringify(result));
+  expect(N.nurseryEggAction(i,grant)?.called===false,'后台同蛋重复调用');
+  i=plan();expect(i.kind==='add'&&i.uid==='bulb','后台训练首选缺失');
+  result=N.nurseryAdd(i,grant);expect(result?.called&&result.ok&&saved().pension.mons[0].mon.uid==='bulb'&&app(),'后台原生入驻失败');
+  q=[{uid:'bulb',target:35},{uid:'squirt',target:100}];grant=authorize();i=plan();
+  expect(i.kind==='remove'&&i.uid==='bulb','后台达标取回未规划 '+JSON.stringify(i));
+  result=N.nurseryReturn(i,35,grant);expect(result?.called&&result.ok&&saved().mons.some(m=>m.uid==='bulb')&&app(),'后台原生取回回执失败');
+  i=plan();expect(i.kind==='add'&&i.uid==='squirt','后台候补未规划');
+  result=N.nurseryAdd(i,grant);expect(result?.ok&&result.called&&saved().pension.mons[0].mon.uid==='squirt'&&app(),'后台真实候补回执失败');
+  N.nurseryDisarm(grant);
+  const breed=JSON.parse(JSON.stringify(seed));breed.pension.open.slots=2;breed.lastTick=game.time();breed.pension.tick=breed.lastTick;restore(breed);game.S.adv.paused=true;T.App.refresh();
+  q=[];parents=[{uid:'ditto'},{uid:'squirt'}];mode='breed';feed=F.normalize({enabled:true,fruits:{'berry-oran':8}});
+  grant=authorize();for(const uid of ['squirt','ditto']){i=plan();expect(i.kind==='add'&&i.uid===uid,'后台亲代顺序错误');result=N.nurseryAdd(i,grant);expect(result?.ok&&result.called&&saved().pension.mons.some(r=>r.mon.uid===uid),'后台亲代入驻未真实保存');}
+  i=plan();expect(i.kind==='feed'&&i.berry==='berry-oran','后台催蛋未计划 '+JSON.stringify(i));
+  result=N.nurseryFeed(i,grant);const p=current().eggs[0];expect(result?.ok&&result.called&&p?.pa?.uid==='squirt'&&saved().pension.eggs[0].uid===p.uid&&saved().items['berry-oran']===8&&app(),'后台亲代精准喂果回执失败');
+  expect(plan().kind==='wait','达到果子保底仍想重复');N.nurseryDisarm(grant);game.load();game.S.adv.paused=true;
+  expect(current().eggs[0].uid===p.uid&&game.itemCount('berry-oran')===8&&app(),'后台真正重载丢失蛋位或库存');
+  // 独立真实 quota 负例: 业务调用确实发生，旧本地保存不能被误清账。
+  fresh.lastTick=game.time();fresh.pension.tick=fresh.lastTick;restore(fresh);game.S.adv.paused=true;T.App.refresh();q=[{uid:'bulb',target:100}];parents=[];mode='train';feed=F.normalize();grant=authorize();i=plan();
+  expect(i.kind==='add'&&i.uid==='bulb','负例目标不符');const diskBefore=raw(),set=localStorage.setItem;
+  try{localStorage.setItem=(key,value)=>{if(key===T.CONFIG.SAVE_KEY)throw Error('synthetic quota');return set.call(localStorage,key,value)};result=N.nurseryAdd(i,grant);}
+  finally{localStorage.setItem=set;}
+  expect(result?.called&&result.ok===false&&raw()===diskBefore&&game.saveFailed===true&&current().mons.some(x=>x.mon.uid==='bulb')&&app(),'后台原生配额拒写误报成功');
+  expect(N.nurseryAdd(i,grant)?.called===false,'失败旧凭证重复执行');game.load();game.S.adv.paused=true;expect(saved().mons.some(x=>x.uid==='bulb')&&game.S.mons.some(x=>x.uid==='bulb')&&app(),'失败重载回执错误');
+  return {build:data.name,strict:true,nativeBackground:true,productionAuthorization:true,collect:true,rotation:true,parentBeforeDitto:true,feed:true,persistedReload:true,quotaFailureUnknownNoReplay:true,neverOpenedNursery:true,limits:'真实原生 Game 和生产 MAIN，在合成隔离账号的实际 adventure 界面；不宣称云同步或未确认远程蛋已授权。'};
+ }
+ if(data.mode==='nursery-direct')return backgroundDirect();
  async function nativeUi(){
   const panel=()=>document.querySelector('#screen-pension.active'),raw=()=>localStorage.getItem(T.CONFIG.SAVE_KEY);
   const persisted=()=>{const v=JSON.parse(raw());return T.SaveWire?.unpack(v)??v;};

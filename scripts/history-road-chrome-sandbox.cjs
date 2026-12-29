@@ -17,26 +17,26 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=()=>testNow;
   define(window,'Date',ClockDate);
   const seed=synthetic();
-  if(['nursery','nursery-ui','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){
+  if(['nursery','nursery-ui','nursery-direct','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){
     const mon=(id,uid,shiny=false)=>({id,uid,level:40,xp:0,rank:0,reg:'kanto',shiny,caughtAt:anchor-86400000});
     seed.mons.push(mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto'));
     seed.pension={laid:18,open:{slots:4,eggs:2},tick:anchor,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]};
     seed.stats.hatched=0;seed.items={'belue-berry':4,'berry-oran':9};
     if(data.mode==='evolution'){seed.mons[2].shiny=false;seed.mons.push(mon(258,'waterkip',true),mon(25,'pikachu',true),mon(30,'stoneMon',true));seed.mons.at(-3).level=20;seed.items['thunder-stone']=1;seed.items['moon-stone']=1;}
     if(data.mode==='berry')seed.items={'enigma-berry':2,'razz-berry':2};
-    if(['candy-ui','candy-max-ui'].includes(data.mode)){seed.mons[1].id=128;seed.mons[2].id=115;seed.mons[2].shiny=false;seed.mons[1].level=seed.mons[2].level=20;seed.mons[1].xp=seed.mons[2].xp=3;seed.mons.push(mon(6,'duplicateA'),mon(6,'duplicateB'));seed.items=data.mode==='candy-ui'?{'rare-candy':2}:{'rare-candy':3,'exp-candy-s':2};if(data.mode==='candy-max-ui'){seed.candyRare=false;seed.candyBig=true;}}
+    if(['candy-ui','candy-max-ui'].includes(data.mode)){seed.mons[1].id=128;seed.mons[2].id=115;seed.mons[2].shiny=false;seed.mons[1].level=seed.mons[2].level=20;seed.mons[1].xp=seed.mons[2].xp=3;seed.mons.push({...mon(4,'duplicateA'),level:10},{...mon(4,'duplicateB'),level:10});seed.items=data.mode==='candy-ui'?{'rare-candy':2}:{'rare-candy':3,'exp-candy-s':2};if(data.mode==='candy-max-ui'){seed.candyRare=false;seed.candyBig=true;}}
     if(data.mode==='growth'){seed.mons[1].id=128;seed.mons[1].level=20;seed.mons[1].td=0;seed.mons[1].taste=null;seed.items['rare-candy']=2;seed.items['mystery-candy']=2;for(const f of ['spicy','dry','sour','sweet','bitter'])seed.items['taste-'+f]=40;seed.tower={bp:200,eggs:[]};}
   }
   define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
   // 培育专项同步推进合成墙钟和 steady clock；仅原生 Clock 自己的 HEAD 可读取合成日期。
   // 其余请求继续拒绝，不绕过 Clock.sure，不替换孵化条件。
-  if(['nursery','nursery-ui','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){
+  if(['nursery','nursery-ui','nursery-direct','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){
     const actualNow=performance.now.bind(performance);
     define(performance,'now',()=>actualNow()+testNow-anchor);
   }
   define(window,'fetch',async(u,o)=>{
-    if(['nursery','nursery-ui','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)&&o?.method==='HEAD'&&o.cache==='no-store'&&typeof u==='string'){
+    if(['nursery','nursery-ui','nursery-direct','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)&&o?.method==='HEAD'&&o.cache==='no-store'&&typeof u==='string'){
       const target=new URL(u,location.href);
       if(target.origin===location.origin&&target.pathname===location.pathname&&/^\?clock=[a-z0-9]+$/.test(target.search))
         return new Response(null,{status:200,headers:{date:new NativeDate(testNow).toUTCString()}});
@@ -78,7 +78,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   Object.defineProperty(document,'currentScript',{configurable:true,get:()=>marker});
   try{
    let source=PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw);
-   if(['evolution','nursery-ui','candy-ui','candy-max-ui'].includes(data.mode)){
+   if(['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(data.mode)){
     const f=data.freeze;expect(f&&[f.owner,f.lock].every(x=>/^[A-Za-z_$][\w$]*$/.test(x))&&source.endsWith('}()})();'),'原生冻结测试入口异常');
     // 只在隔离测试中暴露已由宿主校验的实际原生函数，不改变函数/规则，不运行在线启动。
     source=source.slice(0,-8)+','+f.owner+'.App.__historyFreeze='+f.lock+source.slice(-8);
@@ -89,7 +89,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   const T=seen.find(p=>typeof p.Adventure?.setChapter==='function'&&typeof p.Game?.load==='function');
   expect(T,'未捕获真实历史 namespace');
   const game=T.Game,A=T.Adventure,N=PCG_NATIVE_NAVIGATION,U=PCG_ROUTING,B=PCG_BERRIES;
-  if(['nursery','nursery-ui','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){await T.Clock.ready();expect(T.Clock.sure===true,'原生合成校时未确认');}
+  if(['nursery','nursery-ui','nursery-direct','growth','evolution','berry','candy-ui','candy-max-ui'].includes(data.mode)){await T.Clock.ready();expect(T.Clock.sure===true,'原生合成校时未确认');}
   function restore(s){localStorage.setItem(key,JSON.stringify(s));game.load();game.setClock(null);expect(game.S.trainer.id===42,'隔离存档实际读取失败');}
   restore(seed);
   expect(T.TabLock?.lost===false,'原生页面活动权未就绪');
@@ -115,7 +115,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
     return await growthScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});
   }
   if(data.mode==='berry'){stage='真实原生背包用果与持久回执';return await berryScenario({data,T,game,N,expect,sleep,inits,initErrors});}
-  if(['evolution','nursery-ui','candy-ui','candy-max-ui'].includes(data.mode)){
+  if(['evolution','nursery-ui','nursery-direct','candy-ui','candy-max-ui'].includes(data.mode)){
     stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':'真实原生单颗神奇糖果UI可行性';
     // 跨源不透明 iframe 默认并不持有浏览器焦点。使用实际测试探针及 Chrome 输入，
     // 只在独立副本操作，不覆盖焦点谓词或绕过原生保护。
@@ -128,7 +128,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
       send({focusProbe:{x:r.left+r.width/2,y:r.top+r.height/2}});
      });probe.remove();expect(document.hasFocus(),'真实焦点未保留');
     }
-    if(data.mode==='nursery-ui'){stage='真实原生培育屋UI入口与原生回执';return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
+    if(['nursery-ui','nursery-direct'].includes(data.mode)){stage='真实原生培育屋UI入口与原生回执';return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     return await (data.mode==='evolution'?evolutionScenario:candyUiScenario)({data,T,game,N,expect,sleep,inits,initErrors});
   }
   const trace=[];
@@ -175,6 +175,10 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   stage='原生垫步';
   expect(game.S.adv.paused===true,'原生进章后退出了受控暂停，不能核验独立回执');
   const padBuild=data.name!=='app.ce02d6d06a.js';
+  // 未登记构建的真实本地能力核验是异步过程，不能将尚未完成的静态检查当作执行失败。
+  if(!padBuild){for(let i=0;i<250&&!N.read(true)?.adv?.paddingRuleVerified;i++)await sleep(100);}
+  const compatPad=N.compatStatus()?.capabilities.find(x=>x.capability==='padding');
+  expect(N.read(true)?.adv?.paddingRuleVerified,'原生垫步能力未准备就绪 '+JSON.stringify(compatPad));
   restore(seed);A.setChapter(1);const chapter=JSON.parse(JSON.stringify(game.S));
   const lastWild=chapter.adv.nodes.map(n=>n.type).lastIndexOf('wild'),gym=chapter.adv.nodes.map(n=>n.type).lastIndexOf('gym'),trainer=chapter.adv.nodes.findIndex((n,i)=>n.type==='trainer'&&i<lastWild);
   expect(trainer>=0&&gym>lastWild,'真实地图没有训练家/尾馆主');
@@ -183,7 +187,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   expect(!midReject.clicked&&game.S.adv.battle===mid,'前段训练家战斗错误中止');
   const tail=fight(gym,'gym'),plain=N.commit(1,()=>true,()=>true);
   expect(!plain.clicked&&game.S.adv.battle===tail,'普通切图绕过馆主保护');
-  const result=N.commit(1,()=>true,()=>true,'grass'),pad={reviewed:padBuild,clicked:result.clicked,ok:!!result.ok,reason:result.reason||null,K:game.S.wildN,node:game.S.adv.node,battle:game.S.adv.battle?.kind||null,midTrainerRefused:true,ordinaryGymRefused:true};
+  const result=N.commit(1,()=>true,()=>true,'grass'),pad={reviewed:padBuild,clicked:result.clicked,ok:!!result.ok,reason:result.reason||null,K:game.S.wildN,node:game.S.adv.node,battle:game.S.adv.battle?.kind||null,midTrainerRefused:true,ordinaryGymRefused:true,compat:compatPad,source:{mine:T.TabLock.mine(),lost:T.TabLock.lost,cloudChecking:T.Cloud.checking,catchHeld:T.CatchUp.held,sandbox:game.inSandbox(),saveFailed:game.saveFailed,rule:N.read(true)?.adv?.paddingRuleVerified,battleCut:N.read(true)?.adv?.paddingBattleCut}};
   expect(pad.clicked&&pad.ok&&pad.K===100&&pad.node===0&&!pad.battle,'原生操作级垫步未获得真实 Screen 及回执 '+JSON.stringify(pad));
   pad.scoped=!padBuild;
   // 玩家查看其他页面时，和蛛的后台思路一样重开同一原生章节，不打断页面。

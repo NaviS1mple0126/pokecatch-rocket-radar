@@ -98,7 +98,7 @@ async function inspect(source,sha,{profiles=reviewed,yielding=true}={}){
 }
 // 进化提示只读的模块级闭包合同。Game/FORMS IIFE 在源中唯一定位，外层命名空间及
 // 定时器别名作为显式绑定。词法槽允许作用域内更名，但不允许变量捕获、绑定分裂、
-// 属性/自由全局/字面量变化或任何额外语句。只为狭义读取服务，不进入执行授权。
+// 属性/自由全局/字面量变化或任何额外语句。组件词法证明本身不授权；各能力另行核对当前运行接口、范围与回执。
 // 官方启动的规则冻结步骤。只辨认源码，不调用冻结函数；实际运行若尚未
 // 冻结数据，则不开放未知读取（不把测试副本省略启动当成真机证据）。
 function evolutionFreezeAnchor(source,owner){
@@ -293,12 +293,17 @@ function evolutionExports(fragment,profile,anchor,keys){
 const evoGameKeys=['S','inSandbox','getMon','rankOf','levelEvolution','itemEvolutions','itemCount','bagOk','evoBlocked','evoScan','reached','fixedRoll'];
 const evoFormsKeys=['baseOf','femaleHere','vivillonHere'];
 const evoGrowthKeys=['capFor','shinyDexIds','shinyGot'];
+// 培育写只复用已经核实的原生 Game/FORMS；不继承整包、塔、交易或异步云结算权限。
+const nurseryGameKeys=['S','inSandbox','savedAt','saveFailed','getMon','save','writeSave','holdSave','stampMoney','moneyHeld','coinsHeld','itemsHeld','pensionUnlocked','penOpen','storageFull','pensionTick','toPension','fromPension','hatchEgg','feedDittoBerry','usePensionBerry','itemCount','time','myrteWaiting','pensionEggGoal','pensionDitto','pensionLayers','canLay','famHead','regOf','eggRate','fixedRoll','isDup','homeHere','homeKey','rankOf','capFor','xpForNext'];
+const nurseryFormsKeys=['single','eggOf','baseOf','hatchForm','femaleHere','regionOf'];
+const nurseryGetters=new Set(['S','savedAt','saveFailed']);
+
 const evoStoryKeys=['regionOf','chaptersOf','leagueOf','aceOf','aceRead','capOf','capRead','gymsOf','nextGymOf','topOf','levelCap'];
-async function evolutionModules(source,{yielding=true}={}){
+async function evolutionModules(source,{yielding=true,onNursery}={}){
  try{
   if(!Array.isArray(evolutionData?.game)||!Array.isArray(evolutionData?.forms)||!root.crypto?.subtle)return null;
   const f=evolutionFragments(source);if(!f)return null;
-  const encoder=new TextEncoder(),out={};
+  const encoder=new TextEncoder(),out={},nursery={};
   for(const key of ['forms','game']){
    if(!Array.isArray(evolutionData[key]))return null;
    let passed=false;
@@ -307,6 +312,8 @@ async function evolutionModules(source,{yielding=true}={}){
     if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
      const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys]:evoFormsKeys);
      if(!fields)return null;
+     // 仅对实际匹配的同一组件提取全部培育调用，任一缺项不影响其它能力。
+     if(typeof onNursery==='function')nursery[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?nurseryGameKeys:nurseryFormsKeys);
      if(key==='game'){
       out.game=Object.fromEntries(evoGameKeys.map(k=>[k,fields[k]]));
       out.growthGame=Object.fromEntries(evoGrowthKeys.map(k=>[k,fields[k]]));
@@ -316,6 +323,7 @@ async function evolutionModules(source,{yielding=true}={}){
    }
    if(!passed)return null;
   }
+  if(nursery.game&&nursery.forms&&typeof onNursery==='function')onNursery(nursery);
   // 仅无时段条件；matches 的首个短路分支也是实际原生规则，拒绝未核实的实现。
   const dayAt=source.indexOf('.DAYTIME=function(){'),dayEnd=source.indexOf('.WEATHER=',dayAt);
   if(dayAt<0||dayEnd<=dayAt||dayEnd-dayAt>10000)return null;
@@ -336,6 +344,27 @@ async function evolutionModules(source,{yielding=true}={}){
  }catch{return null;}
 }
 const evoValidated=new WeakMap(),evoSource=fn=>typeof fn==='function'?Function.prototype.toString.call(fn):'';
+const nurseryValidated=new WeakMap();
+function nurseryLocalRuntime(ns,proof){
+ try{
+  const g=ns?.Game,forms=ns?.FORMS,c=ns?.CONFIG;
+  if(!g||!forms||!proof?.game||!proof.forms||!c?.PENSION||
+    ![c,c.PENSION,ns.POKEDEX,g.DEX].every(x=>x&&Object.isFrozen(x))||
+    typeof g.inSandbox!=='function'||g.inSandbox()!==false||typeof ns.SaveWire?.unpack!=='function'||typeof ns.TabLock?.mine!=='function')return false;
+  const descriptors=nurseryGameKeys.map(k=>nurseryGetters.has(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k]);
+  const refs=[g,forms,c,c.PENSION,ns.POKEDEX,g.DEX,forms.LIST,ns.SaveWire,ns.SaveWire.unpack,ns.TabLock,ns.TabLock.mine,ns.Cloud,ns.Cloud?.touch,...descriptors,...nurseryFormsKeys.map(k=>forms[k])];
+  if(descriptors.some(x=>typeof x!=='function')||nurseryFormsKeys.some(k=>typeof forms[k]!=='function')||
+     nurseryGameKeys.some(k=>nurseryGetters.has(k)&&Object.getOwnPropertyDescriptor(g,k)?.set))return false;
+  const prior=nurseryValidated.get(ns);
+  if(prior){
+   if(prior.refs.some((v,i)=>refs[i]!==v))return false;
+   if(prior.proof===proof)return true;
+  }
+  if(nurseryGameKeys.some((k,i)=>evoSource(descriptors[i])!==proof.game[k])||nurseryFormsKeys.some(k=>evoSource(forms[k])!==proof.forms[k])||!saveHooks(g))return false;
+  nurseryValidated.set(ns,{refs,proof});return true;
+ }catch{return false;}
+}
+
 function evolutionRuntime(ns,proof){
  try{
   if(!ns||!proof||!ns.Game||!ns.FORMS||!ns.DAYTIME)return false;
@@ -438,7 +467,7 @@ function localReceipt(ns,save,scopeOf,project){
     game.inSandbox()===false&&scopeOf(save)===scope&&lock.lost===false&&lock.mine()===true;
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionGrowth});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor};
 })(globalThis);
