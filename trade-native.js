@@ -135,7 +135,7 @@
     const e=c=>{const ns=getNamespace(),save=c?.save;return save&&ns?.Game?{ns,g:ns.Game,save,scope:scopeOf(save)}:null;};
     // The reviewed newer matcher uses Clock.steady; never charge for a withdrawal
     // when our real-time clock and the native clock visibly disagree.
-    function withdrawalTime(ns,at){if(!['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'].includes(getBuild())||typeof ns?.Clock?.steady!=='function')return at;
+    function withdrawalTime(ns,at){if(!['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(getBuild())||typeof ns?.Clock?.steady!=='function')return at;
       try{const t=ns.Clock.steady();return positive(t)&&Math.abs(at-t)<=60000?Math.max(at,t):null;}catch{return null;}}
     function snapshot(c=context(),{board=true,view=false}={}){
       const v=e(c),at=now(),marketNow=root.PCG_TRADE_FORECAST?.marketTime(v?.ns,at,marketProfile())??null;if(v?.scope&&observedScope!==v.scope){observedScope=v.scope;grant=null;pending=null;watches.clear();receipts.clear();lastFailure=null;}const base={scope:v?.scope||null,build:getActualBuild()||null,now:at,marketNow,day:dayOf(marketNow??at),resetAt:null,ready:false,reason:'等待游戏交换数据',slots:null,wallets:{},quotas:[],owned:[],offers:[],orders:[],logs:[],board:[],boardReady:false,boardReason:null,boardState:'loading',executionReady:executionReady(),withdrawSupported:root.PCG_TRADE_FORECAST?.knownBuild(getBuild())===true,withdrawReason:compatReason(),immediate:[],receipts:v?.scope===observedScope?[...receipts.values()]:[],phase:pending?.phase||'idle',unsubmitted:lastFailure};

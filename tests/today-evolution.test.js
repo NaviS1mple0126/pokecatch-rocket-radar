@@ -161,7 +161,7 @@ test('紧凑首页最多三个机会：四个可立即进化时保留一个当�
  h.pan.level=32;const done=h.read();A.equal(done.trainingCount,0);A.ok(done.entries.every(x=>x.ready));A.equal(done.count,6);
 });
 
-test('v0.6.35进化资格与旧版适配等价：夜间条件及香囊库存均使用原生查询，未验证 profile 拒绝',()=>{const h=game();h.night(true);const before=JSON.stringify(h.s);for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])A.deepEqual(h.read(null,build),h.read());h.s.items.sachet=0;for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])A.deepEqual(h.read(null,build),h.read());A.equal(h.read(null,'unknown'),null);A.equal(JSON.stringify(h.s),before.replace('"sachet":1','"sachet":0'));});
+test('v0.6.35进化资格与旧版适配等价：夜间条件及香囊库存均使用原生查询，未验证 profile 拒绝',()=>{const h=game();h.night(true);const before=JSON.stringify(h.s);for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'])A.deepEqual(h.read(null,build),h.read());h.s.items.sachet=0;for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'])A.deepEqual(h.read(null,build),h.read());A.equal(h.read(null,'unknown'),null);A.equal(JSON.stringify(h.s),before.replace('"sachet":1','"sachet":0'));});
 
 test('水跃鱼 Lv.5 普通等级进化有属性收益时提醒培养；达16级切换为可进化，已登记不重复',()=>{
  const h=game();h.s.mons=[{uid:'mudkip',id:258,level:5,shiny:true}];

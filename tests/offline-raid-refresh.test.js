@@ -763,3 +763,12 @@ test('跨账号或换背包后释放本页遗留 hold，但原账号的未决记
   assert.equal(holds().at(-1),false);assert.deepEqual(h.data[JOB],before);assert.equal(h.stats().clicks,0);
  }
 });
+
+test('标题继续按钮跨行、零宽字符和全角字母使用相同识别规则，附加付费提示时禁止提交',async()=>{
+  for(const label of ['继\n续游戏','繼\u200b續','Ｃｏｎｔｉｎｕｅ','继续并付费']){
+    const h=harness();
+    h.c.document.querySelectorAll('button.ti-go')[0].textContent=label;
+    await h.runTick();
+    assert.equal(h.stats().clicks,label==='继续并付费'?0:1,label);
+  }
+});

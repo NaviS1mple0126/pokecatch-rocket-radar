@@ -102,7 +102,7 @@ test('未核实构建不会用本地掷值猜已就绪蛋，更不会直接当�
  assert.equal(h.bridge.nurseryCycle([],true).eggs[0].disposition,'unknown');assert.equal(h.rolls(),0);assert.deepEqual(h.calls,[]);
 });
 
-for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98'])test('原生构建 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
+for(const build of ['cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417'])test('原生构建 '+build+' 已核实的独立能力不依赖本地缓存，运行对象改变仅暂停对应能力',()=>{
  const ns=modules(),x=env();
  ns.Adventure={setChapter:n,buildChapter:n};ns.Screens.adventure={goChapter:n,restartChapter:n};
  Object.assign(ns.Game,{healTeam:n,save:n,holdSave:n,writeSave:n,stampMoney:n,moneyHeld:n,coinsHeld:n,itemsHeld:n,tastesOpen:n,feedTaste:n,useMystery:n,evoScan:n,levelEvolution:n,itemEvolutions:n,shinyDexIds:n,shinyGot:n,evoBlocked:n,reached:n,shopUnlocked:n,shopPrice:n});
@@ -163,4 +163,20 @@ test('已核实进化读取依赖的本地商店、地区、形态或等级来�
   Object.assign(ns,{EVOLUTIONS:{},DAYTIME:{matches:n}});Object.assign(ns.FORMS,{baseOf:n,LIST:[]});Object.assign(ns.CONFIG,{TIME_EVOLUTIONS:{},SHOP:[]});ns.STORY.regionUnlocked=n;
   assert.equal(g('evolution',ns),'443c0fff1a');replace(ns);assert.equal(g('evolution',ns),null);assert.equal(g('trade',ns),'443c0fff1a');assert.equal(x.fetches.length,0);
  }
+});
+
+test('同源缓存请求头变化后自动复查，成功后无需再次调用业务入口',async()=>{
+ const x=env(fixture,{worker:true}),ns=modules(),match=x.e.caches.match;
+ let ready=false,wake;
+ x.e.setTimeout=fn=>{wake=fn;return 1;};
+ x.e.clearTimeout=()=>{wake=null;};
+ x.e.caches.match=async(url,options)=>ready&&url===x.url&&options?.ignoreVary?match():undefined;
+ const f=x.C.bind(x.url,ns);
+ f('egg',ns);
+ await wait(()=>typeof wake==='function');
+ assert.equal(f.snapshot().phase,'cache');
+ ready=true;wake();
+ await wait(()=>f.snapshot().phase==='complete');
+ assert.equal(f('egg',ns),latest);
+ assert.equal(x.fetches.length,0);
 });

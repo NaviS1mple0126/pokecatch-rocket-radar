@@ -2,7 +2,7 @@
 // authorization to withdraw/repost. Verified against game 0.6.332 (c66a5bfb29).
 (function(root){
   'use strict';
-  const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98']);
+  const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417']);
   const finite=n=>typeof n==='number'&&Number.isFinite(n), positive=n=>finite(n)&&n>0, nat=n=>finite(n)&&n>=0;
   const recorded=o=>{if(typeof o?.id!=='string'||!/^world-\d{1,16}$/.test(o.id)||!(Number.isSafeInteger(o.want)&&o.want>0||o.want===0&&Number.isSafeInteger(o.anyId)&&o.anyId>0))return false;
     const start=Number(o.id.slice(6));return Number.isSafeInteger(start)&&start>0&&positive(o.expires)&&o.expires>start&&o.expires-start<=7*86400000&&(o.at==null||o.at===start);};

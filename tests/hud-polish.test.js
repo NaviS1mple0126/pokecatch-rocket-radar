@@ -126,4 +126,17 @@ test('兼容诊断仅在展开时读取，未取得证据不展示已兼容；�
   assert.equal(reads,0);let box=get('pc-compat-details');box.open=true;box.events.toggle();assert.match(get('pc-compat-build').textContent,/未取得/);
   snap={build:'a123456789',capabilities:[{capability:'candy',state:'paused',reason:'private save path /profiles/user777',scope:'secret account',verifiedAt:0}]};
   await get('pc-compat-refresh').onclick();assert.equal(checks,1);await get('pc-compat-copy').onclick();assert.match(saved,/糖果：已暂停/);assert.doesNotMatch(saved,/secret|private|user777/);
+  let wake;
+  ctx.setTimeout=fn=>{wake=fn;return 1;};
+  ctx.clearTimeout=()=>{wake=null;};
+  snap.phase='cache';
+  snap.capabilities=[{capability:'ownedRoster',state:'pending'}];
+  await get('pc-compat-copy').onclick();
+  assert.match(saved,/游戏缓存/);
+  assert.match(saved,/自有精灵：待核验/);
+  snap.phase='complete';
+  snap.capabilities[0].state='verified';
+  wake();
+  assert.match(get('pc-compat-list').kids[0].kids[0].textContent,/已核实/);
+  assert.equal(wake,null);
 });

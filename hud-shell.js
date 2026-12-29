@@ -291,12 +291,22 @@
     const by=id=>doc.getElementById('pc-compat-'+id),box=by('details');
     if(!box?.addEventListener||!doc.createElement)return;
     const states={verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
-    const names={candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
+    const names={ownedRoster:'自有精灵',xpRead:'经验读取',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'繁育规则',timing:'交换时机',withdraw:'撤单',tradeExecute:'交换执行',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'进化',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
     const read=()=>{try{return root.PCG_NATIVE_NAVIGATION?.compatStatus?.()||null;}catch{return null;}};
+    let timer=null,attempt=0;
+    const stop=()=>{if(timer!==null)root.clearTimeout(timer);timer=null;};
     function paint(){
+      stop();
       const snap=read(),rows=Array.isArray(snap?.capabilities)?snap.capabilities.slice(0,64):[],build=typeof snap?.build==='string'&&/^[a-f0-9]{6,64}$/i.test(snap.build)?snap.build:'待核验';
       by('build').textContent='游戏构建：'+build+(rows.length?'':' · 未取得能力记录，不代表已兼容');by('list').replaceChildren();
       const lines=['游戏构建：'+build];
+      if(snap?.phase==='cache')lines.push('未读到当前构建的游戏缓存，等待复查');
+      if(snap?.phase==='checking')lines.push('正在核验当前游戏构建');
+      if(box.open&&root.setTimeout&&root.clearTimeout&&attempt<18&&
+         (snap?.phase==='cache'||rows.some(row=>row?.state==='checking'))){
+        attempt++;
+        timer=root.setTimeout(paint,snap?.phase==='cache'?2500:500);
+      }
       for(const row of rows){if(!row||!Object.hasOwn(states,row.state))continue;
         const key=typeof row.capability==='string'&&/^[a-z][a-zA-Z0-9.-]{0,64}$/.test(row.capability)?row.capability:'unknown';
         const li=doc.createElement('li'),label=doc.createElement('strong'),note=doc.createElement('small');
@@ -304,12 +314,12 @@
         const name=Object.hasOwn(names,key)?names[key]:key;
         label.textContent=name+' · '+states[row.state];note.textContent=[row.reason,row.nextStep,when].filter(x=>typeof x==='string'&&x).join(' · ').slice(0,280);
         li.dataset.state=row.state;li.append(label,note);by('list').append(li);
-        lines.push(name+'：'+states[row.state]+' · '+when);
+        lines.push(name+'：'+states[row.state]+(row.state==='verified'?' · '+when:''));
       }
       return lines.join('\n');
     }
-    box.addEventListener('toggle',()=>{if(box.open){by('feedback').textContent='';paint();}});
-    by('refresh').onclick=async()=>{const btn=by('refresh'),msg=by('feedback');btn.disabled=true;try{const recheck=root.PCG_NATIVE_NAVIGATION?.compatRecheck;if(typeof recheck==='function'){await recheck();msg.textContent='已请求重新核验，以下为当前状态';}else msg.textContent='本版没有主动核验接口，已重新读取诊断状态';paint();}catch{msg.textContent='核验请求失败，未改变任何授权';}finally{btn.disabled=false;}};
+    box.addEventListener('toggle',()=>{stop();attempt=0;if(box.open){by('feedback').textContent='';paint();}});
+    by('refresh').onclick=async()=>{const btn=by('refresh'),msg=by('feedback');attempt=0;btn.disabled=true;try{const recheck=root.PCG_NATIVE_NAVIGATION?.compatRecheck;if(typeof recheck==='function'){await recheck();msg.textContent='已请求重新核验，以下为当前状态';}else msg.textContent='本版没有主动核验接口，已重新读取诊断状态';paint();}catch{msg.textContent='核验请求失败，未改变任何授权';}finally{btn.disabled=false;}};
     by('copy').onclick=async()=>{const msg=by('feedback');try{await root.navigator.clipboard.writeText(paint());msg.textContent='已复制构建、能力状态与时间';}catch{msg.textContent='复制受限，请手动查看诊断';}};
   }
   function bind(host) {

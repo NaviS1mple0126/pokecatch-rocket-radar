@@ -214,6 +214,8 @@
     return +z.chroma === 2;
   }
 
+  // 标题探测和提交前复核使用相同的文本规范化，提交仍需完整匹配。
+  const titleLabel = b => (b.textContent||'').normalize('NFKC').replace(/[\s\u200b\u200c\u200d\ufeff]/gu,'');
   function button() {
     const text = /继续|繼續|Continuer|Continue/i;
     const pools = [
@@ -221,7 +223,7 @@
       [...root.document.querySelectorAll('.ti-go')]
     ];
     for (const list of pools) {
-      const hit = list.find(b => b && !b.disabled && b.getClientRects().length && text.test((b.textContent || '').trim()));
+      const hit = list.find(b => b && !b.disabled && b.getClientRects().length && text.test(titleLabel(b)));
       if (hit) return hit;
     }
     return null;
@@ -231,7 +233,7 @@
   function actionButton(){
     const b=button();
     if(!b||root.document.hidden||conflict()||b.getAttribute?.('aria-disabled')==='true'||b.tagName&&b.tagName!=='BUTTON')return null;
-    const label=(b.textContent||'').normalize('NFKC').replace(/[\s\u200b\u200c\u200d\ufeff]/gu,'');
+    const label=titleLabel(b);
     if(!/^(?:继续(?:游戏)?|繼續(?:遊戲)?|continue|continuer)$/iu.test(label))return null;
     const overlays=[...root.document.querySelectorAll('.cl-modal,.cu-veil:not(.cu-launch),.sleep-fx,#modal-root.open')].filter(visible);
     const rect=b.getBoundingClientRect?.(),stack=rect&&root.document.elementsFromPoint?.(rect.left+rect.width/2,rect.top+rect.height/2);

@@ -370,8 +370,11 @@ function section(source,key,markers=spans[key]){
  return source.slice(a,b);
 }
 const MAX=12*1024*1024;
-const profileHas=(version,cap)=>refs.includes(version)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[version]?.needs||{},cap);
-const exactProfile=version=>refs.includes(version)||Object.hasOwn(extraProfiles,version);
+// v0.6.354 的战斗及捕获结算已变化，仅登记该构建，不让旧版局部签名继承新执行权限。
+const reviewed354='a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f';
+const build354=reviewed354.slice(0,10);
+const profileHas=(version,cap)=>version===build354&&Object.hasOwn(currentNeeds,cap)||refs.includes(version)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[version]?.needs||{},cap);
+const exactProfile=version=>version===build354||refs.includes(version)||Object.hasOwn(extraProfiles,version);
 // 仅共享从已核实原始字节得到的静态结论；运行对象、账户、失败状态及授权留在各自 bind。
 const staticJobs=new Map(),rulesRevision='static-r2';
 async function inspect(bytes,build,onPartial){
@@ -434,6 +437,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
   if(profileHas(profile,'egg'))profiles.nurseryExecute||=profile;
  }};
  // 素材合同精确核对了全部执行代码，只允许安全图片数据和尾注释变化。
+ if(sha===reviewed354)inherit(build354);
  inherit(cosmetic);
  const verifyPaddingPath=()=>{if(profiles.padding&&!profiles.paddingPath){const path=padding?.extract?.(source);if(path)profiles.paddingPath=path;else profiles.padding=null;}};
  verifyPaddingPath();
@@ -454,7 +458,7 @@ async function cachedBytes(env,url){
  // only-if-cached cannot fall back to network. With a controlling Service Worker it could
  // still be intercepted, so use only an explicit local Cache Storage hit in that situation.
  let r;
- if(env.caches?.match)try{r=await env.caches.match(url);}catch{/* Cache Storage unavailable */}
+ if(env.caches?.match)try{r=await env.caches.match(url,{ignoreVary:true});}catch{/* Cache Storage unavailable */}
  if(!r&&!env.navigator?.serviceWorker?.controller&&env.fetch)
   r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});
  if(!r?.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)return null;
@@ -475,9 +479,14 @@ function bind(url,ns){
  const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
- // 初次加载可能早于游戏缓存落盘。仅在功能再次请求时重查，所有能力共用一次读取。
- let retryAt=0,misses=0;
+ // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
+ let retryAt=0,misses=0,retryTimer=null;
+ function cancelRetry(){
+  if(retryTimer!==null)root.clearTimeout(retryTimer);
+  retryTimer=null;
+ }
  async function verifyLocal(){
+  cancelRetry();
   const round=++epoch;started=true;problem=null;captureEpoch();
   if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';return;}
   let bytes;
@@ -486,7 +495,14 @@ function bind(url,ns){
   if(!bytes){
    problem=(problem||'等待本机游戏缓存')+'，稍后自动复查';
    retryAt=Date.now()+[5000,30000,120000,300000][Math.min(misses++,3)];
-   started=false;return;
+   started=false;
+   if(misses<=3&&root.setTimeout&&root.clearTimeout){
+    retryTimer=root.setTimeout(()=>{
+     retryTimer=null;
+     if(!disposed&&round===epoch&&!started&&!finished)void verifyLocal();
+    },retryAt-Date.now());
+   }
+   return;
   }
   // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
   try{const result=await inspect(bytes,build,p=>{if(!disposed&&round===epoch)profiles=p;});if(disposed||round!==epoch)return;profiles=result;}
@@ -553,9 +569,11 @@ function bind(url,ns){
    const proof=resolve(capability,ns),why=reason(capability);
    const state=proof?'verified':disposed||disputed.has(capability)||changed.has(capability)||finished&&!missing.has(capability)?'paused':started&&!finished?'checking':'pending';
    return {capability,state,reason:proof?'规则和当前接口已核实':why||'等待原生证据',nextStep:proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':'等待本机缓存或游戏接口',verifiedAt:proof?verifiedAt.get(capability==='candyUse'?'candy':capability)??null:null,build};
-  });return {build,capabilities};
+  });
+  const phase=disposed?'disposed':finished?'complete':started?'checking':misses?'cache':'idle';
+  return {build,capabilities,phase};
  };
- const dispose=()=>{disposed=true;epoch++;profiles=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
+ const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
  // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。
  const recheck=()=>{if(!disposed&&!finished&&!started&&misses>0&&Date.now()>=retryAt){void verifyLocal();}return snapshot();};
  const observeTrade=(account,raw,views,cfg)=>{
@@ -573,7 +591,7 @@ root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 // are persisted. Never call tick/lay/open/hatch; server outcomes stay unknown until confirmed.
 (function(root){
 'use strict';
-const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
+const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417']), nn=n=>Number.isSafeInteger(n)&&n>=0, id=n=>nn(n)&&n>0,
  uid=s=>typeof s==='string'&&s.length>0&&s.length<=128, prob=n=>Number.isFinite(n)&&n>=0&&n<=1,
  bad=(reason,eggId=null)=>({known:false,eggId,familyKey:null,owned:null,cap:null,remaining:null,reason}),
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
