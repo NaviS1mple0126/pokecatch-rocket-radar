@@ -81,11 +81,11 @@ function extract(zip, stage) {
   const stageRoot = fs.realpathSync(stage);
   // 调用系统.NET ZIP库。路径通过环境变量传递，不拼接进PowerShell代码。
   const code = '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:PCG_UPDATE_ZIP); try {' +
-    '$total=0L; $seen=New-Object "System.Collections.Generic.HashSet[string]" ([StringComparer]::OrdinalIgnoreCase); ' +
+    '$base=[IO.Path]::GetFullPath($env:PCG_UPDATE_STAGE).TrimEnd([char[]]@([char]92,[char]47)); $prefix=$base+[IO.Path]::DirectorySeparatorChar; $total=0L; $seen=New-Object "System.Collections.Generic.HashSet[string]" ([StringComparer]::OrdinalIgnoreCase); ' +
     'if($z.Entries.Count -gt 500){throw "Too many entries"}; ' +
     'foreach($e in $z.Entries){$n=$e.FullName; if($n.Contains([string][char]92) -or $n.StartsWith("/") -or $n.Contains(":") -or ($n.Split("/") -contains "..") -or ((($e.ExternalAttributes -shr 16) -band 61440) -eq 40960)){throw "Unsafe ZIP path"}; ' +
     'if($n.EndsWith("/")){continue}; if(!$seen.Add($n)){throw "Duplicate ZIP path"}; $total+=$e.Length; if($total -gt 83886080 -or $e.Length -gt 41943040){throw "ZIP too large"}; ' +
-    '$p=[IO.Path]::GetFullPath([IO.Path]::Combine($env:PCG_UPDATE_STAGE,$n)); if(!$p.StartsWith($env:PCG_UPDATE_STAGE+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw "Path escaped"}; ' +
+    '$p=[IO.Path]::GetFullPath([IO.Path]::Combine($base,$n)); if(!$p.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)){throw ("Path escaped entry={0}; base={1}; actual={2}" -f $n,$base,$p)}; ' +
     '[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p)) | Out-Null; [IO.Compression.ZipFileExtensions]::ExtractToFile($e,$p,$false) }} finally {$z.Dispose()}';
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
     env: { ...process.env, PCG_UPDATE_ZIP: path.resolve(zip), PCG_UPDATE_STAGE: stageRoot }, windowsHide: true, encoding: 'utf8', timeout: 60000

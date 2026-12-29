@@ -5,10 +5,19 @@ module.exports=async({controls,call,game,session,temp,root,extension,origin,atta
   assert(path.resolve(extension).startsWith(path.resolve(temp)+path.sep));
   const oldVersion=JSON.parse(fs.readFileSync(path.join(root,'manifest.json'))).version,newVersion=require('../manifest.json').version;
   assert.notEqual(oldVersion,newVersion,'请用 --root=6.5.9基线目录启动升级验收');
-  const oldPack=require(path.join(root,'scripts/package.cjs')).pack(root,path.join(temp,'old-package'));
-  const newPack=require('./package.cjs').pack(candidate,path.join(temp,'new-package'));
+  // 历史打包器保持原字节，在真实规范临时目录重打包（历史发布CI也是独立目录）；不从候选HEAD恢复旧清单。
+  const priorTemp={TEMP:process.env.TEMP,TMP:process.env.TMP};
+  let oldPack,newPack;
+  try {
+    process.env.TEMP=process.env.TMP=fs.realpathSync(temp);
+    oldPack=require(path.join(root,'scripts/package.cjs')).pack(root,path.join(temp,'old-package'));
+    newPack=require('./package.cjs').pack(candidate,path.join(temp,'new-package'));
+  } finally {
+    for(const [k,v] of Object.entries(priorTemp))if(v===undefined)delete process.env[k];else process.env[k]=v;
+  }
   const oldStage=path.join(temp,'old-stage'),newStage=path.join(temp,'new-stage');
-  core.extract(oldPack.zip,oldStage);core.extract(newPack.zip,newStage);
+  try {core.extract(oldPack.zip,oldStage);}catch(e){throw Error('旧版包解压：'+e.message);}
+  try {core.extract(newPack.zip,newStage);}catch(e){throw Error('候选包解压：'+e.message);}
   const id=await controls('chrome.runtime.id'),save=await game('localStorage.getItem("gachamon-save-v1")');
   const seed=await controls(`(()=>{const s=PCG_SAVE.read(),scope=s.trainer.since+':'+s.trainer.id+'|all',hash=PCG_BERRIES.scope(s);
     const job={kind:'post',uid:'upgrade-fixture',give:10,want:1,receive:1,tier:0,walletKey:'all',fee:75},plan={scope,day:'date',resetAt:100000,maxCost:75,maxLoss:0,maxAttempts:1,allowCancel:false,jobs:[job]},

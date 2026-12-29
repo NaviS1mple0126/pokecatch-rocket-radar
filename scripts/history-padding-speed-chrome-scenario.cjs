@@ -1,6 +1,6 @@
 // 真实 Chrome 公开原包/原生 UI、合成普通野战与生产 MAIN/隔离桥；只测本机内存，不触及真实账号。
 'use strict';
-async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors}){
+async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding}){
  T.Perf.set('capture',false); // 合成原生设置，随后验证玩家确实选择了与原值不同的动画。
  const before=Object.fromEntries(T.Perf.ANIM.map(k=>[k,T.Perf.get(k)])),keys=['atk','capture','evo','intro','reward','alive','banner'];
  const K=500,scope=N.liveScope(),host=document.createElement('div');host.id='pc-hud';host.innerHTML=PCG_HUD_UI.markup;
@@ -52,6 +52,58 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  expect(node,'真实章节没有可重复普通草格');a.nodes=Array.from({length:60},()=>JSON.parse(JSON.stringify(node)));
  a.node=0;a.battle=null;a.pending=null;a.paused=true;a.speed=Math.max(...T.CONFIG.SPEEDS);
  const window=()=>({scope,K,base:s.wildN,chapter:a.chapter,runs:a.runs,margin:60,allow:true});
+ // UI.modal 在两份原包都使用同一个 Promise 队列。先在原生暂停时验证实际齿轮→Animations→关闭，
+ // 再在学习运行期间从同一原生齿轮进入；不跳过队列，不替换 Options.open，不清空其他弹窗。
+ const modal=$('modal-root'),gear=$('options-btn'),modalTrace=[],optionPromises=[];
+ const modalState=()=>({page:T.App.current,K:s.wildN,chapter:a.chapter,node:a.node,battle:a.battle?.kind,paused:a.paused,pending:!!a.pending,
+  focus:document.hasFocus(),hidden:document.hidden,learning:controller.learningActive,status:$('pc-padding-speed-status').textContent,
+  root:modal&&{className:modal.className,display:getComputedStyle(modal).display,rect:modal.getBoundingClientRect().toJSON(),children:[...modal.children].map(el=>({className:el.className,text:el.textContent.slice(0,180)}))},
+  optionPage:modal?.querySelector('.opt-modal .gd-item.on')?.dataset.p||null,options:[...modal.querySelectorAll('.opt-modal [data-sw]')].map(el=>el.dataset.sw),promises:optionPromises.map(x=>({...x}))});
+ expect(modal&&gear&&optionsBinding&&typeof T.Options.open==='function','真实原生齿轮或 Options 入口缺失');
+ if(!gear.onclick)gear.onclick=()=>T.Options.open(); // 正式启动省略的原生唯一绑定，由原包核实。
+ const open=gear.onclick;
+ gear.onclick=function(event){
+  const observation={trusted:event.isTrusted,called:performance.now(),state:'pending'};optionPromises.push(observation);
+  try{const result=open.call(this,event);Promise.resolve(result).then(()=>{observation.state='closed';},error=>{observation.state='rejected';observation.error=String(error?.stack||error);});return result;}
+  catch(error){observation.state='threw';observation.error=String(error?.stack||error);throw error;}
+ };
+ const observe=new MutationObserver(()=>{const snap=modalState(),stamp=JSON.stringify([snap.root?.className,snap.root?.children,snap.optionPage]);if(modalTrace.at(-1)?.stamp!==stamp)modalTrace.push({stamp,at:performance.now(),...snap});});
+ observe.observe(modal,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
+ const beat=()=>{controller.learningPulse(window());controller.render(null);};
+ const during=async(work,keep)=>{
+  if(!keep)return work();
+  let done=false,value,error;void Promise.resolve().then(work).then(r=>{value=r;done=true;},e=>{error=e;done=true;});
+  while(!done){beat();await sleep(60);}
+  if(error)throw error;return value;
+ };
+ const waitNative=async(selector,keep)=>{
+  for(let i=0;i<100;i++){
+   const target=modal.querySelector(selector);if(target&&target.isConnected)return target;
+   if(optionPromises.at(-1)?.state==='rejected'||optionPromises.at(-1)?.state==='threw')break;
+   if(keep)beat();await sleep(60);
+  }
+  throw Error('等待实际原生模态 '+selector+' 未出现 '+JSON.stringify({current:modalState(),trace:modalTrace.slice(-6)}));
+ };
+ const openAnimation=async keep=>{
+  expect(!modal.classList.contains('open'),'原生 Options 打开前已有其他模态，禁止移除或跳过 '+JSON.stringify(modalState()));
+  host.hidden=true;
+  await during(()=>trustedInput(gear),keep);
+  const attempt=optionPromises.at(-1);expect(attempt?.trusted===true,'实际齿轮未收到可信点击 '+JSON.stringify(modalState()));
+  await waitNative('.opt-modal .gd-nav',keep);
+  if(!modal.querySelector('.opt-modal [data-sw="capture"]')){
+   const tab=await waitNative('.opt-modal .gd-item[data-p="anim"]',keep);
+   await during(()=>trustedInput(tab),keep);
+  }
+  const target=await waitNative('.opt-modal [data-sw="capture"]',keep);
+  expect(modal.classList.contains('open')&&target.dataset.sw==='capture'&&modal.querySelector('.opt-modal .gd-item.on')?.dataset.p==='anim','未进入实际原生动画分类 '+JSON.stringify(modalState()));
+  return target;
+ };
+ // 暂停中的真实齿轮预检不会修改动画。用正常关闭按钮让原生队列完成，记住 Animations 页。
+ await openAnimation(false);
+ await trustedInput(await waitNative('.opt-modal .dc-x',false));
+ for(let i=0;i<100&&(modal.classList.contains('open')||optionPromises.at(-1)?.state!=='closed');i++)await sleep(30);
+ expect(!modal.classList.contains('open')&&optionPromises.at(-1)?.state==='closed'&&T.Perf.ANIM.every(k=>T.Perf.get(k)===before[k]),'原生齿轮预检未完整关闭或意外修改动画 '+JSON.stringify(modalState()));
+ host.hidden=false;scrollTo(0,0);
  // 探测只启动实际源/运行兼容核验；在原生暂停期间不会关动画。
  for(let i=0;i<150;i++){
   N.paddingSpeed('paddingSpeedPrepare',{...window(),token:'chrome-source-check-001'});
@@ -98,15 +150,16 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   await toggleSpeed(true);
   for(let i=0;i<140&&!controller.learningActive;i++){controller.learningPulse(window());controller.render(null);await sleep(80);}
   expect(controller.learningActive,'手动设置恢复验证的第二次学习未启动');
-  host.hidden=true;void T.Options.open('anim');let target;
-  for(let i=0;i<100&&!target;i++){await sleep(60);target=document.querySelector('.opt-modal [data-sw="capture"]');}
-  expect(target,'实际原生捕获动画开关未找到');await trustedInput(target);await sleep(0);
-  for(let i=0;i<50&&T.Perf.get('capture')!==true;i++)await sleep(20);
-  controller.learningPulse(window());controller.render(null);await sleep(200);
-  expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复');
-  expect(!controller.learningActive&&memory.size===0,'原生单项修改后速度任务或恢复记录未正常退出');
-  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
+  const target=await openAnimation(true);
+  expect(controller.learningActive&&T.Perf.get('capture')===false&&!keys.some(k=>T.Perf.get(k)!==false),'原生齿轮打开期间学习租约或临时偏好失效 '+JSON.stringify(modalState()));
+  // 点击真实原生行，必须由捕获阶段可信事件及原生 Perf.set 触发恢复；不直接调用 Perf.set。
+  const originalRecord=memory.size;
+  await during(()=>trustedInput(target),true);
+  for(let i=0;i<100&&(T.Perf.get('capture')!==true||controller.learningActive||memory.size!==0);i++){beat();await sleep(30);}
+  expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复 '+JSON.stringify(modalState()));
+  expect(originalRecord===1&&!controller.learningActive&&memory.size===0&&replies.some(r=>r.override===true&&r.done===true&&r.before?.capture===true),'原生单项修改后速度任务或恢复记录未正常退出 '+JSON.stringify({current:modalState(),replies:replies.slice(-8)}));
+  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,optionsBinding,modalTrace,optionPromises,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
    finalK:s.wildN,prefsRestored:true,manualSingleKeyKept:'capture',storageTrace,actualGameLoop:true,fixture:'原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS',inits,initErrors};
- }finally{check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
+ }finally{observe.disconnect();gear.onclick=open;check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
 }
 module.exports={historicalPaddingSpeedScenario};

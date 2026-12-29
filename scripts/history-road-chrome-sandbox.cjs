@@ -145,7 +145,11 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
        const receive=e=>{if(e.source===parent&&e.data?.type==='history-screenshot-done'&&e.data.token===token){clearTimeout(timer);removeEventListener('message',receive);resolve();}};
        addEventListener('message',receive);send({screenshotProbe:{label}});
       });
-      stage='实际原生战斗节奏与速度学习';T.App.__historyFreeze();return await paddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors});}
+      stage='实际原生战斗节奏与速度学习';T.App.__historyFreeze();
+      // 正式启动同时绑定齿轮入口和在线流程。隔离测试只恢复已经在原包中核实的这一条原生绑定。
+      const optionsBindings=Array.from(raw.matchAll(/[A-Za-z_$][\w$]*\("#options-btn"\)\.onclick=\(\)=>[A-Za-z_$][\w$]*\.Options\.open\(\)/g));
+      expect(optionsBindings.length===1,'历史原生齿轮绑定未唯一核实');
+      return await paddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding:optionsBindings[0][0]});}
     if(['nursery-ui','nursery-direct'].includes(data.mode)){stage='真实原生培育屋UI入口与原生回执';return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     if(['nature-local','nature-purchase'].includes(data.mode)){stage='真实原生本地性格授权及原生保存';return await growthScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     if(data.mode==='evolution-clock'){stage='真实原生自然昼夜与昨日/今日日界';return await evolutionClockScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},clockTrace:()=>({...clockAudit}),inits,initErrors});}
