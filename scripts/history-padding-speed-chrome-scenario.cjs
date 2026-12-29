@@ -14,11 +14,29 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  const layout=()=>({view:view.current,mode:$('pc-padding-mode').value,checked:check.checked,disabled:check.disabled,chapterHidden:$('pc-padding-chapter-field').hidden,fieldsHidden:$('pc-padding-fields').hidden,status:$('pc-padding-speed-status').textContent,control:visibility(check),说明:visibility($('pc-padding-speed-status'))});
  const visible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0;};
  const memory=new Map(),storageTrace=[],storage={get:async k=>memory.has(k)?{[k]:memory.get(k)}:{},set:async obj=>{for(const [k,v] of Object.entries(obj)){memory.set(k,structuredClone(v));storageTrace.push('persist');}},remove:async k=>{memory.delete(k);storageTrace.push('remove');}};
- const controller=PCG_PADDING_UI.bind({get:()=>null,name:()=>'',changed:()=>{},changedLearning:()=>{},
+ let learningChanges=0;const inputTrace=[];
+ const controller=PCG_PADDING_UI.bind({get:()=>null,name:()=>'',changed:()=>{},changedLearning:()=>{learningChanges++;},
   learningOptions:{bridge:N,storage,exclusive:fn=>fn(),origin:'https://pokecatch-online.netlify.app'}});
+ // Chrome 的 checkbox 激活先触发 click，再由默认行为派发 input/change。
+ // 禁止在真实 change 之前 render 旧偏好，否则会把尚待提交的 checked 覆盖回去。
+ for(const type of ['click','input','change'])check.addEventListener(type,event=>inputTrace.push({type,trusted:event.isTrusted,checked:check.checked,preference:controller.settings().speedLearning,learningChanges}));
+ const toggleSpeed=async expected=>{
+  const start=inputTrace.length,changes=learningChanges;
+  expect(check.checked!==expected&&controller.settings().speedLearning!==expected,'测试开关前状态不是预期反值 '+JSON.stringify(layout()));
+  await trustedInput(check);
+  // 让真实 click 激活的默认行为及其 change 监听完整结束，而不是用脚本设置 checked 或手动触发 onchange。
+  for(let i=0;i<100;i++){
+   await sleep(20);
+   if(inputTrace.slice(start).some(x=>x.type==='change'&&x.trusted&&x.checked===expected)&&learningChanges===changes+1&&controller.settings().speedLearning===expected)break;
+  }
+  const observed=inputTrace.slice(start),proof={expected,ui:check.checked,preference:controller.settings().speedLearning,callbackDelta:learningChanges-changes,observed};
+  expect(check.checked===expected&&controller.settings().speedLearning===expected&&learningChanges===changes+1&&observed.some(x=>x.type==='change'&&x.trusted&&x.checked===expected),'可信点击未提交真实设置 change '+JSON.stringify({proof,layout:layout()}));
+  controller.render(null);
+  expect(check.checked===expected&&controller.settings().speedLearning===expected,'真实 change 后重绘未保留偏好 '+JSON.stringify({proof,layout:layout()}));
+ };
  controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.render(null);await controller.learningReady;
  expect(visible(check)&&visible($('pc-padding-speed-status')),'首页共享赶路控件被隐藏 '+JSON.stringify(layout()));
- await trustedInput($('pc-road-settings-open'));await trustedInput($('pc-road-pref-route'));
+ await trustedInput($('pc-road-settings-open'));await sleep(0);await trustedInput($('pc-road-pref-route'));await sleep(0);
  expect(view.current==='settings'&&!$('pc-road-pref-route-page').hidden,'未通过实际设置入口进入赶路偏好 '+JSON.stringify(layout()));
  const defaultLayouts=[];
  for(const mode of ['giant','custom','speed']){
@@ -26,7 +44,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   const proof=layout();defaultLayouts.push(proof);
   expect(!check.checked&&!check.disabled&&visible(check)&&visible($('pc-padding-speed-status'))&&proof.status.includes('默认关闭')&&proof.chapterHidden===(mode!=='custom'),'实际赶路设置未显示默认关说明 '+JSON.stringify(proof));
  }
- await captureUi('default-off');await trustedInput(check);controller.render(null);expect(check.checked&&controller.settings().speedLearning,'可信点击未开启真实新设置 '+JSON.stringify(layout()));
+ await captureUi('default-off');await toggleSpeed(true);
  await captureUi('enabled');
  const A=T.Adventure,s=game.S;expect(A.setChapter(1)===true,'实际原生普通章节初始化失败');
  // 合成路线：使用原生生成的普通草格数据重复，保证长时间观察不误进馆主/活动；原生战斗及计时函数未改。
@@ -73,19 +91,21 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   expect(after.steps>=4,'未取得真实原生后台学习后速度');
   const speedGainVerified=Number.isFinite(after.medianStepMs)&&Number.isFinite(baseline.medianStepMs)&&after.medianStepMs<baseline.medianStepMs*.95;
   // 游戏速度实际测量与页面保护分项报告；没有实测增益不能把选项称为已提升速度。
-  await trustedInput(check);controller.render(null);expect(!check.checked,'真实关闭开关未生效');await sleep(200);expect(keys.every(k=>T.Perf.get(k)===before[k])&&T.Perf.ANIM.every(k=>T.Perf.get(k)===before[k]),'实际原生动画未原样恢复');
+  await toggleSpeed(false);await sleep(200);expect(keys.every(k=>T.Perf.get(k)===before[k])&&T.Perf.ANIM.every(k=>T.Perf.get(k)===before[k]),'实际原生动画未原样恢复');
   expect(memory.size===0,'原生恢复后扩展记录未清理');
   // 再次明确开启，只测试真实原生 Options 可信单项事件。capture 原本关闭，玩家本次开启，
   // 其余被临时关闭的项目必须恢复，不能全部永久关闭或覆盖玩家这一项。
-  await trustedInput(check);controller.render(null);
+  await toggleSpeed(true);
   for(let i=0;i<140&&!controller.learningActive;i++){controller.learningPulse(window());controller.render(null);await sleep(80);}
   expect(controller.learningActive,'手动设置恢复验证的第二次学习未启动');
   host.hidden=true;void T.Options.open('anim');let target;
   for(let i=0;i<100&&!target;i++){await sleep(60);target=document.querySelector('.opt-modal [data-sw="capture"]');}
-  expect(target,'实际原生捕获动画开关未找到');await trustedInput(target);controller.learningPulse(window());controller.render(null);await sleep(200);
+  expect(target,'实际原生捕获动画开关未找到');await trustedInput(target);await sleep(0);
+  for(let i=0;i<50&&T.Perf.get('capture')!==true;i++)await sleep(20);
+  controller.learningPulse(window());controller.render(null);await sleep(200);
   expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复');
   expect(!controller.learningActive&&memory.size===0,'原生单项修改后速度任务或恢复记录未正常退出');
-  return {strict:true,speedGainVerified,defaultLayouts,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
+  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
    finalK:s.wildN,prefsRestored:true,manualSingleKeyKept:'capture',storageTrace,actualGameLoop:true,fixture:'原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS',inits,initErrors};
  }finally{check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
 }
