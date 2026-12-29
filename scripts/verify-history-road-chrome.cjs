@@ -3,6 +3,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'),{historicalRoadSandbox}=require('./history-road-chrome-sandbox.cjs');
+const {historicalNurseryScenario}=require('./history-nursery-chrome-scenario.cjs');
 const root=path.resolve(__dirname,'..'),delay=ms=>new Promise(r=>setTimeout(r,ms)),digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const hashes=new Set([
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
@@ -29,7 +30,7 @@ function parentHarness(){
     const timer=setTimeout(()=>finish({error:'不透明沙盒超时'}),120000);
     const receive=e=>{if(e.source!==frame.contentWindow||e.origin!=='null'||e.data?.token!==token)return;finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});};
     addEventListener('message',receive);
-    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main},'*'),{once:true});
+    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,mode:config.mode},'*'),{once:true});
     document.body.append(frame);
    });
    rows.push(row);window.historyProgress=rows;
@@ -37,7 +38,8 @@ function parentHarness(){
   return rows;
  };
 }
-function prepare(temp,bootPath,vendorPath,appPaths){
+function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
+ assert(['road','nursery'].includes(mode));
  const vendor=readAsset(vendorPath,'vendor-supabase'),apps=appPaths.map(f=>readAsset(f,'app')),boot=fs.readFileSync(bootPath);
  assert(boot.length<1000000);const bootText=new TextDecoder('utf-8',{fatal:true}).decode(boot);
  const templates=[...bootText.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m=>/<div\s+id="app"/.test(m[1]));
@@ -53,6 +55,7 @@ function prepare(temp,bootPath,vendorPath,appPaths){
  for(const a of [vendor,...apps])fs.writeFileSync(p('history-data/'+a.name),a.source);
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
+ if(mode==='nursery')modules.push('form-display.js','nursery-monitor.js');
  const copy=(list)=>list.map((name,i)=>{
   let source=fs.readFileSync(path.join(root,name),'utf8');
   // 唯一测试改动：给同源/顶页 transport 的生产根对象绑定隔离页面代理。生产权限谓词与业务字节不变。
@@ -61,14 +64,15 @@ function prepare(temp,bootPath,vendorPath,appPaths){
   const dest=(list===main?'main-':'module-')+i+'.txt';fs.writeFileSync(p('history-data/'+dest),source);return dest;
  });
  fs.writeFileSync(p('history-sandbox.html'),'<!doctype html><meta charset="utf-8"><title>隔离历史路闪</title><script src="history-sandbox.js"></script>');
- fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')();');
+ fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+');');
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
- return {extension,bootSha:digest(boot),vendorSha:vendor.sha,config:{vendor:vendor.name,apps:apps.map(({name,sha})=>({name,sha})),modules:copy(modules),main:copy(main)}};
+ return {extension,bootSha:digest(boot),vendorSha:vendor.sha,config:{mode,vendor:vendor.name,apps:apps.map(({name,sha})=>({name,sha})),modules:copy(modules),main:copy(main)}};
 }
 async function main(){
  const [bootPath,vendorPath,...apps]=process.argv.slice(2);assert(bootPath&&vendorPath&&apps.length,'需要公开 boot、vendor 和至少一个历史 app');
- const temp=fs.mkdtempSync(path.join(os.tmpdir(),'pcg-road-history-')),prepared=prepare(temp,bootPath,vendorPath,apps);
+ const mode=process.env.PCG_HISTORY_MODE||'road';
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'pcg-history-'+mode+'-')),prepared=prepare(temp,bootPath,vendorPath,apps,mode);
  const {extension,config}=prepared;
  if(process.env.PCG_HISTORY_PREPARE_ONLY==='1'){
   console.log('HISTORY_ROAD_PREPARED',JSON.stringify({directory:temp,config,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha}));return;
@@ -92,7 +96,7 @@ async function main(){
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
   const rows=await evaluate('runHistory('+JSON.stringify(config)+')');
-  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,rows};
+  const report={fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,rows};
   const file=process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json');fs.writeFileSync(file,JSON.stringify(report,null,2));
   console.log('HISTORY_ROAD_REPORT',file,JSON.stringify(report));await call('Browser.close');assert(rows.every(r=>r.result?.strict===true),'尚无完整历史正向证据');
  }finally{ws?.close();browser.kill();console.log('隔离测试目录：'+temp);}

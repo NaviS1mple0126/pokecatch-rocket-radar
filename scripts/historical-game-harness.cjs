@@ -15,7 +15,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,cloudMigration=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
@@ -51,7 +51,22 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  }
 
  c.raw=new TextDecoder('utf-8',{fatal:true}).decode(raw);c.save=JSON.stringify(fixture);c.build=sha.slice(0,10);
+ if(cloudMigration){
+  // 只有固定 ce02 原包及原样业务副本允许该探针；本机合成账号/内存 fake client。
+  // 不替换迁移、提交、回执或本地落盘逻辑。不执行实际登录或远程请求。
+  assert(sha.startsWith('ce02d6d06a')&&originalBusiness&&fullModules,'Cloud 探针仅支持已定位原包');
+  const at=c.raw.indexOf('.Cloud=function(){'),end=c.raw.indexOf('return Gi}()',at);
+  assert(at>=0&&end>at&&end-at<100000,'Cloud 私有闭包锚点变化');
+  assert(c.raw.slice(at,end).includes('function un(Me,da,Ha,Bs,yn,Un,u){if(Me.error?.message!=="moved"||Me.status!==503||X?.id!==u)return Me;'),'迁移函数锚点变化');
+  c.raw=c.raw.slice(0,end)+
+   'Gi.__migrationFixture={attach:(client,id)=>{T=client;X={id};Oo=id;rt=!0;St=!0;Et=!1;dt(!1)},switchOwner:id=>{X=id?{id}:null},mode:na,recover:un,submit:dn,active:()=>!!Pt,binding:()=>({owner:X?.id??null,baseOwner:$t()?.user??null,base:$t()?.base??null})};'+
+   c.raw.slice(end);
+ }
+
  run('specializeRaid=x=>x;const runtime=boot('+(fullModules?'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)':'raw')+',save);runtime.restore(save);');
- return {sha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))}};
+ return {sha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))},
+  // Promise jobs are drained by the same isolated VM. No host callbacks/objects are supplied.
+  startAsync(source){run('globalThis.__historyAsync=null;Promise.resolve().then(()=>('+source+')).then(v=>{globalThis.__historyAsync=JSON.stringify({value:v})},e=>{globalThis.__historyAsync=JSON.stringify({error:String(e?.stack||e)})})');},
+  finishAsync(){const answer=run('globalThis.__historyAsync');assert(answer,'隔离异步操作未完成');const r=JSON.parse(answer);assert(!r.error,r.error);return r.value;}};
 }
 module.exports={openHistoricalGame};

@@ -78,3 +78,27 @@ node --expose-internals scripts/audit-read-closures.cjs --sections history\app.a
 生产放开前需新增能力独立合同，证明 F 的构造/导出与 Se/Mt 的同源绑定且无未审写入、证明私有 DEX 与 POKEDEX/REGIONS 仍为真实原生来源，核对 evoScan 同步缓存生命期与 inSandbox 的真实闭包，再进行能力级源变异与真实浏览器入口检查。保存写、成长执行、训练、购物、属性加成均不应从这个只读合同获权。若 UI 显示有限子集，必须将“仅已核实的简单等级进化”与“全部进化提示”区别，未证明 bonus 不应标为真，零个狭义候选不能解释为没有任何可进化精灵。当前有意保持 ce02 进化读取暂停，未新增生产权限、版本登记或发布动作。
 
 复跑：`node scripts/verify-history-growth.cjs --simple history\app.443c0fff1a.js history\app.a01ad7ce1a.js history\app.a8d6877e98.js history\app.a1d85fb417.js history\app.ce02d6d06a.js`。证据见 `800-history-growth-simple.jsonl`。
+
+### ce02 云保存迁移原生异步回执专项
+
+固定 SHA 的原样 Game（业务函数未替换）及 Cloud 副本新增测试专用闭包钩子。只注入内存合成 Cloud client/账号、校时输入、字节字符串转换和等待点；实际 Game.useItem、Game.save/load、Cloud 的提交入口 dn、迁移 un、blob 提交 Ys、响应 Ln、SaveWire 与 SaveBlob 的原生 JavaScript gzip/full 逻辑均运行。直接用原生 SaveBlob.openNow 解开 fake client 接收到的 blob；核对同账号训练家字段、UID、等级、库存和 pushId，不模拟成功数据消费。启动脚本仍移除，环境禁止网络且未使用玩家存档。
+
+|场景|实际原生行为|
+|---|---|
+|一次本地消费、原生 load|合成 UID Lv20/4 颗神奇糖果，消费后 Lv21/3；训练家 id/since、库存及 UID 重载一致。|
+|相同账号，旧回复 moved/503|一次旧 upsert，迁移到一次 blob_sync；原生 SaveWire 重打包/原生 gzip 解码所得实际等级/库存一致，原 pushId 完全保留；在途第二次 submit 共享同一回执，没有再发请求；真正回执成功后 pushedAt 推进。|
+|旧路径直接成功|一次请求，不迁移。|
+|消息或 HTTP 状态不匹配、原生 blob 模式禁用|均仅一次旧请求，不迁移；失败且 pushedAt 不推进。|
+|旧回复到达前改变合成 Cloud owner|不进入迁移，不为新账号提交第二次。|
+|完成原生压缩、blob 发送前改变合成 Cloud owner|原生现有 owner 复核拒绝发送，不推进确认时间。|
+|blob 迁移请求失败|一旧一新共两次请求，返回 false、Cloud.saveState=error、pushedAt 不推进；原生 Game.load 后仍 Lv21/3，未再喂糖。|
+|**blob 已发送，旧成功回复到达前改变合成 Cloud owner（故障留出）**|旧回执仍返回 true，pushedAt 推进，云绑定记录接受当前新 owner 与旧回复的 base。此为刻意通过测试钩子修改私有 owner 的边界实验，未走真实 SDK 登录/登出；不能认定玩家实际出现串号，也不能由此删除游戏原生同步或保护。|
+
+最后一个留出定位了独立云合同的必要性。源中 Ys 在原生压缩后发送前检查 X.id；成功结算时其内部 blob 缓存更新亦检查旧/当前账号。但外层 dn 的通用最终回复处理记录新的云 base 时并非同一处检查。原生 SDK auth 回调存在变更 X 的逻辑；原生手动登出先等待提交或 5 秒超时再 signOut。是否在真实浏览器生命周期及跨标签条件中可出现实验的交错尚未验证，仍须使用合成账号真实 SDK 事件、等待和云端回读验证，不夸大源观察。
+
+**局部合同的最小实现边界，不发放未知构建写权限：**
+
+- `local write outcome`：绑定一次用户授权、游戏构建、同一账户范围（trainer.id/since）与原生唯一 UID/getMon、原始读数、目标/道具、有效上限；单次原生调用后精确核对预期等级/经验/扣量，核实保存失败状态及同份有效存档的回读。成功仅说明本地动作确实完成，未知或不一致不可重发同一动作。
+- `cloud sync readiness`：独立以原生账号/会话世代、首次发送的 pushId、提交序列、当前存档归属及对应云回复为证明。仅同一原始请求的成功回执，以及当前账号和已提交存档仍匹配，才能确认云同步；Cloud.saveState=ok/pushedAt 单独不足。迁移内部同 pushId 运输并不等价于再次执行培养。若缺少安全可读的请求/世代接口，不拦截游戏网络、不复制登录凭据，也不以本地入账推断云端成功。真实浏览器/SDK 断线、登入、超时及多标签故障场景未通过之前，保持未知写暂停。
+
+复跑：`node scripts/verify-history-growth.cjs --cloud history\app.ce02d6d06a.js`。见 `800-history-growth-cloud.jsonl`。真实服务端响应、压缩的浏览器流式分支、增量 blob、旧版服务器回放/真实客户端跨标签均不在此实验内；这不是完整 8.0.0 兼容验收。

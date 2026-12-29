@@ -209,6 +209,92 @@ function simpleTest(file){
  const {sha,runJSON}=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true});
  console.log(JSON.stringify({sha,...runJSON('('+simpleEvolutionExperiment.toString()+')()')}));
 }
+// ce02 的实际原生云提交/迁移及旧回执边界。无网络，仅内存合成账号、受控 fake client。
+// 模拟环境没有浏览器 TextEncoder/base64；补齐最小字节转换，仍使用游戏原生 SaveBlob.make/openNow。
+async function cloudExperiment(){
+ const check=(v,m)=>{if(!v)throw Error(m)},g=T.Game,h=T.Cloud.__migrationFixture;
+ globalThis.TextEncoder=class{encode(text){return Uint8Array.from(unescape(encodeURIComponent(String(text))),s=>s.charCodeAt(0))}};
+ globalThis.TextDecoder=class{decode(bytes){return decodeURIComponent(escape(String.fromCharCode(...bytes)))}};
+ const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+ globalThis.btoa=s=>{let z='';for(let i=0;i<s.length;i+=3){let n=(s.charCodeAt(i)<<16)|(s.charCodeAt(i+1)<<8)|s.charCodeAt(i+2);z+=chars[n>>>18]+chars[n>>>12&63]+(i+1<s.length?chars[n>>>6&63]:'=')+(i+2<s.length?chars[n&63]:'=')}return z};
+ globalThis.atob=s=>{let z='',n=0,b=0;for(const c of s){if(c==='=')break;n=n*64+chars.indexOf(c);b+=6;if(b>=8){b-=8;z+=String.fromCharCode(n>>>b&255);n&=(1<<b)-1}}return z};
+ const uid='fixtureA',key='rare-candy';g.S.items[key]=4;
+ const before={id:g.S.trainer.id,since:g.S.trainer.since,level:g.getMon(uid).level,stock:g.itemCount(key)};
+ check(g.useItem(uid,key)&&!g.saveFailed,'本地一次实际喂糖没有成功');g.load();
+ const local=()=>({id:g.S.trainer.id,since:g.S.trainer.since,level:g.getMon(uid).level,stock:g.itemCount(key)});
+ const after=local();check(after.level===before.level+1&&after.stock===before.stock-1&&after.id===before.id&&after.since===before.since,'本地实际回读错误');
+ const retained=()=>check(JSON.stringify(local())===JSON.stringify(after),'云回复不应重复消费或更换本地个体');
+ // 输入“校时完成”受控；不改 Cloud 模式转移、提交和回执函数。
+ Object.defineProperty(T.Clock,'sure',{configurable:true,get:()=>true});
+ const successAt='2026-12-29T00:00:00.000Z',moved={error:{message:'moved'},status:503};
+ const good={data:{head:{},wrote:{updated_at:successAt},blob:true},status:200};
+ const oldGood={data:[{updated_at:successAt}],status:200};
+ const clone=x=>JSON.parse(JSON.stringify(x));let calls=[],oldReply=moved,blobReply=good,oldRelease=null,blobRelease=null,packRelease=null;
+ let waitOld=false,waitBlob=false,waitPack=false;
+ // fake client only implements the two native submission surfaces. Unexpected RPC throws; zero real network connector.
+ const fake={from(table){check(table==='saves','非受控 fake 表');return{upsert(payload){calls.push({kind:'old',owner:payload.user_id,id:payload.data.pushId,data:clone(payload.data)});
+  return{select(){return waitOld?new Promise(r=>{oldRelease=r}):Promise.resolve(clone(oldReply))}}}}},
+  rpc(name,p){check(name==='blob_sync','非受控 fake RPC');const packet=JSON.parse(T.SaveBlob.openNow(p.z));
+   calls.push({kind:'blob',id:p.id,packet,whole:p.w==='b'});return waitBlob?new Promise(r=>{blobRelease=r}):Promise.resolve(clone(blobReply))}};
+ const nativeMake=T.SaveBlob.make;
+ T.SaveBlob.make=async(...args)=>{const r=await nativeMake(...args);if(waitPack)await new Promise(done=>{packRelease=done});return r};
+ const state=()=>({mode:h.mode(),cloudState:T.Cloud.saveState,pushedAt:T.Cloud.pushedAt,active:h.active()});
+ const wait=async(pred,label)=>{for(let i=0;i<100&&!pred();i++)await Promise.resolve();check(pred(),'异步探针未到达 '+label)};
+ const prepare=(owner,old=moved,blob=good)=>{
+  retained();check(!h.active(),'前一个云提交未结束');runtime.clock.raidTime+=1000;
+  oldReply=old;blobReply=blob;calls=[];oldRelease=blobRelease=packRelease=null;waitOld=waitBlob=waitPack=false;
+  h.attach(fake,owner);check(!h.mode(),'应从旧传输模式开始');return T.Cloud.pushedAt;
+ };
+ const submit=()=>h.submit(true,true,{why:'compat-fixture'});
+ const summary=(result,oldPush)=>{
+  retained();const beforePush=calls[0]?.id;
+  for(const c of calls){const data=T.SaveWire.unpack(c.kind==='old'?c.data:c.packet);
+   check(data.trainer.id===after.id&&data.trainer.since===after.since&&data.mons.find(x=>x.uid===uid)?.level===after.level&&data.items[key]===after.stock,'原生传输个体/库存不同');
+   if(c.kind==='blob')check(c.whole&&c.id===beforePush&&c.packet.pushId===beforePush,'迁移未保留同一 pushId');
+  }
+  return {ok:result===true,calls:calls.map(x=>x.kind),pushIdPreserved:calls.length===2?true:null,clockAdvances:T.Cloud.pushedAt>oldPush,...state()};
+ };
+ const scenarios={};
+ let oldPush=prepare('fixture-cloud-A');waitOld=true;
+ const first=submit();await wait(()=>oldRelease,'首请求');const repeated=submit();oldRelease(clone(moved));
+ const result=await first,joined=await repeated;
+ check(result===true&&joined===true&&calls.length===2&&calls[0].kind==='old'&&calls[1].kind==='blob','同一个在途提交必须共享回执');
+ scenarios.moved503=summary(result,oldPush);check(scenarios.moved503.clockAdvances&&scenarios.moved503.cloudState==='ok','迁移成功未确认');
+ oldPush=prepare('fixture-cloud-B',oldGood);scenarios.oldSuccess=summary(await submit(),oldPush);check(scenarios.oldSuccess.ok&&calls.length===1&&!h.mode(),'旧写正常返回不得迁移');
+ for(const [label,response] of [['wrongStatus',{error:{message:'moved'},status:502}],['wrongMessage',{error:{message:'net'},status:503}]]){
+  oldPush=prepare('fixture-'+label,response);scenarios[label]=summary(await submit(),oldPush);
+  check(!scenarios[label].ok&&calls.length===1&&!scenarios[label].clockAdvances,'不匹配迁移响应不应重发');
+ }
+ oldPush=prepare('fixture-disabled');const enabled=T.CONFIG.SAVE_BLOB;T.CONFIG.SAVE_BLOB=false;
+ scenarios.blobDisabled=summary(await submit(),oldPush);T.CONFIG.SAVE_BLOB=enabled;
+ check(!scenarios.blobDisabled.ok&&calls.length===1&&!scenarios.blobDisabled.clockAdvances,'禁用原生 blob 不应迁移');
+ oldPush=prepare('fixture-before-owner');waitOld=true;
+ let pending=submit();await wait(()=>oldRelease,'旧响应等待');h.switchOwner('fixture-other-owner');oldRelease(clone(moved));
+ scenarios.ownerBeforeRecovery=summary(await pending,oldPush);check(!scenarios.ownerBeforeRecovery.ok&&calls.length===1&&!scenarios.ownerBeforeRecovery.clockAdvances,'旧账号响应不应为新账号迁移');
+ oldPush=prepare('fixture-pack-owner');waitPack=true;
+ pending=submit();await wait(()=>packRelease,'压缩后发送前');h.switchOwner('fixture-pack-other');packRelease();
+ scenarios.ownerBeforeBlobSend=summary(await pending,oldPush);
+ check(!scenarios.ownerBeforeBlobSend.ok&&calls.length===1&&!scenarios.ownerBeforeBlobSend.clockAdvances,'压缩期间换号后不得发送 blob');
+ oldPush=prepare('fixture-failure',moved,{error:{message:'net'},status:0});scenarios.failedMigration=summary(await submit(),oldPush);
+ check(!scenarios.failedMigration.ok&&calls.length===2&&!scenarios.failedMigration.clockAdvances&&scenarios.failedMigration.cloudState==='error','迁移失败不得确认');
+ g.load();retained();
+ scenarios.localAfterFailureReload={...local(),saveFailed:g.saveFailed};
+ // 单独合成“发送后换号”的异常槽。仅改内部 owner，未跑真实原生登录/登出。
+ // 检查真实旧回执会不会被纳入新 owner 的云绑定；不以此断言真实客户端发生串号。
+ oldPush=prepare('fixture-late-old');waitBlob=true;
+ pending=submit();await wait(()=>blobRelease,'blob 已发送、等待返回');
+ const oldOwner=h.binding().owner;h.switchOwner('fixture-late-new');blobRelease(clone(good));
+ scenarios.ownerAfterBlobSend={...summary(await pending,oldPush),oldOwnerWasDifferent:h.binding().owner!==oldOwner,
+  responseAttachedToCurrentOwner:h.binding().baseOwner===h.binding().owner&&h.binding().base===successAt};
+ check(scenarios.ownerAfterBlobSend.ok&&scenarios.ownerAfterBlobSend.responseAttachedToCurrentOwner,'预期的合成晚到回应边界发生变化，需重新审查');
+ T.SaveBlob.make=nativeMake;
+ return {localWriteOutcome:{before,after,reload:true},cloudSync:scenarios,networkUsed:false,grants:[],
+  limits:['合成客户端和账户切换槽','惰性浏览器/受控校时','原生 JavaScript gzip 全包分支；无真实服务、SDK 登出、原生浏览器或多标签']};
+}
+function cloudTest(file){
+ const {sha,startAsync,finishAsync}=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,cloudMigration:true});
+ startAsync('('+cloudExperiment.toString()+')()');console.log(JSON.stringify({sha,...finishAsync()}));
+}
 function test(file){
  const {sha,runJSON}=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,modules:['native-execution-compat.js','nature-forecast.js','nature-native.js','nursery-target-prediction.js','native-capabilities.js','candy-planner.js','candy-native.js','today-evolution-native.js']});
  const reads=runJSON('('+replay.toString()+')()');
@@ -286,4 +372,4 @@ function compare(paths){
  }
 }
 if(require.main===module){const args=process.argv.slice(2);assert(args.length,'须指定原包文件');
- if(args[0]==='--compare')compare(args.slice(1));else for(const f of args[0]==='--simple'?args.slice(1):args)try{(args[0]==='--simple'?simpleTest:test)(f)}catch(e){console.error(path.basename(f),e.message);process.exitCode=1}}
+ if(args[0]==='--compare')compare(args.slice(1));else for(const f of ['--simple','--cloud'].includes(args[0])?args.slice(1):args)try{(args[0]==='--simple'?simpleTest:args[0]==='--cloud'?cloudTest:test)(f)}catch(e){console.error(path.basename(f),e.message);process.exitCode=1}}

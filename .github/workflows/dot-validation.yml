@@ -8,7 +8,7 @@ concurrency:
   group: rocket-candidate-validation
   cancel-in-progress: false
 jobs:
-  road-native:
+  nursery-native:
     runs-on: windows-latest
     timeout-minutes: 35
     strategy:
@@ -16,8 +16,9 @@ jobs:
       matrix:
         build:
           - 'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f'
-          - '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682'
+          - 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
     env:
+      PCG_HISTORY_MODE: nursery
       NATIVE_SHA: ${{ matrix.build }}
     steps:
       - uses: actions/checkout@v4
@@ -57,17 +58,17 @@ jobs:
             }
             if (!$verified) { throw "Exact native bytes unavailable: $name" }
           }
-      - name: Historical native screen navigation and positive receipt
+      - name: Historical native nursery prediction and hatch receipt
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'native-history'
-          $env:PCG_HISTORY_ROAD_REPORT = Join-Path $env:RUNNER_TEMP 'road-history-chrome.json'
+          $env:PCG_HISTORY_ROAD_REPORT = Join-Path $env:RUNNER_TEMP 'nursery-history-chrome.json'
           $app = Join-Path $dir ('app.' + $env:NATIVE_SHA.Substring(0,10) + '.js')
           node --experimental-websocket scripts/verify-history-road-chrome.cjs "$dir/boot.pages.js" "$dir/vendor-supabase.8596965fe9.js" $app
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: road-history-report-${{ matrix.build }}
-          path: ${{ runner.temp }}/road-history-chrome.json
+          name: nursery-history-report-${{ matrix.build }}
+          path: ${{ runner.temp }}/nursery-history-chrome.json
           retention-days: 5

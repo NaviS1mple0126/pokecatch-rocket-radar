@@ -1,6 +1,6 @@
 // 测试专用脚本，序列化后在独立不透明源 Chrome 扩展沙盒执行。
 'use strict';
-function historicalRoadSandbox(){
+function historicalRoadSandbox(nurseryScenario){
  const expect=(x,m)=>{if(!x)throw Error(m)},realTimeout=window.setTimeout.bind(window),
    sleep=ms=>new Promise(r=>realTimeout(r,ms));
  let started=false,stage='隔离',token;
@@ -12,11 +12,18 @@ function historicalRoadSandbox(){
   let opaque=false;try{void parent.document}catch{opaque=true}
   expect(opaque&&location.protocol==='chrome-extension:','必须是无权限不透明源沙盒');
   const define=(obj,k,v)=>{Object.defineProperty(obj,k,{configurable:false,writable:false,value:v});expect(obj[k]===v,'隔离属性 '+k);};
-  const NativeDate=Date;
-  function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[anchor])):new NativeDate(anchor).toString();}
-  Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=()=>anchor;
+  const NativeDate=Date;let testNow=anchor;
+  function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[testNow])):new NativeDate(testNow).toString();}
+  Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=()=>testNow;
   define(window,'Date',ClockDate);
-  const seed=synthetic();define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
+  const seed=synthetic();
+  if(data.mode==='nursery'){
+    const mon=(id,uid,shiny=false)=>({id,uid,level:40,xp:0,rank:0,reg:'kanto',shiny,caughtAt:anchor-86400000});
+    seed.mons.push(mon(1,'bulb'),mon(7,'squirt',true),mon(132,'ditto'));
+    seed.pension={laid:18,open:{slots:4,eggs:2},tick:anchor,egg:240*60000-300000,eggGoal:240*60000,eggs:[],mons:[]};
+    seed.stats.hatched=0;seed.items={'belue-berry':4,'berry-oran':9};
+  }
+  define(window,'localStorage',memory({[key]:JSON.stringify(seed),'pokecatch.lang':'fr'}));define(window,'sessionStorage',memory());
   const forbid=()=>{throw Error('隔离禁止联网/外部持久化')};
   define(window,'fetch',async()=>forbid());for(const k of ['XMLHttpRequest','WebSocket','EventSource','Worker','SharedWorker','open'])define(window,k,forbid);
   for(const k of ['indexedDB','caches'])define(window,k,undefined);
@@ -73,6 +80,10 @@ function historicalRoadSandbox(){
   expect(game.S.adv.paused===true,'合成原生暂停状态未生效');
   expect(T.App.current==='adventure'&&document.querySelector('#screen-adventure.active'),'原生冒险页未激活');
   expect(N.available()&&N.read(true)?.wildN===100&&N.liveScope(),'生产 MAIN 与隔离桥未联通');
+  if(data.mode==='nursery'){
+    stage='真实原生培育屋、原生回执和插件读取';
+    return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});
+  }
   const trace=[];
   document.addEventListener('pcg-native-navigation-request-v1',e=>{const r=JSON.parse(e.detail);if(r.command==='enter')trace.push({type:'request',from:r.fromChapter,to:r.chapter,K:r.entryK,padding:r.paddingPolicy||null})});
   document.addEventListener('pcg-native-navigation-reply-v1',e=>{const {result}=JSON.parse(e.detail);if(typeof result?.called==='boolean')trace.push({type:'reply',called:result.called,hasSave:!!result.save,reason:result.reason||null,chapter:result.save?.adv?.chapter??null,K:result.save?.wildN??null})});
