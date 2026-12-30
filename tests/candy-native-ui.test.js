@@ -40,3 +40,12 @@ test('等待原生报价的新确认时暂停，原生调用未发出并清临�
  const {session,record,calls,api}=fixture();let ready;const seen=new Promise(r=>ready=r);
  const running=session.runNative(input(),api,()=>new Promise(()=>ready()));await seen;session.stop();assert.equal(await running,false);assert.equal(record(),null);assert.equal(calls.includes('Commit'),false);assert.equal(session.state().phase,'paused');
 });
+
+test('保持当前页：原生 MAX 的 MAIN 入口不得打开详情，授权在途也不能借弹窗确认',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');let opens=0;
+ const ctx=vm.createContext({document:{addEventListener(){}},PCG_CANDY_PLANNER:P,PCG_PAGE_POLICY:{strict:()=>true}});
+ vm.runInContext(fs.readFileSync(require.resolve('../candy-native-ui.js'),'utf8'),ctx);
+ const a=ctx.PCG_CANDY_NATIVE_UI.create({openDetail:()=>opens++});
+ for(const k of ['begin','step','commit']){const r=a[k]({});assert.equal(r.called,false);assert.match(r.reason,/保持当前页面/);}
+ assert.equal(opens,0);
+});

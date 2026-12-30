@@ -217,7 +217,7 @@ function quietProof(source,p=scoped(source)){
 // 第三轮扩展只核实常用培育屋、地下通道、成就三页。特殊战斗/交易/谜题等不扩大。
 const quietOriginal=Object.freeze(['team','pokedex','shop','map']);
 const quietExtra=Object.freeze(['pension','underground','achievements']);
-const quietPage=page=>quietOriginal.includes(page)||quietExtra.includes(page);
+const quietPage=(page,strict=false)=>quietOriginal.includes(page)||quietExtra.includes(page)||strict&&page==='adventure';
 function quietRuntime(ns,proof){
  try{
   if(!proof||!runtime(ns,proof.path)||proof.numbers&&!independentRuntime(ns,proof.numbers))return false;
@@ -240,15 +240,24 @@ function backgroundPaddingReason(ns,c,request,page){
  if(typeof ns.Adventure?.setChapter==='function'&&!ready(ns,c.save))return '等待原生存档活动权，保留当前页面';
  return null;
 }
+// 记录用户正在使用的实际 DOM，不主动恢复文字/焦点以掩盖原生页面干扰。
+function interaction(page){
+ const doc=root.document,focus=doc.activeElement,value=focus?.value,start=focus?.selectionStart,end=focus?.selectionEnd,direction=focus?.selectionDirection;
+ const area=typeof page==='string'?doc.getElementById?.('screen-'+page):null;
+ const nodes=[doc.scrollingElement,area],seen=new Set(nodes);let p=focus;
+ while(p&&nodes.length<24){if(!seen.has(p)){seen.add(p);nodes.push(p);}p=p.parentElement;}
+ const positions=nodes.map(n=>[n?.scrollTop,n?.scrollLeft]),x=root.scrollX,y=root.scrollY,focused=doc.hasFocus?.();
+ return ()=>doc.activeElement===focus&&focus?.value===value&&focus?.selectionStart===start&&focus?.selectionEnd===end&&focus?.selectionDirection===direction&&doc.hasFocus?.()===focused&&root.scrollX===x&&root.scrollY===y&&nodes.every((n,i)=>n?.scrollTop===positions[i][0]&&n?.scrollLeft===positions[i][1]);
+}
 function quietEnter(ns,c,request,scopeOf,hasModal){
  const page=ns.App?.current,doc=root.document,game=ns.Game,ch=request.chapter;
- if(!quietPage(page))return null;
+ if(!quietPage(page,request.strict===true))return null;
  const fail=reason=>({called:false,reason}),noReceipt=reason=>({called:true,save:null,reason});
  // 读档冲突、不同地区背包和已有未结算战斗不适用静默进章。
  if(!ready(ns,c.save)||c.adv.battle||c.adv.pending||c.adv.reward||c.adv.event||c.adv.zone||c.adv.league||c.adv.tower||
    scopeOf(c.save)!==request.scope||!ns.STORY.regionOf(c.adv.chapter)?.key||ns.STORY.regionOf(c.adv.chapter).key!==ns.STORY.regionOf(ch)?.key)
   return fail('等待当前原生状态与背包地区稳定后复核进图');
- const focus=doc.activeElement,scroll=doc.scrollingElement?.scrollTop,windowScroll=root.scrollY;
+ const unchanged=interaction(page),focus=doc.activeElement;
  // 地图本身需要更新章节标记；玩家正在操作地图时先让出，而不是重绘焦点。
  if(page==='map'&&focus?.closest?.('#screen-map'))return fail('正在操作地图，等待后自动复核');
  try{
@@ -256,7 +265,7 @@ function quietEnter(ns,c,request,scopeOf,hasModal){
   if(game.S!==c.save||scopeOf(game.S)!==request.scope||!receipt(ns,game.S,ch,request.entryK,scopeOf))
    return noReceipt('原生进图本地回执待核实，不重复提交');
   // 地图与页头都交给原生事件/循环刷新；主动重绘可能触发排行榜请求、开发者提示或改变选择。
-  if(ns.App.current!==page||doc.activeElement!==focus||scroll!==doc.scrollingElement?.scrollTop||windowScroll!==root.scrollY||hasModal()||
+  if(ns.App.current!==page||!unchanged()||hasModal()||
     !receipt(ns,game.S,ch,request.entryK,scopeOf))return noReceipt('原生进图后页面或回执变化，停止并核对');
   return {called:true,quiet:true};
  }catch{return noReceipt('原生原地进图状态待核对，不重复提交');}
@@ -449,7 +458,7 @@ function speedRuntime(ns,proof){
 function speedManual(ns){
  try{const p=speedRuntimeCache.get(ns)?.proof?.manual,f=ns.Options?.open;return !!(p&&typeof f==='function'&&f.name===p.name&&p.tail.startsWith(Function.prototype.toString.call(f)));}catch{return false;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,backgroundPaddingReason,quietProof,quietRuntime,quietEnter,quietPage,quietProfile,independentNumbers,independentProjection,independentRuntime,cosmeticProfile,cosmeticSource,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,backgroundPaddingReason,quietProof,quietRuntime,quietEnter,interaction,quietPage,quietProfile,independentNumbers,independentProjection,independentRuntime,cosmeticProfile,cosmeticSource,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports={...api,quietProjection};
 })(typeof globalThis==='undefined'?this:globalThis);

@@ -221,3 +221,22 @@ test('截图型固定目标暂存463场且当前天气完全无法复现预约�
  r.restore(record);plan={state:'blocked',reason:'授权树果库存不足'};r.evaluate(state,{},null);assert.equal(r.paddingTrack,null);
  r.restore(record);r.evaluate({...state,trainer:{id:999,since:1}},{},null);assert.equal(r.paddingTrack,null);
 });
+
+test('同一多丽米亚目标来源节点重置后明确重选可解除旧暂停，不丢K、目标数量或进度；已提交结果不明仍拒绝',()=>{
+ const {load,save}=require('./helpers.cjs'),ctx=load();
+ const s=save({wildN:100,accountRevision:1,mons:[],adv:{chapter:0,node:0,runs:5164,unlocked:2,nodes:Array(10).fill({type:'wild'}),paddingRuleVerified:true}});
+ ctx.PCG_SAVE.read=()=>s;
+ const scope=ctx.PCG_BERRIES.scope(s),old={id:676,K:120,scope,lastBase:99,origin:{chapter:0,node:7,runs:5164,base:99,accountRevision:1},failure:'进度回退或节点重置（节点 7→0，轮次 5164→5164），请重新选择目标',failureCode:'source-reset'};
+ const fields={id:676,K:120,tier:0,keys:[],fixedTarget:true,goal:3,count:1,oneTimeTrack:true,scope,base:90,lastBase:99,before:[],paused:old.failure};
+ const row={id:676,K:120,chId:0,j:2,entryK:118,probability:1,captureOutcome:{state:'catch'},routes:[117,118,119].map(entryK=>({id:676,chId:0,entryK,j:120-entryK,probability:1}))};
+ function testCase(extra={},previous=old){
+   const elements=new Map(),get=k=>{if(!elements.has(k))elements.set(k,{});return elements.get(k);};let chosen=0;
+   const api=ctx.PCG_ROAD_RESERVATION.create({get,remember(){},changed(){},clearTrack(){},view(){},current:()=>({save:s,base:100}),canChange:()=>true});
+   api.restore({...fields,...extra});const result=api.activateOrdinary(row,120,'new',0,s,100,()=>{chosen++;return true;},true,true,3,false,previous);
+   return {api,result,chosen};
+ }
+ const ok=testCase();assert.equal(ok.result,true);assert.equal(ok.chosen,1);assert.equal(ok.api.record.paused,'');assert.equal(ok.api.record.K,120);assert.equal(ok.api.record.goal,3);assert.equal(ok.api.record.count,1);
+ for(const [extra,prior] of [[{entered:true},old],[{armed:true},old],[{}, {...old,failureCode:'source-unsafe'}],[{paused:'进图结果待核实'},old]]){
+   const no=testCase(extra,prior);assert.equal(no.result,false);assert.equal(no.chosen,0);assert.ok(no.api.record.paused);
+ }
+});

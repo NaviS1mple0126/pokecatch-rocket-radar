@@ -641,3 +641,54 @@ test('原生桥在巨人首草变体结算后允许前段草重开，保留全�
   assert.equal(!!result.ok,ok,JSON.stringify(result));assert.equal(h.calls.length,Number(ok));assert.equal(h.get().wildN,state.wildN);
  }
 });
+
+test('巨人单章循环漏采多轮仍保持同一目标；真实轮次、K、账号回退不观察',()=>{
+ const c=load(),a=save({wildN:179000,accountRevision:1,adv:{chapter:83,node:18,runs:8,unlocked:83,nodes:Array(30).fill({type:'wild'}),loops:[83]}});
+ const track={K:179245,id:587,scope:c.PCG_BERRIES.scope(a),lastBase:a.wildN,origin:c.PCG_TRACKING_CONTROLLER.anchor(a)};
+ const b={...a,wildN:179063,adv:{...a.adv,node:9,runs:11}};
+ const ctl=c.PCG_TRACKING_CONTROLLER; assert.equal(ctl.observe(track,b,b.wildN),true);assert.equal(track.K,179245);assert.equal(track.id,587);assert.equal(track.origin.node,9);
+ for(const v of [{...b,adv:{...b.adv,node:25,runs:10}},{...b,wildN:179062},{...b,accountRevision:2},{...b,adv:{...b.adv,node:0,runs:11}},{...b,wildN:179065,adv:{...b.adv,node:0,runs:14,loops:[]}}]){
+  assert.equal(ctl.observe(track,v,v.wildN),false);assert.equal(track.lastBase,179063);
+ }
+ assert.equal(c.PCG_TRACKING_RECOVERY.sourceFailure(track,{...b,accountRevision:2},b.wildN),'source-unsafe');
+ assert.equal(c.PCG_TRACKING_RECOVERY.sourceFailure(track,{...b,adv:{...b.adv,runs:10}},b.wildN),'source-unsafe');
+ track.failure='结果待核对';assert.equal(ctl.observe(track,b,b.wildN),false);
+});
+
+test('多丽米亚截图：同轮5164节点7→0且K未退，强制双读后同K重规划，不使用旧入图窗口',()=>{
+ const c=load(),C=c.PCG_TRACKING_CONTROLLER,origin=save({wildN:179225,accountRevision:2,adv:{chapter:83,unlocked:83,node:7,runs:5164,nodes:Array(20).fill({type:'wild'}),loops:[83],paddingRuleVerified:true}});
+ const target={id:676,K:179245,lastBase:179225,scope:c.PCG_BERRIES.scope(origin),origin:C.anchor(origin),safe:true,entries:[179225],tier:0};
+ const now={...origin,adv:{...origin.adv,node:0}};
+ assert.equal(C.source(target,now,now.wildN),false,'旧逻辑确实会暂停');
+ const old=JSON.stringify(now),decision=C.recheck(target,()=>now);assert.equal(decision.kind,'replan');
+ C.replan(target,decision.save);assert.equal(target.K,179245);assert.equal(target.id,676);assert.equal(target.origin.node,0);assert.equal(target.origin.runs,5164);
+ assert.equal(target.sourceReplanPending,true);assert.equal(target.handoffPending,true);assert.equal(target.riskPaused,true);assert.equal(target.failure,undefined);
+ assert.equal(JSON.stringify(now),old);
+});
+test('来源重新核对：确认真实K/轮次/账号回退、跨区、特殊玩法、旧提交未知，不重新规划',()=>{
+ const c=load(),C=c.PCG_TRACKING_CONTROLLER,a=save({wildN:100,accountRevision:1,adv:{chapter:0,node:7,runs:5164,unlocked:83,nodes:Array(20).fill({type:'wild'}),loops:[0],paddingRuleVerified:true}});
+ const track={id:676,K:120,lastBase:100,scope:c.PCG_BERRIES.scope(a),origin:C.anchor(a)};
+ const base={...a,adv:{...a.adv,node:0}};
+ for(const b of [{...base,wildN:99},{...base,accountRevision:2},{...base,trainer:{id:99,since:1}},{...base,adv:{...base.adv,runs:5163}},{...base,adv:{...base.adv,chapter:83}},{...base,adv:{...base.adv,event:{}}}]){
+  assert.equal(C.recheck(track,()=>b).kind,'unsafe');
+ }
+ for(const t of [{...track,failure:'结果待核实'},{...track,restarted:true},{...track,landingRecoveryUsed:true}])assert.equal(C.recheck(t,()=>base).kind,'unsafe');
+ assert.equal(C.recheck(track,()=>null).kind,'wait');assert.equal(C.recheck(track,()=>({...base,adv:{...base.adv,paddingRuleVerified:false}})).kind,'wait');
+ assert.equal(C.recheck(track,()=>a).kind,'continue');
+ let n=0;assert.equal(C.recheck(track,()=>++n===1?{...base,wildN:101}:base).kind,'wait');
+});
+test('原生多章普通循环漏采两轮：实际环绕序列一致才接受，无证据的章节或K变化仍阻断',()=>{
+ const c=load(),C=c.PCG_TRACKING_CONTROLLER,a=save({wildN:100,adv:{chapter:0,node:7,runs:5164,unlocked:5,nodes:Array(20).fill({type:'wild'}),loops:[0,1],loopKindsKnown:true}});
+ const t={scope:c.PCG_BERRIES.scope(a),origin:C.anchor(a),lastBase:100};
+ const b={...a,wildN:105,adv:{...a.adv,node:0,runs:5166}};assert.equal(C.source(t,b,105),true);
+ for(const v of [{...b,adv:{...b.adv,chapter:1}},{...b,adv:{...b.adv,loopKindsKnown:false}},{...b,adv:{...b.adv,loops:[0,2]}},{...b,wildN:100}])assert.equal(C.source(t,v,v.wildN),false);
+});
+
+test('实际 runner 入口复现截图：节点7到0、轮次5164不变、距20场，自动交回同K重算且不点击旧地图',async()=>{
+ const h=harness();Object.assign(h.track,{id:676,K:120,entries:[118,119],entryK:118,lastBase:100,origin:null,deferred:false});
+ const a={...h.get(),accountRevision:2,adv:{chapter:0,node:7,runs:5164,unlocked:2,nodes:Array(20).fill({type:'wild'}),loops:[0],paddingRuleVerified:true}};
+ h.track.origin=h.ctx.PCG_TRACKING_CONTROLLER.anchor(a);h.set({...a,adv:{...a.adv,node:0}});
+ let force=0;h.ctx.PCG_NATIVE_NAVIGATION={read(fresh){if(fresh)force++;return h.get();}};
+ h.runner.pulse();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(force,2);assert.equal(h.track.failure,undefined);assert.equal(h.track.sourceReplanPending,true);assert.equal(h.track.K,120);assert.equal(h.track.id,676);assert.equal(h.refreshes(),1);assert.deepEqual(h.clicks,[]);
+});

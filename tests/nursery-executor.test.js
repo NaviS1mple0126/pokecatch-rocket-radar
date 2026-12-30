@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),E=require('../nursery-executor.js'),R=require('../nursery-resume.js');
 const wait=()=>new Promise(r=>setImmediate(r));
 const mon=(uid,level,extra={})=>({uid,id:25,level,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
-function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[],coordinated=false,armHook=null}={}){
+function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badReturn=false,badAdd=false,badFeed=false,duplicates=false,block=false,memory={},unresolved=false,lockMutation=null,eggRejects=[],coordinated=false,armHook=null,onDismiss=null}={}){
   const scope=coordinated?'42:123|all':'test-account';let now=1000,data={scope,cap:4,residents,candidates,eggs,hatched:0,online:true,foreground:true,activeTab:true,nurseryScreen:true,sourceReady:true,nativeActionIdle:true,clockSure:true,settlementIdle:true,modalIdle:!block,snapshotComplete:true,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,eggPageVisible:true,readyEggVisible:true,eggCap:4};
   const actions=[],notices=[],disarmed=[];let locked=false,n=0,readDelay=0,readLag=0;
   const storage={get:async k=>structuredClone({[k]:memory[k]}),set:async values=>Object.assign(memory,structuredClone(values))},key=s=>coordinated?'pcg.nursery.session.v2.'+String(require('../road-shiny.js').hash(s)):'v2.'+s;
@@ -19,7 +19,7 @@ function fixture({residents=[mon('x',50)],candidates=[mon('y',10)],eggs=[],badRe
       if(intent.kind==='resolve'&&!unresolved)data={...data,eggs:data.eggs.map(e=>e.uid===intent.uid?{...e,disposition:'collect'}:e)};
       else if(intent.kind==='collect')data={...data,hatched:data.hatched+1,eggs:data.eggs.filter(e=>e.uid!==intent.uid)};
       return {called:true,ok:true,uid:intent.uid};},
-    dismissResult:()=>({ok:false}),
+    dismissResult:onDismiss||(()=>({ok:false})),
     feedAction(intent){actions.push(['feed',intent.berry]);if(badFeed)return {called:true,ok:false};
       const proof=data.feed;if(intent.berry==='belue-berry')data={...data,feed:{...proof,belue:{stock:proof.belue.stock-1,waiting:proof.belue.waiting+1}}};
       else data={...data,feed:{...proof,progressMs:proof.progressMs+300000,stock:{...proof.stock,[intent.berry]:proof.stock[intent.berry]-1}}};
@@ -318,4 +318,12 @@ test('规则重核时保留培育意图，恢复须重新向原账号账本核�
   assert.equal(arms,2);assert.deepEqual(h.actions,[]);await h.advance(1600);await h.advance(1600);await h.advance(1600);
   assert.equal(h.actions.filter(x=>x[0]==='remove').length,1);
  }
+});
+
+test('保持当前页：异步蛋结果未回不代收；已核实孵化后不代关原生结果卡',async t=>{
+ let closes=0;t.after(()=>{delete globalThis.PCG_PAGE_POLICY;});globalThis.PCG_PAGE_POLICY={strict:()=>true};
+ const a=fixture({residents:[],candidates:[],eggs:[{uid:'egg',ready:true,disposition:'unknown'}],onDismiss:()=>closes++});
+ await a.enable([],true);for(let i=0;i<4;i++)await a.advance();assert.deepEqual(a.actions,[]);
+ a.mutate({eggs:[{uid:'egg',ready:true,disposition:'collect'}]});for(let i=0;i<5;i++)await a.advance();
+ assert.deepEqual(a.actions,[['collect','egg']]);assert.equal(closes,0);assert.equal((await a.journal.read(a.scope)).pending,null);
 });

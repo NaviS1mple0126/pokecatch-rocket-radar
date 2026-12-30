@@ -6,7 +6,7 @@
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
     // 巨人优先运行时固定使用巨人洞窟，单独保留用户上次指定的地图。
     let enabled = false, customChapter = -1, speedLearning = false;
-    const learning=root.PCG_PADDING_SPEED_LEARNING?.create({bridge:root.PCG_NATIVE_NAVIGATION,interrupt:reason=>get()?.meter?.interrupt?.(reason),...learningOptions,enabled:()=>enabled&&speedLearning});
+    const learning=root.PCG_PADDING_SPEED_LEARNING?.create({bridge:root.PCG_NATIVE_NAVIGATION,interrupt:reason=>get()?.meter?.interrupt?.(reason),...learningOptions,enabled:()=>enabled&&speedLearning&&!root.PCG_PAGE_POLICY?.strict()});
     for (const id of ['pc-speed-test', 'pc-speed-clear']) $(id).onclick = () => {
       const controller = get();
       controller?.benchmark(id === 'pc-speed-clear');
@@ -20,7 +20,7 @@
       $('pc-padding-cutoff-field').hidden = !enabled;
       $('pc-padding-options').hidden = !enabled;
       if($('pc-padding-speed-learning')){ $('pc-padding-speed-learning').checked=speedLearning;$('pc-padding-speed-learning').disabled=!enabled; }
-      if($('pc-padding-speed-status'))$('pc-padding-speed-status').textContent=speedLearning||learning?.pendingRestore?(learning?.message||'等待正常垫步后学习'):'默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。';
+      if($('pc-padding-speed-status'))$('pc-padding-speed-status').textContent=root.PCG_PAGE_POLICY?.strict()&&speedLearning?'保持当前页面：暂停主动切页学习，保留原测速偏好。':speedLearning||learning?.pendingRestore?(learning?.message||'等待正常垫步后学习'):'默认关闭；开启后临时关闭原生战斗动画，在战斗页和进度页间学习较快节奏，玩家操作即暂停切页。退出垫步时恢复原设置。';
       if (!enabled) { $('pc-padding-options').open = false; return; }
       $('pc-padding-cutoff').value = config.cutoff;
       $('pc-padding-tip').textContent = config.mode === 'giant'

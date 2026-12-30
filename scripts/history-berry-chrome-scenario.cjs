@@ -1,6 +1,6 @@
 // 隔离真实 Chrome、原生背包按钮及正式用果协调。合成账号/存储，不触及玩家库存或网络。
 'use strict';
-async function historicalBerryScenario({data,T,game,N,expect,sleep,inits,initErrors}){
+async function historicalBerryScenario({data,T,game,N,expect,sleep,inits,initErrors,trustedInput,seed,restore}){
  const B=PCG_BERRIES,A=PCG_BERRY_ACTIONS,O=window.__historyOperation,C=PCG_OPERATION_CLIENT;
  expect(O&&C&&A,'实际后台协调器未加载');
  const memory={},storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){Object.assign(memory,structuredClone(v));}};
@@ -37,9 +37,12 @@ async function historicalBerryScenario({data,T,game,N,expect,sleep,inits,initErr
  for(const screen of ['team','pokedex','map','adventure']){
   const key='enigma-berry';game.S.items[key]=2;game.S.buffs={};game.save();T.App.show(screen);expect(T.App.current===screen,'测试前置页没打开 '+screen);
   const page=document.querySelector('#screen-'+screen+'.active');expect(page,'真实原生当前页缺失');
-  const view=document.createElement('div'),field=document.createElement('input'),tall=document.createElement('div');
-  view.style.cssText='height:60px;overflow:auto';tall.style.height='200px';field.value='保留输入';view.append(field,tall);page.append(view);field.focus();field.setSelectionRange(1,3);view.scrollTop=17;
-  const state=()=>[T.App.current,document.activeElement===field,field.value,field.selectionStart,field.selectionEnd,view.scrollTop,!!document.querySelector('#modal-root.open'),game.S.wildN,JSON.stringify(game.S.team)];
+  const field=screen==='pokedex'?document.querySelector('#dex-search'):screen==='team'?document.querySelector('#pc-search'):null;
+  if(screen==='pokedex'||screen==='team')expect(field,'A1 前置条件未满足：真实搜索框缺失 '+screen);
+  if(field){await trustedInput(field,'异色宝可梦');field.setSelectionRange(1,3);expect(document.hasFocus()&&document.activeElement===field,'A1 前置条件未满足：原生搜索框未获取真实焦点 '+screen);}
+  else if(!document.hasFocus())await trustedInput();
+  const focused=document.activeElement,view=page;
+  const state=()=>[T.App.current,document.hasFocus()&&document.activeElement===focused,field?.value??null,field?.selectionStart??null,field?.selectionEnd??null,view.scrollTop,!!document.querySelector('#modal-root.open'),game.S.wildN,JSON.stringify(game.S.team)];
   const beforeView=state(),rows=[],observer=new MutationObserver(rs=>rows.push(...rs));
   for(const el of document.querySelectorAll('[id^="screen-"],#modal-root'))observer.observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['class']});
   let bagClicks=0;const log=e=>{if(e.target.closest?.('#bag-panel .bag-cell.berry'))bagClicks++};document.addEventListener('click',log,true);
@@ -51,12 +54,51 @@ async function historicalBerryScenario({data,T,game,N,expect,sleep,inits,initErr
   const auto=PCG_BERRY_AUTO.create({storage:prefs,read:()=>N.read(true),canRun:()=>true,peekPending:s=>coord.peek(s),use:async(...args)=>directResult=await apply(...args)});
   await auto.tick();await sleep(40);
   const finalView=state(),transitions=rows.filter(r=>((r.oldValue||'').split(/\s+/).includes('active')!==r.target.classList.contains('active'))||(r.target.id==='modal-root'&&(r.oldValue||'').split(/\s+/).includes('open')!==r.target.classList.contains('open')));
-  observer.disconnect();document.removeEventListener('click',log,true);view.remove();
+  observer.disconnect();document.removeEventListener('click',log,true);
   expect(directResult?.ok&&game.itemCount(key)===1&&B.verified(proof,readDisk())&&await coord.peek()===null,screen+' 后台实际消费/落盘失败 '+JSON.stringify({directResult,pre,g:game.itemCount(key)}));
-  expect(JSON.stringify(beforeView)===JSON.stringify(finalView)&&transitions.length===0&&bagClicks===0,'后台消费干扰游戏栏目或焦点 '+screen+' '+JSON.stringify({beforeView,finalView,transitions:transitions.length,bagClicks}));
+  expect(beforeView[1]===true&&finalView[1]===true&&JSON.stringify(beforeView)===JSON.stringify(finalView)&&transitions.length===0&&bagClicks===0,'后台消费干扰游戏栏目或焦点 '+screen+' '+JSON.stringify({beforeView,finalView,transitions:transitions.length,bagClicks}));
   expect(N.berryCommand(true,{...args,grant:pre.grant})?.called===false&&game.itemCount(key)===1,'旧意图错误重放');
-  consumed++;quiet.push({screen,unchangedFocus:finalView[1],scroll:finalView[5],sameTeam:true,bagClicks,transitions:transitions.length,receipt:true,stock:[2,1],replayRefused:true});
+  consumed++;quiet.push({screen,unchangedFocus:finalView[1],scroll:finalView[5],sameTeam:true,bagClicks,transitions:transitions.length,receipt:true,inputApplicable:!!field,stock:[2,1],replayRefused:true});
  }
- return {build:data.name,strict:true,nativeBagClick:true,successAndReserve:true,quotaFailureKeptJournal:true,repeatRejected:true,actualReload:true,firstClicks,secondClicks,quiet,quietConsumptions:consumed,K:k,initializedScreens:inits,initErrors};
+ // 在真实图鉴搜索框聚焦后，用实际游戏候选确认同一 K，仅消费一次，然后以正常原生桥原地进章。
+ const fixture=structuredClone(seed);fixture.items={'enigma-berry':2};fixture.buffs={};fixture.adv.gifts={...fixture.adv.gifts,magikarp:true,fossil:true};
+ fixture.dex=Object.fromEntries([1,4,7,10,13,16,19,21,25,27,29,32,35,39,41,43,46,48,50,52,54,56,58,60].map(id=>[id,{regs:{kanto:true}}]));
+ restore(fixture);T.Adventure.setChapter(1);game.save();
+ const P=PCG_TARGET_BERRIES,R=PCG_ROUTING,initial=structuredClone(game.S),now=game.now(),opts={now,etaFor:()=>[10000,20000],lead:5,selected:['enigma-berry'],includeNonBonusForms:'all',canSpend:(s,key)=>B.count(s,key)>1,mode:'dex'};
+ const hits=PCG_ROAD_SHINY.scan(N.read(true),100).merged.filter(h=>h.tier===0);let targetRecord=null;
+ for(const h of hits){
+  const s={...initial,wildN:h.k-40};restore(s);game.save();const live=N.read(true),base=live.wildN,scan={...PCG_ROAD_SHINY.scan(live,20),merged:[{...h,gap:40}]},engine=PCG_ENCOUNTERS.create(live,now),odds=PCG_ACTUAL_ODDS.create(live,now),candidates=R.build(live,base,h.k,engine,ch=>odds.eligible(ch,h.tier));
+  const found=P.discover(live,scan,opts),previews=P.createPreview()(live,scan.merged[0],candidates,{...opts,base}).proposals;
+  for(const p of [...(found?[found]:[]),...previews])if(p.keys?.length===1&&p.keys[0]==='enigma-berry'&&p.track.probability===1){
+   const rec={id:p.track.id,K:p.track.K,tier:p.track.tier,scope:B.scope(live),base,lastBase:base,keys:p.keys},plan=P.rebuildReservation(rec,live,opts);
+   if(plan.ready&&Number.isSafeInteger(plan.track?.entryK)){
+    const at=structuredClone(game.S);at.wildN=plan.track.entryK;restore(at);game.save();
+    const exact=P.rebuildReservation(rec,N.read(true),opts);if(exact.ready&&exact.track?.entries?.includes(at.wildN)){targetRecord=rec;break;}
+    restore(s);game.save();
+   }
+  }if(targetRecord)break;
+ }
+ expect(targetRecord,'B1 前置条件未满足：未找到可原地吃果进图的目标');
+ T.App.show('pokedex');const search=document.querySelector('#dex-search');
+ expect(search,'A1 前置条件未满足：真实图鉴搜索框缺失');await trustedInput(search,'异色宝可梦');search.setSelectionRange(1,3);
+ expect(document.hasFocus()&&document.activeElement===search&&search.value==='异色宝可梦','A1 前置条件未满足：搜索框真实输入/焦点失败');
+ const policy=document.createElement('select');policy.id='pc-page-mode';const opt=document.createElement('option');opt.value='strict';policy.append(opt);policy.value='strict';policy.hidden=true;document.body.append(policy);
+ const scroll=document.scrollingElement,screen=document.querySelector('#screen-pokedex'),viewState=()=>[T.App.current,document.hasFocus(),document.activeElement===search,search.value,search.selectionStart,search.selectionEnd,screen.scrollTop,scroll?.scrollTop,scroll?.scrollLeft,window.scrollY];
+ const initialView=viewState(),rows=[],obs=new MutationObserver(r=>rows.push(...r));
+ for(const node of document.querySelectorAll('[id^="screen-"],#modal-root'))obs.observe(node,{attributes:true,attributeOldValue:true,attributeFilter:['class']});
+ const plan=()=>P.rebuildReservation(targetRecord,N.read(true),opts),intent={id:targetRecord.id,K:targetRecord.K,tier:targetRecord.tier,key:'enigma-berry',count:1,round:'chrome:'+targetRecord.id+':'+targetRecord.K};
+ const targetResult=await A.eat('enigma-berry',()=>plan().ready,{coordination:coord,reserve:1,stack:false,target:intent});
+ expect(targetResult.ok&&game.itemCount('enigma-berry')===1,'B1 实际目标果回执异常 '+JSON.stringify(targetResult));
+ const actual=plan();expect(actual.confirmed&&actual.row?.id===targetRecord.id&&actual.row.K===targetRecord.K,'B1 实际目标/果效不符');
+ const row=actual.row,entry=game.S.wildN,track={...row,K:targetRecord.K,tier:targetRecord.tier,scope:targetRecord.scope};
+ expect(row.entries?.includes(entry),'B3 实际当前入口不合法');
+ const entered=N.commit(row.chId,f=>f.wildN===entry&&!!PCG_TRACKING.landing(track,f,entry,PCG_ENCOUNTERS.create(f,game.now())),(f,k)=>PCG_TRACKING.landed(track,f,k??f.wildN,PCG_ENCOUNTERS.create(f,game.now())));
+ await sleep(20);obs.disconnect();
+ const finalView=viewState(),transitions=rows.filter(r=>((r.oldValue||'').split(/\s+/).includes('active')!==r.target.classList.contains('active'))||(r.target.id==='modal-root'&&(r.oldValue||'').split(/\s+/).includes('open')!==r.target.classList.contains('open')));
+ expect(entered.ok&&!entered.plan?.landingUnverified&&JSON.stringify(initialView)===JSON.stringify(finalView)&&transitions.length===0,'B3 原页进图待核实 '+JSON.stringify({entered,initialView,finalView,transitions:transitions.length}));
+ expect(readDisk().items['enigma-berry']===1&&readDisk().adv.chapter===row.chId&&readDisk().wildN===entry,'B3 原生持久落点与果数量不符');
+ expect((await A.eat('enigma-berry',()=>true,{coordination:coord,target:intent})).clicked===false,'B2 不得重复消耗同一目标');
+ policy.remove();const targetQuiet={id:targetRecord.id,K:targetRecord.K,entry,stock:[2,1],focusBefore:true,focusAfter:finalView[2],selection:[finalView[4],finalView[5]],transitions:transitions.length,nativeReceipt:true};
+ return {build:data.name,strict:true,targetQuiet,nativeBagClick:true,successAndReserve:true,quotaFailureKeptJournal:true,repeatRejected:true,actualReload:true,firstClicks,secondClicks,quiet,quietConsumptions:consumed,K:k,initializedScreens:inits,initErrors};
 }
 module.exports={historicalBerryScenario};

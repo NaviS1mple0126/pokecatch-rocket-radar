@@ -39,9 +39,9 @@ function parentHarness(){
       window.historyScreenshotRequest={token,label:e.data.screenshotProbe.label,build:item.name.split('.')[1]};
       window.historyScreenshotDone=t=>{if(t===token)frame.contentWindow.postMessage({type:'history-screenshot-done',token},'*');};return;
      }
-     if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
+     if(['road','berry','evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(config.mode)&&e.data.focusProbe){const r=frame.getBoundingClientRect(),q=e.data.focusProbe;
       if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&q.x>=0&&q.y>=0&&q.x<frame.clientWidth&&q.y<frame.clientHeight)
-       window.historyFocusRequest={token,x:r.left+frame.clientLeft+q.x,y:r.top+frame.clientTop+q.y};
+       window.historyFocusRequest={token,x:r.left+frame.clientLeft+q.x,y:r.top+frame.clientTop+q.y,...(typeof q.text==='string'&&q.text.length<=80?{text:q.text}:{})};
       return;
      }
      finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
@@ -152,7 +152,7 @@ async function main(){
   }:null;
   const pendingRows=evaluate('runHistory('+JSON.stringify(config)+')');
   let rows;const screenshots=[];
-  if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode)){
+  if(['road','berry','evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode)){
    // 不替换 document.hasFocus：真实 Chrome Input 命中隔离页自带的中立焦点探针。
    for(;;){const result=await Promise.race([pendingRows,delay(100).then(()=>null)]);if(result){rows=result;break;}
     if(mode==='padding-speed'){
@@ -167,7 +167,7 @@ async function main(){
     await evaluate('window.historyFocusRequest=null');
     if(paddingViewport){const v=await paddingViewport();assert(q.x>=v.frame.left&&q.x<v.frame.right&&q.y>=v.frame.top&&q.y<v.frame.bottom&&q.x<v.clientWidth&&q.y<v.clientHeight,'可信点击超出实际可见桌面视口 '+JSON.stringify({q,viewport:v}));}
     await call('Input.dispatchMouseEvent',{type:'mousePressed',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
-    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);if(typeof q.text==='string')await call('Input.insertText',{text:q.text},sessionId);
    }
   }else rows=await pendingRows;
   const report={cacheMiss:config.cacheMiss,fixture:'真实 Chrome 不透明扩展沙盒；无真实账号/网络，公开 DOM 模板而非历史 boot；原生 Screen 及生产桥回执',mode,bootSha:prepared.bootSha,vendorSha:prepared.vendorSha,styleSha:prepared.styleSha,rows,screenshots};

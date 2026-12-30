@@ -227,3 +227,19 @@ test('原地消费必须有绑定方案的一次意图；换果、原生弹窗�
  p=act('berryCheck');hold=true;const unknown=act('berryRenew',{grant:p.grant});assert.equal(unknown.called,true);assert.equal(unknown.ok,false);
  assert.equal(JSON.parse(disk).items['enigma-berry'],2);assert.equal(uses,2);assert.equal(saves,2);assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(uses,2);
 });
+
+test('原生目标果凭证绑定精确 K、物种、档位、单颗及用途，和普通续果不可互换',()=>{
+ const ctx=vm.createContext({localStorage:{getItem:()=>disk}});vm.runInContext(fs.readFileSync(path.join(root,'native-execution-compat.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'berry-native.js'),'utf8'),ctx);
+ const now=Date.now(),store={wildN:100,adv:{},buffs:{},items:{'enigma-berry':2}};let disk=JSON.stringify(store),uses=0,strict=false;
+ ctx.PCG_PAGE_POLICY={strict:()=>strict};
+ const ns={App:{current:'pokedex'},TabLock:{lost:false,mine:()=>true},Game:{DEX:{19:{}},get S(){return store},inSandbox:()=>false,saveFailed:false,time:()=>now,itemCount:()=>store.items['enigma-berry'],fixedRoll:(_domain,k)=>k===120?.0001:.9,buff:()=>store.buffs.dex,buffFull:()=>false,useBuffBerry(key){uses++;store.items[key]--;store.buffs.dex={key,until:now+3600000};return {...store.buffs.dex,stacked:false,replaced:null}},save(){disk=JSON.stringify(store)}},CONFIG:{SAVE_KEY:'synthetic',BUFF_MIN:60,BUFF_STACK:8,BUFF_TOPUP:5,BUFF_BERRIES:{'enigma-berry':{family:'dex',mult:3}}}};
+ const apply=ctx.PCG_BERRY_NATIVE.create({namespace:()=>ns,scopeOf:()=>'acct',revision:()=>1,verified:()=>true,sourceReady:()=>true,busy:()=>false,targetRate:()=>({base:1/2048})});
+ const target={id:19,K:120,tier:0,key:'enigma-berry',count:1,round:'R1'},args={key:'enigma-berry',scope:'acct',revision:1,until:0,amount:2,reserve:1,duration:60,stack:false,purpose:'target',target};let id=0;
+ const act=(command,more={})=>apply({...args,...more,command,action:++id,deadline:Date.now()+480},{save:store,adv:store.adv});
+ for(const changed of [{K:100},{K:121},{id:999},{tier:1},{count:2},{key:'starf-berry'}])assert.equal(act('berryCheck',{target:{...target,...changed}}).ready,false);
+ let p=act('berryCheck');assert.equal(p.ready,true);
+ for(const fields of [{target:{...target,round:'other'}},{purpose:'renewal',target:null},{target:{...target,K:121}},{reserve:0}])assert.equal(act('berryRenew',{...fields,grant:p.grant}).called,false);
+ strict=true;assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(uses,0);
+ p=act('berryCheck',{strict:true});assert.equal(p.ready,true);assert.equal(act('berryRenew',{strict:true,grant:p.grant}).ok,true);
+ assert.equal(act('berryRenew',{strict:true,grant:p.grant}).called,false);assert.equal(uses,1);assert.equal(JSON.parse(disk).items['enigma-berry'],1);
+});

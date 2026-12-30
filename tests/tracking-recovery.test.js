@@ -244,3 +244,11 @@ test('定向目标即使另一个 K 有同一物种和安全节点，也不能�
  h.args.K=200;row.routes.forEach(r=>{r.j=200-r.entryK;});row.j=200-row.entryK;
  assert.equal(h.choose().track.K,200);
 });
+
+test('来源重算只选原物种与原K，未重算前不释放旧落点；其他可抓候选不得替换',()=>{
+ const h=fixture();Object.assign(h.args.track,{sourceReplanPending:true,riskPaused:true,handoffPending:true,paddingHandedOff:true});
+ h.args.checked={state:'paused',recoverable:true};
+ h.args.rows=[h.row(25,1)];assert.equal(h.choose(),null);
+ assert.equal(h.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(h.args.track,{state:'ready'},196,5),false);
+ h.args.rows.push(h.row(572,2));const result=h.choose();assert.equal(result.track.id,572);assert.equal(result.track.K,200);assert.equal(result.track.sourceReplanPending,false);assert.equal(result.track.riskPaused,false);
+});

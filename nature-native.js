@@ -111,6 +111,8 @@
       const ns=e?.namespace,g=e?.game,t=e?.save?.tower,rows=e?.config?.TOWER?.SHOP;
       if(!int(t?.bp)||!Array.isArray(rows)||typeof ns?.Tower?.unlocked!=='function'||typeof ns.STORY?.regionUnlocked!=='function'||typeof g.regionDone!=='function'||typeof ns.App?.show!=='function')return null;
       const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
+      // 原生塔商店购买回调本身会 App.refresh()，即使商店已打开也不是无干扰接口。
+      if(root.PCG_PAGE_POLICY?.strict()===true)return {bp:t.bp,prices,reason:'保持当前页面：请手动补买方块，现有方块可直接喂食'};
       if(e.build==='nature-local-v1'&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
       if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
       if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
@@ -199,6 +201,7 @@
       if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
       const local=e.build==='nature-local-v1',control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
+      if(root.PCG_PAGE_POLICY?.strict()===true)return fail('保持当前页面，不自动打开或重绘对战塔商店',true);
       if(local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
@@ -211,7 +214,7 @@
       const valid=()=>{const f=context(),fe=env(f),v=currentProof();return identity(request,fe)&&fe.save===e.save&&fe.game===e.game&&fe.safe&&fe.purchaseVerified&&!modal()&&routeProof(f)===route&&eq(v.proof,intent.before);};
       let called=false;
       function restore(){
-        if(ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
+        if(root.PCG_PAGE_POLICY?.strict()!==true&&ns.App.current==='tower'&&original!=='tower'&&!modal()&&identity(request,env(context()))&&routeProof(context())===route)ns.App.show(original);
       }
       if(c.adv?.pending||c.adv?.reward)return fail('请先在原生活动完成当前选择，再自动购买方块',true);
       if(modal())return fail('请关闭游戏中已打开的精灵详情，再自动购买方块',true);

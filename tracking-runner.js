@@ -7,6 +7,7 @@
     let refreshPending = false;
     const clock = options.clock || Date.now;
     const read = () => root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE.read(true);
+    const readFresh=options.readFresh||(()=>root.PCG_NATIVE_NAVIGATION?.read?.(true));
     const baseOf = save => root.PCG_ROAD_SHINY.wildBase(save).base;
     const blocked = () => !!root.document?.hidden || !!root.PCG_MAP_ACTIONS.isBlocked?.();
     function refreshSoon() {
@@ -103,19 +104,29 @@
         retryAt = now + 400;
         return;
       }
-      const save = observed === undefined ? read() : observed;
+      let save = observed === undefined ? read() : observed;
       if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
-      const base = baseOf(save);
+      let base = baseOf(save);
       if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0&&!track.restarted){cancel('原闪点待核实，保留目标');return;}
       if (!sameSource(track, save, base)) {
+        // 旧导航尚未提交：取消准备，再从实际进度重算同一个绝对闪点。
+        if(Number.isSafeInteger(track.origin?.accountRevision)&&!track.landingRecoveryUsed){
+          cancel();if(blocked()||options.busy()){message='来源变化，等待当前操作完成后重新核对';return;}
+          const r=root.PCG_TRACKING_CONTROLLER.recheck(track,readFresh);
+          if(r.kind==='wait'){message='来源变化，等待实时进度重新核对';return;}
+          if(r.kind==='replan'){root.PCG_TRACKING_CONTROLLER.replan(track,r.save);message='已核实原生进度，等待同一闪点路线重算';refreshSoon();return;}
+          if(r.save){save=r.save;base=baseOf(save);}
+        }
+        if(!sameSource(track,save,base)){
         const origin = track.origin;
-        track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);
+        track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);track.sourceFailureBeforeSubmit=true;
         track.failure = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或地区背包已切换，请重新选择目标'
           : base < track.lastBase ? `进度回退（K ${track.lastBase}→${base}），请重新选择目标`
             : origin && save.adv?.chapter !== origin.chapter ? `已切换来源章节（${origin.chapter + 1}→${save.adv.chapter + 1}），请重新选择目标`
               : `进度回退或节点重置（节点 ${origin?.node}→${save.adv?.node}，轮次 ${origin?.runs}→${save.adv?.runs}），请重新选择目标`;
         cancel();
         return;
+        }
       }
       if (previousBase !== null && base > previousBase) interval = Math.max(75, (now - previousAt) / (base - previousBase));
       if (base !== previousBase) { previousBase = base; previousAt = now; }

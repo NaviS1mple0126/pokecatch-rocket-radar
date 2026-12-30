@@ -79,13 +79,17 @@
    if(all.length!==2||!button||button.disabled||!visible(button)||button.textContent.trim()!==b.ns.I18n.t('Donner les bonbons')||!src(button.onclick)||!j.p.modal.includes(src(button.onclick))||!P.totalUse(used))return null;
    return {button,quote:{scope:j.scope,uid:j.uid,before:j.before,policy:j.policy,target,use:used,reserve:j.reserve}};
   }
+  const strict=()=>root.PCG_PAGE_POLICY?.strict()===true;
+  const waitDetail=()=>fail('保持当前页面：此构建仅支持详情弹窗配方，请手动喂糖');
   function begin(req,c){
+   if(strict())return waitDetail();
    if(!nat(req.action)||req.action<=last||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('原生授权已失效');last=req.action;
    if(job)return fail('上一原生培养尚未核实');const x=req.input,b=x&&base(c,x.uid);if(!b||b.scope!==x.scope||!x.policy||typeof x.policy.bigFirst!=='boolean'||typeof x.policy.rare!=='boolean'||!P.counts(x.reserve)||hasModal()||!receipt(b))return fail('精灵身份、保存或原生前台未核实');
    const j={...b,uid:x.uid,id:req.action,before:{mon:b.mon,stock:b.stock},policy:{bigFirst:x.policy.bigFirst,rare:x.policy.rare},reserve:P.counts(x.reserve),expires:now()+45000,phase:'detail'};job=j;
    const r=openDetail({scope:x.scope,uid:x.uid,species:b.mon.id,shiny:b.mon.shiny,action:req.action,deadline:req.deadline},c);if(!r?.ok){job=null;return fail(r?.reason||'原生详情未核实');}return {available:true,ok:true,token:j.id};
   }
   function step(req){
+   if(strict()){if(job?.phase!=='sent')job=null;return waitDetail();}
    const j=job;if(!j||req.token!==j.id||j.phase==='sent')return fail('原生报价已失效');const b=intact(j);if(!b||now()>j.expires){job=null;return fail('原生精灵或账号已变化');}
    if(j.phase==='detail'){
     const modal=oneModal('.mon-modal'),card=modal?.querySelector('.mon-card');if(!modal){if(modalRoot())return fail('出现其他原生弹窗');return pending();}
@@ -99,6 +103,7 @@
    if(j.offer&&!eq(j.offer.quote,q.quote)){job=null;return fail('原生配方已变化，请重新确认');}j.offer=q;j.phase='quote';return {available:true,ok:true,token:j.id,quote:q.quote};
   }
   function commit(req){
+   if(strict()){if(job?.phase!=='sent')job=null;return waitDetail();}
    const j=job;if(!j||j.id!==req.token||j.phase!=='quote'||now()>j.expires)return fail('原生报价已失效');
    const b=intact(j),box=oneModal('.cmax-modal'),q=b&&box===j.box&&parseQuote(box,b,j);
    if(!q||q.button!==j.offer.button||!eq(req.quote,q.quote)||!eq(j.offer.quote,q.quote)||!receipt(b)){job=null;return fail('原生方案、保存或按钮已变化，未调用');}
@@ -107,7 +112,7 @@
   // MAX 正常返回时仅关闭本轮实际同一唯一自有卡。原生进化/其他弹窗一律保留给玩家。
   function finishOwnCard(j,c,after){
    try{
-    if(j.interacted||doc.hidden||doc.hasFocus?.()!==true||sourceReady()!==true||j.ns.App.current!=='team'||!proof())return {};
+    if(strict()||j.interacted||doc.hidden||doc.hasFocus?.()!==true||sourceReady()!==true||j.ns.App.current!=='team'||!proof())return {};
     const m=oneModal('.mon-modal'),card=m?.querySelector('.mon-card'),close=card?.querySelectorAll('.dc-head .dc-x'),current={...j,mon:after.mon};
     // 去掉已满级限制，只验证仍是同一实际拥有个体、可见同基形态的唯一卡片。
     if(!card||m.querySelectorAll('.mon-card').length!==1||card.querySelectorAll('.dc-head > button.dc-fav').length!==1||!titleOK(card.querySelector('.dc-head h2'),current)||Number(card.querySelector('.dc-sum b')?.textContent.trim())!==j.displayId||card.querySelector('.dc-facts .lvl')?.textContent.trim()!==j.ns.I18n.t('Nv. {n}',{n:after.mon.level})||

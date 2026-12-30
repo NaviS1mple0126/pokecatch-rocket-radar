@@ -731,3 +731,12 @@ test('逐颗喂糖：当前毫秒与已保存戳相同只返回未调用等待�
  assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step();assert.equal(waited,true);assert.equal(h.calls.length,0);
  await f.step(10);assert.equal(h.calls.length,9);assert.equal(f.session.state().phase,'done');assert.equal(h.requests.filter(r=>r.command==='candyArm').length,1);
 });
+
+test('保持当前页：已核实整批 useItem 按原 UID 核销；不重绘队伍、页眉，不碰商店',async()=>{
+ for(const page of ['team','market']){
+  const h=maxRecipeFixture();h.native.PCG_PAGE_POLICY={strict:()=>true};h.namespace.App.current=page;
+  let headers=0,jumps=0;h.namespace.App.refreshHeader=()=>headers++;h.namespace.App.show=()=>jumps++;
+  const s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,q.use));await f.step(8);
+  assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);assert.equal(headers,0);assert.equal(jumps,0);assert.equal(h.namespace.App.current,page);
+ }
+});

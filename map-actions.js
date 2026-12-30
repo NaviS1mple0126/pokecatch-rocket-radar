@@ -7,6 +7,22 @@
   for(const kind of ['pointerdown','keydown','wheel','touchstart','input'])root.document?.addEventListener?.(kind,event=>{
     if(event.isTrusted){pageGeneration++;playerAt=Date.now();}
   },true);
+  // 一个持久偏好供所有自动化读取。未完成首次读取时不借页；不改变旧用户默认值。
+  let pageMode='compatible',policyRevision=0,modeReady=true,composing=false;
+  const modeKey='pcg.pagePolicy.v1',strict=()=>!modeReady||pageMode==='strict';
+  const policyTicket=({allowHidden=false}={})=>{const rev=policyRevision,generation=pageGeneration;return {alive:()=>rev===policyRevision&&generation===pageGeneration&&(allowHidden||!root.document?.hidden)&&!composing};};
+  root.document?.addEventListener?.('compositionstart',e=>{if(e.isTrusted){composing=true;pageGeneration++;}},true);
+  root.document?.addEventListener?.('compositionend',e=>{if(e.isTrusted){composing=false;pageGeneration++;}},true);
+  root.addEventListener?.('pagehide',()=>{pageGeneration++;composing=false;});
+  function bindPolicy(control,note,changed=()=>{}){
+    if(!control)return;const storage=root.chrome?.storage?.local;if(!storage?.get||!storage?.set){control.value=pageMode;return;}
+    const render=()=>{control.value=strict()?'strict':'compatible';control.disabled=!modeReady;if(note)note.textContent=!modeReady?'正在核对页面保护设置':strict()?'自动任务仅在原页执行；缺少原生入口时等待。':'优先原地，未提交且安全时可使用旧界面路径。';};
+    const apply=value=>{pageMode=value==='strict'?'strict':'compatible';policyRevision++;modeReady=true;render();changed();};
+    let load=0;const read=()=>{modeReady=false;policyRevision++;render();const id=++load;Promise.resolve(storage.get(modeKey)).then(r=>{if(id===load)apply(r?.[modeKey]);},()=>{if(id===load){modeReady=false;render();if(note)note.textContent='设置读取失败；等待刷新或重新核对';}});};
+    control.onchange=()=>{const v=control.value==='strict'?'strict':'compatible';const id=++load;modeReady=false;policyRevision++;render();changed();Promise.resolve(storage.set({[modeKey]:v})).then(()=>storage.get(modeKey)).then(r=>{if(id!==load)return;if(r?.[modeKey]===v)apply(v);else read();},()=>{if(id===load)read();});};
+    root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{if(area==='local'&&Object.hasOwn(changes,modeKey)){load++;apply(changes[modeKey]?.newValue);}});read();
+  }
+  root.PCG_PAGE_POLICY=Object.freeze({strict,bind:bindPolicy,ticket:policyTicket,composing:()=>composing});
   const pageLease=()=>{
     const generation=pageGeneration,expires=Date.now()+12000,origin=root.document?.querySelector?.('.screen.active')?.id??null;
     return Object.freeze({origin,expires,alive:()=>pageGeneration===generation&&Date.now()<=expires&&!root.document?.hidden});
@@ -121,17 +137,19 @@
     return hit ? '按钮被遮挡，请移开浮窗' : '按钮在屏幕外，请滚动到目标位置';
   }
   async function prepare(chId, valid = () => true, collapse, report = () => {}, useNative = true, execution=null) {
+    const policy=policyTicket(),baseValid=valid;valid=()=>policy.alive()&&baseValid();
     async function ready(prepared){
-      if(!execution?.coordinator)return prepared;
+      if(!execution?.coordinator)return {...prepared,policy};
       const op=await execution.coordinator.begin(execution.kind,execution.track,chId,valid);
-      if(!op.ok){report(op.reason);return null;}if(!valid()){void op.close();return null;}return {...prepared,operation:op};
+      if(!op.ok){report(op.reason);return null;}if(!valid()){void op.close();return null;}return {...prepared,operation:op,policy};
     }
     const padding=execution?.kind==='padding',mapOrBattle=()=>!!(root.document.querySelector('#screen-map.active')||root.document.querySelector('#screen-adventure.active'));
     // 玩家正在养成/做任务，垫步没有权限借地图。原生桥恢复后从当前页重试。
-    if ((useNative||padding&&!mapOrBattle()) && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) {
+    if ((useNative||strict()||padding&&!mapOrBattle()) && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) {
       if(execution?.kind==='road'||execution?.kind==='return')root.PCG_NATIVE_NAVIGATION.roadRuleStatus?.(true);
       return ready({ chId, native: true });
     }
+    if(strict()){report('保持当前页面：等待可核实的原生进图入口');return null;}
     if(padding&&!mapOrBattle()){report('原生垫步暂不可用，保留当前页面等待恢复');return null;}
     if(Date.now()-playerAt<3000||root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')){report('玩家正在操作，稍后重新核对地图');return null;}
     const borrowed=pageLease(),find = selector => root.document.querySelector(selector);
@@ -173,11 +191,13 @@
     if(prepared.operation)return prepared.operation.commit(()=>commit({...prepared,operation:null},fresh=>prepared.operation.valid(fresh)&&validate(fresh),confirm,collapse,paddingPolicy));
     const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
+    if(prepared.policy&&!prepared.policy.alive()||composing)return {...blocked('页面策略或玩家操作已变化，重新核对'),reprepare:true};
+    if(strict()&&!prepared.native)return {...blocked('保持当前页面：等待原生进图入口'),wait:true,reprepare:true};
     if (isBlocked()) return {...blocked('游戏在后台或有弹窗，等待恢复'),...(paddingPolicy?{wait:true}:{})};
     if (prepared.native) {
       const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm, paddingPolicy);
       if (native && !native.unavailable) return native;
-      return { ...blocked('原生通道未就绪，改用地图按钮'), unavailable: true };
+      return strict()?{...blocked('保持当前页面：等待原生进图入口'),wait:true,reprepare:true}:{ ...blocked('原生通道未就绪，改用地图按钮'), unavailable: true };
     }
     if(prepared.pageLease&&!prepared.pageLease.alive())return {...blocked('玩家已接管或页面凭证到期，重新核对'),reprepare:true};
     if (!doc.querySelector('#screen-map.active')) return { ...blocked('地图页已变化，重新准备进图'), reprepare: true };

@@ -5,9 +5,9 @@
   if (root.__PCG_LEGEND_SWEEP__) return;
   root.__PCG_LEGEND_SWEEP__ = true;
 
-  let stopEpoch=0,wakeSleep=null,stopReader=null,teamAbort=null,stopSaving=null;
+  let stopEpoch=0,wakeSleep=null,stopReader=null,teamAbort=null,stopSaving=null,nativeWaitUntil=0;
   function interrupt(){
-    stopEpoch++;stopRequested=true;wakeSleep?.();stopReader?.();teamAbort?.abort();
+    stopEpoch++;stopRequested=true;nativeWaitUntil=0;wakeSleep?.();stopReader?.();teamAbort?.abort();
   }
 
   const readSave = () => root.PCG_SAVE.read(true);
@@ -174,6 +174,8 @@
     if(coordRequired)baseline=stable(value??null);
     return validQueueRecord(value)?value:null;
   }
+  const strict = () => root.PCG_PAGE_POLICY?.strict?.() === true;
+  const pageWait = '保持当前页面：神兽出发需要原生地图，请手动处理或切换兼容模式';
   const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
   const canPrepare = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !cloudConflict() && !stopRequested;
   const canAct=()=>canPrepare()&&executionAlive();
@@ -296,6 +298,7 @@
         if(saved.token!==restored.token||saved.index!==restored.index||saved.phase!==restored.phase)return {ok:false,reason:'扫荡进度已变化，请重新核对'};
         restored={...saved,borrow:saved.borrow===true&&restored.borrow!==false,autoBan:saved.autoBan===true&&restored.autoBan!==false};
       }
+      if(strict() && saved?.bans?.length && (!restored || !['entering','waiting'].includes(saved.phase)))return {ok:false,waiting:true,reason:pageWait};
       if (saved?.bans?.length && (!restored || !['entering', 'waiting'].includes(saved.phase))) {
         queue = restored||saved;
         await restoreMoves();if(restored)restored=queue;
@@ -309,10 +312,13 @@
   }
   async function resume(onProgress) {
     if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return null;
-    if(Date.now()<restoreIdleUntil)return null;
+    if(Date.now()<Math.max(restoreIdleUntil,nativeWaitUntil))return null;
+    if(nativeWaitUntil){const a=readSave()?.adv,field=root.document.activeElement;if(a?.battle||a?.pending||a?.reward||field?.matches?.('input,textarea,select,[contenteditable="true"]')||['INPUT','TEXTAREA','SELECT'].includes(field?.tagName)){nativeWaitUntil=Date.now()+5000;return null;}nativeWaitUntil=0;}
     const epoch=stopEpoch,revision=queueChange,saved = await loadQueue();
     if(epoch!==stopEpoch)return null;
-    if (!saved || saved.url !== page()) {if(revision===queueChange)markIdle();return null;}
+    if (!saved || saved.url !== page()) {if(!sweeping)queue=null;if(revision===queueChange)markIdle();return null;}
+    if(!sweeping&&saved.owner===scope(readSave()))queue=saved;
+    if(strict() && saved.owner === scope(readSave()) && (saved.bans?.length || ['preparing','ready'].includes(saved.phase)))return null;
     if (saved.phase === 'stopped' && saved.bans?.length && saved.owner === scope(readSave()) && !blocked()) {
       await root.navigator.locks.request('pcg.legend.sweep', { ifAvailable: true }, async lock => {
         if (lock) { queue = saved; await restoreMoves(); }
@@ -344,7 +350,7 @@
       let stopped = false;
       for (let i = queue.index; i < sweepList.length; i++) {
         let warningShown = false;
-        while (!stopRequested && (root.PCG_OFFLINE_AUTO_V2_API?.busy || blocked())) {
+        while (!strict() && !stopRequested && (root.PCG_OFFLINE_AUTO_V2_API?.busy || blocked())) {
           if (cloudConflict() && !warningShown) {
             warningShown = true;
             onProgress?.({ index: i, total: sweepList.length, label: sweepList[i].name || root.PC_DATA?.[sweepList[i].foe]?.n || '#' + sweepList[i].foe, status: '存档冲突，等待手动处理' });
@@ -358,6 +364,10 @@
         if (queue.phase === 'waiting' || queue.phase === 'entering') {
           await waitCaptured(onProgress, item, i, label);
           continue;
+        }
+        if(strict()){
+          onProgress?.({index:i,total:sweepList.length,label,status:pageWait});
+          return {ok:false,waiting:true,reason:pageWait};
         }
         await restoreMoves();
         if(stopRequested){stopped=true;break;}
@@ -384,6 +394,7 @@
             if(!canAct()||!(await permit(queue)).on||!canAct())return {stopped:true};
             // 配队计算仍在锁外；实际禁招、编队、出发和结算返回在同一账号凭证内。
             if(coordRequired)loan=await confirmTeam(item,plan);
+            if(strict())throw Object.assign(Error(pageWait),{code:'PAGE_WAIT'});
             await applyMoves(plan, report);
             if(!canAct())return {stopped:true};
             report((loan ? '借用' + loan.name + ' · ' : '自有队 · ') + '胜率 ' + percent(plan.rate)+'，配队进图中');
@@ -393,6 +404,9 @@
           });
           if(result?.stopped||stopRequested){stopped=true;break;}
         } catch (e) {
+          if(e.code==='PAGE_WAIT'){
+            queue.phase='ready';await persist();report(pageWait);return {ok:false,waiting:true,reason:pageWait};
+          }
           if(enteringIntent||queue.bans?.length)throw e;
           if(e.code==='BUSY'){report('等待同账号其他操作结束');await waitCapturePulse(500,e.watchScope);i--;continue;}
           if(cloudConflict()){i--;continue;}
@@ -400,6 +414,7 @@
           report('跳过：'+(e.message||e));await advance(false);continue;
         }
         if (cloudConflict()) throw Error('编队过程中出现存档冲突，已暂停扫荡，请先手动处理');
+        if(result.waiting){queue.phase='ready';await persist();nativeWaitUntil=Date.now()+5000;report(result.reason);return {ok:false,waiting:true,reason:result.reason};}
         if (!result.ok) {
           report('跳过：' + result.reason);
           await advance(false);
@@ -437,5 +452,5 @@
 
   root.PCG_LEGEND_SWEEP_API = { catalog, sweep, resume, stop, setSweepList, bindJob, captured, captureCommitted,
     todaySummary(owner){if(!sweeping||!queue||queue.owner!==owner||queue.url!==page()||!Array.isArray(queue.list)||!Number.isSafeInteger(queue.index)||queue.index<0||queue.index>=queue.list.length)return null;const item=queue.list[queue.index],needsReview=cloudConflict();return {active:true,index:queue.index+1,total:queue.list.length,phase:queue.phase,name:String(item?.name||root.PC_DATA?.[item?.foe]?.n||'').slice(0,60),id:Number.isSafeInteger(item?.foe)?item.foe:null,needsReview,reason:needsReview?'存档冲突，等待手动处理':''};},
-    get restoreIdle(){return Date.now()<restoreIdleUntil;}, get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
+    get pending(){return !!queue&&sameOwner()&&['ready','preparing','entering','waiting'].includes(queue.phase);}, get restoreIdle(){return Date.now()<Math.max(restoreIdleUntil,nativeWaitUntil);}, get sweeping() { return sweeping; }, get preparing() { return sweeping && queue?.phase === 'preparing'; } };
 })(typeof window !== 'undefined' ? window : globalThis);

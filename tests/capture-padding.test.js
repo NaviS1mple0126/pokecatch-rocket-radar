@@ -96,6 +96,7 @@ function paddingHarness(config = { mode: 'speed' }, timing = {}) {
       node: fail ? 3 : 0, battle: immediate ? { kind: 'wild', wk: base } : null } });
     if (fail) return { clicked: true, ok: false };
     const plan = confirm(current, immediate ? base : undefined);
+    if(timing.advanceAfterReceipt)current=freeze({...current,wildN:current.wildN+1,adv:{...current.adv,node:1,battle:null}});
     return { clicked: true, ok: !!plan, plan };
   };
   const runner = ctx.PCG_TRACKING_PADDING.create({ getTrack: () => target, enabled: () => enabled,
@@ -675,4 +676,27 @@ test('巨人优先含道具实际资格：前后普通草都有学习窗口，�
  w=await step(3,{battle:null,pending:{}});assert.equal(w.allow,false);
  h.set({wildN:102});w=await step(4,{pending:null,battle:{kind:'wild',wk:101}});assert.equal(w.allow,true);assert.equal(w.base,102);
  h.set({wildN:1999});w=await step(5,{battle:null});assert.equal(w,null);assert.equal(h.track().K,2000);
+});
+
+test('原生捕获参数按试算快照和有效期取果效，新物种捕获值不回落旧规则',()=>{
+ const c=load(),s=save(),t=1700000000000,r={id:572,rate:15,probability:1},K=2;
+ s.adv.roadRate={base:1/2048,regions:{kanto:1/2048},capture:{bonus:.6,maximum:.6,legend:3,mult:1,berryRates:{'golden-razz-berry':1.5}}};
+ s.nativeEncounterData={rates:{572:255}};
+ const view=(v,now)=>c.PCG_CAPTURE_OUTCOME.evaluate(v,r,K,c.PCG_ACTUAL_ODDS.create(v,now));
+ assert.equal(view(s,t).state,'flee');
+ const p={...s,buffs:{capture:{key:'golden-razz-berry',until:t+100}}};
+ assert.equal(view(p,t).state,'catch');assert.equal(view(p,t+100).state,'flee');assert.equal(view(s,t).state,'flee');
+ p.adv.roadRate.capture.mult=1.5;assert.equal(view(p,t+100).state,'flee');
+ const overs={...p,buffs:{capture:{key:'future-berry',until:t+100}}};assert.equal(view(overs,t).state,'unknown');
+ delete s.nativeEncounterData.rates[572];assert.equal(view(s,t).state,'unknown');
+ s.adv.roadRate.capture=false;assert.equal(view(s,t).state,'unknown');
+});
+
+test('重开回执已核对且随后自然前进一格，不把晚读节点当重置',async()=>{
+  const h=paddingHarness({mode:'speed'},{advanceAfterReceipt:true});
+  h.runner.pulse();await tick();
+  assert.deepEqual(h.actions,[1]);assert.equal(h.track().failure,undefined);
+  assert.equal(h.track().origin.node,0);assert.equal(h.get().adv.node,1);
+  h.now(1700);h.runner.pulse();await tick();
+  assert.equal(h.track().origin.node,1);assert.equal(h.track().failure,undefined);
 });

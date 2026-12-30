@@ -43,7 +43,7 @@
       if(root.PCG_CAPTURE_OUTCOME.evaluate(save,track,track.K,odds).state!=='catch')return paused('当前投球条件变化，等待复核',true);
       return {state:'waiting',reason:'当前地图可直接遇到目标，继续战斗，无需重开',contextKey:engine.cacheKey(),probability:c.probability};
     }
-    if (track.riskPaused) return paused('当前路线暂不可追踪，等待重新规划', true);
+    if (track.riskPaused) return paused(track.sourceReplanPending?'实际赶路进度已核实，保留同一闪点重新规划':'当前路线暂不可追踪，等待重新规划', true);
     if (!track.restarted && !track.manual && track.captureOutcome &&
       root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds).state === 'flee') {
       return paused('当前实际加成下本 K 会脱球，重新选择可捕获路线', true);

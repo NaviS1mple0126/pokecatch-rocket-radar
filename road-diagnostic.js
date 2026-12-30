@@ -62,7 +62,12 @@
     const rng=rngState?.verified?'路闪基础随机序列已核验（不代表已核实所有路线或投球规则）':'路闪基础随机序列待独立核验；其他能力按各自状态判断';
     const w=options.save?.adv?.stageOdds,text=rng+(w===undefined?'':w==='baseline'?'；家族权重与随包基线一致，原生算法待核实':Array.isArray(w)?'；普通野遇家族权重 '+w.join(' / ')+'（原生）':'；家族概率待核实，仍可预测不依赖它的落点');
     const h=options.save?.adv?.habitatStamp,detail=text+(h?h.verified?'；已核实普通栖息地基础权重读取（新物种/条件变化另行核实）':h.rejected?'；栖息地规则变化，受影响落点待核实':'；栖息地规则待核实，未变化的表按随包参考':'');
-    row.hidden=false;if(row.textContent!==detail)row.textContent=detail;
+    const snapshot=options.save,current=options.track?.chId??snapshot?.adv?.chapter,world=snapshot?.nativeEncounterData;
+    const messages=[];
+    if(snapshot?.adv?.roadRate?.capture===false)messages.push('投球规则已变，等待适配，不按旧概率自动追踪');
+    if(world?.chapters?.[current]===false)messages.push('该章地图或地区规则有变，已保留目标');
+    if(world?.world&&world.world.weather!==true)messages.push('室外天气规则待核实');
+    const all=[detail,...messages].join('；');row.hidden=false;if(row.textContent!==all)row.textContent=all;
   }
   function update(get, options) {
     // 诊断故障不阻断原有主循环；等待实时数据时主动清空旧结论。

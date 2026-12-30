@@ -421,3 +421,20 @@ test('真实盘面未写入时保持原性格意图，刷新后既不重复购�
   const next=nativeSession(h,memory);await next.review(cfg.scope);await next.pulse();assert.equal(h.calls.length,1);assert.ok(next.state().blocked);
  }
 });
+
+test('保持当前页：缺货不借塔；即使已打开商店也不触发带全屏重绘的购买处理器',()=>{
+ const h=towerFixture(),ns=h.namespace,initial=ns.App.current,original=h.proposal(),arm=h.bridge.natureArm(h.c),originalShow=ns.App.show;
+ let jumps=0;ns.App.show=page=>{jumps++;originalShow(page);};h.native.PCG_PAGE_POLICY={strict:()=>true};
+ assert.notEqual(h.proposal().kind,'purchase');assert.equal(h.bridge.natureAct(original.intent,arm.grant).called,false);
+ assert.equal(ns.App.current,initial);assert.equal(jumps,0);assert.deepEqual(h.calls,[]);
+ originalShow('tower');h.document.querySelectorAll('#screen-tower.active [data-tw-tab="shop"]')[0].click();
+ assert.notEqual(h.proposal().kind,'purchase');assert.deepEqual(h.calls,[]);assert.equal(h.get().tower.bp,100);assert.equal(jumps,0);
+ h.get().items[P.ITEM.atk]=1;const p=h.proposal();assert.equal(p.kind,'flavor');
+ const grant=h.bridge.natureArm({...h.c,purchaseCaps:undefined});assert.equal(grant.ok,true);assert.equal(h.bridge.natureAct(p.intent,grant.grant).ok,true);
+ assert.deepEqual(h.calls,[['flavor','y','atk']]);assert.equal(ns.App.current,'tower');assert.equal(jumps,0);
+});
+test('保持当前页：已有彩虹方块走原生接口，不借页面并核对独立存档',()=>{
+ const h=fixture(),ns=h.namespace;h.native.PCG_PAGE_POLICY={strict:()=>true};ns.App.current='pokedex';ns.App.show=()=>assert.fail('不得导航');
+ const p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.equal(ns.App.current,'pokedex');
+ assert.deepEqual(h.calls,[['rainbow','y']]);assert.equal(h.disk().items[P.RAINBOW],29);
+});

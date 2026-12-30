@@ -244,11 +244,11 @@
         else{
           b.before=before=final;
           listScan=null;
-          if(final.safe)try{
+          if(root.PCG_PAGE_POLICY?.strict()!==true){if(final.safe)try{
             // 独立活动/方块动画中不重建整个战斗场景；仅刷新原生头部，插件自身结果照常即时刷新。
             if(final.headerOnly){if(typeof e.ns.App?.refreshHeader!=='function')throw Error('原生头部刷新不可用');e.ns.App.refreshHeader();}
             else{if(typeof e.ns.App?.refresh!=='function')throw Error('原生刷新不可用');e.ns.App.refresh();}
-          }catch{refreshFailed=true;}else refreshFailed=true;
+          }catch{refreshFailed=true;}else refreshFailed=true;}
         }
       }
       const finished=evolution||!P.totalUse(b.remaining)||!!reason||ambiguous;

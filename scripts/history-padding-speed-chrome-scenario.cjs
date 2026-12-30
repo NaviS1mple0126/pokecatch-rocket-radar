@@ -129,7 +129,12 @@ async function historicalPaddingSpeedScenario({speedLayout,T,game,N,expect,sleep
    const route=s.adv,clone=x=>JSON.parse(JSON.stringify(x));
    const plain=()=>clone(node),nativeTrainer=route.nodes.find(n=>n.type==='trainer'&&!n.event),heal=route.nodes.find(n=>n.type==='heal')||{type:'heal'};
    if(giant)expect(nativeTrainer,'原生章节没有训练家模板');
-   const first=plain();if(speedLayout==='phenomenon'||speedLayout==='item')first.phenom=true;
+   const first=plain();
+   if(speedLayout==='phenomenon'||speedLayout==='item'){
+    // 原生遭遇按现象类型查表，布尔标记会让首格在抽取野怪时中断。
+    first.phenom='grass';
+    expect(T.CONFIG.PHENOMENA?.KINDS?.[first.phenom]?.pool,'原生特殊草遭遇池不可用');
+   }
    if(speedLayout==='item')first.type='item';
    route.nodes=giant?[clone(heal),first,clone(nativeTrainer),plain()]:Array.from({length:40},plain);
    route.node=giant?1:0;route.battle=null;route.pending=null;route.reward=null;route.paused=true;
@@ -155,12 +160,13 @@ async function historicalPaddingSpeedScenario({speedLayout,T,game,N,expect,sleep
    const wildNDelta=s.wildN-initialK,elapsedMs=Math.round(performance.now()-startedAt);
    controller.stopLearning();route.paused=true;
    for(let i=0;i<50&&memory.size;i++)await sleep(20);
-   expect(end&&elapsedMs>0&&Number.isSafeInteger(wildNDelta)&&wildNDelta>=0,'原生首格尚无完整窗口，不计通过 '+JSON.stringify(samples.slice(-4)));
+   expect(end&&elapsedMs>0&&Number.isSafeInteger(wildNDelta)&&wildNDelta>=0,'原生首格未完成 '+JSON.stringify({phenom:first.phenom,paused:route.paused,pending:!!route.pending,reward:!!route.reward,seenActive,pageChanges,last:samples.slice(-4)}));
+   if(speedLayout==='phenomenon')expect(route.node===initialNode+1&&wildNDelta===1&&!route.pending&&!route.reward&&!route.battle,'特殊草应结算一次野遇并前进一格');
    if(speedLayout==='item')expect(wildNDelta===0,'道具格不能虚增野遇');
    if(special)expect(!seenActive&&pageChanges.length===0,'特殊节点不应触发切页学习');
    else expect(wildNDelta>0&&seenActive,'普通格未观察到原生野遇和学习启动');
    expect(memory.size===0&&T.Perf.ANIM.every(k=>T.Perf.get(k)===before[k]),'退出后偏好未恢复');
-   return {strict:true,speedLayout,syntheticLayout:true,actualGameLoop:true,restoredEnabledWithoutToggle,seenActive,pageChanges,
+   return {strict:true,speedLayout,syntheticLayout:true,actualGameLoop:true,restoredEnabledWithoutToggle,seenActive,pageChanges,phenom:first.phenom,initialNode,finalNode:route.node,
     initialK,finalK:s.wildN,targetK:K,elapsedMs,wildNDelta,wildPerMinute:wildNDelta*60000/elapsedMs,originalPrefsRestored:true,samples,
     boundary:'合成历史布局；普通草走原生循环；特殊节点只观察；不是玩家实机/FPS或平均重开耗时'};
   }finally{controller.stopLearning();s.adv.paused=true;observe.disconnect();gear.onclick=open;host.remove();}

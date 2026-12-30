@@ -12,10 +12,10 @@
     const key=JSON.stringify(stamp);
     if(!habitatFrame||habitatFrame.key!==key){
       const h=request('roadHabitatTable')?.habitat;
-      if(!h||JSON.stringify(h.stamp)!==key)return {...save,nativeHabitats:null};
-      const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;};habitatFrame={key,table:freeze(h.table)};
+      if(!h||JSON.stringify(h.stamp)!==key)return {...save,nativeHabitats:null,nativeEncounterData:null};
+      const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;};habitatFrame={key,table:freeze(h.table),encounters:freeze(h.encounters??null)};
     }
-    return {...save,nativeHabitats:habitatFrame.table};
+    return {...save,nativeHabitats:habitatFrame.table,nativeEncounterData:habitatFrame.encounters};
   }
   const clearFrame=()=>{habitatFrame=null;cached=null;signature='';bucket=-1;dexRevision=null;dexScope=null;saved=null;frames.clear();};
   root.addEventListener?.('pagehide',event=>{parked=true;if(event.persisted!==true)gone=true;clearFrame();});
@@ -86,7 +86,7 @@
     const entered = request('enter', { chapter: chId, fromChapter: fresh.adv.chapter, entryK: fresh.wildN,
       scope: fresh.trainer.since + ':' + fresh.trainer.id + '|' + (fresh.link ?
         fresh.link.from + '>' + fresh.link.to + ':' + fresh.link.side : 'all'),
-      proof, paddingPolicy, minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
+      proof, paddingPolicy, strict:root.PCG_PAGE_POLICY?.strict()===true, minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
     if (!entered) return { clicked: true, ok: false };
     if (entered.called !== true && entered.called !== false) return { clicked: true, ok: false };
     if (!entered.called) return { clicked: false, ...(entered.wait===true?{wait:true}:{}), reason: entered.reason || '原生入口尚未就绪' };
@@ -159,5 +159,6 @@
   const candyUi=(phase,input={})=>['Begin','Step','Commit','Poll','Cancel'].includes(phase)?request('candyUi'+phase,{...input,action:++action,deadline:Date.now()+500}):null;
   function candyDisarm(grant){return request('candyDisarm',{grant});}
   function berryCommand(consume,fields){return request(consume?'berryRenew':'berryCheck',{...fields,action:++action,deadline:Date.now()+500});}
-  root.PCG_NATIVE_NAVIGATION = {berryCommand,paddingSpeed:(command,fields)=>request(command,fields),compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,roadRuleStatus:(quiet=false)=>request('roadRuleStatus',{quiet:quiet===true})?.roadRule??null,candyUi,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  function legendDepart(zone,foe,team,valid){const p=request('probe')?.state;if(!p||p.lost||typeof p.scope!=='string')return {available:false,called:false};const fields={zone,foe,team,scope:p.scope,revision:p.accountRevision};const check=request('legendDepartCheck',fields);if(!check?.ok)return check||{available:false,called:false};if(!valid()||root.PCG_PAGE_POLICY?.strict?.()===true)return {available:true,called:false,wait:true,reason:'扫荡已停止或当前页面策略变化'};const result=request('legendDepartEnter',{...fields,grant:check.grant});return result?.called===true||result?.called===false&&result?.wait===true?result:{available:true,called:true,ok:false,reason:'神兽出发回执未收到，不重发'};}
+  root.PCG_NATIVE_NAVIGATION = {legendDepart,berryCommand,paddingSpeed:(command,fields)=>request(command,fields),compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,roadRuleStatus:(quiet=false)=>request('roadRuleStatus',{quiet:quiet===true})?.roadRule??null,candyUi,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

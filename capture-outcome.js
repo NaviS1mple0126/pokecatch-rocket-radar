@@ -4,17 +4,19 @@
   function evaluate(save, row, K, odds = root.PCG_ACTUAL_ODDS.create(save)) {
     const unknown = reason => ({ state: 'unknown', label: '待核对', reason, weight: 0 });
     if (!save?.trainer || save.trainer.id == null || save.trainer.since == null ||
-      !Number.isSafeInteger(K) || K < 0 || !Number.isSafeInteger(row?.id) || !(row.rate > 0) || row.veiled) {
+      !Number.isSafeInteger(K) || K < 0 || !Number.isSafeInteger(row?.id) || !(row.rate > 0 || Number.isInteger(save.nativeEncounterData?.rates?.[row.id])) || row.veiled) {
       return unknown('未读到完整账号、遭遇序号或物种规则');
     }
     if (row.special || row.roam || row.override) return unknown('特殊捕获流程，不能套用普通路闪判定');
+    if(save.adv?.roadRate===null||save.adv?.roadRate==='baseline'||save.adv?.roadRate?.capture===false)return unknown('原生捕获公式或投球流程已变化；不据此自动选择目标');
     const battle = save.adv?.battle;
     const enemy = battle?.enemies?.find(mon => mon?.id === row.id && (mon.wk === K || battle.wk === K));
     const liveRate = enemy && battle.rate != null ? battle.rate : null;
     if (liveRate != null && (!Number.isFinite(liveRate) || liveRate < 0)) return unknown('实际战斗捕获规则无法核对');
-    const actualProbability = mult => liveRate == null ? odds.captureChance(row.id, row.rate, mult)
+    const actualProbability = mult => save.adv?.roadRate?.capture ? odds.captureChance(row.id,row.rate,mult,liveRate) : liveRate == null ? odds.captureChance(row.id, row.rate, mult)
       : Math.min(0.6 * mult, liveRate / 255 * mult);
-    const mult = odds.at?.(row.chId)?.captureMult ?? (root.PCG_BERRIES.active(save, 'capture')
+    const frame=odds.at?.(row.chId);
+    const mult = frame?.captureMult ?? (root.PCG_BERRIES.active(save, 'capture')
       ? root.PC_ENCOUNTER_DATA.buffBerries[root.PCG_BERRIES.active(save, 'capture').key]?.mult || 1 : 1);
     const probability = actualProbability(mult);
     if (!(probability >= 0 && probability <= 1)) return unknown('当前捕获加成无法核对');
@@ -28,7 +30,7 @@
       if (roll >= Math.pow(plainProbability, 0.25)) withoutBerry = false;
     }
     const conditional = row.probability < 1 ? '仅在刷出本阶段时适用；' : '';
-    const berry = root.PCG_BERRIES.active(save, 'capture');
+    const berry = frame&&Object.hasOwn(frame,'capture')?frame.capture:root.PCG_BERRIES.active(save, 'capture');
     const dependency = caught && !withoutBerry;
     const berryName = berry ? root.PCG_BERRIES.catalog[berry.key]?.name || '捕获果' : '';
     const enabled = save.adv?.capture?.on !== false;
@@ -37,7 +39,7 @@
     return { state: !enabled ? 'unknown' : caught ? 'catch' : 'flee',
       label: !enabled ? '捕获已关闭' : caught ? '预计投球通过' : '预计会脱球', weight: enabled && caught ? 1 : 0,
       probability, liveRate, dependency, withoutBerry, berryUntil: dependency ? berry?.until : null, note,
-      reason: (odds.at?.(row.chId)?.captureLabel || '当前实际生效加成') + '。' + conditional +
+      reason: (frame?.captureLabel || '当前实际生效加成') + '。' + conditional +
         note + '。按本 K 核对标准投球，不代表已入包；须开启相应捕获偏好且有容量，转糖与特殊捕获另算。' };
   }
   function priority(row) {

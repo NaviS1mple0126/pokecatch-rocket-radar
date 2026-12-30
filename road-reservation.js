@@ -58,7 +58,7 @@
     };
     function arm(track, armed) {
       if (!matches(track) || !installed || record.entered) return;
-      if (record.armed && !armed && (track.restarted || track.failure)) record.entered = true;
+      if (record.armed && !armed && (track.restarted || track.failure&&!track.sourceFailureBeforeSubmit)) record.entered = true;
       if (record.armed !== armed || record.entered) { record.armed = armed; remember(); }
     }
     // 预约可能尚未交接真实追踪、进图来源发生变化或跨刷新恢复。只有同账号同物种同 K 的实际异色入包证据可解锁这类预约。
@@ -137,14 +137,23 @@
       if (captureOutcome.state !== 'catch' || choose({ ...plan.row, captureOutcome }, record.K, plan.contextKey, record.tier, save, base, true, true) === false) return false;
       installed = true; paddingTrack = null; view(record, base); return true;
     }
-    function activateOrdinary(row, K, contextKey, tier, save, base, choose,single=false,fixedTarget=false,goal=1,allowRandom=false) {
+    function activateOrdinary(row, K, contextKey, tier, save, base, choose,single=false,fixedTarget=false,goal=1,allowRandom=false,previousTrack=null) {
+      // 明确重新选择同一目标，只解除已核实的未提交来源暂停；原地回档、
+      // 账户变化、未知进图及已产生执行回执仍不得借重选绕过。
+      const same=record&&record.id===row.id&&record.K===K&&record.tier===tier&&scoped(save),progress=root.PCG_ROAD_SHINY.wildBase(save);
+      const sourceRetry=same&&/^(进度回退或节点重置|垫步来源核对未通过（(?:节点重置|章节变化)|已切换来源章节|垫步来源已变化)/.test(record.paused||'')&&matches(previousTrack)&&previousTrack.failureCode==='source-reset'&&
+        !record.entered&&!record.armed&&!previousTrack.restarted&&!previousTrack.landingRecoveryUsed&&
+        progress.ready&&progress.live&&base===progress.base&&base>=record.lastBase&&base<K&&canChange(save,base)&&
+        root.PCG_TRACKING_RECOVERY.sourceFailure(previousTrack,save,base)==='source-reset'&&row.captureOutcome?.state==='catch'&&
+        !!root.PCG_ROUTING.selectRoute(row,base,true);
+      if(same&&(record.entered||record.armed||record.paused&&!record.keys.length&&!sourceRetry))return false;
       if (record?.keys.length && record.id === row.id && record.K === K && record.tier === tier && scoped(save)) {
         // 同一个预约重新点选：只有已明确变化的来源可重新验证；未知进图、回退不可借此重试。
         const progress = root.PCG_ROAD_SHINY.wildBase(save);
         if (!progress.ready || !progress.live || base !== progress.base || base < record.lastBase ||
             base >= K || !canChange(save, base) || record.entered || record.armed) return false;
         if (record.paused) {
-          const sourceChanged = /^(已切换来源章节|垫步来源已变化|垫步来源核对未通过（章节变化)/.test(record.paused);
+          const sourceChanged = sourceRetry||/^(已切换来源章节|垫步来源已变化|垫步来源核对未通过（章节变化)/.test(record.paused);
           if (!sourceChanged || row.captureOutcome?.state !== 'catch' ||
               !root.PCG_ROUTING.selectRoute(row, base, true)) return false;
           record = { ...record, base, lastBase: base, paused: '' };
@@ -154,6 +163,7 @@
       }
       if (!select({ ...row, K, tier, oneTimeTrack:single, fixedTarget,goal,allowRandom }, save, base, false)) return false;
       if (choose(row, K, contextKey, tier, save, base, true, true) === false) return false;
+      if(sourceRetry){record.paused='';record.lastBase=base;remember();}
       installed = true; plan = { state: 'confirmed', confirmed: true, ready: false }; return true;
     }
     function awaitNext(){

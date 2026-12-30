@@ -384,3 +384,22 @@ test('没有绑定账号的旧开启配置不能创建新扫荡；其他账号�
  const previous=structuredClone(s.data[queueKey]);s.data[cfgKey]={on:true,v:2,authScope:'99:10|all'};
  assert.equal(await p.api.resume(),null);assert.deepEqual(s.data[queueKey],previous);assert.deepEqual(s.entered,[]);
 });
+
+test('保持当前页：扫荡保留同一目标，释放锁，不进图、不计为跳过',async()=>{
+  const s=shared(),p=page(s);p.context.PCG_PAGE_POLICY={strict:()=>true};
+  p.api.setSweepList(items);
+  const result=await p.api.sweep(null,75,60000);
+  assert.equal(result.waiting,true); assert.equal(s.data[queueKey].index,0);assert.equal(s.data[queueKey].skipped,0);
+  assert.equal(s.data[queueKey].phase,'ready'); assert.equal(s.lock,null);
+  await p.api.resume(null); assert.deepEqual(s.entered,[]);p.close();
+});
+
+test('原生直达暂不可执行只保留当前队列、等待状态可停止且有限速',async()=>{
+ const s=shared(),p=page(s,false,true);let calls=0;
+ p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{calls++;return {ok:false,waiting:true,reason:'等待玩家输入结束'};};
+ p.api.setSweepList(items);const result=await p.api.sweep(null,75,60000);
+ assert.equal(result.waiting,true);assert.equal(p.api.pending,true);assert.equal(p.api.restoreIdle,true);
+ assert.equal(s.data[queueKey].index,0);assert.equal(s.data[queueKey].skipped,0);assert.equal(s.data[queueKey].phase,'ready');
+ assert.equal(await p.api.resume(),null);assert.equal(calls,1);await p.api.stop();
+ assert.equal(p.api.pending,false);assert.equal(s.data[queueKey].phase,'stopped');p.close();
+});

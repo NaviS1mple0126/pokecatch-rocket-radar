@@ -11,6 +11,7 @@ production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.
 testFiles.push('scripts/build-padding-speed-proof.cjs','scripts/verify-padding-speed-history.cjs','scripts/history-padding-speed-chrome-scenario.cjs');
 testFiles.push('scripts/build-evolution-simple-proof.cjs','scripts/verify-simple-evolution.cjs','scripts/verify-evolution-extended.cjs','scripts/benchmark-evolution-summary.cjs','scripts/historical-bridge-harness.cjs');
 testFiles.push('scripts/audit-historical-nursery.cjs');
+testFiles.push('scripts/verify-target-page-native.cjs','scripts/verify-820-capture.cjs','scripts/verify-native-legend-depart.cjs','scripts/verify-padding-source-replan.cjs');
 testFiles.push('scripts/verify-historical-nursery.cjs','scripts/verify-offline-chroma-native.cjs');
 testFiles.push('tests/fixtures/history-nursery-oracle.cjs');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
@@ -70,7 +71,7 @@ formatted.push('padding-speed-native.js','padding-speed-learning.js','native-pad
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
-formatted.push('berry-native.js','cloud-account-epoch.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','candy-planner.js','candy-native.js','candy-session.js','candy-native-ui.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-native.js','trade-forecast.js','trade-session.js','trade-page.js','trade-page.css','dex-overview.js');
+formatted.push('native-legend-depart.js','berry-native.js','cloud-account-epoch.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','candy-planner.js','candy-native.js','candy-session.js','candy-native-ui.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-native.js','trade-forecast.js','trade-session.js','trade-page.js','trade-page.css','dex-overview.js');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

@@ -118,6 +118,18 @@
     return searchable.has(id);
   }
 
+  const familyDiffs=new WeakMap();
+  function changedFamilies(rows){
+    if(familyDiffs.has(rows))return familyDiffs.get(rows);
+    const blocked=new Set();
+    for(const id of new Set([...Object.keys(data.evolutions),...Object.keys(rows)])){
+      const old=(data.evolutions[id]||[]).map(r=>r.to),entry=rows[id],next=Array.isArray(entry)?entry.map(r=>r[0]):[];
+      if(entry===false||old.length!==next.length||old.some((v,i)=>v!==next[i])){
+        blocked.add(+id);for(const v of [...old,...next])blocked.add(v);
+      }
+    }
+    familyDiffs.set(rows,blocked);return blocked;
+  }
   function create(save, now = Date.now()) {
     const date = new Date(now), hour = date.getHours();
     const adv = save.adv || {};
@@ -187,7 +199,30 @@
       const selectedWeather = matches(selected) ? selected : (data.weather.TRANSLATE[selected] || []).find(matches) || null;
       return megaWeather(node, ch, selectedWeather);
     }
+    const chapterOK=ch=>!adv.habitatStamp?.encounterRevision||save.nativeEncounterData?.chapters?.[ch]===true;
+    const world=save.nativeEncounterData?.world,ruleMismatch=Symbol('本路线原生规则待核');
+    const areasOK=new Map(),familyRules=new Map();
+    function verifiedArea(area){
+      if(!world)return true;
+      if(!areasOK.has(area))areasOK.set(area,!!world.areas&&world.areas[area]===JSON.stringify(raw.enc[area]||[]));
+      return areasOK.get(area);
+    }
+    function familyAt(id){
+      const old=data.evolutions[id]||[];if(!world)return old;
+      if(!world.family||changedFamilies(world.family).has(id))throw ruleMismatch;
+      if(!familyRules.has(id)){
+        const found=world.family?.[id]??[],prior=old.filter(x=>x.level),live=Array.isArray(found)&&found.filter(([,lv])=>lv>0);
+        // 原生阶段合同已证明只在普通野遇使用 level。未知去向不能沿用随包前置/家族关系。
+        const ok=!!world.family&&live&&live.length===prior.length&&live.every(([to],i)=>to===prior[i].to);
+        familyRules.set(id,ok?live.map(([to,level])=>({to,level})):null);
+      }
+      const edges=familyRules.get(id);if(!edges)throw ruleMismatch;
+      if(!Array.isArray(w)&&edges.some((r,i)=>r.level!==old.filter(x=>x.level)[i]?.level))throw ruleMismatch;
+      return edges;
+    }
+    function guard(fn,onUnknown){return (...args)=>{try{return fn(...args);}catch(e){if(e===ruleMismatch)return onUnknown;throw e;}};}
     function nodes(ch) {
+      if(!chapterOK(ch))return [];
       const out = [];
       for (const route of data.chapters[ch]?.routes || []) {
         if (route.tide && (route.tide === 'low') !== (Math.floor(now / 10800000) % 2 === 0)) continue;
@@ -199,7 +234,7 @@
     function evolveChain(id, level, ch) {
       const chain = [id];
       for (let n = 0; n < 2; n++) {
-        const evo = (data.evolutions[id] || []).find(e => e.level && e.level <= level && valid(e.to, ch));
+        const evo = familyAt(id).find(e => e.level && e.level <= level && valid(e.to, ch));
         if (!evo) break;
         chain.push(id = evo.to);
       }
@@ -208,6 +243,7 @@
     function rawPool(areas, ch, band) {
       const pool = [];
       for (const area of areas || []) {
+        if(!verifiedArea(area)||world&&world.time!==true&&!indoorRE.test(area))throw ruleMismatch;
         const entries = raw.enc[area] || [], allStatic = entries.every(e => /static/.test(e[4]));
         for (const [id, min, max, weight, method, times] of entries) {
           if (excludedMethod(method, allStatic) || max >= 100 || isLegend(id) || babies.has(id)) continue;
@@ -230,6 +266,7 @@
       const seen = new Set(pool.map(p => p.id)), extra = [];
       for (const p of pool) {
         let id = p.id;
+        if(world&&(!world.family||changedFamilies(world.family).has(id)))throw ruleMismatch;
         while (prevo[id] != null && !babies.has(prevo[id])) id = prevo[id];
         if (id === p.id || seen.has(id) || isLegend(id)) continue;
         seen.add(id); p.w /= 2; extra.push({ ...p, id });
@@ -331,6 +368,9 @@
       return ids;
     }
     function pool(node, ch) {
+      if(!chapterOK(ch))return [];
+      if(world&&world.weather!==true&&!indoor(node))throw ruleMismatch;
+      if(node.areas?.some(a=>!verifiedArea(a)))throw ruleMismatch;
       if (poolCache.get(node)?.has(ch)) return poolCache.get(node).get(ch);
       const h = habitat(node);
       if(h===false)return [];
@@ -399,6 +439,7 @@
       return female && roll('female', 0) < 0.5 ? female.id : id;
     }
     function predict(node, ch, k) {
+      if(!chapterOK(ch)||world&&(world.weather!==true&&!indoor(node)||node.areas?.some(a=>!verifiedArea(a))))return null;
       const rs = root.PCG_ROAD_SHINY;
       let sub = 0;
       const roll = () => rs.speciesRoll(save, k, sub++);
@@ -438,7 +479,7 @@
         !!save.dex[id]?.shiny, Object.keys(save.dex[id]?.regs || {}).filter(r => save.dex[id].regs[r]).sort()]);
       return contextKey = JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), save.adv?.roadRate,stageOdds,adv.habitatStamp, phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, now - (save.vivz?.at || 0) >= 30*86400000, zoneName(), save.mega?.s]);
     }
-    return { phase, season, day, slot, indoor, weather, nodes, pool, predict, habitat, habitatPool, rawPool, evolveChain, cacheKey };
+    return { phase, season, day, slot, indoor, weather, nodes, pool:guard(pool,[]), predict:guard(predict,null), habitat, habitatPool:guard(habitatPool,[]), rawPool:guard(rawPool,[]), evolveChain:guard(evolveChain,[]), cacheKey };
   }
   root.PCG_ENCOUNTERS = { create, hasRoadSource, indoor, habitatKey, spotOn, parisDay, baseOf, typesOf };
 })(typeof window !== 'undefined' ? window : globalThis);

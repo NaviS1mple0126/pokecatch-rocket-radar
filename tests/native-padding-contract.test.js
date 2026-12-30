@@ -117,3 +117,35 @@ test('外围数值合同仅归一化有界字面量，执行时必须匹配同�
  Object.defineProperty(ns.CONFIG,'XP_SCALE',{get(){throw Error('不应执行 getter')}});
  assert.equal(C.independentRuntime(ns,p.values),false);
 });
+
+test('保持当前页面模式：未验证页面入口不准借页，兼容模式恢复旧入口',()=>{
+ const {harness}=require('./native-navigation-harness.cjs'),h=harness({build:'a1d85fb417'}),setting={value:'strict'};
+ h.document.getElementById=id=>id==='pc-page-mode'?setting:null;
+ for(const page of ['pokedex','adventure','friends',undefined]){
+  h.namespace.App.current=page;
+  const result=h.bridge.commit(0,()=>true,()=>true);
+  assert.equal(result.clicked,false);assert.match(result.reason,/保持当前页面|页面身份/);
+  assert.deepEqual(h.calls,[]);
+ }
+ setting.value='compatible';h.namespace.App.current='adventure';assert.equal(h.bridge.commit(0,()=>true,()=>true).clicked,true);
+});
+test('原页交互收据检查焦点、中文文本、选区、滚动位置，不主动恢复',()=>{
+ const ctx=vm.createContext({document:{activeElement:{value:'异色宝可梦',selectionStart:1,selectionEnd:3,selectionDirection:'forward',scrollTop:5},scrollingElement:{scrollTop:27},hasFocus:()=>true,getElementById:()=>null},scrollX:0,scrollY:30});
+ vm.runInContext(fs.readFileSync(require.resolve('../native-padding-contract.js'),'utf8'),ctx);
+ const api=ctx.PCG_NATIVE_PADDING_CONTRACT,done=api.interaction('pokedex');
+ assert.equal(done(),true);
+ ctx.document.activeElement.selectionEnd=4;assert.equal(done(),false);ctx.document.activeElement.selectionEnd=3;
+ assert.equal(done(),true);ctx.document.activeElement.value='被替换';assert.equal(done(),false);
+});
+
+test('双档页面设置：旧配置默认兼容、读取期间不借页、切换撤销旧准备、刷新及合成输入均守约束',async()=>{
+ const callbacks={},doc={hidden:false,addEventListener:(kind,fn)=>{callbacks[kind]=fn;}};const store={};let readyResolve;
+ const storage={get:()=>new Promise(resolve=>{readyResolve=resolve;}),set:async value=>Object.assign(store,value)};
+ const ctx=vm.createContext({document:doc,Date,chrome:{storage:{local:storage}},setTimeout,clearTimeout});
+ vm.runInContext(fs.readFileSync(require.resolve('../map-actions.js'),'utf8'),ctx);const P=ctx.PCG_PAGE_POLICY,select={value:'compatible'},note={};
+ P.bind(select,note);assert.equal(P.strict(),true,'未读取旧设置时不能先借页');readyResolve({});await new Promise(setImmediate);assert.equal(P.strict(),false);
+ const old=P.ticket();select.value='strict';select.onchange();assert.equal(old.alive(),false);assert.equal(P.strict(),true);await new Promise(setImmediate);readyResolve(store);await new Promise(setImmediate);assert.equal(select.value,'strict');assert.equal(P.strict(),true);
+ const live=P.ticket();callbacks.compositionstart({isTrusted:true});assert.equal(live.alive(),false);assert.equal(P.composing(),true);assert.equal(P.ticket().alive(),false);
+ callbacks.compositionend({isTrusted:true});assert.equal(P.ticket().alive(),true);
+ const restore=P.ticket();select.value='compatible';select.onchange();assert.equal(restore.alive(),false);await new Promise(setImmediate);readyResolve(store);await new Promise(setImmediate);assert.equal(P.strict(),false);
+});

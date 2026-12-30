@@ -226,7 +226,7 @@
         if(result.kind==='verified'){
           const p=pending,kind=p.intent.kind;
           rejects.clear();retryAt=0;
-          if(kind==='collect'&&!p.cancel&&cfg.enabled&&grant&&now-lastUser>=1000&&typeof dismissResult==='function'){
+          if(kind==='collect'&&root.PCG_PAGE_POLICY?.strict()!==true&&!p.cancel&&cfg.enabled&&grant&&now-lastUser>=1000&&typeof dismissResult==='function'){
             // 只有原生桥确认与本次动作对应的单一信息卡才可关闭；拒绝时保持等待，不猜弹窗。
             try{dismissResult(p.intent,grant.id);}catch{/* 不关闭未知弹窗 */}
           }

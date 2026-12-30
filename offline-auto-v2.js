@@ -87,7 +87,7 @@
   const conflict=(status=undefined)=>visibleAny('.cl-modal')||(status===undefined?nativeStatus():status)?.lost===true;
   const syncBusy=(status=undefined)=>{const n=status===undefined?nativeStatus():status;return !!(n&&(n.cloud||n.catchup||n.simulating));};
   const ownOverlay=n=>n===view?.host||!!n?.closest?.('#pc-hud')||!!n?.closest?.('#pc-offline-auto-v2-overlay');
-  const transitionAllowed=()=>{try{return root.PCG_OFFLINE_TRANSITION_ALLOWED?.()!==false;}catch{return false;}};
+  const transitionAllowed=()=>{try{return !keepPage()&&root.PCG_OFFLINE_TRANSITION_ALLOWED?.()!==false;}catch{return false;}};
   // 直接核对游戏实际保存的捕获记录，不依赖弹窗、模拟器当前活动开关或预测结果。
   // 目标专属的新捕获时间就是落盘证据，不必等待无关的 lastTick 再次推进。世界Boss只有届数、仍要求新 lastTick。
   const captureProof=(j,s)=>!!rules?.captureProof(j,s,sameAccount);
@@ -465,6 +465,8 @@
     try { root.dispatchEvent(new CustomEvent('pcg-offline-auto-hold', { detail: value })); } catch {}
   }
 
+  const keepPage = () => root.PCG_PAGE_POLICY?.strict?.() === true;
+  const waitOffline = '保持当前页面：离线抓取需要离开游戏，切换兼容模式后继续';
   function reloadPage(){if(!executionAlive())throw Error('后台离线凭证失效，未刷新');try{root.location.reload();}catch{}}
   // Failure writes only under the caller's WebLock, after checking that the job is still ours.
   async function recoverLocked(j,error){
@@ -481,6 +483,7 @@
   }
   async function leave(j,recheck=null) {
     const old=recheck&&job;let next=null,issued=false;
+    if(keepPage()){if(job)await pauseJob(job,waitOffline);return;}
     if(conflict()){await pauseConflict(job||null);return;}
     if(syncBusy()){ensureView().setStatus('等待原生存档同步完成');return;}
     setHold(true);
@@ -494,7 +497,7 @@
     next=job;try{await persistBeforeAction();
     if(!cfg.on||stopped)return;
     const waitUntil=Date.now()+15000;
-    while(!transitionAllowed()&&Date.now()<waitUntil&&cfg.on&&!stopped&&!conflict()){ensureView().setStatus('等待当前游戏操作完成后离线');await sleep(250);}
+    while(!keepPage()&&!transitionAllowed()&&Date.now()<waitUntil&&cfg.on&&!stopped&&!conflict()){ensureView().setStatus('等待当前游戏操作完成后离线');await sleep(250);}
     if(recheck&&!recheck())return;
     if(conflict()){await pauseConflict(job);return;}
     if(!cfg.on||stopped)return;
@@ -502,6 +505,7 @@
     if(!await stillCurrent(job)||recheck&&!recheck())return;
     if(conflict()){await pauseConflict(job);return;}
     if(!same(j,parse(read()))||j.normal&&!target(parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
+    if(keepPage()){await pauseJob(job,waitOffline);return;}
     setHold(true);
     ensureView().setPhase('正在离开');ensureView().setStatus('已自动离开游戏，准备离线模拟…');
     reloadPage();issued=true;
@@ -608,6 +612,7 @@
         const countdownLabel=result+' · '+new Date(due).toLocaleTimeString()+(retry?' 自动重抽':' 自动继续');
         let missingAt = null,transitionAt=null;
         while (!cancelled && cfg.on&&executionAlive()) {
+          if(keepPage()){v.setStatus(waitOffline);return null;}
           if(conflict()){await pauseConflict(j);return null;}
           const current = parse(read());
           if (!sameAccount(j, current)) throw Error('存档账号变化或无法读取');
@@ -732,7 +737,7 @@
       if (!stableGame()) {
         const ok = !root.document.hidden && !conflict()&&!visibleAny('.cu-veil:not(.cu-launch)')&&recapButton();
         if (ok) {
-          if(executionAlive())ok.click();
+          if(!keepPage()&&executionAlive())ok.click();
           // 原生信息卡同步关闭；让它的 Promise 回调/下一张弹窗先运行。
           await Promise.resolve();
         }
@@ -764,7 +769,7 @@
       if (ok) {
         // 在线欢迎小结只证明离线过程已返回；总投球增加并非目标捕获失败的证据。
         // 原生仍处于同一场神兽战时必须保留锁定的预计捕获，不自动重新离线。
-        if(executionAlive())ok.click();
+        if(!keepPage()&&executionAlive())ok.click();
       }
       if (j.unchangedAt) { job = { ...j, unchangedAt: null }; await saveJob(); }
       const elapsed = Date.now() - (j.at || j.tick);
@@ -811,6 +816,12 @@
     if(job&&!ownsOldJob(job)){if(holdValue===true)setHold(false);ensureView().setStatus('账号或地区变化，原任务已保留；请回到原账号核对');return;}
     if(job&&!cfg.on&&!mayClean){ensureView().setStatus('原任务已保留，当前授权需重新核对');return;}
     if(!cfg.on&&job?.stoppedPending&&!view)return;
+    // 严格模式未发的离开/继续不能抢主游戏；已经发出的只交给结算回读。
+    if(cfg.on && keepPage() && !uncertain && (!job || (job.phase==='away' || job.phase==='settle' && job.continueIssued===false))){
+      if(holdValue===true)setHold(false);
+      if(job)ensureView().setStatus(waitOffline);
+      return;
+    }
     if(!coordRequired)return tickCore();
     const s=parse(read());
     if(job&&(!sameAccount(job,s)||!samePage(job))){
@@ -886,6 +897,7 @@
     }
 
     if (!job) {
+      if(keepPage())return;
       const s=parse(read());if(!s||!s.trainer||cfg.scope!==rawScope(s)){stateDirty=true;return;}
       // 标题存档仍保留战斗，只能恢复已有任务，不能据它再次离开刷新。
       if (button() || root.document.querySelector('.title-fx,.sleep-fx') ||

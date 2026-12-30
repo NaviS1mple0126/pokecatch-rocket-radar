@@ -117,10 +117,12 @@
       get('stop').hidden=!run;get('stop').textContent=state.phase==='waiting'?'取消等待':'暂停 · 核实当前一步';get('next-mon').hidden=!done;get('next-mon').disabled=run;
       for(const k of ['back','refresh','reload','target','max','policy','policy-open','settings','reset-settings','default-policy','value',...keys.map(k=>'reserve-'+k)])get(k).disabled=run||(['reset-settings','default-policy','value',...keys.map(k=>'reserve-'+k)].includes(k)&&(prefsLoading||recentOwner!==scope));
       get('value-row').hidden=get('policy').value!=='balanced'&&defaultPolicy!=='balanced';if(run)closePolicy();
-      const canNative=nativeSelected&&!reviewing&&reviewScope===scope&&!prefsLoading&&recentOwner===scope&&state.blocked?.scope!==scope&&!settingsOpen;
+      const retain=nativeSelected&&root.PCG_PAGE_POLICY?.strict()===true;
+      const canNative=!retain&&nativeSelected&&!reviewing&&reviewScope===scope&&!prefsLoading&&recentOwner===scope&&state.blocked?.scope!==scope&&!settingsOpen;
       if(nativeApprove){get('start').hidden=false;get('start').disabled=!canNative;get('start').textContent='确认实际培养至 Lv.'+nativeQuote.target;}
       else if(nativeUnknown&&!run&&!done){get('start').hidden=false;get('start').disabled=!canNative;get('start').textContent='核对原生最大配方';}
       else if(nativeSelected&&!run&&!done&&snapshot&&bill&&offerKey){get('start').disabled=!canNative||!Object.values(bill.use).some(n=>n>0);}
+      if(retain&&!run&&!done){get('start').disabled=true;get('availability').textContent='保持当前页面：此构建仅支持详情弹窗配方，请手动喂糖';}
       if(get('native-policy'))get('native-policy').disabled=run;
     }
     function availabilityView(){

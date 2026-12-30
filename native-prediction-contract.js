@@ -207,12 +207,146 @@ function boundHabitat(a,p){
  try{return !!p&&src(a.habitatKey)===p.keyBody&&name(a.habitatKey)===p.key&&src(a.zonePool)===p.zoneBody&&name(a.zonePool)===p.zone;}catch{return false;}
 }
 // 仅提取非账户静态数据，逐层拒绝 getter/畸形容器；不运行 Adventure.zonePool。
+// 这些签名来自验收原包的章节只读结构；只用于发现变化，不是权限白名单。
+// 不据此放行任何原生写入。每次静态表/实例更换重新检查，不把上个构建的缓存带入。
+const chapterReference='1g0vk8.16o6gw5.1bdd8p1.1sc96rp.19tb83m.1l79xai.107r88b.1q3tzpj.1atdqts.1aty51u.niyyy6.1cw20db.1gybt58.1iyrqxe.tsrpm5.1bka3e6.8xlz0v.hsfifh.1v6e9tc.1ncldhz.1s05kzk.fjci7e.ro58zk.a28r1t.84rij7.bioxwc.lcdi7x.a21xe.a1u3hp.uoc5eb.109tled.jkev3f.1lczun1.itc9di.1qgumho.165wnmn.chs14v.ed95g2.192rjxx.wp3avu.1r1o56g.1a45475.8rp4ub.k56vq2.kkujcy.18ppw9r.gtjy8y.1iygcno.g9ajjo.t6vqfe.d8si39.4loy0s.sng3ym.s73td.wie6ux.15mfxuw.10e7uag.h5b8ny.h8wku3.r3a8xp.agro7d.czdpq8.1jixczn.unal49.19yf2n5.x7wrv0.t8rqzo.1yreph8.ndblk4.dcfs3r.1lym4bi.xjyztq.dv5gov.64eoze.1szlrss.gde8d0.tgr4xa.24026t.b3vp1v.16t7qvi.x47flz.vdfy9e.1ejposi.1ad91ks.7l2ks8.1m91nw3.1gigvfl.1da69bs.yemzdv.1iwb58.1afxz1f.xppw4x.146s6fc.74u0p8.1mknzu2.169mv3j.54bdwq.t24yx0.142i6.v9kive.sk57me.1oqqqup'.split('.');
+const regionReference={"kanto":"1403v3k","johto":"92jnhn","hoenn":"pnb00q","sinnoh":"ppfwaw","unova":"6t8yi7","kalos":"imtu3v"};
+function chapterMark(record,region=false){
+ // open 是玩家跨区进度；外观/显示名不改变出没。未知业务字段仍会触发本地区待核。
+ if(region){const {open,name,gen,color,...rules}=record;record=rules;}
+ const text=plain(record);
+ let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
+ return (h>>>0).toString(36);
+}
+// 用自身数据属性读取；单个未知 getter/循环不会执行，也不牵连其它章节或捕获。
+function field(o,k){const d=o&&Object.getOwnPropertyDescriptor(o,k);return d&&Object.hasOwn(d,'value')?d.value:undefined;}
+// 先建立普通数据属性的轻量观察表，热路径只做同值/键数检查，不重新序列化整张地图。
+function watchTable(value,budget){
+ const stack=[value],seen=new WeakSet(),mutable=[];let count=0;
+ while(stack.length){
+  const row=stack.pop();if(!row||typeof row!=='object'||seen.has(row))continue;seen.add(row);
+  const keys=Object.keys(row),values=[];
+  if((count+=keys.length)>budget)throw Error('超出静态表规模');
+  for(const k of keys){
+   const v=field(row,k);if(v===undefined||typeof v==='function'||typeof v==='symbol'||typeof v==='bigint'||k==='__proto__'||k==='constructor'||k==='toJSON')throw Error('非普通数据属性');
+   if(v&&typeof v==='object')stack.push(v);values.push(v);
+  }
+  if(!Object.isFrozen(row))mutable.push([row,keys,values,Array.isArray(row)?row.length:null]);
+ }
+ return ()=>{
+  for(const [row,keys,values,length] of mutable){
+   if(length!==null&&row.length!==length||Object.keys(row).length!==keys.length)return false;
+   for(let i=0;i<keys.length;i++)if(field(row,keys[i])!==values[i])return false;
+  }
+  return true;
+ };
+}
+function dexRatesReader(){
+ let last,watch=null,output=Object.create(null);
+ function inspect(s,id){
+  const rate=field(s,'captureRate'),leg=field(s,'legendary'),myth=field(s,'mythical');
+  if(!s||String(field(s,'id'))!==id||!Number.isInteger(rate)||rate<0||rate>255||
+    (Object.hasOwn(s,'legendary')&&typeof leg!=='boolean')||(Object.hasOwn(s,'mythical')&&typeof myth!=='boolean'))return undefined;
+  return leg||myth?-1:rate;
+ }
+ return dex=>{
+  if(!dex||typeof dex!=='object'){last=watch=null;return Object.create(null);}
+  if(last===dex&&watch?.())return output;
+  const ids=Object.keys(dex);
+  if(ids.length>8192){last=watch=null;return Object.create(null);}
+  const rates=Object.create(null),rows=[],changing=[];const fixed=Object.isFrozen(dex);
+  for(const id of ids){
+   const row=field(dex,id),v=inspect(row,id);if(v!==undefined)rates[id]=v;
+   rows.push(row);if(row&&!Object.isFrozen(row))changing.push([row,id,v]);
+  }
+  last=dex;output=rates;watch=()=>{
+   if(!fixed){
+    if(Object.keys(dex).length!==ids.length)return false;
+    for(let i=0;i<ids.length;i++)if(field(dex,ids[i])!==rows[i])return false;
+   }
+   for(const [row,id,v] of changing)if(inspect(row,id)!==v)return false;
+   return true;
+  };
+  return output;
+ };
+}
+// 未改变的原生表只核一次投影，后续按键/值观察；数组行只取可复验的脱离引用数据。
+function predictionTableReader(project,budget){
+ let last,watch,result=null;
+ return raw=>{try{
+  if(!raw||typeof raw!=='object')return null;
+  if(raw===last&&watch?.())return result;
+  watch=watchTable(raw,budget);last=raw;result=project(raw);return result;
+ }catch{last=watch=result=null;return null;}};
+}
+function ruleIndexReader(project,limit,budget){
+ const known=new WeakMap();let previous,oldIndex;
+ return index=>{
+  if(!index||typeof index!=='object')return null;
+  const keys=Object.keys(index);if(keys.length>limit)return null;let next=previous;
+  if(!previous||index!==oldIndex||Object.keys(previous).length!==keys.length||keys.some(k=>!Object.hasOwn(previous,k)))next=Object.create(null);
+  for(const key of keys){
+   if(key.length>512||key==='__proto__'||key==='constructor')return null;
+   const row=field(index,key);let value=false;
+   try{
+    if(row&&typeof row==='object'){let a=known.get(row);
+     if(!a?.watch()){const watch=watchTable(row,budget);a={watch,value:project(row)};known.set(row,a);}
+     value=a.value;
+    }
+   }catch{/* 畸形条目只拒绝本栖息地或家族 */}
+   if(!next||!Object.hasOwn(next,key)||next[key]!==value){
+    if(next===previous)next=Object.assign(Object.create(null),previous);
+    next[key]=value;
+   }
+  }
+  oldIndex=index;previous=next;return next;
+ };
+}
+function wildRuleReader(){
+ const areas=ruleIndexReader(row=>Array.isArray(row)?JSON.stringify(row):false,2048,5000);
+ const family=ruleIndexReader(edges=>{
+  if(!Array.isArray(edges)||edges.length>64)return false;
+  const chain=edges.map(e=>[e.to,e.level??0]);return chain.every(([id,lv])=>Number.isSafeInteger(id)&&id>0&&Number.isSafeInteger(lv)&&lv>=0&&lv<=100)?chain:false;
+ },8192,2000);
+ const wx=predictionTableReader(r=>chapterMark(r)==='1t64rf9',15000);
+ const times=predictionTableReader(r=>chapterMark(r)==='12mkpk8',5000);
+ return ns=>({areas:areas(ns.ENCOUNTERS),family:family(ns.EVOLUTIONS),weather:wx(ns.CONFIG?.WEATHER),time:times(ns.CONFIG?.TIME_WEIGHTS)});
+}
+function encounterDataReader(){
+ let previous=null,result=null,previousValues=null,revision=0;
+ const marks=new WeakMap(),readRates=dexRatesReader(),readWorld=wildRuleReader();
+ function matches(row,want,region=false){
+  if(!row||!want)return false;
+  try{const last=marks.get(row);
+   if(last?.unchanged())return last.mark===want;
+   const unchanged=watchTable(row,12000),mark=chapterMark(row,region);
+   marks.set(row,{unchanged,mark});return mark===want;
+  }catch{return false;}
+ }
+ return ns=>{
+  const dex=field(ns.Game,'DEX'),cs=field(ns.STORY,'CHAPTERS'),rs=field(ns.STORY,'REGIONS'),refs=[ns.Game,dex,cs,rs];
+  const same=previous&&refs.every((r,i)=>r===previous[i]);
+  const rates=readRates(dex),world=readWorld(ns),chapters=[],regionOpen=Object.create(null);
+  if(Array.isArray(cs)&&cs.length<=1024&&Array.isArray(rs)&&rs.length<=64){
+   const regions=new Set();
+   for(let i=0;i<rs.length;i++){const r=field(rs,String(i)),key=field(r,'key');if(key&&Object.hasOwn(regionReference,key)&&matches(r,regionReference[key],true)){
+    const open=field(r,'open');if(typeof open==='boolean'){regions.add(key);regionOpen[key]=open;}
+   }}
+   for(let i=0;i<cs.length;i++){const c=field(cs,String(i));chapters.push(regions.has(field(c,'reg')||'kanto')&&matches(c,chapterReference[i]));}
+  }
+  // 不按可变对象引用跳过重核；只在业务值变化时重新跨世界传表。
+  const values=JSON.stringify([regionOpen,chapters]);
+  if(same&&result?.rates===rates&&Object.keys(world).every(k=>world[k]===result.world[k])&&values===previousValues)return {revision,result};
+  result={rates,chapters,regionOpen,world};previous=refs;previousValues=values;return {revision:++revision,result};
+ };
+}
 function createHabitatReader(){
- let seen=null,immutable=false,previous=null,table=null,revision=0,lastStatus=null;
+ const readEncounters=encounterDataReader();let memo=null;
+ let seen=null,immutable=false,watch=null,previous=null,table=null,revision=0,lastStatus=null;
  const value=(o,k)=>{const p=Object.getOwnPropertyDescriptor(o,k);if(!p||!Object.hasOwn(p,'value'))throw Error('非数据字段');return p.value;};
  function project(raw){
   if(!raw||Array.isArray(raw)||typeof raw!=='object')return null;
-  if(raw===seen&&immutable)return table;
+  if(raw===seen&&(immutable||watch?.()))return table;
   let lock=Object.isFrozen(raw);const out=Object.create(null),keys=Object.keys(raw);
   if(keys.length>512)return null;
   for(const k of keys){
@@ -238,15 +372,25 @@ function createHabitatReader(){
    out[k]=detached;
    }catch{out[k]=false;lock=false;}
   }
-  seen=raw;immutable=lock;return out;
+  seen=raw;immutable=lock;watch=null;
+  if(!immutable){try{watch=watchTable(raw,100000);}catch{/* 未知数据维持逐项拒绝 */}}
+  return out;
  }
- function read(ns,p){
+ function read(ns,p,force=true){
+  const clock=Date.now(),story=ns.STORY,c=ns.CONFIG,g=ns.Game,rs=field(story,'REGIONS');
+  const open=Array.isArray(rs)&&rs.length<=64?rs.map(r=>field(r,'open')===true?'1':'0').join(''):'';
+  const refs=[p,ns.HABITATS,ns.ENCOUNTERS,ns.EVOLUTIONS,c?.WEATHER,c?.TIME_WEIGHTS,
+   field(story,'CHAPTERS'),rs,open,g,field(g,'DEX'),g?.S?.trainer?.since,g?.S?.trainer?.id,g?.S?.adv?.chapter,
+   ns.Adventure?.zonePool,ns.Adventure?.habitatKey];
+  // 普通展示轮询不每秒扫描全地图；所有强制读取（含预提交与 MAIN 最终比对）仍独立实核。
+  if(!force&&memo&&clock>=memo.at&&clock-memo.at<5000&&refs.every((r,i)=>r===memo.refs[i]))return memo.result;
   let next=null,verified=false,rejected=false;
   try{next=project(ns.HABITATS);verified=boundHabitat(ns.Adventure,p);rejected=p===false||!!p&&!verified;}catch{}
   const status=JSON.stringify([verified,rejected]);
   if(next!==table||status!==lastStatus||!previous){const text=JSON.stringify([next,verified,rejected]);
   if(text!==previous){previous=text;table=next;revision++;}}lastStatus=status;
-  return {stamp:{revision,verified,rejected,available:!!table},table};
+  const extra=readEncounters(ns),result={stamp:{revision,encounterRevision:extra.revision,verified,rejected,available:!!table},table,encounters:extra.result};
+  memo={refs,at:clock,result};return result;
  }
  return {read};
 }
@@ -295,6 +439,55 @@ function roadRngRuntime(ns,p){
   return g.S===save&&save.wildN===k&&g.fixedRoll===rng;
  }catch{return false;}
 }
+// 只证明普通异色遭遇的标准投球链。战斗外预测不使用其它战斗的 rate。
+const CATCH_PROB='function @prob(@ctx){const @sp=@game.DEX[@ctx.mon.id],@rate=@adv().battle?.rate??(@sp.legendary||@sp.mythical?@cfg.LEGENDARY_CAPTURE_RATE:null),@base=(@rate!=null?@rate/255:@sp.captureRate*@cfg.CAPTURE_BONUS/255)+@pity(@ctx.mon),@mult=@game.buffMult("capture");return Math.min(@cfg.CAPTURE_MAX*@mult,@base*@mult)}';
+const THROW_PREFIX='function @act(@mon,@force=!1,@override=null){const @home=@scope();if(!@force&&@adv().capture.on&&(@game.isDup(@mon,@home)||@game.overRoom(@mon,@home))){const @received=@game.receive({uid:@mon.uid,id:@mon.id,level:@mon.level,xp:0,shiny:@mon.shiny},{home:@home,room:!0,rise:@rise(),caught:!0});return @game.S.stats.caught++,@game.tally("caught",@received.mon.reg),{type:"capture",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:@mon.id,level:@mon.level,shiny:@mon.shiny,uid:@mon.uid},candy:@received.dup}}if(!@force&&!@pref(@mon))return null;if(!@game.hasRoom())return{type:"captureSkip",reason:@tr("Le PC est plein !"),shiny:@mon.shiny};const @ctx=@make(@mon),';
+function captureSource(source,body,exports,bindings){
+ const ex=exports.match(/,catchProb:([\w$]+),catchCtx:([\w$]+),/),act=exports.match(/,tryCapture:([\w$]+),/);
+ if(!ex||!act)return null;
+ const prob=shape(body,CATCH_PROB,{bindings:{...bindings,prob:ex[1]}});
+ if(!prob||!shape(body,'function @ctx(@mon){return{mon:@mon,level:@mon.level}}',{bindings:{ctx:ex[2]}})||
+  !shape(body,'function @pity(@mon){const @p=@cfg.LEGEND_PITY,@zone=@adv().zone,@sp=@game.DEX[@mon.id];if(!@p||!@zone||@zone.elite||@zone.chroma||@mon.shiny||!(@sp.legendary||@sp.mythical))return 0;',{bindings:{pity:prob.pity,cfg:prob.cfg,adv:prob.adv,game:prob.game}}))return null;
+ if(!shape(body,'@adv=()=>@game.S.adv',{bindings:{adv:prob.adv,game:prob.game}}))return null;
+ const a=body.indexOf('function '+act[1]+'('),b=body.indexOf('}function ',a);if(a<0||b<a)return null;
+ const fn=body.slice(a,b+1),roll=shape(fn,'const @ctx=@make(@mon),@ball=@override?.ball||@choose(@ctx);@game.S.stats.throws++;const @probability=@override?.prob??@prob(@ctx),@threshold=Math.pow(@probability,.25);let @i=0;const @draw=@mon.wk!=null&&!@override?@stream(@mon.wk,"wildcatch"):@random;for(;@i<4&&@draw()<@threshold;)@i++;const @success=@i===4,@event={type:"capture",',{bindings:{make:ex[2],prob:ex[1],game:prob.game}});
+ // 文案翻译不是投球规则变化。只标准化已知 captureSkip 原因位置的字符串。
+ const guardBody=fn.replace(/(type:"captureSkip",reason:[\w$]+\()"([^"\\]|\\.){1,160}"(\),shiny:[\w$]+\.shiny\};const )/,'$1"Le PC est plein !"$3');
+ if(!roll||!shape(guardBody,THROW_PREFIX,{prefix:true,bindings:{...roll,act:act[1],adv:prob.adv}})||
+  !shape(fn,'const @success=@i===4,@event={type:"capture",ball:@ball,shakes:Math.min(3,@i),success:@success,enemy:{id:@mon.id,level:@mon.level,shiny:@mon.shiny,uid:@mon.uid},prob:@probability};if(@success){',{bindings:roll})||
+  !shape(body,'@stream=(@k,@domain="wildsp")=>{let @sub=0;return()=>@game.fixedRoll(@domain,@k,@sub++)}',{bindings:{stream:roll.stream,game:prob.game}}))return null;
+ const token='function '+ex[1]+'(',start=body.indexOf(token),end=body.indexOf('}const ',start);
+ if(start<0||end<start)return null;
+ const ctx=body.match(new RegExp('function '+escape(ex[2])+'\\(('+ident+')\\)\\{return\\{mon:\\1,level:\\1\\.level\\}\\}'));
+ const e=exportsOf(source,['buff','buffMult','now']);if(!ctx||!e)return null;
+ const get='(@kind,@when=@now())=>{const @entry=@save.buffs?.[@kind];return @entry&&@entry.until>@when&&@cfg.BUFF_BERRIES[@entry.key]&&!(@entry.side==="from"&&@save.link?.side==="to")?@entry:null}';
+ const mult='@kind=>{const @entry=@buff(@kind);return @entry?@cfg.BUFF_BERRIES[@entry.key].mult:1}';
+ const gm=source.indexOf('.Game={get S(){return'),gb=source.slice(Math.max(0,gm-155000),gm);
+ const rd=shape(gb,'@buff='+get,{bindings:e}),calc=rd&&shape(gb,'@buffMult='+mult,{bindings:{...e,cfg:rd.cfg}});
+ if(!calc)return null;
+ return {prob:body.slice(start,end+1),ctx:ctx[0],act:fn.trim(),buff:render(get,rd),mult:render(mult,calc)};
+}
+function captureRead(ns,p){
+ try{
+ if(!p||src(ns.Game.buff)!==p.buff||src(ns.Game.buffMult)!==p.mult||src(ns.Adventure.catchProb)!==p.prob||src(ns.Adventure.catchCtx)!==p.ctx||src(ns.Adventure.tryCapture)!==p.act)return false;
+ const c=ns.CONFIG,g=ns.Game,bonus=c.CAPTURE_BONUS,maximum=c.CAPTURE_MAX,legend=c.LEGENDARY_CAPTURE_RATE,mult=g.buffMult("capture");
+ if(![bonus,maximum,legend,mult].every(Number.isFinite)||bonus<=0||maximum<=0||maximum>1||legend<0||legend>255||mult<=0)return false;
+ const spec=c.BUFF_BERRIES,keys=Object.keys(spec||{}),berryRates=Object.create(null);
+ if(keys.length>128)return false;
+ for(const key of keys){const r=spec[key];if(r?.family!=='capture')continue;
+  if(!/^[a-z0-9-]{1,64}$/.test(key)||!Number.isFinite(r.mult)||r.mult<=0)return false;berryRates[key]=r.mult;}
+ const active=g.buff("capture");
+ if((active?berryRates[active.key]:1)!==mult)return false;
+ // 对实际闭包用合成异色输入做纯读取交叉核对，不调用 tryCapture/receive。
+ const sp=g.DEX?.[1],a=g.S?.adv;
+ if(!sp||!a||!Number.isFinite(sp.captureRate))return false;
+ const mon={id:sp.id,level:5,shiny:true},ctx=ns.Adventure.catchCtx(mon);
+ const raw=a.battle?.rate??(sp.legendary||sp.mythical?legend:sp.captureRate*bonus);
+ if(ctx?.mon!==mon||ctx.level!==mon.level||!Number.isFinite(raw))return false;
+ const actual=ns.Adventure.catchProb(ctx);if(!Number.isFinite(actual)||Math.abs(actual-Math.min(maximum*mult,raw/255*mult))>1e-12)return false;
+ return {bonus,maximum,legend,mult,berryRates};
+ }catch{return false;}
+}
 // 额外证明真实普通遭遇消费了这个随机域和原生基础率，而不仅是 Game 导出名称。
 function roadRateSource(source){
  try{
@@ -308,7 +501,8 @@ function roadRateSource(source){
   const calls=ex&&shape(body,'const @step=()=>@ready()?@manual():[],@tick=()=>@ready()?@automatic():[];',{bindings:{step:ex[1],tick:ex[2]}});
   if(!calls)return null;
   const stage={rule:'ordinary-family-stage-v1',step:ex[1],stepBody:'()=>'+calls.ready+'()?'+calls.manual+'():[]',tick:ex[2],tickBody:'()=>'+calls.ready+'()?'+calls.automatic+'():[]'};
-  return Object.freeze({rng,stage});
+  let capture=null;try{capture=captureSource(source,body,source.slice(end,end+5500),{game:ns.game,cfg:ns.cfg});}catch{/* 捕获合同失败不牵连闪率 */}
+  return Object.freeze({rng,stage,capture});
  }catch{return null;}
 }
 function roadRateRead(ns,p){
@@ -326,7 +520,7 @@ function roadRateRead(ns,p){
    const rate=g.shinyRate(key);if(rate!==base&&rate!==Math.min(1,base*2))return null;regions[key]=rate;
   }
   if(!Object.keys(regions).length||g.S!==save||ns.CONFIG.SHINY_RATE!==base)return null;
-  return {base,regions};
+  return {base,regions,capture:captureRead(ns,p.capture)};
  }catch{return null;}
 }
 function eggOutcome(source){

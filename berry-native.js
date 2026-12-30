@@ -63,9 +63,21 @@ function sameRule(cfg,key,family){
   Object.keys(row).every(k=>['name','family','mult','rank','only','tier'].includes(k))&&
   [row.mult,row.rank,row.only,row.tier].every((v,i)=>(v??null)===(r[i]??null));
 }
-function create({namespace,scopeOf,revision,verified,verificationReason,sourceReady,busy}){
+function create({namespace,scopeOf,revision,verified,verificationReason,sourceReady,busy,targetRate}){
  let used=0, grant=null;
- const fingerprint=r=>JSON.stringify([r.scope,r.revision,r.key,r.amount,r.until,r.stack,r.reserve,r.duration]);
+ const fingerprint=r=>JSON.stringify([r.scope,r.revision,r.key,r.amount,r.until,r.stack,r.reserve,r.duration,r.purpose??'renewal',r.target??null,r.strict===true]);
+ // 目标授权与续果授权绝不互换：目标 K/物种/档位/轮次和具体一颗果绑定在单次凭证中。
+ function targetValid(request,c,ns){
+  if(request.purpose==null||request.purpose==='renewal')return request.target==null;
+  if(request.purpose!=='target'||request.stack!==false||request.duration!==60)return false;
+  const t=request.target,a=c.adv,rate=targetRate?.(),base=rate?.base;
+  if(!Number.isFinite(base)||base<=0||base>1||!['rare','dex','shiny','capture'].includes(fruits[request.key])||!t||!Number.isSafeInteger(t.K)||t.K<=c.save.wildN)return false;
+  const roll=ns.Game.fixedRoll('wild',t.K),tier=roll<base?0:roll<Math.min(1,base*2)?1:roll<Math.min(1,base*4)?2:-1;
+  if(!Number.isFinite(roll)||roll<0||roll>=1||tier!==t.tier)return false;
+  return !!t&&Number.isSafeInteger(t.id)&&t.id>0&&!!ns.Game.DEX?.[t.id]&&Number.isSafeInteger(t.K)&&t.K>c.save.wildN&&
+   Number.isSafeInteger(t.tier)&&t.tier>=0&&t.tier<=2&&t.key===request.key&&t.count===1&&typeof t.round==='string'&&t.round.length>0&&t.round.length<=180&&
+   request.scope===scopeOf(c.save)&&a&&!a.event&&!a.zone&&!a.league&&!a.tower&&!a.pending&&!a.reward;
+ }
  const reject=(reason,unavailable=false)=>({called:false,ready:false,reason,unavailable});
  // lost 是缓存；每轮都重新核实实际锁、原生实例和本地实物回执。
  const owns=(ns,g,s)=>g===ns.Game&&g.S===s&&g.inSandbox?.()===false&&g.saveFailed===false&&ns.TabLock?.lost===false&&ns.TabLock.mine?.()===true;
@@ -81,6 +93,8 @@ function create({namespace,scopeOf,revision,verified,verificationReason,sourceRe
     return reject(reason,!/运行模块已变化|已卸载|等待原生功能初始化或接口核实/.test(reason));
    }
    if(!family||!sameRule(cfg,key,family))return reject('原生用果规则已变化');
+   if(!targetValid(request,c,ns))return reject('目标果授权或闪点已变化，不消耗');
+   if((request.strict===true||root.PCG_PAGE_POLICY?.strict?.()===true)&&typeof ns.App?.current!=='string')return reject('保持当前页面：等待原生页面身份恢复');
    const now=g.time(),slot=s.buffs?.[family],cur=g.buff(family,now),amount=g.itemCount(key);
    if(!Number.isSafeInteger(now)||!Number.isSafeInteger(amount)||amount!==request.amount||amount<=request.reserve||!Number.isSafeInteger(request.reserve)||request.reserve<0||request.reserve>999999999||
      !Number.isSafeInteger(request.duration)||request.duration<60||request.duration>480||request.duration%60!==0||typeof request.stack!=='boolean')return reject('背包或续果方案已变化');
@@ -91,15 +105,16 @@ function create({namespace,scopeOf,revision,verified,verificationReason,sourceRe
    const ts=Date.now();
    if(!Number.isSafeInteger(request.action)||request.action<=used||!Number.isSafeInteger(request.deadline)||request.deadline<ts||request.deadline>ts+500)return reject('用果请求已过期');
    if(request.command==='berryCheck'){
-    grant={id:request.action,key:fingerprint(request),expires:ts+5000,save:s};return {ready:true,called:false,grant:grant.id};
+    grant={id:request.action,key:fingerprint(request),expires:ts+5000,save:s,strict:root.PCG_PAGE_POLICY?.strict?.()===true};return {ready:true,called:false,grant:grant.id};
    }
-   if(request.command!=='berryRenew'||!grant||request.grant!==grant.id||request.action<=grant.id||grant.key!==fingerprint(request)||grant.save!==s||ts>grant.expires)return reject('续果意图已失效');
+   if(request.command!=='berryRenew'||!grant||request.grant!==grant.id||request.action<=grant.id||grant.key!==fingerprint(request)||grant.save!==s||grant.strict!==(root.PCG_PAGE_POLICY?.strict?.()===true)||ts>grant.expires)return reject('续果意图已失效');
    if(!saved(ns,s,key,family)||!owns(ns,g,s))return reject('当前原生标签、库存或果效尚未落盘');
+   const page=ns.App?.current,unchanged=root.PCG_NATIVE_PADDING_CONTRACT?.interaction?.(page);
    grant=null;used=request.action;called=true;
    const result=g.useBuffBerry(key),after=g.time();
    if(result)g.save(); // 与实际点击同序：原生拒绝时不保存；使用后只请求一次原生保存。
    const expiry=t=>cur?Math.min(until+HOUR,t+8*HOUR):t+HOUR;
-   const ok=!!result&&g.S===s&&scopeOf(s)===request.scope&&revision()===request.revision&&g.saveFailed!==true&&
+   const ok=!!result&&ns.App?.current===page&&(!unchanged||unchanged())&&g.S===s&&scopeOf(s)===request.scope&&revision()===request.revision&&g.saveFailed!==true&&
     g.itemCount(key)===amount-1&&result.key===key&&!result.replaced&&result.stacked===!!cur&&
     Number.isSafeInteger(result.until)&&Number.isSafeInteger(after)&&after>=now&&result.until>=expiry(now)&&result.until<=expiry(after)&&s.buffs?.[family]?.until===result.until&&owns(ns,g,s)&&saved(ns,s,key,family);
    return {called,ok,...(ok?{until:result.until}:{reason:'原生用果结果待核对'})};

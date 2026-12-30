@@ -7,10 +7,14 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+  const strict = () => root.PCG_PAGE_POLICY?.strict?.() === true;
+  const waitPage = () => Object.assign(Error('保持当前页面：神兽出发需要原生地图，请手动处理或切换兼容模式'), {code:'PAGE_WAIT'});
+  function assertPage(){if(strict()) throw waitPage();}
   function conflict() {
     return [...root.document.querySelectorAll('.cl-modal')].some(visible) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
   }
   function assertNoConflict() {
+    assertPage();
     if (conflict()) throw Error('存档冲突，已暂停原生编队操作，请手动处理');
   }
 
@@ -70,10 +74,12 @@
   const regionCards = () => [...root.document.querySelectorAll('#map-root .rg.open[data-rg]')].filter(visible);
 
   async function scrollSweep(find) {
+    assertPage();
     const boxes = [root.document.scrollingElement, ...root.document.querySelectorAll('.mp-list,.mp-body,.pg-info,.pg-body,.pg-regions')].filter(Boolean);
     for (const b of boxes) { try { b.scrollTop = 0; } catch {} }
     for (let i = 0; i < 14; i++) {
       const hit = find(); if (hit) return hit;
+      assertPage();
       for (const b of boxes) { try { b.scrollTop += 320; } catch {} }
       await sleep(140);
     }
@@ -283,7 +289,7 @@
             if (!await waitFor(() => read(entry).includes(key) !== restore, 1400)) throw Error('未确认招式变更');
           }
         } finally {
-          if (!conflict()) {
+          if (!strict() && valid() && !conflict()) {
             drawer?.querySelector('.dc-x')?.click();
             detail?.querySelector('.dc-x')?.click();
           }
@@ -291,7 +297,7 @@
         }
       }
     } finally {
-      if (!conflict() && search && search.value !== previous) setSearch(previous, '#pc-search');
+      if (!strict() && valid() && !conflict() && search && search.value !== previous) setSearch(previous, '#pc-search');
     }
   }
 
@@ -299,11 +305,39 @@
   async function applyAndEnter(zoneId, teamNames, wantUids, opts) {
     const valid = opts?.valid || (() => true);
     if (!valid()) return { ok: false, reason: '扫荡已停止或页面已变化' };
-    if (!(await openEditor(zoneId, opts))) return { ok: false, reason: '打不开编队窗' };
-    const placed = await placeTeam(teamNames, wantUids, valid);
-    if (!await closePicker()) return { ok: false, reason: '编队窗未关闭' };
-    if (!placed.ok) return placed;
-    await sleep(300);
+    assertPage();
+    // 仅普通捕获场：保存队伍完全相同，才尝试原生直达，未调用时才允许既有界面路径。
+    const exact = snapshot => {
+      const saved = snapshot?.eventTeams?.['zone:' + zoneId];
+      if (!Array.isArray(saved) || !wantUids.length || wantUids.length > 6 ||
+          new Set(wantUids).size !== wantUids.length || saved.length !== wantUids.length ||
+          teamNames.length !== wantUids.length) return false;
+      return teamNames.every((m,i) => {
+        if (!m || m.uid !== wantUids[i] || saved[i] !== m.uid || m.borrowed ||
+            String(m.uid).startsWith('f:') || !Array.isArray(m.ban) || !Number.isInteger(m.level)) return false;
+        const members = snapshot.mons?.filter(x => x?.uid === m.uid);
+        const mon = members?.length === 1 && members[0];
+        return mon && !mon.lent && mon.id === m.id && mon.level === m.level &&
+          (mon.rank || 0) === m.rank && !!mon.shiny === m.shiny &&
+          JSON.stringify(mon.ban || []) === JSON.stringify(m.ban);
+      });
+    };
+    const matching = !opts?.chroma && !opts?.megaZone && exact(root.PCG_SAVE.read(true));
+    const direct = matching &&
+      !!root.document.querySelector('#screen-map.active') &&
+      [...root.document.querySelectorAll('#map-root .mp-go[data-zone="' + zoneId + '"]:not([data-tier]):not([disabled])')].some(visible);
+    if(matching&&!direct&&typeof root.PCG_NATIVE_NAVIGATION?.legendDepart==='function'){
+      const r=root.PCG_NATIVE_NAVIGATION.legendDepart(zoneId,opts?.foe||zoneId,teamNames,valid);
+      if(r?.called===true){if(r.ok)return {ok:true,native:true};throw Error(r.reason||'原生出发结果待核实，暂停扫荡以免重复进入');}
+      if(r?.wait===true)return {ok:false,waiting:true,reason:r.reason};
+    }
+    if (!direct) {
+      if (!(await openEditor(zoneId, opts))) return { ok: false, reason: '打不开编队窗' };
+      const placed = await placeTeam(teamNames, wantUids, valid);
+      if (!await closePicker()) return { ok: false, reason: '编队窗未关闭' };
+      if (!placed.ok) return placed;
+      await sleep(300);
+    }
     // 点出发按钮
     const selector = opts?.megaZone
       ? '.mp-go[data-mr-go="' + zoneId + '"][data-mr-tier="' + (opts.chroma ? 6 : 7) + '"]'
@@ -337,14 +371,15 @@
     const go = await waitFor(() => [...root.document.querySelectorAll(selector + ':not([disabled])')].find(visible), 2500);
     if (!go) return { ok: false, reason: '找不到对应捕获阶段的出发按钮' };
     const finalSave = ready();
-    if (!valid() || !finalSave || !loanMatches(finalSave) || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
+    if (!valid() || !finalSave || !loanMatches(finalSave) || (direct && !exact(finalSave)) || !visible(go) || go.disabled) return { ok: false, reason: '扫荡已停止或出发条件已变化' };
     assertNoConflict();
     go.click();
     const zone = await waitFor(() => {
-      const z = root.PCG_SAVE.read(true)?.adv?.zone;
+      const receipt = root.PCG_SAVE.read(true);
+      const z = receipt?.adv?.zone;
       if (+z?.id !== +zoneId || +(z.foe || z.id) !== +(opts?.foe || zoneId)) return null;
       const capture = opts?.chroma ? +z.chroma === 2 : opts?.megaZone ? z.mcap : !z.elite && !z.chroma && !z.riddle;
-      return capture && z;
+      return capture && (!direct || exact(receipt)) && z;
     }, 3500);
     if (!zone) throw Error('已点击出发，未确认对应形态和捕获阶段，暂停扫荡以免重复进图');
     return { ok: true };

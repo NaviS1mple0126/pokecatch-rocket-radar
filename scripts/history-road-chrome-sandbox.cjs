@@ -130,20 +130,22 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
     stage='真实原生培养、塔商店跨页和保存回读';
     return await growthScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});
   }
-  if(data.mode==='berry'){stage='真实原生背包用果与持久回执';return await berryScenario({data,T,game,N,expect,sleep,inits,initErrors});}
-  if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
-    stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':data.mode==='nursery-ui'?'真实原生培育屋UI':data.mode==='nursery-direct'?'原生培育后台授权':'真实原生单颗神奇糖果UI可行性';
     // 跨源不透明 iframe 默认并不持有浏览器焦点。使用实际测试探针及 Chrome 输入，
     // 只在独立副本操作，不覆盖焦点谓词或绕过原生保护。
-    const trustedInput=async(target=null)=>{
+    const trustedInput=async(target=null,text=null)=>{
      const probe=target||document.createElement('button');if(!target){probe.textContent='测试焦点';
-     Object.assign(probe.style,{position:'fixed',left:'8px',top:'8px',zIndex:'2147483647',width:'100px',height:'34px'});document.body.append(probe);}else probe.scrollIntoView({block:'center'});
+     Object.assign(probe.style,{position:'fixed',left:'8px',top:'8px',zIndex:'2147483647',width:'100px',height:'34px'});document.body.append(probe);}else probe.scrollIntoView({block:'center'});if(text!==null){expect(target&&typeof probe.value==='string','输入目标必须是原生文本框');probe.value='';}
      const r=probe.getBoundingClientRect();await new Promise((resolve,reject)=>{
       const timer=realTimeout(()=>reject(Error('真实浏览器未取得测试焦点')),15000);
-      probe.addEventListener('click',e=>{if(e.isTrusted&&document.hasFocus()){clearTimeout(timer);resolve();}},{once:true});
-      send({focusProbe:{x:r.left+r.width/2,y:r.top+r.height/2}});
+      probe.addEventListener(text===null?'click':'input',e=>{if(e.isTrusted&&document.hasFocus()){clearTimeout(timer);resolve();}},{once:true});
+      send({focusProbe:{x:r.left+r.width/2,y:r.top+r.height/2,...(text!==null?{text}:{})}});
      });if(!target)probe.remove();expect(document.hasFocus(),'真实焦点未保留');
-    };if(!document.hasFocus())await trustedInput();
+    };
+
+  if(data.mode==='berry'){stage='真实原生背包用果与持久回执';return await berryScenario({data,T,game,N,expect,sleep,inits,initErrors,trustedInput,seed,restore});}
+  if(['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(data.mode)){
+    stage=data.mode==='evolution'?'真实原生进化提示和今日行动入口':data.mode==='nursery-ui'?'真实原生培育屋UI':data.mode==='nursery-direct'?'原生培育后台授权':'真实原生单颗神奇糖果UI可行性';
+    if(!document.hasFocus())await trustedInput();
     if(data.mode==='padding-speed'){
       const captureUi=label=>new Promise((resolve,reject)=>{const timer=realTimeout(()=>reject(Error('真实Chrome截图未确认')),10000);
        const receive=e=>{if(e.source===parent&&e.data?.type==='history-screenshot-done'&&e.data.token===token){clearTimeout(timer);removeEventListener('message',receive);resolve();}};
@@ -170,6 +172,8 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   stage='正常精准追踪原生进章';
   // 原生放行之前使用真实实际地图与生产推荐、固定目标、原生桥的合法窗口。
   A.setChapter(0);
+  for(let i=0;i<250&&!N.roadRuleStatus(true)?.verified;i++)await sleep(100);
+  expect(N.roadRuleStatus(true)?.verified,'路闪原生规则未核实 '+JSON.stringify(N.roadRuleStatus(true)));
   const initial=JSON.parse(JSON.stringify(game.S)),view=N.read(true),engine=PCG_ENCOUNTERS.create(view,game.now()),odds=PCG_ACTUAL_ODDS.create(view,game.now());
   let chosen=null;
   for(const h of PCG_ROAD_SHINY.scan(view,100).merged.filter(h=>h.tier===0)){
@@ -213,11 +217,13 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
    for(let i=0;i<250&&!N.roadRuleStatus(true)?.quiet;i++)await sleep(100);
    expect(N.roadRuleStatus(true)?.quiet,'普通原地入口未核实 '+JSON.stringify(N.roadRuleStatus(true)));
    const input=document.querySelector(page==='team'?'#pc-search':page==='pokedex'?'#dex-search':'#nonexistent');
-   if(input){input.value='synthetic-query';input.focus();}
-   const focus=document.activeElement,scroll=document.scrollingElement?.scrollTop??null;
+   if(page!=='map')expect(input,'A1 前置条件未满足：原生搜索框缺失 '+page);
+   if(input){await trustedInput(input,'异色宝可梦');input.setSelectionRange(1,3);expect(document.hasFocus()&&document.activeElement===input,'A1 前置条件未满足：搜索框未获得真实焦点 '+page);}
+   else if(!document.hasFocus())await trustedInput();
+   const focus=document.activeElement,scroll=document.scrollingElement?.scrollTop??null,selection=input?[input.selectionStart,input.selectionEnd,input.selectionDirection]:null;
    const before=N.read(true),entryK=before.wildN,K=chosen.K,trackQuiet={...chosen,scope:B.scope(before),fixedTarget:true,manual:true,restarted:false,lastBase:entryK,origin:PCG_TRACKING_CONTROLLER.anchor(before,entryK),contextKey:PCG_ENCOUNTERS.create(before,game.now()).cacheKey()};
    const beforeTrace=trace.length,res=N.commit(1,s=>s.wildN===entryK&&PCG_TRACKING.evaluate(trackQuiet,s,s.wildN,PCG_ENCOUNTERS.create(s,game.now())).state==='ready'&&!!PCG_TRACKING.landing(trackQuiet,s,s.wildN),(s,k)=>PCG_TRACKING.landed(trackQuiet,s,k??s.wildN));
-   const after=N.read(true),disk=PCG_SAVE.read(true),row={page,afterPage:T.App.current,focus:document.activeElement===focus,inputPreserved:!input||input.value==='synthetic-query',scrollPreserved:(document.scrollingElement?.scrollTop??null)===scroll,K,entryK,liveK:after?.wildN,storedK:disk?.wildN,chapter:after?.adv?.chapter,node:after?.adv?.node,ok:res.ok,clicked:res.clicked,trace:trace.slice(beforeTrace)};
+   const after=N.read(true),disk=PCG_SAVE.read(true),row={page,afterPage:T.App.current,focus:document.activeElement===focus,inputPreserved:!input||input.value==='异色宝可梦'&&JSON.stringify([input.selectionStart,input.selectionEnd,input.selectionDirection])===JSON.stringify(selection),focusBefore:!!focus&&document.hasFocus(),scrollPreserved:(document.scrollingElement?.scrollTop??null)===scroll,K,entryK,liveK:after?.wildN,storedK:disk?.wildN,chapter:after?.adv?.chapter,node:after?.adv?.node,ok:res.ok,clicked:res.clicked,trace:trace.slice(beforeTrace)};
    expect(row.ok&&row.clicked&&row.afterPage===page&&row.focus&&row.inputPreserved&&row.scrollPreserved&&row.chapter===1&&row.node===0&&row.liveK===entryK&&row.storedK===entryK&&row.trace.filter(x=>x.type==='request').length===1,'普通原地进章失败 '+JSON.stringify(row));
    quietOrdinary.push(row);
   }

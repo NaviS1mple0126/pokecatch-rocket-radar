@@ -978,3 +978,16 @@ test('SOLO 普通神兽：原生入包来源与 tries 证明可完成扫荡，�
   await h.runTick();assert.equal(h.stats().clicks,1);assert.equal(h.stats().reloads,0);
   assert.equal(captured,1);assert.equal(h.data[JOB],null);assert.equal(h.data['pcg.offlineAutoReceipt.v1'].normalUid,'new-native');
 });
+
+test('严格模式原游戏页不接管正在战斗的神兽，不建离线回执、不刷新',async()=>{
+  const h=harness({noJob:true,title:false});
+  h.c.PCG_PAGE_POLICY={strict:()=>true};
+  await h.runTick();
+  assert.ok(!h.data[JOB]); assert.deepEqual(h.tasks,[]); assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+});
+
+test('严格模式刷新遇到旧离线倒计时，保留任务和次数，不提交继续',async()=>{
+  const h=harness();h.c.PCG_PAGE_POLICY={strict:()=>true};
+  const before=structuredClone(h.data[JOB]);await h.runTick();
+  assert.deepEqual(h.data[JOB],before);assert.deepEqual(h.tasks,[]);assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+});

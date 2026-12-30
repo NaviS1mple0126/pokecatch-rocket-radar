@@ -188,3 +188,25 @@ test('果子准备写入期间后台断开：保留待核实意图无真实点�
   const other=setup(),b=coordinatedFixture(other,storage,runtime);assert.equal((await b.eat()).pending.id,mem[k].id);
   other.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>'+42:42|all';assert.equal((await b.eat()).clicked,false);assert.deepEqual(other.clicks,[]);
 });
+
+test('目标果已确认落盘后跨标签及果效到期也不对同一K和物种重复扣果，续果独立',async()=>{
+  const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup(),a=coordinatedFixture(h,storage,runtime);
+  const target={id:25,K:300,tier:1,key:'starf-berry',count:1,round:'fixed'};
+  const act=(h,c,t=target)=>h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{coordination:c,target:t});
+  assert.equal((await act(h,a.coordination)).ok,true);assert.equal(mem[h.ctx.PCG_BERRY_ACTIONS.journalKey(a.scope)],null);
+  assert.equal(mem[h.ctx.PCG_BERRY_ACTIONS.targetKey(a.scope)].length,1);
+  const fresh=setup(),b=coordinatedFixture(fresh,storage,runtime);
+  const blocked=await act(fresh,b.coordination,{...target,tier:2,round:'replanned'});assert.equal(blocked.alreadySpent,true);assert.equal(blocked.clicked,false);assert.deepEqual(fresh.clicks,[]);
+  assert.equal((await b.eat()).ok,true,'普通续吃仍是独立授权');assert.deepEqual(fresh.clicks,['berry']);
+});
+test('目标果回执保存失败保留原待核实凭证，恢复后核销而不是再次扣果',async()=>{
+  const mem={};let denied=true;
+  const storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){if(denied&&Object.keys(v).some(k=>k.startsWith('pcg.berry.targetReceipts')))throw Error('synthetic storage failure');Object.assign(mem,structuredClone(v));}};
+  const runtime=require('./operation-port-fixture.cjs').runtime(storage),h=setup(),a=coordinatedFixture(h,storage,runtime),t={id:25,K:300,tier:1,key:'starf-berry',count:1,round:'R1'};
+  const act=()=>h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true,{coordination:a.coordination,target:t});
+  const first=await act();assert.equal(first.ok,false);assert.equal(first.clicked,true);assert.equal(h.clicks.length,1);
+  assert.ok(mem[h.ctx.PCG_BERRY_ACTIONS.journalKey(a.scope)]);
+  denied=false;assert.equal(await a.coordination.peek(),null);assert.equal(mem[h.ctx.PCG_BERRY_ACTIONS.targetKey(a.scope)].length,1);
+  h.setSave({...h.read(),buffs:{},items:{'starf-berry':2}});assert.equal((await act()).alreadySpent,true);assert.equal(h.clicks.length,1);
+});

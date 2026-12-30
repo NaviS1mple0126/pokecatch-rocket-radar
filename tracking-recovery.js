@@ -4,14 +4,18 @@
   function sourceFailure(track, save, base) {
     return track && !track.restarted && Number.isSafeInteger(base) &&
       root.PCG_BERRIES.scope(save) === track.scope && base >= track.lastBase &&
-      base >= (track.origin?.base ?? track.lastBase) ? 'source-reset' : 'source-unsafe';
+      base >= (track.origin?.base ?? track.lastBase) &&
+      (!Number.isSafeInteger(track.origin?.accountRevision) || !Number.isSafeInteger(save.accountRevision) ||
+        track.origin.accountRevision === save.accountRevision) &&
+      (!Number.isInteger(track.origin?.runs) || !Number.isInteger(save.adv?.runs) ||
+        save.adv.runs >= track.origin.runs) ? 'source-reset' : 'source-unsafe';
   }
   function createReselect(clock = Date.now) {
     let current = null, since = null, previous = null, stableAt = 0, unsafe = false, highest = null;
     function reset() { current = null; since = null; previous = null; unsafe = false; highest = null; }
     function pause() { since = null; previous = null; }
     function observe({ enabled, track, save, base, checked, blocked, settling = false, seconds = 30 }) {
-      if (!enabled || !track || track.landingRecoveryUsed) { reset(); return { ready: false, message: '' }; }
+      if (!enabled || !track || track.landingRecoveryUsed || track.sourceReplanPending) { reset(); return { ready: false, message: '' }; }
       if (current !== track) { reset(); current = track; }
       if (!save || !Number.isSafeInteger(base)) { pause(); return { ready: false, message: '等待实时进度' }; }
       const now = clock();
@@ -41,7 +45,7 @@
     return { observe, reset, pause };
   }
   function releaseHandoff(track, checked, base, lead = 5) {
-    if (!track?.handoffPending || track.failure || track.restarted || !Number.isFinite(base)) return false;
+    if (!track?.handoffPending || track.sourceReplanPending || track.failure || track.restarted || !Number.isFinite(base)) return false;
     const entries = track.entryPool || track.entries || [track.entryK];
     const next = entries.find(k => Number.isFinite(k) && k >= base);
     const inNavigationWindow = Number.isFinite(next) && next - base <= Math.max(0, lead);
@@ -79,7 +83,7 @@
         scope: track.scope, returnChapter: track.returnChapter, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
         manual: row.id === track.id && !!track.manual, automaticFallback:row.id===track.id&&track.automaticFallback===true, fixedTarget:track.fixedTarget===true,allowRandom:track.allowRandom===true, queueTarget: !!track.queueTarget,
         captureBefore: row.id === track.id ? track.captureBefore : root.PCG_CAPTURE_OUTCOME.snapshot(save, { id: row.id, K }),
-        riskPaused: false,
+        riskPaused: false, sourceReplanPending:false,
         handoffPending: false,
         paddingHandedOff: !!track.paddingHandedOff,
         deferred: !route.natural&&route.entryK - base > lead,
@@ -89,7 +93,7 @@
     const same = rows.find(row => row.id === track.id);
     const kept = same && same.captureOutcome?.state !== 'flee' && (!track.automaticFallback||save.adv?.capture?.on===true&&save.adv?.capture?.shiny===true&&same.captureOutcome?.state==='catch'&&same.captureOutcome?.withoutBerry===true&&same.captureOutcome?.dependency===false) && planFor(same);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
-    if(track.fixedTarget)return null;
+    if(track.fixedTarget||track.sourceReplanPending)return null;
     const plans = rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch').map(planFor).filter(Boolean);
     plans.sort((a, b) => Number(!!b.natural)-Number(!!a.natural)||Number(!!b.normal)-Number(!!a.normal)||b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
