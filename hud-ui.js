@@ -568,7 +568,7 @@
             <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
           <section id="pc-road-auto-section" class="pc-road-entry-grid" aria-label="自动补图鉴">
-            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>优先补图鉴；无合格目标时可追预计必出的可捕获候选，不额外用果。</small><span aria-hidden="true">›</span></button></details>
+            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>优先未持有的家族，跳过已满家族；无补图鉴目标时追预计必出的可捕获候选，不额外用果。</small><span aria-hidden="true">›</span></button></details>
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>

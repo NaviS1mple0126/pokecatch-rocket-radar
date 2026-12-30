@@ -187,3 +187,12 @@ if(process.env.PCG_ROAD_NATIVE_DIR)test('五份真实原包独立路闪基础静
   }
  }
 });
+
+test('无本机原包的路闪只读证据仅属于已审查构建，返回独立副本',()=>{
+ const P=require('../native-prediction-contract.js'),p=P.reviewedRoad('a1d85fb417');
+ assert.ok(p?.roadRate?.capture&&p.roadRngRead&&p.roadStage&&p.roadHabitat);
+ assert.deepEqual(p.roadRngRead,p.roadRate.rng);
+ assert.equal(P.reviewedRoad('a1d85fb418'),null);
+ assert.equal(P.reviewedRoad('ce02d6d06a'),null);
+ p.roadRate.capture.act='changed';assert.notEqual(P.reviewedRoad('a1d85fb417').roadRate.capture.act,'changed');
+});

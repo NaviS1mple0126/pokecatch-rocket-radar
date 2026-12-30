@@ -110,7 +110,7 @@ test('规划扫描先补图鉴，若没有则选最近有必出可捕获路线�
  const odds={next:({merged})=>merged[0],eligible:()=>true};
  c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row,K)=>({state:K===120&&row.id!==10?'flee':'catch',withoutBerry:true,dependency:false});
  let missing=25;
- const inventoryFor=()=>({inspect:id=>({registered:id!==missing,held:0,gain:Number(id===missing)}),bonusGain:id=>Number(id===missing)});
+ const inventoryFor=()=>({inspect:id=>({registered:id!==missing,held:0,gain:Number(id===missing)}),bonusGain:id=>Number(id===missing),roadFamily:()=>({owned:0,remaining:1})});
  function row(id,K){return {id,name:c.PC_DATA[id].n,rate:255,probability:1,chId:0,j:2,entryK:K-2};}
  const routingFor=h=>({species:[row(h.gap===20?1:h.gap===30?4:25,base+h.gap)]});
  const args={save:s,base,scan,odds,includeNonBonusForms:'bonus',allowFallback:true,routingFor,inventoryFor};
@@ -133,4 +133,38 @@ test('兜底实际入图后须等结算再选下一闪点，错误个体或没�
   if(settled){assert.equal(h.elements.get('pc-auto-track').checked,true);await new Promise(setImmediate);h.tick();assert.deepEqual(h.selected(),['1']);assert.match(h.elements.get('pc-track').innerHTML,/400/);assert.deepEqual(h.actions,[0,s.adv.chapter]);}
   else{assert.equal(h.elements.get('pc-auto-track').checked,false);assert.match(h.elements.get('pc-capture-last').textContent,/待确认/);assert.deepEqual(h.actions,[0]);}
  }
+});
+
+test('自动路闪按家族而非精确物种库存排序，满家族不得进入自动候选，手动列表不受影响',()=>{
+ const c=load(),s=save({mons:[]}),base=100,K=200,UI=c.PCG_HUD_UI,P=c.PCG_ROAD_DISPLAY_PLAN;
+ const row=id=>({id,name:c.PC_DATA[id].n,rate:255,probability:1,chId:0,j:2,entryK:K-2,collection:{registered:true,gain:0},captureOutcome:{state:'catch',withoutBerry:true,dependency:false}});
+ // 家族1已有其他进化形态，家族10已满，家族25未持有。图鉴均已登记。
+ s.adv.roadFamily={roots:{1:1,2:1,10:10,25:25},byRegion:{kanto:'all'},groups:{all:{1:{owned:1,remaining:3},10:{owned:4,remaining:0}}}};
+ s.adv.capture={on:true,shiny:true};c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',withoutBerry:true,dependency:false});
+ const inv=c.PCG_SHINY_INVENTORY.create(s),rows=[row(1),row(10),row(25)];
+ assert.deepEqual(Array.from(P.autoRows(rows,base,inv),r=>r.id),[25,1]);
+ assert.equal(P.fallbackRow(rows,base,K,s,c.PCG_ACTUAL_ODDS.create(s)).id,25);
+ assert.equal(P.recommendedRow(rows,base,'all',{},inv).id,25);
+ assert.deepEqual(Array.from(UI.displayDexCandidates(rows,'all'),r=>r.id),[1,10,25]);
+ assert.equal(c.PCG_SHINY_INVENTORY.autoAllowed(row(10),s),false);
+ assert.equal(c.PCG_SHINY_INVENTORY.autoAllowed({...row(10),fixedTarget:true},s),true);
+ s.adv.roadFamily.groups.all[25]={owned:2,remaining:0};
+ assert.equal(P.fallbackRow([row(10),row(25)],base,K,s,c.PCG_ACTUAL_ODDS.create(s)),null);
+});
+test('实际今日路闪候选入口：跳过满家族，另一形态已持有时优先全新家族',()=>{
+ const h=boot({empty:true}),c=h.ctx,s=h.snapshot();
+ c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',withoutBerry:true,dependency:false,weight:1});
+ const fam={roots:{1:1,10:10,25:25},byRegion:{kanto:'all'},groups:{all:{1:{owned:4,remaining:0},10:{owned:1,remaining:2}}}};
+ h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true},roadFamily:fam}});h.ready();h.tick();
+ assert.deepEqual(h.selected(),['25']);assert.deepEqual(h.actions,[]);
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,roadFamily:{...fam,groups:{all:{...fam.groups.all,25:{owned:3,remaining:0}}}}}});h.tick();
+ assert.deepEqual(h.selected(),['10'],'库存改变后重新计算自动目标，不能继续选择满家族');
+});
+
+test('旧自动树果方案在家族已满后不再授权消费，原来手动指定的路线仍可查看',()=>{
+ const c=load(),s=save({mons:[],items:{'enigma-berry':1}}),base=s.wildN,K=200;
+ s.adv={...s.adv,chapter:0,capture:{on:true,shiny:true},roadFamily:{roots:{1:1},byRegion:{kanto:'all'},groups:{all:{1:{owned:4,remaining:0}}}}};
+ const scope=c.PCG_BERRIES.scope(s),track={id:1,K,tier:0,scope,chId:0,entries:[198],entryK:198,lastBase:base,origin:c.PCG_TRACKING_CONTROLLER.anchor(s,base)};
+ const out=c.PCG_TARGET_BERRIES.opportunityPlan({base,scope,track,keys:['enigma-berry']},s,{includeNonBonusForms:'all'});
+ assert.equal(out.ready,false);assert.match(out.reason,/家族已满/);assert.equal(s.items['enigma-berry'],1);
 });

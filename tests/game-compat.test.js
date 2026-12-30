@@ -261,3 +261,28 @@ test('独立静态证明超时后拒绝迟到结果，已证另一项不回收',
  [...timers.values()][0]();const final=await result;release({late:true});await new Promise(r=>setImmediate(r));
  assert.equal(final.paddingSpeed.ok,true);assert.equal(timers.size,0);assert.ok(!p.some(q=>q.evolutionSimpleRead));
 });
+
+test('路闪已审查构建缓存缺失可恢复，只读合同不跨版本或覆盖错误缓存',async()=>{
+ const P=require('../native-prediction-contract.js');
+ for(const mode of ['miss','worker','unknown','wrong-url','wrong-body']){
+  const build=mode==='unknown'?'0123456789':'a1d85fb417',url=origin+'/bundle/app.'+build+'.js';
+  const ns={Game:{get S(){return {}},fixedRoll:n,nextWild:n,shinyRate:n,shinyDone:n},Adventure:{step:n,tick:n},CONFIG:{SHINY_RATE:1/2048,STAGE_ODDS:[70,25,5]}};
+  let fetches=0,proofs=0;
+  const e={URL,TextEncoder,TextDecoder,crypto:webcrypto,location:{origin},navigator:{},
+   fetch:async(_url,options)=>{fetches++;assert.equal(options.cache,'only-if-cached');return ['miss','worker','unknown'].includes(mode)?{status:504}:{ok:true,status:200,url:mode==='wrong-url'?origin:url,body:new Blob(['changed']).stream()};},
+   PCG_NATIVE_PREDICTION_CONTRACT:{reviewedRoad:b=>{proofs++;return P.reviewedRoad(b);},roadRngRuntime:()=>true,roadRateRead:()=>({base:1/2048,capture:{bonus:.6}}),readStage:()=>[70,25,5],boundStage:()=>true,baselineStage:()=>true}};
+  if(mode==='worker'){e.navigator.serviceWorker={controller:{}};e.caches={match:async()=>undefined};}
+  vm.runInNewContext(code,e);
+  const verify=e.PCG_GAME_COMPAT.bind(url,ns);
+  verify.roadRate();
+  await wait(()=>['cache','complete'].includes(verify.snapshot().phase));
+  const allowed=['miss','worker'].includes(mode);
+  assert.equal(!!verify.roadRate()?.capture,allowed,mode);
+  assert.equal(!!verify('roadRngRead',ns),allowed,mode);
+  assert.equal(verify('roadQuiet',ns),null,mode);
+  assert.equal(verify('berryRenew',ns),null,mode);
+  assert.equal(fetches,mode==='worker'?0:1,mode);
+  assert.equal(proofs,['miss','worker','unknown'].includes(mode)?1:0,mode);
+  ns.Game.fixedRoll=()=>1;assert.equal(!!verify.roadRate()?.capture,false,'变更运行函数');
+ }
+});

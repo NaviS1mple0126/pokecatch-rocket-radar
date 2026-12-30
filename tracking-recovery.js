@@ -91,11 +91,13 @@
     }
     // 同物种优先，即使新鲜候选的随机进化阶段概率比旧计划低，也按真实值展示。
     const same = rows.find(row => row.id === track.id);
-    const kept = same && same.captureOutcome?.state !== 'flee' && (!track.automaticFallback||save.adv?.capture?.on===true&&save.adv?.capture?.shiny===true&&same.captureOutcome?.state==='catch'&&same.captureOutcome?.withoutBerry===true&&same.captureOutcome?.dependency===false) && planFor(same);
+    const inventory=root.PCG_SHINY_INVENTORY.create(save);
+    const eligibleSame=track.manual||track.fixedTarget||track.sourceReplanPending?same:root.PCG_ROAD_DISPLAY_PLAN.autoRows(same?[same]:[],base,inventory)[0];
+    const kept = eligibleSame && same.captureOutcome?.state !== 'flee' && (!track.automaticFallback||save.adv?.capture?.on===true&&save.adv?.capture?.shiny===true&&same.captureOutcome?.state==='catch'&&same.captureOutcome?.withoutBerry===true&&same.captureOutcome?.dependency===false) && planFor(eligibleSame);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
     if(track.fixedTarget||track.sourceReplanPending)return null;
-    const plans = rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch').map(planFor).filter(Boolean);
-    plans.sort((a, b) => Number(!!b.natural)-Number(!!a.natural)||Number(!!b.normal)-Number(!!a.normal)||b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
+    const plans = root.PCG_ROAD_DISPLAY_PLAN.autoRows(rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch'),base,inventory).map(planFor).filter(Boolean);
+    plans.sort((a, b) => Number(a.familyOwned>0)-Number(b.familyOwned>0)||Number(!!b.natural)-Number(!!a.natural)||Number(!!b.normal)-Number(!!a.normal)||b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
   }

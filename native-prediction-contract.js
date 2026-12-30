@@ -578,6 +578,49 @@ function eggOutcomeRead(save,cfg,egg){
  }catch{return null;}
 }
 function egg(source){const result=eggDetails(source);return result?Object.freeze(result.exports):null;}
-const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+// 原生家族库存按实际背包分组；含培育、地下通道和交易暂存，不按已点亮图鉴计数。
+// 读取前确认容器存在，避免触发原生惰性初始化。仅返回数量与家族编号，不返回个体身份。
+const roadFamilyRoots=new WeakMap();
+function roadFamilyStock(ns,save){
+ try{
+  const g=ns?.Game,regions=ns?.STORY?.REGIONS;
+  if(g?.S!==save||!Array.isArray(save?.mons)||!Array.isArray(save?.pension?.mons)||!Array.isArray(regions)||
+    !['famPool','famRoot','famPlaces','famFree','groupOf'].every(k=>typeof g[k]==='function'))return null;
+  const refs=[g.DEX,g.famRoot,ns.FORMS,ns.EVOLUTIONS],memo=roadFamilyRoots.get(g);
+  let roots=memo?.roots;
+  if(!roots||refs.some((v,i)=>v!==memo.refs[i])){
+   roots=Object.create(null);const ids=Object.keys(g.DEX||{});if(!ids.length||ids.length>10000)return null;
+   for(const key of ids){const id=Number(key),head=g.famRoot(id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(head)||head<1)return null;roots[id]=head;}
+   roadFamilyRoots.set(g,{refs,roots});
+  }
+  const groups=Object.create(null),byRegion=Object.create(null);
+  for(const r of regions){
+   if(!r?.key)continue;const group=g.groupOf(r.key);
+   if(!['all','from','to'].includes(group))return null;
+   byRegion[r.key]=group;if(Object.hasOwn(groups,group))continue;
+   const pool=g.famPool(r.key,true);
+   if(!Array.isArray(pool)||pool.length>10000){groups[group]=null;continue;}
+   const indexed=new Map(),uids=new Set();
+   for(const m of pool){
+    if(!m?.shiny||typeof m.uid!=='string'||!m.uid||uids.has(m.uid)||!roots[m.id]){groups[group]=null;break;}
+    uids.add(m.uid);const head=roots[m.id];if(!indexed.has(head))indexed.set(head,[]);indexed.get(head).push(m);
+   }
+   if(groups[group]===null)continue;
+   const counts=Object.create(null);
+   for(const [head,members] of indexed){
+    const places=g.famPlaces(head),free=g.famFree(head,members),cap=g.famFree(head,[]);
+    if(!Array.isArray(places)||!Number.isSafeInteger(free)||free<0||!Number.isSafeInteger(cap)||cap<1||free!==Math.max(0,cap-members.length)){counts[head]=null;continue;}
+    counts[head]={owned:members.length,remaining:free};
+   }
+   groups[group]=counts;
+  }
+  return g.S===save?{roots,byRegion,groups}:null;
+ }catch{return null;}
+}
+// 已审查原包 SHA-256: a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f
+// 浏览器缓存不可读时的局部只读证据；仍逐项比较原生函数文本、随机种子、实时配置和数据。
+const reviewedRoadProof={"roadRate":{"rng":{"save":"get S(){return l}","rng":"(o,z,Pe=0)=>Ur(`${Ji()}|${o}|${z}|${Pe}`)","next":"function Bi(){return Number.isFinite(l.wildN)||(l.wildN=Math.max(0,Math.floor(+l.stats?.battles||0))),l.wildN++}","rate":"o=>Math.min(1,a.SHINY_RATE*(ta(o)?2:1))","done":"ta","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"Yr","stepBody":"()=>sr()?Wn():[]","tick":"kr","tickBody":"()=>sr()?Mr():[]"},"capture":{"prob":"function os(u){const S=n.DEX[u.mon.id],Je=G().battle?.rate??(S.legendary||S.mythical?a.LEGENDARY_CAPTURE_RATE:null),ft=(Je!=null?Je/255:S.captureRate*a.CAPTURE_BONUS/255)+Ga(u.mon),Ve=n.buffMult(\"capture\");return Math.min(a.CAPTURE_MAX*Ve,ft*Ve)}","ctx":"function Ha(u){return{mon:u,level:u.level}}","act":"function hn(u,S=!1,Je=null){const ft=js();if(!S&&G().capture.on&&(n.isDup(u,ft)||n.overRoom(u,ft))){const en=n.receive({uid:u.uid,id:u.id,level:u.level,xp:0,shiny:u.shiny},{home:ft,room:!0,rise:rn(),caught:!0});return n.S.stats.caught++,n.tally(\"caught\",en.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:u.id,level:u.level,shiny:u.shiny,uid:u.uid},candy:en.dup}}if(!S&&!Ds(u))return null;if(!n.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:u.shiny};const Ve=Ha(u),ka=Je?.ball||xs(Ve);n.S.stats.throws++;const ua=Je?.prob??os(Ve),Na=Math.pow(ua,.25);let as=0;const fs=u.wk!=null&&!Je?pe(u.wk,\"wildcatch\"):bt;for(;as<4&&fs()<Na;)as++;const ks=as===4,ws={type:\"capture\",ball:ka,shakes:Math.min(3,as),success:ks,enemy:{id:u.id,level:u.level,shiny:u.shiny,uid:u.uid},prob:ua};if(ks){const en=G().nodes[G().node],h={uid:u.uid,id:u.id,level:u.level,xp:0,caughtAt:Date.now(),where:en?.where||en?.name,shiny:u.shiny};Number.isInteger(u.wk)&&(h.wk=u.wk);const f=n.receive(h,{home:ft,rise:rn(),caught:!0});ws.isNew=!!f.isNew,f.dup&&(ws.candy=f.dup),ws.inTeam=n.S.team.includes(h.uid),ws.where=h.where,ws.ch=G().chapter,n.S.stats.caught++,n.tally(\"caught\",h.reg);const m=G().battle;h.shiny&&m?.kind===\"wild\"&&!m.roam&&!m.megaRaid&&n.S.stats.shinyMet>(n.S.stats.shinyGot||0)&&(n.S.stats.shinyGot=(n.S.stats.shinyGot||0)+1),(h.shiny||n.isLegend(h.id))&&t.Cloud?.rush()}return ws}","buff":"(o,z=Aa())=>{const Pe=l.buffs?.[o];return Pe&&Pe.until>z&&a.BUFF_BERRIES[Pe.key]&&!(Pe.side===\"from\"&&l.link?.side===\"to\")?Pe:null}","mult":"o=>{const z=Ms(o);return z?a.BUFF_BERRIES[z.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"Yr","stepBody":"()=>sr()?Wn():[]","tick":"kr","tickBody":"()=>sr()?Mr():[]"},"roadHabitat":{"key":"M","keyBody":"u=>u?.habitat?u.habitat:u?.areas?.length?`${u.name}|${u.areas.join(\"+\")}`:u?.species?.length?`${u.name}|species`:null","zone":"ke","zoneBody":"function ke(u,S=G().chapter,Je=!1,ft=null,Ve=!1,ka=!1){const ua=at(u),Na=!ua&&u?.special&&u.pool&&u.pool.filter(h=>!h.when||h.when.some(f=>_e(u).has(f)));let as=ua?Tt(ua,u,S,ft):Na?.length?Na.map(h=>({...h,when:void 0})):u&&x(u)||(u&&u.areas?D(u.areas,S,u.lv):[]),fs=[];as.some(h=>h.w>0)?(!ua&&!Na?.length&&(as=b(as,u,S)),fs=Je?as.filter(h=>h.off):[],as=as.filter(h=>!h.off)):as=d(S),ka&&(as=Q(as,S));const ks=as.reduce((h,f)=>h+f.w,0)||1,ws={};for(const h of as){const f=ws[h.id]||(ws[h.id]={id:h.id,w:0,min:h.min,max:h.max,when:h.when});h.when||(f.when=void 0),f.w+=h.w,f.min=Math.min(f.min,h.min),f.max=Math.max(f.max,h.max)}if(Ve&&!u?.event)for(const h of Object.values(ws)){const f=$e(h.id,h.max,S),m=ka?ee(f):H(f,!0);if(m.length<2)continue;const g=h.w;for(const{id:w,p:v}of m){const $=ws[w]||(ws[w]={id:w,w:0,min:h.min,max:h.max,when:h.when,evolved:!0});w===h.id?$.w-=g*(1-v):($.w+=g*v,$.min=Math.min($.min,h.min),$.max=Math.max($.max,h.max))}}const en=Object.values(ws).filter(h=>h.w>1e-9).map(h=>({...h,id:t.FORMS?.vivillonHere?.(h.id)??h.id,pct:h.w/ks,on:!0,boost:ka&&He(h.id)>1})).sort((h,f)=>f.pct-h.pct);for(const h of fs){const f=h.wOn/(ks+h.wOn),m=Ve&&!u?.event?H($e(h.id,h.max,S),!0):[{id:h.id,p:1}];for(const g of m)!ws[g.id]&&!en.some(w=>w.id===g.id)&&en.push({id:g.id,min:h.min,max:h.max,when:h.when,on:!1,pct:f*g.p,evolved:g.id!==h.id||void 0})}return en}"},"roadRngRead":{"save":"get S(){return l}","rng":"(o,z,Pe=0)=>Ur(`${Ji()}|${o}|${z}|${Pe}`)","next":"function Bi(){return Number.isFinite(l.wildN)||(l.wildN=Math.max(0,Math.floor(+l.stats?.battles||0))),l.wildN++}","rate":"o=>Math.min(1,a.SHINY_RATE*(ta(o)?2:1))","done":"ta","base":0.00048828125}};
+function reviewedRoad(build){return build==='a1d85fb417'?JSON.parse(JSON.stringify(reviewedRoadProof)):null;}
+const api=Object.freeze({roadFamilyStock,reviewedRoad,taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

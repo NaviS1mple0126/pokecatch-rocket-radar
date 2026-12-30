@@ -296,7 +296,7 @@ test('首页推荐尊重明确追踪偏好且拒绝陈旧按钮，手动全角�
 });
 
 test('推荐只展示可达的确定形态，尊重补加成/未登记/全部范围与额外果限制',()=>{
- const ctx=load(),pick=ctx.PCG_ROAD_DISPLAY_PLAN.recommendedRow,base=100,rows=[
+ const ctx=load(),inventory=ctx.PCG_SHINY_INVENTORY.create(save()),pick=(r,b,s,f)=>ctx.PCG_ROAD_DISPLAY_PLAN.recommendedRow(r,b,s,f,inventory),base=100,rows=[
   {...route(1,200),collection:{registered:false},shinyBonusGain:0},
   {...route(10,200),collection:{registered:true,gain:0},shinyBonusGain:0},
   {...route(25,200),collection:{registered:false},shinyBonusGain:1},

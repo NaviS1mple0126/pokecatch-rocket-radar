@@ -56,27 +56,40 @@
     return !spendsFruit||Math.round(1000*current)>=Math.round(1000*shown);
   }
   const randomPreview=q=>q?.allowRandom===true||q?.result==='random'||q?.firstFruit?.random===true&&q.k===q.firstFruit.k;
+  // 自动选择才按实际路线归属的背包过滤家族。在手动搜索/全部候选显示中保留满家族。
+  function autoRows(rows,base,inventory){
+    const UI=root.PCG_HUD_UI;
+    return UI.prioritizeReachable(rows.flatMap(row=>{
+      const available=(row.routes||[row]).map(route=>({route,stock:inventory.roadFamily(row.id,route.chId)}))
+        .filter(x=>x.stock?.remaining>0);
+      if(!available.length)return [];
+      const owned=Math.min(...available.map(x=>x.stock.owned)),routes=available.filter(x=>x.stock.owned===owned).map(x=>x.route);
+      const route=root.PCG_ROUTING.selectRoute({...row,routes},base,true);
+      return route?[{...row,...route,routes,familyOwned:owned,routePlanBase:base,routePlan:route}]:[];
+    }),base).sort((a,b)=>Number(a.familyOwned>0)-Number(b.familyOwned>0));
+  }
   // 首页推荐仅取本轮规划结果，按明确追踪偏好筛选，不继承高级浏览名称、稀有度和闪点。
-  function recommendedRow(rows,base,scope,filter){
+  function recommendedRow(rows,base,scope,filter,inventory){
     const UI=root.PCG_HUD_UI;
     const eligible=UI.filterCandidates(UI.displayDexCandidates(rows,scope),{...filter,capturableOnly:true});
-    return UI.prioritizeReachable(eligible,base).find(r=>!r.captureOutcome?.dependency&&r.probability===1&&UI.actionable(r,base)&&exactRow(r,base,false));
+    return autoRows(eligible.map(r=>exactRow(r,base,false)).filter(Boolean),base,inventory).find(r=>!r.captureOutcome?.dependency&&r.probability===1&&UI.actionable(r,base));
   }
   // 自动补图鉴无合格路线时的兜底：只挑实际必出形态、当前 K 四次投球均通过、
   // 不依赖捕获果的普通候选。名称/稀有度仍由自动偏好约束，不能用于指定任务。
-  function fallbackRow(rows,base,K,save,odds,filter={}){
+  function fallbackRow(rows,base,K,save,odds,filter={},inventory=root.PCG_SHINY_INVENTORY.create(save)){
     if(save.adv?.capture?.on!==true||save.adv?.capture?.shiny!==true)return null;
     const UI=root.PCG_HUD_UI;
-    const exact=UI.filterCandidates(rows,filter).flatMap(row=>{
+    const certain=UI.filterCandidates(rows,filter).flatMap(row=>{
       if(row.special||row.roam||row.override||row.veiled)return [];
-      const route=exactRow({...row,K},base,false);
-      if(!route||route.probability!==1)return [];
+      const route=exactRow({...row,K},base,false);return route?[route]:[];
+    });
+    const exact=autoRows(certain,base,inventory).flatMap(route=>{
       const outcome=root.PCG_CAPTURE_OUTCOME.evaluate(save,route,K,odds);
       return outcome.state==='catch'&&outcome.withoutBerry===true&&outcome.dependency===false
         ?[{...route,captureOutcome:outcome,automaticFallback:true,routePlanBase:base,routePlan:route}]:[];
     });
     // 优先未持有（即使图鉴已点亮），然后当前可靠路线；只改变自动兜底任务，不扩大列表范围。
-    return UI.prioritizeReachable(exact,base).sort((a,b)=>Number(b.collection?.held===0)-Number(a.collection?.held===0))[0]||null;
+    return exact[0]||null;
   }
   function browser({ get, changed, remember, visible, running = ()=>false }) {
     const UI = root.PCG_HUD_UI;
@@ -543,19 +556,22 @@
       odds.next({ ...scan, merged: [hit] }));
     if (preferred) return { next: preferred, routing: routingFor(preferred) };
     // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
-    const inventory = inventoryFor();let fallback=null;
+    const inventory = inventoryFor();let fallback=null,partial=null;
     for (const hit of (scan.merged || []).slice(0, 12)) {
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
       const routing = routingFor(hit);
-      if ((nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species).some(row => root.PCG_ROUTING.selectRoute(row, base, true) &&
-        root.PCG_HUD_UI.displayDexPass({ ...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id) }, includeNonBonusForms) &&
-        root.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
-        return { next: hit, routing };
+      const rows=autoRows(nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species,base,inventory)
+        .filter(row=>root.PCG_HUD_UI.displayDexPass({...row,collection:inventory.inspect(row.id),shinyBonusGain:inventory.bonusGain(row.id)},includeNonBonusForms)&&
+        root.PCG_CAPTURE_OUTCOME.evaluate(save,row,base+hit.gap,odds).state==='catch');
+      if(rows.some(row=>row.familyOwned===0))return {next:hit,routing};
+      if(rows.length&&!partial)partial={next:hit,routing};
+      if(allowFallback&&(!fallback||fallback.owned>0)){
+        const row=fallbackRow(routing.species.filter(r=>odds.eligible(r.chId,hit.tier)).map(r=>({...r,collection:inventory.inspect(r.id)})),base,base+hit.gap,save,odds,nearFilter||{},inventory);
+        if(row&&(!fallback||row.familyOwned===0))fallback={next:hit,routing,owned:row.familyOwned};
       }
-      if(allowFallback&&!fallback&&fallbackRow(routing.species.filter(r=>odds.eligible(r.chId,hit.tier)).map(r=>({...r,collection:inventory.inspect(r.id)})),base,base+hit.gap,save,odds,nearFilter||{}))fallback={next:hit,routing};
     }
-    return fallback||{ next: first, routing: routingFor(first) };
+    return partial||fallback||{ next: first, routing: routingFor(first) };
   }
   function buildRouting(cache, save, base, K, engine, odds, tier) {
     const eligibility = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
@@ -576,5 +592,5 @@
     return !!track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&
       (checked.state==='missed'||checked.recoverable&&checked.state==='paused'||checked.state==='deferred'&&base+lead>=track.entryK);
   }
-  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, fallbackRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
+  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, autoRows, fallbackRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
 })(typeof window !== 'undefined' ? window : globalThis);

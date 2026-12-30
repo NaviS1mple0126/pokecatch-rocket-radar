@@ -282,7 +282,7 @@
     }
     function allowed(job, save) {
       const track = options.getTrack(), base = save?.wildN;
-      return task === job && track === job.track && options.enabled() && compatible(save) && !track.failure && !track.restarted &&
+      return task === job && track === job.track && options.enabled() && compatible(save) && !track.failure && !track.restarted && root.PCG_SHINY_INVENTORY?.autoAllowed?.(track,save)!==false &&
         root.PCG_TRACKING_CONTROLLER.source(track, save, base) &&
         !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv) &&
         track.K - base > lead(track, save, true);
@@ -357,6 +357,7 @@
       if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(benchmarkTarget===track&&meter.testing); previous = null; incomeChapter = null; }
       let save = liveForCompatibility||read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
+      if(root.PCG_SHINY_INVENTORY?.autoAllowed?.(track,save)===false){cancel('家族已满或库存待核实，暂不垫步');return false;}
       if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0){cancel('原闪点待核实，暂不垫步');return false;}
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
         const recovered=recoverSource(track,save);

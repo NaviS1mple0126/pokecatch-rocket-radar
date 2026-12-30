@@ -512,10 +512,11 @@ function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
- let profiles=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
+ let profiles=null,localRoad=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
  const supported=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
  const reviewed=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
- const activeProfile=cap=>profiles?.[cap]||(['candy','growth'].includes(cap)&&profileHas(profiles?.candyLocal?.profile,cap)?profiles.candyLocal.profile:null)||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:cap==='nature'?profiles?.natureLocal:cap==='naturePurchase'?profiles?.naturePurchaseLocal:null);
+ const roadProfile=key=>profiles&&Object.hasOwn(profiles,key)?profiles[key]:localRoad?.[key];
+ const activeProfile=cap=>(cap==='roadRngRead'?roadProfile(cap):profiles?.[cap])||(['candy','growth'].includes(cap)&&profileHas(profiles?.candyLocal?.profile,cap)?profiles.candyLocal.profile:null)||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:cap==='nature'?profiles?.natureLocal:cap==='naturePurchase'?profiles?.naturePurchaseLocal:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
@@ -542,8 +543,10 @@ function bind(url,ns){
   let bytes;
   try{bytes=await cachedBytes(root,url);}catch{if(!disposed&&round===epoch)problem='无法读取本机游戏缓存';}
   if(disposed||round!==epoch)return;
-  if(problem&&profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
+  if(problem){localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;}
   if(!bytes){
+   // 已知原包缓存缺失不是规则变化。只恢复已审查的路闪只读合同；执行权限仍独立核实。
+   if(!problem&&!localRoad)localRoad=root.PCG_NATIVE_PREDICTION_CONTRACT?.reviewedRoad?.(build)||null;
    if(!problem&&reviewed('padding')&&!profiles?.paddingSpeed){
     const speed=await root.PCG_NATIVE_PADDING_CONTRACT?.cachedSpeedFallback?.(ns,build);
     if(disposed||round!==epoch)return;
@@ -551,7 +554,7 @@ function bind(url,ns){
    }
    retry('cache',problem||'等待本机游戏缓存',round);return;
   }
-  if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
+  localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
   // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
   try{const result=await inspect(bytes,build,p=>{if(!disposed&&round===epoch)profiles=p;});if(disposed||round!==epoch)return;profiles=result;}
   catch(error){if(disposed||round!==epoch)return;if(error?.code==='PCG_VERIFY_BUSY'){retry('busy','本机正在核验其他构建',round);return;}
@@ -605,7 +608,7 @@ function bind(url,ns){
   try{const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
    if(cap==='roadRngRead'){
     const live=references(cap);if(live.some(x=>x==null)){missing.add(cap);return null;}
-    if(!root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRngRuntime?.(ns,profiles.roadRngRead)){
+    if(!root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRngRuntime?.(ns,roadProfile('roadRngRead'))){
      if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;
     }
    }
@@ -652,7 +655,7 @@ function bind(url,ns){
   if(disposed)return;cancelRetry();epoch++;requested.clear();verifiedAt.clear();observations?.reset();
   if(!finished){started=false;misses=0;retryAt=0;waitKind=null;problem=null;}
  };
- const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
+ const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;localRoad=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
  // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。
  const recheck=()=>{if(!disposed&&!finished&&!started&&misses>0&&Date.now()>=retryAt){void verifyLocal();}return snapshot();};
  const observeTrade=(account,raw,views,cfg)=>{
@@ -668,7 +671,7 @@ function bind(url,ns){
   if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
   if(!stageRefs.config&&ns.Adventure?.step&&ns.Adventure?.tick)Object.assign(stageRefs,{config,adventure:ns.Adventure,step:ns.Adventure.step,tick:ns.Adventure.tick});
   if(disposed||config!==stageRefs.config||ns.Adventure!==stageRefs.adventure||ns.Adventure?.step!==stageRefs.step||ns.Adventure?.tick!==stageRefs.tick)return null;
-  const P=root.PCG_NATIVE_PREDICTION_CONTRACT,p=profiles?.roadStage,w=P?.readStage(config,'ordinary-family-stage-v1');
+  const P=root.PCG_NATIVE_PREDICTION_CONTRACT,p=roadProfile('roadStage'),w=P?.readStage(config,'ordinary-family-stage-v1');
   if(!w||p===false)return null;
   if(p)return P.boundStage(ns.Adventure,p)?w:null;
   // 本机原包暂缺/尚在读取 != 已发现规则变化。基线三个数完全一致时保留原来的
@@ -678,14 +681,14 @@ function bind(url,ns){
  const roadRate=()=>{
   const config=ns.CONFIG;if(typeof config?.SHINY_RATE!=='number')return undefined;
   if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
-  const p=profiles?.roadRate;
+  const p=roadProfile('roadRate');
   if(disposed||stageRefs.config&&config!==stageRefs.config||stageRefs.adventure&&ns.Adventure!==stageRefs.adventure||stageRefs.step&&ns.Adventure?.step!==stageRefs.step||stageRefs.tick&&ns.Adventure?.tick!==stageRefs.tick)return null;
   if(p&&resolve('roadRngRead',ns))return root.PCG_NATIVE_PREDICTION_CONTRACT.roadRateRead(ns,p);
   // 缺少缓存只保留旧数值的参考；规则明确不匹配不能继续旧预测。
   return config.SHINY_RATE===1/2048&&p!==false&&!(finished&&!problem)&&root.PCG_NATIVE_PREDICTION_CONTRACT.baselineStage(ns.Adventure)?'baseline':null;
  };
  const habitatReader=root.PCG_NATIVE_PREDICTION_CONTRACT?.createHabitatReader?.();
- const roadHabitat=(force=true)=>{if(disposed||!habitatReader||!ns.HABITATS)return undefined;return habitatReader.read(ns,profiles?.roadHabitat,force);};
+ const roadHabitat=(force=true)=>{if(disposed||!habitatReader||!ns.HABITATS)return undefined;return habitatReader.read(ns,roadProfile('roadHabitat'),force);};
  return Object.freeze(Object.assign(resolve,{reason,snapshot,recheck,dispose,scopeChanged,observeTrade,roadStage,roadRate,roadHabitat}));
 }
 root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});

@@ -185,8 +185,14 @@
       // 自动消费只接受实质增益，不为同分时的先后顺序或物种编号吃果。
       const rank = t => options.mode === 'rarity' ? ui.rarityRank[ui.rarity(t.id)] || 0 : 0;
       const improves = (a, b) => !b || (rank(a) !== rank(b) ? rank(a) > rank(b) : a.shinyPriority > b.shinyPriority + EPS);
-      const current = [...actual.values()].filter(t => ui.displayDexPass(t, options.includeNonBonusForms));
-      const best = proposals.find(p => ui.displayDexPass(p.track, options.includeNonBonusForms) && current.every(t => improves(p.track, t))) || null;
+      const family=t=>inventory.roadFamily(t.id,t.chId);
+      const current = [...actual.values()].filter(t => ui.displayDexPass(t, options.includeNonBonusForms)&&family(t)?.remaining>0);
+      const ordered=proposals.filter(p=>family(p.track)?.remaining>0).sort((a,b)=>Number(family(a.track).owned>0)-Number(family(b.track).owned>0));
+      const best = ordered.find(p => ui.displayDexPass(p.track, options.includeNonBonusForms) && current.every(t => {
+        const empty=family(p.track).owned===0,priorEmpty=family(t).owned===0;
+        // 现有无需耗果的空家族仍优先，不为已有家族花果反超。
+        return empty===priorEmpty?improves(p.track,t):empty&&improves(p.track,t);
+      })) || null;
       return { proposals, best: options.compareCapture ? null : best };
     };
   }
@@ -197,6 +203,7 @@
     if (!combos.length) return null;
     const base = scan.base, inventory = root.PCG_SHINY_INVENTORY.create(save), actualOdds = root.PCG_ACTUAL_ODDS.create(save, now);
     const hits = (scan.merged || []).filter(h => h.gap > 0 && actualOdds.next({ merged: [h] })).slice(0, 3);
+    let partial=null;
     for (const hit of hits) {
       const K = base + hit.gap, eta = options.etaFor?.(hit.gap);
       if (eta?.[1] > 50 * 60000) continue;
@@ -208,7 +215,7 @@
         const rows = root.PCG_ROUTING.build(projected, base, K, engine, ch => actualOdds.eligible(ch, hit.tier));
         for (const row of rows) {
           if (!root.PCG_HUD_UI.displayDexPass({...row, collection: inventory.inspect(row.id), shinyBonusGain: inventory.bonusGain(row.id)}, options.includeNonBonusForms)) continue;
-          const route = root.PCG_ROUTING.selectRoute(row, base, true);
+          const route = root.PCG_ROAD_DISPLAY_PLAN.autoRows([row],base,inventory)[0];
           if (!route || route.precise&&Math.max(...route.entries)-base<=Math.max(1,options.lead||5)) continue;
           const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base, probability: route.probability,
             origin: root.PCG_TRACKING_CONTROLLER.anchor(save, base) };
@@ -217,13 +224,13 @@
           // 只有当前同K确实不具有该目标可执行方案，才为拓展列表消耗树果。
           const before = evaluate(track, save, now);
           if (before.catchable && before.probability > 0) continue;
-          if (!best || after.score > best.score + EPS || Math.abs(after.score - best.score) < EPS && keys.length < best.keys.length)
+          if (!best || ((track.familyOwned===0)!==(best.track.familyOwned===0)?track.familyOwned===0:after.score>best.score+EPS||Math.abs(after.score-best.score)<EPS&&keys.length<best.keys.length))
             best = { track, keys, score: after.score, scope, base, contextKey: root.PCG_ENCOUNTERS.create(save, now).cacheKey() };
         }
       }
-      if (best) return best;
+      if(best?.track.familyOwned===0)return best;if(best&&!partial)partial=best;
     }
-    return null;
+    return partial;
   }
   // 显式预约只保存身份、固定 K 与用户授权的果子，不复用旧环境或旧入图窗口。
   function rebuildReservation(record, save, options = {}) {
@@ -358,6 +365,7 @@
       return wait('拓展方案来源或进度已变化，等待重新规划');
     if (track.routes) {const route=root.PCG_ROUTING.selectRoute(track,base,true);if(!route)return wait('预演路线已错过安全进图窗口');track={...track,...route,entryPool:route.entries};}
     const inventory = root.PCG_SHINY_INVENTORY.create(save);
+    if(!(inventory.roadFamily(track.id,track.chId)?.remaining>0))return wait('家族已满或库存待核实，不消耗树果');
     if (!root.PCG_HUD_UI.displayDexPass({...track, collection: inventory.inspect(track.id), shinyBonusGain: inventory.bonusGain(track.id)}, options.includeNonBonusForms)) return wait('图鉴收益或筛选已变化，取消旧拓展方案');
     const adv = save.adv;
     if (!adv || adv.event || adv.zone || adv.league || adv.tower) return wait('特殊地图暂停树果预演');

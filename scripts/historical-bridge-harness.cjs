@@ -17,6 +17,9 @@ function maskHistorical(s,f,index){
      if(id==='443c0fff1a')s=s.replace(",[latestBuild]:{pins:latestPins,needs:currentNeeds}",'').replace("const latestBuild='443c0fff1a';",'');
      s=s.replace("'"+id+"':{pins:"+pins+",needs:currentNeeds},",'').replaceAll(",'"+id+"'",'');
      if(id!=='a1d85fb417')assert.ok(!s.includes('const '+pins+'='),'仍存在专用模板 '+id);
+    }else if(f==='native-prediction-contract.js'&&id==='a1d85fb417'){
+     s=s.replace(/^\/\/ 已审查原包 SHA-256: .*\n/m,'').replace(/^const reviewedRoadProof=.*\n/m,'')
+      .replace(/^function reviewedRoad\(build\)\{.*\}$/m,'function reviewedRoad(){return null;}');
     }else if(['native-execution-compat-data.js','native-padding-contract.js','native-trade-contract.js'].includes(f)){
      s=s.split('\n').filter(line=>!line.includes('"'+id+'"')).join('\n');
     }
@@ -39,13 +42,14 @@ function surface(){
  crypto.subtle={digest(algo,b){if(algo!=='SHA-256'||b.byteLength>12000000)throw Error('unexpected digest');const bytes=b instanceof Uint8Array?b:new Uint8Array(b);return new Promise(resolve=>{digestQ.push({id:++ix,src:bytes.length===src.length&&bytes.every((v,i)=>src[i]===v),bytes,resolve});});}};
  globalThis.getDigests=()=>digestQ.map(({id,bytes,src})=>[id,src?null:[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')]);
  globalThis.resolveDigests=rows=>{for(const [id,h] of rows){const i=digestQ.findIndex(o=>o.id===id);if(i<0||!/^[0-9a-f]{64}$/.test(h))throw Error('unknown request');const r=digestQ.splice(i,1)[0];r.resolve(Uint8Array.from(h.match(/../g),s=>parseInt(s,16)).buffer)}return true};
- globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin')throw Error('only local historical bytes');let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
+ if(cacheMode==="worker-miss"){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>undefined};}
+ globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin'||cacheMode==='worker-miss')throw Error('only local historical bytes');if(cacheMode==='miss')return {status:504};let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
  return true;
 }
-function attach(lab,bytes,{holdout=true,modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
+function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
  const sum=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sum,lab.sha);
  const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0||!holdout&&typeof lab.referenceSha==='string'&&[...chronology.map(x=>x[0]),'ce02d6d06a'].includes(lab.referenceSha.slice(0,10))&&lab.referenceSha!==lab.sha,'未授权的未知测试输入');
- lab.runJSON('('+surface.toString()+')()');
+ lab.runJSON('(()=>{const cacheMode='+JSON.stringify(cacheMode)+';return ('+surface.toString()+')()})()');
  for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
   let code=fs.readFileSync(path.join(root,n),'utf8');
   if(omitLocalPurchase&&n==='native-evolution-proof-data.js'){

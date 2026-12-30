@@ -33,7 +33,7 @@
     }
     function valid(task, save) {
       if (!save || attempt !== task || !options.enabled() || options.getTrack() !== task.track ||
-        task.track.failure || task.track.restarted || blocked()) return false;
+        task.track.failure || task.track.restarted || root.PCG_SHINY_INVENTORY?.autoAllowed?.(task.track,save)===false || blocked()) return false;
       const base = baseOf(save);
       return root.PCG_ROAD_SHINY.tierAt(save,task.track.K,task.track.tier)>=0 && sameSource(task.track, save, base) && base <= Math.max(...task.track.entries);
     }
@@ -87,7 +87,7 @@
     function observeNatural(save) {
       const t=options.getTrack(),base=save?.wildN;
       if(!t||!save||t.natural||t.restarted||t.failure||t.handoffPending||t.riskPaused||!options.enabled()||
-        !Number.isSafeInteger(base)||t.K<base||t.K-base>=(save.adv?.nodes?.length||0)||!sameSource(t,save,base))return false;
+        root.PCG_SHINY_INVENTORY?.autoAllowed?.(t,save)===false||!Number.isSafeInteger(base)||t.K<base||t.K-base>=(save.adv?.nodes?.length||0)||!sameSource(t,save,base))return false;
       if(naturalSave===save&&naturalTrack===t&&!naturalResult)return false;
       const engine=root.PCG_ENCOUNTERS.create(save),odds=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,t.K,engine,ch=>odds.eligible(ch, t.tier, t.K));
       naturalSave=save;naturalTrack=t;naturalResult=n?.candidates.some(c=>c.id===t.id&&c.probability>=t.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...t,chId:n.chId},t.K,odds).state==='catch';
@@ -107,6 +107,7 @@
       let save = observed === undefined ? read() : observed;
       if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
       let base = baseOf(save);
+      if(root.PCG_SHINY_INVENTORY?.autoAllowed?.(track,save)===false){cancel('家族已满或库存待核实，暂不进图');return;}
       if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0&&!track.restarted){cancel('原闪点待核实，保留目标');return;}
       if (!sameSource(track, save, base)) {
         // 旧导航尚未提交：取消准备，再从实际进度重算同一个绝对闪点。

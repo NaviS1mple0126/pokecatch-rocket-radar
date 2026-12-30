@@ -104,6 +104,12 @@
           (other.has(id) ? ' · 另一背包持有 ' + other.get(id) + ' 只，未抵扣本背包' : '') };
       memo.set(id, result); return result;
     }
+    // 原生在线快照明确缺数据时不猜满仓；旧离线快照仍可用现有家族图作本地参考。
+    function roadFamily(id,ch){
+      if(save.adv?.roadFamily!==undefined)return nativeRoadFamily(save,id,ch);
+      const f=family(id),owned=f.nodes.reduce((sum,n)=>sum+(held.get(n)||0),0);
+      return {owned,remaining:Math.max(0,f.nodes.length+1-owned)};
+    }
     const pathMemo = new Map();
     function evolutionPaths(id) {
       if (pathMemo.has(id)) return pathMemo.get(id);
@@ -145,7 +151,16 @@
     // Reuse this read-only snapshot's graph, registered IDs and stock plan; never include promised incoming stock in sale proof.
     const lossMemo=new Map();
     function safeRemoveOne(id){if(lossMemo.has(id))return lossMemo.get(id);let result=null;try{if((held.get(id)||0)>0){const f=family(id,true);result=f.bestPath(id).every(n=>f.covered.has(n))&&bonusGain(id,true)===0;}}catch{}lossMemo.set(id,result);return result;}
-    return { inspect, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain, safeRemoveOne };
+    return { inspect, roadFamily, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain, safeRemoveOne };
   }
-  root.PCG_SHINY_INVENTORY = { create, individuals, graph };
+  function nativeRoadFamily(save,id,ch){
+    const native=save?.adv?.roadFamily,region=root.PC_ENCOUNTER_DATA?.chapters?.[ch]?.region,
+      group=native?.byRegion?.[region],head=native?.roots?.[id],pool=native?.groups?.[group];
+    if(!head||!pool)return null;
+    return Object.hasOwn(pool,head)?pool[head]:{owned:0,remaining:1};
+  }
+  // 执行前即时检查在线原生投影，不将旧快照的筛选结果当作执行授权。
+  const autoAllowed=(track,save)=>track?.manual||track?.fixedTarget||track?.queueTarget||save?.adv?.roadFamily===undefined||
+    nativeRoadFamily(save,track?.id,track?.chId)?.remaining>0;
+  root.PCG_SHINY_INVENTORY = { create, individuals, graph, autoAllowed };
 })(typeof window !== 'undefined' ? window : globalThis);
