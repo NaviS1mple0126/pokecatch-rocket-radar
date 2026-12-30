@@ -1,4 +1,4 @@
-// 优先点击已挂载的原树果按钮；缺失时打开背包，不调用内部保存或回写游戏数据。
+// 普通续果在原页核对原生执行与持久库存；手动和目标树果保留既有入口。
 (function (root) {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -132,9 +132,27 @@
     }
     try {
       if (!valid()) return waiting('等待当前效果结束、弹窗关闭或账号稳定后重试');
+      // 普通续果不借用页面；目标捕获前的树果与显式操作保留各自原路径。
+      if(action.renewal===true&&action.beforeClick&&root.PCG_NATIVE_NAVIGATION?.berryCommand){
+        const nav=root.PCG_NATIVE_NAVIGATION,scope=nav.liveScope(),proof=rules.proof(read(),key);
+        const args={scope,revision,key,amount:proof.amount,until:proof.until,stack:action.stack===true,...rules.preference(config)};
+        const pre=nav.berryCommand(false,args);
+        if(pre?.ready&&Number.isSafeInteger(pre.grant)){
+          if(!valid()||!await action.beforeClick(proof)||!valid()||!sameProof(proof,rules.proof(read(),key))||!sameProof(proof,rules.proof(readSaved(),key)))return waiting('续果授权、账号或库存已变化，本次未使用');
+          before=proof;clicked=true;
+          const reply=nav.berryCommand(true,{...args,grant:pre.grant});
+          if(reply?.called===false)return waiting(reply.reason||'原生续果未执行');
+          if(!reply?.ok||!Number.isSafeInteger(reply.until))return {clicked:true,ok:false,proof,reason:reply?.reason||'等待核对上次用果'};
+          const final=await confirm(proof);
+          if(final.ok&&rules.proof(readSaved(),key).until!==reply.until)return {clicked:true,ok:false,proof,reason:'实际保存的果效与原生回执不同'};
+          return final;
+        }
+        if(pre&&pre.unavailable!==true)return waiting(pre.reason||'等待原生续果条件');
+      }
       const mounted = await clickBerry(false);
       if(mounted===false)return waiting('用果条件已变化，本次未点击');
       if (mounted !== null) return await confirm(mounted);
+      if(action.renewal===true)return {...waiting('原地续果入口未就绪，请先打开游戏背包；原续果设置已保留'),needsBag:true};
       if (!doc.querySelector('#screen-adventure.active')) {
         const side = doc.querySelector('#side [data-screen="adventure"]');
         const entry = side?.getClientRects().length ? side : doc.querySelector('#tabs [data-screen="adventure"]');
@@ -159,7 +177,7 @@
       if(!canRun())return {ok:false,clicked:false,reason:'等待风险确认或当前操作完成'};
       cancel();
       const lease=acquire();if(!lease)return {ok:false,clicked:false,reason:'等待当前操作完成'};
-      try{return await root.PCG_BERRY_ACTIONS.eat(key,()=>allowed()&&valid(),{...action,coordination});}
+      try{return await root.PCG_BERRY_ACTIONS.eat(key,()=>allowed()&&valid(),{...action,renewal:true,coordination});}
       finally{release(lease);}
     };
   }

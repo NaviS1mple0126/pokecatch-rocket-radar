@@ -449,6 +449,21 @@ test('去进化只打开原生队伍电脑和精确异色前置个体详情，�
  const replay=h.requests.find(q=>q.command==='openDexMon');
  h.document.dispatchEvent(new h.native.CustomEvent('pcg-native-navigation-request-v1',{detail:JSON.stringify(replay)}));assert.equal(h.calls.length,2);
 });
+test('原生队伍页已就绪时仅打开目标卡，不重绘队伍或丢失当前浏览位置',()=>{
+ const {h,target}=dexMonHarness(),t=target();h.namespace.App.show('team');h.calls.length=0;
+ const original=h.document.querySelector;h.document.querySelector=q=>q==='#screen-team.active'?{isConnected:true}:original(q);
+ assert.equal(h.bridge.openDexMon(t).ok,true);assert.deepEqual(h.calls,[['detail','pc-y']]);
+});
+test('主动前往期间个体出借、进入地下通道、重号或换档，原生详情不能沿用切页前目标',()=>{
+ for(const change of [
+  (h,m)=>{m.lent=true;},(h,m)=>{h.get().under={slots:[{mons:[m.uid]}]};},
+  (h,m)=>{h.get().mons.push({...m});},(h,m)=>{h.set({...h.get(),mons:[m]});}
+ ]){
+  const {h,mon,target}=dexMonHarness(),t=target(),app=h.namespace.App,show=app.show;
+  app.show=name=>{show(name);change(h,mon);};
+  assert.equal(h.bridge.openDexMon(t).ok,false);assert.deepEqual(h.calls,[['show','team']]);
+ }
+});
 test('去进化拒绝账号切换、个体状态变化、非前台、原生弹窗及离队个体',()=>{
  for(const mutate of [
    (h,t)=>{t.shiny=false;},(h,t)=>{t.id=367;},(h,t)=>{t.uid='unknown';},(h,t)=>{t.scope='other';},

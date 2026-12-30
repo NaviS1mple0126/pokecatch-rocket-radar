@@ -40,16 +40,43 @@
   }
   // Exact forms and exact encounter stages do not use dex/evolution families.
   function exactRow(row,base,allowRandom=false){
-    const routes=(row.routes||[row]).filter(r=>r.id===row.id&&Number.isFinite(r.probability)&&r.probability>0&&
+    if(!row||row.veiled)return null;
+    const routes=(row.routes||[row]).filter(r=>!r.veiled&&r.id===row.id&&Number.isFinite(r.probability)&&r.probability>0&&
       r.probability<=1&&(allowRandom||r.probability===1));
     const selected=routes.length&&root.PCG_ROUTING.selectRoute({...row,routes},base,true);
     return selected?{...row,...selected,routes}:null;
   }
+  // 概率只属于玩家点选的精确物种，不授权自动推荐或同族替换。
+  function familyChance(row){const p=row?.probability;return !row?.veiled&&Number.isFinite(p)&&p>0&&p<1?p:null;}
+  function acceptsManualChance(shown,current,spendsFruit=false){
+    if(![shown,current].every(p=>Number.isFinite(p)&&p>0&&p<=1))return false;
+    // 无果时，已经按概率追这只就不因时段重算而反复确认；从必出变为随机仍要告知。
+    if(shown===1)return current===1;
+    // 涉及树果时，不能以明显下降的预期回报执行旧授权；忽略显示精度以内的浮点差。
+    return !spendsFruit||Math.round(1000*current)>=Math.round(1000*shown);
+  }
+  const randomPreview=q=>q?.allowRandom===true||q?.result==='random'||q?.firstFruit?.random===true&&q.k===q.firstFruit.k;
   // 首页推荐仅取本轮规划结果，按明确追踪偏好筛选，不继承高级浏览名称、稀有度和闪点。
   function recommendedRow(rows,base,scope,filter){
     const UI=root.PCG_HUD_UI;
     const eligible=UI.filterCandidates(UI.displayDexCandidates(rows,scope),{...filter,capturableOnly:true});
     return UI.prioritizeReachable(eligible,base).find(r=>!r.captureOutcome?.dependency&&r.probability===1&&UI.actionable(r,base)&&exactRow(r,base,false));
+  }
+  // 自动补图鉴无合格路线时的兜底：只挑实际必出形态、当前 K 四次投球均通过、
+  // 不依赖捕获果的普通候选。名称/稀有度仍由自动偏好约束，不能用于指定任务。
+  function fallbackRow(rows,base,K,save,odds,filter={}){
+    if(save.adv?.capture?.on!==true||save.adv?.capture?.shiny!==true)return null;
+    const UI=root.PCG_HUD_UI;
+    const exact=UI.filterCandidates(rows,filter).flatMap(row=>{
+      if(row.special||row.roam||row.override||row.veiled)return [];
+      const route=exactRow({...row,K},base,false);
+      if(!route||route.probability!==1)return [];
+      const outcome=root.PCG_CAPTURE_OUTCOME.evaluate(save,route,K,odds);
+      return outcome.state==='catch'&&outcome.withoutBerry===true&&outcome.dependency===false
+        ?[{...route,captureOutcome:outcome,automaticFallback:true,routePlanBase:base,routePlan:route}]:[];
+    });
+    // 优先未持有（即使图鉴已点亮），然后当前可靠路线；只改变自动兜底任务，不扩大列表范围。
+    return UI.prioritizeReachable(exact,base).sort((a,b)=>Number(b.collection?.held===0)-Number(a.collection?.held===0))[0]||null;
   }
   function browser({ get, changed, remember, visible, running = ()=>false }) {
     const UI = root.PCG_HUD_UI;
@@ -182,9 +209,9 @@
       scheduled=token;root.setTimeout(()=>{if(scheduled===token)scheduled=false;if(lookup===token&&token.running&&visible()){browseRequest='lookup';changed();}},0);
     }
     function exactControls(base){
-      const count=get('pc-road-query-count-label');if(count)count.hidden=!lookup?.exact||lookup.running||!['direct','projected'].includes(lookup.result);
+      const count=get('pc-road-query-count-label');if(count)count.hidden=!lookup?.exact||lookup.running||!['direct','projected','random'].includes(lookup.result);
       const random=get('pc-road-query-random'),fruit=get('pc-road-query-fruit'),save=get('pc-road-query-save');
-      if(random){random.hidden=!lookup?.exact||lookup.allowRandom||!lookup.randomK;random.onclick=()=>{if(!lookup?.exact)return;lookup.allowRandom=true;lookup.at=lookup.k=null;lookup.running=true;lookup.firstFruit=null;browseRequest='lookup';changed();};}
+      if(random){random.hidden=!lookup?.exact||randomPreview(lookup)||!lookup.randomK;random.onclick=()=>{if(!lookup?.exact)return;lookup.allowRandom=true;lookup.at=lookup.k=null;lookup.running=true;lookup.firstFruit=null;browseRequest='lookup';changed();};}
       if(fruit){
         const directK=lookup?.directK,fruitK=lookup?.firstFruit?.k,savings=Number.isSafeInteger(directK)&&Number.isSafeInteger(fruitK)?directK-fruitK:0;
         fruit.hidden=!lookup?.exact||!Number.isSafeInteger(directK)||!Number.isSafeInteger(fruitK)||fruitK<base||savings<=0;
@@ -269,14 +296,14 @@
           try{
             const raw=routeFor(hit).species.filter(row=>odds.eligible(row.chId,hit.tier));
             const row=raw.find(matches),exact=row&&exactRow(row,base,token.allowRandom===true);
-            if(row&&!exact&&!token.randomK&&(row.routes||[row]).some(r=>r.probability>0&&r.probability<1))token.randomK=k;
+            if(row&&!exact&&!token.randomK){const chance=exactRow(row,base,true);if(familyChance(chance)&&UI.actionable(enrich({...chance,K:k}),base))token.randomK=k;}
             if(exact&&UI.actionable(enrich({...exact,K:k}),base)){found=hit;token.at=k;break;}
             if(row){token.blocked=true;token.blockedK??=k;}
             if(!token.firstFruit&&lookupPreview){
               const proposals=lookupPreview(hit,raw,[token.id]);
-              const p=proposals?.filter(p=>p?.track?.id===token.id&&exactRow(p.track,base,token.allowRandom===true)&&Array.isArray(p.keys)&&p.keys.length)
+              const p=proposals?.filter(p=>p?.track?.id===token.id&&exactRow(p.track,base,true)&&Array.isArray(p.keys)&&p.keys.length)
                 .sort((a,b)=>a.keys.length-b.keys.length)[0];
-              if(p)token.firstFruit={k,keys:[...p.keys]};
+              if(p)token.firstFruit={k,keys:[...p.keys],random:!!familyChance(p.track)};
             }
             token.at=k;
           }catch{failed=hit;break;}
@@ -284,8 +311,9 @@
         if(found){token.k=token.directK=keyOf(found);token.base=base;token.result='direct';token.running=false;browseMessage='已找到最近无需额外用果的目标方案';}
         else if(failed){token.running=false;token.result='unknown';browseMessage='K '+keyOf(failed)+' 计算失败，结果待核实，重新搜索重试';}
         else if(eligibleHits.some(hit=>keyOf(hit)>=base&&keyOf(hit)>token.at)){token.running=true;browseMessage='正在分批查找，已核对至 K '+token.at+'，自动继续';continueExact(token);}
-        else{token.running=false;token.k=token.firstFruit?.k??token.randomK??token.blockedK??null;token.base=base;token.result=token.firstFruit?'projected':token.randomK?'random':token.blocked?'blocked':'none';
-          browseMessage=token.firstFruit?'扫描范围内没有无需额外用果的可执行目标；已找到用果试算':token.randomK?'仅找到随机阶段/形态；默认不追踪，可明确放宽':token.blocked?'有目标遭遇但入图/投球条件未通过，待核实':token.regionLocked?'目标地区未解锁':'扫描范围内未找到该精确形态';}
+        else{token.running=false;token.k=token.randomK??token.firstFruit?.k??token.blockedK??null;token.base=base;token.result=token.randomK?'random':token.firstFruit?'projected':token.blocked?'blocked':'none';
+          if(token.result==='random')token.directK=token.randomK;
+          browseMessage=token.randomK?'可直接追踪所选形态，也可能遇到同家族其他成员':token.firstFruit?'扫描范围内没有无需额外用果的可执行目标；已找到用果试算':token.blocked?'有目标遭遇但入图/投球条件未通过，待核实':token.regionLocked?'目标地区未解锁':'扫描范围内未找到该精确形态';}
       }
       else if (lookup && ['lookup','find','next','prev'].includes(request)) {
         const previous = lookup.at;
@@ -343,7 +371,7 @@
         else if (base > shownBrowse.k) invalidBrowse = '旧闪点已过期';
         else if (!hit) invalidBrowse = raw ? '当前实际异色加成不足' : '旧闪点不在当前扫描范围内，无法验证';
         if (!invalidBrowse) {
-          try { const route=routeFor(hit);browsing={next:hit,routing:lookup?.exact?{...route,species:route.species.filter(matches).map(row=>exactRow(row,base,lookup.allowRandom===true)||{...row,safe:false,routes:[]})}:route}; }
+          try { const route=routeFor(hit);browsing={next:hit,routing:lookup?.exact?{...route,species:route.species.filter(matches).map(row=>exactRow(row,base,randomPreview(lookup))||{...row,safe:false,routes:[]})}:route}; }
           catch { invalidBrowse = '当前路线预测未就绪，无法验证旧闪点'; }
         }
         if (invalidBrowse) browsing = { next: null, K: shownBrowse.k, routing: { species: [] } };
@@ -390,7 +418,7 @@
           (lookup.running?'正在查找 '+lookup.name+' 的可用闪点…':ready?'':browseMessage.replace(/^K \d+ /,'该闪点'));
         queryStatus.title=lookup?.exact?status:'';
       }
-      exactControls(base);return { view: display, invalidBrowse, status, lookup: !!lookup, exact:lookup?.exact===true,allowRandom:lookup?.allowRandom===true, lookupIds: lookup?[...lookup.ids]:[], matches };
+      exactControls(base);return { view: display, invalidBrowse, status, lookup: !!lookup, exact:lookup?.exact===true,allowRandom:randomPreview(lookup), lookupIds: lookup?[...lookup.ids]:[], matches };
     }
     function compare({nearest,base,view,track,preview,options,save,scope,filter,lookup:lookingUp,diagnostic}){
       nearestK=nearest?base+nearest.gap:null;
@@ -506,7 +534,7 @@
       return null;
     };
   }
-  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, allowFallback = false, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
@@ -515,7 +543,7 @@
       odds.next({ ...scan, merged: [hit] }));
     if (preferred) return { next: preferred, routing: routingFor(preferred) };
     // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
-    const inventory = inventoryFor();
+    const inventory = inventoryFor();let fallback=null;
     for (const hit of (scan.merged || []).slice(0, 12)) {
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
@@ -525,8 +553,9 @@
         root.PCG_CAPTURE_OUTCOME.evaluate(save, row, base + hit.gap, odds).state === 'catch')) {
         return { next: hit, routing };
       }
+      if(allowFallback&&!fallback&&fallbackRow(routing.species.filter(r=>odds.eligible(r.chId,hit.tier)).map(r=>({...r,collection:inventory.inspect(r.id)})),base,base+hit.gap,save,odds,nearFilter||{}))fallback={next:hit,routing};
     }
-    return { next: first, routing: routingFor(first) };
+    return fallback||{ next: first, routing: routingFor(first) };
   }
   function buildRouting(cache, save, base, K, engine, odds, tier) {
     const eligibility = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
@@ -547,5 +576,5 @@
     return !!track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&
       (checked.state==='missed'||checked.recoverable&&checked.state==='paused'||checked.state==='deferred'&&base+lead>=track.entryK);
   }
-  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, recommendedRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
+  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, fallbackRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
 })(typeof window !== 'undefined' ? window : globalThis);

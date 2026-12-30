@@ -63,9 +63,17 @@
     const mons = (save.team || []).map(uid => save.mons?.find(m => m.uid === uid));
     return mons.length && mons.every(m => m && Number.isFinite(m.xp)) ? mons.reduce((n, m) => n + m.xp, 0) : null;
   }
-  function create(clock = Date.now) {
-    let key = '', cycle = null, pool = null, synced = null, second = -1;
+  function create(clock = Date.now, learningEnabled = () => false) {
+    let acceleration = null, key = '', cycle = null, pool = null, synced = null, second = -1;
     const samples = new Map(), layouts = new Map();
+    const interrupted = new Map();
+    const interruptions = {pause:"暂停",offline:"离线/回前台",manual:"玩家接管"};
+    function interrupt(reason) {
+      if (!cycle || !Object.hasOwn(interruptions,reason)) return;
+      const id=cycle.chapter+":"+cycle.policy;cycle=null;
+      const row=interrupted.get(id)||{};row[reason]=(row[reason]||0)+1;interrupted.set(id,row);
+      if(interrupted.size>24)interrupted.delete(interrupted.keys().next().value);
+    }
     const storage = root.chrome?.storage?.local;
     let history = {}, revision = 0, testing = false, ranking = null, rankKey = '';
     function restore() {
@@ -78,7 +86,7 @@
     function persist() {
       try { storage?.set?.({ ['pcg.speed.' + key]: history })?.catch?.(() => {}); } catch {}
     }
-    function clear() { revision++; history = {}; samples.clear(); cycle = null; testing = false; persist(); }
+    function clear() { revision++; history = {}; interrupted.clear(); samples.clear(); cycle = null; testing = false; persist(); }
     function fastest(save, engine, excluded, remaining, margin, policy) {
       const id = [save.adv.unlocked, save.adv.chapter, policy, ...excluded.keys()].join('|');
       if (!ranking || rankKey !== id) { ranking = ranked(save, engine, excluded, policy, layouts); rankKey = id; }
@@ -97,29 +105,34 @@
     }
     function sync(save) {
       const tick = Math.floor(clock() / 1000);
-      if (save === synced && tick === second) return;
+      const fast = learningEnabled() === true;
+      if (save === synced && tick === second && acceleration === fast) return;
+      acceleration = fast;
       synced = save; second = tick;
-      const next = context(save, clock());
-      if (next !== key) { key = next; cycle = null; pool = null; samples.clear(); layouts.clear(); ranking = null; testing = false; restore(); }
+      const next = context(save, clock()) + (fast ? ':learn-on' : ':learn-off');
+      if (next !== key) { key = next; cycle = null; pool = null; interrupted.clear(); samples.clear(); layouts.clear(); ranking = null; testing = false; restore(); }
     }
     function begin(save, policy, startedAt = clock()) {
       sync(save);
+      if (save.adv.paused === true) { interrupt('pause');return; }
       const battle = save.adv.battle;
       const base = battle?.kind === 'wild' && Number.isInteger(battle.wk) ? Math.min(save.wildN, battle.wk) : save.wildN;
       cycle = { chapter: save.adv.chapter, base, at: startedAt, money: save.money,
         xp: xp(save), levels: (save.team || []).map(uid => save.mons?.find(m => m.uid === uid)?.level).join(','),
         policy, runs: save.adv.runs };
     }
-    function finish(save, policy, chapter = save.adv?.chapter, expected) {
+    function finish(save, policy, chapter = save.adv?.chapter, expected, receipt) {
       sync(save);
       const current = cycle; cycle = null;
       if (!current || current.chapter !== chapter || current.policy !== policy ||
         save.adv?.battle || root.PCG_MAP_ACTIONS.settling(save.adv) || clock() - current.at < 1000 ||
-        save.wildN - current.base < 1 || Number.isSafeInteger(expected)&&save.wildN-current.base!==expected || clock() - current.at > 600000) return false;
+        !Number.isSafeInteger(save.wildN) || !Number.isSafeInteger(current.base) ||
+        save.wildN < current.base || save.wildN === current.base && !(expected === 0 && receipt?.zeroItem === true) || Number.isSafeInteger(expected)&&save.wildN-current.base!==expected || clock() - current.at > 600000) return false;
       const elapsed = clock() - current.at;
       const count = save.wildN - current.base, experience = xp(save);
       const levels = (save.team || []).map(uid => save.mons?.find(m => m.uid === uid)?.level).join(',');
-      const row = { at: clock(), elapsed, count,
+      const row = { at: clock(), elapsed, count, zeroItem: count === 0,
+        restartMs: Number.isFinite(receipt?.restartMs) && receipt.restartMs >= 0 && receipt.restartMs <= elapsed ? receipt.restartMs : null,
         money: Number.isFinite(save.money) && Number.isFinite(current.money) && save.money >= current.money ? save.money - current.money : null,
         xp: levels === current.levels && experience != null && current.xp != null && experience >= current.xp ? experience - current.xp : null };
       const id = current.chapter + ':' + policy;
@@ -134,15 +147,18 @@
       const elapsed = rows.reduce((n, s) => n + s.elapsed, 0), count = rows.reduce((n, s) => n + s.count, 0);
       const rate = metric => rows.length && rows.every(s => s[metric] != null)
         ? rows.reduce((n, s) => n + s[metric], 0) * 60000 / elapsed : null;
-      return { chapter: ch, rounds: rows.length, elapsed, ready: rows.length >= 2 && count >= 6 && elapsed >= 15000,
+      const timed = rows.filter(s => s.restartMs != null);
+      return { chapter: ch, rounds: rows.length, encounters: count, zeroItemRounds: rows.filter(s => s.zeroItem).length,
+        restarts: timed.length, restartMs: timed.length ? timed.reduce((n,s)=>n+s.restartMs,0)/timed.length : null, elapsed, ready: rows.length >= 2 && count >= 6 && elapsed >= 15000,
         perMinute: elapsed > 0 ? count * 60000 / elapsed : null, money: rate('money'), xp: rate('xp') };
     }
     function describe(ch, policy) {
-      const s = stats(ch, policy);
-      if (!s.rounds) return '完整循环测量中，暂无可比较样本';
+      const s = stats(ch, policy), excluded = Object.entries(interrupted.get(ch+':'+policy)||{}).map(([k,n])=>interruptions[k]+n+'轮').join('、');
+      const note = excluded ? ' · 未计：'+excluded : '';
+      if (!s.rounds) return '完整循环测量中，暂无可比较样本'+note;
       const fmt = n => n == null ? '待核对' : n.toFixed(1);
       const progress = s.ready ? '可比较' : `至少2轮、观测${Math.floor(s.elapsed / 1000)}/15秒`;
-      return `${s.rounds}轮实测（${progress}） ${fmt(s.perMinute)} 遭遇/分钟 · 经验 ${fmt(s.xp)}/分钟 · 金钱净增 ${fmt(s.money)}/分钟`;
+      return `${s.rounds}轮实测（${progress}） ${fmt(s.perMinute)} 野遇/分钟 · 共${s.encounters}遇（零遇道具${s.zeroItemRounds}轮） · 重开均耗 ${s.restartMs == null ? '待回执' : (s.restartMs/1000).toFixed(2)+'秒'} · 经验 ${fmt(s.xp)}/分钟 · 金钱净增 ${fmt(s.money)}/分钟` + note;
     }
     function comparison(ch, remaining, policy, comparePolicies = false) {
       const current = stats(ch, policy);
@@ -152,7 +168,7 @@
         .filter(s => s.chapter !== ch || s.policy !== policy).map(s => ({ ...s,
           savedSeconds: current.ready ? remaining * 60 * (1 / current.perMinute - 1 / s.perMinute) : null }));
     }
-    return { sync, begin, finish, stats, describe, comparison, fastest, clear, discardCycle:()=>{cycle=null;},
+    return { sync, begin, finish, stats, describe, comparison, fastest, clear, interrupt, discardCycle:()=>{cycle=null;},
       get testing() { return testing; },
       toggleTest() { testing = !testing; pool = null; if (testing) samples.clear(); },
       records(policy) { return Object.entries(history).filter(([k]) => k.endsWith(':' + policy))

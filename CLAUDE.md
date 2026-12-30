@@ -117,8 +117,8 @@ node scripts\publish.cjs             :: 正式发布（检查+测试+推送 main
 ## 只读边界（红线）
 
 - 禁止直接写入或篡改游戏的 `localStorage`、`sessionStorage`、存档对象及内部状态。
-- `navigation-main.js` 只允许调用 `Screens.adventure.goChapter/restartChapter`；接口未识别时回退原 DOM 按钮。
-- 自动续吃只点击原按钮，不直接消费游戏库存。
+- 进图只使用核实过的原生 `Screens.adventure.goChapter/restartChapter` 或独立通过回执合同的 `Adventure.setChapter`。普通精准进图不得冒充垫步；当前页面可保留时不主动重绘地图、页头或借页。未证实原地路径保留原入口，正在操作或弹窗中应等待；已派发结果不明绝不补点。
+- 普通自动续吃不得自动带走当前页面：已核实原生执行时按原方法和保存顺序执行，仅在明确未派发时使用已挂载的原控件；入口缺失保留队列，由玩家主动前往。不得直接改写库存，未核实的消费只核对、不重放。
 - 离线全自动只点击原生「继续」按钮，神兽扫荡只点击地图原生按钮，配队只点击编队窗原生按钮。
 - 所有选项仅写扩展自身 `chrome.storage.local`。
 - 闪光图鉴以 `save.dex[id].shiny` 真值为准，不自行判定。

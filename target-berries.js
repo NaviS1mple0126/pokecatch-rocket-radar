@@ -10,13 +10,13 @@
   }
   function evaluate(track, save, now) {
     const engine = root.PCG_ENCOUNTERS.create(save, now), odds = root.PCG_ACTUAL_ODDS.create(save, now);
-    if (!odds.eligible(track.chId, track.tier)) return { score: 0, probability: 0, catchable: false };
+    if (!odds.eligible(track.chId, track.tier, track.K)) return { score: 0, probability: 0, catchable: false };
     const nodes = engine.nodes(track.chId), base = root.PCG_ROAD_SHINY.wildBase(save).base;
     const entries = track.restarted ? [track.entryK] : (track.entryPool || track.entries || [track.entryK]).filter(k => k >= base);
     const dex = root.PCG_SAVE.shinyDexIds(save), gain = Math.max(1, root.PCG_SHINY_INVENTORY ? root.PCG_SHINY_INVENTORY.create(save).gain(track.id) : root.PCG_ROAD_SHINY.shinyDexGain(track.id, dex));
     let best = { score: 0, probability: 0, catchable: false };
     if(track.natural){
-      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier)),c=n?.chId===track.chId&&n.candidates.find(c=>c.id===track.id);
+      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch, track.tier, track.K)),c=n?.chId===track.chId&&n.candidates.find(c=>c.id===track.id);
       if(!c)return best;
       const catchable=root.PCG_CAPTURE_OUTCOME.evaluate(save,{...track,probability:c.probability},track.K,odds).state==='catch';
       return {score:catchable?gain*c.probability:0,probability:c.probability,catchable};
@@ -84,7 +84,7 @@
     return { choose(track, save, options) {
       const now = options.now ?? Date.now();
       const signature = [track.id, track.K, track.chId, track.entryK, track.restarted, track.tier,
-        track.entries?.join(','), save.wildN, JSON.stringify(save.buffs),
+        track.entries?.join(','), save.wildN, JSON.stringify(save.adv?.roadRate), JSON.stringify(save.buffs),
         JSON.stringify(save.items), JSON.stringify(save.link), options.selected?.join(','), options.mode, options.allowCapture, options.allowShiny,
         Math.floor((options.eta?.[1] || 0) / 1000)].join('|');
       if (signature !== key || now - at >= 1000 || now < at) {
@@ -139,7 +139,7 @@
       const inventory = options.inventory || root.PCG_SHINY_INVENTORY.create(save), actual = new Map(), added = new Map();
       const make = (row, check = capture, currentOdds = odds) => {
         if(options.targetIds?.length&&!options.targetIds.includes(row.id)) return null;
-        const route = root.PCG_ROUTING.selectRoute(row, base, true);
+        const route = (options.compareCapture && root.PCG_ROUTING.displayRoute || root.PCG_ROUTING.selectRoute)(row, base, true);
         if (!route) return null;
         const track = { ...row, ...route, K, tier: hit.tier, scope, lastBase: base };
         track.captureOutcome = check(track);
@@ -228,7 +228,7 @@
   // 显式预约只保存身份、固定 K 与用户授权的果子，不复用旧环境或旧入图窗口。
   function rebuildReservation(record, save, options = {}) {
     const rules = root.PCG_BERRIES, now = options.now ?? Date.now();
-    const id = record?.id ?? record?.track?.id, K = record?.K ?? record?.track?.K, tier = record?.tier ?? record?.track?.tier;
+    const id = record?.id ?? record?.track?.id, K = record?.K ?? record?.track?.K, storedTier = record?.tier ?? record?.track?.tier;let tier=storedTier;
     const scope = record?.scope, initial = record?.base, authorized = record?.keys;
     let base = null, eta = null, requiredUntil = null, contextKey = '', track = null, row = null;
     const result = (state, reason, keys = []) => ({ state, ready: state === 'ready', confirmed: state === 'confirmed', reason,
@@ -246,8 +246,10 @@
     if (base < initial || Number.isSafeInteger(record.lastBase) && base < record.lastBase)
       return result('invalid','遇敌计数回退，暂停预约复核');
     if (base >= K) return result('expired','预约闪点已到或已过期，不再消耗树果');
-    if (root.PCG_ROAD_SHINY.tierOf(root.PCG_ROAD_SHINY.wildRoll(save,K)) !== tier)
-      return result('invalid','固定闪点与当前账号实际异色档位不符，暂停预约');
+    if(save?.adv?.roadRate!==undefined) {
+      tier=root.PCG_ROAD_SHINY.tierAt(save,K,tier);
+      if(tier<0)return result('waiting','原闪点待核实，保留预约，不消耗树果');
+    }else if(root.PCG_ROAD_SHINY.tierOf(root.PCG_ROAD_SHINY.wildRoll(save,K))!==tier)return result('invalid','固定闪点与当前账号实际异色档位不符，暂停预约');
     if (!save.adv || root.PCG_MAP_ACTIONS.settling(save.adv))
       return result('waiting','特殊地图或结算期间暂停预约');
     if ((authorized.length && !save.items) || !save.buffs) return result('waiting','实时果子库存或果效尚未就绪');
@@ -336,7 +338,7 @@
       const keys = Array.isArray(record?.keys) ? record.keys : [];
       const base = root.PCG_ROAD_SHINY.wildBase(save).base, eta = options.etaFor?.(K - base);
       const key = JSON.stringify([record?.scope, id, K, record?.tier ?? record?.track?.tier, record?.base, record?.lastBase,
-        record?.keys, root.PCG_BERRIES.scope(save), base, save?.buffs, keys.map(k => [save?.items?.[k],options.canSpend?.(save,k),options.retryAt?.[k] > now]),
+        record?.keys, root.PCG_BERRIES.scope(save), base, save?.adv?.roadRate,save?.buffs, keys.map(k => [save?.items?.[k],options.canSpend?.(save,k),options.retryAt?.[k] > now]),
         options.selected, options.lead, Math.floor(now/1000), eta?.map?.(v=>Math.ceil(v/1000))]);
       if (save !== previous || key !== signature) {
         cached = rebuildReservation(record,save,{...options,now,etaFor:()=>eta});
@@ -351,6 +353,7 @@
     const wait = reason => ({ ready: false, reason });
     if (!proposal || !save || proposal.scope !== rules.scope(save)) return wait('等待遭遇果拓展方案');
     const base = root.PCG_ROAD_SHINY.wildBase(save).base; let track = proposal.track;
+    if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0)return wait('原闪点待核实，不消耗树果');
     if (base < proposal.base || base >= track.K || !root.PCG_TRACKING_CONTROLLER.source(track, save, base))
       return wait('拓展方案来源或进度已变化，等待重新规划');
     if (track.routes) {const route=root.PCG_ROUTING.selectRoute(track,base,true);if(!route)return wait('预演路线已错过安全进图窗口');track={...track,...route,entryPool:route.entries};}
@@ -383,7 +386,7 @@
   function confirmedRow(proposal, save) {
     const p = proposal.track, base = root.PCG_ROAD_SHINY.wildBase(save).base;
     const engine = root.PCG_ENCOUNTERS.create(save), odds = root.PCG_ACTUAL_ODDS.create(save);
-    const row = root.PCG_ROUTING.build(save, base, p.K, engine, ch => odds.eligible(ch, p.tier)).find(r => r.id === p.id);
+    const row = root.PCG_ROUTING.build(save, base, p.K, engine, ch => odds.eligible(ch, p.tier, p.K)).find(r => r.id === p.id);
     if (!row || !root.PCG_ROUTING.selectRoute(row, base, true) ||
       root.PCG_CAPTURE_OUTCOME.evaluate(save, row, p.K, odds).state !== 'catch') return null;
     return { row, base, contextKey: engine.cacheKey() };

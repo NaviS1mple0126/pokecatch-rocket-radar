@@ -130,12 +130,12 @@
     let task = null, tracked = null, message = '', retryAt = 0, owner = false, cooldown = 0, naturalSeen, naturalTarget;
     let buttonFallback = null, routeSave = null, routeCh = null, engaged = false, handedOff = false;
     let settingKey = '', incomeChapter = null, previous = null, metrics = null, metricSecond = -1;
-    let metricSource = null, observation = null,speedMargin=Infinity;
+    let metricSource = null, observation = null,speedMargin=Infinity,learningWait='';
     let applyPending = false, decision = null, speedPolicy = 'opening';
     let watching = null, benchmarkTarget=null,cutDenied='',compatibilityTrack=null;
     const compatible = save => !options.compatible || options.compatible(save) === true;
     const compatibilityReason = '加速赶路待核验，保留目标并按普通追踪复核';
-    const meter = root.PCG_PADDING_STRATEGY.create(clock);
+    const meter = root.PCG_PADDING_STRATEGY.create(clock, () => options.settings?.()?.speedLearning === true);
     const returner = createReturn({ ...options, read }, meter);
     const settings = () => root.PCG_PADDING_STRATEGY.normalize(options.settings?.());
     const anchor = (save, base) => root.PCG_TRACKING_CONTROLLER.anchor(save, base);
@@ -230,7 +230,7 @@
           if (engine.cacheKey() === track.contextKey && typeof boundaries === 'function' &&
               eta <= 8 * 3600000 && !boundaries(save, now, now + eta).length &&
               root.PCG_PADDING_STRATEGY.available(save, engine, track.chId, excluded) &&
-              odds.eligible(track.chId, track.tier)) {
+              odds.eligible(track.chId, track.tier, track.K)) {
             const route = engine.nodes(track.chId);
             const unusual = n => !n || n.type && n.type !== 'wild' || n.phenom || n.event || n.way ||
               n.special || n.megaRaid || n.static || n.roam || n.day || n.night || n.tide || n.veil;
@@ -281,11 +281,11 @@
       message = names[settings().mode] + ' · 正在准备 ' + chapterName(chId);
       try {
         const prepared = await root.PCG_MAP_ACTIONS.prepare(chId, () => allowed(job, read()),
-          options.collapse, value => { if (task === job) message = value; }, buttonFallback !== track,options.coordinator?{coordinator:options.coordinator,kind:'padding',track}:null);
+          options.collapse, value => { if (task === job) message = value; }, buttonFallback !== track,{coordinator:options.coordinator,kind:'padding',track});
         if (task !== job) {void prepared?.operation?.close();return;}
         if (!prepared) {
           if (/章节.*(?:未开放|未解锁)|Mega|mega|超级进化/.test(message)) skipChapter(chId);
-          else { cancel('垫步地图未就绪，稍后重新核对'); retryAt = clock() + 1200; }
+          else { cancel(message.includes('保留当前页面')?message:'垫步地图未就绪，稍后重新核对'); retryAt = clock() + 1200; }
           return;
         }
         job.prepared = prepared;
@@ -343,6 +343,7 @@
       if (track !== tracked) { cancel(); tracked = track; cooldown = 0; engaged = false; handedOff = false; routeSave = null; excluded.clear(); meter.reset(benchmarkTarget===track&&meter.testing); previous = null; incomeChapter = null; }
       const save = liveForCompatibility||read(), base = save?.wildN, adv = save?.adv;
       if (!adv || !Number.isSafeInteger(base)) { cancel('等待实时进度'); return true; }
+      if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0){cancel('原闪点待核实，暂不垫步');return false;}
       if (!root.PCG_TRACKING_CONTROLLER.source(track, save, base)) {
         track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);
         const why = root.PCG_BERRIES.scope(save) !== track.scope ? '账号或背包变化'
@@ -353,7 +354,7 @@
       }
       if(track.K-base<(adv.nodes?.length||0)&&!track.queueTarget&&!travelOnly(track)&&(naturalSeen!==save||naturalTarget!==track)){
         naturalSeen=save;naturalTarget=track;
-        const e=root.PCG_ENCOUNTERS.create(save),o=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,track.K,e,ch=>o.eligible(ch,track.tier));
+        const e=root.PCG_ENCOUNTERS.create(save),o=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,track.K,e,ch=>o.eligible(ch, track.tier, track.K));
         if(n?.candidates.some(c=>c.id===track.id&&c.probability>=track.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...track,chId:n.chId},track.K,o).state==='catch'){
           cancel();track.handoffPending=true;track.paddingHandedOff=true;options.handoff?.(track);return false;
         }
@@ -361,6 +362,7 @@
       const config = settings(); syncSettings(config);
       incomeChapter ??= adv.chapter;
       const policy = config.mode === 'income' ? 'income' : config.mode === 'speed' ? speedPolicy : config.cutoff;
+      if (adv.paused === true) meter.interrupt('pause');
       const observation = measured(save);
       meter.sync(observation);
       if (config.mode === 'speed' && adv.nodes?.length) meter.observeLayout(adv.chapter, adv.nodes);
@@ -451,6 +453,7 @@
           root.PCG_BERRIES.scope(fresh) === track.scope ? { entryK: entry } : null;
       }, options.collapse,policy);
       if (!result.clicked) {
+        if(result.wait){cancel(result.reason||'等待原生后台垫步恢复');retryAt=clock()+1000;return true;}
         if(cutBattle&&!result.unavailable&&!result.reprepare){cutDenied=cutKey;cancel('截点外战斗未获原生确认，等待本战斗结算');return true;}
         if (/章节.*(?:未开放|未解锁)|Mega|mega|超级进化/.test(result.reason || '')) skipChapter(chId);
         else if (result.reprepare || result.unavailable) {
@@ -466,7 +469,8 @@
         root.PCG_BERRIES.scope(fresh) !== track.scope) {
         fail(track, '垫步进图状态未能确认，已停止；请重新选择目标'); return false;
       }
-      if (meter.cycling) meter.finish(cutBattle?{...observation,adv:{...observation.adv,battle:null}}:observation, policy,adv.chapter,segment.count);
+      if (meter.cycling) meter.finish(cutBattle?{...observation,adv:{...observation.adv,battle:null}}:observation, policy,adv.chapter,segment.count,
+        {zeroItem:segment.replaced===true && adv.nodes?.[1]?.type==='item', restartMs:adv.chapter===chId ? clock()-job.started : null});
       speedPolicy = routePolicy;
       meter.begin(measured(fresh), routePolicy);
       applyPending = false; routeSave = null;
@@ -525,12 +529,14 @@
     }
     function speedWindow(save){
       const t=options.getTrack(),a=save?.adv,base=save?.wildN;
+      learningWait=Number.isSafeInteger(t?.K)&&Number.isSafeInteger(base)&&Number.isSafeInteger(speedMargin)&&t.K-base<=speedMargin?'临近目标，保留精准追踪，不再学习':t?.paddingHandedOff||t?.handoffPending?'已交回精准追踪，等待下次普通垫步':'等待已授权的普通垫步目标';
       if(!options.enabled()||t!==tracked||!engaged||!t?.safe||t.queueTarget||t.riskPaused||t.restarted||t.failure||t.natural||t.paddingHandedOff||t.handoffPending||returner.active||!a||save.link||
        !Number.isSafeInteger(base)||!Number.isSafeInteger(speedMargin)||t.K-base<=speedMargin||!root.PCG_TRACKING_CONTROLLER.source(t,save,base)||!compatible(save))return null;
+      learningWait=options.busy()||task?'垫步提交或其他原生操作占用，等待回执':root.PCG_MAP_ACTIONS.isBlocked()?'当前页面被占用或不在前台':'等待当前垫步操作完成';
       return {scope:save.trainer.since+':'+save.trainer.id+'|all',K:t.K,base,chapter:a.chapter,runs:a.runs,margin:speedMargin,
         allow:owner&&!task&&!options.busy()&&!options.trackingCritical?.()&&!root.PCG_MAP_ACTIONS.isBlocked()&&!root.PCG_MAP_ACTIONS.settling(a)};
     }
-    return { pulse, cancel, diagnostic, meter, returner,speedWindow, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
+    return { pulse, cancel, diagnostic, meter, returner,speedWindow,get learningWait(){return learningWait;}, benchmark(clear) { cancel(); routeSave = null;syncSettings(settings());const save=read(),track=options.getTrack();if(save)meter.sync(measured(save));
         if(clear){benchmarkTarget=null;meter.clear();return;}if(meter.testing){benchmarkTarget=null;meter.toggleTest();return;}
         if(!options.enabled()||!(track?.safe||travelOnly(track))||track.failure||track.restarted||track.natural||track.landingRecoveryUsed||
           !compatible(save)||!root.PCG_TRACKING_CONTROLLER.source(track,save,save?.wildN)||track.K-save.wildN<=lead(track,save)+30){message='等待远距离已授权目标后测速，临近目标优先精确追踪';return;}

@@ -136,3 +136,17 @@ test('持有者早于订阅释放也会唤醒；多页醒来仍须重新申请�
     c.watchRelease(scope,()=>resolve(c.hold(scope)));
   })));assert.equal(second.filter(x=>x.acquired).length,1);await second.find(x=>x.acquired).release();
 });
+
+test('原生垫步、糖果和口味方块交替取得同一账号短事务锁，不并发提交、不永久占用',async()=>{
+ const h=fixture(),rt=runtime(h.storage,h.service),road=client(rt,{module:'road'}),candy=h.candy,nature=h.nature;
+ const calls=[],ordered=[['padding',road],['candy',candy],['nature',nature],['padding',road]];
+ for(const [label,owner] of ordered){
+  const hold=await owner.hold(scope);assert.equal(hold.acquired,true,label);assert.equal(hold.alive(),true);
+  for(const guest of [road,candy,nature].filter(x=>x!==owner)){
+   const blocked=await guest.run(other,()=>assert.fail('同账号仍被占用，禁止写入 '+label));assert.equal(blocked.acquired,false,label);
+  }
+  calls.push(label);await hold.release();await flush();assert.equal(hold.alive(),false);
+ }
+ assert.deepEqual(calls,['padding','candy','nature','padding']);
+ const last=await road.hold(scope);assert.equal(last.acquired,true);await last.release();
+});

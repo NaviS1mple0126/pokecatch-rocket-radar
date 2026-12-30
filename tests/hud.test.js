@@ -57,7 +57,7 @@ test('长精灵名和章节名完整保留在独立元素，特殊字符不能�
   assert.ok(html.includes('Badge &quot;Lutte&quot; &lt;试验&gt;'));
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /再遇 1,044 场/);
-  assert.match(html, /候选 73\.7%/);
+  assert.match(html, /遇到本形态 73\.7%/);
 });
 
 test('概要明确区分当前序号、目标序号与实际生效加成', () => {

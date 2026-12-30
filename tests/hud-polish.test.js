@@ -131,8 +131,14 @@ test('兼容诊断仅在展开时读取，未取得证据不展示已兼容；�
   assert.match(saved,/游戏缓存/);
   assert.match(saved,/自有精灵：待核验/);
   snap.phase='complete';
-  snap.capabilities[0].state='verified';
+  snap.capabilities[0].state='verified';snap.capabilities[0].access='read';
+  snap.capabilities.push({capability:'naturePurchase',state:'verified',access:'open-shop'},{capability:'candyUse',state:'verified',access:'in-place'},{capability:'nature',state:'paused',access:'in-place'});
   wake();
-  assert.match(get('pc-compat-list').kids[0].kids[0].textContent,/已核实/);
+  const labels=get('pc-compat-list').kids.map(li=>li.kids[0].textContent);
+  assert.match(labels[0],/已核实 · 仅可读取/);assert.match(labels[1],/需先打开原生塔商店/);
+  assert.match(labels[2],/符合条件时可原地执行/);assert.doesNotMatch(labels[3],/原地执行/);
+  snap.capabilities.push({capability:'roadQuiet',state:'verified',access:'in-place'},{capability:'berryRenew',state:'verified',access:'in-place'},{capability:'tradeExecute',state:'verified',access:'in-place'},{capability:'withdraw',state:'verified'},{capability:'timing',state:'verified'},{capability:'trade',state:'verified',access:'read'});
+  await get('pc-compat-copy').onclick();
+  assert.match(saved,/原地进图：已核实 · 符合条件时可原地执行/);assert.match(saved,/原地续果：已核实 · 符合条件时可原地执行/);assert.match(saved,/交换：已核实 · 仅可读取/);assert.doesNotMatch(saved,/交换执行|撤单|交换时机|tradeExecute|withdraw|timing/);
   assert.equal(wake,null);
 });

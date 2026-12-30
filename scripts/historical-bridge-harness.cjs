@@ -44,7 +44,7 @@ function surface(){
 }
 function attach(lab,bytes,{holdout=true,modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
  const sum=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sum,lab.sha);
- const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0);
+ const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0||!holdout&&typeof lab.referenceSha==='string'&&[...chronology.map(x=>x[0]),'ce02d6d06a'].includes(lab.referenceSha.slice(0,10))&&lab.referenceSha!==lab.sha,'未授权的未知测试输入');
  lab.runJSON('('+surface.toString()+')()');
  for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
   let code=fs.readFileSync(path.join(root,n),'utf8');

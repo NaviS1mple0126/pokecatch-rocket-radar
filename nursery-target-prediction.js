@@ -404,11 +404,16 @@ async function inspect(bytes,build,onPartial){
 async function inspectSource(bytes,sha,hash,onPartial){
  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes),enc=new TextEncoder();
  // 独立读取先于写入规则处理，用于首屏显示。静态证据不会启动原生执行。
- const early={};
+ const early={};const berry=root.PCG_BERRY_NATIVE?.sourceProof(source,sha);if(berry)early.berryRenew=berry;
  const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)early.ownedRoster=owned;
  const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)early.xpRead=xp;
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
- const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source);if(roadRng)early.roadRngRead=roadRng;
+ const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
+ early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
+ const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
+ if(stageContract)early.roadStage=stageContract(source,true)||false;
+ const nativeHabitat=root.PCG_NATIVE_PREDICTION_CONTRACT?.habitatSource;
+ if(nativeHabitat)early.roadHabitat=await nativeHabitat(source,hash)||false;
  if(Object.keys(early).length)onPartial(early);
  // 选亲/产蛋与结果合同独立核实后，未来表无需等待交易、垫步或整包写合同。
  const readEgg=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source);
@@ -417,8 +422,31 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const nativePadding=padding?.scoped?.(source);if(nativePadding){early.padding='native-padding-entry-v1';early.paddingPath=nativePadding;onPartial(early);}
  // 普通撮合是独立只读能力，不应等待其他原生写链核验完毕。
  const readTrade=trade?.forecast?.(source);if(readTrade){early.tradeRead=readTrade;onPartial(early);}
- const evolutionSimple=await root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionModules?.(source,{onNursery:proof=>{early.nurseryLocal=proof;onPartial(early);},onNature:proof=>{early.natureLocal=proof;onPartial(early);},onNaturePurchase:proof=>{early.naturePurchaseLocal=proof;onPartial(early);}});if(evolutionSimple){early.evolutionSimpleRead=evolutionSimple;onPartial(early);}
- const paddingSpeed=nativePadding&&await padding?.speed?.(source,nativePadding);if(paddingSpeed){early.paddingSpeed=paddingSpeed;onPartial(early);}
+ // 两条独立且限时的核验支线：任一较慢、超时或抛错，都不能阻断另一项的有效证据。
+ // 每个已验摘要只建一次任务；迟到的回调不能为已经结束的轮次增加权限。
+ function lane(run){
+  let open=true,timer=null;
+  const publish=(k,v)=>{if(open&&v){early[k]=v;onPartial(early);}};
+  const job=Promise.resolve().then(()=>run(publish)).catch(()=>{});
+  const bounded=typeof root.setTimeout==='function'&&typeof root.clearTimeout==='function'
+   ?Promise.race([job,new Promise(resolve=>{timer=root.setTimeout(resolve,60000);})]):job;
+  return bounded.finally(()=>{open=false;if(timer!=null)root.clearTimeout(timer);});
+ }
+ const cosmeticJob=Promise.resolve().then(()=>padding?.cosmeticProfile?.(source)).catch(()=>null);
+ await Promise.all([
+  lane(async put=>{
+   if(!nativePadding)return;
+   const cosmetic=await cosmeticJob,projected=await padding?.quietProfile?.(source,nativePadding);
+   const path=(cosmetic||projected)&&padding?.quietProof?.(source,nativePadding);
+   if(path)put('roadQuiet',Object.freeze({...path,extraPages:!!projected}));
+  }),
+  lane(async put=>put('paddingSpeed',nativePadding&&await padding?.speed?.(source,nativePadding))),
+  lane(async put=>put('evolutionSimpleRead',await root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionModules?.(source,{
+   onCandyGame:profileHas(sha.slice(0,10),'growth')?null:async(g,d,f)=>put('candyLocal',await root.PCG_NATIVE_EXECUTION_COMPAT?.candyLocal?.(source,g,d,f)),
+   onBerryGame:berry?null:async(g,d,f)=>put('berryRenew',await root.PCG_BERRY_NATIVE?.adaptiveProof?.(source,g,d,f)),
+   onNursery:v=>put('nurseryLocal',v),onNature:v=>put('natureLocal',v),onNaturePurchase:v=>put('naturePurchaseLocal',v)
+  })))
+ ]);
  // Yield to the browser after each component instead of synchronously scanning the whole
  // source for every marker on a single frame. Only result strings survive this verification.
  const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
@@ -440,7 +468,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
  // scoped 只授予已确认刷法的真实原生入口，MAIN 仍实时验证账号、现场及实际落盘。
  profiles.padding=nativePadding?'native-padding-entry-v1':null;
  if(nativePadding)profiles.paddingPath=nativePadding;
- let cosmetic=null;try{cosmetic=await padding?.cosmeticProfile?.(source);}catch{}
+ const cosmetic=await cosmeticJob;
  const required=new Set([...Object.keys(needs),...Object.keys(currentNeeds),'tradeExecute','naturePurchase']);
  const inherit=profile=>{if(exactProfile(profile)){
   for(const cap of required)if((!profiles[cap]||cap==='padding'&&profiles.padding==='native-padding-entry-v1')&&profileHas(profile,cap))profiles[cap]=profile;
@@ -485,9 +513,9 @@ function bind(url,ns){
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
  let profiles=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
- const supported=cap=>['paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
- const reviewed=cap=>['paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
- const activeProfile=cap=>profiles?.[cap]||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:cap==='nature'?profiles?.natureLocal:cap==='naturePurchase'?profiles?.naturePurchaseLocal:null);
+ const supported=cap=>['berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>['berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
+ const activeProfile=cap=>profiles?.[cap]||(['candy','growth'].includes(cap)&&profileHas(profiles?.candyLocal?.profile,cap)?profiles.candyLocal.profile:null)||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:cap==='nature'?profiles?.natureLocal:cap==='naturePurchase'?profiles?.naturePurchaseLocal:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
@@ -534,7 +562,7 @@ function bind(url,ns){
  const epochRefs=new Map();
  function references(cap){
   const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
-  return cap==='paddingSpeed'?[ns.Perf,ns.Perf?.get,ns.Perf?.set,ns.Perf?.on,ns.Perf?.ANIM,ns.App,ns.App?.show,Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='roadRngRead'?[g,c,g?.fixedRoll,g?.nextWild,g?.shinyRate,g?.shinyDone,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
+  return cap==='berryRenew'?(root.PCG_BERRY_NATIVE?.refs(ns)||[]):cap==='roadQuiet'?[...root.PCG_NATIVE_PADDING_CONTRACT.references(ns),Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='paddingSpeed'?[ns.Perf,ns.Perf?.get,ns.Perf?.set,ns.Perf?.on,ns.Perf?.ANIM,ns.App,ns.App?.show,Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='roadRngRead'?[g,c,g?.fixedRoll,g?.nextWild,g?.shinyRate,g?.shinyDone,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
     ['egg','eggRead'].includes(cap)?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup,...(cap==='eggRead'?[g?.famHead??false,g?.regOf??false,ns.FORMS?.LIST??false,ns.FORMS?.hatchForm??false,ns.FORMS?.femaleHere??false,Object.getOwnPropertyDescriptor(g||{},'S')?.get??false]:[])]:
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,g?.writeSave,g?.stampMoney,g?.moneyHeld,g?.coinsHeld,g?.itemsHeld,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,ns.TASTES,ns.FORMS,ns.STORY,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
@@ -581,6 +609,9 @@ function bind(url,ns){
      if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;
     }
    }
+   if(['candy','growth'].includes(cap)&&!known&&!profiles?.[cap]&&!root.PCG_NATIVE_EXECUTION_COMPAT?.candyLocalRuntime(ns,profiles?.candyLocal)){if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;}
+   if(cap==='berryRenew'&&!root.PCG_BERRY_NATIVE?.runtime(ns,profiles?.berryRenew)){missing.add(cap);return null;}
+   if(cap==='roadQuiet'&&(!root.PCG_NATIVE_PADDING_CONTRACT?.quietRuntime(ns,profiles.roadQuiet)||profiles.roadQuiet?.stageChanged&&!roadStage())){missing.add(cap);return null;}
    if(cap==='paddingSpeed'&&!root.PCG_NATIVE_PADDING_CONTRACT?.speedRuntime(ns,profiles.paddingSpeed)){missing.add(cap);return null;}
    if(cap==='evolutionSimpleRead'&&!root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionRuntime(ns,profiles.evolutionSimpleRead)){missing.add(cap);return null;}
    if(cap==='nurseryExecute'&&!known&&!profiles.nurseryExecute&&!root.PCG_NATIVE_EXECUTION_COMPAT?.nurseryLocalRuntime(ns,profiles.nurseryLocal)){missing.add(cap);return null;}
@@ -594,7 +625,7 @@ function bind(url,ns){
    const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='naturePurchase'&&!profiles?.naturePurchase&&profiles?.naturePurchaseLocal?'nature-local-v1':cap==='nature'&&!profiles?.nature&&profiles?.natureLocal?'nature-local-v1':cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='paddingSpeed'?'padding-speed-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
+   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='berryRenew'?'native-berry-renew-v1':cap==='naturePurchase'&&!profiles?.naturePurchase&&profiles?.naturePurchaseLocal?'nature-local-v1':cap==='nature'&&!profiles?.nature&&profiles?.natureLocal?'nature-local-v1':cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='roadQuiet'?'native-road-quiet-v1':cap==='paddingSpeed'?'padding-speed-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
  // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。
@@ -608,7 +639,9 @@ function bind(url,ns){
    const environment=changed.has(capability)||dependency.some(k=>changed.has(k)),waiting=missing.has(capability)||dependency.some(k=>missing.has(k));
    const state=proof?'verified':invalid||environment?'paused':waiting?'waiting':waitKind&&!started?waitKind:started&&!finished?'checking':finished?'paused':'pending';
    const nextStep=proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':state==='waiting'?'等待原生模块就绪，再复查当前操作':(state==='cache'||state==='busy')&&misses>3?'打开功能时复查，或稍后点击重新核验':'等候本机证据';
-   return {capability,state,reason:proof?'规则和当前接口已核实':why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
+   // 分项证据只说明可用路径，本次消费仍需对象、授权和回执全部通过。
+   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&proof==='nature-local-v1'?'open-shop':['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
+   return {capability,state,access,reason:proof?'规则和当前接口已核实':why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
   });
   const phase=disposed?'disposed':finished?'complete':started?'checking':waitKind||'idle';
   return {build,capabilities,phase};
@@ -628,7 +661,31 @@ function bind(url,ns){
   for(const cap of ['trade','timing','withdraw','tradeExecute'])disputed.add(cap);
   return true;
  };
- return Object.freeze(Object.assign(resolve,{reason,snapshot,recheck,dispose,scopeChanged,observeTrade}));
+ // 同一页面从已验原包单独核对。只附带形态权重，不为进图/投球授予权限。
+ const stageRefs={};const roadStage=()=>{
+  const config=ns.CONFIG;if(!config)return null;
+  if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
+  if(!stageRefs.config&&ns.Adventure?.step&&ns.Adventure?.tick)Object.assign(stageRefs,{config,adventure:ns.Adventure,step:ns.Adventure.step,tick:ns.Adventure.tick});
+  if(disposed||config!==stageRefs.config||ns.Adventure!==stageRefs.adventure||ns.Adventure?.step!==stageRefs.step||ns.Adventure?.tick!==stageRefs.tick)return null;
+  const P=root.PCG_NATIVE_PREDICTION_CONTRACT,p=profiles?.roadStage,w=P?.readStage(config,'ordinary-family-stage-v1');
+  if(!w||p===false)return null;
+  if(p)return P.boundStage(ns.Adventure,p)?w:null;
+  // 本机原包暂缺/尚在读取 != 已发现规则变化。基线三个数完全一致时保留原来的
+  // 只读预测，并显式标注是随包参考，绝不视作已核实或授权新动作。
+  return w[0]===70&&w[1]===25&&w[2]===5&&!(finished&&!problem)&&P.baselineStage(ns.Adventure)?'baseline':null;
+ };
+ const roadRate=()=>{
+  const config=ns.CONFIG;if(typeof config?.SHINY_RATE!=='number')return undefined;
+  if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
+  const p=profiles?.roadRate;
+  if(disposed||stageRefs.config&&config!==stageRefs.config||stageRefs.adventure&&ns.Adventure!==stageRefs.adventure||stageRefs.step&&ns.Adventure?.step!==stageRefs.step||stageRefs.tick&&ns.Adventure?.tick!==stageRefs.tick)return null;
+  if(p&&resolve('roadRngRead',ns))return root.PCG_NATIVE_PREDICTION_CONTRACT.roadRateRead(ns,p);
+  // 缺少缓存只保留旧数值的参考；规则明确不匹配不能继续旧预测。
+  return config.SHINY_RATE===1/2048&&p!==false&&!(finished&&!problem)&&root.PCG_NATIVE_PREDICTION_CONTRACT.baselineStage(ns.Adventure)?'baseline':null;
+ };
+ const habitatReader=root.PCG_NATIVE_PREDICTION_CONTRACT?.createHabitatReader?.();
+ const roadHabitat=()=>{if(disposed||!habitatReader||!ns.HABITATS)return undefined;return habitatReader.read(ns,profiles?.roadHabitat);};
+ return Object.freeze(Object.assign(resolve,{reason,snapshot,recheck,dispose,scopeChanged,observeTrade,roadStage,roadRate,roadHabitat}));
 }
 root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 })(typeof globalThis==='undefined'?this:globalThis);

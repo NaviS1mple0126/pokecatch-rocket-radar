@@ -2,6 +2,15 @@
 (function (root) {
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // DOM 借页与消费账本独立：只记录当前真实用户操作代次，不新增锁或接管权限。
+  let pageGeneration=0,playerAt=-Infinity;
+  for(const kind of ['pointerdown','keydown','wheel','touchstart','input'])root.document?.addEventListener?.(kind,event=>{
+    if(event.isTrusted){pageGeneration++;playerAt=Date.now();}
+  },true);
+  const pageLease=()=>{
+    const generation=pageGeneration,expires=Date.now()+12000,origin=root.document?.querySelector?.('.screen.active')?.id??null;
+    return Object.freeze({origin,expires,alive:()=>pageGeneration===generation&&Date.now()<=expires&&!root.document?.hidden});
+  };
   const journalKey=s=>'pcg.road.pending.v1:'+encodeURIComponent(s),nat=n=>Number.isSafeInteger(n)&&n>=0;
   function validRecord(r,scope,hash=root.PCG_ROAD_SHINY?.hash){
     if(!r||r.v!==1||r.scope!==scope||typeof r.id!=='string'||!r.id||r.id.length>128||!nat(r.at)||typeof hash!=='function')return false;
@@ -113,16 +122,23 @@
   }
   async function prepare(chId, valid = () => true, collapse, report = () => {}, useNative = true, execution=null) {
     async function ready(prepared){
-      if(!execution)return prepared;
+      if(!execution?.coordinator)return prepared;
       const op=await execution.coordinator.begin(execution.kind,execution.track,chId,valid);
       if(!op.ok){report(op.reason);return null;}if(!valid()){void op.close();return null;}return {...prepared,operation:op};
     }
-    if (useNative && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) return ready({ chId, native: true });
-    const find = selector => root.document.querySelector(selector);
+    const padding=execution?.kind==='padding',mapOrBattle=()=>!!(root.document.querySelector('#screen-map.active')||root.document.querySelector('#screen-adventure.active'));
+    // 玩家正在养成/做任务，垫步没有权限借地图。原生桥恢复后从当前页重试。
+    if ((useNative||padding&&!mapOrBattle()) && valid() && !isBlocked() && root.PCG_NATIVE_NAVIGATION?.available()) {
+      if(execution?.kind==='road'||execution?.kind==='return')root.PCG_NATIVE_NAVIGATION.roadRuleStatus?.(true);
+      return ready({ chId, native: true });
+    }
+    if(padding&&!mapOrBattle()){report('原生垫步暂不可用，保留当前页面等待恢复');return null;}
+    if(Date.now()-playerAt<3000||root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')){report('玩家正在操作，稍后重新核对地图');return null;}
+    const borrowed=pageLease(),find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');
     const tab = () => find('#screen-map [data-ch-tab="chapter"]');
-    const allowed = () => valid() && !isBlocked();
+    const allowed = () => borrowed.alive() && valid() && !isBlocked();
     // 同步渲染时直接继续。异步渲染只等到下一步可用，等待期间随时取消。
     async function step(label, element, ready, limit) {
       if (!allowed()) return false;
@@ -150,19 +166,20 @@
       () => row()?.classList.contains('sel'), 600)) return null;
     if (tab() && !tab().classList.contains('on') && !await step('切回章节', tab(),
       () => !tab() || tab().classList.contains('on') || find('#screen-map .mp-go[data-go="' + chId + '"]:not([disabled])'), 320)) return null;
-    return allowed() ? ready({ chId }) : null;
+    return allowed() ? ready({ chId, pageLease:borrowed }) : null;
   }
   // 最后重读、校验、点击和确认在同一同步任务中完成，中途不让出执行权。
   function commit(prepared, validate, confirm, collapse, paddingPolicy = null) {
     if(prepared.operation)return prepared.operation.commit(()=>commit({...prepared,operation:null},fresh=>prepared.operation.valid(fresh)&&validate(fresh),confirm,collapse,paddingPolicy));
     const blocked = reason => ({ clicked: false, reason });
     const doc = root.document, chId = prepared.chId;
-    if (isBlocked()) return blocked('游戏在后台或有弹窗，等待恢复');
+    if (isBlocked()) return {...blocked('游戏在后台或有弹窗，等待恢复'),...(paddingPolicy?{wait:true}:{})};
     if (prepared.native) {
       const native = root.PCG_NATIVE_NAVIGATION?.commit(chId, validate, confirm, paddingPolicy);
       if (native && !native.unavailable) return native;
       return { ...blocked('原生通道未就绪，改用地图按钮'), unavailable: true };
     }
+    if(prepared.pageLease&&!prepared.pageLease.alive())return {...blocked('玩家已接管或页面凭证到期，重新核对'),reprepare:true};
     if (!doc.querySelector('#screen-map.active')) return { ...blocked('地图页已变化，重新准备进图'), reprepare: true };
     const save = root.PCG_SAVE.read(true);
     if (chId > (save?.adv?.unlocked ?? save?.adv?.chapter ?? -1)) return blocked('目标章节尚未解锁');

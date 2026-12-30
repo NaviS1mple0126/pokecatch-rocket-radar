@@ -28,7 +28,15 @@ async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,ini
  m.level=15;get('evolution-first').click();
  expect(clicked?.ok===false&&clicked.reason.includes('进化条件')&&T.App.current==='adventure'&&!document.querySelector('#modal-root.open'),'旧提示未真正检查条件 '+JSON.stringify({clicked,diagnose:diagnose()}));
  async function exactDetail(row){
-  get('evolution-first').focus({preventScroll:true});const opened=N.openEvolution(row);
+  const rows=ui.render(null,null,{evolution:N.evolutionSummary()},scope).evolution.entries;
+  const index=rows.findIndex(x=>x.uid===row.uid&&x.to===row.to&&x.kind===row.kind);
+  expect(index>=0,'今日待办已无同一个体');
+  if(rows.length>1){
+   const mark=' · '+(index+1)+'/'+rows.length;
+   for(let i=0;i<rows.length&&!get('evolution-text').textContent.includes(mark);i++)get('evolution-next').click();
+   expect(get('evolution-text').textContent.includes(mark),'今日待办未选中预期个体');
+  }
+  get('evolution-first').focus({preventScroll:true});clicked=null;get('evolution-first').click();const opened=clicked;
   // 原生 UI.monDetail 的 Ea→wt 使用 Promise 串行模态队列，真实 DOM 在后续微任务提交。
   let card;for(let i=0;i<30;i++){
    card=document.querySelector('#modal-root.open .mon-modal .mon-card');
@@ -46,11 +54,18 @@ async function historicalEvolutionScenario({data,T,game,N,expect,sleep,inits,ini
  m.level=6;get('evolution-first').click();expect(clicked?.ok===false&&clicked.reason.includes('进化条件')&&T.App.current==='adventure','旧培养等级仍可打开');
  m.level=5;const trainingFresh=ui.render(null,null,{evolution:N.evolutionSummary()},scope).evolution.entries.find(x=>x.uid==='waterkip'&&x.kind==='training');
  const trainingCard=await exactDetail(trainingFresh);trainingCard.querySelector('.dc-x').click();await sleep(100);
- expect(!document.querySelector('#modal-root.open'),'原生详情未能关闭');T.App.show('adventure');game.S.adv.paused=true;
+ expect(!document.querySelector('#modal-root.open'),'原生详情未能关闭');const field=document.querySelector('#screen-team.active #pc-search');
+ expect(field,'原生队伍缺少搜索输入');const oldValue=field.value;
+ // 输入法尚未提交时，重绘会把输入框覆盖成 PC 当前已提交的检索词。
+ field.value=oldValue+'test';const typed=field.value;
+ const sameCard=await exactDetail(trainingFresh);
+ expect(document.querySelector('#pc-search')===field&&field.value===typed,'主动详情重绘了队伍，丢失原生输入');
+ sameCard.querySelector('.dc-x').click();await sleep(100);field.value=oldValue;
+ T.App.show('adventure');game.S.adv.paused=true;
  m.level=20;const current=N.evolutionSummary(),fresh=ui.render(null,null,{evolution:current},scope);
  const index=fresh.evolution.entries.findIndex(x=>x.uid==='waterkip');expect(index>=0,'目标重新核实未恢复');
  await exactDetail(fresh.evolution.entries[index]);
  expect(before===ids()&&game.itemCount('moon-stone')===stock,'只读进化提示改变实际个体或进化石库存');
- return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,actualTrainingPrompt:true,actualTrainingDetail:true,staleTrainingDenied:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
+ return {build:data.name,strict:true,partial:!!v.partial,ordinaryCount:v.count,actualNativeDetail:true,actualTodayPanel:true,actualTrainingPrompt:true,samePageInputPreserved:true,actualTrainingDetail:true,staleTrainingDenied:true,staleDenied:true,unchanged:true,initializedScreens:inits,initErrors};
 }
 module.exports={historicalEvolutionScenario};

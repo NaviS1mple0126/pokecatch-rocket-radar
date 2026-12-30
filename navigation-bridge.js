@@ -5,7 +5,19 @@
   let sequence = 0, action = 0, cached = null, signature = '', bucket = -1, response = null, saved = null, dexRevision = null, dexScope = null;
   let connected = false, parked = false, gone = false;
   const frames = new Map();
-  const clearFrame=()=>{cached=null;signature='';bucket=-1;dexRevision=null;dexScope=null;saved=null;frames.clear();};
+  let habitatFrame=null;
+  // 快照只携带稳定修订号；原生地图表仅在实际修订变化时读取一次。
+  function withHabitat(save){
+    const stamp=save?.adv?.habitatStamp;if(!stamp)return save;
+    const key=JSON.stringify(stamp);
+    if(!habitatFrame||habitatFrame.key!==key){
+      const h=request('roadHabitatTable')?.habitat;
+      if(!h||JSON.stringify(h.stamp)!==key)return {...save,nativeHabitats:null};
+      const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))freeze(child);Object.freeze(value);}return value;};habitatFrame={key,table:freeze(h.table)};
+    }
+    return {...save,nativeHabitats:habitatFrame.table};
+  }
+  const clearFrame=()=>{habitatFrame=null;cached=null;signature='';bucket=-1;dexRevision=null;dexScope=null;saved=null;frames.clear();};
   root.addEventListener?.('pagehide',event=>{parked=true;if(event.persisted!==true)gone=true;clearFrame();});
   root.addEventListener?.('pageshow',event=>{if(event.persisted===true&&!gone){clearFrame();parked=false;}});
   doc?.addEventListener?.('pcg-native-navigation-reply-v1', event => {
@@ -47,7 +59,7 @@
       }
       dexRevision=Number.isSafeInteger(result.dexRevision)?result.dexRevision:null;dexScope=scope;
       connected = true;
-      cached = result.save;
+      cached = withHabitat(result.save);
       signature = key;
       bucket = nextBucket;
       frames.clear();
@@ -69,18 +81,18 @@
     const result = request('snapshot');
     if (!result?.available || !result.save) return connected
       ? { clicked: false, reason: '等待实时进度恢复，暂不切图' } : { unavailable: true, clicked: false };
-    const fresh = result.save;
+    const proof=JSON.stringify(result.save),fresh = withHabitat(result.save);
     if (!validate(fresh)) return { clicked: false, reason: '实时落点未通过路线复核' };
     const entered = request('enter', { chapter: chId, fromChapter: fresh.adv.chapter, entryK: fresh.wildN,
       scope: fresh.trainer.since + ':' + fresh.trainer.id + '|' + (fresh.link ?
         fresh.link.from + '>' + fresh.link.to + ':' + fresh.link.side : 'all'),
-      proof: JSON.stringify(fresh), paddingPolicy, minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
+      proof, paddingPolicy, minute: checkedMinute, action: ++action, deadline: Date.now() + 500 });
     if (!entered) return { clicked: true, ok: false };
     if (entered.called !== true && entered.called !== false) return { clicked: true, ok: false };
-    if (!entered.called) return { clicked: false, reason: entered.reason || '原生入口尚未就绪' };
+    if (!entered.called) return { clicked: false, ...(entered.wait===true?{wait:true}:{}), reason: entered.reason || '原生入口尚未就绪' };
     connected = true;
     cached = null;
-    const current = entered.save, adv = current?.adv, battle = adv?.battle;
+    const current = withHabitat(entered.save), adv = current?.adv, battle = adv?.battle;
     if (!adv || adv.chapter !== chId || adv.node !== 0 || root.PCG_MAP_ACTIONS.settling(adv) ||
       current.accountRevision!==fresh.accountRevision||root.PCG_BERRIES.scope(current) !== root.PCG_BERRIES.scope(fresh)) return { clicked: true, ok: false };
     if (battle && (battle.kind !== 'wild' || !Number.isInteger(battle.wk) ||
@@ -146,5 +158,6 @@
   function candyAct(intent,grant){return request('candyAct',{intent,grant,action:++action,deadline:Date.now()+500});}
   const candyUi=(phase,input={})=>['Begin','Step','Commit','Poll','Cancel'].includes(phase)?request('candyUi'+phase,{...input,action:++action,deadline:Date.now()+500}):null;
   function candyDisarm(grant){return request('candyDisarm',{grant});}
-  root.PCG_NATIVE_NAVIGATION = {paddingSpeed:(command,fields)=>request(command,fields),compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,roadRuleStatus:()=>request('roadRuleStatus')?.roadRule??null,candyUi,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
+  function berryCommand(consume,fields){return request(consume?'berryRenew':'berryCheck',{...fields,action:++action,deadline:Date.now()+500});}
+  root.PCG_NATIVE_NAVIGATION = {berryCommand,paddingSpeed:(command,fields)=>request(command,fields),compatStatus:()=>request('compatStatus')?.compat??null,compatRecheck:()=>request('compatRecheck')?.compat??null,roadRuleStatus:(quiet=false)=>request('roadRuleStatus',{quiet:quiet===true})?.roadRule??null,candyUi,candyInventory,candyStatus,candyArm,candyAct,candyDisarm, read, liveScope, available, captureStatus, commit, evidence, openDexMon, openEvolution, evolutionSummary, friendOffers, dailyStatus, dailyCounters, harvestStatus, legendSummary, legendProjection, tradeNotice, nurseryStatus, nurseryInventory, nurseryFuture, nurseryCycle, nurseryArm, nurseryDisarm, nurseryReturn, nurseryAdd, nurseryEggAction, nurseryDismiss, nurseryFeed, natureInventory, natureForecast, natureStatus, natureArm, natureAct, natureDisarm };
 })(typeof window !== 'undefined' ? window : globalThis);

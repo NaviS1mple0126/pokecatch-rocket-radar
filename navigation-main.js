@@ -26,7 +26,7 @@
   // 往返缓存保留原运行实例，挂起只撤本轮凭证；真正卸载才销毁规则绑定。
   let pageParked=false,pageGone=false;
   root.addEventListener('pagehide', event => {
-    pageParked=true;nurseryGrant=null;restore();
+    pageParked=true;nurseryGrant=null;berryRenew=null;restore();
     if(event.persisted===true&&!pageGone)compat?.scopeChanged?.();
     else {pageGone=true;compat?.dispose?.();accountEpoch?.dispose?.();}
   });
@@ -87,27 +87,27 @@
   }
   // 显式点击图鉴“去进化”时只打开原生队伍电脑与个体卡片，不交易、不进化、不调整队伍。
   function openDexMon(request,c,localUi=false) {
-    const now=Date.now(),game=namespace.Game,doc=root.document;
-    const fail=reason=>({available:true,ok:false,reason});
+    const now=Date.now(),game=namespace.Game,doc=root.document,fail=reason=>({available:true,ok:false,reason});
     if(!Number.isSafeInteger(request.action)||request.action<=usedDexOpen||!Number.isSafeInteger(request.deadline)||request.deadline<now||request.deadline-now>500)return fail('请求已过期');
     usedDexOpen=request.action;
     if(request.scope!==scope(c.save)||doc.hidden||doc.hasFocus?.()!==true||namespace.TabLock?.lost!==false||!localUi&&root.navigator?.onLine!==true||hasModal()||
         c.adv.pending||c.adv.reward)return fail('等待当前账号前台及结算完成');
     if(typeof request.uid!=='string'||!request.uid.length||request.uid.length>128||!Number.isSafeInteger(request.species)||request.species<1||typeof request.shiny!=='boolean'||
       !Array.isArray(c.save.mons)||typeof game.getMon!=='function'||typeof namespace.App?.show!=='function'||typeof namespace.UI?.monDetail!=='function')return fail('个体或原生详情入口待核实');
-    const matches=c.save.mons.filter(m=>m?.uid===request.uid);
-    const mon=matches[0],away=new Set();
-    for(const slot of Array.isArray(c.save.under?.slots)?c.save.under.slots:[])for(const m of Array.isArray(slot?.mons)?slot.mons:[])away.add(m?.uid||m);
-    for(const x of [c.save.tradeOut,c.save.tradeIn,...(Array.isArray(c.save.worldOuts)?c.save.worldOuts:[]),...(Array.isArray(c.save.mktOut)?c.save.mktOut:[])])if(x?.mon?.uid)away.add(x.mon.uid);
-    if(matches.length!==1||mon.id!==request.species||!!mon.shiny!==request.shiny||mon.lent||away.has(mon.uid)||game.getMon(mon.uid)!==mon)return fail('现有个体位置或形态已变化，请重新筛选');
+    const owned=s=>{
+      const matches=Array.isArray(s.mons)?s.mons.filter(m=>m?.uid===request.uid):[],mon=matches[0];
+      if(matches.length!==1||mon.id!==request.species||!!mon.shiny!==request.shiny||mon.lent||game.getMon(mon.uid)!==mon)return null;
+      if(Array.isArray(s.under?.slots)&&s.under.slots.some(slot=>Array.isArray(slot?.mons)&&slot.mons.some(m=>(m?.uid||m)===mon.uid)))return null;
+      return [s.tradeOut,s.tradeIn,...(Array.isArray(s.worldOuts)?s.worldOuts:[]),...(Array.isArray(s.mktOut)?s.mktOut:[])].some(x=>x?.mon?.uid===mon.uid)?null:mon;
+    },mon=owned(c.save);if(!mon)return fail('现有个体位置或形态已变化，请重新筛选');
     const evo=()=>root.PCG_TODAY_EVOLUTION_NATIVE?.read(namespace,c.save,scope(c.save),verified('evolution')||verified('evolutionSimpleRead'),Date.now(),{uid:request.uid,id:request.species,to:request.evolutionTo})?.entries;
-    if(request.evolutionTo!=null&&(!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('现在未满足进化条件，已重新核实，请稍后查看');
+    const invalidEvolution=()=>!Number.isSafeInteger(request.evolutionTo)||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)));
+    if(request.evolutionTo!=null&&invalidEvolution())return fail('现在未满足进化条件，已重新核实，请稍后查看');
     try {
-      namespace.App.show('team');
+      if(namespace.App.current!=='team'||!doc.querySelector?.('#screen-team.active'))namespace.App.show('team');
       if(namespace.App.current!=='team'||hasModal())return fail('队伍电脑已切换，请关闭游戏提示后重试');
-      const fresh=context();
-      if(!fresh||fresh.adv.pending||fresh.adv.reward||scope(fresh.save)!==request.scope||namespace.TabLock?.lost!==false||doc.hidden||doc.hasFocus?.()!==true||game.getMon(mon.uid)!==mon||mon.id!==request.species||!!mon.shiny!==request.shiny)return fail('个体状态已变化');
-      if(request.evolutionTo!=null&&(fresh.save!==c.save||!nurserySourceReady()||!evo()?.some(x=>x.uid===request.uid&&x.to===request.evolutionTo&&x.ready===request.evolutionReady&&(request.evolutionKind==='training'?x.kind==='training'&&x.level===request.evolutionLevel&&x.required===request.evolutionRequired&&x.when===request.evolutionWhen:x.kind!=='training'&&(x.ready||x.buyable===request.evolutionBuyable)))))return fail('进化条件已变化，未打开详情');
+      const fresh=context();if(!fresh||fresh.adv.pending||fresh.adv.reward||scope(fresh.save)!==request.scope||namespace.TabLock?.lost!==false||doc.hidden||doc.hasFocus?.()!==true||fresh.save!==c.save||owned(fresh.save)!==mon)return fail('个体状态已变化');
+      if(request.evolutionTo!=null&&invalidEvolution())return fail('进化条件已变化，未打开详情');
       namespace.UI.monDetail(mon.uid);return {available:true,ok:true};
     } catch { return fail('原生个体详情没有打开，请手动核对'); }
   }
@@ -160,7 +160,7 @@
   const captureView=(reader,s)=>{try{return reader(s);}catch{return null;}};
   function probe(c) {
     const { save, adv } = c;
-    return { scope: scope(save), accountRevision:accountEpoch?.epoch??0, wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
+    return { scope: scope(save), accountRevision:accountEpoch?.epoch??0, roadRateConfig:namespace.CONFIG?.SHINY_RATE, wildN: save.wildN, chapter: adv.chapter, node: adv.node, runs: adv.runs,
       battle: battleView(adv.battle), blocked: blocked(adv),
       lost: !!namespace.TabLock?.lost, captureSync: { megaCapture: capturePhase(save), chromaCapture: captureView(chromaPhase,save), normalCapture: captureView(normalPhase,save), lockKnown:typeof namespace.TabLock?.lost==='boolean', cloud:namespace.Cloud?.checking===true, catchup:namespace.CatchUp?.held===true||namespace.CatchUp?.busy===true||namespace.CatchUp?.pending===true||namespace.CatchUp?.launching===true, simulating:namespace.Adventure?.simulating===true } };
   }
@@ -170,7 +170,7 @@
     for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : [];
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
-    selected.battle = battleView(adv.battle); selected.paddingRuleVerified = paddingVerified(); selected.paddingBattleCut = selected.paddingRuleVerified&&paddingSourceReady(c);
+    selected.stageOdds=compat?.roadStage?.();selected.roadRate=compat?.roadRate?.();selected.habitatStamp=compat?.roadHabitat?.()?.stamp;selected.battle = battleView(adv.battle); selected.paddingRuleVerified = paddingVerified(); selected.paddingBattleCut = selected.paddingRuleVerified&&paddingSourceReady(c);
     // 普通草格只投影预测字段。相同路线身份去重，节点仅存短编号；不传原生引用、敌人或队伍。
     const identities=[], identityKeys=new Map(), routeId=n=>{if(n.type!=='wild'||typeof n.name!=='string')return null;const v={name:n.name,bg:n.bg,areas:Array.isArray(n.areas)?n.areas.filter(x=>typeof x==='string'):null,species:Array.isArray(n.species)?n.species.filter(Number.isSafeInteger):null,lv:Array.isArray(n.lv)?n.lv.filter(Number.isSafeInteger):null,habitat:typeof n.habitat==='string'?n.habitat:null,climate:typeof n.climate==='string'?n.climate:n.climate&&typeof n.climate==='object'?Object.fromEntries(Object.entries(n.climate).filter(([k,v])=>Number.isFinite(v)).sort()):null,weatherOverride:n.weather!==undefined,hasPool:!!n.pool,hasVeil:!!n.veil||!!n.veilIds?.length,indoor:n.indoor===true},key=JSON.stringify(v);if(!identityKeys.has(key)){identityKeys.set(key,identities.length);identities.push(v);}return identityKeys.get(key);};
     selected.nodes = Array.isArray(adv.nodes) ? adv.nodes.map(node => ({ type: node.type, routeId:routeId(node),
@@ -908,52 +908,52 @@
     if (!Number.isSafeInteger(ch) || ch < 0 || !chapter || chapter.league ||
       !Number.isSafeInteger(c.adv.unlocked) || ch > c.adv.unlocked || !story.regionOf?.(ch)?.open) return { available: true, called: false, reason: '目标章节未开放' };
     if (root.document.hidden) return { available: true, called: false, reason: '游戏在后台，回到前台后自动复核' };
-    if (hasModal()) return { available: true, called: false, reason: '等待可见的游戏弹窗关闭后复核进图' };
+    if (hasModal()) return { available: true, called: false, ...(request.paddingPolicy?{wait:true}:{}), reason: '等待可见的游戏弹窗关闭后复核进图' };
     if (state.lost) return { available: true, called: false, reason: '本页已失去游戏活动权，请回到当前使用的游戏标签页' };
     if (!Number.isSafeInteger(request.action) || request.action <= usedCommit ||
       !Number.isFinite(request.deadline) || Date.now() > request.deadline || request.deadline - Date.now() > 1000 ||
       request.minute !== Math.floor(Date.now() / 60000) ||
       state.scope !== request.scope || state.chapter !== request.fromChapter ||
       state.wildN !== request.entryK || state.blocked && !(paddingBattleCut(c.adv,request.paddingPolicy)&&paddingSourceReady(c))) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
-    // 加速重开独立核验；普通目标进图仍走原有实时快照、落点与互斥校验。
     if (request.paddingPolicy && !paddingVerified()) return { available: true, called: false, reason: '加速赶路规则待核验，普通追踪仍需独立复核' };
     const scoped=request.paddingPolicy&&scopedPadding();
-    if(scoped&&(!paddingSourceReady(c)||state.blocked&&ch!==state.chapter))
-      return {available:true,called:false,reason:'等待当前原生任务稳定；切断尾段只允许原生同章重开'};
-
+    if(scoped&&(!paddingSourceReady(c)||state.blocked&&ch!==state.chapter))return {available:true,called:false,reason:'等待当前原生任务稳定；切断尾段只允许原生同章重开'};
+    const paddingPage=namespace.App?.current,backgroundPadding=!!request.paddingPolicy&&paddingPage!=='adventure';
+    if(request.paddingPolicy&&(typeof paddingPage!=='string'||!paddingPage.trim()))return {available:true,called:false,wait:true,reason:'等待原生页面身份恢复，不切换页面'};
+    const paddingWait=request.paddingPolicy&&(nurseryEggPending||nurseryPointers.size?'等待当前拖动或原生蛋回执，不切换页面':backgroundPadding?root.PCG_NATIVE_PADDING_CONTRACT?.backgroundPaddingReason?.(namespace,c,request,paddingPage):null);
+    if(paddingWait||backgroundPadding&&!root.PCG_NATIVE_PADDING_CONTRACT?.backgroundPaddingReason)return {available:true,called:false,wait:true,reason:paddingWait||'原生后台垫步入口暂不可用，保留当前页面'};
     // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
     if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };
+    const quiet=!request.paddingPolicy&&root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(namespace.App?.current)&&namespace.STORY.regionOf(c.adv.chapter)?.key===namespace.STORY.regionOf(ch)?.key&&verified('roadQuiet')&&root.PCG_NATIVE_PADDING_CONTRACT?.quietEnter,editing=root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')||['INPUT','TEXTAREA','SELECT'].includes(root.document.activeElement?.tagName);
+    if(!request.paddingPolicy&&namespace.App?.current==='pension'&&nurseryEggPending)return {available:true,called:false,reason:'等待培育屋原生蛋结果确认后再进图'};
+    if(!request.paddingPolicy&&namespace.App?.current&&namespace.App.current!=='adventure'&&(nurseryPointers.size||!quiet&&editing))return {available:true,called:false,reason:'玩家正在操作，等待重新核对'};
     usedCommit = request.action;
-    const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';
-    try {
-      // 和原生地图重开 handler 调用同一个 Adventure.setChapter；后台垫步仅更新当页所需信息，
-      // 不强制跳到战斗页面。普通精准进图仍保留原生 Screen 流程。
-      if(request.paddingPolicy&&typeof namespace.App?.current==='string'&&namespace.App.current!=='adventure'&&typeof namespace.Adventure?.setChapter==='function'){
-        const page=namespace.App.current;
+    const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';try {
+      const backgroundEntry=quiet?quiet(namespace,c,request,scope,hasModal):null;if(backgroundEntry&&!backgroundEntry.quiet)return {available:true,...backgroundEntry};
+      const focus=root.document.activeElement,scroll=root.document.scrollingElement?.scrollTop,windowScroll=root.scrollY,directPadding=backgroundPadding&&typeof namespace.Adventure?.setChapter==='function';
+      if(!backgroundEntry?.quiet&&directPadding){
         if(namespace.Adventure.setChapter(ch)!==true)return {available:true,called:true,save:null,reason:'原生未确认重开，停止本次尝试'};
-        try{if(page==='map')namespace.App.refresh?.();else namespace.App.refreshHeader?.();}catch{/* 原生操作结果独立核实，不补发。 */}
-      }else c.screen[method](ch);
+      }else if(!backgroundEntry?.quiet)c.screen[method](ch);
       const after = context();syncCompatScope(after);
-      if(scoped&&(!after||after.save!==c.save||!root.PCG_NATIVE_PADDING_CONTRACT?.receipt(namespace,after.save,ch,request.entryK,scope)))
+      if((scoped||directPadding)&&(!after||after.save!==c.save||!root.PCG_NATIVE_PADDING_CONTRACT?.receipt(namespace,after.save,ch,request.entryK,scope)||
+       directPadding&&(namespace.App?.current!==paddingPage||root.document.activeElement!==focus||root.document.scrollingElement?.scrollTop!==scroll||root.scrollY!==windowScroll||hasModal())))
         return {available:true,called:true,save:null,reason:'原生垫步本地回执待核实，不重复重开'};
-      return { available: true, called: true, save: after ? snapshot(after) : null };
-    } catch {
-      return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' };
-    }
+      return { available: true, called: true, quiet:backgroundEntry?.quiet===true, save: after ? snapshot(after) : null };
+    } catch { return { available: true, called: true, save: null, reason: '原生进章未完成，停止本次尝试' }; }
   }
   let candyNativeInstance=null,natureNativeInstance=null,paddingSpeedInstance=null,candyUiInstance=null;
   function paddingSpeedNative(){return paddingSpeedInstance||=root.PCG_PADDING_SPEED_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
     verify:()=>!!verified('paddingSpeed')&&paddingVerified(),verificationReason:()=>compatReason('paddingSpeed')||compatReason('padding'),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:()=>nurserySourceReady(),hasModal});}
-  let activeScope=null,accountEpoch=null;
+  let activeScope=null,accountEpoch=null,berryRenew=null;const nativeBerry=(r,c)=>(berryRenew||=root.PCG_BERRY_NATIVE?.create({namespace:()=>namespace,scopeOf:scope,revision:()=>accountEpoch?.epoch??0,verified:()=>!!verified('berryRenew'),verificationReason:()=>compatReason('berryRenew'),sourceReady:()=>nurserySourceReady(false,false),busy:()=>hasModal()||!!nurseryPointers.size}))?.(r,c);
   function revokeAccountGrants(){
-    paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
+    paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;berryRenew=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
   }
   function syncCompatScope(c){
     // 原生账号和本地存档决定临时授权世代。普通 Cloud 通知/同账号刷新不暂停长期繁育；
     // 短命消费凭证或在途孵化确认必须重新核对，避免迟到回执跨认证会话。
     accountEpoch||=root.PCG_CLOUD_ACCOUNT_EPOCH?.create({getNamespace:()=>namespace,onChange:change=>{
       if(change.cloudChanged||change.ownerChanged||change.saveChanged){revokeAccountGrants();return;}
-      if(change.sessionRefChanged){natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();if(nurseryEggPending)nurseryGrant=null;}
+      if(change.sessionRefChanged){berryRenew=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();if(nurseryEggPending)nurseryGrant=null;}
     }});
     accountEpoch?.sync();
     const s=c?.save||namespace?.Game?.S,next=s?.trainer?.id!=null&&s.trainer.since!=null?scope(s):null;
@@ -969,13 +969,13 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['compatStatus','compatRecheck','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel','paddingSpeedPrepare','paddingSpeedBegin','paddingSpeedPulse','paddingSpeedStop','paddingSpeedRecover'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['berryCheck','berryRenew','compatStatus','compatRecheck','roadHabitatTable','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel','paddingSpeedPrepare','paddingSpeedBegin','paddingSpeedPulse','paddingSpeedStop','paddingSpeedRecover'].includes(request.command)) return;
       if(pageParked)throw Error('页面已挂起，等待恢复');
       const c = context();
       syncCompatScope(c);
       if(!c&&request.command==='tradeNotice')tradeNoticeClear();
       result = ['compatStatus','compatRecheck'].includes(request.command)?{available:!!compat,compat:request.command==='compatRecheck'?compat?.recheck?.():compat?.snapshot?.()} : request.command==='natureDisarm'?natureNative()?.disarm(request) : request.command==='candyDisarm'?candyNative()?.disarm(request) : request.command==='candyUiCancel'?candyUi()?.cancel(request) : request.command.startsWith('paddingSpeed')?paddingSpeedNative()?.handle(request,c) : !c ? { available: false }
-        : request.command==='roadRuleStatus'?{available:true,roadRule:{verified:!!verified('roadRngRead'),reason:compatReason('roadRngRead')}}
+        : request.command==='roadHabitatTable'?{available:true,habitat:compat?.roadHabitat?.()}:['berryCheck','berryRenew'].includes(request.command)?nativeBerry(request,c):request.command==='roadRuleStatus'?{available:true,roadRule:{verified:!!verified('roadRngRead'),reason:compatReason('roadRngRead'),...(request.quiet===true?{quiet:!!verified('roadQuiet'),quietReason:compatReason('roadQuiet')}: {})}}
         : request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}

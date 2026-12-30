@@ -54,7 +54,7 @@ function harness({ capture = true, clock = false, build = '123abc', beforeCaptur
   vm.runInContext(fs.readFileSync(path.join(root, 'native-execution-compat.js'), 'utf8'), native);
   vm.runInContext(fs.readFileSync(path.join(root, 'navigation-main.js'), 'utf8'), native);
   const game = { get S() { return current; }, save: deny };
-  const namespace = { Game: game, TabLock: { get lost() { return lost; } },
+  const namespace = { Game: game, App: { current: 'adventure' }, TabLock: { get lost() { return lost; } },
     STORY: { CHAPTERS: [{}, {}, {}], regionOf: () => ({ open: true }) },
     Screens: { adventure: {
       goChapter(ch) { calls.push(['go', ch]); enter(ch); },

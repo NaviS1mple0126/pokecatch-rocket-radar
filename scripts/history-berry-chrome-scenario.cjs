@@ -31,6 +31,32 @@ async function historicalBerryScenario({data,T,game,N,expect,sleep,inits,initErr
  expect(failed?.clicked&&failed.ok===false&&failed.pending&&secondClicks===1&&raw()===oldDisk&&disk.items[second]===2&&record?.proof?.key===second,'真实存储拒写却误报消费成功或丢失待核对记录 '+JSON.stringify({failed,secondClicks,record,saveFailed:game.saveFailed,disk:disk?.items?.[second]}));
  expect((await consume(second)).clicked===false&&secondClicks===1,'待核实原生用果错误重放');
  game.load();game.S.adv.paused=true;expect(game.itemCount(first)===1&&game.itemCount(second)===2&&game.S.wildN===k,'真实原生存档重载库存或K不一致');
- return {build:data.name,strict:true,nativeBagClick:true,successAndReserve:true,quotaFailureKeptJournal:true,repeatRejected:true,actualReload:true,firstClicks,secondClicks,K:k,initializedScreens:inits,initErrors};
+ // 玩家开启普通续吃时使用与 content 相同的 bindUse + 自动队列入口；场景主动去指定页面，之后不得切页。
+ expect(await coord.reset(record),'手动核对所示库存后仍不能清除旧合成测试记录');
+ const quiet=[];let consumed=0;
+ for(const screen of ['team','pokedex','map','adventure']){
+  const key='enigma-berry';game.S.items[key]=2;game.S.buffs={};game.save();T.App.show(screen);expect(T.App.current===screen,'测试前置页没打开 '+screen);
+  const page=document.querySelector('#screen-'+screen+'.active');expect(page,'真实原生当前页缺失');
+  const view=document.createElement('div'),field=document.createElement('input'),tall=document.createElement('div');
+  view.style.cssText='height:60px;overflow:auto';tall.style.height='200px';field.value='保留输入';view.append(field,tall);page.append(view);field.focus();field.setSelectionRange(1,3);view.scrollTop=17;
+  const state=()=>[T.App.current,document.activeElement===field,field.value,field.selectionStart,field.selectionEnd,view.scrollTop,!!document.querySelector('#modal-root.open'),game.S.wildN,JSON.stringify(game.S.team)];
+  const beforeView=state(),rows=[],observer=new MutationObserver(rs=>rows.push(...rs));
+  for(const el of document.querySelectorAll('[id^="screen-"],#modal-root'))observer.observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['class']});
+  let bagClicks=0;const log=e=>{if(e.target.closest?.('#bag-panel .bag-cell.berry'))bagClicks++};document.addEventListener('click',log,true);
+  const proof=B.proof(N.read(true),key),args={scope,revision:N.read(true).accountRevision,key,amount:proof.amount,until:proof.until,stack:false,reserve:1,duration:60};
+  let pre=null;for(let i=0;i<150;i++){pre=N.berryCommand(false,args);if(pre?.ready)break;await sleep(50);}
+  expect(pre?.ready,'后台续果契约/原生状态没有就绪 '+screen+' '+JSON.stringify(pre)+' '+JSON.stringify(N.compatStatus()?.capabilities?.berryRenew));
+  const prefs={...storage,async get(k){if(k==='pcg.autoBerries.v1')return {[k]:{[B.scope(N.read(true))]:{selected:[key],prefs:{[key]:{reserve:1,duration:60}}}}};return storage.get(k);}};
+  let directResult;const apply=A.bindUse(coord,{canRun:()=>true,cancel:()=>{},acquire:()=>({}),release:()=>{},allowed:()=>true});
+  const auto=PCG_BERRY_AUTO.create({storage:prefs,read:()=>N.read(true),canRun:()=>true,peekPending:s=>coord.peek(s),use:async(...args)=>directResult=await apply(...args)});
+  await auto.tick();await sleep(40);
+  const finalView=state(),transitions=rows.filter(r=>((r.oldValue||'').split(/\s+/).includes('active')!==r.target.classList.contains('active'))||(r.target.id==='modal-root'&&(r.oldValue||'').split(/\s+/).includes('open')!==r.target.classList.contains('open')));
+  observer.disconnect();document.removeEventListener('click',log,true);view.remove();
+  expect(directResult?.ok&&game.itemCount(key)===1&&B.verified(proof,readDisk())&&await coord.peek()===null,screen+' 后台实际消费/落盘失败 '+JSON.stringify({directResult,pre,g:game.itemCount(key)}));
+  expect(JSON.stringify(beforeView)===JSON.stringify(finalView)&&transitions.length===0&&bagClicks===0,'后台消费干扰游戏栏目或焦点 '+screen+' '+JSON.stringify({beforeView,finalView,transitions:transitions.length,bagClicks}));
+  expect(N.berryCommand(true,{...args,grant:pre.grant})?.called===false&&game.itemCount(key)===1,'旧意图错误重放');
+  consumed++;quiet.push({screen,unchangedFocus:finalView[1],scroll:finalView[5],sameTeam:true,bagClicks,transitions:transitions.length,receipt:true,stock:[2,1],replayRefused:true});
+ }
+ return {build:data.name,strict:true,nativeBagClick:true,successAndReserve:true,quotaFailureKeptJournal:true,repeatRejected:true,actualReload:true,firstClicks,secondClicks,quiet,quietConsumptions:consumed,K:k,initializedScreens:inits,initErrors};
 }
 module.exports={historicalBerryScenario};

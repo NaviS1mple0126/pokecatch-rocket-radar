@@ -23,13 +23,20 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   return !!(matching(r)&&s&&a&&g?.S===s&&scopeOf(s)===r.scope&&nat(s.wildN)&&s.wildN<=r.K-r.margin-1&&
     (!exact||(s.wildN===r.base&&a.chapter===r.chapter&&a.runs===r.runs))&&!s.link);
  }
- function currentReady(c){
+ function readinessReason(c){
   const n=ns(),s=c?.save,a=c?.adv;
-  if(!s||!a||!verify()||!sourceReady(c)||n?.TabLock?.mine?.()!==true||n?.Game?.inSandbox?.()!==false||n?.Game?.saveFailed!==false||
-   document.hidden||document.prerendering||document.hasFocus?.()!==true||hasModal()||a.paused||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return false;
-  if(!['adventure','map'].includes(nativePage())||!canShow('adventure')||!canShow('map')||!Array.isArray(n.CONFIG?.SPEEDS)||!n.CONFIG.SPEEDS.every(x=>Number.isFinite(x)&&x>0)||Number(a.speed)!==Math.max(...n.CONFIG.SPEEDS))return false;
-  return true;
+  if(!s||!a)return '等待实时垫步数据';
+  if(!verify())return verificationReason()||'当前游戏版本速度学习规则待核实';
+  if(!sourceReady(c)||n?.TabLock?.mine?.()!==true||n?.Game?.inSandbox?.()!==false||n?.Game?.saveFailed!==false)return '等待当前账号和游戏存档就绪';
+  if(document.hidden||document.prerendering||document.hasFocus?.()!==true)return '等待游戏回到前台';
+  if(hasModal())return '原生弹窗正在使用，暂停自动切页';
+  if(a.paused||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return '等待游戏恢复普通垫步或完成结算';
+  if(!['adventure','map'].includes(nativePage()))return '保留当前页面，回到战斗或进度页后学习';
+  if(!canShow('adventure')||!canShow('map'))return '原生战斗或进度入口暂不可用';
+  if(!Array.isArray(n.CONFIG?.SPEEDS)||!n.CONFIG.SPEEDS.every(x=>Number.isFinite(x)&&x>0)||Number(a.speed)!==Math.max(...n.CONFIG.SPEEDS))return '原生战斗未处于最高速度，等待玩家选择';
+  return '';
  }
+ const currentReady=c=>!readinessReason(c);
  function battle(c){
   const a=c.adv,s=c.save,b=a.battle,node=a.nodes?.[a.node],g=ns().Game;
   if(!b)return node&&!special(node)&&['wild','heal','item','loot','chest','berry','candy'].includes(node.type)?{foe:'',alive:false}:null;
@@ -77,6 +84,8 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
  function activityEvent(event){
   if(event?.isTrusted!==true)return;
   if(event.type==='pointermove'){
+   // 在游戏外松开时可能收不到 pointerup。只采信同一鼠标/笔的可信零按键事件，触摸和其他按住的指针不可代清。
+   if(event.buttons===0&&['mouse','pen'].includes(event.pointerType)&&pointers.delete(event.pointerId))pointer=null;
    const here=[event.clientX,event.clientY];
    if(pointer&&pointer[0]===here[0]&&pointer[1]===here[1]&&!event.movementX&&!event.movementY)return;
    pointer=here;
@@ -121,8 +130,11 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
  }
  function prepare(request,c){
   if(session)return reply('速度学习仍在运行',{active:true,token:session.token});
-  if(!authorized()||!validToken(request.token)||!originOK(c,request)||!currentReady(c)||!idle()||request.allow!==true||!battle(c))
-   return reply(!verify()?(verificationReason()||'当前游戏版本速度学习规则待核实'):!canShow('adventure')||!canShow('map')?'原生战斗或进度入口暂不可用':!idle()?'停手5秒后再学习':'等待普通垫步、最快速度和前台游戏');
+  if(!authorized()||!validToken(request.token)||request.allow!==true)return reply('等待已授权的空闲垫步窗口');
+  if(!originOK(c,request))return reply('来源或目标距离已变化，等待重新核对');
+  const wait=readinessReason(c);if(wait)return reply(wait);
+  if(!idle())return reply('停手5秒后再学习');
+  if(!battle(c))return reply('特殊战斗或非普通节点不学习，等待下一个普通节点');
   const n=ns(),before=prefs(n.Perf);if(!before)return reply('原生动画偏好待核实');
   pending={token:request.token,scope:request.scope,K:request.K,before,at:elapsed(),perf:n.Perf,get:n.Perf.get,set:n.Perf.set};
   terminal=null;return reply('已读取原生动画偏好',{prepared:true,token:request.token,before});
@@ -153,7 +165,7 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
  }
  function state(g){
   const span=g.steps.length>=6?g.steps.at(-1)-g.steps[0]:0;
-  return reply(g.note,{active:true,token:g.token,phase:g.phase,observedStepMs:g.samples?Math.round(g.ema):null,
+  return reply(g.note,{active:true,token:g.token,phase:g.phase,manualInput:!idle(),observedStepMs:g.samples?Math.round(g.ema):null,
     samples:g.samples,stepsPerMinute:span>0?Math.round((g.steps.length-1)*60000/span):null,switches:g.switches});
  }
  function switchTo(g,page,c,request,now){
@@ -176,9 +188,9 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   const n=ns(),s=c.save,tick=s.lastTick,now=elapsed();g.heartbeat=now;
   if(Number(c.adv.speed)!==Math.max(...ns().CONFIG.SPEEDS))return restore('原生战斗速度档已改变，恢复动画偏好');
   if(!['adventure','map'].includes(nativePage()))return restore('已离开战斗和进度页，恢复动画偏好');
-  const b=currentReady(c)&&battle(c);
+  const wait=readinessReason(c),b=!wait&&battle(c);
   if(!b||!nat(tick)||request.allow!==true||!originOK(c,request)||!idle()){
-   g.last=null;g.note=!idle()?'玩家正在操作，暂停自动切页':'等待普通野战、前台或垫步操作完成';return state(g);
+   g.last=null;g.note=wait||(!idle()?'玩家正在操作，暂停自动切页':!b?'特殊战斗或非普通节点不学习，等待下一个普通节点':'等待垫步操作完成或重新核对');return state(g);
   }
   if(frames.some(k=>g.perf.get(k)!==false)){perfEvent();return terminal;}
   const page=n.App.current,old=g.last,changed=old&&old.tick!==tick,newTick=!old||changed;
@@ -195,21 +207,22 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(g.phase==='warming'){
    if(now-g.warmAt>=POLICY.warm||g.switches>=POLICY.switches||g.samples>=8&&g.ema<=POLICY.good){
     const good=g.samples>=8&&g.ema<=POLICY.good;g.phase='parked';g.retryAt=now+POLICY.rest;
-    g.note=good?'观察到较快战斗节奏，停在进度页':'学习达到上限，保留实测结果并休息';
+    g.note=good?'观察到较快战斗节奏，停在进度页':g.samples?'学习达到上限，保留实测结果并休息':c.adv.chapter===83&&g.attempts<2&&g.switches<POLICY.switches?'暂未取得普通野战连续步骤样本，休息后在普通野战重学（最多两次）':'学习达到上限，暂无有效普通野战步骤样本';
     if(page==='adventure')switchTo(g,'map',c,request,now);
    }else{
     g.note='正在让游戏学习较快节奏，画面会来回切，动一下就暂停';
     if(page==='adventure'&&!b.alive&&newTick)switchTo(g,'map',c,request,now);
     else if(page==='map'&&b.alive){
-     // 巨人洞窟首段只有一战，普通敌人确认存活后即可切页。采样仍要求同一敌人的连续战斗页步骤。
-     const a=c.adv,shortOpening=a.chapter===83&&a.node===1&&a.nodes[0]?.type==='heal'&&a.nodes[2]?.type==='trainer';
-     if(shortOpening||old&&changed&&old.foe===b.foe&&old.alive)switchTo(g,'adventure',c,request,now);
+     // 巨人洞窟有多处短草段（含道具也会经过后段）。battle() 已核实普通敌人实际存活；避免一击战错失第二个步骤。
+     // 采样仍要求同一敌人在战斗页连续实际步骤，绝不为道具/训练家/特殊战斗切页。
+     const giantGrass=c.adv.chapter===83;
+     if(giantGrass||old&&changed&&old.foe===b.foe&&old.alive)switchTo(g,'adventure',c,request,now);
     }
    }
   }else if(g.phase==='parked'){
    // 同一垫步目标最多两次有界学习，失败至少休息10分钟；不在其他页面抓走玩家。
-   if(g.attempts<2&&g.switches<POLICY.switches&&now>=g.retryAt&&g.samples>0&&g.ema>POLICY.bad&&page==='adventure'){
-    g.attempts++;g.warmAt=now;g.samples=0;g.phase='warming';
+   if(g.attempts<2&&g.switches<POLICY.switches&&now>=g.retryAt&&(g.samples>0&&g.ema>POLICY.bad&&page==='adventure'||c.adv.chapter===83&&b.alive&&(g.samples===0||g.ema>POLICY.bad))){
+    g.attempts++;g.warmAt=now;g.samples=0;g.phase='warming';g.note='普通野战已恢复，进行最后一次有界速度学习';
    }else if(page==='adventure'&&newTick)switchTo(g,'map',c,request,now);
   }
   return session===g?state(g):terminal;

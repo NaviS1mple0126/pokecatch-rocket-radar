@@ -1,0 +1,40 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {load,save}=require('./helpers.cjs');
+test('面板实时基础率快照切换、区域分母与固定K复核共用本次核验结果',()=>{
+ let s=save({trainer:{id:'road-rate-fixture',since:1700000000},adv:{chapter:0,unlocked:99,roadRate:{base:1/2048,regions:{kanto:1/2048}}}});
+ const ctx=load({PCG_SAVE:{read:()=>s}});ctx.PCG_NATIVE_NAVIGATION={read:()=>s};
+ const RS=ctx.PCG_ROAD_SHINY;
+ const legacy=RS.state(100),key=223;assert.equal(legacy.merged.length,100);assert.equal(RS.tierAt(s,key,2),2);
+ assert.equal(ctx.PCG_ACTUAL_ODDS.create(s).at(0).denominator,2048);
+ const original=legacy.cached;
+ s={...s,adv:{...s.adv,roadRate:{base:1/4096,regions:{kanto:1/4096}}}};
+ const actual=RS.state(100);assert.equal(actual.baseRate,1/4096);assert.notEqual(actual.cached,original);assert.equal(RS.tierAt(s,key,2),-1);
+ assert.equal(ctx.PCG_ACTUAL_ODDS.create(s).eligible(0,0,key),false);assert.equal(ctx.PCG_ACTUAL_ODDS.create(s).at(0).denominator,4096);
+ for(const row of actual.merged)assert.equal(row.tier,RS.tierAt(s,row.k,-1));
+ s={...s,adv:{...s.adv,roadRate:{base:1/2048,regions:{kanto:2/2048}}}};
+ assert.deepEqual(JSON.stringify(RS.state(100).merged),JSON.stringify(legacy.merged));assert.equal(ctx.PCG_ACTUAL_ODDS.create(s).at(0).denominator,1024);
+ s={...s,trainer:{id:999,since:1700000000}};assert.notEqual(RS.state(100).cached,original);
+ s={...s,adv:{...s.adv,roadRate:null}};assert.equal(RS.state(100).ready,false);assert.equal(ctx.PCG_ACTUAL_ODDS.create(s).eligible(0,0,key),false);
+});
+test('固定K已不闪时，保留预约且不消费授权；变为有效时不改变物种或K',()=>{
+ const ctx=load(),s=save({trainer:{id:'road-rate-fixture',since:1700000000},adv:{chapter:0,unlocked:99,roadRate:{base:1/4096,regions:{kanto:1/4096}}}});
+ const record={id:705,K:223,tier:2,scope:ctx.PCG_BERRIES.scope(s),base:100,lastBase:100,keys:[]};
+ const before=JSON.stringify(record),out=ctx.PCG_TARGET_BERRIES.rebuildReservation(record,s);
+ assert.equal(out.state,'waiting');assert.match(out.reason,/原闪点待核实/);assert.equal(out.ready,false);assert.equal(JSON.stringify(record),before);
+ const valid=ctx.PCG_ROAD_SHINY.scan(s,20).merged[0];
+ assert.ok(valid);assert.equal(ctx.PCG_ROAD_SHINY.tierAt(s,valid.k,2),valid.tier);
+});
+test('真实内容入口点选目标后，原闪点失效不导航、不替代目标并保留K',async()=>{
+ const h=require('./hud-selection-fixture.cjs').legacyBoot();
+ await new Promise(setImmediate);
+ h.elements.get('pc-auto-track').onchange({target:{checked:false}});
+ h.elements.get('pc-list').rows.find(r=>r.dataset.id==='1').onclick();
+ const card=()=>h.elements.get('pc-track').innerHTML;
+ const current=h.snapshot();
+ const rate=1/100000000;
+ h.setSave({...current,wildN:197,adv:{...current.adv,roadRate:{base:rate,regions:{kanto:rate}}}});
+ h.tick();h.tick();await new Promise(setImmediate);h.tick();
+ assert.match(card(),/data-target-id="1".*目标 K 200/);
+ assert.deepEqual(h.actions,[]);
+ assert.equal(h.ctx.PCG_ROAD_SHINY.tierAt(h.snapshot(),200,0),-1);
+});

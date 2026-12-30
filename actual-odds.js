@@ -4,6 +4,7 @@
   function create(save, now = Date.now()) {
     const rules = root.PCG_BERRIES, data = root.PC_ENCOUNTER_DATA, regions = new Map();
     const labels = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
+    const frame=root.PCG_ROAD_SHINY.rateFrame(save);
     const capture = rules.active(save, 'capture', now), shiny = rules.active(save, 'shiny', now);
     const captureMult = data.buffBerries[capture?.key]?.mult || 1;
     const shinyMult = data.buffBerries[shiny?.key]?.mult || 1;
@@ -13,11 +14,12 @@
       if (!regions.has(key)) regions.set(key, root.PCG_ROAD_SHINY.regionBonus(save, key));
       const dex = regions.get(key), dexMult = dex?.mult || 1;
       return { captureMult, captureLabel, shinyMult, dexMult, mult: shinyMult * dexMult,
-        denominator: 2048 / (shinyMult * dexMult), region: key,
+        denominator: frame?1/Math.min(1,(frame.regions?.[key]??frame.base*dexMult)*shinyMult):null, region: key,
         regionLabel: labels[key] || dex?.label || key || '当前地区',
         shinyLabel: shiny ? rules.catalog[shiny.key].name + ' ×' + shinyMult : '未使用闪率树果' };
     }
-    function eligible(ch, tier) { return at(ch).mult >= 2 ** (tier || 0); }
+    function eligible(ch, tier,K) { if(K!==undefined)tier=root.PCG_ROAD_SHINY.tierAt(save,K,tier);if(!frame||frame.regions&&!Number.isFinite(frame.regions[data.chapters[ch]?.region]))return false;
+      return (tier??0)>=0&&at(ch).mult >= 2 ** (tier || 0); }
     function captureChance(id, rate, mult = captureMult) {
       // 普通路线的传说/幻兽使用游戏独立基础率，不能套普通物种的图鉴捕获值。
       const base = root.PCG_ENCOUNTERS.baseOf(id);
@@ -33,7 +35,7 @@
       }
       return scan.merged?.find(hit => hit.gap >= 0 && 2 ** (hit.tier || 0) <= max) || null;
     }
-    return { at, eligible, next, captureChance };
+    return { at, eligible, next, captureChance,baseRate:frame?.base??null };
   }
   root.PCG_ACTUAL_ODDS = { create };
 })(typeof window !== 'undefined' ? window : globalThis);

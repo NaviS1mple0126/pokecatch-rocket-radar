@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const rows=[
+ ['berryRenew','write','原地自动续果','原生用果与保存、当前账号、库存、果效和保留数量','未核实只用当前可用的背包控件；需要切页时请手动前往'],
  ['ownedRoster','read','自有库存','唯一自有 UID、电脑与队伍、道具账本','只读浏览，不计算未核实的经验或上限'],
  ['xpRead','read','本级经验','等级曲线、地区、属性参数和阶级','查看当前经验与下一级阈值，不使用物品'],
  ['eggOutcome','read','已入槽蛋闪光概率','账号种子、固定随机域、概率及孵化结果表达式','仅查看已入槽蛋预测，不核实亲代或执行孵化'],
@@ -20,6 +21,7 @@ const rows=[
  ['evolutionSimpleRead','read','普通进化提示','独立闭包、唯一自有个体、地区、形态索引；明确时段与培养上限另行核实','提示已达等级、自有进化石及原生上限允许的加成图鉴培养，不授权任何操作或消费'],
  ['evolution','read','可进化提示','进化种类、昼夜、地区、库存、图鉴','查看条件，打开游戏详情而非自动进化'],
  ['roadRngRead','read','路闪随机基础','固定随机域、账户种子、野遇序号、基础闪率','仅证明基础序列；路线池与投球仍需独立核验'],
+ ['roadQuiet','write','普通进图原地执行','独立已审核普通入口、保持当前页面与落盘回执','原地进图仍核对原目标；不支持时保留原生入口'],
  ['padding','write','垫步重开','K、战斗、章节、页面、保存','核对原落点与当前地图，不重复重开'],
  ['paddingSpeed','write','垫步速度学习','原生可见战斗节奏、动画偏好、原生页面入口','仅明确开启时临时关闭战斗动画并有界学习；不改计数或原速度档']
 ];
@@ -91,6 +93,32 @@ const currentRegion='function @region(){if(@save.link?.side==="from")return @ns.
 const byChapter='regionOf(@n){const @key=this.CHAPTERS[@n]?.reg||"kanto",@index=@cache(this);return @index.region.has(@key)?@index.region.get(@key):@index.region.set(@key,this.REGIONS.find(@r=>@r.key===@key)).get(@key)}';
 const regionCache='const @cache=@story=>@record?.of===@story.CHAPTERS&&@record.n===@story.CHAPTERS.length?@record:@record={of:@story.CHAPTERS,n:@story.CHAPTERS.length,region:new Map,chapters:new Map,ace:new Map,cap:new Map,gyms:new Map};';
 const pace='get CHAPTER_TIME_RATIO(){return(this.PACE.lastMin/this.PACE.firstMin)**(1/(this.PACE.chapters-1))}';
+// 经验参数是游戏当前数据，不是固定版本授权。只接受有限、同一原生配置的简单数值，
+// 读取合同仍须核对原生经验/阶级/地区函数；不授予糖果消费或等级上限权限。
+const xpVerified=new WeakMap(),xpDefault={from:10,scale:3,extra:1,rankMax:5,rankXp:1.5,first:10,last:400,chapters:14,regions:{johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35}};
+const xpKey=p=>p&&JSON.stringify({...p,regions:Object.fromEntries(Object.entries(p.regions).sort(([a],[b])=>a.localeCompare(b)))});
+function xpParams(p){
+ const nat=Number.isSafeInteger,pos=(x,max)=>Number.isFinite(x)&&x>0&&x<=max;
+ if(!p||!nat(p.from)||p.from<0||p.from>100||!pos(p.scale,1000)||!pos(p.extra,10)||!nat(p.rankMax)||p.rankMax<1||p.rankMax>20||!pos(p.rankXp,10)||!pos(p.first,1000000)||!pos(p.last,1000000)||!nat(p.chapters)||p.chapters<2||p.chapters>200||!p.regions||Object.keys(p.regions).length>128||!Object.entries(p.regions).every(([k,v])=>/^[a-z][a-z0-9_]{0,31}$/.test(k)&&!['constructor','prototype'].includes(k)&&pos(v,1000)))return null;
+ return Object.freeze({...p,regions:Object.freeze({...p.regions})});
+}
+function xpSourceParams(s){
+ const num='(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,8})?|\\.\\d{1,8}',n='('+num+')';
+ const a=one(s,'XP_GROWTH_FROM:'+n+',XP_SCALE:'+n+',REGION_XP:\\{([^{}]{0,4096})\\},XP_GROWTH_EXTRA:'+n+','),r=one(s,'RANK_MAX:'+n+',RANK_STAT:'+n+',RANK_XP:'+n+','),b=one(s,'PACE:\\{firstMin:'+n+',lastMin:'+n+',chapters:'+n+'\\},'+escape(pace));
+ if(!a||!r||!b)return null;
+ const regions=Object.create(null);for(const part of a[3].split(',').filter(Boolean)){const m=new RegExp('^([a-z][a-z0-9_]{0,31}):'+n+'$').exec(part);if(!m||Object.hasOwn(regions,m[1]))return null;regions[m[1]]=+m[2];}
+ const p=xpParams({from:+a[1],scale:+a[2],extra:+a[4],rankMax:+r[1],rankXp:+r[3],first:+b[1],last:+b[2],chapters:+b[3],regions});
+ // 对变化的参数，必须落在唯一真实 CONFIG 赋值内，不接受无关字符串或模块里的同名数据。
+ if(p&&xpKey(p)!==xpKey(xpDefault)){const cfg=one(s,word+'\\.CONFIG=\\{');if(!cfg||[a,r,b].some(m=>m.index<cfg.index||m.index-cfg.index>40000))return null;}
+ return p;
+}
+function xpLiveParams(c){
+ try{const data=(o,k)=>{const d=Object.getOwnPropertyDescriptor(o,k);if(!d||!Object.hasOwn(d,'value'))throw Error('not data');return d.value;};
+ const rank=data(c,'UNDERGROUND'),p=data(c,'PACE'),map=data(c,'REGION_XP'),regions=Object.fromEntries(Object.keys(map).map(k=>[k,data(map,k)]));
+ return xpParams({from:data(c,'XP_GROWTH_FROM'),scale:data(c,'XP_SCALE'),extra:data(c,'XP_GROWTH_EXTRA'),rankMax:data(rank,'RANK_MAX'),rankXp:data(rank,'RANK_XP'),first:data(p,'firstMin'),last:data(p,'lastMin'),chapters:data(p,'chapters'),regions});
+ }catch{return null;}
+}
+
 function xpProof(s){
  try{
   if(typeof s!=='string'||s.length>12*1024*1024)return null;
@@ -108,30 +136,30 @@ function xpProof(s){
   if(!funcs||funcs.end!==funcs.text.length)return null;
   const region=match(body,currentRegion,bindings),mapping=match(s,byChapter);
   if(!region||!mapping||!match(s,regionCache,{cache:mapping.ids.cache})||!one(s,escape(pace)))return null;
-  const expectedConfig='XP_GROWTH_FROM:10,XP_SCALE:3,REGION_XP:{johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35},XP_GROWTH_EXTRA:1,';
-  if(!one(s,escape(expectedConfig))||!one(s,escape('RANK_MAX:5,RANK_STAT:1.15,RANK_XP:1.5,'))||!one(s,escape('PACE:{firstMin:10,lastMin:400,chapters:14},'+pace)))return null;
+  const params=xpSourceParams(s);if(!params)return null;
   const id=funcs.ids,part=(key,end)=>funcs.text.slice(funcs.text.indexOf(','+id[key]+'=')+id[key].length+2,end?funcs.text.indexOf(','+id[end]+'='):-1);
-  return Object.freeze({xp:part('xp'),rank:part('rank','xp'),region:region.text,mapping:mapping.text,save:'get S(){return '+bindings.save+'}'});
+  return Object.freeze({xp:part('xp'),rank:part('rank','xp'),region:region.text,mapping:mapping.text,save:'get S(){return '+bindings.save+'}',params});
  }catch{return null;}
 }
 function xpRuntime(ns,proof){
  try{
   const g=ns.Game,src=Function.prototype.toString,d=Object.getOwnPropertyDescriptor(g,'S');
-  return !!proof&&!d.set&&src.call(d.get)===proof.save&&src.call(g.xpForNext)===proof.xp&&src.call(g.rankOf)===proof.rank&&
+  const p=xpLiveParams(ns.CONFIG),ok=!!proof&&!!p&&xpKey(p)===xpKey(proof.params)&&!d.set&&src.call(d.get)===proof.save&&src.call(g.xpForNext)===proof.xp&&src.call(g.rankOf)===proof.rank&&
    src.call(g.currentRegion)===proof.region&&src.call(ns.STORY.regionOf)===proof.mapping&&src.call(Object.getOwnPropertyDescriptor(ns.CONFIG,'CHAPTER_TIME_RATIO').get)===pace;
+  if(ok)xpVerified.set(ns,{config:ns.CONFIG,key:xpKey(p),get:d.get,xp:g.xpForNext,rank:g.rankOf,region:g.currentRegion,mapping:ns.STORY.regionOf});else xpVerified.delete(ns);return ok;
  }catch{return false;}
 }
 // 仅读取当前账户的有限只读参数。只给出本级经验，不推断是否可升级、地区上限或所需道具。
 function xpReader(ns,save){
  try{
-  // 存档身份由库存桥在进入本次只读计算前核对；这里不再访问原生存档 getter。
+  // 库存桥先核对存档身份；变率读取再核对已证明的原生 getter，防止沿用其他存档的经验。
   if(!save||typeof save!=='object')return null;
   const c=ns.CONFIG,story=ns.STORY,regs=story.REGIONS,chs=story.CHAPTERS,nat=Number.isSafeInteger;
   if(!Array.isArray(regs)||!regs.length||regs.length>128||!Array.isArray(chs)||!chs.length||chs.length>2000||!save.adv||
-   !nat(save.adv.unlocked)||save.adv.unlocked<0||save.adv.unlocked>chs.length||c.XP_GROWTH_FROM!==10||c.XP_SCALE!==3||c.XP_GROWTH_EXTRA!==1||
-   c.UNDERGROUND?.RANK_MAX!==5||c.UNDERGROUND.RANK_XP!==1.5||c.PACE?.firstMin!==10||c.PACE.lastMin!==400||c.PACE.chapters!==14)return null;
-  const required={johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35};
-  if(!c.REGION_XP||Object.keys(c.REGION_XP).length!==Object.keys(required).length||!Object.entries(required).every(([k,v])=>c.REGION_XP[k]===v))return null;
+   !nat(save.adv.unlocked)||save.adv.unlocked<0||save.adv.unlocked>chs.length)return null;
+  const params=xpLiveParams(c),verified=xpVerified.get(ns);if(!params)return null;
+  if(verified){const g=ns.Game;if(verified.config!==c||verified.key!==xpKey(params)||verified.xp!==g?.xpForNext||verified.get!==Object.getOwnPropertyDescriptor(g,'S')?.get||verified.rank!==g.rankOf||verified.region!==g.currentRegion||verified.mapping!==story.regionOf||g.S!==save)return null;}
+  else if(xpKey(params)!==xpKey(xpDefault))return null;
   const region=new Map();
   for(const r of regs){
    // 原生地区表的尾部包含只有展示信息的未开放世代；原生 find(key) / filter(base) 均忽略它们。
@@ -142,13 +170,15 @@ function xpReader(ns,save){
   let active;if(save.link?.side==='from')active=region.get(save.link.from);
   else{let n=save.adv.unlocked;const at=i=>region.get(chs[i]?.reg||'kanto');while(n>0){const here=at(n);if(!here)return null;if(here.open)break;n--;}active=at(n);}
   if(!active)return null;
-  const factor=c.REGION_XP[active.key]??active.xp??1,steps=[{from:10,step:regs[0].ace[1]},...regs.filter(r=>r.base).map(r=>({from:r.base,step:r.ace[1]})).sort((x,y)=>x.from-y.from)];
-  const ratio=(400/10)**(1/13),memo=new Map();
+  const factor=params.regions[active.key]??active.xp??1,steps=[{from:params.from,step:regs[0].ace[1]},...regs.filter(r=>r.base).map(r=>({from:r.base,step:r.ace[1]})).sort((x,y)=>x.from-y.from)];
+  const ratio=(params.last/params.first)**(1/(params.chapters-1)),memo=new Map();
   const read=mon=>{
-   const rank=mon.rank??0,l=mon.level,xp=mon.xp;if(!nat(rank)||rank<0||rank>5||!nat(l)||l<1||l>=100||!nat(xp)||xp<0)return null;
-   const key=l*6+rank;let threshold=memo.get(key);
-   if(threshold===undefined){let g=1;steps.forEach((s,i)=>{const end=Math.min(l,steps[i+1]?.from??Infinity);if(end>s.from)g*=(ratio**(1/s.step))**(end-s.from);});
-    threshold=Math.floor(Math.floor(.8*Math.pow(l,2.4)+10)*g*3*factor*1.5**rank);memo.set(key,threshold);}
+   const rank=mon.rank??0,l=mon.level,xp=mon.xp;if(!nat(rank)||rank<0||rank>params.rankMax||!nat(l)||l<1||l>=100||!nat(xp)||xp<0)return null;
+   const key=l*(params.rankMax+1)+rank;let threshold=memo.get(key);
+   if(threshold===undefined){let g=1;steps.forEach((s,i)=>{const end=Math.min(l,steps[i+1]?.from??Infinity);if(end>s.from)g*=(ratio**(1/s.step)*params.extra)**(end-s.from);});
+    threshold=Math.floor(Math.floor(.8*Math.pow(l,2.4)+10)*g*params.scale*factor*params.rankXp**rank);
+    // 已证实的原生入口直接核对实际值；同一名单仅按等级和阶级做一次纯读取。
+    if(verified){const native=ns.Game.xpForNext(l,{rank});if(native!==threshold)return null;threshold=native;}memo.set(key,threshold);}
    if(!nat(threshold)||threshold<=0||xp>=threshold)return null;
    return {rank,xp,threshold,remaining:threshold-xp};
   };

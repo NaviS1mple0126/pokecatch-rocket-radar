@@ -3,7 +3,7 @@
 'use strict';
 const valid=x=>x&&typeof x.token==='string'&&typeof x.scope==='string'&&x.before&&Number.isSafeInteger(x.created);
 const sameRecord=(a,b)=>valid(a)&&valid(b)&&a.token===b.token&&a.scope===b.scope&&a.created===b.created&&Object.keys(a.before).length===Object.keys(b.before).length&&Object.keys(b.before).every(k=>a.before[k]===b.before[k]);
-function create({bridge,storage=root.chrome?.storage?.local,origin=root.location?.origin,clock=Date.now,token=()=>root.crypto.randomUUID(),enabled=()=>false,exclusive}={}){
+function create({bridge,storage=root.chrome?.storage?.local,origin=root.location?.origin,clock=Date.now,token=()=>root.crypto.randomUUID(),enabled=()=>false,exclusive,interrupt=()=>{}}={}){
  const key='pcg.paddingSpeedRestore.v1:'+origin,lockName='pcg-padding-speed-preservation-v1';
  const exclusiveRecord=exclusive||(root.navigator?.locks?.request?fn=>root.navigator.locks.request(lockName,{mode:'exclusive'},fn):null);
  let loaded=false,record=null,live=false,busy=false,latest=null,revision=0,retryAt=0,manualOverride=false,message='未开启速度学习';
@@ -17,13 +17,20 @@ function create({bridge,storage=root.chrome?.storage?.local,origin=root.location
    if(record?.token===r.token)record=null;
   }catch{message='原生偏好已核对，恢复记录清理待核实';}
  }
- const ready=Promise.resolve().then(async()=>{
+ let loading=null,loadRetryAt=0;
+ function readRecovery(){
+  if(loaded||loading||clock()<loadRetryAt)return loading;
   if(!storage?.get||!storage?.set||!storage?.remove||!exclusiveRecord){message='浏览器无法可靠保存原动画偏好，速度学习不可用';return;}
-  try{const r=(await storage.get(key))?.[key];record=valid(r)?r:null;loaded=true;}catch{message='无法读取动画恢复记录，速度学习不可用';}
- });
+  loading=Promise.resolve().then(async()=>{
+   try{const r=(await storage.get(key))?.[key];record=valid(r)?r:null;loaded=true;}
+   catch{loadRetryAt=clock()+5000;message='原动画偏好暂时读不到，稍后自动核对';}
+  }).finally(()=>{loading=null;});
+  return loading;
+ }
+ const ready=Promise.resolve(readRecovery());
  function status(result){
   if(!result)return;
-  message=result.reason||message;if(result.override===true)manualOverride=true;
+  message=result.reason||message;if(result.manualInput===true||result.override===true)interrupt('manual');if(result.override===true)manualOverride=true;
   if(result.review===true&&record&&!record.review){
    const r={...record,review:true,...(result.before?{before:result.before}:{})};record=r;
    void exclusiveRecord(async()=>{const current=(await storage.get(key))?.[key];if(current?.token===r.token)await storage.set({[key]:r});}).catch(()=>{message='原生偏好待手动核对，恢复记录更新未确认';});
@@ -76,9 +83,9 @@ function create({bridge,storage=root.chrome?.storage?.local,origin=root.location
   if(result?.done===true&&result.token===record.token)void clear(record);
   retryAt=clock()+1000;
  }
- function pulse(window){
+ function pulse(window,waitReason){
   latest=enabled()?window:null;
-  if(!loaded)return;
+  if(!loaded){void readRecovery();return;}
   if(live){
    if(!latest||!sameWindow(latest,{scope:record.scope,K:liveK})){stop();return;}
    const result=call('paddingSpeedPulse',{...latest,token:record.token});status(result);
@@ -89,7 +96,7 @@ function create({bridge,storage=root.chrome?.storage?.local,origin=root.location
   if(record){void recover();return;}
   if(manualOverride){if(enabled())message='玩家已更改原生性能偏好；重新开关后才再次学习';return;}
   if(latest?.allow===true){retryAt=clock()+1000;liveK=latest.K;void begin(latest);}
-  else if(enabled()&&!record)message='等待真实普通垫步且远离目标后学习';
+  else if(enabled()&&!record)message=waitReason||'等待真实普通垫步且远离目标后学习';
   else message='未开启速度学习';
  }
  let liveK=null;

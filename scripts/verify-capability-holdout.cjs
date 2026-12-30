@@ -68,7 +68,7 @@ function mutate(s,k){
  for(const [label,k] of [['经验证无关文案','ui'],['经验系数变化','scale'],['实际物价变化','price'],['撮合字段变化','match'],['实际在线交换费变化','feeRate']]){
   const b=Buffer.from(mutate(source,k)),h=sha(b);assert.ok(!expected.includes(h));
   const start=performance.now(),p=await full.PCG_GAME_COMPAT.inspect(b,h.slice(0,10));print('unregistered-inspect',label,b,p,start);
-  assert.ok(p.ownedRoster);if(k==='scale'){assert.ok(!p.xpRead);assert.ok(!p.candy&&!p.growth);}else assert.ok(p.xpRead);
+  assert.ok(p.ownedRoster);assert.ok(p.xpRead);if(k==='scale')assert.ok(!p.candy&&!p.growth);
   if(k==='price')assert.ok(!p.naturePurchase);
   if(k==='match')assert.ok(!p.trade&&!p.tradeRead&&!p.tradeExecute);
   if(k==='feeRate')assert.ok(!p.tradeExecute);
@@ -77,7 +77,7 @@ function mutate(s,k){
  for(const [title,k] of tests){
   const s=mutate(source,k);assert.notEqual(s,source);const start=performance.now(),owned=e.PCG_NATIVE_CAPABILITIES.ownedProof(s),
     xp=e.PCG_NATIVE_CAPABILITIES.xpProof(s),egg=e.PCG_NATIVE_PREDICTION_CONTRACT.egg(s),trade=e.PCG_NATIVE_TRADE_CONTRACT.forecast(s);
-  assert.equal(!!owned,k!=='uid');assert.equal(!!xp,!['scale','rank'].includes(k));if(k==='match')assert.equal(trade,null);else assert.ok(trade);
+  assert.equal(!!owned,k!=='uid');assert.ok(xp);if(k==='match')assert.equal(trade,null);else assert.ok(trade);
   console.log(JSON.stringify({mode:'scoped-mutation',name:title,sha256:sha(s),ms:Math.round(performance.now()-start),ownedRoster:!!owned,xpRead:!!xp,eggRead:!!egg,tradeRead:!!trade,basis:'局部静态核验，未执行游戏'}));
  }
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

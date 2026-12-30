@@ -55,7 +55,7 @@ test('列表以结论替代捕获率，保持预计、阶段与条件说明，�
     const label = { catch: '可捕获', flee: '会脱球', unknown: '待核对' }[state];
     const html = ctx.PCG_HUD_UI.candidate({ id: 572, name: '泡沫栗鼠', probability: 0.3, captureChance: 0.9,
       captureOutcome: { state, label, reason: '先战胜<script>' } }, { chapter: '测试', need: 1 });
-    assert.match(html, new RegExp(label)); assert.match(html, /本次预计/); assert.match(html, /候选 30.0%/);
+    assert.match(html, new RegExp(label)); assert.match(html, /本次预计/); assert.match(html, /遇到本形态 30.0%/);
     assert.doesNotMatch(html, /90|捕获率|<script>/); assert.match(html, /&lt;script&gt;/);
   }
 });
@@ -660,6 +660,19 @@ test('巨人前段草首草变体：等待特殊草或道具结算，过截点�
   await step(0,null);await step(1,type==='wild'?{kind:'wild',wk:99}:null);await step(2,null,true);
   assert.deepEqual(h.actions,[]);h.now(7000);
   await step(2,{kind:'trainer'});assert.deepEqual(h.actions,[83]);assert.equal(h.track().K,300);
+  const sample=h.runner.meter.stats(83,'opening');
+  assert.equal(sample.rounds,type==='item'?1:0);if(type==='item'){assert.equal(sample.zeroItemRounds,1);assert.equal(sample.encounters,0);assert.equal(sample.perMinute,0);}
   await step(0,null);assert.deepEqual(h.actions,[83]);
  }
+});
+
+test('巨人优先含道具实际资格：前后普通草都有学习窗口，未核对道具奖励只等待，近点保留目标',async()=>{
+ const h=paddingHarness({mode:'giant',cutoff:'items',speedLearning:true}),nodes=[{type:'heal'},{type:'wild'},{type:'trainer'},{type:'item',phenom:true},{type:'wild'},{type:'item'}];
+ Object.assign(h.track(),{K:2000,entryK:1994,entries:[1994,1995]});
+ const step=async(node,change={})=>{h.set({adv:{...h.get().adv,chapter:83,unlocked:83,node,nodes,...change}});h.runner.pulse();await tick();return h.runner.speedWindow(h.get());};
+ let w=await step(0);assert.equal(w.allow,true);assert.equal(w.K,2000);
+ h.set({wildN:101});w=await step(1,{battle:{kind:'wild',wk:100}});assert.equal(w.allow,true);assert.equal(w.chapter,83);
+ w=await step(3,{battle:null,pending:{}});assert.equal(w.allow,false);
+ h.set({wildN:102});w=await step(4,{pending:null,battle:{kind:'wild',wk:101}});assert.equal(w.allow,true);assert.equal(w.base,102);
+ h.set({wildN:1999});w=await step(5,{battle:null});assert.equal(w,null);assert.equal(h.track().K,2000);
 });

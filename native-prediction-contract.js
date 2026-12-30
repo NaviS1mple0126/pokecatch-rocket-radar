@@ -128,16 +128,135 @@ function render(t,env){return t.replace(/@([a-zA-Z][a-zA-Z0-9]*)/g,(_,k)=>env[k]
 const ROAD_RNG=EGG_RNG.slice(EGG_RNG.indexOf(',@salts='));
 const WILD_NEXT='function @next(){return Number.isFinite(@save.wildN)||(@save.wildN=Math.max(0,Math.floor(+@save.stats?.battles||0))),@save.wildN++}';
 const WILD_RATE=',@rate=@reg=>Math.min(1,@config.SHINY_RATE*(@done(@reg)?2:1)),';
-function roadRng(source){
+function roadRng(source,dynamic=false){
  try{
   if(typeof source!=='string'||source.length>12000000)return null;
   const ex=exportsOf(source,['fixedRoll','nextWild','shinyRate','shinyDone']);if(!ex)return null;
   const i=source.indexOf('.Game={get S(){return'),body=source.slice(Math.max(0,i-100000),i),save=source.slice(i,i+160).match(/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)?.[1];
   const ns=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');
-  if(!save||!ns||!shape(source,'SHINY_RATE:1/2048,SHINY_STAT_BONUS:'))return null;
+  const cfg=/SHINY_RATE:(1\/([1-9][0-9]{0,8})),SHINY_STAT_BONUS:/g,found=[...source.matchAll(cfg)];if(!save||!ns||found.length!==1)return null;
+  const base=1/Number(found[0][2]);if(!dynamic&&base!==1/2048)return null;
   const rng=shape(body,ROAD_RNG,{bindings:{save,rng:ex.fixedRoll}}),next=shape(body,WILD_NEXT,{bindings:{save,next:ex.nextWild}}),rate=shape(body,WILD_RATE,{bindings:{config:ns.config,rate:ex.shinyRate,done:ex.shinyDone}});
   if(!rng||!next||!rate)return null;
-  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),next:render(WILD_NEXT,next),rate:render(WILD_RATE,rate).slice(rate.rate.length+2,-1),done:ex.shinyDone});
+  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),next:render(WILD_NEXT,next),rate:render(WILD_RATE,rate).slice(rate.rate.length+2,-1),done:ex.shinyDone,base});
+ }catch{return null;}
+}
+// 普通野遇的阶段概率不是精确命中。只核实原生取链、权重、加成果与野遇调用点，
+// 只读取 CONFIG 的三个数，不调用 Adventure、Game.random 或任何写存档入口。
+function stageSource(source,withBinding=false){
+ try{
+  if(typeof source!=='string'||source.length>12000000)return null;
+  const needle='.STAGE_ODDS.slice(0,',pos=source.indexOf(needle);
+  if(pos<0||pos!==source.lastIndexOf(needle))return null;
+  const start=source.lastIndexOf('function(){const ',pos),end=source.indexOf('.Adventure={ensure:',pos);
+  if(start<0||end<pos||end-pos>160000)return null;
+  const body=source.slice(start,end),check=(t,bind={})=>shape(body,t,{bindings:bind});
+  const ns=check('function(){const @cfg=@ns.CONFIG,@story=@ns.STORY,@game=@ns.Game,{rand:@rand,pick:@pick,random:@rng}=@game,');if(!ns)return null;
+  const e=check('function @chain(@id,@level,@ch,@item=!1){const @ok=@ev=>@valid(@ev.to,@ch)&&(@ev.level?@ev.level<=@level:@item&&@level>=@cfg.TRAINER_ITEM_EVO_LEVEL),@rows=[@id];for(let @e;@rows.length<3&&(@e=(@ns.EVOLUTIONS[@id]||[]).find(@ok));)@rows.push(@id=@e.to);return @rows}',{cfg:ns.cfg,ns:ns.ns});if(!e)return null;
+  const p=check('const @odds=(@rows,@wild)=>{const @w=@cfg.STAGE_ODDS.slice(0,@rows.length),@v=@wild?@w:[...@w].reverse(),@sum=@v.reduce((@a,@b)=>@a+@b,0);return @rows.map((@id,@i)=>({id:@id,p:@v[@i]/@sum}))},@pickStage=(@rows,@wild,@w=@odds(@rows,@wild))=>{let @v=@rng();for(const @sum of @w)if((@v-=@sum.p)<0)return @sum.id;return @rows[@rows.length-1]},@evolve=(@rows,@wild,@w)=>{const @v=@chain(@rows,@wild,@w);return @pickStage(@v,!0,@weighted(@v))}',{cfg:ns.cfg,rng:ns.rng,chain:e.chain});if(!p)return null;
+  const fruit=check('function @weighted(@ids){const @plain=@odds(@ids,!0);if(!@enabled())return @plain;const @vals=@plain.map(@r=>({id:@r.id,p:@r.p*@mult(@r.id)})),@sum=@vals.reduce((@a,@b)=>@a+@b.p,0);return @sum>0?@vals.map(@r=>({id:@r.id,p:@r.p/@sum})):@plain}function @weightPool(@ids,@ch){if(!@enabled())return @ids;const @vals=@ids.map(@row=>{const @m=@odds(@chain(@row.id,@row.max,@ch),!0).reduce((@a2,@b2)=>@a2+@b2.p*@mult(@b2.id),0);return @m===1?@row:{...@row,w:@row.w*@m}});return @vals.some(@row=>@row.w>0)?@vals:@ids}',{weighted:p.weighted,odds:p.odds,chain:e.chain});if(!fruit)return null;
+  if(!check('@mon=@pickWild(@weightPool(@pool(@node,@adv.chapter),@adv.chapter),@roll),@node.way?@mon.id=@trainer(@mon.id,@mon.level,!0,@node.dexCh??@adv.chapter):!@node.event&&!@roam&&(!@node.phenom||@mon.local)&&(@mon.id=@evolve(@mon.id,@mon.level,@adv.chapter)),@mon.id=',{weightPool:fruit.weightPool,evolve:p.evolve}))return null;
+  // 亲缘有效地区、普通果子家乡图鉴与稀有度加成也必须沿用同一绑定。
+  if(!check('const @valid=(@id,@ch)=>(@ns.FORMS?.baseOf(@id)??@id)<=(@story.regionOf(@ch??@adv()?.chapter??0)?.dex?.[1]??151),',{valid:e.valid,ns:ns.ns,story:ns.story})||
+     !check('const @enabled=()=>!@adv().event&&!@adv().zone&&!@adv().league&&(!!@game.buff("rare")||@game.buffMult("dex")>1),@rare=@id=>{const @b=@game.buff("rare"),@cfgB=@b&&@cfg.BUFF_BERRIES[@b.key],@tier=@cfgB&&@game.tierOf(@id).key;return @cfgB?@cfgB.only?@tier===@cfgB.only?1:0:@tier===@cfgB.tier?@cfgB.mult:1:1},@mult=@id=>@enabled()?@rare(@id)*(@game.caughtHere(@id)?1:@game.buffMult("dex")):1;', {enabled:fruit.enabled,mult:fruit.mult,game:ns.game,cfg:ns.cfg}))return null;
+  const ex=source.slice(end,end+210).match(/^\.Adventure=\{ensure:[\w$]+,questStarts:[\w$]+,step:([\w$]+),tick:([\w$]+),/);
+  if(!ex)return null;
+  const calls=check('const @step=()=>@ready()?@manual():[],@tick=()=>@ready()?@automatic():[];',{step:ex[1],tick:ex[2]});
+  if(!calls)return null;
+  return withBinding?{rule:'ordinary-family-stage-v1',step:ex[1],stepBody:'()=>'+calls.ready+'()?'+calls.manual+'():[]',tick:ex[2],tickBody:'()=>'+calls.ready+'()?'+calls.automatic+'():[]'}:'ordinary-family-stage-v1';
+ }catch{return null;}
+}
+// 无原包时只辨别旧版公开进程/计时入口是否仍是同一普通开关形状，不能证明私有选形态算法。
+function baselineStage(adventure){
+ try{
+  const a=Object.getOwnPropertyDescriptor(adventure,'step')?.value,b=Object.getOwnPropertyDescriptor(adventure,'tick')?.value;
+  const entry=/^\(\)=>([\w$]+)\(\)\?([\w$]+)\(\):\[\]$/;
+  const x=entry.exec(src(a)),y=entry.exec(src(b));
+  return !!name(a)&&!!name(b)&&!!x&&!!y&&x[1]===y[1]&&x[2]!==y[2];
+ }catch{return false;}
+}
+function boundStage(adventure,p){
+ try{
+  if(!p||p.rule!=='ordinary-family-stage-v1')return false;
+  const a=Object.getOwnPropertyDescriptor(adventure,'step')?.value,b=Object.getOwnPropertyDescriptor(adventure,'tick')?.value;
+  return name(a)===p.step&&src(a)===p.stepBody&&name(b)===p.tick&&src(b)===p.tickBody;
+ }catch{return false;}
+}
+// 只核验普通栖息地计算、条件和原生 zonePool 的局部闭包，不对整个游戏做构建号白名单。
+// 尚未覆盖闭包更名；仅原生数据变化而局部规则未变化的构建可直接通过。
+async function habitatSource(source,hash){
+ try{
+  const marker='.HABITATS?.[',at=source.indexOf(marker,1190000-300000);
+  if(at<0||source.length>12000000)return null;
+  const end=source.indexOf('.Adventure={ensure:',at);
+  if(end<at||end-at>150000)return null;
+  const ex=source.slice(end,end+18000).match(/zonePool:([\w$]+),condsNow:[\w$]+,habitatKey:([\w$]+),spotToday:/);
+  if(!ex)return null;
+  const start=source.lastIndexOf(ex[2]+'=',at),zone=source.indexOf('function '+ex[1]+'(',at);
+  if(start<0||at-start>8000||zone<at||zone-at>15000)return null;
+  const key=source.slice(start+ex[2].length+1,at).match(/^([\w$]+=>[^,]{50,180}),/);
+  if(!key)return null;
+  const digests=new Set(['88c7eae8a5d6a7ebb7eb23ece1664630690356483e1f24f698eaa02447d441fb','2991788295f813effa4c515d6a007f691dc1633fb0dbd2f2f451678224b0459a','99805c50852c196497d7b6ef2f252723be6ea50a15cbb57c7ba2e3de068a05d1','3b4a524dc1da57934cf1322acaac0267d7e92bb3b6475b5d2ae3612aee422794','5936793fab5136585d6a4e85d4c2e0969b137d4009cd87634d79e528dc314b55']);
+  for(const n of [1374,1375]){
+   if(digests.has(await hash(new TextEncoder().encode(source.slice(start,zone+n)))))return {key:ex[2],keyBody:key[1],zone:ex[1],zoneBody:source.slice(zone,zone+n)};
+  }
+  return null;
+ }catch{return null;}
+}
+function boundHabitat(a,p){
+ try{return !!p&&src(a.habitatKey)===p.keyBody&&name(a.habitatKey)===p.key&&src(a.zonePool)===p.zoneBody&&name(a.zonePool)===p.zone;}catch{return false;}
+}
+// 仅提取非账户静态数据，逐层拒绝 getter/畸形容器；不运行 Adventure.zonePool。
+function createHabitatReader(){
+ let seen=null,immutable=false,previous=null,table=null,revision=0,lastStatus=null;
+ const value=(o,k)=>{const p=Object.getOwnPropertyDescriptor(o,k);if(!p||!Object.hasOwn(p,'value'))throw Error('非数据字段');return p.value;};
+ function project(raw){
+  if(!raw||Array.isArray(raw)||typeof raw!=='object')return null;
+  if(raw===seen&&immutable)return table;
+  let lock=Object.isFrozen(raw);const out=Object.create(null),keys=Object.keys(raw);
+  if(keys.length>512)return null;
+  for(const k of keys){
+   if(k.length>600||k==='__proto__'||k==='constructor')return null;
+   try{
+   const row=value(raw,k);if(!row||typeof row!=='object'||Array.isArray(row))throw Error("栖息地字段异常");
+   lock&&=Object.isFrozen(row);const fields=Object.keys(row),detached=Object.create(null);
+   if(fields.length>40||!fields.includes('base'))throw Error("栖息地字段异常");
+   for(const f of fields){
+    const w=value(row,f);if(!w||typeof w!=='object'||f.length>100||f==='__proto__'||f==='constructor')throw Error("栖息地字段异常");
+    lock&&=Object.isFrozen(w);const ids=Object.keys(w);
+    if(ids.length>160)throw Error("栖息地字段异常");
+    if(f==='allow'){
+     if(!Array.isArray(w)||w.length!==ids.length)throw Error("栖息地字段异常");
+     const items=ids.map(id=>value(w,id));if(items.some(n=>!Number.isSafeInteger(n)||n<1))throw Error("栖息地字段异常");
+     detached[f]=items;continue;
+    }
+    if(Array.isArray(w))throw Error("栖息地字段异常");
+    const map=Object.create(null);
+    for(const id of ids){const v=value(w,id);if(!/^[1-9][0-9]{0,7}$/.test(id)||!Number.isFinite(v)||v< -100||v>1000000||(f!=='lv'&&v<0))throw Error("栖息地字段异常");map[id]=v;}
+    detached[f]=map;
+   }
+   out[k]=detached;
+   }catch{out[k]=false;lock=false;}
+  }
+  seen=raw;immutable=lock;return out;
+ }
+ function read(ns,p){
+  let next=null,verified=false,rejected=false;
+  try{next=project(ns.HABITATS);verified=boundHabitat(ns.Adventure,p);rejected=p===false||!!p&&!verified;}catch{}
+  const status=JSON.stringify([verified,rejected]);
+  if(next!==table||status!==lastStatus||!previous){const text=JSON.stringify([next,verified,rejected]);
+  if(text!==previous){previous=text;table=next;revision++;}}lastStatus=status;
+  return {stamp:{revision,verified,rejected,available:!!table},table};
+ }
+ return {read};
+}
+function readStage(config,proof){
+ try{
+  if(proof!=='ordinary-family-stage-v1')return null;
+  const arr=Object.getOwnPropertyDescriptor(config,'STAGE_ODDS')?.value;
+  if(!Array.isArray(arr)||arr.length!==3)return null;
+  const w=[0,1,2].map(i=>Object.getOwnPropertyDescriptor(arr,String(i))?.value);
+  return w.every(n=>Number.isFinite(n)&&n>=0&&n<=1000000)&&w[0]>0?w:null;
  }catch{return null;}
 }
 function seedHash(input){
@@ -165,7 +284,7 @@ function evolutionProbe(g,save){
 }
 function roadRngRuntime(ns,p){
  try{const g=ns.Game,d=Object.getOwnPropertyDescriptor(g,'S');
-  if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.nextWild)!==p.next||src(g.shinyRate)!==p.rate||name(g.shinyDone)!==p.done||ns.CONFIG.SHINY_RATE!==1/2048)return false;
+  if(!p||!d||d.set||src(d.get)!==p.save||src(g.fixedRoll)!==p.rng||src(g.nextWild)!==p.next||src(g.shinyRate)!==p.rate||name(g.shinyDone)!==p.done||ns.CONFIG.SHINY_RATE!==p.base)return false;
   const save=g.S,t=save?.trainer,k=save?.wildN;
   if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||!Number.isSafeInteger(k)||k<0)return false;
   // 精确匹配源代码后仅调用无副作用 fixedRoll，核对实际闭包；绝不调用 nextWild 或投球。
@@ -175,6 +294,40 @@ function roadRngRuntime(ns,p){
   }
   return g.S===save&&save.wildN===k&&g.fixedRoll===rng;
  }catch{return false;}
+}
+// 额外证明真实普通遭遇消费了这个随机域和原生基础率，而不仅是 Game 导出名称。
+function roadRateSource(source){
+ try{
+  const rng=roadRng(source,true);if(!rng)return null;
+  const pos=source.indexOf('.Adventure={ensure:');if(pos<0)return null;
+  const start=source.lastIndexOf('function(){const ',source.indexOf('.STAGE_ODDS.slice(0,')),end=pos;
+  const body=source.slice(start,end),ns=shape(body,'function(){const @cfg=@ns.CONFIG,@story=@ns.STORY,@game=@ns.Game,{rand:@rand,pick:@pick,random:@rng}=@game,');
+  const k=ns&&shape(body,'const @k=@roam||@adv.event||@adv.zone?null:@game.nextWild(),',{bindings:{game:ns.game}});
+  if(!k||!shape(body,'const @shiny=@k!=null&&@game.fixedRoll("wild",@k)<Math.min(1,@game.shinyRate(@story.regionOf(@adv.chapter).key)*@game.buffMult("shiny")),@mon=@create(@spec.id,@spec.level,@shiny,',{bindings:{k:k.k,adv:k.adv,game:ns.game,story:ns.story}}))return null;
+  const ex=source.slice(end,end+210).match(/^\.Adventure=\{ensure:[\w$]+,questStarts:[\w$]+,step:([\w$]+),tick:([\w$]+),/);
+  const calls=ex&&shape(body,'const @step=()=>@ready()?@manual():[],@tick=()=>@ready()?@automatic():[];',{bindings:{step:ex[1],tick:ex[2]}});
+  if(!calls)return null;
+  const stage={rule:'ordinary-family-stage-v1',step:ex[1],stepBody:'()=>'+calls.ready+'()?'+calls.manual+'():[]',tick:ex[2],tickBody:'()=>'+calls.ready+'()?'+calls.automatic+'():[]'};
+  return Object.freeze({rng,stage});
+ }catch{return null;}
+}
+function roadRateRead(ns,p){
+ try{
+  if(!p||!boundStage(ns.Adventure,p.stage)||!roadRngRuntime(ns,p.rng))return null;
+  const g=ns.Game,base=ns.CONFIG.SHINY_RATE,save=g.S;
+  // 原生 rate 的闭包必须实际使用这个数值，而非同名读取字段（区间同时限制扫描成本）。
+  if(typeof base!=='number'||base<=0||base>1)return null;
+  const regions=Object.create(null);for(const row of ns.STORY?.REGIONS||[]){
+   const key=row?.key;
+   // 原生 STORY 末尾含 Alola/Galar/Paldea 等仅供 UI 展示的地区占位：无 key/dex/open。
+   // 不让尚未开放的占位使六个实际地区全部失效；若占位新增业务字段则仍待核。
+   if(key===undefined&&row&&Object.keys(row).every(k=>['name','gen','color'].includes(k))&&typeof row.name==='string'&&row.name.length>0&&typeof row.gen==='string'&&/^[IVXLCDM]{1,12}$/.test(row.gen)&&typeof row.color==='string'&&/^#[a-f0-9]{6}$/i.test(row.color))continue;
+   if(typeof key!=='string'||!key||Object.hasOwn(regions,key))return null;
+   const rate=g.shinyRate(key);if(rate!==base&&rate!==Math.min(1,base*2))return null;regions[key]=rate;
+  }
+  if(!Object.keys(regions).length||g.S!==save||ns.CONFIG.SHINY_RATE!==base)return null;
+  return {base,regions};
+ }catch{return null;}
 }
 function eggOutcome(source){
  try{
@@ -231,6 +384,6 @@ function eggOutcomeRead(save,cfg,egg){
  }catch{return null;}
 }
 function egg(source){const result=eggDetails(source);return result?Object.freeze(result.exports):null;}
-const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,roadRng,roadRngRuntime,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+const api=Object.freeze({taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

@@ -135,7 +135,7 @@ function evolutionFragments(source){
   const tail=source.slice(gameExport.index,gameExport.index+24000).match(/,useMystery:[\w$]+\}\}\(\),/);
   if(!tail||gameExport.index<=game.index||gameExport.index-game.index>150000)return null;
   const gEnd=gameExport.index+tail.index+tail[0].length-1;
-  const result={forms:{aliases:[owner],text:'('+owner+','+fSlice.slice(0,fTail+3)+')'},game:{aliases:[owner,timer[1]],text:'('+owner+','+timer[1]+','+source.slice(game.index,gEnd)+')'}};
+  const result={forms:{aliases:[owner],text:'('+owner+','+fSlice.slice(0,fTail+3)+')'},game:{start:game.index,end:gEnd,aliases:[owner,timer[1]],text:'('+owner+','+timer[1]+','+source.slice(game.index,gEnd)+')'}};
   // 性格独立模块：由同一实际原生命名空间构造并导出，绑定 CONFIG.TASTES。
   // 只提取原生算法闭包，不引入塔商城或整块云代码。
   const tasteStart=only(new RegExp('\\(\\(\\)=>\\{const [\\w$]+='+nsRx+'\\.CONFIG\\.TASTES,','g')),
@@ -381,7 +381,7 @@ function towerPurchaseUi(source,ns){
    qtyClick:'()=>{'+rule.selection+'['+bind.cell+'.dataset.twQ]='+bind.cell+'.dataset.n==="max"?"max":+'+bind.cell+'.dataset.n,'+render+'()}'};
  }catch{return null;}
 }
-async function evolutionModules(source,{yielding=true,onNursery,onNature,onNaturePurchase}={}){
+async function evolutionModules(source,{yielding=true,onNursery,onNature,onNaturePurchase,onBerryGame,onCandyGame}={}){
  try{
   if(!Array.isArray(evolutionData?.game)||!Array.isArray(evolutionData?.forms)||!root.crypto?.subtle)return null;
   const f=evolutionFragments(source);if(!f)return null;
@@ -392,6 +392,7 @@ async function evolutionModules(source,{yielding=true,onNursery,onNature,onNatur
    for(const p of evolutionData[key]){
     const canonical=await evolutionLexical(f[key].text,p,{yielding});
     if(canonical&&hex(await root.crypto.subtle.digest('SHA-256',encoder.encode(canonical)))===p.digest){
+     const berryKeys=['useBuffBerry','itemCount','buff','buffFull','time','save','S','addItem'];
      const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys,...evoTimeGameKeys]:evoFormsKeys);
      if(!fields)return null;
      // 仅对实际匹配的同一组件提取全部培育调用，任一缺项不影响其它能力。
@@ -399,6 +400,14 @@ async function evolutionModules(source,{yielding=true,onNursery,onNature,onNatur
      if(typeof onNature==='function')nature[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?natureGameKeys:natureFormsKeys);
      if(typeof onNaturePurchase==='function'&&key==='game')purchase.game=evolutionExports(f[key].text,p,'.Game={',purchaseGameKeys);
      if(key==='game'){
+      if(typeof onCandyGame==='function'){
+       const b=evolutionExports(f.game.text,p,'.Game={',candyGameKeys);
+       if(b)try{await onCandyGame(f.game,p.digest,b);}catch{/* 单项未核实，不影响其它模块 */}
+      }
+      if(typeof onBerryGame==='function'){
+       const b=evolutionExports(f.game.text,p,'.Game={',berryKeys);
+       if(b)try{await onBerryGame(f.game,p.digest,berryKeys.map(k=>b[k]));}catch{/* 单项未核实，不影响其它模块 */}
+      }
       out.game=Object.fromEntries(evoGameKeys.map(k=>[k,fields[k]]));
       out.growthGame=Object.fromEntries(evoGrowthKeys.map(k=>[k,fields[k]]));
       out.timeGame=Object.fromEntries(evoTimeGameKeys.map(k=>[k,fields[k]]));
@@ -644,7 +653,36 @@ async function lexicalExports(fragment,profiles,keys){
  }catch{/* 独立模块不匹配 */}
  return null;
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+// 续果只复用 Game 词法证据；外围写链另按同一参考的摘要核对，不能跨参考拼接。
+async function berryGameExports(fragment,digest){
+ try{
+  const p=evolutionData?.game?.find(row=>row.digest===digest);if(!p||!fragment||!root.crypto?.subtle)return null;
+  const text=await evolutionLexical(fragment.text,p);if(!text||hex(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))!==digest)return null;
+  const keys=['useBuffBerry','itemCount','buff','buffFull','time','save','S','addItem'];
+  const fields=evolutionExports(fragment.text,p,'.Game={',keys);return fields&&keys.map(k=>fields[k]);
+ }catch{return null;}
+}
+// 糖果独立授权：只继承已审查版本的 candy/growth 两份权限，外围活动、保存、锁和配置保持原样。
+const candyGameKeys=['S','savedAt','saveFailed','inSandbox','getMon','bagOk','useItem','expCandyXp','xpForNext','capFor','capped','rankOf','itemCount','currentRegion','save','holdSave','writeSave','stampMoney','moneyHeld','coinsHeld','itemsHeld'];
+const candyContexts=Object.freeze({"54a51497aabb9ce767feb6d4f2a4636549a11c0d1ce9aea108ca2f9199f729c3":["a01ad7ce1a","d353f8192cd1db94ffc57e49332ef5fe3c4fa5e9dbb112fb5b246e891de7defd"],"be1ea6adf92fe7399516dc40e0190d255276caaacc7bacc7e18524a67adf62b6":["a1d85fb417","d353f8192cd1db94ffc57e49332ef5fe3c4fa5e9dbb112fb5b246e891de7defd"],"87acc1275c12fdbfd558eb61a70c10931c1b4b626a577db58ff012d141823999":["a8d6877e98","d353f8192cd1db94ffc57e49332ef5fe3c4fa5e9dbb112fb5b246e891de7defd"]});
+function candyContext(source,f){
+ if(!f||f.start<0||f.end<=f.start||f.end>source.length||f.aliases.length!==2)return null;
+ return root.PCG_NATIVE_PADDING_CONTRACT?.cosmeticSource?.(source.slice(0,f.start)+'<PCG_GROWTH_GAME:'+f.aliases.join(',')+'>'+source.slice(f.end));
+}
+async function candyLocal(source,game,digest,fields){
+ try{
+  const context=candyContext(source,game);if(!context||!fields)return null;
+  const key=hex(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(context))),spec=candyContexts[key];
+  return spec&&spec[1]===digest&&candyGameKeys.every(k=>typeof fields[k]==='string')?{profile:spec[0],game:fields}:null;
+ }catch{return null;}
+}
+function candyLocalRuntime(ns,proof){
+ try{
+  const g=ns?.Game;if(!g||!proof?.game)return false;
+  return candyGameKeys.every(k=>evoSource(['S','savedAt','saveFailed'].includes(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k])===proof.game[k]);
+ }catch{return false;}
+}
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
-if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi};
+if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
 })(globalThis);

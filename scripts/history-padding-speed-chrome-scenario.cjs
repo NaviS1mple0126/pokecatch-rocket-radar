@@ -1,6 +1,6 @@
 // 真实 Chrome 公开原包/原生 UI、合成普通野战与生产 MAIN/隔离桥；只测本机内存，不触及真实账号。
 'use strict';
-async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding}){
+async function historicalPaddingSpeedScenario({speedLayout,T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding}){
  T.Perf.set('capture',false); // 合成原生设置，随后验证玩家确实选择了与原值不同的动画。
  const before=Object.fromEntries(T.Perf.ANIM.map(k=>[k,T.Perf.get(k)])),keys=['atk','capture','evo','intro','reward','alive','banner'];
  const K=500,scope=N.liveScope(),host=document.createElement('div');host.id='pc-hud';host.innerHTML=PCG_HUD_UI.markup;
@@ -14,9 +14,12 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  const layout=()=>({view:view.current,mode:$('pc-padding-mode').value,checked:check.checked,disabled:check.disabled,chapterHidden:$('pc-padding-chapter-field').hidden,fieldsHidden:$('pc-padding-fields').hidden,status:$('pc-padding-speed-status').textContent,control:visibility(check),说明:visibility($('pc-padding-speed-status'))});
  const visible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0;};
  const memory=new Map(),storageTrace=[],storage={get:async k=>memory.has(k)?{[k]:memory.get(k)}:{},set:async obj=>{for(const [k,v] of Object.entries(obj)){memory.set(k,structuredClone(v));storageTrace.push('persist');}},remove:async k=>{memory.delete(k);storageTrace.push('remove');}};
- let learningChanges=0;const inputTrace=[];
- const controller=PCG_PADDING_UI.bind({get:()=>null,name:()=>'',changed:()=>{},changedLearning:()=>{learningChanges++;},
+ let learningChanges=0,preferences,lastWrite;const inputTrace=[],prefRows=new Map();
+ const prefStorage={get:async k=>prefRows.has(k)?{[k]:structuredClone(prefRows.get(k))}:{},set:async obj=>Object.entries(obj).forEach(([k,v])=>prefRows.set(k,structuredClone(v)))};
+ const bindPrefs=()=>PCG_ROAD_PREFERENCES.create({read:()=>({padding:controller.settings()}),apply:stored=>controller.restore(stored.padding),changed:()=>{},storage:prefStorage});
+ const bind=()=>PCG_PADDING_UI.bind({get:()=>null,name:()=>'',changed:()=>{},changedLearning:()=>{learningChanges++;lastWrite=preferences?.remember();},
   learningOptions:{bridge:N,storage,exclusive:fn=>fn(),origin:'https://pokecatch-online.netlify.app'}});
+ let controller=bind();preferences=bindPrefs();await preferences.sync(game.S);
  // Chrome 的 checkbox 激活先触发 click，再由默认行为派发 input/change。
  // 禁止在真实 change 之前 render 旧偏好，否则会把尚待提交的 checked 覆盖回去。
  for(const type of ['click','input','change'])check.addEventListener(type,event=>inputTrace.push({type,trusted:event.isTrusted,checked:check.checked,preference:controller.settings().speedLearning,learningChanges}));
@@ -46,6 +49,11 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
  }
  await captureUi('default-off');await toggleSpeed(true);
  await captureUi('enabled');
+ // 模拟同账号重新挂载：用之前真实点击产生的设置恢复，不触发第二个 change。
+ await lastWrite;expect(preferences.persisted&&prefRows.size===1,"真实路闪账户偏好必须已保存");const changesBeforeRestore=learningChanges;
+ controller=bind();preferences=bindPrefs();await preferences.sync(game.S);await controller.learningReady;controller.render(null);
+ const restoredEnabledWithoutToggle=check.checked&&controller.settings().speedLearning===true&&learningChanges===changesBeforeRestore;
+ expect(restoredEnabledWithoutToggle,'重挂后已勾选设置未自动恢复');
  const A=T.Adventure,s=game.S;expect(A.setChapter(1)===true,'实际原生普通章节初始化失败');
  expect(s.noNewPopup===true,'合成存档的原生普通新图鉴提示偏好未保留');
  // 合成路线：使用原生生成的普通草格数据重复，保证长时间观察不误进馆主/活动；原生战斗及计时函数未改。
@@ -112,6 +120,51 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   await sleep(100);
  }
  const status=N.compatStatus()?.capabilities||[];expect(status.some(x=>x.capability==='paddingSpeed'&&x.state==='verified'),'真实Chrome原生速度证据未核实 '+JSON.stringify(status.find(x=>x.capability==='paddingSpeed')));
+ // 单独隔离运行每项，不把合成布局、纯观察命令或战斗步时称为自然刷图/实机性能。
+ if(speedLayout){
+  expect(['single','phenomenon','item','continuous'].includes(speedLayout),'未知历史节点用例');
+  try{
+   const giant=speedLayout!=='continuous';
+   if(giant){a.unlocked=Math.max(a.unlocked,83);expect(A.setChapter(83)===true&&s.adv.chapter===83,'原生巨人洞窟未解锁，不能标记通过');}
+   const route=s.adv,clone=x=>JSON.parse(JSON.stringify(x));
+   const plain=()=>clone(node),nativeTrainer=route.nodes.find(n=>n.type==='trainer'&&!n.event),heal=route.nodes.find(n=>n.type==='heal')||{type:'heal'};
+   if(giant)expect(nativeTrainer,'原生章节没有训练家模板');
+   const first=plain();if(speedLayout==='phenomenon'||speedLayout==='item')first.phenom=true;
+   if(speedLayout==='item')first.type='item';
+   route.nodes=giant?[clone(heal),first,clone(nativeTrainer),plain()]:Array.from({length:40},plain);
+   route.node=giant?1:0;route.battle=null;route.pending=null;route.reward=null;route.paused=true;
+   route.speed=Math.max(...T.CONFIG.SPEEDS);
+   T.App.show('map');await sleep(5100); // 等可信输入空闲；不缩短原生回合或 idle 门槛。
+   const initialK=s.wildN,initialNode=route.node,deadline=performance.now()+45000,samples=[],pageChanges=[];
+   let priorPage=T.App.current,seenActive=false;
+   const fields=()=>({scope,K,base:s.wildN,chapter:route.chapter,runs:route.runs,margin:60,allow:true});
+   s.lastTick=game.time();route.paused=false;
+   const probe=N.paddingSpeed('paddingSpeedPrepare',{...fields(),token:'chrome-layout-only-proof'});
+   const special=speedLayout==='phenomenon'||speedLayout==='item';
+   expect(special?probe?.prepared!==true&&probe?.reason?.includes('特殊战斗'):probe?.prepared===true,'实际节点原生准备边界不符 '+JSON.stringify(probe));
+   const startedAt=performance.now();let end=false;
+   for(;performance.now()<deadline;){
+    // 不在越过首格后再给学习窗口，避免把下一个训练家或野怪归到道具格。
+    if(giant&&route.node!==initialNode||!giant&&s.wildN-initialK>=2){end=true;break;}
+    controller.learningPulse(fields());controller.render(null);seenActive||=controller.learningActive;
+    const now=performance.now();if(!samples.length||now-samples.at(-1).at>=250)
+     samples.push({at:Math.round(now),K:s.wildN,node:route.node,kind:route.battle?.kind||null,page:T.App.current});
+    if(priorPage!==T.App.current){pageChanges.push({from:priorPage,to:T.App.current,at:Math.round(now)});priorPage=T.App.current;}
+    await sleep(30);
+   }
+   const wildNDelta=s.wildN-initialK,elapsedMs=Math.round(performance.now()-startedAt);
+   controller.stopLearning();route.paused=true;
+   for(let i=0;i<50&&memory.size;i++)await sleep(20);
+   expect(end&&elapsedMs>0&&Number.isSafeInteger(wildNDelta)&&wildNDelta>=0,'原生首格尚无完整窗口，不计通过 '+JSON.stringify(samples.slice(-4)));
+   if(speedLayout==='item')expect(wildNDelta===0,'道具格不能虚增野遇');
+   if(special)expect(!seenActive&&pageChanges.length===0,'特殊节点不应触发切页学习');
+   else expect(wildNDelta>0&&seenActive,'普通格未观察到原生野遇和学习启动');
+   expect(memory.size===0&&T.Perf.ANIM.every(k=>T.Perf.get(k)===before[k]),'退出后偏好未恢复');
+   return {strict:true,speedLayout,syntheticLayout:true,actualGameLoop:true,restoredEnabledWithoutToggle,seenActive,pageChanges,
+    initialK,finalK:s.wildN,targetK:K,elapsedMs,wildNDelta,wildPerMinute:wildNDelta*60000/elapsedMs,originalPrefsRestored:true,samples,
+    boundary:'合成历史布局；普通草走原生循环；特殊节点只观察；不是玩家实机/FPS或平均重开耗时'};
+  }finally{controller.stopLearning();s.adv.paused=true;observe.disconnect();gear.onclick=open;host.remove();}
+ }
  const measurements=[],switchTrace=[],replies=[];let lastPage=T.App.current,prevTick=s.lastTick;
  const trace=()=>{if(T.App.current!==lastPage){switchTrace.push({page:T.App.current,K:s.wildN,chapter:a.chapter,runs:a.runs,at:performance.now()});lastPage=T.App.current;}};
  document.addEventListener('pcg-native-navigation-reply-v1',e=>{try{const q=JSON.parse(e.detail).result;if(q?.token&&('observedStepMs' in q||q.done!==undefined))replies.push(q);}catch{}});
@@ -157,7 +210,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   while(performance.now()-modalStart<5500){beat();trace();await sleep(80);
    expect(modal.classList.contains('open')&&modal.contains(target)&&controller.learningActive&&T.App.current===modalPage&&switchTrace.length===switchesAtOpen,'等待实际原生模态期间发生切页或抢占 '+JSON.stringify(modalState()));}
   const modalRect=modal.getBoundingClientRect(),modalPause={durationMs:Math.round(performance.now()-modalStart),page:modalPage,switchDelta:switchTrace.length-switchesAtOpen,status:replies.at(-1)?.reason||null,visible:modalRect.width>0&&modalRect.height>0&&modalRect.right>0&&modalRect.bottom>0&&modalRect.left<innerWidth&&modalRect.top<innerHeight};
-  expect(modalPause.durationMs>=5500&&modalPause.switchDelta===0&&modalPause.visible&&modalPause.status?.includes('等待普通野战'),'原生模态未证明停手后仍不抢页面 '+JSON.stringify({modalPause,current:modalState()}));
+  expect(modalPause.durationMs>=5500&&modalPause.switchDelta===0&&modalPause.visible&&modalPause.status?.includes('原生弹窗'),'原生模态未证明停手后仍不抢页面 '+JSON.stringify({modalPause,current:modalState()}));
   expect(controller.learningActive&&T.Perf.get('capture')===false&&!keys.some(k=>T.Perf.get(k)!==false),'原生齿轮打开期间学习租约或临时偏好失效 '+JSON.stringify(modalState()));
   // 点击真实原生行，必须由捕获阶段可信事件及原生 Perf.set 触发恢复；不直接调用 Perf.set。
   const originalRecord=memory.size;
@@ -165,7 +218,7 @@ async function historicalPaddingSpeedScenario({T,game,N,expect,sleep,trustedInpu
   for(let i=0;i<100&&(T.Perf.get('capture')!==true||controller.learningActive||memory.size!==0);i++){beat();await sleep(30);}
   expect(T.Perf.get('capture')===true&&T.Perf.ANIM.every(k=>k==='capture'||T.Perf.get(k)===before[k]),'实际可信单项修改未保留或其他动画未恢复 '+JSON.stringify(modalState()));
   expect(originalRecord===1&&!controller.learningActive&&memory.size===0&&replies.some(r=>r.override===true&&r.done===true&&r.before?.capture===true),'原生单项修改后速度任务或恢复记录未正常退出 '+JSON.stringify({current:modalState(),replies:replies.slice(-8)}));
-  return {strict:true,speedGainVerified,defaultLayouts,inputTrace,optionsBinding,modalTrace,optionPromises,modalPause,syntheticNoNewPopup:s.noNewPopup===true,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
+  return {strict:true,restoredEnabledWithoutToggle,speedGainVerified,defaultLayouts,inputTrace,optionsBinding,modalTrace,optionPromises,modalPause,syntheticNoNewPopup:s.noNewPopup===true,measurements,switchTrace,learned,trustedPause:pausedProof,originalTargetK:K,
    finalK:s.wildN,prefsRestored:true,manualSingleKeyKept:'capture',storageTrace,actualGameLoop:true,fixture:'原生生成普通草格合成路线、真实原生循环和Chrome UI，未测玩家实机FPS',inits,initErrors};
  }finally{observe.disconnect();gear.onclick=open;check.checked=false;controller.restore({mode:'speed',cutoff:'opening',enabled:true,speedLearning:false});controller.stopLearning();a.paused=true;host.remove();}
 }

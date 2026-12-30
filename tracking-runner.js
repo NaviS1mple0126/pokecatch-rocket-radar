@@ -34,7 +34,7 @@
       if (!save || attempt !== task || !options.enabled() || options.getTrack() !== task.track ||
         task.track.failure || task.track.restarted || blocked()) return false;
       const base = baseOf(save);
-      return sameSource(task.track, save, base) && base <= Math.max(...task.track.entries);
+      return root.PCG_ROAD_SHINY.tierAt(save,task.track.K,task.track.tier)>=0 && sameSource(task.track, save, base) && base <= Math.max(...task.track.entries);
     }
     async function navigate(track) {
       const task = { track, prepared: null, started: clock() };
@@ -88,7 +88,7 @@
       if(!t||!save||t.natural||t.restarted||t.failure||t.handoffPending||t.riskPaused||!options.enabled()||
         !Number.isSafeInteger(base)||t.K<base||t.K-base>=(save.adv?.nodes?.length||0)||!sameSource(t,save,base))return false;
       if(naturalSave===save&&naturalTrack===t&&!naturalResult)return false;
-      const engine=root.PCG_ENCOUNTERS.create(save),odds=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,t.K,engine,ch=>odds.eligible(ch,t.tier));
+      const engine=root.PCG_ENCOUNTERS.create(save),odds=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,t.K,engine,ch=>odds.eligible(ch, t.tier, t.K));
       naturalSave=save;naturalTrack=t;naturalResult=n?.candidates.some(c=>c.id===t.id&&c.probability>=t.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...t,chId:n.chId},t.K,odds).state==='catch';
       if(!naturalResult||options.busy())return false;
       cancel();Object.assign(t,{natural:true,normal:true,precise:false,chId:n.chId,entryK:base,j:t.K-base,entries:[base],deferred:false});refreshSoon();return true;
@@ -106,6 +106,7 @@
       const save = observed === undefined ? read() : observed;
       if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
       const base = baseOf(save);
+      if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0&&!track.restarted){cancel('原闪点待核实，保留目标');return;}
       if (!sameSource(track, save, base)) {
         const origin = track.origin;
         track.failureCode = root.PCG_TRACKING_RECOVERY.sourceFailure(track, save, base);

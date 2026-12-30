@@ -44,7 +44,7 @@
       const nodes = engine.nodes(track.chId), base = root.PCG_ROAD_SHINY.wildBase(save).base;
       const entries = track.restarted ? [track.entryK] : (track.entryPool || track.entries || [track.entryK]).filter(k => k >= base);
       let best = 0;
-      if(track.natural){const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch,track.tier));best=n?.chId===track.chId?n.candidates.find(c=>c.id===track.id)?.probability||0:0;}
+      if(track.natural){const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch, track.tier, track.K));best=n?.chId===track.chId?n.candidates.find(c=>c.id===track.id)?.probability||0:0;}
       else for (const entry of entries.slice(0, 24)) {
         const node = nodes[track.K - entry];
         if (!node) continue;
@@ -52,7 +52,7 @@
         const c = (p?.candidates || (p ? [{ id: p.id, probability: 1 }] : [])).find(c => c.id === track.id && !c.veiled);
         best = Math.max(best, c?.probability || 0);
       }
-      if (!odds.eligible(track.chId, track.tier)) return { ok: false, reason: '闪率加成可能在抵达前失效' };
+      if (!odds.eligible(track.chId, track.tier, track.K)) return { ok: false, reason: '闪率加成可能在抵达前失效' };
       const capture = root.PCG_CAPTURE_OUTCOME.evaluate(save, track, track.K, odds);
       if (capture.state !== 'catch') return { ok: false, reason: '投球条件可能在抵达前失效' };
       return best > 0 ? { ok: true, probability: best } : { ok: false, reason: '天气、时段、潮汐或遭遇池变化后可能遇不到目标' };

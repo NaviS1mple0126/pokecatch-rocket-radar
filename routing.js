@@ -3,6 +3,17 @@
   'use strict';
   const stageEvidence = new WeakMap(); // Display-only; retains no route beyond its ordinary cache lifetime.
   const proof = new WeakMap(); // Only this pure, fixed-K producer certifies cross-encounter reuse.
+  // 仅供展示；同一个不可变候选集合在第一个有效落点过去前，合法落点不变。
+  const displayPlans = new WeakMap();
+  function displayRoute(row, base, safeOnly) {
+    // 不用旧展示缓存覆盖当前路线筛选器（包括后续独立规则变更）。
+    const selector=root.PCG_ROUTING?.selectRoute||selectRoute;if(selector!==selectRoute||safeOnly!==true)return selector(row,base,safeOnly);
+    const cached = displayPlans.get(row.routes);
+    if (!cached || !Number.isSafeInteger(base) || base < cached.from || base > cached.through ||
+        (Number.isSafeInteger(row.K) && row.K !== cached.K)) return selectRoute(row, base, safeOnly);
+    const plan = cached.plan;
+    return plan && {...plan, entries:[...plan.entries], window:{...plan.window}};
+  }
   function build(save, base, targetK, engine = root.PCG_ENCOUNTERS.create(save), eligible = () => true) {
     const species = new Map(), chapters = root.PC_ENCOUNTER_DATA.chapters;
     const unlocked = Math.min(chapters.length - 1, save.adv?.unlocked ?? save.adv?.chapter ?? 0);
@@ -24,15 +35,24 @@
             probability: candidate.probability, level: prediction.level,
             chId: ch, j, entryK: targetK - j
           };
+          Object.freeze(route);
           stageEvidence.set(route,prediction.candidates || []);
           if (prev) prev.routes.push(route);
           else species.set(candidate.id, { ...route, routes: [route] });
         }
       }
     }
-    const result = [...species.values()].map(row => ({ ...row, ...(selectRoute(row, base, true) || {safe:false,normal:false,precise:false}), routes: row.routes }));
     let through = targetK;
-    for (const row of result) for (const r of row.routes) if(r.entryK>=base)through = Math.min(through,r.entryK);
+    const result = [...species.values()].map(row => {
+      const routes = Object.freeze(row.routes), plan = selectRoute(row, base, true);
+      let until = targetK;
+      for (const r of routes) if (r.entryK >= base) until = Math.min(until, r.entryK);
+      through = Math.min(through, until);
+      // 缓存私有副本；展示端即使修改 entries 或 window，也不影响下一次读取。
+      displayPlans.set(routes, {K:targetK, from:base, through:until,
+        plan:plan && {...plan,entries:[...plan.entries],window:{...plan.window}}});
+      return {...row,...(plan || {safe:false,normal:false,precise:false}),routes};
+    });
     if (result.length) proof.set(result,through);
     return result;
   }
@@ -126,5 +146,5 @@
     if (base > Math.max(...entries)) return 'missed';
     return entries.includes(base) ? 'ready' : 'pending';
   }
-  root.PCG_ROUTING = { build, natural, withNatural, trackState, selectRoute, stageCandidates, stableThrough: (rows,base) => proof.get(rows) ?? base };
+  root.PCG_ROUTING = { build, natural, withNatural, trackState, selectRoute, displayRoute, stageCandidates, stableThrough: (rows,base) => proof.get(rows) ?? base };
 })(typeof window !== 'undefined' ? window : globalThis);

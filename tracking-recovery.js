@@ -63,7 +63,7 @@
     const nodes = new Map(), contextKey = engine.cacheKey();
     function planFor(row) {
       const routes = (row.routes || [row]).filter(route => {
-        if (route.id !== row.id || track.fixedTarget&&!track.allowRandom&&route.probability!==1 || route.entryK < base || route.j < 0 || route.entryK + route.j !== K ||
+        if (route.id !== row.id || (track.automaticFallback||track.fixedTarget&&!track.allowRandom)&&route.probability!==1 || route.entryK < base || route.j < 0 || route.entryK + route.j !== K ||
           route.chId > (adv.unlocked ?? adv.chapter ?? 0) || !odds.eligible(route.chId, tier)) return false;
         if(route.natural){const n=root.PCG_ROUTING.natural(save,base,K,engine,ch=>odds.eligible(ch,tier));return n?.chId===route.chId&&n.candidates.some(c=>c.id===row.id&&c.probability>=route.probability);}
         if (!nodes.has(route.chId)) nodes.set(route.chId, engine.nodes(route.chId));
@@ -77,7 +77,7 @@
       if (!route) return null;
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, returnChapter: track.returnChapter, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
-        manual: row.id === track.id && !!track.manual, fixedTarget:track.fixedTarget===true,allowRandom:track.allowRandom===true, queueTarget: !!track.queueTarget,
+        manual: row.id === track.id && !!track.manual, automaticFallback:row.id===track.id&&track.automaticFallback===true, fixedTarget:track.fixedTarget===true,allowRandom:track.allowRandom===true, queueTarget: !!track.queueTarget,
         captureBefore: row.id === track.id ? track.captureBefore : root.PCG_CAPTURE_OUTCOME.snapshot(save, { id: row.id, K }),
         riskPaused: false,
         handoffPending: false,
@@ -87,7 +87,7 @@
     }
     // 同物种优先，即使新鲜候选的随机进化阶段概率比旧计划低，也按真实值展示。
     const same = rows.find(row => row.id === track.id);
-    const kept = same && same.captureOutcome?.state !== 'flee' && planFor(same);
+    const kept = same && same.captureOutcome?.state !== 'flee' && (!track.automaticFallback||save.adv?.capture?.on===true&&save.adv?.capture?.shiny===true&&same.captureOutcome?.state==='catch'&&same.captureOutcome?.withoutBerry===true&&same.captureOutcome?.dependency===false) && planFor(same);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
     if(track.fixedTarget)return null;
     const plans = rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch').map(planFor).filter(Boolean);

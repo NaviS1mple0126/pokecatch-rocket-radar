@@ -179,3 +179,51 @@ test('果子管理迁回养成：旧续吃配置随账号保留，往返路闪�
   get('tab-road').onclick();get('tab-growth').onclick();get('growth-berry').onclick();assert.match(get('berry-list').innerHTML,/data-berry="starf-berry" checked/);
   await h.tick();assert.equal(h.read().items['starf-berry'],1);
 });
+
+test('普通续果：队伍页背包格尚未挂载时，不得去冒险页或展开背包', async () => {
+  const h=boot();await h.ready();
+  const query=h.document.querySelector, visited=[];
+  h.document.querySelector=s=>s.includes('.bag-cell')||s==='#screen-adventure.active'?null:
+    s.includes('[data-screen="adventure"]')?{getClientRects:()=>[{}],click(){visited.push('adventure');}}:query(s);
+  h.expire();await h.tick();
+  assert.deepEqual(visited,[]);assert.equal(h.read().items['starf-berry'],2);
+});
+
+test('普通续果在队伍、图鉴、地图、冒险页：已挂载或折叠时只点果子，未挂载时只等待，主动前往才借页',async()=>{
+ for(const screen of ['team','pokedex','map','adventure'])for(const mode of ['mounted','folded','absent']){
+  const h=boot();await h.ready();const query=h.document.querySelector,events=[];let page=screen,folded=mode==='folded';
+  h.document.querySelector=s=>s.includes('.bag-cell')?(mode==='absent'?null:query(s)):
+   s==='#screen-adventure.active'?(page==='adventure'?{}:null):s.includes('[data-screen="adventure"]')?{getClientRects:()=>[{}],click(){events.push('adventure');page='adventure';}}:
+   s==='#bag-panel.folded .zone-head'&&folded?{getClientRects:()=>[{}],click(){events.push('unfold');folded=false;}}:query(s);
+  h.expire();await h.tick();assert.deepEqual(events,[],screen+' '+mode);
+  assert.equal(h.read().items['starf-berry'],mode==='absent'?2:1);assert.equal(page,screen);assert.equal(folded,mode==='folded');
+  if(mode==='absent'&&screen==='team'){
+   const go=h.elements.get('pc-berry-go-bag');go.hidden=false;
+   go.onclick({isTrusted:false});assert.deepEqual(events,[]);
+   go.onclick({isTrusted:true});assert.deepEqual(events,['adventure']);assert.equal(h.read().items['starf-berry'],2);
+  }
+ }
+});
+test('原地消费必须有绑定方案的一次意图；换果、原生弹窗、切换账号、时间或存档拒写不得重放',()=>{
+ const ctx=vm.createContext({localStorage:{getItem:()=>disk}});vm.runInContext(fs.readFileSync(path.join(root,'native-execution-compat.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'berry-native.js'),'utf8'),ctx);
+ let now=Date.now(),store={buffs:{},items:{'enigma-berry':2}},amount=2,uses=0,saves=0,busy=false,valid=true,revision=1,quota=false,owned=true,sandbox=false,hold=false,disk=JSON.stringify(store);
+ const ns={TabLock:{lost:false,mine:()=>owned},Game:{get S(){return store},inSandbox:()=>sandbox,get saveFailed(){return quota},time:()=>now,itemCount:()=>amount,buff:()=>store.buffs.dex,buffFull:()=>false,useBuffBerry(key){uses++;amount--;store.items[key]=amount;store.buffs.dex={key,until:now+3600000};return {...store.buffs.dex,stacked:false,replaced:null}},save(){saves++;if(quota)throw Error('拒写');if(!hold)disk=JSON.stringify(store);}},CONFIG:{SAVE_KEY:'synthetic',BUFF_MIN:60,BUFF_STACK:8,BUFF_TOPUP:5,BUFF_BERRIES:{'enigma-berry':{family:'dex',mult:3}}}};
+ const apply=ctx.PCG_BERRY_NATIVE.create({namespace:()=>ns,scopeOf:()=>'acct',revision:()=>revision,verified:()=>valid,sourceReady:()=>true,busy:()=>busy});
+ let id=0;const args={key:'enigma-berry',scope:'acct',revision:1,until:0,amount:2,reserve:1,duration:60,stack:false};
+ const act=(verb,more={})=>apply({...args,...more,command:verb,action:++id,deadline:Date.now()+480},{save:store});
+ assert.equal(act('berryRenew').called,false);valid=false;assert.equal(act('berryCheck').unavailable,true);valid=true;
+ let p=act('berryCheck');busy=true;assert.equal(act('berryRenew',{grant:p.grant}).called,false);busy=false;
+ assert.equal(act('berryRenew',{grant:p.grant,reserve:0}).called,false);revision++;assert.equal(act('berryRenew',{grant:p.grant}).called,false);revision--;
+ const saveBefore=store;store={buffs:{}};assert.equal(act('berryRenew',{grant:p.grant}).called,false);store=saveBefore;
+ store.buffs.dex={key:'other',until:now+3600000};assert.match(act('berryCheck').reason,/确认同类/);store.buffs={};
+ assert.equal(uses,0);assert.equal(saves,0);quota=true;assert.equal(act('berryCheck').ready,false);quota=false;
+ p=act('berryCheck');owned=false;assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(uses,0);owned=true;
+ sandbox=true;assert.equal(act('berryCheck').ready,false);sandbox=false;
+ p=act('berryCheck');disk=JSON.stringify({...store,items:{'enigma-berry':1}});assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(uses,0);disk=JSON.stringify(store);
+ p=act('berryCheck');const r=act('berryRenew',{grant:p.grant});assert.equal(r.ok,true);assert.equal(uses,1);assert.equal(saves,1);
+ assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(amount,1);
+ // 保存函数未报错但拒绝落盘：调用后 MAIN 必须拒绝确认，且旧 grant 不重放。
+ amount=2;store={items:{'enigma-berry':2},buffs:{}};disk=JSON.stringify(store);
+ p=act('berryCheck');hold=true;const unknown=act('berryRenew',{grant:p.grant});assert.equal(unknown.called,true);assert.equal(unknown.ok,false);
+ assert.equal(JSON.parse(disk).items['enigma-berry'],2);assert.equal(uses,2);assert.equal(saves,2);assert.equal(act('berryRenew',{grant:p.grant}).called,false);assert.equal(uses,2);
+});

@@ -276,7 +276,7 @@
   const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
           <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
-          <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-stop">全部暂停</button></div>
+          <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-go-bag" hidden>前往背包</button><button type="button" id="pc-berry-stop">全部暂停</button></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
         </section>`;
   const markup = `
@@ -346,7 +346,7 @@
           </div>
           <div class="pc-update-scroll">
             <div id="pc-risk-box" hidden>
-              <div class="pc-risk-alert"><strong>⚠ 自动化操作存在风险</strong><p>路闪追踪、离线抓取、托管培育、交换和自动喂食等功能会模拟游戏操作。</p></div>
+              <div class="pc-risk-alert"><strong>⚠ 自动化操作存在风险</strong><p>路闪追踪、离线抓取、托管培育和自动喂食等功能会模拟或调用游戏操作。</p></div>
               <ul><li>游戏规则和检测机制可能变化，自动化可能导致账号限制或封禁。</li><li>自动化可能消耗精灵、树果、游戏币等资源，请核对配置与结果。</li><li>请谨慎启用；出现异常及时暂停。插件不保证自动化安全或成功。</li></ul>
               <label class="pc-risk-acknowledge"><input id="pc-risk-ack" type="checkbox"> <span>我已了解上述风险</span></label>
               <p id="pc-risk-error" role="alert" hidden>风险确认未能保存，请重试。</p>
@@ -477,7 +477,7 @@
             <div id="pc-road-recent" class="pc-road-choices pc-road-recent" aria-label="近期搜索" hidden></div>
             <div id="pc-road-near-preview" class="pc-road-choices" aria-label="最近可抓闪光" hidden></div>
             <div class="pc-road-query-buttons" role="group" aria-label="当前查询的可选方案">
-              <button id="pc-road-query-random" type="button" hidden>允许随机形态（仅预览）</button>
+              <button id="pc-road-query-random" type="button" hidden>查看更近的概率路线</button>
               <button id="pc-road-query-direct" type="button" hidden>无需额外用果</button>
               <button id="pc-road-query-fruit" type="button" hidden>查看用果方案</button>
               <button id="pc-road-query-save" type="button" hidden>收藏这只（不授权）</button>
@@ -566,7 +566,7 @@
             <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
           <section id="pc-road-auto-section" class="pc-road-entry-grid" aria-label="自动补图鉴">
-            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>持续按当前偏好追踪，可随时暂停或停止。</small><span aria-hidden="true">›</span></button></details>
+            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>优先补图鉴；无合格目标时可追预计必出的可捕获候选，不额外用果。</small><span aria-hidden="true">›</span></button></details>
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
@@ -731,7 +731,7 @@
     const dexLabel = hasShiny ? '闪光图鉴已收录' : '闪光图鉴未收录';
     const gain = s.shinyGain > 0 ? `<span class="pc-shiny-gain" title="抓到此精灵后，沿最佳进化路径可新增 ${s.shinyGain} 项闪光图鉴；不是需要捕获的只数">${s.collection?.registered ? '进化补图鉴' : '可补图鉴'} ${s.shinyGain} 项</span>` : s.collection?.registered ? '<span class="pc-probability">已登记 · 可重复追踪</span>' : '';
     const bonus = s.shinyBonusGain === undefined ? '' : `<span class="pc-probability" title="沿进化路径可新增的闪光属性图鉴进度，已扣可进化库存；并非立即提高路闪概率">${bonusLabel(s.shinyBonusGain)}</span>`;
-    const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">候选 ${(s.probability * 100).toFixed(1)}%</span>` : '';
+    const probability = s.probability < 1 ? `<span class="pc-probability" title="游戏随机决定进化阶段，此处为该阶段概率">遇到本形态 ${(s.probability * 100).toFixed(1)}%</span>` : '';
     const stages = (s.stageCandidates || []).filter(p => p.probability > 0);
     const familyText = stages.length > 1 ? stages.map(p => `${root.PC_DATA[p.id]?.n || '#' + p.id} ${(p.probability * 100).toFixed(1)}%${p.veiled ? '（暂不可捕获）' : ''}`).join(' / ') : '';
     const family = familyText ? `<span class="pc-row-family" title="当前路线家族候选：${escape(familyText)}。进化阶段随机，捕获结论仅对实际出现的阶段适用。">${s.deferred ? '当前家族候选（临近复核）' : '家族候选'}：${escape(familyText)}</span>` : '';
@@ -755,7 +755,7 @@
       return `<article class="pc-quick-plan" data-pcg-key="exact:${s.id}:${escape(s.K??'')}:${escape(fruit?.keys.join(',')||'route')}" data-active="${!!active}">
         <details class="pc-quick-details"><summary class="pc-quick-title" aria-label="查看${escape(s.name)}路线详情">${omitThumb?'':(root.PCG_MON_VISUALS?.thumb?.(s.id,true,true)||'')}<strong class="pc-row-name-text">${escape(s.name)}</strong><b>${number(Math.max(0,distance))} 场后</b></summary>
         <small>${escape(dexLabel)} · ${escape(outcome.reason||outcome.label)}</small>${probability}${family}</details>
-        <span class="${fruit?'pc-quick-cost':'pc-road-no-extra-fruit'}">${escape(cost)}</span><span class="pc-quick-info">${escape([chapter,hint].filter(Boolean).join(' · '))}</span>
+        <span class="${fruit?'pc-quick-cost':'pc-road-no-extra-fruit'}">${escape(cost)}</span><span class="pc-quick-info">${escape([chapter,probability?'遇到本形态 '+(s.probability*100).toFixed(1)+'%（可能遇到同族）':'',hint].filter(Boolean).join(' · '))}</span>
         <button type="button" class="pc-row pc-quick-start" data-id="${s.id}" aria-pressed="${!!active}" data-outcome="${escape(fruit?'fruit':outcome.state)}"
           ${fruit?'data-fruit-plan="1"':''} ${readOnly||active?'disabled aria-disabled="true"':''}><span class="pc-row-start">${escape(action)}</span></button></article>`;
     }

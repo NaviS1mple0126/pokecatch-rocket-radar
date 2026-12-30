@@ -17,9 +17,14 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false,roadQuietHoldout=false,berrySourceFixture=null,candySourceFixture=null,roadFamilyProbe=false,xpSourceFixture=false,roadHabitatProbe=false}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
- const raw=fs.readFileSync(file),sha=crypto.createHash('sha256').update(raw).digest('hex');assert(hashes.has(sha),'非审查原包不执行');
+ const original=fs.readFileSync(file),referenceSha=crypto.createHash('sha256').update(original).digest('hex');assert(hashes.has(referenceSha),'非审查原包不执行');
+ assert([candySourceFixture,berrySourceFixture,xpSourceFixture].filter(Boolean).length<=1,'不得叠加原包执行变异');
+ let raw=candySourceFixture?require('./candy-source-fixtures.cjs').fixtureBytes(original,candySourceFixture):berrySourceFixture?require('./berry-source-fixtures.cjs').fixtureBytes(original,berrySourceFixture):original;
+ if(xpSourceFixture){assert.equal(xpSourceFixture,true);assert(!berrySourceFixture);let text=raw.toString('utf8');for(const [a,b] of [['XP_SCALE:3','XP_SCALE:4'],['RANK_XP:1.5','RANK_XP:2'],['johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35','johto:1.5,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35']]){assert.equal(text.split(a).length,2);text=text.replace(a,b);}raw=Buffer.from(text);}
+ const sha=candySourceFixture||berrySourceFixture||xpSourceFixture?crypto.createHash('sha256').update(raw).digest('hex'):referenceSha;
+
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
  const run=(src)=>vm.runInContext(src,c,{timeout:60000,displayErrors:false});
  const read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -66,6 +71,10 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  }
 
  c.raw=new TextDecoder('utf-8',{fatal:true}).decode(raw);c.save=JSON.stringify(fixture);c.build=sha.slice(0,10);
+ if(roadQuietHoldout){
+  assert(originalBusiness&&fullModules&&!cloudMigration,'静默进章仅允许固定原包的封闭变异');
+  c.raw=roadQuietHoldoutSource(c.raw);
+ }
  if(sdkLifecycle){
   assert(cloudMigration&&originalBusiness&&fullModules);
   const vendor=fs.readFileSync(sdkLifecycle);assert.equal(crypto.createHash('sha256').update(vendor).digest('hex'),'8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7');
@@ -90,6 +99,23 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
   }
  }
 
+ if(roadHabitatProbe){
+  assert(originalBusiness&&fullModules);
+  const at=c.raw.indexOf('.HABITATS?.[',900000),end=c.raw.indexOf('.Adventure={ensure:',at);
+  assert(at>0&&end>at);
+  const ex=c.raw.slice(end,end+18000).match(/zonePool:([\w$]+),condsNow:/),start=c.raw.indexOf('function '+ex[1]+'(',at),body=c.raw.slice(start,start+600);
+  const m=body.match(/\{const ([\w$]+)=([\w$]+)\([\w$]+\),[\w$]+=![\w$]+.*?let [\w$]+=\1\?([\w$]+)\(\1,/);
+  assert(m,'原生栖息地私有函数定位失败');const key='.Adventure={ensure:';assert.equal(c.raw.split(key).length,2);
+  c.raw=c.raw.replace(key,'.Adventure={__habitatRaw:'+m[2]+',__habitatPool:'+m[3]+',ensure:');
+ }
+ if(roadFamilyProbe){
+  assert(originalBusiness&&fullModules&&!officialEvolutionFreeze);
+  const proof=require('../native-prediction-contract.js').stageSource(c.raw);assert(proof,'真实原包野遇阶段函数未定位');
+  const a=c.raw.match(/const ([\w$]+)=\([\w$]+,[\w$]+\)=>\{const [\w$]+=[\w$]+\.STAGE_ODDS\.slice\(0,/),b=c.raw.slice(a.index,a.index+680).match(/const ([\w$]+)=([\w$]+)\([\w$]+,[\w$]+,[\w$]+\);return [\w$]+\(\1,!0,([\w$]+)\(\1\)\)/);
+  assert(a&&b);const k='.Adventure={ensure:';assert.equal(c.raw.split(k).length,2);
+  // 测试专用出口：两个未修改的原生私有函数，既不重写算法，也不替换原生 Game.random。
+  c.raw=c.raw.replace(k,'.Adventure={__familyChain:'+b[2]+',__familyOdds:'+b[3]+',ensure:');
+ }
  if(officialEvolutionFreeze){
   assert(originalBusiness&&fullModules&&!cloudMigration,'官方冻结仅用于原样独立副本');
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(c.raw),lock=f&&C.evolutionFreezeAnchor(c.raw,f.game.aliases[0]);
@@ -101,9 +127,23 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  const startup=fullModules?(officialEvolutionFreeze?'(()=>{const x=PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw);if(!x.endsWith("}()})();"))throw Error("冻结探针启动锚点变化");return x.slice(0,-8)+officialFreezeHook+x.slice(-8)})()':'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)'):'raw';
  run('specializeRaid=x=>x;const runtime=boot('+startup+',save);runtime.restore(save);');
  if(clockFixture)run('globalThis.localStorage={getItem:key=>runtime.getSaveRaw(key)}');
- return {sha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))},
+ return {sha,referenceSha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))},
   // Promise jobs are drained by the same isolated VM. No host callbacks/objects are supplied.
   startAsync(source){run('globalThis.__historyAsync=null;Promise.resolve().then(()=>('+source+')).then(v=>{globalThis.__historyAsync=JSON.stringify({value:v})},e=>{globalThis.__historyAsync=JSON.stringify({error:String(e?.stack||e)})})');},
   finishAsync(){const answer=run('globalThis.__historyAsync');assert(answer,'隔离异步操作未完成');const r=JSON.parse(answer);assert(!r.error,r.error);return r.value;}};
 }
-module.exports={openHistoricalGame};
+// 单一固定生成器只改指定的原生形参/局部、图鉴展示句和市场费率/购买次数。调用者不可传入代码，
+ // VM 仍先验证官方原始摘要。原生 Game、Adventure 和内存 Storage 回执均不使用玩家存档。
+function roadQuietHoldoutSource(source){
+ require('../native-prediction-contract.js');const contract=require('../native-padding-contract.js'),p=contract.quietProof(source);assert(p);
+ const tail=p.path.Adventure.setChapter.tail,match=/^function [\w$]+\(([\w$]+)\)\{const ([\w$]+)=/.exec(tail);
+ assert(match);const end=tail.indexOf('}function ')+1;assert(end>0&&end<1000);
+ const original=tail.slice(0,end),[arg,state]=match.slice(1);
+ assert(!source.includes('rocketQuietHoldout'));const re=id=>new RegExp('(?<![\\w$.])'+id.replace(/\$/g,'\\$')+'(?![\\w$])','g');
+ const renamed=original.replace(re(arg),'rocketQuietHoldoutChapter').replace(re(state),'rocketQuietHoldoutState');
+ const result=source.replace(original,renamed).replace(/,flavor:"[^"\\]{1,500}",learn:/,',flavor:"Pokédex – texte de vérification.",learn:').replace(',MARKET:{OPEN:!1,TAX:.3,FLAT:[5e4,15e4,5e5],SHINY_FLAT:[5e5,1e6,25e5],BUYS:3,',',MARKET:{OPEN:!1,TAX:.25,FLAT:[30000,120000,400000],SHINY_FLAT:[4e5,8e5,2e6],BUYS:4,');
+ const changed=result.replace('STAGE_ODDS:[70,25,5]','STAGE_ODDS:[15,80,5]');
+ assert.notEqual(changed,result);
+ assert(result.includes('rocketQuietHoldoutChapter')&&result.includes('rocketQuietHoldoutState')&&result.includes('texte de vérification')&&result.includes('TAX:.25,'));return changed;
+}
+module.exports={openHistoricalGame,roadQuietHoldoutSource};

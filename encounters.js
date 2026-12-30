@@ -121,6 +121,9 @@
   function create(save, now = Date.now()) {
     const date = new Date(now), hour = date.getHours();
     const adv = save.adv || {};
+    // 离线旧快照沿用随包基线；实时桥明确给出 null 表示规则/输入待核实。
+    const w=adv.stageOdds,stageOdds=w===undefined||w==='baseline'?data.stageOdds:Array.isArray(w)&&w.length===3&&w[0]>0&&w.every(n=>Number.isFinite(n)&&n>=0&&n<=1000000)?w:null;
+    const shapeWeights=n=>n===1?[1]:stageOdds?.slice(0,n);
     const forcedDay = !!data.chapters[adv.chapter]?.day && !(adv.unlocked > adv.chapter);
     const phase = forcedDay ? 'day' : hour >= 20 || hour < 8 ? 'night' : hour >= 10 ? 'day' : 'morning';
     const phaseIndex = { morning: 0, day: 1, night: 2 }[phase];
@@ -233,8 +236,25 @@
       }
       return pool.concat(extra);
     }
+    // 仅采用受核实的同栖息地、同物种键基础权重变化；其余动态表和新物种待单独适配。
+    const stamp=adv.habitatStamp,live=save.nativeHabitats,habitatRows=new Map();
+    function nativeHabitat(key){if(!habitatRows.has(key))habitatRows.set(key,resolveHabitat(key));return habitatRows.get(key);}
+    function resolveHabitat(key){
+      const original=raw.habitats[key],row=live?.[key];if(!stamp)return original;
+      if(!original&&row===undefined)return undefined;
+      if(!stamp.available||!live||stamp.rejected)return false;
+      if(JSON.stringify(original)===JSON.stringify(row))return original;
+      if(!original||!row)return false;
+      const order=o=>JSON.stringify(Object.keys(o||{}).sort().map(k=>[k,o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])?order(o[k]):o[k]]));
+      if(order(original)===order(row))return original;
+      const {base:old,...rest}=original,{base:next,...newRest}=row;
+      if(!stamp.verified||order(rest)!==order(newRest)||JSON.stringify(Object.keys(old).sort())!==JSON.stringify(Object.keys(next).sort()))return false;
+      if(!Object.values(next).some(n=>n>0))return false;
+      return {...original,base:next};
+    }
     function habitat(node) {
-      const key = habitatKey(node), original = raw.habitats[key];
+      const key = habitatKey(node), original = nativeHabitat(key);
+      if(original===false)return false;
       if (!original) return null;
       let h = original;
       if (zoneMatches(data.safariDays.zone, key)) {
@@ -313,6 +333,7 @@
     function pool(node, ch) {
       if (poolCache.get(node)?.has(ch)) return poolCache.get(node).get(ch);
       const h = habitat(node);
+      if(h===false)return [];
       let result = h ? habitatPool(h, node, ch) : [];
       if (!result.length) {
         result = node.species?.length ? node.species.filter(id => !babies.has(id)).map(id => ({ id, min: node.lv[0], max: node.lv[1], w: 1 })) : rawPool(node.areas, ch, node.lv);
@@ -355,7 +376,7 @@
       return r * (dex && !caught ? dex.mult : 1);
     }
     function odds(chain, ch) {
-      const weights = data.stageOdds.slice(0, chain.length), sum = weights.reduce((s, w) => s + w, 0);
+      const weights = shapeWeights(chain.length), sum = weights.reduce((s, w) => s + w, 0);
       const weighted = chain.map((id, i) => ({ id, w: weights[i] / sum * multiplier(id, ch) }));
       return weighted.some(p => p.w > 0) ? weighted : chain.map((id, i) => ({ id, w: weights[i] / sum }));
     }
@@ -385,13 +406,20 @@
       if (myth && roll() < data.mythicalChance) return { id: myth.id, level: Math.min(100, myth.level + region(ch).offset), mythical: true };
       const original = pool(node, ch);
       if (!original.length) return null;
+      // 没有稀有/图鉴果时，阶段分布不会改变基础物种的抽取；还能给出单阶段结果。
+      // 若同链各阶段的加成相同，也无需阶段权重就能算该基础行的总权重。
+      let unknownPool=false;
       const weighted = original.map(p => {
-        const chain = evolveChain(p.id, p.max, ch), baseOdds = data.stageOdds.slice(0, chain.length), sum = baseOdds.reduce((s, w) => s + w, 0);
+        const chain = evolveChain(p.id, p.max, ch), baseOdds = shapeWeights(chain.length);
+        if(!baseOdds){const m=multiplier(chain[0],ch);if(chain.some(id=>multiplier(id,ch)!==m))unknownPool=true;return {...p,w:p.w*m};}
+        const sum = baseOdds.reduce((s, w) => s + w, 0);
         return { ...p, w: p.w * chain.reduce((s, id, i) => s + baseOdds[i] / sum * multiplier(id, ch), 0) };
       });
+      if(unknownPool)return null;
       const selected = pick(weighted.some(p => p.w > 0) ? weighted : original, roll());
       const level = selected.min + Math.floor(roll() * (selected.max - selected.min + 1));
-      const chain = evolveChain(selected.id, level, ch), options = odds(chain, ch);
+      const chain = evolveChain(selected.id, level, ch);if(!shapeWeights(chain.length))return null;
+      const options = odds(chain, ch);
       // 游戏进化阶段用独立 Math.random；多阶段时只能报告候选概率，不能声称唯一命中。
       const total = options.reduce((s, p) => s + p.w, 0) || 1;
       return { id: femaleAndPattern(chain[0], k), level, candidates: options.filter(p => p.w > 0).map(p => {
@@ -408,7 +436,7 @@
       // 重复捕获只增加计数时不应取消追踪，真正改变图鉴或地区收录才失效。
       const dex = Object.keys(save.dex || {}).sort((a, b) => +a - +b).map(id => [id,
         !!save.dex[id]?.shiny, Object.keys(save.dex[id]?.regs || {}).filter(r => save.dex[id].regs[r]).sort()]);
-      return contextKey = JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, now - (save.vivz?.at || 0) >= 30*86400000, zoneName(), save.mega?.s]);
+      return contextKey = JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), save.adv?.roadRate,stageOdds,adv.habitatStamp, phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, now - (save.vivz?.at || 0) >= 30*86400000, zoneName(), save.mega?.s]);
     }
     return { phase, season, day, slot, indoor, weather, nodes, pool, predict, habitat, habitatPool, rawPool, evolveChain, cacheKey };
   }

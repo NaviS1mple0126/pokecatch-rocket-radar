@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { legacyBoot:boot } = require('./hud-selection-fixture.cjs');
-const { load } = require('./helpers.cjs');
+const { load, save } = require('./helpers.cjs');
 const allLit = h => Object.fromEntries(Object.keys(h.ctx.PC_DATA).map(id => [id, { shiny: true }]));
 const scope = (h, value) => { const el = h.elements.get('pc-road-scope'); el.value = value; el.onchange({target:el}); h.tick(); };
 const rows = h => h.elements.get('pc-list').rows;
@@ -76,4 +76,61 @@ test('原特殊形态开关迁移为全部未登记，第三档刷新恢复且�
   assert.equal(refreshed.elements.get('pc-road-scope').value,'all');
   refreshed.setSave({...refreshed.snapshot(),trainer:{id:888,since:1}});refreshed.tick();
   assert.equal(refreshed.elements.get('pc-road-scope').value,'bonus');
+});
+
+test('自动补图鉴无图鉴候选时兜底选必出、预测投球通过且不依赖用果的路闪，仍保留候选筛选',()=>{
+ const h=boot({empty:true}),c=h.ctx;
+ const capture=row=>({state:row.id===10?'flee':'catch',withoutBerry:row.id!==25,dependency:row.id===25,weight:1});
+ c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>capture(row);
+ const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+ assert.deepEqual(h.selected(),['1']);assert.equal(h.elements.get('pc-road-scope').value,'bonus');
+ assert.equal(h.elements.get('pc-outside-filter-target').hidden,false);
+ assert.match(h.elements.get('pc-track').innerHTML,/暂无补图鉴候选/);
+ h.tick();assert.deepEqual(h.selected(),['1'],'不应每次刷新丢弃兜底目标');
+ assert.deepEqual(h.actions,[]);
+ h.elements.get('pc-road-task-stop').onclick();h.tick();assert.equal(h.elements.get('pc-auto-track').checked,false);
+ assert.deepEqual(h.selected(),[]);assert.deepEqual(h.actions,[]);
+});
+test('兜底不选随机形态、果效依赖、脱球、无安全路线或不匹配显式名称／稀有度',()=>{
+ const c=load(),s=save();s.adv.capture={on:true,shiny:true};
+ const C=c.PCG_ROAD_DISPLAY_PLAN,K=200,base=100;
+ function row(id,probability=1,entryK=198){return {id,name:c.PC_DATA[id].n,rate:255,probability,chId:0,j:K-entryK,entryK,collection:{held:1}};}
+ c.PCG_CAPTURE_OUTCOME.evaluate=(_s,r)=>({state:r.id===10?'flee':'catch',withoutBerry:r.id!==25,dependency:r.id===25,weight:1});
+ const odds=c.PCG_ACTUAL_ODDS.create(s),a=[row(1,.5),row(10),row(25),row(4,1,99)];
+ assert.equal(C.fallbackRow(a,base,K,s,odds),null);
+ const good=row(1);assert.equal(C.fallbackRow([...a,good],base,K,s,odds).id,1);
+ assert.equal(C.fallbackRow([good],base,K,s,odds,{name:'绝不匹配'}),null);
+ assert.equal(C.fallbackRow([good],base,K,s,odds,{tier:'unknown'}),null);
+ s.adv.capture.shiny=false;assert.equal(C.fallbackRow([good],base,K,s,odds),null);
+});
+
+test('规划扫描先补图鉴，若没有则选最近有必出可捕获路线的闪点，保留已锁定目标',()=>{
+ const c=load(),s=save();s.adv.capture={on:true,shiny:true};
+ const base=100,scan={merged:[{gap:20,tier:0},{gap:30,tier:0},{gap:40,tier:0}]};
+ const odds={next:({merged})=>merged[0],eligible:()=>true};
+ c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row,K)=>({state:K===120&&row.id!==10?'flee':'catch',withoutBerry:true,dependency:false});
+ let missing=25;
+ const inventoryFor=()=>({inspect:id=>({registered:id!==missing,held:0,gain:Number(id===missing)}),bonusGain:id=>Number(id===missing)});
+ function row(id,K){return {id,name:c.PC_DATA[id].n,rate:255,probability:1,chId:0,j:2,entryK:K-2};}
+ const routingFor=h=>({species:[row(h.gap===20?1:h.gap===30?4:25,base+h.gap)]});
+ const args={save:s,base,scan,odds,includeNonBonusForms:'bonus',allowFallback:true,routingFor,inventoryFor};
+ assert.equal(c.PCG_ROAD_DISPLAY_PLAN.planNext(args).next.gap,40,'优先后续可补图鉴目标');
+ missing=999;
+ assert.equal(c.PCG_ROAD_DISPLAY_PLAN.planNext(args).next.gap,30,'跳过首个不能捕获的点');
+ assert.equal(c.PCG_ROAD_DISPLAY_PLAN.planNext({...args,allowFallback:false}).next.gap,20);
+ assert.equal(c.PCG_ROAD_DISPLAY_PLAN.planNext({...args,track:{id:25,K:140,manual:true,fixedTarget:true}}).next.gap,40);
+});
+
+test('兜底实际入图后须等结算再选下一闪点，错误个体或没有原生入包证据则停止',async()=>{
+ for(const settled of [true,false]){
+  const h=boot({empty:true}),c=h.ctx;
+  c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:row.id===1?'catch':'flee',withoutBerry:true,dependency:false,weight:1});
+  const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+  assert.deepEqual(h.selected(),['1']);
+  h.setSave({...h.snapshot(),wildN:197});h.tick();await new Promise(setImmediate);h.tick();
+  assert.deepEqual(h.actions,[0]);assert.match(h.elements.get('pc-track').innerHTML,/已进图|已确认重新开始/);
+  h.setSave({...h.snapshot(),wildN:201,mons:settled?[{id:1,uid:'repeat-verified',shiny:true,wk:200}]:[]});h.tick();
+  if(settled){assert.equal(h.elements.get('pc-auto-track').checked,true);await new Promise(setImmediate);h.tick();assert.deepEqual(h.selected(),['1']);assert.match(h.elements.get('pc-track').innerHTML,/400/);assert.deepEqual(h.actions,[0,s.adv.chapter]);}
+  else{assert.equal(h.elements.get('pc-auto-track').checked,false);assert.match(h.elements.get('pc-capture-last').textContent,/待确认/);assert.deepEqual(h.actions,[0]);}
+ }
 });

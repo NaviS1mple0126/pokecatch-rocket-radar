@@ -25,14 +25,14 @@ test('切换查询或账号立即丢弃旧批次，失败闪点不跳过也不�
  let fail=true;const b=browserFixture(K=>{if(K===300&&fail)throw Error('offline route');return K===400?[route(67001,K)]:[];});
  b.api.selectExact(67001,b.scope);assert.match(b.result().status,/计算失败.*待核实/);assert.ok(!b.reads.includes(400));fail=false;b.get('pc-road-find').onclick();assert.equal(b.result().view.K,400);
 });
-test('同形态直追优先；较早用果单独展示，不把随机形态或试算当授权',()=>{
+test('同形态直追优先；随机候选可直接点选，预览不等于授权',()=>{
  const h=browserFixture(K=>K===600?[route(67001,K)]:K===300?[route(67001,K,.25)]:[],K=>K===200?[{track:route(67001,K),keys:['enigma-berry']}]:[]);
  h.api.selectExact(67001,h.scope);h.timers.shift()();assert.equal(h.result().view.K,600);assert.match(h.get('pc-road-query-fruit').textContent,/提前 400 场/);
  assert.equal(h.get('pc-road-query-fruit').hidden,false);h.get('pc-road-query-fruit').onclick();assert.equal(h.result().view.K,200);
  const random=browserFixture(K=>K===300?[route(67001,K,.25)]:[route(67002,K)]);
  random.api.selectExact(67001,random.scope);while(random.timers.length)random.timers.shift()();
- assert.match(random.result().status,/仅找到随机阶段/);assert.equal(random.result().view.raw[0].safe,false);
- random.get('pc-road-query-random').onclick();assert.equal(random.result().view.K,300);assert.equal(random.result().allowRandom,true);
+ assert.match(random.result().status,/可直接追踪所选形态/);assert.equal(random.result().view.raw[0].safe,true);
+ assert.equal(random.get('pc-road-query-random').hidden,true);assert.equal(random.result().view.K,300);assert.equal(random.result().allowRandom,true);
 });
 test('无结果收藏不创建任务授权；存档推进后丢弃已过期的结果',()=>{
  const h=browserFixture(K=>K===200?[route(67001,K)]:[]);h.api.selectExact(67001,h.scope);assert.equal(h.result().view.K,200);
@@ -432,4 +432,79 @@ test('默认隐藏未知和脱球，开启后折叠只读；失效定向目标�
   assert.match(card(), /data-target-id="1".*目标 K 200/);
   assert.deepEqual(h.selected(), ['1']);
   assert.deepEqual(h.actions, []);
+});
+
+async function familyHud(initial=.3) {
+  const weights=[{id:704,probability:(1-initial)*.8},{id:705,probability:initial},{id:706,probability:(1-initial)*.2}];
+  let blocked=false;
+  const h=boot({setup(ctx){
+    ctx.PCG_ROUTING.build=(_s,_base,k)=>weights.map(({id,probability})=>({...route(id,k,probability),name:ctx.PC_DATA[id].n}));
+    const before=ctx.PCG_ENCOUNTERS.create;
+    ctx.PCG_ENCOUNTERS.create=s=>({...before(s),predict:()=>({candidates:weights})});
+    ctx.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:blocked&&row.id===705?'flee':'catch',weight:1,label:'合成投球判定'});
+  }});
+  const get=id=>h.elements.get('pc-'+id);
+  await new Promise(setImmediate);h.tick();get('road-browse-all').onclick();h.tick();
+  return {h,get,block:()=>{blocked=true;},change:p=>{weights[1].probability=p;weights[0].probability=(1-p)*.8;weights[2].probability=(1-p)*.2;}};
+}
+test('黏美儿：直接从全部候选点名锁定 705，不用搜索或开启随机模式',async()=>{
+  const {h,get}=await familyHud(),row=get('list').rows.find(x=>x.dataset.id==='705');assert.ok(row&&!row.disabled);
+  assert.equal(get('auto-track').checked,false);row.onclick();h.tick();
+  assert.equal(get('auto-track').checked,true,get('selection-note').textContent);
+  assert.match(get('track').innerHTML,/黏美儿/);assert.deepEqual(h.selected(),['705']);
+  assert.equal(get('road-search').value||'','');assert.deepEqual(h.actions,[]);
+});
+test('黏美儿：旧候选的投球条件改变或换账号，点击不能启动或消耗',async()=>{
+  for(const why of ['ball','account']){
+    const {h,get,block}=await familyHud(),row=get('list').rows.find(x=>x.dataset.id==='705');assert.ok(row&&!row.disabled);
+    if(why==='ball')block();else{const s=h.snapshot();h.setSave({...s,trainer:{...s.trainer,id:'other'}});}
+    row.onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.selected(),[]);assert.deepEqual(h.actions,[]);
+  }
+});
+test('实际遭遇计算：K48977 两条原生路线的黏美儿阶段概率不同，只承认目标入包',()=>{
+  const now=Date.UTC(2026,11,29,12),K=48977,base=48962;
+  class TestDay extends Date{static now(){return now;}getHours(){return this.getUTCHours();}getFullYear(){return this.getUTCFullYear();}getMonth(){return this.getUTCMonth();}getDate(){return this.getUTCDate();}}
+  const c=load({Date:TestDay}),s=save({wildN:base,items:{},mons:[],buffs:{capture:{key:'golden-razz-berry',until:now+3600000}},adv:{chapter:0,unlocked:101,gifts:{},badges:[],capture:{on:true,shiny:true}}});
+  const e=c.PCG_ENCOUNTERS.create(s,now),od=c.PCG_ACTUAL_ODDS.create(s,now),tier=c.PCG_ROAD_SHINY.tierOf(c.PCG_ROAD_SHINY.wildRoll(s,K));
+  assert.equal(tier,0);const r=c.PCG_ROUTING.build(s,base,K,e,ch=>od.eligible(ch,tier)).find(x=>x.id===705);
+  assert.equal(r.name,'黏美儿');assert.equal(r.chId,94);assert.equal(r.entryK,48967);
+  assert.equal(r.probability,14/19);assert.ok(r.routes.some(x=>x.chId===91&&x.probability===5/19));
+  const capture=c.PCG_CAPTURE_OUTCOME.evaluate(s,r,K,od),ui=c.PCG_HUD_UI.candidate({...r,captureOutcome:capture},{chapter:'测试',need:5});
+  assert.equal(capture.state,'catch');assert.match(ui,/遇到本形态 73.7%/);
+  const track={id:705,K,scope:c.PCG_BERRIES.scope(s),captureBefore:c.PCG_CAPTURE_OUTCOME.snapshot(s,{id:705,K})};
+  const sibling={id:706,wk:K,shiny:true,uid:'sibling'},final={...s,wildN:K+1,mons:[sibling]};
+  c.PCG_CAPTURE_OUTCOME.observeEncounter(track,{...s,adv:{...s.adv,battle:{wk:K,enemies:[sibling]}}});
+  assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(track,final).stop,true);assert.match(c.PCG_CAPTURE_OUTCOME.roundResult(track,final).text,/黏美龙（非目标）/);
+  assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult({...track,actualEncounter:null},{...final,mons:[]}).stop,true);
+  assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(track,{...final,mons:[{...sibling,id:705,wk:K-1}]}).stop,true);
+  assert.equal(c.PCG_CAPTURE_OUTCOME.roundResult(track,{...final,mons:[{id:705,shiny:true,wk:K,uid:'new-target'}]}).stop,false);
+});
+test('确切查询的随机需果候选在无果方案前只展示试算，不扩大自动补图鉴选择',()=>{
+  const h=browserFixture(k=>k===500?[route(705,k)]:[],k=>k===200?[{track:route(705,k,.3),keys:['enigma-berry'] }]:[]);
+  h.api.selectExact(705,h.scope);h.timers.shift()?.();
+  assert.equal(h.result().view.K,500);assert.equal(h.result().allowRandom,false);
+  h.get('pc-road-query-fruit').onclick();assert.equal(h.result().view.K,200);assert.equal(h.result().allowRandom,true);
+  h.get('pc-road-query-direct').onclick();assert.equal(h.result().allowRandom,false);
+});
+
+test('同一已有预约点选概率路线只更新该物种的意图，不清空基线或重置回执',()=>{
+ const h=reservationFixture();assert.ok(h.select());const record=h.api.record,before=plain(record.before);
+ const proposal={...route(h.id,h.K,.25),scope:h.scope,tier:0,keys:['enigma-berry'],fixedTarget:true,allowRandom:true};
+ record.armed=true;assert.ok(h.api.select(proposal,h.current(),h.current().wildN));assert.equal(record.allowRandom,false);
+ record.armed=false;assert.ok(h.api.select(proposal,h.current(),h.current().wildN));assert.equal(record.allowRandom,true);
+ assert.equal(h.api.record,record);assert.deepEqual(plain(record.before),before);assert.deepEqual(plain(record.keys),['enigma-berry']);assert.equal(record.count,0);
+});
+
+test('无果名单点击：已明确接受概率则实时重算，不因阶段概率变化反复让玩家确认',async()=>{
+ for(const [before,after,allowed] of [[.3,.25,true],[.3,1,true],[.3,0,false],[1,.25,false]]){
+   const {h,get,change}=await familyHud(before),row=get('list').rows.find(x=>x.dataset.id==='705');assert.ok(row&&!row.disabled);
+   change(after);row.onclick();h.tick();assert.equal(get('auto-track').checked,allowed,`${before}→${after}:`+get('selection-note').textContent);
+   assert.deepEqual(h.selected(),allowed?['705']:[]);assert.deepEqual(h.actions,[]);
+ }
+});
+test('仅限原授权用果：同精度浮点误差或更好的阶段机会不阻断，显著变差、可能落空或无效数值须重选',()=>{
+ const {acceptsManualChance:ok}=load().PCG_ROAD_DISPLAY_PLAN;
+ for(const after of [.2999999999999999,.3001,.4,1])assert.equal(ok(.3,after,true),true);
+ for(const after of [.2,0,NaN,Infinity,1.1])assert.equal(ok(.3,after,true),false);
+ assert.equal(ok(1,.9999999999,true),false);assert.equal(ok(.3,.2,false),true);
 });

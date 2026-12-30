@@ -88,3 +88,32 @@ if(process.env.PCG_PADDING_NATIVE_DIR)test('三份已审核原生构建实际调
 
  }
 });
+
+test('页面身份未就绪时后台垫步不借冒险页，恢复后正常重开',()=>{
+ const {harness}=require('./native-navigation-harness.cjs');
+ for(const page of [undefined,null,'', ' ',42,{},false]){
+  const h=harness({build:'a1d85fb417'});h.namespace.App.current=page;
+  const paused=h.bridge.commit(1,()=>true,()=>true,'opening');
+  assert.equal(paused.clicked,false);assert.equal(paused.wait,true);assert.match(paused.reason,/页面身份/);
+  assert.deepEqual(h.calls,[]);assert.equal(h.get().adv.chapter,1);
+  h.namespace.App.current='adventure';
+  assert.equal(h.bridge.commit(1,()=>true,()=>true,'opening').clicked,true);assert.deepEqual(h.calls,[['restart',1]]);
+ }
+});
+
+test('外围数值合同仅归一化有界字面量，执行时必须匹配同一真实原生配置',()=>{
+ const source='t.CONFIG={SHINY_STAT_BONUS:.1,SHINY_RATE:1/4096,SHINY_STAT_BONUS:.1,XP_GROWTH_FROM:10,XP_SCALE:4,REGION_XP:{},RANK_MAX:5,RANK_STAT:1.15,RANK_XP:2,STAGE_ODDS:[70,25,5],TRAINER_ITEM_EVO_LEVEL:30}';
+ const p=C.independentNumbers(source);
+ assert.ok(p?.changed);assert.deepEqual(p.values,{base:1/4096,scale:4,rankXp:2,stage:[70,25,5]});
+ const text=C.independentProjection(source,p,true);assert.match(text,/SHINY_RATE:1\/2048/);assert.match(text,/XP_SCALE:3/);assert.match(text,/RANK_XP:1.5/);
+ assert.match(text,/RANK_MAX:5,RANK_STAT:1.15/);
+ for(const [a,b] of [['1/4096','1/0'],['XP_SCALE:4','XP_SCALE:0'],['RANK_XP:2','RANK_XP:Math.random()'],['XP_SCALE:4','XP_SCALE:1001']])assert.equal(C.independentNumbers(source.replace(a,b)),null,a);
+ assert.equal(C.independentProjection(source+source,p,true),null);
+ const ns={CONFIG:{SHINY_RATE:1/4096,XP_SCALE:4,UNDERGROUND:{RANK_XP:2},STAGE_ODDS:[70,25,5]}};
+ assert.equal(C.independentRuntime(ns,p.values),true);
+ for(const [o,k,v] of [[ns.CONFIG,'SHINY_RATE',1/2048],[ns.CONFIG,'XP_SCALE',3],[ns.CONFIG.UNDERGROUND,'RANK_XP',1.5],[ns.CONFIG.STAGE_ODDS,0,15]]){
+  const old=o[k];o[k]=v;assert.equal(C.independentRuntime(ns,p.values),false,k);o[k]=old;
+ }
+ Object.defineProperty(ns.CONFIG,'XP_SCALE',{get(){throw Error('不应执行 getter')}});
+ assert.equal(C.independentRuntime(ns,p.values),false);
+});

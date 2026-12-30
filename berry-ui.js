@@ -43,6 +43,14 @@
         d.berryReserve&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0&&auto.configure(d.berryReserve,{reserve:Number(v)}))changed();
     };
     $('pc-berry-list').onclick=e=>{const key=e.target?.dataset?.berryReset;if(key){const result=auto.reset(key,e.isTrusted===true);if(result&&typeof result.then==='function')result.then(()=>changed());else if(result)changed();}};
+    const go=$('pc-berry-go-bag');if(go)go.onclick=e=>{
+      if(!e.isTrusted||go.hidden||root.PCG_MAP_ACTIONS?.hasModal?.())return;
+      const doc=root.document,ready=el=>el&&!el.disabled&&!el.hidden&&el.getClientRects().length;
+      if(!doc.querySelector('#screen-adventure.active')){
+        const side=doc.querySelector('#side [data-screen="adventure"]'),link=ready(side)?side:doc.querySelector('#tabs [data-screen="adventure"]');if(ready(link))link.click();
+      }
+      if(doc.querySelector('#screen-adventure.active')){const fold=doc.querySelector('#bag-panel.folded .zone-head');if(ready(fold))fold.click();}
+    };
     $('pc-berry-stop').onclick=()=>{auto.clear();changed();};
   }
   root.PCG_BERRY_UI = { render, remaining, update, bind };

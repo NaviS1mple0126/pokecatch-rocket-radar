@@ -114,3 +114,34 @@ test('候选行家族阶段使用该路线已生成的概率；跨场只读显�
  const next=b.species.find(r=>r.id===1);assert.deepEqual(clean(c.PCG_ROUTING.stageCandidates(next)).map(v=>v.id),[1,next.j<2?3:10]);
  assert.equal(c.PCG_ROUTING.stageCandidates({...next,routes:clean(next.routes)}),undefined,'无同一原生路由对象时不会套用旧显示证据');
 });
+
+test('纯展示窗口不与执行共享可变对象：复制、回退、越过落点、不同K与自然路线均按实时输入计算',()=>{
+  const c=load(),api=c.PCG_ROUTING,s=save({adv:{chapter:0,unlocked:0}});
+  const node={},engine={nodes:()=>[node,node,node,node],predict:()=>({id:1,level:11,candidates:[{id:1,probability:1}]})};
+  const [row]=api.build(s,100,110,engine);
+  for(const b of [98,100,106,107,108,109,110,111])for(const K of [undefined,109,110]){
+    const r={...row,K};
+    assert.deepEqual(clean(api.displayRoute(r,b,true)),clean(api.selectRoute(r,b,true)));
+  }
+  assert.ok(Object.isFrozen(row.routes)&&row.routes.every(Object.isFrozen));
+  const first=api.displayRoute(row,106,true);
+  first.entries.length=0;first.window.start=-1;row.window.end=-3;row.entries.length=0;
+  assert.deepEqual(clean(api.displayRoute(row,106,true)),clean(api.selectRoute(row,106,true)));
+  const natural={...row,routes:[...row.routes,{...row.routes[0],natural:true,entryK:106,j:4}]};
+  assert.equal(api.displayRoute(natural,106,true).natural,true);
+  assert.equal(api.displayRoute({...row,routes:[]},106,true),null);
+});
+
+test('单区加成只核对当前图鉴：多地区结构、异形/未知与原地库存变更保持实时',()=>{
+  const c=load(),api=c.PCG_ROAD_SHINY;
+  for(const regions of [{a:[1,2],b:[50,51]},[{key:'a',dex:[1,2]},{key:'b',ids:[50,51]}]]){
+    c.PCG_DEX_DATA={regions};
+    c.PC_ENCOUNTER_DATA={forms:[{base:2,id:20001}]};
+    const owned={1:true,20001:true};
+    const s={dex:new Proxy(owned,{get(o,k){assert.notEqual(k,'50');assert.notEqual(k,'51');return o[k];}})};
+    assert.deepEqual(clean(api.regionBonus(s,'a')),{key:'a',label:'a',complete:true,total:2,have:2,left:0,mult:2});
+    delete owned[20001];assert.equal(api.regionBonus(s,'a').mult,1);
+    assert.equal(api.regionBonus(s,'missing'),null);
+    assert.equal(api.regions({dex:owned}).length,2);
+  }
+});

@@ -80,8 +80,8 @@ function run(file){
  const t=attach(lab,fs.readFileSync(file),{holdout:true,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
    beforeProbeExpression:'(()=>{natureDOM.activate();T.App.__historyFreeze();return T.Game.tastesOpen()&&T.Tower.unlocked()&&Object.isFrozen(T.CONFIG.TOWER.SHOP);})()',
    probeExpression:"(PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10}),PCG_NATIVE_NAVIGATION.compatStatus())",ready:r=>r?.phase==='complete'});
- const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');assert(info.capabilities.some(x=>x.capability==='naturePurchase'&&x.state==='verified'),JSON.stringify(info));
- console.log(JSON.stringify({sha:lab.sha,transport:t,...lab.runJSON('('+scenario.toString()+')()')}));
+ const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');const shop=info.capabilities.find(x=>x.capability==='naturePurchase');assert(shop?.state==='verified'&&shop.access==='open-shop',JSON.stringify(shop));
+ console.log(JSON.stringify({sha:lab.sha,transport:t,diagnosticAccess:shop.access,...lab.runJSON('('+scenario.toString()+')()')}));
 }
 async function mutants(file){
  require('../native-evolution-proof-data.js');const C=require('../native-execution-compat.js'),crypto=require('node:crypto'),raw=fs.readFileSync(file);

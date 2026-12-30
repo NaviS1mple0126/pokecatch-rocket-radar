@@ -204,7 +204,7 @@ test('同源缓存请求头变化后自动复查，成功后无需再次调用�
 test('核验器并发已满只退避，不误报规则变化；诊断不会代为重新发起读取',async()=>{
  const x=env(fixture+'active'),ns=modules(),releases=[],f=x.C.bind(x.url,ns);
  let clock=1000,wake=null;x.e.Date={now:()=>clock};x.e.setTimeout=fn=>(wake=fn,1);x.e.clearTimeout=()=>{wake=null;};
- x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>null,xpProof:()=>null,registry:{egg:{nextStep:'显示'},padding:{nextStep:'重开'}}};
+ x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>null,xpProof:()=>null,registry:{egg:{kind:'read',nextStep:'显示'},padding:{kind:'write',nextStep:'重开'}}};
  x.e.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>new Promise(r=>{releases.push(r);})};
  const scans=[1,2,3].map(i=>{const b=Buffer.from(fixture+'busy'+i);return x.C.inspect(b,hash(b).slice(0,10));});
  await wait(()=>releases.length===3);
@@ -214,7 +214,7 @@ test('核验器并发已满只退避，不误报规则变化；诊断不会代�
  assert.equal(f.snapshot().capabilities[1].state,'idle');assert.equal(f.snapshot().capabilities[1].verifiedAt,null);
  releases.splice(0).forEach(finish=>finish(null));await Promise.all(scans);wake();
  await wait(()=>releases.length===1);releases[0](null);await wait(()=>f.snapshot().phase==='complete');
- assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,2);
+ assert.equal(f('egg',ns),latest);assert.equal(x.fetches.length,2);assert.equal(f.snapshot().capabilities[0].access,'read');assert.equal(f.snapshot().capabilities[1].access,undefined);
 });
 
 test('无关交易写核验尚未完成时，已有蛋结果和产蛋只读合同可先用，不继承培育屋执行权',async()=>{
@@ -234,4 +234,30 @@ test('普通撮合合同优先显示，不等待无关执行核验、也不授�
  await wait(()=>!!finish);const before=partials.slice();finish(null);await pending;
  assert.ok(before.some(p=>p.tradeRead?.speed==='nativeSpeed'));
  assert.ok(before.every(p=>!p.tradeExecute&&!p.withdraw&&!p.timing));
+});
+
+test('速度和进化按各自证据提前完成，另一项很慢或抛错不会阻断',async()=>{
+ for(const [slow,fail] of [['evo',false],['speed',false],['evo',true],['speed',true]]){
+  const x=env(fixture+'lanes'+slow+fail),p=[];let release,blocked=false;
+  const proof=(which,result)=>which!==slow?result:fail?Promise.reject(Error('单项失败')):new Promise(r=>{blocked=true;release=()=>r(result);});
+  x.e.PCG_NATIVE_PADDING_CONTRACT={scoped:()=>({owner:'fixture'}),speed:()=>proof('speed',{test:'speed'})};
+  x.e.PCG_NATIVE_EXECUTION_COMPAT={evolutionModules:()=>proof('evo',{test:'evolution'})};
+  const fastKey=slow==='evo'?'paddingSpeed':'evolutionSimpleRead';
+  const result=x.C.inspect(x.data,x.build,q=>p.push(asObj(q))).catch(e=>({error:String(e)}));
+  if(!fail){await wait(()=>blocked);await new Promise(r=>setTimeout(r,25));}
+  else await result;
+  const before=p.some(q=>q[fastKey]);release?.();const done=await result;
+  assert.equal(before,true,'不能等待 '+slow+' 才给另一项证据');
+  assert.ok(done[fastKey]);if(fail)assert.ok(!done[slow==='evo'?'evolutionSimpleRead':'paddingSpeed']);
+ }
+});
+test('独立静态证明超时后拒绝迟到结果，已证另一项不回收',async()=>{
+ const x=env(fixture+'lane-timeout'),timers=new Map(),p=[];let id=0,release;
+ x.e.setTimeout=(fn,ms)=>{assert.equal(ms,60000);timers.set(++id,fn);return id;};x.e.clearTimeout=n=>timers.delete(n);
+ x.e.PCG_NATIVE_PADDING_CONTRACT={scoped:()=>({owner:'fixture'}),speed:()=>({ok:true})};
+ x.e.PCG_NATIVE_EXECUTION_COMPAT={evolutionModules:()=>new Promise(r=>{release=r;})};
+ const result=x.C.inspect(x.data,x.build,q=>p.push(asObj(q)));
+ await wait(()=>!!release&&p.some(q=>q.paddingSpeed));await new Promise(r=>setImmediate(r));assert.equal(timers.size,1);
+ [...timers.values()][0]();const final=await result;release({late:true});await new Promise(r=>setImmediate(r));
+ assert.equal(final.paddingSpeed.ok,true);assert.equal(timers.size,0);assert.ok(!p.some(q=>q.evolutionSimpleRead));
 });

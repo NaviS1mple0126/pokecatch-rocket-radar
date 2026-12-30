@@ -111,7 +111,7 @@ function xpFixture(){
    XP_SCALE:3,XP_GROWTH_FROM:10,XP_GROWTH_EXTRA:1,REGION_XP:{johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35}};
  const n=vm.createContext({s,t:{STORY:root,CONFIG:cfg},cfg});vm.runInContext('let record;'+p.regionCache+'Object.assign(t.STORY,{'+p.byChapter+'});Object.defineProperties(cfg,Object.getOwnPropertyDescriptors({'+p.pace+'}));'+funcs+'t.Game={get S(){return s},xpForNext:xp,rankOf:rank,currentRegion:region};',n);
  const config='XP_GROWTH_FROM:10,XP_SCALE:3,REGION_XP:{johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35},XP_GROWTH_EXTRA:1,RANK_MAX:5,RANK_STAT:1.15,RANK_XP:1.5,PACE:{firstMin:10,lastMin:400,chapters:14},'+p.pace;
- const base=fixture(s),source=base.source.replace('const inventory=',funcs+'const inventory=').replace('getMon:pick,','getMon:pick,xpForNext:xp,rankOf:rank,currentRegion:region,')+config+';'+p.regionCache+p.byChapter;
+ const base=fixture(s),source=base.source.replace('const inventory=',funcs+'const inventory=').replace('getMon:pick,','getMon:pick,xpForNext:xp,rankOf:rank,currentRegion:region,')+';lib.CONFIG={'+config+'};'+p.regionCache+p.byChapter;
  return {s,ns:n.t,source};
 }
 test('经验独立合同：两个地区、多段成长、全阶级和上限、无效/更改参数；非执行真实数值回放',()=>{
@@ -125,9 +125,13 @@ test('经验独立合同：两个地区、多段成长、全阶级和上限、�
  for(const m of [{level:0,xp:0},{level:100,xp:0},{level:1,xp:30},{level:1,xp:0,rank:6}])assert.equal(home(m),null);
  ns.STORY.REGIONS[1].base=4;const overlapping=A.xpReader(ns,s),early={level:12,xp:0};assert.equal(overlapping(early).threshold,ns.Game.xpForNext(12,early));
  assert.equal(A.xpReader(ns,{}),null);ns.CONFIG.XP_SCALE=4;assert.equal(A.xpReader(ns,s),null);
- for(const [a,b] of [['.8*Math.pow(','.9*Math.pow('],['XP_SCALE:3','XP_SCALE:4'],['key===s.link.from','key===s.link.to'],['.RANK_XP**','.RANK_STAT**']]){
+ for(const [a,b] of [['.8*Math.pow(','.9*Math.pow('],['key===s.link.from','key===s.link.to'],['.RANK_XP**','.RANK_STAT**']]){
   assert.ok(source.includes(a));const changed=source.replace(a,b);assert.equal(A.xpProof(changed),null);assert.ok(A.ownedProof(changed));
  }
+ const adapt=A.xpProof(source.replace('XP_SCALE:3','XP_SCALE:4'));assert.ok(adapt);assert.ok(A.xpRuntime(ns,adapt));
+ const changedReader=A.xpReader(ns,s);assert.equal(changedReader({level:1,xp:3}).threshold,40);
+ assert.equal(A.xpRuntime(ns,proof),false);assert.equal(A.xpReader(ns,s),null);
+ for(const bad of ['XP_SCALE:0','XP_SCALE:-1','XP_SCALE:3+1','XP_SCALE:NaN'])assert.equal(A.xpProof(source.replace('XP_SCALE:3',bad)),null);
  const other=source.replace('sim&&find(key)||t.FriendLend','t.FriendLend');assert.ok(A.xpProof(other));assert.equal(A.ownedProof(source.replace('mon.uid===key','mon.id===key')),null);
 });
 test('原生地区表尾部的未开放世代只是装饰：不抹去糖果经验；异常条目仍不可用',()=>{

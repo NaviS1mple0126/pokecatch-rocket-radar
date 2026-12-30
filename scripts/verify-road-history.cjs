@@ -212,3 +212,5 @@ function run(file){const bytes=fs.readFileSync(file),sum=crypto.createHash('sha2
  console.log(JSON.stringify(output));return output;
 }
 if(require.main===module){assert.ok(process.argv[2]);for(const file of process.argv.slice(2)){const r=run(file);if(r.rng.unverified||r.pool.unverified||r.padding.unverified||r.pool.errors||r.pool.mismatch||r.pool.weatherMismatch||r.pool.nodeLevelMismatch||r.pool.stageMismatch||r.pool.buffStageMismatch)process.exitCode=1;}}
+// 仅供离线审查复用。
+module.exports = {PINS, extract, makeClosure, exported, propsData};

@@ -146,6 +146,122 @@ function receipt(ns,save,ch,entryK,scopeOf){
   return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(ns,save,scopeOf,project)===true;
 }
 
+// 普通精准进图不是垫步。只接受原生普通章节入口（含 go 的地图处理器）以及
+// 已审核过的完整执行代码；不主动调用可能触发提示/云请求的全局页头刷新。
+
+// 普通进章不掷家族阶段的 RNG；该权重只在后续野遇阶段应用。允许变更时仍要有当前
+// 原生阶段概率独立证明。三个正/非负有限数，首项大于零；不接受表达式或 getter。
+function quietStage(source){
+ const n='(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,8})?|\\.\\d{1,8}';
+ const m=one(source,new RegExp(',STAGE_ODDS:\\[('+n+'),('+n+'),('+n+')\\],TRAINER_ITEM_EVO_LEVEL:','g'));
+ if(!m)return null;
+ const w=m.slice(1,4).map(Number);if(w[0]<=0||w.some(v=>v<0||!Number.isFinite(v)||v>1000000))return null;
+ const changed=w.some((v,i)=>v!==[70,25,5][i]);
+ if(changed&&root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource(source)!=='ordinary-family-stage-v1')return null;
+ return {literal:m[0],changed};
+}
+// 仅兼容实际 CONFIG 中三个读数据的有限数值变化。保留字段名、结构、其他参数、
+// 原生调用链及所有闭包字节；尤其不归一化 HABITATS、捕获、经验消费、树果或保存规则。
+// 归一化只用于静默进章及续果的外围摘要，绝不成为糖果或其它写能力的证明。
+function independentNumbers(source){
+ try{
+  const n='(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,8})?|\\.\\d{1,8}',num='('+n+')';
+  const rate=one(source,/,SHINY_RATE:1\/([1-9][0-9]{0,8}),SHINY_STAT_BONUS:/g);
+  const xp=one(source,new RegExp(',XP_GROWTH_FROM:'+num+',XP_SCALE:'+num+',REGION_XP:', 'g'));
+  const rank=one(source,new RegExp(',RANK_MAX:'+num+',RANK_STAT:'+num+',RANK_XP:'+num+',','g'));
+  const stage=quietStage(source),cfg=one(source,/\b[A-Za-z_$][\w$]*\.CONFIG=\{/g);
+  if(!rate||!xp||!rank||!stage||!cfg||[rate,xp,rank].some(m=>m.index<cfg.index||m.index-cfg.index>40000))return null;
+  const values={base:1/+rate[1],scale:+xp[2],rankXp:+rank[3],stage:stage.literal.match(/\[([^\]]+)\]/)[1].split(',').map(Number)};
+  if(values.scale<=0||values.scale>1000||values.rankXp<=0||values.rankXp>10)return null;
+  const substitutions=[
+   [rate[0],',SHINY_RATE:1/2048,SHINY_STAT_BONUS:'],
+   [xp[0],xp[0].replace('XP_SCALE:'+xp[2]+',','XP_SCALE:3,')],
+   [rank[0],rank[0].replace('RANK_XP:'+rank[3]+',','RANK_XP:1.5,')],
+   [stage.literal,',STAGE_ODDS:[70,25,5],TRAINER_ITEM_EVO_LEVEL:']
+  ];
+  return {values,substitutions,changed:substitutions.some(([a,b])=>a!==b)};
+ }catch{return null;}
+}
+function independentProjection(text,p,includeStage){
+ if(!p||typeof text!=='string')return null;
+ for(const [a,b] of p.substitutions.slice(0,includeStage?4:3)){
+  const at=text.indexOf(a);if(at<0||text.indexOf(a,at+a.length)>=0)return null;
+  text=text.slice(0,at)+b+text.slice(at+a.length);
+ }
+ return text;
+}
+function independentRuntime(ns,p){
+ try{
+  const data=(o,k)=>{const d=Object.getOwnPropertyDescriptor(o,k);if(!d||!Object.hasOwn(d,'value'))throw Error('非原生数据');return d.value;};
+  const c=ns.CONFIG,stage=data(c,'STAGE_ODDS');
+  return !!p&&data(c,'SHINY_RATE')===p.base&&data(c,'XP_SCALE')===p.scale&&data(data(c,'UNDERGROUND'),'RANK_XP')===p.rankXp&&
+   Array.isArray(stage)&&stage.length===3&&p.stage.length===3&&p.stage.every((v,i)=>data(stage,i)===v);
+ }catch{return false;}
+}
+function quietProof(source,p=scoped(source)){
+ try{
+  if(!p)return null;
+  const marker=p.owner+'.Screens.map={',at=source.indexOf(marker),start=source.lastIndexOf('function(){const{$:',at);
+  const body=source.slice(start,at),click=shape(body,'@query(".mp-go[data-go]:not([disabled])",@host).forEach(@el=>@el.onclick=()=>@go(@el.dataset.go==="L"?"L":+@el.dataset.go))');
+  if(!click)return null;
+  const go=shape(body,'function @go(@chapter){@selected=0;const @state=@adv.state,@current=@story.leagueOf(@state.chapter),@league=@chapter==="L"?@story.leagueOf(@story.chaptersOf(@region).find(@row=>@story.CHAPTERS[@row].league)):null,@same=@chapter==="L"?!!@current&&!!@league&&@current[0]===@league[0]:@state.chapter===@chapter;@screen().goChapter(@same?@state.chapter:@league?@league[0]:@chapter)}',{go:click.go});
+  if(!go||!body.includes(','+go.adv+'='+p.owner+'.Adventure,'+go.screen+'=()=>'+p.owner+'.Screens.adventure,'))return null;
+  const appAt=source.indexOf('.App={refresh:'),appStart=source.lastIndexOf('function(){const{$:',appAt),appEnd=source.indexOf('},',appAt);
+  if(appStart<0||appEnd<appAt)return null;
+  const appExports=source.slice(appAt,appEnd+2),current=getter(appExports,'current');
+  const stage=quietStage(source);
+  const numbers=independentNumbers(source);
+  return current?Object.freeze({path:p,current,stageChanged:stage?.changed===true,numbers:numbers?.changed?numbers.values:null}):null;
+ }catch{return null;}
+}
+// 第三轮扩展只核实常用培育屋、地下通道、成就三页。特殊战斗/交易/谜题等不扩大。
+const quietOriginal=Object.freeze(['team','pokedex','shop','map']);
+const quietExtra=Object.freeze(['pension','underground','achievements']);
+const quietPage=page=>quietOriginal.includes(page)||quietExtra.includes(page);
+function quietRuntime(ns,proof){
+ try{
+  if(!proof||!runtime(ns,proof.path)||proof.numbers&&!independentRuntime(ns,proof.numbers))return false;
+  if(proof.stageChanged&&!root.PCG_NATIVE_PREDICTION_CONTRACT?.readStage(ns.CONFIG,'ordinary-family-stage-v1'))return false;
+  const current=Object.getOwnPropertyDescriptor(ns.App,'current');
+  if(!(current?.get&&!current.set&&Function.prototype.toString.call(current.get)===proof.current))return false;
+  const page=ns.App.current;
+  return !quietExtra.includes(page)||(proof.extraPages===true&&typeof ns.Screens?.[page]?.render==='function');
+ }catch{return false;}
+}
+// 后台垫步不能抢占玩家的活动页面；只允许已验证的同区原生 setChapter，地图页仍可正常操作。
+function backgroundPaddingReason(ns,c,request,page){
+ if(page==='bloc'){
+  let playing;try{playing=ns.Screens?.bloc?.playing?.();}catch{}
+  if(playing!==false)return '等待口味方块原生动画结算，不切换页面';
+ }
+ const c0=ns.STORY.regionOf(c.adv.chapter)?.key,c1=ns.STORY.regionOf(request.chapter)?.key;
+ if(page!=='map'&&(!c0||c0!==c1))return '跨区垫步需要原生地图确认，保留当前页面';
+ if(typeof ns.Adventure?.setChapter!=='function'&&page!=='map')return '原生后台垫步入口暂不可用，保留当前页面';
+ if(typeof ns.Adventure?.setChapter==='function'&&!ready(ns,c.save))return '等待原生存档活动权，保留当前页面';
+ return null;
+}
+function quietEnter(ns,c,request,scopeOf,hasModal){
+ const page=ns.App?.current,doc=root.document,game=ns.Game,ch=request.chapter;
+ if(!quietPage(page))return null;
+ const fail=reason=>({called:false,reason}),noReceipt=reason=>({called:true,save:null,reason});
+ // 读档冲突、不同地区背包和已有未结算战斗不适用静默进章。
+ if(!ready(ns,c.save)||c.adv.battle||c.adv.pending||c.adv.reward||c.adv.event||c.adv.zone||c.adv.league||c.adv.tower||
+   scopeOf(c.save)!==request.scope||!ns.STORY.regionOf(c.adv.chapter)?.key||ns.STORY.regionOf(c.adv.chapter).key!==ns.STORY.regionOf(ch)?.key)
+  return fail('等待当前原生状态与背包地区稳定后复核进图');
+ const focus=doc.activeElement,scroll=doc.scrollingElement?.scrollTop,windowScroll=root.scrollY;
+ // 地图本身需要更新章节标记；玩家正在操作地图时先让出，而不是重绘焦点。
+ if(page==='map'&&focus?.closest?.('#screen-map'))return fail('正在操作地图，等待后自动复核');
+ try{
+  if(ns.Adventure.setChapter(ch)!==true)return noReceipt('原生未确认进图，不重复提交');
+  if(game.S!==c.save||scopeOf(game.S)!==request.scope||!receipt(ns,game.S,ch,request.entryK,scopeOf))
+   return noReceipt('原生进图本地回执待核实，不重复提交');
+  // 地图与页头都交给原生事件/循环刷新；主动重绘可能触发排行榜请求、开发者提示或改变选择。
+  if(ns.App.current!==page||doc.activeElement!==focus||scroll!==doc.scrollingElement?.scrollTop||windowScroll!==root.scrollY||hasModal()||
+    !receipt(ns,game.S,ch,request.entryK,scopeOf))return noReceipt('原生进图后页面或回执变化，停止并核对');
+  return {called:true,quiet:true};
+ }catch{return noReceipt('原生原地进图状态待核对，不重复提交');}
+}
+
 // 进图之后 App.show 会刷新多页角标、奖励和提示，不可能安全忽略整页执行代码。
 // 所有游戏/界面闭包、全局别名、配置、调用关系与函数严格按原字节核实；
 // 仅允许被实际原生代码用于图像构图的三个数据字面量和文件尾注释变化。
@@ -185,6 +301,56 @@ async function cosmeticProfile(source){
     const sum=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
     return cosmeticPins[sum]||null;
   }catch{return null;}
+}
+// 普通精准进图单独的差异合同，不用于垫步、消费或交易。保留整个传递调用环境：
+// ensure 的 Mega 迁移、buildChapter 的地区库存、healTeam、save 的锁/云钩子均可能影响玩家。
+// 只排除已查明与该路径无关的变化；不能把“在游戏源码里找到了 setChapter”当作授权。
+const quietPins=Object.freeze({
+  'd04c0899ab6d91685487225e6b138e35e47519752fae53426fb36b9833827f78':'a01ad7ce1a',
+  '4ccbdcac59a44a00d13dcc7bb7c1486a72a36a5b177d675f8df084c721989251':'a1d85fb417',
+  '40520b2e6d290d8f9f7aee29ef873462cc330d1dacbe26b40900028bda7aaea9':'a8d6877e98',
+  'b72b8f54b72c5fe2daed7fb781fd986cf0b5460792a3def4d9a20dda4ba36b79':'ce02d6d06a'
+});
+function quietProjection(source,p=scoped(source)){
+ try{
+  const path=p&&quietProof(source,p);if(!path)return null;
+  let body=cosmeticSource(source);if(!body)return null;
+  const replaceOnce=(from,to)=>{const at=body.indexOf(from);if(at<0||body.indexOf(from,at+from.length)>=0)throw Error('非唯一片段');body=body.slice(0,at)+to+body.slice(at+from.length);};
+  // 保留函数名及所有外部绑定。仅替换精确 SET 模板证明作用域不逃逸的形参、局部 state；
+  // 禁止更名造成别名捕获（例如形参遮蔽真实 Game）。
+  const set=shape(p.Adventure.setChapter.tail,SET);
+  if(!set||!p.Adventure.setChapter.tail.startsWith(set.source)||new Set(['set','chapter','state','ensure','story','reset','build','game'].map(k=>set[k])).size!==8)return null;
+  replaceOnce(set.source,SET.replace(/@([A-Za-z]+)/g,(_,k)=>k==='state'||k==='chapter'?'#quiet:'+k:set[k]));
+  // 图鉴 genus/flavor 只用于本地化和图鉴详情，不参与成员 id、亲缘、捕捉、能力或章节。
+  // 值必须是不可执行的普通文本，禁止标签、源码转义或任何可执行插值。
+  const dexAt=body.indexOf('.POKEDEX=[{id:'),dexEnd=body.indexOf('.EVOLUTIONS={',dexAt);
+  if(dexAt<0||dexEnd<=dexAt||dexEnd-dexAt>1200000||body.indexOf('.POKEDEX=[{id:',dexAt+1)>=0)return null;
+  const dex=body.slice(dexAt,dexEnd),text=/(,genus:)"([^"\\<>\x00-\x1f]{1,150})"(,flavor:)"([^"\\<>\x00-\x1f]{1,1600})"(,learn:\[)/g;
+  const norm=dex.replace(text,(_,a,_b,c,_d,e)=>a+'#quiet:genus'+c+'#quiet:flavor'+e);
+  if(norm===dex)return null;
+  body=body.slice(0,dexAt)+norm+body.slice(dexEnd);
+  // 按业务分组：玩家市场的税、普通与异色手续费、购买次数只在交易路径消耗；
+  // 开店开关、列表刷新、其余 CONFIG 和所有引用仍在证据内。仅接受有限字面数值，
+  // 拒绝表达式/访存/新增字段。这里的等价只归普通进图，不能传给交易或其他能力。
+  const num='(?:0|[1-9]\\d{0,7})(?:e[0-6])?',fees='('+num+','+num+','+num+')';
+  const market=one(body,new RegExp(',MARKET:\\{OPEN:!([01]),TAX:((?:0|1|0?\\.\\d{1,6})),FLAT:\\['+fees+'\\],SHINY_FLAT:\\['+fees+'\\],BUYS:('+num+'),SHINY_BUYS:('+num+'),MAX:','g'));
+  if(!market||Number(market[2])>1||[...market[3].split(','),...market[4].split(',')].some(v=>!Number.isSafeInteger(Number(v))||Number(v)>1e9)||Number(market[5])>100||Number(market[6])>100)return null;
+  replaceOnce(market[0],',MARKET:{OPEN:!'+market[1]+',#quiet:market-fees,MAX:');
+  const stage=quietStage(source);if(!stage)return null;
+  replaceOnce(stage.literal,',STAGE_ODDS:#quiet:stage,TRAINER_ITEM_EVO_LEVEL:');
+  return body;
+ }catch{return null;}
+}
+async function quietProfile(source,p){
+ try{
+  const text=quietProjection(source,p);if(!text||!root.crypto?.subtle)return null;
+  const pin=async value=>quietPins[Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),n=>n.toString(16).padStart(2,'0')).join('')]||null;
+  const exact=await pin(text);if(exact)return exact;
+  const numbers=independentNumbers(source),adapted=numbers?.changed&&independentProjection(text,numbers,false);
+  const inspected=adapted?await pin(adapted):null;
+  // 新的数值组合仅继承已独立复验的三个外围合同；未知新包按合同匹配，而非构建号白名单。
+  return ['a01ad7ce1a','a8d6877e98','a1d85fb417'].includes(inspected)?inspected:null;
+ }catch{return null;}
 }
 // 可选的页面速度学习：只核实原生可见战斗的平均节奏和真实 Perf 偏好入口。
 // 不读取或修改私有平均值、计时器、野遇 K 或战斗数据。
@@ -283,7 +449,7 @@ function speedRuntime(ns,proof){
 function speedManual(ns){
  try{const p=speedRuntimeCache.get(ns)?.proof?.manual,f=ns.Options?.open;return !!(p&&typeof f==='function'&&f.name===p.name&&p.tail.startsWith(Function.prototype.toString.call(f)));}catch{return false;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,cosmeticProfile,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,backgroundPaddingReason,quietProof,quietRuntime,quietEnter,quietPage,quietProfile,independentNumbers,independentProjection,independentRuntime,cosmeticProfile,cosmeticSource,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
-if(typeof module!=='undefined'&&module.exports)module.exports=api;
+if(typeof module!=='undefined'&&module.exports)module.exports={...api,quietProjection};
 })(typeof globalThis==='undefined'?this:globalThis);

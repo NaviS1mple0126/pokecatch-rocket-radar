@@ -168,3 +168,33 @@ test('实际路线开头为训练家时跳过该图，不反复重开零收益�
   assert.notEqual(decision.chapter, 1);
   assert.equal(h.meter.stats(1, 'opening').rounds, 0);
 });
+
+test('经核实的首草道具轮保留墙钟但不增加野遇，重开耗时仅统计成功回执', () => {
+  const h = harness(), m = h.meter;
+  for (const [duration, count, restartMs] of [[12000, 0, 800], [8000, 6, 400]]) {
+    m.begin(h.row(), 'opening'); h.time(h.now()+duration);
+    assert.equal(m.finish(h.row(1,{wildN:100+count}), 'opening', 1, count, {restartMs,zeroItem:count===0}), true);
+  }
+  const s = m.stats(1,'opening');
+  assert.equal(s.encounters,6); assert.equal(s.rounds,2); assert.equal(s.perMinute,18);
+  assert.equal(s.restarts,2); assert.equal(s.restartMs,600); assert.equal(s.zeroItemRounds,1);
+  assert.match(m.describe(1,'opening'), /重开均耗 0.60秒/);
+  m.begin(h.row(),'opening'); h.time(h.now()+6000);
+  assert.equal(m.finish(h.row(),'opening',1,0,{restartMs:1000}),false);
+  m.begin(h.row(),'opening'); h.time(h.now()+6000);
+  assert.equal(m.finish(h.row(),'opening',1,3,{restartMs:1000,zeroItem:true}),false);
+  assert.equal(m.stats(1,'opening').restarts,2);
+});
+
+test('加速开关切换不可混算同队伍同一地图刷法的两套样本', () => {
+  const h=harness();let enabled=false;
+  const m=h.ctx.PCG_PADDING_STRATEGY.create(()=>h.now(),()=>enabled);
+  m.begin(h.row(),'grass');h.time(6000);assert.equal(m.finish(h.row(1,{wildN:106}),'grass'),true);
+  enabled=true;m.sync(h.row());assert.equal(m.stats(1,'grass').rounds,0);
+});
+test('有证据的暂停、离线和玩家接管作废本轮，只标记类别不计为已遇', () => {
+  const h=harness(),m=h.meter;
+  for(const reason of ['pause','offline','manual']){m.begin(h.row(),'opening');h.time(h.now()+3000);m.interrupt(reason);m.interrupt(reason);assert.equal(m.finish(h.row(1,{wildN:105}),'opening'),false);}
+  assert.equal(m.stats(1,'opening').perMinute,null);assert.match(m.describe(1,'opening'),/暂停1轮、离线\/回前台1轮、玩家接管1轮/);
+  m.clear();assert.doesNotMatch(m.describe(1,'opening'),/未计/);
+});

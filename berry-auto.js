@@ -11,7 +11,7 @@
     let currentScope = '', selected = [], prefs = {}, blocked = {}, loaded = false, busy = false, generation = 0;
     let loading = null, settings = {}, writeQueue = Promise.resolve(), message = '', persistent = !!storage;
     const retryAt = new Map();
-    let reloadAt = 0,shared=null,sharedAt=-Infinity,sharedFlight=null,sharedRevision=0;
+    let needsBag=false,reloadAt = 0,shared=null,sharedAt=-Infinity,sharedFlight=null,sharedRevision=0;
     function refreshShared(save,force=false){
       if(!options.peekPending||!currentScope||currentScope!==rules.scope(save))return Promise.resolve();
       if(sharedFlight)return sharedFlight;if(!force&&clock()-sharedAt<1000)return Promise.resolve();
@@ -24,7 +24,7 @@
       if (target === currentScope && (loading || (loaded && (!reloadAt || clock() < reloadAt)))) {
         return loading || refreshShared(save);
       }
-      reloadAt = 0;
+      needsBag=false;reloadAt = 0;
       loading = null;
       currentScope = target; selected = []; prefs = {}; blocked = {}; shared=null;sharedAt=-Infinity;sharedFlight=null;sharedRevision++;retryAt.clear(); loaded = false; message = ''; generation++;
       const token = generation;
@@ -144,7 +144,7 @@
       const valid = () => {
         const fresh = read();
         const current=rules.plan(fresh,key,prefs[key],clock());
-        return token === generation && !reloadAt && account === rules.scope(fresh) && selected.includes(key) && !blocked[key] && current && current.stack===action?.stack;
+        return token === generation && !reloadAt && account === rules.scope(fresh) && selected.includes(key) && !blocked[key] && current && current.stack===action?.stack && options.allowKey?.(key,fresh,current)!==false;
       };
       busy = true; message = '正在使用 ' + rules.catalog[key].name + '…';
       // 点击结果未确认时也保留冷却，避免存档延迟造成连续消耗。
@@ -152,6 +152,7 @@
       try {
         const result = await use(key, valid, action);
         if(result?.pending&&account===currentScope){shared=result.pending;sharedRevision++;}
+        if(account===currentScope&&token===generation)needsBag=result?.needsBag===true;
         const confirmed=result?.ok && rules.verified(result.proof||before,read(),clock());
         if ((result?.clicked===true || result?.ok) && !confirmed) markUnknown(key,{proof:result.proof||before},account);
         // 只有明确没点过树果按钮才快速重试。点击后或结果不明时继续防重复。
@@ -174,7 +175,7 @@
       const keys = same && loaded ? selected : [],pending=same?shared:null,holds=same?{...blocked}:{};
       if(pending?.proof?.key)holds[pending.proof.key]={proof:pending.proof};
       return { rows: rules.inventory(save, keys, now, same?prefs:{},holds), selected: keys.slice(), prefs:same?{...prefs}:{}, loaded: same && loaded, busy,
-        message:pending?(pending.invalid?'果子操作记录暂不可核实，暂停自动使用':'上次用果结果待核实，请核对库存后重置'):message,pending, persistent, enabled: keys.length, scope: rules.scope(save) };
+        needsBag:same&&keys.length>0&&!pending&&needsBag,message:pending?(pending.invalid?'果子操作记录暂不可核实，暂停自动使用':'上次用果结果待核实，请核对库存后重置'):message,pending, persistent, enabled: keys.length, scope: rules.scope(save) };
     }
     function defer(key, until) {
       if (rules.catalog[key]?.automatic && Number.isFinite(until)) retryAt.set(key, Math.max(retryAt.get(key) || 0, until));

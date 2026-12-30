@@ -23,6 +23,11 @@
         { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], oneTimeFruit:value.oneTimeFruit===true, oneTimeTrack:value.oneTimeTrack===true,fixedTarget:value.fixedTarget===true,allowRandom:value.allowRandom===true,goal:goalOf(value.goal),count:Number.isSafeInteger(value.count)?Math.max(0,Math.min(goalOf(value.goal),value.count)):0,needsNext:value.needsNext===true,before:Array.isArray(value.before)&&value.before.length<=1000&&value.before.every(x=>typeof x==='string')?value.before:null, scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
       plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = !record;
     }
+    // 同一预约重新点选，本次仅放宽已显示的目标阶段概率，不清空基线、果授权或未知回执。
+    function acceptShownChance(row,explicit){
+      if(explicit&&record?.fixedTarget&&!record.allowRandom&&!record.paused&&!record.armed&&!record.entered&&
+        row.id===record.id&&root.PCG_ROAD_DISPLAY_PLAN.familyChance(row)!==null){record.allowRandom=true;remember();}
+    }
     function select(proposal, save, base, show=true) {
       const progress = root.PCG_ROAD_SHINY.wildBase(save);
       if (!save || !progress.ready || !progress.live || base !== progress.base || !canChange(save, base)) return false;
@@ -31,7 +36,7 @@
         !Number.isSafeInteger(p.id) || (proposal.base != null && base < proposal.base)) return false;
       const keys = [...(proposal.keys || [])],fixed=proposal.fixedTarget===true;
       const before=fixed?baseline(p.id,p.K,save):null;if(fixed&&!before)return false;
-      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(fixed&&!record.fixedTarget){record.fixedTarget=true;record.oneTimeTrack=true;record.before=before;record.goal=goalOf(proposal.goal);record.count=0;record.allowRandom=proposal.allowRandom===true;remember();}return true; }
+      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(fixed&&!record.fixedTarget){record.fixedTarget=true;record.oneTimeTrack=true;record.before=before;record.goal=goalOf(proposal.goal);record.count=0;record.allowRandom=proposal.allowRandom===true;remember();}else acceptShownChance(p,fixed&&proposal.allowRandom===true);return true; }
       record = { id: p.id, K: p.K, tier: p.tier || 0, keys, oneTimeFruit:proposal.oneTimeFruit===true,oneTimeTrack:fixed||proposal.oneTimeTrack===true||record?.oneTimeTrack===true,fixedTarget:fixed,allowRandom:proposal.allowRandom===true,goal:goalOf(proposal.goal),count:0,needsNext:false,before, scope, base, lastBase: base };
       plan = paddingTrack = null; installed = false; clearTrack(); remember(); if (show) view(record, base); return true;
     }
@@ -97,6 +102,11 @@
       }
       if (base > record.lastBase) { record.lastBase = base; remember(); }
       if(record.fixedTarget&&record.needsNext)return plan=wait('waiting','同一目标已保留，正在查找下一闪点');
+      if(save?.adv?.roadRate!==undefined){
+        const actual=root.PCG_ROAD_SHINY.tierAt(save,record.K,record.tier);
+        if(actual<0){paddingTrack=null;return plan=wait('waiting','原闪点待核实，目标保留，不消耗树果');}
+        if(actual!==record.tier){record.tier=actual;if(matches(track))track.tier=actual;remember();}
+      }
       if (installed && record.keys.length === 0) return plan = { state: 'confirmed', confirmed: true, ready: false, reason: '普通手选，使用原实时追踪复核' };
       if (!root.PCG_TARGET_BERRIES.rebuildReservation) return plan = wait('blocked', '等待预约复核模块');
       planReservation ||= root.PCG_TARGET_BERRIES.createReservationPlanner?.() || root.PCG_TARGET_BERRIES.rebuildReservation;
@@ -140,7 +150,7 @@
           record = { ...record, base, lastBase: base, paused: '' };
           plan = paddingTrack = null; installed = false; clearTrack(); remember();
         }
-        if(single&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}view(record, base); return true;
+        if(single&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}acceptShownChance(row,fixedTarget&&allowRandom);view(record, base); return true;
       }
       if (!select({ ...row, K, tier, oneTimeTrack:single, fixedTarget,goal,allowRandom }, save, base, false)) return false;
       if (choose(row, K, contextKey, tier, save, base, true, true) === false) return false;
@@ -194,6 +204,7 @@
       if(record?.needsNext&&!record.paused&&!record.entered&&!record.armed&&plan?.state==='waiting')plan=wait('waiting',reason);
     }
     function canRun(save, track) {
+      if(track&&!track.restarted&&root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0)return false;
       if(record?.fixedTarget&&(record.paused||record.needsNext||!scoped(save)||!matches(track)))return false;
       if (!record || !record.keys.length && installed) return true;
       if (!installed || !matches(track) || !scoped(save)) return false;
@@ -202,7 +213,7 @@
       const p = root.PCG_ROAD_SHINY.wildBase(save);
       if (!p.ready || !p.live || p.base < record.lastBase || p.base >= record.K) return false;
       const odds = root.PCG_ACTUAL_ODDS.create(save);
-      return odds.eligible(track.chId, record.tier) && root.PCG_CAPTURE_OUTCOME.evaluate(save, track, record.K, odds).state === 'catch';
+      return odds.eligible(track.chId, record.tier, record.K) && root.PCG_CAPTURE_OUTCOME.evaluate(save, track, record.K, odds).state === 'catch';
     }
     function render(save, base, track, running, eating=false) {
       get('pc-reservation-actions').hidden = !record;

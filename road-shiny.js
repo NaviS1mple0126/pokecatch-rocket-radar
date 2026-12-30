@@ -166,6 +166,19 @@
   var BASE = 1 / 2048;
   var ONE = BASE * 2;      // 一种加成:1/1024
   var BOTH = BASE * 4;     // 两种加成同时:1/512
+  // 原生快照明确核验失败，不把旧数值冒充实时预测。旧导出/离线存档仍可参考旧档位。
+  function rateFrame(save) {
+    var raw=save?.adv?.roadRate;
+    if(raw===null)return null;
+    if(raw==='baseline'||raw===undefined)return {base:BASE,regions:null};
+    return raw&&typeof raw.base==='number'&&raw.base>0&&raw.base<=1&&raw.regions&&typeof raw.regions==='object'?raw:null;
+  }
+  function tierAt(save,K,fallback) {
+    var frame=rateFrame(save);
+    if(!frame||!Number.isSafeInteger(K)||K<0)return -1;
+    if(save?.adv?.roadRate===undefined&&arguments.length>=3)return fallback??0;
+    return tierOf(wildRoll(save,K),frame.base);
+  }
   var TIERS = [
     { key: 'none', label: '无加成', short: '无加成' },
     { key: 'one', label: '一种加成(异色果 或 图鉴集齐)', short: '一种加成' },
@@ -177,19 +190,19 @@
    * 每个地区都算不出 complete → 加成档数恒为 1 → 「下一颗闪光」永远只落在
    * tier<=1 的行上,清单里看着就像「只识别到无加成」,图鉴状态也永远「未知」。
    * 这里同时兼容对象 / 数组两种形状(dex-data.js 以后若改成数组也不会再断)。 */
-  function regionEntries(d) {
+  function regionEntries(d, only) {
     var src = (d && d.regions) || null;
     var out = [];
     if (!src) return out;
     if (Array.isArray(src)) {
       for (var i = 0; i < src.length; i++) {
         var r = src[i];
-        if (r && r.key) out.push({ key: r.key, ids: regionDexIds(d, r.key) });
+        if (r && r.key && (!only || only === r.key)) out.push({ key: r.key, ids: regionDexIds(d, r.key) });
       }
       return out;
     }
     for (var key in src) {
-      if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+      if ((only && only !== key) || !Object.prototype.hasOwnProperty.call(src, key)) continue;
       out.push({ key: key, ids: regionDexIds(d, key) });
     }
     return out;
@@ -218,7 +231,7 @@
   }
   function rangeIds(a, b) {
     var out = [];
-    for (var id = num(a, 0); id <= num(b, 0); id++) out.push(id);
+    for (var id = num(a, 0), end = num(b, 0); id <= end; id++) out.push(id);
     return out;
   }
 
@@ -227,10 +240,11 @@
     return root.PCG_DEX_DATA || (root.PC_ENCOUNTER_DATA ? { regions: root.PC_ENCOUNTER_DATA.regions } : null);
   }
 
-  function regions(s) {
+  function regions(s, only) {
     var d = dexData();
     var out = [];
-    var list = regionEntries(d);
+    var frame=rateFrame(s);if(!frame)return out;
+    var list = regionEntries(d, only);
     if (list.length) {
       list.forEach(function (r) {
         if (!r || !r.key) return;
@@ -244,9 +258,9 @@
           have: have,
           /* v1.188:只有真的算出「该地区一共几只」时才敢说集齐与否;
              地区表读不出来时 complete 保持 null(未知),不再谎报 false。 */
-          complete: ids.length > 0 ? (have >= ids.length) : null,
+          complete: frame.regions&&Number.isFinite(frame.regions[r.key])?frame.regions[r.key] > frame.base:ids.length > 0 ? (have >= ids.length) : null,
           left: ids.length > 0 ? Math.max(0, ids.length - have) : null,
-          rate: ids.length > 0 ? Math.min(1, BASE * (have >= ids.length ? 2 : 1)) : BASE
+          rate: frame.regions?.[r.key] ?? (ids.length > 0 ? Math.min(1, frame.base * (have >= ids.length ? 2 : 1)) : frame.base)
         });
       });
     }
@@ -262,7 +276,7 @@
    * 避免三处各写一套后算出来的档位不一致(以前就是这样只识别到「无加成」)。 */
   function regionBonus(s, regKey) {
     if (!s || !regKey) return null;
-    var list = regions(s), i;
+    var list = regions(s, regKey), i;
     for (i = 0; i < list.length; i++) {
       if (list[i] && list[i].key === regKey) {
         return {
@@ -297,8 +311,9 @@
     var b = wildBase(s);
     if (!b.ready) return { ready: false, why: b.why };
     limit = Math.max(1, Math.min(100, Math.floor(num(limit, 20))));
+    var frame=rateFrame(s);if(!frame)return {ready:false,why:"游戏路闪基础率待核实，保留现有目标"};
     var regs = regions(s);
-    var acct = accountKey(s);
+    var acct = accountKey(s)+":"+frame.base;
     var cached = CACHE.get(acct);
 
     /* v1.175:增量推进。每遇一场 base 就 +1,整段重扫 6.5 万次太浪费。
@@ -316,16 +331,16 @@
         if (shift <= cached.hi - b.base && enough > 40) {
           cached = remaining;
           CACHE.set(acct, cached);
-        } else cached = freshScan(s, b.base, acct, remaining);
+        } else cached = freshScan(s, b.base, acct, remaining,frame.base);
       }
       else cached = null;
     }
-    if (!cached) cached = freshScan(s, b.base, acct);
+    if (!cached) cached = freshScan(s, b.base, acct,null,frame.base);
 
-    var merged = mergeHits(s, cached, b.base, Math.max(20, limit));
+    var merged = mergeHits(s, cached, b.base, Math.max(20, limit),frame.base);
     var first = merged.length ? merged[0] : null;
     return {
-      base: b.base, cached: cached,
+      base: b.base, baseRate:frame.base,cached: cached,
       ready: true, from: b.from, note: b.why || '',
       regions: regs,
       completeRegions: regs.filter(function (r) { return r.complete === true; }),
@@ -355,14 +370,14 @@
   /* 把 both(最宽档位)的命中按档位归类。
    * 因为 plain ⊆ dex ⊆ both,遍历 both 就覆盖了三档全部命中;
    * 同一个 k 只出一行,tier 取它**最低**需要的加成档。 */
-  function tierOf(v) {
-    return v < BASE ? 0 : (v < ONE ? 1 : (v < BOTH ? 2 : -1));
+  function tierOf(v,rate=BASE) {
+    return v < rate ? 0 : (v < Math.min(1,rate*2) ? 1 : (v < Math.min(1,rate*4) ? 2 : -1));
   }
-  function mergeHits(s, c, base, limit) {
+  function mergeHits(s, c, base, limit,rate) {
     var out = [], i, gap, t;
     for (i = 0; i < c.both.length && out.length < limit; i++) {
       gap = c.both[i];
-      t = tierOf(wildRoll(s, base + gap));
+      t = tierOf(wildRoll(s, base + gap),rate);
       if (t < 0) continue;                 // 理论上不会发生
       out.push({ gap: gap, k: base + gap, tier: t, label: TIERS[t].label });
     }
@@ -370,14 +385,14 @@
   }
 
   /* 全量扫一次:存的是 gap(base 之后的偏移量),base 变了只做平移。 */
-  function freshScan(s, base, acct, remaining) {
+  function freshScan(s, base, acct, remaining,rate) {
     var plain = remaining ? remaining.plain : [], dex = remaining ? remaining.dex : [], both = remaining ? remaining.both : [];
     var hi = remaining ? remaining.hi - base : -1;
     for (var k = hi + 1; k < HORIZON && plain.length < KEEP; k++) {
       var v = wildRoll(s, base + k);
-      if (v < BASE) plain.push(k);
-      if (v < ONE) dex.push(k);
-      if (v < BOTH) both.push(k);
+      if (v < rate) plain.push(k);
+      if (v < Math.min(1,rate*2)) dex.push(k);
+      if (v < Math.min(1,rate*4)) both.push(k);
       hi = k;
     }
     var out = { base: base, hi: base + hi, plain: plain, dex: dex, both: both };
@@ -407,7 +422,7 @@
   function state(limit) {
     if (limit != null) LAST_LIMIT = Math.max(1, Math.min(100, Math.floor(num(limit, 10))));
     var save = null;
-    try { save = root.PCG_SAVE && root.PCG_SAVE.read(); } catch (e) { save = null; }
+    try { save = root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read() : root.PCG_SAVE && root.PCG_SAVE.read(); } catch (e) { save = null; }
     if (!save) return { ready: false, why: '还没读到游戏存档,刷新一次游戏页' };
     var r;
     try { r = scan(save, LAST_LIMIT); } catch (e) { return { ready: false, why: '预测失败:' + ((e && e.message) || e) }; }
@@ -439,7 +454,7 @@
     captureChance: captureChance, shinyDexGain: shinyDexGain,
     regionBonus: regionBonus,
     regionDexIds: regionDexIds, regionEntries: regionEntries,
-    HORIZON: HORIZON, tierOf: tierOf,
+    HORIZON: HORIZON, tierOf: tierOf,rateFrame,tierAt,
     /* 给冒烟测试用:清缓存 */
     _clear: function () { CACHE.clear(); }
   };

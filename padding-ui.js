@@ -6,7 +6,7 @@
     let config = root.PCG_PADDING_STRATEGY.normalize(), mapKey = null;
     // 巨人优先运行时固定使用巨人洞窟，单独保留用户上次指定的地图。
     let enabled = false, customChapter = -1, speedLearning = false;
-    const learning=root.PCG_PADDING_SPEED_LEARNING?.create({bridge:root.PCG_NATIVE_NAVIGATION,...learningOptions,enabled:()=>enabled&&speedLearning});
+    const learning=root.PCG_PADDING_SPEED_LEARNING?.create({bridge:root.PCG_NATIVE_NAVIGATION,interrupt:reason=>get()?.meter?.interrupt?.(reason),...learningOptions,enabled:()=>enabled&&speedLearning});
     for (const id of ['pc-speed-test', 'pc-speed-clear']) $(id).onclick = () => {
       const controller = get();
       controller?.benchmark(id === 'pc-speed-clear');
@@ -79,7 +79,7 @@
       };
     }
     if($('pc-padding-speed-learning'))$('pc-padding-speed-learning').onchange=event=>{speedLearning=event.target.checked===true;if(!speedLearning)learning?.stop();learning?.settingChanged();changedLearning?.();};
-    return { render,learningPulse:value=>learning?.pulse(value),stopLearning:()=>learning?.stop(),learningReady:learning?.ready,get learningActive(){return learning?.active===true;}, settings: () => ({ ...config, enabled, customChapter, speedLearning }),
+    return { render,learningPulse:(value,reason)=>learning?.pulse(value,reason),stopLearning:()=>learning?.stop(),learningReady:learning?.ready,get learningActive(){return learning?.active===true;}, settings: () => ({ ...config, enabled, customChapter, speedLearning }),
       restore(value) {
         config = root.PCG_PADDING_STRATEGY.normalize(value);
         customChapter = Number.isInteger(value?.customChapter) ? value.customChapter : config.mode === 'giant' ? -1 : config.chapter;

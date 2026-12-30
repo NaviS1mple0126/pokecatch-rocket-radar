@@ -196,7 +196,7 @@ test('同一精灵有安全路线时优先保留，列表按实际选中路线�
   h.setSave({ ...h.snapshot(), wildN: 196, adv: { ...h.snapshot().adv, battle: { wk: 195 } } });
   h.tick(); await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.selected(), ['1']); assert.deepEqual(h.actions, []);
-  assert.match(h.elements.get('pc-list').innerHTML, /候选 30.0%/);
+  assert.match(h.elements.get('pc-list').innerHTML, /遇到本形态 30.0%/);
   assert.match(h.elements.get('pc-track').innerHTML, /重新规划妙蛙种子.*可用路线/);
   h.setSave({ ...h.snapshot(), adv: { ...h.snapshot().adv, battle: null } });
   h.pulse(); await new Promise(resolve => setImmediate(resolve));
@@ -626,7 +626,7 @@ test('垫步提前交接重查较低概率同物种路线，不需手动重选�
   replaceCandidates(h, [{ id: 1, chId: 2, probability: 0.3 }, { id: 10, chId: 1 }]);
   h.setSave({ ...h.snapshot(), wildN: 180 }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();
-  assert.deepEqual(h.selected(), ['1']); assert.match(h.elements.get('pc-list').innerHTML, /候选 30.0%/);
+  assert.deepEqual(h.selected(), ['1']); assert.match(h.elements.get('pc-list').innerHTML, /遇到本形态 30.0%/);
   assert.doesNotMatch(h.elements.get('pc-track').innerHTML, /追踪已暂停|已暂停|来源已变化/);
   h.setSave({ ...h.snapshot(), wildN: 196 }); h.tick();
   await new Promise(resolve => setImmediate(resolve)); h.tick();

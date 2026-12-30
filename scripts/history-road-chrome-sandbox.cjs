@@ -153,7 +153,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
       // 正式启动同时绑定齿轮入口和在线流程。隔离测试只恢复已经在原包中核实的这一条原生绑定。
       const optionsBindings=Array.from(raw.matchAll(/[A-Za-z_$][\w$]*\("#options-btn"\)\.onclick=\(\)=>[A-Za-z_$][\w$]*\.Options\.open\(\)/g));
       expect(optionsBindings.length===1,'历史原生齿轮绑定未唯一核实');
-      return await paddingSpeedScenario({T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding:optionsBindings[0][0]});}
+      return await paddingSpeedScenario({speedLayout:data.speedLayout,T,game,N,expect,sleep,trustedInput,captureUi,inits,initErrors,optionsBinding:optionsBindings[0][0]});}
     if(['nursery-ui','nursery-direct'].includes(data.mode)){stage='真实原生培育屋UI入口与原生回执';return await nurseryScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     if(['nature-local','nature-purchase'].includes(data.mode)){stage='真实原生本地性格授权及原生保存';return await growthScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     if(data.mode==='evolution-clock'){stage='真实原生自然昼夜与昨日/今日日界';return await evolutionClockScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},clockTrace:()=>({...clockAudit}),inits,initErrors});}
@@ -205,6 +205,23 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   expect(goTrace.filter(x=>x.type==='request').length===1&&goReply&&go.chapter===1&&go.active==='adventure'&&go.screenActive&&go.node===0&&(after.wildN===entry||actualFirst)&&go.restarted&&!go.failure,'正式 runner 进章回执异常 '+JSON.stringify(go));
   // 随机真实地图未命中时允许显示待核实，但不能伪造确认。完整正向还须同一目标实际落点。
   expect(!go.landingUnverified&&(go.confirmedNatural||actualFirst),'真实新地图未核实同一目标 '+JSON.stringify(go));
+  stage='原生普通精准进章原地回放';
+  const quietOrdinary=[];
+  for(const page of ['team','pokedex','map']){
+   restore(initial);expect(A.setChapter(0)===true,'原地进章源章失败');T.App.show(page);game.S.adv.paused=true;
+   // 这只启动实际生产兼容核验，不伪造已核实标识。
+   for(let i=0;i<250&&!N.roadRuleStatus(true)?.quiet;i++)await sleep(100);
+   expect(N.roadRuleStatus(true)?.quiet,'普通原地入口未核实 '+JSON.stringify(N.roadRuleStatus(true)));
+   const input=document.querySelector(page==='team'?'#pc-search':page==='pokedex'?'#dex-search':'#nonexistent');
+   if(input){input.value='synthetic-query';input.focus();}
+   const focus=document.activeElement,scroll=document.scrollingElement?.scrollTop??null;
+   const before=N.read(true),entryK=before.wildN,K=chosen.K,trackQuiet={...chosen,scope:B.scope(before),fixedTarget:true,manual:true,restarted:false,lastBase:entryK,origin:PCG_TRACKING_CONTROLLER.anchor(before,entryK),contextKey:PCG_ENCOUNTERS.create(before,game.now()).cacheKey()};
+   const beforeTrace=trace.length,res=N.commit(1,s=>s.wildN===entryK&&PCG_TRACKING.evaluate(trackQuiet,s,s.wildN,PCG_ENCOUNTERS.create(s,game.now())).state==='ready'&&!!PCG_TRACKING.landing(trackQuiet,s,s.wildN),(s,k)=>PCG_TRACKING.landed(trackQuiet,s,k??s.wildN));
+   const after=N.read(true),disk=PCG_SAVE.read(true),row={page,afterPage:T.App.current,focus:document.activeElement===focus,inputPreserved:!input||input.value==='synthetic-query',scrollPreserved:(document.scrollingElement?.scrollTop??null)===scroll,K,entryK,liveK:after?.wildN,storedK:disk?.wildN,chapter:after?.adv?.chapter,node:after?.adv?.node,ok:res.ok,clicked:res.clicked,trace:trace.slice(beforeTrace)};
+   expect(row.ok&&row.clicked&&row.afterPage===page&&row.focus&&row.inputPreserved&&row.scrollPreserved&&row.chapter===1&&row.node===0&&row.liveK===entryK&&row.storedK===entryK&&row.trace.filter(x=>x.type==='request').length===1,'普通原地进章失败 '+JSON.stringify(row));
+   quietOrdinary.push(row);
+  }
+  T.App.show('adventure');game.S.adv.paused=true;
   stage='原生垫步';
   expect(game.S.adv.paused===true,'原生进章后退出了受控暂停，不能核验独立回执');
   const padBuild=data.name!=='app.ce02d6d06a.js';
@@ -249,7 +266,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
    pad.saveFailure={clicked:failure.clicked,ok:!!failure.ok,reason:failure.reason||null,diskUnchanged:localStorage.getItem(key)===before,replayRefused:again.clicked===false};
    expect(pad.saveFailure.clicked&&!pad.saveFailure.ok&&pad.saveFailure.diskUnchanged&&pad.saveFailure.replayRefused,'未知重开无真实保存时误确认或重发 '+JSON.stringify(pad.saveFailure));
   }
-  return {build:data.name,go,pad,nativePaddingUI,trace,initializedScreens:inits,initErrors,template:'当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明',nativeStorage:'原生 Game.load/save 使用独立内存存储',nativeTiming:'合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改',strict:true};
+  return {build:data.name,go,quietOrdinary,pad,nativePaddingUI,trace,initializedScreens:inits,initErrors,template:'当前公开 DOM 模板，历史 app 原包；非历史 boot/vendor 关联证明',nativeStorage:'原生 Game.load/save 使用独立内存存储',nativeTiming:'合成存档使用原生 paused 状态隔离真实 Screen 的异步战斗推进；主动历史 A.step 与 Screen/业务保护不修改',strict:true};
  }
  window.addEventListener('message',e=>{if(started||e.source!==parent||e.data?.type!=='history-road'||typeof e.data.token!=='string')return;started=true;token=e.data.token;
   run(e.data).then(value=>send({result:value})).catch(error=>send({error:stage+'：'+error.message,stack:String(error.stack||'').slice(0,1200)}));});

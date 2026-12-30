@@ -171,3 +171,5 @@ function run(dir,selected=builds){for(const build of selected){assert.ok(builds.
  const result=lab.runJSON('('+scenario.toString()+')()'),start=lab.runJSON('('+startRunner.toString()+')()'),runner=lab.runJSON('('+finishRunner.toString()+')()'),targetBerry=lab.runJSON('('+targetBerryScenario.toString()+')()');console.log(JSON.stringify({sha256:lab.sha,connection,...result,runner:{start,...runner},targetBerry}));
 }}
 if(require.main===module){assert.ok(process.argv[2]);run(process.argv[2],process.argv.length>3?process.argv.slice(3):builds);}
+
+module.exports={fixture,env,attach,modules};

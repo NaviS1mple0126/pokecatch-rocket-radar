@@ -381,7 +381,7 @@ test('全部果子直接展示，单独修改保留量不改变续吃开关',()=
     {key:'d',name:'丁果',effect:'防守',automatic:true,amount:5}]};
   ui.bind($,{configure:(key,cfg)=>{calls.push([key,cfg.reserve]);return true;}},()=>{});
   const list=$('pc-berry-list');ui.update(list,state);
-  assert.deepEqual([...nodes.keys()].sort(),['pc-berry-list','pc-berry-stop']);
+  assert.deepEqual([...nodes.keys()].sort(),['pc-berry-go-bag','pc-berry-list','pc-berry-stop']);
   assert.equal((list.innerHTML.match(/data-berry=/g)||[]).length,4);
   assert.doesNotMatch(list.innerHTML,/data-berry-pick/);
   assert.deepEqual(calls,[]);

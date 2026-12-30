@@ -105,3 +105,60 @@ test('巨人首草变体不参与学习，普通单草短战在确认开战后�
  f.tick(800);A.equal(f.page,'adventure');A.equal(f.s.wildN,k);
  f.tick(700);A.equal(f.tick(700).samples,1);f.handle('Stop');A.deepEqual(f.values,f.before);
 });
+
+test('停在已开启状态：释放事件在页面外丢失，回到前台松开指针并停手后可直接学习，不需重拨开关',()=>{
+ const f=fixture();
+ f.core.activityEvent({isTrusted:true,type:'pointerdown',pointerType:'mouse',pointerId:1,buttons:1});
+ f.advance(6000);
+ f.core.activityEvent({isTrusted:true,type:'pointermove',pointerType:'mouse',pointerId:1,buttons:1,clientX:4,clientY:9});
+ f.advance(6000);A.notEqual(f.handle('Prepare').prepared,true,'按住不恢复');
+ f.core.activityEvent({isTrusted:false,type:'pointermove',pointerType:'mouse',pointerId:1,buttons:0,clientX:4,clientY:9});
+ f.advance(6000);A.notEqual(f.handle('Prepare').prepared,true,'不信合成松手');
+ f.core.activityEvent({isTrusted:true,type:'pointermove',pointerType:'mouse',pointerId:1,buttons:0,clientX:4,clientY:9});
+ A.notEqual(f.handle('Prepare').prepared,true);f.advance(4999);A.notEqual(f.handle('Prepare').prepared,true);
+ f.advance(1);A.equal(f.handle('Prepare').prepared,true);
+ A.deepEqual(f.writes,[]);A.deepEqual(f.pages,[]);
+});
+test('打开前已保存速度偏好：启动读取暂时失败，后续实时时窗重读成功才学习，不必手动开关',async()=>{
+ let now=10000,gets=0;const calls=[],store={},before=Object.fromEntries(all.map(k=>[k,true]));
+ const storage={get:async k=>{if(++gets===1)throw Error('冷启动读取暂时失败');return store[k]?{[k]:store[k]}:{};},
+  set:async o=>Object.assign(store,o),remove:async k=>delete store[k]};
+ const bridge={paddingSpeed(command,fields){calls.push(command);return command==='paddingSpeedPrepare'?{prepared:true,token:fields.token,before}:command==='paddingSpeedBegin'?{active:true,token:fields.token}:{done:true,token:fields.token};}};
+ const c=Learning.create({bridge,storage,exclusive:fn=>fn(),origin:'https://example.test',enabled:()=>true,clock:()=>now,token:()=> 'restored-speed-token'}),w={scope:'1:42|all',K:500,allow:true};
+ await c.ready;for(let i=0;i<10;i++)c.pulse(w);await new Promise(r=>setImmediate(r));A.equal(gets,1,'冷启动失败必须退避');A.deepEqual(calls,[]);
+ now+=6000;c.pulse(w);await new Promise(r=>setImmediate(r));c.pulse(w);await new Promise(r=>setImmediate(r));
+ A.equal(c.active,true);A.ok(Object.keys(store).length===1);A.equal(calls.filter(x=>x==='paddingSpeedBegin').length,1);c.stop();
+});
+test('开关勾选时显示确切等待条件，只读提示不消耗或借页',()=>{
+ const f=fixture();f.advance(6000);
+ f.focused(false);A.match(f.handle('Prepare').reason,/前台/);f.focused(true);
+ f.modal(true);A.match(f.handle('Prepare').reason,/弹窗/);f.modal(false);
+ f.s.adv.speed=1;A.match(f.handle('Prepare').reason,/最高速度/);f.s.adv.speed=4;
+ f.setPage('team');A.match(f.handle('Prepare').reason,/保留当前页面/);f.setPage('map');
+ f.foe(true);A.match(f.handle('Prepare').reason,/特殊战斗/);A.deepEqual(f.writes,[]);A.deepEqual(f.pages,[]);
+});
+
+test('巨人含道具的后段短草，确认普通野战存活首帧即可学习，现象草/道具/训练家不借页',t=>{
+ const f=fixture(),a=f.s.adv;t.after(()=>f.handle('Stop'));a.chapter=83;
+ a.nodes=[{type:'heal'},{type:'wild'},{type:'trainer'},{type:'item',phenom:true},{type:'wild'},{type:'item'}];
+ f.begin();f.handle('Pulse');A.equal(f.page,'map');
+ a.node=2;a.battle={kind:'trainer'};f.tick(800);A.deepEqual(f.pages,['map']);
+ a.node=3;a.battle=null;f.tick(800);A.deepEqual(f.pages,['map']);
+ a.node=4;f.foe(true);f.tick(800);A.equal(f.page,'map');
+ f.foe();const k=f.s.wildN;f.tick(800);
+ A.equal(f.page,'adventure','后段已确认存活的普通短战不应等待第二个步骤');
+ A.equal(f.s.wildN,k);f.tick(800,false);A.equal(f.page,'map');A.equal(f.s.wildN,k);
+});
+
+test('暖机时全道具和中段训练家使有效样本为零，原步骤仍正常推进，休息后仅在普通野战准许一次重学',t=>{
+ const f=fixture(),a=f.s.adv;t.after(()=>f.handle('Stop'));a.chapter=83;
+ a.nodes=[{type:'heal'},{type:'wild'},{type:'trainer'},{type:'item'},{type:'wild'}];
+ f.begin();f.handle('Pulse');a.node=2;a.battle={kind:'trainer'};
+ // 保持真实控制心跳，不用长时间无心跳模拟自然推进。
+ for(let i=0;i<151;i++)f.tick(1000);
+ a.node=3;a.battle=null;A.equal(f.tick(800).phase,'parked');A.equal(f.page,'map');
+ for(let i=0;i<610;i++)f.tick(1000);
+ A.equal(f.tick(800).phase,'parked');A.equal(f.pages.length,1);
+ a.node=4;f.foe();const k=f.s.wildN;A.equal(f.tick(800).phase,'warming');
+ A.equal(f.page,'map');f.tick(800);A.equal(f.page,'adventure');A.equal(f.s.wildN,k);
+});

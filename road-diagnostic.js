@@ -8,7 +8,7 @@
       const captureOutcome = root.PCG_CAPTURE_OUTCOME.evaluate(save, row, K, odds);
       const collection = inventory.inspect(row.id), shinyBonusGain = inventory.bonusGain(row.id);
       const validRoutes = (row.routes || [row]).filter(r => r.entryK >= base && r.j <= nearest.gap).length;
-      const safe = !!root.PCG_ROUTING.selectRoute(row, base, true);
+      const safe = !!(root.PCG_ROUTING.displayRoute || root.PCG_ROUTING.selectRoute)(row, base, true);
       const dexPass = root.PCG_HUD_UI.displayDexPass({ collection, shinyBonusGain }, includeNonBonusForms);
       const listPass = root.PCG_HUD_UI.filterCandidates([{ ...row, captureOutcome }], { name, tier, capturableOnly: !showAll }).length > 0;
       return { id: row.id, name: row.name, validRoutes, safe, captureOutcome, collection, shinyBonusGain, dexPass, listPass,
@@ -59,8 +59,10 @@
     if(scope!==rngScope){rngScope=scope;rngAt=0;rngState=null;}
     if(!scope||root.document?.hidden||(!details?.open&&!options?.track)){row.hidden=true;return;}
     if(!rngAt||now-rngAt>=2000){rngAt=now;rngState=root.PCG_NATIVE_NAVIGATION?.roadRuleStatus?.()||null;}
-    const text=rngState?.verified?'路闪基础随机序列已核验（不代表已核实所有路线或投球规则）':'路闪基础随机序列待独立核验；其他能力按各自状态判断';
-    row.hidden=false;if(row.textContent!==text)row.textContent=text;
+    const rng=rngState?.verified?'路闪基础随机序列已核验（不代表已核实所有路线或投球规则）':'路闪基础随机序列待独立核验；其他能力按各自状态判断';
+    const w=options.save?.adv?.stageOdds,text=rng+(w===undefined?'':w==='baseline'?'；家族权重与随包基线一致，原生算法待核实':Array.isArray(w)?'；普通野遇家族权重 '+w.join(' / ')+'（原生）':'；家族概率待核实，仍可预测不依赖它的落点');
+    const h=options.save?.adv?.habitatStamp,detail=text+(h?h.verified?'；已核实普通栖息地基础权重读取（新物种/条件变化另行核实）':h.rejected?'；栖息地规则变化，受影响落点待核实':'；栖息地规则待核实，未变化的表按随包参考':'');
+    row.hidden=false;if(row.textContent!==detail)row.textContent=detail;
   }
   function update(get, options) {
     // 诊断故障不阻断原有主循环；等待实时数据时主动清空旧结论。

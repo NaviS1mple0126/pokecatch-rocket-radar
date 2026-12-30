@@ -47,7 +47,7 @@ function parentHarness(){
      finish(e.data.result?{result:e.data.result}:{error:e.data.error,stack:e.data.stack});
     };
     addEventListener('message',receive);
-    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,styles,mode:config.mode,cacheMiss:config.cacheMiss,freeze:item.freeze},'*'),{once:true});
+    frame.addEventListener('load',()=>frame.contentWindow.postMessage({type:'history-road',token,html,vendor,app,name:item.name,modules,main,style,styles,mode:config.mode,speedLayout:config.speedLayout,cacheMiss:config.cacheMiss,freeze:item.freeze},'*'),{once:true});
     document.body.append(frame);
    });
    rows.push(row);window.historyProgress=rows;
@@ -87,10 +87,11 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  const main=require('../manifest.json').content_scripts.find(c=>c.world==='MAIN').js;
  const modules=['sandbox/offline-compat.js','data.js','catch-data.js','prevoLevel.js','habitats.js','encounter-data.js','save-store.js','road-shiny.js','encounters.js','routing.js','berries.js','actual-odds.js','shiny-bonus.js','shiny-inventory.js','capture-outcome.js','tracking-controller.js','tracking-recovery.js','tracking.js','tracking-runner.js','map-actions.js','hud-ui.js','road-display-plan.js','road-reservation.js','target-berries.js','padding-strategy.js','navigation-bridge.js'];
  if(mode==='nursery'||mode==='nursery-ui'||mode==='nursery-direct')modules.push('form-display.js','nursery-monitor.js');
- if(mode==='padding-speed')modules.push('padding-speed-learning.js','padding-ui.js','hud-shell.js');
+ if(mode==='padding-speed')modules.push('road-preferences.js','padding-speed-learning.js','padding-ui.js','hud-shell.js');
  if(mode==='evolution')modules.push('form-display.js','today-tasks.js','today-road-ledger.js','today-ui.js');
  if(['berry','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel'].includes(mode))modules.push('operation-client.js','berry-actions.js','operation-coordinator.js');
  if(['candy-ui-production','candy-ui-panel'].includes(mode))modules.push('candy-planner.js','candy-session.js');
+ if(mode==='berry')modules.push('berry-auto.js');
  if(mode==='candy-ui-panel')modules.push('candy-ui.js');
  const copy=(list)=>list.map((name,i)=>{
   let source=fs.readFileSync(path.join(root,name),'utf8');
@@ -116,7 +117,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
   assert(freeze,'真实原生官方冻结步骤未定位');return {name,sha,freeze};
  });
- return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,cacheMiss:mode==='padding-speed'&&process.env.PCG_HISTORY_CACHE_MISS==='1',vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main),styles}};
+ return {extension,bootSha:digest(boot),vendorSha:vendor.sha,styleSha:style?.sha??null,config:{mode,speedLayout:process.env.PCG_HISTORY_SPEED_LAYOUT||'',cacheMiss:mode==='padding-speed'&&process.env.PCG_HISTORY_CACHE_MISS==='1',vendor:vendor.name,style:style?.name??null,apps:appConfigs,modules:copy(modules),main:copy(main),styles}};
 }
 async function main(){
  const [bootPath,vendorPath,...apps]=process.argv.slice(2);assert(bootPath&&vendorPath&&apps.length,'需要公开 boot、vendor 和至少一个历史 app');
