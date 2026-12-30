@@ -87,7 +87,7 @@
       try { storage?.set?.({ ['pcg.speed.' + key]: history })?.catch?.(() => {}); } catch {}
     }
     function clear() { revision++; history = {}; interrupted.clear(); samples.clear(); cycle = null; testing = false; persist(); }
-    function fastest(save, engine, excluded, remaining, margin, policy) {
+    function fastest(save, engine, excluded, remaining, margin, policy, preferred=null) {
       const id = [save.adv.unlocked, save.adv.chapter, policy, ...excluded.keys()].join('|');
       if (!ranking || rankKey !== id) { ranking = ranked(save, engine, excluded, policy, layouts); rankKey = id; }
       const live = ranking.filter(ch => !excluded.has(ch));
@@ -100,7 +100,9 @@
         if (next != null) return { chapter: next, policy, measuring: true };
       }
       testing = false;
-      return { chapter: close && live.includes(save.adv.chapter) ? save.adv.chapter : best ?? null, policy,
+      // 首次选入的地图已生成可刷截点时，先取得完整实际循环；没有更好的历史证据不因静态估算来回换图。
+      const sticky=preferred===save.adv.chapter&&live.includes(preferred)&&!rate(best)&&segment(layouts.get(preferred)?.nodes||[],policy).count>0;
+      return { chapter: close && live.includes(save.adv.chapter) ? save.adv.chapter : sticky?preferred:best ?? null, policy,
         reason: close ? 'distance' : rate(best) ? 'history' : 'estimate' };
     }
     function sync(save) {
@@ -174,9 +176,10 @@
       records(policy) { return Object.entries(history).filter(([k]) => k.endsWith(':' + policy))
         .map(([k, speed]) => ({ chapter: Number(k.split(':')[0]), speed })).sort((a, b) => b.speed - a.speed); },
       observeLayout(ch, nodes) {
-        if (layouts.get(ch)?.nodes === nodes) return;
+        const signature=nodes.map(n=>[n?.type,ordinary(n)?1:0,!!n?.phenom,!!n?.special,!!n?.event,!!n?.megaRaid,!!n?.static,!!n?.roam,!!n?.way].join(':')).join('|');
+        if (layouts.get(ch)?.signature === signature) return;
         ranking = null;
-        layouts.set(ch, { nodes, opening: segment(nodes), grass: segment(nodes, 'grass') });
+        layouts.set(ch, { nodes, signature, opening: segment(nodes), grass: segment(nodes, 'grass') });
         if (layouts.size > 24) layouts.delete(layouts.keys().next().value);
       },
       reset: (preserveTest=false) => { cycle = null; pool = null; ranking = null; if(!preserveTest)testing = false; },

@@ -669,9 +669,10 @@ test('来源重新核对：确认真实K/轮次/账号回退、跨区、特殊�
  const c=load(),C=c.PCG_TRACKING_CONTROLLER,a=save({wildN:100,accountRevision:1,adv:{chapter:0,node:7,runs:5164,unlocked:83,nodes:Array(20).fill({type:'wild'}),loops:[0],paddingRuleVerified:true}});
  const track={id:676,K:120,lastBase:100,scope:c.PCG_BERRIES.scope(a),origin:C.anchor(a)};
  const base={...a,adv:{...a.adv,node:0}};
- for(const b of [{...base,wildN:99},{...base,accountRevision:2},{...base,trainer:{id:99,since:1}},{...base,adv:{...base.adv,runs:5163}},{...base,adv:{...base.adv,chapter:83}},{...base,adv:{...base.adv,event:{}}}]){
+ for(const b of [{...base,wildN:99},{...base,accountRevision:2},{...base,trainer:{id:99,since:1}},{...base,adv:{...base.adv,runs:5163}},{...base,adv:{...base.adv,chapter:83}}]){
   assert.equal(C.recheck(track,()=>b).kind,'unsafe');
  }
+ assert.equal(C.recheck(track,()=>({...base,adv:{...base.adv,event:{}}})).kind,'wait','特殊玩法仅等待，不能重新规划');
  for(const t of [{...track,failure:'结果待核实'},{...track,restarted:true},{...track,landingRecoveryUsed:true}])assert.equal(C.recheck(t,()=>base).kind,'unsafe');
  assert.equal(C.recheck(track,()=>null).kind,'wait');assert.equal(C.recheck(track,()=>({...base,adv:{...base.adv,paddingRuleVerified:false}})).kind,'wait');
  assert.equal(C.recheck(track,()=>a).kind,'continue');

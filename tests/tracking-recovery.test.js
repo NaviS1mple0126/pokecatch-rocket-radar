@@ -252,3 +252,16 @@ test('来源重算只选原物种与原K，未重算前不释放旧落点；其�
  assert.equal(h.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(h.args.track,{state:'ready'},196,5),false);
  h.args.rows.push(h.row(572,2));const result=h.choose();assert.equal(result.track.id,572);assert.equal(result.track.K,200);assert.equal(result.track.sourceReplanPending,false);assert.equal(result.track.riskPaused,false);
 });
+
+test('暂停前已确认未提交的来源异常：两个新鲜快照自动恢复原K，临时特殊任务等待，真实回退仍拒绝',()=>{
+ const c=load(),C=c.PCG_TRACKING_CONTROLLER,R=c.PCG_TRACKING_RECOVERY;
+ const s=save({wildN:101,accountRevision:1,adv:{chapter:0,node:7,runs:10,unlocked:90,nodes:Array(10).fill({type:'wild'}),paddingRuleVerified:true}});
+ const t={id:572,K:300,scope:c.PCG_BERRIES.scope(s),lastBase:101,origin:C.anchor(s),failure:'节点重置',failureCode:'source-reset',sourceFailureBeforeSubmit:true};
+ const reset={...s,adv:{...s.adv,node:0}};let reads=0;
+ const r=R.resumeSource(t,()=>{reads++;return reset});assert.equal(r.kind,'replan');assert.equal(reads,2);
+ assert.equal(R.resumeSource({...t,sourceFailureBeforeSubmit:false},()=>reset).kind,'unsafe');
+ assert.equal(R.resumeSource(t,()=>({...reset,wildN:100})).kind,'unsafe');
+ assert.equal(R.resumeSource(t,()=>({...reset,adv:{...reset.adv,event:{id:1}}})).kind,'wait');
+ const cross={...reset,adv:{...reset.adv,chapter:83,node:0}};assert.equal(R.resumeSource(t,()=>cross).kind,'unsafe');
+ assert.equal(R.clearSourceFailure(t),true);C.replan(t,r.save);assert.equal(t.K,300);assert.equal(t.id,572);assert.equal(t.failure,undefined);assert.equal(t.sourceReplanPending,true);
+});

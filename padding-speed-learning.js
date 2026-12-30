@@ -41,7 +41,7 @@ function create({bridge,storage=root.chrome?.storage?.local,origin=root.location
   busy=true;const generation=revision;
   try{
    const id=token(),prepared=call('paddingSpeedPrepare',{...window,token:id});
-   status(prepared);if(!prepared?.prepared||prepared.token!==id||!prepared.before)return;
+   status(prepared);if(!prepared?.prepared||prepared.token!==id||!prepared.before){retryAt=clock()+500;return;}
    // 只锁扩展自己的恢复记录，跨同源标签比较/保存/读回串行；不占用游戏任务或原生战斗锁。
    const r=await exclusiveRecord(async()=>{
     const previous=(await storage.get(key))?.[key];if(previous){record=previous;message='等待旧动画恢复记录核对';return null;}
@@ -54,8 +54,8 @@ function create({bridge,storage=root.chrome?.storage?.local,origin=root.location
     if(!sameRecord((await storage.get(key))?.[key],next)){message='动画恢复记录未可靠落盘，不启动';return null;}
     record=next;return next;
    });
-   if(!r)return;
-   if(generation!==revision||!enabled()||!sameWindow(window,latest)||latest.allow!==true){await clear(r);return;}
+   if(!r){retryAt=clock()+500;return;}
+   if(generation!==revision||!enabled()||!sameWindow(window,latest)||latest.allow!==true){await clear(r);retryAt=clock()+200;return;}
    const result=call('paddingSpeedBegin',{...latest,token:id,before:r.before});
    status(result);
    live=result?.active===true&&result.token===id;

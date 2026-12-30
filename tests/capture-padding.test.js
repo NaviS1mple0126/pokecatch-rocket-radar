@@ -700,3 +700,24 @@ test('重开回执已核对且随后自然前进一格，不把晚读节点当�
   h.now(1700);h.runner.pulse();await tick();
   assert.equal(h.track().origin.node,1);assert.equal(h.track().failure,undefined);
 });
+
+test('在最后前草提前取得原生准备但绝不提交野战，下一馆主已开始时用现有凭证重开',async()=>{
+ const h=paddingHarness({mode:'giant',cutoff:'opening'}),frames=[];
+ h.ctx.PCG_NATIVE_NAVIGATION={available:()=>true};h.ctx.requestAnimationFrame=fn=>frames.push(fn);
+ h.ctx.PCG_MAP_ACTIONS.prepare=ch=>Promise.resolve({chId:ch,native:true});
+ const nodes=[{type:'heal'},{type:'wild'},{type:'trainer'},{type:'wild'},{type:'gym'}];
+ h.set({adv:{...h.get().adv,chapter:83,unlocked:83,node:0,nodes,paddingBattleCut:true}});h.runner.pulse();await tick();
+ h.set({wildN:101,adv:{...h.get().adv,node:1,battle:{kind:'wild',wk:100}}});h.now(7000);h.runner.pulse();await tick();
+ assert.equal(h.runner.busy,true,'提前准备');assert.deepEqual(h.actions,[],'实际野战不得重开');
+ h.set({adv:{...h.get().adv,node:2,battle:{kind:'trainer'}}});h.now(7075);h.runner.pulse();await tick();
+ assert.deepEqual(h.actions,[83]);assert.equal(h.get().wildN,101);assert.equal(h.track().K,300);
+});
+
+test('原生截点外第一次明确未调用暂时拒绝，短退避后同一普通训练家继续重开',async()=>{
+ const h=paddingHarness({mode:'giant',cutoff:'opening'});h.ctx.PCG_MAP_ACTIONS.prepare=ch=>Promise.resolve({chId:ch,native:true});
+ const commit=h.ctx.PCG_MAP_ACTIONS.commit;let rejects=1;h.ctx.PCG_MAP_ACTIONS.commit=(...args)=>rejects-- >0?{clicked:false,reason:'路线快照已变化，等待重新核对'}:commit(...args);
+ const nodes=[{type:'wild'},{type:'trainer'},{type:'wild'}];
+ h.set({wildN:101,adv:{...h.get().adv,chapter:83,unlocked:83,node:1,nodes,battle:{kind:'trainer'},paddingBattleCut:true}});
+ h.runner.pulse();await tick();assert.deepEqual(h.actions,[]);
+ h.now(1300);h.runner.pulse();await tick();assert.deepEqual(h.actions,[83]);assert.equal(h.get().wildN,101);
+});

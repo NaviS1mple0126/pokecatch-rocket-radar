@@ -37,6 +37,8 @@
       const keys = [...(proposal.keys || [])],fixed=proposal.fixedTarget===true;
       const before=fixed?baseline(p.id,p.K,save):null;if(fixed&&!before)return false;
       if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(fixed&&!record.fixedTarget){record.fixedTarget=true;record.oneTimeTrack=true;record.before=before;record.goal=goalOf(proposal.goal);record.count=0;record.allowRandom=proposal.allowRandom===true;remember();}else acceptShownChance(p,fixed&&proposal.allowRandom===true);return true; }
+      // 更换目标不能借新预约覆盖仍待核实的旧进图凭证。
+      if(record&&record.scope===scope&&(record.armed||record.entered))return false;
       record = { id: p.id, K: p.K, tier: p.tier || 0, keys, oneTimeFruit:proposal.oneTimeFruit===true,oneTimeTrack:fixed||proposal.oneTimeTrack===true||record?.oneTimeTrack===true,fixedTarget:fixed,allowRandom:proposal.allowRandom===true,goal:goalOf(proposal.goal),count:0,needsNext:false,before, scope, base, lastBase: base };
       plan = paddingTrack = null; installed = false; clearTrack(); remember(); if (show) view(record, base); return true;
     }
@@ -97,6 +99,8 @@
       }
       if (base < record.lastBase) { record.paused = '进度回退，取消后重新预约'; remember(); return plan = wait('invalid', record.paused); }
       if (paddingTrack?.failure || paddingTrack && !root.PCG_TRACKING_CONTROLLER.source(paddingTrack, save, base)) {
+        if(root.PCG_TRACKING_RECOVERY.sourceRecoverable(paddingTrack)&&root.PCG_TRACKING_RECOVERY.sourceFailure(paddingTrack,save,base)==='source-reset')
+          return plan=wait('waiting','垫步来源变化，保留预约，等待实时重新核对');
         record.paused = paddingTrack.failure || '垫步来源已变化，取消后重新预约'; remember();
         return plan = wait('blocked', record.paused);
       }
@@ -141,10 +145,13 @@
       // 明确重新选择同一目标，只解除已核实的未提交来源暂停；原地回档、
       // 账户变化、未知进图及已产生执行回执仍不得借重选绕过。
       const same=record&&record.id===row.id&&record.K===K&&record.tier===tier&&scoped(save),progress=root.PCG_ROAD_SHINY.wildBase(save);
-      const sourceRetry=same&&/^(进度回退或节点重置|垫步来源核对未通过（(?:节点重置|章节变化)|已切换来源章节|垫步来源已变化)/.test(record.paused||'')&&matches(previousTrack)&&previousTrack.failureCode==='source-reset'&&
-        !record.entered&&!record.armed&&!previousTrack.restarted&&!previousTrack.landingRecoveryUsed&&
+      const sourcePaused=/^(进度回退或节点重置（节点|垫步来源核对未通过（(?:节点重置|章节变化)|已切换来源章节|垫步来源已变化)/.test(record?.paused||'');
+      const checkedTrack=matches(previousTrack)&&previousTrack.failureCode==='source-reset'&&previousTrack.sourceFailureBeforeSubmit===true&&root.PCG_TRACKING_RECOVERY.sourceFailure(previousTrack,save,base)==='source-reset';
+      // 旧版刷新后没有 track 内存：仅显式重选、明确从未准备/进图、可复核的来源提示。
+      const sourceRetry=same&&(sourcePaused||checkedTrack&&/^(进度回退或节点重置)/.test(record?.paused||''))&&(checkedTrack||!previousTrack)&&
+        !record.entered&&!record.armed&&!previousTrack?.restarted&&!previousTrack?.landingRecoveryUsed&&
         progress.ready&&progress.live&&base===progress.base&&base>=record.lastBase&&base<K&&canChange(save,base)&&
-        root.PCG_TRACKING_RECOVERY.sourceFailure(previousTrack,save,base)==='source-reset'&&row.captureOutcome?.state==='catch'&&
+        row.captureOutcome?.state==='catch'&&
         !!root.PCG_ROUTING.selectRoute(row,base,true);
       if(same&&(record.entered||record.armed||record.paused&&!record.keys.length&&!sourceRetry))return false;
       if (record?.keys.length && record.id === row.id && record.K === K && record.tier === tier && scoped(save)) {
@@ -182,6 +189,14 @@
       installed=false;plan=wait('waiting','当前条件变化，保留原闪点，自动重新核对');paddingTrack=null;
       clearTrack();remember();return true;
     }
+    function releaseMissedUnentered(save,track,base){
+      const progress=root.PCG_ROAD_SHINY.wildBase(save);
+      if(!record?.fixedTarget||!installed||!matches(track)||record.paused||record.armed||record.entered||
+        track.restarted||track.landingRecoveryUsed||track.failure||track.actualEncounter||!scoped(save)||!progress.ready||!progress.live||
+        progress.base!==base||base<=record.K||base<record.lastBase||root.PCG_TRACKING_CONTROLLER.round(track,save,base)!=='ended')return false;
+      // 下一次 evaluate + advanceExpiredUninstalled 仍独立查真实入包后才进入下一 K。
+      installed=false;plan=wait('expired','原闪点已过，等待实际入包核实');paddingTrack=null;clearTrack();remember();return true;
+    }
     // 未曾准备提交或进图的固定预约才能在旧 K 过期后继续找同一形态；不把经过 K 当失败或入包证据。
     function advanceExpiredUninstalled(save,track){
       if(!record?.fixedTarget||record.needsNext||record.paused||!Array.isArray(record.before)||installed||track||
@@ -213,6 +228,12 @@
     function waitingNext(reason) {
       if(record?.needsNext&&!record.paused&&!record.entered&&!record.armed&&plan?.state==='waiting')plan=wait('waiting',reason);
     }
+    function resumeSourcePause(save,track,base){
+      if(!record||!scoped(save)||record.entered||record.armed||!root.PCG_TRACKING_RECOVERY.sourceRecoverable(track)||track.scope!==record.scope||track.id!==record.id||track.K!==record.K||base<record.lastBase)return false;
+      if(record.paused&&!/^(进度回退或节点重置|已切换来源章节|垫步来源已变化|垫步来源核对未通过)/.test(record.paused))return false;
+      if(record.paused){record.paused='';record.lastBase=base;remember();}
+      return true;
+    }
     function canRun(save, track) {
       if(track&&!track.restarted&&root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0)return false;
       if(record?.fixedTarget&&(record.paused||record.needsNext||!scoped(save)||!matches(track)))return false;
@@ -240,7 +261,7 @@
         message: !scoped(save) ? '目标账号或背包未确认' : record.paused?record.paused:plan?.state === 'expired' ? plan.reason : !running ? '目标已保留，自动追踪暂停' : eating ? '正在准备所需果，等待实际生效' : '目标已锁定 · ' + (plan?.reason || '等待实时复核') });
       return true;
     }
-    return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, paused, awaitNext, advanceExpiredUninstalled, advanceFixed, holdCurrent, waitingNext, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
+    return { clearOneTimeTrack(){if(record?.oneTimeTrack){record.oneTimeTrack=false;remember();}}, restore, select, cancel, complete, paused, awaitNext, releaseMissedUnentered, advanceExpiredUninstalled, advanceFixed, holdCurrent, waitingNext, settleCaptured, evaluate, activate, activateOrdinary, render, matches, scoped, arm, resumeSourcePause, canRun, get paddingTrack() { return paddingTrack; }, get active() { return !!record; },
       get installed() { return installed; }, get locked() { return !!record && (record.keys.length > 0 || record.oneTimeTrack || record.fixedTarget || !installed); }, get record() { return record; }, get plan() { return plan; } };
   }
   root.PCG_ROAD_RESERVATION = { create };

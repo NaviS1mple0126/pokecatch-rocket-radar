@@ -49,7 +49,7 @@
       if (doc.hidden) suspend(true);
       else { checkRoad(); refresh(false); }
     });
-    root.addEventListener?.('focus', () => { if (!parked && !doc.hidden) refresh(false); });
+    root.addEventListener?.('focus', () => { if (!parked && !doc.hidden) { try { refresh(false); } finally { checkRoad(); } } });
     root.addEventListener?.('pagehide', () => {
       parked = true;
       suspend(false);

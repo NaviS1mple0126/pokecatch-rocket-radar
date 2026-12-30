@@ -74,14 +74,17 @@
       Number.isSafeInteger(s.accountRevision)&&s.accountRevision!==o.accountRevision||
       Number.isSafeInteger(s.wildN)&&(s.wildN<track.lastBase||s.wildN<o.base)||
       Number.isSafeInteger(s.adv?.runs)&&Number.isSafeInteger(o.runs)&&s.adv.runs<o.runs))return {kind:'unsafe',save:b};
-    if([a,b].some(s=>!Number.isSafeInteger(s.accountRevision)||s.adv?.paddingRuleVerified!==true||
+    const liveRule=s=>s.adv?.paddingRuleVerified===true||typeof s.adv?.roadRate?.base==='number'&&s.adv.roadRate.base>0;
+    if([a,b].some(s=>!Number.isSafeInteger(s.accountRevision)||!liveRule(s)||
       !Number.isSafeInteger(s.wildN)||!Number.isSafeInteger(s.adv?.runs)||!Array.isArray(s.adv?.nodes)||
       !Number.isInteger(s.adv?.node)||s.adv.node<0||s.adv.node>=s.adv.nodes.length))return {kind:'wait'};
+    // 原生活动/奖励可暂时夺走路线，当前账号与 K 未变时等回普通路线，不能写永久失败。
+    if([a,b].some(s=>s.adv.event||s.adv.zone||s.adv.league||s.adv.tower||s.adv.pending||s.adv.reward))return {kind:'wait'};
     const actual=s=>{
       const x=s.adv;
       return Number.isSafeInteger(s.accountRevision)&&Number.isSafeInteger(o.accountRevision)&&s.accountRevision===o.accountRevision&&
         root.PCG_BERRIES.scope(s)===track.scope&&Number.isSafeInteger(s.wildN)&&s.wildN>=track.lastBase&&s.wildN>=o.base&&
-        x?.paddingRuleVerified===true&&Number.isSafeInteger(o.runs)&&Number.isSafeInteger(x.runs)&&x.runs>=o.runs&&
+        liveRule(s)&&Number.isSafeInteger(o.runs)&&Number.isSafeInteger(x.runs)&&x.runs>=o.runs&&
         old&&!old.league&&Number.isSafeInteger(x.chapter)&&data[x.chapter]&&!data[x.chapter].league&&data[x.chapter].region===old.region&&
         Array.isArray(x.nodes)&&Number.isInteger(x.node)&&x.node>=0&&x.node<x.nodes.length&&!o.special&&!x.event&&!x.zone&&!x.league&&!x.tower;
     };

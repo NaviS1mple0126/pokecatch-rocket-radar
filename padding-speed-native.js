@@ -28,7 +28,8 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(!s||!a)return '等待实时垫步数据';
   if(!verify())return verificationReason()||'当前游戏版本速度学习规则待核实';
   if(!sourceReady(c)||n?.TabLock?.mine?.()!==true||n?.Game?.inSandbox?.()!==false||n?.Game?.saveFailed!==false)return '等待当前账号和游戏存档就绪';
-  if(document.hidden||document.prerendering||document.hasFocus?.()!==true)return '等待游戏回到前台';
+  // 可见窗口失焦不是后台：原生活动权和实际交互单独检查，不能把切到其他应用当作停止授权。
+  if(document.hidden||document.prerendering)return '游戏标签页隐藏，回到可见页面后自动继续';
   if(hasModal())return '原生弹窗正在使用，暂停自动切页';
   if(a.paused||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return '等待游戏恢复普通垫步或完成结算';
   if(!['adventure','map'].includes(nativePage()))return '保留当前页面，回到战斗或进度页后学习';
@@ -106,9 +107,11 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
  function perfEvent(){
   if(setting||!session)return;
   const g=session,h=gesture,actual=prefs(g.perf);gesture=null;
+  const expected=Object.fromEntries(keys.map(k=>[k,frames.includes(k)?false:g.before[k]]));
+  // 原生 perf 是无参数的广播，页面重绘/非动画偏好也可能发出；值未变时不制造人工暂停。
+  if(same(actual,expected)&&!(h&&h.all&&elapsed()-h.at<=300&&manualVerified()))return;
   if(h&&elapsed()-h.at<=300&&manualVerified()&&actual&&samePerf(g)){
    if(h.all){restore('玩家明确调整全部动画',true);return;}
-   const expected=Object.fromEntries(keys.map(k=>[k,frames.includes(k)?false:g.before[k]]));
    if(h.key&&keys.every(k=>k===h.key?actual[k]!==expected[k]:actual[k]===expected[k])){
     if(keys.includes(h.key))g.before={...g.before,[h.key]:actual[h.key]};
     const r=restore('保留玩家新设置并恢复其余临时动画');
@@ -153,7 +156,7 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(!record||!validToken(record.token)||!validPrefs(record.before)||typeof record.scope!=='string'||!nat(record.created))return reply('旧恢复记录格式无效',{done:true,override:true});
   if(!verify()||!ns()?.Perf||ns().TabLock?.mine?.()!==true||ns().TabLock.lost===true)return reply('等待原生偏好恢复核验');
   const actual=prefs(ns().Perf);if(same(actual,record.before))return reply('原生动画偏好已经恢复',{done:true,token:record.token});
-  if(!c?.save||scopeOf(c.save)!==record.scope||document.hidden||document.hasFocus?.()!==true||clock()-record.created>24*3600000||clock()<record.created)
+  if(!c?.save||scopeOf(c.save)!==record.scope||document.hidden||document.prerendering||clock()-record.created>24*3600000||clock()<record.created)
    return reply('旧任务的动画偏好待手动核对，未覆盖当前设置');
   if(!actual)return reply('原生动画偏好待核实');
   if(record.review===true)return reply('先在游戏原生性能设置中核对原动画偏好；不会自动覆盖玩家修改',{review:true});
@@ -207,21 +210,19 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(g.phase==='warming'){
    if(now-g.warmAt>=POLICY.warm||g.switches>=POLICY.switches||g.samples>=8&&g.ema<=POLICY.good){
     const good=g.samples>=8&&g.ema<=POLICY.good;g.phase='parked';g.retryAt=now+POLICY.rest;
-    g.note=good?'观察到较快战斗节奏，停在进度页':g.samples?'学习达到上限，保留实测结果并休息':c.adv.chapter===83&&g.attempts<2&&g.switches<POLICY.switches?'暂未取得普通野战连续步骤样本，休息后在普通野战重学（最多两次）':'学习达到上限，暂无有效普通野战步骤样本';
+    g.note=good?'观察到较快战斗节奏，停在进度页':g.samples?'学习达到上限，保留实测结果并休息':g.attempts<2&&g.switches<POLICY.switches?'暂未取得普通野战连续步骤样本，休息后在普通野战重学（最多两次）':'学习达到上限，暂无有效普通野战步骤样本';
     if(page==='adventure')switchTo(g,'map',c,request,now);
    }else{
     g.note='正在让游戏学习较快节奏，画面会来回切，动一下就暂停';
     if(page==='adventure'&&!b.alive&&newTick)switchTo(g,'map',c,request,now);
     else if(page==='map'&&b.alive){
-     // 巨人洞窟有多处短草段（含道具也会经过后段）。battle() 已核实普通敌人实际存活；避免一击战错失第二个步骤。
-     // 采样仍要求同一敌人在战斗页连续实际步骤，绝不为道具/训练家/特殊战斗切页。
-     const giantGrass=c.adv.chapter===83;
-     if(giantGrass||old&&changed&&old.foe===b.foe&&old.alive)switchTo(g,'adventure',c,request,now);
+     // 普通短战可能一击结束；首个实际存活野战帧即可回战斗页，采样仍只认连续实际步骤。
+     switchTo(g,'adventure',c,request,now);
     }
    }
   }else if(g.phase==='parked'){
    // 同一垫步目标最多两次有界学习，失败至少休息10分钟；不在其他页面抓走玩家。
-   if(g.attempts<2&&g.switches<POLICY.switches&&now>=g.retryAt&&(g.samples>0&&g.ema>POLICY.bad&&page==='adventure'||c.adv.chapter===83&&b.alive&&(g.samples===0||g.ema>POLICY.bad))){
+   if(g.attempts<2&&g.switches<POLICY.switches&&now>=g.retryAt&&(g.samples>0&&g.ema>POLICY.bad&&page==='adventure'||b.alive&&(g.samples===0||g.ema>POLICY.bad))){
     g.attempts++;g.warmAt=now;g.samples=0;g.phase='warming';g.note='普通野战已恢复，进行最后一次有界速度学习';
    }else if(page==='adventure'&&newTick)switchTo(g,'map',c,request,now);
   }

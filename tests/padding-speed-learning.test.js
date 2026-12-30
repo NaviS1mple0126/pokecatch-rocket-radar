@@ -30,7 +30,7 @@ test('开关显式授权，原生偏好事务只关战斗动画，普通退出�
 });
 test('只在原生普通野战开场跨步后回战斗页，连续实际步骤学习且切页不消耗K',()=>{
  const f=fixture();f.begin();f.handle('Pulse');A.equal(f.page,'map');f.foe();
- f.tick(800);A.equal(f.page,'map');f.tick(800);A.equal(f.page,'adventure');
+ f.tick(800);A.equal(f.page,'adventure');
  const K=f.s.wildN,switches=f.pages.length;f.tick(700);for(let i=0;i<30&&f.page==='adventure';i++)f.tick(700);
  A.equal(f.s.wildN,K);A.equal(f.page,'map');A.equal(f.pages.length,switches+1);A.equal(f.handle('Pulse').phase,'parked');f.handle('Stop');
 });
@@ -131,7 +131,7 @@ test('打开前已保存速度偏好：启动读取暂时失败，后续实时�
 });
 test('开关勾选时显示确切等待条件，只读提示不消耗或借页',()=>{
  const f=fixture();f.advance(6000);
- f.focused(false);A.match(f.handle('Prepare').reason,/前台/);f.focused(true);
+ f.focused(false);A.equal(f.handle('Prepare').prepared,true,'可见但窗口失焦不拦截');f.focused(true);
  f.modal(true);A.match(f.handle('Prepare').reason,/弹窗/);f.modal(false);
  f.s.adv.speed=1;A.match(f.handle('Prepare').reason,/最高速度/);f.s.adv.speed=4;
  f.setPage('team');A.match(f.handle('Prepare').reason,/保留当前页面/);f.setPage('map');
@@ -161,4 +161,14 @@ test('暖机时全道具和中段训练家使有效样本为零，原步骤仍�
  A.equal(f.tick(800).phase,'parked');A.equal(f.pages.length,1);
  a.node=4;f.foe();const k=f.s.wildN;A.equal(f.tick(800).phase,'warming');
  A.equal(f.page,'map');f.tick(800);A.equal(f.page,'adventure');A.equal(f.s.wildN,k);
+});
+
+test('可见窗口失焦后保持或恢复学习；不伪造隐藏状态，原生活动权仍是必要条件',t=>{
+ const f=fixture();t.after(()=>f.handle('Stop'));f.focused(false);f.begin();
+ A.equal(f.handle('Pulse').active,true);f.foe();f.tick(800);
+ A.equal(f.page,'adventure');f.lost(true);A.notEqual(f.handle('Pulse').active,true);
+});
+test('原生无动画值变化的 perf 广播不触发永久人工暂停',t=>{
+ const f=fixture();t.after(()=>f.handle('Stop'));f.begin();const snapshot=JSON.stringify(f.values);
+ f.core.perfEvent();A.equal(f.handle('Pulse').active,true);A.equal(JSON.stringify(f.values),snapshot);
 });

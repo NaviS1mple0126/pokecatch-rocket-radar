@@ -95,7 +95,7 @@ test('主入口明确选取目标后暂停和取消不能偷偷恢复自动补�
  const h=boot(),get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),mons:[]});h.tick();
  get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
  const row=get('road-target-results').rows.find(r=>r.dataset.id==='25');assert.ok(row&&!row.disabled);row.onclick();h.tick();
- assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);
+ assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);assert.equal(get('road-task-more').textContent,'停止追踪');
  get('road-task-pause').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.match(get('track').innerHTML,/皮卡丘/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
@@ -507,4 +507,20 @@ test('仅限原授权用果：同精度浮点误差或更好的阶段机会不�
  for(const after of [.2999999999999999,.3001,.4,1])assert.equal(ok(.3,after,true),true);
  for(const after of [.2,0,NaN,Infinity,1.1])assert.equal(ok(.3,after,true),false);
  assert.equal(ok(1,.9999999999,true),false);assert.equal(ok(.3,.2,false),true);
+});
+
+test('已经安装但从未提交的固定目标错过K，核对入包后继续同形态；已提交或实遇待确认不自动跳过',()=>{
+ for(const reason of ['missed','armed','entered','observed','unknown']){
+  const h=reservationFixture(2),row=route(h.id,h.K);
+  assert.equal(h.api.activateOrdinary(row,h.K,'ctx',0,h.current(),100,()=>true,true,true,2),true);
+  const t={id:h.id,K:h.K,scope:h.scope,lastBase:100};
+  if(reason==='armed'||reason==='entered')h.api.record[reason]=true;
+  if(reason==='observed')t.actualEncounter={id:h.id,K:h.K};
+  if(reason==='unknown')h.ctx.PCG_NATIVE_NAVIGATION.evidence=()=>null;
+  h.set({wildN:201});
+  if(['armed','entered','observed'].includes(reason)){assert.equal(h.api.releaseMissedUnentered(h.current(),t,201),false);continue;}
+  assert.equal(h.api.releaseMissedUnentered(h.current(),t,201),true);
+  h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),reason==='missed');
+  assert.equal(h.api.record.id,h.id);assert.equal(h.api.record.count,0);
+ }
 });

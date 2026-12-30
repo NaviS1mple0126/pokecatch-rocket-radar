@@ -107,6 +107,7 @@
       let save = observed === undefined ? read() : observed;
       if (!save) { cancel('等待实时进度恢复，暂不切图'); return; }
       let base = baseOf(save);
+      if(base>track.K){cancel('已过原闪点，等待结果核对');return;}
       if(root.PCG_SHINY_INVENTORY?.autoAllowed?.(track,save)===false){cancel('家族已满或库存待核实，暂不进图');return;}
       if(root.PCG_ROAD_SHINY.tierAt(save,track.K,track.tier)<0&&!track.restarted){cancel('原闪点待核实，保留目标');return;}
       if (!sameSource(track, save, base)) {

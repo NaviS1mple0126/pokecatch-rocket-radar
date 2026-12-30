@@ -45,7 +45,7 @@
   }
   const blocked = adv => !!(adv.battle || adv.pending || adv.event || adv.zone || adv.league || adv.tower || adv.reward);
   const scopedPadding=()=>verified('padding')==='native-padding-entry-v1';
-  const paddingSourceReady=c=>scopedPadding()?root.PCG_NATIVE_PADDING_CONTRACT?.ready(namespace,c?.save)===true:nurserySourceReady(false);
+  const paddingSourceReady=c=>scopedPadding()||typeof namespace?.TabLock?.mine==='function'&&typeof namespace?.Game?.inSandbox==='function'&&typeof namespace?.Game?.saveFailed==='boolean'?root.PCG_NATIVE_PADDING_CONTRACT?.ready(namespace,c?.save)===true:nurserySourceReady(false);
  const paddingBattleCut=(adv,policy)=>{const b=adv.battle,n=adv.nodes?.[adv.node],special=x=>!x||x.phenom||x.event||x.way||x.special||x.megaRaid||x.static||x.roam||x.roamer||x.league||x.leagueElite||x.zone||x.elite||x.tower;if(!paddingVerified()||!['opening','grass','items'].includes(policy)||!['trainer','gym'].includes(b?.kind)||n?.type!==b.kind||b.wk!=null||special(n)||special(b)||adv.pending||adv.event||adv.zone||adv.league||adv.tower||adv.reward||!Number.isSafeInteger(adv.node)||!Array.isArray(adv.nodes))return false;
    // 与垫步控制器独立核对首草变体。仍须在截点之后，且当前战斗通过上面的普通战斗检查。
    const first=adv.nodes[1];
@@ -167,7 +167,7 @@
   function snapshot(c,includeDex=true) {
     const { save, adv } = c;
     const selected = {};
-    for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed']) selected[key] = adv[key];
+    for (const key of ['chapter', 'node', 'runs', 'unlocked', 'gifts', 'badges', 'paidLeaders', 'capture', 'speed', 'paused']) selected[key] = adv[key];
     selected.loops = Array.isArray(adv.loops) ? adv.loops.filter(Number.isSafeInteger) : []; selected.loopKindsKnown=Array.isArray(adv.loops)&&adv.loops.every(Number.isSafeInteger);
     for (const key of ['pending', 'event', 'zone', 'league', 'tower', 'reward']) selected[key] = adv[key] ? true : null;
     selected.stageOdds=compat?.roadStage?.();selected.roadFamily=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadFamilyStock?.(namespace,save);selected.roadRate=compat?.roadRate?.();selected.habitatStamp=compat?.roadHabitat?.(includeDex)?.stamp;selected.battle = battleView(adv.battle); selected.paddingRuleVerified = paddingVerified(); selected.paddingBattleCut = selected.paddingRuleVerified&&paddingSourceReady(c);
@@ -915,7 +915,7 @@
       request.minute !== Math.floor(Date.now() / 60000) ||
       state.scope !== request.scope || state.chapter !== request.fromChapter ||
       state.wildN !== request.entryK || state.blocked && !(paddingBattleCut(c.adv,request.paddingPolicy)&&paddingSourceReady(c))) return { available: true, called: false, reason: '实时状态已变化，等待重新核对' };
-    if (request.paddingPolicy && !paddingVerified()) return { available: true, called: false, reason: '加速赶路规则待核验，普通追踪仍需独立复核' };
+    if(request.paddingPolicy&&c.adv.paused===true)return {available:true,called:false,wait:true,reason:'游戏已暂停，恢复原生战斗后自动复核'};if (request.paddingPolicy && !paddingVerified()) return { available: true, called: false, reason: '加速赶路规则待核验，普通追踪仍需独立复核' };
     const scoped=request.paddingPolicy&&scopedPadding();
     if(scoped&&(!paddingSourceReady(c)||state.blocked&&ch!==state.chapter))return {available:true,called:false,reason:'等待当前原生任务稳定；切断尾段只允许原生同章重开'};
     const paddingPage=namespace.App?.current,backgroundPadding=!!request.paddingPolicy&&(strict||paddingPage!=='adventure');
@@ -943,7 +943,7 @@
   }
   let candyNativeInstance=null,natureNativeInstance=null,paddingSpeedInstance=null,candyUiInstance=null,legendDepartInstance=null;const legendDepart=(r,c)=>(legendDepartInstance||=root.PCG_NATIVE_LEGEND_DEPART?.create({namespace:()=>namespace,scope,revision:()=>accountEpoch?.epoch??0,verified:()=>!!verified('legendDepart'),strict:()=>root.PCG_PAGE_POLICY.strict(),ready:()=>nurserySourceReady(),busy:()=>root.document.hidden||hasModal()||composing||nurseryPointers.size||nurseryEggPending||root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')||['INPUT','TEXTAREA','SELECT'].includes(root.document.activeElement?.tagName)}))?.handle(r,c);
   function paddingSpeedNative(){return paddingSpeedInstance||=root.PCG_PADDING_SPEED_NATIVE?.create({getNamespace:()=>namespace,context,scopeOf:scope,
-    verify:()=>!!verified('paddingSpeed')&&paddingVerified(),verificationReason:()=>compatReason('paddingSpeed')||compatReason('padding'),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>!root.PCG_PAGE_POLICY.strict()&&root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:()=>nurserySourceReady(),hasModal});}
+    verify:()=>!!verified('paddingSpeed')&&paddingVerified(),verificationReason:()=>compatReason('paddingSpeed')||compatReason('padding'),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>!root.PCG_PAGE_POLICY.strict()&&root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:c=>paddingSourceReady(c),hasModal});}
   let activeScope=null,accountEpoch=null,berryRenew=null;const nativeBerry=(r,c)=>(berryRenew||=root.PCG_BERRY_NATIVE?.create({namespace:()=>namespace,scopeOf:scope,revision:()=>accountEpoch?.epoch??0,verified:()=>!!verified('berryRenew'),verificationReason:()=>compatReason('berryRenew'),sourceReady:()=>nurserySourceReady(false,false),targetRate:()=>verified('roadRngRead')&&compat?.roadRate?.(),busy:()=>hasModal()||!!nurseryPointers.size||composing}))?.(r,c);
   function revokeAccountGrants(){
     paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;berryRenew=null;legendDepartInstance=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();

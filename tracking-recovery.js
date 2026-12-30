@@ -10,6 +10,17 @@
       (!Number.isInteger(track.origin?.runs) || !Number.isInteger(save.adv?.runs) ||
         save.adv.runs >= track.origin.runs) ? 'source-reset' : 'source-unsafe';
   }
+  // 仅未提交的来源异常可以自动核实，已明确失败的执行/捕获绝不重放。
+  const sourceRecoverable=t=>!!t&&!t.restarted&&!t.landingRecoveryUsed&&(!t.failure||t.failureCode==='source-reset'&&t.sourceFailureBeforeSubmit===true);
+  function resumeSource(track,readFresh){
+    if(!sourceRecoverable(track))return {kind:'unsafe'};
+    const result=root.PCG_TRACKING_CONTROLLER.recheck(track.failure?{...track,failure:null}:track,readFresh);
+    return track.failure&&result.kind==='continue'?{kind:'replan',save:result.save}:result;
+  }
+  function clearSourceFailure(track){
+    if(!sourceRecoverable(track))return false;
+    delete track.failure;delete track.failureCode;delete track.sourceFailureBeforeSubmit;return true;
+  }
   function createReselect(clock = Date.now) {
     let current = null, since = null, previous = null, stableAt = 0, unsafe = false, highest = null;
     function reset() { current = null; since = null; previous = null; unsafe = false; highest = null; }
@@ -101,5 +112,5 @@
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);
     return plans[0] ? { track: plans[0], kind: 'target', previousName: track.name } : null;
   }
-  root.PCG_TRACKING_RECOVERY = { choose, releaseHandoff, sourceFailure, createReselect };
+  root.PCG_TRACKING_RECOVERY = { choose, releaseHandoff, sourceFailure, sourceRecoverable, resumeSource, clearSourceFailure, createReselect };
 })(typeof window !== 'undefined' ? window : globalThis);

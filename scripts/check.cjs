@@ -11,7 +11,7 @@ production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.
 testFiles.push('scripts/build-padding-speed-proof.cjs','scripts/verify-padding-speed-history.cjs','scripts/history-padding-speed-chrome-scenario.cjs');
 testFiles.push('scripts/build-evolution-simple-proof.cjs','scripts/verify-simple-evolution.cjs','scripts/verify-evolution-extended.cjs','scripts/benchmark-evolution-summary.cjs','scripts/historical-bridge-harness.cjs');
 testFiles.push('scripts/audit-historical-nursery.cjs');
-testFiles.push('scripts/verify-target-page-native.cjs','scripts/verify-820-capture.cjs','scripts/verify-road-cache-miss.cjs','scripts/verify-road-family-stock.cjs','scripts/verify-native-legend-depart.cjs','scripts/verify-padding-source-replan.cjs');
+testFiles.push('scripts/verify-target-page-native.cjs','scripts/verify-820-capture.cjs','scripts/verify-road-cache-miss.cjs','scripts/verify-road-family-stock.cjs','scripts/verify-road-padding-cycle.cjs','scripts/verify-native-legend-depart.cjs','scripts/verify-padding-source-replan.cjs');
 testFiles.push('scripts/verify-historical-nursery.cjs','scripts/verify-offline-chroma-native.cjs');
 testFiles.push('tests/fixtures/history-nursery-oracle.cjs');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
