@@ -403,3 +403,14 @@ test('原生直达暂不可执行只保留当前队列、等待状态可停止�
  assert.equal(await p.api.resume(),null);assert.equal(calls,1);await p.api.stop();
  assert.equal(p.api.pending,false);assert.equal(s.data[queueKey].phase,'stopped');p.close();
 });
+
+test('固定 K 扫荡交接持久保留预约序号；结算不能接受其他 K',async()=>{
+ const s=shared(),p=page(s);s.save.bossN=4;s.save.stats={throws:20};
+ p.context.PCG_NATIVE_NAVIGATION={bossState:()=>({K:s.save.bossN,scope:'17:42|all'})};
+ p.api.setSweepList([items[0]]);const run=p.api.sweep(null,75,60000,{preciseK:5}).catch(()=>{});
+ await p.pumpUntil(()=>s.entered.length===1);
+ const j=job(items[0]);j.sweepToken=await p.api.bindJob(j);assert.ok(j.sweepToken);assert.equal(j.preciseK,5);j.preciseThrows=20;
+ s.save.bossN=6;s.save.stats.throws=22;assert.equal(await p.api.captured(j),false);
+ s.save.bossN=5;s.save.stats.throws=21;assert.equal(await p.api.captured(j),true);
+ s.save.adv.zone=null;s.data[jobKey]=null;await p.pumpUntil(()=>!p.api.sweeping);await run;
+});

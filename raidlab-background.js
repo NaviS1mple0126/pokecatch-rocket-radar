@@ -3,7 +3,7 @@
   'use strict';
   const game=/^https:\/\/(?:pokecatch-online\.app|pokecatch-online\.netlify\.app|pokecatch-online\.pages\.dev)(?:\/|$)/;
   const own=chrome.runtime.getURL('raidlab-page.html'), offscreenUrl=chrome.runtime.getURL('raidlab-offscreen.html'), key='pcg.raidHost.lease.v1';
-  const commands=new Set(['init','away','sweepBox','sweepVerify','catchableList','catchStage','verifyAway']);
+  const commands=new Set(['init','away','sweepBox','sweepVerify','catchableList','catchStage','verifyAway','bossForecast']);
   const tokenValid=t=>/^(?:elite|raid):[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(t||'');
   const fromUrl=url=>typeof url==='string'&&url.startsWith(own+'#')&&tokenValid(url.slice(own.length+1))?url.slice(own.length+1):null;
   const sessionStore=chrome.storage?.session;

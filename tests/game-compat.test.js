@@ -286,3 +286,35 @@ test('路闪已审查构建缓存缺失可恢复，只读合同不跨版本或�
   ns.Game.fixedRoll=()=>1;assert.equal(!!verify.roadRate()?.capture,false,'变更运行函数');
  }
 });
+
+test('缓存缺失自动安全恢复同源公开构建，包括 Service Worker 控制页面',async()=>{
+ for(const worker of [false,true]){
+  const x=env(fixture,{worker,cacheMiss:true}),ns=modules();
+  Object.assign(x.e,{AbortController,setTimeout,clearTimeout});
+  const fetch=x.e.fetch;x.e.fetch=async(u,o)=>{
+   if(o.cache==='only-if-cached')return fetch(u,o);
+   assert.equal(u,x.url);assert.equal(o.credentials,'omit');assert.equal(o.referrerPolicy,'no-referrer');assert.equal(o.redirect,'error');
+   assert.equal(o.mode,'same-origin');assert.ok(o.signal);x.fetches.push(o);
+   return {ok:true,status:200,url:u,headers:{get:()=>null},body:new Blob([x.data]).stream()};
+  };
+  const f=x.C.bind(x.url,ns);assert.equal(f('egg',ns),null);
+  await wait(()=>f('egg',ns)===latest);
+  assert.equal(f('trade',ns),latest);assert.equal(x.fetches.filter(o=>o.cache==='default').length,1);
+  assert.equal(x.fetches.filter(o=>o.cache==='only-if-cached').length,worker?0:1);
+ }
+});
+test('公开缓存恢复拒绝错误构建正文，且不会授权原生写入',async()=>{
+ const x=env(fixture,{worker:true,cacheMiss:true}),ns=modules();
+ Object.assign(x.e,{AbortController,setTimeout,clearTimeout});
+ let calls=0;x.e.fetch=async(u,o)=>{calls++;return {ok:true,status:200,url:u,headers:{get:()=>null},body:new Blob([fixture+'different build']).stream()}};
+ const f=x.C.bind(x.url,ns);f('egg',ns);await wait(()=>/摘要/.test(f.reason('egg')));
+ assert.equal(f('egg',ns),null);assert.equal(f('candy',ns),null);assert.equal(calls,1);
+});
+
+test('匿名源码恢复进行中卸载页面，不继承迟到的静态授权',async()=>{
+ const x=env(fixture,{worker:true,cacheMiss:true}),ns=modules();Object.assign(x.e,{AbortController,setTimeout,clearTimeout});
+ let respond;x.e.fetch=()=>new Promise(r=>{respond=r});
+ const f=x.C.bind(x.url,ns);f('egg',ns);await wait(()=>!!respond);f.dispose();
+ respond({ok:true,status:200,url:x.url,headers:{get:()=>null},body:new Blob([x.data]).stream()});
+ await new Promise(r=>setTimeout(r,40));assert.equal(f('egg',ns),null);assert.equal(f('candy',ns),null);assert.equal(f.snapshot().phase,'disposed');
+});

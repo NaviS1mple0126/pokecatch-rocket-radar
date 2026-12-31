@@ -90,14 +90,14 @@ async function sourceMutations(raw,p){
  return ['time-closure-change-only-disables-time','cap-closure-change-only-disables-training'];
 }
 (async()=>{
- const args=process.argv.slice(2),single=args[0]==='--single',files=single?args.slice(1):args;assert.equal(files.length,single?1:5,'默认提供五原包；--single 仅复跑指定已核实原包');
+ const args=process.argv.slice(2),single=args[0]==='--single',modern=args[0]==='--modern',files=single||modern?args.slice(1):args;assert.equal(files.length,single?1:modern?2:5,'默认提供五原包；--modern 两份0.6.40；--single 单份旧版');
  for(const file of files){
   const bytes=fs.readFileSync(file),raw=bytes.toString('utf8'),p=await C.evolutionModules(raw);assert.ok(p?.story&&p?.day&&p?.growthGame,'额外原生闭包未验证');
   const lab=openHistoricalGame(file,fixture(),{fullModules:true,originalBusiness:true,officialEvolutionFreeze:true});
   lab.runJSON('(()=>{Object.defineProperty(T.Clock,"sure",{configurable:true,get:()=>true});T.STORY.REGIONS.find(r=>r.key==="hoenn").open=true;globalThis.__evoClicks=[];let screen="adventure";Object.defineProperty(T.App,"current",{configurable:true,get:()=>screen});T.App.show=k=>{__evoClicks.push(["show",k]);screen=k;};T.UI.monDetail=uid=>__evoClicks.push(["detail",uid]);T.App.__historyFreeze();return Object.isFrozen(T.CONFIG)})()');
-  const bridge=attach(lab,bytes,{modules:['today-evolution-native.js'],probeExpression:'PCG_NATIVE_NAVIGATION.evolutionSummary()',ready:v=>v?.partial===true&&v.readyCount===1});
+  const bridge=attach(lab,bytes,{holdout:!modern,modules:['today-evolution-native.js'],probeExpression:'PCG_NATIVE_NAVIGATION.evolutionSummary()',ready:v=>v?.partial===true&&v.readyCount===1});
   const result=lab.runJSON('('+compareExtended.toString()+')()'),mutations=lab.sha.startsWith('ce02d6d06a')?await sourceMutations(raw,p):[],
     clock=lab.sha.startsWith('ce02d6d06a')?clockGuard(file,p):null;
-  console.log(JSON.stringify({sha:lab.sha,bridge,...result,mutations,clock,grants:[],basis:'原版真实 Game、合成存档、正式 MAIN 留出专用版本；非真实 Chrome，未授权任何写操作'}));
+  console.log(JSON.stringify({sha:lab.sha,bridge,...result,mutations,clock,grants:[],basis:modern?'0.6.40 原包、合成存档、MAIN 独立读取；非真实 Chrome，无写操作':'原版真实 Game、合成存档、正式 MAIN 留出专用版本；非真实 Chrome，未授权任何写操作'}));
  }
 })().catch(e=>{console.error(e.stack||e);process.exitCode=1});

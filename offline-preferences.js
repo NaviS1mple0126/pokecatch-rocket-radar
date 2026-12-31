@@ -166,6 +166,11 @@
     const n=s.bossN,throws=s.stats?.throws;
     return Number.isSafeInteger(n)&&Number.isSafeInteger(throws)&&n>q.start&&throws>q.throws&&n-q.start===throws-q.throws;
   }
+  // 固定 K 预约只授权一次明确的首领投球；不能将后续命中或保底当成原预约成功。
+  function preciseStart(j,s){return j?.preciseK===undefined||Number.isSafeInteger(j.preciseK)&&j.preciseK>0&&(s?.bossN??0)===j.preciseK-1&&Number.isSafeInteger(s?.stats?.throws)&&s.stats.throws>=0&&Number.isSafeInteger(j.preciseThrows)&&s.stats.throws===j.preciseThrows;}
+  function precisePlan(j,s,r,retry){return j?.preciseK===undefined||preciseStart(j,s)&&!retry&&r?.sequence?.start===j.preciseK-1&&r.sequence.end===j.preciseK&&r.attempts===1&&Number.isFinite(r.ms)&&r.ms>=0;}
+  // 结算余量内原生可能继续普通野战投球。只有 bossN 代表首领序号；总投球只作递增旁证。
+  function preciseReceipt(j,s){return j?.preciseK===undefined||Number.isSafeInteger(j.preciseK)&&j.preciseK>0&&s?.bossN===j.preciseK&&Number.isSafeInteger(j.preciseThrows)&&j.preciseThrows>=0&&Number.isSafeInteger(s?.stats?.throws)&&s.stats.throws>j.preciseThrows;}
   function worldChromaTarget(s){
     const z=s?.adv?.zone,f=s?.wb?.fight,foe=z?.foe||z?.id;
     if(z?.id!==493||z.chroma!==2||z.elite!==5||z.won||!Number.isSafeInteger(foe)||foe<=0||
@@ -178,7 +183,7 @@
   const sameWorldChroma=(t,s)=>{const actual=worldChromaTarget(s);return !!actual&&t?.worldChroma===true&&
     ['kind','id','foe','chroma','edition','secondFall'].every(k=>t[k]===actual[k])&&JSON.stringify(t.types??null)===JSON.stringify(actual.types??null);};
   function captureProof(j, s, sameAccount) {
-    if (!sameAccount(j, s) || !Number.isFinite(j.tick) || !Number.isFinite(s.lastTick) || s.lastTick < j.tick) return false;
+    if (!preciseReceipt(j,s) || !sameAccount(j, s) || !Number.isFinite(j.tick) || !Number.isFinite(s.lastTick) || s.lastTick < j.tick) return false;
     const t = j.target;
     if (!t || t.kind==='zone' && [t.normal,t.mega,t.chroma].filter(Boolean).length>1) return false;
     const fresh = value => typeof value === 'number' && Number.isFinite(value) && value > j.tick;
@@ -231,6 +236,6 @@
     }
     return null;
   }
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target,sameWorldChroma,sequencePlan,sequenceAdvanced};
+  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target,sameWorldChroma,sequencePlan,sequenceAdvanced,preciseStart,precisePlan,preciseReceipt};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

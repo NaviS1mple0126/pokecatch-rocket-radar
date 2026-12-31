@@ -43,9 +43,12 @@ function surface(){
  globalThis.getDigests=()=>digestQ.map(({id,bytes,src})=>[id,src?null:[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')]);
  globalThis.resolveDigests=rows=>{for(const [id,h] of rows){const i=digestQ.findIndex(o=>o.id===id);if(i<0||!/^[0-9a-f]{64}$/.test(h))throw Error('unknown request');const r=digestQ.splice(i,1)[0];r.resolve(Uint8Array.from(h.match(/../g),s=>parseInt(s,16)).buffer)}return true};
  const cachedResponse=()=>{let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
- if(cacheMode==="worker-miss"){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>cacheMode==='worker-hit'?cachedResponse():undefined};}
+ if(["worker-miss","public-worker-miss"].includes(cacheMode)){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>cacheMode==='worker-hit'?cachedResponse():undefined};}
  globalThis.restoreHistoricalCache=()=>{cacheMode=cacheMode==='worker-miss'?'worker-hit':'hit';return true;};
- globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin'||cacheMode.startsWith('worker-'))throw Error('only local historical bytes');if(cacheMode==='miss')return {status:504};return cachedResponse();};
+ globalThis.publicSourceFetchCount=0;globalThis.AbortController=class{constructor(){this.signal={aborted:false}}abort(){this.signal.aborted=true}};
+ globalThis.fetch=async(h,o)=>{if(h!==url||o.mode!=='same-origin')throw Error('only exact historical bytes');
+  if(o.cache==='default'&&cacheMode.startsWith('public-')){if(o.credentials!=='omit'||o.referrerPolicy!=='no-referrer'||o.redirect!=='error'||!o.signal)throw Error('anonymous source policy');publicSourceFetchCount++;return cachedResponse();}
+  if(o.cache!=='only-if-cached'||cacheMode.includes('worker-'))throw Error('only local historical bytes');if(cacheMode==='miss'||cacheMode==='public-miss')return {status:504};return cachedResponse();};
  return true;
 }
 function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){

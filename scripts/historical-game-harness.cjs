@@ -19,7 +19,7 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false,roadQuietHoldout=false,berrySourceFixture=null,candySourceFixture=null,roadFamilyProbe=false,xpSourceFixture=false,roadHabitatProbe=false}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false,roadQuietHoldout=false,berrySourceFixture=null,candySourceFixture=null,roadFamilyProbe=false,xpSourceFixture=false,roadHabitatProbe=false,dayfile=null}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const original=fs.readFileSync(file),referenceSha=crypto.createHash('sha256').update(original).digest('hex');assert(hashes.has(referenceSha),'非审查原包不执行');
  assert([candySourceFixture,berrySourceFixture,xpSourceFixture].filter(Boolean).length<=1,'不得叠加原包执行变异');
@@ -127,7 +127,7 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
   c.officialFreezeHook=','+lock.owner+'.App.__historyFreeze='+lock.lock;
  }
  const startup=fullModules?(officialEvolutionFreeze?'(()=>{const x=PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw);if(!x.endsWith("}()})();"))throw Error("冻结探针启动锚点变化");return x.slice(0,-8)+officialFreezeHook+x.slice(-8)})()':'PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw)'):'raw';
- run('specializeRaid=x=>x;const runtime=boot('+startup+',save);runtime.restore(save);');
+ run('specializeRaid=x=>x;const runtime=boot('+startup+',save,'+JSON.stringify(dayfile===null?null:JSON.stringify(dayfile))+');runtime.restore(save);');
  if(clockFixture)run('globalThis.localStorage={getItem:key=>runtime.getSaveRaw(key)}');
  return {sha,referenceSha,runJSON(source){return JSON.parse(run('JSON.stringify(('+source+'))'))},
   // Promise jobs are drained by the same isolated VM. No host callbacks/objects are supplied.

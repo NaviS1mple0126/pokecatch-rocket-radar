@@ -113,15 +113,15 @@ function prebindMismatch(file,proof){
  return {frozenPublicReplacementRejected:cfg,frozenRuleReplacementRejected:rules,unsealedDoubleMutationRejected:unsealed,write:false};
 }
 (async()=>{
- const paths=process.argv.slice(2);assert.equal(paths.length,5,'请提供五原包');
+ const modern=process.argv.includes('--modern'),paths=process.argv.slice(2).filter(x=>x!=='--modern');assert.equal(paths.length,modern?2:5,'请提供两份新版或五份历史原包');
  for(const file of paths){
   const bytes=fs.readFileSync(file),raw=bytes.toString('utf8'),begin=performance.now(),proof=await C.evolutionModules(raw);assert.ok(proof,'源合同未核实');const staticMs=Math.round(performance.now()-begin);
   const lab=openHistoricalGame(file,fixture(),{fullModules:true,originalBusiness:true,officialEvolutionFreeze:true});
   lab.runJSON('(()=>{Object.defineProperty(T.Clock,"sure",{configurable:true,get:()=>true});T.STORY.REGIONS.find(r=>r.key==="hoenn").open=true;globalThis.__evoClicks=[];let screen="adventure";Object.defineProperty(T.App,"current",{configurable:true,get:()=>screen});T.App.show=k=>{__evoClicks.push(["show",k]);screen=k;};T.UI.monDetail=uid=>__evoClicks.push(["detail",uid]);T.App.__historyFreeze();return Object.isFrozen(T.CONFIG)&&Object.isFrozen(T.EVOLUTIONS)&&Object.isFrozen(T.Game.DEX)})()');
-  const attachBegin=performance.now(),bridge=attach(lab,bytes,{modules:['today-evolution-native.js'],probeExpression:'PCG_NATIVE_NAVIGATION.evolutionSummary()',ready:v=>v?.partial===true&&v.readyCount===1});
+  const attachBegin=performance.now(),bridge=attach(lab,bytes,{holdout:!modern,modules:['today-evolution-native.js'],probeExpression:'PCG_NATIVE_NAVIGATION.evolutionSummary()',ready:v=>v?.partial===true&&v.readyCount===1});
   const firstReadyMs=Math.round(performance.now()-attachBegin),warm=[];for(let i=0;i<5;i++){const t=performance.now();assert.ok(lab.runJSON('PCG_NATIVE_NAVIGATION.evolutionSummary()')?.partial);warm.push(Math.round((performance.now()-t)*100)/100);}
   const v=lab.runJSON('('+compareNative.toString()+')()');
   const sourceMutations=lab.sha.startsWith('ce02d6d06a')?await mutate(raw,proof):[],beforeBinding=lab.sha.startsWith('ce02d6d06a')?prebindMismatch(file,proof):null;
-  console.log(JSON.stringify({sha:lab.sha,bridge,timing:{staticMs,syntheticAttachMs:firstReadyMs,warmReadMs:warm},sourceMutations,beforeBinding,...v,grants:[],basis:'原生 GAME + 真实 MAIN 只读入口，版本专用权限留出；不是真实 Chrome 或完整进化路径'}));
+  console.log(JSON.stringify({sha:lab.sha,bridge,timing:{staticMs,syntheticAttachMs:firstReadyMs,warmReadMs:warm},sourceMutations,beforeBinding,...v,grants:[],basis:modern?'两份0.6.40原生 Game + MAIN 独立只读合同；非真实 Chrome':'原生 GAME + 真实 MAIN 只读入口，版本专用权限留出；不是真实 Chrome 或完整进化路径'}));
  }
 })().catch(e=>{console.error(e.stack||e);process.exitCode=1});

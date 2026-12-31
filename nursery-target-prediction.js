@@ -504,15 +504,26 @@ async function cachedBytes(env,url){
  if(env.caches?.match)try{r=await env.caches.match(url,{ignoreVary:true});}catch{/* Cache Storage unavailable */}
  if(!r&&!env.navigator?.serviceWorker?.controller&&env.fetch)
   try{r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});}catch{return null;}
+ return responseBytes(r,url);}
+async function responseBytes(r,url){
  if(!r||r.status===504)return null;
- if(!r.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)throw Error('本机缓存响应不匹配');
- const reader=r.body?.getReader();if(!reader)throw Error('本机缓存缺少正文');
- const chunks=[];let size=0;
+ if(!r.ok||r.status!==200||r.url!==url||r.redirected||Number(r.headers?.get?.('content-length'))>MAX)throw Error('游戏脚本响应不匹配');
+ const reader=r.body?.getReader();if(!reader)throw Error('游戏脚本缺少正文');const chunks=[];let size=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;
-   if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();throw Error('本机缓存长度异常');}chunks.push(value);}}
+   if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();throw Error('游戏脚本长度异常');}chunks.push(value);}}
  finally{reader.releaseLock();}
  const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}return data;
 }
+// 仅本机缓存确实缺失时，匿名恢复已经由当前页面确认的同源公开构建；不会发送账号、存档或凭据。
+async function publicBytes(env,url,build){
+ if(typeof env.fetch!=='function'||typeof env.AbortController!=='function'||!env.setTimeout||!env.clearTimeout||env.navigator?.onLine===false)return null;
+ const abort=new env.AbortController(),timer=env.setTimeout(()=>abort.abort(),30000);
+ try{
+  const r=await env.fetch(url,{mode:'same-origin',cache:'default',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});
+  if(!r?.ok)return null;const bytes=await responseBytes(r,url);if(!bytes)return null;
+  if(!hex(await env.crypto.subtle.digest('SHA-256',bytes)).startsWith(build))throw Error('公开源码摘要与当前构建不一致');
+  return bytes;}catch(error){if(/响应不匹配|缺少正文|长度异常|摘要与当前构建不一致/.test(String(error?.message)))throw error;return null;}
+ finally{env.clearTimeout(timer);}}
 function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
@@ -557,7 +568,8 @@ function bind(url,ns){
     if(disposed||round!==epoch)return;
     if(speed)profiles={...profiles,paddingSpeed:speed};
    }
-   retry('cache',problem||'等待本机游戏缓存',round);return;
+   if(!problem)try{bytes=await publicBytes(root,url,build);}catch(error){if(!disposed&&round===epoch){localRoad=null;profiles={};problem=error.message;finished=true;}return;}
+   if(disposed||round!==epoch)return;if(!bytes){retry('cache',problem||'等待本机缓存或公开游戏脚本恢复',round);return;}
   }
   localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
   // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
@@ -646,7 +658,8 @@ function bind(url,ns){
   const capabilities=Object.entries(root.PCG_NATIVE_CAPABILITIES?.registry||{}).map(([capability,meta])=>{
    const relevant=requested.has(capability)||disputed.has(capability);
    if(!disposed&&!relevant)return {capability,state:'idle',reason:'本页尚未使用此功能',nextStep:null,verifiedAt:null,build};
-   const proof=resolve(capability,ns,true),why=reason(capability);
+   const modern=capability==='eggRead'&&!changed.has(capability)&&!disputed.has(capability)&&ns.CONFIG?.PENSION?.SUPPORT===2&&resolve('nurseryGuest',ns,true)&&resolve('eggOutcome',ns,true);
+   const proof=resolve(capability,ns,true)||modern,why=reason(capability);if(modern&&!verifiedAt.has(capability))verifiedAt.set(capability,Math.max(verifiedAt.get('nurseryGuest')||0,verifiedAt.get('eggOutcome')||0));
    const invalid=disposed||disputed.has(capability)||changed.has(capability);
    const dependency=capability==='candyUse'?['candy',...(reviewed(capability)&&refs.includes(build)?[]:['growth'])]:[];
    const environment=changed.has(capability)||dependency.some(k=>changed.has(k)),waiting=missing.has(capability)||dependency.some(k=>missing.has(k));
@@ -654,7 +667,7 @@ function bind(url,ns){
    const nextStep=proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':state==='waiting'?'等待原生模块就绪，再复查当前操作':(state==='cache'||state==='busy')&&misses>3?'打开功能时复查，或稍后点击重新核验':'等候本机证据';
    // 分项证据只说明可用路径，本次消费仍需对象、授权和回执全部通过。
    const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?'open-shop':['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
-   return {capability,state,access,reason:proof?'规则和当前接口已核实':why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
+   return {capability,state,access,reason:proof?(modern?'新版辅助位与蛋序预测合同已核实；特殊自动催果等现场另行核对':'规则和当前接口已核实'):why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
   });
   const phase=disposed?'disposed':finished?'complete':started?'checking':waitKind||'idle';
   return {build,capabilities,phase};

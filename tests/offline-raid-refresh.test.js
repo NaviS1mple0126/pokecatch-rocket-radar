@@ -944,3 +944,18 @@ test('新版固定神兽 RNG 在当前预测区间没有任何投球时不重抽
  h.setSave({...h.save(),bossN:11,stats:{throws:5}});
  await h.runTick();assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,0);assert.match(h.data[JOB].error,/继续刷新不能重抽/);
 });
+
+test('指定 K 预约只有首次投球成功的原生序列才允许继续；后续命中或无进度均不推进',async()=>{
+ for(const mode of ['exact','later','retry','drift','throws']){
+  const target=5,baseline=20,h=harness({job:{preciseK:target,preciseThrows:baseline},ms:mode==='retry'?null:1000,checkedMs:600000,attempts:mode==='later'?2:1,sequence:{start:4,end:mode==='later'?6:5,lastThrowMs:1000},afterClick:s=>({...s,bossN:5,stats:{throws:21}})});
+  h.setSave({...h.save(),bossN:mode==='drift'?5:4,stats:{throws:mode==='throws'?21:20}});
+  const r=await h.runTick();assert.equal(r.done,true,mode);
+  assert.equal(h.stats().clicks,mode==='exact'?1:0,mode);assert.equal(h.stats().reloads,0,mode);
+  if(mode!=='exact'){assert.equal(h.data[JOB].phase,'recheck',mode);assert.match(h.data[JOB].error,/指定捕获 K|指定 K/);}
+ }
+});
+test('指定 K 结算接受原生随后普通投球，但必须精确首领 K 和真实目标捕获回执',()=>{
+ const p=require('../offline-preferences.js'),j={id:132,preciseK:5,preciseThrows:20,tick:100,target:{kind:'raid',id:132,reg:'kanto',date:'2026-12-31'}},s={bossN:5,stats:{throws:21},lastTick:200,raids:{done:{'kanto|2026-12-31':150},doneBoss:{'kanto|2026-12-31':132}}};
+ assert.equal(p.captureProof(j,s,()=>true),true);assert.equal(p.captureProof(j,{...s,stats:{throws:26}},()=>true),true);
+ for(const v of [{...s,bossN:6,stats:{throws:22}},{...s,stats:{throws:20}},{...s,raids:{} }])assert.equal(p.captureProof(j,v,()=>true),false);
+});

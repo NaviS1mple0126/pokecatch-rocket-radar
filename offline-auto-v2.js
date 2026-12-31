@@ -491,11 +491,11 @@
     if (!j.sweepToken) j.sweepToken = await root.PCG_LEGEND_SWEEP_API?.bindJob(j) || null;
     if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
     if(recheck&&!recheck())return;
-    const before = parse(read());
+    const before = parse(read());if(j.preciseK!==undefined&&j.preciseThrows===undefined)j.preciseThrows=before?.stats?.throws;
     job = { ...j, phase: 'away', plan: null, attemptKey:null,attemptBuild:null,sequenceAttempt:null, continueIssued:false,returnPhase:null,stoppedPending:false,terminalMiss:false, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
       ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null,normalEvidence:rules?.normalCaptureBaseline(j,before)}:{}) };
-    next=job;try{await persistBeforeAction();
+    next=job;try{await persistBeforeAction();if(job.preciseK!==undefined&&!rules?.preciseStart?.(job,before)){await pauseJob(job,'指定捕获 K 或投球计数已变化，不自动离线');return;}
     if(!cfg.on||stopped)return;
     const waitUntil=Date.now()+15000;
     while(!keepPage()&&!transitionAllowed()&&Date.now()<waitUntil&&cfg.on&&!stopped&&!conflict()){ensureView().setStatus('等待当前游戏操作完成后离线');await sleep(250);}
@@ -505,7 +505,7 @@
     if(!transitionAllowed()){await pauseJob(job,'当前游戏操作尚未完成，已保留离线任务，请重新核对');return;}
     if(!await stillCurrent(job)||recheck&&!recheck())return;
     if(conflict()){await pauseConflict(job);return;}
-    if(!same(j,parse(read()))||j.normal&&!target(parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
+    if(j.preciseK!==undefined&&!rules?.preciseStart?.(job,parse(read()))||!same(j,parse(read()))||j.normal&&!target(parse(read()))||syncBusy()||!stableGame()||!transitionAllowed()){await pauseJob(job,'游戏状态变化，已保留任务；请核对后再离线');return;}
     if(keepPage()){await pauseJob(job,waitOffline);return;}
     setHold(true);
     ensureView().setPhase('正在离开');ensureView().setStatus('已自动离开游戏，准备离线模拟…');
@@ -561,7 +561,7 @@
         let start = Math.min(countdownNow(), Math.max(tick, j.at || tick));
         const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
         let ms,retry,due,label,sequenceAttempt=null,fixedSequence=false;const pool=root.PCG_RAID_POOL,abort=root.AbortController?new root.AbortController():null;stopSimulation=()=>abort?.abort();const build=await pool.verify(abort?.signal);stopSimulation=null;if(cancelled||!executionAlive())return null;
-        if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
+        if(j.preciseK!==undefined&&(!rules?.preciseStart?.(j,s)||j.plan&&j.plan.preciseK!==j.preciseK)){await pauseJob(j,'指定捕获 K 已变化或旧预测未核实，不自动继续');return null;}if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
         if(j.plan&&j.plan.key===key&&j.plan.clockModel===PREDICTION_CLOCK_MODEL&&j.plan.build===build){
           if(!Number.isFinite(j.plan.due)||!Number.isFinite(j.plan.ms)||j.plan.ms<0||j.plan.ms>j.cutMs){
             await pauseJob(j,'已锁定预测，但存档或规则已变化；请重新核对，不自动重抽');return null;
@@ -592,7 +592,7 @@
           if(!Number.isFinite(j.cutMs)||j.cutMs<=0||(!(Number.isFinite(ms)&&ms>=0)&&!(ms===null&&Number.isFinite(r?.checkedMs)&&r.checkedMs>=j.cutMs))){
             await pauseJob(j,'本次预测未能确认重抽阈值内的捕获结果，请重新核对');return null;
           }
-          retry=ms===null||ms>j.cutMs;
+          retry=ms===null||ms>j.cutMs;if(j.preciseK!==undefined&&!rules?.precisePlan?.(j,s,r,retry)){await pauseJob(j,'无法确认在指定 K 首次捕获，不自动继续或重抽');return null;}
           if(j.plan&&retry){await pauseJob(j,'同一标题存档已更新，复算未能确认原时间线，请重新核对');return null;}
           // 游戏时钟与设备时间可能有差异；不给临近活动/日界的预测自动返回授权。
           if(!retry&&Number.isFinite(r?.span)&&ms+RETURN_MARGIN>r.span){await pauseJob(j,'预计捕获临近活动或预测时段截止，无法留足结算余量；请手动核对');return null;}
@@ -600,7 +600,7 @@
             if(!q||q.error){await pauseJob(j,q?.error||'新版神兽投球序号待核实');return null;}sequenceAttempt=q.attempt;}
           due=retry?(sequenceAttempt?start+Math.max(20000,r.sequence.lastThrowMs+RETURN_MARGIN):countdownNow()+2500):start+Math.max(20000,ms+RETURN_MARGIN);
           if(!retry){
-            job=j={...j,plan:{tick,key,ms,due,start,build,clockModel:PREDICTION_CLOCK_MODEL,...fixedSequence?{fixedSequence:true}: {},throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
+            job=j={...j,plan:{tick,key,ms,due,start,build,clockModel:PREDICTION_CLOCK_MODEL,...j.preciseK!==undefined?{preciseK:j.preciseK}:{},...fixedSequence?{fixedSequence:true}: {},throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
             await persistBeforeAction();
           }
         }
@@ -690,9 +690,9 @@
       if(saved?.target?.kind==='raid')saved.id=+saved.target.id;
       if(storageJSON(saved)!==storageJSON(j))return;
       if(conflict()||j.conflict){await pauseConflict(j);return;}
-      const current = parse(read());
+      const current = parse(read());if(j.preciseK!==undefined&&j.phase==='settle'&&j.continueIssued===false&&actionButton()&&(!rules?.preciseStart?.(j,current)||j.plan?.preciseK!==j.preciseK)){await pauseJob(j,'指定 K 的待结算记录已变化，不重发继续');return;}
       if (j.phase === 'settle' && j.continueIssued === false && actionButton() &&
-          same(j, current) && !captureProof(j, current) && !visibleAny('.cl-modal')) {
+          (j.preciseK===undefined||rules?.preciseStart?.(j,current)&&j.plan?.preciseK===j.preciseK) && same(j, current) && !captureProof(j, current) && !visibleAny('.cl-modal')) {
         if(!transitionAllowed()){ensureView().setStatus('等待当前游戏操作完成后继续');return;}
         const expected=j.attemptKey||j.plan?.key,pool=root.PCG_RAID_POOL;
         if(!expected||!j.attemptBuild||j.attemptBuild!==await pool.verify()){if(await stillCurrent(j))await pauseJob(j,'待结算游戏构建无法核实，请重新核对');return;}
@@ -790,7 +790,7 @@
         job = { ...j, unchangedAt: Date.now() }; await saveJob();
         v.setPhase('仍在原捕获战');v.setStatus('目标仍在战斗中，等待游戏确认本次捕获结果…'); return;
       }
-      if (Date.now() - j.unchangedAt < 3000) return;
+      if (Date.now() - j.unchangedAt < 3000) return;if(j.preciseK!==undefined){await pauseJob(j,'未核实指定 K 的首次捕获，保留原任务，不自动推进');return;}
       // 旧版本可能留下 finalMiss:true；它不是原生失败凭据，不能把锁定返回升级为重抽。
       // 仅预测阶段已经决定重抽的任务才拥有自动离开授权；锁定返回保持原战斗并继续核对。
       if (j.returnPhase !== 'retry') {
@@ -810,7 +810,7 @@
   }
   const refreshNeeded=()=>!stateLoaded||stateDirty||Date.now()-stateReadAt>=(cfg.on?15000:hasStorageEvents?60000:15000);
   async function tick(background=false,recheckBusy=true) {
-    if(busy)return;
+    if(busy||root.PCG_BOSS_PAD_ACTIVE===true)return;
     if(!background||refreshNeeded()){
       await loadState();
       // 本轮读配置时刚看到无目标，只跳过空闲轮次；有目标的执行仍须重新读取存档。

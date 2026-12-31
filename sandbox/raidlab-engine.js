@@ -30,7 +30,8 @@ async function dispatch({name,args,source,save,dayfile}){
     if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
   }
   // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
-  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify')await T.MegaRaid?.loadWeek?.()
+  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify'||name==='bossForecast')await T.MegaRaid?.loadWeek?.()
+  if(name==='bossForecast')return bossForecast(args)
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
     let t=args.target||{kind:'zone',id:Number(args.id)}
@@ -368,6 +369,47 @@ function bossCaptureSequence(source,s){
  const stream=new RegExp(esc(match[4])+'=\\(([\\w$]+),([\\w$]+)="wildsp"\\)=>\\{let ([\\w$]+)=0;return\\(\\)=>'+esc(match[7])+'\\.fixedRoll\\(\\2,\\1,\\3\\+\\+\\)\\}')
  if(!stream.test(source))throw Error('新版神兽随机域待核实')
  return bossCounter(s)
+}
+// 首领 K 日历只读：同一 K 的四次固定随机值，需全部低于原生概率的四次方根。
+// 类别基准与可核实具体目标分别投影；保底、果效变化或活动切换后必须重新计算。
+async function bossForecast(args={}){
+ const g=T.Game,s=g.S,c=T.CONFIG,K=bossCaptureSequence(currentSource,s),horizon=args.horizon??3000;
+ if(K===null||!Number.isSafeInteger(horizon)||horizon<1||horizon>3000||!Number.isSafeInteger(K+horizon))throw Error('固定首领序列不可预测');
+ const captureText=Function.prototype.toString.call(T.Adventure.tryCapture),rngText=Function.prototype.toString.call(g.fixedRoll);
+ const threshold=captureText.match(/const ([\w$]+)=[\w$]+\?\.prob\?\?[\w$]+\([\w$]+\),([\w$]+)=Math\.pow\(\1,\.25\);let ([\w$]+)=0;const ([\w$]+)=[\s\S]*?;for\(;\3<4&&\4\(\)<\2;\)\3\+\+;const [\w$]+=\3===4,/);
+ if(!threshold||!currentSource.includes(rngText))throw Error('首领四球判定合同待核实');
+ const probability=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1;
+ const buff=g.buffMult('capture'),baseNormal=Math.min(c.CAPTURE_MAX*buff,c.LEGENDARY_CAPTURE_RATE/255*buff),roam=Math.min(1,c.ROAMING.CATCH*buff);
+ const rotom=(T.STORY.CHAPTERS||[]).flatMap((ch,chapter)=>(ch.steps||[]).filter(x=>x.kind==='static'&&x.id===479&&x.once==='rotom-tv').map(x=>({chapter,step:x})));
+ const r=rotom.length===1?rotom[0]:null,baseRotom=r?Math.min(c.CAPTURE_MAX*buff,r.step.rate/255*buff):null;
+ const options=[],add=(key,label,prob,extra={})=>{if(probability(prob))options.push({key,label,prob,...extra});};
+ add('daily','每日团闪',c.RAID.CATCH,{base:true});add('mega','Mega团',c.ELITE.CHROMA.CATCH,{base:true});add('world','阿尔宙斯',c.WORLDBOSS.CATCH,{base:true});add('elite','精英异色',c.ELITE.CHROMA.CATCH,{base:true});add('normal','普通神兽',baseNormal,{base:true});add('roam','游走神兽',roam,{base:true,masterBall:g.itemCount('master-ball')>0});add('rotom','洛托姆静态',baseRotom,{base:true,chapter:r?.chapter,onceUsed:!!s.adv?.gifts?.['rotom-tv'],night:T.DAYTIME?.phase?.().key==='night',unlocked:r&&s.adv?.unlocked>=r.chapter});
+ if(options.length<6)throw Error('原生捕获率待核实');
+ const categories=options.slice();
+ // 只使用当前可核实的真实目标；不可用或未同步的活动不伪造具体捕获率。
+ try{for(const row of catchableList()){
+   if(!(row.chroma||row.normal)||!Number.isSafeInteger(row.foe)||!g.DEX[row.foe])continue;
+   let p;
+   if(row.megaZone)p=T.MegaRaid.odds(row.id,row.chroma);
+   else if(row.chroma)p=c.ELITE.CHROMA.CATCH;
+   else {
+     const copy=JSON.parse(JSON.stringify(s)),z=T.LegendZones.get(row.id);
+     if(!z||!Number.isFinite(z.level))continue;
+     copy.adv={...copy.adv,zone:{id:row.id,foe:row.foe,level:z.level},battle:null,event:null,league:null,tower:null};
+     p=g.sandbox(copy,()=>T.Adventure.catchProb(T.Adventure.catchCtx({id:row.foe,level:z.level,shiny:false})));
+   }
+   add('zone:'+row.id+':'+row.foe+':'+Number(row.chroma),row.chroma?'精英异色':row.megaZone?'Mega团':'普通神兽',p,{id:row.id,foe:row.foe,chroma:row.chroma,megaZone:row.megaZone,region:row.region});
+ }}catch{/* 具体目标独立核验失败，保留已核实类别 */}
+ try{await T.Raids.sync?.();if(T.Raids.ready?.()===true&&T.Raids.unlocked?.()===true){const date=T.Raids.dateKey(),regs=T.Raids.regions?.()||[];for(const value of regs){const reg=typeof value==='string'?value:value?.key;if(!reg)continue;const id=T.Raids.bossOn(reg,date);if(!Number.isSafeInteger(id)||id<=0||T.Raids.done(reg,date,id))continue;add('raid:'+reg+':'+date+':'+id,'每日团闪',T.Raids.pityReady(reg,date)===true?1:c.RAID.CATCH,{id,foe:T.Raids.formOf(id,reg,date)||id,region:reg,date,pity:T.Raids.pity(reg,date),pityLimit:c.RAID.PITY});}}}catch{}
+ try{const w=T.WorldBoss.state();if(T.WorldBoss.catchable(w)===true)add('world:'+w.n,'阿尔宙斯',c.WORLDBOSS.CATCH,{id:493,foe:493,edition:w.n});}catch{}
+ try{const a=s.adv,z=a?.zone;if(z&&!z.won&&!z.riddle&&!z.mch&&(!z.elite||z.chroma===2||z.mcap===true)&&g.DEX[z.foe||z.id]){
+  const foe=z.foe||z.id,mega=isMegaZone(z.id),world=z.id===493;
+  const p=mega?T.MegaRaid.odds(z.id,!!z.chroma):world?c.WORLDBOSS.CATCH:z.chroma?c.ELITE.CHROMA.CATCH:T.Adventure.catchProb(T.Adventure.catchCtx({id:foe,level:z.level,shiny:false}));
+  add('active:'+z.id+':'+foe,'当前捕获战',p,{id:z.id,foe,active:true,megaZone:mega,chroma:!!z.chroma});
+ }}catch{}
+ if(g.S!==s||bossCounter(s)!==K)throw Error('只读捕获预测改变了原生依据');
+ const draws=[];for(let k=K+1;k<=K+horizon;k++){const rolls=[0,1,2,3].map(i=>g.fixedRoll('bosscatch',k,i));if(rolls.some(r=>!Number.isFinite(r)||r<0||r>=1))throw Error('首领固定随机流待核实');draws.push(Math.max(...rolls));}
+ return {start:K,next:K+1,horizon,options,draws,counts:Object.fromEntries(categories.map(o=>[o.key,draws.filter(r=>r<Math.pow(o.prob,.25)).length])),masterBall:g.itemCount('master-ball')>0};
 }
 function isMegaZone(id){return !!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===id)}
 // 新版本 boss() 是每周组代表；以实际可选组和原生已选择目标核对，不自动代选。

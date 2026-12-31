@@ -39,7 +39,7 @@
     view: (record, base, explicit) => roadBrowser.view(record.K, base, record.id,explicit), current: () => { const save = readTargetBerry(); return { save, base: window.PCG_ROAD_SHINY.wildBase(save).base }; },
     canChange: (save, base,cancelling=false) => !!save && !( !cancelling&&autoTrack&&track?.fixedTarget&&!track.failure&&!track.restarted&&!track.sourceReplanPending&&(runner?.critical||(track.entries||[]).some(k=>k>=base&&k-base<=(runner?.lead||5)))) && !(track?.restarted && track.scope === window.PCG_BERRIES.scope(save) && window.PCG_TRACKING_CONTROLLER.round(track, save, base) !== 'ended') });
   const actions = window.PCG_TASK_RUNTIME.actionGate();
-  let runner = null, padding = null, offlineHold = false, manualOfflineHold = false, autoOfflineHold = false, fastPadding = false;
+  let runner = null, padding = null, offlineHold = false, manualOfflineHold = false, autoOfflineHold = false, bossPadHold = false, fastPadding = false;
   let trackBerry = false, trackBerryLastAt = {};
   const pace = window.PCG_TRACKING_PACE.create();
   const journal = window.PCG_ROAD_JOURNAL.create();
@@ -256,7 +256,7 @@
   const taskStatus=window.PCG_TASK_STATUS.bind($,{visible:()=>!$('pc-panel').hidden&&!document.hidden,open:id=>{if(id==='settings'){$('pc-tab-road').onclick();$('pc-road-settings-open')?.click?.();}else if(id==='road')$('pc-tab-road').onclick();else if(id==='offline')$('pc-tab-offline').onclick();else{$('pc-tab-growth').onclick();growth().show(id==='nursery'?'nursery':id);}},read:save=>{if(!save)return null;const scope=window.PCG_TODAY_OVERVIEW.account(save),b=berryAuto.state(save),target=reservation.record||track,region=window.PCG_BERRIES.scope(save),scoped=roadPrefs.scope===region;return {scope,settings:(scoped&&roadPrefs.issue)||(reselectPrefs.scope===region&&reselectPrefs.issue),road:scoped&&(autoTrack||target?.scope===region&&roadMode!=='idle')?{enabled:autoTrack,target:!!target,issue:roadPrefs.issue||target?.failure,waiting:offlineHold||!roadPrefs.canExecute||track?.riskPaused,reason:offlineHold?'等待离线任务结束':padding?.active?'快速垫步中':target?.name}:null,berry:b.loaded&&b.scope===region&&b.rows.some(r=>r.selected)?{enabled:b.enabled,needsReview:!!b.pending,reason:b.pending?'上次用果结果待核实':''}:null,nursery:nurseryTask.todaySummary(scope),candy:candyUI?.taskSummary?.(scope),nature:natureUI?.taskSummary?.(scope),offline:window.PCG_OFFLINE_AUTO_V2_API?.todaySummary?.(save)||window.PCG_LEGEND_SWEEP_API?.todaySummary?.(window.PCG_BERRIES.scope(save))};}});
   $('pc-tab-road').onclick = () => {selectTab('road');updateUI(null,false,true);}; $('pc-tab-offline').onclick = () => {selectTab('offline');void loadOfflinePrefs();selectOfflineMode('auto');paintOfflineFocus(window.PCG_SAVE.read(true));};
   $('pc-offline-open').onclick = () => {
-    if (!riskAccepted()||actions.busy || berryAuto.busy || autoOfflineHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
+    if (!riskAccepted()||actions.busy || berryAuto.busy || autoOfflineHold || bossPadHold) { $('pc-offline-message').textContent = '请等待当前按钮操作确认完成后再打开'; return; }
     if (!window.PCG_OFFLINE_LAUNCHER.open()) { $('pc-offline-message').textContent = '预测窗被浏览器拦截，请允许本网站弹出窗口'; return; }
     manualOfflineHold = offlineHold = true; padding?.meter?.interrupt?.('offline'); runner?.cancel(); padding?.cancel(); pace.reset();
     $('pc-offline-message').textContent = '已暂停进图与续吃。等规则准备完成后关闭游戏标签。关闭预测窗或刷新游戏页可自动恢复。';
@@ -565,7 +565,7 @@
     })().finally(()=>{offlinePrefsFlight=null;});};void loadOfflinePrefs();
   function resumeOnline() {
     if (!manualOfflineHold) return;
-    manualOfflineHold = false; offlineHold = autoOfflineHold; if (offlineHold) return;
+    manualOfflineHold = false; offlineHold = autoOfflineHold || bossPadHold; if (offlineHold) return;
     runner?.cancel(); padding?.cancel(); routingCache = null;
     $('pc-offline-message').textContent = '已恢复在线操作。游戏弹窗关闭后，按当前账号和背包的设置继续。';
   }
@@ -995,5 +995,5 @@
       padding.cancel();paddingUI.stopLearning(); pace.reset();
     }
   });
-  window.PCG_PAGE_POLICY?.bind($('pc-page-mode'),$('pc-page-mode-note'),()=>{runner?.cancel();padding?.cancel();if(window.PCG_PAGE_POLICY.strict())paddingUI.stopLearning();updateUI();}); window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; offlineHold = manualOfflineHold || autoOfflineHold; if (offlineHold) { padding?.meter?.interrupt?.('offline');runner?.cancel(); padding?.cancel();paddingUI.stopLearning();pace.reset(); } updateUI(); });
+  window.PCG_PAGE_POLICY?.bind($('pc-page-mode'),$('pc-page-mode-note'),()=>{runner?.cancel();padding?.cancel();if(window.PCG_PAGE_POLICY.strict())paddingUI.stopLearning();updateUI();}); window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !window.PCG_BOSS_PAD_ACTIVE && !manualOfflineHold && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; const reconcileOfflineHold = () => { offlineHold = manualOfflineHold || autoOfflineHold || bossPadHold; if (offlineHold) { padding?.meter?.interrupt?.('offline');runner?.cancel(); padding?.cancel();paddingUI.stopLearning();pace.reset(); } updateUI(); }; window.addEventListener?.('pcg-offline-auto-hold', e => { autoOfflineHold = !!e.detail; reconcileOfflineHold(); }); window.addEventListener?.('pcg-boss-pad-hold',e=>{bossPadHold=!!e.detail;reconcileOfflineHold();});
 })();

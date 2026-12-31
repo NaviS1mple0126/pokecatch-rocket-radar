@@ -241,6 +241,7 @@
   #pc-hud .pc-winrate-btn:hover { border-color: #ff8796; }
   #pc-hud .pc-offline-actions { display: flex; flex-direction: column; }
 #pc-hud .pc-offline-catchable { margin: 6px 0; }
+#pc-hud #pc-boss-k select { box-sizing: border-box; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 #pc-hud .pc-offline-catchable-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 #pc-hud .pc-offline-catchable-head strong { flex: 1; color: var(--pc-text); font-size: 14px; }
 #pc-hud .pc-offline-catchable-head button { padding: 5px 9px; border: 1px solid var(--pc-red); border-radius: 7px; background: var(--pc-bg); color: var(--pc-text); font: inherit; font-size: 12.5px; cursor: pointer; }

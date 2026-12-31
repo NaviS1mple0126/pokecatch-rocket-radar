@@ -26,3 +26,11 @@ const result=l.runJSON(`(()=>{const g=T.Game,s=g.S,ctx=()=>({game:g,config:T.CON
  if(JSON.stringify(s)!==before)throw Error('隔离原生产蛋改动外层存档');return{forecast,actual,hypotheses};
 })()`);
 console.log(JSON.stringify({sha:l.sha,cases:result.actual.length,twins:result.actual.filter(x=>x.twin).length,forecast:result.forecast,actual:result.actual,hypotheses:result.hypotheses}));
+
+// 使用真实 MAIN 入口，而非直接传入已核实标记。诊断必须与新版实际未来蛋能力一致。
+const {attach}=require('./historical-bridge-harness.cjs'),fs=require('node:fs'),assert=require('node:assert/strict');
+const live=openHistoricalGame(process.argv[2],m,{originalBusiness:true,fullModules:true,clockFixture:true,modules:['nursery-eta.js','native-nursery-guest.js']});
+const probe='(()=>{const N=PCG_NATIVE_NAVIGATION;return {future:N.nurseryFuture(["pen0","pen1","pen2","candidate"],12),compat:N.compatStatus()}})()';
+const bridge=attach(live,fs.readFileSync(process.argv[2]),{holdout:false,cacheMode:'public-worker-miss',modules:['nursery-eta.js','native-nursery-guest.js'],probeExpression:probe,ready:x=>x?.future?.known===true});
+const view=live.runJSON(probe);assert.equal(view.compat.capabilities.find(x=>x.capability==='eggRead').state,'verified');assert.equal(view.future.rows.length,12);
+assert.equal(live.runJSON('publicSourceFetchCount'),1);console.log(JSON.stringify({bridge,modernEggRead:true,rows:view.future.rows.length}));

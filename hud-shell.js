@@ -316,7 +316,7 @@
     const by=id=>doc.getElementById('pc-compat-'+id),box=by('details');
     if(!box?.addEventListener||!doc.createElement)return;
     const states={idle:'未触发',waiting:'等待游戏接口',cache:'等待本机缓存',busy:'等待核验空位',verified:'已核实',checking:'核验中',pending:'待核验',paused:'已暂停'};
-    const names={berryRenew:'原地续果',roadQuiet:'原地进图',ownedRoster:'自有精灵',xpRead:'经验读取',roadRngRead:'路闪随机基础',eggOutcome:'已入槽蛋闪光',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'繁育规则',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'进化',evolutionSimpleRead:'普通进化提示',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',paddingSpeed:'速度学习',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
+    const names={berryRenew:'原地续果',roadQuiet:'原地进图',ownedRoster:'自有精灵',xpRead:'经验读取',roadRngRead:'路闪随机基础',eggOutcome:'已入槽蛋闪光',nurseryGuest:'培养辅助位',legendDepart:'神兽原生直达',eggRead:'蛋闪预测',nurseryExecute:'自动繁育',egg:'旧版繁育规则',candyUse:'使用糖果',naturePurchase:'性格道具购买',evolution:'旧版完整进化规则',evolutionSimpleRead:'普通进化提示',candy:'糖果',growth:'培养',nature:'性格',padding:'垫步',paddingSpeed:'速度学习',trade:'交换',nursery:'培育屋',berries:'果子',berry:'果子',road:'路闪',offline:'离线',raid:'团战',sweep:'扫荡',ranking:'排行',prediction:'预测'};
     const read=()=>{try{return root.PCG_NATIVE_NAVIGATION?.compatStatus?.()||null;}catch{return null;}};
     let timer=null,attempt=0;
     const stop=()=>{if(timer!==null)root.clearTimeout(timer);timer=null;};
@@ -325,7 +325,7 @@
       const snap=read(),rows=Array.isArray(snap?.capabilities)?snap.capabilities.filter(row=>!['tradeExecute','withdraw','timing'].includes(row?.capability)).slice(0,64):[],build=typeof snap?.build==='string'&&/^[a-f0-9]{6,64}$/i.test(snap.build)?snap.build:'待核验';
       by('build').textContent='游戏构建：'+build+(rows.length?'':' · 未取得能力记录，不代表已兼容');by('list').replaceChildren();
       const lines=['游戏构建：'+build];
-      if(snap?.phase==='cache')lines.push('未读到当前构建的游戏缓存，等待复查');
+      if(snap?.phase==='cache')lines.push('未读到游戏缓存，自动恢复当前构建源码后复查');
       if(snap?.phase==='busy')lines.push('其他构建正在核验，等待复查');
       if(snap?.phase==='checking')lines.push('正在核验当前游戏构建');
       if(box.open&&root.setTimeout&&root.clearTimeout&&attempt<18&&

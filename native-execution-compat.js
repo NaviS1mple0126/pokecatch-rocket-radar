@@ -115,7 +115,7 @@ function evolutionFragments(source){
  try{
   if(typeof source!=='string'||source.length>LIMIT)return null;
   const only=re=>{const m=[...source.matchAll(re)];return m.length===1?m[0]:null;};
-  const forms=only(/([A-Za-z_$][\w$]*)\.FORMS=function\(\)\{/g),game=only(/function\(\)\{const ([\w$]+)=([\w$]+)\.CONFIG,([\w$]+)=\{\};for\(const ([\w$]+) of \2\.POKEDEX\)\3\[\4\.id\]=\4;for\(/g),
+  const forms=only(/([A-Za-z_$][\w$]*)\.FORMS=function\(\)\{/g),game=only(/function\(\)\{const ([\w$]+)=([\w$]+)\.CONFIG,([\w$]+)=\{\};for\(const ([\w$]+) of \2\.POKEDEX\)\3\[\4\.id\]=\4(?:,\1\.BASE_STATS\?\.\[\4\.id\]&&\(\4\.stats=\{\.\.\.\4\.stats,\.\.\.\1\.BASE_STATS\[\4\.id\]\}\))?;for\(/g),
     gameExport=only(/([\w$]+)\.Game=\{get S\(\)\{return ([\w$]+)\},get savedAt/g),
     timer=only(/\b(?:var|let|const) [\w$]+=\{setTimeout:([\w$]+),setInterval:[\w$]+,requestAnimationFrame:[\w$]+,performance:[\w$]+\},([\w$]+)=new Proxy\(Object\.create\(null\),\{get:/g);
   if(!forms||!game||!gameExport||!timer||forms[1]!==gameExport[1]||forms[1]!==timer[2]||forms[1]===timer[1])return null;
@@ -396,15 +396,15 @@ async function evolutionModules(source,{yielding=true,onNursery,onNature,onNatur
      const fields=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?[...evoGameKeys,...evoGrowthKeys,...evoTimeGameKeys]:evoFormsKeys);
      if(!fields)return null;
      // 仅对实际匹配的同一组件提取全部培育调用，任一缺项不影响其它能力。
-     if(typeof onNursery==='function')nursery[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?nurseryGameKeys:nurseryFormsKeys);
-     if(typeof onNature==='function')nature[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?natureGameKeys:natureFormsKeys);
-     if(typeof onNaturePurchase==='function'&&key==='game')purchase.game=evolutionExports(f[key].text,p,'.Game={',purchaseGameKeys);
+     if(!p.readOnly&&typeof onNursery==='function')nursery[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?nurseryGameKeys:nurseryFormsKeys);
+     if(!p.readOnly&&typeof onNature==='function')nature[key]=evolutionExports(f[key].text,p,key==='game'?'.Game={':'return{',key==='game'?natureGameKeys:natureFormsKeys);
+     if(!p.readOnly&&typeof onNaturePurchase==='function'&&key==='game')purchase.game=evolutionExports(f[key].text,p,'.Game={',purchaseGameKeys);
      if(key==='game'){
-      if(typeof onCandyGame==='function'){
+      if(!p.readOnly&&typeof onCandyGame==='function'){
        const b=evolutionExports(f.game.text,p,'.Game={',candyGameKeys);
        if(b)try{await onCandyGame(f.game,p.digest,b);}catch{/* 单项未核实，不影响其它模块 */}
       }
-      if(typeof onBerryGame==='function'){
+      if(!p.readOnly&&typeof onBerryGame==='function'){
        const b=evolutionExports(f.game.text,p,'.Game={',berryKeys);
        if(b)try{await onBerryGame(f.game,p.digest,berryKeys.map(k=>b[k]));}catch{/* 单项未核实，不影响其它模块 */}
       }

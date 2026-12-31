@@ -11,7 +11,28 @@ const reviewed=new Set([
  '279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b',
  '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
 ]);
-const src=f=>Function.prototype.toString.call(f);
+const src=f=>Function.prototype.toString.call(f),padProofs=new WeakMap();
+const modernPad=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336']);
+function padProof(source,sha){
+ if(!modernPad.has(sha))return null;
+ const ex=[...source.matchAll(/leaveEvent:([\w$]+),startZone:/g)];if(ex.length!==1)return null;
+ const at=source.lastIndexOf('function '+ex[0][1]+'(',ex[0].index),end=source.indexOf('}const ',at);
+ if(at<0||end<at||end-at>260)return null;
+ const leave=source.slice(at,end+1);
+ // 本次只核实原生离开每日团战入口：清除团战、原生恢复地图、治愈队伍并保存。
+ const shape=/^function [\w$]+\(\)\{const ([\w$]+)=[\w$]+\(\);if\(!\1\.event\)return;const ([\w$]+)=\1\.event\.back,([\w$]+)=\1\.event\.raid;\1\.event=null,\3&&[\w$]+\.Raids\.clear\(\),[\w$]+\(\2\),([\w$]+)\.healTeam\(\),\4\.save\(\)\}$/;
+ if(!shape.test(leave))return null;
+ const startEx=[...source.matchAll(/startRaid:([\w$]+),startFete15:/g)];
+ if(startEx.length!==1)return {leave};
+ const st=source.lastIndexOf('function '+startEx[0][1]+'(',startEx[0].index),endSt=source.indexOf('}function ',st);
+ if(st<0||endSt<st||endSt-st>700)return {leave};
+ const start=source.slice(st,endSt+1);
+ const startShape=/^function [\w$]+\(([\w$]+)\)\{const ([\w$]+)=[\w$]+\(\);if\(\2\.event\?\.raid&&\2\.event\.reg===\1&&\2\.event\.date===[\w$]+\.Raids\.dateKey\(\)\)return!0;const ([\w$]+)=[\w$]+\.Raids\.prepare\(\1\);if\(!\3\)return!1;[\w$]+\(\);const ([\w$]+)=\2\.league\?\.back\?\?\2\.zone\?\.back\?\?\2\.event\?\.back\?\?\2\.chapter;return \2\.zone=null,\2\.tower=null,\2\.league=null,\2\.event=\{\.\.\.\3,back:\4,loops:[\w$]+\.Raids\.tried\(\3\.reg,\3\.date\)\},[\w$]+\(\),([\w$]+)\.healTeam\(\),\5\.save\(\),!0\}$/;
+ return {leave,...(startShape.test(start)?{start}:{})};
+}
+function padRefs(ns){return [ns.Adventure,ns.Adventure?.leaveEvent,ns.Adventure?.startRaid,ns.Raids,ns.Raids?.clear,ns.Raids?.prepare,ns.Raids?.block,ns.Raids?.ready,ns.Raids?.picked,ns.Raids?.dateKey,ns.Raids?.bossOn,ns.Raids?.done,ns.Game,ns.Game?.save,ns.TabLock,ns.TabLock?.mine,ns.SaveWire,ns.SaveWire?.unpack];}
+function padReady(ns){try{const p=padProofs.get(ns),refs=padRefs(ns);return !!p&&refs.every((v,i)=>v!=null&&v===p.refs[i])&&src(ns.Adventure.leaveEvent)===p.leave&&(!p.start||src(ns.Adventure.startRaid)===p.start);}catch{return false;}}
+
 function sourceProof(source,sha){
  if(!reviewed.has(sha)||typeof source!=='string')return null;
  const marker=/goZone\([\w$]+,[\w$]+=0\)\{/g,rows=[...source.matchAll(marker)],exp=[...source.matchAll(/startZone:([\w$]+),leaveZone:/g)];
@@ -20,14 +41,16 @@ function sourceProof(source,sha){
  const stop=source.indexOf('}const ',begin);
  if(begin<0||stop<begin||stop>exp[0].index||end<start||end-start>2000||stop-begin>2000)return null;
  const go=source.slice(start,end+1),zone=source.slice(begin,stop+1);
- return go.includes('.startZone(')&&go.includes('.App.show("adventure")')&&zone.includes('.healTeam()')&&zone.includes('.save()')?{go,zone}:null;
+ const pad=padProof(source,sha);return go.includes('.startZone(')&&go.includes('.App.show("adventure")')&&zone.includes('.healTeam()')&&zone.includes('.save()')?{go,zone,...(pad?{padLeave:pad.leave,padStart:pad.start??null}:{})}:null;
 }
 function refs(ns){
  const g=ns.Game,z=ns.LegendZones,a=ns.Adventure,sc=ns.Screens?.adventure;
  return [g,z,a,sc,ns.App,ns.STORY,ns.CONFIG,ns.TabLock,ns.SaveWire,sc?.goZone,a?.startZone,g?.save,g?.getMon,g?.owns,g?.can,g?.healTeam,g?.enterRegion,g?.eventTeam,g?.zoneTeam,z?.get,z?.state,z?.foe,ns.App?.show,ns.TabLock?.mine,ns.SaveWire?.unpack];
 }
 function runtime(ns,p){
- try{return !!p&&src(ns.Screens.adventure.goZone)===p.go&&src(ns.Adventure.startZone)===p.zone&&refs(ns).every(x=>x!=null);}catch{return false;}
+ try{const ok=!!p&&src(ns.Screens.adventure.goZone)===p.go&&src(ns.Adventure.startZone)===p.zone&&refs(ns).every(x=>x!=null);
+ if(ok&&p.padLeave&&!padProofs.has(ns)&&src(ns.Adventure.leaveEvent)===p.padLeave&&padRefs(ns).every(x=>x!=null))padProofs.set(ns,{leave:p.padLeave,start:p.padStart,refs:padRefs(ns)});
+ return ok;}catch{return false;}
 }
 const norm=m=>m&&[m.uid,m.id,m.level,m.rank||0,!!m.shiny,m.ban||[],m.taste||null];
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -95,5 +118,64 @@ function worldChromaPhase(ns,s){
     types:f.types??null,recordEdition:m?.ed??null,tries:m?.tries??0,won:m?.won??null};
  }catch{return null;}
 }
-root.PCG_NATIVE_LEGEND_DEPART=Object.freeze({sourceProof,refs,runtime,create,worldChromaPhase});
+// 每日团闪垫刀只使用已经在打的原生团战。玩家明确授权后才监控停止，绝不改计数、概率或存档。
+function createPadStop(env){
+ let grant=null,status={phase:'idle',reason:'未开启每日团闪自动停'};
+ const int=n=>Number.isSafeInteger(n)&&n>=0,reply=()=>({...status,available:true});
+ const end=(phase,reason,K=null)=>{grant=null;status={phase,reason,K,target:status.target??null};return reply();};
+ const source=c=>{const ns=env.namespace(),g=ns?.Game,s=c?.save,a=c?.adv,k=s?.bossN??0,throws=s?.stats?.throws,e=a?.event;
+  return ns&&g?.S===s&&ns.Adventure?.state===a&&int(k)&&int(throws)&&e?.raid===true&&!e.fete&&typeof e.reg==='string'&&typeof e.date==='string'&&int(e.id)&&e.id>0?{ns,g,s,a,e,k,throws}:null;};
+ const verified=v=>env.verified()&&padReady(v.ns)&&env.ready()&&v.ns.TabLock.mine()===true&&v.ns.TabLock.lost===false&&v.g.inSandbox()===false&&v.g.saveFailed===false;
+ const same=(v,p)=>v.s===p.save&&v.e===p.event&&env.scope(v.s)===p.scope&&env.revision()===p.revision&&v.e.reg===p.reg&&v.e.date===p.date&&v.e.id===p.id;
+ const snapshot=(s,k,throws,back)=>s?.adv&&s.adv.event==null&&s.adv.zone==null&&s.adv.chapter===back&&(s.bossN??0)===k&&s.stats?.throws===throws?[s.bossN??0,s.stats.throws,s.adv.chapter]:null;
+ function stop(v,phase,reason){
+  if(!grant||!verified(v)||!same(v,grant)||v.a.pending||v.a.reward)return end('uncertain','原生状态变化，未重复离开；请手动核对',v?.k??null);
+  const p=grant,back=v.e.back,k=v.k,throws=v.throws;grant=null;
+  if(!int(back))return end('uncertain','原生返回地图待核实，未执行',k);
+  try{
+   v.ns.Adventure.leaveEvent();
+   const ok=!!snapshot(v.g.S,k,throws,back)&&root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(v.ns,v.g.S,env.scope,s=>snapshot(s,k,throws,back));
+   return end(ok?phase:'uncertain',ok?reason:'原生离开回执待核实，不重复提交',k);
+  }catch{return end('uncertain','原生离开异常，不重复提交',k);}
+ }
+ function startRaid(r,c){
+  const ns=env.namespace(),g=ns?.Game,s=c?.save,a=c?.adv,k=s?.bossN??0,throws=s?.stats?.throws,from=r.source,b=a?.battle;
+  const proofReady=env.verified(),p=padProofs.get(ns);
+  if(!from||!proofReady||!p?.start||!g||g.S!==s||!int(k)||!int(throws)||!verified({ns,g})||env.hidden()||env.busy()||
+    r.scope!==env.scope(s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK<=k+1||r.targetK-k>3000||
+    ns.App?.current!=='adventure'||a.pending||a.reward||a.event||a.zone||a.tower||a.league||
+    b&&(!['wild','trainer'].includes(b.kind)||b.roam||b.megaRaid||b.event||b.raid||b.horde||b.enemies?.some(x=>x.shiny||x.nocatch||x.spirit||ns.Game.isLegend?.(x.id))))return end('idle','先结束特殊遭遇并保持冒险页，等待安全的每日团闪出发条件',k);
+  const R=ns.Raids,reg=from.region,date=from.date,id=from.id,team=s.eventTeams?.['raid:'+reg];
+  if(typeof reg!=='string'||!int(id)||id<1||date!==R.dateKey()||R.ready()!==true||R.bossOn(reg,date)!==id||R.done(reg,date,id)||R.block(reg)!=null||
+    !Array.isArray(team)||!team.length||team.length>6||!team.every(u=>typeof u==='string'&&!/^[fct]:/.test(u)&&s.mons.some(m=>m.uid===u&&!m.lent))||
+    (R.picked(reg)||[]).some(x=>typeof x.key!=='string'||/^f[-:]/.test(x.key)))return end('idle','团闪日程、已保存自有队伍或助战条件待核实，不代选队伍',k);
+  try{
+   const started=ns.Adventure.startRaid(reg),after=source({save:g.S,adv:g.S.adv});
+   const project=q=>q?.adv?.event?.raid&&q.adv.event.reg===reg&&q.adv.event.date===date&&q.adv.event.id===id&&(q.bossN??0)===k&&q.stats?.throws===throws?[k,throws,reg,date,id]:null;
+   if(started!==true||!after||!project(g.S)||!root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(ns,g.S,env.scope,project))return end('uncertain','原生团闪出发回执待核实，不重发',k);
+   return handle({...r,source:null},{save:g.S,adv:g.S.adv});
+  }catch{return end('uncertain','原生团闪出发异常，不重发',k);}
+ }
+ function handle(r,c){
+  const v=source(c);if(r.command==='bossPadArm'&&!v&&r.source&&!grant)return startRaid(r,c);
+  if(r.command==='bossPadArm'){
+   if(grant)return reply();
+   if(v&&r.source&&(r.source.region!==v.e.reg||r.source.date!==v.e.date||r.source.id!==v.e.id))return end('idle','当前团闪不是所选垫刀来源，请先退出',v.k);
+   if(!v||!verified(v)||env.hidden()||env.busy()||r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK<=v.k||r.targetK-v.k>3000||v.ns.Raids.dateKey()!==v.e.date||v.ns.Raids.bossOn(v.e.reg,v.e.date)!==v.e.id||v.ns.Raids.done(v.e.reg,v.e.date,v.e.id))return end('idle','先进入已核实的每日团闪捕获战，保持页面可见',v?.k??null);
+   grant={save:v.s,event:v.e,scope:r.scope,revision:r.revision,reg:v.e.reg,date:v.e.date,id:v.e.id,start:v.k,throws:v.throws,target:r.targetK};
+   status={phase:'armed',reason:'监测当前每日团闪，目标前一 K 原生离开',K:v.k,target:r.targetK};
+  }
+  if(!grant)return reply();
+  const p=grant;
+  if(!v||!same(v,p))return end('uncertain','当前团战或账号已变化，自动停已解除',v?.k??null);
+  if(!verified(v)||v.k<p.start||v.throws-p.throws!==v.k-p.start||v.ns.Raids.dateKey()!==p.date||v.ns.Raids.bossOn(p.reg,p.date)!==p.id)return end('uncertain','固定首领序号或活动依据变化，停止授权',v.k);
+  if(r.command==='bossPadCancel'||env.hidden())return stop(v,'stopped','已按请求原生退出垫刀团战');
+  if(v.k>=p.target)return stop(v,'missed','已超过指定 K，停止垫刀并重新预测');
+  if(v.k===p.target-1)return stop(v,'reached','已核实目标前一 K，原生退出，等待指定神兽');
+  if(v.ns.Raids.done(p.reg,p.date,p.id))return stop(v,'ended','垫刀团闪提前捕获，已核实原生退出');
+  status={...status,K:v.k};return reply();
+ }
+ return {handle,reset:()=>end('idle','监测已解除')};
+}
+root.PCG_NATIVE_LEGEND_DEPART=Object.freeze({sourceProof,refs,runtime,create,worldChromaPhase,padReady,createPadStop});
 })(typeof window!=='undefined'?window:globalThis);

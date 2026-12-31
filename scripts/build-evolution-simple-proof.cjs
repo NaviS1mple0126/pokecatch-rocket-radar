@@ -78,7 +78,7 @@ function metadata(source,aliases){
 function encode(nums,delta=false){let previous=0;const bytes=[];for(const n of nums){let v=delta?n-previous:n;previous=n;assert(v>=0);while(v>=128){bytes.push(v&127|128);v>>>=7;}bytes.push(v);}return Buffer.from(bytes).toString('base64');}
 function build(file,key){
  const raw=fs.readFileSync(file,'utf8'),digest=hash(raw);
- assert(['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4'].includes(digest),'仅参考训练原包');
+ assert(['443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b'].includes(digest),'仅参考训练原包');
  const fragments=C.evolutionFragments(raw);assert(fragments,'实际原生模块边界缺失');
  const f=fragments[key],m=metadata(f.text,f.aliases);
  return {...m,positions:encode(m.positions,true),bindings:encode(m.bindings),dual:encode(m.dual,true),regex:encode(m.regex,true),

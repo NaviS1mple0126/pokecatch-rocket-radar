@@ -343,3 +343,14 @@ test('新版游戏原生配队优先，达标不启动旧WASM；不达标才复�
  }
  const h=sweepHarness(),list=h.PCG_LEGEND_SWEEP_API.catalog([{id:99999,foe:99999,normal:true,nativeAdvice:true}],[]);assert.equal(list[0].unsupported,false);
 });
+
+test('垫刀后指定 K 扫荡：过期序号禁止计划进图，配队期间 K 前进也取消原生出发',async()=>{
+ const h=sweepHarness(),api=h.PCG_LEGEND_SWEEP_API;let K=79,reads=0,enters=0;
+ h.PCG_NATIVE_NAVIGATION={bossState:()=>({K,scope:'2:1|all'})};
+ h.box=()=>{reads++;return {mons:[{id:6,uid:'own'}],legends:[],friends:[],bonus:{}};};
+ h.PCG_WASM_ENGINE={call:async()=>({winRate:1,team:[{id:6,boxIndex:0}]})};
+ h.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{enters++;return {ok:false,reason:'仅测试守卫'};};
+ let r=await api.sweep(null,75,1000,{preciseK:81});assert.equal(r.ok,false);assert.equal(reads,0);
+ h.box=()=>{reads++;K=80;return {mons:[{id:6,uid:'own'}],legends:[],friends:[],bonus:{}};};
+ r=await api.sweep(null,75,1000,{preciseK:80});assert.equal(enters,0);assert.ok(r.stopped||r.skipped);
+});

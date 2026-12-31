@@ -137,7 +137,7 @@
     .some(el => el.getClientRects().length);
   let queue = null;
   let writes = Promise.resolve();
-  const validQueueRecord=v=>v?.v===1&&Array.isArray(v.list)&&Number.isInteger(v.index)&&v.index>=0&&v.index<=v.list.length&&v.list.every(item=>Number.isFinite(item.id)&&Number.isFinite(item.foe));
+  const validQueueRecord=v=>v?.v===1&&Array.isArray(v.list)&&Number.isInteger(v.index)&&v.index>=0&&v.index<=v.list.length&&v.list.every(item=>Number.isFinite(item.id)&&Number.isFinite(item.foe))&&(v.preciseK===undefined||Number.isSafeInteger(v.preciseK)&&v.preciseK>0&&v.list.length===1);
   const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
   function rawScope(s){const t=s?.trainer,l=s?.link;return t?.since==null||t?.id==null?null:t.since+':'+t.id+'|'+(l?l.from+'>'+l.to+':'+l.side:'all');}
   function execScope(s){const raw=rawScope(s);if(!raw)return null;
@@ -192,7 +192,8 @@
   const strict = () => root.PCG_PAGE_POLICY?.strict?.() === true;
   const pageWait = '保持当前页面：神兽出发需要原生地图，请手动处理或切换兼容模式';
   const sameOwner = () => queue?.owner === scope(readSave()) && queue.url === page();
-  const canPrepare = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && !root.document.hidden && !cloudConflict() && !stopRequested;
+  const preciseKMatches = q => {if(q?.preciseK===undefined)return true;const v=root.PCG_NATIVE_NAVIGATION?.bossState?.();return !!v&&v.scope===rawScope(readSave())&&v.K===q.preciseK-1;};
+  const canPrepare = () => root.PCG_UPDATE_UI?.riskAccepted?.()!==false&&sameOwner() && preciseKMatches(queue) && !root.document.hidden && !cloudConflict() && !stopRequested;
   const canAct=()=>canPrepare()&&executionAlive();
   async function restoreMoves() {
     if (!queue?.bans?.length) return;
@@ -225,6 +226,7 @@
     await persist();
   }
   async function entering() {
+    if(!preciseKMatches(queue))throw Error('指定捕获 K 已变化，停止进图');
     if (stopRequested || scope(readSave()) !== queue.owner) throw Error('扫荡已停止或账号已变化');
     queue.phase = 'entering';
     await persist();
@@ -238,6 +240,7 @@
     if (!saved || !['entering', 'waiting'].includes(saved.phase) || saved.url !== page() ||
       saved.owner !== scope(readSave()) || !matches(saved.list[saved.index], job)) return null;
     queue = saved;
+    if(saved.preciseK!==undefined)job.preciseK=saved.preciseK;
     queue.phase = 'waiting';
     await persist();
     return queue.token;
@@ -245,7 +248,7 @@
   async function captured(job) {
     const saved = await loadQueue();
     if (!saved || saved.phase !== 'waiting' || saved.token !== job.sweepToken || saved.url !== page() ||
-      saved.owner !== scope(readSave()) || !matches(saved.list[saved.index], job)) return false;
+      saved.owner !== scope(readSave()) || !matches(saved.list[saved.index], job)||saved.preciseK!==undefined&&(job.preciseK!==saved.preciseK||!root.PCG_OFFLINE_PREFS?.preciseReceipt?.(job,readSave()))) return false;
     queue = saved;
     queue.lastCapture = { index: saved.index, id: Number(job.id), foe: Number(job.foe),
       target: job.target, tick: job.tick };
@@ -258,7 +261,7 @@
     return !!saved && saved.token === job.sweepToken && saved.url === page() &&
       saved.owner === scope(readSave()) && saved.index > 0 &&
       saved.lastCapture?.index === saved.index - 1 && matches(saved.list[saved.index - 1], job) &&
-      saved.lastCapture.tick === job.tick && ['kind','id','foe','reg','date','chroma','mega','normal','edition','fall']
+      saved.lastCapture.tick === job.tick && (saved.preciseK===undefined||saved.preciseK===job.preciseK) && ['kind','id','foe','reg','date','chroma','mega','normal','edition','fall']
         .every(key => saved.lastCapture.target?.[key] === job.target?.[key]);
   }
   // 释放通知只结束本轮等待；下一轮重读任务与原生状态，不继承旧凭证。
@@ -307,6 +310,7 @@
     const run = async () => {
       const saved = await loadQueue();
       if(epoch!==stopEpoch)return {ok:false,reason:'扫荡已停止'};
+      if(options.preciseK!==undefined&&(!Number.isSafeInteger(options.preciseK)||options.preciseK<1||sweepList.length!==1||!(['entering','waiting'].includes(restored?.phase)&&restored.preciseK===options.preciseK)&&!preciseKMatches(options)))return {ok:false,reason:'指定捕获 K 未核实，拒绝进图'};
       if(!(await permit(restored)).on)return {ok:false,reason:'此账号尚未启用自动抓取，请先确认授权'};
       if(coordRequired&&saved&&['ready','preparing','entering','waiting'].includes(saved.phase)&&(!restored||saved.token!==restored.token||saved.url!==page()))return {ok:false,reason:'已有扫荡队列，请在原页面继续或停止'};
       if(restored&&saved){
@@ -359,7 +363,7 @@
     stopRequested = false;teamAbort=typeof AbortController==='function'?new AbortController():null;
     queue = restored || { v: 1, token: root.crypto.randomUUID(), owner: scope(readSave()), url: page(),
       list: sweepList.map(item => ({ ...item })), index: 0, done: 0, skipped: 0, phase: 'ready', winRate, cutMs,
-      borrow: options.borrow === true, autoBan: options.autoBan === true };
+      borrow: options.borrow === true, autoBan: options.autoBan === true, ...(options.preciseK!==undefined?{preciseK:options.preciseK}:{}) };
     try {
       await persist();
       let stopped = false;
@@ -380,6 +384,7 @@
           await waitCaptured(onProgress, item, i, label);
           continue;
         }
+        if(!preciseKMatches(queue))throw Error('指定捕获 K 已变化，停止进图');
         if(strict()){
           onProgress?.({index:i,total:sweepList.length,label,status:pageWait});
           return {ok:false,waiting:true,reason:pageWait};

@@ -20,7 +20,7 @@ function files() {
     'manifest.json', 'map-actions.js', 'offline-preferences.js', 'offline-auto-v2.js', 'legend-sweep.js', 'legend-team.js', 'elite-loader.js',
     'elite-engine.html', 'elite-engine-host.js',
     'offline-engine.js',
-    'offline-estimates.js', 'offline-target.js', 'offline-launcher.js', 'offline-observer.js', 'raid-pool.js',
+    'offline-estimates.js', 'offline-target.js', 'offline-launcher.js', 'offline-observer.js', 'raid-pool.js', 'boss-k-ui.js',
     'offline-state.js', 'offline-ui.js', 'offline-window.js', 'offline-window-background.js', 'offline.css',
     'offline.html', 'prevoLevel.js', 'road-shiny.js',
     'routing.js', 'sandbox/offline-compat.js', 'sandbox/offline-runtime.js',
