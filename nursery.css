@@ -302,3 +302,19 @@
 
 #pc-hud #pc-support-preview .pc-support-filter {display:flex;align-items:center;gap:5px;margin:4px 0}
 #pc-hud #pc-support-preview #pc-support-search {flex:1;min-width:0;width:auto;padding:4px 5px}
+/* 辅助预测独立子页：看板始终显示蛋槽与训练，展开预测不挤压主任务。 */
+#pc-hud #pc-nursery-task-support:not([hidden]){min-width:0}
+#pc-hud #pc-nursery-task-support #pc-support-preview{margin:0}
+#pc-hud #pc-nursery-task-support #pc-support-preview>summary{display:none}
+#pc-hud .pc-support-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:8px 0;padding:8px;border:1px solid var(--pc-line);border-radius:6px;background:var(--pc-card-fill)}
+#pc-hud #pc-support-preview .pc-support-filter{display:grid;grid-template-columns:66px minmax(0,1fr);gap:6px;margin:0}
+#pc-hud .pc-support-filter :is(input,select){width:100%;min-width:0;min-height:30px}
+#pc-hud .pc-support-actions{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#pc-hud #pc-support-preview .pc-support-horizon{margin:0;white-space:nowrap}
+#pc-hud #pc-support-refresh{min-height:32px;padding-inline:10px;background:#ac1939;border-color:#ff728d;color:white;flex:1}
+#pc-hud #pc-support-result .pc-support-egg{display:flex;align-items:center;gap:6px;min-width:0;margin-top:2px}
+#pc-hud #pc-support-result .pc-support-egg>.pc-mon-thumb{width:30px;height:30px;flex-basis:30px}
+#pc-hud #pc-support-result .pc-support-egg-tag{color:#ffc987}
+#pc-hud #pc-support-result .pc-support-calendar-list>div{align-items:center}
+#pc-hud #pc-support-result .pc-support-calendar-egg{background:rgba(198,141,65,.12);color:#ffe0a0}
+#pc-hud #pc-support-result .pc-support-notes{color:var(--pc-muted);font-size:12px}

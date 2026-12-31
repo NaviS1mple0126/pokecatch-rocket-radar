@@ -113,3 +113,31 @@ test('留置中的相容替换仍显示预测、明确等待；冲突方案不�
  assert.match(html,/暂不能实际替换 · 最早 45 分钟 后/);assert.match(html,/祈愿日历/);
  const blocked=u.render(variants({blocked:'即使留置结束，与另一在位辅助仍不相容'}));assert.doesNotMatch(blocked,/祈愿日历/);
 });
+
+test('闪蛋预览展示精灵、异色图鉴和原生重复转经验，日历保留逐次奖励',()=>{
+ const eggs=[{k:28,prize:{key:'egg',eggId:1,eggShiny:true,eggNew:true,eggRegistered:false,eggDuplicate:false}},{k:29,prize:{key:'egg',eggId:4,eggShiny:true,eggNew:false,eggRegistered:true,eggDuplicate:true}}];
+ const html=u.render(variants({prize:eggs[0].prize,calendar:eggs}));
+ assert.match(html,/闪光蛋 · #1 · 新异色图鉴/);
+ assert.match(html,/最近闪蛋/);assert.match(html,/#4/);assert.match(html,/重复转经验/);
+ assert.match(html,/无需空孵化位/);assert.match(html,/查看全部 2 次奖励/);
+});
+test('异色图鉴、库存、交易中和地下暂存改变即作废；普通训练等级改变不会重查',()=>{
+ const s={trainer:{id:42,since:100},mons:[{uid:'j',id:385,rank:4,shiny:true}],pension:{mons:[{mon:{uid:'train',id:4,level:20,reg:'kanto'}}]},dex:{},adv:{badges:[]}},live={supportSlots:2};
+ const stamp=()=>u.rewardStamp(s,live,'j'),start=stamp();
+ s.pension.mons[0].mon.level=21;assert.equal(stamp(),start);
+ s.dex[1]={caught:1};assert.equal(stamp(),start);
+ s.dex[1].shiny=true;assert.notEqual(stamp(),start);delete s.dex[1];
+ const check=(key,value)=>{s[key]=value;assert.notEqual(stamp(),start,key);delete s[key];};
+ check('under',{slots:[{mons:[{id:1,shiny:true,reg:'kanto'}]}]});
+ check('tradeOut',{mon:{id:1,shiny:true,reg:'kanto'}});
+ check('mktOut',[{mon:{id:4,shiny:true,reg:'johto'}}]);
+ check('worldOuts',[{mon:{id:25,shiny:true,reg:'kanto'}}]);
+ s.mons.push({id:16,shiny:true,reg:'kanto'});assert.notEqual(stamp(),start);
+});
+test('辅助预测独立子页保留单一入口和返回，避免把所有预测挤进训练看板',()=>{
+ require('../nursery-task-ui.js');const mark=globalThis.PCG_NURSERY_TASK_UI.markup('<div id="pc-nursery-body"></div>',u.markup());
+ const home=mark.indexOf('id="pc-nursery-task-home"'),task=mark.indexOf('id="pc-nursery-task-support"'),preview=mark.indexOf('id="pc-support-preview"');
+ assert.ok(home<mark.indexOf('id="pc-nursery-task-support-open"')&&mark.indexOf('id="pc-nursery-body"')<task&&task<preview);
+ assert.match(mark,/id="pc-nursery-task-support" hidden/);
+ assert.match(mark,/id="pc-nursery-task-support-back"/);
+});

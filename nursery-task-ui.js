@@ -54,7 +54,7 @@
   // Maximum cumulative goal includes already obtained + eligible pending eggs + slots for new eggs.
   const needed=(qty,g)=>nat(g?.maxQuantity)&&nat(g.actualAvailable)&&nat(qty)?Math.max(0,qty-(g.maxQuantity-g.actualAvailable)):null;
   const quotaFor=(m,b,target)=>root.PCG_NURSERY_TARGETS?.quotaFor(m,b,target)??null;
-  function markup(monitor=''){
+  function markup(monitor='',support=''){
     const btn=(id,title)=>'<button type="button" id="pc-nursery-task-'+id+'">'+title+'</button>';
     return `<section class="pc-nursery-task" aria-label="培育屋自动轮换">
     <div class="pc-nursery-master pc-nursery-task-actions">
@@ -72,8 +72,10 @@
       ${monitor}
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-train"><b>训练名单</b><span id="pc-nursery-task-standby"></span>管理 ›</button>
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-options" aria-label="管理收蛋和喂果"><span id="pc-nursery-task-flags"></span>›</button>
+      ${support?'<button type="button" class="pc-nursery-entry" id="pc-nursery-task-support-open"><b>辅助位 · 祈愿预测</b><span>放入前预览</span>›</button>':''}
       <details id="pc-nursery-task-future" class="pc-nursery-future"><summary>未来蛋闪预测（条件预览）</summary><p>假设每次成功产蛋，不预设额外喂果或换位。实际结果以游戏为准。</p><div id="pc-nursery-task-future-list"></div></details>
     </div>
+    ${support?'<section id="pc-nursery-task-support" hidden><div class="pc-nursery-bar"><button type="button" id="pc-nursery-task-support-back">‹ 返回</button><b>辅助位 · 放入前预览</b></div>'+support+'</section>':''}
     <div id="pc-nursery-task-manager" hidden>
       <div class="pc-nursery-bar">${btn('back','‹ 返回')}<b>名单管理</b>${btn('sort','排序')}${btn('pick','＋ 添加')}</div>
       <div class="pc-nursery-tabs">${btn('list-train','训练名单 <span id="pc-nursery-task-train-count">0</span>')}${btn('list-parent','繁育名单 <span id="pc-nursery-task-parent-count">0</span>')}</div>
@@ -145,6 +147,8 @@
       if(page==='picker'||next==='picker')clearChoices();
       page=next;kind=type;sorting=false;expanded='';drag=null;goalEditor=null;if(next!=='home')resetFuture(true);if(next==='picker'){get('parent-qty').value='';inventoryAt=0;scan=null;advanceInventory(Date.now());}if(next==='manager')refreshListed(Date.now(),true);
       for(const id of ['home','manager','picker','settings'])get(id).hidden=page!==id;
+      const supportPage=get('support'),preview=$('pc-support-preview');
+      if(supportPage&&preview){supportPage.hidden=page!=='support';preview.open=page==='support';}
       for(const key of ['train','parent']){
         get('list-'+key).setAttribute('aria-pressed',String(key===kind));
         get('pick-'+key).hidden=key!==kind;
@@ -165,6 +169,7 @@
     }
     get('goal-home').onclick=()=>navigate('manager','parent');
     get('back').onclick=get('close').onclick=()=>navigate('home');
+    if(get('support-open')&&get('support-back')){get('support-open').onclick=()=>navigate('support');get('support-back').onclick=()=>navigate('home');}
     get('options').onclick=get('config').onclick=()=>navigate('settings');
     get('ordinary-setting').onclick=()=>{if(get('ordinary-setting').dataset.goal==='true'){navigate('manager','parent');return;}navigate('settings');get('training-parents').focus?.();};
     get('pick').onclick=()=>navigate('picker');

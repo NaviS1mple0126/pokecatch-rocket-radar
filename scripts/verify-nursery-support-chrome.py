@@ -17,10 +17,10 @@ if locked:
  s['pension']['mons'][-1]['at']=now-30*60000
  s['pension']['mons'].insert(-1,dict(mon=mon(531,'held',100,4),sup=1,at=now-315*60000,candy=0))
 page_script=r"""
-const s=SAVE, raw=JSON.stringify(s), gameTime=s.lastTick;window.readerCount=0;window.liveTraining=s.pension.mons.filter(r=>!r.sup).map(r=>({...r.mon}));
-window.PCG_SAVE={raw:()=>raw,read:()=>s,parse:JSON.parse};
+const s=SAVE, gameTime=s.lastTick;window.readerCount=0;window.testSave=s;window.liveTraining=s.pension.mons.filter(r=>!r.sup).map(r=>({...r.mon}));
+window.PCG_SAVE={raw:()=>JSON.stringify(s),read:()=>s,parse:JSON.parse};
 const names={1:'妙蛙种子',4:'小火龙',7:'杰尼龟',25:'皮卡丘',385:'基拉祈',494:'比克提尼',11:'铁甲蛹'};
-window.PCG_MON_VISUALS={thumb:()=>'',name:id=>names[id]||'#'+id};
+// 使用真实插件精灵命名与原生缩略图组件。
 window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,residents:window.liveTraining})};
 window.PCG_RAID_POOL={identity:()=>'/bundle/app.js|SHA',openReader(raw){
  window.readerCount++;const iframe=document.createElement('iframe');iframe.hidden=true;iframe.src='/after/sandbox/raidlab.html';document.body.append(iframe);
@@ -36,17 +36,23 @@ document.getElementById('pc-growth-nursery-body').innerHTML=PCG_NURSERY_MONITOR.
 const $=id=>document.getElementById(id);const vis=PCG_NURSERY_MONITOR.render({kind:'ready',residents:s.pension.mons.filter(r=>!r.sup).map(r=>r.mon),eggs:[],incubator:4,slots:4,supportCount:1,supportSlots:2,clock:true});$('pc-nursery-body').innerHTML=vis;
 for(const id of ['pc-nursery-task-list','pc-nursery-task-edit'])if($(id))$(id).hidden=true;
 window.testBinding=window.PCG_NURSERY_SUPPORT_UI?.bind($,()=>['q']);
+window.taskUI=PCG_NURSERY_TASK_UI.bind($,{guard:()=>({offlineIdle:true,trackingIdle:true,operationIdle:false}),lock:()=>false,unlock(){}});
 """.replace('SAVE',json.dumps(s,ensure_ascii=False),1).replace('|SHA','|'+sha)
 class Handler(http.server.BaseHTTPRequestHandler):
  def do_GET(self):
   p=self.path.split('?')[0]
   if p in ('/before','/after'):
-   stage=p[1:];scripts=['nursery-task-ui.js']+['nursery-support-ui.js']+['nursery-monitor.js']
+   stage=p[1:];scripts=['data.js','encounter-data.js','form-display.js','nursery-feed.js','nursery-cycle.js','nursery-resume.js','nursery-targets.js','nursery-executor.js','nursery-task-ui.js','nursery-support-ui.js','nursery-monitor.js']
    styles=''.join('<link rel="stylesheet" href="/'+stage+'/'+x+'">' for x in ['hud.css','nursery.css'])
    code=''.join('<script src="/'+stage+'/'+x+'"></script>' for x in scripts)
    data=f'''<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">{styles}<style>html,body{{margin:0;background:#11151d}}#pc-hud{{position:relative;inset:auto;width:100%;height:auto;background:#171c27;color:#eee;font:14px system-ui;box-sizing:border-box;padding:8px}}#pc-hud header{{font-size:16px;padding:8px;border-bottom:2px solid #b02348;margin-bottom:8px}}#pc-hud header small{{display:block;font-size:11px;color:#aaa}}*{{box-sizing:border-box}}</style><div id="pc-hud"><header>火箭队　养成基地 › 培育屋<small>合成存档 · 原包隔离验证</small></header><div id="pc-growth-nursery-body"></div></div>{code}<script>{page_script}</script></html>'''.encode()
    kind='text/html; charset=utf-8'
   elif p=='/app.js':data=native.read_bytes();kind='text/javascript'
+  elif p.startswith('/assets/'):
+   # 截图用已下载的公开游戏素材；缺图走插件自带精灵球后备。
+   asset=output.parent/'assets'/p.removeprefix('/assets/')
+   if not asset.is_file():self.send_error(404);return
+   data=asset.read_bytes();kind='image/png'
   elif any(p.startswith(k) for k in ['/before/','/after/']):
    stage,tail=p.strip('/').split('/',1);root=before if stage=='before' else base;f=(root/tail).resolve()
    if root not in f.parents or not f.is_file():self.send_error(404);return
@@ -62,12 +68,18 @@ with sync_playwright() as pw:
    page=browser.new_page(viewport={'width':w,'height':820});page.on('pageerror',lambda e:print(e,flush=True))
    page.goto(f'http://127.0.0.1:{server.server_port}/{stage}');page.locator('#pc-nursery-task-start').wait_for(timeout=20000)
    if stage in ('before','after'):
-    page.locator('#pc-support-preview > summary').click()
-    if stage=='after':
-     assert page.evaluate('readerCount===0')
-     assert page.locator('#pc-support-candidate').input_value()=='j'
-     page.locator('#pc-support-search').fill('385');assert page.evaluate('readerCount===0')
-     page.locator('#pc-support-refresh').click()
+    page.screenshot(path=str(output/f'{stage}-home-{w}.png'),full_page=True)
+    if stage=='before':
+     page.locator('#pc-support-preview > summary').click()
+    else:
+     page.locator('#pc-nursery-task-support-open').click()
+     assert page.locator('#pc-nursery-task-home').is_hidden()
+     assert page.locator('#pc-nursery-body').is_hidden()
+     assert page.locator('#pc-nursery-task-support-back').is_visible()
+    assert page.evaluate('readerCount===0')
+    page.wait_for_function("document.querySelector('#pc-support-candidate').value==='j'")
+    page.locator('#pc-support-search').fill('385');assert page.evaluate('readerCount===0')
+    page.locator('#pc-support-refresh').click()
     try:page.get_by_text('下次祈愿后，当前训练位全部达到 Lv.100').first.wait_for(timeout=60000)
     except Exception:print(page.locator('#pc-support-preview').inner_text(),flush=True);raise
     assert '需先从队伍移出' in page.locator('#pc-support-result').inner_text()
@@ -94,15 +106,30 @@ with sync_playwright() as pw:
     assert page.locator('.pc-support-calendar-list').first.locator(':scope > div').count()==100
     assert page.locator('.pc-support-calendar-list').first.evaluate('(el)=>el.scrollHeight>el.clientHeight')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    egg=page.locator('.pc-support-calendar-list .pc-support-calendar-egg').first
+    assert egg.count()>0 and '新异色图鉴' in egg.inner_text()
+    assert egg.locator('img[data-pcg-mon-sprite]').count()==1
+    egg.scroll_into_view_if_needed()
     page.screenshot(path=str(output/f'calendar100-{w}.png'),full_page=True)
-   if stage=='after' and page.locator('.pc-support-calendar').count():
+    # 捕获、图鉴更新后的旧蛋种必须立即不再被当成当前预测。
+    page.wait_for_timeout(1100)
+    page.evaluate("testSave.dex[1]={shiny:true};testBinding.pulse()")
+    assert '请重新查询' in page.locator('#pc-support-result').inner_text()
+    assert page.evaluate('readerCount===2')
+   if stage=='after':
     page.locator('#pc-support-search').fill('无结果');page.locator('#pc-support-refresh').click()
     assert page.evaluate('readerCount===2');assert '没有匹配' in page.locator('#pc-support-result').inner_text()
     page.locator('#pc-support-search').fill('494');assert page.evaluate('readerCount===2')
     page.locator('#pc-support-refresh').click()
     page.locator('#pc-support-result').get_by_text('当前辅助位',exact=True).wait_for(timeout=60000)
     assert page.locator('#pc-support-candidate').input_value()=='v';assert page.evaluate('readerCount===3')
-    page.locator('#pc-support-preview > summary').click()
+    page.locator('#pc-nursery-task-support-back').click()
+    assert page.locator('#pc-nursery-task-home').is_visible()
+    assert page.locator('#pc-nursery-body').is_visible()
+    assert page.locator('#pc-nursery-task-support').is_hidden()
+    assert page.evaluate('readerCount===3')
+    page.locator('#pc-nursery-task-support-open').click()
+    assert page.evaluate('readerCount===3')
    page.close()
  print(json.dumps({'browser':browser.version,'widths':[390,560],'beforeAfter':2 if locked else 4,'calendarScreens':4,'locked':locked,'realAccount':False},ensure_ascii=False))
  browser.close()

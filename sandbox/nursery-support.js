@@ -87,12 +87,37 @@ function nurserySupportPreview(T, args = {}) {
       // 每行独立使用当前奖池、有效阶和当前成员，不累计前面奖励、不推进原生序号。
       const guests=g.S.pension.mons.filter(r=>!r.sup);
       v.basis=guests.map(r=>project(r.mon,0));
+      // 蛋奖的物种由另一条固定子序列决定。使用当前原生奖池的原始顺序，每个方案只读一次。
+      let eggPool=null;
+      const eggMetadata=new Map();
+      function eggForecast(seq){
+        if(!eggPool){
+          const list=T.Tower.eggList();
+          if(!Array.isArray(list)||!list.length||list.length>3000||!list.every(id=>integer(id,1)&&g.DEX?.[id]))reject();
+          eggPool=list.slice();
+        }
+        const draw=g.fixedRoll('wish',seq,1);
+        if(!Number.isFinite(draw)||draw<0||draw>=1)reject();
+        const eggId=eggPool[Math.floor(draw*eggPool.length)];
+        if(eggMetadata.has(eggId))return eggMetadata.get(eggId);
+        if(typeof g.nativeHome!=='function'||typeof g.homeHere!=='function'||typeof g.homeKey!=='function'||typeof g.isDup!=='function'||typeof T.FORMS?.regionOf!=='function'||typeof T.SPECIALS?.noShiny!=='function')reject();
+        // 原生 va() -> Ut() 的实际归属与重复检查；不构造/领取真实个体，也不推进许愿序号。
+        const eggHome=g.homeKey(T.FORMS.regionOf(eggId)||g.nativeHome(eggId,undefined)||g.homeHere());
+        if(typeof eggHome!=='string'||!eggHome)reject();
+        const eggShiny=!T.SPECIALS.noShiny(eggId),eggRegistered=!!g.S.dex?.[eggId]?.shiny;
+        const eggDuplicate=g.isDup({id:eggId,shiny:eggShiny,reg:eggHome},eggHome);
+        if(typeof eggDuplicate!=='boolean')reject();
+        // 原生回执 isNew 指首次物种登记，不等同异色登记；重复转经验也不会点亮异色图鉴。
+        const meta={eggId,eggHome,eggShiny,eggRegistered,eggDuplicate,eggNew:eggShiny&&!eggRegistered&&!eggDuplicate};
+        eggMetadata.set(eggId,meta);return meta;
+      }
       v.calendar=Array.from({length:horizon},(_,i)=>{
         const seq=k+i,draw=g.fixedRoll('wish',seq);
         if(!Number.isFinite(draw)||draw<0||draw>=1)reject();
         let threshold=draw*total;
         const prize=pool.find(x=>(threshold-=x.w)<0)||pool[0];
         const row={k:seq,prize:{key:prize.key,n:prize.n,t:prize.t}};
+        if(prize.key==='egg')Object.assign(row.prize,eggForecast(seq));
         if(prize.key==='levels'){
           if(!integer(prize.n,1,100))reject();
           const members=guests.map(r=>project(r.mon,prize.n));

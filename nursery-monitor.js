@@ -53,8 +53,8 @@
       eggProgressText:eggProgress!==null?'已记录 '+duration(s.eggMs)+' / 4小时':breedingActive?'繁育进度待核实':'有待领取的蛋',eggWait:int(s.eggWait)?s.eggWait:null};
   }
   function markup(){
-    const body=(root.PCG_NURSERY_SUPPORT_UI?.markup()||'')+'<div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>';
-    return root.PCG_NURSERY_TASK_UI?.markup(body)||body;
+    const body='<div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>',support=root.PCG_NURSERY_SUPPORT_UI?.markup()||'';
+    return root.PCG_NURSERY_TASK_UI?.markup(body,support)||body+support;
   }
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
   function render(v,expanded=null,rowKey=(kind,row,i)=>kind+':'+i){

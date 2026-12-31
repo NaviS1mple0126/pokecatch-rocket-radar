@@ -88,15 +88,55 @@ const result=lab.runJSON(`(()=>{const g=T.Game,original=JSON.stringify(g.S),out=
    lockedSwapChecks++;lockedExamples.push({ids,replaced:ids[i],wait:left,rank:v.rank,prize:v.prize});
   }
  }
+ // 闪蛋奖励用另一固定子序列；每次实际许愿在独立初始快照运行，不累计前序蛋或图鉴。
+ let eggChecks=0,eggCases=[];
+ function verifyEgg(snapshot,label,expected){
+  runtime.restore(JSON.stringify(snapshot));const before=JSON.stringify(g.S);
+  const preview=nurserySupportPreview(T,{uid:'jirachi',horizon:100}).variants.find(v=>v.label==='free');
+  if(JSON.stringify(g.S)!==before)throw Error('闪蛋预览修改外层存档');
+  const eggs=preview.calendar.filter(r=>r.prize.key==='egg');
+  if(!eggs.length)throw Error('100次未含闪蛋奖励 '+label);
+  const outcomes=[];
+  for(const row of eggs){
+   const copy=JSON.parse(before);copy.pension.prep.wishes=row.k-1;
+   const actual=g.sandbox(copy,()=>{
+    const p=g.toPension('jirachi',Infinity,true);if(p.error)throw Error(p.error);
+    const old=JSON.parse(JSON.stringify(g.S.dex)),slots=g.S.pension.eggs.length;
+    const reward=g.makeWish(),egg=reward?.egg,mon=egg?.mon,id=egg?.id??mon?.id;
+    return {id,shiny:!!mon?.shiny,home:mon?.reg,duplicate:!!egg?.duplicate,registered:!!old?.[id]?.shiny,registeredAfter:!!g.S.dex?.[id]?.shiny,slotsAfter:g.S.pension.eggs.length,slots,received:g.S.mons.some(m=>m.uid===mon?.uid),receiptNew:egg?.isNew??null};
+   });
+   const p=row.prize,actualNew=!actual.registered&&actual.registeredAfter;
+   if(p.eggId!==actual.id||p.eggShiny!==actual.shiny||p.eggHome!==actual.home||p.eggDuplicate!==actual.duplicate||p.eggRegistered!==actual.registered||p.eggNew!==actualNew||actual.received===actual.duplicate||actual.slots!==actual.slotsAfter)throw Error('闪蛋物种/入库/图鉴预测不符 '+JSON.stringify({label,row,actual}));
+   if(expected&&!expected(actual))throw Error('原生夹具类型未达预期 '+JSON.stringify({label,actual}));
+   eggChecks++;outcomes.push({k:row.k,id:p.eggId,new:p.eggNew,registered:p.eggRegistered,duplicate:p.eggDuplicate,home:p.eggHome,receiptNew:actual.receiptNew});
+  }
+  eggCases.push({label,outcomes});
+ }
+ const eggBase=JSON.parse(original);eggBase.adv.unlocked=3;eggBase.adv.badges=[];eggBase.mons.find(m=>m.uid==='jirachi').rank=5;
+ eggBase.pension.prep.wishes=0;
+ // 满四蛋槽、满队伍不妨碍当前原生祈愿蛋直接入库。
+ for(let i=0;i<5;i++){const m={id:10+i,uid:'fullteam'+i,level:20,rank:0,reg:'kanto',xp:0};eggBase.mons.push(m);eggBase.team.push(m.uid);}
+ eggBase.pension.eggs=Array.from({length:4},(_,i)=>({id:1,uid:'occupied'+i,k:i,laidAt:${now},hatchAt:${now}+86400000,reg:'kanto',shiny:false}));
+ verifyEgg(eggBase,'新异色图鉴、满队伍满孵化槽',a=>a.registeredAfter&&!a.duplicate&&!a.registered);
+ const ordinary=JSON.parse(JSON.stringify(eggBase));ordinary.dex={};for(let id=1;id<=151;id++)ordinary.dex[id]={caught:1,n:1,regs:{kanto:1}};
+ verifyEgg(ordinary,'已有普通图鉴、异色新登记',a=>a.registeredAfter&&!a.duplicate&&!a.registered&&a.receiptNew===false);
+ const registered=JSON.parse(JSON.stringify(ordinary));for(const d of Object.values(registered.dex))d.shiny=1;
+ verifyEgg(registered,'已登记异色、无同种实物可入库',a=>a.registered&&a.registeredAfter&&!a.duplicate);
+ const full=JSON.parse(JSON.stringify(registered));
+ for(let id=1;id<=151;id++)for(let i=0;i<6;i++)full.mons.push({id,uid:'fullshiny'+id+'-'+i,level:5,rank:0,reg:'kanto',xp:0,shiny:true});
+ verifyEgg(full,'家族已满、原生重复转经验',a=>a.duplicate&&a.registered);
+ // 区域和交易寄存变化：不预设蛋列表，只用实际原生回执对照。
+ const escrow=JSON.parse(JSON.stringify(eggBase));escrow.tradeOut={mon:{id:1,uid:'escrow',reg:'kanto',level:5,shiny:true,xp:0,rank:0}};escrow.adv.unlocked=100;escrow.adv.badges=['Maître'];
+ verifyEgg(escrow,'地区开放和交易暂存改变奖池',null);
  const mixed=JSON.parse(original);mixed.mons.push({...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-b',shiny:true,rank:3},{...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-d',shiny:true,rank:4},{...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-c',shiny:true,rank:4});
  runtime.restore(JSON.stringify(mixed));const preferred=nurserySupportPreview(T);if(preferred.uid!=='shiny-c'||nurserySupportPreview(T,{uid:'jirachi'}).uid!=='jirachi')throw Error('默认异色/高阶选择或手动选择不符');
  const queued=JSON.parse(original);queued.team.push('jirachi');runtime.restore(JSON.stringify(queued));const teamForecast=nurserySupportPreview(T,{uid:'jirachi'}).variants.find(r=>r.label==='free');if(!teamForecast.prize||!teamForecast.prerequisite?.includes('队伍')||!g.S.team.includes('jirachi'))throw Error('队伍中的基拉祈应可只读预览，不得离队');
  const copy=JSON.parse(original),j=copy.mons.find(m=>m.uid==='jirachi');copy.mons=copy.mons.filter(m=>m!==j);copy.pension.mons.push({mon:j,sup:1,at:${now},hold:86400000});copy.pension.prep.wishAt=${now};
  runtime.restore(JSON.stringify(copy));const before=JSON.stringify(g.S),locked=nurserySupportPreview(T,{uid:'jirachi'});if(locked.variants[0].cooldown!==86400000||locked.current[0].hold!==86400000)throw Error('实际冷却/留置错误');
  if(JSON.stringify(g.S)!==before)throw Error('预览改变外层存档');
- return {nativeComparisons:n,calendarChecks,custom100Checks:100,lockedSwapChecks,lockedExamples,preferred:preferred.uid,calendarExamples,edge,teamForecast:teamForecast.prerequisite,levels:out,cooldown:locked.variants[0].cooldown,outerUnchanged:true};})()`);
+ return {nativeComparisons:n,calendarChecks,custom100Checks:100,lockedSwapChecks,lockedExamples,eggChecks,eggCases,preferred:preferred.uid,calendarExamples,edge,teamForecast:teamForecast.prerequisite,levels:out,cooldown:locked.variants[0].cooldown,outerUnchanged:true};})()`);
 console.log(JSON.stringify({sha:lab.sha,...result}));
-const prod=openHistoricalGame(file,s,{modules:['sandbox/nursery-support.js']});
+s.mons.find(m=>m.uid==='jirachi').rank=5;const prod=openHistoricalGame(file,s,{modules:['sandbox/nursery-support.js']});
 prod.runJSON('(()=>{'+fs.readFileSync('sandbox/raidlab-engine.js','utf8')+';globalThis.command=dispatch;return true})()');
-prod.startAsync(`(async()=>{await command({name:'init',source:raw,save});const result=await command({name:'nurserySupport',args:{uid:'jirachi',now:${now},training:['waiting']},save});return {source:'sandbox/raidlab-engine.js',kind:result.variants[0]?.prize?.key,calendar:result.variants[0]?.calendar?.length,options:result.candidates.length}})()`);
-const dispatched=prod.finishAsync();assert.ok(dispatched.kind);assert.equal(dispatched.calendar,20);console.log(JSON.stringify(dispatched));
+prod.startAsync(`(async()=>{await command({name:'init',source:raw,save});const result=await command({name:'nurserySupport',args:{uid:'jirachi',now:${now},training:['waiting'],horizon:100},save});return {egg:result.variants[0]?.calendar?.find(r=>r.prize.key==='egg')?.prize,source:'sandbox/raidlab-engine.js',kind:result.variants[0]?.prize?.key,calendar:result.variants[0]?.calendar?.length,options:result.candidates.length}})()`);
+const dispatched=prod.finishAsync();assert.ok(dispatched.kind);assert.equal(dispatched.calendar,100);assert.ok(Number.isInteger(dispatched.egg?.eggId));console.log(JSON.stringify(dispatched));
