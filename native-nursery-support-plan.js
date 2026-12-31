@@ -23,7 +23,7 @@ function plan(ns,cfg,view,options={}){
       C?.SUPPORT!==2||!Array.isArray(p?.mons)||!Array.isArray(p.eggs)||!Array.isArray(s.mons)||!Array.isArray(s.team)||
       !['supportKey','supportRank','supportFor','supportAim','supportBlock','supportLeft','supportHeld','supportXp','rankOf','twinRate','penOpen','pensionLayers','getMon','godOut','canLay'].every(k=>typeof g?.[k]==='function')||
       typeof ns.FORMS?.single!=='function')return unavailable('原生辅助能力、现场或授权未核实');
-    const guests=p.mons.filter(r=>!r.sup),supports=p.mons.filter(r=>r.sup),supportSlots=g.penOpen('support'),eggCap=g.penOpen('eggs'),slots=g.penOpen('slots');
+    const guests=p.mons.filter(r=>!r.sup),supports=p.mons.filter(r=>r.sup&&!r.lay),supportSlots=g.penOpen('support'),eggCap=g.penOpen('eggs'),slots=g.penOpen('slots');
     before=roster(guests,supports);
     if(!int(supportSlots,0,2)||!int(slots,1,4)||!int(eggCap,1,4)||supports.length>supportSlots||guests.length>slots||p.eggs.length>eggCap||
       !equal(before.supports,view.supportUids)||!equal(before.guests,view.residents?.map(m=>m.uid))||view.supportSlots!==supportSlots||view.eggCap!==eggCap||
@@ -65,7 +65,7 @@ function plan(ns,cfg,view,options={}){
       const m=monIndex.get(q.uid);
       if(!q.retireOnly&&m&&m.id!==g.DITTO&&m.level<q.target)desiredParents.add(q.uid);
     }
-    const hasDitto=supports.some(r=>key(r.mon)==='eggs'),canDitto=supports.length<supportSlots&&cfg.parents.some(a=>!a.retireOnly&&view.candidates?.some(m=>m.uid===a.uid&&m.ditto&&m.canSupport===true));
+    const hasDitto=!!g.penLay?.()||supports.some(r=>key(r.mon)==='eggs'),canDitto=supports.length<supportSlots&&cfg.parents.some(a=>!a.retireOnly&&view.candidates?.some(m=>m.uid===a.uid&&m.ditto&&m.canSupport===true));
     const reservedDitto=cfg.mode!=='train'&&!hasDitto&&cfg.parents.some(x=>!x.retireOnly&&(x.manualDitto===true||x.autoDitto===true||monIndex.get(x.uid)?.id===g.DITTO));
     const wantsBreed=(cfg.mode==='breed'||cfg.mode==='auto'&&cfg.parents.length&&(hasDitto||canDitto))&&p.eggs.length<eggCap;
     mode=wantsBreed?'breed':cfg.mode==='breed'?'breed':'train';

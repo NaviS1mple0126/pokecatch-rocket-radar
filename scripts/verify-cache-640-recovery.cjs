@@ -1,7 +1,7 @@
 'use strict';
 // 两份真实原包，模拟浏览器缓存无响应和 Service Worker 缓存缺失；不联网，不调用真实账户。
 const fs=require('node:fs'),assert=require('node:assert/strict'),{openHistoricalGame}=require('./historical-game-harness.cjs'),{attach}=require('./historical-bridge-harness.cjs'),{fixture}=require('./verify-historical-nursery.cjs');
-const caps=['ownedRoster','xpRead','candy','candyUse','growth','eggOutcome','eggRead','nurseryGuest','nurseryExecute','egg','nature','naturePurchase','evolutionSimpleRead','evolution','roadRngRead','padding','paddingSpeed','legendDepart','berryRenew'];
+const caps=['trade','roadQuiet','ownedRoster','xpRead','candy','candyUse','growth','eggOutcome','eggRead','nurseryGuest','nurseryExecute','egg','nature','naturePurchase','evolutionSimpleRead','evolution','roadRngRead','padding','paddingSpeed','legendDepart','berryRenew'];
 const modules=['nursery-eta.js','native-nursery-guest.js','native-legend-depart.js','berry-native.js','native-padding-speed-proof-data.js','nature-planner.js','nature-forecast.js','nature-native.js','candy-planner.js','candy-native.js'];
 for(const file of process.argv.slice(2)){
  const bytes=fs.readFileSync(file),rows=[];
@@ -13,6 +13,7 @@ for(const file of process.argv.slice(2)){
   const requests=lab.runJSON('publicSourceFetchCount');assert.equal(requests,cacheMode==='hit'?0:1);
   if(rows.length)assert.deepEqual(result,rows[0].result);
   for(const cap of ['eggOutcome','nurseryGuest','nurseryExecute','eggRead','nature','naturePurchase','evolutionSimpleRead','roadRngRead','padding','ownedRoster','xpRead','candy','candyUse'])assert.equal(result[cap],'verified',cap);
+  if(lab.sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9')for(const cap of caps)assert.equal(result[cap],['egg','evolution'].includes(cap)?'paused':'verified',cap);
   rows.push({cacheMode,transport,requests,result});
  }
  console.log(JSON.stringify({file,rows}));

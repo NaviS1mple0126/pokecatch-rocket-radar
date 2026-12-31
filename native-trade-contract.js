@@ -30,21 +30,22 @@ function uniqueIndex(s,needle){const i=s.indexOf(needle);return i>=0&&s.indexOf(
 function forecast(source){
  try{
   if(typeof source!=='string'||source.length>12*1024*1024)return null;
-  const marker=uniqueIndex(source,'?.ON&&t.WorldTrade||null,'),askAt=uniqueIndex(source,'.roll>=Math.min(.95,'),worldAt=uniqueIndex(source,'()=>t.CONFIG.WORLD_TRADE,'),worldEnd=uniqueIndex(source,'.MarketFx=function(){');
+  const owner=source.includes('?.ON&&a.WorldTrade||null,')?'a':'t';
+  const marker=uniqueIndex(source,'?.ON&&'+owner+'.WorldTrade||null,'),askAt=uniqueIndex(source,'.roll>=Math.min(.95,'),worldAt=uniqueIndex(source,'()=>'+owner+'.CONFIG.WORLD_TRADE,'),worldEnd=uniqueIndex(source,'.MarketFx=function(){');
   if(marker<0||askAt<0||worldAt<0||worldEnd<worldAt||worldEnd-worldAt>100000)return null;
   const screenStart=source.lastIndexOf('const{$:',marker);if(screenStart<0||marker-screenStart>1000)return null;
   const screen=source.slice(screenStart,marker+2000),askSlice=source.slice(askAt-200,askAt+300),world=source.slice(worldAt-50,worldEnd);
-  const alias=shape(screen,MARKET_ALIAS);if(!alias)return null;
+  const alias=shape(screen,MARKET_ALIAS.replaceAll(/\bt\./g,owner+'.'));if(!alias)return null;
   const roll=shape(screen,ROLL);if(!roll||screen.slice(alias._end,roll._start).includes(';'))return null;
   const match=shape(screen,MATCH,{market:alias.market,clock:alias.clock,roll:roll.roll});if(!match||screen.slice(roll._end,match._start)!==';')return null;
   const ask=shape(askSlice,ASK,{market:alias.market,clock:alias.clock,fn:match.fn});if(!ask)return null;
   const settle=shape(askSlice,SETTLE,{clock:alias.clock,ask:ask.ask});if(!settle||settle._start!==ask._end)return null;
-  const cfg=shape(world,'const @cfg=()=>t.CONFIG.WORLD_TRADE,');if(!cfg)return null;
+  const cfg=shape(world,'const @cfg=()=>'+owner+'.CONFIG.WORLD_TRADE,');if(!cfg)return null;
   const c=shape(world,CLIMATE,{cfg:cfg.cfg});if(!c)return null;
   const speed=shape(world,SPEED,{cfg:cfg.cfg,level:c.level});if(!speed||speed._start!==c._end)return null;
   const level=shape(world,LEVEL,{cfg:cfg.cfg,level:c.level});if(!level||level._start!==speed._end)return null;
   if(!shape(world,RNG,{rng:level.rng})||!shape(world,HASH,{hash:level.hash}))return null;
-  const clock=shape(world,'const @worldClock=()=>t.Clock?.steady?.()??Date.now();');if(!clock)return null;
+  const clock=shape(world,'const @worldClock=()=>'+owner+'.Clock?.steady?.()??Date.now();');if(!clock)return null;
   const exp=shape(world,WORLD_EXPORT,{worldClock:clock.worldClock,mood:c.mood,speed:speed.speed,level:c.level});if(!exp)return null;
   // Exported wrappers must be the ones captured from the same loaded namespace.
   const f=n=>'('+exp.time+'='+exp.worldClock+'())=>'+n+'(Math.floor('+exp.time+'/6e4))';

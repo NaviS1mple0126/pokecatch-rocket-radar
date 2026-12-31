@@ -42,12 +42,12 @@ const result=lab.runJSON(`(()=>{
  if(test.p.kind!=='action'||test.p.candidateUid!=='electric-xp'||test.p.replaceUid!=='old-xp'||test.p.score.after[0]<=test.p.score.before[0])throw Error('训练对应属性计划错误 '+JSON.stringify(test.p));
  examples.push({case:'训练属性优先',plan:test.p,actual:act(test.before,test.p)});
  const locked=preview(original,cfg('train',['old-xp']));if(locked.p.kind!=='wait')throw Error('锁定辅助被替换');
- const hold=JSON.parse(initial);hold.pension.mons.find(r=>r.mon.uid==='old-xp').at=${now};if(preview(hold,train).p.kind!=='wait')throw Error('原生留置被绕过');
+ const hold=JSON.parse(initial);hold.pension.mons.find(r=>r.mon.uid==='old-xp').at=${now};if(preview(hold,train).p.kind!==(typeof g.wishMon==='function'?'action':'wait'))throw Error('原生留置被绕过');
  const reserved=cfg('train',[],[{uid:'ditto',manualDitto:true},{uid:'electric-xp'}],[{uid:'train',target:100},{uid:'generic-xp',target:100}]);
  const unavailable=preview(original,reserved,4,{verified:true,protected:u=>u==='wrong-type'});
  if(unavailable.p.candidateUid==='electric-xp'||unavailable.p.candidateUid==='generic-xp'||unavailable.p.candidateUid==='wrong-type')throw Error('亲代/训练/路闪保护被绕过');
  const withWish=JSON.parse(initial),j=withWish.mons.find(m=>m.uid==='jirachi');withWish.mons=withWish.mons.filter(m=>m!==j);withWish.pension.mons.find(r=>r.mon.uid==='old-xp').mon=j;
- if(preview(withWish,train).p.kind!=='wait')throw Error('祈愿组合被改变');
+ if(typeof g.wishMon!=='function'&&preview(withWish,train).p.kind!=='wait')throw Error('祈愿组合被改变');
  const bad=preview(original,train,4,{verified:false,protected:()=>false});if(bad.p.kind!=='wait'||bad.p.ok!==false)throw Error('未知构建输出动作');
  // 培育屋空蛋槽、授权亲代+既有百变怪：核实双胞胎/未来新蛋，而非承诺旧蛋加速。
  const breedSave=JSON.parse(initial),old=breedSave.pension.mons.find(r=>r.mon.uid==='old-xp');breedSave.pension.mons=breedSave.pension.mons.filter(r=>r!==old);breedSave.mons.push(old.mon);

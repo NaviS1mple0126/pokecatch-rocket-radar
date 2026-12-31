@@ -23,7 +23,8 @@ const result=lab.runJSON(`(()=>{
  reset(s=>{s.mons.push(s.pension.mons.pop().mon)});c=config();a=ready(c);if(a.i.replacement!==null)throw Error('空位误替换');r=N.nurseryAdd(a.i,a.grant);if(!r.ok)throw Error('空位原生入驻失败 '+JSON.stringify({a,r}));out.push({case:'原生空位入驻',r,page:T.App.current});N.nurseryDisarm(a.grant);
  reset();c=config(false);a=arm(c);if(!a.ok||plan(c).i.kind==='supportAuto')throw Error('关闭仍规划');N.nurseryDisarm(a.grant);out.push({case:'关闭不规划'});
  reset();c=config(true,['old-xp']);a=arm(c);if(!a.ok||plan(c).i.kind==='supportAuto')throw Error('锁定仍计划');N.nurseryDisarm(a.grant);out.push({case:'当前辅助锁定'});
- reset();c=config();a=ready(c);g.S.pension.mons.find(x=>x.mon.uid==='old-xp').at=g.time();g.save();r=N.nurseryAdd(a.i,a.grant);if(r.called!==false)throw Error('原生留置变化未拒绝');N.nurseryDisarm(a.grant);out.push({case:'原生留置即时重核',r});
+ reset();c=config();a=ready(c);g.S.pension.mons.find(x=>x.mon.uid==='old-xp').at=g.time();g.save();r=N.nurseryAdd(a.i,a.grant);if(typeof g.wishMon==='function'){if(!r.ok)throw Error('无留置经验辅助应允许原生取回 '+JSON.stringify(r));}
+ else if(r.called!==false)throw Error('原生留置变化未拒绝');N.nurseryDisarm(a.grant);out.push({case:'原生留置即时重核',r});
  reset();c=config();a=ready(c);r=N.nurseryAdd({...a.i,uid:'generic-xp'},a.grant);if(r.called!==false)throw Error('不同UID不能执行');N.nurseryDisarm(a.grant);out.push({case:'篡改目标UID拒绝',r});
  reset();c=config();a=ready(c);const disabled=arm(config(false));if(!disabled.ok)throw Error('短期授权不能续接');r=N.nurseryAdd(a.i,a.grant);if(r.called!==false)throw Error('旧已关闭授权仍执行');N.nurseryDisarm(disabled.grant);out.push({case:'原托管授权原地刷新，旧授权作废',r});
  reset(s=>{s.mons.push(s.pension.mons.pop().mon);s.pension.mons[0].mon.id=1;});

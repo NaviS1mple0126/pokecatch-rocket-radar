@@ -211,7 +211,7 @@ for(const bridgeMode of [false,true]){
 }
 }
 if(!process.argv.includes('--swap-only')&&!process.argv.includes('--bridge-only')){
-// 原生辅助位6小时不可提前取回；玩家明确选新百变怪并退回旧个体，原生持有期届满后独立两次回执。
+// 原生辅助位留置期内不可提前取回；玩家明确选新百变怪并退回旧个体，原生持有期届满后独立两次回执。
 const rm=JSON.parse(JSON.stringify(fm));rm.mons.push({id:132,uid:'replacement-ditto',level:100,rank:5,shiny:false,xp:0,reg:'kanto'});
 const rl=openHistoricalGame(file,rm,{originalBusiness:true,fullModules:true,clockFixture:true});
 const rp=attach(rl,fs.readFileSync(file),{holdout:false,modules:['nursery-eta.js','native-nursery-guest.js','nursery-targets.js'],probeExpression:'PCG_NATIVE_NAVIGATION.nurseryCycle(["parent-authorized","replacement-ditto"])',ready:x=>x?.guestReady===true});
@@ -219,7 +219,7 @@ const replaced=rl.runJSON(`(()=>{const g=T.Game,N=PCG_NATIVE_NAVIGATION,C=PCG_NU
  const support=s.pension.mons.find(x=>x.mon.uid===old);support.at=g.time();s.pension.tick=g.time();s.pension.egg=0;s.pension.eggGoal=240*60000;g.save();try{T.App.show('pokedex')}catch{}
  const a=N.nurseryArm(scope,[],false,parents,'breed',feed),read=()=>{const x=N.nurseryCycle(parents.map(x=>x.uid),false,false,{preview:true}),b=x.breeding,rec=TARGET.reconcile(TARGET.state(scope),feed.breeding,b);b.progress=TARGET.progress(rec,feed.breeding,b);return {...x,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true}};
  const held=read(),planHeld=C.plan(cfg,held,held.observedAt);if(!a.ok||planHeld.kind!=='wait'||held.candidates.find(x=>x.uid===next)?.canReplaceSupport)throw Error('辅助原生持有期不应提前授权 '+JSON.stringify(planHeld));
- support.at=g.time()-T.CONFIG.PENSION.SUPPORT_HOLD_MS-1000;g.save();let before=read(),plan=C.plan(cfg,before,before.observedAt);if(plan.kind!=='remove'||plan.uid!==old||plan.role!=='support'||plan.replacement!==next)throw Error('已届满辅助取回计划不符 '+JSON.stringify({plan,c:before.candidates}));
+ support.at=g.time()-(T.CONFIG.PENSION.SUPPORT_HOLD_MS??T.CONFIG.PENSION.SUPPORTS.eggs.hold*3600000)-1000;g.save();let before=read(),plan=C.plan(cfg,before,before.observedAt);if(plan.kind!=='remove'||plan.uid!==old||plan.role!=='support'||plan.replacement!==next)throw Error('已届满辅助取回计划不符 '+JSON.stringify({plan,c:before.candidates}));
  const wrong=N.nurseryReturn({...plan,replacement:'wrong'},null,a.grant);if(wrong.called!==false)throw Error('辅助替补非法调用');
  const remove=N.nurseryReturn(plan,null,a.grant);let after=read();after.observedAt=Math.max(before.observedAt+1,after.observedAt);if(!remove.ok||C.verify(plan,before,after,after.observedAt).kind!=='verified')throw Error('辅助取回未确认 '+JSON.stringify({remove,after}));
  before=after;plan=C.plan(cfg,before,before.observedAt);if(plan.kind!=='add'||plan.uid!==next||plan.role!=='support')throw Error('原生新辅助入驻计划不符 '+JSON.stringify({plan,b:before.breeding}));

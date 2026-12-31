@@ -178,7 +178,7 @@
       }
       const mon=['add','remove'].includes(intent.kind)?[...before.residents,...(before.supportGroups||[]),...(Array.isArray(before.candidates)?before.candidates:[])].find(m=>m.uid===intent.uid):null;
       const p={id:id(),intent:{kind:intent.kind,uid:intent.uid,scope,observedAt:intent.observedAt,residentUids:[...intent.residentUids],hatched:intent.hatched??null,eggUids:intent.eggUids??null,
-          mode:intent.mode??null,reason:intent.reason??null,replacement:intent.replacement??null,eggState:intent.eggState??null,...('supportUids' in intent?{supportUids:[...intent.supportUids],twinUid:intent.twinUid,...(intent.role?{role:intent.role}:{})}:{}),
+          mode:intent.mode??null,reason:intent.reason??null,...(intent.layerOnly?{layerOnly:true}:{}),replacement:intent.replacement??null,eggState:intent.eggState??null,...('supportUids' in intent?{supportUids:[...intent.supportUids],twinUid:intent.twinUid,...(intent.role?{role:intent.role}:{})}:{}),
           ...(intent.kind==='feed'?{berry:intent.berry,reserve:intent.reserve,feedProof:feedProof(intent.feedProof)}:{}),
           ...(integer(mon?.id)&&mon.id>0?{speciesId:mon.id}:{})},
         before:{scope,observedAt:before.observedAt,...(intent.kind==='supportAuto'?{guestReady:true}:{}),...('supportUids' in intent?{supportUids:[...before.supportUids]}:{}),residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};

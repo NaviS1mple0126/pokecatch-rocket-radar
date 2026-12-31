@@ -167,10 +167,13 @@ function supportLayout(p,cfg){
     cfg.LEVELS.length!==7||!cfg.LEVELS.every((row,i)=>Array.isArray(row)&&row.length===2&&pos(row[0])&&(!i||row[0]>cfg.LEVELS[i-1][0])&&['slots','eggs','support'].includes(row[1]))||
     !Array.isArray(p?.mons)||!Array.isArray(p.eggs)||!int(p.pts??0)||p.mons.some(x=>!uid(x?.mon?.uid))||
     new Set(p.mons.map(x=>x.mon.uid)).size!==p.mons.length)return null;
-  const guests=p.mons.filter(x=>!x.sup),supports=p.mons.filter(x=>x.sup);
+  const guests=p.mons.filter(x=>!x.sup),supports=p.mons.filter(x=>x.sup&&!x.lay);
+  const layers=p.mons.filter(x=>x.lay);
+  if(layers.length>1||layers.some(x=>!x.sup||x.mon.id!==132))return null;
+  const layer=layers[0]||null;
   const open=(key,max,len)=>{const n=p.open?.[key]??1;return pos(n)&&len<=max?Math.min(max,Math.max(n,1+cfg.LEVELS.filter(([points,kind])=>kind===key&&(p.pts??0)>=points).length,len)):null;};
   const slots=open('slots',4,guests.length),incubator=open('eggs',4,p.eggs.length),supportSlots=open('support',2,supports.length);
-  return slots&&incubator&&supportSlots?{slots,incubator,supportSlots,guests,supports}:null;
+  return slots&&incubator&&supportSlots?{slots,incubator,supportSlots,guests,supports,...(layer?{layer}:{})}:null;
 }
 const api={calculate,project,supportLayout};root.PCG_NURSERY_ETA=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -200,22 +200,23 @@
       const parentsList=(cfg.parents||[]).filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto&&![...s.candidates,...groups].some(m=>m.uid===p.uid&&m.ditto));
       // 仅在玩家显式允许训练兼任且目标尚未完成时，纳入已授权训练成员；仍核实原生家族余量。
       if(cfg.feed?.breeding?.trainingParents===true)parentsList.unshift(...queue.filter(q=>{const m=current.get(q.uid)||candidates.get(q.uid);return !q.retireOnly&&!parents.has(q.uid)&&m&&!m.ditto&&m.level<q.target;}));
-      const hasDitto=groups.some(m=>m.ditto),canDitto=int(s.supportSlots)&&groups.length<s.supportSlots&&(cfg.parents||[]).some(p=>!p.retireOnly&&s.candidates.some(m=>m.uid===p.uid&&m.ditto&&m.canSupport===true));
+      const hasDitto=!!s.layerDitto||groups.some(m=>m.ditto),canDitto=int(s.supportSlots)&&(cfg.parents||[]).some(p=>!p.retireOnly&&s.candidates.some(m=>m.uid===p.uid&&m.ditto&&m.canSupport===true&&(m.layerOnly||groups.length<s.supportSlots)));
       const breeding=(cfg.mode==='breed'||cfg.mode==='auto'&&cfg.parents?.length&&(hasDitto||canDitto))&&s.eggs.length<s.eggCap;
       if(breeding){
         if(!parentsList.length)return wait('暂无已授权繁育亲代');
-        const existing=groups.find(m=>m.ditto);
+        const existing=s.layerDitto||groups.find(m=>m.ditto);
         if(!existing){
-          if(!int(s.supportSlots)||s.supportSlots>2||groups.length>=s.supportSlots)return wait('辅助位已满，保留现有辅助成员');
+          if(!int(s.supportSlots)||s.supportSlots>2)return wait('辅助位已满，保留现有辅助成员');
           const d=(cfg.parents||[]).filter(p=>!p.retireOnly).map(p=>s.candidates.find(m=>m.uid===p.uid&&m.ditto&&m.canSupport===true)).find(Boolean);
           if(!d)return wait('等待已授权可入驻的百变怪');
+          if(!d.layerOnly&&groups.length>=s.supportSlots)return wait('辅助位已满，保留现有辅助成员');
           const layer=s.layerUids;if(!array(layer,4)||!layer.every(uid)||!unique(layer))return wait('现有可产蛋亲代待核实');
           // 不因放入百变怪而意外启动未获授权亲代的繁育；定向目标需另行核对剩余进度。
           if(layer.length){const goals=cfg.feed?.breeding?.targets||[],b=s.breeding,T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null);
             if(layer.some(u=>!parentsList.some(p=>p.uid===u)||!b?.opportunities?.some(o=>o.uid===u&&o.capacity?.known&&o.capacity.remaining>0)))return wait('现有训练位可能产出非授权蛋，先保留辅助位不变');
             if(goals.length&&(layer.length!==1||!int(s.eggWindowMs)||s.eggWindowMs<=60000||!T?.validProgress(b?.progress,cfg.feed.breeding)||!goals.some(t=>t.parents.includes(layer[0])&&b.progress.some(p=>p.id===t.id&&!p.unknown&&!p.mismatch&&p.remaining>0)&&T.capacityForGoal(t,b)?.actualAvailable>0)))return wait('定向目标或产蛋余量待核实，先保留辅助位不变');}
 
-          return action('add',d.uid,{mode:'breed',reason:'fill',role:'support',supportUids:[...s.supportUids],twinUid:null});
+          return action('add',d.uid,{mode:'breed',reason:'fill',role:'support',...(d.layerOnly?{layerOnly:true}:{}),supportUids:[...s.supportUids],twinUid:null});
         }
         const layer=s.layerUids;
         if(!array(layer,4)||!layer.every(uid)||!unique(layer))return wait('原生可产蛋亲代待核实');
@@ -392,7 +393,7 @@
       const pc=[...(after.supportAuto?.stockUids||[]),...after.candidates.map(m=>m.uid)];
       return before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&!pc.includes(intent.uid)&&(out===null||pc.includes(out))&&after.hatched===intent.hatched&&eggRows(after.eggs)&&JSON.stringify(after.eggs.map(r=>r.uid))===JSON.stringify(intent.eggUids)?{kind:'verified'}:stop('辅助自动换位结果待核实');
     }
-    if(['add','remove'].includes(intent.kind)&&intent.role==='support'){if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids))return stop('辅助位证明缺失');const adding=intent.kind==='add',expected=adding?[...intent.supportUids,intent.uid]:intent.supportUids.filter(u=>u!==intent.uid);return before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&(adding?!after.candidates.some(x=>x.uid===intent.uid):after.candidates.some(x=>x.uid===intent.uid))?{kind:'verified'}:stop('辅助位结果待核实');}
+    if(['add','remove'].includes(intent.kind)&&intent.role==='support'){if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids))return stop('辅助位证明缺失');const adding=intent.kind==='add',expected=intent.layerOnly?intent.supportUids:adding?[...intent.supportUids,intent.uid]:intent.supportUids.filter(u=>u!==intent.uid);return (!intent.layerOnly||adding&&!before.layerDitto&&after.layerDitto===intent.uid)&&before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&(adding?!after.candidates.some(x=>x.uid===intent.uid):after.candidates.some(x=>x.uid===intent.uid))?{kind:'verified'}:stop('辅助位结果待核实');}
     if(['add','remove'].includes(intent.kind)&&'supportUids' in intent&&(!before.guestReady||!after.guestReady||JSON.stringify(before.supportUids)!==JSON.stringify(intent.supportUids)||JSON.stringify(after.supportUids)!==JSON.stringify(intent.supportUids)))return stop('辅助位结果变化，停止托管');
     if(intent.kind==='add'&&!old.includes(intent.uid)&&same(next,[...old,intent.uid])&&!after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='remove'&&old.includes(intent.uid)&&same(next,old.filter(u=>u!==intent.uid))&&after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};

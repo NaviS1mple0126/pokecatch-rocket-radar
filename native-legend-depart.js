@@ -9,10 +9,10 @@ const reviewed=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171',
  '279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b',
- '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
+ '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'
 ]);
 const src=f=>Function.prototype.toString.call(f),padProofs=new WeakMap(),rotomProofs=new WeakMap();
-const modernPad=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336']);
+const modernPad=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9']);
 function padProof(source,sha){
  if(!modernPad.has(sha))return null;
  const ex=[...source.matchAll(/leaveEvent:([\w$]+),startZone:/g)];if(ex.length!==1)return null;

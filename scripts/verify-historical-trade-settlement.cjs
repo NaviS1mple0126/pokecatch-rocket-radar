@@ -10,7 +10,7 @@ const fixture={trainer:{id:42,since:1700000000},lastTick:1798000000000,wildN:100
 function verify(file,{holdout=true}={}){
  const h=openHistoricalGame(file,fixture,{fullModules:true,originalBusiness:true,modules:['trade-native.js']});
  const raw=fs.readFileSync(file,'utf8');assert.ok(forecast(raw));
- const marker=raw.indexOf('?.ON&&t.WorldTrade||null,'),tail=raw.slice(marker,marker+160000);
+ const marker=raw.search(/\?\.ON&&[ta]\.WorldTrade\|\|null,/),tail=raw.slice(marker,marker+160000);
  const log=one(tail,/function ([\w$]+)\([\w$]+,[\w$]+,[\w$]+\)\{const [\w$]+=\(([\w$]+)\.S\.tradeLog\|\|\[\]\)\.slice\(-7\);/);
  const logger=def(tail,log.index);assert.ok(logger.length<1000&&logger.includes('.S.tradeLog=')&&logger.includes('.save()'));
  const run=`(()=>{const ${log[2]}=T.Game,Date={now:()=>T.Game.time()};${logger}

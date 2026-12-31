@@ -6,6 +6,7 @@ const acorn=require('internal/deps/acorn/acorn/dist/acorn');
 const {load,save,oracle,freeze}=require('../tests/helpers.cjs');
 const Prediction=require('../native-prediction-contract.js'),Padding=require('../native-padding-contract.js');
 const PINS=new Set([
+ 'b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9',
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682','a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f','a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'

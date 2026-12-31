@@ -412,7 +412,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const purchase640=root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha);if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
  const guest=root.PCG_NATIVE_NURSERY_GUEST?.sourceProof?.(source,sha);if(guest&&eggOutcome?.supportRate)early.nurseryGuest=guest;
- if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
+ if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
  const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
  early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
  const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
@@ -442,10 +442,10 @@ async function inspectSource(bytes,sha,hash,onPartial){
   lane(async put=>{
    if(!nativePadding)return;
    const cosmetic=await cosmeticJob,projected=await padding?.quietProfile?.(source,nativePadding);
-   const path=(cosmetic||projected)&&padding?.quietProof?.(source,nativePadding);
+   const path=(cosmetic||projected||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9')&&padding?.quietProof?.(source,nativePadding);
    if(path)put('roadQuiet',Object.freeze({...path,extraPages:!!projected}));
   }),
-  lane(async put=>put('paddingSpeed',nativePadding&&await padding?.speed?.(source,nativePadding))),
+  lane(async put=>put('paddingSpeed',nativePadding&&await padding?.speed?.(source,nativePadding,sha))),
   lane(async put=>put('evolutionSimpleRead',await root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionModules?.(source,{
    onCandyGame:profileHas(sha.slice(0,10),'growth')?null:async(g,d,f)=>put('candyLocal',await root.PCG_NATIVE_EXECUTION_COMPAT?.candyLocal?.(source,g,d,f)),
    onBerryGame:berry?null:async(g,d,f)=>put('berryRenew',await root.PCG_BERRY_NATIVE?.adaptiveProof?.(source,g,d,f)),
@@ -733,7 +733,7 @@ const canPredict=c=>!supportPension(c)&&(exactExecute(c)||c?.readPrediction===tr
 function common(c){
  const p=c?.save?.pension;
  if(!c||!locks(c)||c.game?.S!==c.save||!Array.isArray(c.save?.mons)||!Array.isArray(p?.mons)||!Array.isArray(p.eggs)||p.eggs.length>4)return false;
- return supportPension(c)?p.mons.every(x=>uid(x?.mon?.uid))&&p.mons.filter(x=>!x.sup).length<=4&&p.mons.filter(x=>x.sup).length<=2:p.mons.length<=4;
+ return supportPension(c)?p.mons.every(x=>uid(x?.mon?.uid))&&p.mons.filter(x=>!x.sup).length<=4&&p.mons.filter(x=>x.sup&&!x.lay).length<=2&&p.mons.filter(x=>x.lay).length<=1:p.mons.length<=4;
 }
 // canLay may bootstrap mega inventory for Audino. Never let a read initialize that ledger.
 function canInspect(c,m){

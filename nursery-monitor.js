@@ -79,9 +79,14 @@
       (v.clock?'':'<p class="pc-nursery-message">时钟未确认，孵化时间待核实。</p>');
   }
   function supportSummary(save,live){
-    const helpers=save?.pension?.mons?.filter(r=>r.sup);
+    const helpers=save?.pension?.mons?.filter(r=>r.sup&&!r.lay);
     if(!Array.isArray(helpers)||!Number.isSafeInteger(live?.supportSlots)||helpers.length!==live.supportCount)return '祈愿预测';
     const labels=helpers.map(r=>species(r.mon?.id)+(r.mon?.shiny?' ✦':''));
+    if(root.PCG_RAID_POOL?.identity?.()?.split('|').pop()==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'&&live.clockSure===true&&int(live.gameTime)&&[...(save.mons||[]),...save.pension.mons.map(r=>r.mon)].some(m=>m?.id===385)){
+      const date=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris'});
+      const at=Math.max(save.wish?.at||0,save.pension.prep?.wishAt||0);
+      if(int(at))labels.push(at&&date.format(at)===date.format(live.gameTime)?'祈愿已用 · 巴黎零点重置':'祈愿就绪');
+    }
     if(!labels.length)return '辅助空位 '+live.supportSlots+' · 祈愿预测';
     // 仅在已核实构建/原生时钟下预估冷却；无需为了摘要加载原包。
     if(helpers.some(r=>r.mon?.id===385)&&live.clockSure===true&&int(live.gameTime)&&root.PCG_RAID_POOL?.identity?.()?.split('|').pop()==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'){

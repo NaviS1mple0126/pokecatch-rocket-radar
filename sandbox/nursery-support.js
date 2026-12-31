@@ -54,16 +54,18 @@ function nurserySupportPreview(T, args = {}) {
   const integer = (x, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(x) && x >= min && x <= max;
   const horizon=args.horizon===undefined?20:args.horizon;
   if(!integer(horizon,1,100))reject();
-  if (!cfg?.SUPPORTS?.wish || !Array.isArray(s?.pension?.mons) || !Array.isArray(s.mons) ||
+  const daily = typeof g.wishMon === 'function' && typeof g.wishRank === 'function' && typeof g.wishLeft === 'function';
+  if ((!daily && !cfg?.SUPPORTS?.wish) || !Array.isArray(s?.pension?.mons) || !Array.isArray(s.mons) ||
       !Array.isArray(s.team) || !T.Tower?.eggList || !T.Underground?.giveGeode ||
-      ['supportKey','supportRank','supportFor','supportBlock','supportLeft','penOpen','penWish','wishGifts','fixedRoll','capFor','roadLast','godOut','sandbox'].some(k => typeof g[k] !== 'function')) reject();
-  const p = s.pension, entries = p.mons, residents = entries.filter(r => !r.sup), helpers = entries.filter(r => r.sup);
+      ['supportKey','supportRank','supportFor','supportBlock','supportLeft','penOpen',daily?'wishLeft':'penWish','wishGifts','fixedRoll','capFor','roadLast','godOut','sandbox'].some(k => typeof g[k] !== 'function')) reject();
+  const p = s.pension, entries = p.mons, residents = entries.filter(r => !r.sup), helpers = entries.filter(r => r.sup && !r.lay);
   const slots = g.penOpen('support'), now = g.time();
   if (!integer(slots,0,2) || helpers.length > slots || residents.length > 4 || !integer(now,1)) reject();
   const all = [...s.mons,...entries.map(r => r.mon)];
   if (all.some(m => !m || typeof m.uid !== 'string' || !integer(m.id,1) || !integer(m.level,1,100)) ||
       new Set(all.map(m => m.uid)).size !== all.length) reject();
-  const keyOf = m => g.supportKey(m.id);
+  const wishMon = daily ? g.wishMon() : null;
+  const keyOf = m => daily ? g.supportOf(m) : g.supportKey(m.id);
   function effect(m, group) {
     const key=keyOf(m),rank=g.supportRank(m),spec=cfg.SUPPORTS[key];
     if(!spec)return {key:null,rank,value:null,inactive:'当前效果未开放或规则待核实'};
@@ -80,21 +82,23 @@ function nurserySupportPreview(T, args = {}) {
       berry:key==='seek'?g.supportAim(m.id):null,boosts:other.filter(r=>g.supportLift(r.mon)>0).map(r=>({id:r.mon.id,rank:g.supportRank(r.mon)}))};
   }
   const candidates = [...helpers.map(r=>r.mon),...s.mons.filter(m=>keyOf(m))];
+  if (wishMon) candidates.push(wishMon);
   const result = {slots, current: helpers.map(r=>{
     const m=r.mon;
     return {id:m.id,uid:m.uid,...effect(m,helpers)};
   }), candidates:candidates.map(m=>({uid:m.uid,id:m.id,rank:m.rank||0,shiny:!!m.shiny})), variants:[]};
   const rankedWish=candidates.filter(m=>keyOf(m)==='wish').sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||g.supportRank(b,null)-g.supportRank(a,null)||String(a.uid).localeCompare(String(b.uid)));
-  const selected=args.uid ? candidates.find(m=>m.uid===args.uid) : rankedWish[0] || candidates[0];
+  const selected=daily && (!args.uid || all.some(m=>m.uid===args.uid && m.id===385)) ? wishMon : args.uid ? candidates.find(m=>m.uid===args.uid) : rankedWish[0] || candidates[0];
   if (!selected) return result;
-  const key=keyOf(selected), current=helpers.find(r=>r.mon.uid===selected.uid);
+  const independent=daily && selected===wishMon;
+  const key=independent?'wish':keyOf(selected), current=helpers.find(r=>r.mon.uid===selected.uid);
   result.uid=selected.uid;
   // 空位和两种换位分别核对；不暗中挑走正在工作的辅助。
-  const choices=current?[current]:[...(helpers.length<slots?[null]:[]),...helpers];
+  const choices=independent?[null]:current?[current]:[...(helpers.length<slots?[null]:[]),...helpers];
   for (const dest of choices) {
-    const label=current?'current':dest?dest.mon.uid:'free';
-    const prerequisite=current?'':selected.lent?'需先结束外借':s.team.includes(selected.uid)?'需先从队伍移出':g.roadLast(selected.uid)?'需先结束冒险':g.godOut(selected)?'需先结束远征':'';
-    const block=current?null:g.supportBlock(selected,dest);
+    const label=independent?'daily':current?'current':dest?dest.mon.uid:'free';
+    const prerequisite=independent||current?'':selected.lent?'需先结束外借':s.team.includes(selected.uid)?'需先从队伍移出':g.roadLast(selected.uid)?'需先结束冒险':g.godOut(selected)?'需先结束远征':'';
+    const block=independent||current?null:g.supportBlock(selected,dest);
     let replaceWait=0;
     if(block){
       // 仅隔离读取：留置决定什么时候能换，并不妨碍预知未来相容组合。
@@ -110,7 +114,7 @@ function nurserySupportPreview(T, args = {}) {
     }
     // 假设组合只组装在隔离副本内；不调用游戏的入驻/交换执行器。
     const copy=JSON.parse(JSON.stringify(s));
-    if (!current) {
+    if (!current && !independent) {
       const mon=copy.mons.find(m=>m.uid===selected.uid);
       copy.mons=copy.mons.filter(m=>m.uid!==selected.uid);
       copy.team=copy.team.filter(uid=>uid!==selected.uid);
@@ -118,13 +122,15 @@ function nurserySupportPreview(T, args = {}) {
       copy.pension.mons.push({sup:1,mon,candy:0,at:now});
     }
     const projection=g.sandbox(copy,()=>{
-      const h=g.S.pension.mons.filter(r=>r.sup),m=h.find(r=>r.mon.uid===selected.uid).mon;
-      const rank=g.supportRank(m);
-      const v={label,prerequisite,replaceWait,...effect(m,h)};
+      const h=g.S.pension.mons.filter(r=>r.sup&&!r.lay),m=independent?g.wishMon():h.find(r=>r.mon.uid===selected.uid).mon;
+      const rank=independent?g.wishRank(m):g.supportRank(m);
+      const v=independent ? {label,key,rank,boost:0,hold:0,daily:true} : {label,prerequisite,replaceWait,...effect(m,h)};
       if (key!=='wish') return v;
-      const count=g.S.pension.prep?.wishes??0;
+      // 原生倒计时会迁移旧记录，只在沙箱副本中调用，再读取迁移后的序号。
+      const cooldown=independent?g.wishLeft():g.penWish();
+      const count=(independent?g.S.wish?.n:g.S.pension.prep?.wishes)??0;
       if(!integer(count,0,Number.MAX_SAFE_INTEGER-horizon)||!integer(rank,0,6)) reject();
-      const pool=g.wishGifts(rank), k=count+1, cooldown=g.penWish();
+      const pool=g.wishGifts(rank), k=count+1;
       if (!Array.isArray(pool)||!pool.length||pool.some(x=>!x||typeof x.key!=='string'||!Number.isFinite(x.w)||x.w<=0)||
         !Number.isFinite(cooldown)||cooldown<0) reject();
       const total=pool.reduce((sum,x)=>sum+x.w,0);
@@ -188,7 +194,7 @@ function nurserySupportPreview(T, args = {}) {
         try{
           v.strategy=nurseryWishStrategy(T,args,guests,prize);
           // 候补比克提尼仅为另一空辅助位的独立提示，不合并到当前策略或自动授权第二次入驻。
-          if(v.strategy.available&&!h.some(r=>keyOf(r.mon)==='lift')&&h.length<g.penOpen('support')){
+          if(!independent&&v.strategy.available&&!h.some(r=>keyOf(r.mon)==='lift')&&h.length<g.penOpen('support')){
             const lifts=g.S.mons.filter(a=>keyOf(a)==='lift'&&!a.lent&&!g.S.team.includes(a.uid)&&!g.roadLast(a.uid)&&!g.godOut(a)&&g.getMon(a.uid)===a&&!g.supportBlock(a,null))
               .sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||(b.rank||0)-(a.rank||0)||a.uid.localeCompare(b.uid));
             const lift=lifts[0];

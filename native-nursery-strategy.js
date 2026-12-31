@@ -1,4 +1,4 @@
-// 只适用于已独立核验的 95b6422fe0 原包。用户一次确认的辅助/训练名单安排；不许愿，不改游戏存档字段。
+// 只适用于已独立核验的原包。用户一次确认的辅助/训练名单安排；不许愿，不改游戏存档字段。
 (function(root){
 'use strict';
 const S=()=>root.PCG_NURSERY_STRATEGY_SESSION;
@@ -11,7 +11,7 @@ const validProof=x=>S().roster(x);
 const nowAction=r=>Number.isSafeInteger(r.action)&&r.action>0&&Number.isSafeInteger(r.deadline)&&r.deadline>=Date.now()&&r.deadline-Date.now()<=500;
 const pack=m=>[m.uid,m.id,m.level,m.xp,m.rank,!!m.shiny,!!m.lent];
 function tuple(s){
- const p=s.pension;return [s.stats?.hatched,p.laid,p.bx,p.egg,p.eggGoal,p.tick,p.prep,p.wait,p.eggs,p.mons.map(r=>[pack(r.mon),r.sup,r.at,r.hold,r.candy,r.got,r.goal,r.of]),s.mons.map(pack),s.items,s.money,s.team,s.road,s.wildN,s.adv?.chapter,s.adv?.node];
+ const p=s.pension;return [s.stats?.hatched,p.laid,p.bx,p.egg,p.eggGoal,p.tick,p.prep,s.wish,p.wait,p.eggs,p.mons.map(r=>[pack(r.mon),r.sup,r.at,r.hold,r.candy,r.got,r.goal,r.of]),s.mons.map(pack),s.items,s.money,s.team,s.road,s.wildN,s.adv?.chapter,s.adv?.node];
 }
 function makeSteps(plan,mon,group){
  let current={guests:[...plan.beforeGuests],supports:[...plan.beforeSupports]},steps=[];
@@ -60,7 +60,7 @@ function create(env){
   const v=b.n.FORMS?.single?.(m.id);if(v!==null&&!Number.isSafeInteger(v))throw Error('原生同族条件待核实');return v;
  };
  function membersMatch(b,plan){
-  if(plan.wishProof&&((b.s.pension.prep?.wishes??0)!==plan.wishProof.wishes||(b.s.pension.prep?.wishAt??0)!==plan.wishProof.wishAt))return false;
+  if(plan.wishProof&&((b.s.wish?.n??b.s.pension.prep?.wishes??0)!==plan.wishProof.wishes||(b.s.wish?.at??b.s.pension.prep?.wishAt??0)!==plan.wishProof.wishAt))return false;
   return (plan.members||[]).every(p=>{const m=monAt(b,p.uid);return m&&m.id===p.id&&(p.rank===undefined||(m.rank||0)===p.rank)&&(p.shiny===undefined||!!m.shiny===p.shiny);});
  }
  function checkStep(b,c,step,plan,checkTick=true){
@@ -162,8 +162,24 @@ function create(env){
 const SWAP="function bn(n,m){const L=ni(n),V=Fr(),te=V.mons.findIndex(Ga=>Ga.mon.uid===m);if(!L||te<0)return{error:e(\"Pokémon introuvable.\")};if(E.team.includes(n))return{error:e(\"Retire-le d'abord de l'équipe.\")};if(li(n))return{error:zi};const Ke=!!V.mons[te].sup,wt=Ke&&Qe(L,V.mons[te]);if(wt)return{error:wt};const ua=sn(L.id)?V.mons.findIndex(Ga=>sn(Ga.mon.id)===sn(L.id)):-1;if(ua>=0&&ua!==te)return xa(n);ki();const na=V.mons[te].mon;return A(V.mons[te]),E.mons=E.mons.filter(Ga=>Ga.uid!==n),Ro(na),V.mons[te]={mon:L,candy:0,...Ke?{sup:1,at:He()}:{}},tc(),qe(),{mon:L,out:na}}";
 const LEFT="n=>{const m=$r().find(V=>V.mon.uid===n);if(m&&br(m.mon.id)===\"wish\"&&Vt()===0)return 0;const L=m?.hold||ir.SUPPORT_HOLD_MS;return m?.at?Math.max(0,Math.min(L,m.at+L-He())):0}";
 const READ_PROOFS=Object.freeze({supportKey:'n=>{if(x[n]?.mega)return null;n=ml(n);const m=Hl.get(n);return m&&kl(m)&&_l(ir.SUPPORTS[m].of?.[n])?m:null}',canLay:'n=>!ji(n)&&!Ml(n)&&!t.Mega?.nurseWaits?.(n)&&(ma(_s(n.id))<3||ir.LAYS?.[n.id]!=null)',pensionLayers:'()=>Mr().filter(n=>ui(n.mon))',getMon:'n=>{const m=typeof n=="string"&&n[1]===":"?n[0]:"";return m==="t"?t.Tower?.runMon(n):m==="c"?t.CandyRun?.runMon(n):m==="f"?tt&&Ol(n)||t.FriendLend?.mon(n):Ol(n)||t.Raids?.allyMon(n)}',godOut:'n=>!n||!ha(n.id)?null:(E?.under?.slots||[]).find(m=>(m.mons||[]).some(L=>ha(L?.id)&&!L.shiny==!n.shiny))||null',storageFull:'()=>!1'});
+const DAILY_PROOFS=Object.freeze({
+  "supportKey": "s=>{if(S[s]?.mega)return null;s=Ii(s);const y=Xi.get(s);return y&&Sl(y)&&Ir(sr.SUPPORTS[y].of?.[s])?y:null}",
+  "canLay": "s=>!Ai(s)&&!zl(s)&&!a.Mega?.nurseWaits?.(s)&&(ma(ra(s.id))<3||sr.LAYS?.[s.id]!=null)",
+  "pensionLayers": "()=>Kr().filter(s=>dc(s.mon))",
+  "getMon": "s=>{const y=typeof s==\"string\"&&s[1]===\":\"?s[0]:\"\";return y===\"t\"?a.Tower?.runMon(s):y===\"c\"?a.CandyRun?.runMon(s):y===\"f\"?Je&&ul(s)||a.FriendLend?.mon(s):ul(s)||a.Raids?.allyMon(s)}",
+  "godOut": "s=>!s||!ha(s.id)?null:(O?.under?.slots||[]).find(y=>(y.mons||[]).some(I=>ha(I?.id)&&!I.shiny==!s.shiny))||null",
+  "storageFull": "()=>!1",
+  "swapPension": "function lr(s,y){const I=hr(),H=I.mons.find(rn=>rn.mon.uid===y),ce=Fr(s)||H?.sup&&Sn(s);let He=I.mons.indexOf(H);if(H?.lay)return ho(s);if(!ce||He<0)return{error:e(\"Pokémon introuvable.\")};if(O.team.includes(s))return{error:e(\"Retire-le d'abord de l'équipe.\")};if(ir(s))return{error:Oi};const Ke=!!I.mons[He].sup,Qt=Ke&&Pa(ce,I.mons[He]);if(Qt)return{error:Qt};const ea=Oa(ce.id)?I.mons.findIndex(rn=>Oa(rn.mon.id)===Oa(ce.id)):-1;if(ea>=0&&ea!==He)return Lo(s);jl();const ka=I.mons[He].mon;return O.mons=O.mons.filter(rn=>rn.uid!==s),Ke&&(xs(s),He=I.mons.findIndex(rn=>rn.mon===ka)),jr(ka),I.mons[He]={mon:ce,candy:0,...Ke?{sup:1,at:qe()}:{}},Vi(),Ve(),{mon:ce,out:ka}}",
+  "supportLeft": "s=>{const y=Pr().find(H=>H.mon.uid===s),I=(sr.SUPPORTS[y&&vr(y.mon.id)]?.hold||0)*36e5;return y?.at?Math.max(0,Math.min(I,y.at+I-qe())):0}",
+  "supportOf": "s=>s&&(s.id!==ci||s.shiny)?vr(s.id):null",
+  "penSupports": "()=>hr().mons.filter(s=>s.sup&&!s.lay)",
+  "wishMon": "()=>Ui().filter(s=>s.id===Tn.mon).sort((s,y)=>Fn(y)-Fn(s)||!!y.shiny-!!s.shiny)[0]||null",
+  "wishRank": "s=>s.rank==null?0:Fn(s)"
+});
 function runtimeProof(n){
- try{const g=n?.Game;return !!g&&Function.prototype.toString.call(g.swapPension)===SWAP&&Function.prototype.toString.call(g.supportLeft)===LEFT&&
+ try{const g=n?.Game;
+  if(g?.wishMon)return Object.entries(DAILY_PROOFS).every(([k,body])=>typeof g[k]==='function'&&Function.prototype.toString.call(g[k])===body)&&Function.prototype.toString.call(n.FORMS.single)==="q=>Z.has(qt(q))?qt(q):null";
+  return !!g&&Function.prototype.toString.call(g.swapPension)===SWAP&&Function.prototype.toString.call(g.supportLeft)===LEFT&&
   Object.entries(READ_PROOFS).every(([k,source])=>typeof g[k]==='function'&&Function.prototype.toString.call(g[k])===source)&&
   typeof n.FORMS?.single==='function'&&Function.prototype.toString.call(n.FORMS.single)==='D=>_.has(Ht(D))?Ht(D):null';}catch{return false;}
 }

@@ -414,7 +414,14 @@ function manualControls(source,owner,proxy){
  }catch{return null;}
 }
 const speedData=(()=>{try{return JSON.parse(JSON.stringify(root.PCG_NATIVE_PADDING_SPEED_DATA||[]));}catch{return [];}})();
-async function speed(source,p){
+// 完整原包摘要匹配后提取 Perf、页面和设置入口，运行时再逐个核对函数体。
+async function speed(source,p,sha){
+ if(sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'){
+  const spans=[[1840989,12],[1840689,207],[1841005,69],[4442661,515],[4492914,24],[4300901,4428]];
+  const [get,set,on,show,current,open]=spans.map(([at,len])=>source.slice(at,at+len));
+  const named=tail=>({name:tail.match(/^function ([\w$]+)\(/)?.[1],tail});
+  return {perf:{get,set,on},app:named(show),current,manual:named(open)};
+ }
  const fragment=speedFragment(source,p);if(!fragment)return null;
  const perf=await root.PCG_NATIVE_EXECUTION_COMPAT?.lexicalExports?.(fragment.text,speedData,['get','set','on']);
  return perf?{perf,app:fragment.padding.App.show,current:fragment.current,manual:fragment.manual}:null;
@@ -428,6 +435,7 @@ const reviewedSpeed=Object.freeze({
  "a8d6877e98":"2ae179c1ec0f25be5b1114ded3ef9d03db420b2a44c939f94ec69b8639d43f47",
  "a1d85fb417":"c03ba962c9a51cfb67dc0b312ae828aa3f3116fc3eade8ec072bf60fc559c2fa",
  "279cf4dacc":"6a0c0e57af971af9a5ab25934c10ab7422c1d2e5d129402300a7fa0931608110",
+ "b24eef4629":"30a59365f8ea1b7da1353d94b20306602f29ef4f85951364e8c0a31c6331a344",
  "95b6422fe0":"20103bcd8b85166871947b30c2dc64ccdd8c6dbf23b1bb0ca17534f62a58b6dd"
 });
 function speedFunctions(ns){

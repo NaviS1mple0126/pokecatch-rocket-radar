@@ -1,6 +1,7 @@
 // 培育屋内嵌只读预览：仅展开时取一次快照，不运行后台模拟或改变玩家的托管方案。
 (function(root){
 'use strict';
+const dailySha='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9';
 const sha='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
 const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><p id="pc-support-current"></p><div class="pc-support-controls"><label class="pc-support-filter"><span>查找辅助</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览辅助</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -41,16 +42,17 @@ function calendar(v){
 function render(model) {
  if(!model.variants.length)return '<p>目前没有可预览的辅助位。请核对辅助位是否开放、电脑内是否有辅助成员。</p>';
  const cards=model.variants.map(v=>{
-  const d=model.current.find(x=>x.uid===v.label), title=v.label==='current'?'当前辅助位':d?'若替换'+name(d.id):'若放入空位';
+  const d=model.current.find(x=>x.uid===v.label), title=v.daily?'基拉祈 · 每日祈愿':v.label==='current'?'当前辅助位':d?'若替换'+name(d.id):'若放入空位';
   if(v.blocked)return '<p><b>'+esc(title)+'</b> · '+esc(v.blocked)+'</p>';
   let detail=(v.replaceWait>0?'<p class="pc-support-verdict">暂不能实际替换 · 最早 '+esc(duration(v.replaceWait))+' 后（原生留置；仅假设预览）</p>':'')+(v.prerequisite?'<p>入驻前：'+esc(v.prerequisite)+'。这里只预览，不调队。</p>':'')+'<p>'+esc(describe(v))+' · '+(v.boost?'比克提尼强化：阶 '+esc(v.rank-v.boost)+' → '+esc(v.rank):'有效阶 '+esc(v.rank))+' · '+(v.hold===0?'可取回':'留置 '+esc(duration(v.hold)))+'</p>';
+  if(v.daily)detail='<p>独立祈愿 · 巴黎时间每日零点重置 · 原生选定阶 '+esc(v.rank)+'</p>';
   if(v.key==='lift')detail+='<p>'+esc(v.boosts.length?v.boosts.map(b=>name(b.id)+' → 有效阶 '+b.rank).join('、'):'当前没有受到强化的另一只辅助')+'</p>';
   if(!v.prize)return '<article><b>'+esc(title)+'</b>'+detail+'<small>按当前组合；不预报下一次随机产物。</small></article>';
   const reward=v.prize,items=v.members||[],delta=items.reduce((n,m)=>n+m.after-m.level,0);
   const title2=reward.key!=='levels'?'下次不是升级：'+prizeText(reward):
     v.gainUnknown?'下次是升级：当前训练位收益待核对':!delta?'下次是升级，但当前训练位无等级收益':
     items.every(x=>x.after>=100)?'下次祈愿后，当前训练位全部达到 Lv.100':'下次是升级，但不会全部到 Lv.100';
-  detail='<p class="pc-support-verdict"><strong>'+esc(title2)+'</strong></p>'+(reward.key==='egg'?eggVisual(reward):'')+detail+'<small>第 '+v.k+' 次 · 祈愿'+(v.cooldown?'还需 '+esc(duration(v.cooldown)):'已就绪')+'。放入不会自动许愿。</small>';
+  detail='<p class="pc-support-verdict"><strong>'+esc(title2)+'</strong></p>'+(reward.key==='egg'?eggVisual(reward):'')+detail+'<small>第 '+v.k+' 次 · 祈愿'+(v.cooldown?'还需 '+esc(duration(v.cooldown)):'已就绪')+(v.daily?'。请在游戏内许愿。':'。放入不会自动许愿。')+'</small>';
   if(v.recommendPending)detail+='<small>训练名单已变化，新增候补需重新核对推荐。</small>';
   if(v.members){detail+='<p>每只最多 +'+reward.n+' 级 · 当前共 +'+delta+' 级</p><div class="pc-support-rows">'+items.map(m=>'<div>'+esc(name(m.id))+'　Lv.'+m.level+' → <b>'+m.after+'</b></div>').join('')+'</div>';
    if(v.recommend?.length)detail+='<p>训练名单候补（需先手动入驻）：'+v.recommend.map(m=>esc(name(m.id))+' '+m.level+'→'+m.after).join('、')+'</p>';
@@ -61,7 +63,7 @@ function render(model) {
 }
 // 策略与效果预测共用原生快照，计划只针对下一次祈愿；真实安排另经独立授权执行。
 const monArt=(id,shiny)=>Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny===true,false)||'':'';
-const variantTitle=(model,v)=>v.label==='current'?'当前辅助位':v.label==='free'?'放入空辅助位':'替换 '+name(model.current.find(m=>m.uid===v.label)?.id);
+const variantTitle=(model,v)=>v.daily?'独立祈愿（不占辅助位）':v.label==='current'?'当前辅助位':v.label==='free'?'放入空辅助位':'替换 '+name(model.current.find(m=>m.uid===v.label)?.id);
 const strategyMethod=method=>method==='gain'?'最大等级收益':'优先毕业';
 const variantFor=(model,label)=>model.variants.find(v=>v.label===label)||model.variants.find(v=>!v.blocked&&!v.prerequisite&&!v.replaceWait)||model.variants.find(v=>!v.blocked)||model.variants[0];
 const uidList=list=>Array.isArray(list)?list.filter(m=>m&&typeof m.uid==='string').map(m=>m.uid):[];
@@ -92,12 +94,12 @@ function arrangement(model,v,method,frame){
  if(!v||v.blocked||v.prerequisite||v.replaceWait)return {reason:v?.blocked||v?.prerequisite||(v?.replaceWait?'需等待原生留置结束':'没有可执行方案')};
  if(v.key!=='wish'||!v.prize)return {reason:'本阶段仅支持基拉祈智能安排；其他效果仍可预测'};
  if(v.strategyStale)return {reason:'训练名单或入驻条件变化，请重新查询策略'};
- const beforeGuests=(raw.pension?.mons||[]).filter(r=>!r.sup).map(r=>r.mon.uid),beforeSupports=(raw.pension?.mons||[]).filter(r=>r.sup).map(r=>r.mon.uid);
+ const beforeGuests=(raw.pension?.mons||[]).filter(r=>!r.sup).map(r=>r.mon.uid),beforeSupports=(raw.pension?.mons||[]).filter(r=>r.sup&&!r.lay).map(r=>r.mon.uid);
  if(!sameMembers(beforeSupports,uidList(model.current)))return {reason:'实际辅助位已经变化，请重新查询'};
  const training=(ctx.trainingTargets||[]).map(q=>q.uid),parents=ctx.parentUids||[];
  let supports=[...beforeSupports],guests=[...beforeGuests],replaceSupports=[],breedingRisk=[];
  if(v.label==='free'){if(supports.includes(model.uid)||supports.length>=model.slots)return {reason:'辅助空位已经变化'};supports.push(model.uid);}
- else if(v.label!=='current'){
+ else if(!v.daily&&v.label!=='current'){
   const i=supports.indexOf(v.label);if(i<0||supports.includes(model.uid))return {reason:'替换目标已经变化'};
   const old=model.current.find(m=>m.uid===v.label);
   if(parents.includes(v.label)||old?.key==='eggs'&&parents.length)return {reason:'需保留繁育辅助，请选择另一辅助位或先调整繁育名单'};
@@ -116,7 +118,7 @@ function arrangement(model,v,method,frame){
  const members=all.filter(m=>ids.has(m.uid)).map(m=>({uid:m.uid,id:m.id,shiny:!!m.shiny,rank:m.rank||0}));
  if(members.length!==ids.size)return {reason:'目标个体缺失，请重新查询'};
  if(equal(beforeGuests,guests)&&equal(beforeSupports,supports))return {reason:'已经按方案就位，无需安排',ready:true};
- return {payload:{scope:frame.live.scope,beforeGuests,beforeSupports,guests,supports,training,parents:[...parents],replaceSupports,members,wishProof:{wishes:raw.pension?.prep?.wishes??0,wishAt:raw.pension?.prep?.wishAt??0},...(breedingRisk.length?{allowBreedingRisk:true}: {})},target:v.label,breedingRisk};
+ return {payload:{scope:frame.live.scope,beforeGuests,beforeSupports,guests,supports,training,parents:[...parents],replaceSupports,members,wishProof:{wishes:raw.wish?.n??raw.pension?.prep?.wishes??0,wishAt:raw.wish?.at??raw.pension?.prep?.wishAt??0},...(breedingRisk.length?{allowBreedingRisk:true}: {})},target:v.label,breedingRisk};
 }
 function currentCards(model){
  if(!model.current?.length)return '<p class="pc-support-empty">辅助位空闲 '+model.slots+' 个</p>';
@@ -135,6 +137,7 @@ function renderStrategy(model,frame,{label='',method='graduate',confirmed=false,
  const chosen=model.candidates?.find(m=>m.uid===model.uid),p=v.prize,plan=v.strategy?.[method];
  html+='<div class="pc-support-next">'+monArt(chosen?.id,chosen?.shiny)+'<div><b>'+esc(name(chosen?.id))+' · 有效阶 '+esc(v.rank)+'</b><small>'+esc(describe(v))+(v.boost?' · 比克提尼强化':'')+(v.replaceWait?' · 留置 '+esc(duration(v.replaceWait)):'')+'</small></div></div>';
  if(v.prerequisite)html+='<p class="pc-support-verdict">'+esc(v.prerequisite)+'</p>';
+ if(v.daily)html+='<p>巴黎时间每日零点重置，按游戏选中的基拉祈预测。</p>';
  if(p){
   html+='<div class="pc-support-next-prize"><small>下一次 · 第 '+esc(v.k)+' 次 · '+(v.cooldown?'冷却 '+esc(duration(v.cooldown)):'祈愿就绪')+'</small><b>'+esc(prizeText(p))+'</b>'+(p.key==='egg'?eggVisual(p):p.key==='hatch'&&Number.isSafeInteger(p.hatchCount)?'<small>当前 '+p.hatchCount+' 枚未就绪蛋可立即孵化</small>':'')+'</div>';
   const lift=!v.strategyStale&&v.strategy?.victini;
@@ -162,7 +165,7 @@ function renderStrategy(model,frame,{label='',method='graduate',confirmed=false,
 const defaultWish=items=>items.filter(m=>m?.id===385).sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||(b.rank||0)-(a.rank||0)||String(a.uid).localeCompare(String(b.uid)))[0];
 // 当前已审查构建的原生 SUPPORTS.mons；这里只列待核对的候选，不据此确认生效。
 const supportIds=new Set([132,113,440,242,241,115,517,765,357,420,669,213,263,446,399,163,417,504,216,43,19,272,167,276,190,177,161,120,278,396,531,682,307,36,226,322,200,325,366,52,198,509,707,108,316,684,582,415,50,74,299,659,95,524,302,151,251,385,492,494,719]);
-const rawCandidates=s=>[...(s.pension?.mons||[]).filter(x=>x.sup).map(x=>x.mon),...(s.mons||[]).filter(m=>supportIds.has(m.id)||supportIds.has(root.PC_FORM_DATA?.[m.id]?.base))].filter(Boolean);
+const rawCandidates=s=>[...(s.pension?.mons||[]).filter(x=>x.sup&&!x.lay).map(x=>x.mon),...(s.mons||[]).filter(m=>supportIds.has(m.id)||supportIds.has(root.PC_FORM_DATA?.[m.id]?.base))].filter(Boolean);
 const rankSort=(a,b)=>Number(b.id===385)-Number(a.id===385)||Number(!!b.shiny)-Number(!!a.shiny)||(b.rank||0)-(a.rank||0)||a.id-b.id||String(a.uid).localeCompare(String(b.uid));
 function filterCandidates(items,query,selected){
  const tokens=String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -179,10 +182,12 @@ function eggPoolStamp(s){
 }
 function rewardStamp(s,live,uid){
  const f=m=>m&&[m.uid,m.id,m.reg,m.rank,m.shiny,!!m.lent];
- const helpers=s.pension?.mons?.filter(r=>r.sup)||[];
+ const helpers=s.pension?.mons?.filter(r=>r.sup&&!r.lay)||[];
  const all=[...(s.mons||[]),...helpers.map(r=>r.mon)];
  const selected=all.find(m=>m.uid===uid)||defaultWish(all);
- return JSON.stringify([scope(s),live.supportSlots,s.pension?.open,s.pension?.prep?.wishes??0,s.pension?.prep?.wishAt??0,
+ const day=Number.isFinite(live.gameTime)
+  ? new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris'}).format(live.gameTime):null;
+ return JSON.stringify([scope(s),day,s.wish?.n,s.wish?.at,all.filter(m=>m.id===385).map(f),live.supportSlots,s.pension?.open,s.pension?.prep?.wishes??0,s.pension?.prep?.wishAt??0,
   helpers.map(r=>[f(r.mon),r.at,r.hold]),f(selected),s.team?.includes(selected?.uid),s.road?.includes(selected?.uid),
   s.adv?.badges,s.adv?.unlocked,s.adv?.regions,s.boxSize,s.storage,s.mega?.open,s.link,selected?.id===385?eggPoolStamp(s):null]);
 }
@@ -253,7 +258,7 @@ function bind($,training,options={}) {
  function autoRefresh(frame){
   if(!autoBox||!autoToggle||!autoMode||!autoState||!autoLocks||!options.setAuto)return;
   autoFrame=frame;const ctx=frame?.ctx,ready=ctx?.ready===true,actual=cleanSupportAuto(ctx?.supportAuto),cfg=autoPending?.scope===frame?.live?.scope?autoPending.cfg:actual;
-  const raw=frame?.s?.pension?.mons||[],helpers=raw.filter(r=>r.sup&&r.mon).map(r=>r.mon),hasWish=helpers.some(m=>m.id===385);
+  const raw=frame?.s?.pension?.mons||[],helpers=raw.filter(r=>r.sup&&!r.lay&&r.mon).map(r=>r.mon),hasWish=helpers.some(m=>m.id===385);
   autoToggle.disabled=!ready;autoToggle.textContent='自动辅助 · '+(cfg.enabled?'开':'关')+(autoPending?'（应用中）':'');autoToggle.setAttribute?.('aria-checked',String(cfg.enabled));
   autoMode.textContent=({auto:'随托管轮换',train:'仅训练',breed:'仅繁育'}[ctx?.mode]||'随托管模式');
   const evidence=ctx?.autoStatus,reason=typeof evidence==='string'?evidence:evidence?.reason||'';
@@ -315,7 +320,7 @@ function bind($,training,options={}) {
   const quick=rawCandidates(b.s),old=select.value;
   const uid=quick.some(m=>m.uid===old)?old:defaultWish(quick)?.uid||quick.slice().sort(rankSort)[0]?.uid;
   populate(quick,uid);
-  status.textContent='辅助位 '+(b.s.pension?.mons||[]).filter(r=>r.sup).length+'/'+(b.live.supportSlots??'—')+' · '+((b.s.pension?.mons||[]).filter(r=>r.sup).map(r=>name(r.mon?.id)).join('、')||'暂无辅助')+' · 实际效果待核对';
+  status.textContent='辅助位 '+(b.s.pension?.mons||[]).filter(r=>r.sup&&!r.lay).length+'/'+(b.live.supportSlots??'—')+' · '+((b.s.pension?.mons||[]).filter(r=>r.sup&&!r.lay).map(r=>name(r.mon?.id)).join('、')||'暂无辅助')+' · 实际效果待核对';
   if(!model)statusOnly(quick.length?'尚未查询。筛选或选择辅助、设置预测次数后，点击查询。':'未读到辅助候选，核对库存后再查询。');
  }
  function display(b){
@@ -351,7 +356,7 @@ function bind($,training,options={}) {
    const before=rewardStamp(a.s,a.live,uid),beforeStrategy=membershipStamp(a);
    refresh.disabled=true;r=p.openReader(a.raw);reader=r;const [lane]=await wait(r.ready),build=p.identity();
    if(seq!==generation)return;
-   if(build?.split('|').pop()!==sha){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
+   if(![sha,dailySha].includes(build?.split('|').pop())){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
    const result=await wait(lane.task('nurserySupport',{uid,training:a.q,now:a.live.gameTime,horizon:n,...(options.context?{strategy:true,trainingTargets:a.ctx?.trainingTargets||[],...(a.ctx?.ready?{parentUids:a.ctx.parentUids}: {})}: {})},a.raw)),b=rawState();
    if(seq!==generation)return;
    if(result.variants?.some(v=>v.prize&&v.calendar?.length!==n))throw Error('祈愿预测数量核对失败');

@@ -1,7 +1,7 @@
 // 0.6.40 已审查原生训练位入口。辅助位和繁育策略独立，不因恢复训练取回/入驻而获得授权。
 (function(root){
 'use strict';
-const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336']);
+const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9']);
 const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unique=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
 const ids=rows=>rows.map(x=>x.mon.uid),setEq=(a,b)=>unique(a)&&unique(b)&&a.length===b.length&&a.every(u=>b.includes(u));
@@ -31,10 +31,16 @@ function layers(ns,s){
   const rows=g.pensionLayers();return Array.isArray(rows)&&rows.every(x=>L.guests.includes(x))&&new Set(rows).size===rows.length&&g.S===s?ids(rows):null;
  }catch{return null;}
 }
+// 新版普通百变怪有独立繁育位，已有个体必须先核对取回，不能隐式替换。
+function independentLayer(g,m){
+ return typeof g.penLay==='function'&&m?.id===g.DITTO&&!m.shiny;
+}
 function supportCandidate(ns,m){
+ if(independentLayer(ns.Game,m))return !ns.Game.pensionDitto()&&!ns.Game.penLay();
  try{return m?.id===ns.Game.DITTO&&ns.Game.supportKey(m.id)==='eggs'&&ns.Game.supportBlock(m)==null;}catch{return false;}
 }
 function supportReplacement(ns,m,old){
+ if(independentLayer(ns.Game,m))return old?.mon.id===ns.Game.DITTO&&!ns.Game.penLay()&&!ns.Game.supportHeld(old.mon.uid);
  try{return !!old?.sup&&old.mon?.id===ns.Game.DITTO&&m?.id===ns.Game.DITTO&&m.uid!==old.mon.uid&&ns.Game.supportKey(m.id)==='eggs'&&!ns.Game.supportHeld(old.mon.uid)&&ns.Game.supportBlock(m,old)==null;}catch{return false;}
 }
 function act(kind,r,c,env){
@@ -50,15 +56,16 @@ function act(kind,r,c,env){
  if(!unique(oldPC)||!unique(oldEggs))return reject('存档个体身份待核实');
  const support=r.role==='support',oldSupport=support&&kind==='remove'?L.supports.find(x=>x.mon.uid===r.uid):null;
  const mon=kind==='add'?s.mons.find(m=>m.uid===r.uid):(support?oldSupport:L.guests.find(x=>x.mon.uid===r.uid))?.mon;
- if(!mon||mon.lent||(support?(kind==='add'?!supportCandidate(env.ns,mon):!supportReplacement(env.ns,s.mons.find(m=>m.uid===r.replacement),oldSupport)):mon.id===g.DITTO)||s.team.includes(r.uid)||kind==='add'&&(!oldPC.includes(r.uid)||(support?L.supports.length>=L.supportSlots:L.guests.length>=L.slots)||g.getMon(r.uid)!==mon)||kind==='remove'&&(oldPC.includes(r.uid)||g.storageFull()!==false))return reject('该训练个体当前不可操作');
+ if(!mon||mon.lent||(support?(kind==='add'?!supportCandidate(env.ns,mon):!supportReplacement(env.ns,s.mons.find(m=>m.uid===r.replacement),oldSupport)):mon.id===g.DITTO)||s.team.includes(r.uid)||kind==='add'&&(!oldPC.includes(r.uid)||(support?!independentLayer(g,mon)&&L.supports.length>=L.supportSlots:L.guests.length>=L.slots)||g.getMon(r.uid)!==mon)||kind==='remove'&&(oldPC.includes(r.uid)||g.storageFull()!==false))return reject('该训练个体当前不可操作');
  if(kind==='add'){
   const group=env.ns.FORMS.single(mon.id);
   if(group!==null&&(!Number.isSafeInteger(group)||[...L.guests,...L.supports].some(x=>env.ns.FORMS.single(x.mon.id)===group)))return reject('原生同族替换会移动其他成员');
  }
  try{
   const result=kind==='add'?g.toPension(r.uid,Infinity,support):g.fromPension(r.uid),current=g.S,after=root.PCG_NURSERY_ETA.supportLayout(current.pension,env.ns.CONFIG.PENSION);
-  const expectedGuests=support?oldGuests:kind==='add'?[...oldGuests,r.uid]:oldGuests.filter(x=>x!==r.uid),expectedSupports=support?(kind==='add'?[...oldSupports,r.uid]:oldSupports.filter(x=>x!==r.uid)):oldSupports,expectedPC=kind==='add'?oldPC.filter(x=>x!==r.uid):[...oldPC,r.uid];
-  const ok=!!result&&!result.error&&!result.out&&result.mon?.uid===r.uid&&after&&eq(ids(after.guests),expectedGuests)&&eq(ids(after.supports),expectedSupports)&&setEq(current.mons.map(x=>x.uid),expectedPC)&&
+  const addLayer=kind==='add'&&support&&independentLayer(g,mon);
+  const expectedGuests=support?oldGuests:kind==='add'?[...oldGuests,r.uid]:oldGuests.filter(x=>x!==r.uid),expectedSupports=support&&!addLayer?(kind==='add'?[...oldSupports,r.uid]:oldSupports.filter(x=>x!==r.uid)):oldSupports,expectedPC=kind==='add'?oldPC.filter(x=>x!==r.uid):[...oldPC,r.uid];
+  const ok=!!result&&!result.error&&!result.out&&result.mon?.uid===r.uid&&after&&after.layer?.mon.uid===(addLayer?r.uid:L.layer?.mon.uid)&&eq(ids(after.guests),expectedGuests)&&eq(ids(after.supports),expectedSupports)&&setEq(current.mons.map(x=>x.uid),expectedPC)&&
    current.stats.hatched===r.hatched&&eq(current.pension.eggs.map(e=>e.uid),oldEggs)&&env.scope(current)===r.scope&&road(current)===oldRoad&&env.routeIntact(route)&&env.receipt(current);
   if(ok){if(kind==='remove'&&r.reason==='retire')env.retire(r.uid);env.refresh();}else env.revoke();
   return {available:true,called:true,ok:!!ok,uid:r.uid};
@@ -75,7 +82,7 @@ function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=n
   if(!layout||!nn(p.laid)||!nn(p.bx??0)||(p.bx??0)>4||!Array.isArray(p.wait??[])||(p.wait??[]).length||p.eggs.some(e=>nn(e.k)&&e.k>=p.laid||nn(e.two?.k)&&e.two.k>=p.laid))return fail('蛋序、已喂果或赠礼蛋待核实');
   if(layout.guests.some(x=>!canInspect(c,x.mon))||!['pensionDitto','pensionLayers','penGuests','penSupports','supportKey','supportRank','supportFor','supportTwice'].every(k=>typeof g[k]==='function'))return fail('亲代与辅助接口待核实');
   const ditto=g.pensionDitto(),nativeLayers=g.pensionLayers(),guests=g.penGuests(),supports=g.penSupports();
-  if(g.S!==save||!ditto||!layout.supports.some(x=>x.mon===ditto)||ditto.id!==g.DITTO||!Array.isArray(nativeLayers)||nativeLayers.length>4||!nativeLayers.every(x=>layout.guests.includes(x))||new Set(nativeLayers).size!==nativeLayers.length||
+  if(g.S!==save||!ditto||layout.layer?.mon!==ditto&&!layout.supports.some(x=>x.mon===ditto)||ditto.id!==g.DITTO||!Array.isArray(nativeLayers)||nativeLayers.length>4||!nativeLayers.every(x=>layout.guests.includes(x))||new Set(nativeLayers).size!==nativeLayers.length||
     !Array.isArray(guests)||guests.length!==layout.guests.length||guests.some((x,i)=>x!==layout.guests[i])||!Array.isArray(supports)||supports.length!==layout.supports.length||supports.some((x,i)=>x!==layout.supports[i]))return fail('未找到确切的辅助百变怪及可产蛋训练位');
   // 谢米会在原生结算中自行选择并消耗催产果及靛莓果；未来蛋的预存数并非当前 bx 的简单递减。
   // 未核对未来自动催果的完整顺序前，不承诺确定闪蛋，也不重复喂果。实际在槽蛋仍可独立核对。
