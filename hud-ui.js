@@ -239,7 +239,7 @@
   // 同一张路由表用于五个主入口；详情保留原 ID，旧跳转不改变业务对象。
   const primaryRoutes=[
     ['today','今日行动','今日','pc-today-panel','today'],['road','路闪追踪','追踪','pc-road-panel','road'],
-    ['offline','离线神兽','神兽','pc-offline-panel','offline'],['growth','养成基地','培养','pc-growth-panel','growth'],
+    ['offline','神兽抓捕','神兽','pc-offline-panel','offline'],['growth','养成基地','培养','pc-growth-panel','growth'],
     ['more','更多工具','更多','pc-more-panel','more']
   ];
   navFallbacks.more='<svg class="pc-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="16" cy="10" r="2"/></g></svg>';
@@ -378,10 +378,12 @@
       </div>
       <div id="pc-offline-guide" class="pc-guide-overlay" hidden>
         <section class="pc-guide-card" role="dialog" aria-labelledby="pc-offline-guide-title" aria-describedby="pc-offline-guide-summary">
-          <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">离线神兽怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
+          <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">神兽抓捕怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
           <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
-            <p class="pc-guide-summary" id="pc-offline-guide-summary">先进入神兽捕获战、准备好队伍和捕获设置，再选择一种方式。</p>
+            <p class="pc-guide-summary" id="pc-offline-guide-summary">定向抓捕先选神兽，单独垫刀先选停止 K，已在捕获战可直接离线结算。</p>
             <ol class="pc-guide-steps">
+              <li><strong>定向抓捕</strong><p>选择已核实的具体神兽，核对最近命中 K 与垫刀来源，开启离线自动抓取后点击开始。每次提前抓到团闪会重新核对剩余 K；到目标前一 K 才进入指定抓捕战。</p></li>
+              <li><strong>单独垫刀</strong><p>按类别或自定 K 停止，只推进至目标前一 K；到点不会自动抓目标。没有可用团闪时只监测。</p></li>
               <li><strong>自动抓取：抓当前这一只</strong><p>进入“自动抓取”，设置单轮等待和上限，开启“启用自动抓取”。保持这个游戏标签打开，插件会自动离线预测、推进并继续游戏。到达上限或报错会停止。</p></li>
               <li><strong>批量扫荡：按列表依次抓</strong><p>点击“刷新列表” → 勾选目标 → 设置最低配队胜率 → 点击扫荡。只列当前可抓的目标，第一只确认捕获后自动继续下一只，刷新后保留队列。无需重复点击开始。</p></li>
               <li><strong>手动预测：自己决定重进时间</strong><p>打开独立预测窗，等提示“规则已准备”，再手动关闭游戏标签、保留预测窗。快照稳定 15 秒后计算，到建议时间后手动重进游戏结算。不需要禁用网络，也不要在其他设备玩同一存档。</p></li>
@@ -572,9 +574,40 @@
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
-          <div class="pc-page-heading"><div><strong>离线神兽</strong><p>查看预测不会开始抓取</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
-          <section class="pc-offline-focus" aria-label="当前神兽任务"><div><strong id="pc-offline-focus-name">离线神兽</strong><span id="pc-offline-focus-phase">正在核对</span></div><p id="pc-offline-focus-detail">正在读取当前账号的目标与进度。</p></section>
-          <details class="pc-auto-card" id="pc-boss-k"><summary><strong>神兽捕获预测</strong> <span id="pc-boss-k-current" class="pc-auto-state">等待核实 K</span></summary><p class="pc-auto-help" id="pc-boss-k-status">只读预测，不会自动垫刀或消耗资源。</p><div class="pc-offline-catchable-head"><button type="button" id="pc-boss-k-refresh">预测未来3000 K</button><select id="pc-boss-k-target" aria-label="捕获目标"><option value="all">全部类别</option></select></div><div id="pc-boss-k-rows" class="pc-offline-catchable-list"></div><div class="pc-offline-catchable-head"><button type="button" id="pc-boss-k-prev" disabled>上页</button><span id="pc-boss-k-page"></span><button type="button" id="pc-boss-k-next" disabled>下页</button></div><p id="pc-boss-k-monitor" class="pc-auto-help" role="status"></p><select id="pc-boss-k-source" aria-label="每日团闪垫刀来源" hidden></select><label class="pc-label" id="pc-boss-k-handoff-row" hidden><input type="checkbox" id="pc-boss-k-handoff"><span>到达后抓取所选具体神兽（需已开启自动抓取）</span></label><button type="button" id="pc-boss-k-auto-stop" hidden>开始团闪垫刀（可提前捕获）</button><button type="button" id="pc-boss-k-stop" hidden>停止监测</button></details>
+          <div class="pc-page-heading"><div><strong>神兽抓捕</strong><p>定向抓捕、单独垫刀、离线结算</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
+          <div class="pc-offline-tabs pc-boss-tabs" role="tablist" aria-label="神兽抓捕模式">
+            <button type="button" id="pc-boss-k-tab-target" class="pc-offline-tab on" role="tab" aria-selected="true" aria-controls="pc-boss-k">定向抓捕</button>
+            <button type="button" id="pc-boss-k-tab-pad" class="pc-offline-tab" role="tab" aria-selected="false" aria-controls="pc-boss-k">单独垫刀</button>
+            <button type="button" id="pc-boss-k-tab-offline" class="pc-offline-tab" role="tab" aria-selected="false" aria-controls="pc-boss-k-offline">离线结算</button>
+          </div>
+          <section class="pc-auto-card pc-boss-card" id="pc-boss-k" role="tabpanel" aria-labelledby="pc-boss-k-tab-target">
+            <div class="pc-auto-heading"><strong id="pc-boss-k-heading">指定神兽</strong><span id="pc-boss-k-current" class="pc-auto-state">等待核实 K</span></div>
+            <div id="pc-boss-k-config">
+              <div class="pc-boss-target-field"><label for="pc-boss-k-target" id="pc-boss-k-target-caption">选择目标神兽</label><select id="pc-boss-k-target"><option value="">等待核实真实目标</option></select></div>
+              <div class="pc-boss-manual-field" id="pc-boss-k-manual-field" hidden><label for="pc-boss-k-manual">停止 K</label><input id="pc-boss-k-manual" type="number" min="1" step="1" inputmode="numeric" placeholder="输入目标 K"><button type="button" id="pc-boss-k-manual-set">确定</button></div>
+              <div class="pc-boss-plan" id="pc-boss-k-plan" hidden>
+                <div class="pc-boss-plan-head"><strong id="pc-boss-k-plan-name"></strong><span id="pc-boss-k-plan-k"></span></div>
+                <div class="pc-boss-plan-metrics"><div><small>还需垫刀</small><b id="pc-boss-k-gap">—</b></div><div><small>垫刀来源</small><b id="pc-boss-k-plan-source">—</b></div></div>
+                <p id="pc-boss-k-plan-note" class="pc-auto-help"></p>
+              </div>
+            </div>
+            <p id="pc-boss-k-monitor" class="pc-boss-monitor" role="status"></p>
+            <div class="pc-boss-actions">
+              <button type="button" id="pc-boss-k-auto-stop" class="pc-boss-primary" hidden>开始定向抓捕</button>
+              <button type="button" id="pc-boss-k-readonly" hidden>仅监测</button>
+              <button type="button" id="pc-boss-k-go-offline" hidden>去开启自动抓取</button>
+              <button type="button" id="pc-boss-k-stop" class="pc-boss-primary" hidden>停止任务</button>
+              <button type="button" id="pc-boss-k-refresh">刷新预测</button>
+            </div>
+            <details id="pc-boss-k-advanced" class="pc-boss-advanced"><summary>其他捕获机会与垫刀设置</summary>
+              <p id="pc-boss-k-status" class="pc-auto-help">仅读取预测，不消耗资源。</p>
+              <label id="pc-boss-k-source-row" hidden>垫刀来源<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>
+              <div id="pc-boss-k-rows" class="pc-offline-catchable-list"></div>
+              <div class="pc-offline-catchable-head pc-boss-pagination"><button type="button" id="pc-boss-k-prev" disabled>上页</button><span id="pc-boss-k-page"></span><button type="button" id="pc-boss-k-next" disabled>下页</button></div>
+            </details>
+          </section>
+          <div id="pc-boss-k-offline" role="tabpanel" aria-labelledby="pc-boss-k-tab-offline" hidden>
+          <section class="pc-offline-focus" aria-label="当前神兽任务"><div><strong id="pc-offline-focus-name">神兽抓捕</strong><span id="pc-offline-focus-phase">正在核对</span></div><p id="pc-offline-focus-detail">正在读取当前账号的目标与进度。</p></section>
           <div class="pc-offline-mode-head">
             <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
               <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab" role="tab" aria-selected="false">手动预测</button>
@@ -622,6 +655,7 @@
 
               <details id="pc-sweep-skips" class="pc-auto-help" hidden><summary>跳过记录</summary><ol></ol></details>
             </section>
+          </div>
           </div>
         </section>
       </div>

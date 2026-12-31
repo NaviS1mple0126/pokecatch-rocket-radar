@@ -254,7 +254,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.deepEqual(skyline,{visible:true,static:true,fits:true,hasSkyline:true,closeReachable:true},'桌面标题城市剪影可见且不挡操作');
   console.log('今日行动五种窗口尺寸：图标、标签、整卡入口与滚动验证通过；面板真实指针拖动、宽高独立拉伸、字号不变、重新展开与双击复位通过。');
   if(todayOnly)return;
-  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-auto").click();true');
+  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-boss-k-tab-offline")?.click();document.getElementById("pc-offline-tab-auto").click();true');
   const autoControl = await controls(`(() => {
     const box=document.getElementById('pc-offline-auto-v2'), label=box?.closest('label');
     const r=box?.getBoundingClientRect();
@@ -292,7 +292,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       {id:3,foe:3,normal:false,chroma:false,state:'wait'}];
     window.PCG_NATIVE_NAVIGATION.legendProjection=()=>({rows:window.__sweepStates,normal:window.__sweepStates.filter(x=>x.normal).length,chroma:0,normalUnknown:false,chromaUnknown:false});
     window.PCG_WASM_ENGINE={call:async()=>[1,2,3,4].map(id=>({zoneId:id,foeId:id,name:'测试神兽'+id,region:'hoenn',hasChroma:true}))};
-    document.getElementById('pc-tab-offline').click();document.getElementById('pc-offline-tab-auto').click();
+    document.getElementById('pc-tab-offline').click();document.getElementById('pc-boss-k-tab-offline')?.click();document.getElementById('pc-offline-tab-auto').click();
     document.getElementById('pc-offline-parameters')?.querySelector('summary')?.click();document.getElementById('pc-offline-list-refresh').click();true`);
   await delay(150);
   assert.deepEqual(await game('[...document.querySelectorAll(".pc-sweep-chip")].map(e=>e.textContent)'), ['测试神兽1普通']);
@@ -739,7 +739,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
       const pathIds=tab==='berry'?['pc-tab-growth','pc-growth-berry']:['pc-tab-'+tab];
       await game(pathIds.map(id=>'document.getElementById("'+id+'").click();').join('')+'document.getElementById("pc-body").scrollTop=0;true');
       await delay(100);
-      if (tab === 'offline') await game('document.getElementById("pc-offline-tab-auto").click();true');
+      if (tab === 'offline') await game('document.getElementById("pc-boss-k-tab-offline")?.click();document.getElementById("pc-offline-tab-auto").click();true');
       if(tab==='berry'){
         const nav=await game(`(()=>{const road=document.getElementById('pc-road-panel'),berry=document.getElementById('pc-berry-panel'),growth=document.getElementById('pc-growth-panel'),main=document.getElementById('pc-tab-growth'),open=document.getElementById('pc-growth-berry'),back=document.getElementById('pc-tab-road'),control=document.getElementById('pc-auto-track'),before=control.checked;
           const tabs=growth.querySelector('.pc-growth-tabs'),buttons=[...tabs.querySelectorAll('button')],selected=()=>open.getAttribute('aria-selected')==='true';
@@ -813,7 +813,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   assert.equal(await game('document.getElementById("pc-nearest-diagnostic").open'), false, '关闭最近闪点详情同步收起诊断');
   await setDisclosure('.pc-metrics-details',true);await setDisclosure('.pc-metrics-details',false);
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:820,deviceScaleFactor:1,mobile:false},session);await delay(150);
-  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-offline-tab-manual").click();true');await delay(100);
+  await game('document.getElementById("pc-tab-offline").click();document.getElementById("pc-boss-k-tab-offline")?.click();document.getElementById("pc-offline-tab-manual").click();true');await delay(100);
   const shortManual=await game('document.getElementById("pc-panel").clientHeight');
   await game('document.getElementById("pc-offline-guide-open").click();true');await delay(150);
   const guideLayout=await game(`(() => {const card=document.querySelector('.pc-guide-card'),panel=document.getElementById('pc-panel');

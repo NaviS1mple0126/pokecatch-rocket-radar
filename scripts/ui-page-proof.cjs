@@ -22,11 +22,15 @@ module.exports=async({call,game,session,temp})=>{
     await call('Input.dispatchMouseEvent',{type:'mousePressed',x:p.x,y:p.y,button:'left',clickCount:1},session);
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:p.x,y:p.y,button:'left',clickCount:1},session);
   };
+  const bossTabs=await game('!!document.getElementById("pc-boss-k-tab-target")');
+  const settlement=['pc-tab-offline',...(bossTabs?['pc-boss-k-tab-offline']:[])];
   const routes={today:['pc-tab-today'],road:['pc-tab-road'],candidates:['pc-tab-road','pc-road-browse-all'],
-    dex:[...(modern?['pc-tab-more']:[]),'pc-tab-dex'],offline:['pc-tab-offline'],offlineManual:['pc-tab-offline','pc-offline-tab-manual'],
+    dex:[...(modern?['pc-tab-more']:[]),'pc-tab-dex'],
+    ...(bossTabs?{target:['pc-tab-offline','pc-boss-k-tab-target'],pad:['pc-tab-offline','pc-boss-k-tab-pad']}:{}),
+    offline:[...settlement,'pc-offline-tab-auto'],offlineManual:[...settlement,'pc-offline-tab-manual'],
     ...Object.fromEntries(['nursery','berry','candy','nature','ranking'].map(k=>[k,['pc-tab-growth','pc-growth-'+k]])),
     settings:['pc-general-open'],...(modern?{more:['pc-tab-more']}: {})};
-  if(await game('!!document.getElementById("pc-offline-parameters")'))routes.offlineParameters=['pc-tab-offline','pc-offline-tab-auto','pc-offline-param-summary'];
+  if(await game('!!document.getElementById("pc-offline-parameters")'))routes.offlineParameters=[...settlement,'pc-offline-tab-auto','pc-offline-param-summary'];
   assert(await game('!document.querySelector("#pc-trade-panel,#pc-tab-trade,#pc-subtab-trade,#pc-today-tool-trade")'),'交换方案入口仍然存在');
   const rows=[],failures=[];
   // 同尺寸、同合成存档、同浏览器、相同面板默认大小。证据覆盖各业务首屏。
@@ -44,7 +48,7 @@ module.exports=async({call,game,session,temp})=>{
           await click(id);actualRoute.push(id);
           // 返回路闪时页面会保留高级列表状态，首次使用取证必须先回到首页。
           if(id==='pc-tab-road'&&await visible('pc-road-browser')&&name==='road'){await click('pc-road-browser-back');actualRoute.push('pc-road-browser-back');}
-          if(id==='pc-tab-offline'&&name==='offline'&&await visible('pc-offline-tab-auto')&&!(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"'))){await click('pc-offline-tab-auto');actualRoute.push('pc-offline-tab-auto');}
+          if(id.startsWith('pc-boss-k-tab-'))assert(await game(`document.getElementById("${id}").ariaSelected==="true"`),'子页未选中 '+id);
         }
         await game('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
         if(name==='offline'||ids.includes('pc-offline-tab-auto'))assert(await game('document.getElementById("pc-offline-tab-auto").ariaSelected==="true"&&!document.getElementById("pc-offline-auto-view").hidden'),'自动抓取未选中');

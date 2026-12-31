@@ -133,7 +133,7 @@
   const scope = save => root.PCG_BERRIES?.scope(save) || JSON.stringify([save?.trainer?.id, save?.trainer?.since, save?.link?.side]);
   const page = () => root.location.origin + root.location.pathname;
   const cloudConflict = () => [...root.document.querySelectorAll('.cl-modal')].some(el => el.getClientRects().length) || root.PCG_NATIVE_NAVIGATION?.captureStatus?.()?.lost === true;
-  const blocked = () => root.document.hidden || cloudConflict() || [...root.document.querySelectorAll('.title-fx,.sleep-fx,.modal')]
+  const blocked = () => root.PCG_BOSS_PAD_ACTIVE===true || root.document.hidden || cloudConflict() || [...root.document.querySelectorAll('.title-fx,.sleep-fx,.modal')]
     .some(el => el.getClientRects().length);
   let queue = null;
   let writes = Promise.resolve();
@@ -305,6 +305,7 @@
   }
   async function sweep(onProgress, winRate, cutMs, options = {}, restored = null) {
     if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return {ok:false,reason:'请先确认版本使用风险'};
+    if(root.PCG_BOSS_PAD_ACTIVE===true)return {ok:false,reason:'固定 K 垫刀运行中，请先停止'};
     if (sweeping) return { ok: false, reason: '扫荡已在进行' };
     const epoch=stopEpoch;
     const run = async () => {
@@ -330,6 +331,7 @@
       lock ? run() : { ok: false, reason: '其他页面正在扫荡' });
   }
   async function resume(onProgress) {
+    if(root.PCG_BOSS_PAD_ACTIVE===true)return null;
     if(root.PCG_UPDATE_UI?.riskAccepted?.()===false)return null;
     if(Date.now()<Math.max(restoreIdleUntil,nativeWaitUntil))return null;
     if(nativeWaitUntil){const a=readSave()?.adv,field=root.document.activeElement;if(a?.battle||a?.pending||a?.reward||field?.matches?.('input,textarea,select,[contenteditable="true"]')||['INPUT','TEXTAREA','SELECT'].includes(field?.tagName)){nativeWaitUntil=Date.now()+5000;return null;}nativeWaitUntil=0;}

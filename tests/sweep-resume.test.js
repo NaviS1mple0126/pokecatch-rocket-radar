@@ -414,3 +414,10 @@ test('固定 K 扫荡交接持久保留预约序号；结算不能接受其他 K
  s.save.bossN=5;s.save.stats.throws=21;assert.equal(await p.api.captured(j),true);
  s.save.adv.zone=null;s.data[jobKey]=null;await p.pumpUntil(()=>!p.api.sweeping);await run;
 });
+
+test('固定 K 垫刀期间旧扫荡入口和刷新恢复均不能抢占或写入队列',async()=>{
+ const s=shared(),p=page(s);p.context.PCG_BOSS_PAD_ACTIVE=true;p.api.setSweepList(items);
+ const r=await p.api.sweep(null,75,60000);assert.equal(r.ok,false);assert.match(r.reason,/垫刀运行中/);
+ assert.equal(await p.api.resume(null),null);assert.equal(s.data[queueKey],undefined);assert.deepEqual(s.entered,[]);
+ p.context.PCG_BOSS_PAD_ACTIVE=false;p.close();
+});
