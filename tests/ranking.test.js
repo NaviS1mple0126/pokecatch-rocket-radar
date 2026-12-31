@@ -93,6 +93,14 @@ test('0.6.40 retains reviewed Mega attack and signature moves in the leaderboard
  assert.equal(new Set(data.mons.map(p=>p[0])).size,910);
 });
 
+test('实力榜快照在 Windows 签出后保留用于摘要校验的 LF 行尾',()=>{
+ for(const version of ['0.6.331','0.6.40']){
+   const bytes=fs.readFileSync(path.join(repo,'scripts','ranking-source-'+version+'.json'));
+   assert.equal(bytes.includes(13),false,version);
+   assert.equal(bytes.at(-1),10,version);
+ }
+});
+
 test('0.6.40 native balance changes refresh the ranking and leave the old source immutable',()=>{
  const data=generator.build(),old=generator.build(undefined,'0.6.331'),m=new Map(data.mons.map(p=>[p[0],p])),moves=new Map(data.moves.map(p=>[p[0],p]));
  assert.equal(data.build,'95b6422fe0');assert.equal(old.version,'0.6.331');assert.equal(old.mons.find(p=>p[0]===289)[4],160);

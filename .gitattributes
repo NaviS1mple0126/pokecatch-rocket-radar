@@ -1,0 +1,2 @@
+# 实力榜快照按原始字节校验，Windows 签出时也保留 LF。
+scripts/ranking-source-*.json text eol=lf
