@@ -40,7 +40,8 @@ function extract(source){
   try{
     if(typeof source!=='string'||source.length>12*1024*1024)return null;
     const game=slice(source,'.Game={get S(){return','.Mega=function(){','function(){const ',112000),
-      adv=slice(source,'.Adventure={ensure:','.Underground=function(){','function(){const ',128000);
+      adv=slice(source,'.Adventure={ensure:','.Underground=function(){','function(){const ',128000)||
+      slice(source,'.Adventure={signaturesOf:','.Underground=function(){','function(){const ',160000);
     if(!game||!adv)return null;
     const e=adv.exports,A=Object.fromEntries(['ensure','setChapter','buildChapter'].map(k=>[k,declaration(adv.body,e,k)])),
       G=Object.fromEntries(['enterRegion','healTeam','save'].map(k=>[k,declaration(game.body,game.exports,k)]));
@@ -377,8 +378,9 @@ function speedFragment(source,p=scoped(source)){
   if(!visible||!rate||!initial)return null;
   const begin=shape(screen,'if(@ns.Cloud?.mark(),@game.S.lastTick=@game.time(),@query("#adv-empty").hidden=!@events.some(@ev=>@ev.type==="noTeam"),@visible()){const @began=Date.now(),@mark=@ns.UI.skipMark();',
    {ns:p.owner,game:bind.game,query,visible:visible.visible});
-  const end=begin&&shape(screen,`await @wait(@cfg.STEP_MS*.5/@rate());const @spent=Date.now()-@began;@spent>=0&&@spent<@limit&&@mark!=null&&@ns.UI.skipMark()===@mark&&(@ema+=(@spent*@rate()-@ema)*.1)}else @before=null,@dirty=!0,@events.forEach(@update),@refresh(),@events.some(@ev=>@ev.type==="gift"||@ev.type==="waiting")&&@query('#tabs [data-screen="adventure"]').classList.add("ping"),await @wait(Math.max(@ema,@floor)/@rate())`,
-   {cfg:bind.cfg,ns:p.owner,rate:rate.rate,limit:initial.limit,ema:initial.ema,floor:initial.floor,dirty:initial.dirty,began:begin.began,mark:begin.mark,events:begin.events,query});
+  const legacyTail=`await @wait(@cfg.STEP_MS*.5/@rate());const @spent=Date.now()-@began;@spent>=0&&@spent<@limit&&@mark!=null&&@ns.UI.skipMark()===@mark&&(@ema+=(@spent*@rate()-@ema)*.1)}else @before=null,@dirty=!0,@events.forEach(@update),@refresh(),@events.some(@ev=>@ev.type==="gift"||@ev.type==="waiting")&&@query('#tabs [data-screen="adventure"]').classList.add("ping"),await @wait(Math.max(@ema,@floor)/@rate())`;
+  const tailBindings={cfg:bind.cfg,ns:p.owner,rate:rate.rate,limit:initial.limit,ema:initial.ema,floor:initial.floor,dirty:initial.dirty,began:begin.began,mark:begin.mark,events:begin.events,query};
+  const end=begin&&(shape(screen,legacyTail,tailBindings)||shape(screen,legacyTail.replace('@events.forEach(@update),@refresh()','@events.forEach(@update),@riddle=@events.find(@event=>@event.type==="riddleOpen")?.riddle||@riddle,@refresh()'),tailBindings));
   if(!end||screen.indexOf(begin.source)>=screen.indexOf(end.source)||screen.indexOf(initial.source)>=screen.indexOf(begin.source))return null;
   const proto=one(source,new RegExp('('+id+')\\.Perf=function\\(\\)\\{','g'));
   const app=one(source,new RegExp('('+id+')\\.App=\\{refresh:','g'));
@@ -424,16 +426,19 @@ const reviewedSpeed=Object.freeze({
  "443c0fff1a":"9b9b3058b7051eb7373389c26f2e085b0e9b669e254be5edef9ef29bd7c43223",
  "a01ad7ce1a":"09cb54f3e6af8497aaa061c167eccce4102c95b90a9154381803db566baadec8",
  "a8d6877e98":"2ae179c1ec0f25be5b1114ded3ef9d03db420b2a44c939f94ec69b8639d43f47",
- "a1d85fb417":"c03ba962c9a51cfb67dc0b312ae828aa3f3116fc3eade8ec072bf60fc559c2fa"
+ "a1d85fb417":"c03ba962c9a51cfb67dc0b312ae828aa3f3116fc3eade8ec072bf60fc559c2fa",
+ "279cf4dacc":"6a0c0e57af971af9a5ab25934c10ab7422c1d2e5d129402300a7fa0931608110",
+ "95b6422fe0":"20103bcd8b85166871947b30c2dc64ccdd8c6dbf23b1bb0ca17534f62a58b6dd"
 });
 function speedFunctions(ns){
  const padding=references(ns);
  return [ns.Perf.get,ns.Perf.set,ns.Perf.on,ns.App.show,Object.getOwnPropertyDescriptor(ns.App,'current').get,
   ns.Options.open,...padding.slice(0,6),...padding.slice(7,11)];
 }
+const reviewedSpeedBuild=build=>Object.hasOwn(reviewedSpeed,build);
 async function cachedSpeedFallback(ns,build){
  try{
-  if(!Object.hasOwn(reviewedSpeed,build))return null;
+  if(!reviewedSpeedBuild(build))return null;
   const functions=speedFunctions(ns),texts=functions.map(fn=>Function.prototype.toString.call(fn));
   const bytes=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(texts)));
   const digest=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
@@ -458,7 +463,7 @@ function speedRuntime(ns,proof){
 function speedManual(ns){
  try{const p=speedRuntimeCache.get(ns)?.proof?.manual,f=ns.Options?.open;return !!(p&&typeof f==='function'&&f.name===p.name&&p.tail.startsWith(Function.prototype.toString.call(f)));}catch{return false;}
 }
-const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,backgroundPaddingReason,quietProof,quietRuntime,quietEnter,interaction,quietPage,quietProfile,independentNumbers,independentProjection,independentRuntime,cosmeticProfile,cosmeticSource,speed,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
+const api=Object.freeze({extract,scoped,runtime,references,ready,receipt,backgroundPaddingReason,quietProof,quietRuntime,quietEnter,interaction,quietPage,quietProfile,independentNumbers,independentProjection,independentRuntime,cosmeticProfile,cosmeticSource,speed,reviewedSpeedBuild,cachedSpeedFallback,speedRuntime,speedFragment,speedManual,battleAnimations,animationKeys});
 root.PCG_NATIVE_PADDING_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports={...api,quietProjection};
 })(typeof globalThis==='undefined'?this:globalThis);

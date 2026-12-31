@@ -407,7 +407,12 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const early={};const legend=root.PCG_NATIVE_LEGEND_DEPART?.sourceProof(source,sha);if(legend)early.legendDepart=legend;const berry=root.PCG_BERRY_NATIVE?.sourceProof(source,sha);if(berry)early.berryRenew=berry;
  const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)early.ownedRoster=owned;
  const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)early.xpRead=xp;
+ const candy640=root.PCG_NATIVE_CAPABILITIES?.candy640Proof?.(source,sha);if(candy640&&owned&&xp){early.candy640=candy640;early.candy=sha.slice(0,10);early.candyUse=early.candy;early.growth=early.candy;}
+ const nature640=root.PCG_NATIVE_CAPABILITIES?.nature640Proof?.(source,sha);if(nature640&&owned){early.nature640=nature640;early.nature='nature-640-local-v1';}
+ const purchase640=root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha);if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
+ const guest=root.PCG_NATIVE_NURSERY_GUEST?.sourceProof?.(source,sha);if(guest&&eggOutcome?.supportRate)early.nurseryGuest=guest;
+ if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
  const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
  early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
  const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
@@ -513,8 +518,8 @@ function bind(url,ns){
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
  if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
  let profiles=null,localRoad=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
- const supported=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
- const reviewed=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
+ const supported=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','nurseryGuest','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
+ const reviewed=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','nurseryGuest'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
  const roadProfile=key=>profiles&&Object.hasOwn(profiles,key)?profiles[key]:localRoad?.[key];
  const activeProfile=cap=>(cap==='roadRngRead'?roadProfile(cap):profiles?.[cap])||(['candy','growth'].includes(cap)&&profileHas(profiles?.candyLocal?.profile,cap)?profiles.candyLocal.profile:null)||(cap==='trade'?profiles?.tradeRead?.profile:cap==='nurseryExecute'?profiles?.nurseryLocal:cap==='nature'?profiles?.natureLocal:cap==='naturePurchase'?profiles?.naturePurchaseLocal:null);
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
@@ -547,7 +552,7 @@ function bind(url,ns){
   if(!bytes){
    // 已知原包缓存缺失不是规则变化。只恢复已审查的路闪只读合同；执行权限仍独立核实。
    if(!problem&&!localRoad)localRoad=root.PCG_NATIVE_PREDICTION_CONTRACT?.reviewedRoad?.(build)||null;
-   if(!problem&&reviewed('padding')&&!profiles?.paddingSpeed){
+   if(!problem&&root.PCG_NATIVE_PADDING_CONTRACT?.reviewedSpeedBuild?.(build)&&!profiles?.paddingSpeed){
     const speed=await root.PCG_NATIVE_PADDING_CONTRACT?.cachedSpeedFallback?.(ns,build);
     if(disposed||round!==epoch)return;
     if(speed)profiles={...profiles,paddingSpeed:speed};
@@ -565,7 +570,7 @@ function bind(url,ns){
  const epochRefs=new Map();
  function references(cap){
   const g=ns.Game,m=ns.WorldTrade,c=ns.CONFIG;
-  return cap==='legendDepart'?(root.PCG_NATIVE_LEGEND_DEPART?.refs(ns)||[]):cap==='berryRenew'?(root.PCG_BERRY_NATIVE?.refs(ns)||[]):cap==='roadQuiet'?[...root.PCG_NATIVE_PADDING_CONTRACT.references(ns),Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='paddingSpeed'?[ns.Perf,ns.Perf?.get,ns.Perf?.set,ns.Perf?.on,ns.Perf?.ANIM,ns.App,ns.App?.show,Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='roadRngRead'?[g,c,g?.fixedRoll,g?.nextWild,g?.shinyRate,g?.shinyDone,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
+  return cap==='nurseryGuest'?[g,c?.PENSION,g?.toPension,g?.fromPension,g?.pensionTick,g?.feedDittoBerry,g?.usePensionBerry,g?.supportBlock,g?.supportHeld,g?.save,g?.writeSave,ns.FORMS,ns.FORMS?.single]:cap==='legendDepart'?(root.PCG_NATIVE_LEGEND_DEPART?.refs(ns)||[]):cap==='berryRenew'?(root.PCG_BERRY_NATIVE?.refs(ns)||[]):cap==='roadQuiet'?[...root.PCG_NATIVE_PADDING_CONTRACT.references(ns),Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='paddingSpeed'?[ns.Perf,ns.Perf?.get,ns.Perf?.set,ns.Perf?.on,ns.Perf?.ANIM,ns.App,ns.App?.show,Object.getOwnPropertyDescriptor(ns.App||{},'current')?.get]:cap==='roadRngRead'?[g,c,g?.fixedRoll,g?.nextWild,g?.shinyRate,g?.shinyDone,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='eggOutcome'?[g,g?.fixedRoll,g?.eggRate,g?.hatchEgg,ns.CONFIG,ns.CONFIG?.PENSION,ns.FORMS,ns.FORMS?.LIST,ns.FORMS?.hatchForm,ns.FORMS?.femaleHere,ns.SPECIALS,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='xpRead'?[g,g?.xpForNext,g?.rankOf,g?.currentRegion,Object.getOwnPropertyDescriptor(g||{},'S')?.get,ns.STORY,ns.STORY?.regionOf,ns.STORY?.CHAPTERS,ns.STORY?.REGIONS,c,c?.UNDERGROUND,c?.REGION_XP,c?.PACE,Object.getOwnPropertyDescriptor(c||{},'CHAPTER_TIME_RATIO')?.get]:cap==='nurseryExecute'?[g,c?.PENSION,g?.getMon,g?.save,g?.toPension??false,g?.fromPension??false,g?.hatchEgg??false,g?.openEgg??false,g?.feedDittoBerry??false,g?.usePensionBerry??false,g?.pensionTick??false,ns.Cloud,ns.App]:cap==='ownedRoster'?[g,g?.getMon,g?.itemCount,Object.getOwnPropertyDescriptor(g||{},'S')?.get]:cap==='padding'?[ns.Adventure,ns.Adventure?.setChapter,ns.Adventure?.buildChapter,ns.Screens?.adventure,ns.Screens?.adventure?.goChapter,ns.Screens?.adventure?.restartChapter,g,g?.healTeam,g?.save,ns.STORY,ns.STORY?.CHAPTERS]:
     ['egg','eggRead'].includes(cap)?[g,c?.PENSION,ns.FORMS,ns.SPECIALS,ns.Cloud,g?.pensionTick,g?.hatchEgg,g?.eggRate,g?.fixedRoll,g?.canLay,g?.pensionLayers,g?.isDup,...(cap==='eggRead'?[g?.famHead??false,g?.regOf??false,ns.FORMS?.LIST??false,ns.FORMS?.hatchForm??false,ns.FORMS?.femaleHere??false,Object.getOwnPropertyDescriptor(g||{},'S')?.get??false]:[])]:
     cap==='growth'?[g,c?.EXP_CANDIES,c?.UNDERGROUND,ns.STORY,ns.App,ns.Screens?.adventure,ns.Screens?.bloc,ns.CandyRun,ns.Tower,g?.getMon,g?.bagOk,g?.useItem,g?.expCandyXp,g?.xpForNext,g?.capFor,g?.capped,g?.rankOf,g?.itemCount,g?.currentRegion,g?.save,g?.holdSave,g?.writeSave,g?.stampMoney,g?.moneyHeld,g?.coinsHeld,g?.itemsHeld,ns.App?.refresh,ns.App?.refreshHeader]:
     cap==='nature'?[g,c?.TASTES,ns.TASTES,ns.FORMS,ns.STORY,ns.App,g?.getMon,g?.bagOk,g?.tastesOpen,g?.itemCount,g?.fixedRoll,g?.feedTaste,g?.useMystery,ns.TASTES?.feed,ns.TASTES?.draw,ns.App?.show]:
@@ -612,13 +617,17 @@ function bind(url,ns){
      if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;
     }
    }
+   if(['candy','candyUse','growth'].includes(cap)&&profiles?.candy640&&!root.PCG_NATIVE_CAPABILITIES?.candy640Runtime?.(ns,profiles.candy640,profiles.ownedRoster,profiles.xpRead)){missing.add(cap);return null;}
    if(['candy','growth'].includes(cap)&&!known&&!profiles?.[cap]&&!root.PCG_NATIVE_EXECUTION_COMPAT?.candyLocalRuntime(ns,profiles?.candyLocal)){if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;}
    if(cap==='legendDepart'&&!root.PCG_NATIVE_LEGEND_DEPART?.runtime(ns,profiles?.legendDepart)){missing.add(cap);return null;}
    if(cap==='berryRenew'&&!root.PCG_BERRY_NATIVE?.runtime(ns,profiles?.berryRenew)){missing.add(cap);return null;}
    if(cap==='roadQuiet'&&(!root.PCG_NATIVE_PADDING_CONTRACT?.quietRuntime(ns,profiles.roadQuiet)||profiles.roadQuiet?.stageChanged&&!roadStage())){missing.add(cap);return null;}
    if(cap==='paddingSpeed'&&!root.PCG_NATIVE_PADDING_CONTRACT?.speedRuntime(ns,profiles.paddingSpeed)){missing.add(cap);return null;}
    if(cap==='evolutionSimpleRead'&&!root.PCG_NATIVE_EXECUTION_COMPAT?.evolutionRuntime(ns,profiles.evolutionSimpleRead)){missing.add(cap);return null;}
+   if(cap==='nurseryGuest'&&!root.PCG_NATIVE_NURSERY_GUEST?.runtime?.(ns,profiles.nurseryGuest)){missing.add(cap);return null;}
+   if(cap==='nurseryExecute'&&profiles?.nurseryExecute==='nursery-collect-640-v1'&&(!root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRuntime(ns,profiles.eggOutcome)||!root.PCG_NATIVE_EXECUTION_COMPAT?.saveHooks(g)||g.inSandbox?.()!==false||!ns.SaveWire?.unpack||c.PENSION.SUPPORT!==2)){missing.add(cap);return null;}
    if(cap==='nurseryExecute'&&!known&&!profiles.nurseryExecute&&!root.PCG_NATIVE_EXECUTION_COMPAT?.nurseryLocalRuntime(ns,profiles.nurseryLocal)){missing.add(cap);return null;}
+   if(cap==='nature'&&profiles?.nature640&&!root.PCG_NATIVE_CAPABILITIES?.nature640Runtime?.(ns,profiles.nature640,profiles.ownedRoster)){missing.add(cap);return null;}
    if(cap==='nature'&&!known&&!profiles.nature&&!root.PCG_NATIVE_EXECUTION_COMPAT?.natureLocalRuntime(ns,profiles.natureLocal)){missing.add(cap);return null;}
    if(cap==='naturePurchase'&&!known&&!profiles.naturePurchase&&!root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseRuntime(ns,profiles.naturePurchaseLocal)){missing.add(cap);return null;}
    if(cap==='eggOutcome'&&!root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRuntime(ns,profiles.eggOutcome)){missing.add(cap);return null;}
@@ -629,7 +638,7 @@ function bind(url,ns){
    const values=cap==='padding'&&!known?(seen.has(cap)?root.PCG_NATIVE_PADDING_CONTRACT?.references(ns):root.PCG_NATIVE_PADDING_CONTRACT?.runtime(ns,profiles.paddingPath)):references(cap);
    if(!Array.isArray(values)||values.some(x=>x==null)){missing.add(cap);return null;}missing.delete(cap);
    const old=seen.get(cap);if(old&&old.some((v,i)=>v!==values[i])){changed.add(cap);if(profiles)profiles[cap]=null;return null;}
-   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='legendDepart'?'native-legend-depart-v1':cap==='berryRenew'?'native-berry-renew-v1':cap==='naturePurchase'&&!profiles?.naturePurchase&&profiles?.naturePurchaseLocal?'nature-local-v1':cap==='nature'&&!profiles?.nature&&profiles?.natureLocal?'nature-local-v1':cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='roadQuiet'?'native-road-quiet-v1':cap==='paddingSpeed'?'padding-speed-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
+   if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='nurseryGuest'?'nursery-guest-640-v1':cap==='legendDepart'?'native-legend-depart-v1':cap==='berryRenew'?'native-berry-renew-v1':cap==='naturePurchase'&&!profiles?.naturePurchase&&profiles?.naturePurchaseLocal?(profiles.naturePurchase640?'nature-640-local-v1':'nature-local-v1'):cap==='nature'&&!profiles?.nature&&profiles?.natureLocal?'nature-local-v1':cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='roadQuiet'?'native-road-quiet-v1':cap==='paddingSpeed'?'padding-speed-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
  // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。
@@ -644,7 +653,7 @@ function bind(url,ns){
    const state=proof?'verified':invalid||environment?'paused':waiting?'waiting':waitKind&&!started?waitKind:started&&!finished?'checking':finished?'paused':'pending';
    const nextStep=proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':state==='waiting'?'等待原生模块就绪，再复查当前操作':(state==='cache'||state==='busy')&&misses>3?'打开功能时复查，或稍后点击重新核验':'等候本机证据';
    // 分项证据只说明可用路径，本次消费仍需对象、授权和回执全部通过。
-   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&proof==='nature-local-v1'?'open-shop':['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
+   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?'open-shop':['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
    return {capability,state,access,reason:proof?'规则和当前接口已核实':why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
   });
   const phase=disposed?'disposed':finished?'complete':started?'checking':waitKind||'idle';
@@ -703,10 +712,16 @@ const builds=new Set(['c66a5bfb29','9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0
  unknown=(reason,base={})=>({known:false,reason,source:'unknown',eggIndex:null,actualParentKnown:false,actualParentUid:null,boostQueued:null,berryStock:null,opportunities:[],eggs:[],watchedUids:[],ownedMatches:[],ownedMatchesKnown:false,...base});
 function locks(c){const a=c?.config?.PENSION?.SHINY_LOCK;return a===undefined&&c?.expectedBuild==='c66a5bfb29'||Array.isArray(a)&&a.length<=256&&a.every(id);}
 const exactExecute=c=>builds.has(c?.expectedBuild);
-const canExecute=c=>exactExecute(c)||c?.nativeLocalExecution===true;
+const supportPension=c=>c?.config?.PENSION?.SUPPORT===2&&c.config.PENSION.SLOTS===4&&Array.isArray(c.config.PENSION.SUPPORTS?.eggs?.v);
+// 新版辅助、双胞胎和孵化回执尚未完成原生写链校验；只恢复现有蛋只读结果，不沿用旧执行权限。
+const canExecute=c=>!supportPension(c)&&(exactExecute(c)||c?.nativeLocalExecution===true);
 const canReadFamily=c=>exactExecute(c)||c?.readFamily===true;
-const canPredict=c=>exactExecute(c)||c?.readPrediction===true;
-function common(c){return !!c&&locks(c)&&c.game?.S===c.save&&Array.isArray(c.save?.mons)&&Array.isArray(c.save.pension?.mons)&&Array.isArray(c.save.pension.eggs)&&c.save.pension.mons.length<=4&&c.save.pension.eggs.length<=4;}
+const canPredict=c=>!supportPension(c)&&(exactExecute(c)||c?.readPrediction===true);
+function common(c){
+ const p=c?.save?.pension;
+ if(!c||!locks(c)||c.game?.S!==c.save||!Array.isArray(c.save?.mons)||!Array.isArray(p?.mons)||!Array.isArray(p.eggs)||p.eggs.length>4)return false;
+ return supportPension(c)?p.mons.every(x=>uid(x?.mon?.uid))&&p.mons.filter(x=>!x.sup).length<=4&&p.mons.filter(x=>x.sup).length<=2:p.mons.length<=4;
+}
 // canLay may bootstrap mega inventory for Audino. Never let a read initialize that ledger.
 function canInspect(c,m){
  const base=c.forms?.baseOf?.(m.id)??m.id;
@@ -774,7 +789,8 @@ function eggRow(c,e,local,time){
  }else if(c.readEggOutcome===true&&c.config?.SOLO===true&&c.cloud?.eggServer===false&&!('so' in e)&&!('shiny' in e)&&nn(e.k)&&Array.isArray(c.forms?.LIST)&&!c.forms.LIST.some(f=>f?.base===e.id||f?.id===e.id)&&e.id!==666&&e.id<=721&&!c.game.DEX[e.id].legendary&&!c.game.DEX[e.id].mythical&&!c.game.DEX[e.id].unique){
   // 独立合同仅覆盖已有蛋的判定；不参与亲代、家族、自动收蛋或未来预测。
   const result=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcomeRead(c.save,c.config,e);
-  if(result===true||result===false)state=result?'predicted-shiny':'predicted-ordinary';
+  const roll=c.game.fixedRoll('egg',e.k,0),rate=c.game.eggRate(e);
+  if((result===true||result===false)&&prob(roll)&&roll<1&&prob(rate)&&result===(roll<rate))state=result?'predicted-shiny':'predicted-ordinary';
  }
  if(['shiny','predicted-shiny'].includes(state)&&verifiedFamily&&(!exactForm||c.specials?.noShiny?.(e.id)!==false))state='unknown';
  let familyKey=null;
@@ -783,7 +799,13 @@ function eggRow(c,e,local,time){
   const region=c.forms.regionOf(e.id)||e.reg,head=c.game.famRoot(e.id);
   if(uid(region)&&id(head)){const home=c.game.homeKey(region),side=uid(home)&&c.game.groupOf(home);if(uid(side))familyKey=JSON.stringify([side,head]);}
  }catch{/* missing native region or family evidence */}}
- return {uid:e.uid,familyKey,confirmed:state==='shiny'||state==='ordinary',deterministic:state.startsWith('predicted-'),id:e.id,parentUid:uid(e.pa?.uid)?e.pa.uid:null,eggIndex:nn(e.k)?e.k:null,shinyState:state,exactForm,ready};
+ // 双胞胎仍只占一个蛋位：与原生首次孵化的解构相同，第二枚独立 UID/k，继承亲代及辅助效果但不继承第一枚用果/服务器结果。
+ let twin=null;
+ if(supportPension(c)&&c.readEggOutcome===true&&e.two&&typeof e.two==='object'&&!Array.isArray(e.two)&&uid(e.two.uid)&&e.two.uid!==e.uid&&nn(e.two.k)&&e.two.k!==e.k&&!e.two.two){
+   const {two,so,sg,sig,bx,...rest}=e;
+   twin=eggRow(c,{...rest,id:e.id,...two},local,time);
+ }
+ return {uid:e.uid,familyKey,confirmed:state==='shiny'||state==='ordinary',deterministic:state.startsWith('predicted-'),id:e.id,parentUid:uid(e.pa?.uid)?e.pa.uid:null,eggIndex:nn(e.k)?e.k:null,shinyState:state,exactForm,ready,...(e.two?{twin:twin?{...twin}:null}:{})};
 }
 function ownedWatch(save,watch=[]){
  if(!Array.isArray(watch)||watch.length>128||watch.some(u=>!uid(u))||new Set(watch).size!==watch.length)return {ownedMatches:[],ownedMatchesKnown:false};
@@ -806,13 +828,14 @@ function berryStock(c){
  try{const n=c.game.itemCount('belue-berry'),raw=c.save.items?.['belue-berry']??0;
  return c.save.items&&nn(raw)&&nn(n)&&n===raw?n:null;}catch{return null;}
 }
+const modernForecast=(c,horizon,candidate=null)=>root.PCG_NATIVE_NURSERY_GUEST?.forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate})??{known:false,reason:'新版未来蛋接口待核实',rows:[]};
 function project(c){
  try{
  if(!common(c)||!uid(c.scope))return unknown(c?.compatReason||'当前游戏版本或培育屋状态未核实');
  const {save,game:g}=c,p=save.pension,local=c.config?.SOLO===true&&c.cloud?.eggServer===false,
  next=nn(p.laid)?p.laid:null,queue=p.bx??0,gifts=p.wait??[],parents=c.parentUids;
  const time=c.clockSure===true?g.time():null,eggs=p.eggs.map(e=>eggRow(c,e,local&&canPredict(c),time));
- if(eggs.some(e=>!e)||new Set(eggs.map(e=>e.uid)).size!==eggs.length)return unknown('蛋位记录不完整');
+ if(eggs.some(e=>!e)||new Set(eggs.flatMap(e=>[e.uid,...(e.twin?[e.twin.uid]:[])])).size!==eggs.length+eggs.filter(e=>e.twin).length)return unknown('蛋位或双胞胎记录不完整');
  const base={...ownedWatch(save,c.watchUids),executionVerified:canExecute(c),eggIndex:next,boostQueued:nn(queue)&&queue<=4?queue:null,berryStock:berryStock(c),eggs,opportunities:[],source:local?'native-local':'native-unconfirmed'};
  if(!Array.isArray(parents)||parents.length>128||parents.some(x=>!uid(x))||new Set(parents).size!==parents.length)return unknown('繁育名单身份冲突',base);
  const seated=new Set(p.mons.map(x=>x?.mon?.uid)),roster=new Map(),selected=new Set(parents);
@@ -836,6 +859,15 @@ function project(c){
    const r=g.fixedRoll('egg',next,1);
    if(prob(r)&&r<1){base.actualParentKnown=true;base.actualParentUid=layers[Math.floor(r*layers.length)].mon.uid;}
   }
+ }
+ if(supportPension(c)&&c.modernVerified===true){
+  const nextView=modernForecast(c,2);
+  const actual=nextView.known?nextView.rows[0].opportunities[0]:null;base.actualParentKnown=!!actual;base.actualParentUid=actual?.uid??null;
+  let known=!!actual;
+  for(const u of parents){const m=roster.get(u);if(!m)continue;const forecast=u===actual?.uid?nextView:modernForecast(c,2,m),option=forecast.rows[0]?.opportunities[0],capacity=capacityFor(m,option?.eggId);
+   if(option){const pair=forecast.rows[1]?.twin===true?forecast.rows[1].opportunities[0]:null;known=true;base.opportunities.push({...option,capacity,eventShinyCount:Number(option.shiny)+Number(pair?.shiny===true),eventTwin:!!pair,seated:seated.has(u),selectedNow:u===actual?.uid,conditional:u!==actual?.uid});}
+   else base.opportunities.push({uid:u,eggId:capacity.eggId,shiny:null,withBerry:null,classification:'unknown',deterministic:false,capacity,seated:seated.has(u),selectedNow:false,reason:forecast.reason||'辅助百变怪或候选亲代待核实'});}
+  return {...base,known,reason:known?null:nextView.reason,modernForecast:true,modernKey:nextView.layoutKey??null};
  }
  const cfg=c.config.PENSION;
  if(!reason&&(cfg.SHINY_BERRY!=='belue-berry'||cfg.SHINY_BERRY_MULT!==2||cfg.SHINY_BERRY_MAX!==4))reason='游戏喂果规则已变化';
@@ -869,6 +901,7 @@ function future(c,horizon=12,observed=null){
  const failure=(reason,observed={})=>({known:false,reason,source:observed.source??'unknown',
   eggIndex:observed.eggIndex??null,boostQueued:observed.boostQueued??null,horizon:nn(horizon)&&horizon<=12?horizon:0,conditional:true,rows:[]});
  if(!nn(horizon)||horizon<1||horizon>12)return failure('预览最多 12 枚蛋');
+ if(supportPension(c))return modernForecast(c,horizon);
  try{
   const current=observed||project({...c,watchUids:[]});
   if(current.known!==true||current.source!=='native-local'||!nn(current.eggIndex)||!nn(current.boostQueued)||
@@ -921,6 +954,14 @@ function future(c,horizon=12,observed=null){
  }catch{return failure('未来蛋预览暂不可读');}
 }
 function bridges(c,current){
+ if(supportPension(c)&&current?.modernForecast===true&&current.known===true&&current.source==='native-local'&&current.boostQueued===0&&nn(current.eggIndex)){
+  const out=[],mons=[...c.save.mons,...c.save.pension.mons.map(x=>x.mon)];for(const o of current.opportunities.filter(o=>o.deterministic===true&&o.eventShinyCount===0&&o.capacity?.known&&o.capacity.remaining>0)){
+   const mon=mons.find(m=>m.uid===o.uid),next=mon&&modernForecast(c,12,mon);if(!next?.known||next.eggIndex!==current.eggIndex)continue;
+   let natural=null,berry=null;for(const r of next.rows.slice(1)){const x=r.opportunities[0];if(r.offset===1&&r.twin)continue;if(!x?.deterministic||x.uid!==o.uid||x.eggId!==o.eggId)break;
+    if(x.shiny){natural=r.offset;break;}if(!r.twin&&x.withBerry&&berry===null)berry=r.offset;}
+   if(natural!==null||berry!==null)out.push({uid:o.uid,eggId:o.eggId,eggIndex:current.eggIndex,natural,berry});
+  }return out;
+ }
  if(current?.executionVerified===false||current?.known!==true||current.source!=='native-local'||current.boostQueued!==0||!nn(current.eggIndex))return [];
  // Preview only candidates with proven remaining family capacity and a non-shiny current egg.
  const candidates=current.opportunities.filter(o=>o.deterministic===true&&o.shiny===false&&o.capacity?.known===true&&o.capacity.remaining>0);

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto');
 require('../berry-native.js');
 function fixtureBytes(raw,kind){
  const src=raw.toString('utf8'),sha=crypto.createHash('sha256').update(raw).digest('hex'),proof=global.PCG_BERRY_NATIVE.sourceProof(src,sha);
- assert(proof&&['berry-visual-alpha','berry-visual-alpha-date','berry-native-numbers'].includes(kind),'测试只能基于固定原包和已知变换');
+ assert((proof&&['berry-visual-alpha','berry-visual-alpha-date','berry-native-numbers'].includes(kind))||(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'].includes(sha)&&kind==='berry-native-numbers'),'测试只能基于固定原包和已知变换');
  // 四个彼此独立的有界数据修改；不触碰游戏操作、物种、出没表或保存代码。
  if(kind==='berry-native-numbers'){
   let edited=src;

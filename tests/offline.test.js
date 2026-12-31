@@ -316,6 +316,12 @@ test('0.6.331 native terminal boot/catch is removed as a unit; other expressions
     assert.throws(()=>api.inspect(build.replace('Ea().catch(Lt)',mutation)),/不兼容/);
   }
   assert.throws(()=>api.inspect(build.replace('parade:Bt','parade:Bt()')),/不兼容/);
+  // 0.6.40 新增 App.heart 只读导出，不能放宽在线启动表达式或接受其他额外导出。
+  const next=build.replace('parade:Bt,','parade:Bt,heart:H,');
+  assert.equal(api.inspect(next).bootstrap,'Ea');
+  assert.ok(api.sourceWithoutStartup(next).endsWith('heart:H,get current(){return De}}}()})();'));
+  assert.throws(()=>api.inspect(next.replace('heart:H','heart:H()')),/不兼容/);
+  assert.throws(()=>api.inspect(next.replace('heart:H','other:H')),/不兼容/);
 });
 
 test('手动来源构建只接受唯一同源实际脚本，普通 fetch 不扩大版本集合',()=>{

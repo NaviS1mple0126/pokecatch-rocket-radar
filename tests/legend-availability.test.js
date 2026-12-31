@@ -300,3 +300,46 @@ test('异色敌方规则在配队完成后变化，不按旧胜率进图或执�
  assert.equal(calls,1);assert.equal(enters,0);assert.equal(result.skipped,1);
  assert.match(result.skips[0],/精英属性已变化/);
 });
+
+test('新周二超级团战同组多个候选可显示，不默认选第一个，已有原生选择才展示该对手',()=>{
+ const {summarize}=require('../today-legends.js'),S={mons:[],pension:{mons:[]},megaRaid:{}},ids=[73821,73831],now=Date.parse('2026-12-29T08:00:00Z');
+ let chosen=null;const M={BOSSES:ids,on:()=>true,today:()=>true,unlocked:()=>true,weekEnds:()=>now+10000,boss:()=>ids[0],bosses:()=>ids,chosen:()=>chosen,ready:()=>true,nextStep:()=>7};
+ const ns={TabLock:{lost:false},Clock:{sure:true},Game:{S,time:()=>now,regionDone:()=>true},MegaRaid:M};
+ const events=()=>summarize(ns,S,'A',now).events;
+ assert.deepEqual(events(),[{kind:'mega',phase:'choose',boss:null,until:now+10000}]);
+ chosen=ids[1];assert.equal(events()[0].boss,ids[1]);assert.equal(events()[0].phase,'challenge');
+ chosen=999;assert.equal(events()[0].phase,'sync');
+});
+
+test('新版扫荡只按原生复测胜率选择，旧WASM胜率和跨构建计划不能授权进图',async()=>{
+ for(const mode of ['low','high','changed','invalid']){
+  const h=sweepHarness(),entered=[],calls=[],own={uid:'own',id:6};
+  let reads=0;
+  h.PCG_RAID_POOL.pool=async()=>[{task:async(name,args)=>{
+    calls.push(name);
+    if(name==='sweepBox')return {mons:[own],friends:[],bonus:{},enemyShinyBonus:.15,nativeRetest:mode==='changed'?++reads===1:true};
+    if(name==='sweepVerify'){assert.equal(args.runs,60);assert.equal(args.team[0].uid,own.uid);return {native:mode!=='invalid',attempts:60,winRate:mode==='low'?0:1};}
+    throw Error('未授权命令');
+  }}];
+  h.PCG_WASM_ENGINE={call:async()=>({winRate:mode==='high'?0.1:1,team:[{id:6,boxIndex:0}]})};
+  h.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{entered.push(true);return {ok:false,reason:'合成测试结束'};};
+  const r=await h.PCG_LEGEND_SWEEP_API.sweep(null,75,1000);
+  assert.ok(calls.includes('sweepVerify'));assert.equal(entered.length,mode==='high'?1:0,mode);
+  assert.equal(r.skipped,1);
+ }
+});
+
+test('新版游戏原生配队优先，达标不启动旧WASM；不达标才复测第二候选，陌生目标不靠旧目录',async()=>{
+ for(const mode of ['native','fallback','wasmUnavailable']){
+  const h=sweepHarness(),entered=[],calls=[],own={uid:'own',id:6},other={uid:'other',id:25};let wasm=0;
+  h.PCG_RAID_POOL.pool=async()=>[{task:async(name,args)=>{
+    if(name==='sweepBox')return {mons:[own,other],friends:[],bonus:{},nativeRetest:true,nativePreferred:['own']};
+    if(name==='sweepVerify'){const selected=args.team[0].uid;calls.push(selected);return {native:true,attempts:60,winRate:mode==='native'||selected==='other'?1:.1};}throw Error('未知请求');
+  }}];
+  h.PCG_WASM_ENGINE={call:async()=>{wasm++;if(mode==='wasmUnavailable')throw Error('旧目录不支持');return {winRate:1,team:[{id:25,boxIndex:1}]};}};
+  h.PCG_LEGEND_TEAM_API.applyAndEnter=async(id,team)=>{entered.push(team[0].uid);return {ok:false,reason:'合成测试结束'};};
+  await h.PCG_LEGEND_SWEEP_API.sweep(null,75,1000);
+  assert.deepEqual(calls,mode==='fallback'?['own','other']:['own']);assert.equal(wasm,mode==='native'?0:1);assert.deepEqual(entered,mode==='native'?['own']:mode==='fallback'?['other']:[]);
+ }
+ const h=sweepHarness(),list=h.PCG_LEGEND_SWEEP_API.catalog([{id:99999,foe:99999,normal:true,nativeAdvice:true}],[]);assert.equal(list[0].unsupported,false);
+});

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const ownOrigin = location.protocol+'//'+location.host;
-  const commands = new Set(['init','away','sweepBox','catchableList','catchStage','verifyAway']);
+  const commands = new Set(['init','away','sweepBox','sweepVerify','catchableList','catchStage','verifyAway']);
   let used = false;
   self.onmessage = null;
   self.addEventListener('message', function connect(event) {

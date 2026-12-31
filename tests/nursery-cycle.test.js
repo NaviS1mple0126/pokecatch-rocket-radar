@@ -221,3 +221,60 @@ test('自动轮换名单外满级暴飞龙卡位：满蛋有候补取回，空�
  const noNeed={...config,queue:training.map(m=>({uid:m.uid,target:100})),parents:[]};
  assert.notEqual(C.plan(noNeed,s,1000).reason,'completed-blocker');
 });
+
+test('新版仅收蛋授权：辅助位独立核验，双胞胎必须同槽替换、不会执行旧轮换',()=>{
+ const s={...orig(),collectOnly:true,supportUids:['support1','support2'],eggs:[{uid:'primary',ready:true,disposition:'collect',twinUid:'sibling'},{uid:'later',ready:false,twinUid:null}]};
+ const c=cfg([],{collectEggs:true}),p=C.plan(c,s,1000);
+ assert.equal(p.kind,'collect');assert.deepEqual(p.supportUids,s.supportUids);assert.equal(p.twinUid,'sibling');
+ assert.equal(C.plan(cfg(),s,1000).kind,'wait');
+ assert.equal(C.plan(c,{...s,supportUids:['x']},1000).kind,'wait');
+ const after={...s,observedAt:1001,hatched:4,eggs:[{uid:'sibling',ready:true,disposition:'collect',twinUid:null},{uid:'later',ready:false,twinUid:null}]};
+ assert.equal(C.verify(p,s,after,1001).kind,'verified');
+ assert.equal(C.verify(p,s,{...after,supportUids:['support2','support1']},1001).kind,'stop');
+ assert.equal(C.verify(p,s,{...after,eggs:[...after.eggs].reverse()},1001).kind,'stop');
+ assert.equal(C.verify(p,s,{...after,eggs:[after.eggs[1]]},1001).kind,'stop');
+ assert.equal(C.plan(c,after,1001).uid,'sibling');
+});
+
+test('新版定向空位只入驻已授权自然闪亲代，双胞胎超过实际目标或旧蛋序时等待',()=>{
+ const p=mon('p',100),d=mon('d',100,{ditto:true}),config=cfg([],{mode:'breed',parents:[{uid:'d',manualDitto:true},{uid:'p'}],feed:{breeding:{trainingParents:false,targets:[{id:4,quantity:1,parents:['p'],allowNormal:false}]}}});
+ const opportunity={uid:'p',eggId:4,conditional:true,deterministic:true,shiny:true,eventShinyCount:1,capacity:{known:true,remaining:1,familyKey:'4'}},b={known:true,modernForecast:true,eggIndex:13,eggs:[],opportunities:[opportunity],progress:[{id:4,obtained:0,reserved:0,remaining:1,maxQuantity:1,unknown:false,mismatch:false}]};
+ const s={...orig(),collectOnly:true,guestReady:true,supportSlots:2,supportUids:['d'],supportGroups:[d],layerUids:[],residents:[],candidates:[p],eggCap:4,switchSafe:true,breeding:b};
+ const i=C.plan(config,s,1000);assert.equal(i.kind,'add');assert.equal(i.uid,'p');assert.equal(i.eggIndex,13);assert.deepEqual(i.breedingProgress,b.progress);
+ for(const op of [{...opportunity,eventShinyCount:2},{...opportunity,eventShinyCount:0},{...opportunity,conditional:false},{...opportunity,capacity:{known:true,remaining:0,familyKey:'4'}}])assert.equal(C.plan(config,{...s,breeding:{...b,opportunities:[op]}},1000).kind,'wait');
+ for(const progress of [{...b.progress[0],unknown:true},{...b.progress[0],mismatch:true},{...b.progress[0],remaining:0}])assert.equal(C.plan(config,{...s,breeding:{...b,progress:[progress]}},1000).kind,'wait');
+ assert.equal(C.plan(config,{...s,breeding:{...b,eggIndex:null}},1000).kind,'wait');
+});
+
+test('新版多亲代产蛋只退回名单内确切达标的亲代，其他居民、辅助及蛋位不动',()=>{
+ const d=mon('d',100,{ditto:true}),p=mon('p',100,{id:4}),q=mon('q',100,{id:7}),r=mon('r',100,{id:25});
+ const config=cfg([],{mode:'breed',parents:[{uid:'d',manualDitto:true},{uid:'p'},{uid:'q'}],feed:{breeding:{trainingParents:false,targets:[{id:4,quantity:1,parents:['p'],allowNormal:false},{id:7,quantity:2,parents:['q'],allowNormal:false}]}}});
+ const op=(m,remaining)=>({uid:m.uid,eggId:m.id,conditional:false,deterministic:true,shiny:false,eventShinyCount:0,capacity:{known:true,remaining,familyKey:String(m.id)}});
+ const progress=[{id:4,obtained:1,reserved:0,remaining:0,maxQuantity:2,unknown:false,mismatch:false},{id:7,obtained:0,reserved:0,remaining:2,maxQuantity:2,unknown:false,mismatch:false}];
+ const b={known:true,modernForecast:true,eggIndex:13,eggs:[],opportunities:[op(p,2),op(q,2)],progress};
+ const s={...orig(),collectOnly:true,guestReady:true,supportSlots:2,supportUids:['d'],supportGroups:[d],layerUids:['q','p','r'],residents:[q,p,r],candidates:[],eggCap:4,switchSafe:true,breeding:b};
+ const intent=C.plan(config,s,1000);assert.equal(intent.kind,'remove');assert.equal(intent.uid,'p');assert.equal(intent.reason,'done');assert.deepEqual(intent.supportUids,['d']);assert.deepEqual(intent.residentUids,['q','p','r']);
+ const after={...s,observedAt:1001,layerUids:['q','r'],residents:[q,r],candidates:[p]};
+ assert.equal(C.verify(intent,s,after,1001).kind,'verified');
+ assert.equal(C.verify(intent,s,{...after,residents:[r]},1001).kind,'stop');
+ assert.equal(C.plan(config,{...s,pcFree:0},1000).kind,'wait');
+ assert.equal(C.plan(config,{...s,breeding:{...b,progress:progress.map(x=>({...x,unknown:true}))}},1000).kind,'wait');
+ assert.equal(C.plan(config,{...s,breeding:{...b,eggIndex:null}},1000).kind,'wait');
+ assert.equal(C.plan(config,after,1001).kind,'wait');
+});
+
+test('新版自动模式没有可用百变怪仍训练；玩家明确允许训练兼任才按原生家族余量入驻',()=>{
+ const d=mon('d',100,{ditto:true}),p=mon('p',20,{id:4}),q=mon('q',20,{id:7});
+ const op={uid:'q',eggId:7,conditional:true,deterministic:true,shiny:false,eventShinyCount:0,capacity:{known:true,remaining:2,familyKey:'7'}};
+ const b={known:true,modernForecast:true,eggIndex:5,eggs:[],opportunities:[op],progress:[]};
+ const base={...orig(),collectOnly:true,guestReady:true,supportSlots:2,supportUids:[],supportGroups:[],layerUids:[],residents:[],candidates:[q],eggCap:4,switchSafe:true,breeding:b};
+ const c=cfg([{uid:'q',target:100}],{mode:'auto',parents:[{uid:'p'}]});
+ const noDitto=C.plan(c,base,1000);assert.equal(noDitto.kind,'add');assert.equal(noDitto.mode,'train');assert.equal(noDitto.uid,'q');
+ const supported={...base,supportUids:['d'],supportGroups:[d]};
+ const explicit={...c,parents:[{uid:'d',manualDitto:true}],feed:{breeding:{trainingParents:true,targets:[]}}};
+ const allowed=C.plan(explicit,supported,1000);assert.equal(allowed.kind,'add');assert.equal(allowed.role,'parent');assert.equal(allowed.uid,'q');
+ assert.equal(C.plan({...explicit,feed:{breeding:{trainingParents:false,targets:[]}}},supported,1000).kind,'wait');
+ assert.equal(C.plan(explicit,{...supported,breeding:{...b,opportunities:[{...op,capacity:{known:true,remaining:0,familyKey:'7'}}]}},1000).kind,'wait');
+ const finished={...supported,residents:[{...q,level:100}],candidates:[],layerUids:['q']};
+ const release=C.plan(explicit,finished,1000);assert.equal(release.kind,'remove');assert.equal(release.uid,'q');assert.equal(release.mode,'train');
+});

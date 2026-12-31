@@ -9,11 +9,12 @@
   const member=m=>m&&validUid(m.uid)&&Number.isSafeInteger(m.id)&&m.id>0&&Number.isSafeInteger(m.level)&&m.level>=1&&m.level<=100&&
     typeof m.shiny==='boolean'&&typeof m.ditto==='boolean'&&['pc','team','nursery','underground'].includes(m.location)&&typeof m.eligible==='boolean'&&
     [true,false,null].includes(m.breedingEligible);
-  const configurable=m=>member(m)&&(['pc','nursery'].includes(m.location)?m.eligible===true:m.eligible===false);
+  const configurable=m=>member(m)&&(m.support===true?m.ditto===true&&m.autoDittoEligible===true:['pc','nursery'].includes(m.location)?m.eligible===true:m.eligible===false);
+  const dittoAvailable=(v,u)=>[...(v?.residents||[]),...(v?.supportGroups||[])].some(r=>r.uid===u&&r.ditto===true)||v?.candidates?.some(r=>r.uid===u&&r.ditto===true&&(r.canSupport===true||validUid(r.canReplaceSupport)||r.canAdd===true));
   const rarityNames={common:'常见',uncommon:'少见',rare:'稀有',legendary:'传说',unique:'独特',mega:'至高'};
   const tier=(m,isParent=false)=>{const t=isParent&&Object.prototype.hasOwnProperty.call(rarityNames,m?.eggRarity)?m.eggRarity:m?.rarity;return Object.prototype.hasOwnProperty.call(rarityNames,t)?t:'unknown';};
   const validMarket=m=>m?.eggReference==='usual-species'&&Number.isSafeInteger(m?.eggSpecies)&&m.eggSpecies>0&&Number.isFinite(m.marketValue)&&m.marketValue>0;
-  const location=m=>m.location==='nursery'?'培育中':m.location==='team'?'队伍 · 需先离队':m.location==='underground'?'地下通道 · 等待返回':'电脑';
+  const location=m=>m.location==='nursery'?(m.support===true?'辅助位':'培育中'):m.location==='team'?'队伍 · 需先离队':m.location==='underground'?'地下通道 · 等待返回':'电脑';
   const promoted=m=>m.level<100&&Number.isSafeInteger(m.rank)&&m.rank>0;
   function filterMembers(rows,{query='',shiny='all',levels='all',rarity='all',market='level',isParent=false,listed=[],parents=[]}={}){
     const q=String(query).trim().normalize('NFKC').toLowerCase(),existing=new Set(listed.map(m=>m.uid)),hasDitto=parents.some(m=>!m.autoDitto&&!m.retireOnly&&(m.ditto===true||rows.some(r=>r.uid===m.uid&&r.ditto)));
@@ -381,9 +382,9 @@
       const all=new Map([...(view.candidates||[]),...(view.residents||[])].map(m=>[m.uid,m]));
       const eligible=new Set([...parents.filter(p=>!p.retireOnly&&!p.ditto&&!p.autoDitto&&!p.manualDitto).map(m=>m.uid),
         ...(plan().trainingParents&&mode!=='train'?queue.filter(q=>!q.retireOnly&&all.get(q.uid)?.level<q.target).map(m=>m.uid):[])]);
-      const uids=[...eligible].filter(u=>all.get(u)?.breedingEligible===true&&!all.get(u)?.ditto);
+      const modern=b.modernForecast===true;if(modern)for(const m of view.residents||[])if(!m.ditto)eligible.add(m.uid);const uids=[...eligible].filter(u=>modern?view.residents?.some(m=>m.uid===u&&!m.ditto):all.get(u)?.breedingEligible===true&&!all.get(u)?.ditto);
       if(!uids.length){futureKey='';box.textContent='暂无可核实的授权亲代';return;}
-      const current=JSON.stringify([scope,b.eggIndex,b.boostQueued,uids,b.opportunities?.filter(o=>eligible.has(o.uid)).map(o=>[o.uid,o.eggId,o.classification,o.deterministic])]);
+      const current=JSON.stringify([scope,b.eggIndex,b.boostQueued,uids,b.modernKey??null,b.opportunities?.filter(o=>eligible.has(o.uid)).map(o=>[o.uid,o.eggId,o.classification,o.deterministic])]);
       if(futureKey===current)return;if(now-futureAt<1000){box.textContent='蛋序或亲代有变化，等待更新预测';return;}
       futureAt=now;let result;try{result=native.nurseryFuture?.(uids,12);}catch{}
       if(!result||result.scope!==scope||result.eggIndex!==b.eggIndex||result.conditional!==true){box.textContent='预测数据待核实';return;}
@@ -392,7 +393,7 @@
       box.innerHTML=result.rows.slice(0,12).filter(r=>nat(r.offset)&&r.offset<12&&r.eggIndex===b.eggIndex+r.offset&&Array.isArray(r.opportunities)).map(r=>{
         const list=[...new Set(r.opportunities.filter(o=>eligible.has(o.uid)&&nat(o.eggId)&&o.eggId&&o.deterministic===true&&Object.hasOwn(labels,o.classification)).map(o=>escape(name(o.eggId))+' · '+labels[o.classification]))];
         const unknown=r.opportunities.some(o=>eligible.has(o.uid)&&o.deterministic!==true);
-        return '<div class="pc-nursery-future-row"><b>'+(r.offset===0?'下一枚':'+'+r.offset+' 枚')+'</b><span>'+(list.length?list.slice(0,4).join('；')+(list.length>4?' · 另 '+(list.length-4)+' 项':'')+(unknown?' · 部分待核实':''):unknown?'待核实':'无已知闪光机会')+'</span></div>';
+        return '<div class="pc-nursery-future-row"><b>'+(r.offset===0?'下一枚':'+'+r.offset+' 枚')+(r.twin===true?' · 双胞胎':'')+'</b><span>'+(list.length?list.slice(0,4).join('；')+(list.length>4?' · 另 '+(list.length-4)+' 项':'')+(unknown?' · 部分待核实':''):unknown?'待核实':'无已知闪光机会')+'</span></div>';
       }).join('')||'<p>尚无可核实的预测。</p>';
     }
     get('future').ontoggle=()=>{if(!get('future').open)resetFuture();else futureTick();};
@@ -538,7 +539,7 @@
           const proofReason=familyOps.find(o=>o.capacity?.known!==true)?.capacity?.reason;
           const familyInfo=evidence?'家族已拥有 '+(g.familyOwned??'待核实')+' · 家族原生空位 '+g.familyFree+' · 本家族待孵闪 '+g.familyPending+' · 实际还可补 '+g.actualAvailable:(proofReason||'家族当前空位待核实');
           const family=parents.filter(q=>t.parents.includes(q.uid)),lead=family[0],op=b?.opportunities?.find(o=>o.uid===lead?.uid&&o.eggId===t.id&&o.deterministic===true);
-          const next=({natural:'下一枚自然闪',preloaded:'下一枚已预存加成','berry-only':'下一枚用果可闪',ordinary:'下一枚普通'})[op?.classification]||'下一枚待核实';
+          const next=op?.conditional===true?'单亲代试算：'+(({natural:'自然闪',preloaded:'已预存加成','berry-only':'用果可闪',ordinary:'普通'})[op.classification]||'待核实'):(({natural:'下一枚自然闪',preloaded:'下一枚已预存加成','berry-only':'下一枚用果可闪',ordinary:'下一枚普通'})[op?.classification]||'下一枚待核实');
           const n=evidence?needed(t.quantity,g):null,tip=g?.mismatch?'预测不符 · 暂停定向':!evidence?(missingParent?'亲代不在当前库存':'进度待核实'):t.quantity>g.maxQuantity?'家族空位不足':n===0?(g.obtained>=t.quantity?'已达标':'等待孵化'):'还需产出 '+n+' 颗';
           const bar=known?'<progress max="'+t.quantity+'" value="'+Math.min(t.quantity,g.obtained+g.reserved)+'" aria-label="已获得与待孵闪蛋合计"></progress>':'';
           p+='<section class="pc-nursery-family-card" data-goal-card="'+t.id+'"><div class="pc-nursery-goal">'+thumb(t.id,true)+
@@ -811,9 +812,9 @@
       const updated=[...(uid?parents.filter(p=>!p.autoDitto&&!p.retireOnly):parents),...added];
       if(uid&&parents.some(p=>p.autoDitto||p.retireOnly)){
         const fresh=readCycle([uid,...parents.filter(p=>p.autoDitto||p.retireOnly).map(p=>p.uid)],false,false);
-        const available=fresh?.scope===scope&&fresh.snapshotComplete===true&&(fresh.residents.some(r=>r.uid===uid&&r.ditto===true)||fresh.candidates.some(r=>r.uid===uid&&r.ditto===true&&r.canAdd===true));
+        const available=fresh?.scope===scope&&fresh.snapshotComplete===true&&dittoAvailable(fresh,uid);
         if(!available){message='手选百变怪当前不可用，保留原百变怪；返回电脑后可手选替换';renderStatus();return;}
-        const old=fresh.residents.filter(r=>r.ditto===true&&r.uid!==uid&&parents.some(p=>p.uid===r.uid&&(p.autoDitto||p.retireOnly)));
+        const old=[...fresh.residents,...fresh.supportGroups||[]].filter(r=>r.ditto===true&&r.uid!==uid&&parents.some(p=>p.uid===r.uid&&(p.autoDitto||p.retireOnly)));
         if(old.length>1){message='在位百变怪身份待核实，保留原方案';renderStatus();return;}
         if(old.length){added.find(m=>m.ditto).manualDitto=true;updated.push({uid:old[0].uid,id:132,ditto:true,shiny:old[0].shiny===true,retireOnly:true});}
       }
@@ -927,9 +928,9 @@
       for(let i=0;i<rows.length;i+=128){
         const batch=rows.slice(i,i+128),fresh=readCycle(batch.map(m=>m.uid),false,false);
         if(fresh?.scope!==scope||fresh.snapshotComplete!==true)return manual;
-        const candidate=batch.find(m=>fresh.residents.some(r=>r.uid===m.uid&&r.ditto===true)||fresh.candidates.some(r=>r.uid===m.uid&&r.ditto===true&&r.canAdd===true));
+        const candidate=batch.find(m=>dittoAvailable(fresh,m.uid));
         if(!candidate)continue;
-        const obsolete=fresh.residents.filter(r=>r.ditto===true&&r.uid!==candidate.uid);
+        const obsolete=[...fresh.residents,...fresh.supportGroups||[]].filter(r=>r.ditto===true&&r.uid!==candidate.uid);
         if(obsolete.length>1||new Set([...queue,...manual,{uid:candidate.uid},...obsolete].map(x=>x.uid)).size>128)return manual;
         return [{uid:candidate.uid,id:132,ditto:true,shiny:candidate.shiny===true,autoDitto:true},...manual,...obsolete.map(r=>({uid:r.uid,id:132,ditto:true,shiny:r.shiny===true,retireOnly:true}))];
       }

@@ -65,7 +65,7 @@
       return conditionsReady(z.cond,save);
     }
     // MegaRaid.boss() 只消费已加载的周规则；绝不调用 loadWeek/gone（后者可主动联网）。
-    let megaBoss=null,megaKnown=false;
+    let megaBosses=[],megaKnown=false;
     if(zones.some(z=>z.mega)){
       try{
         if(typeof M?.on==='function'&&M.on()===false){megaKnown=true;}
@@ -74,7 +74,10 @@
           if(today===false)megaKnown=true;
           else if(today===true&&typeof M.boss==='function'){
             if(G.regionDone('kalos')===false&&!save.megaRaid&&!ns.STORY?.KALOS_PREVIEW)megaKnown=true;
-            else{const id=M.boss();if(positive(id)&&zones.some(z=>z.mega&&z.id===id)){megaKnown=true;megaBoss=id;}}
+            else{
+              const ids=typeof M.bosses==='function'?M.bosses():[M.boss()];
+              if(Array.isArray(ids)&&ids.length&&new Set(ids).size===ids.length&&ids.every(id=>positive(id)&&zones.some(z=>z.mega&&z.id===id))){megaKnown=true;megaBosses=ids;}
+            }
           }
         }
       }catch{/* 本周规则待同步 */}
@@ -84,7 +87,7 @@
       try{
         if(z.mega){
           if(!megaKnown){add(null,null);continue;}
-          if(z.id!==megaBoss){add(false,false);continue;}
+          if(!megaBosses.includes(z.id)){add(false,false);continue;}
           // 原生 Mega unlocked() 在未解锁时可能创建 megaRaid；只走已初始化/已通关短路。
           if(!object(save.megaRaid)&&G.regionDone('kalos')!==true){add(null,null);continue;}
           if(typeof M.nextStep!=='function'){add(null,null);continue;}
@@ -138,8 +141,17 @@
           const phase=ns.Cloud?.hold?'held':!ns.Cloud?.user?'sign-in':!positive(st.hp)?'shield-sync':remaining===0?'spent':'shield';
           events.push({kind:'arceus',boss:493,phase,remaining,until:st.dayEnd});
         }else if(st.phase==='capture'&&positive(st.fallAt)&&st.fallAt<=now&&positive(st.captureEnd)&&st.captureEnd>now){
-          const phase=W.caught(st)===true?'caught':W.catchable(st)===true?'capture':ns.Cloud?.hold?'held':null;
-          if(phase)events.push({kind:'arceus',boss:493,phase,until:st.captureEnd});
+          let phase=W.caught(st)===true?'caught':W.catchable(st)===true?'capture':ns.Cloud?.hold?'held':null,boss=493;
+          // 普通捕获后还有原生第二阶段；不能因本期 wb.caught 就宣布整个活动结束。
+          if(phase==='caught'&&st.second){
+            if(!positive(st.second.fallAt))phase='secondShield';
+            else{
+              const foe=W.shinyId?.(st),stage=positive(foe)?ns.LegendZones?.chromaStage?.(493,foe):null;
+              if(positive(foe))boss=foe;
+              phase=stage===3?'caught':stage===2?'worldChroma':stage===0||stage===1?'worldElite':'shield-sync';
+            }
+          }
+          if(phase)events.push({kind:'arceus',boss,phase,until:st.captureEnd});
         }
       }
     }catch{/* unsupported rules: do not guess from weekday */}
@@ -147,9 +159,12 @@
       // unlocked() initializes megaRaid when the Kalos league isn't cleared; never call it on an uninitialized locked save.
       if(M?.on?.()!==true||M.today(now)!==true||(!object(save.megaRaid)&&G.regionDone('kalos')!==true)||M.unlocked()!==true)return events;
       const until=M.weekEnds(now);if(!positive(until)||until<=now)return events;
-      const boss=M.boss();
+      const ids=typeof M.bosses==='function'?M.bosses():[M.boss()];
       const event={kind:'mega',phase:'sync',boss:null,until};
-      if(positive(boss)&&Array.isArray(M.BOSSES)&&M.BOSSES.includes(boss)){
+      if(Array.isArray(ids)&&ids.length&&new Set(ids).size===ids.length&&Array.isArray(M.BOSSES)&&ids.every(id=>positive(id)&&M.BOSSES.includes(id))){
+        const boss=ids.length===1?ids[0]:typeof M.chosen==='function'?M.chosen():null;
+        if(boss==null){events.push({...event,phase:'choose'});return events;}
+        if(!ids.includes(boss)){events.push(event);return events;}
         event.boss=boss;
         if(object(save.pension)&&Array.isArray(save.pension.mons)&&Array.isArray(save.mons)){
           const ready=M.ready(boss);
@@ -172,8 +187,8 @@
   }
   function project(ns,save,scope,observedAt=Date.now()){
     const rows=[];
-    const summary=legendCounts(ns,save,scope,observedAt,rows);
-    return {...summary,rows};
+    const summary=legendCounts(ns,save,scope,observedAt,rows),native=ns.CONFIG?.PENSION?.SUPPORT===2&&typeof ns.Adventure?.counterParts==='function'&&typeof ns.Adventure?.counterTeam==='function';
+    return {...summary,rows:native?rows.map(r=>({...r,nativeAdvice:!!ns.Game?.DEX?.[r.foe]})):rows};
   }
   root.PCG_TODAY_LEGENDS={summarize,project};
   if(typeof module==='object'&&module.exports)module.exports={summarize,project};

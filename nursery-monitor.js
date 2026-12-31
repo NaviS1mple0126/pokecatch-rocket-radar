@@ -42,14 +42,14 @@
       const state=['shiny','ordinary','predicted-shiny','predicted-ordinary'].includes(record.shinyState)?record.shinyState:'unknown';
       const target=id&&task?.targets?.find(t=>t.id===id&&uid(record.parentUid)&&t.parents.includes(record.parentUid));
       const detail=[target?'匹配定向目标':id&&task?.targets?.some(t=>t.id===id)?'蛋种匹配，亲代归属待核实':'未匹配当前定向目标',record.berryUsed===true?'已用靛莓果':record.berryUsed===false?'未用靛莓果':'靛莓果加成待核实',record.duplicate===true?'可能重复转为经验':record.duplicate===false?'非重复':'重复判定以游戏为准'].join(' · ');
-      return {uid:e.uid,id,shinyState:state,detail,ready:clock?s.gameTime>=e.hatchAt:null,
+      return {uid:e.uid,id,shinyState:state,...(Object.hasOwn(record,'twin')?{twin:record.twin&&['shiny','ordinary','predicted-shiny','predicted-ordinary'].includes(record.twin.shinyState)?record.twin.shinyState:'unknown'}:{}),detail,ready:clock?s.gameTime>=e.hatchAt:null,
       remaining:clock?Math.max(0,e.hatchAt-s.gameTime):null,
       progress:clock&&e.hatchAt>e.laidAt?pct(s.gameTime-e.laidAt,e.hatchAt-e.laidAt):null};});
     const breedingActive=s.breedingActive===true;
     const eggProgress=breedingActive&&s.eggGoalMs===14400000&&num(s.eggMs)?pct(s.eggMs,s.eggGoalMs):null;
     // 原生记录是已积累的产蛋进度，不等同于实际在线等待时长（可能有喂果或速率变化）。
     const eggNeed=eggProgress!==null?Math.max(0,s.eggGoalMs-s.eggMs):null;
-    return {kind:'ready',slots:s.slots,incubator:s.incubator,residents,eggs:incubating,clock,breedingActive,eggProgress,eggNeed,
+    return {kind:'ready',slots:s.slots,incubator:s.incubator,residents,eggs:incubating,clock,breedingActive,eggProgress,eggNeed,...(int(s.supportCount)&&int(s.supportSlots)&&s.supportSlots<=2&&s.supportCount<=s.supportSlots?{supportCount:s.supportCount,supportSlots:s.supportSlots}:{}),
       eggProgressText:eggProgress!==null?'已记录 '+duration(s.eggMs)+' / 4小时':breedingActive?'繁育进度待核实':'有待领取的蛋',eggWait:int(s.eggWait)?s.eggWait:null};
   }
   function markup(){
@@ -69,13 +69,13 @@
       const time=e.ready===true?'已就绪':e.ready===null?'待核实':Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
       const text={shiny:'已确认闪光',ordinary:'已确认普通','predicted-shiny':'预测闪光','predicted-ordinary':'预测普通'}[e.shinyState]||'待游戏确认';
       const what=e.id?species(e.id):'蛋种待核实',art=e.id?thumb(e.id,e.shinyState==='shiny'):'';
-      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="'+rowKey('egg',e,i)+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small><strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
+      return '<article class="pc-nursery-slot incubation'+(e.ready?' ready':'')+'" role="button" tabindex="0" data-pcg-key="'+rowKey('egg',e,i)+'" data-egg-slot="'+i+'" aria-expanded="'+(!!expanded&&e.uid===expanded)+'" aria-label="蛋位 '+(i+1)+'" title="'+escape([what,text,'剩余 '+duration(e.remaining),e.detail].filter(Boolean).join(' · '))+'">'+(art||eggIcon)+'<b>'+escape(what)+'</b><small>'+escape(text)+'</small>'+(Object.hasOwn(e,'twin')?'<small>双胞胎 · '+escape({shiny:'闪光',ordinary:'普通','predicted-shiny':'预测闪光','predicted-ordinary':'预测普通'}[e.twin]||'待核实')+'</small>':'')+'<strong>'+time+'</strong>'+meter(e.progress,'孵化进度')+'</article>';
     });
     while(eggs.length<v.incubator)eggs.push('<article class="pc-nursery-slot vacant">空蛋位</article>');
     return '<h4>孵化器 '+v.eggs.length+' / '+v.incubator+'<span>已就绪 '+(v.clock?v.eggs.filter(e=>e.ready).length:'—')+'</span></h4>'+
       '<div class="pc-nursery-eggs">'+eggs.join('')+'</div>'+(expanded&&v.eggs.some(e=>e.uid===expanded)?'<p class="pc-nursery-slot-detail">'+escape(v.eggs.find(e=>e.uid===expanded).detail||'等待游戏确认')+'</p>':'')+
       (v.breedingActive||v.eggWait>0?'<div class="pc-nursery-egg-progress"><b>'+(v.breedingActive?'繁育进度':'待领取蛋')+'</b><small>'+(v.breedingActive?escape(v.eggProgressText)+(num(v.eggNeed)?' · 距下一蛋还差 '+duration(v.eggNeed)+' 基础进度':'')+(v.eggWait>0?' · 待领取 '+v.eggWait:''):v.eggWait+' 颗')+'</small>'+meter(v.eggProgress,'已记录繁育进度')+'</div>':'')+
-      '<h4>当前训练 '+v.residents.length+' / '+v.slots+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
+      '<h4>当前训练 '+v.residents.length+' / '+v.slots+(int(v.supportCount)?'<span>辅助 '+v.supportCount+' / '+v.supportSlots+'</span>':'')+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
       (v.clock?'':'<p class="pc-nursery-message">时钟未确认，孵化时间待核实。</p>');
   }
   function bind($,targetFor,breedingFor){

@@ -156,6 +156,7 @@
       const f = s.wb?.fight;
       return !!(f && f.n === t.edition && f.fallAt === t.fall && s.wb.caught !== t.edition);
     }
+    if(t?.id===493&&t.chroma)return rules?.sameWorldChroma(t,s)===true;
     if ([t?.normal,t?.mega,t?.chroma].filter(Boolean).length>1 || z.won) return false;
     if (j.normal) return !z.elite && !z.chroma && !z.mcap && !z.mega && !z.mch && !z.riddle;
     if (j.mega) return !!z.mcap && !z.chroma;
@@ -491,7 +492,7 @@
     if(conflict()){await pauseConflict(job||null);if(!job)setHold(false);return;}
     if(recheck&&!recheck())return;
     const before = parse(read());
-    job = { ...j, phase: 'away', plan: null, attemptKey:null,attemptBuild:null, continueIssued:false,returnPhase:null,stoppedPending:false,terminalMiss:false, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
+    job = { ...j, phase: 'away', plan: null, attemptKey:null,attemptBuild:null,sequenceAttempt:null, continueIssued:false,returnPhase:null,stoppedPending:false,terminalMiss:false, finalMiss:false, enteredEarly:false, at: Date.now(), unchangedAt: null,
       ...(same(j, before) && Number.isFinite(before.lastTick) ? {tick:before.lastTick} : {}),
       ...(j.normal?{normalBaseline:Object.hasOwn(j,'normalBaseline')?j.normalBaseline:Number.isFinite(before?.zoneWins?.[j.id]?.at)?before.zoneWins[j.id].at:null,normalEvidence:rules?.normalCaptureBaseline(j,before)}:{}) };
     next=job;try{await persistBeforeAction();
@@ -559,13 +560,13 @@
         if(j.normal&&!j.normalEvidence&&!sentOrUnknown(j)){const proof=rules?.normalCaptureBaseline(j,s);if(proof){job=j={...j,normalEvidence:proof};await persistBeforeAction();if(!await stillCurrent(j))return null;}}
         let start = Math.min(countdownNow(), Math.max(tick, j.at || tick));
         const fingerprint=snapshotFingerprint(s),key=snapshotKey(s);
-        let ms,retry,due,label;const pool=root.PCG_RAID_POOL,abort=root.AbortController?new root.AbortController():null;stopSimulation=()=>abort?.abort();const build=await pool.verify(abort?.signal);stopSimulation=null;if(cancelled||!executionAlive())return null;
+        let ms,retry,due,label,sequenceAttempt=null,fixedSequence=false;const pool=root.PCG_RAID_POOL,abort=root.AbortController?new root.AbortController():null;stopSimulation=()=>abort?.abort();const build=await pool.verify(abort?.signal);stopSimulation=null;if(cancelled||!executionAlive())return null;
         if(j.plan&&j.plan.tick!==tick){await pauseJob(j,'锁定预测的离线基准时间已改变，请重新核对');return null;}
         if(j.plan&&j.plan.key===key&&j.plan.clockModel===PREDICTION_CLOCK_MODEL&&j.plan.build===build){
           if(!Number.isFinite(j.plan.due)||!Number.isFinite(j.plan.ms)||j.plan.ms<0||j.plan.ms>j.cutMs){
             await pauseJob(j,'已锁定预测，但存档或规则已变化；请重新核对，不自动重抽');return null;
           }
-          ({ms,due,start,label}=j.plan);retry=false;
+          ({ms,due,start,label}=j.plan);retry=false;fixedSequence=j.plan.fixedSequence===true;
         }else{
           v.setPhase('隔离预测中');v.setStatus('正在用离线存档模拟，请保留此标签页');
           v.setDetail([['追踪目标',j.name],['重抽进度',(j.roll||0)+'/'+j.limit],['重抽阈值',minutes(j.cutMs)]]);
@@ -595,28 +596,30 @@
           if(j.plan&&retry){await pauseJob(j,'同一标题存档已更新，复算未能确认原时间线，请重新核对');return null;}
           // 游戏时钟与设备时间可能有差异；不给临近活动/日界的预测自动返回授权。
           if(!retry&&Number.isFinite(r?.span)&&ms+RETURN_MARGIN>r.span){await pauseJob(j,'预计捕获临近活动或预测时段截止，无法留足结算余量；请手动核对');return null;}
-          due=retry?countdownNow()+2500:start+Math.max(20000,ms+RETURN_MARGIN);
+          if(r?.sequence){fixedSequence=true;const q=rules?.sequencePlan(r,s,retry,RETURN_MARGIN);
+            if(!q||q.error){await pauseJob(j,q?.error||'新版神兽投球序号待核实');return null;}sequenceAttempt=q.attempt;}
+          due=retry?(sequenceAttempt?start+Math.max(20000,r.sequence.lastThrowMs+RETURN_MARGIN):countdownNow()+2500):start+Math.max(20000,ms+RETURN_MARGIN);
           if(!retry){
-            job=j={...j,plan:{tick,key,ms,due,start,build,clockModel:PREDICTION_CLOCK_MODEL,throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
+            job=j={...j,plan:{tick,key,ms,due,start,build,clockModel:PREDICTION_CLOCK_MODEL,...fixedSequence?{fixedSequence:true}: {},throws:Number.isFinite(s.stats?.throws)?s.stats.throws:null,label:typeof label==='string'?label:null}};
             await persistBeforeAction();
           }
         }
         v.setPhase(retry?'等待下一轮':'预测倒计时');if(label)v.setInfo(label);
-        const result=retry?'超过重抽线，自动重抽':'预计捕获 '+minutes(ms)+' · 已锁定时间线（预留30秒）';
+        const result=retry?(sequenceAttempt?'固定投球序列 · 等待实际投球结算':'超过重抽线，自动重抽'):'预计捕获 '+minutes(ms)+' · 已锁定时间线（预留30秒）';
         v.setDetail([
           ['追踪目标', j.name],
-          ['重抽进度', (j.roll || 0) + '/' + j.limit],
+          [fixedSequence?'推进轮次':'重抽进度', (j.roll || 0) + '/' + j.limit],
           ['本次预测', ms!==null ? minutes(ms) : '未捕获'],
-          ['重抽阈值', minutes(j.cutMs)],
+          [fixedSequence?'单轮等待':'重抽阈值', minutes(j.cutMs)],
         ]);
-        const countdownLabel=result+' · '+new Date(due).toLocaleTimeString()+(retry?' 自动重抽':' 自动继续');
+        const countdownLabel=result+' · '+new Date(due).toLocaleTimeString()+(retry&&!sequenceAttempt?' 自动重抽':' 自动继续');
         let missingAt = null,transitionAt=null;
         while (!cancelled && cfg.on&&executionAlive()) {
           if(keepPage()){v.setStatus(waitOffline);return null;}
           if(conflict()){await pauseConflict(j);return null;}
           const current = parse(read());
           if (!sameAccount(j, current)) throw Error('存档账号变化或无法读取');
-          if (online()) return enterSettlement(j, tick, retry&&pool.identity()===build, true);
+          if (online()) return enterSettlement({...j,sequenceAttempt}, tick, retry&&pool.identity()===build, true);
           if(pool.identity()!==build){await pauseJob(j,'当前游戏构建已变化，请重新核对');return null;}
           if (!same(j, current)) throw Error('目标关卡或活动日期已变化，未点击继续');
           if (snapshotFingerprint(current)!==fingerprint) {
@@ -645,7 +648,7 @@
             if(!transitionAllowed()){transitionAt??=Date.now();if(Date.now()-transitionAt>=15000){await pauseJob(j,'其他操作尚未完成，已保留预测，请重新核对');return null;}v.setPhase('等待游戏操作');v.setStatus('等待当前游戏操作完成后继续');await sleep(250);continue;}
             if(!await stillCurrent(j))return null;
             if(conflict()){await pauseConflict(j);return null;}
-            await enterSettlement({...j,attemptKey:key,attemptBuild:build},tick,retry);
+            await enterSettlement({...j,attemptKey:key,attemptBuild:build,sequenceAttempt},tick,retry);
             if (cancelled || !cfg.on||!executionAlive()) return null;
             if(conflict()){await pauseConflict(job);return null;}
             if (pool.identity()!==build||snapshotFingerprint(parse(read()))!==fingerprint || !actionButton()||!transitionAllowed()) {
@@ -733,7 +736,7 @@
       if(conflict()){await pauseConflict(j);return;}
       if(!receiptMatches(j.target,s))await persistReceipt(j);
       v.setPhase('实际捕获已确认');v.setStatus(j.name + ' · 已核实捕获，等待游戏页面就绪…');
-      v.setDetail([['追踪目标', j.name], ['重抽次数', String(j.roll || 0)], ['结果', '已捕获']]);
+      v.setDetail([['追踪目标', j.name], [j.sequenceAttempt||j.plan?.fixedSequence?'推进轮次':'重抽次数', String(j.roll || 0)], ['结果', '已捕获']]);
       if (!stableGame()) {
         const ok = !root.document.hidden && !conflict()&&!visibleAny('.cu-veil:not(.cu-launch)')&&recapButton();
         if (ok) {
@@ -793,18 +796,18 @@
       if (j.returnPhase !== 'retry') {
         await pauseJob(j,j.enteredEarly?'检测到提前进入游戏；请关闭其他自动继续脚本，再重新核对并继续':'目标仍在战斗，尚未核实捕获；保留当前战斗并等待游戏完成'+((j.roll||0)>=j.limit?'；重抽上限 '+j.limit+' 次已用完':'，确认失败后可手动重新核对'));return;
       }
+      if(j.sequenceAttempt&&!rules?.sequenceAdvanced(j.sequenceAttempt,s)){await pauseJob(j,'新版固定投球序号未确认推进，保留当前目标；不会重复刷新');return;}
       if ((j.roll || 0) >= j.limit) {
         const n=nativeStatus(),scope=rawScope(s),proofJob={...j,roll:0,limit:1};
         const terminal=!!(rules?.restartableMega(proofJob,s,n,scope)||rules?.restartableChroma(proofJob,s,n,scope)||rules?.terminalNormal(proofJob,s,n,scope));
-        await failJob(j, '已达到重抽上限 ' + j.limit + ' 次仍未捕获，已停止',terminal); return;
+        await failJob(j, (j.sequenceAttempt?'已达到推进轮次上限 ':'已达到重抽上限 ') + j.limit + ' 次仍未捕获，已停止',terminal); return;
       }
       if (!cfg.on || stopped || !same(j, parse(read())) || !stableGame()) return;
-      v.setPhase('仍在原捕获战');v.setStatus(j.name + ' · 上线未捕获，重抽 ' + (j.roll || 0) + '/' + j.limit + '…');
+      v.setPhase('仍在原捕获战');v.setStatus(j.name + (j.sequenceAttempt?' · 已确认投球进度，继续推进 ':' · 上线未捕获，重抽 ') + (j.roll || 0) + '/' + j.limit + '…');
       await leave(j); return;
     }
     await update('settle', '目标战斗已退出，但未核实确切捕获记录；任务与扫荡进度已保留，不会重复操作');
   }
-
   const refreshNeeded=()=>!stateLoaded||stateDirty||Date.now()-stateReadAt>=(cfg.on?15000:hasStorageEvents?60000:15000);
   async function tick(background=false,recheckBusy=true) {
     if(busy)return;

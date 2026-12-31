@@ -11,7 +11,10 @@ test('专用隔离宿主仅接受绑定扩展父页面及单次通道，拒绝�
  await port.onmessage({data:{token,id:2,name:'init',source:'new Proxy(Object.create(null)',save}});
  await port.onmessage({data:{token,id:3,name:'away',args:{}}});
  await port.onmessage({data:{token,id:4,name:'away',save:'{"trainer":{"id":2,"since":2}}'}});
- assert.deepEqual(calls,['init','away']);assert.match(sent.at(-1).error,/账号已变化/);
+ await port.onmessage({data:{token,id:5,name:'sweepVerify',save}});
+ assert.equal(sent.at(-1).result,'sweepVerify');
+ await port.onmessage({data:{token,id:6,name:'sweepVerify',save:'{"trainer":{"id":2,"since":2}}'}});
+ assert.deepEqual(calls,['init','away','sweepVerify']);assert.match(sent.at(-1).error,/账号已变化/);
 });
 test('站点文档禁止 Worker 与 iframe：客户端仍仅使用扩展 runtime port',()=>{
  const code=fs.readFileSync(require.resolve('../raid-pool.js'),'utf8');
@@ -35,6 +38,8 @@ test('后台只为游戏顶层客户端开启非活动自有页，绑定后转�
  client.onMessage.fire({id:1,name:'init',token:'clientToken'});
  assert.equal(host.messages[0].name,'init');
  host.onMessage.fire({id:1,result:true});assert.equal(client.messages[1].result,true);
+ client.onMessage.fire({id:2,name:'sweepVerify',token:'clientToken'});assert.equal(host.messages[1].name,'sweepVerify');
+ host.onMessage.fire({id:2,result:{native:true}});assert.equal(client.messages[2].result.native,true);
  client.disconnect();await new Promise(setImmediate);assert.deepEqual(removed,[99]);assert.equal(host.dead,true);
 });
 test('配队客户端不在游戏页创建 iframe，串行目录和配队并在结果后关闭端口',async()=>{

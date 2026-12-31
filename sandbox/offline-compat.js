@@ -9,7 +9,7 @@
     // only on the reviewed exact App export, with no arguments/other chain or effects.
     const old = text.match(/,([$A-Z_a-z][$\w]*)\(\)\}\(\)\}\)\(\);$/);
     const tail = !old && text.match(/,([$A-Z_a-z][$\w]*)\(\)\.catch\(([$A-Z_a-z][$\w]*)\)\}\(\)\}\)\(\);$/);
-    const nativeApp = /(?:^|[,;}])[$A-Z_a-z][$\w]*\.App=\{refresh:[$A-Z_a-z][$\w]*,refreshHeader:[$A-Z_a-z][$\w]*,show:[$A-Z_a-z][$\w]*,communityLine:[$A-Z_a-z][$\w]*,parade:[$A-Z_a-z][$\w]*,get current\(\)\{return [$A-Z_a-z][$\w]*\}\}$/;
+    const nativeApp = /(?:^|[,;}])[$A-Z_a-z][$\w]*\.App=\{refresh:[$A-Z_a-z][$\w]*,refreshHeader:[$A-Z_a-z][$\w]*,show:[$A-Z_a-z][$\w]*,communityLine:[$A-Z_a-z][$\w]*,parade:[$A-Z_a-z][$\w]*,(?:heart:[$A-Z_a-z][$\w]*,)?get current\(\)\{return [$A-Z_a-z][$\w]*\}\}$/;
     const oldApp = /(?:^|[,;}])[$A-Z_a-z][$\w]*\.App=\{refresh:[$A-Z_a-z][$\w]*,(?:[$A-Z_a-z][$\w]*:[$A-Z_a-z][$\w]*,)*get current\(\)\{return [$A-Z_a-z][$\w]*\}\}$/;
     const entry = (old && oldApp.test(text.slice(Math.max(0,old.index-700),old.index)) && old) ||
       (tail && nativeApp.test(text.slice(Math.max(0,tail.index-400),tail.index)) && tail);

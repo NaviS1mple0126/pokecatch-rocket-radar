@@ -7,7 +7,7 @@ const {one,def}=require('./verify-historical-read.cjs');
 const {forecast}=require('../native-trade-contract.js');
 const fixture={trainer:{id:42,since:1700000000},lastTick:1798000000000,wildN:100,money:100000,items:{},dex:{},seen:{},buffs:{},stats:{trades:2,caught:0},pension:{mons:[],eggs:[]},
  mons:[],team:[],adv:{unlocked:1,chapter:0,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6}};
-function verify(file){
+function verify(file,{holdout=true}={}){
  const h=openHistoricalGame(file,fixture,{fullModules:true,originalBusiness:true,modules:['trade-native.js']});
  const raw=fs.readFileSync(file,'utf8');assert.ok(forecast(raw));
  const marker=raw.indexOf('?.ON&&t.WorldTrade||null,'),tail=raw.slice(marker,marker+160000);
@@ -49,7 +49,7 @@ function verify(file){
  if(T.App.current!=='trade')throw Error('未进入原生交换屏幕');
  return {id,screenError,expected:PCG_TRADE_FORECAST.estimate(o,T.WorldTrade,'60316f0bbb')};
  })()`);
- const bridge=require('./historical-bridge-harness.cjs').attach(lab,Buffer.from(raw),{holdout:true,
+ const bridge=require('./historical-bridge-harness.cjs').attach(lab,Buffer.from(raw),{holdout,
   modules:['trade-native.js','trade-forecast.js'],probeExpression:'PCG_NATIVE_NAVIGATION.tradeNotice()',ready:v=>!!v?.offers?.[0]?.forecast});
  const before=lab.runJSON('({view:PCG_NATIVE_NAVIGATION.tradeNotice().offers[0],stats:T.Game.S.stats.trades})');
  assert.deepEqual(before.view.forecast,order.expected);assert.equal(before.view.verdict,'waiting');
@@ -62,7 +62,7 @@ function verify(file){
  return {pending:pending?.outcome,final:final?.outcome,trades:s.stats.trades,receipt:!!result?.mon};
  })()`);
  assert.equal(settlement.pending,'unknown');assert.equal(settlement.final,'success');assert.ok(settlement.receipt&&settlement.trades===before.stats+1);
- return {sha256:h.sha,...out,bridge:{...bridge,forecast:before.view.forecast,settlement,screenError:order.screenError},basis:'真实历史原生日志+实际 putInMon 与内存重载、生产留出读桥；人工订单/惰性 DOM，不调用线上成交或修改真实账号'};
+ return {sha256:h.sha,...out,bridge:{...bridge,forecast:before.view.forecast,settlement,screenError:order.screenError},basis:'真实历史原生日志+实际 putInMon 与内存重载、生产读桥（历史留出与新版已审查原包）；人工订单/惰性 DOM，不调用线上成交或修改真实账号'};
 }
-if(require.main===module)try{assert.equal(process.argv.length,7);for(const file of process.argv.slice(2))console.log(JSON.stringify(verify(file)));}catch(e){console.error(e.stack);process.exitCode=1;}
+if(require.main===module)try{const modern=process.argv.includes('--reviewed-modern'),files=process.argv.slice(2).filter(x=>x!=='--reviewed-modern');assert.equal(files.length,modern?2:5);for(const file of files)console.log(JSON.stringify(verify(file,{holdout:!modern})));}catch(e){console.error(e.stack);process.exitCode=1;}
 module.exports={verify};

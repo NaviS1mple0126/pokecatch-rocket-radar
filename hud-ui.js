@@ -261,7 +261,7 @@
     else details.push('先在游戏进入神兽捕获战，或在自动抓取中选择扫荡目标。');
     set('focus-name',who);set('focus-phase',task?.needsReview?'等待核对':phase||stage||'尚未就绪');
     set('focus-detail',details.join(' · '));
-    set('param-summary',ready?'重抽设置 · '+Math.round(cutMs/60000)+' 分钟 / 上限 '+limit+' 次':'重抽设置 · 正在读取');
+    set('param-summary',ready?'离线设置 · '+Math.round(cutMs/60000)+' 分钟 / 上限 '+limit+' 次':'离线设置 · 正在读取');
     return !!task;
   }
   function showPage($,tab) {
@@ -382,7 +382,7 @@
           <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
             <p class="pc-guide-summary" id="pc-offline-guide-summary">先进入神兽捕获战、准备好队伍和捕获设置，再选择一种方式。</p>
             <ol class="pc-guide-steps">
-              <li><strong>自动抓取：抓当前这一只</strong><p>进入“自动抓取”，设置重抽阈值和上限，开启“启用自动抓取”。保持这个游戏标签打开，插件会自动刷新、预测、重抽并继续游戏。到达上限或报错会停止。</p></li>
+              <li><strong>自动抓取：抓当前这一只</strong><p>进入“自动抓取”，设置单轮等待和上限，开启“启用自动抓取”。保持这个游戏标签打开，插件会自动离线预测、推进并继续游戏。到达上限或报错会停止。</p></li>
               <li><strong>批量扫荡：按列表依次抓</strong><p>点击“刷新列表” → 勾选目标 → 设置最低配队胜率 → 点击扫荡。只列当前可抓的目标，第一只确认捕获后自动继续下一只，刷新后保留队列。无需重复点击开始。</p></li>
               <li><strong>手动预测：自己决定重进时间</strong><p>打开独立预测窗，等提示“规则已准备”，再手动关闭游戏标签、保留预测窗。快照稳定 15 秒后计算，到建议时间后手动重进游戏结算。不需要禁用网络，也不要在其他设备玩同一存档。</p></li>
             </ol>
@@ -590,13 +590,13 @@
             <div class="pc-offline-risk" role="note" aria-label="自动抓取风险提示"><span class="pc-risk-icon" aria-hidden="true">⚠</span><div><strong>自动抓取风险提示</strong><p>自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p></div></div>
             <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
               <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
-              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、重抽并继续结算。</p>
-              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；预测过慢自动重抽"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
-              <details id="pc-offline-parameters"><summary id="pc-offline-param-summary">重抽设置 · 正在读取</summary><div class="pc-offline-auto-fields">
-                <label><span>重抽阈值</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
-                <label><span>重抽上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
+              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、等待并继续结算。</p>
+              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；新版按固定投球序列推进；旧版按旧重抽规则"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
+              <details id="pc-offline-parameters"><summary id="pc-offline-param-summary">离线设置 · 正在读取</summary><div class="pc-offline-auto-fields">
+                <label><span>单轮等待</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
+                <label><span>自动轮次上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
               </div>
-              <p class="pc-auto-help">预计耗时超过阈值时重抽；达到次数上限后停止。</p></details>
+              <p class="pc-auto-help">新版神兽按固定投球序列推进，旧版按重抽规则；达到轮次上限后停止。</p></details>
             </section>
             <section class="pc-auto-card pc-offline-catchable" aria-label="批量扫荡">
               <div class="pc-auto-heading"><strong>批量扫荡</strong><span id="pc-sweep-count" class="pc-auto-state">未选择目标</span></div>

@@ -358,10 +358,10 @@
       const projection = window.PCG_NATIVE_NAVIGATION?.legendProjection?.();
       const engine = window.PCG_WASM_ENGINE;
       if (!projection || !Array.isArray(projection.rows) || (projection.normal===null&&projection.chroma===null)) throw Error('游戏神兽资格尚未同步，请稍后重试');
-      if (!engine) throw Error('配队引擎尚未就绪');
-      const states = projection.rows;
-      const fights = await Promise.race([engine.call('list'), new Promise((_, reject) => setTimeout(() => reject(Error('配队目录超时')), 30000))]);
-      if (!fights?.length) throw Error('游戏区域或配队目录为空，请刷新重试');
+      const states = projection.rows,native=states.length>0&&states.every(x=>x.nativeAdvice===true);
+      if(!engine&&!native)throw Error('配队引擎尚未就绪');
+      const fights=native?[]:await Promise.race([engine.call('list'),new Promise((_,reject)=>setTimeout(()=>reject(Error('配队目录超时')),30000))]);
+      if(!native&&!fights?.length)throw Error('游戏区域或配队目录为空，请刷新重试');
       catchableItems = window.PCG_LEGEND_SWEEP_API.catalog(states, fights);
       for (const key of sweepSelectedLegends) {
         if (!catchableItems.some(it => !it.unsupported && String(it.id) === key)) sweepSelectedLegends.delete(key);

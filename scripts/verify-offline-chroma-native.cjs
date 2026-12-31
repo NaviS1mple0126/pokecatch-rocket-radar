@@ -22,6 +22,12 @@ function replay(id,foe,forms){
   const result=[];
   for(const index of [1,102]){
     const current=JSON.parse(JSON.stringify(seed));current.lastTick=anchor+index*101;
+    // 0.6.40 神兽投球改用账号固定 bossN 随机域；隔离夹具选原生首个失败/成功序号，而不是换时间重抽。
+    if(raw.includes('"bosscatch"')){
+      const success=k=>[0,1,2,3].every(i=>g.fixedRoll('bosscatch',k,i)<Math.pow(T.CONFIG.ELITE.CHROMA.CATCH,.25));
+      let k=1;while(k<4096&&success(k)!==(index===102))k++;
+      check(k<4096,'未找到实际固定投球样本');current.bossN=k-1;
+    }
     // 离线 RNG 锚点存在于 Adventure 闭包，每个样本调用新的原生游戏实例而非重新使用上次离线模拟。
     const trial=boot(raw,JSON.stringify(current));trial.restore(JSON.stringify(current));
     const s=T.Game.S,tick=s.lastTick;trial.clock.raidTime=tick+span;

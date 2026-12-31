@@ -46,7 +46,7 @@ function verify(app,lang,write=false){
   const native=extract(app,lang),patch=makeSnapshot(native),serialized=JSON.stringify(patch)+'\n';
   if(write)fs.writeFileSync(snapshot,serialized);
   assert.equal(fs.readFileSync(snapshot,'utf8'),serialized,'Ranking snapshot does not match native game');
-  const data=build(),rows=new Map(data.mons.map(p=>[p[0],p]));
+  const data=build(undefined,'0.6.331'),rows=new Map(data.mons.map(p=>[p[0],p]));
   for(const p of native.mons){const row=rows.get(p.id);assert.ok(row);assert.deepEqual(row[2],p.types);
     assert.deepEqual(row.slice(3,8),['hp','atk','def','spa','spd'].map(k=>p.stats[k]));
     const expected=[...new Set(p.learnAll.filter(([lv,k])=>lv>=0&&lv<=100&&native.moves[k]&&!native.moves[k].blacklisted&&['phys','spec'].includes(native.moves[k].cat)&&native.moves[k].power>0&&p.types.includes(native.moves[k].type)).map(([,k])=>k))].sort();

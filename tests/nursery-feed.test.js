@@ -89,3 +89,34 @@ test('已核实普通桥接蛋：即便用户旧策略为每蛋靛莓果也不�
  assert.equal(F.plan({...auto,feed:{...auto.feed,fruits:{...stock}}},s,now,s.residents,decision).kind,'wait');
  assert.equal(F.plan({...auto,feed:{shinyReserve:2}},s,now,s.residents,decision).kind,'wait');
 });
+
+test('新版辅助百变怪智能靛莓单次消费，保留库存、目标与辅助证明均独立核对',()=>{
+ const options={...cfg,collectEggs:false,feed:{shinyReserve:1,shinyPolicy:'smart',breeding:{trainingParents:false,targets:[{id:4,quantity:1,parents:['p'],allowNormal:false}]}}};
+ const p={...state().feed,modern:true,supportUids:['d'],belue:{stock:4,waiting:0}},b={modernForecast:true,actualParentKnown:true,actualParentUid:'p',eggIndex:3,eggs:[],opportunities:[{uid:'p',eggId:4,selectedNow:true,deterministic:true,shiny:false,withBerry:true,eventShinyCount:0,capacity:{known:true,remaining:1,familyKey:'4'}}],progress:[{id:4,obtained:0,reserved:0,remaining:1,maxQuantity:1,unknown:false,mismatch:false}]};
+ const s=state({collectOnly:true,guestReady:true,supportUids:['d'],layerUids:['p'],residents:[{uid:'p',ditto:false}],eggs:[],feed:p,breeding:b});
+ const i=F.planModern(options,s,now);assert.equal(i.kind,'feed');assert.equal(i.berry,F.BELUE);assert.deepEqual(i.supportUids,['d']);assert.equal(i.eggIndex,3);
+ for(const altered of [{...s,supportUids:['x']},{...s,layerUids:['x']},{...s,feed:{...p,belue:{stock:1,waiting:0}}},{...s,feed:{...p,belue:{stock:4,waiting:1}}},{...s,breeding:{...b,progress:[{...b.progress[0],remaining:0}]}},{...s,breeding:{...b,opportunities:[{...b.opportunities[0],eventShinyCount:1}]}},{...s,online:false}])assert.equal(F.planModern(options,altered,now).kind,'wait');
+ assert.equal(F.sameAction(i,{...i,supportUids:['x']}),false);
+ const after={...s,observedAt:now+1,feed:{...p,belue:{stock:3,waiting:1}}};assert.equal(F.verifyNative(i,s,after,true,now+1).kind,'verified');
+ assert.equal(F.verifyNative(i,s,{...after,supportUids:['x']},true,now+1).kind,'stop');assert.equal(F.verifyNative(i,s,after,false,now+1).kind,'stop');
+});
+
+test('新版催产果核验一个物理槽的两颗独立蛋、预存靛莓、父母和家族容量',()=>{
+ const options={...cfg,feed:{enabled:true,fruits:{'berry-oran':1}}},p={...state().feed,modern:true,supportUids:['d','h'],progressMs:GOAL-2*M,belue:{stock:3,waiting:2}},b={modernForecast:true,actualParentKnown:true,actualParentUid:'p',eggIndex:7,eggs:[],opportunities:[{uid:'p',eggId:4,selectedNow:true,deterministic:true,shiny:true,withBerry:true,eventShinyCount:1,eventTwin:true,capacity:{known:true,remaining:2,familyKey:'4'}}]};
+ const s=state({collectOnly:true,guestReady:true,supportUids:['d','h'],layerUids:['p'],residents:[{uid:'p',ditto:false}],eggs:[],feed:p,breeding:b});
+ const i=F.planModern(options,s,now);assert.equal(i.kind,'feed');assert.equal(i.berry,'berry-oran');assert.deepEqual(i.feedProof.event,{index:7,id:4,parent:'p',twin:true,shiny:1});
+ const primary={uid:'egg',id:4,eggIndex:7,parentUid:'p',shinyState:'predicted-shiny'},twin={uid:'twin',id:4,eggIndex:8,parentUid:'p',shinyState:'predicted-ordinary'},next={...s,observedAt:now+1,eggs:[{uid:'egg',ready:false,twinUid:'twin'}],breeding:{...b,eggs:[{...primary,twin}]},feed:{...p,progressMs:0,stock:{...p.stock,'berry-oran':19},belue:{stock:3,waiting:0}}};
+ const result={key:i.berry,gained:2*M,eggs:[{uid:'egg'}],ditto:true,full:false};assert.equal(F.verifyNative(i,s,next,result,now+1).kind,'verified');
+ for(const altered of [{...next,breeding:{...b,eggs:[primary]}},{...next,breeding:{...b,eggs:[{...primary,twin:{...twin,parentUid:'wrong'}}]}},{...next,feed:{...next.feed,belue:{stock:3,waiting:1}}}])assert.equal(F.verifyNative(i,s,altered,result,now+1).kind,'stop');
+ assert.equal(F.sameAction(i,{...i,feedProof:{...i.feedProof,event:{...i.feedProof.event,index:8}}}),false);
+});
+
+test('新版训练兼任催果仅受已明确授权且未达训练目标的真实亲代约束',()=>{
+ const options={...cfg,parents:[{uid:'d',manualDitto:true}],queue:[{uid:'p',target:100}],feed:{enabled:true,fruits:{'berry-oran':0},breeding:{trainingParents:true,targets:[]}}};
+ const p={...state().feed,modern:true,supportUids:['d'],belue:{stock:4,waiting:0}},b={modernForecast:true,actualParentKnown:true,actualParentUid:'p',eggIndex:3,eggs:[],opportunities:[{uid:'p',eggId:4,selectedNow:true,deterministic:true,shiny:false,withBerry:false,eventShinyCount:0,capacity:{known:true,remaining:2,familyKey:'4'}}]};
+ const s=state({collectOnly:true,guestReady:true,supportUids:['d'],layerUids:['p'],residents:[{uid:'p',ditto:false,level:20}],eggs:[],feed:p,breeding:b});
+ assert.equal(F.planModern(options,s,now).kind,'feed');
+ assert.equal(F.planModern({...options,feed:{...options.feed,breeding:{trainingParents:false,targets:[]}}},s,now).kind,'wait');
+ assert.equal(F.planModern(options,{...s,residents:[{uid:'p',ditto:false,level:100}]},now).kind,'wait');
+ assert.equal(F.planModern({...options,queue:[]},s,now).kind,'wait');
+});

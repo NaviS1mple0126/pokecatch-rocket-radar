@@ -20,14 +20,14 @@
     for (const row of states) {
       if ((!row.normal && !row.chroma) || entries.has(row.id)) continue;
       const fight = names.get(row.id + ':' + row.foe);
-      entries.set(row.id, { ...row, name: fight?.name || root.PC_DATA?.[row.foe]?.n || '#' + row.foe,
-        region: row.region || fight?.region || '', unsupported: !fight });
+      entries.set(row.id, { ...row, name: fight?.name || root.PCG_MON_VISUALS?.name?.(row.foe) || root.PC_DATA?.[row.foe]?.n || '#' + row.foe,
+        region: row.region || fight?.region || '', unsupported: !fight&&!row.nativeAdvice });
     }
     return [...entries.values()];
   }
 
   // 好友候选和仓库只在本次计算中使用，不写入续接队列。
-  async function inspect(item, borrow) {
+  async function inspect(item, borrow, advice=true) {
     const raw = root.PCG_SAVE.raw(true);
     if (!raw || scope(readSave()) !== queue.owner) throw Error('存档或账号已变化');
     const offers = borrow ? root.PCG_NATIVE_NAVIGATION?.friendOffers?.(readSave()) : [];
@@ -37,32 +37,45 @@
     try {
       const [lane] = await (reader?reader.ready:pool.pool(raw,true));
       if(stopRequested)throw Error('扫荡已停止');
-      const box = await lane.task('sweepBox', { target: item, offers }, raw);
+      const box = await lane.task('sweepBox', { target: item, offers, advice }, raw);
       if (!box) throw Error('当前未开放或捕获阶段已变化');
       if (!box.mons.length) throw Error('没有可上阵的自有精灵');
-      return { ...box, offersLoaded: Array.isArray(offers) };
+      return { ...box, offersLoaded: Array.isArray(offers), offers, build:pool.identity?.()||null };
     } finally { if(stopReader===close)stopReader=null;close(); }
   }
 
   async function simulate(item, box, friend, report) {
     const roster = friend ? [...box.mons, friend] : box.mons;
-    // 真实 UID 留在当前内容脚本中，引擎按输入索引返回结果。
-    const mons = roster.map(({ id, level, rank, shiny, taste, ban }) => ({ id, level, rank, shiny, taste, ban }));
-    const result = await root.PCG_WASM_ENGINE.call('run', {
-      mode: item.chroma ? 'legend_elite' : 'legend_capture', legendEliteTier: item.chroma ? 6 : 1,
-      boss: item.id + ':' + item.foe, mons, runs: 300, bonus: box.bonus, friendBonus: friend?.shinyBonus, enemyShinyBonus: box.enemyShinyBonus, autoBan: queue.autoBan
-    }, report,teamAbort?.signal);
-    const rate = result.winRate;
-    if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw Error('配队引擎未返回有效胜率');
-    const team = (result.team || []).map(t => {
-      const mon = Number.isInteger(t.boxIndex) && roster[t.boxIndex];
-      if (!mon?.uid || mon.id !== t.id) throw Error('推荐阵容无法匹配仓库');
-      const extra = queue.autoBan && mon !== friend && rate > result.baseRate ? t.extraBan || [] : [];
-      return { mon, name: t.name || root.PC_DATA?.[t.id]?.n || '#' + t.id, borrowed: mon === friend, extra };
-    });
-    if (!team.length || team.length > 6 || new Set(team.map(t => t.mon.uid)).size !== team.length) throw Error('推荐阵容不完整');
-    if (team.filter(t => box.legends?.includes(t.mon.id)).length > 1) throw Error('精英战最多上阵一只传说或幻之精灵');
-    return { rate, team, bonus: box.bonus, enemyShinyBonus: box.enemyShinyBonus, baseRate: result.baseRate ?? rate };
+    // 真原生首选仅为推荐：当前实际原包的60场复测和进图前资格核对才是授权依据。
+    let lane=null,close=null,nativePlan=null;
+    const pack=(rate,team,baseRate=rate)=>({rate,team,bonus:box.bonus,enemyShinyBonus:box.enemyShinyBonus,baseRate,nativeRetest:box.nativeRetest===true,build:box.build});
+    const verify=async(team,extra=false)=>{
+      const raw=root.PCG_SAVE.raw(true),pool=root.PCG_RAID_POOL;
+      if(!raw||scope(readSave())!==queue.owner)throw Error('原生复测账号已变化');
+      if(!lane){const reader=pool.openReader?.(raw);close=reader?()=>reader.close():()=>pool.disposePool();stopReader=close;[lane]=await (reader?reader.ready:pool.pool(raw,true));}
+      if(stopRequested||box.build&&pool.identity?.()!==box.build)throw Error('原生复测游戏构建已变化');
+      report('当前游戏原生胜率复测 · 60 场');const r=await lane.task('sweepVerify',{target:item,offers:box.offers,team:team.map(t=>({...t.mon,extra:extra?t.extra:[]})),runs:60},raw);
+      if(r?.native!==true||r.attempts!==60||!Number.isFinite(r.winRate)||r.winRate<0||r.winRate>1)throw Error('原生胜率未核实');return r.winRate;
+    };
+    const hint=friend?box.nativeBorrowed:box.nativePreferred,byUid=new Map(roster.map(m=>[m.uid,m]));
+    try{
+      if(box.nativeRetest&&Array.isArray(hint)&&hint.length>0&&hint.length<=6&&new Set(hint).size===hint.length&&hint.every(u=>byUid.has(u))&&(!friend||hint.includes(friend.uid))){
+        const team=hint.map(u=>{const mon=byUid.get(u);return {mon,name:root.PCG_MON_VISUALS?.name?.(mon.id)||root.PC_DATA?.[mon.id]?.n||'#'+mon.id,borrowed:mon===friend,extra:[]};});
+        if(team.filter(t=>box.legends?.includes(t.mon.id)).length<=1){report('原生队伍推荐 · 核实真实胜率');nativePlan=pack(await verify(team),team);if(nativePlan.rate>=queue.winRate/100)return nativePlan;}
+      }
+      // 旧WASM仍可寻找另一候选或临时变化技，但新构建不以其胜率决定进图。
+      const mons=roster.map(({id,level,rank,shiny,taste,ban})=>({id,level,rank,shiny,taste,ban}));let result;
+      try{result=await root.PCG_WASM_ENGINE.call('run',{mode:item.chroma?'legend_elite':'legend_capture',legendEliteTier:item.chroma?6:1,boss:item.id+':'+item.foe,mons,runs:300,bonus:box.bonus,friendBonus:friend?.shinyBonus,enemyShinyBonus:box.enemyShinyBonus,autoBan:queue.autoBan},report,teamAbort?.signal);}
+      catch(e){if(nativePlan&&!stopRequested)return nativePlan;throw e;}
+      let rate=result.winRate,baseRate=result.baseRate??rate;
+      if(!Number.isFinite(rate)||rate<0||rate>1)throw Error('配队引擎未返回有效胜率');
+      const team=(result.team||[]).map(t=>{const mon=Number.isInteger(t.boxIndex)&&roster[t.boxIndex];if(!mon?.uid||mon.id!==t.id)throw Error('推荐阵容无法匹配仓库');const extra=queue.autoBan&&mon!==friend&&rate>result.baseRate?t.extraBan||[]:[];return {mon,name:t.name||root.PC_DATA?.[t.id]?.n||'#'+t.id,borrowed:mon===friend,extra};});
+      if(!team.length||team.length>6||new Set(team.map(t=>t.mon.uid)).size!==team.length)throw Error('推荐阵容不完整');
+      if(team.filter(t=>box.legends?.includes(t.mon.id)).length>1)throw Error('精英战最多上阵一只传说或幻之精灵');
+      if(box.nativeRetest){baseRate=rate=nativePlan&&JSON.stringify(team.map(t=>t.mon.uid))===JSON.stringify(nativePlan.team.map(t=>t.mon.uid))?nativePlan.rate:await verify(team);
+        if(team.some(t=>t.extra.length)){const trial=await verify(team,true);if(trial>baseRate)rate=trial;else team.forEach(t=>{t.extra=[];});}}
+      return nativePlan&&nativePlan.rate>rate?nativePlan:pack(rate,team,baseRate);
+    }finally{if(close){if(stopReader===close)stopReader=null;close();}}
   }
 
   async function planTeam(item, report) {
@@ -78,7 +91,8 @@
     if (!box.offersLoaded) throw Error(reason + '，好友列表尚未就绪');
     if (!box.friends.length) throw Error(reason + '，没有可借用的好友精灵');
     let best = null;
-    for (const [i, friend] of box.friends.entries()) {
+    const preferred=box.nativeBorrowed?.find(u=>box.friends.some(f=>f.uid===u)),friends=preferred?[...box.friends].sort((a,b)=>Number(b.uid===preferred)-Number(a.uid===preferred)):box.friends;
+    for (const [i, friend] of friends.entries()) {
       if (stopRequested || scope(readSave()) !== queue.owner) return null;
       const prefix = '好友助战 ' + (i + 1) + '/' + box.friends.length + ' · ';
       const trial = await simulate(item, box, friend, msg => report(prefix + msg));
@@ -91,8 +105,9 @@
 
   async function confirmTeam(item, plan) {
     const loan = plan.team.find(m => m.borrowed);
-    const current = await inspect(item, !!loan);
+    const current = await inspect(item, !!loan, false);
     const available = new Map([...current.mons, ...current.friends].map(m => [m.uid, m]));
+    if((current.nativeRetest===true)!==plan.nativeRetest||((plan.build||current.build)&&current.build!==plan.build))throw Error('原生胜率复测构建已变化');
     if (item.chroma && current.enemyShinyBonus !== plan.enemyShinyBonus) throw Error('异色精英属性已变化，请重新计算胜率');
     if (JSON.stringify(current.bonus) !== JSON.stringify(plan.bonus) ||
         plan.team.some(({ mon }) => JSON.stringify(available.get(mon.uid)) !== JSON.stringify(mon))) {
@@ -384,7 +399,7 @@
         report('核对当前目标与开放条件');
         let plan, loan, result, enteringIntent=false;
         try {
-          if (!root.PCG_WASM_ENGINE || !root.PCG_LEGEND_TEAM_API) throw Error('配队引擎未就绪');
+          if (!root.PCG_LEGEND_TEAM_API) throw Error('配队执行入口未就绪');
           plan = await planTeam(item, report);
           if (!plan || stopRequested) { stopped = true; break; }
           loan = await confirmTeam(item, plan);

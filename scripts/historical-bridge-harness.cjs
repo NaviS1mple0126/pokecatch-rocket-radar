@@ -31,8 +31,8 @@ function surface(){
  const url='https://pokecatch-online.netlify.app/bundle/app.'+build+'.js',listeners=new Map(),windowListeners=new Map();
  const watch=(map,n,fn)=>{const arr=map.get(n)||[];arr.push(fn);map.set(n,arr)};
  globalThis.top=globalThis;globalThis.location={href:'https://pokecatch-online.netlify.app/',origin:'https://pokecatch-online.netlify.app',pathname:'/'};
- globalThis.URL=class {constructor(h){const m=/^(https?):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(h);if(!m)throw Error('URL');this.href=h;this.protocol=m[1]+':';this.host=this.hostname=m[2];this.origin=m[1]+'://'+m[2];this.pathname=m[3]||'/';this.search=m[4]||'';this.hash=m[5]||''}};
- globalThis.document={hidden:false,prerendering:false,currentScript:{src:url},hasFocus:()=>true,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>watch(listeners,n,fn),dispatchEvent:e=>{for(const fn of listeners.get(e.type)||[])fn(e);return true}};
+ globalThis.URL=class {constructor(h,base){h=String(h);if(!/^https?:\/\//.test(h)&&base!==undefined&&(typeof base!=='string'||base.startsWith(globalThis.location.origin+'/')))h=globalThis.location.origin+'/'+h.replace(/^\//,'');const m=/^(https?):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(h);if(!m)throw Error('URL');this.href=h;this.protocol=m[1]+':';this.host=this.hostname=m[2];this.origin=m[1]+'://'+m[2];this.pathname=m[3]||'/';this.search=m[4]||'';this.hash=m[5]||''}toString(){return this.href}};
+ globalThis.document={baseURI:globalThis.location.href,hidden:false,prerendering:false,currentScript:{src:url},hasFocus:()=>true,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>watch(listeners,n,fn),dispatchEvent:e=>{for(const fn of listeners.get(e.type)||[])fn(e);return true}};
  globalThis.CustomEvent=class{constructor(type,v){this.type=type;Object.assign(this,v)}};globalThis.addEventListener=(n,fn)=>watch(windowListeners,n,fn);
  globalThis.setTimeout=(fn,ms)=>{if(ms===0)Promise.resolve().then(fn);return 0};globalThis.clearTimeout=()=>{};globalThis.navigator={onLine:true};
  globalThis.TextEncoder=class {encode(s){return Uint8Array.from(unescape(encodeURIComponent(s)),x=>x.charCodeAt(0))}};
@@ -42,15 +42,17 @@ function surface(){
  crypto.subtle={digest(algo,b){if(algo!=='SHA-256'||b.byteLength>12000000)throw Error('unexpected digest');const bytes=b instanceof Uint8Array?b:new Uint8Array(b);return new Promise(resolve=>{digestQ.push({id:++ix,src:bytes.length===src.length&&bytes.every((v,i)=>src[i]===v),bytes,resolve});});}};
  globalThis.getDigests=()=>digestQ.map(({id,bytes,src})=>[id,src?null:[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')]);
  globalThis.resolveDigests=rows=>{for(const [id,h] of rows){const i=digestQ.findIndex(o=>o.id===id);if(i<0||!/^[0-9a-f]{64}$/.test(h))throw Error('unknown request');const r=digestQ.splice(i,1)[0];r.resolve(Uint8Array.from(h.match(/../g),s=>parseInt(s,16)).buffer)}return true};
- if(cacheMode==="worker-miss"){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>undefined};}
- globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin'||cacheMode==='worker-miss')throw Error('only local historical bytes');if(cacheMode==='miss')return {status:504};let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
+ const cachedResponse=()=>{let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
+ if(cacheMode==="worker-miss"){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>cacheMode==='worker-hit'?cachedResponse():undefined};}
+ globalThis.restoreHistoricalCache=()=>{cacheMode=cacheMode==='worker-miss'?'worker-hit':'hit';return true;};
+ globalThis.fetch=async(h,o)=>{if(h!==url||o.cache!=='only-if-cached'||o.mode!=='same-origin'||cacheMode.startsWith('worker-'))throw Error('only local historical bytes');if(cacheMode==='miss')return {status:504};return cachedResponse();};
  return true;
 }
 function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){
  const sum=crypto.createHash('sha256').update(bytes).digest('hex');assert.equal(sum,lab.sha);
- const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0||!holdout&&typeof lab.referenceSha==='string'&&[...chronology.map(x=>x[0]),'ce02d6d06a'].includes(lab.referenceSha.slice(0,10))&&lab.referenceSha!==lab.sha,'未授权的未知测试输入');
- lab.runJSON('(()=>{const cacheMode='+JSON.stringify(cacheMode)+';return ('+surface.toString()+')()})()');
- for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-cycle.js','nursery-feed.js','navigation-main.js','navigation-bridge.js']){
+ const build=lab.sha.slice(0,10),index=[...chronology.map(x=>x[0]),'ce02d6d06a'].indexOf(build);assert(index>=0||!holdout&&(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'].includes(lab.referenceSha)||typeof lab.referenceSha==='string'&&[...chronology.map(x=>x[0]),'ce02d6d06a'].includes(lab.referenceSha.slice(0,10))&&lab.referenceSha!==lab.sha),'未授权的未知测试输入');
+ lab.runJSON('(()=>{let cacheMode='+JSON.stringify(cacheMode)+';return ('+surface.toString()+')()})()');
+ for(const n of [...modules,'native-capabilities.js','native-prediction-contract.js','native-trade-contract.js','native-padding-contract.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','nursery-target-prediction.js','nursery-targets.js','nursery-feed.js','nursery-cycle.js','navigation-main.js','navigation-bridge.js']){
   let code=fs.readFileSync(path.join(root,n),'utf8');
   if(omitLocalPurchase&&n==='native-evolution-proof-data.js'){
    const marker='Object.freeze(',a=code.indexOf(marker)+marker.length,b=code.lastIndexOf(');})(globalThis)');
@@ -64,6 +66,9 @@ function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurc
  lab.runJSON('(()=>{new Proxy(Object.create(null),{get:(_,key)=>T[key],set:()=>false,has:(_,k)=>k in T,deleteProperty:()=>false});return true})()');
  // 引发原生读取；测试副本只有这一个固定 app 可从本机缓存取到。
  if(beforeProbeExpression)assert.equal(lab.runJSON(beforeProbeExpression),true,'隔离原生初始化前置步骤失败');
+ return settle(lab,bytes,{probeExpression,ready,build,holdout});
+}
+function settle(lab,bytes,{probeExpression,ready,build=lab.sha.slice(0,10),holdout=false}){
  const probe=()=>lab.runJSON(probeExpression);
  let digestCount=0;for(let i=0;i<1200;i++){
   if((i<=2||i%16===0)&&ready(probe()))return {build,holdout,digestCount};
@@ -73,4 +78,4 @@ function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurc
  }
  throw Error('等待实际核验器超限: '+build);
 }
-module.exports={attach,maskHistorical};
+module.exports={attach,settle,maskHistorical};

@@ -8,7 +8,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
     {uid:'parent',id:1,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true}];
-  if(paddingHooks?.autoDitto){const d=candidates.find(m=>m.ditto);d.canAdd=true;d.autoDittoEligible=true;candidates.push({...d,uid:'auto-shiny',shiny:true});}
+  if(paddingHooks?.autoDitto||paddingHooks?.modernDitto){const d=candidates.find(m=>m.ditto);d.canAdd=!paddingHooks.modernDitto;d.canSupport=!!paddingHooks.modernDitto;d.autoDittoEligible=true;candidates.push({...d,uid:'auto-shiny',shiny:true});}
   let breedingProjection={eggs:[]};
   const projection=(uids,options)=>{
     const eligible=[...residents,...candidates,...extra].filter(m=>uids.includes(m.uid)&&!m.ditto&&m.breedingEligible===true);
@@ -21,7 +21,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
     if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
     if(paddingHooks?.runtime)ctx.chrome.runtime=paddingHooks.runtime;
     ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
-    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false,feeding=false,options)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,breeding:projection(uids,options),switchSafe:true,residents,candidates,eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
+    ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false,feeding=false,options)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,breeding:projection(uids,options),switchSafe:true,residents,candidates,...(paddingHooks?.supportGroups?{supportGroups:paddingHooks.supportGroups}:{}),eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[],ids=[]}={})=>{
       const rows=[...residents.map(m=>({...m,location:'nursery'})),...candidates.map(m=>({...m,location:m.location||'pc'})),...extra].map(m=>({eggSpecies:m.id,familyRemaining:3,...m,shiny:m.shiny===true,ditto:m.ditto===true,breedingEligible:m.breedingEligible??null,eligible:!['team','underground'].includes(m.location)&&m.eligible!==false})).filter(m=>(!uids.length||uids.includes(m.uid))&&(!ids.length||ids.includes(m.id)));
@@ -865,4 +865,12 @@ test('恢复过程中同账号后台占锁，明确点击暂停立即持久化�
  get('start').onclick();await wait();assert.match(get('start').textContent,/自动托管 · 关/);b.h.lifecycle('pagehide',{persisted:false});
  const c=page(memory,scope,true,[],{runtime});await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.arms.length,0);
  await lease.release();for(let i=0;i<4;i++){c.h.advance(1500);c.h.tick();await wait();}assert.equal(c.arms.length,0);assert.match(c.get('pc-nursery-task-start').textContent,/自动托管 · 关/);
+});
+
+for(const seated of [false,true])test('新版自动百变怪正确识别'+(seated?'已在辅助位':'电脑可入辅助位')+'，不要求普通训练位权限',async()=>{
+ const support={uid:'existing-support',id:132,level:100,shiny:true,ditto:true,location:'nursery',eligible:false,support:true,autoDittoEligible:true},hooks=seated?{supportGroups:[support]}:{modernDitto:true};
+ const a=page({},'42:123|all',true,seated?[support]:[],hooks),get=k=>a.get('pc-nursery-task-'+k);
+ await wait();a.h.advance(1500);a.h.tick();await wait();a.nativeIdle(false);choose(get('parent-target'),'parent');get('parent-add').onclick();
+ const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await get('start').onclick();await wait();
+ assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents,[{uid:seated?'existing-support':'auto-shiny',autoDitto:true},{uid:'parent'}]);
 });

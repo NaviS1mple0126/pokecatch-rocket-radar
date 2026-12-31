@@ -327,3 +327,14 @@ test('保持当前页：异步蛋结果未回不代收；已核实孵化后不�
  a.mutate({eggs:[{uid:'egg',ready:true,disposition:'collect'}]});for(let i=0;i<5;i++)await a.advance();
  assert.deepEqual(a.actions,[['collect','egg']]);assert.equal(closes,0);assert.equal((await a.journal.read(a.scope)).pending,null);
 });
+
+test('0.6.40 托管执行器真实脉冲：独立训练证据就绪时不被旧收蛋提示提前拦截',async()=>{
+ const h=fixture({residents:[mon('x',100)],candidates:[mon('y',10)]});
+ h.mutate({collectOnly:true,guestReady:false,switchSafe:true,supportUids:[],supportGroups:[],supportSlots:2,layerUids:[]});
+ assert.equal(await h.enable([{uid:'x',target:100},{uid:'y',target:100}]),true);
+ await h.advance();assert.equal(h.actions.length,0);
+ h.mutate({guestReady:true});
+ for(let i=0;i<20&&h.actions.length<2;i++)await h.advance();
+ assert.deepEqual(h.actions.map(x=>x.slice(0,2)),[['remove','x'],['add','y']]);
+ assert.equal(h.data().residents[0].uid,'y');
+});

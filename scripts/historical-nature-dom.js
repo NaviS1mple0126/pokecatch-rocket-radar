@@ -11,7 +11,7 @@ const natureDOM=(()=>{
  }
  inertDocument=()=>{
   const blank=prior();root={querySelectorAll:select,querySelector:()=>null,scrollLeft:0};
-  const visual=new Proxy(blank,{get:(t,k)=>k==='querySelector'?(q=>q==='#tower-root'?root:q==='.modal'?null:visual):['parentElement','lastChild'].includes(k)?visual:t[k]});return visual;
+  const visual=new Proxy(blank,{get:(t,k)=>k==='querySelector'?(q=>q==='#tower-root'?root:q==='.modal'?null:visual):['parentElement','lastChild','firstChild','firstElementChild','lastElementChild'].includes(k)?visual:t[k]});return visual;
  };
  function activate(){
   if(active)return;active=true;const morph=T.UI.morph;

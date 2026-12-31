@@ -73,7 +73,7 @@ function taste(ns){
 // 原生重复判定、虚拟池及容量做逐项核验，不把这个接口合同当作自动繁育授权。
 function family(ns,save){
  const g=ns?.Game,c=ns?.CONFIG?.PENSION,f=ns?.FORMS,s=ns?.SPECIALS,p=save?.pension;
- return !!(g&&g.S===save&&Array.isArray(save.mons)&&Array.isArray(p?.mons)&&Array.isArray(p?.eggs)&&p.mons.length<=4&&p.eggs.length<=4&&
+ return !!(g&&g.S===save&&Array.isArray(save.mons)&&Array.isArray(p?.mons)&&Array.isArray(p?.eggs)&&(p.mons.length<=4||c?.SUPPORT===2&&c.SLOTS===4&&p.mons.filter(x=>!x.sup).length<=4&&p.mons.filter(x=>x.sup).length<=2)&&p.eggs.length<=4&&
   c&&c.LAYS&&typeof c.LAYS==='object'&&!Array.isArray(c.LAYS)&&Array.isArray(c.SHINY_LOCK)&&c.SHINY_LOCK.length<=256&&
   c.SHINY_LOCK.every(x=>Number.isSafeInteger(x)&&x>0)&&Array.isArray(f?.LIST)&&
   ['canLay','famHead','famPool','famRoot','famPlaces','famFree','unplaced','isDup','homeKey','groupOf','regOf'].every(k=>typeof g[k]==='function')&&
@@ -119,6 +119,7 @@ function eggDetails(source){
 // 仅核实原生结果表达式、实际 RNG 闭包、训练家种子及概率函数；完全不执行源码。
 const EGG_RNG='const @base=@reg=>@cfg.SHINY_RATE,@salts=[24348,41597,15337,49222];function @hash(@text){let @a=1779033703^(@salts[0]<<16|@salts[1]),@b=3144134277^(@salts[2]<<16|@salts[3]);for(let @i=0;@i<@text.length;@i++){const @v=@text.charCodeAt(@i);@a=Math.imul(@a^@v,2654435761),@b=Math.imul(@b^@v,1597334677)}return @a=Math.imul(@a^@a>>>16,2246822507)^Math.imul(@b^@b>>>13,3266489909),@b=Math.imul(@b^@b>>>16,2246822507)^Math.imul(@a^@a>>>13,3266489909),(4294967296*(2097151&@b)+(@a>>>0))/9007199254740992}const @seed=()=>`${@save.trainer?.since??""}:${@save.trainer?.id??""}`,@rng=(@domain,@index,@sub=0)=>@hash(`${@seed()}|${@domain}|${@index}|${@sub}`);';
 const EGG_RATE='const @rate=@egg=>{const @r=@base(@egg.reg),@p=@egg.sp&&(+@egg.sp==2?@cfg.SHINY_PARENT_RATE:@cfg.SHINY_PARENT_RATE_OLD);return(@p?Math.max(@p,@r):@r)*(@egg.bx?@cfg.SHINY_BERRY_MULT:1)},';
+const EGG_RATE_SUPPORT=EGG_RATE.replace('SHINY_BERRY_MULT:1)},','SHINY_BERRY_MULT:1)*(@egg.sd||1)},');
 const HATCH_FORM='function @hatchForm(@egg){const @weather=@ns.WEATHER?.current(@ns.WEATHER.parkNode?.());return @list.find(@form=>@form.base===@egg&&@form.weather?.includes(@weather))?.id??@egg}';
 const FEMALE_FORM='const @femaleMap=Object.fromEntries(@list.filter(@entry=>@entry.female).map(@entry=>[@entry.base,@entry.id]));function @femaleHere(@egg,@key=null,@parent=null){const @variant=@femaleMap[@egg];return!@variant||@key==null||@parent!=null&&(@femaleMap[@parent]||@index[@parent]?.female)?@egg:(@ns.Game?.fixedRoll?.("female",@key,0)??1)<.5?@variant:@egg}';
 const ROLL_TEXT='(@domain,@index,@sub=0)=>@hash(`${@seed()}|${@domain}|${@index}|${@sub}`)';
@@ -128,12 +129,16 @@ function render(t,env){return t.replace(/@([a-zA-Z][a-zA-Z0-9]*)/g,(_,k)=>env[k]
 const ROAD_RNG=EGG_RNG.slice(EGG_RNG.indexOf(',@salts='));
 const WILD_NEXT='function @next(){return Number.isFinite(@save.wildN)||(@save.wildN=Math.max(0,Math.floor(+@save.stats?.battles||0))),@save.wildN++}';
 const WILD_RATE=',@rate=@reg=>Math.min(1,@config.SHINY_RATE*(@done(@reg)?2:1)),';
+function adventureExport(source,from=0){
+ const m=[...source.matchAll(/\.Adventure=\{(?:signaturesOf:[\w$]+,)?ensure:/g)];return m.length===1&&m[0].index>=from?m[0].index:-1;
+}
 function roadRng(source,dynamic=false){
  try{
   if(typeof source!=='string'||source.length>12000000)return null;
   const ex=exportsOf(source,['fixedRoll','nextWild','shinyRate','shinyDone']);if(!ex)return null;
   const i=source.indexOf('.Game={get S(){return'),body=source.slice(Math.max(0,i-100000),i),save=source.slice(i,i+160).match(/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)?.[1];
-  const ns=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');
+  const ns=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(')||
+    shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row,@config.BASE_STATS?.[@row.id]&&(@row.stats={...@row.stats,...@config.BASE_STATS[@row.id]});for(');
   const cfg=/SHINY_RATE:(1\/([1-9][0-9]{0,8})),SHINY_STAT_BONUS:/g,found=[...source.matchAll(cfg)];if(!save||!ns||found.length!==1)return null;
   const base=1/Number(found[0][2]);if(!dynamic&&base!==1/2048)return null;
   const rng=shape(body,ROAD_RNG,{bindings:{save,rng:ex.fixedRoll}}),next=shape(body,WILD_NEXT,{bindings:{save,next:ex.nextWild}}),rate=shape(body,WILD_RATE,{bindings:{config:ns.config,rate:ex.shinyRate,done:ex.shinyDone}});
@@ -148,7 +153,7 @@ function stageSource(source,withBinding=false){
   if(typeof source!=='string'||source.length>12000000)return null;
   const needle='.STAGE_ODDS.slice(0,',pos=source.indexOf(needle);
   if(pos<0||pos!==source.lastIndexOf(needle))return null;
-  const start=source.lastIndexOf('function(){const ',pos),end=source.indexOf('.Adventure={ensure:',pos);
+  const start=source.lastIndexOf('function(){const ',pos),end=adventureExport(source,pos);
   if(start<0||end<pos||end-pos>160000)return null;
   const body=source.slice(start,end),check=(t,bind={})=>shape(body,t,{bindings:bind});
   const ns=check('function(){const @cfg=@ns.CONFIG,@story=@ns.STORY,@game=@ns.Game,{rand:@rand,pick:@pick,random:@rng}=@game,');if(!ns)return null;
@@ -159,7 +164,7 @@ function stageSource(source,withBinding=false){
   // 亲缘有效地区、普通果子家乡图鉴与稀有度加成也必须沿用同一绑定。
   if(!check('const @valid=(@id,@ch)=>(@ns.FORMS?.baseOf(@id)??@id)<=(@story.regionOf(@ch??@adv()?.chapter??0)?.dex?.[1]??151),',{valid:e.valid,ns:ns.ns,story:ns.story})||
      !check('const @enabled=()=>!@adv().event&&!@adv().zone&&!@adv().league&&(!!@game.buff("rare")||@game.buffMult("dex")>1),@rare=@id=>{const @b=@game.buff("rare"),@cfgB=@b&&@cfg.BUFF_BERRIES[@b.key],@tier=@cfgB&&@game.tierOf(@id).key;return @cfgB?@cfgB.only?@tier===@cfgB.only?1:0:@tier===@cfgB.tier?@cfgB.mult:1:1},@mult=@id=>@enabled()?@rare(@id)*(@game.caughtHere(@id)?1:@game.buffMult("dex")):1;', {enabled:fruit.enabled,mult:fruit.mult,game:ns.game,cfg:ns.cfg}))return null;
-  const ex=source.slice(end,end+210).match(/^\.Adventure=\{ensure:[\w$]+,questStarts:[\w$]+,step:([\w$]+),tick:([\w$]+),/);
+  const ex=source.slice(end,end+210).match(/^\.Adventure=\{(?:signaturesOf:[\w$]+,)?ensure:[\w$]+,questStarts:[\w$]+,(?:placeIn:[\w$]+,)?step:([\w$]+),tick:([\w$]+),/);
   if(!ex)return null;
   const calls=check('const @step=()=>@ready()?@manual():[],@tick=()=>@ready()?@automatic():[];',{step:ex[1],tick:ex[2]});
   if(!calls)return null;
@@ -188,7 +193,7 @@ async function habitatSource(source,hash){
  try{
   const marker='.HABITATS?.[',at=source.indexOf(marker,1190000-300000);
   if(at<0||source.length>12000000)return null;
-  const end=source.indexOf('.Adventure={ensure:',at);
+  const end=adventureExport(source,at);
   if(end<at||end-at>150000)return null;
   const ex=source.slice(end,end+18000).match(/zonePool:([\w$]+),condsNow:[\w$]+,habitatKey:([\w$]+),spotToday:/);
   if(!ex)return null;
@@ -196,8 +201,8 @@ async function habitatSource(source,hash){
   if(start<0||at-start>8000||zone<at||zone-at>15000)return null;
   const key=source.slice(start+ex[2].length+1,at).match(/^([\w$]+=>[^,]{50,180}),/);
   if(!key)return null;
-  const digests=new Set(['88c7eae8a5d6a7ebb7eb23ece1664630690356483e1f24f698eaa02447d441fb','2991788295f813effa4c515d6a007f691dc1633fb0dbd2f2f451678224b0459a','99805c50852c196497d7b6ef2f252723be6ea50a15cbb57c7ba2e3de068a05d1','3b4a524dc1da57934cf1322acaac0267d7e92bb3b6475b5d2ae3612aee422794','5936793fab5136585d6a4e85d4c2e0969b137d4009cd87634d79e528dc314b55']);
-  for(const n of [1374,1375]){
+  const digests=new Set(['88c7eae8a5d6a7ebb7eb23ece1664630690356483e1f24f698eaa02447d441fb','2991788295f813effa4c515d6a007f691dc1633fb0dbd2f2f451678224b0459a','99805c50852c196497d7b6ef2f252723be6ea50a15cbb57c7ba2e3de068a05d1','3b4a524dc1da57934cf1322acaac0267d7e92bb3b6475b5d2ae3612aee422794','5936793fab5136585d6a4e85d4c2e0969b137d4009cd87634d79e528dc314b55','165b4a4cd075562376e04101613c22cf8fa5a71c02d3b22dd53e5f8b404d3da0','c49779244f31786de0d5720ad21d8e504770948c24d75cde230c27d2c1a4387e']);
+  for(const n of [1374,1375,1479]){
    if(digests.has(await hash(new TextEncoder().encode(source.slice(start,zone+n)))))return {key:ex[2],keyBody:key[1],zone:ex[1],zoneBody:source.slice(zone,zone+n)};
   }
   return null;
@@ -213,7 +218,7 @@ const chapterReference='1g0vk8.16o6gw5.1bdd8p1.1sc96rp.19tb83m.1l79xai.107r88b.1
 const regionReference={"kanto":"1403v3k","johto":"92jnhn","hoenn":"pnb00q","sinnoh":"ppfwaw","unova":"6t8yi7","kalos":"imtu3v"};
 function chapterMark(record,region=false){
  // open 是玩家跨区进度；外观/显示名不改变出没。未知业务字段仍会触发本地区待核。
- if(region){const {open,name,gen,color,...rules}=record;record=rules;}
+ if(region){const {open,name,gen,color,banner,...rules}=record;record=rules;}
  const text=plain(record);
  let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
  return (h>>>0).toString(36);
@@ -318,9 +323,10 @@ function encounterDataReader(){
  function matches(row,want,region=false){
   if(!row||!want)return false;
   try{const last=marks.get(row);
-   if(last?.unchanged())return last.mark===want;
+   const allowed=mark=>Array.isArray(want)?want.includes(mark):mark===want;
+   if(last?.unchanged())return allowed(last.mark);
    const unchanged=watchTable(row,12000),mark=chapterMark(row,region);
-   marks.set(row,{unchanged,mark});return mark===want;
+   marks.set(row,{unchanged,mark});return allowed(mark);
   }catch{return false;}
  }
  return ns=>{
@@ -332,7 +338,7 @@ function encounterDataReader(){
    for(let i=0;i<rs.length;i++){const r=field(rs,String(i)),key=field(r,'key');if(key&&Object.hasOwn(regionReference,key)&&matches(r,regionReference[key],true)){
     const open=field(r,'open');if(typeof open==='boolean'){regions.add(key);regionOpen[key]=open;}
    }}
-   for(let i=0;i<cs.length;i++){const c=field(cs,String(i));chapters.push(regions.has(field(c,'reg')||'kanto')&&matches(c,chapterReference[i]));}
+   for(let i=0;i<cs.length;i++){const c=field(cs,String(i));chapters.push(regions.has(field(c,'reg')||'kanto')&&matches(c,i===36?[chapterReference[i],'y26ut1']:chapterReference[i]));}
   }
   // 不按可变对象引用跳过重核；只在业务值变化时重新跨世界传表。
   const values=JSON.stringify([regionOpen,chapters]);
@@ -450,7 +456,8 @@ function captureSource(source,body,exports,bindings){
   !shape(body,'function @pity(@mon){const @p=@cfg.LEGEND_PITY,@zone=@adv().zone,@sp=@game.DEX[@mon.id];if(!@p||!@zone||@zone.elite||@zone.chroma||@mon.shiny||!(@sp.legendary||@sp.mythical))return 0;',{bindings:{pity:prob.pity,cfg:prob.cfg,adv:prob.adv,game:prob.game}}))return null;
  if(!shape(body,'@adv=()=>@game.S.adv',{bindings:{adv:prob.adv,game:prob.game}}))return null;
  const a=body.indexOf('function '+act[1]+'('),b=body.indexOf('}function ',a);if(a<0||b<a)return null;
- const fn=body.slice(a,b+1),roll=shape(fn,'const @ctx=@make(@mon),@ball=@override?.ball||@choose(@ctx);@game.S.stats.throws++;const @probability=@override?.prob??@prob(@ctx),@threshold=Math.pow(@probability,.25);let @i=0;const @draw=@mon.wk!=null&&!@override?@stream(@mon.wk,"wildcatch"):@random;for(;@i<4&&@draw()<@threshold;)@i++;const @success=@i===4,@event={type:"capture",',{bindings:{make:ex[2],prob:ex[1],game:prob.game}});
+ const fn=body.slice(a,b+1),roll=shape(fn,'const @ctx=@make(@mon),@ball=@override?.ball||@choose(@ctx);@game.S.stats.throws++;const @probability=@override?.prob??@prob(@ctx),@threshold=Math.pow(@probability,.25);let @i=0;const @draw=@mon.wk!=null&&!@override?@stream(@mon.wk,"wildcatch"):@random;for(;@i<4&&@draw()<@threshold;)@i++;const @success=@i===4,@event={type:"capture",',{bindings:{make:ex[2],prob:ex[1],game:prob.game}})||
+   shape(fn,'const @ctx=@make(@mon),@ball=@override?.ball||@choose(@ctx);@game.S.stats.throws++;const @probability=@override?.prob??@prob(@ctx),@threshold=Math.pow(@probability,.25);let @i=0;const @draw=@mon.wk!=null&&!@override?@stream(@mon.wk,"wildcatch"):@force||@adv().battle?.kind==="static"?@stream(@game.S.bossN=(+@game.S.bossN||0)+1,"bosscatch"):@random;for(;@i<4&&@draw()<@threshold;)@i++;const @success=@i===4,@event={type:"capture",',{bindings:{make:ex[2],prob:ex[1],game:prob.game,adv:prob.adv}});
  // 文案翻译不是投球规则变化。只标准化已知 captureSkip 原因位置的字符串。
  const guardBody=fn.replace(/(type:"captureSkip",reason:[\w$]+\()"([^"\\]|\\.){1,160}"(\),shiny:[\w$]+\.shiny\};const )/,'$1"Le PC est plein !"$3');
  if(!roll||!shape(guardBody,THROW_PREFIX,{prefix:true,bindings:{...roll,act:act[1],adv:prob.adv}})||
@@ -492,12 +499,12 @@ function captureRead(ns,p){
 function roadRateSource(source){
  try{
   const rng=roadRng(source,true);if(!rng)return null;
-  const pos=source.indexOf('.Adventure={ensure:');if(pos<0)return null;
+  const pos=adventureExport(source);if(pos<0)return null;
   const start=source.lastIndexOf('function(){const ',source.indexOf('.STAGE_ODDS.slice(0,')),end=pos;
   const body=source.slice(start,end),ns=shape(body,'function(){const @cfg=@ns.CONFIG,@story=@ns.STORY,@game=@ns.Game,{rand:@rand,pick:@pick,random:@rng}=@game,');
   const k=ns&&shape(body,'const @k=@roam||@adv.event||@adv.zone?null:@game.nextWild(),',{bindings:{game:ns.game}});
   if(!k||!shape(body,'const @shiny=@k!=null&&@game.fixedRoll("wild",@k)<Math.min(1,@game.shinyRate(@story.regionOf(@adv.chapter).key)*@game.buffMult("shiny")),@mon=@create(@spec.id,@spec.level,@shiny,',{bindings:{k:k.k,adv:k.adv,game:ns.game,story:ns.story}}))return null;
-  const ex=source.slice(end,end+210).match(/^\.Adventure=\{ensure:[\w$]+,questStarts:[\w$]+,step:([\w$]+),tick:([\w$]+),/);
+  const ex=source.slice(end,end+210).match(/^\.Adventure=\{(?:signaturesOf:[\w$]+,)?ensure:[\w$]+,questStarts:[\w$]+,(?:placeIn:[\w$]+,)?step:([\w$]+),tick:([\w$]+),/);
   const calls=ex&&shape(body,'const @step=()=>@ready()?@manual():[],@tick=()=>@ready()?@automatic():[];',{bindings:{step:ex[1],tick:ex[2]}});
   if(!calls)return null;
   const stage={rule:'ordinary-family-stage-v1',step:ex[1],stepBody:'()=>'+calls.ready+'()?'+calls.manual+'():[]',tick:ex[2],tickBody:'()=>'+calls.ready+'()?'+calls.automatic+'():[]'};
@@ -529,10 +536,10 @@ function eggOutcome(source){
   const ex=exportsOf(source,['fixedRoll','eggRate','hatchEgg']);if(!ex)return null;
   const i=source.indexOf('.Game={get S(){return'),body=source.slice(Math.max(0,i-100000),i);
   const save=source.slice(i,i+160).match(/^\.Game=\{get S\(\)\{return ([\w$]+)\}/)?.[1];if(!save)return null;
-  const nsStart=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');if(!nsStart)return null;
+  const nsStart=shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(')||shape(source,'function(){const @config=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row,@config.BASE_STATS?.[@row.id]&&(@row.stats={...@row.stats,...@config.BASE_STATS[@row.id]});for(');if(!nsStart)return null;
   const rng=shape(body,EGG_RNG,{bindings:{save,rng:ex.fixedRoll}});if(!rng||!shape(body,'=132,@cfg=@config.PENSION,',{bindings:{cfg:rng.cfg,config:nsStart.config}}))return null;
   const pension=[...source.matchAll(/PENSION:\{[^]*?\},BERRY_BADGES:/g)];if(pension.length!==1||pension[0][0].length>16000||!pension[0][0].includes('SHINY_RATE:1/512,SHINY_PARENT_RATE:1/16,SHINY_PARENT_RATE_OLD:.1,SHINY_BERRY:"belue-berry",SHINY_BERRY_MULT:2,')||!pension[0][0].includes('SHINY_LOCK:[490]'))return null;
-  const rate=shape(body,EGG_RATE,{bindings:{cfg:rng.cfg,base:rng.base,rate:ex.eggRate}}),
+  const rateBindings={cfg:rng.cfg,base:rng.base,rate:ex.eggRate},supportRate=shape(body,EGG_RATE_SUPPORT,{bindings:rateBindings}),rate=shape(body,EGG_RATE,{bindings:rateBindings})||supportRate,
    outcome=shape(body,OUTCOME,{bindings:{cfg:rng.cfg,rng:rng.rng,hash:rng.hash,rate:ex.eggRate}});
   if(!rate||!outcome)return null;
   const start=body.lastIndexOf('function '+ex.hatchEgg+'('),end=body.indexOf('function ',start+9);
@@ -546,7 +553,7 @@ function eggOutcome(source){
   if(!hatchForm||!femaleForm)return null;
   const hatchBlock=body.slice(start,end),suffix=shape(hatchBlock,'}const @trade=@config.ONLINE_TRADE;',{bindings:{config:nsStart.config}});if(!suffix)return null;
   const tail='const '+suffix.trade+'='+nsStart.config+'.ONLINE_TRADE;';if(!hatchBlock.endsWith(tail))return null;
-  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),rate:render(EGG_RATE,rate).slice(('const '+rate.rate+'=').length,-1),hatch:ex.hatchEgg,hatchText:hatchBlock.slice(0,-tail.length),hatchForm:render(HATCH_FORM,hatchForm),femaleHere:render(FEMALE_FORM,femaleForm).slice(render(FEMALE_FORM,femaleForm).indexOf('function '))});
+  return Object.freeze({save:'get S(){return '+save+'}',rng:render(ROLL_TEXT,rng),rate:render(supportRate?EGG_RATE_SUPPORT:EGG_RATE,rate).slice(('const '+rate.rate+'=').length,-1),...(supportRate?{supportRate:true}:{}),hatch:ex.hatchEgg,hatchText:hatchBlock.slice(0,-tail.length),hatchForm:render(HATCH_FORM,hatchForm),femaleHere:render(FEMALE_FORM,femaleForm).slice(render(FEMALE_FORM,femaleForm).indexOf('function '))});
  }catch{return null;}
 }
 function eggOutcomeRuntime(ns,p){
@@ -557,8 +564,8 @@ function eggOutcomeRuntime(ns,p){
   const save=g.S,t=save?.trainer,rng=g.fixedRoll,rate=g.eggRate;
   if(!t||!['string','number'].includes(typeof t.id)||!['string','number'].includes(typeof t.since)||!String(t.id)||!String(t.since))return false;
   for(const k of [0,17])for(const sub of [0,1])if(rng('egg',k,sub)!==seedHash(`${t.since}:${t.id}|egg|${k}|${sub}`))return false;
-  for(const sp of [undefined,1,2])for(const bx of [undefined,1]){
-   const egg=Object.freeze({id:1,reg:'kanto',sp,bx}),expected=(sp===2?1/16:sp===1?.1:1/512)*(bx?2:1);
+  for(const sp of [undefined,1,2])for(const bx of [undefined,1])for(const sd of p.supportRate?[undefined,1.03,1.3,1.6]:[undefined]){
+   const egg=Object.freeze({id:1,reg:'kanto',sp,bx,sd}),expected=(sp===2?1/16:sp===1?.1:1/512)*(bx?2:1)*(sd||1);
    if(rate(egg)!==expected)return false;
   }
   return g.S===save&&g.fixedRoll===rng&&g.eggRate===rate;
@@ -566,14 +573,15 @@ function eggOutcomeRuntime(ns,p){
 }
 function eggOutcomeRead(save,cfg,egg){
  try{
-  const p=cfg?.PENSION,trainer=save?.trainer;
+  const p=cfg?.PENSION,trainer=save?.trainer,sd=egg?.sd??1;
+  if(egg?.sd!=null&&(!Array.isArray(p?.SUPPORTS?.eggs?.v)||p.SUPPORT!==2||!Number.isFinite(sd)||sd<1||sd>2))return null;
   if(cfg?.SOLO!==true||!trainer||!['string','number'].includes(typeof trainer.id)||!['string','number'].includes(typeof trainer.since)||
    !String(trainer.id)||!String(trainer.since)||String(trainer.id).length>128||String(trainer.since).length>128||
    !Number.isSafeInteger(egg?.k)||egg.k<0||p.SHINY_RATE!==1/512||p.SHINY_PARENT_RATE!==1/16||p.SHINY_PARENT_RATE_OLD!==.1||p.SHINY_BERRY_MULT!==2||
    !Array.isArray(p.SHINY_LOCK)||p.SHINY_LOCK.length!==1||p.SHINY_LOCK[0]!==490||p.SHINY_LOCK.includes(egg.id)||egg.sp!=null&&![1,2].includes(egg.sp)||egg.bx!=null&&egg.bx!==1)return null;
   const input=`${trainer.since}:${trainer.id}|egg|${egg.k}|0`;
   const roll=seedHash(input),
-   rate=(egg.sp===2?p.SHINY_PARENT_RATE:egg.sp===1?p.SHINY_PARENT_RATE_OLD:p.SHINY_RATE)*(egg.bx?2:1);
+   rate=(egg.sp===2?p.SHINY_PARENT_RATE:egg.sp===1?p.SHINY_PARENT_RATE_OLD:p.SHINY_RATE)*(egg.bx?2:1)*sd;
   return roll<rate;
  }catch{return null;}
 }
@@ -620,7 +628,11 @@ function roadFamilyStock(ns,save){
 // 已审查原包 SHA-256: a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f
 // 浏览器缓存不可读时的局部只读证据；仍逐项比较原生函数文本、随机种子、实时配置和数据。
 const reviewedRoadProof={"roadRate":{"rng":{"save":"get S(){return l}","rng":"(o,z,Pe=0)=>Ur(`${Ji()}|${o}|${z}|${Pe}`)","next":"function Bi(){return Number.isFinite(l.wildN)||(l.wildN=Math.max(0,Math.floor(+l.stats?.battles||0))),l.wildN++}","rate":"o=>Math.min(1,a.SHINY_RATE*(ta(o)?2:1))","done":"ta","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"Yr","stepBody":"()=>sr()?Wn():[]","tick":"kr","tickBody":"()=>sr()?Mr():[]"},"capture":{"prob":"function os(u){const S=n.DEX[u.mon.id],Je=G().battle?.rate??(S.legendary||S.mythical?a.LEGENDARY_CAPTURE_RATE:null),ft=(Je!=null?Je/255:S.captureRate*a.CAPTURE_BONUS/255)+Ga(u.mon),Ve=n.buffMult(\"capture\");return Math.min(a.CAPTURE_MAX*Ve,ft*Ve)}","ctx":"function Ha(u){return{mon:u,level:u.level}}","act":"function hn(u,S=!1,Je=null){const ft=js();if(!S&&G().capture.on&&(n.isDup(u,ft)||n.overRoom(u,ft))){const en=n.receive({uid:u.uid,id:u.id,level:u.level,xp:0,shiny:u.shiny},{home:ft,room:!0,rise:rn(),caught:!0});return n.S.stats.caught++,n.tally(\"caught\",en.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:u.id,level:u.level,shiny:u.shiny,uid:u.uid},candy:en.dup}}if(!S&&!Ds(u))return null;if(!n.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:u.shiny};const Ve=Ha(u),ka=Je?.ball||xs(Ve);n.S.stats.throws++;const ua=Je?.prob??os(Ve),Na=Math.pow(ua,.25);let as=0;const fs=u.wk!=null&&!Je?pe(u.wk,\"wildcatch\"):bt;for(;as<4&&fs()<Na;)as++;const ks=as===4,ws={type:\"capture\",ball:ka,shakes:Math.min(3,as),success:ks,enemy:{id:u.id,level:u.level,shiny:u.shiny,uid:u.uid},prob:ua};if(ks){const en=G().nodes[G().node],h={uid:u.uid,id:u.id,level:u.level,xp:0,caughtAt:Date.now(),where:en?.where||en?.name,shiny:u.shiny};Number.isInteger(u.wk)&&(h.wk=u.wk);const f=n.receive(h,{home:ft,rise:rn(),caught:!0});ws.isNew=!!f.isNew,f.dup&&(ws.candy=f.dup),ws.inTeam=n.S.team.includes(h.uid),ws.where=h.where,ws.ch=G().chapter,n.S.stats.caught++,n.tally(\"caught\",h.reg);const m=G().battle;h.shiny&&m?.kind===\"wild\"&&!m.roam&&!m.megaRaid&&n.S.stats.shinyMet>(n.S.stats.shinyGot||0)&&(n.S.stats.shinyGot=(n.S.stats.shinyGot||0)+1),(h.shiny||n.isLegend(h.id))&&t.Cloud?.rush()}return ws}","buff":"(o,z=Aa())=>{const Pe=l.buffs?.[o];return Pe&&Pe.until>z&&a.BUFF_BERRIES[Pe.key]&&!(Pe.side===\"from\"&&l.link?.side===\"to\")?Pe:null}","mult":"o=>{const z=Ms(o);return z?a.BUFF_BERRIES[z.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"Yr","stepBody":"()=>sr()?Wn():[]","tick":"kr","tickBody":"()=>sr()?Mr():[]"},"roadHabitat":{"key":"M","keyBody":"u=>u?.habitat?u.habitat:u?.areas?.length?`${u.name}|${u.areas.join(\"+\")}`:u?.species?.length?`${u.name}|species`:null","zone":"ke","zoneBody":"function ke(u,S=G().chapter,Je=!1,ft=null,Ve=!1,ka=!1){const ua=at(u),Na=!ua&&u?.special&&u.pool&&u.pool.filter(h=>!h.when||h.when.some(f=>_e(u).has(f)));let as=ua?Tt(ua,u,S,ft):Na?.length?Na.map(h=>({...h,when:void 0})):u&&x(u)||(u&&u.areas?D(u.areas,S,u.lv):[]),fs=[];as.some(h=>h.w>0)?(!ua&&!Na?.length&&(as=b(as,u,S)),fs=Je?as.filter(h=>h.off):[],as=as.filter(h=>!h.off)):as=d(S),ka&&(as=Q(as,S));const ks=as.reduce((h,f)=>h+f.w,0)||1,ws={};for(const h of as){const f=ws[h.id]||(ws[h.id]={id:h.id,w:0,min:h.min,max:h.max,when:h.when});h.when||(f.when=void 0),f.w+=h.w,f.min=Math.min(f.min,h.min),f.max=Math.max(f.max,h.max)}if(Ve&&!u?.event)for(const h of Object.values(ws)){const f=$e(h.id,h.max,S),m=ka?ee(f):H(f,!0);if(m.length<2)continue;const g=h.w;for(const{id:w,p:v}of m){const $=ws[w]||(ws[w]={id:w,w:0,min:h.min,max:h.max,when:h.when,evolved:!0});w===h.id?$.w-=g*(1-v):($.w+=g*v,$.min=Math.min($.min,h.min),$.max=Math.max($.max,h.max))}}const en=Object.values(ws).filter(h=>h.w>1e-9).map(h=>({...h,id:t.FORMS?.vivillonHere?.(h.id)??h.id,pct:h.w/ks,on:!0,boost:ka&&He(h.id)>1})).sort((h,f)=>f.pct-h.pct);for(const h of fs){const f=h.wOn/(ks+h.wOn),m=Ve&&!u?.event?H($e(h.id,h.max,S),!0):[{id:h.id,p:1}];for(const g of m)!ws[g.id]&&!en.some(w=>w.id===g.id)&&en.push({id:g.id,min:h.min,max:h.max,when:h.when,on:!1,pct:f*g.p,evolved:g.id!==h.id||void 0})}return en}"},"roadRngRead":{"save":"get S(){return l}","rng":"(o,z,Pe=0)=>Ur(`${Ji()}|${o}|${z}|${Pe}`)","next":"function Bi(){return Number.isFinite(l.wildN)||(l.wildN=Math.max(0,Math.floor(+l.stats?.battles||0))),l.wildN++}","rate":"o=>Math.min(1,a.SHINY_RATE*(ta(o)?2:1))","done":"ta","base":0.00048828125}};
-function reviewedRoad(build){return build==='a1d85fb417'?JSON.parse(JSON.stringify(reviewedRoadProof)):null;}
+// 已审查原包 SHA-256: 279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b
+const reviewedRoad640={"roadRate":{"rng":{"save":"get S(){return E}","rng":"(M,B,i=0)=>Sl(`${Bl()}|${M}|${B}|${i}`)","next":"function Xl(){return Number.isFinite(E.wildN)||(E.wildN=Math.max(0,Math.floor(+E.stats?.battles||0))),E.wildN++}","rate":"M=>Math.min(1,n.SHINY_RATE*(Xs(M)?2:1))","done":"Xs","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"Oi","stepBody":"()=>Fl()?Uo():[]","tick":"gi","tickBody":"()=>Fl()?Fi():[]"},"capture":{"prob":"function Lr(R){const K=S.DEX[R.mon.id],nt=I().battle?.rate??(K.legendary||K.mythical?n.LEGENDARY_CAPTURE_RATE:null),Ht=(nt!=null?nt/255:K.captureRate*n.CAPTURE_BONUS/255)+dr(R.mon),Et=S.buffMult(\"capture\");return Math.min(n.CAPTURE_MAX*Et,Ht*Et)}","ctx":"function nr(R){return{mon:R,level:R.level}}","act":"function Ri(R,K=!1,nt=null){const Ht=bi();if(!K&&I().capture.on&&(S.isDup(R,Ht)||S.overRoom(R,Ht))){const qs=S.receive({uid:R.uid,id:R.id,level:R.level,xp:0,shiny:R.shiny},{home:Ht,room:!0,rise:ci(),caught:!0});return S.S.stats.caught++,S.tally(\"caught\",qs.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},candy:qs.dup}}if(!K&&!Ii(R))return null;if(!S.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:R.shiny};const Et=nr(R),Ea=nt?.ball||Vr(Et);S.S.stats.throws++;const Ga=nt?.prob??Lr(Et),Oa=Math.pow(Ga,.25);let vn=0;const Cn=R.wk!=null&&!nt?Re(R.wk,\"wildcatch\"):K||I().battle?.kind===\"static\"?Re(S.S.bossN=(+S.S.bossN||0)+1,\"bosscatch\"):jt;for(;vn<4&&Cn()<Oa;)vn++;const os=vn===4,fs={type:\"capture\",ball:Ea,shakes:Math.min(3,vn),success:os,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},prob:Ga};if(os){const qs=I().nodes[I().node],Ka={uid:R.uid,id:R.id,level:R.level,xp:0,caughtAt:Date.now(),where:qs?.where||qs?.name,shiny:R.shiny};Number.isInteger(R.wk)&&(Ka.wk=R.wk);const no=S.receive(Ka,{home:Ht,rise:ci(),caught:!0});fs.isNew=!!no.isNew,no.dup&&(fs.candy=no.dup),fs.inTeam=S.S.team.includes(Ka.uid),fs.where=Ka.where,fs.ch=I().chapter,S.S.stats.caught++,S.tally(\"caught\",Ka.reg);const Jo=I().battle;Ka.shiny&&Jo?.kind===\"wild\"&&!Jo.roam&&!Jo.megaRaid&&S.S.stats.shinyMet>(S.S.stats.shinyGot||0)&&(S.S.stats.shinyGot=(S.S.stats.shinyGot||0)+1),(Ka.shiny||S.isLegend(Ka.id))&&t.Cloud?.rush()}return fs}","buff":"(M,B=Pe())=>{const i=E.buffs?.[M];return i&&i.until>B&&n.BUFF_BERRIES[i.key]&&!(i.side===\"from\"&&E.link?.side===\"to\")?i:null}","mult":"M=>{const B=xt(M);return B?n.BUFF_BERRIES[B.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"Oi","stepBody":"()=>Fl()?Uo():[]","tick":"gi","tickBody":"()=>Fl()?Fi():[]"},"roadHabitat":{"key":"w","keyBody":"R=>R?.habitat?R.habitat:R?.areas?.length?`${R.name}|${R.areas.join(\"+\")}`:R?.species?.length?`${R.name}|species`:null","zone":"ie","zoneBody":"function ie(R,K=I().chapter,nt=!1,Ht=null,Et=!1,Ea=!1){const Ga=Ie(R),Oa=!Ga&&R?.special&&R.pool&&R.pool.filter(Ka=>!Ka.when||Ka.when.some(no=>xe(R).has(no)));let vn=Ga?Je(Ga,R,K,Ht):Oa?.length?Oa.map(Ka=>({...Ka,when:void 0})):R&&D(R)||(R&&R.areas?L(R.areas,K,R.lv):[]),Cn=[];vn.some(Ka=>Ka.w>0)?(!Ga&&!Oa?.length&&(vn=A(vn,R,K)),Cn=nt?vn.filter(Ka=>Ka.off):[],vn=vn.filter(Ka=>!Ka.off)):vn=H(K),Ea&&(vn=Ve(vn,K));const os=vn.reduce((Ka,no)=>Ka+no.w,0)||1,fs={};for(const Ka of vn){const no=fs[Ka.id]||(fs[Ka.id]={id:Ka.id,w:0,min:Ka.min,max:Ka.max,when:Ka.when});Ka.when||(no.when=void 0),no.w+=Ka.w,no.min=Math.min(no.min,Ka.min),no.max=Math.max(no.max,Ka.max)}if(Et&&!R?.event)for(const Ka of Object.values(fs)){const no=ye(Ka.id,Ka.max,K),Jo=Ea?Y(no):pe(no,!0);if(Jo.length<2)continue;const Po=Ka.w;for(const{id:Rr,p:xs}of Jo){const wo=fs[Rr]||(fs[Rr]={id:Rr,w:0,min:Ka.min,max:Ka.max,when:Ka.when,evolved:!0});Rr===Ka.id?wo.w-=Po*(1-xs):(wo.w+=Po*xs,wo.min=Math.min(wo.min,Ka.min),wo.max=Math.max(wo.max,Ka.max))}}const qs=Object.values(fs).filter(Ka=>Ka.w>1e-9).map(Ka=>({...Ka,id:t.FORMS?.vivillonHere?.(Ka.id)??Ka.id,pct:Ka.w/os,on:!0,boost:Ea&&pt(Ka.id)>1})).sort((Ka,no)=>no.pct-Ka.pct);for(const Ka of Cn){const no=Ka.wOn/(os+Ka.wOn),Jo=Et&&!R?.event?pe(ye(Ka.id,Ka.max,K),!0):[{id:Ka.id,p:1}];for(const Po of Jo)!fs[Po.id]&&!qs.some(Rr=>Rr.id===Po.id)&&qs.push({id:Po.id,min:Ka.min,max:Ka.max,when:Ka.when,on:!1,pct:no*Po.p,evolved:Po.id!==Ka.id||void 0})}return qs}"},"roadRngRead":{"save":"get S(){return E}","rng":"(M,B,i=0)=>Sl(`${Bl()}|${M}|${B}|${i}`)","next":"function Xl(){return Number.isFinite(E.wildN)||(E.wildN=Math.max(0,Math.floor(+E.stats?.battles||0))),E.wildN++}","rate":"M=>Math.min(1,n.SHINY_RATE*(Xs(M)?2:1))","done":"Xs","base":0.00048828125}};
+// 已审查原包 SHA-256: 95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336
+const reviewedRoad640Hotfix={"roadRate":{"rng":{"save":"get S(){return E}","rng":"(n,m,L=0)=>nl(`${Rc()}|${n}|${m}|${L}`)","next":"function Ll(){return Number.isFinite(E.wildN)||(E.wildN=Math.max(0,Math.floor(+E.stats?.battles||0))),E.wildN++}","rate":"n=>Math.min(1,s.SHINY_RATE*(js(n)?2:1))","done":"js","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"Oi","stepBody":"()=>Al()?Ao():[]","tick":"bi","tickBody":"()=>Al()?Fi():[]"},"capture":{"prob":"function fi(R){const U=S.DEX[R.mon.id],ot=O().battle?.rate??(U.legendary||U.mythical?s.LEGENDARY_CAPTURE_RATE:null),Ut=(ot!=null?ot/255:U.captureRate*s.CAPTURE_BONUS/255)+ii(R.mon),Pt=S.buffMult(\"capture\");return Math.min(s.CAPTURE_MAX*Pt,Ut*Pt)}","ctx":"function ei(R){return{mon:R,level:R.level}}","act":"function qr(R,U=!1,ot=null){const Ut=xr();if(!U&&O().capture.on&&(S.isDup(R,Ut)||S.overRoom(R,Ut))){const Ds=S.receive({uid:R.uid,id:R.id,level:R.level,xp:0,shiny:R.shiny},{home:Ut,room:!0,rise:zr(),caught:!0});return S.S.stats.caught++,S.tally(\"caught\",Ds.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},candy:Ds.dup}}if(!U&&!kr(R))return null;if(!S.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:R.shiny};const Pt=ei(R),Ea=ot?.ball||Ri(Pt);S.S.stats.throws++;const Da=ot?.prob??fi(Pt),Oa=Math.pow(Da,.25);let kn=0;const Tn=R.wk!=null&&!ot?Se(R.wk,\"wildcatch\"):U||O().battle?.kind===\"static\"?Se(S.S.bossN=(+S.S.bossN||0)+1,\"bosscatch\"):qt;for(;kn<4&&Tn()<Oa;)kn++;const ts=kn===4,cs={type:\"capture\",ball:Ea,shakes:Math.min(3,kn),success:ts,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},prob:Da};if(ts){const Ds=O().nodes[O().node],Xa={uid:R.uid,id:R.id,level:R.level,xp:0,caughtAt:Date.now(),where:Ds?.where||Ds?.name,shiny:R.shiny};Number.isInteger(R.wk)&&(Xa.wk=R.wk);const eo=S.receive(Xa,{home:Ut,rise:zr(),caught:!0});cs.isNew=!!eo.isNew,eo.dup&&(cs.candy=eo.dup),cs.inTeam=S.S.team.includes(Xa.uid),cs.where=Xa.where,cs.ch=O().chapter,S.S.stats.caught++,S.tally(\"caught\",Xa.reg);const _o=O().battle;Xa.shiny&&_o?.kind===\"wild\"&&!_o.roam&&!_o.megaRaid&&S.S.stats.shinyMet>(S.S.stats.shinyGot||0)&&(S.S.stats.shinyGot=(S.S.stats.shinyGot||0)+1),(Xa.shiny||S.isLegend(Xa.id))&&t.Cloud?.rush()}return cs}","buff":"(n,m=Ie())=>{const L=E.buffs?.[n];return L&&L.until>m&&s.BUFF_BERRIES[L.key]&&!(L.side===\"from\"&&E.link?.side===\"to\")?L:null}","mult":"n=>{const m=Rt(n);return m?s.BUFF_BERRIES[m.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"Oi","stepBody":"()=>Al()?Ao():[]","tick":"bi","tickBody":"()=>Al()?Fi():[]"},"roadHabitat":{"key":"k","keyBody":"R=>R?.habitat?R.habitat:R?.areas?.length?`${R.name}|${R.areas.join(\"+\")}`:R?.species?.length?`${R.name}|species`:null","zone":"oe","zoneBody":"function oe(R,U=O().chapter,ot=!1,Ut=null,Pt=!1,Ea=!1){const Da=Oe(R),Oa=!Da&&R?.special&&R.pool&&R.pool.filter(Xa=>!Xa.when||Xa.when.some(eo=>Le(R).has(eo)));let kn=Da?at(Da,R,U,Ut):Oa?.length?Oa.map(Xa=>({...Xa,when:void 0})):R&&Z(R)||(R&&R.areas?I(R.areas,U,R.lv):[]),Tn=[];kn.some(Xa=>Xa.w>0)?(!Da&&!Oa?.length&&(kn=q(kn,R,U)),Tn=ot?kn.filter(Xa=>Xa.off):[],kn=kn.filter(Xa=>!Xa.off)):kn=F(U),Ea&&(kn=Be(kn,U));const ts=kn.reduce((Xa,eo)=>Xa+eo.w,0)||1,cs={};for(const Xa of kn){const eo=cs[Xa.id]||(cs[Xa.id]={id:Xa.id,w:0,min:Xa.min,max:Xa.max,when:Xa.when});Xa.when||(eo.when=void 0),eo.w+=Xa.w,eo.min=Math.min(eo.min,Xa.min),eo.max=Math.max(eo.max,Xa.max)}if(Pt&&!R?.event)for(const Xa of Object.values(cs)){const eo=ke(Xa.id,Xa.max,U),_o=Ea?z(eo):ue(eo,!0);if(_o.length<2)continue;const Mo=Xa.w;for(const{id:Or,p:ms}of _o){const ho=cs[Or]||(cs[Or]={id:Or,w:0,min:Xa.min,max:Xa.max,when:Xa.when,evolved:!0});Or===Xa.id?ho.w-=Mo*(1-ms):(ho.w+=Mo*ms,ho.min=Math.min(ho.min,Xa.min),ho.max=Math.max(ho.max,Xa.max))}}const Ds=Object.values(cs).filter(Xa=>Xa.w>1e-9).map(Xa=>({...Xa,id:t.FORMS?.vivillonHere?.(Xa.id)??Xa.id,pct:Xa.w/ts,on:!0,boost:Ea&&ht(Xa.id)>1})).sort((Xa,eo)=>eo.pct-Xa.pct);for(const Xa of Tn){const eo=Xa.wOn/(ts+Xa.wOn),_o=Pt&&!R?.event?ue(ke(Xa.id,Xa.max,U),!0):[{id:Xa.id,p:1}];for(const Mo of _o)!cs[Mo.id]&&!Ds.some(Or=>Or.id===Mo.id)&&Ds.push({id:Mo.id,min:Xa.min,max:Xa.max,when:Xa.when,on:!1,pct:eo*Mo.p,evolved:Mo.id!==Xa.id||void 0})}return Ds}"},"roadRngRead":{"save":"get S(){return E}","rng":"(n,m,L=0)=>nl(`${Rc()}|${n}|${m}|${L}`)","next":"function Ll(){return Number.isFinite(E.wildN)||(E.wildN=Math.max(0,Math.floor(+E.stats?.battles||0))),E.wildN++}","rate":"n=>Math.min(1,s.SHINY_RATE*(js(n)?2:1))","done":"js","base":0.00048828125}};
+function reviewedRoad(build){const p=build==='a1d85fb417'?reviewedRoadProof:build==='279cf4dacc'?reviewedRoad640:build==='95b6422fe0'?reviewedRoad640Hotfix:null;return p?JSON.parse(JSON.stringify(p)):null;}
 const api=Object.freeze({roadFamilyStock,reviewedRoad,taste,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

@@ -7,7 +7,9 @@ const reviewed=new Set([
  'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
  'a8d6877e98abb0276c9a0520c0fdcd29f847709432fad74938eeda8596b06623',
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
- 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171'
+ 'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171',
+ '279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b',
+ '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
 ]);
 const src=f=>Function.prototype.toString.call(f);
 function sourceProof(source,sha){
@@ -77,5 +79,21 @@ function create(env){
  }
  return {handle};
 }
-root.PCG_NATIVE_LEGEND_DEPART=Object.freeze({sourceProof,refs,runtime,create});
+// 阿尔宙斯后续场次只读取原生已在捕获的关卡、期号、属性和同一落盘记录。
+function worldChromaPhase(ns,s){
+ try{
+  const g=ns.Game,z=s.adv?.zone,f=s.wb?.fight,foe=z?.foe,w=ns.WorldBoss?.state?.(),L=ns.LegendZones;
+  if(g.S!==s||z?.id!==493||z.elite!==5||z.chroma!==2||z.won||L?.get?.(493)?.wb!==true||
+    !Number.isSafeInteger(foe)||!Number.isSafeInteger(f?.n)||f.n<=0||!Number.isSafeInteger(f.s2)||f.s2<=0||
+    w?.phase!=='capture'||w.n!==f.n||w.second?.fallAt!==f.s2||ns.WorldBoss.shinyId?.(w)!==foe||
+    JSON.stringify(f.types??null)!==JSON.stringify(w.second.types??null)||L.chromaStage(493,foe)!==2||
+    s.adv.nodes?.filter(n=>n?.type==='static'&&n.zone===493&&n.id===foe&&n.chroma===2&&n.elite===5&&n.shiny===true).length!==1)return null;
+  const m=s.elite?.[foe]?.cx;
+  if(m?.ed===f.n&&(m.uid!=null||m.caught!=null)||m?.ed!=null&&(!Number.isSafeInteger(m.ed)||m.ed<1||m.ed>f.n)||
+    m?.tries!=null&&(!Number.isSafeInteger(m.tries)||m.tries<0)||m?.won!=null&&!Number.isSafeInteger(m.won))return null;
+  return {id:493,foe,tick:s.lastTick,forms:false,worldChroma:true,edition:f.n,secondFall:f.s2,
+    types:f.types??null,recordEdition:m?.ed??null,tries:m?.tries??0,won:m?.won??null};
+ }catch{return null;}
+}
+root.PCG_NATIVE_LEGEND_DEPART=Object.freeze({sourceProof,refs,runtime,create,worldChromaPhase});
 })(typeof window!=='undefined'?window:globalThis);

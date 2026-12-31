@@ -30,7 +30,7 @@
         (Array.isArray(p.gift.items)||Array.isArray(p.gift.choices))))return false;
     }
     if(adv.tower){
-      if(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c))return false;
+      if(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c,namespace.CONFIG?.PENSION))return false;
       const kind=adv.tower.kind??'tower',run=save[kind]?.run;
       const ids=run.mons.map(m=>m.uid),sources=run.mons.map(m=>m.src);
       if(new Set(ids).size!==ids.length||new Set(sources).size!==sources.length||sources.some(u=>!uid(u)||/^(?:c|t|f):/.test(u))||
@@ -47,7 +47,7 @@
     if(adv.reward||adv.pending&&!nativeVerified)return '等待捕获或奖励结算';
     if(nativeVerified){if(!nativeActivity(c,namespace))return '等待原生活动与队伍身份核实';}
     else {
-      if(adv.tower&&(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c)))return '等待塔内队伍或楼层结算';
+      if(adv.tower&&(adv.event||adv.zone||adv.league||!root.PCG_NURSERY_CYCLE?.independentTower(c,namespace.CONFIG?.PENSION)))return '等待塔内队伍或楼层结算';
       const b=adv.battle;
       if(b){
         const special=['roam','roamer','megaRaid','boss','raid','special','phenom','static'];
@@ -113,7 +113,7 @@
       const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
       // 原生塔商店购买回调本身会 App.refresh()，即使商店已打开也不是无干扰接口。
       if(root.PCG_PAGE_POLICY?.strict()===true)return {bp:t.bp,prices,reason:'保持当前页面：请手动补买方块，现有方块可直接喂食'};
-      if(e.build==='nature-local-v1'&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
+      if(['nature-local-v1','nature-640-local-v1'].includes(e.build)&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
       if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
       if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
       const week=ns.Tower.weekKey?.();
@@ -171,7 +171,7 @@
       if(raw.purchaseCaps!=null&&(!P().validCaps(raw.purchaseCaps)||Object.keys(raw.purchaseCaps).some(k=>k!==P().RAINBOW&&k!==P().ITEM[cfg?.target?.up])))return fail('购买授权无效');if(!cfg||!e||!rules(e)||cfg.scope!==e.scope)return fail('当前账号或原生规则未确认');
       if(!e.build)return fail(e.unsafeReason||'性格培养尚未核实当前游戏版本');
       const purchasePaused=Object.keys(raw.purchaseCaps||{}).length>0&&!e.purchaseVerified;
-      if(purchasePaused&&e.build!=='nature-local-v1')return fail('原生方块购买规则待核实；现有库存仍可培养');
+      if(purchasePaused&&!['nature-local-v1','nature-640-local-v1'].includes(e.build))return fail('原生方块购买规则待核实；现有库存仍可培养');
       if(!e.sourceReady||!liveLock())return fail(e.unsafeReason||'等待游戏同步',true);
       const current=resolve(e,cfg.uid);if(!current||!stock(e)||cfg.id!=null&&cfg.id!==current.mon.id||cfg.target.topUpStat&&cfg.allowRainbow)return fail('目标须为当前自有可喂食精灵');
       grant={id:request.arm,expires:t+8*3600000,cfg:{enabled:true,scope:cfg.scope,uid:cfg.uid,id:current.mon.id,target:clone(cfg.target),
@@ -200,7 +200,7 @@
     function purchase(request,c,e,before,intent,cfg){
       if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
-      const local=e.build==='nature-local-v1',control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
+      const local=['nature-local-v1','nature-640-local-v1'].includes(e.build),control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
       if(root.PCG_PAGE_POLICY?.strict()===true)return fail('保持当前页面，不自动打开或重绘对战塔商店',true);
       if(local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);

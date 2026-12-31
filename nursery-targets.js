@@ -88,7 +88,14 @@
   };
   const isShiny=e=>e?.exactForm===true&&['shiny','predicted-shiny'].includes(e.shinyState);
   const isConfirmed=e=>e?.shinyState==='shiny'||e?.shinyState==='ordinary';
-  const snapshotEggs=b=>Array.isArray(b?.eggs)&&b.eggs.length<=4&&b.eggs.every(e=>uid(e?.uid)&&id(e.id))&&new Set(b.eggs.map(e=>e.uid)).size===b.eggs.length;
+  // 双胞胎是同一物理蛋位内两个独立的个体/序号。余量和账本按逻辑蛋计数，蛋位容量仍按原生四槽。
+  function logicalEggs(b){
+    if(!Array.isArray(b?.eggs)||b.eggs.length>4)return null;
+    const rows=[];for(const e of b.eggs){if(!uid(e?.uid)||!id(e.id))return null;rows.push(e);
+      if(Object.hasOwn(e,'twin')){const t=e.twin;if(!uid(t?.uid)||!id(t.id)||!int(t.eggIndex)||t.uid===e.uid||t.eggIndex===e.eggIndex||Object.hasOwn(t,'twin'))return null;rows.push(t);}}
+    return new Set(rows.map(e=>e.uid)).size===rows.length?rows:null;
+  }
+  const snapshotEggs=b=>logicalEggs(b)!==null;
   // Shared by the planner's initial quota and the actual ledger adoption; existing eggs count
   // towards a new task only when the ledger can watch that exact species/family/egg sequence.
   function watchableEgg(e,t,b){
@@ -99,7 +106,7 @@
     const next=JSON.parse(JSON.stringify(record)),goals=config?.targets||[];
     next.goals=goals.map(t=>next.goals.find(g=>g.id===t.id&&(g.task??null)===(t.task??null))||{id:t.id,...(t.task!==undefined?{task:t.task}:{}),acquired:[],watch:[],mismatch:false,expected:null});
     if(!snapshotEggs(b))return next;
-    const live=new Map(b.eggs.map(e=>[e.uid,e])),seen=new Set(next.goals.flatMap(g=>[...g.acquired,...g.watch.map(w=>w.uid)]));
+    const eggs=logicalEggs(b),live=new Map(eggs.map(e=>[e.uid,e])),seen=new Set(next.goals.flatMap(g=>[...g.acquired,...g.watch.map(w=>w.uid)]));
     const owned=new Map((Array.isArray(b.ownedMatches)?b.ownedMatches:[]).filter(m=>uid(m?.uid)&&id(m.id)&&m.shiny===true).map(m=>[m.uid,m]));
     const checked=new Set(Array.isArray(b.watchedUids)?b.watchedUids:[]);
     for(const g of next.goals){
@@ -114,7 +121,7 @@
       g.watch=remain;
       const t=goals.find(t=>t.id===g.id);
       if(g.expected){
-        const actual=b.eggs.find(e=>e.eggIndex===g.expected.eggIndex);
+        const actual=eggs.find(e=>e.eggIndex===g.expected.eggIndex);
         if(actual){if(actual.exactForm&&(actual.id!==g.id||['ordinary','predicted-ordinary'].includes(actual.shinyState)))g.mismatch=true;g.expected=null;}
         else if(int(b.eggIndex)&&b.eggIndex!==g.expected.eggIndex)g.expected=null;
       }
@@ -123,7 +130,7 @@
         const o=b.opportunities?.find(o=>o.uid===b.actualParentUid&&o.eggId===g.id&&freshOp(o)&&o.shiny===true);
         if(o)g.expected={eggIndex:b.eggIndex,parentUid:o.uid};
       }
-      for(const e of b.eggs){if(liveObtained+g.watch.length>=t.quantity)break;
+      for(const e of eggs){if(liveObtained+g.watch.length>=t.quantity)break;
         if(!seen.has(e.uid)&&watchableEgg(e,t,b)){g.watch.push({uid:e.uid,eggIndex:e.eggIndex,predicted:e.shinyState==='predicted-shiny'});seen.add(e.uid);}
       }
     }
@@ -138,9 +145,9 @@
     if(!caps.length||!uid(caps[0].capacity.familyKey)||!caps.every(o=>o.capacity.familyKey===caps[0].capacity.familyKey&&o.capacity.remaining===caps[0].capacity.remaining))return null;
     const c=caps[0].capacity,g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null));
     const own=new Set(g?.watch.map(w=>w.uid)||[]),seenAll=new Set(record?.goals.flatMap(x=>[...x.acquired,...x.watch.map(w=>w.uid)])||b.watchedUids||[]);
-    const shinyEggs=b.eggs.filter(e=>['shiny','predicted-shiny'].includes(e.shinyState));
+    const eggs=logicalEggs(b),shinyEggs=eggs.filter(e=>['shiny','predicted-shiny'].includes(e.shinyState));
     // A reported shiny without identifiable family may occupy this family. Never guess.
-    if(shinyEggs.some(e=>!uid(e.familyKey))||b.eggs.some(e=>e.shinyState==='unknown'&&(!uid(e.familyKey)||e.familyKey===c.familyKey)))return null;
+    if(shinyEggs.some(e=>!uid(e.familyKey))||eggs.some(e=>e.shinyState==='unknown'&&(!uid(e.familyKey)||e.familyKey===c.familyKey)))return null;
     const pending=shinyEggs.filter(e=>e.familyKey===c.familyKey),reserved=pending.filter(e=>own.has(e.uid)).length;
     const adoptable=pending.filter(e=>own.has(e.uid)||!seenAll.has(e.uid)&&watchableEgg(e,t,b)).length;
     // 原生家族池包含当前实际持有/在途占位的个体。历史获蛋记录不等于仍持有；
@@ -199,7 +206,7 @@
     return result;
   }
   function progress(record,config,b,known=true){
-    const goals=config?.targets||[],eggs=Array.isArray(b?.eggs)?b.eggs:[];
+    const goals=config?.targets||[],eggs=logicalEggs(b)||[];
     return goals.map(t=>{
       const g=record?.goals.find(x=>x.id===t.id&&(x.task??null)===(t.task??null)),reserved=g?.watch.filter(w=>eggs.some(e=>e.uid===w.uid)).length??0;
       const cap=capacityForGoal(t,b,record),obtained=cap?.obtained??g?.acquired.length??0,maxQuantity=cap?.maxQuantity??null,remaining=Math.max(0,Math.min(t.quantity-obtained-reserved,cap?.actualAvailable??0));
@@ -210,7 +217,7 @@
   function validProgress(rows,config){
     const goals=config?.targets||[];
     return Array.isArray(rows)&&rows.length===goals.length&&new Set(rows.map(p=>p?.id)).size===rows.length&&rows.every(p=>
-      goals.some(t=>t.id===p.id&&int(p.remaining)&&p.remaining<=Math.max(0,t.quantity-(int(p.obtained)?p.obtained:0)-(int(p.reserved)?p.reserved:0)))&&int(p.obtained)&&int(p.reserved)&&p.reserved<=4&&
+      goals.some(t=>t.id===p.id&&int(p.remaining)&&p.remaining<=Math.max(0,t.quantity-(int(p.obtained)?p.obtained:0)-(int(p.reserved)?p.reserved:0)))&&int(p.obtained)&&int(p.reserved)&&p.reserved<=8&&
       (p.maxQuantity===null||int(p.maxQuantity))&&typeof p.unknown==='boolean'&&typeof p.mismatch==='boolean');
   }
   function createLedger(storage,keyFor){

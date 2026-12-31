@@ -144,3 +144,22 @@ test('满级占位取回只写入可证明的同账号单次日志，其他名�
  const recovered=await fixture(a.memory).service.inspect(scope,q,[],'auto');assert.equal(recovered.pending.id,p.id);assert.equal(recovered.pending.intent.reason,'completed-blocker');
  await assert.rejects(a.service.prepare(scope,r.session,intent,snap));
 });
+
+test('新版同槽双胞胎与辅助位证据在调用前持久保留，缺证不准备',async()=>{
+ const a=fixture(),r=await a.service.enable(scope,queue,true),C=require('../nursery-cycle.js');
+ const snap={scope,observedAt:1000,collectOnly:true,supportUids:['sup'],residents:[{uid:'x',level:50,id:1,ditto:false,singleGroup:null,groupKnown:true}],candidates:[],hatched:3,eggs:[{uid:'egg',ready:true,disposition:'collect',twinUid:'twin'}],cap:4,online:true,activeTab:true,sourceReady:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,nativeActionIdle:true,settlementIdle:true};
+ const i=C.plan({scope,enabled:true,queue,parents:[],collectEggs:true,mode:'train'},snap,1000);
+ assert.equal(i.kind,'collect');await assert.rejects(a.service.prepare(scope,r.session,{...i,supportUids:[]},snap));
+ const p=await a.service.prepare(scope,r.session,i,snap);assert.equal(p.intent.twinUid,'twin');assert.deepEqual(p.intent.supportUids,['sup']);assert.deepEqual(p.before.supportUids,['sup']);
+ assert.equal((await fixture(a.memory).service.inspect(scope,queue)).pending.intent.twinUid,'twin');
+ await assert.rejects(a.service.prepare(scope,r.session,i,snap));
+});
+
+test('新版催产持久日志绑定辅助位及蛋事件，刷新时不可重放未核实消费',async()=>{
+ require('../nursery-targets.js');const C=require('../nursery-cycle.js'),F=require('../nursery-feed.js'),a=fixture(),parents=[{uid:'d',manualDitto:true},{uid:'p'}],feed=F.normalize({enabled:true,fruits:{'berry-oran':1}}),config={scope,enabled:true,queue:[],parents,mode:'breed',collectEggs:false,feed};
+ const p={uid:'p',id:4,level:100,ditto:false,singleGroup:null,groupKnown:true},d={uid:'d',id:132,level:100,ditto:true,singleGroup:null,groupKnown:true},snap={scope,observedAt:10,collectOnly:true,guestReady:true,supportUids:['d'],supportSlots:2,supportGroups:[d],layerUids:['p'],residents:[p],candidates:[],hatched:0,eggs:[],cap:4,eggCap:4,switchSafe:true,online:true,activeTab:true,sourceReady:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,nativeActionIdle:true,settlementIdle:true,feed:{known:true,modern:true,supportUids:['d'],dittoUid:'d',parentUids:['p'],progressMs:14300000,goalMs:14400000,tickMs:10,gameTime:10,stock:{'berry-oran':2,'berry-pecha':0,'berry-sitrus':0},pendingGifts:0,belue:{stock:1,waiting:0}},breeding:{modernForecast:true,actualParentKnown:true,actualParentUid:'p',eggIndex:6,eggs:[],opportunities:[{uid:'p',eggId:4,selectedNow:true,deterministic:true,shiny:false,withBerry:false,eventShinyCount:0,eventTwin:false,capacity:{known:true,remaining:1,familyKey:'4'}}]}};
+ const rec=await a.service.enable(scope,[],false,parents,'breed',feed),intent=C.plan(config,snap,10);assert.equal(intent.kind,'feed');
+ await assert.rejects(a.service.prepare(scope,rec.session,{...intent,supportUids:['wrong']},snap));
+ await assert.rejects(a.service.prepare(scope,rec.session,{...intent,feedProof:{...intent.feedProof,event:{...intent.feedProof.event,index:7}}},snap));
+ const prepared=await a.service.prepare(scope,rec.session,intent,snap),recovered=await fixture(a.memory).service.inspect(scope,[],parents,'breed',feed);assert.equal(recovered.pending.id,prepared.id);assert.deepEqual(recovered.pending.intent.feedProof.event,intent.feedProof.event);assert.deepEqual(recovered.pending.intent.supportUids,['d']);await assert.rejects(a.service.prepare(scope,rec.session,intent,snap));
+});

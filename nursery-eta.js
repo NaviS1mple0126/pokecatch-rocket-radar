@@ -10,7 +10,7 @@ const finite=n=>Number.isFinite(n)&&n>=0;
 const rowValid=m=>uid(m?.uid)&&pos(m.family)&&pos(m.level)&&m.level<=100&&finite(m.xp)&&m.xp<=Number.MAX_SAFE_INTEGER&&pos(m.cap)&&m.cap<=100&&int(m.rank)&&m.rank<=5&&typeof m.lent==='boolean';
 const rateValid=t=>Array.isArray(t)&&t.length>100&&t.slice(1,100).every(pos);
 const fallback=(state='unknown',cap=null,eta=null)=>({trainingState:state,trainingCap:cap,trainingEtaMs:eta});
-function calculate({time,tick,clockSure,period,offlineMs,candyXp,xpByRank,groups}){
+function calculate({time,tick,clockSure,period,offlineMs,candyXp,xpByRank,groups,modern=false}){
   const result=new Map();
   if(!Array.isArray(groups)||groups.length>4)return result;
   for(const group of groups){
@@ -40,7 +40,7 @@ function calculate({time,tick,clockSure,period,offlineMs,candyXp,xpByRank,groups
       }
       let work=0,valid=true,remaining=sim.filter(r=>r.target).length;
       const award=(amount,at)=>{
-        if((work+=sim.length)>MAX_WORK||!pos(amount)){valid=false;return;}
+        if((work+=sim.length)>MAX_WORK||!(modern?finite(amount)&&amount>0:pos(amount))){valid=false;return;}
         const divisor=sim.reduce((n,r)=>n+(r.level<r.cap?r.count:0),0);
         if(!divisor)return;
         for(const r of sim){
@@ -62,16 +62,18 @@ function calculate({time,tick,clockSure,period,offlineMs,candyXp,xpByRank,groups
       // per resident, in resident order, with elapsed capped at 8 hours.
       const effectiveTick=tick===0||tick>time+PERIOD?time:tick;
       const backlog=Math.min(offlineMs,Math.max(0,time-effectiveTick)),delay=Math.max(0,effectiveTick-time);
-      const events=[];
+      const events=[],pending=[];
       for(let i=0;i<sources.length;i++){
-        const s=sources[i],acc=s.candyMs+backlog,n=Math.floor(acc/period),mult=s.shiny?10:1;
-        if(!int(n)||!finite(acc)||(!backlog&&n)){valid=false;break;}
-        if(n)award(n*mult,0);
+        const s=sources[i],acc=s.candyMs+backlog,n=Math.floor(acc/period),mult=modern?s.mult:s.shiny?10:1;
+        if(!int(n)||!finite(acc)||!finite(mult)||mult<=0||(!backlog&&n)){valid=false;break;}
+        if(n){if(modern)pending.push({n,mult});else award(n*mult,0);}
         if(!valid)break;
         const phase=period-(acc-n*period);
         if(!(phase>0&&phase<=period)){valid=false;break;}
         events.push({phase,mult,order:i});
       }
+      // 新版按每颗糖交错结算，不能用旧版每只一次性积压批次模拟。
+      if(modern)for(let i=0;valid&&pending.some(x=>x.n>i);i++)for(const x of pending)if(x.n>i)award(x.mult,0);
       if(!valid)continue;
       events.sort((a,b)=>a.phase-b.phase||a.order-b.order);
       let start=delay,cycles=0;
@@ -109,28 +111,29 @@ function calculate({time,tick,clockSure,period,offlineMs,candyXp,xpByRank,groups
   }
   return result;
 }
-function project(save,game,config,time,clockSure){
-  const p=save?.pension,cfg=config?.PENSION,unknown=new Map();
-  if(!Array.isArray(p?.mons)||p.mons.length>4)return unknown;
-  for(const x of p.mons)if(uid(x?.mon?.uid)){
+function project(save,game,config,time,clockSure,modernVerified=false){
+  const p=save?.pension,cfg=config?.PENSION,unknown=new Map(),modern=modernVerified&&cfg?.SHINY_CANDY_MULT===5,layout=modern?supportLayout(p,cfg):null,guests=layout?.guests??p?.mons;
+  if(!Array.isArray(guests)||guests.length>4||modern&&!layout)return unknown;
+  for(const x of guests)if(uid(x?.mon?.uid)){
     const m=x.mon;
     let cap=null;try{const value=game.capFor?.(m);if(pos(value)&&value<=100)cap=value;}catch{/* unknown */}
     unknown.set(m.uid,m.id===game?.DITTO?fallback('ditto',cap):m.level===100?fallback('max',cap,0):cap!==null&&cap<100?fallback('cap',cap):fallback('unknown',cap));
   }
   // No simulator or PC collection needed when every resident already has a definitive non-estimate.
   if(![...unknown.values()].some(r=>r.trainingState==='unknown'))return unknown;
-  if(clockSure!==true||!int(time)||!int(p.tick??0)||cfg?.CANDY_MIN!==5||cfg.OFFLINE_MS!==OFFLINE||cfg.SHINY_CANDY_MULT!==10||
+  if(clockSure!==true||!int(time)||!int(p.tick??0)||cfg?.CANDY_MIN!==5||cfg.OFFLINE_MS!==OFFLINE||cfg.SHINY_CANDY_MULT!==(modern?5:10)||modern&&(typeof game.supportXp!=='function'||(p.prep?.away??0)>0)||
     config?.CANDY_LEVEL_SHARE!==3||config?.OFFLINE_MAX_LEVELS!==Infinity||
     ['capFor','groupOf','collection','candyFamily','levelXp','xpForNext','rankOf'].some(k=>typeof game?.[k]!=='function'))return unknown;
   try{
     const quantities=new Map();
-    if(p.mons.filter(x=>x?.mon?.id===game.DITTO).length>1)return unknown;
-    for(const x of p.mons){
+    if(guests.filter(x=>x?.mon?.id===game.DITTO).length>1)return unknown;
+    for(const x of guests){
       const m=x?.mon;if(!uid(m?.uid)||!finite(x.candy)||!pos(m.id)||typeof m.shiny!=='boolean')return unknown;
       const key=game.groupOf(m.reg),family=game.candyFamily(m.id);
       if(!['all','from','to'].includes(key)||!pos(family))return unknown;
       if(!quantities.has(key))quantities.set(key,{reg:m.reg,sources:[],members:[]});
-      quantities.get(key).sources.push({uid:m.uid,family,ditto:m.id===game.DITTO,shiny:m.shiny,candyMs:x.candy});
+      const boost=modern?game.supportXp(m):0;if(!finite(boost)||boost>4)return unknown;
+      quantities.get(key).sources.push({uid:m.uid,family,ditto:m.id===game.DITTO,shiny:m.shiny,candyMs:x.candy,...(modern?{mult:(m.shiny?5:1)*(1+boost)}:{})});
     }
     const ranks=new Set(),allUids=new Set();
     for(const [key,g] of quantities){
@@ -153,10 +156,21 @@ function project(save,game,config,time,clockSure){
     // these pure calls are projected before simulating any changed level or XP.
     const candyXp=Array.from({length:101},(_,lv)=>lv?Math.round(game.levelXp(lv)*config.CANDY_LEVEL_SHARE):0);
     const xpByRank=Array.from({length:6},(_,rank)=>ranks.has(rank)?Array.from({length:101},(_,lv)=>lv?game.xpForNext(lv,{rank}):0):null);
-    const estimated=calculate({time,tick:p.tick??0,clockSure,period:PERIOD,offlineMs:OFFLINE,candyXp,xpByRank,groups:[...quantities.values()]});
+    const estimated=calculate({time,tick:p.tick??0,clockSure,period:PERIOD,offlineMs:OFFLINE,candyXp,xpByRank,groups:[...quantities.values()],modern});
     for(const [id,v] of estimated)unknown.set(id,v);
     return unknown;
   }catch{return unknown;}
 }
-const api={calculate,project};root.PCG_NURSERY_ETA=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+// 0.6.40 训练位/辅助位独立，历史购位、等级解锁、已占位取最大值；只读，不调用会迁移积分的 penLevel。
+function supportLayout(p,cfg){
+  if(cfg?.SLOTS!==4||cfg?.INCUBATOR!==4||cfg?.SUPPORT!==2||cfg?.HATCH_MIN!==270||!Array.isArray(cfg.LEVELS)||
+    cfg.LEVELS.length!==7||!cfg.LEVELS.every((row,i)=>Array.isArray(row)&&row.length===2&&pos(row[0])&&(!i||row[0]>cfg.LEVELS[i-1][0])&&['slots','eggs','support'].includes(row[1]))||
+    !Array.isArray(p?.mons)||!Array.isArray(p.eggs)||!int(p.pts??0)||p.mons.some(x=>!uid(x?.mon?.uid))||
+    new Set(p.mons.map(x=>x.mon.uid)).size!==p.mons.length)return null;
+  const guests=p.mons.filter(x=>!x.sup),supports=p.mons.filter(x=>x.sup);
+  const open=(key,max,len)=>{const n=p.open?.[key]??1;return pos(n)&&len<=max?Math.min(max,Math.max(n,1+cfg.LEVELS.filter(([points,kind])=>kind===key&&(p.pts??0)>=points).length,len)):null;};
+  const slots=open('slots',4,guests.length),incubator=open('eggs',4,p.eggs.length),supportSlots=open('support',2,supports.length);
+  return slots&&incubator&&supportSlots?{slots,incubator,supportSlots,guests,supports}:null;
+}
+const api={calculate,project,supportLayout};root.PCG_NURSERY_ETA=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

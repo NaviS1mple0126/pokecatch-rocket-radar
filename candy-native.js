@@ -1,7 +1,8 @@
 // MAIN: native useItem only, exact ownership/quote/action proof, no purchases or rank actions.
 (function(root){
   'use strict';
-  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417']);
+  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','279cf4dacc','95b6422fe0']);
+  const batchProfiles=profiles;
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
   function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getUiCandidates=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){
     let grant=null,lastArm=0,lastAction=0,listScan=null,listId=0;
@@ -153,7 +154,7 @@
       if(!live?.safe||!P.same(live,cfg.snapshot))return fail('当前精灵/库存或游戏状态已变化');
       const computed=P.plan(live,cfg.options);
       if(!computed||!P.eq(computed.use,cfg.use)||!Object.values(computed.use).some(n=>n>0))return fail('培养方案与当前原生证据不一致');
-      const maxRecipe=cfg.wholeRecipe===true&&profiles.has(live.build)&&getGrowthBuild()===live.build?P.RECIPE_LIMIT:0;
+      const maxRecipe=cfg.wholeRecipe===true&&batchProfiles.has(live.build)&&getGrowthBuild()===live.build?P.RECIPE_LIMIT:0;
       grant={id:req.arm,expires:now()+30*60*1000,scope:cfg.scope,uid:cfg.uid,target:computed.end,remaining:{...computed.use},before:live,maxRecipe};
       return {available:true,ok:true,grant:grant.id,expires:grant.expires,maxBatch:P.BATCH_LIMIT,maxRecipe};
     }
@@ -174,7 +175,7 @@
     }
     function actRecipe(x,b,c){
       const recipe=P.counts(x.recipe),count=recipe&&P.totalUse(recipe);
-      if(!b.maxRecipe||!profiles.has(getBuild())||getGrowthBuild()!==getBuild()||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
+      if(!b.maxRecipe||!batchProfiles.has(getBuild())||getGrowthBuild()!==getBuild()||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
       const live=status(x,c),e=env(c);
       if(!e||e.g.saveFailed===true||!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)){grant=null;return fail('现场状态、保存、名单或剩余授权已变化');}
       const g=e.g,hooks=saveHooks(g,live.build),stamp=g.savedAt,at=now();

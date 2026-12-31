@@ -8,12 +8,21 @@ function source(file = path.join(ROOT, 'sandbox/elite-data.js')) {
   const compressed = Buffer.from(encoded,'base64');
   return {data:JSON.parse(zlib.gunzipSync(compressed)),sha256:crypto.createHash('sha256').update(compressed).digest('hex')};
 }
-function build(file) {
-  const {data,sha256}=source(file), patch=JSON.parse(fs.readFileSync(path.join(__dirname,'ranking-source-0.6.331.json'),'utf8'));
+const oldSnapshot=path.join(__dirname,'ranking-source-0.6.331.json'),modernSnapshot=path.join(__dirname,'ranking-source-0.6.40.json');
+function catalog(file,version='0.6.40') {
+  const {data,sha256}=source(file), oldBytes=fs.readFileSync(oldSnapshot), patch=JSON.parse(oldBytes);
   if(patch.baseHash!==sha256)throw Error('Ranking delta does not match the bundled baseline');
-  const byId=new Map(data.pokemon.map(p=>[p.id,p]));
-  for(const row of patch.mons){const old=byId.get(row.id);if(old)Object.assign(old,row);else data.pokemon.push(row);}
-  for(const [key,row] of Object.entries(patch.moves))data.moves[key]=Object.assign(data.moves[key]||{},row);
+  const apply=delta=>{const byId=new Map(data.pokemon.map(p=>[p.id,p]));
+    for(const row of delta.mons){const old=byId.get(row.id);if(old)Object.assign(old,row);else data.pokemon.push(row);}
+    for(const [key,row] of Object.entries(delta.moves))data.moves[key]=Object.assign(data.moves[key]||{},row);};
+  apply(patch);if(version==='0.6.331')return {data,patch};
+  if(version!=='0.6.40')throw Error('Unknown ranking version');
+  const modern=JSON.parse(fs.readFileSync(modernSnapshot,'utf8'));
+  if(modern.baseHash!==crypto.createHash('sha256').update(oldBytes).digest('hex'))throw Error('Modern ranking delta does not match verified source');
+  apply(modern);return {data,patch:modern};
+}
+function build(file,version) {
+  const {data,patch}=catalog(file,version);
   const types=Object.entries(data.types).map(([key, row])=>[key,row.name_zh]);
   const validTypes=new Set(types.map(x=>x[0])), used=new Set();
   const validMove=m=>m&&!m.blacklisted&&['phys','spec'].includes(m.cat)&&validTypes.has(m.type)&&Number.isFinite(m.power)&&m.power>0&&Number.isFinite(m.acc)&&m.acc>0&&m.acc<=100;
@@ -28,4 +37,4 @@ function build(file) {
 }
 function generate(file){return '// Generated from verified native game data by scripts/build-ranking-data.cjs; do not edit.\n(function(root){root.PCG_RANKING_DATA='+JSON.stringify(build(file))+';})(typeof window!=="undefined"?window:globalThis);\n';}
 if(require.main===module){const output=path.join(ROOT,'ranking-data.js'), text=generate();if(process.argv.includes('--check')){if(fs.readFileSync(output,'utf8')!==text)throw Error('Ranking data does not match its bundled source');console.log('Ranking data matches bundled source');}else fs.writeFileSync(output,text,'utf8');}
-module.exports={source,build,generate};
+module.exports={source,catalog,build,generate};

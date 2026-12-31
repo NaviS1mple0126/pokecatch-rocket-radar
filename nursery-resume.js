@@ -21,12 +21,14 @@
   const uidList=a=>Array.isArray(a)&&a.length<=4&&a.every(uid)&&new Set(a).size===a.length;
   const feedProof=p=>p&&F.validProof(p)&&F.copyProof(p,!!p.belue);
   const validFeedIntent=i=>i.kind!=='feed'||i.mode==='breed'&&(F.keys.includes(i.berry)||i.berry===F.BELUE)&&integer(i.reserve)&&i.reserve<=999999999&&
-    F.validProof(i.feedProof)&&i.feedProof.dittoUid===i.uid&&(i.berry===F.BELUE?F.validBelue(i.feedProof.belue)&&i.feedProof.belue.waiting===0&&i.feedProof.belue.stock>i.reserve:i.feedProof.stock[i.berry]>i.reserve)&&i.residentUids.includes(i.uid)&&
+    F.validProof(i.feedProof)&&i.feedProof.dittoUid===i.uid&&(i.berry===F.BELUE?F.validBelue(i.feedProof.belue)&&i.feedProof.belue.waiting===0&&i.feedProof.belue.stock>i.reserve:i.feedProof.stock[i.berry]>i.reserve)&&(i.feedProof.modern===true?!!i.feedProof.event&&uidList(i.supportUids)&&equal(i.supportUids,i.feedProof.supportUids)&&i.supportUids.includes(i.uid):i.residentUids.includes(i.uid))&&
     i.feedProof.parentUids.every(u=>i.residentUids.includes(u))&&uidList(i.eggUids)&&integer(i.hatched)&&
     equal(feedProof(i.feedProof),i.feedProof);
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
+    (!('supportUids' in p.intent)||['collect','add','remove','feed'].includes(p.intent.kind)&&uidList(p.intent.supportUids)&&p.intent.supportUids.length<=2&&equal(p.before.supportUids,p.intent.supportUids)&&(p.intent.twinUid===null||uid(p.intent.twinUid)&&!p.intent.eggUids.includes(p.intent.twinUid)))&&
+    (p.intent.role==null||(p.intent.kind==='add'&&['support','parent'].includes(p.intent.role)||p.intent.kind==='remove'&&p.intent.role==='support')&&'supportUids' in p.intent)&&
     (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear','completed-blocker'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
     (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
@@ -132,6 +134,8 @@
       if(!v||v.session!==session||!v.active||v.pending||intent.scope!==scope||before.scope!==scope||!kinds.includes(intent.kind))throw Error('托管授权或操作记录已变化');
       if(['resolve','collect'].includes(intent.kind)){
         if(!v.collectEggs||!Array.isArray(intent.eggUids)||!intent.eggUids.includes(intent.uid)||!integer(intent.hatched)||intent.eggState!==intent.kind)throw Error('收蛋授权或证明无效');
+        if(before.collectOnly===true){const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),planned=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);if(planned?.kind!=='collect'||planned.uid!==intent.uid||!equal(planned.supportUids,intent.supportUids)||planned.twinUid!==intent.twinUid)throw Error('新版辅助位或双胞胎证明无效');}
+      }else if(before.guestReady===true&&before.collectOnly===true){const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),planned=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);if(intent.kind==='feed'){if(!validFeedIntent(intent)||!F.sameAction(planned,intent))throw Error('新版靛莓果授权或证明无效');}else if(!['add','remove'].includes(intent.kind)||!planned||planned.kind!==intent.kind||planned.uid!==intent.uid||planned.reason!==intent.reason||(planned.replacement??null)!==(intent.replacement??null)||(planned.role??null)!==(intent.role??null)||!equal(planned.supportUids,intent.supportUids)||(planned.eggIndex??null)!==(intent.eggIndex??null)||!equal(planned.breedingProgress,intent.breedingProgress)||!equal(planned.residentUids,intent.residentUids)||!equal(planned.eggUids,intent.eggUids))throw Error('新版训练方案或辅助位证明无效');
       }else if(intent.kind==='feed'){
         // Exact independent consent and native projection must match the persisted fruit/reserve and actual parent list.
         const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),selection=C?.roster(cfg,before);
@@ -162,12 +166,12 @@
         if(!replace||intent.mode==='breed'&&cfg.mode==='train'||intent.mode==='train'&&cfg.mode==='breed'||
            intent.reason==='switch'&&!((intent.mode==='breed'?cfg.parents.filter(x=>!x.retireOnly):cfg.queue.filter(x=>!x.retireOnly)).some(x=>x.uid===intent.replacement)))throw Error('名单授权已变化');
       }
-      const mon=['add','remove'].includes(intent.kind)?[...before.residents,...(Array.isArray(before.candidates)?before.candidates:[])].find(m=>m.uid===intent.uid):null;
+      const mon=['add','remove'].includes(intent.kind)?[...before.residents,...(before.supportGroups||[]),...(Array.isArray(before.candidates)?before.candidates:[])].find(m=>m.uid===intent.uid):null;
       const p={id:id(),intent:{kind:intent.kind,uid:intent.uid,scope,observedAt:intent.observedAt,residentUids:[...intent.residentUids],hatched:intent.hatched??null,eggUids:intent.eggUids??null,
-          mode:intent.mode??null,reason:intent.reason??null,replacement:intent.replacement??null,eggState:intent.eggState??null,
+          mode:intent.mode??null,reason:intent.reason??null,replacement:intent.replacement??null,eggState:intent.eggState??null,...('supportUids' in intent?{supportUids:[...intent.supportUids],twinUid:intent.twinUid,...(intent.role?{role:intent.role}:{})}:{}),
           ...(intent.kind==='feed'?{berry:intent.berry,reserve:intent.reserve,feedProof:feedProof(intent.feedProof)}:{}),
           ...(integer(mon?.id)&&mon.id>0?{speciesId:mon.id}:{})},
-        before:{scope,observedAt:before.observedAt,residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
+        before:{scope,observedAt:before.observedAt,...('supportUids' in intent?{supportUids:[...before.supportUids]}:{}),residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
       if(!validPending(p,scope))throw Error('操作证明不完整');await put(scope,{...v,pending:p});return p;
     },lease);}
     function settle(scope,session,pendingId,pause=false,lease=null){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw err('CHANGED','操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});},lease);}

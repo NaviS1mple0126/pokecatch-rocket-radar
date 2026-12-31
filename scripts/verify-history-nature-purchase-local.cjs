@@ -71,13 +71,13 @@ function scenario(){
  must(b.natureAct(p.intent,grant.grant)?.called===false,'十枚购买旧意图重复');g.load();must(g.S.tower.bp===0&&g.itemCount(item)===10,'十枚真实重载不同');
  return {build,actualNativeShop:true,alreadyOpenedOnly:true,rows,bulk10:true,bulkCost:200};
 }
-function run(file){
+function run(file,{modern=false}={}){
  const f=fixture();f.travel={to:['unova'],at:f.lastTick};f.adv.unlocked=67;f.mons[1].td=7;f.mons[1].taste={h:'def',up:{atk:24},sw:{},n:0};f.items['taste-spicy']=0;f.tower={bp:200,eggs:[]};
  const lab=openHistoricalGame(file,f,{fullModules:true,originalBusiness:true,clockFixture:true,officialEvolutionFreeze:true,modules:['scripts/historical-nature-dom.js','nature-planner.js','nature-forecast.js','nature-native.js']});
- assert(['a1d85fb417','ce02d6d06a'].some(k=>lab.sha.startsWith(k)));
+ assert((modern?['279cf4dacc','95b6422fe0']:['a1d85fb417','ce02d6d06a']).some(k=>lab.sha.startsWith(k)));
  // 只在 freeze 之前配置历史 DOM 投影；原生 Screen.render、Game、Tower、钱包和保存方法原样执行。
 
- const t=attach(lab,fs.readFileSync(file),{holdout:true,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
+ const t=attach(lab,fs.readFileSync(file),{holdout:!modern,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
    beforeProbeExpression:'(()=>{natureDOM.activate();T.App.__historyFreeze();return T.Game.tastesOpen()&&T.Tower.unlocked()&&Object.isFrozen(T.CONFIG.TOWER.SHOP);})()',
    probeExpression:"(PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10}),PCG_NATIVE_NAVIGATION.compatStatus())",ready:r=>r?.phase==='complete'});
  const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');const shop=info.capabilities.find(x=>x.capability==='naturePurchase');assert(shop?.state==='verified'&&shop.access==='open-shop',JSON.stringify(shop));
@@ -94,4 +94,4 @@ async function mutants(file){
  assert.notEqual(text,s);assert(C.towerPurchaseUi(text,ns),'无关商店说明改变误挡实际处理器');
  console.log(JSON.stringify({changedPriceDenied:true,changedWalletDenied:true,unrelatedUiCopyAllowed:true,modifiedSourceExecuted:false}));
 }
-if(require.main===module){const args=process.argv.slice(2);if(args[0]==='--mutants')mutants(args[1]).catch(e=>{console.error(e);process.exitCode=1;});else for(const f of args)run(path.resolve(f));}
+if(require.main===module){const args=process.argv.slice(2);if(args[0]==='--mutants')mutants(args[1]).catch(e=>{console.error(e);process.exitCode=1;});else for(const f of args.filter(x=>x!=='--reviewed-modern'))run(path.resolve(f),{modern:args.includes('--reviewed-modern')});}

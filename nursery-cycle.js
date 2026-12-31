@@ -13,13 +13,13 @@
   const same = (a,b) => a.length===b.length && a.every(x=>b.includes(x));
   const flags = ['online','activeTab','sourceReady','clockSure','operationIdle','trackingIdle','offlineIdle','modalIdle','userIdle','snapshotComplete'];
   // 塔内使用独立副本，来源可以是培育中的个体，但战斗标识必须与原个体分离。
-  function independentTower({adv,save}){
+  function independentTower({adv,save},pensionConfig=null){
     const kind=adv.tower?.kind??'tower',node=adv.nodes?.[adv.node],battle=adv.battle;
     if(!adv.tower||!['candy','tower'].includes(kind)||node?.type!=='trainer')return false;
     const candy=kind==='candy',run=save[kind]?.run,prefix=candy?'c:':'t:';
     if(!level(run?.floor)||node.tower!==run.floor||candy!==(node.candy===true)||
       battle&&(battle.kind!=='trainer'||battle.tower!==run.floor)||
-      !Array.isArray(run.mons)||!run.mons.length||!array(save.pension?.mons,4))return false;
+      !Array.isArray(run.mons)||!run.mons.length||!(pensionConfig?.SUPPORT===2?root.PCG_NURSERY_ETA?.supportLayout(save.pension,pensionConfig):array(save.pension?.mons,4)))return false;
     const residents=new Set(save.pension.mons.map(r=>r?.mon?.uid));
     return run.mons.every(m=>uid(m?.src)&&m.uid===prefix+m.src&&!residents.has(m.uid));
   }
@@ -154,6 +154,11 @@
   // Pure no-work observations only. They can explain waiting during battle; never manufacture action proof.
   function passiveReason(cfg,s){
     if(!s||cfg?.scope!==s.scope||!s.sourceReady||!s.snapshotComplete||!rowsOk(s.residents,4)||!rowsOk(s.candidates,128)||!eggRows(s.eggs))return '';
+    if(s.collectOnly===true){
+      // 新版 collectOnly 是布局版本标记；训练与繁育已有各自独立原生证据后，必须继续进入完整计划器。
+      if(s.guestReady===true)return '';
+      return cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&e.disposition==='collect')?'':'新版收蛋规则已恢复；辅助繁育与训练轮换仍待核实';
+    }
     if(cfg.collectEggs===true&&s.eggs.some(e=>e.ready&&e.disposition!=='skip')||idleClear(cfg,s))return '';
     if(!cfg.queue?.length){
       if(cfg.parents?.length&&['auto','breed'].includes(cfg.mode)&&!roster(cfg,s).hasDitto)return '未找到可用百变怪，暂停后重新开始托管或手动指定百变怪'+(cfg.collectEggs===true?'；现有就绪蛋仍会照常收取':'');
@@ -175,10 +180,80 @@
       const ready=s.eggs.filter(e=>e.ready),enabled=ready.filter(e=>e.disposition==='collect'||e.disposition==='resolve');
       if(enabled.length&&!deferEgg){
         const egg=enabled[0];
-        return action(egg.disposition==='resolve'?'resolve':'collect',egg.uid,{eggState:egg.disposition});
+        if(s.collectOnly===true&&(!array(s.supportUids,2)||!s.supportUids.every(uid)||!unique([...s.residents.map(m=>m.uid),...s.supportUids])||egg.disposition!=='collect'||egg.twinUid!==null&&(!uid(egg.twinUid)||s.eggs.some(e=>e.uid===egg.twinUid))))return wait('辅助位或双胞胎待核实');
+        return action(egg.disposition==='resolve'?'resolve':'collect',egg.uid,{eggState:egg.disposition,...(s.collectOnly===true?{supportUids:[...s.supportUids],twinUid:egg.twinUid}:{})});
       }
       // Missing read-only egg evidence is not an ambiguous native call. Leave this egg alone, while allowing independent authorized training, and wait for proof.
       // 明确跳过的蛋不占操作队列；按实际孵化槽余量切换训练名单。
+    }
+    if(s.collectOnly===true){
+      if(!s.guestReady||!s.switchSafe)return wait('新版收蛋规则已恢复；等待训练位原生结算或核实');
+      const groups=s.supportGroups;if(!array(s.supportUids,2)||!array(groups,2)||groups.length!==s.supportUids.length||!groups.every((m,i)=>m?.uid===s.supportUids[i]&&m.groupKnown===true)||!unique([...s.residents,...s.candidates,...groups].map(m=>m.uid)))return wait('辅助/训练身份待核实');
+      const retiringSupport=groups.find(m=>m.ditto&&cfg.parents?.some(x=>x.uid===m.uid&&x.retireOnly)),replacementSupport=retiringSupport&&cfg.parents?.find(x=>x.manualDitto&&!x.retireOnly&&s.candidates.some(m=>m.uid===x.uid&&m.canReplaceSupport===retiringSupport.uid));
+      if(retiringSupport&&replacementSupport&&cfg.mode!=='train')return s.pcSpaceKnown===true&&s.pcFree>0?action('remove',retiringSupport.uid,{mode:'breed',reason:'retire',role:'support',replacement:replacementSupport.uid,supportUids:[...s.supportUids],twinUid:null}):wait('电脑满，等待辅助百变怪取回');
+      if(retiringSupport&&!replacementSupport&&cfg.mode!=='train')return wait('等待辅助位原生可替换时机');
+      const queue=cfg.queue,parents=new Set((cfg.parents||[]).map(x=>x.uid)),current=new Map(s.residents.map(m=>[m.uid,m])),candidates=new Map(s.candidates.map(m=>[m.uid,m]));
+      const trainingProof={mode:'train',supportUids:[...s.supportUids],twinUid:null};
+      // 达标训练成员优先释放空槽；明确列为亲代的成员继续按繁育目标处理。
+      const completed=queue.find(q=>{const m=current.get(q.uid);return m&&!m.ditto&&!parents.has(q.uid)&&(q.retireOnly||m.level>=q.target);});
+      if(completed&&(cfg.mode!=='breed'||cfg.feed?.breeding?.trainingParents===true))return s.pcSpaceKnown===true&&s.pcFree>0?action('remove',completed.uid,{...trainingProof,reason:completed.retireOnly?'retire':'done'}):wait('电脑满了，等待空位取回');
+      const parentsList=(cfg.parents||[]).filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto&&![...s.candidates,...groups].some(m=>m.uid===p.uid&&m.ditto));
+      // 仅在玩家显式允许训练兼任且目标尚未完成时，纳入已授权训练成员；仍核实原生家族余量。
+      if(cfg.feed?.breeding?.trainingParents===true)parentsList.unshift(...queue.filter(q=>{const m=current.get(q.uid)||candidates.get(q.uid);return !q.retireOnly&&!parents.has(q.uid)&&m&&!m.ditto&&m.level<q.target;}));
+      const hasDitto=groups.some(m=>m.ditto),canDitto=int(s.supportSlots)&&groups.length<s.supportSlots&&(cfg.parents||[]).some(p=>!p.retireOnly&&s.candidates.some(m=>m.uid===p.uid&&m.ditto&&m.canSupport===true));
+      const breeding=(cfg.mode==='breed'||cfg.mode==='auto'&&cfg.parents?.length&&(hasDitto||canDitto))&&s.eggs.length<s.eggCap;
+      if(breeding){
+        if(!parentsList.length)return wait('暂无已授权繁育亲代');
+        const existing=groups.find(m=>m.ditto);
+        if(!existing){
+          if(!int(s.supportSlots)||s.supportSlots>2||groups.length>=s.supportSlots)return wait('辅助位已满，保留现有辅助成员');
+          const d=(cfg.parents||[]).filter(p=>!p.retireOnly).map(p=>s.candidates.find(m=>m.uid===p.uid&&m.ditto&&m.canSupport===true)).find(Boolean);
+          if(!d)return wait('等待已授权可入驻的百变怪');
+          const layer=s.layerUids;if(!array(layer,4)||!layer.every(uid)||!unique(layer))return wait('现有可产蛋亲代待核实');
+          // 不因放入百变怪而意外启动未获授权亲代的繁育；定向目标需另行核对剩余进度。
+          if(layer.length){const goals=cfg.feed?.breeding?.targets||[],b=s.breeding,T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null);
+            if(layer.some(u=>!parentsList.some(p=>p.uid===u)||!b?.opportunities?.some(o=>o.uid===u&&o.capacity?.known&&o.capacity.remaining>0)))return wait('现有训练位可能产出非授权蛋，先保留辅助位不变');
+            if(goals.length&&(layer.length!==1||!int(s.eggWindowMs)||s.eggWindowMs<=60000||!T?.validProgress(b?.progress,cfg.feed.breeding)||!goals.some(t=>t.parents.includes(layer[0])&&b.progress.some(p=>p.id===t.id&&!p.unknown&&!p.mismatch&&p.remaining>0)&&T.capacityForGoal(t,b)?.actualAvailable>0)))return wait('定向目标或产蛋余量待核实，先保留辅助位不变');}
+
+          return action('add',d.uid,{mode:'breed',reason:'fill',role:'support',supportUids:[...s.supportUids],twinUid:null});
+        }
+        const layer=s.layerUids;
+        if(!array(layer,4)||!layer.every(uid)||!unique(layer))return wait('原生可产蛋亲代待核实');
+        const wanted=cfg.feed?.breeding?.targets||[],b=s.breeding,T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null),opts=cfg.feed?.breeding;
+        const current=layer.length===1&&parentsList.some(p=>p.uid===layer[0])?layer[0]:null,canReturn=s.pcSpaceKnown===true&&s.pcFree>0;
+        const available=parentsList.map(x=>s.candidates.find(m=>m.uid===x.uid&&!m.ditto&&m.canAdd===true&&m.groupKnown===true&&[...s.residents.filter(y=>y.uid!==current),...groups].every(y=>y.groupKnown===true&&(m.singleGroup===null||m.singleGroup!==y.singleGroup)))).filter(Boolean);
+        const opFor=u=>b?.opportunities?.find(o=>o.uid===u),proof={mode:'breed',supportUids:[...s.supportUids],twinUid:null},parentAction=p=>action('add',p.uid,{...proof,reason:'fill',role:'parent'});
+        let natural=null,boost=null,bridge=null,bridgeDistance=Infinity,ordinary=null;const berryReady=int(cfg.feed?.shinyReserve)&&int(b?.berryStock)&&b.berryStock>cfg.feed.shinyReserve&&b.boostQueued===0,fruitWindow=int(s.eggWindowMs)&&s.eggWindowMs>60000;
+        if(wanted.length&&b?.modernForecast===true&&b.known===true&&int(b.eggIndex)&&T?.validProgress(b.progress,opts)){
+          for(const t of wanted){const progress=b.progress.find(x=>x.id===t.id),room=T.capacityForGoal(t,b)?.actualAvailable;
+            if(progress?.unknown||progress?.mismatch||!int(room)||room<=0||!int(progress.remaining)||progress.remaining<=0)continue;
+            const fit=m=>{const o=opFor(m.uid);return t.parents.includes(m.uid)&&o?.deterministic===true&&o.conditional===true&&o.eggId===t.id&&o.capacity?.known===true&&int(o.eventShinyCount)&&o.eventShinyCount<=Math.min(room,progress.remaining);};
+            natural??=available.find(m=>fit(m)&&opFor(m.uid).eventShinyCount>0)??null;
+            if(berryReady&&fruitWindow)boost??=available.find(m=>fit(m)&&opFor(m.uid).eventShinyCount===0&&opFor(m.uid).withBerry===true)??null;
+            if(cfg.mode==='auto'&&b.boostQueued===0&&Array.isArray(b.bridges))for(const m of available.filter(m=>fit(m)&&opFor(m.uid).eventShinyCount===0)){const row=b.bridges.find(x=>x.uid===m.uid&&x.eggId===t.id&&x.eggIndex===b.eggIndex),dist=Math.min(...[row?.natural,berryReady?row?.berry:null].filter(n=>int(n)&&n>=1&&n<=11));if(dist<bridgeDistance){bridge=m;bridgeDistance=dist;}}
+            if(t.allowNormal===true)ordinary??=available.find(m=>fit(m)&&opFor(m.uid).eventShinyCount===0)??null;
+          }
+          // 当前名单内亲代已达标或家族满，取回后仍保留授权名单；不动其他训练/辅助成员。
+          const done=layer.find(u=>{
+            if(!parentsList.some(p=>p.uid===u))return false;
+            const goal=wanted.find(t=>t.parents.includes(u)),progress=b.progress.find(x=>x.id===goal?.id),room=goal&&T.capacityForGoal(goal,b)?.actualAvailable;
+            return !!goal&&!!progress&&!progress.unknown&&!progress.mismatch&&int(room)&&(progress.remaining===0||room===0);
+          }),actual=opFor(current);
+          // 多亲代同时产蛋也只取回已授权且确切达标的一个；之后重新读取原生亲代序列与蛋序。
+          if(done)return canReturn?action('remove',done,{...proof,reason:'done'}):wait('电脑满了，等待亲代取回');
+          // 当前仅一名授权产蛋亲代时才切换到本次已核实的其他自然闪亲代；每次重新读取蛋序。
+          if(current&&natural&&actual?.selectedNow===true&&actual.eventShinyCount===0)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:natural.uid}):wait('电脑满了，等待亲代取回');
+        }
+        if(layer.length){if(F.active(cfg.feed)){const fruit=F.planModern(cfg,s,now);if(fruit.kind==='feed')return fruit;}return wait(b?.actualParentKnown&&parentsList.some(p=>p.uid===b.actualParentUid)?'辅助百变怪与亲代已就位，等待原生产蛋':'当前原生亲代并非授权目标，保留现有训练位');}
+        if(s.residents.length>=s.cap)return wait('训练位已满，暂无可用亲代位');
+        if(natural||boost||bridge||ordinary)return parentAction(natural||boost||bridge||ordinary);
+        const bound=new Set(wanted.flatMap(t=>t.parents)),p=available.find(m=>!bound.has(m.uid)&&opFor(m.uid)?.capacity?.known&&opFor(m.uid).capacity.remaining>0);
+        return p?parentAction(p):wait('定向闪光或亲代家族余量待核实，暂不更换');
+      }
+      const fit=m=>m&&!m.ditto&&m.canAdd===true&&m.groupKnown===true&&[...s.residents,...groups].every(x=>x.groupKnown===true&&(m.singleGroup===null||m.singleGroup!==x.singleGroup));
+      const waiting=queue.find(q=>!q.retireOnly&&!current.has(q.uid)&&fit(candidates.get(q.uid))&&candidates.get(q.uid).level<q.target);
+      if(waiting&&s.residents.length<s.cap)return action('add',waiting.uid,{...trainingProof,reason:'fill'});
+      return wait('训练位按授权名单运行；辅助位保持不变');
     }
     const retiring=s.residents.find(m=>!m.ditto&&cfg.queue.some(q=>q.uid===m.uid&&q.retireOnly)&&!(cfg.parents||[]).some(p=>p.uid===m.uid));
     if(retiring){if(s.switchSafe===false||!actionIdle(s,null))return wait('等待培养结算后取回已移除成员');if(!int(s.pcFree)||s.pcFree===0||s.pcSpaceKnown!==true)return wait('电脑满了，等待空位取回');return action('remove',retiring.uid,{mode:cfg.mode==='breed'?'breed':'train',reason:'retire'});}
@@ -299,6 +374,8 @@
       !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.sourceReady!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
     const next=after.residents.map(x=>x.uid),old=intent.residentUids;
     if(intent.kind==='feed')return F.verify(intent,before,after,now);
+    if(['add','remove'].includes(intent.kind)&&intent.role==='support'){if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids))return stop('辅助位证明缺失');const adding=intent.kind==='add',expected=adding?[...intent.supportUids,intent.uid]:intent.supportUids.filter(u=>u!==intent.uid);return before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&(adding?!after.candidates.some(x=>x.uid===intent.uid):after.candidates.some(x=>x.uid===intent.uid))?{kind:'verified'}:stop('辅助位结果待核实');}
+    if(['add','remove'].includes(intent.kind)&&'supportUids' in intent&&(!before.guestReady||!after.guestReady||JSON.stringify(before.supportUids)!==JSON.stringify(intent.supportUids)||JSON.stringify(after.supportUids)!==JSON.stringify(intent.supportUids)))return stop('辅助位结果变化，停止托管');
     if(intent.kind==='add'&&!old.includes(intent.uid)&&same(next,[...old,intent.uid])&&!after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='remove'&&old.includes(intent.uid)&&same(next,old.filter(u=>u!==intent.uid))&&after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
     if(intent.kind==='resolve'&&same(next,old)&&int(intent.hatched)&&after.hatched===intent.hatched&&eggRows(after.eggs)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.includes(intent.uid)&&intent.eggUids.every(u=>after.eggs.some(e=>e.uid===u))){
@@ -307,7 +384,7 @@
       // Native openEgg explicitly replied wait and proved no local mutation or item/egg consumption; unlike an ambiguous hatch, this can safely retry.
       if(egg?.resolution==='unperformed'&&int(egg.resolutionAt)&&egg.resolutionAt>=intent.observedAt&&egg.resolutionAt<=after.observedAt)return {kind:'not-performed'};
     }
-    if(intent.kind==='collect'&&same(next,old)&&int(intent.hatched)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.includes(intent.uid)&&after.hatched===intent.hatched+1&&eggRows(after.eggs)&&!after.eggs.some(e=>e.uid===intent.uid)&&intent.eggUids.filter(u=>u!==intent.uid).every(u=>after.eggs.some(e=>e.uid===u)))return {kind:'verified'};
+    if(intent.kind==='collect'&&(!('supportUids' in intent)||before.collectOnly===true&&after.collectOnly===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(intent.supportUids)&&(intent.twinUid===null||after.eggs?.[intent.eggUids.indexOf(intent.uid)]?.uid===intent.twinUid))&&same(next,old)&&int(intent.hatched)&&array(intent.eggUids,4)&&unique(intent.eggUids)&&intent.eggUids.includes(intent.uid)&&after.hatched===intent.hatched+1&&eggRows(after.eggs)&&!after.eggs.some(e=>e.uid===intent.uid)&&intent.eggUids.filter(u=>u!==intent.uid).every(u=>after.eggs.some(e=>e.uid===u)))return {kind:'verified'};
     return stop('结果未确认；停止，不自动重试');
   }
   function reduce(state={phase:'off'},event){

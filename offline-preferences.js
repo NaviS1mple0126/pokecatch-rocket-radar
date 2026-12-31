@@ -63,18 +63,19 @@
   }
   // 停止后的异色任务只能用新落盘和实时原生场次双重核对；旧继续永不重发。
   function restartableChroma(j,s,n,scope){
-    const t=j?.target,a=s?.adv,z=a?.zone,r=n?.chromaCapture,e=s?.elite?.[t?.id];
+    const t=j?.target,a=s?.adv,z=a?.zone,r=n?.chromaCapture,e=s?.elite?.[t?.worldChroma?t.foe:t?.id];
     if(t?.kind!=='zone'||t.chroma!==true||t.normal||t.mega||z?.chroma!==2||z.elite!==5||
        z.won||z.mcap||z.mch||z.riddle||a.pending||a.reward||a.event||!e||!Array.isArray(a.nodes)||
        !scope||n?.scope!==scope||n.lockKnown!==true||n.lost!==false||n.cloud!==false||n.catchup!==false||n.simulating!==false||
        !Number.isSafeInteger(j.tick)||!Number.isSafeInteger(s.lastTick)||s.lastTick<=j.tick||
        !Number.isSafeInteger(r?.tick)||r.tick<s.lastTick||typeof r.forms!=='boolean'||
        t.id!==j.id||z.id!==t.id||r.id!==t.id||r.foe!==(z.foe||z.id)||r.foe!==t.foe||
-       (r.forms?!!e.cx:!!e.cxf||t.foe!==t.id)||
+       (t.worldChroma?(!sameWorldChroma(t,s)||r.worldChroma!==true||r.edition!==t.edition||r.secondFall!==t.secondFall||JSON.stringify(r.types??null)!==JSON.stringify(t.types??null)):r.forms?!!e.cx:!!e.cxf||t.foe!==t.id)||
        !Number.isSafeInteger(j.limit)||!Number.isSafeInteger(j.roll??0)||(j.roll??0)<0||(j.roll??0)>=j.limit||
        a.nodes.filter(x=>x?.type==='static'&&x.zone===t.id&&x.id===t.foe&&x.chroma===2&&x.elite===5&&x.shiny===true).length!==1)return false;
     const m=r.forms?e.cxf?.[t.foe]:e.cx;
-    return m?.uid==null&&m?.caught==null&&(m?.tries??0)===r.tries&&(m?.won??null)===r.won&&
+    return (t.worldChroma?(m?.ed??null)===r.recordEdition&&(m?.ed!==t.edition||m?.uid==null&&m?.caught==null):m?.uid==null&&m?.caught==null)&&
+      (m?.tries??0)===r.tries&&(m?.won??null)===r.won&&
       Number.isSafeInteger(r.tries)&&r.tries>=0&&(r.won===null||Number.isSafeInteger(r.won));
   }
   // 玩家已亲自切换目标，新捕获场的实时原生记录与较新的保存都需吻合。
@@ -83,7 +84,7 @@
     if(!j?.target||t?.kind!=='zone'||j.target.kind!=='zone'||!scope||n?.scope!==scope||
        n.lockKnown!==true||n.lost!==false||n.cloud!==false||n.catchup!==false||n.simulating!==false||
        !Number.isSafeInteger(j.tick)||!Number.isSafeInteger(s?.lastTick)||s.lastTick<=j.tick||
-       j.target.id===t.id&&j.target.foe===t.foe&&!!j.target.chroma===!!t.chroma&&!!j.target.mega===!!t.mega&&!!j.target.normal===!!t.normal)return false;
+       j.target.id===t.id&&j.target.foe===t.foe&&!!j.target.chroma===!!t.chroma&&!!j.target.mega===!!t.mega&&!!j.target.normal===!!t.normal&&j.target.edition===t.edition&&j.target.secondFall===t.secondFall)return false;
     const candidate={id:t.id,target:t,mega:!!t.mega,tick:j.tick,roll:0,limit:1};
     if(t.chroma)return restartableChroma(candidate,s,n,scope);
     if(t.mega)return restartableMega(candidate,s,n,scope);
@@ -149,6 +150,33 @@
       JSON.stringify([...b.prior].sort())===JSON.stringify([...fresh.prior].sort())&&
       !normalCaptureReceipt(j,s)&&(!Number.isFinite(s.zoneWins?.[t.id]?.at)||s.zoneWins[t.id].at<=j.tick));
   }
+  // 后续阿尔宙斯的捕获记录按实际对手存 elite[foe].cx，并以 ed 区分每期。
+  // 新版投球按 bossN 固定推进，不从新的离线时间重抽。所有续轮先核对真实投球序号和总数。
+  function sequencePlan(r,s,retry,margin){
+    if(!r?.sequence)return null;
+    const q=r.sequence,bossN=s.bossN??0,throws=s.stats?.throws??0;
+    if(!Number.isSafeInteger(bossN)||bossN<0||!Number.isSafeInteger(throws)||throws<0||q.start!==bossN||
+      !Number.isSafeInteger(q.end)||q.end<q.start||!Number.isSafeInteger(r.attempts)||q.end-q.start!==r.attempts||
+      !Number.isFinite(q.lastThrowMs)||q.lastThrowMs<0)return {error:'新版神兽投球序号待核实，不重复刷新'};
+    if(retry&&(q.end===q.start||!Number.isFinite(r.span)||q.lastThrowMs+margin>r.span))
+      return {error:'本时段没有可确认的神兽投球进度或临近活动结束；继续刷新不能重抽，请核对队伍及活动'};
+    return {attempt:retry?{start:q.start,through:q.end,throws}:null};
+  }
+  function sequenceAdvanced(q,s){
+    const n=s.bossN,throws=s.stats?.throws;
+    return Number.isSafeInteger(n)&&Number.isSafeInteger(throws)&&n>q.start&&throws>q.throws&&n-q.start===throws-q.throws;
+  }
+  function worldChromaTarget(s){
+    const z=s?.adv?.zone,f=s?.wb?.fight,foe=z?.foe||z?.id;
+    if(z?.id!==493||z.chroma!==2||z.elite!==5||z.won||!Number.isSafeInteger(foe)||foe<=0||
+       !Number.isSafeInteger(f?.n)||f.n<=0||!Number.isSafeInteger(f.s2)||f.s2<=0)return null;
+    const types=f.types;
+    if(types!=null&&(!Array.isArray(types)||types.length<2||types.length>6||types.some(v=>typeof v!=='string'||!v)||new Set(types).size!==types.length||foe!==493))return null;
+    if(types==null&&typeof f.type!=='string')return null;
+    return {kind:'zone',id:493,foe,chroma:true,worldChroma:true,edition:f.n,secondFall:f.s2,...types?{types:[...types]}:{}};
+  }
+  const sameWorldChroma=(t,s)=>{const actual=worldChromaTarget(s);return !!actual&&t?.worldChroma===true&&
+    ['kind','id','foe','chroma','edition','secondFall'].every(k=>t[k]===actual[k])&&JSON.stringify(t.types??null)===JSON.stringify(actual.types??null);};
   function captureProof(j, s, sameAccount) {
     if (!sameAccount(j, s) || !Number.isFinite(j.tick) || !Number.isFinite(s.lastTick) || s.lastTick < j.tick) return false;
     const t = j.target;
@@ -161,6 +189,12 @@
     if (t.kind === 'world') return s.lastTick > j.tick && Number.isFinite(t.edition) && t.edition > 0 && s.wb?.caught === t.edition;
     if (t.kind !== 'zone' || +t.id !== +j.id) return false;
     const foe = +(t.foe || j.foe || t.id), elite = s.elite?.[t.id];
+    if(t.id===493&&t.chroma){
+      const r=s.elite?.[foe]?.cx,rows=Array.isArray(s.mons)?s.mons.filter(m=>m.uid===r?.uid):[];
+      return t.worldChroma===true&&Number.isSafeInteger(t.edition)&&t.edition>0&&Number.isSafeInteger(t.secondFall)&&t.secondFall>0&&
+        r?.ed===t.edition&&typeof r.uid==='string'&&!!r.uid&&fresh(r.caught)&&r.caught<=s.lastTick+60000&&rows.length===1&&
+        rows[0].id===foe&&rows[0].shiny===true&&(Array.isArray(t.types)?JSON.stringify(rows[0].wbt)===JSON.stringify(t.types):rows[0].wbt==null);
+    }
     if (t.chroma || t.mega) {
       const m = t.mega ? elite?.mc : elite?.cxf ? elite.cxf[foe] : elite?.cx;
       // 单形态记录由关卡标识；异形态记录必须匹配目标 key，不能回退基础形态。
@@ -188,6 +222,7 @@
       if (f?.fallAt > 0 && f.n > 0 && s.wb.caught !== f.n) return { kind: 'world', id: 493, edition: f.n, fall: f.fallAt };
       return null;
     }
+    if(+z?.id===493&&z.chroma===2)return worldChromaTarget(s);
     if (z && +z.chroma === 2 && !z.won) return { kind: 'zone', id: +z.id, foe: +(z.foe || z.id), chroma: true };
     if (z && (z.mcap || z.mega) && !z.won) return { kind: 'zone', id: +z.id, mega: true, foe: +(z.foe || z.id) };
     if (z && !z.elite && !z.chroma && !z.riddle && !z.mch && !z.mcap && !z.won && !z.mega) {
@@ -196,6 +231,6 @@
     }
     return null;
   }
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target};
+  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target,sameWorldChroma,sequencePlan,sequenceAdvanced};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

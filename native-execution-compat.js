@@ -496,6 +496,14 @@ function natureLocalRuntime(ns,proof){
   natureValidated.set(ns,{refs,proof});return true;
  }catch{return false;}
 }
+// 两个已审查新版的支付钱包、塔结算及原生保存函数。按钮价格/数量合同仍按当前真实源码解析。
+const purchase640Spans={"279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b":{"game":[[1186070,17],[1186088,24],[1186113,27],[1121623,6],[1146964,182],[1121644,136],[1121056,375],[1121468,9],[1115993,226],[1115802,42],[1115935,54],[1115639,154],[1155417,16],[1151111,281],[1155476,44],[1155437,38],[1162941,100]],"tower":[[1413982,138],[1425377,45],[1419578,115],[1414153,34],[1410721,182],[1424474,19],[1422605,47]]},"95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336":{"game":[[1188317,17],[1188335,24],[1188360,27],[1122509,6],[1148006,182],[1122530,136],[1121939,378],[1122354,9],[1116853,226],[1116662,42],[1116795,54],[1116499,154],[1156500,16],[1152181,281],[1156559,44],[1156520,38],[1164160,100]],"tower":[[1415772,138],[1427167,45],[1421368,115],[1415943,34],[1412511,182],[1426264,19],[1424395,47]]}};
+function purchase640Proof(source,sha){
+ const spans=purchase640Spans[sha];if(!spans||typeof source!=='string')return null;
+ const owner=source.slice(0,source.indexOf('.FORMS=function(){')).match(/([\w$]+)$/)?.[1],ui=towerPurchaseUi(source,'t');if(!owner||!evolutionFreezeAnchor(source,owner)||!ui)return null;
+ const parts=(keys,rows)=>Object.fromEntries(keys.map((k,i)=>[k,source.slice(rows[i][0],rows[i][0]+rows[i][1])]));
+ return {game:parts(purchaseGameKeys,spans.game),tower:parts(purchaseTowerKeys,spans.tower),ui};
+}
 const purchaseValidated=new WeakMap();
 function naturePurchaseRuntime(ns,proof){
  try{
@@ -682,7 +690,7 @@ function candyLocalRuntime(ns,proof){
   return candyGameKeys.every(k=>evoSource(['S','savedAt','saveFailed'].includes(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k])===proof.game[k]);
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
 })(globalThis);

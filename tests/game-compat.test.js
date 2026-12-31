@@ -39,19 +39,19 @@ function env(source=fixture,{responseUrl,worker=false,cacheMiss=false}={}){
 const n=()=>{};function modules(){return {Game:{pensionTick:n,hatchEgg:n,eggRate:n,fixedRoll:n,canLay:n,pensionLayers:n,isDup:n,walletMoney:n,tierIndex:n,getMon:n,bagOk:n,useItem:n,expCandyXp:n,xpForNext:n,capFor:n,capped:n,rankOf:n,itemCount:n,currentRegion:n},
  CONFIG:{PENSION:{},WORLD_TRADE:{},EXP_CANDIES:{},UNDERGROUND:{}},STORY:{},FORMS:{},SPECIALS:{},Cloud:{},Clock:{},WorldTrade:{mood:n,speed:n,moodLevel:n,delayMin:n,shinyDemand:n},Screens:{trade:{}}};}
 test('速度学习仅在已审查版本缺缓存时核对运行函数，拒绝错误来源、内容变化和接口替换',async()=>{
- for(const mode of ['miss','worker','unknown','wrong-url','wrong-body']){
-  const build=mode==='unknown'?'0123456789':'a1d85fb417',url=origin+'/bundle/app.'+build+'.js';
+ for(const mode of ['miss','worker','modern','modern-patch','unknown','wrong-url','wrong-body']){
+  const build=mode==='unknown'?'0123456789':mode==='modern'?'279cf4dacc':mode==='modern-patch'?'95b6422fe0':'a1d85fb417',url=origin+'/bundle/app.'+build+'.js';
   const ns={Perf:{get:n,set:n,on:n,ANIM:[]},App:{show:n,get current(){return 'map';}}};
   let attempts=0;
   const e={URL,TextEncoder,TextDecoder,crypto:webcrypto,location:{origin},navigator:{},
-   fetch:async()=>mode==='miss'?{status:504}:{ok:true,status:200,url:mode==='wrong-url'?origin:url,body:new Blob(['changed']).stream()},
-   PCG_NATIVE_PADDING_CONTRACT:{cachedSpeedFallback:async()=>{attempts++;return {functions:[n]};},speedRuntime:()=>true}};
+   fetch:async()=>['miss','modern','modern-patch'].includes(mode)?{status:504}:{ok:true,status:200,url:mode==='wrong-url'?origin:url,body:new Blob(['changed']).stream()},
+   PCG_NATIVE_PADDING_CONTRACT:{reviewedSpeedBuild:b=>['a1d85fb417','279cf4dacc','95b6422fe0'].includes(b),cachedSpeedFallback:async()=>{attempts++;return {functions:[n]};},speedRuntime:()=>true}};
   if(mode==='worker'){e.navigator.serviceWorker={controller:{}};e.caches={match:async()=>undefined};}
   vm.runInNewContext(code,e);
   const verify=e.PCG_GAME_COMPAT.bind(url,ns);
   assert.equal(verify('paddingSpeed',ns),null);
   await wait(()=>['cache','complete'].includes(verify.snapshot().phase));
-  const allowed=['miss','worker'].includes(mode);
+  const allowed=['miss','worker','modern','modern-patch'].includes(mode);
   assert.equal(attempts,Number(allowed),mode);
   assert.equal(!!verify('paddingSpeed',ns),allowed,mode);
   ns.Perf.set=()=>{};

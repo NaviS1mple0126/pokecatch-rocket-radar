@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "8.2.2",
+  "version": "8.3.0",
   "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、糖果培养、性格培养与今日行动。",
   "permissions": [
     "storage",
@@ -181,6 +181,7 @@
         "native-padding-speed-proof-data.js",
         "native-padding-contract.js",
         "native-legend-depart.js",
+        "native-nursery-guest.js",
         "padding-speed-native.js",
         "native-trade-contract.js",
         "nursery-target-prediction.js",

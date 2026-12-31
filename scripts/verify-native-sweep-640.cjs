@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs'),{openHistoricalGame}=require('./historical-game-harness.cjs'),{fixture}=require('./verify-historical-road-runtime.cjs');
+const engine=fs.readFileSync('sandbox/raidlab-engine.js','utf8');
+function run(kind){
+ const strong=kind.startsWith('strong-'),full=kind.endsWith('-full'),mode=kind.replace('strong-','').replace('-full',''),m=fixture(),mega=mode==='mega',chroma=mode==='chroma',tick=Date.parse(mega?'2026-12-29T09:00:00Z':'2026-12-31T00:00:00Z');
+ m.lastTick=tick;m.adv.unlocked=100;m.dex={};m.elite={};m.mons=(strong?(mega?[382,130,350,9,260,658]:full?[644,445,171,181,604,26,405,523,462,466,369,230]:[644,445,530,462,466,464]):[248,635,461,625,553,359]).map((id,i)=>({id,uid:'u'+i,level:100,rank:5,shiny:true,xp:0,...full?{taste:{h:'def',up:{atk:25,spa:25},n:50}}:{}}));m.team=m.mons.slice(0,6).map(x=>x.uid);m.road=m.team.slice();
+ if(chroma){m.mons.push({id:721,uid:'own721',level:100,rank:5,xp:0});m.dex[721]={n:1};m.elite[721]={t:5,r:{t:5,ats:{5:tick-1000}},cx:{won:tick-1000}};}
+ if(mega){m.mons.push({id:383,uid:'own383',level:100,rank:5,xp:0});m.megaRaid={ignoreLock:true,pick:{w:'2026-12-29',id:73831}};m.elite[73831]={mc:{tries:300}};}
+ const day=mega?{v:1,day:'2026-12-29',mega:{week:'2026-12-29',boss:73821},raids:{}}:null;
+ const lab=openHistoricalGame(process.argv[2],m,{originalBusiness:true,fullModules:true,modules:['sandbox/raidlab-roster.js','sandbox/raidlab-snapshot.js','sandbox/raidlab-battle.js']});
+ lab.runJSON('(()=>{'+engine+';currentSource=raw;globalThis.sweepNative=sweepVerify;globalThis.sweepRead=sweepBox;globalThis.sweepList=catchableList;return true})()');
+ lab.startAsync(`(async()=>{const rr=boot(PCG_OFFLINE_COMPAT.sourceWithoutStartup(raw),save,${JSON.stringify(day&&JSON.stringify(day))});rr.restore(save);await T.MegaRaid?.loadWeek?.();const g=T.Game;if(${full}){for(const row of T.POKEDEX)g.S.dex[row.id]={caught:1,shiny:1,n:1};}T.STORY.REGIONS.forEach(r=>{if(r.key)r.open=true});T.Adventure.setChapter(0);const target={id:${chroma?721:mega?73831:150},foe:${chroma?721:mega?73831:150},normal:${!chroma},chroma:${chroma},megaZone:${mega}};const offers=${kind==='friend'?'[{uid:"f:other:mon1",id:445,level:100,rank:5,shiny:true,sb:25,ban:[],taste:null}]':'[]'};const box=sweepRead({target,offers});if(!box?.mons?.length)throw Error('没有实际可上阵阵容 '+JSON.stringify(sweepList().filter(x=>x.id===target.id)));const advice=box.nativePreferred;if(!Array.isArray(advice)||!advice.length||advice.some(u=>!box.mons.some(x=>x.uid===u)))throw Error('原生评分建议缺失 '+JSON.stringify(box.nativePreferred));const all=[...box.mons,...box.friends],team=(offers.length?(box.nativeBorrowed||[...advice.slice(0,5),box.friends[0]?.uid]):advice).map(u=>all.find(x=>x.uid===u));if(team.some(x=>!x))throw Error('助战候选未被原生认可');const before=JSON.stringify(g.S);const result=sweepNative({target,offers,team,runs:60},rr);return {box:team.map(x=>x.id),nativeAdvice:advice,nativeBorrowed:box.nativeBorrowed??null,bonus:box.bonus,result,unchanged:before===JSON.stringify(g.S)}})()`);
+ const row=lab.finishAsync();
+ if(row.result.native!==true||row.result.attempts!==60||!row.unchanged||(strong&&(mega||full)&&row.result.winRate<.75))throw Error('真实原生扫荡复测未通过');
+ console.log(JSON.stringify({kind,sha:lab.sha,...row}));
+}
+for(const kind of process.argv.slice(3).length?process.argv.slice(3):['normal','chroma','mega','friend'])try{run(kind)}catch(e){console.error(kind,e.message);process.exitCode=1;}

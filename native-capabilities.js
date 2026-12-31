@@ -7,6 +7,7 @@ const rows=[
  ['xpRead','read','本级经验','等级曲线、地区、属性参数和阶级','查看当前经验与下一级阈值，不使用物品'],
  ['eggOutcome','read','已入槽蛋闪光概率','账号种子、固定随机域、概率及孵化结果表达式','仅查看已入槽蛋预测，不核实亲代或执行孵化'],
  ['eggRead','read','蛋闪预测','产蛋序列、锁闪、亲代、孵化规则','查看预测，不提交孵化'],
+ ['nurseryGuest','write','新版培养位及靛莓','独立辅助位、确切亲代、蛋序和原生保存回执','只处理已授权成员及独立库存靛莓，不擅自更换辅助'],
  ['nurseryExecute','write','培育屋执行','原生本地操作、账户授权、动作回读；未确认服务器蛋另行核实','重新申请当页授权，不重放待核实操作'],
  ['egg','read','培育屋规则','亲代家族、蛋位、名单、收蛋授权与回读','复核蛋位、蛋 UID、亲代和库存'],
  ['trade','read','交换预测','普通撮合、市场时钟、行情和报价','查看普通挂单预计匹配'],
@@ -49,7 +50,7 @@ function match(s,pattern,env={}){
 }
 // 压缩后的命名空间可改名，但配置、图鉴索引和后续读取必须绑定在同一条已核实的入口。
 function gameStart(source){
- const x=match(source,'function(){const @cfg=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(');
+ const x=match(source,'function(){const @cfg=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row;for(')||match(source,'function(){const @cfg=@ns.CONFIG,@dex={};for(const @row of @ns.POKEDEX)@dex[@row.id]=@row,@cfg.BASE_STATS?.[@row.id]&&(@row.stats={...@row.stats,...@cfg.BASE_STATS[@row.id]});for(');
  return x&&{index:x.end-x.text.length,ns:x.ids.ns,cfg:x.ids.cfg};
 }
 // 两个可复用的结构合同。限定为自有唯一键时，借用是不可达分支；这里既不模拟、也不调用借用、Raid 等提供者。
@@ -229,7 +230,25 @@ function marketObservations(){
  }
  return Object.freeze({read,reset});
 }
-const api=Object.freeze({registry,rollout,ownedProof,ownedRuntime,xpProof,xpRuntime,xpReader,marketObservations});
+// 两份已审查 0.6.40 原包的糖果读取、唯一 UID、原生用糖与保存链。当前仅开放安静页面规则下的批量，不继承旧活动内权限。
+const candy640Keys=["S","savedAt","saveFailed","inSandbox","getMon","bagOk","useItem","expCandyXp","xpForNext","capFor","capped","rankOf","itemCount","currentRegion","save","holdSave","writeSave","stampMoney","moneyHeld","coinsHeld","itemsHeld"];
+const candy640Spans=Object.freeze({"279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b":[[1186070,17],[1186088,24],[1186113,27],[1121623,6],[1146964,182],[1148386,398],[1158433,418],[1157238,188],[1124648,81],[1133441,48],[1133612,17],[1124573,71],[1155417,16],[1156688,184],[1121644,136],[1121468,9],[1121056,375],[1115993,226],[1115802,42],[1115935,54],[1115639,154]],"95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336":[[1188317,17],[1188335,24],[1188360,27],[1122509,6],[1148006,182],[1149432,398],[1159527,423],[1158327,191],[1125568,81],[1134414,48],[1134585,17],[1125493,71],[1156500,16],[1157777,184],[1122530,136],[1122354,9],[1121939,378],[1116853,226],[1116662,42],[1116795,54],[1116499,154]]});
+function candy640Proof(source,sha){const spans=candy640Spans[sha];return spans&&typeof source==='string'?spans.map(([at,len])=>source.slice(at,at+len)):null;}
+function candy640Runtime(ns,proof,owned,xp){
+ try{const g=ns.Game,src=Function.prototype.toString;
+  return Array.isArray(proof)&&proof.length===candy640Keys.length&&ownedRuntime(ns,owned)&&xpRuntime(ns,xp)&&g.inSandbox()===false&&
+   !!root.PCG_NATIVE_EXECUTION_COMPAT?.saveHooks(g)&&candy640Keys.every((k,i)=>src.call(['S','savedAt','saveFailed'].includes(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k])===proof[i]);
+ }catch{return false;}
+}
+// 当前原包的已有方块独立用量。购买仍要求独立的原生塔商店证明。
+const nature640Keys=[["Game","feedTaste"],["Game","useMystery"],["Game","tastesOpen"],["Game","getMon"],["Game","bagOk"],["Game","itemCount"],["Game","save"],["TASTES","draw"],["TASTES","feed"],["TASTES","valid"],["TASTES","BASE"],["TASTES","mult"],["TASTES","natureOf"]];
+const nature640Spans=Object.freeze({"279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b":[[1159297,184],[1159481,302],[1158860,43],[1146964,182],[1148386,398],[1155417,16],[1121644,136],[1067543,208],[1066704,839],[1067751,224],[1066329,15],[1066459,81],[1066540,164]],"95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336":[[1160396,189],[1160585,304],[1159959,43],[1148006,182],[1149432,398],[1156500,16],[1122530,136],[1067542,208],[1066703,839],[1067750,224],[1066328,15],[1066458,81],[1066539,164]]});
+function nature640Proof(source,sha){const spans=nature640Spans[sha];return spans&&typeof source==='string'?spans.map(([at,len])=>source.slice(at,at+len)):null;}
+function nature640Runtime(ns,proof,owned){
+ try{const g=ns.Game,src=Function.prototype.toString;return Array.isArray(proof)&&proof.length===nature640Keys.length&&ownedRuntime(ns,owned)&&g.inSandbox()===false&&
+  !!root.PCG_NATIVE_EXECUTION_COMPAT?.saveHooks(g)&&root.PCG_NATIVE_PREDICTION_CONTRACT?.taste(ns)===true&&nature640Keys.every(([m,n],i)=>src.call(ns[m][n])===proof[i]);}catch{return false;}
+}
+const api=Object.freeze({registry,rollout,candy640Proof,candy640Runtime,nature640Proof,nature640Runtime,ownedProof,ownedRuntime,xpProof,xpRuntime,xpReader,marketObservations});
 root.PCG_NATIVE_CAPABILITIES=api;
 if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

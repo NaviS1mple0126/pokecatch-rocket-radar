@@ -201,3 +201,38 @@ test('历史普通神兽捕获事件及新真实入包先于 zoneDone 一步，�
     assert.equal(result.ms,mode==='exact'?1000:mode==='notOwned'?null:2120,mode);
   }
 });
+
+test('新超级团战允许组内第二对手，使用原生保底概率，不接受异组或换目标',async()=>{
+ const h=engine(),T=h.context.T,s=T.Game.S;
+ const id=73831;
+ T.LegendZones.MEGA_ZONES=[{id:73801},{id}];
+ T.MegaRaid.boss=()=>73801;T.MegaRaid.bosses=()=>[73801,id];T.MegaRaid.chosen=()=>id;
+ T.CONFIG.MEGA_RAID={PITY:{FROM:250,STEP:.001}};
+ T.MegaRaid.odds=(target,shiny)=>{assert.equal(target,id);assert.equal(shiny,true);return .061};
+ s.adv.zone={id,foe:id,chroma:2,elite:5};s.elite[id]={cx:{tries:300}};
+ h.context.target={kind:'zone',id,foe:id,chroma:true};
+ await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+ const away=()=>vm.runInContext('dispatch({name:"away",args:{target}})',h.context);
+ const r=await away();assert.equal(r.prob,.061);assert.equal(r.ms,null);
+ T.MegaRaid.chosen=()=>73801;await assert.rejects(away(),/规则缺失或目标已轮换/);
+ T.MegaRaid.chosen=()=>id;T.MegaRaid.bosses=()=>[73801];await assert.rejects(away(),/规则缺失或目标已轮换/);
+ T.MegaRaid.bosses=()=>[73801,id];delete T.MegaRaid.odds;await assert.rejects(away(),/概率规则待核实/);
+});
+
+test('阿尔宙斯第二阶段按期数、真实对手与多属性回执核实，旧期和错形态不算命中',async()=>{
+ const h=engine(),T=h.context.T,s=T.Game.S,tick=h.tick,foe=493,types=['dragon','fire','water'];
+ T.LegendZones.MEGA_ZONES=[];T.LegendZones.get=()=>({id:493,wb:true});
+ T.WorldBoss={state:()=>({phase:'capture',n:7,second:{fallAt:tick-1000,types},captureEnd:tick+120000}),shinyId:()=>foe};
+ s.adv.zone={id:493,foe,chroma:2,elite:5};s.wb={fight:{n:7,s2:tick-1000,types}};s.mons=[];
+ h.context.target={kind:'zone',id:493,foe,chroma:true,worldChroma:true,edition:7,secondFall:tick-1000,types};
+ const actual={uid:'new-wb',id:foe,shiny:true,wbt:types};const summary={legend:{zone:493,id:foe},captures:[{id:foe,shiny:true}]};
+ await vm.runInContext('dispatch({name:"init",source:"",save:"{}"})',h.context);
+ assert.equal(vm.runInContext('windowOf(target,T.Game.S,T.Game.S.lastTick).end',h.context),tick+120000);
+ h.context.initial=tick;h.context.summary=summary;
+ const receipt=vm.runInContext('zoneCaptureReceipt(target,T.Game.S,initial,120000)',h.context);
+ s.mons=[actual];s.elite[foe]={cx:{uid:actual.uid,caught:tick+1,ed:6}};
+ assert.equal(receipt(summary),false);s.elite[foe].cx.ed=7;assert.equal(receipt(summary),true);
+ assert.equal(vm.runInContext('captured(target)',h.context),true);
+ s.mons[0]={...actual,wbt:['fire','dragon','water']};assert.equal(receipt(summary),false);
+ s.mons[0]=actual;s.wb.fight.s2++;assert.throws(()=>vm.runInContext('windowOf(target,T.Game.S)',h.context),/场次或形态待核实/);
+});

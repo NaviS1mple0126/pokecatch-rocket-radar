@@ -143,3 +143,13 @@ test('缺失波克比亲代不阻塞其他已核实目标；未知目标不参�
  s.breeding.progress=[p(147),known];assert.equal(T.choose(cfg,s,pool).uid,'d');
  s.breeding.executionVerified=false;assert.equal(T.choose(cfg,s,pool).kind,'unknown');
 });
+
+test('双胞胎共用物理蛋位但各自预留家族名额，第一次孵化后不得重复计数或丢弃第二颗',()=>{
+ const target=goal(147,['d'],3),config={trainingParents:true,targets:[target]},primary=e('first',147),twin={...e('second',147),eggIndex:5};
+ const b={eggs:[{...primary,twin}],opportunities:[op('d',147,true,true,false,3)],ownedMatchesKnown:true,watchedUids:[],ownedMatches:[]};
+ let r=T.reconcile(T.state('account'),config,b);assert.deepEqual(r.goals[0].watch.map(x=>x.uid),['first','second']);
+ assert.equal(T.capacityForGoal(target,b,r).familyPending,2);assert.equal(T.progress(r,config,b)[0].reserved,2);assert.equal(T.progress(r,config,b)[0].unknown,false);assert.equal(T.validProgress(T.progress(r,config,b),config),true);
+ const after={...b,eggs:[twin],watchedUids:['first','second'],ownedMatches:[{uid:'first',id:147,shiny:true}]};
+ r=T.reconcile(r,config,after);assert.deepEqual(r.goals[0].acquired,['first']);assert.deepEqual(r.goals[0].watch.map(x=>x.uid),['second']);
+ assert.equal(T.capacityForGoal(target,{...b,eggs:[{...primary,twin:null}]},r),null);
+});

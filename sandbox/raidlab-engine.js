@@ -30,7 +30,7 @@ async function dispatch({name,args,source,save,dayfile}){
     if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
   }
   // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
-  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox')await T.MegaRaid?.loadWeek?.()
+  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify')await T.MegaRaid?.loadWeek?.()
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
     let t=args.target||{kind:'zone',id:Number(args.id)}
@@ -38,21 +38,31 @@ async function dispatch({name,args,source,save,dayfile}){
      * 就是普通神兽捕获战（普通模式，每次击倒扔精灵球）。 */
     if(t.kind==='zone'&&!t.normal&&!t.chroma&&!t.mega){const zz=T.Game.S?.adv?.zone;if(zz&&!zz.elite&&!zz.chroma&&!zz.mcap&&!zz.mega)t={kind:'zone',id:+zz.id,normal:true,foe:+zz.foe||+zz.id}}
     const s=T.Game.S,tick=s.lastTick
+    if(t.kind==='raid'&&typeof currentSource==='string'&&currentSource.includes('"bosscatch"')){
+      await T.Raids.sync?.();const actual=T.Raids.bossOn?.(t.reg,t.date);
+      if(actual!=null&&actual!==t.id)throw Error('当日团战对手已变化');
+    }
     const {end,label}=windowOf(t,s)
     const dayEnd=T.DayFile?.on?.()?nextParisDay(tick):Infinity
     const span=Math.min(28800000,T.CONFIG.OFFLINE_MAX_MS||28800000,end?end-tick-1000:Infinity,dayEnd-tick-1000)
     if(!Number.isFinite(tick)||!(span>15000)||captured(t))throw Error('已捕获或剩余活动时间不足')
-    const prob=t.kind==='raid'?T.CONFIG.RAID.CATCH:t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255):T.CONFIG.ELITE.CHROMA.CATCH
+    const mega=t.kind==='zone'&&isMegaZone(t.id),nativeOdds=mega&&T.MegaRaid?.odds;
+    const initial=s.stats?.throws||0,sequence=bossCaptureSequence(currentSource,s);
+    // 普通神兽保底和捕获果效由当前原生概率入口直接回读；固定序列预测仍以实际投球结果为准。
+    const nativeNormal=sequence!==null&&t.normal?T.Adventure.catchProb(T.Adventure.catchCtx({id:t.foe||t.id,level:s.adv?.zone?.level,shiny:false})):null;
+    const prob=t.kind==='raid'?(sequence!==null&&T.Raids.pityReady?.(t.reg,t.date)===true?1:T.CONFIG.RAID.CATCH):t.kind==='world'?T.CONFIG.WORLDBOSS.CATCH:t.normal?(nativeNormal??((T.CONFIG.LEGENDARY_CAPTURE_RATE||3)/255)):
+      typeof nativeOdds==='function'?nativeOdds.call(T.MegaRaid,t.id,t.chroma===true):T.CONFIG.ELITE.CHROMA.CATCH
+    if(!Number.isFinite(prob)||prob<=0||prob>1||mega&&T.CONFIG.MEGA_RAID?.PITY&&typeof nativeOdds!=='function')throw Error('当前捕获概率规则待核实')
     const pity=t.kind==='raid'?Math.max(1,T.CONFIG.RAID.PITY-T.Raids.pity(t.reg,t.date)):null
     const received=zoneCaptureReceipt(t,s,tick,span),ordinaryReceived=normalReceipt(t,s,tick,span)
-    const initial=s.stats?.throws||0
     let attempts=0,first=0,last=0
     function forecast(ms,checkedMs){
       // Exclude the possibly partial first battle from the repeat interval.
       const interval=attempts>1?(last-first)/(attempts-1):first
       const mean=n=>interval&&prob>0?first+interval*(n-1):null
       return {ms,checkedMs,span,end,label,prob,attempts,baseline:mean(1/prob),
-        adjusted:pity?mean((1-(1-prob)**pity)/prob):null,pity}
+        adjusted:pity?mean((1-(1-prob)**pity)/prob):null,pity,
+        ...(sequence===null?{}:{sequence:{start:sequence,end:bossCounter(s),lastThrowMs:last}})}
     }
     runtime.clock.raidTime=tick+span
     try{
@@ -64,6 +74,7 @@ async function dispatch({name,args,source,save,dayfile}){
         const ms=elapsedFromProgress(span,sim.progress)
         const n=(s.stats?.throws||0)-initial
         if(n>attempts){if(!attempts)first=ms;last=ms;attempts=n}
+        if(sequence!==null&&bossCounter(s)!==sequence+n)throw Error('神兽投球序号与实际投球次数不一致，停止预测')
         const done=t.kind==='raid'?sim.sum.raid?.caught:t.kind==='world'?s.wb?.caught===t.edition:sim.sum.legend?.caught
         if(received){
           if(received(sim.sum))return forecast(ms,ms)
@@ -110,6 +121,7 @@ async function dispatch({name,args,source,save,dayfile}){
     case 'rcEliteList':return rcEliteList()
     case 'catchableList':return catchableList()
     case 'sweepBox':return sweepBox(args)
+    case 'sweepVerify':return sweepVerify(args,runtime)
     case 'legendZonesInfo':return legendZonesInfo()
     case 'sweepSim':return sweepSim(args)
     case 'counterTeam':return candidates(args)
@@ -185,12 +197,12 @@ function catchableList(){
     const ordinary=+(LZ.foe?.(z)||z.foe||id)
     const elite=+(LZ.eliteFoe?.(z)||ordinary)
     const chromaStage=LZ.chromaStage?.(id,elite)||0
-    const open=megaZone&&mega?.today?.()&&mega.boss?.()===id&&LZ.eliteOpen?.(z)===true
+    const open=megaZone&&mega?.today?.()&&megaMember(id)&&LZ.eliteOpen?.(z)===true
     const step=open?mega.nextStep(id):0
     const chroma=chromaStage===2&&(megaZone?step===6:z.chromaOf?state==='done':LZ.eliteOpen?.(z)===true)
     const normal=!chroma&&(megaZone?step===7:state==='open'&&(!dex[ordinary]||G.owns?.(ordinary)===false))
     const foe=chroma||megaZone?elite:ordinary
-    list.push({id,foe,normal,chroma,megaZone,state,chromaStage,region:z.region})
+    list.push({id,foe,normal,chroma,megaZone,state,chromaStage,region:z.region,...typeof currentSource==='string'&&currentSource.includes('"bosscatch"')&&typeof T.Adventure?.counterParts==='function'&&typeof T.Adventure?.counterTeam==='function'?{nativeAdvice:true}:{}})
   }
   return list
 }
@@ -213,7 +225,7 @@ function chromaFoeBonus(id){
     throw Error('异色精英属性回读不一致，不使用旧胜率进图')
   return bonus
 }
-function sweepBox({target,offers}){
+function sweepBox({target,offers,advice=true}){
   const row=catchableList().find(z=>z.id===target.id&&z.foe===target.foe)
   if(!row||!!row.megaZone!==!!target.megaZone||!(target.chroma?row.chroma:row.normal))return null
   const g=T.Game,s=g.S,zone=T.LegendZones.get(row.id)
@@ -224,13 +236,26 @@ function sweepBox({target,offers}){
   }))
   const used=new Set((s.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(m=>m?.uid)))
   for(const m of s.candy?.run?.mons||[])used.add(m?.src)
-  const mons=[],friends=[]
+  const mons=[],friends=[],nativeScores=[],scoreCache=new Map(),nativeRetest=typeof currentSource==='string'&&currentSource.includes('"bosscatch"')
+  const enemyShinyBonus=row.chroma?chromaFoeBonus(row.foe):null,level=Number(zone?.level),tier=row.chroma?6:row.megaZone?7:0
+  const nativeReady=advice&&nativeRetest&&Number.isInteger(level)&&level>0&&g.DEX[row.foe]&&typeof T.Adventure?.counterParts==='function'&&typeof T.Adventure?.counterTeam==='function'&&typeof g.teamApart==='function'
+  const foe={id:row.foe,level,boss:!zone?.noBoss,...tier?{rank:tier,elite:tier}:{},...row.chroma?{shiny:true,sb:enemyShinyBonus*100}:{}}
   function add(mon,list){
     if(!mon?.uid||used.has(mon.uid)||!g.DEX[mon.id]||g.can(mon,'zone',row.id))return
     used.add(mon.uid)
     list.push({uid:mon.uid,id:mon.id,level:mon.level,rank:g.rankOf(mon),shiny:!!mon.shiny,
       ban:Array.isArray(mon.ban)?[...mon.ban]:[],...(mon.lent?{shinyBonus:g.shinyStat(mon)}:{}),
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null})
+    if(nativeReady)try{
+      const k=JSON.stringify([mon.id,mon.level,g.rankOf(mon),mon.shiny,g.regOf(mon),mon.sb,mon.taste,mon.ban,mon.statMult,mon.hpMult,mon.lent?g.shinyStat(mon):null]);
+      if(!scoreCache.has(k)){
+        const elite=tier>0&&T.EliteTeam?.has?.(foe.id,false)===true?T.EliteTeam.worth(mon,foe.id,tier):null;
+        // 原生第六/七阶 counterParts 的 dot/para 可能未定义；优先使用游戏自己的精英配队分数。
+        const parts=Number.isFinite(elite)?{value:elite,dot:0,para:0,elite:true}:T.Adventure.counterParts(mon,foe,level);
+        scoreCache.set(k,parts)
+      }const score=scoreCache.get(k)
+      if(['value','dot','para'].every(key=>Number.isFinite(score?.[key])))nativeScores.push({uid:mon.uid,...score,legend:g.isLegend(mon.id),friend:list===friends,mon})
+    }catch{/* 未核实的推荐仅跳过，不授予捕获权限 */}
   }
   for(const m of s.mons)if(m&&!m.lent&&!String(m.uid).startsWith('f:'))add(m,mons)
   const lend=T.FriendLend
@@ -238,13 +263,52 @@ function sweepBox({target,offers}){
     for(const offer of offers){
       const parts=offer.uid.split(':')
       if(parts.length!==3||parts[0]!=='f'||!parts[1]||!parts[2]||!g.DEX[offer.id]||g.isLegend(offer.id))continue
-      const m={...offer,level:Math.max(1,Math.min(T.CONFIG.MAX_LEVEL,offer.level)),lent:{from:parts[1],u:parts[2]}}
+      const m={...offer,level:Math.max(1,Math.min(T.CONFIG.MAX_LEVEL,offer.level)),lent:{from:parts[1],u:parts[2]}};
+      if(Number.isFinite(offer.sb)&&offer.sb>=0&&Number.isFinite(T.CONFIG.SHINY_DEX?.MAX))m.sb=Math.min(Math.trunc(offer.sb),Math.round(T.CONFIG.SHINY_DEX.MAX*100));else delete m.sb;
       if(!m.taste||!T.TASTES?.valid?.(m.taste))m.taste=null
       if(!lend.lock(m))add(m,friends)
     }
   }
   const legends=(row.chroma||row.megaZone)?[...new Set(mons.filter(m=>g.isLegend(m.id)).map(m=>m.id))]:[]
-  return {mons,bonus,friends,legends,...row.chroma?{enemyShinyBonus:chromaFoeBonus(row.foe)}:{}}
+  // 游戏自带配队评分随实际招式、种族值、辅助及战斗改动更新。只作为候选，60场原生复测仍为最终门槛。
+  const recommend=rows=>{try{if(!rows.length)return null;const byUid=new Map(rows.map(x=>[x.uid,x])),limit=target.chroma||target.megaZone?1:Infinity;
+    const size=Math.min(6,T.CONFIG.TEAM_SIZE||6),elite=rows.every(x=>x.elite===true)&&typeof T.EliteTeam?.team==='function';
+    const topFriend=elite?rows.filter(x=>x.friend).sort((a,b)=>b.value-a.value)[0]:null;
+    const selected=elite?T.EliteTeam.team(rows.filter(x=>!x.friend||x===topFriend).map(x=>({m:x.mon,w:x.value})),size,false).map(x=>x.m.uid):T.Adventure.counterTeam(rows,size,limit,(old,next)=>!old.some(x=>x.friend&&next.friend||g.teamApart(x.mon,next.mon)||T.FORMS?.single?.(x.mon.id)!=null&&T.FORMS.single(x.mon.id)===T.FORMS.single(next.mon.id)));
+    return Array.isArray(selected)&&selected.length>0&&selected.length<=6&&new Set(selected).size===selected.length&&selected.every(u=>byUid.has(u))?selected:null;
+  }catch{return null}}
+  const own=recommend(nativeScores.filter(x=>!x.friend)),borrowed=friends.length?recommend(nativeScores):null;
+  return {mons,bonus,friends,legends,...nativeRetest?{nativeRetest:true}:{},...row.chroma?{enemyShinyBonus}:{},...own?{nativePreferred:own}:{},...borrowed?.some(u=>friends.some(f=>f.uid===u))?{nativeBorrowed:borrowed}:{}}
+}
+function sweepVerify({target,offers,team,runs=60},runtime){
+ const g=T.Game,s=g.S,box=sweepBox({target,offers,advice:false});
+ if(!box?.nativeRetest||!Array.isArray(team)||!team.length||team.length>6||new Set(team.map(m=>m.uid)).size!==team.length||typeof g.sandbox!=='function')throw Error('当前原生扫荡阵容待核实')
+ const owned=new Map(box.mons.map(m=>[m.uid,m])),friends=new Map(box.friends.map(m=>[m.uid,m]));
+ if(team.filter(m=>friends.has(m.uid)).length>1||team.filter(m=>box.legends.includes(m.id)).length>1)throw Error('上阵限制变化')
+ const copy=JSON.parse(JSON.stringify(s)),uids=team.map(m=>m.uid),tier=target.chroma?6:target.megaZone?7:0;
+ for(const wanted of team){
+  const own=owned.get(wanted.uid),friend=friends.get(wanted.uid),row=own||friend;
+  if(!row||row.id!==wanted.id||row.level!==wanted.level||row.rank!==wanted.rank||row.shiny!==wanted.shiny||JSON.stringify(row.taste)!==JSON.stringify(wanted.taste)||JSON.stringify(row.ban)!==JSON.stringify(wanted.ban))throw Error('阵容成员已变化')
+  let m=copy.mons.find(x=>x.uid===wanted.uid);
+  if(friend){if(!Number.isFinite(friend.shinyBonus))throw Error('助战加成待核实');if(m&&!m.lent)throw Error('助战 UID 与自有个体冲突');if(m)copy.mons=copy.mons.filter(x=>x.uid!==friend.uid);const [,from,u]=friend.uid.split(':');m={uid:friend.uid,id:friend.id,level:friend.level,rank:friend.rank,shiny:friend.shiny,taste:friend.taste,ban:friend.ban,xp:0,sb:Math.round(friend.shinyBonus*100),lent:{from,u}};copy.mons.push(m)}
+  if(!m)throw Error('阵容个体不在实际仓库')
+ }
+ const attempts=Math.max(4,Math.min(100,Number.isSafeInteger(runs)?runs:60));let wins=0,elapsed=0;
+ const originalTime=runtime.clock.time,originalRaidTime=runtime.clock.raidTime;
+ try{for(let i=0;i<attempts;i++){
+  const snapshot=JSON.parse(JSON.stringify(copy));
+  const result=g.sandbox(snapshot,()=>{
+    for(const wanted of team){
+      const m=g.getMon(wanted.uid);if(!m||m.id!==wanted.id||g.can(m,'zone',target.id))throw Error('原生复测上阵资格变化')
+      const extra=wanted.extra??[];if(!Array.isArray(extra)||extra.length>128||extra.some(k=>typeof k!=='string'||T.MOVES[k]?.cat!=='status'||!g.learnOf(m).some(([level,key])=>level<=m.level&&key===k)))throw Error('临时禁招无法按原生招式核实')
+      if(extra.length)m.ban=[...new Set([...(m.ban||[]),...extra])]
+    }
+    return fight(target.id,uids,runtime.clock,tier,false,true)
+  });
+  if(g.S!==s||!Number.isFinite(result.elapsed)||typeof result.won!=='boolean')throw Error('隔离复测未恢复原存档')
+  wins+=Number(result.won);elapsed+=result.elapsed;
+ }}finally{runtime.clock.time=originalTime;runtime.clock.raidTime=originalRaidTime;g.setClock?.(null);}
+ return {winRate:wins/attempts,attempts,avgMs:elapsed/attempts,native:true}
 }
 // 原生普通异色和超级团战的 mc / cx、cxf 均可能先写入背包，随后结算，尚未发出 zoneDone。
 // 仅用于副本预测。实际成功仍由上线后的存档回读判定。
@@ -281,20 +345,65 @@ function zoneCaptureReceipt(t,s,tick,span){
   const prior=new Set([...(s.mons||[]),...(s.pension?.mons||[]).map(row=>row?.mon)].map(m=>m?.uid))
   // 原生按区域是否存在轮换形态分别写 cx / cxf，不能拿其他形态的记录替代。
   const forms=chroma&&!!T.LegendZones.get?.(t.id)?.forms
-  const receipt=()=>{const elite=s.elite?.[t.id];return chroma?(forms?elite?.cxf?.[foe]:elite?.cx):elite?.mc}
+  const receipt=()=>{if(t.worldChroma)return worldChromaRecord(t,s);const elite=s.elite?.[t.id];return chroma?(forms?elite?.cxf?.[foe]:elite?.cx):elite?.mc}
   const previous=receipt()?.uid
   return sum=>{
     const record=receipt(),legend=sum.legend
     if(!record?.uid||record.uid===previous||prior.has(record.uid)||!Number.isFinite(record.caught)
       ||record.caught<=tick||record.caught>tick+span)return false
+    if(t.worldChroma&&record.ed!==t.edition)return false
     if(+legend?.zone!==t.id||+legend.id!==foe||legend.over||!sum.captures?.some(m=>+m.id===foe&&(!chroma||m.shiny===true)))return false
     const matches=s.mons?.filter(m=>m.uid===record.uid)
-    return matches?.length===1&&+matches[0].id===foe&&(!chroma||matches[0].shiny===true)
+    return matches?.length===1&&+matches[0].id===foe&&(!chroma||matches[0].shiny===true)&&(!t.worldChroma||worldChromaMon(t,matches[0]))
   }
+}
+function bossCounter(s){const n=s.bossN??0;if(!Number.isSafeInteger(n)||n<0)throw Error('神兽投球序号不可核实');return n}
+// 0.6.40 将特殊战投球绑定账号固定 RNG 域及 bossN。只接受真实 tryCapture 的确切分支和同源随机流，不把旧随机重抽沿用。
+function bossCaptureSequence(source,s){
+ if(typeof source!=='string'||!source.includes('"bosscatch"'))return null
+ const fn=Function.prototype.toString.call(T.Adventure.tryCapture);
+ const match=fn.match(/const ([\w$]+)=([\w$]+)\.wk!=null&&!([\w$]+)\?([\w$]+)\(\2\.wk,"wildcatch"\):([\w$]+)\|\|([\w$]+)\(\)\.battle\?\.kind==="static"\?\4\(([\w$]+)\.S\.bossN=\(\+\7\.S\.bossN\|\|0\)\+1,"bosscatch"\):[\w$]+;for\(;/)
+ if(!match||!source.includes(fn))throw Error('新版神兽投球序列待核实')
+ const esc=x=>x.replace(/[$]/g,'\\$')
+ const stream=new RegExp(esc(match[4])+'=\\(([\\w$]+),([\\w$]+)="wildsp"\\)=>\\{let ([\\w$]+)=0;return\\(\\)=>'+esc(match[7])+'\\.fixedRoll\\(\\2,\\1,\\3\\+\\+\\)\\}')
+ if(!stream.test(source))throw Error('新版神兽随机域待核实')
+ return bossCounter(s)
+}
+function isMegaZone(id){return !!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===id)}
+// 新版本 boss() 是每周组代表；以实际可选组和原生已选择目标核对，不自动代选。
+function megaMember(id){
+ const m=T.MegaRaid;
+ if(typeof m?.bosses==='function'){
+   const ids=m.bosses();return Array.isArray(ids)&&ids.length>0&&ids.every(x=>Number.isSafeInteger(x)&&isMegaZone(x))&&new Set(ids).size===ids.length&&ids.includes(id)
+ }
+ return m?.boss?.()===id
+}
+function megaSelected(id){return megaMember(id)&&(typeof T.MegaRaid.chosen!=='function'||T.MegaRaid.chosen()===id)}
+function worldChromaRecord(t,s){
+ return s.elite?.[t.foe]?.cx
+}
+function worldChromaContext(t,s,tick){
+ const f=s.wb?.fight,w=T.WorldBoss?.state?.(tick),z=s.adv?.zone;
+ if(t.worldChroma!==true||t.kind!=='zone'||t.id!==493||!t.chroma||!Number.isSafeInteger(t.edition)||t.edition<=0||
+   !Number.isSafeInteger(t.secondFall)||t.secondFall<=0||f?.n!==t.edition||f.s2!==t.secondFall||
+   w?.phase!=='capture'||w.n!==t.edition||w.second?.fallAt!==t.secondFall||
+   T.WorldBoss.shinyId?.(w)!==t.foe||z?.id!==493||z.foe!==t.foe||z.chroma!==2||!w.captureEnd||
+   JSON.stringify(f.types??null)!==JSON.stringify(t.types??null)||JSON.stringify(w.second.types??null)!==JSON.stringify(t.types??null))
+   throw Error('阿尔宙斯后续异色场次或形态待核实')
+ return w
+}
+function worldChromaMon(t,m){
+ return m?.id===t.foe&&m.shiny===true&&
+   (Array.isArray(t.types)?JSON.stringify(m.wbt)===JSON.stringify(t.types):m.wbt==null)
 }
 function captured(t){
  if(t.kind==='raid')return !!T.Raids.done(t.reg,t.date,t.id)
  if(t.kind==='world')return T.Game.S.wb?.caught===t.edition
+ if(t.id===493&&t.chroma){
+   const s=T.Game.S,r=worldChromaRecord(t,s);
+   return t.worldChroma===true&&r?.ed===t.edition&&Number.isFinite(r.caught)&&typeof r.uid==='string'&&
+     s.mons?.filter(m=>m.uid===r.uid).length===1&&s.mons.some(m=>m.uid===r.uid&&worldChromaMon(t,m))
+ }
  if(t.mega){const L=T.Game.S?.elite?.[t.id];return !!(L?.mc?.caught||L?.got?.[1]==="capture")}
  // 原生普通神兽按确切形态的图鉴及真实持有判定，旧图鉴或其他形态的区域完成不等于本次捕获。
  if(t.normal||(!t.chroma&&!t.elite)){
@@ -328,13 +437,17 @@ function windowOf(t,s){
    if(t.chroma||z.chroma||!z.mcap||z.won)throw Error('未进入超级团战捕获阶段')
    if(!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id))throw Error('不是传说超级团体战')
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
-   if(T.MegaRaid.boss?.()!==t.id)throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
+   if(!megaSelected(t.id))throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
    return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 普通'}
  }
  if(+z.chroma!==2)throw Error('未进入异色捕获阶段')
+ if(t.id===493){
+   const w=worldChromaContext(t,s,tick)
+   return {end:w.captureEnd,label:'阿尔宙斯后续异色 · 第 '+t.edition+' 期'}
+ }
  if(T.LegendZones.MEGA_ZONES?.some(x=>+x.id===t.id)){
    if(!T.MegaRaid.today(tick))throw Error('传说超级团体战当前未开放')
-   if(T.MegaRaid.boss?.()!==t.id)throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
+   if(!megaSelected(t.id))throw Error('本周超级团战规则缺失或目标已轮换，请返回游戏加载规则后重试')
    return {end:T.MegaRaid.weekEnds(tick),label:'传说超级团体战 · 异色'}
  }
  return {end:null,label:'异色神兽'}

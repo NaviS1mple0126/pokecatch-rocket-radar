@@ -92,3 +92,5 @@ async function mutants(file){
  console.log(JSON.stringify({nativeTasteMutationDenied:true,nativeInventoryMutationDenied:true,unrelatedCloudDoesNotBlock:true,modifiedCodeExecuted:false}));
 }
 if(require.main===module){const args=process.argv.slice(2);if(args[0]==='--mutants')mutants(args[1]).catch(e=>{console.error(e);process.exitCode=1;});else for(const p of args.filter(x=>x!=='--fault'))run(path.resolve(p),args.includes('--fault'));}
+
+module.exports={localScenario};
