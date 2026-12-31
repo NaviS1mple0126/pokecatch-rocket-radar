@@ -30,7 +30,7 @@ test('当前原生团闪与指定目标的完整活动键一致，不用目标�
 const fs=require('node:fs'),vm=require('node:vm');
 const markup=fs.readFileSync(require.resolve('../hud-ui.js'),'utf8'),code=fs.readFileSync(require.resolve('../boss-k-ui.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false}={}){
+function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,rotom=false}={}){
  class Element{
   constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.hidden=false;this.disabled=false;this.children=[];this.dataset={};this.value='';this.textContent='';this.attributes={};this.parentElement={hidden:false};this.classList={toggle:(key,on)=>this.attributes[key]=on};}
   append(el){this.children.push(el);el.parentElement=this;}
@@ -43,14 +43,14 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false}={
  elements.get('pc-offline-panel').hidden=false;elements.get('pc-panel').hidden=false;
  const doc={hidden:false,getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),addEventListener(){}};
  let live={scope:'17:42|all',revision:1,K,raid:activeRaid},padReply={phase:'armed',reason:'垫刀中',K},armCalls=[],sweeps=[],holds=[],timers=new Map(),serial=0;
- const options=()=>[{key:'normal',base:true,label:'普通神兽',prob:.01},{key:'roam',base:true,label:'游走神兽',prob:.1},{key:'rotom',base:true,label:'洛托姆静态',prob:.1,onceUsed:true},
+ const options=()=>[{key:'normal',base:true,label:'普通神兽',prob:.01},{key:'roam',base:true,label:'游走神兽',prob:.1},{key:'rotom',base:true,label:'洛托姆静态',prob:.1,onceUsed:!rotom,night:true,unlocked:true,chapter:49},
  {key:'zone:150:150:0',id:150,foe:150,region:'kanto',label:'普通神兽',prob:.01},
  ...(raids?[{key:'raid:kanto:date:132',id:132,foe:132,region:'kanto',date:'date',label:'每日团闪',prob:.01,pity:0,pityLimit:150},{key:'raid:johto:date:201',id:201,foe:201,region:'johto',date:'date',label:'每日团闪',prob:.008,pity:0,pityLimit:150}]:[])];
  const r=()=>({start:live.K,draws:Array.from({length:3000},(_,i)=>{const k=live.K+i+1;return k===98?.1:k===40?.5:1-1e-6;}),options:options()});
  const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K});
  const context={document:doc,console,Date,CustomEvent:class{constructor(name,{detail}){this.detail=detail;}},dispatchEvent:e=>holds.push(e.detail),addEventListener(){},
  setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),setTimeout(){},
- PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
+ PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
  PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=> 'actual-fixture',openReader:()=>({ready:Promise.resolve([{task:async()=>r()}]),close(){}})},
  PCG_MON_VISUALS:{name:id=>({150:'超梦',132:'百变怪',201:'未知图腾'}[id])},PCG_UPDATE_UI:{riskAccepted:()=>true},
  PCG_OFFLINE_TRANSITION_ALLOWED:()=>true,PCG_OFFLINE_AUTO_V2_API:{cfg,busy:offlineBusy,todaySummary:()=>null,setOn:async(on)=>{cfg.on=on;}},
@@ -59,7 +59,7 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false}={
  const get=id=>elements.get('pc-boss-k'+(id?'-'+id:''));
  return {context,get,cfg,armCalls,sweeps,holds,async select(key){get('target').value=key;get('target').onchange();await tick();},
  async pulse(ms=1000){for(const t of [...timers.values()])if(t.ms===ms)t.fn();await tick();await tick();},
- change(values){live={...live,...values};},reply(r){padReply=r;},setRaidAvailable(value){raids=value;}};
+ change(values){live={...live,...values};},reply(r){padReply=r;},setRaidAvailable(value){raids=value;},setRotomAvailable(value){rotom=value;}};
 }
 test('三子页默认定向；选择具体神兽自动推荐最近 K，浏览不授权；开启结算返回仍保留原目标',async()=>{
  const h=fixture({auth:false});await tick();
@@ -124,4 +124,33 @@ test('停止后保留原 K 且禁止自动重发；刷新仍匹配原 K 时不�
  h.get('stop').click();assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('auto-stop').hidden,true);
  const before=h.armCalls.length;h.get('auto-stop').onclick();assert.equal(h.armCalls.length,before);
  h.get('refresh').click();await tick();await tick();assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('auto-stop').hidden,false);
+});
+
+test('洛托姆夜间解锁且未完成才可垫刀；优先洛托姆，首次命中为该来源容量',()=>{
+ const r={start:10,draws:[.9,.1,.9],options:[{key:'rotom',night:true,unlocked:true,onceUsed:false,chapter:49,prob:.1},{key:'raid:a',prob:.01,pity:0,pityLimit:150}]};
+ assert.deepEqual(P.padCandidates(r,14,'zone:150:150:1').map(x=>[x.key,x.capacity]),[['rotom',2],['raid:a',2]]);
+ for(const bad of [{night:false},{unlocked:false},{onceUsed:true},{chapter:null}])assert.deepEqual(P.padCandidates({...r,options:[{...r.options[0],...bad}]},14,'zone:150:150:1'),[]);
+});
+test('只有洛托姆的定向抓捕可启动；捕获后改用团闪且保持同一目标 K',async()=>{
+ const h=fixture({raids:false,rotom:true});await tick();await h.select('zone:150:150:0');
+ assert.equal(h.get('auto-stop').hidden,false);assert.match(h.get('plan-source').textContent,/洛托姆/);
+ h.get('auto-stop').click();assert.equal(h.armCalls[0].fields.source.key,'rotom');assert.equal(h.armCalls[0].fields.targetK,98);
+ h.setRotomAvailable(false);h.setRaidAvailable(true);h.change({K:40});h.reply({phase:'ended',reason:'洛托姆已捕获',K:40});await h.pulse(100);
+ assert.match(h.armCalls.at(-1).fields.source.key,/^raid:/);assert.equal(h.armCalls.at(-1).fields.targetK,98);
+ h.change({K:97});h.reply({phase:'reached',reason:'原生退出',K:97});await h.pulse(100);
+ assert.equal(h.sweeps[1].options.preciseK,98);
+});
+
+test('特殊静态形态只有原生条件核实才加入来源，未核实洛托姆接口可优先已核实团闪',()=>{
+ const r={start:10,draws:[.9,.1,.9],options:[{key:'rotom',eligible:false,chapter:49,prob:.1},{key:'rotom:rotom-fan',eligible:true,chapter:49,prob:.1},{key:'rotom:rotom-heat',eligible:false,chapter:65,prob:.1},{key:'raid:a',prob:.01,pity:0,pityLimit:150}]};
+ const v={K:10,scope:'s',revision:1},m={K:14,scope:'s',revision:1,key:'zone:150:150:1'};
+ assert.deepEqual(P.padCandidates(r,14,m.key).map(x=>x.key),['rotom:rotom-fan','raid:a']);
+ assert.equal(P.sourcePlan(r,m,v,'auto',{verified:true,rotom:false,raid:true}).source.key,'raid:a');
+});
+
+test('原生确认洛托姆未生成且 K 未推进时只换来源，不循环尝试同一形态',async()=>{
+ const h=fixture({rotom:true,raids:true});await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();
+ assert.equal(h.armCalls[0].fields.source.key,'rotom');h.reply({phase:'unusable',reason:'原生返回，洛托姆未生成',K:38});await h.pulse(100);
+ assert.match(h.armCalls.at(-1).fields.source.key,/^raid:/);assert.equal(h.armCalls.at(-1).fields.targetK,98);
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm'&&x.fields.source?.key==='rotom').length,1);
 });

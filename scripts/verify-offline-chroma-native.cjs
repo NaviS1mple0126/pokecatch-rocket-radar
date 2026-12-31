@@ -39,7 +39,7 @@ function replay(id,foe,forms){
       if(s.stats.throws>0){eventAt=elapsedFromProgress(span,sim.progress);oracle=!!received?.(sim.sum);break;}
     }
     const rec=forms?s.elite[id]?.cxf?.[foe]:s.elite[id]?.cx,m=s.mons.find(x=>x.id===foe&&x.uid===rec?.uid);
-    const proofJob={id,target,tick},proof=prefs.captureProof(proofJob,s,()=>true);
+    const proofJob={id,target,tick,...(raw.includes('"bosscatch"')?{preciseK:(current.bossN??0)+1,preciseThrows:current.stats.throws}:{})},proof=prefs.captureProof(proofJob,s,()=>true);
     const live={scope:'17:42|all',lost:false,cloud:false,catchup:false,simulating:false,lockKnown:true,
       chromaCapture:{id,foe,forms,tick:s.lastTick,won:rec?.won??null,tries:rec?.tries??0}};
     const old={id,target,tick:tick-1,roll:3,limit:100};
@@ -50,12 +50,13 @@ function replay(id,foe,forms){
       check(!prefs.restartableChroma(old,{...s,adv:{...s.adv,zone:{...s.adv.zone,chroma:1}}},live,live.scope),'挑战阶段错误恢复');
     }else{
       check(m?.shiny===true&&m.level===100&&m.tries===rec.tries&&m.caughtAt===rec.caught&&m.uid===rec.uid&&rec.caught>tick&&oracle&&proof&&!canResume,'缺确切原生异色入包回执');
+      if(proofJob.preciseK)check(s.bossN===proofJob.preciseK&&!prefs.captureProof({...proofJob,preciseK:proofJob.preciseK+1},s,()=>true),'指定异色K或错误预约回执不符');
       check(!prefs.captureProof({...proofJob,target:{...target,foe:forms?38601:150}},s,()=>true),'错误形态或目标被接受');
       const wrong={...s,mons:s.mons.map(x=>x.uid===m.uid?{...x,shiny:false}:x)};
       check(!prefs.captureProof(proofJob,wrong,()=>true),'错误异色 UID 记录被接受');
     }
     result.push({sample:index,phaseBefore:2,eventAt,source:forms?'cxf':'cx',record:rec,received:m?{uid:m.uid,id:m.id,shiny:m.shiny,level:m.level,caughtAt:m.caughtAt,tries:m.tries}:null,
-      nativeSummaryCaught:sim.sum.legend?.caught===true,pluginPrediction:oracle,pluginReceipt:proof,canResume,throws:s.stats.throws});
+      nativeSummaryCaught:sim.sum.legend?.caught===true,pluginPrediction:oracle,pluginReceipt:proof,preciseK:proofJob.preciseK??null,bossN:s.bossN??null,canResume,throws:s.stats.throws});
   }
   return {id,foe,forms,samples:result};
 }

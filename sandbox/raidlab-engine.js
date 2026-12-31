@@ -380,12 +380,21 @@ async function bossForecast(args={}){
  if(!threshold||!currentSource.includes(rngText))throw Error('首领四球判定合同待核实');
  const probability=v=>typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=1;
  const buff=g.buffMult('capture'),baseNormal=Math.min(c.CAPTURE_MAX*buff,c.LEGENDARY_CAPTURE_RATE/255*buff),roam=Math.min(1,c.ROAMING.CATCH*buff);
- const rotom=(T.STORY.CHAPTERS||[]).flatMap((ch,chapter)=>(ch.steps||[]).filter(x=>x.kind==='static'&&x.id===479&&x.once==='rotom-tv').map(x=>({chapter,step:x})));
- const r=rotom.length===1?rotom[0]:null,baseRotom=r?Math.min(c.CAPTURE_MAX*buff,r.step.rate/255*buff):null;
+ const rotomForms={479:'rotom-tv',47901:'rotom-heat',47902:'rotom-wash',47903:'rotom-frost',47904:'rotom-fan',47905:'rotom-mow'};
+ const rotom=(T.STORY.CHAPTERS||[]).flatMap((ch,chapter)=>(ch.steps||[]).filter(x=>x.kind==='static'&&rotomForms[x.id]===x.once).map(x=>({chapter,step:x})));
+ const tv=rotom.filter(x=>x.step.id===479),r=tv.length===1?tv[0]:null,baseRotom=r?Math.min(c.CAPTURE_MAX*buff,r.step.rate/255*buff):null;
+ const phase=T.DAYTIME?.phase?.().key;
+ function rotomAvailability({chapter,step:x}){
+  const unlocked=s.adv?.unlocked>=chapter&&T.STORY.regionOf(chapter)?.open===true&&!s.link,onceUsed=!!s.adv?.gifts?.[x.once],caught=!x.caught||x.caught.every(id=>s.dex?.[id]);
+  let weather=null;try{if(x.skies)weather=T.WEATHER?.current?.({name:x.name,bg:x.bg,fallback:x.fallback,scene:x.scene,indoor:x.indoor,climate:x.climate,habitat:x.habitat,loot:x.loot,ch:chapter});}catch{}
+  const eligible=unlocked&&!onceUsed&&caught&&(!x.night||phase==='night')&&(!x.day||phase!=='night')&&(!x.skies||x.skies.includes(weather))&&!x.needs&&!x.after;
+  return {unlocked,onceUsed,night:phase==='night',eligible:!!eligible,weather,chance:x.chance??1};
+ }
  const options=[],add=(key,label,prob,extra={})=>{if(probability(prob))options.push({key,label,prob,...extra});};
- add('daily','每日团闪',c.RAID.CATCH,{base:true});add('mega','Mega团',c.ELITE.CHROMA.CATCH,{base:true});add('world','阿尔宙斯',c.WORLDBOSS.CATCH,{base:true});add('elite','精英异色',c.ELITE.CHROMA.CATCH,{base:true});add('normal','普通神兽',baseNormal,{base:true});add('roam','游走神兽',roam,{base:true,masterBall:g.itemCount('master-ball')>0});add('rotom','洛托姆静态',baseRotom,{base:true,chapter:r?.chapter,onceUsed:!!s.adv?.gifts?.['rotom-tv'],night:T.DAYTIME?.phase?.().key==='night',unlocked:r&&s.adv?.unlocked>=r.chapter});
+ add('daily','每日团闪',c.RAID.CATCH,{base:true});add('mega','Mega团',c.ELITE.CHROMA.CATCH,{base:true});add('world','阿尔宙斯',c.WORLDBOSS.CATCH,{base:true});add('elite','精英异色',c.ELITE.CHROMA.CATCH,{base:true});add('normal','普通神兽',baseNormal,{base:true});add('roam','游走神兽',roam,{base:true,masterBall:g.itemCount('master-ball')>0});add('rotom','洛托姆静态',baseRotom,{base:true,chapter:r?.chapter,id:479,once:'rotom-tv',...(r?rotomAvailability(r):{})});
+ for(const item of rotom){const x=item.step;if(x.id===479||rotom.filter(o=>o.step.id===x.id).length!==1)continue;add('rotom:'+x.once,'固定遭遇',Math.min(c.CAPTURE_MAX*buff,x.rate/255*buff),{id:x.id,foe:x.id,chapter:item.chapter,once:x.once,...rotomAvailability(item)});}
  if(options.length<6)throw Error('原生捕获率待核实');
- const categories=options.slice();
+ const categories=options.filter(o=>o.base);
  // 只使用当前可核实的真实目标；不可用或未同步的活动不伪造具体捕获率。
  try{for(const row of catchableList()){
    if(!(row.chroma||row.normal)||!Number.isSafeInteger(row.foe)||!g.DEX[row.foe])continue;
