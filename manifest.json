@@ -3,7 +3,7 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "8.3.3",
+  "version": "8.3.4",
   "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、糖果培养、性格培养与今日行动。",
   "permissions": [
     "storage",
@@ -49,6 +49,7 @@
         "sandbox/raidlab-roster.js",
         "sandbox/raidlab-snapshot.js",
         "sandbox/raidlab-battle.js",
+        "sandbox/nursery-support.js",
         "sandbox/raidlab-engine.js"
       ],
       "matches": [
@@ -117,6 +118,7 @@
         "candy-planner.js",
         "candy-session.js",
         "candy-ui.js",
+        "nursery-support-ui.js",
         "nursery-monitor.js",
         "berries.js",
         "berry-actions.js",

@@ -988,7 +988,7 @@
     }
     root.addEventListener?.('pagehide',()=>{suspended=true;++revision;restore=null;autoRestart=false;transitioning=false;loaded=false;loadedData=false;collectReady=false;view=null;});
     root.addEventListener?.('pageshow',e=>{if(e.persisted===true){suspended=false;resync=true;latest=0;tick();}});
-    return {tick,todaySummary,breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
+    return {tick,todaySummary,trainingFor:account=>account===scope?queue.filter(q=>!q.retireOnly).map(q=>q.uid):[],breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};
 })(typeof window==='undefined'?globalThis:window);

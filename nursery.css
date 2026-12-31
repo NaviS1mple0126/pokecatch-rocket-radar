@@ -283,3 +283,9 @@
 #pc-hud #pc-nursery-task-parent-limit{flex:0 0 100%;min-width:0;overflow-wrap:anywhere;font-size:12px;color:var(--pc-muted)}
 
 #pc-hud #pc-growth-panel>.pc-growth-tabs button>.pc-game-icon{width:21px;height:21px;flex:0 0 21px}
+
+#pc-hud #pc-support-preview {overflow-wrap:anywhere}
+#pc-hud #pc-support-preview select {max-width:100%}
+#pc-hud #pc-support-result article {background:var(--pc-card-fill);border-left:3px solid var(--pc-red);padding:7px 9px;margin:6px 0}
+#pc-hud #pc-support-result .pc-support-verdict {color:#ffe09a;font-size:14px}
+#pc-hud #pc-support-result .pc-support-rows {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:2px 8px}

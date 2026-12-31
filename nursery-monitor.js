@@ -53,7 +53,7 @@
       eggProgressText:eggProgress!==null?'已记录 '+duration(s.eggMs)+' / 4小时':breedingActive?'繁育进度待核实':'有待领取的蛋',eggWait:int(s.eggWait)?s.eggWait:null};
   }
   function markup(){
-    const body='<div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>';
+    const body=(root.PCG_NURSERY_SUPPORT_UI?.markup()||'')+'<div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>';
     return root.PCG_NURSERY_TASK_UI?.markup(body)||body;
   }
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
@@ -127,12 +127,12 @@
   }
   function centerBind($,options){
     const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));
-    const nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
+    const support=root.PCG_NURSERY_SUPPORT_UI?.bind($,task?.trainingFor),nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     },options?.openNature);
     let current='nursery';const tabs=['nursery','candy','nature','berry','ranking'],scroll={nursery:0,candy:0,nature:0,berry:0,ranking:0};
-    function pulse(force=false){if(current==='nursery')nursery.pulse(force);else if(current==='ranking')ranking?.pulse();else if(current==='candy')options?.candy?.pulse(force);else if(current==='berry'&&force)options?.refreshBerry?.();}
+    function pulse(force=false){if(current==='nursery'){nursery.pulse(force);support?.pulse();}else if(current==='ranking')ranking?.pulse();else if(current==='candy')options?.candy?.pulse(force);else if(current==='berry'&&force)options?.refreshBerry?.();}
     function choose(tab){
       const body=$('pc-body');
       if(tab!==current&&body)scroll[current]=body.scrollTop||0;

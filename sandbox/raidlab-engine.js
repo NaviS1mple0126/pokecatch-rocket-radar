@@ -31,6 +31,7 @@ async function dispatch({name,args,source,save,dayfile}){
   }
   // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
   if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify'||name==='bossForecast')await T.MegaRaid?.loadWeek?.()
+  if(name==='nurserySupport'){if(!Number.isSafeInteger(args?.now)||args.now<=0)throw Error('原生时钟待核实');runtime.clock.raidTime=args.now;return nurserySupportPreview(T,args)}
   if(name==='bossForecast')return bossForecast(args)
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
