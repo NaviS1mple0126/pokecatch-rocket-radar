@@ -28,20 +28,75 @@ const result=lab.runJSON(`(()=>{const g=T.Game,original=JSON.stringify(g.S),out=
   }
   if(!found.has('levels'))throw Error('未覆盖升级奖励');
  }
+ // 各序号用同一初始快照独立执行原生许愿，避免将前一奖励的状态变化当成预测误差。
+ let calendarChecks=0,calendarExamples=[];
+ for(const [rank,lift,start] of [[0,false,0],[1,false,10],[2,false,20],[3,false,25],[4,false,27],[4,true,27],[5,true,17]]){
+  const snap=JSON.parse(original);snap.pension.prep.wishes=start;snap.mons.find(m=>m.uid==='jirachi').rank=rank;
+  if(lift){const v=snap.mons.find(m=>m.uid==='victini');snap.mons=snap.mons.filter(m=>m!==v);snap.pension.mons.push({mon:v,sup:1,at:1});}
+  runtime.restore(JSON.stringify(snap));const before=JSON.stringify(g.S),projection=nurserySupportPreview(T,{uid:'jirachi'}).variants.find(v=>v.label==='free');
+  if(JSON.stringify(g.S)!==before||projection.calendar.length!==20||projection.calendar[0].k!==start+1||projection.calendar[19].k!==start+20||JSON.stringify(projection.calendar[0].prize)!==JSON.stringify(projection.prize))throw Error('日历序号/原生状态不符');
+  const rows=projection.calendar;
+  for(const row of rows){
+   const copy=JSON.parse(JSON.stringify(snap));copy.pension.prep.wishes=row.k-1;
+   const actual=g.sandbox(copy,()=>{const placed=g.toPension('jirachi',Infinity,true);if(placed.error)throw Error('原生入驻失败 '+placed.error);const prize=g.makeWish(),levels=g.penGuests().map(r=>r.mon.level);return {prize,levels};});
+   if(actual.prize.key!==row.prize.key||actual.prize.n!==row.prize.n||actual.prize.t!==row.prize.t)throw Error('日历奖励不一致 '+JSON.stringify({row,actual}));
+   if(row.prize.key==='levels'){
+    const delta=actual.levels.reduce((a,lv,i)=>a+lv-snap.pension.mons.filter(r=>!r.sup)[i].mon.level,0);
+    if(row.delta!==delta||row.all100!==(delta>0&&actual.levels.every(lv=>lv===100)))throw Error('日历升级收益不一致');
+   }calendarChecks++;
+  }
+  calendarExamples.push({rank,lift,start,nearestUpgrade:rows.find(r=>r.prize.key==='levels')||null,nearestFull:rows.find(r=>r.all100)||null});
+ }
+ // 1、100 两个上限实际原生对照，以及不接受越界、浮点或字符串。
+ const long=JSON.parse(original);long.pension.prep.wishes=9;runtime.restore(JSON.stringify(long));
+ const longest=nurserySupportPreview(T,{uid:'jirachi',horizon:100}).variants[0];
+ const shortest=nurserySupportPreview(T,{uid:'jirachi',horizon:1}).variants[0];
+ if(longest.calendar.length!==100||shortest.calendar.length!==1||JSON.stringify(shortest.calendar[0])!==JSON.stringify(longest.calendar[0]))throw Error('预测上下限不一致');
+ for(const row of longest.calendar){
+  const copy=JSON.parse(JSON.stringify(long));copy.pension.prep.wishes=row.k-1;
+  const actual=g.sandbox(copy,()=>{g.toPension('jirachi',Infinity,true);const prize=g.makeWish();return {prize,levels:g.penGuests().map(r=>r.mon.level)};});
+  if(actual.prize.key!==row.prize.key||actual.prize.n!==row.prize.n||actual.prize.t!==row.prize.t)throw Error('100次奖励不一致');
+  if(row.prize.key==='levels'&&(row.delta!==actual.levels.reduce((n,lv,i)=>n+lv-long.pension.mons[i].mon.level,0)||row.all100!==actual.levels.every(lv=>lv===100)))throw Error('100次收益不一致');
+ }
+ for(const invalid of [0,101,1.2,'20',null]){try{nurserySupportPreview(T,{uid:'jirachi',horizon:invalid});throw Error('接受非法次数');}catch(e){if(e.message==='接受非法次数')throw e;}}
+ const overflow=JSON.parse(original);overflow.pension.prep.wishes=Number.MAX_SAFE_INTEGER-19;runtime.restore(JSON.stringify(overflow));try{nurserySupportPreview(T,{uid:'jirachi'});throw Error('接受了溢出序列');}catch(e){if(e.message==='接受了溢出序列')throw e;}
  const edge=[];for(const kind of ['empty','full','lent']){
  const snap=JSON.parse(original);snap.pension.prep.wishes=27;
  if(kind==='empty')snap.pension.mons=[];if(kind==='full')for(const r of snap.pension.mons)r.mon.level=100;if(kind==='lent')snap.pension.mons[0].mon.lent=1;
  runtime.restore(JSON.stringify(snap));const x=nurserySupportPreview(T,{uid:'jirachi'}).variants[0];
  const actual=g.sandbox(JSON.parse(JSON.stringify(snap)),()=>{g.toPension('jirachi',Infinity,true);const prize=g.makeWish();return {key:prize.key,levels:g.penGuests().map(r=>r.mon.level)};});
  if(x.prize.key!=='levels'||actual.key!=='levels'||JSON.stringify(x.members.map(m=>m.after))!==JSON.stringify(actual.levels))throw Error('空位/满级/外借边界不符 '+kind);
- edge.push({kind,levels:actual.levels});}
+ if((kind==='empty'||kind==='full')&&x.calendar.some(r=>r.all100||r.delta>0))throw Error('当前无收益不得标全100');edge.push({kind,levels:actual.levels});}
+ // 两个辅助均留置：预览不绕过实际锁，真实换位须等锁结束。仅剩另一位的兼容性独立核验。
+ let lockedSwapChecks=0,lockedExamples=[];
+ for(const ids of [[531,132],[531,494],[531,151]]){
+  const snap=JSON.parse(original);snap.pension.prep.wishes=27;
+  snap.mons=snap.mons.filter(m=>!ids.includes(m.id));
+  for(let i=0;i<ids.length;i++)snap.pension.mons.push({mon:{id:ids[i],uid:'locked'+i,level:100,rank:4,reg:'kanto',xp:0},sup:1,at:${now}-(i?30:315)*60000,candy:0});
+  runtime.restore(JSON.stringify(snap));const before=JSON.stringify(g.S),p=nurserySupportPreview(T,{uid:'jirachi',horizon:100});
+  if(JSON.stringify(g.S)!==before||p.variants.length!==2)throw Error('留置状态污染原生存档');
+  for(let i=0;i<2;i++){
+   const v=p.variants.find(r=>r.label==='locked'+i),left=g.supportLeft('locked'+i),shouldBlock=ids.includes(151)&&ids[i]!==151;
+   if(shouldBlock){if(!v.blocked||v.prize)throw Error('真正冲突错误放行');continue;}
+   if(v.replaceWait!==left||left!==(i?330:45)*60000||v.calendar.length!==100)throw Error('留置预测未正常输出 '+JSON.stringify({ids:i,left,v}));
+   const actualCopy=JSON.parse(JSON.stringify(snap));
+   const blocked=g.sandbox(actualCopy,()=>g.swapPension('jirachi','locked'+i));
+   if(!blocked?.error)throw Error('原生留置必须真实阻止实际换位');
+   const after=JSON.parse(JSON.stringify(snap));after.pension.mons.find(r=>r.mon.uid==='locked'+i).at=1;
+   const actual=g.sandbox(after,()=>{const done=g.swapPension('jirachi','locked'+i);if(done.error)throw Error('留置结束仍不允许实际换位 '+done.error);const rank=g.supportRank(g.penSupports().find(r=>r.mon.uid==='jirachi').mon),prize=g.makeWish();return {rank,prize};});
+   if(actual.rank!==v.rank||actual.prize.key!==v.prize.key||actual.prize.n!==v.prize.n)throw Error('锁定换位预测实际不一致');
+   lockedSwapChecks++;lockedExamples.push({ids,replaced:ids[i],wait:left,rank:v.rank,prize:v.prize});
+  }
+ }
+ const mixed=JSON.parse(original);mixed.mons.push({...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-b',shiny:true,rank:3},{...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-d',shiny:true,rank:4},{...mixed.mons.find(m=>m.uid==='jirachi'),uid:'shiny-c',shiny:true,rank:4});
+ runtime.restore(JSON.stringify(mixed));const preferred=nurserySupportPreview(T);if(preferred.uid!=='shiny-c'||nurserySupportPreview(T,{uid:'jirachi'}).uid!=='jirachi')throw Error('默认异色/高阶选择或手动选择不符');
  const queued=JSON.parse(original);queued.team.push('jirachi');runtime.restore(JSON.stringify(queued));const teamForecast=nurserySupportPreview(T,{uid:'jirachi'}).variants.find(r=>r.label==='free');if(!teamForecast.prize||!teamForecast.prerequisite?.includes('队伍')||!g.S.team.includes('jirachi'))throw Error('队伍中的基拉祈应可只读预览，不得离队');
  const copy=JSON.parse(original),j=copy.mons.find(m=>m.uid==='jirachi');copy.mons=copy.mons.filter(m=>m!==j);copy.pension.mons.push({mon:j,sup:1,at:${now},hold:86400000});copy.pension.prep.wishAt=${now};
  runtime.restore(JSON.stringify(copy));const before=JSON.stringify(g.S),locked=nurserySupportPreview(T,{uid:'jirachi'});if(locked.variants[0].cooldown!==86400000||locked.current[0].hold!==86400000)throw Error('实际冷却/留置错误');
  if(JSON.stringify(g.S)!==before)throw Error('预览改变外层存档');
- return {nativeComparisons:n,edge,teamForecast:teamForecast.prerequisite,levels:out,cooldown:locked.variants[0].cooldown,outerUnchanged:true};})()`);
+ return {nativeComparisons:n,calendarChecks,custom100Checks:100,lockedSwapChecks,lockedExamples,preferred:preferred.uid,calendarExamples,edge,teamForecast:teamForecast.prerequisite,levels:out,cooldown:locked.variants[0].cooldown,outerUnchanged:true};})()`);
 console.log(JSON.stringify({sha:lab.sha,...result}));
 const prod=openHistoricalGame(file,s,{modules:['sandbox/nursery-support.js']});
 prod.runJSON('(()=>{'+fs.readFileSync('sandbox/raidlab-engine.js','utf8')+';globalThis.command=dispatch;return true})()');
-prod.startAsync(`(async()=>{await command({name:'init',source:raw,save});const result=await command({name:'nurserySupport',args:{uid:'jirachi',now:${now},training:['waiting']},save});return {source:'sandbox/raidlab-engine.js',kind:result.variants[0]?.prize?.key,options:result.candidates.length}})()`);
-const dispatched=prod.finishAsync();assert.ok(dispatched.kind);console.log(JSON.stringify(dispatched));
+prod.startAsync(`(async()=>{await command({name:'init',source:raw,save});const result=await command({name:'nurserySupport',args:{uid:'jirachi',now:${now},training:['waiting']},save});return {source:'sandbox/raidlab-engine.js',kind:result.variants[0]?.prize?.key,calendar:result.variants[0]?.calendar?.length,options:result.candidates.length}})()`);
+const dispatched=prod.finishAsync();assert.ok(dispatched.kind);assert.equal(dispatched.calendar,20);console.log(JSON.stringify(dispatched));

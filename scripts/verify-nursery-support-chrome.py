@@ -4,6 +4,7 @@
 import functools, hashlib, http.server, json, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 before, native, chrome, output = (pathlib.Path(x).resolve() for x in sys.argv[1:5])
+locked='--locked' in sys.argv
 base=pathlib.Path(__file__).resolve().parents[1]
 output.mkdir(parents=True,exist_ok=True)
 sha=hashlib.sha256(native.read_bytes()).hexdigest()
@@ -11,15 +12,18 @@ assert sha=='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
 now=1798700400000
 def mon(id,uid,level,rank=0):
  return dict(id=id,uid=uid,level=level,rank=rank,xp=0,reg='kanto',caughtAt=now-86400000)
-s=dict(v=2,trainer=dict(id=42,since=1700000000,name='synthetic'),lastTick=now,team=['j'],road=[],items={},dex={},seen={},money=1000,stats={},mons=[mon(385,'j',100,4),mon(11,'q',10)],adv=dict(badges=['Maître'],unlocked=100,chapter=0,node=0,nodes=[],gifts={'starter':True},paused=False,loops=[],layout=6),pension=dict(pts=50000,tick=now,eggs=[],prep={'wishes':27},mons=[dict(mon=mon(i,'train'+str(i),lv),candy=0) for i,lv in zip([1,4,7,25],[20,51,80,1])]+[dict(mon=mon(494,'v',100),sup=1,at=1,candy=0)]))
+s=dict(v=2,trainer=dict(id=42,since=1700000000,name='synthetic'),lastTick=now,team=['j'],road=[],items={},dex={},seen={},money=1000,stats={},mons=[dict(mon(385,'j',100,4),shiny=True),mon(385,'ordinary',100,5),mon(11,'q',10)],adv=dict(badges=['Maître'],unlocked=100,chapter=0,node=0,nodes=[],gifts={'starter':True},paused=False,loops=[],layout=6),pension=dict(pts=50000,tick=now,eggs=[],prep={'wishes':27},mons=[dict(mon=mon(i,'train'+str(i),lv),candy=0) for i,lv in zip([1,4,7,25],[20,51,80,1])]+[dict(mon=mon(494,'v',100),sup=1,at=1,candy=0)]))
+if locked:
+ s['pension']['mons'][-1]['at']=now-30*60000
+ s['pension']['mons'].insert(-1,dict(mon=mon(531,'held',100,4),sup=1,at=now-315*60000,candy=0))
 page_script=r"""
-const s=SAVE, raw=JSON.stringify(s), gameTime=s.lastTick;
+const s=SAVE, raw=JSON.stringify(s), gameTime=s.lastTick;window.readerCount=0;window.liveTraining=s.pension.mons.filter(r=>!r.sup).map(r=>({...r.mon}));
 window.PCG_SAVE={raw:()=>raw,read:()=>s,parse:JSON.parse};
 const names={1:'妙蛙种子',4:'小火龙',7:'杰尼龟',25:'皮卡丘',385:'基拉祈',494:'比克提尼',11:'铁甲蛹'};
 window.PCG_MON_VISUALS={thumb:()=>'',name:id=>names[id]||'#'+id};
-window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime})};
+window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,residents:window.liveTraining})};
 window.PCG_RAID_POOL={identity:()=>'/bundle/app.js|SHA',openReader(raw){
- const iframe=document.createElement('iframe');iframe.hidden=true;iframe.src='/after/sandbox/raidlab.html';document.body.append(iframe);
+ window.readerCount++;const iframe=document.createElement('iframe');iframe.hidden=true;iframe.src='/after/sandbox/raidlab.html';document.body.append(iframe);
  const ch=new MessageChannel(),id=crypto.randomUUID(),pending=new Map();let ix=0;
  const req=(name,args,more={})=>new Promise((resolve,reject)=>{const i=++ix;pending.set(i,{resolve,reject});ch.port1.postMessage({token:id,id:i,name,args,...more});});
  const ready=new Promise((resolve,reject)=>{ch.port1.onmessage=async({data})=>{
@@ -31,13 +35,13 @@ window.PCG_RAID_POOL={identity:()=>'/bundle/app.js|SHA',openReader(raw){
 document.getElementById('pc-growth-nursery-body').innerHTML=PCG_NURSERY_MONITOR.markup();
 const $=id=>document.getElementById(id);const vis=PCG_NURSERY_MONITOR.render({kind:'ready',residents:s.pension.mons.filter(r=>!r.sup).map(r=>r.mon),eggs:[],incubator:4,slots:4,supportCount:1,supportSlots:2,clock:true});$('pc-nursery-body').innerHTML=vis;
 for(const id of ['pc-nursery-task-list','pc-nursery-task-edit'])if($(id))$(id).hidden=true;
-window.PCG_NURSERY_SUPPORT_UI?.bind($,()=>['q']);
+window.testBinding=window.PCG_NURSERY_SUPPORT_UI?.bind($,()=>['q']);
 """.replace('SAVE',json.dumps(s,ensure_ascii=False),1).replace('|SHA','|'+sha)
 class Handler(http.server.BaseHTTPRequestHandler):
  def do_GET(self):
   p=self.path.split('?')[0]
   if p in ('/before','/after'):
-   stage=p[1:];scripts=['nursery-task-ui.js']+(['nursery-support-ui.js'] if stage=='after' else [])+['nursery-monitor.js']
+   stage=p[1:];scripts=['nursery-task-ui.js']+['nursery-support-ui.js']+['nursery-monitor.js']
    styles=''.join('<link rel="stylesheet" href="/'+stage+'/'+x+'">' for x in ['hud.css','nursery.css'])
    code=''.join('<script src="/'+stage+'/'+x+'"></script>' for x in scripts)
    data=f'''<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">{styles}<style>html,body{{margin:0;background:#11151d}}#pc-hud{{position:relative;inset:auto;width:100%;height:auto;background:#171c27;color:#eee;font:14px system-ui;box-sizing:border-box;padding:8px}}#pc-hud header{{font-size:16px;padding:8px;border-bottom:2px solid #b02348;margin-bottom:8px}}#pc-hud header small{{display:block;font-size:11px;color:#aaa}}*{{box-sizing:border-box}}</style><div id="pc-hud"><header>火箭队　养成基地 › 培育屋<small>合成存档 · 原包隔离验证</small></header><div id="pc-growth-nursery-body"></div></div>{code}<script>{page_script}</script></html>'''.encode()
@@ -54,11 +58,16 @@ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread
 with sync_playwright() as pw:
  browser=pw.chromium.launch(headless=True,executable_path=str(chrome),args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote'])
  for w in [390,560]:
-  for stage in ['before','after']:
+  for stage in (['after'] if locked else ['before','after']):
    page=browser.new_page(viewport={'width':w,'height':820});page.on('pageerror',lambda e:print(e,flush=True))
    page.goto(f'http://127.0.0.1:{server.server_port}/{stage}');page.locator('#pc-nursery-task-start').wait_for(timeout=20000)
-   if stage=='after':
+   if stage in ('before','after'):
     page.locator('#pc-support-preview > summary').click()
+    if stage=='after':
+     assert page.evaluate('readerCount===0')
+     assert page.locator('#pc-support-candidate').input_value()=='j'
+     page.locator('#pc-support-search').fill('385');assert page.evaluate('readerCount===0')
+     page.locator('#pc-support-refresh').click()
     try:page.get_by_text('下次祈愿后，当前训练位全部达到 Lv.100').first.wait_for(timeout=60000)
     except Exception:print(page.locator('#pc-support-preview').inner_text(),flush=True);raise
     assert '需先从队伍移出' in page.locator('#pc-support-result').inner_text()
@@ -66,10 +75,35 @@ with sync_playwright() as pw:
    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
    page.screenshot(path=str(output/f'{stage}-{w}.png'))
    if stage=='after':
-    page.locator('#pc-support-candidate').select_option('v')
+    if locked:
+     assert page.get_by_text('暂不能实际替换',exact=False).count()==2
+     assert '45 分钟' in page.locator('#pc-support-result').inner_text()
+    assert page.evaluate('readerCount===1')
+    page.evaluate('liveTraining[0].level=30;testBinding.pulse()')
+    assert 'Lv.30' in page.locator('#pc-support-result').inner_text()
+    assert page.evaluate('readerCount===1')
+    page.get_by_text('查看全部 20 次奖励',exact=True).first.click()
+    assert page.locator('.pc-support-calendar-list').first.locator(':scope > div').count()==20
+    assert page.locator('.pc-support-calendar-list').first.evaluate('(el)=>el.scrollHeight>el.clientHeight')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=str(output/f'calendar-{w}.png'),full_page=True)
+    page.get_by_text('查看全部 20 次奖励',exact=True).first.click()
+    field=page.locator('#pc-support-horizon');field.fill('100');field.press('Tab');assert page.evaluate('readerCount===1');page.locator('#pc-support-refresh').click()
+    page.get_by_text('查看全部 100 次奖励',exact=True).first.wait_for(timeout=60000)
+    page.get_by_text('查看全部 100 次奖励',exact=True).first.click()
+    assert page.locator('.pc-support-calendar-list').first.locator(':scope > div').count()==100
+    assert page.locator('.pc-support-calendar-list').first.evaluate('(el)=>el.scrollHeight>el.clientHeight')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=str(output/f'calendar100-{w}.png'),full_page=True)
+   if stage=='after' and page.locator('.pc-support-calendar').count():
+    page.locator('#pc-support-search').fill('无结果');page.locator('#pc-support-refresh').click()
+    assert page.evaluate('readerCount===2');assert '没有匹配' in page.locator('#pc-support-result').inner_text()
+    page.locator('#pc-support-search').fill('494');assert page.evaluate('readerCount===2')
+    page.locator('#pc-support-refresh').click()
     page.locator('#pc-support-result').get_by_text('当前辅助位',exact=True).wait_for(timeout=60000)
+    assert page.locator('#pc-support-candidate').input_value()=='v';assert page.evaluate('readerCount===3')
     page.locator('#pc-support-preview > summary').click()
    page.close()
- print(json.dumps({'browser':browser.version,'widths':[390,560],'beforeAfter':4,'realAccount':False},ensure_ascii=False))
+ print(json.dumps({'browser':browser.version,'widths':[390,560],'beforeAfter':2 if locked else 4,'calendarScreens':4,'locked':locked,'realAccount':False},ensure_ascii=False))
  browser.close()
 server.shutdown()

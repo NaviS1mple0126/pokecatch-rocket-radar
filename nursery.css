@@ -289,3 +289,16 @@
 #pc-hud #pc-support-result article {background:var(--pc-card-fill);border-left:3px solid var(--pc-red);padding:7px 9px;margin:6px 0}
 #pc-hud #pc-support-result .pc-support-verdict {color:#ffe09a;font-size:14px}
 #pc-hud #pc-support-result .pc-support-rows {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:2px 8px}
+
+#pc-hud #pc-support-result .pc-support-calendar {border-top:1px solid var(--pc-line);margin-top:8px;padding-top:7px}
+#pc-hud #pc-support-result .pc-support-calendar p {margin:5px 0}
+#pc-hud #pc-support-result .pc-support-calendar strong {color:#ffe09a}
+#pc-hud #pc-support-result .pc-support-calendar-list>div {display:grid;grid-template-columns:95px minmax(0,1fr);gap:5px;padding:4px 2px;border-bottom:1px solid var(--pc-line)}
+#pc-hud #pc-support-result .pc-support-calendar-hit {font-weight:700;color:#ffe09a;background:rgba(193,48,74,.22)}
+
+#pc-hud #pc-support-result .pc-support-calendar-list {max-height:240px;overflow:auto;overscroll-behavior:contain}
+#pc-hud #pc-support-preview .pc-support-horizon {display:block;margin:5px 0}
+#pc-hud #pc-support-preview #pc-support-horizon {width:68px;min-width:0;padding:3px 4px;color:inherit}
+
+#pc-hud #pc-support-preview .pc-support-filter {display:flex;align-items:center;gap:5px;margin:4px 0}
+#pc-hud #pc-support-preview #pc-support-search {flex:1;min-width:0;width:auto;padding:4px 5px}

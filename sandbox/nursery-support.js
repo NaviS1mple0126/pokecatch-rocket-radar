@@ -3,6 +3,8 @@ function nurserySupportPreview(T, args = {}) {
   const g = T.Game, s = g.S, cfg = T.CONFIG?.PENSION;
   const reject = () => { throw Error('当前培育屋辅助规则或存档待核实'); };
   const integer = (x, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(x) && x >= min && x <= max;
+  const horizon=args.horizon===undefined?20:args.horizon;
+  if(!integer(horizon,1,100))reject();
   if (!cfg?.SUPPORTS?.wish || !Array.isArray(s?.pension?.mons) || !Array.isArray(s.mons) ||
       !Array.isArray(s.team) || !T.Tower?.eggList || !T.Underground?.giveGeode ||
       ['supportKey','supportRank','supportFor','supportBlock','supportLeft','penOpen','penWish','wishGifts','fixedRoll','capFor','roadLast','godOut','sandbox'].some(k => typeof g[k] !== 'function')) reject();
@@ -33,7 +35,8 @@ function nurserySupportPreview(T, args = {}) {
     const m=r.mon;
     return {id:m.id,uid:m.uid,...effect(m,helpers)};
   }), candidates:candidates.map(m=>({uid:m.uid,id:m.id,rank:m.rank||0,shiny:!!m.shiny})), variants:[]};
-  const selected=args.uid ? candidates.find(m=>m.uid===args.uid) : candidates.find(m=>keyOf(m)==='wish') || candidates[0];
+  const rankedWish=candidates.filter(m=>keyOf(m)==='wish').sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||g.supportRank(b,null)-g.supportRank(a,null)||String(a.uid).localeCompare(String(b.uid)));
+  const selected=args.uid ? candidates.find(m=>m.uid===args.uid) : rankedWish[0] || candidates[0];
   if (!selected) return result;
   const key=keyOf(selected), current=helpers.find(r=>r.mon.uid===selected.uid);
   result.uid=selected.uid;
@@ -43,7 +46,19 @@ function nurserySupportPreview(T, args = {}) {
     const label=current?'current':dest?dest.mon.uid:'free';
     const prerequisite=current?'':selected.lent?'需先结束外借':s.team.includes(selected.uid)?'需先从队伍移出':g.roadLast(selected.uid)?'需先结束冒险':g.godOut(selected)?'需先结束远征':'';
     const block=current?null:g.supportBlock(selected,dest);
-    if (block) {result.variants.push({label,blocked:'原生入驻条件不满足：'+String(block)});continue;}
+    let replaceWait=0;
+    if(block){
+      // 仅隔离读取：留置决定什么时候能换，并不妨碍预知未来相容组合。
+      const left=dest?g.supportLeft(dest.mon.uid):0;
+      if(!Number.isFinite(left)||left<=0){result.variants.push({label,blocked:'原生辅助效果不相容，或当前入驻条件不满足'});continue;}
+      const check=JSON.parse(JSON.stringify(s));
+      const i=check.pension.mons.findIndex(r=>r.mon.uid===dest.mon.uid);
+      if(i<0)reject();
+      check.mons.push(check.pension.mons[i].mon);check.pension.mons.splice(i,1);
+      const compatible=g.sandbox(check,()=>!g.supportBlock(g.S.mons.find(m=>m.uid===selected.uid),null));
+      if(!compatible){result.variants.push({label,blocked:'即使留置结束，与另一在位辅助仍不相容'});continue;}
+      replaceWait=left;
+    }
     // 假设组合只组装在隔离副本内；不调用游戏的入驻/交换执行器。
     const copy=JSON.parse(JSON.stringify(s));
     if (!current) {
@@ -56,26 +71,44 @@ function nurserySupportPreview(T, args = {}) {
     const projection=g.sandbox(copy,()=>{
       const h=g.S.pension.mons.filter(r=>r.sup),m=h.find(r=>r.mon.uid===selected.uid).mon;
       const rank=g.supportRank(m);
-      const v={label,prerequisite,...effect(m,h)};
+      const v={label,prerequisite,replaceWait,...effect(m,h)};
       if (key!=='wish') return v;
       const count=g.S.pension.prep?.wishes??0;
-      if(!integer(count,0,Number.MAX_SAFE_INTEGER-1)||!integer(rank,0,6)) reject();
-      const pool=g.wishGifts(rank), k=count+1, draw=g.fixedRoll('wish',k), cooldown=g.penWish();
+      if(!integer(count,0,Number.MAX_SAFE_INTEGER-horizon)||!integer(rank,0,6)) reject();
+      const pool=g.wishGifts(rank), k=count+1, cooldown=g.penWish();
       if (!Array.isArray(pool)||!pool.length||pool.some(x=>!x||typeof x.key!=='string'||!Number.isFinite(x.w)||x.w<=0)||
-        !Number.isFinite(draw)||draw<0||draw>=1||!Number.isFinite(cooldown)||cooldown<0) reject();
-      let threshold=draw*pool.reduce((sum,x)=>sum+x.w,0);
-      const prize=pool.find(x=>(threshold-=x.w)<0)||pool[0];
-      Object.assign(v,{k,cooldown,prize:{key:prize.key,n:prize.n,t:prize.t}});
-      if(prize.key!=='levels')return v;
-      if(!integer(prize.n,1,100)) reject();
-      const project=m=>{
+        !Number.isFinite(cooldown)||cooldown<0) reject();
+      const total=pool.reduce((sum,x)=>sum+x.w,0);
+      if(!Number.isFinite(total)||total<=0)reject();
+      const project=(m,levels)=>{
         const cap=g.capFor(m);if(!integer(cap,1,100))reject();
-        return {uid:m.uid,id:m.id,level:m.level,after:m.lent?m.level:Math.max(m.level,Math.min(cap,m.level+prize.n)),cap};
+        return {uid:m.uid,id:m.id,reg:m.reg,lent:!!m.lent,level:m.level,after:m.lent?m.level:Math.max(m.level,Math.min(cap,m.level+levels)),cap};
       };
-      v.members=g.S.pension.mons.filter(r=>!r.sup).map(r=>project(r.mon));
+      // 每行独立使用当前奖池、有效阶和当前成员，不累计前面奖励、不推进原生序号。
+      const guests=g.S.pension.mons.filter(r=>!r.sup);
+      v.basis=guests.map(r=>project(r.mon,0));
+      v.calendar=Array.from({length:horizon},(_,i)=>{
+        const seq=k+i,draw=g.fixedRoll('wish',seq);
+        if(!Number.isFinite(draw)||draw<0||draw>=1)reject();
+        let threshold=draw*total;
+        const prize=pool.find(x=>(threshold-=x.w)<0)||pool[0];
+        const row={k:seq,prize:{key:prize.key,n:prize.n,t:prize.t}};
+        if(prize.key==='levels'){
+          if(!integer(prize.n,1,100))reject();
+          const members=guests.map(r=>project(r.mon,prize.n));
+          row.delta=members.reduce((sum,m)=>sum+m.after-m.level,0);
+          row.all100=row.delta>0&&members.every(m=>m.after===100);
+        }
+        return row;
+      });
+      const prize=v.calendar[0].prize;
+      Object.assign(v,{k,cooldown,prize});
+      if(prize.key!=='levels')return v;
+      v.members=guests.map(r=>project(r.mon,prize.n));
       const allowed=new Set(Array.isArray(args.training)?args.training.slice(0,128):[]);
-      v.recommend=g.S.mons.filter(a=>allowed.has(a.uid)&&!a.lent&&!g.S.team.includes(a.uid)&&!g.roadLast(a.uid)&&!g.godOut(a)&&g.supportKey(a.id)!=='eggs')
-        .map(project).filter(a=>a.after>a.level).sort((a,b)=>(b.after-b.level)-(a.after-a.level)).slice(0,4);
+      v.recommendBasis=g.S.mons.filter(a=>allowed.has(a.uid)&&!a.lent&&!g.S.team.includes(a.uid)&&!g.roadLast(a.uid)&&!g.godOut(a)&&g.supportKey(a.id)!=='eggs')
+        .map(m=>project(m,prize.n));
+      v.recommend=v.recommendBasis.filter(a=>a.after>a.level).sort((a,b)=>(b.after-b.level)-(a.after-a.level)).slice(0,4);
       return v;
     });
     result.variants.push(projection);
