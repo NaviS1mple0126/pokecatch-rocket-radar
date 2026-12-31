@@ -70,7 +70,7 @@
       if(!save||!ns?.Game)return null;
       const ready=sourceReady(c)===true,build=getBuild(),purchaseVerified=!!build&&getPurchaseBuild()===build,readVerified=!!build||ready&&root.PCG_NATIVE_PREDICTION_CONTRACT?.taste(ns)===true,reason=idleReason(c)||(!build?(compatReason()||'性格培养尚未核实当前游戏版本'):null);
       return {game:ns.Game,tastes:ns.TASTES,forms:ns.FORMS,config:ns.CONFIG,moves:ns.MOVES,namespace:ns,save,scope:scopeOf(save),observedAt:now(),
-        sourceReady:ready,build,purchaseVerified,readVerified,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
+        sourceReady:ready,build,purchaseVerified,backgroundPurchase:purchaseVerified&&root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseBackground(ns)===true,readVerified,safe:ready&&!reason,unsafeReason:reason||(!ready?'等待游戏同步':null)};
     }
     function rules(e){
       const t=e?.config?.TASTES,p=P(),native=e?.tastes;
@@ -112,10 +112,13 @@
       if(!int(t?.bp)||!Array.isArray(rows)||typeof ns?.Tower?.unlocked!=='function'||typeof ns.STORY?.regionUnlocked!=='function'||typeof g.regionDone!=='function'||typeof ns.App?.show!=='function')return null;
       const p=P().prices,prices={};let reason='对战塔尚未解锁所需方块';
       // 原生塔商店购买回调本身会 App.refresh()，即使商店已打开也不是无干扰接口。
-      if(root.PCG_PAGE_POLICY?.strict()===true)return {bp:t.bp,prices,reason:'保持当前页面：请手动补买方块，现有方块可直接喂食'};
-      if(['nature-local-v1','nature-640-local-v1'].includes(e.build)&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
+      if(!e.backgroundPurchase&&root.PCG_PAGE_POLICY?.strict()===true)return {bp:t.bp,prices,reason:'保持当前页面：请手动补买方块，现有方块可直接喂食'};
+      if(!e.backgroundPurchase&&['nature-local-v1','nature-640-local-v1'].includes(e.build)&&!localShopOpen(ns))return {bp:t.bp,prices,reason:'当前仅支持已打开的原生对战塔商店，请先打开商店后继续'};
       if(e.save.link&&e.save.link.side!=='from')return {bp:t.bp,prices,reason:'对战塔购买进入原区域背包，请先回到原区域'};
+      if(e.backgroundPurchase&&(('prev' in t)||('claimed' in t)||!towerLedgerReady(t)||!g.regionDone('hoenn')&&!t.bpSince))return {bp:t.bp,prices,reason:'对战塔旧账本待核实，请先查看原生对战塔'};
       if(ns.Tower.unlocked()!==true)return {bp:t.bp,prices,reason};
+      // 旧 UI 路径需防止渲染触发塔奖励结算。后台直接购买不调用 catchUp/render。
+      if(!e.backgroundPurchase){
       const week=ns.Tower.weekKey?.();
       // Rendering the native shop also invokes Tower.catchUp(). Never initiate
       // that unrelated reward mutation through the buying flow.
@@ -128,12 +131,13 @@
         return {bp:t.bp,prices,reason:'对战塔本周楼层进度待结算，请先打开对战塔'};
       if(week&&e.config.TOWER.STEPS?.TOP?.catchup===week&&!t.paid?.[week+':r'])
         return {bp:t.bp,prices,reason:'对战塔补发奖励待核实，请先打开对战塔'};
+      }
       for(const [id,price] of Object.entries(p)){
         const match=rows.filter(r=>r?.id===id),r=match[0];
         if(match.length===1&&r.price===price&&r.region==='unova'&&r.league===(id===P().RAINBOW?'unova':undefined)&&
           !r.once&&!r.minFloor&&!r.ship&&!r.roam&&ns.STORY.regionUnlocked(r.region,e.save.adv)&&(!r.league||g.regionDone(r.league)))prices[id]=price;
       }
-      return {bp:t.bp,prices,reason};
+      return {bp:t.bp,prices,reason,...(e.backgroundPurchase?{inPlace:true}:{})};
     }
     function draw(e,target,td,taste){
       if(typeof e?.tastes?.draw!=='function'||typeof e?.game?.fixedRoll!=='function'||!int(td+1))return undefined;
@@ -184,7 +188,7 @@
     function proof(s){const m=s?.mon;return m?.eligible===true&&s.stock?{id:m.id,baseId:m.baseId,td:m.td,taste:m.taste,stock:s.stock}:null;}
     // 现场后效不足以证明本地落盘；读取实际原生存档，仅投影本次精灵/全部方块库存及购买 BP。
     // 不要求 savedAt 严格增长：同一毫秒实际落盘仍可凭磁盘与实时同值确认。
-    function localReceipt(e,target,purchase=false){
+    function localReceipt(e,target,purchase=false,background=false){
       return root.PCG_NATIVE_EXECUTION_COMPAT?.localReceipt(e.namespace,e.save,scopeOf,s=>{
         if(!Array.isArray(s.mons)||!object(s.items))return null;
         const matches=s.mons.filter(m=>m?.uid===target),m=matches[0];
@@ -192,17 +196,45 @@
         const taste=P()?.normalizeTaste(m.taste??null),td=m.td??0,
           stock=P()?.normalizeStock(Object.fromEntries(P().ITEMS.map(k=>[k,s.items[k]??0])));
         if(taste===undefined||!int(td)||!stock||purchase&&!int(s.tower?.bp))return null;
-        return [m.uid,m.id,td,taste,stock,...(purchase?[s.tower.bp]:[])];
+        return [m.uid,m.id,td,taste,stock,...(purchase?[s.tower.bp]:[]),...(background?[stable(s.items),stable(s.tower),stable(s.link?.stash?.items??null)]:[])];
       })===true;
     }
-    // Use only the native shop's real purchase button, including its own
-    // BP transaction and saving. Never replicate debit/addItem/save.
+    // 对已核验的新原包，只复用原生商店的三步交易调用，不调用商店渲染或其它奖励入口。
+    function towerLedgerReady(t){
+      return !!t&&int(t.bp)&&(!t.bpSince||object(t.bpSince)&&int(t.bpSince.at)&&int(t.bpSince.bp)&&int(t.bpIn??0)&&int(t.bpOut??0))&&
+        (t.bpSeen==null||int(t.bpSeen))&&!Object.hasOwn(t,'prev')&&!Object.hasOwn(t,'claimed');
+    }
+    const towerRest=t=>stable(Object.fromEntries(Object.entries(t).filter(([k])=>!['bp','bpSince','bpIn','bpOut','bpSeen'].includes(k))));
+    function buyInPlace(request,c,e,intent,cfg,valid){
+      const ns=e.namespace,g=e.game,s=e.save,t=s.tower,item=intent.item,n=intent.quantity,q=intent.cost,route=routeProof(c);
+      const view=root.PCG_NATIVE_PADDING_CONTRACT?.interaction?.(ns.App.current),page=ns.App.current;
+      if(!view||typeof g.save!=='function'||g.saveFailed!==false||!towerLedgerReady(t)||!valid()||!e.backgroundPurchase||!object(s.items)||!int(s.items[item]??0)||!int((s.items[item]??0)+n)||!int((t.bpOut??0)+q)||!object(s.stats)||s.itemSince&&(s.stats.itemIn!=null&&!object(s.stats.itemIn)||!int(s.stats.itemIn?.[item]??0)||!int((s.stats.itemIn?.[item]??0)+n)))return fail('等待原生购买账本、页面或存档核实',true);
+      const rest=towerRest(t),ledger=t.bpSince?{since:stable(t.bpSince),incoming:t.bpIn??0,out:t.bpOut??0}:null;
+      const items={...s.items,[item]:(s.items[item]??0)+n},stash=stable(s.link?.stash?.items??null);
+      let called=false;
+      try{
+        // 价格与数量从同一已验证原生 SHOP 和已确认计划取得；唯一原生消费入口，不补偿或重发。
+        called=true;
+        if(ns.Tower.bpOut(q)!==true)return revoke('原生对战点购买结果待核实，已撤销授权');
+        g.withWallet(s.link&&'from',()=>g.addItem(item,n));g.save();
+        const afterContext=context(),afterEnv=env(afterContext),after=status({uid:cfg.uid,scope:cfg.scope,horizon:0},afterContext);
+        const actual=after&&{...proof(after),shop:P().shopProof(after.shop)},a=s.tower;
+        if(!identity(request,afterEnv)||afterEnv.save!==s||afterEnv.game!==g||!afterEnv.backgroundPurchase||!eq(actual,intent.expected)||
+          !towerLedgerReady(a)||!a.bpSince||a.bpSeen!==a.bp||a.bpOut!==(ledger?.out??0)+q||a.bpIn!==(ledger?.incoming??0)||
+          ledger&&stable(a.bpSince)!==ledger.since||towerRest(a)!==rest||stable(s.items)!==stable(items)||stable(s.link?.stash?.items??null)!==stash||
+          routeProof(afterContext)!==route||ns.App.current!==page||!view()||hasModal())return revoke('后台购买后库存、对战点或页面结果未确认，已撤销授权');
+        if(!localReceipt(e,cfg.uid,true,true))return revoke('方块购买本地保存结果未确认，已撤销授权');
+        cfg.purchaseCaps[item]-=n;
+        return {available:true,called:true,ok:true,uid:cfg.uid,item,after,spentRainbow:cfg.spentRainbow,spentFlavor:cfg.spentFlavor};
+      }catch{return called?revoke('后台方块购买结果未知，已撤销授权'):fail('原生方块购买入口未确认');}
+    }
+    // 历史已验证商店保留原按钮流程；未知后台交易绝不借用新的原生入口。
     function purchase(request,c,e,before,intent,cfg){
       if(!e.purchaseVerified)return fail('原生方块购买规则待核实；现有库存仍可培养');
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
       const local=['nature-local-v1','nature-640-local-v1'].includes(e.build),control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
-      if(root.PCG_PAGE_POLICY?.strict()===true)return fail('保持当前页面，不自动打开或重绘对战塔商店',true);
-      if(local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
+      if(!e.backgroundPurchase&&root.PCG_PAGE_POLICY?.strict()===true)return fail('保持当前页面，不自动打开或重绘对战塔商店',true);
+      if(!e.backgroundPurchase&&local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
          !cfg.purchaseCaps?.[item]||q!==shopBefore.prices[item]*n||!P().ITEMS.includes(item))return fail('购买授权或商店规则未确认');
@@ -218,6 +250,7 @@
       }
       if(c.adv?.pending||c.adv?.reward)return fail('请先在原生活动完成当前选择，再自动购买方块',true);
       if(modal())return fail('请关闭游戏中已打开的精灵详情，再自动购买方块',true);
+      if(e.backgroundPurchase)return buyInPlace(request,c,e,intent,cfg,valid);
       try{
         if(ns.App.current!=='tower')ns.App.show('tower');
         if(ns.App.current!=='tower'||!valid()){restore();return fail('对战塔页面或奖励待核实，请手动查看后重试');}

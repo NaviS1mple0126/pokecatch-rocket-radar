@@ -72,10 +72,10 @@
       ${monitor}
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-train"><b>训练名单</b><span id="pc-nursery-task-standby"></span>管理 ›</button>
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-options" aria-label="管理收蛋和喂果"><span id="pc-nursery-task-flags"></span>›</button>
-      ${support?'<button type="button" class="pc-nursery-entry" id="pc-nursery-task-support-open"><b>辅助位 · 祈愿预测</b><span>放入前预览</span>›</button>':''}
+      ${support?'<button type="button" class="pc-nursery-entry" id="pc-nursery-task-support-open"><b>辅助位 · 智能策略</b><span>祈愿预测</span>›</button>':''}
       <details id="pc-nursery-task-future" class="pc-nursery-future"><summary>未来蛋闪预测（条件预览）</summary><p>假设每次成功产蛋，不预设额外喂果或换位。实际结果以游戏为准。</p><div id="pc-nursery-task-future-list"></div></details>
     </div>
-    ${support?'<section id="pc-nursery-task-support" hidden><div class="pc-nursery-bar"><button type="button" id="pc-nursery-task-support-back">‹ 返回</button><b>辅助位 · 放入前预览</b></div>'+support+'</section>':''}
+    ${support?'<section id="pc-nursery-task-support" hidden><div class="pc-nursery-bar"><button type="button" id="pc-nursery-task-support-back">‹ 返回</button><b>辅助位管理</b></div>'+support+'</section>':''}
     <div id="pc-nursery-task-manager" hidden>
       <div class="pc-nursery-bar">${btn('back','‹ 返回')}<b>名单管理</b>${btn('sort','排序')}${btn('pick','＋ 添加')}</div>
       <div class="pc-nursery-tabs">${btn('list-train','训练名单 <span id="pc-nursery-task-train-count">0</span>')}${btn('list-parent','繁育名单 <span id="pc-nursery-task-parent-count">0</span>')}</div>
@@ -242,7 +242,7 @@
     function readCycle(uids,collect=false,feeding=false,forcePreview=false){
       const activeForecast=mode!=='train'&&(executor.enabled||restore?.active||autoRestart||transitioning)&&
         (feed.breeding?.trainingParents===true||!!feed.breeding?.targets?.length||feed.shinyPolicy==='smart');
-      const snapshot=native.nurseryCycle(uids,collect,feeding,{preview:forcePreview===true||previewVisible()||!!activeForecast,watchUids:ledger?.watch(scope)||[]});
+      const snapshot=native.nurseryCycle(uids,collect,feeding,{preview:forcePreview===true||previewVisible()||!!activeForecast,watchUids:ledger?.watch(scope)||[],supportProbe:pulsing===true,supportFresh:executor?.pendingKind==='supportAuto',supportProgress:root.PCG_NURSERY_SUPPORT_UI?.supportProgressProof(view,scope,feed)});
       const observed=!snapshot||snapshot.scope!==scope||!loadedData||!feed.breeding||!snapshot.breeding||!ledger?snapshot:{...snapshot,breeding:{...snapshot.breeding,progress:ledger.observe(scope,feed.breeding,snapshot.breeding)}};
       // Only share executor -> display within the same synchronous pulse. Never feed cached display evidence to the executor.
       if(pulsing&&feeding){const expected=new Set(ids());if(uids.length===expected.size&&uids.every(u=>expected.has(u)))pulseSnapshot=observed;}
@@ -993,7 +993,7 @@
     }
     root.addEventListener?.('pagehide',()=>{suspended=true;++revision;restore=null;autoRestart=false;transitioning=false;loaded=false;loadedData=false;collectReady=false;view=null;});
     root.addEventListener?.('pageshow',e=>{if(e.persisted===true){suspended=false;resync=true;latest=0;tick();}});
-    return {tick,todaySummary,trainingFor:account=>account===scope?queue.filter(q=>!q.retireOnly).map(q=>q.uid):[],breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
+    return {tick,todaySummary,strategyContext:account=>account===scope&&loadedData&&collectReady?{ready:true,idle:!executor.enabled&&!executor.pending&&!transitioning&&!restore&&!recovery&&!needsDiagnosis&&!autoRestart&&!resync&&executor.phase!=='armed',trainingTargets:queue.filter(q=>!q.retireOnly).map(({uid,target})=>({uid,target})),parentUids:parents.map(p=>p.uid),supportAuto:feed.supportAuto??{enabled:false,locked:[]},mode,active:executor.enabled||restore?.active===true||autoRestart,autoStatus:executor.supportAutoStatus?.()??null}:null,setSupportAuto:(account,next)=>{const rev=revision;return root.PCG_NURSERY_SUPPORT_UI?.configureAuto({next,current:()=>account===scope&&native.liveScope?.()===account,ready:()=>loadedData&&collectReady&&!suspended,active:()=>executor.enabled||executor.phase==='armed',executor,feed:()=>feed,persist:async nextFeed=>{if(account!==scope||rev!==revision)throw Error('账号或托管配置已变化');feed=nextFeed;save();await write;if(account!==scope||rev!==revision||!await savedConfig())throw Error('辅助设置保存未确认');render();},edit:nextFeed=>applyEdit(queue,parents,mode,nextFeed,collectPreference),waitSaved:async()=>{await write;if(account!==scope||!await savedConfig())throw Error('辅助设置保存未确认');}});},trainingFor:account=>account===scope?queue.filter(q=>!q.retireOnly).map(q=>q.uid):[],breedingFor:account=>account===scope?{snapshot:view?.observedAt<=Date.now()&&Date.now()-view.observedAt<=5000?breedingView():null,targets:plan().targets}:null,targetFor:(account,uid)=>account===scope?queue.find(q=>q.uid===uid&&!q.retireOnly)?.target:undefined,get pending(){return executor.pending;}};
   }
   root.PCG_NURSERY_TASK_UI={markup,bind,filterMembers};
 })(typeof window==='undefined'?globalThis:window);

@@ -1,0 +1,170 @@
+// 已核实新版原生辅助效果的只读单步规划。不得在此模块入驻、取回、消耗或写存档。
+(function(root){
+'use strict';
+const safe=new Set(['xp','typexp','hatch','eggs','lift','copy','money','sweet','candy','seek','find','geode']);
+const objective=new Set(['xp','typexp','hatch','lift','copy']);
+const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128;
+const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const num=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const round=x=>Math.round(x*1e9)/1e9;
+const roster=(guests,supports)=>({guests:guests.map(r=>r.mon.uid),supports:supports.map(r=>r.mon.uid)});
+const cmp=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(Math.abs(d)>1e-9)return d>0?1:-1;}return 0;};
+function plan(ns,cfg,view,options={}){
+  let before=null,locks=[],mode=null,stockUids=null;
+  const wait=reason=>({ok:true,kind:'wait',mode,reason,locks,before,after:before,candidateUid:null,replaceUid:null,stockUids});
+  const unavailable=reason=>({...wait(reason),ok:false});
+  try{
+    const g=ns?.Game,s=g?.S,p=s?.pension,C=ns?.CONFIG?.PENSION,A=cfg?.feed?.supportAuto;
+    if(A?.enabled!==true)return wait('辅助自动轮换未开启');
+    if(!Array.isArray(A.locked)||A.locked.length>128||!A.locked.every(uid)||new Set(A.locked).size!==A.locked.length||
+      !Array.isArray(cfg.queue)||!Array.isArray(cfg.parents)||!['train','breed','auto'].includes(cfg.mode))return unavailable('辅助授权或名单待核实');
+    if(options.verified!==true||typeof options.protected!=='function'||!view?.sourceReady||!view.snapshotComplete||!view.guestReady||!view.switchSafe||cfg.scope!==view.scope||
+      C?.SUPPORT!==2||!Array.isArray(p?.mons)||!Array.isArray(p.eggs)||!Array.isArray(s.mons)||!Array.isArray(s.team)||
+      !['supportKey','supportRank','supportFor','supportAim','supportBlock','supportLeft','supportHeld','supportXp','rankOf','twinRate','penOpen','pensionLayers','getMon','godOut','canLay'].every(k=>typeof g?.[k]==='function')||
+      typeof ns.FORMS?.single!=='function')return unavailable('原生辅助能力、现场或授权未核实');
+    const guests=p.mons.filter(r=>!r.sup),supports=p.mons.filter(r=>r.sup),supportSlots=g.penOpen('support'),eggCap=g.penOpen('eggs'),slots=g.penOpen('slots');
+    before=roster(guests,supports);
+    if(!int(supportSlots,0,2)||!int(slots,1,4)||!int(eggCap,1,4)||supports.length>supportSlots||guests.length>slots||p.eggs.length>eggCap||
+      !equal(before.supports,view.supportUids)||!equal(before.guests,view.residents?.map(m=>m.uid))||view.supportSlots!==supportSlots||view.eggCap!==eggCap||
+      !equal(p.eggs.map(e=>e.uid),view.eggs?.map(e=>e.uid)))return unavailable('辅助、训练或蛋位实时记录已变化');
+    const mons=[...s.mons,...p.mons.map(r=>r.mon)];
+    if(mons.some(m=>!m||!uid(m.uid)||!int(m.id,1,100000)||!int(m.level,1,100))||new Set(mons.map(m=>m.uid)).size!==mons.length)
+      return unavailable('库存个体身份待核实');
+    const keyCache=new Map(),groupCache=new Map(),aimCache=new Map();
+    const key=m=>{if(!keyCache.has(m.id))keyCache.set(m.id,g.supportKey(m.id));return keyCache.get(m.id);};
+    const group=m=>{if(!groupCache.has(m.id))groupCache.set(m.id,ns.FORMS.single(m.id));return groupCache.get(m.id);};
+    const aim=id=>{if(!aimCache.has(id))aimCache.set(id,g.supportAim(id));return aimCache.get(id);};
+    const monIndex=new Map(mons.map(m=>[m.uid,m])),pcIndex=new Map(s.mons.map(m=>[m.uid,m])),teamSet=new Set(s.team);
+    const allGroups=p.mons.map(r=>group(r.mon));
+    // 一次原生库存身份核验，后续候补复用相同对象；实际执行前仍由 MAIN 重算和核验。
+    const stockRows=s.mons.filter(m=>safe.has(key(m))&&key(m)!=='eggs'&&g.getMon(m.uid)===m);
+    stockUids=stockRows.map(m=>m.uid);
+    if(stockUids.length>1024){stockUids=null;return unavailable('辅助库存规模超出安全核对范围');}
+    if(allGroups.some(x=>x!==null&&!int(x,1,1000000)))return unavailable('原生唯一形态规则待核实');
+    const protectedUids=new Set(A.locked),parents=new Set(cfg.parents.map(x=>x.uid)),training=new Set(cfg.queue.map(x=>x.uid));
+    const locked=new Set(),keep=(m,reason)=>{if(!locked.has(m.uid)){locked.add(m.uid);locks.push({uid:m.uid,id:m.id,reason});}};
+    for(const {mon:m} of supports){
+      if(protectedUids.has(m.uid))keep(m,'用户锁定');
+      if(parents.has(m.uid)||training.has(m.uid))keep(m,'已授权训练或繁育名单');
+      if(key(m)==='eggs')keep(m,'保留现有百变怪');
+      if(!safe.has(key(m)))keep(m,'当前效果未授权自动替换');
+      if(m.lent||options.protected(m.uid)||teamSet.has(m.uid))keep(m,'原生个体受保护');
+      const left=g.supportLeft(m.uid);
+      if(!num(left))return unavailable('原生辅助留置待核实');
+      if(left>0||g.supportHeld(m.uid))keep(m,'原生留置中');
+    }
+    if(supports.some(r=>key(r.mon)==='wish')){
+      for(const {mon:m} of supports)keep(m,'保留基拉祈完整祈愿组合');
+      return wait('当前祈愿组合保留，不自动改变辅助');
+    }
+    if(supports.some(r=>key(r.mon)==='spare'))return wait('目前辅助会自动消耗果子，不自动变动该组合');
+    const availableParents=cfg.parents.filter(x=>!x.retireOnly&&!x.manualDitto&&!x.autoDitto).map(x=>x.uid);
+    const desiredParents=new Set(availableParents);
+    if(cfg.feed?.breeding?.trainingParents===true)for(const q of cfg.queue){
+      const m=monIndex.get(q.uid);
+      if(!q.retireOnly&&m&&m.id!==g.DITTO&&m.level<q.target)desiredParents.add(q.uid);
+    }
+    const hasDitto=supports.some(r=>key(r.mon)==='eggs'),canDitto=supports.length<supportSlots&&cfg.parents.some(a=>!a.retireOnly&&view.candidates?.some(m=>m.uid===a.uid&&m.ditto&&m.canSupport===true));
+    const reservedDitto=cfg.mode!=='train'&&!hasDitto&&cfg.parents.some(x=>!x.retireOnly&&(x.manualDitto===true||x.autoDitto===true||monIndex.get(x.uid)?.id===g.DITTO));
+    const wantsBreed=(cfg.mode==='breed'||cfg.mode==='auto'&&cfg.parents.length&&(hasDitto||canDitto))&&p.eggs.length<eggCap;
+    mode=wantsBreed?'breed':cfg.mode==='breed'?'breed':'train';
+    if(cfg.mode==='breed'&&!wantsBreed)return wait('孵化器已满；辅助不会加速已经在槽的蛋');
+    if(reservedDitto&&p.eggs.length<eggCap)return wait('为现有已授权百变怪保留辅助位置');
+    let targets=[],breedingLayers=[],room=Infinity;
+    if(mode==='train'){
+      // 实际训练中的明确目标优先；空位才参考原生已核实可入驻的候补。不是经验到账时间预测。
+      const active=new Map(guests.map(r=>[r.mon.uid,r.mon])),rows=new Map((view.candidates||[]).map(m=>[m.uid,m]));
+      const queue=cfg.queue.filter(q=>!q.retireOnly&&uid(q.uid)&&int(q.target,1,100));
+      const used=new Set(),add=m=>{if(m&&!used.has(m.uid)){used.add(m.uid);targets.push(m);}};
+      for(const q of queue){const m=active.get(q.uid);if(m&&m.id!==g.DITTO&&m.level<q.target)add(m);}
+      const vacancy=Math.max(0,slots-guests.length),targetLimit=Math.min(slots,targets.length+vacancy);
+      for(const q of queue){
+        if(targets.length>=targetLimit)break;
+        const r=rows.get(q.uid),m=pcIndex.get(q.uid);
+        if(r?.canAdd===true&&m&&m.id!==g.DITTO&&!m.lent&&m.level<q.target)add(m);
+      }
+      if(!targets.length)return wait('暂无实际待训练目标，保留辅助空位');
+    }else{
+      if(!hasDitto)return wait('等待既有繁育托管安排明确授权的百变怪');
+      const native=g.pensionLayers();
+      if(!Array.isArray(native)||!equal(native.map(r=>r.mon.uid),view.layerUids)||native.some(r=>!guests.includes(r)||!desiredParents.has(r.mon.uid)))
+        return wait('现有可产蛋亲代不全在明确授权名单内');
+      breedingLayers=native.map(r=>r.mon);
+      if(!breedingLayers.length)return wait('等待已授权的繁育亲代入驻');
+      if((p.bx??0)!==0||!int(view.eggWindowMs,60001,Number.MAX_SAFE_INTEGER))return wait('已有果效或临近产蛋，保留当前辅助以免改变蛋序');
+      const b=view.breeding,goals=cfg.feed?.breeding?.targets||[];
+      for(const m of breedingLayers){
+        const op=b?.opportunities?.find(x=>x.uid===m.uid);
+        if(!op?.capacity?.known||!int(op.capacity.remaining,1,100000))return wait('原生繁育家族容量待核实');
+        room=Math.min(room,op.capacity.remaining);
+        if(goals.length){
+          const goal=goals.find(x=>x.parents?.includes(m.uid)),progress=b.progress?.find(x=>x.id===goal?.id);
+          if(b.modernForecast!==true||b.known!==true||breedingLayers.length!==1||!goal||!progress||progress.unknown||progress.mismatch||!int(progress.remaining,1,100000))
+            return wait('定向繁育目标或实际余量待核实');
+          room=Math.min(room,progress.remaining);
+        }
+      }
+    }
+    const makeEffects=rows=>{
+      const entries=rows.map(r=>({m:r.mon,key:key(r.mon)}));
+      const mapped=[];
+      for(const e of entries){
+        // 原生 copy 仅复制 each/add 效果；wish/spare 等未授权效果不参与或触发自动选择。
+        const o=e.key==='copy'?entries.find(x=>x!==e&&(C.SUPPORTS[x.key]?.each||C.SUPPORTS[x.key]?.add)):e;
+        if(!o||!C.SUPPORTS[o.key])continue;
+        const base=o.m.rank==null?0:g.rankOf(o.m);
+        const lift=entries.find(x=>x!==o&&x.key==='lift'),boost=lift&&safe.has(o.key)?g.supportFor(lift.m.id,g.rankOf(lift.m)):0;
+        const rank=base+(boost||0),v=g.supportFor(o.m.id,rank);
+        if(!int(rank,0,6)||!num(v))throw Error('原生辅助阶数或数值待核实');
+        mapped.push({uid:e.m.uid,id:o.m.id,key:o.key,rank,value:v,mon:o.m});
+      }
+      return mapped;
+    };
+    const score=rows=>{
+      const effects=makeEffects(rows),perTarget=targets.map(m=>{
+        const bonus=effects.filter(e=>e.key==='xp'||e.key==='typexp'&&Array.isArray(aim(e.id))&&g.DEX[m.id]?.types?.some(x=>aim(e.id).includes(x))).reduce((n,e)=>n+e.value,0);
+        const weight=m.shiny?C.SHINY_CANDY_MULT:1;if(!num(weight)||weight<=0)throw Error('训练收益权重待核实');
+        return {uid:m.uid,bonus:round(bonus),weighted:round(bonus*weight)};
+      });
+      const xp=round(perTarget.reduce((n,m)=>n+m.weighted,0)),ditto=effects.find(e=>e.key==='eggs'),hatch=effects.find(e=>e.key==='hatch');
+      const twin=hatch?g.twinRate(hatch.rank):0,hatchMinutes=Math.min(hatch?.value??C.HATCH_MIN,C.HATCH_MIN),shinyMultiplier=ditto?.mon.shiny?ditto.value:1;
+      if(!num(twin)||twin>100||!num(hatchMinutes)||!num(shinyMultiplier))throw Error('繁育支持数值待核实');
+      const primary=mode==='train'?[xp,0]:[round(shinyMultiplier*(1+twin/100)),round(C.HATCH_MIN-hatchMinutes)];
+      return {primary,perTarget,xp,twin,hatchMinutes,shinyMultiplier,effects:effects.map(({mon,...r})=>r)};
+    };
+    const base=score(supports);
+    // 至少用当前真实原生经验函数复核加成；未知构建或实际效果不一致绝不生成动作。
+    if(base.perTarget.some(r=>Math.abs(g.supportXp(monIndex.get(r.uid))-r.bonus)>1e-7))return unavailable('训练经验加成与原生结果不一致');
+    if(supports.some(r=>safe.has(key(r.mon))&&key(r.mon)!=='copy'&&base.effects.find(e=>e.uid===r.mon.uid)?.rank!==g.supportRank(r.mon)))return unavailable('当前辅助有效阶与原生结果不一致');
+    const candidates=stockRows.filter(m=>objective.has(key(m))&&!protectedUids.has(m.uid)&&!parents.has(m.uid)&&!training.has(m.uid)&&!m.lent&&!teamSet.has(m.uid)&&!g.godOut(m)&&!options.protected(m.uid));
+    let best=null;
+    for(const mon of candidates){
+      const outs=[...(supports.length<supportSlots-Number(reservedDitto)?[null]:[]),...supports.filter(r=>!locked.has(r.mon.uid))];
+      for(const old of outs){
+        if(g.supportBlock(mon,old)!=null)continue;
+        const k=group(mon);
+        if(k!==null&&(!int(k,1,1000000)||p.mons.some(r=>r!==old&&group(r.mon)===k)))continue;
+        const afterRows=old?supports.map(r=>r===old?{mon,sup:true}:r):[...supports,{mon,sup:true}];
+        const next=score(afterRows),primary=cmp(next.primary,base.primary);
+        if(mode==='breed'&&next.twin>base.twin&&room<2)continue;
+        if(primary<=0)continue;
+        // 无目标改善一律不换；同目标分数只优先空位，再按稳定身份。
+        const choice={mon,old,afterRows,next};
+        if(!best)best=choice;
+        else{
+          const delta=cmp(next.primary,best.next.primary);
+          const preferAdd=!old&&!!best.old;
+          if(delta>0||delta===0&&(preferAdd||!!old===!!best.old&&mon.uid.localeCompare(best.mon.uid)<0))best=choice;
+        }
+      }
+    }
+    if(!best)return {...wait('当前已无原生严格更优的安全辅助'),benefit:{before:base,after:base},score:{before:[...base.primary,0],after:[...base.primary,0]}};
+    const next=best.next;
+    return {ok:true,kind:'action',action:best.old?'swap':'add',mode,reason:mode==='train'?'提高当前或候补训练经验加成':'提升未来繁育机会或新蛋孵化速度',
+      candidateUid:best.mon.uid,replaceUid:best.old?.mon.uid??null,before,after:roster(guests,best.afterRows),locks,stockUids,
+      score:{before:[...base.primary,0],after:[...next.primary,0]},benefit:{before:base,after:next}};
+  }catch{return unavailable('原生辅助效果或名单待核实');}
+}
+const api={plan};root.PCG_NATIVE_NURSERY_SUPPORT_AUTO_PLAN=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(typeof window!=='undefined'?window:globalThis);

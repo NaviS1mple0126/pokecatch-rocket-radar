@@ -3,7 +3,7 @@ const {boot}=require('./hud-selection-fixture.cjs');
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 function choose(box,value,checked=true){box.onchange({target:{value,checked}});}
 function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
-  const arms=[],reads=[],eggCalls=[],returns=[];let nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
+  const arms=[],reads=[],eggCalls=[],returns=[];let taskBinding=null,nativeOpen=true,nativeIdle=true,settlementIdle=true,modalIdle=true,sourceReady=true,foreground=true,n=0,residents=[],eggs=[],hatched=0,candidates=[
     {uid:'chosen',id:4,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true},
     {uid:'second',id:25,level:20,ditto:false,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true,breedingEligible:true,shiny:true},
     {uid:'ditto',id:132,level:25,ditto:true,singleGroup:null,groupKnown:true,eligible:true,buttonVisible:true},
@@ -18,9 +18,9 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
   };
   const storage={get:async k=>{if(typeof k==='string'&&k.startsWith('pcg.nursery.queue.v1.')&&paddingHooks?.failQueueRead>0){paddingHooks.failQueueRead--;throw Error('模拟暂时存储失联');}return k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory));},set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
-    if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
+    const taskBind=ctx.PCG_NURSERY_TASK_UI.bind;ctx.PCG_NURSERY_TASK_UI.bind=(...args)=>(taskBinding=taskBind(...args));if(paddingHooks){const make=ctx.PCG_TRACKING_PADDING.create;ctx.PCG_TRACKING_PADDING.create=opts=>{paddingHooks.busy=opts.busy;return make(opts);};}
     if(paddingHooks?.runtime)ctx.chrome.runtime=paddingHooks.runtime;
-    ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;
+    ctx.crypto={randomUUID:()=>scope+'-'+(++n)};ctx.PCG_NATIVE_NAVIGATION.dailyStatus=()=>null;if(paddingHooks?.supportAutoConfig)ctx.PCG_NATIVE_NAVIGATION.liveScope=()=>scope;
     ctx.PCG_NATIVE_NAVIGATION.nurseryCycle=(uids=[],collect=false,feeding=false,options)=>{reads.push(Array.from(uids));return {scope,observedAt:ctx.Date.now(),online:true,foreground,activeTab:true,nurseryScreen:nativeOpen,sourceReady,nativeActionIdle:nativeIdle,clockSure:true,settlementIdle,modalIdle,snapshotComplete:true,cap:4,eggCap:4,breeding:projection(uids,options),switchSafe:true,residents,candidates,...(paddingHooks?.supportGroups?{supportGroups:paddingHooks.supportGroups}:{}),eggs:eggs.map(e=>collect?e:{uid:e.uid,ready:e.ready}),hatched,residentPageVisible:true,pcSpaceKnown:true,pcFree:1,feed:{known:true,stock:{'berry-oran':100,'berry-pecha':50,'berry-sitrus':25}}};};
 
     ctx.PCG_NATIVE_NAVIGATION.nurseryInventory=({offset=0,limit=100,uids=[],ids=[]}={})=>{
@@ -40,7 +40,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
   if(openGrowth)get('pc-tab-growth').onclick();
   // Original broad-filter scenarios opt into all unfinished members explicitly.
   if(!paddingHooks?.newFilters){get('pc-nursery-task-train-shiny').value='all';get('pc-nursery-task-train-levels').value='unfinished';}
-  return {h,get,arms,reads,eggCalls,returns,projection:x=>{breedingProjection=x;},seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},fullEggs:()=>{eggs=Array.from({length:4},(_,i)=>({uid:'full-egg-'+i,ready:false}));},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,singleGroup:null,groupKnown:true,eligible:true,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
+  return {h,get,arms,reads,eggCalls,returns,get task(){return taskBinding;},projection:x=>{breedingProjection=x;},seatOther:()=>{const m=candidates.find(x=>x.uid==='parent');residents=[...residents,m];candidates=candidates.filter(x=>x!==m);},readyEgg:()=>{eggs=[{uid:'ready-egg',ready:true,disposition:'collect'}]},fullEggs:()=>{eggs=Array.from({length:4},(_,i)=>({uid:'full-egg-'+i,ready:false}));},settlementIdle:v=>{settlementIdle=v;},modalIdle:v=>{modalIdle=v;},sourceReady:v=>{sourceReady=v;},seatAuto:()=>{const m=candidates.find(m=>m.uid==='auto-shiny');residents.push(m);candidates=candidates.filter(x=>x!==m);},nativeOpen:v=>{nativeOpen=v;},nativeIdle:v=>{nativeIdle=v;},foreground:v=>{foreground=v;},fillResidents:()=>{residents=candidates.filter(m=>!m.ditto).concat([{uid:'fourth',id:7,level:40,ditto:false,singleGroup:null,groupKnown:true,eligible:true,breedingEligible:true}]);candidates=candidates.filter(m=>m.ditto);},completeAdd:()=>{residents=candidates.filter(m=>m.uid==='chosen');candidates=candidates.filter(m=>m.uid!=='chosen');}};
 }
 async function start(a){
   await wait();a.h.advance(1500);a.h.tick();
@@ -873,4 +873,51 @@ for(const seated of [false,true])test('新版自动百变怪正确识别'+(seate
  await wait();a.h.advance(1500);a.h.tick();await wait();a.nativeIdle(false);choose(get('parent-target'),'parent');get('parent-add').onclick();
  const aut=a.get('pc-auto-track');aut.checked=false;aut.onchange({target:aut});await get('start').onclick();await wait();
  assert.equal(a.arms.length,1);assert.deepEqual(a.arms[0].parents,[{uid:seated?'existing-support':'auto-shiny',autoDitto:true},{uid:'parent'}]);
+});
+
+test('辅助轮换开关和锁定同页生效，原托管 session 不变，普通刷新/账号隔离',async()=>{
+ const memory={},a=page(memory,'42:123|all',true,[],{supportAutoConfig:true});await start(a);const scope='42:123|all';
+ const key=Object.keys(memory).find(k=>k.includes('nursery.session.v2')&&!k.endsWith('.manual-pause')),session=memory[key].session;
+ const setting=async (owner,next)=>{let result;owner.task.setSupportAuto(scope,next).then(r=>result=r);for(let i=0;i<40&&!result;i++){await wait();owner.h.advance(1000);owner.h.tick();}assert.ok(result?.ok,result?.reason||'配置没有同页应用');};
+ a.nativeIdle(false);assert.equal(a.task.strategyContext(scope).supportAuto.enabled,false);
+ await setting(a,{enabled:true,locked:['parent']});
+ assert.equal(a.task.strategyContext(scope).supportAuto.enabled,true);assert.deepEqual(Array.from(a.task.strategyContext(scope).supportAuto.locked),['parent']);
+ assert.equal(a.task.strategyContext(scope).active,true);assert.equal(memory[key].session,session);
+ assert.equal(a.arms.at(-1).feed.supportAuto.enabled,true);
+ await setting(a,{enabled:true,locked:[]});assert.deepEqual(Array.from(a.task.strategyContext(scope).supportAuto.locked),[]);assert.equal(memory[key].session,session);
+ const b=page(memory,scope,false,[],{supportAutoConfig:true});await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.equal(b.task.strategyContext(scope).supportAuto.enabled,true);assert.equal(b.arms.at(-1).feed.supportAuto.enabled,true);
+ b.nativeIdle(false);await setting(b,{enabled:false,locked:[]});assert.equal(b.task.strategyContext(scope).supportAuto.enabled,false);assert.equal(b.arms.at(-1).feed.supportAuto?.enabled??false,false);
+ const c=page(memory,'43:123|all',false,[],{supportAutoConfig:true});await wait();c.h.advance(1500);c.h.tick();await wait();assert.equal(c.task.strategyContext('43:123|all').supportAuto.enabled,false);assert.equal(c.task.strategyContext(scope),null);
+});
+
+test('辅助设置连续关开以最新点击为准，真实账号不匹配时不能写旧号',async()=>{
+ const scope='42:123|all',memory={},a=page(memory,scope,true,[],{supportAutoConfig:true});await start(a);a.nativeIdle(false);
+ let first,last;a.task.setSupportAuto(scope,{enabled:true,locked:['parent']}).then(r=>first=r);a.task.setSupportAuto(scope,{enabled:false,locked:[]}).then(r=>last=r);
+ for(let i=0;i<45&&(!first||!last);i++){await wait();a.h.advance(1000);a.h.tick();}
+ assert.ok(last?.ok,last?.reason);assert.equal(a.task.strategyContext(scope).supportAuto.enabled,false);assert.equal(a.arms.at(-1).feed.supportAuto?.enabled??false,false);
+ const before=JSON.stringify(memory);a.h.ctx.PCG_NATIVE_NAVIGATION.liveScope=()=> '43:123|all';
+ assert.equal((await a.task.setSupportAuto(scope,{enabled:true,locked:[]})).ok,false);assert.equal(JSON.stringify(memory),before);
+});
+
+test('同页更改原托管模式与喂果设置不会丢失辅助开关和锁定；普通刷新保持',async()=>{
+ const scope='42:123|all',memory={},a=page(memory,scope,true,[],{supportAutoConfig:true});await wait();a.h.advance(1500);a.h.tick();await wait();
+ const saved=await a.task.setSupportAuto(scope,{enabled:true,locked:['parent']});assert.ok(saved?.ok,saved?.reason);
+ const get=k=>a.get('pc-nursery-task-'+k);get('train').onclick();get('belue-enable').checked=true;get('belue-enable').onchange();await wait();await wait();
+ const k=Object.keys(memory).find(k=>k.includes('nursery.queue.v1'));assert.equal(memory[k].mode,'train');assert.equal(memory[k].feed.shinyReserve,0);assert.deepEqual(memory[k].feed.supportAuto,{enabled:true,locked:['parent']});
+ const b=page(memory,scope,true,[],{supportAutoConfig:true});await wait();b.h.advance(1500);b.h.tick();await wait();
+ assert.equal(b.task.strategyContext(scope).mode,'train');assert.equal(b.task.strategyContext(scope).supportAuto.enabled,true);assert.deepEqual(Array.from(b.task.strategyContext(scope).supportAuto.locked),['parent']);
+});
+
+test('长会话连续20轮辅助配置刷新原生授权，不改变主托管会话或产生额外动作',async()=>{
+ const scope='42:123|all',memory={},a=page(memory,scope,true,[],{supportAutoConfig:true});await start(a);a.nativeIdle(false);
+ const key=Object.keys(memory).find(k=>k.includes('nursery.session.v2')&&!k.endsWith('.manual-pause')),session=memory[key].session;
+ for(let i=0;i<20;i++){
+  const next={enabled:i%2===0,locked:i%3===0?['parent']:[]};let result;a.task.setSupportAuto(scope,next).then(r=>result=r);
+  for(let j=0;j<30&&!result;j++){await wait();a.h.advance(1000);a.h.tick();}
+  assert.ok(result?.ok,result?.reason);assert.equal(memory[key].session,session);assert.equal(a.task.strategyContext(scope).active,true);
+  assert.equal(a.task.strategyContext(scope).supportAuto.enabled,next.enabled);assert.deepEqual(Array.from(a.task.strategyContext(scope).supportAuto.locked),next.locked);
+  a.h.advance(30000);a.h.tick();await wait();
+ }
+ assert.equal(a.returns.length,0);assert.equal(a.eggCalls.length,0);assert.equal(a.task.strategyContext(scope).supportAuto.enabled,false);
 });

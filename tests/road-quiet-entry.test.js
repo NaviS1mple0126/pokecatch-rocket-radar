@@ -156,3 +156,58 @@ test('实际 content 养成入口与垫步共用凭证：普通垫步运行不�
  runner.critical=true;assert.equal(c.guard(false),false);assert.equal(n.lock(scope),false);
  runner.critical=false;assert.equal(c.guard(false),true);assert.equal(padding.active,true);
 });
+
+test('游戏外松开鼠标导致漏掉 pointerup：只用同一可信零按键指针恢复原目标',()=>{
+ const f=fixture('team'),doc=f.h.document,send=(type,pointerId,pointerType,buttons,isTrusted=true)=>doc.dispatchEvent({type,pointerId,pointerType,buttons,isTrusted});
+ send('pointerdown',17,'mouse',1);send('pointerdown',18,'touch',1);
+ const attempt=()=>f.h.bridge.commit(0,()=>true,()=>true);
+ assert.match(attempt().reason,/玩家正在操作/);
+ f.h.advance(120000);assert.equal(attempt().clicked,false,'时间流逝不能证明释放');
+ send('pointermove',17,'mouse',0,false);assert.equal(attempt().clicked,false,'伪造事件');
+ send('pointermove',19,'mouse',0);assert.equal(attempt().clicked,false,'其他指针');
+ send('pointermove',17,'mouse',1);assert.equal(attempt().clicked,false,'仍按住');
+ send('pointermove',17,'mouse',0);assert.equal(attempt().clicked,false,'不能清除另一个触摸');
+ send('pointercancel',18,'touch',0);assert.equal(attempt().ok,true);
+ assert.deepEqual(f.counters(),{calls:1,header:0,map:0});assert.equal(f.n.App.current,'team');
+});
+test('旧进图入口：已释放的复选框焦点不应永久拦截，真正的文本输入仍然保护',()=>{
+ const f=fixture('team',false),doc=f.h.document;
+ doc.activeElement={tagName:'INPUT',type:'text'};assert.equal(f.h.bridge.commit(0,()=>true,()=>true).clicked,false);
+ doc.activeElement={tagName:'INPUT',type:'checkbox'};assert.equal(f.h.bridge.commit(0,()=>true,()=>true).ok,true);
+ assert.deepEqual(f.h.calls,[['go',0]]);
+});
+test('地图兜底：已释放的普通复选框不应留下永久玩家操作提示',async()=>{
+ const {load}=require('./helpers.cjs'),map={id:'screen-map'},row={classList:{contains:k=>k==='sel'}};
+ const doc={hidden:false,activeElement:{tagName:'INPUT',type:'checkbox',matches:()=>true},querySelector(sel){if(sel==='.screen.active'||sel==='#screen-map.active')return map;if(sel.includes('.mp-row'))return row;return null;},querySelectorAll:()=>[]};
+ const ctx=load({document:doc});
+ assert.ok(await ctx.PCG_MAP_ACTIONS.prepare(0,()=>true,undefined,()=>{},false));
+ doc.activeElement={tagName:'INPUT',type:'text',matches:()=>true};
+ assert.equal(await ctx.PCG_MAP_ACTIONS.prepare(0,()=>true,undefined,()=>{},false),null);
+});
+
+test('火箭队下拉框确认选择后自动恢复，但再次打开、未确认选择、游戏原生下拉框仍等待',()=>{
+ const f=fixture('team',false),doc=f.h.document,select={tagName:'SELECT',closest:s=>s==='#pc-hud'?{}:null};
+ doc.activeElement=select;
+ const attempt=()=>f.h.bridge.commit(0,()=>true,()=>true);
+ assert.equal(attempt().clicked,false);
+ doc.dispatchEvent({type:'change',isTrusted:false,target:select});f.h.advance(4000);assert.equal(attempt().clicked,false);
+ doc.dispatchEvent({type:'change',isTrusted:true,target:select});assert.equal(attempt().clicked,false);f.h.advance(2999);assert.equal(attempt().clicked,false);
+ doc.dispatchEvent({type:'pointerdown',isTrusted:true,target:select,pointerId:1,pointerType:'mouse'});
+ doc.dispatchEvent({type:'pointerup',isTrusted:true,target:select,pointerId:1,pointerType:'mouse'});
+ f.h.advance(4000);assert.equal(attempt().clicked,false,'再次打开后不能沿用上次确认');
+ const nativeSelect={tagName:'SELECT',closest:()=>null};doc.activeElement=nativeSelect;doc.dispatchEvent({type:'change',isTrusted:true,target:nativeSelect});
+ f.h.advance(4000);assert.equal(attempt().clicked,false,'游戏原生选择不能越过焦点');
+ doc.activeElement=select;doc.dispatchEvent({type:'change',isTrusted:true,target:select});f.h.advance(3000);assert.equal(attempt().ok,true);
+ assert.deepEqual(f.h.calls,[['go',0]]);
+});
+test('地图兜底持续拖动不超时放行，真实松手且无编辑后等待三秒恢复',async()=>{
+ const {load}=require('./helpers.cjs'),map={id:'screen-map'},row={classList:{contains:k=>k==='sel'}},listeners={};let now=100000;
+ const doc={hidden:false,activeElement:{tagName:'BODY'},querySelector(sel){if(sel==='.screen.active'||sel==='#screen-map.active')return map;if(sel.includes('.mp-row'))return row;return null;},querySelectorAll:()=>[],addEventListener(k,fn){(listeners[k]??=[]).push(fn);}};
+ const ctx=load({document:doc,Date:class extends Date{static now(){return now;}}}),attempt=()=>ctx.PCG_MAP_ACTIONS.prepare(0,()=>true,undefined,()=>{},false);
+ const send=(type,extras)=>{for(const fn of listeners[type]||[])fn({type,isTrusted:true,...extras});};
+ send('pointerdown',{pointerId:7,pointerType:'mouse',buttons:1});now+=120000;assert.equal(await attempt(),null);
+ send('pointermove',{pointerId:7,pointerType:'touch',buttons:0});assert.equal(await attempt(),null);
+ send('pointermove',{pointerId:7,pointerType:'mouse',buttons:0});assert.equal(await attempt(),null);now+=3001;assert.ok(await attempt());
+ const select={tagName:'SELECT',closest:()=>({})};doc.activeElement=select;assert.equal(await attempt(),null);
+ send('change',{target:select});now+=3001;assert.ok(await attempt());send('keydown',{target:select});now+=3001;assert.equal(await attempt(),null);
+});

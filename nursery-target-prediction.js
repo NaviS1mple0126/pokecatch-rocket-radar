@@ -536,7 +536,7 @@ function bind(url,ns){
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
- let retryAt=0,misses=0,retryTimer=null,waitKind=null;
+ let retryAt=0,manualRetryAt=0,misses=0,retryTimer=null,waitKind=null;
  function cancelRetry(){
   if(retryTimer!==null)root.clearTimeout(retryTimer);
   retryTimer=null;
@@ -666,7 +666,7 @@ function bind(url,ns){
    const state=proof?'verified':invalid||environment?'paused':waiting?'waiting':waitKind&&!started?waitKind:started&&!finished?'checking':finished?'paused':'pending';
    const nextStep=proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':state==='waiting'?'等待原生模块就绪，再复查当前操作':(state==='cache'||state==='busy')&&misses>3?'打开功能时复查，或稍后点击重新核验':'等候本机证据';
    // 分项证据只说明可用路径，本次消费仍需对象、授权和回执全部通过。
-   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?'open-shop':['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
+   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?(root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseBackground(ns)?'in-place':'open-shop'):['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
    return {capability,state,access,reason:proof?(modern?'新版辅助位与蛋序预测合同已核实；特殊自动催果等现场另行核对':'规则和当前接口已核实'):why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
   });
   const phase=disposed?'disposed':finished?'complete':started?'checking':waitKind||'idle';
@@ -675,11 +675,11 @@ function bind(url,ns){
  // 静态证明可以共享；旧账户的时间、观察、回调和操作授权不可继承。运行模块失配不能靠切号解除。
  const scopeChanged=()=>{
   if(disposed)return;cancelRetry();epoch++;requested.clear();verifiedAt.clear();observations?.reset();
-  if(!finished){started=false;misses=0;retryAt=0;waitKind=null;problem=null;}
+  if(!finished){started=false;misses=0;retryAt=0;manualRetryAt=0;waitKind=null;problem=null;}
  };
  const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;localRoad=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
  // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。
- const recheck=()=>{if(!disposed&&!finished&&!started&&misses>0&&Date.now()>=retryAt){void verifyLocal();}return snapshot();};
+ const recheck=()=>{const now=Date.now();if(!disposed&&!finished&&!started&&misses>0&&(now>=retryAt||waitKind==='cache'&&now>=manualRetryAt)){manualRetryAt=now+1500;void verifyLocal();}return snapshot();};
  const observeTrade=(account,raw,views,cfg)=>{
   if(disposed||!observations)return false;
   if(!account){observations.reset();return false;}

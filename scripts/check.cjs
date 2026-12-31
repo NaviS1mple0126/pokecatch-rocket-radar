@@ -12,7 +12,7 @@ testFiles.push('scripts/build-padding-speed-proof.cjs','scripts/verify-padding-s
 testFiles.push('scripts/build-evolution-simple-proof.cjs','scripts/verify-simple-evolution.cjs','scripts/verify-evolution-extended.cjs','scripts/benchmark-evolution-summary.cjs','scripts/historical-bridge-harness.cjs');
 testFiles.push('scripts/audit-historical-nursery.cjs');
 testFiles.push('scripts/verify-target-page-native.cjs','scripts/verify-820-capture.cjs','scripts/verify-road-cache-miss.cjs','scripts/verify-padding-cache-recovery.cjs','scripts/verify-road-family-stock.cjs','scripts/verify-road-padding-cycle.cjs','scripts/verify-native-legend-depart.cjs','scripts/verify-offline-640-native.cjs','scripts/verify-native-sweep-640.cjs','scripts/verify-nursery-640-read.cjs','scripts/verify-nursery-640-eta.cjs','scripts/verify-nursery-640-future.cjs','scripts/verify-nursery-640-multiple.cjs','scripts/verify-cache-640-recovery.cjs','scripts/verify-boss-forecast.cjs','scripts/verify-boss-padding-rotom.cjs','scripts/verify-boss-rotom-auto.cjs','scripts/verify-boss-padding-daily.cjs','scripts/verify-boss-padding-stop.cjs','scripts/verify-boss-handoff.cjs','scripts/verify-candy-640-native.cjs','scripts/verify-nature-640-native.cjs','scripts/verify-growth-640-activity.cjs','scripts/verify-today-640-native.cjs','scripts/verify-ranking-640.cjs','scripts/verify-padding-source-replan.cjs');
-testFiles.push('scripts/verify-historical-nursery.cjs','scripts/verify-offline-chroma-native.cjs');
+testFiles.push('scripts/verify-historical-nursery.cjs','scripts/verify-offline-chroma-native.cjs','scripts/verify-nursery-strategy-native.cjs','scripts/verify-nursery-strategy.cjs','scripts/verify-nursery-auto-native.cjs','scripts/verify-nursery-support-auto-plan.cjs');
 testFiles.push('tests/fixtures/history-nursery-oracle.cjs');
 testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs');
@@ -43,6 +43,12 @@ for (const file of files) {
       assert.deepEqual(text.match(/\bg\.save\(\)/g),['g.save()'],'续果只允许原生保存一次');
       assert.ok(!/\.\s*(?:writeSave|stopSaving|holdSave)\s*\(/.test(text),'续果包含未授权的保存入口');
     }
+    if(file==='nature-native.js'){
+      assert.deepEqual(text.match(/\bg\.save\(\)/g),['g.save()'],'性格支付仅调用一次原生保存');
+      assert.deepEqual(text.match(/\bns\.Tower\.bpOut\(/g),['ns.Tower.bpOut('],'性格支付仅调用一个已核实原生扣点入口');
+      assert.deepEqual(text.match(/\bg\.addItem\(/g),['g.addItem('],'性格支付仅调用一个已核实原生入包入口');
+      assert.ok(!/\.\s*(?:writeSave|stopSaving|holdSave)\s*\(/.test(text),'性格支付包含未授权保存入口');
+    }
     if(file==='candy-native.js'){
       assert.deepEqual(text.match(/\bnative(?:Hold|Save)\.call\(g(?:,(?:true|false))?\)/g),['nativeSave.call(g)','nativeHold.call(g,true)','nativeHold.call(g,false)','nativeSave.call(g)'],'糖果批量保存入口与范围变化');
       assert.ok(!/\.\s*(?:writeSave|stopSaving|holdSave|save)\s*\(/.test(text),'糖果包含未授权的保存入口');
@@ -71,7 +77,7 @@ formatted.push('padding-speed-native.js','padding-speed-learning.js','native-pad
 formatted.push('capture-outcome.js', 'tracking-pace.js', 'tracking-padding.js', 'padding-strategy.js', 'padding-ui.js');
 formatted.push('scripts/tracking-recovery-smoke.cjs');
 formatted.push('scripts/capture-padding-smoke.cjs');
-formatted.push('native-legend-depart.js','native-nursery-guest.js','berry-native.js','cloud-account-epoch.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','candy-planner.js','candy-native.js','candy-session.js','candy-native-ui.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-native.js','trade-forecast.js','trade-session.js','trade-page.js','trade-page.css','dex-overview.js');
+formatted.push('native-legend-depart.js','native-nursery-guest.js','native-nursery-strategy.js','native-nursery-support-plan.js','native-nursery-auto-exec.js','nursery-strategy-session.js','nursery-strategy-executor.js','nursery-strategy-plan.js','berry-native.js','cloud-account-epoch.js','native-execution-compat-data.js','native-evolution-proof-data.js','native-execution-compat.js','native-prediction-contract.js','native-padding-contract.js','native-trade-contract.js','candy-planner.js','candy-native.js','candy-session.js','candy-native-ui.js','candy-ui.js','candy.css','nature-planner.js','nature-recommendation.js','nature-forecast.js','nature-native.js','nature-session.js','nature-ui.js','nature.css','nursery-eta.js','nursery-feed.js','nursery-monitor.js','nursery-cycle.js','nursery-executor.js','nursery-resume.js','nursery-task-ui.js','nursery.css','ranking.js','ranking-detail.js','ranking.css','trade-native.js','trade-forecast.js','trade-session.js','trade-page.js','trade-page.css','dex-overview.js');
 for (const file of formatted) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(!/^\uFEFF|[\t ]+$/m.test(text), file + ' 包含 BOM 或行尾空格');

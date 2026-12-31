@@ -78,6 +78,17 @@
       '<h4>当前训练 '+v.residents.length+' / '+v.slots+(int(v.supportCount)?'<span>辅助 '+v.supportCount+' / '+v.supportSlots+'</span>':'')+'</h4><div class="pc-nursery-grid">'+res.join('')+'</div>'+
       (v.clock?'':'<p class="pc-nursery-message">时钟未确认，孵化时间待核实。</p>');
   }
+  function supportSummary(save,live){
+    const helpers=save?.pension?.mons?.filter(r=>r.sup);
+    if(!Array.isArray(helpers)||!Number.isSafeInteger(live?.supportSlots)||helpers.length!==live.supportCount)return '祈愿预测';
+    const labels=helpers.map(r=>species(r.mon?.id)+(r.mon?.shiny?' ✦':''));
+    if(!labels.length)return '辅助空位 '+live.supportSlots+' · 祈愿预测';
+    // 仅在已核实构建/原生时钟下预估冷却；无需为了摘要加载原包。
+    if(helpers.some(r=>r.mon?.id===385)&&live.clockSure===true&&int(live.gameTime)&&root.PCG_RAID_POOL?.identity?.()?.split('|').pop()==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'){
+      const at=save.pension?.prep?.wishAt??0;if(int(at))labels.push(at+86400000<=live.gameTime?'祈愿就绪':'祈愿 '+duration(Math.min(86400000,at+86400000-live.gameTime)));
+    }
+    return labels.join(' · ');
+  }
   function bind($,targetFor,breedingFor){
     const box=$('pc-nursery-body');let last='',lastAt=0,expanded=null,account=null,model=null;
     // 同种、同形态的两个个体也要保持各自的卡片。真实 UID 只在内存中映射，不写入展示 DOM。
@@ -100,7 +111,7 @@
     return {pulse(force=false){
       if(!box)return;const now=Date.now();
       if(!force&&now-lastAt<1000)return;lastAt=now;
-      let s=null,scope=null;
+      let s=null,scope=null,verifiedSave=null;
       try{
         const live=root.PCG_NATIVE_NAVIGATION?.read(),saved=root.PCG_SAVE.read();
         const local=root.PCG_BERRIES.scope(saved),current=root.PCG_BERRIES.scope(live);
@@ -108,10 +119,10 @@
           // 轻量原生命名空间使用明文训练器作用域，仅本地比对、不写入日志。
           const link=live.link;
           const nativeScope=live.trainer.since+':'+live.trainer.id+'|'+(link?link.from+'>'+link.to+':'+link.side:'all');
-          s=root.PCG_NATIVE_NAVIGATION.nurseryStatus();scope=nativeScope;
+          s=root.PCG_NATIVE_NAVIGATION.nurseryStatus();scope=nativeScope;verifiedSave=live;
         }
       }catch{/* 等待新的原生数据 */}
-      if(account!==scope){account=scope;expanded=null;keys.clear();}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();
+      if(account!==scope){account=scope;expanded=null;keys.clear();}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();const entry=$('pc-nursery-task-support-open')?.querySelector?.('span');if(entry){const text=supportSummary(verifiedSave,s);if(entry.textContent!==text){entry.textContent=text;entry.title=text;}}
     }};
   }
   function centerMarkup(berryPanel='<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>',berryIcon=growthIcon('berry','<span class="pc-growth-icon" aria-hidden="true">◆</span>','pc-growth-icon berry')){
@@ -127,7 +138,7 @@
   }
   function centerBind($,options){
     const task=options?.task||(options&&root.PCG_NURSERY_TASK_UI?.bind($,options));
-    const support=root.PCG_NURSERY_SUPPORT_UI?.bind($,task?.trainingFor),nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
+    const support=root.PCG_NURSERY_SUPPORT_UI?.bind($,task?.trainingFor,{context:task?.strategyContext,setAuto:task?.setSupportAuto,executor:options?.supportExecutor}),nursery=bind($,task?.targetFor,task?.breedingFor),ranking=root.PCG_RANKING?.bind($,()=>{
       const live=root.PCG_NATIVE_NAVIGATION?.read(),save=root.PCG_SAVE.read(),scope=root.PCG_BERRIES.scope(save);
       return scope&&(!root.PCG_NATIVE_NAVIGATION||scope===root.PCG_BERRIES.scope(live))?save:null;
     },options?.openNature);
@@ -165,5 +176,5 @@
     }
     return {pulse,tick:()=>task?.tick(),focusRanking,showNature:()=>choose('nature'),show:tab=>{if(tabs.includes(tab)){choose(tab);pulse(true);}}};
   }
-  const api={project,markup,render,bind,centerMarkup,centerBind,materialize,duration};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={project,markup,render,bind,centerMarkup,centerBind,materialize,duration,supportSummary};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

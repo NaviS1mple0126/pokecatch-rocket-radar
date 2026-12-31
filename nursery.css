@@ -318,3 +318,41 @@
 #pc-hud #pc-support-result .pc-support-calendar-list>div{align-items:center}
 #pc-hud #pc-support-result .pc-support-calendar-egg{background:rgba(198,141,65,.12);color:#ffe0a0}
 #pc-hud #pc-support-result .pc-support-notes{color:var(--pc-muted);font-size:12px}
+/* 辅助位双子页：共用查询、只在策略页显示准备方案，不挤压训练/孵化看板。 */
+#pc-hud .pc-support-subtabs button[aria-selected=true]{background:#ac1939;border-color:#ff728d;color:#fff}
+#pc-hud .pc-support-helper-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:6px;margin:6px 0}
+#pc-hud .pc-support-helper,#pc-hud .pc-support-next,#pc-hud .pc-support-plan-rows>div{display:flex;align-items:center;gap:8px;padding:6px;border:1px solid var(--pc-line);border-radius:7px;min-width:0;background:var(--pc-card-fill)}
+#pc-hud .pc-support-helper>div,#pc-hud .pc-support-next>div,#pc-hud .pc-support-plan-rows>div>div{flex:1;min-width:0}
+#pc-hud .pc-support-helper small,#pc-hud .pc-support-next small,#pc-hud .pc-support-plan-rows small,#pc-hud .pc-support-next-prize small{display:block;line-height:1.35;color:var(--pc-muted);overflow-wrap:anywhere}
+#pc-hud .pc-support-helper .pc-mon-thumb,#pc-hud .pc-support-plan-rows .pc-mon-thumb{width:32px;height:32px;flex-basis:32px}
+#pc-hud .pc-support-strategy-title{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:8px 0}
+#pc-hud .pc-support-strategy-title label{display:flex;gap:4px;align-items:center;min-width:0}
+#pc-hud .pc-support-strategy-title select{min-width:0;max-width:100%;font-size:12px}
+#pc-hud .pc-support-next-prize{display:grid;gap:4px;padding:8px;margin:7px 0;border-left:3px solid var(--pc-red);background:var(--pc-card-fill);color:#ffe09a}
+#pc-hud .pc-support-plan-method{display:flex;gap:5px;margin:8px 0}
+#pc-hud .pc-support-plan-method button{flex:1;padding:5px}
+#pc-hud .pc-support-plan-method button[aria-pressed=true]{background:#ac1939;border-color:#ff728d;color:white}
+#pc-hud .pc-support-plan-rows{display:grid;gap:4px;margin:6px 0}
+#pc-hud .pc-support-plan-rows strong{color:#ffe09a;font-size:12px;white-space:nowrap}
+#pc-hud .pc-support-primary,#pc-hud .pc-support-confirm button[data-support-action=confirm]{background:#ac1939;border-color:#ff728d;color:#fff;padding:8px}
+#pc-hud .pc-support-primary{width:100%;margin:8px 0}
+#pc-hud .pc-support-confirm{border:1px solid #ed5578;background:var(--pc-card-fill);border-radius:7px;padding:8px;margin:8px 0}
+#pc-hud .pc-support-confirm>div{display:flex;gap:6px;margin-top:8px}
+#pc-hud .pc-support-confirm button{flex:1;min-height:34px}
+#pc-hud .pc-support-action-note{color:#ffe09a}
+#pc-hud #pc-support-recovery:not(:empty){padding:8px;margin:6px 0;border:1px solid #936074;border-radius:6px}
+#pc-hud .pc-support-ack{display:flex;align-items:center;gap:5px;margin:8px 0}
+#pc-hud .pc-support-lift-note{display:flex;align-items:center;gap:6px;padding:6px;margin:6px 0;border:1px solid var(--pc-line);border-radius:6px}
+#pc-hud .pc-support-lift-note .pc-mon-thumb{width:30px;height:30px;flex-basis:30px}
+#pc-hud .pc-support-lift-note small{display:block;color:var(--pc-muted);line-height:1.4}
+#pc-hud #pc-nursery-task-support-open>span{display:block;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+/* 自动辅助开关始终显示真实已保存状态；保持单行主操作，低频规则折叠。 */
+#pc-hud .pc-support-auto{padding:7px 8px;margin:7px 0;border:1px solid var(--pc-line);border-radius:7px;background:var(--pc-card-fill)}
+#pc-hud .pc-support-auto-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pc-hud .pc-support-auto-head button{min-height:32px;min-width:100px}
+#pc-hud .pc-support-auto-head button[aria-checked=true]{background:#ac1939;border-color:#ff728d;color:white}
+#pc-hud .pc-support-auto-head strong{font-size:12px;color:var(--pc-muted)}
+#pc-hud .pc-support-auto-locks{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:5px 0}
+#pc-hud .pc-support-auto-locks button{padding:4px 6px;min-height:28px;font-size:12px}
+#pc-hud .pc-support-auto-locks button[aria-pressed=true]{border-color:#eda75a;color:#ffcb85}
+#pc-hud .pc-support-auto details{color:var(--pc-muted);font-size:12px}

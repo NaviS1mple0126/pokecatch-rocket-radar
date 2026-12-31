@@ -177,7 +177,7 @@
         const res=q.resources,loss=(q.losses||[]).map(v=>stats[v.stat]+' +'+pct(v.from)+' → +'+pct(v.to));
         const infoRes=(v,c,kind)=>v?'<div class="pc-nature-quantity" data-kind="'+kind+'"><b>'+esc(c+' ×'+v.need)+'</b><small>'+esc('库存 '+(v.stock??'—')+' · 保留 '+v.reserve+' · 可用 '+(v.available??'—')+(v.short?' · 缺 '+v.short+' × '+(v.price??'待核')+' 点':''))+'</small></div>':'';
 
-        const cost=res.cost==null?'购买价格尚未核实':res.cost?'购买共 '+res.cost+' 对战点 · 余额 '+(res.bp??'—')+(res.bpAfter!=null?' → '+res.bpAfter:''):'不花费对战点';
+        const cost=res.cost==null?'购买价格尚未核实':res.cost?(snapshot.shop?.inPlace?'原地购买共 ':'购买共 ')+res.cost+' 对战点 · 余额 '+(res.bp??'—')+(res.bpAfter!=null?' → '+res.bpAfter:''):'不花费对战点';
         html='<div class="pc-nature-result"><span>'+esc(stats[q.up]+' +'+pct(Math.max(0,(mult[q.up]||1)-1))+' → +20%')+'</span></div>'+
           '<details class="pc-nature-calculation"><summary>'+esc('彩虹 ×'+q.rainbows+' · '+colors[q.up]+' ×'+q.flavors+' · 查看用量明细')+'</summary>'+
           '<div class="pc-nature-quantities">'+infoRes(res.rainbow,'彩虹','rainbow')+infoRes(res.flavor,colors[q.up]+' · '+stats[q.up],q.up)+'</div>'+

@@ -502,7 +502,7 @@ function purchase640Proof(source,sha){
  const spans=purchase640Spans[sha];if(!spans||typeof source!=='string')return null;
  const owner=source.slice(0,source.indexOf('.FORMS=function(){')).match(/([\w$]+)$/)?.[1],ui=towerPurchaseUi(source,'t');if(!owner||!evolutionFreezeAnchor(source,owner)||!ui)return null;
  const parts=(keys,rows)=>Object.fromEntries(keys.map((k,i)=>[k,source.slice(rows[i][0],rows[i][0]+rows[i][1])]));
- return {game:parts(purchaseGameKeys,spans.game),tower:parts(purchaseTowerKeys,spans.tower),ui};
+ return {game:parts(purchaseGameKeys,spans.game),tower:parts(purchaseTowerKeys,spans.tower),ui,background:sha==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'};
 }
 const purchaseValidated=new WeakMap();
 function naturePurchaseRuntime(ns,proof){
@@ -522,6 +522,8 @@ function naturePurchaseRuntime(ns,proof){
   purchaseValidated.set(ns,{refs,proof});return true;
  }catch{return false;}
 }
+// 仅在实际审查过后台支付链的原包与当前原生引用均一致时允许。
+function naturePurchaseBackground(ns){const p=purchaseValidated.get(ns)?.proof;return p?.background===true&&naturePurchaseRuntime(ns,p);}
 function naturePurchaseControl(ns,kind,button){
  try{const data=purchaseValidated.get(ns);return !!data&&['buy','qty'].includes(kind)&&evoSource(button?.onclick)===data.proof.ui[kind+'Click'];}
  catch{return false;}
@@ -690,7 +692,7 @@ function candyLocalRuntime(ns,proof){
   return candyGameKeys.every(k=>evoSource(['S','savedAt','saveFailed'].includes(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k])===proof.game[k]);
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseBackground,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
 })(globalThis);

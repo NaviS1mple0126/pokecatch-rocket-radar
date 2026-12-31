@@ -1,3 +1,52 @@
+// 辅助策略仅在明确名单与亲代保护边界内建议训练组合；不执行调度。
+function nurseryWishStrategy(T,args,guests,prize) {
+  const g=T.Game,s=g.S,slots=g.penOpen('slots');
+  const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  const ids=Array.isArray(args.training)?args.training.slice(0,128):[];
+  const input=Array.isArray(args.trainingTargets)?args.trainingTargets.slice(0,128):[];
+  const allowed=new Set(ids),targets=new Map(input.filter(x=>typeof x?.uid==='string'&&allowed.has(x.uid)&&integer(x.target,1,100)).map(x=>[x.uid,x.target]));
+  const parentKnown=Array.isArray(args.parentUids)&&args.parentUids.length<=128&&args.parentUids.every(x=>typeof x==='string');
+  const parents=new Set(parentKnown?args.parentUids:[]),amount=prize.key==='levels'&&integer(prize.n,1,100)?prize.n:0;
+  if(!integer(slots,1,4)||guests.length>slots||typeof T.FORMS?.single!=='function')return {available:false,reason:'原生训练容量待核实'};
+  const order=new Map(ids.map((uid,i)=>[uid,i]));
+  const single=m=>T.FORMS.single(m.id),dittoActive=typeof g.pensionHasDitto==='function'?g.pensionHasDitto():null;
+  const membership=m=>m.lent?'外借中':s.team.includes(m.uid)?'队伍中':g.godOut(m)?'远征中':g.roadLast(m.uid)?'冒险中':null;
+  const describe=(m,current,reason=null,protectedMember=false)=>{
+    const cap=g.capFor(m);if(!integer(cap,1,100))throw Error('训练等级上限待核实');
+    const target=targets.get(m.uid)??null,after=m.lent?m.level:Math.max(m.level,Math.min(cap,m.level+amount));
+    return {uid:m.uid,id:m.id,level:m.level,after,cap,target,current,protected:protectedMember,locked:protectedMember,
+      reason,graduates:target!==null&&m.level<target&&after>=target,gain:after-m.level,shiny:!!m.shiny,reg:m.reg,rank:m.rank??0,lent:!!m.lent,
+      order:order.get(m.uid)??128,singleGroup:single(m),hold:g.supportLeft(m.uid),eligible:current||!reason,canLay:typeof g.canLay==='function'?g.canLay(m):null,declaredParent:parents.has(m.uid)};
+  };
+  const present=new Map(guests.map(r=>[r.mon.uid,r.mon])),stock=new Map(s.mons.map(m=>[m.uid,m]));
+  const support=new Map(s.pension.mons.filter(r=>r.sup).map(r=>[r.mon.uid,r.mon]));
+  // 在位但非明确名单、亲代以及原生不可用成员不可建议撤出；未知亲代名单时连候补调度建议也禁用。
+  const current=guests.map(({mon:m})=>{
+    const reason=!parentKnown?'亲代名单待核对':parents.has(m.uid)?'繁育亲代，保留':!targets.has(m.uid)?'非训练名单或目标待核对，保留':membership(m);
+    return describe(m,true,reason,!!reason);
+  });
+  const excluded=[],basisStock=[];
+  for(const uid of allowed){
+    if(present.has(uid))continue;
+    const m=stock.get(uid)||support.get(uid);
+    if(!m){excluded.push({uid,reason:'不在可核实的电脑或训练位',blocked:true});continue;}
+    let reason=!targets.has(uid)?'训练目标待核对':!parentKnown?'亲代名单待核对':parents.has(uid)?'繁育亲代，保留':support.has(uid)?'当前辅助位，保留':membership(m);
+    if(!reason&&m.id===g.DITTO)reason='百变怪不加入普通训练名单';
+    if(!reason&&g.getMon(uid)!==m)reason='原生库存身份待核对';
+    const group=single(m);
+    if(!reason&&group&&s.pension.mons.some(r=>r.mon.uid!==uid&&single(r.mon)===group))reason='与在位成员的唯一形态冲突';
+    const row=describe(m,false,reason,!!reason);
+    if(!reason)basisStock.push(row);
+    if(!reason&&row.target!==null&&row.level>=row.target)reason='已达训练目标';
+    if(!reason&&row.gain<=0)reason=amount?'本次没有等级收益':'下次祈愿不是升级';
+    if(reason){excluded.push({...row,reason,blocked:true});continue;}
+  }
+  const basis=[...current,...basisStock];
+  const shared=globalThis.PCG_NURSERY_STRATEGY_PLAN;
+  const graduate=shared?.recommend(basis,slots,parentKnown,dittoActive,'graduate',amount),gain=shared?.recommend(basis,slots,parentKnown,dittoActive,'gain',amount);
+  if(!graduate||!gain)return {available:false,reason:'策略基准待核实'};
+  return {available:true,slots,amount,parentKnown,dittoActive,current,basis,excluded,graduate,gain};
+}
 // 游戏副本中的只读分析；预测不得入驻、许愿、领奖或写主存档。
 function nurserySupportPreview(T, args = {}) {
   const g = T.Game, s = g.S, cfg = T.CONFIG?.PENSION;
@@ -127,7 +176,38 @@ function nurserySupportPreview(T, args = {}) {
         return row;
       });
       const prize=v.calendar[0].prize;
+      function hatchMetadata(gift){
+        if(gift.key!=='hatch')return;
+        if(typeof g.eggReady!=='function'||!Array.isArray(g.S.pension.eggs))reject();
+        const waiting=g.S.pension.eggs.filter(e=>!g.eggReady(e));
+        gift.hatchSlots=waiting.length;gift.hatchCount=waiting.reduce((n,e)=>n+1+Number(!!e.two),0);
+      }
+      hatchMetadata(prize);
       Object.assign(v,{k,cooldown,prize});
+      if(args.strategy===true){
+        try{
+          v.strategy=nurseryWishStrategy(T,args,guests,prize);
+          // 候补比克提尼仅为另一空辅助位的独立提示，不合并到当前策略或自动授权第二次入驻。
+          if(v.strategy.available&&!h.some(r=>keyOf(r.mon)==='lift')&&h.length<g.penOpen('support')){
+            const lifts=g.S.mons.filter(a=>keyOf(a)==='lift'&&!a.lent&&!g.S.team.includes(a.uid)&&!g.roadLast(a.uid)&&!g.godOut(a)&&g.getMon(a.uid)===a&&!g.supportBlock(a,null))
+              .sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||(b.rank||0)-(a.rank||0)||a.uid.localeCompare(b.uid));
+            const lift=lifts[0];
+            if(lift){
+              const boost=g.supportFor(lift.id,g.supportRank(lift)),effectiveRank=rank+boost;
+              if(integer(boost,1,6)&&integer(effectiveRank,0,6)){
+                const alternative=g.wishGifts(effectiveRank);
+                if(Array.isArray(alternative)&&alternative.length&&alternative.every(a=>a&&Number.isFinite(a.w)&&a.w>0&&typeof a.key==='string')){
+                  let threshold=g.fixedRoll('wish',k)*alternative.reduce((n,a)=>n+a.w,0);
+                  const gift=alternative.find(a=>(threshold-=a.w)<0)||alternative[0],nextPrize={key:gift.key,n:gift.n,t:gift.t};
+                  if(gift.key==='egg')Object.assign(nextPrize,eggForecast(k));
+                  hatchMetadata(nextPrize);
+                  v.strategy.victini={uid:lift.uid,id:lift.id,shiny:!!lift.shiny,rank:lift.rank??0,boost,effectiveRank,k,prize:nextPrize,requiresSeparateArrangement:true};
+                }
+              }
+            }
+          }
+        }catch{if(!v.strategy)v.strategy={available:false,reason:'训练名单或原生策略资格待核对'};}
+      }
       if(prize.key!=='levels')return v;
       v.members=guests.map(r=>project(r.mon,prize.n));
       const allowed=new Set(Array.isArray(args.training)?args.training.slice(0,128):[]);

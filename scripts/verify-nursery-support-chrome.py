@@ -70,7 +70,9 @@ with sync_playwright() as pw:
    if stage in ('before','after'):
     page.screenshot(path=str(output/f'{stage}-home-{w}.png'),full_page=True)
     if stage=='before':
-     page.locator('#pc-support-preview > summary').click()
+     # 8.3.5 为折叠辅助面板；8.3.6 已改为独立子页。两种对照基线都支持。
+     entry=page.locator('#pc-nursery-task-support-open')
+     (entry if entry.count() else page.locator('#pc-support-preview > summary')).click()
     else:
      page.locator('#pc-nursery-task-support-open').click()
      assert page.locator('#pc-nursery-task-home').is_hidden()

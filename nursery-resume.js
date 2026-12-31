@@ -16,7 +16,7 @@
   const validParents=p=>Array.isArray(p)&&p.length<=128&&p.every(x=>uid(x?.uid)&&(!x.autoDitto||x.autoDitto===true)&&(!x.manualDitto||x.manualDitto===true)&&(!x.retireOnly||x.retireOnly===true)&&Number(!!x.autoDitto)+Number(!!x.manualDitto)+Number(!!x.retireOnly)<=1)&&new Set(p.map(x=>x.uid)).size===p.length&&p.filter(x=>x.autoDitto||x.manualDitto).length<=1&&p.filter(x=>x.retireOnly).length<=Number(p.some(x=>x.autoDitto||x.manualDitto));
   const validBreeding=(feed,parents)=>!feed?.breeding||root.PCG_NURSERY_TARGETS?.validConfig?.(feed.breeding,parents)===true;
   const validConfig=(q,p,mode,feed)=>validQueue(q)&&validParents(p)&&modes.includes(mode)&&new Set([...q,...p].map(x=>x.uid)).size<=128&&!q.some(x=>x.retireOnly&&p.some(y=>y.uid===x.uid))&&validFeed(feed)&&validBreeding(feed,p);
-  const kinds=['add','remove','resolve','collect','feed'];
+  const kinds=['add','remove','resolve','collect','feed','supportAuto'];
   const proofRows=a=>Array.isArray(a)&&a.length<=4&&a.every(x=>uid(x?.uid)&&integer(x.level)&&x.level>0&&typeof x.ditto==='boolean'&&(x.singleGroup===null||uid(x.singleGroup)));
   const uidList=a=>Array.isArray(a)&&a.length<=4&&a.every(uid)&&new Set(a).size===a.length;
   const feedProof=p=>p&&F.validProof(p)&&F.copyProof(p,!!p.belue);
@@ -27,11 +27,11 @@
   const validPending=(p,s)=>p&&uid(p.id)&&p.intent?.scope===s&&kinds.includes(p.intent.kind)&&uid(p.intent.uid)&&integer(p.intent.observedAt)&&uidList(p.intent.residentUids)&&
     (p.intent.eggUids===null||uidList(p.intent.eggUids))&&(p.intent.hatched===null||integer(p.intent.hatched))&&p.before?.scope===s&&p.before.observedAt===p.intent.observedAt&&
     proofRows(p.before.residents)&&JSON.stringify(p.before.residents.map(x=>x.uid))===JSON.stringify(p.intent.residentUids)&&
-    (!('supportUids' in p.intent)||['collect','add','remove','feed'].includes(p.intent.kind)&&uidList(p.intent.supportUids)&&p.intent.supportUids.length<=2&&equal(p.before.supportUids,p.intent.supportUids)&&(p.intent.twinUid===null||uid(p.intent.twinUid)&&!p.intent.eggUids.includes(p.intent.twinUid)))&&
-    (p.intent.role==null||(p.intent.kind==='add'&&['support','parent'].includes(p.intent.role)||p.intent.kind==='remove'&&p.intent.role==='support')&&'supportUids' in p.intent)&&
-    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear','completed-blocker'].includes(p.intent.reason))&&
+    (!('supportUids' in p.intent)||['collect','add','remove','feed','supportAuto'].includes(p.intent.kind)&&uidList(p.intent.supportUids)&&p.intent.supportUids.length<=2&&equal(p.before.supportUids,p.intent.supportUids)&&(p.intent.twinUid===null||uid(p.intent.twinUid)&&!p.intent.eggUids.includes(p.intent.twinUid)))&&
+    (p.intent.role==null||(p.intent.kind==='add'&&['support','parent'].includes(p.intent.role)||['remove','supportAuto'].includes(p.intent.kind)&&p.intent.role==='support')&&'supportUids' in p.intent)&&
+    (p.intent.mode==null||modes.includes(p.intent.mode))&&(p.intent.reason==null||['done','switch','fill','isolate','retire','idle-clear','completed-blocker','auto-support'].includes(p.intent.reason))&&
     (p.intent.replacement==null||uid(p.intent.replacement))&&(p.intent.eggState==null||['collect','resolve'].includes(p.intent.eggState))&&
-    (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent);
+    (p.intent.speciesId==null||['add','remove'].includes(p.intent.kind)&&integer(p.intent.speciesId)&&p.intent.speciesId>0)&&validFeedIntent(p.intent)&&(p.intent.kind!=='supportAuto'||p.before.guestReady===true&&p.intent.role==='support'&&p.intent.reason==='auto-support'&&['train','breed'].includes(p.intent.mode)&&uidList(p.intent.supportUids)&&p.intent.supportUids.length<=2&&!p.intent.supportUids.includes(p.intent.uid)&&(p.intent.replacement==null?p.intent.supportUids.length<2:p.intent.supportUids.includes(p.intent.replacement))&&integer(p.intent.hatched)&&uidList(p.intent.eggUids));
   function parseRecord(v,scope){
     if(v===undefined)return null;
     if(v?.scope!==scope)throw err('FOREIGN','记录账号无法确认');
@@ -128,6 +128,15 @@
       try{await pause(scope,session);}catch(e){if(!['BUSY','STORAGE'].includes(e?.code))throw e;}
       return true;
     }
+    // 在同一持续授权中仅更新辅助自动策略；名单、原托管模式及其他果子授权完全不变。
+    function updateSupportAuto(scope,session,queue,parents,mode,oldFeed,nextFeed,persist,stillCurrent){return mutate(scope,async()=>{
+      if(!validConfig(queue,parents,mode,oldFeed)||!validConfig(queue,parents,mode,nextFeed)||!F.normalizeSupportAuto(nextFeed?.supportAuto)||typeof persist!=='function'||typeof stillCurrent!=='function')throw err('CONFIG','辅助自动策略无效');
+      const a={...oldFeed},b={...nextFeed};delete a.supportAuto;delete b.supportAuto;if(!equal(a,b))throw err('CONFIG','不能借辅助策略改变原托管名单或果子授权');
+      const v=await read(scope);if(!v?.active||v.session!==session||v.pending||v.signature!==signature(queue,parents,mode,oldFeed)||!stillCurrent())throw err('CHANGED','当前托管授权、账号或待核实记录已变化');
+      await persist(nextFeed);
+      const current=await read(scope);if(!equal(current,v)||!stillCurrent())throw err('CHANGED','持久化期间授权已变化，停止新动作');
+      return put(scope,{...v,signature:signature(queue,parents,mode,nextFeed)});
+    });}
     function check(scope,session,pendingId){return serial(async()=>{const v=await read(scope);return !!v&&v.active&&v.session===session&&v.pending?.id===pendingId;});}
     function prepare(scope,session,intent,before,lease=null){return mutate(scope,async()=>{
       const v=await read(scope),cfg=v&&JSON.parse(v.signature);
@@ -135,7 +144,8 @@
       if(['resolve','collect'].includes(intent.kind)){
         if(!v.collectEggs||!Array.isArray(intent.eggUids)||!intent.eggUids.includes(intent.uid)||!integer(intent.hatched)||intent.eggState!==intent.kind)throw Error('收蛋授权或证明无效');
         if(before.collectOnly===true){const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),planned=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);if(planned?.kind!=='collect'||planned.uid!==intent.uid||!equal(planned.supportUids,intent.supportUids)||planned.twinUid!==intent.twinUid)throw Error('新版辅助位或双胞胎证明无效');}
-      }else if(before.guestReady===true&&before.collectOnly===true){const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),planned=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);if(intent.kind==='feed'){if(!validFeedIntent(intent)||!F.sameAction(planned,intent))throw Error('新版靛莓果授权或证明无效');}else if(!['add','remove'].includes(intent.kind)||!planned||planned.kind!==intent.kind||planned.uid!==intent.uid||planned.reason!==intent.reason||(planned.replacement??null)!==(intent.replacement??null)||(planned.role??null)!==(intent.role??null)||!equal(planned.supportUids,intent.supportUids)||(planned.eggIndex??null)!==(intent.eggIndex??null)||!equal(planned.breedingProgress,intent.breedingProgress)||!equal(planned.residentUids,intent.residentUids)||!equal(planned.eggUids,intent.eggUids))throw Error('新版训练方案或辅助位证明无效');
+      }else if(before.guestReady===true&&before.collectOnly===true){const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),planned=C?.plan({...cfg,scope,enabled:true,collectEggs:v.collectEggs},before,intent.observedAt);if(intent.kind==='feed'){if(!validFeedIntent(intent)||!F.sameAction(planned,intent))throw Error('新版靛莓果授权或证明无效');}else if(!['add','remove','supportAuto'].includes(intent.kind)||intent.kind==='supportAuto'&&cfg.feed?.supportAuto?.enabled!==true||!planned||planned.kind!==intent.kind||planned.uid!==intent.uid||planned.reason!==intent.reason||(planned.replacement??null)!==(intent.replacement??null)||(planned.role??null)!==(intent.role??null)||!equal(planned.supportUids,intent.supportUids)||(planned.eggIndex??null)!==(intent.eggIndex??null)||!equal(planned.breedingProgress,intent.breedingProgress)||!equal(planned.residentUids,intent.residentUids)||!equal(planned.eggUids,intent.eggUids))throw Error('新版训练方案或辅助位证明无效');
+      }else if(intent.kind==='supportAuto'){throw Error('当前原生辅助位规则未核实');
       }else if(intent.kind==='feed'){
         // Exact independent consent and native projection must match the persisted fruit/reserve and actual parent list.
         const C=root.PCG_NURSERY_CYCLE||(typeof require==='function'?require('./nursery-cycle.js'):null),selection=C?.roster(cfg,before);
@@ -171,7 +181,7 @@
           mode:intent.mode??null,reason:intent.reason??null,replacement:intent.replacement??null,eggState:intent.eggState??null,...('supportUids' in intent?{supportUids:[...intent.supportUids],twinUid:intent.twinUid,...(intent.role?{role:intent.role}:{})}:{}),
           ...(intent.kind==='feed'?{berry:intent.berry,reserve:intent.reserve,feedProof:feedProof(intent.feedProof)}:{}),
           ...(integer(mon?.id)&&mon.id>0?{speciesId:mon.id}:{})},
-        before:{scope,observedAt:before.observedAt,...('supportUids' in intent?{supportUids:[...before.supportUids]}:{}),residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
+        before:{scope,observedAt:before.observedAt,...(intent.kind==='supportAuto'?{guestReady:true}:{}),...('supportUids' in intent?{supportUids:[...before.supportUids]}:{}),residents:before.residents.map(x=>({uid:x.uid,level:x.level,ditto:x.ditto,singleGroup:x.singleGroup}))}};
       if(!validPending(p,scope))throw Error('操作证明不完整');await put(scope,{...v,pending:p});return p;
     },lease);}
     function settle(scope,session,pendingId,pause=false,lease=null){return mutate(scope,async()=>{const v=await read(scope);if(!v||v.session!==session||v.pending?.id!==pendingId)throw err('CHANGED','操作记录状态已变化');return put(scope,{...v,active:v.active&&!pause,pending:null});},lease);}
@@ -181,7 +191,7 @@
       if(!v?.active||v.signature===sig)return v;
       return mutate(scope,async()=>{const current=await read(scope);return current?.active&&current.signature!==sig?put(scope,{...current,active:false}):current;});
     }
-    return {read,enable,pause,pauseCurrent,manualPause,check,prepare,settle,inspect,diagnose,acknowledge};
+    return {read,enable,pause,pauseCurrent,manualPause,updateSupportAuto,check,prepare,settle,inspect,diagnose,acknowledge};
   }
   const api={create,signature,validConfig,validRecord};root.PCG_NURSERY_RESUME=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -5,7 +5,7 @@
   let composing=false;root.PCG_PAGE_POLICY=Object.freeze({strict:()=>root.document.getElementById?.('pc-page-mode')?.value==='strict',composing:()=>composing}); root.document.addEventListener('compositionstart',e=>{if(e.isTrusted)composing=true;},true);root.document.addEventListener('compositionend',e=>{if(e.isTrusted)composing=false;},true);
   const origins = ['https://pokecatch-online.app', 'https://pokecatch-online.netlify.app', 'https://pokecatch-online.pages.dev'];
   if (root.top !== root || !origins.includes(root.location.origin)) return;
-  let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
+  let nurseryStrategyInstance=null;const strategyCommand=(r,c)=>(nurseryStrategyInstance||=root.PCG_NATIVE_NURSERY_STRATEGY?.create({namespace:()=>namespace,scope,revision:()=>accountEpoch?.epoch??0,verified:()=>namespaceBuild==='95b6422fe0'&&verified('nurseryGuest')==='nursery-guest-640-v1',sourceReady:()=>nurserySourceReady(),idle:c=>nurseryNativeIdle(c,'roster'),autoIdle:()=>!nurseryGrant&&!nurseryEggPending,protected:(u,c)=>nurseryAway(c.save).has(u)||nurseryRoadProtected(u,c)||!Array.isArray(c.save.mons)||!!namespace.Game.godOut?.(c.save.mons.find(m=>m.uid===u)),switchSafe:c=>nurseryCycle({uids:[]},c).nursery?.switchSafe,route:nurseryRouteProof,routeIntact:x=>nurseryRouteIntact(x,context()),context,refresh:nurseryRefresh}))?.handle(r,c);let namespace = null, namespaceBuild = null, usedCommit = 0, usedNurseryReturn = 0, usedNurseryGrant = 0, usedDexOpen = 0, nurseryGrant = null;
   let compat=null;const verified=cap=>compat?.(cap,namespace)||null,compatReason=cap=>compat?.reason?.(cap)||null,paddingVerified=()=>!!verified('padding');const OriginalProxy = root.Proxy;
   const restore = () => { if (root.Proxy === capture) root.Proxy = OriginalProxy; };
   const capture = new OriginalProxy(OriginalProxy, {
@@ -26,7 +26,7 @@
   root.setTimeout(restore, 90000);
   let pageParked=false,pageGone=false;
   root.addEventListener('pagehide', event => {
-    pageParked=true;composing=false;nurseryGrant=null;berryRenew=null;legendDepartInstance=null;restore();
+    pageParked=true;composing=false;nurseryStrategyInstance?.reset();nurseryGrant=null;berryRenew=null;legendDepartInstance=null;restore();
     if(event.persisted===true&&!pageGone)compat?.scopeChanged?.();
     else {pageGone=true;compat?.dispose?.();accountEpoch?.dispose?.();}
   });
@@ -277,11 +277,11 @@
       return proofs.every(v=>v===false)?'collect':proofs.every(v=>v===true)?'skip':'unknown';
     }catch{return 'unknown';}
   }
-  // Native background nursery does not navigate the current screen. It shares the game's own catch-up/lock/settlement guards.
-  const nurseryPointers=new Set();
-  root.document.addEventListener('pointerdown',e=>{if(e.isTrusted&&Number.isSafeInteger(e.pointerId)&&!e.target?.closest?.('#pc-hud'))nurseryPointers.add(e.pointerId);},true);
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])root.document.addEventListener(event,e=>{if(e.isTrusted)nurseryPointers.delete(e.pointerId);},true);
-  root.addEventListener('blur',()=>{nurseryPointers.clear();composing=false;});
+  const nurseryPointers=new Map();let roadSelect=null;
+  root.document.addEventListener('pointerdown',e=>{if(e.isTrusted){roadSelect=null;if(Number.isSafeInteger(e.pointerId)&&!e.target?.closest?.('#pc-hud'))nurseryPointers.set(e.pointerId,e.pointerType);}},true);
+  for(const event of ['pointermove','pointerup','pointercancel','lostpointercapture'])root.document.addEventListener(event,e=>{if(e.isTrusted&&(event!=='pointermove'||e.buttons===0&&['mouse','pen'].includes(e.pointerType)&&nurseryPointers.get(e.pointerId)===e.pointerType))nurseryPointers.delete(e.pointerId);},true);
+  for(const event of ['keydown','wheel','focusout'])root.document.addEventListener(event,e=>{if(e.isTrusted)roadSelect=null;},true);root.document.addEventListener('change',e=>{if(e.isTrusted&&e.target?.tagName==='SELECT'&&e.target.closest?.('#pc-hud'))roadSelect={element:e.target,at:Date.now()};},true);
+  root.addEventListener('blur',()=>{nurseryPointers.clear();composing=false;roadSelect=null;});
   function nurserySourceReady(requireClock=true,requireOnline=true){
     const doc=root.document,catchUp=namespace.CatchUp;
     return doc.prerendering!==true&&(!requireOnline||root.navigator?.onLine===true)&&namespace.TabLock?.lost===false&&(requireClock===false||namespace.Clock?.sure===true)&&
@@ -666,8 +666,8 @@
     const eggPageVisible=!!screen?.querySelector('#pen-tabs [data-pen-tab="egg"].on')&&nurseryVisible(screen.querySelector('#pen-eggs'));
     const ready=eggs.find(e=>e.ready), matchingEggs=ready&&screen?[...screen.querySelectorAll('#pen-eggs button.pen-egg.ready[data-egg]')].filter(x=>x.dataset.egg===ready.uid):[];
     const space = typeof game.storageFull === 'function' && game.storageFull() === false;
-    return {available:true,nursery:{...base,snapshotComplete:true,cap,eggCap,switchSafe,residents,candidates,eggs,...(modern?{collectOnly:true,supportUids:layout.supports.map(x=>x.mon.uid),guestReady,supportSlots:layout.supportSlots,layerUids:guestReady?root.PCG_NATIVE_NURSERY_GUEST?.layers(namespace,save):null,eggWindowMs:eggPeriod!==null&&Number.isFinite(eggProgress)&&elapsed!==null&&!p.wait?.length?Math.max(0,eggPeriod-eggProgress-elapsed):null,supportGroups:layout.supports.map(x=>nurseryMon(x.mon,c,false))}:{}),...targetPreview(request,c),...(request.feed===true?{feed:nurseryFeedSnapshot(c,residents,time)}:{}),hatched:nurseryInt(save.stats?.hatched)?save.stats.hatched:null,
-      residentPageVisible,eggPageVisible,readyEggVisible:matchingEggs.length===1&&nurseryVisible(matchingEggs[0],true)&&!matchingEggs[0].disabled&&!matchingEggs[0].classList.contains('hatching'),pcSpaceKnown:space,pcFree:space?1:null}};
+    const nursery={...base,snapshotComplete:true,cap,eggCap,switchSafe,residents,candidates,eggs,...(modern?{collectOnly:true,supportUids:layout.supports.map(x=>x.mon.uid),guestReady,supportSlots:layout.supportSlots,layerUids:guestReady?root.PCG_NATIVE_NURSERY_GUEST?.layers(namespace,save):null,eggWindowMs:eggPeriod!==null&&Number.isFinite(eggProgress)&&elapsed!==null&&!p.wait?.length?Math.max(0,eggPeriod-eggProgress-elapsed):null,supportGroups:layout.supports.map(x=>nurseryMon(x.mon,c,false))}:{}),...targetPreview(request,c),...(request.feed===true?{feed:nurseryFeedSnapshot(c,residents,time)}:{}),hatched:nurseryInt(save.stats?.hatched)?save.stats.hatched:null,
+      residentPageVisible,eggPageVisible,readyEggVisible:matchingEggs.length===1&&nurseryVisible(matchingEggs[0],true)&&!matchingEggs[0].disabled&&!matchingEggs[0].classList.contains('hatching'),pcSpaceKnown:space,pcFree:space?1:null};if(nurseryGrant?.scope===base.scope&&nurseryGrant.feed?.supportAuto?.enabled===true)nursery.supportAuto=root.PCG_NATIVE_NURSERY_AUTO_EXEC?.projection(namespace,{...nurseryGrant,enabled:true},nursery,{verified:()=>namespaceBuild==='95b6422fe0'&&guestReady&&root.PCG_NATIVE_NURSERY_STRATEGY?.runtimeProof(namespace)===true,protected:u=>away.has(u)||nurseryRoadProtected(u,c),probe:request.supportProbe,fresh:request.supportFresh===true},request.supportProgress)??{ok:false,kind:'wait',reason:'辅助自动原生规则待核实'};return {available:true,nursery};
   }
   // 会话内授权：防插件误调用/过期操作，不是抵御原生页面自身脚本的隔离边界。
   function nurseryArm(request,c) {
@@ -685,7 +685,7 @@
   }
   function nurseryDisarm(request){ if(nurseryGrant?.id===request.grant)nurseryGrant=null; return {available:true,ok:true}; }
   // MAIN 重新计算最新训练名单及真实辅助槽位，不接受隔离世界传入的最终决定。
-  const nurseryGuestAct=(kind,r,c,now)=>root.PCG_NATIVE_NURSERY_GUEST?.act(kind,r,c,{ns:namespace,verified:()=>verified('nurseryGuest')==='nursery-guest-640-v1',authorized:()=>nurseryGrantIdentity(r,c,now),idle:()=>nurseryNativeIdle(c,'roster'),cfg:()=>({...nurseryGrant,enabled:true}),view:()=>({...nurseryCycle({collectEggs:nurseryGrant.collectEggs,progress:r.breedingProgress,uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true}),scope,route:()=>nurseryRouteProof(c),routeIntact:x=>nurseryRouteIntact(x,context()),receipt:nurserySavedReceipt,retire:u=>{nurseryGrant.targets.delete(u);nurseryGrant.queue=nurseryGrant.queue.filter(q=>q.uid!==u);},revoke:()=>{nurseryGrant=null;},refresh:nurseryRefresh})??{available:true,called:false,reason:'新版训练规则未核实'};
+  const nurseryGuestAct=(kind,r,c,now)=>root.PCG_NATIVE_NURSERY_GUEST?.act(kind,r,c,{ns:namespace,verified:()=>verified('nurseryGuest')==='nursery-guest-640-v1',verifiedAuto:()=>namespaceBuild==='95b6422fe0'&&verified('nurseryGuest')==='nursery-guest-640-v1',protected:u=>nurseryAway(c.save).has(u)||nurseryRoadProtected(u,c),authorized:()=>nurseryGrantIdentity(r,c,now),idle:()=>nurseryNativeIdle(c,'roster'),cfg:()=>({...nurseryGrant,enabled:true}),view:()=>({...nurseryCycle({collectEggs:nurseryGrant.collectEggs,feed:kind==='supportAuto',supportFresh:kind==='supportAuto',supportProbe:kind==='supportAuto',supportProgress:r.supportProgress,progress:kind==='supportAuto'?undefined:r.breedingProgress,uids:[...new Set([...nurseryGrant.queue,...nurseryGrant.parents].map(x=>x.uid))]},c).nursery,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true}),scope,route:()=>nurseryRouteProof(c),routeIntact:x=>nurseryRouteIntact(x,context()),receipt:nurserySavedReceipt,retire:u=>{nurseryGrant.targets.delete(u);nurseryGrant.queue=nurseryGrant.queue.filter(q=>q.uid!==u);},revoke:()=>{nurseryGrant=null;},refresh:nurseryRefresh})??{available:true,called:false,reason:'新版训练规则未核实'};
   function nurseryRoster(cfg,s){return root.PCG_NURSERY_CYCLE.roster(cfg,s);}
   function nurseryReturn(request,c) {
     const game=namespace.Game,doc=root.document,{save,adv}=c,now=Date.now(),p=save.pension;
@@ -747,7 +747,7 @@
     const reject=reason=>{nurseryGrant=null;return {available:true,called:false,reason};},retry=reason=>({available:true,called:false,retryable:true,reason});
     if(!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
     usedNurseryReturn=request.action;
-    if(namespace.CONFIG?.PENSION?.SUPPORT===2)return nurseryGuestAct('add',request,c,now);if(!nurseryGrantIdentity(request,c,now)||nurseryGrant.profile==='nursery-collect-640-v1'||!nurseryUid(request.uid)||
+    if(namespace.CONFIG?.PENSION?.SUPPORT===2)return nurseryGuestAct(request.kind==='supportAuto'?'supportAuto':'add',request,c,now);if(!nurseryGrantIdentity(request,c,now)||nurseryGrant.profile==='nursery-collect-640-v1'||!nurseryUid(request.uid)||
        !(nurseryGrant.queue.some(q=>q.uid===request.uid&&!q.retireOnly)||nurseryGrant.parents.some(x=>x.uid===request.uid&&!x.retireOnly))||
        typeof game.toPension!=='function'||typeof game.getMon!=='function'||
        typeof game.pensionUnlocked!=='function'||game.pensionUnlocked()!==true)return reject('授权或原生入口待核实');
@@ -924,9 +924,9 @@
     if(paddingWait||backgroundPadding&&!root.PCG_NATIVE_PADDING_CONTRACT?.backgroundPaddingReason)return {available:true,called:false,wait:true,reason:paddingWait||'原生后台垫步入口暂不可用，保留当前页面'};
     // 最终判定和原生调用处于同一同步任务，条件变化时拒绝旧预测。
     if (JSON.stringify(snapshot(c)) !== request.proof) return { available: true, called: false, reason: '路线快照已变化，等待重新核对' };
-    const quiet=!request.paddingPolicy&&root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(namespace.App?.current,strict)&&namespace.STORY.regionOf(c.adv.chapter)?.key===namespace.STORY.regionOf(ch)?.key&&verified('roadQuiet')&&root.PCG_NATIVE_PADDING_CONTRACT?.quietEnter,editing=root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')||['INPUT','TEXTAREA','SELECT'].includes(root.document.activeElement?.tagName);
+    const quiet=!request.paddingPolicy&&root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(namespace.App?.current,strict)&&namespace.STORY.regionOf(c.adv.chapter)?.key===namespace.STORY.regionOf(ch)?.key&&verified('roadQuiet')&&root.PCG_NATIVE_PADDING_CONTRACT?.quietEnter,focusControl=root.document.activeElement,editing=(focusControl?.matches?.('input,textarea,select,[contenteditable="true"]')||focusControl?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(focusControl?.tagName))&&!(focusControl.tagName==='INPUT'&&['button','submit','reset','checkbox','radio'].includes(focusControl.type))&&!(focusControl===roadSelect?.element&&Date.now()-roadSelect.at>=3000);
     if(strict&&(composing||nurseryPointers.size||nurseryEggPending||!quiet&&!request.paddingPolicy||request.paddingPolicy&&(!root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(paddingPage,true)&&paddingPage!=='bloc'||!namespace.STORY.regionOf(c.adv.chapter)?.key||namespace.STORY.regionOf(c.adv.chapter)?.key!==namespace.STORY.regionOf(ch)?.key||typeof namespace.Adventure?.setChapter!=='function')))return {available:true,called:false,wait:true,reason:'保持当前页面：等待原生入口、同区条件或玩家当前操作结束'}; if(!request.paddingPolicy&&namespace.App?.current==='pension'&&nurseryEggPending)return {available:true,called:false,reason:'等待培育屋原生蛋结果确认后再进图'};
-    if(!request.paddingPolicy&&namespace.App?.current&&namespace.App.current!=='adventure'&&(nurseryPointers.size||!quiet&&editing))return {available:true,called:false,reason:'玩家正在操作，等待重新核对'};
+    if(!request.paddingPolicy&&namespace.App?.current&&(nurseryPointers.size||composing||namespace.App.current!=='adventure'&&!quiet&&editing))return {available:true,called:false,reason:'玩家正在操作，等待重新核对'};
     usedCommit = request.action;
     const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';try {
       const backgroundEntry=quiet?quiet(namespace,c,{...request,strict},scope,hasModal):null;if(backgroundEntry&&!backgroundEntry.quiet)return {available:true,...backgroundEntry};
@@ -946,7 +946,7 @@
     verify:()=>!!verified('paddingSpeed')&&paddingVerified(),verificationReason:()=>compatReason('paddingSpeed')||compatReason('padding'),manualVerified:()=>root.PCG_NATIVE_PADDING_CONTRACT?.speedManual(namespace)===true,authorized:()=>!root.PCG_PAGE_POLICY.strict()&&root.document.getElementById('pc-padding-speed-learning')?.checked===true&&root.document.getElementById('pc-padding-mode')?.value!=='off',sourceReady:c=>paddingSourceReady(c),hasModal});}
   let activeScope=null,accountEpoch=null,berryRenew=null;const nativeBerry=(r,c)=>(berryRenew||=root.PCG_BERRY_NATIVE?.create({namespace:()=>namespace,scopeOf:scope,revision:()=>accountEpoch?.epoch??0,verified:()=>!!verified('berryRenew'),verificationReason:()=>compatReason('berryRenew'),sourceReady:()=>nurserySourceReady(false,false),targetRate:()=>verified('roadRngRead')&&compat?.roadRate?.(),busy:()=>hasModal()||!!nurseryPointers.size||composing}))?.(r,c);
   function revokeAccountGrants(){
-    paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryGrant=null;berryRenew=null;legendDepartInstance=null;bossPadInstance?.reset();bossPadInstance=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
+    paddingSpeedInstance?.stop();compat?.scopeChanged?.();tradeNoticeClear();nurseryStrategyInstance?.reset();nurseryGrant=null;berryRenew=null;legendDepartInstance=null;bossPadInstance?.reset();bossPadInstance=null;natureNativeInstance?.reset();candyNativeInstance?.disarm();candyUiInstance?.cancel();
   }
   function syncCompatScope(c){
     // 原生账号和本地存档决定临时授权世代。普通 Cloud 通知/同账号刷新不暂停长期繁育；
@@ -969,7 +969,7 @@
     try {
       if (typeof event.detail !== 'string' || event.detail.length > 2097152) return;
       request = JSON.parse(event.detail);
-      if (!Number.isSafeInteger(request.id) || !['bossPadCheck','bossPadArm','bossPadPoll','bossPadCancel','legendDepartCheck','legendDepartEnter','berryCheck','berryRenew','compatStatus','compatRecheck','roadHabitatTable','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel','paddingSpeedPrepare','paddingSpeedBegin','paddingSpeedPulse','paddingSpeedStop','paddingSpeedRecover'].includes(request.command)) return;
+      if (!Number.isSafeInteger(request.id) || !['bossPadCheck','bossPadArm','bossPadPoll','bossPadCancel','legendDepartCheck','legendDepartEnter','berryCheck','berryRenew','compatStatus','compatRecheck','roadHabitatTable','roadRuleStatus','probe', 'snapshot', 'enter', 'evidence', 'friendOffers', 'dailyStatus', 'dailyCounters', 'harvestStatus', 'legendSummary', 'evolutionSummary', 'legendProjection', 'tradeNotice', 'nurseryStrategyStatus','nurseryStrategyArm','nurseryStrategyAct','nurseryStrategyDisarm','nurseryStrategyReceipt','nurseryStatus', 'nurseryInventory', 'nurseryFuture', 'nurseryCycle', 'nurseryArm', 'nurseryDisarm', 'nurseryReturn', 'nurseryAdd', 'nurseryEggAction', 'nurseryDismiss', 'nurseryFeed', 'openDexMon', 'natureInventory', 'natureForecast', 'natureStatus', 'natureArm', 'natureAct', 'natureDisarm', 'candyInventory', 'candyStatus', 'candyArm', 'candyAct', 'candyDisarm', 'candyUiBegin','candyUiStep','candyUiCommit','candyUiPoll','candyUiCancel','paddingSpeedPrepare','paddingSpeedBegin','paddingSpeedPulse','paddingSpeedStop','paddingSpeedRecover'].includes(request.command)) return;
       if(pageParked)throw Error('页面已挂起，等待恢复');
       const c = context();
       syncCompatScope(c);
@@ -982,7 +982,7 @@
         : request.command==='candyUiBegin'?candyUi()?.begin(request,c):request.command==='candyUiStep'?candyUi()?.step(request):request.command==='candyUiCommit'?candyUi()?.commit(request):request.command==='candyUiPoll'?candyUi()?.poll(request)
         : request.command==='candyInventory'?{available:true,inventory:candyNative()?.inventory(request,c)}:request.command==='candyStatus'?{available:true,status:candyNative()?.status(request,c)}:request.command==='candyArm'?candyNative()?.arm(request,c):request.command==='candyAct'?candyNative()?.act(request,c):request.command==='natureArm'?natureNative()?.arm(request,c)
         : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendProjection' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.project(namespace,c.save,scope(c.save),Date.now())} : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'harvestStatus' ? {available:true,harvest:nurserySourceReady()?root.PCG_TODAY_HARVEST_NATIVE?.read?.(namespace,c.save,scope(c.save),Date.now())??null:null} : ['dailyStatus','dailyCounters'].includes(request.command) ? dailyStatus(c,request.command==='dailyCounters') : request.command === 'tradeNotice' ? tradeNotice(c)
-        : request.command === 'nurseryStatus' ? nurseryStatus(c,request.summary===true)
+        : request.command.startsWith('nurseryStrategy') ? strategyCommand(request,c) : request.command === 'nurseryStatus' ? nurseryStatus(c,request.summary===true)
         : request.command === 'nurseryFuture' ? nurseryFuture(request,c) : request.command === 'nurseryInventory' ? nurseryInventory(request,c) : request.command === 'nurseryCycle' ? nurseryCycle(request,c) : request.command === 'nurseryArm' ? nurseryArm(request,c)
         : request.command === 'nurseryDisarm' ? nurseryDisarm(request) : request.command === 'nurseryReturn' ? nurseryReturn(request,c)
         : request.command === 'nurseryAdd' ? nurseryAdd(request,c) : request.command === 'nurseryEggAction' ? nurseryEggAction(request,c) : request.command === 'nurseryDismiss' ? nurseryDismiss(request,c)

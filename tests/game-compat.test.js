@@ -318,3 +318,19 @@ test('匿名源码恢复进行中卸载页面，不继承迟到的静态授权',
  respond({ok:true,status:200,url:x.url,headers:{get:()=>null},body:new Blob([x.data]).stream()});
  await new Promise(r=>setTimeout(r,40));assert.equal(f('egg',ns),null);assert.equal(f('candy',ns),null);assert.equal(f.snapshot().phase,'disposed');
 });
+
+test('手动重新核验在缓存等待期间立即复查，不必刷新页面，连续点击仍受限',async()=>{
+ const x=env(fixture,{worker:true}),ns=modules(),match=x.e.caches.match;
+ let now=1000,calls=0,ready=false,wake=null;
+ x.e.Date={now:()=>now};x.e.setTimeout=fn=>(wake=fn,1);x.e.clearTimeout=()=>{wake=null;};
+ x.e.caches.match=async()=>{calls++;return ready?match():undefined;};
+ const f=x.C.bind(x.url,ns);
+ assert.equal(f('egg',ns),null);await wait(()=>f.snapshot().phase==='cache');assert.equal(calls,1);
+ // 第一次人工复查不受后台退避限制。连续点击不能形成高频读取。
+ f.recheck();await wait(()=>f.snapshot().phase==='cache'&&calls===2);
+ ready=true;for(let i=0;i<20;i++)f.recheck();assert.equal(calls,2);
+ now+=1500;f.recheck();await wait(()=>f.snapshot().phase==='complete');
+ assert.equal(f('egg',ns),latest);assert.equal(calls,3);assert.equal(wake,null);
+ ns.Game.eggRate=()=>1;assert.equal(f('egg',ns),null);f.recheck();
+ assert.equal(calls,3);assert.match(f.reason('egg'),/模块已变化/);
+});

@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const sha='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
-const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><p id="pc-support-current"></p><div class="pc-support-controls"><label class="pc-support-filter"><span>查找辅助</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览辅助</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-result" aria-live="polite"></div></details>';
+const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><p id="pc-support-current"></p><div class="pc-support-controls"><label class="pc-support-filter"><span>查找辅助</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览辅助</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const typeNames={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
 const describe=({key:k,value:v,twin,types,berry,inactive})=>inactive||({eggs:'亲代蛋闪光倍率 ×'+v,hatch:'孵化 '+v+' 分钟 · 双胞胎 '+twin+'%',level:'新产蛋孵化等级最高 '+v+'（按地区上限）',juice:'果汁额外加成 +'+Math.round(v*100)+'%',find:'每 '+v+' 分钟寻找树果',seek:'每 '+v+' 分钟寻找 '+(prizes[berry]||berry||'指定树果'),xp:'训练经验 +'+Math.round(v*100)+'%',typexp:(types?.map(t=>typeNames[t]||t).join('、')||'指定属性')+'训练经验 +'+Math.round(v*100)+'%',money:'每小时 '+v+' 金币',sweet:'每 '+v+' 小时收集神奇糖果',candy:'每 '+v+' 分钟收集经验糖果',geode:'每 '+v+' 小时寻找晶洞',copy:'复制相容辅助效果',away:'离线培育辅助',wish:'祈愿',spare:'与百变怪配合',lift:'强化相容辅助',polish:'与晶洞辅助配合'}[k]||'效果待核实');
@@ -58,6 +58,105 @@ function render(model) {
   return '<article><b>'+esc(title)+'</b>'+detail+calendar(v)+'</article>';
  });
  return cards[0]+(cards.length>1?'<details><summary>其他换位方案（'+(cards.length-1)+'）</summary>'+cards.slice(1).join('')+'</details>':'');
+}
+// 策略与效果预测共用原生快照，计划只针对下一次祈愿；真实安排另经独立授权执行。
+const monArt=(id,shiny)=>Number.isSafeInteger(id)?root.PCG_MON_VISUALS?.thumb?.(id,shiny===true,false)||'':'';
+const variantTitle=(model,v)=>v.label==='current'?'当前辅助位':v.label==='free'?'放入空辅助位':'替换 '+name(model.current.find(m=>m.uid===v.label)?.id);
+const strategyMethod=method=>method==='gain'?'最大等级收益':'优先毕业';
+const variantFor=(model,label)=>model.variants.find(v=>v.label===label)||model.variants.find(v=>!v.blocked&&!v.prerequisite&&!v.replaceWait)||model.variants.find(v=>!v.blocked)||model.variants[0];
+const uidList=list=>Array.isArray(list)?list.filter(m=>m&&typeof m.uid==='string').map(m=>m.uid):[];
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const sameMembers=(a,b)=>a.length===b.length&&a.every(uid=>b.includes(uid));
+const membershipStamp=b=>{
+ const ctx=b.ctx,ids=new Set([...(ctx?.trainingTargets||[]).map(q=>q.uid),...(ctx?.parentUids||[]),...(b.s.pension?.mons||[]).map(r=>r.mon?.uid)]);
+ const f=m=>[m.uid,m.id,m.reg,m.rank,!!m.shiny,!!m.lent,b.s.team?.includes(m.uid),b.s.road?.includes(m.uid)];
+ return JSON.stringify([ctx?.trainingTargets,ctx?.parentUids,(b.s.pension?.mons||[]).map(r=>[!!r.sup,r.mon&&f(r.mon)]),(b.s.mons||[]).filter(m=>ids.has(m.uid)||m.id===494).map(f)]);
+};
+function refreshStrategy(strategy,frame){
+ if(!strategy?.available)return strategy;
+ const shared=root.PCG_NURSERY_STRATEGY_PLAN;
+ if(!shared?.refreshBasis||!shared?.recommend)throw Error('策略计算模块尚未加载');
+ const levels=new Map([...(frame.s.mons||[]),...(frame.s.pension?.mons||[]).map(r=>r.mon)].filter(Boolean).map(m=>[m.uid,m.level]));
+ for(const m of frame.live.residents||[])if(m?.uid&&Number.isSafeInteger(m.level))levels.set(m.uid,m.level);
+ const basis=shared.refreshBasis(strategy.basis,levels,strategy.amount);
+ if(!basis)throw Error('训练等级待核实');
+ const graduate=shared.recommend(basis,strategy.slots,strategy.parentKnown,strategy.dittoActive,'graduate',strategy.amount);
+ const gain=shared.recommend(basis,strategy.slots,strategy.parentKnown,strategy.dittoActive,'gain',strategy.amount);
+ if(!graduate||!gain)throw Error('策略组合待核实');
+ return {...strategy,basis,graduate,gain};
+}
+function arrangement(model,v,method,frame){
+ const ctx=frame.ctx,raw=frame.s;
+ if(!ctx?.ready)return {reason:'等待训练及繁育名单核实'};
+ if(!ctx.idle)return {reason:'请先停止培育屋托管并核对未完成操作'};
+ if(!v||v.blocked||v.prerequisite||v.replaceWait)return {reason:v?.blocked||v?.prerequisite||(v?.replaceWait?'需等待原生留置结束':'没有可执行方案')};
+ if(v.key!=='wish'||!v.prize)return {reason:'本阶段仅支持基拉祈智能安排；其他效果仍可预测'};
+ if(v.strategyStale)return {reason:'训练名单或入驻条件变化，请重新查询策略'};
+ const beforeGuests=(raw.pension?.mons||[]).filter(r=>!r.sup).map(r=>r.mon.uid),beforeSupports=(raw.pension?.mons||[]).filter(r=>r.sup).map(r=>r.mon.uid);
+ if(!sameMembers(beforeSupports,uidList(model.current)))return {reason:'实际辅助位已经变化，请重新查询'};
+ const training=(ctx.trainingTargets||[]).map(q=>q.uid),parents=ctx.parentUids||[];
+ let supports=[...beforeSupports],guests=[...beforeGuests],replaceSupports=[],breedingRisk=[];
+ if(v.label==='free'){if(supports.includes(model.uid)||supports.length>=model.slots)return {reason:'辅助空位已经变化'};supports.push(model.uid);}
+ else if(v.label!=='current'){
+  const i=supports.indexOf(v.label);if(i<0||supports.includes(model.uid))return {reason:'替换目标已经变化'};
+  const old=model.current.find(m=>m.uid===v.label);
+  if(parents.includes(v.label)||old?.key==='eggs'&&parents.length)return {reason:'需保留繁育辅助，请选择另一辅助位或先调整繁育名单'};
+  supports[i]=model.uid;replaceSupports=[v.label];
+ }
+ if(v.prize.key==='levels'){
+  const selected=v.strategy?.[method];
+  if(!selected||selected.blocked||!Array.isArray(selected.members))return {reason:selected?.blocked||'当前训练位安排尚未核实'};
+  guests=uidList(selected.members);
+  if(guests.length>4||new Set(guests).size!==guests.length)return {reason:'目标训练位异常'};
+  if(beforeGuests.some(uid=>!guests.includes(uid)&&(!training.includes(uid)||parents.includes(uid))))return {reason:'保留非名单成员及繁育亲代'};
+  if(guests.some(uid=>!beforeGuests.includes(uid)&&!training.includes(uid)))return {reason:'候补不在授权训练名单'};
+  const risk=selected.breedingRisk;if(guests.some(uid=>!beforeGuests.includes(uid))&&risk?.unknown&&risk.dittoActive!==false)return {reason:'新增成员的原生产蛋条件待核实'};breedingRisk=risk?.added||[];
+ }
+ const ids=new Set([...beforeGuests,...beforeSupports,...guests,...supports]),all=[...(raw.mons||[]),...(raw.pension?.mons||[]).map(r=>r.mon)];
+ const members=all.filter(m=>ids.has(m.uid)).map(m=>({uid:m.uid,id:m.id,shiny:!!m.shiny,rank:m.rank||0}));
+ if(members.length!==ids.size)return {reason:'目标个体缺失，请重新查询'};
+ if(equal(beforeGuests,guests)&&equal(beforeSupports,supports))return {reason:'已经按方案就位，无需安排',ready:true};
+ return {payload:{scope:frame.live.scope,beforeGuests,beforeSupports,guests,supports,training,parents:[...parents],replaceSupports,members,wishProof:{wishes:raw.pension?.prep?.wishes??0,wishAt:raw.pension?.prep?.wishAt??0},...(breedingRisk.length?{allowBreedingRisk:true}: {})},target:v.label,breedingRisk};
+}
+function currentCards(model){
+ if(!model.current?.length)return '<p class="pc-support-empty">辅助位空闲 '+model.slots+' 个</p>';
+ return '<div class="pc-support-helper-grid">'+model.current.map(m=>'<div data-pcg-key="helper:'+esc(m.uid)+'" class="pc-support-helper">'+monArt(m.id,model.candidates?.find(c=>c.uid===m.uid)?.shiny??m.shiny)+'<div><b>'+esc(name(m.id))+'</b><small>'+esc(describe(m))+'</small><small>阶 '+esc(m.rank)+' · '+(m.hold?'留置 '+esc(duration(m.hold)):'可取回')+(m.key==='wish'?' · 祈愿'+esc(duration(m.cooldown)):'')+'</small></div></div>').join('')+'</div>';
+}
+function planRows(plan){
+ if(!plan||!Array.isArray(plan.members))return '';
+ return '<div class="pc-support-plan-rows">'+plan.members.map(m=>'<div data-pcg-key="trainee:'+esc(m.uid)+'">'+monArt(m.id,m.shiny)+'<div><b>'+esc(name(m.id))+'</b><small>'+esc(m.current?'当前在位':'安排入驻')+(m.protected?' · 保留':'')+(m.target===null||m.target===undefined?' · 上限 Lv.'+esc(m.cap??100):' · 目标 Lv.'+esc(m.target))+'</small></div><strong>Lv.'+esc(m.level)+' → '+esc(m.after)+'</strong></div>').join('')+'</div>';
+}
+function renderStrategy(model,frame,{label='',method='graduate',confirmed=false,executing=false,available=false,recovery=false}={}){
+ const v=variantFor(model,label);
+ let html='<section class="pc-support-strategy"><h4>当前辅助 '+model.current.length+' / '+model.slots+'</h4>'+currentCards(model);
+ if(!v)return html+'<p>没有可行组合；请核对辅助位和电脑成员。</p></section>';
+ html+='<section class="pc-support-strategy-recommend"><div class="pc-support-strategy-title"><b>拟定方案</b><label>位置 <select id="pc-support-variant" aria-label="辅助位方案">'+model.variants.map(x=>'<option value="'+esc(x.label)+'"'+(x===v?' selected':'')+'>'+esc(variantTitle(model,x))+(x.replaceWait?' · 留置':'')+(x.blocked?' · 不相容':'')+'</option>').join('')+'</select></label></div>';
+ if(v.blocked)return html+'<p>'+esc(v.blocked)+'</p></section></section>';
+ const chosen=model.candidates?.find(m=>m.uid===model.uid),p=v.prize,plan=v.strategy?.[method];
+ html+='<div class="pc-support-next">'+monArt(chosen?.id,chosen?.shiny)+'<div><b>'+esc(name(chosen?.id))+' · 有效阶 '+esc(v.rank)+'</b><small>'+esc(describe(v))+(v.boost?' · 比克提尼强化':'')+(v.replaceWait?' · 留置 '+esc(duration(v.replaceWait)):'')+'</small></div></div>';
+ if(v.prerequisite)html+='<p class="pc-support-verdict">'+esc(v.prerequisite)+'</p>';
+ if(p){
+  html+='<div class="pc-support-next-prize"><small>下一次 · 第 '+esc(v.k)+' 次 · '+(v.cooldown?'冷却 '+esc(duration(v.cooldown)):'祈愿就绪')+'</small><b>'+esc(prizeText(p))+'</b>'+(p.key==='egg'?eggVisual(p):p.key==='hatch'&&Number.isSafeInteger(p.hatchCount)?'<small>当前 '+p.hatchCount+' 枚未就绪蛋可立即孵化</small>':'')+'</div>';
+  const lift=!v.strategyStale&&v.strategy?.victini;
+  if(lift?.requiresSeparateArrangement===true)html+='<div class="pc-support-lift-note">'+monArt(lift.id,lift.shiny)+'<div><b>可另行安排 '+esc(name(lift.id))+'</b><small>基拉祈有效阶 '+esc(v.rank)+' → '+esc(lift.effectiveRank)+' · 新奖励：'+esc(prizeText(lift.prize||{}))+'</small><small>保留为独立建议，不包含在本次安排。</small></div></div>';
+  if(p.key==='levels'){
+   html+='<div class="pc-support-plan-method" role="group" aria-label="训练安排策略"><button type="button" data-plan-method="graduate" aria-pressed="'+(method==='graduate')+'">优先毕业</button><button type="button" data-plan-method="gain" aria-pressed="'+(method==='gain')+'">最大等级收益</button></div>';
+   if(v.strategyStale)html+='<small>名单或资格已变化，请重新查询策略。效果预测仍保留。</small>';
+   else if(plan){html+='<p><strong>'+esc(strategyMethod(method))+'</strong> · 达标 '+esc(plan.graduates)+' 只 · 共 +'+esc(plan.gain)+' 级</p>'+planRows(plan);}
+   else html+='<p>等待训练名单及原生上限核对。</p>';
+   if(v.strategy?.excluded?.length)html+='<details><summary>不可安排候补（'+v.strategy.excluded.length+'）</summary>'+v.strategy.excluded.map(m=>'<p>'+esc(name(m.id))+' · '+esc(m.reason||'原生条件待核实')+'</p>').join('')+'</details>';
+  }
+ }else html+='<small>其他辅助效果仅预览；自动策略会在下一阶段逐步开放。</small>';
+ const action=arrangement(model,v,method,frame);
+ if(action.breedingRisk?.length){const names=action.breedingRisk.map(uid=>name(action.payload.members.find(m=>m.uid===uid)?.id));html+='<p class="pc-support-verdict">注意：百变怪在位，'+esc(names.join('、'))+' 可能进入产蛋池。仅明确确认本次安排时才允许。</p>';}
+ if(recovery)html+='<p class="pc-support-verdict">执行通道待核实，请先处理上方提示。</p>';
+ else if(action.payload&&available){
+  if(confirmed){const a=action.payload,removed=a.beforeGuests.filter(x=>!a.guests.includes(x)),added=a.guests.filter(x=>!a.beforeGuests.includes(x)),mon=uid=>name(a.members.find(m=>m.uid===uid)?.id);
+   html+='<div class="pc-support-confirm"><b>确认本次安排</b><p>辅助：'+esc(variantTitle(model,v))+'；训练取回 '+(removed.length?esc(removed.map(mon).join('、')):'无')+'；入驻 '+(added.length?esc(added.map(mon).join('、')):'无')+'。</p><small>按原生留置和资格执行，可能重置被换出成员的本轮培养进度，不自动许愿。</small><div><button type="button" data-support-action="cancel">取消</button><button type="button" data-support-action="confirm">确认安排</button></div></div>';
+  }else html+='<button class="pc-support-primary" type="button" data-support-action="prepare"'+(executing?' disabled':'')+'>核对并安排</button>';
+ }else html+='<p class="pc-support-action-note">'+esc(action.reason||'原生执行通道尚未就绪')+'</p>';
+ html+='<small>实际许愿请在游戏原生培育屋确认，不自动推进未来序号。预测日历仍可切换查看。</small></section></section>';
+ return html;
 }
 // 仅固定祈愿的原生依据参与硬失效；训练等级与候补名单是独立的展示状态。
 const defaultWish=items=>items.filter(m=>m?.id===385).sort((a,b)=>Number(!!b.shiny)-Number(!!a.shiny)||(b.rank||0)-(a.rank||0)||String(a.uid).localeCompare(String(b.uid)))[0];
@@ -118,13 +217,88 @@ function trainingView(model,frame){
  }
  return view;
 }
-function bind($,training) {
+// 同页配置保存：仅执行用户明确点选的授权，当前操作结果未决时不伪称已生效。
+// 仅把上一帧已落地的目标余量作为辅助计划条件；MAIN 仍需核对本次原生蛋序和完整名单。
+function supportProgressProof(view,scope,feed,now=Date.now()){
+ const goals=feed?.breeding?.targets,rows=view?.breeding?.progress;
+ if(feed?.supportAuto?.enabled!==true||!Array.isArray(goals)||!goals.length||view?.scope!==scope||view.snapshotComplete!==true||
+  !Number.isSafeInteger(view.observedAt)||now<view.observedAt||now-view.observedAt>1500||!Number.isSafeInteger(view.breeding?.eggIndex)||
+  !root.PCG_NURSERY_TARGETS?.validProgress?.(rows,feed.breeding)||rows.some(r=>r.unknown||r.mismatch)||
+  !Array.isArray(view.residents)||!Array.isArray(view.supportUids)||!Array.isArray(view.eggs))return undefined;
+ return {scope,observedAt:view.observedAt,eggIndex:view.breeding.eggIndex,residentUids:view.residents.map(m=>m.uid),supportUids:[...view.supportUids],eggUids:view.eggs.map(e=>e.uid),rows:rows.map(r=>({...r}))};
+}
+function cleanSupportAuto(value){
+ return {enabled:value?.enabled===true,locked:[...new Set((Array.isArray(value?.locked)?value.locked:[]).filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,8).sort()};
+}
+async function configureAuto({next,current,ready,active,executor,feed,persist,edit,waitSaved}){
+ if(!current()||!ready())return {ok:false,reason:'等待当前账号和培育屋名单核实'};
+ const cfg=cleanSupportAuto(next);
+ if(active()){
+  if(!executor?.updateSupportAuto)return {ok:false,reason:'当前执行通道不支持自动辅助'};
+  return await executor.updateSupportAuto(cfg,persist);
+ }
+ const nextFeed=root.PCG_NURSERY_FEED?.normalize?.({...feed(),supportAuto:cfg})??{...feed(),supportAuto:cfg};
+ if(!edit(nextFeed))return {ok:false,reason:'正在核对本次原生回执，待完成后再调整，无需刷新'};
+ try{await waitSaved();return current()?{ok:true,reason:'辅助策略已保存'}:{ok:false,reason:'账号已切换'};}
+ catch(e){return {ok:false,reason:String(e.message||e)};}
+}
+function bind($,training,options={}) {
  const box=$('pc-support-preview'),select=$('pc-support-candidate'),status=$('pc-support-current'),out=$('pc-support-result'),refresh=$('pc-support-refresh'),horizon=$('pc-support-horizon'),search=$('pc-support-search');
  if(!box||!select||!out||!status||!refresh||!horizon||!search)return;
- let generation=0,reader,model=null,currentScope='',identity='',stamp='',lastHtml='',lastPulse=0,available=[];
+ const strategyTab=$('pc-support-strategy-tab'),forecastTab=$('pc-support-forecast-tab'),recoveryBox=$('pc-support-recovery'),executor=options.executor;
+ const autoBox=$('pc-support-auto-box'),autoToggle=$('pc-support-auto-toggle'),autoMode=$('pc-support-auto-mode'),autoState=$('pc-support-auto-state'),autoLocks=$('pc-support-auto-locks');
+ let generation=0,reader,model=null,currentScope='',identity='',stamp='',lastHtml='',lastPulse=0,available=[],strategyStamp='';
+ let mode=options.context?'strategy':'forecast',label='',method='graduate',confirmation=null,executing=false,recovering=false,recovery=null,recoveryScope='',lastFrame=null;
+ let autoSeq=0,autoPending=null,autoNotice='',autoNoticeUntil=0,autoFrame=null,autoLockHtml='';
+ function autoRefresh(frame){
+  if(!autoBox||!autoToggle||!autoMode||!autoState||!autoLocks||!options.setAuto)return;
+  autoFrame=frame;const ctx=frame?.ctx,ready=ctx?.ready===true,actual=cleanSupportAuto(ctx?.supportAuto),cfg=autoPending?.scope===frame?.live?.scope?autoPending.cfg:actual;
+  const raw=frame?.s?.pension?.mons||[],helpers=raw.filter(r=>r.sup&&r.mon).map(r=>r.mon),hasWish=helpers.some(m=>m.id===385);
+  autoToggle.disabled=!ready;autoToggle.textContent='自动辅助 · '+(cfg.enabled?'开':'关')+(autoPending?'（应用中）':'');autoToggle.setAttribute?.('aria-checked',String(cfg.enabled));
+  autoMode.textContent=({auto:'随托管轮换',train:'仅训练',breed:'仅繁育'}[ctx?.mode]||'随托管模式');
+  const evidence=ctx?.autoStatus,reason=typeof evidence==='string'?evidence:evidence?.reason||'';
+  autoState.textContent=!ready?'等待当前账号配置':autoPending?'正在应用新配置；已发操作只核对，不再发旧动作。':(autoNotice&&Date.now()<autoNoticeUntil?autoNotice:'')||(!actual.enabled?'已关闭 · 保留手动辅助安排':!ctx.active?'已开启 · 主托管开启后运行':reason||'运行中 · 等待安全的更优辅助');
+  const html=helpers.map(m=>{
+   const protect=m.id===385||hasWish&&m.id===494,locked=cfg.locked.includes(m.uid);
+   return '<button type="button" data-auto-lock="'+esc(m.uid)+'" aria-pressed="'+locked+'"'+(!ready||protect?' disabled':'')+'>'+esc(name(m.id))+' · '+(protect?'祈愿保留':locked?'已锁定':'可轮换')+'</button>';
+  }).join('')+(cfg.locked.filter(u=>!helpers.some(m=>m.uid===u)).length?'<small>另有 '+cfg.locked.filter(u=>!helpers.some(m=>m.uid===u)).length+' 个锁定个体当前不在位。</small>':'');
+  if(html!==autoLockHtml){autoLockHtml=html;autoLocks.innerHTML=html;}
+ }
+ async function changeAuto(next){
+  let b;try{b=rawState(false,true);}catch{autoNotice='原生账号待核对，当前设置未改变';autoNoticeUntil=Infinity;if(autoFrame)autoRefresh(autoFrame);return;}const account=b?.live?.scope;if(!account||!b.ctx?.ready||!options.setAuto)return;if(account!==autoFrame?.live?.scope){prepare(b);autoNotice='账号已切换，请核对当前设置后操作';autoNoticeUntil=Infinity;autoRefresh(b);return;}
+  const cfg=cleanSupportAuto(next),seq=++autoSeq;autoPending={scope:account,cfg};autoNotice='';autoNoticeUntil=0;confirmation=null;autoRefresh(b);
+  let result;try{result=await options.setAuto(account,cfg);}catch(e){result={ok:false,reason:String(e.message||e)};}
+  if(seq!==autoSeq||currentScope!==account)return;
+  autoPending=null;autoNoticeUntil=result?.ok===true?Date.now()+3500:Infinity;autoNotice=result?.ok===true?(result.reason||'配置已生效'):(result?.reason||'配置未确认，请重新点击核对；无需刷新');
+  try{const latest=rawState(false,true);autoRefresh(latest);if(model)display(latest);}catch{autoRefresh(b);}
+ }
+ if(autoToggle)autoToggle.onclick=()=>{const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);void changeAuto({...cfg,enabled:!cfg.enabled});};
+ if(autoLocks)autoLocks.onclick=e=>{const uid=e.target?.closest?.('[data-auto-lock]')?.dataset?.autoLock;if(!uid)return;const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);void changeAuto({...cfg,locked:cfg.locked.includes(uid)?cfg.locked.filter(u=>u!==uid):[...cfg.locked,uid]});};
+
+ function setTab(which){mode=which;confirmation=null;for(const [tab,active] of [[strategyTab,which==='strategy'],[forecastTab,which==='forecast']])if(tab){tab.setAttribute?.('aria-selected',String(active));tab.tabIndex=active?0:-1;}if(horizon.parentElement)horizon.parentElement.hidden=which==='strategy';if(autoBox)autoBox.hidden=which!=='strategy'||!options.setAuto;lastHtml='';if(model&&lastFrame)display(lastFrame);}
+ if(strategyTab)strategyTab.onclick=()=>setTab('strategy');
+ if(forecastTab)forecastTab.onclick=()=>setTab('forecast');
+ for(const tab of [strategyTab,forecastTab])if(tab)tab.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault?.();const which=e.key==='Home'?'strategy':e.key==='End'?'forecast':mode==='strategy'?'forecast':'strategy';setTab(which);(which==='strategy'?strategyTab:forecastTab)?.focus?.();}};
+ setTab(mode);
+ function showRecovery(){
+  if(!recoveryBox)return;
+  if(recovering){recoveryBox.textContent='正在核对上次安排…';return;}
+  if(!recovery){recoveryBox.textContent='';return;}
+  const changed=recovery.kind==='changed';
+  recoveryBox.innerHTML='<p class="pc-support-verdict">'+esc(recovery.reason||'上次辅助安排结果待核实，不会自动重发。')+'</p><button type="button" data-support-recovery="reconcile">'+(recovery.pending===false?'重新核对执行通道':'仅核对上次安排')+'</button>'+(changed?'<label class="pc-support-ack"><input type="checkbox" id="pc-support-recovery-ack">我已在原生培育屋核对当前名单，确认不重发</label><button type="button" data-support-recovery="ack">确认解除未决记录</button>':'');
+ }
+ function unsettled(record){return !!(record?.pending||record?.unknown||record?.kind==='pending'||record?.kind==='unknown'||record?.kind==='corrupt'||record?.ok===false);}
+ async function checkRecovery(scope,kind='inspect'){
+  if(!executor||!scope||recovering)return;
+  recovering=true;showRecovery();try{const record=await (kind==='ack'?executor.acknowledge(scope,true):kind==='reconcile'?executor.reconcile(scope):executor.inspect(scope));if(currentScope===scope){recoveryScope=scope;recovery=unsettled(record)?{...record,...(kind==='inspect'&&record?.pending!==true?{pending:false}:{})}:null;if(kind!=='inspect'&&!recovery){model=null;confirmation=null;statusOnly(record?.reason||'记录已核对，请重新查询策略。');}}}
+  catch(e){if(currentScope===scope){recoveryScope=scope;recovery={reason:'上次安排无法核对：'+String(e.message||e)};}}
+  finally{recovering=false;showRecovery();if(model&&lastFrame)display(lastFrame);}
+ }
+ if(recoveryBox)recoveryBox.onclick=e=>{const kind=e.target?.closest?.('[data-support-recovery]')?.dataset?.supportRecovery;if(kind==='ack'&&!$('pc-support-recovery-ack')?.checked)return;if(kind==='ack'||kind==='reconcile')void checkRecovery(currentScope,kind);};
+
  const cancel=()=>{generation++;reader?.close();reader=null;refresh.disabled=false;};
  function statusOnly(message){lastHtml='';out.textContent=message;}
- function reset(message){cancel();model=null;currentScope='';identity='';stamp='';available=[];search.value='';select.replaceChildren();status.textContent='';statusOnly(message);}
+ function reset(message){cancel();model=null;currentScope='';identity='';stamp='';strategyStamp='';confirmation=null;label='';recovery=null;recoveryScope='';autoSeq++;autoPending=null;autoNotice='';autoNoticeUntil=0;autoFrame=null;autoLockHtml='';showRecovery();available=[];search.value='';select.replaceChildren();status.textContent='';statusOnly(message);}
  function populate(candidates,uid){
   available=candidates;select.replaceChildren();
   const rows=filterCandidates(candidates,search.value,uid);
@@ -134,18 +308,24 @@ function bind($,training) {
  function rawState(force=true,light=false){
   const raw=force?root.PCG_SAVE?.raw?.(true):null,s=force?(raw&&root.PCG_SAVE.parse(raw)):root.PCG_SAVE?.read?.(),live=root.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true});
   if(!s||!live||live.lost!==false||scope(s)!==live.scope||(!light&&(!live.complete||!live.clockSure||!Number.isSafeInteger(live.gameTime))))throw Error('等待原生存档、账号和时钟就绪');
-  return {raw,s,live,q:training?.(live.scope)||[]};
+  return {raw,s,live,q:training?.(live.scope)||[],ctx:options.context?.(live.scope)||null};
  }
  function prepare(b=rawState(false,true)){
-  if(currentScope!==b.live.scope){reset('账号已变化，请选择辅助并查询。');currentScope=b.live.scope;}
+  if(currentScope!==b.live.scope){reset('账号已变化，请选择辅助并查询。');currentScope=b.live.scope;if(!options.context||b.ctx?.idle===true)void checkRecovery(currentScope);}autoRefresh(b);
   const quick=rawCandidates(b.s),old=select.value;
   const uid=quick.some(m=>m.uid===old)?old:defaultWish(quick)?.uid||quick.slice().sort(rankSort)[0]?.uid;
   populate(quick,uid);
-  status.textContent='本地候选 · 实际效果未核对';
+  status.textContent='辅助位 '+(b.s.pension?.mons||[]).filter(r=>r.sup).length+'/'+(b.live.supportSlots??'—')+' · '+((b.s.pension?.mons||[]).filter(r=>r.sup).map(r=>name(r.mon?.id)).join('、')||'暂无辅助')+' · 实际效果待核对';
   if(!model)statusOnly(quick.length?'尚未查询。筛选或选择辅助、设置预测次数后，点击查询。':'未读到辅助候选，核对库存后再查询。');
  }
  function display(b){
-  const view=trainingView(model,b),html=render(view)+'<small>按当前原生快照；实际入驻和许愿由玩家决定。</small>';
+  lastFrame=b;
+  const view=trainingView(model,b),changed=membershipStamp(b)!==strategyStamp;
+  for(const v of view.variants)if(v.strategy){v.strategyStale=changed;if(!changed){try{v.strategy=refreshStrategy(v.strategy,b);}catch{v.strategyStale=true;}}}
+  const active=variantFor(view,label);if(active)label=active.label;
+  const planned=active&&arrangement(view,active,method,b);
+  if(confirmation&&(!planned?.payload||!equal(confirmation.payload,planned.payload)||confirmation.identity!==identity||confirmation.stamp!==stamp))confirmation=null;
+  const html=(mode==='strategy'&&options.context?renderStrategy(view,b,{label,method,confirmed:!!confirmation,executing,available:!!executor&&!recovering,recovery:!!recovery}):render(view))+'<small>按当前原生快照；实际入驻和许愿由玩家决定。</small>';
   if(html===lastHtml)return;
   // 训练位升级时保留已展开的日历和滚动位置。
   const opened=Array.from(out.querySelectorAll?.('details')||[],e=>e.open),scrolls=Array.from(out.querySelectorAll?.('.pc-support-calendar-list')||[],e=>e.scrollTop);
@@ -154,7 +334,7 @@ function bind($,training) {
   Array.from(out.querySelectorAll?.('.pc-support-calendar-list')||[]).forEach((e,i)=>{if(scrolls[i]!==undefined)e.scrollTop=scrolls[i];});
  }
  async function run(uid=select.value){
-  if(!box.open||reader)return;cancel();model=null;statusOnly('正在核对祈愿，仅读取游戏副本…');const seq=generation;
+  if(!box.open||reader||executing)return;cancel();model=null;confirmation=null;label='';statusOnly('正在核对祈愿，仅读取游戏副本…');const seq=generation;
   let r,timer;
   const wait=promise=>typeof root.setTimeout==='function'?Promise.race([promise,new Promise((_,reject)=>{timer=root.setTimeout(()=>reject(Error('读取超时，请稍后重试')),20000);})]).finally(()=>root.clearTimeout(timer)):promise;
   try{
@@ -168,18 +348,18 @@ function bind($,training) {
     if(!matches.some(m=>m.uid===uid)){uid=matches[0].uid;populate(available,uid);}
    }
    if(!uid){statusOnly('请选择辅助后再查询。');return;}
-   const before=rewardStamp(a.s,a.live,uid);
+   const before=rewardStamp(a.s,a.live,uid),beforeStrategy=membershipStamp(a);
    refresh.disabled=true;r=p.openReader(a.raw);reader=r;const [lane]=await wait(r.ready),build=p.identity();
    if(seq!==generation)return;
    if(build?.split('|').pop()!==sha){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
-   const result=await wait(lane.task('nurserySupport',{uid,training:a.q,now:a.live.gameTime,horizon:n},a.raw)),b=rawState();
+   const result=await wait(lane.task('nurserySupport',{uid,training:a.q,now:a.live.gameTime,horizon:n,...(options.context?{strategy:true,trainingTargets:a.ctx?.trainingTargets||[],...(a.ctx?.ready?{parentUids:a.ctx.parentUids}: {})}: {})},a.raw)),b=rawState();
    if(seq!==generation)return;
    if(result.variants?.some(v=>v.prize&&v.calendar?.length!==n))throw Error('祈愿预测数量核对失败');
    if(b.live.scope!==currentScope){prepare(b);return;}
    if(Number(horizon.value)!==n||before!==rewardStamp(b.s,b.live,uid)||build!==p.identity()){
     statusOnly('祈愿依据已变化，请重新查询。');return;
    }
-   model=result;identity=build;stamp=rewardStamp(b.s,b.live,model.uid);populate(model.candidates,model.uid);
+   model=result;identity=build;stamp=rewardStamp(b.s,b.live,model.uid);strategyStamp=beforeStrategy;populate(model.candidates,model.uid);
    status.textContent='辅助位 '+model.current.length+'/'+model.slots+' · '+(model.current.map(m=>name(m.id)+'：'+describe(m)+'（有效阶 '+m.rank+'，'+(m.hold?'留置 '+duration(m.hold):'可取回')+(m.key==='wish'?'，祈愿'+duration(m.cooldown):'')+'）').join('、')||'暂无辅助');
    display(b);
   }catch(e){if(seq===generation){statusOnly('未能预览：'+String(e.message||e));}}
@@ -192,18 +372,48 @@ function bind($,training) {
    status.textContent=matches.length?'匹配 '+matches.length+' 只；查询时使用所选匹配项或第一个匹配项。':'没有匹配辅助，请修改查找内容。';
   }else status.textContent='候选已列出，请选择后查询实际效果。';
  };
- const invalidate=message=>{cancel();model=null;statusOnly(message);};
+ const invalidate=message=>{cancel();model=null;confirmation=null;statusOnly(message);};
  const enter=e=>{if(e.key==='Enter'){e.preventDefault();run();}};
  search.onkeydown=enter;horizon.onkeydown=enter;
  horizon.oninput=()=>invalidate('预测次数已改变，点击查询后查看新日历。');
  select.onchange=()=>invalidate('辅助已切换，点击查询后核对新组合。');
- box.ontoggle=()=>{if(!box.open){cancel();model=null;statusOnly('尚未查询');return;}try{prepare();}catch(e){statusOnly(String(e.message||e));}};
+ box.ontoggle=()=>{if(!box.open){cancel();model=null;confirmation=null;statusOnly('尚未查询');return;}try{prepare();}catch(e){statusOnly(String(e.message||e));}};
  refresh.onclick=()=>run();
+ function freshPlan(){
+  if(!model||!box.open||mode!=='strategy'||!executor||recovery||recovering||executing)return null;
+  const b=rawState(),p=root.PCG_RAID_POOL;
+  if(b.live.scope!==currentScope||p?.identity()!==identity||rewardStamp(b.s,b.live,model.uid)!==stamp||membershipStamp(b)!==strategyStamp)return null;
+  const view=trainingView(model,b),v=variantFor(view,label);
+  if(v?.strategy)v.strategy=refreshStrategy(v.strategy,b);
+  const plan=arrangement(view,v,method,b);
+  return plan.payload?{...plan,identity,stamp}:null;
+ }
+ out.onchange=e=>{if(e.target?.id==='pc-support-variant'){label=e.target.value;confirmation=null;if(model&&lastFrame)display(lastFrame);}};
+ out.onclick=async e=>{
+  const button=e.target?.closest?.('button');if(!button||executing)return;
+  if(['graduate','gain'].includes(button.dataset?.planMethod)){method=button.dataset.planMethod;confirmation=null;if(model&&lastFrame)display(lastFrame);return;}
+  const action=button.dataset?.supportAction;if(!action)return;
+  if(action==='cancel'){confirmation=null;if(model&&lastFrame)display(lastFrame);return;}
+  let next;try{next=freshPlan();}catch{}
+  if(!next){invalidate('原生安排条件已变化，请重新查询；未执行任何操作。');return;}
+  if(action==='prepare'){confirmation=next;if(model&&lastFrame)display(lastFrame);return;}
+  if(action!=='confirm'||!confirmation||!equal(confirmation,next)){invalidate('安排对象已变化，请重新查询；未执行任何操作。');return;}
+  executing=true;confirmation=null;refresh.disabled=true;const account=currentScope;statusOnly('正在按名单安排辅助与训练位，等待原生回执…');
+  try{
+   const result=await executor.arrange(next.payload);
+   if(currentScope!==account)return;
+   if(result?.unknown)recovery=result;
+   statusOnly(result?.ok===true?'安排已核实完成。重新查询当前奖励，再在原生培育屋确认许愿。':(result?.reason||'未完成安排，请核对原生页面。')+(result?.unknown?' 不会重发。':''));
+  }catch(e){if(currentScope===account){recovery={reason:'安排结果待核实：'+String(e.message||e)};statusOnly(recovery.reason);}}
+  finally{executing=false;model=null;confirmation=null;refresh.disabled=false;showRecovery();}
+ };
+
  return {pulse(){
-  if(!box.open||Date.now()-lastPulse<1000)return;lastPulse=Date.now();
+  if(!box.open||executing||Date.now()-lastPulse<1000)return;lastPulse=Date.now();
   try{
    const b=rawState(false,true),p=root.PCG_RAID_POOL;
    if(currentScope!==b.live.scope){prepare(b);return;}
+   autoRefresh(b);if(executor&&recoveryScope!==currentScope&&!recovering&&(!options.context||b.ctx?.idle===true))void checkRecovery(currentScope);
    if(model&&(!identity||p?.identity()!==identity||rewardStamp(b.s,b.live,model.uid)!==stamp||!b.live.complete||!b.live.clockSure)){
     invalidate('祈愿依据已变化，请重新查询。');
    }
@@ -211,6 +421,6 @@ function bind($,training) {
   }catch{if(currentScope&&model)invalidate('原生状态待核实，请恢复后重新查询。');}
  }};
 }
-root.PCG_NURSERY_SUPPORT_UI={markup:()=>mark,bind,render,scope,trainingView,rewardStamp,defaultWish,filterCandidates};
+root.PCG_NURSERY_SUPPORT_UI={markup:()=>mark,bind,render,renderStrategy,arrangement,membershipStamp,refreshStrategy,cleanSupportAuto,configureAuto,supportProgressProof,scope,trainingView,rewardStamp,defaultWish,filterCandidates};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.PCG_NURSERY_SUPPORT_UI;
 })(typeof window!=='undefined'?window:globalThis);

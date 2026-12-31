@@ -55,3 +55,29 @@ test('真实内容入口加速规则未知，仅保留原目标按普通路径�
  h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,paddingRuleVerified:true}});h.tick();await new Promise(setImmediate);
  assert.deepEqual(h.actions,[1]);
 });
+
+test('真实速度学习开关在账号刚切换时不写入旧账号，且新设置普通刷新可恢复',async()=>{
+ const data={},storage={get:async()=>structuredClone(data),set:async changes=>Object.assign(data,structuredClone(changes))};
+ const h=boot({storage}),get=id=>h.elements.get('pc-'+id);
+ await turn();h.tick();
+ const key=()=> 'pcg.roadPreferences.v1.'+h.ctx.PCG_BERRIES.scope(h.snapshot()),oldKey=key();
+ get('padding-mode').value='speed';get('padding-mode').onchange({target:get('padding-mode')});
+ await turn();
+ const old=structuredClone(data[oldKey]);assert.equal(old.padding.speedLearning,false);
+ h.setSave({...h.snapshot(),trainer:{id:888,since:1}});
+ const nextKey=key();assert.notEqual(nextKey,oldKey);
+ data[nextKey]={...structuredClone(old),candidateScope:'all',padding:{...old.padding,cutoff:'items'}};
+ get('padding-speed-learning').checked=true;get('padding-speed-learning').onchange({target:get('padding-speed-learning')});
+ await turn();h.tick();await turn();
+ assert.deepEqual(data[oldKey],old);
+ assert.equal(data[nextKey]?.padding.speedLearning,true);
+ assert.equal(data[nextKey]?.candidateScope,'all');
+ assert.equal(data[nextKey]?.padding.cutoff,'items');
+ assert.equal(get('road-scope').value,'all');
+ assert.equal(get('padding-speed-learning').checked,true);
+ const change=checked=>{const e=get('padding-speed-learning');e.checked=checked;e.onchange({target:e});assert.equal(e.checked,checked);};
+ change(false);await turn();assert.equal(data[nextKey]?.padding.speedLearning,false);
+ change(true);await turn();assert.equal(data[nextKey]?.padding.speedLearning,true);
+ const refreshed=boot({storage});refreshed.setSave(h.snapshot());refreshed.tick();await turn();refreshed.tick();
+ assert.equal(refreshed.elements.get('pc-padding-speed-learning').checked,true);
+});

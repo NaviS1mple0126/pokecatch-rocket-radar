@@ -438,3 +438,41 @@ test('保持当前页：已有彩虹方块走原生接口，不借页面并核�
  const p=h.plan(),a=h.bridge.natureArm(h.cfg);assert.equal(h.bridge.natureAct(p.intent,a.grant).ok,true);assert.equal(ns.App.current,'pokedex');
  assert.deepEqual(h.calls,[['rainbow','y']]);assert.equal(h.disk().items[P.RAINBOW],29);
 });
+
+// 明确的合成后台支付能力夹具；真实原包支付链另由 verify-history-nature-purchase-local 验证。
+function backgroundTowerFixture(){
+ const h=towerFixture(),g=h.g,ns=h.namespace,s=h.get();
+ const nativeCompat=h.native.PCG_NATIVE_EXECUTION_COMPAT;
+ h.native.PCG_NATIVE_EXECUTION_COMPAT={...nativeCompat,naturePurchaseBackground:()=>true};
+ vm.runInContext(fs.readFileSync(require.resolve('../native-padding-contract.js'),'utf8'),h.native);
+ ns.App.current='team';ns.App.show=()=>assert.fail('后台购买不得切页');ns.Screens.tower={render:()=>assert.fail('后台购买不得重绘商店')};ns.Tower.catchUp=()=>assert.fail('不得结算塔奖励');
+ ns.Tower.bpOut=q=>{h.calls.push(['bp',q]);if(s.tower.bp<q)return false;s.tower.bpSince??={at:1,bp:s.tower.bp};s.tower.bpIn??=0;s.tower.bpOut??=0;s.tower.bp-=q;s.tower.bpOut+=q;s.tower.bpSeen=s.tower.bp;return true;};
+ g.withWallet=(side,cb)=>{assert.equal(side,undefined);return cb();};g.addItem=(item,n)=>{h.calls.push(['add',item,n]);s.items[item]=(s.items[item]??0)+n;};g.save=()=>{h.calls.push(['save']);h.persist();};
+ h.native.PCG_PAGE_POLICY={strict:()=>true};h.persist();
+ return h;
+}
+test('后台原生补买：严格原页、未领塔蛋和礼物不阻挡合规购买，账本落盘后继续喂食',()=>{
+ const h=backgroundTowerFixture(),t=h.get().tower;t.eggs=[{id:25}];t.gift={bp:6};h.persist();
+ const p=h.proposal(),a=h.bridge.natureArm(h.c);assert.equal(h.snapshot().shop.inPlace,true);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);
+ const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.ok,true);assert.deepEqual(h.calls,[['bp',20],['add',P.ITEM.atk,1],['save']]);
+ assert.equal(h.disk().tower.bp,80);assert.equal(h.disk().tower.bpOut,20);assert.deepEqual(h.disk().tower.eggs,[{id:25}]);assert.deepEqual(h.disk().tower.gift,{bp:6});assert.equal(h.namespace.App.current,'team');
+ assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);
+});
+test('后台原生补买：过期/价格变化、跨背包、真实弹窗、旧账本、缺点均不提交',()=>{
+ const variants=[h=>h.get().tower.bp=19,h=>h.get().tower.prev={floor:1},h=>h.get().link={from:'kanto',to:'johto',side:'to',stash:{items:{}}},h=>h.namespace.CONFIG.TOWER.SHOP.find(x=>x.id===P.ITEM.atk).price=21,h=>h.setModal(true),h=>h.advance(2000)];
+ for(const apply of variants){const h=backgroundTowerFixture(),p=h.proposal(),a=h.bridge.natureArm(h.c);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);apply(h);assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);}
+});
+test('后台提交后未落盘、入包多扣或账本异常均保留结果待核实，禁止重试',()=>{
+ for(const fault of ['held','denied','wrongStock','wrongLedger']){
+  const h=backgroundTowerFixture(),p=h.proposal(),a=h.bridge.natureArm(h.c);
+  if(['held','denied'].includes(fault))h.saveMode(fault);
+  if(fault==='wrongStock'){const add=h.g.addItem;h.g.addItem=(k,n)=>add(k,n+1);}
+  if(fault==='wrongLedger'){const bp=h.namespace.Tower.bpOut;h.namespace.Tower.bpOut=q=>{const ok=bp(q);h.get().tower.bpOut++;return ok;};}
+  const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.called,true);assert.equal(r.ok,false);assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.equal(h.calls.filter(x=>x[0]==='bp').length,1);
+ }
+});
+test('后台证明不可用时保持旧原生塔商店策略：严格模式不报价，预估不能绕过',()=>{
+ const h=backgroundTowerFixture(),p=h.proposal(),a=h.bridge.natureArm(h.c),old=h.native.PCG_NATIVE_EXECUTION_COMPAT;
+ h.native.PCG_NATIVE_EXECUTION_COMPAT={...old,naturePurchaseBackground:()=>false};
+ assert.equal(h.proposal().kind,'wait');assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);
+});

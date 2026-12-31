@@ -71,6 +71,47 @@ function scenario(){
  must(b.natureAct(p.intent,grant.grant)?.called===false,'十枚购买旧意图重复');g.load();must(g.S.tower.bp===0&&g.itemCount(item)===10,'十枚真实重载不同');
  return {build,actualNativeShop:true,alreadyOpenedOnly:true,rows,bulk10:true,bulkCost:200};
 }
+function backgroundScenario(){
+ const must=(v,m)=>{if(!v)throw Error(build+': '+m)},b=PCG_NATIVE_NAVIGATION,g=T.Game,P=PCG_NATURE_PLANNER,uid='bulb',item=P.ITEM.atk;
+ const seed=JSON.parse(save),read=()=>b.natureStatus({uid,horizon:10}),raw=()=>runtime.getSaveRaw(T.CONFIG.SAVE_KEY);
+ const cfgFor=(s,amount=1)=>({scope:s.scope,uid,enabled:true,target:{up:'atk',dn:'def',td:7,boost:.2},allowRainbow:false,allowFlavor:true,maxRainbow:0,maxFlavor:amount,reserveRainbow:0,reserveFlavor:0,spentRainbow:0,spentFlavor:0,purchaseCaps:{[item]:amount}});
+ const results=[];
+ for(const fault of ['success','strict','team','pokedex','pension','pendingTower','packedFallback','denied','held','staleQuote','legacyLedger','lowBP','bulk10','rainbow','wrongAccount','replayBudget']){
+  runtime.clock.saveDenied=false;runtime.clock.saveFailuresLeft=0;g.holdSave(false);runtime.restore(JSON.stringify(seed));g.save();
+  try{T.App.show('adventure')}catch{}must(T.App.current==='adventure','测试原生页未开启');
+  const desired=['team','pokedex','pension'].includes(fault)?fault:'adventure';if(desired!=='adventure')try{T.App.show(desired)}catch{};must(T.App.current===desired,'原生页面未打开 '+desired);
+  const strict=fault==='strict',priorGet=document.getElementById;document.getElementById=id=>id==='pc-page-mode'&&strict?{value:'strict'}:priorGet?.(id);
+  if(fault==='pendingTower'){g.S.tower.eggs=[{id:1}];g.S.tower.gift={money:5};g.S.tower.best={week:T.Tower.weekKey(),floor:3};g.save();}
+  if(fault==='legacyLedger'){g.S.tower.prev={floor:1};g.save();}
+  if(fault==='lowBP'){g.S.tower.bp=19;g.save();}
+  const quantity=fault==='bulk10'||fault==='replayBudget'?10:1;let bought=item,price=20;if(quantity===10){g.getMon(uid).taste.up.atk=15;g.save();}
+  if(fault==='rainbow'){g.S.adv.unlocked=T.STORY.CHAPTERS.length-1;g.getMon(uid).td=0;g.getMon(uid).taste=null;g.S.items[P.RAINBOW]=0;for(const k of Object.values(P.ITEM))g.S.items[k]=40;g.save();bought=P.RAINBOW;price=150;}
+  const preserved=JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road]),before=raw(),liveBefore=JSON.stringify(g.S),focus=document.activeElement;
+  const s=read(),cfg=fault==='rainbow'?{...cfgFor(s),target:{...P.natureOf(s.forecast[0].taste),td:1},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:25,purchaseCaps:{[P.RAINBOW]:1}}:cfgFor(s,quantity),plan=P.plan(cfg,s,{now:s.observedAt}),a=b.natureArm(cfg);
+  must(JSON.stringify(g.S)===liveBefore&&raw()===before&&T.App.current===desired,'报价或授权改变原生存档/页面');
+  if(['legacyLedger','lowBP'].includes(fault)){
+   must(plan.kind!=='purchase'&&g.S.tower.bp===(fault==='lowBP'?19:200),'无效钱包仍报价');
+   b.natureDisarm(a.grant);results.push({fault,blocked:true});document.getElementById=priorGet;continue;
+  }
+  must(a?.ok&&s.shop?.inPlace&&plan.kind==='purchase'&&plan.intent.quantity===quantity,'后台原生报价或授权未确认 '+JSON.stringify({s,plan,a}));
+  if(fault==='staleQuote'){g.S.tower.bp--;g.save();}if(fault==='wrongAccount'){g.S.trainer.id++;g.save();}
+  if(fault==='packedFallback')runtime.clock.saveFailuresLeft=1;if(fault==='denied')runtime.clock.saveDenied=true;if(fault==='held')g.holdSave(true);
+  const r=b.natureAct(plan.intent,a.grant),live={bp:g.S.tower.bp,stock:g.itemCount(bought),out:g.S.tower.bpOut},disk=runtime.savedCopy();
+  if(fault==='staleQuote'||fault==='wrongAccount'){must(!r?.called&&live.bp===(fault==='wrongAccount'?200:199)&&live.stock===0,'旧价格、账户或余额仍扣点');}
+  else if(fault==='held'||fault==='denied'){
+   must(r?.called&&!r.ok&&raw()===before&&live.bp===180&&live.stock===1&&disk.tower.bp===200,'保存故障误报或重复购买 '+JSON.stringify({fault,r,live}));}
+  else{
+   must(r?.called&&r.ok&&live.bp===200-quantity*price&&live.stock===quantity&&live.out===quantity*price&&disk.tower.bp===live.bp&&disk.items[bought]===quantity&&disk.tower.bpOut===live.out,'原生支付/落盘不符 '+JSON.stringify({fault,r,live,disk:disk.tower}));if(fault==='packedFallback')must(JSON.parse(raw()).fmt===2,'真实原生压缩保存未发生');
+   if(fault==='pendingTower')must(disk.tower.eggs.length===1&&disk.tower.gift.money===5&&disk.tower.best.floor===3,'后台购买误领取塔奖励');
+   if(fault==='success'){const next=read(),feed=P.plan(cfg,next,{now:next.observedAt}),done=b.natureAct(feed.intent,a.grant),stored=runtime.savedCopy();must(feed.kind==='flavor'&&done.called&&done.ok&&stored.mons.find(m=>m.uid===uid).taste.up.atk===25&&stored.tower.bp===180&&(stored.items[item]??0)===0,'购买后原地喂食回执错误');}
+  }
+  must(T.App.current===desired&&document.activeElement===focus&&JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road])===preserved&&!natureDOM.select('[data-tw-tab="shop"]').length,'后台购买借用原生页面或改变游戏进度');
+  must(!b.natureAct(plan.intent,a.grant)?.called,'旧购买重新执行');if(fault==='replayBudget'){const updated=read(),freshPlan=P.plan({...cfg,maxFlavor:20,purchaseCaps:{[item]:10}},{...updated,stock:{...updated.stock,[item]:0},shop:{...updated.shop,bp:200}},{now:updated.observedAt});must(freshPlan.kind==='purchase'&&!b.natureAct(freshPlan.intent,a.grant)?.called,'旧授权补买额度被伪造恢复');}
+  runtime.clock.saveDenied=false;runtime.clock.saveFailuresLeft=0;g.holdSave(false);const stored=runtime.savedCopy();g.load();must(g.S.tower.bp===stored.tower.bp&&g.itemCount(bought)===(stored.items[bought]??0),'刷新后钱包不一致');b.natureDisarm(a.grant);
+  document.getElementById=priorGet;results.push({fault,called:r.called,ok:r.ok,live,disk:{bp:disk.tower.bp,stock:disk.items[bought]??0},samePage:true,noReplay:true});
+ }
+ return {actualNativeBackground:true,results};
+}
 function run(file,{modern=false}={}){
  const f=fixture();f.travel={to:['unova'],at:f.lastTick};f.adv.unlocked=67;f.mons[1].td=7;f.mons[1].taste={h:'def',up:{atk:24},sw:{},n:0};f.items['taste-spicy']=0;f.tower={bp:200,eggs:[]};
  const lab=openHistoricalGame(file,f,{fullModules:true,originalBusiness:true,clockFixture:true,officialEvolutionFreeze:true,modules:['scripts/historical-nature-dom.js','nature-planner.js','nature-forecast.js','nature-native.js']});
@@ -80,8 +121,8 @@ function run(file,{modern=false}={}){
  const t=attach(lab,fs.readFileSync(file),{holdout:!modern,modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
    beforeProbeExpression:'(()=>{natureDOM.activate();T.App.__historyFreeze();return T.Game.tastesOpen()&&T.Tower.unlocked()&&Object.isFrozen(T.CONFIG.TOWER.SHOP);})()',
    probeExpression:"(PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10}),PCG_NATIVE_NAVIGATION.compatStatus())",ready:r=>r?.phase==='complete'});
- const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');const shop=info.capabilities.find(x=>x.capability==='naturePurchase');assert(shop?.state==='verified'&&shop.access==='open-shop',JSON.stringify(shop));
- console.log(JSON.stringify({sha:lab.sha,transport:t,diagnosticAccess:shop.access,...lab.runJSON('('+scenario.toString()+')()')}));
+ const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');const shop=info.capabilities.find(x=>x.capability==='naturePurchase'),background=lab.sha.startsWith('95b6422fe0');assert(shop?.state==='verified'&&shop.access===(background?'in-place':'open-shop'),JSON.stringify(shop));
+ console.log(JSON.stringify({sha:lab.sha,transport:t,diagnosticAccess:shop.access,...lab.runJSON('('+(background?backgroundScenario:scenario).toString()+')()')}));
 }
 async function mutants(file){
  require('../native-evolution-proof-data.js');const C=require('../native-execution-compat.js'),crypto=require('node:crypto'),raw=fs.readFileSync(file);

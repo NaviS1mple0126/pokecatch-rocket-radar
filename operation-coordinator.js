@@ -44,11 +44,16 @@
       }
       if(data?.[offlineCfgKey]?.on===true&&j&&j.phase!=='failed'&&jobOwned(j,scope))return '离线神兽或团战任务尚未核实，等待任务结束';
       if(data?.[offlineCfgKey]?.on!==false&&activeQueue(q)&&queueOwned(q,scope,hash))return '扫荡任务尚未结束，等待实际捕获及恢复';
+      if(type==='nursery'&&domains.nurseryStrategy?.key){const k=domains.nurseryStrategy.key(scope);if((await storage.get(k))?.[k]!=null)return '上次辅助安排待核实，请先进入辅助策略核对';}
+      if(type==='nurseryStrategy'&&domains.nursery?.key){
+        const k=domains.nursery.key(scope),pause=k+'.manual-pause',all=await storage.get([k,pause]),r=all?.[k],marker=all?.[pause];
+        if(r!=null&&(r.scope!==scope||r.pending||r.active===true&&!(marker?.scope===scope&&marker.session===r.session)))return '培育屋托管仍在运行或有待核实操作，请先暂停核对';
+      }
       return '';
     }
     const owners=new Map();
     const labels={offline:'离线抓取',sweep:'神兽扫荡',road:'路闪追踪',berry:'用果',trade:'交换',
-      candy:'糖果培养',nature:'性格培养',nursery:'繁育',title:'上线结算'};
+      candy:'糖果培养',nature:'性格培养',nursery:'繁育',nurseryStrategy:'辅助安排',title:'上线结算'};
     function busyReason(holder,requester){
       const from=holder.port.sender?.tab?.id,to=requester.sender?.tab?.id;
       const page=Number.isInteger(from)&&Number.isInteger(to)?(from===to?'本页':'另一标签页'):'同账号';
@@ -134,7 +139,7 @@
   const api={create,senderOK,account,recordDomain,nurseryDomain,PORT};
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(!root.chrome?.runtime?.onConnect||!root.chrome?.storage?.local||!root.PCG_TRADE_SESSION?.validRecord)return;
-  const service=create({storage:root.chrome.storage.local,validRecord:root.PCG_TRADE_SESSION.validRecord,records:{candy:recordDomain('candy',root.PCG_CANDY_SESSION?.validRecord),nature:recordDomain('nature',root.PCG_NATURE_SESSION?.validRecord),nursery:nurseryDomain(root.PCG_NURSERY_RESUME,root.PCG_ROAD_SHINY?.hash),berry:recordDomain('berry',root.PCG_BERRY_ACTIONS?.validRecord),road:recordDomain('road',root.PCG_MAP_ACTIONS?.validRecord),title:recordDomain('title',root.PCG_TITLE_CONTINUE?.validRecord)}});
+  const service=create({storage:root.chrome.storage.local,validRecord:root.PCG_TRADE_SESSION.validRecord,records:{candy:recordDomain('candy',root.PCG_CANDY_SESSION?.validRecord),nature:recordDomain('nature',root.PCG_NATURE_SESSION?.validRecord),nursery:nurseryDomain(root.PCG_NURSERY_RESUME,root.PCG_ROAD_SHINY?.hash),nurseryStrategy:recordDomain('nurseryStrategy',root.PCG_NURSERY_STRATEGY_SESSION?.validRecord),berry:recordDomain('berry',root.PCG_BERRY_ACTIONS?.validRecord),road:recordDomain('road',root.PCG_MAP_ACTIONS?.validRecord),title:recordDomain('title',root.PCG_TITLE_CONTINUE?.validRecord)}});
   root.chrome.runtime.onConnect.addListener(port=>{
     if(port.name!==PORT)return;
     if(!senderOK(port.sender,root.chrome.runtime.id)){port.disconnect();return;}

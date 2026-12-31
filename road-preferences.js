@@ -103,6 +103,22 @@
         const result = original?.apply(this, args); state.remember(); return result;
       };
     }
+    // 速度学习拥有独立保存回调；切号时等新账号偏好就绪，避免把旧界面值写入另一账号。
+    const speed = get('pc-padding-speed-learning');
+    if(speed){
+      const original=speed.onchange;let revision=0,pending=null;
+      speed.onchange=function (...args){
+        const checked=this.checked,save=root.PCG_SAVE.read(true),scope=root.PCG_BERRIES.scope(save),rev=++revision;
+        if(!scope)return;
+        const apply=()=>{
+          if(rev!==revision||!state.ready||state.scope!==scope||root.PCG_BERRIES.scope(root.PCG_SAVE.read(true))!==scope)return;
+          this.checked=checked;return original?.apply(this,args);
+        };
+        if(state.scope===scope&&state.ready)return apply();
+        const work=pending?.scope===scope?pending.work:state.sync(save);
+        pending={scope,work};return work.then(apply).finally(()=>{if(pending?.work===work)pending=null;});
+      };
+    }
     for (const id of ['pc-track-berry', modern?'pc-road-browse-clear':'pc-road-filter-clear']) {
       const control = get(id), original = control.onclick;
       control.onclick = function (...args) { state.sync(root.PCG_SAVE.read(true)); const value = original?.apply(this, args); state.remember(); return value; };

@@ -3,17 +3,26 @@
   'use strict';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   // DOM 借页与消费账本独立：只记录当前真实用户操作代次，不新增锁或接管权限。
-  let pageGeneration=0,playerAt=-Infinity;
+  let pageGeneration=0,playerAt=-Infinity,settledSelect=null;
+  const pressed=new Map();
   for(const kind of ['pointerdown','keydown','wheel','touchstart','input'])root.document?.addEventListener?.(kind,event=>{
-    if(event.isTrusted){pageGeneration++;playerAt=Date.now();}
+    if(event.isTrusted){settledSelect=null;pageGeneration++;playerAt=Date.now();if(kind==='pointerdown'&&Number.isSafeInteger(event.pointerId))pressed.set(event.pointerId,event.pointerType);}
   },true);
+  for(const kind of ['pointermove','pointerup','pointercancel','lostpointercapture'])root.document?.addEventListener?.(kind,event=>{
+    if(event.isTrusted&&(kind!=='pointermove'||event.buttons===0&&['mouse','pen'].includes(event.pointerType)&&pressed.get(event.pointerId)===event.pointerType)&&pressed.delete(event.pointerId))playerAt=Date.now();
+  },true);
+  // 焦点可能因原生重绘自动移开，不将其当成玩家主动输入。
+  root.document?.addEventListener?.('focusout',event=>{if(event.isTrusted&&event.target===settledSelect)settledSelect=null;},true);
+  root.document?.addEventListener?.('change',event=>{if(event.isTrusted&&event.target?.tagName==='SELECT'&&event.target.closest?.('#pc-hud')){settledSelect=event.target;playerAt=Date.now();}},true);
+  root.addEventListener?.('blur',()=>{pressed.clear();settledSelect=null;pageGeneration++;composing=false;});
+  const editing=()=>{const el=root.document?.activeElement;return !!(el&&(el.matches?.('input,textarea,select,[contenteditable="true"]')||el.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(el.tagName))&&!(el.tagName==='INPUT'&&['button','submit','reset','checkbox','radio'].includes(el.type))&&el!==settledSelect);};
   // 一个持久偏好供所有自动化读取。未完成首次读取时不借页；不改变旧用户默认值。
   let pageMode='compatible',policyRevision=0,modeReady=true,composing=false;
   const modeKey='pcg.pagePolicy.v1',strict=()=>!modeReady||pageMode==='strict';
   const policyTicket=({allowHidden=false}={})=>{const rev=policyRevision,generation=pageGeneration;return {alive:()=>rev===policyRevision&&generation===pageGeneration&&(allowHidden||!root.document?.hidden)&&!composing};};
   root.document?.addEventListener?.('compositionstart',e=>{if(e.isTrusted){composing=true;pageGeneration++;}},true);
   root.document?.addEventListener?.('compositionend',e=>{if(e.isTrusted){composing=false;pageGeneration++;}},true);
-  root.addEventListener?.('pagehide',()=>{pageGeneration++;composing=false;});
+  root.addEventListener?.('pagehide',()=>{pageGeneration++;composing=false;pressed.clear();settledSelect=null;});
   function bindPolicy(control,note,changed=()=>{}){
     if(!control)return;const storage=root.chrome?.storage?.local;if(!storage?.get||!storage?.set){control.value=pageMode;return;}
     const render=()=>{control.value=strict()?'strict':'compatible';control.disabled=!modeReady;if(note)note.textContent=!modeReady?'正在核对页面保护设置':strict()?'自动任务仅在原页执行；缺少原生入口时等待。':'优先原地，未提交且安全时可使用旧界面路径。';};
@@ -151,7 +160,7 @@
     }
     if(strict()){report('保持当前页面：等待可核实的原生进图入口');return null;}
     if(padding&&!mapOrBattle()){report('原生垫步暂不可用，保留当前页面等待恢复');return null;}
-    if(Date.now()-playerAt<3000||root.document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')){report('玩家正在操作，稍后重新核对地图');return null;}
+    if(pressed.size||composing||Date.now()-playerAt<3000||editing()){report('玩家正在操作，稍后重新核对地图');return null;}
     const borrowed=pageLease(),find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');

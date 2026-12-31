@@ -141,3 +141,64 @@ test('辅助预测独立子页保留单一入口和返回，避免把所有预�
  assert.match(mark,/id="pc-nursery-task-support" hidden/);
  assert.match(mark,/id="pc-nursery-task-support-back"/);
 });
+
+test('双子页保留完整预测，策略按明确训练目标重算且保护手动成员/繁育亲代',()=>{
+ const shared=require('../nursery-strategy-plan.js');
+ const q=(uid,id,level,current,protectedMember,target)=>({uid,id,level,after:Math.min(100,level+70),cap:100,target,current,protected:protectedMember,eligible:true,gain:Math.min(100,level+70)-level,graduates:target!==null&&level<target&&level+70>=target,canLay:false});
+ const basis=[q('manual',1,30,true,true,null),q('parent',4,50,true,true,100),q('old',7,90,true,false,100),q('new',25,1,false,false,100)];
+ const strategy={available:true,basis,slots:3,parentKnown:true,dittoActive:false,amount:70};
+ strategy.graduate=shared.recommend(basis,3,true,false,'graduate',70);strategy.gain=shared.recommend(basis,3,true,false,'gain',70);
+ const frame={s:{trainer:{id:42,since:100},mons:[{uid:'j',id:385,shiny:true,rank:4},{uid:'new',id:25,level:1}],pension:{mons:basis.filter(m=>m.current).map(m=>({mon:{uid:m.uid,id:m.id,level:m.level}}))}},live:{scope:'100:42|all',residents:basis.filter(m=>m.current).map(m=>({...m}))},ctx:{ready:true,idle:true,trainingTargets:[{uid:'old',target:100},{uid:'new',target:100},{uid:'parent',target:100}],parentUids:['parent']}};
+ const v={label:'free',rank:4,key:'wish',k:28,prize:{key:'levels',n:70},cooldown:0,hold:0,strategy};
+ const model={uid:'j',slots:2,current:[],candidates:[{uid:'j',id:385,shiny:true}],variants:[v]};
+ const gain=u.arrangement(model,v,'gain',frame);
+ assert.deepEqual(gain.payload.guests,['manual','parent','new']);assert.deepEqual(gain.payload.supports,['j']);
+ assert.deepEqual(u.arrangement(model,v,'graduate',frame).payload.guests,['manual','parent','old']);
+ assert.match(u.renderStrategy(model,frame,{label:'free',method:'gain',available:true}),/最大等级收益/);
+ assert.match(u.renderStrategy(model,frame,{label:'free',method:'gain',available:true,confirmed:true}),/确认安排/);
+ assert.match(u.markup(),/智能策略<\/button>.*效果预测<\/button>/);
+ const stable=u.membershipStamp(frame);frame.live.residents[0].level=40;assert.equal(u.membershipStamp(frame),stable);
+ const refreshed=u.refreshStrategy(strategy,frame);assert.equal(refreshed.basis[0].level,40);
+ frame.ctx.trainingTargets[0].target=95;assert.notEqual(u.membershipStamp(frame),stable);
+ assert.equal(u.arrangement(model,{...v,replaceWait:10},'gain',frame).payload,undefined);
+ frame.ctx.idle=false;assert.match(u.arrangement(model,v,'gain',frame).reason,/停止培育屋托管/);
+ frame.ctx.idle=true;
+ assert.match(u.arrangement(model,{...v,strategy:{...strategy,gain:{members:[basis[2],basis[3]]}}},'gain',frame).reason,/保留非名单成员/);
+});
+test('明确展示百变怪在位新增亲代风险；未知风险不能安排',()=>{
+ const s={trainer:{id:42,since:100},mons:[{uid:'j',id:385},{uid:'new',id:25}],pension:{mons:[{sup:1,mon:{uid:'ditto',id:132}}]}};
+ const frame={s,live:{scope:'100:42|all'},ctx:{ready:true,idle:true,trainingTargets:[{uid:'new',target:100}],parentUids:['ditto']}};
+ const v={label:'free',rank:4,key:'wish',k:28,prize:{key:'levels',n:70},cooldown:0,hold:0,strategy:{gain:{members:[{uid:'new',id:25,level:1,after:71,target:100}],gain:70,graduates:0,breedingRisk:{added:['new'],unknown:false}}}};
+ const model={uid:'j',slots:2,current:[{uid:'ditto',id:132,key:'eggs'}],candidates:[{uid:'j',id:385}],variants:[v]};
+ assert.equal(u.arrangement(model,v,'gain',frame).payload.allowBreedingRisk,true);
+ assert.match(u.renderStrategy(model,frame,{label:'free',method:'gain',available:true,confirmed:true}),/可能进入产蛋池/);
+ assert.match(u.arrangement(model,{...v,label:'ditto'},'gain',frame).reason,/保留繁育辅助/);
+ v.strategy.gain.breedingRisk.unknown=true;assert.match(u.arrangement(model,v,'gain',frame).reason,/产蛋条件待核实/);
+});
+
+test('主看板摘要仅使用已核实当前辅助身份，不触发原包读取',()=>{
+ const M=require('../nursery-monitor.js'),s={pension:{mons:[{sup:1,mon:{id:132,shiny:true}},{sup:1,mon:{id:385}}]}};
+ assert.match(M.supportSummary(s,{supportSlots:2,supportCount:2}),/#132 ✦.*#385/);
+ assert.equal(M.supportSummary(s,{supportSlots:2,supportCount:1}),'祈愿预测');
+});
+
+test('辅助自动设置默认关、同页配置立即交给执行器，非运行持久保存后才回报',async()=>{
+ const clean=u.cleanSupportAuto({enabled:true,locked:['b','a','a',null]});assert.deepEqual(clean,{enabled:true,locked:['a','b']});assert.deepEqual(u.cleanSupportAuto(null),{enabled:false,locked:[]});
+ let calls=[],feed={enabled:false},armed=true;
+ const opts={next:{enabled:true,locked:['a']},current:()=>true,ready:()=>true,active:()=>armed,feed:()=>feed,
+  executor:{async updateSupportAuto(v,persist){calls.push(['update',v]);await persist({...feed,supportAuto:v});return {ok:true};}},
+  async persist(f){calls.push(['persist',f]);feed=f;},edit(f){calls.push(['edit',f]);feed=f;return true;},async waitSaved(){calls.push(['verified']);}};
+ assert.equal((await u.configureAuto(opts)).ok,true);assert.deepEqual(calls.map(a=>a[0]),['update','persist']);assert.equal(feed.supportAuto.enabled,true);
+ armed=false;assert.equal((await u.configureAuto({...opts,next:{enabled:false,locked:[]}})).ok,true);assert.deepEqual(calls.slice(2).map(a=>a[0]),['edit','verified']);assert.equal(feed.supportAuto?.enabled??false,false);
+ assert.equal((await u.configureAuto({...opts,current:()=>false})).ok,false);
+});
+
+test('定向余量只传同账号已核实的新鲜帧及准确蛋位证明，旧帧不授权辅助',()=>{
+ require('../nursery-targets.js');
+ const scope='1:2|all',feed={supportAuto:{enabled:true,locked:[]},breeding:{targets:[{id:25,quantity:3,parents:['p']}]}};
+ const row={id:25,obtained:1,reserved:0,remaining:2,maxQuantity:3,unknown:false,mismatch:false};
+ const view={scope,observedAt:1000,snapshotComplete:true,residents:[{uid:'p'}],supportUids:['ditto'],eggs:[{uid:'e'}],breeding:{eggIndex:8,progress:[row]}};
+ assert.deepEqual(u.supportProgressProof(view,scope,feed,1100),{scope,observedAt:1000,eggIndex:8,residentUids:['p'],supportUids:['ditto'],eggUids:['e'],rows:[row]});
+ assert.equal(u.supportProgressProof(view,scope,feed,2501),undefined);assert.equal(u.supportProgressProof(view,'2:2|all',feed,1100),undefined);
+ row.unknown=true;assert.equal(u.supportProgressProof(view,scope,feed,1100),undefined);
+});

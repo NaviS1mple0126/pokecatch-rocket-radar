@@ -16,14 +16,18 @@
   const validEvent=e=>!!e&&int(e.index)&&int(e.id)&&e.id>0&&uid(e.parent)&&typeof e.twin==='boolean'&&int(e.shiny)&&e.shiny<=(e.twin?2:1);
   const validBelue=b=>!!b&&int(b.stock)&&int(b.waiting)&&b.waiting<=4;
   const reserveFor=(cfg,key)=>key===BELUE?cfg?.shinyReserve:cfg?.enabled===true?cfg.fruits?.[key]:undefined;
+  function normalizeSupportAuto(value){
+    if(!value||typeof value.enabled!=='boolean'||!Array.isArray(value.locked)||value.locked.length>8||!value.locked.every(uid)||new Set(value.locked).size!==value.locked.length)return null;
+    return {enabled:value.enabled,locked:value.locked.slice()};
+  }
   function normalize(value){
     const fruits={};
     for(const key of keys){
       const reserve=value?.fruits?.[key];
       if(int(reserve)&&reserve<=999999999)fruits[key]=reserve;
     }
-    const breeding=T?.normalize(value?.breeding);
-    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve,...(value.shinyPolicy==='smart'?{shinyPolicy:'smart'}:{})}:{}),...(breeding?{breeding}:{})};
+    const breeding=T?.normalize(value?.breeding),supportAuto=normalizeSupportAuto(value?.supportAuto);
+    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve,...(value.shinyPolicy==='smart'?{shinyPolicy:'smart'}:{})}:{}),...(breeding?{breeding}:{}),...(supportAuto?{supportAuto}:{})};
   }
   function validProof(p){
     return !!p&&uid(p.dittoUid)&&ids(p.parentUids,p.modern===true?4:3)&&p.parentUids.length>0&&(p.modern!==true||ids(p.supportUids,2)&&p.supportUids.includes(p.dittoUid)&&p.parentUids.every(u=>!p.supportUids.includes(u))&&(p.event===undefined||validEvent(p.event)))&&!p.parentUids.includes(p.dittoUid)&&
@@ -170,6 +174,6 @@
        !int(after.eggCap)||result.full!==(after.eggs.length>=after.eggCap))return stop('原生催蛋返回结果未确认');
     return {kind:'verified',...proof};
   }
-  const api={BELUE,active,reserveFor,copyProof,validBelue,keys,durations,normalize,validProof,choose,plan,planModern,sameAction,verify,verifyNative};
+  const api={normalizeSupportAuto,BELUE,active,reserveFor,copyProof,validBelue,keys,durations,normalize,validProof,choose,plan,planModern,sameAction,verify,verifyNative};
   root.PCG_NURSERY_FEED=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

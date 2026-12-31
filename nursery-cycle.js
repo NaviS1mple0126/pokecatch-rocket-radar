@@ -166,7 +166,7 @@
     }
     return '';
   }
-  function plan(cfg,s,now=Date.now()) {
+  function primaryPlan(cfg,s,now=Date.now()) {
     const readyKind=eggKind(cfg,s),deferEgg=!!readyKind&&!actionIdle(s,readyKind)&&actionIdle(s,null);
     const bad=guard(cfg,s,now,deferEgg?null:readyKind);if(bad)return stop(bad);
     // Only extend new roster/feed intents; ordinary egg collection remains an
@@ -367,6 +367,18 @@
     }
     return wait(mode==='breed'?'繁育名单已就位，等待原生产蛋':'训练名单已就位，等待等级变化或替补');
   }
+  // 原收蛋、亲代/训练名单及催产计划永远优先；仅在它们明确进入等待时，允许一个已核实的辅助位动作。
+  function plan(cfg,s,now=Date.now()){
+    const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;
+    if(primary.kind!=='wait'||policy?.enabled!==true||s?.collectOnly!==true||s.guestReady!==true||s.switchSafe!==true||a?.ok!==true||a.kind!=='action'||!['train','breed'].includes(a.mode)||!uid(a.candidateUid)||!int(s.hatched)||!eggRows(s.eggs))return primary;
+    const supports=s.supportUids,guests=s.residents.map(r=>r.uid),old=a.replaceUid??null;
+    if(!array(supports,2)||!supports.every(uid)||!unique(supports)||supports.includes(a.candidateUid)||guests.includes(a.candidateUid)||
+      !Array.isArray(policy.locked)||policy.locked.includes(a.candidateUid)||old!==null&&(!uid(old)||!supports.includes(old)||policy.locked.includes(old))||
+      old===null&&(!int(s.supportSlots)||supports.length>=s.supportSlots)||
+      JSON.stringify(a.before?.guests)!==JSON.stringify(guests)||JSON.stringify(a.before?.supports)!==JSON.stringify(supports)||
+      JSON.stringify(a.after?.guests)!==JSON.stringify(guests)||JSON.stringify(a.after?.supports)!==JSON.stringify(old===null?[...supports,a.candidateUid]:supports.map(u=>u===old?a.candidateUid:u)))return primary;
+    return {kind:'supportAuto',uid:a.candidateUid,scope:s.scope,observedAt:s.observedAt,residentUids:guests,supportUids:[...supports],hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),twinUid:null,mode:a.mode,reason:'auto-support',role:'support',replacement:old,...(a.mode==='breed'&&cfg.feed?.breeding?.targets?.length&&s.breeding?.progress?{breedingProgress:s.breeding.progress,eggIndex:s.breeding.eggIndex}:{})};
+  }
   function verify(intent,before,after,now=Date.now()) {
     if(!intent||!uid(intent.uid)||before?.scope!==intent.scope||after?.scope!==intent.scope||before.observedAt!==intent.observedAt||
       !int(now)||!int(after.observedAt)||after.observedAt<=intent.observedAt||now-after.observedAt>1500||after.observedAt>now||
@@ -374,6 +386,12 @@
       !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.sourceReady!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
     const next=after.residents.map(x=>x.uid),old=intent.residentUids;
     if(intent.kind==='feed')return F.verify(intent,before,after,now);
+    if(intent.kind==='supportAuto'){
+      if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids)||intent.supportUids.includes(intent.uid)||intent.replacement!=null&&!intent.supportUids.includes(intent.replacement))return stop('辅助自动安排证明缺失');
+      const out=intent.replacement??null,expected=out===null?[...intent.supportUids,intent.uid]:intent.supportUids.map(u=>u===out?intent.uid:u);
+      const pc=[...(after.supportAuto?.stockUids||[]),...after.candidates.map(m=>m.uid)];
+      return before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&!pc.includes(intent.uid)&&(out===null||pc.includes(out))&&after.hatched===intent.hatched&&eggRows(after.eggs)&&JSON.stringify(after.eggs.map(r=>r.uid))===JSON.stringify(intent.eggUids)?{kind:'verified'}:stop('辅助自动换位结果待核实');
+    }
     if(['add','remove'].includes(intent.kind)&&intent.role==='support'){if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids))return stop('辅助位证明缺失');const adding=intent.kind==='add',expected=adding?[...intent.supportUids,intent.uid]:intent.supportUids.filter(u=>u!==intent.uid);return before.guestReady===true&&after.guestReady===true&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(expected)&&same(next,old)&&(adding?!after.candidates.some(x=>x.uid===intent.uid):after.candidates.some(x=>x.uid===intent.uid))?{kind:'verified'}:stop('辅助位结果待核实');}
     if(['add','remove'].includes(intent.kind)&&'supportUids' in intent&&(!before.guestReady||!after.guestReady||JSON.stringify(before.supportUids)!==JSON.stringify(intent.supportUids)||JSON.stringify(after.supportUids)!==JSON.stringify(intent.supportUids)))return stop('辅助位结果变化，停止托管');
     if(intent.kind==='add'&&!old.includes(intent.uid)&&same(next,[...old,intent.uid])&&!after.candidates.some(x=>x.uid===intent.uid))return {kind:'verified'};
@@ -396,7 +414,7 @@
       const result=plan(event.config,event.snapshot,event.now);
       return result.kind==='stop'?{phase:'stopped',reason:result.reason}:{phase:'armed',scope:state.scope,intent:result};
     }
-    if(event.type==='begin'&&state.phase==='armed'&&state.intent&&event.confirmed===true&&['add','remove','resolve','collect','feed'].includes(state.intent.kind)&&
+    if(event.type==='begin'&&state.phase==='armed'&&state.intent&&event.confirmed===true&&['add','remove','resolve','collect','feed','supportAuto'].includes(state.intent.kind)&&
       event.uid===state.intent.uid&&event.kind===state.intent.kind&&event.observedAt===state.intent.observedAt){
       const fresh=plan(event.config,event.snapshot,event.now);
       if(fresh.kind!==event.kind||fresh.uid!==event.uid||fresh.observedAt!==event.observedAt||fresh.kind==='feed'&&!F.sameAction(fresh,state.intent))return {phase:'stopped',reason:'动作前条件变化'};
@@ -408,5 +426,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={independentTower,hatchReceipt,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,hatchReceipt,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,primaryPlan,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

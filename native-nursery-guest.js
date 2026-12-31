@@ -42,6 +42,7 @@ function act(kind,r,c,env){
  const g=env.ns.Game,s=c.save,p=s.pension,L=root.PCG_NURSERY_ETA.supportLayout(p,env.ns.CONFIG.PENSION);
  if(!env.verified()||!env.authorized()||!L||env.ns.TabLock.mine()!==true||env.ns.TabLock.lost!==false||g.saveFailed!==false||g.S!==s||typeof env.idle!=='function'||!env.idle())return reject('训练位原生凭证或现场待核实');
  const view=env.view(),planned=view&&root.PCG_NURSERY_CYCLE.plan(env.cfg(),view,view.observedAt);
+ if(kind==='supportAuto')return root.PCG_NATIVE_NURSERY_AUTO_EXEC?.act(r,c,env,view,planned)??reject('辅助自动执行规则待核实');
  if(!view?.guestReady||!view.switchSafe||planned?.kind!==kind||planned.uid!==r.uid||planned.mode!==r.mode||planned.reason!==r.reason||(planned.role??null)!==(r.role??null)||
    (planned.replacement??null)!==(r.replacement??null)||(planned.eggIndex??null)!==(r.eggIndex??null)||!eq(planned.breedingProgress??null,r.breedingProgress??null)||!eq(planned.residentUids,r.proof)||!eq(planned.supportUids,r.supportProof)||
    !eq(planned.eggUids,r.eggUids)||planned.hatched!==r.hatched||!eq(ids(L.guests),r.proof)||!eq(ids(L.supports),r.supportProof))return reject('训练方案、辅助位或蛋位已变化');
